@@ -5,7 +5,7 @@ import { contract, flowInput, flowResult, flowSite, stepStatus } from '../flow/f
 import { relativePath } from '../refresh/index-view'
 
 /** Raise the number when the same index would give other categories or IDs. */
-export const ANALYZER = 'failure-paths@1'
+export const ANALYZER = 'failure-paths@2'
 
 const { index, start, requireCurrent, depth, cursor } = flowInput.shape
 const count = z.int().nonnegative()

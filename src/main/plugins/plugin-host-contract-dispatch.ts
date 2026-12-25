@@ -1,5 +1,6 @@
 import type { PluginAuditLog } from './plugin-audit-log'
 import { type CaptureMethod, PluginCaptures } from './plugin-captures'
+import { PluginChildTasks } from './plugin-child-task-owner'
 import type { RequestScope } from './plugin-requests'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import {
@@ -79,6 +80,12 @@ function asSessionMethod(method: string): SessionOperationMethod | null {
     default:
       return null
   }
+}
+
+type ChildTaskMethod = 'sessions.recordChild' | 'sessions.readChildren'
+
+function asChildTaskMethod(method: string): ChildTaskMethod | null {
+  return method === 'sessions.recordChild' || method === 'sessions.readChildren' ? method : null
 }
 
 function asLeaseMethod(method: string): ExecutionLeaseMethod | null {
@@ -200,6 +207,9 @@ export type GenericHostContractDeps = {
   approvals: PluginOwnerApprovalBroker
   ownerApprovalsPort?: OwnerApprovalsPort
   authorizeSessionLaunch?: RequestScope['authorizeSessionLaunch']
+  /** Whether any plugin that is on keeps child work, which a lease must then respect. */
+  hasChildWork: () => boolean
+  callStore: (method: string, input: unknown) => Promise<unknown>
 } & WorkspaceSourceOwners
 
 export type WorkspaceSourceOwners = {
@@ -241,6 +251,7 @@ export function isGenericHostContractMethod(method: string): boolean {
   return (
     asWorkspaceMethod(method) !== null ||
     asSessionMethod(method) !== null ||
+    asChildTaskMethod(method) !== null ||
     asLeaseMethod(method) !== null ||
     asApprovalMethod(method) !== null ||
     asSourceMethod(method) !== null ||
@@ -271,6 +282,19 @@ export function dispatchGenericHostContractMethod(
       check
     )
   }
+  const childTasks = new PluginChildTasks(plugin, {
+    call: deps.callStore,
+    sessions: deps.sessions?.children,
+    leases: deps.leases,
+    catalog: deps.catalog,
+    check
+  })
+  const childMethod = asChildTaskMethod(method)
+  if (childMethod) {
+    return childMethod === 'sessions.recordChild'
+      ? childTasks.record(input)
+      : childTasks.read(input)
+  }
   const sessMethod = asSessionMethod(method)
   if (sessMethod) {
     return dispatchScopedSessionOperation(
@@ -281,12 +305,16 @@ export function dispatchGenericHostContractMethod(
       deps.sessions,
       deps.leases,
       check,
-      deps.authorizeSessionLaunch
+      deps.authorizeSessionLaunch,
+      (params) => childTasks.launchProblem(params)
     )
   }
   const leaseMethod = asLeaseMethod(method)
   if (leaseMethod) {
-    return dispatchScopedExecutionLease(plugin, leaseMethod, input, deps.leases)
+    const change = () => dispatchScopedExecutionLease(plugin, leaseMethod, input, deps.leases)
+    return deps.hasChildWork()
+      ? childTasks.leaseRefusal(leaseMethod, input).then((refusal) => refusal ?? change())
+      : change()
   }
   const approvalMethod = asApprovalMethod(method)
   if (approvalMethod) {

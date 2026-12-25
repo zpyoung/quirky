@@ -1,5 +1,6 @@
 import type { ScopeSnapshot } from '../contracts/workstreams-scope-v1'
 import type { PipelineDefinition } from '../domain/pipeline-schema'
+import { pipelineUsesHandoffs } from '../domain/stage-sides'
 import type { GateExecutionPorts } from '../gates/gate-evaluator'
 import type { StoredDefinition } from '../library/definition-library'
 import type { RunLaunchContext } from '../replay/run-evidence'
@@ -29,6 +30,15 @@ export type PipelineApplyInput = {
   oneOff?: OneOffMetadata | null
   launchContext?: RunLaunchContext
   preAcquired?: { snapshot: ScopeSnapshot; lease: NonNullable<PipelineRunRecord['lease']> }
+}
+
+function runGoal({ oneOff, goal }: PipelineApplyInput): string | null {
+  const tracker = oneOff?.trackerRef?.id
+  return (
+    oneOff?.goal.trim() ||
+    goal?.trim() ||
+    (typeof tracker === 'string' && tracker ? `Resolve ${tracker}.` : null)
+  )
 }
 
 /** Saves the applied run under an already acquired lease and tells the workstream; the caller rolls the lease back if this throws before the run is saved. */
@@ -83,6 +93,14 @@ export async function commitAppliedPipelineRun(
     stages,
     authorSessionIds: [],
     authorFamiliesByMember: {},
+    ...(pipelineUsesHandoffs(definition)
+      ? {
+          handoffTask: {
+            goal: runGoal(input),
+            acceptanceCriteria: input.launchContext?.acceptanceCriteria ?? null
+          }
+        }
+      : {}),
     orchestratorUnresponsiveSince: null,
     rewakeSentAt: null,
     startedAt: nowIso,

@@ -2,7 +2,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { createBrowserUuid } from '@/lib/browser-uuid'
-import { SelectField, TextField } from '../LoopSetupAdvancedFields'
+import { SelectField, TextField } from '../LoopLabeledFields'
 import { UnavailableSettingRow } from './UnavailableSettingRow'
 import type {
   AdaptiveFieldError,

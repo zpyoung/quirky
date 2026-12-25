@@ -778,6 +778,32 @@ describe('trees the host pinned', () => {
     expect(await pathsOf(host.reader, handle, FOLDER)).toEqual(['app.ts'])
   })
 
+  it('reads a tree of a repository inside the workspace by its paths from the workspace', async () => {
+    const nested = join(host.folder, 'app')
+    await writeTree(nested, { 'src/app.ts': 'nested\n', '.env': 'TOKEN=1\n' })
+    await git(nested, 'init')
+    await git(nested, 'add', '.')
+    const tree = await git(nested, 'write-tree')
+    const owner = { projectKey: FOLDER, workspaceId: FOLDER }
+    const pin = host.pinnedTrees.pin({ ...owner, tree, repository: 'app' })
+    const { handle, coverage } = await opened(
+      host.reader,
+      pinned(pin, { ...owner, select: { kind: 'tree', within: 'app' } })
+    )
+    expect(coverage).toMatchObject({ state: 'complete', omitted: { secret: 1 } })
+    expect(await pathsOf(host.reader, handle, FOLDER)).toEqual(['app/src/app.ts'])
+    expect(await host.reader.read(handle, 'app/src/app.ts', { projectKey: FOLDER })).toMatchObject({
+      status: 'ok',
+      text: 'nested\n'
+    })
+
+    await rm(nested, { recursive: true })
+    expect(await host.reader.open(pinned(pin, { ...owner, operationId: 'gone' }))).toEqual({
+      status: 'unavailable',
+      reason: 'pin_unavailable'
+    })
+  })
+
   it('answers alike for a pin of another workspace, an invented one and a removed tree', async () => {
     const tree = await git(host.main, 'rev-parse', 'HEAD^{tree}')
     const elsewhere = { projectKey: PROJECT, workspaceId: SIBLING }

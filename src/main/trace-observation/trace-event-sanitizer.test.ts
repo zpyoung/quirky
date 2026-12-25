@@ -6,6 +6,7 @@ import {
   type TrajectoryEvent
 } from '../../packages/plugin-sdk/trajectory'
 import { TRAJECTORY_SCENARIOS } from '../../packages/plugin-sdk/trajectory-fixtures'
+import { toolOutcome } from '../../shared/agent-trajectory/journal-events'
 import { createTraceSanitizer, traceFingerprint } from './trace-event-sanitizer'
 
 const HANDLES = { project: 'fp:project', host: 'fp:host', session: 'fp:session' }
@@ -104,6 +105,24 @@ describe('trace event sanitizer', () => {
         '.coverage.missing[]'
       ])
     )
+  })
+
+  it('says in words that a failure or a repeat was not proven', () => {
+    const calls = TRAJECTORY_SCENARIOS.flatMap(({ deliveries }) => deliveries).filter(
+      (event) => event.type === 'tool'
+    )
+    const started = calls.find(({ phase }) => phase === 'started')
+    const ended = calls.find(({ phase }) => phase === 'ended')
+    const failed = toolOutcome({ name: 'bash', state: 'failed' }, 'claude')
+    expect(failed).toEqual({ unknown: 'failure_unproven' })
+
+    for (const [call, fact] of [
+      [started, { retryOf: { unknown: 'repeat_not_proven' } }],
+      [ended, { outcome: failed }]
+    ] as const) {
+      const read = readTrajectoryEvent({ ...call, ...fact })
+      expect(read.status === 'read' && sanitizer()(read.event)).toMatchObject(fact)
+    }
   })
 
   it.each(TRAJECTORY_SCENARIOS)('keeps the graph of $name', ({ deliveries }) => {

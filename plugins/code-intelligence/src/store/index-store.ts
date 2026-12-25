@@ -397,7 +397,7 @@ export class IndexStore {
       .all()
       .map((row) => text.parse(row.project_key))
       .filter((key) => !approval.has(key))
-    inTransaction(this.db, () => {
+    const contexts = inTransaction(this.db, () => {
       for (const { id } of stale) {
         this.dropPartition(id)
       }
@@ -405,8 +405,8 @@ export class IndexStore {
         this.db.prepare('DELETE FROM shards WHERE project_key = ?').run(key)
       }
       this.deleteUnused(abandoned.map((row) => idRow.parse(row).id))
+      return this.contexts.purge(approval)
     })
-    const contexts = this.contexts.purge((key) => approval.has(key))
     if (stale.length + revoked.length + abandoned.length + contexts > 0) {
       this.used = null
       this.reclaim()

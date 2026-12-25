@@ -10,7 +10,7 @@ import {
   type SettledLoopDecision
 } from '../../shared/fork-loops/loop-owner-decision'
 import type Database from '../sqlite/sync-database'
-import { nullableJson, parseJson } from './loop-database'
+import { nullableJson, parseJson } from './loop-json-columns'
 
 type DecisionState = 'pending' | SettledLoopDecision['state']
 

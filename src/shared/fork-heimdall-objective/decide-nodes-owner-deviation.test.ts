@@ -92,6 +92,33 @@ describe('objective node deviations, owner configured', () => {
     })
   })
 
+  it.each([
+    [{ state: 'running' }, { reason: 'planner-in-flight' }],
+    [{ state: 'settled', effect: 'indeterminate' }, { deviation: { kind: 'node-failed' } }]
+  ] as const)(
+    'lets a repair planner finish before it asks again, unless its start is unknown: %o',
+    (state, answer) => {
+      const planner: ObjectiveAction = {
+        kind: 'dispatch-planner',
+        capability: 'plan',
+        visibility: 'local',
+        contentIdentity: 'content-current',
+        evidenceKey: 'plan-repair:revision-1:1:owner-directed:content-current',
+        revisionNumber: 1,
+        reason: 'owner-directed',
+        guidance: 'Split it',
+        plannerMode: 'repair',
+        repairRevisionId: 'revision-1',
+        repairOrdinal: 1
+      }
+      const plan = projection({
+        nodes: [node('core', { state: 'failed', dispatchId: 'dispatch-core' })]
+      })
+      const entries = ledger([attempt(planner, { ...state, dispatchId: 'repair-planner' })])
+      expect(decideObjective(snapshot(plan), entries, true)).toMatchObject(answer)
+    }
+  )
+
   it("emits report-rejected with the rejected attempt's reported and observed files", () => {
     const ingestReport: ObjectiveAction = {
       kind: 'ingest-report',

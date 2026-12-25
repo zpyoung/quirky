@@ -63,6 +63,115 @@ describe('approval action presentation', () => {
     ])
   })
 
+  it('shows what an approver of ownership findings accepts and the code that already does it', () => {
+    const scope = {
+      actionKind: 'approve-ownership',
+      contentIdentity: 'content',
+      evidenceKey: 'ownership:revision:digest'
+    }
+    const summary = 'issues, pipelines: More than one task implements pipelines.launch-receipt.'
+    const presentation = approvalActionPresentation(scope, {
+      kind: 'approve-ownership',
+      capability: 'plan',
+      visibility: 'local',
+      contentIdentity: scope.contentIdentity,
+      evidenceKey: scope.evidenceKey,
+      recovery: 'replay-safe',
+      target: { kind: 'revision', id: 'revision-1' },
+      digest: 'digest',
+      summary,
+      writers: ['plugins/pipelines/src/engine/run-store.ts'],
+      approvalRequired: true
+    })
+
+    expect(presentation.title).toBe('Accept ownership findings')
+    expect(presentation.details).toEqual([
+      { label: 'Findings', value: summary },
+      {
+        label: 'Existing implementation',
+        value: 'plugins/pipelines/src/engine/run-store.ts',
+        mono: true
+      }
+    ])
+  })
+
+  it('shows why a suspended task cannot just wait, also for a problem it does not know', () => {
+    const scope = {
+      actionKind: 'resume-suspended-task',
+      contentIdentity: 'content',
+      evidenceKey: 'revision:a:w1:dependency-cycle'
+    }
+    const read = (problem: string) =>
+      approvalActionPresentation(scope, {
+        kind: 'resume-suspended-task',
+        capability: 'implement',
+        visibility: 'local',
+        contentIdentity: scope.contentIdentity,
+        evidenceKey: scope.evidenceKey,
+        recovery: 'replay-safe',
+        revisionId: 'revision',
+        taskKey: 'a',
+        operationId: 'revision:a:w1',
+        providerTaskKey: 'b',
+        problem,
+        requiredPaths: ['src/b.ts'],
+        requestReason: 'Needs the parser.',
+        approvalRequired: true
+      })
+
+    const known = read('dependency-cycle')
+    expect(known.title).toBe('Continue suspended task')
+    expect(known.details).toEqual(
+      expect.arrayContaining([
+        { label: 'Why it cannot just wait', value: 'Both tasks would wait for each other.' },
+        { label: 'Waits for task', value: 'b', mono: true },
+        { label: 'Files it needs', value: 'src/b.ts', mono: true },
+        { label: 'Reason the worker gave', value: 'Needs the parser.' },
+        { label: 'Task', value: 'a', mono: true }
+      ])
+    )
+    expect(read('worker-not-stopped').explanation).toContain('confirms that it has ended')
+    expect(read('from-a-newer-host').title).toBe('Continue suspended task')
+  })
+
+  it('shows what was tried before another requirement correction is allowed', () => {
+    const scope = {
+      actionKind: 'dispatch-planner',
+      contentIdentity: 'content-1',
+      evidenceKey: 'plan-repair:revision-1:2'
+    }
+    const repair: KernelAction = {
+      kind: 'dispatch-planner',
+      capability: 'plan',
+      visibility: 'local',
+      contentIdentity: scope.contentIdentity,
+      evidenceKey: scope.evidenceKey,
+      revisionNumber: 1,
+      reason: 'replan-after-block',
+      plannerMode: 'repair',
+      repairOrdinal: 2,
+      repairRevisionId: 'revision-1',
+      approvalRequired: true
+    }
+    const presentation = approvalActionPresentation(scope, {
+      ...repair,
+      unmetRequirementIds: ['R2', 'R3'],
+      attemptedTaskKeys: ['reuse-request-id'],
+      summary: 'R2 is missing: a lost answer started two runs.'
+    })
+
+    expect(presentation.explanation).toContain('Approve one more correction')
+    expect(presentation.details).toEqual([
+      { label: 'Still not met', value: 'R2, R3', mono: true },
+      { label: 'Corrections tried', value: 'reuse-request-id', mono: true },
+      { label: 'What was found', value: 'R2 is missing: a lost answer started two runs.' },
+      { label: 'Revision', value: '1' }
+    ])
+    expect(approvalActionPresentation(scope, repair).explanation).toBe(
+      'Start the planner for this objective.'
+    )
+  })
+
   it.each([
     { checkScope: 'all', label: 'All checks' },
     { checkScope: 'required', label: 'Required checks only' }

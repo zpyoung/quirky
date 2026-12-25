@@ -19,6 +19,7 @@ import {
   type LoopAttemptMeasurement,
   type LoopAttemptObservation
 } from './loop-attempt'
+import { hasUnreadGuard } from './loop-known-progress'
 
 type Verified = Pick<
   LoopAttempt['verified'],
@@ -197,7 +198,7 @@ function improveDisposition({
   progress,
   unmet
 }: ReturnType<typeof assessImprove>): LoopAttemptVerification['disposition'] {
-  if (unmet.some(({ kind, status }) => kind === 'constraint' && status !== 'failed')) {
+  if (hasUnreadGuard(unmet)) {
     return 'unverified'
   }
   if (advanced) {

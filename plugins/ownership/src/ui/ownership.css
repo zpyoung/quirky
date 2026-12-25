@@ -138,6 +138,10 @@ td {
 th {
   white-space: nowrap;
 }
+/* the SDK's `anywhere` lets a column shrink until words split */
+td {
+  overflow-wrap: break-word;
+}
 th {
   font-weight: 500;
   color: var(--muted-foreground);

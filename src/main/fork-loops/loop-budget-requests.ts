@@ -191,19 +191,28 @@ export function planCall(
   }
 }
 
-export function sharedTimeOperation(loopId: string): BudgetOperation {
-  const opId = sharedTimeOperationId(loopId)
+/** Work that costs nothing of its own and passes no admission, so it is only ever recorded. */
+function recordedOperation(opId: string, kind: 'tool' | 'reset'): BudgetOperation {
   return {
     opId,
     digest: opId,
     allowanceId: LOOP_ALLOWANCE_ID,
-    kind: 'tool',
+    kind,
     pool: 'work',
     round: null,
     slots: 1,
-    uses: {},
+    uses: kind === 'reset' ? { resets: 1 } : {},
     metered: false,
     bound: { costMicros: null, activeMs: null },
     boundKind: { costMicros: 'none', activeMs: 'none' }
   }
+}
+
+export function sharedTimeOperation(loopId: string): BudgetOperation {
+  return recordedOperation(sharedTimeOperationId(loopId), 'tool')
+}
+
+/** The fresh start advised after `slot`; naming it again is the same one. */
+export function freshStartOperation(loopId: string, { n, attempt }: AttemptSlot): BudgetOperation {
+  return recordedOperation(`loop:${loopId}:i${n}:a${attempt}:reset`, 'reset')
 }

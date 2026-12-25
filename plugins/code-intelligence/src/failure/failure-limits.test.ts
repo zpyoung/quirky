@@ -99,6 +99,40 @@ async function attempt() {
 }`,
     { form: 'loop', repeats: 'work', attempts: { state: 'capped', value: 3 } },
     ['duplicate_dispatch']
+  ],
+  [
+    'a timer hands the function to another one',
+    `export async function run(attempt = 0) {
+  try { await work() } catch {
+    if (attempt > 2) return
+    setTimeout(() => locked(() => run(attempt + 1)), 1000)
+  }
+}
+async function locked(job: () => Promise<void>) { await job() }`,
+    {
+      form: 'timer',
+      repeats: 'run',
+      attempts: { state: 'capped', value: 2 },
+      delay: { state: 'fixed', ms: 1000 }
+    },
+    ['duplicate_dispatch']
+  ],
+  [
+    'a handler hands the function to another one',
+    `export async function run(attempt = 0) {
+  try { await work() } catch { if (attempt < 3) await locked(() => run(attempt + 1)) }
+}
+async function locked(job: () => Promise<void>) { await job() }`,
+    { form: 'recursion', repeats: 'locked', attempts: { state: 'capped', value: 3 } },
+    ['duplicate_dispatch']
+  ],
+  [
+    'a handler starts the function for each item',
+    `export async function run(ids: string[]) {
+  try { await work() } catch { ids.forEach((id) => run([id])) }
+}`,
+    { form: 'recursion', repeats: 'ids.forEach', attempts: { state: 'no_cap_found' } },
+    ['duplicate_dispatch', 'no_retry_cap_found']
   ]
 ])('finds a retry when %s', async (_name, run, retry, risks) => {
   const { result } = await analyzedFailure(files(run), QUESTION)
@@ -162,6 +196,24 @@ async function second() { await work() }`)
     reason: 'limit_reached',
     flows: [],
     limits: ['time'],
+    unknowns: [{ reason: 'search_truncated' }]
+  })
+})
+
+it('says when the search for a retry was cut short', async () => {
+  const chain = Array.from({ length: 9 }, (_, at) => `function step${at}() { step${at + 1}() }`)
+  const { ask } = await analyzedFailure(
+    files(`export async function run() {
+  try { await work() } catch { setTimeout(() => step0(), 1000) }
+}
+${chain.join('\n')}
+function step9() { void run() }`),
+    QUESTION
+  )
+  expect(await ask({ depth: 12 })).toMatchObject({
+    status: 'partial',
+    retries: [],
+    limits: ['depth'],
     unknowns: [{ reason: 'search_truncated' }]
   })
 })

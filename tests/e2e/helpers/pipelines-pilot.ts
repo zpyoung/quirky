@@ -81,6 +81,20 @@ export async function exercisePipelinesPanel(
     await expect(frame.getByText(/r2 \(/)).toBeVisible({ timeout: 15000 })
     await capture('pipelines-editor')
 
+    await click(/Bug fix \(r1\)/)
+    await click('Visual')
+    const inherits = frame
+      .getByRole('region', { name: 'What new agent sessions inherit' })
+      .getByRole('combobox')
+      .first()
+    await expect(inherits).toHaveValue('')
+    await inherits.selectOption('evidence-only')
+    await expect(frame.getByRole('button', { name: /Bug fix \(r2\)/ })).toBeVisible({
+      timeout: 20000
+    })
+    await expect(inherits).toHaveValue('evidence-only')
+    await capture('pipelines-handoff')
+
     // Check Run History and Settings tabs work cleanly without Workstreams active
     await frame.getByRole('tab', { name: 'Run History' }).dispatchEvent('click')
     await expect(frame.getByText(/No pipeline runs recorded/)).toBeVisible({ timeout: 15000 })

@@ -180,6 +180,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
       scope,
       agentName: this.name,
       lineage,
+      folder: lineage.cwd,
       records: harness.records,
       chatContext: harness.chatContext,
       checks: () => harness.checkPlan(session),

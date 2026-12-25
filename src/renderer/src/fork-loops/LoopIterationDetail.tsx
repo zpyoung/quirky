@@ -12,6 +12,8 @@ import { formatLoopDuration } from './loop-duration-text'
 import type { LoopHost } from './loop-host'
 import { loopCostText } from './loop-rail-parts'
 import { loopHostApi } from './loop-host-api'
+import { LoopIterationAdvice } from './LoopIterationAdvice'
+import { LoopIterationHandoff } from './LoopIterationHandoff'
 
 export function iterationCheckLabel(checkPass: boolean | null): string {
   if (checkPass === null) {
@@ -145,6 +147,8 @@ function IterationOutput({ state }: { state: IterationOutputState }): React.JSX.
   const check = detail.check
   return (
     <>
+      {detail.handoff ? <LoopIterationHandoff manifest={detail.handoff} /> : null}
+      {detail.referee ? <LoopIterationAdvice record={detail.referee} /> : null}
       {detail.evaluator ? (
         <div className="mt-2">
           <h4 className="text-xs text-muted-foreground">

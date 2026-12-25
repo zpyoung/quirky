@@ -3,6 +3,8 @@ import { improveObjective } from './adaptive-loop.test-fixture'
 import {
   LOOPS_ADAPTIVE_RUNTIME_CAPABILITY,
   LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
+  LOOPS_HANDOFF_RUNTIME_CAPABILITY,
+  LOOPS_REFEREE_RUNTIME_CAPABILITY,
   LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
 } from './capability'
 import { missingLoopSettingCapability } from './loop-config-capabilities'
@@ -34,4 +36,31 @@ it('names what an older host lacks before it gets settings it would refuse', () 
   expect(missingLoopSettingCapability({ checkpoints: null }, [])).toBe(
     LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY
   )
+})
+
+it('asks for each capability of settings that are used together', () => {
+  const settings = {
+    adaptive,
+    checkpoints: TRADEOFF_CHECKPOINT_POLICY,
+    handoff: { version: 1, policy: 'adaptive' },
+    referee: { version: 1, mode: 'advise' }
+  } as const
+  const known: string[] = []
+  const missing: string[] = []
+  for (
+    let next = missingLoopSettingCapability(settings, known);
+    next;
+    next = missingLoopSettingCapability(settings, known)
+  ) {
+    known.push(next)
+    missing.push(next)
+  }
+  expect(missing).toEqual([
+    LOOPS_ADAPTIVE_RUNTIME_CAPABILITY,
+    LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
+    LOOPS_TRADEOFFS_RUNTIME_CAPABILITY,
+    LOOPS_HANDOFF_RUNTIME_CAPABILITY,
+    LOOPS_REFEREE_RUNTIME_CAPABILITY
+  ])
+  expect(missingLoopSettingCapability({}, [])).toBeNull()
 })

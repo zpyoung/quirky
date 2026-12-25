@@ -56,8 +56,13 @@ export async function readRemoteRequirements(
   if (!identity) {
     return { status: 'unsupported', references: null }
   }
+  const wantsVerification = request.include.includes('verification')
+  const verifies = mirror!.requirementVerificationSupport === 'supported'
+  const { evidenceId, ...scopeRequest } = request
   const response = await environments.read(identity, HEIMDALL_CHANNELS.objectiveRequirements, {
-    ...request,
+    ...scopeRequest,
+    ...(verifies && evidenceId !== undefined ? { evidenceId } : {}),
+    include: request.include.filter((part) => verifies || part !== 'verification'),
     target: ownerTarget(request.target)
   })
   if (response.ok !== true) {
@@ -66,7 +71,8 @@ export async function readRemoteRequirements(
     }
     throw new Error(`The owning runtime refused the requirement read: ${response.error.message}`)
   }
-  return ObjectiveRequirementsResultReaderSchema.parse(response.result)
+  const result = ObjectiveRequirementsResultReaderSchema.parse(response.result)
+  return wantsVerification && !verifies ? { ...result, verification: null } : result
 }
 
 export async function proposeRemoteRequirements(

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { looksLikeCredential } from '../credential-like-text'
 import { stripTerminalControl } from '../terminal-control-stripping'
 import { snapshotWorkspaceId } from './execution-snapshots'
 import { workflowKey } from './workflow-key'
@@ -163,7 +164,15 @@ export function plainCaptureText(text: string): string {
     .trimEnd()
 }
 
+/** Checked before it is shortened, so a key can't be cut to a length the check misses. */
+export const captureHoldsCredential = (offered: string | undefined): boolean =>
+  looksLikeCredential(plainCaptureText(offered ?? ''))
+
+/** Null when there is nothing to read, or when it looks like it holds a password or key. */
 export function captureExcerpt(offered: string | undefined): CaptureDraft['excerpt'] {
+  if (captureHoldsCredential(offered)) {
+    return null
+  }
   const text = plainCaptureText(offered ?? '')
   const kept = text
     .slice(0, CAPTURE_LIMITS.excerpt)
@@ -176,7 +185,11 @@ export function captureTitle(offered: string, fallback: string): string {
   const line = plainCaptureText(offered)
     .split('\n')
     .find((text) => text.trim())
-  return (line ?? fallback).replace(/\s+/g, ' ').trim().slice(0, CAPTURE_LIMITS.title).trim()
+  return (line === undefined || looksLikeCredential(line) ? fallback : line)
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, CAPTURE_LIMITS.title)
+    .trim()
 }
 
 /** Null unless it is a web address. Any user name or password in it is dropped. */

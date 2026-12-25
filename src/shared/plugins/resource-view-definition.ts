@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { sanitizeCrashReportString } from '../crash-report-redaction'
+import { looksLikeCredential } from '../credential-like-text'
 import { resourceFieldPath } from './live-resources'
 import { isQualifiedPluginKey } from './plugin-tab-key'
 import { workflowKey } from './workflow-key'
@@ -14,12 +15,11 @@ export const RESOURCE_VIEW_LIMITS = {
 } as const
 
 const MAX_TEXT = 500
-/** Not markup, a link, or something that redaction would take out of a log. */
+/** Not markup or a link. */
 function isPlainText(text: string): boolean {
   return (
     text.length <= MAX_TEXT &&
-    !/<[/!?a-z]|:\/\/|\b(?:javascript|vbscript):|\bdata:[a-z]+\/|\bwww\./i.test(text) &&
-    sanitizeCrashReportString(text, Infinity) === text
+    !/<[/!?a-z]|:\/\/|\b(?:javascript|vbscript):|\bdata:[a-z]+\/|\bwww\./i.test(text)
   )
 }
 const plainText = (max: number) =>
@@ -29,7 +29,7 @@ const plainText = (max: number) =>
     .max(max)
     .regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u, 'must be one line of visible text')
     .refine((text) => text.trim() !== '', 'must not be blank')
-    .refine(isPlainText, 'must be plain text without markup, links, paths or secrets')
+    .refine(isPlainText, 'must be plain text without markup or links')
 const label = plainText(80)
 
 const sourceId = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/)
@@ -37,7 +37,7 @@ const source = z.strictObject({
   id: sourceId,
   provider: z.string().refine(isQualifiedPluginKey),
   type: workflowKey,
-  key: workflowKey.refine(isPlainText, 'must not hold a secret'),
+  key: workflowKey.refine(isPlainText, 'must be plain text'),
   schema: z.number().int().positive()
 })
 export type ResourceViewSource = z.infer<typeof source>
@@ -212,6 +212,28 @@ function structureProblem(input: unknown): string | null {
     : null
 }
 
+const WRITTEN_FIELDS: ReadonlySet<string> = new Set([
+  'title',
+  'description',
+  'label',
+  'text',
+  'key'
+])
+
+/** Asked of a proposal only: the patterns grow, and a saved view must stay readable when they do. */
+function privateTextProblems(value: unknown, path: readonly string[] = []): ResourceViewProblem[] {
+  if (typeof value === 'object' && value !== null) {
+    return Object.entries(value).flatMap(([name, child]) =>
+      privateTextProblems(child, [...path, name])
+    )
+  }
+  const isPrivate =
+    typeof value === 'string' &&
+    WRITTEN_FIELDS.has(path.at(-1) ?? '') &&
+    (looksLikeCredential(value) || sanitizeCrashReportString(value, Infinity) !== value)
+  return isPrivate ? [{ path: path.join('.'), message: 'must not hold a path or a secret' }] : []
+}
+
 /** Checks what an agent wrote. It holds data only, so nothing in it is ever run. */
 export function readResourceViewDefinition(
   input: unknown
@@ -224,7 +246,8 @@ export function readResourceViewDefinition(
   }
   const parsed = resourceViewDefinition.safeParse(input)
   if (parsed.success) {
-    return { ok: true, definition: parsed.data }
+    const found = privateTextProblems(parsed.data).slice(0, RESOURCE_VIEW_LIMITS.problems)
+    return found.length > 0 ? { ok: false, problems: found } : { ok: true, definition: parsed.data }
   }
   const problems = parsed.error.issues.slice(0, RESOURCE_VIEW_LIMITS.problems)
   return {

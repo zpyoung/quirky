@@ -3,6 +3,7 @@ import type { LeaseGuard } from '../../shared/fork-heimdall/kind-contract'
 import type { WatcherEnrollment } from '../../shared/fork-heimdall/watcher-types'
 import type { ObjectiveDispatchRecord } from '../../shared/fork-heimdall-objective/parallel-types'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
+import { NO_DEPENDENCY_WAITS } from './action-executor-test-fixtures'
 import {
   cleanupAppliedObjectiveDispatch,
   cleanupAppliedObjectiveDispatches,
@@ -76,6 +77,7 @@ function recordStore(
 ): ObjectiveStore {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial double of ObjectiveStore, a class with private fields no object literal can structurally satisfy; only the methods below are exercised.
   return {
+    dependencyWaits: NO_DEPENDENCY_WAITS,
     getDispatch: (fingerprint: string) => records.get(fingerprint) ?? null,
     listDispatches: () => [...records.values()],
     saveDispatch: (record: ObjectiveDispatchRecord) => {

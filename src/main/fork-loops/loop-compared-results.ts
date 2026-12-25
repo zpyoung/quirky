@@ -2,6 +2,7 @@ import { LOOP_EVIDENCE_SCOPE } from '../../shared/fork-loops/adaptive-evidence-g
 import { tradeoffMetrics } from '../../shared/fork-loops/adaptive-objective'
 import {
   isContender,
+  type LoopAttempt,
   type LoopComparedResult,
   type LoopResultComparison,
   type LoopResultQuestion
@@ -12,6 +13,12 @@ import {
   resultQuestionOf,
   type ResultCheckpoint
 } from '../../shared/fork-loops/loop-result-comparison'
+import {
+  isBeatenResult,
+  resultProgress,
+  standsFor
+} from '../../shared/fork-loops/loop-result-progress'
+import type { ProgressVerdict } from '../../shared/fork-loops/adaptive-observation'
 import type { LoopCheckpointChoiceStore } from './loop-checkpoint-choice-store'
 import type { LoopCheckpointStore, StoredCheckpoint } from './loop-checkpoint-store'
 import type { StoredLoop } from './loop-database'
@@ -34,6 +41,12 @@ function recordedFiles(row: StoredCheckpoint): SavedFiles {
   return row.releasedAt !== null ? 'released' : row.unsavedReason !== null ? 'incomplete' : 'kept'
 }
 
+/** How a loop with trade-offs got on, as its comparison reads the results. */
+export type ComparedProgress = {
+  after(iteration: LoopAttempt): ProgressVerdict
+  isBeaten(checkpoint: number, by: number): boolean
+}
+
 /** Compares a loop's checkpoints on every number its goal names. It stores nothing. */
 export class LoopComparedResults {
   /** `worktree ps` asks about every loop each time, and a comparison can take 100 ms. */
@@ -52,7 +65,8 @@ export class LoopComparedResults {
   /** Null without trade-offs. `files` says what the disk holds, where that was checked. */
   compare(
     loop: StoredLoop,
-    files: ReadonlyMap<number, SavedFiles> = new Map()
+    files: ReadonlyMap<number, SavedFiles> = new Map(),
+    ranksLostFiles = false
   ): LoopResultComparison | null {
     const { adaptive } = loop.config
     if (!adaptive || !loop.objective || tradeoffMetrics(adaptive.objective).length === 0) {
@@ -70,11 +84,35 @@ export class LoopComparedResults {
         files: files.get(row.seq) ?? recordedFiles(row)
       })),
       choice: this.deps.choices.get(loop.id),
-      best: checkpointRoles(peers).best?.seq ?? null
+      best: checkpointRoles(peers).best?.seq ?? null,
+      ranksLostFiles
     })
     // a restore moved the files, and nothing has measured them since
     const isRestored = rows.at(-1)?.epoch !== loop.restoreEpoch
     return comparison && isRestored ? { ...comparison, current: null } : comparison
+  }
+
+  /** Null without trade-offs. Letting go of a result's files changes nothing about how it did. */
+  progress(loop: StoredLoop): ComparedProgress | null {
+    const rows = this.deps.store.list(loop.id)
+    // retention holds on to the baseline and the best even when their files were never saved
+    const held = new Map(
+      rows.map(({ seq, releasedAt }) => [seq, releasedAt === null ? 'kept' : 'released'] as const)
+    )
+    const comparison = this.compare(loop, held, true)
+    if (!comparison) {
+      return null
+    }
+    const { results } = comparison
+    return {
+      after: ({ n, attempt }) => {
+        const row = rows.findLast(
+          ({ iteration }) => iteration?.n === n && iteration.attempt === attempt
+        )
+        return row ? resultProgress(results, row.seq) : 'unknown'
+      },
+      isBeaten: (checkpoint, by) => isBeatenResult(results, checkpoint, by)
+    }
   }
 
   /** The question a stopped loop leaves its owner; undefined while it runs or when none is open. */
@@ -133,8 +171,3 @@ export class LoopComparedResults {
 }
 
 const checkpointOf = ({ checkpoint }: LoopComparedResult): number => checkpoint
-
-/** Finds the result that `seq` is one measurement of. */
-export function standsFor(seq: number): (result: LoopComparedResult) => boolean {
-  return ({ checkpoint, replaces }) => checkpoint === seq || replaces.includes(seq)
-}

@@ -96,7 +96,7 @@ test('an adaptive loop is set up with the keyboard and its rail shows the goal',
 
   await test.step('settings this version can not offer say why', async () => {
     await press(dialog.getByRole('button', { name: 'Advanced' }), 'Enter')
-    for (const name of ['Exploration level', 'Agent pool', 'Restore files or start over']) {
+    for (const name of ['Exploration level', 'Agent pool', 'Go back to an earlier result']) {
       await expect(dialog.getByRole('note', { name })).toBeVisible()
     }
     await captureThemes(page, testInfo, 'loop-adaptive-setup')
@@ -182,8 +182,8 @@ test('a folder workspace offers no checkpoint commits and explains missing recov
   const dialog = await openSetup(page, `folder:${folderId}`)
   await press(dialog.getByRole('radio', { name: 'Adaptive' }), 'Space')
   await press(dialog.getByRole('button', { name: 'Advanced' }), 'Enter')
-  await expect(dialog.getByRole('note', { name: 'Restore files or start over' })).toContainText(
-    "Not available yet. A loop you set up here won't go back to an earlier result."
+  await expect(dialog.getByRole('note', { name: 'Go back to an earlier result' })).toContainText(
+    "Not available yet. You can't turn this on for a loop here."
   )
   await expect(dialog.getByText(/checkpoint/i)).toHaveCount(0)
   await captureThemes(page, testInfo, 'loop-adaptive-folder-setup')

@@ -10,7 +10,6 @@ import type {
   QueueOp
 } from '../../shared/fork-loops/loop-types'
 import type { RuntimeTerminalFocus } from '../../shared/runtime-terminal-contracts'
-import { withoutAssessorWords } from './adaptive-iteration-details'
 import { relaunchAgentInNewTab, requireLaunchedTabIdentity } from './agent-session-relaunch'
 import { LoopCheckpointControls } from './loop-checkpoint-controls'
 import { LoopStoreError, type LoopPatch, type StoredLoop } from './loop-database'
@@ -25,7 +24,8 @@ import { assertMayEditLoop, assertMayResumeLoop, assertNotOwnAgent } from './loo
 import { recordPauseRequest, resumePatch, reviewedAttempt } from './loop-pause-request'
 import type { LoopOwnerDecisions } from './loop-owner-decisions'
 import { recoverGoneWork } from './loop-paid-iteration'
-import { finishedIterationOf, loopSnapshotOf } from './loop-snapshot'
+import { finishedIterationsOf } from './loop-finished-iterations'
+import { loopSnapshotOf } from './loop-snapshot'
 import type { LoopStore } from './loop-store'
 
 export type LoopServiceRuntime = LoopDriverRuntime & {
@@ -160,13 +160,13 @@ export class LoopService {
     caller?: LoopCaller
   ): IterationDetail[] {
     const loop = this.getOrThrow(loopId)
-    const isOwnAgent = caller !== undefined && isLoopsOwnAgent(caller, loop, this.deps.runtime)
-    const adaptive = loop.objective ? this.deps.iterationDetails?.(loop) : undefined
-    const rows = this.deps.store.listIterations(loopId, { ...opts, finishedOnly: true })
-    return rows.flatMap((row) => {
-      const goal = adaptive?.get(`${row.n}.${row.attempt}`)
-      const shown = goal && isOwnAgent ? withoutAssessorWords(goal) : goal
-      return finishedIterationOf(row, shown, loop.config) ?? []
+    const { driverDeps, runtime, store } = this.deps
+    return finishedIterationsOf(loop, {
+      rows: store.listIterations(loopId, { ...opts, finishedOnly: true }),
+      isOwnAgent: caller !== undefined && isLoopsOwnAgent(caller, loop, runtime),
+      goals: loop.objective ? this.deps.iterationDetails?.(loop) : undefined,
+      handoffs: driverDeps.handoffs.records.list(loopId),
+      advice: driverDeps.referee?.records.list(loopId) ?? []
     })
   }
 

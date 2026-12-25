@@ -249,6 +249,23 @@ describe('editing the goal of a loop', () => {
     expect(onSave.mock.calls[0][0]).toEqual({ adaptive: null, budget: null })
   })
 
+  it('removes the progress advice with the goal, and hides its setting', () => {
+    const onSave = renderForm(
+      makeAdaptiveLoop(
+        completeObjective,
+        null,
+        {},
+        { config: { referee: { version: 1, mode: 'advise' } } }
+      )
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Advanced' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Standard' }))
+    expect(screen.queryByText('When the approach stops paying off')).not.toBeInTheDocument()
+    expect(screen.getByText(/This removes the goal .* and progress advice/)).toBeInTheDocument()
+    save()
+    expect(onSave.mock.calls[0][0]).toEqual({ adaptive: null, referee: null })
+  })
+
   it('turns the done check of a Standard loop into a required signal', () => {
     const loop = makeAdaptiveLoop(completeObjective, null)
     delete loop.config.adaptive
@@ -335,7 +352,7 @@ describe('editing the goal of a loop', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Advanced' }))
       expect(screen.getByRole('note', { name: 'Agent pool' })).toBeInTheDocument()
     }
-    const recovery = () => screen.queryByRole('note', { name: 'Restore files or start over' })
+    const recovery = () => screen.queryByRole('note', { name: 'Go back to an earlier result' })
     openAdvanced({ checkpoints })
     expect(recovery()).not.toBeInTheDocument()
     cleanup()

@@ -269,6 +269,22 @@ it('negotiates API 2 contracts and limits panel reads to declared commands', () 
   }
 })
 
+it('gives a worker secrets only when it asks for both the contract and the capability', () => {
+  const parse = (requires: Record<string, number>, capabilities: { kind: string }[]) =>
+    parsePluginManifest(
+      manifest({
+        pluginApi: 2,
+        main: 'worker.mjs',
+        requires: { commands: 1, ...requires },
+        capabilities,
+        contributes: { commands: [{ id: 'open', title: 'Open' }] }
+      })
+    ).ok
+  expect(parse({ secrets: 1 }, [{ kind: 'secrets' }])).toBe(true)
+  expect(parse({}, [{ kind: 'secrets' }])).toBe(false)
+  expect(parse({ secrets: 1 }, [])).toBe(false)
+})
+
 it('lets a plugin review picked items only with the contract, the permission and a main panel', () => {
   const library = {
     pluginApi: 2,
@@ -329,6 +345,44 @@ it('admits jobs.waits only beside jobs and a project grant', () => {
   expect(waits({ projects: 1, jobs: 1, 'jobs.waits': 1 })).toMatchObject({ ok: true })
   expect(waits({ projects: 1, 'jobs.waits': 1 })).toMatchObject({ ok: false })
   expect(waits({ jobs: 1, 'jobs.waits': 1 })).toMatchObject({ ok: false })
+})
+
+it('admits checks only beside durable waits and read access to pull requests', () => {
+  const requires = { 'jobs.waits': 1, jobs: 1, projects: 1, pullRequests: 1, invocation: 1 }
+  const checks = (kinds: string[], contracts: Record<string, number> = requires) =>
+    parsePluginManifest(
+      manifest({
+        pluginApi: 2,
+        main: 'worker.mjs',
+        requires: { ...contracts, checks: 1 },
+        capabilities: kinds.map((kind) => ({ kind }))
+      })
+    )
+
+  const read = ['jobs:own', 'projects:read', 'pullRequests:read']
+  expect(checks(read)).toMatchObject({ ok: true })
+  expect(checks(['jobs:own', 'projects:read'])).toMatchObject({ ok: false })
+  expect(checks(read, { jobs: 1, projects: 1, pullRequests: 1, invocation: 1 })).toMatchObject({
+    ok: false
+  })
+})
+
+it('admits sessions.children only beside sessions', () => {
+  const children = (requires: Record<string, unknown>) =>
+    parsePluginManifest(
+      manifest({
+        pluginApi: 2,
+        main: 'worker.mjs',
+        requires: { invocation: 1, projects: 1, 'sessions.children': 1, ...requires },
+        capabilities: [
+          { kind: 'projects:read' },
+          ...(requires.sessions ? [{ kind: 'sessions:manage' }] : [])
+        ]
+      })
+    )
+
+  expect(children({ sessions: 1 })).toMatchObject({ ok: true })
+  expect(children({})).toMatchObject({ ok: false })
 })
 
 it('admits workspaces.discard only beside workspaces', () => {

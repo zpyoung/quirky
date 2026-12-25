@@ -8,6 +8,7 @@ import {
   HEIMDALL_OBJECTIVE_FLOW_QUERIES_RUNTIME_CAPABILITY,
   HEIMDALL_OBJECTIVE_HOSTED_REVIEW_CHECK_SCOPE_UPDATE_REQUIRED_MESSAGE,
   HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY,
+  HEIMDALL_OBJECTIVE_RUNTIME_DEPENDENCIES_RUNTIME_CAPABILITY,
   HEIMDALL_PARALLEL_EXECUTION_RUNTIME_CAPABILITY
 } from '../../shared/fork-heimdall/capability'
 import {
@@ -229,6 +230,16 @@ export function assertHeimdallCreateCapabilities(
     throw new RuntimeClientError(
       'incompatible_runtime',
       'The selected runtime does not support requirement tracking. Update or restart Quirky, or retry without --requirements.'
+    )
+  }
+  if (
+    candidate.kind === 'objective' &&
+    candidate.kindPayload.runtimeDependencies !== undefined &&
+    !runtimeCapabilities.includes(HEIMDALL_OBJECTIVE_RUNTIME_DEPENDENCIES_RUNTIME_CAPABILITY)
+  ) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'The selected runtime does not support runtime dependencies. Update or restart Quirky, or retry without --runtime-dependencies.'
     )
   }
   if (

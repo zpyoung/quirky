@@ -121,6 +121,20 @@ async function excludeLoopsDirectory(
   await target.fs.writeFile(excludePath, `${existing ?? ''}${prefix}${LOOPS_EXCLUDE_LINE}\n`)
 }
 
+function emptyLoopNotes(slug: string): string {
+  return `# ${slug}\n\nNotes for this loop. Edit freely; Quirky does not rewrite this file.\n`
+}
+
+/** What was written in the loop's notes, or null when there is nothing beyond the starting text. */
+export async function readLoopNotes(
+  target: LoopWorkspaceTarget,
+  slug: string
+): Promise<string | null> {
+  const notes = await readIfPresent(target.fs, loopNotesPath(target, slug)).catch(() => null)
+  const written = notes?.replace(emptyLoopNotes(slug).trim(), '').trim()
+  return written ? written : null
+}
+
 /**
  * Creates `.quirky/loops/<slug>/notes.md` if absent and, for git workspaces, keeps `.quirky/loops/`
  * out of status via the repository's private exclude file; it throws when that entry cannot be
@@ -133,10 +147,7 @@ export async function ensureLoopNotesFile(
   const notesPath = loopNotesPath(target, slug)
   await target.fs.createDir(loopDirectory(target, slug))
   if ((await readIfPresent(target.fs, notesPath)) === null) {
-    await target.fs.writeFile(
-      notesPath,
-      `# ${slug}\n\nNotes for this loop. Edit freely; Quirky does not rewrite this file.\n`
-    )
+    await target.fs.writeFile(notesPath, emptyLoopNotes(slug))
   }
   if (target.kind === 'git') {
     if (!target.runGit) {

@@ -9,7 +9,7 @@ import {
   OBJECTIVE_METRIC_ID,
   TRADEOFF_METRIC_LIMIT
 } from '../../../../shared/fork-loops/adaptive-objective'
-import { SelectField, TextField } from '../LoopSetupAdvancedFields'
+import { SelectField, TextField } from '../LoopLabeledFields'
 import type { TradeoffDraft } from './adaptive-draft-state'
 import { resultsTooOldText } from './loop-result-text'
 import type { GoalFieldsProps } from './MetricGoalFields'

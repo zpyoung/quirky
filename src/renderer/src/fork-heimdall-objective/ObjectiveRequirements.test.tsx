@@ -4,6 +4,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ObjectiveDetailRequirements } from '../../../shared/fork-heimdall-objective/requirement-contract'
+import type { RequirementVerificationEntry } from '../../../shared/fork-heimdall-objective/requirement-verification'
 import { ObjectiveRequirements } from './ObjectiveRequirements'
 
 const SOURCE = {
@@ -81,6 +82,52 @@ describe('ObjectiveRequirements', () => {
       'No current task is planned for R2.'
     )
     expect(text).toContain('Approved revision 2 · plan revision 1')
+  })
+
+  it('counts current proof apart from planned tasks, and says when a pass lapsed', () => {
+    const reviewed: Omit<
+      RequirementVerificationEntry,
+      'id' | 'digest' | 'verdict' | 'applicability' | 'reasons'
+    > = {
+      required: true,
+      recorded: 'met',
+      reason: 'Checked by hand',
+      evidence: [],
+      evidenceId: null,
+      findingId: null,
+      cause: null,
+      inputDigest: null,
+      verifiedAtMs: 1
+    }
+    const text = render({
+      ...INCOMPLETE,
+      verification: {
+        version: 1,
+        approvedRevision: 2,
+        asOfMs: 1,
+        requirements: [
+          {
+            ...reviewed,
+            id: 'R1',
+            digest: 'digest-1',
+            verdict: 'unverified',
+            applicability: 'stale',
+            reasons: ['input_changed']
+          },
+          {
+            ...reviewed,
+            id: 'R2',
+            digest: 'digest-2',
+            verdict: 'met',
+            applicability: 'applies',
+            reasons: []
+          }
+        ]
+      }
+    })
+    expect(text).toContain('1 of 2 planned · 1 of 2 verified')
+    expect(text).toContain('A review said “Verified”, but it no longer covers the current files.')
+    expect(render(INCOMPLETE)).toContain('1 of 2 planned · verification not available')
   })
 
   it('never presents an unsupported host as covered', () => {

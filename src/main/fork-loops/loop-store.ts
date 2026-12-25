@@ -12,16 +12,17 @@ import type { LoopState, QueueOp } from '../../shared/fork-loops/loop-types'
 import type Database from '../sqlite/sync-database'
 import { insertBudget, revisionAssignments } from './loop-adaptive-columns'
 import { encodeCheckpointPauseReason } from './loop-checkpoint-schema'
+import { pruneHandoffs } from './loop-handoff-records'
+import { encodeHandoffPauseReason } from './loop-handoff-schema'
+import { pruneRefereeAdvice } from './loop-referee-records'
 import {
   boundCheck,
-  encodeConfig,
   ENDED_LOOP_ITERATIONS_KEPT,
   ITERATION_COLUMNS,
   ITERATION_OUTPUT_TAIL_LIMIT,
   LOOP_COLUMNS,
   LOOP_READ_COLUMNS,
   LoopStoreError,
-  nullableJson,
   patchAssignments,
   pick,
   QUEUE_COLUMNS,
@@ -42,6 +43,7 @@ import {
   type StoredIteration,
   type StoredLoop
 } from './loop-database'
+import { encodeConfig, nullableJson } from './loop-json-columns'
 import { encodeFlowQueries } from './loop-flow-schema'
 import { writeLoopRecords } from './loop-database-write'
 import {
@@ -79,7 +81,7 @@ export class LoopStore {
     return this.write((db) => {
       const timestamp = this.now()
       db.prepare(
-        `INSERT INTO loops (${LOOP_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO loops (${LOOP_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         input.id,
         input.worktreeId,
@@ -109,7 +111,10 @@ export class LoopStore {
         encodeAdaptivePauseReason(input.pauseReason ?? null),
         encodeCheckpointPauseReason(input.pauseReason ?? null),
         nullableJson(input.config.checkpoints),
-        encodeFlowQueries(input.config)
+        encodeFlowQueries(input.config),
+        encodeHandoffPauseReason(input.pauseReason ?? null),
+        nullableJson(input.config.handoff),
+        nullableJson(input.config.referee)
       )
       insertBudget(db, input.id, input.config)
       writeObjective(db, input.id, null, input.config, timestamp)
@@ -405,6 +410,8 @@ export class LoopStore {
              )`
         )
         .run(keep)
+      pruneHandoffs(db)
+      pruneRefereeAdvice(db)
       pruneObservations(db, null)
       return Number(result.changes)
     })
