@@ -36,10 +36,17 @@ export type Step = {
 }
 
 /** A step with what decides whether it runs, in one string. */
-export type PlacedStep = Step & { place: string }
+export type PlacedStep = Step & { place: string; branch: string }
 
 export function placed(steps: readonly Step[]): PlacedStep[] {
-  return steps.map((step) => ({ ...step, place: placeOf(step.conditions, step.caughtBy !== null) }))
+  return steps.map((step) => {
+    const innermost = step.conditions.findLast(({ earlyExit }) => !earlyExit)
+    return {
+      ...step,
+      place: placeOf(step.conditions, step.caughtBy !== null),
+      branch: innermost ? `${innermost.key} ${innermost.holds}` : ''
+    }
+  })
 }
 
 export function placeOf(conditions: readonly StepCondition[], caught: boolean): string {

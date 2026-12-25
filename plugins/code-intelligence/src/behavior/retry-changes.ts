@@ -29,23 +29,27 @@ function polling({ byName, delay }: RetryPolicy): Inference {
       'no_unmodeled_exit',
       ...(byName ? ['target_matched_by_name' as const] : [])
     ],
-    ...(delay.ms === undefined ? {} : { delayMs: delay.ms })
+    ...(delay.ms === undefined || !delay.proven ? {} : { delayMs: delay.ms })
   }
 }
 
 function unknowns({ before, after }: Policies): Unknown[] {
-  return [before, after].flatMap((policy, at) =>
-    policy && !policy.delay.proven
-      ? [
-          {
-            side: at === 0 ? ('before' as const) : ('after' as const),
-            reason: 'delay_source_unproven' as const,
-            path: policy.node.module.path,
-            range: policy.timer.range
-          }
-        ]
-      : []
-  )
+  return [before, after].flatMap((policy, at): Unknown[] => {
+    if (!policy) {
+      return []
+    }
+    const { limit, delay, node, timer } = policy
+    const side = at === 0 ? 'before' : 'after'
+    const { path } = node.module
+    return [
+      ...(limit && !limit.proven
+        ? [{ side, reason: 'limit_source_unproven', path, range: limit.term.range } as const]
+        : []),
+      ...(delay.proven
+        ? []
+        : [{ side, reason: 'delay_source_unproven', path, range: timer.range } as const])
+    ]
+  })
 }
 
 /** What the timer runs again. */

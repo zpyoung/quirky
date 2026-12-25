@@ -23,7 +23,7 @@ function siteOf(node: FlowNode) {
 }
 
 function isInside(node: FlowNode, outer: FlowNode): boolean {
-  return node.module === outer.module && nameOf(node).startsWith(`${nameOf(outer)}>`)
+  return nameOf(node).startsWith(`${nameOf(outer)}>`)
 }
 
 function sideOf(node: FlowNode, steps: readonly { node: FlowNode; step: Step }[]): FoundSide {
@@ -48,9 +48,15 @@ function loneFunctions(
   steps: FunctionSteps
 ): FoundChange[] {
   const change = side === 'before' ? 'removed' : 'added'
-  const outer = nodes.filter((node) => !nodes.some((other) => isInside(node, other)))
-  return outer.flatMap((node): FoundChange[] => {
-    const found = [node, ...nodes.filter((other) => isInside(other, node))].flatMap((one) =>
+  // File by file, because comparing every function of two sources with every other takes minutes.
+  const byModule = Map.groupBy(nodes, ({ module }) => module)
+  const outer = [...byModule.values()].flatMap((own) =>
+    own
+      .filter((node) => !own.some((other) => isInside(node, other)))
+      .map((node) => ({ node, inner: own.filter((other) => isInside(other, node)) }))
+  )
+  return outer.flatMap(({ node, inner }): FoundChange[] => {
+    const found = [node, ...inner].flatMap((one) =>
       steps.of(one).flatMap((step) => (isEffect(step) ? [{ node: one, step }] : []))
     )
     // Around a callback, the function is still there and its own change shows this one. Of a file
@@ -104,15 +110,17 @@ function loneFunctions(
 function movedFunctions(pairs: readonly FunctionPair[]): FoundChange[] {
   const moved = pairs.filter(({ before, after }) => pathName(before) !== pathName(after))
   // A function goes with the file or the function around it, so only the outermost one says so.
+  const byModule = Map.groupBy(moved, ({ before }) => before.module)
   const outer = moved.filter(
     ({ before, after }) =>
-      !moved.some(
-        (one) =>
-          one.before !== before &&
-          one.before.module === before.module &&
-          one.after.module === after.module &&
-          (one.before.symbol === null || isInside(before, one.before))
-      )
+      !byModule
+        .get(before.module)!
+        .some(
+          (one) =>
+            one.before !== before &&
+            one.after.module === after.module &&
+            (one.before.symbol === null || isInside(before, one.before))
+        )
   )
   return outer.map(({ before, after, basis }) => ({
     kind: 'function_moved',

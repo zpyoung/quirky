@@ -1,8 +1,9 @@
-import type { Condition, SourceRange } from '../extraction/module-facts'
+import type { SourceRange } from '../extraction/module-facts'
 import type { FlowNode } from '../flow/indexed-modules'
 import type { ChangeKind, Inference, Outcome } from './behavior-contract'
 import {
   basisUnknowns,
+  citeOf,
   declared,
   siteOfStep,
   unknownsOf,
@@ -22,14 +23,14 @@ import {
   type StepCondition,
   type Translate
 } from './function-steps'
-import type { HeldNumber, NamedValues } from './named-values'
+import type { NamedValues } from './named-values'
+import { numberBounds, type NumberBound } from './number-bounds'
 import { encloses } from './source-ranges'
 import { alignSteps } from './step-alignment'
 
 export type SourceReader = { values: NamedValues; steps: FunctionSteps }
 
 type StepPair = { before: PlacedStep; after: PlacedStep }
-type Bound = { left: string; op: string; number: HeldNumber }
 type Sides = 'before' | 'after'
 
 const EXITS: ReadonlySet<string> = new Set(['return', 'throw'])
@@ -237,11 +238,9 @@ export class FunctionDiff {
         const { module } = this.pair[side]
         const conditions = list.flatMap((condition) => [
           { module, range: condition.range, role: 'condition' as const },
-          ...this.bounds(side, condition).map(({ number }) => ({
-            module: number.node.module,
-            range: number.node.module.facts.symbols[number.node.symbol!]!.range,
-            role: 'value' as const
-          }))
+          ...numberBounds(module, condition, this.readers[side].values).flatMap(({ held }) =>
+            held ? [{ ...citeOf(held.node), role: 'value' as const }] : []
+          )
         ])
         return [...conditions, ...exitCites[side]]
       }
@@ -280,19 +279,23 @@ export class FunctionDiff {
     if (keys(gone) === keys(come)) {
       return ['guard_inverted']
     }
-    const [before, ...more] = gone.flatMap((one) => this.bounds('before', one))
-    const [after, ...others] = come.flatMap((one) => this.bounds('after', one))
-    if (
-      before &&
-      after &&
-      more.length + others.length === 0 &&
-      before.left === after.left &&
-      before.op === after.op &&
-      before.number.value !== after.number.value
-    ) {
-      const limit = ({ number: { value, label } }: Bound) => ({ limit: { value, label } })
+    const only = (side: Sides, [condition, ...rest]: readonly StepCondition[]) => {
+      const { module } = this.pair[side]
+      const found =
+        condition && rest.length === 0
+          ? numberBounds(module, condition, this.readers[side].values)
+          : []
+      return found.length === 1 ? found[0]! : null
+    }
+    const [before, after] = [only('before', gone), only('after', come)]
+    if (before && after && before.asks === after.asks && before.value !== after.value) {
+      const limit = ({ value, held }: NumberBound) => ({
+        limit: { value, ...(held ? { label: held.label } : {}) }
+      })
       return [
-        this.repeats(gone) && this.repeats(come) ? 'retry_limit_changed' : 'limit_changed',
+        this.repeats('before', gone) && this.repeats('after', come)
+          ? 'retry_limit_changed'
+          : 'limit_changed',
         { before: limit(before), after: limit(after) }
       ]
     }
@@ -300,32 +303,16 @@ export class FunctionDiff {
   }
 
   /** Whether a loop tries something again after a failure. */
-  private repeats(conditions: readonly StepCondition[]): boolean {
-    const { regions } = this.pair.before.module.facts
-    const { regions: later } = this.pair.after.module.facts
-    const tries = (list: typeof regions, guard: number | null) =>
-      list.some(
-        ({ kind, region }) =>
-          kind === 'catch' &&
-          list.some((one, at) => one.kind === 'loop' && one.guard === guard && at === region)
-      )
+  private repeats(side: Sides, conditions: readonly StepCondition[]): boolean {
+    const { regions } = this.pair[side].module.facts
     return conditions.some(
-      ({ kind, guard }) => kind === 'loop' && (tries(regions, guard) || tries(later, guard))
+      ({ kind, guard }) =>
+        kind === 'loop' &&
+        regions.some(({ kind: inside, region }) => {
+          const around = inside === 'catch' && region !== null ? regions[region] : undefined
+          return around?.kind === 'loop' && around.guard === guard
+        })
     )
-  }
-
-  /** The numbers a condition compares something with. */
-  private bounds(side: Sides, { guard }: StepCondition): Bound[] {
-    const { module } = this.pair[side]
-    const condition: Condition | null =
-      guard === null ? null : module.facts.guards[guard]!.condition
-    return (condition?.terms ?? []).flatMap(({ op, left, right }) => {
-      const number = right?.is === 'number' ? null : this.readers[side].values.number(module, right)
-      const value = right?.is === 'number' ? right.value : number?.value
-      return value !== undefined && (left.is === 'name' || left.is === 'call')
-        ? [{ left: left.label, op, number: number ?? { value, node: this.pair[side], label: '' } }]
-        : []
-    })
   }
 
   private order(moved: StepPair[]): void {

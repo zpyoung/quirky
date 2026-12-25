@@ -140,6 +140,7 @@ const unknown = z.strictObject({
     'unresolved_call',
     'callback_may_not_run',
     'unmodeled_code',
+    'limit_source_unproven',
     'delay_source_unproven',
     'matched_by_similarity',
     'callers_not_found',

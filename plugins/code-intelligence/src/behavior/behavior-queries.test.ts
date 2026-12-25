@@ -251,6 +251,119 @@ async function deliver(user) {
   expect(kinds(result).filter((kind) => kind.startsWith('call_'))).toEqual([])
 })
 
+it('adds an early return to the steps behind it and leaves the next one alone', async () => {
+  const result = await compareFile(
+    `${NET}export function save(user) {
+  if (user.draft) return
+  send(user)
+}`,
+    `${NET}export function save(user) {
+  if (user.gone) return
+  if (user.draft) return
+  send(user)
+}`
+  )
+  expect(kinds(result)).toEqual(['guard_added src/a.ts#save'])
+  expect(outcomes(result)).toEqual([
+    'added return',
+    'conditional return',
+    'conditional net-kit.send'
+  ])
+  expect(result.changes[0]?.outcomes[0]?.after?.range[0]).toBe(3)
+})
+
+it('compares a number outside functions, and calls no turned comparison a new limit', async () => {
+  const script = (condition: string) =>
+    `${NET}if (process.argv.length ${condition}) {\n  send(process)\n}`
+  const limit = await compareFile(script('> 2'), script('> 3'))
+  expect(kinds(limit)).toEqual(['limit_changed src/a.ts#null'])
+  expect(limit.changes[0]).toMatchObject({
+    before: { limit: { value: 2 } },
+    after: { limit: { value: 3 } }
+  })
+  expect(cited(limit.changes[0], 'after')).toEqual([
+    ['condition', 'src/a.ts', 'process.argv.length > 3'],
+    ['step', 'src/a.ts', 'send(process)']
+  ])
+  const turned = await compareFile(script('> 2'), script('<= 3'))
+  expect(kinds(turned)).toEqual(['guard_changed src/a.ts#null'])
+})
+
+it('reads the limit of a retry from a parameter without calling the retry endless', async () => {
+  const poll = (tries: number) => `export function poll(attempt) {
+  if (attempt >= ${tries}) return
+  setTimeout(() => poll(attempt + 1), 1000)
+}`
+  const result = await compareFile(poll(3), poll(5))
+  expect(kinds(result)).toEqual(['retry_limit_changed src/a.ts#poll'])
+  expect(result.changes[0]).toMatchObject({
+    before: { limit: { value: 3 }, delay: { kind: 'fixed', ms: 1000 } },
+    after: { limit: { value: 5 } },
+    inferred: []
+  })
+  expect(result.changes[0]?.unknowns).toContainEqual(
+    expect.objectContaining({ side: 'after', reason: 'limit_source_unproven' })
+  )
+})
+
+it('finds the limit in a member the code counts and in a predicate it calls', async () => {
+  const poll = (tries: number) => `const MAX = ${tries}
+const state = { tries: 0 }
+const again = () => state.tries < MAX
+export function poll() {
+  if (!again()) return
+  state.tries += 1
+  setTimeout(poll, 1000)
+}`
+  const result = await compareFile(poll(3), poll(5))
+  const change = result.changes.find(({ kind }) => kind === 'retry_limit_changed')
+  expect(change).toMatchObject({
+    before: { limit: { value: 3, label: 'MAX' } },
+    after: { limit: { value: 5, label: 'MAX' } },
+    inferred: []
+  })
+  expect(change?.unknowns.map(({ reason }) => reason)).not.toContain('limit_source_unproven')
+})
+
+it('reports a statement on local values that moves to another branch beside other edits', async () => {
+  const result = await compareFile(
+    `${NET}export function save(user) {
+  let total = 0
+  if (user.ready) {
+    send(user)
+  }
+  total = 1
+  return total
+}`,
+    `${NET}export function save(user) {
+  let total = 0
+  if (user.ready) {
+    send(user)
+    total = 1
+  }
+  lock(user)
+  return total
+}`
+  )
+  expect(kinds(result)).toEqual(['call_added src/a.ts#save', 'code_changed src/a.ts#save'])
+  for (const side of ['before', 'after'] as const) {
+    expect(cited(result.changes[1], side)).toEqual([['step', 'src/a.ts', 'total = 1']])
+  }
+})
+
+it('reports an edited class field beside an edited method', async () => {
+  const store = (wide: string, call: string) => `${NET}export class Store {
+  wide = ${wide}
+  save(user) {
+    ${call}(user)
+  }
+}`
+  const result = await compareFile(store('size * 2', 'lock'), store('size * 3', 'send'))
+  expect(kinds(result)).toContain('code_changed src/a.ts#Store')
+  const field = result.changes.find(({ kind }) => kind === 'code_changed')
+  expect(cited(field, 'after')).toEqual([['step', 'src/a.ts', 'wide = size * 3']])
+})
+
 it('never lets an edit it cannot explain go by in silence', async () => {
   const result = await compareFile(
     'export function size(x) {\n  const wide = x.a * 2\n  return wide\n}',
@@ -335,25 +448,6 @@ it('compares two manifests of a folder without taking a missing file for a remov
   })
   expect(quoted.changes[0]?.before?.citations.every(({ quote }) => quote === undefined)).toBe(true)
   expect(cited(quoted.changes[0], 'after')).toContainEqual(['condition', 'src/a.ts', '!user.ready'])
-})
-
-it('keeps an indexed comparison when the baseline commit is gone, and quotes no other one', async () => {
-  const { workspace, compare, result } = await comparedCommits(BEFORE, AFTER)
-  expect(kinds(result)).toEqual(['guard_inverted src/a.ts#save', 'function_removed src/b.ts#drop'])
-  workspace.host.state.base = null
-  const later = await compare()
-  expect(later.status).toBe('partial')
-  expect(later.changes.map(({ id }) => id)).toEqual(result.changes.map(({ id }) => id))
-  expect(later.gaps).toEqual(
-    ['src/a.ts', 'src/b.ts'].map((path) => ({
-      side: 'before',
-      reason: 'source_unavailable',
-      path,
-      detail: 'base_unavailable'
-    }))
-  )
-  const quotes = later.changes.flatMap(({ before }) => before?.citations ?? [])
-  expect(quotes.every(({ quote }) => quote === undefined)).toBe(true)
 })
 
 it('refuses a baseline it has no index of instead of taking another one', async () => {

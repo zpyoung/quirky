@@ -66,6 +66,16 @@ export class ConditionReader {
     }
   }
 
+  /** A member that code writes to holds no fixed number, wherever in the file the write is. */
+  finish(): void {
+    const { effects, symbols } = this.recorder.facts
+    for (const { kind, target } of effects) {
+      if (target?.to === 'symbol' && (kind === 'write' || kind === 'delete')) {
+        delete symbols[target.symbol]!.numbers?.[target.members.join('.')]
+      }
+    }
+  }
+
   read(expression: t.Node, frame: Frame): Condition {
     const { node, negated } = withoutNegation(expression)
     const joins = new Set<string>()

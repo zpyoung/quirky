@@ -1,4 +1,4 @@
-import type { Condition, SourceRange, Term } from '../extraction/module-facts'
+import type { Condition, Reference, SourceRange, Term } from '../extraction/module-facts'
 import { handedOver } from '../flow/flow-edge'
 import {
   nodeKey,
@@ -21,12 +21,25 @@ const MAX_PREDICATES = 3
 /** One question that decides whether the repeats go on. */
 type RetryTerm = { key: string; cite: Cited }
 
+/** A comparison inside a condition, and what has to come out of it for the repeats to go on. */
+type Asked = {
+  module: IndexedModule
+  term: Term
+  /** Null when another part of the condition can decide instead. */
+  wanted: boolean | null
+  /** Whether `&&` and `||` are mixed around it, where `wanted` is only the likelier reading. */
+  mixed: boolean
+  /** The whole condition around a timer or a call, or the comparison alone inside a predicate. */
+  range: SourceRange
+}
+
 /** A function that sets a timer which can lead back to it. */
 export type RetryPolicy = {
   node: FlowNode
   timer: Cited
   conditions: { module: IndexedModule; condition: StepCondition }[]
-  limit: { value: number; label: string; cites: Cited[]; guard: string } | null
+  /** `proven` when the file counts the compared value itself. A parameter only looks like a counter. */
+  limit: { value: number; label: string; cites: Cited[]; term: Term; proven: boolean } | null
   delay: NonNullable<ObservedSide['delay']> & { cites: Cited[]; proven: boolean }
   terms: RetryTerm[]
   /** Set when a call on the way back was matched by the name of a method alone. */
@@ -129,59 +142,77 @@ export class RetryPolicies {
         : []
     })
     const all = [...conditions, ...along]
-    const limit = this.limit(all)
+    const asked = all.flatMap(({ module: from, condition }) => {
+      const guard = condition.guard === null ? null : from.facts.guards[condition.guard]!
+      return guard
+        ? [...this.asked(from, guard.owner, guard.condition, condition.holds)].map((one) =>
+            // A limit in the condition itself is cited as every other change cites that condition.
+            one.module === from && encloses(condition.range, one.range)
+              ? { ...one, range: condition.range }
+              : one
+          )
+        : []
+    })
+    const limit = this.limit(asked)
     return {
       node,
       timer: { module, range, role: 'step' },
       conditions: all,
       limit,
       delay: this.delay(node, at),
-      terms: this.terms(
-        all.filter(({ module: one, condition }) => limitKey(one, condition) !== limit?.guard)
-      ),
+      terms: this.terms(asked.filter(({ term }) => term !== limit?.term)),
       byName: ways.some((way) => way.byName)
     }
   }
 
-  /** A condition that compares a number with a variable the code counts up. */
-  private limit(
-    conditions: readonly { module: IndexedModule; condition: StepCondition }[]
-  ): RetryPolicy['limit'] {
+  /** A comparison that lets the repeats go on below a number and ends them once a value gets there. */
+  private limit(asked: readonly Asked[]): RetryPolicy['limit'] {
     const { values } = this.reader
-    for (const { module, condition } of conditions) {
-      const { terms = [] } =
-        condition.guard === null ? {} : module.facts.guards[condition.guard]!.condition
-      for (const { op, left, right } of terms) {
-        const number =
-          right?.is === 'number'
-            ? { value: right.value, node: null, label: '' }
-            : values.number(module, right)
-        const counter = left.is === 'name' ? values.declaration(module, left.ref) : null
-        const counts =
-          counter?.node.symbol != null &&
-          counter.node.module.facts.symbols[counter.node.symbol]!.reassigned
-        if (number && counts && ['<', '>', '==='].includes(op)) {
-          const { value, node, label } = number
-          const constant: Cited[] =
-            node?.symbol == null
-              ? []
-              : [
-                  {
-                    module: node.module,
-                    range: node.module.facts.symbols[node.symbol]!.range,
-                    role: 'value'
-                  }
-                ]
-          return {
-            value,
-            label,
-            guard: limitKey(module, condition),
-            cites: [...constant, { module, range: condition.range, role: 'condition' }]
-          }
+    for (const { module, term, wanted, mixed, range } of asked) {
+      const { op, left, right } = term
+      const held = right?.is === 'number' ? null : values.number(module, right)
+      const value = right?.is === 'number' ? right.value : held?.value
+      // A variable is no fixed number, and the size of a list counts no attempts.
+      const varies =
+        left.is === 'name' && !values.number(module, left) && !/\.(?:length|size)$/.test(left.label)
+      if (value === undefined || !varies || wanted === null) {
+        continue
+      }
+      const counted = this.isCounted(module, left.ref)
+      const ends = wanted
+        ? op === '<'
+        : op === '>' || (counted && value > 0 && (op === '===' || op === '=='))
+      if (ends) {
+        return {
+          value,
+          label: held?.label ?? '',
+          term,
+          proven: counted && !mixed,
+          cites: [...(held ? [this.constant(held.node)] : []), { module, range, role: 'condition' }]
         }
       }
     }
     return null
+  }
+
+  /** Whether the file that declares a variable or a member also gives it other values. */
+  private isCounted(module: IndexedModule, ref: Reference | undefined): boolean {
+    const found = this.reader.values.declaration(module, ref)
+    if (found?.node.symbol == null) {
+      return false
+    }
+    const { node, members } = found
+    const { symbols, effects } = node.module.facts
+    return (
+      symbols[node.symbol!]!.reassigned === true ||
+      effects.some(
+        ({ kind, target }) =>
+          kind === 'write' &&
+          target?.to === 'symbol' &&
+          target.symbol === node.symbol &&
+          target.members.join('.') === members.join('.')
+      )
+    )
   }
 
   private delay({ module, symbol }: FlowNode, at: number): RetryPolicy['delay'] {
@@ -249,63 +280,68 @@ export class RetryPolicies {
     return { module, range: module.facts.symbols[symbol!]!.range, role: 'value' }
   }
 
-  /** Every question the conditions ask, looking into the predicates they call. */
-  private terms(
-    conditions: readonly { module: IndexedModule; condition: StepCondition }[]
-  ): RetryTerm[] {
+  private terms(asked: readonly Asked[]): RetryTerm[] {
     const found = new Map<string, RetryTerm>()
-    for (const { module, condition } of conditions) {
-      if (condition.guard !== null) {
-        const asked = module.facts.guards[condition.guard]!
-        this.asked(module, asked.owner, asked.condition, 0, found)
+    for (const { module, term } of asked) {
+      const key = this.termKey(module, term)
+      if (!found.has(key)) {
+        found.set(key, { key, cite: { module, range: term.range, role: 'condition' } })
       }
     }
     return [...found.values()]
   }
 
-  private asked(
+  /** Every question a condition asks, looking into the predicates it calls. */
+  private *asked(
     module: IndexedModule,
     owner: number | null,
-    { terms }: Condition,
-    depth: number,
-    found: Map<string, RetryTerm>
-  ): void {
+    { terms, join }: Condition,
+    holds: boolean | null,
+    around = false,
+    depth = 0
+  ): Generator<Asked> {
+    const mixed = around || join === 'mixed'
+    // After `a || b` holds, or `a && b` fails, nobody knows which of the two decided it.
+    const open = holds === null || (join === 'any' && holds) || (join === 'all' && !holds)
     for (const term of terms) {
-      const inside = depth < MAX_PREDICATES ? this.predicate(module, owner, term) : []
+      const wanted = open ? null : holds !== (term.negated === true)
+      const { nodes, answers } =
+        depth < MAX_PREDICATES ? this.predicate(module, owner, term) : { nodes: [], answers: false }
+      const inside = nodes.flatMap((node) =>
+        node.module.facts.exits.flatMap(({ owner: by, condition }) =>
+          by === node.symbol && condition ? [{ node, condition }] : []
+        )
+      )
       for (const { node, condition } of inside) {
-        this.asked(node.module, node.symbol, condition, depth + 1, found)
+        const result = answers && wanted !== null ? wanted !== (condition.negated === true) : null
+        yield* this.asked(node.module, node.symbol, condition, result, mixed, depth + 1)
       }
       if (inside.length === 0) {
-        const key = this.termKey(module, term)
-        if (!found.has(key)) {
-          found.set(key, { key, cite: { module, range: term.range, role: 'condition' } })
-        }
+        yield { module, term, wanted, mixed, range: term.range }
       }
     }
   }
 
-  /** What the function behind a term asks: one it calls, or a callback written in the call. */
+  /** The function behind a term: one whose answer is the term, or a callback written in the call. */
   private predicate(
     module: IndexedModule,
     owner: number | null,
-    { left, range }: Term
-  ): { node: FlowNode; condition: Condition }[] {
+    { op, left, range }: Term
+  ): { nodes: FlowNode[]; answers: boolean } {
     if (left.is !== 'call') {
-      return []
+      return { nodes: [], answers: false }
     }
     const called = this.reader.values.declaration(module, left.ref)
+    if (called?.members.length === 0) {
+      return { nodes: [called.node], answers: op === 'truthy' }
+    }
     const inline = module.facts.calls.find(
       (call) => call.owner === owner && encloses(range, call.range) && call.callbacks.length > 0
     )
-    const nodes: FlowNode[] =
-      called?.members.length === 0
-        ? [called.node]
-        : (inline?.callbacks ?? []).map((symbol) => ({ module, symbol }))
-    return nodes.flatMap((node) =>
-      node.module.facts.exits.flatMap((exit) =>
-        exit.owner === node.symbol && exit.condition ? [{ node, condition: exit.condition }] : []
-      )
-    )
+    return {
+      nodes: (inline?.callbacks ?? []).map((symbol) => ({ module, symbol })),
+      answers: false
+    }
   }
 
   private termKey(module: IndexedModule, { op, left, right }: Term): string {
@@ -317,8 +353,4 @@ export class RetryPolicies {
     }
     return `${side(left)} ${op} ${side(right)}`
   }
-}
-
-function limitKey({ path }: IndexedModule, { guard }: StepCondition): string {
-  return `${path} ${guard}`
 }

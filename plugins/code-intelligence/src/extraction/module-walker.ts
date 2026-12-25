@@ -77,6 +77,7 @@ export class ModuleWalker {
     this.linkage.exports(body, frame)
     this.each(body, frame)
     this.handoffs.finish()
+    this.conditions.finish()
     this.recorder.facts.code = runtimeDigest(program)
   }
 
@@ -260,6 +261,9 @@ export class ModuleWalker {
     if (symbol === undefined) {
       return
     }
+    if (node.superClass) {
+      this.recorder.statement(outer, node.superClass)
+    }
     this.each([...(node.decorators ?? []), node.superClass], outer)
     const scope = new LexicalScope(outer.scope, outer.scope.run)
     if (node.id) {
@@ -283,7 +287,7 @@ export class ModuleWalker {
       } else if ('value' in member && member.value) {
         const self = this.values.instanceOf(symbol, member.static === true)
         const field = { scope, owner: symbol, region: null, self }
-        this.recorder.statement(field, member.value)
+        this.recorder.statement(field, member)
         this.visit(member.value, field)
       }
     }

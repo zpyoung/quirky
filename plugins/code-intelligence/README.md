@@ -216,8 +216,8 @@ Three kinds of statements stay apart:
 nothing was found, not that the two behave the same. `gaps`, `limits`, `omitted` and each change's
 `unknowns` say what wasn't seen: a file one index didn't capture is a gap and never a removed file.
 Changed test files, plugin manifests and other languages aren't compared, and the answer counts or
-names them. The delay of a retry is only followed inside one file. In a function with other changes, a
-statement that only touches local values and moves to another branch isn't reported.
+names them. The delay of a retry is only followed inside one file, and a limit that is compared with a
+parameter is marked `limit_source_unproven`.
 
 Changes are sorted by `materiality`, with retries, failures, inverted guards and writes first. A change
 ID covers the comparer and extractor version, the claim and the cited files, not the index. Equal

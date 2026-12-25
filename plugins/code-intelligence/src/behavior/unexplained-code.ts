@@ -3,8 +3,11 @@ import type { FlowNode, IndexedModule } from '../flow/indexed-modules'
 import type { SideName } from './behavior-contract'
 import { basisUnknowns, citeOf, type FoundChange, type FoundSide } from './found-change'
 import { nameOf, type FunctionPair } from './function-matching'
-import { overlaps } from './source-ranges'
+import { encloses, overlaps } from './source-ranges'
 
+const SIDES = ['before', 'after'] as const satisfies readonly SideName[]
+
+/** Undefined for a class, whose fields are statements and whose methods are functions of their own. */
 function codeOf({ module, symbol }: FlowNode): string | null | undefined {
   return symbol === null ? module.facts.code : module.facts.symbols[symbol]!.code
 }
@@ -29,13 +32,62 @@ class ExplainedRanges {
   }
 }
 
-function statementsOf({ module, symbol }: FlowNode): StatementFact[] {
-  return module.facts.statements.filter(({ owner }) => owner === symbol)
+/** A statement with the branches around it, and where each of those asks its condition. */
+type PlacedStatement = StatementFact & { place: string; conditions: SourceRange[] }
+
+function statementsOf({ module, symbol }: FlowNode): PlacedStatement[] {
+  const { statements, regions, guards } = module.facts
+  const branches = regions.flatMap(({ owner, kind, guard, range }) => {
+    if (owner !== symbol || kind === 'try' || kind === 'finally') {
+      return []
+    }
+    const asked = guard === null ? null : guards[guard]!
+    const negated = asked?.condition.negated === true
+    const way = kind === 'true' || kind === 'false' ? (kind === 'true') !== negated : kind
+    return [{ range, name: `${way} ${asked?.condition.digest ?? ''}`, condition: asked?.range }]
+  })
+  return statements.flatMap((statement) => {
+    if (statement.owner !== symbol) {
+      return []
+    }
+    const around = branches.filter(({ range }) => encloses(range, statement.range))
+    return [
+      {
+        ...statement,
+        place: `${statement.code} ${around.map(({ name }) => name).join(' ')}`,
+        conditions: around.flatMap(({ condition }) => (condition ? [condition] : []))
+      }
+    ]
+  })
 }
 
-function without(own: readonly StatementFact[], other: readonly StatementFact[]): StatementFact[] {
-  const left = Map.groupBy(other, ({ code }) => code)
-  return own.filter(({ code }) => left.get(code)?.pop() === undefined)
+/** What only the first list has, counting repeats. */
+function without<T>(own: readonly T[], other: readonly T[], key: (one: T) => string): T[] {
+  const left = Map.groupBy(other, key)
+  return own.filter((one) => left.get(key(one))?.pop() === undefined)
+}
+
+type Statements = Record<SideName, PlacedStatement[]>
+
+/** Statements that only one source has, and those that both have in different branches. */
+function differing(old: readonly PlacedStatement[], now: readonly PlacedStatement[]) {
+  // Equal ones in the same branch go first, or a new `return` would pass for the one after it.
+  const place = (one: PlacedStatement) => one.place
+  const code = (one: PlacedStatement) => one.code
+  const rest: Statements = { before: without(old, now, place), after: without(now, old, place) }
+  const edited: Statements = {
+    before: without(rest.before, rest.after, code),
+    after: without(rest.after, rest.before, code)
+  }
+  const pool = Map.groupBy(
+    rest.after.filter((one) => !edited.after.includes(one)),
+    code
+  )
+  const moved = rest.before.flatMap((before) => {
+    const after = edited.before.includes(before) ? undefined : pool.get(before.code)?.shift()
+    return after ? [{ before, after }] : []
+  })
+  return { edited, moved }
 }
 
 /** Code that differs although no other change points at it, so that no edit goes by in silence. */
@@ -48,23 +100,34 @@ export function unexplainedCode(
     changes.flatMap(({ before, after }) => [before?.node, after?.node].map(keyOf))
   )
   return pairs.flatMap(({ before, after, basis }): FoundChange[] => {
-    if (codeOf(before) === codeOf(after)) {
+    const code = codeOf(after)
+    if (code !== undefined && codeOf(before) === code) {
       return []
     }
-    const [old, now] = [statementsOf(before), statementsOf(after)]
-    const gone = without(old, now)
-    const come = without(now, old)
-    const rest = {
-      before: gone.filter(({ range }) => !explained.has(before.module, range)),
-      after: come.filter(({ range }) => !explained.has(after.module, range))
-    }
+    const { edited, moved } = differing(statementsOf(before), statementsOf(after))
+    const nodes = { before, after }
+    const open = (name: SideName, { range }: PlacedStatement) =>
+      !explained.has(nodes[name].module, range)
+    // Under a condition that was edited itself, every statement is in another branch.
+    const stays = (name: SideName, { conditions }: PlacedStatement) =>
+      !conditions.some((one) => edited[name].some(({ range }) => overlaps(one, range)))
+    const elsewhere = moved.filter((pair) =>
+      SIDES.every((name) => open(name, pair[name]) && stays(name, pair[name]))
+    )
+    const rest = (name: SideName) =>
+      [
+        ...edited[name].filter((one) => open(name, one)),
+        ...elsewhere.map((pair) => pair[name])
+      ].sort((a, b) => a.range[0] - b.range[0] || a.range[1] - b.range[1])
+    const shown = { before: rest('before'), after: rest('after') }
     // Top-level code also differs when a function in the file does, which has a change of its own.
     const silent =
-      gone.length + come.length === 0 &&
+      edited.before.length + edited.after.length + moved.length === 0 &&
       after.symbol !== null &&
+      code !== undefined &&
       !touched.has(keyOf(before)) &&
       !touched.has(keyOf(after))
-    if (rest.before.length + rest.after.length === 0 && !silent) {
+    if (shown.before.length + shown.after.length === 0 && !silent) {
       return []
     }
     const side = (node: FlowNode, statements: readonly StatementFact[]): FoundSide => ({
@@ -91,8 +154,8 @@ export function unexplainedCode(
       {
         kind: 'code_changed',
         basis,
-        before: side(before, rest.before),
-        after: side(after, rest.after),
+        before: side(before, shown.before),
+        after: side(after, shown.after),
         outcomes: [
           {
             kind: 'function',
@@ -108,7 +171,7 @@ export function unexplainedCode(
           ...basisUnknowns(basis),
           ...(silent
             ? [{ side: 'after' as const, reason: 'unmodeled_code' as const, ...at(after) }]
-            : [...unknown('before', before, rest.before), ...unknown('after', after, rest.after)])
+            : [...unknown('before', before, shown.before), ...unknown('after', after, shown.after)])
         ]
       }
     ]

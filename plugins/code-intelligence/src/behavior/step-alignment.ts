@@ -9,12 +9,19 @@ type Alignment<T> = {
   added: T[]
 }
 
-/** `key` tells what a step does and `place` what it depends on. */
-type Placed = { key: string; place: string }
+/** `key` tells what a step does, `place` all it depends on and `branch` the innermost part of that. */
+type Placed = { key: string; place: string; branch: string }
 
-/** Of two equal calls, the one under the same conditions is the likelier counterpart. */
+function isSame(before: Placed | undefined, after: Placed | undefined): boolean {
+  return before !== undefined && before.key === after?.key && before.place === after.place
+}
+
+/** Of two equal steps, the one under the same conditions, or else in the same branch, is the likelier counterpart. */
 function weight(before: Placed, after: Placed): number {
-  return before.key !== after.key ? 0 : before.place === after.place ? 3 : 2
+  if (before.key !== after.key) {
+    return 0
+  }
+  return before.place === after.place ? 6 : before.branch === after.branch ? 5 : 4
 }
 
 /** The longest run of equal steps in both lists, and what is left. Null when that takes too long. */
@@ -23,14 +30,13 @@ export function alignSteps<T extends Placed>(
   after: readonly T[]
 ): Alignment<T> | null {
   let start = 0
-  const same = (a: T | undefined, b: T | undefined) => a && b && weight(a, b) === 3
-  while (same(before[start], after[start])) {
+  while (isSame(before[start], after[start])) {
     start += 1
   }
   let end = 0
   while (
     end < Math.min(before.length, after.length) - start &&
-    same(before.at(-1 - end), after.at(-1 - end))
+    isSame(before.at(-1 - end), after.at(-1 - end))
   ) {
     end += 1
   }
@@ -81,7 +87,7 @@ export function alignSteps<T extends Placed>(
   }
   const moved: Alignment<T>['moved'] = []
   const gone = removed.filter((one) => {
-    const alike = added.findIndex((other) => same(one, other))
+    const alike = added.findIndex((other) => isSame(one, other))
     const at = alike === -1 ? added.findIndex(({ key }) => key === one.key) : alike
     if (at !== -1) {
       moved.push({ before: one, after: added.splice(at, 1)[0]! })

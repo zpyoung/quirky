@@ -17,19 +17,24 @@ import { retryChanges } from './retry-changes'
 import { RetryPolicies, type RetryPolicy } from './retry-policy'
 import { unexplainedCode } from './unexplained-code'
 
-/** Code that runs when a module loads is compared like a function of its own. */
-function moduleLevel(pairs: readonly ModulePair[]): FunctionPair[] {
-  return pairs.flatMap(({ before, after }) =>
-    before && after
-      ? [
-          {
-            before: { module: before, symbol: null },
-            after: { module: after, symbol: null },
-            basis: before.path === after.path ? ('name' as const) : ('same_code' as const)
-          }
-        ]
-      : []
-  )
+/** Code that runs when a module loads or a class sets its fields is compared like a function of its own. */
+function outsideFunctions(pairs: readonly ModulePair[]): FunctionPair[] {
+  return pairs.flatMap(({ before, after }): FunctionPair[] => {
+    if (!before || !after) {
+      return []
+    }
+    const basis = before.path === after.path ? 'name' : 'same_code'
+    const classes = before.facts.symbols.flatMap(({ kind, name }, symbol): FunctionPair[] => {
+      const twin = kind === 'class' ? after.symbol(name) : null
+      return twin !== null && after.facts.symbols[twin]!.kind === 'class'
+        ? [{ before: { module: before, symbol }, after: { module: after, symbol: twin }, basis }]
+        : []
+    })
+    return [
+      { before: { module: before, symbol: null }, after: { module: after, symbol: null }, basis },
+      ...classes
+    ]
+  })
 }
 
 /** Files only one source has, for the code that runs when they load. */
@@ -74,7 +79,7 @@ export async function behaviorChanges(
     after: new FunctionSteps(values.after)
   }
   const matches = new FunctionMatching(steps.before, steps.after).match(modules)
-  const pairs = [...moduleLevel(modules), ...matches.pairs]
+  const pairs = [...outsideFunctions(modules), ...matches.pairs]
   const lone = { before: byPathName(matches.removed), after: byPathName(matches.added) }
   const readers = {
     before: { values: values.before, steps: steps.before },
@@ -132,7 +137,8 @@ export async function behaviorChanges(
   )
   for (const { before, after } of modules) {
     // Functions can change places, for example. No change says so, and that isn't the same as none.
-    if (before && after && before.facts.code !== after.facts.code && !known.has(after)) {
+    const differ = before && after && before.facts.code !== after.facts.code
+    if (differ && !known.has(before) && !known.has(after)) {
       gaps.push({ reason: 'change_not_located', path: after.path })
     }
   }

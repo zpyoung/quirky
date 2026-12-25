@@ -1,21 +1,13 @@
-import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import { cited, comparedCommits } from '../fixtures/compared-sources'
+import { PLUGIN_PANELS as PATH, pluginPanels } from '../fixtures/golden-edits'
 import type { BehaviorResult } from './behavior-contract'
 
-/** `plugin-panels.ts` before (a6470eca) and after (76e2985f) quirky#1319, byte for byte. */
-const PATH = 'src/renderer/src/store/plugin-panels.ts'
+/** Of the two files as Git has them, so that nobody edits the pinned pair by accident. */
 const DIGESTS = {
   before: '758c5c7abbbd1e7cee8d5b6025abc62160f9db96b60cd1208844fad686432288',
   after: 'a5b64da2bc30ce78a33903b83f3ee3042cf9700b1bdf37a6018d56c45d5483ec'
 }
-
-const source = (side: keyof typeof DIGESTS) => ({
-  [PATH]: readFileSync(
-    new URL(`../fixtures/plugin-list-retry/${side}.ts.txt`, import.meta.url),
-    'utf8'
-  )
-})
 
 function retry(result: BehaviorResult, kind: string) {
   return result.changes.find(
@@ -24,7 +16,7 @@ function retry(result: BehaviorResult, kind: string) {
 }
 
 it('recovers the retry policy that quirky#1319 changed, and calls the risk conditional', async () => {
-  const { result } = await comparedCommits(source('before'), source('after'))
+  const { result } = await comparedCommits(pluginPanels('before'), pluginPanels('after'))
   expect(result.status).toBe('ok')
   expect(result.changes.slice(0, 3).map(({ kind, materiality }) => [kind, materiality])).toEqual([
     ['retry_limit_changed', 'high'],
@@ -76,7 +68,7 @@ it('recovers the retry policy that quirky#1319 changed, and calls the risk condi
 })
 
 it('names what starts the retries on each side', async () => {
-  const { result } = await comparedCommits(source('before'), source('after'))
+  const { result } = await comparedCommits(pluginPanels('before'), pluginPanels('after'))
   const limit = retry(result, 'retry_limit_changed')
   for (const side of ['before', 'after'] as const) {
     expect(limit?.[side]?.path.map(({ symbol }) => symbol)).toContain('@call>@fetchPlugins')
@@ -87,7 +79,10 @@ it('names what starts the retries on each side', async () => {
 })
 
 it('gives the same change IDs for the same files in another index', async () => {
-  const { result, compare, workspace } = await comparedCommits(source('before'), source('after'))
+  const { result, compare, workspace } = await comparedCommits(
+    pluginPanels('before'),
+    pluginPanels('after')
+  )
   const { host, refresh } = workspace
   host.state.disk.set('src/unrelated.ts', 'export const unrelated = 1')
   const later = await compare({ after: { generationId: await refresh() } })
