@@ -93,6 +93,7 @@ describe('a worktree of a race on this host', () => {
     const [request] = create.mock.calls[0] ?? []
     expect(request).toMatchObject({
       opensNoTabs: true,
+      copiesLinkedPaths: true,
       activate: false,
       lineage: { parentWorktree: 'id:repo::/home' }
     })

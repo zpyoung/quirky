@@ -152,6 +152,8 @@ export function createRaceWorktrees(runtime: RaceWorktreeRuntime): RaceWorktrees
         observeSetupCompletion: true,
         // the commands of default tabs would run once per worker, and could change its files
         opensNoTabs: true,
+        // a link would let every worker, every check and the loop itself write into one folder
+        copiesLinkedPaths: true,
         activate: false,
         lineage: { parentWorktree: `id:${parentWorktreeId}` }
       })
