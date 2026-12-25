@@ -352,6 +352,9 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
 
   cancelTurn: StructuredAgentSessionAdapter['cancelTurn'] = async (input) => {
     const live = this.live(input.sessionId)
+    if (live.chat.isFenced) {
+      return { cancelled: false, refusal: {} }
+    }
     const turnId = input.resolveLiveTurnId
       ? input.resolveLiveTurnId()
       : (live.lane?.openTurnId ?? null)

@@ -6,6 +6,8 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { computeAgentSessionPayloadFingerprint } from '../../shared/agent-session-mutation-envelope'
+import { readAgentJournalTurn } from '../../shared/agent-session-turn-record'
 import { MERCURY_SUPERVISOR_AGENT } from '../../shared/mercury-profiles'
 import { mintAvatarOperationId } from '../avatar/avatar-host-turns'
 import { sendMercuryAvatarSeedTo } from '../avatar/avatar-mercury-seed'
@@ -400,6 +402,26 @@ describe('a chat left open while its profile is stopped', () => {
     return items.flatMap(({ body }) => (body.kind === 'turn' ? [body.state] : []))
   }
 
+  /** The chat's Stop button, naming the turn as an older client does or none. */
+  function pressStop(fields: { turnId?: string }) {
+    return host.cancel(
+      { callerKey: 'desktop-ui' },
+      {
+        envelope: {
+          sessionId: SESSION,
+          clientOperationId: mintAvatarOperationId(Date.now()),
+          expectedRuntimeFence: store.getRecord(SESSION)?.lease.runtimeFence ?? 0,
+          payloadFingerprint: computeAgentSessionPayloadFingerprint({
+            method: 'agentSession.cancel',
+            sessionId: SESSION,
+            fields
+          })
+        },
+        ...fields
+      }
+    )
+  }
+
   /** What pausing a profile or changing its model or key does to its chats and its owner. */
   async function stopProfile(): Promise<void> {
     await service.close(profiles.ref(AVATAR), 'profile-stopped')
@@ -458,4 +480,30 @@ describe('a chat left open while its profile is stopped', () => {
     await vi.waitFor(async () => expect(await turnStates()).toContain('completed'))
     expect(await turnStates()).not.toContain('running')
   })
+
+  it.each(['no turn', 'the turn'])(
+    'a Stop naming %s ends the child and settles the turn a mid-turn stop cut off',
+    async (naming) => {
+      gateway.onSubmit = () => {}
+      expect(await send('One')).toBe('accepted')
+      await vi.waitFor(async () => expect(await turnStates()).toEqual(['running']))
+      const { items } = await host.journalSnapshot(SESSION)
+      const turnId = items.flatMap(({ body }) => readAgentJournalTurn(body)?.turnId ?? [])[0]
+      await vi.waitFor(() => expect(host.readStatusSummary(SESSION)?.status).toBe('working'))
+      await stopProfile()
+
+      const stopped = await pressStop(naming === 'the turn' ? { turnId } : {})
+
+      expect({ stopped, lifecycle: await lifecycle() }).toMatchObject({
+        stopped: { ok: true, value: { cancelled: true } },
+        lifecycle: { child: null, ended: { cause: 'user-stop' } }
+      })
+      expect(await turnStates()).toEqual(['interrupted'])
+      expect(host.readStatusSummary(SESSION)?.status).not.toBe('working')
+
+      gateway.onSubmit = ({ session, admission }) => gateway.complete(session, admission, 'Done.')
+      expect(await send('Two')).toBe('accepted')
+      expect(submitted()).toEqual(['One', 'Two'])
+    }
+  )
 })
