@@ -15,6 +15,7 @@ import {
 } from './harness-bridge-host.mjs'
 import { checkCorrectionCases } from './check-correction-cases.mjs'
 import { checkPlanCases } from './check-plan-cases.mjs'
+import { editVersionsCases, untestedEditVersionsCase } from './edit-versions-cases.mjs'
 import { readExpectedResults } from './expected-results.mjs'
 import { evidenceCardCases } from './evidence-card-cases.mjs'
 import { languageToolsCases, untestedLanguageToolsCase } from './language-tools-cases.mjs'
@@ -424,6 +425,7 @@ const cases = [
   },
   ...pinnedContextCases({ reply, untestedVersion: UNTESTED_VERSION }),
   untestedLanguageToolsCase(UNTESTED_VERSION),
+  untestedEditVersionsCase(UNTESTED_VERSION),
   ...allModulesCases
 ]
 
@@ -474,7 +476,7 @@ async function runHarnessBridgeChecks(command, releasedSource, only, print = con
       readExpectedResults(path.join(import.meta.dirname, 'results'), versions).recorded !== null
     if (!tested) {
       print(
-        '– No report, correction or code tool cases: Quirky has no results for this build, so it keeps those modules off'
+        '– No report, correction, code tool or edit version cases: Quirky has no results for this build, so it keeps those modules off'
       )
     }
     for (const { title, run, extension: other, releasedPlugin, chat: own, ...options } of [
@@ -485,7 +487,8 @@ async function runHarnessBridgeChecks(command, releasedSource, only, print = con
             ...codingReportCases,
             ...evidenceCardCases,
             ...checkCorrectionCases,
-            ...languageToolsCases
+            ...languageToolsCases,
+            ...editVersionsCases
           ]
         : [])
     ]) {
