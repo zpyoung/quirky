@@ -1,0 +1,50 @@
+name: Trace storage trial
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - '.github/workflows/trace-storage-trial.yml'
+      - 'config/scripts/trace-storage-trial/**'
+      - '!config/scripts/trace-storage-trial/results/**'
+      - 'src/packages/plugin-sdk/check-results.js'
+      - 'src/packages/plugin-sdk/trajectory*.js'
+      - 'src/packages/plugin-sdk/wire-values.js'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trace-storage-trial-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  trial:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.23.0'
+          package-manager-cache: false
+      - name: Unpack the pinned candidates, outside the checkout
+        run: node config/scripts/trace-storage-trial/install-candidates.mjs "$RUNNER_TEMP/candidates"
+      - name: Compare the candidates on the synthetic corpus
+        id: trial
+        run: >-
+          node config/scripts/trace-storage-trial/run-trace-storage-trial.mjs
+          --require-candidates "$RUNNER_TEMP/candidates" "$RUNNER_TEMP/report"
+      - name: Show the report
+        if: ${{ !cancelled() && steps.trial.outcome != 'skipped' }}
+        run: cat "$RUNNER_TEMP/report/trial-report.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.trial.outcome != 'skipped' }}
+        with:
+          name: trace-storage-trial
+          path: ${{ runner.temp }}/report
+          retention-days: 30
