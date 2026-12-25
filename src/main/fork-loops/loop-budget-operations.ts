@@ -1,5 +1,7 @@
 import type { LoopErrorCode, LoopSnapshot } from '../../shared/fork-loops/loop-types'
 import type { AdaptiveLoopOperations } from './adaptive-loop-operations'
+import { requireAdaptiveLoop } from './adaptive-loop-lookup'
+import type { LoopAgentPane } from './loop-adaptive-columns'
 import { MICROS_PER_DOLLAR } from '../../shared/fork-loops/loop-budget-terms'
 import type { LoopAttemptRecorder } from './loop-attempt-recording'
 import { loopBudgetReport } from './loop-budget-accounting'
@@ -40,16 +42,12 @@ export function createLoopBudgetOperations(deps: {
   attempts: LoopAttemptRecorder
   readSession: LoopSessionReader
   runtime: LoopDriverRuntime
+  /** The panes of a loop's race workers, which are its own agents too. */
+  raceWorkersOf?(loopId: string): readonly LoopAgentPane[]
 }): Pick<AdaptiveLoopOperations, 'budget' | 'acceptUnmeasured' | 'attempts'> {
-  const { service, store, ledger, attempts, runtime } = deps
-  const adaptiveLoop = (loopId: string): StoredLoop => {
-    // opens the store and settles what an earlier process left behind
-    service.get(loopId)
-    const loop = store.getLoop(loopId) ?? fail('loop_not_found', `Loop ${loopId} not found`)
-    return loop.config.adaptive
-      ? loop
-      : fail('loop_config_unsupported', 'Only an adaptive loop keeps a budget and attempts')
-  }
+  const { service, ledger, attempts, runtime } = deps
+  const adaptiveLoop = (loopId: string): StoredLoop =>
+    requireAdaptiveLoop(deps, loopId, 'Only an adaptive loop keeps a budget and attempts')
   return {
     budget: async (loopId) => {
       if (await ledger.readLateUsage(adaptiveLoop(loopId), deps.readSession)) {
@@ -61,7 +59,8 @@ export function createLoopBudgetOperations(deps: {
 
     acceptUnmeasured: async (params, caller) => {
       const loop = adaptiveLoop(params.loopId)
-      assertNotOwnAgent({ loop, caller, runtime })
+      const raceWorkers = deps.raceWorkersOf?.(params.loopId)
+      assertNotOwnAgent({ loop, caller, raceWorkers, runtime })
       if (caller.kind === 'avatar') {
         fail('loop_limit_refused', 'Only a person can accept unmeasured usage')
       }

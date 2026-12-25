@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { LoopRaceSummarySchema } from '../../shared/fork-loops/loop-race'
+import { LoopSnapshotSchema } from '../../shared/fork-loops/loop-types'
 import { adaptiveLoop } from './loop-budget.test-support'
 import { closeHarnessDatabases, createHarness } from './loop-driver.test-support'
 import { finishedIterationOf, loopSnapshotOf } from './loop-snapshot'
@@ -43,6 +45,17 @@ describe("a question in the agent's own words", () => {
     expect(snapshot.pendingQuestion?.text).toBe(QUESTION)
     expect(iteration?.markers[0]?.text).toBe(QUESTION)
   })
+})
+
+it('shows who works and how the race stands only once there is something to show', () => {
+  const h = createHarness({ config: adaptiveLoop() })
+  const base = { loop: h.row(), store: h.store, driver: undefined, warnings: undefined }
+  const race = { id: 'race-1', revision: 1, state: 'running', workers: { total: 2, working: 1 } }
+  const plain = loopSnapshotOf(base)
+  expect([Object.hasOwn(plain, 'agents'), Object.hasOwn(plain, 'race')]).toEqual([false, false])
+  const shown = loopSnapshotOf({ ...base, race: LoopRaceSummarySchema.parse(race) })
+  expect(shown.race).toEqual(race)
+  expect(LoopSnapshotSchema.safeParse(shown).success).toBe(true)
 })
 
 it('names every file that kept a worse result from being restored', () => {

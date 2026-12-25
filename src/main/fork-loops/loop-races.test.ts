@@ -197,6 +197,41 @@ describe('what every client sees of the latest race', () => {
   })
 })
 
+describe('cancelling a race at work', () => {
+  it('stops its agents first and leaves the files of the loop alone', async () => {
+    const world = worldOf({ scripts: [() => 'hangs', scores(60)] })
+    const host = connect(world)
+    const race = await host.start()
+    let answered: Promise<unknown> = Promise.resolve()
+    world.scripts[0] = () => {
+      answered = host.races.end(race.id, race.revision, 'cancelled').then(({ state }) => ({
+        state,
+        isAnyAlive: world.agents.some(({ isAlive }) => isAlive),
+        worktrees: world.worktrees.size
+      }))
+      return 'hangs'
+    }
+    expect((await host.drive(race.id)).state).toBe('cancelled')
+    expect(await answered).toEqual({ state: 'cancelled', isAnyAlive: false, worktrees: 0 })
+    expect(world.workspace.read('score.txt')).toBe('100\n')
+  })
+})
+
+it('charges checks of an applied result to its worker until the loop works again', async () => {
+  const host = connect(worldOf({ scripts: [scores(80), scores(60)] }))
+  expect(host.races.verifies(LOOP)).toBeUndefined()
+  const race = await host.race()
+  expect(race.state).toBe('applied')
+  expect(host.races.verifies(LOOP)).toBe(host.workers(race.id)[1]?.opId)
+  host.store.insertIteration(LOOP, {
+    n: 1,
+    attempt: 0,
+    promptSent: 'go',
+    startedAt: Date.now() + 1000
+  })
+  expect(host.races.verifies(LOOP)).toBeUndefined()
+})
+
 describe('repeating a race with another order of work', () => {
   it('tells which order did better, and never applies a result of it', async () => {
     const world = worldOf({ scripts: [scores(60), scores(80)] })

@@ -23,7 +23,7 @@ type AgentStatusRow = Pick<
 >
 
 /** The loop could not end one of its agents, so that agent may still write, whatever it reports. */
-function mayStillWork({ state, pauseReason, pauseDetail }: StoredLoop): boolean {
+export function mayStillWork({ state, pauseReason, pauseDetail }: StoredLoop): boolean {
   return (
     state === 'paused' &&
     ((pauseReason === 'cap-time' && pauseDetail === 'turn-did-not-stop') ||

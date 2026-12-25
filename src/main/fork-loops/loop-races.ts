@@ -31,11 +31,17 @@ export type LoopRacesDeps = Omit<RaceRunnerDeps, 'applier' | 'checkpoints' | 'ch
     checkpointStore: RaceRunnerDeps['checkpointStore'] & RaceApplicationDeps['checkpointStore']
   }
 
+/** Why a loop was paused before someone asked for a race, so it can go back to that. */
+export type RacePausedFor = Pick<StoredLoop, 'pauseReason' | 'pauseDetail'>
+
 /** Everything the host does with races: start, drive, answer, recover and show them. */
 export class LoopRaces {
   private readonly driven = new Set<string>()
   /** Asked for or resumed here and not driven yet, so nothing of theirs was left behind. */
   private readonly ready = new Set<string>()
+  /** Ends the run of a driven race and resolves once its agents and worktrees are settled. */
+  private readonly cancels = new Map<string, () => Promise<void>>()
+  private readonly paused = new Map<string, RacePausedFor>()
   private readonly recovering = new Map<string, Promise<void>>()
   private readonly applier: RaceResultApplier
   private readonly recovery: RaceRecovery
@@ -48,9 +54,12 @@ export class LoopRaces {
   /** Stores a request, or refuses it before anything is created or held. */
   async request(
     loopId: string,
-    request: Omit<RaceRequest, 'raceId'> & { waves?: LoopRaceConfig['waves'] }
+    request: Omit<RaceRequest, 'raceId'> & {
+      waves?: LoopRaceConfig['waves']
+      paused?: RacePausedFor
+    }
   ): Promise<StoredRace> {
-    const { waves, ...asked } = request
+    const { waves, paused, ...asked } = request
     const loop = this.loop(loopId)
     const first = asked.compareWith === null ? null : this.deps.store.get(asked.compareWith)
     const base = first?.loopId === loopId ? first.config : loop.config.race
@@ -81,7 +90,7 @@ export class LoopRaces {
         compareWith: asked.compareWith
       })
     })
-    this.ready.add(raceId)
+    this.awaitDriver(raceId, paused)
     this.deps.changed(loopId)
     return race
   }
@@ -123,34 +132,53 @@ export class LoopRaces {
    * race runs any more unless a worker says so, and no worktree is left without a reason.
    */
   async run(raceId: string, control: RaceControl): Promise<StoredRace> {
-    const { store } = this.deps
-    const { loopId } = store.require(raceId)
     return this.exclusively(raceId, async () => {
       this.ready.delete(raceId)
-      let failure: { error: unknown } | null = null
+      const cancel = new AbortController()
+      const running = this.drive(raceId, {
+        ...control,
+        signal: AbortSignal.any([control.signal, cancel.signal]),
+        isOver: () => cancel.signal.aborted || control.isOver()
+      })
+      this.cancels.set(raceId, async () => {
+        cancel.abort()
+        await running.catch(() => undefined)
+      })
       try {
-        await new RaceRun({ ...this.deps, applier: this.applier }, raceId, control).run()
-      } catch (error) {
-        failure = error instanceof LoopRaceMovedOnError ? null : { error }
+        return await running
+      } finally {
+        this.cancels.delete(raceId)
+        this.paused.delete(raceId)
       }
-      const isOver = control.signal.aborted && control.isOver()
-      if (isOver || failure || !isRaceWaiting(store.require(raceId))) {
-        const hasWorkers = store.workers(raceId).length > 0
-        await this.recovery.settle(this.loop(loopId), raceId, {
-          end: isOver ? 'cancelled' : failure && !hasWorkers ? 'failed' : null,
-          reason: isOver
-            ? STOPPED
-            : failure
-              ? `The race broke off: ${errorMessage(failure.error)}`
-              : RESTARTED
-        })
-      }
-      await this.tidy(loopId, raceId)
-      if (failure) {
-        throw failure.error
-      }
-      return store.require(raceId)
     })
+  }
+
+  private async drive(raceId: string, control: RaceControl): Promise<StoredRace> {
+    const { store } = this.deps
+    const { loopId } = store.require(raceId)
+    let failure: { error: unknown } | null = null
+    try {
+      await new RaceRun({ ...this.deps, applier: this.applier }, raceId, control).run()
+    } catch (error) {
+      failure = error instanceof LoopRaceMovedOnError ? null : { error }
+    }
+    const isOver = control.signal.aborted && control.isOver()
+    if (isOver || failure || !isRaceWaiting(store.require(raceId))) {
+      const hasWorkers = store.workers(raceId).length > 0
+      await this.recovery.settle(this.loop(loopId), raceId, {
+        end: isOver ? 'cancelled' : failure && !hasWorkers ? 'failed' : null,
+        reason: isOver
+          ? STOPPED
+          : failure
+            ? `The race broke off: ${errorMessage(failure.error)}`
+            : RESTARTED
+      })
+    }
+    await this.tidy(loopId, raceId)
+    if (failure) {
+      throw failure.error
+    }
+    return store.require(raceId)
   }
 
   /** Finishes what an earlier process left behind. Call before the loop may run again. */
@@ -195,8 +223,16 @@ export class LoopRaces {
     )
   }
 
-  /** Ends a race that nobody drives and leaves the loop's files as they are. */
+  /**
+   * Ends a race and leaves the loop's files as they are. Cancelling one that runs stops its agents
+   * first, whatever its revision: that moves with every step, so nobody can have seen the last.
+   */
   async end(raceId: string, revision: number, how: 'kept' | 'cancelled'): Promise<StoredRace> {
+    const cancel = how === 'cancelled' ? this.cancels.get(raceId) : undefined
+    if (cancel) {
+      await cancel()
+      return this.deps.store.require(raceId)
+    }
     const reason = how === 'kept' ? 'The files were kept as they are.' : STOPPED
     const race = this.unchanged(raceId, revision, (now) => this.isIdle(now))
     return this.answer(race, async () => {
@@ -205,7 +241,7 @@ export class LoopRaces {
   }
 
   /** Checks what an interrupted race had already saved. `run` does the rest; no worker starts. */
-  checkSaved(raceId: string, revision: number): StoredRace {
+  checkSaved(raceId: string, revision: number, paused?: RacePausedFor): StoredRace {
     const { store, now } = this.deps
     const race = this.unchanged(raceId, revision, isRaceWaiting)
     const hasResults = store
@@ -218,8 +254,34 @@ export class LoopRaces {
       reason: null,
       deadlineAt: now() + race.config.wallMinutes * MINUTE_MS
     })
-    this.ready.add(raceId)
+    this.awaitDriver(raceId, paused)
     return checking
+  }
+
+  /**
+   * Puts down a race that the loop could not take up after all. One that never started is over; one
+   * with saved results can be checked later.
+   */
+  putDown(loopId: string, reason: string): void {
+    const race = this.openRace(loopId)
+    if (!race || isRaceWaiting(race) || !this.isIdle(race)) {
+      return
+    }
+    this.ready.delete(race.id)
+    this.paused.delete(race.id)
+    this.deps.store.move(race, race.state === 'requested' ? 'cancelled' : 'interrupted', { reason })
+    this.deps.changed(loopId)
+  }
+
+  /** The race that the loop has to drive at its next boundary. */
+  nextToRun(loopId: string): StoredRace | null {
+    const race = this.openRace(loopId)
+    return race && this.ready.has(race.id) && !this.driven.has(race.id) ? race : null
+  }
+
+  /** What the loop was paused for when a person asked for the race; null when it ran. */
+  pausedFor(raceId: string): RacePausedFor | null {
+    return this.paused.get(raceId) ?? null
   }
 
   /**
@@ -238,6 +300,24 @@ export class LoopRaces {
 
   openRace(loopId: string): StoredRace | null {
     return this.deps.store.openRace(loopId)
+  }
+
+  /**
+   * The operation that checks of the loop's own files belong to: the worker whose result was applied
+   * last, until the loop works on those files itself.
+   */
+  verifies(loopId: string): string | undefined {
+    const { store, loops } = this.deps
+    const race = store.list(loopId).at(-1)
+    const iteration = loops.listIterations(loopId, { limit: 1 }).at(-1)
+    if (
+      race?.state !== 'applied' ||
+      race.endedAt === null ||
+      (iteration && iteration.startedAt >= race.endedAt)
+    ) {
+      return undefined
+    }
+    return store.workers(race.id).find(({ candidateSeq }) => candidateSeq === race.selected)?.opId
   }
 
   /** Which agent ran under a hold, for whoever reads its usage later. */
@@ -319,6 +399,13 @@ export class LoopRaces {
       }
       return this.deps.store.require(raceId)
     })
+  }
+
+  private awaitDriver(raceId: string, paused: RacePausedFor | undefined): void {
+    this.ready.add(raceId)
+    if (paused) {
+      this.paused.set(raceId, paused)
+    }
   }
 
   /** Open, with every worker at rest and nobody driving it. */

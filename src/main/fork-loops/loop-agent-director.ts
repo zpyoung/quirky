@@ -57,7 +57,7 @@ const PROCEED = { kind: 'proceed' } as const
 const DECIDE_AGAIN = { kind: 'decide-again' } as const
 
 /** The critic's own pause has the same reason, but no step here could answer its findings. */
-function stallOf(action: LoopAction): StallTrigger | null {
+export function stallOf(action: LoopAction): StallTrigger | null {
   if (
     action.kind !== 'pause' ||
     action.reason !== LOW_VALUE_PAUSE.reason ||

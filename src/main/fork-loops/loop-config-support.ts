@@ -1,3 +1,7 @@
+import {
+  agentPlanSetupProblem,
+  agentPlanSetupProblemText
+} from '../../shared/fork-loops/loop-agent-plan-setup'
 import { BUDGET_NEEDS_ADAPTIVE } from '../../shared/fork-loops/loop-budget-config'
 import {
   LOOP_BUDGET_SETUP_PROBLEM_TEXT,
@@ -40,7 +44,10 @@ export function assertLoopSupported(
     driverDeps,
     runtime
   }: {
-    driverDeps: Pick<LoopDriverDeps, 'ledger' | 'meterFor' | 'checkpoints' | 'raceWorker'>
+    driverDeps: Pick<
+      LoopDriverDeps,
+      'ledger' | 'meterFor' | 'checkpoints' | 'agentServices' | 'raceWorker'
+    >
     runtime: Pick<LoopDriverRuntime, 'closeTerminalTab' | 'sendTerminal'>
   },
   stored?: LoopConfig
@@ -51,9 +58,20 @@ export function assertLoopSupported(
   if (config.budget && !config.adaptive) {
     refuse(BUDGET_NEEDS_ADAPTIVE)
   }
-  // nothing here reads the plan yet, so accepting it would promise a critic that never runs
-  if (config.agents) {
+  // without them nothing reads the plan, so accepting it would promise a critic that never runs
+  if (
+    config.agents &&
+    !driverDeps.agentServices &&
+    !structuralValuesEqual(config.agents, stored?.agents)
+  ) {
     refuse("This host can't change approach, use other agents or run a critic yet")
+  }
+  const callsAreMetered = driverDeps.meterFor !== undefined
+  const agentProblem = agentPlanSetupProblem({ config, workspaceKind, callsAreMetered })
+  const hadAgentProblem =
+    stored && agentPlanSetupProblem({ config: stored, workspaceKind, callsAreMetered })
+  if (agentProblem && agentProblem.code !== hadAgentProblem?.code) {
+    refuse(agentPlanSetupProblemText(agentProblem))
   }
   if (config.race && !config.adaptive) {
     refuse(RACE_NEEDS_ADAPTIVE)
@@ -78,7 +96,7 @@ export function assertLoopSupported(
     config,
     workspaceKind,
     agent,
-    callsAreMetered: driverDeps.meterFor !== undefined
+    callsAreMetered
   })
   if (problem) {
     refuse(RUBRIC_SETUP_PROBLEM_TEXT[problem])
@@ -111,10 +129,13 @@ export function assertLoopJudgeable(
     (objective?.kind === 'complete' &&
       objective.signals.some((signal) => signal.probe.kind !== 'command')) ||
     (objective?.kind === 'improve' && objective.comparison !== undefined)
-  if (evaluates && !isEvaluatorAvailable(agent)) {
+  const critic = config.agents?.critic?.agent
+  const judges = [...(evaluates ? [agent] : []), ...(critic ? [critic] : [])]
+  const missing = judges.find((judge) => !isEvaluatorAvailable(judge))
+  if (missing) {
     throw new LoopStoreError(
       'loop_evaluator_unavailable',
-      `No evaluator CLI is installed for ${agent}`
+      `No evaluator CLI is installed for ${missing}`
     )
   }
 }
