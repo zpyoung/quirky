@@ -25,6 +25,8 @@ const SDK_ENTRY = path.join(ROOT, 'src/packages/plugin-sdk/harness-bridge.js')
 const HARNESS_ID = 'pi-bolt'
 const SESSION_ID = 'harness-bridge-session'
 const WAIT_LIMIT_MS = 20_000
+/** Which workspace a chat of each kind belongs to. */
+export const WORKSPACE_IDS = { folder: 'folder:folder-1', 'git-worktree': 'repo-1::/project' }
 
 // The parts a real chat start runs through, from the app's own source.
 const HOST_SOURCE = `
@@ -42,6 +44,10 @@ export { pluginManifestSchema } from './src/shared/plugins/plugin-manifest'
 export { pluginAgentId } from './src/shared/plugins/plugin-agent-id'
 export { packPlugin } from './src/cli/plugin-build'
 export { discoverPlugins } from './src/main/plugins/plugin-discovery'
+export { HOST_HARNESS_MODULES } from './src/main/pi/harness-bridge/host-modules'
+export { HARNESS_MODULE_CONTRACTS } from './src/shared/harness-bridge/harness-module-contracts'
+export { invokePluginCommand } from './src/main/plugins/plugin-command-invocation'
+export { pluginHarnessCapabilities } from './src/main/plugins/plugin-harness-capabilities'
 `
 
 // What an older Quirky does with a plugin folder, and how its clients read a chat.
@@ -156,8 +162,23 @@ export default (pi) => {
  *
  * `reportedVersion` makes the program name another version, as a release nobody tested would.
  * `released` is the manifest of an older Pi-Bolt plugin to use instead of this one.
+ * `capabilities` is what the host lets the chat read, and `ownExtension` one more of the user's.
+ * `workspaceKind` is `folder` unless given, and `model` adds to what Pi knows of the stand-in.
  */
-export async function openHost(host, { command, extension, reply, reportedVersion, released }) {
+export async function openHost(
+  host,
+  {
+    command,
+    extension,
+    reply,
+    reportedVersion,
+    released,
+    capabilities,
+    ownExtension,
+    workspaceKind = 'folder',
+    model: modelTraits
+  }
+) {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'quirky-bridge-')))
   const folder = (name) => {
     mkdirSync(path.join(root, name), { recursive: true })
@@ -173,6 +194,9 @@ export async function openHost(host, { command, extension, reply, reportedVersio
 
   writeFileSync(extensionFile, extension)
   writeFileSync(path.join(ownExtensions, 'mine.js'), USER_EXTENSION)
+  if (ownExtension) {
+    writeFileSync(path.join(ownExtensions, 'more.js'), ownExtension)
+  }
   writeFileSync(
     program,
     [
@@ -187,7 +211,13 @@ export async function openHost(host, { command, extension, reply, reportedVersio
     ].join('\n')
   )
   chmodSync(program, 0o755)
-  const model = { id: STANDIN_MODEL_ID, name: 'Stand-in', contextWindow: 200_000, maxTokens: 8192 }
+  const model = {
+    id: STANDIN_MODEL_ID,
+    name: 'Stand-in',
+    contextWindow: 200_000,
+    maxTokens: 8192,
+    ...modelTraits
+  }
   const settings = { defaultProvider: 'standin', defaultModel: STANDIN_MODEL_ID }
   writeFileSync(path.join(agentDir, 'settings.json'), JSON.stringify(settings))
   writeFileSync(
@@ -260,7 +290,7 @@ export async function openHost(host, { command, extension, reply, reportedVersio
   const installed = host.installPluginAgentRegistration({
     approvals,
     roster,
-    createPiRpcRegistration: host.pluginPiRpcRuntimeRegistration
+    createPiRpcRegistration: (profile) => host.pluginPiRpcRuntimeRegistration(profile, capabilities)
   })
   await installed.reconcile()
   const agent = host.pluginAgentId(pluginKey, HARNESS_ID)
@@ -287,8 +317,8 @@ export async function openHost(host, { command, extension, reply, reportedVersio
     location: {
       executionHostId: 'local',
       wslDistro: null,
-      workspaceId: 'folder-1',
-      workspaceKind: 'folder'
+      workspaceId: WORKSPACE_IDS[workspaceKind],
+      workspaceKind
     },
     provider: agent,
     accountHome: { variable: 'PI_CODING_AGENT_DIR', path: agentDir },
@@ -344,6 +374,8 @@ export async function openHost(host, { command, extension, reply, reportedVersio
 
   return {
     log,
+    /** Every request the model received, oldest first. */
+    requests: standin.requests,
     extensionFile,
     decide,
     statusRows,
@@ -354,7 +386,7 @@ export async function openHost(host, { command, extension, reply, reportedVersio
       const acquired = await adapter.acquire({
         identity: {
           sessionId: SESSION_ID,
-          workspaceId: 'folder-1',
+          workspaceId: WORKSPACE_IDS[workspaceKind],
           hostId: 'local',
           agent,
           providerHandle: null
