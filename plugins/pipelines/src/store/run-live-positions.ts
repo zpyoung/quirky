@@ -28,10 +28,11 @@ function movePosition({ project, run, stage }: Place, isProgress: boolean): stri
 
 function noteChange({ project, run, stage }: Place, isProgress: boolean): string {
   return `
-  INSERT INTO run_live_changes(project_key, run_id, stage_id, has_progress)
-    VALUES (${project}, ${run}, ${stage}, ${isProgress ? 1 : 0})
+  INSERT INTO run_live_changes(project_key, run_id, stage_id, has_progress, has_cost)
+    VALUES (${project}, ${run}, ${stage}, ${isProgress ? '1, 0' : '0, 1'})
     ON CONFLICT(project_key, run_id, stage_id) DO UPDATE SET
-      has_progress = MAX(has_progress, excluded.has_progress);`
+      has_progress = MAX(has_progress, excluded.has_progress),
+      has_cost = MAX(has_cost, excluded.has_cost);`
 }
 
 /** Shows that a run or one of its stages progressed. */
@@ -80,6 +81,7 @@ CREATE TABLE IF NOT EXISTS run_live_changes (
   run_id TEXT NOT NULL,
   stage_id TEXT NOT NULL,
   has_progress INTEGER NOT NULL,
+  has_cost INTEGER NOT NULL,
   PRIMARY KEY (project_key, run_id, stage_id)
 ) STRICT;
 CREATE TABLE IF NOT EXISTS run_live_session_changes (
@@ -162,7 +164,8 @@ const changeRows = z.array(
     ordinal: z.number().nullable(),
     /** The length of the stage's longest list of checks, sessions or decisions. */
     items: z.number().nullable(),
-    hasProgress: z.number().transform(Boolean)
+    hasProgress: z.number().transform(Boolean),
+    hasCost: z.number().transform(Boolean)
   })
 )
 export type RunLiveChange = z.infer<typeof changeRows>[number]
@@ -175,7 +178,7 @@ export function takeRunLiveChanges(db: DatabaseSync): RunLiveChange[] {
         `SELECT project_key AS projectKey, run_id AS runId, stage.ordinal AS ordinal,
                 MAX(json_array_length(checks_json), json_array_length(sessions_json),
                     json_array_length(decisions_json)) AS items,
-                has_progress AS hasProgress
+                has_progress AS hasProgress, has_cost AS hasCost
          FROM run_live_changes
          LEFT JOIN run_history_stages AS stage USING (project_key, run_id, stage_id)`
       )
