@@ -1,9 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { agentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
-import {
-  AGENT_JOURNAL_THREAD_SCOPE,
-  type AgentJournalItemIdentity
-} from '../../../shared/agent-session-journal-types'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session-journal-types'
 import { isAgentSessionContextClear } from '../../../shared/agent-session-context-clear'
 import { isRootAgentJournalItem } from '../../../shared/agent-session-journal-producer'
 import type {
@@ -11,6 +8,7 @@ import type {
   AgentSessionRewindUndoResult
 } from '../../../shared/agent-session-rewind'
 import type { AgentSessionPendingHandoff } from '../../../shared/agent-session-segment'
+import { rewindUndoItemIdentity } from '../../../shared/agent-session-switch-item'
 import { expireJournalRewindUndo } from '../agent-session-journal/journal-rewind-undo'
 import { newSegmentId, restChat } from '../harness-switch/harness-switch-operation'
 import { reopenUnderLiveAgent } from '../harness-switch/harness-switch-undo'
@@ -78,10 +76,7 @@ export function undoStructuredAgentSessionRewind(
     }
     const { record, items, submissions } = archived
     const segmentId = record.liveSegmentId ?? newSegmentId()
-    const identity: AgentJournalItemIdentity = {
-      provider: 'quirky',
-      clientMessageId: `rewind-undo:${undo.operationId}`
-    }
+    const identity = rewindUndoItemIdentity(undo.operationId)
     const clear = items.findLastIndex(({ body }) => isAgentSessionContextClear(body))
     const last = items.findLast(
       (item, index) => index > clear && isRootAgentJournalItem(item) && item.body.kind === 'message'

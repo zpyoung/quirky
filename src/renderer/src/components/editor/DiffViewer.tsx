@@ -5,6 +5,7 @@ import { useAppStore } from '@/store'
 import { diffViewStateCache, setWithLRU } from '@/lib/scroll-cache'
 import { computeDiffEditorFontSize, resolveEditorFontFamily } from '@/lib/editor-font-zoom'
 import { useContextualCopySetup } from './useContextualCopySetup'
+import { keptDraftSlot } from '../diff-comments/diff-comment-draft-slot'
 import { useDiffCommentDecorator } from '../diff-comments/useDiffCommentDecorator'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -140,11 +141,15 @@ export default function DiffViewer({
     [addDiffComment, onAddLineComment, relativePath, worktreeId]
   )
 
+  const draftSlot = useMemo(
+    () => (worktreeId && modelOwnerKey ? keptDraftSlot(modelOwnerKey) : undefined),
+    [modelOwnerKey, worktreeId]
+  )
+
   // Why: gate the decorator on a comment target; updateDiffComment is only wired for local diffs (worktreeId present).
   useDiffCommentDecorator({
     editor: hasLineCommentAction ? modifiedEditor : null,
     monacoModelIdentity: modifiedModelKey ?? modelKey,
-    draftKey: worktreeId ? modelOwnerKey : undefined,
     filePath: relativePath,
     worktreeId: worktreeId ?? '',
     comments: worktreeId ? diffComments : [],
@@ -155,6 +160,7 @@ export default function DiffViewer({
     draftPlaceholder: addLineCommentPlaceholder,
     draftSubmitLabel: addLineCommentLabel,
     canOpenDraft: !renderLimit.limited,
+    draftSlot,
     onDeleteComment: (id) => {
       if (worktreeId) {
         void deleteDiffComment(worktreeId, id)

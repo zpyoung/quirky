@@ -111,6 +111,7 @@ export type RepositoryQuery = {
   | { kind: 'review'; branch: string; headCommit: string | null; known?: ReviewIdentity | null }
   | { kind: 'head'; branch: string }
   | { kind: 'contains'; commit: string; baseRef: string }
+  | { kind: 'default-base' }
 )
 export type RepositoryResult =
   | {
@@ -119,6 +120,7 @@ export type RepositoryResult =
       headSha: string | null
     }
   | { state: 'head'; head: string }
+  | { state: 'base'; baseRef: string }
   | { state: 'missing' | 'none' | 'yes' | 'no' | 'unknown' }
 export type BotItemStatus = {
   itemId: string

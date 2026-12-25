@@ -178,6 +178,63 @@ test('chat edit cancellation restores an unanswered batch and its open decisions
   assert.deepEqual(cancel.state.decisions, result.state.decisions)
 })
 
+test('an answer over the limit is refused before saving and the card stays answerable', async () => {
+  const { step, action, send } = await create()
+  const asked = await step('questions', {
+    questions: [
+      { ...question, id: 'format' },
+      { id: 'config', type: 'text', prompt: 'x'.repeat(5000) }
+    ]
+  })
+  for (const values of [
+    { 'q.config': 'x'.repeat(4097) },
+    { 'q.format': 'all', 'other.format': 'x'.repeat(4096) }
+  ]) {
+    await assert.rejects(action('submit', values), /Enter an answer up to 4096 characters/)
+  }
+  const settle = { kind: 'settled', outcome: 'success', changed: false }
+  assert.deepEqual((await send(settle)).state.open, asked.state.open)
+  await action('submit', { 'q.config': 'x'.repeat(4096) })
+  await send(settle)
+  const resumed = await send({ kind: 'resume' })
+  assert.equal(resumed.state.decisions[1].value.length, 4096)
+})
+
+test('a chat that already saved an oversized answer continues', () => {
+  const saved = {
+    id: 'config',
+    stage: 'questions',
+    area: 'Setup',
+    label: 'Config',
+    value: 'x'.repeat(5000),
+    status: 'confirmed'
+  }
+  let state = { v: 1, idea: 'Export', decisions: [saved] }
+  const send = (event) => {
+    const next = transition({
+      version: 1,
+      schemaVersion: 1,
+      operationId: 'recover',
+      revision: 2,
+      state,
+      event,
+      preferences: {},
+      locale: 'en',
+      provider: 'claude',
+      workspace: 'git',
+      skills: []
+    })
+    state = next.state
+    return next
+  }
+  const decide = (input) => send({ kind: 'tool', id: 'decide', input })
+  send({ kind: 'settled', outcome: 'success', changed: false })
+  assert.equal(send({ kind: 'action', id: 'pause', values: {} }).policy, 'paused')
+  assert.equal(send({ kind: 'resume' }).policy, 'restricted')
+  assert.deepEqual(decide([saved]).state.decisions, [saved])
+  assert.throws(() => decide([saved, { ...saved, id: 'other' }]), /4096/)
+})
+
 test('review points identify a version, screen, state and component after resume', async () => {
   const { step, action, tool, send } = await create()
   const screen = {
@@ -231,6 +288,88 @@ test('a pending step survives ordinary messages, a provider failure and a resume
   const done = await action('skip')
   assert.equal(done.view.stepId, null)
   assert.ok(done.view.blocks.find((b) => b.id === open.view.stepId).collapsed)
+})
+
+const html = '<div class="card"><b>All</b></div>'
+for (const [name, kind, fields] of [
+  [
+    'preview',
+    'questions',
+    {
+      questions: [
+        {
+          ...question,
+          options: ['all', 'visible', 'some', 'none'].map((id) => ({
+            id,
+            label: `Export ${id}`,
+            preview_html: html.repeat(300)
+          }))
+        }
+      ]
+    }
+  ],
+  [
+    'spec review',
+    'spec-review',
+    {
+      format: 'markdown',
+      sections: Array.from({ length: 11 }, (_, i) => ({
+        id: `part-${i}`,
+        title: `Part ${i}`,
+        body_md: 'Export <columns> as "csv".\n'.repeat(250)
+      }))
+    }
+  ]
+]) {
+  test(`a paused brainstorm resumes within the turn limit with a large ${name} step open`, async () => {
+    const { step, action, tool, send } = await create()
+    await step('questions', { questions: [{ ...question, id: 'format' }] })
+    await action('submit', { 'q.format': 'all' })
+    await tool('spec', '# Export')
+    const posted = await step(kind, fields)
+    await action('pause')
+    const resumed = await send({ kind: 'resume' })
+    const { text } = resumed.effects.at(-1)
+    assert.ok(text.length <= 65536, `${text.length} characters`)
+    const { shortened, snapshot } = JSON.parse(text.split('\n')[1]).payload
+    assert.match(shortened, /too long/)
+    assert.equal(snapshot.openStepId, posted.view.stepId)
+    assert.deepEqual(snapshot.decisions, posted.state.decisions)
+    const outline = (s) =>
+      (s.questions?.[0].options ?? s.sections).map((item) => [item.id, item.label ?? item.title])
+    assert.deepEqual(outline(snapshot.step), outline(fields))
+    assert.deepEqual(resumed.state.open, posted.state.open)
+  })
+}
+
+test('a resume keeps a snapshot that fits whole and keeps decision values when only their notes are long', async () => {
+  const { step, action, tool, send } = await create()
+  const posted = await step('questions', { questions: [{ ...question, content_html: html }] })
+  const resume = async () => {
+    await action('pause')
+    const { text } = (await send({ kind: 'resume' })).effects.at(-1)
+    return { length: text.length, ...JSON.parse(text.split('\n')[1]).payload }
+  }
+  const whole = await resume()
+  assert.equal(whole.shortened, undefined)
+  assert.deepEqual(whole.snapshot.step, posted.state.open.step)
+  const decisions = Array.from({ length: 96 }, (_, i) => ({
+    id: `choice-${i}`,
+    stage: 'questions',
+    area: 'Export',
+    label: `Choice ${i}`,
+    value: `Value ${i}`,
+    status: 'confirmed',
+    note: 'x'.repeat(4096)
+  }))
+  await tool('decide', decisions)
+  const cut = await resume()
+  assert.ok(cut.length <= 65536)
+  assert.equal(cut.snapshot.step.questions[0].prompt, question.prompt)
+  assert.deepEqual(
+    cut.snapshot.decisions.map((d) => [d.id, d.value]),
+    decisions.map((d) => [d.id, d.value])
+  )
 })
 
 test('new batches ask choices first and keep the order within both groups', async () => {

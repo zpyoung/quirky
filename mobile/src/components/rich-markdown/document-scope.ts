@@ -1,3 +1,4 @@
+import { emptyMarkdownSource, type MarkdownSource } from './markdown-source-blocks'
 import {
   clearWindowTimer,
   windowDocument,
@@ -5,6 +6,7 @@ import {
   type RichMarkdownEditorHost,
   type RichMarkdownEditorHostSeams
 } from './document-host-seams'
+import type { HeldFrontMatter } from './front-matter-block'
 export type {
   RichMarkdownEditorApi,
   RichMarkdownEditorDocument,
@@ -25,6 +27,10 @@ export type RichMarkdownEditorState = {
   editor: HTMLElement | null
   /** `editor-content`: the markdown the document last rendered or serialized. */
   lastMarkdown: string
+  /** `front-matter-block`: the header kept out of the surface, or null when there is none. */
+  frontMatter: HeldFrontMatter | null
+  /** `editor-content`: the loaded file's own text for each block, which untouched blocks save as. */
+  source: MarkdownSource
   /**
    * `editor-content`: the pending input timer, cleared before every content replacement.
    *
@@ -60,6 +66,8 @@ function createRichMarkdownEditorState(): RichMarkdownEditorState {
   return {
     editor: null,
     lastMarkdown: '',
+    frontMatter: null,
+    source: emptyMarkdownSource(),
     inputTimer: null,
     documentGeneration: 0,
     editable: true,

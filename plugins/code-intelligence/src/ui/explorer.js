@@ -1,16 +1,22 @@
-import { invoke, onPanelShown, onPanelSlot, registerView } from '@quirky/plugin-sdk/panel'
+import {
+  invoke,
+  onPanelShown,
+  onPanelSlot,
+  panelMessages,
+  registerView
+} from '@quirky/plugin-sdk/panel'
 import { omissionTexts } from './change-wording.js'
 import { createExplorerTree } from './explorer-tree.js'
 import { failureQuestion } from './failure-question.js'
 import { createFailureRun } from './failure-run.js'
 import { createIndexChoice } from './index-choice.js'
 import { textOf } from './item-wording.js'
-import { panelMessages } from './messages.js'
 import { createObservedRun } from './observed-run.js'
 import { element } from './panel-element.js'
 import { createQueryFields, EMPTY_QUERY } from './query-fields.js'
 import { queryFrom } from './question-query.js'
 import { createSourceView } from './source-view.js'
+import catalogs from './translations.json'
 import { createTreeView } from './tree-view.js'
 
 const LOADING_NOTICE_DELAY_MS = 200
@@ -26,7 +32,7 @@ const MAX_HISTORY = 50
 /** A saved view may take 32 KiB, and an ID in it can name long paths. */
 const MAX_SAVED_BYTES = 24 * 1024
 
-const { language, t } = panelMessages(document.documentElement.lang || navigator.language)
+const { language, t } = panelMessages(catalogs, document.documentElement.lang || navigator.language)
 document.documentElement.lang = language
 
 const find = (selector) => document.querySelector(selector)

@@ -4,11 +4,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { PROTECTED_PATHS_UNVERIFIED } from '../../shared/fork-loops/loop-progress'
 import type { CheckOutcome, LoopConfig } from '../../shared/fork-loops/loop-types'
 import type { StoredLoop } from './loop-database'
 import type { IterationContext, LoopEvidenceTools } from './loop-driver-types'
 import { diffSnapshots, snapshotWorkingTree } from './loop-diff'
-import { PROTECTED_PATHS_UNVERIFIED, gatherIterationEvidence } from './loop-iteration-evidence'
+import { gatherIterationEvidence } from './loop-iteration-evidence'
 import { createLocalLoopFilesystem, type LoopGitRunner } from './loop-notes-file'
 
 const execFileAsync = promisify(execFile)

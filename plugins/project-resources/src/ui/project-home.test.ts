@@ -12,7 +12,8 @@ const host = vi.hoisted(() => ({
   restore: (_view: unknown) => {},
   invoke: vi.fn<(command: string, input: Input) => Promise<unknown>>()
 }))
-vi.mock('@quirky/plugin-sdk/panel', () => ({
+vi.mock('@quirky/plugin-sdk/panel', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   closePanel: () => {},
   invoke: host.invoke,
   onCaptureReview: () => {},

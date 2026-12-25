@@ -10,7 +10,11 @@ const mocks = vi.hoisted(() => {
   > = {}
   const tabsByWorktree: Record<string, { id: string }[]> = {}
   const ptyIdsByTabId: Record<string, string[]> = {}
-  const runtimeEnvironments: { id: string; quirkydDeployment?: { sshTargetId: string } }[] = []
+  const runtimeEnvironments: {
+    id: string
+    source?: 'ephemeral-vm'
+    quirkydDeployment?: { sshTargetId: string }
+  }[] = []
   return {
     state: {
       activeModal: 'confirm-remove-folder' as string | null,
@@ -101,6 +105,14 @@ describe('RemoveFolderDialog', () => {
 
     expect(html).toContain('Its VM recipe determines whether the environment')
     expect(html).not.toContain('It is still on your disk')
+  })
+
+  it('warns about VM recipe cleanup for a project on a recipe VM reached by pairing code', () => {
+    mocks.state.modalData.hostId = 'runtime:env-vm'
+    mocks.state.repos = [repo(null, 'runtime:env-vm')]
+    mocks.state.runtimeEnvironments = [{ id: 'env-vm', source: 'ephemeral-vm' }]
+
+    expect(renderToStaticMarkup(<RemoveFolderDialog />)).toContain('Its VM recipe determines')
   })
 
   it('warns that VM recipe cleanup controls file deletion', () => {

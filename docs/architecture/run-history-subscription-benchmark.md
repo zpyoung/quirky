@@ -224,3 +224,6 @@ What to know before reading the numbers:
 Four gates are new. Once every observer has vanished, no timer may be left after the host's lease. The other
 three apply to `live-run`: two panels must share each read of a run, a late cost must reach both, and a
 reader without cost access must get no cost and no sign that one changed.
+
+The experiment stays only for these decisions. Delete its folder and workflow once Run History uses live
+subscriptions, or once that change has been dropped.

@@ -1,4 +1,5 @@
 import type { PRCheckDetail } from '../../shared/github/check-types'
+import type { PRComment } from '../../shared/github/comment-types'
 import type { GitHubPRFile, GitHubPRFileContents } from '../../shared/github/pull-request-types'
 import type { GitHubWorkItemDetails } from '../../shared/github/work-item-types'
 import type { IssueSourcePreference } from '../../shared/repo-types'
@@ -8,6 +9,7 @@ import {
   getWorkItemWithRepository,
   getWorkItemWithExactRepository
 } from './client'
+import { RateLimitBudgetError } from './client/lookup/pr-lookup-rate-limit'
 import { acquire, release, type LocalGitExecOptions } from './gh-utils'
 import { resolveGitHubRepoExecution, type GitHubApiRepository } from './github-api-repository'
 import { isValidGitHubApiRepository } from './github-api-repository-validation'
@@ -59,6 +61,20 @@ async function getPRChecksForDetails(
     )
   } catch (error) {
     console.warn('getWorkItemDetails PR checks failed:', error)
+    return []
+  }
+}
+
+async function getPRCommentsForDetails(
+  ...args: Parameters<typeof getPRComments>
+): Promise<PRComment[]> {
+  try {
+    return await getPRComments(...args)
+  } catch (error) {
+    // Why: a quota refusal lasts until reset, so callers keep their cached details instead of a blank list.
+    if (error instanceof RateLimitBudgetError) {
+      throw error
+    }
     return []
   }
 }
@@ -222,7 +238,7 @@ export async function getWorkItemDetails(
         )
       ),
       resolvedRepository
-        ? getPRComments(
+        ? getPRCommentsForDetails(
             repoPath,
             item.number,
             { prRepo: resolvedRepository, ...(userRefresh ? { noCache: true } : {}) },

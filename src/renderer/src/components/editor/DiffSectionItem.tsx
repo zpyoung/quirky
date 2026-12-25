@@ -31,7 +31,6 @@ export function DiffSectionItem({
   isDark,
   sectionHeight,
   worktreeId,
-  draftScope,
   loadSection,
   loadDeferredSection,
   retrySection,
@@ -44,6 +43,7 @@ export function DiffSectionItem({
   addLineCommentLabel,
   addLineCommentPlaceholder,
   inlineComments,
+  unsavedNotes,
   getCommentableLineNumbers,
   cited = null,
   setSectionHeights,
@@ -126,7 +126,6 @@ export function DiffSectionItem({
   useDiffCommentDecorator({
     editor: hasLineCommentAction ? modifiedEditor : null,
     monacoModelIdentity: `${modelPathBase}:modified`,
-    draftKey: draftScope && `${draftScope}:${section.key}`,
     filePath: section.path,
     worktreeId: worktreeId ?? '',
     comments: inlineComments ?? (worktreeId ? diffComments : []),
@@ -137,12 +136,14 @@ export function DiffSectionItem({
     draftPlaceholder: addLineCommentPlaceholder,
     draftSubmitLabel: addLineCommentLabel,
     canOpenDraft: !isLargeDiffLimited,
+    draftSlot: unsavedNotes?.draftSlot,
     onDeleteComment: (id) => {
       if (worktreeId) {
         void deleteDiffComment(worktreeId, id)
       }
     },
     onUpdateComment: worktreeId ? (id, body) => updateDiffComment(worktreeId, id, body) : undefined,
+    openEdits: unsavedNotes?.openEdits,
     pendingScrollCommentId: pendingScrollForThisSection,
     onPendingScrollConsumed: () => setScrollToDiffCommentId(null)
   })

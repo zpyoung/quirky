@@ -815,6 +815,32 @@ it('refreshes task and liaison controls from the detail response', async () => {
   )
 })
 
+it('starts the liaison once when its button is clicked again before the agent is up', async () => {
+  const panel = await openPanel({ existing: true })
+  const original = invoke.getMockImplementation()
+  const pending = Promise.withResolvers()
+  invoke.mockImplementation(async (command, input) => {
+    if (command === 'panel.action' && input.action === 'liaison.toggle') {
+      await pending.promise
+      panel.update({ liaisonEnabled: true })
+      return { ok: true }
+    }
+    return original(command, input)
+  })
+  const button = panel.button('Liaison disabled')
+  const starting = button.click()
+  const secondClick = button.click()
+  expect(panel.button('Liaison disabled').getAttribute('disabled')).toBe('')
+  pending.resolve()
+  await Promise.all([starting, secondClick])
+  expect(
+    invoke.mock.calls.filter(
+      ([command, input]) => command === 'panel.action' && input.action === 'liaison.toggle'
+    )
+  ).toHaveLength(1)
+  expect(panel.button('Liaison enabled').getAttribute('disabled')).toBeUndefined()
+})
+
 it('moves detail-recognized completion out of Active and retains its final report in Archive', async () => {
   const panel = await openPanel({ existing: true })
   panel.detail({

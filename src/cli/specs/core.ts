@@ -52,7 +52,8 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       ...WORKTREE_LISTING_SCOPE_NOTES,
       '--tag filters the returned rows by tag name, case-insensitively, matching tags on the worktree, its project or any group around it. inheritedTags lists the ones that are not its own. Hosts that predate tags return rows without tags, so they never match.',
-      '--view returns the workspaces a saved view matches on the answering host, folder workspaces included, in the view order. Parents the sidebar shows only around a match are left out. See view list.'
+      '--view returns the workspaces a saved view matches on the answering host, folder workspaces included, as one ungrouped list in its sort order. Smart uses the last order a window saved. Parents the sidebar shows only around a match are left out. See view list.',
+      "--view reads pull requests from the host's saved GitHub results. A workspace whose review isn't there, such as a GitLab one, stays in whatever the view's review filters say."
     ],
     examples: ['quirky worktree list --json', 'quirky worktree list --view needs-you --json']
   },

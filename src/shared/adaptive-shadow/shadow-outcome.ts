@@ -5,11 +5,12 @@ import {
   TRAJECTORY_REFERENCE_LIMIT,
   type Known
 } from '../../packages/plugin-sdk/trajectory'
+import { TRAJECTORY_TOKEN } from '../agent-trajectory/trajectory-token'
 import { structuralValuesEqual } from '../structural-value-equality'
 import { isContextReset, SHADOW_ACTIONS, type ShadowAction } from './shadow-actions'
 import { isIndependent } from './shadow-prefix-facts'
 import type { ShadowProposal, ShadowResult } from './shadow-ranking'
-import type { ShadowDelivery, ShadowRefusal } from './shadow-snapshot'
+import { isOfSubjectRun, type ShadowDelivery, type ShadowRefusal } from './shadow-snapshot'
 
 const SHADOW_OUTCOME_VERSION = 1
 
@@ -18,9 +19,7 @@ const TakenActionSchema = z.strictObject({
   /** `other` for something this policy can't propose. */
   action: z.enum([...SHADOW_ACTIONS, 'other']),
   by: z.enum(['user', 'agent', 'host']),
-  events: z
-    .array(z.string().regex(/^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/))
-    .max(TRAJECTORY_REFERENCE_LIMIT)
+  events: z.array(z.string().regex(TRAJECTORY_TOKEN)).max(TRAJECTORY_REFERENCE_LIMIT)
 })
 type ShadowTakenAction = z.infer<typeof TakenActionSchema>
 
@@ -59,15 +58,11 @@ function nextObservation(
       continue
     }
     const { event } = read
-    const isOfRun =
-      event.scope.project === subject.project &&
-      event.scope.host === subject.host &&
-      event.scope.run === subject.run
     // An old result can be delivered again.
     const isNew =
       !isTrajectoryUnknown(event.observedAt) && Date.parse(event.observedAt) > Date.parse(asOf.at)
     if (
-      isOfRun &&
+      isOfSubjectRun(event, subject) &&
       isNew &&
       isIndependent(event) &&
       event.type === 'check' &&

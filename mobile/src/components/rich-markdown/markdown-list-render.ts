@@ -1,5 +1,5 @@
 import { openingFence } from './markdown-code-fence'
-import { renderInline } from './markdown-inline-render'
+import { renderInline, SOFT_BREAK } from './markdown-inline-render'
 import { listKind, type ParsedListItem } from './markdown-list-parse'
 import type { RichMarkdownEditorScope } from './document-scope'
 
@@ -15,8 +15,8 @@ function itemContent(item: ParsedListItem, renderBlocks: (markdown: string) => s
   }
   const paragraph = lines.slice(0, lead).join('\n')
   return (
-    (paragraph ? `<p>${renderInline(paragraph, true).replace(/\n/g, '<br />')}</p>` : '') +
-    renderBlocks(lines.slice(lead).join('\n'))
+    (paragraph ? `<p>${renderInline(paragraph, true).replace(/\n/g, SOFT_BREAK)}</p>` : '') +
+    (lead < lines.length ? renderBlocks(lines.slice(lead).join('\n')) : '')
   )
 }
 

@@ -17,8 +17,9 @@ const LINKED_ORIGINS = ['fork', 'reset', 'retry', 'child']
 const text = (pattern) => (value) => matches(value, pattern)
 const oneOf = (values) => (value) => values.includes(value)
 const known = (valid) => (value) => isTrajectoryUnknown(value) || valid(value)
+// spread, because `every` skips a hole, which canonical JSON can't encode
 const list = (valid) => (value) =>
-  Array.isArray(value) && value.length <= TRAJECTORY_REFERENCE_LIMIT && value.every(valid)
+  Array.isArray(value) && value.length <= TRAJECTORY_REFERENCE_LIMIT && [...value].every(valid)
 const integer = (minimum) => (value) => Number.isSafeInteger(value) && value >= minimum
 
 const isUnknownRecord = record({ unknown: text(REASON) })

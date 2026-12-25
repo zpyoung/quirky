@@ -3,14 +3,8 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { resolveNotebookExecutionHost, type NotebookExecutionHost } from './ipynb-execution-host'
-import { clearIpynbOutputs, updateIpynbCellRuns, withIpynbCellIds } from './ipynb-cell-mutations'
-import { toStoredOutputs } from './ipynb-kernel-outputs'
-import {
-  forgetFinishedRuns,
-  markRunCommitted,
-  runCells,
-  trustNotebook
-} from './ipynb-kernel-session'
+import { clearIpynbOutputs, withIpynbCellIds } from './ipynb-cell-mutations'
+import { forgetFinishedRuns, runCells, trustNotebook } from './ipynb-kernel-session'
 import {
   getCellRun,
   getSession,
@@ -18,6 +12,7 @@ import {
   type QueuedCell
 } from './ipynb-kernel-store'
 import { parseIpynb } from './ipynb-parse'
+import { commitRunsToContent, registerNotebookViewer } from './ipynb-run-commit'
 import { getIpynbCellKey } from './useIpynbDocumentEditing'
 
 function executionRefusal(host: NotebookExecutionHost, language: string): string | null {
@@ -61,8 +56,8 @@ export function useIpynbCellExecution({
   const uncommittedRunKeys = useUncommittedRunKeys(filePath)
   const [pendingRun, setPendingRun] = useState<QueuedCell[] | null>(null)
 
-  // Why: runs can finish while this notebook is not the visible tab, so outputs wait in the kernel
-  // session until the open document takes them in.
+  useEffect(() => registerNotebookViewer(filePath), [filePath])
+
   useEffect(() => {
     // Why: another split's effect in this flush may already have committed and emptied these runs.
     const keys = uncommittedRunKeys.filter((key) => getCellRun(filePath, key)?.committed === false)
@@ -70,32 +65,7 @@ export function useIpynbCellExecution({
       return
     }
     const latestContent = flushSourceDrafts()
-    let nextContent = latestContent
-    try {
-      const cells = parseIpynb(latestContent).cells
-      const updates: {
-        index: number
-        outputs: Record<string, unknown>[]
-        executionCount: number | null
-      }[] = []
-      for (const key of keys) {
-        const run = getCellRun(filePath, key)
-        const index = cells.findIndex((cell, cellIndex) => getIpynbCellKey(cell, cellIndex) === key)
-        if (run && index !== -1) {
-          updates.push({
-            index,
-            outputs: toStoredOutputs(run.outputs),
-            executionCount: run.executionCount
-          })
-        }
-      }
-      nextContent = updateIpynbCellRuns(latestContent, updates)
-    } catch {
-      // An unparseable document has no cells to take outputs; drop them.
-    }
-    for (const key of keys) {
-      markRunCommitted(filePath, key)
-    }
+    const nextContent = commitRunsToContent(filePath, keys, latestContent)
     if (nextContent !== latestContent) {
       applyContent(nextContent)
     }

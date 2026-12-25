@@ -9,6 +9,7 @@ import { useDocumentDarkTheme } from '@/hooks/use-document-dark-theme'
 import { DiffSectionItem } from '@/components/editor/DiffSectionItem'
 import { ReviewBehaviorColumn } from '@/components/behavior-review/ReviewBehaviorColumn'
 import { ReviewBehaviorToggle } from '@/components/behavior-review/ReviewBehaviorToggle'
+import { useUnsavedDiffNotesByRow } from '../../diff-comments/unsaved-diff-notes'
 import { CombinedDiffFileTree } from '../../editor/combined-diff/browse-files/combined-diff-file-tree'
 import { useCombinedDiffSectionIndexMap } from '../../editor/combined-diff/resolve-changes/use-combined-diff-section-index-map'
 import { handleCombinedDiffFileTreeNavigation } from '../../editor/combined-diff/browse-files/combined-diff-file-tree-navigation'
@@ -107,6 +108,7 @@ export function PRFilesCombinedDiffViewer({
       ),
     [prNumber, prRepo, repoId, repoPath, sourceScope]
   )
+  const getUnsavedNotes = useUnsavedDiffNotesByRow()
   const [sections, setSections] = useState<DiffSection[]>([])
   const [sideBySide, setSideBySide] = useState(false)
   const [fileTreeCollapsed, setFileTreeCollapsed] = useState(false)
@@ -374,8 +376,8 @@ export function PRFilesCombinedDiffViewer({
                     isDark={isDark}
                     sectionHeight={sectionHeights[virtualItem.index]}
                     worktreeId={`github-pr:${repoId}:${prNumber}`}
-                    draftScope={`github-pr:${repoId}:${prNumber}`}
                     inlineComments={inlineReviewComments}
+                    unsavedNotes={getUnsavedNotes(`${viewStateKey}:${section.key}`)}
                     loadSection={loadSection}
                     retrySection={retrySection}
                     toggleSection={toggleSection}

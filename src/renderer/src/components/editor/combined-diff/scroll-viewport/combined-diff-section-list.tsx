@@ -8,6 +8,7 @@ import type { Virtualizer } from '@tanstack/react-virtual'
 import { joinPath } from '@/lib/path'
 import type { OpenFile } from '@/store/slices/editor'
 import type { DiffComment } from '../../../../../../shared/diff-comment-types'
+import { useUnsavedDiffNotesByRow } from '../../../diff-comments/unsaved-diff-notes'
 import { DiffSectionItem } from '../../DiffSectionItem'
 import type { DiffSectionItemProps } from '../../diff-section-item-props'
 import { DiffNotesSendMenu } from '../../DiffNotesSendMenu'
@@ -83,6 +84,7 @@ export function CombinedDiffSectionList({
     }
     return counts
   }, [diffCommentsForWorktree])
+  const getUnsavedNotes = useUnsavedDiffNotesByRow()
   return (
     <div className="relative min-w-0 flex-1">
       <div
@@ -119,7 +121,7 @@ export function CombinedDiffSectionList({
                   isDark={isDark}
                   sectionHeight={sectionHeights[virtualItem.index]}
                   worktreeId={file.worktreeId}
-                  draftScope={file.id}
+                  unsavedNotes={getUnsavedNotes(`${file.id}:${section.key}`)}
                   loadSection={loadSection}
                   loadDeferredSection={loadDeferredSection}
                   retrySection={retrySection}

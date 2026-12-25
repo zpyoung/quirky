@@ -352,6 +352,9 @@ export type TrajectoryGraph = {
 /** Sorted by identity, so the same events give the same graph in any delivery order. */
 export function projectTrajectory(events: readonly TrajectoryEvent[]): TrajectoryGraph
 
+/** Equal text for two deliveries of one fact, whenever, wherever and however each was seen. */
+export function trajectoryFact(event: TrajectoryEvent): string
+
 export function createMemoryTrajectory(options?: {
   /** New events past this are dropped and counted. Revisions of held events still apply. */
   maxEvents?: number

@@ -9,6 +9,7 @@ import {
   hasBoundedCommentBodyText
 } from '@/lib/comment-body-submit-state'
 import { toast } from 'sonner'
+import { focusNoteCard, recordNoteCardFocus, type UnsavedNoteCard } from './diff-comment-card-focus'
 import { installOpenDraftAddReviewNoteGuard } from '../editor/editor-shortcuts'
 
 export type DiffCommentDraftCardProps = {
@@ -18,8 +19,9 @@ export type DiffCommentDraftCardProps = {
   submitLabel?: string
   submittingLabel?: string
   initialBody?: string
-  /** Off for a draft that comes back by itself, which must not take the keyboard. */
-  takesFocus?: boolean
+  /** Reopened by the app rather than the user, so it must not pull focus from elsewhere. */
+  restored?: boolean
+  noteCard?: UnsavedNoteCard
   onBodyChange?: (body: string) => void
   onCancel: () => void
   onSubmit: (body: string) => Promise<boolean>
@@ -43,7 +45,8 @@ export function DiffCommentDraftCard({
   onSubmit,
   onContentResize,
   initialBody = '',
-  takesFocus = true,
+  restored = false,
+  noteCard,
   onBodyChange
 }: DiffCommentDraftCardProps): React.JSX.Element {
   const [body, setBody] = useState(initialBody)
@@ -79,25 +82,26 @@ export function DiffCommentDraftCard({
   const focusTextareaRef = useCallback(
     (textarea: HTMLTextAreaElement | null): void => {
       textareaRef.current = textarea
-      if (takesFocus) {
-        textarea?.focus()
+      if (textarea) {
+        focusNoteCard(textarea, { restored, card: noteCard })
       }
     },
-    [takesFocus]
+    [noteCard, restored]
   )
 
   useEffect(() => {
-    if (!takesFocus) {
-      return
+    const focusTextarea = (): void => {
+      if (textareaRef.current) {
+        focusNoteCard(textareaRef.current, { restored, card: noteCard })
+      }
     }
-    const focusTextarea = (): void => textareaRef.current?.focus()
     focusTextarea()
     if (typeof requestAnimationFrame !== 'function') {
       return
     }
     const frame = requestAnimationFrame(focusTextarea)
     return () => cancelAnimationFrame(frame)
-  }, [takesFocus])
+  }, [noteCard, restored])
 
   useLayoutEffect(() => {
     const card = cardRef.current
@@ -235,6 +239,7 @@ export function DiffCommentDraftCard({
           }
           value={body}
           rows={3}
+          onFocus={() => noteCard && recordNoteCardFocus(noteCard)}
           onChange={(e) => {
             setBody(e.target.value)
             onBodyChange?.(e.target.value)

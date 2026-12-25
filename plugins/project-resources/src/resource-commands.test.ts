@@ -138,6 +138,16 @@ it('stops at once when a grant is removed and keeps the data for when it returns
   expect((await list(NOTES)).items).toEqual([entry])
 })
 
+it('still lists a removed folder by its key, but only to callers who can use it', async () => {
+  const removed = 'folder:removed'
+  host.approved = [APP, removed, 'project:removed']
+  const caller: Invocation = { ...DESKTOP, projectKeys: [APP, removed] }
+  expect((await listApprovedProjects(context(caller))).projects).toEqual([
+    { key: APP, label: 'App', group: 'Client', kind: 'project' },
+    { key: removed, label: removed, group: null, kind: 'folder' }
+  ])
+})
+
 it('checks the caller on every command', async () => {
   const requests: [string, object][] = [
     ['resources.list', {}],

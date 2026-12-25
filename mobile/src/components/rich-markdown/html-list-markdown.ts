@@ -1,11 +1,13 @@
 import { codeBlockMarkdown } from './html-code-block-markdown'
 import { inlineNodesMarkdown, LINE_BREAK_TAG, trailingLineBreaks } from './html-inline-markdown'
 import { openingFence } from './markdown-code-fence'
+import { ITEM_PARAGRAPH_ATTRIBUTE } from './markdown-inline-render'
 import { escapeBulletRuleText } from './markdown-list-parse'
 
 function itemInlineMarkdown(nodes: Iterable<Node>): string {
   const markdown = inlineNodesMarkdown(nodes, 'item')
-    .replace(/\r\n?|\n/g, ' ')
+    // A blank line would end the paragraph the wrapped lines belong to.
+    .replace(/\n(?:[ \t]*\n)+/g, '\n')
     .trim()
   // A lone trailing <br> is the browser's invisible caret placeholder; a run of two draws an empty line.
   const trailing = trailingLineBreaks(markdown)
@@ -26,11 +28,11 @@ export function listItemText(item: Element): string {
   return itemInlineMarkdown(clone.childNodes)
 }
 
-function hasOwnedCodeBlock(item: Element): boolean {
+function hasOwnedBlocks(item: Element): boolean {
   const pending = Array.from(item.children)
   for (let node = pending.pop(); node; node = pending.pop()) {
     const tag = node.tagName.toLowerCase()
-    if (tag === 'pre') {
+    if (tag === 'pre' || node.hasAttribute(ITEM_PARAGRAPH_ATTRIBUTE)) {
       return true
     }
     if (tag === 'p' || tag === 'div') {
@@ -40,10 +42,10 @@ function hasOwnedCodeBlock(item: Element): boolean {
   return false
 }
 
-// An item's paragraphs and code blocks as Markdown lines, or null when the one-line writer applies.
+// An item's paragraphs and code blocks as Markdown lines, or null when it has a single paragraph.
 // Headings, quotes, tables and rules also fall back to that writer rather than lose their markers here.
-function listItemCodeBlocks(item: Element, isTask: boolean): string | null {
-  if (!hasOwnedCodeBlock(item)) {
+function listItemBlocksMarkdown(item: Element, isTask: boolean): string | null {
+  if (!hasOwnedBlocks(item)) {
     return null
   }
   let body = ''
@@ -95,12 +97,13 @@ function listItemCodeBlocks(item: Element, isTask: boolean): string | null {
         return null
       }
       if (tag === 'pre') {
+        const code = codeBlockMarkdown(node)
         const language = node.getAttribute('data-language') ?? ''
-        if (openingFence(`\`\`\`${language}`)?.language !== language) {
+        if (openingFence(code.split('\n', 1)[0] ?? '')?.language !== language) {
           return null
         }
         flush()
-        push(codeBlockMarkdown(node), true)
+        push(code, true)
         continue
       }
       if (tag === 'p' || tag === 'div') {
@@ -164,17 +167,17 @@ export function listMarkdown(element: Element, indent = '', legacyChildIndent = 
         const listNumber = item.getAttribute('data-list-number') || item.getAttribute('value')
         marker = tag === 'ol' ? `${listNumber || orderedStart + index}. ` : '- '
       }
-      const blocks = listItemCodeBlocks(item, isTask)
+      const blocks = listItemBlocksMarkdown(item, isTask)
       const continuation = indent + ' '.repeat(tag === 'ol' ? marker.length : 2)
       // Blank separator lines stay empty; content lines take the item's continuation indent.
-      const line = blocks
-        ? indent +
-          marker +
-          escapeRuleText(marker, blocks, indent)
-            .split('\n')
-            .map((text, lineIndex) => (lineIndex === 0 || !text ? text : continuation + text))
-            .join('\n')
-        : itemLine(indent + marker, escapeRuleText(marker, listItemText(item), indent), isTask)
+      const line = itemLine(
+        indent + marker,
+        escapeRuleText(marker, blocks ?? listItemText(item), indent)
+          .split('\n')
+          .map((text, lineIndex) => (lineIndex === 0 || !text ? text : continuation + text))
+          .join('\n'),
+        isTask
+      )
       const childIndent =
         legacyChildIndent && tag === 'ol' && !blocks ? `${indent}  ` : continuation
       const nested = directNestedLists(item)

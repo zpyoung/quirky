@@ -98,13 +98,16 @@ export async function listWorkspaceViewWorktrees(
           ...inheritedTagFields(inheritedTags.inheritedByWorktree(folder)),
           linkedItems: getWorkspaceAttachments(folder)
         }))
-  const ledger = view.kind === 'needs-you' ? getNeedsYouLedger() : null
+  const waitingItems = view.kind === 'needs-you' ? getNeedsYouLedger()?.snapshot() : undefined
   const rows = selectWorkspaceViewRows(view, {
     worktrees: [...git.worktrees, ...folders],
     psRows,
     repos,
     prCache: runtime.getGitHubPRCache(),
-    waitingWorktreeIds: ledger && worktreeKeysWaiting(ledger.snapshot()),
+    waitingWorktreeIds: waitingItems ? worktreeKeysWaiting(waitingItems) : null,
+    askingWorktreeIds: worktreeKeysWaiting(
+      waitingItems?.filter((item) => item.source.kind === 'ask') ?? []
+    ),
     visitStampsOf: (hostId) =>
       runtime.getWorkspaceSessionForHost(hostId)?.lastVisitedAtByWorktreeId,
     now: Date.now()

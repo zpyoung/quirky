@@ -4,6 +4,7 @@ import {
   onPanelHidden,
   onPanelShown,
   onPanelSlot,
+  panelMessages,
   registerView
 } from '@quirky/plugin-sdk/panel'
 import { createCaptureReview } from './capture-review.js'
@@ -11,7 +12,6 @@ import { createCollectionNaming } from './collection-naming.js'
 import { createCollectionPicking } from './collection-picking.js'
 import { createFileChoosing } from './file-choosing.js'
 import { createLinkedWork } from './linked-work.js'
-import { panelMessages } from './messages.js'
 import { element } from './panel-element.js'
 import { createProjectCheck } from './project-check.js'
 import { createProjectHome } from './project-home.js'
@@ -23,12 +23,13 @@ import { readRoute } from '../resource-route'
 import { createRowEditing, NEEDS_PURPOSE } from './row-editing.js'
 import { createSaveForm } from './save-form.js'
 import { scopeOptions } from '../scope-options'
+import catalogs from './translations.json'
 
 const LOADING_NOTICE_DELAY_MS = 200
 const HOME_SLOTS = ['project-home', 'project-home-menu']
 const UNREACHABLE = "Couldn't reach Project Resources. Try again."
 
-const { language, t } = panelMessages(document.documentElement.lang || navigator.language)
+const { language, t } = panelMessages(catalogs, document.documentElement.lang || navigator.language)
 document.documentElement.lang = language
 
 const find = (selector) => document.querySelector(selector)
