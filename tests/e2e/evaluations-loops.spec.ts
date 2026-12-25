@@ -199,7 +199,8 @@ test('shows a real loop once, though the plugin was off for half of it and the a
     await frame.getByLabel('Issue ID').fill('NOTES-1')
     await frame.getByLabel('Why? Kept in the history').fill('This loop finished the notes.')
     await press('Link to the issue')
-    await expect(loop).toContainText('Outcome unknown: no delivery seen')
+    // the linked issue answers now, no longer the loop with its "Outcome unknown: …"
+    await expect(loop.getByText('Unknown: no delivery seen', { exact: true })).toBeVisible()
     await captureThemes('loop', loop, [...LOOPS, started])
 
     await press('NOTES-1')

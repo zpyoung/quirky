@@ -35,7 +35,10 @@ type SyncInput = {
   history: LoopHistoryPort
   projectKey: string
   now(): number
+  /** Moves up to now when a person's read waits for this pass. */
   deadline: number
+  /** A person waits for this, so an open loop that changed is read however new its record is. */
+  isAsked?: boolean
 }
 
 const says = (error: unknown, code: string): boolean =>
@@ -60,12 +63,14 @@ type Listing = {
 const unfinished = new Map<string, Listing>()
 
 async function goOnListing(
-  { history, projectKey, now, deadline }: SyncInput,
+  input: SyncInput,
+  until: number,
   begun: Listing | undefined
 ): Promise<{ listing: Listing; isComplete: boolean }> {
+  const { history, projectKey, now } = input
   let listing: Listing = begun ?? { startedAt: now(), revisions: new Map() }
   let restarts = 0
-  while (now() < deadline) {
+  while (now() < Math.min(until, input.deadline)) {
     const { cursor, revisions } = listing
     try {
       const page = await history.list({ projectKey, limit: PAGE, ...(cursor ? { cursor } : {}) })
@@ -87,7 +92,11 @@ async function goOnListing(
   return { listing, isComplete: false }
 }
 
-function isDue(stored: StoredLoop | undefined, revision: string, now: number): boolean {
+function isDue(
+  stored: StoredLoop | undefined,
+  revision: string,
+  { now, isAsked = false }: { now: number; isAsked?: boolean }
+): boolean {
   if (!stored) {
     return true
   }
@@ -95,7 +104,7 @@ function isDue(stored: StoredLoop | undefined, revision: string, now: number): b
   if (stored.revision === revision) {
     return stored.isUnreadable ? age >= UNREADABLE_EVERY_MS : stored.summary === null
   }
-  return stored.summary?.state !== 'open' || age >= OPEN_EVERY_MS
+  return isAsked || stored.summary?.state !== 'open' || age >= OPEN_EVERY_MS
 }
 
 /** Returns the revision that is stored now. */
@@ -120,8 +129,9 @@ async function readLoop(
 
 /** Each record is saved as it arrives, so a crash or a full budget only leaves some for later. */
 async function readAll(input: SyncInput): Promise<void> {
-  const { loops, projectKey, now, deadline } = input
-  const begun = unfinished.get(projectKey)
+  const { loops, projectKey, now, isAsked } = input
+  // a list that was begun earlier can hold revisions from before the person asked
+  const begun = isAsked ? undefined : unfinished.get(projectKey)
   unfinished.delete(projectKey)
   if (!loops.isObserving()) {
     return
@@ -135,10 +145,8 @@ async function readAll(input: SyncInput): Promise<void> {
   let problem: string | null = null
   try {
     // half of the time, so that a long list can't keep every record waiting
-    const { listing, isComplete } = await goOnListing(
-      { ...input, deadline: startedAt + (deadline - startedAt) / 2 },
-      begun
-    )
+    const until = startedAt + (input.deadline - startedAt) / 2
+    const { listing, isComplete } = await goOnListing(input, until, begun)
     const { revisions } = listing
     isPartial = !isComplete
     if (isComplete) {
@@ -151,11 +159,11 @@ async function readAll(input: SyncInput): Promise<void> {
     const stored = new Map(loops.list().map((loop) => [loop.loopId, loop]))
     const readAt = (id: string): number => stored.get(id)?.readAt ?? 0
     const due = [...revisions]
-      .filter(([id, revision]) => isDue(stored.get(id), revision, startedAt))
+      .filter(([id, revision]) => isDue(stored.get(id), revision, { now: startedAt, isAsked }))
       .sort(([a], [b]) => readAt(a) - readAt(b))
     waiting = due.length
     for (const [id, revision] of due) {
-      if (now() >= deadline) {
+      if (now() >= input.deadline) {
         break
       }
       revisions.set(id, await readLoop(input, id, revision))
@@ -170,22 +178,36 @@ async function readAll(input: SyncInput): Promise<void> {
   loops.saveSync({ checkedAt: startedAt, completeAt, isPartial, waiting, gaps, problem })
 }
 
-const syncing = new Map<string, Promise<void>>()
+type Pass = { input: SyncInput; done: Promise<void> }
 
-/** One pass at a time for each project, whether the panel or the job asks. */
-export function syncLoops(input: SyncInput): Promise<void> {
-  const { projectKey } = input
-  const known = syncing.get(projectKey)
-  if (known) {
-    return known
+const syncing = new Map<string, Pass>()
+
+/**
+ * One pass at a time for each project, whether the panel or the job asks. A person's read never
+ * shares a pass of the job, which may skip loops that changed: it ends that pass and follows it.
+ */
+export function syncLoops(asked: SyncInput): Promise<void> {
+  const input = { ...asked }
+  const { projectKey, now } = input
+  const running = syncing.get(projectKey)
+  if (running && (running.input.isAsked || !input.isAsked)) {
+    return running.done
   }
-  const pass = readAll(input).finally(() => {
-    if (syncing.get(projectKey) === pass) {
+  const budget = input.deadline - now()
+  const follow = () => {
+    input.deadline = now() + budget
+    return readAll(input)
+  }
+  if (running) {
+    running.input.deadline = now()
+  }
+  const done = (running ? running.done.then(follow, follow) : readAll(input)).finally(() => {
+    if (syncing.get(projectKey)?.done === done) {
       syncing.delete(projectKey)
     }
   })
-  syncing.set(projectKey, pass)
-  return pass
+  syncing.set(projectKey, { input, done })
+  return done
 }
 
 export const loopSteps: BackgroundStep = {

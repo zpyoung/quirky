@@ -260,6 +260,14 @@ it('takes no outcome for a replay, or for an open loop that can’t be read any 
   expect(await outcomeOf('open')).toMatchObject({ state: 'unknown', reason: 'loop_unreadable' })
 })
 
+it('shows that a loop ended as soon as a person refreshes', async () => {
+  host.add('a', { state: 'open', outcome: null })
+  await act({ action: 'read-now' })
+  host.add('a', { revision: 'r2' })
+  await act({ action: 'read-now' })
+  expect((await list()).loops).toMatchObject([{ ended: 'verified' }])
+})
+
 it('shows the stored loops, and what is wrong, when the permission is gone', async () => {
   host.add('a')
   await act({ action: 'read-now' })
