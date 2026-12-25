@@ -87,6 +87,22 @@ describe('summarizeWorktreeLoops', () => {
     expect(asks(0)).not.toHaveProperty('asksForResult')
   })
 
+  it('mentions a race only while it runs or waits for an answer', () => {
+    const raceIn = (state: 'running' | 'needs-choice' | 'applied') =>
+      summarizeWorktreeLoops(
+        [
+          loop({
+            id: 'a',
+            race: { id: 'race-1', revision: 3, state, workers: { total: 3, working: 0 } }
+          })
+        ],
+        'repo::/wt'
+      )?.primary.race
+    expect(raceIn('running')).toMatchObject({ state: 'running', workers: { total: 3 } })
+    expect(raceIn('needs-choice')).toMatchObject({ state: 'needs-choice' })
+    expect(raceIn('applied')).toBeUndefined()
+  })
+
   it('takes the most recently updated of several live loops', () => {
     const summary = summarizeWorktreeLoops(
       [loop({ id: 'first', state: 'needs-you' }), loop({ id: 'second', state: 'running' })],

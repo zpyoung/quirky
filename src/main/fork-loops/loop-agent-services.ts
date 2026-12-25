@@ -2,6 +2,7 @@ import type { LoopAgentPlan } from '../../shared/fork-loops/loop-agent-plan'
 import type { LoopAgentMemberView } from '../../shared/fork-loops/loop-agent-report'
 import { LoopAgentChangeStore } from './loop-agent-change-store'
 import { LoopAgentDirector } from './loop-agent-director'
+import { LoopAgentReports } from './loop-agent-reporting'
 import { loopAgentMembers, loopAgentsRecord, type AgentHostSources } from './loop-agent-host-facts'
 import { LoopAgentStandings } from './loop-agent-standing'
 import type { LoopAttemptRecorder } from './loop-attempt-recording'
@@ -23,6 +24,7 @@ export type LoopAgentServices = {
   standings: LoopAgentStandings
   director: LoopAgentDirector
   critic: LoopCriticRound
+  reports: LoopAgentReports
   /** Who may work on the loop as it is stored, with everything it has seen of them. */
   members(loop: StoredLoop, plan: Pick<LoopAgentPlan, 'pool'>): Promise<LoopAgentMemberView[]>
 }
@@ -35,6 +37,7 @@ export function createLoopAgentServices({
   ledger,
   sources,
   meterFor,
+  changed = () => undefined,
   cli,
   now = Date.now
 }: {
@@ -45,6 +48,8 @@ export function createLoopAgentServices({
   ledger: LoopBudgetLedger
   sources: AgentHostSources
   meterFor?(round: LoopCallRound): LoopCallMeter
+  /** Publishes the loop again. */
+  changed?(loopId: string): void
   /** Tests pass a scripted one; no test starts a model. */
   cli?: LoopEvaluatorCli
   now?: () => number
@@ -62,6 +67,15 @@ export function createLoopAgentServices({
     reviews,
     standings,
     members,
+    reports: new LoopAgentReports({
+      loops,
+      attempts,
+      agents,
+      reviews,
+      standings,
+      members,
+      changed
+    }),
     director: new LoopAgentDirector({
       agents,
       standings,

@@ -5,9 +5,11 @@ import {
   type AdaptiveIterationDetail
 } from '../../shared/fork-loops/adaptive-iteration-detail'
 import type { IterationDetail } from '../../shared/fork-loops/api'
+import type { LoopAgentsSummary } from '../../shared/fork-loops/loop-agent-report'
 import type { LoopResultQuestion } from '../../shared/fork-loops/loop-checkpoint'
 import type { LoopBudgetSummary } from '../../shared/fork-loops/loop-budget-report'
 import type { LoopOwnerDecisionsView } from '../../shared/fork-loops/loop-owner-decision'
+import type { LoopRaceSummary } from '../../shared/fork-loops/loop-race'
 import { LOOP_RECENT_ITERATIONS_LIMIT, type LoopSnapshot } from '../../shared/fork-loops/loop-types'
 import type { StoredIteration, StoredLoop } from './loop-database'
 import type { LoopDriver } from './loop-driver'
@@ -22,8 +24,11 @@ export function loopSnapshotOf(args: {
   ownerDecisions?: LoopOwnerDecisionsView
   budget?: LoopBudgetSummary
   resultQuestion?: LoopResultQuestion | undefined
+  agents?: LoopAgentsSummary | undefined
+  race?: LoopRaceSummary | undefined
 }): LoopSnapshot {
-  const { loop, store, driver, warnings, ownerDecisions, budget, resultQuestion } = args
+  const { loop, store, driver, warnings, ownerDecisions, budget, resultQuestion, agents, race } =
+    args
   const iterations = store.listIterations(loop.id, { limit: LOOP_RECENT_ITERATIONS_LIMIT })
   const marker =
     loop.state === 'paused' &&
@@ -102,7 +107,9 @@ export function loopSnapshotOf(args: {
     revisions: loop.revisions,
     ...(ownerDecisions ? { ownerDecisions } : {}),
     ...(budget ? { budget } : {}),
-    ...(resultQuestion ? { resultQuestion } : {})
+    ...(resultQuestion ? { resultQuestion } : {}),
+    ...(agents ? { agents } : {}),
+    ...(race ? { race } : {})
   }
 }
 

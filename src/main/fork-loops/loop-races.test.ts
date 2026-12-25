@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { closeHarnessDatabases } from './loop-driver.test-support'
 import {
   connect,
@@ -162,6 +162,38 @@ describe('a race that a measured stall starts', () => {
     const world = worldOf({ race: { onStall: true } })
     world.setupPolicy = 'ask'
     expect(await connect(world).races.raceOnStall(LOOP)).toBeNull()
+  })
+})
+
+describe('what every client sees of the latest race', () => {
+  it('counts the agents that run, and names the workers before there are any', async () => {
+    const world = worldOf()
+    const host = connect(world)
+    expect(host.races.summary(LOOP)).toBeUndefined()
+    const race = await host.start()
+    expect(host.races.summary(LOOP)).toMatchObject({
+      state: 'requested',
+      workers: { total: 2, working: 0 }
+    })
+    let seen: Promise<void> | undefined
+    const untilBothWork = (): Promise<void> =>
+      (seen ??= vi.waitFor(() => expect(host.races.summary(LOOP)?.workers.working).toBe(2), 5000))
+    world.scripts[0] = world.scripts[1] = untilBothWork
+    await host.drive(race.id)
+    expect(host.races.summary(LOOP)).toMatchObject({
+      id: race.id,
+      state: 'kept',
+      workers: { total: 2, working: 0 }
+    })
+  })
+
+  it('still counts a worker whose agent nobody saw end', async () => {
+    const world = worldOf()
+    world.unseenLanes.add(1)
+    const host = connect(world)
+    const race = await host.race()
+    expect(host.workers(race.id).map(({ state }) => state)).toContain('unknown-end')
+    expect(host.races.summary(LOOP)?.workers).toEqual({ total: 2, working: 1 })
   })
 })
 

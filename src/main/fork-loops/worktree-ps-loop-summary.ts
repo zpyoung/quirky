@@ -5,6 +5,7 @@ import type {
   LoopWorktreeSummary
 } from '../../shared/fork-loops/loop-types'
 import { LoopStoreError } from './loop-database'
+import { isRaceOpen } from './loop-race-records'
 import type { LoopService } from './loop-service'
 
 const LIVE_STATES: ReadonlySet<LoopState> = new Set(['running', 'needs-you'])
@@ -35,7 +36,8 @@ export function summarizeWorktreeLoops(
       iterationsCompleted: primary.iterationsCompleted,
       ...(maxIterations === undefined ? {} : { maxIterations }),
       ...(goalStatus === undefined ? {} : { goalStatus }),
-      ...(primary.resultQuestion?.options ? { asksForResult: true as const } : {})
+      ...(primary.resultQuestion?.options ? { asksForResult: true as const } : {}),
+      ...(primary.race && isRaceOpen(primary.race) ? { race: primary.race } : {})
     }
   }
 }

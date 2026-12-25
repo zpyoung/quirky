@@ -245,7 +245,9 @@ export const LoopWorktreeSummarySchema = z
         /** Absent on Standard loops. */
         goalStatus: AdaptiveLoopStatusSchema.optional(),
         /** The loop's results trade off and a person has to say which one to prefer. */
-        asksForResult: z.literal(true).optional()
+        asksForResult: z.literal(true).optional(),
+        /** Only while a race runs or waits for a person. */
+        race: LoopRaceSummarySchema.optional()
       })
       .strict()
   })

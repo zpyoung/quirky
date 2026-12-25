@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { LoopRaceView, RaceBinding } from '../../shared/fork-loops/loop-race'
+import type { LoopRaceSummary, LoopRaceView, RaceBinding } from '../../shared/fork-loops/loop-race'
 import { LoopRaceConfigSchema, type LoopRaceConfig } from '../../shared/fork-loops/loop-race-config'
 import { structuralValuesEqual } from '../../shared/structural-value-equality'
 import { errorMessage } from './loop-agent-session'
@@ -11,7 +11,7 @@ import {
   type RaceApplicationDeps,
   type RaceChoice
 } from './loop-race-application'
-import { isRaceOpen, isRaceWaiting, type StoredRace } from './loop-race-records'
+import { isRaceOpen, isRaceWaiting, mayRunAgent, type StoredRace } from './loop-race-records'
 import { RaceRecovery } from './loop-race-recovery'
 import { RaceRun, type RaceControl, type RaceRunnerDeps } from './loop-race-runner'
 import { RaceRefusedError, raceRefusalFor, type RaceRequest } from './loop-race-start'
@@ -259,6 +259,25 @@ export class LoopRaces {
       .list(loopId)
       .flatMap(({ id }) => store.workers(id))
       .flatMap(({ ran }) => (ran ? [{ paneKey: ran.paneKey, ptyId: ran.ptyId }] : []))
+  }
+
+  /** The latest race, for every snapshot. Undefined until the loop raced. */
+  summary(loopId: string): LoopRaceSummary | undefined {
+    const race = this.deps.store.list(loopId).at(-1)
+    if (!race) {
+      return undefined
+    }
+    const { id, revision, state, config } = race
+    const workers = this.deps.store.workers(id)
+    return {
+      id,
+      revision,
+      state,
+      workers: {
+        total: Math.max(workers.length, config.approaches.length),
+        working: workers.filter(mayRunAgent).length
+      }
+    }
   }
 
   /** Newest first. */
