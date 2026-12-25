@@ -362,11 +362,8 @@ export class LoopService {
       this.assertMayEdit(loop, config, caller, { isEdit: true })
     }
     this.races.assertMayEdit(loop, config)
-    const before = loop.revisions.config
-    this.applyToLoop(loopId, { config, name: patch.name || loop.name }, caller, ({ revisions }) => {
-      if (revisions.config !== before) {
-        this.deps.ownerDecisions?.supersede(loopId)
-      }
+    this.applyToLoop(loopId, { config, name: patch.name || loop.name }, caller, (updated) => {
+      this.deps.ownerDecisions?.edited(loop, updated)
     })
     return this.publish(loopId)
   }

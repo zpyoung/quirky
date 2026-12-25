@@ -799,7 +799,8 @@
           "restored": "已恢复文件。",
           "freshOnResume": "已批准。您恢复循环后将开始新会话。",
           "failed": "已批准的更改未能完成。继续之前请检查文件。",
-          "superseded": "循环已更改，因此其待定的决定已撤回。"
+          "superseded": "循环已更改，因此其待定的决定已撤回。",
+          "resetSuperseded": "循环已更改，因此您无需再决定是否开始新会话。"
         },
         "advanced": {
           "finalCheck": "为最终检查预留",

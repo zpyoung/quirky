@@ -799,7 +799,8 @@
           "restored": "Se restauraron los archivos.",
           "freshOnResume": "Aprobado. La sesión nueva empieza cuando reanudes.",
           "failed": "El cambio aprobado no se completó. Revisa los archivos antes de reanudar.",
-          "superseded": "El bucle cambió, así que se retiró su decisión pendiente."
+          "superseded": "El bucle cambió, así que se retiró su decisión pendiente.",
+          "resetSuperseded": "El bucle cambió, así que su pregunta sobre una sesión nueva ya no aplica."
         },
         "advanced": {
           "finalCheck": "Reservar para la comprobación final",

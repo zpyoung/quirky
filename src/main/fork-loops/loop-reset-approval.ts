@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import type { LoopAttempt } from '../../shared/fork-loops/loop-checkpoint'
 import type { StoredIteration, StoredLoop } from './loop-database'
 import type { LoopRecordsDatabase } from './loop-database-write'
@@ -90,6 +91,20 @@ export function resetAnswersIn(database: LoopRecordsDatabase): (loopId: string) 
             ]
           : []
     )
+}
+
+/** Whether an edit left everything that led to the question about a fresh session as it was. */
+export function keepsResetQuestion(before: StoredLoop, after: StoredLoop): boolean {
+  const basis = ({ config, objective }: StoredLoop): unknown[] => [
+    objective?.revision,
+    config.resetApproval,
+    config.noProgress,
+    config.agents,
+    config.handoff,
+    config.referee,
+    config.budget?.maxResets
+  ]
+  return isDeepStrictEqual(basis(before), basis(after))
 }
 
 type ResetContext = {

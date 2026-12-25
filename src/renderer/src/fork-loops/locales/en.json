@@ -799,7 +799,8 @@
           "restored": "Restored the files.",
           "freshOnResume": "Approved. The fresh session starts when you resume.",
           "failed": "The approved change did not go through. Check the files before you resume.",
-          "superseded": "The loop changed, so its pending decision was withdrawn."
+          "superseded": "The loop changed, so its pending decision was withdrawn.",
+          "resetSuperseded": "The loop changed, so its question about a fresh session no longer applies."
         },
         "advanced": {
           "finalCheck": "Keep back for the final check",

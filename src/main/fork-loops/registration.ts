@@ -26,6 +26,7 @@ import { resolveWorktreeHostRouting } from '../runtime/worktree-launch-host-repo
 import { mainProcessState } from '../startup/main-process-state'
 import { automationUsageClient } from '../usage/usage-service-protocol'
 import { createLoopAgentOperations } from './loop-agent-operations'
+import { createLoopDecisionOperations } from './loop-decision-operations'
 import { createAgentHostSources } from './loop-agent-host-facts'
 import { createLoopAgentServices } from './loop-agent-services'
 import type { LoopCallRound } from './loop-call-meter'
@@ -60,7 +61,6 @@ import { createLoopCallMeter } from './loop-budget-call-meter'
 import { LoopBudgetLedger } from './loop-budget-ledger'
 import { createLoopBudgetOperations } from './loop-budget-operations'
 import { LoopBudgetStore } from './loop-budget-store'
-import { assertNotOwnAgent } from './loop-limit-guard'
 import { createObjectiveDrafter } from './loop-objective-draft'
 import { createLoopOwnerDecisions, proposeLoopDecision } from './loop-owner-decisions'
 import { RESET_EXECUTOR } from './loop-reset-approval'
@@ -353,15 +353,7 @@ export function startLoops(
       wake: (loopId, caller) => service.wake(loopId, caller),
       runtime
     }),
-    decide: async (params, caller) => {
-      service.get(params.loopId)
-      const loop = loopStore.getLoop(params.loopId)
-      if (loop) {
-        assertNotOwnAgent({ loop, caller, raceWorkers: races.panesOf(loop.id), runtime })
-      }
-      await ownerDecisions.decide(params, caller)
-      return service.refresh(params.loopId)
-    }
+    ...createLoopDecisionOperations({ service, store: loopStore, ownerDecisions, races, runtime })
   })
   service.onChange(createLoopItemResolver(resolveAvatarItem))
   if (!isServeMode) {

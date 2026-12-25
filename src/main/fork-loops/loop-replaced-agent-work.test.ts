@@ -13,8 +13,8 @@ import {
   improve,
   removeCheckpointDirectories
 } from './loop-checkpoint.test-support'
+import { createLoopDecisionOperations } from './loop-decision-operations'
 import { closeHarnessDatabases, PASS } from './loop-driver.test-support'
-import { assertNotOwnAgent } from './loop-limit-guard'
 import { createPlannedLoop, launchedAgents } from './loop-planned-driver.test-support'
 
 afterEach(() => {
@@ -232,14 +232,14 @@ describe('an agent that was replaced', () => {
       stored
     )
 
-    const loop = h.row()
-    expect(() =>
-      assertNotOwnAgent({ loop, caller: REPLACED, raceWorkers: [], runtime: h.runtime })
-    ).toThrow()
-    await h.ownerDecisions.decide(
-      { loopId: LOOP, decisionId: asked?.id ?? '', answer: 'approve' },
-      PERSON
-    )
+    const { decide } = createLoopDecisionOperations({
+      ...h,
+      races: { panesOf: () => [] }
+    })
+    const approval = { loopId: LOOP, decisionId: asked?.id ?? '', answer: 'approve' } as const
+    await expect(decide(approval, REPLACED)).rejects.toMatchObject({ code: 'loop_limit_refused' })
+    expect(pending()).toEqual(asked)
+    await decide(approval, PERSON)
     expect([read('score.txt'), read('app.txt')]).toEqual(['70\n', 'better\n'])
     await expect(h.service.resume(LOOP, {}, REPLACED)).rejects.toMatchObject({
       code: 'loop_limit_refused'

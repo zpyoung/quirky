@@ -799,7 +799,8 @@
           "restored": "Fichiers restaurés.",
           "freshOnResume": "Approuvé. La nouvelle session démarrera à la reprise.",
           "failed": "La modification approuvée n’a pas abouti. Vérifiez les fichiers avant de reprendre.",
-          "superseded": "La boucle a changé, donc sa décision en attente a été retirée."
+          "superseded": "La boucle a changé, donc sa décision en attente a été retirée.",
+          "resetSuperseded": "La boucle a changé, donc sa question sur une nouvelle session ne s’applique plus."
         },
         "advanced": {
           "finalCheck": "Réserver pour la vérification finale",

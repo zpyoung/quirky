@@ -149,6 +149,21 @@ export function supersedePendingDecision(db: Database.Database, loopId: string, 
   ).run(at, loopId)
 }
 
+/** Withdraws the last answer when it was a yes to a fresh session that no iteration has run in yet. */
+export function supersedeUnusedReset(db: Database.Database, loopId: string, at: number): void {
+  const last = readLastAnsweredDecision(db, loopId)
+  if (last?.request.kind !== 'reset' || (last.state !== 'applied' && last.state !== 'unknown')) {
+    return
+  }
+  const isUsed = db
+    .prepare('SELECT 1 FROM iterations WHERE loop_id = ? AND started_at > ? LIMIT 1')
+    .get(loopId, last.settledAt)
+  if (isUsed === undefined) {
+    const target = { loopId, id: last.request.id, from: last.state }
+    moveDecision(db, target, { state: 'superseded', at })
+  }
+}
+
 /** Moves one decision on, and does nothing when it is no longer in `from`. */
 export function moveDecision(
   db: Database.Database,

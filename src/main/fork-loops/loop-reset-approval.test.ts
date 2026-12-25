@@ -4,13 +4,13 @@ import type { LoopCaller } from './loop-caller'
 import { TWO_AGENTS } from './loop-agent-plan.test-support'
 import { budgetOf } from './loop-budget.test-support'
 import { improve } from './loop-checkpoint.test-support'
+import { createLoopDecisionOperations } from './loop-decision-operations'
 import { closeHarnessDatabases, PASS } from './loop-driver.test-support'
 import {
   createLoopOwnerDecisions,
   proposeLoopDecision,
   type LoopDecisionExecutor
 } from './loop-owner-decisions'
-import { assertNotOwnAgent } from './loop-limit-guard'
 import { createPlannedLoop, type PlannedLoop } from './loop-planned-driver.test-support'
 import { RESET_EXECUTOR } from './loop-reset-approval'
 import { LoopService } from './loop-service'
@@ -58,6 +58,13 @@ function host({ config, earlier, executor = RESET_EXECUTOR, steps = [] }: Option
     now
   })
   const pending = () => service.get(LOOP)?.ownerDecisions?.pending
+  const { decide } = createLoopDecisionOperations({
+    service,
+    store,
+    ownerDecisions,
+    races: { panesOf: () => [] },
+    runtime: h.runtime
+  })
   return {
     ...h,
     service,
@@ -72,8 +79,10 @@ function host({ config, earlier, executor = RESET_EXECUTOR, steps = [] }: Option
       await service.resume(LOOP, {}, PERSON)
       await vi.waitFor(() => expect(h.row().state).not.toBe('running'), { timeout: 10_000 })
     },
-    answer: (answer: 'approve' | 'decline'): Promise<void> =>
-      ownerDecisions.decide({ loopId: LOOP, decisionId: pending()?.id ?? '', answer }, PERSON)
+    answer: (answer: 'approve' | 'decline', caller = PERSON) =>
+      decide({ loopId: LOOP, decisionId: pending()?.id ?? '', answer }, caller),
+    /** The terminals it worked in, in order. */
+    terminals: () => [...new Set(h.prompts.map(({ handle }) => handle))]
   }
 }
 
@@ -171,10 +180,34 @@ describe('a plan whose next step is a fresh session', () => {
     await agreed.run()
     await agreed.answer('approve')
     await changeGoal(agreed)
+    expect(agreed.service.get(LOOP)?.ownerDecisions).toMatchObject({
+      last: { state: 'superseded' }
+    })
     await agreed.run()
     expect(agreed.row().iterationsCompleted).toBeGreaterThan(4)
     expect(agreed.taken()).toEqual([])
     expect(agreed.pending()?.kind).toBe('reset')
+  })
+
+  it('keeps a yes through an edit that has nothing to do with it', async () => {
+    const h = host()
+    await h.run()
+    await h.answer('approve')
+    h.state.clock += 1
+    await h.service.edit(LOOP, { name: 'Another name', caps: { maxIterations: 10 } })
+    expect(h.service.get(LOOP)?.ownerDecisions).toMatchObject({ last: { state: 'applied' } })
+    await h.run()
+    expect(h.taken()[0]).toBe('reset done')
+  })
+
+  it('leaves a yes as it was once the session it allowed has worked', async () => {
+    const h = host({ config: { caps: { maxIterations: 5 } } })
+    await h.run()
+    await h.answer('approve')
+    await h.run()
+    expect(h.taken()).toEqual(['reset done'])
+    await changeGoal(h)
+    expect(h.service.get(LOOP)?.ownerDecisions).toMatchObject({ last: { state: 'applied' } })
   })
 
   it('withdraws the question when the loop is stopped', async () => {
@@ -206,10 +239,17 @@ describe('a plan whose next step is a fresh session', () => {
   it("takes no answer from the loop's own agent", async () => {
     const h = host()
     await h.run()
-    const loop = h.row()
-    const caller = { ...PERSON, paneKey: loop.paneKey }
-    expect(() => assertNotOwnAgent({ loop, caller, raceWorkers: [], runtime: h.runtime })).toThrow()
-    await expect(h.service.resume(LOOP, {}, caller)).rejects.toThrow()
+    const asked = h.pending()
+    const own: LoopCaller = { ...PERSON, kind: 'local-cli', paneKey: h.row().paneKey }
+    for (const answer of ['approve', 'decline'] as const) {
+      await expect(h.answer(answer, own)).rejects.toMatchObject({ code: 'loop_limit_refused' })
+    }
+    expect(h.pending()).toEqual(asked)
+    await h.answer('approve')
+    expect(h.service.get(LOOP)?.ownerDecisions).toMatchObject({ last: { state: 'applied' } })
+    await expect(h.service.resume(LOOP, {}, own)).rejects.toMatchObject({
+      code: 'loop_limit_refused'
+    })
   })
 
   it('asks nothing without the setting', async () => {
@@ -237,6 +277,7 @@ describe('progress advice to start afresh', () => {
       effective: null
     })
     expect(budgetOf(h).resets.used).toBe(0)
+    expect(h.terminals()).toHaveLength(1)
     const before = h.row().iterationsCompleted
 
     await h.answer('approve')
@@ -253,17 +294,60 @@ describe('progress advice to start afresh', () => {
     expect(new Set(h.prompts.slice(-2).map(({ handle }) => handle)).size).toBe(2)
   })
 
-  it('works on after a no, and asks for help instead of asking again', async () => {
-    const h = host({ config: adaptive })
+  it('works on in the same session after a no, and says why it stops again', async () => {
+    const h = host({ config: { ...adaptive, caps: { maxIterations: 20 } } })
     await h.run()
     await h.answer('decline')
-    await h.run()
-    expect(h.pending()).toBeUndefined()
-    expect(h.row()).toMatchObject({
-      pauseReason: 'no-progress',
-      pauseDetail: expect.stringContaining('needs your approval')
-    })
+    for (const _resumed of ['once', 'twice']) {
+      const before = h.row().iterationsCompleted
+      await h.run()
+      expect(h.pending()).toBeUndefined()
+      expect(h.row()).toMatchObject({
+        pauseReason: 'no-progress',
+        pauseDetail: expect.stringContaining('you kept this session, and nothing got better since'),
+        iterationsCompleted: before + 3
+      })
+    }
+    expect(h.terminals()).toHaveLength(1)
     expect(budgetOf(h).resets.used).toBe(0)
+  })
+
+  it('keeps a stuck session that nothing may ask about', async () => {
+    const h = host({
+      config: { ...adaptive, referee: undefined, caps: { maxIterations: 6 } }
+    })
+    await h.run()
+    expect(h.row()).toMatchObject({ pauseReason: 'cap-iterations', iterationsCompleted: 6 })
+    expect(h.terminals()).toHaveLength(1)
+  })
+
+  it("asks through the plan when an adaptive handoff waits for the plan's step", async () => {
+    const h = host({
+      config: { handoff: adaptive.handoff, caps: { maxIterations: 9 } }
+    })
+    await h.run()
+    expect(h.pending()?.kind).toBe('reset')
+    expect(h.terminals()).toHaveLength(1)
+    await h.answer('approve')
+    await h.run()
+    expect(h.taken()[0]).toBe('reset done')
+  })
+
+  it('charges for the session it allowed even when the first try fails to', async () => {
+    const h = host({ config: adaptive })
+    await h.run()
+    await h.answer('approve')
+    const charge = vi.spyOn(h.ledger, 'recordFreshStart').mockImplementationOnce(() => {
+      throw new Error('the disk is full')
+    })
+    await h.run()
+    expect(charge).toHaveBeenCalledTimes(1)
+    expect(h.advice()).toMatchObject({ veto: { reason: 'approval_missing' }, effective: null })
+    expect(h.terminals()).toHaveLength(1)
+
+    await h.run()
+    expect(budgetOf(h).resets.used).toBe(1)
+    expect(h.terminals()).toHaveLength(2)
   })
 
   it('is filed as taken once the plan has started the session', async () => {

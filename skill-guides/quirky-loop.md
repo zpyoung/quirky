@@ -225,10 +225,15 @@ stall, and advice never goes back over a result a person chose.
 ### Ask before a fresh session
 
 With `--ask-before-reset` the loop pauses and asks before it ends the working session because progress
-stalled or because of advice. It needs a goal. The question lists what is lost; files, checks, limits
+stalled or because of advice. It needs a goal. `--handoff adaptive` then keeps a stuck session until a
+person agrees; an attempt that crashed and the next queue item still get a new one. Only
+`--exploration` or advice that the loop follows (`--referee act`) brings the question up: without them
+nothing asks, and the session is kept. The question lists what is lost; files, checks, limits
 and checkpoints stay. Answer it with `decide`. After `--approve` the next `resume` starts the new
 session once. After `--decline` the loop goes on with the next step its settings allow, and doesn't ask
-again until a result improves. New sessions that `--session` or `--handoff` starts for every iteration
+again until a result improves. If nothing gets better in the next three iterations and no step is left,
+it pauses as `no-progress`. An edit that changes the goal or these settings withdraws an answer that
+wasn't used yet. New sessions that `--session` or `--handoff` starts for every iteration
 aren't asked about. `edit --no-ask-before-reset` turns it off, and so does `--standard`.
 
 ### More than one agent

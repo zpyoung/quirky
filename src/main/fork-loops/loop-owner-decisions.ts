@@ -12,7 +12,7 @@ import {
 import type { PauseReason } from '../../shared/fork-loops/loop-types'
 import { stripUnsafeDisplayCharacters } from '../../shared/skill-display-text'
 import type { LoopCaller } from './loop-caller'
-import { LoopStoreError } from './loop-database'
+import { LoopStoreError, type StoredLoop } from './loop-database'
 import { writeLoopRecords, type LoopRecordsDatabase } from './loop-database-write'
 import {
   approveDecision,
@@ -24,9 +24,11 @@ import {
   readOpenDecision,
   settleInterruptedDecisions,
   supersedePendingDecision,
+  supersedeUnusedReset,
   type LoopRestoreOrder,
   type StoredLoopDecision
 } from './loop-owner-decision-store'
+import { keepsResetQuestion } from './loop-reset-approval'
 import type { LoopStore } from './loop-store'
 
 /** What the loop service asks about proposals that wait for a person. */
@@ -38,6 +40,8 @@ export type LoopOwnerDecisions = {
   assertMayResume(loopId: string): void
   /** Withdraws a pending proposal, in the caller's transaction when there is one. */
   supersede(loopId: string): void
+  /** Withdraws what an edit made pointless, likewise: also a yes to a session not started yet. */
+  edited(before: StoredLoop, after: StoredLoop): void
   /** Throws `loop_decision_required` while an approved change is being applied. */
   assertNoneRunning(loopId: string): void
   /** Declines a pending restore, for a person who accepted the files as they are elsewhere. */
@@ -174,6 +178,13 @@ export function createLoopOwnerDecisions({
       moveDecision(db, { loopId, id, from: 'approved' }, { state, at: now() })
     )
 
+  const supersede = (loopId: string): void => {
+    const open = readOpenDecision(database.connection(), loopId)
+    if (open?.state === 'pending') {
+      writeLoopRecords(database, (db) => supersedePendingDecision(db, loopId, now()))
+    }
+  }
+
   return {
     recover: () => {
       if (hasInterruptedDecisions(database.connection())) {
@@ -227,10 +238,14 @@ export function createLoopOwnerDecisions({
       }
     },
 
-    supersede: (loopId) => {
-      const open = readOpenDecision(database.connection(), loopId)
-      if (open?.state === 'pending') {
-        writeLoopRecords(database, (db) => supersedePendingDecision(db, loopId, now()))
+    supersede,
+
+    edited: (before, after) => {
+      if (after.revisions.config !== before.revisions.config) {
+        supersede(after.id)
+      }
+      if (after.state === 'paused' && !keepsResetQuestion(before, after)) {
+        writeLoopRecords(database, (db) => supersedeUnusedReset(db, after.id, now()))
       }
     },
 
