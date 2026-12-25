@@ -6,6 +6,7 @@ import { localizeTerminalSpawnHints } from '../../terminal-pane/terminal-spawn-e
 import type { AvatarVerb } from '../../../../../shared/avatar/avatar-verb-definition'
 import { findAvatarVerb } from '../../../../../shared/avatar/avatar-verbs'
 import { parseWorkspaceKey } from '../../../../../shared/workspace-scope'
+import { getWorktreePathBasenameFromId } from '../../../../../shared/worktree/id'
 import type { AvatarLogEntry, AvatarTarget } from '../../../../../shared/avatar/avatar-types'
 import { useAvatarHostName } from './avatar-item-labels'
 
@@ -102,10 +103,7 @@ function useWorkspaceName(target: AvatarTarget | null): string | null {
   if (parseWorkspaceKey(worktreeId)?.type === 'folder') {
     return translate('components.avatar.blocks.action.folderWorkspace', 'a folder workspace')
   }
-  const separator = worktreeId.indexOf('::')
-  const path = separator === -1 ? worktreeId : worktreeId.slice(separator + 2)
-  const trimmed = path.replace(/\/+$/, '')
-  return trimmed.slice(trimmed.lastIndexOf('/') + 1) || worktreeId
+  return getWorktreePathBasenameFromId(worktreeId) ?? worktreeId
 }
 
 function verbLabel(verb: AvatarVerb): string {

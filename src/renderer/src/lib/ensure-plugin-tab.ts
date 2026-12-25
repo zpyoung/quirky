@@ -4,7 +4,11 @@ import { usePluginPanelDialogStore } from '@/store/plugin-panel-dialog'
 import { pluginCommandSelection } from './plugin-command-selection'
 import { createBrowserUuid } from './browser-uuid'
 import { hasPluginGroupMember, localProjectKey } from './plugin-project-menu'
-import { navigatePluginPanel, type PanelSlotTarget } from './plugin-panel-navigation'
+import {
+  navigatePluginPanel,
+  PLUGIN_APPROVAL_SLOT,
+  type PanelSlotTarget
+} from './plugin-panel-navigation'
 import type { ExecutionHostId } from '../../../shared/execution-host'
 import { recordOpenedDrawnTabInLayoutOwner } from './drawn-tab-layout-owner'
 
@@ -77,27 +81,71 @@ export function ensurePluginTab(
   return tabId
 }
 
+/** The plugin's main panel, by id or its first, with the run to navigate; null while it can't open. */
+function openableMainPanel(pluginKey: string, panelId?: string) {
+  const plugin = usePluginPanelsStore.getState().plugins.find((p) => p.pluginKey === pluginKey)
+  const panel = plugin?.panels.find(
+    (p) => p.location === 'main' && (panelId === undefined || p.id === panelId)
+  )
+  if (
+    !plugin?.generation ||
+    plugin.needsReconsent ||
+    !['idle', 'running', 'restarting'].includes(plugin.status) ||
+    !panel
+  ) {
+    return null
+  }
+  return { plugin, panel, generation: plugin.generation }
+}
+
+/** Opens a plugin's main panel in the active workspace, on `target` if given. False when it can't. */
+export function openPluginMainPanel(pluginKey: string, target?: PanelSlotTarget): boolean {
+  const openable = openableMainPanel(pluginKey)
+  const store = useAppStore.getState()
+  if (!openable || !store.activeWorktreeId) {
+    return false
+  }
+  const tabId = ensurePluginTab(store.activeWorktreeId, openable.panel.tabKey)
+  store.setActiveView('terminal')
+  if (target) {
+    navigatePluginPanel({ tabId, generation: openable.generation }, target)
+  }
+  return true
+}
+
+/** As `openPluginMainPanel`, telling the plugin which of its owner approvals was opened, if known. */
+export function openPluginApprovalPanel(
+  pluginKey: string,
+  approval?: { projectKey: string; correlationId: string }
+): boolean {
+  return openPluginMainPanel(
+    pluginKey,
+    approval && {
+      slotId: PLUGIN_APPROVAL_SLOT,
+      projectKey: approval.projectKey,
+      resourceId: approval.correlationId
+    }
+  )
+}
+
 export function openPluginPanelCommand(
   pluginKey: string,
   panelId: string,
   commandId: string
 ): void {
-  const plugin = usePluginPanelsStore.getState().plugins.find((p) => p.pluginKey === pluginKey)
+  const openable = openableMainPanel(pluginKey, panelId)
   const worktreeId = useAppStore.getState().activeWorktreeId
-  const handler = plugin?.commands.find((command) => command.id === commandId)?.handler
-  const panel = plugin?.panels.find((p) => p.id === panelId && p.location === 'main')
+  const handler = openable?.plugin.commands.find((command) => command.id === commandId)?.handler
   const dialog = handler?.type === 'panel' && handler.presentation === 'dialog'
   if (
-    (dialog ? !plugin?.projectScopes?.length : !worktreeId) ||
-    !plugin?.generation ||
-    plugin.needsReconsent ||
-    !['idle', 'running', 'restarting'].includes(plugin.status) ||
-    !panel ||
+    !openable ||
+    (dialog ? !openable.plugin.projectScopes?.length : !worktreeId) ||
     handler?.type !== 'panel' ||
     handler.panelId !== panelId
   ) {
     throw new Error('Plugin panel command unavailable')
   }
+  const { plugin, panel, generation } = openable
   const selection = pluginCommandSelection(useAppStore.getState(), plugin, handler.selection)
   if (dialog) {
     const dialogId = usePluginPanelDialogStore.getState().open({
@@ -107,7 +155,7 @@ export function openPluginPanelCommand(
     })
     if (dialogId) {
       navigatePluginPanel(
-        { tabId: dialogId, generation: plugin.generation },
+        { tabId: dialogId, generation },
         { command: commandId, selection, presentation: 'dialog' }
       )
     }
@@ -118,7 +166,7 @@ export function openPluginPanelCommand(
   }
   const tabId = ensurePluginTab(worktreeId, panel.tabKey)
   navigatePluginPanel(
-    { tabId, generation: plugin.generation },
+    { tabId, generation },
     selection ? { command: commandId, selection } : commandId
   )
 }

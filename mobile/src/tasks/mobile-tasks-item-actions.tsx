@@ -13,6 +13,11 @@ import {
   X,
   GitBranch
 } from './mobile-tasks-dependencies'
+import { gitHubTaskToMergeFirst } from './github-task-merge-target'
+import {
+  waitingForParentDescription,
+  waitingForParentLabel
+} from '../session/review-merge-dependency-copy'
 import { styles } from './mobile-tasks-legacy-styles'
 import {
   taskExternalOpenLabel,
@@ -50,6 +55,10 @@ export function renderMobileTasksItemActions(model: ConnectionPresentationModel)
     ? 'Update the workspace host to merge safely.'
     : detailPayload?.provider !== 'gitlab' || !normalizePRHeadSha(detailPayload.headSha)
       ? 'Refresh to load the merge request head before merging.'
+      : null
+  const mergeFirst =
+    actionItem.provider === 'github' && actionItem.source.type === 'pr'
+      ? gitHubTaskToMergeFirst(actionItem.source, detailPayload)
       : null
   return (
     <View style={styles.actionGroup}>
@@ -146,7 +155,7 @@ export function renderMobileTasksItemActions(model: ConnectionPresentationModel)
           <View style={styles.actionSeparator} />
           <Pressable
             style={styles.actionRow}
-            disabled={mutatingStatus || isGitHubPrMergeBlocked(actionItem)}
+            disabled={mutatingStatus || mergeFirst !== null || isGitHubPrMergeBlocked(actionItem)}
             onPress={() =>
               setMergeMethodTaskItem(actionItem as Extract<TaskItem, { provider: 'github' }>)
             }
@@ -154,7 +163,11 @@ export function renderMobileTasksItemActions(model: ConnectionPresentationModel)
             <GitBranch size={16} color={colors.textPrimary} />
             <Text style={styles.actionText}>Merge pull request</Text>
           </Pressable>
-          {isGitHubPrMergeBlocked(actionItem) ? (
+          {mergeFirst ? (
+            <Text style={styles.emptyInlineText}>
+              {`${waitingForParentLabel(mergeFirst)}. ${waitingForParentDescription(mergeFirst)}`}
+            </Text>
+          ) : isGitHubPrMergeBlocked(actionItem) ? (
             <Text style={styles.emptyInlineText}>GitHub reports merge conflicts.</Text>
           ) : null}
         </>

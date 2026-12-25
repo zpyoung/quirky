@@ -73,6 +73,14 @@ describe('AvatarActionRow', () => {
     expect(text).not.toContain('063effe4')
   })
 
+  it('names one of several workspaces on a folder by the folder, without its instance id', () => {
+    const text = rowText(
+      launchEntry(`${PANDO_FOLDER}::workspace:3f1c9a52-7d40-4e0b-9b1e-5a6c2d8f0e17`, {})
+    )
+    expect(text).toContain('Started an agent · workday-pando ·')
+    expect(text).not.toContain('workspace:')
+  })
+
   it('names a folder workspace the way the sidebar does', () => {
     useAppStore.setState({
       folderWorkspaces: [makeFolderWorkspace({ id: 'pando-folder', name: 'workday-pando' })]

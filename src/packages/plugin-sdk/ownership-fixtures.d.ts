@@ -5,7 +5,7 @@ import type {
   OwnershipMatch
 } from './ownership.js'
 
-/** The pilot map with two sample exceptions. No one approved them; never use it for a review. */
+/** A sample map with two sample exceptions. It describes no real checkout; never use it for a review. */
 export const OWNERSHIP_FIXTURE_MAP: OwnershipMap
 
 /** Inputs are untyped: several cases are deliberately unreadable. */

@@ -173,9 +173,7 @@ test('reviews readable instructions and starts two issue coordinators in the sam
     new RegExp('If I already have this, tell me and stop.')
   )
   await expect(dialog.getByLabel('Start with')).toHaveCount(0)
-  await expect(
-    dialog.getByText('Pipelines are not offered here yet: only their first stage starts an agent.')
-  ).toBeVisible()
+  await expect(dialog.getByText('Pipelines are not offered here yet.')).toBeVisible()
   const workspace = dialog.getByLabel('Workspace', { exact: true })
   await expect(workspace.locator('option')).toHaveCount(12)
   expect(await workspace.locator('option').allTextContents()).toContain('workspace-10')

@@ -18,6 +18,7 @@ import { normalizePRHeadSha } from '../../../../src/shared/github/pull-request-h
 import { resolveGitHubPRMergeMethods } from '../../../../src/shared/github/pull-request-merge-methods'
 import { githubPrRequestParams } from '../../session/github-pr-repo-slug'
 import { mobilePrMergeBlockers } from './mobile-pr-merge-gates'
+import { reviewToMergeFirst } from '../../../../src/shared/review-merge-dependency'
 import { canShowGitHubPRAutoMergeControl } from '../../../../src/shared/github/pull-request-auto-merge-availability'
 import { resolvePrActionAvailability } from './pr-actions-state'
 import { prActionsStyles as styles } from './pr-actions-styles'
@@ -260,7 +261,10 @@ export function PRActionsSection({ pr, actions, client, worktreeId, onUnlinked }
               setUnlinkError(null)
               actions.setAutoMerge(!autoMerge, effectiveMethod, autoMerge ? undefined : headSha)
             }}
-            disabled={autoMergeBusy || (!autoMerge && (!canFenceMerge || !headSha))}
+            disabled={
+              autoMergeBusy ||
+              (!autoMerge && (!canFenceMerge || !headSha || reviewToMergeFirst(pr) !== null))
+            }
             accessibilityRole="switch"
             accessibilityState={{ checked: autoMerge }}
             accessibilityLabel="Toggle auto-merge"

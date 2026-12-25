@@ -169,7 +169,7 @@ describe('native plugin panel slots', () => {
         slotId: 'workspace',
         projectKey: kind === 'folder' ? key : localProjectKey(TEST_REPO),
         groupId: undefined,
-        resourceId: key
+        workspaceKey: key
       })
       detach()
     }

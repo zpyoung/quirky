@@ -9,7 +9,7 @@ import { agentJournalSubmissionKey } from '../../../../../shared/agent-session-j
 import type { AgentJournalSubmission } from '../../../../../shared/agent-session-journal-types'
 import { ChatTurnEnvContext, type ChatTurnEnv } from './chat-turn-env'
 import { Turn } from './Turn'
-import { hostSentItemIds } from './AvatarHostNoteRow'
+import { hostSentItemIds } from '../../../../../shared/avatar/avatar-host-note'
 
 afterEach(cleanup)
 
