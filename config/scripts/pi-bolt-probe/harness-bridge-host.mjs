@@ -1,5 +1,7 @@
+import assert from 'node:assert/strict'
 import {
   chmodSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -7,6 +9,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -37,13 +40,21 @@ export { closeProviderTimelineRigs, openProviderTimelineRig } from './src/main/n
 export { fingerprintPluginConsent } from './src/shared/plugins/plugin-consent-fingerprint'
 export { pluginManifestSchema } from './src/shared/plugins/plugin-manifest'
 export { pluginAgentId } from './src/shared/plugins/plugin-agent-id'
+export { packPlugin } from './src/cli/plugin-build'
+export { discoverPlugins } from './src/main/plugins/plugin-discovery'
 `
 
-/** The host's own code as one module, built in `folder`. */
-export async function loadHost(folder) {
-  const outfile = path.join(folder, 'host.cjs')
+// What an older Quirky does with a plugin folder, and how its clients read a chat.
+const RELEASED_SOURCE = `
+export { discoverPlugins } from './src/main/plugins/plugin-discovery'
+export { AgentJournalRenderItemSchema } from './src/shared/agent-session-journal-schemas'
+`
+
+/** Code from the Quirky source in `resolveDir` as one module, written to `outfile`. */
+async function loadQuirky(contents, resolveDir, outfile) {
   await build({
-    stdin: { contents: HOST_SOURCE, resolveDir: ROOT, loader: 'ts' },
+    stdin: { contents, resolveDir, loader: 'ts' },
+    nodePaths: [path.join(ROOT, 'node_modules')],
     bundle: true,
     platform: 'node',
     // The CommonJS entry of one parser loads its parts by a path a bundle can't follow.
@@ -55,6 +66,37 @@ export async function loadHost(folder) {
     outfile
   })
   return createRequire(import.meta.url)(outfile)
+}
+
+/** The host's own code, built in `folder`. */
+export const loadHost = (folder) => loadQuirky(HOST_SOURCE, ROOT, path.join(folder, 'host.cjs'))
+
+/** An older release of Quirky from its unpacked source: its code, version and Pi-Bolt manifest. */
+export async function loadReleasedQuirky(source, folder) {
+  const read = (file) => JSON.parse(readFileSync(path.join(source, file), 'utf8'))
+  return {
+    ...(await loadQuirky(RELEASED_SOURCE, source, path.join(folder, 'released.cjs'))),
+    version: read('package.json').version,
+    piBoltManifest: read('plugins/pi-bolt/quirky-plugin.json')
+  }
+}
+
+/** The Pi-Bolt plugin as `quirky plugin pack` of `version` releases it, in `folder`. */
+export async function packPiBolt({ packPlugin }, version, folder) {
+  const project = path.join(folder, 'project')
+  cpSync(PLUGIN_DIR, project, {
+    recursive: true,
+    filter: (file) => !['node_modules', 'sdk', '.quirky'].includes(path.basename(file))
+  })
+  cpSync(path.dirname(SDK_ENTRY), path.join(project, 'sdk'), { recursive: true })
+  mkdirSync(path.join(project, 'node_modules/@quirky'), { recursive: true })
+  symlinkSync(path.join(project, 'sdk'), path.join(project, 'node_modules/@quirky/plugin-sdk'))
+  symlinkSync(path.join(ROOT, 'node_modules/esbuild'), path.join(project, 'node_modules/esbuild'))
+  const { path: packed } = await packPlugin(project, version)
+  const release = path.join(folder, 'release')
+  cpSync(packed, release, { recursive: true })
+  rmSync(packed, { recursive: true, force: true })
+  return release
 }
 
 /** The plugin's extension as `quirky plugin pack` builds it, or another over the same SDK. */
@@ -113,8 +155,9 @@ export default (pi) => {
  * journal over the real program, with a local stand-in for the model.
  *
  * `reportedVersion` makes the program name another version, as a release nobody tested would.
+ * `released` is the manifest of an older Pi-Bolt plugin to use instead of this one.
  */
-export async function openHost(host, { command, extension, reply, reportedVersion }) {
+export async function openHost(host, { command, extension, reply, reportedVersion, released }) {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'quirky-bridge-')))
   const folder = (name) => {
     mkdirSync(path.join(root, name), { recursive: true })
@@ -166,7 +209,14 @@ export async function openHost(host, { command, extension, reply, reportedVersio
   })
   const before = ownFiles()
 
-  const shipped = JSON.parse(readFileSync(path.join(PLUGIN_DIR, 'quirky-plugin.json'), 'utf8'))
+  const shipped =
+    structuredClone(released) ??
+    JSON.parse(
+      readFileSync(path.join(PLUGIN_DIR, 'quirky-plugin.json'), 'utf8').replace(
+        '__FIRST_V2_HOST__',
+        '0.0.0'
+      )
+    )
   delete shipped.contributes.agentHarnesses[0].icon
   const manifest = host.pluginManifestSchema.parse(shipped)
   const pluginKey = `${manifest.publisher}.${manifest.id}`
@@ -285,9 +335,12 @@ export async function openHost(host, { command, extension, reply, reportedVersio
     (await rig.rows()).flatMap(({ body }) =>
       body.kind === 'status' && body.presentation?.startsWith('harness-') ? [body.text] : []
     )
-  const agentData = async (key) =>
-    (await rig.rows()).findLast(({ body }) => body.kind === 'agent-data' && body.key === key)?.body
-      .payload
+  const agentData = async (key) => {
+    const row = (await rig.rows()).findLast(
+      ({ body }) => body.kind === 'agent-data' && body.key === key
+    )
+    return row?.body.removed ? undefined : row?.body.payload
+  }
 
   return {
     log,
@@ -295,6 +348,8 @@ export async function openHost(host, { command, extension, reply, reportedVersio
     decide,
     statusRows,
     agentData,
+    rows: () => rig.rows(),
+    approvalKinds: async () => (await approvals.rows()).map(({ subject }) => subject.kind),
     async start() {
       const acquired = await adapter.acquire({
         identity: {
@@ -327,19 +382,24 @@ export async function openHost(host, { command, extension, reply, reportedVersio
       await adapter.drainObservedExits()
       adapter.acknowledgeSessionRelease(SESSION_ID)
     },
-    /** Sends one message and waits for the turn it opens to end, or for `until`. */
+    /** Sends one message and waits for the turn it opens to succeed, or for `until`. */
     async send(text, until) {
       messages += 1
-      const ended = async () =>
-        (await rig.turns()).filter((turn) => turn.state !== 'running').length
-      const already = await ended()
+      const ended = async () => (await rig.turns()).filter((turn) => turn.state !== 'running')
+      const already = (await ended()).length
       await adapter.dispatch({
         sessionId: SESSION_ID,
         clientMessageId: `message-${messages}`,
         fence: 1,
         body: { role: 'user', blocks: [{ type: 'text', text }] }
       })
-      await eventually(`the end of "${text}"`, until ?? (async () => (await ended()) > already))
+      const turn = await eventually(
+        `the end of "${text}"`,
+        until ?? (async () => (await ended())[already])
+      )
+      if (!until) {
+        assert.equal(turn.outcome, 'success', `"${text}" ended in ${JSON.stringify(turn)}`)
+      }
     },
     async reply() {
       const texts = (await rig.rows()).flatMap(({ body }) =>
@@ -364,6 +424,7 @@ export async function openHost(host, { command, extension, reply, reportedVersio
     commandsWaiting: () =>
       journalDatabase.db.prepare('SELECT command_id FROM journal_harness_commands').all(),
     writeAgentFile: (name) => writeFileSync(path.join(agentDir, name), ''),
+    readAgentFile: (name) => readFileSync(path.join(agentDir, name), 'utf8'),
     removeAgentFile: (name) => rmSync(path.join(agentDir, name)),
     ownFilesUnchanged: () => JSON.stringify(ownFiles()) === JSON.stringify(before),
     async close() {

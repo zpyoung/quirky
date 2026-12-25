@@ -225,6 +225,9 @@ test.describe('plugin agent chats', () => {
       await dialog.getByRole('button', { name: 'Turn all off' }).click()
       await expect(dialog).toBeHidden()
       await expect(row).not.toContainText('Allowed')
+      await closeSettings(page)
+      await expect(chat.getByText(/^Pi-Bolt modules are off\.$/)).toBeVisible({ timeout: 30_000 })
+      await capture(page, testInfo, 'built-in-view-modules-off')
     } finally {
       await quirky?.dispose()
       standIn.dispose()
