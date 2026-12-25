@@ -2476,5 +2476,61 @@
     "ja": "却下",
     "ko": "거절",
     "zh": "拒绝"
+  },
+  "session.chat.avatarNote.report": {
+    "es": "Enviado al avatar: {{report}}",
+    "fr": "Transmis à l’avatar : {{report}}",
+    "ja": "アバターに伝えました: {{report}}",
+    "ko": "아바타에게 전달됨: {{report}}",
+    "zh": "已转给头像：{{report}}"
+  },
+  "session.chat.avatarNote.actedOnCard": {
+    "es": "Actuaste sobre una tarjeta",
+    "fr": "Vous avez agi sur une carte",
+    "ja": "カードを操作しました",
+    "ko": "카드에서 작업을 했습니다",
+    "zh": "你处理了一张卡片"
+  },
+  "session.chat.avatarNote.answered": {
+    "es": "Respondiste: {{answer}}",
+    "fr": "Vous avez répondu : {{answer}}",
+    "ja": "あなたの回答: {{answer}}",
+    "ko": "내 답변: {{answer}}",
+    "zh": "你的回答：{{answer}}"
+  },
+  "session.chat.avatarNote.heldCallRan": {
+    "es": "Se ejecutó una acción que aprobaste en una tarjeta",
+    "fr": "Une action que vous avez approuvée sur une carte a été exécutée",
+    "ja": "カードで承認した操作が実行されました",
+    "ko": "카드에서 승인한 작업이 실행되었습니다",
+    "zh": "你在卡片上批准的操作已运行"
+  },
+  "session.chat.avatarNote.heldCallUnanswered": {
+    "es": "Una tarjeta no recibió respuesta, así que su acción no se ejecutó",
+    "fr": "Une carte est restée sans réponse, son action n'a donc pas été exécutée",
+    "ja": "カードに回答がなかったため、その操作は実行されませんでした",
+    "ko": "카드에 답이 없어 작업이 실행되지 않았습니다",
+    "zh": "卡片无人回答，因此其操作未运行"
+  },
+  "session.chat.avatarNote.heldCallFailed": {
+    "es": "Falló una acción que aprobaste en una tarjeta",
+    "fr": "Une action que vous avez approuvée sur une carte a échoué",
+    "ja": "カードで承認した操作が失敗しました",
+    "ko": "카드에서 승인한 작업이 실패했습니다",
+    "zh": "你在卡片上批准的操作失败了"
+  },
+  "session.chat.avatarNote.heldCallNotRun": {
+    "es": "Una acción de una tarjeta no se ejecutó",
+    "fr": "Une action d'une carte n'a pas été exécutée",
+    "ja": "カードの操作は実行されませんでした",
+    "ko": "카드의 작업이 실행되지 않았습니다",
+    "zh": "卡片上的操作未运行"
+  },
+  "session.chat.avatarNote.rulesSent": {
+    "es": "El avatar recibió tus reglas actuales",
+    "fr": "L’avatar a reçu vos règles actuelles",
+    "ja": "アバターに現在のルールを渡しました",
+    "ko": "아바타에게 현재 규칙을 전달했습니다",
+    "zh": "已将你当前的规则发给头像"
   }
 }

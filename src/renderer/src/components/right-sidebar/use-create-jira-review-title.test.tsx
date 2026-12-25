@@ -2,6 +2,7 @@
 
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
+import { clearSessionPullRequestDraftsForWorktree } from '@/lib/pull-request-draft-session'
 import { useCreatePullRequestDialogFields } from './useCreatePullRequestDialogFields'
 import type { HostedReviewCreationEligibility } from '../../../../shared/hosted-review'
 import type { WorkspaceAttachmentMetadata } from '../../../../shared/workspace-attachment-legacy'
@@ -49,7 +50,10 @@ function options(provider: 'github' | 'gitlab') {
     workspace
   }
 }
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  clearSessionPullRequestDraftsForWorktree('wt-1')
+})
 
 describe('Jira review title ownership', () => {
   it.each(['github', 'gitlab'] as const)(

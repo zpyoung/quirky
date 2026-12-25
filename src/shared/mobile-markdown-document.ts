@@ -11,6 +11,7 @@ export type RuntimeMarkdownReadOnlyReason =
   | 'unsupported_preview'
   | 'unsupported_tab'
   | 'unsupported_untitled'
+  | 'unsupported_encoding'
   | 'file_too_large'
 
 export type RuntimeMarkdownReadTabResult = {

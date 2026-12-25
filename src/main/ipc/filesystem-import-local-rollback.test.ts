@@ -32,6 +32,7 @@ function statFor(kind: EntryKind) {
     size: 7,
     ino: 1,
     dev: 1,
+    mode: 0o100644,
     isDirectory: () => kind === 'directory',
     isFile: () => kind === 'file',
     isSymbolicLink: () => kind === 'symlink'
@@ -201,6 +202,7 @@ describe('local directory import rollback ownership', () => {
                 callback()
               }
             }),
+          chmod: vi.fn().mockResolvedValue(undefined),
           close: closeDestination
         }
       }
@@ -224,7 +226,7 @@ describe('local directory import rollback ownership', () => {
     ])
     expect(openMock.mock.calls).toEqual([
       [file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0)],
-      [join(renamedTarget, 'child', 'data.txt'), 'wx']
+      [join(renamedTarget, 'child', 'data.txt'), 'wx', 0o644]
     ])
     expect(Buffer.concat(chunks).toString()).toBe('payload')
     expect(closeSource).toHaveBeenCalledOnce()

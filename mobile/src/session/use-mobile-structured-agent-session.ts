@@ -9,6 +9,7 @@ import { withNativeChatCutTurnNotices } from '../../../src/shared/native-chat-cu
 import { agentSessionTranscriptRows } from '../../../src/shared/agent-session-context-clear'
 import { mobileChatAgentName } from './mobile-host-agent-directory'
 import { avatarRefreshTranscript } from '../avatar/avatar-refresh-transcript'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { namePluginAgentsInSwitchItems } from './mobile-plugin-agent-transcript-names'
 import { useMobileHostAgentsVersion } from './use-mobile-plugin-agent'
 import { isStructuredAgentSessionMainAgentWorking } from '../../../src/shared/structured-agent-session-main-agent-working'
@@ -54,10 +55,7 @@ import { useMobileStructuredQueuedMessageControls } from './use-mobile-structure
 import { useMobileStructuredBackgroundTasks } from './use-mobile-structured-background-tasks'
 import { useMobileStructuredSends } from './use-mobile-structured-sends'
 import { sharedSkillRefsForSend } from './mobile-shared-skill-send-refs'
-import {
-  createMobileConsultActions,
-  type MobileConsultActions
-} from './mobile-native-chat-consult-actions'
+import { useMobileConsultActions } from './use-mobile-consult-actions'
 import {
   requestMobileHarnessSwitch,
   type MobileHarnessSwitchMode
@@ -169,6 +167,7 @@ export function useMobileStructuredAgentSession(
   })
 
   const hostAgentsVersion = useMobileHostAgentsVersion()
+  const translate = useMobileTranslation()
   // What the transcript reads, as desktop does: the journal since the latest /clear, plus the one
   // notice a cut turn with no row gets.
   const transcriptItems = useMemo(
@@ -199,13 +198,16 @@ export function useMobileStructuredAgentSession(
       state.submissions,
       projectStructuredQuestionMessages
     )
-    return avatarThread ? avatarRefreshTranscript(projected) : projected
+    return avatarThread
+      ? avatarRefreshTranscript(projected, state.submissions, translate)
+      : projected
   }, [
     transcriptItems,
     agentHostId,
     avatarThread,
     sends.optimistic,
     state.submissions,
+    translate,
     hostAgentsVersion
   ])
   const turnId = runningStructuredAgentSessionTurnId(state)
@@ -247,34 +249,15 @@ export function useMobileStructuredAgentSession(
       sendsSkillRefs ? sharedSkillRefsForSend(text, skillCatalogRef?.current) : [],
     [sendsSkillRefs, skillCatalogRef]
   )
-  const consultServed = hostSupport?.consult === true
-  const leadSessionId = options.peerSession?.leadSessionId ?? sessionId
   const servesAsPeer = options.peerSession != null
-  const { refreshPeerSession } = options
-  const consultActions = useMemo<MobileConsultActions | null>(() => {
-    if (!consultServed || !client || !sessionId || !leadSessionId) {
-      return null
-    }
-    const actions = createMobileConsultActions({
-      client,
-      sessionId,
-      leadSessionId,
-      fence: () => stateRef.current.fence
-    })
-    if (!servesAsPeer) {
-      return actions
-    }
-    return {
-      ...actions,
-      startFresh: async (peerKey) => {
-        const outcome = await actions.startFresh(peerKey)
-        if (outcome.status === 'accepted') {
-          refreshPeerSession()
-        }
-        return outcome
-      }
-    }
-  }, [client, consultServed, leadSessionId, refreshPeerSession, servesAsPeer, sessionId, stateRef])
+  const consultActions = useMobileConsultActions({
+    client,
+    sessionId,
+    served: hostSupport?.consult === true,
+    peerSession: options.peerSession,
+    refreshPeerSession: options.refreshPeerSession,
+    stateRef
+  })
   const conversationBusy =
     isWorking ||
     stopping ||

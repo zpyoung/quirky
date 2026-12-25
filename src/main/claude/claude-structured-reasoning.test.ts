@@ -169,6 +169,51 @@ describe('structured Claude reasoning', () => {
     translator.dispose()
   })
 
+  it('shows one reply after the thinking when the message began with a blank text block', () => {
+    vi.useFakeTimers()
+    const { rows, stream, final, translator } = setup()
+    const textDelta = (index: number, text: string): void =>
+      stream(`text-delta-${index}-${text.length}`, {
+        type: 'content_block_delta',
+        index,
+        delta: { type: 'text_delta', text }
+      })
+    const textStart = (index: number): void =>
+      stream(`text-start-${index}`, {
+        type: 'content_block_start',
+        index,
+        content_block: { type: 'text', text: '' }
+      })
+    const thinking = reasoning('Inspecting', { state: 'completed', completedAt: 2_000 })
+    const reply = {
+      kind: 'message',
+      role: 'assistant',
+      blocks: [{ type: 'text', text: '\nHere is the answer' }]
+    }
+
+    stream('start', { type: 'message_start', message: { id: 'message-1' } })
+    // Claude streams this block but sends no final frame for it.
+    textStart(0)
+    textDelta(0, '\n\n')
+    stream('blank-stop', { type: 'content_block_stop', index: 0 })
+    stream('thinking-start', {
+      type: 'content_block_start',
+      index: 1,
+      content_block: { type: 'thinking', thinking: 'Inspecting' }
+    })
+    final('thinking-final', [{ type: 'thinking', thinking: 'Inspecting' }], 2_000)
+    textStart(2)
+    textDelta(2, '\n')
+    textDelta(2, 'Here is the answer')
+    translator.flush()
+    expect([...rows.values()]).toEqual([thinking, reply])
+
+    final('text-final', [{ type: 'text', text: '\nHere is the answer' }])
+    expect([...rows.values()]).toEqual([thinking, reply])
+    expect(translator.pendingStreamedBlocks).toBe(0)
+    translator.dispose()
+  })
+
   it('writes streamed thinking into the turn its first delta opened', () => {
     vi.useFakeTimers()
     const scopes: unknown[] = []

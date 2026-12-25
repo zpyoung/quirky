@@ -1,6 +1,6 @@
 export const DIGEST = /^[0-9a-f]{64}$/
 export const OID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
-// No whitespace, so a command or log line can't travel as a reason or reference.
+// No whitespace or slash, so a command, log line or path can't travel as a reason or reference.
 export const TOKEN = /^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/
 
 export function matches(value, pattern) {
@@ -20,4 +20,23 @@ export function hasExactKeys(value, keys) {
     Object.keys(value).length === keys.length &&
     keys.every((key) => Object.hasOwn(value, key))
   )
+}
+
+export function nullable(valid) {
+  return (value) => value === null || valid(value)
+}
+
+/** A closed record, so an unknown field makes the whole value unreadable. */
+export function record(required, optional = {}) {
+  const names = Object.keys(required)
+  return (value) =>
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    names.every((name) => Object.hasOwn(value, name) && required[name](value[name])) &&
+    Object.keys(value).every(
+      (name) =>
+        Object.hasOwn(required, name) ||
+        (Object.hasOwn(optional, name) && optional[name](value[name]))
+    )
 }

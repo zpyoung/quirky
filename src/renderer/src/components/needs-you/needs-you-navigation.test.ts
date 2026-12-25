@@ -447,7 +447,7 @@ describe('Needs you source navigation', () => {
       expect(workstreamsTabs()).toHaveLength(1)
       expect(sentTo(workstreamsTabs()[0].id)).toEqual([
         {
-          slotId: 'workstreams-workspace',
+          slotId: 'quirky:approval',
           projectKey: 'project:workday-digest-service',
           resourceId: 'dec_3f9a1c2b7e'
         }
@@ -460,6 +460,83 @@ describe('Needs you source navigation', () => {
       expect(goToNeedsYouSource(workstreamQuestion())).toBe(true)
 
       expect(sentTo(workstreamsTabs()[0].id)).toEqual([])
+    })
+
+    it('opens the page for an escalation, whose hold key names no plugin', () => {
+      usePluginPanelsStore.setState({ plugins: [workstreams] })
+      const escalation = workstreamQuestion()
+      escalation.item.kind = 'workstream-escalation'
+      escalation.item.holdKey = holdKeyOf({ kind: 'workstream-escalation', askId: 'ask-1' })
+
+      expect(goToNeedsYouSource(escalation)).toBe(true)
+
+      expect(workstreamsTabs()).toHaveLength(1)
+      expect(sentTo(workstreamsTabs()[0].id)).toEqual([])
+    })
+
+    describe('from another plugin', () => {
+      const TRACKER_TAB = 'plugin:acme.tracker/board'
+      const tracker: PluginHostListEntry = {
+        ...workstreams,
+        pluginKey: 'acme.tracker',
+        name: 'Tracker',
+        panels: [
+          {
+            id: 'glance',
+            title: 'Glance',
+            location: 'sidebar',
+            tabKey: 'plugin:acme.tracker/glance'
+          },
+          { id: 'board', title: 'Tracker', location: 'main', tabKey: TRACKER_TAB }
+        ]
+      }
+
+      function trackerItem(kind: 'approval' | 'agent-finished', host = LOCAL): NeedsYouEntry {
+        const holdKey = holdKeyOf({
+          kind: 'plugin-approval',
+          hostId: 'local',
+          pluginKey: 'acme.tracker',
+          projectKey: 'folder:notes',
+          correlationId: 'offer:42'
+        })
+        const base = workstreamQuestion(host)
+        return {
+          ...base,
+          item: { ...base.item, kind, holdKey, source: { kind: 'plugin-choice', id: holdKey } }
+        }
+      }
+
+      function pluginTabs() {
+        return (useAppStore.getState().unifiedTabsByWorktree[worktree.id] ?? []).filter(
+          (tab) => tab.contentType === 'plugin'
+        )
+      }
+
+      it.each(['approval', 'agent-finished'] as const)(
+        'opens that plugin’s main panel on the %s it raised',
+        (kind) => {
+          usePluginPanelsStore.setState({ plugins: [workstreams, tracker] })
+
+          expect(goToNeedsYouSource(trackerItem(kind))).toBe(true)
+
+          expect(pluginTabs().map((tab) => tab.entityId)).toEqual([TRACKER_TAB])
+          expect(sentTo(pluginTabs()[0].id)).toEqual([
+            { slotId: 'quirky:approval', projectKey: 'folder:notes', resourceId: 'offer:42' }
+          ])
+        }
+      )
+
+      it.each([
+        ['it has no main panel', { ...tracker, panels: tracker.panels.slice(0, 1) }, LOCAL],
+        ['it is turned off', { ...tracker, status: 'disabled' as const }, LOCAL],
+        ['it waits for its update to be reviewed', { ...tracker, needsReconsent: true }, LOCAL],
+        ['a paired host raised it', tracker, REMOTE]
+      ])('reports it cannot open when %s', (_case, plugin, host) => {
+        usePluginPanelsStore.setState({ plugins: [workstreams, plugin] })
+
+        expect(goToNeedsYouSource(trackerItem('approval', host))).toBe(false)
+        expect(pluginTabs()).toHaveLength(0)
+      })
     })
 
     it('focuses the Workstreams tab already open instead of adding another', () => {

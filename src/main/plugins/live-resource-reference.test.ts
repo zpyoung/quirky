@@ -96,8 +96,9 @@ const run = (command: string, input: object) =>
       fileReferences: { pick: notNeeded, inspect: notNeeded, open: notNeeded },
       captures: { read: notNeeded, confirm: notNeeded, open: notNeeded },
       requests: { verify: notNeeded, send: notNeeded },
-      liveResources: { open: notNeeded },
-      projectActivity: { sessions: notNeeded, decisions: notNeeded, open: notNeeded }
+      liveResources: { open: notNeeded, subscribe: notNeeded, next: notNeeded, release: notNeeded },
+      projectActivity: { sessions: notNeeded, decisions: notNeeded, open: notNeeded },
+      resourceViews: { open: notNeeded }
     },
     { projectKey: PROJECT, ...input },
     () => {}

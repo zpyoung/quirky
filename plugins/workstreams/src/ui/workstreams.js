@@ -1133,10 +1133,11 @@ function selectTargetWorkstream() {
 const WORKSTREAM_TARGET = 'workstream:'
 
 onPanelSlot(({ slotId, projectKey, resourceId }) => {
-  if (slotId !== 'workstreams-workspace' || !projectKey || !resourceId) {
+  const linked = slotId === 'workstreams-workspace' && resourceId?.startsWith(WORKSTREAM_TARGET)
+  if (!projectKey || !resourceId || (!linked && slotId !== 'quirky:approval')) {
     return
   }
-  target = resourceId.startsWith(WORKSTREAM_TARGET)
+  target = linked
     ? { projectKey, workstreamId: resourceId.slice(WORKSTREAM_TARGET.length) }
     : // a reopened question is known to the host by its decision id plus a generation suffix
       { projectKey, decisionId: resourceId.replace(/:g\d+$/, '') }

@@ -7,10 +7,8 @@ import {
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/runtime-client-target'
 import { parseGitHubIssueOrPRLink } from '../../../../shared/github/links'
 import { activateAndRevealWorkspace } from '@/lib/worktree-activation'
-import { showMainPluginPanel } from '@/lib/ensure-plugin-tab'
-import { navigatePluginPanel } from '@/lib/plugin-panel-navigation'
+import { openPluginApprovalPanel } from '@/lib/ensure-plugin-tab'
 import { useAppStore } from '@/store'
-import { usePluginPanelsStore } from '@/store/plugin-panels'
 import { parsePaneKey } from '../../../../shared/stable-pane-id'
 import {
   PLUGIN_CONSENT_SOURCE_KIND,
@@ -86,42 +84,17 @@ function openPullRequest(entry: NeedsYouEntry): boolean {
   return true
 }
 
-const WORKSTREAMS_PLUGIN_KEY = 'quirky.workstreams'
-const WORKSTREAMS_WORKSPACE_SLOT = 'workstreams-workspace'
-
-/**
- * Opens the Workstreams page, in the active workspace if there is one, on the workstream that asked
- * the question when its hold key names one; false when the page can't open.
- */
-function openWorkstreams(entry: NeedsYouEntry): boolean {
-  if (isRemoteEntry(entry)) {
-    return false
+/** Opens the page of the plugin that asked, on the approval its hold key names. */
+function openAskingPlugin({ item }: NeedsYouEntry): boolean {
+  const key = parseHoldKey(item.holdKey)
+  if (key?.kind === 'plugin-approval') {
+    return openPluginApprovalPanel(key.pluginKey, key)
   }
-  const plugin = usePluginPanelsStore
-    .getState()
-    .plugins.find((candidate) => candidate.pluginKey === WORKSTREAMS_PLUGIN_KEY)
-  const panel = plugin?.panels.find((candidate) => candidate.location === 'main')
-  if (
-    !plugin?.generation ||
-    plugin.needsReconsent ||
-    !['idle', 'running', 'restarting'].includes(plugin.status) ||
-    !panel
-  ) {
-    return false
-  }
-  const tabId = showMainPluginPanel(panel.tabKey)
-  const key = parseHoldKey(entry.item.holdKey)
-  if (key?.kind === 'plugin-approval' && key.pluginKey === WORKSTREAMS_PLUGIN_KEY) {
-    navigatePluginPanel(
-      { tabId, generation: plugin.generation },
-      {
-        slotId: WORKSTREAMS_WORKSPACE_SLOT,
-        projectKey: key.projectKey,
-        resourceId: key.correlationId
-      }
-    )
-  }
-  return true
+  // items kept from older releases can have a Workstreams kind and a hold key that names no plugin
+  return (
+    (item.kind === 'workstream-decision' || item.kind === 'workstream-escalation') &&
+    openPluginApprovalPanel('quirky.workstreams')
+  )
 }
 
 function openPane(entry: NeedsYouEntry, worktreeId: string | null): boolean {
@@ -139,7 +112,7 @@ function openPane(entry: NeedsYouEntry, worktreeId: string | null): boolean {
 }
 
 /**
- * Takes you to where an item came from: its workstream, watcher, pane or worktree. Returns false
+ * Takes you to where an item came from: its plugin, watcher, pane or worktree. Returns false
  * when this window cannot show it, such as a worktree that no longer exists.
  */
 export function goToNeedsYouSource(entry: NeedsYouEntry): boolean {
@@ -157,13 +130,10 @@ export function goToNeedsYouSource(entry: NeedsYouEntry): boolean {
     openPluginReview(item.source.id)
     return true
   }
+  if (local && openAskingPlugin(entry)) {
+    return true
+  }
   switch (item.kind) {
-    case 'workstream-decision':
-    case 'workstream-escalation':
-      if (openWorkstreams(entry)) {
-        return true
-      }
-      break
     case 'heimdall-approval':
     case 'heimdall-escalation':
       if (local) {
@@ -185,6 +155,8 @@ export function goToNeedsYouSource(entry: NeedsYouEntry): boolean {
       return false
     case 'chat-prompt':
       return openChat(entry, worktreeId)
+    case 'workstream-decision':
+    case 'workstream-escalation':
     case 'loop-needs-you':
     case 'loop-paused':
     case 'loop-cap':
