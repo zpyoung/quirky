@@ -192,6 +192,23 @@ describe.each(['v1', 'v2'] as const)('%s semantic pagination', (version) => {
     expect('messages' in result && result.messages.map((message) => message.id)).toEqual(expected)
   })
 
+  it('reconstructs a full read whose messages outgrow one page byte budget', async () => {
+    const { path, insert, prefix } = fixture(version)
+    const large = 'x'.repeat(1_000_000)
+    const expected: string[] = []
+    for (let index = 0; index < 20; index++) {
+      insert(String(index), [{ type: 'text', text: large }])
+      expected.push(`${prefix}${index}`)
+    }
+    const result = await readOpenCodeNativeChatTranscriptFull('session', {
+      resolveDbPath: async () => path,
+      readPage: async (args) => readOpenCodeTranscriptPage(args)
+    })
+    expect('messages' in result ? result.messages.map((message) => message.id) : result).toEqual(
+      expected
+    )
+  })
+
   it('keeps both presentations on streaming mutation and new rows', async () => {
     const { db, path, insert, prefix } = fixture(version)
     insert('reply', mixed())
@@ -330,4 +347,18 @@ describe.each(['v1', 'v2'] as const)('%s semantic pagination', (version) => {
       readOpenCodeTranscriptPage({ dbPath: path, sessionId: 'session', limit: 40 })
     ).toThrow('read limit')
   })
+})
+
+it('refuses a full read when a single message outgrows the page byte budget', async () => {
+  const { path, insert } = fixture('v1')
+  const large = 'x'.repeat(1_000_000)
+  insert(
+    'huge',
+    Array.from({ length: 18 }, () => ({ type: 'text', text: large }))
+  )
+  const result = await readOpenCodeNativeChatTranscriptFull('session', {
+    resolveDbPath: async () => path,
+    readPage: async (args) => readOpenCodeTranscriptPage(args)
+  })
+  expect(result).toEqual({ error: 'OpenCode transcript page exceeds its read limit' })
 })
