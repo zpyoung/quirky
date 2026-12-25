@@ -1,5 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import { TextField } from '../LoopSetupAdvancedFields'
+import { AgentPlanFields, type AgentPlanContext } from './AgentPlanFields'
 import type { GoalFieldsProps } from './MetricGoalFields'
 import { TradeoffFields } from './TradeoffFields'
 import { UnavailableSettingRow } from './UnavailableSettingRow'
@@ -11,6 +12,7 @@ export function AdaptiveAdvancedFields({
   tradeoffProblem,
   showCost,
   hasCheckpoints = false,
+  agentPlan,
   ...fields
 }: GoalFieldsProps & {
   hostHasBudget: boolean
@@ -20,8 +22,10 @@ export function AdaptiveAdvancedFields({
   showCost: boolean
   /** The loop already has a policy for restoring files. */
   hasCheckpoints?: boolean
+  agentPlan: AgentPlanContext
 }): React.JSX.Element {
   const { draft, errors, update, idPrefix } = fields
+  const { agents } = draft
   const comparesResults = draft.goal === 'improve' && draft.tradeoffs.length > 0
   const measuresNumber = draft.goal !== 'complete'
   const aboveZero = translate('fork.loops.adaptive.error.aboveZero', 'Enter a number above 0.')
@@ -134,20 +138,23 @@ export function AdaptiveAdvancedFields({
           )}
         />
       )}
-      <UnavailableSettingRow
-        label={translate('fork.loops.adaptive.advanced.exploration', 'Exploration level')}
-        reason={translate(
-          'fork.loops.adaptive.advanced.explorationReason',
-          'Not available yet. Each iteration continues from the current work, one approach at a time.'
-        )}
-      />
-      <UnavailableSettingRow
-        label={translate('fork.loops.adaptive.advanced.agentPool', 'Agent pool')}
-        reason={translate(
-          'fork.loops.adaptive.advanced.agentPoolReason',
-          'Not available yet. The loop always uses the agent you chose.'
-        )}
-      />
+      {agents ? (
+        <AgentPlanFields
+          {...agentPlan}
+          draft={agents}
+          errors={errors}
+          update={(patch) => update({ agents: { ...agents, ...patch } })}
+          idPrefix={idPrefix}
+          isFolderWorkspace={isFolderWorkspace}
+        />
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          {translate(
+            'fork.loops.adaptive.agents.unreadable',
+            "This version of Quirky can't show this loop's agent settings. Edit them in a newer Quirky. Saving here leaves them as they are."
+          )}
+        </p>
+      )}
       {comparesResults || hasCheckpoints ? null : (
         <UnavailableSettingRow
           label={translate('fork.loops.adaptive.advanced.recovery', 'Restore files or start over')}

@@ -719,10 +719,6 @@
           "finalMinutes": "Minutes",
           "finalCost": "Coût (USD)",
           "budgetHostTooOld": "La version de Quirky de cet hôte ne peut pas réserver une partie d’une limite. Mettez Quirky à jour sur l’hôte.",
-          "exploration": "Niveau d’exploration",
-          "explorationReason": "Pas encore disponible. Chaque itération part du travail actuel, une approche à la fois.",
-          "agentPool": "Groupe d’agents",
-          "agentPoolReason": "Pas encore disponible. La boucle utilise toujours l’agent que vous avez choisi.",
           "recovery": "Restaurer des fichiers ou recommencer",
           "recoveryReason": "Pas encore disponible. Une boucle configurée ici ne revient pas à un résultat précédent."
         },
@@ -897,6 +893,212 @@
           "outputs": "Fichiers à conserver",
           "outputsHint": "Un chemin par ligne. Un dossier n’a pas d’historique, seuls ceux-ci peuvent donc être restaurés.",
           "outputsError": "Indiquez chaque fichier par son chemin dans l’espace de travail."
+        },
+        "agents": {
+          "model": {
+            "default": "modèle par défaut",
+            "requested": "{{model}} demandé",
+            "used": "{{model}} utilisé"
+          },
+          "step": {
+            "reset": "{{agent}} démarre une nouvelle session",
+            "newApproach": "une nouvelle approche est demandée à {{agent}}",
+            "rotate": "{{agent}} prend le relais",
+            "handover": "{{from}} passe le relais à {{to}}"
+          },
+          "next": {
+            "pauseChangesUsed": "la boucle se met en pause, car tous les changements autorisés sont utilisés",
+            "pauseTried": "la boucle se met en pause, car il n’y a plus rien à essayer",
+            "pauseNoAgent": "la boucle se met en pause, car aucun autre agent ne peut prendre le relais",
+            "now": "Avant la prochaine itération : {{step}}",
+            "after_one": "Après 1 itération de plus : {{step}}",
+            "after_other": "Après {{count}} itérations de plus : {{step}}",
+            "stalledNow": "La progression est bloquée : {{step}}",
+            "stalled_one": "Si la prochaine itération n’améliore rien : {{step}}",
+            "stalled_other": "Si les {{count}} prochaines itérations n’améliorent rien : {{step}}",
+            "rotationChangesUsed": "Cet agent continue. Les agents ne se relaient plus, car tous les changements autorisés sont utilisés.",
+            "rotationNoResets": "Cet agent continue. Les agents ne se relaient plus, car il ne reste aucun redémarrage à neuf.",
+            "review": "Le critique relit le travail une fois les vérifications réussies.",
+            "label": "Ensuite"
+          },
+          "changing": {
+            "person": "{{agent}} attend une réponse dans son onglet avant de démarrer.",
+            "oldAgent": "En attente de la fermeture de la session précédente.",
+            "start": "Démarrage de {{agent}}"
+          },
+          "trigger": {
+            "stalled": "la progression était bloquée",
+            "lowValue": "les derniers essais n’ont rien apporté",
+            "scheduled": "son tour était venu",
+            "settings": "les réglages de la boucle ont été modifiés"
+          },
+          "ineligible": {
+            "notInstalled": "Non installé sur cet hôte",
+            "installUnknown": "Quirky ne peut pas savoir s’il est installé sur cet hôte",
+            "turnedOff": "Désactivé dans les Réglages",
+            "modelNamed": "{{agent}} n’accepte pas {{model}}",
+            "model": "L’agent n’accepte pas ce modèle",
+            "effort": "Le modèle n’accepte pas ce niveau d’effort",
+            "morePermissions": "A plus d’autorisations que l’agent que vous avez choisi",
+            "permissionsUnknown": "Quirky ne peut pas comparer ses autorisations avec celles de l’agent choisi",
+            "costUnmeasured": "Son coût ne peut pas être mesuré, et cette boucle a un plafond de coût",
+            "usageLimit": "A atteint sa limite d’utilisation",
+            "failedToStart": "N’a pas démarré. Reprendre la boucle réessaie"
+          },
+          "eligible": {
+            "unconfirmed": "Peut prendre le relais. {{model}} n’est pas encore confirmé ; le premier démarrage le montrera.",
+            "ready": "Peut prendre le relais"
+          },
+          "skip": {
+            "reset": "Nouvelle session",
+            "newApproach": "Nouvelle approche",
+            "rotate": "Un autre agent",
+            "level": "Ne fait pas partie du niveau d’exploration",
+            "alreadyTried": "Déjà essayé",
+            "alwaysFresh": "Chaque itération démarre déjà une nouvelle session",
+            "resetLimit": "Il ne reste aucun redémarrage à neuf",
+            "allowance": "Il reste trop peu d’itérations pour voir si cela aide"
+          },
+          "detail": {
+            "didNotStart": "Le nouvel agent n’a pas démarré.",
+            "pauseOrStop": "Quelqu’un a demandé de mettre en pause ou d’arrêter la boucle.",
+            "sessionChanged": "L’agent précédent a été redémarré entre-temps.",
+            "queueChanged": "La file est passée à un autre élément.",
+            "goalChanged": "L’objectif de la boucle a été modifié.",
+            "settingsChanged": "Les réglages de la boucle ont été modifiés.",
+            "filesRestored": "Les fichiers d’un résultat précédent ont été restaurés.",
+            "resetLimit": "Il ne restait aucun redémarrage à neuf.",
+            "oldAgentInUse": "Quelqu’un utilisait l’agent précédent, ou il travaillait encore.",
+            "startInterrupted": "Quirky s’est arrêté pendant le démarrage du nouvel agent. Un onglet inutilisé est peut-être encore ouvert.",
+            "interrupted": "Quirky s’est arrêté avant le remplacement de l’agent précédent.",
+            "agentDidNotStop": "Quirky n’a pas pu confirmer l’arrêt de l’agent précédent. Désépinglez ou fermez son onglet, puis reprenez.",
+            "loopStopped": "La boucle a été arrêtée."
+          },
+          "result": {
+            "running": "En cours",
+            "blocked": "En attente de vous",
+            "failed": "Échec",
+            "abandoned": "Annulé",
+            "skipped": "Ignoré",
+            "improved": "Amélioré",
+            "noneYet": "Pas encore d’amélioration",
+            "noImprovement": "Aucune amélioration",
+            "notMeasured": "Non mesuré"
+          },
+          "review": {
+            "clear": "Rien d’ouvert",
+            "objected": "Renvoyé",
+            "unknown": "Pas de réponse utilisable",
+            "line": "Revue {{review}}, itération {{n}} : {{result}}",
+            "unsupported_one": "1 objection n’a pas été comptée, car le travail ne la montre pas.",
+            "unsupported_other": "{{count}} objections n’ont pas été comptées, car le travail ne les montre pas.",
+            "title": "Revues"
+          },
+          "level": {
+            "keepGoing": "Continuer",
+            "keepGoingHint": "Une approche à la fois. La boucle se met en pause quand la progression se bloque.",
+            "newApproach": "Essayer une nouvelle approche",
+            "newApproachHint": "Quand la progression se bloque, la boucle démarre une nouvelle session, puis demande une autre approche. Elle se met en pause si rien n’aide.",
+            "otherAgents": "Faire appel à d’autres agents",
+            "otherAgentsHint": "Après ces étapes, la boucle confie le travail à l’agent suivant de la liste. Un seul agent travaille à la fois.",
+            "label": "Niveau d’exploration",
+            "hint": "Le niveau ne relève jamais une limite, ne saute aucune vérification et ne choisit aucun agent que vous n’avez pas ajouté."
+          },
+          "host": {
+            "noExploration": "La version de Quirky de cet hôte ne peut pas changer d’approche d’elle-même. Mettez Quirky à jour sur l’hôte.",
+            "noRotation": "Cet hôte ne peut pas encore confier le travail à un autre agent. La boucle utilise l’agent que vous avez choisi.",
+            "noCritic": "La version de Quirky de cet hôte ne peut pas utiliser de critique. Mettez Quirky à jour sur l’hôte."
+          },
+          "problem": {
+            "needsAdaptive": "L’exploration, d’autres agents et un critique nécessitent une boucle adaptative.",
+            "needsNoProgress": "Ce niveau agit quand la progression se bloque. Activez « {{setting}} ».",
+            "rotationWithLevel": "Choisissez soit un relais fixe, soit un niveau qui agit quand la progression se bloque, pas les deux.",
+            "poolEmpty": "Ajoutez au moins un autre agent.",
+            "poolUnused": "Ces agents ne sont jamais utilisés. Choisissez « {{level}} » ou indiquez après combien d’itérations l’agent change.",
+            "effortNeedsModel": "Choisissez un modèle pour {{agent}} avant son effort.",
+            "criticGoal": "Un critique relit un travail terminé : il faut donc un objectif Terminer, ou un objectif Améliorer avec une cible.",
+            "criticAgent": "{{agent}} ne peut pas être critique, car Quirky ne peut pas le lancer sans outils.",
+            "criticFolderDiff": "Un espace de travail de type dossier n’a pas de diff à relire. Choisissez les fichiers que le critique doit lire.",
+            "criticScreenshot": "Un critique ne peut pas lire les captures d’écran.",
+            "criticProtectedPaths": "Quirky ne peut pas vérifier les chemins protégés dans un espace de travail de type dossier : un critique ne peut donc pas être utilisé avec eux.",
+            "criticNoChecks": "Le critique devrait lire la sortie des vérifications, mais cette boucle n’en a aucune. Ajoutez une vérification ou choisissez autre chose.",
+            "criticUnmetered": "Cet hôte ne peut pas compter le coût du critique lui-même dans le plafond de coût de la boucle."
+          },
+          "critic": {
+            "check": "La revue du critique",
+            "label": "Critique indépendant",
+            "hint": "Relit le travail une fois les vérifications réussies. Il voit les exigences, ce que vous choisissez ici et les constats ouverts, pas la conversation de l’agent. Il peut renvoyer le travail, mais il ne peut rien approuver.",
+            "model": "Modèle {{agent}}",
+            "modelPlaceholder": "Choisir un modèle",
+            "modelError": "Choisissez le modèle qui relit le travail.",
+            "sameModel": "Un agent de cette boucle utilise le même modèle. Le critique démarre sans la session de cet agent, mais peut avoir les mêmes angles morts.",
+            "evidence": "Ce que lit le critique",
+            "files": "Fichiers",
+            "filesFolderHint": "Un chemin par ligne. Un dossier n’a pas d’historique : le critique ne voit que les fichiers que vous indiquez.",
+            "filesHint": "Un chemin par ligne, dans l’espace de travail.",
+            "evidenceError": "Choisissez de 1 à 8 éléments à lire et indiquez chaque fichier par son chemin dans l’espace de travail.",
+            "rounds": "Nombre maximal de revues",
+            "roundsHint": "La boucle se met en pause si le critique a encore des constats ouverts après celles-ci.",
+            "roundsError": "Saisissez un nombre entier de 1 à 10."
+          },
+          "pool": {
+            "position": "Agent {{n}}",
+            "moveUp": "Monter {{name}}",
+            "remove": "Retirer {{name}}",
+            "label": "Autres agents que cette boucle peut utiliser",
+            "hint": "Utilisés dans cet ordre, dans le même espace de travail et dans les limites restantes de la boucle. L’hôte vérifie que chacun peut prendre le relais avant de le démarrer.",
+            "incomplete": "Choisissez un agent sur chaque ligne ou retirez la ligne.",
+            "add": "Ajouter un agent"
+          },
+          "rotation": {
+            "label": "Itérations avant de changer d’agent",
+            "hint": "Votre agent et ceux ci-dessus se relaient. Un élément de la file garde son agent jusqu’à ce qu’il soit terminé. La boucle se met toujours en pause quand la progression se bloque.",
+            "error": "Saisissez un nombre entier de 1 à 100."
+          },
+          "cap": {
+            "label": "Nombre maximal de changements de session, d’approche ou d’agent",
+            "hint": "Comptés sur toute la boucle. Reprendre n’en ajoute pas.",
+            "error": "Saisissez un nombre entier de 1 à 50."
+          },
+          "attemptUnknown": "Agent non enregistré",
+          "change": {
+            "line": "Après l’itération {{n}} : {{step}}, car {{reason}}",
+            "basedOn": "D’après : {{attempts}}",
+            "passedOver": "Écartés",
+            "empty": "Aucun changement pour l’instant",
+            "title": "Changements"
+          },
+          "finding": {
+            "title": "Constats",
+            "dismissed": "Écarté : {{reason}}",
+            "fixed": "Corrigé, selon la revue {{n}}",
+            "earlierGoal": "Concerne un objectif précédent",
+            "open": "Ouvert",
+            "reason": "Pourquoi cela ne doit pas bloquer le travail",
+            "reasonTooLong": "Utilisez au plus {{max}} caractères.",
+            "confirm": "Écarter le constat",
+            "requirement": "Demandé : {{text}}",
+            "dismiss": "Écarter",
+            "count_one": "Le critique a 1 constat ouvert. La boucle ne se termine que sans constat ouvert.",
+            "count_other": "Le critique a {{count}} constats ouverts. La boucle ne se termine que sans constat ouvert."
+          },
+          "member": {
+            "title": "Agents que cette boucle peut utiliser",
+            "effort": "effort {{effort}}"
+          },
+          "now": {
+            "chosen": "C’est l’agent que vous avez choisi",
+            "unknown": "Non enregistré",
+            "change": "{{step}}, car {{reason}}",
+            "label": "Y travaille",
+            "notStarted": "pas encore démarré",
+            "since": "depuis l’itération {{n}}",
+            "why": "Pourquoi",
+            "used": "Changements utilisés"
+          },
+          "title": "Agents",
+          "details": "Changements et constats",
+          "unreadable": "Cette version de Quirky ne peut pas afficher les réglages d’agents de cette boucle. Modifiez-les dans un Quirky plus récent. Enregistrer ici les laisse tels quels."
         }
       }
     }

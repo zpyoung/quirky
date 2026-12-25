@@ -719,10 +719,6 @@
           "finalMinutes": "分钟",
           "finalCost": "费用(USD)",
           "budgetHostTooOld": "此主机的 Quirky 版本无法预留部分上限。请更新主机上的 Quirky。",
-          "exploration": "探索级别",
-          "explorationReason": "尚不可用。每次迭代都从当前工作继续，一次尝试一种方法。",
-          "agentPool": "智能体池",
-          "agentPoolReason": "尚不可用。循环始终使用您选择的智能体。",
           "recovery": "恢复文件或重新开始",
           "recoveryReason": "尚不可用。在此设置的循环不会回到之前的结果。"
         },
@@ -897,6 +893,212 @@
           "outputs": "要保留的文件",
           "outputsHint": "每行一个路径。文件夹没有历史记录，因此只能恢复这些文件。",
           "outputsError": "请用工作区内的路径指定每个文件。"
+        },
+        "agents": {
+          "model": {
+            "default": "默认模型",
+            "requested": "请求使用 {{model}}",
+            "used": "使用了 {{model}}"
+          },
+          "step": {
+            "reset": "{{agent}} 开始新会话",
+            "newApproach": "要求 {{agent}} 换一种方法",
+            "rotate": "{{agent}} 接手",
+            "handover": "{{from}} 交接给 {{to}}"
+          },
+          "next": {
+            "pauseChangesUsed": "允许的更改已全部用完，循环会暂停",
+            "pauseTried": "没有可尝试的方法了，循环会暂停",
+            "pauseNoAgent": "没有其他智能体可以接手，循环会暂停",
+            "now": "下一次迭代之前：{{step}}",
+            "after_one": "再迭代 1 次之后：{{step}}",
+            "after_other": "再迭代 {{count}} 次之后：{{step}}",
+            "stalledNow": "进展已停滞：{{step}}",
+            "stalled_one": "如果下一次迭代没有改善：{{step}}",
+            "stalled_other": "如果接下来 {{count}} 次迭代没有改善：{{step}}",
+            "rotationChangesUsed": "由当前智能体继续。允许的更改已全部用完，智能体不再轮换。",
+            "rotationNoResets": "由当前智能体继续。重新开始的次数已用完，智能体不再轮换。",
+            "review": "检查通过后，评审者会审查工作。",
+            "label": "下一步"
+          },
+          "changing": {
+            "person": "{{agent}} 需要您先在它的标签页中作答，然后才能开始。",
+            "oldAgent": "正在等待上一个会话关闭。",
+            "start": "正在启动 {{agent}}"
+          },
+          "trigger": {
+            "stalled": "进展停滞",
+            "lowValue": "最近的重试没有带来改善",
+            "scheduled": "轮到了它",
+            "settings": "循环的设置被修改"
+          },
+          "ineligible": {
+            "notInstalled": "此主机上未安装",
+            "installUnknown": "Quirky 无法判断此主机上是否已安装",
+            "turnedOff": "已在设置中关闭",
+            "modelNamed": "{{agent}} 不接受 {{model}}",
+            "model": "智能体不接受此模型",
+            "effort": "模型不接受此投入程度",
+            "morePermissions": "权限多于您选择的智能体",
+            "permissionsUnknown": "Quirky 无法将其权限与您选择的智能体相比较",
+            "costUnmeasured": "无法测量其费用，而此循环设有费用上限",
+            "usageLimit": "已达到用量上限",
+            "failedToStart": "未能启动。继续循环时会再次尝试"
+          },
+          "eligible": {
+            "unconfirmed": "可以接手。{{model}} 尚未得到确认，首次启动时才能知道。",
+            "ready": "可以接手"
+          },
+          "skip": {
+            "reset": "新会话",
+            "newApproach": "新方法",
+            "rotate": "其他智能体",
+            "level": "不属于当前探索级别",
+            "alreadyTried": "已尝试过",
+            "alwaysFresh": "每次迭代本来就会开始新会话",
+            "resetLimit": "重新开始的次数已用完",
+            "allowance": "剩余迭代太少，无法看出是否有帮助"
+          },
+          "detail": {
+            "didNotStart": "新的智能体未能启动。",
+            "pauseOrStop": "有人要求暂停或停止循环。",
+            "sessionChanged": "在此期间，上一个智能体被重新启动了。",
+            "queueChanged": "队列已转到另一项。",
+            "goalChanged": "循环的目标被修改了。",
+            "settingsChanged": "循环的设置被修改了。",
+            "filesRestored": "已恢复之前某个结果的文件。",
+            "resetLimit": "重新开始的次数已用完。",
+            "oldAgentInUse": "有人正在使用上一个智能体，或者它仍在工作。",
+            "startInterrupted": "新的智能体启动期间，Quirky 停止了。可能还有一个未使用的标签页开着。",
+            "interrupted": "在替换上一个智能体之前，Quirky 停止了。",
+            "agentDidNotStop": "Quirky 无法确认上一个智能体已停止。请您取消固定或关闭它的标签页，然后继续。",
+            "loopStopped": "循环已停止。"
+          },
+          "result": {
+            "running": "进行中",
+            "blocked": "等待您处理",
+            "failed": "失败",
+            "abandoned": "已取消",
+            "skipped": "已跳过",
+            "improved": "有改善",
+            "noneYet": "尚无改善",
+            "noImprovement": "没有改善",
+            "notMeasured": "未测量"
+          },
+          "review": {
+            "clear": "没有未解决的问题",
+            "objected": "已退回",
+            "unknown": "没有可用的答复",
+            "line": "审查 {{review}}，第 {{n}} 次迭代：{{result}}",
+            "unsupported_one": "有 1 条异议未计入，因为工作中看不到依据。",
+            "unsupported_other": "有 {{count}} 条异议未计入，因为工作中看不到依据。",
+            "title": "审查"
+          },
+          "level": {
+            "keepGoing": "继续当前方法",
+            "keepGoingHint": "一次尝试一种方法。进展停滞时循环会暂停。",
+            "newApproach": "尝试新方法",
+            "newApproachHint": "进展停滞时，循环会先开始新会话，再要求换一种方法。如果都没有帮助，就会暂停。",
+            "otherAgents": "引入其他智能体",
+            "otherAgentsHint": "完成这些步骤之后，循环会把工作交给下方的下一个智能体。同一时间只有一个智能体在工作。",
+            "label": "探索级别",
+            "hint": "级别不会提高上限、跳过检查，也不会选用您没有添加的智能体。"
+          },
+          "host": {
+            "noExploration": "此主机的 Quirky 版本无法自行更换方法。请更新主机上的 Quirky。",
+            "noRotation": "此主机尚无法把工作交给其他智能体。循环会使用您选择的智能体。",
+            "noCritic": "此主机的 Quirky 版本无法运行评审者。请更新主机上的 Quirky。"
+          },
+          "problem": {
+            "needsAdaptive": "探索、其他智能体和评审者需要自适应循环。",
+            "needsNoProgress": "此级别在进展停滞时起作用。请打开“{{setting}}”。",
+            "rotationWithLevel": "请在固定轮换和进展停滞时起作用的级别之间选择一个，不能同时使用。",
+            "poolEmpty": "请至少添加一个其他智能体。",
+            "poolUnused": "这些智能体不会被用到。请选择“{{level}}”，或填写迭代多少次后更换智能体。",
+            "effortNeedsModel": "请先为 {{agent}} 选择模型，再设置投入程度。",
+            "criticGoal": "评审者审查的是已完成的工作，因此需要“完成”目标，或设有目标值的“改进”目标。",
+            "criticAgent": "{{agent}} 不能担任评审者，因为 Quirky 无法在不带工具的情况下运行它。",
+            "criticFolderDiff": "文件夹工作区没有可审查的 diff。请选择评审者要阅读的文件。",
+            "criticScreenshot": "评审者无法读取截图。",
+            "criticProtectedPaths": "Quirky 无法在文件夹工作区中检查受保护的路径，因此不能同时使用评审者。",
+            "criticNoChecks": "评审者需要阅读检查的输出，但此循环没有检查。请添加检查，或选择其他内容。",
+            "criticUnmetered": "此主机无法把评审者自身的费用计入循环的费用上限。"
+          },
+          "critic": {
+            "check": "评审者的审查",
+            "label": "独立评审者",
+            "hint": "在循环的检查通过后审查工作。它能看到要求、您在此处选择的内容和未解决的问题，看不到智能体的对话。它可以退回工作，但不能批准任何内容。",
+            "model": "{{agent}} 模型",
+            "modelPlaceholder": "选择模型",
+            "modelError": "请选择审查工作的模型。",
+            "sameModel": "此循环中有智能体使用相同的模型。评审者不带该智能体的会话启动，但可能有相同的盲点。",
+            "evidence": "评审者阅读的内容",
+            "files": "文件",
+            "filesFolderHint": "每行一个路径。文件夹没有历史记录，因此评审者只能看到您指定的文件。",
+            "filesHint": "每行一个工作区内的路径。",
+            "evidenceError": "请选择 1 到 8 项要阅读的内容，文件请用工作区内的路径指定。",
+            "rounds": "最多审查次数",
+            "roundsHint": "达到此次数后，如果评审者仍有未解决的问题，循环会暂停。",
+            "roundsError": "请输入 1 到 10 之间的整数。"
+          },
+          "pool": {
+            "position": "智能体 {{n}}",
+            "moveUp": "上移 {{name}}",
+            "remove": "移除 {{name}}",
+            "label": "此循环可以使用的其他智能体",
+            "hint": "按此顺序使用，在同一工作区内，并受循环剩余上限的约束。启动每个智能体之前，主机会检查它能否接手。",
+            "incomplete": "请在每一行选择一个智能体，或移除该行。",
+            "add": "添加智能体"
+          },
+          "rotation": {
+            "label": "更换智能体前的迭代次数",
+            "hint": "您选择的智能体和上方的智能体轮流工作。队列项在完成之前由同一个智能体负责。进展停滞时循环仍会暂停。",
+            "error": "请输入 1 到 100 之间的整数。"
+          },
+          "cap": {
+            "label": "会话、方法或智能体的最多更改次数",
+            "hint": "按整个循环计算。继续循环不会增加次数。",
+            "error": "请输入 1 到 50 之间的整数。"
+          },
+          "attemptUnknown": "未记录智能体",
+          "change": {
+            "line": "第 {{n}} 次迭代之后：{{step}}（原因：{{reason}}）",
+            "basedOn": "依据：{{attempts}}",
+            "passedOver": "未采用的选项",
+            "empty": "尚无更改",
+            "title": "更改"
+          },
+          "finding": {
+            "title": "发现的问题",
+            "dismissed": "已忽略：{{reason}}",
+            "fixed": "审查 {{n}} 认为已修复",
+            "earlierGoal": "针对之前的目标",
+            "open": "未解决",
+            "reason": "为什么这不应阻碍工作",
+            "reasonTooLong": "最多输入 {{max}} 个字符。",
+            "confirm": "忽略此问题",
+            "requirement": "要求：{{text}}",
+            "dismiss": "忽略",
+            "count_one": "评审者有 1 个未解决的问题。全部解决后循环才会完成。",
+            "count_other": "评审者有 {{count}} 个未解决的问题。全部解决后循环才会完成。"
+          },
+          "member": {
+            "title": "此循环可以使用的智能体",
+            "effort": "投入程度：{{effort}}"
+          },
+          "now": {
+            "chosen": "这是您选择的智能体",
+            "unknown": "未记录",
+            "change": "{{step}}（原因：{{reason}}）",
+            "label": "负责的智能体",
+            "notStarted": "尚未开始",
+            "since": "自第 {{n}} 次迭代起",
+            "why": "原因",
+            "used": "已用更改次数"
+          },
+          "title": "智能体",
+          "details": "更改与发现的问题",
+          "unreadable": "此版本的 Quirky 无法显示此循环的智能体设置。请在更新版本的 Quirky 中编辑。在此处保存不会更改它们。"
         }
       }
     }

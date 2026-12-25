@@ -719,10 +719,6 @@
           "finalMinutes": "分",
           "finalCost": "コスト(USD)",
           "budgetHostTooOld": "このホストの Quirky のバージョンは、上限の一部を確保できません。ホストの Quirky を更新してください。",
-          "exploration": "探索レベル",
-          "explorationReason": "まだ利用できません。各イテレーションは現在の作業を引き継ぎ、一度に 1 つの方法を試します。",
-          "agentPool": "Agent プール",
-          "agentPoolReason": "まだ利用できません。ループは常に選択した Agent を使います。",
           "recovery": "ファイルの復元またはやり直し",
           "recoveryReason": "まだ利用できません。ここで設定したループは以前の結果に戻りません。"
         },
@@ -897,6 +893,212 @@
           "outputs": "保持するファイル",
           "outputsHint": "1 行に 1 つのパス。フォルダーには履歴がないため、復元できるのはこれらだけです。",
           "outputsError": "各ファイルをワークスペース内のパスで指定してください。"
+        },
+        "agents": {
+          "model": {
+            "default": "既定のモデル",
+            "requested": "{{model}} を指定",
+            "used": "{{model}} を使用"
+          },
+          "step": {
+            "reset": "{{agent}} が新しいセッションを始めます",
+            "newApproach": "{{agent}} に別の方法を求めます",
+            "rotate": "{{agent}} が引き継ぎます",
+            "handover": "{{from}} から {{to}} に引き継ぎ"
+          },
+          "next": {
+            "pauseChangesUsed": "許可された変更をすべて使ったため、ループは一時停止します",
+            "pauseTried": "試せる方法が残っていないため、ループは一時停止します",
+            "pauseNoAgent": "引き継げる Agent がほかにないため、ループは一時停止します",
+            "now": "次のイテレーションの前: {{step}}",
+            "after_one": "あと 1 回のイテレーションの後: {{step}}",
+            "after_other": "あと {{count}} 回のイテレーションの後: {{step}}",
+            "stalledNow": "進捗が止まっています: {{step}}",
+            "stalled_one": "次のイテレーションで改善しない場合: {{step}}",
+            "stalled_other": "次の {{count}} 回のイテレーションで改善しない場合: {{step}}",
+            "rotationChangesUsed": "この Agent が続けます。許可された変更をすべて使ったため、交代はもう行われません。",
+            "rotationNoResets": "この Agent が続けます。新規やり直しが残っていないため、交代はもう行われません。",
+            "review": "チェックに合格すると、批評役が作業をレビューします。",
+            "label": "次"
+          },
+          "changing": {
+            "person": "{{agent}} を開始するには、そのタブでの回答が必要です。",
+            "oldAgent": "前のセッションが閉じるのを待っています。",
+            "start": "{{agent}} を起動中"
+          },
+          "trigger": {
+            "stalled": "進捗が止まっていた",
+            "lowValue": "直近の再試行で改善がなかった",
+            "scheduled": "交代の順番が来た",
+            "settings": "ループの設定が変更された"
+          },
+          "ineligible": {
+            "notInstalled": "このホストにインストールされていません",
+            "installUnknown": "このホストにインストールされているか、Quirky には判断できません",
+            "turnedOff": "設定でオフになっています",
+            "modelNamed": "{{agent}} は {{model}} に対応していません",
+            "model": "Agent がこのモデルに対応していません",
+            "effort": "モデルがこの労力レベルに対応していません",
+            "morePermissions": "選択した Agent より多くの権限があります",
+            "permissionsUnknown": "選択した Agent と権限を比べられません",
+            "costUnmeasured": "コストを測定できず、このループにはコスト上限があります",
+            "usageLimit": "使用上限に達しています",
+            "failedToStart": "起動できませんでした。ループを再開すると、もう一度試します"
+          },
+          "eligible": {
+            "unconfirmed": "引き継げます。{{model}} はまだ確認されておらず、最初の起動時に分かります。",
+            "ready": "引き継げます"
+          },
+          "skip": {
+            "reset": "新しいセッション",
+            "newApproach": "別の方法",
+            "rotate": "別の Agent",
+            "level": "探索レベルに含まれていません",
+            "alreadyTried": "試行済み",
+            "alwaysFresh": "すでにイテレーションごとに新しいセッションを始めています",
+            "resetLimit": "新規やり直しが残っていません",
+            "allowance": "効果を確かめるには残りのイテレーションが足りません"
+          },
+          "detail": {
+            "didNotStart": "新しい Agent が起動しませんでした。",
+            "pauseOrStop": "ループの一時停止または停止が求められました。",
+            "sessionChanged": "その間に前の Agent が再起動されました。",
+            "queueChanged": "キューが別の項目に進みました。",
+            "goalChanged": "ループの目標が変更されました。",
+            "settingsChanged": "ループの設定が変更されました。",
+            "filesRestored": "以前の結果のファイルが復元されました。",
+            "resetLimit": "新規やり直しが残っていませんでした。",
+            "oldAgentInUse": "前の Agent が使用中か、まだ作業中でした。",
+            "startInterrupted": "新しい Agent の起動中に Quirky が停止しました。未使用のタブが 1 つ開いたままかもしれません。",
+            "interrupted": "前の Agent が交代する前に Quirky が停止しました。",
+            "agentDidNotStop": "前の Agent が停止したことを Quirky が確認できませんでした。タブのピン留めを外すか閉じてから、再開してください。",
+            "loopStopped": "ループが停止されました。"
+          },
+          "result": {
+            "running": "進行中",
+            "blocked": "あなたの対応待ち",
+            "failed": "失敗",
+            "abandoned": "取りやめ",
+            "skipped": "スキップ",
+            "improved": "改善",
+            "noneYet": "まだ改善なし",
+            "noImprovement": "改善なし",
+            "notMeasured": "未測定"
+          },
+          "review": {
+            "clear": "未解決なし",
+            "objected": "差し戻し",
+            "unknown": "使える回答なし",
+            "line": "レビュー {{review}}、イテレーション {{n}}: {{result}}",
+            "unsupported_one": "作業内容で確認できないため、1 件の異議は数えていません。",
+            "unsupported_other": "作業内容で確認できないため、{{count}} 件の異議は数えていません。",
+            "title": "レビュー"
+          },
+          "level": {
+            "keepGoing": "そのまま続ける",
+            "keepGoingHint": "一度に 1 つの方法を試します。進捗が止まるとループは一時停止します。",
+            "newApproach": "別の方法を試す",
+            "newApproachHint": "進捗が止まると、ループは新しいセッションを始め、次に別の方法を求めます。どちらも効果がなければ一時停止します。",
+            "otherAgents": "他の Agent に任せる",
+            "otherAgentsHint": "これらの手順の後、ループは下のリストの次の Agent に作業を引き継ぎます。同時に作業する Agent は 1 つだけです。",
+            "label": "探索レベル",
+            "hint": "レベルによって上限が上がったり、チェックが省かれたり、追加していない Agent が選ばれたりすることはありません。"
+          },
+          "host": {
+            "noExploration": "このホストの Quirky のバージョンは、自動で方法を変えられません。ホストの Quirky を更新してください。",
+            "noRotation": "このホストは、まだ別の Agent に作業を引き継げません。ループは選択した Agent を使います。",
+            "noCritic": "このホストの Quirky のバージョンは、批評役を使えません。ホストの Quirky を更新してください。"
+          },
+          "problem": {
+            "needsAdaptive": "探索、他の Agent、批評役を使うには、アダプティブループが必要です。",
+            "needsNoProgress": "このレベルは進捗が止まったときに働きます。「{{setting}}」をオンにしてください。",
+            "rotationWithLevel": "一定間隔の交代か、進捗が止まったときに働くレベルか、どちらか一方を選んでください。",
+            "poolEmpty": "他の Agent を 1 つ以上追加してください。",
+            "poolUnused": "これらの Agent は使われません。「{{level}}」を選ぶか、何回のイテレーションで交代するかを入力してください。",
+            "effortNeedsModel": "{{agent}} の労力レベルの前に、モデルを選んでください。",
+            "criticGoal": "批評役は完了した作業をレビューするため、「完了」の目標か、目標値のある「改善」の目標が必要です。",
+            "criticAgent": "Quirky はツールなしで {{agent}} を実行できないため、批評役にはできません。",
+            "criticFolderDiff": "フォルダーのワークスペースにはレビューする差分がありません。批評役が読むファイルを選んでください。",
+            "criticScreenshot": "批評役はスクリーンショットを読めません。",
+            "criticProtectedPaths": "フォルダーのワークスペースでは保護されたパスを確認できないため、批評役と併用できません。",
+            "criticNoChecks": "批評役がチェックの出力を読む設定ですが、このループにはチェックがありません。チェックを追加するか、別のものを選んでください。",
+            "criticUnmetered": "このホストは、批評役のコストをループのコスト上限に含められません。"
+          },
+          "critic": {
+            "check": "批評役のレビュー",
+            "label": "独立した批評役",
+            "hint": "ループのチェックに合格した後に作業をレビューします。要件、ここで選んだもの、未解決の指摘だけを見て、Agent との会話は見ません。作業を差し戻せますが、承認はできません。",
+            "model": "{{agent}} のモデル",
+            "modelPlaceholder": "モデルを選択",
+            "modelError": "作業をレビューするモデルを選んでください。",
+            "sameModel": "このループの Agent も同じモデルを使います。批評役はその Agent のセッションなしで始めますが、同じ見落としをする可能性があります。",
+            "evidence": "批評役が読むもの",
+            "files": "ファイル",
+            "filesFolderHint": "1 行に 1 つのパスを入力します。フォルダーには履歴がないため、批評役が見るのは指定したファイルだけです。",
+            "filesHint": "ワークスペース内のパスを 1 行に 1 つ入力します。",
+            "evidenceError": "読むものを 1〜8 個選び、ファイルはワークスペース内のパスで指定してください。",
+            "rounds": "レビューの最大回数",
+            "roundsHint": "この回数の後も未解決の指摘があると、ループは一時停止します。",
+            "roundsError": "1〜10 の整数を入力してください。"
+          },
+          "pool": {
+            "position": "Agent {{n}}",
+            "moveUp": "{{name}} を上へ移動",
+            "remove": "{{name}} を削除",
+            "label": "このループが使える他の Agent",
+            "hint": "この順序で、同じワークスペース内で、ループの残りの上限の範囲で使われます。引き継げるかどうかは、起動前にホストが確認します。",
+            "incomplete": "各行で Agent を選ぶか、行を削除してください。",
+            "add": "Agent を追加"
+          },
+          "rotation": {
+            "label": "Agent が交代するまでのイテレーション数",
+            "hint": "選択した Agent と上の Agent が交代で作業します。キューの項目は、終わるまで同じ Agent が担当します。進捗が止まると、ループはこれまでどおり一時停止します。",
+            "error": "1〜100 の整数を入力してください。"
+          },
+          "cap": {
+            "label": "セッション、方法、Agent の変更の最大回数",
+            "hint": "ループ全体で数えます。再開しても増えません。",
+            "error": "1〜50 の整数を入力してください。"
+          },
+          "attemptUnknown": "Agent の記録なし",
+          "change": {
+            "line": "イテレーション {{n}} の後: {{step}}(理由: {{reason}})",
+            "basedOn": "根拠: {{attempts}}",
+            "passedOver": "見送った選択肢",
+            "empty": "まだ変更はありません",
+            "title": "変更"
+          },
+          "finding": {
+            "title": "指摘",
+            "dismissed": "却下: {{reason}}",
+            "fixed": "レビュー {{n}} で修正済みと判断",
+            "earlierGoal": "以前の目標についての指摘",
+            "open": "未解決",
+            "reason": "作業を止めるべきでない理由",
+            "reasonTooLong": "{{max}} 文字以内で入力してください。",
+            "confirm": "指摘を却下",
+            "requirement": "求められた内容: {{text}}",
+            "dismiss": "却下",
+            "count_one": "批評役の未解決の指摘が 1 件あります。すべて解決するまでループは完了しません。",
+            "count_other": "批評役の未解決の指摘が {{count}} 件あります。すべて解決するまでループは完了しません。"
+          },
+          "member": {
+            "title": "このループが使える Agent",
+            "effort": "労力: {{effort}}"
+          },
+          "now": {
+            "chosen": "選択した Agent です",
+            "unknown": "記録なし",
+            "change": "{{step}}(理由: {{reason}})",
+            "label": "作業中の Agent",
+            "notStarted": "未開始",
+            "since": "イテレーション {{n}} から",
+            "why": "理由",
+            "used": "使った変更"
+          },
+          "title": "Agent",
+          "details": "変更と指摘",
+          "unreadable": "このバージョンの Quirky では、このループの Agent 設定を表示できません。新しい Quirky で編集してください。ここで保存しても変わりません。"
         }
       }
     }

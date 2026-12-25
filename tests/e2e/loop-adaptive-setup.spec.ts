@@ -96,9 +96,7 @@ test('an adaptive loop is set up with the keyboard and its rail shows the goal',
 
   await test.step('settings this version can not offer say why', async () => {
     await press(dialog.getByRole('button', { name: 'Advanced' }), 'Enter')
-    for (const name of ['Exploration level', 'Agent pool', 'Restore files or start over']) {
-      await expect(dialog.getByRole('note', { name })).toBeVisible()
-    }
+    await expect(dialog.getByRole('note', { name: 'Restore files or start over' })).toBeVisible()
     await captureThemes(page, testInfo, 'loop-adaptive-setup')
   })
 

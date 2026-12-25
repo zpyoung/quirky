@@ -188,7 +188,7 @@ export function presetSummary(loop: LoopSnapshot): string {
       : loop.preset === 'queue'
         ? translate('fork.loops.rail.preset.queue', 'Work through a queue')
         : translate('fork.loops.rail.preset.untilDone', 'Until done')
-  return `${preset} · ${loop.agent}`
+  return `${preset} · ${loop.agents?.builder.agent ?? loop.agent}`
 }
 
 function iterationHeadline(loop: LoopSnapshot): string {

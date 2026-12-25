@@ -18,6 +18,13 @@ function renderFields(hostHasBudget: boolean): void {
       isFolderWorkspace={false}
       tradeoffProblem={null}
       showCost={false}
+      agentPlan={{
+        hostExplores: false,
+        hostRotates: false,
+        agentTarget: { kind: 'local' },
+        main: { agent: 'claude' },
+        problem: null
+      }}
     />
   )
 }
@@ -30,7 +37,8 @@ it('names every setting this version can not offer with its reason and no contro
   expect(notes.map((note) => note.getAttribute('aria-label'))).toEqual([
     'Keep back for the final check',
     'Exploration level',
-    'Agent pool',
+    'Other agents this loop may use',
+    'Independent critic',
     'Restore files or start over'
   ])
   for (const note of notes) {

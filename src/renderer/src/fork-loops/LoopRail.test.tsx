@@ -10,6 +10,7 @@ import {
   makeExplanation
 } from '../../../shared/fork-loops/adaptive-loop.test-fixture'
 import type { IterationDetail, LoopsApi } from '../../../shared/fork-loops/api'
+import type { LoopAgentsSummary } from '../../../shared/fork-loops/loop-agent-report'
 import type { IterationSummary, LoopSnapshot } from '../../../shared/fork-loops/loop-types'
 import { getAgentLabel } from '@/lib/agent-catalog'
 import { LoopRail } from './LoopRail'
@@ -116,6 +117,17 @@ function seed(loop: LoopSnapshot): void {
   act(() => {
     useAppStore.getState().applyLoopSnapshot(loop)
   })
+}
+
+const codexTookOver: LoopAgentsSummary = {
+  level: 'other-agents',
+  builder: { member: 'codex', agent: 'codex', model: null, isMain: false, sinceIteration: 5 },
+  changesUsed: 1,
+  maxChanges: 4,
+  changing: null,
+  next: null,
+  lastChange: null,
+  openFindings: 0
 }
 
 let previousApi: unknown
@@ -537,6 +549,18 @@ describe('LoopStatusStrip', () => {
     expect(screen.getByRole('status', { name: 'Loop status' })).toHaveTextContent(
       `Iteration 5 · ${getAgentLabel('claude')} · fresh session · 3m 00s`
     )
+  })
+
+  it('names the agent that works now, not the one the loop started with', () => {
+    seed(makeLoop({ agents: codexTookOver }))
+    render(
+      <>
+        <LoopStatusStrip paneKey={PANE_KEY} />
+        <LoopRail paneKey={PANE_KEY} />
+      </>
+    )
+    expect(screen.getByRole('status', { name: 'Loop status' })).toHaveTextContent('Codex')
+    expect(screen.getByText('Until done · codex')).toBeInTheDocument()
   })
 
   it('reads unverifiable and freezes the elapsed time while the host is unreachable', () => {
