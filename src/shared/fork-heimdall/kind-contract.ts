@@ -297,6 +297,8 @@ export type OwnerAdapter<TWorld, TAction extends KernelAction> = {
     snapshot: Snapshot<TWorld>,
     ledger?: WatcherLedger
   ): TAction
+  /** Holds owner moves on the kind's own preflight; unset where the owner may override that hold. */
+  preflightsActions?: boolean
 }
 
 export type WatcherKind<

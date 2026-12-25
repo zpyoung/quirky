@@ -233,7 +233,7 @@ async function openPanel({
       nodes.get('ws-project').listeners.get('change')()
       await vi.advanceTimersByTimeAsync(0)
     },
-    openFromNeedsYou: async (target) => {
+    openFromSlot: async (target) => {
       panelSlot.handler(target)
       await vi.advanceTimersByTimeAsync(0)
     },
@@ -381,7 +381,7 @@ describe('opening from a Needs you question', () => {
     'project:workday-group-chat': [workstream('ws-chat', 'Group chat threads')]
   }
   const target = {
-    slotId: 'workstreams-workspace',
+    slotId: 'quirky:approval',
     projectKey: 'project:workday-digest-service',
     resourceId: decisionId
   }
@@ -408,10 +408,25 @@ describe('opening from a Needs you question', () => {
     await panel.pickProject('project:workday-group-chat')
     expect(panel.selected()).toContain('Group chat threads')
 
-    await panel.openFromNeedsYou(target)
+    await panel.openFromSlot(target)
 
     expect(panel.project()).toBe('project:workday-digest-service')
     expect(panel.selected()).toContain('WRK2-11')
+  })
+
+  it('keeps what the tab shows when it is opened from a workspace menu', async () => {
+    const panel = await openPanel({ projects, activeByProject })
+    await panel.select('ws-wrk2-10')
+    expect(panel.selected()).toContain('WRK2-10')
+
+    await panel.openFromSlot({
+      slotId: 'workstreams-workspace',
+      projectKey: 'project:workday-group-chat',
+      workspaceKey: 'worktree:group-chat::/workspaces/threads'
+    })
+
+    expect(panel.project()).toBe('project:workday-digest-service')
+    expect(panel.selected()).toContain('WRK2-10')
   })
 
   it('keeps the target when the tab restores its older view afterwards', async () => {
@@ -795,6 +810,32 @@ it('refreshes task and liaison controls from the detail response', async () => {
       payload: { workstreamId: 'ws-panel', enabled: false }
     })
   )
+})
+
+it('starts the liaison once when its button is clicked again before the agent is up', async () => {
+  const panel = await openPanel({ existing: true })
+  const original = invoke.getMockImplementation()
+  const pending = Promise.withResolvers()
+  invoke.mockImplementation(async (command, input) => {
+    if (command === 'panel.action' && input.action === 'liaison.toggle') {
+      await pending.promise
+      panel.update({ liaisonEnabled: true })
+      return { ok: true }
+    }
+    return original(command, input)
+  })
+  const button = panel.button('Liaison disabled')
+  const starting = button.click()
+  const secondClick = button.click()
+  expect(panel.button('Liaison disabled').getAttribute('disabled')).toBe('')
+  pending.resolve()
+  await Promise.all([starting, secondClick])
+  expect(
+    invoke.mock.calls.filter(
+      ([command, input]) => command === 'panel.action' && input.action === 'liaison.toggle'
+    )
+  ).toHaveLength(1)
+  expect(panel.button('Liaison enabled').getAttribute('disabled')).toBeUndefined()
 })
 
 it('moves detail-recognized completion out of Active and retains its final report in Archive', async () => {

@@ -31,7 +31,6 @@ import {
 import { localRuntimeApi } from './local-runtime-call.test-fixture'
 import { clearRuntimeCompatibilityCacheForTests } from './runtime-rpc-client'
 import { callScm } from './runtime-scm-client'
-import { REBASE_FROM_BASE_RPC_TIMEOUT_MS } from '../../../shared/git-rebase-source'
 import { GIT_WRITE_RPC_TIMEOUT_MS } from '../../../shared/git-write-rpc-timeout'
 import { requestSharedControl } from '../../../shared/remote-runtime-shared-control-requests'
 import { resolveSharedControlPendingResponse } from '../../../shared/remote-runtime-shared-control-state'
@@ -345,7 +344,7 @@ describe('runtime git client', () => {
             GIT_WRITE_RPC_TIMEOUT_MS,
             GIT_WRITE_RPC_TIMEOUT_MS,
             GIT_WRITE_RPC_TIMEOUT_MS,
-            REBASE_FROM_BASE_RPC_TIMEOUT_MS
+            GIT_WRITE_RPC_TIMEOUT_MS
           ]
     )
   })
@@ -356,6 +355,10 @@ describe('runtime git client', () => {
     { name: 'pull', run: () => pullRuntimeGit(contextFor(PAIRED)) },
     { name: 'fetch', run: () => fetchRuntimeGit(contextFor(PAIRED)) },
     { name: 'fast-forward', run: () => fastForwardRuntimeGit(contextFor(PAIRED)) },
+    {
+      name: 'rebase',
+      run: () => rebaseRuntimeGitFromBase(contextFor(PAIRED), 'origin/main')
+    },
     {
       name: 'folder workspace commit',
       run: () =>

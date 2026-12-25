@@ -196,7 +196,7 @@ export class LoopService {
         store.applyQueueOp(id, { op: 'add', body })
       }
       store.updateLoop(id, { state: 'running', pauseReason: null, pauseDetail: null })
-      this.driverFor(id).start()
+      this.driverFor(id).start({ paneJustLaunched: true })
     } catch (error) {
       this.drivers.delete(id)
       if (inserted) {
@@ -230,9 +230,12 @@ export class LoopService {
       fail('loop_invalid_transition', `Loop ${loopId} is ${loop.state}, not paused`)
     }
     const patch: LoopPatch = { state: 'running', pauseReason: null, pauseDetail: null }
-    if (loop.pauseReason === 'protected-path') {
-      patch.reviewedHitsThrough =
-        this.deps.store.listIterations(loopId, { limit: 1 }).at(-1)?.n ?? loop.reviewedHitsThrough
+    const reviewed =
+      loop.pauseReason === 'protected-path'
+        ? (this.deps.store.listIterations(loopId, { limit: 1 }).at(-1) ?? null)
+        : null
+    if (reviewed) {
+      patch.reviewedHitsThrough = reviewed.n
     }
     if (opts.addIterations) {
       const base = Math.max(loop.config.caps.maxIterations ?? 0, loop.iterationsCompleted)
@@ -242,7 +245,7 @@ export class LoopService {
       }
     }
     this.deps.store.updateLoop(loopId, patch)
-    this.driverFor(loopId).resume()
+    this.driverFor(loopId).resume(reviewed)
     return this.publish(loopId)
   }
 

@@ -4,6 +4,7 @@ import type {
   BotAssignmentEvidenceKind
 } from '../../shared/bots/bot-assignment-types'
 import type { BotAssignmentRow, BotAssignmentStore } from './bot-assignment-store'
+import { isSameCommit } from './bot-commit-identity'
 
 /** Blockers that only describe progress; none of them stops a completion. */
 const PROGRESS_ONLY: ReadonlySet<BotAssignmentBlocker> = new Set([
@@ -24,13 +25,14 @@ function judged(
   const matching = evidence.filter(
     (entry) => entry.kind === kind && (from === undefined || entry.fromAssignmentId === from)
   )
-  const current = matching.filter(
-    (entry) => entry.state === 'valid' && headSha !== null && entry.commitSha === headSha
-  )
+  const atHead = ({ commitSha }: BotAssignmentEvidence): boolean =>
+    headSha !== null && commitSha !== null && isSameCommit(commitSha, headSha)
+  const current = matching.filter((entry) => entry.state === 'valid' && atHead(entry))
   return {
     pass: current.some((entry) => entry.verdict === 'pass'),
     fail: current.some((entry) => entry.verdict === 'fail'),
-    stale: matching.some((entry) => entry.state === 'stale')
+    // a verdict replaced at the head itself was not judged at an older commit
+    stale: matching.some((entry) => entry.state === 'stale' && !atHead(entry))
   }
 }
 

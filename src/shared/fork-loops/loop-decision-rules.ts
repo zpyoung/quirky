@@ -6,12 +6,13 @@ import type {
   IterationRecord,
   LoopConfig,
   LoopRuntimeState,
+  ParsedMarker,
   PauseReason,
   WaitReason
 } from './loop-types'
 
 const MS_PER_MINUTE = 60_000
-const LIMIT_RESET_GRACE_MS = 60_000
+export const LIMIT_RESET_GRACE_MS = 60_000
 
 export type LoopQueueItemView = {
   id: string
@@ -136,17 +137,25 @@ export function capPause(
   return null
 }
 
+/** The agent's own statement that its task is unfinished: what blocks it, else what it asks. */
+export function unfinishedTaskMarker(
+  latest: Pick<IterationEvidence, 'markers'>
+): ParsedMarker | undefined {
+  return (
+    latest.markers.find((marker) => marker.kind === 'blocked') ??
+    latest.markers.find((marker) => marker.kind === 'decide')
+  )
+}
+
 /** Pauses for what the iteration touched or asked for, before any result of it is judged. */
 export function requestPause(latest: IterationEvidence): LoopAction | null {
   if (latest.protectedPathHits.length > 0) {
     return pause('protected-path', latest.protectedPathHits.join(', '))
   }
-  const blocked = latest.markers.find((marker) => marker.kind === 'blocked')
-  if (blocked) {
-    return pause('agent-blocked', blocked.text)
-  }
-  const decide = latest.markers.find((marker) => marker.kind === 'decide')
-  return decide ? pause('agent-decide', decide.text) : null
+  const marker = unfinishedTaskMarker(latest)
+  return marker
+    ? pause(marker.kind === 'blocked' ? 'agent-blocked' : 'agent-decide', marker.text)
+    : null
 }
 
 export function usageLimitAction(

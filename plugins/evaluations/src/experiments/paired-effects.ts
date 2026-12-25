@@ -27,7 +27,9 @@ import {
   type PlannedMetric
 } from './experiment-plan'
 import { trialDrift } from './runtime-drift'
-import type { TrialEvidence } from './trial-result'
+import { armUsage } from './trial-budget'
+import type { TrialLedger } from './trial-ledger'
+import type { TrialEvidence, TrialUsage } from './trial-result'
 import { buildTrialSchedule } from './trial-schedule'
 
 type CaseEffect = {
@@ -318,25 +320,17 @@ function metricEffect(
   }
 }
 
-function armTotals(sides: readonly Side[]): ArmTotals {
+function armTotals({ costMicros, costQuality }: TrialUsage, sides: readonly Side[]): ArmTotals {
   const evidence = sides.flatMap((side) => side.evidence ?? [])
   const isDelivered = evidence.length === sides.length
-  const isComplete =
-    isDelivered && evidence.every(({ usage }) => isCompleteQuality(usage.costQuality))
-  const costs = evidence.map(({ usage }) => usage.costMicros)
-  const knownCostMicros = costs.reduce<number>((sum, cost) => sum + (cost ?? 0), 0)
   // a trial that was never sent took no time and no help
   const sent = evidence.filter(({ usage, result }) => result !== null || usage.elapsedMs !== 0)
   const total = (values: readonly (number | null)[]): number | null =>
     isDelivered ? sumOrNull(values) : null
   return {
-    costMicros: isComplete ? sumOrNull(costs) : null,
-    costQuality: !isComplete
-      ? 'partial'
-      : evidence.some(({ usage }) => usage.costQuality === 'estimated')
-        ? 'estimated'
-        : 'reported',
-    knownCostMicros,
+    costMicros: isCompleteQuality(costQuality) ? costMicros : null,
+    costQuality,
+    knownCostMicros: costMicros ?? 0,
     elapsedMs: total(evidence.map(({ usage }) => usage.elapsedMs)),
     interventionMs: total(sent.map(({ result }) => result?.interventionMs ?? null)),
     repairs: total(sent.map(({ result }) => result?.repairs ?? null))
@@ -349,6 +343,7 @@ function armTotals(sides: readonly Side[]): ArmTotals {
  */
 export function pairedEffects(
   frozen: FrozenPlan,
+  { budget }: Pick<TrialLedger, 'budget'>,
   evidence: readonly TrialEvidence[],
   armId: string
 ): PairedReport {
@@ -387,8 +382,8 @@ export function pairedEffects(
       ])
     ),
     totals: {
-      baseline: armTotals(sidesOf('baseline')),
-      candidate: armTotals(sidesOf('candidate'))
+      baseline: armTotals(armUsage(plan, budget, plan.baseline.armId), sidesOf('baseline')),
+      candidate: armTotals(armUsage(plan, budget, armId), sidesOf('candidate'))
     }
   }
 }

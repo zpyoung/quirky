@@ -148,10 +148,14 @@ export function registerSessionTabIpcBridge(unsubs: (() => void)[]): void {
 
   unsubs.push(
     window.api.ui.onMoveSessionTab((move) => {
-      const { tabId, targetGroupId } = move
+      const { targetGroupId } = move
+      const tabId = resolveWindowTabIdForHostTab(move.worktreeId, move.tabId)
       // Main moves the tab first, as for a tab-bar drag. A reorder names a whole
       // order, so it goes the reorder path below, which records it as main's moves.
-      if (move.kind !== 'reorder' && dropTabThroughLayoutOwner(move.worktreeId, tabDropOf(move))) {
+      if (
+        move.kind !== 'reorder' &&
+        dropTabThroughLayoutOwner(move.worktreeId, tabDropOf({ ...move, tabId }))
+      ) {
         return
       }
       const store = useAppStore.getState()
@@ -159,7 +163,7 @@ export function registerSessionTabIpcBridge(unsubs: (() => void)[]): void {
         store.reorderUnifiedTabs(
           targetGroupId,
           move.tabOrder.map((id) => resolveWindowTabIdForHostTab(move.worktreeId, id)),
-          { projectedMoveTabId: resolveWindowTabIdForHostTab(move.worktreeId, tabId) }
+          { projectedMoveTabId: tabId }
         )
         return
       }

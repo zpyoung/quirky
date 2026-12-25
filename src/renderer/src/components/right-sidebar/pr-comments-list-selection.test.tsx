@@ -4,6 +4,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 import { act, StrictMode, Suspense, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { fireEvent } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 
@@ -74,7 +75,9 @@ import {
   seedPRCommentsListSelectionForTests,
   type PRCommentsListSelectionClearRequest
 } from './pr-comments-list-selection'
+import { checksPanelAsyncResultKey } from './checks-panel-async-result-key'
 import { PRCommentsList } from './checks-panel/comments-list'
+import type { PRCommentsListProps } from './checks-panel/use-comments-list-state'
 
 let container: HTMLDivElement
 let root: Root
@@ -112,12 +115,15 @@ function renderList(props: {
   strictMode?: boolean
   onResolveSelectedCommentsWithAI?: (groups: PRCommentGroup[]) => void
   clearRequest?: PRCommentsListSelectionClearRequest | null
+  commentsLoading?: boolean
+  onAddComment?: PRCommentsListProps['onAddComment']
 }): void {
   const list = (
     <TooltipProvider>
       <PRCommentsList
         comments={props.comments}
-        commentsLoading={false}
+        commentsLoading={props.commentsLoading ?? false}
+        onAddComment={props.onAddComment}
         selectionContextKey={props.contextKey ?? 'review:42'}
         selectionClearRequest={props.clearRequest}
         onResolveSelectedCommentsWithAI={props.onResolveSelectedCommentsWithAI ?? vi.fn()}
@@ -602,5 +608,60 @@ describe('PRCommentsList comment ordering', () => {
     selectDisplayMode('Timeline')
 
     expect(renderedGroupOrder(threadLabels)).toEqual(['Quiet thread.', 'Replied thread.'])
+  })
+})
+
+describe('PRCommentsList new comment draft', () => {
+  const contextKey = (prNumber: number, headSha: string): string =>
+    checksPanelAsyncResultKey(
+      'cache',
+      'main',
+      prNumber,
+      { owner: 'acme', repo: 'widgets' },
+      headSha
+    )
+  const onAddComment = async (): Promise<{ ok: true }> => ({ ok: true })
+
+  function draftField(): HTMLTextAreaElement {
+    const textarea = container.querySelector('textarea')
+    if (!textarea) {
+      throw new Error('comment composer not rendered')
+    }
+    return textarea
+  }
+
+  function startDraft(text: string): void {
+    clickButton('Start conversation')
+    fireEvent.change(draftField(), { target: { value: text } })
+    expect(draftField().value).toBe(text)
+  }
+
+  it('survives a head push that reloads an empty list and brings the first comment', () => {
+    renderList({ comments: [], contextKey: contextKey(42, 'head-1'), onAddComment })
+    startDraft('Half-typed')
+
+    renderList({
+      comments: [],
+      commentsLoading: true,
+      contextKey: contextKey(42, 'head-2'),
+      onAddComment
+    })
+    expect(draftField().value).toBe('Half-typed')
+
+    renderList({
+      comments: [comment({ body: 'Bot summary.' })],
+      contextKey: contextKey(42, 'head-2'),
+      onAddComment
+    })
+    expect(container.textContent).toContain('Bot summary.')
+    expect(draftField().value).toBe('Half-typed')
+  })
+
+  it('does not carry over to another review', () => {
+    renderList({ comments: [], contextKey: contextKey(42, 'head-1'), onAddComment })
+    startDraft('Meant for PR 42')
+
+    renderList({ comments: [], contextKey: contextKey(43, 'head-1'), onAddComment })
+    expect(draftField().value).toBe('')
   })
 })

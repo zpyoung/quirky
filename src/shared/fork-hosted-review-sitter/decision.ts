@@ -3,6 +3,7 @@ import type { WatcherLedger } from '../fork-heimdall/ledger-types'
 import type { Deviation } from '../fork-heimdall/owner/deviation'
 import type { Freshness } from '../fork-heimdall/snapshot'
 import {
+  getCompletedConflictPreparationForCommit,
   getCompletedFixPreparationForCommit,
   getCompletedHostedReviewAttempt,
   getFixPublicationDisposition,
@@ -224,21 +225,22 @@ function desiredFixAction(
   const disposition = preparedAttempt
     ? 'completed'
     : getHostedReviewAttemptDisposition(ledger, preparation)
+  if (
+    (disposition === 'unresolved' || disposition === 'retryable-failure') &&
+    hasInFlightHostedReviewAttemptMatching(
+      ledger,
+      (action) =>
+        action.kind === 'prepare-fix' &&
+        action.headSha === review.headSha &&
+        action.checkKey === group.checkKey
+    )
+  ) {
+    return declined('owner-retry-in-flight')
+  }
   if (disposition === 'unseen' || disposition === 'retryable-failure') {
     return { action: preparation }
   }
   if (disposition === 'unresolved') {
-    if (
-      hasInFlightHostedReviewAttemptMatching(
-        ledger,
-        (action) =>
-          action.kind === 'prepare-fix' &&
-          action.headSha === review.headSha &&
-          action.checkKey === group.checkKey
-      )
-    ) {
-      return declined('owner-retry-in-flight')
-    }
     return deviated(
       workerUnverifiableDeviation(
         getHostedReviewAttemptDispatchId(ledger, preparation),
@@ -281,20 +283,27 @@ function desiredConflictAction(
   preparedCommit: HostedReviewPreparedCommit | null
 ): PhaseOutcome {
   const preparation = buildPrepareConflictAction(review)
-  const disposition = getHostedReviewAttemptDisposition(ledger, preparation)
+  const preparedAttempt = getCompletedConflictPreparationForCommit(
+    ledger,
+    preparation,
+    preparedCommit
+  )
+  const disposition = preparedAttempt
+    ? 'completed'
+    : getHostedReviewAttemptDisposition(ledger, preparation)
+  if (
+    (disposition === 'unresolved' || disposition === 'retryable-failure') &&
+    hasInFlightHostedReviewAttemptMatching(
+      ledger,
+      (action) => action.kind === 'prepare-conflict-resolution' && action.headSha === review.headSha
+    )
+  ) {
+    return declined('owner-retry-in-flight')
+  }
   if (disposition === 'unseen' || disposition === 'retryable-failure') {
     return { action: preparation }
   }
   if (disposition === 'unresolved') {
-    if (
-      hasInFlightHostedReviewAttemptMatching(
-        ledger,
-        (action) =>
-          action.kind === 'prepare-conflict-resolution' && action.headSha === review.headSha
-      )
-    ) {
-      return declined('owner-retry-in-flight')
-    }
     return deviated(
       workerUnverifiableDeviation(
         getHostedReviewAttemptDispatchId(ledger, preparation),
@@ -306,7 +315,7 @@ function desiredConflictAction(
     return declined('conflict-resolution-already-attempted', disposition)
   }
 
-  const completed = getCompletedHostedReviewAttempt(ledger, preparation)
+  const completed = preparedAttempt ?? getCompletedHostedReviewAttempt(ledger, preparation)
   if (!completed) {
     return declined('conflict-resolution-already-attempted', disposition)
   }

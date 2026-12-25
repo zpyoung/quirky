@@ -4,242 +4,23 @@ import {
   LoopSnapshotSchema,
   type CheckOutcome,
   type LoopConfig,
-  type LoopCreateInput,
-  type LoopSnapshot,
-  type TreeSnapshot
+  type LoopCreateInput
 } from '../../shared/fork-loops/loop-types'
-import type { PtyLivenessVerdict } from '../../shared/pty-liveness-verdict'
-import type { RuntimeTerminalCreate } from '../../shared/runtime-terminal-contracts'
-import { LoopDatabase, type LoopInsert } from './loop-database'
-import type { IterationSettlement, ObserveIterationArgs } from './iteration-observer'
-import type { LoopEvidenceTools, LoopTargets } from './loop-driver'
-import { LoopService, type LoopServiceDeps, type LoopServiceRuntime } from './loop-service'
-import { LoopStore } from './loop-store'
+import { LoopService, type LoopServiceRuntime } from './loop-service'
+import {
+  closeHarnessDatabases,
+  codeOf,
+  COMPOSER,
+  CONFIG,
+  createHarness,
+  deferred,
+  INPUT,
+  PASS,
+  scriptReadiness,
+  TRUST_DIALOG
+} from './loop-service.test-support'
 
-const CONFIG: LoopConfig = {
-  promptSource: { kind: 'repeat', body: 'fix the failing tests' },
-  pacing: { kind: 'on-idle' },
-  sessionPolicy: 'continue',
-  done: { check: { command: 'pnpm test', timeoutSeconds: 60, runWhen: 'every-iteration' } },
-  caps: {},
-  noProgress: false,
-  checkpointCommits: false,
-  askBeforeNext: false,
-  resumeAtLimitReset: false
-}
-
-const PASS: CheckOutcome = {
-  ran: true,
-  pass: true,
-  exitCode: 0,
-  timedOut: false,
-  stdoutTail: 'ok',
-  stderrTail: '',
-  durationMs: 1
-}
-
-const INPUT: LoopCreateInput = {
-  worktreeId: 'wt-1',
-  name: 'Fix tests',
-  agent: 'claude',
-  preset: 'until-done',
-  config: CONFIG
-}
-
-const databases: LoopDatabase[] = []
-
-afterEach(() => {
-  for (const database of databases.splice(0)) {
-    database.close()
-  }
-})
-
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((done) => {
-    resolve = done
-  })
-  return { promise, resolve }
-}
-
-type Options = {
-  runtime?: 'full' | 'partial'
-  evaluatorAvailable?: boolean
-  hold?: boolean
-  unverifiableFirst?: boolean
-  workspace?: Partial<LoopTargets['workspace']>
-}
-
-function createHarness(options: Options = {}) {
-  const database = new LoopDatabase(':memory:')
-  databases.push(database)
-  const connection = vi.spyOn(database, 'connection')
-  const state = { clock: 5_000_000, launches: 0 }
-  const store = new LoopStore(database, () => state.clock)
-  const panes = new Map<string, { handle: string; ptyId: string }>()
-  const prompts: { handle: string; prompt: string }[] = []
-  const gate = deferred<IterationSettlement>()
-
-  const runtime = {
-    launchAgentTerminal: vi.fn(async (): Promise<RuntimeTerminalCreate> => {
-      state.launches += 1
-      const id = state.launches
-      panes.set(`tab-${id}:leaf-${id}`, { handle: `term-${id}`, ptyId: `pty-${id}` })
-      return {
-        handle: `term-${id}`,
-        tabId: `tab-${id}`,
-        paneKey: `tab-${id}:leaf-${id}`,
-        ptyId: `pty-${id}`,
-        worktreeId: 'wt-1',
-        title: 'Fix tests'
-      }
-    }),
-    closeTerminalTab: vi.fn(async (handle: string) => ({
-      handle,
-      tabId: 'tab',
-      closeMode: 'tab' as const,
-      ptyKilled: true
-    })),
-    focusTerminal: vi.fn(async (handle: string) => ({
-      handle,
-      tabId: 'tab-0',
-      worktreeId: 'wt-1'
-    })),
-    sendTerminalAgentPrompt: vi.fn(async (handle: string, prompt: string) => {
-      prompts.push({ handle, prompt })
-      return {}
-    }),
-    getTerminalHandleForPaneKey: (paneKey: string) => panes.get(paneKey)?.handle ?? null,
-    getTerminalPtyIdForHandle: (handle: string) =>
-      [...panes.values()].find((pane) => pane.handle === handle)?.ptyId ?? null,
-    getPtyLivenessVerdict: vi.fn((ptyId: string): PtyLivenessVerdict => ({
-      status: 'live',
-      ptyIds: [ptyId]
-    }))
-  } satisfies LoopServiceRuntime
-
-  const tools = {
-    snapshotTree: vi.fn(async (): Promise<TreeSnapshot | null> => null),
-    diffTrees: vi.fn(async () => ({ added: 0, removed: 0, files: [] })),
-    runCheck: vi.fn(async () => PASS),
-    evaluate: vi.fn(async () => ({ verdict: 'met' as const, reason: 'ok' })),
-    readUsage: vi.fn(async () => null),
-    readUsageLimit: vi.fn(() => null)
-  } satisfies LoopEvidenceTools
-
-  const targets: LoopTargets = {
-    executionHostId: 'local',
-    check: { type: 'local', cwd: '/work' },
-    workspace: {
-      kind: 'git',
-      workspacePath: '/work',
-      fs: {
-        readFile: async () => ({ content: '', isBinary: false }),
-        writeFile: async () => undefined,
-        createDir: async () => undefined,
-        deletePath: async () => undefined,
-        stat: async () => {
-          throw new Error('missing')
-        }
-      },
-      runGit: async () => ({ stdout: '.git/info/exclude', stderr: '' }),
-      ...options.workspace
-    }
-  }
-
-  let observeCalls = 0
-  const observeIteration = vi.fn((args: ObserveIterationArgs): Promise<IterationSettlement> => {
-    state.clock += 1000
-    if (options.unverifiableFirst && observeCalls === 0) {
-      observeCalls += 1
-      return Promise.resolve({ kind: 'unverifiable' })
-    }
-    if (!options.hold) {
-      return Promise.resolve({ kind: 'settled', settledAt: state.clock })
-    }
-    return new Promise((resolve) => {
-      void gate.promise.then(resolve)
-      args.signal.addEventListener('abort', () => resolve({ kind: 'aborted' }))
-    })
-  })
-
-  const notifications: string[] = []
-  const closeDatabase = vi.fn(() => database.close())
-  const deps: LoopServiceDeps = {
-    store,
-    runtime: options.runtime === 'partial' ? {} : runtime,
-    driverDeps: {
-      observer: { observeIteration },
-      inputAttribution: { noteLoopWrite: vi.fn(), userIdleFor: () => true },
-      tools,
-      targets: async () => targets,
-      now: () => state.clock,
-      sleep: async (ms) => {
-        state.clock += ms
-      },
-      pollMs: 10
-    },
-    notify: (_loop, event) => notifications.push(event),
-    closeDatabase,
-    isEvaluatorAvailable: () => options.evaluatorAvailable ?? true,
-    now: () => state.clock,
-    newId: (() => {
-      let n = 0
-      return () => `00000000-0000-4000-8000-00000000000${(n += 1)}`
-    })()
-  }
-  const service = new LoopService(deps)
-  const snapshots: LoopSnapshot[] = []
-  service.onChange((snapshot) => snapshots.push(snapshot))
-
-  const seed = (insert: Partial<LoopInsert> = {}) =>
-    store.insertLoop({
-      id: 'loop-seed',
-      worktreeId: 'wt-1',
-      workspaceKind: 'git',
-      executionHostId: 'local',
-      name: 'Seed',
-      slug: 'seed-1',
-      agent: 'claude',
-      preset: 'until-done',
-      config: CONFIG,
-      state: 'paused',
-      pauseReason: 'user',
-      tabId: 'tab-0',
-      paneKey: 'tab-0:leaf-0',
-      ptyId: 'pty-0',
-      ...insert
-    })
-
-  return {
-    service,
-    deps,
-    store,
-    runtime,
-    tools,
-    state,
-    panes,
-    prompts,
-    snapshots,
-    gate,
-    observeIteration,
-    notifications,
-    closeDatabase,
-    connection,
-    seed,
-    addPane: (paneKey: string, handle: string, ptyId: string) =>
-      panes.set(paneKey, { handle, ptyId })
-  }
-}
-
-async function codeOf(promise: Promise<unknown>): Promise<unknown> {
-  try {
-    await promise
-  } catch (error) {
-    return error instanceof Error && 'code' in error ? error.code : undefined
-  }
-  return undefined
-}
+afterEach(closeHarnessDatabases)
 
 describe('LoopService.create', () => {
   it('launches the agent in the worktree, persists the pane, and publishes once with warnings', async () => {
@@ -523,6 +304,11 @@ describe('LoopService.start reconcile', () => {
   it('reruns the interrupted iteration in the existing pane when it is still live', async () => {
     const h = createHarness()
     h.addPane('tab-0:leaf-0', 'term-0', 'pty-0')
+    const runtime: LoopServiceRuntime = h.runtime
+    // a long-running agent owes no launch readiness, so a wait for it must not cost the pane
+    runtime.waitForTerminal = async () => {
+      throw new Error('never became ready')
+    }
     h.seed({ state: 'running', pauseReason: undefined })
     h.store.insertIteration('loop-seed', { n: 1, attempt: 0, promptSent: 'p', startedAt: 1 })
     h.service.start()
@@ -764,11 +550,58 @@ describe('LoopService adaptive objectives', () => {
     h.store.updateIteration('loop-seed', 1, 0, {
       endedAt: 2,
       endReason: 'settled',
+      treeAfter: 'same',
       protectedPathHits: ['.env']
     })
     await h.service.resume('loop-seed')
     await vi.waitFor(() => expect(h.store.getLoop('loop-seed')?.state).toBe('completed'))
     expect(h.prompts).toEqual([])
+  })
+
+  it('judges a folder iteration only once a person resumes past its unverified paths', async () => {
+    const h = createHarness({ workspace: { kind: 'folder', runGit: null } })
+    const guarded: LoopConfig = { ...config, protectedPaths: ['.env'] }
+    const { id } = await h.service.create({ ...INPUT, config: guarded })
+    const pausedFor = (reason: string) =>
+      vi.waitFor(() => expect(h.store.getLoop(id)?.pauseReason).toBe(reason))
+    await pausedFor('protected-path')
+    expect(h.tools.evaluate).not.toHaveBeenCalled()
+
+    // any other pause says nothing about what the folder holds now
+    h.store.updateLoop(id, { pauseReason: 'user', reviewedHitsThrough: 1 })
+    await h.service.resume(id)
+    await pausedFor('protected-path')
+    expect(h.tools.evaluate).not.toHaveBeenCalled()
+    expect(h.prompts).toHaveLength(2)
+
+    await h.service.resume(id)
+    await vi.waitFor(() => expect(h.store.getLoop(id)?.state).toBe('completed'))
+    expect(h.tools.evaluate).toHaveBeenCalledTimes(1)
+    expect(h.prompts).toHaveLength(2)
+  })
+
+  it('judges a reviewed iteration once, then waits for the agent reopened meanwhile', async () => {
+    const h = createHarness({ workspace: { kind: 'folder', runGit: null } })
+    h.tools.evaluate.mockResolvedValue({ verdict: 'not-met', reason: 'no comments yet' })
+    const guarded: LoopConfig = { ...config, protectedPaths: ['.env'] }
+    const { id } = await h.service.create({ ...INPUT, config: guarded })
+    const paused = () =>
+      vi.waitFor(() => expect(h.store.getLoop(id)?.pauseReason).toBe('protected-path'))
+    await paused()
+
+    h.panes.clear()
+    const polls = scriptReadiness(h, [TRUST_DIALOG, COMPOSER])
+    await h.service.openTab(id)
+    await h.service.resume(id)
+    await paused()
+
+    expect(h.tools.evaluate).toHaveBeenCalledTimes(1)
+    expect(polls).toEqual([
+      ['running', 1],
+      ['needs-you', 1]
+    ])
+    expect(h.prompts.map((sent) => sent.handle)).toEqual(['term-1', 'term-2'])
+    expect(h.runtime.launchAgentTerminal).toHaveBeenCalledTimes(2)
   })
 })
 
@@ -997,6 +830,8 @@ describe('LoopService.shutdown', () => {
   })
 
   it.each([
+    ['the agent starts', 'quit'],
+    ['the agent starts', 'stop now'],
     ['the prompt is held back', 'quit'],
     ['the prompt is held back', 'stop now'],
     ['the agent works', 'quit'],
@@ -1022,6 +857,14 @@ describe('LoopService.shutdown', () => {
           end()
           return { kind: 'aborted' }
         })
+      } else if (moment === 'the agent starts') {
+        scriptReadiness(h, [
+          TRUST_DIALOG,
+          () => {
+            end()
+            return TRUST_DIALOG
+          }
+        ])
       } else {
         const refuse = new Error('agent_prompt_blocked')
         h.runtime.sendTerminalAgentPrompt

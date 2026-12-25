@@ -6,6 +6,7 @@ import {
   tokenSchema,
   type DecisionReason
 } from '../evidence/evidence-records'
+import { trialLimitsSchema } from './experiment-plan'
 import type { TrialResult } from './trial-result'
 import type { PlannedTrial } from './trial-schedule'
 
@@ -20,6 +21,7 @@ export const trialSendSchema = z.strictObject({
     ordinal: z.number().int().nonnegative()
   }),
   planDigest: sha256Schema,
+  limits: trialLimitsSchema,
   /** The launcher refuses to start after this. */
   expiresAt: epochMsSchema
 })
@@ -54,6 +56,8 @@ export type TrialProgress =
 
 /** A thrown error or a lost answer says nothing about what happened. */
 export type TrialLauncher = {
+  /** True only when no trial can pass the cost or time in its `limits`, even while nobody looks. */
+  readonly enforcesLimits: boolean
   /** One operation ID starts at most one run: a repeat gets the first saved answer. */
   start(send: TrialSend): Promise<LaunchReply>
   /** `missing` doesn't prove that nothing will start: the request may still be on its way. */
@@ -64,6 +68,9 @@ export type TrialLauncher = {
 }
 
 export type TrialScorer = {
-  /** Independent of the worker. Null while it isn't ready. */
+  /**
+   * Independent of the worker. Null while it isn't ready. A trial that the launcher ended at a limit
+   * is a `timeout`. An answer can be lost or come late, so a repeat for the same trial must be safe.
+   */
   score(trial: PlannedTrial, reference: string): Promise<TrialResult | null>
 }

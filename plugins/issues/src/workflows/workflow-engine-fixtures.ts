@@ -263,6 +263,10 @@ export class FakeReview implements ReviewProbe {
     return this.byUrlResults.get(prUrl) ?? { state: 'none' }
   }
 
+  async defaultBase(): Promise<string | null> {
+    return null
+  }
+
   async containedInBase(): Promise<'yes' | 'no' | 'unknown'> {
     return this.contained
   }

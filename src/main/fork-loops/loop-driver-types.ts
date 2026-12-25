@@ -15,6 +15,7 @@ import type {
   RuntimeTerminalWait
 } from '../../shared/runtime-terminal-contracts'
 import type { TuiAgent } from '../../shared/tui-agent'
+import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import type { TerminalInputStatusRow } from '../runtime/runtime-hook-agent-row-selection'
 import type { AgentRelaunchRuntime } from './agent-session-relaunch'
 import type { InputAttribution } from './input-attribution'
@@ -76,6 +77,8 @@ export type LoopDriverRuntime = AgentRelaunchRuntime & {
       launchReadiness?: boolean
     }
   ): Promise<RuntimeTerminalWait>
+  waitForFreshWorkerComposer?: QuirkyRuntimeService['waitForFreshWorkerComposer']
+  readLaunchedAgentForeground?: QuirkyRuntimeService['readLaunchedAgentForeground']
   getTerminalHandleForPaneKey?(paneKey: string): string | null
   getTerminalPtyIdForHandle?(handle: string): string | null
   resolveTerminalPane?(paneKey: string): RuntimeTerminalResolvePane

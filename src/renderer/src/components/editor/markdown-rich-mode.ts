@@ -4,7 +4,7 @@ import {
   getRichMarkdownPassthroughOutput,
   getRichMarkdownRoundTripOutput
 } from './markdown-round-trip'
-import { extractFrontMatter } from './markdown-frontmatter'
+import { extractFrontMatter } from '../../../../shared/markdown-frontmatter'
 import { canRenderMarkdownAtSize } from './markdown-rich-size-limit'
 import { translate } from '@/i18n/i18n'
 import { encodeRawMarkdownHtmlForRichEditor } from './raw-markdown-html'

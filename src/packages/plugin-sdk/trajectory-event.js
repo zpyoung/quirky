@@ -1,13 +1,11 @@
 import { CHECK_STATUSES } from './check-results.js'
+import { DIGEST, TOKEN, matches, nullable, record } from './wire-values.js'
 
 export const TRAJECTORY_VERSION = 1
 export const TRAJECTORY_RECOVERY_VERSION = 1
 export const TRAJECTORY_BATCH_LIMIT = 256
 export const TRAJECTORY_REFERENCE_LIMIT = 16
 
-const DIGEST = /^[0-9a-f]{64}$/
-// No whitespace or slash, so a prompt, command or path can't travel as an identifier.
-const TOKEN = /^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/
 const MODEL = /^[A-Za-z0-9][A-Za-z0-9:._/@[\]-]{0,127}$/
 const REASON = /^[a-z][a-z0-9_]{0,63}$/
 const CURRENCY = /^[A-Z]{3}$/
@@ -16,27 +14,13 @@ const MICROS = /^-?\d{1,31}$/
 const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/
 const LINKED_ORIGINS = ['fork', 'reset', 'retry', 'child']
 
-const text = (pattern) => (value) => typeof value === 'string' && pattern.test(value)
+const text = (pattern) => (value) => matches(value, pattern)
 const oneOf = (values) => (value) => values.includes(value)
-const nullable = (valid) => (value) => value === null || valid(value)
 const known = (valid) => (value) => isTrajectoryUnknown(value) || valid(value)
+// spread, because `every` skips a hole, which canonical JSON can't encode
 const list = (valid) => (value) =>
-  Array.isArray(value) && value.length <= TRAJECTORY_REFERENCE_LIMIT && value.every(valid)
+  Array.isArray(value) && value.length <= TRAJECTORY_REFERENCE_LIMIT && [...value].every(valid)
 const integer = (minimum) => (value) => Number.isSafeInteger(value) && value >= minimum
-
-function record(required, optional = {}) {
-  const names = Object.keys(required)
-  return (value) =>
-    typeof value === 'object' &&
-    value !== null &&
-    !Array.isArray(value) &&
-    names.every((name) => Object.hasOwn(value, name) && required[name](value[name])) &&
-    Object.keys(value).every(
-      (name) =>
-        Object.hasOwn(required, name) ||
-        (Object.hasOwn(optional, name) && optional[name](value[name]))
-    )
-}
 
 const isUnknownRecord = record({ unknown: text(REASON) })
 

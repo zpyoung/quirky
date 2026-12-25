@@ -54,6 +54,8 @@ selected host. Only the local desktop can delete project data. Providers own app
   The new document receives the value only for the same version, host, source,
   project, panel and grant. Validate the value in `restore`. Always support
   a cold start, including on older clients, phones and host reconnects.
+  `panelMessages(catalogs, tag)` returns the panel's `language` and a `t(key, values)` that fills
+  `{name}` slots and falls back to English. Key the catalogs by message ID or by the English text.
 - `@quirky/plugin-sdk/test` exports `preparePlugin(plugin, commands, events)`.
   The returned function invokes a registered handler with a test context.
   Use `.emit(event, context, payload)` for events. Run a real host test for permission,
@@ -144,6 +146,11 @@ Use a stable `resourceId` unique within the project and slot. Read `slotId`, `pr
 and `resourceId` in `onPanelSlot`, including when the panel is already open. Only return
 items for projects in the caller's grants. A title and ID can each contain up to 256
 characters. Descriptions (512) and badges (32) are optional. Keep each field on one line.
+
+When a workspace menu, badge or status action opens the panel, `onPanelSlot` receives
+`workspaceKey` instead: the `folder:<id>` or `worktree:<id>` the action was used on.
+`resourceId` is only ever one of your own IDs. Older hosts never send `workspaceKey`, so
+treat it as optional.
 
 To open the resource from an existing row, include `workspaceKey` (`folder:<id>` or
 `worktree:<id>`) and its `hostId` (defaults to `local`). Worktrees must belong to the
@@ -594,7 +601,10 @@ repository belongs to the project before the read and again before delivery.
 
 Call `ctx.repositoryReviews.inspect({ projectKey, repoId, kind: 'head', branch })`
 for a local branch head. Use `kind: 'contains'` with a full commit ID and `baseRef`
-to check ancestry against the locally available base. The worker cannot fetch
+to check ancestry against the locally available base. Use `kind: 'default-base'`
+for the full `baseRef` that new worktrees start from: the project's configured base,
+or else the repository's default branch. Older hosts reject this kind, so treat an
+error as unknown. The worker cannot fetch
 refs, supply a path or evaluate arbitrary Git revisions. Missing or inaccessible
 data may yield `unknown`. Remote repositories only support hosted review reads.
 
@@ -737,6 +747,11 @@ stopped, keyed by stable `sampleId` and `revision` for idempotent deduplication.
 `ctx.agentUsage.session({ projectKey, sessionId })` reads all samples for a single
 session with explicit `complete`, `partial` or `unavailable` coverage.
 
+Usage calls name a session by a digest, not by the `sessionId` that `sessions@1` returns. In samples
+and in `session()`, `sessionId` is the lowercase hex SHA-256 of
+`JSON.stringify([projectKey, sessionId])`, where the inner `sessionId` is the one `sessions@1`
+returned. The derivation is part of `agentUsage@1`, so match your own sessions with it.
+
 ### Generic workspaces, sessions, execution leases and owner approvals
 
 An API 2 worker can also declare the following project-scoped contracts alongside
@@ -765,6 +780,11 @@ An API 2 worker can also declare the following project-scoped contracts alongsid
   is re-attached without a second alert, and it can't be answered until you do. A cursor
   from before a restart reads from the start, and only the newest 500 resolutions per
   plugin are kept.
+  When the owner goes to an item's source from Needs you on the same desktop, the host
+  opens your plugin's first `main` panel and calls `onPanelSlot` with
+  `slotId: 'quirky:approval'`, the approval's `projectKey` and its `correlationId` as
+  `resourceId`. Show what asked, or ignore the call to stay on the default view. No
+  manifest slot can use this ID. Older hosts never send it.
 
 ## Shared attempt history
 
@@ -925,6 +945,8 @@ one row for each, in the same order. The first standing that fits applies:
 
 - IDs, units, basis values and reasons are tokens: letters, digits, `:`, `.`, `_` and `-`, up to 128
   characters. A unit such as `%` or `ms/op` makes the comparison unreadable.
+- Each row's `reasons` are `{ code, subject }`, such as `constraint_failed` and the constraint's ID.
+  The types list every code. `subject` is `null` when the reason is about the whole candidate.
 - A `value` of `null` is unknown, never zero. Record a partial cost as
   `{ low: cost, high: null }`: it can lose on cost and can't win on it.
 - Without `uncertainty`, a value is compared as an exact point. If you repeated a measurement and
@@ -947,7 +969,8 @@ approval.
 
 `comparisonBasisKey(basis)` groups candidates that may be compared. It is `null` when a basis value is
 unrecorded. `@quirky/plugin-sdk/objective-comparison-fixtures` exports data-only comparison and
-selection cases. Run them in each consumer.
+selection cases. Run them in each consumer. The Evaluations plugin
+checks its experiment plans and verdicts with this comparison, but nothing in the app starts one yet.
 
 ## Shared budget reservations
 
@@ -1007,6 +1030,17 @@ repeated `dispatch` answers `not-reserved`, so nothing is sent twice.
 sequences with their expected outcomes. Run them in each owner, through its own storage. Loops has
 the rules that decide whether an attempt is worth funding in
 `src/shared/fork-loops/loop-budget-allocation.ts`, but doesn't store or enforce a budget yet.
+
+Mercury keeps its own reservations and ledger, in `src/main/mercury/mercury-spend-reservation.ts` and
+`mercury-spend-ledger.ts`. They stay the only record of spend on Mercury profiles. An owner that uses
+this contract must not record that spend a second time.
+
+## Canonical JSON
+
+`@quirky/plugin-sdk/canonical-json` exports `canonicalJson(value)`. It writes JSON with sorted keys, so
+equal values give the same text and the same digest. It throws `canonical_json_unsupported_value` on
+anything JSON would drop or change, such as `undefined`, `NaN` or a `Date`. Like the check results, it
+is bundled into your plugin and needs no contract, grant or minimum host.
 
 ## Agent trajectories
 
@@ -1076,6 +1110,8 @@ A `TrajectoryConsumer` takes up to 256 values per `accept` and returns one recei
 | `rejected`   | `malformed_event`, or `revision_conflict` when one revision arrives with two contents. The first is kept.           |
 | `dropped`    | `batch_limit`: send it again in another batch. `capacity`: the consumer is full and still takes revisions it holds. |
 
+`trajectoryFact(event)` returns the content that `duplicate` compares, as text.
+
 `coverage()` counts what was not kept and lists missing sequences. A lost tail doesn't show there.
 
 A `TrajectoryHistoryReader` is optional. Without one, everything before you subscribed is unknown.
@@ -1097,6 +1133,8 @@ same events give the same graph in any delivery order.
 - `replays` are recorded results that were handed back. They never replace the original's parent,
   outcome or charge. A usage event whose `charge` is `replayed` is one even without readable recovery
   fields. A replay whose original isn't held leaves the gap `missing_original`. Count an inference as billed only when its `charge` is `new`.
+  A usage event is one request. Never send a session's running total as one, or its cost is counted
+  again each time it grows. Report that cost as unknown.
 - `operations` has one entry per `recovery.operation`, with the calls that executed it and its
   replays. Count one effect per entry.
 - `signals` lists distinct signal IDs, so a repeated wake counts once.

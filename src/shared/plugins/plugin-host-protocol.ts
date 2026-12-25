@@ -12,6 +12,9 @@ import { PLUGIN_CAPABILITY_KINDS } from './plugin-capabilities'
  * the child runs third-party code — nothing it sends is trusted structurally.
  */
 
+/** Workers must cut log and error text to this, or the host drops the whole message. */
+export const PLUGIN_WORKER_TEXT_LIMIT = 8192
+
 const preparation = z.strictObject({
   activationId: z.string().uuid(),
   workflows: z.array(pluginCommandIdSchema).max(8).optional(),
@@ -121,7 +124,7 @@ export const pluginWorkerCommandResultSchema = z.object({
   // Why: value crosses a fork() IPC boundary, so it is structured-clone data
   // by construction; zod treats it as opaque and callers re-validate shape.
   value: z.unknown().optional(),
-  error: z.string().max(8192).optional()
+  error: z.string().max(PLUGIN_WORKER_TEXT_LIMIT).optional()
 })
 
 export const pluginWorkerEventAckSchema = z.object({
@@ -143,12 +146,12 @@ export const pluginWorkerHostCallSchema = z.object({
 export const pluginWorkerLogSchema = z.object({
   type: z.literal('log'),
   level: z.enum(['info', 'warn', 'error']),
-  message: z.string().max(8192)
+  message: z.string().max(PLUGIN_WORKER_TEXT_LIMIT)
 })
 
 export const pluginWorkerFatalSchema = z.object({
   type: z.literal('fatal'),
-  error: z.string().max(8192)
+  error: z.string().max(PLUGIN_WORKER_TEXT_LIMIT)
 })
 
 export const pluginWorkerChildMessageSchema = z.discriminatedUnion('type', [

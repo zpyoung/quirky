@@ -38,6 +38,8 @@ const hangs = <T>(): Promise<T> => new Promise(() => {})
 
 /** Runs trials on a clock that only the test moves. Every result is simulated. */
 export class ScriptedTrials implements TrialLauncher, TrialScorer {
+  /** Declared, though a script can break it. */
+  readonly enforcesLimits = true
   now = 1_000_000
   isScorerReady = true
   /** Stops are accepted, but the agent stays. */

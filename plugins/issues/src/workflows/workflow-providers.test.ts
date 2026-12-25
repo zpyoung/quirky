@@ -254,9 +254,13 @@ it('hands an approved bug to one bot outside the transaction, then reconciles in
   expect(launches).toBe(1)
 })
 
-it.each(['new_workstream', 'feed_workstream'] as const)(
-  'binds %s recovery to the approved attempt and resource with Pipelines disabled',
-  async (action) => {
+it.each([
+  ['new_workstream', 'main'],
+  ['new_workstream', null],
+  ['feed_workstream', null]
+] as const)(
+  'binds %s recovery, with default branch %s, to the approved attempt and resource',
+  async (action, baseRef) => {
     const h = workflowHarness({ bind: false })
     installExchange(h.store.connection())
     const feed = action === 'feed_workstream'
@@ -297,7 +301,7 @@ it.each(['new_workstream', 'feed_workstream'] as const)(
                   available: true,
                   result: {
                     workstreams: [{ id: 'ws-tests', name: 'Tests', archived: false }],
-                    repos: [{ id: 'repo-quirky', label: 'quirky', baseRef: 'main' }],
+                    repos: [{ id: 'repo-quirky', label: 'quirky', baseRef }],
                     agent: 'claude',
                     model: null,
                     branchPrefix: 'quirky'
@@ -347,7 +351,7 @@ it.each(['new_workstream', 'feed_workstream'] as const)(
         }
       })
     )
-    const issue = await h.fileIssue('Check autosave', { priority: 'urgent' })
+    const issue = await h.fileIssue('Check autosave '.padEnd(300, 'x'), { priority: 'urgent' })
     await h.settle()
     const run = h.onlyRun()
     await h.approve(run.id)
@@ -368,7 +372,12 @@ it.each(['new_workstream', 'feed_workstream'] as const)(
       expect(h.detail(run.id).steps[0].state).toBe('reconciling')
     }
     expect(resumes).toHaveLength(0)
-    lookup = { state: 'incomplete', attempt: 1, resource }
+    lookup = {
+      state: 'incomplete',
+      attempt: 1,
+      resource,
+      status: { state: 'running', attention: null }
+    }
     await h.engine.tick()
     expect(h.detail(run.id).steps[0].state).toBe('reconciling')
     expect((await h.service.get({ id: issue.id })).issue.linkedWork).toEqual([])
@@ -380,8 +389,21 @@ it.each(['new_workstream', 'feed_workstream'] as const)(
       origin: { stepKey: `${run.id}/fix`, attempt: 1 },
       operationId: expect.stringMatching(/^[a-f0-9]{64}$/)
     })
+    // Installed Workstreams releases reject nulls, unknown keys and longer titles.
+    const plan = feed
+      ? { action, workstreamId: 'ws-tests' }
+      : {
+          action,
+          orchestratorAgent: 'claude',
+          repoId: 'repo-quirky',
+          ...(baseRef ? { baseRef } : {})
+        }
+    expect(launches[0].plan).toEqual(plan)
+    expect(launches[0].intent).toEqual({ title: `${issue.id} ${issue.title}`.slice(0, 180) })
+    expect(launches[0]).not.toHaveProperty('definition')
     expect(resumes).toHaveLength(2)
     for (const resume of resumes) {
+      expect(resume.plan).toEqual(plan)
       expect(resume).toMatchObject({
         operationId: launches[0].operationId,
         origin: launches[0].origin,

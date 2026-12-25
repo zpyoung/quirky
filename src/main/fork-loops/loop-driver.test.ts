@@ -403,6 +403,45 @@ describe('LoopDriver steer notes and queue', () => {
     expect(h.row().state).toBe('completed')
     expect(h.store.listQueue('loop-1').every((item) => item.state === 'done')).toBe(true)
   })
+
+  it.each([
+    {
+      marker: 'LOOP_DECIDE: A or B?',
+      reason: 'agent-decide',
+      queue: ['first task', 'second task']
+    },
+    { marker: 'LOOP_BLOCKED: no API key', reason: 'agent-blocked', queue: ['first task'] }
+  ])(
+    'sends an item again with the answer after "$marker" with $queue.length queued',
+    async ({ marker, reason, queue }) => {
+      const h = createHarness({
+        config: { promptSource: { kind: 'queue', repeatQueue: false }, done: {} },
+        loop: { preset: 'queue' },
+        queue
+      })
+      h.steps.push(() => ({
+        kind: 'settled',
+        settledAt: h.state.clock,
+        lastAssistantMessage: marker
+      }))
+
+      await h.run()
+
+      expect(h.row()).toMatchObject({ state: 'paused', pauseReason: reason })
+      expect(h.store.listQueue('loop-1')[0]?.state).toBe('pending')
+
+      h.store.addSteerNote('loop-1', 'here is the answer')
+      h.store.updateLoop('loop-1', { state: 'running', pauseReason: null, pauseDetail: null })
+      h.driver.resume()
+      await h.driver.whenIdle()
+
+      const resent = h.prompts.slice(1).map(({ prompt }) => prompt)
+      expect(resent.map((prompt) => /(first|second) task/.exec(prompt)?.[0])).toEqual(queue)
+      expect(resent[0]).toContain('here is the answer')
+      expect(h.row().state).toBe('completed')
+      expect(h.store.listQueue('loop-1').every((item) => item.state === 'done')).toBe(true)
+    }
+  )
 })
 
 describe('LoopDriver queue claim', () => {
@@ -729,6 +768,15 @@ describe('LoopDriver checkpoint commits', () => {
     await h.run()
 
     expect(h.gitCalls).toEqual([
+      [
+        'status',
+        '--porcelain',
+        '-z',
+        '--no-renames',
+        '--untracked-files=all',
+        '--',
+        ':(top,literal)src/app.ts'
+      ],
       ['add', '-A', '--', ':(top,literal)src/app.ts'],
       ['commit', '--only', '-m', 'loop(Fix tests): iteration 1', '--', ':(top,literal)src/app.ts'],
       ['rev-parse', 'HEAD']

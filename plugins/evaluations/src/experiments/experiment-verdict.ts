@@ -1,22 +1,28 @@
-import { compareCandidates } from '@quirky/plugin-sdk/objective-comparison'
+import {
+  compareCandidates,
+  type ComparisonReasonCode
+} from '@quirky/plugin-sdk/objective-comparison'
 import { canonicalDigest } from '../evidence/canonical-digest'
-import { comparisonReason } from '../evidence/comparison-reasons'
 import {
   toComparisonCandidate,
   type ArmResult,
   type EvaluationVerdict
 } from '../evidence/evaluation-verdict'
 import {
-  comparisonBasis,
   configurationDigest,
   decisionReason,
   isSameActor,
-  toSdkMetric,
   type Actor,
   type DecisionReason
 } from '../evidence/evidence-records'
 import { toMeasurement } from '../evidence/mean-interval'
-import type { ExperimentArm, ExperimentPlan, FrozenPlan, PlannedMetric } from './experiment-plan'
+import {
+  planComparison,
+  type ExperimentArm,
+  type ExperimentPlan,
+  type FrozenPlan,
+  type PlannedMetric
+} from './experiment-plan'
 import { pairedEffects, type PairedReport } from './paired-effects'
 import { runtimeDrift } from './runtime-drift'
 import { trialEvidence, type TrialLedger } from './trial-ledger'
@@ -104,6 +110,12 @@ function armResult(
   }
 }
 
+/** Any other code leaves the result open. */
+const FAILURES: ReadonlySet<string> = new Set<ComparisonReasonCode>([
+  'constraint_failed',
+  'limit_failed'
+])
+
 type SdkFindings = { failed: DecisionReason[]; unknown: DecisionReason[] }
 
 /** Mandatory constraints and limits are judged by the shared comparison, before any effect. */
@@ -113,29 +125,18 @@ function comparisonFindings(
   constraints: readonly ConstraintFinding[],
   sourceId: string
 ): SdkFindings {
-  const { plan, digest } = frozen
-  const report = compareCandidates(
-    {
-      version: 1,
-      id: plan.experimentId,
-      revision: digest,
-      basis: comparisonBasis(plan.basis),
-      constraints: plan.constraints,
-      metrics: plan.metrics
-        .filter(({ role }) => role !== 'observed')
-        .map(({ definition }) => toSdkMetric(definition)),
-      uncertainty: 'supported-only'
-    },
-    [toComparisonCandidate(verdict, 'candidate', null)]
-  )
-  const texts = report.status === 'compared' ? report.rows[0].reasons : [report.reason]
+  const report = compareCandidates(planComparison(frozen.plan, frozen.digest), [
+    toComparisonCandidate(verdict, 'candidate', null)
+  ])
+  const found =
+    report.status === 'compared' ? report.rows[0].reasons : [{ code: report.reason, subject: null }]
   const evidenceOf = new Map(constraints.map(({ row, evidenceIds }) => [row.id, evidenceIds]))
-  const reasons = texts.map((text) => {
-    const { code, subject } = comparisonReason(text)
-    const linked = code.startsWith('constraint_') ? evidenceOf.get(subject ?? '') : undefined
+  const reasons = found.map(({ code, subject }) => {
+    const isConstraint = code === 'constraint_failed' || code === 'constraint_unknown'
+    const linked = isConstraint ? evidenceOf.get(subject ?? '') : undefined
     return decisionReason(code, subject, linked ?? [sourceId])
   })
-  const isFailure = ({ code }: DecisionReason): boolean => code.endsWith('_failed')
+  const isFailure = ({ code }: DecisionReason): boolean => FAILURES.has(code)
   return {
     failed: reasons.filter(isFailure),
     unknown: reasons.filter((reason) => !isFailure(reason))
@@ -228,7 +229,7 @@ function decideArm(
   const ofArm = (armId: string): TrialEvidence[] => all.filter(({ trial }) => trial.armId === armId)
   const own = ofArm(arm.armId)
   const evidence = [...ofArm(plan.baseline.armId), ...own]
-  const report = pairedEffects(frozen, all, arm.armId)
+  const report = pairedEffects(frozen, ledger, all, arm.armId)
   const { source } = report
   const constraints = assessConstraints(plan, ledger, own)
   const baselineConstraints = assessConstraints(plan, ledger, ofArm(plan.baseline.armId))

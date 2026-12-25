@@ -1,10 +1,20 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { ExecuteContext, PreflightContext } from '../../shared/fork-heimdall/kind-contract'
+import { gateAction } from '../../shared/fork-heimdall/gate'
+import type {
+  DispatchResult,
+  ExecuteContext,
+  PreflightContext
+} from '../../shared/fork-heimdall/kind-contract'
 import type { LiveSnapshot, Snapshot } from '../../shared/fork-heimdall/snapshot'
-import type { AttemptEntry, WatcherLedger } from '../../shared/fork-heimdall/ledger-types'
+import type {
+  AttemptEntry,
+  LedgerEntry,
+  WatcherLedger
+} from '../../shared/fork-heimdall/ledger-types'
 import {
   buildMergeAction,
   hostedReviewAttemptFingerprint,
+  hostedReviewContentIdentity,
   actionWritesWorktree,
   type HostedReviewSitterAction,
   type HostedReviewSitterContention,
@@ -17,7 +27,18 @@ import type { HostedReviewSitterGitExecution } from './provider'
 import { resolveHostedReviewSitterOutcome } from './service-action-executor'
 import type { HostedReviewWorkerDispatch } from './agent-preparation'
 import { createHostedReviewKind, registerHostedReviewKind, type HostedReviewKind } from './kind'
+import {
+  WatcherRunnerActions,
+  type WatcherRunnerActionDependencies
+} from '../fork-heimdall/runner-actions'
 import type { WatcherRunner } from '../fork-heimdall/runner-state'
+import { WatcherLedgerLifecycle } from '../fork-heimdall/ledger-lifecycle'
+import { harness } from '../fork-heimdall/kernel-service-test-harness'
+import { gateRunnerAction } from '../fork-heimdall/runner-gating'
+import {
+  buildRunner,
+  memoryLedgerStore
+} from '../fork-heimdall/owner/deviation-routing-test-harness'
 import { WatcherRunnerStopLifecycle } from '../fork-heimdall/runner-stop-lifecycle'
 import type { WatcherRunnerStatusLifecycle } from '../fork-heimdall/runner-status'
 
@@ -70,12 +91,12 @@ const snapshot: Snapshot<HostedReviewWorld> = {
   world: { review, definition, preparedCommit: null }
 }
 
-function fakeStore(): Store {
+function fakeStore(defaultTuiAgent: 'claude' | null = 'claude'): Store {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial test double of Store; only the members this suite reaches are stubbed.
   return {
     getRepo: () => ({ id: 'repo-1' }),
     getSettings: () => ({
-      defaultTuiAgent: 'claude',
+      defaultTuiAgent,
       disabledTuiAgents: [],
       sourceControlAi: undefined,
       commitMessageAi: undefined
@@ -629,4 +650,331 @@ describe('hosted review kind', () => {
       }
     }
   })
+})
+
+describe('hosted review preparation that never asked for a worker', () => {
+  const preparation = {
+    kind: 'prepare-fix',
+    capability: 'fixChecks',
+    visibility: 'local',
+    contentIdentity: snapshot.contentIdentity,
+    evidenceKey: 'prepare:test',
+    headSha: review.headSha,
+    reviewUrl: definition.reviewUrl,
+    checkKey: 'test',
+    checkIds: ['check-1'],
+    observationIds: ['observation-1'],
+    failureSignature: 'failure:test',
+    evidence: 'same-shard-multi-node'
+  } as const satisfies HostedReviewSitterAction
+
+  it('settles as not landed without an agent and leaves later external actions free', async () => {
+    const entries: LedgerEntry[] = []
+    const ledger: WatcherLedger = { watcherId: 'watcher-1', entries }
+    let nextId = 0
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this path fails before a worker request, so orchestration and dispatchLifecycle are never reached.
+    const dependencies = {
+      ledgerStore: {
+        read: () => ledger,
+        append: (_watcherId: string, entry: LedgerEntry) => entries.push(entry)
+      },
+      budgetClock: {
+        open: () => ({ watcherId: 'watcher-1', intervalId: 'interval-1' }),
+        close: vi.fn(),
+        current: () => null
+      },
+      now: () => 100,
+      createId: () => `id-${(nextId += 1)}`
+    } as unknown as WatcherRunnerActionDependencies
+    const capabilities = { fixChecks: 'on', merge: 'on' } as const
+    const budget = { wallClockActiveMs: null, turns: null }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial test double of WatcherRunner; holds every member execute reads.
+    const runner = {
+      kind: createHostedReviewKind(runtime, fakeStore(null)),
+      enrollment: { watcherId: 'watcher-1', enabled: true, paused: false, capabilities, budget },
+      stopped: false,
+      suspended: false,
+      controlPending: null,
+      leaseGuard: {
+        epoch: 1,
+        holder: 'test-holder',
+        assertHeld: async () => undefined,
+        renewLoop: () => ({ dispose: () => undefined })
+      }
+    } as unknown as WatcherRunner
+
+    await expect(
+      new WatcherRunnerActions(dependencies).execute(runner, snapshot, preparation)
+    ).resolves.toEqual({ refused: 'No enabled TUI agent is configured for fixChecks.' })
+    expect(entries.at(-1)).toMatchObject({
+      kind: 'attempt',
+      state: 'settled',
+      effect: 'not-landed',
+      reason: 'No enabled TUI agent is configured for fixChecks.'
+    })
+
+    const laterReview = { ...review, headSha: 'd'.repeat(40) }
+    const merge = buildMergeAction(laterReview, definition)
+    if (!merge) {
+      throw new Error('Expected merge action')
+    }
+    const laterSnapshot: Snapshot<HostedReviewWorld> = {
+      ...snapshot,
+      contentIdentity: hostedReviewContentIdentity(laterReview),
+      world: { ...snapshot.world, review: laterReview }
+    }
+    expect(
+      gateAction(merge, laterSnapshot, { enabled: true, capabilities, budget }, ledger)
+    ).toEqual({ verdict: 'allow' })
+  })
+
+  it.each([
+    ['never requested a worker', {}, 'not-landed'],
+    [
+      'may have requested a worker',
+      { dispatch: { spec: 'Fix the check.', dispatchKind: 'child' } },
+      'indeterminate'
+    ]
+  ] as const)('recovers an unresolved preparation that %s', async (_name, recorded, effect) => {
+    const attempt: AttemptEntry = {
+      eventId: 'attempt-settled',
+      watcherId: 'watcher-1',
+      atMs: 1,
+      origin: 'owner',
+      class: 'fact',
+      kind: 'attempt',
+      attemptId: 'attempt-1',
+      fingerprint: hostedReviewAttemptFingerprint(preparation),
+      action: preparation,
+      state: 'settled',
+      effect: 'indeterminate',
+      ...recorded
+    }
+
+    await expect(
+      resolveHostedReviewSitterOutcome(attempt, { ...snapshot, freshness: 'live' })
+    ).resolves.toBe(effect)
+  })
+})
+
+const failedCheck = {
+  checkKey: 'test',
+  name: 'test',
+  required: true,
+  headSha: review.headSha,
+  state: 'failed',
+  failureSignature: 'failure:test',
+  shardKey: 'shard-1'
+} as const
+
+const failedPreparations = [
+  {
+    rung: 'prepare-fix',
+    publishKind: 'publish-fix',
+    failing: {
+      ...review,
+      checks: [
+        { ...failedCheck, checkId: 'node-20', observationId: 'node-20:1', runtimeKey: 'node-20' },
+        { ...failedCheck, checkId: 'node-22', observationId: 'node-22:1', runtimeKey: 'node-22' }
+      ]
+    }
+  },
+  {
+    rung: 'prepare-conflict-resolution',
+    publishKind: 'publish-conflict-resolution',
+    failing: { ...review, conflicts: 'present' }
+  }
+] as const
+
+/** Runs the kind's own preparation through the real runner, then settles its worker as failed. */
+async function failPreparation(scenario: (typeof failedPreparations)[number]) {
+  const kind = createHostedReviewKind(runtime, fakeStore())
+  const live: LiveSnapshot<HostedReviewWorld> = {
+    ...snapshot,
+    freshness: 'live',
+    world: { ...snapshot.world, review: scenario.failing }
+  }
+  const ledgerStore = {
+    ...memoryLedgerStore(),
+    appendTickTrace: () => undefined,
+    readTickTraces: () => [],
+    releaseTickTracePin: () => undefined,
+    readTerminalSummary: () => null
+  }
+  let events = 0
+  const createId = () => `event-${++events}`
+  const now = () => 100
+  const budgetClock = {
+    open: (watcherId: string) => ({ watcherId, intervalId: 'interval' }),
+    close: () => undefined,
+    current: () => null,
+    checkpoint: () => undefined,
+    recoverOnStart: () => false,
+    owned: () => null
+  }
+  let dispatches = 0
+  const dispatchWorker = vi.fn(async (): Promise<DispatchResult> => ({
+    status: 'dispatched',
+    dispatchId: `dispatch-${++dispatches}`
+  }))
+  const { orchestration } = await harness()
+  orchestration.dispatchWorker = dispatchWorker
+  const lifecycle = new WatcherLedgerLifecycle({
+    ledgerStore,
+    budgetClock,
+    adapter: orchestration,
+    now,
+    createId
+  })
+  const actions = new WatcherRunnerActions({
+    ledgerStore,
+    budgetClock,
+    orchestration,
+    dispatchLifecycle: lifecycle,
+    now,
+    createId
+  })
+  const runner = buildRunner({
+    paused: false,
+    capabilities: { fixChecks: 'on', resolveConflicts: 'on', 'owner-intervention': 'on' }
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: erases the kind's world and action types exactly as the kernel registry does.
+  runner.kind = kind as WatcherRunner['kind']
+  runner.leaseGuard = {
+    epoch: 1,
+    holder: 'test-holder',
+    assertHeld: async () => undefined,
+    renewLoop: () => ({ dispose: () => undefined })
+  }
+  const readLedger = () => ledgerStore.read('watcher-1')
+  const settle = (dispatchId: string, outcome: 'succeeded' | 'failed') =>
+    lifecycle.settleWorker({
+      watcherId: 'watcher-1',
+      dispatchId,
+      effect: outcome === 'succeeded' ? 'landed' : 'indeterminate',
+      result: 'Worker report.',
+      reason: outcome
+    })
+
+  const preparation = kind.decide(live, readLedger()).action
+  if (preparation?.kind !== scenario.rung) {
+    throw new Error(`Expected ${scenario.rung}`)
+  }
+  await actions.execute(runner, live, preparation)
+  settle('dispatch-1', 'failed')
+
+  const retryBecause = (rationale: string) =>
+    kind.owner!.actionForIntervention({ kind: 'retry-rung', rung: scenario.rung, rationale }, live)
+  const retry = retryBecause('The worker hit a transient failure.')
+  const executeRetry = (action = retry) =>
+    actions.execute(runner, live, { ...action, capability: 'owner-intervention' })
+  return {
+    kind,
+    live,
+    actions,
+    runner,
+    dispatchWorker,
+    readLedger,
+    settle,
+    retry,
+    retryBecause,
+    executeRetry
+  }
+}
+
+describe('owner retry of a failed hosted review preparation', () => {
+  it.each(failedPreparations)(
+    'starts a second $rung worker and publishes its commit',
+    async (scenario) => {
+      const world = await failPreparation(scenario)
+      const { kind, runner, readLedger } = world
+
+      await expect(world.executeRetry()).resolves.toBe(true)
+      expect(world.dispatchWorker).toHaveBeenCalledTimes(2)
+      world.settle('dispatch-2', 'succeeded')
+
+      const preparedCommitSha = 'c'.repeat(40)
+      const prepared: LiveSnapshot<HostedReviewWorld> = {
+        ...world.live,
+        world: {
+          ...world.live.world,
+          preparedCommit: {
+            sourceHeadSha: review.headSha,
+            preparedCommitSha,
+            preparationAttemptFingerprint: hostedReviewAttemptFingerprint(world.retry)
+          }
+        }
+      }
+      await world.actions.recoverAttempts(runner, prepared, readLedger())
+
+      const publication = kind.decide(prepared, readLedger()).action
+      expect(publication).toMatchObject({ kind: scenario.publishKind, preparedCommitSha })
+      expect(gateRunnerAction(runner, publication!, prepared, readLedger())).toEqual({
+        verdict: 'allow'
+      })
+    }
+  )
+
+  it('refuses an identical retry, which would only replay the failed dispatch', async () => {
+    const world = await failPreparation(failedPreparations[0])
+    await world.executeRetry()
+    world.settle('dispatch-2', 'failed')
+
+    await expect(world.executeRetry()).resolves.toEqual({
+      refused: 'capability-invalid: unresolved-attempt'
+    })
+    expect(world.dispatchWorker).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(failedPreparations)(
+    'dispatches a $rung retry after an earlier retry that never started',
+    async (scenario) => {
+      const world = await failPreparation(scenario)
+      const leaseLost = Object.assign(new Error('Lease lost.'), { name: 'LeaseLostError' })
+      world.runner.leaseGuard = {
+        epoch: 1,
+        holder: 'test-holder',
+        assertHeld: vi
+          .fn(async () => undefined)
+          .mockResolvedValueOnce(undefined)
+          .mockRejectedValueOnce(leaseLost),
+        renewLoop: () => ({ dispose: () => undefined })
+      }
+      await expect(world.executeRetry()).rejects.toBe(leaseLost)
+      expect(world.dispatchWorker).toHaveBeenCalledTimes(1)
+
+      await world.actions.recoverAttempts(world.runner, world.live, world.readLedger())
+      await expect(world.executeRetry(world.retryBecause('Try once more.'))).resolves.toBe(true)
+      expect(world.dispatchWorker).toHaveBeenCalledTimes(2)
+    }
+  )
+
+  it.each(failedPreparations)(
+    'refuses another $rung retry while an earlier one may still be running',
+    async (scenario) => {
+      const world = await failPreparation(scenario)
+      world.dispatchWorker.mockResolvedValueOnce({
+        status: 'indeterminate',
+        requestId: 'request-2'
+      })
+      await world.executeRetry()
+
+      const otherCommit: LiveSnapshot<HostedReviewWorld> = {
+        ...world.live,
+        world: {
+          ...world.live.world,
+          preparedCommit: {
+            sourceHeadSha: review.headSha,
+            preparedCommitSha: 'c'.repeat(40),
+            preparationAttemptFingerprint: 'another-attempt'
+          }
+        }
+      }
+      await world.actions.recoverAttempts(world.runner, otherCommit, world.readLedger())
+      await expect(world.executeRetry(world.retryBecause('Try once more.'))).resolves.toEqual({
+        refused: 'capability-invalid: unresolved-attempt'
+      })
+      expect(world.dispatchWorker).toHaveBeenCalledTimes(2)
+    }
+  )
 })

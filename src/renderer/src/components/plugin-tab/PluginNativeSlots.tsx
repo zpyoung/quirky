@@ -5,6 +5,7 @@ import type { PluginSlot } from '../../../../shared/plugins/plugin-manifest'
 import type { PluginHostListEntry } from '../../../../preload/api-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+import { isWorkspaceKey } from '../../../../shared/workspace-scope'
 import { useAppStore } from '@/store'
 import { usePluginPanelsStore } from '@/store/plugin-panels'
 import { hasPluginGroupMember, localProjectKey } from '@/lib/plugin-project-menu'
@@ -125,7 +126,7 @@ function NativeSlots({
                   slotId: slot.id,
                   projectKey: approvedKey,
                   groupId: context.groupId,
-                  resourceId: workspace ?? undefined
+                  workspaceKey: workspace && isWorkspaceKey(workspace) ? workspace : undefined
                 }
               : undefined
           )

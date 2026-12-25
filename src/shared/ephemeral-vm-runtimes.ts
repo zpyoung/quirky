@@ -52,6 +52,8 @@ export const EphemeralVmRuntimeRecordSchema = z.object({
    * pack is updated, disabled, or removed later. */
   recipe: EphemeralVmRuntimeRecipeSchema.optional(),
   repoId: z.string().min(1).optional(),
+  /** Recipe working directory once the source repo row is gone. */
+  sourceRepoPath: z.string().min(1).optional(),
   projectId: z.string().min(1).optional(),
   workspaceId: z.string().min(1).optional(),
   workspaceName: z.string().min(1).optional(),

@@ -23,9 +23,13 @@ export declare function invoke(id: string, input?: unknown): Promise<unknown>
 
 export declare function onPanelSlot(
   handler: (target: {
+    /** A slot from your manifest, or `quirky:approval` for one of your owner approvals. */
     slotId: string
     projectKey?: string
     groupId?: string
+    /** The workspace the slot was opened on. Older hosts never send it. */
+    workspaceKey?: `folder:${string}` | `worktree:${string}`
+    /** An id your plugin chose, such as a sidebar item's or an approval's `correlationId`. Never a workspace. */
     resourceId?: string
   }) => void
 ): () => void
@@ -49,3 +53,18 @@ export declare function registerView(
   capture: () => unknown,
   restore: (value: unknown) => void | Promise<void>
 ): void
+
+/**
+ * Text for the reader's language, from one catalog per language. Catalogs are keyed by message ID or
+ * by the English text itself, which needs no `en` catalog. A missing message falls back to English,
+ * then to its key.
+ */
+export declare function panelMessages(
+  catalogs: Record<string, Record<string, string>>,
+  tag: string
+): {
+  /** The catalog in use, or `en`. Set it as the document's `lang`. */
+  language: string
+  /** Fills each `{name}` slot from `values`. */
+  t: (key: string, values?: Record<string, string | number>) => string
+}

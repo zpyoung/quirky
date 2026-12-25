@@ -84,12 +84,12 @@ export async function reportRunMilestone(
 export async function finalizeTerminalRun(
   scope: WorkstreamsScopePort,
   run: PipelineRunRecord,
-  outcome: 'finished' | 'stopped' | 'worktree-removed',
   runs: PipelineRunStore
 ): Promise<void> {
   if (!run.lease) {
     return
   }
+  const outcome = run.oneOff?.outcome ?? (run.status === 'completed' ? 'finished' : 'stopped')
   await reportRunMilestone(
     scope,
     run,
@@ -321,7 +321,7 @@ export async function commitGateEvaluation(deps: {
     runs.commitRun(run, expectedRevision)
     await reportRunMilestone(scope, run, 'stage-passed', `Stage ${stage.name} passed`)
     if (nextStatus === 'completed') {
-      await finalizeTerminalRun(scope, run, 'finished', runs)
+      await finalizeTerminalRun(scope, run, runs)
     }
     return { outcome: 'passed', run }
   }

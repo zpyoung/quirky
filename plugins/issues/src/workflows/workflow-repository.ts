@@ -70,6 +70,10 @@ export function workflowRepository(
       }
       return unknown()
     },
+    async defaultBase({ repoId }) {
+      const result = await inspect({ projectKey, repoId, kind: 'default-base' })
+      return result.state === 'base' ? result.baseRef : null
+    },
     async branchHead({ repoId, branch }) {
       const result = await inspect({ projectKey, repoId, kind: 'head', branch })
       return result.state === 'head'

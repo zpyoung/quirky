@@ -1,5 +1,5 @@
+import { canonicalJson } from '@quirky/plugin-sdk/canonical-json'
 import { z } from 'zod'
-import { canonicalJson } from '../evidence/canonical-digest'
 import type { EvaluationsDb } from '../store/evaluations-db'
 
 export type StateKey = { projectKey: string; kind: string; stateId: string }

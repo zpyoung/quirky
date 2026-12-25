@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { canonicalDigest } from '../evidence/canonical-digest'
 import { evaluationVerdictDigest } from '../evidence/evaluation-verdict'
 import {
   decisionReason,
@@ -8,7 +8,7 @@ import {
   type DecisionReason
 } from '../evidence/evidence-records'
 import type { EvaluationRecords, Send, StateKey } from '../records/evaluation-records'
-import { freezeExperimentPlan, isLedgerCost, type FrozenPlan } from './experiment-plan'
+import { freezeExperimentPlan, isLedgerCost, trialLimits, type FrozenPlan } from './experiment-plan'
 import {
   CALL_WINDOW_MS,
   changeExperiment,
@@ -39,6 +39,7 @@ const VERDICT_DOCUMENT = 'verdict'
 const VERDICT_LIST_DOCUMENT = 'experiment-verdicts'
 const SEND_LIFETIME_MS = 300_000
 
+type OpenRequest = { projectKey: string; operationId: string; draft: unknown }
 type OpenedExperiment =
   | { ok: true; key: StateKey; digest: string }
   | { ok: false; reasons: DecisionReason[] }
@@ -47,16 +48,17 @@ const isOpenSend = ({ status }: Send): boolean => status !== 'closed'
 const hasEnded = (send: Send): boolean => workerNote(send).endedAt !== null
 
 /**
- * Every call creates another experiment, whatever ID the draft has: a launcher that kept its
- * receipts would otherwise answer the same plan with its old runs.
+ * One operation ID opens at most one experiment, and a repeat gets its key. A new operation ID
+ * always opens another, even for the same plan, and whatever ID the draft has: a launcher that kept
+ * its receipts would otherwise answer with its old runs.
  */
 export function openExperiment(
   records: EvaluationRecords,
-  projectKey: string,
-  draft: unknown,
+  launcher: Pick<TrialLauncher, 'enforcesLimits'>,
+  { projectKey, operationId, draft }: OpenRequest,
   now: number
 ): OpenedExperiment {
-  const experimentId = `experiment_${randomUUID()}`
+  const experimentId = `experiment_${canonicalDigest('experiment', [projectKey, operationId]).slice(0, 40)}`
   const result = freezeExperimentPlan(
     typeof draft === 'object' && draft !== null ? { ...draft, experimentId } : draft
   )
@@ -65,16 +67,29 @@ export function openExperiment(
   }
   const { frozen } = result
   const { plan, digest } = frozen
-  // only a scripted launcher exists, and its results must never pass for measured ones
-  if (plan.nature === 'measured') {
-    return { ok: false, reasons: [decisionReason('measured_launch_unavailable', plan.nature)] }
-  }
+  const refuse = (code: string, subject: string): OpenedExperiment => ({
+    ok: false,
+    reasons: [decisionReason(code, subject)]
+  })
   const key = { projectKey, kind: 'experiment', stateId: experimentId }
-  records.transaction(() => {
+  return records.transaction(() => {
+    const stored = records.state(key)
+    if (stored !== null) {
+      return stored.documentDigest === digest
+        ? { ok: true, key, digest }
+        : refuse('operation_conflict', operationId)
+    }
+    // only a scripted launcher exists, and its results must never pass for measured ones
+    if (plan.nature === 'measured') {
+      return refuse('measured_launch_unavailable', plan.nature)
+    }
+    if (plan.limits.bounds === 'enforced' && !launcher.enforcesLimits) {
+      return refuse('bounds_not_enforced', plan.limits.bounds)
+    }
     records.putDocument(projectKey, PLAN_DOCUMENT, digest, plan, now)
     records.openState(key, { documentDigest: digest, state: openTrialLedger(frozen), at: now })
+    return { ok: true, key, digest }
   })
-  return { ok: true, key, digest }
 }
 
 /** Nothing new starts after this. `advanceExperiment` then stops what is running. */
@@ -141,6 +156,7 @@ function takeNextTrial(run: ExperimentRun, now: number): TrialSend | null {
       operationId: `evaluations:${trialOperationId(operationId, ledger.trials[operationId].attempt)}`,
       trial,
       planDigest: digest,
+      limits: trialLimits(plan),
       expiresAt: Math.min(now + SEND_LIFETIME_MS, deadlineAt ?? Infinity)
     }
     const reserved = foldOrThrow(frozen, ledger, { type: 'reserve', operationId, now })

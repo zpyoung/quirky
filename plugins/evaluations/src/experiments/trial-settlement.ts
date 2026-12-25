@@ -339,9 +339,10 @@ function settleProgress(
     return {
       ledger: isCancelled ? omit(run, next, trial, 'experiment_cancelled', now) : next,
       row: {
+        // held while the scorer works, or a second step would ask it too
         ...(isOver
           ? rowAfterEnd(send, isAwaited, failures, now)
-          : { status: send.status, failures, dueAt: now }),
+          : { status: send.status, failures, dueAt: now + CALL_WINDOW_MS }),
         reply: { ...note, endedAt }
       },
       result: isOver ? 'settled' : 'score'

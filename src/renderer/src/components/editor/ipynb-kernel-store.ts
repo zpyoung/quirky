@@ -124,14 +124,16 @@ export function useCellRun(
 }
 
 /** Finished runs whose outputs are not yet in the notebook document. */
+export function uncommittedRunKeys({ runs }: NotebookKernelSession): string[] {
+  return Object.entries(runs)
+    .filter(([, run]) => run.finishedAt !== null && !run.committed)
+    .map(([key]) => key)
+}
+
 export function useUncommittedRunKeys(filePath: string): string[] {
   return useStore(
     store,
-    useShallow((state) =>
-      Object.entries(state.sessions[filePath]?.runs ?? {})
-        .filter(([, run]) => run.finishedAt !== null && !run.committed)
-        .map(([key]) => key)
-    )
+    useShallow((state) => uncommittedRunKeys(state.sessions[filePath] ?? IDLE_SESSION))
   )
 }
 
