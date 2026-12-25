@@ -61,7 +61,7 @@ export type TrialLauncher = {
 export type TrialScorer = {
   /**
    * Independent of the worker. Null while it isn't ready. A trial that the launcher ended at a limit
-   * is a `timeout`.
+   * is a `timeout`. An answer can be lost or come late, so a repeat for the same trial must be safe.
    */
   score(trial: PlannedTrial, reference: string): Promise<TrialResult | null>
 }

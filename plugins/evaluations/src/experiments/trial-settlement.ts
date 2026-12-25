@@ -331,12 +331,14 @@ function settleProgress(
     }
     const isOver = isAbandoned({ ...open, ledger })
     const isCancelled = isOver && isDispatched(ledger, trial)
+    // held while the scorer works, or a second step would ask it too
+    const dueAt = isOver ? now : now + CALL_WINDOW_MS
     return {
       ledger: isCancelled ? omit(run, ledger, trial, 'experiment_cancelled', now) : ledger,
       row: {
         status: isOver ? 'closed' : send.status,
         reply,
-        dueAt: now,
+        dueAt,
         failures
       },
       result: isOver ? 'settled' : 'score'

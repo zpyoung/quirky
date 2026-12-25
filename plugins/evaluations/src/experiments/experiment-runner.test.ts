@@ -639,6 +639,23 @@ describe('scoring', () => {
     expect(new Set(experiment.states())).toEqual(new Set(['recorded']))
   })
 
+  it('asks once while another step waits for the answer', async () => {
+    const experiment = start()
+    const { trials, advance } = experiment
+    const asked: string[] = []
+    const score = trials.score.bind(trials)
+    trials.score = async (trial) => {
+      asked.push(trial.operationId)
+      await advance()
+      return score(trial)
+    }
+    await experiment.finish()
+    expect(asked.toSorted()).toEqual(
+      experiment.schedule.map(({ operationId }) => operationId).toSorted()
+    )
+    expect(outcomeOf(experiment)).toMatchObject({ runs: 6, spent: 600 })
+  })
+
   it('leaves a trial out when no score comes within a day', async () => {
     const experiment = start()
     const { trials, schedule, ledger } = experiment

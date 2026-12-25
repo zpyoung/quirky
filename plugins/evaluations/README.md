@@ -110,6 +110,7 @@ tests do, with a scripted launcher.
 - A real launcher or scorer implements the types in `src/experiments/trial-ports.ts`. The runner
   relies on three promises: one operation ID starts at most one run, a refusal is saved under its
   ID, and an expired request never starts. Return null for a cost or score you don't know, never 0.
+  A scorer can be asked for the same trial again, so a repeat must be safe.
 - The runner stops a trial that passes its limits when it next looks, so running work can go over.
   Every request carries the limits of its trial. A plan with `enforced` bounds opens only with a
   launcher that sets `enforcesLimits`, which promises that no trial can pass them between two looks.
