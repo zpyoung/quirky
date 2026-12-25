@@ -210,6 +210,16 @@ describe('other agents', () => {
     ])
   })
 
+  it('never gives a new member the id of one that was removed, whose history it would take', () => {
+    const { save } = openForm({
+      agents: { ...rotating, pool: [{ id: 'codex', agent: 'codex' }] }
+    })
+    click('Remove Codex')
+    click('Add agent')
+    pick(1, 'codex')
+    expect(save().agents?.pool).toEqual([{ id: 'codex-2', agent: 'codex' }])
+  })
+
   it('asks for the interval of a fixed rotation instead of saving agents nobody would use', () => {
     const { save } = openForm()
     click('Add agent')

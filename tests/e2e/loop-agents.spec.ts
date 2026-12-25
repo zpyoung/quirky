@@ -156,6 +156,22 @@ const report: LoopAgentsReport = {
   },
   members: [
     {
+      id: 'main',
+      agent: 'claude',
+      model: null,
+      effort: null,
+      permission: null,
+      eligibility: { eligible: true, notes: [] }
+    },
+    {
+      id: 'codex',
+      agent: 'codex',
+      model: null,
+      effort: null,
+      permission: null,
+      eligibility: { eligible: true, notes: [] }
+    },
+    {
       id: 'gemini',
       agent: 'gemini',
       model: null,
