@@ -6,7 +6,11 @@ import {
   recordedRuns,
   RUN
 } from '../../../plugins/pipelines/src/history/recorded-run-fixture'
-import { deriveRunDelivery } from '../../../plugins/pipelines/src/history/run-delivery'
+import { LIVE_RUN_TYPES } from '../../../plugins/pipelines/src/history/live-run-records'
+import {
+  deriveRunDelivery,
+  RUN_DELIVERY_TYPE
+} from '../../../plugins/pipelines/src/history/run-delivery'
 import { reportRunChanges } from '../../../plugins/pipelines/src/worker-live-runs'
 import {
   applyResourceFrame,
@@ -88,7 +92,7 @@ export function installRunReader(
   id: string,
   projects = [PROJECT]
 ) {
-  const types = ['run', 'run-status', 'run-stage', 'run-cost', 'run-verification', 'run-delivery']
+  const types = [...LIVE_RUN_TYPES, RUN_DELIVERY_TYPE]
   const liveResourceReads = types.map((type) => ({ pluginKey: PIPELINES, type, schemas: [1] }))
   return host.install(
     { ...readerManifest(id), publisher, contributes: { liveResourceReads } },

@@ -467,6 +467,31 @@
         "consumers": ["lab.run-history"]
       },
       {
+        "type": "recent-runs",
+        "keyspace": 1,
+        "handler": "live.recent-runs",
+        "versions": [
+          {
+            "schema": 1,
+            "fields": [
+              "runId",
+              "pipelineName",
+              "oneOff",
+              "status",
+              "stageName",
+              "pendingDecision",
+              "progress.done",
+              "progress.total",
+              "startedAt",
+              "updatedAt",
+              "finishedAt"
+            ],
+            "paired": true
+          }
+        ],
+        "consumers": ["lab.run-history"]
+      },
+      {
         "type": "run-delivery",
         "keyspace": 1,
         "handler": "live.run-delivery",

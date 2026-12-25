@@ -7,6 +7,7 @@ import type {
 } from '../contracts/pipelines-exports-v1'
 import { readRunPositions } from '../store/run-live-positions'
 import type { PipelinesDb } from '../store/pipelines-db'
+import { readRecentRuns } from './live-recent-runs'
 import { readLiveRunCost } from './live-run-cost'
 import { liveMemberId, readLiveVerification } from './live-run-verification'
 import { STAGE_PAGE_SIZE, type RunHistoryStore } from './run-history'
@@ -20,7 +21,8 @@ export const LIVE_RUN_TYPES = [
   'run-status',
   'run-stage',
   'run-cost',
-  'run-verification'
+  'run-verification',
+  'recent-runs'
 ] as const
 export type LiveRunType = (typeof LIVE_RUN_TYPES)[number]
 
@@ -40,7 +42,8 @@ export type LiveRunRecords = {
   records: (ResourceRecord & { position: number })[]
   /** Null when this type has no costs, so nothing else about the answer may depend on them. */
   cost: RunCost | null
-  startedAt: string
+  /** Tells how long a cost may be missing. Null for a list of runs. */
+  startedAt: string | null
 }
 
 const stageRows = z.array(
@@ -177,6 +180,9 @@ export function readLiveRunRecords(
   }
   if (type === 'run-verification') {
     return readLiveVerification(store, projectKey, key)
+  }
+  if (type === 'recent-runs') {
+    return readRecentRuns(store, projectKey, key)
   }
   // A run ID has no dot.
   const [runId = '', , pageText = '0'] = type === 'run-stage' ? key.split('.') : [key]

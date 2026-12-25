@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { runsChangesResult, runsGetResult, runsListResult } from '../contracts/pipelines-exports-v1'
 import { reportRunChanges } from '../worker-live-runs'
+import { RECENT_RUNS_KEY, RECENT_RUNS_LIMIT } from './live-recent-runs'
 import { USAGE_LATE_MS } from './live-run-frames'
 import { liveStageKey } from './live-run-records'
 import {
@@ -99,7 +100,8 @@ describe('following a run', () => {
       { type: 'run-status', key: RUN },
       { type: 'run-stage', key: STAGE },
       { type: 'run-cost', key: RUN },
-      { type: 'run-verification', key: RUN }
+      { type: 'run-verification', key: RUN },
+      { type: 'recent-runs', key: RECENT_RUNS_KEY }
     ].map(({ type, key }) => ({ type, key, held: reader(type, key) }))
     readers.forEach(({ held }) => held.read())
     const steps: [string, () => void, string | null][] = [
@@ -238,6 +240,7 @@ describe('following a run', () => {
       `run-stage:${STAGE}`,
       `run-stage:${STAGE}.1`
     ])
+    expect(reported).toContain(`recent-runs:${RECENT_RUNS_KEY}`)
   })
 
   it('leaves the position and the report alone when a commit rolls back', () => {
@@ -265,6 +268,67 @@ describe('following a run', () => {
     const detail = exportRunDetailV1(recorded.history.getRunDetail(PROJECT, RUN)!)
     expect(runsGetResult.parse(detail).run.revision).toBe(2)
     expect(runsListResult.parse(recorded.history.listRuns(PROJECT)).runs).toHaveLength(1)
+  })
+})
+
+describe('the list of recent runs', () => {
+  const recent = () => reader('recent-runs', RECENT_RUNS_KEY)
+
+  it('says where each run is, and what it waits for', () => {
+    recorded.update((run, at) => {
+      Object.assign(run.stages.build!, { status: 'passed', finishedAt: at })
+      Object.assign(run.stages.review!, { status: 'open', openedAt: at })
+      run.currentStageId = 'review'
+    })
+    const held = recent()
+    held.read()
+    expect([...held.view().records]).toEqual([
+      [
+        'recent.0',
+        {
+          runId: RUN,
+          pipelineName: 'Feature',
+          oneOff: false,
+          status: 'running',
+          stageName: 'Review',
+          pendingDecision: null,
+          progress: { done: 1, total: 2 },
+          startedAt: new Date(STARTED_AT).toISOString(),
+          updatedAt: new Date(STARTED_AT + 60_000).toISOString(),
+          finishedAt: null
+        }
+      ]
+    ])
+  })
+
+  it('keeps the newest runs when older ones drop off, without a reader holding both', () => {
+    const held = recent()
+    held.read()
+    for (let index = 0; index < RECENT_RUNS_LIMIT; index += 1) {
+      recorded.add(`run_later_${String(index).padStart(2, '0')}`)
+      held.read()
+    }
+    recorded.update((run) => {
+      run.stages.build!.round = 1
+    })
+    held.read()
+    const listed = [...held.view().records.values()].map(({ runId }) => runId)
+    expect(listed).toHaveLength(RECENT_RUNS_LIMIT)
+    expect(new Set(listed).size).toBe(RECENT_RUNS_LIMIT)
+    expect(listed[0]).toBe(RUN)
+    expect(listed).not.toContain('run_later_00')
+  })
+
+  it('shows neither costs nor another project, and is empty before the first run', () => {
+    const held = recent()
+    const { cursor } = held.read()
+    recorded.usage('1000', 1)
+    recorded.add('run_elsewhere', 'project:p2')
+    expect(held.read().cursor).toEqual(cursor)
+    expect(
+      recorded.read('recent-runs', RECENT_RUNS_KEY, null, { inProject: 'project:p3' })
+    ).toMatchObject({ kind: 'snapshot', cursor: { revision: 0 }, records: [] })
+    expect(recorded.read('recent-runs', RUN, null)).toEqual({ kind: 'missing' })
   })
 })
 

@@ -47,10 +47,10 @@ Above the stages, the panel says whether the run was delivered, which checks pas
 
 | Host or plugin                              | Result                                                                             |
 | ------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Quirky without `liveResources@1`            | Refuses 0.4.0. Stay on 0.2.0, which reads the same v1 exports.                     |
-| Quirky with it, Pipelines without live runs | 0.4.0 works with the v1 exports and says that live updates need a newer Pipelines. |
+| Quirky without `liveResources@1`            | Refuses 0.5.0. Stay on 0.2.0, which reads the same v1 exports.                     |
+| Quirky with it, Pipelines without live runs | 0.5.0 works with the v1 exports and says that live updates need a newer Pipelines. |
 | Pipelines updated later                     | The next refresh follows the run live. Run History needs no change.                |
-| Update from 0.2.0 or 0.3.0                  | Asks for approval again. Preferences and the selected run are kept.                |
+| Update from 0.2.0, 0.3.0 or 0.4.0           | Asks for approval again. Preferences and the selected run are kept.                |
 | Pipelines without `run-delivery`            | The run is live. The delivery section stays hidden.                                |
 
 Whether following a run costs a phone less than the v1 reads [hasn't been measured](https://github.com/zpyoung/quirky/blob/main/docs/architecture/run-history-subscription-benchmark.md#where-the-missed-rules-stand) yet.

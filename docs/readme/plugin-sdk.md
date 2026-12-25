@@ -130,6 +130,7 @@ stopping work still goes through `runs.start`, `operations.get` and the other re
 | `run-stage`        | `<runId>.<ordinal>` | One stage's gates, checks, sessions and cost                              | `lab.run-history`                             |
 | `run-cost`         | the run ID          | The run's cost and how it splits between stages                           | `lab.run-history`                             |
 | `run-verification` | the run ID          | Each stage's required check and what it found on which commit             | `lab.run-history`                             |
+| `recent-runs`      | `recent`            | The project's 20 newest runs with stage and progress, without costs       | `lab.run-history`                             |
 | `run-delivery`     | the run ID          | One summary, derived from `run-status`, `run-cost` and `run-verification` | `lab.run-history`, `quirky.project-resources` |
 
 - `run` and `run-status` have one record named `run` and one `stage.<ordinal>` per stage. A
@@ -149,6 +150,8 @@ stopping work still goes through `runs.start`, `operations.get` and the other re
   work after the last check. An owner's approval is `unverified`. Anything missing, stale, withheld or
   read from another revision of the run makes it `unknown`. `sources` gives the state and revision
   behind each part.
+- `recent-runs` has one record per place in the list, `recent.0` for the run that changed last. The
+  phone and paired browser use it to pick a run, then follow that run's `run-delivery`.
 - Paired devices can read all of these except `run-stage`, because check output can name files on
   the host.
 

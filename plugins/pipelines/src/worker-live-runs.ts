@@ -1,5 +1,6 @@
 import type { Context, Registry } from '@quirky/plugin-sdk'
 import { readDerivationRequest, readResourceRequest } from '@quirky/plugin-sdk/live-resources'
+import { RECENT_RUNS_KEY } from './history/live-recent-runs'
 import { readLiveRun } from './history/live-run-frames'
 import {
   LIVE_RUN_TYPES,
@@ -16,7 +17,11 @@ import type { PipelinesDb } from './store/pipelines-db'
 function changedResources({ runId, ordinal, items, hasProgress, hasCost }: RunLiveChange) {
   const resources: { type: LiveRunType; key: string }[] = [{ type: 'run', key: runId }]
   if (hasProgress) {
-    resources.push({ type: 'run-status', key: runId }, { type: 'run-verification', key: runId })
+    resources.push(
+      { type: 'run-status', key: runId },
+      { type: 'run-verification', key: runId },
+      { type: 'recent-runs', key: RECENT_RUNS_KEY }
+    )
   }
   if (hasCost) {
     resources.push({ type: 'run-cost', key: runId })
