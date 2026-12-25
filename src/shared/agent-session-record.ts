@@ -1,3 +1,4 @@
+import type { AgentSessionLaunchBounds } from './agent-session-launch-bounds'
 import { isAgentSessionRewindRecord, type AgentSessionRewindRecord } from './agent-session-rewind'
 import { isAgentSessionLaunchArgs } from './agent-session-launch-args'
 import { isAgentSessionOptions } from './agent-session-persisted-options'
@@ -192,6 +193,9 @@ export type AgentSessionRecord = {
    *  record only, and deliberately not checked by the record validator: read it with
    *  `readAgentMentionHandle`, so a handle a newer build wrote never makes the record unreadable. */
   mentionHandle?: string
+  /** The limits a plugin started this chat with. Like `mentionHandle` not checked by the validator:
+   *  read it with `readAgentSessionLaunchBounds`, so a newer build's value only keeps the chat from starting. */
+  launchBounds?: AgentSessionLaunchBounds
   /** When the user's Sleep stopped this chat; the next admitted send clears it. */
   sleptAt?: number
   launchArgs?: AgentSessionLaunchArgs

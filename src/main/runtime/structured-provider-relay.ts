@@ -5,6 +5,7 @@ import {
   type AgentSessionProcessIdentity,
   type AgentSessionRecord
 } from '../../shared/agent-session-record'
+import { isLimitedAgentSession } from '../../shared/agent-session-launch-bounds'
 import { isDaemonTerminalAdmissionClosed } from '../daemon/daemon-installed-admission-fence'
 import type { ProviderRelayInfo } from '../daemon/daemon-provider-relay-protocol'
 import { inspectProcessSignal } from '../daemon/daemon-process-inspection'
@@ -201,7 +202,13 @@ export function openStructuredProviderRelay(
       }
     }
 
-    if (!launch?.cwd || isDaemonTerminalAdmissionClosed()) {
+    const record = store.getRecord(sessionId)
+    // A limited chat stops with the app: in the background no clock would watch it.
+    if (
+      !launch?.cwd ||
+      isDaemonTerminalAdmissionClosed() ||
+      (record && isLimitedAgentSession(record))
+    ) {
       return null
     }
     // No relay command was sent: a missing or older host is safe to launch directly on.

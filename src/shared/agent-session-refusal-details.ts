@@ -55,6 +55,8 @@ export const AGENT_SESSION_REFUSAL_REASONS = {
     'messagesUnsettled',
     /** The chat's queued messages hold too much text to show on every client. */
     'queueTooLarge',
+    /** A chat with a time or cost limit doesn't take this change. */
+    'limitedChat',
     'rewindRefused',
     'rewindUnconfirmed',
     // A prompt card or an option
@@ -88,6 +90,8 @@ export const AGENT_SESSION_REFUSAL_REASONS = {
     'agentCommandNotRunnable',
     /** The runtime Quirky installs for the agent is not installed on this host. */
     'runtimeNotInstalled',
+    /** The chat's time or cost limit leaves nothing, or what it spent is unknown. */
+    'chatLimitReached',
     /** The agent started, then Quirky could not open the chat's conversation for it. */
     'attachFailed'
   ],

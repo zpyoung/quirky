@@ -1,5 +1,6 @@
 import type { CanUseTool, OnUserDialog, PermissionResult } from '@anthropic-ai/claude-agent-sdk'
 import { bridgeClaudeAsk } from '../fork-ask-question-tool/native-bridge/claude-native-ask-bridge'
+import { isLimitedChatSession } from '../native-chat/limited-chat-session-gate'
 import {
   WORKFLOW_READ_ONLY_DENY_REASON,
   workflowToolDecision,
@@ -116,14 +117,16 @@ function gatePeerReadOnly(sessionId: string, inner: CanUseTool): CanUseTool {
   }
 }
 
-/** A lead's lone `quirky consult` runs without a prompt: the consult budget is its only gate. */
+/** A lead's lone `quirky consult` runs without a prompt: the consult budget is its only gate. Not in
+ *  a chat with a limit, which can't count what a consult spends. */
 function approveLeadConsult(sessionId: string, inner: CanUseTool): CanUseTool {
   return (toolName, input, options) => {
     const command = toolName === 'Bash' ? commandInput(input) : undefined
     if (
       command !== undefined &&
       isStandaloneQuirkyConsult(command) &&
-      !isConsultPeerSession(sessionId)
+      !isConsultPeerSession(sessionId) &&
+      !isLimitedChatSession(sessionId)
     ) {
       return Promise.resolve({
         behavior: 'allow',

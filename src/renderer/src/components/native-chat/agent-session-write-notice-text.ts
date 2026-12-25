@@ -153,6 +153,7 @@ const SENTENCES: Record<AgentSessionWriteNoticeSentence, () => string> = {
     translate('components.native-chat.writeNotice.optionRejected', COPY.optionRejected),
   goalsUnsupported: () =>
     translate('components.native-chat.writeNotice.goalsUnsupported', COPY.goalsUnsupported),
+  limitedChat: () => translate('components.native-chat.writeNotice.limitedChat', COPY.limitedChat),
   agentRefused: () =>
     translate('components.native-chat.writeNotice.agentRefused', COPY.agentRefused),
   ownerUnproven: () =>

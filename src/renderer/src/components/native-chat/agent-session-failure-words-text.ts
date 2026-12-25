@@ -138,6 +138,8 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
         'components.native-chat.failureWords.claudeAccountSetupFailed',
         COPY.claudeAccountSetupFailed
       ),
+    chatLimitReached: () =>
+      translate('components.native-chat.failureWords.chatLimitReached', COPY.chatLimitReached),
     agentCommandNotRunnable: (values) =>
       translate(
         'components.native-chat.failureWords.agentCommandNotRunnable',

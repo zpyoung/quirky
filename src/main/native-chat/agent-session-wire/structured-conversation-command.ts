@@ -6,6 +6,7 @@ import type {
   AgentSessionMutationEnvelope,
   AgentSessionMutationResult
 } from '../../../shared/agent-session-wire'
+import { limitedAgentSessionRefusal } from './structured-agent-session-limits'
 import { admitAndRunAgentSessionMutation } from './structured-agent-session-mutation-admission'
 import { agentSessionOperationKey } from '../../../shared/agent-session-operation-ledger'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-host-mutations'
@@ -122,12 +123,14 @@ async function clearUnderSerialize(
       rerunWhenReplayMissing: () => true,
       run: async (ctx) => {
         const record = store.getRecord(sessionId)!
-        const blocked = conversationCommandBlocked(
-          ctx,
-          record,
-          { views: context.readChildWork(sessionId), open: context.childWorkOpen(sessionId) },
-          context.sessions.get(sessionId)?.child ? undefined : 'at-rest'
-        )
+        const blocked =
+          limitedAgentSessionRefusal(record) ??
+          conversationCommandBlocked(
+            ctx,
+            record,
+            { views: context.readChildWork(sessionId), open: context.childWorkOpen(sessionId) },
+            context.sessions.get(sessionId)?.child ? undefined : 'at-rest'
+          )
         if (blocked) {
           return { ok: false, refusal: blocked }
         }

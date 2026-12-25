@@ -1,11 +1,14 @@
+import type { AgentSessionLaunchBounds } from '../../shared/agent-session-launch-bounds'
 import { createStructuredAgentSessionId } from '../../shared/structured-agent-session-create'
 import { structuredAgentSessionSendBody } from '../../shared/structured-agent-session-send-mutation'
 import { SendBody } from '../../shared/rpc-contract/structured-agent-session-message-params'
 import type { SessionStartChatResult } from '../../shared/plugins/session-chats'
+import type { SessionLimits } from '../../shared/plugins/session-limits'
 import type { SessionLaunchParams } from '../../shared/plugins/session-operations'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../shared/tui-agent-display-names'
 import { isTuiAgent } from '../../shared/tui-agent-config'
 import { registeredStructuredAgents } from '../agent-launch/agent-launch-mode'
+import { normalizeModelForPricing } from '../claude-usage/claude-model-pricing'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import { mintAgentSessionOperationId } from '../runtime/orchestration/structured-pointer-operation-id'
@@ -41,7 +44,7 @@ export type SessionLaunchRequest = {
 export type ChatLaunch = {
   key: string
   pluginKey: string
-  params: SessionLaunchParams
+  params: SessionLaunchParams & { limits?: SessionLimits }
   custodyProjectKey: string
 }
 
@@ -69,6 +72,37 @@ async function isPromptUndelivered(
 ): Promise<boolean> {
   const journal = await host.conversationJournal(sessionId)
   return journal.submission(messageId)?.dispatchState === 'rejected'
+}
+
+function launchBounds(limits: SessionLimits, requestedAt: number): AgentSessionLaunchBounds {
+  const { activeMs } = limits
+  return { v: 1, ...limits, ...(activeMs ? { deadlineAt: requestedAt + activeMs } : {}) }
+}
+
+/** Why this chat can't be held to its cost limit, or null when it can. */
+function costLimitRefusal({
+  agent,
+  model,
+  limits
+}: ChatLaunch['params']): Pick<Refusal, 'code' | 'reason'> | null {
+  if (limits?.costMicros === undefined) {
+    return null
+  }
+  if (agent !== 'claude') {
+    const name = isTuiAgent(agent) ? TUI_AGENT_DISPLAY_NAMES[agent] : agent
+    return {
+      code: 'limit_unsupported',
+      reason: `Quirky can't limit what ${name} spends. It can only limit the time.`
+    }
+  }
+  return model && normalizeModelForPricing(model)
+    ? null
+    : {
+        code: 'model_unpriced',
+        reason: model
+          ? `Quirky doesn't know the price of ${model}, so it can't limit the cost.`
+          : 'A cost limit needs a model to be named.'
+      }
 }
 
 /**
@@ -129,7 +163,7 @@ export function chatSessionLauncher(
     return null
   }
 
-  const run = async (launch: ChatLaunch): Promise<SessionStartChatResult> => {
+  const run = async (launch: ChatLaunch, requestedAt: number): Promise<SessionStartChatResult> => {
     const { key, pluginKey, params, custodyProjectKey } = launch
     const recorded = await launches.get(key)
     if (recorded && !isChatLaunch(recorded)) {
@@ -167,6 +201,10 @@ export function chatSessionLauncher(
     if (!registeredStructuredAgents().includes(agent)) {
       return refuse('chat_unsupported', unsupported)
     }
+    const unlimited = costLimitRefusal(params)
+    if (unlimited) {
+      return refuse(unlimited.code, unlimited.reason)
+    }
     const body = SendBody.safeParse(
       structuredAgentSessionSendBody(request.wire.prompt?.text ?? '', [])
     )
@@ -202,6 +240,9 @@ export function chatSessionLauncher(
       publishTab: false,
       firstMessage: { clientMessageId: chatLaunchMessageId(row), body: body.data },
       // The permission mode comes from the person's settings and is never among these.
+      ...(params.limits
+        ? { foundingSeed: { launchBounds: launchBounds(params.limits, requestedAt) } }
+        : {}),
       ...(request.wire.sessionOptions ? { options: request.wire.sessionOptions } : {}),
       ...(request.wire.cwd ? { hostLaunchDirectory: request.wire.cwd } : {})
     })
@@ -233,7 +274,7 @@ export function chatSessionLauncher(
       if (active) {
         return active
       }
-      const promise = run(launch).finally(() => starting.delete(launch.key))
+      const promise = run(launch, Date.now()).finally(() => starting.delete(launch.key))
       starting.set(launch.key, promise)
       return promise
     }

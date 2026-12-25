@@ -110,6 +110,14 @@ transaction, so a repeat after an exit finds the whole chat or starts it. An exi
 over leaves it as a card in the chat, and the repeat answers `promptDelivered: false`.
 **Test**: [plugin-chat-sessions.test.ts](../../src/main/plugins/plugin-chat-sessions.test.ts).
 
+A chat started with `sessions.limits@1` keeps its limits, its deadline and why it ended on its record. The
+reason is saved before the first stop, so an exit in between can't start the agent again. The stop is tried
+again after 1, 5 and 15 seconds and then every minute, until the process is proven gone. Such a chat never runs
+in the background service and is stopped on quit. After a crash the next start of Quirky stops an agent that was
+left behind. Nothing starts when an earlier turn's cost is unknown. An older version of Quirky ignores the
+limits: if a person writes in the chat there, its agent runs without them.
+**Test**: [plugin-chat-limits.test.ts](../../src/main/plugins/plugin-chat-limits.test.ts).
+
 ### Child work of a plugin run
 
 A plugin that requires `sessions.children@1` saves its run's children in

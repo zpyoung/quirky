@@ -50,6 +50,8 @@ export const AGENT_SESSION_FAILURE_KINDS = [
   'claudeAccountSetupFailed',
   'agentCommandNotRunnable',
   'runtimeNotInstalled',
+  /** A chat started with a time or cost limit that has nothing left, or whose spend is unknown. */
+  'chatLimitReached',
   'providerExited',
   'restartFailed',
   'providerRejected',

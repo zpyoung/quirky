@@ -24,6 +24,7 @@ export function mintStructuredAgentSessionStartupAttempt(input: {
   identity: AgentSessionJournalIdentity
   spawnToken: string
   permissionMode?: AgentChatPermissionMode
+  maxBudgetUsd?: number
   events?: StructuredAgentSessionEventSink
   signal?: AbortSignal
   startupOptions?: Readonly<Record<string, string>>
@@ -50,6 +51,7 @@ export function mintStructuredAgentSessionStartupAttempt(input: {
       : {}),
     ...(options ? { options } : {}),
     ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
+    ...(input.maxBudgetUsd === undefined ? {} : { maxBudgetUsd: input.maxBudgetUsd }),
     ...(input.events ? { events: input.events } : {}),
     ...(input.signal ? { signal: input.signal } : {})
   }

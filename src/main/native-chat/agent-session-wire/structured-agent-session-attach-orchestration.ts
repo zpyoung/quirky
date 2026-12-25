@@ -13,7 +13,10 @@ import {
 // state; this owns the ordering between them.
 
 import { agentSessionLeaseAdmitsWriter } from '../../../shared/agent-session-lease-adjudication'
-import { restorableAgentSessionRelay } from '../../../shared/agent-session-record'
+import {
+  restorableAgentSessionRelay,
+  type AgentSessionRecord
+} from '../../../shared/agent-session-record'
 import { refuse } from '../../../shared/agent-session-wire-refusals'
 import { randomUUID } from 'node:crypto'
 import { isFloatingWorkspaceId } from '../../../shared/floating-workspace-worktree'
@@ -34,6 +37,7 @@ import { settleStaleStructuredAgentSessionState } from './structured-agent-sessi
 import { structuredAgentSessionFailureWordsContext } from './structured-agent-session-send-preparation'
 import type { StructuredAgentSessionAttachContext } from './structured-agent-session-attach-context'
 import { structuredAgentSessionConversationFence } from './structured-agent-session-provider-child'
+import { admitLimitedAgentSessionStart } from './structured-agent-session-limits'
 import { structuredAgentSessionLaunchPermission } from './structured-agent-session-launch-permission'
 import {
   isStructuredAgentSessionStartupExpired,
@@ -225,6 +229,13 @@ async function runAttachUnderAbort(
     rewind: StructuredRewindRecoveryEvidence
   } = { candidate: null, committed: false, startup: null, bound: null, rewind: null }
   const { startupAttempts } = context.runtimeState
+  const openJournal = async (record: AgentSessionRecord) => {
+    const conversation = await context.openConversation(record.sessionId, { acquisition: true })
+    if (!conversation) {
+      throw new Error('agent_session_identity_required')
+    }
+    return conversation.journal
+  }
   try {
     const attached = await performAttach({
       models: priorRecord ? undefined : options.catalogModels,
@@ -263,6 +274,8 @@ async function runAttachUnderAbort(
         return startupAttempts.track(sessionId, startup)
       },
       ...(options.startupOptions ? { startupOptions: options.startupOptions } : {}),
+      launchBudget: (record) =>
+        lock.wait(admitLimitedAgentSessionStart(context.deps, record, () => openJournal(record))),
       launchPermissionMode: async (record) =>
         (await lock.wait(structuredAgentSessionLaunchPermission(context.deps, record))) ??
         undefined,
@@ -271,13 +284,7 @@ async function runAttachUnderAbort(
         ? { pendingAntigravityAccountMove: true as const }
         : {}),
       ...(options.onAcquisitionFailed ? { onAcquisitionFailed: options.onAcquisitionFailed } : {}),
-      openConversation: async (record) => {
-        const conversation = await context.openConversation(record.sessionId, { acquisition: true })
-        if (!conversation) {
-          throw new Error('agent_session_identity_required')
-        }
-        return conversation.journal
-      },
+      openConversation: openJournal,
       // The cleanup released the acquisition, which for a re-attach is the live child itself.
       onAcquisitionReleased: (cause, verdict) =>
         endStructuredAgentSessionReleasedChild(context, sessionId, cause, verdict),

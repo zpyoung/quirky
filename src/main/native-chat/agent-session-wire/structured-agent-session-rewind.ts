@@ -1,3 +1,4 @@
+import { isLimitedAgentSession } from '../../../shared/agent-session-launch-bounds'
 import type { AgentSessionRecord } from '../../../shared/agent-session-record'
 import type { JournalOperationReceipt } from '../agent-session-journal/journal-row-writer'
 import {
@@ -56,6 +57,9 @@ export async function rewindStructuredAgentSession(
 ): Promise<AgentSessionMutationResult<AgentSessionRewindResult>> {
   const { sessionId } = params.envelope
   const original = context.deps.store.getRecord(sessionId)
+  if (original && isLimitedAgentSession(original)) {
+    return rewindRefusal('unsupported')
+  }
   const entered = await enterRewindTargetSegment(context, attachContext, caller, params)
   if (entered.kind === 'refused') {
     return entered.refusal

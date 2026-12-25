@@ -13,6 +13,8 @@ export type SessionChatsContext = {
     systemPrompt?: string
     prompt: string
     leaseId?: string
+    /** Set one or both. Requires sessions.limits@1. */
+    limits?: { costMicros?: number; activeMs?: number }
   }): Promise<
     | {
         status: 'started'
@@ -46,6 +48,17 @@ export type SessionChatsContext = {
           /** False while a turn runs or its cost may be missing. */
           isComplete: boolean
         }
+        /** Null for a chat started without limits. */
+        limits: {
+          costMicros: number | null
+          /** `between-replies`: the reply in progress is finished and paid. `none`: no cost limit. */
+          costEnforcement: 'between-replies' | 'none'
+          /** Epoch milliseconds, counted from the request. */
+          deadlineAt: number | null
+          endedBy: 'cost' | 'time' | 'app-closed' | null
+          /** Known spend above the limit; null while the cost is unknown. */
+          overrunMicros: number | null
+        } | null
         /** Something besides the first prompt was sent, so the work isn't that prompt's alone. */
         hasOtherMessages: boolean
       }

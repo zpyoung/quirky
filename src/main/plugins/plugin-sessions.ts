@@ -40,6 +40,7 @@ import {
   type SessionReadChatResult,
   type SessionStartChatResult
 } from '../../shared/plugins/session-chats'
+import type { SessionLimits } from '../../shared/plugins/session-limits'
 import type { ChildSessionsPort } from './plugin-child-task-owner'
 import type { RequestScope } from './plugin-requests'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
@@ -81,7 +82,7 @@ export type SessionsPort = {
   ): Promise<SessionSendResult>
   startChat(
     pluginKey: string,
-    params: SessionLaunchParams,
+    params: SessionLaunchParams & { limits?: SessionLimits },
     custodyProjectKey: string
   ): Promise<SessionStartChatResult>
   readChat(pluginKey: string, params: SessionReadChatParams): Promise<SessionReadChatResult>
@@ -277,8 +278,16 @@ export async function dispatchScopedSessionOperation(
     case 'sessions.startChat': {
       requireChats(plugin)
       const params = sessionStartChatParams.parse(input)
+      const { limits } = params
+      if (limits && plugin.manifest.requires?.['sessions.limits'] !== 1) {
+        throw new Error('unsupported_contract')
+      }
       return startAuthorizedSession(params, sessionStartChatResult, startScope, (resolved) =>
-        port.startChat(plugin.pluginKey, resolved, params.projectKey)
+        port.startChat(
+          plugin.pluginKey,
+          limits ? { ...resolved, limits } : resolved,
+          params.projectKey
+        )
       )
     }
     case 'sessions.readChat': {

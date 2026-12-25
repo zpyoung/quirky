@@ -6,6 +6,8 @@ import {
   CONSULT_PEER_QUESTION_REPLY,
   installConsultPeerSource
 } from '../native-chat/consult-peer-session-gate'
+import { installHostWithLimitedChat } from '../native-chat/limited-chat-session-test-support'
+import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import type { AgentSessionPeerOf } from '../../shared/consult/consult-peer-record'
 
 type CanUseToolOptions = Parameters<CanUseTool>[2]
@@ -230,7 +232,10 @@ function peerOf(retiredAt: number | null): AgentSessionPeerOf {
 }
 
 describe('Claude consult permissions', () => {
-  afterEach(() => installConsultPeerSource(null))
+  afterEach(() => {
+    installConsultPeerSource(null)
+    setStructuredAgentSessionHost(null)
+  })
 
   it('lets a peer read and search, and refuses everything else without a prompt', async () => {
     installConsultPeerSource(() => peerOf(null))
@@ -282,6 +287,17 @@ describe('Claude consult permissions', () => {
       )
     ).resolves.toMatchObject({ behavior: 'allow' })
     expect(control.emit).not.toHaveBeenCalled()
+  })
+
+  it('asks a person before a consult from a chat with a limit', () => {
+    installHostWithLimitedChat('session-1')
+    const control = callbacksFor()
+    void control.canUseTool(
+      'Bash',
+      { command: 'quirky consult neon "x"' },
+      permissionOptions('perm-limited', 'tool-limited', new AbortController().signal)
+    )
+    expect(control.emit).toHaveBeenCalledWith(expect.objectContaining({ type: 'prompt' }))
   })
 
   it('leaves a compound command containing quirky consult to the normal prompt', () => {

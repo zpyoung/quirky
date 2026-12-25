@@ -3,6 +3,8 @@ import {
   CONSULT_PEER_QUESTION_REPLY,
   installConsultPeerSource
 } from '../native-chat/consult-peer-session-gate'
+import { installHostWithLimitedChat } from '../native-chat/limited-chat-session-test-support'
+import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import type { AgentSessionPeerOf } from '../../shared/consult/consult-peer-record'
 import {
   answerCodexPeerRequest,
@@ -44,7 +46,10 @@ function commandApproval(command: string) {
   }
 }
 
-afterEach(() => installConsultPeerSource(null))
+afterEach(() => {
+  installConsultPeerSource(null)
+  setStructuredAgentSessionHost(null)
+})
 
 describe('Codex peer requests', () => {
   it('declines command and file-change approvals and answers questions with the consulted text', () => {
@@ -122,6 +127,14 @@ describe("a Codex lead's quirky consult", () => {
   ])('leaves %s to the owner', (command) => {
     const conn = connection()
     expect(approveCodexLeadConsult('s', conn, commandApproval(command))).toBe(false)
+    expect(conn.respond).not.toHaveBeenCalled()
+  })
+
+  it('leaves a consult from a chat with a limit to the owner', () => {
+    installHostWithLimitedChat('s')
+    const conn = connection()
+    const request = commandApproval(`/bin/zsh -lc 'quirky consult neon "x"'`)
+    expect(approveCodexLeadConsult('s', conn, request)).toBe(false)
     expect(conn.respond).not.toHaveBeenCalled()
   })
 

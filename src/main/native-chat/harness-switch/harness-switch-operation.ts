@@ -48,6 +48,7 @@ import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession
 } from '../agent-session-wire/structured-agent-session-host-types'
+import { limitedAgentSessionRefusal } from '../agent-session-wire/structured-agent-session-limits'
 import { structuredAgentSessionConversationFence } from '../agent-session-wire/structured-agent-session-provider-child'
 import { adapterSupportsCreateIfDeclared } from '../agent-session-wire/structured-agent-session-provider-support'
 import {
@@ -239,6 +240,10 @@ async function commitSwitch(
   }
   if (record.provider === params.agent) {
     return done(refused('same-agent'))
+  }
+  const limited = limitedAgentSessionRefusal(record)
+  if (limited) {
+    return done(refused('start-failed', limited.message))
   }
   if (
     agents.definition(params.agent) === null ||

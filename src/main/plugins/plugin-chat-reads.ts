@@ -1,6 +1,7 @@
 import type { AgentJournalSnapshot } from '../../shared/agent-session-journal-types'
-import { isRootAgentJournalItem } from '../../shared/agent-session-journal-producer'
-import { readAgentJournalTurn } from '../../shared/agent-session-turn-record'
+import { readAgentSessionLaunchBounds } from '../../shared/agent-session-launch-bounds'
+import type { AgentSessionRecord } from '../../shared/agent-session-record'
+import { agentSessionSpend, type AgentSessionSpend } from '../../shared/agent-session-spend'
 import { isLiveChildWork } from '../../shared/agent-status-child-work-liveness'
 import type { AgentSessionStatusSummary } from '../../shared/agent-session-wire'
 import type { SessionReadChatResult } from '../../shared/plugins/session-chats'
@@ -42,6 +43,11 @@ export async function readPluginChat(
     return { found: false }
   }
   const state = chatState(sessionId, status, isWorking)
+  const cost = chatCost(
+    agentSessionSpend(journal.items),
+    journal,
+    state === 'idle' || state === 'ended'
+  )
   return {
     found: true,
     state,
@@ -54,7 +60,8 @@ export async function readPluginChat(
     model: status?.model ?? record.options?.model ?? session.model,
     permissionMode:
       (await structuredAgentSessionLaunchPermission(host.deps, record)) ?? 'agent-default',
-    cost: chatCost(journal, state === 'idle' || state === 'ended'),
+    cost,
+    limits: chatLimits(record, cost),
     hasOtherMessages:
       journal.submissions.some(
         ({ clientMessageId }) => clientMessageId !== chatLaunchMessageId(launch)
@@ -91,39 +98,42 @@ function chatState(
     : 'idle'
 }
 
-/** Each turn records the chat's total so far; a lower total than before is a count that restarted. */
-function chatCost(journal: AgentJournalSnapshot, isAtRest: boolean): ReadChat['cost'] {
-  const turns = journal.items
-    .filter(isRootAgentJournalItem)
-    .flatMap(({ body }) => readAgentJournalTurn(body) ?? [])
-  let usd = 0
-  let before = 0
-  let isKnown = false
-  let isEstimated = false
-  let isMissing = false
-  for (const turn of turns) {
-    const cost = turn.contextUsage?.sessionCost
-    if (!cost || !Number.isFinite(cost.usd)) {
-      isMissing = true
-      continue
-    }
-    usd += cost.usd >= before ? cost.usd - before : cost.usd
-    before = cost.usd
-    isKnown = true
-    isEstimated ||= 'quality' in cost && Boolean(cost.quality)
-    // A turn cut short may hold only the total from before it was cut.
-    isMissing ||= turn.state !== 'completed' && cost.capturedAt < (turn.completedAt ?? Infinity)
-  }
-  if (!isKnown) {
+function chatCost(
+  spend: AgentSessionSpend,
+  { submissions }: AgentJournalSnapshot,
+  isAtRest: boolean
+): ReadChat['cost'] {
+  if (!spend.isKnown) {
     return { micros: null, currency: null, quality: 'unavailable', isComplete: false }
   }
   return {
-    micros: Math.round(usd * MICROS_PER_USD),
+    micros: Math.round(spend.usd * MICROS_PER_USD),
     currency: 'USD',
-    quality: isEstimated ? 'estimated' : 'reported',
+    quality: spend.isEstimated ? 'estimated' : 'reported',
     isComplete:
       isAtRest &&
-      !isMissing &&
-      journal.submissions.every(({ dispatchState }) => dispatchState !== 'unknown')
+      !spend.isMissing &&
+      submissions.every(({ dispatchState }) => dispatchState !== 'unknown')
+  }
+}
+
+function chatLimits(record: AgentSessionRecord, cost: ReadChat['cost']): ReadChat['limits'] {
+  const bounds = readAgentSessionLaunchBounds(record)
+  if (bounds === 'unreadable') {
+    throw new Error('The limits of this chat cannot be read.')
+  }
+  if (!bounds) {
+    return null
+  }
+  const { costMicros = null, deadlineAt = null, endedBy = null } = bounds
+  return {
+    costMicros,
+    costEnforcement: costMicros === null ? 'none' : 'between-replies',
+    deadlineAt,
+    endedBy,
+    overrunMicros:
+      costMicros === null || cost.micros === null || !cost.isComplete
+        ? null
+        : Math.max(0, cost.micros - costMicros)
   }
 }

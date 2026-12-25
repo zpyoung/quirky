@@ -84,6 +84,9 @@ export function journalClaudeResult(
     context.settle(message, end)
     streamedBlocks.clear()
     streamedText.settle()
+    if (message.subtype === 'error_max_budget_usd') {
+      sink.budgetSpent?.()
+    }
   }
   const kind = claudeProviderFrameKind(message)
   if (usageLimit && endedTurnIdentity) {

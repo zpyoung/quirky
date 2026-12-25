@@ -18,6 +18,7 @@ import {
 } from './structured-agent-session-pick-reply'
 import { pickAgentSessionOption } from '../../runtime/agent-session-record-options'
 import { isAgentSessionRefusalError } from '../../../shared/agent-session-wire-refusals'
+import { limitedAgentSessionRefusal } from './structured-agent-session-limits'
 import { isConsultPeerRecord } from '../consult-peer-session-gate'
 
 /** Whether the agent takes this pick: a permission mode it offers, or an option key it names. */
@@ -95,6 +96,10 @@ export async function recordStructuredAgentSessionOptionIntent(
         'A consulted peer is always read-only'
       )
     }
+  }
+  const limited = input.key === 'model' ? limitedAgentSessionRefusal(record) : null
+  if (limited) {
+    return { ok: false, refusal: limited }
   }
   const models = await savedAgentSessionCatalogModels(deps, record.provider, sessionId)
   let options: Readonly<Record<string, string>>

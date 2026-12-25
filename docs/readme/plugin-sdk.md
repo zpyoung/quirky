@@ -529,6 +529,24 @@ With `sessions.chats@1`:
   sent it, your own `send` included.
 - `permissionMode` is `agent-default` for an agent whose chats offer no modes.
 
+With `sessions.limits@1`, `startChat` also takes `limits: { costMicros?, activeMs? }`:
+
+- `activeMs` works for every agent. It counts from your request by the clock on the wall, so
+  waiting for a person counts too. At the deadline Quirky stops the agent and keeps trying until
+  its process is proven gone. `state` stays `unverifiable` until then.
+- `costMicros` works for Claude only, with a `model` you name and whose price Quirky knows.
+  Otherwise the start is refused with `limit_unsupported` or `model_unpriced`, and nothing
+  starts. You can then ask again with `activeMs` alone.
+- The cost limit is an allowance, not a cap. Claude finishes the reply in progress, so a chat can
+  go over by one reply. `limits.overrunMicros` says by how much. Programs that the agent starts in
+  a shell, such as another agent, aren't counted.
+- A chat with a cost limit can't use subagents. In a chat with either limit the agent can't use
+  the `quirky` command, apart from ending a pipeline stage.
+- A person can write in the chat, but nothing starts once a limit has ended it. `/clear`, a
+  rewind, another model and another agent are refused.
+- A chat with a limit stops when Quirky quits, with `endedBy: 'app-closed'` if it was still
+  working. Quirky never continues it by itself.
+
 `workspaces.createWorktree` uses `branch` as the exact branch name, and the same
 `operationId` returns the same worktree.
 
@@ -1598,6 +1616,8 @@ An API 2 worker can also declare the following project-scoped contracts alongsid
   project can start and its open agent sessions, and send a prompt to one.
 - `sessions.chats@1` (`sessions:manage`, needs `sessions@1`): start an agent as a chat without
   a tab, and read its state and cost. See [Agent sessions](#agent-sessions).
+- `sessions.limits@1` (`sessions:manage`, needs `sessions.chats@1`): start such a chat with a
+  time limit, a cost limit or both. See [Agent sessions](#agent-sessions).
 - `sessions.children@1` (`sessions:manage`, needs `sessions@1`): save which sessions a run
   is waiting for, stop them in order, and share one budget between them. See
   [Child work](#child-work).

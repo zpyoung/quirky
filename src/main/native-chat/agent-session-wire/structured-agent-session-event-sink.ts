@@ -103,6 +103,8 @@ export type StructuredAgentSessionEventSink = StructuredAgentSessionTransitionSi
     options?: StructuredAgentSessionAppendOptions
   ): StructuredAgentSessionSinkAdmission
   publish(options?: StructuredAgentSessionPublishOptions): void
+  /** The provider stopped because the start's `maxBudgetUsd` is spent. */
+  budgetSpent?(): void
   /** Resolves `ok` once every write admitted so far has landed in the journal; not `ok` when one
    *  failed or a close dropped it unwritten. */
   written?(): Promise<StructuredAgentSessionSinkBarrier>
@@ -221,6 +223,8 @@ export function createDeferredStructuredAgentSessionEventSink(deps: {
   /** Reads each tool call as it first lands, to record the skill it runs. */
   toolCalls?: StructuredAgentSessionToolCallObserver
   wantsPromptSuggestions?: () => boolean
+  /** Told once the rows written before it have landed. */
+  onBudgetSpent?: () => void
   /** The sink failed for good; the owner decides what that costs the provider. */
   onFailed?: (error: unknown) => void
   watermarks?: Partial<StructuredAgentSessionSinkWatermarks>
@@ -342,6 +346,13 @@ export function createDeferredStructuredAgentSessionEventSink(deps: {
           options
         ),
       publish: (options = {}) => void publish(options),
+      budgetSpent: () => {
+        queue.submit({
+          bytes: 1,
+          publicationKey: 'budget-spent',
+          run: () => deps.onBudgetSpent?.()
+        })
+      },
       written: queue.written,
       setActivity: (activity) => {
         queue.submit({

@@ -53,6 +53,7 @@ export async function acquireOwner(
     } catch (error) {
       throw new AgentSessionPreSpawnError(error)
     }
+    const maxBudgetUsd = await input.launchBudget?.(record)
     const permissionMode = await input.launchPermissionMode?.(record)
     const previousAccount = agentSessionLaunchedAccount(record)
     const reattaching = Boolean(record.lease.ownerProcess?.relay)
@@ -90,6 +91,7 @@ export async function acquireOwner(
       // Retries must recover the original reservation, not mint a second child.
       spawnToken,
       ...(permissionMode ? { permissionMode } : {}),
+      ...(maxBudgetUsd === undefined ? {} : { maxBudgetUsd }),
       ...(selected ? { selectedAccountHome: selected } : {}),
       ...(antigravityAccountForResume ? { antigravityAccountForResume } : {}),
       ...(input.eventSink ? { events: input.eventSink } : {}),

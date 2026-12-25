@@ -32,6 +32,7 @@ import {
   type StartedSession
 } from './plugin-session-launches'
 import { chatSessionLauncher, type SessionLaunchRequest } from './plugin-chat-sessions'
+import { endLeftoverLimitedChats } from './plugin-session-deadlines'
 import { readPluginChat } from './plugin-chat-reads'
 import { installPluginSessionCloseGuard } from './plugin-session-close-guard'
 import { pluginSessionRuntime, type PluginSessionRuntime } from './plugin-session-runtime'
@@ -98,6 +99,10 @@ export function sessionsOwner(
   )
   const launching = new Map<string, Promise<SessionLaunchResult>>()
   installPluginSessionCloseGuard(runtime, async () =>
+    (await launches.entries()).map(([, row]) => row)
+  )
+
+  void endLeftoverLimitedChats(runtime, async () =>
     (await launches.entries()).map(([, row]) => row)
   )
 

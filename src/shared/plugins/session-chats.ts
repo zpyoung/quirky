@@ -1,13 +1,18 @@
 import { z } from 'zod'
 import { agentUsageQualitySchema } from './agent-usage'
 import { projectScope } from './project-catalog'
+import { sessionLimitsSchema, sessionLimitStateSchema } from './session-limits'
 import { sessionLaunchParams } from './session-operations'
 
 const handle = z.string().min(1).max(256)
 
 export const sessionStartChatParams = sessionLaunchParams
   .omit({ interactive: true, continueSessionId: true })
-  .extend({ prompt: z.string().min(1).max(65_536) })
+  .extend({
+    prompt: z.string().min(1).max(65_536),
+    /** Needs sessions.limits@1. */
+    limits: sessionLimitsSchema.optional()
+  })
 
 export const sessionStartChatResult = z.discriminatedUnion('status', [
   z.strictObject({
@@ -29,7 +34,9 @@ export const sessionStartChatResult = z.discriminatedUnion('status', [
       'agent_unavailable',
       'scope_denied',
       'launch_failed',
-      'chat_unsupported'
+      'chat_unsupported',
+      'limit_unsupported',
+      'model_unpriced'
     ]),
     reason: z.string().min(1).max(1000)
   })
@@ -60,6 +67,8 @@ export const sessionReadChatResult = z.discriminatedUnion('found', [
       /** False while a turn runs or its cost may be missing. */
       isComplete: z.boolean()
     }),
+    /** Null for a chat started without limits. */
+    limits: sessionLimitStateSchema.nullable(),
     /** Something besides the first prompt was sent, so the work isn't that prompt's alone. */
     hasOtherMessages: z.boolean()
   })

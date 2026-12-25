@@ -78,6 +78,8 @@ export type ClaudeStructuredSdkOptions = Pick<
   | 'mcpServers'
   | 'strictMcpConfig'
   | 'promptSuggestions'
+  | 'maxBudgetUsd'
+  | 'disallowedTools'
 >
 
 /**

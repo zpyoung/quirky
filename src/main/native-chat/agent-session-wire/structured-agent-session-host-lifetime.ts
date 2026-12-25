@@ -8,6 +8,7 @@
 // Both are written for a caller already inside the session's serialize: the queue is not
 // reentrant, so every public entry point takes it once and calls these.
 
+import { isLimitedAgentSession } from '../../../shared/agent-session-launch-bounds'
 import { isQueuedAgentJournalSubmission } from '../../../shared/agent-session-queued-submission'
 import type { AgentJournalSubmission } from '../../../shared/agent-session-journal-types'
 import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
@@ -16,6 +17,7 @@ import {
   snapshotBeforeStructuredAgentSessionStop,
   StructuredAgentSessionEvictionError
 } from './structured-agent-session-eviction'
+import { recordAgentSessionLimitEnd } from './structured-agent-session-limits'
 import { joinStructuredAgentSessionChildClose } from './structured-agent-session-child-close'
 import type { StructuredAgentSessionHostRuntimeState } from './structured-agent-session-host-runtime-state'
 import type {
@@ -288,6 +290,7 @@ export async function evictOwnedStructuredAgentSessions(
       try {
         await context.serialize(sessionId, async () => {
           if (!(await detachActiveRelayForRestart(context, sessionId))) {
+            await recordLimitedChatCutByQuit(context, sessionId)
             await stopStructuredAgentSessionAgentUnderSerialize(context, sessionId, {
               cause: 'evict',
               quit: trigger
@@ -305,6 +308,23 @@ export async function evictOwnedStructuredAgentSessions(
   }
 }
 
+/** Saved before the stop, so a quit that is killed halfway still leaves it. */
+async function recordLimitedChatCutByQuit(
+  context: StructuredAgentSessionLifetimeContext,
+  sessionId: string
+): Promise<void> {
+  const record = context.deps.store.getRecord(sessionId)
+  const journal = context.sessions.get(sessionId)?.journal
+  if (
+    record &&
+    journal &&
+    isLimitedAgentSession(record) &&
+    (runningRootTurnItemId(journal) !== null || journal.pendingSubmissions().length > 0)
+  ) {
+    await recordAgentSessionLimitEnd(context.deps.store, sessionId, 'app-closed')
+  }
+}
+
 async function detachActiveRelayForRestart(
   context: StructuredAgentSessionLifetimeContext,
   sessionId: string
@@ -318,6 +338,7 @@ async function detachActiveRelayForRestart(
     child.close ||
     !record ||
     record.lease.runtimeFence !== child.fence ||
+    isLimitedAgentSession(record) ||
     !restorableAgentSessionRelay(record) ||
     (await runningRootTurnItemId(session.journal)) === null ||
     !(await context.deps.adapter.detachForRestart?.(sessionId, child.fence))

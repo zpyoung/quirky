@@ -339,6 +339,21 @@ it.each(['sessions.children', 'sessions.chats'])('admits %s only beside sessions
   expect(manifestWith({})).toMatchObject({ ok: false })
 })
 
+it('admits sessions.limits only beside sessions.chats', () => {
+  const manifestWith = (requires: Record<string, unknown>) =>
+    parsePluginManifest(
+      manifest({
+        pluginApi: 2,
+        main: 'worker.mjs',
+        requires: { invocation: 1, projects: 1, sessions: 1, 'sessions.limits': 1, ...requires },
+        capabilities: [{ kind: 'projects:read' }, { kind: 'sessions:manage' }]
+      })
+    )
+
+  expect(manifestWith({ 'sessions.chats': 1 })).toMatchObject({ ok: true })
+  expect(manifestWith({})).toMatchObject({ ok: false })
+})
+
 it('keeps a chat view built for another kit major readable, and no other contract', () => {
   const view = (requires: Record<string, unknown>) =>
     parsePluginManifest(
