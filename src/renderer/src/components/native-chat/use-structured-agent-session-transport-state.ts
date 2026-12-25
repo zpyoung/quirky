@@ -87,6 +87,7 @@ export function useStructuredAgentSessionTransportState(
     actionablePromptIds,
     hostWork,
     subagentRoster,
+    latestWorkflow: enabled ? state.latestWorkflow : undefined,
     agentData,
     submissions,
     fence,

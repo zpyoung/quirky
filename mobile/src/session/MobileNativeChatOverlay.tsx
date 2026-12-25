@@ -465,6 +465,7 @@ export function MobileNativeChatOverlay({
                         workingStartedAt={controller.nativeChatWorkingStartedAt}
                         settledTurns={controller.nativeChatSettledTurns}
                         turnJournal={controller.nativeChatTurnJournal}
+                        latestWorkflow={controller.nativeChatLatestWorkflow}
                         receipts={controller.nativeChatReceipts}
                         actionablePromptIds={controller.nativeChatActionablePromptIds}
                         streaming={streaming}

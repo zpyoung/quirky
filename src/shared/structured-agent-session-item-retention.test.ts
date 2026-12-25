@@ -317,6 +317,47 @@ describe('structured agent session item retention', () => {
     expect(streamRevision(olderTurn, turnRow(50, 3), 204).unloadedTurnRevisions).toBe(2)
   })
 
+  it('reports a live step of a workflow whose row is older than the window', () => {
+    const workflowRow = (sequence: number, revision: number): AgentJournalRenderItem => ({
+      ...item(sequence),
+      revision,
+      body: {
+        kind: 'plugin-workflow',
+        version: 1,
+        sessionId: 'session-a',
+        provider: 'codex',
+        pluginKey: 'quirky.brainstorm',
+        workflowId: 'brainstorm',
+        instanceId: `instance-${sequence}`,
+        revision,
+        payload: {}
+      }
+    })
+    const rows = [item(200), item(201), item(202)]
+    const hydrated = hydrate(rows, true)
+    expect(hydrated.latestWorkflow).toEqual({ item: null })
+
+    // The cursor does not move, so nothing but the workflow's step makes this frame news.
+    const stepped = streamRevision(hydrated, workflowRow(50, 7), 202)
+    expect(stepped.latestWorkflow?.item).toMatchObject({ itemId: 'item-50', revision: 7 })
+    expect(stepped.items).toEqual(rows)
+    expect(oldestStructuredAgentSessionCursor(stepped)?.sequence).toBe(200)
+
+    const later = streamRevision(stepped, item(203), 203)
+    expect(later.latestWorkflow).toBe(stepped.latestWorkflow)
+    // A second workflow counts its revisions from 1 again.
+    const second = streamRevision(later, workflowRow(204, 1), 204)
+    expect(second.latestWorkflow?.item?.itemId).toBe('item-204')
+
+    // A page that replaces the window skips steps it cannot name, so it is news by itself.
+    const reset = reduceStructuredAgentSession(hydrated, {
+      type: 'event',
+      event: { type: 'snapshot', sessionId: 'session-a', fence: 1, page: page(rows, true) }
+    })
+    expect(reset.latestWorkflow).toEqual({ item: null })
+    expect(reset.latestWorkflow).not.toBe(hydrated.latestWorkflow)
+  })
+
   it('counts a turn row the cap trims out of a live window', () => {
     const turnRow: AgentJournalRenderItem = {
       ...item(0),
