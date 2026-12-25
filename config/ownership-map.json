@@ -2,7 +2,7 @@
   "version": 1,
   "id": "quirky-core-plugins",
   "revision": 2,
-  "sourceRevision": "546c7cba1e5ce2dfeee42e8a4eff37d98cd4a07e",
+  "sourceRevision": "0b8e0ff80fe4459f0b6fa3657dd3a52d73d01382",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -132,7 +132,7 @@
           {
             "path": "plugins/workstreams/src/contracts/scope-v1.ts",
             "declares": ["scopeAcquireResult", "scopeReleaseResult"],
-            "digest": "d89d06f28b14e0e102178395ead8d863607050c61a9e07d718302bf1b864a4ed"
+            "digest": "3a2c718264a5efd03ee090a2df52b6d053d040f6dab8fa163d469df001f15813"
           },
           {
             "path": "src/main/plugins/plugin-execution-leases.ts",
@@ -210,7 +210,7 @@
           {
             "path": "plugins/workstreams/src/contracts/scope-v1.ts",
             "declares": ["scope.decision.settled"],
-            "digest": "d89d06f28b14e0e102178395ead8d863607050c61a9e07d718302bf1b864a4ed"
+            "digest": "3a2c718264a5efd03ee090a2df52b6d053d040f6dab8fa163d469df001f15813"
           }
         ],
         "provider": {
@@ -268,7 +268,7 @@
           {
             "path": "plugins/pipelines/src/engine/stage-advance.ts",
             "declares": ["advanceCurrentStage"],
-            "digest": "f24b496a4695a8fb16ff106122836b48539b1252a0ee41f9e3fb5878a913027f"
+            "digest": "00c969fe1d6f2d6c0d620570b2223410aa658f6737afa9ed1856b512d627446c"
           },
           {
             "path": "plugins/pipelines/src/engine/stage-transitions.ts",
@@ -277,7 +277,7 @@
               "applySettledDecisionToRun",
               "commitGateEvaluation"
             ],
-            "digest": "07b08000cc4331c361b2518d37cd0f268bc3a28529430069ca8c2199b4303290"
+            "digest": "e93c8a744e20ce47bed80ac1a6afceaf25073085b48ee44e40a20491ea04a72a"
           }
         ],
         "provider": {
