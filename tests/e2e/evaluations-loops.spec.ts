@@ -192,7 +192,9 @@ test('shows a real loop once, though the plugin was off for half of it and the a
     await expect(rows).toContainText('Finished and checked', { timeout: 30000 })
     await expect(rows).toHaveCount(1)
     await expect(rows).toContainText('Outcome unknown: no linked issue')
-    await captureThemes('loops', region('Loops'), LOOPS)
+    // the page before it has a Loops section too, without the list
+    const list = region('Loops').filter({ has: page.locator('tbody') })
+    await captureThemes('loops', list, LOOPS)
 
     const started = await rows.getByRole('button').innerText()
     await press(started)
@@ -239,7 +241,9 @@ test.describe('with enough loops', () => {
       const rows = await showLoops(panel)
       await expect(rows).toHaveCount(25)
       const compared = panel.region('Comparison')
-      await expect(compared).toContainText('More loops held up with: Until done')
+      await expect(compared).toContainText(
+        'More loops held up with: Until done · As soon as the agent is idle · New session each iteration'
+      )
       await expect(compared).toContainText('That doesn’t prove that it is the reason.')
       await expect(compared.locator('tbody tr')).toHaveCount(2)
       await panel.captureThemes('loops-compared', compared, LOOPS)
