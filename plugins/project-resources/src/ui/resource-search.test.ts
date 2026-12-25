@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 type Input = Record<string, unknown>
-type Target = { slotId: string; projectKey: string; resourceId?: string }
+type Target = { slotId: string; projectKey: string; workspaceKey?: string; resourceId?: string }
 
 const host = vi.hoisted(() => ({
   slot: (_target: Target) => {},
@@ -160,7 +160,7 @@ it('limits a search to the open collection, workspace or chosen projects', async
   answers['resources.search'] = () => found([])
   await openPanel()
   const workspace = 'worktree:app::/work/app'
-  host.slot({ slotId: 'resources-workspace', projectKey: 'project:one', resourceId: workspace })
+  host.slot({ slotId: 'resources-workspace', projectKey: 'project:one', workspaceKey: workspace })
   await settled()
   choose('#collection', 'costs')
   await settled()
