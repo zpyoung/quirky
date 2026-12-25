@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { DatasetProblem } from '../dataset/case-store'
 import { newWorkspaceId, type HostFolders } from '../dataset/evaluation-workspaces'
 import type { Actor } from '../evidence/evidence-records'
+import { sumOrNull } from '../evidence/unit-range'
 import type { StateKey } from '../records/evaluation-records'
 import { ATTEMPT_FOLDER, attemptFolderSchema, type AttemptFolder } from './attempt-folder-record'
 import {
@@ -73,11 +74,16 @@ function openRow(store: RecordedStore, workspaceId: string) {
     : null
 }
 
-function endFolder(store: RecordedStore, workspaceId: string, phase: 'taken' | 'missing'): void {
+type FolderEnd = { phase: 'taken' } | { phase: 'missing'; spentMicros: number | null }
+
+/** Nobody could work in it yet. */
+const NEVER_USED: FolderEnd = { phase: 'missing', spentMicros: 0 }
+
+function endFolder(store: RecordedStore, workspaceId: string, end: FolderEnd): void {
   const row = openRow(store, workspaceId)
   if (row) {
     store.records.saveState(folderKey(store, workspaceId), row.revision, {
-      state: { ...row.folder, phase },
+      state: { ...row.folder, ...end },
       isOpen: false,
       at: Date.now()
     })
@@ -96,6 +102,17 @@ export function openFolders(store: RecordedStore, experimentId?: string): Stored
     return [{ ...folder, workspaceId: stateId, path: path && existsSync(path) ? path : null }]
   })
 }
+
+/** What was spent in folders that ended without a result. Null as soon as nobody knows it for one. */
+export const spentWithoutResult = (store: RecordedStore, experimentId: string): number | null =>
+  sumOrNull(
+    store.records.closedStates(store.projectKey, ATTEMPT_FOLDER).flatMap(({ stateId }) => {
+      const folder = folderOf(store, stateId)
+      return folder.phase === 'missing' && folder.experimentId === experimentId
+        ? [folder.spentMicros ?? null]
+        : []
+    })
+  )
 
 /** Of all projects, because one open folder makes hidden tests wait everywhere. */
 export function openFolderCount({ datasets }: RecordedStore): number {
@@ -159,7 +176,7 @@ export async function removeUnfinished(store: RecordedStore, experimentId: strin
   for (const { workspaceId, phase } of openFolders(store, experimentId)) {
     if (phase === 'opening' && !openingNow.has(workspaceId)) {
       await store.datasets.workspaces.close(workspaceId)
-      endFolder(store, workspaceId, 'missing')
+      endFolder(store, workspaceId, NEVER_USED)
     }
   }
 }
@@ -231,7 +248,7 @@ export async function openAttemptFolders(
       opened += 1
     } catch (error) {
       await store.datasets.workspaces.close(workspaceId)
-      store.records.transaction(() => endFolder(store, workspaceId, 'missing'))
+      store.records.transaction(() => endFolder(store, workspaceId, NEVER_USED))
       throw error
     } finally {
       openingNow.delete(workspaceId)
@@ -262,7 +279,8 @@ export async function takeResult(
     (open) => open.workspaceId === workspaceId
   )?.path
   if (!path) {
-    records.transaction(() => endFolder(store, workspaceId, 'missing'))
+    const spentMicros = statement.spend?.micros ?? null
+    records.transaction(() => endFolder(store, workspaceId, { phase: 'missing', spentMicros }))
     await datasets.workspaces.close(workspaceId)
     throw new DatasetProblem('folder_missing')
   }
@@ -295,15 +313,19 @@ export async function takeResult(
       by,
       at: Date.now()
     })
-    endFolder(store, workspaceId, 'taken')
+    endFolder(store, workspaceId, { phase: 'taken' })
   })
   await datasets.workspaces.close(workspaceId)
 }
 
 /** Deletes work that wasn't taken, so only a person may ask for it. The attempt can be made again. */
-export async function closeFolder(store: RecordedStore, workspaceId: string): Promise<void> {
+export async function closeFolder(
+  store: RecordedStore,
+  workspaceId: string,
+  spentMicros: number | null = null
+): Promise<void> {
   folderOf(store, workspaceId)
-  store.records.transaction(() => endFolder(store, workspaceId, 'missing'))
+  store.records.transaction(() => endFolder(store, workspaceId, { phase: 'missing', spentMicros }))
   await store.datasets.workspaces.close(workspaceId)
 }
 

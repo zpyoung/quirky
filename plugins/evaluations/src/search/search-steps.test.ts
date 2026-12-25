@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
+  closeFolder,
   forgetOpeningFolders,
   openAttemptFolders,
   openFolders,
@@ -14,8 +15,8 @@ import {
 import { awaitedWork, checkId, checkProgress, searchFolders } from './check-attempts'
 import { addDraft, draftingAttempt } from './imported-drafts'
 import { searchFile, setup } from './manual-search.fixture'
-import { addManualSearch, awaitedCheck, searchState } from './manual-search'
-import { previewSearch, startSearch } from './search-opening'
+import { addManualSearch, awaitedCheck, loadManualSearch, searchState } from './manual-search'
+import { previewSearch, searchPorts, startSearch } from './search-opening'
 import { advanceManualSearch, endSearch } from './search-steps'
 
 const FAMILIES = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta', 'theta']
@@ -114,3 +115,30 @@ it('deletes a folder that a crash left half made, also when the search was stopp
   await advance()
   expect(searchFolders(store, searchId)).toEqual([])
 }, 60_000)
+
+it.each([
+  [2_000_000, 'estimated'],
+  [null, 'unavailable']
+])(
+  'charges a search for a folder that was closed without a result: %s',
+  async (spentMicros, quality) => {
+    const { store } = fixture
+    const attemptId = bringDraft()
+    await advance()
+    const id = checkId(searchId, attemptId)
+    await openAttemptFolders(store, id, Date.now() + 60_000, awaitedWork)
+    const [folder] = openFolders(store, id)
+    await closeFolder(store, folder.workspaceId, spentMicros)
+    await makeAttempts()
+    await advance()
+    const made = FAMILIES.length * 2 * 250_000
+    const { file } = loadManualSearch(store, searchId).value
+    expect(
+      await searchPorts(store, searchId, file).scorer.observe(`check:${attemptId}`)
+    ).toMatchObject({
+      cost: spentMicros === null ? null : { micros: made + spentMicros },
+      quality
+    })
+  },
+  60_000
+)

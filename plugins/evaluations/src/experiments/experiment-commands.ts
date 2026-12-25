@@ -15,7 +15,8 @@ import {
   openAttemptFolders,
   openFolderCount,
   openFolders,
-  plannedWork
+  plannedWork,
+  spentWithoutResult
 } from './attempt-folders'
 import {
   attemptResultsSchema,
@@ -48,6 +49,8 @@ export const COMMAND_MS = 12_000
 const projectKey = z.string().min(1)
 const experimentId = z.string().min(1).max(128)
 const workspaceId = z.string().min(1).max(128)
+/** What a person says was spent in a folder without a result. Null is unknown. */
+export const spentInFolder = z.number().int().nonnegative().nullable().default(null)
 
 const readInput = z.discriminatedUnion('view', [
   z.strictObject({ projectKey, view: z.literal('list') }),
@@ -80,7 +83,12 @@ const actInput = z.discriminatedUnion('action', [
     experimentId,
     results: attemptResultsSchema
   }),
-  z.strictObject({ projectKey, action: z.literal('close-folder'), workspaceId })
+  z.strictObject({
+    projectKey,
+    action: z.literal('close-folder'),
+    workspaceId,
+    spentMicros: spentInFolder
+  })
 ])
 
 function counts({ records, projectKey: project }: RecordedStore) {
@@ -160,7 +168,8 @@ async function readExperiment(store: RecordedStore, wanted: string) {
         : null,
     results: resultsOf(store, wanted),
     scoresWhatIsThere: value.scoresWhatIsThere,
-    foldersElsewhere: all - experiment.folders
+    foldersElsewhere: all - experiment.folders,
+    spentWithoutResult: spentWithoutResult(store, wanted)
   }
 }
 
@@ -308,7 +317,7 @@ export async function changeExperiments(
             ...(await takeResults(store, input.results, by))
           }
         case 'close-folder':
-          await closeFolder(store, input.workspaceId)
+          await closeFolder(store, input.workspaceId, input.spentMicros)
           return { experimentId: folderOf(store, input.workspaceId).experimentId }
         case 'score-available':
           scoreAvailable(store, input.experimentId)

@@ -17,7 +17,7 @@ import {
   openFolderCount
 } from '../experiments/attempt-folders'
 import type { RecordedStore } from '../experiments/attempt-recording'
-import { COMMAND_MS } from '../experiments/experiment-commands'
+import { COMMAND_MS, spentInFolder } from '../experiments/experiment-commands'
 import { storeOpener } from '../experiments/experiment-steps'
 import { awaitedWork, checkId, checkProgress, checkWork } from './check-attempts'
 import { addDraft } from './imported-drafts'
@@ -87,7 +87,12 @@ const actInput = z.discriminatedUnion('action', [
     searchId,
     results: attemptResultsSchema
   }),
-  z.strictObject({ projectKey, action: z.literal('close-folder'), workspaceId })
+  z.strictObject({
+    projectKey,
+    action: z.literal('close-folder'),
+    workspaceId,
+    spentMicros: spentInFolder
+  })
 ])
 
 function taskOf(store: RecordedStore, wanted: string): string {
@@ -235,7 +240,7 @@ export async function changeSearches(
         return goOn(input.searchId)
       case 'close-folder':
         return openStore(async (store) => {
-          await closeFolder(store, input.workspaceId)
+          await closeFolder(store, input.workspaceId, input.spentMicros)
           return {}
         })
       default:

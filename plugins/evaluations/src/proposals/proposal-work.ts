@@ -1,7 +1,7 @@
 import { DatasetProblem } from '../dataset/case-store'
 import { decisionReason, type DecisionReason } from '../evidence/evidence-records'
 import { sumOrNull } from '../evidence/unit-range'
-import { openFolders } from '../experiments/attempt-folders'
+import { openFolders, spentWithoutResult } from '../experiments/attempt-folders'
 import {
   findRecorded,
   loadRecording,
@@ -28,14 +28,15 @@ const refused = (reason: DecisionReason): LaunchReply => ({
   isUnavailable: false
 })
 
-/** What people entered for the attempts. Null as soon as one of them has no amount. */
+/** What people entered for the attempts, also for those without a result. Null once one has no amount. */
 const spentOn = (store: RecordedStore, ids: readonly string[]): number | null =>
   sumOrNull(
-    ids.flatMap((id) =>
-      [...recordedOrdinals(store, id)].map(
+    ids.flatMap((id) => [
+      ...[...recordedOrdinals(store, id)].map(
         (ordinal) => loadRecording(store, id, ordinal)?.spend?.micros ?? null
-      )
-    )
+      ),
+      spentWithoutResult(store, id)
+    ])
   )
 
 function startSearch(store: RecordedStore, request: WorkRequest, now: number): LaunchReply {

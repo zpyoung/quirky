@@ -170,7 +170,7 @@ function approvalSection({ plan, preview }, context) {
   )
 }
 
-/** Asks in place, because redrawing the page would lose what is typed elsewhere on it. */
+/** `question` is a text, or makes what to ask once the button is pressed. In place, because redrawing the page would lose what is typed elsewhere on it. */
 export function confirmed(name, text, question, act, { t }) {
   const root = el('div', { class: 'actions' })
   const start = button(
@@ -178,7 +178,7 @@ export function confirmed(name, text, question, act, { t }) {
     text,
     () => {
       root.replaceChildren(
-        el('span', {}, question),
+        ...(typeof question === 'function' ? question() : [el('span', {}, question)]),
         button(`${name}:confirm`, text, act, 'destructive'),
         button(`${name}:keep`, t('experiments.keep'), () => {
           root.replaceChildren(start)
@@ -193,7 +193,7 @@ export function confirmed(name, text, question, act, { t }) {
   return root
 }
 
-function progressSection({ experiment, foldersElsewhere }, context) {
+function progressSection({ experiment, foldersElsewhere, spentWithoutResult }, context) {
   const { t, openFolders, showFolders, scoreAvailable, cancel } = context
   const { state, attempts, done, folders, isUnreplayable } = experiment
   const isRunning = state === 'attempts' || state === 'testing'
@@ -211,6 +211,15 @@ function progressSection({ experiment, foldersElsewhere }, context) {
           `${t('experiments.openCount', { count: folders })} ${t('experiments.foldersBlock')}`
         )
       : null,
+    spentWithoutResult === 0
+      ? null
+      : el(
+          'p',
+          {},
+          spentWithoutResult === null
+            ? t('experiments.lostUnknown')
+            : t('experiments.lost', { cost: amountText(context, 'usd-micros', spentWithoutResult) })
+        ),
     isRunning && foldersElsewhere > 0
       ? el('p', {}, t('experiments.elsewhere', { count: foldersElsewhere }))
       : null,

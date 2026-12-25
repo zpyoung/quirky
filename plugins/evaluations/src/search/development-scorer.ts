@@ -1,6 +1,7 @@
 import { configurationDigest, decisionReason } from '../evidence/evidence-records'
 import type { SearchObjective } from '../evidence/search-objective'
 import { sumOrNull } from '../evidence/unit-range'
+import { spentWithoutResult } from '../experiments/attempt-folders'
 import { loadRecording, type RecordedStore } from '../experiments/attempt-recording'
 import { testedAs, testResults } from '../experiments/hidden-test-scorer'
 import { checkCases, checkId, checkProgress, checkWork } from './check-attempts'
@@ -85,7 +86,10 @@ export function finishedCheck(
       { attemptId, candidateDigest: subject, evidenceId: `development-tests:${id}`, at },
       attempts
     ),
-    costMicros: sumOrNull(attempts.map(({ recording }) => recording?.spend?.micros ?? null))
+    costMicros: sumOrNull([
+      ...attempts.map(({ recording }) => recording?.spend?.micros ?? null),
+      spentWithoutResult(store, id)
+    ])
   }
 }
 

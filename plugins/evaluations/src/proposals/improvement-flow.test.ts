@@ -353,3 +353,28 @@ it(
   },
   MINUTES
 )
+
+it.each([
+  ['the amount that was entered', 700_000, { chargedMicros: 7 * 700_000, hasUnknownCost: false }],
+  ['an unknown cost', undefined, { heldMicros: 20_000_000, hasUnknownCost: true }]
+])(
+  'counts folders that were closed without a result, with %s',
+  async (_case, spentMicros, charged) => {
+    const proposalId = await draft()
+    await approve(proposalId)
+    await step(proposalId, 'launch')
+    const searchId = (await read(proposalId)).search?.searchId ?? ''
+    await act('searches.act', { action: 'open-folders', searchId })
+    const { folders } = foldersSchema.parse(
+      await worker.send('searches.read', { view: 'folders', searchId })
+    )
+    for (const { workspaceId } of folders) {
+      await act('searches.act', { action: 'close-folder', workspaceId, spentMicros })
+    }
+    const { digest } = await read(proposalId)
+    await step(proposalId, 'dismiss', { shownDigest: digest, reason: 'Not worth it.' })
+    await settle()
+    expect((await read(proposalId)).spend).toMatchObject(charged)
+  },
+  MINUTES
+)

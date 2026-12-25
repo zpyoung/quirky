@@ -1,4 +1,11 @@
-import { emptyStatement, folderList, foldersPage, statementOf } from './attempt-folders-view.js'
+import {
+  amountOf,
+  DOLLAR_MICROS,
+  emptyStatement,
+  folderList,
+  foldersPage,
+  statementOf
+} from './attempt-folders-view.js'
 import { copyText } from './copy-text.js'
 
 /**
@@ -108,10 +115,15 @@ export function attemptFolderWork({ commands, owner, goTo, ...parts }) {
     complain(result.refused[0])
   }
 
-  async function close(workspaceId) {
+  async function close({ workspaceId, number, cost }) {
+    const spentMicros = amountOf(cost, DOLLAR_MICROS)
+    if (spentMicros === undefined) {
+      say(t('experiments.amountWrong', { number }), true)
+      return
+    }
     const isHere = watchOwner()
     say(t('working'))
-    const result = await call(commands.act, { action: 'close-folder', workspaceId })
+    const result = await call(commands.act, { action: 'close-folder', workspaceId, spentMicros })
     if (!isHere()) {
       return
     }
@@ -146,7 +158,7 @@ export function attemptFolderWork({ commands, owner, goTo, ...parts }) {
         openFolders: () => void open().catch(explain),
         copyList: () => void copyList(data).catch(explain),
         take: () => void take(data).catch(explain),
-        closeFolder: (workspaceId) => void close(workspaceId).catch(explain)
+        closeFolder: (folder) => void close(folder).catch(explain)
       })
   }
 }

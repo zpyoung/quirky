@@ -13,7 +13,9 @@ export const attemptFolderSchema = z.strictObject({
   arm: tokenSchema,
   repeat: z.number().int().positive(),
   /** `missing` has no result, which is never a failure. */
-  phase: z.enum(['opening', 'open', 'taken', 'missing'])
+  phase: z.enum(['opening', 'open', 'taken', 'missing']),
+  /** Of a `missing` one, in US dollars. Null or absent is unknown, never zero. */
+  spentMicros: z.number().int().nonnegative().nullable().optional()
 })
 
 export type AttemptFolder = z.infer<typeof attemptFolderSchema>
