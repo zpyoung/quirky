@@ -84,6 +84,8 @@ Do not keep an invocation context in module state. Optional `dispose()` runs on 
 These contracts also have major 1. The
 [manifest validator](../../src/shared/plugins/plugin-manifest.ts) enforces what each one needs.
 
+- `agentHarness.durable` is required with the [`pi-durable` driver](#the-pi-durable-driver), and
+  refused without it.
 - `avatarReadActions`, `avatarCreateActions` and `avatarStatusActions` mark subsets of
   `contributes.avatarActions`. Creations and status edits cannot also be reads.
 - `editorLocation` pairs `editorLocation:read` with an `openPanel` command that declares
@@ -298,7 +300,7 @@ complete manifest.
 | `id`                | Matches `^[a-z][a-z0-9-]{0,26}$` and is unique in the plugin.                                                               |
 | `title`             | The agent's name, 1 to 40 characters on one line.                                                                           |
 | `icon`              | Optional `.svg` or `.png` in the plugin, up to 32 KiB. Phones show a generic icon for SVG.                                  |
-| `driver`            | `pi-rpc` for a program that speaks Pi's RPC protocol, or `acp` for an Agent Client Protocol agent.                          |
+| `driver`            | `pi-rpc` for Pi's RPC protocol, `acp` for the Agent Client Protocol, or [`pi-durable`](#the-pi-durable-driver).             |
 | `command`           | A program name found on the login shell's `PATH`, or `./` and a file in the plugin. No absolute paths, `..` or backslashes. |
 | `args`              | Required, may be empty. Up to 32 strings of up to 1,024 characters each.                                                    |
 | `version.args`      | The arguments that print the version. Defaults to `["--version"]`.                                                          |
@@ -354,6 +356,45 @@ ACP agents, but it is still a process running as the owner.
 
 A plugin's files can total at most 50 MB. Install a larger program separately and name it
 in `command`.
+
+### The pi-durable driver
+
+`pi-durable` runs an agent whose work is saved by the program itself, so it goes on after a killed worker, a
+crash or a restart. [Pi Durable](../../plugins/pi-durable/README.md) is the only agent on it. It is
+experimental, it is not bundled with Quirky, and it calls no AI model: its answers are fixed practice text.
+
+**Why it has its own driver.** ACP has no message id to look a lost message up by, cancels running work to
+steer, and drops an approval when the agent restarts. Adding private requests to ACP needs the same new
+code and leaves two records of every turn. `pi-rpc` runs a Pi program with Pi's own
+sign-ins, settings and sessions, and this agent never reads those. [The comparison](../reference/pi-durable-decision.md) has the evidence.
+
+**What an older host does.** The manifest needs `"agentHarness.durable": 1` in `requires` beside
+`"agentHarness": 1`. A host without that contract refuses the plugin and names what it doesn't support. No
+host runs the agent through ACP or `pi-rpc` instead. If the driver goes away, turn the plugin off: its chats
+stay readable, and any of them can continue with another agent.
+
+**Why one file.** The library installs 92 packages, 105 MB, over the 50 MB limit for a plugin's files. The plugin
+ships one 0.4 MB file, and the app depends on none of those packages. `command` must be a `./` path, so
+the approval covers the exact file that runs. The host runs it on its own runtime, without the
+tokens in your environment.
+
+**Messages.** Each message is saved under its chat and its own id, with a digest of its text. A retry of one
+id makes one submission, the same id with other text is refused, and two equal texts with different ids
+are two messages. When nobody can tell whether a message or an edit went through, the chat says so and
+a person settles it. Later edits wait for that answer.
+
+**Saved sessions.** Each one is a folder of its own, beside the chat's other data on the host that runs it.
+That is the same for a git worktree, a plain folder and an SSH host, and nothing is written to the workspace.
+The program can't copy or rewind a saved session. After a fork or a rewind, Quirky starts a new one from the
+visible messages, and the chat says so. If the saved session is missing, the chat stays readable and refuses
+to go on.
+
+**Not there yet.** The agent always has full access: it asks only about an edit whose outcome is unknown. Two
+things are left as extension points:
+
+- Asking before an edit, real models and sign-in belong in the program's model and approval steps. The host already
+  shows and answers its cards.
+- Waiting for CI is in the program and its recovery suite, but no chat can start such a wait yet.
 
 ### Approving on a server
 
