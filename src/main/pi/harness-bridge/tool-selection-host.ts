@@ -64,6 +64,12 @@ const OPTIONAL_TOOLS = [
     name: 'quirky_diagnostics',
     does: 'checks edited code for new compiler errors',
     words: 'diagnostic problem error warning type check typecheck lint typescript javascript'
+  },
+  {
+    // Not in automatic mode, where the extension always lists it.
+    name: 'present',
+    does: 'shows a short report or a list to choose from as a card in the chat',
+    words: 'report card table chart metric comparison compare option choose pick present progress'
   }
 ] as const
 

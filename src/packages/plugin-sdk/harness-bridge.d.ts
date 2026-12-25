@@ -297,7 +297,8 @@ export type HarnessModuleMessages = {
            *  Without it nobody was asked, whatever `ask` said. */
           | { status: 'shown'; receipt: ViewReceipt; decision?: DecisionDescriptor; asks?: true }
           | { status: 'refused'; errors: { path: string; message: string }[] }
-          | { status: 'unavailable' }
+          /** Nothing was shown. `already` names the card this request has and won't get beside. */
+          | { status: 'unavailable'; already?: string }
       }
       receipt: { params: PresentCall; result: { receipt: ViewReceipt | null; asks?: true } }
       /** What Quirky holds about the answers in a message of the person: what was chosen, what was
@@ -313,6 +314,12 @@ export type HarnessModuleMessages = {
     commands: Record<never, never>
   }
   'language-tools': LanguageToolsMessages
+}
+
+/** How a person set a module. `cards` says when the agent may show one: never, when the person asks,
+ *  or by itself, at most one for each request. */
+export type HarnessModuleSettings = {
+  present: { cards: 'text' | 'on-request' | 'automatic' }
 }
 
 /** The Pi events a module may listen to, with the fields it may rely on. */
@@ -441,7 +448,9 @@ export type PiTools = {
 export type HarnessTool = {
   name: string
   label: string
-  description: string
+  /** A function is asked again whenever Quirky says how the module is set, so rules that depend on
+   *  that belong here: Pi may leave guidelines out of the run that a tool is added in. */
+  description: string | (() => string)
   /** One line for the list of tools in the system prompt. */
   promptSnippet?: string
   /** Rules for the system prompt; each has to name the tool. */
@@ -453,7 +462,7 @@ export type HarnessTool = {
   /** Asked as each run starts; false leaves the tool out until a run where it isn't. */
   isUseful?(): boolean
   /** Whether a task the person picks may hold it back. */
-  isOptional?: boolean
+  isOptional?: boolean | (() => boolean)
   /** Another tool had this name when a run started and keeps it, so this one was not added. */
   onNameTaken(): void
   execute(params: unknown, call: HarnessToolCall): Promise<HarnessToolResult>
@@ -485,6 +494,10 @@ export type HarnessModuleBridge<Id extends keyof HarnessModuleMessages> = {
   ): void
   /** Pi's agent runs so far, counted as Quirky counts them; the current one has this number. */
   runs(): number
+  /** How the person set the module now; undefined until Quirky says so, and from an older one. */
+  settings(): Id extends keyof HarnessModuleSettings
+    ? HarnessModuleSettings[Id] | undefined
+    : undefined
   /** The names of the tools Pi has registered. */
   toolNames(): string[]
   /** Answers a Pi hook while the module is on. Pi waits for it, and goes on as if there were no

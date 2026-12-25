@@ -1,6 +1,7 @@
 // What one start of a Pi agent does with its approved extension: which modules run, from which copy
 // of the code, or why the chat goes on without them.
 
+import { DEFAULT_CARD_MODE, type CardMode } from '../../../shared/harness-bridge/card-mode'
 import type { ApprovedAgentExtension } from '../../../shared/plugins/plugin-approval'
 import {
   holdsApprovedCode,
@@ -42,6 +43,8 @@ export type HarnessExtensionPlan = {
   turnedOn(): ReadonlySet<string>
   /** The modules that may act now, so turning one off reaches a running chat. */
   enabled(): ReadonlySet<string>
+  /** When the person lets the agent show cards now. */
+  cards(): CardMode
   /** Whether the build that starts was shown to do this part of what the probe checks. */
   qualifies(part: Parameters<typeof buildQualifies>[1]): boolean
   /** Whether the person decided something since this start, which the next one goes by. */
@@ -108,6 +111,7 @@ export async function planHarnessExtension(
     standings,
     turnedOn,
     enabled,
+    cards: () => source.approved()?.cards ?? DEFAULT_CARD_MODE,
     qualifies: (part: Parameters<typeof buildQualifies>[1]) => buildQualifies(build, part, reports),
     decidedSince: () => {
       const now = source.approved()

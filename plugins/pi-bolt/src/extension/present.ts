@@ -7,6 +7,7 @@ import {
   type HarnessToolResult,
   type ViewReceipt
 } from '@quirky/plugin-sdk/harness-bridge'
+import { cardMode, cardRules } from './card-rules'
 import { followUps } from './decision-follow-ups'
 import { PRESENT_PARAMETERS, REPORT_BYTES } from './present-parameters'
 
@@ -38,6 +39,9 @@ type Details =
   | { status: 'refused' | 'unavailable' }
   | ({ status: 'unconfirmed' } & Call)
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null
+
 const answer = (text: string, details: Details, isError = false): HarnessToolResult => ({
   text,
   details,
@@ -46,6 +50,18 @@ const answer = (text: string, details: Details, isError = false): HarnessToolRes
 
 const unavailable = (): HarnessToolResult =>
   answer(`Quirky can’t show reports in this chat right now. ${IN_TEXT}`, { status: 'unavailable' })
+
+/** The request has its one card, which may not take this report either. */
+const alreadyShown = (already: string, report: unknown): HarnessToolResult => {
+  const isSameCard = isRecord(report) && report.title === already
+  const instead = isSameCard
+    ? 'It takes no more changes.'
+    : 'To update it, call present with that title.'
+  return answer(
+    `This request already has a card, ${JSON.stringify(already)}, and gets no second one. ${instead} Give the user anything else in ordinary text.`,
+    { status: 'unavailable' }
+  )
+}
 
 const unconfirmed = (call: Call): HarnessToolResult =>
   answer(`Quirky didn’t confirm the report, so the user may or may not see it. ${IN_TEXT}`, {
@@ -98,9 +114,6 @@ async function settled<T>(
   }
   return 'unconfirmed'
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null
 
 /** What the model wrote, as the report and whether it wants an answer to it. */
 function splitAsk(params: unknown): { report: unknown; ask: boolean } {
@@ -166,8 +179,11 @@ async function publish(
   if (outcome === 'unconfirmed') {
     return unconfirmed(call)
   }
-  if (outcome === 'nothing-shown' || outcome.status === 'unavailable') {
+  if (outcome === 'nothing-shown') {
     return unavailable()
+  }
+  if (outcome.status === 'unavailable') {
+    return outcome.already === undefined ? unavailable() : alreadyShown(outcome.already, report)
   }
   if (outcome.status === 'refused') {
     // Pi only passes on the templates of this tool, so a Quirky that knows fewer is an older one.
@@ -213,15 +229,16 @@ export const present = defineHarnessModule({
     bridge.offerTool({
       name: 'present',
       label: 'Present a report',
-      description:
-        'Show the user a short report in this chat: a summary, then metrics, tables, comparisons, code, status lists or file maps. For a coding decision, review, plan or benchmark, pick its template. progress.v1 is a card of this request’s checks and delegated work that Quirky fills in and keeps current by itself. It writes no files. With ask, the user can choose from the items of a decision, review or plan and send their choice as their next message.',
+      description: () =>
+        `Show the user a short report in this chat: a summary, then metrics, tables, comparisons, code, status lists or file maps. For a coding decision, review, plan or benchmark, pick its template. progress.v1 is a card of this request’s checks and delegated work that Quirky fills in and keeps current by itself. It writes no files. With ask, the user can choose from the items of a decision, review or plan and send their choice as their next message.\n${cardRules(cardMode(bridge))}`,
       promptSnippet: 'Show a short report with tables, metrics or comparisons in the chat',
       promptGuidelines: [
-        'Use present once, when a table, comparison or set of numbers answers better than prose; use ordinary text otherwise.',
         'After present succeeds, do not repeat its summary or its contents.',
         'Show progress.v1 at most once per request, when checks or other agents will run for a while. Never call present or wait only to refresh it.',
         'Set ask when you need the user to choose before you go on, and ask in only one place. Their choice covers the items they picked and nothing else; it passes no check and grants no permission, and your tools run with full access, so staying inside it is up to you.'
       ],
+      isUseful: () => cardMode(bridge) !== 'text',
+      isOptional: () => cardMode(bridge) !== 'automatic',
       parameters: PRESENT_PARAMETERS,
       prepareArguments: withinLimit,
       onNameTaken: () =>

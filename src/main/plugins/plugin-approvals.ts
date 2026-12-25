@@ -1,7 +1,11 @@
 import { createHash } from 'node:crypto'
 import { pluginAgentId } from '../../shared/plugins/plugin-agent-id'
 import type { PluginAgentHarness } from '../../shared/plugins/plugin-agent-manifest'
-import { harnessModuleContract } from '../../shared/harness-bridge/harness-module-contracts'
+import { DEFAULT_CARD_MODE } from '../../shared/harness-bridge/card-mode'
+import {
+  harnessModuleContract,
+  PRESENT_CONTRACT
+} from '../../shared/harness-bridge/harness-module-contracts'
 import type {
   ApprovedAgentExtension,
   ApprovedPluginAgent,
@@ -95,10 +99,14 @@ function approvalState(
   return fingerprint !== null && record.fingerprint !== fingerprint ? 'changed' : record.decision
 }
 
+const showsCards = ({ extension }: PluginExtensionSubject): boolean =>
+  extension.modules.includes(PRESENT_CONTRACT.id)
+
 function extensionRow(
-  { harness, extension, fingerprint }: PluginExtensionSubject,
+  subject: PluginExtensionSubject,
   record: PluginApprovalRecord | undefined
 ): Pick<PluginApprovalRow, 'title' | 'problem' | 'extension'> {
+  const { harness, extension, fingerprint } = subject
   const on = record?.decision === 'approved' ? (record.modules ?? []) : []
   const platform = `${process.platform}-${process.arch}`
   return {
@@ -118,7 +126,8 @@ function extensionRow(
       allowUntested: record?.decision === 'approved' && record.allowUntested === true,
       testedVersions: PI_BOLT_COMPATIBILITY_REPORTS.filter(
         (report) => report.platform === platform
-      ).map((report) => report.piBoltVersion)
+      ).map((report) => report.piBoltVersion),
+      ...(showsCards(subject) ? { cards: record?.cards ?? DEFAULT_CARD_MODE } : {})
     }
   }
 }
@@ -174,13 +183,15 @@ class HostPluginApprovals implements PluginApprovals {
     const modules = decision.modules ?? []
     if (
       subject.kind === 'extension'
-        ? modules.some((id) => !subject.extension.modules.includes(id))
-        : modules.length > 0 || decision.allowUntested
+        ? modules.some((id) => !subject.extension.modules.includes(id)) ||
+          (decision.cards !== undefined && !showsCards(subject))
+        : modules.length > 0 || decision.allowUntested || decision.cards !== undefined
     ) {
       throw new Error('plugin_approval_unavailable')
     }
     const approvals = store.read()
     const key = grantKey(subject.plugin)
+    const cards = decision.cards ?? this.record(subject)?.cards
     store.write({
       ...approvals,
       [key]: {
@@ -196,7 +207,8 @@ class HostPluginApprovals implements PluginApprovals {
             : {}),
           ...(subject.kind === 'extension' && decision.decision === 'approve'
             ? { modules, allowUntested: decision.allowUntested === true }
-            : {})
+            : {}),
+          ...(cards ? { cards } : {})
         }
       }
     })
@@ -259,6 +271,7 @@ class HostPluginApprovals implements PluginApprovals {
       sha256: subject.sha256 ?? '',
       modules: record.modules,
       allowUntested: record.allowUntested === true,
+      ...(record.cards ? { cards: record.cards } : {}),
       ...(changed ? { changed: true as const } : {})
     }
   }

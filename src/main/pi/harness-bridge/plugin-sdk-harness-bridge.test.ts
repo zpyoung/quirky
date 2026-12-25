@@ -23,6 +23,7 @@ import type { LANGUAGE_TOOLS_CONTRACT } from '../../../shared/harness-bridge/lan
 import type { SHORTER_OUTPUT_CONTRACT } from '../../../shared/harness-bridge/shorter-output-contract'
 import type { TOOL_SELECTION_CONTRACT } from '../../../shared/harness-bridge/tool-selection-contract'
 import type { TRAJECTORY_CONTRACT } from '../../../shared/harness-bridge/trajectory-module-contract'
+import type { HarnessModuleSettings } from '../../../shared/harness-bridge/card-mode'
 import {
   createTrackedJournalOpener,
   openTestJournalHostDatabase
@@ -59,6 +60,7 @@ afterEach(async () => {
 
 type PiTool = {
   name: string
+  description?: string
   execute?(
     toolCallId: string,
     params: unknown,
@@ -80,8 +82,11 @@ class Pi {
   }
 
   readonly registerTool = (tool: PiTool): void => {
+    // One that is there already is replaced, and stays as active as it was.
+    if (!this.tools.has(tool.name)) {
+      this.active.push(tool.name)
+    }
     this.tools.set(tool.name, tool)
-    this.active.push(tool.name)
   }
   readonly getAllTools = () => [...this.tools.values()]
   readonly getActiveTools = () => [...this.active]
@@ -122,6 +127,7 @@ class Pi {
 async function openHost(modules = ['run-summary']) {
   let database = openTestJournalHostDatabase(stateDirectory)
   const on = new Set(modules)
+  const settings: HarnessModuleSettings = { present: { cards: 'on-request' } }
   const journal = await journals.open({
     identity: {
       sessionId: 'chat-1',
@@ -138,6 +144,7 @@ async function openHost(modules = ['run-summary']) {
   const bridge = new HarnessBridge({
     scope: { host: 'local', workspace: 'folder-1', session: 'chat-1', generation: 'process-1' },
     enabled: () => on,
+    settings: () => structuredClone(settings),
     modules: [runSummary, present],
     records,
     views: () => ({
@@ -147,7 +154,12 @@ async function openHost(modules = ['run-summary']) {
         record: () => null,
         journal: async () => journal
       }),
-      cards: { show: async () => null, find: async () => null, accessChanged: () => {} }
+      cards: {
+        show: async () => null,
+        find: async () => null,
+        beside: (_call, show) => show([]),
+        accessChanged: () => {}
+      }
     }),
     verifyExtension: () => true,
     onRefused: () => {},
@@ -166,6 +178,7 @@ async function openHost(modules = ['run-summary']) {
   return {
     bridge,
     on,
+    settings,
     shown: () => journal.snapshot().items.map(({ body }) => body.kind),
     stored: () => records.eventPayloads('chat-1', 'run-summary', 'run-finished'),
     unconfirmed: () => records.unconfirmedCommands('chat-1'),
@@ -536,6 +549,50 @@ it('gives the model a tool only from a run that starts while it is useful', asyn
   useful = false
   await pi.emit('before_agent_start')
   expect(pi.getActiveTools()).toEqual([])
+})
+
+it('follows how the person sets a module, in what its tool says and in whether a task may hold it back', async () => {
+  const host = await openHost(['present'])
+  const pi = new Pi()
+  const connected = vi.fn()
+  let optional = (): string[] => []
+  const start = (bridge: HarnessModuleBridge<'present'>): void => {
+    const mode = () => bridge.settings()?.cards ?? 'unset'
+    optional = () => bridge.optionalTools()
+    expect(mode()).toBe('unset')
+    bridge.onConnected(connected)
+    bridge.offerTool({
+      name: 'present',
+      label: 'Present',
+      description: () => `Reports are ${mode()}.`,
+      parameters: { type: 'object' },
+      isUseful: () => mode() !== 'text',
+      isOptional: () => mode() === 'on-request',
+      onNameTaken: () => {},
+      execute: async () => ({ text: 'shown', details: null })
+    })
+  }
+  const set = (cards: HarnessModuleSettings['present']['cards']): void => {
+    host.settings.present.cards = cards
+    host.bridge.modulesChanged()
+  }
+  const described = () => pi.getAllTools().map(({ description }) => description)
+  await open(pi, harnessExtension([defineHarnessModule({ id: 'present', start })]))
+  await pi.emit('before_agent_start')
+  expect([described(), optional()]).toEqual([['Reports are on-request.'], ['present']])
+
+  set('automatic')
+  await vi.waitFor(() => expect(described()).toEqual(['Reports are automatic.']))
+  expect([pi.getActiveTools(), optional()]).toEqual([['present'], []])
+
+  set('text')
+  await vi.waitFor(() => expect(pi.getActiveTools()).toEqual([]))
+  set('on-request')
+  await vi.waitFor(() => expect(described()).toEqual(['Reports are on-request.']))
+  await pi.emit('before_agent_start')
+  expect(pi.getActiveTools()).toEqual(['present'])
+  // Its module was never off, so nothing told it that it is connected again.
+  expect(connected).toHaveBeenCalledOnce()
 })
 
 it('keeps the tool as its module is when Pi goes back to where it wasn’t', async () => {

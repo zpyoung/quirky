@@ -1,8 +1,12 @@
 // One chat's link to its approved Pi extension. It outlives connections: the extension connects
 // again after a reload, while what the host stored and is still owed stays here.
 
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import type { Socket } from 'node:net'
+import {
+  DEFAULT_CARD_MODE,
+  type HarnessModuleSettings
+} from '../../../shared/harness-bridge/card-mode'
 import {
   HARNESS_BRIDGE_LIMITS,
   HARNESS_BRIDGE_VERSIONS,
@@ -20,7 +24,7 @@ import type { ChatCheckPlan } from '../../native-chat/check-plan/host-check-plan
 import { JsonlRpcPeer, type JsonlRpcRecord } from '../../jsonl-rpc/peer'
 import type { ChatCapabilities } from './chat-capabilities'
 import type { HarnessBridgeRecords, HarnessCommandRecord } from './harness-bridge-records'
-import { HarnessCallReceipts } from './harness-call-receipts'
+import { callDigest, HarnessCallReceipts } from './harness-call-receipts'
 import { HarnessRunTurns } from './harness-run-turns'
 import { HarnessToolStarts } from './harness-tool-starts'
 import {
@@ -29,6 +33,7 @@ import {
   type HostModuleCall,
   type RunBoundary
 } from './host-module'
+import { modulesToTell, saysTheSame, type ToldModules } from './told-modules'
 
 const HELLO_TIMEOUT_MS = 10_000
 const CONNECT_DEADLINE_MS = 10_000
@@ -39,6 +44,8 @@ export type HarnessBridgeOptions = {
   scope: HarnessBridgeScope
   /** The modules that may act now; read for every message, so one turned off stops at once. */
   enabled: () => ReadonlySet<string>
+  /** How they are set now, read as often. */
+  settings?: () => HarnessModuleSettings
   modules: readonly HostHarnessModule[]
   records: HarnessBridgeRecords
   checks?: () => ChatCheckPlan | null
@@ -67,16 +74,8 @@ type Connection = {
   peer: JsonlRpcPeer
   helloTimer: ReturnType<typeof setTimeout>
   hello: HarnessHello | null
-  /** Set once welcome: the modules the extension was last told are on. */
-  modules: ReadonlySet<string> | null
-}
-
-function callDigest(frame: HarnessCall): string {
-  const { type, run, module, name } = frame
-  const body = frame.type === 'request' ? frame.params : frame.payload
-  return createHash('sha256')
-    .update(JSON.stringify([type, run, module, name, body]))
-    .digest('hex')
+  /** Set once welcome: what the extension was last told. */
+  told: ToldModules | null
 }
 
 export class HarnessBridge {
@@ -103,27 +102,35 @@ export class HarnessBridge {
     this.welcomeWhenKnown()
   }
 
-  /** The person turned modules on or off. */
+  /** The person turned modules on or off, or set one differently. */
   modulesChanged(): void {
     const enabled = this.options.enabled()
     this.stopModules((id) => !enabled.has(id))
+    this.tellModules()
+  }
+
+  private tellModules(): void {
     const { connection } = this
-    if (!connection?.hello || !connection.modules) {
+    if (!connection?.hello || !connection.told) {
       return
     }
-    const before = connection.modules
-    const modules = this.modulesOn(connection.hello)
-    if (modules.length === before.size && modules.every((id) => before.has(id))) {
+    const { on: before } = connection.told
+    const told = modulesToTell(this.options, connection.hello)
+    if (saysTheSame(told, connection.told)) {
       return
     }
-    connection.modules = new Set(modules)
-    this.send(connection, { type: 'modules', scope: this.options.scope, modules })
-    this.reconcile(connection, new Set(modules.filter((id) => !before.has(id))))
+    connection.told = told
+    const { on, settings } = told
+    const { scope } = this.options
+    this.send(connection, { type: 'modules', scope, modules: [...on], settings })
+    this.reconcile(connection, new Set([...on].filter((id) => !before.has(id))))
   }
 
   /** Pi began an agent run, which the host records under `turnId`. */
   runStarted(turnId: string | null): void {
     this.turns.started(turnId)
+    // Whether the chat can show a card may only be known by now.
+    this.tellModules()
   }
 
   /** Pi reported a tool call, whose row is on its way to the chat. */
@@ -148,7 +155,7 @@ export class HarnessBridge {
     )
     const helloTimer = setTimeout(() => this.refuse(connection, 'invalid-hello'), HELLO_TIMEOUT_MS)
     helloTimer.unref()
-    const connection: Connection = { socket, peer, helloTimer, hello: null, modules: null }
+    const connection: Connection = { socket, peer, helloTimer, hello: null, told: null }
     if (this.connection) {
       this.refuse(connection, 'already-connected')
     } else {
@@ -231,8 +238,8 @@ export class HarnessBridge {
     if (this.connection !== connection || connection.socket.writableEnded) {
       return
     }
-    const { modules } = connection
-    if (!modules) {
+    const { told } = connection
+    if (!told) {
       const hello = connection.hello ? null : harnessHelloSchema.safeParse(record)
       if (!hello?.success) {
         this.refuse(connection, 'invalid-hello')
@@ -255,7 +262,7 @@ export class HarnessBridge {
     } else if (frame.data.type === 'reply') {
       this.commandAnswered(frame.data)
     } else {
-      void this.answer(connection, modules, frame.data)
+      void this.answer(connection, told.on, frame.data)
     }
   }
 
@@ -287,7 +294,7 @@ export class HarnessBridge {
   /** Waits for Pi to name its session, so an extension that is quicker can't vouch for itself. */
   private welcomeWhenKnown(): void {
     const { connection, sessionFile } = this
-    if (!connection?.hello || connection.modules || sessionFile === null) {
+    if (!connection?.hello || connection.told || sessionFile === null) {
       return
     }
     const { hello } = connection
@@ -306,23 +313,18 @@ export class HarnessBridge {
     }
     clearTimeout(this.absence)
     this.refused = false
-    const modules = this.modulesOn(hello)
-    connection.modules = new Set(modules)
+    connection.told = modulesToTell(this.options, hello)
+    const { on, settings } = connection.told
     this.send(connection, {
       type: 'welcome',
       version,
       scope: this.options.scope,
-      modules,
+      modules: [...on],
+      settings,
       limits: HARNESS_BRIDGE_LIMITS
     })
     this.options.onConnected?.(hello.reason)
-    this.reconcile(connection, connection.modules)
-  }
-
-  private modulesOn(hello: HarnessHello): string[] {
-    return [...this.options.enabled()].filter(
-      (id) => hello.modules.includes(id) && this.module(id) !== undefined
-    )
+    this.reconcile(connection, on)
   }
 
   private module(id: string): HostHarnessModule | undefined {
@@ -446,6 +448,7 @@ export class HarnessBridge {
       runBoundary: runBoundary ?? null,
       capabilities: capabilities ?? null,
       views: views?.() ?? null,
+      cards: this.options.settings?.().present.cards ?? DEFAULT_CARD_MODE,
       toolStarted: (toolCallId) => this.tools.whenStarted(toolCallId),
       reported: (name, schema) =>
         records.eventPayloads(scope.session, contract.id, name).map((value) => schema.parse(value)),
@@ -470,7 +473,7 @@ export class HarnessBridge {
       log('A harness command could not be stored, so it was not sent')
       return
     }
-    if (this.connection?.modules) {
+    if (this.connection?.told) {
       this.deliver(this.connection, command, run)
     }
     this.reportUnconfirmed()

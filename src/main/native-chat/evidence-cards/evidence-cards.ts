@@ -59,6 +59,16 @@ export type EvidenceCardsDeps = {
   logger: () => StructuredAgentSessionLogger
 }
 
+/** A report the chat already shows. */
+export type EarlierReport = {
+  viewId: string
+  version: number
+  title: string | undefined
+  isKeptCurrent: boolean
+  /** The card that the report of this call belongs on. */
+  isOwnCard: boolean
+}
+
 /** The cards of one chat, for the agent's own tool. */
 export type ChatCards = {
   /** Shows the card of the request this call belongs to, or brings the one it has up to date. Null
@@ -66,6 +76,9 @@ export type ChatCards = {
   show(call: ReportCall, signal: AbortSignal): Promise<ShownCard | null>
   /** The card that holds the report of this call. */
   find(call: ReportCall): Promise<{ viewId: string; version: number } | null>
+  /** Runs `show` with the reports that the request of this call already has, oldest first, and with
+   *  nothing else shown this way in between. */
+  beside<T>(call: ReportCall, show: (earlier: readonly EarlierReport[]) => Promise<T>): Promise<T>
   /** What the person lets the chat's agent do has changed. */
   accessChanged(): void
 }
@@ -98,6 +111,8 @@ type FollowedChat = {
   /** A look is in line that has read nothing yet, so another would see the same. */
   lookDue: boolean
   work: Promise<unknown>
+  /** Those of `beside`, apart from `work`, which they wait for themselves. */
+  showing: Promise<unknown>
 }
 
 function cardViewId(sessionId: string, requestId: string, report: unknown): string {
@@ -179,6 +194,15 @@ export class EvidenceCards {
           return card ? { viewId: card.viewId, version: card.version } : null
         })
       },
+      beside: async (call, show) => {
+        const journal = await this.deps.journal(sessionId)
+        const chat = this.follow(sessionId, journal)
+        const done = chat.showing.then(() =>
+          show(this.earlierReports(sessionId, chat, journal, call))
+        )
+        chat.showing = done.catch(() => {})
+        return done
+      },
       accessChanged: () => this.observe(sessionId, this.chats.get(sessionId)?.journal.deref())
     }
   }
@@ -201,7 +225,8 @@ export class EvidenceCards {
       mayShow: known?.mayShow ?? true,
       writtenAt: known?.writtenAt ?? 0,
       lookDue: false,
-      work: known?.work ?? Promise.resolve()
+      work: known?.work ?? Promise.resolve(),
+      showing: known?.showing ?? Promise.resolve()
     }
     this.findCards(sessionId, chat, journal)
     this.chats.delete(sessionId)
@@ -339,6 +364,44 @@ export class EvidenceCards {
     })
     const requests = this.requests(sessionId, chat)
     return requestOfTurn(requests, turnItemId) ?? requests.at(-1)?.id ?? null
+  }
+
+  /** Read from the chat's rows, so a restart or a new connection changes nothing about it. */
+  private earlierReports(
+    sessionId: string,
+    chat: FollowedChat,
+    journal: CardJournal,
+    { callId, report }: ReportCall
+  ): EarlierReport[] {
+    const requestId = this.requestOfCall(sessionId, chat, callId)
+    const request = this.requests(sessionId, chat).find(({ id }) => id === requestId)
+    if (!request) {
+      return []
+    }
+    const ownCard = isKeptCurrent(reportTemplate(report))
+      ? cardViewId(sessionId, request.id, report)
+      : null
+    const turns = new Set(request.turns.map(({ itemId }) => itemId))
+    const reports: EarlierReport[] = []
+    journal.visitItemsWithLinkage((_itemId, _sequence, body, { turnScope }) => {
+      if (
+        body.kind === 'visual' &&
+        turnScope?.kind === 'turn' &&
+        turns.has(turnScope.turnItemId) &&
+        // A view the agent opened with `quirky view` has no summary of ours.
+        reportSummary(journal, body.viewId) !== null
+      ) {
+        const { viewId, version, title } = body
+        reports.push({
+          viewId,
+          version,
+          title,
+          isKeptCurrent: chat.cards.has(viewId),
+          isOwnCard: viewId === ownCard
+        })
+      }
+    })
+    return reports
   }
 
   /** False when the card could not be written. One that can't change any more is given up here. */

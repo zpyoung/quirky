@@ -2,6 +2,7 @@
  *  stores, and the host interface that serves them. */
 
 import { z } from 'zod'
+import { cardModeSchema, type CardMode } from '../harness-bridge/card-mode'
 import {
   PLUGIN_AGENT_DRIVERS,
   pluginAgentInstallSchema,
@@ -68,7 +69,9 @@ export const pluginApprovalRowSchema = z.object({
       ),
       allowUntested: z.boolean(),
       /** The Pi-Bolt versions Quirky tested on this computer's platform; empty for none. */
-      testedVersions: z.array(z.string())
+      testedVersions: z.array(z.string()),
+      /** When it may show cards. Absent when it can't, or when the host is older than the choice. */
+      cards: cardModeSchema.optional().catch(undefined)
     })
     .optional()
 })
@@ -82,7 +85,9 @@ export const pluginApprovalDecisionSchema = z.strictObject({
   /** For an extension: the modules to turn on, and whether they may run on a Pi-Bolt Quirky hasn't
    *  tested. Absent means none, and no. */
   modules: z.array(z.string().min(1).max(64)).max(16).optional(),
-  allowUntested: z.boolean().optional()
+  allowUntested: z.boolean().optional(),
+  /** Absent keeps what was chosen before, so a client that doesn't know the choice can't undo it. */
+  cards: cardModeSchema.optional()
 })
 
 export const pluginApprovalOutcomeSchema = z.discriminatedUnion('kind', [
@@ -96,7 +101,9 @@ export const pluginApprovalRecordSchema = z.object({
   commandLine: z.array(z.string()).optional(),
   versionCommandLine: z.array(z.string()).optional(),
   modules: z.array(z.string()).optional(),
-  allowUntested: z.boolean().optional()
+  allowUntested: z.boolean().optional(),
+  /** A value this Quirky doesn't know must not cost the approval itself. */
+  cards: cardModeSchema.optional().catch(undefined)
 })
 
 export const pluginViewOffSchema = z.object({
@@ -127,6 +134,8 @@ export type ApprovedAgentExtension = {
   sha256: string
   modules: readonly string[]
   allowUntested: boolean
+  /** Set once the person has chosen. */
+  cards?: CardMode
   /** The file or its declaration differs from what was allowed, so it isn't loaded. */
   changed?: true
 }

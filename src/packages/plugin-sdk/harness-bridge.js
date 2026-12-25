@@ -93,6 +93,7 @@ function earlierCalls(context, toolName, toolCallId) {
 }
 
 const isWanted = ({ isUseful }) => isUseful?.() !== false
+const valueOf = (value) => (typeof value === 'function' ? value() : value)
 
 class HostLink {
   constructor(modules, pi) {
@@ -106,6 +107,8 @@ class HostLink {
     this.working = new Map()
     // Undecided until Quirky answers; what happens meanwhile is kept, not lost.
     this.on = null
+    /** How Quirky says each module is set; an older one says nothing. */
+    this.settings = {}
     this.attempts = 0
     this.stopped = false
     this.ready = new Promise((resolve) => (this.setReady = resolve))
@@ -116,7 +119,8 @@ class HostLink {
   }
 
   /** `fresh` modules hear that they are connected even if they were on before. */
-  switchModules(modules, fresh) {
+  switchModules(modules, fresh, settings = {}) {
+    this.settings = settings
     const before = this.on
     this.on = new Set(modules)
     const told = []
@@ -146,7 +150,17 @@ class HostLink {
       offer.inPi = isOn ? inPi : undefined
       return
     }
-    if (isOn === (inPi === 'active') || (!inPi && !runStarts)) {
+    const description = isOn ? valueOf(tool.description) : offer.description
+    const isReworded = inPi !== undefined && description !== offer.description
+    if ((!inPi && !runStarts) || (isOn === (inPi === 'active') && !isReworded)) {
+      return
+    }
+    offer.description = description
+    if (isReworded) {
+      // Pi reads a description only as the tool is added.
+      this.pi.registerTool(this.piTool(tool))
+    }
+    if (inPi && isOn === (inPi === 'active')) {
       return
     }
     if (inPi) {
@@ -166,11 +180,13 @@ class HostLink {
     onNameTaken: _taken,
     isUseful: _useful,
     isOptional: _optional,
+    description,
     execute,
     ...definition
   }) {
     return {
       ...definition,
+      description: valueOf(description),
       // Two at once could each ask about the other.
       executionMode: 'sequential',
       execute: async (toolCallId, params, signal, _onUpdate, context) => {
@@ -233,7 +249,8 @@ class HostLink {
         versions: VERSIONS,
         modules: [...this.commands.keys()],
         sessionFile: context.sessionManager.getSessionFile() ?? 'none',
-        reason
+        reason,
+        settings: true
       })
     )
     socket.on('data', (chunk) => {
@@ -296,7 +313,7 @@ class HostLink {
           this.state.reports.delete(id)
         }
       }
-      this.switchModules(frame.modules, true)
+      this.switchModules(frame.modules, true, frame.settings)
       return
     }
     if (!this.scope || JSON.stringify(frame.scope) !== JSON.stringify(this.scope)) {
@@ -314,7 +331,7 @@ class HostLink {
     } else if (frame.type === 'nack') {
       this.reportRefused(frame)
     } else if (frame.type === 'modules') {
-      this.switchModules(frame.modules, false)
+      this.switchModules(frame.modules, false, frame.settings)
     } else if (frame.type === 'command') {
       void this.run(frame)
     } else if (frame.type === 'ask' && !this.working.has(frame.id)) {
@@ -530,6 +547,7 @@ export function harnessExtension(modules) {
                 return undefined
               }),
             runs: () => state.runs,
+            settings: () => link.settings[id],
             toolNames: () => pi.getAllTools().map((tool) => tool.name),
             hook: (name, handler) =>
               pi.on(name, async (event, context) => {
@@ -558,7 +576,8 @@ export function harnessExtension(modules) {
             },
             offerTool: (tool) => link.tools.push({ id, tool }),
             offeredTools: () => link.offeredTools(),
-            optionalTools: () => link.offeredTools(({ isOptional }) => isOptional === true),
+            optionalTools: () =>
+              link.offeredTools(({ isOptional }) => valueOf(isOptional) === true),
             showStatus: (text) => {
               // An answer that arrives after the module was turned off must not bring its line back.
               if (text === null || link.isOn(id)) {
