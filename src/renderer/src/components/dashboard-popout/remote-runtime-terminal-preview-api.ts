@@ -1,6 +1,7 @@
 import { createBrowserUuid } from '@/lib/browser-uuid'
 import { takeCurrentTerminalDeliveryCredit } from '@/lib/pane-manager/terminal-delivery-credit'
 import { getRemoteRuntimeTerminalMultiplexer } from '@/runtime/remote-runtime-terminal-multiplexer'
+import { outputAfterSnapshot } from '@/runtime/remote-runtime-terminal-output-after-snapshot'
 import type {
   RemoteRuntimeMultiplexedTerminal,
   RemoteRuntimeMultiplexedTerminalCallbacks
@@ -72,28 +73,6 @@ function snapshotResult(
     },
     replay
   }
-}
-
-/** The part of a chunk the snapshot at `snapshotSeq` does not already contain. */
-function outputAfterSnapshot(
-  data: string,
-  meta: OutputMeta,
-  snapshotSeq: number | undefined
-): string | null {
-  const seq = meta?.seq
-  const rawLength = meta?.rawLength ?? (meta?.transformed ? undefined : data.length)
-  if (snapshotSeq === undefined || seq === undefined || rawLength === undefined) {
-    return data
-  }
-  if (seq <= snapshotSeq) {
-    return null
-  }
-  const start = seq - rawLength
-  if (start >= snapshotSeq) {
-    return data
-  }
-  // A transformed span cannot be split by offset; the host drops it on the same boundary.
-  return meta?.transformed ? null : data.slice(snapshotSeq - start)
 }
 
 // Why: chunks flushed before a requested snapshot carry no proof of order without a seq.

@@ -173,22 +173,22 @@ export function listHermesSqliteSessions(args: {
   return candidates.sort((left, right) => right.file.mtimeMs - left.file.mtimeMs)
 }
 
-function firstUserTextParts(
+function firstUserText(
   db: SyncDatabase,
   schema: HermesSchema,
   turns: readonly MessageIdentity[],
-  full: boolean
-): string[] {
+  options: { full: boolean; extract: (content: unknown) => string | null }
+): string | null {
   // One body at a time: the first user turn almost always has text, and full reads can be large.
-  for (const user of turns.filter((turn) => turn.role === 'user').slice(0, 5)) {
-    for (const row of readMessageBodies(db, schema, [user], { full, tools: false })) {
-      const parts = [extractContentText(decodedContent(row)) ?? '']
-      if (parts.some((part) => part.trim())) {
-        return parts
+  for (const user of turns) {
+    for (const row of readMessageBodies(db, schema, [user], { full: options.full, tools: false })) {
+      const text = options.extract(decodedContent(row))
+      if (text) {
+        return text
       }
     }
   }
-  return []
+  return null
 }
 
 function conversationTitle(conversation: HermesConversation): string | null {
@@ -247,14 +247,17 @@ export function parseHermesSqliteSession(args: {
       accumulator.messageCount = turns.length
       updateTimeline(accumulator, activity.createdMs)
       updateTimeline(accumulator, activity.updatedMs)
-      // Most Hermes rows carry a title; only untitled rows and full-prompt reads need the first turn.
-      const fullPrompt = shouldCaptureFullFirstUserPrompt()
-      if (!accumulator.title || fullPrompt) {
-        const firstUser = firstUserTextParts(db, schema, turns, fullPrompt).join('\n')
-        accumulator.title ??= normalizeTitleText(firstUser)
-        if (fullPrompt) {
-          accumulator.firstUserPrompt = extractFullFirstUserPromptText(firstUser)
-        }
+      const userTurns = turns.filter((turn) => turn.role === 'user')
+      // Most Hermes rows carry a title; only untitled rows need the first turn's opening.
+      accumulator.title ??= firstUserText(db, schema, userTurns.slice(0, 5), {
+        full: false,
+        extract: extractContentText
+      })
+      if (shouldCaptureFullFirstUserPrompt()) {
+        accumulator.firstUserPrompt = firstUserText(db, schema, userTurns, {
+          full: true,
+          extract: extractFullFirstUserPromptText
+        })
       }
       const shown = includeTools ? displayed : turns.slice(-PREVIEW_TURNS)
       if (!includeTools && turns.length > shown.length) {

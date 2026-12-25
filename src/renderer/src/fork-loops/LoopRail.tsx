@@ -3,12 +3,13 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
-import { useAppStore } from '@/store'
-import type { LoopsApi } from '../../../shared/fork-loops/api'
 import type { IterationSummary, LoopSnapshot } from '../../../shared/fork-loops/loop-types'
 import { LoopEditForm } from './LoopEditForm'
+import { LoopHostNotice } from './LoopHostNotice'
 import { LoopIterationDetail, LoopResumeWithMoreIterations } from './LoopIterationDetail'
 import { LoopQueueEditor } from './LoopQueueEditor'
+import type { LoopHost } from './loop-host'
+import { runLoopAction, type LoopHostApi } from './loop-host-api'
 import {
   IterationRow,
   LastCheck,
@@ -21,7 +22,7 @@ import {
   skippedTicksLabel,
   unverifiableHint
 } from './loop-rail-parts'
-import { selectLoopForPaneKey } from './loops-slice'
+import { usePaneLoop } from './use-pane-loop'
 
 export type LoopRailPlacement = 'side' | 'bottom'
 
@@ -36,26 +37,27 @@ const RAIL_PLACEMENT: Record<LoopRailPlacement, string> = {
 
 function LoopRailPanel({
   loop,
+  host,
   placement
 }: {
   loop: LoopSnapshot
+  host: LoopHost
   placement: LoopRailPlacement
 }): React.JSX.Element {
-  const applyLoopSnapshot = useAppStore((state) => state.applyLoopSnapshot)
   const [mode, setMode] = useState<PanelMode>(null)
   const [steerText, setSteerText] = useState('')
   const [openIteration, setOpenIteration] = useState<Pick<
     IterationSummary,
     'n' | 'attempt'
   > | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const run = async (call: (api: LoopsApi) => Promise<LoopSnapshot>): Promise<boolean> => {
-    setBusy(true)
+  const run = async (call: (api: LoopHostApi) => Promise<LoopSnapshot>): Promise<boolean> => {
+    setSending(true)
     setError(null)
     try {
-      applyLoopSnapshot(await call(window.api.loops))
+      await runLoopAction(host.target, call)
       setMode(null)
       return true
     } catch (caught) {
@@ -66,7 +68,7 @@ function LoopRailPanel({
       )
       return false
     } finally {
-      setBusy(false)
+      setSending(false)
     }
   }
 
@@ -76,6 +78,8 @@ function LoopRailPanel({
     }
   }
 
+  const blocked = host.blocked !== null
+  const busy = sending || blocked
   const ended = loop.state === 'completed' || loop.state === 'stopped'
   const canResume = loop.state === 'paused'
   const iterations = loop.recentIterations.toReversed()
@@ -120,6 +124,7 @@ function LoopRailPanel({
         {loop.currentIteration ? (
           <p className="text-xs text-muted-foreground">{phaseLabel(loop.currentIteration.phase)}</p>
         ) : null}
+        <LoopHostNotice host={host} />
       </header>
 
       <LoopMeters loop={loop} />
@@ -149,13 +154,13 @@ function LoopRailPanel({
               {translate('fork.loops.rail.action.pause', 'Pause')}
             </Button>
           ) : null}
-          <Button variant="outline" size="sm" onClick={() => setMode('steer')}>
+          <Button variant="outline" size="sm" disabled={blocked} onClick={() => setMode('steer')}>
             {translate('fork.loops.rail.action.steer', 'Steer…')}
           </Button>
-          <Button variant="outline" size="sm" onClick={() => setMode('edit')}>
+          <Button variant="outline" size="sm" disabled={blocked} onClick={() => setMode('edit')}>
             {translate('fork.loops.rail.action.edit', 'Edit')}
           </Button>
-          <Button variant="outline" size="sm" onClick={() => setMode('stop')}>
+          <Button variant="outline" size="sm" disabled={blocked} onClick={() => setMode('stop')}>
             {translate('fork.loops.rail.action.stop', 'Stop')}
           </Button>
         </div>
@@ -236,11 +241,13 @@ function LoopRailPanel({
         </p>
       ) : null}
 
-      <LoopQueueEditor loop={loop} />
+      <LoopQueueEditor loop={loop} host={host} />
 
       {detailIteration ? (
         <LoopIterationDetail
+          key={`${detailIteration.n}:${detailIteration.attempt}`}
           loopId={loop.id}
+          host={host}
           iteration={detailIteration}
           onBack={() => setOpenIteration(null)}
         />
@@ -284,6 +291,9 @@ export function LoopRail({
   paneKey: string | null
   placement?: LoopRailPlacement
 }): React.JSX.Element | null {
-  const loop = useAppStore((state) => (paneKey ? selectLoopForPaneKey(state, paneKey) : undefined))
-  return loop ? <LoopRailPanel loop={loop} placement={placement} /> : null
+  const bound = usePaneLoop(paneKey ? [paneKey] : [])
+  return bound ? (
+    // keyed so a draft or an error never carries over to another host's loop
+    <LoopRailPanel key={bound.key} loop={bound.loop} host={bound.host} placement={placement} />
+  ) : null
 }

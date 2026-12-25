@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AgentBrowserBridge } from '../browser/agent-browser-bridge'
+import { AgentBrowserBridge } from '../browser/agent-browser-bridge'
+import {
+  mockBrowserManager,
+  mockWebContents,
+  overrideBridgeWebContentsLookup
+} from '../browser/agent-browser-bridge-test-harness'
 import { REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES } from '../../shared/remote-runtime-memory-limits'
 import type { RuntimeBrowserCommandHost } from './browser/browser-command-contracts'
 import { RuntimeBrowserPageRegistry } from './runtime-browser-page-registry'
@@ -54,6 +59,7 @@ const {
 }))
 
 vi.mock('electron', () => ({
+  app: { getPath: () => '/app', getAppPath: () => '/project' },
   ipcMain: { on: ipcMainOnMock, removeListener: ipcMainRemoveListenerMock },
   webContents: { fromId: webContentsFromIdMock }
 }))
@@ -75,6 +81,8 @@ vi.mock('../browser/browser-main-window-readiness', () => ({
 vi.mock('../browser/browser-session-registry', () => ({
   browserSessionRegistry: browserSessionRegistryMock
 }))
+
+overrideBridgeWebContentsLookup(AgentBrowserBridge.prototype, webContentsFromIdMock)
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -685,6 +693,69 @@ describe('RuntimeBrowserCommands browser screencast', () => {
       expect.objectContaining({ tabId: 'page-canonical', worktreeId: 'wt-1' })
     )
   })
+
+  it.each([
+    {
+      name: "the worktree's routed tab, not the user's selection",
+      wt1Tabs: { 'page-user': 1, 'page-agent': 2 },
+      wt1Route: 2,
+      tabId: 'page-agent'
+    },
+    {
+      name: 'the first live tab when the worktree has no route',
+      wt1Tabs: { 'page-user': 1, 'page-agent': 2 },
+      wt1Route: null,
+      tabId: 'page-user'
+    },
+    {
+      name: "the renderer's selection when no tab has registered",
+      wt1Tabs: {},
+      wt1Route: null,
+      tabId: null
+    }
+  ])(
+    'implicitly closes $name while another worktree holds the global route',
+    async ({ wt1Tabs, wt1Route, tabId }) => {
+      const { RuntimeBrowserCommands } = await import('./browser/browser-commands')
+      webContentsFromIdMock.mockImplementation((id: number) => mockWebContents(id))
+      const wt1Entries = Object.entries(wt1Tabs)
+      const bridge = new AgentBrowserBridge(
+        mockBrowserManager(
+          new Map([...wt1Entries, ['page-elsewhere', 3]]),
+          new Map([
+            ...wt1Entries.map(([pageId]): [string, string] => [pageId, 'wt-1']),
+            ['page-elsewhere', 'wt-2']
+          ])
+        )
+      )
+      if (wt1Route !== null) {
+        bridge.setActiveTab(wt1Route, 'wt-1')
+      }
+      bridge.setActiveTab(3, 'wt-2')
+      const send = vi.fn((_channel: string, data: { requestId?: string }) => {
+        ipcMainOnMock.mock.lastCall?.[1]({ sender: renderer }, { requestId: data.requestId })
+      })
+      const renderer = { send }
+      // SAFETY: the close path reads only the window's webContents.send.
+      const authoritativeWindow = { webContents: renderer } as never
+      const commands = new RuntimeBrowserCommands(
+        createHost({
+          getAgentBrowserBridge: () => bridge,
+          getAvailableAuthoritativeWindow: vi.fn(() => authoritativeWindow),
+          getAuthoritativeWindow: vi.fn(() => authoritativeWindow)
+        })
+      )
+
+      await expect(commands.browserTabClose({ worktree: 'id:wt-1' })).resolves.toEqual({
+        closed: true
+      })
+
+      expect(send).toHaveBeenCalledWith(
+        'browser:requestTabClose',
+        expect.objectContaining({ tabId, worktreeId: 'wt-1' })
+      )
+    }
+  )
 
   it('fans one page screencast out to multiple subscribers', async () => {
     const { RuntimeBrowserCommands } = await import('./browser/browser-commands')

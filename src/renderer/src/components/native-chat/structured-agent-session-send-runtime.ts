@@ -10,6 +10,7 @@ import type { AgentSessionWriteNoticePart } from '../../../../shared/agent-sessi
 import type { AgentSessionWriteFailure } from '../../../../shared/agent-session-write-failure'
 import { dispatchWasWithdrawn } from '../../../../shared/structured-agent-session-dispatch-rejection'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
+import { parseScreenContextEnvelope } from '../../../../shared/avatar/avatar-envelopes'
 import { agentSessionWriteNoticeText } from './agent-session-write-notice-text'
 import { nativeChatRewindReasonCopy } from './native-chat-rewind-copy'
 import { handBackStructuredAgentSessionMessage } from './structured-agent-session-message-hand-back'
@@ -104,7 +105,8 @@ function keepUnconfirmedSend(entry: StructuredAgentSessionPendingSend): void {
   recordUnconfirmedSend({
     sessionId: entry.sessionId,
     clientMessageId: entry.clientMessageId,
-    text: structuredAgentSessionBodyText(entry.body),
+    // The draft it was handed back to holds the words alone, and is cleared only while it matches.
+    text: parseScreenContextEnvelope(structuredAgentSessionBodyText(entry.body)).rest,
     bodyFingerprint: structuredAgentSessionBodyFingerprint(entry.body, entry),
     at: new Date().toISOString()
   })
