@@ -216,6 +216,12 @@ The declared v1 exports accept one approved project from the host. Responses use
 | `commit`  | New `operationId`, `uid`, `revision`, returned `reservationId` and `reference`         |
 | `release` | New `operationId`, `uid`, `revision` and returned `reservationId`                      |
 
+`captures.resolve` serves [reviewed captures](../../docs/readme/plugin-sdk.md#captures) and has its
+own shape. It takes `{type, id}`, where `type` is `issue`, `decision` or `view`, and answers
+`{state: "found", title, revision}` or `{state: "missing"}`. A saved view is named by its ID, and
+its revision changes with its name or filter. **Save to Project Resources** in an issue, a decision
+or the saved views offers that record.
+
 Mutations wait for owner review for ten minutes. Review the original operation in
 `approval.list`, then supply its project and digest to `approval.decide`. The approval
 and the mutation commit together. Resubmit a changed payload under a new operation ID.

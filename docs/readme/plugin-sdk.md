@@ -92,6 +92,7 @@ These contracts also have major 1. The
 - `editorLocation.range` extends it. A command that declares `"selection": "editorRange"` also gets
   the exact `workspaceId`, the whole `lines` the owner selected, and `unsaved` when the buffer
   differs from the file on disk.
+- `captures` needs `captures:review` and `contributes.captureReview`. See [Captures](#captures).
 - `panels.badges` needs an internal `project` panel command. `panels.dock` needs a main panel.
 - `projects.relatedReads` needs `projects@1`, `invocation@1` and `projects:read`.
 - `profile.setup` needs a `profileSetup` entry and `profile:own`.
@@ -1050,6 +1051,49 @@ out to learn the one they have now, then store it to find out later whether they
 A handle only works for the plugin and project it was made for, on the host that made it. A folder
 is one reference and grants nothing inside it. `pick` and `open` need the desktop app: a host
 without a window answers `unsupported`, and a paired device can only `inspect`.
+
+### Captures
+
+`captures@1` lets an API 2 plugin review and save what the owner picked somewhere else in Quirky: a
+web page, an issue or pull request, part of a chat, a selection in a terminal, an artifact or
+another plugin's record. Declare it with `projects@1`, `invocation@1`, `captures:review` and
+`projects:read`, and name a main panel:
+
+```json
+"captureReview": { "panel": "library", "title": "Save to Library" }
+```
+
+The title becomes the button. Pressing it opens your panel in a dialog, and `onCaptureReview` in
+`@quirky/plugin-sdk/panel` passes it a `captureId`. The host holds one capture at a time, in memory
+only. It ends when the dialog closes, after an hour, or when your plugin loses its approval.
+
+- `read({ projectKey, captureId })` returns the draft: `version`, `title`, `source`, the only
+  `projectKey` it can be saved to if there is one, and up to 2,000 characters of the text the owner
+  selected. The host has removed terminal control sequences, hidden characters and credentials in
+  addresses. Refuse a `version` your plugin doesn't know.
+- `confirm({ projectKey, captureId })` checks the project and the source again when the owner
+  saves. Store nothing unless it answers `ready`. It answers `source_changed`, `source_missing`,
+  `other_project` or `gone` instead of returning a different selection. Its `handle` leads back to a
+  chat or an artifact, and works only for your plugin and that project.
+- `open({ projectKey, source })` shows what a stored handle or record came from.
+
+These calls need the desktop app on the Mac that owns the plugin. Ask before you keep the selected
+text: the default should be the reference alone. Treat the text as text, and never run it.
+
+A plugin offers its own records with two calls in its panel. `captureDestination()` returns the
+title for a button, or null when nothing can take the record. `offerCapture({ projectKey, title,
+record: { type, id } })` opens the review, and works only after a click or a key press. Both plugins
+must declare the route below. The host asks it for the record before it opens the review.
+
+| Side     | Declaration                                                                                              |
+| -------- | -------------------------------------------------------------------------------------------------------- |
+| Provider | `"provides": [{ "name": "captures.resolve", "version": 1, "handler": …, "consumers": ["lab.library"] }]` |
+| Reviewer | `"requests": [{ "pluginKey": "lab.index", "name": "captures.resolve", "version": 1 }]`                   |
+
+The route takes `{ type, id }` and answers `{ state: "found", title, revision }`, where `revision`
+can be null, or `{ state: "missing" }`. Answer `missing` for a record of another project too. Opening
+a saved record shows the panel of the provider's first workspace slot, with `<type>:<id>` as its
+`resourceId`.
 
 ### Durable session usage
 

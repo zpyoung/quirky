@@ -30,6 +30,8 @@ A run keeps its definition version, stage times, attempts, checks, agents and de
 
 Cost comes from what each agent session reports. A session resumed in a later stage or run is counted once, and each stage gets what the session added while working on it. **Partial** means at least one session has not reported its cost, and **Cost unavailable** means none has; neither means zero. Agents that a workstream's coordinator starts itself are not recorded on the run, so those runs show no cost.
 
+**Save to Project Resources** in a run saves the run, or a file that a finished stage declared in `outputs`. It keeps a reference, not a copy of the file. Other plugins check that reference with the `captures.resolve` request, which takes `{type, id}` with `run` or `output`. An output's id is `<run id>/<stage id>/<key>`.
+
 ## Independent Build & Verification
 
 ```sh

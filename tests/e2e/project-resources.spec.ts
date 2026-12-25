@@ -6,8 +6,7 @@ import type {
   TestInfo
 } from '@stablyai/playwright-test'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { z } from 'zod'
@@ -15,19 +14,35 @@ import { profileDataDirectory } from '../../src/main/plugins/plugin-project-scop
 import { getQuirkyProfileDirectory } from '../../src/main/quirky-profiles/profile-storage-paths'
 import type {} from '../../src/preload/api-types'
 import { DEFAULT_LOCAL_QUIRKY_PROFILE_ID } from '../../src/shared/quirky-profiles'
-import type { FolderWorkspace } from '../../src/shared/folder-workspace-types'
-import type { ProjectGroup } from '../../src/shared/project-group-types'
 import { quirkyCliResult, runCompiledQuirkyCli } from './helpers/compiled-quirky-cli'
-import { buildIssuePilot, prepareEmptyTracker } from './helpers/issue-plugin-build'
-import { paintHiddenWindow } from './helpers/hidden-window-paint'
 import { clickFileInExplorer } from './helpers/file-explorer'
 import { launchHeadlessPairedRuntimeHost } from './helpers/headless-paired-runtime-host'
-import { captureIssuePanel } from './helpers/issues-pilot'
 import { setDeviceProjects } from './helpers/paired-device-grants'
 import { launchPairedElectronClient } from './helpers/paired-electron-client'
+import {
+  acceptInput,
+  approve,
+  capturePanel,
+  expectKeyboardOn,
+  folder,
+  hostGrants,
+  openResources,
+  press,
+  project,
+  recordFinder,
+  resources,
+  resourcesSession,
+  runFromPalette,
+  runResources,
+  savedIn,
+  searchPalette,
+  seedProfile,
+  settled,
+  showScope,
+  tracker,
+  withRepository
+} from './helpers/project-resources-profile'
 import { expect, test } from './helpers/quirky-app'
-import { createRestartSession } from './helpers/quirky-restart'
-import { createSeededTestRepo } from './helpers/seeded-test-repo'
 import {
   getActiveWorktreeId,
   switchToWorktree,
@@ -35,11 +50,6 @@ import {
   waitForSessionReady
 } from './helpers/store'
 
-const resources = 'quirky.project-resources'
-const tracker = 'quirky.issues'
-const project = 'project:repo:release-app'
-const folderId = '7b0f3c0e-8c5d-4d55-9d0c-0a4d4b9f2f61'
-const folder = `folder:${folderId}`
 const linkUrl = 'https://example.com/plan?tab=2#risks'
 const linkName = 'example.com/plan?tab=2#risks'
 const itemUrl = 'https://github.com/acme/app/issues/3'
@@ -48,153 +58,6 @@ const present = [resources, tracker].every((key) =>
   existsSync(resolve('plugins', key.slice('quirky.'.length), 'quirky-plugin.json'))
 )
 test.skip(!present, 'Requires both first-party plugin packages')
-
-async function seedProfile(userDataDir: string, base: string, repository: string) {
-  const directory = await realpath(userDataDir)
-  const now = Date.now()
-  const group: ProjectGroup = {
-    id: 'notes',
-    name: 'Notes',
-    parentPath: directory,
-    parentGroupId: null,
-    createdFrom: 'folder-scan',
-    tabOrder: 0,
-    isCollapsed: false,
-    color: null,
-    createdAt: now,
-    updatedAt: now
-  }
-  const workspace: FolderWorkspace = {
-    id: folderId,
-    name: 'Release desk',
-    folderPath: join(directory, 'release-desk'),
-    projectGroupId: group.id,
-    linkedTask: null,
-    comment: '',
-    isArchived: false,
-    isUnread: false,
-    isPinned: false,
-    sortOrder: 0,
-    lastActivityAt: now,
-    createdAt: now,
-    updatedAt: now
-  }
-  await mkdir(workspace.folderPath)
-  const devPluginPaths = [
-    (await buildIssuePilot(base, 'project-resources')).root,
-    await prepareEmptyTracker(base, userDataDir)
-  ]
-  const file = join(userDataDir, 'quirky-data.json')
-  const profile = JSON.parse(await readFile(file, 'utf8'))
-  await writeFile(
-    file,
-    JSON.stringify({
-      ...profile,
-      repos: [
-        {
-          id: 'release-app',
-          path: repository,
-          displayName: 'Release app',
-          badgeColor: 'blue',
-          addedAt: 1
-        }
-      ],
-      projectGroups: [group],
-      folderWorkspaces: [workspace],
-      settings: { ...profile.settings, pluginSystemEnabled: true, devPluginPaths }
-    })
-  )
-}
-
-async function approve(page: Page) {
-  await page.evaluate(
-    async (keys) => {
-      for (const pluginKey of keys) {
-        const plugin = (await window.api.plugins.list()).find((p) => p.pluginKey === pluginKey)
-        if (!plugin?.consentFingerprint) {
-          throw new Error(plugin?.error ?? `Missing ${pluginKey}`)
-        }
-        await window.api.plugins.consent({
-          pluginKey,
-          reviewedFingerprint: plugin.consentFingerprint,
-          decision: 'approve'
-        })
-      }
-    },
-    [resources, tracker]
-  )
-}
-
-const entrySchema = z.object({
-  id: z.string(),
-  revision: z.number(),
-  source: z.object({ kind: z.string(), url: z.string().optional() }),
-  user: z.object({ label: z.string().nullable() })
-})
-
-const run = (page: Page, commandId: string, args: Record<string, unknown>): Promise<unknown> =>
-  page.evaluate((call) => window.api.plugins.invokeCommand(call), {
-    pluginKey: resources,
-    commandId,
-    args
-  })
-
-async function savedIn(page: Page, projectKey: string) {
-  const reply = await run(page, 'resources.list', { projectKey })
-  return z.object({ value: z.object({ items: z.array(entrySchema) }) }).parse(reply).value.items
-}
-
-async function searchPalette(page: Page, query: string): Promise<Locator> {
-  await page.evaluate(() => window.__store!.getState().openModal('worktree-palette'))
-  const palette = page
-    .getByRole('dialog')
-    .filter({ has: page.getByRole('heading', { name: 'Jump to...' }) })
-  await palette.getByRole('combobox').fill(query)
-  return palette
-}
-
-async function runFromPalette(page: Page, title: string, action: string) {
-  const palette = await searchPalette(page, title)
-  await palette.locator(`[data-value="quick-action:${action}"]`).click({ timeout: 30_000 })
-}
-
-async function openResources(page: Page): Promise<FrameLocator> {
-  await runFromPalette(page, 'Open Project Resources', `plugin-panel:plugin:${resources}/resources`)
-  const frame = page.frameLocator('iframe[title="Project Resources"]')
-  await expect(frame.locator('#scope option')).toHaveCount(2, { timeout: 30_000 })
-  await settled(frame)
-  return frame
-}
-
-const settled = (frame: FrameLocator) =>
-  expect(frame.locator('main')).not.toHaveAttribute('aria-busy', 'true')
-
-/** Native pointer coordinates in hidden Electron can miss a sandboxed frame. */
-async function press(frame: FrameLocator, name: string) {
-  const button = frame.getByRole('button', { name, exact: true })
-  await expect(button).toBeEnabled()
-  await button.dispatchEvent('click')
-}
-
-/** A hidden window's frame drops real input until it has painted. */
-async function acceptInput(page: Page, target: Locator) {
-  await paintHiddenWindow(page)
-  await expect
-    .poll(async () => {
-      await target.hover()
-      return target.evaluate((element) => element.matches(':hover'))
-    })
-    .toBe(true)
-}
-
-/** A hidden window's frame can hold the keyboard while its document has no window focus. */
-const expectKeyboardOn = (target: Locator) =>
-  expect.poll(() => target.evaluate((element) => element === document.activeElement)).toBe(true)
-
-async function showScope(frame: FrameLocator, key: string) {
-  await frame.getByLabel('Project or folder').selectOption(key)
-  await settled(frame)
-}
 
 async function save(frame: FrameLocator, url: string, feedback: string) {
   await frame.getByLabel('Web address').fill(url)
@@ -209,23 +72,6 @@ async function saveBothTwice(frame: FrameLocator) {
   await save(frame, `${itemUrl}/`, `Already saved as “${itemName}”.`)
   await expect(frame.locator('#resources a')).toHaveText([itemName, linkName])
 }
-
-async function capture(page: Page, frame: FrameLocator, name: string) {
-  const cdp = await page.context().newCDPSession(page)
-  try {
-    await captureIssuePanel(page, cdp, name, frame)
-  } finally {
-    await cdp.detach()
-  }
-}
-
-const hostGrants = {
-  QUIRKY_PLUGIN_PROJECT_SCOPES: JSON.stringify({
-    [resources]: [project, folder],
-    [tracker]: [project]
-  })
-}
-const resourcesSession = (testInfo: TestInfo) => createRestartSession(testInfo, hostGrants)
 
 async function exercise(testInfo: TestInfo, base: string, repository: string) {
   const session = resourcesSession(testInfo)
@@ -244,7 +90,7 @@ async function exercise(testInfo: TestInfo, base: string, repository: string) {
       await expect(frame.locator('#feedback')).toContainText('Nothing saved yet.')
       await saveBothTwice(frame)
     }
-    await capture(page, frame, 'project-resources-list')
+    await capturePanel(page, frame, 'project-resources-list')
 
     await press(frame, `Rename ${linkName}`)
     const name = frame.getByLabel('Name', { exact: true })
@@ -269,7 +115,7 @@ async function exercise(testInfo: TestInfo, base: string, repository: string) {
     await saveName.dispatchEvent('click')
     await expect(frame.getByRole('alert')).toContainText('Plan from another window')
     await expect(name).toHaveValue('Release plan')
-    await capture(page, frame, 'project-resources-conflict')
+    await capturePanel(page, frame, 'project-resources-conflict')
     await saveName.dispatchEvent('click')
     await expect(frame.locator('#resources a')).toHaveText([itemName, 'Release plan'])
 
@@ -407,7 +253,7 @@ async function curate(testInfo: TestInfo, base: string, repository: string) {
     await expect(feedback).toHaveText('Shared note saved.')
     await expect(rows()).toContainText(['Read this first'])
     await expect(rows()).toContainText(['Also in CI cost'])
-    await capture(page, frame, 'project-resources-collection')
+    await capturePanel(page, frame, 'project-resources-collection')
 
     await activate('CI cost')
     await settled(frame)
@@ -451,7 +297,7 @@ async function curate(testInfo: TestInfo, base: string, repository: string) {
 
     await activate(`Remove ${linkName} from this collection`)
     await expect(frame.locator('.question')).toContainText('It stays in Onboarding.')
-    await capture(page, frame, 'project-resources-removal')
+    await capturePanel(page, frame, 'project-resources-removal')
     await frame
       .locator('#resources')
       .getByRole('button', { name: 'Remove', exact: true })
@@ -475,16 +321,6 @@ const choosePath = (app: ElectronApplication, path: string) =>
   app.evaluate(({ dialog }, chosen) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [chosen], bookmarks: [] })
   }, path)
-
-/** Records what Finder would show instead of opening it. */
-const recordFinder = (app: ElectronApplication) =>
-  app.evaluateHandle(({ shell }) => {
-    const shown: string[] = []
-    shell.showItemInFolder = (path) => {
-      shown.push(path)
-    }
-    return shown
-  })
 
 async function siblingCheckout(page: Page, main: string): Promise<string> {
   let sibling: string | undefined
@@ -556,7 +392,7 @@ async function keepFiles(testInfo: TestInfo, base: string, repository: string) {
     await expect(chosen()).toHaveText('src/plan.ts', { timeout: 30_000 })
     await expect(frame.getByLabel('Only lines 2 to 3')).toBeChecked()
     await mode().selectOption('exact')
-    await capture(page, frame, 'project-resources-file-choice')
+    await capturePanel(page, frame, 'project-resources-file-choice')
     await press(frame, 'Save')
     await expect(feedback()).toHaveText('Saved.')
     await expect(row('src/plan.ts:2-3')).toContainText('File in one checkout')
@@ -579,7 +415,7 @@ async function keepFiles(testInfo: TestInfo, base: string, repository: string) {
     await writeFile(plan, planText('changed'))
     await press(frame, 'Refresh')
     await expect(row('src/plan.ts:2-3')).toContainText('These lines changed')
-    await capture(page, frame, 'project-resources-file-states')
+    await capturePanel(page, frame, 'project-resources-file-states')
     await press(frame, 'Use the current lines: src/plan.ts:2-3')
     await expect(feedback()).toHaveText('Updated.')
     await expect(row('src/plan.ts:2-3')).not.toContainText('These lines changed')
@@ -630,7 +466,7 @@ async function keepFiles(testInfo: TestInfo, base: string, repository: string) {
     await expect(
       frame.getByRole('button', { name: 'Choose again: src/plan.ts:2-3', exact: true })
     ).toBeVisible()
-    await capture(page, frame, 'project-resources-file-missing')
+    await capturePanel(page, frame, 'project-resources-file-missing')
   } finally {
     await session.dispose(running?.app)
   }
@@ -667,7 +503,7 @@ async function findAndFollow(testInfo: TestInfo, base: string, repository: strin
     await expect(frame.locator('#results > li')).toHaveCount(2)
     await expect(frame.locator('#results')).toContainText('Release desk')
     await expect(frame.locator('#results')).toContainText('Release app')
-    await capture(page, frame, 'project-resources-search')
+    await capturePanel(page, frame, 'project-resources-search')
     await box.fill('')
     await expect(frame.locator('#results')).toBeHidden()
 
@@ -675,7 +511,7 @@ async function findAndFollow(testInfo: TestInfo, base: string, repository: strin
     await expect(found).toHaveCount(1, { timeout: 30_000 })
     await expect(found).toContainText('Release app')
     await expect(found).toContainText('In “CI cost”: Where the minutes go')
-    await capture(page, frame, 'project-resources-palette')
+    await capturePanel(page, frame, 'project-resources-palette')
     await found.click()
     await expect(frame.locator('#only')).toBeVisible()
     await expect(frame.locator('#resources a')).toHaveText([linkName])
@@ -691,7 +527,7 @@ async function findAndFollow(testInfo: TestInfo, base: string, repository: strin
             )
           })
         })
-        .parse(await run(page, 'resources.search', { query: 'minutes go' })).value
+        .parse(await runResources(page, 'resources.search', { query: 'minutes go' })).value
     const [use] = (await usedIn()).items[0].uses
 
     await session.close(running.app)
@@ -710,9 +546,9 @@ async function findAndFollow(testInfo: TestInfo, base: string, repository: strin
 
     const [collection] = z
       .object({ value: z.object({ items: z.array(z.object({ revision: z.number() })) }) })
-      .parse(await run(page, 'collections.list', { projectKey: project })).value.items
+      .parse(await runResources(page, 'collections.list', { projectKey: project })).value.items
     expect(
-      await run(page, 'collections.delete', {
+      await runResources(page, 'collections.delete', {
         projectKey: project,
         operationId: 'delete-followed',
         id: use.id,
@@ -816,7 +652,7 @@ async function findOnPairedHost(testInfo: TestInfo, base: string, repository: st
       await expect(frame.locator('#resources > li')).toContainText(savedPlan)
       await searchPalette(page, savedPlan)
       await expect(found).toHaveCount(1, { timeout: 30_000 })
-      await capture(page, frame, 'project-resources-paired-palette')
+      await capturePanel(page, frame, 'project-resources-paired-palette')
       await page.keyboard.press('Escape')
 
       await setDeviceProjects(host, resources, [])
@@ -832,17 +668,6 @@ async function findOnPairedHost(testInfo: TestInfo, base: string, repository: st
     }
   } finally {
     await host.dispose()
-  }
-}
-
-async function withRepository(run: (base: string, repository: string) => Promise<void>) {
-  const base = await mkdtemp(join(tmpdir(), 'project-resources-'))
-  const repository = createSeededTestRepo({ publishPath: false })
-  try {
-    await run(base, repository)
-  } finally {
-    await rm(repository, { recursive: true, force: true })
-    await rm(base, { recursive: true, force: true })
   }
 }
 

@@ -29,13 +29,15 @@ function serviceWith(
     worker?: ReturnType<PluginService['workerState']>
     vmRecipes?: ReturnType<PluginService['contentPacks']['vmRecipes']['preview']>
     commands?: ReturnType<PluginService['contentPacks']['commands']['preview']>
+    capturesSelections?: boolean
   } = {}
 ): PluginService {
   const pluginConsents = options.pluginConsents ?? {}
   return {
     options: {
       getPluginConsents: () => pluginConsents,
-      getDisabledPlugins: () => []
+      getDisabledPlugins: () => [],
+      ...(options.capturesSelections ? { captures: {} } : {})
     },
     getDiscovered: () => [discovered],
     activationState: () =>
@@ -168,6 +170,58 @@ describe('buildPluginList consent identity', () => {
     const [paired] = await buildPluginList(approved, lock)
     expect(paired?.slots).toEqual([{ ...slot, search: { command: 'notes.search' } }])
     expect(paired).not.toHaveProperty('projectScopes')
+  })
+
+  it('offers a plugin that saves selections on the desktop that owns it, once it is approved', async () => {
+    const reviewer = pluginManifestSchema.parse({
+      ...manifest,
+      pluginApi: 2,
+      main: 'worker.mjs',
+      requires: { captures: 1, commands: 1, invocation: 1, projects: 1, requests: 1 },
+      capabilities: [
+        { kind: 'captures:review' },
+        { kind: 'projects:read' },
+        { kind: 'requests:send' }
+      ],
+      contributes: {
+        panels: [{ id: 'library', title: 'Library', entry: 'library.html', location: 'main' }],
+        captureReview: { panel: 'library', title: 'Save to Library' },
+        requests: [
+          { pluginKey: 'quirky.issues', name: 'captures.resolve', version: 1 },
+          { pluginKey: 'quirky.pipelines', name: 'runs.list', version: 1 }
+        ]
+      }
+    })
+    const consentFingerprint = fingerprintPluginConsent(reviewer, 'same-content')
+    const plugin: ValidDiscoveredPlugin = {
+      pluginKey: 'quirky-samples.demo',
+      rootDir: join(tmpdir(), 'plugins', 'demo'),
+      manifest: reviewer,
+      consentFingerprint,
+      contentHash: null,
+      generation: 'generation',
+      isDev: true,
+      projectScopes: ['folder:approved']
+    }
+    const lock = emptyPluginLockfile()
+    const approved = serviceWith(plugin, {
+      pluginConsents: { [plugin.pluginKey]: consentFingerprint },
+      capturesSelections: true
+    })
+    expect((await buildPluginList(approved, lock, true))[0]?.captureReview).toEqual({
+      panel: 'library',
+      title: 'Save to Library',
+      recordsFrom: ['quirky.issues']
+    })
+    for (const [service, desktop] of [
+      [approved, false],
+      [serviceWith(plugin, { capturesSelections: true }), true],
+      [serviceWith(plugin, { pluginConsents: { [plugin.pluginKey]: consentFingerprint } }), true]
+    ] as const) {
+      const [entry] = await buildPluginList(service, lock, desktop)
+      expect(entry).toBeDefined()
+      expect(entry?.captureReview).toBeUndefined()
+    }
   })
 
   it('projects supervised backoff as restarting instead of running', async () => {
