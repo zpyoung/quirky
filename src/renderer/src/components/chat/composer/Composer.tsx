@@ -11,9 +11,9 @@ import {
 import { useImeEnterGestureOwnership } from '@/lib/ime-composition-keyboard-event'
 import { cn } from '@/lib/utils'
 import { executionHostIdForStructuredTarget } from '@/runtime/structured-agent-session-owner'
-import { readNativeChatComposerDraft } from '@/components/native-chat/native-chat-composer-draft-store'
 import { AttachButton, DebateButton, SendButton, StopButton } from './controls'
 import { useComposerDictation } from './use-composer-dictation'
+import { useComposerDraftSync } from './use-composer-draft-sync'
 import { useComposerSend } from './use-composer-send'
 import { ComposerEditor } from './editor/ComposerEditor'
 import type { ComposerEditorHandle, Trigger } from './editor/types'
@@ -179,11 +179,12 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     drop: attachments.dropAttachment
   })
 
-  // a queued-message edit or a reload changes the draft from outside the editor
-  const syncFromStore = useCallback(() => {
-    editor.current?.setValue(readNativeChatComposerDraft(draftScopeKey).text)
-  }, [draftScopeKey])
-  useEffect(() => subscribe(syncFromStore), [subscribe, syncFromStore])
+  const { syncFromStore, draftTextOf, removeAcceptedDraft, showsDraft } = useComposerDraftSync({
+    scope: draftScopeKey,
+    editor,
+    isComposing: ime.isComposing,
+    subscribe
+  })
 
   useImperativeHandle(
     ref,
@@ -260,7 +261,9 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     onSubmit: submitWithOrigin,
     notice,
     resolveOwner: attachments.resolveAttachmentOwner,
-    isComposing: ime.isComposing
+    isComposing: ime.isComposing,
+    showsDraft,
+    removeAcceptedDraft
   })
   const dictation = useComposerDictation({
     editor,
@@ -492,7 +495,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
               onChange={(value) => {
                 dictatedDraft.current = null
                 cancelWaiting()
-                setText(value)
+                setText(draftTextOf(value))
                 if (!submitting.current) {
                   onUnsentTextEdit?.()
                 }
@@ -515,8 +518,10 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
                 : {})}
               onPaste={attachments.takePaste}
               onCompositionSettled={() => {
-                attachments.flushPendingAttachments()
-                syncFromStore()
+                // refused when another composition has begun, whose own end settles both
+                if (syncFromStore()) {
+                  attachments.flushPendingAttachments()
+                }
               }}
               accessibleName="Message"
             />

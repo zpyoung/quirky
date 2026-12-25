@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import { useStore } from 'zustand'
 import { Repeat } from 'lucide-react'
 import { toast } from 'sonner'
 import { closeUnfocusedMonacoFindOrPreventDialogDismiss } from '@/components/editor/monaco-find-widget'
@@ -9,8 +10,6 @@ import { useDetectedAgents, type AgentDetectionTarget } from '@/hooks/useDetecte
 import { translate } from '@/i18n/i18n'
 import { getAgentCatalog, type AgentCatalogEntry } from '@/lib/agent-catalog'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/resolved-worktree-execution-host'
-import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/resolve-owner'
-import { callRuntimeRpc, runtimeEnvironmentSupportsCapability } from '@/runtime/runtime-rpc-client'
 import { useAppStore } from '@/store'
 import {
   defaultSessionPolicyForPreset,
@@ -18,17 +17,26 @@ import {
   type LoopConfig,
   type LoopCreateInput
 } from '../../../shared/fork-loops/loop-types'
-import { LOOPS_CHANNELS } from '../../../shared/fork-loops/api'
-import { LOOPS_RUNTIME_CAPABILITY } from '../../../shared/fork-loops/capability'
 import { parseExecutionHostId } from '../../../shared/execution-host'
 import type { TuiAgent } from '../../../shared/tui-agent'
 import {
   DEFAULT_DISABLED_TUI_AGENTS,
   filterEnabledTuiAgents
 } from '../../../shared/tui-agent-selection'
+import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
 import { useIsFolderWorkspace } from './loop-config-fields'
+import {
+  loopActionBlockText,
+  loopContactBlock,
+  loopHostContact,
+  loopOwnerEnvironmentId,
+  type LoopActionBlock
+} from './loop-host'
+import { runLoopAction } from './loop-host-api'
 import { selectLoopsForWorktree } from './loops-slice'
 import type { FieldError, LoopSetupDraft } from './LoopSetupAdvancedFields'
+import { pairedLoopsStore } from './paired-loops-store'
+import { useWatchPairedLoops } from './use-paired-loops'
 import { LoopSetupPromptPane } from './LoopSetupPromptPane'
 import { LoopSetupSettingsSidebar, presetLabel } from './LoopSetupSettingsSidebar'
 
@@ -201,6 +209,23 @@ function useSelectableAgents(worktreeId: string): {
   return { agents, isLocalHost: target?.kind === 'local', target }
 }
 
+/** Whether the workspace already runs a loop, on this app or on the paired host that owns it. */
+function useHasRunningLoop(
+  worktreeId: string,
+  ownerEnvironmentId: string | null | undefined
+): boolean {
+  useWatchPairedLoops(
+    useMemo(() => (ownerEnvironmentId ? [ownerEnvironmentId] : []), [ownerEnvironmentId])
+  )
+  const localLoops = useAppStore((s) => selectLoopsForWorktree(s, worktreeId))
+  const pairedLoops = useStore(pairedLoopsStore, (s) =>
+    ownerEnvironmentId ? s.reads.get(ownerEnvironmentId)?.loops : null
+  )
+  return [...localLoops, ...(pairedLoops ?? [])].some(
+    (loop) => loop.worktreeId === worktreeId && loop.state === 'running'
+  )
+}
+
 function LoopSetupForm({
   worktreeId,
   onOpenChange
@@ -212,9 +237,19 @@ function LoopSetupForm({
   const [submitting, setSubmitting] = useState(false)
   const { agents, isLocalHost, target } = useSelectableAgents(worktreeId)
   const defaultAgent = useAppStore((s) => s.settings?.defaultTuiAgent ?? null)
-  const loops = useAppStore((s) => selectLoopsForWorktree(s, worktreeId))
-  const applyLoopSnapshot = useAppStore((s) => s.applyLoopSnapshot)
-  const hasRunningLoop = loops.some((loop) => loop.state === 'running')
+  const ownerEnvironmentId = useAppStore((s) => loopOwnerEnvironmentId(s, worktreeId))
+  const ownerContactBlock = useAppStore((s) =>
+    ownerEnvironmentId
+      ? loopContactBlock(loopHostContact(s.runtimeStatusByEnvironmentId.get(ownerEnvironmentId)))
+      : null
+  )
+  const hasRunningLoop = useHasRunningLoop(worktreeId, ownerEnvironmentId)
+  const block: LoopActionBlock | null =
+    ownerEnvironmentId === undefined
+      ? 'owner-ambiguous'
+      : ownerEnvironmentId === null && target?.kind === 'ssh'
+        ? 'ssh-unsupported'
+        : ownerContactBlock
 
   const isFolderWorkspace = useIsFolderWorkspace(worktreeId)
 
@@ -227,38 +262,18 @@ function LoopSetupForm({
   const update = (patch: Partial<LoopSetupDraft>): void => setDraft((d) => ({ ...d, ...patch }))
 
   const submit = async (): Promise<void> => {
-    if (!built || !('input' in built) || submitting) {
+    if (!built || !('input' in built) || submitting || block) {
       return
     }
     setSubmitting(true)
     try {
-      const owner = runtimeEnvironmentIdForWorkspaceOwner(useAppStore.getState(), {
-        workspaceId: worktreeId
-      })
-      if (owner.kind === 'ambiguous') {
-        throw new Error(
-          translate('appRail.loops.unsupportedHost', 'This host does not report loops.')
-        )
-      }
-      if (owner.environmentId) {
-        if (
-          !(await runtimeEnvironmentSupportsCapability(
-            owner.environmentId,
-            LOOPS_RUNTIME_CAPABILITY
-          ))
-        ) {
-          throw new Error(
-            translate('appRail.loops.unsupportedHost', 'This host does not report loops.')
-          )
-        }
-        await callRuntimeRpc(
-          { kind: 'environment', environmentId: owner.environmentId },
-          LOOPS_CHANNELS.create,
-          built.input
-        )
-      } else {
-        applyLoopSnapshot(await window.api.loops.create(built.input))
-      }
+      const { input } = built
+      const host: RuntimeClientTarget = ownerEnvironmentId
+        ? { kind: 'environment', environmentId: ownerEnvironmentId }
+        : { kind: 'local' }
+      await runLoopAction(ownerEnvironmentId === undefined ? null : host, (api) =>
+        api.create(input)
+      )
       onOpenChange(false)
     } catch (error) {
       toast.error(translate('fork.loops.setup.createFailed', 'Could not start the loop.'), {
@@ -283,12 +298,14 @@ function LoopSetupForm({
           update={update}
           namePlaceholder={autoName(draft)}
           warning={
-            hasRunningLoop
-              ? translate(
-                  'fork.loops.setup.runningLoopWarning',
-                  'This workspace already has a running loop. A second loop edits the same files at the same time.'
-                )
-              : null
+            block
+              ? loopActionBlockText(block)
+              : hasRunningLoop
+                ? translate(
+                    'fork.loops.setup.runningLoopWarning',
+                    'This workspace already has a running loop. A second loop edits the same files at the same time.'
+                  )
+                : null
           }
           onDismiss={() => onOpenChange(false)}
         />
@@ -318,7 +335,10 @@ function LoopSetupForm({
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             {translate('fork.loops.setup.cancel', 'Cancel')}
           </Button>
-          <Button type="submit" disabled={!built || 'errors' in built || submitting}>
+          <Button
+            type="submit"
+            disabled={!built || 'errors' in built || submitting || block !== null}
+          >
             {translate('fork.loops.setup.start', 'Start loop')}
           </Button>
         </div>
@@ -327,7 +347,7 @@ function LoopSetupForm({
   )
 }
 
-/** Collects a loop's configuration and starts it through `window.api.loops.create`. */
+/** Collects a loop's configuration and starts it on the host that owns the workspace. */
 export function LoopSetupDialog({
   open,
   worktreeId,

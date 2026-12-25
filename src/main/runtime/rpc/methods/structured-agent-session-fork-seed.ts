@@ -236,6 +236,7 @@ export function seededFork(
       : { state: 'fresh-fallback', reason: 'not-resumable' },
     origin: 'fork'
   }
+  const owed = fromItemId ? undefined : record.pendingHandoff
   return {
     openingItems: [
       forkOpeningItem(record, fromItemId),
@@ -255,8 +256,8 @@ export function seededFork(
             kind: 'full' as const,
             sinceItemId: null,
             untilItemId: history.lastItemId,
-            carriedPrompts: [],
-            planDraft: null
+            carriedPrompts: owed?.carriedPrompts ?? [],
+            planDraft: owed?.planDraft ?? null
           }
         }
       : {}),
