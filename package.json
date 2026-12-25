@@ -222,6 +222,8 @@
   },
   "devDependencies": {
     "@actions/expressions": "0.3.61",
+    "@babel/parser": "8.1.9",
+    "@babel/types": "8.1.8",
     "@codemirror/commands": "^6.8.1",
     "@codemirror/lang-markdown": "^6.5.2",
     "@codemirror/language": "^6.13.1",

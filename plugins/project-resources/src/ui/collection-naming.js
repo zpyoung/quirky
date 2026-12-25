@@ -9,12 +9,14 @@ const DONE = {
 
 /** Creates, renames or deletes a collection. */
 export function createCollectionNaming(panel, node) {
-  const { t, state, say, change, read, show } = panel
+  const { t, language, state, say, change, read, show } = panel
   /** `{kind, name, revision, changed, operationId}`. */
   let open = null
 
   const startingName = () => (open.kind === 'rename' ? state.collection?.name : '')
   const holdsDraft = () => Boolean(open && open.kind !== 'delete' && open.name !== startingName())
+
+  const linkIds = () => state.collection.associations.map(({ id }) => id)
 
   function render() {
     node.hidden = !open
@@ -23,6 +25,7 @@ export function createCollectionNaming(panel, node) {
         ? [
             collectionForm(open, {
               t,
+              language,
               collection: state.collection,
               save: () => void commit(),
               cancel: close
@@ -78,7 +81,8 @@ export function createCollectionNaming(panel, node) {
     } else {
       // These show another list, which would close an edit in this one.
       panel.leaveDrafts(
-        () => void send(sent, sent.kind === 'create' ? { name } : {}),
+        () =>
+          void send(sent, sent.kind === 'create' ? { name } : { confirmedAssociations: linkIds() }),
         panel.editors.filter((other) => other !== editor)
       )
     }
@@ -116,6 +120,11 @@ export function createCollectionNaming(panel, node) {
         render()
         focus()
       }
+    } else if (result.code === 'placements_changed') {
+      state.collection.associations = result.associations
+      sent.changed = true
+      render()
+      focus()
     } else if (result.code === 'not_found') {
       await read()
     } else {

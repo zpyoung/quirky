@@ -11,7 +11,11 @@ export function editedLoopConfig(
   current: LoopConfig,
   { name: _name, ...patch }: LoopEditPatch
 ): LoopConfig {
-  const { adaptive = current.adaptive, checkpoints = current.checkpoints } = patch
+  const {
+    adaptive = current.adaptive,
+    checkpoints = current.checkpoints,
+    flowQueries = current.flowQueries
+  } = patch
   const { budget = adaptive ? current.budget : undefined } = patch
   if (patch.checkpoints && !adaptive) {
     throw new LoopStoreError('loop_invalid_transition', CHECKPOINTS_NEED_OBJECTIVE)
@@ -21,7 +25,9 @@ export function editedLoopConfig(
     ...patch,
     adaptive: adaptive ?? undefined,
     checkpoints: (adaptive && checkpoints) || undefined,
-    budget: budget ?? undefined
+    budget: budget ?? undefined,
+    // off is stored as absent, so turning off what is already off changes nothing
+    flowQueries: flowQueries || undefined
   })
 }
 

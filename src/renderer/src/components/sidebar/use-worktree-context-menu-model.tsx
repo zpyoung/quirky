@@ -390,8 +390,11 @@ export function useWorktreeContextMenuModel({
         window.setTimeout(openPendingParentPicker, 0)
         return
       }
+      // The menu animates out first, so what it opened can have the keyboard by now.
+      const active = document.activeElement
+      const focusIsFree = !active || active === document.body
       const sidebar = scopeRef.current?.closest('[data-worktree-sidebar]')
-      if (sidebar instanceof HTMLElement) {
+      if (focusIsFree && sidebar instanceof HTMLElement) {
         sidebar.focus({ preventScroll: true })
       }
     },

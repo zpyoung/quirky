@@ -23,6 +23,12 @@ vi.mock('./workspace-details-sheet', () => ({ WorkspaceDetailsSheet: 'WorkspaceD
 vi.mock('./MobileWorkspaceItemsPage', () => ({
   MobileWorkspaceItemsPage: 'MobileWorkspaceItemsPage'
 }))
+vi.mock('../live-runs/LazyMobileLiveRunsPage', () => ({
+  LazyMobileLiveRunsPage: 'LazyMobileLiveRunsPage'
+}))
+vi.mock('../resource-views/LazyMobileSavedViewsPage', () => ({
+  LazyMobileSavedViewsPage: 'LazyMobileSavedViewsPage'
+}))
 
 import { useRouter } from 'expo-router'
 import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../src/shared/mobile-desktop-relay-contract'
@@ -139,6 +145,29 @@ describe('the workspace long-press sheet', () => {
     expect(await sheetAction({ tags: [] }, 'Tags', { ownerForRow })).toMatchObject({
       disabled: true
     })
+  })
+
+  it.each([
+    ['Pipeline runs', 'LazyMobileLiveRunsPage'],
+    ['Saved views', 'LazyMobileSavedViewsPage']
+  ])("opens %s of a folder workspace on its owner's client", async (action, pageName) => {
+    const owner = new FakeSession('connected')
+    const { root, sheet } = await renderSheet(
+      { worktreeId: 'folder:notes', workspaceKind: 'folder-workspace' },
+      {
+        ownerForRow: () => ({
+          client: owner,
+          executionHost: 'runtime:server',
+          hostId: 'runtime:server'
+        })
+      }
+    )
+    await act(async () => {
+      sheet.props.actions.find(({ label }: SheetAction) => label === action).onPress()
+      root.findAll((node) => String(node.type) === 'BottomDrawer')[0]?.props.onAfterClose()
+    })
+    const page = root.find((node) => String(node.type) === pageName)
+    expect(page.props).toMatchObject({ client: owner, workspace: 'folder:notes' })
   })
 
   it("shows the workspace's details above its actions", async () => {

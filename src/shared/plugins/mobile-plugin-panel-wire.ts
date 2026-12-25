@@ -39,7 +39,8 @@ export const mobilePluginPanelFrameSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('ready'),
     length: z.number().int().min(1).max(MOBILE_PANEL_HTML_MAX_CHARS),
-    sessionToken: panelSessionTokenSchema
+    sessionToken: panelSessionTokenSchema,
+    opensLinks: z.literal(true).optional()
   }),
   z.object({ type: z.literal('closed') }),
   z.object({ type: z.literal('push'), push: pluginPanelPushSchema })

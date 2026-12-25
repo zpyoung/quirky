@@ -3,6 +3,7 @@ import { PLUGIN_LIVE_RESOURCES_CAPABILITY } from '../../shared/host-runtime-capa
 import type { PairedResourceMessage } from '../../shared/plugins/paired-live-resources'
 import {
   PairedResourceFollower,
+  type PairedResourceHandlers,
   type PairedResourcePort,
   type PairedResourceState,
   type PairedResourceTarget
@@ -30,12 +31,10 @@ export const BOTH_PAIRED = [
 export const V1_PAIRED = [{ ...V1, paired: true }, V2]
 export const pairedManifest = (versions: object[] = V1_PAIRED) => providerManifest({ versions })
 
-type Handlers = Parameters<PairedResourcePort['subscribe']>[2]
-
 /** One device's connection to one host. It carries JSON only, and can be slow, cut or lossy. */
 export function pairedLink(host: LiveResourceHost, deviceId = 'phone') {
   const { streams } = host.workflows.liveResources
-  const connections = new Map<AbortController, Handlers>()
+  const connections = new Map<AbortController, PairedResourceHandlers>()
   const waiting: (() => void)[] = []
   const link = {
     isPaired: true,
@@ -63,20 +62,22 @@ export function pairedLink(host: LiveResourceHost, deviceId = 'phone') {
       reach()
       return link.capabilities
     },
-    async request(method, params) {
-      link.requests.push(method)
+    async acknowledge(params) {
+      link.requests.push('acknowledge')
       reach()
-      if (method === 'plugins.liveResources.acknowledge') {
-        const { stream, sequence } = PluginLiveResourceAcknowledgeParams.parse(params)
-        return { held: await streams.acknowledge(device, stream, sequence) }
-      }
+      const { stream, sequence } = PluginLiveResourceAcknowledgeParams.parse(params)
+      return { held: await streams.acknowledge(device, stream, sequence) }
+    },
+    async release(params) {
+      link.requests.push('release')
+      reach()
       if (!link.losesReleases) {
         streams.release(device, PluginLiveResourceReleaseParams.parse(params).handle)
       }
       return { released: true }
     },
-    async subscribe(method, params, handlers) {
-      link.requests.push(method)
+    async subscribe(params, handlers) {
+      link.requests.push('subscribe')
       reach()
       const request = PluginLiveResourceSubscribeParams.parse(JSON.parse(JSON.stringify(params)))
       const connection = new AbortController()
@@ -117,7 +118,7 @@ export function pairedLink(host: LiveResourceHost, deviceId = 'phone') {
     }
   })
 }
-const SILENT: Handlers = { onEvent: () => {}, onError: () => {}, onClose: () => {} }
+const SILENT: PairedResourceHandlers = { onEvent: () => {}, onError: () => {}, onClose: () => {} }
 export type PairedLink = ReturnType<typeof pairedLink>
 
 /** Follows the fixture's build the way a phone or a remote desktop does. */
@@ -127,7 +128,7 @@ export function followPaired(link: PairedLink, target: Partial<PairedResourceTar
     link.port,
     {
       reader: READER,
-      resource: BUILD,
+      resource: target.resource ?? BUILD,
       schemas: target.schemas ?? [1, 2],
       ...(target.workspace ? { workspace: target.workspace } : { projectKey: PROJECT })
     },
@@ -143,6 +144,8 @@ export function followPaired(link: PairedLink, target: Partial<PairedResourceTar
     last,
     view,
     build: () => view()?.records.get('summary') ?? null,
+    pause: () => follower.pause(),
+    resume: () => follower.resume(),
     release: () => follower.release()
   }
 }

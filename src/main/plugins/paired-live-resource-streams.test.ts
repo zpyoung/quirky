@@ -177,6 +177,27 @@ describe('reconnecting', () => {
     ])
   })
 
+  it('reads nothing while out of sight, then asks whether what it holds still counts', async () => {
+    const view = followPaired(phone)
+    await settle()
+    view.pause()
+    await settle(0)
+    expect(vi.getTimerCount()).toBe(1) // The view's own expiry.
+    view.resume()
+    await settle()
+    expect(phone.sent.findLast(({ type }) => type === 'ready')).toMatchObject({ resumed: true })
+    expect(phone.sent.at(-1)).toMatchObject({ frame: { kind: 'change', changed: [] } })
+
+    view.pause()
+    const [reads, frames] = [host.calls.length, phone.frames().length]
+    await commit(PASSED)
+    expect(host.calls).toHaveLength(reads)
+    expect(phone.frames()).toHaveLength(frames)
+    view.resume()
+    await settle()
+    expect(view.build()).toEqual(PASSED)
+  })
+
   it('sends a fresh snapshot when the changes it missed are gone', async () => {
     const view = followPaired(phone)
     await settle()
@@ -261,7 +282,7 @@ describe('rights', () => {
     expect(phone.sent.slice(before)).toEqual([{ type: 'end' }])
     expect(JSON.stringify(phone.sent)).not.toContain('Secret plan')
     expect(view.last()).toEqual({ status: 'closed', reason: 'revoked' })
-    expect(vi.getTimerCount()).toBe(0)
+    expect(vi.getTimerCount()).toBe(1) // The device's own next question.
   })
 
   it('stops reading at once when an unpaired device disconnects', async () => {
@@ -319,6 +340,36 @@ describe('rights', () => {
     await settle(RECONNECT_MS)
     expect(phone.sent.slice(before)).toEqual([])
     expect(view.last()).toEqual({ status: 'closed', reason: 'revoked' })
+  })
+
+  it('drops what it held out of sight without access, and starts over once that returns', async () => {
+    const view = followPaired(phone)
+    await settle()
+    view.pause()
+    allow({ laptop: [PROJECT] })
+    const before = phone.sent.length
+    view.resume()
+    await settle()
+    expect(phone.sent.slice(before)).toEqual([])
+    expect(view.last()).toEqual({ status: 'closed', reason: 'revoked' })
+
+    allow({ phone: [PROJECT] })
+    await settle(RECONNECT_MS)
+    expect(phone.sent.slice(before)).toMatchObject([
+      { type: 'ready', resumed: false },
+      { frame: { kind: 'snapshot' } }
+    ])
+    expect(view.last()).toMatchObject({ status: 'live' })
+  })
+
+  it('leaves the last view on the device while the host restarts', async () => {
+    const view = followPaired(phone)
+    await settle()
+    phone.isDown = true
+    host.workflows.close()
+    await settle(RECONNECT_MS)
+    expect(view.last()).toMatchObject({ status: 'connecting' })
+    expect(view.build()).toEqual({ title: 'Nightly', status: 'running' })
   })
 
   it('closes an open stream when the reader loses the project', async () => {

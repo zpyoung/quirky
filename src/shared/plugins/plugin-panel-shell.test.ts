@@ -3,6 +3,7 @@
 import { onPanelSlot } from '@quirky/plugin-sdk/panel'
 import { Window } from 'happy-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import { buildPluginPanelShellHtml, PLUGIN_PANEL_CSP } from './plugin-panel-shell'
 import { panelRequestEnvelope } from './plugin-panel-session-wire'
 
@@ -93,6 +94,7 @@ describe('panel shell prelude client', () => {
   }
 
   afterEach(() => {
+    vi.unstubAllGlobals()
     vi.restoreAllMocks()
     document.body.replaceChildren()
   })
@@ -104,6 +106,15 @@ describe('panel shell prelude client', () => {
     expect(window.eval('typeof window.quirky.on')).toBe('function')
     expect(window.eval('typeof window.quirky.service.fetch')).toBe('function')
     expect(window.eval('typeof window.quirky.commands.invoke')).toBe('function')
+  })
+
+  it('gives a plugin random IDs on a phone, whose panels are no secure context', () => {
+    const { crypto } = globalThis
+    vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) })
+    installPrelude()
+    const ids = window.eval('[crypto.randomUUID(), crypto.randomUUID()]')
+    expect(z.array(z.uuidv4()).safeParse(ids).success).toBe(true)
+    expect(ids[0]).not.toBe(ids[1])
   })
 
   it('hands a plugin the workspace a slot was opened on apart from its own resource id', () => {

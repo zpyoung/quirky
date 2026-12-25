@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { GitHubRepoSelector, SlugRepo } from './github-repo-target-params'
-import { FullGitObjectId } from './git-params'
+import { FullGitObjectId } from './git-object-id-params'
 import { OptionalString, requiredString } from './rpc-param-primitives'
 
 export const UpdatePrTitle = GitHubRepoSelector.extend({

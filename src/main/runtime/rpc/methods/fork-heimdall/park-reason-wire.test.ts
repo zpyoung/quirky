@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY,
   HEIMDALL_PARALLEL_EXECUTION_RUNTIME_CAPABILITY,
+  HEIMDALL_REMOTE_CLIENT_CAPABILITIES,
   HEIMDALL_WATCHER_PARK_REASON_V2_RUNTIME_CAPABILITY
 } from '../../../../../shared/fork-heimdall/capability'
 import type {
@@ -190,6 +191,30 @@ describe('parallel execution fleet wire projection', () => {
     expect(legacy.entries[0]?.entry.enrollment.kindPayload).not.toHaveProperty('lanesEnabled')
     expect(capable.entries[0]?.parallel).toEqual(source.entries[0]?.parallel)
     expect(capable.entries[0]?.entry.enrollment.kindPayload).toHaveProperty('lanesEnabled', true)
+  })
+
+  it('strips flow queries for a reader whose schema has none', () => {
+    const source = snapshot(null)
+    source.entries[0]!.entry.enrollment.kindPayload = {
+      objectiveText: 'Ship it',
+      tier: 'standard',
+      landingBar: 'files-on-disk',
+      maxConcurrency: 1,
+      workspaceKind: 'git',
+      writeTerritory: ['**'],
+      roleAgents: {},
+      sitterOverrides: {},
+      flowQueries: true
+    }
+    const knowing = {
+      ...PARALLEL_CONTEXT,
+      clientCapabilities: [...HEIMDALL_REMOTE_CLIENT_CAPABILITIES]
+    }
+    for (const context of [LEGACY_CONTEXT, PARALLEL_CONTEXT]) {
+      const older = projectHeimdallFleetSnapshotForClient(source, context)
+      expect(older.entries[0]?.entry.enrollment.kindPayload).not.toHaveProperty('flowQueries')
+    }
+    expect(projectHeimdallFleetSnapshotForClient(source, knowing)).toBe(source)
   })
 
   it('strips gates for a legacy reader even without lane enrollment', () => {

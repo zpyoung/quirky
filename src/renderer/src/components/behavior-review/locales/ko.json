@@ -1,0 +1,147 @@
+{
+  "components": {
+    "behaviorReview": {
+      "kind": {
+        "retryLimitChanged": "재시도 한도 변경됨",
+        "retryConditionChanged": "재시도 조건 변경됨",
+        "retryDelayChanged": "재시도 대기 시간 변경됨",
+        "retryAdded": "재시도 추가됨",
+        "retryRemoved": "재시도 제거됨",
+        "catchRemoved": "더 이상 오류를 잡지 않음",
+        "guardInverted": "조건이 반대로 바뀜",
+        "limitChanged": "한도 변경됨",
+        "guardRemoved": "조건 제거됨",
+        "guardAdded": "조건 추가됨",
+        "guardChanged": "조건 변경됨",
+        "waitChanged": "대기 방식 변경됨",
+        "writeAdded": "쓰기 추가됨",
+        "writeRemoved": "쓰기 제거됨",
+        "targetChanged": "호출 대상 변경됨",
+        "orderChanged": "순서 변경됨",
+        "exitAdded": "조기 종료 추가됨",
+        "exitRemoved": "조기 종료 제거됨",
+        "exitChanged": "결과 변경됨",
+        "catchAdded": "이제 오류를 잡음",
+        "callAdded": "호출 추가됨",
+        "callRemoved": "호출 제거됨",
+        "functionRemoved": "함수 제거됨",
+        "functionAdded": "함수 추가됨",
+        "matchAmbiguous": "함수가 나뉘거나 합쳐짐",
+        "stepMoved": "단계 이동됨",
+        "functionMoved": "함수 이동됨",
+        "codeChanged": "분석기가 설명할 수 없는 코드 변경"
+      },
+      "risk": {
+        "sustainedPolling": "조건이 유지되는 동안 계속 반복될 수 있습니다",
+        "laterFailuresReachCallers": "이제 실패가 호출한 쪽에 전달될 수 있습니다",
+        "callsCanOverlap": "이제 호출이 겹칠 수 있습니다",
+        "laterStepsCanStartFirst": "이 단계가 끝나기 전에 다음 단계가 시작될 수 있습니다",
+        "writeNewlyReachable": "이전에 없던 곳에서 쓰기가 일어날 수 있습니다",
+        "callCanBeSkipped": "이제 호출을 건너뛸 수 있습니다"
+      },
+      "unknown": {
+        "dynamicCall": "호출 대상은 실행 중에 정해집니다",
+        "ambiguousCall": "호출 대상이 여러 곳일 수 있습니다",
+        "unresolvedCall": "따라갈 수 없는 호출이 있습니다",
+        "callbackMayNotRun": "콜백이 실행되지 않을 수 있습니다",
+        "unmodeledCode": "이 코드의 일부는 분석되지 않았습니다",
+        "limitSourceUnproven": "한도의 출처가 명확하지 않습니다",
+        "delaySourceUnproven": "대기 시간의 출처가 명확하지 않습니다",
+        "matchedBySimilarity": "서로 비슷해서 같은 것으로 비교했습니다",
+        "callersNotFound": "이 코드를 호출하는 곳을 찾지 못했습니다",
+        "callersNotFollowed": "일부 호출한 쪽은 따라가지 않았습니다"
+      },
+      "handling": {
+        "awaited": "결과를 기다림",
+        "joined": "다른 작업과 함께 기다림",
+        "returned": "Promise를 반환함",
+        "detached": "결과를 기다리지 않음"
+      },
+      "side": {
+        "limit": "한도 {{value}}",
+        "noLimit": "한도를 찾지 못함",
+        "delay": "대기 {{ms}}ms",
+        "delayUpTo": "최대 {{ms}}ms 대기",
+        "delayComputed": "계산된 대기 시간",
+        "delayComputedMs": "계산된 대기 시간 {{ms}}ms",
+        "runsWhen": "실행 조건: {{conditions}}",
+        "always": "매번 실행됨",
+        "order": "순서: {{names}}",
+        "absent": "없음"
+      },
+      "list": {
+        "title": "동작 변경",
+        "before": "이전",
+        "after": "이후",
+        "startedBy": "시작 위치",
+        "couldFollow": "생길 수 있는 결과",
+        "unclear": "불분명한 점",
+        "tests": "테스트",
+        "testsNote": "이 테스트들은 이 코드를 호출합니다. 이 검토에서는 실행하지 않았습니다.",
+        "high": "가장 중요할 가능성이 높음",
+        "place": "{{path}}의 {{symbol}}",
+        "showChange": "변경 보기",
+        "showNamed": "변경 보기: {{change}}, {{place}}",
+        "openTest": "테스트 {{path}} 열기",
+        "reverted": "이 변경은 나중에 되돌려졌습니다",
+        "showAll": "{{count}}개 모두 보기"
+      },
+      "panel": {
+        "countOne": "동작 변경 {{count}}개",
+        "countMany": "동작 변경 {{count}}개",
+        "none": "동작 변경을 찾지 못했습니다. 아무것도 바뀌지 않았다는 증거는 아닙니다.",
+        "check": "동작 확인",
+        "checkAgain": "다시 확인",
+        "comparing": "동작 비교 중",
+        "comparingProgress": "동작 비교 중, 파일 {{total}}개 중 {{done}}개",
+        "omittedOne": "표시되지 않은 변경이 {{count}}개 더 있습니다.",
+        "omittedMany": "표시되지 않은 변경이 {{count}}개 더 있습니다.",
+        "notComparedOne": "변경된 파일 {{count}}개를 비교할 수 없었습니다.",
+        "notComparedMany": "변경된 파일 {{count}}개를 비교할 수 없었습니다.",
+        "partial": "코드의 일부를 비교할 수 없었습니다.",
+        "within": "워크스페이스가 너무 커서 {{folder}}만 비교했습니다.",
+        "captures": "{{before}}와 {{after}}에 저장된 두 기록입니다. 다른 수정도 포함될 수 있습니다.",
+        "showing": "{{path}}의 {{line}}번째 줄 표시 중"
+      },
+      "unavailable": {
+        "notGranted": "Code Intelligence가 이 프로젝트를 읽을 수 없습니다. 동작 변경을 보려면 설정에서 접근을 허용하세요.",
+        "analyzerOutdated": "동작 변경을 보려면 Code Intelligence를 업데이트하세요.",
+        "versionsGone": "비교할 스냅샷이 없어 동작 변경을 표시할 수 없습니다.",
+        "noVersions": "이 폴더는 변경 전후로 기록되지 않아 동작 변경을 표시할 수 없습니다.",
+        "notPinned": "이 diff는 알려진 두 커밋을 비교한 것이 아니어서 동작 변경을 표시할 수 없습니다.",
+        "notFetched": "이 커밋은 아직 이 저장소에 없습니다. 가져오면 동작 변경을 볼 수 있습니다.",
+        "noCommonBase": "두 버전에 공통 기록이 없어 동작 변경을 표시할 수 없습니다.",
+        "remote": "다른 컴퓨터에 있는 파일의 동작 변경은 표시할 수 없습니다.",
+        "tooLarge": "이 워크스페이스는 너무 커서 동작을 비교할 수 없습니다.",
+        "failed": "동작을 비교하지 못했습니다."
+      },
+      "source": {
+        "before": "이전 소스: {{path}}",
+        "after": "이후 소스: {{path}}",
+        "loading": "소스 불러오는 중",
+        "gone": "이 소스를 표시할 수 없습니다."
+      },
+      "turn": {
+        "attribution": "이 턴 동안 바뀐 내용입니다. 각 변경을 누가 했는지는 보여주지 않습니다.",
+        "namedOnly": "편집 도구가 지정한 파일만 포함됩니다. 각 변경을 누가 했는지는 보여주지 않습니다.",
+        "someReverted": "이 턴의 일부 변경이 되돌려졌습니다."
+      },
+      "review": {
+        "toggle": "동작",
+        "close": "동작 변경 닫기",
+        "previous": "이전 변경",
+        "next": "다음 변경",
+        "moved": "그 후 브랜치가 바뀌었습니다. 이 내용은 이 diff에 있는 버전에 관한 것입니다.",
+        "openLatest": "최신 변경 열기",
+        "earlier": "이전 비교",
+        "outdated": "오래된 결과입니다. 비교한 {{base}} 및 {{head}} 버전은 이 검토에 더 이상 표시되지 않습니다.",
+        "waiting": "응답을 기다리는 중",
+        "committedOnly": "커밋하지 않은 변경은 포함되지 않습니다."
+      },
+      "explorer": {
+        "open": "시스템 탐색기에서 보기",
+        "unavailable": "이 호스트에서 시스템 탐색기를 열지 못했습니다."
+      }
+    }
+  }
+}

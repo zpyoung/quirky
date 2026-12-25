@@ -64,6 +64,14 @@
     text-align: left;
     padding: 0.75rem;
   }
+  label {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+  }
+  #live {
+    margin: 0;
+  }
   article {
     padding: 0.75rem 0;
     border-top: 1px solid var(--border);
@@ -76,12 +84,14 @@
 </style>
 <header>
   <h1>Run History</h1>
+  <select id="project" aria-label="Project or folder" hidden></select>
   <select id="filter" aria-label="Filter loaded runs">
     <option value="">All statuses</option>
     <option value="running">Running</option>
     <option value="stopped">Stopped</option>
     <option value="completed">Completed</option>
   </select>
+  <label><input type="checkbox" id="follow" disabled />Live updates</label>
   <button id="refresh">Refresh</button>
 </header>
 <p id="coverage">Loading coverage…</p>
@@ -92,264 +102,12 @@
     <button hidden id="more">Load more runs</button>
   </section>
   <section aria-label="Stage details">
-    <div id="detail"></div>
+    <p id="live" role="status"></p>
+    <small id="revision"></small>
+    <section id="delivery" aria-label="Delivery" hidden></section>
+    <div id="run"></div>
+    <div id="stage-list"></div>
     <button hidden id="stages">Load more stages</button>
   </section>
 </main>
-<script>
-  const element = (id) => document.getElementById(id)
-  const invoke = window.quirky.commands.invoke
-  let rows = [],
-    selected,
-    listVersion = 0,
-    detailVersion = 0
-  let restoreScroll, saveTimer
-  function saveView() {
-    if (!selected || restoreScroll !== undefined) return
-    invoke('history.save', {
-      view: { version: 1, selected, scroll: Math.max(0, Math.round(window.scrollY)) }
-    }).catch(() => {})
-  }
-  window.addEventListener(
-    'scroll',
-    () => {
-      clearTimeout(saveTimer)
-      saveTimer = setTimeout(saveView, 400)
-    },
-    { passive: true }
-  )
-  function label(tag, text) {
-    const node = document.createElement(tag)
-    node.textContent = text
-    return node
-  }
-
-  function cost(value) {
-    if (!value || value.micros === null)
-      return value?.quality === 'partial' ? 'Multiple currencies' : 'Cost unavailable'
-    return (
-      new Intl.NumberFormat(undefined, {
-        style: 'currency',
-        currency: value.currency,
-        maximumFractionDigits: 6
-      }).format(Number(value.micros) / 1000000) +
-      ' · ' +
-      value.quality
-    )
-  }
-
-  function attempts(stage, runId, item) {
-    for (const session of stage.sessions || []) {
-      const line = document.createElement('p')
-      line.append(
-        label(
-          'strong',
-          'Attempt ' +
-            (session.attempt ?? 'unknown') +
-            ' · ' +
-            session.role +
-            ' · ' +
-            session.outcome
-        )
-      )
-      line.append(
-        label(
-          'small',
-          [session.agent, session.model, cost(session.cost)].filter(Boolean).join(' · ')
-        )
-      )
-      line.append(
-        label(
-          'small',
-          new Date(session.startedAt).toLocaleString() +
-            (session.endedAt ? ' – ' + new Date(session.endedAt).toLocaleString() : '')
-        )
-      )
-      line.append(label('small', 'Session ' + session.sessionId))
-      item.append(line)
-    }
-    for (const check of stage.checks || [])
-      item.append(
-        label(
-          'div',
-          'Gate ' +
-            check.attempt +
-            ' · ' +
-            check.outcome +
-            (check.diagnostic ? ' · ' + check.diagnostic : '')
-        )
-      )
-    for (const decision of stage.decisions || [])
-      item.append(
-        label(
-          'div',
-          [decision.kind, decision.state, decision.by, decision.optionId]
-            .filter(Boolean)
-            .join(' · ')
-        )
-      )
-  }
-
-  async function inspect(runId, cursor) {
-    const version = ++detailVersion
-    selected = runId
-    const detail = element('detail')
-    const more = element('stages')
-    more.hidden = true
-    if (!cursor) {
-      detail.replaceChildren(label('h2', 'Stages'), label('small', runId))
-      for (const button of element('runs').children) {
-        button.setAttribute('aria-pressed', String(button.dataset.run === selected))
-      }
-    }
-    try {
-      if (!activeProjectKey) return
-      const result = await invoke('panel.get', { projectKey: activeProjectKey, runId, cursor })
-      if (version !== detailVersion) return
-      if (!cursor && result.run.definition) {
-        detail.append(
-          label(
-            'small',
-            'Definition · ' +
-              result.run.definition.kind +
-              ' ' +
-              result.run.definition.id.slice(0, 12) +
-              ' · ' +
-              result.run.coverage +
-              ' history'
-          )
-        )
-      }
-      if (!result.stages.length) detail.append(label('p', 'No stages recorded.'))
-      for (const stage of result.stages) {
-        const item = document.createElement('article')
-        item.append(label('strong', stage.stageId + ' · ' + stage.status))
-        item.append(label('small', 'Attempts ' + stage.attempts + ' · Round ' + stage.round))
-        item.append(label('small', cost(stage.cost)))
-        if (stage.status === 'waiting-on-you')
-          item.append(label('p', 'This stage needs a decision before work can continue.'))
-        if (stage.status === 'checking-gate') item.append(label('p', 'Waiting for gate results.'))
-        attempts(stage, runId, item)
-        const gates = stage.gates.join(', ') || 'No results'
-        if (!stage.checks?.length)
-          item.append(label('div', 'Gates · ' + gates + (stage.moreGates ? ' …' : '')))
-        detail.append(item)
-      }
-      if (restoreScroll !== undefined) {
-        window.scrollTo(0, restoreScroll)
-        restoreScroll = undefined
-      }
-      more.hidden = !result.cursor
-      more.onclick = () => inspect(runId, result.cursor)
-    } catch {
-      if (version === detailVersion && cursor) return inspect(runId)
-      if (version === detailVersion)
-        detail.replaceChildren(label('p', 'Stage details unavailable. Refresh the list to retry.'))
-    }
-  }
-
-  function render() {
-    const status = element('filter').value
-    const visible = rows.filter((row) => !status || status === row.status)
-    const list = element('runs')
-    list.replaceChildren()
-    for (const row of visible) {
-      const button = label('button', row.pipelineName || row.scopeId || row.runId)
-      button.append(label('small', row.status + ' · ' + new Date(row.startedAt).toLocaleString()))
-      button.append(label('small', cost(row.cost) + (row.archivedAt ? ' · Archived' : '')))
-      button.dataset.run = row.runId
-      button.onclick = () => {
-        restoreScroll = undefined
-        inspect(row.runId)
-        saveView()
-      }
-      list.append(button)
-    }
-    element('notice').textContent = visible.length ? '' : 'No matching runs in the loaded results.'
-    if (visible.length) {
-      inspect(visible.find((row) => row.runId === selected)?.runId || visible[0].runId)
-    } else {
-      ++detailVersion
-      element('detail').replaceChildren()
-      element('stages').hidden = true
-    }
-  }
-
-  let activeProjectKey = ''
-  async function ensureProjectKey() {
-    if (activeProjectKey) return activeProjectKey
-    const catalog = await invoke('history.projects', {})
-    activeProjectKey = catalog.approved?.[0] || ''
-    return activeProjectKey
-  }
-  async function load(cursor) {
-    const version = ++listVersion
-    const more = element('more')
-    more.hidden = true
-    try {
-      const projectKey = await ensureProjectKey()
-      if (!projectKey) {
-        if (version !== listVersion) return
-        element('coverage').textContent = 'No approved projects'
-        rows = []
-        render()
-        return
-      }
-      const page = await invoke('panel.list', {
-        projectKey,
-        cursor,
-        status: element('filter').value
-      })
-      if (version !== listVersion) return
-      element('coverage').textContent =
-        page.coverage === 'history'
-          ? 'Saved runs · including archived workstreams'
-          : page.coverage === 'degraded'
-            ? 'Storage unavailable · results may be incomplete'
-            : 'Current runs only'
-      rows = cursor ? rows.concat(page.runs) : page.runs
-      more.hidden = !page.cursor
-      more.onclick = () => load(page.cursor)
-      render()
-    } catch (error) {
-      console.warn('Run History list failed', error.code, error.message)
-      if (version === listVersion && cursor) {
-        rows = []
-        return load()
-      }
-      if (version === listVersion)
-        element('notice').textContent =
-          'Could not load runs. Refresh to request the latest results.'
-    }
-  }
-  element('refresh').onclick = () => load()
-  element('filter').onchange = () => {
-    invoke('history.save', { status: element('filter').value }).catch(() => {
-      element('notice').textContent = 'Filter could not be saved.'
-    })
-    load()
-  }
-  let timer
-  window.quirky.on('publish', (push) => {
-    if (push.topic !== 'history.invalidated' && push.topic !== 'quirky.resync') return
-    clearTimeout(timer)
-    timer = setTimeout(() => load(), 200)
-  })
-  invoke('history.filter')
-    .then((saved) => {
-      if (listVersion) return
-      if (typeof saved.value === 'string') element('filter').value = saved.value
-      if (
-        saved.view?.version === 1 &&
-        typeof saved.view.selected === 'string' &&
-        Number.isSafeInteger(saved.view.scroll)
-      ) {
-        selected = saved.view.selected
-        restoreScroll = saved.view.scroll
-      }
-    })
-    .catch(() => {})
-    .finally(() => {
-      if (!listVersion) load()
-    })
-</script>
+<!-- quirky:inline history.js -->

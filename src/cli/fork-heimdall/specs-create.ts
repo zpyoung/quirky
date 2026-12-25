@@ -30,7 +30,8 @@ export const HEIMDALL_CREATE_SPECS: CommandSpec[] = [
       'role-agent',
       'gate',
       'no-lanes',
-      'requirements'
+      'requirements',
+      'flow-queries'
     ],
     repeatableFlags: ['cap', 'territory', 'role-agent', 'gate'],
     notes: [
@@ -39,7 +40,8 @@ export const HEIMDALL_CREATE_SPECS: CommandSpec[] = [
       'Provide objective text with --objective, --objective-file, or kindPayload.objectiveText in --spec.',
       'Objective defaults match the renderer: standard tier, files-on-disk landing, 4 hours, 40 turns, three-way concurrency, and whole-workspace territory.',
       'Use --cap <key>=<off|gated|on> to override a capability, repeat --territory and --role-agent, and use --no-lanes to disable lanes.',
-      '--requirements derives requirements from the brief or plan for you to approve before planning; enforced holds a plan that leaves one without a task, advisory only reports it.'
+      '--requirements derives requirements from the brief or plan for you to approve before planning; enforced holds a plan that leaves one without a task, advisory only reports it.',
+      '--flow-queries gives planners and reviewers what Code Intelligence cites about the code. It decides nothing and never builds an index.'
     ],
     examples: [
       'quirky heimdall create objective --objective "Ship the report export" --worktree active',

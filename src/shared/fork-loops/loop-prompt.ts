@@ -20,6 +20,8 @@ export type ComposeIterationPromptArgs = {
   /** What the host last verified about an adaptive loop's objective, for the worker to act on. */
   objectiveStatus?: string[]
   steerNotes: string[]
+  /** Cited evidence about the code, for a loop that asked for it. */
+  codePaths?: string
   body: string
   notesPath: string
   includePreamble: boolean
@@ -32,7 +34,7 @@ export function lastLines(text: string, count: number): string {
 /**
  * Builds the text sent to the agent for one iteration: optional preamble, an
  * iteration header (with the last 40 lines of a failed previous check), steer
- * notes, then the loop body. Callers decide which steer notes to pass so each
+ * notes, code evidence, then the loop body. Callers decide which steer notes to pass so each
  * is consumed by exactly one sent iteration.
  */
 export function composeIterationPrompt(args: ComposeIterationPromptArgs): string {
@@ -64,6 +66,10 @@ export function composeIterationPrompt(args: ComposeIterationPromptArgs): string
         ...args.steerNotes.map((note) => `- ${note}`)
       ].join('\n')
     )
+  }
+
+  if (args.codePaths) {
+    sections.push(args.codePaths)
   }
 
   sections.push(args.body)

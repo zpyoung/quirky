@@ -15,6 +15,8 @@ const handle = z
   .string()
   .regex(/^[A-Za-z0-9_-]+$/)
   .max(8192)
+/** What an earlier inspection saw. Only the host that made it can compare with it. */
+const seen = handle
 
 const workspacePlace = z.strictObject({
   kind: z.literal('workspace'),
@@ -34,10 +36,19 @@ export const fileReference = z
     /** What it was when it was saved. */
     item: fileItem.optional(),
     /** Whole lines. Without a digest, the host answers with the one they have now. */
-    lines: z.strictObject({ start: line, end: line, digest: digest.optional() }).optional()
+    lines: z.strictObject({ start: line, end: line, digest: digest.optional() }).optional(),
+    /** The `seen` of an earlier answer, to learn whether it is still the same item. */
+    known: seen.optional()
   })
   .refine(({ lines }) => !lines || lines.start <= lines.end, 'empty line range')
   .refine(({ place, lines }) => !lines || place.kind !== 'external', 'lines need a workspace')
+
+const seenNow = {
+  seen: seen.optional(),
+  /** A digest of a whole file. Absent for a folder and for a file over 1 MiB. */
+  revision: digest.optional(),
+  lines: z.strictObject({ start: line, end: line, digest }).optional()
+}
 
 export const fileReferenceInspection = z.strictObject({
   state: z.enum(['available', 'changed', 'missing', 'ambiguous', 'offline', 'unsupported']),
@@ -45,6 +56,12 @@ export const fileReferenceInspection = z.strictObject({
     .enum([
       /** The saved lines read differently now, or the file ends before them. */
       'lines',
+      /** The item that `known` describes has other contents now. */
+      'edited',
+      /** It differs from `known`, or is gone, and another branch or commit is checked out. */
+      'branch',
+      /** Another item has the path. It may be the same one saved again, and nothing can tell. */
+      'rewritten',
       /** A folder stands where a file was, a file where a folder was, or another item took over. */
       'replaced',
       /** The path now leads out of the workspace. */
@@ -61,11 +78,21 @@ export const fileReferenceInspection = z.strictObject({
     .optional(),
   /** What is there now. */
   item: fileItem.optional(),
-  lines: z.strictObject({ start: line, end: line, digest }).optional(),
+  ...seenNow,
   /** The checkouts that have it. */
   workspaces: z
     .array(z.strictObject({ workspaceId: snapshotWorkspaceId, name }))
     .max(FILE_REFERENCE_LIMITS.workspaces)
+    .optional(),
+  /** Where the very item that `known` describes went, inside the same workspace. */
+  moved: z
+    .strictObject({
+      workspaceId: snapshotWorkspaceId,
+      path,
+      state: z.enum(['available', 'changed']),
+      reason: z.enum(['lines', 'edited']).optional(),
+      ...seenNow
+    })
     .optional()
 })
 

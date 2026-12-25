@@ -21,6 +21,7 @@ import {
   bindAdaptiveLoopOperations,
   bindLoopService
 } from '../runtime/rpc/methods/fork-loops/service-binding'
+import { currentPluginService } from '../runtime/rpc/methods/plugins'
 import { resolveWorktreeHostRouting } from '../runtime/worktree-launch-host-repo'
 import { mainProcessState } from '../startup/main-process-state'
 import { automationUsageClient } from '../usage/usage-service-protocol'
@@ -34,6 +35,7 @@ import { LoopDatabase, LoopStoreError } from './loop-database'
 import { diffSnapshots, snapshotWorkingTree } from './loop-diff'
 import type { LoopEvidenceTools, LoopTargets } from './loop-driver'
 import { evaluateIteration } from './loop-evaluator'
+import { createLoopFlowQueries } from './loop-flow-queries'
 import { forwardLoopChangesToRenderer } from './loop-ipc-forward'
 import { createLocalLoopFilesystem } from './loop-notes-file'
 import { resolveAvatarItem } from '../avatar/avatar-offer'
@@ -219,6 +221,7 @@ export function startLoops(
       inputAttribution,
       tools,
       targets,
+      flowQueries: createLoopFlowQueries(currentPluginService),
       checkpoints,
       propose: (loopId, proposal) => {
         proposeLoopDecision({ database, store: loopStore }, loopId, proposal)

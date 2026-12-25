@@ -82,6 +82,37 @@ describe('createPanelBridgeMessageHandler', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
+  it('answers a record offer from this window, and never passes it to the plugin', async () => {
+    const panelWindow = createFakePanelWindow()
+    const callPanelAction = vi.fn()
+    const offers: unknown[] = []
+    const handler = createPanelBridgeMessageHandler({
+      sessionToken: SESSION_TOKEN,
+      getPanelWindow: () => panelWindow,
+      callPanelAction,
+      captures: {
+        destination: () => ({ title: 'Save to Library' }),
+        offer: async (offer) => {
+          offers.push(offer)
+          throw new Error('no click behind project:secret')
+        }
+      }
+    })
+    const params = { record: { type: 'issue', id: 'QRK-1' } }
+    handler(messageEvent({ ...VALID_DATA, action: 'captures.available', params: {} }, panelWindow))
+    handler(messageEvent({ ...VALID_DATA, action: 'captures.offer', params }, panelWindow))
+    await flush()
+
+    expect(offers).toEqual([params])
+    expect(callPanelAction).not.toHaveBeenCalled()
+    const answers = panelWindow.postMessage.mock.calls.map(([message]) => message)
+    expect(answers).toEqual([
+      expect.objectContaining({ ok: true, value: { title: 'Save to Library' } }),
+      expect.objectContaining({ ok: false, errorCode: 'action_failed' })
+    ])
+    expect(JSON.stringify(answers)).not.toContain('secret')
+  })
+
   it('ignores messages whose source is not the panel iframe window', async () => {
     const panelWindow = createFakePanelWindow()
     const { handler, callPanelAction } = createHandler(panelWindow)

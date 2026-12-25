@@ -4,6 +4,7 @@ import { functionSignature, variableSignature } from './declaration-signature'
 import { patternBindings, type ExpressionReader } from './expression-reference'
 import type { FactRecorder, Frame, NewSymbol } from './fact-recorder'
 import { withMembers, type Reference } from './module-facts'
+import { functionDigest } from './runtime-code'
 import { signatureDigest } from './source-text'
 import { isFunctionNode, keyName, withoutAssertions, type FunctionNode } from './syntax-node'
 import { hasReachableMember, type ValueDeclarations } from './value-declarations'
@@ -113,6 +114,7 @@ export class DeclarationCollector {
       kind: 'callback',
       member,
       node,
+      code: functionDigest(node),
       async: node.async || undefined,
       signature: signatureDigest(functionSignature(source, node))
     })
@@ -193,6 +195,7 @@ export class DeclarationCollector {
       ...this.named(name, frame, place),
       kind: 'function',
       node,
+      ...(body ? { code: functionDigest(body) } : {}),
       async: body?.async || undefined,
       // Callers never see the signature of an implementation that has overloads.
       signature: signatureDigest(

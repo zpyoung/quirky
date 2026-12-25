@@ -1,16 +1,22 @@
 import { scopedBotItems } from './plugin-bot-items'
 import { getBotServices } from '../bots/bot-services'
 import { WorkspaceLanguageServers } from '../language-navigation/workspace-language-servers'
+import { resourceViewChatCards } from '../native-chat/agent-session-wire/resource-view-chat-card'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import { installPluginPiFolderSettings } from '../pi/rpc-plugin-agent-folder'
 import {
   executionSnapshotsOwner,
   reconcileOwnedExecutionSnapshots
 } from './plugin-execution-snapshot-owner'
 import { repositoryInspector } from './plugin-repository-owner'
+import { PinnedSourceTrees } from './pinned-source-trees'
 import { sessionsOwner } from './plugin-sessions-owner'
+import { reviewNotesOwner } from './plugin-review-notes-owner'
 import { snapshotWorkspaceResolver } from './plugin-snapshot-workspace'
 import { workspacesOwner } from './plugin-workspaces-owner'
 import { externalFileHandles } from './external-file-handle'
+import { fileSightings } from './file-sighting'
+import { sourceCitationSeals } from './source-citation-seal'
 import { dirname, join } from 'node:path'
 import {
   normalizePluginConsents,
@@ -61,14 +67,29 @@ export function pluginOwnerOptions(
     dispatchProjectAlert: (input) => runtime.dispatchPluginNotification(input),
     inspectRepository: repositoryInspector(store, runtime),
     executionSnapshots: executionSnapshotsOwner(store, runtime, profileDirectory),
-    sourceSnapshots: { resolveWorkspace: snapshotWorkspaceResolver(store, runtime) },
+    sourceSnapshots: {
+      resolveWorkspace: snapshotWorkspaceResolver(store, runtime),
+      pinnedTrees: new PinnedSourceTrees()
+    },
     fileReferences: {
       resolveWorkspace: snapshotWorkspaceResolver(store, runtime),
-      handles: externalFileHandles(join(profileDirectory, 'file-reference-key'))
+      handles: externalFileHandles(join(profileDirectory, 'file-reference-key')),
+      sightings: fileSightings(join(profileDirectory, 'file-reference-key')),
+      citations: sourceCitationSeals(join(profileDirectory, 'file-reference-key'))
     },
     languageServers: new WorkspaceLanguageServers(),
+    reviewNotes: reviewNotesOwner({
+      folders: () => store.getFolderWorkspaces(),
+      updateFolder: (id, updates) => runtime.updateFolderWorkspace(id, updates),
+      worktree: (selector) => runtime.showManagedWorktree(selector),
+      updateWorktree: (selector, updates) => runtime.updateManagedWorktreeMeta(selector, updates)
+    }),
     workspaces: workspacesOwner(store, runtime, profileDirectory),
     sessions: sessionsOwner(store, runtime, profileDirectory),
+    publishResourceViewCard: resourceViewChatCards(async () => {
+      await runtime.ensureStructuredAgentSessionHost()
+      return getStructuredAgentSessionHost()
+    }),
     // a host with an owner inbox replaces this; elsewhere a request must not look delivered
     ownerApprovalsPort: {
       onSubmit: () => {
