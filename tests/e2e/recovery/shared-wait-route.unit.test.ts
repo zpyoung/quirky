@@ -956,12 +956,15 @@ it.each([
     host.advance(LIAISON_ROUTING_POLICY.batchWindowMs)
     await tick(host, 'workstreams')
     expect(host.ledger.snapshot()).toEqual([])
+    expect(await runWait(host, LOCAL_FOLDER)).toBeNull()
 
     expect(
       await panelAction(host, projectKey, 'workstream.restart', {
         expectedRevision: onlyWorkstream(host, projectKey).revision
       })
     ).toMatchObject({ ok: true })
+    // the job has not asked again yet
+    expect(await runWait(host, LOCAL_FOLDER)).toMatchObject({ responder: 'owner', delivery: null })
     await tick(host, 'workstreams')
 
     expect(host.ledger.snapshot()).toHaveLength(1)
