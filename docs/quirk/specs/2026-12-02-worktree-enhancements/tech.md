@@ -64,7 +64,7 @@ Persistence keeps to existing patterns:
 
 - New `src/shared/rpc-contract/worktree-tag-params.ts`, plus new `src/main/runtime/rpc/methods/worktree-tag.ts` registered in `src/main/runtime/rpc/methods/index.ts`. Methods are `worktreeTag.list`, `.create`, `.update` and `.delete`.
   - Classify them in `src/shared/public-rpc/method-classification.ts` next to `'worktree.'`.
-  - Add `worktreeTag.list` to the phone allowlist in `src/main/runtime/runtime-rpc/runtime-rpc-mobile-method-routing.ts`. The phone only reads.
+  - Add `worktreeTag.list` to the phone allowlist in `src/main/runtime/runtime-rpc/runtime-rpc-mobile-method-routing.ts`. FAB-188 later added `.create` and `.update`; renaming and deleting stay off the phone.
 - `src/shared/rpc-contract/worktree-params.ts:116-171`, `WorktreeSet`: add `addTags?: string[]` and `removeTags?: string[]`. Implement them in `src/main/runtime/runtime-managed-worktree-metadata.ts:38` through the persistence's `assignTags`, which creates any unknown tag grey.
 - Folder workspaces: `folderWorkspace.update` gets the same `addTags`/`removeTags`, through `src/main/runtime/runtime-project-group-controller.ts:266-307`.
 

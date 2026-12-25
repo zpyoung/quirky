@@ -511,8 +511,8 @@ The [type declarations](../../src/packages/plugin-sdk/chat-view.d.ts) describe e
 - **Pieces** draw what the built-in view draws: `ChatHeader`, `ChatTimeline`,
   `ChatTimelineItem`, `ChatComposer`, `ChatRequestCard` and `ChatSubagentList`.
 
-The timeline answers approvals where they happened but only records a question, so draw a
-`ChatRequestCard` for each pending question, as the starter does.
+The timeline answers approvals and decision cards where they happened but only records a question,
+so draw a `ChatRequestCard` for each pending question, as the starter does.
 
 The kit doesn't say whether a chat is still loading its history, so an empty `items` list
 doesn't mean the chat is new. Don't draw an empty-chat message from it.
@@ -558,7 +558,7 @@ the view follows light and dark. Quirky's utility classes aren't part of the kit
 shared with the built-in view. A view that draws its own loses them when the chat switches
 views, including after a crash.
 
-- **Your own timeline** also loses turn folding, turn footers and the approval cards.
+- **Your own timeline** also loses turn folding, turn footers, and the approval and decision cards.
 - **Your own composer** has only `useChatSend`, which sends text. Attachments, commands and
   the model picker are part of `ChatComposer`.
 
