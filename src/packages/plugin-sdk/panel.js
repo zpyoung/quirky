@@ -59,6 +59,10 @@ export function onPanelHidden(handler) {
   return onTopic('quirky.hidden', handler)
 }
 
+export function onPanelResync(handler) {
+  return onTopic('quirky.resync', handler)
+}
+
 export function closePanel() {
   window.quirky.close?.()
 }

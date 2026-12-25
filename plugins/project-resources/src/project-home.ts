@@ -23,7 +23,9 @@ export const homeLayoutSchema = z.strictObject({
   /** A collapsed part isn't asked for until someone opens it. */
   collapsed: z
     .array(z.union([shelfSchema, homeSectionSchema]))
-    .max(shelfSchema.options.length + homeSectionSchema.options.length)
+    .max(shelfSchema.options.length + homeSectionSchema.options.length),
+  /** Only there when someone turned it off. Pins then change on a refresh, not by themselves. */
+  updates: z.literal('off').optional()
 })
 export type HomeLayout = z.infer<typeof homeLayoutSchema>
 export const DEFAULT_LAYOUT: HomeLayout = { compact: false, collapsed: [] }

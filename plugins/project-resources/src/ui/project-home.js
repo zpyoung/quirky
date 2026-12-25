@@ -4,6 +4,7 @@ import { copyText } from './copy-text.js'
 import { createHandoffNote } from './handoff-note.js'
 import { homePinRow } from './home-pin-row.js'
 import { sectionRow } from './home-section-rows.js'
+import { createLivePins } from './live-pins.js'
 import { button, element } from './panel-element.js'
 import { refusalMessage } from './refusal-messages.js'
 import { createSourceChecks } from './source-checks.js'
@@ -88,9 +89,17 @@ export function createProjectHome(panel, main, root) {
     { render: () => drawShelves(), ask: () => {} }
   )
 
+  const isLive = () => home.layout.updates !== 'off'
+  const live = createLivePins(panel, { at: (moment) => time.format(moment), isOn: isLive })
+
   const compact = button(t('Compact'), 'compact', () =>
     writeLayout({ ...home.layout, compact: !home.layout.compact })
   )
+  const updates = button(t('Keep pins updated'), 'updates', () => {
+    const { updates: _off, ...layout } = home.layout
+    writeLayout(isLive() ? { ...layout, updates: 'off' } : layout)
+    live.restart()
+  })
   const arrange = button(t('Arrange pins'), 'arrange', () => {
     home.arranging = !home.arranging
     draw()
@@ -120,6 +129,7 @@ export function createProjectHome(panel, main, root) {
       'div',
       { class: 'actions', role: 'group', 'aria-label': t('Layout') },
       compact,
+      updates,
       arrange
     ),
     note.node,
@@ -168,6 +178,7 @@ export function createProjectHome(panel, main, root) {
   }
 
   function drawShelves() {
+    live.keep(home.pins)
     Object.keys(SHELVES).forEach((name) => drawPart(name, () => shelfContents(name)))
     more.hidden = !home.cursor
     more.textContent = t('Load more pins ({shown} of {total} shown)', {
@@ -212,6 +223,7 @@ export function createProjectHome(panel, main, root) {
   function draw() {
     root.classList.toggle('compact', home.layout.compact)
     compact.setAttribute('aria-pressed', String(home.layout.compact))
+    updates.setAttribute('aria-pressed', String(isLive()))
     arrange.setAttribute('aria-pressed', String(home.arranging))
     arrange.hidden = !state.canEdit
     root.hidden = !state.home || !home.isRead
@@ -231,6 +243,7 @@ export function createProjectHome(panel, main, root) {
     pause()
     asked.clear()
     clearTimeout(expiry)
+    live.keep([])
     main.removeAttribute('aria-busy')
     Object.assign(home, { isRead: false, pins: [], total: 0, cursor: null, revision: 1 })
   }
@@ -269,6 +282,7 @@ export function createProjectHome(panel, main, root) {
       return false
     }
     const { layout, order, pins } = reply.value
+    const wasLive = isLive()
     Object.assign(home, {
       isRead: true,
       layout: unsavedLayouts > 0 ? home.layout : layout,
@@ -280,6 +294,9 @@ export function createProjectHome(panel, main, root) {
     note.show(reply.value.note)
     say('')
     draw()
+    if (wasLive !== isLive()) {
+      live.restart()
+    }
     return true
   }
 
@@ -291,6 +308,7 @@ export function createProjectHome(panel, main, root) {
     }
     checks.forgetAll()
     checks.refresh()
+    live.refresh()
     Object.keys(SECTIONS)
       .filter((name) => !isCollapsed(name))
       .forEach(ask)
@@ -537,6 +555,7 @@ export function createProjectHome(panel, main, root) {
     moveDown: (pin) => void moveDown(pin),
     place: (pin, shelf) => void place(pin, { shelf }, 'shelf'),
     unpin: (pin) => void unpin(pin),
+    liveNode: live.nodeOf,
     stateOf: checks.actions.stateOf,
     openSource: checks.actions.openSource
   }

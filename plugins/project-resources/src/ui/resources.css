@@ -328,6 +328,60 @@ main.at-home :is(#check-all, #attention) {
 #handoff .detail {
   overflow-wrap: anywhere;
 }
+#home :is(.live, .live-content, .stack) {
+  display: grid;
+  gap: 0.25rem;
+}
+#home .live {
+  margin-top: 0.25rem;
+  justify-items: start;
+}
+#home .live-content {
+  width: 100%;
+}
+#home .live :is(p, h3, dl, dd) {
+  margin: 0;
+}
+#home .live h3,
+#home .live th {
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+#home .headline {
+  font-weight: 500;
+}
+#home .columns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+}
+#home .callout {
+  padding: 0.5rem;
+  background: var(--muted);
+  border-radius: var(--radius);
+}
+#home .live dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 1rem;
+}
+#home .live dt {
+  color: var(--muted-foreground);
+}
+#home .scrolls {
+  overflow-x: auto;
+}
+#home .live table {
+  border-collapse: collapse;
+}
+#home .live :is(th, td) {
+  padding: 0.25rem 1rem 0.25rem 0;
+  text-align: start;
+  border-bottom: 1px solid var(--border);
+}
+#home.compact .live :is([data-source], [data-revision], [data-version]) {
+  display: none;
+}
 #home.compact {
   gap: 0.5rem;
 }

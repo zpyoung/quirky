@@ -3,8 +3,8 @@ import { describeScopes, type ResourceContext } from './approved-projects'
 import { WORKSTREAMS } from './association'
 import { openOrigin } from './captured-origin'
 import { readSection } from './home-sections'
+import { PIPELINES } from './live-binding'
 import { homeLayoutSchema, homeSectionSchema, shelfSchema } from './project-home'
-import { PIPELINES } from './recent-runs'
 import { scopeOptions } from './scope-options'
 import {
   checkCommand,

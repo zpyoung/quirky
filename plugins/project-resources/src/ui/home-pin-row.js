@@ -29,7 +29,7 @@ function placeButtons(pin, quiet, { t, shelves, neighbors, moveUp, moveDown, pla
 }
 
 export function homePinRow(pin, view) {
-  const { t, canEdit, arranging, copy, details, openSource } = view
+  const { t, canEdit, arranging, copy, details, openSource, liveNode } = view
   const { entry } = pin
   const { source, excerpt } = entry
   const name = nameOf(entry)
@@ -56,6 +56,7 @@ export function homePinRow(pin, view) {
         element('p', { class: 'meta kind' }, kindOf(entry, t)),
         sourceState(pin, view),
         desktopHandoff(entry, view),
+        liveNode(pin),
         text ? element('pre', { class: 'snippet' }, text) : null
       ),
       element(

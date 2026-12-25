@@ -1,8 +1,8 @@
 import { applyResourceFrame, resourceViewState } from '@quirky/plugin-sdk/live-resources'
 import { z } from 'zod'
 import type { ResourceContext } from './approved-projects'
+import { PIPELINES } from './live-binding'
 
-export const PIPELINES = 'quirky.pipelines'
 const DELIVERY = { provider: PIPELINES, type: 'run-delivery' } as const
 const MAX_RUNS = 5
 const OPEN_READS = 2

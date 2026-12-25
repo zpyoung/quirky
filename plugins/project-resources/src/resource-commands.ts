@@ -6,6 +6,7 @@ import { fileCommands } from './file-commands'
 import { inspectTarget } from './file-reference-state'
 import { healthCommands } from './health-commands'
 import { homeCommands } from './home-commands'
+import { liveCommands } from './live-commands'
 import { ReferenceRefusal } from './reference-refusal'
 import { relinkCommand } from './relink-command'
 import { resolveTarget, resourceTargetSchema } from './resource-target'
@@ -78,6 +79,7 @@ export const resourceCommands: Readonly<Record<string, Command>> = {
   ...fileCommands,
   ...healthCommands,
   ...homeCommands,
+  ...liveCommands,
   ...searchCommands,
   'resources.list': readCommand(listInput, (call) => {
     const { resources, memberships, associations, input, caller } = call

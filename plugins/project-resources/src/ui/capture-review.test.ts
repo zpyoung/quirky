@@ -17,6 +17,7 @@ vi.mock('@quirky/plugin-sdk/panel', () => ({
     host.review = handler
   },
   onPanelCommand: () => {},
+  onPanelResync: () => {},
   onPanelHidden: () => {},
   onPanelShown: () => {},
   onPanelSlot: () => {},

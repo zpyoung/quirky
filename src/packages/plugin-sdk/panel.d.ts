@@ -70,6 +70,9 @@ export declare function onPanelShown(handler: () => void): () => void
 /** Runs when the panel's tab is hidden. It never runs when a tab closes or on an older host. */
 export declare function onPanelHidden(handler: () => void): () => void
 
+/** Runs when the panel gets a new session. Calls that were waiting for an answer may never get one. */
+export declare function onPanelResync(handler: () => void): () => void
+
 /** Closes the dialog showing this panel. Does nothing when the panel is a tab. */
 export declare function closePanel(): void
 

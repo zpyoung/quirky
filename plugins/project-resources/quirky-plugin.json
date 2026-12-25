@@ -25,6 +25,7 @@
     "captures": 1,
     "requests": 1,
     "liveResources": 1,
+    "resourceViews": 1,
     "projectActivity": 1,
     "sidebar": 1,
     "panels.menus": 1
@@ -67,6 +68,7 @@
       }
     },
     "requests": [
+      { "pluginKey": "lab.run-history", "name": "captures.resolve", "version": 1 },
       { "pluginKey": "quirky.issues", "name": "captures.resolve", "version": 1 },
       { "pluginKey": "quirky.pipelines", "name": "captures.resolve", "version": 1 },
       { "pluginKey": "quirky.pipelines", "name": "runs.recent", "version": 1 },
@@ -206,6 +208,10 @@
       { "id": "home.layout", "title": "Keep how a home is laid out", "internal": true },
       { "id": "home.arrange", "title": "Reorder pinned resources", "internal": true },
       { "id": "home.open", "title": "Open what a home lists", "internal": true },
+      { "id": "live.follow", "title": "Keep a pinned resource up to date", "internal": true },
+      { "id": "live.release", "title": "Stop keeping it up to date", "internal": true },
+      { "id": "live.read", "title": "Read a pinned resource once", "internal": true },
+      { "id": "live.view", "title": "Open a pinned view", "internal": true },
       { "id": "resources.list", "title": "List saved resources", "internal": true },
       { "id": "resources.search", "title": "Search saved resources", "internal": true },
       { "id": "resources.backlinks", "title": "List where a resource is used", "internal": true },
@@ -265,6 +271,10 @@
       { "id": "home.layout", "access": "project" },
       { "id": "home.arrange", "access": "project" },
       { "id": "home.open", "access": "project" },
+      { "id": "live.follow", "access": "project" },
+      { "id": "live.release", "access": "project" },
+      { "id": "live.read", "access": "project" },
+      { "id": "live.view", "access": "project" },
       { "id": "resources.list", "access": "project" },
       { "id": "resources.search", "access": "search" },
       { "id": "resources.backlinks", "access": "project" },

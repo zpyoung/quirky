@@ -10,7 +10,10 @@ export type ResourceContext = Pick<
   | 'captures'
   | 'requests'
   | 'projectActivity'
-> & { liveResources: Pick<Context['liveResources'], 'open'> }
+> & {
+  liveResources: Pick<Context['liveResources'], 'open' | 'subscribe' | 'next' | 'release'>
+  resourceViews: Pick<Context['resourceViews'], 'open'>
+}
 
 export type ApprovedProject = {
   key: string
