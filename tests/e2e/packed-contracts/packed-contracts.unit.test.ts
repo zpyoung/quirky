@@ -94,14 +94,17 @@ describe('packed plugins declare routes that fit together', () => {
     ])
   })
 
-  it('rejects a handler nobody calls, a caller left out, a missing second hop and an old exception', () => {
+  it('rejects a handler nobody calls, a caller left out, a missing provider or second hop and an old exception', () => {
     const pipelines = packed('quirky.pipelines').manifest
     const { contributes } = pipelines
     const changed = {
       ...pipelines,
       contributes: {
         ...contributes,
-        requests: contributes.requests?.filter(({ name }) => name !== 'scope.startWorker'),
+        requests: [
+          ...(contributes.requests ?? []).filter(({ name }) => name !== 'scope.startWorker'),
+          { pluginKey: 'quirky.workstream', name: 'scope.startWorker', version: 1 }
+        ],
         provides: [
           ...(contributes.provides ?? []).map((route) =>
             route.name === 'workflows.launch'
@@ -122,6 +125,7 @@ describe('packed plugins declare routes that fit together', () => {
       expect.arrayContaining([
         'quirky.pipelines runs.compare@1: no packed plugin calls this handler',
         'quirky.issues: quirky.pipelines workflows.launch@1 is not_a_consumer',
+        'quirky.pipelines: quirky.workstream scope.startWorker@1 is not_enabled',
         'quirky.pipelines runs.list@1: remove the exception, it no longer applies'
       ])
     )

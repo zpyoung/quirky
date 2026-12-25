@@ -65,9 +65,9 @@ function granted(manifest: PluginManifest): ValidDiscoveredPlugin {
 type RouteAnswer = 'available' | 'not_enabled' | 'incompatible' | 'not_a_consumer'
 
 /**
- * What stops these releases from working together once every grant is given: a request no provider
- * version answers, a provider that leaves its caller out, a second hop its provider never declares,
- * and a provided route nobody asks for.
+ * What stops these releases from working together once every grant is given: a request to a provider
+ * that isn't here or serves no shared version, a provider that leaves its caller out, a second hop its
+ * provider never declares, and a provided route nobody asks for.
  */
 export function contractProblems(
   manifests: Iterable<PluginManifest>,
@@ -108,7 +108,7 @@ export function contractProblems(
             other.name === request.name &&
             answerFor(caller, other) === 'available'
         )
-      if (answer === 'not_a_consumer' || (answer === 'incompatible' && !negotiated)) {
+      if (answer !== 'available' && !negotiated) {
         problems.push(`${caller.pluginKey}: ${route} is ${answer}`)
       }
       const provider = plugins.get(request.pluginKey)

@@ -12,12 +12,14 @@ export const PLUGIN_STORES = {
 }
 
 /**
- * Accesses that cannot use a provider contract yet, as `{ file, plugin, reason, until }`.
- * An entry that no longer matches anything fails the check, so it goes when its access goes.
+ * Accesses that cannot use a provider contract yet, as `{ file, plugin, reason, until }`, where the
+ * plugin is `host` for an import of the host's source. An entry that no longer matches anything fails
+ * the check, so it goes when its access goes.
  */
 export const PLUGIN_ACCESS_EXCEPTIONS = []
 
 const PLUGIN_FILE = /^plugins\/([^/]+)\//
+const AUTHOR_FILE = /^(?:plugins|examples)\//
 
 function ownerOf(file) {
   return PLUGIN_FILE.exec(file)?.[1] ?? null
@@ -53,7 +55,8 @@ function storeListProblems(sources, manifests, stores) {
 
 /**
  * Finds code that reaches into a plugin instead of asking it: an import of its source from anywhere
- * else, or a read of its private store. Integration tests outside `plugins/` may do both.
+ * else, or a read of its private store. Integration tests outside `plugins/` may do both. Also finds
+ * plugins and examples that import the host's source instead of the SDK.
  */
 export function assessPluginPrivateAccess(
   sources,
@@ -71,15 +74,18 @@ export function assessPluginPrivateAccess(
     return parsed.get(file)
   }
   const found = []
-  for (const plugin of new Set([...manifests.keys(), ...Object.keys(stores)])) {
-    const folder = `plugins/${plugin}`
+  const addImports = (files, folder, plugin) => {
     for (const message of assessCompatBoundaryImports(
-      checked,
+      files,
       [{ folder, entries: [], importers: [] }],
       specifiersFor
     )) {
       found.push({ file: message.slice(0, message.indexOf(': ')), plugin, message })
     }
+  }
+  addImports(new Map([...sources].filter(([file]) => AUTHOR_FILE.test(file))), 'src', 'host')
+  for (const plugin of new Set([...manifests.keys(), ...Object.keys(stores)])) {
+    addImports(checked, `plugins/${plugin}`, plugin)
     if (!Object.hasOwn(stores, plugin)) {
       continue
     }

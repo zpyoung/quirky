@@ -170,6 +170,19 @@ it.each([
 })
 
 it.each([
+  ['a plugin', 'plugins/issues/src/start.ts', '../../../src/shared/manifest'],
+  ['an example', 'examples/plugins/usage/src/worker.ts', '../../../../src/shared/manifest']
+])('refuses an import of host source from %s', async (_consumer, file, specifier) => {
+  const { check } = await repository({
+    ...twoPlugins,
+    [file]: `import type { Manifest } from '${specifier}'`
+  })
+  const refused = await check()
+  expect(refused.code).not.toBe(0)
+  expect(refused.stderr).toContain(`${file}: src is private`)
+})
+
+it.each([
   ['its file', 'src/main/usage.ts', "open(join(profile, 'pipelines.db'))"],
   [
     'its folder',

@@ -31,7 +31,8 @@ For behavior that Issues, Pipelines and Workstreams share, ask the
 Tests outside `plugins/` may do both, because they set up and inspect real plugins.
 
 If there's no other way, add `{ file, plugin, reason, until }` to `PLUGIN_ACCESS_EXCEPTIONS`. It covers
-one file and one plugin. The check fails once the file stops needing it, so the entry has to go then.
+one file and one plugin (`host` for Quirky's own source). The check fails once the file stops needing it,
+so the entry has to go then.
 
 A plugin that keeps records (`profile:own`) must name its store in `PLUGIN_STORES`.
 

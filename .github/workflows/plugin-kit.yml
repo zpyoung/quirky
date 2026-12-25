@@ -4,22 +4,17 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - '.github/workflows/plugin-kit.yml'
-      - 'config/scripts/build-plugin-sdk.mjs'
-      - 'config/scripts/probe-plugin-publication.cjs'
       - 'src/packages/plugin-sdk/**'
       - 'src/cli/plugin-build.ts'
       - 'examples/plugins/**'
       - 'plugins/**'
       - 'src/**'
+      - 'mobile/app/**'
       - 'mobile/src/**'
       - 'resources/**'
       - 'tests/**'
       - 'config/plugin-projects.json'
-      - 'config/scripts/check-workflow-extraction.mjs'
-      - 'config/scripts/check-compat-boundary-imports.mjs'
-      - 'config/scripts/plugin-private-access.mjs'
-      - 'config/scripts/static-module-specifiers.mjs'
-      - 'config/scripts/build-bundled-plugins.mjs'
+      - 'config/scripts/**'
   workflow_dispatch:
 permissions:
   contents: read
