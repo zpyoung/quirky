@@ -1,10 +1,11 @@
 import { blockMarkdown } from './html-block-markdown'
+import { holdFrontMatter } from './front-matter-block'
 import { markdownToHtml } from './markdown-to-html'
 import { post } from './host-bridge'
 import { editorElement } from './editor-surface'
 import type { RichMarkdownEditorScope } from './document-scope'
 
-/** What the surface holds right now, as markdown: every block, blank ones dropped. */
+/** What the surface holds right now, as markdown: every block, blank ones and front matter left out. */
 export function currentMarkdown(scope: RichMarkdownEditorScope): string {
   return Array.from(editorElement(scope).childNodes)
     .map((node) => blockMarkdown(node))
@@ -40,7 +41,11 @@ export function emitChange(scope: RichMarkdownEditorScope) {
     : scope.lastMarkdown.endsWith('\n')
       ? '\n'
       : ''
-  scope.lastMarkdown = currentMarkdown(scope) + finalNewline
+  const body = currentMarkdown(scope)
+  // A document that is only front matter already ends in the header's own newline.
+  scope.lastMarkdown = scope.frontMatter
+    ? scope.frontMatter.join(body && body + finalNewline)
+    : body + finalNewline
   post(scope, { type: 'change', markdown: scope.lastMarkdown, generation: pendingGeneration })
 }
 
@@ -52,7 +57,8 @@ export function setMarkdown(scope: RichMarkdownEditorScope, markdown: string, ge
   scope.savedSelectionRange = null
   scope.selectionDroppedOnBlur = false
   scope.lastMarkdown = String(markdown || '')
-  editorElement(scope).innerHTML = markdownToHtml(scope, scope.lastMarkdown)
+  const body = holdFrontMatter(scope, scope.lastMarkdown)
+  editorElement(scope).innerHTML = markdownToHtml(scope, body)
   syncTaskCheckboxesDisabled(scope)
   scope.suppressInput = false
 }

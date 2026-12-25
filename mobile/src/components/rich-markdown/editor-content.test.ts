@@ -59,6 +59,59 @@ describe('the editor document content', () => {
     expect(editor.posted).toEqual([{ type: 'change', markdown: `after${newline}`, generation: 7 }])
   })
 
+  it.each([
+    [
+      'nested hooks',
+      '---\nname: x\nhooks:\n  PreToolUse:\n    - matcher: Bash\n      command: y\n---\n'
+    ],
+    ['a nested tags list', '---\nmetadata:\n  tags:\n    - a\n    - b\n---\n\n\n'],
+    ['a block scalar with bullets', '---\ndescription: |\n  Use when:\n  - one\n  - two\n---\n\n'],
+    ['TOML', '+++\n[params]\n  tags = ["a"]\n+++\n\n'],
+    ['CRLF', '---\r\nmetadata:\r\n  tags:\r\n    - a\r\n---\r\n\r\n']
+  ])('keeps front matter unchanged when the body is edited: %s', (_name, header) => {
+    const newline = header.includes('\r\n') ? '\r\n' : '\n'
+    const editor = editorDocument()
+    editor.handle.setMarkdown(`${header}# Title${newline}${newline}before${newline}`, 3)
+    editor.editor.querySelector('p')!.textContent = 'after'
+    editor.type()
+    expect(editor.posted).toEqual([
+      {
+        type: 'change',
+        markdown: `${header}# Title${newline}${newline}after${newline}`,
+        generation: 3
+      }
+    ])
+  })
+
+  it('keeps a document that is only front matter, and takes a body typed under it', () => {
+    const editor = editorDocument()
+    editor.handle.setMarkdown('---\nname: x\n---\n', 1)
+    editor.type()
+    editor.editor.innerHTML = '<p>body</p>'
+    editor.type()
+    expect(editor.posted).toEqual([
+      { type: 'change', markdown: '---\nname: x\n---\n', generation: 1 },
+      { type: 'change', markdown: '---\nname: x\n---\nbody\n', generation: 1 }
+    ])
+  })
+
+  it('shows front matter outside the editable surface and drops it with its document', () => {
+    const editor = editorDocument()
+    editor.handle.setMarkdown('---\nname: x\n---\nfirst', 1)
+    const shown = () =>
+      Array.from(document.querySelectorAll('.front-matter'), (block) => block.textContent)
+    expect(shown()).toEqual(['name: x'])
+    expect(editor.editor.textContent).toBe('first')
+
+    editor.handle.setMarkdown('---\nname: y\n---\nsecond', 2)
+    expect(shown()).toEqual(['name: y'])
+
+    editor.handle.setMarkdown('third', 3)
+    editor.type()
+    expect(shown()).toEqual([])
+    expect(editor.posted).toEqual([{ type: 'change', markdown: 'third', generation: 3 }])
+  })
+
   it('reads a generation that is not a number as zero', () => {
     const editor = editorDocument()
     editor.handle.setMarkdown('body', Number.NaN)
