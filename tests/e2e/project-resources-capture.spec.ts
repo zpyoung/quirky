@@ -269,7 +269,7 @@ async function saveFromWorkspace(
     await saveAndClose(page, frame, 'Saved.')
 
     const saved = await savedIn(page, project)
-    expect(saved.map(({ user, source }) => [user.label ?? '', source.kind])).toEqual([
+    expect(saved.map(({ user, source }) => [user.label ?? source.name, source.kind])).toEqual([
       ['Cart answer', 'chat'],
       ['Release plan', 'link'],
       ['Cart failure', 'snippet']

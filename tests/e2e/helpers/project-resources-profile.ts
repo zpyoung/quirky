@@ -105,7 +105,7 @@ export async function approve(page: Page) {
 const entrySchema = z.object({
   id: z.string(),
   revision: z.number(),
-  source: z.object({ kind: z.string(), url: z.string().optional() }),
+  source: z.object({ kind: z.string(), name: z.string(), url: z.string().optional() }),
   user: z.object({ label: z.string().nullable() })
 })
 
