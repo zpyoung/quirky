@@ -87,9 +87,18 @@ describe('a task', () => {
           }
         ]
       ])
-      expect(await backlinks(guide, projectKey)).toEqual([
-        { route: null, kind: 'session', id: 'session-1', name: place, basis: 'curated' }
-      ])
+      const use = {
+        route: `quirky://resources/${guide.id}`,
+        kind: 'session',
+        id: 'session-1',
+        name: place,
+        basis: 'curated'
+      }
+      expect(await backlinks(guide, projectKey)).toEqual([use])
+      // The host refuses a whole search answer when one use has no route.
+      expect(await call('resources.search', { query: use.route })).toMatchObject({
+        value: { items: [{ uses: [use], useCount: 1 }] }
+      })
       expect(await call('resources.list', { projectKey })).toMatchObject({
         value: { starts: [{ resourceId: guide.id, kind: 'session', id: 'session-1', name: place }] }
       })

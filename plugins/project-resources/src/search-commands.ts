@@ -118,12 +118,12 @@ export const startedFor = (caller: Invocation, starts: StartedUse[]) =>
   }))
 
 const backlinkFor =
-  (caller: Invocation) =>
+  (caller: Invocation, resourceId: string) =>
   ({ kind, id, placeId, name, membershipId, associationId }: ResourceUse) => {
     const link = membershipId ?? associationId
     return {
-      /** Null for work that was started from here, because only its own page can show it. */
-      route: link && routeTo(link),
+      /** Nothing links to work that was started from here, so its resource stands in for it. */
+      route: routeTo(link ?? resourceId),
       kind,
       /** A worktree is named by its path, so its link stands in for it. */
       id:
@@ -170,7 +170,7 @@ function describe(
       ...match,
       use: useId && nameOfUse(useId)
     })),
-    uses: uses.items.map(backlinkFor(caller)),
+    uses: uses.items.map(backlinkFor(caller, resourceId)),
     useCount: uses.total
   }
 }
@@ -297,6 +297,6 @@ export const searchCommands: Readonly<Record<string, Command>> = {
   'resources.backlinks': readCommand(backlinksInput, ({ resources, uses, input, caller }) => {
     resources.require(input.id)
     const { items, total, nextCursor } = uses.list(input.id, input)
-    return { items: items.map(backlinkFor(caller)), total, nextCursor }
+    return { items: items.map(backlinkFor(caller, input.id)), total, nextCursor }
   })
 }

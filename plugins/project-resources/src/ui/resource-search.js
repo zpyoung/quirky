@@ -194,8 +194,9 @@ export function createResourceSearch(panel, main) {
   function usesOf(item) {
     const collections = item.uses.filter(({ kind }) => kind === 'collection')
     const work = item.uses.filter(({ associationId }) => associationId)
-    // Nothing links to these, so they have no route.
-    const starts = item.uses.filter(({ route }) => route === null)
+    const starts = item.uses.filter(
+      ({ kind, associationId }) => kind !== 'collection' && !associationId
+    )
     const named = (label, uses, place) =>
       uses.length > 0
         ? [element('span', {}, t(label)), ...uses.flatMap((use) => [' ', place(use)])]

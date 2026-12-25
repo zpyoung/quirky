@@ -179,7 +179,7 @@ it('says why something matched and loads the rest of the results and uses', asyn
 it('keeps linked and started work apart from collections and searches one Workstream', async () => {
   const cutover = { ...usedIn('Cutover'), kind: 'workstream', id: 'ws_one', associationId: 'lnk_a' }
   const checkout = { ...usedIn('app'), kind: 'worktree', id: 'lnk_b', associationId: 'lnk_b' }
-  const agent = { ...usedIn('main'), kind: 'session', id: 's1', route: null }
+  const agent = { ...usedIn('main'), kind: 'session', id: 's1' }
   const uses = [checkout, usedIn('Costs'), cutover, agent]
   answers['collections.list'] = () =>
     ok({ items: [], workstreams: [{ id: 'ws_one', name: 'Cutover' }], attention: 0 })
