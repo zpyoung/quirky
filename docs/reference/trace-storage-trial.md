@@ -55,8 +55,8 @@ batch when its processes were killed.
 **Noise.** The machine was shared, with a load of 4 to 13 on four processors. The two identical SQLite arms
 differed by a factor of 1.33 at the median and 1.84 at most. The rules call a run inconclusive above
 1.5 at the median. An earlier complete run under the same rules reached the same outcome, with 1.23 and
-1.58. SQLite had the lowest p95 in every round of both, so the order is reliable
-and the exact milliseconds aren't.
+1.58. SQLite had the lowest p95 in every round of both, so the order is reliable and the exact
+milliseconds aren't.
 
 ## Reported separately, not as gates
 
@@ -68,6 +68,9 @@ and the exact milliseconds aren't.
   uses custom tables and plain SQL instead, so none of this counted against it.
 
 ## Findings to carry into an adapter
+
+All three failed `erasedText` in a functional check before any timing. SQLite and DuckDB pass after the
+rebuilds below. TrajectDB still fails after its delete, optimize and vacuum steps.
 
 - **SQLite:** `secure_delete` left an erased identifier in a page. A `VACUUM` after the erase removed it.
 - **DuckDB:** a checkpoint left erased identifiers in column statistics. Copying the database into a new
