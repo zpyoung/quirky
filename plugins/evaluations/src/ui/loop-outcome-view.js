@@ -1,6 +1,6 @@
 import { button } from './datasets-view.js'
 import { el, facts, table } from './element.js'
-import { prose } from './experiment-view.js'
+import { amountText, prose } from './experiment-view.js'
 import { areValid, field, textOf } from './outcome-fields.js'
 import { outcomeValues } from './outcome-report-view.js'
 import { pageButtons } from './reviewer-results-view.js'
@@ -65,16 +65,12 @@ const countFacts = ({ loops, outcomes }, { t }) =>
     ...STATES.map((state) => [t(`outcomes.state.${state}`), String(outcomes[state])])
   ])
 
-const percent = ({ language }, value) =>
-  new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 0 }).format(
-    value / 100
-  )
-
 /** The range takes every unknown outcome both ways. Too little evidence gets no range at all. */
 function rangeText(context, { loops }, policy) {
   const { t } = context
   if (policy.isEnough) {
-    return `${percent(context, policy.share.low)}–${percent(context, policy.share.high)}`
+    const { low, high } = policy.share
+    return `${amountText(context, 'share', low)}–${amountText(context, 'share', high)}`
   }
   return policy.loops < loops
     ? t('loops.tooFew', { count: policy.loops, needed: loops })

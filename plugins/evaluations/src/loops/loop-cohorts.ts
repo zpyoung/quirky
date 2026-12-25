@@ -1,11 +1,14 @@
 import { canonicalDigest } from '../evidence/canonical-digest'
+import { boundedMeanInterval } from '../evidence/mean-interval'
+import { exactRange, UNKNOWN_RANGE, type UnitRange } from '../evidence/unit-range'
 import { median } from '../overview/run-overview'
-import { estimateShare } from '../verification/share-interval'
 import type { JudgedLoop } from './loop-outcomes'
 import type { LoopSummary } from './loop-record'
 
 /** Below this, a group of loops says nothing about its policy. */
 export const LOOP_MINIMUM = { loops: 20, knownShare: 0.8 }
+/** The error allowed at each end of a 95% range. */
+const RANGE_TAIL = 0.025
 
 /** What a person chose for the loop. While a handoff policy is set, the session policy does nothing. */
 function policyOf({ policy }: LoopSummary) {
@@ -53,14 +56,26 @@ function known(values: readonly (number | null)[]) {
 const costOf = ({ total }: LoopSummary): number | null =>
   total.cost.quality === 'partial' || total.assumedMicros > 0 ? null : total.cost.micros
 
+const heldUp = ({ outcome }: Ended): UnitRange =>
+  outcome.state === 'confirmed'
+    ? exactRange(1)
+    : outcome.state === 'failed'
+      ? exactRange(0)
+      : UNKNOWN_RANGE
+
+/** The share that held up, as if every unknown one had failed, and as if every one had held up. */
+function shareOf(loops: readonly Ended[], uncounted: number) {
+  const units = [...loops.map(heldUp), ...Array.from({ length: uncounted }, () => UNKNOWN_RANGE)]
+  const { low, high } = boundedMeanInterval(units, { min: 0, max: 1 }, RANGE_TAIL)
+  return { low: low ?? 0, high: high ?? 1 }
+}
+
 function measure(policy: Policy, loops: readonly Ended[], uncounted: number) {
   const having = (state: string): number =>
     loops.filter(({ outcome }) => outcome.state === state).length
   const confirmed = having('confirmed')
   const failed = having('failed')
   const all = loops.length + uncounted
-  const low = estimateShare({ count: confirmed, of: all }).interval?.low ?? 0
-  const high = estimateShare({ count: all - failed, of: all }).interval?.high ?? 100
   return {
     policy,
     loops: loops.length,
@@ -69,8 +84,7 @@ function measure(policy: Policy, loops: readonly Ended[], uncounted: number) {
     confirmed,
     failed,
     unknown: loops.length - confirmed - failed,
-    /** As if every unknown one had failed, and as if every one had stayed fixed. */
-    share: { low, high },
+    share: shareOf(loops, uncounted),
     isEnough:
       loops.length >= LOOP_MINIMUM.loops && (confirmed + failed) / all >= LOOP_MINIMUM.knownShare,
     cost: known(loops.map(({ summary }) => costOf(summary))),
