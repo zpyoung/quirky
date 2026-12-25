@@ -73,7 +73,8 @@ the selected host. Only the local desktop can delete project data. Providers own
   step), `mustNot`, `complete` and line `range`. Its ID is the written one, or a digest: of the title when
   there is no ID, and of the wording when two scenarios share an ID or title. No ID follows a scenario's
   position. `mustNot` can miss a prohibition, so show `outcome` too. Use `scenariosAcross(texts)` for texts
-  that belong together.
+  that belong together. `lineKindsIn(text)` tells headings, `---` and empty lines from words by the same
+  rules, so use it to show what no scenario covers.
 - `@quirky/plugin-sdk/test` exports `preparePlugin(plugin, commands, events)`.
   The returned function invokes a registered handler with a test context.
   Use `.emit(event, context, payload)` for events. Run a real host test for permission,

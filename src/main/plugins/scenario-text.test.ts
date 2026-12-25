@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { scenariosAcross, scenariosIn } from '../../packages/plugin-sdk/scenario-text'
+import { lineKindsIn, scenariosAcross, scenariosIn } from '../../packages/plugin-sdk/scenario-text'
 
 const UNDO_TURN = readFileSync(
   join(process.cwd(), 'plugins/code-intelligence/src/fixtures/undo-turn/scenarios.md'),
@@ -126,6 +126,20 @@ describe('scenarios in requirement text', () => {
         .map(({ id }) => id)
     ).toEqual(ids)
     expect(scenariosAcross([first]).flat()).toMatchObject([{ id: 'SC-1' }])
+  })
+
+  it('tells the lines around scenarios apart, but not inside a code block', () => {
+    const text = '# Undo\n\n---\nKeep edits\n```sh\n# not a title\n---\n\n```\n***'
+
+    expect(lineKindsIn(text)).toEqual([
+      'heading',
+      'blank',
+      'break',
+      ...['text', 'text', 'text', 'text'],
+      'blank',
+      'text',
+      'break'
+    ])
   })
 
   it('gives a scenario the same content when its list is renumbered', () => {
