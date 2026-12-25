@@ -1083,6 +1083,23 @@ The states are `available`, `changed`, `missing`, `offline` and `unsupported`. O
 above, `revision` means that the commit is gone or has no such file, and `diff` that the editor has
 no diff of the two revisions. A changed or deleted range never opens somewhere else.
 
+### Review notes
+
+`reviewNotes@1` lets an API 2 worker put a suggestion among the review notes of a worktree or a
+folder. The user sees it in Source Control on the desktop and in the review on a phone, and decides
+whether to edit it, send it to an agent or remove it. Declare `reviewNotes@1`, `projects@1` and
+`invocation@1` with `reviewNotes:add` and `projects:read`.
+
+- `ctx.reviewNotes.add({ projectKey, workspaceId, key, path, lines, body })` adds one note. Choose a
+  `key` that stays the same for the same suggestion: a note that is still there answers
+  `already_added` and keeps what the user changed. The host puts the name of your plugin above the
+  text. Only a command that the user started in the desktop app or on a paired device can add one. A
+  job, an agent, another plugin or a read-only command can't.
+- `ctx.reviewNotes.status({ projectKey, workspaceId, keys })` says which of your own notes are still
+  `open` or already `sent`. It never tells you about the notes of the user or of other plugins.
+
+One plugin can keep up to 100 notes in a workspace. Adding a note starts no agent, check or command.
+
 ### Durable session usage
 
 Declare `agentUsage@1`, `projects@1` and `invocation@1` with `agentUsage:read` and

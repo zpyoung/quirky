@@ -11,7 +11,8 @@ import {
 const SOURCE_CAPABILITIES = {
   sourceSnapshots: 'sourceSnapshots:read',
   fileReferences: 'fileReferences:use',
-  languageNavigation: 'languageNavigation:read'
+  languageNavigation: 'languageNavigation:read',
+  reviewNotes: 'reviewNotes:add'
 } as const satisfies Record<string, PluginCapabilityKind>
 
 /** Checks, on every call, that a plugin may use one contract that works on a project's source. */

@@ -168,6 +168,10 @@ export function createPluginWorkerRuntime(
             cancel: method('languageNavigation.cancel'),
             close: method('languageNavigation.close')
           },
+          reviewNotes: {
+            add: method('reviewNotes.add'),
+            status: method('reviewNotes.status')
+          },
           agentUsage: {
             changes: method('agentUsage.changes'),
             session: method('agentUsage.session')

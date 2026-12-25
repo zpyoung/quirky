@@ -845,6 +845,9 @@ describe('startPluginWorker', () => {
       { invocationId: 0, method: 'fileReferences.openCited' },
       { invocationId: 0, method: 'fileReferences.inspect', params: { projectKey: 'folder:other' } },
       { invocationId: 0, method: 'languageNavigation.unknown' },
+      // Only a person adds a review note.
+      { invocationId: 0, method: 'reviewNotes.add' },
+      { invocationId: 3, method: 'reviewNotes.add' },
       {
         invocationId: 0,
         method: 'languageNavigation.query',

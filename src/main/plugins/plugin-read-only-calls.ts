@@ -21,6 +21,7 @@ export const READ_ONLY_HOST_CALLS: readonly string[] = [
   'languageNavigation.update',
   'languageNavigation.cancel',
   'languageNavigation.close',
+  'reviewNotes.status',
   ...LIVE_RESOURCE_READS,
   'workspaces.inspect',
   'workspaces.readFile',

@@ -9,10 +9,12 @@ import type {
   WorkspacesContext
 } from './host-contracts.js'
 import type { LiveResourcesContext } from './live-resources.js'
+import type { ReviewNotesContext } from './review-notes.js'
 export type * from './chat.js'
 export type * from './file-references.js'
 export type * from './host-contracts.js'
 export type * from './live-resources.js'
+export type * from './review-notes.js'
 export type Lease = { jobId: string; token: string }
 export type Job = {
   jobId: string
@@ -222,6 +224,7 @@ export type Context = {
   liveResources: LiveResourcesContext
   fileReferences: FileReferencesContext
   languageNavigation: LanguageNavigationContext
+  reviewNotes: ReviewNotesContext
   agentUsage: {
     changes(input: {
       projectKey: string

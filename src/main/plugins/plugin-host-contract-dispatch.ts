@@ -23,6 +23,11 @@ import {
 } from './plugin-language-navigation'
 import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
 import {
+  PluginReviewNotes,
+  type ReviewNoteMethod,
+  type ReviewNotesPort
+} from './plugin-review-notes'
+import {
   dispatchScopedSessionOperation,
   type SessionOperationMethod,
   type SessionsPort
@@ -130,6 +135,16 @@ function asLanguageMethod(method: string): LanguageNavigationMethod | null {
   }
 }
 
+function asReviewNoteMethod(method: string): ReviewNoteMethod | null {
+  switch (method) {
+    case 'reviewNotes.add':
+    case 'reviewNotes.status':
+      return method
+    default:
+      return null
+  }
+}
+
 export type GenericHostPorts = {
   workspaces?: WorkspacesPort
   sessions?: SessionsPort
@@ -139,6 +154,7 @@ export type GenericHostPorts = {
   sourceSnapshots?: SourceSnapshotsPort
   fileReferences?: FileReferencesPort
   languageServers?: LanguageServersPort
+  reviewNotes?: ReviewNotesPort
   projectGrants?: ProjectGrantsSource
 }
 
@@ -156,6 +172,7 @@ export type WorkspaceSourceOwners = {
   sources: PluginSourceSnapshots
   files: PluginFileReferences
   languages: PluginLanguageNavigation
+  notes: PluginReviewNotes
 }
 
 export const workspaceSourceOwners = (
@@ -164,7 +181,8 @@ export const workspaceSourceOwners = (
 ): WorkspaceSourceOwners => ({
   sources: new PluginSourceSnapshots(catalog, ports),
   files: new PluginFileReferences(catalog, ports),
-  languages: new PluginLanguageNavigation(catalog, ports)
+  languages: new PluginLanguageNavigation(catalog, ports),
+  notes: new PluginReviewNotes(catalog, ports)
 })
 
 /** These act on this Mac's screen, so only the person at it may ask for them. */
@@ -174,6 +192,9 @@ export const DESKTOP_HOST_METHODS: ReadonlySet<string> = new Set([
   'fileReferences.openCited'
 ])
 
+/** Only someone who asked for it in the app gets a new note, never a job or another plugin. */
+export const PERSON_HOST_METHODS: ReadonlySet<string> = new Set(['reviewNotes.add'])
+
 export function isGenericHostContractMethod(method: string): boolean {
   return (
     asWorkspaceMethod(method) !== null ||
@@ -182,7 +203,8 @@ export function isGenericHostContractMethod(method: string): boolean {
     asApprovalMethod(method) !== null ||
     asSourceMethod(method) !== null ||
     asFileReferenceMethod(method) !== null ||
-    asLanguageMethod(method) !== null
+    asLanguageMethod(method) !== null ||
+    asReviewNoteMethod(method) !== null
   )
 }
 
@@ -244,6 +266,10 @@ export function dispatchGenericHostContractMethod(
   const languageMethod = asLanguageMethod(method)
   if (languageMethod) {
     return deps.languages.dispatch(plugin, languageMethod, input, check)
+  }
+  const noteMethod = asReviewNoteMethod(method)
+  if (noteMethod) {
+    return deps.notes.dispatch(plugin, noteMethod, input, check)
   }
   throw new Error('unsupported_contract')
 }

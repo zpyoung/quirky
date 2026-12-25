@@ -34,9 +34,15 @@ import {
   sourceSnapshotReadParams,
   sourceSnapshotReadResult
 } from './source-snapshots'
+import {
+  reviewNoteAddParams,
+  reviewNoteAddResult,
+  reviewNoteStatusParams,
+  reviewNoteStatusResult
+} from './review-notes'
 import { hostMethod } from './host-method-definition'
 
-/** Reads of a project's source and references to its files, without changing or running anything. */
+/** Reads of a project's source, references to its files and notes on it. None runs or edits a file. */
 export const workspaceSourceMethods = [
   hostMethod(
     'sourceSnapshots.open',
@@ -135,5 +141,13 @@ export const workspaceSourceMethods = [
     false,
     sourceOpenCitedParams,
     sourceOpenCitedResult
+  ),
+  hostMethod('reviewNotes.add', 'reviewNotes:add', true, reviewNoteAddParams, reviewNoteAddResult),
+  hostMethod(
+    'reviewNotes.status',
+    'reviewNotes:add',
+    false,
+    reviewNoteStatusParams,
+    reviewNoteStatusResult
   )
 ]

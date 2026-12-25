@@ -29,6 +29,7 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'liveResources:read',
   'fileReferences:use',
   'languageNavigation:read',
+  'reviewNotes:add',
   'agentUsage:read',
   'workspaces:manage',
   'sessions:manage',
@@ -83,6 +84,8 @@ export const workflowCapabilities = {
     'Keep and open references to files and folders in approved projects, and to others you choose. The plugin learns whether one moved or changed, but never its contents or where it is on this Mac',
   'languageNavigation:read':
     'Look up definitions, references, implementations and type errors in approved projects, without changing or running their code',
+  'reviewNotes:add':
+    'Add review notes to workspaces of approved projects when you choose one, and check whether you kept or sent them. It can’t read, change or send your notes',
   'agentUsage:read': 'Read session usage and cost metrics for approved projects',
   'workspaces:manage':
     'Create, inspect, read/write scoped files, and remove owned workspaces in approved projects',

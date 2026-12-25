@@ -407,7 +407,9 @@ describe('admitted plugin host calls', () => {
     ['paired-device', 'fileReferences.inspect'],
     ['paired-device', 'fileReferences.cite'],
     ['paired-device', 'languageNavigation.query'],
-    ['plugin', 'languageNavigation.query']
+    ['plugin', 'languageNavigation.query'],
+    ['paired-device', 'reviewNotes.add'],
+    ['plugin', 'reviewNotes.status']
   ] as const)('lets a %s caller use %s only while its command runs', async (kind, method) => {
     const child = new FakeChild()
     const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
@@ -431,7 +433,8 @@ describe('admitted plugin host calls', () => {
           sourceSnapshots: 1,
           liveResources: 1,
           fileReferences: 1,
-          languageNavigation: 1
+          languageNavigation: 1,
+          reviewNotes: 1
         }
       },
       executeHostCall: async (_method, _params, scope) => {

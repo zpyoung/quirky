@@ -52,6 +52,7 @@ export function bindWorkflows(
       sourceSnapshots: options.sourceSnapshots,
       fileReferences: options.fileReferences,
       languageServers: options.languageServers,
+      reviewNotes: options.reviewNotes,
       projectGrants: options.projectGrants
     }
   )

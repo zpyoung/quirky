@@ -9,6 +9,7 @@ import {
 import { repositoryInspector } from './plugin-repository-owner'
 import { PinnedSourceTrees } from './pinned-source-trees'
 import { sessionsOwner } from './plugin-sessions-owner'
+import { reviewNotesOwner } from './plugin-review-notes-owner'
 import { snapshotWorkspaceResolver } from './plugin-snapshot-workspace'
 import { workspacesOwner } from './plugin-workspaces-owner'
 import { externalFileHandles } from './external-file-handle'
@@ -73,6 +74,12 @@ export function pluginOwnerOptions(
       citations: sourceCitationSeals(join(profileDirectory, 'file-reference-key'))
     },
     languageServers: new WorkspaceLanguageServers(),
+    reviewNotes: reviewNotesOwner({
+      folders: () => store.getFolderWorkspaces(),
+      updateFolder: (id, updates) => runtime.updateFolderWorkspace(id, updates),
+      worktree: (selector) => runtime.showManagedWorktree(selector),
+      updateWorktree: (selector, updates) => runtime.updateManagedWorktreeMeta(selector, updates)
+    }),
     workspaces: workspacesOwner(store, runtime, profileDirectory),
     sessions: sessionsOwner(store, runtime, profileDirectory),
     // a host with an owner inbox replaces this; elsewhere a request must not look delivered
