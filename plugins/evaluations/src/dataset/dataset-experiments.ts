@@ -386,13 +386,16 @@ export class DatasetExperiments {
     attempt: number | null = null
   ): void {
     const { store, projectKey } = this.cases
-    const { case_key: caseKey, revision } = this.task(experimentId, taskId)
+    const task = this.task(experimentId, taskId)
+    const { case_key: caseKey, revision } = task
     const detail =
       result.outcome === 'unavailable'
         ? { failedChecks: [], note: `${result.reason}\n${result.output}` }
         : { failedChecks: result.failedChecks, note: result.output }
     const isPublic = this.cases.answersArePublic(caseKey, revision)
     store.transaction(() => {
+      // Its case may have been erased while the tests ran, and their output can quote it.
+      this.body(task)
       if (attempt !== null && this.hasResult(experimentId, taskId, subject, attempt)) {
         return
       }

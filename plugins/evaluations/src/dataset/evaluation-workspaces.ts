@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { lstat, mkdir, readFile, realpath, rm } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -56,9 +56,14 @@ export class EvaluationWorkspaces {
       const root = join(path, 'repository')
       await mkdir(root)
       await buildParticipantRepository(root, inputs, this.repositories)
+      // Its case may have been erased in the meantime.
+      if (!this.directory(id)) {
+        throw new DatasetProblem('workspace_closed')
+      }
       return { id, path: root, hostWorkspaceId }
     } catch (error) {
       await this.close(id)
+      await rm(path, { recursive: true, force: true })
       throw error
     }
   }
@@ -78,16 +83,17 @@ export class EvaluationWorkspaces {
     if (!row) {
       throw new DatasetProblem('workspace_closed')
     }
-    const fresh = await this.rebuild(row.path, inputs)
-    const files = [
-      `--git-dir=${join(fresh, '.git')}`,
-      `--work-tree=${join(row.path, 'repository')}`
-    ]
-    await isolatedGit([...files, 'add', '--all'], { cwd: row.path })
-    const patch = await isolatedGit(
-      [...files, 'diff', '--cached', '--binary', '--no-ext-diff', '--no-textconv', 'HEAD'],
-      { cwd: row.path }
-    )
+    const patch = await this.withFresh(row.path, inputs, async (fresh) => {
+      const files = [
+        `--git-dir=${join(fresh, '.git')}`,
+        `--work-tree=${join(row.path, 'repository')}`
+      ]
+      await isolatedGit([...files, 'add', '--all'], { cwd: row.path })
+      return isolatedGit(
+        [...files, 'diff', '--cached', '--binary', '--no-ext-diff', '--no-textconv', 'HEAD'],
+        { cwd: row.path }
+      )
+    })
     if (patch.length > MAX_SUBMISSION) {
       throw new DatasetProblem('submission_too_large')
     }
@@ -104,17 +110,18 @@ export class EvaluationWorkspaces {
     if (paths.length === 0 || !directory) {
       return new Map()
     }
-    const fresh = await this.rebuild(directory, inputs)
-    const listed = await isolatedGit(['ls-tree', '-r', '-z', '--name-only', 'HEAD'], { cwd: fresh })
-    const given = new Set(listed.split('\0'))
-    const lines = new Map<string, number | null>()
-    for (const path of new Set(paths)) {
-      const text = given.has(path)
-        ? await isolatedGit(['cat-file', 'blob', `HEAD:${path}`], { cwd: fresh })
-        : null
-      lines.set(path, text === null ? null : text.replace(/\n$/, '').split('\n').length)
-    }
-    return lines
+    return this.withFresh(directory, inputs, async (cwd) => {
+      const listed = await isolatedGit(['ls-tree', '-r', '-z', '--name-only', 'HEAD'], { cwd })
+      const given = new Set(listed.split('\0'))
+      const lines = new Map<string, number | null>()
+      for (const path of new Set(paths)) {
+        const text = given.has(path)
+          ? await isolatedGit(['cat-file', 'blob', `HEAD:${path}`], { cwd })
+          : null
+        lines.set(path, text === null ? null : text.replace(/\n$/, '').split('\n').length)
+      }
+      return lines
+    })
   }
 
   /** A file a participant left beside its repository, or null. Links and large files are refused. */
@@ -187,13 +194,22 @@ export class EvaluationWorkspaces {
     )
   }
 
-  /** The participant can edit its own Git data, so this makes a repository that it never had. */
-  private async rebuild(directory: string, inputs: ParticipantInputs): Promise<string> {
-    const fresh = join(directory, 'fresh')
-    await rm(fresh, { recursive: true, force: true })
-    await mkdir(fresh)
-    await buildParticipantRepository(fresh, inputs, this.repositories)
-    return fresh
+  /**
+   * The participant can edit its own Git data, so this makes a repository that it never had. Each
+   * call gets another one, because two at once would spoil a shared one.
+   */
+  private async withFresh<T>(
+    directory: string,
+    inputs: ParticipantInputs,
+    work: (fresh: string) => Promise<T>
+  ): Promise<T> {
+    const fresh = await mkdtemp(join(directory, 'fresh-'))
+    try {
+      await buildParticipantRepository(fresh, inputs, this.repositories)
+      return await work(fresh)
+    } finally {
+      await rm(fresh, { recursive: true, force: true })
+    }
   }
 
   private open(audience?: Audience) {

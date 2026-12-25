@@ -166,6 +166,16 @@ it('tests a named attempt once, however often it is asked for', async () => {
   expect(stored()).toMatchObject([{ attempt: 1 }, { attempt: 2 }])
 })
 
+it('stores no result of a case that was erased while its tests ran', async () => {
+  const { cases, db, experiments, freezeId } = await frozen()
+  const { experimentId } = experiments.register(freezeId, 'search', ['candidate-a'])
+  const [{ taskId, caseKey }] = experiments.evaluatorTasks(experimentId)
+  const testing = experiments.score(experimentId, taskId, 'candidate-a', null, 1)
+  cases.withdraw(caseKey, 'owner', 'It names a customer.')
+  await expect(testing).rejects.toThrow('case_withdrawn')
+  expect(db.db.prepare('SELECT 1 FROM dataset_results').all()).toEqual([])
+})
+
 it('measures a baseline on the holdout without counting it as a candidate', async () => {
   const datasets = await frozen()
   const { cases, experiments, partitions, freezeId } = datasets

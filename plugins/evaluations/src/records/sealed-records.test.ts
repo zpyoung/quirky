@@ -65,6 +65,32 @@ it('does not open a result that was moved to another row', () => {
   expect(() => records.document(PROJECT, 'verdict', OTHER_DIGEST)).toThrow('vault_unavailable')
 })
 
+it('does not open a state, request or reply that was moved to another row or column', () => {
+  datasets.admit(smallCase('sum', 'defect'))
+  const records = openRecords(datasets.db, datasets.vault)
+  store(records)
+  const otherKey = { ...key, stateId: 'exp-2' }
+  records.openState(otherKey, { documentDigest: null, state: { label: 'defect' }, at: 1 })
+  datasets.db.db.exec(`UPDATE evaluation_states SET state_json =
+    (SELECT state_json FROM evaluation_states WHERE state_id = 'exp-1')`)
+  expect(() => records.state(otherKey)).toThrow('vault_unavailable')
+
+  const second = { key, kind: 'trial', subjectId: 'trial-2', request: { label: 'defect' } }
+  records.addSend({ ...second, operationId: 'send-2', at: 1, dueAt: 2 })
+  records.moveSend(PROJECT, 'send-2', 'unknown', { status: 'closed', reply: { score: 0 } })
+  const move = (column: string, from: string) => {
+    datasets.db.db.exec('SAVEPOINT moved')
+    datasets.db.db.exec(`UPDATE evaluation_sends SET ${column} = (${from})
+      WHERE operation_id = 'send-2'`)
+    expect(() => records.sends(key)).toThrow('vault_unavailable')
+    datasets.db.db.exec('ROLLBACK TO moved')
+  }
+  move('request_json', "SELECT request_json FROM evaluation_sends WHERE operation_id = 'send-1'")
+  move('reply_json', "SELECT reply_json FROM evaluation_sends WHERE operation_id = 'send-1'")
+  move('reply_json', "SELECT request_json FROM evaluation_sends WHERE operation_id = 'send-2'")
+  expect(records.sends(key)).toHaveLength(2)
+})
+
 it('records without a key only while every case is a public sample', async () => {
   const records = openRecords(datasets.db, await EvaluatorVault.open(undefined))
   records.putDocument(PROJECT, 'plan', DIGEST, { trials: 1 }, 1)

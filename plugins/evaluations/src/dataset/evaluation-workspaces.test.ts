@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -8,6 +8,7 @@ import { ATTEMPT_FOLDER } from '../experiments/attempt-folder-record'
 import { readableRecords } from '../records/readable-records.fixture'
 import { STALE_COMPLETION } from '../seeds/stale-completion'
 import { verifyCase } from './case-verification'
+import { EvaluationWorkspaces } from './evaluation-workspaces'
 
 const cleanups: (() => void)[] = []
 afterEach(() => cleanups.splice(0).forEach((cleanup) => cleanup()))
@@ -91,6 +92,43 @@ it('keeps the folder while its change is taken, also when the change is too larg
   await expect(workspaces.collect(id, participant)).rejects.toThrow('submission_too_large')
   expect(existsSync(join(path, 'answer.js'))).toBe(true)
   await workspaces.close(id)
+  expect(existsSync(path)).toBe(false)
+})
+
+it('reads the same change when it is asked for twice at once', async () => {
+  const { workspaces } = await open()
+  const { participant } = smallCase('sum', 'defect')
+  const { id, path } = await workspaces.openForParticipant(participant)
+  writeFileSync(join(path, 'answer.js'), 'export const sum = () => 1\n')
+  const [first, second, lines] = await Promise.all([
+    workspaces.collect(id, participant),
+    workspaces.collect(id, participant),
+    workspaces.givenLines(id, participant, ['answer.js'])
+  ])
+  expect(first).toMatchObject({ patch: expect.stringContaining('+export const sum = () => 1') })
+  expect(second).toEqual(first)
+  expect(lines.get('answer.js')).toBe(1)
+  await workspaces.close(id)
+})
+
+it('leaves no folder when its attempt ends while it is still being made', async () => {
+  const { db, repositories } = await open()
+  const parent = mkdtempSync(join(tmpdir(), 'host-folder-'))
+  cleanups.push(() => rmSync(parent, { recursive: true, force: true }))
+  const path = join(parent, 'workspace')
+  const records = readableRecords(db)
+  const workspaces = new EvaluationWorkspaces(db, 'project:shop', repositories, {
+    create: async (stateId) => {
+      const key = { projectKey: 'project:shop', kind: ATTEMPT_FOLDER, stateId }
+      records.openState(key, { documentDigest: null, state: {}, at: 1 })
+      records.saveState(key, 1, { state: {}, isOpen: false, at: 2 })
+      await workspaces.closeEndedAttempts()
+      mkdirSync(path)
+      return { path, hostWorkspaceId: 'host-1' }
+    }
+  })
+  const opening = workspaces.openForParticipant(smallCase('sum', 'defect').participant)
+  await expect(opening).rejects.toThrow('workspace_closed')
   expect(existsSync(path)).toBe(false)
 })
 
