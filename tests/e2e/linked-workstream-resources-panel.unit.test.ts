@@ -114,12 +114,17 @@ it('keeps links, observed use and verified input apart', async () => {
   resources = () =>
     page([
       linked('guide', 'Guide', 'Rollback plan'),
-      { ...linked('log', 'Runner log', 'Read by an agent'), basis: 'observed' }
+      {
+        ...linked('log', 'Runner log', 'Read by an agent'),
+        basis: 'observed',
+        health: { state: 'changed', reason: 'edited', checkedAt: 1 }
+      }
     ])
   await openPanel()
   await vi.waitFor(() => expect(group('Linked')).toContain('Guide'))
   expect(group('Linked')).not.toContain('Runner log')
   expect(group('Observed use')).toContain('Runner log')
+  expect(group('Observed use')).toContain('Changed after it was saved.')
   expect(group('Verified input')).toContain('No input is recorded as verified.')
   expect(section().querySelectorAll('[aria-label^="Remove link to"]')).toHaveLength(1)
 })

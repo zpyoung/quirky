@@ -7,6 +7,13 @@ const KINDS = {
   'workspace-path': 'file',
   'external-item': 'file'
 }
+/** Only what someone may have to act on. */
+const SOURCE_STATES = {
+  changed: 'sourceChanged',
+  missing: 'sourceMissing',
+  superseded: 'sourceSuperseded',
+  inaccessible: 'sourceInaccessible'
+}
 const REFUSALS = {
   revision_conflict: 'changed',
   not_found: 'gone',
@@ -105,7 +112,7 @@ export function createLinkedResources(t, el) {
   }
 
   function linkRow(item) {
-    const { id, basis, subject, purpose, note } = item
+    const { id, basis, subject, purpose, note, health } = item
     const { name } = subject
     const size = subject.size === undefined ? '' : ` (${subject.size})`
     const removable = shown.page.canEdit && basis === 'linked'
@@ -121,6 +128,9 @@ export function createLinkedResources(t, el) {
       el('p', { className: 'ws-meta', text: `${kindOf(subject)}${size}` }),
       el('p', { text: purpose }),
       note ? el('p', { className: 'ws-meta', text: note }) : null,
+      health && SOURCE_STATES[health.state] && health.reason !== 'remote'
+        ? el('p', { className: 'ws-meta', text: t[SOURCE_STATES[health.state]] })
+        : null,
       shown.confirming?.id === id
         ? el('div', { className: 'ws-row', role: 'group', 'aria-label': t.unlink }, [
             el('p', { text: fill(t.confirm, { name }) }),

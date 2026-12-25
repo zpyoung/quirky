@@ -1,13 +1,17 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it } from 'vitest'
 import { WorkstreamLifecycle } from '../domain/workstream-lifecycle'
 import {
   listWorkstreamSummaries,
   resolveWorkstreamCapture
 } from '../providers/workstream-directory'
+import { recordResourceChange } from '../providers/linked-resource-changes'
 import { WorkstreamsDb } from '../store/workstreams-db'
 
 const PROJECT = 'project:one'
-const db = new WorkstreamsDb(':memory:')
+let db: WorkstreamsDb
+beforeEach(() => {
+  db = new WorkstreamsDb(':memory:')
+})
 afterEach(() => db.close())
 
 it('names shared Workstreams for another plugin and never an internal or sibling one', async () => {
@@ -67,4 +71,47 @@ it('names shared Workstreams for another plugin and never an internal or sibling
   const resolved = (id: string) =>
     resolveWorkstreamCapture(db, PROJECT, { type: 'workstream', id }).state
   expect([closed, hidden, sibling].map(resolved)).toEqual(['found', 'missing', 'missing'])
+})
+
+it('notes a changed resource once in each open Workstream and leaves its work alone', async () => {
+  const lifecycle = new WorkstreamLifecycle(db, {}, () => 1_800_000_000_000)
+  const create = async (name: string, projectKey = PROJECT) => {
+    const made = await lifecycle.create({ operationId: name, projectKey, name })
+    if (made.status !== 'created') {
+      throw new Error(made.reason)
+    }
+    return made.workstream.id
+  }
+  const open = await create('Checkout cutover')
+  const closed = await create('Old rollout')
+  const sibling = await create('Unannounced', 'project:two')
+  const old = db.getWorkstream(PROJECT, closed)!
+  db.updateWorkstreamCas({ ...old, status: 'archived', revision: old.revision + 1 }, old.revision)
+  const before = db.getWorkstream(PROJECT, open)!
+  const change = {
+    noticeId: '1/superseded//4',
+    workstreamIds: [open, closed, sibling, 'ws_gone'],
+    resource: { id: 'res_1', name: 'Use SQLite' },
+    change: 'superseded',
+    reason: null,
+    bindingRevision: 1,
+    sourceRevision: '3',
+    observedRevision: '4'
+  }
+  expect(recordResourceChange(db, PROJECT, change)).toEqual({ recorded: 1 })
+  expect(recordResourceChange(db, PROJECT, change)).toEqual({ recorded: 0 })
+  const { activity, ...after } = db.getWorkstream(PROJECT, open)!
+  const { activity: earlier, ...unchanged } = before
+  expect(after).toEqual(unchanged)
+  expect(activity.slice(earlier.length)).toMatchObject([
+    {
+      actor: 'quirky.project-resources',
+      summary: 'A linked resource was superseded: Use SQLite',
+      payload: { resourceChange: { sourceRevision: '3', observedRevision: '4' } }
+    }
+  ])
+  expect(recordResourceChange(db, PROJECT, { ...change, noticeId: '1/missing//' }).recorded).toBe(1)
+  expect(db.getWorkstream('project:two', sibling)!.activity).not.toContainEqual(
+    expect.objectContaining({ actor: 'quirky.project-resources' })
+  )
 })

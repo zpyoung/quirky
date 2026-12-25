@@ -243,6 +243,12 @@
         "version": 1,
         "handler": "provide.captures.resolve",
         "consumers": ["quirky.project-resources"]
+      },
+      {
+        "name": "resources.changed",
+        "version": 1,
+        "handler": "provide.resources.changed",
+        "consumers": ["quirky.project-resources"]
       }
     ],
     "requests": [

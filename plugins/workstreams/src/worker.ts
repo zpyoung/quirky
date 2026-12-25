@@ -13,6 +13,7 @@ import { withinSyncDeadline } from './domain/workstream-sync-deadline'
 import { recoverInterruptedOrchestratorRestarts } from './domain/workstream-orchestrator-restart'
 import { publishWorkstreamUpdates } from './domain/workstream-updates'
 import { WorkstreamsScopeProvider } from './providers/scope-provider'
+import { recordResourceChange } from './providers/linked-resource-changes'
 import { listWorkstreamSummaries, resolveWorkstreamCapture } from './providers/workstream-directory'
 import { readScopeTestMetadata } from './providers/test-metadata-provider'
 import {
@@ -312,13 +313,14 @@ export default definePlugin({
       }))
     })
 
-    for (const [name, read] of [
+    for (const [name, answer] of [
       ['workstreams.list', listWorkstreamSummaries],
-      ['captures.resolve', resolveWorkstreamCapture]
+      ['captures.resolve', resolveWorkstreamCapture],
+      ['resources.changed', recordResourceChange]
     ] as const) {
       registry.command(`provide.${name}`, async (context, raw) => {
         const req = await verifyConsumerRequest(context, name, 1, raw)
-        return withServices(context, ({ db }) => read(db, req.projectKey, req.input))
+        return withServices(context, ({ db }) => answer(db, req.projectKey, req.input))
       })
     }
 

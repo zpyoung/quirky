@@ -45,7 +45,11 @@ export const LINKED_RESOURCE_LOCALES = {
     chat: 'Part of a chat',
     artifact: 'Artifact',
     record: 'Record from a plugin',
-    collection: 'Collection'
+    collection: 'Collection',
+    sourceChanged: 'Changed after it was saved.',
+    sourceMissing: 'Not there any more.',
+    sourceSuperseded: 'Replaced by something newer.',
+    sourceInaccessible: "Can't be reached."
   },
   es: {
     title: 'Recursos',
@@ -94,7 +98,11 @@ export const LINKED_RESOURCE_LOCALES = {
     chat: 'Parte de un chat',
     artifact: 'Artefacto',
     record: 'Registro de un plugin',
-    collection: 'Colección'
+    collection: 'Colección',
+    sourceChanged: 'Cambió después de guardarse.',
+    sourceMissing: 'Ya no está ahí.',
+    sourceSuperseded: 'Reemplazado por algo más reciente.',
+    sourceInaccessible: 'No se puede acceder.'
   },
   fr: {
     title: 'Ressources',
@@ -144,7 +152,11 @@ export const LINKED_RESOURCE_LOCALES = {
     chat: "Partie d'une discussion",
     artifact: 'Artefact',
     record: "Élément d'un plugin",
-    collection: 'Collection'
+    collection: 'Collection',
+    sourceChanged: 'Modifié après son enregistrement.',
+    sourceMissing: "N'est plus là.",
+    sourceSuperseded: 'Remplacé par quelque chose de plus récent.',
+    sourceInaccessible: 'Inaccessible.'
   },
   ja: {
     title: 'リソース',
@@ -193,7 +205,11 @@ export const LINKED_RESOURCE_LOCALES = {
     chat: 'チャットの一部',
     artifact: 'アーティファクト',
     record: 'プラグインのレコード',
-    collection: 'コレクション'
+    collection: 'コレクション',
+    sourceChanged: '保存後に変更されました。',
+    sourceMissing: 'もうありません。',
+    sourceSuperseded: '新しいものに置き換えられました。',
+    sourceInaccessible: 'アクセスできません。'
   },
   ko: {
     title: '리소스',
@@ -239,7 +255,11 @@ export const LINKED_RESOURCE_LOCALES = {
     chat: '채팅 일부',
     artifact: '아티팩트',
     record: '플러그인 레코드',
-    collection: '컬렉션'
+    collection: '컬렉션',
+    sourceChanged: '저장한 뒤 바뀌었습니다.',
+    sourceMissing: '더 이상 없습니다.',
+    sourceSuperseded: '새 항목으로 대체되었습니다.',
+    sourceInaccessible: '접근할 수 없습니다.'
   },
   zh: {
     title: '资源',
@@ -285,6 +305,10 @@ export const LINKED_RESOURCE_LOCALES = {
     chat: '聊天片段',
     artifact: '工件',
     record: '插件记录',
-    collection: '集合'
+    collection: '集合',
+    sourceChanged: '保存后已更改。',
+    sourceMissing: '已不存在。',
+    sourceSuperseded: '已被较新的内容取代。',
+    sourceInaccessible: '无法访问。'
   }
 }

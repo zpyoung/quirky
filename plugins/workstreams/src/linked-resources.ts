@@ -19,7 +19,11 @@ const linkSchema = z.object({
   subject,
   purpose: z.string(),
   note: z.string().nullable(),
-  revision: z.number()
+  revision: z.number(),
+  /** What Project Resources found when it last checked. Older versions leave it out. */
+  health: z
+    .object({ state: z.string(), reason: z.string().nullable(), checkedAt: z.number().nullable() })
+    .nullish()
 })
 const listSchema = z.object({
   items: z.array(linkSchema),
