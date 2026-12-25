@@ -11,6 +11,7 @@
     "benchmark:index": "node index-benchmark.mjs",
     "benchmark:explorer": "node explorer-benchmark.mjs",
     "trace:repository": "node repository-trace.mjs",
+    "compare:cases": "node case-behavior.mjs",
     "replay:recovery": "node recovery-replay.mjs",
     "measure:queries": "node flow-query-cost.mjs"
   },

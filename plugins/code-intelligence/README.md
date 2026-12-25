@@ -810,6 +810,7 @@ npm run benchmark:explorer -- explorer.json
 npm run trace:repository -- trace.json /path/to/quirky
 npm run replay:recovery -- replay.json /path/to/quirky /path/to/recorded-spans
 npm run measure:queries -- query-cost.json /path/to/quirky
+npm run compare:cases -- records.json /path/to/quirky
 ```
 
 The benchmark indexes a slice of the Quirky repository and records times, files parsed, peak memory,
@@ -822,3 +823,11 @@ same CI run to the commit it ran on, asks again after a restart, and is kept as 
 The explorer benchmark pages through 3,000 capabilities that call each other in a circle. It records the
 time, bytes and modules read of each page and of a question that is cancelled, and is kept as
 `code-intelligence-explorer.json`.
+
+`npm run compare:cases` asks `compare_behavior` about the built-in behaviour cases of the
+[Evaluations plugin](../evaluations/README.md), which gives the answers to one of two reviewers. It reads
+the files of a case and none of its answers. `plugins/evaluations/src/seeds/behavior-records.json` holds
+what it wrote. CI writes it again as `code-intelligence-cases.json` and fails when anything but the times,
+the commit and the run differs. After a change to the comparison or a case, commit that change, run the
+command, and copy its file over the old one. Never edit the file by hand. For a plan of your own, name a
+JSON file with a list of cases as the third argument. Only cases that carry their own files work.

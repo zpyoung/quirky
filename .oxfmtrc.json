@@ -8,6 +8,7 @@
     "resources/licenses/**",
     ".anti-slop-plugin/**",
     "plugins/pi-durable/bin/**",
+    "plugins/evaluations/src/seeds/behavior-records.json",
     "config/scripts/trace-storage-trial/results/**",
     "src/main/runtime/__fixtures__/*.timing.json"
   ]
