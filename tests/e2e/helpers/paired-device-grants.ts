@@ -58,6 +58,23 @@ export async function setDeviceGrants(
       ? Object.fromEntries((await pairedDevices(host, devices)).map((id) => [id, granted]))
       : {}
   )
+  await writeDeviceGrants(host, value)
+}
+
+/** Also grants devices a restarted server may have added, once at least this many are paired. */
+export async function grantEveryDevice(
+  host: PairedHost,
+  pluginKey: string,
+  keys: string[],
+  paired: number
+) {
+  const ids = async () => deviceIds(host.userDataDir)
+  await expect.poll(async () => (await ids()).length).toBeGreaterThanOrEqual(paired)
+  const grants = (await ids()).map((id) => [id, { [pluginKey]: keys }] as const)
+  await writeDeviceGrants(host, JSON.stringify(Object.fromEntries(grants)))
+}
+
+async function writeDeviceGrants(host: PairedHost, value: string) {
   host.env.QUIRKY_PLUGIN_DEVICE_SCOPES = value
   await host.app.evaluate((_, grants) => {
     process.env.QUIRKY_PLUGIN_DEVICE_SCOPES = grants

@@ -1,8 +1,9 @@
-import { isDeepStrictEqual } from 'node:util'
 import type { AgentJournalItemBody } from '../../shared/agent-session-journal-types'
+import { interruptedAgentJournalToolCall } from '../../shared/agent-journal-tool-call-lifecycle'
 import { agentJournalItemKey } from '../../shared/agent-session-journal-item-key'
 import { agentSessionFailureFact, providerDiagnostic } from '../../shared/agent-session-failure'
 import { agentSessionFailureWords } from '../../shared/agent-session-failure-words'
+import { readAgentJournalTurn } from '../../shared/agent-session-turn-record'
 import type { JsonlRpcTimelineLane } from '../jsonl-rpc/timeline-lane'
 import {
   boundToolInput,
@@ -16,7 +17,15 @@ import { FORK_ITEM_IDENTITY } from '../runtime/rpc/methods/structured-agent-sess
 import type { PiDurableChatEvent, PiDurableChatFrame } from './durable-worker-protocol'
 
 type RunEnd = Extract<PiDurableChatEvent, { kind: 'run-ended' }>
-type OpenRun = { run: number; requests: string[]; turn: string; isOpen: boolean }
+type Answer = Extract<PiDurableChatEvent, { kind: 'answer' }>
+type OpenRun = {
+  run: number
+  requests: string[]
+  turn: string
+  isOpen: boolean
+  /** A person stopped it before this child had it. */
+  wasStopped: boolean
+}
 
 /** Said once at the start of every chat, because nothing else in it looks unlike a real agent. */
 export const PRACTICE_MODEL_NOTICE =
@@ -25,20 +34,44 @@ const approvedModelNotice = (model: string): string =>
   `Practice agent with an approved AI model, ${model}. Its answers come from that model and its edits still only touch a file in its own session folder.`
 /** What providers add to a model's name to say which snapshot of it answered. */
 const SNAPSHOT_DATE = /^(?:[-@:]\d{4}-?\d{2}-?\d{2})?$/
+/** With its zone, because the person who reads it may be far from the host. */
+const WAIT_TIME = {
+  month: 'short',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+  timeZoneName: 'short'
+} as const
+const WHOLE_ANSWER_FOLLOWS = 'An answer was cut off here. The whole answer follows.'
+const ANSWER_STARTED_AGAIN = 'An answer was cut off here, and the agent started it again.'
 const NEW_CONVERSATION_NOTICE =
   'The agent cannot copy or rewind a saved session, so it started a new one from the messages above. Anything still running or waiting in the earlier one is not part of it.'
+
+const answerBody = (text: string): ProviderTimelineItemBody => ({
+  kind: 'message',
+  role: 'assistant',
+  blocks: [{ type: 'text', text }]
+})
+const startsWith = (text: string | null, start: string | null): boolean =>
+  text !== null && start !== null && text.startsWith(start)
+const hasMore = (text: string | null, start: string | null): boolean =>
+  text !== start && startsWith(text, start)
 
 /**
  * Turns what the worker saved into journal rows. The worker repeats everything this host has not
  * acknowledged, so each row is named by the worker's own id and one the journal already has is
- * left alone. A row that a dead worker left unfinished stays as it ended; the work goes on in a new
- * row beside it.
+ * left alone. A tool that a dead worker left running stays as it ended and goes on in a new row. Each
+ * attempt at an answer has a row, and one that was cut off gives way to the one that has all of it.
  */
 export class PiDurableChatTimeline {
   private readonly identity: ReturnType<typeof createLegacyProviderTimelineIdentityScheme>
   private readonly chosen = new Map<string, string>()
-  private readonly streamed = new Map<string, string>()
-  /** A saved answer with less text than its row, until the next event says whether it was stopped. */
+  /** The row each answer is streamed into, until its attempt ends. */
+  private readonly streaming = new Map<string, { item: string; text: string }>()
+  /** What this worker wrote into the rows of its answers, which the journal may not have yet. */
+  private readonly written = new Map<string, ProviderTimelineItemBody>()
+  /** A saved answer with less text than its row, until the next event says whether it was stopped.
+   *  Only a worker from before `cut` leaves that open. */
   private shortened: { base: string; text: string } | null = null
   private open: OpenRun | null = null
 
@@ -110,14 +143,39 @@ export class PiDurableChatTimeline {
     })
   }
 
+  /** Ends the turn for a worker that is about to rest: what it waits for is saved without it. */
+  rest(until: number | undefined): void {
+    if (this.open?.isOpen) {
+      const when =
+        until === undefined
+          ? 'for something outside this chat'
+          : `until ${new Date(until).toLocaleString(undefined, WAIT_TIME)}`
+      this.interruptTools()
+      this.status(`resting:${this.open.turn}:${this.deps.generation}`, {
+        kind: 'status',
+        text: `The agent is waiting ${when}, and then goes on by itself. Close this chat to keep it from going on.`
+      })
+      this.closeTurn('completed', 'success')
+    }
+  }
+
+  /** The turn's end would call them failed, and the next worker shows each again as it goes on. */
+  private interruptTools(): void {
+    for (const item of this.chosen.values()) {
+      const held = this.held(this.rowItemId(item))
+      if (held?.kind === 'tool-call' && held.state === 'running') {
+        const body = interruptedAgentJournalToolCall(held)
+        this.deps.lane.apply([{ type: 'item.close', item, body }])
+      }
+    }
+  }
+
   private notice(item: string, text: string): void {
     this.status(item, { kind: 'status', text, tone: 'warning' })
   }
 
   private event(event: PiDurableChatEvent): void {
-    if (event.kind !== 'run-ended' || event.reason !== 'aborted') {
-      this.writeShortened()
-    }
+    this.writeShortened(event.kind === 'run-ended' && event.reason === 'aborted')
     switch (event.kind) {
       case 'run':
         this.run(event.run, event.requests)
@@ -154,9 +212,11 @@ export class PiDurableChatTimeline {
   private run(run: number, requests: string[]): void {
     if (this.open?.run !== run) {
       const key = this.key('run', run)
-      const shown = this.held(this.turnItemId(key)) !== null
+      const held = this.held(this.turnItemId(key))
+      const shown = held !== null
+      const wasStopped = held !== null && readAgentJournalTurn(held)?.outcome === 'cancellation'
       const turn = shown ? `${key}:${this.deps.generation}` : key
-      this.open = { run, requests: [], turn, isOpen: false }
+      this.open = { run, requests: [], turn, isOpen: false, wasStopped }
       this.accept(requests)
       if (!shown) {
         this.openTurn()
@@ -188,70 +248,136 @@ export class PiDurableChatTimeline {
     }
   }
 
-  /** A worker can die with text it streamed but never saved, which the row still shows. */
-  private answerEvent(
-    base: string,
-    { text, done }: Extract<PiDurableChatEvent, { kind: 'answer' }>
-  ): void {
-    const shown = this.chosen.has(base) ? null : this.held(this.rowItemId(base))
-    const [block] = shown?.kind === 'message' ? shown.blocks : []
-    if (done && block?.type === 'text' && block.text !== text && block.text.startsWith(text)) {
+  private answerEvent(base: string, { text, done, cut }: Answer): void {
+    if (!done) {
+      this.stream(base, text)
+    } else if (cut || this.open?.wasStopped) {
+      this.cutAnswer(base, text)
+    } else if (
+      !this.streaming.has(base) &&
+      this.rows(base).rows.some((row) => hasMore(this.textOf(row), text))
+    ) {
       this.shortened = { base, text }
-      return
+    } else {
+      this.wholeAnswer(base, text)
     }
-    this.answer(base, text, done)
   }
 
-  private writeShortened(): void {
+  private writeShortened(wasStopped = false): void {
     if (this.shortened) {
       const { base, text } = this.shortened
       this.shortened = null
-      this.answer(base, text, true)
+      if (wasStopped) {
+        this.cutAnswer(base, text)
+      } else {
+        this.wholeAnswer(base, text)
+      }
     }
   }
 
-  private answer(base: string, text: string, done: boolean): void {
-    const item = this.row(
-      base,
-      (held) =>
-        done &&
-        isDeepStrictEqual(held, {
-          kind: 'message',
-          role: 'assistant',
-          blocks: [{ type: 'text', text }]
-        })
-    )
-    if (!item) {
-      return
+  private stream(base: string, text: string): string {
+    const { item, text: before } = this.streaming.get(base) ?? {
+      item: this.rows(base).next,
+      text: ''
     }
     this.openTurn()
-    const before = this.streamed.get(item) ?? ''
-    if (text.startsWith(before) && text.length > before.length) {
-      this.streamed.set(item, text)
+    const added = hasMore(text, before) ? text.slice(before.length) : ''
+    if (added) {
       this.deps.lane.apply([
-        {
-          type: 'text.delta',
-          item: { id: item },
-          channel: 'assistant',
-          text: text.slice(before.length)
-        }
+        { type: 'text.delta', item: { id: item }, channel: 'assistant', text: added }
       ])
     }
-    if (done) {
-      this.deps.lane.apply([{ type: 'text.close', item: { id: item }, text }])
+    this.streaming.set(base, { item, text: added ? text : before })
+    return item
+  }
+
+  /** Ends the attempt that wrote `text`, in the row it was streamed into or else in a new one. */
+  private endAttempt(base: string, text: string): string {
+    const item = this.stream(base, text)
+    this.deps.lane.apply([{ type: 'text.close', item: { id: item }, text }])
+    this.streaming.delete(base)
+    this.written.set(item, answerBody(text))
+    return item
+  }
+
+  private wholeAnswer(base: string, text: string): void {
+    const saved = this.streaming.has(base)
+      ? undefined
+      : this.rows(base).rows.findLast((row) => this.textOf(row) === text)
+    const whole = saved ?? this.endAttempt(base, text)
+    // Also when it is saved already: its worker may have died before this.
+    const others = this.rows(base).rows.filter((row) => row !== whole && this.textOf(row) !== null)
+    this.replace(others, WHOLE_ANSWER_FOLLOWS)
+  }
+
+  /** As far as an attempt got. Another may follow, and until it has all of it this one stays. */
+  private cutAnswer(base: string, text: string): void {
+    const { rows } = this.rows(base)
+    const isStreaming = this.streaming.has(base)
+    if (!isStreaming && rows.some((row) => this.says(row, WHOLE_ANSWER_FOLLOWS))) {
+      return
     }
+    const shown = isStreaming
+      ? undefined
+      : rows.findLast((row) => {
+          const held = this.textOf(row)
+          return startsWith(held, text) || startsWith(text, held)
+        })
+    // A dead worker can have streamed more than it saved, or saved more than its host was sent.
+    if (shown && hasMore(text, this.textOf(shown))) {
+      this.write(shown, answerBody(text))
+    }
+    const kept = shown ?? this.endAttempt(base, text)
+    const repeated = rows.filter(
+      (row) => row !== kept && startsWith(this.textOf(kept), this.textOf(row))
+    )
+    this.replace(repeated, ANSWER_STARTED_AGAIN)
+  }
+
+  /** Text beside the answer that repeats it reads as said twice, so only a note stays. */
+  private replace(rows: readonly string[], text: string): void {
+    rows.forEach((row) => this.write(row, { kind: 'status', text }))
+  }
+
+  /** An update, because the row of an attempt that ended here takes no second close. */
+  private write(item: string, body: ProviderTimelineItemBody): void {
+    this.written.set(item, body)
+    this.deps.lane.apply([{ type: 'item.update', item, body }])
+  }
+
+  private bodyOf(item: string): AgentJournalItemBody | null {
+    return this.written.get(item) ?? this.held(this.rowItemId(item))
+  }
+
+  private textOf(item: string): string | null {
+    const body = this.bodyOf(item)
+    const [block] = body?.kind === 'message' ? body.blocks : []
+    return block?.type === 'text' ? block.text : null
+  }
+
+  private says(item: string, text: string): boolean {
+    const body = this.bodyOf(item)
+    return body?.kind === 'status' && body.text === text
   }
 
   private tool(event: Extract<PiDurableChatEvent, { kind: 'tool' }>): void {
     const base = this.key('tool', event.tool)
     const isRunning = event.state === 'running'
-    const item = this.row(base, (held) => held.kind === 'tool-call' && held.state === event.state)
-    if (!item) {
+    const { rows, next } = this.rows(base)
+    const isSaved = rows.some((row) => {
+      const held = this.held(this.rowItemId(row))
+      return held?.kind === 'tool-call' && held.state === event.state
+    })
+    const known = this.chosen.get(base)
+    if (known === undefined && isSaved) {
       return
     }
+    const item = known ?? next
+    this.chosen.set(base, item)
     // The arguments are in an earlier entry, which this child may not have been sent again.
-    const earlier = this.held(this.rowItemId(base))
-    const input = event.input ?? (earlier?.kind === 'tool-call' ? earlier.input : null)
+    const [first = base] = rows
+    const shown = this.held(this.rowItemId(first))
+    const input = event.input ?? (shown?.kind === 'tool-call' ? shown.input : null)
     const body: ProviderTimelineItemBody = {
       kind: 'tool-call',
       name: event.name,
@@ -284,23 +410,27 @@ export class PiDurableChatTimeline {
         () => this.openTurn()
       )
     }
+    this.closeTurn(
+      wasStopped ? 'interrupted' : 'completed',
+      wasStopped ? 'cancellation' : reason === null ? 'success' : 'failure'
+    )
+    this.deps.onRunEnded()
+  }
+
+  private closeTurn(
+    state: 'interrupted' | 'completed',
+    outcome: 'cancellation' | 'success' | 'failure'
+  ): void {
     if (this.open?.isOpen) {
-      this.deps.lane.apply([
-        {
-          type: 'turn.end',
-          at: Date.now(),
-          state: wasStopped ? 'interrupted' : 'completed',
-          outcome: wasStopped ? 'cancellation' : reason === null ? 'success' : 'failure',
-          // Only a person can settle an unproven edit, and not only during this turn.
-          requestsStayOpen: true
-        }
-      ])
+      // Only a person can settle an unproven edit, and not only during this turn.
+      const requestsStayOpen = true
+      this.deps.lane.apply([{ type: 'turn.end', at: Date.now(), state, outcome, requestsStayOpen }])
     }
     this.open = null
     this.shortened = null
     this.chosen.clear()
-    this.streamed.clear()
-    this.deps.onRunEnded()
+    this.streaming.clear()
+    this.written.clear()
   }
 
   private status(item: string, body: ProviderTimelineItemBody, beforeWrite?: () => void): void {
@@ -310,19 +440,15 @@ export class PiDurableChatTimeline {
     }
   }
 
-  /** The row to write `base` into, or null when the journal already has it as `isSaved` says. */
-  private row(base: string, isSaved: (held: AgentJournalItemBody) => boolean): string | null {
-    const known = this.chosen.get(base)
-    if (known) {
-      return known
+  /** The rows there are for `base`, oldest first. Counted, so every worker finds the same ones. */
+  private rows(base: string): { rows: string[]; next: string } {
+    const rows: string[] = []
+    for (let next = base; ; next = `${base}:${rows.length + 1}`) {
+      if (!this.bodyOf(next)) {
+        return { rows, next }
+      }
+      rows.push(next)
     }
-    const held = this.held(this.rowItemId(base))
-    if (held && isSaved(held)) {
-      return null
-    }
-    const item = held ? `${base}:${this.deps.generation}` : base
-    this.chosen.set(base, item)
-    return item
   }
 
   private key(kind: string, id: number): string {

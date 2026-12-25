@@ -8,14 +8,15 @@ import {
   type LiveCheck,
   type LiveVerification
 } from './run-delivery-sources'
-import { lastCheckResults, savedProof } from './stage-completion'
+import { savedProof, standingCheckResults } from './stage-completion'
 
 const savedRun = z.object({
   definition: z.object({
     stages: z.array(
       z.object({
         id: z.string(),
-        gate: z.object({ kind: z.string(), check: z.string().optional() })
+        gate: z.object({ kind: z.string(), check: z.string().optional() }),
+        recheck: z.unknown().optional()
       })
     )
   }),
@@ -43,7 +44,24 @@ const savedRun = z.object({
             at: z.string()
           })
         ),
-        applicability: z.record(z.string(), z.object({ applicability: z.string() })).optional()
+        attempts: z.number(),
+        round: z.number(),
+        rechecks: z
+          .array(
+            z.object({
+              memberKey: z.string(),
+              hostId: z.string(),
+              outcome: z.string(),
+              result: z.number().optional()
+            })
+          )
+          .optional(),
+        applicability: z
+          .record(
+            z.string(),
+            z.object({ applicability: z.string(), at: z.string(), result: z.number().optional() })
+          )
+          .optional()
       })
     )
   }),
@@ -93,12 +111,44 @@ function liveCheck(
 
 type SavedStage = z.infer<typeof savedRun>['state']['stages'][string]
 
-function hasNewerWork({ sessions }: SavedStage, newestAt: string | undefined): boolean {
+/** When the engine last confirmed a stage that repeats its check, also after a later stage's work. */
+function confirmedAt({ definition, state }: z.infer<typeof savedRun>): number[] {
+  return definition.stages
+    .filter(({ recheck }) => recheck)
+    .flatMap(({ id }) => Object.values(state.stages[id]?.applicability ?? {}))
+    .flatMap(({ applicability, at }) => (applicability === 'applies' ? [Date.parse(at)] : []))
+}
+
+function hasNewerWork(
+  { sessions, gateResults }: SavedStage,
+  confirmations: readonly number[]
+): boolean {
+  const newest = Math.max(
+    -Infinity,
+    ...gateResults.slice(-1).map(({ at }) => Date.parse(at)),
+    ...confirmations
+  )
   return sessions.some(
     ({ role, taintedAsAuthor, startedAt }) =>
-      (role !== 'check' || taintedAsAuthor) &&
-      (newestAt === undefined || Date.parse(startedAt) > Date.parse(newestAt))
+      (role !== 'check' || taintedAsAuthor) && Date.parse(startedAt) > newest
   )
+}
+
+/** What the engine said of each workspace, unless one with no result keeps the whole stage open. */
+function proofOfEach(
+  stage: Parameters<typeof savedProof>[0],
+  { applicability = {} }: SavedStage,
+  checks: readonly SavedCheck[]
+): (check: SavedCheck) => ReturnType<typeof savedProof> {
+  const isAnswered = Object.entries(applicability).every(
+    ([key, entry]) =>
+      entry.applicability === 'applies' || checks.some(({ memberKey }) => memberKey === key)
+  )
+  const ofStage = savedProof(stage, applicability)
+  return ({ memberKey }) => {
+    const own = applicability[memberKey]
+    return own && isAnswered ? savedProof(stage, { [memberKey]: own }) : ofStage
+  }
 }
 
 /** What each stage's gate found last, without commands, output or anything that names a place. */
@@ -116,29 +166,31 @@ export function readLiveVerification(
   if (!row) {
     return null
   }
-  const { definition, state, startedAt } = savedRun.parse({
+  const run = savedRun.parse({
     ...row,
     definition: JSON.parse(String(row.definition)),
     state: JSON.parse(String(row.state))
   })
+  const { definition, state, startedAt } = run
   // History keeps neither digests nor who passed a stage, so only the run's position covers both.
   // It is also the revision of `run-status`, which shows whether two reads are of one commit.
   const { newest: revision } = readRunPositions(store.db, projectKey, runId, 'progress')
+  const confirmations = confirmedAt(run)
   const records = definition.stages.flatMap(({ id, gate }, ordinal) => {
     const saved = state.stages[id]
     if (!saved) {
       return []
     }
-    const newest = lastCheckResults(saved.gateResults)
-    const proof = savedProof({ gate }, saved.applicability)
+    const checks = standingCheckResults(saved)
+    const proofOf = proofOfEach({ gate }, saved, checks)
     const value: LiveVerification = {
       stageId: id,
       ordinal,
       check: gate.kind === 'reviewer' ? gate.kind : (gate.check ?? null),
       testsBaseline: gate.check === 'test-fails-now',
       passedBy: saved.passedBy,
-      hasNewerWork: hasNewerWork(saved, newest[0]?.at),
-      checks: newest.map((check) => liveCheck(runId, check, proof))
+      hasNewerWork: hasNewerWork(saved, confirmations),
+      checks: checks.map((check) => liveCheck(runId, check, proofOf(check)))
     }
     return [{ id: `stage.${ordinal}`, position: revision, value }]
   })

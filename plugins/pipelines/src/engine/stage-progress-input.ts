@@ -20,7 +20,7 @@ import type {
 import { stageAttemptCap } from './stage-attempt-cap'
 
 /** Failures that say the work could not be read, not that it is wrong. */
-const NOT_READ = new Set([
+export const NOT_READ: ReadonlySet<string> = new Set([
   'missing_verdict',
   'verdict_from_author',
   'workspace_dirty',
@@ -58,6 +58,11 @@ export function stageAllowance(
   }
 }
 
+type FailedCheck = Pick<
+  MemberGateCheckResult,
+  'memberKey' | 'check' | 'reason' | 'diagnostic' | 'attempt'
+>
+
 type Reading = {
   measured: boolean
   passed: number
@@ -68,7 +73,7 @@ type Reading = {
 }
 
 /** A reviewer words the same objection differently each time, so only finding names compare. */
-function rejectedFor(state: StageRunState, { memberKey, attempt }: MemberGateCheckResult) {
+function rejectedFor(state: StageRunState, { memberKey, attempt }: FailedCheck) {
   const verdict = state.verdicts.findLast(
     (entry) => entry.memberKey === memberKey && entry.attempt === attempt
   )
@@ -84,13 +89,15 @@ function readAttempt(state: StageRunState, attempt: number): Reading {
         .map((result) => [result.memberKey, result])
     ).values()
   ]
-  const failed = results.filter(({ outcome }) => outcome === 'failed')
+  const broken = (state.brokenProof ?? []).filter((proof) => proof.attempt === attempt)
+  const failed = [...results.filter(({ outcome }) => outcome === 'failed'), ...broken]
   const measured =
     failed.length > 0 &&
     results.every(
       ({ outcome, reason }) =>
         outcome === 'verified' || (outcome === 'failed' && !NOT_READ.has(reason))
-    )
+    ) &&
+    broken.every(({ reason }) => reason !== 'proof_unconfirmed')
   const byReviewer = failed.every(({ check }) => check === 'reviewer')
   const findings = failed.flatMap((result) =>
     rejectedFor(state, result).map((key) => JSON.stringify([result.memberKey, key]))
@@ -98,15 +105,15 @@ function readAttempt(state: StageRunState, attempt: number): Reading {
   const named = byReviewer ? findings : failed.map(checkFailure)
   return {
     measured,
-    passed: results.length - failed.length,
-    total: results.length,
+    passed: results.length + broken.length - failed.length,
+    total: results.length + broken.length,
     findings: byReviewer && findings.length > 0 ? new Set(findings) : null,
     failure:
       measured && named.length > 0 ? sha256Hex(JSON.stringify([...new Set(named)].sort())) : null
   }
 }
 
-function checkFailure({ memberKey, check, reason, diagnostic }: MemberGateCheckResult): string {
+function checkFailure({ memberKey, check, reason, diagnostic }: FailedCheck): string {
   return JSON.stringify([memberKey, check, reason, comparableFailure(diagnostic)])
 }
 

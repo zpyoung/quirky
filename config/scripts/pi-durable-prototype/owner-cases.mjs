@@ -11,11 +11,20 @@ const live = {
     await host.start()
     await host.send('request-1', 'plan: edit:x')
     await host.reaches(isRunning('apply_edit'), 'the edit to start')
-    const rival = host.startRival()
+    // Held until the second owner edits too, so the two overlap however long that one takes to start.
+    host.worker.signal('SIGSTOP')
+    const rival = host.startRival({ editPauses: { before: 2_000 } })
     const { type: event } = await rival.started()
     host.note({ rival: event })
     if (event === 'ready') {
       await rival.request('resume')
+      await rival.until(
+        (state) => state.toolResults.length > 0 && isRunning('apply_edit')(state),
+        'the rival to ask for the edit again'
+      )
+    }
+    host.worker.signal('SIGCONT')
+    if (event === 'ready') {
       await rival.until((state) => state.live.length === 0, 'the rival to finish')
     }
     // The first owner's edit lands and it tries to save the result.

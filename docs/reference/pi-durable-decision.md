@@ -49,18 +49,22 @@ Three problems need no crash at all. **Observed**:
   only fails at its next write.
 - **Stop during an edit** reports `aborted`, even when the edit already happened.
 
-| Violations              | Library alone, 30 runs | With guards, 68 runs | Same random kills, no guards, 24 runs |
+| Violations              | Library alone, 30 runs | With guards, 69 runs | Same random kills, no guards, 24 runs |
 | ----------------------- | ---------------------- | -------------------- | ------------------------------------- |
 | Silent input loss       | 1                      | 0                    | 0                                     |
-| Duplicate edits         | 3                      | 0                    | 7                                     |
-| Unauthorized edits      | 2                      | 0                    | 9                                     |
+| Duplicate edits         | 3                      | 0                    | 6                                     |
+| Unauthorized edits      | 2                      | 0                    | 12                                    |
 | Simultaneous writers    | 2                      | 0                    | 0                                     |
-| Uncertain, not reported | 1                      | 0                    | 2                                     |
+| Uncertain, not reported | 1                      | 0                    | 1                                     |
 
-The guarded runs include 24 rounds killed one to four times at arbitrary moments. In this run, 4 of the 47
+The guarded runs include 24 rounds killed one to four times at arbitrary moments. In this run, 11 of the 47
 kills hit a worker that was still reopening after an earlier one. In 8 rounds a person also pressed Stop at an
 arbitrary moment. The last column repeats those rounds without the guards, to show that they can catch a
 fault. Its counts change from run to run. The Electron run gave the same first two columns.
+
+One such round in CI found a chat that would not open again. A kill in the moment SQLite makes the session file
+leaves a transaction that a read-only connection can't undo, and the check before each start only read. The worker now
+undoes it first, and a case of its own repeats that moment.
 
 The suite fails on any guarded violation, on any library result that differs from the first column, and on any
 named case whose outcome differs from the
@@ -82,6 +86,64 @@ confirming the Stop. One that the stopped worker had already begun is not counte
    edit happened or didn't. Without a receipt, a person says which it was.
 5. **A saved Stop**, applied after opening and before resuming. It also withdraws any earlier message that turns
    out never to have arrived.
+
+## Who owns a session, and what wakes it
+
+The guards above protect one worker's session file. The host adds the rest. **Observed**: a
+[script](../../config/scripts/pi-durable-prototype/run-ownership-cases.mjs) runs Quirky's real host code and the
+shipped worker as separate processes, with a stand-in model. It kills either one with SIGKILL at twelve points: after
+Quirky's journal took a message, around the worker's save of it, before a model's answer and before that answer is
+saved, around an edit and its receipt, around a Stop, and around a wake. A thirteenth, before the journal takes the
+message, kills only the host, because no worker has heard of it. More cases end the host in the middle of an answer,
+and some use an approved model on a stand-in provider. The
+[last local run](../../config/scripts/pi-durable-prototype/results/1.11.0/ownership.md) held every check.
+
+| What happens                                                          | Result                                                                                                                                                      |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Either process dies at any of those points                            | One transcript, one worker, each edit at most once, and every message accepted or rejected by its own id. An edit cut off before its receipt is asked about |
+| The host dies after its journal took a message, before a worker did   | The message shows as not delivered, comes back as a queued card, and is sent once under a new id after the next message. The chat then shows its text twice |
+| Either process dies during a model request                            | The request is made once more. A kill anywhere else repeats none                                                                                            |
+| The host dies or quits in the middle of an answer                     | The whole answer is shown once. It takes the place of what there was of it, also when the worker had saved more than the chat showed                        |
+| The same with a model that may not work unattended                    | What there was of the answer stays, once. The chat asks for the message to be sent again                                                                    |
+| A person stops an answer                                              | The turn ends with every word the worker saved, also the ones it sends after it took the Stop                                                               |
+| A worker dies while two messages wait for it                          | The first is settled by its own id once the next worker can tell whether it was saved. The second goes to that worker                                       |
+| A model is withdrawn while its chat waits                             | No worker starts and the work stays saved. It goes on after the model is approved again                                                                     |
+| The spending record can't be read                                     | Only chats that use a model wait, and each says why once. They go on by themselves once it can be read                                                      |
+| A second host sends, and has read the newest rows                     | It ends the first host's worker, even a busy one whose lease has not run out, and goes on from what that worker saved                                       |
+| A second host sends, and has not                                      | Refused before anything is recorded. The first host's worker is left alone                                                                                  |
+| Two hosts send at the same moment                                     | One worker at a time. A message is in the chat exactly if its host took it. Both can be refused a worker, and the chat then says so                         |
+| Two hosts start together on work that is due                          | One of them takes it up, once                                                                                                                               |
+| A replaced host was asleep and wakes                                  | Its late rows are refused, and it doesn't take the chat back by itself                                                                                      |
+| A worker wakes after another replaced it                              | Its next commit fails inside its own transaction, also when the lock file is gone                                                                           |
+| A worker still runs that no lease names                               | It is ended by the process id and start time it wrote down, and the work goes on                                                                            |
+| The host's lease runs out                                             | A host that only starts leaves the running worker alone while its own host lives, and takes over once that host is dead                                     |
+| The host doesn't answer                                               | The client gets no answer. Asking again with the same id sends nothing twice                                                                                |
+| A newer save format or task, another profile's session, an old plugin | Refused with the reason. The session file keeps its digest                                                                                                  |
+| No room on the disk                                                   | The chat says so and stops. It goes on with the next message once there is room                                                                             |
+| A chat waits and nobody has it open                                   | Its worker ends. One worker starts when the wait is over, or finds a signal that came in between                                                            |
+
+How it does that:
+
+1. **Identity.** The host names itself, its profile, the agent, the chat and the conversation. The worker saves that in
+   the session file and refuses any other.
+2. **Generation.** Each worker takes the next number in the session file, and every later transaction checks it. The
+   host's own fence travels with it, and a worker with an older fence than the saved one is refused.
+3. **Proof of exit.** A worker writes down its process id and start time. The next start sees that process gone, or
+   ends it by both, before another opens the file.
+4. **Paused opening.** The versions, tasks and owner are checked read-only first. Then the saved Stop is applied, the
+   host settles its messages against what the worker saved, and only then the work resumes.
+5. **Schedule.** The worker saves whether it has work now, later or not at all. It says so before the commit that adds
+   work, so a crash can only make it say too much. The host reads that file at startup, four chats at a time.
+
+A task of an unknown kind and a newer schema of the library itself are refused the same way, but no case tries them. An
+upgrade of that schema keeps a copy of the old file beside the new one. No such upgrade has
+happened yet, so nothing has tested it.
+
+Two hosts on one data folder don't happen in the app, which allows one per profile. The script starts them that way on
+purpose. A host keeps leases in memory and saves whole records, so two that both run can overwrite each other's lease,
+and the saved fence can go back. The lock and the generation in the session file are what still keep it to one writer.
+In 2 of about 115 extra races, a host whose journal writes were refused kept starting workers, once or
+more a second, and ended the other host's. In one of them that went on for the 35 seconds it was watched.
 
 ## ACP compared with a narrow adapter
 
@@ -130,18 +192,18 @@ contract: options, rewind, compaction, relay, attachments and usage are missing.
 ## Measurements
 
 Linux x64, 4 CPUs, Node 22.24.0 and Electron 45.6.1 running as Node 24.23.0. Medians, with the p95 in
-brackets. **Observed**:
+brackets. Other programs used the machine during these runs. **Observed**:
 
 | Measured                           | Samples | Node         | Electron     |
 | ---------------------------------- | ------- | ------------ | ------------ |
-| The runtime alone                  | 20      | 27 ms (30)   | 67 ms (73)   |
-| Cold start from installed packages | 20      | 129 ms (141) | 184 ms (202) |
-| Cold start from one bundled file   | 20      | 74 ms (82)   | 110 ms (126) |
-| Reopen and resume one parked turn  | 20      | 71 ms (80)   | 106 ms (112) |
-| Reopen and resume after 200 turns  | 20      | 222 ms (250) | 273 ms (328) |
-| CPU to start and resume            | 5       | 76 ms (89)   | 116 ms (122) |
-| CPU while parked, per second       | 5       | 0.2 ms (0.2) | 0.2 ms (0.8) |
-| Memory while parked                | 5       | 50 MB (50)   | 110 MB (110) |
+| The runtime alone                  | 20      | 21 ms (25)   | 57 ms (65)   |
+| Cold start from installed packages | 20      | 258 ms (321) | 317 ms (369) |
+| Cold start from one bundled file   | 20      | 119 ms (128) | 177 ms (219) |
+| Reopen and resume one parked turn  | 20      | 125 ms (147) | 157 ms (174) |
+| Reopen and resume after 200 turns  | 20      | 278 ms (330) | 361 ms (401) |
+| CPU to start and resume            | 5       | 127 ms (130) | 162 ms (166) |
+| CPU while parked, per second       | 5       | 0.2 ms (0.2) | 0.1 ms (0.2) |
+| Memory while parked                | 5       | 63 MB (63)   | 104 MB (104) |
 
 The two reopening rows and the parked ones run the shipped bundle.
 
@@ -158,9 +220,9 @@ A real provider would bill the repeated request. The library's default wait befo
 
 ## Packaging constraints
 
-- **Size.** 92 packages, 13,868 files and 105 MB installed. As one file, the worker is 0.4 MB, or 3.1 MB with
-  every provider client. The plugin ships the first, which is 1.1 MB since it can speak to
-  approved models. The start times above are from before that. The provider bundle was only built, never run. **Observed**
+- **Size.** 92 packages, 13,868 files and 105 MB installed. The worker the plugin ships is one
+  file of 1.1 MB, with the two provider clients that approved models need. With every client it is 3.1 MB, which was
+  only built, never run. **Observed**
 - **Install scripts.** Only `protobufjs` has one. Everything here works with scripts disabled. **Observed**
 - **Runtime.** Needs Node 22.19 or later and the built-in `node:sqlite`, which Node 22 calls experimental. It is
   ESM only. No native module to compile or sign. It runs headless.
@@ -176,8 +238,8 @@ A real provider would bill the repeated request. The library's default wait befo
   its exact id.
 - While one owner holds the lock, an id that isn't in the database was not delivered.
 - Parked work uses almost no CPU and resumes in well under a second. It is not free: each parked session holds a
-  worker of about 50 MB on Node, or 110 MB on Electron. Stopping the worker while it is parked would avoid that, but
-  something else then has to start it when the result arrives.
+  worker of about 63 MB on Node, or 104 MB on Electron, until the host's idle check ends it. The host then starts it
+  when it is due.
 - Unsafe tools are never rerun by the library itself.
 - Pi-Bolt is untouched. The worker shares no code, state or fixture with it.
 
@@ -222,20 +284,20 @@ used. An account sign-in that Mercury can use belongs to its own gateway, so a m
 **Observed** with [stand-in providers](../../config/scripts/pi-durable-prototype/run-approved-model-cases.mjs), through
 Quirky's own adapter, relay, spending record and journal, and the shipped worker:
 
-| Case                                            | Result                                                                                           |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Answered request                                | One request, one charge. Selected and served model, effort, limits and price source are recorded |
-| The same message or receipt again, or a reopen  | No request and no charge                                                                         |
-| Revoked key                                     | One try, then its own message. A new key works in the same chat                                  |
-| Rate limit                                      | Four tries, each authorized and recorded on its own. Nothing is charged                          |
-| Cut connection                                  | Asked again. The cut try stays held against the limit, because its cost is unknown               |
-| Unreachable provider                            | Nothing is charged. The tries stay held against the limit too                                    |
-| Subscription, model, key or price missing       | Four different messages, and no request                                                          |
-| Work no person asked for                        | Refused, unless the person allowed it and, for a model billed by use, set a limit                |
-| Headers sent again, or changed                  | Refused, with no request and no charge. That includes a new attempt id and another effort        |
-| Effort on OpenRouter                            | Recorded and held to the approval, though it is sent in a field of its own                       |
-| Spending record busy or newer                   | An approval saves nothing without its limit. The chat still learns that its worker ended         |
-| The same request on a host with other approvals | Refused there. That host's own model answers only once it is chosen                              |
+| Case                                            | Result                                                                                                                 |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Answered request                                | One request, one charge. Selected and served model, effort, limits and price source are recorded                       |
+| The same message or receipt again, or a reopen  | No request and no charge                                                                                               |
+| Revoked key                                     | One try, then its own message. A new key works in the same chat                                                        |
+| Rate limit                                      | Four tries, each authorized and recorded on its own. Nothing is charged                                                |
+| Cut connection                                  | Asked again, and only the whole answer is shown. The cut try stays held against the limit, because its cost is unknown |
+| Unreachable provider                            | Nothing is charged. The tries stay held against the limit too                                                          |
+| Subscription, model, key or price missing       | Four different messages, and no request                                                                                |
+| Work no person asked for                        | Refused, unless the person allowed it and, for a model billed by use, set a limit                                      |
+| Headers sent again, or changed                  | Refused, with no request and no charge. That includes a new attempt id and another effort                              |
+| Effort on OpenRouter                            | Recorded and held to the approval, though it is sent in a field of its own                                             |
+| Spending record busy or newer                   | An approval saves nothing without its limit. The chat still learns that its worker ended                               |
+| The same request on a host with other approvals | Refused there. That host's own model answers only once it is chosen                                                    |
 
 The keys planted for these runs were in none of the files, journals, logs or worker environments they left behind. Two
 library settings matter here. Its provider clients retry on their own, so the worker turns that off and lets the
@@ -244,7 +306,7 @@ go on with it.
 
 ## Not tested
 
-- **Power loss, host crash or disk failure.** Only the process was killed. The library uses SQLite with
+- **Power loss or a kernel crash.** Only processes were killed, and a full disk was a limit on the file's size. The library uses SQLite with
   `synchronous = NORMAL`, so its newest commits can be lost when power fails (**Read**).
 - **Processes a tool started.** They can outlive a killed worker and finish later. The prototype's tools run
   inside the worker, so an absent receipt was final here. With a real shell it might not be.
@@ -262,8 +324,11 @@ go on with it.
 ```sh
 npm ci --ignore-scripts --prefix plugins/pi-durable
 node config/scripts/pi-durable-prototype/run-recovery-cases.mjs --out /tmp/pi-durable/recovery.json
+node config/scripts/pi-durable-prototype/run-ownership-cases.mjs --out /tmp/pi-durable/ownership.json
 node config/scripts/pi-durable-prototype/measure-runtime.mjs --out /tmp/pi-durable/measurements.json
 ```
+
+The ownership cases need the app's packages too, and take about four minutes. `--only` picks some by name.
 
 `node plugins/pi-durable/build-worker.mjs --check` proves that the shipped file is what its sources build.
 
