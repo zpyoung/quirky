@@ -75,7 +75,15 @@ const outputSchema = z.object({
   /** Null when nothing was committed. */
   diff: z.union([artifactSchema, unknownFact, z.null()])
 })
-export const outputsSchema = z.object({ records: z.array(outputSchema), cursor: token.nullable() })
+/** Null stands for a stored record that Pipelines can no longer show. */
+const readable = <T extends z.ZodType>(record: T) =>
+  z.object({
+    records: z.array(
+      z.union([record, z.object({ record: z.literal('unreadable') }).transform(() => null)])
+    ),
+    cursor: token.nullable()
+  })
+export const outputsSchema = readable(outputSchema)
 const milliseconds = z.number().int().nonnegative()
 const position = {
   key: token,
@@ -169,14 +177,6 @@ export const verificationRecordSchema = z.discriminatedUnion('record', [
   launchSchema
 ])
 export const VERIFICATION_RECORDS = ['check', 'finding', 'resolution', 'launch'] as const
-/** Null stands for a stored record that Pipelines can no longer show. */
-const readable = <T extends z.ZodType>(record: T) =>
-  z.object({
-    records: z.array(
-      z.union([record, z.object({ record: z.literal('unreadable') }).transform(() => null)])
-    ),
-    cursor: token.nullable()
-  })
 export const reviewsSchema = readable(reviewSchema)
 export const verificationSchema = readable(verificationRecordSchema)
 export const artifactPageSchema = z.discriminatedUnion('state', [
