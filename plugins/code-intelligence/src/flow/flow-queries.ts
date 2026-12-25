@@ -1,8 +1,8 @@
 import { digestOf } from '../content-digest'
 import type { IndexStatus } from '../refresh/refresh-sessions'
-import { THIS_HOST, partitionKey, type IndexRequest } from '../refresh/index-request'
+import { THIS_HOST, partitionKey, requestOf, type IndexRequest } from '../refresh/index-request'
 import type { GenerationRecord } from '../store/index-generation'
-import type { IndexStore } from '../store/index-store'
+import type { IndexStore, PublishedIndex } from '../store/index-store'
 import { DownstreamEdges } from './downstream-edges'
 import { FlowBudget, FlowCancelled, type FlowBudgetOptions } from './flow-budget'
 import type { FlowInput, FlowResult, FlowStep } from './flow-contract'
@@ -42,7 +42,6 @@ type FlowIndex = {
   confirm: (workspaceId: string) => Promise<void>
   budget?: FlowBudgetOptions
 }
-type Found = NonNullable<ReturnType<IndexStore['generation']>>
 type Answer = Omit<FlowResult, 'cursor' | 'generation'>
 
 function without(status: 'stale' | 'unavailable', reason: string): FlowResult {
@@ -53,7 +52,11 @@ function described({ id, source, coverage }: GenerationRecord): FlowResult['gene
   return { id, source, complete: coverage.complete }
 }
 
-function lookUp(store: IndexStore, projectKey: string, index: FlowInput['index']): Found | null {
+function lookUp(
+  store: IndexStore,
+  projectKey: string,
+  index: FlowInput['index']
+): PublishedIndex | null {
   if ('generationId' in index) {
     return store.generation(THIS_HOST, projectKey, index.generationId)
   }
@@ -61,19 +64,6 @@ function lookUp(store: IndexStore, projectKey: string, index: FlowInput['index']
   return store.published(
     partitionKey({ projectKey, workspaceId, tree, base, within, overlays: [] })
   )
-}
-
-/** The request that would build an index again. Unsaved buffers are gone, so theirs is never current. */
-function requestOf(projectKey: string, { source, within }: GenerationRecord): IndexRequest {
-  const { workspaceId, tree, baseCommit } = source
-  return {
-    projectKey,
-    workspaceId,
-    tree,
-    ...(tree === 'base' && baseCommit ? { base: baseCommit } : {}),
-    ...(within === null ? {} : { within }),
-    overlays: []
-  }
 }
 
 function evidenceOf(steps: readonly FlowStep[]): FlowResult['evidence'] {
@@ -145,7 +135,7 @@ function surfacesOf(steps: readonly FlowStep[]): FlowResult['surfaces'] {
 async function answer(
   operation: FlowOperation,
   { start, depth, nodes }: FlowInput,
-  { partition, record }: Found,
+  { partition, record }: PublishedIndex,
   { store, budget: options }: FlowIndex
 ): Promise<Answer> {
   const budget = new FlowBudget(options)
@@ -248,7 +238,7 @@ export async function readFlow(
       'generationId' in input.index ? 'generation_unavailable' : 'not_indexed'
     )
   }
-  const { record } = found
+  const { key, partition, record } = found
   const generation = described(record)
   const page = digestOf([operation, record.id, query])
   const [asked = page, last] = cursor?.split('.') ?? []
@@ -256,7 +246,7 @@ export async function readFlow(
     return { ...without('stale', 'cursor_of_another_question'), generation }
   }
   if (input.requireCurrent) {
-    const now = await index.status(requestOf(projectKey, record))
+    const now = await index.status(requestOf(key))
     if (now.status === 'unavailable' || now.status === 'cancelled') {
       const reason = now.status === 'cancelled' ? 'cancelled' : now.reason
       return { ...without('unavailable', reason), generation }
@@ -279,7 +269,8 @@ export async function readFlow(
   }
   // A grant can end, or a refresh can replace the index, while the walk lets other commands run.
   await index.confirm(record.source.workspaceId)
-  if (store.generation(THIS_HOST, projectKey, record.id)?.partition !== found.partition) {
+  const still = store.published(key)
+  if (still?.partition !== partition || still.record.id !== record.id) {
     return without('unavailable', 'generation_unavailable')
   }
   const { steps } = whole

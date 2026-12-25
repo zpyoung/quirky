@@ -14,6 +14,9 @@ type ShardKind = 'facts' | 'links'
 /** One refresh in progress. Shards it uses stay until it ends, even when nothing refers to them. */
 export type Build = { partition: number; key: PartitionKey; ticket: number; pins: Set<number> }
 
+/** What a partition holds now, with the key it is stored under. */
+export type PublishedIndex = { partition: number; key: PartitionKey; record: GenerationRecord }
+
 export type StoredModule = { path: string; contentDigest: string; facts: number; links: number }
 
 /** The workspaces of each granted project. A workspace can move from one project to another. */
@@ -52,7 +55,14 @@ const shardRow = z.object({
   contract: bytes.nullable(),
   digest: text
 })
-const partitionRow = z.object({ id: number, record: text.nullable() })
+const partitionRow = z.object({
+  id: number,
+  host_id: text,
+  project_key: text,
+  workspace_id: text,
+  view: text,
+  record: text.nullable()
+})
 const ticketRow = z.object({ id: number, next_ticket: number })
 const idRow = z.object({ id: number })
 const scopeRow = z.object({ id: number, project_key: text, workspace_id: text })
@@ -258,7 +268,7 @@ export class IndexStore {
   }
 
   /** The current generation of a partition. Reading it marks it as in use. */
-  published(key: PartitionKey): { partition: number; record: GenerationRecord } | null {
+  published(key: PartitionKey): PublishedIndex | null {
     return this.partition(
       'host_id = ? AND project_key = ? AND workspace_id = ? AND view = ?',
       key.hostId,
@@ -269,11 +279,7 @@ export class IndexStore {
   }
 
   /** Finds a generation by ID inside one project. An ID from another project finds nothing. */
-  generation(
-    hostId: string,
-    projectKey: string,
-    generationId: string
-  ): { partition: number; record: GenerationRecord } | null {
+  generation(hostId: string, projectKey: string, generationId: string): PublishedIndex | null {
     return this.partition(
       'host_id = ? AND project_key = ? AND generation_id = ?',
       hostId,
@@ -438,12 +444,9 @@ export class IndexStore {
     this.db.prepare('PRAGMA incremental_vacuum').all()
   }
 
-  private partition(
-    where: string,
-    ...values: string[]
-  ): { partition: number; record: GenerationRecord } | null {
+  private partition(where: string, ...values: string[]): PublishedIndex | null {
     const found = this.db
-      .prepare(`SELECT id, record FROM partitions WHERE ${where} AND generation_id IS NOT NULL`)
+      .prepare(`SELECT * FROM partitions WHERE ${where} AND generation_id IS NOT NULL`)
       .get(...values)
     const row = found && partitionRow.parse(found)
     if (!row?.record) {
@@ -455,7 +458,8 @@ export class IndexStore {
       return null
     }
     this.db.prepare('UPDATE partitions SET used_at = ? WHERE id = ?').run(this.now(), row.id)
-    return { partition: row.id, record }
+    const { host_id: hostId, project_key: projectKey, workspace_id: workspaceId, view } = row
+    return { partition: row.id, key: { hostId, projectKey, workspaceId, view }, record }
   }
 
   private retract(partition: number): void {
