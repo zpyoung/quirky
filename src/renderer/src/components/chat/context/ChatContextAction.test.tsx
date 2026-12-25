@@ -512,6 +512,7 @@ it('tells charges, estimates and unknowns apart, and calls no change the cause o
   const { answer } = host(inspection())
   answer.cost = async () => ({ status: 'report', report: costReport() })
   const cost = await costShown(await open(), 'report')
+  expect(cost).toHaveAccessibleName('Cost and prompt reuse')
   expect(cost).toHaveTextContent('Charged by the provider0.0008 USD')
   expect(cost).toHaveTextContent('Estimate from quirky-claude-list f96dedc47af90.0044 USD')
   expect(cost).toHaveTextContent('Requests without a price1, tokens unknown')
