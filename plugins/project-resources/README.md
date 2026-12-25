@@ -27,13 +27,14 @@ All steps run in one transaction, so a failed upgrade leaves the older store as 
 | 5       | Kept text and who may use a resource                                       |
 | 6       | Links from resources and collections to work                               |
 | 7       | Bindings, everything they replaced, and what the last check found          |
+| 8       | The order and shelf of pins, and each project's handoff note and layout    |
 
 There is no downgrade. A plugin older than the file answers `unsupported_version` and writes nothing,
 so updating the plugin again brings everything back. To go back for good, restore a copy of the profile
 directory from before the upgrade. [`store-v1.sql`](./src/fixtures/store-v1.sql),
 [`store-v2.sql`](./src/fixtures/store-v2.sql), [`store-v3.sql`](./src/fixtures/store-v3.sql),
-[`store-v4.sql`](./src/fixtures/store-v4.sql), [`store-v5.sql`](./src/fixtures/store-v5.sql) and
-[`store-v6.sql`](./src/fixtures/store-v6.sql) are the older files that the upgrade tests start from.
+[`store-v4.sql`](./src/fixtures/store-v4.sql), [`store-v5.sql`](./src/fixtures/store-v5.sql),
+[`store-v6.sql`](./src/fixtures/store-v6.sql) and [`store-v7.sql`](./src/fixtures/store-v7.sql) are the older files that the upgrade tests start from.
 
 ## Entry v5
 
@@ -208,6 +209,44 @@ the project comes from that check and not from the input. Workstreams can only n
 targets. A page has up to 20 summaries, so it fits in one answer. Each has `basis: 'linked'`. Nothing
 records observed use or verified input today.
 
+## Project home
+
+Each approved project or folder has one home. Its row in the sidebar opens this panel with the slot
+`project-home`, the resource ID `home` and the `projectKey`, also when no workspace is open. The project's
+menu opens it through `project-home-menu`.
+
+[`project-home.ts`](./src/project-home.ts) defines what a home keeps, and nothing else about it is stored:
+
+- the order of the pins, and a shelf for each: `pins`, `documentation`, `dashboards` or `snippets`. Without a
+  chosen one, [`usualShelf`](./src/project-home.ts) goes by what the resource is.
+- the handoff note: a last outcome and a next step of up to 2,000 characters each. Only the note's form
+  changes it. No agent and no run writes one.
+- the layout: compact or not, and which parts are collapsed.
+
+The order and the note each have their own revision, so moving a pin never refuses someone's note.
+
+`home.read` answers from this store alone, so the pins and the note are there before anyone else is asked.
+The panel then reads each part that isn't collapsed with `home.section`, two at a time:
+
+| Part          | Owner                                                                            | Opens             |
+| ------------- | -------------------------------------------------------------------------------- | ----------------- |
+| `decisions`   | The host's `projectActivity`                                                     | What asked for it |
+| `workstreams` | Workstreams, `workstreams.list` version 1                                        | The Workstream    |
+| `sessions`    | The host's `projectActivity`                                                     | The session       |
+| `runs`        | Pipelines, `runs.recent` version 1, and its `run-delivery` resource for each run | The run or output |
+
+Each answer has up to 10 `items`, the `total`, `checkedAt` and a `state`. `partial` means that something
+couldn't be told. `unavailable` means that the owner is off, has no access to the project, failed or took more
+than 8 seconds, and never that there is nothing. An answer isn't stored, and a failed one replaces the one
+before it. Changing the project drops what is still waiting and ignores late replies. Nothing is watched, so
+the panel says when it asked and has a Refresh button.
+
+A run that finished only says that it ended. "Verified" comes from Pipelines, and the panel stops showing it
+as current when `validUntil` has passed.
+
+`home.open` asks the owner again and shows the item there. The home never answers a decision, starts work or
+changes a task.
+
 ## Search and links
 
 `resources.search` is the one query across projects, for the panel and for Quirky's command palette. It
@@ -279,6 +318,12 @@ Every write also needs an `operationId`, and a change to an existing record need
 | `associations.update`  | `purpose`, `note`                                                  | `{status, association}`                                            |
 | `associations.unlink`  |                                                                    | `{status, id}`                                                     |
 | `associations.open`    | `id`, of a link to a Workstream                                    | `{opened, state}`                                                  |
+| `home.read`            | `limit?`, `cursor?`                                                | `{note, layout, order, pins}`                                      |
+| `home.section`         | `section`                                                          | `{state, checkedAt, items, total}`                                 |
+| `home.note`            | `lastOutcome`, `nextStep`, the note's `expectedRevision`           | `{status, note}`                                                   |
+| `home.layout`          | `layout`                                                           | `{status, layout}`                                                 |
+| `home.arrange`         | `id`, `shelf?`, `after?`, the order's `expectedRevision`           | `{status, order}`                                                  |
+| `home.open`            | `item`, as `{kind, id}`                                            | `{opened, state}`                                                  |
 
 Results are `{ok: true, value}` or `{ok: false, code, message}`. A stale `expectedRevision` returns
 `revision_conflict` with the `current` record and writes nothing. Repeating an `operationId` applies

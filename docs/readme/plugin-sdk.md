@@ -95,6 +95,8 @@ These contracts also have major 1. The
   the exact `workspaceId`, the whole `lines` the owner selected, and `unsaved` when the buffer
   differs from the file on disk.
 - `captures` needs `captures:review` and `contributes.captureReview`. See [Captures](#captures).
+- `projectActivity` needs `projects@1`, `invocation@1`, `projectActivity:read` and `projects:read`. See
+  [Project activity](#project-activity).
 - `panels.badges` needs an internal `project` panel command. `panels.dock` needs a main panel.
 - `projects.relatedReads` needs `projects@1`, `invocation@1` and `projects:read`.
 - `profile.setup` needs a `profileSetup` entry and `profile:own`.
@@ -120,6 +122,10 @@ pipeline runs until the provider lists it. Both plugins need a grant for the pro
 not from that `null`. Late usage changes a run's cost without an event or a new revision, so list
 the runs again to see it. The [Evaluations plugin](../../plugins/evaluations/README.md) does both.
 
+`quirky.project-resources` can only call `runs.recent`, version 1. It takes `{ limit? }`, up to 10, and
+answers with the last runs and the files they declared as outputs, without costs, sessions or check
+results. A run that is `completed` there has ended. Whether it was verified is in `run-delivery`.
+
 To follow one run instead of polling, declare a `liveResourceReads` entry for
 `quirky.pipelines`. This is opt-in. The three routes above stay as they are, and starting or
 stopping work still goes through `runs.start`, `operations.get` and the other request routes.
@@ -130,7 +136,7 @@ stopping work still goes through `runs.start`, `operations.get` and the other re
 | `run-status`       | the run ID          | The same without costs                                                    | `lab.run-history`, `quirky.project-resources` |
 | `run-stage`        | `<runId>.<ordinal>` | One stage's gates, checks, sessions and cost                              | `lab.run-history`                             |
 | `run-cost`         | the run ID          | The run's cost and how it splits between stages                           | `lab.run-history`                             |
-| `run-verification` | the run ID          | Each stage's required check and what it found on which commit             | `lab.run-history`                             |
+| `run-verification` | the run ID          | Each stage's required check and what it found on which commit             | `lab.run-history`, `quirky.project-resources` |
 | `run-delivery`     | the run ID          | One summary, derived from `run-status`, `run-cost` and `run-verification` | `lab.run-history`, `quirky.project-resources` |
 
 - `run` and `run-status` have one record named `run` and one `stage.<ordinal>` per stage. A
@@ -1268,6 +1274,24 @@ saved the record asks again to find out whether it changed, so keep `revision` t
 record does. Opening
 a saved record shows the panel of the provider's first workspace slot, with `<type>:<id>` as its
 `resourceId`.
+
+### Project activity
+
+`projectActivity@1` tells an API 2 plugin what is going on in one approved project or folder. Declare it
+with `projects@1`, `invocation@1`, `projectActivity:read` and `projects:read`. The host reads the sessions
+and the Needs you list it already keeps. Your plugin can't answer, stop or change anything with it.
+
+- `sessions({ projectKey })` lists the open agent sessions in the project's workspaces. Each has an `id`,
+  a `title`, the `agent`, a `workspaceName` and a `state`: `active`, `idle`, `waiting`, or `unknown` when the
+  computer that runs it can't be reached.
+- `decisions({ projectKey })` lists what waits for the owner, oldest first, with a one-line `title`, who it
+  is `from` and `since` when. The host has removed paths and credentials from these lines.
+- `open({ projectKey, item: { kind, id } })` shows a `session` or a `decision` on the surface that owns it.
+  It answers `opened`, `missing` or `unavailable`, and never answers the decision.
+
+Each list has up to 50 rows and the `total`. IDs only work for the same project, so read them again
+instead of storing them. Nothing reports a change, so say when you asked. A host without the desktop app
+answers `unsupported_contract`, which doesn't mean that nothing is going on.
 
 ### Durable session usage
 
