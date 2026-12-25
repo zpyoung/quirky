@@ -52,6 +52,8 @@ type AutomationEditorPromptEditorProps = {
   ariaLabel: string
   onChange: (value: string) => void
   onDismiss?: () => void
+  /** Tab goes to the next control instead of into the prompt. */
+  tabMovesFocus?: boolean
 }
 
 export function AutomationEditorPromptEditor({
@@ -59,7 +61,8 @@ export function AutomationEditorPromptEditor({
   placeholder,
   ariaLabel,
   onChange,
-  onDismiss
+  onDismiss,
+  tabMovesFocus
 }: AutomationEditorPromptEditorProps): React.JSX.Element {
   const settings = useAppStore((state) => state.settings)
   const editorFontZoomLevel = useAppStore((state) => state.editorFontZoomLevel)
@@ -82,9 +85,10 @@ export function AutomationEditorPromptEditor({
         ariaLabel,
         fontFamily,
         fontSize,
-        placeholder
+        placeholder,
+        tabMovesFocus
       }),
-    [ariaLabel, fontFamily, fontSize, placeholder]
+    [ariaLabel, fontFamily, fontSize, placeholder, tabMovesFocus]
   )
 
   const handleChange = useCallback(

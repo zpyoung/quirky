@@ -1,4 +1,3 @@
-import { LOOPS_HANDOFF_RUNTIME_CAPABILITY } from '../../shared/fork-loops/capability'
 import {
   LOOP_CHECKPOINT_CHANNELS,
   type LoopCheckpointResults
@@ -10,7 +9,6 @@ import {
   LoopHandoffPolicySchema,
   type LoopHandoffConfig
 } from '../../shared/fork-loops/loop-handoff'
-import type { RuntimeStatus } from '../../shared/runtime-types'
 import type { HandlerContext } from '../dispatch'
 import {
   getOptionalPositiveIntegerFlag,
@@ -18,22 +16,13 @@ import {
   getRepeatedStringFlag
 } from '../flags'
 import { RuntimeClientError } from '../runtime/types'
+import { requireLoopSettingSupport } from './loop-setting-support'
 
 export const LOOP_HANDOFF_FLAGS = ['handoff', 'handoff-file']
 export const LOOP_HANDOFF_EDIT_FLAGS = ['handoff-checkpoint', 'no-handoff']
 
 function invalid(message: string): RuntimeClientError {
   return new RuntimeClientError('invalid_argument', message)
-}
-
-async function requireHandoffCapability(context: HandlerContext): Promise<void> {
-  const status = await context.client.call<RuntimeStatus>('status.get')
-  if (!status.result.capabilities?.includes(LOOPS_HANDOFF_RUNTIME_CAPABILITY)) {
-    throw new RuntimeClientError(
-      'incompatible_runtime',
-      'The running Quirky runtime does not support loop handoff policies. Update or restart Quirky and try again.'
-    )
-  }
 }
 
 async function namedCheckpoint(
@@ -55,6 +44,7 @@ async function namedCheckpoint(
 /** The handoff settings the flags ask for: null turns them off, undefined leaves them alone. */
 export async function readHandoffFlags(
   context: HandlerContext,
+  capabilities: readonly string[],
   edited: { loopId: string; current: LoopHandoffConfig | undefined } | null
 ): Promise<LoopHandoffConfig | null | undefined> {
   const { flags } = context
@@ -67,8 +57,13 @@ export async function readHandoffFlags(
     if (touched) {
       throw invalid('--no-handoff cannot be combined with the other --handoff flags')
     }
-    await requireHandoffCapability(context)
+    requireLoopSettingSupport({ handoff: null }, capabilities)
     return null
+  }
+  if (flags.has('session') && (touched || edited?.current)) {
+    throw invalid(
+      '--handoff decides when a new session starts, in place of --session; leave --session out, or pass --no-handoff in an edit'
+    )
   }
   if (!touched) {
     return undefined
@@ -79,7 +74,7 @@ export async function readHandoffFlags(
   if (policy === undefined && !edited?.current) {
     throw invalid('--handoff-file and --handoff-checkpoint need --handoff <policy>')
   }
-  await requireHandoffCapability(context)
+  requireLoopSettingSupport({ handoff: null }, capabilities)
   const parsed = LoopHandoffConfigSchema.safeParse({
     ...edited?.current,
     version: LOOP_HANDOFF_VERSION,

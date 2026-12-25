@@ -1,10 +1,15 @@
-import { withImmediateTransaction } from '../fork-heimdall/transaction-scope'
+import { withReentrantImmediateTransaction } from '../fork-heimdall/transaction-scope'
 import type Database from '../sqlite/sync-database'
 import { LoopStoreError, type LoopDatabase } from './loop-database'
 
-/** Runs `operation` in one immediate transaction, or refuses when the database is read-only. */
+export type LoopRecordsDatabase = Pick<LoopDatabase, 'connection' | 'isReadOnly'>
+
+/**
+ * Runs `operation` in one immediate transaction, or refuses when the database is read-only. A call
+ * made inside another joins it, so several stores can write together or not at all.
+ */
 export function writeLoopRecords<T>(
-  database: LoopDatabase,
+  database: LoopRecordsDatabase,
   operation: (db: Database.Database) => T
 ): T {
   if (database.isReadOnly()) {
@@ -14,5 +19,5 @@ export function writeLoopRecords<T>(
     )
   }
   const db = database.connection()
-  return withImmediateTransaction(db, () => operation(db))
+  return withReentrantImmediateTransaction(db, () => operation(db))
 }

@@ -74,6 +74,10 @@ import { getManagedServerActions } from './managed-server-actions-registry'
 import type { WorktreeSortOrderUpdate } from '../../shared/worktree/sort-order-update'
 import { isDesktopBrowserBridgeHostEnabled } from './desktop-browser-bridge/desktop-browser-bridge-registry'
 import { DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY } from '../../shared/desktop-browser-bridge-protocol'
+import {
+  LOOPS_ADAPTIVE_RUNTIME_CAPABILITY,
+  LOOPS_RUNTIME_CAPABILITY
+} from '../../shared/fork-loops/capability'
 import { mainOwnedStateRuntimeCapabilities } from './main-owned-state-runtime-capabilities'
 import { avatarRuntimeCapabilities } from '../avatar/avatar-runtime-capability'
 import { botsCapabilities } from '../bots/bot-capability'
@@ -145,6 +149,11 @@ export abstract class QuirkyRuntimeWithGetStatus extends QuirkyRuntimeWithGetRun
         // Why: the nested-runtime E2E needs a real legacy transport without maintaining an old binary fixture.
         (process.env.QUIRKY_E2E_DISABLE_RUNTIME_SHARED_CONTROL !== '1' ||
           capability !== REMOTE_RUNTIME_SHARED_CONTROL_CAPABILITY) &&
+        // Why: the older-host loop E2E needs a host with adaptive loops and nothing added since.
+        (process.env.QUIRKY_E2E_OLDER_LOOP_HOST !== '1' ||
+          !capability.startsWith('loops.') ||
+          capability === LOOPS_RUNTIME_CAPABILITY ||
+          capability === LOOPS_ADAPTIVE_RUNTIME_CAPABILITY) &&
         (process.env.QUIRKY_E2E_DISABLE_PAIRED_TERMINAL_PARKING !== '1' ||
           capability !== TERMINAL_PAIRED_PARKING_RUNTIME_CAPABILITY) &&
         (process.env.QUIRKY_E2E_DISABLE_AUTHORITATIVE_SESSION_TABS_INVENTORY !== '1' ||

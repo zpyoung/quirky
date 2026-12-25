@@ -24,6 +24,22 @@ import {
   filterEnabledTuiAgents
 } from '../../../shared/tui-agent-selection'
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
+import { loopBudgetSetupProblem } from '../../../shared/fork-loops/loop-budget-setup'
+import { rubricSetupProblem } from '../../../shared/fork-loops/loop-rubric-setup'
+import { adaptiveConfigFromDraft, type AdaptiveBuild } from './adaptive/adaptive-config-from-draft'
+import {
+  createAdaptiveDraft,
+  enableAdaptiveDraft,
+  type AdaptiveDraft,
+  type AdaptiveFieldError
+} from './adaptive/adaptive-draft-state'
+import {
+  adaptiveHostSupport,
+  budgetSetupProblemText,
+  rubricSetupProblemText,
+  useLoopHostCapabilities
+} from './adaptive/adaptive-host-support'
+import { LoopSetupGoal } from './adaptive/LoopSetupGoal'
 import { useIsFolderWorkspace } from './loop-config-fields'
 import {
   loopActionBlockText,
@@ -35,6 +51,7 @@ import {
 import { runLoopAction } from './loop-host-api'
 import { selectLoopsForWorktree } from './loops-slice'
 import { handoffDraft, handoffFromDraft } from './LoopHandoffFields'
+import { refereeFromChoice } from './LoopRefereeField'
 import type { FieldError, LoopSetupDraft } from './LoopSetupAdvancedFields'
 import { pairedLoopsStore } from './paired-loops-store'
 import { useWatchPairedLoops } from './use-paired-loops'
@@ -46,7 +63,9 @@ const COST_REPORTING_AGENTS: readonly string[] = ['claude', 'codex']
 const AUTO_NAME_MAX_LENGTH = 48
 const DEFAULT_CHECK_TIMEOUT_SECONDS = '300'
 
-function createInitialDraft(): LoopSetupDraft {
+const NO_GOAL_ERRORS: ReadonlySet<AdaptiveFieldError> = new Set()
+
+function createInitialDraft(): LoopSetupDraft & { adaptive: AdaptiveDraft } {
   return {
     name: '',
     agent: null,
@@ -69,7 +88,9 @@ function createInitialDraft(): LoopSetupDraft {
     noProgress: true,
     checkpointCommits: false,
     askBeforeNext: false,
-    resumeAtLimitReset: false
+    resumeAtLimitReset: false,
+    referee: 'off',
+    adaptive: createAdaptiveDraft()
   }
 }
 
@@ -91,13 +112,22 @@ function optionalNumber(text: string): number | undefined {
   return text.trim() === '' ? undefined : Number(text)
 }
 
+function capsFromDraft(draft: LoopSetupDraft, showCost: boolean): LoopConfig['caps'] {
+  return {
+    maxIterations: optionalNumber(draft.maxIterations),
+    maxActiveMinutes: optionalNumber(draft.maxActiveMinutes),
+    maxCostUsd: showCost ? optionalNumber(draft.maxCostUsd) : undefined
+  }
+}
+
 /** Builds the create payload and reports invalid fields by running it through `LoopCreateInputSchema`. */
 function buildLoopCreateInput(
   draft: LoopSetupDraft,
   worktreeId: string,
   agent: TuiAgent,
   showCost: boolean,
-  allowCheckpointCommits: boolean
+  allowCheckpointCommits: boolean,
+  goal: AdaptiveBuild | null
 ): { input: LoopCreateInput } | { errors: Set<FieldError> } {
   const checkCommand = draft.checkCommand.trim()
   const evaluatorCondition = draft.evaluatorCondition.trim()
@@ -121,7 +151,7 @@ function buildLoopCreateInput(
         : { kind: 'on-idle' },
     sessionPolicy: draft.sessionPolicy,
     done: {
-      ...(checkCommand !== ''
+      ...(checkCommand !== '' && !goal
         ? {
             check: {
               command: checkCommand,
@@ -130,19 +160,20 @@ function buildLoopCreateInput(
             }
           }
         : {}),
-      ...(evaluatorCondition !== '' ? { evaluator: { condition: evaluatorCondition } } : {})
+      ...(evaluatorCondition !== '' && !goal
+        ? { evaluator: { condition: evaluatorCondition } }
+        : {})
     },
-    caps: {
-      maxIterations: optionalNumber(draft.maxIterations),
-      maxActiveMinutes: optionalNumber(draft.maxActiveMinutes),
-      maxCostUsd: showCost ? optionalNumber(draft.maxCostUsd) : undefined
-    },
+    caps: capsFromDraft(draft, showCost),
     noProgress: draft.noProgress,
     protectedPaths: protectedPaths.length > 0 ? protectedPaths : undefined,
     checkpointCommits: allowCheckpointCommits && draft.checkpointCommits,
     askBeforeNext: draft.askBeforeNext,
     resumeAtLimitReset: draft.resumeAtLimitReset,
-    ...(handoff ? { handoff } : {})
+    ...(handoff ? { handoff } : {}),
+    ...(goal && 'adaptive' in goal
+      ? { ...goal, referee: refereeFromChoice(draft.referee, undefined) }
+      : {})
   }
   const input: LoopCreateInput = {
     worktreeId,
@@ -239,7 +270,7 @@ function LoopSetupForm({
   worktreeId: string
   onOpenChange: (open: boolean) => void
 }): React.JSX.Element {
-  const [draft, setDraft] = useState<LoopSetupDraft>(createInitialDraft)
+  const [draft, setDraft] = useState(createInitialDraft)
   const [submitting, setSubmitting] = useState(false)
   const { agents, isLocalHost, target } = useSelectableAgents(worktreeId)
   const defaultAgent = useAppStore((s) => s.settings?.defaultTuiAgent ?? null)
@@ -259,27 +290,59 @@ function LoopSetupForm({
 
   const isFolderWorkspace = useIsFolderWorkspace(worktreeId)
 
+  const host: RuntimeClientTarget | null = ownerEnvironmentId
+    ? { kind: 'environment', environmentId: ownerEnvironmentId }
+    : ownerEnvironmentId === null
+      ? { kind: 'local' }
+      : null
+  const support = adaptiveHostSupport(useLoopHostCapabilities(host))
+
   const agent = draft.agent ?? agents[0]?.id ?? null
   const showCost = agent !== null && COST_REPORTING_AGENTS.includes(agent) && isLocalHost
+  const goal = draft.adaptive.enabled
+    ? adaptiveConfigFromDraft(draft.adaptive, { isQueue: draft.preset === 'queue', stored: {} })
+    : null
+  const adaptive = goal && 'adaptive' in goal ? goal.adaptive : null
+  const goalErrors = goal && 'errors' in goal ? goal.errors : NO_GOAL_ERRORS
+  const caps = capsFromDraft(draft, showCost)
+  const rubricProblem =
+    adaptive && agent
+      ? rubricSetupProblem({
+          config: {
+            adaptive,
+            caps,
+            protectedPaths: draft.protectedPaths.trim() === '' ? undefined : [draft.protectedPaths]
+          },
+          workspaceKind: isFolderWorkspace ? 'folder' : 'git',
+          agent,
+          callsAreMetered: support.budget
+        })
+      : null
+  const budgetProblem =
+    goal && 'adaptive' in goal && agent && support.budget
+      ? loopBudgetSetupProblem({ config: { ...goal, caps }, agent })
+      : null
+  const goalBlocked =
+    draft.adaptive.enabled &&
+    (goalErrors.size > 0 ||
+      rubricProblem !== null ||
+      budgetProblem !== null ||
+      support.blockedReason !== null)
   const built = agent
-    ? buildLoopCreateInput(draft, worktreeId, agent, showCost, !isFolderWorkspace)
+    ? buildLoopCreateInput(draft, worktreeId, agent, showCost, !isFolderWorkspace, goal)
     : null
   const errors = built && 'errors' in built ? built.errors : new Set<FieldError>()
-  const update = (patch: Partial<LoopSetupDraft>): void => setDraft((d) => ({ ...d, ...patch }))
+  const update = (patch: Partial<LoopSetupDraft>): void =>
+    setDraft((d) => ({ ...d, ...patch, adaptive: patch.adaptive ?? d.adaptive }))
 
   const submit = async (): Promise<void> => {
-    if (!built || !('input' in built) || submitting || block) {
+    if (!built || !('input' in built) || submitting || block || goalBlocked) {
       return
     }
     setSubmitting(true)
     try {
       const { input } = built
-      const host: RuntimeClientTarget = ownerEnvironmentId
-        ? { kind: 'environment', environmentId: ownerEnvironmentId }
-        : { kind: 'local' }
-      await runLoopAction(ownerEnvironmentId === undefined ? null : host, (api) =>
-        api.create(input)
-      )
+      await runLoopAction(host, (api) => api.create(input))
       onOpenChange(false)
     } catch (error) {
       toast.error(translate('fork.loops.setup.createFailed', 'Could not start the loop.'), {
@@ -313,6 +376,25 @@ function LoopSetupForm({
                   )
                 : null
           }
+          goal={
+            draft.adaptive.enabled ? (
+              <LoopSetupGoal
+                draft={draft}
+                goal={draft.adaptive}
+                update={update}
+                errors={goalErrors}
+                adaptive={adaptive}
+                caps={caps}
+                support={support}
+                rubricProblem={rubricProblem && rubricSetupProblemText(rubricProblem)}
+                budgetProblem={budgetProblem && budgetSetupProblemText(budgetProblem)}
+                worktreeId={worktreeId}
+                agent={agent}
+                host={block ? null : host}
+                showCost={showCost}
+              />
+            ) : null
+          }
           onDismiss={() => onOpenChange(false)}
         />
         <LoopSetupSettingsSidebar
@@ -324,6 +406,16 @@ function LoopSetupForm({
           defaultAgent={defaultAgent}
           showCost={showCost}
           showCheckpointCommits={!isFolderWorkspace}
+          goal={draft.adaptive}
+          goalErrors={goalErrors}
+          support={support}
+          onModeChange={(enabled) =>
+            update({
+              adaptive: enabled
+                ? enableAdaptiveDraft(draft.adaptive, draft)
+                : { ...draft.adaptive, enabled }
+            })
+          }
           onAgentChange={(agent, launchOverrides) => update({ agent, launchOverrides })}
         />
       </div>
@@ -343,7 +435,7 @@ function LoopSetupForm({
           </Button>
           <Button
             type="submit"
-            disabled={!built || 'errors' in built || submitting || block !== null}
+            disabled={!built || 'errors' in built || submitting || block !== null || goalBlocked}
           >
             {translate('fork.loops.setup.start', 'Start loop')}
           </Button>

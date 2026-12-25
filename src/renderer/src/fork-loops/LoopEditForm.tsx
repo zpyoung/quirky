@@ -10,6 +10,28 @@ import {
   type LoopSnapshot
 } from '../../../shared/fork-loops/loop-types'
 import type { LoopHandoffConfig } from '../../../shared/fork-loops/loop-handoff'
+import type { LoopRefereeConfig } from '../../../shared/fork-loops/loop-referee'
+import { loopBudgetSetupProblem } from '../../../shared/fork-loops/loop-budget-setup'
+import { hasRubric } from '../../../shared/fork-loops/loop-config-capabilities'
+import { rubricSetupProblem } from '../../../shared/fork-loops/loop-rubric-setup'
+import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
+import { adaptiveConfigFromDraft } from './adaptive/adaptive-config-from-draft'
+import {
+  adaptiveDraftFrom,
+  enableAdaptiveDraft,
+  readableGoal,
+  type AdaptiveDraft,
+  type AdaptiveFieldError
+} from './adaptive/adaptive-draft-state'
+import {
+  adaptiveHostSupport,
+  budgetSetupProblemText,
+  rubricSetupProblemText,
+  useLoopHostCapabilities
+} from './adaptive/adaptive-host-support'
+import { AdaptiveAdvancedFields } from './adaptive/AdaptiveAdvancedFields'
+import { AdaptiveGoalSection } from './adaptive/AdaptiveGoalSection'
+import { LoopModeField } from './adaptive/LoopModeField'
 import {
   LoopSetupAdvancedFields,
   type FieldError,
@@ -22,7 +44,7 @@ import {
   pathLines,
   type LoopHandoffDraft
 } from './LoopHandoffFields'
-import { LoopRefereeField, refereeFromChoice, type LoopRefereeChoice } from './LoopRefereeField'
+import { LoopRefereeField, refereeFromChoice } from './LoopRefereeField'
 import {
   IntervalFields,
   MaxIterationsField,
@@ -31,26 +53,45 @@ import {
   useIsFolderWorkspace
 } from './loop-config-fields'
 
+const NO_GOAL_ERRORS: ReadonlySet<AdaptiveFieldError> = new Set()
+
 type PacingKind = 'on-idle' | 'interval'
-type EditDraft = LoopSetupDraft & { pacingKind: PacingKind; referee: LoopRefereeChoice }
+type EditDraft = LoopSetupDraft & {
+  pacingKind: PacingKind
+  adaptive: AdaptiveDraft
+}
 
 const DEFAULT_INTERVAL_MINUTES = '30'
 const DEFAULT_CHECK_TIMEOUT_SECONDS = '300'
 
-const CONFIG_KEYS = [
-  'promptSource',
-  'pacing',
-  'sessionPolicy',
-  'done',
-  'caps',
-  'noProgress',
-  'protectedPaths',
-  'checkpointCommits',
-  'askBeforeNext',
-  'resumeAtLimitReset',
-  'handoff',
-  'referee'
-] as const satisfies readonly (keyof LoopConfig)[]
+const LOCAL_HOST: RuntimeClientTarget = { kind: 'local' }
+
+/** The form doesn't show a checkpoint policy, so saving leaves it as it is. */
+type EditedKey = Exclude<keyof LoopConfig, 'checkpoints'>
+
+// a setting missing here would be read but never saved, so the type asks for every one
+const EDITED_CONFIG: Record<EditedKey, true> = {
+  promptSource: true,
+  pacing: true,
+  sessionPolicy: true,
+  done: true,
+  caps: true,
+  noProgress: true,
+  protectedPaths: true,
+  checkpointCommits: true,
+  askBeforeNext: true,
+  resumeAtLimitReset: true,
+  adaptive: true,
+  budget: true,
+  handoff: true,
+  referee: true
+}
+
+function isConfigKey(key: string): key is EditedKey {
+  return Object.hasOwn(EDITED_CONFIG, key)
+}
+
+const CONFIG_KEYS = Object.keys(EDITED_CONFIG).filter(isConfigKey)
 
 const FIELD_ERROR_BY_PATH: Record<string, FieldError> = {
   'pacing.minutes': 'interval',
@@ -87,7 +128,8 @@ function draftFromLoop(loop: LoopSnapshot): EditDraft {
     askBeforeNext: config.askBeforeNext,
     resumeAtLimitReset: config.resumeAtLimitReset,
     ...handoffDraft(config.handoff),
-    referee: config.referee?.mode ?? 'off'
+    referee: config.referee?.mode ?? 'off',
+    adaptive: adaptiveDraftFrom(readableGoal(config.adaptive), config.budget)
   }
 }
 
@@ -96,7 +138,35 @@ function optionalNumber(text: string): number | undefined {
   return text.trim() === '' ? undefined : Number(text)
 }
 
+/** A goal a newer Quirky wrote. It's shown as it is, and saving never touches it. */
+function hasUnreadableGoal(config: LoopConfig): boolean {
+  return config.adaptive !== undefined && readableGoal(config.adaptive) === null
+}
+
+function hasGoal(draft: EditDraft, source: LoopConfig): boolean {
+  return draft.adaptive.enabled || hasUnreadableGoal(source)
+}
+
+/** Without a goal there is nothing to judge progress by, and hosts refuse the pair. */
+function refereeFromDraft(
+  draft: EditDraft,
+  source: LoopConfig,
+  current: LoopRefereeConfig | undefined
+): LoopRefereeConfig | undefined {
+  return hasGoal(draft, source) ? refereeFromChoice(draft.referee, current) : undefined
+}
+
+function goalFromDraft(draft: EditDraft, source: LoopConfig) {
+  return draft.adaptive.enabled
+    ? adaptiveConfigFromDraft(draft.adaptive, {
+        isQueue: source.promptSource.kind === 'queue',
+        stored: source
+      })
+    : null
+}
+
 function configFromDraft(draft: EditDraft, source: LoopConfig): LoopConfig {
+  const goal = goalFromDraft(draft, source)
   const checkCommand = draft.checkCommand.trim()
   const evaluatorCondition = draft.evaluatorCondition.trim()
   const maxIterations = optionalNumber(draft.maxIterations)
@@ -117,7 +187,7 @@ function configFromDraft(draft: EditDraft, source: LoopConfig): LoopConfig {
         : { kind: 'on-idle' },
     sessionPolicy: draft.sessionPolicy,
     done: {
-      ...(checkCommand !== ''
+      ...(checkCommand !== '' && !goal
         ? {
             check: {
               command: checkCommand,
@@ -126,7 +196,9 @@ function configFromDraft(draft: EditDraft, source: LoopConfig): LoopConfig {
             }
           }
         : {}),
-      ...(evaluatorCondition !== '' ? { evaluator: { condition: evaluatorCondition } } : {})
+      ...(evaluatorCondition !== '' && !goal
+        ? { evaluator: { condition: evaluatorCondition } }
+        : {})
     },
     caps: {
       ...(maxIterations === undefined ? {} : { maxIterations }),
@@ -139,7 +211,8 @@ function configFromDraft(draft: EditDraft, source: LoopConfig): LoopConfig {
     askBeforeNext: draft.askBeforeNext,
     resumeAtLimitReset: draft.resumeAtLimitReset,
     handoff: handoffFromDraft(draft, source.handoff),
-    referee: refereeFromChoice(draft.referee, source.referee)
+    referee: refereeFromDraft(draft, source, source.referee),
+    ...(goal && 'adaptive' in goal ? goal : {})
   }
 }
 
@@ -209,6 +282,26 @@ function mergeHandoff(
   )
 }
 
+/** Merged field by field, so saving keeps what another client changed next to it. */
+const MERGED_KEYS: readonly (keyof LoopConfig)[] = ['caps', 'done', 'protectedPaths', 'handoff']
+
+/** Whether saving would undo what another client changed, in a setting that is only sent whole. */
+function replacesNewerSetting(
+  patch: LoopEditPatch,
+  seen: LoopSnapshot,
+  live: LoopSnapshot
+): boolean {
+  return (
+    (patch.name !== undefined && live.name !== seen.name) ||
+    CONFIG_KEYS.some(
+      (key) =>
+        Object.hasOwn(patch, key) &&
+        !MERGED_KEYS.includes(key) &&
+        canonicalJson(live.config[key]) !== canonicalJson(seen.config[key])
+    )
+  )
+}
+
 /** Only what the user changed, laid over the settings in `live`. */
 function editPatch(draft: EditDraft, baseline: LoopSnapshot, live: LoopConfig): LoopEditPatch {
   const next = configFromDraft(draft, baseline.config)
@@ -224,14 +317,18 @@ function editPatch(draft: EditDraft, baseline: LoopSnapshot, live: LoopConfig): 
       live.protectedPaths
     ),
     handoff: mergeHandoff(draft, baseline.config.handoff, live.handoff ?? baseline.config.handoff),
-    referee: refereeFromChoice(draft.referee, live.referee ?? baseline.config.referee)
+    referee: refereeFromDraft(draft, baseline.config, live.referee ?? baseline.config.referee)
   }
   const patch: LoopEditPatch = {}
   const name = draft.name.trim()
   if (name !== baseline.name) {
     patch.name = name
   }
+  const unreadableGoal = hasUnreadableGoal(baseline.config)
   for (const key of CONFIG_KEYS) {
+    if (unreadableGoal && (key === 'adaptive' || key === 'budget' || key === 'done')) {
+      continue
+    }
     if (canonicalJson(next[key]) !== canonicalJson(before[key])) {
       Object.assign(patch, { [key]: overLive[key] ?? null })
     }
@@ -264,14 +361,17 @@ function invalidFields(
 /** Edits every setting of a running or paused loop; the queue items and agent stay as created. */
 export function LoopEditForm({
   loop,
+  target = LOCAL_HOST,
   busy,
   onSave,
   onCancel
 }: {
   loop: LoopSnapshot
+  /** The host that runs the loop; null when no single one can be named. */
+  target?: RuntimeClientTarget | null
   busy: boolean
-  /** `patchOver` lays the user's changes over the settings the loop's host has now. */
-  onSave: (patchOver: (live: LoopConfig) => LoopEditPatch) => void
+  /** `patchOver` lays the user's changes over the loop as its host has it now, or throws. */
+  onSave: (patchOver: (live: LoopSnapshot) => LoopEditPatch) => void
   onCancel: () => void
 }): React.JSX.Element {
   const idPrefix = useId()
@@ -282,18 +382,61 @@ export function LoopEditForm({
   const update = (change: Partial<EditDraft>): void => setDraft((d) => ({ ...d, ...change }))
   const patch = editPatch(draft, baseline, loop.config)
   const errors = invalidFields(draft, baseline, patch)
+  const goalResult = goalFromDraft(draft, baseline.config)
+  const goalErrors = goalResult && 'errors' in goalResult ? goalResult.errors : NO_GOAL_ERRORS
+  const isValid = errors.size === 0 && goalErrors.size === 0
   const unchanged = Object.keys(patch).length === 0
   const showCost = loop.costUsd !== undefined || loop.config.caps.maxCostUsd !== undefined
   const isQueue = baseline.config.promptSource.kind === 'queue'
   const section = { draft, errors, update }
+  const support = adaptiveHostSupport(useLoopHostCapabilities(target))
+  const goal = draft.adaptive
+  const updateGoal = (patch: Partial<AdaptiveDraft>): void =>
+    update({ adaptive: { ...goal, ...patch } })
+  const next = configFromDraft(draft, baseline.config)
+  const wasAdaptive = baseline.config.adaptive !== undefined
+  const unreadableGoal = hasUnreadableGoal(baseline.config)
+  const rubricProblem =
+    next.adaptive && hasRubric(next.adaptive)
+      ? rubricSetupProblem({
+          config: next,
+          workspaceKind: isFolderWorkspace ? 'folder' : 'git',
+          agent: loop.agent,
+          callsAreMetered: support.budget
+        })
+      : null
+  const budgetProblem =
+    next.adaptive && support.budget
+      ? loopBudgetSetupProblem({ config: next, agent: loop.agent }, baseline.config)
+      : null
+  const replacesNewer = isValid && replacesNewerSetting(patch, baseline, loop)
+  const goalChanged = wasAdaptive && isValid && Boolean(patch.adaptive)
+  const canSave =
+    !busy &&
+    isValid &&
+    !unchanged &&
+    rubricProblem === null &&
+    budgetProblem === null &&
+    !(patch.adaptive && support.blockedReason !== null)
 
   return (
     <form
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault()
-        if (errors.size === 0 && !unchanged) {
-          onSave((live) => editPatch(draft, baseline, live))
+        if (canSave) {
+          onSave((live) => {
+            const current = editPatch(draft, baseline, live.config)
+            if (replacesNewerSetting(current, loop, live)) {
+              throw new Error(
+                translate(
+                  'fork.loops.adaptive.edit.changedSince',
+                  'A setting you changed here was just changed elsewhere. Check the loop, then save again.'
+                )
+              )
+            }
+            return current
+          })
         }
       }}
     >
@@ -308,6 +451,23 @@ export function LoopEditForm({
         }
         onChange={(name) => update({ name })}
       />
+      {unreadableGoal ? (
+        <p className="text-xs text-muted-foreground">
+          {translate(
+            'fork.loops.adaptive.edit.unreadable',
+            "This loop's goal uses settings this version of Quirky can't show. Edit this goal in a newer Quirky. Saving here leaves it as it is."
+          )}
+        </p>
+      ) : (
+        <LoopModeField
+          adaptive={goal.enabled}
+          blockedReason={support.blockedReason}
+          isRemovingGoal={wasAdaptive && !goal.enabled}
+          onChange={(enabled) =>
+            updateGoal(enabled ? enableAdaptiveDraft(goal, draft) : { enabled })
+          }
+        />
+      )}
       {isQueue ? (
         <CheckboxField
           id={`${idPrefix}-repeat-queue`}
@@ -322,6 +482,20 @@ export function LoopEditForm({
           errorMessage={translate('fork.loops.rail.edit.errorPrompt', 'Enter a prompt.')}
         />
       )}
+      {goal.enabled ? (
+        <AdaptiveGoalSection
+          draft={goal}
+          errors={goalErrors}
+          update={updateGoal}
+          idPrefix={idPrefix}
+          isQueue={isQueue}
+          adaptive={next.adaptive ?? null}
+          caps={next.caps}
+          hostJudgesRubrics={support.rubric}
+          rubricProblem={rubricProblem && rubricSetupProblemText(rubricProblem)}
+          budgetProblem={budgetProblem && budgetSetupProblemText(budgetProblem)}
+        />
+      ) : null}
       <SelectField
         label={translate('fork.loops.rail.edit.pacing', 'Pacing')}
         value={draft.pacingKind}
@@ -351,16 +525,56 @@ export function LoopEditForm({
             idPrefix={idPrefix}
             showCost={showCost}
             showCheckpointCommits={!isFolderWorkspace}
+            showDoneSignals={!goal.enabled && !unreadableGoal}
           />
-          {loop.config.adaptive ? (
+          {goal.enabled ? (
+            <AdaptiveAdvancedFields
+              draft={goal}
+              errors={goalErrors}
+              update={updateGoal}
+              idPrefix={idPrefix}
+              hostHasBudget={support.budget}
+              showCost={showCost}
+            />
+          ) : null}
+          {hasGoal(draft, baseline.config) ? (
             <div className="pt-4">
               <LoopRefereeField value={draft.referee} onChange={(referee) => update({ referee })} />
             </div>
           ) : null}
         </CollapsibleContent>
       </Collapsible>
+      {goal.enabled || wasAdaptive ? (
+        <div className="space-y-1 text-xs text-muted-foreground">
+          <p>{translate('fork.loops.adaptive.edit.applies', 'Applies from the next iteration.')}</p>
+          {goalChanged ? (
+            <p>
+              {translate(
+                'fork.loops.adaptive.edit.goalChanged',
+                'Earlier results stay in the history. Quirky needs new evidence for the new goal.'
+              )}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+      {replacesNewer ? (
+        <p role="status" className="text-xs text-status-warning-foreground">
+          {translate(
+            'fork.loops.adaptive.edit.replacesNewer',
+            'A setting you changed here was also changed elsewhere. Saving replaces that change.'
+          )}
+        </p>
+      ) : null}
+      {loop.ownerDecisions?.pending ? (
+        <p className="text-xs text-status-warning-foreground">
+          {translate(
+            'fork.loops.adaptive.edit.replacesDecision',
+            'Saving replaces the pending decision.'
+          )}
+        </p>
+      ) : null}
       <div className="flex gap-2">
-        <Button type="submit" size="sm" disabled={busy || unchanged || errors.size > 0}>
+        <Button type="submit" size="sm" disabled={!canSave}>
           {translate('fork.loops.rail.edit.save', 'Save')}
         </Button>
         <Button type="button" variant="ghost" size="sm" onClick={onCancel}>

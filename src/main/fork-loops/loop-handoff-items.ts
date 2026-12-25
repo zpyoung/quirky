@@ -184,6 +184,9 @@ export function loopInstructionItems(
       'instruction',
       'Iteration',
       iterationHeader(ctx.n, loop.config.caps.maxIterations ?? null)
+    ),
+    ...(ctx.replyRequests ?? []).map((text, index) =>
+      textItem(`reply-${index}`, 'instruction', 'Reply', text)
     )
   ]
 }

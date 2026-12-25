@@ -59,7 +59,10 @@
         "runEveryIteration": "イテレーションごと",
         "runOnClaim": "Agent が完了を宣言したとき",
         "maxActiveMinutes": "最大稼働時間(分)",
-        "errorPrompt": "ループを開始するにはプロンプトを入力してください。"
+        "errorPrompt": "ループを開始するにはプロンプトを入力してください。",
+        "editName": "名前を編集",
+        "sessionFreshShort": "新規",
+        "sessionContinueShort": "継続"
       },
       "rail": {
         "action": {
@@ -314,6 +317,7 @@
           "lowConfidence": "根拠が十分ではありません",
           "coolingDown": "方針を変えたばかりです",
           "overtaken": "その間にループが停止、一時停止、または変更されました",
+          "freshStartsUsed": "新規やり直しの上限に達しました",
           "unusable": "助言を使えませんでした（{{code}}）"
         },
         "outcome": {
@@ -322,6 +326,528 @@
           "none": "次のイテレーション: 改善なし",
           "worse": "次のイテレーション: 悪化",
           "unknown": "次のイテレーション: 未測定"
+        }
+      },
+      "host": {
+        "lost": "Quirky はこのホストに接続できません。再接続すると操作できるようになります。",
+        "unconfirmed": "このホストがループの現在の状態を確認するのを待っています。応答があると操作できるようになります。",
+        "tooOld": "このホストの Quirky のバージョンはこの操作に対応していません。ホストの Quirky を更新してください。",
+        "ambiguous": "複数のホストにこのワークスペースがあるため、どのホストがループを実行しているか判別できません。使いたいホストからワークスペースを開いてください。",
+        "sshUnsupported": "SSH ホストで Quirky が実行されていないため、このワークスペースではループを実行できません。",
+        "changed": "Quirky が送信する前にこのホストが変わりました。ループを確認してから、もう一度お試しください。",
+        "noAnswer": "ホストが応答する前に Quirky との接続が失われました。再送信は行いません。",
+        "lastUpdated": "最終更新: {{time}}。情報が古い可能性があります。",
+        "outOfDate": "最新ではありません"
+      },
+      "adaptive": {
+        "status": {
+          "resultUnknown": "結果不明",
+          "working": "作業中",
+          "checking": "結果を確認中",
+          "waiting": "待機中",
+          "healthy": "正常、待機中",
+          "decision": "判断が必要です",
+          "blocked": "ブロック中",
+          "paused": "一時停止中",
+          "verified": "完了を検証済み",
+          "stopped": "停止"
+        },
+        "pauseDetail": {
+          "usageUnmeasured": "計測できなかった使用量があります。計上する量を入力してから再開してください。",
+          "boundUnavailable": "次のステップがどれだけ使う可能性があるか、Quirky には判断できません。",
+          "finalCheckReserve": "残りは最終チェックのために確保されています。",
+          "lowValueRetries": "直近の再試行は、結果を改善しないまま予算を使いました。",
+          "title": "一時停止した理由",
+          "turnStoppedAtLimit": "Agent が中断に応じなかったため、時間上限で Quirky がターミナルを閉じました。",
+          "turnDidNotStop": "時間上限になっても Agent が作業中で、停止したことを Quirky が確認できませんでした。再開する前にターミナルを確認してください。"
+        },
+        "edit": {
+          "unreadable": "このループの目標には、このバージョンの Quirky では表示できない設定があります。新しいバージョンの Quirky で編集してください。ここで保存しても目標はそのまま残ります。",
+          "applies": "次のイテレーションから適用されます。",
+          "goalChanged": "これまでの結果は履歴に残ります。新しい目標には新しい根拠が必要です。",
+          "replacesDecision": "保存すると、保留中の判断が置き換わります。",
+          "changedSince": "ここで変更した設定が別の場所で変更されました。ループを確認してから、もう一度保存してください。",
+          "replacesNewer": "ここで変更した設定は、別の場所でも変更されています。保存するとその変更が置き換わります。"
+        },
+        "goal": {
+          "title": "目標",
+          "scope": "目標の対象",
+          "scopeItem": "キューの各項目",
+          "scopeLoop": "ループ全体",
+          "constraints": "制約",
+          "constraintsHint": "併せて満たす必要がある条件です。1 行に 1 つのコマンド。1 つでも破った結果は採用されません。",
+          "checksUnused": "必須チェックは「完了」の目標で使うもので、この目標では使われません。",
+          "complete": "完了",
+          "completeHint": "必須チェックがすべて成功したら停止します。",
+          "improve": "改善",
+          "improveHint": "数値を一方向に動かします。",
+          "maintain": "維持",
+          "maintainHint": "定期的に確認し、ずれが出たときだけ作業します。"
+        },
+        "panel": {
+          "decision": "判断が必要です: {{title}}"
+        },
+        "error": {
+          "goal": "設定が矛盾しています。目標値とチェックの組み合わせを確認してください。",
+          "checks": "必須チェック、条件、ルーブリックのいずれかを追加してください。",
+          "number": "数値を入力してください。",
+          "command": "コマンドを入力してください。",
+          "unit": "40 文字以内で単位を入力してください。",
+          "aboveZero": "0 より大きい数値を入力してください。",
+          "healthy": "下限、上限、またはその両方を入力してください。",
+          "confirmReadings": "1〜10 の整数を入力してください。",
+          "recoverySamples": "1〜100 の整数を入力してください。"
+        },
+        "mode": {
+          "label": "モード",
+          "standard": "標準",
+          "adaptive": "アダプティブ",
+          "adaptiveHint": "目標を追跡し、イテレーションごとに目標に照らして測定します。",
+          "standardHint": "完了チェックが成功するか上限に達するまで、プロンプトを繰り返します。",
+          "removesGoal": "目標とその制約に加えて、ループの予算設定、チェックポイントへの復元、進み具合についての助言も削除されます。イテレーション、時間、コストの上限は残ります。",
+          "hostTooOld": "このホストの Quirky のバージョンはアダプティブループに対応していません。ホストの Quirky を更新するか、「標準」を使ってください。"
+        },
+        "budget": {
+          "limit": {
+            "iterations": "イテレーション",
+            "time": "時間",
+            "cost": "コスト",
+            "resets": "新規やり直し",
+            "concurrency": "同時作業数"
+          },
+          "when": {
+            "before": "開始前に毎回確認",
+            "between": "イテレーションの合間に確認するため、1 回分は超えることがあります",
+            "during": "実行中の作業を停止"
+          },
+          "kind": {
+            "worker": "Agent の作業",
+            "judge": "結果の判定",
+            "check": "チェックの実行",
+            "retry": "再試行",
+            "reset": "新規やり直し",
+            "other": "その他の作業"
+          },
+          "operation": "{{kind}}、イテレーション {{n}}",
+          "leftUnknown": "残りは不明",
+          "leftAtMost": "残り最大 {{amount}}",
+          "left": "残り {{amount}}",
+          "held": "{{amount}} を作業用に確保中",
+          "assumedCost": "計上するコスト(USD)",
+          "costPlaceholder": "USD",
+          "assumedMinutes": "計上する時間(分)",
+          "minutesPlaceholder": "分",
+          "accept": "計上する",
+          "quality": {
+            "unavailable": "未計測",
+            "estimated": "約 {{amount}}",
+            "partial": "{{amount}} 以上"
+          },
+          "by": {
+            "cli": "コマンドライン",
+            "desktop": "このアプリ",
+            "paired": "ペアリング済みデバイス",
+            "avatar": "Avatar",
+            "host": "ホスト",
+            "unknown": "不明"
+          },
+          "noOperations": "まだ何も使われていません。",
+          "omitted": "古い項目 {{count}} 件は表示されていません",
+          "changes": "上限の変更",
+          "refused": "拒否: {{detail}}（{{by}}）",
+          "granted": "{{detail}}（{{by}}）",
+          "title": "予算",
+          "waiting": "待機時間（計上なし）",
+          "assumed": "手入力（計測値ではありません）",
+          "partialTime": "計測できなかった稼働時間があります。",
+          "unmeasured": "Quirky はこの作業を計測できませんでした。上限のあるループは、計上する量が入力されるまで待機します。",
+          "history": "使用履歴",
+          "unknownCost": "不明。計測できなかった使用量があります。",
+          "atLeast": "{{amount}} 以上。計測できなかった使用量があります。",
+          "problem": {
+            "codexEvaluatorCost": "コスト上限のある Codex のループでは評価を使えません。評価のコストを制限できないためです",
+            "requiredCost": "コスト上限を必須にすることはできません。Agent のターンを金額で止める手段がないためです。ターンの合間に確認されるコスト上限だけを使ってください",
+            "requiredTimeNeedsLimit": "時間制限を必須にするには、稼働時間の上限が必要です",
+            "costReserveTooLarge": "最終チェック用に確保するコストは、コスト上限より小さくしてください。そうでないと作業を開始できません",
+            "timeReserveTooLarge": "最終チェック用に確保する時間は、時間上限より小さくしてください。そうでないと作業を開始できません",
+            "timeReserveBelowChecks": "時間制限を必須にする場合、最終チェック用に確保する時間は、すべてのチェックのタイムアウトの合計以上にしてください"
+          }
+        },
+        "measure": {
+          "confirmed": "確認済み",
+          "notConfirmed": "未確認",
+          "none": "測定値なし",
+          "target": "目標値 {{target}} {{unit}}",
+          "healthy": "正常範囲は {{bounds}}",
+          "higher": "高いほど良い",
+          "lower": "低いほど良い",
+          "baseline": "開始時",
+          "now": "現在",
+          "best": "最良"
+        },
+        "summary": {
+          "constraint": "制約",
+          "optional": "任意",
+          "queueItem": "キューの項目: {{item}}",
+          "noEvidence": "この目標の根拠はまだありません。",
+          "progress": "前回の結果から: {{change}}",
+          "next": "次の動作"
+        },
+        "judgment": {
+          "pass": "成功",
+          "fail": "失敗",
+          "unknown": "判定できませんでした",
+          "calls_one": "モデル呼び出し 1 回",
+          "calls_other": "モデル呼び出し {{count}} 回",
+          "costUnknown": "コスト未計測",
+          "costAtLeast": "{{amount}} 以上",
+          "preference": "優先項目",
+          "disagreement": "繰り返した呼び出しの判定が一致しませんでした。",
+          "title": "ルーブリックによる判定",
+          "by": "{{assessor}} が判定、ルーブリックのバージョン {{revision}}",
+          "reason": {
+            "mandatoryFailed": "{{name}} は基準を満たしませんでした。",
+            "mandatoryUnknown": "{{name}} は判定できませんでした。",
+            "constraintFailed": "制約 {{name}} を満たしませんでした。",
+            "constraintUnknown": "制約 {{name}} は計測されませんでした。",
+            "scoredBelowMinimum": "結果に含める基準のうち、合格した数が足りません。",
+            "scoredMinimumUnknown": "結果に含める基準のうち、判定できた数が足りません。",
+            "other": "ルーブリックを使用できませんでした。"
+          },
+          "artifact": {
+            "text": "ファイル",
+            "diff": "変更されたファイル",
+            "testReport": "チェックの出力",
+            "screenshot": "スクリーンショット"
+          },
+          "score": "スコア {{score}}",
+          "read": "根拠: {{artifacts}}",
+          "missing": "不足: {{artifacts}}"
+        },
+        "trend": {
+          "first": "最初の測定値",
+          "inBounds": "正常",
+          "outOfBounds": "範囲外",
+          "title": "測定値"
+        },
+        "bounds": {
+          "atMost": "{{max}} {{unit}} 以下",
+          "atLeast": "{{min}} {{unit}} 以上",
+          "between": "{{min}}〜{{max}} {{unit}}"
+        },
+        "evidence": {
+          "notRecorded": "記録なし",
+          "action": {
+            "observing": "結果をもう一度測定しました",
+            "iterating": "次のイテレーションを開始しました",
+            "waiting": "待機しました",
+            "itemSucceeded": "キューの項目を承認しました",
+            "succeeded": "ループを完了しました",
+            "capped": "上限で一時停止しました",
+            "bestEffort": "これまでの最良の結果で一時停止しました",
+            "paused": "一時停止しました",
+            "stopped": "停止しました"
+          },
+          "title": "根拠",
+          "measured": "測定した内容",
+          "recommended": "推奨された内容",
+          "did": "Quirky が行ったこと",
+          "why": "理由",
+          "earlierCheck": "以前の目標のチェック"
+        },
+        "complete": {
+          "checks": "必須チェック",
+          "checksHint": "1 行に 1 つのコマンド。すべて終了コード 0 で終わる必要があります。",
+          "checksOnClaim": "Agent が完了を宣言したときだけチェックを実行する",
+          "claimHint": "Agent が完了を宣言するとチェックが始まります。宣言だけでループは完了しません。",
+          "condition": "必須条件(任意)",
+          "conditionHint": "別の Agent が、イテレーションごとにこの条件が満たされているか判定します。"
+        },
+        "rubric": {
+          "title": "ルーブリック",
+          "hostTooOld": "このホストの Quirky のバージョンはルーブリックで判定できません。ホストの Quirky を更新してください。",
+          "problem": {
+            "assessorAgent": "Codex のループではまだルーブリックを使えません。判定役をツールなしで実行できないためです。",
+            "costCapUnmetered": "このホストは、ルーブリック自体のコストをループのコスト上限に計上できません。",
+            "folderDiff": "フォルダーのワークスペースには、ルーブリックが読み取る差分がありません。",
+            "folderProtectedPaths": "フォルダーのワークスペースでは保護するパスを確認できないため、ルーブリックと併用できません。",
+            "pairwiseNeedsSnapshots": "2 つのバージョンを比較できるのは、以前のバージョンが残る Git ワークスペースで「改善」を目標にした場合だけです。",
+            "screenshots": "このホストの判定役はまだスクリーンショットを読み取れません。"
+          },
+          "role": {
+            "mandatory": "合格必須",
+            "scored": "結果に含める",
+            "preference": "優先項目のみ"
+          },
+          "source": {
+            "diff": "変更内容",
+            "text": "ファイル",
+            "testReport": "チェックの出力"
+          },
+          "criterion": "基準 {{n}}",
+          "remove": "基準 {{n}} を削除",
+          "name": "判定する内容",
+          "passes": "合格の状態",
+          "fails": "不合格の状態",
+          "weight": "重み",
+          "evidence": "判定の材料",
+          "path": "ワークスペース内のファイルパス",
+          "hint": "別のモデルがこれらの基準で結果を判定します。Agent が自分の作業について述べた内容は渡されません。",
+          "stored": "このルーブリックには、このフォームで表示できない設定があります。quirky loop edit --rubric-file で変更してください。",
+          "removeStored": "ルーブリックを削除",
+          "add": "基準を追加",
+          "incomplete": "すべての基準を入力し、少なくとも 1 つは結果に含めてください。",
+          "compareTitle": "バージョンを比較(任意)",
+          "compareHint": "数値の変化が十分でないとき、別のモデルがこれらの基準で、結果をこれまでの最良のバージョンと比較します。どちらが新しいかは伝えません。",
+          "needsConstraint": "チェックの出力を判定するには、制約を追加してください。",
+          "needsCheck": "チェックの出力を判定するには、必須チェックまたは制約を追加してください。"
+        },
+        "progress": {
+          "progress": "改善",
+          "noMaterialChange": "実質的な変化なし",
+          "regression": "悪化",
+          "unknown": "不明"
+        },
+        "attempts": {
+          "costUnknown": "コスト未計測",
+          "finding": {
+            "stagnation": "直近の試行では結果が動いていません。",
+            "alternation": "試行が同じ状態の間を行き来しています。",
+            "diminishingReturns": "改善幅が回を追うごとに小さくなっています。",
+            "regression": "結果が以前より悪くなっています。",
+            "fixation": "Agent が同じ方法を試し続けています。",
+            "objectiveDrift": "最近の作業は目標から外れています。"
+          },
+          "confidence": {
+            "high": "確度: 高",
+            "medium": "確度: 中",
+            "low": "確度: 低"
+          },
+          "claimed": "Agent の報告: {{approach}}",
+          "advice": "Quirky からの助言です。ループは変更されません。",
+          "empty": "記録された試行はまだありません",
+          "omitted": "古い試行 {{count}} 件は表示されていません",
+          "title": "試行",
+          "timeUnknown": "時間未計測",
+          "action": {
+            "none": "まだありません",
+            "retried": "クラッシュ後に再試行しました",
+            "paused": "一時停止しました。{{reason}}"
+          },
+          "evidence": {
+            "output": "Agent の出力",
+            "check": "チェックの結果",
+            "evaluator": "モデルの判定",
+            "tree": "当時のファイル",
+            "checkpoint": "チェックポイントのコミット"
+          },
+          "verified": "Quirky の測定: {{result}}",
+          "then": "その後: {{action}}",
+          "kept": "保存済み: {{evidence}}",
+          "openLabel": "イテレーション {{n}} の根拠を表示",
+          "open": "根拠を表示"
+        },
+        "metric": {
+          "command": "数値を出力するコマンド",
+          "commandHint": "ワークスペースで実行されます。Quirky は最後の行の数値を読み取ります。",
+          "unit": "単位",
+          "unitPlaceholder": "ms"
+        },
+        "improve": {
+          "better": "良いとみなす方向",
+          "lower": "低いほう",
+          "higher": "高いほう",
+          "minimumChange": "変化とみなす最小の差",
+          "target": "目標値(任意)",
+          "noTarget": "目標値がない場合、上限に達するか停止するまでループは続きます。"
+        },
+        "maintain": {
+          "healthyMin": "正常範囲の下限",
+          "healthyMax": "正常範囲の上限",
+          "sampleEvery": "確認間隔(分)"
+        },
+        "unavailable": {
+          "hostChecking": "このホストの対応状況を確認しています。",
+          "hostLost": "Quirky はこのホストに接続できません。再接続すると操作できるようになります。",
+          "loopEnded": "このループは終了しました。",
+          "notPaused": "ループはすでに実行中です。",
+          "alreadyPaused": "ループはすでに一時停止中です。",
+          "decisionRunning": "承認された変更を適用しています。",
+          "decisionRequired": "先に保留中の判断に回答してください。",
+          "hostTooOld": "このホストの Quirky のバージョンはこの操作に対応していません。ホストの Quirky を更新してください。",
+          "snapshotMissing": "このチェックポイントで保存したファイルは、もう利用できません。",
+          "folderNoRecovery": "このフォルダーのワークスペースには、復元できるファイル履歴がありません。",
+          "recoveryUnsupported": "このホストはループに対してこの変更を行えません。"
+        },
+        "bestEffort": {
+          "targetNotMet": "ベストエフォート、目標値は未達",
+          "resultUnknown": "ベストエフォート、結果不明",
+          "noTarget": "ベストエフォート"
+        },
+        "check": {
+          "pass": "成功",
+          "fail": "失敗",
+          "unknown": "未計測",
+          "unclaimed": "Agent の完了宣言を待っています"
+        },
+        "next": {
+          "reconnectAgent": "Agent のホストが応答すると、ループが続きます。",
+          "answerDecision": "保留中の判断に回答してください。",
+          "applyingDecision": "承認された変更を Quirky が適用しています。",
+          "raiseLimit": "続けるには上限を上げてください。または、ループを停止してください。",
+          "answerAgent": "Agent の質問に回答してください。",
+          "reviewPaths": "保護されたファイルを確認してから再開してください。",
+          "fixAgent": "Agent を実行できない原因を確認してから再開してください。",
+          "fixMeasurement": "Quirky が実行できなかったチェックを修正してから再開してください。",
+          "keepFiles": "再開すると現在のファイルを保持します。",
+          "resume": "準備ができたら再開してください。",
+          "measure": "Quirky が結果を測定しています。",
+          "finishIteration": "Agent が終わると、Quirky が結果を測定します。",
+          "sample": "Quirky が次の測定を行います。",
+          "nextIteration": "次のイテレーションが始まります。",
+          "none": "ありません。このループは終了しました。",
+          "checkChange": "承認された変更が完了したか、Quirky には確認できません。再開する前にファイルを確認してください。",
+          "acceptUsage": "計測できなかった使用量について計上する量を入力してから再開してください。"
+        },
+        "unknownGoal": "このループには、このバージョンの Quirky では表示できない設定があります。Quirky を更新してください。",
+        "preview": {
+          "runs": "{{command}} を実行",
+          "judges": "別の Agent が判定: {{condition}}",
+          "onClaim": "Agent が完了を宣言したとき",
+          "everyIteration": "イテレーションごと",
+          "required": "{{what}}（{{when}}）。合格必須。",
+          "optional": "{{what}}（{{when}}）。任意。",
+          "healthy": "正常範囲は {{bounds}} です。範囲を外れたときだけ Agent が作業します。",
+          "measures": "イテレーションごとに {{command}} を実行します。",
+          "higher": "{{unit}} は高いほど良いとみなします。",
+          "lower": "{{unit}} は低いほど良いとみなします。",
+          "minimumChange": "{{change}} {{unit}} 未満の変化は数えません。",
+          "target": "{{target}} {{unit}} に達すると完了します。",
+          "cost": "報告されたコスト ${{amount}}",
+          "noLimit": "上限はありません。目標を達成するか停止するまでループは続きます。",
+          "limits": "次の上限で一時停止します: {{limits}}。",
+          "title": "Quirky が測定する内容",
+          "eachItem": "キューの各項目は、次の項目を始める前に目標の達成を示す必要があります。",
+          "constraint": "併せて満たす条件: {{command}}",
+          "boundedConstraint": "併せて満たす条件: {{command}} が {{bounds}} を保つ",
+          "incomplete": "目標を入力すると、測定する内容が表示されます。",
+          "rubric_one": "別のモデルがルーブリックの基準 1 件を判定",
+          "rubric_other": "別のモデルがルーブリックの基準 {{count}} 件を判定",
+          "confirm_one": "1 回の測定で変化を認めます。",
+          "confirm_other": "{{count}} 回の測定が一致すると変化を認めます。",
+          "samples_one": "1 分ごとに {{command}} を実行します。",
+          "samples_other": "{{minutes}} 分ごとに {{command}} を実行します。",
+          "compares": "その数値の変化が十分でないとき、別のモデルが結果をこれまでの最良のバージョンと比較します。",
+          "iterations_one": "1 回のイテレーション",
+          "iterations_other": "{{count}} 回のイテレーション",
+          "minutes_one": "稼働時間 1 分",
+          "minutes_other": "稼働時間 {{count}} 分"
+        },
+        "read": {
+          "failed": "ホストから読み込めませんでした。",
+          "loading": "読み込み中…"
+        },
+        "decision": {
+          "restores_one": "1 件のファイルを復元します",
+          "restores_other": "{{count}} 件のファイルを復元します",
+          "removes_one": "1 件のファイルを削除します",
+          "removes_other": "{{count}} 件のファイルを削除します",
+          "moreFiles": "ほか {{count}} 件は表示されていません",
+          "file": {
+            "restore": "復元",
+            "remove": "削除",
+            "keep": "保持"
+          },
+          "hideFiles": "ファイルを非表示",
+          "showFiles": "ファイルを表示",
+          "keeps": "保持: {{items}}",
+          "cannotUndo": "元に戻せません: {{items}}",
+          "keepWork": "現在の作業を保持",
+          "keepSession": "このセッションを保持",
+          "restore": "ファイルを復元",
+          "startFresh": "新しく始める",
+          "afterKeepWork": "現在の作業を保持すると、再開するまでループは一時停止したままです。",
+          "afterKeepSession": "このセッションを保持すると、再開するまでループは一時停止したままです。",
+          "keptWork": "現在の作業を保持しました。準備ができたら再開してください。",
+          "keptSession": "このセッションを保持しました。準備ができたら再開してください。",
+          "restored": "ファイルを復元しました。",
+          "startedFresh": "新しいセッションを開始しました。",
+          "failed": "承認された変更は完了しませんでした。再開する前にファイルを確認してください。",
+          "superseded": "ループが変更されたため、保留中の判断は取り下げられました。"
+        },
+        "advanced": {
+          "finalCheck": "最終チェック用に確保",
+          "field": "JSON フィールド(任意)",
+          "fieldHint": "コマンドが JSON を出力する場合は、数値へのドット区切りのパス。例: latency.p95",
+          "confirmReadings": "一致が必要な測定回数",
+          "confirmReadingsHint": "Quirky が変化を認めるまでの回数です。空欄の場合は 2 回です。",
+          "recoverySamples": "修復を終えるまでの正常な測定回数",
+          "finalCheckHint": "設定した上限から確保し、最後の作業も測定できるようにします。",
+          "finalMinutes": "分",
+          "finalCost": "コスト(USD)",
+          "budgetHostTooOld": "このホストの Quirky のバージョンは、上限の一部を確保できません。ホストの Quirky を更新してください。",
+          "exploration": "探索レベル",
+          "explorationReason": "まだ利用できません。各イテレーションは現在の作業を引き継ぎ、一度に 1 つの方法を試します。",
+          "agentPool": "Agent プール",
+          "agentPoolReason": "まだ利用できません。ループは常に選択した Agent を使います。",
+          "recovery": "以前の結果に戻る",
+          "recoveryReason": "まだ利用できません。ここでループに対して有効にすることはできません。"
+        },
+        "suggest": {
+          "setting": {
+            "goal": "目標",
+            "constraints": "制約",
+            "iterations": "最大イテレーション数",
+            "minutes": "最大稼働時間",
+            "cost": "最大コスト",
+            "target": "目標値"
+          },
+          "title": "提案された設定",
+          "commandRuns": "このコマンドはワークスペースで実行されます。",
+          "missing": "提案なし: {{settings}}",
+          "use": "この設定を使う",
+          "dismiss": "閉じる",
+          "ask": "プロンプトから提案",
+          "askHint": "短いモデル呼び出しを 1 回使います。選択するまで何も適用されません。",
+          "failed": "設定を提案できませんでした。下の欄に入力してください。",
+          "applied": "空欄を入力しました。開始する前に確認してください。",
+          "appliedKept": "空欄を入力しました。設定済みの項目はそのままです: {{settings}}。"
+        },
+        "comparison": {
+          "newerFailed": "このバージョンはルーブリックを満たしませんでした。",
+          "newerUnknown": "このバージョンはルーブリックで判定できませんでした。",
+          "earlierFailed": "以前のバージョンはルーブリックを満たしませんでした。",
+          "earlierUnknown": "以前のバージョンはルーブリックで判定できませんでした。",
+          "prefersNewer": "このバージョン",
+          "prefersEarlier": "以前のバージョン",
+          "prefersNeither": "差なし",
+          "orderDecided": "順序によって回答が変わりました",
+          "newerFirst": "このバージョンを先に示した場合: {{reason}}",
+          "olderFirst": "以前のバージョンを先に示した場合: {{reason}}",
+          "with": "イテレーション {{n}} との比較",
+          "withStart": "ループ開始時との比較",
+          "check": "これまでの最良のバージョンとの比較",
+          "newer": "以前のバージョンより良い",
+          "earlier": "以前のバージョンのほうが良い",
+          "tie": "どちらのバージョンも優劣なし",
+          "mixed": "それぞれに良い部分がある",
+          "inconclusive": "バージョン間に明確な優劣なし"
+        },
+        "result": {
+          "met": "目標を達成",
+          "notYet": "未達成",
+          "unknown": "結果不明"
+        },
+        "recommendation": {
+          "noRoom": "もう一度試行する予算が残っていません。",
+          "finalChecksOnly": "最終チェック用に確保した分しか残っていません。",
+          "tooFew": "判断するには試行の数がまだ足りません。",
+          "progress": "直近に測定した試行で、検証済みの進捗がありました。",
+          "unmeasured": "直近の試行は測定されていないため、効果が低いとは言えません。",
+          "lowValue": "直近に測定した試行は同じ方法を使い、改善がありませんでした。",
+          "notLowValue": "この作業の効果が低いことを示すものはまだありません。",
+          "start": "次の試行を始めてください。",
+          "hold": "次の試行を始めないでください。"
         }
       }
     }

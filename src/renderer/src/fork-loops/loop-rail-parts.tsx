@@ -1,4 +1,4 @@
-import { Check, Minus, X } from 'lucide-react'
+import { Check, CircleHelp, Minus, X, type LucideIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
 import { translate } from '@/i18n/i18n'
@@ -10,7 +10,19 @@ import type {
   LoopState,
   PauseReason
 } from '../../../shared/fork-loops/loop-types'
-import { formatLoopDuration } from './LoopIterationDetail'
+import {
+  adaptiveLoopView,
+  costIsPartial,
+  hasUnknownGoal
+} from '../../../shared/fork-loops/adaptive-loop-view'
+import { shownPauseDetail } from '../../../shared/fork-loops/adaptive-iteration-detail'
+import type { AdaptiveIterationResult } from '../../../shared/fork-loops/adaptive-iteration-result'
+import { adaptivePauseDetailCode } from '../../../shared/fork-loops/adaptive-loop-text'
+import { formatDollars } from '../../../shared/fork-loops/loop-dollars'
+import type { AdaptiveLoopStatus } from '../../../shared/fork-loops/adaptive-loop-status'
+import { adaptiveStatusLabel, iterationResultLabel } from './adaptive/adaptive-status-labels'
+import { partialCostText } from './adaptive/loop-money-text'
+import { formatLoopDuration } from './loop-duration-text'
 
 export const PILL_BASE =
   'inline-flex w-fit shrink-0 items-center rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap'
@@ -22,6 +34,22 @@ export const PILL_TONE: Record<LoopState, string> = {
     'border-status-warning-border bg-status-warning-background text-status-warning-foreground',
   completed: 'border-status-success-border bg-status-success-background text-status-success',
   stopped: 'border-border bg-muted text-muted-foreground'
+}
+
+const INFO_TONE = 'border-status-info-border bg-status-info-background text-status-info'
+// only a verified goal gets the success tone
+const ADAPTIVE_TONE: Record<AdaptiveLoopStatus, string> = {
+  working: INFO_TONE,
+  checking: INFO_TONE,
+  waiting: INFO_TONE,
+  healthy: INFO_TONE,
+  decision: PILL_TONE.paused,
+  blocked: PILL_TONE.paused,
+  paused: PILL_TONE.paused,
+  'best-effort': PILL_TONE.paused,
+  'result-unknown': PILL_TONE.paused,
+  verified: PILL_TONE.completed,
+  stopped: PILL_TONE.stopped
 }
 
 export const SECTION_HEADING =
@@ -43,10 +71,23 @@ export function stateLabel(state: LoopState): string {
 }
 
 /** Pill text and tone; an unreachable host outranks the stored state because nothing is advancing. */
-export function loopPill(loop: LoopSnapshot): { label: string; tone: string } {
+export function loopPill(
+  loop: LoopSnapshot,
+  now: number = Date.now()
+): { label: string; tone: string } {
   if (loop.unverifiableSince !== undefined) {
     return {
       label: translate('fork.loops.rail.state.unverifiable', 'Unverifiable'),
+      tone: PILL_TONE.paused
+    }
+  }
+  const view = adaptiveLoopView(loop, now)
+  if (view) {
+    return { label: adaptiveStatusLabel(view), tone: ADAPTIVE_TONE[view.status] }
+  }
+  if (loop.state === 'completed' && hasUnknownGoal(loop)) {
+    return {
+      label: translate('fork.loops.adaptive.status.resultUnknown', 'Result unknown'),
       tone: PILL_TONE.paused
     }
   }
@@ -94,7 +135,7 @@ export function phaseLabel(phase: IterationPhase): string {
   }
 }
 
-function pauseReasonLabel(reason: PauseReason): string {
+export function pauseReasonLabel(reason: PauseReason): string {
   switch (reason) {
     case 'user':
       return translate('fork.loops.rail.pause.user', 'Paused by you')
@@ -173,8 +214,9 @@ function iterationHeadline(loop: LoopSnapshot): string {
       })
 }
 
-function formatUsd(value: number): string {
-  return `$${value.toFixed(2)}`
+/** A Standard loop's cost keeps the two decimals it always had. */
+export function loopCostText(value: number, adaptive: boolean): string {
+  return adaptive ? formatDollars(value) : `$${value.toFixed(2)}`
 }
 
 function percentOf(value: number, cap: number): number {
@@ -209,10 +251,22 @@ function CostMeter({
   ofCap: (spent: string, cap: string) => string
 }): React.JSX.Element | null {
   const { maxCostUsd } = loop.config.caps
+  const costText = (value: number): string =>
+    loopCostText(value, loop.config.adaptive !== undefined)
   const label = translate('fork.loops.rail.meter.cost', 'Cost')
+  if (costIsPartial(loop)) {
+    const spent = loop.budget?.costMicros.spent ?? null
+    return (
+      <Meter
+        label={label}
+        text={partialCostText(spent === null ? null : spent / 1_000_000)}
+        percent={null}
+      />
+    )
+  }
   if (maxCostUsd === undefined) {
     return loop.costUsd === undefined ? null : (
-      <Meter label={label} text={formatUsd(loop.costUsd)} percent={null} />
+      <Meter label={label} text={costText(loop.costUsd)} percent={null} />
     )
   }
   if (loop.pauseReason === 'cap-cost' && loop.pauseDetail === 'usage-unavailable') {
@@ -225,12 +279,12 @@ function CostMeter({
     )
   }
   if (loop.costUsd === undefined) {
-    return <Meter label={label} text={ofCap('—', formatUsd(maxCostUsd))} percent={null} />
+    return <Meter label={label} text={ofCap('—', costText(maxCostUsd))} percent={null} />
   }
   return (
     <Meter
       label={label}
-      text={ofCap(formatUsd(loop.costUsd), formatUsd(maxCostUsd))}
+      text={ofCap(costText(loop.costUsd), costText(maxCostUsd))}
       percent={percentOf(loop.costUsd, maxCostUsd)}
     />
   )
@@ -285,22 +339,46 @@ function CheckBadge({ checkPass }: { checkPass: boolean | null }): React.JSX.Ele
   )
 }
 
+const RESULT_GLYPH: Record<
+  AdaptiveIterationResult['kind'],
+  { icon: LucideIcon; tone: string } | null
+> = {
+  met: { icon: Check, tone: 'text-status-success' },
+  'not-yet': { icon: X, tone: 'text-destructive' },
+  reading: null,
+  unknown: { icon: CircleHelp, tone: 'text-muted-foreground' }
+}
+
+function ResultBadge({ result }: { result: AdaptiveIterationResult }): React.JSX.Element {
+  const glyph = RESULT_GLYPH[result.kind]
+  return (
+    <Badge variant="outline" className="min-w-0">
+      {glyph ? <glyph.icon className={glyph.tone} aria-hidden /> : null}
+      <span className="truncate">{iterationResultLabel(result)}</span>
+    </Badge>
+  )
+}
+
 export function IterationRow({
   iteration,
+  result,
   onOpen
 }: {
   iteration: IterationSummary
+  /** What an adaptive loop's iteration did for its goal, shown in place of the done check. */
+  result?: AdaptiveIterationResult
   onOpen: () => void
 }): React.JSX.Element {
+  const title = translate('fork.loops.rail.detail.title', 'Iteration {{n}}', { n: iteration.n })
   return (
     <button
       type="button"
       onClick={onOpen}
-      aria-label={translate('fork.loops.rail.detail.title', 'Iteration {{n}}', { n: iteration.n })}
+      aria-label={result ? `${title} · ${iterationResultLabel(result)}` : title}
       className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-left text-xs outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
       <span className="w-7 shrink-0 text-muted-foreground">#{iteration.n}</span>
-      <CheckBadge checkPass={iteration.checkPass} />
+      {result ? <ResultBadge result={result} /> : <CheckBadge checkPass={iteration.checkPass} />}
       <span className="ml-auto shrink-0 font-mono">
         {iteration.added === null || iteration.removed === null
           ? ''
@@ -315,16 +393,60 @@ export function IterationRow({
   )
 }
 
+/** An adaptive loop's pause carries a code for its reason, which people shouldn't have to read. */
+function pauseDetailText(loop: LoopSnapshot): string | undefined {
+  switch (adaptivePauseDetailCode(loop)) {
+    case 'usage-unmeasured':
+      return translate(
+        'fork.loops.adaptive.pauseDetail.usageUnmeasured',
+        "Some usage wasn't measured. Say what to count, then resume."
+      )
+    case 'bound-unavailable':
+      return translate(
+        'fork.loops.adaptive.pauseDetail.boundUnavailable',
+        "Quirky can't tell how much the next step could use."
+      )
+    case 'final-check-reserve':
+      return translate(
+        'fork.loops.adaptive.pauseDetail.finalCheckReserve',
+        'What is left is kept back for the final check.'
+      )
+    case 'turn-stopped-at-limit':
+      return translate(
+        'fork.loops.adaptive.pauseDetail.turnStoppedAtLimit',
+        'The agent ignored the interrupt, so Quirky closed its terminal at the time limit.'
+      )
+    case 'turn-did-not-stop':
+      return translate(
+        'fork.loops.adaptive.pauseDetail.turnDidNotStop',
+        "The agent was still working at the time limit and Quirky couldn't confirm it stopped. Check its terminal before you resume."
+      )
+    case 'low-value-retries':
+      return translate(
+        'fork.loops.adaptive.pauseDetail.lowValueRetries',
+        'Recent retries used the allowance without improving the result.'
+      )
+    case null:
+      return shownPauseDetail(loop)
+  }
+}
+
 export function LastCheck({ loop }: { loop: LoopSnapshot }): React.JSX.Element | null {
-  const last = loop.recentIterations.findLast((iteration) => iteration.checkPass !== null)
+  // a done check from before the loop had a goal says nothing about why it paused
+  const last = loop.config.adaptive
+    ? undefined
+    : loop.recentIterations.findLast((iteration) => iteration.checkPass !== null)
   const reason = loop.pauseReason ? pauseReasonLabel(loop.pauseReason) : null
-  if (!last && !reason && !loop.pauseDetail) {
+  const detail = pauseDetailText(loop)
+  if (!last && !reason && !detail) {
     return null
   }
   return (
     <section className="space-y-1 rounded-md border border-border bg-card p-2 text-xs text-card-foreground">
       <h3 className={SECTION_HEADING}>
-        {translate('fork.loops.rail.lastCheck.title', 'Last check')}
+        {loop.config.adaptive
+          ? translate('fork.loops.adaptive.pauseDetail.title', 'Why it paused')
+          : translate('fork.loops.rail.lastCheck.title', 'Last check')}
       </h3>
       {last ? (
         <p>
@@ -338,7 +460,7 @@ export function LastCheck({ loop }: { loop: LoopSnapshot }): React.JSX.Element |
         </p>
       ) : null}
       {reason ? <p className="text-muted-foreground">{reason}</p> : null}
-      {loop.pauseDetail ? <p className="break-words">{loop.pauseDetail}</p> : null}
+      {detail ? <p className="break-words">{detail}</p> : null}
     </section>
   )
 }

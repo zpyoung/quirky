@@ -8,6 +8,7 @@ import type {
 } from '../../shared/fork-loops/loop-types'
 import { interruptForStop } from './loop-agent-session'
 import type { LoopPatch, QueueItem, StoredLoop } from './loop-database'
+import type { LoopDriverPayment } from './loop-driver-payment'
 import type { IterationContext, LoopDriverDeps } from './loop-driver-types'
 import {
   gatherIterationEvidence,
@@ -26,43 +27,51 @@ import type { LoopStore } from './loop-store'
  * to do because the agent was blocked or asked something. Synchronous, so a quit cannot leave one
  * recorded without the other.
  */
-export function recordIterationEnd(args: {
+function recordIterationEnd(args: {
   store: LoopStore
+  payment: Pick<LoopDriverPayment, 'end'>
   ctx: IterationContext
   item: QueueItem | null
-  /** The loop's config now, which an edit may have changed since the attempt started. */
-  config: LoopConfig
-  settlement: IterationOutcome
+  /** The loop as it is now, whose config an edit may have changed since the attempt started. */
+  loop: StoredLoop
+  settlement: Exclude<IterationOutcome, { kind: 'unverifiable' }>
+  measured: ReturnType<typeof iterationEvidenceOf>
   gathered: GatheredEvidence | null
   stopped: boolean
   endedAt: number
   errors: readonly (string | null | undefined)[]
-}): { evidence: ReturnType<typeof iterationEvidenceOf>; endReason: IterationEndReason } {
-  const { store, ctx, item, settlement, gathered } = args
-  const evidence = iterationEvidenceOf(gathered, ctx)
+}) {
+  const { store, ctx, item, loop, settlement, measured, gathered, endedAt } = args
   const endReason = iterationEndReason(settlement, args.stopped)
-  store.updateIteration(ctx.loop.id, ctx.n, ctx.attempt, {
-    endedAt: args.endedAt,
+  const skippedTicks = skippedWallClockTicks(loop, ctx.startedAt, endedAt)
+  const patch = {
+    endedAt,
     endReason,
-    ...evidence,
+    ...measured,
     ...(gathered ? { outputTail: gathered.outputTail } : {}),
     error: args.errors.filter(Boolean).join('; ') || null
-  })
+  }
+  const ended = { ctx, settlement, patch, skippedTicks }
+  const paid = args.payment.end(ended)
+  if (!paid) {
+    store.updateIteration(ctx.loop.id, ctx.n, ctx.attempt, patch)
+  }
   // an item whose evidence is its own stays in flight until that evidence passes
-  if (item && settlement.kind === 'settled' && !isQueueItemScoped(args.config)) {
+  if (item && settlement.kind === 'settled' && !isQueueItemScoped(loop.config)) {
     // pending, not in-flight, so the paused user can still reword or remove it
     store.setQueueItemState(
       ctx.loop.id,
       item.id,
-      unfinishedTaskMarker(evidence) ? 'pending' : 'done'
+      unfinishedTaskMarker(measured) ? 'pending' : 'done'
     )
   }
-  return { evidence, endReason }
+  return { evidence: { ...measured, ...paid }, endReason, skippedTicks, isPaid: !!paid, ended }
 }
 
 /** What ending an iteration needs from the driver that ran it. */
 export type IterationEndHost = {
   deps: LoopDriverDeps
+  payment: Pick<LoopDriverPayment, 'beforeEnding' | 'end' | 'adopt' | 'mayStillRun'>
   objective: Pick<LoopObjectiveRunner, 'iterationEnded'>
   /** The iteration's own signal, aborted by a stop-now or a shutdown. */
   signal: AbortSignal
@@ -118,14 +127,21 @@ export async function endIteration(
   if (host.disposed()) {
     return
   }
+  const measured = iterationEvidenceOf(gathered, ctx)
+  await host.payment.beforeEnding(ctx, measured)
+  if (host.disposed()) {
+    return
+  }
   const stopped = settlement.kind === 'aborted' || (gathered !== null && signal.aborted)
   const endedAt = host.now()
-  const { evidence, endReason } = recordIterationEnd({
+  const { evidence, endReason, skippedTicks, isPaid, ended } = recordIterationEnd({
     store,
+    payment: host.payment,
     ctx,
     item,
-    config: host.row().config,
+    loop: host.row(),
     settlement,
+    measured,
     gathered,
     stopped,
     endedAt,
@@ -135,7 +151,9 @@ export async function endIteration(
   const hasExited = (): boolean =>
     ptyId !== null && deps.runtime.getPtyLivenessVerdict?.(ptyId)?.status === 'exited'
   const pending = host.objective.iterationEnded(ctx, {
-    agentDone: endReason !== 'interrupted' && (interruptError === null || hasExited()),
+    agentDone:
+      endReason !== 'interrupted' &&
+      ((interruptError === null && !host.payment.mayStillRun()) || hasExited()),
     treeAfter: evidence.treeAfter,
     lastAssistantMessage:
       settlement.kind === 'settled' ? settlement.lastAssistantMessage : undefined
@@ -155,12 +173,16 @@ export async function endIteration(
     ctx.loop.config.done
   )
   const row = host.row()
-  const skippedTicks = skippedWallClockTicks(row, ctx.startedAt, endedAt)
   host.accrue()
   host.commit(
-    loopTotalsAfter(row, { n: ctx.n, endReason, costUsd: evidence.costUsd, skippedTicks }),
+    isPaid
+      ? {}
+      : loopTotalsAfter(row, { n: ctx.n, endReason, costUsd: evidence.costUsd, skippedTicks }),
     null
   )
+  if (!isPaid) {
+    host.payment.adopt(ended)
+  }
   await pending
   await logIteration(ctx, evidence, endReason, skippedTicks)
 }

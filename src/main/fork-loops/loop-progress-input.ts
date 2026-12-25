@@ -23,6 +23,7 @@ import { checkpointRoles } from '../../shared/fork-loops/loop-checkpoint-judgeme
 import type { DecideNextInput, LoopAction } from '../../shared/fork-loops/loop-decision-rules'
 import type { IterationRecord } from '../../shared/fork-loops/loop-types'
 import { loopAllowance } from './loop-allowance'
+import { approachHistory } from './loop-approach-history'
 import { sha256Of } from './loop-artifact-store'
 import type { StoredCheckpoint } from './loop-checkpoint-store'
 import type { StoredLoop } from './loop-database'
@@ -140,7 +141,7 @@ async function restorableCheckpoint(
 export async function loopProgressInput(
   decided: Decided,
   earlier: readonly LoopRefereeAdvice[],
-  recording: LoopDriverDeps['checkpoints']
+  { checkpoints: recording, attempts: recorder }: Pick<LoopDriverDeps, 'checkpoints' | 'attempts'>
 ): Promise<ProgressInput | null> {
   const { loop, input, action, explanation } = decided
   const { adaptive } = loop.config
@@ -159,7 +160,11 @@ export async function loopProgressInput(
     subject: `loop:${loop.id}`,
     objective: `objective:${loop.objective.revision}`,
     attempts,
-    approaches: null,
+    // with approaches on record the rules name courses this loop can't take, so acting goes without
+    approaches:
+      loop.config.referee?.mode === 'advise' && recorder
+        ? approachHistory(attempts, recorder.recent(loop.id))
+        : null,
     interventions: refereeInterventions(earlier.map(({ record }) => record)),
     restorable: await restorableCheckpoint(loop, peers, recording),
     waiting:

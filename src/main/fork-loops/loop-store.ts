@@ -10,6 +10,7 @@ import type {
 } from '../../shared/fork-loops/adaptive-observation'
 import type { LoopState, QueueOp } from '../../shared/fork-loops/loop-types'
 import type Database from '../sqlite/sync-database'
+import { insertBudget, revisionAssignments } from './loop-adaptive-columns'
 import { encodeCheckpointPauseReason } from './loop-checkpoint-schema'
 import { pruneHandoffs } from './loop-handoff-records'
 import { encodeHandoffPauseReason } from './loop-handoff-schema'
@@ -114,7 +115,8 @@ export class LoopStore {
         nullableJson(input.config.handoff),
         nullableJson(input.config.referee)
       )
-      writeObjective(db, input.id, null, input.config.adaptive, timestamp)
+      insertBudget(db, input.id, input.config)
+      writeObjective(db, input.id, null, input.config, timestamp)
       return this.requireLoop(db, input.id)
     })
   }
@@ -135,12 +137,12 @@ export class LoopStore {
       ) {
         assignments.push(['ended_at', this.now()])
       }
-      assignments.push(['updated_at', this.now()])
+      assignments.push(['updated_at', this.now()], ...revisionAssignments(current, patch))
       db.prepare(
         `UPDATE loops SET ${assignments.map(([column]) => `${column} = ?`).join(', ')} WHERE id = ?`
       ).run(...assignments.map(([, value]) => value), id)
       if (patch.config) {
-        writeObjective(db, id, current, patch.config.adaptive, this.now())
+        writeObjective(db, id, current, patch.config, this.now())
       }
       return this.requireLoop(db, id)
     })
