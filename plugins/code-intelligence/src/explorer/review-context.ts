@@ -28,6 +28,9 @@ const reviewContext = z.strictObject({
   query: capabilityQuery.optional()
 })
 
+/** The index can be evicted before its workspace loses its grant, so the workspace is kept as well. */
+const keptContext = reviewContext.extend({ workspaceId: z.string().optional() })
+
 /** Keeps a context for a caller that opens the panel with the ID it gets back. */
 export async function openContext(
   context: IndexContext,
@@ -40,18 +43,22 @@ export async function openContext(
     throw new Error('invalid_argument')
   }
   const granted = await grantedIndex(context, open)
+  const { store } = granted
   const { index } = input.data
   if ('workspaceId' in index) {
     await questionOf(context, granted).index.confirm(index.workspaceId)
   }
   const id = digestOf([project, input.data])
-  granted.store.contexts.save(project, id, JSON.stringify(input.data), Date.now())
+  const workspaceId =
+    lookUp(store, project, index)?.key.workspaceId ?? storedContext(store, project, id)?.workspaceId
+  const kept: z.input<typeof keptContext> = { ...input.data, workspaceId }
+  store.contexts.save(project, id, JSON.stringify(kept), Date.now())
   return { resourceId: `context:${id}` }
 }
 
 /** A context as it was kept, or null when there is none for this project. */
 export function storedContext(store: IndexStore, project: string, id: string) {
-  return reviewContext.safeParse(store.contexts.read(project, id)).data ?? null
+  return keptContext.safeParse(store.contexts.read(project, id)).data ?? null
 }
 
 /** Reads a context again each time the panel is shown, because its index or its grant can be gone. */

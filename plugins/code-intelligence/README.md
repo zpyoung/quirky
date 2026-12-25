@@ -112,7 +112,7 @@ manifests above. Of a constant with the shape of such a name it holds a digest. 
 string with a space or a URL is never kept.
 
 It also holds up to 500 [contexts](#opening-it-from-a-turn-a-review-or-a-range) with the ID and label that
-the host gave each one.
+the host gave each one, and the workspace each is about.
 
 The host's `records` contract isn't used. It partitions data by the plugin's whole set of granted
 projects and can't delete.
@@ -686,7 +686,8 @@ the review offers it as **Show in System Explorer**. In the phone app this is in
 app from before this still gets the summary in words, and an older plugin only costs the link.
 
 The panel reads the context by its ID when it opens, comes back or runs a query in it. A context is
-removed with the grant of its project, and the panel then says so and shows every capability.
+removed with the grant of its project or workspace, and the panel then says so and shows every capability.
+One that was opened after its index was gone names no workspace, so only the project's grant removes it.
 
 ## Limits
 

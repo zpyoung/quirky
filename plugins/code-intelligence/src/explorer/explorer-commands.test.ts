@@ -436,6 +436,22 @@ it('opens a review by ID, and forgets it with the grant', async () => {
   })
 })
 
+it('forgets a review with its workspace, also when its index was replaced before', async () => {
+  const { ask, context, host, open, refresh, generationId } = await explored(APP_WORKSPACE)
+  const review = { kind: 'range', subject: 'range-1', index: { generationId } }
+  const { resourceId } = await openContext(context(), review, open)
+  const contextId = resourceId.replace('context:', '')
+  host.state.disk.set('src/shared/new.ts', 'export const added = 1\n')
+  await refresh()
+  await openContext(context(), review, open)
+  const shown = () => ask('explorer.context', { contextId })
+  expect(await shown()).toMatchObject({ status: 'ok', index: null })
+  const catalog = await context().projects.catalog()
+  const removed = { catalog: async () => ({ ...catalog, worktrees: [] }) }
+  await ask('explorer.indexes', {}, { ...context(), projects: removed })
+  expect(await shown()).toEqual({ status: 'unavailable', reason: 'context_unavailable' })
+})
+
 it('removes the recorded spans of a grant that ended, also when only the panel asks', async () => {
   const workspace = observedWorkspace()
   const { approve, call, host } = workspace

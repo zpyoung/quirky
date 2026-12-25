@@ -163,12 +163,28 @@ it('purges projects and workspaces that are no longer granted', () => {
   publish(store, partition('project:a'), 'a')
   publish(store, partition('project:a', 'worktree:gone'), 'gone')
   publish(store, partition('project:b'), 'b')
+  for (const workspaceId of ['worktree:w1', 'worktree:gone']) {
+    store.contexts.save('project:a', workspaceId, JSON.stringify({ workspaceId }), 1)
+    store.contexts.save(
+      'project:a',
+      `view ${workspaceId}`,
+      `{"index":{"workspaceId":"${workspaceId}"}}`,
+      1
+    )
+  }
+  store.contexts.save('project:a', 'unknown', '{}', 1)
+  store.contexts.save('project:b', 'b', '{}', 1)
   store.purge(new Map([['project:a', new Set(['worktree:w1'])]]))
   const db = new DatabaseSync(join(directory, 'code-intelligence.db'), { readOnly: true })
   onTestFinished(() => db.close())
   expect(db.prepare('SELECT DISTINCT key FROM shards').all()).toEqual([{ key: 'a' }])
   expect(db.prepare('SELECT workspace_id FROM partitions').all()).toEqual([
     { workspace_id: 'worktree:w1' }
+  ])
+  expect(db.prepare('SELECT id FROM review_contexts ORDER BY id').all()).toEqual([
+    { id: 'unknown' },
+    { id: 'view worktree:w1' },
+    { id: 'worktree:w1' }
   ])
 })
 
