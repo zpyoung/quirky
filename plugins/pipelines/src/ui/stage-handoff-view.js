@@ -56,9 +56,13 @@ export function renderStageHandoffs(view, stages) {
 
 const handoffWords = (code) => code.replaceAll(/[_-]/g, ' ')
 
+export function handoffPolicyName(t, policy) {
+  return t[HANDOFF_POLICIES[policy]?.[0]] ?? policy
+}
+
 /** Says what one session was given in place of the session before it. */
 export function renderSessionHandoff({ el, t }, handoff) {
-  const name = (policy) => t[HANDOFF_POLICIES[policy]?.[0]] ?? policy
+  const name = (policy) => handoffPolicyName(t, policy)
   const { requested, effective, reason } = handoff.policy
   return el('div', { className: 'run-session' }, [
     el('span', {

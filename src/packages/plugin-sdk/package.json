@@ -43,6 +43,8 @@
     "./paired-text": "./paired-text.js",
     "./panel": "./panel.js",
     "./panel.css": "./panel.css",
+    "./recovery-state": "./recovery-state.js",
+    "./recovery-state-fixtures": "./recovery-state-fixtures.js",
     "./referee": "./referee.js",
     "./referee-fixtures": "./referee-fixtures.js",
     "./resource-catalog": "./resource-catalog.js",

@@ -20,6 +20,8 @@ import {
   runsStartParamsV2
 } from './pipelines-exports-v2'
 import v2Fixtures from './pipelines-exports-v2.fixtures.json'
+import { rechecksReportResult, runsRechecksResult } from './pipelines-rechecks-v1'
+import recheckFixtures from './pipelines-rechecks-v1.fixtures.json'
 import { scopeAcquireResult, scopeStartWorkerResult } from './workstreams-scope-v1'
 
 describe('Workstreams scope v1 contract fixture', () => {
@@ -315,5 +317,9 @@ describe('Pipelines run exports v2 fixtures', () => {
       asPublished(artifactsGetResult, body)
     }
     expect(runsStartParams.safeParse(v2Fixtures['runs.start']).success).toBe(false)
+    for (const list of Object.values(recheckFixtures['runs.rechecks'])) {
+      asPublished(runsRechecksResult, list)
+    }
+    asPublished(rechecksReportResult, recheckFixtures['rechecks.report'])
   })
 })

@@ -55,6 +55,9 @@ export function findingsSignature(findingKeys: readonly string[]): string {
   return sha256Hex(JSON.stringify(normalized))
 }
 
+/** The answers that let a stage go on without its own proof. */
+export const PASSING_OPTIONS = ['approve', 'accept', 'skip']
+
 export function decisionOptionsFor(kind: StageDecisionKind): { id: string; label: string }[] {
   switch (kind) {
     case 'stage-approval':
@@ -120,6 +123,13 @@ export function decisionOptionsFor(kind: StageDecisionKind): { id: string; label
       return [
         { id: 'try-again', label: 'Try again' },
         { id: 'skip', label: 'Skip stage' },
+        { id: 'stop', label: 'Stop pipeline' }
+      ]
+    case 'rechecks-exhausted':
+      return [
+        { id: 'approve', label: 'Accept without it' },
+        { id: 'retry', label: 'Allow 1 more recheck' },
+        { id: 'send-back', label: 'Send back' },
         { id: 'stop', label: 'Stop pipeline' }
       ]
     case 'progress-stalled':

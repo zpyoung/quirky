@@ -12,6 +12,9 @@ export function stageDecisionTitle(stage: PipelineStage, kind: StageDecisionKind
   if (kind === 'handoff-approval') {
     return `${stage.name} is done and waiting for your approval to hand off`
   }
+  if (kind === 'rechecks-exhausted') {
+    return `${stage.name} can't pass while earlier work keeps changing`
+  }
   return `${stage.name}: ${kind}`
 }
 

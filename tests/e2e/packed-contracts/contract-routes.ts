@@ -24,6 +24,11 @@ export const UNCALLED_ROUTES: readonly UncalledRoute[] = [
     'Published when Pipelines left the host, for Run History, Workstreams and Avatar.',
     ['definitions.get@1', 'definitions.revisions@1', 'definitions.proposeEdit@1', 'runs.stop@1']
   ),
+  ...uncalled(
+    'quirky.pipelines',
+    'For the repair comparison in Evaluations, which does not ask yet. Agents and Run History do.',
+    ['runs.rechecks@1', 'rechecks.report@1']
+  ),
   ...uncalled('quirky.code-intelligence', 'Answers the host and its people, not another plugin.', [
     'trace_flow@1',
     'change_impact@1',

@@ -108,7 +108,8 @@ export async function evaluateObservedStageGate(
   ports: GateExecutionPorts,
   observe: boolean,
   /** The gate's own ports, for a caller that tells its reads from the ones noted here. */
-  gatePorts: GateExecutionPorts = ports
+  gatePorts: GateExecutionPorts = ports,
+  provenBases?: ReadonlySet<string>
 ): Promise<{
   evaluation: GateEvaluationSummary
   outputs: StageOutputSnapshot[]
@@ -116,7 +117,14 @@ export async function evaluateObservedStageGate(
 }> {
   const timed = timeSnapshotRuns(gatePorts)
   const before = observe ? await observeMembers(run, members, ports) : null
-  const evaluation = await evaluateStageGate(run, stage, stageState, members, timed.ports)
+  const evaluation = await evaluateStageGate(
+    run,
+    stage,
+    stageState,
+    members,
+    timed.ports,
+    provenBases
+  )
   const after = observe ? await observeMembers(run, members, ports) : null
   const at = ports.nowIso?.() ?? new Date().toISOString()
 
