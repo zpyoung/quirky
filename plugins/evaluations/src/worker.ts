@@ -35,6 +35,8 @@ import { syncRunHistory, type SyncOutcome } from './sync/run-history-sync'
 const PANEL_BUDGET_MS = 10_000
 const JOB_BUDGET_MS = 20_000
 const REVIEW_BUDGET_MS = 5000
+/** With less, a Pipelines that is only slow would be recorded as unreachable. */
+const LEAST_SHARE_MS = 1000
 const JOB_INTERVAL_MS = 60_000
 
 const readInput = z.discriminatedUnion('view', [
@@ -207,9 +209,8 @@ function readPanel(context: Context, rawInput: unknown) {
   })
 }
 
-async function followApprovedProjects(context: Context): Promise<void> {
+async function followApprovedProjects(context: Context, deadline: number): Promise<void> {
   const projects = await approvedProjects(context)
-  const deadline = Date.now() + JOB_BUDGET_MS
   await withDb(context, async (db) => {
     const observations = new RunObservations(db)
     const due = projects
@@ -220,10 +221,11 @@ async function followApprovedProjects(context: Context): Promise<void> {
       .sort((a, b) => a.checkedAt - b.checkedAt)
     for (const [index, { projectKey }] of due.entries()) {
       const now = Date.now()
-      const share = Math.max(0, deadline - now) / (due.length - index)
-      if (share === 0) {
+      const left = deadline - now
+      if (left < LEAST_SHARE_MS) {
         return
       }
+      const share = Math.max(LEAST_SHARE_MS, left / (due.length - index))
       try {
         await syncProject(context, db, observations, projectKey, now + share)
         await reconcileProject(context, db, projectKey, now + share)
@@ -292,6 +294,8 @@ export default definePlugin({
     )
     registry.command('job.tick', async (context, rawInput) => {
       const { lease } = jobInput.parse(rawInput)
+      // Reviews may take longer when the panel started the pass, and the host stops a command at 30 s.
+      const reviewDeadline = Date.now() + REVIEW_BUDGET_MS
       await context.jobs.checkpoint({
         lease,
         checkpoint: {},
@@ -302,12 +306,12 @@ export default definePlugin({
         context,
         await approvedProjects(context),
         projectDb(context),
-        Date.now() + REVIEW_BUDGET_MS
+        reviewDeadline
       ).catch((error: unknown) => {
         checkFence()
         console.error('Could not go on with reviewer comparisons', error)
       })
-      await followApprovedProjects(context)
+      await followApprovedProjects(context, Math.min(Date.now(), reviewDeadline) + JOB_BUDGET_MS)
       return { ok: true }
     })
   },

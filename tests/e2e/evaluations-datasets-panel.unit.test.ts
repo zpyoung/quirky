@@ -167,3 +167,32 @@ it('asks once for checks that end just after the panel was told they are still r
   expect(requests).toHaveLength(1)
   expect(text()).toContain('Participants can’t find the answers')
 })
+
+it('keeps a case document that arrives late out of the section opened since', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'evaluations-panel-'))
+  cleanups.push(() => rmSync(profile, { recursive: true, force: true }))
+  await open('desktop', profile)
+  await click('Add the built-in cases')
+  await click(SEED)
+  const { invoke } = host
+  const held: (() => void)[] = []
+  let answered = false
+  host.invoke = async (command, input) => {
+    const result = await invoke(command, input)
+    if (JSON.stringify(input).includes('"view":"text"')) {
+      await new Promise<void>((resolve) => held.push(resolve))
+      setTimeout(() => {
+        answered = true
+      })
+    }
+    return result
+  }
+  await click('Hidden tests')
+  await vi.waitFor(() => expect(held).toHaveLength(1))
+  await click('Overview')
+  await vi.waitFor(() => expect(text()).toContain('No pipeline runs'))
+  held[0]()
+  await vi.waitFor(() => expect(answered).toBe(true))
+  expect(text()).toContain('No pipeline runs')
+  expect(text()).not.toContain(SEED)
+})

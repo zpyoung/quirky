@@ -88,6 +88,7 @@ export function datasetsPanel({ t, has, values, state, say, draw, explain, openR
       texts.delete(document)
     } else {
       const { text = '', nextOffset = 0 } = texts.get(document) ?? {}
+      const current = version
       const page = await call('datasets.read', {
         view: 'text',
         caseKey: data.caseKey,
@@ -95,6 +96,9 @@ export function datasetsPanel({ t, has, values, state, say, draw, explain, openR
         document,
         offset: nextOffset
       })
+      if (current !== version || state.section !== 'datasets') {
+        return
+      }
       if (page.problem) {
         complain(page)
         return
