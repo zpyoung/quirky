@@ -166,6 +166,26 @@ it('keeps decisions while a project is detached and deletes them with its grant'
   expect([count('mappings'), count('places'), count('events')]).toEqual([0, 0, 0])
 })
 
+it('lets a person clear a link whose worktree is gone, and shows it to nobody else', async () => {
+  const { index, propose, changedLink, panel, stored } = setup()
+  await index()
+  const { mappingId, revision } = changedLink(await propose(UNDO_LINES, ONE_FILE))
+  const base = panel().context()
+  const removed = {
+    ...base,
+    projects: { catalog: async () => ({ ...(await base.projects.catalog()), worktrees: [] }) }
+  }
+  const { ask } = panel()
+  const read = { workspaceId: 'worktree:w1', of: FORWARD }
+  await expect(ask('explorer.requirements', read, removed)).rejects.toThrow('scope_denied')
+  const reject = { change: { action: 'reject', mappingId, revision } }
+  expect(await ask('explorer.mapping', reject, removed)).toMatchObject({
+    status: 'ok',
+    revision: 2
+  })
+  expect(stored()('events')).toBe(2)
+})
+
 it('reads the rest of a list from the revision that the list began with', async () => {
   const { index, trace, approval } = setup()
   await index()

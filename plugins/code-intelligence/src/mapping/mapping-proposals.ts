@@ -143,17 +143,14 @@ function linkOf(
 /** Checks again, right before a write, what the answer to a question can have outlived. */
 async function outlived(
   question: MappingQuestion,
-  scope: ApprovedScope,
-  found: PinnedIndex | null
+  { workspaceId, scope }: { workspaceId: string; scope: ApprovedScope },
+  found: PinnedIndex
 ): Promise<MappingAnswer | null> {
   const { context, projectKey } = question
   if (!(await isStillApproved(context, projectKey, scope))) {
     return refused('approval_changed')
   }
-  const catalog = await context.projects.catalog()
-  if (!approvalOf(catalog).has(projectKey)) {
-    throw new Error('scope_denied')
-  }
+  await confirmWorkspace(question, workspaceId)
   requirePublished(question, found)
   return null
 }
@@ -206,8 +203,7 @@ export function proposeMapping(
           evaluate(one, approved, code).status.status === 'stale'
       )
       .map(({ id }) => id)
-    await confirmWorkspace(question, workspaceId)
-    const late = await outlived(question, scope, found)
+    const late = await outlived(question, { workspaceId, scope }, found)
     if (late) {
       return late
     }
@@ -286,8 +282,7 @@ async function confirmMapping(
   if (chosen.status !== 'proposed') {
     return refused('not_current', { link: chosen })
   }
-  await confirmWorkspace(question, workspaceId)
-  const late = await outlived(question, scope, found)
+  const late = await outlived(question, { workspaceId, scope }, found)
   if (late) {
     return late
   }

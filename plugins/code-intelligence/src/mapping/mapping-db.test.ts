@@ -112,3 +112,17 @@ it('replaces an open suggestion that no longer holds and never a decision', () =
   store.propose({ ...MAPPING, id: 'mapping-3' }, ['mapping-2'])
   expect(ids()).toEqual(['mapping-2', 'mapping-3'])
 })
+
+it('keeps the links of two projects apart, also when one of them ends', () => {
+  const { store } = opened(folder().directory)
+  const other = { ...MAPPING, id: 'mapping-2', projectKey: 'project:p2' }
+  store.propose(MAPPING, [])
+  store.propose(other, [])
+  const idsOf = (projectKey: string) => store.ofLink(projectKey, MAPPING.linkId).map(({ id }) => id)
+  expect([idsOf('project:p1'), idsOf('project:p2')]).toEqual([['mapping-1'], ['mapping-2']])
+  expect(store.get('project:p1', other.id)).toBeNull()
+  expect(store.decide({ ...CONFIRM, id: other.id })).toBe('mapping_changed')
+  store.purge(['project:p2'])
+  expect([idsOf('project:p1'), idsOf('project:p2')]).toEqual([[], ['mapping-2']])
+  expect(store.events('mapping-1')).toEqual([])
+})
