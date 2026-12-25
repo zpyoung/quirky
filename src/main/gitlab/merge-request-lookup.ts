@@ -2,6 +2,10 @@ import type { MRInfo } from '../../shared/gitlab-types'
 import { normalizePRHeadSha } from '../../shared/github/pull-request-head-sha'
 import { isSafeGitRefName } from '../../shared/git-status-upstream-ref'
 import { gitExecFileAsync } from '../git/runner'
+import {
+  excludeUnrelatedForkMergeRequests,
+  type MergeRequestProjectIds
+} from './branch-merge-request-source'
 import { derivePipelineStatus, mapMRInfo } from './mappers'
 import {
   acquire,
@@ -23,6 +27,9 @@ import { shouldHideNonOpenReviewOnDefaultBranch } from '../source-control/repo-d
 
 type GitLabBranchLookupOptions = HostedReviewExecutionOptions & { currentHeadOid?: string | null }
 type HostedReviewLocalGitOptions = ReturnType<typeof getHostedReviewLocalGitOptions>
+
+// Why: fork MRs from a common branch name such as `main` can fill a small page and hide our own.
+const BRANCH_MR_LOOKUP_PAGE_SIZE = 50
 
 function hostedReviewLocalGitOptionArgs(
   options: HostedReviewExecutionOptions = {}
@@ -137,7 +144,8 @@ async function excludesBranchHead(
 }
 
 /**
- * Find the explicitly linked merge request, or the newest MR whose source branch matches.
+ * Find the explicitly linked merge request, or the newest MR whose source branch matches,
+ * ignoring MRs from forks the branch does not track.
  * Returns null when neither exists.
  */
 export async function getMergeRequestForBranch(
@@ -188,15 +196,26 @@ export async function getMergeRequestForBranch(
           // can sit at `unchecked` forever — and the sidebar merge button gates on MERGEABLE. Ask
           // for the async recalculation (best-effort; ignored for non-Developers when
           // `restrict_merge_status_recheck` is on) so polling converges instead of stalling.
-          `projects/${encodedProject(projectRef.path)}/merge_requests?source_branch=${encodeURIComponent(branchName)}&order_by=updated_at&sort=desc&per_page=1&with_merge_status_recheck=true`
+          `projects/${encodedProject(projectRef.path)}/merge_requests?source_branch=${encodeURIComponent(branchName)}&order_by=updated_at&sort=desc&per_page=${BRANCH_MR_LOOKUP_PAGE_SIZE}&with_merge_status_recheck=true`
         ],
         glabRepoExecOptions(repoPath, connectionId, localGitOptions)
       )
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the branch-list endpoint returns MR summaries; only their identity is used.
-      const data = JSON.parse(stdout) as Parameters<typeof mapMRInfo>[0][]
-      if (Array.isArray(data) && data.length > 0) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the branch-list endpoint returns MR summaries; only their identity and project ids are used.
+      const data = JSON.parse(stdout) as (Parameters<typeof mapMRInfo>[0] &
+        MergeRequestProjectIds)[]
+      const candidates = Array.isArray(data)
+        ? await excludeUnrelatedForkMergeRequests(data, {
+            repoPath,
+            branchName,
+            projectRef,
+            knownHosts,
+            connectionId,
+            localGitOptions
+          })
+        : []
+      if (candidates.length > 0) {
         // Why: list summaries omit head_pipeline; only the detail read can supply an authoritative check result.
-        const info = await fetchByIid(data[0].iid ?? data[0].number ?? 0)
+        const info = await fetchByIid(candidates[0].iid ?? candidates[0].number ?? 0)
         // Why (#9171): discard a non-open implicit branch match on the repo default branch.
         const hideOnDefaultBranch = await shouldHideNonOpenReviewOnDefaultBranch({
           state: info.state,

@@ -49,10 +49,12 @@ vi.mock('./gl-utils', async () => {
 })
 
 import {
+  _resetProjectRefCache,
   getMergeRequest,
   getMergeRequestForBranch,
   getMergeRequestForBranchOrThrow
 } from './client'
+import { __resetTrackedUpstreamBranchCacheForTests } from '../github/client/lookup/tracked-upstream-cache'
 import { resetGitLabMrMocks } from './client-mr-test-harness'
 
 type MergeRequestDetail = Parameters<typeof mapMRInfo>[0]
@@ -205,7 +207,7 @@ describe('gitlab client — MR operations', () => {
       expect(glabExecFileAsyncMock).toHaveBeenCalledWith(
         [
           'api',
-          'projects/g%2Fp/merge_requests?source_branch=feature%2Ffoo&order_by=updated_at&sort=desc&per_page=1&with_merge_status_recheck=true'
+          'projects/g%2Fp/merge_requests?source_branch=feature%2Ffoo&order_by=updated_at&sort=desc&per_page=50&with_merge_status_recheck=true'
         ],
         { cwd: '/repo' }
       )
@@ -557,6 +559,125 @@ describe('gitlab client — MR operations', () => {
 
       expect(mr).toMatchObject({ number: 7, state: 'merged' })
       expect(glabExecFileAsyncMock).toHaveBeenCalledOnce()
+    })
+
+    describe('when a fork uses the same branch name', () => {
+      const PROJECT_ID = 1
+      const STRANGER_FORK_ID = 2
+      const OWN_FORK_ID = 3
+
+      function mergeRequest(iid: number, sourceProjectId: number | null) {
+        return {
+          iid,
+          title: `MR ${iid}`,
+          state: 'opened',
+          source_project_id: sourceProjectId,
+          target_project_id: PROJECT_ID
+        }
+      }
+
+      function mockGitLab(
+        rows: ReturnType<typeof mergeRequest>[],
+        readForkProject = async () => ({ stdout: JSON.stringify({ id: OWN_FORK_ID }) })
+      ): void {
+        getProjectRefMock.mockResolvedValue({ host: 'gitlab.com', path: 'g/p' })
+        glabExecFileAsyncMock.mockImplementation(async (args: string[]) => {
+          const url = new URL(args[1], 'https://gitlab.com/api/v4/')
+          if (url.searchParams.has('source_branch')) {
+            const perPage = Number(url.searchParams.get('per_page'))
+            return { stdout: JSON.stringify(rows.slice(0, perPage)) }
+          }
+          if (url.pathname.endsWith('/projects/me%2Fp')) {
+            return readForkProject()
+          }
+          const detail = rows.find((mr) => url.pathname.endsWith(`/merge_requests/${mr.iid}`))
+          if (!detail) {
+            throw new Error(`unexpected glab call: ${args.join(' ')}`)
+          }
+          return { stdout: JSON.stringify(detail) }
+        })
+      }
+
+      function mockGitUpstream(branch: string, upstream: string): void {
+        const remotes: Record<string, string> = {
+          origin: 'git@gitlab.com:g/p.git',
+          fork: 'git@gitlab.com:me/p.git'
+        }
+        gitExecFileAsyncMock.mockImplementation(async (args: string[]) => {
+          if (args.includes('--format=%(refname)%00%(upstream)')) {
+            return { stdout: `refs/heads/${branch}\0${upstream}\n`, stderr: '' }
+          }
+          if (args[0] === 'remote' && args[1] === 'get-url' && remotes[args[2]]) {
+            return { stdout: `${remotes[args[2]]}\n`, stderr: '' }
+          }
+          throw new Error(`unexpected git call: ${args.join(' ')}`)
+        })
+      }
+
+      beforeEach(() => {
+        _resetProjectRefCache()
+        __resetTrackedUpstreamBranchCacheForTests()
+      })
+
+      it.each([
+        ['main', 'refs/remotes/origin/main'],
+        ['patch-1', 'refs/remotes/origin/patch-1'],
+        ['patch-1', ''],
+        ['patch-1', 'refs/remotes/fork/patch-1'],
+        ['patch-1', 'refs/remotes/fork/other']
+      ])("ignores a stranger's open MR on %s with upstream '%s'", async (branch, upstream) => {
+        mockGitLab([mergeRequest(7, STRANGER_FORK_ID), mergeRequest(6, null)])
+        mockGitUpstream(branch, upstream)
+
+        await expect(getMergeRequestForBranchOrThrow('/repo', branch)).resolves.toBeNull()
+      })
+
+      it("finds the project's own MR behind newer fork MRs", async () => {
+        mockGitLab([
+          ...Array.from({ length: 12 }, (_, index) => mergeRequest(20 + index, STRANGER_FORK_ID)),
+          mergeRequest(5, PROJECT_ID)
+        ])
+        mockGitUpstream('patch-1', 'refs/remotes/origin/patch-1')
+
+        await expect(getMergeRequestForBranch('/repo', 'patch-1')).resolves.toMatchObject({
+          number: 5
+        })
+      })
+
+      it('finds the MR of the fork the branch tracks', async () => {
+        mockGitLab([
+          mergeRequest(9, STRANGER_FORK_ID),
+          mergeRequest(8, PROJECT_ID),
+          mergeRequest(7, OWN_FORK_ID)
+        ])
+        mockGitUpstream('patch-1', 'refs/remotes/fork/patch-1')
+
+        await expect(getMergeRequestForBranch('/repo', 'patch-1')).resolves.toMatchObject({
+          number: 7
+        })
+      })
+
+      it('separates a deleted fork from a failed fork lookup', async () => {
+        mockGitUpstream('patch-1', 'refs/remotes/fork/patch-1')
+
+        mockGitLab([mergeRequest(9, STRANGER_FORK_ID)], async () => {
+          throw new Error('glab: 404 Project Not Found (HTTP 404)')
+        })
+        await expect(getMergeRequestForBranchOrThrow('/repo', 'patch-1')).resolves.toBeNull()
+
+        mockGitLab([mergeRequest(9, STRANGER_FORK_ID)], async () => {
+          throw new Error('glab: 502 Bad Gateway (HTTP 502)')
+        })
+        await expect(getMergeRequestForBranchOrThrow('/repo', 'patch-1')).rejects.toThrow('502')
+      })
+
+      it('resolves an explicitly linked fork MR', async () => {
+        mockGitLab([mergeRequest(7, STRANGER_FORK_ID)])
+
+        await expect(getMergeRequestForBranch('/repo', 'patch-1', 7)).resolves.toMatchObject({
+          number: 7
+        })
+      })
     })
 
     it('returns null for an empty / detached-HEAD branch arg', async () => {
