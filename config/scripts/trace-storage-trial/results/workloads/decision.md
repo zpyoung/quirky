@@ -53,11 +53,12 @@ repeated up to 32 MB, 14,885 events, which is the most that Observe keeps by def
 SQLite had the lowest median in every workload and corpus of this run. The nearest of its shared budgets
 is still disk: its files are 2.59 times the size of the events, with 3 allowed.
 
-**Why the disk figure fell from 2.94.** SQLite didn't get smaller, the events got larger. They now carry
-fingerprints of what stood in each request and file read. For 14,885 events its files take 44.9 MiB with
-them and 44.7 MiB without, while the events themselves grow from 15.2 to 17.4 MiB. Without them the ratio is
-still 2.94, by one separate round that isn't kept. A project whose events carry few of them is as close to
-the budget as before.
+**Why the disk figure fell from 2.94.** SQLite doesn't store an event in less space. The events got larger:
+they now carry fingerprints of what stood in each request and file read. We took these out of the same
+14,885 events and measured SQLite once more, in one round that isn't kept. The events shrank from 17.4 to
+15.2 MiB, but the files stayed at 44.9 MiB, a ratio of 2.95. The fingerprints fill page space that is
+unused without them: 6.0 MiB of the events table is free with them, and 8.1 without. So a project whose
+events carry few of them has as little room under the budget of 3 as before.
 
 **Correctness.** No store gave a wrong match, lost or changed an event, or showed another project's data.
 This includes the searches that ran during a write, each of which had to give the answer from just before
