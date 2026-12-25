@@ -30,6 +30,20 @@ export type AgentSessionConversationCommandRecord = AgentSessionConversationComm
   phase: 'prepared' | 'committed'
 }
 
+const CLAUDE_CLEAR_ALIASES: readonly string[] = ['new', 'reset']
+
+/** Whether Claude's CLI answers `/<name>` with its own `/clear`. A command of the person's own wins
+ *  over an alias; names are case-sensitive, as the CLI reads them. */
+export function claudeCommandClearsConversation(
+  name: string,
+  reported: readonly { name: string }[] | undefined
+): boolean {
+  return (
+    name === 'clear' ||
+    (CLAUDE_CLEAR_ALIASES.includes(name) && !reported?.some((command) => command.name === name))
+  )
+}
+
 /** A newer host may answer with a command this build doesn't know. */
 export function isAgentSessionConversationCommand(
   value: unknown

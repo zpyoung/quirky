@@ -313,7 +313,9 @@ export abstract class QuirkyRuntimeWithCloseMobileSessionTab extends QuirkyRunti
         throw new Error('runtime_unavailable')
       }
     } else {
-      await this.notifier.closeSessionTab(tab.id, worktreeId)
+      await (options.force
+        ? this.notifier.closeSessionTab(tab.id, worktreeId, { force: true })
+        : this.notifier.closeSessionTab(tab.id, worktreeId))
     }
     return finishCommittedClose()
   }

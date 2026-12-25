@@ -365,6 +365,55 @@ describe('OrchestrationDb', () => {
       expect(updated?.status).toBe('ready')
     })
 
+    it('returns a gated task to pending until its dependency completes', () => {
+      const d = createDb()
+      const dependency = d.createTask({ runId, spec: 'design schema' })
+      const task = d.createTask({ runId, spec: 'migrate', deps: [dependency.id] })
+      const gate = d.createGate({ taskId: task.id, question: 'Which schema?' })
+
+      expect(d.resolveGate(gate.id, 'v2')).toMatchObject({ status: 'resolved', resolution: 'v2' })
+      expect(d.getTask(task.id)?.status).toBe('pending')
+
+      d.updateTaskStatus(dependency.id, 'completed')
+      expect(d.getTask(task.id)?.status).toBe('ready')
+    })
+
+    it('readies a gated task whose dependency completed while the gate was open', () => {
+      const d = createDb()
+      const dependency = d.createTask({ runId, spec: 'design schema' })
+      const task = d.createTask({ runId, spec: 'migrate', deps: [dependency.id] })
+      const gate = d.createGate({ taskId: task.id, question: 'Which schema?' })
+
+      d.updateTaskStatus(dependency.id, 'completed')
+      expect(d.getTask(task.id)?.status).toBe('blocked')
+
+      d.resolveGate(gate.id, 'v2')
+      expect(d.getTask(task.id)?.status).toBe('ready')
+    })
+
+    it('keeps a task blocked until every open gate is resolved', () => {
+      const d = createDb()
+      const task = d.createTask({ runId, spec: 'work' })
+      const first = d.createGate({ taskId: task.id, question: 'Which schema?' })
+      const second = d.createGate({ taskId: task.id, question: 'Which region?' })
+
+      expect(d.resolveGate(first.id, 'v2')?.status).toBe('resolved')
+      expect(d.getTask(task.id)?.status).toBe('blocked')
+
+      d.resolveGate(second.id, 'eu')
+      expect(d.getTask(task.id)?.status).toBe('ready')
+    })
+
+    it('does not reopen a completed task when its gate is resolved late', () => {
+      const d = createDb()
+      const task = d.createTask({ runId, spec: 'work' })
+      const gate = d.createGate({ taskId: task.id, question: 'ok?' })
+      d.updateTaskStatus(task.id, 'completed')
+
+      expect(d.resolveGate(gate.id, 'yes')?.status).toBe('resolved')
+      expect(d.getTask(task.id)?.status).toBe('completed')
+    })
+
     it('times out a gate', () => {
       const d = createDb()
       const task = d.createTask({ runId, spec: 'work' })

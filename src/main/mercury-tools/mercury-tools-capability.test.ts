@@ -21,7 +21,10 @@ describe('mercury-tools.v1', () => {
     expect(mercuryToolsCapabilities()).toEqual([])
     bindMercuryAvatarTools(gate)
     expect(mercuryToolsCapabilities()).toEqual([])
-    bindMercuryProposalHolds(async () => 'declined')
+    bindMercuryProposalHolds(
+      async () => 'declined',
+      () => {}
+    )
     expect(mercuryToolsCapabilities()).toEqual([])
     bindMercuryBotTools(gate, bots)
     expect(mercuryToolsCapabilities()).toEqual([MERCURY_TOOLS_CAPABILITY])

@@ -3,6 +3,7 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { LoopCreateInputSchema } from '../../../shared/fork-loops/loop-types'
 import { LoopSetupDialog } from './LoopSetupDialog'
@@ -23,7 +24,7 @@ const mocks = vi.hoisted(() => {
   }
   const detectedIds: string[] = ['claude', 'gemini']
   const hostId: string = 'local'
-  return { state, detectedIds, hostId, create: vi.fn() }
+  return { state, detectedIds, hostId, create: vi.fn(), rpc: vi.fn() }
 })
 
 vi.mock('@/store', () => ({
@@ -37,6 +38,10 @@ vi.mock('@/hooks/useDetectedAgents', () => ({
 }))
 vi.mock('@/lib/resolved-worktree-execution-host', () => ({
   getResolvedExecutionHostIdForWorktree: () => mocks.hostId
+}))
+vi.mock('@/runtime/runtime-rpc-client', () => ({
+  callRuntimeRpc: async (target: unknown, method: string, params: unknown) =>
+    method === 'loops:list' ? [] : mocks.rpc(target, method, params)
 }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
@@ -208,6 +213,67 @@ describe('LoopSetupDialog', () => {
     renderDialog()
     openAdvanced()
     expect(screen.queryByLabelText('Maximum cost (USD)')).not.toBeInTheDocument()
+  })
+
+  it('says before Start that an SSH workspace without its own Quirky cannot run loops', () => {
+    mocks.hostId = 'ssh:box'
+    renderDialog()
+    fireEvent.change(screen.getByLabelText('Prompt'), { target: { value: 'go' } })
+
+    expect(screen.getByRole('status')).toHaveTextContent("Quirky isn't running on its SSH host")
+    expect(screen.getByRole('button', { name: 'Start loop' })).toBeDisabled()
+  })
+
+  describe('on a paired host', () => {
+    const ownedBy = (capabilities: string[]): void => {
+      mocks.hostId = 'runtime:env-a'
+      Object.assign(mocks.state, {
+        activeWorktreeId: 'wt-1',
+        activeWorkspaceExecutionHostId: 'runtime:env-a',
+        runtimeStatusByEnvironmentId: new Map([['env-a', { status: { capabilities } }]])
+      })
+    }
+
+    afterEach(() => {
+      Object.assign(mocks.state, {
+        activeWorktreeId: undefined,
+        activeWorkspaceExecutionHostId: undefined
+      })
+    })
+
+    it('starts the loop there, and says a lost answer is not sent again', async () => {
+      ownedBy(['loops.v1'])
+      mocks.rpc.mockRejectedValueOnce(new Error('Remote runtime connection closed'))
+      const { onOpenChange } = renderDialog()
+      fireEvent.change(screen.getByLabelText('Prompt'), { target: { value: 'go' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Start loop' }))
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith('Could not start the loop.', {
+          description: "Quirky lost contact before the host answered. It won't send this again."
+        })
+      )
+
+      mocks.rpc.mockResolvedValueOnce({ id: 'loop-1' })
+      const start = screen.getByRole('button', { name: 'Start loop' })
+      await waitFor(() => expect(start).toBeEnabled())
+      fireEvent.click(start)
+      await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))
+      expect(mocks.rpc).toHaveBeenCalledWith(
+        { kind: 'environment', environmentId: 'env-a' },
+        'loops:create',
+        expect.objectContaining({ worktreeId: 'wt-1' })
+      )
+      expect(mocks.create).not.toHaveBeenCalled()
+    })
+
+    it('says before Start that the host is too old', () => {
+      ownedBy([])
+      renderDialog()
+      fireEvent.change(screen.getByLabelText('Prompt'), { target: { value: 'go' } })
+
+      expect(screen.getByRole('status')).toHaveTextContent('Update Quirky on the host.')
+      expect(screen.getByRole('button', { name: 'Start loop' })).toBeDisabled()
+    })
   })
 
   it('sets the session default when the preset changes', () => {

@@ -63,4 +63,36 @@ describe('what a started Claude session says ended it', () => {
     })
     expect(connection.closeCount).toBeGreaterThanOrEqual(1)
   })
+
+  // Frame order measured on Claude Code 2.1.358: after the reset, init and the rest name a new session.
+  it('ends the chat when Claude resets its conversation and moves to a new session', async () => {
+    const { connection, ended } = await startedClaude({
+      appendItem: () => {},
+      appendTombstone: () => {},
+      publish: () => {}
+    })
+    const movedTo = 'e3ff861a-3c0e-4f0b-9c39-5a4f0f1f6b11'
+
+    connection.handlers.onMessage?.({
+      type: 'conversation_reset',
+      session_id: PROVIDER_SESSION_ID,
+      new_conversation_id: '138c17cc-6def-4141-9c8c-0fb507ba4fa8',
+      uuid: 'reset-uuid'
+    })
+    expect(connection.closeCount).toBe(0)
+    for (const frame of [
+      { type: 'system', subtype: 'init', uuid: 'moved-init', model: 'claude-sonnet-5' },
+      { type: 'result', subtype: 'success', uuid: 'moved-result', result: '' },
+      { type: 'system', subtype: 'session_state_changed', uuid: 'moved-idle', state: 'idle' }
+    ]) {
+      connection.handlers.onMessage?.({ ...frame, session_id: movedTo })
+    }
+
+    expect(await ended()).toMatchObject({
+      reason: 'claude moved to a new session after resetting its conversation',
+      cause: 'unexpected-exit',
+      failure: { kind: 'hostFault' }
+    })
+    expect(connection.closeCount).toBe(1)
+  })
 })

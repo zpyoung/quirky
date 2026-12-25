@@ -159,6 +159,52 @@ describe('JSON-lines RPC peer', () => {
     expect(onRecord).not.toHaveBeenCalled()
   })
 
+  it('delivers an oversized record with an unread body as its type alone, in order', () => {
+    const onRecord = vi.fn()
+    const { peer, input, reply } = fixture(
+      { onRecord },
+      { maxLineBytes: 64, unreadBodyTypes: ['agent_end'] }
+    )
+    reply({ type: 'agent_start' })
+    input.write(`{"type":"agent_end","messages":["${'x'.repeat(100)}`)
+    input.write(`${'x'.repeat(100)}"]}\n{"type":"agent_settled"}\n`)
+    expect(onRecord.mock.calls.map(([record]) => record)).toEqual([
+      { type: 'agent_start' },
+      { type: 'agent_end' },
+      { type: 'agent_settled' }
+    ])
+    expect(peer.closed).toBe(false)
+  })
+
+  it('closes on an oversized record that only mentions an unread type', () => {
+    const onRecord = vi.fn()
+    const { peer, reply } = fixture(
+      { onRecord },
+      { maxLineBytes: 64, unreadBodyTypes: ['agent_end'] }
+    )
+    reply({ type: 'message_end', message: { type: 'agent_end', text: 'x'.repeat(100) } })
+    expect(peer.closed).toBe(true)
+    expect(onRecord).not.toHaveBeenCalled()
+  })
+
+  it('closes when the paused queue overflows, whatever record it was holding', () => {
+    const records: unknown[] = []
+    const { peer, input } = fixture(
+      {
+        onRecord: (record) => {
+          records.push(record)
+          peer.pauseReading()
+        }
+      },
+      { maxLineBytes: 64, unreadBodyTypes: ['agent_end'] }
+    )
+    input.write(
+      `{"type":"first"}\n{"type":"second"}\n{"type":"agent_end","text":"${'x'.repeat(70_000)}`
+    )
+    expect(peer.closed).toBe(true)
+    expect(records).toEqual([{ type: 'first' }])
+  })
+
   it('enforces pending capacity, and releases it after timeout and invalid response', async () => {
     vi.useFakeTimers()
     const { peer, reply } = fixture({}, { maxPendingRequests: 1, requestTimeoutMs: 10 })

@@ -1,10 +1,11 @@
 import { checkoutWorkersGitArgs } from './checkout-workers-git-args'
+import { markWorktreeCreateCleanupFailed } from './failed-worktree-add-rollback'
 import { gitExecFileAsync } from './runner'
 import { addWorktree, unsetWorktreeCreationBase } from './worktree-add'
 import type {
   AddWorktreeOptions,
   AddWorktreeResult,
-  SparseWorktreeCreateError
+  FailedWorktreeCreateError
 } from './worktree-operation-options'
 import { gitExecOptions } from './worktree-operation-options'
 import { removeWorktree } from './worktree-removal'
@@ -48,8 +49,8 @@ export async function addSparseWorktree(
     })
     return addResult
   } catch (error) {
-    const wrapped: SparseWorktreeCreateError =
-      error instanceof Error ? (error as SparseWorktreeCreateError) : new Error(String(error))
+    const wrapped: FailedWorktreeCreateError =
+      error instanceof Error ? (error as FailedWorktreeCreateError) : new Error(String(error))
     if (created) {
       if (!options.checkoutExistingBranch) {
         try {
@@ -68,9 +69,7 @@ export async function addSparseWorktree(
           forceBranchDelete: !options.checkoutExistingBranch
         })
       } catch {
-        wrapped.cleanupFailed = true
-        // Why: surface that manual cleanup may be needed, else a half-created worktree lingers silently on disk.
-        wrapped.message = `${wrapped.message} (cleanup also failed — the partially created worktree at "${worktreePath}" may need manual removal)`
+        markWorktreeCreateCleanupFailed(wrapped, worktreePath)
       }
     }
     throw wrapped

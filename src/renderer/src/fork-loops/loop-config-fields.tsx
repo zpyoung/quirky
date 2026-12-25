@@ -2,6 +2,7 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { LoopSessionPolicySchema } from '../../../shared/fork-loops/loop-types'
 import { isFolderRepo } from '../../../shared/repo-kind'
+import { parseWorkspaceKey } from '../../../shared/workspace-scope'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import {
   SelectField,
@@ -14,8 +15,10 @@ export const DEFAULT_ID_PREFIX = 'loop-setup'
 
 /** Folder workspaces have no git history to checkpoint into. */
 export function useIsFolderWorkspace(worktreeId: string): boolean {
-  return useAppStore((s) =>
-    s.repos.some((repo) => repo.id === getRepoIdFromWorktreeId(worktreeId) && isFolderRepo(repo))
+  return useAppStore(
+    (s) =>
+      parseWorkspaceKey(worktreeId)?.type === 'folder' ||
+      s.repos.some((repo) => repo.id === getRepoIdFromWorktreeId(worktreeId) && isFolderRepo(repo))
   )
 }
 

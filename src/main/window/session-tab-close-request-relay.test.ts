@@ -62,6 +62,23 @@ describe('requestSessionTabCloseFromRenderer', () => {
     await expect(pending).resolves.toBeUndefined()
   })
 
+  it('tells the renderer when the close may discard unsaved edits', async () => {
+    const { requestSessionTabCloseFromRenderer } = await import('./session-tab-close-request-relay')
+    const { mainWindow, webContents } = createMainWindow()
+    const pending = requestSessionTabCloseFromRenderer(mainWindow as never, 'tab-1', 'wt-1', {
+      force: true
+    })
+    const request = webContents.send.mock.calls[0]?.[1] as { requestId: string }
+
+    expect(request).toMatchObject({ tabId: 'tab-1', worktreeId: 'wt-1', force: true })
+    ipcEmitter.emit(
+      'ui:sessionTabCloseResponse',
+      { sender: webContents },
+      { requestId: request.requestId }
+    )
+    await expect(pending).resolves.toBeUndefined()
+  })
+
   it('propagates renderer cancellation', async () => {
     const { requestSessionTabCloseFromRenderer } = await import('./session-tab-close-request-relay')
     const { mainWindow, webContents } = createMainWindow()

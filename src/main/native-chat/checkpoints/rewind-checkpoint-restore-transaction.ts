@@ -5,6 +5,7 @@ import type { StructuredAgentSessionLogger } from '../agent-session-wire/structu
 import { isGitIndexLockedError, type CheckpointGitTarget } from './git-checkpoint-env'
 import { resolveLocalGitCommonDir } from './git-checkpoint-repo-probe'
 import { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
+import { UndoSnapshotIncompleteError } from './git-checkpoint-undo-coverage'
 import {
   hasGitCheckpointRef,
   hasHeadMovedSinceCheckpoint,
@@ -47,6 +48,8 @@ export async function executeRewindCheckpointRestore(input: {
   row: RewindCheckpointRow
   isWorkspaceBusy: RewindCheckpointWorkspaceBusyCheck
   logger: StructuredAgentSessionLogger
+  /** The ref `captureUndo` writes. */
+  undoRef?: string
   captureUndo?: () => Promise<boolean>
   commit?: () => Promise<void>
 }): Promise<RewindFileRestoreOutcome> {
@@ -78,7 +81,10 @@ export async function executeRewindCheckpointRestore(input: {
         await resolveSameDeviceBackupRoot(row),
         input.operationId
       )
-      const restored = await restoreGitCheckpoint(target, row.checkpointRef, { backup })
+      const restored = await restoreGitCheckpoint(target, row.checkpointRef, {
+        backup,
+        ...(input.undoRef ? { undoRef: input.undoRef } : {})
+      })
       if (!restored) {
         throw new Error('checkpoint ref became unavailable during restore')
       }
@@ -88,8 +94,12 @@ export async function executeRewindCheckpointRestore(input: {
     await backup?.cleanup()
     return { ok: true }
   } catch (error) {
-    const reason: AgentSessionRewindReason =
-      !committing && isGitIndexLockedError(error) ? 'git-index-locked' : 'file-restore-failed'
+    let reason: AgentSessionRewindReason = 'file-restore-failed'
+    if (error instanceof UndoSnapshotIncompleteError) {
+      reason = 'undo-unavailable'
+    } else if (!committing && isGitIndexLockedError(error)) {
+      reason = 'git-index-locked'
+    }
     logger.warn('restoring rewind checkpoint failed', {
       scope: 'rewind-checkpoint-restore',
       sessionId: input.sessionId,
