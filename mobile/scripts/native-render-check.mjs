@@ -142,6 +142,8 @@ async function capture(name, current) {
   console.log(`captured ${name}`)
 }
 
+// a slow emulator's launcher can stop responding, and Android's dialog about it would cover the scene
+adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1')
 adb('install', '-r', apk)
 adb('shell', 'monkey', '-p', PACKAGE, '-c', 'android.intent.category.LAUNCHER', '1')
 try {
