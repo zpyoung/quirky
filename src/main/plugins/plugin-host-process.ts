@@ -354,6 +354,7 @@ export async function startPluginWorker(
               message.method === 'executionSnapshots.readState' ||
               message.method === 'executionSnapshots.run' ||
               message.method === 'sessions.launch' ||
+              message.method === 'sessions.startChat' ||
               tiedToCommand ||
               message.method === 'repositoryReviews.inspect') &&
             invocation &&

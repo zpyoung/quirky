@@ -1,0 +1,245 @@
+import { createStructuredAgentSessionId } from '../../shared/structured-agent-session-create'
+import { structuredAgentSessionSendBody } from '../../shared/structured-agent-session-send-mutation'
+import { SendBody } from '../../shared/rpc-contract/structured-agent-session-message-params'
+import type { SessionStartChatResult } from '../../shared/plugins/session-chats'
+import type { SessionLaunchParams } from '../../shared/plugins/session-operations'
+import { TUI_AGENT_DISPLAY_NAMES } from '../../shared/tui-agent-display-names'
+import { isTuiAgent } from '../../shared/tui-agent-config'
+import { registeredStructuredAgents } from '../agent-launch/agent-launch-mode'
+import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-host'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
+import { mintAgentSessionOperationId } from '../runtime/orchestration/structured-pointer-operation-id'
+import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
+import { createStructuredAgentSessionForWorktree } from '../runtime/rpc/methods/structured-agent-session-create'
+import type { operationFile } from './plugin-operation-file'
+import {
+  chatLaunchMessageId,
+  isChatLaunch,
+  mintChatLaunchId,
+  type LaunchRow,
+  type StartedSession
+} from './plugin-session-launches'
+import { requireChatHost, type PluginSessionRuntime } from './plugin-session-runtime'
+
+type Refusal = Extract<SessionStartChatResult, { status: 'refused' }>
+
+/** What a checked launch of either kind runs, as `agent.launch` takes it. */
+export type SessionLaunchRequest = {
+  status: 'ready'
+  wire: {
+    agent: string
+    target: { kind: 'existing'; worktree: string }
+    presentation: 'background'
+    prompt?: { text: string; delivery: 'submit' }
+    sessionOptions?: Record<string, string>
+    surface?: 'terminal'
+    /** The plugin's own folder. */
+    cwd?: string
+  }
+}
+
+export type ChatLaunch = {
+  key: string
+  pluginKey: string
+  params: SessionLaunchParams
+  custodyProjectKey: string
+}
+
+function refused(code: Refusal['code'], reason: string): Refusal {
+  return { status: 'refused', code, reason: reason.slice(0, 1000) }
+}
+
+function startedResult(session: StartedSession, isUndelivered: boolean): SessionStartChatResult {
+  const { sessionId, agent, model, startedAt } = session
+  return {
+    status: 'started',
+    sessionId,
+    agent,
+    model,
+    startedAt,
+    ...(isUndelivered ? { promptDelivered: false as const } : {})
+  }
+}
+
+/** Whether the host gave the first prompt up, as it does when it restarts before handing it over. */
+async function isPromptUndelivered(
+  host: StructuredAgentSessionHost,
+  sessionId: string,
+  messageId: string
+): Promise<boolean> {
+  const journal = await host.conversationJournal(sessionId)
+  return journal.submission(messageId)?.dispatchState === 'rejected'
+}
+
+/**
+ * Starts chats that have no tab. The chat and its prompt are saved in one write under ids taken
+ * from the launch row, so after a crash there is either the whole chat or none.
+ */
+export function chatSessionLauncher(
+  runtime: QuirkyRuntimeService,
+  sessions: PluginSessionRuntime,
+  launches: ReturnType<typeof operationFile<LaunchRow>>,
+  prepare: (
+    pluginKey: string,
+    params: SessionLaunchParams
+  ) => Promise<SessionLaunchRequest | Refusal>
+) {
+  const starting = new Map<string, Promise<SessionStartChatResult>>()
+
+  const settle = async (
+    { key, params }: ChatLaunch,
+    row: LaunchRow,
+    host: StructuredAgentSessionHost,
+    sessionId: string,
+    agent: string
+  ) => {
+    const messageId = chatLaunchMessageId(row)
+    const isUndelivered = await isPromptUndelivered(host, sessionId, messageId)
+    const session: StartedSession = {
+      sessionId,
+      surface: 'chat',
+      agent,
+      model: params.model ?? null,
+      startedAt: new Date(
+        host.deps.store.getRecord(sessionId)?.createdAt ?? Date.now()
+      ).toISOString(),
+      handle: sessionId,
+      paneKey: null
+    }
+    await launches.set(key, { ...row, session })
+    if (params.title) {
+      await sessions.renameChat(sessionId, params.title).catch((error: unknown) => {
+        console.warn('[plugin-sessions] could not title a started chat', error)
+      })
+    }
+    return startedResult(session, isUndelivered)
+  }
+
+  /** The chat an earlier attempt of this launch founded, whichever agent it asked for. */
+  const founded = (host: StructuredAgentSessionHost, row: LaunchRow) => {
+    for (const agent of registeredStructuredAgents()) {
+      const sessionId = chatSessionId(agent, row)
+      if (host.deps.store.isSessionUnreadable(sessionId)) {
+        throw new Error('Launch outcome unknown: the chat it may have started cannot be read.')
+      }
+      if (host.deps.store.getRecord(sessionId)) {
+        return { sessionId, agent }
+      }
+    }
+    return null
+  }
+
+  const run = async (launch: ChatLaunch): Promise<SessionStartChatResult> => {
+    const { key, pluginKey, params, custodyProjectKey } = launch
+    const recorded = await launches.get(key)
+    if (recorded && !isChatLaunch(recorded)) {
+      return refused(
+        'launch_failed',
+        'This operation already started a session with different settings.'
+      )
+    }
+    if (recorded) {
+      const host = await requireChatHost(runtime)
+      if (recorded.session) {
+        const { session } = recorded
+        return startedResult(
+          session,
+          host.deps.store.getRecord(session.sessionId) !== null &&
+            (await isPromptUndelivered(host, session.sessionId, chatLaunchMessageId(recorded)))
+        )
+      }
+      const chat = founded(host, recorded)
+      if (chat) {
+        return settle(launch, recorded, host, chat.sessionId, chat.agent)
+      }
+    }
+    // Nothing was founded, so from here a refusal is the whole truth, also for a repeat.
+    const refuse = async (code: Refusal['code'], reason: string) => {
+      await launches.delete(key)
+      return refused(code, reason)
+    }
+    const request = await prepare(pluginKey, params)
+    if (request.status === 'refused') {
+      return refuse(request.code, request.reason)
+    }
+    const { agent } = params
+    const unsupported = `Quirky can't run ${isTuiAgent(agent) ? TUI_AGENT_DISPLAY_NAMES[agent] : agent} as a chat here.`
+    if (!registeredStructuredAgents().includes(agent)) {
+      return refuse('chat_unsupported', unsupported)
+    }
+    const body = SendBody.safeParse(
+      structuredAgentSessionSendBody(request.wire.prompt?.text ?? '', [])
+    )
+    if (!body.success) {
+      return refuse('launch_failed', 'The prompt is empty or too large for a chat.')
+    }
+    const row: LaunchRow = recorded ?? {
+      pluginKey,
+      projectKey: custodyProjectKey,
+      workspaceId: params.workspaceId,
+      hostId: params.hostId ?? 'local',
+      launchId: mintChatLaunchId(key)
+    }
+    if (!recorded) {
+      await launches.set(key, row)
+    }
+    const sessionId = chatSessionId(agent, row)
+    const created = await createStructuredAgentSessionForWorktree({
+      runtime,
+      ensureHost: () => requireChatHost(runtime),
+      caller: { callerKey: `plugin-chat:${pluginKey}` },
+      envelope: {
+        sessionId,
+        // The session id is what a repeat is known by; the host refuses an operation id this old.
+        clientOperationId: mintAgentSessionOperationId(Date.now()),
+        expectedRuntimeFence: null,
+        payloadFingerprint: ''
+      },
+      worktree: request.wire.target.worktree,
+      agent,
+      activate: false,
+      atRest: true,
+      publishTab: false,
+      firstMessage: { clientMessageId: chatLaunchMessageId(row), body: body.data },
+      // The permission mode comes from the person's settings and is never among these.
+      ...(request.wire.sessionOptions ? { options: request.wire.sessionOptions } : {}),
+      ...(request.wire.cwd ? { hostLaunchDirectory: request.wire.cwd } : {})
+    })
+    const host = getStructuredAgentSessionHost()
+    const chat = host && (created.ok ? { sessionId, agent } : founded(host, row))
+    if (host && chat) {
+      return settle(launch, row, host, chat.sessionId, chat.agent)
+    }
+    if (created.ok) {
+      throw new Error('Launch outcome unknown: the chat host stopped.')
+    }
+    const { code, details, message } = created.refusal
+    if (code === 'agent_session_operation_unknown') {
+      throw new Error(`Launch outcome unknown: ${message}`)
+    }
+    return details?.reason === 'hostUnsupported'
+      ? refuse('chat_unsupported', unsupported)
+      : refuse('launch_failed', message)
+  }
+
+  return {
+    isStarting: (key: string) => starting.has(key),
+    /** Settles once no chat is starting under this operation. */
+    settled: async (key: string) => {
+      await starting.get(key)?.catch(() => {})
+    },
+    start(launch: ChatLaunch): Promise<SessionStartChatResult> {
+      const active = starting.get(launch.key)
+      if (active) {
+        return active
+      }
+      const promise = run(launch).finally(() => starting.delete(launch.key))
+      starting.set(launch.key, promise)
+      return promise
+    }
+  }
+}
+
+function chatSessionId(agent: string, row: LaunchRow): string {
+  return createStructuredAgentSessionId(agent, () => chatLaunchMessageId(row))
+}

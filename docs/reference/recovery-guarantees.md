@@ -104,6 +104,12 @@ to the queue, and a person can resend an unknown message after a hold
 
 **Test**: [agent-launch-replay.test.ts](../../src/main/runtime/rpc/methods/agent-launch-replay.test.ts).
 
+A chat that a plugin starts with `sessions.chats@1` doesn't use the launch ledger. The session row is written
+first, and the chat's ID and its first message's ID come from it. The chat and that message are saved in one
+transaction, so a repeat after an exit finds the whole chat or starts it. An exit before the prompt was handed
+over leaves it as a card in the chat, and the repeat answers `promptDelivered: false`.
+**Test**: [plugin-chat-sessions.test.ts](../../src/main/plugins/plugin-chat-sessions.test.ts).
+
 ### Child work of a plugin run
 
 A plugin that requires `sessions.children@1` saves its run's children in

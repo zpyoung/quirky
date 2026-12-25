@@ -189,7 +189,9 @@ export function createPluginWorkerRuntime(
             setTitle: method('sessions.setTitle'),
             agents: method('sessions.agents'),
             list: method('sessions.list'),
-            send: method('sessions.send')
+            send: method('sessions.send'),
+            startChat: method('sessions.startChat'),
+            readChat: method('sessions.readChat')
           },
           sessionChildren: {
             record: method('sessions.recordChild'),

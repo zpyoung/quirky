@@ -69,6 +69,12 @@ import {
   workspaceWriteFileResult
 } from './workspace-operations'
 import * as checks from './plugin-check-contract'
+import {
+  sessionReadChatParams,
+  sessionReadChatResult,
+  sessionStartChatParams,
+  sessionStartChatResult
+} from './session-chats'
 import { sessionChildMethods } from './session-children'
 import { repositoryQuery, repositoryResult } from './repository-reviews'
 import { projectCatalog, projectScope } from './project-catalog'
@@ -289,6 +295,20 @@ export const workflowMethods = [
   method('sessions.agents', 'sessions:manage', false, sessionAgentsParams, sessionAgentsResult),
   method('sessions.list', 'sessions:manage', false, sessionListParams, sessionListResult),
   method('sessions.send', 'sessions:manage', true, sessionSendParams, sessionSendResult),
+  method(
+    'sessions.startChat',
+    'sessions:manage',
+    true,
+    sessionStartChatParams,
+    sessionStartChatResult
+  ),
+  method(
+    'sessions.readChat',
+    'sessions:manage',
+    false,
+    sessionReadChatParams,
+    sessionReadChatResult
+  ),
   ...sessionChildMethods.map(({ name, mutation, params, result }) =>
     method(name, 'sessions:manage', mutation, params, result)
   ),

@@ -73,4 +73,22 @@ describe('commitAgentSessionFounding', () => {
     expect(store.getVisibleSessionTabIndex().sessionIds).toEqual(['lead-session'])
     expect(store.getRecord('peer-session')?.peerOf).toEqual(PEER_OF)
   })
+
+  it('lists no chat that was founded without a tab, even the first of a profile', async () => {
+    const store = await openTestAgentSessionRecordStore(directory)
+    const quiet = {
+      ...request('quiet-session', `${NOW}-${'1'.padStart(32, '0')}`),
+      withoutTab: true as const
+    }
+
+    await store.founding.commit(quiet)
+    expect(store.getVisibleSessionTabIndex()).toEqual({ present: true, sessionIds: [] })
+
+    await store.founding.commit(request('shown-session', `${NOW}-${'2'.padStart(32, '0')}`))
+    const restarted = await openTestAgentSessionRecordStore(directory)
+    expect(restarted.getVisibleSessionTabIndex()).toEqual({
+      present: true,
+      sessionIds: ['shown-session']
+    })
+  })
 })

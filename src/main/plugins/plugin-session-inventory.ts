@@ -226,7 +226,8 @@ export async function openSessions(
     const workspaceId = rawWorkspaceId(chat.workspaceId)
     const own = ownChats.get(chat.sessionId)
     const inScope = granted.has(workspaceId) || own?.workspaceId.startsWith(`${own.pluginKey}:`)
-    if (!chat.open || !inScope) {
+    // Another caller's chat without a tab, such as a consult's peer, stays out.
+    if (!(chat.open || (own && chat.running)) || !inScope) {
       continue
     }
     found.push({

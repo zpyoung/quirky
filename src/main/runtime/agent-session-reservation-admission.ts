@@ -80,6 +80,8 @@ export type AgentSessionReserveRequest = {
   /** Record state a founding writes in the same transaction as the record, so a crash cannot
    *  leave the chat without it. Reservations ignore it. */
   foundingSeed?: AgentSessionFoundingSeed
+  /** Founds the chat unlisted, so no tab appears for it now or after a restart. */
+  withoutTab?: true
   /** Null when the session does not exist yet; otherwise the fence the caller last observed. */
   expectedFence: number | null
   /** A supplier is invoked only when this operation wins a new reservation. */

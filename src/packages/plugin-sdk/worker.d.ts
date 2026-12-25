@@ -15,6 +15,7 @@ export type * from './chat.js'
 export type * from './file-references.js'
 export type * from './host-contracts.js'
 export type * from './live-resources.js'
+export type * from './session-chats.js'
 export type Lease = { jobId: string; token: string }
 export type Job = {
   jobId: string

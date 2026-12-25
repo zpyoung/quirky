@@ -47,11 +47,12 @@ function createCodexIntentRuntime(
     })),
     resolveRuntimeFileTarget: vi.fn(async () => ({ worktree: { path: workspacePath } }))
   })
-  const createIntent = () =>
+  const createIntent = (hostLaunchDirectory?: string) =>
     runtime.resolveStructuredAgentSessionCreateIntent({
       envelope: { sessionId: 'session-1', clientOperationId: 'operation-1' },
       worktree: `id:${workspaceId}`,
-      agent: 'codex'
+      agent: 'codex',
+      ...(hostLaunchDirectory ? { hostLaunchDirectory } : {})
     })
   return { prepareCodexStructuredLaunch, createIntent }
 }
@@ -73,6 +74,22 @@ describe('structured Codex folder trust', () => {
       expect.any(Object)
     )
     expect(attachFingerprintFields(intent)).not.toHaveProperty('hostLaunchDirectory')
+  })
+
+  it("starts and trusts the host's own folder only for a floating chat", async () => {
+    const floating = createCodexIntentRuntime({}, FLOATING_TERMINAL_WORKTREE_ID, '/host/floating')
+    expect(await floating.createIntent('/host/plugin-folder')).toMatchObject({
+      hostLaunchDirectory: '/host/plugin-folder'
+    })
+    const registered = createCodexIntentRuntime({})
+    expect(await registered.createIntent('/host/plugin-folder')).not.toHaveProperty(
+      'hostLaunchDirectory'
+    )
+
+    expect(applyAgentWorkspaceTrust.mock.calls.map((call) => call.at(1))).toEqual([
+      '/host/plugin-folder',
+      '/repos/workspace-1'
+    ])
   })
 
   it('pre-trusts the chat folder before launch preparation, as a Codex terminal launch does', async () => {

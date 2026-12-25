@@ -41,10 +41,10 @@ export function childSessions(
   const observeChat = async (sessionId: string, read = listings()): Promise<Observed> => {
     const chat = (await read.chats()).find((each) => each.sessionId === sessionId)
     // A chat at rest can be woken again, so only a closed one has ended.
-    if (chat && !chat.open && evidence.chatExited(sessionId)) {
+    if (chat && !chat.open && !chat.running && evidence.chatExited(sessionId)) {
       return EXITED
     }
-    if (!chat?.open || !evidence.chatObserved(sessionId)) {
+    if (!(chat?.open || chat?.running) || !evidence.chatObserved(sessionId)) {
       return UNVERIFIABLE
     }
     return {
@@ -119,7 +119,7 @@ export function childSessions(
       }
       if (session.surface === 'chat') {
         const chat = (await host.chats()).find((each) => each.sessionId === session.sessionId)
-        if (chat?.open) {
+        if (chat?.open || chat?.running) {
           await host.stopChat(session.sessionId)
           return evidence.chatExited(session.sessionId)
         }

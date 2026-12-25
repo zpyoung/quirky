@@ -1,0 +1,71 @@
+import { z } from 'zod'
+import { agentUsageQualitySchema } from './agent-usage'
+import { projectScope } from './project-catalog'
+import { sessionLaunchParams } from './session-operations'
+
+const handle = z.string().min(1).max(256)
+
+export const sessionStartChatParams = sessionLaunchParams
+  .omit({ interactive: true, continueSessionId: true })
+  .extend({ prompt: z.string().min(1).max(65_536) })
+
+export const sessionStartChatResult = z.discriminatedUnion('status', [
+  z.strictObject({
+    status: z.literal('started'),
+    sessionId: handle,
+    agent: z.string().min(1).max(64),
+    model: z.string().nullable(),
+    startedAt: z.string().min(1),
+    /** The agent never received its prompt. Absent when it was delivered or still waits to be. */
+    promptDelivered: z.literal(false).optional()
+  }),
+  z.strictObject({
+    status: z.literal('refused'),
+    code: z.enum([
+      'workspace_not_found',
+      'lease_denied',
+      'worker_cap_reached',
+      'peer_offline',
+      'agent_unavailable',
+      'scope_denied',
+      'launch_failed',
+      'chat_unsupported'
+    ]),
+    reason: z.string().min(1).max(1000)
+  })
+])
+
+export const sessionReadChatParams = z.strictObject({
+  projectKey: projectScope,
+  sessionId: handle
+})
+
+export const sessionReadChatResult = z.discriminatedUnion('found', [
+  z.strictObject({ found: z.literal(false) }),
+  z.strictObject({
+    found: z.literal(true),
+    /** `working` covers work the agent left running. `unverifiable` never means it ended. */
+    state: z.enum(['starting', 'working', 'waiting', 'idle', 'ended', 'unverifiable']),
+    /** True only with proof that the process is gone. A hidden tab is no proof. */
+    agentEnded: z.boolean(),
+    startedAt: z.string(),
+    endedAt: z.string().nullable(),
+    model: z.string().nullable(),
+    /** The mode the person chose, or `agent-default` for an agent whose chats offer none. */
+    permissionMode: z.string(),
+    cost: z.strictObject({
+      micros: z.number().int().nonnegative().nullable(),
+      currency: z.literal('USD').nullable(),
+      quality: agentUsageQualitySchema,
+      /** False while a turn runs or its cost may be missing. */
+      isComplete: z.boolean()
+    }),
+    /** Something besides the first prompt was sent, so the work isn't that prompt's alone. */
+    hasOtherMessages: z.boolean()
+  })
+])
+
+export type SessionStartChatParams = z.infer<typeof sessionStartChatParams>
+export type SessionStartChatResult = z.infer<typeof sessionStartChatResult>
+export type SessionReadChatParams = z.infer<typeof sessionReadChatParams>
+export type SessionReadChatResult = z.infer<typeof sessionReadChatResult>

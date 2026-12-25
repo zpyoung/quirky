@@ -64,6 +64,8 @@ function asSessionMethod(method: string): SessionOperationMethod | null {
     case 'sessions.agents':
     case 'sessions.list':
     case 'sessions.send':
+    case 'sessions.startChat':
+    case 'sessions.readChat':
       return method
     default:
       return null

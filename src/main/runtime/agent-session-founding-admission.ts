@@ -73,8 +73,11 @@ export function commitAgentSessionFounding(
     operationRow
   )
   // a peer is reached from its lead's cards, never from a tab of its own
-  if (!request.foundingSeed?.peerOf) {
+  if (!request.withoutTab && !request.foundingSeed?.peerOf) {
     setAgentSessionTabVisibility(state, request.sessionId, true, request.surfaceTabId)
+  } else if (state.records.size === 1 && state.unreadableRecords.size === 0) {
+    // Only the first chat may begin the tab index: an older profile's chats aren't in it yet.
+    setAgentSessionTabVisibility(state, request.sessionId, false)
   }
   return { record, disposition: 'created', operationRow }
 }

@@ -46,6 +46,7 @@ export type PreparedStructuredAgentSessionCreate = {
   openingItems?: StructuredAgentSessionCreateOptions['openingItems']
   /** Record state the create writes with the record; see `AgentSessionReserveRequest`. */
   foundingSeed?: StructuredAgentSessionCreateOptions['foundingSeed']
+  withoutTab?: true
   /** Absent for older clients and provider-dependent in-process callers. */
   atRest?: { firstMessage?: StructuredAgentSessionFirstMessage }
 }
@@ -92,6 +93,8 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
    *  gets the id clients derive. Beside `options`, after the fingerprint, likewise. */
   tabId?: string
   firstMessage?: StructuredAgentSessionFirstMessage
+  /** The folder a floating chat starts in, resolved by this host and never sent by a client. */
+  hostLaunchDirectory?: string
   atRest?: boolean
 }): Promise<PreparedStructuredAgentSessionCreate> {
   const structuredAgentCliSourceEvidence =
@@ -107,7 +110,8 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
     agent: args.agent,
     callerKey: args.caller.callerKey,
     structuredAgentCliSourceEvidence,
-    ...(args.resumeFrom ? { resumeFrom: args.resumeFrom } : {})
+    ...(args.resumeFrom ? { resumeFrom: args.resumeFrom } : {}),
+    ...(args.hostLaunchDirectory ? { hostLaunchDirectory: args.hostLaunchDirectory } : {})
   })
   const attachFingerprint = computeAgentSessionPayloadFingerprint({
     method: 'agentSession.attach',
@@ -207,6 +211,7 @@ export async function commitStructuredAgentSessionCreate(args: {
       ...prepared.atRest,
       ...(prepared.openingItems ? { openingItems: prepared.openingItems } : {}),
       ...(prepared.foundingSeed ? { foundingSeed: prepared.foundingSeed } : {}),
+      ...(prepared.withoutTab ? { withoutTab: prepared.withoutTab } : {}),
       ...(prepared.catalogModels ? { catalogModels: prepared.catalogModels } : {}),
       ...(prepared.hostLaunchDirectory
         ? { hostLaunchDirectory: prepared.hostLaunchDirectory }
@@ -282,13 +287,17 @@ export async function createStructuredAgentSessionForWorktree(args: {
   tabId?: string
   /** Create without starting the agent; its first message starts it. */
   atRest?: true
+  /** Its opening message, committed with the chat; only an at-rest create can carry it. */
+  firstMessage?: StructuredAgentSessionFirstMessage
+  /** The folder a floating chat starts in, resolved by this host and never sent by a client. */
+  hostLaunchDirectory?: string
   /** Record state written with the record; only an at-rest create can carry it. The account home
    *  is the one the create resolves. */
   foundingSeed?: Omit<
     NonNullable<PreparedStructuredAgentSessionCreate['foundingSeed']>,
     'accountHome'
   >
-  /** False creates a chat with no tab, such as a consult's peer. */
+  /** False creates a chat with no tab, such as a consult's peer or one a plugin starts. */
   publishTab?: false
 }): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
   // An at-rest create's ledger row is keyed by its intent, as a client's create is.
@@ -318,7 +327,7 @@ export async function createStructuredAgentSessionForWorktree(args: {
             }
           }
         : {}),
-      ...(args.publishTab === false ? { tab: null } : {}),
+      ...(args.publishTab === false ? { tab: null, withoutTab: true as const } : {}),
       ...(args.foundingSeed?.peerOf && prepared.catalogModels
         ? { catalogModels: consultPeerAdmissionModels(prepared.catalogModels) }
         : {})

@@ -1,4 +1,5 @@
 import type { ChildTasksView, SessionChildEvent, SessionChildOutcome } from './child-tasks.js'
+import type { SessionChatsContext } from './session-chats.js'
 
 export type WorkspaceInspectResult = {
   exists: boolean
@@ -402,7 +403,7 @@ export type WorkspacesContext = {
   >
 }
 
-export type SessionsContext = {
+export type SessionsContext = SessionChatsContext & {
   launch(input: {
     operationId: string
     projectKey: string

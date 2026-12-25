@@ -504,6 +504,31 @@ With `sessions.directory@1`:
 - `ctx.sessions.send({ operationId, projectKey, sessionId, prompt })` sends one prompt. The
   same `operationId` sends once.
 
+With `sessions.chats@1`:
+
+- `ctx.sessions.startChat` takes the parameters of `launch` without `interactive` and
+  `continueSessionId`, needs a `prompt`, and starts a chat that has no tab. It never starts a
+  terminal: an agent that can't run as a chat here is refused with `chat_unsupported`. The
+  chat can work in a folder your plugin created. It returns once the chat and its prompt are
+  saved, before the agent runs.
+- The chat's permission mode is the one the person chose for that agent's new chats. You
+  can't pass one. Nobody but the person answers its questions and permission requests, so it
+  stays `waiting` until they do.
+- `title` can be read by other agents. Don't put anything in it that the agent shouldn't know.
+- Repeating a start tells you in `promptDelivered: false` that the agent never received its
+  prompt, as when Quirky quit before handing it over. Quirky doesn't send it again.
+- `ctx.sessions.readChat({ projectKey, sessionId })` reads a chat that your plugin started in
+  that project with `startChat`, also after a restart. Anything else is `found: false`.
+- `agentEnded` is true only with proof that the agent's process is gone. `unverifiable` means
+  that Quirky can't tell. A finished chat's agent is also shut down once it has been idle for
+  a while, so a chat can go from `idle` to `ended` by itself.
+- `cost.micros` is what the chat's own turns cost so far, in millionths of a US dollar. Treat
+  it as final only when `isComplete` is true. An agent that reports no cost has the quality
+  `unavailable`.
+- `hasOtherMessages` is true once anything but the first prompt was sent in the chat, whoever
+  sent it, your own `send` included.
+- `permissionMode` is `agent-default` for an agent whose chats offer no modes.
+
 `workspaces.createWorktree` uses `branch` as the exact branch name, and the same
 `operationId` returns the same worktree.
 
@@ -1566,6 +1591,8 @@ An API 2 worker can also declare the following project-scoped contracts alongsid
   sessions in approved workspaces, optionally bound to an active execution lease.
 - `sessions.directory@1` (`sessions:manage`, needs `sessions@1`): list the agents a
   project can start and its open agent sessions, and send a prompt to one.
+- `sessions.chats@1` (`sessions:manage`, needs `sessions@1`): start an agent as a chat without
+  a tab, and read its state and cost. See [Agent sessions](#agent-sessions).
 - `sessions.children@1` (`sessions:manage`, needs `sessions@1`): save which sessions a run
   is waiting for, stop them in order, and share one budget between them. See
   [Child work](#child-work).

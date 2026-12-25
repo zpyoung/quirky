@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { z } from 'zod'
 
 const startedSession = z.strictObject({
@@ -23,3 +24,27 @@ export const launchRow = z.strictObject({
 
 export type LaunchRow = z.infer<typeof launchRow>
 export type StartedSession = z.infer<typeof startedSession>
+
+const CHAT_LAUNCH = 'chat-'
+
+export function digest(value: string): string {
+  return createHash('sha256').update(value).digest('hex')
+}
+
+export function mintLaunchId(key: string): string {
+  return `${Date.now()}-${digest(key).slice(0, 32)}`
+}
+
+// The prefix marks the row, which can't take a field: an older host refuses a row it can't read.
+export function mintChatLaunchId(key: string): string {
+  return `${CHAT_LAUNCH}${mintLaunchId(key)}`
+}
+
+export function isChatLaunch(row: LaunchRow): boolean {
+  return row.launchId.startsWith(CHAT_LAUNCH)
+}
+
+/** The id of the message a chat was started with. */
+export function chatLaunchMessageId(row: LaunchRow): string {
+  return row.launchId.slice(CHAT_LAUNCH.length)
+}

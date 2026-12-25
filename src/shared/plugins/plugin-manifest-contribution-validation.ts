@@ -311,6 +311,7 @@ export function validateApi2HostContracts(
     ['editorLocation.range', 'editorLocation'],
     ['sessions.directory', 'sessions'],
     ['sessions.children', 'sessions'],
+    ['sessions.chats', 'sessions'],
     ['ownerApprovals.updates', 'ownerApprovals'],
     ['ownerApprovals.acknowledge', 'ownerApprovals'],
     ['jobs.waits', 'jobs']

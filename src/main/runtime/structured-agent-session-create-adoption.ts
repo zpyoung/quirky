@@ -36,6 +36,8 @@ export type StructuredAgentSessionCreateIntentInput = {
   callerKey?: string
   resumeFrom?: StructuredAgentSessionResumeSource
   structuredAgentCliSourceEvidence?: StructuredAgentCliSourceEvidence
+  /** Only a floating chat takes one. */
+  hostLaunchDirectory?: string
 }
 
 export function resolveCommittedStructuredAgentSessionAdoptionIntent(input: {

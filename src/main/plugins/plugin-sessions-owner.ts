@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -24,7 +23,16 @@ import {
   readFreshTerminals,
   readTerminals
 } from './plugin-session-inventory'
-import { launchRow, type LaunchRow, type StartedSession } from './plugin-session-launches'
+import {
+  digest,
+  isChatLaunch,
+  launchRow,
+  mintLaunchId,
+  type LaunchRow,
+  type StartedSession
+} from './plugin-session-launches'
+import { chatSessionLauncher, type SessionLaunchRequest } from './plugin-chat-sessions'
+import { readPluginChat } from './plugin-chat-reads'
 import { installPluginSessionCloseGuard } from './plugin-session-close-guard'
 import { pluginSessionRuntime, type PluginSessionRuntime } from './plugin-session-runtime'
 import {
@@ -51,10 +59,6 @@ type Refusal = Extract<SessionLaunchResult, { status: 'refused' }>
 
 function refused(code: Refusal['code'], reason: string): Refusal {
   return { status: 'refused', code, reason: reason.slice(0, 1000) }
-}
-
-function digest(value: string): string {
-  return createHash('sha256').update(value).digest('hex')
 }
 
 /** A stable request id in the UUID shape `agent.send` requires. */
@@ -105,8 +109,13 @@ export function sessionsOwner(
   const findLaunched = async (pluginKey: string, projectKey: string, sessionId: string) =>
     (await launchedBy(pluginKey, projectKey)).find((row) => row.session?.sessionId === sessionId)
 
-  /** The `agent.launch` request for these params, or why it cannot be made. */
-  const launchRequest = (pluginKey: string, params: SessionLaunchParams) => {
+  /** What a launch with these params runs, or why it cannot be made. */
+  const launchRequest = async (
+    pluginKey: string,
+    params: SessionLaunchParams,
+    // An earlier attempt was admitted already and may have started the agent.
+    isNew = true
+  ): Promise<SessionLaunchRequest | Refusal> => {
     if (params.continueSessionId) {
       return refused(
         'launch_failed',
@@ -146,25 +155,33 @@ export function sessionsOwner(
     } else {
       selector = workspace.kind === 'folder' ? `id:folder:${workspace.id}` : `id:${workspace.id}`
     }
+    if (isNew && !isTuiAgentEnabled(params.agent, store.getSettings().disabledTuiAgents)) {
+      return refused('agent_unavailable', `${params.agent} is turned off in Settings.`)
+    }
+    const unserved =
+      isNew && workspace.kind !== 'plugin-folder'
+        ? await host.unservedReason(
+            workspace.kind === 'folder' ? `folder:${workspace.id}` : workspace.id
+          )
+        : null
+    if (unserved) {
+      return refused('peer_offline', unserved)
+    }
     return {
-      status: 'ready' as const,
-      workspaceKey:
-        workspace.kind === 'plugin-folder'
-          ? null
-          : workspace.kind === 'folder'
-            ? `folder:${workspace.id}`
-            : workspace.id,
+      status: 'ready',
       wire: {
         agent: params.agent,
-        target: { kind: 'existing' as const, worktree: selector },
-        presentation: 'background' as const,
-        ...(prompt ? { prompt: { text: prompt, delivery: 'submit' as const } } : {}),
+        target: { kind: 'existing', worktree: selector },
+        presentation: 'background',
+        ...(prompt ? { prompt: { text: prompt, delivery: 'submit' } } : {}),
         ...(Object.keys(sessionOptions).length > 0 ? { sessionOptions } : {}),
-        ...(params.interactive ? { surface: 'terminal' as const } : {}),
+        ...(params.interactive ? { surface: 'terminal' } : {}),
         ...(cwd ? { cwd } : {})
       }
     }
   }
+
+  const chats = chatSessionLauncher(runtime, host, launches, launchRequest)
 
   const rename = async (session: StartedSession, handle: string, title: string) => {
     if (session.surface === 'chat') {
@@ -183,11 +200,18 @@ export function sessionsOwner(
     params: SessionLaunchParams,
     custodyProjectKey: string
   ): Promise<SessionLaunchResult> => {
+    await chats.settled(key)
     const recorded = await launches.get(key)
+    if (recorded && isChatLaunch(recorded)) {
+      return refused(
+        'launch_failed',
+        'This operation already started a session with different settings.'
+      )
+    }
     if (recorded?.session) {
       return startedResult(recorded, recorded.session)
     }
-    const request = launchRequest(pluginKey, params)
+    const request = await launchRequest(pluginKey, params, !recorded)
     if (request.status === 'refused') {
       if (recorded) {
         // An earlier attempt may have started it, so this cannot claim nothing did.
@@ -195,25 +219,13 @@ export function sessionsOwner(
       }
       return request
     }
-    if (
-      !recorded &&
-      isTuiAgent(params.agent) &&
-      !isTuiAgentEnabled(params.agent, store.getSettings().disabledTuiAgents)
-    ) {
-      return refused('agent_unavailable', `${params.agent} is turned off in Settings.`)
-    }
-    const unserved =
-      !recorded && request.workspaceKey ? await host.unservedReason(request.workspaceKey) : null
-    if (unserved) {
-      return refused('peer_offline', unserved)
-    }
     const row: LaunchRow = recorded ?? {
       pluginKey,
       // the requesting workstream retains custody; workspace grants are checked against its actual project.
       projectKey: custodyProjectKey,
       workspaceId: params.workspaceId,
       hostId: params.hostId ?? 'local',
-      launchId: `${Date.now()}-${digest(key).slice(0, 32)}`
+      launchId: mintLaunchId(key)
     }
     if (!recorded) {
       await launches.set(key, row)
@@ -274,7 +286,7 @@ export function sessionsOwner(
     })
     if (session.surface === 'chat') {
       const chat = (await host.chats()).find((c) => c.sessionId === session.sessionId)
-      if (!chat?.open) {
+      if (!chat?.open && !chat?.running) {
         return of('ended')
       }
       return of(chat.state, chat.state === 'waiting' ? 'Waiting for an answer.' : null)
@@ -308,7 +320,7 @@ export function sessionsOwner(
 
   return {
     children: childSessions(host, evidence, async (key) => ({
-      starting: launching.has(key),
+      starting: launching.has(key) || chats.isStarting(key),
       launch: await launches.get(key)
     })),
 
@@ -341,6 +353,17 @@ export function sessionsOwner(
       )
       launching.set(key, promise)
       return promise
+    },
+
+    async startChat(pluginKey, params, custodyProjectKey) {
+      const key = operationKey(pluginKey, custodyProjectKey, params.operationId)
+      await launching.get(key)?.catch(() => {})
+      return chats.start({ key, pluginKey, params, custodyProjectKey })
+    },
+
+    async readChat(pluginKey, params) {
+      const row = await findLaunched(pluginKey, params.projectKey, params.sessionId)
+      return row ? readPluginChat(runtime, row) : { found: false }
     },
 
     async stop(pluginKey, params) {

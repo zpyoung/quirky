@@ -163,6 +163,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['sessions', 1],
   ['sessions.directory', 1],
   ['sessions.children', 1],
+  ['sessions.chats', 1],
   ['executionLeases', 1],
   ['jobs.waits', 1],
   ['checks', 1],

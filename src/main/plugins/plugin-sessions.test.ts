@@ -113,6 +113,7 @@ function fakeHost() {
         agent: 'claude',
         name: 'Other project',
         open: true,
+        running: false,
         state: 'idle'
       }
     ],
@@ -295,6 +296,7 @@ describe('plugin sessions', () => {
         agent: 'claude',
         name: 'Stage worker',
         open: true,
+        running: false,
         state: 'idle'
       }
     ]
@@ -563,6 +565,7 @@ describe('plugin sessions', () => {
         agent: 'claude',
         name: null,
         open: false,
+        running: false,
         state: 'idle'
       }
     ]
