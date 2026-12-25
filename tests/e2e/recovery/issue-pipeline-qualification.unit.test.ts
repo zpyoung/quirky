@@ -265,7 +265,7 @@ it.each(['approve', 'send-back'])(
     host.restart()
     await runBackgroundWork(host)
 
-    expect(onlyRun(host, projectKey)).toEqual(moved)
+    expect(onlyRun(host, projectKey)).toEqual({ ...moved, duplicateSignals: 1 })
     expect(countQualification(host, projectKey)).toMatchObject({
       answersApplied: 1,
       stagesPassed: option === 'approve' ? 1 : 0
