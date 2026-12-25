@@ -115,6 +115,12 @@ pipeline runs until the provider lists it. Both plugins need a grant for the pro
 not from that `null`. Late usage changes a run's cost without an event or a new revision, so list
 the runs again to see it. The [Evaluations plugin](../../plugins/evaluations/README.md) does both.
 
+### Reading ownership
+
+The optional [Ownership plugin](../../plugins/ownership/README.md) provides `lookup`, version 1, through
+`requests@1`. It says who owns a path, behavior or contract at one commit. The same rules apply: declare
+the route, be listed as a consumer, and keep working when the plugin isn't there.
+
 A service may opt into `prepareSafe: true` only on an automatic port. The old and
 new process can overlap. Avoid shared writers during preparation. For a fixed port,
 the host stops the old process before starting its replacement and attempts restoration
