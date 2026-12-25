@@ -191,7 +191,9 @@ describe('rewind', () => {
       blocks: [{ type: 'text' as const, text: 'go on' }]
     }
     expect(
-      attachConsultContext({ sessionId: LEAD, journal: rig.leadJournal, fence: 1 }, next, next)
+      attachConsultContext({ sessionId: LEAD, journal: rig.leadJournal, fence: 1 }, next, next, {
+        clientMessageId: 'sent-1'
+      })
     ).toBeNull()
     expect(rig.closed).toEqual(['peer-2'])
     expect(rig.records.get('peer-2')?.peerOf?.retiredAt).not.toBeNull()

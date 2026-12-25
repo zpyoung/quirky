@@ -11,8 +11,6 @@ const mocks = vi.hoisted(() => ({
   retryIntent: vi.fn(),
   restoreIntent: vi.fn(),
   launch: vi.fn(),
-  seedDraft: vi.fn(),
-  clearDraft: vi.fn(),
   toastError: vi.fn()
 }))
 
@@ -41,9 +39,7 @@ vi.mock('@/runtime/structured-agent-session-client', () => ({
 vi.mock('@/store', () => ({
   useAppStore: {
     getState: () => ({
-      unifiedTabsByWorktree: {},
-      seedNativeChatLaunchDraft: mocks.seedDraft,
-      clearNativeChatLaunchDraft: mocks.clearDraft
+      unifiedTabsByWorktree: {}
     }),
     subscribe: () => () => undefined
   }
@@ -87,6 +83,8 @@ vi.mock('@/lib/launch-agent-in-new-tab', async () => {
 
 import { StructuredAgentSessionCreateRefusalError } from '@/lib/launch-structured-agent-session'
 import { refreshLocalStructuredSessionTabs } from '@/runtime/local-structured-session-tabs-sync/inventory-refresh'
+import { readNativeChatDraftCache } from '@/components/native-chat/native-chat-draft-cache'
+import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/native-chat-composer-draft-store'
 import { runSourceControlAgentActionStart } from '@/components/right-sidebar/runSourceControlAgentActionStart'
 import {
   getStructuredAgentLaunchStatus,
@@ -268,7 +266,6 @@ describe('a new start beside an unconfirmed or retried chat', () => {
     resetStructuredAgentLaunchRegistryForTests()
     mocks.launch.mockImplementationOnce(() => new Promise(() => undefined))
     expect(retryStructuredAgentSessionLaunch(WORKTREE_ID, failed.sessionId)).toBe(true)
-    mocks.seedDraft.mockClear()
 
     const next = startStructuredAgentLaunch(WORKTREE_ID, 'codex', {
       requestId: 'request-4',
@@ -282,7 +279,7 @@ describe('a new start beside an unconfirmed or retried chat', () => {
       failureNotified: false
     })
     expectSentTo(fresh.sessionId, 'fix it')
-    expect(mocks.seedDraft).not.toHaveBeenCalled()
+    expect(readNativeChatDraftCache(structuredAgentSessionDraftScopeKey(fresh.sessionId))).toBe('')
   })
 
   it('opens a new chat from a + menu pick while another chat is unconfirmed', async () => {

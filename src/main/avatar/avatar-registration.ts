@@ -279,7 +279,7 @@ export function startAvatar(
     host: () => installedHost(runtime),
     launcher: createAvatarLauncher(runtime, store),
     gate: {
-      invoke: (sessionId, call) => requireGate(gate).invoke(sessionId, call),
+      invoke: (sessionId, call, signal) => requireGate(gate).invoke(sessionId, call, signal),
       endTurn: (turnId) => gate?.endTurn(turnId)
     },
     presence,

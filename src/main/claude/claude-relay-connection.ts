@@ -112,6 +112,8 @@ export async function openKeptClaudeRelayConnection(
 export type ClaudeSdkRelayBinding = {
   relay: ProviderRelayTransport
   readExit(): ProviderRelayExit | undefined
+  /** A lost relay proves its exit only after the SDK reader has already closed. */
+  exited: Promise<ProviderRelayExit>
 }
 
 export function wireClaudeSdkRelay(
@@ -120,6 +122,7 @@ export function wireClaudeSdkRelay(
   handlers: ClaudeStreamJsonConnectionHandlers
 ): ClaudeSdkRelayBinding {
   let observedExit: ProviderRelayExit | undefined
+  const exited = Promise.withResolvers<ProviderRelayExit>()
   const relay = new ProviderRelayTransport(placement, {
     data: child.data,
     fault: (error) => {
@@ -128,22 +131,23 @@ export function wireClaudeSdkRelay(
     },
     ended: (exit) => {
       observedExit = exit
+      exited.resolve(exit)
       child.exited(exit.code, isSignal(exit.signal) ? exit.signal : null)
     },
     release: child.release
   })
-  return { relay, readExit: () => observedExit }
+  return { relay, readExit: () => observedExit, exited: exited.promise }
 }
 
-export function connectClaudeSdkRelay(input: {
-  relay: ProviderRelayTransport
-  readExit(): ProviderRelayExit | undefined
-  child: ClaudeRelaySdkChild
-  query: Query
-  inbox: ClaudeUserMessageQueue
-  handlers: ClaudeStreamJsonConnectionHandlers
-}): ClaudeStreamJsonConnection {
-  const { relay, readExit, child, query, inbox, handlers } = input
+export function connectClaudeSdkRelay(
+  input: ClaudeSdkRelayBinding & {
+    child: ClaudeRelaySdkChild
+    query: Query
+    inbox: ClaudeUserMessageQueue
+    handlers: ClaudeStreamJsonConnectionHandlers
+  }
+): ClaudeStreamJsonConnection {
+  const { relay, readExit, exited, child, query, inbox, handlers } = input
   let barrier: PromiseWithResolvers<void> | undefined
   const resumeReading = (): void => {
     barrier?.resolve()
@@ -172,15 +176,16 @@ export function connectClaudeSdkRelay(input: {
         relay.fail(error instanceof Error ? error : new Error(String(error)))
       }
     } finally {
-      const exit = readExit()
-      const error = exit
-        ? exitError(exit, relay.stderrTail())
+      const observed = readExit()
+      let error = observed
+        ? exitError(observed, relay.stderrTail())
         : new Error('Claude relay reader closed')
       inbox.fail(error)
-      if (exit) {
-        await relay.settleOutput()
-        handlers.onExit?.(error, { expected: relay.closeRequested })
+      if (!observed) {
+        error = exitError(await exited, relay.stderrTail())
       }
+      await relay.settleOutput()
+      handlers.onExit?.(error, { expected: relay.closeRequested })
     }
   })()
   return relayConnection(

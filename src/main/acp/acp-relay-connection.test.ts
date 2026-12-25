@@ -1,8 +1,14 @@
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { DaemonClient } from '../daemon/client'
+import * as daemonProcessInspection from '../daemon/daemon-process-inspection'
 import type { ProviderRelayAttachResult } from '../daemon/daemon-provider-relay-protocol'
+import * as relayConnection from '../provider-relay/connect-provider-relay-channel'
 import { ProviderRelayChannel } from '../provider-relay/provider-relay-channel'
 import { AcpRelayConnection } from './acp-relay-connection'
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 it('settles the original prompt, then writes a new prompt on the same ACP relay', async () => {
   const client = new DaemonClient({ socketPath: 'unused', tokenPath: 'unused' })
@@ -86,4 +92,45 @@ it('settles the original prompt, then writes a new prompt on the same ACP relay'
   } finally {
     connection.relay.release()
   }
+})
+
+it('lets the stop that follows a lost daemon prove the ACP agent exited', async () => {
+  vi.spyOn(relayConnection, 'connectProviderRelayChannel').mockResolvedValue(null)
+  vi.spyOn(daemonProcessInspection, 'inspectProcessSignal').mockReturnValue('missing')
+  const client = new DaemonClient({ socketPath: 'unused', tokenPath: 'unused' })
+  let disconnected: (() => void) | undefined
+  vi.spyOn(client, 'onDisconnected').mockImplementation((listener) => {
+    disconnected = listener
+    return () => {}
+  })
+  vi.spyOn(client, 'request').mockResolvedValue({
+    replayThroughSeq: 0,
+    pending: [],
+    maxClientRequestId: null,
+    initializeResultSent: false,
+    stderrTail: '',
+    exit: null
+  } satisfies ProviderRelayAttachResult)
+  const stopped = Promise.withResolvers<boolean>()
+  const exited = Promise.withResolvers<void>()
+  const onExit = vi.fn(() => exited.resolve())
+  const connection: AcpRelayConnection = new AcpRelayConnection(
+    {
+      channel: new ProviderRelayChannel(client, 52, 'daemon-start', true, true),
+      relayId: 'relay',
+      pid: 42,
+      reattaching: false,
+      fromSeq: 0
+    },
+    { onClose: () => void connection.close().then(stopped.resolve, stopped.reject), onExit },
+    undefined
+  )
+  await connection.spawned
+
+  disconnected?.()
+  await expect(stopped.promise).resolves.toBe(true)
+  await exited.promise
+  await expect(connection.close()).resolves.toBe(true)
+  expect(connection.exited).toBe(true)
+  expect(onExit).toHaveBeenCalledOnce()
 })

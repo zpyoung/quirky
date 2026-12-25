@@ -8,11 +8,13 @@ import {
   listUnionLfsFilteredPaths
 } from './git-checkpoint-lfs-filters'
 import { isEffectiveGitAttributesPath } from './git-checkpoint-live-attributes'
+import { isLiveIgnoredPath } from './git-checkpoint-live-ignored-paths'
 import { resolveContainedHostTarget } from './git-checkpoint-path-containment'
 
 export { selectCleanDirectoryTargets } from './git-checkpoint-clean-selection'
 
 const LIST_MAX_BUFFER = 16 * 1024 * 1024
+const EXCLUDE_PATHSPECS_MAX_BYTES = 128 * 1024
 
 export async function listCleanDryRunCandidates(
   target: CheckpointGitTarget,
@@ -68,18 +70,28 @@ export async function listCleanDryRunCandidates(
 async function listUntrackedFilesInDirectories(
   target: CheckpointGitTarget,
   env: NodeJS.ProcessEnv,
-  dirCandidates: readonly string[]
+  dirCandidates: readonly string[],
+  liveIgnoredPaths: ReadonlySet<string> = new Set()
 ): Promise<string[]> {
   const dirFiles: string[] = []
   const pathspecs = dirCandidates.map((dir) => {
     const stripped = dir.replace(/^(?:\.\/)+/, '').replace(/\/+$/, '')
     return !stripped || stripped === '.' ? '.' : `:(literal)${stripped}`
   })
+  const ignoredDirs = [...liveIgnoredPaths].filter(
+    (entry) =>
+      entry.endsWith('/') && dirCandidates.some((dir) => dir === '.' || entry.startsWith(dir))
+  )
+  // Keeps trees like node_modules out of the listing; callers still filter, so the byte cap is safe.
+  const [excludes = []] = chunkPathspecs(
+    ignoredDirs.map((dir) => `:(exclude,literal)${dir.slice(0, -1)}`),
+    EXCLUDE_PATHSPECS_MAX_BYTES
+  )
   const chunks = chunkPathspecs(pathspecs)
   for (const chunk of chunks) {
     const result = await runCheckpointGit(
       target,
-      ['ls-files', '--others', '--exclude-standard', '-z', '--', ...chunk],
+      ['ls-files', '--others', '--exclude-standard', '-z', '--', ...chunk, ...excludes],
       { env, allowNonZeroExit: true, maxBuffer: LIST_MAX_BUFFER }
     )
     if (result.exitCode !== 0) {
@@ -134,23 +146,70 @@ async function listProtectedLfsPaths(
   return combined
 }
 
-/** Discover untracked paths to clean while validating path safety (when moving on host) and preserving LFS-filtered files. */
+/** Drop candidates ignored before the restore, splitting directories that mix them with removable files. */
+async function omitLiveIgnoredCandidates(
+  target: CheckpointGitTarget,
+  env: NodeJS.ProcessEnv,
+  candidates: readonly string[],
+  liveIgnoredPaths: ReadonlySet<string>
+): Promise<{ candidates: string[]; skippedIgnored: boolean }> {
+  const removable = candidates.filter((entry) => !isLiveIgnoredPath(entry, liveIgnoredPaths))
+  const dirs = removable.filter((entry) => entry.endsWith('/'))
+  const wholeDirs = new Set(selectCleanDirectoryTargets(dirs, [], liveIgnoredPaths).wholeDirs)
+  const mixedDirs = new Set(dirs.filter((dir) => !wholeDirs.has(dir)))
+  if (mixedDirs.size === 0) {
+    return { candidates: removable, skippedIgnored: removable.length < candidates.length }
+  }
+  const mixedFiles = await listUntrackedFilesInDirectories(
+    target,
+    env,
+    [...mixedDirs],
+    liveIgnoredPaths
+  )
+  return {
+    candidates: [
+      ...removable.filter((entry) => !mixedDirs.has(entry)),
+      ...mixedFiles.filter((file) => !isLiveIgnoredPath(file, liveIgnoredPaths))
+    ],
+    skippedIgnored: true
+  }
+}
+
+/** Discover untracked paths to clean while validating path safety (when moving on host) and preserving live-ignored and LFS-filtered files. */
 export async function discoverCleanTargetsPreservingLfs(input: {
   target: CheckpointGitTarget
   env: NodeJS.ProcessEnv
   lfsFilters: readonly string[]
   protectedLfsPaths?: Set<string>
+  /** Ignored before the restore, so no undo snapshot holds them. */
+  liveIgnoredPaths?: ReadonlySet<string>
   liveAttrsEnv?: NodeJS.ProcessEnv
   liveAttrsGitArgs?: readonly string[]
   syncLiveAttributes?: (attrPathsFromCwd: readonly string[]) => Promise<void>
   validateHostPaths?: boolean
-}): Promise<{ targets: string[]; skippedLfs: boolean; attrPaths: string[] }> {
+}): Promise<{ targets: string[]; skippedProtected: boolean; attrPaths: string[] }> {
+  const liveIgnoredPaths = input.liveIgnoredPaths ?? new Set<string>()
+  if (liveIgnoredPaths.has('./')) {
+    return { targets: [], skippedProtected: true, attrPaths: [] }
+  }
   let candidates = await listCleanDryRunCandidates(input.target, input.env)
   if (candidates.includes('./')) {
     // Expand root marker (e.g. Git 2.25 in wholly untracked subdirs) into contained files before host-path validation.
-    const expanded = await listUntrackedFilesInDirectories(input.target, input.env, ['.'])
+    const expanded = await listUntrackedFilesInDirectories(
+      input.target,
+      input.env,
+      ['.'],
+      liveIgnoredPaths
+    )
     candidates = [...new Set(expanded)]
   }
+  const unignored = await omitLiveIgnoredCandidates(
+    input.target,
+    input.env,
+    candidates,
+    liveIgnoredPaths
+  )
+  candidates = unignored.candidates
   const shouldValidate = input.validateHostPaths !== false
   if (shouldValidate) {
     for (const candidate of candidates) {
@@ -161,7 +220,7 @@ export async function discoverCleanTargetsPreservingLfs(input: {
   }
   const protectedLfs = input.protectedLfsPaths
   if (input.lfsFilters.length === 0 && (!protectedLfs || protectedLfs.size === 0)) {
-    return { targets: candidates, skippedLfs: false, attrPaths: [] }
+    return { targets: candidates, skippedProtected: unignored.skippedIgnored, attrPaths: [] }
   }
   const fileCandidates: string[] = []
   const dirCandidates: string[] = []
@@ -174,7 +233,7 @@ export async function discoverCleanTargetsPreservingLfs(input: {
   }
   const targets: string[] = []
   const attrPaths: string[] = []
-  let skippedLfs = false
+  let skippedProtected = unignored.skippedIgnored
   const fileAttrs = await collectEffectiveAttrPaths(input.target.cwd, fileCandidates)
   const lfsFiles = await listProtectedLfsPaths(
     input.target,
@@ -192,7 +251,7 @@ export async function discoverCleanTargetsPreservingLfs(input: {
       targets.push(file)
     } else if (lfsFiles.has(file) || protectedLfs?.has(file)) {
       protectedLfs?.add(file)
-      skippedLfs = true
+      skippedProtected = true
     } else {
       targets.push(file)
     }
@@ -229,7 +288,7 @@ export async function discoverCleanTargetsPreservingLfs(input: {
         targets.push(dir)
       }
     } else {
-      skippedLfs = true
+      skippedProtected = true
       const { wholeDirs, mixedFiles } = selectCleanDirectoryTargets(
         dirCandidates,
         dirFiles,
@@ -246,5 +305,5 @@ export async function discoverCleanTargetsPreservingLfs(input: {
       }
     }
   }
-  return { targets, skippedLfs, attrPaths }
+  return { targets, skippedProtected, attrPaths }
 }

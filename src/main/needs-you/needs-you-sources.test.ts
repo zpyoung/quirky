@@ -7,8 +7,13 @@ import { observePRRefreshOutcome } from '../github/pr-refresh-observers'
 import { enqueuePRRefresh } from '../github/pr-refresh-coordinator'
 import { AVATAR_PRESENCE_TTL_MS } from '../../shared/avatar/avatar-types'
 import { setAvatarHold } from '../avatar/avatar-hold'
+import { holdForYou, type AvatarFloorHoldInput } from '../avatar/avatar-floor-hold'
+import { AskDb } from '../fork-ask-question-tool/ask-db'
+import { AskRegistry } from '../fork-ask-question-tool/ask-registry'
+import { ApprovalGate } from '../runtime/approvals/approval-gate'
 import { bindAvatarStores } from '../runtime/rpc/methods/avatar'
 import { setNeedsYouLedger } from './needs-you-ledger'
+import { trackApprovalAsks } from './sources/approval'
 import { sourceTestLedger } from './sources/source-test-ledger.test-fixture'
 import { startNeedsYouSources } from './needs-you-sources'
 
@@ -226,5 +231,96 @@ describe('Needs you merge follow-up for the avatar', () => {
   it('wakes an avatar on this host once when it has a confirmed rule', async () => {
     const followUps = await mergeWithAvatarOn('this-host', 'confirmed')
     expect(followUps).toHaveLength(1)
+  })
+})
+
+describe('approvals left open when Quirky quit', () => {
+  it('settles the ones whose call died and keeps the ones their owner reopens', async () => {
+    const { ledger, dispose: closeLedger } = sourceTestLedger()
+    const db = new AskDb(':memory:')
+    dispose = () => {
+      db.close()
+      closeLedger()
+    }
+    setNeedsYouLedger(ledger)
+    const requestIdOf = (askId: string) => db.getAsk(askId)?.request_id ?? null
+    const input = (summary: string): AvatarFloorHoldInput => ({
+      sessionId: 'chat-1',
+      reasons: ['destructive'],
+      summary,
+      commands: [],
+      prompts: [],
+      originalText: null,
+      worktreeId: null
+    })
+    const proposal: AvatarFloorHoldInput = {
+      ...input('change a setting'),
+      verified: { display: ['Proposal mp_1'] },
+      botName: 'Triage',
+      requestKey: 'mercury-mp_0d9f7f0e-5f0b-4c39-9d0c-0a4f3f1c2b7e'
+    }
+
+    const lastRun = new AskRegistry(db)
+    const stopTracking = trackApprovalAsks(lastRun, requestIdOf)
+    const gate = new ApprovalGate({ readPolicy: () => ({}), registry: () => lastRun })
+    void holdForYou(lastRun, input('remove a worktree'))
+    void holdForYou(lastRun, { ...input('close a chat'), botName: 'Triage' })
+    void holdForYou(lastRun, { ...input('run a check'), verified: { display: ['npm test'] } })
+    void holdForYou(lastRun, proposal)
+    void gate.require(
+      'workspace-delete',
+      { kind: 'terminal', label: 'Claude' },
+      'delete a branch',
+      []
+    )
+    await lastRun.register(
+      { questions: [{ id: 'next', type: 'text', question: 'What next?' }] },
+      { paneKey: null, worktreeId: null },
+      { requestId: 'agent-question' }
+    )
+    expect(ledger.snapshot().map((item) => item.title)).toEqual(
+      expect.arrayContaining(['The avatar wants to: remove a worktree'])
+    )
+    stopTracking()
+
+    const registry = new AskRegistry(db)
+    expect(registry.listOpen()).toHaveLength(6)
+    trackApprovalAsks(registry, requestIdOf)
+    const runtime = {
+      getAskServices: () => ({ registry }),
+      agentTransitions: { subscribe: () => () => {} },
+      workspaceLayoutReads: { onLayoutOperationCommitted: () => () => {} },
+      listManagedWorktrees: async () => ({ worktrees: [] })
+    }
+    const store = { getRepos: () => [], getGitHubCache: () => ({ pr: {} }) }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the ask registry, source subscriptions and worktree listing are reached.
+    const sourceRuntime = runtime as unknown as QuirkyRuntimeService
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: source startup reads only the repos and PR cache supplied here.
+    stop = startNeedsYouSources(sourceRuntime, store as unknown as Store)
+
+    expect(registry.listOpen().map((ask) => ask.requestId)).toEqual([
+      `avatar-floor-verified-bot-${proposal.requestKey}`,
+      'agent-question'
+    ])
+    expect(ledger.snapshot().map((item) => item.title)).toEqual([
+      'Triage wants to: change a setting'
+    ])
+    expect(
+      ledger.recent(Date.now()).map(({ title, resolution }) => ({ title, resolution }))
+    ).toEqual(
+      expect.arrayContaining(
+        ['The avatar wants to: remove a worktree', 'Claude wants to: delete a branch'].map(
+          (title) => ({
+            title,
+            resolution: expect.objectContaining({ by: 'source', reason: 'source-gone' })
+          })
+        )
+      )
+    )
+
+    const reopened = holdForYou(registry, proposal)
+    const [card] = registry.listOpen()
+    registry.answer(card.askId, { allow: { value: true, source: 'input' } }, [])
+    await expect(reopened).resolves.toBe('approved')
   })
 })

@@ -72,6 +72,7 @@ export class StructuredAgentSessionEventRecovery {
           await holdUnsentSends(journal, {
             fence,
             hostInstance: structuredAgentSessionHostInstance(),
+            agent: deps.store.getRecord(sessionId)?.provider,
             hold: { cause },
             unrun: true
           })
