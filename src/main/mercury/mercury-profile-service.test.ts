@@ -126,6 +126,7 @@ async function harness(
     root,
     service,
     registry,
+    credentials,
     ledger,
     outbound,
     events,
@@ -406,6 +407,39 @@ describe('Avatar connections', () => {
     }))
     expect(h.service.connections.settings(avatar, true).saved).toEqual([claude])
     await expectNewestAnthropicKey(h)
+  })
+
+  it('stops the owner and removes every Anthropic key when the connection in use is disconnected', async () => {
+    const h = await harness({ native: true })
+    await makeReady(h, avatar)
+    const claude = h.service.connections.settings(avatar, true).active
+    const openai: MercuryConnection = {
+      provider: 'openai',
+      protocol: 'chat',
+      billing: { kind: 'token' },
+      model: 'gpt-test'
+    }
+    await connect(h, openai, 'openai-secret')
+    await connect(h, claude)
+    const older = 'a'.repeat(32)
+    h.credentials.save(older, KEY_TWO)
+    h.registry.update(avatar, ({ saved = [] }) => ({
+      saved: [{ connection: claude, credentialRef: older }, ...saved]
+    }))
+    const route = await h.service.providerRoute(h.service.ref(avatar))
+    h.events.length = 0
+
+    const { revision } = h.service.connections.settings(avatar, true)
+    await h.service.connections.disconnect(avatar, { provider: 'anthropic' }, revision, apply)
+
+    expect(h.events).toContain(`retire ${mercuryProfileKey(h.service.ref(avatar))}`)
+    expect((await post(route.baseUrl, route.token, messages())).status).toBe(401)
+    expect(h.service.status(avatar).consent).toBeNull()
+    expect(h.service.connections.settings(avatar, true).saved).toEqual([openai])
+    const { sealed } = JSON.parse(await readFile(join(h.root, 'quirky-credentials.json'), 'utf8'))
+    expect(Object.values(sealed)).toMatchObject([
+      { fingerprint: mercuryCredentialFingerprint('openai-secret') }
+    ])
   })
 })
 
