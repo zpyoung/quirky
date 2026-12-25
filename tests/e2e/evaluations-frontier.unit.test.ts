@@ -280,9 +280,9 @@ it('keeps the complete result of the current setup when a later experiment broke
   expect(cells(current).Result).toContain('Beaten by')
   expect(cells(complete.verdict.candidate.configurationDigest)).toMatchObject({
     Result: expect.stringContaining('Best trade-off'),
-    'Independent cases': '20'
+    'Independent issues': '20'
   })
-  expect(cells(brokenOff.verdict.candidate.configurationDigest)['Independent cases']).toBe('3')
+  expect(cells(brokenOff.verdict.candidate.configurationDigest)['Independent issues']).toBe('3')
 })
 
 it('keeps a withdrawn candidate in its place, struck through with the reason', async () => {
