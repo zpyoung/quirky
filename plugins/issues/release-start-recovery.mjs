@@ -61,7 +61,12 @@ export async function checkStartRecovery({
             }
             const result =
               outcome === 'committed'
-                ? { status: 'committed', operationId, reference }
+                ? {
+                    status: 'committed',
+                    operationId,
+                    reference,
+                    ...(provider === 'quirky.pipelines' ? { launch: { state: 'confirmed' } } : {})
+                  }
                 : {
                     status: 'refused',
                     operationId,
@@ -104,7 +109,11 @@ export async function checkStartRecovery({
       const first = await invoke('start.approve', recovering, approval)
       if (outcome === 'unavailable') {
         assert.equal(first.value.status, 'refused')
-        assert.equal(first.value.reason, 'not_enabled')
+        // a Pipelines receipt passes on why Workstreams could not take the request.
+        assert.equal(
+          first.value.reason,
+          provider === 'quirky.pipelines' ? 'workstreams_required' : 'not_enabled'
+        )
         assert.equal((await invoke('start.approve', recovering, approval)).value.status, 'refused')
         assert.equal((await plainStart()).value.status, 'applied')
         assert.equal(attempts.length, 1)

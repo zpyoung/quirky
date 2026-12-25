@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { operationOutcomeResult, pipelineToken } from './pipelines-exports-v1'
+import { operationOutcomeResult, pipelineToken, runsStartParams } from './pipelines-exports-v1'
 
 /** What is known about the current stage's agent. Only `confirmed` says one is bound. */
 export const launchStateSchema = z.discriminatedUnion('state', [
@@ -32,3 +32,12 @@ export const operationOutcomeResultV2 = z.discriminatedUnion('status', [
   pending,
   missing
 ])
+
+/** `runs.start` version 2: version 1 plus the full brief the owner reviewed. */
+export const runsStartParamsV2 = runsStartParams.extend({
+  workspace: z
+    .string()
+    .max(4110)
+    .regex(/^(folder|worktree):.+$/),
+  prompt: z.string().min(1).max(24_000)
+})

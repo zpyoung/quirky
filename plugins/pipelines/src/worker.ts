@@ -419,7 +419,7 @@ export default definePlugin({
               library: new DefinitionLibrary(db),
               approved: new Set(catalog.approved)
             }
-            const { engine, scope } = buildRuntimeCoordinators(syncContext, opened)
+            const { engine, scope, oneOff } = buildRuntimeCoordinators(syncContext, opened)
             for (let index = 0; index < catalog.approved.length; index += 2) {
               if (Date.now() >= deadline) {
                 break
@@ -436,6 +436,7 @@ export default definePlugin({
                   } catch (error) {
                     console.error('Could not resume waiting pipeline stages', projectKey, error)
                   }
+                  await oneOff.refuseExpiredStarts(projectKey, deadline)
                 })
               )
             }

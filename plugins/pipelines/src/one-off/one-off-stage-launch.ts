@@ -1,7 +1,7 @@
-import { scopeStartWorkerParams } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import type { EnabledAgentDescriptor } from '../engine/cast-resolver'
 import type { PipelineEngine } from '../engine/pipeline-engine'
+import { stageBriefSchema } from '../engine/stage-launch'
 import type { PipelineRunRecord, StageRunState, StageSessionRole } from '../engine/run-state'
 import { sha256Hex } from '../store/pipelines-db'
 
@@ -45,7 +45,7 @@ export function oneOffBriefsFit(run: BriefRun, stages: readonly PipelineStage[])
   return stages.every((stage) =>
     (['work', 'check', 'fix'] as const).every((role) => {
       const brief = oneOffStageBrief(run, stage, role, run.oneOff?.workspaceId, launch)
-      return scopeStartWorkerParams.shape.prompt.safeParse(brief).success
+      return stageBriefSchema.safeParse(brief).success
     })
   )
 }

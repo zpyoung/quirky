@@ -11,24 +11,33 @@ import {
   time,
   words
 } from './controls.js'
-import { startReview, workspaceLabel } from './start-review.js'
+import { pipelineChoice } from './pipeline-choice.js'
+import { startReason, startReview, workspaceLabel } from './start-review.js'
 
-/** Starting a workstream, which the owner reviews before approving. */
-export function providerStart({ call, perform, project, render, id }, issue) {
+/** Starting a workstream or a pipeline, which the owner reviews before approving. */
+export function providerStart(ctx, issue) {
+  const { call, perform, project, render, message, id } = ctx
   const body = group('stack')
   const load = async () => {
-    const { workstreams } = await call('start.options')
-    const reasons = {
-      not_enabled: t('Enable the provider on this host.'),
-      incompatible: t('Update Workstreams to start with the full issue instructions.'),
-      unavailable: t('Check project access and connection.')
-    }
-    if (workstreams) {
-      body.replaceChildren(
-        note(
-          t('Workstreams unavailable. {reason}', { reason: reasons[workstreams] ?? workstreams })
-        )
-      )
+    const options = await call('start.options')
+    // null is the host saying yes; a reply without the field offers no pipeline.
+    const offered = options.pipelines === null
+    const unavailableNote = (provider, text, reason) =>
+      reason && note(t(text, { reason: startReason(provider, reason) }))
+    const unavailable = [
+      unavailableNote(
+        'quirky.workstreams',
+        'Workstreams unavailable. {reason}',
+        options.workstreams
+      ),
+      unavailableNote('quirky.pipelines', 'Pipelines unavailable. {reason}', options.pipelines)
+    ].filter(Boolean)
+    const providers = [
+      !options.workstreams && ['quirky.workstreams', t('Workstream')],
+      offered && ['quirky.pipelines', t('Pipeline')]
+    ].filter(Boolean)
+    if (!providers.length) {
+      body.replaceChildren(...unavailable)
       return
     }
     const review = (intent) =>
@@ -43,16 +52,18 @@ export function providerStart({ call, perform, project, render, id }, issue) {
             () =>
               perform(async () => {
                 const outcome = await call('start.approve', { digest: intent.digest })
+                const reason =
+                  outcome.reason && startReason(intent.request.provider, outcome.reason)
                 if (outcome.status === 'applied') {
                   await render('Detail', id)
+                  // the run exists but its agent was refused, and the reason comes only once.
+                  if (reason) {
+                    message(reason, true)
+                  }
                   return
                 }
                 body.replaceChildren(
-                  note(
-                    Object.hasOwn(reasons, outcome.reason)
-                      ? reasons[outcome.reason]
-                      : (outcome.reason ?? words(outcome.status))
-                  ),
+                  note(reason ?? words(outcome.status)),
                   ...(outcome.status === 'uncertain'
                     ? [note(t('Open Reviews to check for an uncertain outcome.'))]
                     : [])
@@ -82,6 +93,44 @@ export function providerStart({ call, perform, project, render, id }, issue) {
     const select = workspace.querySelector('select')
     const search = field('workspaceSearch', t('Find workspace'), '', { type: 'search' })
     const submit = primary(t('Review start'))
+    let provider = providers[0][0]
+    const choice = offered && pipelineChoice(ctx, () => ready(), withoutPipelines)
+    const target = group('stack')
+    const ready = () => {
+      submit.disabled =
+        !select.options.length || (provider === 'quirky.pipelines' && !choice.selected())
+    }
+    // moved only when the choice changes, so the pipeline list keeps the focus it has.
+    const showChoice = () => {
+      target.replaceChildren(...(provider === 'quirky.pipelines' ? [choice.node] : []))
+      ready()
+    }
+    const startWith =
+      providers.length > 1 && field('provider', t('Start with'), provider, { choices: providers })
+    if (startWith) {
+      startWith.querySelector('select').addEventListener('change', (event) => {
+        provider = event.target.value
+        showChoice()
+      })
+    }
+    const unrunnable = note('')
+    unrunnable.hidden = true
+    /** Stops offering Pipeline, with the reason, until a workspace can run one. */
+    function withoutPipelines(reason) {
+      unrunnable.hidden = !reason
+      unrunnable.textContent = reason ? t('Pipelines unavailable. {reason}', { reason }) : ''
+      const option = startWith?.querySelector('option[value="quirky.pipelines"]')
+      if (option) {
+        option.disabled = !!reason
+        if (reason && provider === 'quirky.pipelines') {
+          provider = startWith.querySelector('select').value = 'quirky.workstreams'
+          showChoice()
+        }
+      }
+      ready()
+    }
+    const loadPipelines = () => choice && choice.load(select.value)
+    select.addEventListener('change', () => void loadPipelines())
     search.querySelector('input').addEventListener('input', (event) => {
       const query = event.target.value.trim().toLocaleLowerCase()
       const selected = select.value
@@ -94,29 +143,48 @@ export function providerStart({ call, perform, project, render, id }, issue) {
       if (matches.some(([key]) => key === selected)) {
         select.value = selected
       }
-      submit.disabled = !matches.length
+      ready()
+      if (select.value && select.value !== selected) {
+        void loadPipelines()
+      }
     })
     const plan = form(
       ({ workspace }) =>
         perform(async () => {
-          review(
-            await call('start.plan', {
+          const definition = provider === 'quirky.pipelines' && choice.selected()
+          let intent
+          try {
+            intent = await call('start.plan', {
               uid: issue.uid,
               revision: issue.revision,
               operationId: crypto.randomUUID(),
               workspace,
-              provider: 'quirky.workstreams'
+              provider,
+              ...definition
             })
-          )
+          } catch (error) {
+            const reason = startReason(provider, error.reason)
+            if (provider !== 'quirky.pipelines' || reason === error.reason) {
+              throw error
+            }
+            // the list is what the owner chooses again from.
+            if (['definition_mismatch', 'definition_missing'].includes(error.reason)) {
+              await choice.load(workspace)
+            }
+            throw new Error(reason)
+          }
+          review(intent)
         }),
+      startWith,
+      target,
       project.workspaces.length > 8 && search,
       workspace,
       group('actions', submit)
     )
-    body.replaceChildren(
-      plan,
-      note(t('Pipelines are not offered here yet: only their first stage starts an agent.'))
-    )
+    showChoice()
+    body.replaceChildren(plan, unrunnable, ...unavailable)
+    // not awaited: a slow Pipelines must not hold back the form.
+    void loadPipelines()
   }
   return { node: body, load }
 }

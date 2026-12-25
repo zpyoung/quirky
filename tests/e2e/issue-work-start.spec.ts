@@ -7,15 +7,17 @@ import { captureIssuePanel, prepareIssueArchive } from './helpers/issues-pilot'
 import { pilotVersion } from './helpers/run-history-pilot'
 import { test, expect } from './helpers/quirky-app'
 import { z } from 'zod'
+import type { Page } from '@stablyai/playwright-test'
 
 const tracker = 'quirky.issues'
 const pipelines = 'quirky.pipelines'
+const workstreams = 'quirky.workstreams'
 const present = existsSync(resolve('plugins/issues/quirky-plugin.json'))
 test.skip(!present, 'Optional tracker package is absent')
 
 // A separate API 2 worker under the disposable host's provider key. It allocates once,
-// drops the first reply and will only acknowledge the original operation on lookup.
-async function buildProvider(base: string) {
+// drops the first reply, then confirms its agent only on the second lookup.
+async function buildProvider(base: string, version: 1 | 2) {
   const root = await createPlugin(base, 'pipelines', 'quirky')
   const modules = join(root, 'node_modules')
   await mkdir(join(modules, '@quirky'), { recursive: true })
@@ -29,9 +31,14 @@ async function buildProvider(base: string) {
       requires: { commands: 1, projects: 1, invocation: 1, requests: 1 },
       capabilities: [{ kind: 'projects:read' }],
       contributes: {
-        provides: ['definitions.list', 'runs.start', 'operations.get'].map((name) => ({
+        provides: [
+          ['definitions.list', 1],
+          ['runs.start', version],
+          ['operations.get', version],
+          ['runs.preflight', 1]
+        ].map(([name, routeVersion]) => ({
           name,
-          version: 1,
+          version: routeVersion,
           handler: name,
           consumers: [tracker]
         }))
@@ -43,6 +50,7 @@ async function buildProvider(base: string) {
     `
     import {definePlugin} from '@quirky/plugin-sdk'
     let starts = 0
+    let lookups = 0
     let operation
     export default definePlugin({
       prepare(registry) {
@@ -57,15 +65,20 @@ async function buildProvider(base: string) {
         registry.command('runs.start', (_ctx, input) => {
           starts++
           if (input.definition.id === 'build-26' && input.workspace === 'folder:archive' &&
-              input.tracker.id === 'ARC-41' && input.definition.revision === 4) {
+              input.tracker.id === 'ARC-41' && input.definition.revision === 4 &&
+              input.prompt.startsWith('Work on ARC-41: Review the archive')) {
             operation = input.operationId
           }
           throw Error('reply lost')
         })
         registry.command('operations.get', (_ctx, {operationId}) => {
           if (starts !== 1 || operationId !== operation) throw Error('unexpected start')
-          return {status:'committed', operationId, reference:{kind:'pipeline-run', runId:'run-26', scopeId:'scope-26'}}
+          const launch = {state: lookups++ ? 'confirmed' : 'unknown'}
+          return {status:'committed', operationId, launch, reference:{kind:'pipeline-run', runId:'run-26', scopeId:'scope-26'}}
         })
+        registry.command('runs.preflight', () => (
+          {activeRunId: null, pipelines: [{id: 'build-26', digest: 'f'.repeat(64), blockedReason: null}]}
+        ))
       }
     })
   `
@@ -74,70 +87,72 @@ async function buildProvider(base: string) {
   return root
 }
 
-test.use({
-  quirkyAppExtraEnv: {
-    QUIRKY_PLUGIN_PROJECT_SCOPES: JSON.stringify({
-      [tracker]: ['folder:archive'],
-      [pipelines]: ['folder:archive']
-    })
-  },
-  profileSetup: {
-    prepare: async (directory) => {
-      if (!present) {
-        return
-      }
-      await prepareIssueArchive(directory, 'history')
-      const base = join(directory, 'authors')
-      const folderPath = join(directory, 'archive')
-      await mkdir(base)
-      await mkdir(folderPath)
-      const file = join(directory, 'quirky-data.json')
-      const profile = JSON.parse(await readFile(file, 'utf8'))
-      profile.projectGroups = [
-        {
-          id: 'root',
-          name: 'History',
-          parentPath: directory,
-          parentGroupId: null,
-          createdFrom: 'folder-scan',
-          tabOrder: 0,
-          isCollapsed: false,
-          color: null,
-          createdAt: 1,
-          updatedAt: 1
-        }
-      ]
-      profile.folderWorkspaces = [
-        {
-          id: 'archive',
-          projectGroupId: 'root',
-          name: 'Archive',
-          folderPath,
-          linkedTask: null,
-          comment: '',
-          isArchived: false,
-          isUnread: false,
-          isPinned: false,
-          sortOrder: 0,
-          lastActivityAt: 1,
-          createdAt: 1,
-          updatedAt: 1
-        }
-      ]
-      profile.settings = {
-        ...profile.settings,
-        pluginSystemEnabled: true,
-        devPluginPaths: [(await buildIssuePilot(base)).root, await buildProvider(base)]
-      }
-      await writeFile(file, JSON.stringify(profile))
+const scopedProjects = {
+  QUIRKY_PLUGIN_PROJECT_SCOPES: JSON.stringify({
+    [tracker]: ['folder:archive'],
+    [pipelines]: ['folder:archive'],
+    [workstreams]: ['folder:archive']
+  })
+}
+const archiveProfile = (version: 1 | 2) => ({
+  prepare: async (directory: string) => {
+    if (!present) {
+      return
     }
+    await prepareIssueArchive(directory, 'history')
+    const base = join(directory, 'authors')
+    const folderPath = join(directory, 'archive')
+    await mkdir(base)
+    await mkdir(folderPath)
+    const file = join(directory, 'quirky-data.json')
+    const profile = JSON.parse(await readFile(file, 'utf8'))
+    profile.projectGroups = [
+      {
+        id: 'root',
+        name: 'History',
+        parentPath: directory,
+        parentGroupId: null,
+        createdFrom: 'folder-scan',
+        tabOrder: 0,
+        isCollapsed: false,
+        color: null,
+        createdAt: 1,
+        updatedAt: 1
+      }
+    ]
+    profile.folderWorkspaces = [
+      {
+        id: 'archive',
+        projectGroupId: 'root',
+        name: 'Archive',
+        folderPath,
+        linkedTask: null,
+        comment: '',
+        isArchived: false,
+        isUnread: false,
+        isPinned: false,
+        sortOrder: 0,
+        lastActivityAt: 1,
+        createdAt: 1,
+        updatedAt: 1
+      }
+    ]
+    profile.settings = {
+      ...profile.settings,
+      pluginSystemEnabled: true,
+      devPluginPaths: [
+        (await buildIssuePilot(base)).root,
+        (await buildIssuePilot(base, 'workstreams')).root,
+        await buildProvider(base, version)
+      ]
+    }
+    await writeFile(file, JSON.stringify(profile))
   }
 })
 
-test('an owner can cancel and reconcile saved Pipeline requests without offering new pipeline starts', async ({
-  quirkyPage: page
-}) => {
-  test.setTimeout(150000)
+test.use({ quirkyAppExtraEnv: scopedProjects, profileSetup: archiveProfile(2) })
+
+async function openStartWork(page: Page) {
   await page.evaluate(
     async (keys) => {
       for (const pluginKey of keys) {
@@ -153,7 +168,7 @@ test('an owner can cancel and reconcile saved Pipeline requests without offering
       }
       window.__store?.getState().openModal('worktree-palette')
     },
-    [tracker, pipelines]
+    [tracker, pipelines, workstreams]
   )
   const palette = page
     .getByRole('dialog')
@@ -172,10 +187,7 @@ test('an owner can cancel and reconcile saved Pipeline requests without offering
   const open = /ARC-41.*Review the archive/
   await click(open)
   await click('Start work…')
-  await expect(frame.getByText(/Workstreams unavailable/)).toBeVisible()
-  await expect(frame.getByLabel('Start with')).toHaveCount(0)
-  await expect(frame.getByRole('button', { name: 'Review start', exact: true })).toHaveCount(0)
-  await click('Close')
+  await expect(frame.getByRole('heading', { name: 'Workstream or pipeline' })).toBeVisible()
   const command = (name: string, input: Record<string, unknown> = {}) =>
     page.evaluate(
       ({ tracker, name, input }) =>
@@ -186,19 +198,46 @@ test('an owner can cancel and reconcile saved Pipeline requests without offering
         }),
       { tracker, name, input }
     )
-  const shown = z
-    .object({ value: z.object({ issue: z.object({ uid: z.string(), revision: z.number() }) }) })
-    .parse(await command('show', { id: 'ARC-41' })).value.issue
-  const definitions = z.object({
-    value: z.object({
-      items: z.array(z.object({ id: z.string(), revision: z.number(), digest: z.string() })),
-      cursor: z.string().nullable()
-    })
+  return { frame, click, open, command }
+}
+
+const shownIssue = z.object({
+  value: z.object({ issue: z.object({ uid: z.string(), revision: z.number() }) })
+})
+const definitions = z.object({
+  value: z.object({
+    items: z.array(z.object({ id: z.string(), revision: z.number(), digest: z.string() })),
+    cursor: z.string().nullable()
   })
+})
+const stageNote =
+  'Claude starts on each stage it can run. A stage that needs your approval or a different agent waits in Needs you.'
+
+test('an owner picks a Pipeline, then cancels and reconciles saved requests', async ({
+  quirkyPage: page
+}) => {
+  test.setTimeout(150000)
+  const { frame, click, open, command } = await openStartWork(page)
+  const cdp = await page.context().newCDPSession(page)
+  const capture = (name: string) => captureIssuePanel(page, cdp, name)
+  await expect(frame.getByLabel('Start with')).toHaveValue(workstreams)
+  await frame.getByLabel('Start with').selectOption(pipelines)
+  const picker = frame.getByLabel('Pipeline', { exact: true })
+  await expect(picker.locator('option')).toHaveCount(25)
+  await click('More pipelines')
+  await expect(picker.locator('option')).toHaveCount(26)
+  await picker.selectOption('build-26')
+  await capture('issue-pipeline-picker')
+  await click('Review start')
+  await expect(frame.getByText('Start a pipeline in Archive for ARC-41.')).toBeVisible()
+  await expect(frame.getByText(stageNote)).toBeVisible()
+  await capture('issue-pipeline-review')
+  await click('Cancel start')
+  await expect(frame.getByText('Start canceled.')).toBeVisible()
+  await click('Close')
+  const shown = shownIssue.parse(await command('show', { id: 'ARC-41' })).value.issue
   const first = definitions.parse(await command('pipeline.list')).value
-  expect(first.items).toHaveLength(25)
   const second = definitions.parse(await command('pipeline.list', { cursor: first.cursor })).value
-  expect(second.items).toHaveLength(1)
   const definition = second.items[0]
   expect(definition.id).toBe('build-26')
   const plan = async () => {
@@ -219,29 +258,20 @@ test('an owner can cancel and reconcile saved Pipeline requests without offering
   await plan()
   await click('Refresh')
   await expect(frame.getByText('Start a pipeline in Archive for ARC-41.')).toBeVisible()
+  await expect(frame.getByText(stageNote)).toBeVisible()
   await expect(
-    frame.getByText("Claude starts on the first stage. Later stages don't start by themselves yet.")
+    frame.locator('.prose').filter({ hasText: 'Work on ARC-41: Review the archive' })
   ).toBeVisible()
-  await expect(frame.getByText('Review the archive', { exact: true })).toBeVisible()
-  const cdp = await page.context().newCDPSession(page)
-  const capture = async (name: string) => {
-    const dir = test.info().outputPath('appearance-screenshots')
-    await mkdir(dir, { recursive: true })
-    await cdp.send('Page.captureScreenshot', { format: 'png' })
-    const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
-    await writeFile(join(dir, `${name}.png`), Buffer.from(data, 'base64'))
-  }
   try {
     await frame.getByRole('button', { name: 'Approve start' }).scrollIntoViewIfNeeded()
     await capture('issues-review-start')
     await click('Approve start')
     await expect(frame.getByRole('button', { name: 'Check outcome', exact: true })).toBeVisible()
-    await expect(
-      frame.getByText(
-        "Claude starts on the first stage. Later stages don't start by themselves yet."
-      )
-    ).toBeVisible()
+    await expect(frame.getByText(stageNote)).toBeVisible()
     await expect(frame.getByRole('button', { name: 'Cancel start' })).toHaveCount(0)
+    await click('Check outcome')
+    await expect(frame.getByText(/could not confirm the agent started/)).toBeVisible()
+    await capture('issue-pipeline-unconfirmed')
     await click('Check outcome')
     await expect(frame.getByText('Nothing needs review.')).toBeVisible()
     await click(/^Issues/)
@@ -256,6 +286,43 @@ test('an owner can cancel and reconcile saved Pipeline requests without offering
   } finally {
     await cdp.detach()
   }
+})
+
+test.describe('a Pipelines release without the start routes Issues needs', () => {
+  test.use({ profileSetup: archiveProfile(1) })
+
+  test('keeps Workstream on offer, says why Pipeline is not and refuses a plan', async ({
+    quirkyPage: page
+  }) => {
+    test.setTimeout(150000)
+    const { frame, command } = await openStartWork(page)
+    await expect(
+      frame.getByText(
+        'Pipelines unavailable. Update Pipelines to start with the full issue instructions.'
+      )
+    ).toBeVisible()
+    await expect(frame.getByLabel('Start with')).toHaveCount(0)
+    await expect(frame.getByLabel('Pipeline', { exact: true })).toHaveCount(0)
+    await expect(frame.getByRole('button', { name: 'Review start', exact: true })).toBeEnabled()
+    const cdp = await page.context().newCDPSession(page)
+    try {
+      await captureIssuePanel(page, cdp, 'issue-pipeline-unavailable')
+    } finally {
+      await cdp.detach()
+    }
+    const shown = shownIssue.parse(await command('show', { id: 'ARC-41' })).value.issue
+    const [definition] = definitions.parse(await command('pipeline.list')).value.items
+    expect(
+      await command('start.plan', {
+        ...shown,
+        operationId: crypto.randomUUID(),
+        workspace: 'folder:archive',
+        provider: 'quirky.pipelines',
+        definition
+      })
+    ).toMatchObject({ ok: false })
+    expect(await command('start.pending')).toMatchObject({ value: { records: [] } })
+  })
 })
 
 test.describe('workspace selection', () => {

@@ -7,7 +7,7 @@ import { sha256Hex } from '../store/pipelines-db'
 import type { PipelineEngine } from '../engine/pipeline-engine'
 import type { PipelineRunRecord } from '../engine/run-state'
 import { pipelineRunId, type PipelineRunStore } from '../engine/run-store'
-import type { WorkstreamsScopePort } from '../engine/scope-port'
+import { ProviderUnavailableError, type WorkstreamsScopePort } from '../engine/scope-port'
 import type { SkipFacts } from '../engine/skip-evaluator'
 import { launchOneOffStageAgent, oneOffBriefsFit } from './one-off-stage-launch'
 
@@ -25,6 +25,8 @@ type OneOffStartInput = {
   startedBy: 'user' | 'agent' | 'plugin'
   trackerRef?: Record<string, unknown> | null
   skipFacts?: SkipFacts
+  /** When the caller's approval ends, after which it can no longer send this start. */
+  expiresAt?: number
 }
 
 type OneOffStartResult =
@@ -58,6 +60,42 @@ export function startRequestDigest(input: StartRequest): string {
 }
 
 const savedStart = z.object({ inputDigest: z.string(), requestDigest: z.string() })
+const expiredStart = z.object({
+  expiresAt: z.number(),
+  request: z.object({
+    workspaceId: z.string(),
+    hostId: z.string(),
+    workspaceLabel: z.string(),
+    prompt: z.string()
+  })
+})
+const agentRefusal = z.object({
+  code: z.literal('one_off_stage_agent_refused'),
+  reason: z.string()
+})
+
+/** What a start asks Workstreams to hold; `prompt` is so named for settling to drop it. */
+type HeldWorkspace = z.infer<typeof expiredStart>['request']
+
+function heldWorkspace(input: OneOffStartInput): HeldWorkspace {
+  return {
+    workspaceId: input.workspaceId,
+    hostId: input.hostId ?? 'local',
+    workspaceLabel: input.workspaceLabel,
+    prompt: (input.goal || String(input.trackerRef?.id ?? 'tracker')).slice(0, SCOPE_GOAL_LIMIT)
+  }
+}
+
+/** A refused first agent is saved before its run is stopped, so cleanup can't lose the reason. */
+export function savedAgentRefusal(
+  runs: PipelineRunStore,
+  projectKey: string,
+  operationId: string
+): string | null {
+  const saved = runs.readEffect(projectKey, operationId, START_INTENT)
+  const refusal = agentRefusal.safeParse(saved?.result)
+  return refusal.success ? refusal.data.reason : null
+}
 
 /** Whether this operation ID was saved with other input. Older rows saved none and replay. */
 export function startInputChanged(
@@ -217,43 +255,42 @@ export class OneOffCoordinator {
 
     const applyOperationId = `apply_${sha256Hex(input.operationId).slice(0, 20)}`
     const appliedRun = this.deps.runs.getAppliedRun(projectKey, applyOperationId)
+    const refusedAgent = savedAgentRefusal(this.deps.runs, projectKey, input.operationId)
+    if (refusedAgent) {
+      if (appliedRun) {
+        await this.deps.engine.stopRun(projectKey, appliedRun.runId, 'stopped')
+      }
+      return this.recordRefusal(
+        projectKey,
+        input.operationId,
+        'one_off_stage_agent_refused',
+        refusedAgent
+      )
+    }
     if (appliedRun) {
       return this.recordStarted(projectKey, input.operationId, appliedRun)
     }
 
+    const refuse = async (code: string, reason: string) => {
+      await this.abandonStart(projectKey, input.operationId, heldWorkspace(input))
+      return this.recordRefusal(projectKey, input.operationId, code, reason)
+    }
     if (!input.goal.trim() && !input.trackerRef) {
-      return this.recordRefusal(
-        projectKey,
-        input.operationId,
-        'one_off_goal_required',
-        'A goal or tracker reference is required.'
-      )
+      return refuse('one_off_goal_required', 'A goal or tracker reference is required.')
     }
     const existingActive = this.deps.runs.getActiveOneOffByWorkspace(projectKey, input.workspaceId)
     if (existingActive) {
-      return this.recordRefusal(
-        projectKey,
-        input.operationId,
-        'one_off_run_active',
-        'Workspace already has an active one-off run.'
-      )
+      return refuse('one_off_run_active', 'Workspace already has an active one-off run.')
     }
     const def = this.deps.library.get(projectKey, input.pipelineId)
     if (!def || !def.valid || !def.definition || def.archivedAt !== null) {
-      return this.recordRefusal(
-        projectKey,
-        input.operationId,
+      return refuse(
         'one_off_pipeline_unavailable',
         'Pipeline definition is invalid or unavailable.'
       )
     }
     if (input.workspaceId.startsWith('folder:') && pipelineNeedsGit(def.definition)) {
-      return this.recordRefusal(
-        projectKey,
-        input.operationId,
-        'one_off_pipeline_unavailable',
-        'Selected pipeline requires a Git workspace.'
-      )
+      return refuse('one_off_pipeline_unavailable', 'Selected pipeline requires a Git workspace.')
     }
 
     const hostId = input.hostId ?? 'local'
@@ -264,26 +301,29 @@ export class OneOffCoordinator {
       oneOff: { goal: input.goal, workspaceId: input.workspaceId, launchFence: true }
     }
     if (!oneOffBriefsFit(brief, def.definition.stages)) {
-      return this.recordRefusal(
-        projectKey,
-        input.operationId,
+      return refuse(
         'one_off_goal_too_long',
         'The goal and stage instructions are too long for one agent brief. Shorten the goal and start again.'
       )
     }
+    const interrupted = this.isStartUnsettled(projectKey, input.operationId)
+    const workspace = heldWorkspace(input)
     this.deps.runs.beginEffect(projectKey, input.operationId, START_INTENT, {
       v: 1,
-      ...startDigests(input)
+      ...startDigests(input),
+      expiresAt: input.expiresAt,
+      request: workspace
     })
-    const acquired = await this.deps.scope.acquire(projectKey, {
-      mode: 'restricted-one-off',
-      operationId: `acq_oo_${sha256Hex(input.operationId).slice(0, 20)}`,
-      workspaceId: input.workspaceId,
-      hostId,
-      workspaceLabel: input.workspaceLabel,
-      goal: (input.goal || String(input.trackerRef?.id ?? 'tracker')).slice(0, SCOPE_GOAL_LIMIT),
-      workerLimit: 1
-    })
+    let acquired: Awaited<ReturnType<WorkstreamsScopePort['acquire']>>
+    try {
+      acquired = await this.acquire(projectKey, input.operationId, workspace)
+    } catch (error) {
+      // a first request that never reached Workstreams took nothing, so there is nothing to give back.
+      if (!interrupted && error instanceof ProviderUnavailableError) {
+        this.settleIntent(projectKey, input.operationId, 'failed', { code: error.reason })
+      }
+      throw error
+    }
     if (acquired.status !== 'acquired') {
       return this.recordRefusal(projectKey, input.operationId, acquired.code, acquired.reason)
     }
@@ -293,6 +333,8 @@ export class OneOffCoordinator {
       run = await this.deps.engine.apply(projectKey, {
         scopeId: acquired.snapshot.scopeId,
         pipelineId: input.pipelineId,
+        // the version checked above, whatever is saved while the workspace is taken.
+        definition: def,
         operationId: applyOperationId,
         skipFacts: input.skipFacts,
         oneOff: {
@@ -314,15 +356,7 @@ export class OneOffCoordinator {
         pipelineRunId(projectKey, acquired.snapshot.scopeId, applyOperationId)
       )
       if (!saved) {
-        const released = await this.deps.scope.release(projectKey, {
-          operationId: `rel_rollback_${sha256Hex(input.operationId).slice(0, 20)}`,
-          leaseId: acquired.lease.leaseId,
-          token: acquired.lease.token,
-          scopeId: acquired.snapshot.scopeId,
-          outcome: 'failed',
-          prUrl: null
-        })
-        if (released.status !== 'released' && released.status !== 'already_released') {
+        if (!(await this.release(projectKey, input.operationId, acquired.lease))) {
           throw error
         }
         return this.recordRefusal(
@@ -337,6 +371,10 @@ export class OneOffCoordinator {
     const memberKey = acquired.snapshot.members[0]?.memberKey
     const launch = memberKey ? await launchOneOffStageAgent(this.deps.engine, run, memberKey) : null
     if (launch?.status === 'refused') {
+      this.settleIntent(projectKey, input.operationId, 'failed', {
+        code: 'one_off_stage_agent_refused',
+        reason: launch.reason
+      })
       await this.deps.engine.stopRun(projectKey, run.runId, 'stopped')
       return this.recordRefusal(
         projectKey,
@@ -350,6 +388,89 @@ export class OneOffCoordinator {
       input.operationId,
       this.deps.runs.getRun(projectKey, run.runId) ?? run
     )
+  }
+
+  private isStartUnsettled(projectKey: string, operationId: string): boolean {
+    return this.deps.runs.readEffect(projectKey, operationId, START_INTENT)?.status === 'executing'
+  }
+
+  private acquire(projectKey: string, operationId: string, workspace: HeldWorkspace) {
+    const { prompt: goal, ...held } = workspace
+    return this.deps.scope.acquire(projectKey, {
+      mode: 'restricted-one-off',
+      operationId: `acq_oo_${sha256Hex(operationId).slice(0, 20)}`,
+      ...held,
+      goal,
+      workerLimit: 1
+    })
+  }
+
+  private async release(
+    projectKey: string,
+    operationId: string,
+    lease: { leaseId: string; token: string; scopeId: string }
+  ): Promise<boolean> {
+    const released = await this.deps.scope.release(projectKey, {
+      operationId: `rel_rollback_${sha256Hex(operationId).slice(0, 20)}`,
+      leaseId: lease.leaseId,
+      token: lease.token,
+      scopeId: lease.scopeId,
+      outcome: 'failed',
+      prUrl: null
+    })
+    return released.status === 'released' || released.status === 'already_released'
+  }
+
+  /**
+   * Gives back the workspace an interrupted start may hold, so it can be refused. Asking again
+   * for the same acquire returns the lease it kept. Throws while the release is unconfirmed.
+   */
+  async abandonStart(
+    projectKey: string,
+    operationId: string,
+    workspace: HeldWorkspace
+  ): Promise<void> {
+    if (!this.isStartUnsettled(projectKey, operationId)) {
+      return
+    }
+    const acquired = await this.acquire(projectKey, operationId, workspace)
+    if (
+      acquired.status === 'acquired' &&
+      !(await this.release(projectKey, operationId, acquired.lease))
+    ) {
+      throw new Error('one_off_release_unconfirmed')
+    }
+    this.settleIntent(projectKey, operationId, 'failed', { code: 'abandoned' })
+  }
+
+  /** `abandonStart` for a caller that holds only the start's input. */
+  abandon(projectKey: string, input: OneOffStartInput): Promise<void> {
+    return this.abandonStart(projectKey, input.operationId, heldWorkspace(input))
+  }
+
+  /** Refuses approved starts that never made a run and can no longer be sent. */
+  async refuseExpiredStarts(projectKey: string, deadline: number): Promise<void> {
+    for (const effect of this.deps.runs.listExecutingEffects(projectKey, START_INTENT)) {
+      if (Date.now() >= deadline) {
+        return
+      }
+      const saved = expiredStart.safeParse(effect.payload)
+      const applied = `apply_${sha256Hex(effect.operationId).slice(0, 20)}`
+      if (
+        !saved.success ||
+        saved.data.expiresAt > this.nowMs() ||
+        isOneOffStartPending(projectKey, effect.operationId) ||
+        this.deps.runs.getAppliedRun(projectKey, applied)
+      ) {
+        continue
+      }
+      try {
+        await this.abandonStart(projectKey, effect.operationId, saved.data.request)
+        this.recordRefusal(projectKey, effect.operationId, 'approval_expired', 'approval_expired')
+      } catch (error) {
+        console.error('Could not release an expired start', projectKey, effect.operationId, error)
+      }
+    }
   }
 
   private settleIntent(

@@ -188,6 +188,12 @@
         "consumers": ["quirky.issues", "quirky.workstreams"]
       },
       {
+        "name": "runs.start",
+        "version": 2,
+        "handler": "provide.runs.start.v2",
+        "consumers": ["quirky.issues"]
+      },
+      {
         "name": "operations.get",
         "version": 1,
         "handler": "provide.operations.get",

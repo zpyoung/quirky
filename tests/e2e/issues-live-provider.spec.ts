@@ -33,14 +33,19 @@ async function buildScopeFixture(base: string) {
       capabilities: [{ kind: 'projects:read' }],
       contributes: {
         commands: [{ id: 'inspect', title: 'Inspect fixture' }],
-        provides: ['scope.acquire', 'scope.report', 'scope.release', 'workflows.catalog'].map(
-          (name) => ({
-            name,
-            version: 1,
-            handler: name,
-            consumers: [name === 'workflows.catalog' ? tracker : pipelines]
-          })
-        )
+        provides: [
+          'scope.acquire',
+          'scope.get',
+          'scope.startWorker',
+          'scope.report',
+          'scope.release',
+          'workflows.catalog'
+        ].map((name) => ({
+          name,
+          version: 1,
+          handler: name,
+          consumers: [name === 'workflows.catalog' ? tracker : pipelines]
+        }))
       }
     })
   )
@@ -51,6 +56,7 @@ async function buildScopeFixture(base: string) {
     let acquired = 0
     let reports = 0
     let released = 0
+    let snapshot
     const projectKey = 'folder:archive'
     const scope = {scopeId:'archive-scope',lifecycleEpoch:1,membershipRevision:1,restricted:true}
     function verify(ctx) {
@@ -67,19 +73,31 @@ async function buildScopeFixture(base: string) {
         registry.command('scope.acquire', (ctx,input) => {
           verify(ctx)
           if (++acquired !== 1 || input.mode !== 'restricted-one-off' ||
-            input.workspaceId !== projectKey || !['Review the archive','Verify workflow link'].includes(input.goal)) throw Error('unexpected scope')
+            input.workspaceId !== projectKey || !(input.goal === 'Verify workflow link' ||
+              input.goal === 'Review the archive' ||
+              input.goal.startsWith('Work on ARC-41: Review the archive'))) throw Error('unexpected scope')
+          snapshot = {
+            ...scope,owner:'quirky.pipelines',projectKey,active:true,listedInWorkstreams:false,
+            orchestratorSessionId:null,
+            members:[{memberKey:'one',workspaceId:projectKey,hostId:'local',repoId:null,
+              label:'Archive',kind:'folder',ownership:'attached',remote:false}],
+            capabilities:{canExpandMembers:false,canUseLiaison:false,canReopen:false,
+              workerLimit:1,supportsRemoteWorkers:false}
+          }
           return {
             status:'acquired', operationId:input.operationId,
             lease:{...scope,leaseId:'lease',token:'test-token',expiresAt:Date.now()+60000},
-            snapshot:{
-              ...scope,owner:'quirky.pipelines',projectKey,active:true,listedInWorkstreams:false,
-              orchestratorSessionId:null,
-              members:[{memberKey:'one',workspaceId:projectKey,hostId:'local',repoId:null,
-                label:'Archive',kind:'folder',ownership:'attached',remote:false}],
-              capabilities:{canExpandMembers:false,canUseLiaison:false,canReopen:false,
-                workerLimit:1,supportsRemoteWorkers:false}
-            }
+            snapshot
           }
+        })
+        registry.command('scope.get',(ctx,input)=>{
+          verify(ctx)
+          return input.scopeId===scope.scopeId ? {found:true,snapshot} : {found:false,reason:'not_found'}
+        })
+        registry.command('scope.startWorker',(ctx,input)=>{
+          verify(ctx)
+          return {status:'started',operationId:input.operationId,sessionId:'archive-agent',
+            surface:'chat',agent:input.agent,model:input.model,startedAt:new Date().toISOString()}
         })
         registry.command('scope.report',(ctx,input)=>{
           verify(ctx)
@@ -209,40 +227,35 @@ async function openTracker(page: Page, withScope: boolean) {
   return { frame, click }
 }
 
-async function reviewPipeline(page: Page, withScope: boolean) {
-  const { frame, click } = await openTracker(page, withScope)
-  const open = /ARC-41.*Review the archive/
-  await click(open)
+async function reviewPipeline(page: Page) {
+  const { frame, click } = await openTracker(page, true)
+  await click(/ARC-41.*Review the archive/)
   await click('Start work…')
   await expect(frame.getByText(/Workstreams unavailable/)).toBeVisible()
-
-  const picker = frame.getByLabel('Start with')
-  await expect(picker.locator('option[value="triage-review"]')).toHaveCount(1)
-  await picker.selectOption('triage-review')
+  await expect(frame.getByLabel('Start with')).toHaveCount(0)
+  await frame.getByLabel('Pipeline', { exact: true }).selectOption('triage-review')
   await click('Review start')
   await expect(frame.getByText(/"id": "triage-review"/)).toBeVisible()
   await expect(frame.getByText(/"id": "ARC-41"/)).toBeVisible()
   await expect(frame.getByText(/"brief": "Review the archive"/)).toBeVisible()
-  return { frame, click, picker, open }
+  return { frame, click }
 }
 
-test('selects a real Pipeline and keeps local tracking available when Workstreams is missing', async ({
+test('offers no Pipeline without Workstreams and keeps local tracking available', async ({
   quirkyPage: page
 }) => {
-  const { frame, click, picker, open } = await reviewPipeline(page, false)
+  const { frame, click } = await openTracker(page, false)
+  const open = /ARC-41.*Review the archive/
+  await click(open)
+  await click('Start work…')
+  await expect(
+    frame.getByText('Pipelines unavailable. Enable Workstreams on this host.')
+  ).toBeVisible()
+  await expect(frame.getByRole('button', { name: 'Review start', exact: true })).toHaveCount(0)
   const cdp = await page.context().newCDPSession(page)
   try {
-    await frame.getByRole('button', { name: 'Approve start' }).scrollIntoViewIfNeeded()
-    await captureIssuePanel(page, cdp, 'issues-pipeline-review')
-    await click('Approve start')
-    await expect(
-      frame.getByText('Enable the provider on this host.', { exact: true })
-    ).toBeVisible()
     await captureIssuePanel(page, cdp, 'issues-scope-unavailable')
-    await click('Reviews')
-    await expect(frame.getByText('Nothing needs review.')).toBeVisible()
-    await click(/^Issues/)
-    await click(open)
+    await click('Close')
     await frame.getByLabel('Comment', { exact: true }).fill('Can still triage with Workstreams off')
     await click('Add comment')
     await expect(
@@ -253,9 +266,10 @@ test('selects a real Pipeline and keeps local tracking available when Workstream
       pipelines
     )
     await click('Start work…')
-    await expect(frame.getByText(/Pipelines unavailable/)).toBeVisible()
+    await expect(
+      frame.getByText('Pipelines unavailable. Enable the provider on this host.')
+    ).toBeVisible()
     await expect(frame.getByText(/Workstreams unavailable/)).toBeVisible()
-    await expect(picker).toHaveCount(0)
     await captureIssuePanel(page, cdp, 'issues-both-providers-off')
     await page.evaluate(
       (pluginKey) => window.api.plugins.setEnabled({ pluginKey, enabled: false }),
@@ -270,7 +284,14 @@ test('selects a real Pipeline and keeps local tracking available when Workstream
 test('links a persisted Pipeline run with one acquisition and one milestone from the scope fixture', async ({
   quirkyPage: page
 }) => {
-  const { frame, click } = await reviewPipeline(page, true)
+  const { frame, click } = await reviewPipeline(page)
+  const review = await page.context().newCDPSession(page)
+  try {
+    await frame.getByRole('button', { name: 'Approve start' }).scrollIntoViewIfNeeded()
+    await captureIssuePanel(page, review, 'issues-pipeline-review')
+  } finally {
+    await review.detach()
+  }
   await click('Approve start')
   const details = frame.getByRole('region', { name: 'Issue details' })
   await expect(details.getByText('quirky.pipelines working')).toBeVisible({ timeout: 15000 })
