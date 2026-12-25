@@ -161,8 +161,11 @@ export class PiDurableSession {
       onClose: (error) => this.fail(error),
       onDiagnostic: (message) => this.warn(message),
       onExit: (error) => {
-        this.exit(error)
+        this.publishExit(error)
           .catch((cause: unknown) => this.warn('Worker exit could not be published', cause))
+          // Afterwards, because a busy spending record holds this up.
+          .then(() => this.modelRequests.close())
+          .catch((cause: unknown) => this.warn('Model access was not closed', cause))
           .finally(() => this.exited.resolve())
       }
     })
@@ -408,13 +411,12 @@ export class PiDurableSession {
     }
   }
 
-  private async exit(error: Error): Promise<void> {
+  private async publishExit(error: Error): Promise<void> {
     const observedAt = Date.now()
     this.failure ??= error
     this.ready.reject(this.failure)
     this.input.events?.observeExit?.(this.heldSends, observedAt)
     this.stopFollowingModels()
-    await this.modelRequests.close()
     this.lane.finalize({
       type: 'session.ended',
       verdict: { state: 'interrupted', completedAt: observedAt }

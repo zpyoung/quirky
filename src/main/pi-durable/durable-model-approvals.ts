@@ -135,10 +135,12 @@ export class PiDurableModelApprovals {
       .host
   }
 
-  /** The approval that was replaced, if any, or why nothing was saved. */
+  /** The approval that was replaced, if any, or why nothing was saved. `beforeSave` runs once
+   *  nothing is left to refuse, and one that throws leaves everything as it was. */
   approve(
     agent: string,
-    request: PluginAgentModelApproval
+    request: PluginAgentModelApproval,
+    beforeSave: () => void
   ): { replaced: PiDurableApprovedModel | null } | (PluginAgentModelOutcome & { kind: 'refused' }) {
     const id = `${request.provider}/${request.model}`
     const refuse = (problem: PluginAgentModelProblem) => ({
@@ -193,14 +195,15 @@ export class PiDurableModelApprovals {
     if (piDurableModelPrice(approved).price === null && billed !== 'flat') {
       return refuse('missing-price')
     }
-    if (request.apiKey) {
-      if (!this.credentials.protectionAvailable()) {
-        return {
-          kind: 'refused',
-          problem: 'unprotected-credential',
-          message: "This computer can't protect a saved key now, so none was saved."
-        }
+    if (request.apiKey && !this.credentials.protectionAvailable()) {
+      return {
+        kind: 'refused',
+        problem: 'unprotected-credential',
+        message: "This computer can't protect a saved key now, so none was saved."
       }
+    }
+    beforeSave()
+    if (request.apiKey) {
       this.credentials.save(approved.credentialRef, request.apiKey)
     }
     const replaced = this.find(agent, id)

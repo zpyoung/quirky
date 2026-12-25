@@ -36,6 +36,16 @@ type OpenProvider = PiDurableModelProvider & { users: number; heartbeat: NodeJS.
 
 const effortLabel = (effort: string): string => `${effort[0]?.toUpperCase()}${effort.slice(1)}`
 
+/** A record that is busy, or a newer Quirky's, never stops what was done with it. */
+function releaseLedger(ledger: MercurySpendLedger): void {
+  try {
+    ledger.release()
+  } catch (error) {
+    // The next holder's heartbeat closes what this one could not.
+    console.warn('[pi-durable] the spending record was not released:', error)
+  }
+}
+
 /** Every Pi Durable agent's models on this host: what is approved, and the one way to call them. */
 export class PiDurableModelAccess {
   readonly approvals: PiDurableModelApprovals
@@ -70,7 +80,7 @@ export class PiDurableModelAccess {
     this.provider = null
     clearInterval(provider.heartbeat)
     await provider.relay.close()
-    provider.ledger.release()
+    releaseLedger(provider.ledger)
   }
 
   /** The models a chat may pick, the practice one first because it is what no pick means. */
@@ -147,25 +157,41 @@ export class PiDurableModelAccess {
     title: string,
     request: PluginAgentModelApproval
   ): PluginAgentModelOutcome {
-    const saved = this.approvals.approve(agent, request)
+    // The limit first, so a model is never usable without the one it was approved under.
+    const saved = this.approvals.approve(agent, request, () => this.saveSpending(agent, request))
     if ('kind' in saved) {
       return saved
     }
-    const { dailyLimitMicros, unattended } = request
-    if (dailyLimitMicros !== undefined || unattended !== undefined) {
-      this.withLedger((ledger) => {
-        const profileKey = piDurableSpendKey(agent)
-        if (dailyLimitMicros !== undefined) {
-          const scope: MercurySpendScope = { scope: 'profile', profileKey }
-          ledger.setLimit(scope, 'day', dailyLimitMicros, ledger.limit(scope, 'day'))
-        }
-        if (unattended !== undefined) {
-          ledger.setControls(profileKey, ledger.controls(profileKey).revision, { unattended })
-        }
-      })
-    }
     this.changed(agent, saved.replaced)
     return { kind: 'saved', models: this.summary(agent, title) }
+  }
+
+  private saveSpending(
+    agent: string,
+    { dailyLimitMicros, unattended }: PluginAgentModelApproval
+  ): void {
+    if (dailyLimitMicros === undefined && unattended === undefined) {
+      return
+    }
+    try {
+      this.withLedger((ledger) => {
+        const profileKey = piDurableSpendKey(agent)
+        const scope: MercurySpendScope = { scope: 'profile', profileKey }
+        const isSaved =
+          (dailyLimitMicros === undefined ||
+            ledger.setLimit(scope, 'day', dailyLimitMicros, ledger.limit(scope, 'day'))) &&
+          (unattended === undefined ||
+            ledger.setControls(profileKey, ledger.controls(profileKey).revision, { unattended }))
+        if (!isSaved) {
+          throw new Error('Someone changed the limits at the same time')
+        }
+      })
+    } catch (cause) {
+      throw new Error(
+        "The model was not approved, because Quirky couldn't save its limit. Try again in a moment.",
+        { cause }
+      )
+    }
   }
 
   remove(agent: string, title: string, id: string): PluginAgentModelOutcome {
@@ -197,7 +223,7 @@ export class PiDurableModelAccess {
     try {
       return read(ledger)
     } finally {
-      ledger.release()
+      releaseLedger(ledger)
     }
   }
 

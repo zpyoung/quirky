@@ -1,13 +1,14 @@
 // Models a person approved for the practice agent, from the approval to what a client is sent. The
 // provider is a stand-in on loopback, so nothing here reaches or pays a real one.
 
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { openStandInProvider } from '../../../config/scripts/pi-durable-prototype/stand-in-provider.mjs'
 import { setSecretStore } from '../../shared/secret-store'
 import { testState } from '../persistence-test-harness'
 import { peekOpenedAgentSessionRecordStore } from '../runtime/agent-session-record-store-slot'
+import Database from '../sqlite/sync-database'
 import {
   nextOperationId,
   openDurableChatHost,
@@ -15,7 +16,7 @@ import {
   PI_DURABLE_PLUGIN,
   type DurableChatHost
 } from './durable-chat.test-support'
-import { piDurableModelAccess, piDurableSpendKey } from './durable-model-access'
+import { piDurableModelAccess, piDurableSpendKey, PRACTICE_MODEL_ID } from './durable-model-access'
 
 vi.mock('electron', () => ({ app: { getPath: () => testState.dir } }))
 
@@ -150,6 +151,39 @@ describe('a model approved for the practice agent', () => {
     expect(peekOpenedAgentSessionRecordStore()?.getRecord(SESSION)?.options?.model).toBe(
       'custom/on-another-computer'
     )
+  }, 90_000)
+
+  it('says that its worker died while the spending record could not be written', async () => {
+    await openHost(() => ({ text: 'Real words.' }))
+    await approveModel()
+    const folder = join(testState.dir, 'mercury', 'spend')
+    mkdirSync(folder, { recursive: true })
+    const record = new Database(join(folder, 'spend.db'))
+    record.pragma('user_version = 99')
+    record.close()
+    await host.createChat(SESSION, host.folderWorkspace().worktree, {
+      as: 'paired',
+      choice: CHOICE,
+      text: 'hello'
+    })
+    await failure('spending record is unavailable')
+    expect(provider.requests).toHaveLength(0)
+
+    const practice = { key: 'model', value: PRACTICE_MODEL_ID }
+    await expect(host.mutate('agentSession.setOption', SESSION, practice)).resolves.toMatchObject({
+      result: { ok: true }
+    })
+    await host.send(SESSION, 'plan: stream')
+    await vi.waitFor(async () => {
+      expect((await host.conversation(SESSION)).at(-1)?.[1]).toMatch(/^A long answer/)
+    }, WAIT)
+    const pid = peekOpenedAgentSessionRecordStore()?.getRecord(SESSION)?.lease.ownerProcess?.pid
+    expect(pid).toBeDefined()
+    process.kill(Number(pid), 'SIGKILL')
+    await vi.waitFor(async () => {
+      expect(host.status(SESSION)).toBe('idle')
+      expect((await host.turns(SESSION)).at(-1)?.state).toBe('interrupted')
+    }, WAIT)
   }, 90_000)
 
   it('does not go on calling the model for a message that a restart cut short', async () => {
