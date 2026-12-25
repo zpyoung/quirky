@@ -2,19 +2,19 @@ import { rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Intervention } from '../../shared/fork-heimdall/owner/intervention'
-import type { WatcherEnrollment } from '../../shared/fork-heimdall/watcher-types'
+import type { PlannerRepairReport } from '../../shared/fork-heimdall-objective/plan-repair-schema'
 import type { ObjectivePlanTask } from '../../shared/fork-heimdall-objective/plan-schema'
 import type { RequirementMapping } from '../../shared/fork-heimdall-objective/requirement-contract'
-import { enrollment } from './action-executor-test-fixtures'
+import { workerReleaseConfirmed } from '../fork-heimdall/runner-worker-release'
 import { createDependencyWaitHost } from './dependency-wait-test-host'
 import { cleanupTemporaryDirectories } from './objective-temp-workspace-test-fixtures'
-import { planTask } from './requirement-tracking-test-host'
+import { createRequirementTrackingHost, planTask } from './requirement-tracking-test-host'
 
 vi.mock('electron', () => ({}))
 
 type Host = Awaited<ReturnType<typeof createDependencyWaitHost>>
 const temporaryDirectories: string[] = []
-const hosts: Host[] = []
+const hosts: { close(): void }[] = []
 
 afterEach(async () => {
   for (const host of hosts.splice(0)) {
@@ -25,23 +25,27 @@ afterEach(async () => {
 
 async function startedHost(
   workspace: 'folder' | 'git',
-  capabilities: WatcherEnrollment['capabilities'] = {}
+  options: Partial<Parameters<typeof createDependencyWaitHost>[0]> = {}
 ): Promise<Host> {
   const host = await createDependencyWaitHost({
     workspace,
     plan: [planTask('a'), planTask('b')],
     temporaryDirectories,
-    capabilities: { ...enrollment.capabilities, ...capabilities }
+    ...options
   })
   hosts.push(host)
   await host.run()
   return host
 }
 
-function amendment(host: Host, digest: string, upsertTasks: ObjectivePlanTask[]): Intervention {
+function amendment(
+  revisionId: string,
+  digest: string,
+  upsertTasks: ObjectivePlanTask[]
+): Intervention {
   return {
     kind: 'amend-plan',
-    revisionId: host.revisionId,
+    revisionId,
     attestation: 'The plan was wrong',
     patch: { digest, attestation: 'The plan was wrong', upsertTasks, dropTaskKeys: [] }
   }
@@ -69,7 +73,7 @@ describe('tasks an owner amends', () => {
         await host.tick()
       }
 
-      await amend(host, amendment(host, 'second-a', [SECOND_A, planTask('b')]))
+      await amend(host, amendment(host.revisionId, 'second-a', [SECOND_A, planTask('b')]))
       host.restart()
       await host.run()
       await host.run()
@@ -86,7 +90,7 @@ describe('tasks an owner amends', () => {
 
   it('stops the worker on the old text before it starts another', async () => {
     const host = await startedHost('git')
-    await amend(host, amendment(host, 'second-a', [SECOND_A]))
+    await amend(host, amendment(host.revisionId, 'second-a', [SECOND_A]))
     await host.run()
     expect(host.dispatchesOf('a')).toHaveLength(1)
     await host.fail('a')
@@ -98,7 +102,7 @@ describe('tasks an owner amends', () => {
   it("starts over from a report on the old text, whose edits are still the task's own", async () => {
     const host = await startedHost('folder')
     await host.finish('a', { files: { 'src/a.ts': 'first\n' } })
-    await amend(host, amendment(host, 'second-a', [SECOND_A]))
+    await amend(host, amendment(host.revisionId, 'second-a', [SECOND_A]))
     await host.run()
     expect(host.dispatchesOf('a')).toHaveLength(2)
     expect(host.worker('a').prompt).toContain('Do it another way')
@@ -108,7 +112,7 @@ describe('tasks an owner amends', () => {
   })
 
   it('runs a failed task again once a planner repaired it under its own key', async () => {
-    const host = await startedHost('folder', { review: 'off' })
+    const host = await startedHost('folder', { capabilities: { review: 'off' } })
     await host.finish('a', { files: { 'src/a.ts': 'first\n' } })
     await writeFile(join(host.root, 'outside.txt'), 'not mine\n')
     expect((await host.tick()).outcome).toMatchObject({ effect: 'not-landed' })
@@ -128,15 +132,32 @@ describe('tasks an owner amends', () => {
     expect(nodeStates(host)).toEqual(['succeeded', 'dispatched'])
   })
 
+  it('lets go of the session that ran the old text once its lane continues from another', async () => {
+    const host = await startedHost('folder', {
+      plan: [planTask('a'), planTask('b', { deps: ['a'] })],
+      contract: { lanesEnabled: true }
+    })
+    await host.finish('a', { files: { 'src/a.ts': 'first\n' } })
+    await host.tick()
+    await amend(host, amendment(host.revisionId, 'second-a', [SECOND_A]))
+    await host.run()
+    const [first, second] = host.dispatchesOf('a').map(({ dispatchId }) => dispatchId)
+    await host.finish('a', { files: { 'src/a.ts': 'second\n' } })
+    await host.tick()
+
+    expect(workerReleaseConfirmed(host.ledger(), first)).toBe(true)
+    expect(workerReleaseConfirmed(host.ledger(), second)).toBe(false)
+  })
+
   it('refuses a patch that brings back a digest the plan already had', async () => {
     const host = await startedHost('git')
     const [{ digest }] = host.objectiveStore.project('watcher-1').revisions
-    const refused = await host.tick({ answer: amendment(host, digest, [SECOND_A]) })
+    const refused = await host.tick({ answer: amendment(host.revisionId, digest, [SECOND_A]) })
     expect(refused.outcome).toEqual({
       effect: 'not-landed',
       reason: expect.stringMatching(/digest-in-use.*new patch\.digest/u)
     })
-    await amend(host, amendment(host, 'second-a', [SECOND_A]))
+    await amend(host, amendment(host.revisionId, 'second-a', [SECOND_A]))
 
     const amendAgain = (
       upsertTasks: ObjectivePlanTask[],
@@ -156,5 +177,107 @@ describe('tasks an owner amends', () => {
       { taskKey: 'a', criterionIndex: null, requirements: [{ id: 'R1', digest: 'c'.repeat(64) }] }
     ]
     expect(amendAgain([SECOND_A], mapped)).toMatchObject({ ok: false, reason: 'digest-in-use' })
+  })
+})
+
+describe('a task that failed', () => {
+  /** Runs a plan of just `a`, which fails `failures` times. `repairs` is what each planner answers. */
+  async function failingHost(failures: number, repairs: PlannerRepairReport[]) {
+    let outside = ''
+    let runs = 0
+    const answers = [...repairs]
+    const host = await createRequirementTrackingHost({
+      workspace: 'folder',
+      temporaryDirectories,
+      contract: { lanesEnabled: false },
+      capabilities: { review: 'off' },
+      prepare: async ({ workspacePath }) => {
+        outside = join(workspacePath, 'outside.txt')
+      },
+      // a change outside the territory makes the host refuse the report
+      beforeExecute: async ({ kind }) =>
+        kind === 'ingest-report' && runs <= failures
+          ? writeFile(outside, '')
+          : rm(outside, { force: true }),
+      answer: (action) => {
+        if (action.kind === 'dispatch-node') {
+          runs += 1
+          return {
+            taskKey: 'a',
+            summary: 'Done',
+            filesModified: [],
+            criteriaSelfAssessment: [{ criterionIndex: 0, result: 'pass', note: 'Checked' }]
+          }
+        }
+        return action.kind === 'dispatch-planner' && action.plannerMode === 'repair'
+          ? answers.shift()
+          : { plan: [planTask('a')], assumptions: [] }
+      }
+    })
+    hosts.push(host)
+    return host
+  }
+
+  type FailingHost = Awaited<ReturnType<typeof failingHost>>
+
+  function repair(claim: string, upsertTasks: ObjectivePlanTask[]): PlannerRepairReport {
+    return {
+      repair: { upsertTasks, dropTaskKeys: [] },
+      assumptions: [{ claim, dependentTaskKeys: [] }]
+    }
+  }
+
+  function promptsOf(host: FailingHost, kind: 'dispatch-node' | 'dispatch-planner'): string[] {
+    return host.dispatched.filter(({ action }) => action.kind === kind).map(({ prompt }) => prompt)
+  }
+
+  async function runUntilRepairIs(host: FailingHost, status: string, count: number) {
+    const patches = () => host.objectiveStore.listPlanPatches(host.watcherId)
+    while (patches().filter((patch) => patch.status === status).length < count) {
+      expect((await host.tick()).held).toBeUndefined()
+    }
+  }
+
+  async function amendFailedTask(host: FailingHost) {
+    const [{ id }] = host.objectiveStore.project(host.watcherId).revisions
+    const landed = await host.tick(amendment(id, 'second-a', [SECOND_A]))
+    expect(landed.outcome).toMatchObject({ effect: 'landed' })
+  }
+
+  it.each([1, 2])("runs the owner's text after %i refused repairs", async (refused) => {
+    const host = await failingHost(1, [repair('First', []), repair('Second', [])])
+    await runUntilRepairIs(host, 'rejected', refused)
+    await amendFailedTask(host)
+    await host.run()
+
+    expect(promptsOf(host, 'dispatch-planner')).toHaveLength(1 + refused)
+    expect(promptsOf(host, 'dispatch-node')).toEqual([
+      expect.stringContaining('Implement a'),
+      expect.stringContaining('Do it another way')
+    ])
+    expect(host.objectiveStore.project(host.watcherId).nodes[0].dispatchId).not.toBeNull()
+  })
+
+  it('asks for approval once two repairs left the plan as it was', async () => {
+    const unchanged = ['First', 'Second', 'Third'].map((claim) => repair(claim, [planTask('a')]))
+    const host = await failingHost(1, unchanged)
+    await host.run()
+    expect(await host.run()).toMatchObject({
+      held: 'awaiting-approval',
+      action: { kind: 'dispatch-planner', repairOrdinal: 3 }
+    })
+    expect(promptsOf(host, 'dispatch-planner').at(-1)).toContain('changes-nothing')
+  })
+
+  it('runs again when a repair that was refused before now changes it', async () => {
+    const back = repair('It was fine', [planTask('a')])
+    const host = await failingHost(2, [back, back])
+    await runUntilRepairIs(host, 'rejected', 1)
+    await amendFailedTask(host)
+    await runUntilRepairIs(host, 'applied', 1)
+    await host.run()
+
+    expect(promptsOf(host, 'dispatch-node')).toHaveLength(3)
+    expect(promptsOf(host, 'dispatch-node')[2]).toContain('Implement a')
   })
 })

@@ -6,6 +6,7 @@ import {
   type ObjectiveAttempt
 } from './decision-context'
 import type { ObjectiveRevisionProjection, ObjectiveWorld } from './detail-types'
+import { plannerRepairAttestation } from './revision-amendment'
 
 type AmendedRevision = Pick<ObjectiveRevisionProjection, 'id' | 'amendments'>
 
@@ -14,12 +15,15 @@ export type ObjectiveTaskAmendments = (taskKey: string, attemptId: string) => nu
 
 function amendmentDigest(
   { action }: Pick<ObjectiveAttempt, 'action'>,
-  revisionId: string
+  revisionId: string,
+  attestations: ReadonlySet<string>
 ): string | null {
   if (action.kind === 'amend-plan' && action.revisionId === revisionId) {
     return action.patch.digest
   }
-  return action.kind === 'apply-plan-patch' && action.revisionId === revisionId
+  return action.kind === 'apply-plan-patch' &&
+    action.revisionId === revisionId &&
+    attestations.has(plannerRepairAttestation(action.patchId))
     ? action.digest
     : null
 }
@@ -42,9 +46,10 @@ export function objectiveTaskAmendments(
       startedAt.set(entry.attemptId, index)
     }
   })
+  const attestations = new Set(amendments.map(({ attestation }) => attestation))
   const appliedAt = new Map<string, number>()
   for (const candidate of attempts) {
-    const digest = amendmentDigest(candidate, revision.id)
+    const digest = amendmentDigest(candidate, revision.id, attestations)
     const at = startedAt.get(candidate.attempt.attemptId)
     if (
       digest !== null &&

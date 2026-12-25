@@ -56,6 +56,25 @@ async function crashOnNextDispatch(host: Host): Promise<void> {
 }
 
 describe('ordinary objective redispatches', () => {
+  it('never shows a task as failed when its first dispatch had no worker', async () => {
+    const host = await createDependencyWaitHost({
+      workspace: 'folder',
+      plan: [planTask('a')],
+      temporaryDirectories
+    })
+    hosts.push(host)
+    const state = () => host.objectiveStore.project('watcher-1', host.ledger()).nodes[0].state
+    await crashOnNextDispatch(host)
+    host.setTurnBudget(0)
+    await host.run()
+    expect(state()).toBe('pending')
+
+    host.setTurnBudget(100)
+    await host.run()
+    expect(host.runningTasks()).toEqual(['a'])
+    expect(state()).toBe('dispatched')
+  })
+
   it('starts one worker for a merge conflict when the host stops before the launch', async () => {
     const host = await startedHost()
     await host.finish('a', { files: { 'src/shared.ts': 'from a\n' } })

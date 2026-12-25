@@ -2,6 +2,7 @@ import {
   amendedTaskEvidenceKey,
   objectiveTaskAmendments
 } from '../../shared/fork-heimdall-objective/amended-task-dispatch'
+import { dispatchNeverStarted } from '../../shared/fork-heimdall-objective/decide-dependency-waits'
 import {
   objectiveAttemptFailureClass,
   objectiveAttempts,
@@ -63,8 +64,11 @@ export function objectiveNodeStates(
       if (action.kind === 'dispatch-node') {
         if (attempt.state === 'settled' && attempt.effect === 'not-landed') {
           const failureClass = objectiveAttemptFailureClass(attempt, ledger)
+          const parsed = parsedAttempts.find((candidate) => candidate.attempt === attempt)
           const retryCount =
-            failureClass === 'infra' || failureClass === 'environment'
+            failureClass === 'infra' ||
+            failureClass === 'environment' ||
+            (parsed && dispatchNeverStarted(parsed, ledger))
               ? objectiveNodeRetryCount(parsedAttempts, action.revisionId, action.taskKey)
               : OBJECTIVE_INFRA_REDISPATCH_CAP
           if (retryCount >= OBJECTIVE_INFRA_REDISPATCH_CAP) {

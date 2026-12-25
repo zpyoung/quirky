@@ -71,12 +71,12 @@ export function amendObjectiveRevisionInTransaction(
   const currentReport = parseJson(PlannerReportSchema, revision.payload_json, 'plan payload')
   const currentPlan = currentReport.plan
   const touchedTaskKeys = revisionAmendmentTouchedTaskKeys(currentPlan, patch)
+  const changesNothing =
+    touchedTaskKeys.length === 0 &&
+    revisionHasMappings(db, args.revisionId, args.requirementMappings ?? [])
   if (
     replay &&
-    (args.replayOfAppliedPatch ??
-      (revision.digest === patch.digest &&
-        touchedTaskKeys.length === 0 &&
-        revisionHasMappings(db, args.revisionId, args.requirementMappings ?? [])))
+    (args.replayOfAppliedPatch ?? (revision.digest === patch.digest && changesNothing))
   ) {
     return {
       ok: true,
@@ -108,6 +108,16 @@ export function amendObjectiveRevisionInTransaction(
   for (const taskKey of patch.dropTaskKeys) {
     if (frozenTaskKeys.has(taskKey)) {
       return { ok: false, reason: 'changes-frozen-node', taskKey }
+    }
+  }
+
+  // applying it would start a new repair episode, so repeating it could go on without end
+  if (args.replayOfAppliedPatch !== undefined && changesNothing) {
+    return {
+      ok: false,
+      reason: 'changes-nothing',
+      detail:
+        'the plan already says all of this, so no task would run again. Change or replace a task, or add one'
     }
   }
 
