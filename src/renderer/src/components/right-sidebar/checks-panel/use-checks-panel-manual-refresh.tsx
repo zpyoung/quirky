@@ -11,6 +11,7 @@ import {
 } from '../checks-panel-git-status-snapshot'
 
 import { checksPanelAsyncResultKey } from '../checks-panel-async-result-key'
+import { checksPanelLoadErrorMessage } from './checks-panel-forge-owner'
 import { recordChecksPanelPRRefreshBreadcrumb } from '../checks-panel-pr-refresh-breadcrumb'
 import type { PRInfo } from '../../../../../shared/github/pull-request-types'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host'
@@ -50,6 +51,7 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
     refreshRequestKeyRef,
     repo,
     setChecks,
+    setChecksError,
     setChecksLoading,
     setComments,
     setCommentsLoading,
@@ -257,7 +259,12 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
           branch,
           refreshedPR.headSha,
           refreshedPR.prRepo,
-          { force: true, repoId: repo.id, repoOwnerExecutionHostId: getRepoExecutionHostId(repo) }
+          {
+            force: true,
+            throwOnError: true,
+            repoId: repo.id,
+            repoOwnerExecutionHostId: getRepoExecutionHostId(repo)
+          }
         ).then(
           (result) => {
             if (!isCurrentRequest() || !isCurrentAsyncResult(prRequestKey)) {
@@ -278,7 +285,7 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
               return
             }
             console.warn('Failed to fetch PR checks:', err)
-            setChecks([])
+            setChecksError(checksPanelLoadErrorMessage(err, getRepoExecutionHostId(repo)))
           }
         )
         setChecksLoading(true)
@@ -384,6 +391,7 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
     setChecksLoading,
     refreshRequestKeyRef,
     setChecks,
+    setChecksError,
     setComments,
     setGitStatusSnapshot,
     pollIntervalRef,

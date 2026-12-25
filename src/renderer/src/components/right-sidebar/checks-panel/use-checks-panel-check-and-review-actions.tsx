@@ -14,9 +14,11 @@ import { startFixChecksAgent } from '@/fork-hosted-review-sitter/fix-checks-agen
 import { openChecksPanelHostedReviewUrl } from '../checks-panel-hosted-review-click-routing'
 import { isMacPlatform } from '../../terminal-pane/terminal-link-open-hints'
 import { translate } from '@/i18n/i18n'
+import { getRepoExecutionHostId } from '../../../../../shared/execution-host'
 import type { PRCheckDetail, PRCheckRunDetails } from '../../../../../shared/github/check-types'
 import type { GitHubPRStackMapNavigationModifiers } from '../GitHubPRStackMap'
 import type { ChecksPanelCheckAndReviewActionsInput } from './check-and-review-action-dependencies'
+import { checksPanelLoadErrorMessage } from './checks-panel-forge-owner'
 import { useChecksPanelReviewLinkActions } from './use-checks-panel-review-link-actions'
 
 function hasGitHubCheckHandle(check: PRCheckDetail): boolean {
@@ -47,6 +49,7 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
     prCacheKey,
     repo,
     setChecks,
+    setChecksError,
     setChecksLoading,
     setComments,
     setCommentsLoading,
@@ -226,6 +229,7 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
             refreshedPR.prRepo,
             {
               force: true,
+              throwOnError: true,
               repoId: repo.id,
               repoOwnerExecutionHostId: forgeOwnerHostIdForWorkspace(repo, activeWorktree)
             }
@@ -241,7 +245,7 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
                   return
                 }
                 console.warn('Failed to fetch PR checks:', err)
-                setChecks([])
+                setChecksError(checksPanelLoadErrorMessage(err, getRepoExecutionHostId(repo)))
               }
             )
             .finally(() => {
@@ -281,7 +285,7 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
           (requestKey === null || isCurrentAsyncResult(requestKey))
         ) {
           console.warn('Failed to refresh linked GitHub PR:', err)
-          setChecks([])
+          setChecksError(checksPanelLoadErrorMessage(err, getRepoExecutionHostId(repo)))
           setComments([])
         }
       } finally {
@@ -312,6 +316,7 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
       asyncResultKeyRef,
       setCommentsLoading,
       setChecks,
+      setChecksError,
       panelContextKeyRef,
       setComments
     ]

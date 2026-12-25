@@ -2,6 +2,8 @@
 
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
+import { useAppStore } from '@/store'
 import type * as HostedReviewCardRefresh from '@/store/slices/hosted-review-card-refresh'
 
 const refresh = vi.hoisted(() => ({ calls: [] as string[] }))
@@ -24,10 +26,13 @@ type RefreshInput = Parameters<typeof useChecksPanelManualRefresh>[0]
 afterEach(() => {
   cleanup()
   refresh.calls.length = 0
+  useAppStore.setState({ repos: [] })
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
-describe('useChecksPanelManualRefresh ordering', () => {
-  it('refreshes review identity before starting checks and comments, then clears loading', async () => {
+describe('useChecksPanelManualRefresh', () => {
+  function makeInput(): RefreshInput {
     const refreshedPR = {
       number: 42,
       state: 'open',
@@ -41,7 +46,7 @@ describe('useChecksPanelManualRefresh ordering', () => {
     const setCommentsLoading: RefreshInput['setCommentsLoading'] = vi.fn((loading) => {
       refresh.calls.push(`comments-loading:${String(loading)}`)
     })
-    const input: RefreshInput = {
+    return {
       activeConnectionId: null,
       activeGitLabReview: null,
       activeWorktreeId: null,
@@ -83,6 +88,7 @@ describe('useChecksPanelManualRefresh ordering', () => {
       refreshRequestKeyRef: { current: '' },
       repo: { id: 'repo-1', path: '/workspace/repo' } as NonNullable<RefreshInput['repo']>,
       setChecks: vi.fn(),
+      setChecksError: vi.fn(),
       setChecksLoading,
       setComments: vi.fn(),
       setCommentsLoading,
@@ -93,6 +99,10 @@ describe('useChecksPanelManualRefresh ordering', () => {
       }),
       updateWorktreeGitIdentity: vi.fn()
     }
+  }
+
+  it('refreshes review identity before starting checks and comments, then clears loading', async () => {
+    const input = makeInput()
     const { result } = renderHook(() => useChecksPanelManualRefresh(input))
 
     await act(async () => result.current.handleRefresh())
@@ -118,5 +128,28 @@ describe('useChecksPanelManualRefresh ordering', () => {
       fallbackPRNumber: null,
       reason: 'manual'
     })
+  })
+
+  it('reports a failed checks read and keeps the checks already shown', async () => {
+    const input = makeInput()
+    useAppStore.setState({ repos: input.repo ? [input.repo] : [] })
+    vi.stubGlobal('api', {
+      runtime: localRuntimeApi({
+        'github.prChecks': () => {
+          throw new Error('error connecting to api.github.com')
+        }
+      })
+    })
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    input.fetchPRChecks = useAppStore.getState().fetchPRChecks
+    const { result } = renderHook(() => useChecksPanelManualRefresh(input))
+
+    await act(async () => result.current.handleRefresh())
+
+    expect(input.setChecksError).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('error connecting to api.github.com')
+    )
+    expect(input.setChecks).not.toHaveBeenCalled()
+    expect(input.setChecksLoading).toHaveBeenLastCalledWith(false)
   })
 })

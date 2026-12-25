@@ -29,6 +29,7 @@ export type ChecksPanelCheckAndReviewActionsInput = Pick<
     | 'repoConnectionId'
     | 'runtimeEnvironmentId'
     | 'setChecks'
+    | 'setChecksError'
     | 'setChecksLoading'
     | 'setComments'
     | 'setCommentsLoading'
