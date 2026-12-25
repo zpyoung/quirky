@@ -442,6 +442,9 @@ to the `consumers` of the operation. No plugin can have that key. A client calls
 `plugins.readProvider` over the runtime RPC with the same `{pluginKey,name,version,projectKey,input}`
 and gets the same `{available:true,result}` or `{available:false,reason}`. In a window,
 `runtime:call` reaches this route on the local host. A host that is older doesn't have the method.
+A client that knows only its workspace sends `workspace` in place of `projectKey`: a worktree ID or a
+`worktree:<id>` or `folder:<id>` key. The host finds the project, and answers `scope_denied` alike for
+an unknown workspace and one whose project isn't granted.
 
 The host checks the approval, the declared version and the project grant before it starts the
 worker, after it starts, and again before it returns the result. A paired device also needs a grant
@@ -521,3 +524,9 @@ after worker activation. This signal identifies a phone and grants no additional
 projects or host capabilities. A runtime pairing, CLI argument or panel payload
 cannot supply it. Limit mobile review to an exact pending action in the current
 project and reject stale decisions. Keep profile administration on the owner.
+
+A panel opens `http` and `https` links when the manifest declares `shell:openExternal`. A link opens
+where its user is: a paired phone, desktop or browser opens it itself, never the owning host. A phone
+delivers `onPanelHidden` when the app goes to the background and `onPanelShown` when it returns. Drop
+reads that are still on their way when hidden, and read again when shown, because a grant can end in
+between.

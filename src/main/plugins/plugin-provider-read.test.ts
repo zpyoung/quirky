@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { PluginWorkerHandle } from './plugin-host-process'
+import type { ProjectIdentities } from './plugin-project-scopes'
 import { createProviderReader } from './plugin-provider-read'
 import { buildPluginWorkerSpawnSpec } from './plugin-worker-spawn-spec'
 
@@ -55,12 +56,20 @@ function host() {
     kill: vi.fn(),
     onExit: vi.fn()
   }))
+  const catalog = vi.fn(async (): Promise<ProjectIdentities> => ({
+    projects: [{ id: 'app', displayName: 'App', sourceRepoIds: ['repo'] }],
+    repos: [{ id: 'repo', projectGroupId: null }],
+    groups: [],
+    folders: [{ id: 'notes', name: 'Notes', projectGroupId: null }],
+    worktrees: [{ id: 'repo::/private/app', repoId: 'repo', projectId: 'app' }]
+  }))
   const read = createProviderReader(
     async () => {},
     (key) => (key === state.current?.pluginKey ? state.current : null),
-    ensure
+    ensure,
+    catalog
   )
-  return { state, invokeCommand, ensure, read }
+  return { state, invokeCommand, ensure, catalog, read }
 }
 
 it('gives a provider the person who asks and the one project they asked about', async () => {
@@ -105,6 +114,30 @@ it('tells a device without a grant nothing, not even whether the plugin is there
     JSON.stringify({ phone: { 'lab.index': [projectKey] } })
   )
   await expect(read(request, phone)).resolves.toMatchObject({ available: true })
+})
+
+it('finds the project of a worktree or a folder workspace, and only within the grants', async () => {
+  const { state, read, invokeCommand, ensure, catalog } = host()
+  const { projectKey: _project, ...place } = request
+  const at = (workspace: string) => read({ ...place, workspace }, phone)
+  const app = 'project:app'
+  const grant = (...keys: string[]) =>
+    vi.stubEnv('QUIRKY_PLUGIN_DEVICE_SCOPES', JSON.stringify({ phone: { 'lab.index': keys } }))
+  state.current = { ...provider(), projectScopes: [projectKey, app] }
+  grant(projectKey)
+  await expect(at('folder:notes')).resolves.toMatchObject({ available: true })
+  expect(invokeCommand.mock.calls[0]?.[2]).toMatchObject({ projectKeys: [projectKey] })
+  ensure.mockClear()
+  for (const workspace of ['repo::/private/app', 'repo::/private/gone', 'folder:gone']) {
+    await expect(at(workspace)).rejects.toThrow(/^scope_denied$/)
+  }
+  expect(ensure).not.toHaveBeenCalled()
+  grant(app)
+  await expect(at('repo::/private/app')).resolves.toMatchObject({ available: true })
+  expect(invokeCommand.mock.calls[1]?.[2]).toMatchObject({ projectKeys: [app] })
+  await expect(read({ ...request, workspace: 'folder:notes' }, desktop)).rejects.toThrow()
+  catalog.mockRejectedValueOnce(new Error('ENOENT /private/app'))
+  await expect(at('repo::/private/app')).rejects.toThrow(/^workspace_unavailable$/)
 })
 
 it('drops an answer when the approval, the plugin or a device grant changed meanwhile', async () => {

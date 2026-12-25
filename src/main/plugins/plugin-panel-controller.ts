@@ -291,7 +291,13 @@ export class PluginPanelController {
               .digest('hex')
           : undefined
       return {
-        entry: viewScope ? { html, viewScope } : { html },
+        entry: {
+          html,
+          ...(viewScope ? { viewScope } : {}),
+          ...(plugin.manifest.capabilities.some(({ kind }) => kind === 'shell:openExternal')
+            ? { opensLinks: true as const }
+            : {})
+        },
         binding: {
           pluginKey,
           panelId,

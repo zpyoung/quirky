@@ -338,7 +338,21 @@ together or does neither.
 
 Paired devices can search, list, read and copy, and see links and the state of each source, with a reason only when it
 couldn't be checked or reached. Only the owning
-host's desktop app can write, choose and open files, or review something to save.
+host's desktop app can write, choose and open files, or review something to save. The panel says so, and marks each
+resource that only that computer can open.
+
+The phone app also shows saved resources on a workspace's Items page. It reads them through two operations that
+only the app itself can call, for one granted project at a time. Neither changes anything.
+
+| Operation             | Input                         | Value                                                     |
+| --------------------- | ----------------------------- | --------------------------------------------------------- |
+| `resources.summaries` | `query?`, `limit?`, `cursor?` | `{project, note, items, total, nextCursor}`, 12 at a time |
+| `resources.detail`    | `id`, `cursor?`               | One resource with its address, text, shared note and uses |
+
+A summary says whether a resource opens on the web, as text or only on the owning computer, and holds no address. Paths
+in names and text are redacted. The phone reads the detail again before it opens an address, so a resource removed or no
+longer shared doesn't open. It cancels its reads in the background and reads again when it returns. It
+clears what it shows when it loses its connection, changes host or loses its grant.
 
 Addresses with credentials, signed links and schemes other than `http` and `https` are refused, and so
 is any text with a known credential format. The error never repeats the value.

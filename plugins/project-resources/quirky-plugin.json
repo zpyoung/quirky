@@ -14,6 +14,7 @@
     "projects": 1,
     "profile": 1,
     "panels.project": 1,
+    "panels.mobile": 1,
     "panels.slots": 1,
     "panels.shortcuts": 1,
     "ui.slots": 1,
@@ -40,7 +41,8 @@
     { "kind": "requests:verify" },
     { "kind": "liveResources:read" },
     { "kind": "projectActivity:read" },
-    { "kind": "sidebar:contribute" }
+    { "kind": "sidebar:contribute" },
+    { "kind": "shell:openExternal" }
   ],
   "contributes": {
     "panels": [
@@ -48,7 +50,8 @@
         "id": "resources",
         "title": "Project Resources",
         "location": "main",
-        "entry": "resources.html"
+        "entry": "resources.html",
+        "clientApi": 1
       }
     ],
     "captureReview": {
@@ -100,6 +103,18 @@
         "version": 1,
         "handler": "provide.associations.unlink",
         "consumers": ["quirky.workstreams"]
+      },
+      {
+        "name": "resources.summaries",
+        "version": 1,
+        "handler": "provide.resources.summaries",
+        "consumers": ["quirky.host"]
+      },
+      {
+        "name": "resources.detail",
+        "version": 1,
+        "handler": "provide.resources.detail",
+        "consumers": ["quirky.host"]
       }
     ],
     "slots": [

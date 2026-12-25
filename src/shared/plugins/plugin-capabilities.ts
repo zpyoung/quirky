@@ -124,7 +124,8 @@ export const hostCapabilities: ReadonlySet<string> = new Set<
   'sidebar:contribute',
   'search:contribute',
   'storage',
-  'service'
+  'service',
+  'shell:openExternal'
 ])
 
 export type PluginCapabilityKind = (typeof PLUGIN_CAPABILITY_KINDS)[number]

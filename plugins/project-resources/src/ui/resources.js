@@ -1,4 +1,11 @@
-import { invoke, onPanelCommand, onPanelSlot, registerView } from '@quirky/plugin-sdk/panel'
+import {
+  invoke,
+  onPanelCommand,
+  onPanelHidden,
+  onPanelShown,
+  onPanelSlot,
+  registerView
+} from '@quirky/plugin-sdk/panel'
 import { createCaptureReview } from './capture-review.js'
 import { createCollectionNaming } from './collection-naming.js'
 import { createCollectionPicking } from './collection-picking.js'
@@ -33,6 +40,7 @@ const choice = find('#collection')
 const feedback = find('#feedback')
 const more = find('#more')
 const only = find('#only')
+const desktopOnly = find('#desktop-only')
 
 for (const node of document.querySelectorAll('h1, button, label > span, #only > span, option')) {
   node.textContent = t(node.textContent)
@@ -40,6 +48,10 @@ for (const node of document.querySelectorAll('h1, button, label > span, #only > 
 for (const node of document.querySelectorAll('[aria-label]')) {
   node.setAttribute('aria-label', t(node.getAttribute('aria-label')))
 }
+
+desktopOnly.textContent = t(
+  'You can search, read and copy here. To save, edit, answer, start work or open files, use Quirky on the computer that has this project.'
+)
 
 const state = {
   projects: null,
@@ -122,6 +134,7 @@ function render() {
   goHomeButton.hidden = !state.key
   goHomeButton.textContent = t(state.home ? 'All resources' : 'Project home')
   const editing = state.canEdit && Boolean(state.key) && !state.only && !state.attention
+  desktopOnly.hidden = !state.key || state.canEdit
   saveForm.show(editing, Boolean(state.collectionId))
   collections.hidden = !state.key
   find('#new-collection').hidden = !editing
@@ -580,6 +593,21 @@ onPanelSlot(({ slotId, projectKey, resourceId }) => {
       ? { key: projectKey, id: resourceId }
       : null
     want({ key: projectKey, collectionId: projectKey === state.key ? state.collectionId : null })
+  }
+})
+
+/** A paired device may lose its grant while nobody looks, so it starts over when it is seen again. */
+onPanelHidden(() => {
+  if (!state.canEdit) {
+    reads += 1
+    home.pause()
+    search.pause()
+    main.removeAttribute('aria-busy')
+  }
+})
+onPanelShown(() => {
+  if (!state.canEdit) {
+    void start()
   }
 })
 

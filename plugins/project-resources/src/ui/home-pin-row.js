@@ -2,7 +2,7 @@ import { isOrigin } from './capture-description.js'
 import { isFile } from './file-description.js'
 import { button, element } from './panel-element.js'
 import { nameOf } from './resource-name.js'
-import { kindOf, sourceState } from './resource-row.js'
+import { desktopHandoff, kindOf, sourceState } from './resource-row.js'
 
 /** The buttons that change where a pin is. They only show while the user arranges the pins. */
 function placeButtons(pin, quiet, { t, shelves, neighbors, moveUp, moveDown, place, unpin }) {
@@ -55,6 +55,7 @@ export function homePinRow(pin, view) {
           : element('strong', {}, name),
         element('p', { class: 'meta kind' }, kindOf(entry, t)),
         sourceState(pin, view),
+        desktopHandoff(entry, view),
         text ? element('pre', { class: 'snippet' }, text) : null
       ),
       element(

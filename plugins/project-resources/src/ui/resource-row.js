@@ -37,6 +37,12 @@ export function kindOf(entry, t) {
   return t(KINDS[source.kind])
 }
 
+/** A paired device can't open what only the owning computer can reach. */
+export const desktopHandoff = ({ source }, { t, canEdit }) =>
+  canEdit || source.url || source.kind === 'snippet'
+    ? null
+    : element('p', { class: 'meta' }, t('Open this in Quirky on the computer that has it.'))
+
 export function sourceState(row, actions) {
   const { t, stateOf } = actions
   const { health, movedTo } = stateOf(row)
@@ -131,6 +137,7 @@ function contentOf(row, actions) {
     element('p', { class: 'meta' }, facts.filter(Boolean).join(' · ')),
     sourceState(row, actions),
     affected,
+    desktopHandoff(entry, actions),
     text ? element('pre', { class: 'snippet' }, text) : null,
     membership?.note ? detail(t('Note for this collection'), membership.note) : null,
     sharedNote(entry, actions),

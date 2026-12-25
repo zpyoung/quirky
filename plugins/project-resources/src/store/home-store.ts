@@ -12,7 +12,7 @@ import {
   type Shelf
 } from '../project-home'
 import { ReferenceRefusal } from '../reference-refusal'
-import { OWNING_HOST } from '../resource-entry'
+import { OWNING_HOST, type ResourceEntry } from '../resource-entry'
 import { readPageCursor, writePageCursor } from './resource-page-cursor'
 import { readEntry } from './resource-store'
 import type { StoreScope } from './resources-db'
@@ -124,6 +124,17 @@ export class HomeStore {
       total: z.object({ total: z.number() }).parse(total).total,
       nextCursor: last ? writePageCursor([revision, last.position, last.entry.id]) : null
     }
+  }
+
+  /** Null when it isn't pinned. */
+  shelfOf({ id, pinnedAt }: ResourceEntry): Shelf | null {
+    return pinnedAt === null
+      ? null
+      : readPin(
+          this.scope.db
+            .prepare('SELECT * FROM resources WHERE host_id = ? AND project_key = ? AND id = ?')
+            .get(OWNING_HOST, this.scope.projectKey, id)
+        ).shelf
   }
 
   /** The end of the list, so pinning never disturbs an order someone chose. */

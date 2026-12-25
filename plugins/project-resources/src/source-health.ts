@@ -88,7 +88,11 @@ export const isAnswered = ({ state }: Health): boolean => state !== 'unknown' &&
  * Which checkout to open is a question for the desktop. To a reader it is simply there. The reason
  * only tells what can never be checked from what may answer later.
  */
-export const healthForReader = ({ state, reason, checkedAt }: Health) => ({
+export const healthForReader = ({
+  state,
+  reason,
+  checkedAt
+}: Pick<Health, 'state' | 'reason' | 'checkedAt'>) => ({
   state: state === 'ambiguous' ? ('current' as const) : state,
   reason: state === 'unknown' || state === 'inaccessible' ? reason : null,
   checkedAt

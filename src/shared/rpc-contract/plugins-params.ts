@@ -11,6 +11,8 @@ import { pluginConsentRequestSchema } from '../plugins/plugin-consent-request'
 
 /** Stops the turns a plugin's agents are running; without it such a change is refused. */
 const stopRunning = z.boolean().optional()
+/** A worktree or folder workspace, for a client that doesn't know its project. */
+const workspace = z.string().min(1).max(4096)
 
 export const MobilePluginPanelClose = z.strictObject({ handle: z.uuid() })
 export const MobilePluginPanelRead = MobilePluginPanelClose.extend({
@@ -39,8 +41,7 @@ export const PluginLiveResourceSubscribeParams = PluginLiveResourceReleaseParams
   /** The plugin whose declared read and project grants the view relies on. */
   reader: z.string().max(180).refine(isQualifiedPluginKey),
   projectKey: projectScope.optional(),
-  /** A worktree or folder workspace, for a client that doesn't know its project. */
-  workspace: z.string().min(1).max(4096).optional(),
+  workspace: workspace.optional(),
   resource: liveResourceTarget,
   /** Where the held view is, and the grant its last frame carried. */
   resume: z.object({ cursor: resourceCursor, grant: z.string().min(1).max(128) }).optional()
@@ -59,9 +60,16 @@ export const PluginReadExportParams = z.strictObject({
   input: z.union([z.strictObject({}), z.strictObject({ id: z.string().min(1).max(128) })])
 })
 
-export const PluginReadProviderParams = requestSchema.extend({
-  pluginKey: z.string().max(180).refine(isQualifiedPluginKey)
-})
+export const PluginReadProviderParams = requestSchema
+  .extend({
+    pluginKey: z.string().max(180).refine(isQualifiedPluginKey),
+    projectKey: projectScope.optional(),
+    workspace: workspace.optional()
+  })
+  .refine(
+    (request) => (request.projectKey === undefined) !== (request.workspace === undefined),
+    'needs either a project or a workspace'
+  )
 
 export const PluginRunActionParams = z.strictObject({
   pluginKey: z.string().max(180).refine(isQualifiedPluginKey),

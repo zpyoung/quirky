@@ -46,6 +46,8 @@ const host = vi.hoisted(() => {
   return {
     slot: (_target: { slotId: string; projectKey: string }) => {},
     view,
+    hide: () => {},
+    reveal: () => {},
     invoke: vi.fn<(command: string, input: Request) => Promise<unknown>>()
   }
 })
@@ -54,6 +56,12 @@ vi.mock('@quirky/plugin-sdk/panel', () => ({
   invoke: host.invoke,
   onCaptureReview: () => {},
   onPanelCommand: () => {},
+  onPanelHidden: (handler: () => void) => {
+    host.hide = handler
+  },
+  onPanelShown: (handler: () => void) => {
+    host.reveal = handler
+  },
   onPanelSlot: (handler: Slot) => {
     host.slot = handler
   },
@@ -557,4 +565,40 @@ it('shows and copies markup as plain text', async () => {
   find<HTMLButtonElement>('#resources [data-control="copy"]').click()
   expect(copied).toEqual([`copy: ${markup}`])
   expect(document.querySelector('.copy-source')).toBeNull()
+})
+
+it('drops what a paired device was reading when it looks away, and reads again when it is back', async () => {
+  canEdit = false
+  await openPanel()
+  let reply = (_page: object) => {}
+  answers['resources.list'] = () => new Promise((resolve) => (reply = resolve))
+  const before = reply
+  press('Refresh')
+  await vi.waitFor(() => expect(reply).not.toBe(before))
+
+  host.hide()
+  reply(page([entry('b', 'Removed since')]))
+  await settled()
+  expect(rows()).toEqual(['Guide'])
+
+  answers['resources.list'] = () => page([entry('c', 'Plan')])
+  host.reveal()
+  await vi.waitFor(() => expect(rows()).toEqual(['Plan']))
+})
+
+it('tells only a paired device where to edit and open what it can just read', async () => {
+  const live = { ...entry('b', 'Nightly'), source: { kind: 'live', name: 'bld_7f3a' } }
+  answers['resources.list'] = () => page([entry('a', 'Guide'), live])
+  const handoffs = () =>
+    [...document.querySelectorAll('#resources li')].map((row) =>
+      row.textContent?.includes('Open this in Quirky on the computer that has it.')
+    )
+  await openPanel()
+  expect(find<HTMLElement>('#desktop-only').hidden).toBe(true)
+  expect(handoffs()).toEqual([false, false])
+
+  canEdit = false
+  await openPanel()
+  expect(find<HTMLElement>('#desktop-only').hidden).toBe(false)
+  expect(handoffs()).toEqual([false, true])
 })

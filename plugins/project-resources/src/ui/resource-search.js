@@ -24,7 +24,13 @@ export function createResourceSearch(panel, main) {
   const found = { items: [], total: 0, cursor: null }
   let turn = 0
   let follows = 0
-  let pause
+  let typing
+
+  /** Drops the answer that is still on its way. */
+  function pause() {
+    clearTimeout(typing)
+    turn += 1
+  }
 
   const text = () => query.value.trim()
   const chosen = () => [...picks.querySelectorAll('input:checked')].map(({ value }) => value)
@@ -63,7 +69,7 @@ export function createResourceSearch(panel, main) {
 
   /** Only the last search can answer, so a slow reply never replaces a newer one. */
   async function run({ append = false } = {}) {
-    clearTimeout(pause)
+    clearTimeout(typing)
     if (!text()) {
       close()
       return
@@ -237,7 +243,7 @@ export function createResourceSearch(panel, main) {
     panel.want({ key: projectKey, collectionId, only: id })
 
   function close() {
-    clearTimeout(pause)
+    clearTimeout(typing)
     query.value = ''
     clearResults()
   }
@@ -279,10 +285,9 @@ export function createResourceSearch(panel, main) {
   }
 
   query.addEventListener('input', () => {
-    clearTimeout(pause)
-    turn += 1
+    pause()
     if (text()) {
-      pause = setTimeout(() => void run(), TYPING_PAUSE_MS)
+      typing = setTimeout(() => void run(), TYPING_PAUSE_MS)
     } else {
       close()
       say('')
@@ -308,6 +313,7 @@ export function createResourceSearch(panel, main) {
 
   return {
     updatePlaces,
+    pause,
     close,
     clearResults,
     /** Asks again after the shared projects or the records may have changed. */

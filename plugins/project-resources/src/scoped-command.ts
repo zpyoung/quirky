@@ -5,6 +5,7 @@ import { z } from 'zod'
 import type { ResourceContext } from './approved-projects'
 import type { LinkedPlace } from './association'
 import type { Placement } from './collection'
+import { forPairedReader } from './paired-text'
 import { ReferenceRefusal, type RefusalCode } from './reference-refusal'
 import { AssociationStore } from './store/association-store'
 import { BindingStore } from './store/binding-store'
@@ -152,9 +153,14 @@ function callerOf({ invocation }: ResourceContext): Invocation {
   return invocation
 }
 
+const answerFor = ({ kind }: Invocation, value: unknown): CommandResult => ({
+  ok: true,
+  value: kind === 'paired-device' ? forPairedReader(value) : value
+})
+
 /** `permit` answers which projects can be read, or throws before the store is opened. */
 async function openedStore<P, V>(
-  context: ResourceContext,
+  context: Pick<ResourceContext, 'profile' | 'projects'>,
   checkGeneration: () => void,
   permit: (approved: string[]) => P,
   work: (db: DatabaseSync, catalog: ProjectCatalog, permitted: P) => V
@@ -225,7 +231,7 @@ function command<T extends ReadRequest, P, V>(
     try {
       const prepared = await prepare(context, input, inStore)
       const value = await opened((db, call) => run({ ...call, db, prepared }))
-      return { ok: true, value: await finish(context, value, input, inStore) }
+      return answerFor(caller, await finish(context, value, input, inStore))
     } catch (error) {
       return refusalOf(error)
     }
@@ -256,9 +262,10 @@ const readIndexed = <V>(db: DatabaseSync, index: SearchIndex, read: () => V): V 
         return read()
       })
 
-type SearchCall<T> = {
+export type SearchCall<T> = {
   input: T
   catalog: ProjectCatalog
+  caller: Invocation
   index: SearchIndex
   /** The projects this caller can search now, whatever it asked for. */
   projectKeys: string[]
@@ -287,9 +294,9 @@ function acrossProjects<T extends { projectKeys?: string[] }>(
             .filter((key) => input.projectKeys?.includes(key) ?? true)
             .toSorted(),
         (db, catalog, projectKeys) =>
-          read(db, { input, catalog, projectKeys, storesOf: (key) => storesOf(db, key) })
+          read(db, { input, catalog, caller, projectKeys, storesOf: (key) => storesOf(db, key) })
       )
-      return { ok: true, value }
+      return answerFor(caller, value)
     } catch (error) {
       return refusalOf(error)
     }
@@ -357,6 +364,56 @@ function performOnce<T extends { operationId: string }>(
     }))
   )
 }
+
+export type HostReadCall<T> = SearchCall<T> & Stores & { projectKey: string }
+
+/**
+ * Answers the app's own screens about one project. The host checked the route and the grants, and
+ * it checks them again before it passes the answer on.
+ */
+export const hostRead =
+  <T>(schema: z.ZodType<T>, run: (call: HostReadCall<T>) => object): Command =>
+  async ({ invocation: caller, ...context }, raw, checkGeneration) => {
+    const [projectKey, ...others] = caller?.projectKeys ?? []
+    if (
+      !caller ||
+      !['desktop', 'local-cli', 'paired-device'].includes(caller.kind) ||
+      !projectKey ||
+      others.length > 0
+    ) {
+      throw new Error('scope_denied')
+    }
+    const parsed = schema.safeParse(raw)
+    if (!parsed.success) {
+      return refusalOf(new ReferenceRefusal('invalid_argument'))
+    }
+    try {
+      const value = await openedStore(
+        context,
+        checkGeneration,
+        requireApproved(projectKey),
+        (db, catalog) => {
+          const index = new SearchIndex(db, [projectKey])
+          const { receipts: _receipts, ...stores } = storesOf(db, projectKey)
+          return readIndexed(db, index, () =>
+            run({
+              ...stores,
+              input: parsed.data,
+              catalog,
+              caller,
+              index,
+              projectKey,
+              projectKeys: [projectKey],
+              storesOf: () => stores
+            })
+          )
+        }
+      )
+      return answerFor(caller, value)
+    } catch (error) {
+      return refusalOf(error)
+    }
+  }
 
 type ProvidedCall<T> = Stores & {
   input: T

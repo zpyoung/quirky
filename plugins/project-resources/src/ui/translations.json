@@ -394,7 +394,9 @@
     "None among the pins loaded so far.": "Ninguno entre los fijados cargados hasta ahora.",
     "{shown} of {total} shown": "{shown} de {total} mostrados",
     "Some of this couldn't be checked, so it may not be complete.": "No se pudo comprobar una parte, así que puede estar incompleto.",
-    "Couldn't save the layout. It goes back when you refresh.": "No se pudo guardar el diseño. Volverá al anterior cuando actualices."
+    "Couldn't save the layout. It goes back when you refresh.": "No se pudo guardar el diseño. Volverá al anterior cuando actualices.",
+    "You can search, read and copy here. To save, edit, answer, start work or open files, use Quirky on the computer that has this project.": "Aquí puedes buscar, leer y copiar. Para guardar, editar, responder, empezar a trabajar o abrir archivos, usa Quirky en el equipo que tiene este proyecto.",
+    "Open this in Quirky on the computer that has it.": "Abre esto en Quirky, en el equipo que lo tiene."
   },
   "fr": {
     "Project Resources": "Ressources du projet",
@@ -791,7 +793,9 @@
     "None among the pins loaded so far.": "Aucun parmi les épingles chargées pour l’instant.",
     "{shown} of {total} shown": "{shown} sur {total} affichés",
     "Some of this couldn't be checked, so it may not be complete.": "Une partie n’a pas pu être vérifiée, la liste est peut-être incomplète.",
-    "Couldn't save the layout. It goes back when you refresh.": "Impossible d’enregistrer la disposition. Elle reviendra à l’état précédent lors de l’actualisation."
+    "Couldn't save the layout. It goes back when you refresh.": "Impossible d’enregistrer la disposition. Elle reviendra à l’état précédent lors de l’actualisation.",
+    "You can search, read and copy here. To save, edit, answer, start work or open files, use Quirky on the computer that has this project.": "Ici, vous pouvez rechercher, lire et copier. Pour enregistrer, modifier, répondre, lancer un travail ou ouvrir des fichiers, utilisez Quirky sur l’ordinateur qui contient ce projet.",
+    "Open this in Quirky on the computer that has it.": "Ouvrez ceci dans Quirky sur l’ordinateur qui le contient."
   },
   "ja": {
     "Project Resources": "プロジェクトのリソース",
@@ -1188,7 +1192,9 @@
     "None among the pins loaded so far.": "読み込み済みのピン留めの中にはありません。",
     "{shown} of {total} shown": "{total} 件中 {shown} 件を表示",
     "Some of this couldn't be checked, so it may not be complete.": "一部を確認できなかったため、不完全な可能性があります。",
-    "Couldn't save the layout. It goes back when you refresh.": "レイアウトを保存できませんでした。更新すると元に戻ります。"
+    "Couldn't save the layout. It goes back when you refresh.": "レイアウトを保存できませんでした。更新すると元に戻ります。",
+    "You can search, read and copy here. To save, edit, answer, start work or open files, use Quirky on the computer that has this project.": "ここでは検索、閲覧、コピーができます。保存、編集、回答、作業の開始、ファイルを開く操作は、このプロジェクトがあるコンピュータの Quirky で行ってください。",
+    "Open this in Quirky on the computer that has it.": "これがあるコンピュータの Quirky で開いてください。"
   },
   "ko": {
     "Project Resources": "프로젝트 리소스",
@@ -1585,7 +1591,9 @@
     "None among the pins loaded so far.": "지금까지 불러온 고정 항목에는 없습니다.",
     "{shown} of {total} shown": "{total}개 중 {shown}개 표시",
     "Some of this couldn't be checked, so it may not be complete.": "일부를 확인할 수 없어 완전하지 않을 수 있습니다.",
-    "Couldn't save the layout. It goes back when you refresh.": "레이아웃을 저장할 수 없습니다. 새로 고치면 이전으로 돌아갑니다."
+    "Couldn't save the layout. It goes back when you refresh.": "레이아웃을 저장할 수 없습니다. 새로 고치면 이전으로 돌아갑니다.",
+    "You can search, read and copy here. To save, edit, answer, start work or open files, use Quirky on the computer that has this project.": "여기서는 검색하고, 읽고, 복사할 수 있습니다. 저장, 편집, 답변, 작업 시작, 파일 열기는 이 프로젝트가 있는 컴퓨터의 Quirky에서 하세요.",
+    "Open this in Quirky on the computer that has it.": "이 항목이 있는 컴퓨터의 Quirky에서 여세요."
   },
   "zh": {
     "Project Resources": "项目资源",
@@ -1982,6 +1990,8 @@
     "None among the pins loaded so far.": "目前已加载的固定项中没有。",
     "{shown} of {total} shown": "已显示 {shown}/{total}",
     "Some of this couldn't be checked, so it may not be complete.": "部分内容无法检查，因此可能不完整。",
-    "Couldn't save the layout. It goes back when you refresh.": "无法保存布局。刷新后会恢复原样。"
+    "Couldn't save the layout. It goes back when you refresh.": "无法保存布局。刷新后会恢复原样。",
+    "You can search, read and copy here. To save, edit, answer, start work or open files, use Quirky on the computer that has this project.": "你可以在此搜索、阅读和复制。要保存、编辑、回答、开始工作或打开文件，请在拥有此项目的电脑上使用 Quirky。",
+    "Open this in Quirky on the computer that has it.": "请在拥有它的电脑上用 Quirky 打开。"
   }
 }

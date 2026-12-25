@@ -1,9 +1,11 @@
 import { HOST_REQUEST_CONSUMER } from '../../shared/plugins/plugin-request-manifest'
 import type { PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
-import { requestSchema, responseSchema } from '../../shared/plugins/plugin-workflows'
+import { responseSchema } from '../../shared/plugins/plugin-workflows'
+import { PluginReadProviderParams } from '../../shared/rpc-contract/plugins-params'
 import { deviceGrants } from './plugin-device-grants'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import { isUnchangedPlugin } from './plugin-requests'
+import { projectOfWorkspace, type ProjectIdentities } from './plugin-project-scopes'
 import type { PluginWorkerController } from './plugin-worker-controller'
 
 /** Someone the host's own transport named. A plugin asks through `requests.send` instead. */
@@ -19,11 +21,25 @@ export type ProviderReader = {
 export function createProviderReader(
   whenReady: () => Promise<void>,
   approved: (key: string) => ValidDiscoveredPlugin | null,
-  ensure: PluginWorkerController['ensure']
+  ensure: PluginWorkerController['ensure'],
+  catalog: () => Promise<ProjectIdentities | undefined>
 ) {
+  /** An unknown workspace and one in a refused project fail alike, so neither is confirmed. */
+  const projectOf = async (workspace: string) => {
+    const identities = await catalog().catch(() => {
+      // The cause could name a path on this host.
+      throw new Error('workspace_unavailable')
+    })
+    const owner = identities && projectOfWorkspace(workspace, identities)
+    if (!owner) {
+      throw new Error('scope_denied')
+    }
+    return owner
+  }
   return async (request: unknown, reader: ProviderReader) => {
     await whenReady()
-    const { pluginKey, projectKey, name, version, input } = requestSchema.parse(request)
+    const { pluginKey, name, version, input, ...place } = PluginReadProviderParams.parse(request)
+    const projectKey = place.projectKey ?? (await projectOf(place.workspace ?? ''))
     const permitted = () =>
       reader.kind !== 'paired-device' ||
       deviceGrants(reader.subject, pluginKey).includes(projectKey)

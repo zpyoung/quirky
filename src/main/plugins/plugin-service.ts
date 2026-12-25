@@ -84,7 +84,8 @@ export class PluginService {
   readonly readProvider = createProviderReader(
     () => this.whenReady('invocation'),
     (key) => this.approvedPlugin(key),
-    (plugin) => this.workerController.ensure(plugin)
+    (plugin) => this.workerController.ensure(plugin),
+    async () => this.options.projectCatalog?.()
   )
   private readonly housekeeping = new PluginServiceHousekeeping()
   private runtimeDelegate: PluginRuntimeDelegate | null = null
@@ -385,11 +386,8 @@ export class PluginService {
     params: unknown,
     options: PluginHostCallOrigin
   ): Promise<PluginPanelActionOutcome> {
-    const plugin = this.findValidPlugin(pluginKey)
-    if (
-      plugin?.manifest.pluginApi === 2 &&
-      !allowsPluginV2Call(plugin.manifest, method, params, options.viaPanel)
-    ) {
+    const manifest = this.findValidPlugin(pluginKey)?.manifest
+    if (manifest?.pluginApi === 2 && !allowsPluginV2Call(manifest, method, params, options)) {
       return {
         ok: false,
         code: 'capability_denied',

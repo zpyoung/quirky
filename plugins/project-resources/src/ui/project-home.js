@@ -219,11 +219,16 @@ export function createProjectHome(panel, main, root) {
     Object.keys(SECTIONS).forEach(drawSection)
   }
 
-  /** Leaves nothing of what was read, because a lost grant looks like a lost connection. */
-  function forget() {
+  /** Drops every answer that is still on its way. */
+  function pause() {
     reads += 1
     turn += 1
     queue = []
+  }
+
+  /** Leaves nothing of what was read, because a lost grant looks like a lost connection. */
+  function forget() {
+    pause()
     asked.clear()
     clearTimeout(expiry)
     main.removeAttribute('aria-busy')
@@ -538,6 +543,7 @@ export function createProjectHome(panel, main, root) {
 
   return {
     load,
+    pause,
     draw,
     holdsDraft: note.holdsDraft,
     focus: note.focus,

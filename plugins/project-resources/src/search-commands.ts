@@ -1,3 +1,4 @@
+import type { Invocation } from '@quirky/plugin-sdk'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { describeScopes } from './approved-projects'
@@ -11,8 +12,10 @@ import {
   readCommand,
   searchCommand,
   type Command,
+  type SearchCall,
   type Stores
 } from './scoped-command'
+import { readableBy } from './paired-text'
 import { excerptAround, fold, wordsOf } from './search-text'
 import type { ResourceUse } from './store/resource-uses'
 import type {
@@ -114,7 +117,7 @@ type Found = { projectKey: string; resourceId: string; membershipId: string | nu
 
 function describe(
   { projectKey: key, resourceId, membershipId }: Found,
-  { stores, project }: { stores: Stores; project: string },
+  { stores, project, caller }: { stores: Stores; project: string; caller: Invocation },
   why: { texts: IndexedText[]; words: string[] } | null
 ) {
   const { source, user } = stores.resources.require(resourceId)
@@ -124,15 +127,6 @@ function describe(
     used.startsWith('lnk_')
       ? stores.associations.require(used).target.name
       : stores.collections.require(stores.memberships.require(used).collectionId).name
-  const reasons = new Map<IndexedText, string>()
-  for (const word of why?.words ?? []) {
-    const text = why?.texts
-      .toSorted((a, b) => FIELD_ORDER.indexOf(a.field) - FIELD_ORDER.indexOf(b.field))
-      .find(({ folded }) => folded.includes(word))
-    if (text && !reasons.has(text)) {
-      reasons.set(text, word)
-    }
-  }
   return {
     route: routeTo(membershipId ?? resourceId),
     projectKey: key,
@@ -146,9 +140,8 @@ function describe(
     },
     /** The collection it opens in, or null for the project's whole list. */
     collectionId: membership?.collectionId ?? null,
-    matches: [...reasons].slice(0, MAX_MATCHES).map(([{ field, text, useId }, word]) => ({
-      field,
-      excerpt: excerptAround(text, word),
+    matches: (why ? matchesOf(caller, why.texts, why.words) : []).map(({ useId, ...match }) => ({
+      ...match,
       use: useId && nameOfUse(useId)
     })),
     uses: uses.items.map(backlink),
@@ -183,59 +176,94 @@ function placesOf(
   )
 }
 
+/** One page of the resources that hold every word, best first. */
+export function findSaved(
+  { index, projectKeys, storesOf }: Pick<SearchCall<unknown>, 'index' | 'projectKeys' | 'storesOf'>,
+  search: { query: string; association?: SearchPlace; limit: number; cursor?: string }
+) {
+  const words = wordsOf(search.query)
+  if (words.length === 0) {
+    throw new ReferenceRefusal('invalid_argument')
+  }
+  const query = fold(search.query)
+  const found = index.having(words, search.association ?? null)
+  const places = placesOf(found, search.association, index, storesOf)
+  const ranked = found
+    .flatMap((resource): (Ranked & Place)[] => {
+      const place = places.get(resource.id) ?? ANYWHERE
+      const rank = rankOf(textsWithin(resource, place.useIds), words, query)
+      return rank === null ? [] : [{ rank, resource, ...place }]
+    })
+    .toSorted(compare)
+  const digest = createHash('sha256')
+    .update(JSON.stringify([words, query, projectKeys, search.association ?? null]))
+    .digest('hex')
+    .slice(0, 16)
+  const after = search.cursor ? readCursor(search.cursor, digest) : null
+  const rest = after ? ranked.filter((one) => compare(one, after) > 0) : ranked
+  const shown = rest.slice(0, search.limit)
+  const last = rest.length > search.limit ? shown.at(-1) : undefined
+  return {
+    items: shown.map((one) => ({ ...one, words })),
+    total: ranked.length,
+    nextCursor: last
+      ? Buffer.from(
+          JSON.stringify([last.rank, last.resource.createdAt, last.resource.id, digest])
+        ).toString('base64url')
+      : null
+  }
+}
+
+/** The saved text that holds each searched word, most telling first. */
+export function matchesOf(caller: Invocation, texts: IndexedText[], words: string[]) {
+  const reasons = new Map<IndexedText, string>()
+  for (const word of words) {
+    const text = texts
+      .toSorted((a, b) => FIELD_ORDER.indexOf(a.field) - FIELD_ORDER.indexOf(b.field))
+      .find(({ folded }) => folded.includes(word))
+    if (text && !reasons.has(text)) {
+      reasons.set(text, word)
+    }
+  }
+  return [...reasons].slice(0, MAX_MATCHES).map(([{ field, text, useId }, word]) => ({
+    field,
+    excerpt: excerptAround(readableBy(caller, text), word),
+    useId
+  }))
+}
+
 export const searchCommands: Readonly<Record<string, Command>> = {
   /** The only query across projects. It reads saved text, never what a resource points to. */
   'resources.search': searchCommand(
     searchInput,
-    ({ input, catalog, index, projectKeys, storesOf }) => {
+    ({ input, catalog, caller, index, projectKeys, storesOf }) => {
       const labels = new Map(
         scopeOptions(describeScopes(catalog, new Set(projectKeys)), (kind) => kind).map(
           ({ key, text }) => [key, text]
         )
       )
-      const placeOf = (key: string) => ({ stores: storesOf(key), project: labels.get(key) ?? '' })
+      const placeOf = (key: string) => ({
+        stores: storesOf(key),
+        project: labels.get(key) ?? '',
+        caller
+      })
       const route = readRoute(input.query)
       if (route) {
         const place = index.resolve(route)
         const items = place ? [describe(place, placeOf(place.projectKey), null)] : []
         return { items, total: items.length, nextCursor: null }
       }
-      const words = wordsOf(input.query)
-      if (words.length === 0) {
-        throw new ReferenceRefusal('invalid_argument')
-      }
-      const query = fold(input.query)
-      const found = index.having(words, input.association ?? null)
-      const places = placesOf(found, input.association, index, storesOf)
-      const ranked = found
-        .flatMap((resource): (Ranked & Place)[] => {
-          const place = places.get(resource.id) ?? ANYWHERE
-          const rank = rankOf(textsWithin(resource, place.useIds), words, query)
-          return rank === null ? [] : [{ rank, resource, ...place }]
-        })
-        .toSorted(compare)
-      const digest = createHash('sha256')
-        .update(JSON.stringify([words, query, projectKeys, input.association ?? null]))
-        .digest('hex')
-        .slice(0, 16)
-      const after = input.cursor ? readCursor(input.cursor, digest) : null
-      const rest = after ? ranked.filter((one) => compare(one, after) > 0) : ranked
-      const shown = rest.slice(0, input.limit)
-      const last = rest.length > input.limit ? shown.at(-1) : undefined
+      const { items, total, nextCursor } = findSaved({ index, projectKeys, storesOf }, input)
       return {
-        items: shown.map(({ resource, membershipId, useIds }) =>
+        items: items.map(({ resource, membershipId, useIds, words }) =>
           describe(
             { projectKey: resource.projectKey, resourceId: resource.id, membershipId },
             placeOf(resource.projectKey),
             { texts: textsWithin(resource, useIds), words }
           )
         ),
-        total: ranked.length,
-        nextCursor: last
-          ? Buffer.from(
-              JSON.stringify([last.rank, last.resource.createdAt, last.resource.id, digest])
-            ).toString('base64url')
-          : null
+        total,
+        nextCursor
       }
     }
   ),
