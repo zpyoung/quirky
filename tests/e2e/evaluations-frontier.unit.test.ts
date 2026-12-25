@@ -187,6 +187,7 @@ it('shows three trade-offs without a winner, and what beats the other candidates
     'Independent cases': '40'
   })
   expect(cells('Early try').Result).not.toContain('Choose as the candidate')
+  expect(text()).toContain('you can’t change it until new results arrive')
   expect(text()).toContain('It still needs a final test and your approval.')
 
   await click('Choose as the candidate', 'Balanced')
@@ -317,7 +318,10 @@ it('compares reviewers for each kind of work, and calls a group of four cases in
       reason: null,
       ran: true,
       durationMs: 60_000,
-      spend: taskClass === 'refactor' ? null : { currency: 'USD', micros: '250000' },
+      spend:
+        taskClass === 'refactor' || taskId === 'bug-fix-0'
+          ? null
+          : { currency: 'USD', micros: '250000' },
       findings:
         armId === 'c' && taskClass === 'feature' && label === 'defect'
           ? [{ verdict: 'defect' as const, target: 'd', severity: 'high' as const }]
@@ -338,6 +342,7 @@ it('compares reviewers for each kind of work, and calls a group of four cases in
   }
   const [fixes, features, refactors] = groups
   expect(fixes).toContain('Bug fixHigh0/2 (0%) → 0/2 (0%)')
+  expect(fixes).toContain('$0.25 Known for 3 of 4 issue families.')
   expect(features).toContain('FeatureHigh0/2 (0%) → 2/2 (100%)')
   expect(features).toContain('$0.25 (too few cases for a range)')
   // Without a charge nobody knows the cost. It isn't free.

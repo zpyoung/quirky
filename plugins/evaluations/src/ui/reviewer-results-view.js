@@ -201,17 +201,17 @@ function perRoundText({ t }, amount, show) {
     return t('unknown')
   }
   const { estimate, low, high, units, exactUnits } = amount
-  const value =
-    low === null || high === null
-      ? t('panel.withoutRange', { value: show(estimate) })
-      : t('panel.withRange', {
-          value: show(estimate),
-          low: show(Math.max(0, low)),
-          high: show(high)
-        })
-  return exactUnits < units
-    ? `${value} ${t('panel.knownFor', { count: exactUnits, total: units })}`
-    : value
+  // An unknown value leaves no range either, however many cases there are.
+  if (exactUnits < units) {
+    return `${show(estimate)} ${t('panel.knownFor', { count: exactUnits, total: units })}`
+  }
+  return low === null || high === null
+    ? t('panel.withoutRange', { value: show(estimate) })
+    : t('panel.withRange', {
+        value: show(estimate),
+        low: show(Math.max(0, low)),
+        high: show(high)
+      })
 }
 
 const costPerRound = (context, { cost }) =>
