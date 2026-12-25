@@ -156,7 +156,7 @@ async function read({ append = false } = {}) {
   const turn = ++reads
   const { key, collectionId, cursor, only: one } = state
   main.setAttribute('aria-busy', 'true')
-  const notice = setTimeout(() => {
+  const loading = setTimeout(() => {
     if (turn === reads) {
       say('Loading…')
     }
@@ -171,7 +171,7 @@ async function read({ append = false } = {}) {
   } catch {
     page = null
   } finally {
-    clearTimeout(notice)
+    clearTimeout(loading)
   }
   if (turn !== reads) {
     return false
@@ -220,6 +220,10 @@ async function read({ append = false } = {}) {
   say('')
   render()
   sayIfEmpty()
+  if (notice) {
+    say(notice, true)
+    notice = null
+  }
   rows.checkFiles({ append })
   return true
 }
@@ -238,10 +242,6 @@ async function show(key, collectionId = null, one = null) {
   const shown = await read()
   if (shown) {
     await takeEditorChoice()
-    if (notice) {
-      say(notice, true)
-      notice = null
-    }
   }
   return shown
 }

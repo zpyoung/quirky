@@ -822,7 +822,11 @@ async function findOnPairedHost(testInfo: TestInfo, base: string, repository: st
       await setDeviceProjects(host, resources, [])
       await frame.locator('#query').fill(savedPlan)
       await expect(frame.locator('#feedback')).toHaveText('0 of 0 results')
+      // The project picker keeps names it already showed until the panel reads its projects again.
+      await press(frame, 'Refresh')
+      await expect(frame.locator('#feedback')).toHaveAttribute('role', 'alert')
       await expect(frame.locator('main')).not.toContainText('Release desk')
+      await expect(frame.locator('main')).not.toContainText(savedPlan)
     } finally {
       await client.dispose()
     }
