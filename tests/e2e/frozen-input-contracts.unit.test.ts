@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { Context, Invocation } from '@quirky/plugin-sdk'
-import { asSavedData, frozenInputFound } from '@quirky/plugin-sdk/handoff'
+import { asSavedData } from '@quirky/plugin-sdk/handoff'
 import { preparePlugin } from '@quirky/plugin-sdk/test'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { z } from 'zod'
@@ -11,10 +11,11 @@ import { initialize } from '../../plugins/issues/src/profile.mjs'
 import issues from '../../plugins/issues/src/worker'
 import { stageBriefSchema } from '../../plugins/pipelines/src/engine/stage-brief-limit'
 import { copyOf } from '../../plugins/project-resources/src/fixtures/copied-text'
-import { sha256, textProblem } from '../../plugins/project-resources/src/frozen-input'
+import { textProblem } from '../../plugins/project-resources/src/frozen-input'
 import { storesOf } from '../../plugins/project-resources/src/project-stores'
 import { openResourcesDb } from '../../plugins/project-resources/src/store/resources-db'
 import projectResources from '../../plugins/project-resources/src/worker'
+import { createLoopFrozenInputs } from '../../src/main/fork-loops/loop-frozen-inputs'
 import type { ValidDiscoveredPlugin } from '../../src/main/plugins/plugin-discovery'
 import { createProviderReads } from '../../src/main/plugins/plugin-provider-read'
 import { sendPluginRequest, verifyPluginRequest } from '../../src/main/plugins/plugin-requests'
@@ -26,7 +27,6 @@ const RESOURCES = 'quirky.project-resources'
 const ISSUES = 'quirky.issues'
 const LOOPS = { kind: 'desktop', subject: 'loops' } as const
 const WIDE = '\u{1f4c4}'
-const use = { kind: 'loop', placeId: 'loop-1', name: 'Nightly review' }
 
 let host: Awaited<ReturnType<typeof startHost>>
 beforeEach(async () => {
@@ -120,6 +120,10 @@ async function startHost() {
     ensure
   )
 
+  const openForLoop = createLoopFrozenInputs(
+    () => ({ providers: reads }),
+    () => 'Nightly review'
+  )
   const owner: Invocation = { kind: 'desktop', subject: 'owner', projectKeys: [NOTES] }
   let operations = 0
   return {
@@ -133,8 +137,15 @@ async function startHost() {
         id,
         expectedBindingRevision: 1
       }),
-    /** As the app asks for a loop, or for the form that chooses copies. */
-    async read(name: 'inputs.open' | 'inputs.list', input: object): Promise<unknown> {
+    /** As the app asks for a loop that is about to give the copy to a session. */
+    open: (ref: z.infer<typeof refSchema>) =>
+      openForLoop(
+        { ...ref, provider: RESOURCES, required: true },
+        { loopId: 'loop-1', worktreeId: NOTES, agent: 'claude' }
+      ),
+    /** As the app asks for the form that chooses copies. */
+    async list(input: object): Promise<unknown> {
+      const name = 'inputs.list'
       const place = { pluginKey: RESOURCES, workspace: NOTES }
       const answer = await reads.read({ ...place, name, version: 1, input }, LOOPS)
       return answer.available ? answer.result : answer
@@ -189,11 +200,6 @@ async function saveIssue() {
   )
   return { issueId: issue.id, resourceId: subjectId }
 }
-async function opened(ref: z.infer<typeof refSchema>) {
-  const { id, revision, digest } = ref
-  const answer = await host.read('inputs.open', { id, revision, digest, use })
-  return frozenInputFound({ ...ref, provider: RESOURCES, required: true }, answer, sha256)
-}
 
 it('keeps what an issue said, whatever happens to the issue later', async () => {
   const { issueId, resourceId } = await saveIssue()
@@ -201,11 +207,11 @@ it('keeps what an issue said, whatever happens to the issue later', async () => 
   const { copy } = savedSchema.parse(await host.freeze(resourceId)).value
   await describe(issueId, 'Raise it to 50.')
   const text = 'Title: Raise the limit\nStatus: backlog\n\nDescription:\nKeep it at 40.'
-  expect(await opened(copy)).toMatchObject({ grant: 'active', digest: copy.digest, text })
+  expect(await host.open(copy)).toMatchObject({ grant: 'active', digest: copy.digest, text })
 
   await describe(issueId, 'x'.repeat(70_000))
   expect(await host.freeze(resourceId)).toMatchObject({ ok: false, code: 'copy_too_large' })
-  expect(await opened(copy)).toMatchObject({ text })
+  expect(await host.open(copy)).toMatchObject({ text })
 })
 
 it.each([
@@ -228,7 +234,7 @@ it.each([
   await describe(issueId, part.repeat(repeats))
   const { copy } = savedSchema.parse(await host.freeze(resourceId)).value
   const text = head + part.repeat(repeats)
-  expect(await opened(copy)).toMatchObject({ problem: null, text })
+  expect(await host.open(copy)).toMatchObject({ problem: null, text })
   const brief = `${'Goal and evidence. '.repeat(400)}\n${asSavedData(text)}`
   expect(stageBriefSchema.safeParse(brief).success).toBe(true)
 })
@@ -246,9 +252,7 @@ it('fits the longest page of copies in one answer', async () => {
       )
     }
   })
-  const { items, nextCursor } = pageSchema.parse(
-    await host.read('inputs.list', { limit: 25 })
-  ).value
+  const { items, nextCursor } = pageSchema.parse(await host.list({ limit: 25 })).value
   expect(items).toHaveLength(25)
   expect(items[0]?.origin.workspace).toBe(WIDE.repeat(200))
   expect(nextCursor).not.toBeNull()
