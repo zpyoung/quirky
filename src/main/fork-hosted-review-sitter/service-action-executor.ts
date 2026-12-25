@@ -156,9 +156,13 @@ function observedStateForPreparation(
   attempt: AttemptEntry,
   snapshot: LiveSnapshot<HostedReviewWorld>
 ): string {
-  return snapshot.world.preparedCommit?.preparationAttemptFingerprint === attempt.fingerprint
-    ? attempt.fingerprint
-    : 'worker-dispatch-unresolved'
+  if (snapshot.world.preparedCommit?.preparationAttemptFingerprint === attempt.fingerprint) {
+    return attempt.fingerprint
+  }
+  // `dispatch` is written ahead of every worker request, so its absence proves none was made
+  return attempt.dispatch || attempt.dispatchId
+    ? 'worker-dispatch-unresolved'
+    : 'worker-dispatch-definitely-not-landed'
 }
 
 function observedStateForLiveAction(

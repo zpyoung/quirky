@@ -1,10 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
+import { gateAction } from '../../shared/fork-heimdall/gate'
 import type { ExecuteContext, PreflightContext } from '../../shared/fork-heimdall/kind-contract'
 import type { LiveSnapshot, Snapshot } from '../../shared/fork-heimdall/snapshot'
-import type { AttemptEntry, WatcherLedger } from '../../shared/fork-heimdall/ledger-types'
+import type {
+  AttemptEntry,
+  LedgerEntry,
+  WatcherLedger
+} from '../../shared/fork-heimdall/ledger-types'
 import {
   buildMergeAction,
   hostedReviewAttemptFingerprint,
+  hostedReviewContentIdentity,
   actionWritesWorktree,
   type HostedReviewSitterAction,
   type HostedReviewSitterContention,
@@ -17,6 +23,10 @@ import type { HostedReviewSitterGitExecution } from './provider'
 import { resolveHostedReviewSitterOutcome } from './service-action-executor'
 import type { HostedReviewWorkerDispatch } from './agent-preparation'
 import { createHostedReviewKind, registerHostedReviewKind, type HostedReviewKind } from './kind'
+import {
+  WatcherRunnerActions,
+  type WatcherRunnerActionDependencies
+} from '../fork-heimdall/runner-actions'
 import type { WatcherRunner } from '../fork-heimdall/runner-state'
 import { WatcherRunnerStopLifecycle } from '../fork-heimdall/runner-stop-lifecycle'
 import type { WatcherRunnerStatusLifecycle } from '../fork-heimdall/runner-status'
@@ -70,12 +80,12 @@ const snapshot: Snapshot<HostedReviewWorld> = {
   world: { review, definition, preparedCommit: null }
 }
 
-function fakeStore(): Store {
+function fakeStore(defaultTuiAgent: 'claude' | null = 'claude'): Store {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial test double of Store; only the members this suite reaches are stubbed.
   return {
     getRepo: () => ({ id: 'repo-1' }),
     getSettings: () => ({
-      defaultTuiAgent: 'claude',
+      defaultTuiAgent,
       disabledTuiAgents: [],
       sourceControlAi: undefined,
       commitMessageAi: undefined
@@ -628,5 +638,110 @@ describe('hosted review kind', () => {
         )
       }
     }
+  })
+})
+
+describe('hosted review preparation that never asked for a worker', () => {
+  const preparation = {
+    kind: 'prepare-fix',
+    capability: 'fixChecks',
+    visibility: 'local',
+    contentIdentity: snapshot.contentIdentity,
+    evidenceKey: 'prepare:test',
+    headSha: review.headSha,
+    reviewUrl: definition.reviewUrl,
+    checkKey: 'test',
+    checkIds: ['check-1'],
+    observationIds: ['observation-1'],
+    failureSignature: 'failure:test',
+    evidence: 'same-shard-multi-node'
+  } as const satisfies HostedReviewSitterAction
+
+  it('settles as not landed without an agent and leaves later external actions free', async () => {
+    const entries: LedgerEntry[] = []
+    const ledger: WatcherLedger = { watcherId: 'watcher-1', entries }
+    let nextId = 0
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this path fails before a worker request, so orchestration and dispatchLifecycle are never reached.
+    const dependencies = {
+      ledgerStore: {
+        read: () => ledger,
+        append: (_watcherId: string, entry: LedgerEntry) => entries.push(entry)
+      },
+      budgetClock: {
+        open: () => ({ watcherId: 'watcher-1', intervalId: 'interval-1' }),
+        close: vi.fn(),
+        current: () => null
+      },
+      now: () => 100,
+      createId: () => `id-${(nextId += 1)}`
+    } as unknown as WatcherRunnerActionDependencies
+    const capabilities = { fixChecks: 'on', merge: 'on' } as const
+    const budget = { wallClockActiveMs: null, turns: null }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial test double of WatcherRunner; holds every member execute reads.
+    const runner = {
+      kind: createHostedReviewKind(runtime, fakeStore(null)),
+      enrollment: { watcherId: 'watcher-1', enabled: true, paused: false, capabilities, budget },
+      stopped: false,
+      suspended: false,
+      controlPending: null,
+      leaseGuard: {
+        epoch: 1,
+        holder: 'test-holder',
+        assertHeld: async () => undefined,
+        renewLoop: () => ({ dispose: () => undefined })
+      }
+    } as unknown as WatcherRunner
+
+    await expect(
+      new WatcherRunnerActions(dependencies).execute(runner, snapshot, preparation)
+    ).resolves.toBe(true)
+    expect(entries.at(-1)).toMatchObject({
+      kind: 'attempt',
+      state: 'settled',
+      effect: 'not-landed',
+      reason: 'No enabled TUI agent is configured for fixChecks.'
+    })
+
+    const laterReview = { ...review, headSha: 'd'.repeat(40) }
+    const merge = buildMergeAction(laterReview, definition)
+    if (!merge) {
+      throw new Error('Expected merge action')
+    }
+    const laterSnapshot: Snapshot<HostedReviewWorld> = {
+      ...snapshot,
+      contentIdentity: hostedReviewContentIdentity(laterReview),
+      world: { ...snapshot.world, review: laterReview }
+    }
+    expect(
+      gateAction(merge, laterSnapshot, { enabled: true, capabilities, budget }, ledger)
+    ).toEqual({ verdict: 'allow' })
+  })
+
+  it.each([
+    ['never requested a worker', {}, 'not-landed'],
+    [
+      'may have requested a worker',
+      { dispatch: { spec: 'Fix the check.', dispatchKind: 'child' } },
+      'indeterminate'
+    ]
+  ] as const)('recovers an unresolved preparation that %s', async (_name, recorded, effect) => {
+    const attempt: AttemptEntry = {
+      eventId: 'attempt-settled',
+      watcherId: 'watcher-1',
+      atMs: 1,
+      origin: 'owner',
+      class: 'fact',
+      kind: 'attempt',
+      attemptId: 'attempt-1',
+      fingerprint: hostedReviewAttemptFingerprint(preparation),
+      action: preparation,
+      state: 'settled',
+      effect: 'indeterminate',
+      ...recorded
+    }
+
+    await expect(
+      resolveHostedReviewSitterOutcome(attempt, { ...snapshot, freshness: 'live' })
+    ).resolves.toBe(effect)
   })
 })
