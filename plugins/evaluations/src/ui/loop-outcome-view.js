@@ -127,7 +127,7 @@ function comparedGroup(group, minimum, context) {
         typical(
           policy.cost.median === null
             ? t('unknown')
-            : values.total({ totals: [{ currency: 'USD', micros: policy.cost.median }] }),
+            : amountText(context, 'usd-micros', policy.cost.median),
           policy.cost
         ),
         typical(values.duration(policy.activeMs.median), policy.activeMs)
@@ -286,7 +286,7 @@ function detailFacts({ details, answers }, context) {
     [t('cost'), costText(context, total.cost)],
     total.assumedMicros > 0 && [
       t('loops.assumed'),
-      values.total({ totals: [{ currency: 'USD', micros: total.assumedMicros }] })
+      amountText(context, 'usd-micros', total.assumedMicros)
     ],
     [t('loops.active'), values.duration(total.activeMs)],
     [t('loops.waiting'), values.duration(total.waitingMs)],
