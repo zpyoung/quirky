@@ -22,7 +22,7 @@ import type {
 import { objectiveRepairEpisodeAttempts } from './objective-repair-state'
 
 /**
- * Emits the apply for R's oldest unresolved plan patch, gated by plan review (C7). A patch already
+ * Emits the apply for R's pending plan patch, gated by plan review (C7). With none pending, a patch already
  * `rejected` (an invalid repair report, a frozen-node conflict, or a round-1 plan-review `revise`)
  * never applies; falling through to the planner reuses its own retry/escalation budget instead of
  * stalling forever on a patch `decideObjectivePlan` would otherwise never revisit.
@@ -37,14 +37,17 @@ function decideObjectivePlanPatchApplication(
   // scoped to the open episode: an older episode's rejected patch never blocked a later one from
   // being created, so an unbounded search could resurface it after the repair has moved on
   const { sinceOrdinal } = objectiveRepairEpisodeAttempts(snapshot.world, attempts, revision.id)
-  const targetPatch = (snapshot.world.plan.patches ?? [])
+  const unresolvedPatches = (snapshot.world.plan.patches ?? [])
     .filter(
       (patch) =>
         patch.revisionId === revision.id &&
         patch.repairOrdinal > sinceOrdinal &&
         patch.status !== 'applied'
     )
-    .sort((left, right) => left.repairOrdinal - right.repairOrdinal)[0]
+    .sort((left, right) => left.repairOrdinal - right.repairOrdinal)
+  // a rejected patch stays unresolved, so it must not hide the repair that replaced it
+  const targetPatch =
+    unresolvedPatches.find((patch) => patch.status === 'pending') ?? unresolvedPatches[0]
   if (!targetPatch) {
     return null
   }
