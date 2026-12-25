@@ -399,9 +399,14 @@ describe('admitted plugin host calls', () => {
     worker.kill()
   })
 
-  it.each(['paired-device', 'plugin'] as const)(
-    'lets a %s caller read source only while its command runs',
-    async (kind) => {
+  it.each([
+    ['paired-device', 'sourceSnapshots', 'read'],
+    ['plugin', 'sourceSnapshots', 'read'],
+    ['paired-device', 'languageNavigation', 'query'],
+    ['plugin', 'languageNavigation', 'query']
+  ] as const)(
+    'lets a %s caller read source through %s only while its command runs',
+    async (kind, contract, method) => {
       const child = new FakeChild()
       const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
       const commands = ['read']
@@ -415,7 +420,7 @@ describe('admitted plugin host calls', () => {
         }
       })
       const ready = start(child, {
-        prepare: { activationId, commands, events: [], contracts: { sourceSnapshots: 1 } },
+        prepare: { activationId, commands, events: [], contracts: { [contract]: 1 } },
         executeHostCall: async (_method, _params, scope) => {
           scope?.check()
           reached.resolve()
@@ -439,7 +444,7 @@ describe('admitted plugin host calls', () => {
         type: 'hostCall',
         callId: 10,
         invocationId: 0,
-        method: 'sourceSnapshots.read',
+        method: `${contract}.${method}`,
         params: { projectKey }
       })
       await reached.promise

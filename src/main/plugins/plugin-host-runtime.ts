@@ -147,6 +147,13 @@ export function createPluginWorkerRuntime(
             read: method('sourceSnapshots.read'),
             close: method('sourceSnapshots.close')
           },
+          languageNavigation: {
+            open: method('languageNavigation.open'),
+            query: method('languageNavigation.query'),
+            update: method('languageNavigation.update'),
+            cancel: method('languageNavigation.cancel'),
+            close: method('languageNavigation.close')
+          },
           agentUsage: {
             changes: method('agentUsage.changes'),
             session: method('agentUsage.session')

@@ -50,6 +50,7 @@ export function bindWorkflows(
       ownerApprovals: options.ownerApprovals,
       ownerApprovalsPort: options.ownerApprovalsPort,
       sourceSnapshots: options.sourceSnapshots,
+      languageServers: options.languageServers,
       projectGrants: options.projectGrants
     }
   )

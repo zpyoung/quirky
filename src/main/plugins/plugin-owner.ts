@@ -1,5 +1,6 @@
 import { scopedBotItems } from './plugin-bot-items'
 import { getBotServices } from '../bots/bot-services'
+import { WorkspaceLanguageServers } from '../language-navigation/workspace-language-servers'
 import { installPluginPiFolderSettings } from '../pi/rpc-plugin-agent-folder'
 import {
   executionSnapshotsOwner,
@@ -60,6 +61,7 @@ export function pluginOwnerOptions(
     inspectRepository: repositoryInspector(store, runtime),
     executionSnapshots: executionSnapshotsOwner(store, runtime, profileDirectory),
     sourceSnapshots: { resolveWorkspace: snapshotWorkspaceResolver(store, runtime) },
+    languageServers: new WorkspaceLanguageServers(),
     workspaces: workspacesOwner(store, runtime, profileDirectory),
     sessions: sessionsOwner(store, runtime, profileDirectory),
     // a host with an owner inbox replaces this; elsewhere a request must not look delivered

@@ -11,6 +11,11 @@ import {
   type OwnerApprovalsPort,
   type PluginOwnerApprovalBroker
 } from './plugin-owner-approvals'
+import type {
+  LanguageNavigationMethod,
+  LanguageServersPort,
+  PluginLanguageNavigation
+} from './plugin-language-navigation'
 import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
 import {
   dispatchScopedSessionOperation,
@@ -94,6 +99,19 @@ function asSourceMethod(method: string): SourceSnapshotMethod | null {
   }
 }
 
+function asLanguageMethod(method: string): LanguageNavigationMethod | null {
+  switch (method) {
+    case 'languageNavigation.open':
+    case 'languageNavigation.query':
+    case 'languageNavigation.update':
+    case 'languageNavigation.cancel':
+    case 'languageNavigation.close':
+      return method
+    default:
+      return null
+  }
+}
+
 export type GenericHostPorts = {
   workspaces?: WorkspacesPort
   sessions?: SessionsPort
@@ -101,6 +119,7 @@ export type GenericHostPorts = {
   ownerApprovals?: PluginOwnerApprovalBroker
   ownerApprovalsPort?: OwnerApprovalsPort
   sourceSnapshots?: SourceSnapshotsPort
+  languageServers?: LanguageServersPort
   projectGrants?: ProjectGrantsSource
 }
 
@@ -112,6 +131,7 @@ export type GenericHostContractDeps = {
   approvals: PluginOwnerApprovalBroker
   ownerApprovalsPort?: OwnerApprovalsPort
   sources: PluginSourceSnapshots
+  languages: PluginLanguageNavigation
   authorizeSessionLaunch?: RequestScope['authorizeSessionLaunch']
 }
 
@@ -121,7 +141,8 @@ export function isGenericHostContractMethod(method: string): boolean {
     asSessionMethod(method) !== null ||
     asLeaseMethod(method) !== null ||
     asApprovalMethod(method) !== null ||
-    asSourceMethod(method) !== null
+    asSourceMethod(method) !== null ||
+    asLanguageMethod(method) !== null
   )
 }
 
@@ -175,6 +196,10 @@ export function dispatchGenericHostContractMethod(
   const sourceMethod = asSourceMethod(method)
   if (sourceMethod) {
     return deps.sources.dispatch(plugin, sourceMethod, input, check)
+  }
+  const languageMethod = asLanguageMethod(method)
+  if (languageMethod) {
+    return deps.languages.dispatch(plugin, languageMethod, input, check)
   }
   throw new Error('unsupported_contract')
 }

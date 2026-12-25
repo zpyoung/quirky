@@ -25,6 +25,7 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'editorLocation:read',
   'executionSnapshots:run',
   'sourceSnapshots:read',
+  'languageNavigation:read',
   'agentUsage:read',
   'workspaces:manage',
   'sessions:manage',
@@ -70,6 +71,8 @@ export const workflowCapabilities = {
     'Inspect workspaces and run bounded commands in isolated temporary snapshots for approved projects',
   'sourceSnapshots:read':
     'Read source files, without changing or running them, in approved projects. Files that look like secrets, ignored files and build output are left out',
+  'languageNavigation:read':
+    'Look up definitions, references, implementations and type errors in approved projects, without changing or running their code',
   'agentUsage:read': 'Read session usage and cost metrics for approved projects',
   'workspaces:manage':
     'Create, inspect, read/write scoped files, and remove owned workspaces in approved projects',

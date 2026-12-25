@@ -12,16 +12,6 @@ import {
   executionSnapshotStateResult
 } from './execution-snapshots'
 import {
-  sourceSnapshotCloseParams,
-  sourceSnapshotCloseResult,
-  sourceSnapshotListParams,
-  sourceSnapshotListResult,
-  sourceSnapshotOpenParams,
-  sourceSnapshotOpenResult,
-  sourceSnapshotReadParams,
-  sourceSnapshotReadResult
-} from './source-snapshots'
-import {
   executionLeaseAcquireParams,
   executionLeaseAcquireResult,
   executionLeaseReleaseParams,
@@ -76,7 +66,8 @@ import {
 import { repositoryQuery, repositoryResult } from './repository-reviews'
 import { projectCatalog, projectScope } from './project-catalog'
 import { z } from 'zod'
-import type { PluginCapabilityKind } from './plugin-capabilities'
+import { method } from './plugin-host-method'
+import { sourceReadMethods } from './source-read-methods'
 
 export const workflowKey = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/)
 const revision = z.number().int().nonnegative()
@@ -120,24 +111,6 @@ const session = z.strictObject({
   summary: z.string().max(8192).optional()
 })
 const page = { cursor: workflowKey.optional(), limit }
-function method(
-  name: string,
-  capability: PluginCapabilityKind,
-  mutation: boolean,
-  params: z.ZodType,
-  result: z.ZodType
-) {
-  return {
-    name,
-    capability,
-    mutation,
-    params,
-    result,
-    since: '2.0',
-    scope: 'host-project' as const,
-    panel: false
-  }
-}
 const documentSchema = z
   .record(z.string(), z.json())
   .refine(
@@ -236,34 +209,7 @@ export const workflowMethods = [
     executionSnapshotRunParams,
     executionSnapshotRunResult
   ),
-  method(
-    'sourceSnapshots.open',
-    'sourceSnapshots:read',
-    false,
-    sourceSnapshotOpenParams,
-    sourceSnapshotOpenResult
-  ),
-  method(
-    'sourceSnapshots.list',
-    'sourceSnapshots:read',
-    false,
-    sourceSnapshotListParams,
-    sourceSnapshotListResult
-  ),
-  method(
-    'sourceSnapshots.read',
-    'sourceSnapshots:read',
-    false,
-    sourceSnapshotReadParams,
-    sourceSnapshotReadResult
-  ),
-  method(
-    'sourceSnapshots.close',
-    'sourceSnapshots:read',
-    false,
-    sourceSnapshotCloseParams,
-    sourceSnapshotCloseResult
-  ),
+  ...sourceReadMethods,
   method(
     'agentUsage.changes',
     'agentUsage:read',

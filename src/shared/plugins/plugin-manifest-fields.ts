@@ -201,6 +201,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['editorLocation', 1],
   ['executionSnapshots', 1],
   ['sourceSnapshots', 1],
+  ['languageNavigation', 1],
   ['agentUsage', 1],
   ['workspaces', 1],
   ['sessions', 1],

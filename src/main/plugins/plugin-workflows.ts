@@ -6,6 +6,7 @@ import {
   isGenericHostContractMethod,
   type GenericHostPorts
 } from './plugin-host-contract-dispatch'
+import { PluginLanguageNavigation } from './plugin-language-navigation'
 import { PluginOwnerApprovalBroker } from './plugin-owner-approvals'
 import { sendProjectAlert, type DispatchProjectAlert } from './plugin-project-alerts'
 import { inspectScopedRepository, type InspectRepository } from './plugin-repository-reviews'
@@ -56,6 +57,7 @@ export class PluginWorkflows {
   private readonly approvals: PluginOwnerApprovalBroker
   private readonly workstreamReads: PluginWorkstreamReads
   private readonly sources: PluginSourceSnapshots
+  private readonly languages: PluginLanguageNavigation
   constructor(
     private readonly directory: string,
     private ports: WorkflowPorts | undefined,
@@ -77,6 +79,7 @@ export class PluginWorkflows {
     this.leases = genericHostPorts?.executionLeases ?? new PluginExecutionLeaseRegistry()
     this.approvals = genericHostPorts?.ownerApprovals ?? new PluginOwnerApprovalBroker()
     this.sources = new PluginSourceSnapshots(catalog, genericHostPorts)
+    this.languages = new PluginLanguageNavigation(catalog, genericHostPorts)
     this.workstreamReads = new PluginWorkstreamReads(this.leases, {
       catalog,
       executionSnapshots,
@@ -93,7 +96,7 @@ export class PluginWorkflows {
     const { pluginKey, manifest } = plugin
     const guard = new Int32Array(new SharedArrayBuffer(4))
     Atomics.store(guard, 0, 1)
-    const identity = {
+    return {
       launchLimit: Math.max(
         0,
         Number.parseInt(process.env.QUIRKY_PLUGIN_LAUNCH_LIMIT ?? '0', 10) || 0
@@ -111,8 +114,6 @@ export class PluginWorkflows {
       schema: manifest.dataSchema?.write ?? 1,
       handlers: manifest.contributes.jobs ?? []
     }
-
-    return identity
   }
   async purge(plugin: ValidDiscoveredPlugin) {
     if (this.active.has(plugin.pluginKey)) {
@@ -155,6 +156,7 @@ export class PluginWorkflows {
       this.leases.revokePlugin(key)
       this.workstreamReads.revokePlugin(key)
       this.sources.revokePlugin(key)
+      this.languages.revokePlugin(key)
     }
   }
   reconcile(plugins: ValidDiscoveredPlugin[]) {
@@ -191,9 +193,8 @@ export class PluginWorkflows {
         prior.plugin = plugin
         continue
       }
-      const identity = this.identity(plugin, projectId, generation)
       this.active.set(pluginKey, {
-        identity,
+        identity: this.identity(plugin, projectId, generation),
         plugin,
         seen: new Set(),
         running: false,
@@ -316,6 +317,7 @@ export class PluginWorkflows {
             leases: this.leases,
             approvals: this.approvals,
             sources: this.sources,
+            languages: this.languages,
             authorizeSessionLaunch: scope?.authorizeSessionLaunch
           },
           check
@@ -386,9 +388,8 @@ export class PluginWorkflows {
             (key) => this.active.get(key)?.plugin,
             this.approved
           )
-        case 'requests.send': {
+        case 'requests.send':
           return this.workstreamReads.send(active.plugin, args, scope)
-        }
         case 'plugins.call': {
           const target = z.string().parse(args.pluginKey)
           if (
