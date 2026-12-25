@@ -62,13 +62,14 @@ const reviewWithSharedCause: LaunchReview = async (workspacePath, prompt) => {
 type RepairHostOptions = Partial<Pick<RequirementTrackingHostOptions, 'workspace' | 'owner'>> & {
   corrections?: LaunchCorrection[]
   review?: LaunchReview
+  tier?: 'express' | 'standard'
 }
 
-async function repairHost({ corrections, review, ...options }: RepairHostOptions = {}) {
+async function repairHost({ corrections, review, tier, ...options }: RepairHostOptions = {}) {
   const host = await createRequirementTrackingHost({
     workspace: 'folder',
     ...options,
-    contract: { ...launchContract('enforced'), lanesEnabled: false },
+    contract: { ...launchContract('enforced'), lanesEnabled: false, ...(tier ? { tier } : {}) },
     temporaryDirectories,
     answer: launchWorkers({
       workspacePath: () => host.target.workspacePath,
@@ -180,6 +181,13 @@ describe('bounded repair of confirmed requirement gaps', () => {
       expect(host.detail().landing).toHaveLength(1)
     }
   )
+
+  it('verifies a repair again when only extra passes review the run', async () => {
+    const host = await repairHost({ tier: 'express', corrections: [ONE_ID] })
+    expect((await host.run()).held).toBe('landed-at-bar')
+    expect(repairs(host)).toHaveLength(1)
+    expect(entry(host, 'R2')?.verdict).toBe('met')
+  })
 
   it('closes only what was verified again, then asks once instead of repairing twice', async () => {
     const host = await repairHost({
