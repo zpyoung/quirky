@@ -120,3 +120,19 @@ it.each([
   const request = { type: 'run', key: RUN, schema: 1, since: null }
   await expect(invoke('live.run', contextFor(caller), request)).rejects.toThrow('scope_denied')
 })
+
+it('keeps host paths out of a run that a paired device reads', async () => {
+  const { contextFor, invoke } = await setup()
+  const read = async (kind: 'desktop' | 'paired-device') =>
+    JSON.stringify(
+      await invoke('panel.read', contextFor({ kind, subject: 'reader', projectKeys: [PROJECT] }), {
+        projectKey: PROJECT,
+        view: 'run-detail',
+        runId: RUN
+      })
+    )
+  expect(await read('desktop')).toContain('/srv/private/checkout')
+  const paired = await read('paired-device')
+  expect(paired).toContain('[redacted-path]')
+  expect(paired).not.toContain('/srv/')
+})

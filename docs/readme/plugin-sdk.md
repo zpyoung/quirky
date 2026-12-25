@@ -57,6 +57,11 @@ the selected host. Only the local desktop can delete project data. Providers own
   The new document receives the value only for the same version, host, source,
   project, panel and grant. Validate the value in `restore`. Always support
   a cold start, including on older clients, phones and host reconnects.
+- `@quirky/plugin-sdk/paired-text` exports `forPairedDevice(value)`. A panel with `"clientApi": 1` also
+  opens on paired phones and desktops. When `ctx.invocation.kind` is `paired-device`, answer for
+  `ctx.invocation.projectKeys` only, and pass the answer through this function. It replaces each host path
+  in any text with `[redacted-path]`, including one inside a workspace ID, so don't use the replaced ID
+  in a later call. `withoutHostPaths(text)` does it for one text. Neither function removes secrets.
 - `@quirky/plugin-sdk/test` exports `preparePlugin(plugin, commands, events)`.
   The returned function invokes a registered handler with a test context.
   Use `.emit(event, context, payload)` for events. Run a real host test for permission,

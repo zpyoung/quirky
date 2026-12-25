@@ -29,6 +29,7 @@
     "./objective-comparison-fixtures": "./objective-comparison-fixtures.js",
     "./ownership": "./ownership.js",
     "./ownership-fixtures": "./ownership-fixtures.js",
+    "./paired-text": "./paired-text.js",
     "./panel": "./panel.js",
     "./panel.css": "./panel.css",
     "./resource-catalog": "./resource-catalog.js",

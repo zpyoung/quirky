@@ -55,6 +55,51 @@ test('queries quirky.pipelines v1 exports with scoped project grants', async () 
   assert.equal(sent[0].pluginKey, 'quirky.pipelines')
 })
 
+test('shows a paired device only its own projects and no host paths', async () => {
+  const invoke = await preparePlugin(plugin, COMMANDS)
+  const paired = { kind: 'paired-device', subject: 'phone', projectKeys: [PROJECT] }
+  const ctx = {
+    invocation: paired,
+    projects: {
+      catalog: async () => ({
+        approved: [PROJECT, 'project:other', 'folder:notes'],
+        projects: [
+          { id: 'p1', displayName: 'Checkout', sourceRepoIds: ['repo'] },
+          { id: 'other', displayName: 'Unannounced', sourceRepoIds: [] }
+        ],
+        folders: [{ id: 'notes', name: 'Private notes', projectGroupId: null }]
+      })
+    },
+    requests: {
+      send: async () => ({
+        available: true,
+        result: {
+          stages: [
+            {
+              stageId: 'build',
+              checks: [{ memberKey: 'worktree:repo::/srv/app', diagnostic: 'See /srv/app/run.log' }]
+            }
+          ],
+          cursor: null
+        }
+      })
+    }
+  }
+  assert.deepEqual(await invoke('history.projects', ctx, {}), {
+    approved: [PROJECT],
+    projects: [{ id: 'p1', displayName: 'Checkout' }],
+    folders: []
+  })
+  const input = { projectKey: PROJECT, runId: 'r1', stageIds: ['build'] }
+  const desktop = { ...ctx, invocation }
+  for (const command of ['panel.get', 'panel.stages']) {
+    const shown = JSON.stringify(await invoke(command, ctx, input))
+    assert.match(shown, /See \[redacted-path\]/)
+    assert.ok(!shown.includes('/srv/'))
+    assert.ok(JSON.stringify(await invoke(command, desktop, input)).includes('/srv/app/run.log'))
+  }
+})
+
 /** A delivery summary for a reader that may not see costs, whose checks are out of date. */
 const DELIVERY = [
   {

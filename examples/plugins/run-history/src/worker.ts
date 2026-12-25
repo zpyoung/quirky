@@ -1,4 +1,5 @@
 import { definePlugin, type Context } from '@quirky/plugin-sdk'
+import { forPairedDevice } from '@quirky/plugin-sdk/paired-text'
 import { runAgentTool } from './agent-tools.ts'
 import { followRun, readStages, unfollowRun } from './run-following.ts'
 import { resolveViewReference } from './saved-view-references.ts'
@@ -24,12 +25,30 @@ function projectKey(ctx: Context, input: unknown): string {
   return fromInput
 }
 
+/** A check's output, a branch or a workspace ID can name a path on the host. */
+function forPanel(read: (ctx: Context, input: unknown) => Promise<unknown>) {
+  return async (ctx: Context, input: unknown) => {
+    const answer = await read(ctx, input)
+    return ctx.invocation?.kind === 'paired-device' ? forPairedDevice(answer) : answer
+  }
+}
+
 export default definePlugin({
   prepare(registry) {
     registry.command('history.projects', async (ctx) => {
       const catalog = await ctx.projects.catalog()
-      const { approved, projects, folders } = catalog
-      return { approved, projects, folders }
+      const approved = catalog.approved.filter(
+        (key) => ctx.invocation?.projectKeys.includes(key) ?? true
+      )
+      return {
+        approved,
+        projects: catalog.projects
+          .filter(({ id }) => approved.includes(`project:${id}`))
+          .map(({ id, displayName }) => ({ id, displayName })),
+        folders: catalog.folders
+          .filter(({ id }) => approved.includes(`folder:${id}`))
+          .map(({ id, name }) => ({ id, name }))
+      }
     })
     registry.command('history.filter', async (ctx) => {
       const [filter, view] = await Promise.all([ctx.storage.get('status'), ctx.storage.get('view')])
@@ -132,11 +151,17 @@ export default definePlugin({
     registry.command('history.list', listRuns)
     registry.command('history.get', getRun)
     registry.command('history.changes', readChanges)
-    registry.command('panel.list', listRuns)
-    registry.command('panel.get', getRun)
-    registry.command('panel.changes', readChanges)
-    registry.command('panel.follow', (ctx, input) => followRun(ctx, projectKey(ctx, input), input))
-    registry.command('panel.stages', (ctx, input) => readStages(ctx, projectKey(ctx, input), input))
+    registry.command('panel.list', forPanel(listRuns))
+    registry.command('panel.get', forPanel(getRun))
+    registry.command('panel.changes', forPanel(readChanges))
+    registry.command(
+      'panel.follow',
+      forPanel((ctx, input) => followRun(ctx, projectKey(ctx, input), input))
+    )
+    registry.command(
+      'panel.stages',
+      forPanel((ctx, input) => readStages(ctx, projectKey(ctx, input), input))
+    )
     registry.command('tools.dispatch', (ctx, input) =>
       runAgentTool(ctx, projectKey(ctx, input), input)
     )

@@ -1,4 +1,5 @@
 import { definePlugin, type Context } from '@quirky/plugin-sdk'
+import { forPairedDevice } from '@quirky/plugin-sdk/paired-text'
 import { z } from 'zod'
 import { pipelineDefinitionSchema } from './domain/pipeline-schema'
 import { PipelineRunStore } from './engine/run-store'
@@ -337,6 +338,14 @@ async function handleTools(context: Context, rawInput: unknown) {
   })
 }
 
+/** Check output and member keys can name a path on the host. */
+function forPanel(handle: (context: Context, input: unknown) => Promise<unknown>) {
+  return async (context: Context, input: unknown) => {
+    const answer = await handle(context, input)
+    return context.invocation?.kind === 'paired-device' ? forPairedDevice(answer) : answer
+  }
+}
+
 export default definePlugin({
   prepare(registry) {
     disposed = false
@@ -367,8 +376,8 @@ export default definePlugin({
       }
       return { projects: entries }
     })
-    registry.command('panel.read', handlePanelRead)
-    registry.command('panel.action', handlePanelAction)
+    registry.command('panel.read', forPanel(handlePanelRead))
+    registry.command('panel.action', forPanel(handlePanelAction))
     registry.command('tools.dispatch', handleTools)
     registry.command('job.tick', async (context, rawInput) => {
       const parsed = z
