@@ -182,7 +182,7 @@ function openCorpusStore() {
 
 /**
  * Tells the store's memory from the trial's own. A store inside this process can't be told apart, so
- * it is charged with all that the process grew, which can only count against it.
+ * it is charged with all that the process grew.
  */
 function memoryMeter() {
   takePeakRss(process.pid)

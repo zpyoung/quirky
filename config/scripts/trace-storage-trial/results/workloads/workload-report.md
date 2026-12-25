@@ -22,20 +22,31 @@ The comparison holds: no wrong match, lost event, leak or undeclared unsupported
 
 ### Why
 
-- Writes during a running chat, duckdb: not enough faster than SQLite (0.285 times as fast, -59.182 ms saved)
-- Writes during a running chat, trajectdb: storeRssMiB 962.5 on observedAtLimit
-- Session reconstruction, duckdb: not enough faster than SQLite (0.878 times as fast, -3.736 ms saved)
-- Session reconstruction, trajectdb: storeRssMiB 962.5 on observedAtLimit; Quirky's own export can't answer it: A span merges the events of one piece of work, so the contract's events, revisions and receipts can't be read back.
-- Repeated-failure and recovery searches, duckdb: not enough faster than SQLite (0.692 times as fast, -13.287 ms saved)
-- Repeated-failure and recovery searches, trajectdb: storeRssMiB 962.5 on observedAtLimit; it refuses bashSuccessNext; p95 348.201 ms on observed, over 100; p95 704.596 ms on observedAtLimit, over 100
-- Trajectory diffs, duckdb: not enough faster than SQLite (0.253 times as fast, -9.029 ms saved)
-- Trajectory diffs, trajectdb: storeRssMiB 962.5 on observedAtLimit
-- Cost rollups, duckdb: not enough faster than SQLite (1 times as fast, -3.13 ms saved)
-- Cost rollups, trajectdb: storeRssMiB 962.5 on observedAtLimit
-- Scoped erasure, duckdb: not enough faster than SQLite (0.395 times as fast, -406.499 ms saved)
-- Scoped erasure, trajectdb: storeRssMiB 962.5 on observedAtLimit; erased identifiers stay in data/audit/siem_audit.jsonl
+- Writes during a running chat, duckdb: not enough faster than SQLite (0.303 times as fast, -50.426 ms saved)
+- Writes during a running chat, trajectdb: storeRssMiB 878 on observedAtLimit (most in declaredUnsupported, 174.5 in liveWrites)
+- Session reconstruction, duckdb: not enough faster than SQLite (0.652 times as fast, -7.922 ms saved)
+- Session reconstruction, trajectdb: storeRssMiB 878 on observedAtLimit (most in declaredUnsupported, 334.5 in reconstruction); Quirky's own export can't answer it: A span merges the events of one piece of work, so the contract's events, revisions and receipts can't be read back.
+- Repeated-failure and recovery searches, duckdb: not enough faster than SQLite (0.561 times as fast, -21.392 ms saved)
+- Repeated-failure and recovery searches, trajectdb: storeRssMiB 878 on observedAtLimit (most in declaredUnsupported, 345 in search); it refuses bashSuccessNext; p95 318.82 ms on observed, over 100; p95 637.388 ms on observedAtLimit, over 100
+- Trajectory diffs, duckdb: not enough faster than SQLite (0.308 times as fast, -7.639 ms saved)
+- Trajectory diffs, trajectdb: storeRssMiB 878 on observedAtLimit (most in declaredUnsupported, 321 in diff)
+- Cost rollups, duckdb: not enough faster than SQLite (1 times as fast, 0.088 ms saved)
+- Cost rollups, trajectdb: storeRssMiB 878 on observedAtLimit (most in declaredUnsupported, 321 in costs)
+- Scoped erasure, duckdb: not enough faster than SQLite (0.398 times as fast, -351.521 ms saved)
+- Scoped erasure, trajectdb: storeRssMiB 878 on observedAtLimit (most in declaredUnsupported, 295 in erasure); erased identifiers stay in data/audit/siem_audit.jsonl
 
 Declared unsupported, trajectdb, bashSuccessNext: At Observe's default size limit it needs more than the 256 MiB that TrajectDB allows a query by default, so the server refuses it. SQLite and DuckDB answer it within the same limit.
+
+### Without the declared questions
+
+What the verdict of a store would be if nobody asked it a question that it declared unsupported. It decides nothing.
+
+- Writes during a running chat, trajectdb: restrict, not enough faster than SQLite
+- Session reconstruction, trajectdb: defer, Quirky's own export can't answer it: A span merges the events of one piece of work, so the contract's events, revisions and receipts can't be read back.
+- Repeated-failure and recovery searches, trajectdb: defer, p95 318.82 ms on observed, over 100; p95 637.388 ms on observedAtLimit, over 100
+- Trajectory diffs, trajectdb: restrict, not enough faster than SQLite
+- Cost rollups, trajectdb: restrict, not enough faster than SQLite
+- Scoped erasure, trajectdb: defer, erased identifiers stay in data/audit/siem_audit.jsonl
 
 ## Synthetic and observed distributions
 
@@ -62,12 +73,12 @@ The median over rounds of each p95, in ms, from fast to slow.
 
 | Workload | synthetic | observed | observedAtLimit |
 | --- | --- | --- | --- |
-| Writes during a running chat | sqlite 6.17, trajectdb 34.06, duckdb 52.71 | sqlite 7.30, trajectdb 30.21, duckdb 41.01 | sqlite 25.02, trajectdb 46.64, duckdb 82.64 |
-| Session reconstruction | sqlite 3.03, duckdb 9.45, trajectdb 28.48 | sqlite 25.23, duckdb 26.36, trajectdb 79.61 | sqlite 18.69, duckdb 26.82, trajectdb 133 |
-| Repeated-failure and recovery searches | sqlite 8.07, duckdb 29.03, trajectdb 174 | sqlite 7.68, duckdb 20.77, trajectdb 348 | sqlite 36.75, duckdb 49.57, trajectdb 705 |
-| Trajectory diffs | sqlite 0.81, duckdb 10.95, trajectdb 46.56 | sqlite 3.55, duckdb 10.19, trajectdb 38.91 | sqlite 3.07, duckdb 12.54, trajectdb 254 |
-| Cost rollups | sqlite 1.33, duckdb 6.84, trajectdb 29.56 | sqlite 0.86, duckdb 6.59, trajectdb 24.25 | sqlite 9.95, duckdb 13.68, trajectdb 186 |
-| Scoped erasure | sqlite 117, duckdb 247, trajectdb 895 | sqlite 41.53, duckdb 119, trajectdb 380 | sqlite 262, duckdb 660, trajectdb 1885 |
+| Writes during a running chat | sqlite 5.89, trajectdb 25.28, duckdb 48.13 | sqlite 6.67, duckdb 40.50, trajectdb 42.98 | sqlite 19.86, trajectdb 41.23, duckdb 71.35 |
+| Session reconstruction | sqlite 1.20, duckdb 7.86, trajectdb 22.58 | sqlite 24.95, duckdb 29.51, trajectdb 80.98 | sqlite 14.07, duckdb 22.83, trajectdb 137 |
+| Repeated-failure and recovery searches | sqlite 7.41, duckdb 24.15, trajectdb 155 | sqlite 7.42, duckdb 19.13, trajectdb 319 | sqlite 26.48, duckdb 51.50, trajectdb 637 |
+| Trajectory diffs | sqlite 0.63, duckdb 9.25, trajectdb 41.14 | sqlite 3.41, duckdb 9.37, trajectdb 42.98 | sqlite 2.81, duckdb 12.06, trajectdb 173 |
+| Cost rollups | sqlite 1.27, duckdb 7.54, trajectdb 26.80 | sqlite 0.90, duckdb 7.46, trajectdb 25.32 | sqlite 10.32, duckdb 11.44, trajectdb 151 |
+| Scoped erasure | sqlite 109, duckdb 241, trajectdb 777 | sqlite 38.02, duckdb 125, trajectdb 389 | sqlite 239, duckdb 584, trajectdb 1575 |
 
 ### Stores that change places between two corpora
 
@@ -81,24 +92,39 @@ FAB-177's generated corpus. Reported, never decisive. 11674 events in 4 projects
 
 | p50 / p95 ms, all samples | sqlite | sqlite-control | duckdb | trajectdb |
 | --- | --- | --- | --- | --- |
-| Writes during a running chat | 1.40 / 6.25 | 1.45 / 6.91 | 30.39 / 55.95 | 17.61 / 43.74 |
-| Session reconstruction | 0.79 / 3.16 | 0.79 / 3.17 | 4.03 / 9.36 | 17.63 / 31.23 |
-| Repeated-failure and recovery searches | 4.07 / 8.76 | 3.93 / 9.09 | 16.18 / 29.45 | 71.93 / 175 |
-| Trajectory diffs | 0.38 / 0.88 | 0.38 / 0.96 | 5.67 / 10.94 | 29.75 / 57.69 |
-| Cost rollups | 0.91 / 1.69 | 0.89 / 2.32 | 4.30 / 8.05 | 20.53 / 40.51 |
-| Scoped erasure | 115 / 157 | 111 / 142 | 247 / 307 | 877 / 1167 |
+| Writes during a running chat | 1.40 / 5.82 | 1.35 / 5.78 | 27.53 / 49.73 | 12.87 / 30.32 |
+| Session reconstruction | 0.75 / 1.55 | 0.76 / 1.64 | 3.52 / 8.14 | 16.07 / 29.15 |
+| Repeated-failure and recovery searches | 3.69 / 7.42 | 3.88 / 7.91 | 14.93 / 25.45 | 66.94 / 159 |
+| Trajectory diffs | 0.38 / 0.69 | 0.39 / 0.69 | 5.10 / 10.30 | 27.15 / 55.55 |
+| Cost rollups | 0.89 / 1.69 | 0.89 / 1.52 | 4.00 / 8.04 | 19.43 / 44.57 |
+| Scoped erasure | 108 / 115 | 109 / 132 | 241 / 275 | 773 / 1071 |
 
 | Median over rounds | sqlite | sqlite-control | duckdb | trajectdb |
 | --- | --- | --- | --- | --- |
-| Open an empty store ms | 9.75 | 9.18 | 149 | 133 |
-| Import, events a second | 14822 | 13765 | 5115 | 3836 |
-| Maintenance after the import ms | 9.71 | 11.44 | 72.15 | 379 |
-| Close, reopen and answer ms | 0.70, 3.97 | 0.77, 3.75 | 8.23, 59.40 | 1073, 203 |
-| Retention limit ms | 4.40 | 4.12 | 13.03 | 332 |
-| Memory of the store MiB | 95 | 94 | 242 | 384 |
-| Disk MiB, ratio to the corpus | 16.0, 1.44 | 16.0, 1.44 | 6.9, 0.62 | 9.7, 0.87 |
-| CPU seconds: import / live writes / reads | 0.88 / 0.16 / 0.82 | 0.90 / 0.17 / 0.80 | 2.63 / 2.90 / 2.83 | 2.57 / 2.22 / 13.21 |
-| CPU seconds: maintenance / retention / erase | 0.01 / 0.00 / 0.07 | 0.01 / 0.00 / 0.06 | 0.06 / 0.01 / 0.20 | 0.37 / 0.33 / 0.82 |
+| Open an empty store ms | 7.87 | 6.37 | 146 | 109 |
+| Import, events a second | 15377 | 15717 | 5672 | 4822 |
+| Maintenance after the import ms | 9.98 | 8.26 | 81.50 | 311 |
+| Close, reopen and answer ms | 0.73, 3.70 | 0.81, 4.08 | 7.34, 40.33 | 1075, 187 |
+| Retention limit ms | 3.90 | 4.02 | 9.87 | 293 |
+| Memory of the store MiB | 162 | 166 | 246 | 162 |
+| Memory of the trial's own process MiB | 101 | 101 | 101 | 310 |
+| Disk MiB, ratio to the corpus | 16.0, 1.44 | 16.0, 1.44 | 6.8, 0.61 | 9.7, 0.87 |
+| CPU seconds: import / live writes / reads | 0.84 / 0.17 / 0.53 | 0.85 / 0.16 / 0.53 | 2.40 / 2.62 / 2.41 | 2.32 / 1.89 / 11.72 |
+| CPU seconds: maintenance / retention / erase | 0.01 / 0.00 / 0.06 | 0.01 / 0.00 / 0.06 | 0.06 / 0.01 / 0.19 | 0.33 / 0.32 / 0.78 |
+
+| Largest memory of the store MiB, median over rounds | sqlite | sqlite-control | duckdb | trajectdb |
+| --- | --- | --- | --- | --- |
+| Import | 88 | 88 | 167 | 110 |
+| Maintenance after the import | 88 | 88 | 165 | 132 |
+| Writes during a running chat | 91 | 91 | 230 | 129 |
+| Session reconstruction | 95 | 95 | 237 | 141 |
+| Searches | 94 | 95 | 246 | 141 |
+| Trajectory diffs | 94 | 95 | 234 | 141 |
+| Cost rollups | 94 | 95 | 233 | 141 |
+| Questions that were declared unsupported | - | - | - | - |
+| Retention limit | 88 | 90 | 155 | 129 |
+| Scoped erasure | 100 | 102 | 169 | 162 |
+| Opening, closing and the trial's own checks of the whole history | 162 | 166 | 243 | 148 |
 
 ### observed
 
@@ -106,24 +132,39 @@ The held-out chats as they were captured. Decides. 1937 events in 2 projects, th
 
 | p50 / p95 ms, all samples | sqlite | sqlite-control | duckdb | trajectdb |
 | --- | --- | --- | --- | --- |
-| Writes during a running chat | 2.15 / 7.45 | 2.28 / 7.88 | 23.98 / 43.40 | 16.76 / 36.01 |
-| Session reconstruction | 0.56 / 24.11 | 0.58 / 20.33 | 4.24 / 23.16 | 17.89 / 64.09 |
-| Repeated-failure and recovery searches | 1.47 / 7.69 | 1.48 / 7.74 | 13.13 / 22.06 | 29.79 / 334 |
-| Trajectory diffs | 0.93 / 4.54 | 0.85 / 4.01 | 6.24 / 11.34 | 21.44 / 47.57 |
-| Cost rollups | 0.50 / 1.15 | 0.43 / 0.95 | 4.23 / 8.79 | 15.01 / 34.83 |
-| Scoped erasure | 40.32 / 79.31 | 36.62 / 42.07 | 117 / 156 | 350 / 545 |
+| Writes during a running chat | 2.20 / 7.91 | 2.11 / 7.67 | 23.38 / 41.82 | 21.87 / 44.43 |
+| Session reconstruction | 0.57 / 20.72 | 0.56 / 21.25 | 4.63 / 24.06 | 16.66 / 58.59 |
+| Repeated-failure and recovery searches | 1.37 / 7.47 | 1.50 / 7.63 | 13.05 / 21.59 | 29.84 / 300 |
+| Trajectory diffs | 1.03 / 4.70 | 0.95 / 4.36 | 6.22 / 12.46 | 20.52 / 53.50 |
+| Cost rollups | 0.55 / 1.14 | 0.81 / 1.83 | 4.44 / 12.86 | 14.29 / 38.45 |
+| Scoped erasure | 36.11 / 68.14 | 33.90 / 54.07 | 123 / 283 | 389 / 831 |
 
 | Median over rounds | sqlite | sqlite-control | duckdb | trajectdb |
 | --- | --- | --- | --- | --- |
-| Open an empty store ms | 12.65 | 10.10 | 132 | 113 |
-| Import, events a second | 8785 | 7496 | 3942 | 3821 |
-| Maintenance after the import ms | 1.64 | 2.54 | 18.37 | 97.14 |
-| Close, reopen and answer ms | 0.37, 2.84 | 0.38, 2.55 | 5.09, 43.00 | 1050, 120 |
-| Retention limit ms | 4.99 | 5.47 | 9.32 | 135 |
-| Memory of the store MiB | 108 | 104 | 245 | 272 |
+| Open an empty store ms | 6.49 | 9.00 | 119 | 181 |
+| Import, events a second | 8118 | 8671 | 4135 | 2603 |
+| Maintenance after the import ms | 1.83 | 2.27 | 16.44 | 140 |
+| Close, reopen and answer ms | 0.41, 2.58 | 0.37, 2.54 | 7.02, 42.14 | 1074, 119 |
+| Retention limit ms | 6.24 | 5.33 | 9.05 | 137 |
+| Memory of the store MiB | 104 | 104 | 237 | 144 |
+| Memory of the trial's own process MiB | 75 | 75 | 75 | 234 |
 | Disk MiB, ratio to the corpus | 5.9, 2.99 | 5.9, 2.98 | 4.0, 2.03 | 8.8, 4.45 |
-| CPU seconds: import / live writes / reads | 0.12 / 0.16 / 0.56 | 0.11 / 0.15 / 0.56 | 0.25 / 1.95 / 1.27 | 0.21 / 1.13 / 3.80 |
-| CPU seconds: maintenance / retention / erase | 0.00 / 0.00 / 0.02 | 0.00 / 0.00 / 0.02 | 0.01 / 0.01 / 0.10 | 0.07 / 0.17 / 0.37 |
+| CPU seconds: import / live writes / reads | 0.11 / 0.16 / 0.25 | 0.11 / 0.16 / 0.25 | 0.25 / 1.87 / 1.01 | 0.21 / 1.13 / 3.31 |
+| CPU seconds: maintenance / retention / erase | 0.00 / 0.00 / 0.02 | 0.00 / 0.00 / 0.02 | 0.01 / 0.01 / 0.10 | 0.08 / 0.17 / 0.37 |
+
+| Largest memory of the store MiB, median over rounds | sqlite | sqlite-control | duckdb | trajectdb |
+| --- | --- | --- | --- | --- |
+| Import | 29 | 29 | 115 | 46 |
+| Maintenance after the import | 29 | 29 | 118 | 60 |
+| Writes during a running chat | 43 | 43 | 172 | 58 |
+| Session reconstruction | 104 | 104 | 237 | 76 |
+| Searches | 101 | 101 | 233 | 76 |
+| Trajectory diffs | 103 | 102 | 232 | 65 |
+| Cost rollups | 103 | 102 | 230 | 65 |
+| Questions that were declared unsupported | - | - | - | 144 |
+| Retention limit | 99 | 100 | 170 | 78 |
+| Scoped erasure | 102 | 102 | 183 | 92 |
+| Opening, closing and the trial's own checks of the whole history | 104 | 104 | 237 | 76 |
 
 ### observedAtLimit
 
@@ -131,24 +172,39 @@ The same chats repeated under new identifiers up to Observe's default size limit
 
 | p50 / p95 ms, all samples | sqlite | sqlite-control | duckdb | trajectdb |
 | --- | --- | --- | --- | --- |
-| Writes during a running chat | 3.06 / 27.30 | 3.08 / 25.02 | 38.32 / 91.15 | 23.18 / 47.71 |
-| Session reconstruction | 0.58 / 19.52 | 0.61 / 21.22 | 7.08 / 28.03 | 71.33 / 144 |
-| Repeated-failure and recovery searches | 0.83 / 56.41 | 0.87 / 42.90 | 17.47 / 56.29 | 18.79 / 821 |
-| Trajectory diffs | 0.63 / 4.39 | 0.71 / 5.70 | 7.94 / 16.21 | 123 / 285 |
-| Cost rollups | 0.37 / 12.64 | 0.40 / 20.09 | 5.18 / 15.82 | 11.10 / 199 |
-| Scoped erasure | 250 / 346 | 268 / 317 | 656 / 937 | 1782 / 3629 |
+| Writes during a running chat | 2.89 / 21.55 | 3.10 / 25.24 | 32.97 / 74.08 | 22.54 / 44.15 |
+| Session reconstruction | 0.55 / 14.88 | 0.55 / 17.20 | 5.85 / 22.51 | 68.82 / 132 |
+| Repeated-failure and recovery searches | 0.80 / 34.20 | 0.81 / 42.52 | 15.45 / 50.90 | 16.63 / 776 |
+| Trajectory diffs | 0.65 / 3.11 | 0.68 / 4.06 | 6.64 / 13.75 | 112 / 264 |
+| Cost rollups | 0.35 / 13.48 | 0.35 / 14.12 | 4.63 / 12.62 | 9.29 / 171 |
+| Scoped erasure | 236 / 263 | 259 / 323 | 582 / 895 | 1550 / 2298 |
 
 | Median over rounds | sqlite | sqlite-control | duckdb | trajectdb |
 | --- | --- | --- | --- | --- |
-| Open an empty store ms | 10.04 | 11.14 | 213 | 187 |
-| Import, events a second | 7828 | 8246 | 4665 | 5306 |
-| Maintenance after the import ms | 18.79 | 17.01 | 82.79 | 762 |
-| Close, reopen and answer ms | 2.55, 17.50 | 2.72, 22.84 | 7.14, 70.13 | 1107, 643 |
-| Retention limit ms | 44.82 | 54.23 | 22.32 | 693 |
-| Memory of the store MiB | 296 | 296 | 356 | 963 |
-| Disk MiB, ratio to the corpus | 49.4, 2.94 | 49.4, 2.94 | 14.5, 0.86 | 11.2, 0.66 |
-| CPU seconds: import / live writes / reads | 1.39 / 0.53 / 1.40 | 1.40 / 0.54 / 1.39 | 2.77 / 3.97 / 2.53 | 2.04 / 9.59 / 25.55 |
-| CPU seconds: maintenance / retention / erase | 0.02 / 0.03 / 0.15 | 0.02 / 0.03 / 0.15 | 0.06 / 0.02 / 0.53 | 0.73 / 0.72 / 1.86 |
+| Open an empty store ms | 7.14 | 10.42 | 119 | 122 |
+| Import, events a second | 10669 | 9256 | 5055 | 5333 |
+| Maintenance after the import ms | 18.14 | 17.04 | 70.74 | 726 |
+| Close, reopen and answer ms | 2.32, 17.33 | 2.30, 16.54 | 4.47, 67.35 | 1051, 629 |
+| Retention limit ms | 49.31 | 45.35 | 22.48 | 645 |
+| Memory of the store MiB | 313 | 314 | 387 | 878 |
+| Memory of the trial's own process MiB | 122 | 122 | 122 | 394 |
+| Disk MiB, ratio to the corpus | 49.4, 2.94 | 49.4, 2.94 | 14.3, 0.85 | 11.2, 0.66 |
+| CPU seconds: import / live writes / reads | 1.18 / 0.56 / 0.83 | 1.21 / 0.56 / 0.84 | 2.60 / 3.86 / 1.90 | 1.93 / 9.12 / 23.69 |
+| CPU seconds: maintenance / retention / erase | 0.02 / 0.03 / 0.15 | 0.01 / 0.03 / 0.15 | 0.06 / 0.02 / 0.53 | 0.69 / 0.64 / 1.58 |
+
+| Largest memory of the store MiB, median over rounds | sqlite | sqlite-control | duckdb | trajectdb |
+| --- | --- | --- | --- | --- |
+| Import | 109 | 109 | 193 | 143 |
+| Maintenance after the import | 109 | 109 | 186 | 180 |
+| Writes during a running chat | 115 | 116 | 220 | 175 |
+| Session reconstruction | 236 | 236 | 339 | 335 |
+| Searches | 234 | 235 | 335 | 345 |
+| Trajectory diffs | 233 | 234 | 338 | 321 |
+| Cost rollups | 234 | 235 | 331 | 321 |
+| Questions that were declared unsupported | - | - | - | 878 |
+| Retention limit | 254 | 254 | 280 | 205 |
+| Scoped erasure | 313 | 314 | 387 | 295 |
+| Opening, closing and the trial's own checks of the whole history | 313 | 314 | 364 | 345 |
 
 ## Erased bytes
 
@@ -168,19 +224,19 @@ The same chat of 12 turns in Pi-Bolt 1.7.2, against a stand-in model, over 8 rou
 
 | Measure | disabled | disabled-control | local-only | exporting |
 | --- | --- | --- | --- | --- |
-| Turn p50 / p95 ms | 135 / 244 | 132 / 249 | 158 / 311 | 149 / 343 |
-| Added to a turn ms, median over rounds | 0.00 | -8.83 | 18.30 | 20.23 |
+| Turn p50 / p95 ms | 103 / 193 | 101 / 186 | 110 / 232 | 133 / 245 |
+| Added to a turn ms, median over rounds | 0.00 | -0.95 | 20.64 | 27.80 |
 | Within the budget | yes | yes | yes | yes |
 | Lost, refused or unsent events | 0 | 0 | 0 | 0 |
-| CPU seconds of the host | 0.81 | 0.90 | 1.12 | 1.24 |
-| Disk of Observe, KiB | 0 | 0 | 3972 | 4188 |
-| Start TrajectDB ms | - | - | - | 45.85 |
-| Wait for the last export ms | - | - | 0.00 | 26.29 |
-| CPU seconds of TrajectDB | - | - | - | 0.18 |
+| CPU seconds of the host | 0.83 | 0.84 | 0.93 | 1.12 |
+| Disk of Observe, KiB | 0 | 0 | 3520 | 3628 |
+| Start TrajectDB ms | - | - | - | 35.22 |
+| Wait for the last export ms | - | - | 0.00 | 0.90 |
+| CPU seconds of TrajectDB | - | - | - | 0.19 |
 | Peak memory of TrajectDB MiB | - | - | - | 56.00 |
-| Disk of TrajectDB, KiB | - | - | - | 8312 |
-| Erase until confirmed ms | - | - | 29.23 | 12793 |
-| Teardown ms | - | - | 0.90 | 2086 |
+| Disk of TrajectDB, KiB | - | - | - | 8316 |
+| Erase until confirmed ms | - | - | 23.58 | 13020 |
+| Teardown ms | - | - | 0.73 | 2112 |
 
 ### Files that still hold an identifier of the erased trace
 
@@ -210,19 +266,21 @@ Declared unsupported, bashSuccessNext: A span leaves out which sequences never a
 
 ## Injected faults
 
-| Fault put into the fallback | What it means | Failed the comparison |
+| Fault put into the fallback | What must be reported | Failed the comparison |
 | --- | --- | --- |
-| wrongMatch | It gave another answer than the reference. | yes, 12 times, first search retriedToSuccess |
-| lostEvent | An event that it acknowledged is missing. | yes, 3 times, first history everything |
-| crossProjectLeak | A reader of one project got something of another. | yes, 39 times, first search failedCall |
-| unreportedUnsupported | It could not answer a question and had not said so before. | yes, 6 times, first costs costs |
+| wrongMatch | wrongMatch: It gave another answer than the reference. | yes, 12 times, first search retriedToSuccess |
+| wrongMatchDuringWrites | wrongMatch: It gave another answer than the reference. | yes, 1 times, first liveWrites failedCall |
+| damagedEvent | wrongMatch: It gave another answer than the reference. | yes, 3 times, first history everything |
+| lostEvent | lostEvent: An event that it acknowledged is missing. | yes, 3 times, first history everything |
+| crossProjectLeak | crossProjectLeak: A reader of one project got something of another. | yes, 55 times, first liveWrites failedCall |
+| unreportedUnsupported | unreportedUnsupported: It could not answer a question and had not said so before. | yes, 6 times, first costs costs |
 
 ## Conditions
 
-- Commit 4e2fc1cfcbe09defa50c27eadba54f303d8fffb3, rules cd5fb9c3fb54d60f, heldOut part
+- Commit 3c8950aef37ade98d515122b2a8132d8f7b126c4, rules 5aabcf095f15af87, heldOut part
 - Node v24.24.0, Intel(R) Xeon(R) Processor @ 2.10GHz, 4 processors, Linux 6.18.44-fc-v5705, local
-- 2 processors and 2048 MiB for each trial, 256 MiB for a store's cache, 8 rounds, 1188 s in all
-- Load average before a trial: 3.14 at least, 5.94 median, 12.64 at most
+- 2 processors and 2048 MiB for each trial, 256 MiB for a store's cache, 8 rounds, 1143 s in all
+- Load average before a trial: 1.94 at least, 6.59 median, 10.40 at most
 - Cache: a new process and an empty data folder for each trial, 1 unmeasured pass, then 2 measured ones on a warm page cache. Result caches are off.
 - Real model traces: none. FAB-41's live baseline hasn't run, so a stand-in answered in every observed chat. Set this to true only together with a held-out part from those runs.
-- Teardown: 103 trial processes and 50 service ports, 0 left behind
+- Teardown: 105 trial processes and 50 service ports, 0 left behind
