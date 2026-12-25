@@ -55,6 +55,23 @@ it('puts what a person approved before what is only as relevant', () => {
   ).toEqual(['b-approved', 'a-checked'])
 })
 
+it('keeps what the last request held, below everything that fits the work now', () => {
+  const scope = { paths: ['src/import'], symbols: [] }
+  const entries = [
+    entry('a-fits', { scope }),
+    entry('b-sent', { scope }),
+    entry('c-sent-before', { scope: { paths: ['src/export'], symbols: [] } }),
+    entry('d-elsewhere', { scope: { paths: ['src/export'], symbols: [] } }),
+    entry('e-rejected', { status: 'rejected', scope })
+  ]
+  const sent = new Set(['b-sent', 'c-sent-before', 'e-rejected'])
+  expect(relevantKnowledge(entries, FOCUS, null, sent).map((each) => each.entry.id)).toEqual([
+    'b-sent',
+    'a-fits',
+    'c-sent-before'
+  ])
+})
+
 it('takes no more than a few, and passes over one too large for the rest', () => {
   const of = (tokens: number[]) =>
     boundedKnowledge(

@@ -156,6 +156,13 @@ jobs:
           node config/scripts/pi-bolt-probe/measure-change-impact.mjs \
             "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" \
             --save "$RUNNER_TEMP/pi-bolt-report/change-impact" | tee -a "$RUNNER_TEMP/summary.txt"
+      - name: Measure what project knowledge does to a prompt cache
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          node config/scripts/pi-bolt-probe/measure-project-knowledge.mjs \
+            "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" \
+            --save "$RUNNER_TEMP/pi-bolt-report/project-knowledge" | tee -a "$RUNNER_TEMP/summary.txt"
       - name: Show the result of every check
         if: ${{ !cancelled() }}
         run: |

@@ -47,11 +47,13 @@ function scored(entry: StoredKnowledge, focus: KnowledgeFocus, objective: Set<st
   }
 }
 
-/** The entries about this work, best first. Whether each may be sent is for its standing to say. */
+/** The entries about this work, best first, then those the last request held: taking one out makes a
+ *  prompt cache read the whole chat again. Whether each may be sent is for its standing to say. */
 export function relevantKnowledge(
   entries: readonly StoredKnowledge[],
   focus: KnowledgeFocus,
-  goal: string | null
+  goal: string | null,
+  lastSent: ReadonlySet<string> = new Set()
 ): Scored[] {
   const objective = new Set(objectiveWords([...focus.words, goal ?? ''].join(' ')))
   const trust = ({ entry }: Scored): number =>
@@ -59,11 +61,12 @@ export function relevantKnowledge(
   return entries
     .filter(({ status }) => status === 'active')
     .map((entry) => scored(entry, focus, objective))
-    .filter(({ score }) => score > 0)
+    .filter(({ entry, score }) => score > 0 || lastSent.has(entry.id))
     .toSorted(
       (one, other) =>
         other.score - one.score ||
         trust(other) - trust(one) ||
+        Number(lastSent.has(other.entry.id)) - Number(lastSent.has(one.entry.id)) ||
         one.entry.id.localeCompare(other.entry.id)
     )
 }

@@ -127,6 +127,8 @@ export type KnowledgeProposal = {
   supersedes?: string
   checkId?: string
 }
+/** Why no check can put an entry in force without the person. */
+export type KnowledgeCheckBar = 'kind' | 'no-paths' | 'from-source' | 'replaces-approved'
 export type KnowledgeRefusal =
   | 'changed'
   | 'cannot-watch'
@@ -352,7 +354,10 @@ export type HarnessModuleMessages = {
       /** `callId` is the tool call's: the same proposal sent twice is made once. */
       propose: {
         params: { callId: string; proposal: KnowledgeProposal }
-        result: { status: 'waiting'; id: string } | { status: 'refused'; reason: KnowledgeRefusal }
+        /** `checkBar` says why the check named in `checkId` can't stand in for the person. */
+        result:
+          | { status: 'waiting'; id: string; checkBar?: KnowledgeCheckBar }
+          | { status: 'refused'; reason: KnowledgeRefusal }
       }
       /** `where` is an instruction file, or `pinned`. Quirky looks for the quoted words itself. */
       'report-conflict': {
@@ -363,7 +368,8 @@ export type HarnessModuleMessages = {
     }
     /** What the chat is working on: words of the last message, and what it has changed. */
     events: { focus: { words: string[]; files: string[]; symbols: string[] } }
-    commands: Record<never, never>
+    /** A person decided about an entry, here or in another chat of the project. */
+    commands: { 'show-waiting': { params: { waiting: number }; result: { shown: boolean } } }
   }
 }
 

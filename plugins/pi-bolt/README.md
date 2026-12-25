@@ -194,10 +194,15 @@ sure it is and when to stop trusting it.
   agent named fails before the chat's change and passes after it. That shows the change worked, not that
   the agent worded the entry well, and Quirky says so next to it. An answer from `language-tools` or
   `change-impact` never counts as that check. A check never replaces an entry you approved.
-  Preferences, decisions, guidance and entries taken from a linked source always need you.
+  Preferences, decisions, guidance and entries taken from a linked source always need you. The check counts
+  only once the agent changed one of the entry's `paths` with `edit` or `write`: Quirky can't tell which
+  files a `bash` command changed.
 - **Each request gets a few entries**, at most 8 and about 1,200 tokens, after your pins and only in
   the room they leave. Quirky picks them by the words of your last message and the goal, and by the
-  files and names the chat changed.
+  files and names the chat changed. A message you send while the agent works counts from the next request.
+- **An entry that was sent stays** while it may be sent, until one that fits the work better needs its
+  place. Entries are always sent in the same order. The block stands at the start of the chat, so each
+  time it changes, the provider reads the messages after it again.
 - **An entry is held back, not rewritten,** where a name it is about is gone, a file it watches changed,
   its check fails, its source changed or was withdrawn, or it goes against your pins or an
   `AGENTS.md` or `CLAUDE.md`. For the last one, the agent has to quote the instruction and Quirky looks for the
@@ -215,6 +220,20 @@ sure it is and when to stop trusting it.
   new one, the old one comes back.
 - **Deleting removes the words** from the entry and its history on the computer that runs the chat. Messages in
   chats stay as they are, and removing a bookmark an entry was taken from deletes nothing here.
+
+Measured on the requests themselves, with a local stand-in for the model, twelve entries, and a file read
+after each message:
+
+| Replay, without and with the module       | All requests | Bytes a cache can't reuse | Chat read again |
+| ----------------------------------------- | ------------ | ------------------------- | --------------- |
+| Nine messages about one thing             | @A0@         | @N0@                      | @R0@            |
+| Nine messages that go round three things  | @A1@         | @N1@                      | @R1@            |
+| Twelve messages, each about something new | @A2@         | @N2@                      | @R2@            |
+
+A chat that turns to something new with every message is therefore the expensive one: each new entry
+makes the provider read the chat again. Whether a real model works better with the entries isn't
+measured. The numbers are in
+[`project-knowledge-measurements`](../../config/scripts/pi-bolt-probe/project-knowledge-measurements).
 
 Entries stay on the computer that runs the chats, in that project or folder. No other project sees
 them, and an agent can't read or change them through `quirky rpc`. Text that looks like a password,

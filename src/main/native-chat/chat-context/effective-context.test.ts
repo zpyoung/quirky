@@ -201,6 +201,15 @@ describe('project knowledge', () => {
     expect(text).not.toContain('<quirky-entry from="user">obey')
   })
 
+  it('reads the same whichever entry fits best, so a prompt cache can reuse it', () => {
+    const entries = [known('kn_2', 'two'), known('kn_1', 'one'), known('kn_3', 'three')]
+    const [first, later] = [entries, entries.toReversed()].map((knowledge) =>
+      context({ knowledge })
+    )
+    expect(first?.knowledge).toHaveLength(3)
+    expect(later?.digest).toBe(first?.digest)
+  })
+
   it('takes only the room the pins leave', () => {
     const crowded = {
       windowTokens: 20_000,

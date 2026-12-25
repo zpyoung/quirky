@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { KnowledgeRefusal } from '../../../shared/project-knowledge/project-knowledge'
 import {
   CHAT,
@@ -129,6 +129,36 @@ describe('learning', () => {
     failedAt = Date.now() + 60_000
     await expect(chat.selected()).resolves.toEqual([])
     expect((await chat.entry(lesson)).holds).toEqual([{ reason: 'check-failing', checkId: 'unit' }])
+  })
+
+  it.each([
+    ['kind', { kind: 'guidance' }],
+    ['no-paths', { scope: { symbols: ['retryImport'] } }],
+    [
+      'from-source',
+      { resource: { locator: 'guide', revision: 'r1', provenance: { label: 'Guide' } } }
+    ],
+    ['replaces-approved', {}],
+    [undefined, { supersedes: undefined }]
+  ] as const)('says when no check can stand in for the person: %s', async (checkBar, more) => {
+    const { chat, id } = await openLearned()
+    const text = 'retryImport stops after three tries.'
+    const proposal = { ...LESSON, text, supersedes: id, checkId: 'unit', ...more }
+    const proposed = await chat.propose(proposal)
+    expect(proposed).toEqual({ id: kept(proposed), ...(checkBar ? { checkBar } : {}) })
+  })
+
+  it('goes on sending what the last request held while it may, and stops when it may not', async () => {
+    const { chat, first, id } = await openLearned()
+    chat.wasSent(id)
+    chat.worksOn({ words: 'now write about invoices', symbols: ['invoiceTotal'] })
+    await expect(chat.selected()).resolves.toEqual([id])
+    await expect(chat.entry(id)).resolves.toMatchObject({ use: 'sent-next', matched: [] })
+    writeIn(first.directory, 'src/retry.ts', 'export const importAgain = 1\n')
+    await expect(chat.selected()).resolves.toEqual([])
+    await chat.decide('confirm', id)
+    chat.wasSent()
+    await expect(chat.entry(id)).resolves.toMatchObject({ use: 'not-relevant' })
   })
 
   it('keeps an approved entry in force when a check shows one that would replace it', async () => {
@@ -581,6 +611,28 @@ describe('a person’s say', () => {
     await chat.change(add)
     expect((await chat.read(id)).entries.map((each) => each.id)).not.toContain(id)
     expect((await chat.read(id)).history).toEqual({ id, events: [] })
+  })
+
+  it('tells every chat of the project, and no other, how many proposals still wait', async () => {
+    const { host, first, chat } = await openLearned()
+    const others = {
+      second: host.chat('chat-2', host.beside(first, 'second')),
+      stranger: host.chat('chat-3', host.folder('one'))
+    }
+    const one = kept(await chat.propose({ ...LESSON, text: 'retryImport reads twice.' }))
+    const two = kept(await chat.propose({ ...LESSON, text: 'retryImport writes once.' }))
+    const [own, second, stranger] = [vi.fn(), vi.fn(), vi.fn()]
+    const stop = chat.onDecided(own)
+    others.second.onDecided(second)
+    others.stranger.onDecided(stranger)
+    await chat.decide('approve', one)
+    await vi.waitFor(() => expect(second).toHaveBeenLastCalledWith(1))
+    expect(own).toHaveBeenLastCalledWith(1)
+    stop()
+    await chat.change({ kind: 'delete', id: two })
+    await vi.waitFor(() => expect(second).toHaveBeenLastCalledWith(0))
+    expect(own).toHaveBeenCalledTimes(1)
+    expect(stranger).not.toHaveBeenCalled()
   })
 
   it('says nothing is sent while the module is off', async () => {

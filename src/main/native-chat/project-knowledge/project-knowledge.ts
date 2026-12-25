@@ -6,6 +6,7 @@ import {
   CHECKABLE_KNOWLEDGE_KINDS,
   KNOWLEDGE_LIMITS,
   type KnowledgeChange,
+  type KnowledgeCheckBar,
   type KnowledgeCondition,
   type KnowledgeEvent,
   type KnowledgeHold,
@@ -90,6 +91,22 @@ export function proposalId(sessionId: string, callId: string): string {
   return `kn_${digest.slice(0, 24)}`
 }
 
+/** Why no check can put `entry` in force by itself; null when one can. */
+function checkBar(
+  { kind, scope, resource, supersedes }: Omit<Draft, 'conditions'>,
+  entries: readonly StoredKnowledge[]
+): KnowledgeCheckBar | null {
+  if (!CHECKABLE_KNOWLEDGE_KINDS.includes(kind)) {
+    return 'kind'
+  }
+  if (scope.paths.length === 0) {
+    return 'no-paths'
+  }
+  // A source has to be agreed to by a person, and so has replacing what a person approved.
+  const replaced = entries.find(({ id }) => id === supersedes)
+  return resource ? 'from-source' : replaced?.basis === 'approved' ? 'replaces-approved' : null
+}
+
 export class ProjectKnowledge {
   constructor(
     private readonly records: KnowledgeRecords,
@@ -109,12 +126,15 @@ export class ProjectKnowledge {
     return this.records.read(project, (rows) => rows.history(id)) ?? []
   }
 
-  propose(
+  async propose(
     chat: KnowledgeChat,
     callId: string,
     { checkId, ...draft }: KnowledgeProposal
-  ): Promise<KnowledgeRefusal | { id: string }> {
-    return this.add(chat, proposalId(chat.sessionId, callId), draft, 'agent', checkId)
+  ): Promise<KnowledgeRefusal | { id: string; checkBar?: KnowledgeCheckBar }> {
+    const id = proposalId(chat.sessionId, callId)
+    const added = await this.add(chat, id, draft, 'agent', checkId)
+    const bar = checkId === undefined ? null : checkBar(draft, this.entries(chat.project))
+    return typeof added === 'string' || bar === null ? added : { ...added, checkBar: bar }
   }
 
   async change(chat: KnowledgeChat, change: KnowledgeChange): Promise<KnowledgeRefusal | null> {
@@ -168,6 +188,7 @@ export class ProjectKnowledge {
         continue
       }
       const at = this.now()
+      const bar = checkBar(entry, this.entries(chat.project))
       const conditions = await watched(chat, entry.conditions, scope)
       const next: StoredKnowledge = {
         ...entry,
@@ -181,21 +202,23 @@ export class ProjectKnowledge {
           at
         }
       }
-      // A source has to be agreed to by a person, and so has replacing what a person approved.
-      const replaced = this.entries(chat.project).find(({ id }) => id === entry.supersedes)
-      const allowed = !entry.resource && replaced?.basis !== 'approved'
       const refused = this.write(
         chat.project,
         entry,
-        allowed ? { ...next, status: 'active', basis: 'verified' } : next,
+        bar === null ? { ...next, status: 'active', basis: 'verified' } : next,
         { at, by: 'check', what: 'verified', detail: item.title }
       )
-      verified += refused === null && allowed ? 1 : 0
+      verified += refused === null && bar === null ? 1 : 0
     }
     return {
       verified,
-      waiting: this.entries(chat.project).filter(({ status }) => status === 'provisional').length
+      waiting: this.waiting(chat.project)
     }
+  }
+
+  /** How many proposals wait for a person. */
+  waiting(project: KnowledgeProject): number {
+    return this.entries(project).filter(({ status }) => status === 'provisional').length
   }
 
   /** Holds an entry back wherever `where` really says `quote`; an agent's word alone changes nothing. */

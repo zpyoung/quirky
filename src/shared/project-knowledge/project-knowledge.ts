@@ -21,6 +21,15 @@ export const CHECKABLE_KNOWLEDGE_KINDS: readonly KnowledgeKind[] = [
   'pattern'
 ]
 
+/** Why no check puts an entry in force by itself. */
+export const KNOWLEDGE_CHECK_BARS = [
+  'kind',
+  'no-paths',
+  'from-source',
+  'replaces-approved'
+] as const
+export type KnowledgeCheckBar = (typeof KNOWLEDGE_CHECK_BARS)[number]
+
 export const KNOWLEDGE_CONFIDENCES = ['low', 'medium', 'high'] as const
 export type KnowledgeConfidence = (typeof KNOWLEDGE_CONFIDENCES)[number]
 

@@ -717,7 +717,8 @@ one bridge message, so a required resource that doesn't fit in it is left out an
 
 `project-knowledge` sends nothing by itself: the entries Quirky picks go out in the `pinned-context` block, below
 every pin. The extension proposes entries, says which words, files and names the chat works on, and asks
-for a `review` once a run has settled. Quirky takes the project from the chat, never from the
+for a `review` once a run has settled. When a person decides about an entry, Quirky sends `show-waiting` with
+how many still wait. Quirky takes the project from the chat, never from the
 extension. An entry can name a resource by a stable `locator` with its revision and digest. A host can
 report what became of one through `knowledgeSources`; Quirky doesn't yet, so no source is watched
 until a host does. `src/shared/project-knowledge/project-knowledge.ts` holds the types.

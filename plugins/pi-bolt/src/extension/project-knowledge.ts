@@ -3,6 +3,7 @@ import {
   HarnessBridgeError,
   type HarnessModuleBridge,
   type HarnessToolResult,
+  type KnowledgeCheckBar,
   type KnowledgeProposal,
   type KnowledgeRefusal
 } from '@quirky/plugin-sdk/harness-bridge'
@@ -46,7 +47,9 @@ const PARAMETERS = {
     paths: strings(8, 'propose: files or globs in the workspace it is about'),
     symbols: strings(16, 'propose: names of functions, types or settings it is about'),
     confidence: { type: 'string', enum: CONFIDENCES },
-    check_id: string('propose: the repository check that failed before your change and passes now'),
+    check_id: string(
+      'propose: the repository check that fails before and passes after a change you make to paths with edit or write; for an invariant, a failure-mode or a pattern'
+    ),
     stale_when_changed: strings(
       4,
       'propose: existing files, not folders or globs, whose next change makes this worth a new look'
@@ -83,6 +86,17 @@ const REFUSED: Record<KnowledgeRefusal, string> = {
   'unknown-entry': 'There is no entry with the id in supersedes.',
   'no-project': 'This chat’s folder belongs to no project.',
   unavailable: 'Quirky can’t save it right now.'
+}
+/** Follows "No chat uses it until the person approves it", for a proposal that names a check. */
+const CHECK_COUNTS =
+  ' or that check fails before a change you make to those paths with edit or write, and passes after it.'
+const CHECK_BARRED: Record<KnowledgeCheckBar, string> = {
+  kind: '. A check can only show an invariant, a failure-mode or a pattern, so check_id changes nothing here.',
+  'no-paths':
+    '. Without paths Quirky can’t tell which change check_id is about, so it changes nothing here.',
+  'from-source': '. What comes from a source needs the person, whatever check_id shows.',
+  'replaces-approved':
+    '. The person approved the entry it replaces, so they decide, whatever check_id shows.'
 }
 const CONFLICT = {
   held: 'Quirky found those words and now holds the entry back wherever they stand.',
@@ -173,11 +187,22 @@ async function propose(
     return answer(`Not saved. ${REFUSED['looks-like-reasoning']}`, true)
   }
   const kept = await bridge.request('propose', { callId, proposal }, { timeoutMs: ANSWER_MS })
-  return kept.status === 'refused'
-    ? answer(`Not saved. ${REFUSED[kept.reason]}`, true)
-    : answer(
-        `Proposed as ${kept.id}. No chat uses it until the person approves it${proposal.checkId ? ' or that check fails before your change and passes after it' : ''}.`
-      )
+  if (kept.status === 'refused') {
+    return answer(`Not saved. ${REFUSED[kept.reason]}`, true)
+  }
+  const check = kept.checkBar ? CHECK_BARRED[kept.checkBar] : proposal.checkId ? CHECK_COUNTS : '.'
+  return answer(`Proposed as ${kept.id}. No chat uses it until the person approves it${check}`)
+}
+
+/** The text of a message a person sent; undefined for any other. */
+function personSaid(message: unknown): string | undefined {
+  const content = member(message, 'content')
+  return member(message, 'role') === 'user'
+    ? (text(content) ??
+        list(content)
+          .flatMap((part) => text(member(part, 'text')) ?? [])
+          .join('\n'))
+    : undefined
 }
 
 async function reportConflict(bridge: Bridge, params: unknown): Promise<HarnessToolResult> {
@@ -216,26 +241,44 @@ export const projectKnowledge = defineHarnessModule({
     const calls = new Map<string, unknown>()
     let thinking: string | null = null
     let latest = 0
+    let waiting = 0
+    let nameTaken = false
+
+    const showStanding = (): void =>
+      bridge.showStatus(
+        nameTaken
+          ? `Project knowledge is off: another tool here is already named ${TOOL}`
+          : waiting > 0
+            ? `Knowledge: ${waiting} waiting for your review`
+            : null
+      )
+
+    /** Tells Quirky what the person asks now, which it chooses the next request’s entries by. */
+    const heard = (message: string | undefined): void => {
+      if (message !== undefined && focus.asked(message)) {
+        bridge.report('focus', focus.report())
+      }
+    }
 
     const review = async (): Promise<void> => {
       latest += 1
       const asked = latest
-      const { waiting } = await bridge
+      const looked = await bridge
         .request('review', {}, { timeoutMs: REVIEW_MS })
         .catch(() => ({ waiting: 0 }))
       if (asked === latest) {
-        bridge.showStatus(waiting > 0 ? `Knowledge: ${waiting} waiting for your review` : null)
+        waiting = looked.waiting
+        showStanding()
       }
     }
 
     bridge.hook('before_agent_start', ({ prompt }) => {
       calls.clear()
-      if (prompt) {
-        focus.asked(prompt)
-        bridge.report('focus', focus.report())
-      }
+      heard(prompt)
     })
     bridge.on('message_end', ({ message }, { sessionManager }) => {
+      // A message sent while the agent works starts no run, so this is the only sign of it.
+      heard(personSaid(message))
       // Pi's saved chat has what was thought before a restart, or while this module was off.
       thinking ??= thoughtsIn(sessionManager.getEntries().map((entry) => member(entry, 'message')))
       const thought = thoughtsIn([message])
@@ -258,6 +301,16 @@ export const projectKnowledge = defineHarnessModule({
     bridge.onTurnedOff(() => {
       calls.clear()
       thinking = null
+      waiting = 0
+      nameTaken = false
+    })
+    bridge.onCommand('show-waiting', (now) => {
+      const shown = waiting > 0
+      if (shown) {
+        waiting = now.waiting
+        showStanding()
+      }
+      return { shown }
     })
 
     bridge.offerTool({
@@ -271,8 +324,10 @@ export const projectKnowledge = defineHarnessModule({
         'After fixing a bug, use project_knowledge with the check that failed before your fix and passes after it.'
       ],
       parameters: PARAMETERS,
-      onNameTaken: () =>
-        bridge.showStatus(`Project knowledge is off: another tool here is already named ${TOOL}`),
+      onNameTaken: () => {
+        nameTaken = true
+        showStanding()
+      },
       execute: (params, { toolCallId }) =>
         (member(params, 'action') === 'report_conflict'
           ? reportConflict(bridge, params)

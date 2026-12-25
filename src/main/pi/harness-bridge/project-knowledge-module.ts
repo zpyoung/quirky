@@ -11,7 +11,7 @@ import {
   type HostModuleCall
 } from './host-module'
 
-const { requests, events } = PROJECT_KNOWLEDGE_CONTRACT
+const { requests, events, commands } = PROJECT_KNOWLEDGE_CONTRACT
 
 function knowledgeOf({ knowledge }: HostModuleCall) {
   if (!knowledge) {
@@ -57,7 +57,7 @@ export const projectKnowledge = defineHostModule(PROJECT_KNOWLEDGE_CONTRACT, {
       const kept = await knowledgeOf(call).propose(callId, proposal)
       return typeof kept === 'string'
         ? { status: 'refused' as const, reason: kept }
-        : { status: 'waiting' as const, id: kept.id }
+        : { status: 'waiting' as const, ...kept }
     }),
     'report-conflict': hostRequest(requests['report-conflict'], async (conflict, call) => ({
       status: await knowledgeOf(call).reportConflict(conflict)
@@ -71,5 +71,9 @@ export const projectKnowledge = defineHostModule(PROJECT_KNOWLEDGE_CONTRACT, {
   events: {
     // Read back when a request is made; nothing follows from it by itself.
     focus: hostEvent(events.focus, () => {}, chatFocus)
+  },
+  knowledgeDecided(waiting, call) {
+    call.command('show-waiting', commands['show-waiting'], { waiting })
+    call.note(reviewNote(waiting, 0), 'correct')
   }
 })

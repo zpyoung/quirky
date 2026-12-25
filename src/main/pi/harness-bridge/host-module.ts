@@ -56,8 +56,8 @@ export type HostModuleCall = {
   /** Stores a command, then sends it. An answer that never comes stays visible in the chat. */
   command<P, R>(name: string, contract: HarnessCommandContract<P, R>, params: P): void
   /** One row in the chat that says what the module did last. Every client shows it, phones too;
-   *  null adds none, and corrects one that is there. */
-  note(text: string | null): void
+   *  null adds none, and corrects one that is there. `correct` never adds one. */
+  note(text: string | null, how?: 'correct'): void
 }
 
 type HostRequest = (params: unknown, call: HostModuleCall) => Promise<unknown>
@@ -73,6 +73,8 @@ export type HostHarnessModule = {
   contract: HarnessModuleContract
   requests: Readonly<Record<string, HostRequest>>
   events: Readonly<Record<string, HostEvent>>
+  /** A person decided about the project's knowledge, in this chat or another. */
+  knowledgeDecided?(waiting: number, call: HostModuleCall): void
   /** Lets go of what the module holds: a person turned it off, or its process is over. */
   stopped?(): void
 }
@@ -119,7 +121,7 @@ export function defineHostModule<Contract extends HarnessModuleContract>(
   handlers: {
     requests: Record<keyof Contract['requests'] & string, HostRequest>
     events: Record<keyof Contract['events'] & string, HostEvent>
-  }
+  } & Pick<HostHarnessModule, 'knowledgeDecided'>
 ): HostHarnessModule {
   return { contract, ...handlers }
 }

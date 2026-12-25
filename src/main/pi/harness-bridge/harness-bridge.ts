@@ -58,7 +58,7 @@ export type HarnessBridgeOptions = {
   /** How many of a module's commands nobody has confirmed, whenever that changes. */
   onUnconfirmed: (module: string, waiting: number) => void
   onCommandRefused: (module: string, code: string) => void
-  onNote?: (module: string, text: string | null) => void
+  onNote?: (module: string, text: string | null, how?: 'correct') => void
   log: (message: string, error?: unknown) => void
   commandDeadlineMs?: number
   connectDeadlineMs?: number
@@ -123,6 +123,14 @@ export class HarnessBridge {
   /** Pi reported a tool call, whose row is on its way to the chat. */
   toolStarted(toolCallId: string): void {
     this.tools.start(toolCallId)
+  }
+
+  /** A person decided about the project's knowledge; `waiting` proposals still wait for one. */
+  knowledgeDecided(waiting: number): void {
+    for (const id of this.connection?.modules ?? []) {
+      const module = this.module(id)
+      module?.knowledgeDecided?.(waiting, this.moduleCall(module))
+    }
   }
 
   readonly accept = (socket: Socket): void => {
@@ -427,9 +435,9 @@ export class HarnessBridge {
 
   private moduleCall(
     { contract }: HostHarnessModule,
-    turnId: string | null,
-    run: number | null,
-    signal: AbortSignal
+    turnId: string | null = null,
+    run: number | null = null,
+    signal: AbortSignal = new AbortController().signal
   ): HostModuleCall {
     const { records, scope, capabilities, views, runBoundary } = this.options
     return {
@@ -450,7 +458,7 @@ export class HarnessBridge {
           { id: randomUUID(), module: contract.id, name, params: command.params.parse(params) },
           run
         ),
-      note: (text) => this.options.onNote?.(contract.id, text)
+      note: (text, how) => this.options.onNote?.(contract.id, text, how)
     }
   }
 

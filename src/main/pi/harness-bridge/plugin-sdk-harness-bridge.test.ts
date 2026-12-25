@@ -741,6 +741,9 @@ it('describes the same messages as the host’s contract', () => {
   expectTypeOf<SdkKnowledge['requests']['report-conflict']['result']>().toEqualTypeOf<
     z.infer<HostKnowledge['requests']['report-conflict']['result']>
   >()
+  expectTypeOf<SdkKnowledge['commands']['show-waiting']['params']>().toEqualTypeOf<
+    z.infer<HostKnowledge['commands']['show-waiting']['params']>
+  >()
   expectTypeOf<SdkKnowledge['events']['focus']>().toEqualTypeOf<
     z.infer<HostKnowledge['events']['focus']>
   >()

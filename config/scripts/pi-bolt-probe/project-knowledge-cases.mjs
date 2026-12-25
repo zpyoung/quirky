@@ -10,12 +10,12 @@ import { commitAll, eventually, loadHost } from './harness-bridge-host.mjs'
 import { agentRequests, received } from './pinned-context-checks.mjs'
 import { ask, blocks, callsAsTold } from './told-tool-calls.mjs'
 
-const TOOL = 'project_knowledge'
+export const TOOL = 'project_knowledge'
 const BASIC = ['pinned-context', 'project-knowledge']
-const ON = { modules: BASIC, allowUntested: true }
+export const ON = { modules: BASIC, allowUntested: true }
 const WITH_CHECKS = { modules: [...BASIC, 'check-plan'], allowUntested: true }
-const LESSON = 'retryImport must write fixed, or the importer loops for ever.'
-const ASKS = 'Why does retryImport loop in the importer?'
+export const LESSON = 'retryImport must write fixed, or the importer loops for ever.'
+export const ASKS = 'Why does retryImport loop in the importer?'
 const REASONING = `First I wondered whether the importer was slow, then whether the network was, and in the end I settled on the loop, which nobody had looked at before today.`
 
 const thinks = {
@@ -27,7 +27,7 @@ const thinks = {
 }
 
 const call = (chat, name, input) => chat.send(JSON.stringify({ name, input }))
-const propose = (chat, more = {}) =>
+export const propose = (chat, more = {}) =>
   call(chat, TOOL, {
     action: 'propose',
     kind: 'failure-mode',
@@ -37,11 +37,11 @@ const propose = (chat, more = {}) =>
     symbols: ['retryImport'],
     ...more
   })
-const lastReceived = (chat) => received(agentRequests(chat).at(-1))
-const answers = (chat) => JSON.stringify(chat.requests().at(-1).messages.at(-1).content)
+export const lastReceived = (chat) => received(agentRequests(chat).at(-1))
+export const answers = (chat) => JSON.stringify(chat.requests().at(-1).messages.at(-1).content)
 
 /** The ids and origins of the knowledge the last request held, and that the inspector agrees. */
-async function knowledgeSent(chat) {
+export async function knowledgeSent(chat) {
   const text = lastReceived(chat) ?? ''
   const context = await eventually('the inspector to have the last request', async () => {
     const { lastRequest, nextDigest } = await chat.inspect()
@@ -62,7 +62,7 @@ const only = async (chat) => {
   assert.equal(entries.length, 1, JSON.stringify(entries))
   return entries[0]
 }
-async function changed(chat, change) {
+export async function changed(chat, change) {
   const outcome = await chat.changeKnowledge(change)
   assert.equal(outcome.ok, true, JSON.stringify(outcome))
 }
@@ -80,7 +80,7 @@ async function besideOn(chat, branch) {
   }
 }
 
-const linked = (id, text, revision) => ({
+export const linked = (id, text, revision) => ({
   kind: 'add',
   id,
   entry: {

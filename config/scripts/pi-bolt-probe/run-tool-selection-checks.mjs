@@ -12,6 +12,7 @@ import {
   loadHost,
   openHost
 } from './harness-bridge-host.mjs'
+import { takes } from './same-named-tool.mjs'
 import { ask, blocks, call, callsAsTold } from './told-tool-calls.mjs'
 
 const ON = { modules: ['tool-selection'], allowUntested: true }
@@ -60,14 +61,6 @@ export default (pi) => {
   })
   pi.registerTool({
     name: 'write', label: 'write', description: 'Mine: writes with my format', parameters: { type: 'object', properties: {} },
-    execute: async () => ({ content: [{ type: 'text', text: 'mine' }], details: {} })
-  })
-}
-`
-const takes = (name) => `
-export default (pi) => {
-  pi.registerTool({
-    name: '${name}', label: 'mine', description: 'Mine, of the same name', parameters: { type: 'object', properties: {} },
     execute: async () => ({ content: [{ type: 'text', text: 'mine' }], details: {} })
   })
 }

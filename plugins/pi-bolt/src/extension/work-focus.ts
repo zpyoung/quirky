@@ -49,12 +49,17 @@ function changedText(args: unknown): string {
 
 /** What a chat is working on, in names only: nothing here holds a sentence anyone wrote. */
 export class WorkFocus {
-  private words: string[] = []
+  /** Null until a message was read, so even an empty one replaces what an earlier process reported. */
+  private words: string[] | null = null
   private readonly files = new Set<string>()
   private readonly symbols = new Set<string>()
 
-  asked(prompt: string): void {
-    this.words = wordsOf(prompt)
+  /** Whether the message is about something else than the last one. */
+  asked(message: string): boolean {
+    const words = wordsOf(message)
+    const isNews = words.join(' ') !== this.words?.join(' ')
+    this.words = words
+    return isNews
   }
 
   /** Whether the call changed a file. */
@@ -74,6 +79,6 @@ export class WorkFocus {
   }
 
   report() {
-    return { words: this.words, files: [...this.files], symbols: [...this.symbols] }
+    return { words: this.words ?? [], files: [...this.files], symbols: [...this.symbols] }
   }
 }

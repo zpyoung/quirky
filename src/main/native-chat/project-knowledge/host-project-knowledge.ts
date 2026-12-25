@@ -11,6 +11,7 @@ import type { ChatContextStanding } from '../../../shared/chat-context/chat-cont
 import type {
   KnowledgeChange,
   KnowledgeChangeResult,
+  KnowledgeCheckBar,
   KnowledgeEntryView,
   KnowledgeHold,
   KnowledgeProposal,
@@ -45,13 +46,19 @@ export type KnowledgeSources = (
 
 /** What the module of one chat may do. All of it is bound to that chat's project. */
 export type ChatKnowledge = {
-  propose(callId: string, proposal: KnowledgeProposal): Promise<KnowledgeRefusal | { id: string }>
+  propose(
+    callId: string,
+    proposal: KnowledgeProposal
+  ): Promise<KnowledgeRefusal | { id: string; checkBar?: KnowledgeCheckBar }>
   reportConflict(conflict: {
     id: string
     where: string
     quote: string
   }): Promise<'held' | 'not-found' | 'unknown-entry' | 'unavailable'>
   review(): Promise<{ waiting: number; verified: number }>
+  /** Tells `listener` how many proposals still wait whenever a person decided about an entry, in
+   *  this chat or another of the project. Returns what stops it. */
+  onDecided(listener: (waiting: number) => void): () => void
   /** What the next request may hold, best first; nothing when it can't be told in time. */
   selected(): Promise<KnowledgeCandidate[]>
 }
@@ -112,17 +119,26 @@ export function createHostProjectKnowledge(
     }
   }
 
-  const chatOf = async (sessionId: string, signal: AbortSignal): Promise<KnowledgeChat | null> => {
+  const placeOf = async (sessionId: string) => {
     const location = deps().store.getRecord(sessionId)?.location
     const project = location && (await deps().resolveWorkspaceProject?.(location.workspaceId))
-    const workspace = project && (await hostTurnWorkspace(deps(), sessionId))
-    if (!location || !project || !workspace) {
+    return location && project
+      ? {
+          workspaceId: location.workspaceId,
+          project: { ...project, host: location.executionHostId }
+        }
+      : null
+  }
+
+  const chatOf = async (sessionId: string, signal: AbortSignal): Promise<KnowledgeChat | null> => {
+    const place = await placeOf(sessionId)
+    const workspace = place && (await hostTurnWorkspace(deps(), sessionId))
+    if (!workspace) {
       return null
     }
     return {
-      project: { ...project, host: location.executionHostId },
+      ...place,
       sessionId,
-      workspaceId: location.workspaceId,
       root: workspace.directory,
       files: new KnowledgeWorkspaceFiles(workspace.directory, signal),
       pinned: instructions(sessionId),
@@ -154,19 +170,24 @@ export function createHostProjectKnowledge(
     }
   }
 
-  /** What is about this chat's work, with what holds each back, and the few that may be sent. */
+  /** What may matter to this chat's work, with what holds each back, and the few that may be sent. */
   const relevant = async (chat: KnowledgeChat) => {
     const entries = knowledge.entries(chat.project)
+    const lastRequest = lastReport(
+      reports.eventPayloads(chat.sessionId, PINNED_CONTEXT_CONTRACT.id, 'request-sent')
+    )
+    const lastSent = new Set(
+      lastRequest?.entries.flatMap(({ id, count }) => (count > 0 ? [id] : []))
+    )
+    const focus = focusOf(chat.sessionId, chat.root)
     const about = await Promise.all(
-      relevantKnowledge(entries, focusOf(chat.sessionId, chat.root), chat.pinned.join('\n')).map(
-        async (each) => ({
-          ...each,
-          holds: await knowledge.holds(chat, each.entry)
-        })
-      )
+      relevantKnowledge(entries, focus, chat.pinned.join('\n'), lastSent).map(async (each) => ({
+        ...each,
+        holds: await knowledge.holds(chat, each.entry)
+      }))
     )
     const free = about.filter(({ holds }) => holds.length === 0)
-    return { entries, about, chosen: boundedKnowledge(free, estimatedTokens) }
+    return { entries, about, lastRequest, chosen: boundedKnowledge(free, estimatedTokens) }
   }
 
   const selected = async (sessionId: string): Promise<KnowledgeCandidate[]> => {
@@ -214,13 +235,10 @@ export function createHostProjectKnowledge(
       return { project: null, standing: own, pinnedContext, entries: [] }
     }
     await noteSources(chat)
-    const { entries, about, chosen } = await relevant(chat)
+    const { entries, about, lastRequest, chosen } = await relevant(chat)
     const next = sent(
       sessionId,
       chosen.map(({ entry }) => candidate(entry))
-    )
-    const lastRequest = lastReport(
-      reports.eventPayloads(sessionId, PINNED_CONTEXT_CONTRACT.id, 'request-sent')
     )
     const views = entries.map(async (entry): Promise<KnowledgeEntryView> => {
       const relevance = about.find((each) => each.entry.id === entry.id)
@@ -255,7 +273,7 @@ export function createHostProjectKnowledge(
         matched: relevance?.matched ?? [],
         use: useOf(entry, {
           holds,
-          relevant: relevance !== undefined,
+          relevant: relevance !== undefined && relevance.score > 0,
           next: next.some(({ id }) => id === entry.id),
           on: isOn(own) && isOn(pinnedContext)
         }),
@@ -281,13 +299,35 @@ export function createHostProjectKnowledge(
     }
   }
 
+  const followers = new Map<(waiting: number) => void, string>()
+
+  const tellFollowers = async ({ project }: KnowledgeChat): Promise<void> => {
+    const waiting = knowledge.waiting(project)
+    for (const [listener, sessionId] of followers) {
+      const place = await placeOf(sessionId)
+      if (place?.project.key === project.key && place.project.host === project.host) {
+        listener(waiting)
+      }
+    }
+  }
+
   return {
     read,
     /** People only: an agent proposes through its chat's module, and that waits for one. */
     async change(sessionId: string, change: KnowledgeChange): Promise<KnowledgeChangeResult> {
       const chat = await chatOf(sessionId, AbortSignal.timeout(READ_LIMIT_MS))
       const reason = chat ? await knowledge.change(chat, change) : 'no-project'
-      return reason ? { ok: false, reason } : { ok: true, knowledge: await read(sessionId) }
+      if (!chat || reason) {
+        return { ok: false, reason: reason ?? 'no-project' }
+      }
+      void tellFollowers(chat).catch((error: unknown) =>
+        deps().logger.warn('telling chats what a person decided failed', {
+          scope: 'project-knowledge',
+          sessionId,
+          error
+        })
+      )
+      return { ok: true, knowledge: await read(sessionId) }
     },
     /** What the inspector counts with: nothing while the module is off. */
     async next(sessionId: string): Promise<KnowledgeCandidate[]> {
@@ -300,7 +340,7 @@ export function createHostProjectKnowledge(
       }
       return {
         propose: (callId, proposal) =>
-          inChat<KnowledgeRefusal | { id: string }>(
+          inChat<Awaited<ReturnType<ChatKnowledge['propose']>>>(
             (chat) => knowledge.propose(chat, callId, proposal),
             'no-project'
           ),
@@ -312,6 +352,10 @@ export function createHostProjectKnowledge(
             waiting: 0,
             verified: 0
           })
+        },
+        onDecided: (listener) => {
+          followers.set(listener, sessionId)
+          return () => followers.delete(listener)
         },
         selected: () => selected(sessionId)
       }
@@ -338,5 +382,5 @@ function useOf(
   if (!on) {
     return 'off'
   }
-  return !relevant ? 'not-relevant' : next ? 'sent-next' : 'over-budget'
+  return next ? 'sent-next' : relevant ? 'over-budget' : 'not-relevant'
 }

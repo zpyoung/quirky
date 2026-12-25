@@ -2,7 +2,11 @@
 // the chat is working on; what is kept, believed and sent is Quirky's to decide.
 
 import { z } from 'zod'
-import { KNOWLEDGE_REFUSALS, knowledgeProposalSchema } from '../project-knowledge/project-knowledge'
+import {
+  KNOWLEDGE_CHECK_BARS,
+  KNOWLEDGE_REFUSALS,
+  knowledgeProposalSchema
+} from '../project-knowledge/project-knowledge'
 import type { HarnessModuleContract } from './harness-module-contracts'
 
 const word = z.string().min(1).max(64)
@@ -32,7 +36,12 @@ export const PROJECT_KNOWLEDGE_CONTRACT = {
         proposal: knowledgeProposalSchema
       }),
       result: z.discriminatedUnion('status', [
-        z.object({ status: z.literal('waiting'), id: z.string() }),
+        z.object({
+          status: z.literal('waiting'),
+          id: z.string(),
+          /** Why the check it names can't stand in for the person's approval. */
+          checkBar: z.enum(KNOWLEDGE_CHECK_BARS).optional()
+        }),
         z.object({ status: z.literal('refused'), reason: z.enum(KNOWLEDGE_REFUSALS) })
       ])
     },
@@ -51,5 +60,12 @@ export const PROJECT_KNOWLEDGE_CONTRACT = {
   },
   events: { focus: knowledgeFocusSchema },
   keepLatest: { focus: 1 },
-  commands: {}
+  commands: {
+    /** A person decided about an entry. Only a chat that shows how many wait shows the new count. */
+    'show-waiting': {
+      params: z.object({ waiting: count }),
+      result: z.object({ shown: z.boolean() }),
+      repeat: 'safe'
+    }
+  }
 } as const satisfies HarnessModuleContract

@@ -5,7 +5,11 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { PROJECT_KNOWLEDGE_CONTRACT } from '../../../shared/harness-bridge/harness-module-contracts'
+import type { ContextRequestReport } from '../../../shared/chat-context/chat-context'
+import {
+  PINNED_CONTEXT_CONTRACT,
+  PROJECT_KNOWLEDGE_CONTRACT
+} from '../../../shared/harness-bridge/harness-module-contracts'
 import {
   knowledgeProposalSchema,
   type KnowledgeChange,
@@ -149,6 +153,20 @@ export function openKnowledgeHost(stateDirectory = temp()) {
       return found
     }
     const change = (next: KnowledgeChange) => running.knowledge.change(sessionId, next)
+    const report = (module: string, name: string, payload: unknown): void => {
+      calls += 1
+      const id = `${name}-${calls}`
+      const outcome = running.reports.addEvent(sessionId, {
+        id,
+        module,
+        name,
+        turnId: null,
+        payload
+      })
+      if (outcome !== 'stored') {
+        throw new Error(`${id} was ${outcome}`)
+      }
+    }
     return {
       read,
       entry,
@@ -163,21 +181,27 @@ export function openKnowledgeHost(stateDirectory = temp()) {
           { person: true }
         ),
       worksOn: (focus: { words?: string; files?: string[]; symbols?: string[] }): void => {
-        calls += 1
-        const outcome = running.reports.addEvent(sessionId, {
-          id: `focus-${calls}`,
-          module: PROJECT_KNOWLEDGE_CONTRACT.id,
-          name: 'focus',
-          turnId: null,
-          payload: {
-            words: focus.words?.split(' ') ?? [],
-            files: focus.files ?? [],
-            symbols: focus.symbols ?? []
-          }
+        report(PROJECT_KNOWLEDGE_CONTRACT.id, 'focus', {
+          words: focus.words?.split(' ') ?? [],
+          files: focus.files ?? [],
+          symbols: focus.symbols ?? []
         })
-        if (outcome !== 'stored') {
-          throw new Error(`the focus was ${outcome}`)
+      },
+      /** What the extension found in the request it just sent. */
+      wasSent: (...ids: string[]): void => {
+        const request: ContextRequestReport = {
+          at: 1,
+          digest: null,
+          copies: 1,
+          stale: false,
+          windowTokens: null,
+          conversationTokens: null,
+          entries: ids.map((id) => ({ id, revision: '1', count: 1 })),
+          parts: { system: null, tools: null, conversation: null, pinned: 0 },
+          tools: null,
+          projectFiles: []
         }
+        report(PINNED_CONTEXT_CONTRACT.id, 'request-sent', request)
       },
       propose: (proposal: Record<string, unknown>, callId = `call-${(calls += 1)}`) =>
         running.knowledge
@@ -189,6 +213,8 @@ export function openKnowledgeHost(stateDirectory = temp()) {
       conflict: (id: string, where: string, quote: string) =>
         running.knowledge.of(sessionId).reportConflict({ id, where, quote }),
       review: () => running.knowledge.of(sessionId).review(),
+      onDecided: (listener: (waiting: number) => void) =>
+        running.knowledge.of(sessionId).onDecided(listener),
       /** The ids the next request would hold, best first. */
       selected: async () =>
         (await running.knowledge.of(sessionId).selected()).map((each) => each.id)

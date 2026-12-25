@@ -64,6 +64,7 @@ export class HarnessSession {
   /** Whether Pi was handed the extension, and so should connect. */
   private loaded = false
   private readonly stopFollowing: () => void
+  private stopKnowledge: (() => void) | undefined
   /** Notes made before the chat could take rows. */
   private readonly owed: ((notes: HarnessChatNotes) => void)[] = []
   private problem: string | null
@@ -144,7 +145,7 @@ export class HarnessSession {
       onAbsent: () => session.stopped('not-connected'),
       onUnconfirmed: (module, waiting) =>
         session.note((notes) => notes.unconfirmed(module, waiting)),
-      onNote: (module, text) => session.note((notes) => notes.said(module, text)),
+      onNote: (module, text, how) => session.note((notes) => notes.said(module, text, how)),
       onCommandRefused: (module, code) => session.note((notes) => notes.refused(module, code)),
       log
     })
@@ -199,6 +200,9 @@ export class HarnessSession {
         turns: () => journaledTurns(deps.visitItems)
       })
       if (this.loaded) {
+        this.stopKnowledge ??= this.input
+          .knowledge()
+          ?.onDecided((waiting) => this.safely(() => this.bridge.knowledgeDecided(waiting)))
         this.bridge.sessionOpened(sessionFile)
       } else {
         this.bridge.reportUnconfirmed()
@@ -232,6 +236,7 @@ export class HarnessSession {
   /** Call it while the chat still takes rows, so what stayed unconfirmed is written down. */
   close(): void {
     this.stopFollowing()
+    this.stopKnowledge?.()
     this.safely(() => this.bridge.close())
     void this.socket?.close()
   }

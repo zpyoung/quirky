@@ -118,8 +118,6 @@ export function structuredHostStub(
     })),
     readContext: vi.fn(() => ({ standing: { state: 'unsupported' }, entries: [] })),
     changeContext: vi.fn(() => ({ ok: false, reason: 'changed' })),
-    readKnowledge: vi.fn(() => ({ project: null, entries: [] })),
-    changeKnowledge: vi.fn(() => ({ ok: false, reason: 'changed' })),
     readSharedSkillLaunch: vi.fn(() => ({ view: { entries: [] } })),
     readItemBody: vi.fn(() => null),
     journalSnapshot: vi.fn(() => ({
@@ -158,7 +156,6 @@ export function installableHost(
       store: { getRecord: hostCalls.getRecord, getOperationRow: () => null }
     },
     chatContext: { read: hostCalls.readContext, change: hostCalls.changeContext },
-    projectKnowledge: { read: hostCalls.readKnowledge, change: hostCalls.changeKnowledge },
     rewindCheckpoints: {
       checkRewindCheckpoint: hostCalls.checkRewindCheckpoint,
       undoRewindFiles: hostCalls.undoRewindFiles
