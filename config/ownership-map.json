@@ -2,7 +2,7 @@
   "version": 1,
   "id": "quirky-core-plugins",
   "revision": 7,
-  "sourceRevision": "0c8d3ee7e62fd4baf065f63880b08354a316209c",
+  "sourceRevision": "dc432210ce3b5ba029695b1b18295b95788d5e20",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -199,7 +199,7 @@
           {
             "path": "plugins/workstreams/src/domain/workstream-decisions.ts",
             "declares": ["settleDecision"],
-            "digest": "4cec56df5f481330df732f9cacb818a3285bd89993c904a3a99e66f4b0acf866"
+            "digest": "4e66b06252885e60aa803d862cd976bef14c73f8312ec57b55e3141f3a051d37"
           },
           {
             "path": "plugins/workstreams/src/domain/workstream-decision-withdrawal.ts",
