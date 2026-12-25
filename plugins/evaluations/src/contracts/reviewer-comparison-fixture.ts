@@ -1,5 +1,6 @@
 import { contentDigest, type EvaluationCase } from '../dataset/evaluation-case'
 import type { Partition } from '../dataset/family-partitions'
+import { judgeBehavior } from '../reviews/claim-judgement'
 import { recordedReviewer } from '../reviews/recorded-reviewer'
 import { decideFinding, judgeExperiment, nextUndecided } from '../reviews/review-judgement'
 import { parseReviewPlan, type Recording, type ReviewPlan } from '../reviews/review-plan'
@@ -98,17 +99,21 @@ export async function openComparisonFixture(
   )
   const judge = (reviewId: string) =>
     judgeExperiment(datasets.experiments, store, store.get(reviewId))
+  const behavior = (reviewId: string) =>
+    judgeBehavior(datasets.experiments, store, store.get(reviewId))
   return {
     ...datasets,
     store,
     runs,
     judge,
+    behavior,
     approve(plan: ReviewPlan): string {
       const reviewId = store.add(plan, [], 'owner')
       runs.approve(reviewId, store.get(reviewId).planDigest, 'owner')
       return reviewId
     },
-    results: (reviewId: string) => reviewResults(store.get(reviewId), judge(reviewId)),
+    results: (reviewId: string) =>
+      reviewResults(store.get(reviewId), judge(reviewId), behavior(reviewId)),
     /** Every finding that no rule could place turns out to be wrong. */
     rejectUndecided(reviewId: string): void {
       let { next } = nextUndecided(store.get(reviewId), judge(reviewId))

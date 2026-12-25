@@ -1,6 +1,6 @@
 import type { CaseFacts } from '../dataset/evaluation-case'
 import { median, totalCost, type CostTotal } from '../overview/run-overview'
-import type { Spend } from './review-plan'
+import type { Spend, Tokens } from './review-plan'
 import type { Finding } from './review-report'
 
 type Severity = Finding['severity']
@@ -29,6 +29,7 @@ export type ScoredReview = {
   findings: Judged[]
   durationMs: number | null
   spend: Spend
+  tokens: Tokens
 }
 
 /** `of` is the denominator. With none there is no share, which isn't the same as zero. */

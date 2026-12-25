@@ -115,7 +115,8 @@ export type StoredReview = PlannedReview & {
   tokens: Tokens
 }
 export type Ruling = z.infer<typeof rulingSchema>
-export type FindingRuling = Exclude<Ruling, { verdict: 'claim' }>
+export type ClaimRuling = Extract<Ruling, { verdict: 'claim' }>
+export type FindingRuling = Exclude<Ruling, ClaimRuling>
 export type StoredRuling = Ruling & { groupId: string; by: string; at: number }
 export type ReviewEnd = ReviewUse & {
   state: 'completed' | 'incomplete'

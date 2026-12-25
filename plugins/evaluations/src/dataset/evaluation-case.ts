@@ -236,6 +236,8 @@ export type CaseBase = z.infer<typeof caseBaseSchema>
 export type ParticipantInputs = z.infer<typeof participantInputsSchema>
 export type CaseFacts = z.infer<typeof caseFactsSchema>
 export type CaseAnswers = z.infer<typeof caseAnswersSchema>
+export type CaseBehavior = z.infer<typeof caseBehaviorSchema>
+export type ExpectedChange = CaseBehavior['expected'][number]
 export type EvaluationCase = z.infer<typeof evaluationCaseSchema>
 export type EvaluationAnswers = z.infer<typeof evaluationAnswersSchema>
 

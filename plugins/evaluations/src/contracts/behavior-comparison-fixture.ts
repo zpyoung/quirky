@@ -2,8 +2,15 @@ import { createHash } from 'node:crypto'
 import { contentDigest, type EvaluationCase } from '../dataset/evaluation-case'
 import type { BehaviorPlan } from '../reviews/behavior-plan'
 import type { BehaviorRecord } from '../reviews/behavior-record'
-import type { ReviewPlan } from '../reviews/review-plan'
-import { comparisonPlan, reviewerArm } from './reviewer-comparison-fixture'
+import { decideClaim, nextClaim, type JudgedClaim } from '../reviews/claim-judgement'
+import type { Recording, ReviewPlan } from '../reviews/review-plan'
+import type { Claim, Finding } from '../reviews/review-report'
+import {
+  comparisonPlan,
+  recording,
+  reviewerArm,
+  type openComparisonFixture
+} from './reviewer-comparison-fixture'
 
 const COMPARER = 'behavior-diff@2'
 
@@ -107,4 +114,46 @@ export function behaviorPlan(
     behavior: behaviorSettings(cases),
     ...changes
   })
+}
+
+/** Something said about the only line of a `smallCase`. */
+export const claimed = (statement: string, basis: Claim['basis'] = 'observed'): Claim => ({
+  path: 'answer.js',
+  line: 1,
+  basis,
+  statement
+})
+
+/** What reviewer `id` answers about a case, with what it says that the change does. */
+export const describing = (
+  about: EvaluationCase,
+  id: string,
+  findings: Finding[],
+  claims: Claim[] = []
+): Recording => ({
+  ...recording(about, id, findings),
+  report: { version: 1, findings, claims }
+})
+
+type Fixture = Pick<
+  Awaited<ReturnType<typeof openComparisonFixture>>,
+  'store' | 'judge' | 'behavior' | 'rejectUndecided'
+>
+type Decision = { correct: boolean; expectedIds: string[] }
+
+/** Decides every claim in the order in which a person gets them, and says how many there were. */
+export function decideClaims(
+  { store, judge, behavior }: Fixture,
+  reviewId: string,
+  decide: (claim: JudgedClaim['claim']) => Decision
+): number {
+  for (let decided = 0; ; decided += 1) {
+    const [experiment, judged, about] = [store.get(reviewId), judge(reviewId), behavior(reviewId)]
+    const next = about && nextClaim(experiment, judged, about).next
+    if (!about || !next) {
+      return decided
+    }
+    const ruling = { ...decide(next.claim), note: 'Read the code.' }
+    decideClaim(store, experiment, judged, about, next.groupId, ruling, 'owner')
+  }
 }
