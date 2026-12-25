@@ -545,7 +545,9 @@ describe('admitted plugin host calls', () => {
   it.each([
     ['desktop', 'set', ['find', 'open', 'startTerminal']],
     ['desktop', 'look', ['find']],
-    ['paired-device', 'set', ['find']]
+    ['paired-device', 'set', ['find']],
+    ['local-cli', 'set', []],
+    ['plugin', 'set', []]
   ] as const)('lets a %s caller of "%s" use the tabs of a workspace for %s', async (...given) => {
     const [kind, command, allowed] = given
     const child = new FakeChild()

@@ -1916,7 +1916,7 @@ worktree or a folder of an approved project. Declare `workspaceTabs@1`, `project
 front, or changes which tab or workspace is shown.
 
 - `ctx.workspaceTabs.find({ projectKey, workspaceId, items })` looks for up to 20 items and opens nothing. A
-  read-only command and a paired device can call it. An item is `{ kind: 'file', reference }` with a
+  read-only command and a paired device can call it, but not an agent or another plugin. An item is `{ kind: 'file', reference }` with a
   [file reference](#file-references), `{ kind: 'page', url }`, or `{ kind: 'terminal' }`.
 - `ctx.workspaceTabs.open({ projectKey, workspaceId, operationId, item })` opens a file or a page unless the
   workspace already shows it, in any split and any browser profile. A match answers `reused`.

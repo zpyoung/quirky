@@ -295,8 +295,11 @@ export const DESKTOP_HOST_METHODS: ReadonlySet<string> = new Set([
   'workspaceTabs.startTerminal'
 ])
 
-/** Only someone who asked for it in the app gets a new note, never a job or another plugin. */
-export const PERSON_HOST_METHODS: ReadonlySet<string> = new Set(['reviewNotes.add'])
+/** Only for someone who asked in the app, there or on a paired device, never for a job or another plugin. */
+export const PERSON_HOST_METHODS: ReadonlySet<string> = new Set([
+  'reviewNotes.add',
+  'workspaceTabs.find'
+])
 
 export function isGenericHostContractMethod(method: string): boolean {
   return (
