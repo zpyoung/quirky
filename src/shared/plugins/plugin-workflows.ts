@@ -11,16 +11,7 @@ import {
   executionSnapshotStateParams,
   executionSnapshotStateResult
 } from './execution-snapshots'
-import {
-  sourceSnapshotCloseParams,
-  sourceSnapshotCloseResult,
-  sourceSnapshotListParams,
-  sourceSnapshotListResult,
-  sourceSnapshotOpenParams,
-  sourceSnapshotOpenResult,
-  sourceSnapshotReadParams,
-  sourceSnapshotReadResult
-} from './source-snapshots'
+import * as sources from './source-snapshots'
 import {
   executionLeaseAcquireParams,
   executionLeaseAcquireResult,
@@ -237,29 +228,29 @@ export const workflowMethods = [
     'sourceSnapshots.open',
     'sourceSnapshots:read',
     false,
-    sourceSnapshotOpenParams,
-    sourceSnapshotOpenResult
+    sources.sourceSnapshotOpenParams,
+    sources.sourceSnapshotOpenResult
   ),
   method(
     'sourceSnapshots.list',
     'sourceSnapshots:read',
     false,
-    sourceSnapshotListParams,
-    sourceSnapshotListResult
+    sources.sourceSnapshotListParams,
+    sources.sourceSnapshotListResult
   ),
   method(
     'sourceSnapshots.read',
     'sourceSnapshots:read',
     false,
-    sourceSnapshotReadParams,
-    sourceSnapshotReadResult
+    sources.sourceSnapshotReadParams,
+    sources.sourceSnapshotReadResult
   ),
   method(
     'sourceSnapshots.close',
     'sourceSnapshots:read',
     false,
-    sourceSnapshotCloseParams,
-    sourceSnapshotCloseResult
+    sources.sourceSnapshotCloseParams,
+    sources.sourceSnapshotCloseResult
   ),
   method(
     'agentUsage.changes',
