@@ -202,11 +202,9 @@ describe('the branch guard', () => {
     }
   )
 
-  it("releases a branch merged without a PR when an older host can't name the default branch", async () => {
+  it('keeps a run held while an older host cannot name the base', async () => {
     const h = workflowHarness({ bind: false })
     savePlainWorkflow(h)
-    const tip = 'b'.repeat(40)
-    let landed = false
     bindHost(h, async (query) => {
       switch (query.kind) {
         case 'default-base':
@@ -214,27 +212,55 @@ describe('the branch guard', () => {
         case 'review':
           return { state: 'none' }
         case 'head':
-          return query.branch === 'topic' ? { state: 'head', head: tip } : { state: 'missing' }
+          return { state: 'head', head: FILED_COMMIT }
         case 'contains':
-          return query.baseRef === 'HEAD' && query.commit === tip
-            ? { state: landed ? 'yes' : 'no' }
-            : { state: 'unknown' }
+          return { state: 'yes' }
       }
     })
-    const issue = await h.fileIssue('Filed on a topic branch', {
+    const issue = await h.fileIssue('Filed on a hotfix branch', {
       priority: 'urgent',
-      actor: agentOnBranch('refs/heads/topic', FILED_COMMIT)
+      actor: agentOnBranch('refs/heads/hotfix', FILED_COMMIT)
+    })
+    await h.settle()
+
+    const run = h.runOf(issue.id)
+    expect(run.state).toBe('held')
+    expect(guard(h, run.id)).toMatchObject({ status: 'unknown', baseRef: null })
+  })
+
+  it('follows a base that changes while the run is held', async () => {
+    const h = workflowHarness({ bind: false })
+    savePlainWorkflow(h)
+    let base = 'refs/remotes/origin/main'
+    bindHost(h, async (query) => {
+      switch (query.kind) {
+        case 'default-base':
+          return { state: 'base', baseRef: base }
+        case 'review':
+          return { state: 'none' }
+        case 'head':
+          return { state: 'head', head: FILED_COMMIT }
+        case 'contains':
+          return { state: 'no' }
+      }
+    })
+    const issue = await h.fileIssue('Filed on develop', {
+      priority: 'urgent',
+      actor: agentOnBranch('refs/heads/develop', FILED_COMMIT)
     })
     await h.settle()
     const run = h.runOf(issue.id)
-    expect(run.state).toBe('held')
-    expect(guard(h, run.id)).toMatchObject({ status: 'open', baseRef: null })
+    expect(guard(h, run.id)).toMatchObject({ status: 'open', baseRef: base })
 
-    landed = true
+    base = 'refs/remotes/upstream/develop'
     await later(h)
 
     expect(h.detail(run.id).state).toBe('done')
-    expect(guard(h, run.id)).toMatchObject({ status: 'merged', reason: 'branch is in the base' })
+    expect(guard(h, run.id)).toMatchObject({
+      status: 'merged',
+      reason: 'filed on the base branch',
+      baseRef: base
+    })
   })
 
   it('marks the guard abandoned when the PR closes or the branch is deleted, and runs against base on request', async () => {

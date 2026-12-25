@@ -26,8 +26,6 @@ import { insertEvent, listHolds, readRun, type RunRow } from './workflow-run-row
 export const GUARD_PROBE_INTERVAL_MS = 5 * 60_000
 const FOLDER_KEY_PREFIX = 'folder:'
 export const FILED_ON_BASE_REASON = 'filed on the base branch'
-/** Stands in for a base the host can't name; hosts resolve it to origin's default branch. */
-export const UNNAMED_BASE_REF = 'HEAD'
 const UNKNOWN_REASON = "can't check the branch right now"
 
 export type GuardStatus = 'unchecked' | 'open' | 'merged' | 'abandoned' | 'unknown'
@@ -44,7 +42,6 @@ export type GuardRow = {
   repoId: string
   branch: string
   headCommit: string | null
-  baseRef: string | null
   identity: ReviewIdentity | null
   status: GuardStatus
   statusReason: string | null
@@ -103,7 +100,6 @@ function guardFromRow(row: SqliteRow): GuardRow {
     repoId: readText(row, 'repo_id'),
     branch: shortBranchName(readText(row, 'branch')),
     headCommit: readTextOrNull(row, 'head_commit'),
-    baseRef: readTextOrNull(row, 'base_ref'),
     identity:
       (provider === 'github' || provider === 'gitlab') && repo !== null && number !== null
         ? { provider, repo, number }
@@ -123,7 +119,7 @@ export function readGuard(db: DatabaseSync, runId: string): GuardRow | null {
 }
 
 function baseBranchName(baseRef: string): string {
-  return baseRef.replace(/^refs\/(heads|remotes\/origin)\//, '').replace(/^origin\//, '')
+  return baseRef.replace(/^refs\/(heads|remotes\/[^/]+)\/|^origin\//, '')
 }
 
 async function probe<T>(run: () => Promise<T>, fallback: (reason: string) => T): Promise<T> {
@@ -208,7 +204,7 @@ export async function evaluateBranch(
   return verdict('open', null, identity, commit)
 }
 
-/** The base a guarded branch must reach: the plan's, else the default branch the host names. */
+/** The base a guarded branch must reach: the plan's, else the one the host starts new work from. */
 export async function guardBaseRef(
   ports: Pick<WorkflowRuntimePorts, 'planning' | 'review'>,
   input: { repoId: string; worktreeId: string | null }
@@ -350,17 +346,16 @@ export async function probeGuards(
     if (!run) {
       continue
     }
-    const baseRef =
-      guard.baseRef ??
-      (await guardBaseRef(ports, {
-        repoId: guard.repoId,
-        worktreeId: filedByWorktree(db, run.issueUid)
-      }))
+    // Asked every time, because the repo's base can change in settings while a run is held.
+    const baseRef = await guardBaseRef(ports, {
+      repoId: guard.repoId,
+      worktreeId: filedByWorktree(db, run.issueUid)
+    })
     const verdict = await evaluateBranch(ports.review, {
       repoId: guard.repoId,
       branch: guard.branch,
       headCommit: guard.headCommit,
-      baseRef: baseRef ?? UNNAMED_BASE_REF,
+      baseRef,
       known: guard.identity
     })
     try {

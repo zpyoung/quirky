@@ -600,8 +600,9 @@ repository belongs to the project before the read and again before delivery.
 Call `ctx.repositoryReviews.inspect({ projectKey, repoId, kind: 'head', branch })`
 for a local branch head. Use `kind: 'contains'` with a full commit ID and `baseRef`
 to check ancestry against the locally available base. Use `kind: 'default-base'`
-for a `baseRef` that names the repository's default branch. Older hosts reject this
-kind, so treat an error as unknown. The worker cannot fetch
+for the full `baseRef` that new worktrees start from: the project's configured base,
+or else the repository's default branch. Older hosts reject this kind, so treat an
+error as unknown. The worker cannot fetch
 refs, supply a path or evaluate arbitrary Git revisions. Missing or inaccessible
 data may yield `unknown`. Remote repositories only support hosted review reads.
 

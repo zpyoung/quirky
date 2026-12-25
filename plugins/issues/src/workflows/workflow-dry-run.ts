@@ -24,8 +24,7 @@ import {
   evaluateBranch,
   FILED_ON_BASE_REASON,
   guardBaseRef,
-  guardTargetFor,
-  UNNAMED_BASE_REF
+  guardTargetFor
 } from './workflow-branch-guard'
 import { liveWorkflows, readWorkflow, workflowNameAt } from './workflow-definitions'
 import {
@@ -277,7 +276,7 @@ async function guardAndHolds(
         repoId: target.repoId,
         branch: target.branch,
         headCommit: target.headCommit,
-        baseRef: baseRef ?? UNNAMED_BASE_REF,
+        baseRef,
         known: null
       })
       if (verdict.status === 'merged') {
