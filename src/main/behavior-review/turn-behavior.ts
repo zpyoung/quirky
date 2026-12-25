@@ -6,12 +6,15 @@ import type {
   BehaviorReviewState,
   BehaviorReviewUnavailable
 } from '../../shared/behavior-review/behavior-review'
+import { sameTurnTrees, turnTreesOf } from '../../shared/behavior-review/turn-behavior-answer'
 import type {
   AgentSessionTurnBehaviorResult,
   TurnTrees
 } from '../../shared/rpc-contract/structured-agent-session-turn-behavior'
 import { readTurnChangesReview, type TurnChangesReview } from '../../shared/turn-changes-review'
+import type { PinnedSourceTree } from '../plugins/pinned-source-trees'
 import type { ProviderReader } from '../plugins/plugin-provider-read'
+import { nestedRepository } from '../plugins/source-workspace-listing'
 import { analyzedWorkspace, type AnalyzerPluginHost } from './analyzed-workspace'
 import type { BehaviorReviews, ReviewRequest } from './behavior-reviews'
 import { pinnedTreesRequest, reviewKey } from './pinned-trees-request'
@@ -28,15 +31,7 @@ export type TurnChangesSource = {
   expired: () => Promise<boolean>
 }
 
-type Placed = { projectKey: string; workspaceId: string; folder: string | null }
-
-export function turnTreesOf({
-  source,
-  fromTree,
-  toTree
-}: AgentJournalTurnChangesItem): TurnTrees | null {
-  return source === 'git-tree' && fromTree && toTree ? { fromTree, toTree } : null
-}
+type Placed = Omit<PinnedSourceTree, 'tree'> & { folder: string | null }
 
 function unavailable(reason: BehaviorReviewUnavailable): BehaviorReviewState {
   return { state: 'unavailable', reason }
@@ -91,7 +86,9 @@ async function placeOf(
   if (folder === null || folder.startsWith('..')) {
     return 'failed'
   }
-  return { projectKey, workspaceId, folder: folder || null }
+  // Git ran in the chat's folder, so its trees are in the closest repository.
+  const repository = await nestedRepository(path, folder)
+  return { projectKey, workspaceId, folder: folder || null, repository }
 }
 
 function requestFor(
@@ -121,10 +118,6 @@ function requestFor(
       folder
     }
   }
-}
-
-function samePair(left: TurnTrees | null, right: TurnTrees | null): boolean {
-  return left?.fromTree === right?.fromTree && left?.toTree === right?.toTree
 }
 
 /** How one turn's changes behave, for the pair of snapshots its card names now. */
@@ -181,7 +174,7 @@ export async function readTurnBehavior(
   }
   const state = await reviews.read(request, reader, {
     // An obsolete card must not make the host index a pair that nobody will look at.
-    start: start && samePair(pair, shown),
+    start: start && sameTurnTrees(pair, shown),
     retry
   })
   return answer(withTurnNotes(state, turnNotes(review, pair !== null)))
