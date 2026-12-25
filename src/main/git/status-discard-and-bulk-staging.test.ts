@@ -195,7 +195,7 @@ describe('bulk git helpers', () => {
     )
     expect(gitExecFileAsyncMock).toHaveBeenNthCalledWith(
       3,
-      ['clean', '-ffdx', '--', ':(literal)src/new-file.ts', ':(literal)scratch'],
+      ['clean', '-fdx', '--', ':(literal)src/new-file.ts', ':(literal)scratch'],
       {
         cwd: '/repo'
       }
@@ -216,7 +216,7 @@ describe('bulk git helpers', () => {
     expect(gitExecFileAsyncMock.mock.calls.map(([args]) => args)).toEqual([
       ['ls-files', '--stage', '-z', '--', ...filePaths.map((filePath) => `:(literal)${filePath}`)],
       ['restore', '--worktree', '--pathspec-from-file=-', '--pathspec-file-nul'],
-      ['clean', '-ffdx', '--', ':(literal)new', ':(literal)new', ':(literal)src/file']
+      ['clean', '-fdx', '--', ':(literal)new', ':(literal)new', ':(literal)src/file']
     ])
     expect(gitExecFileAsyncMock.mock.calls[1][1].stdin).toBe(
       ':(literal)docs\\\0:(literal)[ab].txt\0:(literal)docs///\0:(literal)docs\\\0'

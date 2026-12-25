@@ -1,17 +1,20 @@
 // Takes a chat's grants back on the owner as soon as their source narrows them, such as a bot
-// assignment canceled while its chat is attached; binds otherwise run only on attach and on a
-// stale report, never per turn.
+// assignment canceled while its chat is attached; binds otherwise run only on attach, on opening a
+// closed chat again and on a stale report, never per turn.
 
-import type { MercuryLive } from './mercury-chat-contract'
-import type { MercuryPolicyDocument } from './mercury-execution-policy'
+import type { MercuryBindPlan, MercuryLive } from './mercury-chat-contract'
+import { bindMercuryChatPolicy } from './mercury-chat-policy'
+import type { MercuryPolicyDocument, MercuryPolicyGrant } from './mercury-execution-policy'
 import { MercuryRpcError } from './mercury-native-connection'
 
-/** What a chat lends its fence: what it has bound now, and how to bind its grants as they are. */
+/** What a chat lends its fence: what it has bound now, and what its next bind grants. */
 export type MercuryGrantFenceChat = {
   /** The live connection, session and bound document, or null while the chat isn't bound. */
   bound(): { live: MercuryLive; sessionId: string; policy: MercuryPolicyDocument } | null
-  /** Binds the grants as they are now, at a revision above `floor`. */
-  bindNow(live: MercuryLive, sessionId: string, floor: number): Promise<MercuryPolicyDocument>
+  /** What a bind without a plan grants. */
+  grant(): MercuryPolicyGrant
+  /** Plans a bind of the grants as they are now; null when nothing plans this chat's binds. */
+  plan(live: MercuryLive, sessionId: string): Promise<MercuryBindPlan | null>
   adopt(policy: MercuryPolicyDocument | null): void
   /** Ends the chat's tool-bridge bindings, so a call already at the bridge can't run on them. */
   revokeTools(): Promise<void>
@@ -29,6 +32,7 @@ export class MercuryChatGrantFence {
   private floor = 0
   private queue: Promise<void> = Promise.resolve()
   private revoking: Promise<void> | null = null
+  private boundPlan: MercuryBindPlan | null = null
 
   constructor(private readonly chat: MercuryGrantFenceChat) {}
 
@@ -40,6 +44,16 @@ export class MercuryChatGrantFence {
   /** Binds the grants as they are now, after any bind or revocation already under way. */
   bind(live: MercuryLive, sessionId: string): Promise<MercuryPolicyDocument> {
     return this.serially(() => this.bindCurrent(live, sessionId))
+  }
+
+  /** Binds again a chat still bound on its connection whose last bind no longer stands. */
+  rebindEnded(): Promise<void> {
+    return this.serially(async () => {
+      const bound = this.chat.bound()
+      if (bound !== null && this.boundPlan?.stands?.() === false) {
+        this.chat.adopt(await this.bindCurrent(bound.live, bound.sessionId))
+      }
+    })
   }
 
   /** Takes the bound revision back and binds the current grants; a chat not bound needs nothing. */
@@ -67,7 +81,13 @@ export class MercuryChatGrantFence {
 
   private async bindCurrent(live: MercuryLive, sessionId: string): Promise<MercuryPolicyDocument> {
     const epoch = this.epoch
-    const document = await this.chat.bindNow(live, sessionId, this.floor)
+    const plan = await this.chat.plan(live, sessionId)
+    const grant = this.chat.grant()
+    // a planned grant's revision is fixed by its registered digest and already rises per bind
+    const risen =
+      plan === null && grant.revision <= this.floor ? { ...grant, revision: this.floor + 1 } : grant
+    const document = await bindMercuryChatPolicy(live, risen, sessionId, plan)
+    this.boundPlan = plan
     this.floor = Math.max(this.floor, document.revision)
     if (epoch === this.epoch) {
       this.boundAtEpoch = epoch

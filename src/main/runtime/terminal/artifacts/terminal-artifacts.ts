@@ -185,7 +185,8 @@ export class RuntimeTerminalArtifacts {
     grantId: string,
     absolutePath: string,
     content: string,
-    clientId?: string
+    clientId?: string,
+    requireLosslessUtf8?: boolean
   ): Promise<{ ok: true }> {
     return writeTerminalArtifactFile(
       this.grants,
@@ -193,7 +194,8 @@ export class RuntimeTerminalArtifacts {
       grantId,
       absolutePath,
       content,
-      clientId
+      clientId,
+      requireLosslessUtf8
     )
   }
 }
