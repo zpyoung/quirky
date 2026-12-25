@@ -32,6 +32,7 @@ export function readStoredQueuedMessageRow(row: unknown): QueuedMessageRow | nul
     options_json: string | null
     queued_agent: string | null
     batch_group: string | null
+    options_agent: string | null
   }
   let body: AgentJournalMessageItem
   try {
@@ -72,6 +73,7 @@ export function readStoredQueuedMessageRow(row: unknown): QueuedMessageRow | nul
         ? { epoch: record.queued_epoch, sequence: record.queued_sequence }
         : null,
     ...storedOptions(record.options_json),
+    ...(isStructuredAgentId(record.options_agent) ? { optionsAgent: record.options_agent } : {}),
     ...(isStructuredAgentId(record.queued_agent) ? { agent: record.queued_agent } : {}),
     ...(record.batch_group ? { batchGroup: record.batch_group } : {})
   }

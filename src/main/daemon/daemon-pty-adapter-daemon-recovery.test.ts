@@ -3,7 +3,12 @@ import './mock-descendant-sweep'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { existsSync, rmSync } from 'node:fs'
 import { DaemonClient } from './client'
-import { DaemonProtocolError, SessionNotFoundError } from './daemon-errors'
+import {
+  DAEMON_UNAVAILABLE_RECONNECT_MESSAGE,
+  DaemonProtocolError,
+  DaemonRequestTimeoutError,
+  SessionNotFoundError
+} from './daemon-errors'
 import { DaemonPtyAdapter } from './daemon-pty-adapter'
 import { DaemonServer } from './daemon-server'
 import type { DaemonFileLog } from './daemon-file-log'
@@ -355,10 +360,83 @@ describe('DaemonPtyAdapter (IPtyProvider)', () => {
         await healingAdapter.spawn({ sessionId: 'pane-a', cols: 80, rows: 24 })
         expect(() => healingAdapter.write('pane-a', 'after-recovery')).not.toThrow()
         expect(respawn).toHaveBeenCalledTimes(1)
+        expect(recovered).toEqual(['pane-a', 'pane-b'])
       } finally {
         warn.mockRestore()
         healingAdapter.dispose()
       }
+    })
+
+    describe('daemon wedged with its socket still open (#8689)', () => {
+      // The rejection the client raises once a create and its cancel have both timed out.
+      function wedgeNextCreate(target: DaemonPtyAdapter): void {
+        const client = (target as unknown as { client: DaemonClient }).client
+        const request = client.request.bind(client)
+        let wedged = false
+        vi.spyOn(client, 'request').mockImplementation((type, ...rest) => {
+          if (type === 'createOrAttach' && !wedged) {
+            wedged = true
+            return Promise.reject(
+              new DaemonRequestTimeoutError(DAEMON_UNAVAILABLE_RECONNECT_MESSAGE)
+            )
+          }
+          return request(type, ...rest)
+        })
+      }
+
+      it('signals the other panes once when a new terminal replaces the daemon', async () => {
+        const respawn = vi.fn(async () => {
+          await server.shutdown()
+          rmSync(socketPath, { force: true })
+          restartServerOnRespawn()
+          await server.start()
+        })
+        const healingAdapter = new DaemonPtyAdapter({ socketPath, tokenPath, respawn })
+        const recovered: string[] = []
+        healingAdapter.onWriteUnavailable(({ id }) => recovered.push(id))
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+        try {
+          await healingAdapter.spawn({ sessionId: 'pane-a', cols: 80, rows: 24 })
+          await healingAdapter.spawn({ sessionId: 'pane-b', cols: 80, rows: 24 })
+          wedgeNextCreate(healingAdapter)
+
+          await healingAdapter.spawn({ sessionId: 'pane-new', cols: 80, rows: 24 })
+
+          expect(recovered).toEqual(['pane-a', 'pane-b'])
+          expect(() => healingAdapter.write('pane-new', 'typed')).not.toThrow()
+          expect(() => healingAdapter.write('pane-a', 'stale')).toThrow(PtyWriteUnavailableError)
+          expect(recovered).toEqual(['pane-a', 'pane-b'])
+
+          await healingAdapter.spawn({ sessionId: 'pane-a', cols: 80, rows: 24 })
+          expect(() => healingAdapter.write('pane-a', 'rebound')).not.toThrow()
+          expect(respawn).toHaveBeenCalledTimes(1)
+        } finally {
+          warn.mockRestore()
+          healingAdapter.dispose()
+        }
+      })
+
+      it('does not ask the pane whose own reattach found the wedge to remount', async () => {
+        const respawn = vi.fn(async () => {})
+        const healingAdapter = new DaemonPtyAdapter({ socketPath, tokenPath, respawn })
+        const recovered: string[] = []
+        healingAdapter.onWriteUnavailable(({ id }) => recovered.push(id))
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+        try {
+          await healingAdapter.spawn({ sessionId: 'pane-a', cols: 80, rows: 24 })
+          await healingAdapter.spawn({ sessionId: 'pane-b', cols: 80, rows: 24 })
+          wedgeNextCreate(healingAdapter)
+
+          await healingAdapter.spawn({ sessionId: 'pane-b', cols: 80, rows: 24 })
+
+          expect(recovered).toEqual(['pane-a'])
+          expect(() => healingAdapter.write('pane-b', 'rebound')).not.toThrow()
+          expect(respawn).toHaveBeenCalledTimes(1)
+        } finally {
+          warn.mockRestore()
+          healingAdapter.dispose()
+        }
+      })
     })
 
     it('does not respawn on a dropped connection when no session is active', async () => {

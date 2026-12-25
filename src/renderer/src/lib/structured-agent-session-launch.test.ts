@@ -14,8 +14,6 @@ const mocks = vi.hoisted(() => ({
   retryIntent: vi.fn(),
   restoreIntent: vi.fn(),
   launch: vi.fn(),
-  seedDraft: vi.fn(),
-  clearDraft: vi.fn(),
   rendererTabs: {} as Record<string, unknown[]>,
   listeners: new Set<(state: { unifiedTabsByWorktree: Record<string, unknown[]> }) => void>()
 }))
@@ -66,9 +64,7 @@ vi.mock('@/runtime/runtime-rpc-client', () => ({
 vi.mock('@/store', () => ({
   useAppStore: {
     getState: () => ({
-      unifiedTabsByWorktree: mocks.rendererTabs,
-      seedNativeChatLaunchDraft: mocks.seedDraft,
-      clearNativeChatLaunchDraft: mocks.clearDraft
+      unifiedTabsByWorktree: mocks.rendererTabs
     }),
     subscribe: (
       listener: (state: { unifiedTabsByWorktree: Record<string, unknown[]> }) => void
@@ -104,9 +100,14 @@ import {
 import { resetStructuredAgentSessionSendsForTests } from '@/components/native-chat/structured-agent-session-message-sender'
 import {
   clearNativeChatDraftCacheForTests,
-  readNativeChatDraftCache
+  readNativeChatDraftCache,
+  writeNativeChatDraftCache
 } from '@/components/native-chat/native-chat-draft-cache'
-import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/native-chat-composer-draft-store'
+import {
+  readNativeChatComposerDraft,
+  structuredAgentSessionDraftScopeKey
+} from '@/components/native-chat/native-chat-composer-draft-store'
+import { folderWorkspaceKey } from '../../../shared/workspace-scope'
 import { hasStagedStructuredLaunchPrompt } from './structured-agent-session-launch-prompt'
 import { resetStructuredAgentLaunchPersistenceForTests } from './structured-agent-session-launch-persistence'
 import { resetStructuredAgentLaunchRegistryForTests } from './structured-agent-session-launch-registry'
@@ -205,8 +206,10 @@ describe('startStructuredAgentLaunch', () => {
     })
   })
 
-  it('keeps launch drafts in the composer without staging or sending a turn', async () => {
-    const worktreeId = 'wt-draft'
+  it.each([
+    ['git worktree', 'wt-draft'],
+    ['folder workspace', folderWorkspaceKey('folder-draft')]
+  ])('puts a %s launch draft in the chat composer, unsent', async (_kind, worktreeId) => {
     const intent = launchIntent(worktreeId, 'draft-session')
     mocks.createIntent.mockReturnValueOnce(intent)
     mocks.launch.mockResolvedValue({ sessionId: intent.sessionId, fence: 1 })
@@ -221,18 +224,19 @@ describe('startStructuredAgentLaunch', () => {
     })
     await launch.launchResult
 
-    expect(mocks.seedDraft).toHaveBeenCalledWith({
-      tabId: 'structured-agent-session-draft-session',
-      agent: 'codex',
+    expect(
+      readNativeChatComposerDraft(structuredAgentSessionDraftScopeKey(intent.sessionId))
+    ).toMatchObject({
       text: 'PR #19423 — review this change',
-      createdAt: expect.any(Number)
+      // Removing the workspace finds the draft by this owner.
+      owner: { workspaceId: worktreeId, executionHostId: 'local' }
     })
     expect(hasStagedStructuredLaunchPrompt(intent.sessionId)).toBe(false)
     expect(launch.promptDeliveryResult).toBeUndefined()
     expect(sends()).toHaveLength(0)
   })
 
-  it('seeds a draft longer than the terminal mirror cap under the projected tab id', async () => {
+  it('seeds a draft longer than the terminal mirror cap', async () => {
     const worktreeId = 'wt-long-draft'
     const intent = launchIntent(worktreeId, 'long-draft-session')
     mocks.createIntent.mockReturnValueOnce(intent)
@@ -249,12 +253,7 @@ describe('startStructuredAgentLaunch', () => {
     })
     await launch.launchResult
 
-    expect(mocks.seedDraft).toHaveBeenCalledWith({
-      tabId: 'structured-agent-session-long-draft-session',
-      agent: 'codex',
-      text: sixtyLineDraft,
-      createdAt: expect.any(Number)
-    })
+    expect(composerDraft(intent.sessionId)).toBe(sixtyLineDraft)
     expect(hasStagedStructuredLaunchPrompt(intent.sessionId)).toBe(false)
   })
 
@@ -274,8 +273,7 @@ describe('startStructuredAgentLaunch', () => {
     )
     await flushLaunchSettlement()
 
-    expect(mocks.seedDraft).toHaveBeenCalledOnce()
-    expect(mocks.clearDraft).not.toHaveBeenCalled()
+    expect(composerDraft(intent.sessionId)).toBe('review this')
     expect(getStructuredAgentSessionLaunchLifecycle(worktreeId, intent.sessionId)).toBe('failed')
   })
 
@@ -295,12 +293,14 @@ describe('startStructuredAgentLaunch', () => {
     await expect(launch.launchResult).rejects.toThrow()
     await flushLaunchSettlement()
 
-    expect(mocks.seedDraft).toHaveBeenCalledOnce()
-    expect(mocks.clearDraft).not.toHaveBeenCalled()
+    expect(composerDraft(intent.sessionId)).toBe('review this')
     expect(getStructuredAgentSessionLaunchLifecycle(worktreeId, intent.sessionId)).toBe('failed')
   })
 
-  it('clears the draft seed when the launch is cancelled', async () => {
+  it.each([
+    ['clears an untouched draft seed', null, ''],
+    ['keeps a draft seed the user edited', 'review this, tests first', 'review this, tests first']
+  ])('%s when the launch is cancelled', async (_label, edited, kept) => {
     const worktreeId = 'wt-draft-cancelled'
     const intent = launchIntent(worktreeId, 'cancelled-draft-session')
     let resolveRefresh!: (snapshots: RuntimeMobileSessionTabsResult[]) => void
@@ -316,13 +316,15 @@ describe('startStructuredAgentLaunch', () => {
       promptDelivery: 'draft'
     })
     await vi.waitFor(() => expect(refreshLocalStructuredSessionTabs).toHaveBeenCalledOnce())
+    expect(composerDraft(intent.sessionId)).toBe('review this')
+    if (edited) {
+      writeNativeChatDraftCache(structuredAgentSessionDraftScopeKey(intent.sessionId), edited)
+    }
     expect(cancelStructuredAgentLaunch(worktreeId, intent.sessionId)).toBe(true)
     resolveRefresh([])
     await flushLaunchSettlement()
 
-    expect(mocks.clearDraft).toHaveBeenCalledWith(
-      'structured-agent-session-cancelled-draft-session'
-    )
+    expect(composerDraft(intent.sessionId)).toBe(kept)
   })
 
   it('opens the chat without an informational progress toast', async () => {
@@ -891,12 +893,7 @@ describe('startStructuredAgentLaunch', () => {
     expect(sends().map((call) => call[2])).toEqual([
       expect.objectContaining({ envelope: expect.objectContaining({ sessionId: sent.sessionId }) })
     ])
-    expect(mocks.seedDraft).toHaveBeenCalledOnce()
-    expect(mocks.seedDraft).toHaveBeenCalledWith(
-      expect.objectContaining({
-        tabId: 'structured-agent-session-coalesced-delivery-session',
-        text: 'PR #1 context'
-      })
-    )
+    expect(composerDraft(drafted.sessionId)).toBe('PR #1 context')
+    expect(composerDraft(sent.sessionId)).toBe('')
   })
 })

@@ -58,6 +58,11 @@ const LIVE_TERMINAL_CODES = new Set([
   'quirkyd_recovery_orphans_live_terminals',
   'quirkyd_stop_still_running'
 ])
+const WORKING_CHAT_CODES = new Set([
+  'quirkyd_update_chats_working',
+  'quirkyd_rollback_chats_working',
+  'quirkyd_decommission_chats_working'
+])
 const UNVERIFIABLE_CODES = new Set([
   'quirkyd_initial_runtime_unverifiable',
   'quirkyd_update_terminal_census_unavailable',
@@ -113,6 +118,13 @@ export function managedServerOutcomeLabel(result: {
     return translate(
       'auto.components.settings.managedServers.outcome.preflightFailed',
       'Not done: the new Quirky server failed its startup check on this host, so Quirky left the host as it was.'
+    )
+  }
+  // Before the live verdict, which reads as terminals.
+  if (WORKING_CHAT_CODES.has(code)) {
+    return translate(
+      'auto.components.settings.managedServers.outcome.chatsWorking',
+      'Not done: chats on this server are still working, and this would cut them off. Let them finish or stop them, then try again.'
     )
   }
   if (result.verdict === 'live' || LIVE_TERMINAL_CODES.has(code)) {
