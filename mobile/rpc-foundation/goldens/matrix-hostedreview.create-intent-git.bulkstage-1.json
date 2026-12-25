@@ -133,32 +133,6 @@
         "startedAt": 0
       }
     },
-    "10f528114aef": {
-      "name": "git.generateCommitMessage#1",
-      "ordinal": 9,
-      "args": [
-        {
-          "name": "method",
-          "value": "git.generateCommitMessage"
-        },
-        {
-          "name": "params",
-          "value": {
-            "worktree": "id:repo42::/p"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "pending",
-        "startedAt": 0
-      }
-    },
     "1858779f58e9": {
       "name": "git.status#1",
       "ordinal": 1,
@@ -225,7 +199,7 @@
       "ordinal": 15,
       "json": "{\"id\":\"frame-6\",\"deviceToken\":\"recording-device\",\"method\":\"git.status\",\"params\":{\"worktree\":\"id:repo42::/p\"}}"
     },
-    "22cb4850c7e9": {
+    "276ef9faba18": {
       "name": "git.generateCommitMessage#1",
       "ordinal": 9,
       "args": [
@@ -242,22 +216,13 @@
         {
           "name": "options",
           "value": {
-            "$rpc": "absent"
+            "timeoutMs": 75000
           }
         }
       ],
       "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-4",
-          "ok": true,
-          "result": {
-            "message": "feat: recorded",
-            "success": true
-          }
-        }
+        "status": "pending",
+        "startedAt": 0
       }
     },
     "287d2ce39488": {
@@ -397,6 +362,41 @@
         "url": "https://review.test/5",
         "warning": {
           "$rpc": "undefined"
+        }
+      }
+    },
+    "493e7df2a339": {
+      "name": "git.generateCommitMessage#1",
+      "ordinal": 9,
+      "args": [
+        {
+          "name": "method",
+          "value": "git.generateCommitMessage"
+        },
+        {
+          "name": "params",
+          "value": {
+            "worktree": "id:repo42::/p"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "timeoutMs": 75000
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-4",
+          "ok": true,
+          "result": {
+            "message": "feat: recorded",
+            "success": true
+          }
         }
       }
     },
@@ -1366,7 +1366,7 @@
       {
         "id": "sc-create-intent-stage-commit-push-create.normal:generate-message-pending",
         "observation": {
-          "sender": ["1858779f58e9", "81faa0ecff79", "d921a388f59f", "10f528114aef"],
+          "sender": ["1858779f58e9", "81faa0ecff79", "d921a388f59f", "276ef9faba18"],
           "payloads": ["ddee63fd3bf5", "e20a71f63f51", "9df18368de2c", "49a4ef454656"],
           "settlements": {
             "run": "9270aeb7d9c6"
@@ -1382,7 +1382,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "0f6982ada2e6"
           ],
           "payloads": [
@@ -1406,7 +1406,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "0e4c5b9b4b61",
             "7b98416e2b81",
             "42e0a785c289"
@@ -1434,7 +1434,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "0e4c5b9b4b61",
             "7b98416e2b81",
             "0347742c8f12",
@@ -1464,7 +1464,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "0e4c5b9b4b61",
             "7b98416e2b81",
             "0347742c8f12",
@@ -1506,7 +1506,7 @@
             "1858779f58e9",
             "81faa0ecff79",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "0e4c5b9b4b61",
             "7b98416e2b81",
             "0347742c8f12",
@@ -1546,7 +1546,7 @@
       {
         "id": "sc-create-intent-stage-commit-push-create.result-absent:generate-message-pending",
         "observation": {
-          "sender": ["1858779f58e9", "ea96738de3dd", "d921a388f59f", "10f528114aef"],
+          "sender": ["1858779f58e9", "ea96738de3dd", "d921a388f59f", "276ef9faba18"],
           "payloads": ["ddee63fd3bf5", "e20a71f63f51", "9df18368de2c", "49a4ef454656"],
           "settlements": {
             "run": "9270aeb7d9c6"
@@ -1562,7 +1562,7 @@
             "1858779f58e9",
             "ea96738de3dd",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "0f6982ada2e6"
           ],
           "payloads": [
@@ -1586,7 +1586,7 @@
             "1858779f58e9",
             "ea96738de3dd",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "0e4c5b9b4b61",
             "7b98416e2b81",
             "42e0a785c289"
@@ -1614,7 +1614,7 @@
             "1858779f58e9",
             "ea96738de3dd",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "0e4c5b9b4b61",
             "7b98416e2b81",
             "0347742c8f12",
@@ -1644,7 +1644,7 @@
             "1858779f58e9",
             "ea96738de3dd",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "0e4c5b9b4b61",
             "7b98416e2b81",
             "0347742c8f12",
@@ -1686,7 +1686,7 @@
             "1858779f58e9",
             "ea96738de3dd",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "0e4c5b9b4b61",
             "7b98416e2b81",
             "0347742c8f12",
@@ -1726,7 +1726,7 @@
       {
         "id": "sc-create-intent-stage-commit-push-create.result-null:generate-message-pending",
         "observation": {
-          "sender": ["1858779f58e9", "e0f9e0ca3b8c", "d921a388f59f", "10f528114aef"],
+          "sender": ["1858779f58e9", "e0f9e0ca3b8c", "d921a388f59f", "276ef9faba18"],
           "payloads": ["ddee63fd3bf5", "e20a71f63f51", "9df18368de2c", "49a4ef454656"],
           "settlements": {
             "run": "9270aeb7d9c6"
@@ -1742,7 +1742,7 @@
             "1858779f58e9",
             "e0f9e0ca3b8c",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "0f6982ada2e6"
           ],
           "payloads": [
@@ -1766,7 +1766,7 @@
             "1858779f58e9",
             "e0f9e0ca3b8c",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "0e4c5b9b4b61",
             "7b98416e2b81",
             "42e0a785c289"
@@ -1794,7 +1794,7 @@
             "1858779f58e9",
             "e0f9e0ca3b8c",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "0e4c5b9b4b61",
             "7b98416e2b81",
             "0347742c8f12",
@@ -1824,7 +1824,7 @@
             "1858779f58e9",
             "e0f9e0ca3b8c",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "0e4c5b9b4b61",
             "7b98416e2b81",
             "0347742c8f12",
@@ -1866,7 +1866,7 @@
             "1858779f58e9",
             "e0f9e0ca3b8c",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "0e4c5b9b4b61",
             "7b98416e2b81",
             "0347742c8f12",
@@ -1906,7 +1906,7 @@
       {
         "id": "sc-create-intent-stage-commit-push-create.inner-ok-missing:generate-message-pending",
         "observation": {
-          "sender": ["1858779f58e9", "d6e53bbca2a1", "d921a388f59f", "10f528114aef"],
+          "sender": ["1858779f58e9", "d6e53bbca2a1", "d921a388f59f", "276ef9faba18"],
           "payloads": ["ddee63fd3bf5", "e20a71f63f51", "9df18368de2c", "49a4ef454656"],
           "settlements": {
             "run": "9270aeb7d9c6"
@@ -1922,7 +1922,7 @@
             "1858779f58e9",
             "d6e53bbca2a1",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "0f6982ada2e6"
           ],
           "payloads": [
@@ -1946,7 +1946,7 @@
             "1858779f58e9",
             "d6e53bbca2a1",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "0e4c5b9b4b61",
             "7b98416e2b81",
             "42e0a785c289"
@@ -1974,7 +1974,7 @@
             "1858779f58e9",
             "d6e53bbca2a1",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "0e4c5b9b4b61",
             "7b98416e2b81",
             "0347742c8f12",
@@ -2004,7 +2004,7 @@
             "1858779f58e9",
             "d6e53bbca2a1",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "0e4c5b9b4b61",
             "7b98416e2b81",
             "0347742c8f12",
@@ -2046,7 +2046,7 @@
             "1858779f58e9",
             "d6e53bbca2a1",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "0e4c5b9b4b61",
             "7b98416e2b81",
             "0347742c8f12",
@@ -2086,7 +2086,7 @@
       {
         "id": "sc-create-intent-stage-commit-push-create.inner-false-string-error:generate-message-pending",
         "observation": {
-          "sender": ["1858779f58e9", "5fbbfb4b027a", "d921a388f59f", "10f528114aef"],
+          "sender": ["1858779f58e9", "5fbbfb4b027a", "d921a388f59f", "276ef9faba18"],
           "payloads": ["ddee63fd3bf5", "e20a71f63f51", "9df18368de2c", "49a4ef454656"],
           "settlements": {
             "run": "9270aeb7d9c6"
@@ -2102,7 +2102,7 @@
             "1858779f58e9",
             "5fbbfb4b027a",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "0f6982ada2e6"
           ],
           "payloads": [
@@ -2126,7 +2126,7 @@
             "1858779f58e9",
             "5fbbfb4b027a",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "0e4c5b9b4b61",
             "7b98416e2b81",
             "42e0a785c289"
@@ -2154,7 +2154,7 @@
             "1858779f58e9",
             "5fbbfb4b027a",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "0e4c5b9b4b61",
             "7b98416e2b81",
             "0347742c8f12",
@@ -2184,7 +2184,7 @@
             "1858779f58e9",
             "5fbbfb4b027a",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "0e4c5b9b4b61",
             "7b98416e2b81",
             "0347742c8f12",
@@ -2226,7 +2226,7 @@
             "1858779f58e9",
             "5fbbfb4b027a",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "0e4c5b9b4b61",
             "7b98416e2b81",
             "0347742c8f12",
@@ -2266,7 +2266,7 @@
       {
         "id": "sc-create-intent-stage-commit-push-create.inner-false-object-error:generate-message-pending",
         "observation": {
-          "sender": ["1858779f58e9", "3d2c64102f04", "d921a388f59f", "10f528114aef"],
+          "sender": ["1858779f58e9", "3d2c64102f04", "d921a388f59f", "276ef9faba18"],
           "payloads": ["ddee63fd3bf5", "e20a71f63f51", "9df18368de2c", "49a4ef454656"],
           "settlements": {
             "run": "9270aeb7d9c6"
@@ -2282,7 +2282,7 @@
             "1858779f58e9",
             "3d2c64102f04",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "0f6982ada2e6"
           ],
           "payloads": [
@@ -2306,7 +2306,7 @@
             "1858779f58e9",
             "3d2c64102f04",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "0e4c5b9b4b61",
             "7b98416e2b81",
             "42e0a785c289"
@@ -2334,7 +2334,7 @@
             "1858779f58e9",
             "3d2c64102f04",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "0e4c5b9b4b61",
             "7b98416e2b81",
             "0347742c8f12",
@@ -2364,7 +2364,7 @@
             "1858779f58e9",
             "3d2c64102f04",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "0e4c5b9b4b61",
             "7b98416e2b81",
             "0347742c8f12",
@@ -2406,7 +2406,7 @@
             "1858779f58e9",
             "3d2c64102f04",
             "d921a388f59f",
-            "22cb4850c7e9",
+            "493e7df2a339",
             "0e4c5b9b4b61",
             "7b98416e2b81",
             "0347742c8f12",
