@@ -8,6 +8,8 @@ import { LoaderCircle } from 'lucide-react'
 import { createRichMarkdownExtensions } from '@/components/editor/rich-markdown-extensions'
 import { setRichMarkdownImageResolverContext } from '@/components/editor/rich-markdown-image-context'
 import { encodeRawMarkdownHtmlForRichEditor } from '@/components/editor/raw-markdown-html'
+import { serializeRichMarkdownForReconcile } from '@/components/editor/rich-markdown-reconcile-serializer'
+import { commitRichMarkdownSerialization } from '@/components/editor/rich-markdown-serialization-commit'
 import {
   createRichMarkdownEditorCodec,
   type RichMarkdownEditorCodec
@@ -46,6 +48,10 @@ function createLinearIssueMarkdownExtensions(codec: RichMarkdownEditorCodec) {
   ]
 }
 
+function serializeLikeDescriptionEditor(markdown: string): string | null {
+  return serializeRichMarkdownForReconcile(markdown, { normalizeLoadedDocument: null })
+}
+
 export function LinearIssueMarkdownDescriptionEditor({
   value,
   imageUrls,
@@ -58,7 +64,8 @@ export function LinearIssueMarkdownDescriptionEditor({
   const { i18n } = useTranslation()
   const language = i18n.resolvedLanguage ?? i18n.language
   const lastEditorMarkdownRef = useRef(value)
-  const loadedRef = useRef({ value, markdown: value })
+  const originalSourceRef = useRef(value)
+  const baseCanonicalRef = useRef(value)
   const editorScrollRef = useRef<HTMLDivElement | null>(null)
   const editorRef = useRef<Editor | null>(null)
   const richMarkdownSpellcheckEnabled = useAppStore(
@@ -80,8 +87,22 @@ export function LinearIssueMarkdownDescriptionEditor({
   // Why: the editor rewrites Markdown in its own style, so text it loaded must be reported as it was stored.
   const toStoredMarkdown = (source: Editor): string => {
     const markdown = source.getMarkdown()
-    const loaded = loadedRef.current
-    return markdown.trimEnd() === loaded.markdown.trimEnd() ? loaded.value : markdown
+    return markdown.trimEnd() === baseCanonicalRef.current.trimEnd()
+      ? originalSourceRef.current
+      : markdown
+  }
+
+  // Why: the round-trip proof is too slow for every keystroke, so edits are carried into the stored text on save.
+  const commitStoredMarkdown = (source: Editor): string => {
+    const stored = toStoredMarkdown(source)
+    if (stored === originalSourceRef.current) {
+      return stored
+    }
+    return commitRichMarkdownSerialization(
+      source,
+      { originalSourceRef, baseCanonicalRef, lastCommittedMarkdownRef: lastEditorMarkdownRef },
+      serializeLikeDescriptionEditor
+    ).markdown
   }
 
   const editor = useEditor(
@@ -111,7 +132,7 @@ export function LinearIssueMarkdownDescriptionEditor({
       },
       onBlur: ({ editor: nextEditor }) => {
         window.api.ui.setMarkdownEditorFocused(false)
-        const nextValue = toStoredMarkdown(nextEditor)
+        const nextValue = commitStoredMarkdown(nextEditor)
         lastEditorMarkdownRef.current = nextValue
         onChange(nextValue)
         onSave(nextValue)
@@ -135,7 +156,8 @@ export function LinearIssueMarkdownDescriptionEditor({
   useEffect(() => {
     editorRef.current = editor
     if (editor) {
-      loadedRef.current = { value: lastEditorMarkdownRef.current, markdown: editor.getMarkdown() }
+      originalSourceRef.current = lastEditorMarkdownRef.current
+      baseCanonicalRef.current = editor.getMarkdown()
     }
   }, [editor])
 
@@ -151,7 +173,8 @@ export function LinearIssueMarkdownDescriptionEditor({
     const currentMarkdown = editor.getMarkdown()
     if (currentMarkdown === value) {
       lastEditorMarkdownRef.current = value
-      loadedRef.current = { value, markdown: value }
+      originalSourceRef.current = value
+      baseCanonicalRef.current = value
       return
     }
 
@@ -162,7 +185,8 @@ export function LinearIssueMarkdownDescriptionEditor({
       emitUpdate: false
     })
     lastEditorMarkdownRef.current = value
-    loadedRef.current = { value, markdown: editor.getMarkdown() }
+    originalSourceRef.current = value
+    baseCanonicalRef.current = editor.getMarkdown()
   }, [codec, editor, value])
 
   return (
