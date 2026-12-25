@@ -40,6 +40,45 @@ export type ApprovedRequirement = {
   }
 }
 
+export type RequirementVerdict = {
+  id: string
+  /** The approved wording this verdict is about. */
+  digest: string
+  required: boolean
+  /** Whether a task of the active plan covers it, which never shows that the task did it. Null without a plan. */
+  planned: 'planned' | 'outdated' | 'uncovered' | null
+  /** What an independent review shows about the files as they were at `asOfMs`. */
+  verdict: 'met' | 'partial' | 'missing' | 'unverified'
+  /** What the review behind `evidenceId` said, kept after it stops counting. */
+  recorded: 'met' | 'partial' | 'missing' | 'unverified' | null
+  /** The files changed during that review, so it covers no version of them. */
+  late: boolean
+  applicability: 'applies' | 'stale' | 'unavailable' | 'not-certifying'
+  /** The verifier's codes for why, such as `input_changed`. There can be new ones. */
+  reasons: string[]
+  /** The files that count for it, as they were at `asOfMs`. Null when nobody read them. */
+  inputDigest: string | null
+  /** Names the review. Heimdall shows what it was based on. */
+  evidenceId: string | null
+  tested: {
+    inputDigest: string | null
+    testDigest: string | null
+    /** The gates and the reviewer's instructions. */
+    verifierDigest: string | null
+    environment: string | null
+    observedAtMs: number
+  } | null
+}
+
+export type EarlierRequirementReview = {
+  evidenceId: string
+  recorded: 'met' | 'partial' | 'missing' | 'unverified'
+  late: boolean
+  /** False when it was about an earlier wording. */
+  aboutCurrentText: boolean
+  observedAtMs: number
+}
+
 /** Heimdall isn't running on this host. That never means there are no objectives. */
 export type RequirementsUnavailable = { state: 'unavailable' }
 
@@ -67,6 +106,31 @@ export type ApprovedRequirementsContext = {
         current: boolean
         requirements: ApprovedRequirement[]
         cursor: string | null
+      })
+    | RequirementsUnavailable
+  >
+  /**
+   * What Heimdall's own verifier says about the workspace now. Needs `approvedRequirements.verdicts@1`.
+   * It hashes the workspace, so an answer can take 12 seconds.
+   */
+  verdicts(input: {
+    projectKey: string
+    objectiveId: string
+    /** Only this one, with its earlier reviews. */
+    requirementId?: string
+  }): Promise<
+    | (ObjectiveRequirementsStatus & {
+        state: 'ok'
+        objectiveId: string
+        /** The workspace the verdicts are about. Null when its worktree was removed. */
+        workspaceId: string | null
+        /** When reading the files began. */
+        asOfMs: number
+        /** `not_needed`: no review was ever recorded. After `timed_out` or `failed` nobody knows what applies. */
+        workspaceRead: 'yes' | 'not_needed' | 'timed_out' | 'failed'
+        requirements: RequirementVerdict[]
+        /** At most 10, newest first. Only with a `requirementId`. */
+        history?: { entries: EarlierRequirementReview[]; earlierOmitted: number }
       })
     | RequirementsUnavailable
   >

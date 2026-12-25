@@ -309,6 +309,10 @@ export function sourceHost(files: Record<string, string>, options: SourceHostOpt
         async read(input) {
           requireAccess(input.projectKey)
           return approvedRequirements?.read(input) ?? { state: 'unavailable' }
+        },
+        async verdicts(input) {
+          requireAccess(input.projectKey)
+          return approvedRequirements?.verdicts(input) ?? { state: 'unavailable' }
         }
       },
       ownerApprovals: ownerApprovals ?? { submit: unused, withdraw: unused, changes: unused },

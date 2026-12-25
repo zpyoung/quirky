@@ -72,6 +72,41 @@ export function approvedUndoTurn() {
         throw new Error('revision_not_found')
       }
       return { ...found, sourceChanged: false, current: found.revision === state.revision }
+    },
+    /** No independent review has looked at this objective yet. */
+    async verdicts({ objectiveId, requirementId }) {
+      if (!state.running) {
+        return { state: 'unavailable' }
+      }
+      if (!state.listed || objectiveId !== UNDO_OBJECTIVE) {
+        throw new Error('scope_denied')
+      }
+      const requirements = state.status === 'approved' ? approved()!.requirements : []
+      return {
+        state: 'ok',
+        objectiveId,
+        workspaceId: null,
+        ...status(),
+        asOfMs: 0,
+        workspaceRead: 'not_needed',
+        requirements: requirements
+          .filter(({ id }) => requirementId === undefined || id === requirementId)
+          .map(({ id, digest: wording, required }) => ({
+            id,
+            digest: wording,
+            required,
+            planned: null,
+            verdict: 'unverified',
+            recorded: null,
+            late: false,
+            applicability: 'unavailable',
+            reasons: ['missing_result'],
+            inputDigest: null,
+            evidenceId: null,
+            tested: null
+          })),
+        ...(requirementId === undefined ? {} : { history: { entries: [], earlierOmitted: 0 } })
+      }
     }
   }
 
