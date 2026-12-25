@@ -296,6 +296,8 @@ export function startLoops(
       },
       ledger,
       attempts,
+      agents: agentServices.agents,
+      agentServices,
       meterFor
     },
     notify: (loop, event, detail) => {
