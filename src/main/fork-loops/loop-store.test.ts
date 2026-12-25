@@ -561,6 +561,11 @@ describe('adaptive objectives', () => {
       )
       expect(readByOlderBuilds).toContain(objective.kind)
       expect(readByOlderBuilds).not.toMatch(/criteria|comparison|tradeoffs/)
+      const readByRubricBuilds = database
+        .connection()
+        .prepare('SELECT full_adaptive_json FROM objective_revisions')
+        .all()
+      expect(JSON.stringify(readByRubricBuilds)).not.toContain('tradeoffs')
     }
   )
 
