@@ -9,7 +9,7 @@ import {
   getUtf8ByteLengthForCodePoint,
   readUtf8CodePointAt
 } from '../../../../shared/utf8-byte-limits'
-import { detectDominantEol, restoreEol, toLf } from './markdown-line-endings'
+import { detectDominantEol, restoreEol, toLf } from '../../../../shared/markdown-line-endings'
 
 // Why: cap document size in UTF-16 code units (`.length`) since re-parse cost scales with length — the per-commit throwaway TipTap safety re-parse (~50-67ms here) must stay under the 300ms serialize debounce so it can't stall the main thread on slow/SSH hosts.
 const RECONCILE_SIZE_CAP_CODE_UNITS = 50_000

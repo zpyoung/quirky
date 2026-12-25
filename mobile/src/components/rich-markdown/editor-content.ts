@@ -1,16 +1,12 @@
-import { blockMarkdown } from './html-block-markdown'
-import { markdownToHtml } from './markdown-to-html'
+import { recordMarkdownSource, surfaceMarkdown } from './markdown-source-blocks'
+import { markdownToHtml, type MarkdownLineSpan } from './markdown-to-html'
 import { post } from './host-bridge'
 import { editorElement } from './editor-surface'
 import type { RichMarkdownEditorScope } from './document-scope'
 
-/** What the surface holds right now, as markdown: every block, blank ones dropped. */
+/** What the surface holds right now, as markdown: every block, blank ones dropped, untouched ones as loaded. */
 export function currentMarkdown(scope: RichMarkdownEditorScope): string {
-  return Array.from(editorElement(scope).childNodes)
-    .map((node) => blockMarkdown(node))
-    .filter((block) => block.trim().length > 0)
-    .join('\n\n')
-    .trimEnd()
+  return surfaceMarkdown(editorElement(scope), scope.source)
 }
 
 /** A checkbox the user could move under a read-only document would record nothing, so it cannot. */
@@ -35,12 +31,7 @@ export function emitChange(scope: RichMarkdownEditorScope) {
   }
   scope.clearTimer(scope.inputTimer)
   const pendingGeneration = scope.documentGeneration
-  const finalNewline = scope.lastMarkdown.endsWith('\r\n')
-    ? '\r\n'
-    : scope.lastMarkdown.endsWith('\n')
-      ? '\n'
-      : ''
-  scope.lastMarkdown = currentMarkdown(scope) + finalNewline
+  scope.lastMarkdown = currentMarkdown(scope)
   post(scope, { type: 'change', markdown: scope.lastMarkdown, generation: pendingGeneration })
 }
 
@@ -52,8 +43,11 @@ export function setMarkdown(scope: RichMarkdownEditorScope, markdown: string, ge
   scope.savedSelectionRange = null
   scope.selectionDroppedOnBlur = false
   scope.lastMarkdown = String(markdown || '')
-  editorElement(scope).innerHTML = markdownToHtml(scope, scope.lastMarkdown)
+  const editor = editorElement(scope)
+  const spans: MarkdownLineSpan[] = []
+  editor.innerHTML = markdownToHtml(scope, scope.lastMarkdown, false, spans)
   syncTaskCheckboxesDisabled(scope)
+  scope.source = recordMarkdownSource(editor, scope.lastMarkdown, spans)
   scope.suppressInput = false
 }
 

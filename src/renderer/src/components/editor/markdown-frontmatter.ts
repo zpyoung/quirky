@@ -4,7 +4,7 @@ import {
   restoreEol,
   toLf,
   type MarkdownLineEnding
-} from './markdown-line-endings'
+} from '../../../../shared/markdown-line-endings'
 
 const FRONTMATTER_RE = /^\uFEFF?(---|\+\+\+)\r?\n(?:[\s\S]*?\r?\n)?\1(?:\r?\n|$)/
 // Parsers must accept the same --- (YAML) and +++ (TOML) blocks as FRONTMATTER_RE.
