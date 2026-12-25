@@ -42,6 +42,14 @@ async function runPiExtension(file, { sessionFile, messages, setStatus }) {
   }
   return {
     emit,
+    /** The messages of one model request, as the extension leaves them. */
+    async messagesFor(sent) {
+      let current = sent
+      for (const listener of listeners.get('context') ?? []) {
+        current = (await listener({ messages: current }, context))?.messages ?? current
+      }
+      return current
+    },
     has: (name) => active.has(name),
     call: (name, toolCallId, args) =>
       tools.get(name).execute(toolCallId, args, undefined, undefined, context)
