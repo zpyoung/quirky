@@ -1,14 +1,13 @@
-import type { ExecutionSnapshotStateResult } from '@quirky/plugin-sdk'
 import type { ScopeEvent, ScopeMember } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import {
   assessAcceptedProof,
   cardInputs,
   changedProofBinding,
+  machineProof,
   markMovedApprovals,
   movedMembers,
   observedHeads,
-  recordedHead,
   requiredProofStages,
   type MemberObservations
 } from '../gates/accepted-proof'
@@ -58,37 +57,27 @@ export async function observeAnsweredInputs(
   }
 }
 
-function unconfirmedReason(state: ExecutionSnapshotStateResult) {
-  if (state.state === 'folder') {
-    return 'folder_manifest_unknown'
-  }
-  if (state.state === 'unavailable') {
-    return state.reason
-  }
-  return state.dirty === false && state.headOid ? null : 'dirty_content_unknown'
-}
-
 /** Proof this answer passes on another commit, or without a clean read, is no longer confirmed. */
 function withdrawUnconfirmed(
   run: PipelineRunRecord,
   stage: PipelineStage,
-  { reads }: AnsweredInputs,
+  { members, reads }: AnsweredInputs,
   nowIso: string
 ): void {
-  const heads = observedHeads(reads)
-  for (const { id } of [stage, ...requiredProofStages(run, stage)]) {
-    const entries = run.stages[id]!.applicability ?? {}
+  for (const accepted of [stage, ...requiredProofStages(run, stage)]) {
+    const entries = run.stages[accepted.id]!.applicability ?? {}
     for (const [memberKey, entry] of Object.entries(entries)) {
-      const state = reads.get(memberKey)
-      const reason = state ? unconfirmedReason(state) : 'git_unreadable'
       if (entry.applicability !== 'applies') {
         continue
       }
-      const checked = recordedHead(run.stages[id]!.gateResults, memberKey)
-      if (checked && heads[memberKey] && heads[memberKey] !== checked) {
-        entries[memberKey] = { applicability: 'stale', reasons: ['input_changed'], at: nowIso }
-      } else if (reason) {
-        entries[memberKey] = { applicability: 'unavailable', reasons: [reason], at: nowIso }
+      const member = members.find((m) => m.memberKey === memberKey)
+      const state = reads.get(memberKey)
+      const { applicability, reasons } =
+        member && state
+          ? machineProof(run, accepted, member, state)
+          : { applicability: 'unavailable' as const, reasons: ['git_unreadable'] }
+      if (applicability !== 'applies') {
+        entries[memberKey] = { applicability, reasons, at: nowIso }
       }
     }
   }
