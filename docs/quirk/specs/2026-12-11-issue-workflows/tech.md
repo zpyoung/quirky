@@ -762,7 +762,7 @@ A start-work step passes four gates in order. Each gate is one transaction, so a
    - With room, the same transaction runs the re-check (gate 3), takes the issue work reservation for a claiming run's first start-work step, writes the launch intent and moves the step to `launching`. Two steps cannot take one slot, and a manual start cannot slip in between.
    - Without room, the step goes to `queued` with `queued_at`. "1st in line" is the step's rank by `queued_at` among queued steps of its workflow.
    - The global pause adds a `paused` hold to the run here; the step stays `queued` ([SC-25](./logic.md#starting-work)).
-3. **Re-check.** Only when this is the run's first start-work step: the issue must not be closed and `matchesTrigger` must still hold. A manual run checks only that the issue is not closed. On failure the run ends `dropped` with the reason ("the issue was canceled while queued") ([SC-22](./logic.md#starting-work), [SC-23](./logic.md#starting-work)). It runs when the step leaves the queue, not when it enters.
+3. **Re-check.** Only when this is the run's first start-work step: the issue must not be closed and `matchesTrigger` must still hold, apart from criteria that the run's own completed issue actions changed and nobody has changed since. A manual run checks only that the issue is not closed. On failure the run ends `dropped` with the reason ("the issue was canceled while queued") ([SC-22](./logic.md#starting-work), [SC-23](./logic.md#starting-work)). It runs when the step leaves the queue, not when it enters.
 4. **Launch.** See the next section.
 
 The queue drains whenever a step leaves the slot-holding states, and on every tick. It takes queued steps in `queued_at` order and launches each one that fits both caps.

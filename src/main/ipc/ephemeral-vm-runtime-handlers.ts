@@ -98,7 +98,7 @@ export function registerEphemeralVmRuntimeHandlers(store: Store): void {
         }
         result = await cleanupEphemeralVmRuntime({
           userDataPath,
-          repoPath: resolved.repo.repo.path,
+          repoPath: resolved.repoPath,
           recipe: resolved.recipe,
           runtimeId: runtime.id
         })
@@ -167,7 +167,7 @@ export function registerEphemeralVmRuntimeHandlers(store: Store): void {
       const recipeContext = getRuntimeRecipeContext(store, userDataPath, runtime.id)
       const result = await suspendEphemeralVmRuntime({
         userDataPath,
-        repoPath: recipeContext.repo.repo.path,
+        repoPath: recipeContext.repoPath,
         recipe: recipeContext.recipe,
         runtimeId: runtime.id
       })
@@ -206,7 +206,7 @@ export function registerEphemeralVmRuntimeHandlers(store: Store): void {
       const recipeContext = getRuntimeRecipeContext(store, userDataPath, runtime.id)
       const result = await resumeEphemeralVmRuntime({
         userDataPath,
-        repoPath: recipeContext.repo.repo.path,
+        repoPath: recipeContext.repoPath,
         recipe: recipeContext.recipe,
         runtimeId: runtime.id
       })
@@ -260,7 +260,7 @@ export function registerEphemeralVmRuntimeHandlers(store: Store): void {
           projectId: resolved.runtime.projectId,
           workspaceId: resolved.runtime.workspaceId,
           workspaceName: resolved.runtime.workspaceName,
-          repoPath: resolved.repo.repo.path
+          repoPath: resolved.repoPath
         },
         recipeResult: resolved.runtime.recipeResult
       })

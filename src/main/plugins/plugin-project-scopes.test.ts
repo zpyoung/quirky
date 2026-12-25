@@ -4,6 +4,7 @@ import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
 import { projectCatalog } from '../../shared/plugins/project-catalog'
 import { authorizeSource } from './plugin-source-identity'
 import { eventProject, readProjectGrants } from './plugin-project-scopes'
+import type { InspectRepository } from './plugin-repository-reviews'
 import { PluginWorkflows } from './plugin-workflows'
 
 function notebook(grants: string[]) {
@@ -376,7 +377,7 @@ it('lets a notebook read branch facts only while the repository remains in the a
     folders: [],
     worktrees: []
   })
-  const inspect = vi.fn(async () => ({ state: 'head' as const, head: 'a'.repeat(40) }))
+  const inspect = vi.fn<InspectRepository>(async () => ({ state: 'head', head: 'a'.repeat(40) }))
   const runtime = new PluginWorkflows(
     '/profile',
     undefined,
@@ -401,6 +402,12 @@ it('lets a notebook read branch facts only while the repository remains in the a
     await expect(read({ repoId: 's' })).rejects.toThrow('scope_denied')
     expect(inspect).not.toHaveBeenCalled()
     expect(await read({})).toEqual({ state: 'head', head: 'a'.repeat(40) })
+    inspect.mockResolvedValueOnce({ state: 'base', baseRef: 'origin/main' })
+    const defaultBase = { projectKey: 'project:a', repoId: 'r', kind: 'default-base' }
+    expect(await call('repositoryReviews.inspect', defaultBase)).toEqual({
+      state: 'base',
+      baseRef: 'origin/main'
+    })
     inspect.mockImplementationOnce(async () => {
       sourceRepoIds.length = 0
       return { state: 'head', head: 'b'.repeat(40) }

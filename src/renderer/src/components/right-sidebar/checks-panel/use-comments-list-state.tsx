@@ -44,7 +44,7 @@ export function getPRCommentsListDisplayModeLabel(mode: PRCommentsListDisplayMod
 
 export type PRCommentsListProps = {
   comments: PRComment[]
-  /** Set when the last read failed; replaces the empty-list copy. */
+  /** Set when the last read failed; shown above any comments still loaded. */
   commentsError?: string | null
   commentsLoading: boolean
   reviewKind?: 'PR' | 'MR'

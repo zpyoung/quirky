@@ -1,14 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@quirky/plugin-sdk'
 import type { WorkstreamsDb } from '../store/workstreams-db'
-import {
-  buildLiaisonPreamble,
-  type TodoState,
-  type TrackerLink,
-  type WorkstreamRecord,
-  type WorkstreamTodo
-} from './workstream-types'
+import type { TodoState, TrackerLink, WorkstreamRecord, WorkstreamTodo } from './workstream-types'
 
+import { setWorkstreamLiaison } from './liaison-toggle'
 import { restartWorkstreamOrchestrator } from './workstream-orchestrator-restart'
 
 export type CoordinationPorts = {
@@ -282,49 +277,7 @@ export class WorkstreamCoordination {
   }): Promise<
     { ok: true; workstream: WorkstreamRecord } | { ok: false; code: string; reason: string }
   > {
-    const ws = this.db.getWorkstream(input.projectKey, input.workstreamId)
-    if (!ws) {
-      return { ok: false, code: 'not_found', reason: 'Workstream not found.' }
-    }
-    const prevRev = ws.revision
-    const now = this.nowMs()
-    ws.liaisonEnabled = input.enabled
-    if (input.enabled && !ws.liaisonSessionId && this.ports.sessions && ws.homeWorkspaceId) {
-      const launched = await this.ports.sessions.launch({
-        operationId: `${input.operationId}:liaison`,
-        projectKey: ws.projectKey,
-        workspaceId: ws.homeWorkspaceId,
-        hostId: ws.ownerHostId,
-        agent: ws.liaisonAgent,
-        model: ws.liaisonModel,
-        title: `${ws.name} · Liaison`,
-        systemPrompt: buildLiaisonPreamble(ws)
-      })
-      if (launched.status === 'started') {
-        ws.liaisonSessionId = launched.sessionId
-        ws.sessions.push({
-          sessionId: launched.sessionId,
-          role: 'liaison',
-          memberKey: ws.members[0]?.memberKey ?? null,
-          hostId: ws.ownerHostId,
-          agent: launched.agent,
-          model: launched.model,
-          startedAt: launched.startedAt,
-          stoppedAt: null
-        })
-      }
-    } else if (!input.enabled && ws.liaisonSessionId && this.ports.sessions) {
-      await this.ports.sessions.stop({
-        operationId: `${input.operationId}:liaison-stop`,
-        projectKey: ws.projectKey,
-        sessionId: ws.liaisonSessionId
-      })
-      ws.liaisonSessionId = null
-    }
-    ws.revision += 1
-    ws.updatedAt = now
-    this.db.updateWorkstreamCas(ws, prevRev)
-    return { ok: true, workstream: ws }
+    return setWorkstreamLiaison(this.db, this.ports.sessions, this.nowMs, input)
   }
 
   /** Restarts a crashed orchestrator up to MAX_ORCHESTRATOR_RESTARTS; bounds restart loops explicitly. */
