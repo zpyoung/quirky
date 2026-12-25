@@ -130,6 +130,7 @@ export function createHostedReviewOwnerAdapter(): OwnerAdapter<
     describeState: describeHostedReviewOwnerState,
     describeInterventions: describeHostedReviewInterventions,
     interventionSchema: HostedReviewSitterInterventionSchema,
+    preflightsActions: true,
     rejectIntervention(intervention, snapshot, _ledger, enrollment) {
       if (!isHostedReviewSitterSpecificIntervention(intervention)) {
         throw new Error('Hosted review owner adapter received a non-sitter intervention.')
