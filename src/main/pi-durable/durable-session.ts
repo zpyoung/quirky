@@ -48,6 +48,7 @@ import { piDurableOwnerEnvironment, type PiDurableHostIdentity } from './durable
 
 const EXIT_DRAIN_MS = 2_000
 const STOP_TIMEOUT_MS = 5_000
+const LAST_WORDS_MS = 2_000
 
 export type PiDurableSessionDeps = {
   profile: PiDurableAgentProfile
@@ -245,8 +246,18 @@ export class PiDurableSession {
   /** The Stop outlives this child: a worker that dies on it leaves it for the next one. */
   async stop(): Promise<void> {
     const stopId = randomUUID()
+    const turn = this.lane.openTurnId
     await savePiDurableStop(this.launch.storage, stopId)
     await this.connection.request('stop', { stopId }, { timeoutMs: STOP_TIMEOUT_MS })
+    if (turn) {
+      // The worker answers before it sends the last words, and they belong in the stopped turn.
+      await withTimeout(this.turnWritten(turn), LAST_WORDS_MS, undefined)
+    }
+  }
+
+  private async turnWritten(turn: string): Promise<void> {
+    await this.lane.whenTurnLeaves(turn)
+    await this.sink.written?.()
   }
 
   /** Closes the turn of a chat that only waits, and has that saved before the worker is stopped. */

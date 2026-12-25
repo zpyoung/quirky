@@ -27,10 +27,10 @@ export const SESSION = 'session-owned'
 
 /**
  * Runs the shipped worker, untouched, as the file `drill` says: frozen at a point, on a disk with
- * no room, or as an older release. A real host starts it, so nothing else about the launch differs.
+ * no room, slow to send an answer's last words, or as an older release. A real host starts it, so nothing else about the launch differs.
  */
 const drilledEntry = (drill) => `import { appendFileSync, readFileSync } from 'node:fs'
-const { version, fileBlocks, ...options } = JSON.parse(readFileSync(${JSON.stringify(drill)}, 'utf8'))
+const { version, fileBlocks, lastWordsLateMs, ...options } = JSON.parse(readFileSync(${JSON.stringify(drill)}, 'utf8'))
 const [, , command, folder] = process.argv
 if (command === '--version' && version) {
   console.log('Pi Durable worker ' + version)
@@ -47,6 +47,14 @@ if (command === 'session' && options.hold?.point === ${JSON.stringify(BEFORE_OPE
   const held = { kind: 'held', point: options.hold.point, pid: process.pid }
   appendFileSync(folder + '/calls.jsonl', JSON.stringify(held) + '\\n')
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0)
+}
+if (command === 'session' && lastWordsLateMs) {
+  const write = process.stdout.write.bind(process.stdout)
+  let isLate = false
+  process.stdout.write = (line) => {
+    isLate ||= line.includes('"cut":true')
+    return isLate ? Boolean(setTimeout(write, lastWordsLateMs, line)) : write(line)
+  }
 }
 if (command === 'session') {
   process.argv.push('--drill', JSON.stringify(options))

@@ -31,6 +31,7 @@ Node 22.24.0, linux. SIGKILL or SIGSTOP of real host and worker processes. Power
 | host killed: wake, before the sleep                                       | 11     | none   |
 | worker killed: wake, after it                                             | 10     | none   |
 | host killed: wake, after it                                               | 11     | none   |
+| a stopped answer whose last words come after the worker took the stop     | 11     | none   |
 | host killed in the middle of an answer, after 150 characters              | 10     | none   |
 | host quit in the middle of an answer, after 150 characters                | 10     | none   |
 | host quit in the middle of an answer, after 400 characters                | 10     | none   |
@@ -64,9 +65,9 @@ Node 22.24.0, linux. SIGKILL or SIGSTOP of real host and worker processes. Power
 
 Some of these depend on timing. In this run:
 
-- host killed in the middle of an answer, after 150 characters. Shown 200 characters, saved 424.
-- host quit in the middle of an answer, after 150 characters. Shown 228 characters, saved 228.
-- host quit in the middle of an answer, after 400 characters. Shown 480 characters, saved 480.
-- host quit in the middle of an answer, after 700 characters. Shown 964 characters, saved 964.
+- host killed in the middle of an answer, after 150 characters. Shown 220 characters, saved 392.
+- host quit in the middle of an answer, after 150 characters. Shown 212 characters, saved 248.
+- host quit in the middle of an answer, after 400 characters. Shown 468 characters, saved 468.
+- host quit in the middle of an answer, after 700 characters. Shown 712 characters, saved 752.
 - two hosts send to one chat at the same moment. Taken: the message from-a.
 - two hosts send at the same moment while no worker runs. Taken: the message from-a and the message from-b.
