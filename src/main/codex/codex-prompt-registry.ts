@@ -51,7 +51,7 @@ export function isCodexPromptMethod(method: string): boolean {
   )
 }
 
-/** Session-local callback ownership; none of this state is reconstructed from the journal. */
+/** Session-local callback ownership; the journal restores only the answers of a re-sent request. */
 export class CodexPromptRegistry {
   private readonly byAddress = new Map<string, CodexPendingPrompt>()
   private readonly journalItemIds = new Map<string, string>()

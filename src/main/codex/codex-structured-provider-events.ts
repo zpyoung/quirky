@@ -6,6 +6,7 @@ import {
   answerCodexPeerRequest,
   approveCodexLeadConsult
 } from './codex-structured-consult-requests'
+import { restoreCodexPromptAnswers } from './codex-structured-prompt-ownership'
 import * as codexRewind from './codex-structured-rewind'
 import type { CodexSession, CodexStructuredSessionEvent } from './codex-structured-session-state'
 import { readCodexThreadId } from './codex-structured-thread-facts'
@@ -115,6 +116,8 @@ export function deliverCodexServerRequest(
       -32001,
       `Quirky could not durably record ${request.method} prompt (${admission.reason})`
     )
+  } else {
+    restoreCodexPromptAnswers(session, prompt, request.params)
   }
   return admission
 }
