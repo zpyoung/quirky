@@ -48,12 +48,14 @@ export function piToolEnding(
     return { outcome: 'success' }
   }
   if (cancelled) {
-    return { outcome: 'cancellation', errorClass: 'cancelled' }
+    // Pi times every call it runs, so one without a time never began.
+    const outcome = event.durationMs === undefined ? 'cancellation' : 'interruption'
+    return { outcome, errorClass: 'cancelled' }
   }
   if (!registered) {
     return { outcome: 'failure', errorClass: 'unknown_tool' }
   }
-  // Pi times every call it runs. One it never ran, and didn't refuse itself, was blocked.
+  // One it never ran, and didn't refuse itself, was blocked.
   const errorClass = failureOf(event.result, event.durationMs !== undefined)
   return { outcome: errorClass === 'timeout' ? 'timeout' : 'failure', errorClass }
 }

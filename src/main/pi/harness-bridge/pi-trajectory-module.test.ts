@@ -24,7 +24,11 @@ beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
 
 /** The extension's module over a Pi whose hooks the test fires. */
-function moduleOver(collection: () => Promise<typeof OPEN | { open: false }>, keptBefore?: object) {
+function moduleOver(
+  collection: () => Promise<typeof OPEN | { open: false }>,
+  keptBefore?: object,
+  editSource = 'builtin'
+) {
   const listeners = new Map<string, (event: never, context: PiHookContext) => void>()
   const batches: Batch[] = []
   const shown: (string | null)[] = []
@@ -51,6 +55,9 @@ function moduleOver(collection: () => Promise<typeof OPEN | { open: false }>, ke
       }
       return ['bash', 'Agent', 'get_subagent_result']
     },
+    tools: {
+      getAllTools: () => [{ name: 'edit', sourceInfo: { source: editSource, path: '' } }]
+    },
     keep: (create: () => unknown) => (kept ??= create()),
     onConnected: (listener: () => unknown) => (connected = listener),
     onTurnedOff: (listener: () => void) => (turnedOff = listener),
@@ -74,6 +81,7 @@ function moduleOver(collection: () => Promise<typeof OPEN | { open: false }>, ke
   const fire = <Name extends keyof PiHookEvents>(name: Name, event: PiHookEvents[Name]) => {
     const context: PiHookContext = {
       ...signals,
+      cwd: '/work/project',
       sessionManager: {
         getLeafId: () => leaf,
         getEntry: (id) => entries.find((entry) => entry.id === id),
@@ -431,7 +439,64 @@ describe('identity', () => {
     pi.fire('tool_execution_end', failed('call-1', SECRET, { durationMs: 1 }))
     await pi.flush()
     const end = pi.facts().find(({ body }) => body.phase === 'ended')
-    expect([end?.run, end?.body.outcome]).toEqual([1, 'cancellation'])
+    expect([end?.run, end?.body.outcome]).toEqual([1, 'interruption'])
+  })
+
+  it('tells a call that was cut off from one that never began', async () => {
+    const pi = await collecting()
+    pi.answer('reply-1')
+    pi.fire('tool_execution_start', call('call-1'))
+    pi.fire('tool_execution_start', call('call-2'))
+    pi.settle(true)
+    pi.fire('tool_execution_end', failed('call-1', 'Command aborted', { durationMs: 1 }))
+    pi.fire('tool_execution_end', failed('call-2', 'Operation aborted'))
+    await pi.flush()
+    const ends = pi.facts().filter(({ body }) => body.phase === 'ended')
+    expect(ends.map(({ body }) => body.outcome)).toEqual(['interruption', 'cancellation'])
+  })
+
+  it('says that a repeat can’t be ruled out in a turn it saw only in part', async () => {
+    const pi = moduleOver(async () => OPEN)
+    pi.entry('user-1')
+    pi.startRun()
+    pi.answer('reply-1')
+    await pi.connect()
+    pi.fire('tool_execution_start', { ...call('call-1'), args: { command: 'true' } })
+    await pi.flush()
+    const [start] = bodies(pi.facts(), 'tool')
+    expect(start?.retryOf).toEqual({ unknown: 'capture_started_late' })
+  })
+
+  it.each([
+    ['Pi’s own tool', 'builtin', 1],
+    ['a user’s tool of the same name', 'local', 0]
+  ])('takes an edit from the result of %s: %s, %i', async (_name, source, count) => {
+    const pi = moduleOver(async () => OPEN, undefined, source)
+    await pi.connect()
+    pi.startRun()
+    pi.answer('reply-1')
+    pi.fire('tool_execution_end', {
+      ...call('call-1', 'edit'),
+      isError: false,
+      durationMs: 1,
+      result: {
+        content: [{ type: 'text', text: `Successfully replaced 1 block(s) in ${SECRET}.` }],
+        details: { patch: `--- ${SECRET}\n+++ ${SECRET}\n@@ -1,2 +1,2 @@\n same\n--- a\n+++ b` }
+      }
+    })
+    await pi.flush()
+    const edits = bodies(pi.facts(), 'edit')
+    expect(edits).toHaveLength(count)
+    expect(edits).toEqual(
+      edits.map(({ file }) => ({
+        type: 'edit',
+        file,
+        change: 'modified',
+        addedLines: 1,
+        removedLines: 1
+      }))
+    )
+    expect(JSON.stringify(pi.batches)).not.toContain(SECRET)
   })
 
   it('names a branch after the entry where it left an older one', async () => {

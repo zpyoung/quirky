@@ -6,6 +6,7 @@ import type {
   PiHookContext,
   PiHookEvents,
   PiToolCall,
+  PiTools,
   TrajectoryFact
 } from '@quirky/plugin-sdk/harness-bridge'
 import type { Known, TrajectoryBody, TrajectoryOutcome } from '@quirky/plugin-sdk/trajectory'
@@ -13,7 +14,9 @@ import {
   trajectoryCallDigest,
   trajectoryInputFingerprint
 } from '@quirky/plugin-sdk/trajectory-fingerprint'
+import { PiCallRepeats } from './pi-call-repeats'
 import { amount, matching, member, text } from './pi-event-values'
+import { piFileEdit } from './pi-file-edits'
 import { PiSessionBranch } from './pi-session-branch'
 import { CHILD_TOOL, PiSubagentWork } from './pi-subagent-work'
 import { piToolEnding } from './pi-tool-endings'
@@ -44,6 +47,7 @@ type Placed = Partial<
 export type PiTraceSource = {
   runs(): number
   toolNames(): string[]
+  tools: Pick<PiTools, 'getAllTools'>
 }
 
 export class PiTraceFacts {
@@ -57,6 +61,7 @@ export class PiTraceFacts {
   private failedCompactions = 0
   private readonly calls = new Map<string, OpenCall>()
   private readonly branch = new PiSessionBranch()
+  private readonly repeats = new PiCallRepeats()
   private readonly children = new PiSubagentWork((work, name, span, body, observedAt) =>
     this.emit(work, name, span, body, {
       parentSpan: work.toolSpan,
@@ -87,6 +92,7 @@ export class PiTraceFacts {
     this.request = null
     this.answered = null
     this.retryOf = null
+    this.repeats.forget()
     this.branch.moved()
   }
 
@@ -103,6 +109,7 @@ export class PiTraceFacts {
     this.branch.follow(sessionManager)
     run.cancelled = aborted === true
     this.run = null
+    this.repeats.forget()
     if (run.number === 0) {
       return
     }
@@ -163,9 +170,13 @@ export class PiTraceFacts {
 
   toolStarted(event: PiHookEvents['tool_execution_start'], context: PiHookContext): void {
     const work = this.placeCall(event, context)
-    const { call, toolSpan, parentSpan, name } = work
-    const body = { type: 'tool', phase: 'started', call, name, retryOf: null } as const
+    const { call, inference, toolSpan, parentSpan, name, run } = work
     const input = trajectoryInputFingerprint(this.fingerprintKey, event.args)
+    const retryOf = this.repeats.started(
+      { call, inference, tool: event.toolName, input },
+      run?.partial === false
+    )
+    const body = { type: 'tool', phase: 'started', call, name, retryOf } as const
     const fact = this.fact(work, `tool-start:${call}`, toolSpan, body, {
       parentSpan,
       tool: { input }
@@ -214,6 +225,7 @@ export class PiTraceFacts {
       cancelled: run?.cancelled === true || context.signal?.aborted === true
     })
     const { outcome, errorClass } = ending
+    this.repeats.ended(call, outcome)
     const durationMs = amount(event.durationMs)
     const body = {
       type: 'tool',
@@ -232,6 +244,13 @@ export class PiTraceFacts {
       const denied = { type: 'intervention', action: 'deny' } as const
       const placed = { parentSpan: toolSpan, actor: 'unknown' } as const
       this.emit(work, `deny:${call}`, `deny-${call}`, denied, placed)
+    }
+    const edit =
+      outcome === 'success'
+        ? piFileEdit(this.fingerprintKey, event, context.cwd, this.source.tools.getAllTools())
+        : null
+    if (edit) {
+      this.emit(work, `edit:${call}`, `edit-${call}`, edit, { parentSpan: toolSpan })
     }
     this.children.read(event.toolName, event.result)
     // Pi times every call it runs, so one without a time was refused before it had a child.

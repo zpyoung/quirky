@@ -8,32 +8,33 @@ import { buildExtension, eventually, loadHost } from './harness-bridge-host.mjs'
 import { startPiBoltRpc } from './pi-bolt-rpc.mjs'
 import { readVersions, STANDIN_MODEL_ID } from './probe-run.mjs'
 import {
+  agent,
   assertSanitized,
   bash,
   endings,
+  isEnd,
   MARKER,
   openGate,
   openTracedChat,
+  over,
   TRACE_STATUS,
   unknownFields,
   WATCHED_EXTENSION
 } from './trajectory-chat.mjs'
+import { editAndRepeatCases } from './trajectory-edit-cases.mjs'
 
 const GAPS_DIR = path.join(import.meta.dirname, 'trajectory-gaps')
-const agent = (id, status) => ({ name: 'Agent', input: { description: MARKER, id, status } })
 /** A call that drops the extension's connection, at once or `after` a signal. */
 const cut = (after) => ({ name: 'cut_connection', input: after ? { after } : {} })
 const isStarted = (type, name) => (event) =>
   event.type === type && event.phase === 'started' && event.name === name
-const isEnd = (type) => (event) => event.type === type && event.phase === 'ended'
 const running = (chat, name) =>
   eventually(`${name} to run`, async () =>
     (await chat.rows()).some(({ body }) => body.kind === 'tool-call' && body.name === name)
   )
-const over = (chat, count) => async () =>
-  (await chat.turns()).filter(({ state }) => state !== 'running').length >= count
 
 const cases = [
+  ...editAndRepeatCases,
   {
     title: 'counts each failed, blocked and retried call once, by kind of error',
     replies: [
@@ -705,7 +706,7 @@ async function runTrajectoryChecks(command, { write, only }, print = console.log
       checkClosedGate(shipped, command)
     )
     const host = await hostIn('answered', [openGate])
-    for (const { title, replies, run, compare, timed } of cases) {
+    for (const { title, replies, files, run, compare, timed } of cases) {
       if (compare) {
         await check(title, () => checkUnchangedChat(host, command, replies))
         continue
@@ -713,7 +714,7 @@ async function runTrajectoryChecks(command, { write, only }, print = console.log
       if (only && !title.includes(only)) {
         continue
       }
-      const chat = await openTracedChat(host, { command, replies })
+      const chat = await openTracedChat(host, { command, replies, files })
       try {
         const note = (text) => print(`  ${text}`)
         await check(

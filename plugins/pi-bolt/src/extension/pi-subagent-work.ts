@@ -42,7 +42,7 @@ export class PiSubagentWork {
   }
 
   /** The `Agent` call returned, which ends the child unless it was left running. */
-  returned(work: TraceWork, result: unknown, { outcome }: PiToolEnding): void {
+  returned(work: TraceWork, result: unknown, { outcome, errorClass }: PiToolEnding): void {
     const details = member(result, 'details')
     const status = text(member(details, 'status'))
     const id = text(member(details, 'agentId'))
@@ -54,7 +54,8 @@ export class PiSubagentWork {
       }
       return
     }
-    this.end(work, outcome === 'success' ? outcomeOf(status) : outcome)
+    const failed = errorClass === 'cancelled' ? 'cancellation' : outcome
+    this.end(work, outcome === 'success' ? outcomeOf(status) : failed)
   }
 
   /** Reading a child's result takes its notification's place. */

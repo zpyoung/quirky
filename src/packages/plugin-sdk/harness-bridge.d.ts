@@ -203,6 +203,8 @@ export type PiToolCall = { toolCallId: string; toolName: string; parentToolCallI
 /** The parts of Pi's own context a listener may read. */
 export type PiHookContext = {
   signal?: AbortSignal
+  /** The folder the chat works in. */
+  cwd?: string
   sessionManager: {
     getLeafId(): string | null
     getEntry(id: string): { id: string; parentId: string | null } | undefined

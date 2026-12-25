@@ -1,4 +1,5 @@
 import { createHmac } from 'node:crypto'
+import { isAbsolute, relative, resolve } from 'node:path'
 
 const INPUT_CHARACTERS = 256 * 1024
 const INPUT_DEPTH = 64
@@ -15,6 +16,13 @@ export function trajectoryCallDigest(key, callId) {
 
 export function trajectoryKeyDigest(key) {
   return trajectoryFingerprint(key, 'key', '').slice(0, 24)
+}
+
+export function trajectoryFileFingerprint(key, folder, file) {
+  const absolute = resolve(folder, file)
+  const inside = relative(folder, absolute)
+  const isOutside = inside === '..' || inside.startsWith('../') || isAbsolute(inside)
+  return trajectoryFingerprint(key, 'file', isOutside ? absolute : inside)
 }
 
 /** JSON with sorted keys, or null once it is too long or too deep to be worth the agent's time. */
