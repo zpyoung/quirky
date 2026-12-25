@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { contextRequestReportSchema } from '../chat-context/chat-context'
 import { checkEvidenceSchema, verificationChecklistSchema } from '../verification-checklist'
 import type { PI_BOLT_HARNESS_MODULES } from '../pi-bolt-harness-compatibility'
+import { TOOL_SELECTION_CONTRACT } from './tool-selection-contract'
 import { TRAJECTORY_CONTRACT } from './trajectory-module-contract'
 
 type ProbedModuleId = (typeof PI_BOLT_HARNESS_MODULES)[number]['id']
@@ -104,7 +105,8 @@ export const HARNESS_MODULE_CONTRACTS: readonly HarnessModuleContract[] = [
   RUN_SUMMARY_CONTRACT,
   CHECK_PLAN_CONTRACT,
   TRAJECTORY_CONTRACT,
-  PINNED_CONTEXT_CONTRACT
+  PINNED_CONTEXT_CONTRACT,
+  TOOL_SELECTION_CONTRACT
 ]
 
 export function harnessModuleContract(id: string): HarnessModuleContract | undefined {

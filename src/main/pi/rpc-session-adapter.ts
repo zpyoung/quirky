@@ -14,6 +14,7 @@ import { ProviderAcquisitionStarts } from '../provider-process/provider-acquisit
 import type { ChatCheckPlan } from '../native-chat/check-plan/host-check-plan'
 import type { ChatContext } from '../native-chat/chat-context/chat-context'
 import { PINNED_CONTEXT_CONTRACT } from '../../shared/harness-bridge/harness-module-contracts'
+import type { HarnessCapabilitySources } from './harness-bridge/chat-capabilities'
 import type { HarnessBridgeRecords } from './harness-bridge/harness-bridge-records'
 import { HarnessSession } from './harness-bridge/harness-session'
 import { compactPiRpcSession } from './rpc-compaction'
@@ -36,6 +37,8 @@ export type PiRpcSessionAdapterDeps = PiRpcSessionDeps & {
     chatContext: ChatContext
     /** What a chat's changes still need checked. */
     checkPlan: (sessionId: string) => ChatCheckPlan | null
+    /** What this host can let a chat read through its extension. */
+    capabilities: HarnessCapabilitySources
   }
 }
 
@@ -160,21 +163,21 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
     generation: string,
     lineage: PiRpcResolvedLaunch
   ): Promise<HarnessSession | null> {
-    const { harness: plan } = lineage
     const { harness, logger } = this.deps
-    if (!plan || !harness) {
+    if (!lineage.harness || !harness) {
       return null
     }
     const { hostId: host, workspaceId: workspace, sessionId: session } = identity
     const scope = { host, workspace, session, generation }
     return HarnessSession.prepare({
-      plan,
+      ...lineage.harness,
       scope,
       agentName: this.name,
       lineage,
       records: harness.records,
       chatContext: harness.chatContext,
       checks: () => harness.checkPlan(session),
+      capabilities: harness.capabilities,
       logger
     })
   }

@@ -3,6 +3,8 @@ import {
   CHECK_PLAN_CONTRACT,
   RUN_SUMMARY_CONTRACT
 } from '../../../shared/harness-bridge/harness-module-contracts'
+import type { ChatContext } from '../../native-chat/chat-context/chat-context'
+import type { TraceRecorder } from '../../trajectory-capture/trace-recorder'
 import {
   defineHostModule,
   hostEvent,
@@ -10,6 +12,9 @@ import {
   type HostHarnessModule,
   type HostModuleCall
 } from './host-module'
+import { pinnedContextModule } from './pinned-context-module'
+import { toolSelection } from './tool-selection-host'
+import { trajectoryModule } from './trajectory-module'
 
 const { requests, events, commands } = RUN_SUMMARY_CONTRACT
 
@@ -26,7 +31,7 @@ function chatTotals(call: HostModuleCall): z.infer<typeof requests.totals.result
   )
 }
 
-const runSummary = defineHostModule(RUN_SUMMARY_CONTRACT, {
+export const runSummary = defineHostModule(RUN_SUMMARY_CONTRACT, {
   requests: { totals: hostRequest(requests.totals, (_params, call) => chatTotals(call)) },
   events: {
     'run-finished': hostEvent(events['run-finished'], (_run, call) =>
@@ -52,4 +57,14 @@ const checkPlan = defineHostModule(CHECK_PLAN_CONTRACT, {
   }
 })
 
-export const HOST_HARNESS_MODULES: readonly HostHarnessModule[] = [runSummary, checkPlan]
+/** Every module of one chat, in the order of `HARNESS_MODULE_CONTRACTS`. */
+export const hostHarnessModules = (
+  trace: TraceRecorder,
+  chatContext: ChatContext
+): readonly HostHarnessModule[] => [
+  runSummary,
+  checkPlan,
+  trajectoryModule(trace),
+  pinnedContextModule(chatContext),
+  toolSelection
+]

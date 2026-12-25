@@ -15,6 +15,7 @@ import type {
   PINNED_CONTEXT_CONTRACT,
   RUN_SUMMARY_CONTRACT
 } from '../../../shared/harness-bridge/harness-module-contracts'
+import type { TOOL_SELECTION_CONTRACT } from '../../../shared/harness-bridge/tool-selection-contract'
 import type { TRAJECTORY_CONTRACT } from '../../../shared/harness-bridge/trajectory-module-contract'
 import {
   closeTestJournalHostDatabases,
@@ -23,7 +24,7 @@ import {
 import { HarnessBridge } from './harness-bridge'
 import { HarnessBridgeRecords } from './harness-bridge-records'
 import { listenForHarnessExtension } from './harness-bridge-socket'
-import { HOST_HARNESS_MODULES } from './host-modules'
+import { runSummary } from './host-modules'
 
 const SESSION_FILE = '/pi/sessions/one.jsonl'
 const SHARED_STATE = Symbol.for('quirky.harness-bridge.v1')
@@ -79,7 +80,7 @@ async function openHost() {
   const bridge = new HarnessBridge({
     scope: { host: 'local', workspace: 'folder-1', session: 'chat-1', generation: 'process-1' },
     enabled: () => on,
-    modules: HOST_HARNESS_MODULES,
+    modules: [runSummary],
     records,
     verifyExtension: () => true,
     onRefused: () => {},
@@ -298,6 +299,40 @@ it('follows a module being turned off and on again while the chat runs', async (
   expect(heard).toHaveBeenCalledOnce()
 })
 
+it('stops waiting for an answer when the caller is stopped', async () => {
+  await openHost()
+  const stopped = new AbortController()
+  const codes: unknown[] = []
+  await load((bridge) => {
+    bridge.onConnected(async () => {
+      const asked = bridge.request('totals', {}, { signal: stopped.signal })
+      stopped.abort()
+      const again = bridge.request('totals', {}, { signal: stopped.signal })
+      codes.push(...(await Promise.all([asked, again].map((r) => r.catch(({ code }) => code)))))
+    })
+  })
+
+  await vi.waitFor(() => expect(codes).toEqual(['cancelled', 'cancelled']))
+})
+
+it('holds the first message until the modules are set up, and only that one', async () => {
+  const host = await openHost()
+  let setUp = false
+  const pi = await load((bridge) => {
+    bridge.onConnected(async () => {
+      await bridge.request('totals', {})
+      setUp = true
+    })
+  })
+  await pi.emit('before_agent_start')
+  expect(setUp).toBe(true)
+
+  host.bridge.close()
+  setUp = false
+  await pi.emit('before_agent_start')
+  expect(setUp).toBe(false)
+})
+
 it('describes the same messages as the host’s contract', () => {
   type Sdk = HarnessModuleMessages['run-summary']
   type Host = typeof RUN_SUMMARY_CONTRACT
@@ -339,6 +374,24 @@ it('describes the same messages as the host’s contract', () => {
   >()
   expectTypeOf<SdkContext['events']['request-sent']>().toEqualTypeOf<
     z.infer<HostContext['events']['request-sent']>
+  >()
+
+  type Selection = HarnessModuleMessages['tool-selection']
+  type HostSelection = typeof TOOL_SELECTION_CONTRACT
+  type Asked<Name extends keyof HostSelection['requests']> = z.infer<
+    HostSelection['requests'][Name]['params']
+  >
+  type Answered<Name extends keyof HostSelection['requests']> = z.infer<
+    HostSelection['requests'][Name]['result']
+  >
+  expectTypeOf<Selection['requests']['plan']['params']>().toEqualTypeOf<Asked<'plan'>>()
+  expectTypeOf<Selection['requests']['plan']['result']>().toEqualTypeOf<Answered<'plan'>>()
+  expectTypeOf<Selection['requests']['find']['params']>().toEqualTypeOf<Asked<'find'>>()
+  expectTypeOf<Selection['requests']['find']['result']>().toEqualTypeOf<Answered<'find'>>()
+  expectTypeOf<Selection['requests']['invoke']['params']>().toEqualTypeOf<Asked<'invoke'>>()
+  expectTypeOf<Selection['requests']['invoke']['result']>().toEqualTypeOf<Answered<'invoke'>>()
+  expectTypeOf<Selection['events']['chosen']>().toEqualTypeOf<
+    z.infer<HostSelection['events']['chosen']>
   >()
 })
 

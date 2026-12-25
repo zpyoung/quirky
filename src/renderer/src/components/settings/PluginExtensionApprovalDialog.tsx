@@ -40,6 +40,11 @@ function modulePurpose(id: string): string | null {
         'auto.components.settings.PluginApproval.modulePinnedContext',
         'Adds what you pin to each request, and checks what was sent.'
       )
+    case 'tool-selection':
+      return translate(
+        'auto.components.settings.PluginApproval.moduleToolSelection',
+        'Shows the model only the tools for the task you pick with /quirky-tools. The model can find the rest, and can read what your plugins offer for the chat’s project.'
+      )
     default:
       return null
   }

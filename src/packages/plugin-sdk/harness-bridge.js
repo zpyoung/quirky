@@ -7,6 +7,10 @@ const FRAME_BYTES = 64 * 1024
 const REQUEST_TIMEOUT_MS = 5000
 const OVERDUE_MS = 5000
 const SHUTDOWN_WAIT_MS = 1000
+const MESSAGE_START = 'before_agent_start'
+/** How long Pi holds its next step for a module that is still working on the last one. A message is
+ *  held this long for all modules together. */
+const MODULE_WAIT_MS = 3000
 const REPORT_LIMIT = 64
 const ANSWER_LIMIT = 256
 const RETRY_DELAYS_MS = [100, 400, 1600, 5000]
@@ -36,9 +40,11 @@ function processState() {
 const quietly = (work) => {
   const failed = (error) => console.error('[quirky] a harness module failed:', error)
   try {
-    Promise.resolve(work()).catch(failed)
+    const result = work()
+    return typeof result?.then === 'function' ? Promise.resolve(result).catch(failed) : undefined
   } catch (error) {
     failed(error)
+    return undefined
   }
 }
 
@@ -59,6 +65,15 @@ const runFacts = (context) => {
   }
 }
 
+const moduleWaitEnd = () => Date.now() + MODULE_WAIT_MS
+
+/** Resolves with `work`, or with nothing once `until` has passed. */
+const waitUntil = (until, work) =>
+  Promise.race([
+    work,
+    new Promise((resolve) => setTimeout(resolve, Math.max(0, until - Date.now())).unref?.())
+  ])
+
 class HostLink {
   constructor(modules) {
     this.state = processState()
@@ -71,6 +86,7 @@ class HostLink {
     this.on = null
     this.attempts = 0
     this.stopped = false
+    this.ready = new Promise((resolve) => (this.setReady = resolve))
   }
 
   isOn(id) {
@@ -81,7 +97,8 @@ class HostLink {
   switchModules(modules, fresh) {
     const before = this.on
     this.on = new Set(modules)
-    const tell = (listeners) => listeners?.forEach((listener) => quietly(listener))
+    const told = []
+    const tell = (listeners) => listeners?.forEach((listener) => told.push(quietly(listener)))
     for (const id of this.commands.keys()) {
       const wasOn = before === null || before.has(id)
       if (this.on.has(id)) {
@@ -93,6 +110,7 @@ class HostLink {
         tell(this.turnedOff.get(id))
       }
     }
+    void Promise.all(told).then(this.setReady)
   }
 
   setStatus(key, text) {
@@ -223,9 +241,9 @@ class HostLink {
     this.socket?.end()
   }
 
-  request(module, name, params, { timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
-    if (!this.scope) {
-      return Promise.reject(new HarnessBridgeError('disconnected'))
+  request(module, name, params, { timeoutMs = REQUEST_TIMEOUT_MS, signal } = {}) {
+    if (!this.scope || signal?.aborted) {
+      return Promise.reject(new HarnessBridgeError(this.scope ? 'cancelled' : 'disconnected'))
     }
     const id = randomUUID()
     const { runs } = this.state
@@ -237,14 +255,18 @@ class HostLink {
     return new Promise((resolve, reject) => {
       const settle = (finish) => (value) => {
         clearTimeout(timer)
+        signal?.removeEventListener('abort', stop)
         this.requests.delete(id)
         finish(value)
       }
       const fail = settle(reject)
-      const timer = later(() => {
+      const cancel = (code) => {
         this.send({ type: 'cancel', id })
-        fail(new HarnessBridgeError('expired'))
-      }, timeoutMs)
+        fail(new HarnessBridgeError(code))
+      }
+      const stop = () => cancel('cancelled')
+      const timer = later(() => cancel('expired'), timeoutMs)
+      signal?.addEventListener('abort', stop)
       this.requests.set(id, { done: settle(resolve), fail })
       this.send(frame)
     })
@@ -375,9 +397,20 @@ export function harnessExtension(modules) {
         return
       }
       const link = new HostLink(modules)
-      pi.on('session_start', (event, context) =>
+      pi.on('session_start', (event, context) => {
         quietly(() => link.open(context, String(event.reason ?? 'startup')))
-      )
+      })
+      // Quirky only answers once Pi has started, so the first message is what waits for the modules.
+      let waited = false
+      let messageWaitEnd = 0
+      const waitEnd = (name) => (name === MESSAGE_START ? messageWaitEnd : moduleWaitEnd())
+      pi.on(MESSAGE_START, async () => {
+        messageWaitEnd = moduleWaitEnd()
+        if (!waited) {
+          waited = true
+          await waitUntil(messageWaitEnd, link.ready)
+        }
+      })
       pi.on('session_shutdown', () => link.shutdown())
       // Counted before any module hears of the run, and never reset, as Quirky counts them too.
       pi.on('agent_start', () => {
@@ -389,20 +422,27 @@ export function harnessExtension(modules) {
             on: (name, listener) =>
               pi.on(name, (event, context) => {
                 if (link.isOn(id)) {
-                  quietly(() => listener(event, context))
+                  const work = quietly(() => listener(event, context))
+                  return work && waitUntil(waitEnd(name), work)
                 }
+                return undefined
               }),
             runs: () => state.runs,
             toolNames: () => pi.getAllTools().map((tool) => tool.name),
             hook: (name, handler) =>
               pi.on(name, async (event, context) => {
                 try {
-                  return link.isOn(id) ? await handler(event, runFacts(context)) : undefined
+                  if (!link.isOn(id)) {
+                    return undefined
+                  }
+                  const answer = handler(event, runFacts(context))
+                  return await (name === MESSAGE_START ? waitUntil(waitEnd(name), answer) : answer)
                 } catch (error) {
                   console.error('[quirky] a harness module failed:', error)
                   return undefined
                 }
               }),
+            ready: () => waitUntil(moduleWaitEnd(), link.ready),
             onConnected: (listener) => link.connected.get(id).push(listener),
             onTurnedOff: (listener) => link.turnedOff.get(id).push(listener),
             onCommand: (name, run) => link.commands.get(id).set(name, run),
@@ -419,7 +459,8 @@ export function harnessExtension(modules) {
               if (text === null || link.isOn(id)) {
                 link.setStatus(`quirky:${id}`, text)
               }
-            }
+            },
+            tools: pi
           })
         )
       }

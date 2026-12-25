@@ -81,7 +81,8 @@ async function start(beforeSpawn: () => void = () => {}) {
     harness: {
       records: new HarnessBridgeRecords(database),
       chatContext: new ChatContext(database),
-      checkPlan: () => null
+      checkPlan: () => null,
+      capabilities: { plugins: null }
     },
     resolveLaunch: async () => ({
       command: '/host/bin/pi',
@@ -93,7 +94,7 @@ async function start(beforeSpawn: () => void = () => {}) {
         beforeSpawn()
         return spawn()
       },
-      harness
+      harness: { plan: harness, workspaceKind: 'folder' }
     })
   })
   const launch = chat.openConnection.mock.calls[0]?.[0]
@@ -240,6 +241,8 @@ async function openedAfter(earlier: string) {
     agentName: 'Pi',
     lineage: { previous: null },
     checks: () => null,
+    workspaceKind: 'folder',
+    capabilities: { plugins: null },
     records: new HarnessBridgeRecords(() => openTestJournalHostDatabase(stateDirectory)),
     chatContext: new ChatContext(() => openTestJournalHostDatabase(stateDirectory)),
     logger: { warn: () => {}, error: () => {} }
@@ -267,7 +270,7 @@ it('takes back what an earlier process said once every module is off', async () 
   open()
   expect(chat).toEqual({
     latest: 'Pi modules are off.',
-    cleared: ['run-summary', 'check-plan', 'trajectory', 'pinned-context']
+    cleared: ['run-summary', 'check-plan', 'trajectory', 'pinned-context', 'tool-selection']
   })
   session.close()
 })

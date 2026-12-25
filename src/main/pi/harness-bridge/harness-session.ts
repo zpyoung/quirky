@@ -13,6 +13,11 @@ import type { StructuredAgentSessionLogger } from '../../native-chat/agent-sessi
 import type { ChatCheckPlan } from '../../native-chat/check-plan/host-check-plan'
 import { traceCollectionGate } from '../../trajectory-capture/trace-collection-gate'
 import { TraceRecorder } from '../../trajectory-capture/trace-recorder'
+import {
+  ChatCapabilities,
+  type HarnessCapabilitySources,
+  type HarnessChat
+} from './chat-capabilities'
 import { HarnessBridge } from './harness-bridge'
 import type { HarnessBridgeRecords } from './harness-bridge-records'
 import { listenForHarnessExtension, type HarnessBridgeSocket } from './harness-bridge-socket'
@@ -23,14 +28,8 @@ import {
 } from './harness-chat-notes'
 import type { HarnessExtensionPlan } from './harness-extension-plan'
 import { describePiBoltBuild } from './harness-module-standing'
-import { HOST_HARNESS_MODULES } from './host-modules'
-import { pinnedContextModule } from './pinned-context-module'
-import {
-  journaledToolCalls,
-  piTraceOrigin,
-  trajectoryModule,
-  type PiSessionLineage
-} from './trajectory-module'
+import { hostHarnessModules } from './host-modules'
+import { journaledToolCalls, piTraceOrigin, type PiSessionLineage } from './trajectory-module'
 
 const PRODUCER = 'pi-bolt'
 
@@ -42,6 +41,8 @@ type HarnessSessionInput = {
   records: HarnessBridgeRecords
   chatContext: ChatContext
   checks: () => ChatCheckPlan | null
+  workspaceKind: HarnessChat['workspaceKind']
+  capabilities: HarnessCapabilitySources
   logger: StructuredAgentSessionLogger
 }
 
@@ -98,13 +99,14 @@ export class HarnessSession {
     const bridge: HarnessBridge = new HarnessBridge({
       scope,
       enabled: plan.enabled,
-      modules: [
-        ...HOST_HARNESS_MODULES,
-        trajectoryModule(trace),
-        pinnedContextModule(input.chatContext)
-      ],
+      modules: hostHarnessModules(trace, input.chatContext),
       records: input.records,
       checks: input.checks,
+      capabilities: new ChatCapabilities(
+        { ...scope, workspaceKind: input.workspaceKind },
+        input.capabilities,
+        log
+      ),
       verifyExtension: () => plan.holdsCode(),
       onConnected: (reason) => {
         if (reason === 'reload') {

@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/pi-bolt-compatibility.yml'
       - 'config/scripts/pi-bolt-probe/**'
+      - 'plugins/issues/quirky-plugin.json'
       - 'plugins/pi-bolt/quirky-plugin.json'
       - 'plugins/pi-bolt/src/extension/**'
       - 'src/cli/plugin-build.ts'
@@ -15,7 +16,11 @@ on:
       - 'src/main/pi/rpc-*.ts'
       - 'src/main/plugins/plugin-agent-registration.ts'
       - 'src/main/plugins/plugin-approval*.ts'
+      - 'src/main/plugins/plugin-avatar-actions.ts'
+      - 'src/main/plugins/plugin-command-invocation.ts'
       - 'src/main/plugins/plugin-discovery.ts'
+      - 'src/main/plugins/plugin-harness-capabilities.ts'
+      - 'src/main/plugins/plugin-project-scopes.ts'
       - 'src/main/runtime/structured-agent-declared-*.ts'
       - 'src/main/trajectory-capture/**'
       - 'src/packages/plugin-sdk/check-results.*'
@@ -96,6 +101,19 @@ jobs:
           set -o pipefail
           node config/scripts/pi-bolt-probe/run-trajectory-checks.mjs \
             "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" | tee -a "$RUNNER_TEMP/summary.txt"
+      - name: Choose tools by task, take grants back and call what was found
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          node config/scripts/pi-bolt-probe/run-tool-selection-checks.mjs \
+            "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" | tee -a "$RUNNER_TEMP/summary.txt"
+      - name: Measure what choosing tools does to the requests the model receives
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          node config/scripts/pi-bolt-probe/measure-tool-selection.mjs \
+            "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" \
+            --save "$RUNNER_TEMP/pi-bolt-report/tool-selection" | tee -a "$RUNNER_TEMP/summary.txt"
       - name: Show the result of every check
         if: ${{ !cancelled() }}
         run: |

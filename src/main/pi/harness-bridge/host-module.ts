@@ -12,6 +12,7 @@ import type {
   HarnessModuleContract,
   HarnessRequestContract
 } from '../../../shared/harness-bridge/harness-module-contracts'
+import type { ChatCapabilities } from './chat-capabilities'
 
 /** An answer the extension gets instead of a result. */
 export class HarnessBridgeError extends Error {
@@ -34,6 +35,8 @@ export type HostModuleCall = {
   turnOf(run: number): Promise<string | null | undefined>
   /** What the chat's changes still need checked; null when this host can't tell. */
   checks: ChatCheckPlan | null
+  /** What the chat's own workspace is granted, asked again each time; null where nothing can be. */
+  capabilities: ChatCapabilities | null
   /** The payloads this module reported under `name`, oldest first. */
   reported<T>(name: string, schema: z.ZodType<T>): T[]
   /** Stores a command, then sends it. An answer that never comes stays visible in the chat. */

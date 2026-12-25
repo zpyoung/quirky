@@ -5,7 +5,6 @@ import {
 } from '@quirky/plugin-sdk/harness-bridge'
 import { requestParts } from './request-parts'
 
-const FIRST_ANSWER_MS = 5_000
 const ANSWER_MS = 2_000
 
 type Effective = { text: string | null; entries: { id: string; revision: string }[] }
@@ -103,13 +102,8 @@ export const pinnedContext = defineHarnessModule({
     let files: ProjectFile[] = []
     /** What the request being built was given; null for one this module had no part in. */
     let building: { effective: Effective; stale: boolean } | null = null
-    let connected = Promise.withResolvers<void>()
 
-    const settle = (): void => connected.resolve()
-    bridge.onConnected(settle)
     bridge.onTurnedOff(() => {
-      settle()
-      connected = Promise.withResolvers<void>()
       latest = null
       building = null
     })
@@ -123,18 +117,11 @@ export const pinnedContext = defineHarnessModule({
       )
     }
 
-    bridge.hook('before_agent_start', async ({ systemPromptOptions }, run) => {
+    bridge.hook('before_agent_start', ({ systemPromptOptions }, run) => {
       files = (systemPromptOptions?.contextFiles ?? []).map(({ path, content }) => ({
         name: projectFileName(path, run.workspace),
         content
       }))
-      // The first message can be quicker than Quirky's welcome.
-      let timer: ReturnType<typeof setTimeout> | undefined
-      const waited = new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, FIRST_ANSWER_MS)
-      })
-      await Promise.race([connected.promise, waited])
-      clearTimeout(timer)
     })
 
     bridge.hook('context', async ({ messages }, run) => {

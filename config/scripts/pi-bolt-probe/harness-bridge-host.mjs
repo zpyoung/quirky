@@ -28,6 +28,8 @@ const FIRST_CHAT = 'harness-bridge-session'
 /** The credential every request carries, for checks that it shows up nowhere else. */
 export const STANDIN_KEY = 'standin-credential-canary'
 const WAIT_LIMIT_MS = 20_000
+/** Which workspace a chat of each kind belongs to. */
+export const WORKSPACE_IDS = { folder: 'folder:folder-1', 'git-worktree': 'repo-1::/project' }
 
 // The parts a real chat start runs through, from the app's own source.
 const HOST_SOURCE = `
@@ -48,6 +50,9 @@ export { createHostChatContext } from './src/main/native-chat/chat-context/host-
 export { HarnessBridgeRecords } from './src/main/pi/harness-bridge/harness-bridge-records'
 export { packPlugin } from './src/cli/plugin-build'
 export { discoverPlugins } from './src/main/plugins/plugin-discovery'
+export { HARNESS_MODULE_CONTRACTS } from './src/shared/harness-bridge/harness-module-contracts'
+export { invokePluginCommand } from './src/main/plugins/plugin-command-invocation'
+export { pluginHarnessCapabilities } from './src/main/plugins/plugin-harness-capabilities'
 `
 
 // What an older Quirky does with a plugin folder, and how its clients read a chat.
@@ -184,9 +189,11 @@ export default (pi) => {
  * `reportedVersion` makes the program name another version, as a release nobody tested would.
  * `files` are the workspace's files, by path, before the chat opens; `repository` commits them.
  * `released` is the manifest of an older Pi-Bolt plugin to use instead of this one.
- * `userExtension` is the code of the user's own extension.
+ * `userExtension` is the code of the user's own extension, and `ownExtension` one more of theirs.
+ * `capabilities` is what the host lets the chat read, and `workspaceKind` is `folder` unless given.
  * `keepRecentTokens` is how much of the conversation a compaction leaves alone.
  * `api` is the format of the model requests; in any but the default the model can only refuse them.
+ * `model` adds to what Pi knows of the stand-in.
  * `contextResources` stands in for Project Resources: it answers a chat's resource entries.
  */
 export async function openHost(
@@ -198,12 +205,16 @@ export async function openHost(
     reportedVersion,
     released,
     userExtension = USER_EXTENSION,
+    ownExtension,
+    capabilities = { plugins: null },
+    workspaceKind = 'folder',
     files = {},
     repository,
     keepRecentTokens,
     contextResources,
     api = 'anthropic-messages',
-    contextWindow = 200_000
+    contextWindow = 200_000,
+    model: modelTraits
   }
 ) {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'quirky-bridge-')))
@@ -228,6 +239,9 @@ export async function openHost(
   }
   writeFileSync(extensionFile, extension)
   writeFileSync(path.join(ownExtensions, 'mine.js'), userExtension)
+  if (ownExtension) {
+    writeFileSync(path.join(ownExtensions, 'more.js'), ownExtension)
+  }
   writeFileSync(
     program,
     [
@@ -242,7 +256,13 @@ export async function openHost(
     ].join('\n')
   )
   chmodSync(program, 0o755)
-  const model = { id: STANDIN_MODEL_ID, name: 'Stand-in', contextWindow, maxTokens: 8192 }
+  const model = {
+    id: STANDIN_MODEL_ID,
+    name: 'Stand-in',
+    contextWindow,
+    maxTokens: 8192,
+    ...modelTraits
+  }
   const settings = {
     defaultProvider: 'standin',
     defaultModel: STANDIN_MODEL_ID,
@@ -319,7 +339,7 @@ export async function openHost(
   const installed = host.installPluginAgentRegistration({
     approvals,
     roster,
-    createPiRpcRegistration: host.pluginPiRpcRuntimeRegistration
+    createPiRpcRegistration: (profile) => host.pluginPiRpcRuntimeRegistration(profile, capabilities)
   })
   await installed.reconcile()
   const agent = host.pluginAgentId(pluginKey, HARNESS_ID)
@@ -363,8 +383,8 @@ export async function openHost(
       location: {
         executionHostId: 'local',
         wslDistro: null,
-        workspaceId: 'folder-1',
-        workspaceKind: 'folder'
+        workspaceId: WORKSPACE_IDS[workspaceKind],
+        workspaceKind
       },
       provider: agent,
       accountHome: { variable: 'PI_CODING_AGENT_DIR', path: agentDir },
@@ -445,7 +465,7 @@ export async function openHost(
         const acquired = await adapter.acquire({
           identity: {
             sessionId,
-            workspaceId: 'folder-1',
+            workspaceId: WORKSPACE_IDS[workspaceKind],
             hostId: 'local',
             agent,
             providerHandle: null
