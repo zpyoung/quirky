@@ -7,6 +7,7 @@ import { createLinkedWork } from './linked-work.js'
 import { panelMessages } from './messages.js'
 import { element } from './panel-element.js'
 import { createProjectCheck } from './project-check.js'
+import { createProjectHome } from './project-home.js'
 import { refusalMessage } from './refusal-messages.js'
 import { nameOf } from './resource-name.js'
 import { readRows } from './resource-pages.js'
@@ -17,6 +18,7 @@ import { createSaveForm } from './save-form.js'
 import { scopeOptions } from '../scope-options'
 
 const LOADING_NOTICE_DELAY_MS = 200
+const HOME_SLOTS = ['project-home', 'project-home-menu']
 const UNREACHABLE = "Couldn't reach Project Resources. Try again."
 
 const { language, t } = panelMessages(document.documentElement.lang || navigator.language)
@@ -55,6 +57,8 @@ const state = {
   /** Shows only what needs someone, and how many that are in the whole project. */
   attention: false,
   attentionCount: 0,
+  /** Shows the project's home in place of its saved resources. */
+  home: false,
   /** `{key, id}` of the workspace the panel was opened from. */
   workspace: null,
   rows: [],
@@ -101,7 +105,8 @@ const rows = createRowEditing(panel, find('#resources'))
 const projectCheck = createProjectCheck(panel, { ...rows.checks, render: rows.render })
 const naming = createCollectionNaming(panel, find('#collection-form'))
 const picking = createCollectionPicking(panel, find('#picker'))
-panel.editors.push(rows, naming, picking, panel.linkedWork)
+const home = createProjectHome(panel, main, find('#home'))
+panel.editors.push(rows, naming, picking, panel.linkedWork, home)
 const search = createResourceSearch(panel, main)
 createCaptureReview(panel, main)
 
@@ -111,6 +116,11 @@ function say(text, problem = false, values = {}) {
 }
 
 function render() {
+  main.classList.toggle('at-home', state.home)
+  find('h1').textContent = t(state.home ? 'Project home' : 'Project Resources')
+  const goHomeButton = find('#go-home')
+  goHomeButton.hidden = !state.key
+  goHomeButton.textContent = t(state.home ? 'All resources' : 'Project home')
   const editing = state.canEdit && Boolean(state.key) && !state.only && !state.attention
   saveForm.show(editing, Boolean(state.collectionId))
   collections.hidden = !state.key
@@ -190,6 +200,13 @@ const clearRows = () => Object.assign(state, { collection: null, rows: [], curso
 /** Shows what the owning host has now. Returns false if it could not, or if a later read replaced it. */
 async function read({ append = false } = {}) {
   const turn = ++reads
+  if (state.home) {
+    const shown = await home.load()
+    if (shown) {
+      sayNotice()
+    }
+    return shown
+  }
   const { key, collectionId, cursor, only: one, attention } = state
   main.setAttribute('aria-busy', 'true')
   const loading = setTimeout(() => {
@@ -262,27 +279,32 @@ async function read({ append = false } = {}) {
   say('')
   render()
   sayIfEmpty()
-  if (notice) {
-    say(notice, true)
-    notice = null
-  }
+  sayNotice()
   rows.checks.refresh()
   return true
 }
 
-/** Shows a collection, or every resource, and closes what was open somewhere else. */
-async function show(key, collectionId = null, one = null, attention = false) {
+function sayNotice() {
+  if (notice) {
+    say(notice, true)
+    notice = null
+  }
+}
+
+/** Shows a home, a collection or every resource, and closes what was open somewhere else. */
+async function show(key, collectionId = null, one = null, attention = false, atHome = false) {
   const isShown =
     state.key === key &&
     state.collectionId === collectionId &&
     state.only === one &&
-    state.attention === attention
+    state.attention === attention &&
+    state.home === atHome
   if (!isShown) {
     if (state.key !== key) {
       Object.assign(state, { collections: [], workstreams: [], attentionCount: 0 })
       projectCheck.leave()
     }
-    Object.assign(state, { key, collectionId, only: one, attention })
+    Object.assign(state, { key, collectionId, only: one, attention, home: atHome })
     clearRows()
     rows.checks.forgetAll()
     panel.editors.forEach((editor) => editor.reset())
@@ -321,8 +343,21 @@ function goTo(key, collectionId = null, one = null) {
     key === state.key &&
     collectionId === state.collectionId &&
     one === state.only &&
-    !state.attention
+    !state.attention &&
+    !state.home
   if (isShown) {
+    go()
+  } else {
+    leaveDrafts(go)
+  }
+}
+
+function goHome(key) {
+  const go = () => {
+    search.close()
+    void show(key, null, null, false, true)
+  }
+  if (state.home && key === state.key) {
     go()
   } else {
     leaveDrafts(go)
@@ -386,14 +421,15 @@ async function start() {
       key: state.key,
       collectionId: state.collectionId,
       only: state.only,
-      attention: state.attention
+      attention: state.attention,
+      home: state.home
     },
-    { key: answer.projects[0]?.key }
+    { key: answer.projects[0]?.key, home: state.home }
   ].find(granted)
   state.wanted = null
   if (place) {
     rows.checks.forgetAll()
-    void show(place.key, place.collectionId, place.only, place.attention).then(() => {
+    void show(place.key, place.collectionId, place.only, place.attention, place.home).then(() => {
       search.refresh()
       panel.linkedWork.refresh()
     })
@@ -507,7 +543,8 @@ function saySaved(status, name, collection) {
 find('#show-all').addEventListener('click', () => goTo(state.key, state.collectionId))
 find('#refresh').addEventListener('click', () => void start())
 more.addEventListener('click', () => void read({ append: true }))
-scope.addEventListener('change', () => goTo(scope.value))
+scope.addEventListener('change', () => (state.home ? goHome(scope.value) : goTo(scope.value)))
+find('#go-home').addEventListener('click', () => (state.home ? goTo(state.key) : goHome(state.key)))
 choice.addEventListener('change', () => goTo(state.key, choice.value || null))
 find('#new-collection').addEventListener('click', () => naming.begin('create'))
 find('#rename-collection').addEventListener('click', () => naming.begin('rename'))
@@ -519,7 +556,11 @@ find('#collection-work').addEventListener('click', () =>
 
 function want(place) {
   if (state.projects?.some((project) => project.key === place.key)) {
-    goTo(place.key, place.collectionId, place.only)
+    if (place.home) {
+      goHome(place.key)
+    } else {
+      goTo(place.key, place.collectionId, place.only)
+    }
   } else {
     state.wanted = place
     search.close()
@@ -530,7 +571,9 @@ function want(place) {
 }
 
 onPanelSlot(({ slotId, projectKey, resourceId }) => {
-  if (slotId === 'resources-workspace' && readRoute(resourceId ?? '')) {
+  if (HOME_SLOTS.includes(slotId) && projectKey) {
+    want({ key: projectKey, home: true })
+  } else if (slotId === 'resources-workspace' && readRoute(resourceId ?? '')) {
     void search.follow(resourceId)
   } else if (slotId === 'resources-workspace' && projectKey) {
     state.workspace = resourceId?.startsWith('worktree:')
@@ -559,6 +602,8 @@ registerView(
     key: state.key,
     collectionId: state.collectionId,
     only: state.only,
+    home: state.home,
+    note: home.capture(),
     query: search.capture(),
     edit: rows.capture(),
     ...saveForm.capture()
@@ -570,10 +615,12 @@ registerView(
     saveForm.restore(value)
     if (!state.wanted) {
       rows.restore(value.edit)
+      home.restore(value.note, value.key)
       want({
         key: value.key,
         collectionId: typeof value.collectionId === 'string' ? value.collectionId : null,
-        only: typeof value.only === 'string' ? value.only : null
+        only: typeof value.only === 'string' ? value.only : null,
+        home: value.home === true
       })
       search.restore(value.query)
     }

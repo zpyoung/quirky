@@ -5,6 +5,7 @@
     <h1>Project Resources</h1>
     <select id="scope" aria-label="Project or folder"></select>
     <button type="button" id="refresh">Refresh</button>
+    <button type="button" id="go-home" hidden></button>
     <button type="button" id="check-all" hidden>Check all</button>
     <button type="button" id="attention" aria-pressed="false" hidden></button>
   </header>
@@ -86,6 +87,7 @@
     </div>
   </div>
   <p id="feedback" role="status" aria-live="polite"></p>
+  <div id="home" hidden></div>
   <div class="saved">
     <p id="only" hidden>
       <span>Showing one resource.</span>

@@ -268,7 +268,73 @@ h1 {
   position: fixed;
   opacity: 0;
 }
-main.reviewing > :not(#review) {
+main.reviewing > :not(#review),
+main.at-home > :not(header, #feedback, #home, #review),
+main.at-home :is(#check-all, #attention) {
+  display: none;
+}
+#home,
+#home section > div,
+#home ul {
+  display: grid;
+  gap: 0.5rem;
+}
+#home {
+  gap: 1rem;
+}
+#home h2 {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+#home h2 button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-inline-start: -0.625rem;
+  font: inherit;
+}
+#home h2 button::before {
+  content: '';
+  width: 0.375rem;
+  height: 0.375rem;
+  border: solid currentcolor;
+  border-width: 0 1px 1px 0;
+  transform: rotate(-45deg);
+}
+#home h2 button[aria-expanded='true']::before {
+  transform: rotate(45deg);
+}
+#home ul {
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+#home li {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+}
+#handoff {
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+#handoff .row {
+  justify-content: space-between;
+}
+#handoff .detail {
+  overflow-wrap: anywhere;
+}
+#home.compact {
+  gap: 0.5rem;
+}
+#home.compact li {
+  padding: 0.125rem 0;
+}
+#home.compact :is(.snippet, .kind) {
   display: none;
 }
 #more,

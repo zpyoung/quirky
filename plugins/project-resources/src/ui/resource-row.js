@@ -37,7 +37,7 @@ export function kindOf(entry, t) {
   return t(KINDS[source.kind])
 }
 
-function sourceState(row, actions) {
+export function sourceState(row, actions) {
   const { t, stateOf } = actions
   const { health, movedTo } = stateOf(row)
   if (!health) {
