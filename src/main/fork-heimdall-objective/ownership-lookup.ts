@@ -14,6 +14,8 @@ import { ownershipBaseInput, usableOwnershipMap } from './ownership-base'
 const PROVIDER = { pluginKey: 'quirky.ownership', name: 'lookup', version: 1 } as const
 const PROVIDER_CHANGE_LIMIT = 64
 const PROVIDER_TIMEOUT_MS = 5_000
+/** It has not read this commit. The map in the repository still answers for it. */
+const NOT_READ_YET = 'baseline_unread'
 
 const TokenSchema = z.string().min(1).max(1_024)
 const RevisionSchema = z.number().int().positive()
@@ -170,8 +172,13 @@ async function askProvider(
       return { problem: null, denied: true }
     }
     if (result.status === 'unavailable') {
-      // It has not read this commit. The map in the repository still answers for it.
-      return { problem: null, denied: false }
+      return {
+        problem:
+          result.reason === NOT_READ_YET
+            ? null
+            : `it refused the question: ${result.reason.slice(0, 200)}`,
+        denied: false
+      }
     }
     answers.push(result)
   }

@@ -517,6 +517,18 @@ describe('ownership review of a running objective', () => {
     expect(run.host.objectiveStore.ownership.decisions(run.watcherId)).toEqual([])
   })
 
+  it.each([
+    ['baseline_unread', []],
+    ['malformed_query', ['owner-unavailable']]
+  ])('lets the map answer when the owner is unavailable (%s)', async (reason, asked) => {
+    const provider = async () => ({ version: 1, status: 'unavailable', reason })
+    const run = await ownershipHost({ mode: 'advisory', plan: CONSUMER, provider })
+    await run.run()
+
+    expect(history(run).map(({ source }) => source)).toContain('map')
+    expect(codes(run)).toEqual(asked)
+  })
+
   it.each(['folder', 'git'] as const)(
     'compares a writer with the map by its stored bytes, whatever its encoding (%s)',
     async (workspace) => {
