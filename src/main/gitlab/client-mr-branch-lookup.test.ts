@@ -58,11 +58,34 @@ import { __resetTrackedUpstreamBranchCacheForTests } from '../github/client/look
 import { resetGitLabMrMocks } from './client-mr-test-harness'
 
 type MergeRequestDetail = Parameters<typeof mapMRInfo>[0]
+type BranchMergeRequest = MergeRequestDetail & { source_project_id: number | null }
 
 function mockBranchLookup(mr: MergeRequestDetail): void {
   glabExecFileAsyncMock
     .mockResolvedValueOnce({ stdout: JSON.stringify([mr]) })
     .mockResolvedValueOnce({ stdout: JSON.stringify(mr) })
+}
+
+/** Serves branch rows newest-updated first, honoring per_page as GitLab does, plus each MR's detail. */
+function mockBranchMergeRequests(
+  rows: BranchMergeRequest[],
+  readForkProject?: () => Promise<{ stdout: string }>
+): void {
+  glabExecFileAsyncMock.mockImplementation(async (args: string[]) => {
+    const url = new URL(args[1], 'https://gitlab.com/api/v4/')
+    if (url.searchParams.has('source_branch')) {
+      const perPage = Number(url.searchParams.get('per_page'))
+      return { stdout: JSON.stringify(rows.slice(0, perPage)) }
+    }
+    if (readForkProject && url.pathname.endsWith('/projects/me%2Fp')) {
+      return readForkProject()
+    }
+    const detail = rows.find((mr) => url.pathname.endsWith(`/merge_requests/${mr.iid}`))
+    if (!detail) {
+      throw new Error(`unexpected glab call: ${args.join(' ')}`)
+    }
+    return { stdout: JSON.stringify(detail) }
+  })
 }
 
 describe('gitlab client — MR operations', () => {
@@ -212,6 +235,63 @@ describe('gitlab client — MR operations', () => {
         { cwd: '/repo' }
       )
     })
+
+    it.each(['closed', 'merged'])(
+      'prefers an open MR over a more recently updated %s MR on the same branch',
+      async (state) => {
+        getProjectRefMock.mockResolvedValueOnce({ host: 'gitlab.com', path: 'g/p' })
+        mockBranchMergeRequests([
+          { iid: 1, title: 'Superseded', state, source_project_id: 1 },
+          {
+            iid: 2,
+            title: 'Replacement',
+            state: 'opened',
+            source_project_id: 1,
+            head_pipeline: { status: 'running' }
+          }
+        ])
+
+        await expect(getMergeRequestForBranch('/repo', 'release/next')).resolves.toMatchObject({
+          number: 2,
+          state: 'opened',
+          pipelineStatus: 'pending'
+        })
+      }
+    )
+
+    it('uses the most recently updated MR when none on the branch is open', async () => {
+      getProjectRefMock.mockResolvedValueOnce({ host: 'gitlab.com', path: 'g/p' })
+      mockBranchMergeRequests([
+        { iid: 1, title: 'Closed last', state: 'closed', source_project_id: 1 },
+        { iid: 2, title: 'Merged earlier', state: 'merged', source_project_id: 1 }
+      ])
+
+      await expect(getMergeRequestForBranch('/repo', 'release/next')).resolves.toMatchObject({
+        number: 1,
+        state: 'closed'
+      })
+    })
+
+    it.each([
+      { newestSource: 1, openSource: 2 },
+      { newestSource: 1, openSource: null },
+      { newestSource: null, openSource: null }
+    ])(
+      'keeps the newest MR over an open one from another fork: %j',
+      async ({ newestSource, openSource }) => {
+        getProjectRefMock.mockResolvedValue({ host: 'gitlab.com', path: 'g/p' })
+        mockBranchMergeRequests([
+          { iid: 50, title: 'Just merged', state: 'merged', source_project_id: newestSource },
+          { iid: 30, title: 'Fork MR', state: 'opened', source_project_id: openSource }
+        ])
+
+        await expect(getMergeRequestForBranch('/repo', 'patch-1')).resolves.toMatchObject({
+          number: 50,
+          state: 'merged'
+        })
+        await expect(getMergeRequestForBranch('/repo', 'main')).resolves.toBeNull()
+      }
+    )
 
     // Why: GitLab does not proactively recompute merge status on list endpoints, so without the
     // recheck request the row can sit at `unchecked` forever and the sidebar merge button — which
@@ -566,11 +646,11 @@ describe('gitlab client — MR operations', () => {
       const STRANGER_FORK_ID = 2
       const OWN_FORK_ID = 3
 
-      function mergeRequest(iid: number, sourceProjectId: number | null) {
+      function mergeRequest(iid: number, sourceProjectId: number | null, state = 'opened') {
         return {
           iid,
           title: `MR ${iid}`,
-          state: 'opened',
+          state,
           source_project_id: sourceProjectId,
           target_project_id: PROJECT_ID
         }
@@ -581,21 +661,7 @@ describe('gitlab client — MR operations', () => {
         readForkProject = async () => ({ stdout: JSON.stringify({ id: OWN_FORK_ID }) })
       ): void {
         getProjectRefMock.mockResolvedValue({ host: 'gitlab.com', path: 'g/p' })
-        glabExecFileAsyncMock.mockImplementation(async (args: string[]) => {
-          const url = new URL(args[1], 'https://gitlab.com/api/v4/')
-          if (url.searchParams.has('source_branch')) {
-            const perPage = Number(url.searchParams.get('per_page'))
-            return { stdout: JSON.stringify(rows.slice(0, perPage)) }
-          }
-          if (url.pathname.endsWith('/projects/me%2Fp')) {
-            return readForkProject()
-          }
-          const detail = rows.find((mr) => url.pathname.endsWith(`/merge_requests/${mr.iid}`))
-          if (!detail) {
-            throw new Error(`unexpected glab call: ${args.join(' ')}`)
-          }
-          return { stdout: JSON.stringify(detail) }
-        })
+        mockBranchMergeRequests(rows, readForkProject)
       }
 
       function mockGitUpstream(branch: string, upstream: string): void {
@@ -654,6 +720,36 @@ describe('gitlab client — MR operations', () => {
 
         await expect(getMergeRequestForBranch('/repo', 'patch-1')).resolves.toMatchObject({
           number: 7
+        })
+      })
+
+      it.each([
+        { owner: 'project', upstream: 'refs/remotes/origin/patch-1', sourceId: PROJECT_ID },
+        { owner: 'tracked fork', upstream: 'refs/remotes/fork/patch-1', sourceId: OWN_FORK_ID }
+      ])(
+        "prefers the $owner's open MR over its newer closed one and a stranger's open MR",
+        async ({ upstream, sourceId }) => {
+          mockGitLab([
+            mergeRequest(9, STRANGER_FORK_ID),
+            mergeRequest(8, sourceId, 'closed'),
+            mergeRequest(7, sourceId)
+          ])
+          mockGitUpstream('patch-1', upstream)
+
+          await expect(getMergeRequestForBranch('/repo', 'patch-1')).resolves.toMatchObject({
+            number: 7,
+            state: 'opened'
+          })
+        }
+      )
+
+      it("falls back to the project's closed MR, not a stranger's open one", async () => {
+        mockGitLab([mergeRequest(9, STRANGER_FORK_ID), mergeRequest(8, PROJECT_ID, 'closed')])
+        mockGitUpstream('patch-1', 'refs/remotes/origin/patch-1')
+
+        await expect(getMergeRequestForBranch('/repo', 'patch-1')).resolves.toMatchObject({
+          number: 8,
+          state: 'closed'
         })
       })
 
