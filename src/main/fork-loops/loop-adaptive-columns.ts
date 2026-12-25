@@ -23,7 +23,7 @@ const LoopAgentPaneSchema = z.object({
   paneKey: z.string().nullable(),
   ptyId: z.string().nullable()
 })
-export type LoopAgentPane = z.infer<typeof LoopAgentPaneSchema>
+type LoopAgentPane = z.infer<typeof LoopAgentPaneSchema>
 
 export const ADAPTIVE_READ_COLUMNS = `budget_json, external_wait_ms, pause_requested,
   config_revision, action_revision, agent_plan_json, critic_reviewed_through,

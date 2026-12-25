@@ -86,7 +86,10 @@ async function createReviews(
   let input: string | null = null
 
   /** One settled iteration that leaves `files` behind and passes the loop's own check. */
-  const work = async (files: Record<string, string>): Promise<void> => {
+  const work = async (
+    files: Record<string, string>,
+    queueClaim: string | null = null
+  ): Promise<void> => {
     n += 1
     const treeBefore = await treeNow()
     for (const [name, text] of Object.entries(files)) {
@@ -103,6 +106,7 @@ async function createReviews(
       endReason: 'settled',
       treeBefore,
       treeAfter: tree,
+      queueClaim,
       outputTail: 'WORKER-SAID it is all perfect'
     })
     store.recordObservations('loop-1', [
@@ -184,6 +188,16 @@ describe('what a critic reads', () => {
     expect(request?.args.join(' ')).toContain('--model opus')
     expect(request?.args).toContain('--no-session-persistence')
     expect(world.verdict()).toEqual({ kind: 'clear' })
+  })
+
+  it('is only the work on the queue item it reviews', async () => {
+    const critic = { ...CRITIC, artifacts: [{ id: 'diff', kind: 'diff' as const }] }
+    const world = await createReviews([{ objections: [] }], { critic })
+    await world.work({ 'mean.ts': 'the first item\n' }, 'item-1')
+    await world.work({ 'median.ts': 'the second item\n' }, 'item-2')
+    await world.ask({ scope: 'item-2' })
+    expect(world.cli.prompts[0]).toContain('+the second item')
+    expect(world.cli.prompts[0]).not.toContain('the first item')
   })
 
   it('stops at once and names what it can never read', async () => {

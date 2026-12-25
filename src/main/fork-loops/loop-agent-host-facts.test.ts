@@ -110,14 +110,10 @@ describe('who may work on a loop', () => {
     world.host.agents.clearFailedStarts('loop-1')
     world.during.launch = undefined
     await world.change(TO_SECOND)
-    world.host.loops.insertIteration('loop-1', {
-      n: 1,
-      attempt: 0,
-      promptSent: 'go',
-      startedAt: 1,
-      endedAt: 2,
-      endReason: 'settled'
-    })
+    const turn = { n: 1, promptSent: 'go', startedAt: 1, endedAt: 2 }
+    world.host.loops.insertIteration('loop-1', { ...turn, attempt: 0, endReason: 'crashed' })
+    expect(await secondOf(world)).toEqual({ eligible: true, notes: ['model-not-confirmed'] })
+    world.host.loops.insertIteration('loop-1', { ...turn, attempt: 1, endReason: 'settled' })
     expect(await secondOf(world)).toEqual({ eligible: true, notes: [] })
   })
 })

@@ -26,7 +26,7 @@ import { checkReports, requirementsOf, treeOfInput } from './loop-rubric-subject
 import type { LoopStore } from './loop-store'
 
 /** All artifacts of one review together. A diff of a whole piece of work outgrows a rubric's limit. */
-export const CRITIC_ARTIFACTS_MAX_BYTES = 128 * 1024
+const CRITIC_ARTIFACTS_MAX_BYTES = 128 * 1024
 
 export type LoopCriticReviewArgs = {
   loop: StoredLoop

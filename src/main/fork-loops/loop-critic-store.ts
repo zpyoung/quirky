@@ -18,7 +18,7 @@ import { LoopStoreError, parseJson } from './loop-database'
 import { writeLoopRecords, type LoopRecordsDatabase } from './loop-database-write'
 import type { LoopStore } from './loop-store'
 
-export const REVIEWED_WORK_MOVED = 'the workspace changed while it was being reviewed'
+const REVIEWED_WORK_MOVED = 'the workspace changed while it was being reviewed'
 
 const DetailSchema = z.object({
   reason: z.string().nullable(),
