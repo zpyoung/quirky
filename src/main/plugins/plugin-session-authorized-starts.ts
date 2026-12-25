@@ -101,21 +101,26 @@ async function startInScope<Result extends StartResult>(
       ? await port.recordedLaunch?.(plugin.pluginKey, resolved, params.projectKey)
       : undefined
   check()
-  if (params.leaseId) {
-    if (recorded === 'mismatch') {
-      return refuse(reusedCode, 'This operation already started a session with different settings.')
-    }
-    const leaseCheck = leases.authorizeWorkerStart(
-      plugin.pluginKey,
-      plugin.generation ?? '',
-      params.projectKey,
-      params.leaseId,
-      params.workspaceId,
-      recorded === 'session'
-    )
-    if (!leaseCheck.ok) {
-      return refuse(leaseCheck.code, leaseCheck.reason)
-    }
+  if (params.leaseId && recorded === 'mismatch') {
+    return refuse(reusedCode, 'This operation already started a session with different settings.')
+  }
+  const { leaseId } = params
+  const leaseProblem = () => {
+    const lease = leaseId
+      ? leases.authorizeWorkerStart(
+          plugin.pluginKey,
+          plugin.generation ?? '',
+          params.projectKey,
+          leaseId,
+          params.workspaceId,
+          recorded === 'session'
+        )
+      : null
+    return lease?.ok === false ? refuse(lease.code, lease.reason) : null
+  }
+  const unleased = leaseProblem()
+  if (unleased) {
+    return unleased
   }
   // a repeated request finds the agent it already paid for
   const admission =
@@ -137,6 +142,12 @@ async function startInScope<Result extends StartResult>(
     return refuse('scope_denied', admission.reason)
   }
   const paid = admission?.status === 'paid' ? admission.run : null
+  // the lease can end while the loop's other agents are looked at
+  const lost = paid && leaseProblem()
+  if (lost) {
+    paid.notStarted()
+    return lost
+  }
   const { started, parsed } = await start(resolved)
     .then((answer) => ({ started: answer, parsed: result.parse(answer.result) }))
     .catch((error: unknown) => {
@@ -216,18 +227,24 @@ export async function continueAuthorizedChat(
     if (childProblem) {
       return { status: 'refused', code: 'not_ready', reason: childProblem }
     }
-    if (leaseId) {
-      const lease = leases.authorizeWorkerStart(
-        plugin.pluginKey,
-        plugin.generation ?? '',
-        projectKey,
-        leaseId,
-        launched.workspaceId,
-        leases.isWorkerSession(plugin.pluginKey, leaseId, sessionId)
-      )
-      if (!lease.ok) {
-        return { status: 'refused', code: 'lease_denied', reason: lease.reason }
-      }
+    const leaseProblem = (): ContinueRefusal | null => {
+      const lease = leaseId
+        ? leases.authorizeWorkerStart(
+            plugin.pluginKey,
+            plugin.generation ?? '',
+            projectKey,
+            leaseId,
+            launched.workspaceId,
+            leases.isWorkerSession(plugin.pluginKey, leaseId, sessionId)
+          )
+        : null
+      return lease?.ok === false
+        ? { status: 'refused', code: 'lease_denied', reason: lease.reason }
+        : null
+    }
+    const unleased = leaseProblem()
+    if (unleased) {
+      return unleased
     }
     const charge = await scope.loopWork?.host?.begin({
       origin: {
@@ -246,6 +263,10 @@ export async function continueAuthorizedChat(
       return { status: 'refused', code: 'not_ready', reason: charge.reason }
     }
     admission.paid = charge?.status === 'paid' ? charge.run : null
+    const lost = admission.paid && leaseProblem()
+    if (lost) {
+      return lost
+    }
     admission.launched = launched
     return null
   }

@@ -100,6 +100,7 @@ function pluginHost(directory: string, sessionIds: string[]) {
   })
   return {
     launched,
+    releaseLease: () => leases.release(consumer.pluginKey, { projectKey: PROJECT, leaseId: LEASE }),
     find: async (origin: NestedOrigin): Promise<FoundStart> => {
       const found =
         origin.kind === 'plugin'
@@ -275,6 +276,31 @@ it('charges a nested pipeline and a Pi correction once each after their loop was
   )
   expect(plugins.launched).toEqual(['stage-1', CHAT])
   expect(later.row().state).toBe('stopped')
+})
+
+it('starts nothing under a lease that ended while the loop was asked, and charges nothing', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'quirky-nested-work-'))
+  folders.push(folder)
+  const plugins = pluginHost(folder, ['stage-1'])
+  const h = createNestedHarness({ config: LIMITED }, plugins.find)
+  await h.startTurn()
+  h.work.scopeRequested(PROJECT, 'scope-op', h.work.causeOf(LOOP_AGENT))
+  h.work.scopeGranted(PROJECT, 'scope-op', LEASE)
+  const begin = h.work.begin.bind(h.work)
+  vi.spyOn(h.work, 'begin').mockImplementation(async (start) => {
+    const admission = await begin(start)
+    expect(admission).toMatchObject({ status: 'paid' })
+    plugins.releaseLease()
+    return admission
+  })
+
+  await expect(plugins.launch('stage-op', h.work, { leaseId: LEASE })).resolves.toMatchObject({
+    status: 'refused',
+    code: 'lease_denied'
+  })
+  expect(plugins.launched).toEqual([])
+  expect(h.nested.openSessions()).toEqual([])
+  await h.service.stop('loop-1', 'now')
 })
 
 describe('loops that nobody can read', () => {
