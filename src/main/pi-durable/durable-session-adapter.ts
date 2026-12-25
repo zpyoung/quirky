@@ -1,3 +1,4 @@
+import { dirname } from 'node:path'
 import { waitForPromiseWithSignal } from '../../shared/abort-signal-reason'
 import {
   agentSessionFailureFact,
@@ -10,6 +11,7 @@ import { agentSessionFailureWords } from '../../shared/agent-session-failure-wor
 import {
   AgentSessionAcquisitionExitProvenError,
   AgentSessionAcquisitionExitUnprovenError,
+  AgentSessionAcquisitionRefusal,
   AgentSessionAcquisitionRootExitObservedError,
   AgentSessionPreSpawnError,
   isAgentSessionPreSpawnError,
@@ -60,6 +62,8 @@ export type PiDurableSessionAdapterDeps = Omit<
   createWakeSchedule?: (running: {
     isRunning: (sessionId: string) => boolean
   }) => PiDurableWakeSchedule
+  /** Tells the person why the chat cannot go on: a failed start's own row names no reason. */
+  explain: (sessionId: string, fence: number, why: string) => void
   /** Whether the chat may go on with nobody there. */
   mayGoOnUnattended: (sessionId: string) => boolean
   readProcessStartTime?: (pid: number) => Promise<number | null>
@@ -154,7 +158,7 @@ export class PiDurableSessionAdapter implements StructuredAgentRuntimeAdapter {
     }
     input.signal?.throwIfAborted()
     input.onInputPreparation?.()
-    this.noteWakes(session, (wakes, chat) => wakes.settled(chat))
+    this.noteWakes(input.sessionId, session.launch.storage, (wakes, chat) => wakes.settled(chat))
     return session.submit({
       clientMessageId: input.clientMessageId,
       choice: chosen.choice,
@@ -337,13 +341,32 @@ export class PiDurableSessionAdapter implements StructuredAgentRuntimeAdapter {
     }
   }
 
+  /** Where the chat's conversation is saved; null before its first one opened. */
+  private savedStorage({
+    identity: { sessionId }
+  }: StructuredAgentSessionAcquireInput): PiDurableWakeChat['storage'] | null {
+    const saved = piDurableSavedConversation(this.deps.readConversation(sessionId))
+    return saved ? { directory: dirname(saved) } : null
+  }
+
+  private cannotGoOn(
+    { identity: { sessionId }, fence }: StructuredAgentSessionAcquireInput,
+    storage: PiDurableWakeChat['storage'] | null,
+    why: string
+  ): void {
+    this.deps.explain(sessionId, fence, why)
+    if (storage) {
+      this.noteWakes(sessionId, storage, (wakes, chat) => wakes.cannotGoOn(chat))
+    }
+  }
+
   private noteWakes(
-    session: PiDurableSession,
+    sessionId: string,
+    storage: PiDurableWakeChat['storage'],
     note: (wakes: PiDurableWakeSchedule, chat: PiDurableWakeChat) => Promise<void>
   ): void {
-    const { sessionId } = session.input.identity
     if (this.wakes) {
-      note(this.wakes, { sessionId, storage: session.launch.storage }).catch((error: unknown) =>
+      note(this.wakes, { sessionId, storage }).catch((error: unknown) =>
         this.deps.logger.warn(`${this.name}: Saved work was not noted`, {
           scope: 'pi-durable-wakes',
           sessionId,
@@ -370,8 +393,11 @@ export class PiDurableSessionAdapter implements StructuredAgentRuntimeAdapter {
         const session = new PiDurableSession(input, launch, {
           ...this.deps,
           isSuperseded: (one) => (this.sessions.get(identity.sessionId) ?? one) !== one,
-          onAtRest: (one) => this.noteWakes(one, (wakes, chat) => wakes.settled(chat)),
-          onCannotGoOn: (one) => this.noteWakes(one, (wakes, chat) => wakes.refused(chat))
+          onAtRest: (one) =>
+            this.noteWakes(identity.sessionId, one.launch.storage, (wakes, chat) =>
+              wakes.settled(chat)
+            ),
+          onCannotGoOn: (one, why) => this.cannotGoOn(input, one.launch.storage, why)
         })
         this.sessions.set(identity.sessionId, session)
         this.starts.track(attempt, session.connection)
@@ -379,6 +405,9 @@ export class PiDurableSessionAdapter implements StructuredAgentRuntimeAdapter {
         return session
       })
     } catch (error) {
+      if (error instanceof AgentSessionAcquisitionRefusal) {
+        this.cannotGoOn(input, this.savedStorage(input), error.message)
+      }
       throw isAgentSessionPreSpawnError(error) ? error : new AgentSessionPreSpawnError(error)
     }
   }

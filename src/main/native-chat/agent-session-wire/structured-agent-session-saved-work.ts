@@ -21,9 +21,14 @@ import {
 export type StructuredAgentSessionSavedWorkStart = 'started' | 'failed' | 'aborted'
 
 export type StructuredAgentSessionSavedWork = {
-  /** `key` names the wake, so a start that fails for it twice says so once. */
-  start(sessionId: string, key: string): Promise<StructuredAgentSessionSavedWorkStart>
-  /** Says in the chat why its saved work is not going on by itself. */
+  /** `key` names the wake, so a start that fails for it twice says so once, and not at all when
+   *  `isExplained`: the provider then said why itself. */
+  start(
+    sessionId: string,
+    key: string,
+    isExplained: () => boolean
+  ): Promise<StructuredAgentSessionSavedWorkStart>
+  /** Says in the chat, in the provider's own words, why its saved work is not going on. */
   say(sessionId: string, key: string, text: string): Promise<void>
 }
 
@@ -43,13 +48,16 @@ export function createStructuredAgentSessionSavedWork(
     })
   }
   return {
-    async start(sessionId, key) {
+    async start(sessionId, key, isExplained) {
       const outcome = await startStructuredAgentSessionAgent(context(), sessionId)
       if (outcome.ok) {
         return 'started'
       }
       if (outcome.aborted) {
         return 'aborted'
+      }
+      if (isExplained()) {
+        return 'failed'
       }
       const record = context().deps.store.getRecord(sessionId)
       const words = structuredAgentSessionStartFailure(

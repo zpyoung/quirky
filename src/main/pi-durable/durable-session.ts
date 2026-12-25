@@ -61,7 +61,7 @@ export type PiDurableSessionDeps = {
   isSuperseded: (session: PiDurableSession) => boolean
   /** The saved work has nothing to run now, or cannot go on until a person looks. */
   onAtRest: (session: PiDurableSession) => void
-  onCannotGoOn: (session: PiDurableSession) => void
+  onCannotGoOn: (session: PiDurableSession, why: string) => void
   /** A send this child first answered as unknown turned out to be saved. */
   onSettledLate: (settlement: {
     sessionId: string
@@ -308,7 +308,7 @@ export class PiDurableSession {
       case 'failed': {
         const { message, name, code } = frame.error
         if (code === 'storage' || name === 'SessionRefusedError') {
-          this.deps.onCannotGoOn(this)
+          this.deps.onCannotGoOn(this, message)
         }
         this.fail(
           withProviderDiagnostic(

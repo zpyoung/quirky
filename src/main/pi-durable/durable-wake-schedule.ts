@@ -41,6 +41,8 @@ export type PiDurableWakeScheduleDeps = {
  */
 export class PiDurableWakeSchedule {
   private readonly starting = new Set<string>()
+  /** Starting chats whose saved work turned out to be one this host cannot go on with. */
+  private readonly refused = new Set<string>()
   /** When a worker of this host ended with work left; a start waits a little after that. */
   private readonly endedAt = new Map<string, number>()
   private timer: ReturnType<typeof setTimeout> | null = null
@@ -59,10 +61,6 @@ export class PiDurableWakeSchedule {
     }
   }
 
-  isStarting(sessionId: string): boolean {
-    return this.starting.has(sessionId)
-  }
-
   /** A worker ended. One nobody asked to end left whatever it was doing. */
   ended(sessionId: string): void {
     this.endedAt.set(sessionId, Date.now())
@@ -77,8 +75,11 @@ export class PiDurableWakeSchedule {
     }
   }
 
-  /** The chat's own row already says why, and trying again would only say it again. */
-  async refused({ storage }: PiDurableWakeChat): Promise<void> {
+  /** The chat says why, and trying again before a person looked would only say it again. */
+  async cannotGoOn({ sessionId, storage }: PiDurableWakeChat): Promise<void> {
+    if (this.starting.has(sessionId)) {
+      this.refused.add(sessionId)
+    }
     const starts = await readPiDurableWakeStarts(storage)
     await savePiDurableWakeStarts(storage, { ...starts, count: this.delays.length + 1 })
   }
@@ -189,9 +190,10 @@ export class PiDurableWakeSchedule {
     await savePiDurableWakeStarts(storage, { count: count + 1, at, since })
     this.starting.add(sessionId)
     try {
-      await savedWork.start(sessionId, key)
+      await savedWork.start(sessionId, key, () => this.refused.has(sessionId))
     } finally {
       this.starting.delete(sessionId)
+      this.refused.delete(sessionId)
     }
   }
 

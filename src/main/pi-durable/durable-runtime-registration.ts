@@ -101,6 +101,18 @@ export function piDurableRuntimeRegistration(
           ),
         host: { hostId: context.deps.hostId, profileId: context.deps.claimKeyId },
         readFence: (sessionId) => context.store.getRecord(sessionId)?.lease.runtimeFence ?? 0,
+        explain: (sessionId, fence, why) => {
+          context
+            .host()
+            ?.savedWork.say(sessionId, `cannot-go-on:${fence}`, why)
+            .catch((error: unknown) =>
+              context.deps.logger.warn(`${profile.displayName}: ${why}`, {
+                scope: 'pi-durable',
+                sessionId,
+                error
+              })
+            )
+        },
         mayGoOnUnattended,
         ...(context.deps.goesOnWithSavedWork
           ? {
