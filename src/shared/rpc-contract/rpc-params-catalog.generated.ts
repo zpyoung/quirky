@@ -918,6 +918,7 @@ import {
   TerminalUpdateViewport
 } from './terminal-viewport-schemas-params'
 import {
+  TraceObservationCostParams,
   TraceObservationEnableParams,
   TraceObservationIngestParams,
   TraceObservationOpenParams,
@@ -1993,6 +1994,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminalDaemon.restartSevered': TerminalDaemonRestartSeveredParams,
   'terminalDaemon.setLimit': TerminalLimitUpdateParams,
   'terminalDaemon.severedStatus': null,
+  'traceObservation.cost': TraceObservationCostParams,
   'traceObservation.enable': TraceObservationEnableParams,
   'traceObservation.erase': TraceObservationScopeParams,
   'traceObservation.ingest': TraceObservationIngestParams,
