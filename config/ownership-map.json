@@ -1,8 +1,8 @@
 {
   "version": 1,
   "id": "quirky-core-plugins",
-  "revision": 5,
-  "sourceRevision": "f23b940efb0f5b3507bd9382658623a5991ae435",
+  "revision": 6,
+  "sourceRevision": "db20677a7812e099ead88a3bb2bee6b688a8bb29",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -187,7 +187,7 @@
     {
       "id": "workstreams.approval-settlement",
       "domain": "workstreams",
-      "revision": 4,
+      "revision": 5,
       "behavior": "Record one answer each time a Workstream decision is open",
       "aliases": ["approval-settlement", "decision-settlement"],
       "authority": {
@@ -199,8 +199,12 @@
           },
           {
             "path": "plugins/workstreams/src/domain/workstream-decision-withdrawal.ts",
-            "declares": ["withdrawDecisions", "withdrawLeaseDecisions"],
-            "digest": "ffdfb0c94ec6150d763bac5315d83dfbec577762067a629b9228cb14878da37a"
+            "declares": [
+              "withdrawDecisions",
+              "withdrawLeaseDecisions",
+              "retireClosedConsultations"
+            ],
+            "digest": "0cc9c94921cefd62511b9b1f285a4e812d5ec456713dfb6772c03d045396f681"
           },
           {
             "path": "plugins/workstreams/src/domain/workstream-decision-event.ts",
