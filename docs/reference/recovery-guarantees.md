@@ -69,6 +69,18 @@ to the queue, and a person can resend an unknown message after a hold
 | Observations        | None for an effect: nothing looks up an `uncertain` receipt, so [the shared rule](../../src/main/plugins/plugin-effect-receipts.ts) holds it as unknown. A wait is settled by a signal or its deadline, and its wake repeats until the next checkpoint                                  |
 | Terminal states     | `done`, cancelled. `paused` after five attempts. A wait ends as `signal`, `timeout` or `cancelled`                                                                                                                                                                                      |
 
+### Plugin waits on a CI check
+
+|                     |                                                                                                                                                                                      |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Storage owner       | The same store as plugin jobs ([check waits](../../src/main/plugins/plugin-check-waits.ts))                                                                                          |
+| Stable key          | The key of the job wait it feeds, bound to one provider, repository, run, attempt, check and revision                                                                                |
+| Write order         | Wait and parked job in one transaction → provider read → evidence saved → workspace and published head read again → signal, wake and `delivered` in one transaction                  |
+| Lease or generation | The task generation that the plugin's controller reports. A later one cancels earlier waits and wakes                                                                                |
+| Recovery entry      | [The reconciler](../../src/main/plugins/plugin-check-reconciler.ts), on the plugin scheduler's tick. The host has no webhook endpoint, so it reads again instead of replaying events |
+| Observations        | Provider reads only. Evidence older than 5 minutes, and a woken job whose workspace was read over a minute ago, are checked again before the job starts                              |
+| Terminal states     | `delivered`, or `closed` with a reason and no wake                                                                                                                                   |
+
 ### Host sessions that plugins start
 
 |                     |                                                                                                                                                                                                                           |
@@ -336,6 +348,10 @@ interrupted by a host exit. The engine here is a counted fixture, because no bun
 | After the wake, before or after the engine acts | 2, identical                | 1                           |
 | After the checkpoint                            | 1                           | 1                           |
 
+A [job waiting for a CI check](../../tests/e2e/recovery/check-wait-exits.unit.test.ts) was interrupted before its
+evidence was saved, between evidence and wake, and after the wake. Each time the engine applied the result once
+and no agent started. A branch force-pushed while the host was off got no wake. The provider is a fixture. **Fixture**
+
 Two results sit outside the table:
 
 - **Loops.** A send that fails after writing delivers one prompt and pauses the loop. One that fails before writing
@@ -448,6 +464,9 @@ Observed by a fixture or test and left as they are:
 - **A grant change forgets job effect receipts.** They belong to one set of project grants, so under a
   changed set the same operation ID runs again, even if the earlier effect is unresolved, and the launch limit
   starts over. **Read**.
+- **A plugin isn't told when a check wait closes without a wake.** It has to read `checks.status`, for example from
+  a job due when the wait's budget ends. **Test**:
+  [plugin-check-waits.test.ts](../../src/main/plugins/plugin-check-waits.test.ts).
 - **A woken job that fails five times stays paused** with its signal kept, and no surface shows it.
 - **After a host downgrade, a woken job can run without its wake.** The plugin has to read its own state again.
   **Read**.

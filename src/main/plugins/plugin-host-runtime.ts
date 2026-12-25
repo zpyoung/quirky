@@ -190,6 +190,11 @@ export function createPluginWorkerRuntime(
             wait: method('jobs.wait'),
             signal: method('jobs.signal')
           },
+          checks: {
+            wait: method('checks.wait'),
+            control: method('checks.control'),
+            status: method('checks.status')
+          },
           agents: {
             completed: method('agents.completed'),
             inspect: method('agents.inspect'),

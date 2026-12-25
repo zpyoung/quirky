@@ -330,6 +330,7 @@ export async function startPluginWorker(
                   'sessions.agents',
                   'sessions.list',
                   'executionLeases.status',
+                  'checks.status',
                   'ownerApprovals.changes',
                   'projects.catalog',
                   'profile.directory',
@@ -390,9 +391,11 @@ export async function startPluginWorker(
                   }
                 }
               : undefined
-          const resumeClock = message.method.startsWith('executionSnapshots.')
-            ? invocation?.clock.pause()
-            : undefined
+          // A slow provider or workspace read must not use up the command's own time.
+          const resumeClock =
+            message.method.startsWith('executionSnapshots.') || message.method === 'checks.wait'
+              ? invocation?.clock.pause()
+              : undefined
           void options.executeHostCall(message.method, message.params, scope).then((outcome) => {
             resumeClock?.()
             lastActivityAt = Date.now()

@@ -315,6 +315,17 @@ export function validateApi2HostContracts(
       reject(`${extension}@1 requires ${contract}@1`)
     }
   }
+  if (
+    manifest.requires?.checks &&
+    (manifest.requires['jobs.waits'] !== 1 ||
+      manifest.requires.projects !== 1 ||
+      manifest.requires.invocation !== 1 ||
+      !(['jobs:own', 'projects:read', 'pullRequests:read'] as const).every(has))
+  ) {
+    reject(
+      'checks@1 requires jobs.waits@1, projects@1, pullRequests@1 and invocation@1 with jobs:own, projects:read and pullRequests:read'
+    )
+  }
   // Without a grant no project can own a signal, so every wait would be refused.
   if (
     manifest.requires?.['jobs.waits'] &&

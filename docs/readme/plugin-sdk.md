@@ -66,22 +66,23 @@ Unknown majors fail admission. Register declared handlers exactly once during
 `prepare(registry)`. The host supplies contexts per invocation after publication.
 Do not keep an invocation context in module state. Optional `dispose()` runs on shutdown.
 
-| Contract       | Operations                                    | Grant and bounds                                                                                                                                    |
-| -------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `commands`     | `registry.command`, `registry.on`             | `panel:invoke` plus an explicit panel command list. Event listeners need `events:subscribe` and access to the source.                               |
-| `storage`      | `get`, `keys`, `set`                          | `storage` grants 1,024 keys, 256 KiB per value and 5 MiB total. Use a preferences command for writes.                                               |
-| `secrets`      | `get`, `set`, `delete`                        | `secrets` keeps short text sealed by the host's secret store. `set` fails where the system can't seal it, such as on many headless hosts.           |
-| `records`      | `get`, `list`, `commit`                       | `records:own` grants scoped records. A transaction checks up to 100 expected revisions. Use 0 for creation. The record quota is 100 MiB per plugin. |
-| `jobs`         | `enqueue`, `checkpoint`, `cancel`, `verify`   | `jobs:own` and a declared handler ID, version and worker command. Use epoch milliseconds for `dueAt`.                                               |
-| `jobs.waits`   | `jobs.wait`, `jobs.signal`                    | Needs `jobs@1` and `projects@1` or `profile@1`. See [Durable waits and signals](#durable-waits-and-signals).                                        |
-| `agents`       | `completed`, `inspect`, `start`, `message`    | `agents:read`, `agents:launch` and `agents:message` are separate. Use opaque references. Prompts are limited to 4,096 characters.                   |
-| `requests`     | `send`, `verify`                              | Declare the provider, name and version. The caller needs `requests:send`, an authenticated invocation and a project granted to both plugins.        |
-| `plugins`      | `call`                                        | `plugins:call`, an exact declared target, name and version, and an export allowing this consumer in the same project                                |
-| `ui.slots`     | Workspace, status and Settings actions        | Declare localized titles, built-in icons, a predicate and a command.                                                                                |
-| `sidebar`      | Desktop workspace links and resource lists    | `sidebar:contribute` and a workspace slot with a main panel. Up to 500 items per slot.                                                              |
-| `services`     | `window.quirky.service.fetch(id, path, init)` | `service` plus a declared port and health check. Use a loopback listener and verify the injected service token.                                     |
-| `agentHarness` | `contributes.agentHarnesses`, no worker calls | `agentHarness:run`, then the owner allows each agent. See [Agent harnesses](#agent-harnesses).                                                      |
-| `chatView`     | `contributes.chatViews`, no worker calls      | `chatView:appCode`, then the owner allows each view. See [Chat views](#chat-views).                                                                 |
+| Contract       | Operations                                       | Grant and bounds                                                                                                                                                                         |
+| -------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `commands`     | `registry.command`, `registry.on`                | `panel:invoke` plus an explicit panel command list. Event listeners need `events:subscribe` and access to the source.                                                                    |
+| `storage`      | `get`, `keys`, `set`                             | `storage` grants 1,024 keys, 256 KiB per value and 5 MiB total. Use a preferences command for writes.                                                                                    |
+| `secrets`      | `get`, `set`, `delete`                           | `secrets` keeps short text sealed by the host's secret store. `set` fails where the system can't seal it, such as on many headless hosts.                                                |
+| `records`      | `get`, `list`, `commit`                          | `records:own` grants scoped records. A transaction checks up to 100 expected revisions. Use 0 for creation. The record quota is 100 MiB per plugin.                                      |
+| `jobs`         | `enqueue`, `checkpoint`, `cancel`, `verify`      | `jobs:own` and a declared handler ID, version and worker command. Use epoch milliseconds for `dueAt`.                                                                                    |
+| `jobs.waits`   | `jobs.wait`, `jobs.signal`                       | Needs `jobs@1` and `projects@1` or `profile@1`. See [Durable waits and signals](#durable-waits-and-signals).                                                                             |
+| `checks`       | `checks.wait`, `checks.control`, `checks.status` | Needs `jobs.waits@1`, `projects@1`, `pullRequests@1` and `invocation@1` with `jobs:own`, `projects:read` and `pullRequests:read`. See [Waiting for a CI check](#waiting-for-a-ci-check). |
+| `agents`       | `completed`, `inspect`, `start`, `message`       | `agents:read`, `agents:launch` and `agents:message` are separate. Use opaque references. Prompts are limited to 4,096 characters.                                                        |
+| `requests`     | `send`, `verify`                                 | Declare the provider, name and version. The caller needs `requests:send`, an authenticated invocation and a project granted to both plugins.                                             |
+| `plugins`      | `call`                                           | `plugins:call`, an exact declared target, name and version, and an export allowing this consumer in the same project                                                                     |
+| `ui.slots`     | Workspace, status and Settings actions           | Declare localized titles, built-in icons, a predicate and a command.                                                                                                                     |
+| `sidebar`      | Desktop workspace links and resource lists       | `sidebar:contribute` and a workspace slot with a main panel. Up to 500 items per slot.                                                                                                   |
+| `services`     | `window.quirky.service.fetch(id, path, init)`    | `service` plus a declared port and health check. Use a loopback listener and verify the injected service token.                                                                          |
+| `agentHarness` | `contributes.agentHarnesses`, no worker calls    | `agentHarness:run`, then the owner allows each agent. See [Agent harnesses](#agent-harnesses).                                                                                           |
+| `chatView`     | `contributes.chatViews`, no worker calls         | `chatView:appCode`, then the owner allows each view. See [Chat views](#chat-views).                                                                                                      |
 
 These contracts also have major 1. The
 [manifest validator](../../src/shared/plugins/plugin-manifest.ts) enforces what each one needs.
@@ -133,6 +134,61 @@ Name the key after what you await: `operationId` is the operation whose outcome 
 
 Errors: `scope_denied`, `stale_lease`, `occurrence_closed`, `revision_conflict`,
 `unsupported_schema`, `quota_exceeded`, `invalid_expiry` and `payload_too_large`.
+
+### Waiting for a CI check
+
+`checks@1` parks a job until a CI check that already exists finishes on the revision you name. The
+host follows the check, so no worker or agent runs meanwhile, and the wait survives a restart and
+runs on a headless host. The host only reads: it can't start or rerun a workflow, push, or grant a
+repair.
+
+- `ctx.checks.wait({ lease, checkpoint, wait: { projectKey, operationId, occurrence, attempt }, task: { id, generation }, workspaceId, check, revision, runId?, budget: { expiresAt, reads } })`
+  saves the checkpoint and releases the lease, like `jobs.wait`. It returns `waiting`, or
+  `unsupported` with a `reason` and leaves the job yours. Pass `runId` when more than one run on the
+  revision has a check with that name (`check_ambiguous`).
+- `ctx.checks.control({ projectKey, task, state })` tells the host what your controller decided:
+  `active`, `paused`, `over_budget` or `stopped`. While a task is paused or over budget, nothing is
+  read and nothing wakes. `stopped` cancels its waits for good. A higher `generation` takes the task
+  over: earlier waits and wakes are cancelled, and calls from the old one fail with
+  `controller_superseded`. Starting a wait never resumes a paused or stopped task, not even with a
+  higher `generation`. Send `active` first.
+- `ctx.checks.status({ projectKey, operationId, occurrence, attempt })` returns the state, the reason
+  and the saved result, or null for a key the host doesn't know.
+
+The wake carries the signal `checks.result` version 1, which only the host can send to a plugin that
+declares `checks@1`. Its payload is
+`{ task, run, expected, result }`, where the last two are [shared check results](#shared-check-results).
+`expected.grant` is your task and generation. A failed, canceled or skipped check wakes the job too,
+so read `result.status`. A runner failure is `unavailable` with a reason that starts with
+`infrastructure_`.
+
+Before the job starts, the host reads the task state, the workspace and the published branch head
+again. A wait that no longer matches closes with its job cancelled and no wake, and
+`checks.status` gives the reason:
+
+| Reason                                               | Meaning                                              |
+| ---------------------------------------------------- | ---------------------------------------------------- |
+| `attempt_superseded`                                 | The run was rerun                                    |
+| `published_revision_changed`                         | The remote branch moved, for example by a force-push |
+| `input_changed`, `uncommitted_changes`               | The workspace has another commit or edited files     |
+| `controller_superseded`, `task_stopped`              | A later generation took over, or you stopped it      |
+| `wait_expired`, `read_budget_spent`, `job_cancelled` | The budget ran out, or you cancelled the job         |
+
+A wake repeated after a crash is checked again too. Save a checkpoint before you edit files, commit or
+push, or your own change closes the wait and cancels the job.
+
+If your task needs to hear about a wait that closes, enqueue your own job for `expiresAt` and read
+the status there. A provider outage closes nothing: the wait stays open with the reason
+`provider_unavailable` until its budget ends.
+
+The host has no webhook endpoint, so it reads each run at most every 30 seconds, slower as the wait
+gets longer or the provider fails, and shares one read between every wait on the same run. It
+supports GitHub Actions and GitLab CI in worktrees on the host that runs the plugin. Folders
+(`folder_without_revision`), SSH workspaces (`remote_workspace`), other providers
+(`provider_unsupported`) and checks with no run behind them (`run_unidentified`) are refused. A pull
+request run is identified by its head commit, so a later change to the base branch isn't noticed. The
+published branch is the one the host would push to. If the local branch tracks a branch of another
+name on `origin` or `upstream`, a force-push there isn't noticed.
 
 ### Reading pipeline runs
 
