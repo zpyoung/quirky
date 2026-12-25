@@ -527,6 +527,110 @@ describe('agentSession.fork', () => {
       return { record, items }
     }
 
+    /** The same chat switched back to Claude's own session, before anything is sent to it. */
+    function claudeOwedCodexTurns() {
+      const { items } = claudeThenCodex()
+      const back = row('switch:2', {
+        kind: 'switch',
+        fromAgent: 'codex',
+        toAgent: 'claude',
+        fromSegmentId: 'seg_codex',
+        toSegmentId: 'seg_claude',
+        resumed: true,
+        permission: null,
+        handoff: { state: 'pending' },
+        origin: 'switch'
+      })
+      const record: AgentSessionRecord = {
+        ...SOURCE,
+        sessionId: 'claude_source',
+        provider: 'claude',
+        accountHome: CLAUDE_HOME,
+        options: { model: 'opus' },
+        permissionMode: 'ask',
+        providerHandleChain: [
+          {
+            linkId: 'link-1',
+            handle: claudeProviderHandle('provider-session-1', null),
+            origin: 'created',
+            mintedAtFence: 1,
+            observedAt: 1
+          }
+        ],
+        liveSegmentId: 'seg_claude',
+        dormantSegments: [
+          {
+            segmentId: 'seg_codex',
+            provider: 'codex',
+            providerHandleChain: [],
+            accountHome: SOURCE.accountHome,
+            endedAtFence: 2,
+            endedAfterItemId: key('a3')
+          }
+        ],
+        pendingHandoff: {
+          switchItemId: back.itemId,
+          kind: 'catch-up',
+          sinceItemId: key('a2'),
+          untilItemId: null,
+          carriedPrompts: [{ kind: 'question', fromAgent: 'codex', text: 'Which parser?' }],
+          planDraft: { text: 'Rewrite the lexer' }
+        }
+      }
+      return { record, items: [...items, back] }
+    }
+
+    const canCopy = (record: AgentSessionRecord) =>
+      structuredChatCopiesConversation({ copiesConversation: () => true }, record)
+
+    it('seeds the whole history while the live agent is still owed a catch-up', async () => {
+      const { record, items } = claudeOwedCodexTurns()
+      const copy = vi.fn(async () => ({ providerSessionId: 'copy-1' }))
+      const { value, created: seen } = ports({
+        record: () => record,
+        history: async () => items,
+        canCopy,
+        copy,
+        newSessionId: (_record, agent) => `${agent}_fork`
+      })
+      await expect(
+        forkStructuredAgentSession(value, { sessionId: record.sessionId })
+      ).resolves.toEqual({ ok: true, sessionId: 'claude_fork' })
+      expect(copy).not.toHaveBeenCalled()
+      expect(seen[0]?.segment).toEqual({
+        agent: 'claude',
+        accountHome: CLAUDE_HOME,
+        options: { model: 'opus' },
+        permissionMode: 'ask'
+      })
+      expect(seen[0]?.pendingHandoff).toMatchObject({ kind: 'full', untilItemId: key('a3') })
+      const fork = created(seen[0]!)
+      const { text } = buildPendingHarnessHandoff({
+        items: fork.items,
+        pending: fork.record.pendingHandoff!,
+        agent: 'claude',
+        model: undefined,
+        transcriptPath: '/tmp/full.md'
+      })
+      expect(text).toContain('Claude: second answer')
+      expect(text).toContain('Codex: codex answer')
+      expect(text).toContain('Which parser?')
+      expect(text).toContain('Rewrite the lexer')
+    })
+
+    it('copies natively again once a switched-back chat owes no catch-up', async () => {
+      const { record, items } = claudeOwedCodexTurns()
+      const { pendingHandoff: _sent, ...caughtUp } = record
+      const { value, created: seen } = ports({
+        record: () => caughtUp,
+        history: async () => items,
+        canCopy
+      })
+      await forkStructuredAgentSession(value, { sessionId: record.sessionId })
+      expect(seen[0]).toMatchObject({ providerSessionId: 'copy-1' })
+      expect(seen[0]?.seed).toBeUndefined()
+    })
+
     it('keeps who made each copied turn, so the new chat hands the history off under the right names', async () => {
       const { record, items } = claudeThenCodex()
       const { value, created: seen } = ports({

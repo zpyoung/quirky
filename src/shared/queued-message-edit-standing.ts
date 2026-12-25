@@ -1,10 +1,9 @@
 // Where the published queue puts an edited card against the body the edit would save, for an
-// open edit and for a Save whose answer this pane could not read.
+// open edit and for a Save whose answer this client could not read.
 
-import type { AgentJournalSubmission } from '../../../../shared/agent-session-journal-types'
-import type { AgentSessionQueuedMessage } from '../../../../shared/agent-session-wire'
-import { agentSessionSendBodyFingerprint } from '../../../../shared/structured-agent-session-send-mutation'
-import type { QueuedMessageCard } from './structured-agent-session-queued-cards'
+import type { AgentJournalSubmission } from './agent-session-journal-types'
+import type { AgentSessionQueuedMessage } from './agent-session-wire'
+import { agentSessionSendBodyFingerprint } from './structured-agent-session-send-mutation'
 
 /** `sent`: the card went out holding that body; `gone`: it left otherwise; `holds`: it holds that
  *  body now; `differs`: it holds another. An unloaded queue (`null`) says nothing. */
@@ -13,7 +12,7 @@ export type QueuedEditStanding = 'sent' | 'gone' | 'holds' | 'differs'
 export function queuedEditStanding(
   view: {
     messages: readonly AgentSessionQueuedMessage[] | null
-    cards: readonly QueuedMessageCard[]
+    cards: readonly { messageId: string }[]
     submissions: readonly AgentJournalSubmission[]
   },
   sessionId: string,
@@ -35,7 +34,7 @@ export function queuedEditStanding(
 }
 
 export function queuedCardOnScreen(
-  cards: readonly QueuedMessageCard[],
+  cards: readonly { messageId: string }[],
   messageId: string
 ): boolean {
   return cards.some((card) => card.messageId === messageId)

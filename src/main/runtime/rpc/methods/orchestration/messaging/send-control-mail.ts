@@ -9,7 +9,9 @@ import type { SendRecipientWarning } from './recipient-routing'
 import type { z } from 'zod'
 
 type SendParamsInput = z.infer<typeof SendParams>
-type SendReceipt = <T extends object>(receipt: T) => T & { warnings?: SendRecipientWarning[] }
+type SendReceipt = <T extends { relay: { messageId: string } }>(
+  receipt: T
+) => T & { warnings?: SendRecipientWarning[] }
 
 /** Delivers coordinator control mail to a federated worker when `to` names its exact Dispatch. */
 export function sendFederatedControlMail(args: {

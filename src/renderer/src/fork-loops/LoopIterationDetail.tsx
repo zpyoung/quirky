@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { translate } from '@/i18n/i18n'
 import type { IterationDetail } from '../../../shared/fork-loops/api'
 import type { IterationSummary } from '../../../shared/fork-loops/loop-types'
+import type { LoopHost } from './loop-host'
+import { loopHostApi } from './loop-host-api'
 
 /** Formats a span as `45s`, `3m 05s`, or `2h 10m`. */
 export function formatLoopDuration(ms: number): string {
@@ -66,17 +68,31 @@ type IterationOutputState =
 /** Fetches the stored check output and agent output tail for one iteration attempt. */
 function useIterationOutput(
   loopId: string,
+  host: LoopHost,
   iteration: Pick<IterationSummary, 'n' | 'attempt'>
 ): IterationOutputState {
   const [state, setState] = useState<IterationOutputState>({ status: 'loading' })
+  const loaded = useRef(false)
   const { n, attempt } = iteration
+  const { blocked, target } = host
+  const readable = target !== null && blocked === null
+  const environmentId = target?.kind === 'environment' ? target.environmentId : null
   useEffect(() => {
+    // a finished iteration never changes, so losing contact keeps what already loaded
+    if (loaded.current) {
+      return
+    }
+    if (!readable) {
+      setState({ status: 'failed' })
+      return
+    }
     let cancelled = false
     setState({ status: 'loading' })
-    window.api.loops
+    loopHostApi(environmentId === null ? { kind: 'local' } : { kind: 'environment', environmentId })
       .iterations(loopId)
       .then((details) => {
         if (!cancelled) {
+          loaded.current = true
           const detail = details.find((d) => d.n === n && d.attempt === attempt) ?? null
           setState({ status: 'ready', detail })
         }
@@ -89,7 +105,7 @@ function useIterationOutput(
     return () => {
       cancelled = true
     }
-  }, [loopId, n, attempt])
+  }, [loopId, readable, environmentId, n, attempt])
   return state
 }
 
@@ -174,14 +190,16 @@ function IterationOutput({ state }: { state: IterationOutputState }): React.JSX.
 /** Everything the loop recorded for one iteration, with a way back to the list. */
 export function LoopIterationDetail({
   loopId,
+  host,
   iteration,
   onBack
 }: {
   loopId: string
+  host: LoopHost
   iteration: IterationSummary
   onBack: () => void
 }): React.JSX.Element {
-  const output = useIterationOutput(loopId, iteration)
+  const output = useIterationOutput(loopId, host, iteration)
   const duration =
     iteration.endedAt === null ? null : formatLoopDuration(iteration.endedAt - iteration.startedAt)
   return (

@@ -113,6 +113,34 @@ describe('WatcherRunnerStatusLifecycle worker-escalation consumption marker', ()
     })
     expect(consumedMarkers(entries)).toEqual([{ messageId: 'message-1' }])
   })
+
+  it('marks later messages from either detector while parked without another park row', () => {
+    const { status, runner, entries } = harness()
+    status.parkForWorkerEscalation(
+      runner,
+      'worker-escalation:dispatch-1:message-1',
+      'Blocked',
+      'message-1'
+    )
+    status.parkForWorkerEscalation(
+      runner,
+      'worker-escalation:dispatch-1:message-2',
+      'Still blocked',
+      'message-2'
+    )
+    status.park(runner, {
+      kind: 'stop-predicate',
+      predicateId: 'worker-escalation',
+      reason: 'Blocked again',
+      messageId: 'message-3'
+    })
+    expect(consumedMarkers(entries)).toEqual([
+      { messageId: 'message-1' },
+      { messageId: 'message-2' },
+      { messageId: 'message-3' }
+    ])
+    expect(entries.filter((entry) => entry.kind === 'escalation')).toHaveLength(1)
+  })
 })
 
 describe('WatcherRunnerStatusLifecycle.park reason', () => {

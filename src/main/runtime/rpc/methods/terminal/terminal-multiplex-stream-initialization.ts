@@ -2,7 +2,10 @@ import {
   TerminalStreamOpcode,
   encodeTerminalStreamJson
 } from '../../../../../shared/terminal-stream-protocol'
-import { recordYieldedTerminalQueries } from './terminal-multiplex-yielded-queries'
+import {
+  cutLateRecoveredOutput,
+  recordYieldedTerminalQueries
+} from './terminal-multiplex-yielded-queries'
 import { EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE } from '../../../../../shared/terminal-reply-query-scan'
 import { iterateTerminalOutputFrameChunks } from '../../terminal-output-frame-chunks'
 import { TERMINAL_MULTIPLEX_ACK_STREAM_INITIAL_WINDOW_BYTES } from '../../../../../shared/terminal-multiplex-flow-control'
@@ -67,6 +70,7 @@ export async function initializeMultiplexStream(
     yieldedQueries: [],
     yieldedQueryScan: EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE,
     ackRecoveryHistoryOwed: false,
+    recoverySnapshotSeq: undefined,
     pendingOutput: [],
     pendingOutputBytes: 0,
     pendingOutputOverflowed: false,
@@ -82,7 +86,12 @@ export async function initializeMultiplexStream(
             meta.seq
           )
         }
-        for (const chunk of iterateTerminalOutputFrameChunks(data, meta)) {
+        // Bytes a recovery snapshot covers can still be in transit from the daemon when it is sent.
+        const uncovered = cutLateRecoveredOutput(runtime, stream, data, meta)
+        if (!uncovered) {
+          return
+        }
+        for (const chunk of iterateTerminalOutputFrameChunks(uncovered.data, uncovered.meta)) {
           state.queueOrSendOutput(stream, chunk)
         }
       },

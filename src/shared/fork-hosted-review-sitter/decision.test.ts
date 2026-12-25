@@ -32,7 +32,7 @@ type ActionLedgerEntry = {
   action: HostedReviewSitterAction
   state: 'attempted' | 'running' | 'completed' | 'failed'
   effect?: 'landed' | 'not-landed' | 'indeterminate'
-  result?: HostedReviewSitterActionResult
+  result?: HostedReviewSitterActionResult | string
   reason?: string
 }
 
@@ -239,6 +239,30 @@ function completedAction(
     result: { kind: 'none' },
     ...overrides
   }
+}
+
+function deterministicFailure(): TestReview {
+  return review({
+    checks: [
+      check({
+        checkId: 'node-18',
+        observationId: 'node-18:1',
+        state: 'failed',
+        failureSignature: 'failure:widget',
+        shardKey: 'shard-3',
+        runtimeKey: 'node-18'
+      }),
+      check({
+        checkId: 'node-20',
+        observationId: 'node-20:1',
+        state: 'failed',
+        failureSignature: 'failure:widget',
+        shardKey: 'shard-3',
+        runtimeKey: 'node-20'
+      })
+    ],
+    providerReadiness: { verdict: 'blocked', blockers: ['checks'] }
+  })
 }
 
 describe('PR sitter desired-action safety policy', () => {
@@ -503,6 +527,26 @@ describe('PR sitter desired-action safety policy', () => {
     ).toMatchObject({ kind: 'prepare-conflict-resolution', headSha: HEAD, baseSha: 'base-2' })
   })
 
+  it('publishes a conflict resolution whose worker settled with a report body', () => {
+    const conflicted = review({
+      conflicts: 'present',
+      providerReadiness: { verdict: 'blocked', blockers: ['conflicts'] }
+    })
+    const preparation = buildPrepareConflictAction(conflicted)
+    const history = ledger([completedAction(preparation, { result: 'Merged the base branch.' })])
+
+    expect(
+      computeDesiredAction(conflicted, sitter(), history, {
+        sourceHeadSha: HEAD,
+        preparedCommitSha: 'prepared-head',
+        preparationAttemptFingerprint: hostedReviewAttemptFingerprint(preparation)
+      })
+    ).toMatchObject({
+      kind: 'publish-conflict-resolution',
+      preparedCommitSha: 'prepared-head'
+    })
+  })
+
   it('still holds conflict resolution on a draft review', () => {
     const conflicted = review({
       draft: true,
@@ -599,27 +643,7 @@ describe('PR sitter desired-action safety policy', () => {
   })
 
   it('only bypasses the rerun for matching same-shard multi-runtime evidence', () => {
-    const deterministic = review({
-      checks: [
-        check({
-          checkId: 'node-18',
-          observationId: 'node-18:1',
-          state: 'failed',
-          failureSignature: 'failure:widget',
-          shardKey: 'shard-3',
-          runtimeKey: 'node-18'
-        }),
-        check({
-          checkId: 'node-20',
-          observationId: 'node-20:1',
-          state: 'failed',
-          failureSignature: 'failure:widget',
-          shardKey: 'shard-3',
-          runtimeKey: 'node-20'
-        })
-      ],
-      providerReadiness: { verdict: 'blocked', blockers: ['checks'] }
-    })
+    const deterministic = deterministicFailure()
     expect(computeDesiredAction(deterministic, sitter(), ledger())).toMatchObject({
       kind: 'prepare-fix',
       evidence: 'same-shard-multi-node'
@@ -635,36 +659,12 @@ describe('PR sitter desired-action safety policy', () => {
   })
 
   it('publishes only the commit correlated to the completed preparation fingerprint', () => {
-    const failing = review({
-      checks: [
-        check({
-          checkId: 'node-18',
-          observationId: 'node-18:1',
-          state: 'failed',
-          failureSignature: 'failure:widget',
-          shardKey: 'shard-3',
-          runtimeKey: 'node-18'
-        }),
-        check({
-          checkId: 'node-20',
-          observationId: 'node-20:1',
-          state: 'failed',
-          failureSignature: 'failure:widget',
-          shardKey: 'shard-3',
-          runtimeKey: 'node-20'
-        })
-      ],
-      providerReadiness: { verdict: 'blocked', blockers: ['checks'] }
-    })
+    const failing = deterministicFailure()
     const preparation = computeDesiredAction(failing, sitter(), ledger())
     if (!preparation || preparation.kind !== 'prepare-fix') {
       throw new Error('expected a fix preparation')
     }
-    const history = ledger([
-      completedAction(preparation, {
-        result: { kind: 'worker-dispatched', dispatchId: 'dispatch-1' }
-      })
-    ])
+    const history = ledger([completedAction(preparation, { result: 'Fixed the widget test.' })])
     const preparedCommit: HostedReviewPreparedCommit = {
       sourceHeadSha: preparation.headSha,
       preparedCommitSha: 'prepared-head',
@@ -680,6 +680,45 @@ describe('PR sitter desired-action safety policy', () => {
         ...preparedCommit,
         preparationAttemptFingerprint: 'a-different-preparation'
       })
+    ).toBeNull()
+  })
+
+  it('publishes a prepared fix once after an unrelated base move', () => {
+    const failing = deterministicFailure()
+    const preparation = computeDesiredAction(failing, sitter(), ledger())
+    if (!preparation || preparation.kind !== 'prepare-fix') {
+      throw new Error('expected a fix preparation')
+    }
+    const prepared = completedAction(preparation, { result: 'Fixed the widget test.' })
+    const preparedCommit: HostedReviewPreparedCommit = {
+      sourceHeadSha: HEAD,
+      preparedCommitSha: 'prepared-head',
+      preparationAttemptFingerprint: hostedReviewAttemptFingerprint(preparation)
+    }
+    const moved = { ...failing, baseSha: 'base-2' }
+
+    const publication = computeDesiredAction(moved, sitter(), ledger([prepared]), preparedCommit)
+    expect(publication).toMatchObject({
+      kind: 'publish-fix',
+      // the gate holds an action whose identity is not the current snapshot's
+      contentIdentity: hostedReviewContentIdentity(moved),
+      preparationActionId: prepared.actionId,
+      preparedCommitSha: 'prepared-head'
+    })
+    expect(computeDesiredAction(moved, sitter(), ledger([prepared]))).toMatchObject({
+      kind: 'prepare-fix'
+    })
+
+    const published = completedAction(publication!, {
+      result: { kind: 'published', resultingHeadSha: 'prepared-head' }
+    })
+    expect(
+      computeDesiredAction(
+        { ...failing, baseSha: 'base-3' },
+        sitter(),
+        ledger([prepared, published]),
+        preparedCommit
+      )
     ).toBeNull()
   })
 
