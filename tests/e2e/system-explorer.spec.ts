@@ -16,6 +16,7 @@ import {
   cyclicWorkspace,
   TWIN_WORKSPACE
 } from '../../plugins/code-intelligence/src/fixtures/explorer-workspace'
+import { LAUNCH_APP } from '../../plugins/code-intelligence/src/fixtures/failing-flows'
 import { APP_WORKSPACE } from '../../plugins/code-intelligence/src/fixtures/flow-workspace'
 import {
   LOOP_RETRY,
@@ -255,6 +256,18 @@ async function build(frame: FrameLocator) {
     timeout: 120_000
   })
   await settled(frame)
+}
+
+const failureView = (frame: FrameLocator) =>
+  frame.getByRole('region', { name: 'What if a step fails' })
+const addCheck = (frame: FrameLocator, name: string | RegExp = /^Add to review notes: /) =>
+  failureView(frame).getByRole('button', { name })
+
+/** Asks what happens if the selected step fails, with the keyboard. */
+async function showLostAnswer(frame: FrameLocator) {
+  await frame.locator('#fault').selectOption('lost_acknowledgement')
+  await frame.getByRole('button', { name: 'Show what happens', exact: true }).press('Enter')
+  await expect(addCheck(frame).first()).toBeVisible({ timeout: 30_000 })
 }
 
 async function capture(page: Page, frame: FrameLocator, name: string) {
@@ -586,9 +599,30 @@ async function exploreRemoteFolder(testInfo: TestInfo, repository: string) {
       await expect(frame.getByRole('button', { name: 'Open file', exact: true })).toHaveCount(0)
       await capture(page, frame, 'system-explorer-paired')
 
+      await goTo(frame, 'Leads to')
+      await key(frame, 'ArrowRight')
+      await goTo(frame, 'listPlugins')
+      await showLostAnswer(frame)
+      await expect(failureView(frame)).toContainText(
+        'What if listPlugins was carried out, and its answer is lost?'
+      )
+      await capture(page, frame, 'system-explorer-failure-paired')
+      const notes = async () => {
+        const { result } = await host.client.call<{ folderWorkspaces: FolderWorkspace[] }>(
+          'folderWorkspace.list'
+        )
+        return result.folderWorkspaces.flatMap(({ diffComments }) => diffComments ?? [])
+      }
+      expect(await notes()).toEqual([])
+      await addCheck(frame, 'Add to review notes: It is started once').press('Enter')
+      await expect(frame.locator('#feedback')).toContainText('Added to the review notes')
+      expect(await notes()).toMatchObject([{ worktreeId: folder, filePath: HANDLER_FILE }])
+
       await setDeviceProjects(host, pluginKey, [])
-      await press(frame, 'Search')
+      await addCheck(frame).first().press('Enter')
       await expect(frame.getByRole('alert')).toContainText("Couldn't reach Code Intelligence")
+      await expect(failureView(frame)).toBeHidden()
+      expect(await notes()).toHaveLength(1)
       await expect(frame.locator('main')).not.toContainText('plugins:list')
       await expect(frame.locator('main')).not.toContainText('Release desk')
     } finally {
@@ -857,6 +891,102 @@ async function showRecordedRuns(testInfo: TestInfo, repository: string) {
   }
 }
 
+const notesOf = (page: Page, worktreeId: string) =>
+  page.evaluate(
+    (id) =>
+      Object.values(window.__store!.getState().worktreesByRepo)
+        .flat()
+        .find((worktree) => worktree.id === id)?.diffComments ?? [],
+    worktreeId
+  )
+
+/** Goes from a lost answer to the launch it can repeat, and keeps one of the checks for it. */
+async function examineFailure(testInfo: TestInfo, repository: string) {
+  await writeFiles(repository, LAUNCH_APP)
+  execFileSync('git', ['add', '-A'], { cwd: repository })
+  execFileSync('git', ['commit', '-qm', 'Add a launch that is asked for again'], {
+    cwd: repository
+  })
+  const session = createRestartSession(testInfo)
+  let running: Awaited<ReturnType<typeof session.launch>> | undefined
+  try {
+    await seedProfile(session.userDataDir, repository)
+    running = await session.launch()
+    const { app, page } = running
+    await waitForSessionReady(page)
+    const worktree = await waitForActiveWorktree(page)
+    const calls = await recordPanelCalls(app)
+    await approve(page)
+    const frame = await openFromWorkspace(page, worktree)
+    await build(frame)
+    await search(frame, 'runs:launch')
+    await question(frame).press('ArrowDown')
+    for (const name of ['runs:launch', 'Leads to', 'launch']) {
+      await goTo(frame, name)
+      await key(frame, 'ArrowRight')
+    }
+    await goTo(frame, 'workers.start')
+
+    const before = (await commandsOf(calls)).length
+    const built = indexesOf(session.userDataDir)
+    await showLostAnswer(frame)
+    const shown = failureView(frame)
+    await expect(shown).toContainText('A retry can start workers.start twice')
+    await expect(shown).toContainText('limit MAX_ATTEMPTS = 3')
+    await expect(shown).toContainText('No test in this index leads to this code.')
+    await expect(shown).toContainText('Nobody approved them')
+    await expect(addCheck(frame)).toHaveCount(4)
+    await expectKeyboardOn(shown.getByRole('heading', { level: 2 }))
+    await capture(page, frame, 'system-explorer-failure')
+
+    const risk = shown.getByRole('button', { name: /^Show src\/launch\.ts:/ }).first()
+    await risk.press('Enter')
+    await expect(frame.locator('#source pre')).toBeVisible()
+    await expectKeyboardOn(risk)
+    await risk.press('Escape')
+    await expect(frame.locator('#source')).toBeHidden()
+    await expectKeyboardOn(risk)
+    await risk.press('Escape')
+    await expect(shown).toBeHidden()
+    await expectKeyboardOn(item(frame, 'workers.start'))
+
+    // Reading and dismissing it asked three questions, and changed nothing.
+    expect((await commandsOf(calls)).slice(before).map(({ command }) => command)).toEqual([
+      'explorer.failure',
+      'explorer.checks',
+      'explorer.source'
+    ])
+    expect(indexesOf(session.userDataDir)).toEqual(built)
+    expect(await notesOf(page, worktree)).toEqual([])
+
+    await showLostAnswer(frame)
+    await addCheck(frame, 'Add to review notes: It is started once').press('Enter')
+    await expect(frame.locator('#feedback')).toContainText('Added to the review notes')
+    await expect.poll(() => notesOf(page, worktree)).toHaveLength(1)
+    const [note] = await notesOf(page, worktree)
+    expect(note).toMatchObject({ filePath: 'src/launch.ts', side: 'modified' })
+    expect(note?.body).toContain('Suggested by Code Intelligence.')
+    expect(note?.body).toContain('workers.start is started exactly once.')
+    expect(note?.sentAt).toBeUndefined()
+
+    await press(frame, 'Close failure')
+    await showLostAnswer(frame)
+    await expect(shown).toContainText('In the review notes')
+    await expect(addCheck(frame)).toHaveCount(3)
+    await shown.getByText('In the review notes', { exact: true }).scrollIntoViewIfNeeded()
+    await capture(page, frame, 'system-explorer-checks')
+
+    // A note on lines that moved would point at other code.
+    const launch = join(repository, 'src/launch.ts')
+    await writeFile(launch, `// Moved down.\n${await readFile(launch, 'utf8')}`)
+    await addCheck(frame, 'Add to review notes: It keeps failing').press('Enter')
+    await expect(frame.getByRole('alert')).toContainText('changed after it was indexed')
+    expect(await notesOf(page, worktree)).toHaveLength(1)
+  } finally {
+    await session.dispose(running?.app)
+  }
+}
+
 test('follows a channel to its handler and its source with the keyboard, one page at a time', async () => {
   test.setTimeout(420_000)
   await withRepository((repository) => explore(test.info(), repository))
@@ -875,4 +1005,9 @@ test('explores a folder on a paired host without sending its source', async () =
 test('shows what a recovered and a failed run recorded beside the code of their commit only', async () => {
   test.setTimeout(540_000)
   await withRepository((repository) => showRecordedRuns(test.info(), repository))
+})
+
+test('goes from a lost answer to the risky launch and keeps a check for it, without running any', async () => {
+  test.setTimeout(300_000)
+  await withRepository((repository) => examineFailure(test.info(), repository))
 })

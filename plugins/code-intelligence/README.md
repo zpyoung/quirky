@@ -139,6 +139,7 @@ The caller needs access to the project. Use `quirky plugin tools quirky.code-int
 | `change_impact`        | the same                                                                                             |
 | `compare_behavior`     | `before`, `after`, `paths?`, `depth?`, `changes?`, `quotes?`, `requireCurrent?`, `cursor?`           |
 | `analyze_failure`      | `index`, `start`, `target`, `fault`, `depth?`, `steps?`, `requireCurrent?`, `cursor?`                |
+| `suggest_checks`       | `index`, `start`, `target`, `fault`, `results?`, `depth?`, `requireCurrent?`                         |
 | `request_observations` | `binding`, `pipelineAttempt?`, `keepDays?`                                                           |
 | `import_observations`  | `approvalId`, `export`                                                                               |
 | `observation_status`   | `approvalId?`                                                                                        |
@@ -311,6 +312,43 @@ Methods on values the index can't place count as effects unless they are named l
 function without known callers or a promise kept in a variable. An answer covers up to 8 places where the
 step fails, 24 frames, 400 steps and 3 levels of calls below a step. It searches up to 600 functions and
 shares the time and size limits above. Equal questions about one index give equal answers and IDs.
+
+### Checks for a failure
+
+`suggest_checks` takes the same question and says what a test of that failure could assert. It reads the
+index and starts nothing: a proposal names no command, and only you decide who writes or runs a check.
+
+| `kind`               | Suggested when                                                                    |
+| -------------------- | --------------------------------------------------------------------------------- |
+| `single_launch`      | The request may have been carried out. Assert one launch, and ask its owner first |
+| `persistent_failure` | The code tries again. Assert where the attempts and the pauses end                |
+| `later_success`      | The code tries again. Assert that a later answer is used and the error is gone    |
+| `timer_cleanup`      | A timer starts the next attempt, or the handler cancels one                       |
+| `state_preserved`    | Something changes. Assert that approvals and earlier choices stay                 |
+| `failure_contained`  | The code doesn't try again. Assert the fallback, or that the caller hears of it   |
+
+Each proposal has the state it starts from (`initial`), the call that fails (`fault`), what to `expect`
+and to `forbid`, the `retry` with its limits, the `cleanup` and its `citations`. `basis` is always
+`hypothesis`, because everything is read from the source and nobody approved it. A limit the source doesn't
+have is left for you to decide.
+
+An `id` comes from the function, the call and the kind, and from no index. The same failure therefore has
+the same proposals after a refresh or a restart, and `lost_acknowledgement` and `timeout` share
+`single_launch`, since both leave the same doubt.
+
+`coverage` says what is known about tests:
+
+- `uncovered` means that no test in the index leads to this code. `unknown` means that the search was cut
+  short. `related_tests` lists tests that do lead there, which doesn't prove that they cover the failure.
+- `evidence` is `stale` when everything recorded is about another version, so the test has to run again.
+  That is not the same as having no test. Pass what an engine recorded as `results`, each with the `path` of
+  its test and a [`CheckResult`](../../docs/readme/plugin-sdk.md). It is compared with the commit and the
+  test file in the index. What only the engine knows, such as its environment, is taken as recorded. A
+  result that can't be read gives `unknown`, and the proposals stay.
+- `runs` lists [recorded runs](#recorded-spans) of the workspace and whether they are of this build.
+
+When a `base` index of the same workspace exists, `changed` lists what
+[`compare_behavior`](#comparing-two-sources) finds in these functions.
 
 ### Recorded spans
 
@@ -512,6 +550,22 @@ opens nothing.
 Each click asks for one page, of up to 50 capabilities or about 40 KiB of steps. Closing an item that
 is still loading stops its question on the host. A constant is listed by its place in the code, because
 the index only holds a digest of its text, but a search for that text finds it.
+
+### What if a step fails
+
+Select a step, a handler or a place, choose how it fails under **If the selected step**, and choose **Show what
+happens**. The panel shows the answer of [`analyze_failure`](#when-a-step-fails) as lists: how many steps are in each
+category, the first risk, what stops, goes on or recovers, the limits on retries and what isn't known. A step that the
+selected place leads to fails for the start of the path. A step that uses it fails for that caller.
+
+Each line cites its source. <kbd>Esc</kbd> closes that source and returns to the line, and then closes the failure and
+returns to the tree. A paired device gets the same lists.
+
+**Suggested checks** has the proposals of [`suggest_checks`](#checks-for-a-failure). **Add to review notes** puts one
+of them among the review notes of the workspace, at the call that fails, through
+[`reviewNotes@1`](../../docs/readme/plugin-sdk.md#review-notes). You edit, send or delete it there like any other note.
+The panel adds a check once, and refuses when the file changed since it was indexed or is on another computer.
+Opening or closing any of this adds no note, builds no index and runs no check.
 
 ### A recorded path
 

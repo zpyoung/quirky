@@ -89,15 +89,14 @@ function assessedResults(
   })
 }
 
-function recordedRuns(
+/** Approved runs of the workspace of an index, the latest first, and whether they are of its build. */
+export function runsBeside(
   approvals: readonly DescribedApproval[],
   source: SourceIdentity
 ): RecordedRun[] {
   return approvals
     .flatMap(({ approvalId, state, binding, approvedAt }) =>
-      binding &&
-      binding.workspaceId === source.workspaceId &&
-      (state === 'active' || state === 'stopped')
+      binding?.workspaceId === source.workspaceId && (state === 'active' || state === 'stopped')
         ? [{ approvalId, binding, at: approvedAt ?? 0 }]
         : []
     )
@@ -117,48 +116,59 @@ function evidenceOf(
   results: readonly AssessedResult[],
   runs: readonly RecordedRun[]
 ): CheckCoverage['evidence'] {
-  if (results.some(({ applicability }) => applicability === 'applies')) {
-    return 'applies'
+  const some = (wanted: AssessedResult['applicability']) =>
+    results.some(({ applicability }) => applicability === wanted)
+  if (results.length > 0) {
+    return some('applies')
+      ? 'applies'
+      : some('not-certifying')
+        ? 'not_passed'
+        : some('unavailable')
+          ? 'unknown'
+          : 'stale'
   }
-  if (results.length === 0 && runs.length === 0) {
+  if (runs.length === 0) {
     return 'none'
   }
-  const old =
-    results.length > 0
-      ? results.every(({ applicability }) => applicability === 'stale')
-      : runs.every(({ build }) => build === 'another')
-  return old ? 'stale' : 'unknown'
+  return runs.some(({ build }) => build === 'same')
+    ? 'recorded'
+    : runs.every(({ build }) => build === 'another')
+      ? 'stale'
+      : 'unknown'
 }
 
 /** Tells code no test leads to from a test whose last known result is about another state. */
 export function coverageOf(
-  found: { tests: RelatedTest[]; omitted: number; cut: boolean },
+  { tests, omitted: testsOmitted, cut }: { tests: RelatedTest[]; omitted: number; cut: boolean },
   known: {
     results: CheckInput['results']
-    approvals: readonly DescribedApproval[]
+    runs: RecordedRun[]
     source: SourceIdentity
     digestOfTest: (path: string) => string | null
   }
 ): CheckCoverage {
-  const { tests, omitted: testsOmitted, cut } = found
-  const related = tests.length > 0
   const results = assessedResults(known.results, tests, known.source, known.digestOfTest)
-  const runs = related ? recordedRuns(known.approvals, known.source) : []
-  const evidence = related ? evidenceOf(results, runs) : 'none'
-  return {
-    state: related ? 'related_tests' : cut ? 'unknown' : 'uncovered',
+  const shared = {
     tests,
     testsOmitted,
-    evidence,
     results,
-    resultsUnrelated: known.results.length - results.length,
-    runs,
-    next: related
-      ? evidence === 'stale'
-        ? 'run_again'
-        : 'review_test'
-      : cut
-        ? 'look_for_test'
-        : 'write_test'
+    resultsUnrelated: known.results.length - results.length
+  }
+  if (tests.length === 0) {
+    return {
+      ...shared,
+      state: cut ? 'unknown' : 'uncovered',
+      evidence: 'none',
+      runs: [],
+      next: cut ? 'look_for_test' : 'write_test'
+    }
+  }
+  const evidence = evidenceOf(results, known.runs)
+  return {
+    ...shared,
+    state: 'related_tests',
+    evidence,
+    runs: known.runs,
+    next: evidence === 'stale' ? 'run_again' : 'review_test'
   }
 }

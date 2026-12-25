@@ -48,13 +48,19 @@ function operandText(operand: OperandView): string {
 
 /** A condition as the source has it. Text that the index only knows by its digest is left open. */
 function conditionText({ join, terms, termsOmitted, runsWhen }: ConditionView): string {
-  const texts = terms.map(({ op, left, right, negated }) => {
-    const text = right ? `${operandText(left)} ${op} ${operandText(right)}` : operandText(left)
-    return negated ? `!(${text})` : text
-  })
+  const not = (text: string, is: boolean) => (is ? `!(${text})` : text)
+  const texts = terms.map(({ op, left, right, negated }) => ({
+    text: right ? `${operandText(left)} ${op} ${operandText(right)}` : operandText(left),
+    negated: negated === true
+  }))
+  const fails = runsWhen === 'fails'
+  const [only] = texts
+  if (only && texts.length === 1 && !termsOmitted) {
+    return not(only.text, only.negated !== fails)
+  }
   const between = join === 'any' ? ' || ' : join === 'mixed' ? ' … ' : ' && '
-  const text = [...texts, ...(termsOmitted ? ['…'] : [])].join(between)
-  return runsWhen === 'fails' ? `!(${text})` : text
+  const parts = texts.map(({ text, negated }) => not(text, negated))
+  return not([...parts, ...(termsOmitted ? ['…'] : [])].join(between), fails)
 }
 
 function named(code: Statement['code'], names: readonly string[]): Statement[] {
@@ -79,6 +85,21 @@ function namesOf(steps: readonly AffectedStep[], wanted: (step: AffectedStep) =>
 /** The same steps, with those that a call makes under the name of that call. */
 function outerNamesOf(steps: readonly AffectedStep[], wanted: (step: AffectedStep) => boolean) {
   return steps.filter(wanted).map(({ through, name }) => through[0] ?? name)
+}
+
+/**
+ * Steps that would be wrong without the answer. A name that also runs in the handler proves nothing,
+ * and a function of this code with nothing behind it has no effect to miss.
+ */
+function wrongWithoutAnswer(steps: readonly AffectedStep[]): Statement[] {
+  const elsewhere = new Set(
+    steps.filter(({ category }) => category !== 'stopped').map(({ name }) => name)
+  )
+  const withEffects = new Set(steps.map(({ through }) => through[0]))
+  const names = namesOf(steps, isIn('stopped')).filter(
+    (name) => !elsewhere.has(name) && (withEffects.has(name) || name.includes('.'))
+  )
+  return named('stopped_runs', names)
 }
 
 function conditionsOf({ frames: [first] }: Reading): Statement[] {
@@ -116,7 +137,7 @@ const usesTimer = ({ retry, steps }: Reading) =>
 
 /** The request may have been carried out, so asking again is what has to be proved safe. */
 function singleLaunch(reading: Reading, lost: boolean): Case {
-  const { flow, retry, steps } = reading
+  const { flow, steps } = reading
   const { name, repeatKey } = flow.failed
   return {
     kind: 'single_launch',
@@ -126,39 +147,40 @@ function singleLaunch(reading: Reading, lost: boolean): Case {
       { code: 'reconcile_first', names: [name] },
       ...(repeatKey === undefined ? [] : [{ code: 'same_key' as const, label: repeatKey }])
     ],
-    forbid: [
-      { code: 'second_launch', names: [name] },
-      ...named('stopped_runs', namesOf(steps, isIn('stopped'))),
-      ...(retry ? named('effect_twice', namesOf(steps, has('no_idempotency_evidence'))) : [])
-    ],
+    forbid: [{ code: 'second_launch', names: [name] }, ...wrongWithoutAnswer(steps)],
     cleanup: [{ code: 'close_request', names: [name] }]
   }
 }
-
-/** What the code still does once it gives up. */
-const takesOver = (step: AffectedStep) =>
-  step.category === 'recovered' || step.reason === 'after_retries'
 
 function persistentFailure({ steps }: Reading, retry: FailureRetry): Case {
   return {
     kind: 'persistent_failure',
     initial: [{ code: 'always_fails' }],
-    expect: [...boundOf(retry), ...named('fallback_runs', namesOf(steps, takesOver))],
-    forbid: [
-      ...named('stopped_runs', namesOf(steps, isIn('stopped'))),
-      { code: 'attempts_overlap' }
+    expect: [
+      ...boundOf(retry),
+      ...named(
+        'fallback_runs',
+        namesOf(steps, ({ reason }) => reason === 'after_retries')
+      )
     ],
+    forbid: [...wrongWithoutAnswer(steps), { code: 'attempts_overlap' }],
     cites: retry.citations
   }
 }
 
 function laterSuccess({ steps }: Reading, retry: FailureRetry): Case {
+  const waiting = steps.filter(has('retry_can_reach_it'))
+  // A step with more conditions than the others may still not run after a success.
+  const fewest = Math.min(...waiting.map(({ conditions }) => conditions.length))
   return {
     kind: 'later_success',
     initial: [{ code: 'fails_then_succeeds' }],
     expect: [
       { code: 'answer_used' },
-      ...named('steps_resume', namesOf(steps, has('retry_can_reach_it'))),
+      ...named(
+        'steps_resume',
+        namesOf(waiting, ({ conditions }) => conditions.length === fewest)
+      ),
       ...(retry.form === 'timer' ? [{ code: 'pauses_reset' as const }] : [])
     ],
     forbid: [{ code: 'error_left' }],
@@ -201,13 +223,13 @@ function statePreserved({ steps }: Reading): Case[] {
 /** Without another attempt, either something takes over or whoever called hears of the failure. */
 function failureContained({ flow, frames, steps }: Reading): Case {
   const { name } = flow.failed
-  const fallback = named('fallback_runs', namesOf(steps, takesOver))
+  const fallback = named('fallback_runs', namesOf(steps, isIn('recovered')))
   const taken = fallback.length > 0 && frames.some(({ result }) => result === 'recovered')
   return {
     kind: 'failure_contained',
     initial: [{ code: 'always_fails' }],
     expect: taken ? fallback : [{ code: 'reaches_caller', names: [name] }],
-    forbid: named('stopped_runs', namesOf(steps, isIn('stopped'))),
+    forbid: wrongWithoutAnswer(steps),
     cites: frames.flatMap(({ recoveries }) => recoveries.flatMap(({ citations }) => citations))
   }
 }

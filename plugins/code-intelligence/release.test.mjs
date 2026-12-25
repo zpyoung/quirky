@@ -151,6 +151,10 @@ test('the packed plugin keeps its index across a restart and removes it with the
     await invoke('failure.analyze', host.context(directory, 'desktop'), fault),
     failure.value
   )
+  const checks = await tool('suggest_checks', fault)
+  assert.equal(checks.value.proposals[0].kind, 'single_launch')
+  assert.equal(checks.value.coverage.evidence, 'none')
+  assert.equal(checks.value.execution, 'owner_decides')
 
   host.state.disk.set('src/format.ts', 'export const format = (value: string) => value\n')
   assert.equal((await tool('index_status', { workspaceId })).value.status, 'outdated')

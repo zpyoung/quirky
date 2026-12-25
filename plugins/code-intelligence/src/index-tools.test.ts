@@ -100,6 +100,7 @@ it('answers only the project the host checked for this caller', async () => {
     'change_impact',
     'compare_behavior',
     'analyze_failure',
+    'suggest_checks',
     'request_observations',
     'import_observations',
     'observation_status',
@@ -199,6 +200,16 @@ it.each([
       index: { workspaceId: 'worktree:w1' },
       start: { path: 'src/main.ts' },
       target: { path: 'src/main.ts', symbol: 'start' }
+    }
+  ],
+  [
+    'suggest_checks',
+    {
+      index: { workspaceId: 'worktree:w1' },
+      start: { path: 'src/main.ts', symbol: 'start' },
+      target: { path: 'src/main.ts', symbol: 'start' },
+      fault: 'timeout',
+      command: 'npm test'
     }
   ],
   [

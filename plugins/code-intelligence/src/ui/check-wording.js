@@ -39,14 +39,13 @@ const STATEMENTS = {
   fallback_runs: 'Then the code goes on with: {names}',
   reaches_caller: 'The failure of {names} reaches whoever asked for it, and is not lost.',
   one_timer: 'At most one attempt is waiting or running.',
-  state_kept: 'Nothing else is changed than by: {names}',
+  state_kept: 'Only these change anything: {names}',
   consent_kept: 'Approvals, permissions and earlier choices stay as they were.',
   answer_used: 'The answer of the attempt that succeeds is used.',
-  steps_resume: 'After that, each of these runs once: {names}',
+  steps_resume: 'What waited for it runs after that: {names}',
   pauses_reset: 'The next failure starts with the first pause again.',
   second_launch: 'A second {names} starts while the first can still be carried out.',
   stopped_runs: 'These run without its answer: {names}',
-  effect_twice: 'These have their effect twice: {names}',
   asks_again: 'The user is asked again for something already allowed.',
   timer_left: 'A timer or an attempt goes on after it succeeds or is closed.',
   attempts_overlap: 'Two attempts run at the same time.',
@@ -78,7 +77,9 @@ const COVERAGE = {
 const EVIDENCE = {
   applies: 'A result recorded for one of them applies to this version.',
   stale: 'What was recorded here is about another version of the code.',
-  unknown: 'Runs were recorded here, but nothing proves that they are of this version.',
+  not_passed: "A result recorded for one of them applies here, and it doesn't say passed.",
+  recorded: 'A run of this version was recorded here. A recording passes no check.',
+  unknown: 'What was recorded here says nothing certain about this version.',
   none: 'No recorded result is known here.'
 }
 const NEXT = {
@@ -91,6 +92,8 @@ const NEXT = {
 export const HYPOTHESIS =
   'These expectations are guesses from the source. Nobody approved them, and opening them runs nothing.'
 
+/** The code names an anonymous function by where it is. Its own name comes last. */
+const shortName = (name) => name.slice(name.lastIndexOf('>') + 1).replace(/^@/, '')
 const english = (text, values) => filled(text, values)
 const limitText = ({ label, value }) =>
   [label, value].filter((part) => part !== undefined).join(' = ') || '?'
@@ -111,7 +114,7 @@ function statementText({ code, names = [], more, value, label }, t) {
 
 export function retryText({ form, repeats, attempts, delay }, t = english) {
   return [
-    t(RETRIES[form], { name: repeats }),
+    t(RETRIES[form], { name: shortName(repeats) }),
     t(ATTEMPTS[attempts.state], { limit: limitText(attempts) }),
     ...(delay.ms === undefined ? [] : [t('pause of at most {value} ms', { value: delay.ms })])
   ].join(' · ')

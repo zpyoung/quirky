@@ -4,11 +4,12 @@ import {
   PROPOSER,
   type CheckAnswer,
   type CheckInput,
+  type RecordedRun,
   type RelatedChange
 } from './check-proposal/check-contract'
 import { proposedChecks } from './check-proposal/proposed-checks'
 import { relatedTests } from './check-proposal/related-tests'
-import { coverageOf } from './check-proposal/test-evidence'
+import { coverageOf, runsBeside } from './check-proposal/test-evidence'
 import { failureInput, type FailureFrame, type FailureResult } from './failure/failure-contract'
 import { answerFailure } from './failure-provider'
 import { lookUp, type PinnedIndex } from './flow/pinned-index'
@@ -103,6 +104,25 @@ async function changedSince(
   }
 }
 
+/** Runs that were approved and really sent something. */
+async function recordedRuns(
+  context: IndexContext,
+  { observations }: OpenIndex,
+  projectKey: string,
+  { record }: PinnedIndex
+): Promise<RecordedRun[]> {
+  const known = await observations.status(context, projectKey, {})
+  const runs: RecordedRun[] = []
+  for (const run of known.status === 'ok' ? runsBeside(known.approvals, record.source) : []) {
+    const { approvalId } = run
+    const one = await observations.status(context, projectKey, { approvalId })
+    if (one.status === 'ok' && one.approvals.some(({ summary }) => (summary?.held ?? 0) > 0)) {
+      runs.push(run)
+    }
+  }
+  return runs
+}
+
 /** Says what someone could check about one failure. It reads the index and starts nothing. */
 export async function answerChecks(
   context: IndexContext,
@@ -133,11 +153,11 @@ export async function answerChecks(
   }
   const functions = failure.frames.map((frame) => frame.function)
   const tests = await relatedTests(functions, found, open)
-  const recorded = await open.observations.status(context, projectKey, {})
+  const runs = await recordedRuns(context, open, projectKey, found)
   const changed = await changedSince(context, open, projectKey, found, functions)
   const coverage = coverageOf(tests, {
     results: input.results,
-    approvals: recorded.status === 'ok' ? recorded.approvals : [],
+    runs,
     source: found.record.source,
     digestOfTest: (path) => open.store.module(found.partition, path)?.contentDigest ?? null
   })

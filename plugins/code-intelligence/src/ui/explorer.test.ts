@@ -6,6 +6,7 @@ import { listProjects } from '../explorer/explorer-indexes'
 import { openContext } from '../explorer/review-context'
 import { explorerCaller } from '../fixtures/explorer-caller'
 import { cyclicWorkspace, TWIN_WORKSPACE } from '../fixtures/explorer-workspace'
+import { LAUNCH_APP } from '../fixtures/failing-flows'
 import { APP_WORKSPACE } from '../fixtures/flow-workspace'
 import { indexedWorkspace } from '../fixtures/indexed-workspace'
 import { LOOP_RUNS, LOOP_STEPS, loopBinding } from '../fixtures/interrupted-loop'
@@ -536,4 +537,92 @@ it('shows nothing of a run that was erased, and nothing again after a reload', a
   )
   expect(marks()).toEqual([])
   expect(observed().textContent).toBe('')
+})
+
+const failure = () => find<HTMLElement>('#failure')
+const addButtons = () =>
+  [...failure().querySelectorAll('button')].filter(
+    ({ textContent }) => textContent === 'Add to review notes'
+  )
+const showFailure = () =>
+  find<HTMLFormElement>('#fail').dispatchEvent(new Event('submit', { cancelable: true }))
+
+/** The panel with what happens when the answer to a launch is lost. */
+async function openLostLaunch() {
+  const workspace = await openPanel(LAUNCH_APP)
+  await search('runs:launch')
+  showFailure()
+  expect(find('[role="alert"]').textContent).toContain('Select a step')
+  for (const name of ['runs:launch', 'Leads to', 'launch', 'workers.start']) {
+    await click(name)
+  }
+  find<HTMLSelectElement>('#fault').value = 'lost_acknowledgement'
+  showFailure()
+  await vi.waitFor(() => expect(addButtons()).toHaveLength(4))
+  return workspace
+}
+
+it('leads from a failure to its first risk and back with the keyboard, and starts nothing', async () => {
+  const { review } = await openLostLaunch()
+  expect(find('#failure h2').textContent).toBe(
+    'What if workers.start was carried out, and its answer is lost?'
+  )
+  expect(document.activeElement).toBe(find('#failure h2'))
+  const text = failure().textContent
+  expect(text).toMatch(/Stops: \d+/)
+  expect(text).toContain('A retry can start workers.start twice')
+  expect(text).toContain('workers.start runs again in a loop · limit MAX_ATTEMPTS = 3')
+  expect(text).toContain('No test in this index leads to this code.')
+  expect(text).toContain('Nobody approved them')
+  expect(text).not.toMatch(/\{\w+\}|undefined/)
+
+  const risk = find<HTMLButtonElement>('#failure button')
+  for (const leave of [() => press('Escape'), () => button('Close source').click()]) {
+    risk.focus()
+    risk.click()
+    await vi.waitFor(() => expect(find('#source').hasAttribute('hidden')).toBe(false))
+    leave()
+    expect(find('#source').hasAttribute('hidden')).toBe(true)
+    expect(document.activeElement).toBe(risk)
+  }
+  press('Escape')
+  expect(failure().hidden).toBe(true)
+  expect(focused()).toBe('workers.start')
+  expect(calls('explorer.note')).toEqual([])
+  expect(calls('explorer.refresh')).toEqual([])
+  expect(review.writes).toBe(0)
+})
+
+it('keeps a suggested check in the review notes once, and nothing of it without a grant', async () => {
+  const { citations, host, review } = await openLostLaunch()
+  panel.invoke.mockRejectedValueOnce(new Error('The host is offline'))
+  showFailure()
+  await vi.waitFor(() => expect(feedback()).toContain("Couldn't reach Code Intelligence"))
+  expect(failure().hidden).toBe(true)
+  expect(names()).toContain('workers.start')
+  showFailure()
+  await vi.waitFor(() => expect(addButtons()).toHaveLength(4))
+
+  citations.check = { state: 'unsupported', reason: 'remote' }
+  addButtons()[0]!.click()
+  await vi.waitFor(() => expect(feedback()).toContain('on another computer'))
+  expect(review.writes).toBe(0)
+  citations.check = { state: 'available' }
+  addButtons()[0]!.click()
+  await vi.waitFor(() => expect(feedback()).toContain('Added to the review notes'))
+  expect(review.added).toHaveLength(1)
+  expect(document.activeElement?.textContent).toBe('It is started once')
+  expect(addButtons()).toHaveLength(3)
+
+  await loadPanel(JSON.parse(JSON.stringify(panel.capture())))
+  await vi.waitFor(() => expect(addButtons()).toHaveLength(3))
+  expect(failure().textContent).toContain('In the review notes')
+  expect(review.writes).toBe(1)
+
+  host.state.granted = false
+  addButtons()[0]!.click()
+  await vi.waitFor(() => expect(names()).toEqual([]))
+  expect(failure().textContent).toBe('')
+  expect(find<HTMLElement>('#fail').hidden).toBe(true)
+  expect(review.writes).toBe(1)
 })

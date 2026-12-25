@@ -88,7 +88,6 @@ type ExpectedCode =
 type ForbiddenCode =
   | 'second_launch'
   | 'stopped_runs'
-  | 'effect_twice'
   | 'asks_again'
   | 'timer_left'
   | 'attempts_overlap'
@@ -148,10 +147,10 @@ export type CheckCoverage = {
   tests: RelatedTest[]
   testsOmitted: number
   /**
-   * Of the related tests. `stale`: everything known is about another state of the code.
-   * `unknown`: something is known, and it can't be told what it is worth here.
+   * What was recorded, a result before a run. `stale`: all of it is about another state of the code.
+   * `recorded`: a run of this build, which passes no check. `unknown`: nothing ties it to this code.
    */
-  evidence: 'applies' | 'stale' | 'unknown' | 'none'
+  evidence: 'applies' | 'not_passed' | 'recorded' | 'stale' | 'unknown' | 'none'
   results: AssessedResult[]
   /** Results for tests that don't lead to this code. */
   resultsUnrelated: number

@@ -135,3 +135,17 @@ function sleep(ms: number) {
 }
 `
 }
+
+/** The same launch behind a channel, so that the explorer can lead to it. */
+export const LAUNCH_APP = {
+  ...RETRIED_LAUNCH,
+  'src/main/ipc/runs.ts': `import { ipcMain } from 'electron'
+import { launch } from '../../launch'
+
+export function registerRuns() {
+  ipcMain.handle('runs:launch', (_event, runId: string, operationId: string) =>
+    launch(runId, operationId)
+  )
+}
+`
+}

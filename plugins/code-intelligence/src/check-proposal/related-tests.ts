@@ -35,7 +35,8 @@ export async function relatedTests(
     for (const one of found.tests) {
       tests.set(one.id, { path: one.path, symbol: one.symbol })
     }
-    omitted += found.testsOmitted
+    // Functions of one flow share callers, so adding these up would count a test twice.
+    omitted = Math.max(omitted, found.testsOmitted)
     cut ||= found.cut
   }
   return {

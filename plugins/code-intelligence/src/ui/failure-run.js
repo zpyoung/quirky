@@ -64,7 +64,7 @@ export function createFailureRun(
   const failed = ({ status, flows, proposals }) =>
     status === 'stale' || status === 'unavailable' || (flows ?? proposals).length === 0
 
-  async function show(asked) {
+  async function show(asked, { focus }) {
     clear()
     say(t('Loading…'))
     const answer = await askFor('explorer.failure', asked)
@@ -92,7 +92,9 @@ export function createFailureRun(
     shown = { asked, answer, steps, checks: null, notes: new Map(), problem: null }
     view.render(shown)
     view.showChecks(shown)
-    root.querySelector('h2').focus()
+    if (focus) {
+      root.querySelector('h2').focus()
+    }
     say(
       t('Showing what happens if {failure}.', {
         failure: faultText(asked.fault, answer.flows[0].failed.name, t)
@@ -148,7 +150,7 @@ export function createFailureRun(
       say(t('Select a step, a handler or a place in the code first.'), true)
       return
     }
-    void show({ ...asked, fault: select.value })
+    void show({ ...asked, fault: select.value }, { focus: true })
   })
   root.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') {
@@ -186,7 +188,8 @@ export function createFailureRun(
         return
       }
       select.value = asked.fault
-      void show(asked)
+      // A reload can happen while the user types somewhere else.
+      void show(asked, { focus: false })
     }
   }
 }
