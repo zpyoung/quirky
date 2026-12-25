@@ -423,6 +423,21 @@ describe('crash-reporting shared helpers', () => {
     )
   })
 
+  it('redacts all of a bearer token that starts with another known format', () => {
+    // A JWT with selective disclosures carries claims after its signature
+    const token = [
+      'eyJ',
+      'hbGciOiJIUzI1NiJ9',
+      '.eyJ',
+      'zdWIiOiIxMjM0In0',
+      '.c2lnbmF0dXJl',
+      '~WyJKYW5lIl0'
+    ]
+    expect(sanitizeCrashReportString(`sent Bearer ${token.join('')} twice`)).toBe(
+      'sent [redacted-secret] twice'
+    )
+  })
+
   it('redacts an incomplete private-key paste', () => {
     const text = formatCrashReportText(
       notesReport(),
