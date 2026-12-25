@@ -1552,6 +1552,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "read-only-chat-without-terminal-copy",
+      "sourceSha": "b1a3eb6ec1aa1205d48bada8edead68f935f26d8",
+      "runId": 51860274260,
+      "specs": ["tests/e2e/native-chat-plugin-limits.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "saved-resource-views",
       "sourceSha": "9e0e39d7989e0b6a689fc2bd8fa64b687c043b53",
       "runId": 51796192381,
