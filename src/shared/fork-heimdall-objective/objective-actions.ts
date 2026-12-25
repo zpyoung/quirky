@@ -219,7 +219,11 @@ export const DispatchReviewerActionSchema = z
     capability: z.literal('review'),
     revisionId: IdSchema,
     /** Present only for the bounded reviewer added by an acting judgment quality decision. */
-    judgmentReviewOf: IdSchema.optional()
+    judgmentReviewOf: IdSchema.optional(),
+    /** An extra independent pass, run only for required IDs the ordinary review left unproven. */
+    requirementVerification: z.literal(true).optional(),
+    /** Escalation: the next gate check treats an 'on' capability as 'gated' for this action. */
+    approvalRequired: z.literal(true).optional()
   })
   .strict()
 export type DispatchReviewerAction = z.infer<typeof DispatchReviewerActionSchema>

@@ -64,6 +64,8 @@ test('an objective asks for approval of its requirements before it plans', async
   await expect(requirements).toContainText('Approved revision 1 · no plan yet', {
     timeout: 30_000
   })
+  await expect(requirements).toContainText('0 of 4 planned · 0 of 4 verified')
+  await expect(requirements.getByText('Not verified')).toHaveCount(4)
   await requirements.scrollIntoViewIfNeeded()
   await page.screenshot({
     path: testInfo.outputPath('appearance-screenshots/objective-requirements-approved.png')

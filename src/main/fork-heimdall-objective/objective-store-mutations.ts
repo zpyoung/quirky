@@ -478,6 +478,9 @@ export class ObjectiveStoreMutations {
     this.mutate(() => {
       const db = this.database.connection()
       for (const table of [
+        'requirement_verification_state',
+        'requirement_verdict',
+        'requirement_verification_run',
         'requirement_mapping',
         'requirement_proposal',
         'requirement_revision',

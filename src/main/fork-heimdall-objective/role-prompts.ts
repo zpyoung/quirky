@@ -41,6 +41,11 @@ import {
   requirementPlanningSections,
   type RequirementPlanningContext
 } from './requirement-planning-prompt'
+import {
+  requirementResultsContract,
+  requirementReviewSections,
+  type RequirementReviewContext
+} from './requirement-review-prompt'
 
 /**
  * Reserves room for the OMITTED line and section separators the repair-context fit pass appends
@@ -112,6 +117,8 @@ export type ObjectiveRolePromptInput = {
   planReviewFindings?: string
   /** The approved scope a planner maps its tasks to, when the objective tracks requirements. */
   requirementPlanning?: RequirementPlanningContext
+  /** The approved requirements a reviewer checks on the integrated workspace. */
+  requirementReview?: RequirementReviewContext
   /** Selects the plan-critic reviewer contract in place of the normal review-the-files-on-disk mode. */
   mode?: 'plan-review'
   /** Absolute path to the plan-review input file the dispatch executor wrote beside the report path. */
@@ -420,7 +427,10 @@ function roleContext(input: ObjectiveRolePromptInput): string[] {
     if (!input.plan) {
       throw new Error(`${input.role} prompt requires the active plan`)
     }
-    return [`ACTIVE PLAN REVIEW VIEW JSON:\n${JSON.stringify(planReviewView(input.plan))}`]
+    return [
+      `ACTIVE PLAN REVIEW VIEW JSON:\n${JSON.stringify(planReviewView(input.plan))}`,
+      ...(input.requirementReview ? requirementReviewSections(input.requirementReview) : [])
+    ]
   }
   return []
 }
@@ -471,6 +481,7 @@ function buildSections(
     ...(input.role === 'planner' && input.requirementPlanning
       ? [requirementMappingContract(input.requirementPlanning, input.plannerMode)]
       : []),
+    ...(input.requirementReview ? [requirementResultsContract(input.requirementReview)] : []),
     finishInstructions(input.reportPath)
   ]
 }

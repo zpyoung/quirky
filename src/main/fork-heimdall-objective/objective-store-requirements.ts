@@ -30,6 +30,7 @@ import type { ObjectiveDatabase } from './objective-database'
 import { listPlanPatches } from './objective-store-plan-patches'
 import { recordPlanReviewAndRejectRoundOneTargetInTransaction } from './objective-store-plan-reviews'
 import { allRows, oneRow, type ObjectiveStoreQueries } from './objective-store-queries'
+import type { ObjectiveStoreRequirementVerification } from './objective-store-requirement-verification'
 import {
   readApprovedRequirements,
   readRequirementMappings,
@@ -44,6 +45,7 @@ import {
   type ApproveRequirementsArgs,
   type ApproveRequirementsResult
 } from './objective-store-requirement-proposals'
+import { requirementCheckBinding, type RequirementCheckBinding } from './requirement-check-inputs'
 import {
   enrolledSourceChanged,
   requirementExcerpt,
@@ -84,7 +86,8 @@ export class ObjectiveStoreRequirements {
   constructor(
     private readonly database: ObjectiveDatabase,
     private readonly queries: ObjectiveStoreQueries,
-    private readonly now: () => number
+    private readonly now: () => number,
+    private readonly verification: ObjectiveStoreRequirementVerification
   ) {}
 
   unsupportedReason(
@@ -276,14 +279,32 @@ export class ObjectiveStoreRequirements {
   owedIds(watcherId: string, revisionId: string): string[] {
     const approved = this.approved(watcherId)
     return approved
-      ? evaluateRequirementCoverage(
-          approved.requirements,
-          readRequirementMappings(this.database.connection(), {
-            kind: 'revision',
-            id: revisionId
-          }) ?? []
-        ).uncoveredIds
+      ? evaluateRequirementCoverage(approved.requirements, this.mappings(revisionId)).uncoveredIds
       : []
+  }
+
+  mappings(planRevisionId: string): RequirementMapping[] {
+    return (
+      readRequirementMappings(this.database.connection(), {
+        kind: 'revision',
+        id: planRevisionId
+      }) ?? []
+    )
+  }
+
+  /** What an independent check of each approved requirement is bound to under this plan. */
+  checkBindings(
+    approved: RequirementRevision,
+    planRevisionId: string | null
+  ): Map<string, RequirementCheckBinding> {
+    const plan = (planRevisionId !== null && this.queries.getPlan(planRevisionId)) || []
+    const mappings = planRevisionId === null ? [] : this.mappings(planRevisionId)
+    return new Map(
+      approved.requirements.map((requirement) => [
+        requirement.id,
+        requirementCheckBinding(requirement, plan, mappings)
+      ])
+    )
   }
 
   detail(
@@ -319,6 +340,7 @@ export class ObjectiveStoreRequirements {
       : undefined
     const coverage = evaluateRequirementCoverage(approved?.requirements ?? [], [])
     const current = plan?.coverage ?? coverage
+    const verification = this.verification.state(watcherId)
     return {
       version,
       mode,
@@ -355,7 +377,8 @@ export class ObjectiveStoreRequirements {
             reducedIds: reducedRequirementIds(open.proposal.changes),
             uncaptured: open.proposal.uncaptured
           }
-        : null
+        : null,
+      ...(verification ? { verification } : {})
     }
   }
 

@@ -21,6 +21,7 @@ import {
   createRequirementTrackingHost,
   planTask,
   requirementMapping,
+  requirementResults,
   type RequirementTrackingHostOptions,
   type WorkerAnswer
 } from './requirement-tracking-test-host'
@@ -44,7 +45,7 @@ type PlannerAnswers = {
 
 /** Reviewers approve and implementers report success, so only coverage can hold a run back. */
 function cooperativeWorkers(planner: PlannerAnswers): WorkerAnswer {
-  return (action) => {
+  return (action, prompt) => {
     switch (action.kind) {
       case 'dispatch-planner':
         return action.plannerMode === 'repair'
@@ -69,6 +70,7 @@ function cooperativeWorkers(planner: PlannerAnswers): WorkerAnswer {
         }
       default:
         return {
+          ...requirementResults(prompt),
           verdict: 'approve',
           criteriaResults: REQUIREMENT_FIXTURE_TASK_KEYS.map((taskKey) => ({
             taskKey,

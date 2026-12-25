@@ -68,8 +68,9 @@ import { HostedReviewLandingPayloadSchema } from './objective-store-data'
 import { createObjectiveOwnerAdapter } from './owner-adapter'
 import type { ObjectiveStore } from './objective-store'
 import { createObjectiveSubmissionAdapter } from './report-submission-preflight'
+import { readRequirementState } from './requirement-verification-assessment'
 import { resolveObjectiveWorkspaceTarget } from './workspace-target'
-import { owedRequirementIds } from '../../shared/fork-heimdall-objective/decide-requirements'
+import { requirementLandingHoldReason } from '../../shared/fork-heimdall-objective/decide-requirement-verification'
 import type { ObjectiveAction } from '../../shared/fork-heimdall-objective/objective-actions'
 
 export type ObjectiveKind = WatcherKind<ObjectiveWorld, ObjectiveAction, ObjectiveEnrollmentPayload>
@@ -150,11 +151,12 @@ function objectivePreflight(args: {
   if (args.action.kind === 'run-check' && !checkTargetAvailable(args.target)) {
     return { verdict: 'hold', reason: 'check-target-unavailable' }
   }
+  const requirementHold = requirementLandingHoldReason(args.snapshot.world, action)
+  if (requirementHold) {
+    return { verdict: 'hold', reason: requirementHold }
+  }
   if (args.action.kind === 'record-landing') {
     const revisionId = args.action.revisionId
-    if (owedRequirementIds(args.snapshot.world, 'revision', revisionId).length > 0) {
-      return { verdict: 'hold', reason: 'requirements-uncovered' }
-    }
     const verified = args.snapshot.world.plan.nodes
       .filter((node) => node.revisionId === revisionId)
       .flatMap((node) => node.criteria)
@@ -354,7 +356,14 @@ export function createObjectiveKind(args: {
         activeObjectiveRevision({ plan: projection })?.id ?? null,
         parallel.effectiveMaxConcurrency
       )
-      const requirements = args.objectiveStore.requirements.state(enrollment.watcherId, contract)
+      const requirements = await readRequirementState({
+        objectiveStore: args.objectiveStore,
+        enrollment,
+        contract,
+        target,
+        planRevisionId: activeObjectiveRevision({ plan: projection })?.id ?? null,
+        atMs: Date.now()
+      })
       let world = ObjectiveWorldSchema.parse({
         contract,
         workspaceKind: target.kind,

@@ -7,12 +7,17 @@ import type {
   DispatchWorkerRequest,
   SubmissionPreflightResult
 } from '../../shared/fork-heimdall/kind-contract'
-import type { LedgerEntry } from '../../shared/fork-heimdall/ledger-types'
+import type { AttemptEntry, LedgerEntry } from '../../shared/fork-heimdall/ledger-types'
+import { requireLiveSnapshot } from '../../shared/fork-heimdall/snapshot'
 import type { WatcherEnrollment } from '../../shared/fork-heimdall/watcher-types'
 import type { ObjectiveEnrollmentPayload } from '../../shared/fork-heimdall-objective/contract-types'
 import type { ObjectiveAction } from '../../shared/fork-heimdall-objective/objective-actions'
 import type { ObjectivePlanTask } from '../../shared/fork-heimdall-objective/plan-schema'
 import type { RequirementMappingReport } from '../../shared/fork-heimdall-objective/requirement-contract'
+import {
+  RequirementResultsReportSchema,
+  type RequirementResult
+} from '../../shared/fork-heimdall-objective/requirement-verification'
 import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { contract, enrollment, TEST_LEASE } from './action-executor-test-fixtures'
@@ -27,6 +32,7 @@ const WATCHER_ID = 'watcher-1'
 const MAX_STEPS = 60
 
 type DispatchAction = Extract<ObjectiveAction, { kind: `dispatch-${string}` }>
+/** May change the workspace first, as a real worker would. */
 export type WorkerAnswer = (action: DispatchAction, prompt: string) => unknown
 
 export type RequirementTrackingHostOptions = {
@@ -34,6 +40,15 @@ export type RequirementTrackingHostOptions = {
   contract: Partial<ObjectiveEnrollmentPayload>
   answer: WorkerAnswer
   temporaryDirectories: string[]
+  /** Runs between the gate and the executor, where the workspace can still move. */
+  beforeExecute?: (action: ObjectiveAction) => Promise<void>
+  capabilities?: WatcherEnrollment['capabilities']
+}
+
+function reportedFiles(report: unknown): unknown {
+  return typeof report === 'object' && report !== null && 'filesModified' in report
+    ? report.filesModified
+    : []
 }
 
 async function createWorkspace(
@@ -103,6 +118,7 @@ export async function createRequirementTrackingHost(options: RequirementTracking
     worktreeId,
     workspacePath: target.workspacePath,
     budget: { wallClockActiveMs: 600_000, turns: 100 },
+    capabilities: { ...enrollment.capabilities, ...options.capabilities },
     kindPayload: payload
   })
   const stamp = () => {
@@ -116,16 +132,18 @@ export async function createRequirementTrackingHost(options: RequirementTracking
     }
   }
 
-  async function finishWorker(action: DispatchAction, dispatchId: string, prompt: string) {
-    const fingerprint = makeAttemptFingerprint(
-      action.contentIdentity,
-      action.kind,
-      action.evidenceKey
-    )
-    const reportPath = await issueObjectiveReportPath(target, fingerprint)
-    await writeFile(reportPath, JSON.stringify(options.answer(action, prompt)))
+  async function finishWorker(
+    action: DispatchAction,
+    attempt: AttemptEntry,
+    dispatchId: string,
+    prompt: string
+  ) {
+    const reportPath = await issueObjectiveReportPath(target, attempt.fingerprint)
+    const report = await options.answer(action, prompt)
+    const filesModified = action.kind === 'dispatch-node' ? reportedFiles(report) : []
+    await writeFile(reportPath, JSON.stringify(report))
     const submission = await host.kind.submission?.preflightWorkerReport(
-      { dispatchId, payload: { reportPath, filesModified: [] } },
+      { dispatchId, payload: { reportPath, filesModified } },
       {
         enrollment: watcher(),
         snapshot: null,
@@ -146,10 +164,20 @@ export async function createRequirementTrackingHost(options: RequirementTracking
           taskId: `task-${dispatchId}`,
           outcome: 'succeeded',
           reportPath,
-          filesModified: []
+          filesModified
         }
       }
     })
+    const snapshot = await host.kind.read(watcher(), { fresh: true })
+    const resolution = await host.kind.resolveOutcome(
+      attempt,
+      requireLiveSnapshot(snapshot),
+      { watcherId: WATCHER_ID, entries: [...entries] },
+      TEST_LEASE
+    )
+    if (resolution.effect !== 'landed') {
+      throw new Error(`${action.kind} was refused: ${JSON.stringify(resolution)}`)
+    }
   }
 
   /** One tick: read, decide, gate, execute. Returns what stopped it, or the action it ran. */
@@ -175,6 +203,7 @@ export async function createRequirementTrackingHost(options: RequirementTracking
     const attemptId = `attempt-${entries.length + 1}`
     const dispatchId = `dispatch-${entries.length + 1}`
     let request: DispatchWorkerRequest | null = null
+    await options.beforeExecute?.(action)
     const outcome = await host.kind.execute(action, {
       snapshot,
       ledger,
@@ -185,7 +214,7 @@ export async function createRequirementTrackingHost(options: RequirementTracking
       }
     })
     const spec = request ? JSON.stringify(request) : ''
-    entries.push({
+    const attempt: AttemptEntry = {
       ...stamp(),
       kind: 'attempt',
       attemptId,
@@ -196,17 +225,20 @@ export async function createRequirementTrackingHost(options: RequirementTracking
       ...('reason' in outcome && outcome.reason ? { reason: outcome.reason } : {}),
       ...(outcome.result === undefined ? {} : { result: outcome.result }),
       ...(request ? { dispatchId, dispatch: { spec: 'role prompt', dispatchKind: 'child' } } : {})
-    })
+    }
+    entries.push(attempt)
     if (request && 'evidenceKey' in action && action.kind.startsWith('dispatch-')) {
       const dispatch = action as DispatchAction
       dispatched.push({ action: dispatch, prompt: spec })
-      await finishWorker(dispatch, dispatchId, spec)
+      await finishWorker(dispatch, attempt, dispatchId, spec)
     }
     return { action, outcome }
   }
 
   return {
     target,
+    runtime,
+    watcher,
     entries,
     dispatched,
     /** What each worker was told when it handed its report in; the run continues either way. */
@@ -223,6 +255,7 @@ export async function createRequirementTrackingHost(options: RequirementTracking
     setContract(change: Partial<ObjectiveEnrollmentPayload>) {
       payload = { ...payload, ...change }
     },
+    read: () => host.kind.read(watcher(), { fresh: true }),
     tick,
     /** Ticks until the run is held, and returns the hold. */
     async run() {
@@ -290,4 +323,38 @@ export function requirementMapping(
       requirementIds
     }))
   }
+}
+
+/** The requirement IDs a reviewer's prompt asks about, or null when it asks about none. */
+export function askedRequirements(prompt: string): { revision: number; ids: string[] } | null {
+  const asked = /REQUIREMENTS TO VERIFY JSON \(revision (\d+)\):\\n(\[.*?\])\\n/u.exec(prompt)
+  return asked
+    ? {
+        revision: Number(asked[1]),
+        ids: [...asked[2].matchAll(/\\"id\\":\\"(R\d+)\\"/gu)].map(([, id]) => id)
+      }
+    : null
+}
+
+/** Answers every requirement the prompt asks about; `judge` returns what differs from a plain pass. */
+export function requirementResults(
+  prompt: string,
+  judge: (id: string) => Partial<RequirementResult> = () => ({})
+): { requirementResults?: unknown } {
+  const asked = askedRequirements(prompt)
+  return asked
+    ? {
+        requirementResults: RequirementResultsReportSchema.parse({
+          version: 1,
+          approvedRevision: asked.revision,
+          results: asked.ids.map((id) => ({
+            id,
+            verdict: 'met',
+            reason: `Ran the scenario for ${id}.`,
+            evidence: [{ kind: 'command', ref: `verify ${id}` }],
+            ...judge(id)
+          }))
+        })
+      }
+    : {}
 }

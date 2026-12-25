@@ -204,7 +204,8 @@ export async function resolveObjectiveDispatchOutcome(args: {
       attemptFingerprint: args.attempt.fingerprint,
       mailboxReportPath: evidence.reportPath,
       role: reportRole,
-      ...(args.action.kind === 'dispatch-node' ? { taskKey: args.action.taskKey } : {})
+      ...(args.action.kind === 'dispatch-node' ? { taskKey: args.action.taskKey } : {}),
+      ...(args.binding.contract.requirements ? { tracksRequirements: true } : {})
     })
   } catch (error) {
     const errorCode = getErrorCode(error) ?? null

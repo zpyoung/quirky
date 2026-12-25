@@ -45,6 +45,7 @@ import {
   readDeclaredRequirementMappings,
   trackedRequirements
 } from './requirement-mapping-report'
+import { assertRequirementResults } from './requirement-results-report'
 import { resolveObjectiveWorkspaceTarget } from './workspace-target'
 
 const ACCEPTED = { status: 'accepted' } as const
@@ -198,7 +199,9 @@ export function createObjectiveSubmissionAdapter(args: {
       let tracked: ReturnType<typeof trackedRequirements> = null
       try {
         tracked =
-          role === 'planner' ? trackedRequirements(args.objectiveStore, watcherId, contract) : null
+          role === 'planner' || role === 'reviewer'
+            ? trackedRequirements(args.objectiveStore, watcherId, contract)
+            : null
         read = await readObjectiveRoleReport({
           target,
           attemptFingerprint: origin.attempt.fingerprint,
@@ -328,6 +331,13 @@ export function createObjectiveSubmissionAdapter(args: {
         } else if (action.kind === 'dispatch-reviewer') {
           try {
             parseAndValidateReviewerReport(read.report, plan)
+            if (tracked) {
+              assertRequirementResults(
+                args.objectiveStore,
+                origin.attempt.fingerprint,
+                'requirementResults' in read ? read.requirementResults : undefined
+              )
+            }
           } catch (error) {
             return rejected(
               role,

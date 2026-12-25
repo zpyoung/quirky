@@ -79,6 +79,7 @@ import {
   ObjectiveStoreRequirements,
   type IngestedRequirementCoverage
 } from './objective-store-requirements'
+import { ObjectiveStoreRequirementVerification } from './objective-store-requirement-verification'
 import { reconcileObjectiveLedger } from './objective-store-reconciliation'
 
 export type {
@@ -125,6 +126,7 @@ export class ObjectiveStore {
   private readonly queries: ObjectiveStoreQueries
   private readonly conflictRecords: ObjectiveStoreConflictRecords
   readonly requirements: ObjectiveStoreRequirements
+  readonly requirementVerification: ObjectiveStoreRequirementVerification
 
   constructor(
     private readonly database: ObjectiveDatabase,
@@ -134,7 +136,13 @@ export class ObjectiveStore {
     this.mutations = new ObjectiveStoreMutations(database)
     this.queries = new ObjectiveStoreQueries(database)
     this.conflictRecords = new ObjectiveStoreConflictRecords(database, this.queries)
-    this.requirements = new ObjectiveStoreRequirements(database, this.queries, now)
+    this.requirementVerification = new ObjectiveStoreRequirementVerification(database)
+    this.requirements = new ObjectiveStoreRequirements(
+      database,
+      this.queries,
+      now,
+      this.requirementVerification
+    )
   }
 
   getDispatch(attemptFingerprint: string): ObjectiveDispatchRecord | null {

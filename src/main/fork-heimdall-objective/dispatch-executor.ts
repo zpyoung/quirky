@@ -38,6 +38,8 @@ import { buildObjectivePlannerDispatchSpec } from './dispatch-planner-spec'
 import { planReviewRoutingScope, preparePlanReviewDispatchSpec } from './plan-review-input'
 import { issueObjectiveReportPath } from './report-ingestion'
 import type { RepairPlanContext } from './repair-plan-context'
+import { prepareRequirementReview } from './requirement-results-report'
+import type { RequirementReviewContext } from './requirement-review-prompt'
 import type { ObjectiveStore } from './objective-store'
 import { objectiveResultDigest, type ObjectiveSnapshotBinding } from './execution-context'
 import {
@@ -114,6 +116,7 @@ function buildDispatchSpec(args: {
   conflictContext?: ObjectiveConflictContext
   dispatchedNode?: ObjectivePlanTask
   repairContext?: RepairPlanContext
+  requirementReview: RequirementReviewContext | null
 }): DispatchSpec {
   const {
     action,
@@ -184,7 +187,8 @@ function buildDispatchSpec(args: {
       reportPath,
       budgetBucket,
       effectiveMaxConcurrency,
-      lanesEnabled
+      lanesEnabled,
+      ...(args.requirementReview === null ? {} : { requirementReview: args.requirementReview })
     })
   }
 }
@@ -362,6 +366,16 @@ export async function executeObjectiveDispatch(args: {
             args.action.repairRevisionId
           )
         : undefined
+    const requirementReview =
+      args.action.kind === 'dispatch-reviewer'
+        ? await prepareRequirementReview({
+            action: args.action,
+            attemptFingerprint: fingerprint,
+            binding: args.binding,
+            world: args.context.snapshot.world,
+            objectiveStore: args.objectiveStore
+          })
+        : null
     request =
       args.action.kind === 'dispatch-plan-review'
         ? await preparePlanReviewDispatchSpec({
@@ -380,6 +394,7 @@ export async function executeObjectiveDispatch(args: {
             failureContext,
             planProgress,
             repairContext,
+            requirementReview,
             dispatchedNode,
             conflictContext: dispatchConflictContext(args.objectiveStore, prepared)
           })

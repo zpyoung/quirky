@@ -1,5 +1,8 @@
 import { HEIMDALL_CHANNELS } from '../../shared/fork-heimdall/api'
-import { HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY } from '../../shared/fork-heimdall/capability'
+import {
+  HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY,
+  HEIMDALL_REQUIREMENT_VERIFICATION_RUNTIME_CAPABILITY
+} from '../../shared/fork-heimdall/capability'
 import type { WatcherTarget } from '../../shared/fork-heimdall/fleet-types'
 import type { ObjectiveRequirementsResult } from '../../shared/fork-heimdall-objective/requirement-api'
 import {
@@ -16,7 +19,10 @@ import { parseHeimdallCreateSchema } from './create-input-validation'
 import { formatObjectiveRequirements, formatRequirementProposal } from './requirement-text-format'
 import { resolveWatcherRow } from './watcher-row'
 
-async function objectiveTarget({ client, flags }: HandlerContext): Promise<WatcherTarget> {
+async function objectiveTarget({
+  client,
+  flags
+}: HandlerContext): Promise<{ target: WatcherTarget; verifies: boolean }> {
   const status = await client.call<RuntimeStatus>('status.get')
   if (!status.result.capabilities?.includes(HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
@@ -32,7 +38,12 @@ async function objectiveTarget({ client, flags }: HandlerContext): Promise<Watch
       `Heimdall watcher ${watcherId} is not an objective watcher`
     )
   }
-  return row.target
+  return {
+    target: row.target,
+    verifies: status.result.capabilities.includes(
+      HEIMDALL_REQUIREMENT_VERIFICATION_RUNTIME_CAPABILITY
+    )
+  }
 }
 
 function revisionFlag(flags: HandlerContext['flags']): number | undefined {
@@ -61,15 +72,18 @@ export const HEIMDALL_REQUIREMENT_HANDLERS: Record<string, CommandHandler> = {
   'heimdall requirements': async (context) => {
     const revision = revisionFlag(context.flags)
     const sourceId = getOptionalStringFlag(context.flags, 'source')
+    const evidenceId = getOptionalStringFlag(context.flags, 'evidence')
+    const { target, verifies } = await objectiveTarget(context)
     const response = await context.client.call<ObjectiveRequirementsResult>(
       HEIMDALL_CHANNELS.objectiveRequirements,
       {
-        target: await objectiveTarget(context),
+        target,
         filter: {
           ...(revision === undefined ? {} : { revision }),
           ...(sourceId === undefined ? {} : { source: { sourceId } })
         },
-        include: ['intent', 'source']
+        include: ['intent', 'source', ...(verifies ? ['verification'] : [])],
+        ...(verifies && evidenceId !== undefined ? { evidenceId } : {})
       }
     )
     printResult(response, context.json, formatObjectiveRequirements)
@@ -86,7 +100,7 @@ export const HEIMDALL_REQUIREMENT_HANDLERS: Record<string, CommandHandler> = {
     )
     const response = await context.client.call<RequirementRequestResult>(
       HEIMDALL_CHANNELS.proposeObjectiveRequirements,
-      { target: await objectiveTarget(context), request }
+      { target: (await objectiveTarget(context)).target, request }
     )
     printResult(response, context.json, formatRequirementProposal)
     if (response.result.status === 'refused') {

@@ -195,7 +195,8 @@ export async function readObjectiveJudgmentReports(args: {
           target: args.target,
           attemptFingerprint: origin.attempt.fingerprint,
           mailboxReportPath: projectedReport.reportPath,
-          role: 'reviewer'
+          role: 'reviewer',
+          ...(args.world.requirements ? { tracksRequirements: true } : {})
         })
         if (!read.ok) {
           continue

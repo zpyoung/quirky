@@ -19,9 +19,11 @@ import { decideObjectiveGates } from './decide-gates'
 import { decideObjectiveNodes } from './decide-nodes'
 import { decideObjectivePlan } from './decide-plan'
 import { decideObjectiveRequirements } from './decide-requirements'
+import { decideRequirementVerification } from './decide-requirement-verification'
 import { decideObjectiveChecks, decideObjectiveReview } from './decide-review'
 import type { ObjectiveLandingProjection, ObjectiveWorld } from './detail-types'
 import { highestReachedRung, nextRung, reachedRungs, stopRungForBar } from './landing-ladder'
+import { requirementProofHolds } from './requirement-verification'
 
 export type { ObjectiveDecisionOutcome, ObjectiveNoActionReason }
 export { projectObjectiveReports }
@@ -202,7 +204,12 @@ export function decideObjective(
   if (reached.has(stop)) {
     return objectiveNoAction('landing', 'landed-at-bar', snapshot.world.contract.landingBar)
   }
-  if (highest !== null && reached.has('files-on-disk')) {
+  // proof can lapse between rungs, and only the ordinary path below can renew it
+  if (
+    highest !== null &&
+    reached.has('files-on-disk') &&
+    requirementProofHolds(snapshot.world.requirements)
+  ) {
     return decideNextLandingRung(snapshot, ledger, attempts, highest)
   }
 
@@ -263,6 +270,19 @@ export function decideObjective(
   )
   if (reviewDecision) {
     return reviewDecision
+  }
+  const verificationDecision = decideRequirementVerification(
+    snapshot,
+    ledger,
+    attempts,
+    reports,
+    revision
+  )
+  if (verificationDecision) {
+    return verificationDecision
+  }
+  if (highest !== null && !requirementProofHolds(snapshot.world.requirements)) {
+    return objectiveNoAction('landing', 'requirements-unverified')
   }
 
   const landingAttempt = latestObjectiveAttempt(

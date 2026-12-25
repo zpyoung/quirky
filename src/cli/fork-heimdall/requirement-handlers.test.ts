@@ -3,7 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HEIMDALL_CHANNELS } from '../../shared/fork-heimdall/api'
-import { HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY } from '../../shared/fork-heimdall/capability'
+import {
+  HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY,
+  HEIMDALL_REQUIREMENT_VERIFICATION_RUNTIME_CAPABILITY
+} from '../../shared/fork-heimdall/capability'
 import { REQUIREMENT_FIXTURE_REFERENCE } from '../../shared/fork-heimdall-objective/requirement-contract-fixtures'
 import type { HandlerContext } from '../dispatch'
 import { HEIMDALL_HANDLERS } from './handlers'
@@ -108,6 +111,62 @@ describe('quirky heimdall requirements', () => {
     })
   })
 
+  it('counts verified requirements apart from planned ones, and says when it cannot', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const approved = {
+      status: 'approved',
+      references: {
+        version: 1,
+        objectiveId: 'watcher-1',
+        approvalRevision: 1,
+        current: true,
+        entries: [
+          { id: 'R1', kind: 'deliver', required: true, state: 'approved', intent: 'Export a file' }
+        ]
+      }
+    }
+    answers[HEIMDALL_CHANNELS.objectiveRequirements] = approved
+    await HEIMDALL_HANDLERS['heimdall requirements'](context([]))
+    expect(log.mock.calls.at(-1)?.[0]).toContain('Verification: NOT AVAILABLE')
+    expect(callMock).toHaveBeenLastCalledWith(
+      HEIMDALL_CHANNELS.objectiveRequirements,
+      expect.objectContaining({ include: ['intent', 'source'] })
+    )
+
+    answers['status.get'] = {
+      capabilities: [
+        HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY,
+        HEIMDALL_REQUIREMENT_VERIFICATION_RUNTIME_CAPABILITY
+      ]
+    }
+    answers[HEIMDALL_CHANNELS.objectiveRequirements] = {
+      ...approved,
+      verification: {
+        version: 1,
+        approvedRevision: 1,
+        asOfMs: 1,
+        entries: [
+          {
+            id: 'R1',
+            digest: 'digest-1',
+            required: true,
+            verdict: 'unverified',
+            recorded: 'met',
+            applicability: 'stale',
+            reasons: ['input_changed'],
+            evidenceId: null,
+            tested: null
+          }
+        ],
+        detail: null
+      }
+    }
+    await HEIMDALL_HANDLERS['heimdall requirements'](context([]))
+    const printed = log.mock.calls.at(-1)?.[0]
+    expect(printed).toContain('Verification: 0 of 1 required')
+    expect(printed).toContain('unverified; an earlier review said met, but input_changed')
+  })
+
   it('names each uncovered requirement once, and says when its wording moved on', () => {
     expect(
       requirementCoverageLines({
@@ -126,7 +185,8 @@ describe('quirky heimdall requirements', () => {
       })
     ).toEqual([
       'Requirements (enforced): approved revision 2; plan revision 1',
-      'Planning coverage: INCOMPLETE, uncovered R2 (outdated), R5'
+      'Planning coverage: INCOMPLETE, uncovered R2 (outdated), R5',
+      'Verified coverage: NOT AVAILABLE, this host cannot verify requirements independently'
     ])
   })
 })
