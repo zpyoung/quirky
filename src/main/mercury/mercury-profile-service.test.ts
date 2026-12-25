@@ -24,6 +24,7 @@ import {
   mercuryCredentialFingerprint,
   MercuryProviderCredentials
 } from './mercury-provider-credentials'
+import type { MercuryOwnerRoute } from './mercury-runtime-manager'
 import { LedgerSpendGate } from './mercury-spend-gate'
 import { MercurySpendLedger } from './mercury-spend-ledger'
 import { fakeUpstream, messages, post } from './__fixtures__/fake-relay-harness'
@@ -146,7 +147,7 @@ const bot = (botId: string): MercuryProfileSlot => ({
 
 async function makeReady(h: Harness, slot: MercuryProfileSlot, key = KEY_ONE): Promise<void> {
   await h.service.setCredential(slot, key)
-  h.service.setConsent(slot, MERCURY_API_CONSENT_REVISION, true)
+  await h.service.setConsent(slot, MERCURY_API_CONSENT_REVISION, true)
 }
 
 describe('Avatar connections', () => {
@@ -451,7 +452,7 @@ describe('MercuryProfileService readiness', () => {
     expect(h.service.readiness(avatar)).toEqual({ state: 'blocked', reason: 'credential-missing' })
     await h.service.setCredential(avatar, KEY_ONE)
     expect(h.service.readiness(avatar)).toEqual({ state: 'blocked', reason: 'consent-required' })
-    h.service.setConsent(avatar, MERCURY_API_CONSENT_REVISION, true)
+    await h.service.setConsent(avatar, MERCURY_API_CONSENT_REVISION, true)
     expect(h.service.readiness(avatar)).toEqual({ state: 'ready' })
 
     expect(() => h.service.requireEligible(avatar, 'owner')).not.toThrow()
@@ -503,6 +504,65 @@ describe('MercuryProfileService readiness', () => {
       expect(await readFile(join(h.root, name), 'utf8')).not.toContain(KEY_ONE)
     }
     expect(JSON.stringify(h.service.status(avatar))).not.toContain(KEY_ONE)
+  })
+})
+
+describe('MercuryProfileService consent', () => {
+  it('replaces the owner whose route a withdrawal revoked, so consent given back works again', async () => {
+    const h = await harness()
+    await makeReady(h, avatar)
+    const ref = h.service.ref(avatar)
+    // as the supervisor does: a running owner keeps its launch route until it is retired
+    let running: MercuryOwnerRoute | null = null
+    const acquire = async () => (running ??= await h.service.providerRoute(ref))
+    h.setRetire(async () => {
+      running = null
+    })
+    const first = await acquire()
+
+    await h.service.setConsent(avatar, MERCURY_API_CONSENT_REVISION, false)
+    expect(h.service.readiness(avatar)).toEqual({ state: 'blocked', reason: 'consent-required' })
+    expect((await post(first.baseUrl, first.token, messages())).status).toBe(401)
+    expect(h.outbound).toEqual([])
+
+    await h.service.setConsent(avatar, MERCURY_API_CONSENT_REVISION, true)
+    const next = await acquire()
+    const grant = h.service
+      .openOwnerTurn(avatar, 'turn-after')
+      .authorize({ sessionId: 'session', submissionId: 'submission', hard: true })
+    if ('refused' in grant || !grant.token) {
+      throw new Error('the turn was given no grant')
+    }
+    const reply = await post(next.baseUrl, next.token, messages(), {
+      headers: {
+        'x-quirky-spend-grant': grant.token,
+        'x-quirky-session': 'session',
+        'x-quirky-admission': 'admission',
+        'x-quirky-call-id': randomUUID(),
+        'x-quirky-attempt-id': randomUUID(),
+        'x-quirky-call-kind': 'turn'
+      }
+    })
+    // the relay took the call and tried to send it; this harness has no provider to answer
+    expect(reply.status).toBe(502)
+    expect(h.outbound).toEqual(['request'])
+  })
+
+  it('keeps consent withdrawn and the route revoked when the owner does not stop', async () => {
+    const h = await harness()
+    await makeReady(h, avatar)
+    const route = await h.service.providerRoute(h.service.ref(avatar))
+    h.setRetire(async () => {
+      throw new Error('the owner did not exit')
+    })
+
+    await expect(
+      h.service.setConsent(avatar, MERCURY_API_CONSENT_REVISION, false)
+    ).rejects.toMatchObject({ ownerStopped: false, failed: [{ step: 'owner' }] })
+
+    expect(h.service.status(avatar).consent).toBeNull()
+    expect((await post(route.baseUrl, route.token, messages())).status).toBe(401)
+    expect(h.outbound).toEqual([])
   })
 })
 
