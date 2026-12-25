@@ -26,7 +26,12 @@ export const project = 'project:repo:release-app'
 const folderId = '7b0f3c0e-8c5d-4d55-9d0c-0a4d4b9f2f61'
 export const folder = `folder:${folderId}`
 
-export async function seedProfile(userDataDir: string, base: string, repository: string) {
+export async function seedProfile(
+  userDataDir: string,
+  base: string,
+  repository: string,
+  otherPlugins: string[] = []
+) {
   const directory = await realpath(userDataDir)
   const now = Date.now()
   const group: ProjectGroup = {
@@ -59,7 +64,8 @@ export async function seedProfile(userDataDir: string, base: string, repository:
   await mkdir(workspace.folderPath)
   const devPluginPaths = [
     (await buildIssuePilot(base, 'project-resources')).root,
-    await prepareEmptyTracker(base, userDataDir)
+    await prepareEmptyTracker(base, userDataDir),
+    ...otherPlugins
   ]
   const file = join(userDataDir, 'quirky-data.json')
   const profile = JSON.parse(await readFile(file, 'utf8'))
@@ -83,23 +89,20 @@ export async function seedProfile(userDataDir: string, base: string, repository:
   )
 }
 
-export async function approve(page: Page) {
-  await page.evaluate(
-    async (keys) => {
-      for (const pluginKey of keys) {
-        const plugin = (await window.api.plugins.list()).find((p) => p.pluginKey === pluginKey)
-        if (!plugin?.consentFingerprint) {
-          throw new Error(plugin?.error ?? `Missing ${pluginKey}`)
-        }
-        await window.api.plugins.consent({
-          pluginKey,
-          reviewedFingerprint: plugin.consentFingerprint,
-          decision: 'approve'
-        })
+export async function approve(page: Page, pluginKeys = [resources, tracker]) {
+  await page.evaluate(async (keys) => {
+    for (const pluginKey of keys) {
+      const plugin = (await window.api.plugins.list()).find((p) => p.pluginKey === pluginKey)
+      if (!plugin?.consentFingerprint) {
+        throw new Error(plugin?.error ?? `Missing ${pluginKey}`)
       }
-    },
-    [resources, tracker]
-  )
+      await window.api.plugins.consent({
+        pluginKey,
+        reviewedFingerprint: plugin.consentFingerprint,
+        decision: 'approve'
+      })
+    }
+  }, pluginKeys)
 }
 
 const entrySchema = z.object({

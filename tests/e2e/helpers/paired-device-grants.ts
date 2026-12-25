@@ -14,15 +14,21 @@ async function pairedDevice(host: HeadlessPairedRuntimeHost) {
   return entries[0].deviceId
 }
 
-export async function setDeviceProjects(
+export const setDeviceProjects = (
   host: HeadlessPairedRuntimeHost,
   pluginKey: string,
   keys: string[]
+) => setDeviceGrants(host, keys.length ? { [pluginKey]: keys } : {})
+
+/** Replaces every grant this device has. */
+export async function setDeviceGrants(
+  host: HeadlessPairedRuntimeHost,
+  granted: Record<string, string[]>
 ) {
   // A restarted server can also have an unclaimed pairing offer. Revoke all
   // access without choosing a new device from that later registry.
   const value = JSON.stringify(
-    keys.length ? { [await pairedDevice(host)]: { [pluginKey]: keys } } : {}
+    Object.keys(granted).length > 0 ? { [await pairedDevice(host)]: granted } : {}
   )
   host.env.QUIRKY_PLUGIN_DEVICE_SCOPES = value
   await host.app.evaluate((_, grants) => {
