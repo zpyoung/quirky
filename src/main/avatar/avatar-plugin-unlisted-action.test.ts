@@ -54,7 +54,7 @@ const ISSUES_TOOLS = '../../../plugins/issues/src/tools'
 const issuesTools: {
   runTool(caller: Context['invocation'], raw: unknown, run: () => Promise<unknown>): unknown
 } = await import(/* @vite-ignore */ ISSUES_TOOLS)
-const PIPELINES_TOOLS = '../../../plugins/pipelines/src/worker-tools'
+const PIPELINES_TOOLS = '../../../plugins/pipelines/src/pipeline-tool-definitions'
 const pipelinesTools: { PIPELINE_TOOL_DEFINITIONS: unknown[] } = await import(
   /* @vite-ignore */ PIPELINES_TOOLS
 )
