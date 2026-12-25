@@ -144,3 +144,48 @@ it('keeps a notebook command’s authenticated caller separate from its input', 
     expect.objectContaining({ type: 'commandResult', callId: 2, ok: true, value: null })
   )
 })
+
+it('sends durable waits and signals to their host methods', async () => {
+  const send = vi.fn()
+  type Registry = {
+    command(
+      id: string,
+      handler: (context: {
+        jobs: Record<'wait' | 'signal', (input: unknown) => Promise<unknown>>
+      }) => void
+    ): void
+  }
+  const runtime = createPluginWorkerRuntime({
+    send,
+    importModule: async () => ({
+      default: {
+        prepare: (registry: Registry) => {
+          registry.command('run', (context) => {
+            void context.jobs.wait({ step: 'wait' })
+            void context.jobs.signal({ step: 'signal' })
+          })
+        }
+      }
+    })
+  })
+  await runtime.handleMessage({
+    type: 'init',
+    pluginId: 'lab.waits',
+    pluginRoot: '/waits',
+    mainEntry: 'worker.mjs',
+    grantedCapabilities: [],
+    prepare: {
+      activationId: 'b5e54848-efc5-4761-bb8a-756fa2b26003',
+      contracts: { commands: 1, jobs: 1, 'jobs.waits': 1 },
+      commands: ['run']
+    }
+  })
+  void runtime.handleMessage({ type: 'invokeCommand', callId: 1, commandId: 'run' })
+  await vi.waitFor(() => {
+    for (const step of ['wait', 'signal']) {
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'hostCall', method: `jobs.${step}`, params: { step } })
+      )
+    }
+  })
+})

@@ -259,6 +259,23 @@ describe('adaptive loops on the host', () => {
     expect(h.store.listObservations('loop-1')).toEqual([])
   })
 
+  it('pauses on a prompt that may have reached the agent, and can explain that after a restart', async () => {
+    const h = createHarness({ config: adaptiveConfig(adaptive(complete)), checks: [PASS] })
+    h.runtime.sendTerminalAgentPrompt.mockImplementationOnce(async (_handle, _prompt, options) => {
+      await options.beforeWrite?.('pty')
+      throw new Error('terminal_handle_stale')
+    })
+    await h.run()
+
+    expect(h.runtime.sendTerminalAgentPrompt).toHaveBeenCalledTimes(1)
+    expect(h.row()).toMatchObject({ state: 'paused', pauseReason: 'unverifiable' })
+    expect(decisions(h).at(-1)).toMatchObject({
+      explanation: { outcome: 'paused', reason: 'unverifiable' },
+      basis: { latest: { settlement: 'unconfirmed' } }
+    })
+    expect(replay(h)).toEqual(decisions(h).map(({ explanation }) => explanation))
+  })
+
   it('reproduces every stored decision after a restart, and measures a changed workspace again', async () => {
     let tree = 'one'
     const config = adaptiveConfig(adaptive(complete), { caps: { maxIterations: 2 } })

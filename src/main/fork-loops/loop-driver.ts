@@ -7,7 +7,6 @@ import type {
   NeedsYouReason,
   PauseReason
 } from '../../shared/fork-loops/loop-types'
-import type { IterationSettlement } from './iteration-observer'
 import {
   abortableSleep,
   awaitLaunchedAgent,
@@ -21,7 +20,11 @@ import type { StoredLoop, LoopPatch } from './loop-database'
 import { readDecisionInput, readHistory } from './loop-decision-input'
 import type { IterationContext, LoopDriverDeps } from './loop-driver-types'
 import { endIteration } from './loop-iteration-end'
-import { deliverIterationPrompt } from './loop-iteration-prompt'
+import {
+  deliverIterationPrompt,
+  unsentOutcome,
+  type IterationOutcome
+} from './loop-iteration-prompt'
 import { LoopObjectiveRunner } from './loop-objective-runner'
 import { claimQueueItem } from './loop-queue-claim'
 
@@ -434,11 +437,10 @@ export class LoopDriver {
       ...this.paneWatch()
     })
     if (delivery.kind !== 'sent') {
-      return this.endIteration(
-        ctx,
-        delivery.kind === 'aborted' ? { kind: 'aborted' } : { kind: 'crashed', exitCode: null },
-        delivery.kind === 'failed' ? delivery.message : undefined
-      )
+      // an unconfirmed prompt may be running, so a fresh-session policy must relaunch on resume
+      this.sessionUsed ||= delivery.kind === 'unconfirmed'
+      const failure = delivery.kind === 'aborted' ? undefined : delivery.message
+      return this.endIteration(ctx, unsentOutcome(delivery), failure)
     }
     const { sentAt } = delivery
     this.sessionUsed = true
@@ -469,7 +471,7 @@ export class LoopDriver {
 
   private endIteration(
     ctx: IterationContext,
-    settlement: IterationSettlement,
+    settlement: IterationOutcome,
     failure?: string,
     paneHandle?: string
   ): Promise<void> {

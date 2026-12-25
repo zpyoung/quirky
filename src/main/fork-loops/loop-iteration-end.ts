@@ -3,16 +3,17 @@ import type {
   IterationPhase,
   LoopConfig
 } from '../../shared/fork-loops/loop-types'
-import type { IterationSettlement } from './iteration-observer'
 import { interruptForStop } from './loop-agent-session'
 import type { LoopPatch, StoredLoop } from './loop-database'
 import type { IterationContext, LoopDriverDeps } from './loop-driver-types'
 import {
   gatherIterationEvidence,
+  iterationEndReason,
   iterationEvidenceOf,
   logIteration,
   skippedWallClockTicks
 } from './loop-iteration-evidence'
+import type { IterationOutcome } from './loop-iteration-prompt'
 import type { LoopObjectiveRunner } from './loop-objective-runner'
 
 /** What ending an iteration needs from the driver that ran it. */
@@ -39,7 +40,7 @@ export async function endIteration(
   host: IterationEndHost,
   attempt: {
     ctx: IterationContext
-    settlement: IterationSettlement
+    settlement: IterationOutcome
     failure: string | undefined
     paneHandle: string | undefined
   }
@@ -75,7 +76,7 @@ export async function endIteration(
   const stopped = settlement.kind === 'aborted' || (gathered !== null && signal.aborted)
   const endedAt = host.now()
   const evidence = iterationEvidenceOf(gathered, ctx)
-  const endReason = stopped ? 'stopped' : settlement.kind === 'crashed' ? 'crashed' : 'settled'
+  const endReason = iterationEndReason(settlement, stopped)
   const error =
     [failure ?? gathered?.error ?? ctx.error, interruptError].filter(Boolean).join('; ') || null
   store.updateIteration(ctx.loop.id, ctx.n, ctx.attempt, {

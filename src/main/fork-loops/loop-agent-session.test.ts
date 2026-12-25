@@ -3,12 +3,14 @@ import type { PtyLivenessVerdict } from '../../shared/pty-liveness-verdict'
 import {
   awaitAgentReady,
   holdUntilPaneLive,
+  LoopPromptOutcomeUnknownError,
   LoopUserInputDuringSendError,
   observeUntilSettled,
   relaunchLoopAgent,
   resolvePane,
   sendAgentPrompt
 } from './loop-agent-session'
+import { createInputAttribution } from './input-attribution'
 import type { LoopDriverRuntime } from './loop-driver-types'
 
 function readyArgs(runtime: LoopDriverRuntime, ptyId: string | undefined = 'pty-1') {
@@ -195,6 +197,93 @@ describe('sendAgentPrompt user-input guard', () => {
 
     expect(h.writes).toEqual(['go'])
     expect(answers).toEqual([true])
+  })
+})
+
+describe('sendAgentPrompt failure classification', () => {
+  const pane = { handle: 'term-1', ptyId: 'pty-1' }
+
+  async function failedSend(reached: 'nothing' | 'write began' | 'write accepted', code: string) {
+    const noteLoopWrite = vi.fn()
+    const runtime = {
+      sendTerminalAgentPrompt: async (
+        _handle: string,
+        _prompt: string,
+        options: {
+          beforeWrite?: (ptyId: string) => void | Promise<void>
+          afterWrite?: (ptyId: string) => void | Promise<void>
+        }
+      ) => {
+        if (reached !== 'nothing') {
+          await options.beforeWrite?.('pty-1')
+        }
+        if (reached === 'write accepted') {
+          await options.afterWrite?.('pty-1')
+          await options.beforeWrite?.('pty-1')
+        }
+        throw new Error(code)
+      }
+    }
+    const error: unknown = await sendAgentPrompt(
+      runtime,
+      { noteLoopWrite },
+      pane,
+      'go',
+      () => 7,
+      5
+    ).catch((caught: unknown) => caught)
+    return { error, noted: noteLoopWrite.mock.calls.length }
+  }
+
+  it.each([
+    ['nothing', 'terminal_handle_stale', false],
+    ['write began', 'terminal_not_writable', false],
+    ['write began', 'agent_prompt_blocked', false],
+    ['write began', 'terminal_handle_stale', true],
+    ['write accepted', 'terminal_not_writable', true],
+    ['write accepted', 'agent_prompt_blocked', true]
+  ] as const)('after %s, %s leaves the outcome unknown: %s', async (reached, code, unknown) => {
+    const { error } = await failedSend(reached, code)
+
+    expect(error).toMatchObject({ message: code })
+    expect(error instanceof LoopPromptOutcomeUnknownError).toBe(unknown)
+  })
+
+  it('keeps the loop write window paired when the runtime reports the accepted paste', async () => {
+    // an odd number of notes leaves the window open and swallows the user's typing
+    expect((await failedSend('write accepted', 'agent_prompt_blocked')).noted).toBe(2)
+  })
+
+  it('sees later typing as the user after a send that failed with the paste written', async () => {
+    let clock = 1_000
+    let lastInputAt: number | null = null
+    const attribution = createInputAttribution(
+      { terminalRunFacts: { readLastInputAt: () => lastInputAt } },
+      { now: () => clock }
+    )
+    const runtime = {
+      sendTerminalAgentPrompt: async (
+        _handle: string,
+        _prompt: string,
+        options: {
+          beforeWrite?: (ptyId: string) => void | Promise<void>
+          afterWrite?: (ptyId: string) => void | Promise<void>
+        }
+      ) => {
+        await options.beforeWrite?.('pty-1')
+        lastInputAt = clock
+        await options.afterWrite?.('pty-1')
+        throw new Error('terminal_handle_stale')
+      }
+    }
+    await expect(
+      sendAgentPrompt(runtime, attribution, pane, 'go', () => clock, clock)
+    ).rejects.toBeInstanceOf(LoopPromptOutcomeUnknownError)
+
+    clock += 30_000
+    lastInputAt = clock
+
+    expect(attribution.userInputSince('pty-1', clock)).toBe(true)
   })
 })
 
