@@ -13,6 +13,7 @@ import {
   closeTestJournalHostDatabase,
   openTestJournalHostDatabase
 } from '../../native-chat/agent-session-journal/journal-host-database-test-support'
+import { builtInPiRpcProfile } from '../rpc-agent-profile'
 import {
   closePiRpcAdapterFixtures,
   file,
@@ -22,7 +23,7 @@ import {
 import { ChatContext } from '../../native-chat/chat-context/chat-context'
 import { extensionDigest } from './approved-extension-copy'
 import { HarnessBridgeRecords } from './harness-bridge-records'
-import { planHarnessExtension } from './harness-extension-plan'
+import { planHarnessExtension, type HarnessExtensionSource } from './harness-extension-plan'
 import { HarnessSession } from './harness-session'
 
 const CODE = Buffer.from('export default () => {}\n')
@@ -60,16 +61,18 @@ function decide(next: Partial<ApprovedAgentExtension> | null): void {
   }
 }
 
+const source: HarnessExtensionSource = {
+  approved: () => approved,
+  read: async () => CODE,
+  onChanged: (listener) => {
+    followers.add(listener)
+    return () => followers.delete(listener)
+  }
+}
+
 const plan = () =>
   planHarnessExtension({
-    source: {
-      approved: () => approved,
-      read: async () => CODE,
-      onChanged: (listener) => {
-        followers.add(listener)
-        return () => followers.delete(listener)
-      }
-    },
+    source,
     versionOutput: 'Pi-Bolt 99.0.0, Pi 1.0.0, linux-x64',
     stateDirectory,
     loads: async (_path, mayLoad) => mayLoad()
@@ -79,6 +82,7 @@ async function start(beforeSpawn: () => void = () => {}) {
   const harness = await plan()
   const database = () => openTestJournalHostDatabase(stateDirectory)
   const chat = await setup({}, undefined, {
+    profile: { ...builtInPiRpcProfile(), harnessExtension: source },
     harness: {
       records: new HarnessBridgeRecords(database),
       chatContext: new ChatContext(database),
