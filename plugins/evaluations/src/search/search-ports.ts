@@ -11,6 +11,7 @@ import type { LaunchReply, TrialProgress } from '../experiments/trial-ports'
 import type { DeliveredDraft } from './attempt-events'
 import type { DigestArtifact } from './draft-validation'
 import { requestLimitsSchema, type SearchPolicy } from './search-policy'
+import type { DevelopmentScore } from './search-score'
 import { workerBriefSchema } from './worker-brief'
 
 const requestFields = {
@@ -65,6 +66,8 @@ export type SearchProgress<Output> =
 
 /** A thrown error or a lost answer says nothing about what happened. */
 export type SearchService<Request, Output> = {
+  /** Only `measured` when agents really did the work. A baseline of the other nature is refused. */
+  readonly nature: DevelopmentScore['nature']
   /** True only when no work can pass its `limits`, even while nobody looks. */
   readonly enforcesLimits: boolean
   /** Asked before anything new is sent once `start` said that the service is unavailable. */

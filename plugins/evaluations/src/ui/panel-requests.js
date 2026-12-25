@@ -29,5 +29,22 @@ export function panelRequests({ t, has, state, say }) {
     return uploadId
   }
 
-  return { call, complain, upload }
+  /** All parts of a long text, or null once it has explained why the worker refused. */
+  async function readText(command, input) {
+    let text = ''
+    /** @type {number | null} */
+    let offset = 0
+    while (offset !== null) {
+      const part = await call(command, { ...input, offset })
+      if (part.problem) {
+        complain(part)
+        return null
+      }
+      text += part.text
+      offset = part.nextOffset
+    }
+    return text
+  }
+
+  return { call, complain, upload, readText }
 }

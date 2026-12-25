@@ -505,6 +505,37 @@ one complete pair adds nothing here.
 
 A paired phone or another computer sees only how many there are.
 
+### Searches
+
+**Searches**, in Experiments, looks for a better setup one draft at a time. Quirky starts no agent here
+either: people bring the drafts and make the attempts, and the hidden tests judge them.
+
+1. **Choose a search file.** It holds your current setup as JSON, the goal, and the parts of the setup
+   that may change. Quirky first checks that perfect results on these cases could settle the goal. If
+   not, it says why, and nobody works for nothing.
+2. **Start it.** That fixes the goal and the cases. Your current setup is tried first, in folders as for
+   an experiment.
+3. **Copy brief** and give it to whoever drafts, a person or an agent. It holds the setup to start from,
+   the rules, and what the development tests found. It never holds anything about other cases, not even
+   how many there are.
+4. **Add a draft.** A draft that changes a protected part, or repeats an earlier setup, is turned down
+   before anyone tries it. The others get attempts in folders. There is one draft at a time.
+5. **Freeze the shortlist** once the search has stopped. It can't change after that. **Copy shortlist**
+   gives the exact setups for a `shortlist` plan, which compares them on validation cases.
+
+A search stops when a draft reaches the target, when the drafts, the money or the time run out, after
+too many drafts without progress, or when you stop it. It also stops when newly frozen cases replace the
+development cases it started with, because results on different cases can't be compared.
+
+- Starting a search retires validation and holdout cases that already have results, and so does every
+  draft. Don't add one while a shortlist from the same cases is being compared.
+- An attempt without a cost or time leaves the result open, and so does one that didn't run in the
+  environment and with the model that the file names. It never counts as a pass or a failure.
+- Nobody measures what drafting costs, so it is shown as not measured. The money limit covers the
+  costs that people enter for the attempts on drafts.
+
+A paired phone or another computer sees only how many there are.
+
 ### The plan file
 
 The full format is [`src/experiments/recorded-plan.ts`](src/experiments/recorded-plan.ts).
@@ -545,6 +576,63 @@ The full format is [`src/experiments/recorded-plan.ts`](src/experiments/recorded
 - To compare ways of repairing, give each setup a `strategy`: `persistent` for the baseline, then
   `fresh` or `adaptive`. They may differ in nothing else. Set `maximumRepairs` too, and make
   `hidden-tests-passed` the primary metric.
+
+### The search file
+
+The full format is [`src/search/search-file.ts`](src/search/search-file.ts).
+
+```json
+{
+  "format": "quirky.search",
+  "version": 1,
+  "name": "Cheaper reviews",
+  "question": "Can a shorter prompt find the same mistakes for less money?",
+  "author": { "kind": "user", "id": "me" },
+  "taskClass": "review",
+  "risk": "medium",
+  "baseline": {
+    "name": "In use",
+    "artifact": { "prompt": "Read every file.", "scoring": { "passAt": 1 } }
+  },
+  "allowedChanges": [{ "kind": "prompt", "path": "/prompt" }],
+  "protectedPaths": ["/scoring"],
+  "target": { "metric": "cost" },
+  "metrics": [
+    { "id": "hidden-tests-passed", "tolerance": 0, "limit": 0.7 },
+    { "id": "cost", "tolerance": 0 }
+  ],
+  "constraints": ["check:right"],
+  "repetitions": 1,
+  "minimumUnits": 8,
+  "limits": { "costMicros": 100000000, "attemptCostMicros": 500000, "drafts": 5, "days": 30 },
+  "trialTimeoutMs": 600000,
+  "stopAfterDraftsWithoutProgress": 3,
+  "shortlistLimit": 2,
+  "sharedSettings": "Same tools and repository rules.",
+  "environment": "macOS 26, Node.js 24",
+  "providers": "The model and its version",
+  "seed": "any text"
+}
+```
+
+- `target` names the metric to improve. With a `value`, the search stops once a draft is shown to
+  reach it.
+- `limit` is the lowest acceptable value of `hidden-tests-passed`, or the highest of `cost` and `time`.
+  One quality limit is required, unless quality is the target.
+- A path is a JSON pointer, and allows or protects everything below it. Whatever isn't allowed is refused.
+- `costMicros` covers the attempts of all drafts. The next brief appears only while enough is left to
+  try one more setup at `attemptCostMicros` for each attempt.
+
+A draft is a file too. The brief ends with an empty one:
+
+```json
+{
+  "format": "quirky.search-draft",
+  "version": 1,
+  "name": "Only the diff",
+  "artifact": { "prompt": "Read the diff.", "scoring": { "passAt": 1 } }
+}
+```
 
 ## Improvements
 
@@ -665,6 +753,10 @@ for attempts that a person makes. Tests use a scripted launcher.
   `experiment-steps.ts` goes on with each experiment, and stores its place, so it can stop anywhere.
 - `src/search/frontier-publishing.ts` adds a verdict to the trade-offs in the transaction that saves it.
   `cohort-frontier.ts` compares and is pure, and `frontier-store.ts` keeps every earlier record.
+- `src/search/search-runner.ts` runs a search through the ports in `search-ports.ts`. For drafts that a
+  person brings those are `imported-drafts.ts` and `development-scorer.ts`, and `search-steps.ts` goes
+  on with them. `createSearch` refuses services whose `nature` isn't the one of the baseline's score.
+  Only `searchFeedback` may tell a drafter how attempts went.
 - `openExperiment` takes an operation ID. A repeat of the same request gets the same experiment, and a
   new ID always opens another one.
 - `advanceExperiment` takes one step: it asks about sent trials, starts what may start, and stores

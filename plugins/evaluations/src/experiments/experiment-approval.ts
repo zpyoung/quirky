@@ -20,6 +20,7 @@ import {
   armConfiguration,
   casesOf,
   experimentDraft,
+  recordedArms,
   unjudgeable,
   type RecordedArm,
   type RecordedCase,
@@ -40,6 +41,10 @@ export type PlanPreview = {
 type OpenedPlan = PlanPreview & { frozen: FrozenPlan | null; datasetExperimentId: string }
 
 export const subjectOf = (arm: RecordedArm): string => configurationDigest(armConfiguration(arm))
+
+/** By arm ID. */
+export const subjectsOf = (file: RecordedPlan): Map<string, string> =>
+  new Map(recordedArms(file).map((arm) => [arm.id, subjectOf(arm)]))
 
 /** For evaluators only: the cases of an experiment, which say what each one is about. */
 export function evaluatorCases(

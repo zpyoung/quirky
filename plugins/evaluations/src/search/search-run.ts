@@ -10,6 +10,7 @@ import type {
   StoredState
 } from '../records/evaluation-records'
 import { developmentScoreSchema } from './search-score'
+import type { DeliveredDraft } from './attempt-events'
 import type { DigestArtifact } from './draft-validation'
 import { draftOperationId, operationState, scoreOperationId } from './search-budget'
 import { foldSearch, type SearchEvent } from './search-fold'
@@ -18,6 +19,7 @@ import { searchPolicySchema } from './search-policy'
 import { searchRequestSchema, type SearchRequest } from './search-ports'
 import { isHardStop, searchStateSchema, type SearchAttempt, type SearchState } from './search-state'
 
+const SEARCH = 'search'
 const PLAN_DOCUMENT = 'search-plan'
 /** Every readable draft, also the refused ones, under the `draftDigest` of its attempt. */
 export const DRAFT_DOCUMENT = 'search-draft'
@@ -35,7 +37,19 @@ export type SearchPlan = Omit<z.infer<typeof searchPlanSchema>, 'baselineArtifac
   baselineArtifact: JsonValue
 }
 
-const draftDocumentSchema = z.looseObject({ artifact: z.json() })
+const draftDocumentSchema = z.strictObject({
+  draft: z.json(),
+  artifact: z.json(),
+  protectedInputs: z.record(z.string(), z.string())
+})
+
+export function deliveredDraft(
+  records: EvaluationRecords,
+  projectKey: string,
+  digest: string
+): DeliveredDraft {
+  return draftDocumentSchema.parse(records.document(projectKey, DRAFT_DOCUMENT, digest))
+}
 
 export type SearchRun = { records: EvaluationRecords; key: StateKey; inputs: SearchInputs }
 
@@ -58,6 +72,18 @@ export function workNote({ status, reply }: Send): WorkNote {
 }
 
 export const isOpenSend = ({ status }: Send): boolean => status !== 'closed'
+
+/** One operation ID names one search, so a repeated request finds it. */
+export function searchKey(projectKey: string, operationId: string): StateKey {
+  const digest = canonicalDigest(SEARCH, [projectKey, operationId])
+  return searchKeyOf(projectKey, `search_${digest.slice(0, 40)}`)
+}
+
+export const searchKeyOf = (projectKey: string, searchId: string): StateKey => ({
+  projectKey,
+  kind: SEARCH,
+  stateId: searchId
+})
 
 const OPERATION_PREFIX = 'evaluations:'
 
@@ -200,8 +226,7 @@ export function artifactFor(
     request.kind === 'draft' && attempt.parentAttemptId !== null
       ? state.attempts[attempt.parentAttemptId]
       : attempt
-  const document = records.document(key.projectKey, DRAFT_DOCUMENT, draftDigest ?? '')
-  return draftDocumentSchema.parse(document).artifact
+  return deliveredDraft(records, key.projectKey, draftDigest ?? '').artifact
 }
 
 export function foldOrThrow(

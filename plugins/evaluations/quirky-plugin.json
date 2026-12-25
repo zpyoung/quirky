@@ -148,6 +148,16 @@
         "internal": true
       },
       {
+        "id": "searches.read",
+        "title": "Read searches for a better setup",
+        "internal": true
+      },
+      {
+        "id": "searches.act",
+        "title": "Start, feed or stop a search",
+        "internal": true
+      },
+      {
         "id": "frontiers.read",
         "title": "Read trade-offs between candidates",
         "internal": true
@@ -234,6 +244,14 @@
       },
       {
         "id": "experiments.act",
+        "access": "project"
+      },
+      {
+        "id": "searches.read",
+        "access": "project"
+      },
+      {
+        "id": "searches.act",
         "access": "project"
       },
       {

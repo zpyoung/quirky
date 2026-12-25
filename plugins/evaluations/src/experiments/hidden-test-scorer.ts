@@ -1,13 +1,12 @@
 import { DatasetProblem } from '../dataset/case-store'
 import type { Actor } from '../evidence/evidence-records'
-import { evaluatorCases, subjectOf } from './experiment-approval'
-import { attemptPlan } from './attempt-folders'
+import { evaluatorCases, subjectsOf } from './experiment-approval'
+import { attemptPlan, plannedWork, type AttemptWork } from './attempt-folders'
 import { loadRecording, recordedOrdinals, type RecordedStore } from './attempt-recording'
-import { conditionStatus, recordedArms, statedCondition } from './recorded-plan'
+import { conditionStatus, statedCondition } from './recorded-plan'
 import type { FindRecording } from './recorded-launcher'
 import type { TrialScorer } from './trial-ports'
 import type { TrialResult } from './trial-result'
-import { buildTrialSchedule } from './trial-schedule'
 
 /** Quirky's own tests judge every attempt, so neither the agent nor its author does. */
 export const HIDDEN_TESTS: Actor = { kind: 'plugin', id: 'quirky.evaluations' }
@@ -22,47 +21,48 @@ export function forgetTestPasses(): void {
   testing.clear()
 }
 
-const attemptId = (taskId: string, subject: string, attempt: number): string =>
+export const testedAs = (taskId: string, subject: string, attempt: number): string =>
   `${taskId} ${subject} ${attempt}`
 
-function subjectsOf({ value }: Approved): Map<string, string> {
-  return new Map(recordedArms(value.file).map((arm) => [arm.id, subjectOf(arm)]))
-}
-
-function resultsOf(store: RecordedStore, { approval }: Approved) {
+/** By `testedAs`. */
+export function testResults({ datasets }: RecordedStore, datasetExperimentId: string) {
   return new Map(
-    store.datasets.experiments
-      .evaluatorResults(approval.datasetExperimentId)
-      .map((result) => [attemptId(result.taskId, result.subject, result.attempt), result])
+    datasets.experiments
+      .evaluatorResults(datasetExperimentId)
+      .map((result) => [testedAs(result.taskId, result.subject, result.attempt), result])
   )
 }
 
 /** Attempts whose hidden tests haven't run. None once a case is erased, because then none can. */
-export function untestedAttempts(store: RecordedStore, experimentId: string) {
-  const approved = attemptPlan(store, experimentId)
-  if (!approved) {
-    return []
-  }
-  const { datasetExperimentId } = approved.approval
+export function untestedWork(
+  store: RecordedStore,
+  workId: string,
+  { datasetExperimentId, attempts }: AttemptWork
+) {
   if (store.datasets.experiments.get(datasetExperimentId).unreplayableReason !== null) {
     return []
   }
-  const subjects = subjectsOf(approved)
-  const results = resultsOf(store, approved)
-  const recorded = recordedOrdinals(store, experimentId)
-  return buildTrialSchedule(approved.run.frozen).flatMap(({ ordinal, caseId, armId, repeat }) => {
-    const subject = subjects.get(armId) ?? ''
-    return recorded.has(ordinal) && !results.has(attemptId(caseId, subject, repeat))
-      ? [{ ordinal, taskId: caseId, subject, attempt: repeat, datasetExperimentId }]
-      : []
-  })
+  const results = testResults(store, datasetExperimentId)
+  const recorded = recordedOrdinals(store, workId)
+  return attempts
+    .filter(
+      ({ ordinal, taskId, subject, repeat }) =>
+        recorded.has(ordinal) && !results.has(testedAs(taskId, subject, repeat))
+    )
+    .map((attempt) => ({ ...attempt, datasetExperimentId }))
+}
+
+export function untestedAttempts(store: RecordedStore, experimentId: string) {
+  const approved = attemptPlan(store, experimentId)
+  return approved ? untestedWork(store, experimentId, plannedWork(approved)) : []
 }
 
 /** True once every attempt that was taken has its result, or can never get one. */
 export function runHiddenTestsOf(
   openStore: OpenStore,
   projectKey: string,
-  experimentId: string
+  experimentId: string,
+  findUntested = untestedAttempts
 ): Promise<void> {
   const key = JSON.stringify([projectKey, experimentId])
   const known = testing.get(key)
@@ -70,7 +70,7 @@ export function runHiddenTestsOf(
     return known
   }
   const pass = openStore(async (store) => {
-    for (const next of untestedAttempts(store, experimentId)) {
+    for (const next of findUntested(store, experimentId)) {
       const recording = loadRecording(store, experimentId, next.ordinal)
       if (recording) {
         await store.datasets.experiments.score(
@@ -78,7 +78,7 @@ export function runHiddenTestsOf(
           next.taskId,
           next.subject,
           recording.change,
-          next.attempt
+          next.repeat
         )
       }
     }
@@ -109,8 +109,8 @@ export function hiddenTestScorer(
   const { plan, digest } = approved.run.frozen
   const { experiments } = store.datasets
   const { datasetExperimentId } = approved.approval
-  const subjects = subjectsOf(approved)
-  const results = resultsOf(store, approved)
+  const subjects = subjectsOf(file)
+  const results = testResults(store, datasetExperimentId)
   const cases = new Map(
     evaluatorCases(store, datasetExperimentId).map((item) => [item.taskId, item])
   )
@@ -118,7 +118,7 @@ export function hiddenTestScorer(
     score: async ({ operationId, ordinal, caseId, armId, repeat }): Promise<TrialResult | null> => {
       const about = cases.get(caseId)
       const recording = find(ordinal)
-      const tests = results.get(attemptId(caseId, subjects.get(armId) ?? '', repeat))
+      const tests = results.get(testedAs(caseId, subjects.get(armId) ?? '', repeat))
       const isLost = !recording || experiments.get(datasetExperimentId).unreplayableReason !== null
       if (!about || (!tests && !isLost)) {
         startTests().catch((error: unknown) => console.error('Could not run hidden tests', error))

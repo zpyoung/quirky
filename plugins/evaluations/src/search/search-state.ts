@@ -102,9 +102,14 @@ export function withAttempt(state: SearchState, attempt: SearchAttempt): SearchS
   return { ...state, attempts: { ...state.attempts, [attempt.attemptId]: attempt } }
 }
 
+/** Why someone or something outside the search ended it. */
+export type CancelReason = 'cancelled' | 'cases_changed'
+
+const HARD_STOPS = new Set<string>(['cancelled', 'cases_changed', 'deadline_passed'])
+
 /** Whether a stop ends checks too, not just drafting. */
 export function isHardStop({ stopReason }: SearchState): boolean {
-  return stopReason?.code === 'cancelled' || stopReason?.code === 'deadline_passed'
+  return stopReason !== null && HARD_STOPS.has(stopReason.code)
 }
 
 export function candidateDigestOf({ candidate }: SearchAttempt): string | null {

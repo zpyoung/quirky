@@ -1,4 +1,4 @@
-import { canonicalDigest, type JsonValue } from '../evidence/canonical-digest'
+import type { JsonValue } from '../evidence/canonical-digest'
 import {
   configurationDigest,
   decisionReason,
@@ -6,7 +6,7 @@ import {
 } from '../evidence/evidence-records'
 import { shortlistFreezeDigest, type SearchObjective } from '../evidence/search-objective'
 import { CALL_WINDOW_MS, isDue } from '../experiments/experiment-run'
-import type { EvaluationRecords, Send, StateKey } from '../records/evaluation-records'
+import type { EvaluationRecords, Send, StateKey, StoredState } from '../records/evaluation-records'
 import { planDispatch } from './parallel-dispatch'
 import { isAway } from './refused-requests'
 import { assumeNoMoreCost, draftOperationId, NO_USAGE, scoreOperationId } from './search-budget'
@@ -23,6 +23,7 @@ import {
   isWanted,
   openSearchRun,
   openWork,
+  searchKey,
   searchPlanDigest,
   sendOperationId,
   storeSearchPlan,
@@ -31,7 +32,8 @@ import {
   type SearchRun
 } from './search-run'
 import { sendRequest, settleRequest, type PreparedRequest } from './search-settlement'
-import { attemptsInOrder, type SearchState } from './search-state'
+import { attemptsInOrder, type CancelReason, type SearchState } from './search-state'
+import { shortlistCandidates, shortlistDigest } from './shortlist'
 import { searchStopReason } from './search-stopping'
 import { workerBrief } from './worker-brief'
 
@@ -50,6 +52,8 @@ type OpenedSearch =
   | { ok: true; key: StateKey; digest: string }
   | { ok: false; reasons: DecisionReason[] }
 
+const shortlistIdOf = ({ searchId }: SearchState): string => `shortlist_${searchId}`
+
 const hasEnded = (send: Send): boolean => workNote(send).endedAt !== null
 
 /**
@@ -63,8 +67,8 @@ export function createSearch(
   { projectKey, operationId, objective, baselineArtifact, ...rest }: OpenRequest,
   now: number
 ): OpenedSearch {
-  const searchId = `search_${canonicalDigest('search', [projectKey, operationId]).slice(0, 40)}`
-  const key = { projectKey, kind: 'search', stateId: searchId }
+  const key = searchKey(projectKey, operationId)
+  const { stateId: searchId } = key
   const refuse = (code: string, subject: string): OpenedSearch => ({
     ok: false,
     reasons: [decisionReason(code, subject)]
@@ -88,9 +92,9 @@ export function createSearch(
         ? { ok: true, key, digest }
         : refuse('operation_conflict', operationId)
     }
-    // only scripted services exist, and their results must never pass for measured ones
-    if (baselineScore.nature === 'measured') {
-      return refuse('measured_search_unavailable', baselineScore.nature)
+    // what a scripted service reports must never pass for a measured result
+    if ([worker, scorer].some(({ nature }) => nature !== baselineScore.nature)) {
+      return refuse('nature_mismatch', baselineScore.nature)
     }
     if (policy.workers > 1) {
       return refuse('parallel_search_unavailable', String(policy.workers))
@@ -102,6 +106,18 @@ export function createSearch(
     records.openState(key, { documentDigest: digest, state, at: now })
     return { ok: true, key, digest }
   })
+}
+
+function openOrThrow(
+  records: EvaluationRecords,
+  digestArtifact: SearchPorts['digestArtifact'],
+  key: StateKey
+): { run: SearchRun; stored: StoredState } {
+  const opened = openSearchRun(records, digestArtifact, key)
+  if (opened === null) {
+    throw new Error('search_unknown')
+  }
+  return opened
 }
 
 /** Work that the search no longer waits for is stopped at the next step. */
@@ -121,20 +137,17 @@ function stopUnwanted(
   }
 }
 
-/** Nothing new starts after this. `advanceSearch` then stops what is running, and freezes. */
+/** Nothing new starts after this. `advanceSearch` then stops what is running. */
 export function cancelSearch(
   records: EvaluationRecords,
   { digestArtifact }: Pick<SearchPorts, 'digestArtifact'>,
   key: StateKey,
+  reason: CancelReason,
   now: number
 ): SearchOutcome {
-  const opened = openSearchRun(records, digestArtifact, key)
-  if (opened === null) {
-    return { ok: false, reasons: [decisionReason('search_unknown', key.stateId)] }
-  }
-  const { run } = opened
+  const { run } = openOrThrow(records, digestArtifact, key)
   return changeSearch(run, now, ({ state: before, sends }) => {
-    const { state, outcome } = foldSearch(run.inputs, before, { type: 'cancel', now })
+    const { state, outcome } = foldSearch(run.inputs, before, { type: 'cancel', reason, now })
     if (state !== before) {
       stopUnwanted(run, state, sends, now)
     }
@@ -306,23 +319,48 @@ function takeNextRequest(
   })
 }
 
-/** The shortlist is frozen once, before anyone validates it. Late results only add their cost. */
+/**
+ * A person freezes the shortlist, once and before anyone validates it, so a search that has one
+ * waits. Late results then only add their cost.
+ */
 function concludeSearch(run: SearchRun, now: number): 'waiting' | 'closed' {
-  const { records, key } = run
   return changeSearch<'waiting' | 'closed'>(run, now, ({ state: before, sends }) => {
     let state = checkStop(run, before, sends, now)
-    if (state.phase === 'stopped') {
-      const shortlistId = `shortlist_${state.searchId}`
-      state = foldOrThrow(run, state, { type: 'freeze', shortlistId, now })
-      if (state.shortlist !== null) {
-        const digest = shortlistFreezeDigest(state.shortlist)
-        records.putDocument(key.projectKey, SHORTLIST_DOCUMENT, digest, state.shortlist, now)
-      }
+    if (
+      state.phase === 'stopped' &&
+      shortlistCandidates(run.inputs.objective, state).length === 0
+    ) {
+      state = foldOrThrow(run, state, { type: 'freeze', shortlistId: shortlistIdOf(state), now })
     }
     const isOver = state.phase === 'frozen' || state.phase === 'empty'
     return isOver && !sends.some(isOpenSend)
       ? { state, result: 'closed', isOpen: false }
       : { state, result: 'waiting' }
+  })
+}
+
+/** False when the candidates aren't the ones that the person saw. A repeat changes nothing. */
+export function freezeSearch(
+  records: EvaluationRecords,
+  { digestArtifact }: Pick<SearchPorts, 'digestArtifact'>,
+  key: StateKey,
+  shownDigest: string,
+  now: number
+): boolean {
+  const { run } = openOrThrow(records, digestArtifact, key)
+  const { objective } = run.inputs
+  return changeSearch(run, now, ({ state: before }) => {
+    const isOver = before.phase === 'stopped' || before.phase === 'frozen'
+    if (!isOver || shortlistDigest(objective, before) !== shownDigest) {
+      return { state: before, result: false }
+    }
+    const shortlistId = shortlistIdOf(before)
+    const state = foldOrThrow(run, before, { type: 'freeze', shortlistId, now })
+    if (state.shortlist !== null) {
+      const digest = shortlistFreezeDigest(state.shortlist)
+      records.putDocument(key.projectKey, SHORTLIST_DOCUMENT, digest, state.shortlist, now)
+    }
+    return { state, result: true }
   })
 }
 
@@ -348,8 +386,8 @@ async function startNext(
 }
 
 /**
- * Settles what is due, starts what may start, and freezes the shortlist when nothing is left. An
- * error in one part is thrown only after the others had their turn.
+ * Settles what is due and starts what may start. `closed` once nothing is left to do. An error in
+ * one part is thrown only after the others had their turn.
  */
 export async function advanceSearch(
   records: EvaluationRecords,
@@ -357,14 +395,10 @@ export async function advanceSearch(
   key: StateKey,
   clock: { now(): number; deadline: number }
 ): Promise<'waiting' | 'closed'> {
-  const opened = openSearchRun(records, ports.digestArtifact, key)
-  if (opened === null) {
-    throw new Error('search_unknown')
-  }
-  if (!opened.stored.isOpen) {
+  const { run, stored } = openOrThrow(records, ports.digestArtifact, key)
+  if (!stored.isOpen) {
     return 'closed'
   }
-  const { run } = opened
   const errors: unknown[] = []
   const startedAt = clock.now()
   changeSearch(run, startedAt, ({ state, sends }) => ({

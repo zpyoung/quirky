@@ -6,7 +6,7 @@ export const ATTEMPT_FOLDER = 'attempt-folder'
 
 /** While the state is open, no cleanup may delete the folder: it can hold work. */
 export const attemptFolderSchema = z.strictObject({
-  /** State ID of the experiment, not the one that the dataset gave it. */
+  /** State ID of the experiment, not the one that the dataset gave it. A search names its check. */
   experimentId: tokenSchema,
   operationId: tokenSchema,
   taskId: tokenSchema,
