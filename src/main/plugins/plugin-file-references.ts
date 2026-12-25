@@ -13,6 +13,7 @@ import {
   type FileReferenceOpenResult,
   type FileReferencePickResult
 } from '../../shared/plugins/file-references'
+import type { CitedDiffTarget } from '../../shared/plugins/source-citations'
 import type { ExternalFileHandles } from './external-file-handle'
 import { FileRecognition } from './file-recognition'
 import {
@@ -26,7 +27,9 @@ import type { FileSightings } from './file-sighting'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
 import { ProjectSourceAccess } from './plugin-project-source-access'
+import { PluginSourceCitations, type SourceCitationMethod } from './plugin-source-citations'
 import type { ResolvedSnapshotWorkspace } from './plugin-source-snapshots'
+import type { SourceCitationSeals } from './source-citation-seal'
 
 /** Leaves room before the command that asked runs out of time. */
 const CHOOSING_MS = 20_000
@@ -38,16 +41,19 @@ export type FileReferenceMethod =
   | 'fileReferences.pick'
   | 'fileReferences.inspect'
   | 'fileReferences.open'
+  | SourceCitationMethod
 
 export type FileReferencesPort = {
   resolveWorkspace: (workspaceId: string) => Promise<ResolvedSnapshotWorkspace>
   handles: ExternalFileHandles
   sightings: FileSightings
+  citations: SourceCitationSeals
   /** Only an app with a window has these. Without them, picking and opening are unsupported. */
   desktop?: {
     choose: (item: FileItem) => Promise<string | null>
     openFile: (workspaceId: string, path: string, line?: number) => Promise<void>
     openFolder: (workspaceId: string, absolutePath: string) => void
+    openDiff: (target: CitedDiffTarget) => void
     /** Shows an item outside the workspaces without running it. */
     showExternal: (absolutePath: string) => void
   }
@@ -75,12 +81,14 @@ type PendingPick = {
 export class PluginFileReferences {
   private readonly picks = new Map<string, PendingPick>()
   private readonly access: ProjectSourceAccess
+  private readonly citations: PluginSourceCitations
 
   constructor(
     catalog: (() => Promise<ProjectIdentities>) | undefined,
     private readonly deps: FileReferenceDeps = {}
   ) {
     this.access = new ProjectSourceAccess('fileReferences', catalog, deps.projectGrants)
+    this.citations = new PluginSourceCitations(catalog, deps)
   }
 
   async dispatch(
@@ -109,6 +117,9 @@ export class PluginFileReferences {
         return fileReferenceOpenResult.parse(
           await this.open(plugin, fileReferenceOpenParams.parse(input), port, check)
         )
+      case 'fileReferences.cite':
+      case 'fileReferences.openCited':
+        return this.citations.dispatch(plugin, method, input, check)
     }
   }
 

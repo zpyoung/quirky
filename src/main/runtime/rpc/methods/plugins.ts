@@ -83,6 +83,11 @@ export function setPluginServiceForRpc(
       : null
 }
 
+/** The plugin service for host code that has to go on without one. */
+export function currentPluginService(): PluginService | null {
+  return pluginServiceForRpc
+}
+
 function requirePluginService(): PluginService {
   if (!pluginServiceForRpc) {
     throw new Error('Plugin service is not available on this runtime')
@@ -261,7 +266,7 @@ export const PLUGIN_METHODS = [
       if (!caller || caller.kind === 'avatar') {
         throw new Error('scope_denied')
       }
-      return requirePluginService().readProvider(request, {
+      return requirePluginService().providers.read(request, {
         kind: caller.kind,
         subject: rpcCallerOperationKey(caller)
       })

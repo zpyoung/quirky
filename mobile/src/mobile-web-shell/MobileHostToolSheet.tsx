@@ -5,7 +5,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useHostClient } from '../transport/host-client-hooks'
-import type { MobileHostTool } from './bridge/bridge-native-verbs'
+import type { MobileHostTool, MobileHostToolPanel } from './bridge/bridge-native-verbs'
 import { MobileHostToolModal } from './MobileHostToolModal'
 import { MobilePluginPanels } from './MobilePluginPanels'
 
@@ -34,14 +34,16 @@ function MobileMcpTool({ hostId, dismiss }: { hostId: string; dismiss: () => voi
 export function MobileHostToolSheet({
   hostId,
   tool,
+  panel,
   dismiss
 }: {
   hostId: string
   tool: MobileHostTool
+  panel?: MobileHostToolPanel | undefined
   dismiss: () => void
 }) {
   return tool === 'plugins' ? (
-    <MobilePluginPanels hostId={hostId} dismiss={dismiss} />
+    <MobilePluginPanels hostId={hostId} place={panel} dismiss={dismiss} />
   ) : (
     <MobileMcpTool hostId={hostId} dismiss={dismiss} />
   )

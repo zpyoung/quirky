@@ -56,6 +56,7 @@ export function bindWorkflows(
       languageServers: options.languageServers,
       captures: options.captures,
       projectActivity: options.projectActivity,
+      reviewNotes: options.reviewNotes,
       projectGrants: options.projectGrants,
       publishResourceViewCard: options.publishResourceViewCard,
       audit

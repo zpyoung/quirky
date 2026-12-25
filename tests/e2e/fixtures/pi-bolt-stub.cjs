@@ -57,6 +57,19 @@ const FILE_WORK = {
       running('rm src/legacy.ts && mv src/old-name.ts src/new-name.ts')
     ]
   },
+  'remove the retry limit': {
+    reply: 'Removed the retry limit.',
+    calls: [
+      {
+        name: 'edit',
+        args: {
+          path: 'src/reconnect.ts',
+          edits: [{ oldText: '  if (attempts >= MAX_ATTEMPTS) return\n', newText: '' }]
+        }
+      },
+      bump('src/queue.ts', 'queue', 4)
+    ]
+  },
   'run a command here': {
     reply: 'Ran a command here.',
     calls: [writing('notes.md', 'Built.\n'), running("printf 'built\\n' > build.log")]

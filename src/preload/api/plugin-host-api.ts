@@ -25,6 +25,7 @@ import type {
   RunningPluginAgentChat
 } from '../../shared/plugins/plugin-agent-running-chat'
 import type { PluginLanguagePackRegistration } from '../../shared/plugins/plugin-language-pack-artifact'
+import type { CitedDiffTarget } from '../../shared/plugins/source-citations'
 import type { PluginPanelPush } from '../../shared/plugins/plugin-panel-push'
 import type { PluginChangeEvent } from '../../shared/plugins/plugin-change-event'
 import type { PluginManifest, PluginPanelContribution } from '../../shared/plugins/plugin-manifest'
@@ -322,6 +323,8 @@ export type PluginsApi = {
   onOpenCaptureSource?: (callback: (target: CaptureWindowTarget) => void) => () => void
   /** Fires when the owner opens a session or a pending decision that a plugin listed. */
   onOpenProjectActivity?: (callback: (target: ProjectActivityWindowTarget) => void) => () => void
+  /** Fires when the owner opens a cited place that only a diff can show. */
+  onOpenCitedDiff?: (callback: (target: CitedDiffTarget) => void) => () => void
   /** Fires with the fresh service projection whenever a plugin's services change. */
   onServicesChanged: (
     callback: (event: { pluginKey: string; services: PluginHostService[] }) => void

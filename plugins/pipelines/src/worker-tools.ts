@@ -2,6 +2,7 @@ import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { runsListParams } from './contracts/pipelines-exports-v1'
 import type { RunHistoryStore } from './history/run-history'
+import { STAGE_BEHAVIOR_DEFINITION, readStageBehavior } from './stage-behavior'
 import { buildRuntimeCoordinators, type OpenedPluginContext } from './worker-providers'
 import { syncScopeEventsBeforeAnswer } from './worker-scope-events'
 
@@ -137,6 +138,7 @@ export const PIPELINE_TOOL_DEFINITIONS = [
       }
     }
   },
+  STAGE_BEHAVIOR_DEFINITION,
   {
     name: 'runs_stop',
     description: 'Stop an active pipeline or one-off run.',
@@ -174,7 +176,7 @@ export async function dispatchPipelineTools(
       skill: {
         name: 'quirky-pipelines',
         instructions:
-          "Manage pipeline definitions, inspect revision history, run one-off pipelines, advance stages, and query run costs. When a stage's gate is a review, its reviewer records the verdict with stage_verdict before stage_advance. To apply a pipeline to a workstream, use quirky.workstreams workstreams_list or workstreams_show and pass the workstream's id as scopeId to runs_apply, not a workspace id."
+          "Manage pipeline definitions, inspect revision history, run one-off pipelines, advance stages, and query run costs. When a stage's gate is a review, its reviewer records the verdict with stage_verdict before stage_advance. A reviewer can read cited evidence of what the work changed with stage_behavior; it is optional and decides nothing. To apply a pipeline to a workstream, use quirky.workstreams workstreams_list or workstreams_show and pass the workstream's id as scopeId to runs_apply, not a workspace id."
       },
       tools: PIPELINE_TOOL_DEFINITIONS
     }
@@ -288,6 +290,13 @@ export async function dispatchPipelineTools(
             findingKeys: input.findings,
             memberKey: input.memberKey
           })
+        }
+      }
+      case 'stage_behavior': {
+        const { scope } = buildRuntimeCoordinators(context, opened)
+        return {
+          ok: true,
+          value: await readStageBehavior(context, { runs: opened.runs, scope }, projectKey, args)
         }
       }
       case 'runs_stop': {

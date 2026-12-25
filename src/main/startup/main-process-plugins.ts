@@ -85,6 +85,13 @@ function fileReferenceDesktop(
         path
       })
     },
+    openDiff: (diff) => {
+      const target = pluginWindow()
+      if (!target) {
+        throw new Error('window_unavailable')
+      }
+      target.webContents.send('plugins:openCitedDiff', diff)
+    },
     showExternal: (path) => shell.showItemInFolder(path)
   }
 }

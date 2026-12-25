@@ -7,6 +7,8 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import type { editor as monacoEditor } from 'monaco-editor'
 import { useDocumentDarkTheme } from '@/hooks/use-document-dark-theme'
 import { DiffSectionItem } from '@/components/editor/DiffSectionItem'
+import { ReviewBehaviorColumn } from '@/components/behavior-review/ReviewBehaviorColumn'
+import { ReviewBehaviorToggle } from '@/components/behavior-review/ReviewBehaviorToggle'
 import { CombinedDiffFileTree } from '../../editor/combined-diff/browse-files/combined-diff-file-tree'
 import { useCombinedDiffSectionIndexMap } from '../../editor/combined-diff/resolve-changes/use-combined-diff-section-index-map'
 import { handleCombinedDiffFileTreeNavigation } from '../../editor/combined-diff/browse-files/combined-diff-file-tree-navigation'
@@ -32,6 +34,7 @@ import { usePRFilesDiffViewPersistence } from './view-restore'
 import { buildInlineReviewComments } from './inline-comments'
 import { usePRFileSectionHeights } from './section-heights'
 import { usePRFileActiveSection } from './active-section'
+import { usePRFilesBehavior } from './behavior'
 
 export function PRFilesCombinedDiffViewer({
   files,
@@ -251,6 +254,16 @@ export function PRFilesCombinedDiffViewer({
     [sectionIndexByKey, setActiveTreeSectionKey, toggleSection, virtualizer]
   )
 
+  const { behavior, cited, column, toggle } = usePRFilesBehavior({
+    entries,
+    repoId,
+    sourceContext,
+    prNumber,
+    headSha,
+    baseSha,
+    onNavigate: handleTreeNavigate
+  })
+
   const openFilesOnGitHub = useCallback(() => {
     void window.api.shell.openUrl(`${prUrl.replace(/\/$/, '')}/files`)
   }, [prUrl])
@@ -312,6 +325,7 @@ export function PRFilesCombinedDiffViewer({
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
       <PRFilesDiffToolbar
         files={files}
+        behaviorToggle={behavior && <ReviewBehaviorToggle {...toggle} />}
         fileTreeCollapsed={fileTreeCollapsed}
         allSectionsCollapsed={allSectionsCollapsed}
         sideBySide={sideBySide}
@@ -331,6 +345,7 @@ export function PRFilesCombinedDiffViewer({
           onCollapsedChange={setFileTreeCollapsed}
           onNavigate={handleTreeNavigate}
         />
+        {behavior?.open && <ReviewBehaviorColumn behavior={behavior} {...column} />}
         <div
           {...combinedDiffViewportAttributes}
           ref={scrollContainerRef}
@@ -359,6 +374,7 @@ export function PRFilesCombinedDiffViewer({
                     isDark={isDark}
                     sectionHeight={sectionHeights[virtualItem.index]}
                     worktreeId={`github-pr:${repoId}:${prNumber}`}
+                    draftScope={`github-pr:${repoId}:${prNumber}`}
                     inlineComments={inlineReviewComments}
                     loadSection={loadSection}
                     retrySection={retrySection}
@@ -370,6 +386,7 @@ export function PRFilesCombinedDiffViewer({
                     addLineCommentLabel="Comment"
                     addLineCommentPlaceholder="Add a review comment"
                     getCommentableLineNumbers={getCommentableLineNumbers}
+                    cited={cited?.path === section.path ? cited : null}
                     setSectionHeights={setSectionHeights}
                     setSections={setSections}
                     modifiedEditorsRef={modifiedEditorsRef}

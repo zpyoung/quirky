@@ -8,6 +8,7 @@ on:
       - 'config/scripts/summarize-recovery-observations.mjs'
       - 'docs/reference/recovery-guarantees.md'
       - 'examples/plugins/follow-ups/**'
+      - 'plugins/code-intelligence/src/fixtures/interrupted-loop/**'
       - 'plugins/issues/**'
       - 'plugins/pipelines/**'
       - 'plugins/workstreams/**'
@@ -32,6 +33,7 @@ jobs:
     timeout-minutes: 20
     env:
       QUIRKY_RECOVERY_REPORT: ${{ github.workspace }}/recovery-report/observations.jsonl
+      QUIRKY_RECOVERY_SPANS: ${{ github.workspace }}/recovery-report/spans
     steps:
       - uses: actions/checkout@v6
         with:

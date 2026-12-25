@@ -850,6 +850,7 @@ describe('startPluginWorker', () => {
       // Another plugin acting for someone never reaches this Mac's screen.
       { invocationId: 0, method: 'fileReferences.open' },
       { invocationId: 0, method: 'fileReferences.pick' },
+      { invocationId: 0, method: 'fileReferences.openCited' },
       { invocationId: 0, method: 'captures.read' },
       { invocationId: 0, method: 'captures.confirm' },
       { invocationId: 0, method: 'captures.open' },
@@ -863,6 +864,9 @@ describe('startPluginWorker', () => {
       { eventId: 0, method: 'projectActivity.open' },
       { invocationId: 0, method: 'fileReferences.inspect', params: { projectKey: 'folder:other' } },
       { invocationId: 0, method: 'languageNavigation.unknown' },
+      // Only a person adds a review note.
+      { invocationId: 0, method: 'reviewNotes.add' },
+      { invocationId: 3, method: 'reviewNotes.add' },
       {
         invocationId: 0,
         method: 'languageNavigation.query',

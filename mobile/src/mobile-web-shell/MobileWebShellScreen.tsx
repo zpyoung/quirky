@@ -43,7 +43,7 @@ import {
   linkOpenParamsSchema,
   storageReadParamsSchema,
   type BridgeNativeVerb,
-  type MobileHostTool
+  type MobileHostToolOpen
 } from './bridge/bridge-native-verbs'
 import { BRIDGE_DEVICE_ROW_VERB, deviceRowParamsSchema } from './bridge/bridge-device-row'
 import { processDeviceStore } from '../device-store/device-store'
@@ -155,7 +155,9 @@ export function MobileWebShellScreen({
   // Which mount the notice was dismissed on, not whether it was: a later refusal opens its own
   // generation under a new session id, so it is not silenced by a tap on the one before it.
   const [noticeDismissedFor, setNoticeDismissedFor] = useState<string | null>(null)
-  const [hostTool, setHostTool] = useState<{ sessionId: string; tool: MobileHostTool } | null>(null)
+  const [hostTool, setHostTool] = useState<(MobileHostToolOpen & { sessionId: string }) | null>(
+    null
+  )
   const noticeShown =
     updateNotice !== null && state.kind === 'ready' && noticeDismissedFor !== state.sessionId
   // The page cannot see the IME for itself: edge-to-edge makes `adjustResize` inert and the view's
@@ -209,7 +211,7 @@ export function MobileWebShellScreen({
       if (state.kind !== 'ready') {
         return Promise.reject(new Error('The phone shell is not ready.'))
       }
-      setHostTool({ sessionId: state.sessionId, tool: hostToolOpenParamsSchema.parse(params).tool })
+      setHostTool({ sessionId: state.sessionId, ...hostToolOpenParamsSchema.parse(params) })
       return Promise.resolve({ opened: true })
     }
     return serveDeviceVerb(verb, params)
@@ -459,6 +461,7 @@ export function MobileWebShellScreen({
         <LazyMobileHostToolSheet
           hostId={hostId}
           tool={hostTool.tool}
+          panel={hostTool.tool === 'plugins' ? hostTool.panel : undefined}
           dismiss={() => setHostTool(null)}
         />
       ) : null}

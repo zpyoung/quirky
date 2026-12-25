@@ -2,22 +2,36 @@ import { createHash } from 'node:crypto'
 import type {
   Context,
   Invocation,
+  OwnerApprovalsContext,
   SourceIdentity,
   SourceManifestEntry,
   SourceSnapshotOpenRequest,
   SourceSnapshotsContext
 } from '@quirky/plugin-sdk'
 
-type HostContext = Pick<Context, 'invocation' | 'jobs' | 'profile' | 'projects' | 'sourceSnapshots'>
+type HostContext = Pick<
+  Context,
+  'invocation' | 'jobs' | 'ownerApprovals' | 'profile' | 'projects' | 'sourceSnapshots'
+>
 type Pinned = {
   operationId: string
   source: SourceIdentity
   entries: SourceManifestEntry[]
+  files: ReadonlyMap<string, string>
   overlays: ReadonlyMap<string, string>
 }
-type Options = {
+export type SourceHostOptions = {
+  kind?: SourceIdentity['kind']
+  /** The files of the one commit that `base` can name. */
+  base?: Record<string, string>
+  /** The commit a Git workspace is at. */
+  headCommit?: string
+  /** The files of each tree the host pinned. */
+  pins?: Record<string, Record<string, string>>
   projectKey?: string
   workspaceId?: string
+  /** Who answers questions to the owner. Without it, nothing may ask. */
+  ownerApprovals?: OwnerApprovalsContext
   /** Bytes of text in one read, where the real host uses 64 KiB. */
   pageBytes?: number
 }
@@ -43,11 +57,25 @@ function digest(text: string): string {
  * Stands in for the host over files in memory. It follows the contract: a snapshot pins digests, a
  * read of a file that changed since is stale, and a withdrawn grant refuses every call.
  */
-export function sourceHost(files: Record<string, string>, options: Options = {}) {
-  const { projectKey = 'project:p1', workspaceId = 'worktree:w1', pageBytes = 64 * 1024 } = options
+export function sourceHost(files: Record<string, string>, options: SourceHostOptions = {}) {
+  const {
+    kind: workspaceKind = 'git',
+    projectKey = workspaceKind === 'git' ? 'project:p1' : 'folder:f1',
+    workspaceId = workspaceKind === 'git' ? 'worktree:w1' : projectKey,
+    pageBytes = 64 * 1024,
+    ownerApprovals
+  } = options
   const pinned = new Map<string, Pinned>()
   const state = {
     disk: new Map(Object.entries(files)),
+    headCommit: options.headCommit ?? 'a'.repeat(40),
+    /** Null once the commit can't be reached any more. */
+    base: options.base ? new Map(Object.entries(options.base)) : null,
+    pins: new Map(
+      Object.entries(options.pins ?? {}).map(([pin, tree]) => [pin, new Map(Object.entries(tree))])
+    ),
+    /** Files the host leaves out of a snapshot. It says how many, and never which. */
+    omitted: new Set<string>(),
     granted: true,
     reads: [] as string[],
     opened: 0,
@@ -63,9 +91,12 @@ export function sourceHost(files: Record<string, string>, options: Options = {})
     }
   }
 
-  function chosen({ select, overlays }: SourceSnapshotOpenRequest): string[] {
+  function chosen(
+    { select, overlays }: SourceSnapshotOpenRequest,
+    files: ReadonlyMap<string, string>
+  ): string[] {
     const paths = new Set([
-      ...state.disk.keys(),
+      ...files.keys(),
       ...(overlays ?? []).map(({ relativePath }) => relativePath)
     ])
     if (select?.kind === 'files') {
@@ -79,10 +110,24 @@ export function sourceHost(files: Record<string, string>, options: Options = {})
   const sourceSnapshots: SourceSnapshotsContext = {
     async open(request) {
       requireAccess(request.projectKey, request.workspaceId)
+      const { tree = 'working' } = request
+      const pinnedFiles = request.pin === undefined ? undefined : state.pins.get(request.pin)
+      if (tree === 'pinned' && !pinnedFiles) {
+        return { status: 'unavailable', reason: 'pin_unavailable' }
+      }
+      if (workspaceKind === 'folder' && tree !== 'working' && tree !== 'pinned') {
+        return { status: 'unavailable', reason: 'no_revisions' }
+      }
+      if (tree === 'base' && options.base && !state.base) {
+        return { status: 'unavailable', reason: 'base_unavailable' }
+      }
+      const files = pinnedFiles ?? ((tree === 'base' && state.base) || state.disk)
       const overlays = new Map(request.overlays?.map((one) => [one.relativePath, one]))
-      const entries = chosen(request).map((relativePath): SourceManifestEntry => {
+      const all = chosen(request, files)
+      const captured = all.filter((path) => !state.omitted.has(path))
+      const entries = captured.map((relativePath): SourceManifestEntry => {
         const overlay = overlays.get(relativePath)
-        const text = overlay?.content ?? state.disk.get(relativePath) ?? ''
+        const text = overlay?.content ?? files.get(relativePath) ?? ''
         return {
           relativePath,
           contentDigest: digest(text),
@@ -99,9 +144,9 @@ export function sourceHost(files: Record<string, string>, options: Options = {})
         hostId: 'local',
         projectKey,
         workspaceId,
-        kind: 'git',
-        tree: request.tree ?? 'working',
-        headCommit: 'a'.repeat(40),
+        kind: workspaceKind,
+        tree,
+        headCommit: workspaceKind === 'git' && !pinnedFiles ? state.headCommit : null,
         baseCommit: request.base ?? null,
         manifestDigest: digest(identity.join('\n'))
       }
@@ -111,6 +156,7 @@ export function sourceHost(files: Record<string, string>, options: Options = {})
         operationId: request.operationId,
         source,
         entries,
+        files,
         overlays: contents
       })
       return {
@@ -119,10 +165,10 @@ export function sourceHost(files: Record<string, string>, options: Options = {})
         expiresAt: Date.now() + 900_000,
         source,
         coverage: {
-          state: 'complete',
+          state: captured.length === all.length ? 'complete' : 'incomplete',
           files: entries.length,
           bytes: entries.reduce((total, { bytes }) => total + bytes, 0),
-          omitted: { ...OMITTED }
+          omitted: { ...OMITTED, unreadable: all.length - captured.length }
         },
         openMs: 0
       }
@@ -163,11 +209,16 @@ export function sourceHost(files: Record<string, string>, options: Options = {})
       if (!entry) {
         return { status: 'unavailable', reason: 'not_in_snapshot' }
       }
-      const text = snapshot.overlays.get(relativePath) ?? state.disk.get(relativePath)
+      const text = snapshot.overlays.get(relativePath) ?? snapshot.files.get(relativePath)
       if (text === undefined || digest(text) !== entry.contentDigest) {
         return { status: 'stale' }
       }
-      const bytes = Buffer.from(text)
+      const { startLine, endLine } = 'cursor' in range ? {} : range
+      const lines = text.split('\n').slice((startLine ?? 1) - 1, endLine)
+      if (lines.length === 0) {
+        return { status: 'unavailable', reason: 'range_unavailable' }
+      }
+      const bytes = Buffer.from(startLine === undefined ? text : lines.join('\n'))
       const from = 'cursor' in range ? Number(range.cursor) : 0
       let end = Math.min(bytes.length, from + pageBytes)
       // Never cut a character in half, as the real host promises.
@@ -204,6 +255,7 @@ export function sourceHost(files: Record<string, string>, options: Options = {})
     return {
       invocation: { kind, subject: 'test', projectKeys: [projectKey] },
       sourceSnapshots,
+      ownerApprovals: ownerApprovals ?? { submit: unused, withdraw: unused, changes: unused },
       profile: { directory: async () => ({ path: directory, generation: 'test' }) },
       projects: {
         catalog: async () => ({
@@ -214,7 +266,10 @@ export function sourceHost(files: Record<string, string>, options: Options = {})
           repos: [{ id: 'r1', projectGroupId: null }],
           groups: [],
           folders: [],
-          worktrees: [{ id: workspaceId.replace(/^worktree:/, ''), repoId: 'r1', projectId: null }],
+          worktrees:
+            workspaceKind === 'git'
+              ? [{ id: workspaceId.replace(/^worktree:/, ''), repoId: 'r1', projectId: null }]
+              : [],
           detached: []
         })
       },

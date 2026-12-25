@@ -253,6 +253,17 @@ test('new batches ask choices first and keep the order within both groups', asyn
   assert.ok(result.instructions.text.includes(fixture.nextInstruction))
 })
 
+test('an older Quirky says it has no code paths and the brainstorm goes on unchanged', async () => {
+  const { tool, step } = await create()
+  const card = await step('questions', { questions: [question] })
+  const answer = await tool('code-path', { ask: 'trace_flow', start: { path: 'src/a.ts' } })
+  assert.equal(answer.result.status, 'unavailable')
+  assert.equal(answer.result.reason, 'host_unsupported')
+  assert.deepEqual(answer.state, card.state)
+  assert.deepEqual(answer.view, card.view)
+  assert.deepEqual(answer.effects, [])
+})
+
 test('an existing pending batch retains its order and action through an update until answered', () => {
   const step = fixture.probe.input
   const input = {

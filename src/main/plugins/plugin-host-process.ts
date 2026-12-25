@@ -21,7 +21,11 @@ import type { PluginEventName } from '../../shared/plugins/plugin-manifest'
 import type { PluginPanelActionOutcome } from '../../shared/plugins/plugin-panel-bridge'
 import { buildPluginWorkerEnv } from './plugin-worker-env'
 import { pipePluginWorkerOutput } from './plugin-worker-output-buffer'
-import { DESKTOP_HOST_METHODS, isGenericHostContractMethod } from './plugin-host-contract-dispatch'
+import {
+  DESKTOP_HOST_METHODS,
+  isGenericHostContractMethod,
+  PERSON_HOST_METHODS
+} from './plugin-host-contract-dispatch'
 import { READ_ONLY_HOST_CALLS } from './plugin-read-only-calls'
 import { permitsRelatedProjectRead } from './plugin-related-project-reads'
 
@@ -287,7 +291,7 @@ export async function startPluginWorker(
             }
           }
           const tiedToCommand =
-            /^(?:sourceSnapshots|fileReferences|captures|projectActivity|languageNavigation|resourceCatalog|resourceViews)\./.test(
+            /^(?:sourceSnapshots|fileReferences|captures|projectActivity|languageNavigation|reviewNotes|resourceCatalog|resourceViews)\./.test(
               message.method
             ) || LIVE_RESOURCE_READS.includes(message.method)
           const readOnly = invocation && options.prepare?.readOnly?.includes(invocation.commandId)
@@ -309,6 +313,9 @@ export async function startPluginWorker(
               (!invocation?.caller ||
                 (invocation.caller.kind !== 'desktop' &&
                   DESKTOP_HOST_METHODS.has(message.method)) ||
+                (invocation.caller.kind !== 'desktop' &&
+                  invocation.caller.kind !== 'paired-device' &&
+                  PERSON_HOST_METHODS.has(message.method)) ||
                 (invocation.caller.kind === 'plugin' &&
                   !isGenericHostContractMethod(message.method) &&
                   message.method !== 'executionSnapshots.readState' &&

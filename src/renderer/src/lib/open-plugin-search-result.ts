@@ -2,7 +2,11 @@ import { useAppStore } from '@/store'
 import { usePluginPanelsStore } from '@/store/plugin-panels'
 import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../../shared/execution-host'
 import { RUNTIME_PLUGIN_TAB_PREFIX } from '../../../shared/plugins/plugin-tab-key'
-import type { PluginSearchItem, PluginSearchSource } from '../../../shared/plugins/plugin-search'
+import type {
+  PluginPanelSource,
+  PluginSearchItem,
+  PluginSearchSource
+} from '../../../shared/plugins/plugin-search'
 import type { Worktree } from '../../../shared/worktree/types'
 import { ensurePluginTab, openPluginPanelFromHost } from './ensure-plugin-tab'
 import { getPaletteWorktreeExecutionHostId } from './palette-repo-resolution'
@@ -31,7 +35,14 @@ function workspaceOnHost(hostId: ExecutionHostId, workspaces: readonly Worktree[
 
 /** Sends the result's route to its panel, which checks access again before showing it. */
 export function openPluginSearchResult(
-  { source, hostId, item }: PluginSearchResult,
+  {
+    source,
+    hostId,
+    item
+  }: Pick<PluginSearchResult, 'hostId'> & {
+    source: PluginPanelSource
+    item: Pick<PluginSearchItem, 'projectKey' | 'route'>
+  },
   workspaces: readonly Worktree[]
 ): 'opened' | 'no-workspace' | 'unavailable' {
   const target = { slotId: source.slotId, projectKey: item.projectKey, resourceId: item.route }

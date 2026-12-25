@@ -27,6 +27,7 @@ type DecoratorArgs = {
   editor: monacoEditor.ICodeEditor | null
   // Monaco destroys model-scoped view zones on model swap, so rebuild even though the editor object is stable.
   monacoModelIdentity?: string
+  draftKey?: string
   filePath: string
   worktreeId: string
   comments: readonly DecoratedDiffComment[]
@@ -57,6 +58,7 @@ type DecoratorArgs = {
 export function useDiffCommentDecorator({
   editor,
   monacoModelIdentity,
+  draftKey,
   filePath,
   worktreeId,
   comments,
@@ -104,6 +106,7 @@ export function useDiffCommentDecorator({
   const { onAddCommentClickRef, isDraftOpen } = useDiffCommentDraftZone({
     editor,
     monacoModelIdentity,
+    draftKey,
     onCreateComment,
     draftPlaceholder,
     draftSubmitLabel,

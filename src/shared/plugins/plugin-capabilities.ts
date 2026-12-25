@@ -32,6 +32,7 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'captures:review',
   'projectActivity:read',
   'languageNavigation:read',
+  'reviewNotes:add',
   'agentUsage:read',
   'workspaces:manage',
   'sessions:manage',
@@ -92,6 +93,8 @@ export const workflowCapabilities = {
     'See which agents are open and which decisions wait for you in approved projects, and show them in Quirky when you choose one. It never answers them',
   'languageNavigation:read':
     'Look up definitions, references, implementations and type errors in approved projects, without changing or running their code',
+  'reviewNotes:add':
+    'Add review notes to workspaces of approved projects when you choose one, and check whether you kept or sent them. It can’t read, change or send your notes',
   'agentUsage:read': 'Read session usage and cost metrics for approved projects',
   'workspaces:manage':
     'Create, inspect, read/write scoped files, and remove owned workspaces in approved projects',

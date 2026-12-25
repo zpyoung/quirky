@@ -6,6 +6,10 @@ import {
   MOBILE_PLUGIN_PANEL_DELIVER
 } from '../../../mobile/src/mobile-web-shell/mobile-plugin-panel-document'
 import { MOBILE_NATIVE_CHAT_VISUAL_THEME } from '../../../mobile/src/session/mobile-native-chat-visual-theme'
+import {
+  SYSTEM_EXPLORER,
+  type SystemExplorerPlace
+} from '../../../src/shared/behavior-review/system-explorer'
 import { mobilePluginPanelChunkSchema } from '../../../src/shared/plugins/mobile-plugin-panel-wire'
 import {
   mobilePluginActions,
@@ -37,7 +41,8 @@ export async function openMobilePanelView(
   request: (method: string, params: unknown) => Promise<unknown>,
   handle: string,
   ready: { length: number; sessionToken: string },
-  title: string
+  title: string,
+  place?: SystemExplorerPlace
 ) {
   let html = ''
   while (html.length < ready.length) {
@@ -59,7 +64,8 @@ export async function openMobilePanelView(
         PANEL_DESIGN_TOKEN_ALLOWLIST.map((key) => `${key}:${tokens[key]};`).join('')
       ),
     nonce,
-    title
+    title,
+    place && { ...place, slotId: SYSTEM_EXPLORER.slotId }
   )
   const [page] = await Promise.all([
     app.waitForEvent('window'),

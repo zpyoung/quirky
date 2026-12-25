@@ -44,6 +44,12 @@ Cost comes from what each agent session reports. A session resumed in a later st
 
 The project home in Project Resources lists the last runs and their outputs through the `runs.recent` request. It reads whether a run was verified from the `run-delivery` live resource, because a finished run can still be unverified.
 
+## Evidence for a reviewer
+
+A reviewer can call `stage_behavior` with a run and a baseline to read what the workspace changed, in a few cited lines from the Code Intelligence plugin. The baseline is the full commit that the work started from, or the ID of an earlier index. For a folder it can only be an index. Someone has to build both indexes first with that plugin's `refresh_index`.
+
+It is evidence only. No gate reads it, and a verdict still needs `stage_verdict`. When Code Intelligence is off, isn't granted to the project or can't read the workspace, the answer names the limitation and the review goes on as before.
+
 ## Independent Build & Verification
 
 ```sh

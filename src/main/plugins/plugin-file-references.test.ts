@@ -13,6 +13,7 @@ import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
 import { externalFileHandles } from './external-file-handle'
 import { fileSightings } from './file-sighting'
 import type { FileReferencesPort } from './plugin-file-references'
+import { sourceCitationSeals } from './source-citation-seal'
 import { authorizeSource } from './plugin-source-identity'
 import type { ResolvedSnapshotWorkspace } from './plugin-source-snapshots'
 import { PluginWorkflows } from './plugin-workflows'
@@ -137,12 +138,14 @@ async function fileHost() {
     choose: vi.fn<(item: 'file' | 'folder') => Promise<string | null>>(async () => null),
     openFile: vi.fn(async (_workspaceId: string, _path: string, _line?: number) => {}),
     openFolder: vi.fn((_workspaceId: string, _path: string) => {}),
+    openDiff: vi.fn(),
     showExternal: vi.fn((_path: string) => {})
   }
   const port: FileReferencesPort = {
     resolveWorkspace: async (workspaceId) => workspaces.get(workspaceId) ?? null,
     handles: externalFileHandles(at('profile/file-reference-key')),
     sightings: fileSightings(at('profile/file-reference-key')),
+    citations: sourceCitationSeals(at('profile/file-reference-key')),
     desktop
   }
   const workflows = new PluginWorkflows(
@@ -394,6 +397,30 @@ it('only honors a handle for the plugin and project it was made for', async () =
   expect(await rival.inspect(brief)).toEqual(missing)
   expect(await library.inspect(brief, FOLDER)).toEqual(missing)
   expect(await library.inspect({ place: { kind: 'external', handle: 'made-up' } })).toEqual(missing)
+})
+
+it('takes neither a citation nor a sighting for a picked item, nor a citation for a sighting', async () => {
+  const { library, port } = host
+  const owner = { pluginKey: 'lab.library', projectKey: PROJECT }
+  const citation = await port.citations.issue(owner, {
+    citation: {
+      workspaceId: MAIN,
+      path: 'docs/plan.md',
+      contentDigest: 'a'.repeat(64),
+      lines: { start: 1, end: 1 },
+      revision: { tree: 'working' }
+    },
+    linesDigest: 'b'.repeat(64)
+  })
+  const plan = inCheckout('docs/plan.md', { item: 'file' })
+  const { seen = '' } = await library.inspect(plan)
+  expect(seen).not.toBe('')
+  for (const handle of [citation, seen]) {
+    expect(await library.inspect({ place: { kind: 'external', handle } })).toEqual({
+      state: 'missing'
+    })
+  }
+  expect(await library.inspect({ ...plan, known: citation })).toEqual(await library.inspect(plan))
 })
 
 it('hides another project behind the same answer as a checkout that never existed', async () => {

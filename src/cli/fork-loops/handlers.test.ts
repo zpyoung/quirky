@@ -1,6 +1,9 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { LOOPS_CHANNELS } from '../../shared/fork-loops/api'
-import { LOOPS_RUNTIME_CAPABILITY } from '../../shared/fork-loops/capability'
+import {
+  LOOPS_FLOW_QUERIES_RUNTIME_CAPABILITY,
+  LOOPS_RUNTIME_CAPABILITY
+} from '../../shared/fork-loops/capability'
 import { LoopCreateInputSchema, type LoopSnapshot } from '../../shared/fork-loops/loop-types'
 import { COMMAND_SPECS } from '../specs'
 import { HANDLER_GROUPS } from '../handler-group-manifest'
@@ -211,6 +214,28 @@ describe('quirky loop create', () => {
         resumeAtLimitReset: false
       }
     })
+  })
+
+  it('sends flow queries only to a host that knows them', async () => {
+    const flags: [string, string | boolean][] = [
+      ['worktree', `id:${WORKTREE_ID}`],
+      ['agent', 'claude'],
+      ['prompt', 'fix the tests'],
+      ['flow-queries', true]
+    ]
+    primeCapabilities()
+    await expect(LOOP_HANDLERS['loop create'](context(flags))).rejects.toMatchObject({
+      code: 'incompatible_runtime'
+    })
+    expect(rpcCalls()).toEqual([])
+
+    primeCapabilities([LOOPS_RUNTIME_CAPABILITY, LOOPS_FLOW_QUERIES_RUNTIME_CAPABILITY])
+    callMock
+      .mockResolvedValueOnce(response({ worktree: { id: WORKTREE_ID } }))
+      .mockResolvedValueOnce(response(snapshot()))
+    await LOOP_HANDLERS['loop create'](context(flags))
+    const [[, params]] = rpcCalls()
+    expect(LoopCreateInputSchema.parse(params).config.flowQueries).toBe(true)
   })
 
   it('creates a queue loop with its items in the single create call', async () => {

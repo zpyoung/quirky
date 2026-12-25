@@ -11,6 +11,7 @@ import type { Store } from '../persistence'
 import { SshHostNotServedError } from '../providers/ssh-host-not-served-error'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { bindLoopService } from '../runtime/rpc/methods/fork-loops/service-binding'
+import { currentPluginService } from '../runtime/rpc/methods/plugins'
 import { resolveWorktreeHostRouting } from '../runtime/worktree-launch-host-repo'
 import { mainProcessState } from '../startup/main-process-state'
 import { automationUsageClient } from '../usage/usage-service-protocol'
@@ -21,6 +22,7 @@ import { LoopDatabase, LoopStoreError } from './loop-database'
 import { diffSnapshots, snapshotWorkingTree } from './loop-diff'
 import type { LoopEvidenceTools, LoopTargets } from './loop-driver'
 import { evaluateIteration } from './loop-evaluator'
+import { createLoopFlowQueries } from './loop-flow-queries'
 import { forwardLoopChangesToRenderer } from './loop-ipc-forward'
 import { createLocalLoopFilesystem } from './loop-notes-file'
 import { resolveAvatarItem } from '../avatar/avatar-offer'
@@ -128,7 +130,8 @@ export function startLoops(
       observer: createIterationObserver({ runtime, hookSource: agentHookServer, inputAttribution }),
       inputAttribution,
       tools: createEvidenceTools(store),
-      targets: (worktreeId) => resolveLoopTargets(runtime, store, worktreeId)
+      targets: (worktreeId) => resolveLoopTargets(runtime, store, worktreeId),
+      flowQueries: createLoopFlowQueries(currentPluginService)
     },
     notify: (loop, event, detail) => notifyLoop(store, loop, event, detail),
     closeDatabase: () => database.close()

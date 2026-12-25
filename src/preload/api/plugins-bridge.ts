@@ -6,6 +6,7 @@ import type {
 } from '../../shared/plugins/plugin-panel-bridge'
 import type { PluginConsentRequest } from '../../shared/plugins/plugin-consent-request'
 import type { PluginChangeEvent } from '../../shared/plugins/plugin-change-event'
+import type { CitedDiffTarget } from '../../shared/plugins/source-citations'
 import type { PluginPanelPush } from '../../shared/plugins/plugin-panel-push'
 import type {
   PluginHostInstallResult,
@@ -129,6 +130,14 @@ export const pluginsApi = {
     ipcRenderer.on('plugins:openProjectActivity', listener)
     return () => {
       ipcRenderer.removeListener('plugins:openProjectActivity', listener)
+    }
+  },
+  onOpenCitedDiff: (callback): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, target: CitedDiffTarget): void =>
+      callback(target)
+    ipcRenderer.on('plugins:openCitedDiff', listener)
+    return () => {
+      ipcRenderer.removeListener('plugins:openCitedDiff', listener)
     }
   },
   onServicesChanged: (callback): (() => void) => {

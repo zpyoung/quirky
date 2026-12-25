@@ -48,7 +48,8 @@ async function readOrCreateKey(keyFile: string): Promise<Buffer> {
 
 /**
  * Handles hold the sealed value instead of naming a stored record, so there is nothing to clean up
- * when a plugin forgets one. The same value always gets the same handle.
+ * when a plugin forgets one. The same value always gets the same handle. `purpose` keeps handles
+ * of one kind from passing for another.
  */
 export function sealedHandles<T>(
   keyFile: string,

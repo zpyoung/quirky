@@ -44,7 +44,7 @@ import type { PluginServiceOptions, PluginHostCallOrigin } from './plugin-servic
 import type { PluginChangeEvent } from '../../shared/plugins/plugin-change-event'
 import { waitForPluginRefreshSettlement } from './plugin-refresh-settlement'
 import { invokePluginCommand, type CommandHostScope } from './plugin-command-invocation'
-import { createProviderReader } from './plugin-provider-read'
+import { createProviderReads } from './plugin-provider-read'
 import { deliverPluginEvent } from './plugin-event-delivery'
 import { PluginDevelopmentState } from './plugin-development-state'
 import { PluginReloadCoordinator } from './plugin-reload-coordinator'
@@ -80,7 +80,7 @@ export class PluginService {
   /** Which plugin agents and chat views a person allowed, for the hosts' callers and the roster. */
   readonly approvals = createPluginApprovals(this)
   /** The route for native reads: what a provider answers the host itself. */
-  readonly readProvider = createProviderReader(
+  readonly providers = createProviderReads(
     () => this.whenReady('invocation'),
     (key) => this.approvedPlugin(key),
     (plugin) => this.workerController.ensure(plugin),

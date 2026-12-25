@@ -19,6 +19,7 @@ const FOLDERS = [
 ]
 /** What Pipelines asks of Workstreams to launch a worker and to have a decision resolved. */
 const SCOPE_OPERATIONS = ['scope.startWorker', 'scope.changes', 'scope.requestDecision']
+const STAGE_LAUNCH = 'plugins/pipelines/src/engine/stage-launch.ts'
 const scratch = mkdtempSync(join(tmpdir(), 'code-intelligence-trace-'))
 
 function summary({ status, limits, total, evidence, steps }) {
@@ -41,17 +42,58 @@ function summary({ status, limits, total, evidence, steps }) {
   }
 }
 
+/** What Pipelines does when Workstreams launched a worker and the answer never came. */
+async function lostLaunch(call, index) {
+  let request
+  let cursor = null
+  do {
+    const page = await call('read_module', {
+      ...index,
+      path: STAGE_LAUNCH,
+      section: 'calls',
+      ...(cursor ? { cursor } : {})
+    })
+    request ??= page.items.find(({ label }) => label === 'deps.scope.startWorker')
+    cursor = page.cursor
+  } while (cursor && !request)
+  assert.ok(request, 'Pipelines no longer calls startWorker in stage-launch.ts')
+  const answer = await call('analyze_failure', {
+    index,
+    start: { path: STAGE_LAUNCH, symbol: request.owner },
+    target: { path: STAGE_LAUNCH, range: request.range },
+    fault: 'lost_acknowledgement'
+  })
+  assert.equal(answer.flows[0]?.remote, 'uncertain')
+  assert.equal(answer.flows[0].failed.repeatKey, 'operationId')
+  const stopped = answer.steps.filter(({ category }) => category === 'stopped')
+  assert.ok(stopped.some(({ name }) => name.endsWith('.commitRun')))
+  assert.ok(stopped.every(({ basis }) => basis.length > 0))
+  const { status, limits, summary: categories, frames, risks } = answer
+  return {
+    status,
+    limits,
+    categories,
+    stopped: stopped.map(({ name }) => name),
+    frames: frames.map(
+      (frame) => `${frame.function.path}#${frame.function.symbol} ${frame.result}`
+    ),
+    risks: risks.map(({ kind, evidence }) => [kind, evidence])
+  }
+}
+
 async function trace() {
-  const { sourceHost, runTool, RefreshSessions, openIndexDb, IndexStore } = await loadIndex(scratch)
+  const { sourceHost, runTool, RefreshSessions, openIndexDb, openObservations, IndexStore } =
+    await loadIndex(scratch)
   const host = sourceHost(sliceFiles(repository, FOLDERS))
   const store = new IndexStore(openIndexDb(scratch))
   const sessions = new RefreshSessions(store)
+  const observations = openObservations(scratch)
   const { projectKey, workspaceId } = host
   const call = async (name, input) => {
     const answer = await runTool(
       host.context(scratch),
       { method: 'call', projectKey, name, input },
-      async () => ({ store, sessions })
+      async () => ({ store, sessions, observations })
     )
     assert.ok(answer.ok, JSON.stringify(answer))
     return answer.value
@@ -97,9 +139,11 @@ async function trace() {
       )
       assert.equal((await ask({ ...start, version: 2 })).steps[0].reason, 'incompatible_version')
     }
+    report.lostLaunch = await lostLaunch(call, index)
     return report
   } finally {
     store.close()
+    observations.close()
   }
 }
 

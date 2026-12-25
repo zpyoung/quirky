@@ -16,6 +16,7 @@ import { getLiveDiffSectionRenderLimit } from './diff-section-live-render-limit'
 import { useDiffSectionFallbackCleanup } from './useDiffSectionFallbackCleanup'
 import { submitDiffSectionComment } from './diff-section-comment-submit'
 import type { DiffSectionItemProps } from './diff-section-item-props'
+import { useDiffSectionCitedLines } from './use-diff-section-cited-lines'
 import { useDiffSectionModelLifecycle } from './use-diff-section-model-lifecycle'
 import { hasLayoutBox } from '@/hooks/virtualized-hidden-row-measurement'
 import { DiffSectionSaveConflictBar } from './DiffSectionSaveConflictBar'
@@ -30,6 +31,7 @@ export function DiffSectionItem({
   isDark,
   sectionHeight,
   worktreeId,
+  draftScope,
   loadSection,
   loadDeferredSection,
   retrySection,
@@ -43,6 +45,7 @@ export function DiffSectionItem({
   addLineCommentPlaceholder,
   inlineComments,
   getCommentableLineNumbers,
+  cited = null,
   setSectionHeights,
   setSections,
   modifiedEditorsRef,
@@ -123,6 +126,7 @@ export function DiffSectionItem({
   useDiffCommentDecorator({
     editor: hasLineCommentAction ? modifiedEditor : null,
     monacoModelIdentity: `${modelPathBase}:modified`,
+    draftKey: draftScope && `${draftScope}:${section.key}`,
     filePath: section.path,
     worktreeId: worktreeId ?? '',
     comments: inlineComments ?? (worktreeId ? diffComments : []),
@@ -155,6 +159,8 @@ export function DiffSectionItem({
       lineNumberOptionsSubRef.current = null
     }
   }, [sideBySide])
+
+  useDiffSectionCitedLines({ cited, section, diffEditorRef, modifiedEditor })
 
   useDiffSectionFallbackCleanup({
     disposeDiffModels,

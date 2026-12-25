@@ -51,6 +51,13 @@ Use quirky plugin chat TOOL --file PATH in the bound chat. Always use a scratch 
 - inventory takes the screen inventory JSON below.
 - mock takes raw HTML and returns the new version number. Use it in mock-review.
 - spec takes raw Markdown. Review exactly this artifact with the owner.
+- code-path is optional and read-only. When a decision depends on where a path of the code goes, or on
+  what depends on a file, ask it before you search the source. It takes JSON {ask: "trace_flow"|
+  "change_impact", start: {path, symbol?} | {transport, name}, depth?, maxBytes?} and returns a few
+  cited lines. For more, raise maxBytes (up to 8000), start closer, or read quirky plugin tools
+  quirky.code-intelligence --project PROJECT_KEY --json and call the tool that question.ask names with
+  the rest of question and the cursor. If it answers "unavailable", read the source as usual and
+  don't look for another way to ask.
 Never attempt to locate host storage. Read only the supplied snapshot.
 
 ## Events

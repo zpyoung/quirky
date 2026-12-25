@@ -75,7 +75,9 @@ export const LoopConfigSchema = z
     askBeforeNext: z.boolean(),
     resumeAtLimitReset: z.boolean(),
     /** Absent on a Standard loop. An adaptive loop takes its signals from here, so `done` is empty. */
-    adaptive: AdaptiveLoopConfigSchema.optional()
+    adaptive: AdaptiveLoopConfigSchema.optional(),
+    /** Adds what Code Intelligence cites about the loop's changes to each prompt. Decides nothing. */
+    flowQueries: z.boolean().optional()
   })
   .strict()
 export type LoopConfig = z.infer<typeof LoopConfigSchema>

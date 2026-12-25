@@ -791,6 +791,18 @@ ignored or behind a link is `unavailable` in each case, and naming a file that i
 design also makes the snapshot incomplete. Treat an incomplete snapshot as partial
 proof.
 
+#### Pinned trees
+
+`sourceSnapshots.pinned@1` lets a provider read a tree that the host chose, such as a workspace's
+files as a turn started or left them. The host passes a `pin` in a request to a provider that lists
+`quirky.host` as a consumer. Open it with `{ tree: 'pinned', pin }`. A pin works only for the project and
+workspace it was made for, and no plugin can make one. The same tree always has the same pin, so an
+index of it can be reused. `headCommit` and `baseCommit` are null, because HEAD doesn't identify a
+pinned tree. A plain folder inside a repository can have one too.
+
+A pin that is foreign, invented or whose tree Git has removed answers `pin_unavailable`. So does
+every pin after the host restarts, until the host makes it again.
+
 #### Hosts that can't serve it
 
 A host without the contract refuses the manifest with `unsupported_contract: sourceSnapshots@1`
@@ -1403,6 +1415,44 @@ A handle only works for the plugin and project it was made for, on the host that
 is one reference and grants nothing inside it. `pick` and `open` need the desktop app: a host
 without a window answers `unsupported`, and a paired device can only `inspect`.
 
+#### Cited source lines
+
+`fileReferences.source@1` extends the contract for a plugin that shows where it read something, such
+as an index. Read-only commands can cite, and only the desktop app can open.
+
+- `cite({ projectKey, citations })` checks up to 20 citations. Each is `{ workspaceId, path,
+  contentDigest, lines: { start, end }, revision, diff? }`. Take the digest and the commit from the
+  [source snapshot](#source-snapshots) you read. An `available` citation comes back with a
+  `reference`, a sealed string that names nothing.
+- `openCited({ projectKey, reference })` checks the grant, the workspace, the revision, the file and
+  what the lines say again. Then it opens the editor at the first line.
+
+A `revision` is `{ tree: "working" }` or `{ tree: "commit", commit }`. With `diff: { side, other }`,
+the lines open on the `original` or `modified` side of a diff with the `other` revision. Lines of a
+commit without a `diff` open in that commit's own diff.
+
+The states are `available`, `changed`, `missing`, `offline` and `unsupported`. On top of the reasons
+above, `revision` means that the commit is gone or has no such file, and `diff` that the editor has
+no diff of the two revisions. A changed or deleted range never opens somewhere else.
+
+### Review notes
+
+`reviewNotes@1` lets an API 2 worker put a suggestion among the review notes of a worktree or a
+folder. The user finds it in Source Control on the desktop and decides whether to send it to an agent
+or remove it. A Git worktree also shows it at its line in the diff, and in the review on a phone.
+The phone has no review for a folder, so there the note waits for the desktop. Declare
+`reviewNotes@1`, `projects@1` and `invocation@1` with `reviewNotes:add` and `projects:read`.
+
+- `ctx.reviewNotes.add({ projectKey, workspaceId, key, path, lines, body })` adds one note. Choose a
+  `key` that stays the same for the same suggestion: a note that is still there answers
+  `already_added` and keeps what the user changed. The host puts the name of your plugin above the
+  text. Only a command that the user started in the desktop app or on a paired device can add one. A
+  job, an agent, another plugin or a read-only command can't.
+- `ctx.reviewNotes.status({ projectKey, workspaceId, keys })` says which of your own notes are still
+  `open` or already `sent`. It never tells you about the notes of the user or of other plugins.
+
+One plugin can keep up to 100 notes in a workspace. Adding a note starts no agent, check or command.
+
 ### Captures
 
 `captures@1` lets an API 2 plugin review and save what the owner picked somewhere else in Quirky: a
@@ -1792,7 +1842,12 @@ whose `launch` names its parent in `origin`.
 Identifiers are at most 128 characters with no spaces or slashes. When yours is a path or longer,
 send a project-local fingerprint. Extra fields make the event unreadable, so prompts, commands and
 output have no place to go. The validator can't tell whether an identifier is itself secret. Redact
-before you create the event.
+before you create the event. `isTrajectoryIdentifier(value)` applies the same rule elsewhere.
+
+What an application did in a test run isn't an agent trajectory. The
+[Code Intelligence plugin](../../plugins/code-intelligence/README.md#recorded-spans) imports application
+spans under an approval, a retention and a store of their own. It shares the identifier rule, the explicit
+unknowns, the coverage shape and the receipt names of this contract, and no data.
 
 ### Reading and versions
 

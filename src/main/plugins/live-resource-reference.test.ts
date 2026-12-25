@@ -93,7 +93,13 @@ const run = (command: string, input: object) =>
         })
       },
       profile: { directory: async () => ({ path: directory, generation: 'one' }) },
-      fileReferences: { pick: notNeeded, inspect: notNeeded, open: notNeeded },
+      fileReferences: {
+        pick: notNeeded,
+        inspect: notNeeded,
+        open: notNeeded,
+        cite: notNeeded,
+        openCited: notNeeded
+      },
       captures: { read: notNeeded, confirm: notNeeded, open: notNeeded },
       requests: { verify: notNeeded, send: notNeeded },
       liveResources: { open: notNeeded, subscribe: notNeeded, next: notNeeded, release: notNeeded },

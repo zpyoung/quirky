@@ -167,7 +167,9 @@ export function createPluginWorkerRuntime(
           fileReferences: {
             pick: method('fileReferences.pick'),
             inspect: method('fileReferences.inspect'),
-            open: method('fileReferences.open')
+            open: method('fileReferences.open'),
+            cite: method('fileReferences.cite'),
+            openCited: method('fileReferences.openCited')
           },
           captures: {
             read: method('captures.read'),
@@ -185,6 +187,10 @@ export function createPluginWorkerRuntime(
             update: method('languageNavigation.update'),
             cancel: method('languageNavigation.cancel'),
             close: method('languageNavigation.close')
+          },
+          reviewNotes: {
+            add: method('reviewNotes.add'),
+            status: method('reviewNotes.status')
           },
           agentUsage: {
             changes: method('agentUsage.changes'),

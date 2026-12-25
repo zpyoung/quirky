@@ -89,6 +89,12 @@ the owning host, edit the stylesheet or script and save. The open chat picks up 
 new document without restarting Quirky. Keep field IDs and the current step stable
 to retain drafts. Review any new permissions in Settings before testing.
 
+The tool ID `code-path` belongs to Quirky. A workflow that lists it with JSON input lets its agent ask
+the [Code Intelligence plugin](../../plugins/code-intelligence/README.md) where a path of the code goes.
+Quirky reads the workspace of the chat and returns a few cited lines, or `{status:"unavailable", reason, text}`.
+The worker isn't called and the workflow doesn't move. An older Quirky sends the tool to the worker, so
+return the same `unavailable` answer there.
+
 ## Worker and panel contract
 
 Use `manifestVersion: 1` and `pluginApi: 2`. Declare required contract majors in
@@ -456,6 +462,11 @@ for that plugin and project. `ctx.invocation` holds one project and names the pe
 its `kind` is `desktop`, `local-cli` or `paired-device`. A handler that lists `quirky.host` is
 read-only for all its consumers, so it can only call host methods that read. The Avatar and bots
 can't use this route.
+
+Quirky adds such answers to a prompt only when its owner asked for that. `cited_summary@1` of the Code
+Intelligence plugin is the example to follow: it takes a byte limit, cites the source of every line and
+has a cursor for the rest. If the plugin is off, too old, not granted or slow, the prompt gets one line
+that names the limitation, and the work goes on. A plugin that asks through `requests:send` should do the same.
 
 ### Contributing project tools
 

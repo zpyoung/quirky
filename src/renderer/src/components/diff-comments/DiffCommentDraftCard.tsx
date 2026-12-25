@@ -18,6 +18,8 @@ export type DiffCommentDraftCardProps = {
   submitLabel?: string
   submittingLabel?: string
   initialBody?: string
+  /** Off for a draft that comes back by itself, which must not take the keyboard. */
+  takesFocus?: boolean
   onBodyChange?: (body: string) => void
   onCancel: () => void
   onSubmit: (body: string) => Promise<boolean>
@@ -41,6 +43,7 @@ export function DiffCommentDraftCard({
   onSubmit,
   onContentResize,
   initialBody = '',
+  takesFocus = true,
   onBodyChange
 }: DiffCommentDraftCardProps): React.JSX.Element {
   const [body, setBody] = useState(initialBody)
@@ -73,12 +76,20 @@ export function DiffCommentDraftCard({
           { value0: lineNumber }
         )
 
-  const focusTextareaRef = useCallback((textarea: HTMLTextAreaElement | null): void => {
-    textareaRef.current = textarea
-    textarea?.focus()
-  }, [])
+  const focusTextareaRef = useCallback(
+    (textarea: HTMLTextAreaElement | null): void => {
+      textareaRef.current = textarea
+      if (takesFocus) {
+        textarea?.focus()
+      }
+    },
+    [takesFocus]
+  )
 
   useEffect(() => {
+    if (!takesFocus) {
+      return
+    }
     const focusTextarea = (): void => textareaRef.current?.focus()
     focusTextarea()
     if (typeof requestAnimationFrame !== 'function') {
@@ -86,7 +97,7 @@ export function DiffCommentDraftCard({
     }
     const frame = requestAnimationFrame(focusTextarea)
     return () => cancelAnimationFrame(frame)
-  }, [])
+  }, [takesFocus])
 
   useLayoutEffect(() => {
     const card = cardRef.current

@@ -17,6 +17,7 @@ import { getLargeDiffRenderLimit } from './large-diff-render-limit'
 import { useDiffViewerLargeDiffLifecycle } from './useDiffViewerLargeDiffLifecycle'
 import { useDiffViewerFirstChangeAutoScroll } from './useDiffViewerFirstChangeAutoScroll'
 import { getDiffViewerLargeDiffSaveAction } from './diff-viewer-large-diff-save-action'
+import { useDiffViewerLineReveal, usePendingDiffReveal } from './use-diff-viewer-line-reveal'
 import type { DiffViewerProps } from './diff-viewer-props'
 import { buildDiffEditorWhitespaceOptions } from './diff-editor-whitespace-options'
 import {
@@ -143,6 +144,7 @@ export default function DiffViewer({
   useDiffCommentDecorator({
     editor: hasLineCommentAction ? modifiedEditor : null,
     monacoModelIdentity: modifiedModelKey ?? modelKey,
+    draftKey: worktreeId ? modelOwnerKey : undefined,
     filePath: relativePath,
     worktreeId: worktreeId ?? '',
     comments: worktreeId ? diffComments : [],
@@ -165,18 +167,20 @@ export default function DiffViewer({
 
   // Note navigation scrolls after the cached restore; end the settle window so it can't pull the view back.
   const viewStateRestoreRef = useRef<IDisposable | null>(null)
+  const lineReveal = usePendingDiffReveal(modelOwnerKey)
   useEffect(() => {
-    if (pendingScrollForThisViewer) {
+    if (pendingScrollForThisViewer || lineReveal) {
       viewStateRestoreRef.current?.dispose()
     }
-  }, [pendingScrollForThisViewer, modifiedEditor])
+  }, [pendingScrollForThisViewer, lineReveal, modifiedEditor])
 
   useDiffViewerFirstChangeAutoScroll({
     diffEditorRef,
     modifiedEditor,
     modelKey,
-    pendingScrollCommentId: pendingScrollForThisViewer
+    hasOtherTarget: pendingScrollForThisViewer !== null || lineReveal !== null
   })
+  useDiffViewerLineReveal(diffEditorRef, modifiedEditor, lineReveal)
 
   const handleEnterLargeDiffFallback = useCallback(() => {
     // Why: on fallback transition, drop stale Monaco refs so decorators/save handlers don't talk to disposed UI.

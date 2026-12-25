@@ -9,7 +9,6 @@ const externalFile = z.strictObject({
   inode: z.string().optional()
 })
 export type ExternalFile = z.infer<typeof externalFile>
-
 export type ExternalFileHandles = SealedHandles<ExternalFile>
 
 export const externalFileHandles = (keyFile: string): ExternalFileHandles =>

@@ -176,6 +176,10 @@ export function ChatView({
   const scroller = useRef<HTMLDivElement | null>(null)
   const agentsCards = useAgentsCardsOnScreen(scroller)
 
+  const newestChangesTurnId = useMemo(() => {
+    const newest = journalItems.findLast((item) => item.body.kind === 'turn-changes')
+    return newest?.body.kind === 'turn-changes' ? newest.body.turnId : null
+  }, [journalItems])
   const env = useChatViewTurnEnv(
     controller,
     {
@@ -192,7 +196,8 @@ export function ChatView({
       liveAgent: agent,
       onForked,
       onReply,
-      consult
+      consult,
+      newestChangesTurnId
     },
     headerTitle ?? tabTitle
   )

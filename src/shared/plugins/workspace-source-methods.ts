@@ -34,6 +34,12 @@ import {
   projectActivitySessionsResult
 } from './project-activity'
 import {
+  sourceCiteParams,
+  sourceCiteResult,
+  sourceOpenCitedParams,
+  sourceOpenCitedResult
+} from './source-citations'
+import {
   sourceSnapshotCloseParams,
   sourceSnapshotCloseResult,
   sourceSnapshotListParams,
@@ -43,9 +49,18 @@ import {
   sourceSnapshotReadParams,
   sourceSnapshotReadResult
 } from './source-snapshots'
+import {
+  reviewNoteAddParams,
+  reviewNoteAddResult,
+  reviewNoteStatusParams,
+  reviewNoteStatusResult
+} from './review-notes'
 import { hostMethod } from './host-method-definition'
 
-/** Reads of a project's source and references to what is in it, without changing or running anything. */
+/**
+ * Reads of a project's source and what happens in it, references to what is in it and notes on it.
+ * None runs anything or edits a file.
+ */
 export const workspaceSourceMethods = [
   hostMethod(
     'sourceSnapshots.open',
@@ -160,5 +175,27 @@ export const workspaceSourceMethods = [
     false,
     projectActivityOpenParams,
     projectActivityOpenResult
+  ),
+  hostMethod(
+    'fileReferences.cite',
+    'fileReferences:use',
+    false,
+    sourceCiteParams,
+    sourceCiteResult
+  ),
+  hostMethod(
+    'fileReferences.openCited',
+    'fileReferences:use',
+    false,
+    sourceOpenCitedParams,
+    sourceOpenCitedResult
+  ),
+  hostMethod('reviewNotes.add', 'reviewNotes:add', true, reviewNoteAddParams, reviewNoteAddResult),
+  hostMethod(
+    'reviewNotes.status',
+    'reviewNotes:add',
+    false,
+    reviewNoteStatusParams,
+    reviewNoteStatusResult
   )
 ]

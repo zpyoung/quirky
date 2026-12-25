@@ -311,3 +311,78 @@ describe('useDiffCommentDraftZone teardown', () => {
     expect(fake.zones.size).toBe(0)
   })
 })
+
+describe('useDiffCommentDraftZone after its diff was covered by another tab', () => {
+  let keys = 0
+  const nextKey = () => `diff-${(keys += 1)}`
+
+  function mountDiff(draftKey: string, onCreateComment: CreateComment = async () => true) {
+    const fake = createFakeDiffCommentEditor()
+    const hook = renderHook(() =>
+      useDiffCommentDraftZone({
+        editor: fake.editor,
+        monacoModelIdentity: 'model-v1',
+        draftKey,
+        onCreateComment
+      })
+    )
+    return { fake, hook }
+  }
+
+  it('brings an unsent note back to its own diff once, and leaves the keyboard alone', () => {
+    const key = nextKey()
+    const first = mountDiff(key)
+    openDraftAt(first.hook, DRAFT_LINE)
+    typeDraft(first.fake, BODY)
+    first.hook.unmount()
+
+    const other = mountDiff(nextKey())
+    pumpFrames()
+    expect(other.fake.zones.size).toBe(0)
+
+    const elsewhere = document.createElement('input')
+    document.body.appendChild(elsewhere)
+    elsewhere.focus()
+    const again = mountDiff(key)
+    pumpFrames()
+    expect(draftCard(again.fake).textarea.value).toBe(BODY)
+    expect([...again.fake.zones.values()][0].afterLineNumber).toBe(DRAFT_LINE)
+    pumpFrames()
+    expect(document.activeElement).toBe(elsewhere)
+
+    const second = mountDiff(key)
+    pumpFrames()
+    expect(second.fake.zones.size).toBe(0)
+  })
+
+  it.each([
+    ['was discarded', 'Cancel'],
+    ['is being saved', 'Add note']
+  ])('forgets a note that %s', (_name, press) => {
+    const key = nextKey()
+    const { onCreateComment } = deferredCreateComment()
+    const first = mountDiff(key, onCreateComment)
+    openDraftAt(first.hook, DRAFT_LINE)
+    typeDraft(first.fake, BODY)
+    fireEvent.click(within(draftCard(first.fake).dom).getByRole('button', { name: press }))
+    first.hook.unmount()
+
+    const again = mountDiff(key)
+    pumpFrames()
+    expect(again.fake.zones.size).toBe(0)
+  })
+
+  it('brings a note back when its save fails after the diff was covered', async () => {
+    const key = nextKey()
+    const { onCreateComment, settle } = deferredCreateComment()
+    const first = mountDiff(key, onCreateComment)
+    openDraftAt(first.hook, DRAFT_LINE)
+    submitDraft(first.fake, BODY)
+    first.hook.unmount()
+    await settle(false)
+
+    const again = mountDiff(key)
+    pumpFrames()
+    expect(draftCard(again.fake).textarea.value).toBe(BODY)
+  })
+})

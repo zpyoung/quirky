@@ -4,6 +4,7 @@ import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createStore } from 'zustand/vanilla'
+import { readyBehavior } from '@/components/behavior-review/behavior-review.test-fixture'
 import { attachClosedEditorTabCleanup } from '@/components/editor/closed-editor-tab-controller'
 import {
   fakeHost,
@@ -13,7 +14,10 @@ import { resetStructuredAgentSessionReadOwnersForTests } from '@/components/nati
 import type * as StructuredClient from '@/runtime/structured-agent-session-client'
 import { useAppStore } from '@/store'
 import type { OpenFile } from '@/store/slices/editor'
-import { AGENT_SESSION_TURN_REVERT_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session-runtime-capabilities'
+import {
+  AGENT_SESSION_TURN_BEHAVIOR_RUNTIME_CAPABILITY,
+  AGENT_SESSION_TURN_REVERT_RUNTIME_CAPABILITY
+} from '../../../../../shared/agent-session-runtime-capabilities'
 import type { AgentJournalTurnChangesItem } from '../../../../../shared/agent-session-journal-v1-items'
 import type {
   FileOutcomeReason,
@@ -86,6 +90,7 @@ function show(
     body?: AgentJournalTurnChangesItem | null
     revert?: Answer
     diff?: Answer
+    behavior?: Answer
     capabilities?: string[]
   } = {}
 ): ReturnType<typeof render> {
@@ -102,6 +107,9 @@ function show(
             truncated: false
           }
         )
+      }
+      if (method === 'agentSession.turnBehavior') {
+        return options.behavior?.(method, params)
       }
       if (method === 'agentSession.turnRevert') {
         return options.revert?.(method, params) ?? { ok: true, files: [] }
@@ -704,5 +712,34 @@ describe('closing the tab', () => {
 
     expect(screen.queryByText(/changes? reverted/)).toBeNull()
     expect(screen.queryByText('Line 12, reverted')).toBeNull()
+  })
+})
+
+describe('behavioral changes', () => {
+  it('reads and marks the lines of a change in a file that is off screen', async () => {
+    onScreen.only = [LOCK]
+    show({
+      body: { ...changes(), fromTree: 'a'.repeat(40), toTree: 'b'.repeat(40) },
+      capabilities: [
+        AGENT_SESSION_TURN_REVERT_RUNTIME_CAPABILITY,
+        AGENT_SESSION_TURN_BEHAVIOR_RUNTIME_CAPABILITY
+      ],
+      behavior: (_method, { turnId, pair }) => ({
+        version: 1,
+        turnId,
+        pair,
+        behavior: readyBehavior()
+      })
+    })
+    const change = await screen.findByRole('button', { name: /^Show change: Retry limit changed/ })
+    await box('line 40', LOCK)
+    expect(screen.queryByText('const delay = 200')).toBeNull()
+
+    fireEvent.click(change)
+
+    const line = await screen.findByText('const delay = 200')
+    expect(line.closest('[aria-current="true"]')).not.toBeNull()
+    expect(screen.getByRole('checkbox', { name: `Revert line 12 in ${SOURCE}` })).not.toBeChecked()
+    expect(fakeHost.calls('agentSession.turnRevert')).toEqual([])
   })
 })

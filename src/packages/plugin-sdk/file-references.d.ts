@@ -60,6 +60,33 @@ export type FileReferencePickResult =
     }
   | { status: 'choosing' | 'cancelled' | 'busy' | 'unavailable' | 'unsupported' }
 
+export type SourceRevision = { tree: 'working' } | { tree: 'commit'; commit: string }
+
+/** Some whole lines of one file at one revision. */
+export type CitedLines = {
+  workspaceId: string
+  path: string
+  /** SHA-256 of the file they were read from, such as a source snapshot gives. */
+  contentDigest: string
+  lines: { start: number; end: number }
+  revision: SourceRevision
+  /** Shows them on one side of a diff. `other` is the revision on the other side. */
+  diff?: { side: 'original' | 'modified'; other: SourceRevision }
+}
+
+export type CitationCheck = {
+  state: 'available' | 'changed' | 'missing' | 'offline' | 'unsupported'
+  reason?:
+    | 'lines'
+    | 'replaced'
+    | 'outside'
+    | 'workspace'
+    | 'revision'
+    | 'remote'
+    | 'too_large'
+    | 'diff'
+}
+
 export type FileReferencesContext = {
   /** Desktop invocations only. Call again with the same ID while the answer is `choosing`. */
   pick(input: {
@@ -77,4 +104,16 @@ export type FileReferencesContext = {
     projectKey: string
     reference: FileReference
   }): Promise<{ opened: boolean; result: FileReferenceInspection }>
+  /** Needs `fileReferences.source@1`. Up to 20 citations. The results are in the same order. */
+  cite(input: { projectKey: string; citations: CitedLines[] }): Promise<{
+    results: (CitationCheck & {
+      /** Only for `available` lines. It names nothing, and only this host can read it. */
+      reference?: string
+    })[]
+  }>
+  /** Needs `fileReferences.source@1`. Desktop invocations only. Checks everything again first. */
+  openCited(input: {
+    projectKey: string
+    reference: string
+  }): Promise<{ opened: boolean; result: CitationCheck }>
 }

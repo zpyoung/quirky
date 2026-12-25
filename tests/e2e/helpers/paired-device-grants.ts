@@ -5,6 +5,8 @@ import type { ElectronApplication } from '@stablyai/playwright-test'
 import type { HeadlessPairedRuntimeHost } from './headless-paired-runtime-host'
 import { expect } from './quirky-app'
 
+type PairedHost = Pick<HeadlessPairedRuntimeHost, 'app' | 'env' | 'userDataDir'>
+
 async function deviceIds(userDataDir: string): Promise<string[]> {
   return z
     .array(z.object({ deviceId: z.string() }))
@@ -13,11 +15,11 @@ async function deviceIds(userDataDir: string): Promise<string[]> {
 }
 
 // The isolated runtime owns its device registry. Grant only the already-paired
-// subject in this disposable profile. No device credentials enter assertions.
-async function pairedDevice(host: HeadlessPairedRuntimeHost) {
+// subjects in this disposable profile. No device credentials enter assertions.
+async function pairedDevices(host: PairedHost, count: number) {
   const ids = await deviceIds(host.userDataDir)
-  expect(ids.length).toBe(1)
-  return ids[0]
+  expect(ids.length).toBe(count)
+  return ids
 }
 
 /** Gives every device paired to this desktop the same projects of one plugin, or none. */
@@ -37,20 +39,24 @@ export async function setEveryDeviceProjects(
 }
 
 export const setDeviceProjects = (
-  host: HeadlessPairedRuntimeHost,
+  host: PairedHost,
   pluginKey: string,
-  keys: string[]
-) => setDeviceGrants(host, keys.length ? { [pluginKey]: keys } : {})
+  keys: string[],
+  devices = 1
+) => setDeviceGrants(host, keys.length ? { [pluginKey]: keys } : {}, devices)
 
-/** Replaces every grant this device has. */
+/** Replaces every grant these devices have. */
 export async function setDeviceGrants(
-  host: HeadlessPairedRuntimeHost,
-  granted: Record<string, string[]>
+  host: PairedHost,
+  granted: Record<string, string[]>,
+  devices = 1
 ) {
   // A restarted server can also have an unclaimed pairing offer. Revoke all
   // access without choosing a new device from that later registry.
   const value = JSON.stringify(
-    Object.keys(granted).length > 0 ? { [await pairedDevice(host)]: granted } : {}
+    Object.keys(granted).length > 0
+      ? Object.fromEntries((await pairedDevices(host, devices)).map((id) => [id, granted]))
+      : {}
   )
   host.env.QUIRKY_PLUGIN_DEVICE_SCOPES = value
   await host.app.evaluate((_, grants) => {

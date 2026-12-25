@@ -128,7 +128,7 @@ export function prepareResourceCommands() {
     }
     return {
       invocation,
-      fileReferences: host.files,
+      fileReferences: { ...host.files, cite: vi.fn(), openCited: vi.fn() },
       captures: host.captures,
       requests: host.requests,
       liveResources: host.liveResources,
