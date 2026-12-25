@@ -108,13 +108,17 @@ export const GITHUB_PROJECT_METHODS = [
     permission: 'workspace',
     params: SlugIssueCommentEdit,
     handler: async ({ accountRepo, ...args }, { runtime }) =>
-      runtime.updateGitHubIssueCommentBySlug(args, accountRepo && gitHubRepoSelector(accountRepo))
+      accountRepo
+        ? runtime.updateGitHubIssueCommentBySlug(args, gitHubRepoSelector(accountRepo))
+        : runtime.updateGitHubIssueCommentBySlug(args)
   }),
   defineMethod({
     name: 'github.project.deleteIssueCommentBySlug',
     permission: 'workspace',
     params: SlugIssueCommentDelete,
     handler: async ({ accountRepo, ...args }, { runtime }) =>
-      runtime.deleteGitHubIssueCommentBySlug(args, accountRepo && gitHubRepoSelector(accountRepo))
+      accountRepo
+        ? runtime.deleteGitHubIssueCommentBySlug(args, gitHubRepoSelector(accountRepo))
+        : runtime.deleteGitHubIssueCommentBySlug(args)
   })
 ]
