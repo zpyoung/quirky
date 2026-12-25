@@ -23,7 +23,14 @@ import {
 import { DEMO_PROJECT, DEMO_RUN, seedDemoProject, setSeen } from './helpers/paired-live-run-clients'
 import { pairMobileClient } from './helpers/paired-mobile-client'
 import { capture } from './helpers/plugin-agent-chat-steps'
-import { press, resources, runResources, savedIn } from './helpers/project-resources-profile'
+import { expectPhase, livePart, openLiveHome, pinSaved } from './helpers/project-home-panel'
+import {
+  capturePanel,
+  press,
+  resources,
+  runResources,
+  savedIn
+} from './helpers/project-resources-profile'
 import { expect } from './helpers/quirky-app'
 import {
   adjustRun,
@@ -108,13 +115,37 @@ async function saveToResources(page: Page, testInfo: TestInfo) {
   await close()
 }
 
+/** Pins the reviewed view, which shows only what Project Resources may read of it as well. */
+async function pinToProjectHome(page: Page) {
+  for (const saved of await savedIn(page, DEMO_PROJECT)) {
+    await pinSaved(page, DEMO_PROJECT, saved)
+  }
+  const home = await openLiveHome(page, 'Demo')
+  await expect(home.locator('[data-pin]')).toContainText(title)
+  await expectPhase(page, home, 'live')
+  await expect(livePart(home)).toContainText('0 / 1')
+  await expect(livePart(home)).toContainText('View version 1')
+  await expect(livePart(home)).toContainText('Not shared here: cost.micros')
+  await expect(livePart(home)).not.toContainText('2.30')
+  await capturePanel(page, home, 'project-home-reviewed-view')
+}
+
+/** The pin stays when its view is removed, and shows nothing more of it. */
+async function expectRemovedInProjectHome(page: Page) {
+  const home = await openLiveHome(page, 'Demo')
+  await expectPhase(page, home, 'unavailable')
+  await expect(livePart(home)).toContainText("This view was removed or isn't shared here.")
+  await expect(livePart(home)).not.toContainText('0 / 1')
+  await expect(home.locator('[data-pin]')).toContainText(title)
+}
+
 test('a view that an agent proposed in its chat is kept only once the owner saves it, and loses what is revoked on every client', async ({
   electronApp,
   quirkyPage: page,
   claudeStub,
   registerPostElectronShutdownCleanup
 }, testInfo) => {
-  test.setTimeout(300_000)
+  test.setTimeout(420_000)
   const base = await mkdtemp(join(tmpdir(), 'resource-view-'))
   const { repo, id: workspace } = demo
   registerPostElectronShutdownCleanup(async () => {
@@ -168,7 +199,9 @@ test('a view that an agent proposed in its chat is kept only once the owner save
       { workspace, sessionId }
     )
   await expect.poll(readTabId, { timeout: 30_000 }).toBeTruthy()
-  await page.locator(`[data-testid="sortable-tab"][data-tab-id="${await readTabId()}"]`).click()
+  const showChat = async () =>
+    page.locator(`[data-testid="sortable-tab"][data-tab-id="${await readTabId()}"]`).click()
+  await showChat()
   const chat = chatView(page)
   const propose = async () => {
     await chatComposer(chat).click()
@@ -201,6 +234,9 @@ test('a view that an agent proposed in its chat is kept only once the owner save
   await expect(card).toContainText('Saved view, version 1', { timeout: 30_000 })
   expect(await savedForAgents()).toMatchObject({ value: { views: [{ title, revision: 1 }] } })
   await saveToResources(page, testInfo)
+  await pinToProjectHome(page)
+  await showChat()
+  await expect(card).toContainText('Saved view, version 1', { timeout: 30_000 })
 
   const web = await launchPairedWebClient(electronApp, await createRuntimeDesktopPairingOffer(page))
   const phone = pairMobileClient(await createDesktopMobilePairingOffer(page))
@@ -258,6 +294,7 @@ test('a view that an agent proposed in its chat is kept only once the owner save
     expect(await onPhone()).toBe('missing')
     expect((await listed()).views).toEqual([])
     expect(await savedForAgents()).toMatchObject({ ok: true, value: { views: [] } })
+    await expectRemovedInProjectHome(page)
     // What it read is still there, and an agent may still propose a view of it.
     await adjustRun(page, DEMO_PROJECT, { finished: true })
     const withoutCost = { ...definition, blocks: definition.blocks.slice(1) }
