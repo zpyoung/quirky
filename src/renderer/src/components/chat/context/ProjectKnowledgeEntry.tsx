@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
@@ -68,7 +68,28 @@ export function ProjectKnowledgeEntry({
   readHistory: (id: string) => Promise<readonly KnowledgeEvent[]>
 } & Pick<ProjectKnowledgeController, 'changing' | 'change'>): React.JSX.Element {
   const { id, revision, status, use, holds } = entry
+  const row = useRef<HTMLLIElement>(null)
+  const deleteNote = useId()
   const [open, setOpen] = useState<'correct' | 'delete' | null>(null)
+  /** What was open last, whose button gets the focus back. */
+  const [closed, setClosed] = useState<typeof open>(null)
+  const close = (): void => {
+    setClosed(open)
+    setOpen(null)
+  }
+  const remove = async (): Promise<void> => {
+    const here = row.current
+    // After the last entry comes the button that adds one.
+    const next =
+      here?.nextElementSibling ??
+      here?.previousElementSibling ??
+      here?.closest('ul')?.nextElementSibling
+    here?.focus({ preventScroll: true })
+    const isGone = await change({ kind: 'delete', id })
+    if (isGone && document.activeElement === here && next instanceof HTMLElement) {
+      next.focus()
+    }
+  }
   const act = (
     kind: 'approve' | 'reject' | 'confirm',
     words: string,
@@ -79,16 +100,22 @@ export function ProjectKnowledgeEntry({
       variant={variant}
       size="xs"
       disabled={changing}
-      onClick={() => void change({ kind, id, revision })}
+      onClick={() => {
+        // The buttons change with the answer, so the entry keeps the focus.
+        row.current?.focus({ preventScroll: true })
+        void change({ kind, id, revision })
+      }}
     >
       {words}
     </Button>
   )
   return (
     <li
+      ref={row}
+      tabIndex={-1}
       data-knowledge-entry={id}
       data-use={use}
-      className="space-y-1.5 rounded-md border border-border p-3"
+      className="space-y-1.5 rounded-md border border-border p-3 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
       <p className="max-h-40 overflow-y-auto text-sm break-words whitespace-pre-wrap scrollbar-sleek">
         {entry.text}
@@ -140,12 +167,12 @@ export function ProjectKnowledgeEntry({
         <ProjectKnowledgeForm
           entry={entry}
           changing={changing}
-          cancel={() => setOpen(null)}
+          cancel={close}
           save={(words) => change({ kind: 'correct', id, revision, entry: words })}
         />
       ) : open === 'delete' ? (
         <div className="space-y-1.5 text-xs">
-          <p>
+          <p id={deleteNote}>
             {translate(
               'components.chat.knowledge.deleteNote',
               'Its words and history are removed from this chat’s computer. Messages in chats stay as they are.'
@@ -157,11 +184,18 @@ export function ProjectKnowledgeEntry({
               variant="destructive"
               size="xs"
               disabled={changing}
-              onClick={() => void change({ kind: 'delete', id })}
+              onClick={() => void remove()}
             >
               {translate('components.chat.knowledge.deleteForGood', 'Delete for good')}
             </Button>
-            <Button type="button" variant="ghost" size="xs" onClick={() => setOpen(null)}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              autoFocus
+              aria-describedby={deleteNote}
+              onClick={close}
+            >
               {translate('components.chat.knowledge.cancel', 'Cancel')}
             </Button>
           </div>
@@ -182,6 +216,7 @@ export function ProjectKnowledgeEntry({
             type="button"
             variant="ghost"
             size="xs"
+            autoFocus={closed === 'correct'}
             disabled={changing}
             onClick={() => setOpen('correct')}
           >
@@ -194,6 +229,7 @@ export function ProjectKnowledgeEntry({
             type="button"
             variant="ghost"
             size="xs"
+            autoFocus={closed === 'delete'}
             disabled={changing}
             onClick={() => setOpen('delete')}
           >

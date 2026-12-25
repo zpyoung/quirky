@@ -17,17 +17,16 @@ import {
   type ProjectKnowledgeInspection
 } from '../../../../../shared/project-knowledge/project-knowledge'
 import { AGENT_SESSION_KNOWLEDGE_METHOD } from '../../../../../shared/rpc-contract/structured-agent-session-knowledge-params'
-import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import { ProjectKnowledgeEntry } from './ProjectKnowledgeEntry'
 import { ProjectKnowledgeForm } from './ProjectKnowledgeForm'
+import type { InspectedChat } from './use-chat-inspection'
 import { useProjectKnowledge } from './use-project-knowledge'
 
-type Chat = { target: RuntimeClientTarget; sessionId: string; turn: string }
-
-function KnowledgeList(chat: Chat): React.JSX.Element {
+function KnowledgeList(chat: InspectedChat): React.JSX.Element {
   const { target, sessionId } = chat
   const { inspection, failed, changing, problem, reload, change } = useProjectKnowledge(chat)
-  const [adding, setAdding] = useState(false)
+  /** Null until the form was opened. */
+  const [adding, setAdding] = useState<boolean | null>(null)
   const readHistory = async (historyOf: string): Promise<readonly KnowledgeEvent[]> => {
     const { history } = await callRuntimeRpc<ProjectKnowledgeInspection>(
       target,
@@ -115,7 +114,13 @@ function KnowledgeList(chat: Chat): React.JSX.Element {
           }
         />
       ) : (
-        <Button type="button" variant="outline" size="xs" onClick={() => setAdding(true)}>
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          autoFocus={adding === false}
+          onClick={() => setAdding(true)}
+        >
           {translate('components.chat.knowledge.add', 'Add an entry')}
         </Button>
       )}
@@ -124,7 +129,7 @@ function KnowledgeList(chat: Chat): React.JSX.Element {
 }
 
 /** What the chat's project has learned, below the pins it is sent with. */
-export function ProjectKnowledge(chat: Chat): React.JSX.Element {
+export function ProjectKnowledge(chat: InspectedChat): React.JSX.Element {
   const support = useStructuredAgentSessionHostCapabilityState(
     chat.target,
     AGENT_SESSION_KNOWLEDGE_RUNTIME_CAPABILITY

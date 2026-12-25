@@ -80,7 +80,15 @@ function host(knowledge: ProjectKnowledgeInspection) {
 }
 
 function show(): HTMLElement {
-  render(<ProjectKnowledge target={PAIRED} sessionId="chat-1" turn="ready" />)
+  render(
+    <ProjectKnowledge
+      target={PAIRED}
+      sessionId="chat-1"
+      turn="ready"
+      changes={0}
+      changed={() => {}}
+    />
+  )
   return screen.getByRole('region', { name: 'Project knowledge' })
 }
 
@@ -212,9 +220,16 @@ it('keeps a correction the host refuses in the field, and says why', async () =>
   press(row, 'Correct')
   const field = within(row).getByLabelText('What the project should remember')
   const names = within(row).getByLabelText('Names in the code, separated by commas')
+  const paths = within(row).getByLabelText('Files or folders, separated by commas')
   fireEvent.change(names, { target: { value: 'not a name' } })
+  fireEvent.change(paths, { target: { value: '../src' } })
   expect(within(row).getByRole('button', { name: 'Save' })).toBeDisabled()
-  fireEvent.change(names, { target: { value: 'retryImport, retryExport' } })
+  expect(names).toHaveAccessibleDescription(/two characters or more, without spaces/)
+  expect(paths).toHaveAccessibleDescription(/from the project’s own folder/)
+  fireEvent.change(names, { target: { value: 'retryImport, retryExport()' } })
+  fireEvent.change(paths, { target: { value: './src/retry.ts, src/import/' } })
+  expect(names).not.toHaveAccessibleDescription()
+  expect(paths).toBeValid()
   fireEvent.change(field, { target: { value: ' the key ' } })
   press(row, 'Save')
   expect(await within(section).findByRole('alert')).toHaveTextContent('looks like a password')
@@ -228,10 +243,45 @@ it('keeps a correction the host refuses in the field, and says why', async () =>
         kind: 'failure-mode',
         text: 'the key',
         confidence: 'medium',
-        scope: { paths: ['src/retry.ts'], symbols: ['retryImport', 'retryExport'] }
+        scope: { paths: ['src/retry.ts', 'src/import'], symbols: ['retryImport', 'retryExport'] }
       }
     }
   ])
+})
+
+it('keeps the keyboard’s place through every decision', async () => {
+  const { answer } = host(inspection([entry('first', { use: 'waiting' }), entry('second')]))
+  const section = show()
+  const [first, second] = [await rowOf(section, 'first'), await rowOf(section, 'second')]
+  const button = (within_: HTMLElement, name: string) =>
+    within(within_).getByRole('button', { name })
+  press(section, 'Add an entry')
+  expect(within(section).getByLabelText('What the project should remember')).toHaveFocus()
+  press(section, 'Cancel')
+  expect(button(section, 'Add an entry')).toHaveFocus()
+  press(first, 'Correct')
+  expect(within(first).getByLabelText('What the project should remember')).toHaveFocus()
+  press(first, 'Cancel')
+  expect(button(first, 'Correct')).toHaveFocus()
+  press(first, 'Delete')
+  expect(button(first, 'Cancel')).toHaveFocus()
+  expect(button(first, 'Cancel')).toHaveAccessibleDescription(/words and history are removed/)
+  press(first, 'Cancel')
+  expect(button(first, 'Delete')).toHaveFocus()
+  press(first, 'Reject')
+  expect(first).toHaveFocus()
+  await waitFor(() => expect(button(first, 'Delete')).toBeEnabled())
+  answer.changed = { ok: true, knowledge: inspection([entry('second')]) }
+  press(first, 'Delete')
+  press(first, 'Delete for good')
+  await waitFor(() => expect(first).not.toBeInTheDocument())
+  expect(second).toHaveFocus()
+  answer.changed = { ok: true, knowledge: inspection([]) }
+  await waitFor(() => expect(button(second, 'Delete')).toBeEnabled())
+  press(second, 'Delete')
+  press(second, 'Delete for good')
+  await waitFor(() => expect(second).not.toBeInTheDocument())
+  expect(button(section, 'Add an entry')).toHaveFocus()
 })
 
 it('reads an entry’s past when it is opened', async () => {

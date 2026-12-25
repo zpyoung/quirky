@@ -17,10 +17,21 @@ type Changed<Inspection, Refusal> =
   | { ok: true; inspection: Inspection }
   | { ok: false; reason: Refusal }
 
-/** Something a chat's host keeps, read again whenever `turn` changes. The two methods must stay the
- *  same objects between renders. */
+export type InspectedChat = {
+  target: RuntimeClientTarget
+  sessionId: string
+  /** Changes when a turn starts or ends, which is when the last request does. */
+  turn: string
+  /** Counts the changes made to anything the next request is planned from. */
+  changes: number
+  /** Raises it, so everything planned from the same is read again. */
+  changed: () => void
+}
+
+/** Something a chat's host keeps, read again whenever `turn` or `changes` does. `methods` and
+ *  `changed` must stay the same objects between renders. */
 export function useChatInspection<Inspection, Change, Answer, Refusal extends string>(
-  { target, sessionId, turn }: { target: RuntimeClientTarget; sessionId: string; turn: string },
+  { target, sessionId, turn, changes, changed }: InspectedChat,
   methods: {
     read: string
     change: string
@@ -51,7 +62,7 @@ export function useChatInspection<Inspection, Change, Answer, Refusal extends st
         }
       })
     return () => read.abort()
-  }, [methods, reads, sessionId, target, turn])
+  }, [methods, reads, sessionId, target, turn, changes])
 
   const reload = useCallback(() => setReads((count) => count + 1), [])
   const change = useCallback(
@@ -66,6 +77,7 @@ export function useChatInspection<Inspection, Change, Answer, Refusal extends st
           newest.current++
           setInspection(outcome.inspection)
           setFailed(false)
+          changed()
           return true
         }
         setProblem(outcome.reason)
@@ -80,7 +92,7 @@ export function useChatInspection<Inspection, Change, Answer, Refusal extends st
         setChanging(false)
       }
     },
-    [methods, reload, sessionId, target]
+    [changed, methods, reload, sessionId, target]
   )
   return { inspection, failed, changing, problem, reload, change }
 }

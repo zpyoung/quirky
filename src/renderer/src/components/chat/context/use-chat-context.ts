@@ -8,8 +8,7 @@ import {
   AGENT_SESSION_CONTEXT_CHANGE_METHOD,
   AGENT_SESSION_CONTEXT_METHOD
 } from '../../../../../shared/rpc-contract/structured-agent-session-context-params'
-import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
-import { useChatInspection, type ChatInspection } from './use-chat-inspection'
+import { useChatInspection, type ChatInspection, type InspectedChat } from './use-chat-inspection'
 
 export type ChatContextProblem = ChatContextRefusal | 'not-reached'
 
@@ -25,17 +24,13 @@ const METHODS = {
     answer.ok ? { ok: true as const, inspection: answer.context } : answer
 }
 
-/** A chat's pinned context as its host has it, read again whenever `turn` changes. */
-export function useChatContext(
-  target: RuntimeClientTarget,
-  sessionId: string,
-  turn: string
-): ChatContextController {
+/** A chat's pinned context as its host has it. */
+export function useChatContext(chat: InspectedChat): ChatContextController {
   const { inspection, ...rest } = useChatInspection<
     ChatContextInspection,
     ChatContextChange,
     ChatContextChangeResult,
     ChatContextRefusal
-  >({ target, sessionId, turn }, METHODS)
+  >(chat, METHODS)
   return { context: inspection, ...rest }
 }

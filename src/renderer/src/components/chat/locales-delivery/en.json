@@ -303,7 +303,9 @@
         "replaces": "It would replace “{{text}}”",
         "wordingUnchecked": "The check doesn’t test this wording, which is the agent’s own",
         "eventRestored": "Put back, because what replaced it was rejected or deleted",
-        "problemCannotWatch": "Quirky can only watch a single file that’s there, not a folder or a pattern."
+        "problemCannotWatch": "Quirky can only watch a single file that’s there, not a folder or a pattern.",
+        "pathsWrong": "Write up to {{limit}} paths from the project’s own folder, such as src/retry.ts or src.",
+        "symbolsWrong": "Write up to {{limit}} names of two characters or more, without spaces, such as retryImport."
       }
     }
   }

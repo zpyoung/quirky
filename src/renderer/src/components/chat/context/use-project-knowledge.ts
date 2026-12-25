@@ -8,8 +8,7 @@ import {
   AGENT_SESSION_KNOWLEDGE_CHANGE_METHOD,
   AGENT_SESSION_KNOWLEDGE_METHOD
 } from '../../../../../shared/rpc-contract/structured-agent-session-knowledge-params'
-import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
-import { useChatInspection, type ChatInspection } from './use-chat-inspection'
+import { useChatInspection, type ChatInspection, type InspectedChat } from './use-chat-inspection'
 
 export type ProjectKnowledgeController = ChatInspection<
   ProjectKnowledgeInspection,
@@ -24,12 +23,8 @@ const METHODS = {
     answer.ok ? { ok: true as const, inspection: answer.knowledge } : answer
 }
 
-/** What the chat's project has learned, as its host has it, read again whenever `turn` changes. */
-export function useProjectKnowledge(chat: {
-  target: RuntimeClientTarget
-  sessionId: string
-  turn: string
-}): ProjectKnowledgeController {
+/** What the chat's project has learned, as its host has it. */
+export function useProjectKnowledge(chat: InspectedChat): ProjectKnowledgeController {
   return useChatInspection<
     ProjectKnowledgeInspection,
     KnowledgeChange,
