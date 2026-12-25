@@ -89,8 +89,11 @@ function runLines(run: Run): string[] {
   const calls = known.reduce((sum, held) => sum + held.inFlightCalls + held.uncertainCalls, 0)
   if (calls > 0) {
     const micros = known.reduce((sum, held) => sum + held.heldMicros, 0)
+    const unknownCost = known.some((held) => held.unknownCost)
     lines.push(
-      `${count(calls, 'unsettled Mercury call still holds', 'unsettled Mercury calls still hold')} ${dollars(micros)} against your limits.`
+      unknownCost && micros === 0
+        ? `${count(calls, 'unsettled Mercury call', 'unsettled Mercury calls')}. Cost unknown.`
+        : `${count(calls, 'unsettled Mercury call still holds', 'unsettled Mercury calls still hold')} ${dollars(micros)} against your limits.${unknownCost ? ' Some have an unknown cost.' : ''}`
     )
   }
   const unstopped = left.filter((slot) => slot.stopConfirmed === false).length
