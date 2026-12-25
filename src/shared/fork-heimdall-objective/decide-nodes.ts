@@ -448,7 +448,7 @@ export function decideObjectiveNodes(
     observeConflicts?.(conflictSchedule)
   }
   if (dispatchOutcome) {
-    return dispatchOutcome
+    return explainHeldTasks(dispatchOutcome, conflictSchedule)
   }
 
   const incomplete = nodes.filter(
@@ -457,7 +457,7 @@ export function decideObjectiveNodes(
   // a failed node's outcome starts immediately; running siblings with no pending ingest/apply
   // work are frozen, not waited for (earlier returns above already gave them precedence)
   if (failureOutcomes.length > 0) {
-    return failureOutcomes[0]
+    return explainHeldTasks(failureOutcomes[0], conflictSchedule)
   }
   // an owner can settle the failure a repair was for; its report still has to close the repair
   if (

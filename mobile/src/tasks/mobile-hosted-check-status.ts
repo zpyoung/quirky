@@ -3,11 +3,15 @@ import type {
   ProviderCheckSummary
 } from '../../../src/shared/github/pull-request-types'
 import {
+  reviewToMergeFirst,
+  type ReviewMergeTarget
+} from '../../../src/shared/review-merge-dependency'
+import {
   getProviderChecksLabel,
   getProviderChecksOutcome
 } from '../../../src/shared/provider-check-summary'
 
-export type MobileHostedReviewStatus = {
+export type MobileHostedReviewStatus = ReviewMergeTarget & {
   checksSummary?: ProviderCheckSummary
   reviewDecision?: string | null
   reviewRequests?: readonly unknown[]
@@ -86,6 +90,9 @@ export function getHostedReviewSignalTone(
       return 'warning'
     }
     return 'neutral'
+  }
+  if (reviewToMergeFirst(item)) {
+    return 'warning'
   }
   if (item.mergeable === 'CONFLICTING' || item.mergeStateStatus === 'BLOCKED') {
     return 'danger'

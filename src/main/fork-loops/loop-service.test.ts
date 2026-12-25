@@ -769,11 +769,34 @@ describe('LoopService adaptive objectives', () => {
     h.store.updateIteration('loop-seed', 1, 0, {
       endedAt: 2,
       endReason: 'settled',
+      treeAfter: 'same',
       protectedPathHits: ['.env']
     })
     await h.service.resume('loop-seed')
     await vi.waitFor(() => expect(h.store.getLoop('loop-seed')?.state).toBe('completed'))
     expect(h.prompts).toEqual([])
+  })
+
+  it('judges a folder iteration only once a person resumes past its unverified paths', async () => {
+    const h = createHarness({ workspace: { kind: 'folder', runGit: null } })
+    const guarded: LoopConfig = { ...config, protectedPaths: ['.env'] }
+    const { id } = await h.service.create({ ...INPUT, config: guarded })
+    const pausedFor = (reason: string) =>
+      vi.waitFor(() => expect(h.store.getLoop(id)?.pauseReason).toBe(reason))
+    await pausedFor('protected-path')
+    expect(h.tools.evaluate).not.toHaveBeenCalled()
+
+    // any other pause says nothing about what the folder holds now
+    h.store.updateLoop(id, { pauseReason: 'user', reviewedHitsThrough: 1 })
+    await h.service.resume(id)
+    await pausedFor('protected-path')
+    expect(h.tools.evaluate).not.toHaveBeenCalled()
+    expect(h.prompts).toHaveLength(2)
+
+    await h.service.resume(id)
+    await vi.waitFor(() => expect(h.store.getLoop(id)?.state).toBe('completed'))
+    expect(h.tools.evaluate).toHaveBeenCalledTimes(1)
+    expect(h.prompts).toHaveLength(2)
   })
 })
 

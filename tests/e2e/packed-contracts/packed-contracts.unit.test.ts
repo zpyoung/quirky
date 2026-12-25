@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { QUIRKY_OWNERSHIP_MAP } from '@quirky/plugin-sdk/ownership'
+import { OWNERSHIP_FIXTURE_MAP } from '@quirky/plugin-sdk/ownership-fixtures'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import {
@@ -286,7 +286,7 @@ it('answers an ownership lookup as denied or unavailable, never as clear', async
 
   writeFileSync(
     join(host.profile, 'folders', 'notes', 'map.json'),
-    JSON.stringify(QUIRKY_OWNERSHIP_MAP)
+    JSON.stringify(OWNERSHIP_FIXTURE_MAP)
   )
   await host.invoke('ownership', 'tools.dispatch', {
     method: 'call',

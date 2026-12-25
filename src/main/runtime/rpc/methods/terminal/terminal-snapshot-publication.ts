@@ -315,7 +315,8 @@ export async function sendMobileResizeRestream(
   sendFrame: (opcode: TerminalStreamOpcode, payload?: Uint8Array<ArrayBufferLike>) => void,
   event: { cols: number; rows: number; displayMode: string; reason: string; seq?: number },
   shouldSend?: () => boolean,
-  snapshotByteBudget?: MobileSnapshotByteBudget
+  snapshotByteBudget?: MobileSnapshotByteBudget,
+  pushEscapeTail?: (escapeTail: string) => void
 ): Promise<boolean> {
   // Why: only a true geometry reflow rewraps scrollback; a dimensionless mode-change would re-send the whole buffer for nothing.
   if (event.reason !== 'apply-layout' || runtime.isTerminalAlternateScreen(ptyId)) {
@@ -342,6 +343,14 @@ export async function sendMobileResizeRestream(
     truncatedByByteBudget: serialized.truncatedByByteBudget,
     data: serialized.data
   })
+  // Why the seq check: this path sends live output untrimmed, so a stale snapshot's tail would precede the wrong bytes.
+  if (
+    serialized.data &&
+    serialized.pendingEscapeTailAnsi &&
+    serialized.seq === runtime.getPtyOutputSequence(ptyId)
+  ) {
+    pushEscapeTail?.(serialized.pendingEscapeTailAnsi)
+  }
   return true
 }
 

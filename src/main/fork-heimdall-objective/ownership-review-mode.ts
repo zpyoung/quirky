@@ -10,7 +10,7 @@ import type { WatcherEnrollment } from '../../shared/fork-heimdall/watcher-types
 import { parseWorkspaceKey } from '../../shared/workspace-scope'
 import { getErrorCode } from '../git/worktree-operation-options'
 
-export const DEFAULT_OWNERSHIP_MAP_PATH = 'src/packages/plugin-sdk/ownership-map.json'
+export const DEFAULT_OWNERSHIP_MAP_PATH = 'config/ownership-map.json'
 
 const OwnershipReviewFileSchema = z
   .object({

@@ -74,6 +74,23 @@ function boundedDiffPatch(path: string, oldText: string, newText: string): strin
   return patch ?? replacementPatch(path, oldText, newText)
 }
 
+function diffItemKey(callId: string, path: string): string {
+  return `diff:${JSON.stringify([callId, path])}`
+}
+
+function unfinishedDiffEvents(
+  callId: string,
+  paths: Iterable<string>,
+  join: ProviderTimelineJoin
+): ProviderTimelineEvent[] {
+  return Array.from(paths, (path) => ({
+    type: 'item.update',
+    item: diffItemKey(callId, path),
+    body: { kind: 'status', text: `Edit to ${path} did not complete.` },
+    join
+  }))
+}
+
 type ToolSnapshot = { body: AgentJournalToolCallItem; turn?: string }
 
 /** Holds the snapshots that fill ACP's partial tool updates, settled ones evicted first. Its bound
@@ -98,10 +115,17 @@ export class AcpToolTimeline {
       output?: string
       inputBytes: number
       outputBytes: number
+      /** Files whose proposed diff already has a row, which only a completed call makes true. */
+      diffPaths: ReadonlySet<string>
     }
   >({
     maxEntries: MAX_PROVIDER_TIMELINE_OPEN_ENTRIES,
-    sizeOf: (value, key) => value.inputBytes + value.outputBytes + Buffer.byteLength(key) + 64
+    sizeOf: (value, key) =>
+      [...value.diffPaths].reduce((total, path) => total + Buffer.byteLength(path), 0) +
+      value.inputBytes +
+      value.outputBytes +
+      Buffer.byteLength(key) +
+      64
   })
 
   get retainedToolBytes(): number {
@@ -143,7 +167,13 @@ export class AcpToolTimeline {
           outputBytes:
             suppliedOutput === undefined
               ? (held?.outputBytes ?? 0)
-              : Buffer.byteLength(JSON.stringify(output) ?? '')
+              : Buffer.byteLength(JSON.stringify(output) ?? ''),
+          diffPaths: new Set([
+            ...(held?.diffPaths ?? []),
+            ...(update.content ?? []).flatMap((block) =>
+              block.type === 'diff' ? [block.path] : []
+            )
+          ])
         })
       ) {
         throw new Error('ACP tool snapshot could not be retained')
@@ -193,11 +223,17 @@ export class AcpToolTimeline {
         join
       }
     ]
+    if (state === 'failed' && held) {
+      events.push(...unfinishedDiffEvents(update.toolCallId, held.diffPaths, join))
+    }
     for (const content of update.content ?? []) {
       if (content.type === 'diff') {
+        if (state === 'failed') {
+          continue
+        }
         events.push({
           type: 'item.update',
-          item: `diff:${JSON.stringify([update.toolCallId, content.path])}`,
+          item: diffItemKey(update.toolCallId, content.path),
           body: {
             kind: 'diff',
             path: content.path,
@@ -223,14 +259,18 @@ export class AcpToolTimeline {
     return this.tools.get(toolCallId)?.turn ?? this.turns.get(toolCallId)
   }
 
-  end(turn: string): void {
+  /** The calls a turn left running never finished, so neither did the edits they proposed. */
+  end(join: { thread: string; turn: string }): ProviderTimelineEvent[] {
+    const events: ProviderTimelineEvent[] = []
     for (const [key, snapshot] of this.tools) {
-      if (snapshot.turn === turn) {
+      if (snapshot.turn === join.turn) {
+        events.push(...unfinishedDiffEvents(key, this.whole.peek(key)?.diffPaths ?? [], join))
         this.bytes -= this.size(key, snapshot)
         this.retire(key, snapshot)
         this.whole.delete(key)
       }
     }
+    return events
   }
 
   private retire(key: string, snapshot: ToolSnapshot): void {

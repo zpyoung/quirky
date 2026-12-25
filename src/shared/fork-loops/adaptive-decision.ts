@@ -3,9 +3,9 @@ import { OBJECTIVE_METRIC_ID } from './adaptive-objective'
 import type { ObjectiveExplanation } from './adaptive-observation'
 import { assessComplete, assessImprove, type ObjectiveAssessment } from './adaptive-assessment'
 import {
+  BETWEEN_ITEMS_SCOPE,
   collectScopeEvidence,
-  isQueueItemScoped,
-  LOOP_EVIDENCE_SCOPE,
+  evidenceScopeOf,
   queueClaimKey,
   type ScopeEvidence
 } from './adaptive-evidence-groups'
@@ -222,14 +222,13 @@ export function decideAdaptive(
   adaptive: AdaptiveLoopConfig
 ): AdaptiveDecision {
   const context = input.adaptive ?? NOTHING_OBSERVED
-  const itemScoped = isQueueItemScoped(input.loop)
-  const inFlight = itemScoped
-    ? (input.queue ?? []).find((item) => item.state === 'in-flight')
-    : undefined
-  const scope = itemScoped ? (inFlight ? queueClaimKey(inFlight) : null) : LOOP_EVIDENCE_SCOPE
-  const evidence = collectScopeEvidence(context, input.history, scope ?? 'item:none')
+  const queue = input.queue ?? []
+  const scope = evidenceScopeOf(input.loop, queue)
+  const betweenItems = scope === BETWEEN_ITEMS_SCOPE
+  const itemInScope = queue.find((item) => queueClaimKey(item) === scope)
+  const evidence = collectScopeEvidence(context, input.history, scope)
   const assessed = assess(input, adaptive, evidence)
-  const emptied = scope === null && 'exhausted' in resolveNextPrompt(input)
+  const emptied = betweenItems && 'exhausted' in resolveNextPrompt(input)
   const unproven = emptied ? unprovenItemCount(input, context) : 0
   const assessment = ((): ObjectiveAssessment => {
     if (emptied) {
@@ -251,8 +250,12 @@ export function decideAdaptive(
     interruptionAction(input) ??
     unreviewedHits(input, context.reviewedHitsThrough) ??
     (input.latest ? requestPause(input.latest) : null) ??
-    (scope === null
+    (betweenItems
       ? nextItemAction(input, adaptive, adaptive.constraints ?? [], assessment, unproven)
-      : assessmentAction(input, assessment, inFlight?.id ?? null))
-  return { action, explanation: explain(action, assessment, context, adaptive, evidence, scope) }
+      : assessmentAction(input, assessment, itemInScope?.id ?? null))
+  const explained = betweenItems ? null : scope
+  return {
+    action,
+    explanation: explain(action, assessment, context, adaptive, evidence, explained)
+  }
 }

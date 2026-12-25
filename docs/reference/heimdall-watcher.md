@@ -1007,7 +1007,7 @@ Set it on the host that owns the watcher in `<profile>/fork-heimdall-objective/o
 { "mode": "advisory", "projects": { "<repository ID>": { "mode": "enforce" } } }
 ```
 
-`map` beside a project's `mode` changes the map's path from `src/packages/plugin-sdk/ownership-map.json`.
+`map` beside a project's `mode` changes the map's path from `config/ownership-map.json`.
 The file is read on every tick, so an edit needs no restart and deleting it turns the review off. An
 unreadable file counts as `off` and puts a `problem` in the trace. There is no app, CLI or mobile
 setting yet.

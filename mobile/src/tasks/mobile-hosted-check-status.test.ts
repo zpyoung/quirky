@@ -56,6 +56,17 @@ describe('mobile hosted check status', () => {
     expect(getHostedReviewSignalTone({ mergeable: 'CONFLICTING' }, 'merge')).toBe('danger')
   })
 
+  it('does not paint a mergeable review as ready while another must merge first', () => {
+    const waiting = {
+      state: 'open',
+      mergeable: 'MERGEABLE' as const,
+      baseRefName: 'feature/parent',
+      mergeDependency: { number: 37, headRefName: 'feature/parent' }
+    }
+    expect(getHostedReviewSignalTone(waiting, 'merge')).toBe('warning')
+    expect(getHostedReviewSignalTone({ ...waiting, baseRefName: 'main' }, 'merge')).toBe('success')
+  })
+
   it('renders a shared typed GitLab review decision', () => {
     const reviewDecision: HostedReviewDecision = 'changes_requested'
 

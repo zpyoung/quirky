@@ -283,9 +283,12 @@ export class LoopService {
       fail('loop_invalid_transition', `Loop ${loopId} is ${loop.state}, not paused`)
     }
     const patch: LoopPatch = { state: 'running', pauseReason: null, pauseDetail: null }
-    if (loop.pauseReason === 'protected-path') {
-      patch.reviewedHitsThrough =
-        this.deps.store.listIterations(loopId, { limit: 1 }).at(-1)?.n ?? loop.reviewedHitsThrough
+    const reviewed =
+      loop.pauseReason === 'protected-path'
+        ? (this.deps.store.listIterations(loopId, { limit: 1 }).at(-1) ?? null)
+        : null
+    if (reviewed) {
+      patch.reviewedHitsThrough = reviewed.n
     }
     if (loop.pauseReason === 'checkpoint-recovery') {
       patch.exploredThrough = this.checkpointControls?.exploredThrough(loopId)
@@ -298,7 +301,7 @@ export class LoopService {
       }
     }
     this.deps.store.updateLoop(loopId, patch)
-    this.driverFor(loopId).resume()
+    this.driverFor(loopId).resume(reviewed)
     return this.publish(loopId)
   }
 
