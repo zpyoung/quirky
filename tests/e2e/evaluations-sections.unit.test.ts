@@ -12,6 +12,10 @@ let restore: (saved: unknown) => Promise<void>
 
 const tabs = () => [...document.querySelectorAll('#sections button')]
 const openTab = () => document.querySelector('#sections [aria-current="page"]')?.textContent
+const start = () => {
+  document.body.innerHTML = html
+  new Function(script)()
+}
 const press = (name: string) => {
   const found = [...document.querySelectorAll('button')].find((node) => node.textContent === name)
   if (!found) {
@@ -46,8 +50,7 @@ beforeEach(async () => {
       restore = onRestore
     }
   })
-  document.body.innerHTML = html
-  new Function(script)()
+  start()
   await vi.waitFor(() => expect(openTab()).toBe('Overview'))
 })
 afterEach(() => {
@@ -83,4 +86,13 @@ it('opens Overview when a newer release saved a section that this one lacks', as
   expect(openTab()).toBe('Datasets')
   await restore({ projectKey: project, section: 'not-here-yet' })
   expect(openTab()).toBe('Overview')
+})
+
+it('stays on a section that was opened while the projects were loading', async () => {
+  start()
+  asked = []
+  press('Datasets')
+  await vi.waitFor(() => expect(asked).toContain('datasets.read'))
+  expect(openTab()).toBe('Datasets')
+  expect(asked).not.toContain('panel.read')
 })
