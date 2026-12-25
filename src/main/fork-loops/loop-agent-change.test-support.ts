@@ -51,7 +51,8 @@ const databases: LoopDatabase[] = []
 export async function replaceAgent(
   h: Harness,
   { to, ...request }: LoopAgentChangeRequest = TO_SECOND,
-  afterN = 1
+  afterN = 1,
+  proof: Parameters<LoopAgentChangeStore['done']>[2] = 'exited'
 ): Promise<void> {
   const agents = new LoopAgentChangeStore(h.database)
   const pane = await launchLoopAgent(h.runtime, h.row())
@@ -75,7 +76,7 @@ export async function replaceAgent(
   )
   agents.launched('loop-1', change, pane)
   agents.releasing('loop-1', change)
-  agents.done('loop-1', change, 'exited')
+  agents.done('loop-1', change, proof)
   const { tabId, paneKey, ptyId } = pane
   h.store.updateLoop('loop-1', { tabId, paneKey, ptyId })
 }

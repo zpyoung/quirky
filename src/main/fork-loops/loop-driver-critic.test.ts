@@ -1,11 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LoopAgentPlan, LoopCritic } from '../../shared/fork-loops/loop-agent-plan'
 import { CRITIC_ROUNDS_USED, CRITIC_SIGNAL_ID } from '../../shared/fork-loops/loop-critic-hold'
+import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
+import { createWorkspace, removeCheckpointDirectories } from './loop-checkpoint.test-support'
+import { diffSnapshots, snapshotWorkingTree } from './loop-diff'
 import { closeHarnessDatabases, PASS } from './loop-driver.test-support'
+import { createLocalLoopFilesystem } from './loop-notes-file'
 import { createPlannedLoop, resume, type PlannedLoop } from './loop-planned-driver.test-support'
 import { scriptedAssessor } from './loop-rubric.test-support'
 
-afterEach(closeHarnessDatabases)
+afterEach(() => {
+  closeHarnessDatabases()
+  removeCheckpointDirectories()
+})
 
 const CRITIC: LoopCritic = {
   agent: 'claude',
@@ -72,6 +79,72 @@ describe('a loop with a critic', () => {
       [CRITIC_SIGNAL_ID, 'pass']
     ])
     expect(loop.tools.runCheck).toHaveBeenCalledTimes(2)
+  })
+
+  it('ends only after the files it objected to were really corrected', async () => {
+    const { root, read, write } = createWorkspace('git', { 'mean.ts': 'return 0\n' })
+    const inDiff = { artifact: 'diff', quote: 'return total / count' }
+    const { loop, critic } = reviewedLoop([
+      { objections: [{ ...OBJECTION, ...inDiff }] },
+      {
+        objections: [],
+        earlier: [
+          {
+            finding: 'r1-1',
+            state: 'fixed',
+            artifact: 'diff',
+            quote: 'return count === 0 ? 0 : total / count'
+          }
+        ]
+      }
+    ])
+    loop.store.updateLoop('loop-1', {
+      config: {
+        ...loop.row().config,
+        agents: { ...PLAN, critic: { ...CRITIC, artifacts: [{ id: 'diff', kind: 'diff' }] } }
+      }
+    })
+    Object.assign(loop.tools, { snapshotTree: snapshotWorkingTree, diffTrees: diffSnapshots })
+    // the check says the same both times, so nothing but the files can satisfy the critic
+    loop.tools.runCheck.mockImplementation(async () => PASS)
+    loop.deps.targets = async () => ({
+      executionHostId: 'local',
+      check: { type: 'local', cwd: root },
+      workspace: {
+        kind: 'git',
+        workspacePath: root,
+        fs: createLocalLoopFilesystem(),
+        runGit: (args, options) =>
+          gitExecFileAsync(args, {
+            cwd: root,
+            ...(options?.env ? { env: { ...process.env, ...options.env } } : {})
+          })
+      }
+    })
+    loop.steps.push(
+      () => {
+        write('mean.ts', 'return total / count\n')
+        return { kind: 'settled', settledAt: loop.state.clock }
+      },
+      () => {
+        if (loop.prompts.at(-1)?.prompt.includes(OBJECTION.claim)) {
+          write('mean.ts', 'return count === 0 ? 0 : total / count\n')
+        }
+        return { kind: 'settled', settledAt: loop.state.clock }
+      }
+    )
+    await loop.run()
+
+    expect(loop.row().state).toBe('completed')
+    expect(loop.prompts).toHaveLength(2)
+    expect(read('mean.ts')).toBe('return count === 0 ? 0 : total / count\n')
+    expect(critic.prompts.map((prompt) => prompt.includes('+return count === 0'))).toEqual([
+      false,
+      true
+    ])
+    expect(loop.services.reviews.findings('loop-1')).toMatchObject([
+      { closed: { by: { review: 2 } } }
+    ])
   })
 
   it('ends at the first review that finds nothing', async () => {
