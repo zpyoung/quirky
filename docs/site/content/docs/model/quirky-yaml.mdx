@@ -149,6 +149,8 @@ checks:
 | `config`              | Globs of the files that define the check. If the chat changes one, its result doesn't count.                                                     |
 | `busyExit`            | The exit code `run` ends with when another check holds its lock. It shows as unavailable instead of failed.                                      |
 
+A run on only some of the changed files doesn't pass the check, but a failure on any of them fails it until a later run that includes that file passes. A command the agent leaves running in the background counts once it ends, for agents that report that; otherwise the checklist says Quirky didn't see how it ended. CI is read again when a turn starts or ends and, while a listed check is still running, about every 45 seconds for up to 30 minutes.
+
 The list a chat starts with stays in force. If the chat changes `checks`, the checklist says so and earlier passes go out of date. An entry Quirky can't read is left out, and the checklist says the list is incomplete. A changed file that no entry covers shows as open.
 
 Quirky compares a Git workspace by its tree, untracked files included, and a plain folder by the contents of its files. A folder with more than 5,000 files or 128 MB, not counting `.git` and `node_modules`, is too large to compare, so its checks stay open.

@@ -181,6 +181,37 @@ export const checkPlanCases = [
     }
   },
   {
+    title:
+      'a failure on one file outlasts a pass on another, and a full pass outlasts a smaller one',
+    files: {
+      ...FILES,
+      'check.sh': 'sleep 0.5\nfor file; do grep -q fixed "$file" || exit 1; done\n'
+    },
+    async run(chat) {
+      const says = (tests) =>
+        rowSays(chat, { 'check:retry-tests': tests, 'check:rendered': 'runs_in_ci' })
+      await chat.start()
+      await write(chat, 'src/retry.js', 'broken\n')
+      await write(chat, 'src/other.js', 'fixed\n')
+      await runCheck(chat)
+      await says('failed')
+      await runCheck(chat, 'src/other.js')
+      await says('failed')
+      await write(chat, 'src/retry.js', 'fixed\n')
+      await runCheck(chat, 'src/other.js')
+      await says('partial_run')
+      await runCheck(chat, 'src/retry.js src/other.js')
+      await says('passed')
+      await runCheck(chat)
+      await says('passed')
+      const { expected, results } = await chat.checks().evidence('retry-tests')
+      assert.deepEqual(
+        results.map((result) => assessCheckResult(result, expected).applicability),
+        ['stale', 'stale', 'stale', 'applies', 'stale']
+      )
+    }
+  },
+  {
     title: 'only the permitted command counts, and a claim in the reply counts for nothing',
     files: FILES,
     async run(chat) {
