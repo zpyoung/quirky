@@ -8,7 +8,7 @@ import {
 } from '../contracts/scope-v1'
 import type { ScopeLeaseRecord, WorkstreamRecord } from '../domain/workstream-types'
 import type { WorkstreamsDb } from '../store/workstreams-db'
-import { ensureHostLease } from './scope-lease-ops'
+import { renewHostLease } from './scope-lease-ops'
 import type { ScopeProviderPorts } from './scope-provider'
 import {
   markWorkersStopped,
@@ -127,8 +127,8 @@ export async function startScopeWorker(
   }
   if (sessions) {
     if (executionLeases) {
-      const held = await ensureHostLease(executionLeases, current, lease, nowMs())
-      if (held.status !== 'acquired') {
+      const held = await renewHostLease(db, executionLeases, current, lease)
+      if (!held.ok) {
         return nothingStarted('scope_denied', held.reason)
       }
     }

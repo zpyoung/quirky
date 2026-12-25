@@ -59,6 +59,145 @@ describe('the editor document content', () => {
     expect(editor.posted).toEqual([{ type: 'change', markdown: `after${newline}`, generation: 7 }])
   })
 
+  it.each([
+    [
+      'nested hooks',
+      '---\nname: x\nhooks:\n  PreToolUse:\n    - matcher: Bash\n      command: y\n---\n'
+    ],
+    ['a nested tags list', '---\nmetadata:\n  tags:\n    - a\n    - b\n---\n\n\n'],
+    ['a block scalar with bullets', '---\ndescription: |\n  Use when:\n  - one\n  - two\n---\n\n'],
+    ['TOML', '+++\n[params]\n  tags = ["a"]\n+++\n\n'],
+    ['CRLF', '---\r\nmetadata:\r\n  tags:\r\n    - a\r\n---\r\n\r\n']
+  ])('keeps front matter unchanged when the body is edited: %s', (_name, header) => {
+    const newline = header.includes('\r\n') ? '\r\n' : '\n'
+    const editor = editorDocument()
+    editor.handle.setMarkdown(`${header}# Title${newline}${newline}before${newline}`, 3)
+    editor.editor.querySelector('p')!.textContent = 'after'
+    editor.type()
+    expect(editor.posted).toEqual([
+      {
+        type: 'change',
+        markdown: `${header}# Title${newline}${newline}after${newline}`,
+        generation: 3
+      }
+    ])
+  })
+
+  it('keeps a document that is only front matter, and takes a body typed under it', () => {
+    const editor = editorDocument()
+    editor.handle.setMarkdown('---\nname: x\n---\n', 1)
+    editor.type()
+    editor.editor.innerHTML = '<p>body</p>'
+    editor.type()
+    expect(editor.posted).toEqual([
+      { type: 'change', markdown: '---\nname: x\n---\n', generation: 1 },
+      { type: 'change', markdown: '---\nname: x\n---\nbody\n', generation: 1 }
+    ])
+  })
+
+  it.each([
+    ['LF', '---\nname: x\n---\n\n* one\n  two\n\n\ntext\n\n'],
+    ['mixed line endings', '---\r\nname: x\r\n---\r\n\r\n* one\r\n  two\n\r\ntext\n'],
+    ['LF front matter over a CRLF body', '---\nname: x\n---\n* one\r\n  two\r\n'],
+    ['a byte order mark', '\uFEFF---\nname: x\n---\n# Title\n'],
+    ['a byte order mark and no front matter', '\uFEFF# Title\n\ntext\n'],
+    ['TOML', '+++\r\nname = "x"\r\n+++\r\n\r\n1) one\r\n'],
+    ['only front matter, with no final newline', '---\nname: x\n---'],
+    ['only front matter and blank lines', '---\r\nname: x\r\n---\r\n\r\n  \r\n'],
+    ['a body of spaces', '---\nname: x\n---\n\n  '],
+    ['an indented first line', '---\nname: x\n---\n\n    code\n\ntext']
+  ])('saves an unedited document byte for byte: %s', (_name, markdown) => {
+    const editor = editorDocument()
+    editor.handle.setMarkdown(markdown, 1)
+    editor.type()
+    editor.type()
+    expect(editor.posted).toEqual([
+      { type: 'change', markdown, generation: 1 },
+      { type: 'change', markdown, generation: 1 }
+    ])
+  })
+
+  it('changes only the edited block under CRLF front matter, stray LFs included', () => {
+    const header = '---\r\ntags:\r\n  - a\r\n---\r\n\r\n'
+    const list = '* wrapped item\r\n  goes on here\n* next item'
+    const steps = '1) step\r\n   goes on too\r\n2) last\r\n'
+    const editor = editorDocument()
+    editor.handle.setMarkdown(
+      `${header}${list}\r\n\r\n\r\nMiddle _text_\r\nsecond line\r\n\r\n${steps}`,
+      1
+    )
+    editor.editor.children[1]!.innerHTML = 'Edited<br />second line'
+    editor.type()
+    editor.editor.querySelectorAll('li p')[1]!.textContent = 'edited item'
+    editor.type()
+    const saved = (listSource: string) =>
+      `${header}${listSource}\r\n\r\n\r\nEdited\r\nsecond line\r\n\r\n${steps}`
+    expect(editor.posted).toEqual([
+      { type: 'change', markdown: saved(list), generation: 1 },
+      {
+        type: 'change',
+        markdown: saved('- wrapped item\r\n  goes on here\r\n- edited item'),
+        generation: 1
+      }
+    ])
+  })
+
+  it.each([
+    ['---\r\nname: x\r\n---\r\n\r\n', '', '\r\n'],
+    ['---\r\nname: x\r\n---\r\n\r\n', 'before', ''],
+    ['---\nname: x\n---\n\n', 'before\r\n\r\nmore\r\n', '\r\n']
+  ])('keeps %j above a body emptied and typed again', (header, body, finalNewline) => {
+    const editor = editorDocument()
+    editor.handle.setMarkdown(header + body, 1)
+    editor.editor.innerHTML = '<p>one</p><p>two</p>'
+    editor.type()
+    editor.editor.innerHTML = '<p><br></p>'
+    editor.type()
+    editor.editor.innerHTML = '<p>three</p>'
+    editor.type()
+    const saved = editor.posted.map((message) => 'markdown' in message && message.markdown)
+    expect(saved[0]).toBe(`${header}one\r\n\r\ntwo${finalNewline}`)
+    expect(saved[1]).toBe(header)
+    expect(saved[2]).toBe(`${header}three${finalNewline}`)
+  })
+
+  it('keeps the byte order mark when the first block is edited', () => {
+    const editor = editorDocument()
+    editor.handle.setMarkdown('\uFEFFbefore\r\n\r\n* next\r\n', 1)
+    editor.editor.querySelector('p')!.textContent = 'after'
+    editor.type()
+    expect(editor.posted).toEqual([
+      { type: 'change', markdown: '\uFEFFafter\r\n\r\n* next\r\n', generation: 1 }
+    ])
+  })
+
+  it('drops an unposted edit with the document it was made in', () => {
+    const editor = editorDocument()
+    editor.handle.setMarkdown('---\r\nname: x\r\n---\r\n\r\n* one\r\n', 1)
+    editor.editor.innerHTML = '<p>edited</p>'
+    const next = '+++\nname = "y"\n+++\n* two\n  wrapped\n'
+    editor.handle.setMarkdown(next, 2)
+    editor.type()
+    expect(editor.posted).toEqual([{ type: 'change', markdown: next, generation: 2 }])
+  })
+
+  it('shows front matter outside the editable surface and drops it with its document', () => {
+    const editor = editorDocument()
+    editor.handle.setMarkdown('---\nname: x\n---\nfirst', 1)
+    const shown = () =>
+      Array.from(document.querySelectorAll('.front-matter'), (block) => block.textContent)
+    expect(shown()).toEqual(['name: x'])
+    expect(editor.editor.textContent).toBe('first')
+
+    editor.handle.setMarkdown('---\nname: y\n---\nsecond', 2)
+    expect(shown()).toEqual(['name: y'])
+
+    editor.handle.setMarkdown('third', 3)
+    editor.type()
+    expect(shown()).toEqual([])
+    expect(editor.posted).toEqual([{ type: 'change', markdown: 'third', generation: 3 }])
+  })
+
   it('reads a generation that is not a number as zero', () => {
     const editor = editorDocument()
     editor.handle.setMarkdown('body', Number.NaN)

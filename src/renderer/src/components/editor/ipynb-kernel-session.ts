@@ -9,6 +9,7 @@ import type {
 } from '../../../../shared/notebook-kernel-types'
 import { applyKernelOutput } from './ipynb-kernel-outputs'
 import { fenced, noticeOutput, startRun, stopRuns } from './ipynb-kernel-runs'
+import { commitRunsWithoutViewer } from './ipynb-run-commit'
 import {
   getSession,
   runningCellKey,
@@ -43,6 +44,7 @@ function failQueue(filePath: string, message: string, detail = ''): void {
         }
       : runs
   }))
+  void commitRunsWithoutViewer(filePath)
 }
 
 function pump(filePath: string): void {
@@ -169,6 +171,7 @@ export async function runCells(
 
 export function restartKernel(filePath: string): void {
   updateSession(filePath, stopRuns)
+  void commitRunsWithoutViewer(filePath)
   void start(filePath)
 }
 
@@ -273,13 +276,6 @@ export function cancelSetup(filePath: string): void {
   }))
 }
 
-export function markRunCommitted(filePath: string, key: string): void {
-  updateSession(filePath, ({ runs }) => {
-    const run = runs[key]
-    return run ? { runs: { ...runs, [key]: { ...run, outputs: [], committed: true } } } : {}
-  })
-}
-
 /** Forgets finished runs, e.g. after Clear All Outputs; the executing run keeps streaming. */
 export function forgetFinishedRuns(filePath: string): void {
   updateSession(filePath, ({ runs }) => ({
@@ -298,6 +294,7 @@ function handleFrame({ filePath, frame }: KernelFrameEvent): void {
       ...stopRuns(current, [noticeOutput(died + fenced(frame.detail))]),
       status: 'dead'
     }))
+    void commitRunsWithoutViewer(filePath)
     return
   }
   const key = runningCellKey(session)
@@ -314,6 +311,7 @@ function handleFrame({ filePath, frame }: KernelFrameEvent): void {
         [key]: { ...runs[key], executionCount: frame.execution_count, finishedAt: Date.now() }
       }
     }))
+    void commitRunsWithoutViewer(filePath)
     pump(filePath)
     return
   }

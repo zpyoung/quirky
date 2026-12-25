@@ -175,8 +175,11 @@ export class PluginRecoveryHost {
       getAllWorktreeMeta: () => ({}),
       getWorkspaceSession: () => ({ tabsByWorktree: {} })
     } as never
-    // SAFETY: agent calls use the counted runtime, and no test creates or removes a worktree.
-    const runtime = { showTerminalWorkspaceLaunchScope: async () => ({}) } as never
+    // SAFETY: agent calls use the counted runtime. This host serves no repos, so none gets a worktree.
+    const runtime = {
+      showTerminalWorkspaceLaunchScope: async () => ({}),
+      listRepos: () => []
+    } as never
     const approvals = new PluginOwnerApprovalBroker()
     const held = new AvatarHeldItemsFile(() => this.profile)
     const hold = new AvatarHold({

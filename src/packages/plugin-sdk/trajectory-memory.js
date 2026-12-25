@@ -1,4 +1,4 @@
-import { canonicalJson } from './trajectory-canonical-json.js'
+import { canonicalJson } from './canonical-json.js'
 import {
   readTrajectoryEvent,
   TRAJECTORY_BATCH_LIMIT,
@@ -9,7 +9,12 @@ const copy = (value) => JSON.parse(JSON.stringify(value))
 const receipt = (status, id, reason = null) => ({ status, id, reason })
 
 /** When, where and how an event was seen can differ between deliveries of one fact. */
-function factOf({ source: _source, observedAt: _observedAt, provenance: _provenance, ...fact }) {
+export function trajectoryFact({
+  source: _source,
+  observedAt: _observedAt,
+  provenance: _provenance,
+  ...fact
+}) {
   return canonicalJson(fact)
 }
 
@@ -118,7 +123,7 @@ export function createMemoryTrajectory({ maxEvents = 10_000, epoch = newEpoch() 
     if (event.revision < current.event.revision) {
       return receipt('superseded', event.id)
     }
-    if (factOf(event) === factOf(current.event)) {
+    if (trajectoryFact(event) === trajectoryFact(current.event)) {
       return receipt('duplicate', event.id)
     }
     counts.conflicts += 1

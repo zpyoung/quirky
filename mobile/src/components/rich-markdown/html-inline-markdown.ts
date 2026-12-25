@@ -1,5 +1,5 @@
 import { codeFenceFor } from './markdown-code-fence'
-import { BARE_URL_LINK_ATTRIBUTE } from './markdown-inline-render'
+import { BARE_URL_LINK_ATTRIBUTE, SOFT_BREAK_ATTRIBUTE } from './markdown-inline-render'
 
 function renderedText(node: Node): string {
   if (node.nodeType === Node.COMMENT_NODE) {
@@ -38,9 +38,14 @@ function codeMarkdown(code: string): string {
   return `${delimiter}${padding}${code}${padding}${delimiter}`
 }
 
+// A list item keeps newlines as wrapped lines, so none may come from an attribute.
+function attributeText(node: Element, name: string): string {
+  return (node.getAttribute(name) ?? '').replace(/\r\n?|\n/g, ' ')
+}
+
 function titleMarkdown(node: Element): string {
   const title = node.getAttribute('title')
-  return title === null || /[")\n\\]/.test(title) ? '' : ` "${title}"`
+  return title === null || /[")\r\n\\]/.test(title) ? '' : ` "${title}"`
 }
 
 function isInlineCode(node: Node): boolean {
@@ -54,12 +59,19 @@ function isInlineCode(node: Node): boolean {
 
 /**
  * How breaks inside the serialized run are spelled: `newline` for multi-line blocks, `cell` for table
- * cells and `item` for list items, which must stay on one source line. Items also turn sibling P/DIV
- * blocks (native Enter) into breaks.
+ * cells and `item` for list items, whose only newlines are the wrapped lines they were read with. Items
+ * also turn sibling P/DIV blocks (native Enter) into breaks.
  */
 export type InlineLineBreaks = 'newline' | 'cell' | 'item'
 
 export const LINE_BREAK_TAG = '<br />'
+
+// A soft break stays the newline it was read from; cells have no such spelling.
+function lineBreakMarkdown(node: Element, breaks: InlineLineBreaks): string {
+  return breaks === 'newline' || (breaks === 'item' && node.hasAttribute(SOFT_BREAK_ATTRIBUTE))
+    ? '\n'
+    : LINE_BREAK_TAG
+}
 
 // Cells and items reopen `<br>` tokens as breaks, so escape only that opener in typed text; raw newlines render as spaces.
 function singleLineText(text: string): string {
@@ -94,12 +106,12 @@ function markMarkdown(delimiter: string, inner: string, breaks: InlineLineBreaks
   }
   // Edge breaks go outside the delimiters: CommonMark readers leave `**a<br />**` unclosed.
   let start = 0
-  while (inner.startsWith(LINE_BREAK_TAG, start)) {
-    start += LINE_BREAK_TAG.length
+  while (inner[start] === '\n' || inner.startsWith(LINE_BREAK_TAG, start)) {
+    start += inner[start] === '\n' ? 1 : LINE_BREAK_TAG.length
   }
   let end = inner.length
-  while (end > start && inner.endsWith(LINE_BREAK_TAG, end)) {
-    end -= LINE_BREAK_TAG.length
+  while (end > start && (inner[end - 1] === '\n' || inner.endsWith(LINE_BREAK_TAG, end))) {
+    end -= inner[end - 1] === '\n' ? 1 : LINE_BREAK_TAG.length
   }
   const body = inner.slice(start, end)
   return body ? `${inner.slice(0, start)}${delimiter}${body}${delimiter}${inner.slice(end)}` : inner
@@ -139,7 +151,11 @@ function lastRenderedLeaf(node: Node): Node | null {
 function endsWithLineBreak(node: Node): boolean {
   const leaf =
     node instanceof Element && node.tagName.toLowerCase() === 'br' ? node : lastRenderedLeaf(node)
-  return leaf instanceof Element && leaf.tagName.toLowerCase() === 'br'
+  return (
+    leaf instanceof Element &&
+    leaf.tagName.toLowerCase() === 'br' &&
+    !leaf.hasAttribute(SOFT_BREAK_ATTRIBUTE)
+  )
 }
 
 // Serialize task label as empty: checkbox chrome is replaced by list writer’s Markdown marker.
@@ -158,7 +174,7 @@ export function inlineMarkdown(
   }
   const tag = node.tagName.toLowerCase()
   if (tag === 'br') {
-    return breaks === 'newline' ? '\n' : LINE_BREAK_TAG
+    return lineBreakMarkdown(node, breaks)
   }
   if (tag === 'strong' || tag === 'b') {
     return markMarkdown('**', inlineChildren(node, breaks), breaks)
@@ -180,11 +196,10 @@ export function inlineMarkdown(
       node.getAttribute(BARE_URL_LINK_ATTRIBUTE) === href &&
       node.childElementCount === 0 &&
       /^https?:\/\/[^\s<]+$/.test(label)
-    return isBareUrl ? label : `[${label}](${href}${titleMarkdown(node)})`
+    return isBareUrl ? label : `[${label}](${attributeText(node, 'href')}${titleMarkdown(node)})`
   }
   if (tag === 'img') {
-    const path = node.getAttribute('src')
-    return `![${node.getAttribute('alt') ?? ''}](${path ?? ''}${titleMarkdown(node)})`
+    return `![${attributeText(node, 'alt')}](${attributeText(node, 'src')}${titleMarkdown(node)})`
   }
   if (tag === 'label') {
     return ''
