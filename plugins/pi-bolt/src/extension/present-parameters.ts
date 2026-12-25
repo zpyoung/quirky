@@ -101,7 +101,7 @@ const content = {
  *  schema for them all would double the tool, and Quirky names each field that is wrong. */
 export const TEMPLATE_FIELDS = {
   'decision.v1': {
-    items: 'id, label, gains[], costs[], unknown',
+    items: 'id, label (short), gains[], costs[], unknown',
     data: 'question, recommended (an item id), reason'
   },
   'review.v1': {

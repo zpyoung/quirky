@@ -15,6 +15,27 @@ import {
 } from './template-fields'
 
 const TRADE_OFFS = ['For', 'Against', 'Unknown']
+const RECOMMENDED = ' (recommended)'
+/** What the label of a matrix row can hold. */
+const ROW_LABEL_LENGTH = 120
+
+type Option = { id: string; label: string }
+
+const optionName = ({ id, label }: Option): string => `${id} · ${label}`
+
+/** Any option may be the recommended one, so each has to leave room for saying so. */
+function checkNames(options: readonly Option[], context: z.core.$RefinementCtx): void {
+  options.forEach((option, at) => {
+    const over = optionName(option).length + RECOMMENDED.length - ROW_LABEL_LENGTH
+    if (over > 0) {
+      context.addIssue({
+        code: 'custom',
+        path: [at, 'label'],
+        message: `must be at most ${option.label.length - over} characters with this id`
+      })
+    }
+  })
+}
 
 const schema = z
   .strictObject({
@@ -31,7 +52,8 @@ const schema = z
       )
       .min(2)
       .max(6)
-      .superRefine(eachIdOnce),
+      .superRefine(eachIdOnce)
+      .superRefine(checkNames),
     recommended: itemId.optional(),
     reason: line.optional(),
     ...evidenceFields
@@ -54,7 +76,7 @@ export const decisionV1 = codingTemplate(
     const more = leftOut(items.length + omitted, items.length, 'option', 'by the agent')
     const options = items.map(({ id, label, gains, costs, unknown }) => ({
       id,
-      name: `${id} · ${label}`,
+      name: optionName({ id, label }),
       cells: [joined(gains), joined(costs), unknown ?? NOT_STATED]
     }))
     const chosen = options.find(({ id }) => id === recommended)
@@ -80,7 +102,7 @@ export const decisionV1 = codingTemplate(
           props: {
             columns: TRADE_OFFS,
             rows: options.map(({ name, cells, id }) => ({
-              label: id === recommended ? `${name} (recommended)` : name,
+              label: id === recommended ? `${name}${RECOMMENDED}` : name,
               cells,
               ...(id === recommended ? { highlight: TRADE_OFFS } : {})
             }))
