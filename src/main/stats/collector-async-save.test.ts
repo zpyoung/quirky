@@ -3,6 +3,7 @@ import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { StatsCollector } from './collector'
 
 // Why: the debounced stats save must be async (off the main thread), while flush()
 // stays synchronous for callers that cannot await. These tests pin both behaviors,
@@ -57,8 +58,17 @@ vi.mock('node:fs/promises', async () => {
   return { ...actual, writeFile, rename }
 })
 
-async function importCollector() {
-  return import('./collector')
+// Why: a write only parks after real mkdir and readdir calls, which outlast waitFor's 1s default on a busy disk.
+const SLOW_DISK = { timeout: 20_000 }
+
+const collectors: StatsCollector[] = []
+
+async function createCollector(): Promise<StatsCollector> {
+  const { StatsCollector, initStatsPath } = await import('./collector')
+  initStatsPath(userDataDir)
+  const collector = new StatsCollector()
+  collectors.push(collector)
+  return collector
 }
 
 describe('StatsCollector async debounced save', () => {
@@ -75,23 +85,26 @@ describe('StatsCollector async debounced save', () => {
     vi.resetModules()
   })
 
-  afterEach(() => {
+  afterEach(async () => {
+    // Why: a write or debounce timer outliving its test would count against the next test's gate.
+    gate.blocked = false
+    gate.blockRename = false
+    gate.waiters.splice(0).forEach((resolve) => resolve())
+    gate.renameWaiters.splice(0).forEach((resolve) => resolve())
+    await Promise.all(collectors.splice(0).map((collector) => collector.flushAsync()))
     rmSync(userDataDir, { recursive: true, force: true })
     vi.useRealTimers()
   })
 
   it('writes valid JSON via the async fs/promises path on the debounced timer, no stray temp files', async () => {
     vi.useFakeTimers()
-    const { StatsCollector, initStatsPath } = await importCollector()
-    initStatsPath(userDataDir)
-    const collector = new StatsCollector()
+    const collector = await createCollector()
 
     collector.onAgentStart('pty-1', Date.now(), 'repo-1', 'wt-1')
 
     await vi.advanceTimersByTimeAsync(5_000)
-    await vi.waitFor(() => {
-      expect(readdirSync(userDataDir)).toContain('quirky-stats.json')
-    })
+    await collector['snapshotWriter'].waitForPendingWrite()
+    expect(readdirSync(userDataDir)).toContain('quirky-stats.json')
 
     // Proves the debounced path went through async fs/promises writeFile (a
     // revert to writeFileSync would leave this at 0).
@@ -106,14 +119,12 @@ describe('StatsCollector async debounced save', () => {
 
   it('coalesces timer saves while one write is stalled', async () => {
     vi.useFakeTimers()
-    const { StatsCollector, initStatsPath } = await importCollector()
-    initStatsPath(userDataDir)
-    const collector = new StatsCollector()
+    const collector = await createCollector()
 
     gate.blocked = true
     collector.onAgentStart('pty-1', 1_000)
     await vi.advanceTimersByTimeAsync(5_000)
-    await vi.waitFor(() => expect(gate.writeFileCalls).toBe(1))
+    await vi.waitFor(() => expect(gate.writeFileCalls).toBe(1), SLOW_DISK)
 
     for (let index = 2; index <= 5; index += 1) {
       collector.onAgentStart(`pty-${index}`, index * 1_000)
@@ -123,24 +134,20 @@ describe('StatsCollector async debounced save', () => {
 
     gate.blocked = false
     gate.waiters.splice(0).forEach((resolve) => resolve())
-    await vi.waitFor(() => expect(gate.writeFileCalls).toBe(2))
-    await (
-      collector as unknown as { snapshotWriter: { waitForPendingWrite(): Promise<void> } }
-    ).snapshotWriter.waitForPendingWrite()
+    await collector['snapshotWriter'].waitForPendingWrite()
 
+    expect(gate.writeFileCalls).toBe(2)
     expect(JSON.parse(readFileSync(statsPath(), 'utf-8')).aggregates.totalAgentsSpawned).toBe(5)
   })
 
   it('bounds retained events while a stalled write prevents serialization', async () => {
     vi.useFakeTimers()
-    const { StatsCollector, initStatsPath } = await importCollector()
-    initStatsPath(userDataDir)
-    const collector = new StatsCollector()
+    const collector = await createCollector()
 
     gate.blocked = true
     collector.record({ type: 'agent_start', at: 0 })
     await vi.advanceTimersByTimeAsync(5_000)
-    await vi.waitFor(() => expect(gate.writeFileCalls).toBe(1))
+    await vi.waitFor(() => expect(gate.writeFileCalls).toBe(1), SLOW_DISK)
 
     const expectedEvents = Array.from({ length: 10_000 }, (_, index) => ({
       type: 'agent_start',
@@ -172,16 +179,14 @@ describe('StatsCollector async debounced save', () => {
   })
 
   it('retries a queued final snapshot after the active write fails', async () => {
-    const { StatsCollector, initStatsPath } = await importCollector()
-    initStatsPath(userDataDir)
-    const collector = new StatsCollector()
+    const collector = await createCollector()
     const internals = collector as unknown as { enqueueWrite(): Promise<void> }
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
 
     collector.onAgentStart('pty-final', 1_000)
     gate.blocked = true
     void internals.enqueueWrite()
-    await vi.waitFor(() => expect(gate.writeFileCalls).toBe(1))
+    await vi.waitFor(() => expect(gate.writeFileCalls).toBe(1), SLOW_DISK)
     const finalWrite = collector.flushAsync()
 
     gate.failNextWrite = true
@@ -195,9 +200,7 @@ describe('StatsCollector async debounced save', () => {
   })
 
   it('does not treat a genuine rename ENOENT as a committed snapshot', async () => {
-    const { StatsCollector, initStatsPath } = await importCollector()
-    initStatsPath(userDataDir)
-    const collector = new StatsCollector()
+    const collector = await createCollector()
     const internals = collector as unknown as { enqueueWrite(): Promise<void> }
     collector.onAgentStart('pty-enoent', 1_000)
 
@@ -209,9 +212,7 @@ describe('StatsCollector async debounced save', () => {
   })
 
   it('flush() writes synchronously (no timer, immediately on disk)', async () => {
-    const { StatsCollector, initStatsPath } = await importCollector()
-    initStatsPath(userDataDir)
-    const collector = new StatsCollector()
+    const collector = await createCollector()
 
     collector.onAgentStart('pty-2', Date.now())
     collector.flush()
@@ -222,9 +223,7 @@ describe('StatsCollector async debounced save', () => {
   })
 
   it('an in-flight async write is vetoed by a shutdown flush (no data-loss clobber)', async () => {
-    const { StatsCollector, initStatsPath } = await importCollector()
-    initStatsPath(userDataDir)
-    const collector = new StatsCollector()
+    const collector = await createCollector()
     // White-box: drive the two writers directly so the race is deterministic
     const internals = collector as unknown as { enqueueWrite: () => Promise<void> }
 
@@ -236,7 +235,7 @@ describe('StatsCollector async debounced save', () => {
     // microtask turns before writeFile is reached is an implementation detail.
     gate.blocked = true
     const inflight = internals.enqueueWrite()
-    await vi.waitFor(() => expect(gate.writeFileCalls).toBeGreaterThan(0))
+    await vi.waitFor(() => expect(gate.writeFileCalls).toBeGreaterThan(0), SLOW_DISK)
 
     // App quits: close out both agents and flush the COMPLETE state synchronously
     // (newer generation) while the async write is still parked.
@@ -259,9 +258,7 @@ describe('StatsCollector async debounced save', () => {
     // The generation guard alone stopped covering this once the swap became async: a writer
     // parked on `await rename` has already cleared the guard, so only removing the temp file
     // it would rename keeps the flush's fuller state from being overwritten.
-    const { StatsCollector, initStatsPath } = await importCollector()
-    initStatsPath(userDataDir)
-    const collector = new StatsCollector()
+    const collector = await createCollector()
     const internals = collector as unknown as { enqueueWrite: () => Promise<void> }
 
     collector.onAgentStart('pty-a', 1_000)
@@ -269,7 +266,7 @@ describe('StatsCollector async debounced save', () => {
 
     gate.blockRename = true
     const inflight = internals.enqueueWrite()
-    await vi.waitFor(() => expect(gate.renameCalls).toBeGreaterThan(0))
+    await vi.waitFor(() => expect(gate.renameCalls).toBeGreaterThan(0), SLOW_DISK)
 
     collector.onAgentStop('pty-a', 5_000)
     collector.onAgentStop('pty-b', 5_000)
