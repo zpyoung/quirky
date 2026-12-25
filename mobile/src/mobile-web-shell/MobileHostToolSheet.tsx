@@ -5,7 +5,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useHostClient } from '../transport/host-client-hooks'
-import type { MobileHostTool, MobileHostToolPanel } from './bridge/bridge-native-verbs'
+import type { MobileHostTool, MobileHostToolPanel } from './bridge/bridge-host-tool-verb'
 import { MobileHostToolModal } from './MobileHostToolModal'
 import { MobilePluginPanels } from './MobilePluginPanels'
 

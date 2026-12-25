@@ -26,7 +26,7 @@ import { mobilePluginPanelTheme } from '../session/mobile-native-chat-visual-the
 import { colors, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
-import type { MobileHostToolPanel } from './bridge/bridge-native-verbs'
+import type { MobileHostToolPanel } from './bridge/bridge-host-tool-verb'
 import { MobileHostToolModal } from './MobileHostToolModal'
 import { useHostClient } from '../transport/host-client-hooks'
 import type { RpcClient } from '../transport/rpc-client'

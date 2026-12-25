@@ -32,14 +32,16 @@ import {
   clipboardReadResultSchema,
   clipboardWriteResultSchema,
   pdfViewResultSchema,
-  hostToolOpenResultSchema,
-  type MobileHostTool,
-  type MobileHostToolPanel,
   type BridgeFileHandoffParams,
   type BridgeClipboardMime,
   type BridgeNativeVerb,
   type BridgePdfOpenParams
 } from './bridge-native-verbs'
+import {
+  hostToolOpenResultSchema,
+  type MobileHostTool,
+  type MobileHostToolPanel
+} from './bridge-host-tool-verb'
 
 /**
  * The page's side of the shell-answered verbs, typed from the same table the host serves.

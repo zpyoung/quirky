@@ -10,7 +10,7 @@ import {
   PLUGIN_PANEL_CSP
 } from '../../../src/shared/plugins/plugin-panel-shell'
 import { containRuntimePluginPanelHtml } from '../../../src/shared/plugins/runtime-plugin-panels'
-import type { MobileHostToolPanel } from './bridge/bridge-native-verbs'
+import type { MobileHostToolPanel } from './bridge/bridge-host-tool-verb'
 import { inlineScriptLiteral } from '../components/inline-script-json'
 
 export const MOBILE_PLUGIN_PANEL_DELIVER = '__quirkyPluginPanelDeliver'

@@ -39,12 +39,11 @@ import { nativeStackReturn } from './native-stack-return'
 import { usePageLocationOnFold } from './page-location-on-fold'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import {
-  hostToolOpenParamsSchema,
   linkOpenParamsSchema,
   storageReadParamsSchema,
-  type BridgeNativeVerb,
-  type MobileHostToolOpen
+  type BridgeNativeVerb
 } from './bridge/bridge-native-verbs'
+import { hostToolOpenParamsSchema, type MobileHostToolOpen } from './bridge/bridge-host-tool-verb'
 import { BRIDGE_DEVICE_ROW_VERB, deviceRowParamsSchema } from './bridge/bridge-device-row'
 import { processDeviceStore } from '../device-store/device-store'
 import { useAppLeavesForeground } from './use-app-leaves-foreground'
