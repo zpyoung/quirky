@@ -85,6 +85,12 @@ export class LoopAgentHandover {
     return this.running !== null
   }
 
+  /** Whether someone uses the agent that works now, so a change would only wait for them. */
+  isOldAgentInUse(): boolean {
+    const old = this.deps.agentServices.agents.working(this.loopId)
+    return old !== null && this.terminals.isInUse(old)
+  }
+
   /** Resolves once no change runs any more; a stop waits for it. */
   async idle(): Promise<void> {
     await this.running?.catch(() => undefined)
@@ -120,7 +126,7 @@ export class LoopAgentHandover {
   /** Whether someone used the old agent, so what the change rests on can be out of date by now. */
   private async waitedForOldAgent({ signal, isClosing }: LoopAgentChangeControl): Promise<boolean> {
     const old = this.deps.agentServices.agents.working(this.loopId)
-    if (!old || !this.terminals.isInUse(old)) {
+    if (!old || !this.isOldAgentInUse()) {
       return false
     }
     const { onBlocked, onUnblocked } = this.driver.watch()

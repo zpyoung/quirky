@@ -9,6 +9,8 @@ import type {
   PauseReason
 } from '../../shared/fork-loops/loop-types'
 import { abortableSleep, errorMessage } from './loop-agent-session'
+import type { AgentHandoverOutcome } from './loop-agent-handover'
+import { directedStep, LoopBetweenIterations, type LoopStep } from './loop-between-iterations'
 import type { StoredLoop, LoopPatch } from './loop-database'
 import { readDecisionInput } from './loop-decision-input'
 import { LoopDriverPayment } from './loop-driver-payment'
@@ -55,6 +57,7 @@ export class LoopDriver {
   private reopening: Promise<void> | null = null
   private readonly objective: LoopObjectiveRunner
   private readonly payment: LoopDriverPayment
+  private readonly between: LoopBetweenIterations
 
   constructor(
     private readonly loopId: string,
@@ -75,6 +78,21 @@ export class LoopDriver {
       },
       this.now
     )
+    this.between = new LoopBetweenIterations(loopId, deps, {
+      now: this.now,
+      disposed: () => this.disposed,
+      isHalting: () => this.isHalting(),
+      reopening: () => this.reopening,
+      payment: this.payment,
+      objective: this.objective,
+      session: this.session,
+      accrue: () => this.accrue(),
+      showPhase: (phase) => void this.commit({}, phase),
+      startHold: () => this.startHold(),
+      endHold: () => this.endHold(),
+      enterNeedsYou: (reason) => this.enterNeedsYou(reason),
+      leaveNeedsYou: (phase) => this.leaveNeedsYou(phase)
+    })
   }
 
   current(): { n: number; startedAt: number; phase: IterationPhase } | null {
@@ -126,6 +144,7 @@ export class LoopDriver {
 
   requestPause(): void {
     this.userPaused = true
+    this.between.interrupt()
     this.poke()
   }
 
@@ -134,6 +153,7 @@ export class LoopDriver {
     if (mode === 'now') {
       this.abort.abort()
     }
+    this.between.interrupt()
     this.poke()
   }
 
@@ -144,17 +164,26 @@ export class LoopDriver {
       this.disposed = true
     }
     this.abort.abort()
+    this.between.interrupt()
     this.poke()
     await this.finished
+    await this.between.idle()
+  }
+
+  /** Drops an unfinished change of agent before a paused loop is stopped; nothing else settles it. */
+  async abandonChange(): Promise<void> {
+    if (this.between.hasOpenChange()) {
+      await this.between.abandonChange()
+    }
   }
 
   /**
    * Runs a launch that replaces the loop's pane while no iteration is running, then marks that
-   * pane as a fresh unused session. Returns false, without running `launch`, when an iteration or
-   * another reopen is in flight, because either would launch a second agent.
+   * pane as a fresh unused session. Returns false, without running `launch`, when an iteration,
+   * another reopen or a change of agent is in flight, because each would launch a second agent.
    */
   async reopenPane(launch: () => Promise<void>): Promise<boolean> {
-    if (this.iteration !== null || this.reopening !== null) {
+    if (this.iteration !== null || this.reopening !== null || this.between.isChangingAgent()) {
       return false
     }
     const pending = launch().then(() => {
@@ -192,16 +221,23 @@ export class LoopDriver {
   private async run(): Promise<void> {
     await Promise.resolve()
     this.payment.verifyLastAttempt()
+    if (this.between.hasOpenChange() && !(await this.handedOver(this.between.settle()))) {
+      return
+    }
     while (!this.disposed) {
       const action = this.row().config.adaptive
         ? await this.payment
             .readLateUsage()
             .then(() => this.objective.decide(() => this.decisionInput()))
-        : decideNext(this.decisionInput())
+        : this.deps.agents?.working(this.loopId)
+          ? await this.standardStepAfterPlan()
+          : decideNext(this.decisionInput())
       if (this.disposed) {
         return
       }
-      this.payment.decided(action)
+      if (action.kind !== 'change-worker') {
+        this.payment.decided(action)
+      }
       this.promptHold.sync(action)
       this.syncHold(action)
       switch (action.kind) {
@@ -242,12 +278,60 @@ export class LoopDriver {
             this.pause(action.reason, action.detail)
           }
           return
+        case 'change-worker':
+          if (!(await this.handedOver(this.between.changeAgent(action.request)))) {
+            return
+          }
+          break
+        // competing approaches add a `race` step here
+        default:
+          action satisfies never
       }
       const refused = this.payment.takeRefusal()
       if (refused) {
         return this.endRefused(refused)
       }
     }
+  }
+
+  /** Whether the loop may decide again after its agent was changed or a change was settled. */
+  private async handedOver(change: Promise<AgentHandoverOutcome>): Promise<boolean> {
+    const outcome = await change
+    if (outcome.kind === 'pause') {
+      if (this.stopRequested === null) {
+        this.pause(outcome.reason, outcome.detail)
+      } else {
+        await this.between
+          .abandonChange()
+          .catch((error) => console.warn('[loops] could not drop a change of agent:', error))
+        if (!this.disposed) {
+          this.conclude('stopped')
+        }
+      }
+    }
+    return outcome.kind === 'go-on'
+  }
+
+  /** A loop whose plan was removed brings the work back to its own agent, also without a goal. */
+  private async standardStepAfterPlan(): Promise<LoopStep> {
+    const action = decideNext(this.decisionInput())
+    const { agentServices } = this.deps
+    const loop = this.row()
+    const wasHalting = this.isHalting()
+    const stands = (): boolean =>
+      this.isHalting() === wasHalting && this.row().updatedAt === loop.updatedAt
+    const step =
+      agentServices &&
+      (await directedStep(
+        agentServices.director,
+        { loop, action, explanation: null, stands },
+        () => undefined
+      ))
+    return step === 'again' || !stands() ? this.standardStepAfterPlan() : (step ?? action)
+  }
+
+  private isHalting(): boolean {
+    return this.disposed || this.userPaused || this.stopRequested !== null
   }
 
   private decisionInput() {
@@ -287,7 +371,7 @@ export class LoopDriver {
     this.payment.waited()
   }
 
-  private syncHold(action: LoopAction): void {
+  private syncHold(action: LoopStep): void {
     const held = action.kind === 'wait' && action.reason === 'unverifiable'
     if (held && this.unverifiableSinceMs === null) {
       this.startHold()

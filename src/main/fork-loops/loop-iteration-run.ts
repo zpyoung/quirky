@@ -143,6 +143,7 @@ export async function runIteration(
   }
   const opened = await openIterationPane({
     ctx,
+    agents: deps.agents,
     pane: current,
     mustReplace,
     isStarting: session.starting,

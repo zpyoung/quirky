@@ -2,9 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { attemptActionKey } from '../../packages/plugin-sdk/attempt-history'
 import { toAttemptHistory } from '../../shared/fork-loops/loop-attempt'
 import { TWO_AGENTS } from './loop-agent-plan.test-support'
-import { createLoopAgentServices } from './loop-agent-services'
 import { changeBasisOf } from './loop-agent-standing'
-import { LoopAttemptStore } from './loop-attempt-store'
 import { adaptiveLoop, scriptTurns, TESTS_PASS } from './loop-budget.test-support'
 import { improve, tradingOff } from './loop-checkpoint.test-support'
 import { closeHarnessDatabases, createHarness, FAIL, PASS } from './loop-driver.test-support'
@@ -121,24 +119,17 @@ describe('what an adaptive loop files about its attempts', () => {
   it('does not hold what came before a step against the attempts after it', async () => {
     const h = createHarness({
       paid: true,
-      config: adaptiveLoop({ noProgress: true, agents: TWO_AGENTS, caps: { maxIterations: 6 } }),
+      // the plan takes no step of its own any more, but the one it took still counts
+      config: adaptiveLoop({
+        noProgress: true,
+        agents: { ...TWO_AGENTS, exploration: 'keep-going' },
+        caps: { maxIterations: 6 }
+      }),
+      actsOnPlans: {},
       tree: () => 'same',
       checks: Array(6).fill(FAIL)
     })
-    h.deps.agentServices = createLoopAgentServices({
-      database: h.database,
-      loops: h.store,
-      attempts: new LoopAttemptStore(h.database),
-      recorder: h.attempts,
-      ledger: h.ledger,
-      sources: {
-        detectInstalled: async () => [],
-        settings: () => ({}),
-        readUsageLimit: () => null,
-        acceptsOpenCodeModel: async () => false
-      }
-    })
-    h.deps.agentServices.agents.record(
+    h.deps.agents?.record(
       'loop-1',
       {
         ...changeBasisOf(h.row(), []),

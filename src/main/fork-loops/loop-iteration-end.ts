@@ -160,7 +160,7 @@ export async function endIteration(
     lastAssistantMessage:
       settlement.kind === 'settled' ? settlement.lastAssistantMessage : undefined
   })
-  const usageLimit = stopped ? null : tools.readUsageLimit(ctx.loop.agent)
+  const usageLimit = stopped ? null : tools.readUsageLimit(workingLoop(ctx.loop, deps.agents).agent)
   host.judgeNext(
     {
       n: ctx.n,

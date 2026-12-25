@@ -306,8 +306,18 @@ export class LoopIterationHandoff {
   private isUnused(last: StoredIteration | undefined): boolean {
     return (
       !this.session.used &&
-      (this.session.untouched || !last || this.paneRecord()?.state === 'launched')
+      (this.session.untouched ||
+        !last ||
+        this.paneRecord()?.state === 'launched' ||
+        this.isSessionNewSince(last))
     )
+  }
+
+  /** Only the stored sessions still show, after a restart, that a new agent got no prompt yet. */
+  private isSessionNewSince({ agentSession }: StoredIteration): boolean {
+    const working = this.deps.agents?.working(this.ctx.loop.id) ?? null
+    // work from before the agent plan was done in the session that the plan found
+    return working !== null && (agentSession ?? 1) !== working.seq
   }
 
   private inputNow(measured: string | null): string | null {

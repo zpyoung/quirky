@@ -23,8 +23,12 @@ import {
   type LoopAction
 } from '../../shared/fork-loops/loop-decision'
 import { LIMIT_RESET_GRACE_MS } from '../../shared/fork-loops/loop-decision-rules'
+import { hasFullStallWindow } from '../../shared/fork-loops/loop-stall-window'
 import type { IterationEvidence } from '../../shared/fork-loops/loop-types'
 import { structuralValuesEqual } from '../../shared/structural-value-equality'
+import { CRITIC_SIGNAL_ID } from '../../shared/fork-loops/loop-critic-hold'
+import { workingLoop } from './loop-agent-sessions'
+import { directedStep, type LoopStep } from './loop-between-iterations'
 import type { StoredIteration, StoredLoop } from './loop-database'
 import { measurementEnvironment } from './loop-measurement-environment'
 import {
@@ -70,6 +74,8 @@ export class LoopObjectiveRunner {
   /** Read once per round: a waiting loop decides every second, and only this runner adds any. */
   private recorded: LoopObservation[] | null = null
   private usageLimit: IterationEvidence['usageLimit'] = null
+  /** Advice to stop that an agent change is about to answer; the referee gives it only once. */
+  private adviceToStop: string | null = null
   private readonly recorder: LoopCheckpointRecorder | null
   private readonly referee: LoopReferee | null
 
@@ -93,8 +99,14 @@ export class LoopObjectiveRunner {
     this.attemptsSince = this.now()
     this.referee?.begin()
     this.lastAssistantMessage = undefined
-    this.usageLimit = null
+    this.agentReplaced()
     this.workspaceMayHaveChanged(this.recorder?.restoredAfter(reviewed) ? null : reviewed)
+  }
+
+  /** Another agent works now: the last limit was its predecessor's, and so was the advice. */
+  agentReplaced(): void {
+    this.usageLimit = null
+    this.adviceToStop = null
   }
 
   async iterationSending(ctx: IterationContext): Promise<void> {
@@ -110,12 +122,13 @@ export class LoopObjectiveRunner {
     end: IterationEnd & { lastAssistantMessage: string | undefined }
   ): Promise<void> {
     this.lastAssistantMessage = end.lastAssistantMessage
+    this.adviceToStop = null
     this.workspaceMayHaveChanged({ n: ctx.n, attempt: ctx.attempt })
     await this.recorder?.iterationEnded(ctx, end)
   }
 
   /** Decides, and files and publishes the explanation when it differs from the last one. */
-  async decide(readInput: () => DecideNextInput): Promise<LoopAction> {
+  async decide(readInput: () => DecideNextInput): Promise<LoopStep> {
     if (this.input === undefined) {
       this.input = await this.measureInput()
     }
@@ -127,6 +140,8 @@ export class LoopObjectiveRunner {
     if (!adaptive || !loop.objective) {
       return decideNext(base)
     }
+    const { agents, agentServices } = this.deps
+    const gate = agentServices?.standings.gate(loop, this.input)
     const input = {
       ...base,
       // a watch can act days after its last iteration, when the limit that one ended under is history
@@ -136,7 +151,8 @@ export class LoopObjectiveRunner {
         observations: this.observations(),
         currentInput: this.input,
         attemptsSince: this.attemptsSince,
-        reviewedHitsThrough: loop.reviewedHitsThrough
+        reviewedHitsThrough: loop.reviewedHitsThrough,
+        ...(gate ? { agents: gate } : {})
       }
     }
     const { action, explanation } = decideAdaptive(input, adaptive)
@@ -154,11 +170,26 @@ export class LoopObjectiveRunner {
     file(explanation)
     const recorder = base.loop.checkpoints ? this.recorder : null
     const referee = base.loop.referee ? this.referee : null
-    if ((!recorder && !referee) || action.kind === 'observe') {
+    // asked also when the plan is gone, because its last agent may still hold the work
+    const director = agents?.working(this.loopId) ? agentServices?.director : undefined
+    const claims = action.kind === 'observe' && action.claim !== undefined
+    if (action.kind === 'observe' ? !(claims && director) : !(recorder || referee || director)) {
       return action
     }
     const stands = (): boolean =>
       structuralValuesEqual(readInput().hold, base.hold) && this.row().updatedAt === loop.updatedAt
+    const direct = async (
+      decided: LoopAction,
+      explained: ObjectiveExplanation,
+      isCurrent: () => boolean
+    ): Promise<LoopStep | 'again' | null> =>
+      director
+        ? directedStep(
+            director,
+            { loop: this.row(), action: decided, explanation: explained, stands: isCurrent },
+            file
+          )
+        : null
     let checked: CheckpointDecision = (await recorder?.afterDecision({
       loop: this.row(),
       input,
@@ -168,15 +199,49 @@ export class LoopObjectiveRunner {
       workspaceInput: this.input,
       stands
     })) ?? { kind: 'proceed' }
+    // competing approaches are asked here: a stall that may be raced is raced before the plan's steps
+    if (director && checked.kind === 'proceed') {
+      const step = stands() ? await direct(action, explanation, stands) : 'again'
+      if (step) {
+        return step === 'again' ? this.decide(readInput) : step
+      }
+    }
     if (referee && checked.kind === 'proceed' && stands()) {
-      const advised = await referee.afterDecision({ loop, input, action, explanation, stands })
+      const { adviceToStop } = this
+      const advised =
+        adviceToStop !== null && action.kind === 'start-iteration'
+          ? { kind: 'escalate' as const, detail: adviceToStop }
+          : await referee.afterDecision({ loop, input, action, explanation, stands })
       if (advised.kind === 'wait') {
         return { kind: 'wait', until: advised.until, reason: 'pacing' }
       }
-      if (advised.kind === 'escalate') {
+      // a step of the plan answers the advice until it had its time to show something
+      if (advised.kind === 'escalate' && hasFullStallWindow(gate?.settledInWindow)) {
         const { detail } = advised
-        file({ ...explanation, outcome: 'best-effort', reason: 'no-progress', detail })
-        return { kind: 'pause', reason: 'no-progress', detail }
+        const reason = 'no-progress'
+        const stalled: ObjectiveExplanation = {
+          ...explanation,
+          outcome: 'best-effort',
+          reason,
+          detail
+        }
+        const { userPaused, stopRequested } = base.hold
+        const { updatedAt } = this.row()
+        // someone typing changes nothing about the advice, which the referee would not repeat
+        const step = await direct({ kind: 'pause', reason, detail }, stalled, () => {
+          const { hold } = readInput()
+          return (
+            hold.userPaused === userPaused &&
+            hold.stopRequested === stopRequested &&
+            this.row().updatedAt === updatedAt
+          )
+        })
+        this.adviceToStop = step !== 'again' && step?.kind === 'change-worker' ? detail : null
+        if (step) {
+          return step === 'again' ? this.decide(readInput) : step
+        }
+        file(stalled)
+        return { kind: 'pause', reason, detail }
       }
       if (advised.kind === 'backtrack' && this.recorder) {
         const { checkpoint, why } = advised
@@ -222,6 +287,25 @@ export class LoopObjectiveRunner {
     if (action.compare && before.id !== this.input) {
       // the metric says nothing about this state yet, so there is no tie for a comparison to break
       this.input = before.id
+      return
+    }
+    if (action.signals.includes(CRITIC_SIGNAL_ID)) {
+      const reviewed = await this.deps.agentServices?.critic.run({
+        loop,
+        scope,
+        reason: action.reason,
+        input: before.id,
+        targets,
+        signal,
+        readInput: async () => (await this.readInput(targets, before.id)).id
+      })
+      if (reviewed) {
+        this.recorded = null
+        this.input = reviewed.input
+        if (!reviewed.isFiled) {
+          this.workspaceMayHaveChanged(null)
+        }
+      }
       return
     }
     const observations = await observeSignals({
@@ -274,7 +358,8 @@ export class LoopObjectiveRunner {
 
   /** The same lines apart, with the workspace state the failures were measured on. */
   objectiveStatus(): ObjectiveStatus {
-    const { adaptive } = this.row().config
+    const loop = this.row()
+    const { adaptive } = loop.config
     const last = this.deps.store.listDecisions(this.loopId, 1).at(-1)
     if (!adaptive || !last) {
       return { goal: [], failures: [], restored: [], input: null }
@@ -282,7 +367,10 @@ export class LoopObjectiveRunner {
     const { explanation } = last
     const cited = this.observations().filter(({ seq }) => explanation.evidence.includes(seq))
     return {
-      goal: describeObjectiveGoal(adaptive, explanation, cited),
+      goal: [
+        ...describeObjectiveGoal(adaptive, explanation, cited),
+        ...(this.deps.agentServices?.standings.promptLines(loop) ?? [])
+      ],
       failures: describeObjectiveFailures(adaptive, explanation, cited),
       restored: this.recorder?.workerNote(this.lastAttempt(LOOP_EVIDENCE_SCOPE)) ?? [],
       input: this.input ?? null
@@ -291,7 +379,7 @@ export class LoopObjectiveRunner {
 
   /** The limit in force at `now`; one that has just reset holds until the grace a wait gives it ends. */
   private usageLimitAt(now: number, loop: StoredLoop): IterationEvidence['usageLimit'] {
-    const read = this.deps.tools.readUsageLimit(loop.agent)
+    const read = this.deps.tools.readUsageLimit(workingLoop(loop, this.deps.agents).agent)
     const resetAt = this.usageLimit?.resetsAt ?? null
     const inGrace =
       loop.config.resumeAtLimitReset &&
