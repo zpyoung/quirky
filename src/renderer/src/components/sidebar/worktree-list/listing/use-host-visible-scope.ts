@@ -6,7 +6,7 @@ import {
   getRepoExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host'
-import { useInheritedTagIndex } from '../../worktree-tags/inherited-tag-index'
+import { useInheritedTagIndex } from '../../worktree-tags/use-inherited-tag-index'
 import { selectVisibleFolderWorkspaces } from './visible-folder-workspaces'
 import type { SidebarWorktreeFilters } from './use-filters'
 import { useWorkspaceActivityFilter } from '../../fork-workspace-activity-window/use-workspace-activity-filter'

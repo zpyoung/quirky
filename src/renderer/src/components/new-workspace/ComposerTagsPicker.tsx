@@ -12,7 +12,7 @@ import {
 import { TagChip, type TagChipValue } from '@/components/sidebar/worktree-tags/TagChip'
 import { tagColorVar } from '@/components/sidebar/worktree-tags/tag-color-tokens'
 import type { TagParent } from '@/components/sidebar/worktree-tags/use-tag-targets'
-import { useInheritedTagIndex } from '@/components/sidebar/worktree-tags/inherited-tag-index'
+import { useInheritedTagIndex } from '@/components/sidebar/worktree-tags/use-inherited-tag-index'
 import { useTagChipValues } from '@/components/sidebar/worktree-tags/WorktreeCardTagChips'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'

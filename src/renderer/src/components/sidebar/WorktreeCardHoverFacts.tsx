@@ -11,7 +11,7 @@ import {
 } from './WorktreeCardDetailSection'
 import { DetailHeader } from './WorktreeCardMetadataControls'
 import { inheritedSourceLabel } from './worktree-tags/inherited-source-label'
-import { useInheritedTagIndex } from './worktree-tags/inherited-tag-index'
+import { useInheritedTagIndex } from './worktree-tags/use-inherited-tag-index'
 import { TagChip } from './worktree-tags/TagChip'
 import { useTagChipValues } from './worktree-tags/WorktreeCardTagChips'
 import { useWorktreeActivityStatus } from './use-worktree-activity-status'

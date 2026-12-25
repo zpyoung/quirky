@@ -23,7 +23,7 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import { useWorkspaceActivityFilter } from '../../fork-workspace-activity-window/use-workspace-activity-filter'
 import { useWorkspaceReviewFilter } from '../../fork-workspace-review-filters/use-workspace-review-filter'
 import { computeViewSections } from '../../view-section-membership'
-import { useInheritedTagIndex } from '../../worktree-tags/inherited-tag-index'
+import { useInheritedTagIndex } from '../../worktree-tags/use-inherited-tag-index'
 import { useMergedTagCatalog, useTagCatalogLoaded } from '../../worktree-tags/tag-catalog-store'
 import { useSleepingSweepInputs } from './use-sleeping-sweep-inputs'
 

@@ -14,7 +14,7 @@ import {
 } from '../../../../../../shared/workspace-creator-visibility'
 import type { SortBy } from '../../../../../../shared/sidebar-list/smart-sort'
 import type { SidebarWorktreeFilters } from './use-filters'
-import { useInheritedTagIndex } from '../../worktree-tags/inherited-tag-index'
+import { useInheritedTagIndex } from '../../worktree-tags/use-inherited-tag-index'
 import { useReusedArrayIdentity } from './use-reused-array-identity'
 import { useSleepingSweepInputs } from './use-sleeping-sweep-inputs'
 
