@@ -14,6 +14,9 @@ export function openPipelinesPanel(invoke: Invoke): { navigate: Navigate; restor
     'stage-handoff-view',
     'stage-wait-view',
     'run-detail-view',
+    'run-recovery-locales',
+    'run-recovery-view',
+    'run-recovery-follow',
     'replay-content-view',
     'definition-changes-view',
     'pipelines'
@@ -25,14 +28,15 @@ export function openPipelinesPanel(invoke: Invoke): { navigate: Navigate; restor
   let navigate: Navigate = async () => {}
   let restore: Restore = () => {}
   document.body.innerHTML = read('pipelines.html')
-  new Function('invoke', 'onPanelSlot', 'registerView', source)(
+  new Function('invoke', 'onPanelSlot', 'registerView', 'onPanelShown', source)(
     invoke,
     (handler: Navigate) => {
       navigate = handler
     },
     (_version: number, _capture: () => unknown, handler: Restore) => {
       restore = handler
-    }
+    },
+    () => {}
   )
   return { navigate, restore }
 }

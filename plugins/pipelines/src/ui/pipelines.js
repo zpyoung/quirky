@@ -1,4 +1,4 @@
-import { invoke, onPanelSlot, registerView } from '@quirky/plugin-sdk/panel'
+import { invoke, onPanelShown, onPanelSlot, registerView } from '@quirky/plugin-sdk/panel'
 import {
   definitionProblem,
   followDefinition,
@@ -9,6 +9,7 @@ import {
 import { pickLocale } from './locales.js'
 import { renderReplayContent } from './replay-content-view.js'
 import { formatCost, renderRunStage } from './run-detail-view.js'
+import { followRunRecovery, isAccessLost } from './run-recovery-follow.js'
 import { renderStageHandoffs } from './stage-handoff-view.js'
 import { renderTestCommands } from './test-commands-view.js'
 
@@ -82,6 +83,22 @@ let runDetailVersion = 0
 let testCommandsVersion = 0
 let viewTouched = false
 let keptPipelineId = null
+
+const runRecovery = followRunRecovery({
+  el,
+  lang: navigator.language,
+  root: viewRoot,
+  invoke,
+  isOpen: () => state.tab === 'history',
+  isBusy: () => state.busy,
+  render,
+  reload: async (runId) => {
+    if (runId === state.selectedRunId) {
+      await loadRunDetail(runId)
+    }
+  },
+  onLost: closeRun
+})
 
 for (const event of ['click', 'input', 'change']) {
   viewRoot.addEventListener(event, () => {
@@ -297,17 +314,56 @@ async function changeDefinition(action, payload) {
 async function loadRunDetail(runId) {
   const version = ++runDetailVersion
   const projectKey = state.projectKey
+  const isCurrent = () =>
+    version === runDetailVersion && projectKey === state.projectKey && runId === state.selectedRunId
+  if (runId !== state.selectedRunId) {
+    state.historyError = ''
+  }
   state.selectedRunId = runId
-  state.historyError = ''
-  const detail = await invoke('panel.read', { projectKey, view: 'run-detail', runId })
-  if (
-    version !== runDetailVersion ||
-    projectKey !== state.projectKey ||
-    runId !== state.selectedRunId
-  ) {
+  let detail
+  try {
+    detail = await invoke('panel.read', { projectKey, view: 'run-detail', runId })
+  } catch (error) {
+    if (!isCurrent()) {
+      return
+    }
+    if (isAccessLost(error)) {
+      closeRun(runRecovery.noAccessText)
+      return
+    }
+    if (!state.selectedRunDetail) {
+      throw error
+    }
+    state.selectedRunId = state.selectedRunDetail.run.runId
+    runRecovery.markStale()
+    render()
+    return
+  }
+  if (!isCurrent()) {
     return
   }
   state.selectedRunDetail = detail
+  runRecovery.accept({
+    projectKey,
+    runId,
+    recovery: detail.recovery,
+    stageName: (stageId) =>
+      detail.stages.find((stage) => stage.stageId === stageId)?.name ?? stageId
+  })
+  runRecovery.keepFocus(render)
+}
+
+function clearRun() {
+  runRecovery.clear()
+  state.selectedRunId = null
+  state.selectedRunDetail = null
+  state.historyError = ''
+}
+
+function closeRun(reason) {
+  clearRun()
+  state.runs = []
+  state.historyError = reason
   render()
 }
 
@@ -730,23 +786,27 @@ function renderHistory() {
             type: 'button',
             className: 'list-item',
             'aria-current': run.runId === state.selectedRunId ? 'true' : 'false',
-            onClick: () => void loadRunDetail(run.runId),
+            onClick: () => {
+              state.historyError = ''
+              void loadRunDetail(run.runId)
+            },
             disabled: state.busy || undefined,
             text: `${run.pipelineName} · ${run.status} · ${formatCost(t, run.cost)}`
           })
         ))
   ])
 
+  const stopElsewhere = runRecovery.stopElsewhere()
   const detail = state.selectedRunDetail
     ? el('div', { className: 'card' }, [
         el('strong', {
           text: `${state.selectedRunDetail.run.pipelineName} (${state.selectedRunDetail.run.runId}) · ${formatCost(t, state.selectedRunDetail.run.cost)}`
         }),
-        state.selectedRunDetail.run.status === 'running'
+        state.selectedRunDetail.run.status === 'running' && !stopElsewhere
           ? el('button', {
               type: 'button',
               text: 'Stop pipeline',
-              disabled: state.busy || undefined,
+              disabled: state.busy || runRecovery.blocksControls() || undefined,
               onClick: async () => {
                 if (state.busy) {
                   return
@@ -759,7 +819,7 @@ function renderHistory() {
                   const stopped = await invoke('panel.action', {
                     projectKey: state.projectKey,
                     action: run.oneOff ? 'oneOff.stop' : 'run.stop',
-                    payload: { runId: run.runId }
+                    payload: { runId: run.runId, ...runRecovery.seenRevision() }
                   })
                   if (!stopped || stopped.status === 'refused') {
                     throw new Error(stopped?.reason || 'Pipeline could not be stopped.')
@@ -767,10 +827,16 @@ function renderHistory() {
                   await loadOverview()
                   await loadRunDetail(run.runId)
                 } catch (error) {
-                  state.historyError = actionError(
-                    error,
-                    'The pipeline could not be stopped. Refresh and try again.'
-                  )
+                  const isStale = String(error).includes('stale_run_revision')
+                  state.historyError = isStale
+                    ? runRecovery.changedText
+                    : actionError(
+                        error,
+                        'The pipeline could not be stopped. Refresh and try again.'
+                      )
+                  if (isStale) {
+                    await loadRunDetail(run.runId)
+                  }
                 } finally {
                   state.busy = false
                   render()
@@ -779,7 +845,9 @@ function renderHistory() {
               }
             })
           : null,
+        stopElsewhere ? el('p', { text: stopElsewhere }) : null,
         state.historyError ? el('p', { role: 'alert', text: state.historyError }) : null,
+        runRecovery.render(state.selectedRunDetail.run.status),
         launchNotice(state.selectedRunDetail.launch),
         ...state.selectedRunDetail.stages.map((stage) =>
           renderRunStage(
@@ -790,6 +858,7 @@ function renderHistory() {
         )
       ])
     : el('div', { className: 'card' }, [
+        state.historyError ? el('p', { role: 'alert', text: state.historyError }) : null,
         el('p', { text: 'Select a run to inspect stages and costs.' })
       ])
 
@@ -872,15 +941,13 @@ scopeSelect.addEventListener('change', () => {
   keptPipelineId = state.selectedId
   state.selectedId = null
   clearDefinitionView()
-  state.selectedRunId = null
-  state.selectedRunDetail = null
+  clearRun()
   state.workspaceId = ''
   state.target = ''
   state.preflight = null
   state.testCommands = null
   state.operationId = null
   state.launchError = ''
-  state.historyError = ''
   state.replayContent = null
   state.replayDraft = null
   state.replayConfirming = false
@@ -891,7 +958,11 @@ scopeSelect.addEventListener('change', () => {
   render()
   void loadOverview()
 })
-refreshBtn.addEventListener('click', () => void loadOverview())
+refreshBtn.addEventListener('click', () => {
+  void loadOverview()
+  void runRecovery.follow()
+})
+onPanelShown(() => void runRecovery.follow())
 
 registerView(
   1,
@@ -953,12 +1024,10 @@ async function openPendingSlot() {
   keptPipelineId = null
   state.selectedId = slotId === 'record' ? resourceId || null : null
   clearDefinitionView()
-  state.selectedRunId = null
-  state.selectedRunDetail = null
+  clearRun()
   state.testCommands = null
   state.operationId = null
   state.launchError = ''
-  state.historyError = ''
   state.tab =
     slotId === 'workspace-pipeline-runs' || slotId === 'workspace-pipeline-badge'
       ? 'history'
