@@ -23,7 +23,6 @@ import {
   type LoopAction
 } from '../../shared/fork-loops/loop-decision'
 import { LIMIT_RESET_GRACE_MS } from '../../shared/fork-loops/loop-decision-rules'
-import { hasFullStallWindow } from '../../shared/fork-loops/loop-stall-window'
 import type { IterationEvidence } from '../../shared/fork-loops/loop-types'
 import { structuralValuesEqual } from '../../shared/structural-value-equality'
 import { CRITIC_SIGNAL_ID } from '../../shared/fork-loops/loop-critic-hold'
@@ -41,6 +40,7 @@ import { isLoopFile } from './loop-iteration-evidence'
 import { claimQueueItem } from './loop-queue-claim'
 import { readOutputs } from './loop-output-files'
 import { LoopReferee } from './loop-referee'
+import { LoopRefereeStep, type StepInstead } from './loop-referee-step'
 import { observeSignals } from './loop-signal-observer'
 import {
   parseWorkspaceInput,
@@ -74,10 +74,8 @@ export class LoopObjectiveRunner {
   /** Read once per round: a waiting loop decides every second, and only this runner adds any. */
   private recorded: LoopObservation[] | null = null
   private usageLimit: IterationEvidence['usageLimit'] = null
-  /** Advice to stop that nothing has answered yet; the referee gives it only once. */
-  private adviceToStop: { detail: string; configRevision: number } | null = null
   private readonly recorder: LoopCheckpointRecorder | null
-  private readonly referee: LoopReferee | null
+  private readonly referee: LoopRefereeStep | null
 
   constructor(
     private readonly loopId: string,
@@ -90,7 +88,9 @@ export class LoopObjectiveRunner {
     this.recorder = checkpoints
       ? new LoopCheckpointRecorder(loopId, { ...deps, checkpoints })
       : null
-    this.referee = referee ? new LoopReferee(loopId, { ...deps, referee }, now) : null
+    this.referee = referee
+      ? new LoopRefereeStep(new LoopReferee(loopId, { ...deps, referee }, now))
+      : null
   }
 
   /**
@@ -108,12 +108,12 @@ export class LoopObjectiveRunner {
   /** Another agent works now: the last limit was its predecessor's, and so was the advice. */
   agentReplaced(): void {
     this.usageLimit = null
-    this.adviceToStop = null
+    this.referee?.forget()
   }
 
   /** A race replaced the loop's files, so nothing measured or advised about the old ones holds. */
   filesReplaced(): void {
-    this.adviceToStop = null
+    this.referee?.forget()
     this.workspaceMayHaveChanged(null)
   }
 
@@ -130,7 +130,7 @@ export class LoopObjectiveRunner {
     end: IterationEnd & { lastAssistantMessage: string | undefined }
   ): Promise<void> {
     this.lastAssistantMessage = end.lastAssistantMessage
-    this.adviceToStop = null
+    this.referee?.forget()
     this.workspaceMayHaveChanged({ n: ctx.n, attempt: ctx.attempt })
     await this.recorder?.iterationEnded(ctx, end)
   }
@@ -202,11 +202,7 @@ export class LoopObjectiveRunner {
       this.row().updatedAt === loop.updatedAt &&
       !raceTurns?.pauseAfterTakingBack(loop.id)
     // a stall that may be raced is raced before the plan's steps
-    const instead = async (
-      due: LoopAction,
-      explained: ObjectiveExplanation,
-      isCurrent: () => boolean
-    ): Promise<LoopStep | 'again' | 'overtaken' | null> => {
+    const instead: StepInstead = async (due, explained, isCurrent) => {
       const raced =
         raceTurns &&
         (await racedStep(raceTurns, { loop: this.row(), input, action: due }, explained, file))
@@ -240,57 +236,30 @@ export class LoopObjectiveRunner {
       }
     }
     if (referee && checked.kind === 'proceed' && stands()) {
-      const { adviceToStop } = this
-      const advised =
-        adviceToStop?.configRevision === loop.revisions.config && action.kind === 'start-iteration'
-          ? { kind: 'escalate' as const, detail: adviceToStop.detail }
-          : await referee.afterDecision({
-              loop,
-              input,
-              action,
-              explanation,
-              stands,
-              halt: this.haltSignal()
-            })
-      if (advised.kind === 'wait') {
-        return { kind: 'wait', until: advised.until, reason: 'pacing' }
+      const step = await referee.afterDecision({
+        loop,
+        input,
+        action,
+        explanation,
+        stands,
+        halt: this.haltSignal(),
+        gate,
+        acts: { onPlan: director !== undefined, onRaces: raceTurns !== undefined },
+        instead,
+        file,
+        readHold: () => readInput().hold,
+        row: () => this.row()
+      })
+      if (step === 'again') {
+        return this.decide(readInput)
       }
-      // a step of the plan answers the advice until it had its time to show something
-      if (advised.kind === 'escalate' && hasFullStallWindow(gate?.settledInWindow)) {
-        const { detail } = advised
-        const reason = 'no-progress'
-        const stalled: ObjectiveExplanation = {
-          ...explanation,
-          outcome: 'best-effort',
-          reason,
-          detail
+      if (step?.kind === 'backtrack') {
+        if (this.recorder) {
+          const { checkpoint, why } = step
+          checked = await this.recorder.goBackOnAdvice(this.row(), checkpoint, why, stands)
         }
-        const { userPaused, stopRequested } = base.hold
-        const { updatedAt } = this.row()
-        // someone typing changes nothing about the advice, which the referee would not repeat
-        const step = await instead({ kind: 'pause', reason, detail }, stalled, () => {
-          const { hold } = readInput()
-          return (
-            hold.userPaused === userPaused &&
-            hold.stopRequested === stopRequested &&
-            this.row().updatedAt === updatedAt
-          )
-        })
-        const isDeciding = step === 'again' || step === 'overtaken'
-        // a step that is still to be taken may fail, and one that was overtaken answers nothing
-        const mayBeNeeded =
-          step === 'overtaken' ||
-          (!isDeciding && (step?.kind === 'change-worker' || step?.kind === 'race'))
-        this.adviceToStop = mayBeNeeded ? { detail, configRevision: loop.revisions.config } : null
-        if (step) {
-          return isDeciding ? this.decide(readInput) : step
-        }
-        file(stalled)
-        return { kind: 'pause', reason, detail }
-      }
-      if (advised.kind === 'backtrack' && this.recorder) {
-        const { checkpoint, why } = advised
-        checked = await this.recorder.goBackOnAdvice(this.row(), checkpoint, why, stands)
+      } else if (step) {
+        return step
       }
     }
     if (checked.kind === 'restored') {

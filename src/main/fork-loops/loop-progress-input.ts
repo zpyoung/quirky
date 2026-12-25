@@ -39,6 +39,7 @@ type Decided = {
   input: DecideNextInput & Required<Pick<DecideNextInput, 'adaptive'>>
   action: LoopAction
   explanation: ObjectiveExplanation
+  mayChangeCourse: boolean
 }
 
 const REFEREE_PROGRESS = {
@@ -185,9 +186,9 @@ export async function loopProgressInput(
     subject: `loop:${loop.id}`,
     objective: `objective:${loop.objective.revision}`,
     attempts,
-    // with approaches on record the rules name courses this loop can't take, so acting goes without
+    // with approaches on record the rules name courses, which a loop that acts must be able to take
     approaches:
-      loop.config.referee?.mode === 'advise' && recorder
+      (loop.config.referee?.mode === 'advise' || decided.mayChangeCourse) && recorder
         ? approachHistory(attempts, recorder.recent(loop.id))
         : null,
     interventions: refereeInterventions(earlier.map(({ record }) => record)),

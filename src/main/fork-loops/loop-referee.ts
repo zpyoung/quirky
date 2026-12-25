@@ -29,10 +29,22 @@ export type RefereeOutcome =
   | { kind: 'escalate'; detail: string }
   | { kind: 'backtrack'; checkpoint: number; why: string }
 
+/** Any of them only says that a change of course is due; the loop's settings say which. */
+const COURSES = ['pivot', 'rotate', 'explore'] as const satisfies RefereeAction[]
+
 const PROCEED: RefereeOutcome = { kind: 'proceed' }
 
+/** Whether the next handoff makes the fresh start itself; otherwise only a step of the plan can. */
+function handoffResets({ config }: StoredLoop): boolean {
+  return config.handoff?.policy === 'adaptive'
+}
+
 /** What this loop can really do. The rest is reported as unsupported, never approximated. */
-function supportedActions(loop: StoredLoop, deps: LoopDriverDeps): RefereeAction[] {
+function supportedActions(
+  loop: StoredLoop,
+  deps: LoopDriverDeps,
+  mayChangeCourse: boolean
+): RefereeAction[] {
   const { config } = loop
   // a change of agent has already given the work after this attempt to a new session, and paid for it
   const isReplaced = deps.agents
@@ -45,7 +57,8 @@ function supportedActions(loop: StoredLoop, deps: LoopDriverDeps): RefereeAction
     'continue',
     'wait',
     'escalate',
-    ...(config.handoff?.policy === 'adaptive' && !isReplaced ? (['reset'] as const) : []),
+    ...((handoffResets(loop) ? !isReplaced : mayChangeCourse) ? (['reset'] as const) : []),
+    ...(mayChangeCourse ? COURSES : []),
     ...(deps.checkpoints && config.checkpoints?.recovery === 'automatic'
       ? (['backtrack'] as const)
       : [])
@@ -85,8 +98,10 @@ export class LoopReferee {
     /** Whether the decision still stands: a stop, a pause or an edit may land while this asks. */
     stands(): boolean
     halt: AbortSignal
+    /** Whether advice to change course can lead to a step that a person allowed. */
+    mayChangeCourse: boolean
   }): Promise<RefereeOutcome> {
-    const { loop, input, action, stands } = args
+    const { loop, input, action, stands, mayChangeCourse } = args
     const { records, provider } = this.deps.referee
     const config = loop.config.referee
     const settled = input.history.findLast(({ endReason }) => endReason === 'settled')
@@ -146,7 +161,7 @@ export class LoopReferee {
         host: {
           now: this.now(),
           owned: true,
-          supported: supportedActions(loop, this.deps),
+          supported: supportedActions(loop, this.deps, mayChangeCourse),
           holds
         }
       })
@@ -155,7 +170,7 @@ export class LoopReferee {
       advised.effective?.action === 'reset' && this.deps.ledger?.resetsLeft(loop) === 0
     const record = resetRefused ? decide(['hard_cap']) : advised
     records.add(this.loopId, settled, record)
-    if (record.effective?.action === 'reset') {
+    if (record.effective?.action === 'reset' && handoffResets(loop)) {
       const { n, attempt } = settled
       this.deps.ledger?.recordFreshStart(this.loopId, { n, attempt }, describeAdvice(record))
     }
@@ -164,7 +179,7 @@ export class LoopReferee {
       // the rules only ask for help after a reset, which this loop can no longer make
       return { kind: 'escalate', detail: `${describeAdvice(record)}; no fresh starts are left` }
     }
-    return overtaken ? { kind: 'overtaken' } : outcomeOf(record, action)
+    return overtaken ? { kind: 'overtaken' } : outcomeOf(record, action, handoffResets(loop))
   }
 
   private pendingWait(latest: LoopRefereeAdvice | undefined, attempt: string): number | null {
@@ -174,7 +189,11 @@ export class LoopReferee {
   }
 }
 
-function outcomeOf(record: RefereeRecord, action: LoopAction): RefereeOutcome {
+function outcomeOf(
+  record: RefereeRecord,
+  action: LoopAction,
+  handoffTakesResets: boolean
+): RefereeOutcome {
   const { effective } = record
   if (!effective || action.kind !== 'start-iteration') {
     return PROCEED
@@ -182,7 +201,10 @@ function outcomeOf(record: RefereeRecord, action: LoopAction): RefereeOutcome {
   if (effective.action === 'wait' && effective.wake) {
     return { kind: 'wait', until: effective.wake.at }
   }
-  if (effective.action === 'escalate') {
+  const needsStep =
+    COURSES.some((course) => course === effective.action) ||
+    (effective.action === 'reset' && !handoffTakesResets)
+  if (effective.action === 'escalate' || needsStep) {
     return { kind: 'escalate', detail: describeAdvice(record) }
   }
   return effective.action === 'backtrack' && effective.checkpoint !== null
