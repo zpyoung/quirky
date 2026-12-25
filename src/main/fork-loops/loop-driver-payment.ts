@@ -151,6 +151,12 @@ export class LoopDriverPayment {
     this.isPaneUnused = true
   }
 
+  /** How long a new agent may take to get ready; undefined when no required limit applies. */
+  startupTimeMs(): number | undefined {
+    this.accrueIfPaying()
+    return this.spending?.timeBeforeInterruptMs() ?? undefined
+  }
+
   /** The lines a paid attempt's prompt adds to the objective's. */
   claimsRequest(): string[] {
     return this.spending?.isPaying() && this.deps.attempts ? [ATTEMPT_CLAIMS_REQUEST] : []
@@ -161,7 +167,10 @@ export class LoopDriverPayment {
     const { spending } = this
     return spending?.isPaying()
       ? {
-          dispatch: () => spending.dispatch(ctx.usageBefore, this.hasUnusedPane()),
+          dispatch: () => {
+            this.driver.accrue()
+            return spending.dispatch(ctx.usageBefore, this.hasUnusedPane())
+          },
           notSent: () => spending.notSent()
         }
       : undefined

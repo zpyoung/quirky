@@ -1,9 +1,9 @@
+import { DIGEST, TOKEN, hasExactKeys, matches } from './wire-values.js'
+
 export const OBJECTIVE_COMPARISON_VERSION = 1
 export const COMPARISON_CANDIDATE_LIMIT = 200
 export const COMPARISON_METRIC_LIMIT = 16
 
-const TOKEN = /^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/
-const DIGEST = /^[0-9a-f]{64}$/
 const CONSTRAINT_STATUSES = ['passed', 'failed', 'unknown']
 const COMPARISON_KEYS = [
   'version',
@@ -19,16 +19,13 @@ const METRIC_KEYS = ['id', 'unit', 'direction', 'tolerance', 'limit']
 const MEASUREMENT_KEYS = ['value', 'unit', 'uncertainty', 'samples', 'reason', 'evidence']
 const POLICY_KEYS = ['mode', 'order', 'chosenId', 'incumbentId']
 
-const isToken = (value) => typeof value === 'string' && TOKEN.test(value)
+const isToken = (value) => matches(value, TOKEN)
 const isTokenOrNull = (value) => value === null || isToken(value)
 const isFiniteOrNull = (value) => value === null || Number.isFinite(value)
 const isRecord = (value) => typeof value === 'object' && value !== null && !Array.isArray(value)
-const hasExactKeys = (value, keys) =>
-  isRecord(value) &&
-  Object.keys(value).length === keys.length &&
-  keys.every((key) => Object.hasOwn(value, key))
 const isUnique = (values) => new Set(values).size === values.length
 const ownValue = (record, key) => (Object.hasOwn(record, key) ? record[key] : undefined)
+const because = (code, subject = null) => ({ code, subject })
 
 function isBasis(basis, isValue) {
   return (
@@ -75,7 +72,7 @@ function isMeasurement(measurement) {
       (entry) =>
         hasExactKeys(entry, ['id', 'digest']) &&
         isToken(entry.id) &&
-        (entry.digest === null || (typeof entry.digest === 'string' && DIGEST.test(entry.digest)))
+        (entry.digest === null || matches(entry.digest, DIGEST))
     )
   )
 }
@@ -188,10 +185,10 @@ function basisReasons(comparison, candidate) {
   return [...keys].sort().flatMap((key) => {
     const actual = ownValue(candidate.basis, key) ?? null
     return actual === null
-      ? [`basis_unknown:${key}`]
+      ? [because('basis_unknown', key)]
       : actual === ownValue(comparison.basis, key)
         ? []
-        : [`basis_mismatch:${key}`]
+        : [because('basis_mismatch', key)]
   })
 }
 
@@ -202,7 +199,7 @@ function constraintReasons(comparison, candidate) {
   for (const id of new Set([...comparison.constraints, ...recorded.keys()])) {
     const status = recorded.get(id)?.status ?? 'unknown'
     if (status !== 'passed') {
-      ;(status === 'failed' ? failed : unknown).push(`constraint_${status}:${id}`)
+      ;(status === 'failed' ? failed : unknown).push(because(`constraint_${status}`, id))
     }
   }
   for (const metric of comparison.metrics) {
@@ -211,7 +208,7 @@ function constraintReasons(comparison, candidate) {
     }
     const status = limitStatus(metric, ownValue(candidate.metrics, metric.id))
     if (status !== 'passed') {
-      ;(status === 'failed' ? failed : unknown).push(`limit_${status}:${metric.id}`)
+      ;(status === 'failed' ? failed : unknown).push(because(`limit_${status}`, metric.id))
     }
   }
   return { failed, unknown }
@@ -221,9 +218,9 @@ function missingMetricReasons(comparison, candidate) {
   return comparison.metrics.flatMap(({ id, unit }) => {
     const measurement = ownValue(candidate.metrics, id)
     if (!measurement || measurement.value === null) {
-      return [`metric_unknown:${id}`]
+      return [because('metric_unknown', id)]
     }
-    return measurement.unit === unit ? [] : [`metric_unit_mismatch:${id}`]
+    return measurement.unit === unit ? [] : [because('metric_unit_mismatch', id)]
   })
 }
 
@@ -232,7 +229,7 @@ function standingBeforeDominance(comparison, candidate) {
     return {
       standing: 'withdrawn',
       selectable: false,
-      reasons: [`withdrawn:${candidate.withdrawn}`]
+      reasons: [because('withdrawn', candidate.withdrawn)]
     }
   }
   const basis = basisReasons(comparison, candidate)
@@ -312,7 +309,7 @@ export function compareCandidates(comparison, candidates) {
     return {
       id: isToken(candidate?.id) ? candidate.id : null,
       ...(invalid
-        ? { standing: 'unreadable', selectable: false, reasons: [invalid] }
+        ? { standing: 'unreadable', selectable: false, reasons: [because(invalid)] }
         : standingBeforeDominance(comparison, candidate)),
       dominatedBy: [],
       tiedWith: [],
@@ -350,10 +347,10 @@ export function compareCandidates(comparison, candidates) {
     // tolerances aren't transitive, so three or more metrics can dominate in a circle; keep that circle
     const isCircle = [...ancestors.get(row.id)].every((id) => ancestors.get(id).has(row.id))
     if (isCircle) {
-      row.reasons.push('tolerance_cycle')
+      row.reasons.push(because('tolerance_cycle'))
     } else {
       row.standing = 'dominated'
-      row.reasons.push(...row.dominatedBy.map(({ id }) => `dominated_by:${id}`))
+      row.reasons.push(...row.dominatedBy.map(({ id }) => because('dominated_by', id)))
     }
   }
   return { status: 'compared', reason: null, rows }

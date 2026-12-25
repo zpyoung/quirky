@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@quirky/plugin-sdk'
+import { isCoordinatorStarting } from './coordinator-launch'
 import { withdrawDecisionGenerations } from './workstream-decision-dispatch'
 import { sha256Hex, type WorkstreamsDb } from '../store/workstreams-db'
 import type {
@@ -43,6 +44,7 @@ export type CloseCommitOutcome =
         | 'preview_stale'
         | 'unsafe_removal'
         | 'active_lease'
+        | 'coordinator_starting'
         | 'cannot_remove_attached'
       reason: string
     }
@@ -265,6 +267,15 @@ export class WorkstreamClose {
         status: 'refused',
         code: 'active_lease',
         reason: `Active consumer lease ${activeLease.leaseId} (${activeLease.consumerPluginKey}) is still running.`
+      }
+    }
+
+    // its session isn't recorded yet, so close could not stop it.
+    if (isCoordinatorStarting(ws.id)) {
+      return {
+        status: 'refused',
+        code: 'coordinator_starting',
+        reason: 'The agent is still starting. Nothing was closed. Try again in a moment.'
       }
     }
 

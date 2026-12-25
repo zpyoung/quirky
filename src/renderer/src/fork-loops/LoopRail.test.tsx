@@ -95,7 +95,7 @@ function installApi(): { [K in keyof LoopsApi]: ReturnType<typeof vi.fn> } {
   const api = {
     create: vi.fn(),
     list: vi.fn(),
-    get: vi.fn(),
+    get: vi.fn(async () => makeLoop()),
     pause: vi.fn(async () => makeLoop({ state: 'paused' })),
     resume: vi.fn(async () => makeLoop()),
     stop: vi.fn(async () => makeLoop({ state: 'stopped' })),

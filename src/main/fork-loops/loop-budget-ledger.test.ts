@@ -179,6 +179,40 @@ describe('a required time limit', () => {
     expect(attempt?.time.activeMsUnknown).toBeUndefined()
   })
 
+  it('sends no prompt once a slow agent start has used the time up', async () => {
+    const h = paidHarness({ caps: { maxActiveMinutes: 3 }, budget })
+    Object.assign(h.runtime, {
+      waitForTerminal: async (_handle: string, { timeoutMs }: { timeoutMs: number }) => {
+        h.state.clock += timeoutMs
+        throw new Error('timeout')
+      }
+    })
+    h.driver.start({ paneJustLaunched: true })
+    await h.driver.whenIdle()
+
+    expect(h.prompts).toEqual([])
+    expect(h.runtime.closeTerminalTab).not.toHaveBeenCalled()
+    expect(h.row()).toMatchObject({ pauseReason: 'cap-time', pauseDetail: null })
+    const { activeMs, concurrency } = budgetOf(h)
+    expect(activeMs.spent).toBeGreaterThan(60_000)
+    expect(activeMs.spent).toBeLessThan(100_000)
+    expect(concurrency.used).toBe(0)
+  })
+
+  it('stops as asked when the turn also has to be ended at the limit', async () => {
+    const h = turnThatIgnoresInterrupt()
+    h.runtime.sendTerminalAgentPrompt.mockImplementationOnce(async (_handle, _prompt, options) => {
+      await options.beforeWrite?.('pty')
+      h.driver.requestStop('after-iteration')
+      return {}
+    })
+    await h.run()
+
+    expect(h.row()).toMatchObject({ state: 'stopped', pauseReason: null })
+    expect(h.notifications).toEqual([])
+    expect(budgetOf(h).concurrency.used).toBe(0)
+  })
+
   it('keeps holding a turn whose agent may still be running, and asks about it on resume', async () => {
     const h = turnThatIgnoresInterrupt()
     h.runtime.closeTerminalTab.mockRejectedValue(new Error('the host did not answer'))

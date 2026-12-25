@@ -298,10 +298,16 @@ function LoopRailPanel({
           loop={loop}
           target={host.target}
           busy={busy}
-          onSave={(patch, seen) =>
-            void run((api) =>
-              api.edit(loop.id, patch, ...withRevision(seen, 'config', capabilities))
-            )
+          onSave={(patchOver) =>
+            void run(async (api) => {
+              // another desktop may have edited the loop since this window last heard of it
+              const live = await api.get(loop.id)
+              return api.edit(
+                loop.id,
+                patchOver(live),
+                ...withRevision(live.revisions, 'config', capabilities)
+              )
+            })
           }
           onCancel={() => setMode(null)}
         />

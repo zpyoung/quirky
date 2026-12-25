@@ -142,3 +142,6 @@ ES2020.
 
 A change that moves Run History onto live subscriptions (FAB-146) must first show that it fixes the two
 missed rules: phone bytes at 100 runs and retained heap at 1,000.
+
+The experiment stays only for that check. Delete its folder and workflow once FAB-146 has shipped or been
+dropped.

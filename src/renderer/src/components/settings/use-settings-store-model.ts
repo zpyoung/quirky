@@ -52,7 +52,6 @@ export function useSettingsStoreModel() {
   const projectHostSetups = useAppStore((s) => s.projectHostSetups)
   const updateProject = useAppStore((s) => s.updateProject)
   const updateRepo = useAppStore((s) => s.updateRepo)
-  const removeProject = useAppStore((s) => s.removeProject)
   const settingsNavigationTarget = useAppStore((s) => s.settingsNavigationTarget)
   const clearSettingsTarget = useAppStore((s) => s.clearSettingsTarget)
   const settingsProjectHostSelection = useAppStore((s) => s.settingsProjectHostSelection)
@@ -87,8 +86,8 @@ export function useSettingsStoreModel() {
   // Why: removes the entry on every host, not just the selected one; an entry of a split project holds only its own part (clones keep their own entries).
   const removeProjectAllHosts = useCallback(
     (setups: readonly ProjectHostSetup[]): Promise<void> =>
-      removeSettingsProjectFromAllHosts(setups, removeProject),
-    [removeProject]
+      removeSettingsProjectFromAllHosts(setups, useAppStore.getState),
+    []
   )
 
   const [repoHooksMap, setRepoHooksMap] = useState<
