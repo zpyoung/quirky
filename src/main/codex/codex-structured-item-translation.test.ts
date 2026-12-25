@@ -584,12 +584,14 @@ describe('codex item bodies', () => {
         status: 'completed',
         changes: [
           { path: 'src/a.ts', diff: '@@ a @@' },
-          { path: 'src/b.ts', diff: '@@ b @@' }
+          { path: 'src/b.ts', diff: '@@ b @@' },
+          { path: 'src/empty.ts', diff: '' }
         ]
       })
     ).toMatchObject({
       kind: 'diff',
       path: '2 files',
+      paths: ['src/a.ts', 'src/b.ts', 'src/empty.ts'],
       patch: { head: '@@ a @@\n@@ b @@', truncated: false }
     })
   })
