@@ -69,6 +69,15 @@ export function listsTurnFiles({
   return files.length > 0 && !review?.unlisted
 }
 
+/** Whether any of the turn's changes were taken back, line by line or by Undo. */
+export function hasRevertedChanges({
+  reverted,
+  undo
+}: Pick<TurnChangesReview, 'reverted' | 'undo'>): boolean {
+  // `reverted` leaves out an undone file that something else changed too.
+  return reverted.length > 0 || undo?.files.some(({ state }) => state === 'undone') === true
+}
+
 export const TURN_REVERT_MAX_TARGETS = 200
 export const TURN_REVERT_MAX_HUNK_IDS = 500
 export const TURN_REVERT_MAX_PATH_LENGTH = 4096

@@ -1,5 +1,8 @@
 import type { BrowserTabFound } from '../../shared/browser-tab-create-request'
-import { MAX_CLOSED_TERMINAL_TAB_TOMBSTONES } from '../../shared/closed-terminal-tab-tombstones'
+import {
+  isTerminalWorkspaceEmptiedOnPurpose,
+  MAX_CLOSED_TERMINAL_TAB_TOMBSTONES
+} from '../../shared/closed-terminal-tab-tombstones'
 import type {
   WorkspaceTabState,
   WorkspaceTabsOpenResult,
@@ -248,9 +251,21 @@ function openedPage(found: BrowserTabFound | null): WorkspaceTabsOpenResult {
 
 /** The first tab of a workspace makes Quirky skip its default tabs, so a plugin never opens it. */
 function isNeverOpened({ layout }: LoadedWorkspaceLayout, worktreeId: string): boolean {
-  return (
-    !layout.workspaces[worktreeId]?.tabs.length &&
-    !layout.records.defaultTabsAppliedByWorkspace?.[worktreeId]
+  const { tabs = [], closedTerminalTabs = {} } = layout.workspaces[worktreeId] ?? {}
+  if (tabs.length > 0 || layout.records.defaultTabsAppliedByWorkspace?.[worktreeId]) {
+    return false
+  }
+  // Only a project that configures default tabs gets the mark, so a close is evidence too.
+  const closed = Object.entries(closedTerminalTabs).map(([tabId, record]) => [
+    tabId,
+    { ...record, worktreeId }
+  ])
+  return !isTerminalWorkspaceEmptiedOnPurpose(
+    {
+      tabsByWorktree: { [worktreeId]: tabs },
+      closedTerminalTabTombstonesByTabId: Object.fromEntries(closed)
+    },
+    worktreeId
   )
 }
 

@@ -4,8 +4,8 @@
   "publisher": "quirky",
   "id": "evaluations",
   "name": "Evaluations",
-  "version": "1.6.0",
-  "description": "Overview of pipeline runs and what became of the issues they worked on, reviewed evaluation cases with separate participant and evaluator material, comparisons of reviewers on them, experiments that compare whole setups and show their trade-offs, searches for a better setup, and changes proposed from problems that keep coming back.",
+  "version": "1.7.0",
+  "description": "Overview of pipeline runs and what became of the issues that runs and loops worked on, reviewed evaluation cases with separate participant and evaluator material, comparisons of reviewers on them, experiments that compare whole setups and show their trade-offs, searches for a better setup, and changes proposed from problems that keep coming back.",
   "engines": {
     "quirky": ">=__FIRST_V2_HOST__"
   },
@@ -13,6 +13,7 @@
   "requires": {
     "commands": 1,
     "projects": 1,
+    "loopHistory": 1,
     "profile": 1,
     "invocation": 1,
     "requests": 1,
@@ -32,6 +33,9 @@
   "capabilities": [
     {
       "kind": "projects:read"
+    },
+    {
+      "kind": "loopHistory:read"
     },
     {
       "kind": "profile:own"
@@ -146,6 +150,16 @@
         "internal": true
       },
       {
+        "id": "loops.read",
+        "title": "Read loops",
+        "internal": true
+      },
+      {
+        "id": "loops.act",
+        "title": "Read loops now or link one to an issue",
+        "internal": true
+      },
+      {
         "id": "experiments.read",
         "title": "Read experiments",
         "internal": true
@@ -244,6 +258,14 @@
       },
       {
         "id": "outcomes.act",
+        "access": "project"
+      },
+      {
+        "id": "loops.read",
+        "access": "project"
+      },
+      {
+        "id": "loops.act",
         "access": "project"
       },
       {

@@ -32,7 +32,7 @@ everyone for approval, and this one is for people who maintain pipelines. Leave 
 [`config/plugin-projects.json`](../../config/plugin-projects.json).
 
 1. Install the release folder, or link this folder with `quirky plugin link` while developing.
-2. In Settings → Plugins, approve Evaluations and choose its projects or folders. Version 1.6.0 also
+2. In Settings → Plugins, approve Evaluations and choose its projects or folders. Version 1.7.0 also
    asks to manage agent sessions and workspaces. It uses that only for
    [real reviewers](#real-reviewers) that you approve. Until you approve the new version, observation
    and outcomes are paused too.
@@ -122,10 +122,10 @@ GitHub or GitLab, corrective work, linked regressions, reverts Quirky hasn't see
 other trackers, deployment and production health, human minutes, and referee, reset or verification
 charges made outside a run. The panel lists these too. Evaluations never calls `gh` or a tracker.
 
-A merge counts from when Quirky first saw it, because the event has no time. The later checks run in
-the plugin's job. Each is saved before it asks, so one that a restart cut short is made again, and one
-that was due while Quirky was closed is made at the next start. After 6 attempts without an answer it
-is marked as given up.
+A merge counts from when Quirky first saw it, because the event has no time. GitLab merge requests
+have no such event, so only the later checks read them. Those checks run in the plugin's job. Each is
+saved before it asks, so one that a restart cut short is made again, and one that was due while Quirky
+was closed is made at the next start. After 6 attempts without an answer it is marked as given up.
 
 ### Linking work to issues
 
@@ -220,6 +220,42 @@ issue's status aren't findings. Record one as **Reopened** to judge it.
 
 These figures describe what happened. They don't show what would have happened without a check, and
 they change no pipeline, gate or run.
+
+## Loops
+
+**Outcomes › Show loops** lists the loops of a project, also those of a folder workspace. It needs a
+Quirky version that shares the history of its loops, and one new permission, **loopHistory:read**. An
+older Quirky refuses this release and keeps the one you have.
+
+A loop can end as **finished and checked**, but those are its own checks. They never count as a
+success. The outcome comes only from the issue that a person links to the loop, under the project's
+success rule. It is unknown without a link, when a run or another loop also worked on that issue, and
+when the issue was delivered or had failed before the loop started. An issue that only loops worked
+on has a page where a person records what became of it, but it isn't part of the project's report.
+
+Loops that run over SSH aren't listed, and neither are those of a repository in several projects.
+
+- **Reading.** The plugin's job lists the loops every 5 minutes and reads those that changed, an open
+  one at most every 5 minutes. A loop is deleted here only when a complete list no longer has it. Its
+  link to an issue stays, because the loop did work on that issue, and it has the link again if it
+  comes back. When the permission is taken back, the host doesn't answer or a record can't be read,
+  everything stays and the page says what is missing. A list too long for one pass goes on in the next.
+  **Read loops now** reads every loop that changed or couldn't be read, and goes on with such a list too.
+  When more than an hour passes between two complete lists, the page keeps showing when, because a loop
+  deleted in that time is missing.
+- **Comparing.** Only loops with the same kind of goal, agent, model, judge, task and risk are put
+  side by side, by the setup a person chose. Each setup needs 20 loops, 80% of them with a known
+  outcome. One is named only if its range lies above every other one's, with every unknown outcome
+  counted against it. That doesn't prove the setup is the reason, and the page recommends none. Some
+  settings aren't in the record, such as the size of a limit, how often progress advice is asked for
+  and whether a loop pauses without progress. Setups that differ only there count as one.
+- **Left out and counted.** Loops that aren't finished, whose setup changed while they ran, or whose
+  model, task or risk isn't known. If the setup of such a loop is known, it still counts there as an
+  unknown outcome, so leaving out failures can't make a setup look better. An unknown or partial
+  cost, or one that somebody typed in, isn't part of the typical cost.
+- **Not recorded anywhere.** The time people spent and how long a loop waited for a usage limit.
+
+A paired device sees only counts, and whether some history is missing.
 
 ## Datasets
 
@@ -527,6 +563,10 @@ case checks wait **in every project**, since an agent there could read them. The
 `plugin-data/quirky.evaluations/`, on the computer that runs the project. Deleting that also deletes
 them.
 
+Close a project's folders before you revoke its access. The panel can't reach them afterwards, and they
+still hold up the tests of every other project. To free those, approve the project again and close them,
+or delete the folders themselves from `attempts/` there.
+
 A finished attempt without a cost, time, environment or model isn't compared, and neither is one without a
 new session. Unknown never becomes zero or a pass. Tests that couldn't run aren't failures of
 a candidate either. An attempt over the plan's time or cost limit is.
@@ -740,8 +780,9 @@ private cases. A review that runs also has a folder with the code until it ends.
 
 Everything else is in `plugin-data/quirky.evaluations/evaluations.db` in the Quirky profile: run
 summaries, stage details (including redacted check diagnostics), event IDs and positions, and the
-[datasets](#datasets) and [comparisons](#comparing-reviewers) you add. With delivery outcomes on, it
-also holds issue IDs, pull request addresses, titles and branches, review verdicts, the names, commits
+[datasets](#datasets) and [comparisons](#comparing-reviewers) you add. It keeps the totals and
+settings of each loop, the issue linked to it and who linked it. With delivery outcomes on, it also
+holds issue IDs, pull request addresses, titles and branches, review verdicts, the names, commits
 and times of checks and findings, and what people recorded, with their names. The text of a finding is
 read from Pipelines when someone opens it and is not stored. The text of a pull request is searched for issue IDs and not kept. Run
 history holds no transcripts, briefs or credentials. A case made from a run holds that run's brief,
@@ -749,12 +790,33 @@ criteria and diff, as Pipelines redacted them. Nothing expires on its own, and r
 Pipelines deletes them.
 
 The key for private cases belongs to the installed plugin. If you install Evaluations from another
-source or lose the system's key store, private cases can't be read again. Keep their files.
+source, choose **Delete plugin data** in Settings or lose the system's key store, private cases can't
+be read. Keep their files. If you changed the source, going back to the earlier one reads them again.
+
+Once the key store answers that it has no key, **Datasets** says so and offers **Delete unreadable
+cases…** in the desktop app on the host. It can't be undone. One key seals the private cases of every
+project, so it deletes in all of them:
+
+- private case revisions, with their checks, history and exposures,
+- freezes that held one,
+- experiments that used one, with their results,
+- experiments, searches, improvements and trade-offs that were added or changed while any project had
+  one, with their recorded attempts and open folders, including work in a folder that wasn't taken,
+- proposals that wait for a search or an experiment deleted this way,
+- all analyses of a project where one of them can't be read, because looking for patterns makes new ones,
+- unfinished experiments of a project whose sealed withdrawals can't be read, because one may be about
+  them, and
+- comparisons that used one or were added while any project had one, with their reviews, decisions and
+  recordings.
+
+Public cases, run history and delivery outcomes stay. The next private case makes a new key. While the
+key store can't be read, such as when it is locked, nothing is offered or deleted. If it never opens
+again, **Delete plugin data** removes the key first.
 
 - **Pause observation** stops all requests for a project and keeps its data.
 - **Stop following outcomes** stops collecting them and keeps what is there.
-- **Delete stored runs** removes one project's runs, success rules, delivery outcomes and the patterns
-  found in them, including what people recorded, and leaves it paused. Datasets, comparisons,
+- **Delete stored runs** removes one project's runs, loops, success rules, delivery outcomes and the
+  patterns found in them, including what people recorded, and leaves it paused. Datasets, comparisons,
   experiments and proposed changes stay, with the IDs and results of the runs that a proposed change
   cites. Do this before you revoke a project's access, because the panel can't reach its data
   afterwards.
@@ -773,10 +835,15 @@ know which agent calls them. Pipelines must be a version that lets `quirky.evalu
 what folders closed without a result cost. It can't close the folders of a search either, and runs no
 hidden tests while one is open. Before you go back, take their results or close them.
 
-Version 1.6.0 adds no tables. It asks for approval again, to manage agent sessions and workspaces. An older
+Version 1.5.0 adds no tables. It asks for approval again, because it wants to read loops, and it needs a
+Quirky that shares their history. Version 1.4.0 opens the same database, but doesn't show loops, and
+**Delete stored runs** leaves them there. Before you go back, delete them with this version.
+
+Version 1.7.0 adds no tables. It asks for approval again, to manage agent sessions and workspaces. An older
 version can't show a comparison that used [real reviewers](#real-reviewers).
 
-Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines, which never calls it.
+Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines or loops, which never call it.
+What a loop did meanwhile is read once Evaluations is back.
 
 ## Extending it
 

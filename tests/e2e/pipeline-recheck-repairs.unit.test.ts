@@ -43,7 +43,10 @@ it('asks before another agent repairs the work when the stage has no handoff pol
   expect(f.starts[3]?.prompt).toContain('FAIL empty input')
 })
 
-it('reports what the repair took by what its agent had inherited', async () => {
+it.each([
+  ['reports what the repair took by what its agent had inherited', 1, 'reported'],
+  ['calls the cost partial when nobody knows which session gave a review', 2, 'partial']
+] as const)('%s', async (_name, count, quality) => {
   const policy: HandoffPolicy = 'evidence-only'
   const f = await brokenByReview({ handoff: { policy } })
   expect(f.pendingDecision).toBeUndefined()
@@ -56,6 +59,15 @@ it('reports what the repair took by what its agent had inherited', async () => {
   await f.handOver(3)
   await f.tick()
   expect(f.starts[4]).toMatchObject({ role: 'check' })
+  if (count === 2) {
+    await f.engine.recordReviewerVerdict(projectKey, {
+      runId: f.runId,
+      stageId: 'build',
+      bySessionId: 'tool:someone',
+      status: 'pass',
+      summary: 'Fixed.'
+    })
+  }
   await f.review(4, 'pass')
   f.runs.history.usage.save(projectKey, [
     {
@@ -81,10 +93,10 @@ it('reports what the repair took by what its agent had inherited', async () => {
     checks: { count: 1, passed: 1, failed: 0, runnerMs: 1, untimed: 0 },
     rechecks: { passed: 1, failed: 0, unavailable: 0, discarded: 0, interrupted: 0, reused: 0 },
     reviews: {
-      count: 1,
-      passed: 1,
+      count,
+      passed: count,
       failed: 0,
-      cost: { currency: 'USD', micros: '250000', quality: 'reported' }
+      cost: { currency: 'USD', micros: '250000', quality }
     }
   })
 })

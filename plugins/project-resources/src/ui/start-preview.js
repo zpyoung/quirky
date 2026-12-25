@@ -43,7 +43,11 @@ function facts(preview, view) {
     ...fact(t('Start as'), t(TARGETS[target])),
     ...fact(t('Goal'), goal),
     ...(target === 'workstream'
-      ? fact(t('Workstream name'), title, t('This name is visible on paired devices.'))
+      ? fact(
+          t('Workstream name'),
+          title,
+          t('This name and the goal sent to the coordinator are visible on paired devices.')
+        )
       : []),
     ...fact(t('Project'), project),
     ...fact(t('Host'), t('This Mac')),

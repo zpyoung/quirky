@@ -450,7 +450,9 @@ export class EvaluationsDb {
     }
     this.db = new DatabaseSync(directory === null ? ':memory:' : join(directory, 'evaluations.db'))
     try {
-      this.db.exec('PRAGMA busy_timeout = 2000; PRAGMA journal_mode = WAL;')
+      this.db.exec(
+        'PRAGMA busy_timeout = 2000; PRAGMA journal_mode = WAL; PRAGMA secure_delete = ON;'
+      )
       this.migrate()
     } catch (error) {
       this.db.close()
@@ -497,14 +499,12 @@ export class EvaluationsDb {
     }
   }
 
-  /** Overwrites what `work` removes, so deleted text can't be read back from the file. */
+  /** For text that must not be readable in the file afterwards. Not inside a transaction. */
   erase<T>(work: () => T): T {
-    this.db.exec('PRAGMA secure_delete = ON')
-    try {
-      return this.transaction(work)
-    } finally {
-      this.db.exec('PRAGMA wal_checkpoint(TRUNCATE); PRAGMA secure_delete = OFF')
-    }
+    const result = this.transaction(work)
+    // `secure_delete` misses the copies that are left when rows move between pages.
+    this.db.exec('VACUUM; PRAGMA wal_checkpoint(TRUNCATE)')
+    return result
   }
 
   close(): void {

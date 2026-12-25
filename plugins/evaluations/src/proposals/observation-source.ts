@@ -5,6 +5,7 @@ import {
   tokenSchema
 } from '../evidence/evidence-records'
 import type { IssueOutcome } from '../outcomes/issue-outcomes'
+import { runDurationMs } from '../overview/run-overview'
 import type { EvaluationsDb } from '../store/evaluations-db'
 import { interventionsIn, type ObservedRun } from '../store/run-observations'
 import { loadVerification } from '../verification/verification-reads'
@@ -151,10 +152,11 @@ function observeTask(
     const { run, startedAt } = entry
     const stages = stored.stagesOf(run.runId)
     const decidedAt = interventionsIn(stages).map(({ at }) => Date.parse(at))
+    const durationMs = runDurationMs(run)
     const pattern: PatternAttempt = {
       runId: run.runId,
       startedAt,
-      endedAt: run.finishedMs === null ? null : Math.max(startedAt, run.finishedMs),
+      endedAt: durationMs === null ? null : startedAt + durationMs,
       costMicros: costOf(run).micros,
       isRead:
         decidedAt.every((at) => !Number.isNaN(at)) &&
@@ -164,7 +166,7 @@ function observeTask(
         isChecked.has(run.runId),
       decidedAt: decidedAt.filter((at) => !Number.isNaN(at))
     }
-    return { ...entry, stages, pattern }
+    return { ...entry, stages, durationMs, pattern }
   })
   const runs = new Set(attempts.map(({ run }) => run.runId))
   const signals = detectPatterns({
@@ -174,9 +176,9 @@ function observeTask(
     deliveredAt: times.deliveredAt,
     isSettled: outcome.status === 'succeeded' || outcome.status === 'failed'
   })
-  return attempts.map(({ run, attempt, startedAt, stages, pattern }, index) => {
+  return attempts.map(({ run, attempt, startedAt, stages, durationMs, pattern }, index) => {
     const isLast = index === attempts.length - 1
-    const { endedAt, isRead } = pattern
+    const endedAt = run.finishedMs === null ? null : Math.max(startedAt, run.finishedMs)
     const { id, revision, digest } = run.definition
     const configuration = configurationRefSchema.safeParse({
       definition: { id, revision, digest },
@@ -206,9 +208,9 @@ function observeTask(
       outcome: isLast || outcome.status === 'pending' ? outcome : { ...outcome, status: 'unknown' },
       signals: signals[index],
       cost: costOf(run),
-      durationMs: endedAt === null ? null : endedAt - startedAt,
+      durationMs,
       humanMs: minutes === null ? null : isLast ? minutes * MINUTE_MS : 0,
-      coverage: isRead ? 'complete' : 'partial',
+      coverage: pattern.isRead ? 'complete' : 'partial',
       evidence: {
         id: observationId,
         digest: null,

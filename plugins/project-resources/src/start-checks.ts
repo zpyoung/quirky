@@ -2,6 +2,7 @@ import type { Invocation, ProjectCatalog } from '@quirky/plugin-sdk'
 import type { ResourceContext } from './approved-projects'
 import { placesIn } from './association-target'
 import { isFile, referenceTo } from './file-reference-state'
+import { INVESTIGATOR } from './investigation-agent'
 import type { Stores } from './project-stores'
 import { isScopeDenied } from './record-provider'
 import { ReferenceRefusal } from './reference-refusal'
@@ -125,9 +126,6 @@ export function healthOfEach(
     ])
   )
 }
-
-/** The only agent whose Plan mode is known to hold its edits back. */
-export const INVESTIGATOR = 'claude'
 
 type Agent = Awaited<ReturnType<ResourceContext['sessions']['agents']>>['agents'][number]
 

@@ -58,8 +58,8 @@ function placed(name: string): { around: string; local: string } {
 }
 
 /** The name a function would keep in another file or under another number. */
-export function localName(node: FlowNode): string {
-  return placed(nameOf(node)).local.split('.').at(-1)!
+export function localName(name: string): string {
+  return placed(name).local.split('.').at(-1)!
 }
 
 /** What a function does, in parts. The more there are, the less two functions are equal by chance. */
@@ -232,7 +232,7 @@ export class FunctionMatching {
     return {
       node,
       code: symbol === null ? undefined : module.facts.symbols[symbol]!.code,
-      local: localName(node),
+      local: localName(nameOf(node)),
       parts: functionParts(node, steps, local)
     }
   }

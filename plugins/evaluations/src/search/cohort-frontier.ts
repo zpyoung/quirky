@@ -2,6 +2,7 @@ import { z } from 'zod'
 import {
   compareCandidates,
   COMPARISON_CANDIDATE_LIMIT,
+  comparisonBasisKey,
   selectCandidate,
   type CandidateRow,
   type ComparisonCandidate,
@@ -95,7 +96,16 @@ function comparisonOf(rules: FrontierRules): ObjectiveComparison | null {
   }
 }
 
-export function isWithdrawnBy(entry: FrontierEntry, { kind, subject }: FrontierEvent): boolean {
+/** All that a withdrawal can name. */
+export type WithdrawableResults = {
+  basis: Pick<FrontierEntry['basis'], 'dataset' | 'providers'>
+  result: Pick<FrontierEntry['result'], 'configurationDigest'>
+}
+
+export function isWithdrawnBy(
+  entry: WithdrawableResults,
+  { kind, subject }: FrontierEvent
+): boolean {
   return (
     subject ===
     (kind === 'provider-drift'
@@ -192,8 +202,8 @@ function toContender(
   events: readonly FrontierEvent[],
   baselineDigest: string
 ): Contender {
-  const key = JSON.stringify(basisOf(rules))
-  const comparable = results.filter((entry) => JSON.stringify(basisOf(entry)) === key)
+  const key = comparisonBasisKey(comparison.basis)
+  const comparable = results.filter((entry) => comparisonBasisKey(basisOf(entry)) === key)
   const isUnsettledBaseline = ({ outcome, result }: FrontierEntry): number =>
     Number(result.configurationDigest === baselineDigest && outcome === 'inconclusive')
   const [entry, ...older] = [...(comparable.length > 0 ? comparable : results)].sort(

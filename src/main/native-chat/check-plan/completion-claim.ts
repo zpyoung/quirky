@@ -8,6 +8,7 @@ import { z } from 'zod'
 import type { AgentJournalToolCallItem } from '../../../shared/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../../../shared/agent-session-journal-producer'
 import { readAgentJournalTurnOutcome } from '../../../shared/agent-session-turn-record'
+import { recordedItemId } from '../../../shared/harness-bridge/report-templates/recorded-checks'
 import { CLAIM_LIST_LIMIT, type CompletionClaim } from '../../../shared/verification-checklist'
 import type { TracedTurn } from '../../trace-observation/chat-turn-trace'
 import { isTestCommand, shellCommandOf } from '../agent-session-timeline/test-result-derivation'
@@ -42,7 +43,7 @@ function reportedChecks(calls: readonly CallRow[]): CompletionClaim['reported'] 
     }
     for (const { id, claim } of reportSchema.safeParse(body.input).data?.data.checks ?? []) {
       if (claim) {
-        const item = `check:${id}`
+        const item = recordedItemId(id)
         said.delete(item)
         said.set(item, { item, said: claim, evidence: evidenceId('report', itemId) })
       }

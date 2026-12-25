@@ -103,6 +103,19 @@ function readLines(text) {
   })
 }
 
+/** What each line is by the rules that find scenarios. Every line in a code block is text. */
+export function lineKindsIn(text) {
+  return readLines(text).map(({ text: line, blank, fenced, level }) => {
+    if (blank) {
+      return 'blank'
+    }
+    if (!fenced && THEMATIC_BREAK.test(line)) {
+      return 'break'
+    }
+    return level === null ? 'text' : 'heading'
+  })
+}
+
 /** Text that may or may not belong to a scenario stays outside it, where it still counts. */
 function endsBlock(line, first, seen) {
   if (THEMATIC_BREAK.test(line.text)) {

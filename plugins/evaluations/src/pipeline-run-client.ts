@@ -185,6 +185,7 @@ export type PipelineRunClient = {
   detail(projectKey: string, runId: string): Promise<ProviderDetail>
   /** The rest needs version 2. An older Pipelines throws `incompatible`. */
   snapshot(projectKey: string, runId: string): Promise<RunSnapshot>
+  /** Without those that can't be read. `snapshot` counts them in `replay.missing`. */
   outputs(projectKey: string, runId: string): Promise<RunOutput[]>
   /** Null when a review can't be read, because the others alone could look like a pass. */
   reviews(projectKey: string, runId: string): Promise<RunReview[] | null>
@@ -399,7 +400,10 @@ export function createPipelineRunClient(
   return {
     snapshot: (projectKey, runId) =>
       request(projectKey, 'runs.snapshot', 2, { runId }, snapshotSchema),
-    outputs: (projectKey, runId) => readEvidence(projectKey, runId, 'output', outputsSchema),
+    outputs: async (projectKey, runId) =>
+      (await readEvidence(projectKey, runId, 'output', outputsSchema)).filter(
+        (output) => output !== null
+      ),
     reviews: async (projectKey, runId) => {
       const records = await readEvidence(projectKey, runId, 'review', reviewsSchema)
       const reviews = records.filter((record) => record !== null)

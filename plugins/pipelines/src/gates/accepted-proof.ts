@@ -168,10 +168,18 @@ export function machineProof(
   return { ...verdict, head, result: record }
 }
 
+/** A repeat doesn't undo that its stage passed, so the last result of one needn't be a pass. */
+function lastSaid(stage: PipelineStage, result: MemberGateCheckResult | null): string {
+  if (!stage.recheck || !result || result.outcome === 'verified') {
+    return 'was accepted'
+  }
+  return result.outcome === 'failed' ? 'failed' : 'was last checked'
+}
+
 function changeText(
   stage: PipelineStage,
   member: ScopeMember,
-  from: string | null,
+  { said, from }: { said: string; from: string | null },
   to: string | undefined,
   reasons: readonly string[]
 ): string {
@@ -179,7 +187,7 @@ function changeText(
     return `${stage.name} never checked ${member.label}.`
   }
   if (from && to && from !== to) {
-    return `${stage.name} was accepted at ${from.slice(0, 8)}, but ${member.label} is now at ${to.slice(0, 8)}.`
+    return `${stage.name} ${said} at ${from.slice(0, 8)}, but ${member.label} is now at ${to.slice(0, 8)}.`
   }
   return reasons.includes('approval_input_changed')
     ? `${stage.name} was approved before ${member.label} changed, so that approval no longer counts.`
@@ -281,13 +289,16 @@ export function assessAcceptedProof(
       const reasons = approvalStale
         ? [...machine.reasons, 'approval_input_changed']
         : machine.reasons
-      const accepted = bound.at(-1)?.decision.inputs?.[memberKey] ?? machine.head
+      const approved = bound.at(-1)?.decision.inputs?.[memberKey]
+      const last = approved
+        ? { said: 'was accepted', from: approved }
+        : { said: lastSaid(prior, machine.result), from: machine.head }
       const change =
         prior.recheck &&
         (reasons.includes('status_failed') || !['applies', 'stale'].includes(applicability))
           ? unprovenText(run, prior, memberKey, machine, now)
           : applicability === 'stale'
-            ? changeText(prior, member, accepted, now, reasons)
+            ? changeText(prior, member, last, now, reasons)
             : null
       return [
         {

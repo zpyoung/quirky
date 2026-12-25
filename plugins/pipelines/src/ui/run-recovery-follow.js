@@ -197,6 +197,9 @@ export function followRunRecovery(panel) {
     blocksControls: () => Boolean(open && (open.staleSince !== null || open.isActing)),
     /** Lets the host refuse a stop that was pressed on an older state. */
     seenRevision: () => (open?.recovery ? { expectedRevision: open.recovery.revision } : {}),
+    /** Whether an item already says how a stage's launch stands, as this worker knows it. */
+    explainsLaunch: () =>
+      Boolean(open?.recovery?.items.some(({ subject }) => subject.kind === 'stage-launch')),
     /** What a device reads in place of Stop, when only the computer that runs the work may stop it. */
     stopElsewhere: (status) =>
       status === 'running' && open?.stopBlock ? text.stopElsewhere : null,

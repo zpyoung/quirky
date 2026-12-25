@@ -24,7 +24,10 @@ function readAttempt(json: string): LoopAttempt | null {
 export class LoopAttemptStore {
   constructor(private readonly database: LoopRecordsDatabase) {}
 
-  /** Writes the attempt, replacing an earlier record of the same one. */
+  /**
+   * Writes the attempt, replacing an earlier record of the same one. Rewrite only a loop's newest:
+   * loop history looks at no other to notice a change.
+   */
   save(attempt: LoopAttempt, now: number): void {
     writeLoopRecords(this.database, (db) =>
       db

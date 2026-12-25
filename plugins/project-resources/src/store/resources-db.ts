@@ -377,7 +377,8 @@ export function openResourcesDb(profileDirectory: string): DatabaseSync {
   mkdirSync(profileDirectory, { recursive: true, mode: 0o700 })
   const db = new DatabaseSync(join(profileDirectory, 'project-resources.db'))
   try {
-    db.exec('PRAGMA busy_timeout = 2000')
+    // A start's prompt is deleted once it is settled, and must not stay readable in free pages.
+    db.exec('PRAGMA busy_timeout = 2000; PRAGMA secure_delete = ON')
     if (supportedVersion(db) < UPGRADES.length) {
       db.exec('PRAGMA journal_mode = WAL')
       inTransaction(db, () => {
