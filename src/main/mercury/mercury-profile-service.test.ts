@@ -503,8 +503,8 @@ describe('MercuryProfileService reset', () => {
     const h = await harness()
     await makeReady(h, bot('bot-1'))
     const { profileKey } = h.service.status(bot('bot-1'))
-    h.setUnsettled(async () => (h.events.includes(`close ${profileKey}`) ? 1 : 0))
     const events = h.events.length
+    h.setUnsettled(async () => (h.events.slice(events).includes(`close ${profileKey}`) ? 1 : 0))
 
     await expect(h.service.reset(bot('bot-1'), 0)).rejects.toThrow(MercuryResetRefusedError)
 
