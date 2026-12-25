@@ -115,12 +115,14 @@ async function openCase({ host, command, program, folder }, { replies, maxSpans,
     },
     stopHost,
     startHost,
-    /** Everything Observe kept is in the store. */
-    delivered: () =>
-      eventually('the export to finish', async () => {
+    /** Everything Observe kept is in the store, and no call is out anymore. */
+    async delivered() {
+      await eventually('the export to finish', async () => {
         const { waiting, lastFailure } = await exported()
         return waiting === 0 && lastFailure === null
-      }),
+      })
+      await service.settled()
+    },
     async close() {
       await chat.close()
       await stopHost().catch(() => {})
