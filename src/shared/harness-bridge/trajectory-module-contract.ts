@@ -65,6 +65,8 @@ export const TRAJECTORY_CONTRACT = {
       params: z.strictObject({
         /** Changes when the extension's sequence starts again. */
         epoch: token,
+        /** Which fingerprint key the facts were made with; the host refuses any but the current. */
+        key: z.string().regex(/^[0-9a-f]{24}$/),
         lost: count,
         facts: z.array(trajectoryFactSchema).max(TRAJECTORY_FACT_BATCH)
       }),

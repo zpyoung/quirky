@@ -1,17 +1,18 @@
 import { defineHarnessModule } from '@quirky/plugin-sdk/harness-bridge'
+import { trajectoryKeyDigest } from '@quirky/plugin-sdk/trajectory-fingerprint'
 import { member } from './pi-event-values'
 import { PiTraceFacts } from './pi-trace-facts'
 import { TraceOutbox, type TraceDeliveryStatus } from './trace-outbox'
 
-/** What outlives a reload, so a child or an unsent fact from before it isn't lost. */
-type Capture = { epoch: string; outbox: TraceOutbox; facts: PiTraceFacts | null; key: string }
+/** What outlives a reload, so a child or an unsent fact from before it isn't lost. `facts` also
+ *  outlives a pause, for the calls and children that were open when it began. */
+type Capture = { open: boolean; key: string; facts: PiTraceFacts | null; outbox: TraceOutbox }
 
-function statusLine(status: TraceDeliveryStatus): string | null {
-  if (!status.open) {
-    return 'Activity trace: Quirky isn’t collecting'
-  }
-  const facts = status.lost === 1 ? '1 event' : `${status.lost} events`
-  return status.lost > 0 ? `Activity trace: ${facts} lost` : null
+const NOT_COLLECTING = 'Activity trace: Quirky isn’t collecting'
+
+function lossLine(lost: number): string | null {
+  const facts = lost === 1 ? '1 event' : `${lost} events`
+  return lost > 0 ? `Activity trace: ${facts} lost` : null
 }
 
 /** Reports what the agent does as trajectory facts. Until Quirky says that this project's activity
@@ -19,80 +20,117 @@ function statusLine(status: TraceDeliveryStatus): string | null {
 export const trajectory = defineHarnessModule({
   id: 'trajectory',
   start(bridge) {
-    const capture = bridge.keep<Capture>(() => {
-      const epoch = crypto.randomUUID()
-      return { epoch, outbox: new TraceOutbox(epoch), facts: null, key: '' }
-    })
-    const { outbox } = capture
-    /** Whether a run began, and nothing else, before Quirky said that it may be collected. */
-    let startedUnseen = false
+    const capture = bridge.keep<Capture>(() => ({
+      open: false,
+      key: '',
+      facts: null,
+      outbox: new TraceOutbox(crypto.randomUUID())
+    }))
+    // The Pi from before a reload answers no more, and a run can start before Quirky is back.
+    capture.facts?.readFrom(bridge)
+    let inTurn = false
+    /** Whether some of the turn went by unobserved. */
+    let missed = false
+    let timesOff = 0
     let shownLost = 0
+    const observing = () => (capture.open ? capture.facts : null)
     const stop = () => {
-      capture.facts = null
-      outbox.clear()
+      capture.open = false
+      capture.facts?.paused()
+      capture.outbox.clear()
+      missed ||= inTurn
     }
-    const show = (status: TraceDeliveryStatus) => {
-      if (!status.open) {
+    /** Another key is another trace, which must share nothing with the one before. */
+    const begin = (key: string) => {
+      if (capture.open) {
         stop()
       }
-      shownLost = status.open ? status.lost : 0
-      bridge.showStatus(statusLine(status))
+      const epoch = crypto.randomUUID()
+      const outbox = new TraceOutbox(epoch, capture.outbox.dropped)
+      const facts = new PiTraceFacts(key, epoch.slice(0, 8), bridge, (fact) => outbox.add(fact))
+      Object.assign(capture, { key, outbox, facts })
+      return facts
+    }
+    const show = (status: TraceDeliveryStatus) => {
+      if (status.open) {
+        shownLost = status.lost
+        bridge.showStatus(lossLine(status.lost))
+        return
+      }
+      // Either permission is gone or the key was replaced, and only asking again tells which.
+      stop()
+      ask().catch(() => bridge.showStatus(NOT_COLLECTING))
     }
     const ask = async () => {
+      const before = timesOff
       const collection = await bridge.request('collection', {})
+      if (timesOff !== before) {
+        return
+      }
       if (!collection.open) {
-        show(collection)
+        stop()
+        bridge.showStatus(NOT_COLLECTING)
         return
       }
       const { fingerprintKey } = collection
-      if (!capture.facts || capture.key !== fingerprintKey) {
-        capture.key = fingerprintKey
-        capture.facts = new PiTraceFacts(
-          fingerprintKey,
-          capture.epoch.slice(0, 8),
-          bridge,
-          (fact) => outbox.add(fact)
-        )
-        if (startedUnseen) {
-          capture.facts.runStarted()
+      const known = capture.key === fingerprintKey ? capture.facts : null
+      const facts = known ?? begin(fingerprintKey)
+      if (!capture.open) {
+        capture.open = true
+        if (inTurn) {
+          facts.runStarted(missed)
         }
       }
-      capture.facts.readFrom(bridge)
       bridge.showStatus(null)
-      outbox.connect((batch) => bridge.request('capture', batch, { timeoutMs: 10_000 }), show)
+      shownLost = 0
+      const { outbox } = capture
+      const key = trajectoryKeyDigest(fingerprintKey)
+      outbox.connect(
+        (batch) => bridge.request('capture', { ...batch, key }, { timeoutMs: 10_000 }),
+        (status) => outbox === capture.outbox && show(status)
+      )
     }
     bridge.onConnected(ask)
-    bridge.onTurnedOff(stop)
+    bridge.onTurnedOff(() => {
+      timesOff += 1
+      stop()
+    })
     bridge.on('agent_start', () => {
-      if (capture.facts) {
-        capture.facts.runStarted()
+      inTurn = true
+      if (capture.open) {
+        capture.facts?.runStarted(missed)
       } else {
-        startedUnseen = true
         // Permission given while the chat is open counts from the next request on.
         ask().catch(() => {})
       }
     })
     bridge.on('agent_settled', (event, context) => {
-      startedUnseen = false
-      capture.facts?.runSettled(event, context)
+      const facts = observing()
+      facts?.runSettled(event, context)
+      inTurn = false
+      missed = false
+      const { outbox } = capture
       outbox.flush()
-      if (capture.facts && outbox.dropped > shownLost) {
+      if (facts && outbox.dropped > shownLost) {
         show({ open: true, lost: outbox.dropped })
       }
     })
     bridge.on('message_start', (event, context) => {
-      startedUnseen &&= member(event.message, 'role') !== 'assistant'
-      capture.facts?.messageStarted(event, context)
+      if (member(event.message, 'role') === 'assistant') {
+        inTurn = true
+        missed ||= !capture.open
+      }
+      observing()?.messageStarted(event, context)
     })
-    bridge.on('message_update', (event) => capture.facts?.messageUpdated(event))
-    bridge.on('message_end', (event) => capture.facts?.messageEnded(event))
-    bridge.on('tool_execution_start', (event) => capture.facts?.toolStarted(event))
-    bridge.on('tool_execution_update', (event) => capture.facts?.toolProgressed(event))
-    bridge.on('tool_execution_end', (event, context) => capture.facts?.toolEnded(event, context))
-    bridge.on('session_tree', () => capture.facts?.branchMoved())
-    bridge.on('session_compact', (event, context) => capture.facts?.compacted(event, context))
+    bridge.on('message_update', (event) => observing()?.messageUpdated(event))
+    bridge.on('message_end', (event) => observing()?.messageEnded(event))
+    bridge.on('tool_execution_start', (event, context) => observing()?.toolStarted(event, context))
+    bridge.on('tool_execution_update', (event) => observing()?.toolProgressed(event))
+    bridge.on('tool_execution_end', (event, context) => observing()?.toolEnded(event, context))
+    bridge.on('session_tree', () => observing()?.branchMoved())
+    bridge.on('session_compact', (event, context) => observing()?.compacted(event, context))
     bridge.on('session_compact_failed', (event, context) =>
-      capture.facts?.compactionFailed(event, context)
+      observing()?.compactionFailed(event, context)
     )
   }
 })

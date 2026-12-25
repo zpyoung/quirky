@@ -51,7 +51,9 @@ export type HarnessModuleMessages = {
         result: { open: false } | { open: true; fingerprintKey: string }
       }
       capture: {
-        params: { epoch: string; lost: number; facts: TrajectoryFact[] }
+        /** `key` is the `trajectoryKeyDigest` of the key the facts were made with. Once Quirky has
+         *  another, the answer is `open: false`, and `collection` gives the new one. */
+        params: { epoch: string; key: string; lost: number; facts: TrajectoryFact[] }
         result: { open: false } | { open: true; lost: number }
       }
     }

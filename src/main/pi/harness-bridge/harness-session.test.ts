@@ -166,7 +166,7 @@ it('answers that nothing may be collected, whatever the trajectory module sends'
     missing: [],
     body: { type: 'settlement', target: 'turn', outcome: 'success' }
   }
-  const params = { epoch: 'epoch-1', lost: 0, facts: [fact] }
+  const params = { epoch: 'epoch-1', key: '0'.repeat(24), lost: 0, facts: [fact] }
   send({ ...call, id: 'send', name: 'capture', params })
   await expect(next('reply')).resolves.toMatchObject({
     id: 'send',

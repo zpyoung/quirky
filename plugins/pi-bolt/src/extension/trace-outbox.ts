@@ -5,7 +5,8 @@ import {
 } from '@quirky/plugin-sdk/harness-bridge'
 
 type Capture = HarnessModuleMessages['trajectory']['requests']['capture']
-export type TraceDelivery = (batch: Capture['params']) => Promise<Capture['result']>
+type Batch = Omit<Capture['params'], 'key'>
+export type TraceDelivery = (batch: Batch) => Promise<Capture['result']>
 /** `lost` counts every fact of this process that reached nobody. */
 export type TraceDeliveryStatus = { open: false } | { open: true; lost: number }
 
@@ -38,13 +39,15 @@ export class TraceOutbox {
   private sending: TrajectoryFact[] | null = null
   private inFlight = false
   private sequence = 0
-  private lost = 0
   private failures = 0
   private timer: ReturnType<typeof setTimeout> | undefined
   private deliver: TraceDelivery | null = null
   private onStatus: (status: TraceDeliveryStatus) => void = () => {}
 
-  constructor(private readonly epoch: string) {}
+  constructor(
+    private readonly epoch: string,
+    private lost = 0
+  ) {}
 
   connect(deliver: TraceDelivery, onStatus: (status: TraceDeliveryStatus) => void): void {
     this.deliver = deliver
@@ -109,9 +112,9 @@ export class TraceOutbox {
       } else if (PASSING_ERRORS.includes(code)) {
         retryAfterMs = RETRY_DELAYS_MS[this.failures] ?? RETRY_DELAYS_MS.at(-1) ?? 0
         this.failures += 1
-      } else {
+      } else if (this.sending === facts) {
         this.lost += facts.length
-        this.sending = this.sending === facts ? null : this.sending
+        this.sending = null
       }
     }
     this.inFlight = false

@@ -21,7 +21,13 @@ const OUTCOMES = new Map<string, TrajectoryOutcome>([
   ['stopped', 'cancellation']
 ])
 
-type Emit = (work: TraceWork, name: string, span: string, body: Record<string, unknown>) => void
+type Emit = (
+  work: TraceWork,
+  name: string,
+  span: string,
+  body: Record<string, unknown>,
+  observedAt?: string
+) => void
 
 export class PiSubagentWork {
   /** Children still running after their call returned, by the extension's own ID. */
@@ -29,8 +35,10 @@ export class PiSubagentWork {
 
   constructor(private readonly emit: Emit) {}
 
-  started(work: TraceWork): void {
-    this.emit(work, `child-start:${work.call}`, spanOf(work), { ...CHILD, phase: 'started' })
+  /** Known only once the call runs, which began `at` the start of the call. */
+  started(work: TraceWork, at: string): void {
+    const body = { ...CHILD, phase: 'started' }
+    this.emit(work, `child-start:${work.call}`, spanOf(work), body, at)
   }
 
   /** The `Agent` call returned, which ends the child unless it was left running. */

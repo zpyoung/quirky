@@ -13,6 +13,10 @@ export function trajectoryCallDigest(key, callId) {
   return trajectoryFingerprint(key, 'call', callId).slice(0, 24)
 }
 
+export function trajectoryKeyDigest(key) {
+  return trajectoryFingerprint(key, 'key', '').slice(0, 24)
+}
+
 /** JSON with sorted keys, or null once it is too long or too deep to be worth the agent's time. */
 function boundedJson(value) {
   let left = INPUT_CHARACTERS

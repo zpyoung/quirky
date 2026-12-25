@@ -7,6 +7,7 @@ import {
   type TrajectoryEvent,
   type TrajectoryOrigin
 } from '../../packages/plugin-sdk/trajectory'
+import { trajectoryKeyDigest } from '../../packages/plugin-sdk/trajectory-fingerprint'
 import type { TrajectoryFact } from '../../shared/harness-bridge/trajectory-module-contract'
 import type {
   TraceCollectionGate,
@@ -46,7 +47,27 @@ export type TraceSession = {
   toolCalls: () => JournaledToolCall[]
 }
 
-export type TraceBatch = { epoch: string; lost: number; facts: readonly TrajectoryFact[] }
+export type TraceBatch = {
+  epoch: string
+  key: string
+  lost: number
+  facts: readonly TrajectoryFact[]
+}
+
+/** What this process has put under one project and key. Another key starts a trace of its own. */
+type RecordedTrace = {
+  project: string
+  fingerprintKey: string
+  epoch: string
+  sequence: number
+  calls: TraceOpenCalls
+  /** Kept, so a launch that has to be sent again is the same event. */
+  launch: { event: TrajectoryEvent | null; kept: boolean } | null
+}
+
+function isUnder(trace: RecordedTrace, grant: TraceCollectionGrant): boolean {
+  return trace.project === grant.project && trace.fingerprintKey === grant.fingerprintKey
+}
 
 /** An earlier delivery is still on its way to the consumer. */
 export class TraceRecorderBusyError extends Error {}
@@ -55,10 +76,8 @@ export class TraceRecorder {
   private session: TraceSession | null = null
   /** At most one delivery waits for the consumer, so a slow one can't fill the host's memory. */
   private delivering: Promise<unknown> | null = null
-  private readonly calls = new TraceOpenCalls()
-  /** Kept, so a launch that has to be sent again is the same event. */
-  private launched: { project: string; event: TrajectoryEvent | null; kept: boolean } | null = null
-  private sequence = 0
+  private trace: RecordedTrace | null = null
+  private traces = 0
   private refused = 0
   private counted = ''
 
@@ -74,13 +93,13 @@ export class TraceRecorder {
     return grant ? { fingerprintKey: grant.fingerprintKey } : null
   }
 
-  /** Null when nothing may be collected, and then nothing was read or kept either. Repeating a
-   *  batch is safe. */
+  /** Null when nothing may be collected, or only under another key, and then nothing was read or
+   *  kept either. Repeating a batch is safe. */
   async capture(
     batch: TraceBatch,
     turnOf: (run: number) => Promise<string | null | undefined>
   ): Promise<{ lost: number } | null> {
-    if (!this.collection()) {
+    if (!this.collectsUnder(batch.key)) {
       return null
     }
     if (this.delivering) {
@@ -99,14 +118,20 @@ export class TraceRecorder {
   async close(): Promise<void> {
     await this.delivering
     const { session } = this
-    if (!session || !this.grant()) {
-      return
+    if (session) {
+      await this.settle(({ calls, fingerprintKey }) =>
+        calls.exited(session.toolCalls(), fingerprintKey)
+      )
     }
-    await this.settle((key) => this.calls.exited(session.toolCalls(), key))
+  }
+
+  private collectsUnder(key: string): boolean {
+    const collection = this.collection()
+    return collection !== null && trajectoryKeyDigest(collection.fingerprintKey) === key
   }
 
   private async record(
-    { epoch, lost, facts }: TraceBatch,
+    { epoch, key, lost, facts }: TraceBatch,
     turnOf: (run: number) => Promise<string | null | undefined>
   ): Promise<{ lost: number } | null> {
     const turns = new Map<number, Known<string | null>>()
@@ -116,16 +141,17 @@ export class TraceRecorder {
     // Read after the last wait above, so nothing is delivered on a grant already withdrawn.
     const { session } = this
     const grant = this.grant()
-    if (!session || !grant) {
+    if (!session || !grant || !this.collectsUnder(key)) {
       return null
     }
+    const trace = this.traceUnder(grant)
     const attempt = this.attempt(session, grant)
     const events: TrajectoryEvent[] = []
     const details: TraceToolDetail[] = []
     const { producer, producerVersion } = this.input
     for (const fact of facts) {
       const turn = fact.run === null ? null : (turns.get(fact.run) ?? null)
-      const withdrawn = this.calls.withdrawnBy(fact)
+      const withdrawn = trace.calls.withdrawnBy(fact)
       const recovery = withdrawn && {
         version: 1 as const,
         reconciliation: { supersedes: [traceEventId(attempt, withdrawn)], receipt: null }
@@ -145,11 +171,11 @@ export class TraceRecorder {
         }
       }
     }
-    const launch = this.launch(session, grant)
+    const launch = this.launch(session, grant, trace)
     const refused =
       facts.length - events.length + (await this.deliver(grant, [...launch, ...events], details))
-    if (this.launched) {
-      this.launched.kept = true
+    if (trace.launch) {
+      trace.launch.kept = true
     }
     // The answer to a batch can get lost; the batch then comes again and must not count twice.
     const identity = `${epoch}:${facts[0]?.sequence ?? 0}`
@@ -158,13 +184,15 @@ export class TraceRecorder {
       this.refused += refused
     }
     for (const event of events) {
-      this.calls.seen(event)
+      trace.calls.seen(event)
     }
     const settled = events.flatMap(({ type, scope }) =>
       type === 'settlement' && typeof scope.turn === 'string' ? [scope.turn] : []
     )
-    if (settled.length > 0 && this.calls.openIn(settled)) {
-      await this.settle((key) => this.calls.settled(settled, session.toolCalls(), key))
+    if (settled.length > 0 && trace.calls.openIn(settled)) {
+      await this.settle(({ calls, fingerprintKey }) =>
+        calls.settled(settled, session.toolCalls(), fingerprintKey)
+      )
     }
     return { lost: lost + this.refused }
   }
@@ -181,15 +209,31 @@ export class TraceRecorder {
     return { project, fingerprintKey, host, session, attempt }
   }
 
-  /** Writes the endings the host itself proved. */
-  private async settle(endings: (fingerprintKey: string) => HostTraceFact[]): Promise<void> {
-    const { session } = this
+  private traceUnder(grant: TraceCollectionGrant): RecordedTrace {
+    if (!this.trace || !isUnder(this.trace, grant)) {
+      const { project, fingerprintKey } = grant
+      this.traces += 1
+      this.trace = {
+        project,
+        fingerprintKey,
+        epoch: `${this.input.generation}.${this.traces}`,
+        sequence: 0,
+        calls: new TraceOpenCalls(),
+        launch: null
+      }
+    }
+    return this.trace
+  }
+
+  /** Writes the endings the host itself proved, unless their trace is no longer the current one. */
+  private async settle(endings: (trace: RecordedTrace) => HostTraceFact[]): Promise<void> {
+    const { session, trace } = this
     const grant = this.grant()
-    if (!session || !grant) {
+    if (!session || !trace || !grant || !isUnder(trace, grant)) {
       return
     }
-    const facts = endings(grant.fingerprintKey)
-    const events = facts.flatMap((fact) => this.hostEvent(fact, session, grant) ?? [])
+    const facts = endings(trace)
+    const events = facts.flatMap((fact) => this.hostEvent(fact, session, grant, trace) ?? [])
     try {
       this.refused += facts.length - events.length + (await this.deliver(grant, events, []))
     } catch (error) {
@@ -198,9 +242,13 @@ export class TraceRecorder {
     }
   }
 
-  private launch(session: TraceSession, grant: TraceCollectionGrant): TrajectoryEvent[] {
-    if (this.launched?.project === grant.project) {
-      const { event, kept } = this.launched
+  private launch(
+    session: TraceSession,
+    grant: TraceCollectionGrant,
+    trace: RecordedTrace
+  ): TrajectoryEvent[] {
+    if (trace.launch) {
+      const { event, kept } = trace.launch
       return event && !kept ? [event] : []
     }
     const { generation, producer, scope } = this.input
@@ -238,22 +286,24 @@ export class TraceRecorder {
         }
       },
       session,
-      grant
+      grant,
+      trace
     )
-    this.launched = { project: grant.project, event, kept: false }
+    trace.launch = { event, kept: false }
     return event ? [event] : []
   }
 
   private hostEvent(
     fact: HostTraceFact,
     session: TraceSession,
-    grant: TraceCollectionGrant
+    grant: TraceCollectionGrant,
+    trace: RecordedTrace
   ): TrajectoryEvent | null {
-    this.sequence += 1
-    const { generation, producerVersion, producer } = this.input
-    return sealTraceEvent({ ...fact, sequence: this.sequence }, this.attempt(session, grant), {
+    trace.sequence += 1
+    const { producerVersion, producer } = this.input
+    return sealTraceEvent({ ...fact, sequence: trace.sequence }, this.attempt(session, grant), {
       source: 'quirky-host',
-      epoch: generation,
+      epoch: trace.epoch,
       producer,
       producerVersion
     })

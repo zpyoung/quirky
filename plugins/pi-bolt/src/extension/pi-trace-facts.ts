@@ -31,11 +31,14 @@ type OpenCall = TraceWork & {
   inference: string
   parentSpan: Known<string>
   name: Known<string>
+  startedAt: string
+  /** Whether a child is known to run for it. */
+  hasChild: boolean
   progress: { fact: Omit<TrajectoryFact, 'sequence'>; at: number }
 }
 type Request = { inference: string; retryOf: string | null; revision: number; reported: string }
 type Placed = Partial<
-  Pick<TrajectoryFact, 'revision' | 'parentSpan' | 'missing' | 'actor' | 'tool'>
+  Pick<TrajectoryFact, 'revision' | 'observedAt' | 'parentSpan' | 'missing' | 'actor' | 'tool'>
 >
 
 export type PiTraceSource = {
@@ -45,6 +48,7 @@ export type PiTraceSource = {
 
 export class PiTraceFacts {
   private run: Run | null = null
+  private latestRun: Run | null = null
   private request: Request | null = null
   /** The last finished request: what tool calls belong to, and what a retry repeats. */
   private answered: { inference: string; stopReason: string | undefined } | null = null
@@ -53,8 +57,11 @@ export class PiTraceFacts {
   private failedCompactions = 0
   private readonly calls = new Map<string, OpenCall>()
   private readonly branch = new PiSessionBranch()
-  private readonly children = new PiSubagentWork((work, name, span, body) =>
-    this.emit(work, name, span, body, { parentSpan: work.toolSpan })
+  private readonly children = new PiSubagentWork((work, name, span, body, observedAt) =>
+    this.emit(work, name, span, body, {
+      parentSpan: work.toolSpan,
+      ...(observedAt ? { observedAt } : {})
+    })
   )
 
   constructor(
@@ -70,19 +77,29 @@ export class PiTraceFacts {
     this.source = source
   }
 
-  runStarted(): void {
+  /** Stops following the run. What is still open keeps its identity, so an ending seen after
+   *  collection starts again closes the call or child that began before. */
+  paused(): void {
+    if (this.run) {
+      this.run.partial = true
+    }
+    this.run = null
+    this.request = null
+    this.answered = null
+    this.retryOf = null
+    this.branch.moved()
+  }
+
+  /** `partial` when some of its turn went by unobserved. */
+  runStarted(partial: boolean): void {
     // Without a settlement in between, Pi is trying the failed request again.
     const failed = this.run && this.answered?.stopReason === 'error'
     this.retryOf = failed ? (this.answered?.inference ?? null) : null
-    this.run = {
-      number: this.source.runs(),
-      cancelled: false,
-      partial: this.run?.partial ?? false
-    }
+    this.enterRun(partial || this.run?.partial === true)
   }
 
   runSettled({ aborted }: PiHookEvents['agent_settled'], { sessionManager }: PiHookContext): void {
-    const run = this.run ?? { number: this.source.runs(), cancelled: false, partial: true }
+    const run = this.run ?? this.enterRun(true)
     this.branch.follow(sessionManager)
     run.cancelled = aborted === true
     this.run = null
@@ -112,7 +129,7 @@ export class PiTraceFacts {
     } else if (role === 'custom') {
       this.children.notified(message)
     } else if (role === 'assistant') {
-      this.run ??= { number: this.source.runs(), cancelled: false, partial: true }
+      this.run ??= this.enterRun(true)
       this.branch.follow(sessionManager)
       this.requests += 1
       this.request = {
@@ -144,8 +161,8 @@ export class PiTraceFacts {
     }
   }
 
-  toolStarted(event: PiHookEvents['tool_execution_start']): void {
-    const work = this.placeCall(event)
+  toolStarted(event: PiHookEvents['tool_execution_start'], context: PiHookContext): void {
+    const work = this.placeCall(event, context)
     const { call, toolSpan, parentSpan, name } = work
     const body = { type: 'tool', phase: 'started', call, name, retryOf: null } as const
     const input = trajectoryInputFingerprint(this.fingerprintKey, event.args)
@@ -153,21 +170,30 @@ export class PiTraceFacts {
       parentSpan,
       tool: { input }
     })
-    this.calls.set(event.toolCallId, { ...work, progress: { fact, at: Date.now() } })
+    this.calls.set(event.toolCallId, {
+      ...work,
+      startedAt: fact.observedAt,
+      hasChild: false,
+      progress: { fact, at: Date.now() }
+    })
     const [oldest] = this.calls.keys()
     if (this.calls.size > OPEN_CALLS && oldest !== undefined) {
       this.calls.delete(oldest)
     }
     this.add(fact)
-    if (event.toolName === CHILD_TOOL) {
-      this.children.started(work)
-    }
   }
 
   /** Progress is a newer revision of the start; what it says about the output stays here. */
-  toolProgressed({ toolCallId }: PiToolCall): void {
-    const progress = this.calls.get(toolCallId)?.progress
-    if (progress && Date.now() - progress.at >= PROGRESS_EVERY_MS) {
+  toolProgressed({ toolCallId, toolName }: PiToolCall): void {
+    const open = this.calls.get(toolCallId)
+    if (!open) {
+      return
+    }
+    if (toolName === CHILD_TOOL) {
+      this.childRan(open)
+    }
+    const { progress } = open
+    if (Date.now() - progress.at >= PROGRESS_EVERY_MS) {
       progress.at = Date.now()
       progress.fact = {
         ...progress.fact,
@@ -178,14 +204,14 @@ export class PiTraceFacts {
     }
   }
 
-  toolEnded(event: PiHookEvents['tool_execution_end'], { signal }: PiHookContext): void {
+  toolEnded(event: PiHookEvents['tool_execution_end'], context: PiHookContext): void {
     const open = this.calls.get(event.toolCallId)
     this.calls.delete(event.toolCallId)
-    const work = open ?? this.placeCall(event)
+    const work = open ?? this.placeCall(event, context)
     const { call, toolSpan, parentSpan, name, run } = work
     const ending = piToolEnding(event, {
       registered: typeof name === 'string',
-      cancelled: run?.cancelled === true || signal?.aborted === true
+      cancelled: run?.cancelled === true || context.signal?.aborted === true
     })
     const { outcome, errorClass } = ending
     const durationMs = amount(event.durationMs)
@@ -208,7 +234,11 @@ export class PiTraceFacts {
       this.emit(work, `deny:${call}`, `deny-${call}`, denied, placed)
     }
     this.children.read(event.toolName, event.result)
-    if (event.toolName === CHILD_TOOL) {
+    // Pi times every call it runs, so one without a time was refused before it had a child.
+    if (event.toolName === CHILD_TOOL && (open?.hasChild || durationMs !== undefined)) {
+      if (open) {
+        this.childRan(open)
+      }
       this.children.returned(work, event.result, ending)
     }
   }
@@ -247,6 +277,13 @@ export class PiTraceFacts {
     const outcome = aborted === true ? 'cancellation' : 'failure'
     this.branch.follow(sessionManager)
     this.emitCompaction(id, reason, outcome, undefined, ['session_entry'])
+  }
+
+  private childRan(open: OpenCall): void {
+    if (!open.hasChild) {
+      open.hasChild = true
+      this.children.started(open, open.startedAt)
+    }
   }
 
   private emitCompaction(
@@ -297,8 +334,23 @@ export class PiTraceFacts {
     })
   }
 
-  private placeCall(event: PiToolCall): Omit<OpenCall, 'progress'> {
-    this.run ??= { number: this.source.runs(), cancelled: false, partial: true }
+  /** A run left and entered again is the same one, with the same calls. */
+  private enterRun(partial: boolean): Run {
+    const number = this.source.runs()
+    const again = this.latestRun?.number === number ? this.latestRun : null
+    const run = again ?? { number, cancelled: false, partial }
+    run.partial ||= partial
+    this.run = run
+    this.latestRun = run
+    return run
+  }
+
+  private placeCall(
+    event: PiToolCall,
+    { sessionManager }: PiHookContext
+  ): Omit<OpenCall, 'startedAt' | 'hasChild' | 'progress'> {
+    this.run ??= this.enterRun(true)
+    this.branch.follow(sessionManager)
     const { toolCallId, toolName, parentToolCallId } = event
     const parent = parentToolCallId === undefined ? undefined : this.calls.get(parentToolCallId)
     const answered = this.answered?.inference

@@ -996,8 +996,8 @@ Recovery fields are evidence. They don't say whether an interrupted operation ma
 owner decides that.
 
 `@quirky/plugin-sdk/trajectory-fingerprint` makes the project-local fingerprints: `trajectoryFingerprint`
-for an identifier, `trajectoryCallDigest` for a provider's call ID and `trajectoryInputFingerprint` for
-a tool's input. Each takes the project's secret key and needs Node.
+for an identifier, `trajectoryCallDigest` for a provider's call ID, `trajectoryInputFingerprint` for a
+tool's input and `trajectoryKeyDigest` to say which key was used. Each takes the project's secret key and needs Node.
 
 `@quirky/plugin-sdk/trajectory-fixtures` exports `TRAJECTORY_SCENARIOS` and `TRAJECTORY_READ_CASES`,
 synthetic data-only cases with their expected receipts, graphs and reads. Run them in each adapter.
@@ -1020,9 +1020,14 @@ consent policy has to return a grant for a host, workspace, chat and agent with:
 - `recordToolDetails`, if it wants each call's error class and input fingerprint, which version 1 events
   have no field for
 
-The host reads the grant again for every delivery. Without one it drops the delivery and the module
-forgets what it holds. A running chat learns of a new grant or key when it next starts a run without
-one, or connects again.
+The host reads the grant again for every delivery. Without one it drops the delivery, and the module
+forgets everything unsent. It keeps only the identities of calls and children that are still open, so
+their endings count once if collection starts again under the same key. A running chat learns of a new
+grant when it next starts a run without one, or connects again.
+
+Each delivery says which key its facts were made with. The host refuses any but the current one, so a
+running chat learns of a replaced key from its next delivery. It then drops what it holds, asks for the
+new key and starts a trace of its own under it.
 
 | Case                         | What the trace shows                                                                                                                            |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1030,6 +1035,8 @@ one, or connects again.
 | A slow or missing consumer   | Pi never waits. The module holds up to 512 facts, then drops the oldest. Each leaves a hole in `sequence`, and the status strip shows how many. |
 | A call whose ending got lost | The chat's stored result, from the source `quirky-host`. The harness's own ending replaces it.                                                  |
 | Pi's process ends            | Open calls and children end as `interruption`, unless the chat stored a result                                                                  |
+| Collection paused in a turn  | The turn's settlement is partial, with `capture_started_late`. Calls and children open at the pause keep their identity.                        |
+| An `Agent` call              | A child starts once the call reports progress or has run. A refused call has none.                                                              |
 | A resumed or forked chat     | A resume keeps its attempt, which is the Pi session. A fork is a new attempt that names its parent.                                             |
 | What Pi doesn't report       | An unknown, listed for each tested build in `config/scripts/pi-bolt-probe/trajectory-gaps`                                                      |
 

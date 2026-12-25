@@ -9,11 +9,12 @@ import {
   type PiHookEvents,
   type TrajectoryFact
 } from '@quirky/plugin-sdk/harness-bridge'
+import { trajectoryKeyDigest } from '@quirky/plugin-sdk/trajectory-fingerprint'
 import { trajectory } from '../../../../plugins/pi-bolt/src/extension/trajectory'
 import { trajectoryFactSchema } from '../../../shared/harness-bridge/trajectory-module-contract'
 
 type Bridge = HarnessModuleBridge<'trajectory'>
-type Batch = { epoch: string; lost: number; facts: TrajectoryFact[] }
+type Batch = { epoch: string; key: string; lost: number; facts: TrajectoryFact[] }
 type Entry = { id: string; parentId: string | null }
 
 const SECRET = 'zebra-quartz'
@@ -23,17 +24,18 @@ beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
 
 /** The extension's module over a Pi whose hooks the test fires. */
-function moduleOver(collection: () => Promise<typeof OPEN | { open: false }>) {
+function moduleOver(collection: () => Promise<typeof OPEN | { open: false }>, keptBefore?: object) {
   const listeners = new Map<string, (event: never, context: PiHookContext) => void>()
   const batches: Batch[] = []
   const shown: (string | null)[] = []
   const entries: Entry[] = []
-  const signals = { signal: undefined as AbortSignal | undefined }
+  const signals: { signal?: AbortSignal } = {}
   let leaf: string | null = null
   let runs = 0
   let connected: () => unknown = () => {}
   let turnedOff = () => {}
-  let kept: unknown
+  let kept: unknown = keptBefore
+  let stale = false
   let deliver = async (batch: Batch): Promise<{ open: true; lost: number } | { open: false }> => ({
     open: true,
     lost: batch.lost
@@ -43,7 +45,12 @@ function moduleOver(collection: () => Promise<typeof OPEN | { open: false }>) {
     on: (name: string, listener: (event: never, context: PiHookContext) => void) =>
       listeners.set(name, listener),
     runs: () => runs,
-    toolNames: () => ['bash', 'Agent', 'get_subagent_result'],
+    toolNames: () => {
+      if (stale) {
+        throw new Error('This extension ctx is stale after a reload')
+      }
+      return ['bash', 'Agent', 'get_subagent_result']
+    },
     keep: (create: () => unknown) => (kept ??= create()),
     onConnected: (listener: () => unknown) => (connected = listener),
     onTurnedOff: (listener: () => void) => (turnedOff = listener),
@@ -94,6 +101,11 @@ function moduleOver(collection: () => Promise<typeof OPEN | { open: false }>) {
       await connected()
     },
     turnOff: () => turnedOff(),
+    /** Pi loads the extension again in the same process; what it handed out before is dead. */
+    reload: () => {
+      stale = true
+      return moduleOver(collection, Object(kept))
+    },
     moveTo: (id: string) => (leaf = id),
     answerWith: (next: typeof deliver) => (deliver = next),
     startRun: () => {
@@ -145,7 +157,11 @@ describe('while collection is not allowed', () => {
   })
 
   it('forgets what it held once permission is withdrawn', async () => {
-    const pi = await collecting()
+    let allowed = true
+    const pi = moduleOver(async () => (allowed ? OPEN : { open: false }))
+    await pi.connect()
+    pi.startRun()
+    allowed = false
     pi.answerWith(async () => ({ open: false }))
     pi.answer('reply-1')
     await pi.flush()
@@ -210,12 +226,34 @@ describe('what leaves the extension', () => {
 
   it.each([
     ['blocked', failed('call-1', SECRET), 'failure'],
-    ['invalid_input', failed('call-1', 'Validation failed for tool "bash"'), 'failure'],
+    ['invalid_input', failed('call-1', 'Validation failed for tool "bash":'), 'failure'],
+    [
+      'invalid_input',
+      failed('call-1', 'Tool call "bash" was not executed: the response hit the limit'),
+      'failure'
+    ],
     ['nonzero_exit', failed('call-1', 'Command exited with code 3', { durationMs: 1 }), 'failure'],
     [
       'timeout',
       failed('call-1', 'Command timed out after 1 seconds', { durationMs: 1 }),
       'timeout'
+    ],
+    [
+      'nonzero_exit',
+      failed('call-1', 'Command timed out after 30 seconds\n\nCommand exited with code 1', {
+        durationMs: 1
+      }),
+      'failure'
+    ],
+    [
+      'other',
+      failed('call-1', `Command timed out after 30 seconds\nENOENT: ${SECRET}`, { durationMs: 1 }),
+      'failure'
+    ],
+    [
+      'not_found',
+      failed('call-1', `Could not edit file: ${SECRET}. Error code: ENOENT.`, { durationMs: 1 }),
+      'failure'
     ],
     ['not_found', failed('call-1', 'ENOENT: no such file', { durationMs: 1 }), 'failure'],
     ['permission_denied', failed('call-1', 'EACCES: denied', { durationMs: 1 }), 'failure'],
@@ -229,6 +267,37 @@ describe('what leaves the extension', () => {
     const end = pi.facts().find(({ body }) => body.phase === 'ended')
     expect([end?.tool?.errorClass, end?.body.outcome]).toEqual([errorClass, outcome])
     expect(bodies(pi.facts(), 'intervention')).toHaveLength(errorClass === 'blocked' ? 1 : 0)
+  })
+
+  it.each([
+    ['none for a refused call', failed('call-1', SECRET), []],
+    [
+      'one for a call that ran',
+      {
+        ...call('call-1'),
+        isError: false,
+        durationMs: 1,
+        result: { details: { status: 'error' } }
+      },
+      ['started', 'ended']
+    ]
+  ])('reports a child only when its call ran: %s', async (_name, event, phases) => {
+    const pi = await collecting()
+    pi.answer('reply-1')
+    pi.fire('tool_execution_start', call('call-1', 'Agent'))
+    pi.fire('tool_execution_end', { ...event, toolName: 'Agent' })
+    await pi.flush()
+    expect(bodies(pi.facts(), 'child').map(({ phase }) => phase)).toEqual(phases)
+  })
+
+  it('reports a child while it still runs, once its call shows progress', async () => {
+    const pi = await collecting()
+    pi.answer('reply-1')
+    pi.fire('tool_execution_start', call('call-1', 'Agent'))
+    pi.fire('tool_execution_update', call('call-1', 'Agent'))
+    pi.fire('tool_execution_update', call('call-1', 'Agent'))
+    await pi.flush()
+    expect(bodies(pi.facts(), 'child').map(({ phase }) => phase)).toEqual(['started'])
   })
 })
 
@@ -265,6 +334,92 @@ describe('identity', () => {
       ['failed-1', 'user-1']
     ])
     expect(bodies(pi.facts(), 'settlement').map(({ outcome }) => outcome)).toEqual(['success'])
+  })
+
+  it('ends the call and the child it started, after the module was off and on again', async () => {
+    const pi = await collecting()
+    pi.answer('reply-1')
+    pi.fire('tool_execution_start', call('call-1'))
+    pi.fire('tool_execution_start', call('call-2', 'Agent'))
+    const background = { details: { status: 'background', agentId: 'child-1' } }
+    pi.fire('tool_execution_end', {
+      ...call('call-2', 'Agent'),
+      isError: false,
+      durationMs: 1,
+      result: background
+    })
+    await pi.flush()
+    pi.turnOff()
+    await pi.connect()
+    pi.fire('tool_execution_end', { ...call('call-1'), isError: false, durationMs: 1 })
+    const details = { id: 'child-1', status: 'completed' }
+    pi.fire('message_start', {
+      message: { role: 'custom', customType: 'subagent-notification', details }
+    })
+    pi.settle()
+    await pi.flush()
+    const spansOf = (phase: string) =>
+      pi
+        .facts()
+        .filter(({ body }) => body.phase === phase)
+        .map(({ span }) => span)
+        .toSorted()
+    expect(spansOf('started')).toHaveLength(3)
+    expect(spansOf('ended')).toEqual(spansOf('started'))
+    const settlement = pi.facts().find(({ body }) => body.type === 'settlement')
+    expect(settlement?.missing).toEqual(['capture_started_late'])
+  })
+
+  it('shares nothing with the trace under a key that was replaced', async () => {
+    let collection = OPEN
+    const pi = moduleOver(async () => collection)
+    pi.entry('user-1')
+    await pi.connect()
+    const turn = async (id: string) => {
+      pi.startRun()
+      pi.answer(id)
+      pi.fire('tool_execution_start', { ...call('call-1'), args: { command: 'true' } })
+      pi.fire('tool_execution_end', { ...call('call-1'), isError: false, durationMs: 1 })
+      pi.settle()
+      await pi.flush()
+    }
+    pi.answerWith(async ({ key, lost }) =>
+      key === trajectoryKeyDigest(collection.fingerprintKey)
+        ? { open: true, lost }
+        : { open: false }
+    )
+    await turn('reply-1')
+    collection = { ...OPEN, fingerprintKey: 'another-project-key-of-32-characters' }
+    await turn('reply-2')
+    await turn('reply-3')
+    const [first, refused, last] = pi.batches
+    expect(pi.batches).toHaveLength(3)
+    expect(refused?.key).toBe(first?.key)
+    expect(last?.key).toBe(trajectoryKeyDigest(collection.fingerprintKey))
+    expect(last?.epoch).not.toBe(first?.epoch)
+    expect(last?.facts[0]?.sequence).toBe(1)
+    const prints = (batch?: Batch) => batch?.facts.flatMap(({ tool }) => tool?.input ?? [])
+    expect(prints(first)).toHaveLength(1)
+    expect(prints(last)).toHaveLength(1)
+    expect(prints(last)).not.toEqual(prints(first))
+  })
+
+  it('still sees a call made between a reload and Quirky’s next answer', async () => {
+    const before = await collecting()
+    before.settle()
+    await before.flush()
+    const pi = before.reload()
+    pi.entry('user-2')
+    pi.startRun()
+    pi.answer('reply-1')
+    pi.fire('tool_execution_start', call('call-1'))
+    pi.fire('tool_execution_end', { ...call('call-1'), isError: false, durationMs: 1 })
+    await pi.connect()
+    await pi.flush()
+    expect(bodies(pi.facts(), 'tool').map(({ phase, name }) => [phase, name])).toEqual([
+      ['started', 'bash'],
+      ['ended', 'bash']
+    ])
   })
 
   it('leaves a late ending with the run that was cancelled', async () => {

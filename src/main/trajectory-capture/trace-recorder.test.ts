@@ -5,7 +5,10 @@ import {
   type TrajectoryEvent,
   type TrajectoryOrigin
 } from '../../packages/plugin-sdk/trajectory'
-import { trajectoryCallDigest } from '../../packages/plugin-sdk/trajectory-fingerprint'
+import {
+  trajectoryCallDigest,
+  trajectoryKeyDigest
+} from '../../packages/plugin-sdk/trajectory-fingerprint'
 import { TRAJECTORY_SCENARIOS } from '../../packages/plugin-sdk/trajectory-fixtures'
 import type { TrajectoryFact } from '../../shared/harness-bridge/trajectory-module-contract'
 import { traceCollectionGate, type TraceCollectionGrant } from './trace-collection-gate'
@@ -94,7 +97,13 @@ const settled = () =>
     name: 'settlement:entry-1',
     body: { type: 'settlement', target: 'turn', outcome: 'success' }
   })
-const batch = (...facts: TrajectoryFact[]) => ({ epoch: 'epoch-1', lost: 0, facts })
+const KEY_DIGEST = trajectoryKeyDigest(KEY)
+const batch = (...facts: TrajectoryFact[]) => ({
+  epoch: 'epoch-1',
+  key: KEY_DIGEST,
+  lost: 0,
+  facts
+})
 
 const outcomes = (events: readonly TrajectoryEvent[]) =>
   projectTrajectory(events).attempts.flatMap(({ nodes }) =>
@@ -170,7 +179,7 @@ describe('the shared trajectory fixtures', () => {
       for (const event of seen) {
         const run = event.scope.turn === 'turn-2' ? 2 : 1
         await recording.capture(
-          { epoch: `epoch-${index}`, lost: 0, facts: [factOf(event, run)] },
+          { epoch: `epoch-${index}`, key: KEY_DIGEST, lost: 0, facts: [factOf(event, run)] },
           async (number) => runs.get(number)
         )
       }
@@ -211,20 +220,46 @@ describe('a delivery', () => {
 
   it('has other IDs under another project’s key', async () => {
     const one = granting()
-    const other = granting({ fingerprintKey: `other-${KEY}` })
+    const otherKey = `other-${KEY}`
+    const other = granting({ fingerprintKey: otherKey })
     const facts = [started('call-1'), settled()]
     await recorder(one.gate).capture(batch(...facts), turnOf)
-    await recorder(other.gate).capture(batch(...facts), turnOf)
+    await recorder(other.gate).capture(
+      { ...batch(...facts), key: trajectoryKeyDigest(otherKey) },
+      turnOf
+    )
     const known = new Set((await one.events()).map(({ id }) => id))
     expect((await other.events()).filter(({ id }) => known.has(id))).toEqual([])
+  })
+
+  it('is refused under a replaced key, and the next one starts a trace of its own', async () => {
+    const { gate, events, state } = granting()
+    const recording = recorder(gate, { calls: [{ callId: 'call-1', state: 'completed' }] })
+    await recording.capture(batch(started('call-1')), turnOf)
+    const kept = await events()
+    const fingerprintKey = `replaced-${KEY}`
+    state.grant = state.grant && { ...state.grant, fingerprintKey }
+    await expect(recording.capture(batch(ended('call-1')), turnOf)).resolves.toBeNull()
+    expect(await events()).toEqual(kept)
+
+    const fresh = {
+      ...batch(settled()),
+      epoch: 'epoch-2',
+      key: trajectoryKeyDigest(fingerprintKey)
+    }
+    await recording.capture(fresh, turnOf)
+    await recording.close()
+    const added = (await events()).slice(kept.length)
+    expect(added.map(({ type }) => type)).toEqual(['launch', 'settlement'])
+    expect(added[0]?.source.epoch).not.toBe(kept[0]?.source.epoch)
   })
 
   it('shows what the sequence skipped as missing', async () => {
     const { gate, memory } = granting()
     const facts = [1, 5].map((position) => ({ ...started(`call-${position}`), sequence: position }))
-    await expect(
-      recorder(gate).capture({ epoch: 'epoch-1', lost: 3, facts }, turnOf)
-    ).resolves.toEqual({ lost: 3 })
+    await expect(recorder(gate).capture({ ...batch(...facts), lost: 3 }, turnOf)).resolves.toEqual({
+      lost: 3
+    })
     await expect(memory.coverage()).resolves.toMatchObject({ missing: [{ from: 2, to: 4 }] })
   })
 
