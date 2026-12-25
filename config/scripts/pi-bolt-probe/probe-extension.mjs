@@ -1,6 +1,7 @@
 import { appendFileSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { registerClaudeHooks } from './claude-hooks.mjs'
+import { registerExtensionToolCommand } from './extension-tool-check.mjs'
 import { registerLifecycleHooks } from './lifecycle-hooks.mjs'
 import { registerLocalHooks } from './local-hooks.mjs'
 
@@ -24,7 +25,11 @@ function documentedNames() {
 function withoutHooks(pi, absentHooks) {
   return {
     on: (name, handler) => (absentHooks.includes(name) ? undefined : pi.on(name, handler)),
-    registerCommand: (name, command) => pi.registerCommand(name, command)
+    registerCommand: (name, command) => pi.registerCommand(name, command),
+    registerTool: (tool) => pi.registerTool(tool),
+    getAllTools: () => pi.getAllTools(),
+    getActiveTools: () => pi.getActiveTools(),
+    setActiveTools: (names) => pi.setActiveTools(names)
   }
 }
 
@@ -41,4 +46,5 @@ export default function probeExtension(realPi) {
   registerLifecycleHooks(pi, probe)
   registerLocalHooks(pi, probe)
   registerClaudeHooks(pi, probe)
+  registerExtensionToolCommand(pi, probe)
 }
