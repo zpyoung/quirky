@@ -22,6 +22,7 @@ import { ensureLoopNotesFile } from './loop-notes-file'
 import { loopBudgetSummary } from './loop-budget-accounting'
 import { isLoopsOwnAgent, type LoopCaller } from './loop-caller'
 import { assertMayEditLoop, assertMayResumeLoop, assertNotOwnAgent } from './loop-limit-guard'
+import { recordPauseRequest, resumePatch } from './loop-pause-request'
 import type { LoopOwnerDecisions } from './loop-owner-decisions'
 import { recoverGoneWork } from './loop-paid-iteration'
 import { finishedIterationOf, loopSnapshotOf } from './loop-snapshot'
@@ -246,6 +247,7 @@ export class LoopService {
       return this.snapshot(loop)
     }
     this.driverFor(loopId).requestPause()
+    recordPauseRequest(this.deps.store, loop)
     return this.publish(loopId)
   }
 
@@ -264,11 +266,7 @@ export class LoopService {
     assertExpectedRevision(loop.revisions.action, opts.expectedRevision)
     this.deps.ownerDecisions?.assertMayResume(loopId)
     assertMayResumeLoop({ loop, caller, runtime: this.deps.runtime })
-    const patch: LoopPatch = { state: 'running', pauseReason: null, pauseDetail: null }
-    if (loop.pauseReason === 'protected-path') {
-      patch.reviewedHitsThrough =
-        this.deps.store.listIterations(loopId, { limit: 1 }).at(-1)?.n ?? loop.reviewedHitsThrough
-    }
+    const patch = resumePatch(this.deps.store, loop)
     if (loop.pauseReason === 'checkpoint-recovery') {
       patch.exploredThrough = this.checkpointControls?.exploredThrough(loopId)
     }

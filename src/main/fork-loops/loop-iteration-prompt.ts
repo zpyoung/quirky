@@ -92,19 +92,19 @@ export async function deliverIterationPrompt(args: {
   /** Runs once the prompt is saved and before any of it reaches the agent. */
   onSending?(): Promise<void>
   onNeedsYou(): void
-  onResumed(): void
+  onResumed(phase: IterationPhase): void
 }): Promise<PromptDelivery> {
   const { deps, ctx, item, pane, signal } = args
   const { loop } = ctx
   const now = (): number => deps.now?.() ?? Date.now()
   let needsYou = false
-  const setNeedsYou = (next: boolean): void => {
+  const setNeedsYou = (next: boolean, resumedIn: IterationPhase = 'sending'): void => {
     if (next !== needsYou) {
       needsYou = next
       if (next) {
         args.onNeedsYou()
       } else {
-        args.onResumed()
+        args.onResumed(resumedIn)
       }
     }
   }
@@ -139,10 +139,8 @@ export async function deliverIterationPrompt(args: {
       if (loop.config.adaptive) {
         ctx.uncheckedSince = uncheckedSince(deps.store.listIterations(loop.id))
       }
-      let isWriting = false
       try {
         await args.onSending?.()
-        isWriting = true
         await sendAgentPrompt(deps.runtime, deps.inputAttribution, pane, prompt, now, idleAt)
         setNeedsYou(false)
         return { kind: 'sent', sentAt }
@@ -153,13 +151,10 @@ export async function deliverIterationPrompt(args: {
         const isUnknown = error instanceof LoopPromptOutcomeUnknownError
         if (!isUnknown) {
           args.payment?.notSent()
-        }
-        dialogOpen = error instanceof LoopAgentAwaitingUserError
-        const willRetry = dialogOpen || error instanceof LoopUserInputDuringSendError
-        if (willRetry || !isWriting) {
           deps.store.updateIteration(loop.id, ctx.n, ctx.attempt, { promptSent: '' })
         }
-        if (!willRetry) {
+        dialogOpen = error instanceof LoopAgentAwaitingUserError
+        if (!dialogOpen && !(error instanceof LoopUserInputDuringSendError)) {
           setNeedsYou(false)
           if (isUnknown) {
             return { kind: 'unconfirmed', message: error.message }
@@ -180,7 +175,8 @@ export async function deliverIterationPrompt(args: {
     const idle = await waitForInputIdle(deps, loop.paneKey, signal, args.stopped, (activity) => {
       // an idle reading does not clear a refused write; only the next write tells
       if (activity !== 'idle') {
-        setNeedsYou(activity === 'awaiting-user')
+        // a budget doesn't charge the loop for the turn the user's answer started
+        setNeedsYou(activity === 'awaiting-user', args.payment ? 'waiting' : 'sending')
       }
     })
     if (!idle) {
