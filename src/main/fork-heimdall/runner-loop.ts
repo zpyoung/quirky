@@ -166,10 +166,6 @@ export class WatcherRunnerLoop {
     this.controlLifecycle.disarm(runner)
   }
 
-  acknowledgePark(watcherId: string): void {
-    this.actions.acknowledgePark(watcherId)
-  }
-
   stop(runner: WatcherRunner): void {
     this.controlLifecycle.stop(runner)
   }

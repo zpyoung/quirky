@@ -26,11 +26,18 @@ import {
   isHostFileOutsideWorkspaces,
   readHostFileOutsideWorkspaces
 } from './runtime-terminal-artifact-read'
-import { readRemoteFilePreview } from './runtime-paged-file-read'
+import { nullWhenUnsupported, readRemoteFilePreview } from './runtime-paged-file-read'
+import {
+  isSameFileVersion,
+  statRemoteRuntimeFile,
+  type RuntimeFileSnapshot
+} from './runtime-file-range-client'
 
 const REMOTE_DOWNLOAD_CHUNK_BYTES = 384 * 1024
 const REMOTE_DOWNLOAD_UPDATE_REQUIRED_MESSAGE =
   'Remote file download requires a newer Quirky server. Update the headless server and try again.'
+const REMOTE_FILE_CHANGED_DURING_DOWNLOAD_MESSAGE =
+  'File changed during download. Download it again.'
 
 type RemoteFileDownloadArgs = NonNullable<ReturnType<typeof getRemoteFileArgs>>
 
@@ -189,14 +196,23 @@ export async function downloadRuntimeFile(
   if (!(await remoteChunkedDownloadAvailable(remoteArgs))) {
     return downloadRemoteFileViaPreview(remoteArgs, suggestedName)
   }
-  return streamDownloadedFile(suggestedName, (offset) =>
-    readRemoteDownloadChunk(remoteArgs, offset)
+  return streamDownloadedFile(
+    suggestedName,
+    (offset) => readRemoteDownloadChunk(remoteArgs, offset),
+    () =>
+      statRemoteRuntimeFile({
+        target: remoteArgs.target,
+        worktree: remoteArgs.worktreeSelector,
+        relativePath: remoteArgs.relativePath
+      })
   )
 }
 
+/** Pass `stat` when the source can change mid-transfer: each chunk is a separate read. */
 export async function streamDownloadedFile(
   suggestedName: string,
-  readChunk: (offset: number) => Promise<RuntimeFileReadChunkResult>
+  readChunk: (offset: number) => Promise<RuntimeFileReadChunkResult>,
+  stat?: () => Promise<RuntimeFileSnapshot>
 ): Promise<RuntimeFileDownloadResult> {
   const download = await window.api.fs.startDownloadedFile({ suggestedName })
   if (download.canceled) {
@@ -205,6 +221,8 @@ export async function streamDownloadedFile(
 
   let finished = false
   try {
+    // Why after the save dialog: a change while the user picks a name is harmless.
+    const before = stat ? await nullWhenUnsupported(stat) : null
     let offset = 0
     for (;;) {
       const chunk = await readChunk(offset)
@@ -221,6 +239,9 @@ export async function streamDownloadedFile(
       if (chunk.bytesRead <= 0) {
         throw new Error('Remote download stalled before reaching EOF')
       }
+    }
+    if (stat && before && (offset !== before.size || !isSameFileVersion(before, await stat()))) {
+      throw new Error(REMOTE_FILE_CHANGED_DURING_DOWNLOAD_MESSAGE)
     }
     const result = await window.api.fs.finishDownloadedFile({ transferId: download.transferId })
     finished = true

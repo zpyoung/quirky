@@ -12,19 +12,20 @@ Nothing runs. Quirky never registers work with Mercury's own scheduler: the nati
 refuses every `cron.*` method locally, and Bot sessions are bound to the tool-free policy grant. On
 the first scheduler pass after launch or wake (every 60 seconds), Quirky takes in what fell due:
 
-| Trigger              | Occurrence key                                | Missed occurrences                                                                                                                       |
-| -------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Schedule             | `schedule:<bot>:<confirmedAt>:<due>`          | Coalesce into one wake. While a schedule wake is still waiting, later runs only move the schedule on. The next run is computed from now. |
-| Wait or reminder     | `wait:<waitId>`                               | Fires once, however late.                                                                                                                |
-| Check-back           | `check-back:<itemId>:<waitingSince>`          | Fires once per waiting period.                                                                                                           |
-| Slack or Gmail       | `channel:<bindingId>:<eventId>`               | Each provider event once; the provider dedupe receipt commits with the row.                                                              |
-| Paused or deferred   | `deferred:<time-ordered id>`                  | Kept in arrival order until the bot runs again. A replay of the same trigger while one waits is a duplicate.                             |
-| PR transition        | `pr:<itemId>:<digest of the transition>`      | Each transition once; a replay finds the first wake.                                                                                     |
-| Hosted review        | `review:<itemId>:<digest of the observation>` | Each observation once. Never kept for a paused bot.                                                                                      |
-| Worker ask           | `worker-ask:<holdKey>:<revision>:<epoch>`     | Each prompt revision once.                                                                                                               |
-| Your answer to a bot | `answer:<askId>`                              | Once per ask.                                                                                                                            |
-| Avatar message       | `avatar:<time-ordered id>`                    | Each message once.                                                                                                                       |
-| Before this schema   | `legacy:<ordinal>`                            | Migrated once from the old `queue:<botId>` arrays.                                                                                       |
+| Trigger               | Occurrence key                                | Missed occurrences                                                                                                                       |
+| --------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Schedule              | `schedule:<bot>:<confirmedAt>:<due>`          | Coalesce into one wake. While a schedule wake is still waiting, later runs only move the schedule on. The next run is computed from now. |
+| Wait or reminder      | `wait:<waitId>`                               | Fires once, however late.                                                                                                                |
+| Check-back            | `check-back:<itemId>:<waitingSince>`          | Fires once per waiting period.                                                                                                           |
+| Slack or Gmail        | `channel:<bindingId>:<eventId>`               | Each provider event once; the provider dedupe receipt commits with the row.                                                              |
+| Paused or deferred    | `deferred:<time-ordered id>`                  | Kept in arrival order until the bot runs again. A replay of the same trigger while one waits is a duplicate.                             |
+| PR transition         | `pr:<itemId>:<digest of the transition>`      | Each transition once; a replay finds the first wake.                                                                                     |
+| Hosted review         | `review:<itemId>:<digest of the observation>` | Each observation once. Never kept for a paused bot.                                                                                      |
+| Worker ask            | `worker-ask:<holdKey>:<revision>:<epoch>`     | Each prompt revision once.                                                                                                               |
+| Your answer to a bot  | `answer:<askId>`                              | Once per ask.                                                                                                                            |
+| A resumed capped item | `resume:<time-ordered id>`                    | Each resume once. The cap clears in the same write, and stays when the bot has no room for the wake.                                     |
+| Avatar message        | `avatar:<time-ordered id>`                    | Each message once.                                                                                                                       |
+| Before this schema    | `legacy:<ordinal>`                            | Migrated once from the old `queue:<botId>` arrays.                                                                                       |
 
 A paused bot keeps its due waits and schedule cursor, and its waiting rows stay where they are.
 Pausing stops new sends and discards nothing, receipts included. Bot settings, on the desktop and the
@@ -32,8 +33,8 @@ phone, show the next eligible wake (`bots.get` → `nextWakeAt`): the soonest of
 retry time, the schedule's next run and a pending wait.
 
 Event-driven wakes are taken in before anything is sent and then tried at once
-(`deliverBotOccurrence`). The turns you send yourself, from Home or by resuming a capped item, still
-go out directly. When the bot can't run they wait as `deferred` rows.
+(`deliverBotOccurrence`, or `resumeCappedItem` for a capped item you resume). The turns you send
+yourself from Home still go out directly. When the bot can't run they wait as `deferred` rows.
 
 ## How a delivery moves
 

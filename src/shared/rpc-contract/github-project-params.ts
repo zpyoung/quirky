@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { SlugRepo } from './github-repo-target-params'
+import { GitHubRepoSelector, SlugRepo } from './github-repo-target-params'
 import { OptionalPlainString, OptionalString, requiredString } from './rpc-param-primitives'
 import { IssueUpdate } from './github-issue-update-params'
 
@@ -107,6 +107,7 @@ export const SlugIssueComment = z.object({
   body: requiredString('Comment body required')
 })
 
+/** `accountRepo`: the tracked repo whose GitHub account runs the call; Project rows omit it and older hosts drop it. */
 export const SlugIssueCommentEdit = z.object({
   owner: requiredString('Missing owner'),
   repo: requiredString('Missing repo'),
@@ -114,7 +115,8 @@ export const SlugIssueCommentEdit = z.object({
   // undeclared fields before the runtime can host-qualify gh requests.
   host: OptionalString,
   commentId: z.number().int().positive(),
-  body: requiredString('Comment body required')
+  body: requiredString('Comment body required'),
+  accountRepo: GitHubRepoSelector.optional()
 })
 
 export const SlugIssueCommentDelete = z.object({
@@ -123,7 +125,8 @@ export const SlugIssueCommentDelete = z.object({
   // Why: Enterprise host identity must survive RPC parsing; Zod strips
   // undeclared fields before the runtime can host-qualify gh requests.
   host: OptionalString,
-  commentId: z.number().int().positive()
+  commentId: z.number().int().positive(),
+  accountRepo: GitHubRepoSelector.optional()
 })
 
 export const GithubProjectListAccessibleParams = z.object({ host: OptionalString })
