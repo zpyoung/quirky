@@ -367,7 +367,8 @@ and "Before intent" is an `unavailable`. The tool doesn't read that matrix.
 - `runs` lists [recorded runs](#recorded-spans) of the workspace and whether they are of this build.
 
 When a `base` index of the same workspace exists, `changed` lists what
-[`compare_behavior`](#comparing-two-sources) finds in these functions.
+[`compare_behavior`](#comparing-two-sources) finds in these functions. It holds the 8 most material changes,
+`omitted` counts the others, and `partial` is true when the comparison was cut short.
 
 The answer names no approved scenario, because an approval or a link can change while the index stays the
 same. To see what the owner approved for the code of a check, pass the `path` and `range` of its citations to
@@ -551,9 +552,9 @@ inside it count as well.
 
 `citations` takes up to 128 pairs of `path` and `range` from an answer about the same index, such as those of
 a suggested check. Each link then has `cited`, the positions of the lines it covers. A link on a function
-covers the lines in it and the calls of it. A link on a step covers that one call and the code it leads to, and
-no other call of the same function. Read the `status` too, since links that are only suggested, rejected or
-out of date are listed as well.
+covers the lines in it and the calls of it. A link on a step covers that one call, and neither another call of
+the same function nor the code it leads to, which can have other callers. Read the `status` too, since links
+that are only suggested, rejected or out of date are listed as well.
 
 `propose_mapping` takes the obligation, the approval revision, the index and up to five targets. A target
 is a `step` of a flow, a `range` of lines or one function by its `symbol`, a `test`, or `missing` for
@@ -777,14 +778,15 @@ The panel adds a check once, and refuses when the file changed since it was inde
 Opening or closing any of this adds no note, builds no index and runs no check.
 
 When a confirmed link that still holds ties the code of a check to a scenario, the check names it under **Approved for
-this code**, and the name opens it in [**Requirements**](#requirements). <kbd>Esc</kbd> there returns to the check. The
-scenario was approved for the code and not for the check, whose expectations stay guesses. Suggested, rejected,
-unresolved and outdated links aren't shown. The line is read again with the links every 15 seconds and is stored
-nowhere, also not in a review note. Without Heimdall or its grant, the checks read as they do without links.
+this code**, and the name opens it in [**Requirements**](#requirements). The first <kbd>Esc</kbd> there closes the
+requirement, and the next one returns to the check. The scenario was approved for the code and not for the check, whose
+expectations stay guesses. Suggested, rejected, unresolved and outdated links aren't shown. The line is read again with
+the links every 15 seconds and is stored nowhere, also not in a review note. Without Heimdall or its grant, the checks
+read as they do without links.
 
 While you compare two versions, **Changed in this comparison** lists what is different in the functions that the failure
-goes through, and **Show change** selects it in the tree. Without a comparison, the panel lists what changed since a
-`base` index of the workspace, if there is one.
+goes through, and **Show change** selects it in the tree. It says when it leaves something out. Without a comparison,
+the panel lists what changed since a `base` index of the workspace, if there is one.
 
 ### Requirements
 

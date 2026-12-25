@@ -1,4 +1,8 @@
-import { behaviorInput } from './behavior/behavior-contract'
+import {
+  behaviorInput,
+  type BehaviorChange,
+  type BehaviorResult
+} from './behavior/behavior-contract'
 import { answerBehavior } from './behavior-provider'
 import {
   PROPOSER,
@@ -59,21 +63,30 @@ async function changedSince(
   if (compares.length === 0) {
     return null
   }
-  const compared = await answerBehavior(
-    context,
-    { ...open, budget: { elapsedMs: COMPARE_MS, ...open.budget } },
-    behaviorInput.parse({
-      before: { generationId },
-      after: { generationId: record.id },
-      paths: compares,
-      depth: 1
-    })
-  )
-  if (!compared.before || compared.status === 'stale' || compared.status === 'unavailable') {
-    return null
-  }
+  const found: BehaviorChange[] = []
+  let compared: BehaviorResult
+  let cursor: string | null = null
+  // What is left out is counted, so every page is read. A comparison has 60 changes at most.
+  do {
+    compared = await answerBehavior(
+      context,
+      { ...open, budget: { elapsedMs: COMPARE_MS, ...open.budget } },
+      behaviorInput.parse({
+        before: { generationId },
+        after: { generationId: record.id },
+        paths: compares,
+        depth: 1,
+        ...(cursor === null ? {} : { cursor })
+      })
+    )
+    if (!compared.before || compared.status === 'stale' || compared.status === 'unavailable') {
+      return null
+    }
+    found.push(...compared.changes)
+    ;({ cursor } = compared)
+  } while (cursor !== null)
   const places = new Set(functions.map(({ path, symbol }) => `${path}#${symbol ?? ''}`))
-  const changes = compared.changes.flatMap((change): RelatedChange[] => {
+  const changes = found.flatMap((change): RelatedChange[] => {
     const { path, symbol } = change.capability
     const [cited] = change.after?.citations ?? []
     return places.has(`${path}#${symbol ?? ''}`)
@@ -93,7 +106,9 @@ async function changedSince(
   const { id: before, source: from, complete } = compared.before
   return {
     baseline: { id: before, source: from, complete },
-    changes: changes.slice(0, MAX_CHANGES)
+    changes: changes.slice(0, MAX_CHANGES),
+    omitted: Math.max(0, changes.length - MAX_CHANGES),
+    partial: compared.limits.length > 0
   }
 }
 
