@@ -1,0 +1,44 @@
+[
+  {
+    "expect": [
+      "Ship the release?",
+      "Unit tests, OK, 412 passed",
+      "Crash rate, Warning, 0.4%, up from 0.1%",
+      "Ship now",
+      "Wait a day"
+    ],
+    "capture": "decision-card-phone-choice"
+  },
+  {
+    "tap": "Wait a day",
+    "expect": ["Wait a day, chosen", "Answered: Wait a day", "The agent has it."],
+    "capture": "decision-card-phone-choice-answered"
+  },
+  {
+    "expect": ["Which channel?", "Stable", "Beta"],
+    "expectScrolls": 3,
+    "capture": "decision-card-phone-form-large-text"
+  },
+  {
+    "tap": "Use this plan",
+    "scrolls": 4,
+    "expect": ["Nothing was sent. Check the marked answers."],
+    "expectScrolls": 3,
+    "capture": "decision-card-phone-form-incomplete"
+  },
+  {
+    "scrollUp": 3,
+    "tap": "Beta",
+    "expect": ["Beta"],
+    "absent": ["Choose an answer."],
+    "capture": "decision-card-phone-form-chosen"
+  },
+  {
+    "tap": "Use this plan",
+    "scrolls": 4,
+    "expect": ["Answered", "The agent has it."],
+    "absent": ["Use this plan"],
+    "expectScrolls": 3,
+    "capture": "decision-card-phone-form-answered"
+  }
+]

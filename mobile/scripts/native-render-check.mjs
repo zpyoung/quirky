@@ -86,16 +86,16 @@ function screen() {
   return { width, height }
 }
 
-function scroll() {
+function scroll({ up = false } = {}) {
   const { width, height } = screen()
   adb(
     'shell',
     'input',
     'swipe',
     String(width / 2),
-    String(height * 0.7),
+    String(height * (up ? 0.4 : 0.7)),
     String(width / 2),
-    String(height * 0.4),
+    String(height * (up ? 0.7 : 0.4)),
     '400'
   )
 }
@@ -147,6 +147,10 @@ adb('shell', 'monkey', '-p', PACKAGE, '-c', 'android.intent.category.LAUNCHER', 
 try {
   for (const [index, step] of steps.entries()) {
     console.log(`step ${String(index + 1)}: ${JSON.stringify(step)}`)
+    for (let times = step.scrollUp ?? 0; times > 0; times -= 1) {
+      scroll({ up: true })
+      await sleep(500)
+    }
     if (step.tap) {
       await tap(step.tap, step.scrolls ?? 0)
     }
