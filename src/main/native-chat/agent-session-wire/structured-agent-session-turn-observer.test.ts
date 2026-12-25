@@ -225,6 +225,10 @@ describe('turn observer', () => {
     for (const name of [
       'quirky_references',
       'quirky_diagnostics',
+      'quirky_change_impact',
+      'quirky_trace_flow',
+      'project_knowledge',
+      'quirky_recall_output',
       'quirky_find_tools',
       'quirky__issues__list',
       'present'

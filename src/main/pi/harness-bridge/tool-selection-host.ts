@@ -2,6 +2,7 @@
 // chat may be shown. This decides what a request costs, never what is allowed.
 
 import type { AgentSessionWorkspaceKind } from '../../../shared/agent-session-record'
+import type { CHANGE_IMPACT_TOOL_NAMES } from '../../../shared/harness-bridge/change-impact-contract'
 import type { LANGUAGE_TOOL_NAMES } from '../../../shared/harness-bridge/language-tools-contract'
 import {
   GRANTED_READ_PREFIX,
@@ -66,9 +67,23 @@ const OPTIONAL_TOOLS = [
     name: 'quirky_diagnostics',
     does: 'checks edited code for new compiler errors',
     words: 'diagnostic problem error warning type check typecheck lint typescript javascript'
+  },
+  {
+    name: 'quirky_change_impact',
+    does: 'finds the code, tests and checks that depend on a change',
+    words:
+      'change impact affected depend dependent consumer caller break breaking downstream test ' +
+      'check contract interface api ownership owner refactor'
+  },
+  {
+    name: 'quirky_trace_flow',
+    does: 'follows a call or message to the code that handles it',
+    words:
+      'trace flow call follow path handler channel message event ipc rpc request route process ' +
+      'architecture'
   }
 ] as const satisfies readonly {
-  name: (typeof LANGUAGE_TOOL_NAMES)[number]
+  name: (typeof LANGUAGE_TOOL_NAMES | typeof CHANGE_IMPACT_TOOL_NAMES)[number]
   does: string
   words: string
 }[]
@@ -81,7 +96,9 @@ const NAVIGATION = [
   'quirky_symbol',
   'quirky_definition',
   'quirky_references',
-  'quirky_implementations'
+  'quirky_implementations',
+  'quirky_change_impact',
+  'quirky_trace_flow'
 ] as const
 
 function toolsFor(
@@ -94,7 +111,7 @@ function toolsFor(
     case 'edit':
       return ['read', 'grep', 'find', 'edit', 'write', ...NAVIGATION, DIAGNOSTICS]
     case 'verify':
-      return ['read', 'grep', 'bash', DIAGNOSTICS]
+      return ['read', 'grep', 'bash', DIAGNOSTICS, 'quirky_change_impact']
     case 'review':
       // A plain folder has no git history to compare with.
       return [

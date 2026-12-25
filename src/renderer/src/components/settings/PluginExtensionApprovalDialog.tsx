@@ -70,6 +70,16 @@ function modulePurpose(id: string): string | null {
         'auto.components.settings.PluginApproval.moduleEditVersions',
         'Saves what a file held before and after each edit by the agent, on the computer that runs the chat, and says when it can’t. Undo needs these to take back only the agent’s edits.'
       )
+    case 'change-impact':
+      return translate(
+        'auto.components.settings.PluginApproval.moduleChangeImpact',
+        'Lets the agent find the code, tests and checks that depend on a change. It needs the Code Intelligence plugin in the chat’s project.'
+      )
+    case 'project-knowledge':
+      return translate(
+        'auto.components.settings.PluginApproval.moduleProjectKnowledge',
+        'Lets the agent propose what later chats should know, and sends the approved entries that fit the work with your pins. It needs pinned context.'
+      )
     default:
       return null
   }

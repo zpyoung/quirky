@@ -13777,7 +13777,9 @@
           "extensionRow": "Modules inside {{value0}}",
           "moduleCheckPlan": "Shows which checks are open, and tells Quirky which test files a run wrote.",
           "moduleCheckCorrection": "Sends the agent back once when a check it ran for your message failed. That uses more of your model budget.",
-          "moduleTrajectory": "Follows tool calls, model requests and subagents for an activity trace. Quirky doesn’t collect traces yet."
+          "moduleTrajectory": "Follows tool calls, model requests and subagents for an activity trace. Quirky doesn’t collect traces yet.",
+          "moduleChangeImpact": "Lets the agent find the code, tests and checks that depend on a change. It needs the Code Intelligence plugin in the chat’s project.",
+          "moduleProjectKnowledge": "Lets the agent propose what later chats should know, and sends the approved entries that fit the work with your pins. It needs pinned context."
         },
         "PluginStopChatsDialog": {
           "title": "Stop running chats?",

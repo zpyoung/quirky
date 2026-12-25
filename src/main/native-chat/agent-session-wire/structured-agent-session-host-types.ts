@@ -12,6 +12,10 @@ import type {
 import type { AgentSessionRecordStore } from '../../runtime/agent-session-record-store'
 import type { ReadChatTurnTrace } from '../../trace-observation/chat-turn-trace'
 import type { ChatContextResources } from '../chat-context/chat-context'
+import type {
+  KnowledgeSources,
+  WorkspaceProject
+} from '../project-knowledge/host-project-knowledge'
 import type { AgentSessionRecoveryCapsule } from '../../runtime/agent-session-recovery-capsule'
 import type { AgentSessionSpawnTokenScan } from '../../runtime/agent-session-spawn-token-process-scan'
 import type { JournalHostDatabase } from '../agent-session-journal/journal-host-database'
@@ -152,6 +156,12 @@ export type StructuredAgentSessionHostDeps = {
   contextResources?: ChatContextResources
   /** What Observe holds of a chat's turn; absent, nothing is collected. */
   chatTurnTrace?: ReadChatTurnTrace
+  /** Which project's knowledge a workspace shares; absent, its chats have none. */
+  resolveWorkspaceProject?: (
+    workspaceId: string
+  ) => WorkspaceProject | null | Promise<WorkspaceProject | null>
+  /** What the owner of a linked resource says about it now; absent, each stays as it was. */
+  knowledgeSources?: KnowledgeSources
   queuedHarnessSwitch?: HarnessSwitchPorts
   chatAccounts?: StructuredChatAccountSelection
   claimKeyId: string

@@ -1,6 +1,11 @@
 import type * as t from '@babel/types'
 import { shortDigest } from '../content-digest'
-import { classSignature, functionSignature, valueSignature } from './declaration-signature'
+import {
+  classSignature,
+  functionSignature,
+  memberModifiers,
+  valueSignature
+} from './declaration-signature'
 import type { ExpressionReader } from './expression-reference'
 import type { FactRecorder, Frame, NewSymbol } from './fact-recorder'
 import type { Reference, SymbolKind } from './module-facts'
@@ -184,11 +189,12 @@ export class ValueDeclarations {
         static: node.static || undefined,
         sealed: this.isSealed(node) || undefined,
         async: body?.async || undefined,
-        signature: signatureDigest(
-          (overloads.length > 0 ? overloads : nodes).flatMap((one) =>
+        signature: signatureDigest([
+          memberModifiers(node),
+          ...(overloads.length > 0 ? overloads : nodes).flatMap((one) =>
             functionSignature(source, one)
           )
-        ),
+        ]),
         digest: shortDigest(nodes.map((one) => source.slice(one)).join('\n'))
       })
       if (body) {
@@ -225,7 +231,7 @@ export class ValueDeclarations {
           member: name.name,
           node,
           sealed: this.isSealed(node) || undefined,
-          signature: signatureDigest([this.recorder.source.slice(name)])
+          signature: signatureDigest([memberModifiers(node), this.recorder.source.sliceCode(name)])
         })
       }
     }
@@ -238,6 +244,7 @@ export class ValueDeclarations {
     }
     const annotation = 'typeAnnotation' in node ? node.typeAnnotation : null
     const value = node.value ? withoutAssertions(node.value) : null
+    const { source } = this.recorder
     const symbol = this.declare(
       {
         name: `${this.recorder.nameOf(parent)}.${member}`,
@@ -248,7 +255,14 @@ export class ValueDeclarations {
       },
       node,
       value,
-      annotation ? [this.recorder.source.slice(annotation)] : undefined
+      [
+        memberModifiers(node),
+        ...(annotation
+          ? [source.sliceCode(annotation)]
+          : value
+            ? valueSignature(source, value)
+            : [])
+      ]
     )
     this.reader.symbols.set(node, symbol)
   }

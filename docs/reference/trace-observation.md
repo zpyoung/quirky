@@ -129,7 +129,7 @@ since that request, in the order a provider reads a prompt:
 1. The model
 2. The tools, or only their order
 3. The instructions, or only a date or time in them
-4. The pinned context
+4. The pinned context, with the project knowledge sent after it
 5. The compaction summary
 6. Earlier messages
 
@@ -138,6 +138,9 @@ explanation is unknown. The provider may have dropped the cache, for example bec
 It is also unknown when the chat's Pi-Bolt plugin or host didn't record the prompt, and after a restart
 if only the conversation could have changed. An extension that Pi loads after Quirky's can change a
 request once it was recorded.
+
+The report has no cost for a single Pi-Bolt module. The definitions of its tools, for example the change
+impact tools, count under the tools. Their answers count under the conversation.
 
 `sameStartTokens` in the JSON estimates from the text how much of the start stayed the same, at 4
 characters a token. Without a measured cache it compares with the request just before. It says what could have been reused, not what was.

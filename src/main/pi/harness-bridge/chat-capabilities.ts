@@ -16,6 +16,7 @@ import type { LanguageHost } from '../../language-navigation/language-lease'
 import type { TraceCollectionGate } from '../../trajectory-capture/trace-collection-gate'
 import { authorizedResourceSource, type AuthorizedResourceCatalog } from './authorized-resources'
 import { rankByWords } from './capability-search-rank'
+import type { ImpactProviderSource } from './impact-provider'
 
 const CAPABILITY_BYTES = 8 * 1024
 const NAME_LENGTH = 64
@@ -65,6 +66,8 @@ export type HarnessCapabilitySource = {
 export type HarnessCapabilitySources = {
   plugins: HarnessCapabilitySource | null
   resources?: AuthorizedResourceCatalog
+  /** The plugin that knows what depends on a change. */
+  impact?: ImpactProviderSource
   /** The language servers this host's plugins use too. */
   languages?: LanguageHost
   /** Says whether a chat's activity is collected. Without it none is. */

@@ -79,11 +79,12 @@ export class HarnessBridgeRecords {
   }
 
   /** `conflict`: the id already names something else. Only `stored` is news. With `keepLatest` the
-   *  oldest events of that name make way for it. */
+   *  oldest events of that name make way for it; `join` stores it with what the last one said. */
   addEvent(
     sessionId: string,
     event: HarnessEventRecord,
-    keepLatest?: number
+    keepLatest?: number,
+    join?: (earlier: unknown, latest: unknown) => unknown
   ): 'stored' | 'duplicate' | 'conflict' | 'full' | 'unavailable' {
     const db = this.db()
     if (!db) {
@@ -102,6 +103,8 @@ export class HarnessBridgeRecords {
     if (Number(held?.held) >= this.eventLimit) {
       return 'full'
     }
+    const earlier = join && this.eventPayloads(sessionId, event.module, event.name).at(-1)
+    const payload = join && earlier !== undefined ? join(earlier, event.payload) : event.payload
     db.prepare(
       'INSERT INTO journal_harness_events (session_id, event_id, module, name, turn_id, payload, digest) VALUES (?, ?, ?, ?, ?, ?, ?)'
     ).run(
@@ -110,7 +113,7 @@ export class HarnessBridgeRecords {
       event.module,
       event.name,
       event.turnId,
-      JSON.stringify(event.payload),
+      JSON.stringify(payload),
       digest
     )
     if (keepLatest !== undefined) {

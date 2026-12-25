@@ -28,6 +28,7 @@ function openChat() {
     runBoundary: null,
     turnOf: async () => null,
     checks: null,
+    knowledge: null,
     capabilities: null,
     signal: new AbortController().signal,
     views: null,

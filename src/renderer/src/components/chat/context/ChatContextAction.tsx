@@ -18,6 +18,7 @@ import { ChatContextCost } from './ChatContextCost'
 import { ChatContextEntries } from './ChatContextEntries'
 import { ChatContextGoalForm, ChatContextPinForm } from './ChatContextForms'
 import { ChatContextRequests } from './ChatContextRequests'
+import { ProjectKnowledge } from './ProjectKnowledge'
 import { problemWords, standingWords } from './chat-context-words'
 import { useChatContext } from './use-chat-context'
 
@@ -131,6 +132,7 @@ export function ChatContextAction({
           {support === 'supported' ? (
             <>
               <ChatContextInspector {...chat} />
+              <ProjectKnowledge {...chat} />
               <ChatContextCost {...chat} />
             </>
           ) : (

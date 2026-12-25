@@ -19,6 +19,7 @@ import {
   AGENT_SESSION_ATTACHMENT_RANGES_CAPABILITY,
   AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY,
   AGENT_SESSION_INTERACTION_MODE_RUNTIME_CAPABILITY,
+  AGENT_SESSION_KNOWLEDGE_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUE_SEND_ALL_RUNTIME_CAPABILITY,
   AGENT_SESSION_PHONE_CONVERSATION_CONTROL_CAPABILITY,
   AGENT_SESSION_QUEUED_AGENT_RUNTIME_CAPABILITY,
@@ -73,6 +74,8 @@ export type StructuredAgentSessionHostSupport = {
   /** The host serves `agentSession.consult.*`: `@@`, `/debate` and the consult rows act. */
   consult?: boolean
   rewindUndo?: boolean
+  /** The host serves what a chat's project has learned, and takes a person's say in it. */
+  projectKnowledge?: true
   phoneConversationControl?: boolean
   /** The host runs plugin agents, so it says why one can't run and when its list changes. */
   pluginAgents?: true
@@ -114,6 +117,9 @@ export function structuredAgentSessionHostSupport(
     rewindUndo: capabilities.includes(AGENT_SESSION_REWIND_UNDO_RUNTIME_CAPABILITY),
     ...(capabilities.includes(AGENT_SESSION_PHONE_CONVERSATION_CONTROL_CAPABILITY)
       ? { phoneConversationControl: true }
+      : {}),
+    ...(capabilities.includes(AGENT_SESSION_KNOWLEDGE_RUNTIME_CAPABILITY)
+      ? { projectKnowledge: true }
       : {}),
     ...(capabilities.includes(PLUGIN_AGENTS_RUNTIME_CAPABILITY) ? { pluginAgents: true } : {}),
     ...(viewInteractionSupport(capabilities) === 'reply' ? { viewReplies: true } : {}),

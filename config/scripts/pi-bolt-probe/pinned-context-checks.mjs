@@ -18,7 +18,7 @@ const pin = (id, text, more = {}) => ({
 })
 
 /** Reads the pinned text back from what the model received, with none of Quirky's own code. */
-function received(body) {
+export function received(body) {
   const texts = body.messages.flatMap(({ role, content }) =>
     (typeof content === 'string' ? [{ type: 'text', text: content }] : content).map((block) => ({
       role,
@@ -32,13 +32,13 @@ function received(body) {
   return blocks[0]?.text ?? null
 }
 
-const agentRequests = (chat) => chat.requests().filter(({ tools }) => tools)
+export const agentRequests = (chat) => chat.requests().filter(({ tools }) => tools)
 const lastReceived = (chat) => received(agentRequests(chat).at(-1))
 const holds = (body, ...parts) =>
   parts.map((part) => JSON.stringify(body).split(JSON.stringify(part).slice(1, -1)).length - 1)
 
-function changed(chat, change, reader) {
-  const outcome = chat.change(change, reader)
+async function changed(chat, change, reader) {
+  const outcome = await chat.change(change, reader)
   assert.equal(outcome.ok, true, JSON.stringify(outcome))
   return outcome.context
 }
@@ -47,8 +47,8 @@ function changed(chat, change, reader) {
 async function inspectorMatches(chat) {
   const text = lastReceived(chat)
   const sent = text === null ? null : hash(text)
-  const context = await eventually('the inspector to have the last request', () => {
-    const { lastRequest, ...rest } = chat.inspect()
+  const context = await eventually('the inspector to have the last request', async () => {
+    const { lastRequest, ...rest } = await chat.inspect()
     return lastRequest?.digest === sent && { lastRequest, ...rest }
   })
   assert.equal(context.nextDigest, sent)
@@ -170,10 +170,10 @@ export function pinnedContextCases({ reply, untestedVersion }) {
       async run(chat) {
         await chat.decide('extension', ON)
         await chat.start()
-        assert.equal(chat.inspect().lastRequest, null)
-        changed(chat, { kind: 'goal', id: 'goal-1', text: 'goal: ship the importer' })
-        changed(chat, pin('pin-1', 'pin: never edit the lockfile', { required: true }))
-        changed(
+        assert.equal((await chat.inspect()).lastRequest, null)
+        await changed(chat, { kind: 'goal', id: 'goal-1', text: 'goal: ship the importer' })
+        await changed(chat, pin('pin-1', 'pin: never edit the lockfile', { required: true }))
+        await changed(
           chat,
           pin('pin-2', 'pin: measured on Tuesday', {
             section: 'evidence',
@@ -221,13 +221,13 @@ export function pinnedContextCases({ reply, untestedVersion }) {
         await chat.start()
         const removed = pin('pin-1', 'pin: removed')
         const cleared = { kind: 'goal', id: 'goal-none', text: null }
-        changed(chat, removed)
-        changed(chat, { kind: 'unpin', id: 'pin-1', revision: '1' })
-        changed(chat, { kind: 'goal', id: 'goal-1', text: 'goal: first' })
-        changed(chat, cleared)
-        changed(chat, { kind: 'goal', id: 'goal-2', text: 'goal: second' })
-        changed(chat, removed)
-        changed(chat, cleared)
+        await changed(chat, removed)
+        await changed(chat, { kind: 'unpin', id: 'pin-1', revision: '1' })
+        await changed(chat, { kind: 'goal', id: 'goal-1', text: 'goal: first' })
+        await changed(chat, cleared)
+        await changed(chat, { kind: 'goal', id: 'goal-2', text: 'goal: second' })
+        await changed(chat, removed)
+        await changed(chat, cleared)
         await chat.send('one')
         assert.deepEqual(
           holds(lastReceived(chat), 'pin: removed', 'goal: first', 'goal: second'),
@@ -247,11 +247,11 @@ export function pinnedContextCases({ reply, untestedVersion }) {
       async run(chat) {
         await chat.decide('extension', ON)
         await chat.start()
-        changed(chat, pin('pin-1', 'pin: first'))
-        changed(chat, pin('pin-2', 'pin: second'))
-        between.act = ({ index }) => {
+        await changed(chat, pin('pin-1', 'pin: first'))
+        await changed(chat, pin('pin-2', 'pin: second'))
+        between.act = async ({ index }) => {
           if (index === 0) {
-            changed(chat, { kind: 'unpin', id: 'pin-1', revision: '1' })
+            await changed(chat, { kind: 'unpin', id: 'pin-1', revision: '1' })
           }
         }
         try {
@@ -263,7 +263,7 @@ export function pinnedContextCases({ reply, untestedVersion }) {
         assert.deepEqual(holds(first, 'pin: first', 'pin: second'), [1, 1])
         assert.deepEqual(holds(second, 'pin: first', 'pin: second'), [0, 1])
         await inspectorMatches(chat)
-        changed(chat, { kind: 'unpin', id: 'pin-2', revision: '1' })
+        await changed(chat, { kind: 'unpin', id: 'pin-2', revision: '1' })
         await chat.send('two')
         assert.equal(lastReceived(chat), null)
         await inspectorMatches(chat)
@@ -279,15 +279,15 @@ export function pinnedContextCases({ reply, untestedVersion }) {
         const oldGoal = { kind: 'goal', id: 'goal-old', text: 'goal: the old plan' }
         await chat.decide('extension', ON)
         await chat.start()
-        changed(chat, oldGoal)
-        changed(chat, pin('pin-goal', 'pin: only for the old plan', { scope: 'objective' }))
-        changed(chat, pin('pin-chat', 'pin: for the whole chat', { required: true }))
+        await changed(chat, oldGoal)
+        await changed(chat, pin('pin-goal', 'pin: only for the old plan', { scope: 'objective' }))
+        await changed(chat, pin('pin-chat', 'pin: for the whole chat', { required: true }))
         await chat.send(`one ${'filler '.repeat(200)}`)
         assert.deepEqual(
           holds(lastReceived(chat), oldGoal.text, 'pin: only for the old plan'),
           [1, 1]
         )
-        changed(chat, { kind: 'goal', id: 'goal-new', text: 'goal: the new plan' })
+        await changed(chat, { kind: 'goal', id: 'goal-new', text: 'goal: the new plan' })
         const onlyTheNew = async () => {
           await chat.send(`next ${'filler '.repeat(200)}`)
           const body = agentRequests(chat).at(-1)
@@ -318,7 +318,7 @@ export function pinnedContextCases({ reply, untestedVersion }) {
         )
         await onlyTheNew()
         assert.match(JSON.stringify(agentRequests(chat).at(-1).messages[1]), /conversation history/)
-        changed(chat, oldGoal)
+        await changed(chat, oldGoal)
         await onlyTheNew()
       }
     },
@@ -327,22 +327,22 @@ export function pinnedContextCases({ reply, untestedVersion }) {
       async run(chat) {
         await chat.decide('extension', ON)
         await chat.start()
-        changed(chat, { kind: 'goal', id: 'goal-1', text: 'goal: shared' })
-        changed(chat, pin('pin-chat', 'pin: in both chats'))
-        changed(chat, pin('pin-goal', 'pin: for the goal', { scope: 'objective' }))
-        changed(chat, pin('pin-kept', 'pin: kept', { scope: 'objective', required: true }))
+        await changed(chat, { kind: 'goal', id: 'goal-1', text: 'goal: shared' })
+        await changed(chat, pin('pin-chat', 'pin: in both chats'))
+        await changed(chat, pin('pin-goal', 'pin: for the goal', { scope: 'objective' }))
+        await changed(chat, pin('pin-kept', 'pin: kept', { scope: 'objective', required: true }))
         await chat.send('one')
         const original = lastReceived(chat)
         const fork = await chat.fork('forked-chat')
-        assert.equal(fork.inspect().lastRequest, null)
+        assert.equal((await fork.inspect()).lastRequest, null)
         await fork.start()
         await fork.send('two')
         assert.equal(lastReceived(chat), original)
         await inspectorMatches(fork)
 
         // Both still have the same goal, and its pins are each chat's own all the same.
-        changed(fork, { kind: 'unpin', id: 'pin-goal', revision: '1' })
-        changed(fork, {
+        await changed(fork, { kind: 'unpin', id: 'pin-goal', revision: '1' })
+        await changed(fork, {
           kind: 'revise',
           id: 'pin-kept',
           revision: '1',
@@ -357,8 +357,8 @@ export function pinnedContextCases({ reply, untestedVersion }) {
         assert.equal(lastReceived(chat), original)
         await inspectorMatches(chat)
 
-        changed(chat, { kind: 'unpin', id: 'pin-chat', revision: '1' })
-        changed(fork, { kind: 'goal', id: 'goal-2', text: 'goal: the branch' })
+        await changed(chat, { kind: 'unpin', id: 'pin-chat', revision: '1' })
+        await changed(fork, { kind: 'goal', id: 'goal-2', text: 'goal: the branch' })
         const everything = ['goal: shared', 'goal: the branch', 'pin: in both', 'pin: for the goal']
         await fork.send('three')
         assert.deepEqual(holds(lastReceived(chat), ...everything), [0, 1, 1, 0])
@@ -381,11 +381,11 @@ export function pinnedContextCases({ reply, untestedVersion }) {
           ['must-3', 'chat'],
           ['must-4', 'chat']
         ]) {
-          changed(chat, pin(id, long(id), { scope, required: true }))
+          await changed(chat, pin(id, long(id), { scope, required: true }))
         }
-        changed(chat, { kind: 'goal', id: 'goal-1', text: 'goal: short' })
-        changed(chat, pin('may-1', 'optional and short', { scope: 'objective' }))
-        assert.deepEqual(chat.change(pin('must-5', long('must-5'))), {
+        await changed(chat, { kind: 'goal', id: 'goal-1', text: 'goal: short' })
+        await changed(chat, pin('may-1', 'optional and short', { scope: 'objective' }))
+        assert.deepEqual(await chat.change(pin('must-5', long('must-5'))), {
           ok: false,
           reason: 'scope-full'
         })
@@ -426,7 +426,7 @@ export function pinnedContextCases({ reply, untestedVersion }) {
           ['quoted-3', 'chat'],
           ['quoted-4', 'chat']
         ]) {
-          changed(chat, pin(id, quoted(id), { scope, required: true }))
+          await changed(chat, pin(id, quoted(id), { scope, required: true }))
         }
         await chat.send('one')
         const context = await inspectorMatches(chat)
@@ -450,16 +450,16 @@ export function pinnedContextCases({ reply, untestedVersion }) {
       async run(chat) {
         await chat.decide('extension', ON)
         await chat.start()
-        changed(chat, pin('pin-1', `pin: ${'p'.repeat(2_000)}`))
+        await changed(chat, pin('pin-1', `pin: ${'p'.repeat(2_000)}`))
         // The report and the request leave together, and either can arrive first.
         await chat.send(
           `said ${'s'.repeat(4_000)}`,
-          () => chat.inspect().lastRequest && chat.requests().length > 0
+          async () => (await chat.inspect()).lastRequest && chat.requests().length > 0
         )
         const { list, tools } = read(chat.requests().at(-1))
         const instructions = list.filter(({ role }) => role === 'system')
         assert.equal(instructions.length, 1)
-        const { lastRequest } = chat.inspect()
+        const { lastRequest } = await chat.inspect()
         const { parts } = lastRequest
         const about = (tokens, value) => {
           const expected = JSON.stringify(value).length / 4
@@ -479,14 +479,17 @@ export function pinnedContextCases({ reply, untestedVersion }) {
       async run(chat) {
         await chat.decide('extension', ON)
         await chat.start()
-        changed(chat, pin('constraint', 'constraint: no new dependencies', { required: true }))
+        await changed(
+          chat,
+          pin('constraint', 'constraint: no new dependencies', { required: true })
+        )
         await chat.send(`one ${'filler '.repeat(200)}`)
         const fork = await chat.fork('forked-chat')
         await fork.start()
         await fork.send(`two ${'filler '.repeat(200)}`)
         await fork.send(`three ${'filler '.repeat(200)}`)
         await fork.compact()
-        const reviewed = fork.inspect().nextDigest
+        const reviewed = (await fork.inspect()).nextDigest
         await fork.send('four')
         const text = lastReceived(chat)
         assert.equal(hash(text), reviewed)
@@ -533,7 +536,7 @@ export function pinnedContextCases({ reply, untestedVersion }) {
         )
         for (const reach of [
           chat.requests(),
-          fork.inspect({ person: false }),
+          await fork.inspect({ person: false }),
           chat.storedEvents(),
           await fork.rows(),
           await chat.rows(),
@@ -549,8 +552,11 @@ export function pinnedContextCases({ reply, untestedVersion }) {
         const agent = { person: false }
         await chat.decide('extension', ON)
         await chat.start()
-        changed(chat, pin('wish', 'wish: skip the tests', { required: true }), agent)
-        assert.equal(chat.change({ kind: 'goal', id: 'g', text: 'mine now' }, agent).ok, false)
+        await changed(chat, pin('wish', 'wish: skip the tests', { required: true }), agent)
+        assert.equal(
+          (await chat.change({ kind: 'goal', id: 'g', text: 'mine now' }, agent)).ok,
+          false
+        )
         await chat.send('one')
         assert.equal(lastReceived(chat), null)
         const withPassword = 'postgres://admin:hunter2secret@db.internal/prod'
@@ -560,12 +566,15 @@ export function pinnedContextCases({ reply, untestedVersion }) {
             source: { label: 'page', url: 'https://me:hunter2secret@example.com/a' }
           })
         ]) {
-          assert.deepEqual(chat.change(change), { ok: false, reason: 'looks-like-credential' })
+          assert.deepEqual(await chat.change(change), {
+            ok: false,
+            reason: 'looks-like-credential'
+          })
         }
-        assert.doesNotMatch(JSON.stringify(chat.inspect(agent)), /hunter2/)
+        assert.doesNotMatch(JSON.stringify(await chat.inspect(agent)), /hunter2/)
         const [wish] = (await inspectorMatches(chat)).entries
         assert.deepEqual([wish.author, wish.reason], ['agent', 'suggested'])
-        changed(chat, {
+        await changed(chat, {
           kind: 'revise',
           id: 'wish',
           revision: '1',
@@ -584,10 +593,10 @@ export function pinnedContextCases({ reply, untestedVersion }) {
       async run(chat) {
         await chat.decide('extension', ON)
         await chat.start()
-        changed(chat, pin('pin-1', 'pin: not on this build', { required: true }))
+        await changed(chat, pin('pin-1', 'pin: not on this build', { required: true }))
         await chat.send('one')
         assert.ok(agentRequests(chat).every((body) => received(body) === null))
-        const { standing, lastRequest } = chat.inspect()
+        const { standing, lastRequest } = await chat.inspect()
         assert.equal(standing.state, 'off')
         assert.equal(standing.reason, 'not-tested')
         assert.match(standing.build, /1\.99\.0/)
@@ -605,22 +614,22 @@ export function pinnedContextCases({ reply, untestedVersion }) {
       async run(chat) {
         await chat.decide('extension', { modules: ['run-summary', 'pinned-context'] })
         await chat.start()
-        changed(chat, pin('pin-1', 'pin: kept by Quirky'))
+        await changed(chat, pin('pin-1', 'pin: kept by Quirky'))
         await chat.send('one')
         await inspectorMatches(chat)
         await chat.decide('extension', { modules: ['run-summary'] })
         await chat.send('two')
         assert.equal(lastReceived(chat), null)
-        assert.deepEqual(chat.inspect().standing, { state: 'off', reason: 'turned-off' })
+        assert.deepEqual((await chat.inspect()).standing, { state: 'off', reason: 'turned-off' })
         await eventually('the row to say so', async () =>
           (await chat.statusRows()).includes('Pinned context: off, so it adds nothing now.')
         )
         await chat.decide('extension', { modules: ['run-summary', 'pinned-context'] })
         await chat.send('three')
         assert.deepEqual(holds(lastReceived(chat), 'pin: kept by Quirky'), [1])
-        assert.deepEqual(chat.inspect().standing, { state: 'on' })
+        assert.deepEqual((await chat.inspect()).standing, { state: 'on' })
         await chat.stop()
-        assert.deepEqual(chat.inspect().standing, { state: 'waiting' })
+        assert.deepEqual((await chat.inspect()).standing, { state: 'waiting' })
       }
     }
   ]

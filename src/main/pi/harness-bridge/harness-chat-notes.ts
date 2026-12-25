@@ -82,12 +82,13 @@ export class HarnessChatNotes {
   }
 
   /** A module's own words about what it did last; null only corrects what it said before. */
-  said(module: string, text: string | null): void {
+  said(module: string, text: string | null, how?: 'correct'): void {
     const name = harnessModuleContract(module)?.name ?? module
-    if (text === null) {
-      this.correct(`harness-${module}`, `${name}: nothing to add now.`)
+    const said = `${name}: ${text ?? 'nothing to add now.'}`
+    if (text === null || how === 'correct') {
+      this.correct(`harness-${module}`, said)
     } else {
-      this.write(`harness-${module}`, `${name}: ${text}`)
+      this.write(`harness-${module}`, said)
     }
   }
 

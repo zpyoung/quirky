@@ -81,7 +81,7 @@ export class DeclarationCollector {
             ...this.named(node.id.name, frame, place),
             kind: node.type === 'TSInterfaceDeclaration' ? 'interface' : 'type',
             node,
-            signature: signatureDigest([this.recorder.source.slice(node)])
+            signature: signatureDigest([this.recorder.source.sliceCode(node)])
           })
           this.export(node.id.name, symbol, place)
           break
@@ -208,7 +208,7 @@ export class DeclarationCollector {
 
   private enumeration(node: t.TSEnumDeclaration, frame: Frame, place: Place): number {
     const { recorder } = this
-    const signature = signatureDigest([recorder.source.slice(node)])
+    const signature = signatureDigest([recorder.source.sliceCode(node)])
     const symbol = recorder.symbol({
       ...this.named(node.id.name, frame, place),
       kind: 'enum',
@@ -224,7 +224,7 @@ export class DeclarationCollector {
           parent: symbol,
           kind: 'enum_member',
           node: member,
-          signature: signatureDigest([recorder.source.slice(member)])
+          signature: signatureDigest([recorder.source.sliceCode(member)])
         })
       }
     }

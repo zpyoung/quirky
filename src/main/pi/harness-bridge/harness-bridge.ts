@@ -104,9 +104,18 @@ export class HarnessBridge {
     const enabled = this.options.enabled()
     for (const { contract, toolReported } of this.options.modules) {
       if (enabled.has(contract.id) && this.connection?.modules?.has(contract.id)) {
-        const note: HostModuleCall['note'] = (text) => this.options.onNote?.(contract.id, text)
+        const note: HostModuleCall['note'] = (text, how) =>
+          this.options.onNote?.(contract.id, text, how)
         toolReported?.(report, { turnId, note })
       }
+    }
+  }
+
+  /** A person decided about the project's knowledge; `waiting` proposals still wait for one. */
+  knowledgeDecided(waiting: number): void {
+    for (const id of this.connection?.modules ?? []) {
+      const module = this.module(id)
+      module?.knowledgeDecided?.(waiting, this.moduleCall(module))
     }
   }
 
@@ -385,7 +394,8 @@ export class HarnessBridge {
     const added = this.options.records.addEvent(
       this.options.scope.session,
       { id, module: module.contract.id, name, turnId, payload },
-      module.contract.keepLatest?.[name]
+      module.contract.keepLatest?.[name],
+      event.join
     )
     switch (added) {
       case 'stored':
@@ -413,9 +423,9 @@ export class HarnessBridge {
 
   private moduleCall(
     { contract }: HostHarnessModule,
-    turnId: string | null,
-    run: number | null,
-    signal: AbortSignal
+    turnId: string | null = null,
+    run: number | null = null,
+    signal: AbortSignal = new AbortController().signal
   ): HostModuleCall {
     const { records, scope, capabilities, views, runBoundary } = this.options
     return {
@@ -425,6 +435,7 @@ export class HarnessBridge {
       turnOf: (known) => this.turns.rememberedTurnOf(known, signal),
       checks: this.options.checks?.() ?? null,
       runBoundary: runBoundary ?? null,
+      knowledge: this.options.knowledge?.() ?? null,
       capabilities: capabilities ?? null,
       views: views?.() ?? null,
       toolStarted: (toolCallId) => this.tools.whenStarted(toolCallId),
@@ -436,7 +447,7 @@ export class HarnessBridge {
           { id: randomUUID(), module: contract.id, name, params: command.params.parse(params) },
           run
         ),
-      note: (text) => this.options.onNote?.(contract.id, text)
+      note: (text, how) => this.options.onNote?.(contract.id, text, how)
     }
   }
 

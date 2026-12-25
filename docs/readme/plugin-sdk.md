@@ -715,6 +715,14 @@ the request itself. `src/shared/chat-context/chat-context.ts` holds its types. A
 yet, and a `human-only` one is shown to people and never reaches an agent. Text and entries travel in
 one bridge message, so a required resource that doesn't fit in it is left out and the inspector says so.
 
+`project-knowledge` sends nothing by itself: the entries Quirky picks go out in the `pinned-context` block, below
+every pin. The extension proposes entries, says which words, files and names the chat works on, and asks
+for a `review` once a run has settled. When a person decides about an entry, Quirky sends `show-waiting` with
+how many still wait. Quirky takes the project from the chat, never from the
+extension. An entry can name a resource by a stable `locator` with its revision and digest. A host can
+report what became of one through `knowledgeSources`; Quirky doesn't yet, so no source is watched
+until a host does. `src/shared/project-knowledge/project-knowledge.ts` holds the types.
+
 #### What a chat may read
 
 `tool-selection` offers a chat the tools of other plugins. A tool is offered when its plugin is on and
@@ -755,6 +763,26 @@ of the process drops the questions under way and gives the servers back.
 - Any other change can only be reviewed, and a row in the chat says `Not captured` with the file and the reason.
 - `src/main/pi/harness-bridge/edit-versions.ts` holds the limits: 50 turns and 32 MB for a chat, 256 MB for
   a host, 5 MB for a file. The oldest turns go first, and deleting the chat deletes its versions.
+
+#### What a change affects
+
+`change-impact` asks a plugin that provides `change_impact` and `trace_flow` in version 1, and that lists them with
+`index_status` and `read_module` in `avatarReadActions` and `refresh_index` in `avatarActions`. Quirky takes the
+chat, workspace and grant from the connection and checks the grant on every call. It asks the plugin for an
+index of the source as it is then, and reads the answer defensively. The index stays with the plugin.
+
+- **`available`** says whether such a plugin is on and granted, without starting it, or the `reason` why not.
+- **`ask`** starts from a path and symbol, from a contract, or from the chat's edits when `start` is null. `building`
+  means that the same question goes on where the index stopped. An `ok` answer has at most 16 `steps` with the plugin's own
+  ids, the changed `contracts`, `tests`, `checks`, `owners`, and in `gaps` what it doesn't cover. Only a step with the status
+  `resolved` is what the source says; the rest are inferred.
+- **`more`** and **`expand`** read on in one of the chat's last four answers. They answer `cursor-expired` once the source, the
+  index, the plugin or its grant is another.
+- **`problems`** and **`navigate`** are the `check` and `ask` of `language-tools`, for the files and calls of an answer.
+
+A plugin's other `provides` that chats may read, such as a later `compare_behavior`, are named in `offers`. A tool
+that already asks a plugin's tool lists its name in `covers` of `offerTool`, so `tool-selection` doesn't add that one
+too; `coveringTool(name)` says which tool that is.
 
 #### Output a request leaves out
 

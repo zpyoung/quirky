@@ -160,7 +160,7 @@ const cases = [
     options: { modules: ['run-summary', 'trajectory', 'pinned-context'], keepRecentTokens: 1 },
     async run({ chat, report }) {
       await chat.send('one')
-      const pinned = chat.change({
+      const pinned = await chat.change({
         kind: 'pin',
         id: 'rule',
         scope: 'chat',

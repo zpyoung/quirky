@@ -36,6 +36,14 @@ it('holds back Quirky’s own code tools by task and keeps a pinned one', () => 
   expect(hold('edit')).toEqual([])
 })
 
+it('keeps what a change affects for every task, and the tracing of calls for all but checking', () => {
+  const impact = ['quirky_change_impact', 'quirky_trace_flow']
+  const hold = (task: 'explore' | 'verify' | 'edit' | 'review') =>
+    toolsToHoldBack({ task, pins: [] }, tools(['read', 'grep', ...impact], 'extension'), 'folder')
+  expect([...hold('explore'), ...hold('edit'), ...hold('review')]).toEqual([])
+  expect(hold('verify')).toEqual(['quirky_trace_flow'])
+})
+
 it('keeps the shell where it is the only way to search', () => {
   const active = tools(['read', 'bash', 'edit', 'write'])
   expect(toolsToHoldBack({ task: 'explore', pins: [] }, active, 'folder')).toEqual([
@@ -72,6 +80,7 @@ function ask(name: 'plan' | 'find', params: unknown, list: HarnessCapabilitySour
     signal: new AbortController().signal,
     turnOf: async () => null,
     checks: null,
+    knowledge: null,
     capabilities: new ChatCapabilities({ ...chat, workspaceKind: 'folder' }, { plugins }, () => {}),
     reported: () => [],
     remember: () => {},
@@ -108,6 +117,13 @@ it('finds a code tool that is held back', async () => {
       async () => ({ capabilities: [], complete: true })
     )
   ).resolves.toMatchObject({ restore: ['quirky_references'], others: [{ name: 'edit' }] })
+  await expect(
+    ask(
+      'find',
+      { query: 'follow this ipc channel', task: 'verify', heldBack: ['quirky_trace_flow', 'edit'] },
+      async () => ({ capabilities: [], complete: true })
+    )
+  ).resolves.toMatchObject({ restore: ['quirky_trace_flow'], others: [{ name: 'edit' }] })
 })
 
 it('names everything there is when no word fits', async () => {

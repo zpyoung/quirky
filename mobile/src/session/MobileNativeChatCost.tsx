@@ -37,7 +37,7 @@ function changeWords(t: Translate, { explanation }: Loss['cache']): string {
     case 'system':
       return t('session.chat.cost.changeSystem', 'The instructions changed')
     case 'pins':
-      return t('session.chat.cost.changePins', 'The pinned context changed')
+      return t('session.chat.cost.changePins', 'The pinned context or project knowledge changed')
     case 'compaction':
       return t('session.chat.cost.changeCompaction', 'The chat was compacted')
     case 'conversation':

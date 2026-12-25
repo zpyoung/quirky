@@ -18,7 +18,12 @@ import {
   type ChatContextPin,
   type ChatContextScopeKeys
 } from './chat-context-records'
-import { effectiveContext, sentBytes, type EffectiveContext } from './effective-context'
+import {
+  effectiveContext,
+  sentBytes,
+  type EffectiveContext,
+  type KnowledgeCandidate
+} from './effective-context'
 
 /** The resources that apply to a chat's work, decided elsewhere; Quirky ships no source yet. */
 export type ChatContextResources = (keys: ChatContextScopeKeys) => readonly ContextResource[]
@@ -26,7 +31,7 @@ export type ChatContextResources = (keys: ChatContextScopeKeys) => readonly Cont
 type Room = { windowTokens: number | null; conversationTokens: number | null }
 
 /** A link needs no user name, and a token often stands there. */
-function namesAnAccount(link: string): boolean {
+export function namesAnAccount(link: string): boolean {
   const { username, password } = new URL(link)
   return username !== '' || password !== ''
 }
@@ -42,7 +47,11 @@ export class ChatContext {
   }
 
   /** Throws when the rows can't be read, so nobody mistakes that for an empty set. */
-  effective(keys: ChatContextScopeKeys, room: Room): EffectiveContext {
+  effective(
+    keys: ChatContextScopeKeys,
+    room: Room,
+    knowledge: readonly KnowledgeCandidate[] = []
+  ): EffectiveContext {
     const rows = this.records.read((stored) => ({
       goals: stored.goals(keys.session),
       pins: stored.pins(keys)
@@ -50,18 +59,32 @@ export class ChatContext {
     if (!rows) {
       throw new Error('the pinned context can’t be read')
     }
-    return effectiveContext({ ...rows, resources: this.resources(keys), ...room })
+    return effectiveContext({ ...rows, resources: this.resources(keys), knowledge, ...room })
+  }
+
+  /** What the person said in this chat's pins and goal, for judging whether something goes against it. */
+  instructions(keys: ChatContextScopeKeys): string[] {
+    const pinned = this.records.read((rows) => [
+      ...rows.goals(keys.session).filter(({ superseded }) => !superseded),
+      ...rows.pins(keys).filter(({ suggested }) => !suggested)
+    ])
+    return (pinned ?? []).map(({ text }) => text)
   }
 
   inspect(
     keys: ChatContextScopeKeys,
-    { standing, reports }: { standing: ChatContextStanding; reports: readonly unknown[] }
+    {
+      standing,
+      reports,
+      knowledge = []
+    }: {
+      standing: ChatContextStanding
+      reports: readonly unknown[]
+      knowledge?: readonly KnowledgeCandidate[]
+    }
   ): ChatContextInspection {
     const lastRequest = lastReport(reports)
-    const { entries, budget, digest } = this.effective(keys, {
-      windowTokens: lastRequest?.windowTokens ?? null,
-      conversationTokens: lastRequest?.conversationTokens ?? null
-    })
+    const { entries, budget, digest } = this.effective(keys, roomOf(lastRequest), knowledge)
     const goal = entries.find(({ section, included }) => section === 'goal' && included)
     return {
       standing,
@@ -170,6 +193,14 @@ export class ChatContext {
   }
 }
 
-function lastReport(reports: readonly unknown[]): ContextRequestReport | null {
+/** The room the last request had, which is the best guess at the next one's. */
+export function roomOf(lastRequest: ContextRequestReport | null): Room {
+  return {
+    windowTokens: lastRequest?.windowTokens ?? null,
+    conversationTokens: lastRequest?.conversationTokens ?? null
+  }
+}
+
+export function lastReport(reports: readonly unknown[]): ContextRequestReport | null {
   return contextRequestReportSchema.safeParse(reports.at(-1)).data ?? null
 }
