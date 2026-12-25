@@ -1,3 +1,4 @@
+import { fittingEnd } from '../fitting-rows'
 import { FlowBudget } from '../flow/flow-budget'
 import type { FlowInput } from '../flow/flow-contract'
 import { walkFlow } from '../flow/flow-queries'
@@ -62,12 +63,7 @@ export function buildRefusal(
 
 /** The first rows that fit, but at least one. */
 function fitting<One>(rows: readonly One[], room: number): One[] {
-  let size = 0
-  const end = rows.findIndex((row, at) => {
-    size += Buffer.byteLength(JSON.stringify(row))
-    return size > room && at > 0
-  })
-  return end === -1 ? [...rows] : rows.slice(0, end)
+  return rows.slice(0, fittingEnd(rows, 0, room))
 }
 
 const outcomeOf = ({ status, durationMicros }: ObservedRun['spans'][number]) =>

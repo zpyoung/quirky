@@ -10,10 +10,12 @@ on:
       - 'src/main/loopback-port-bind.ts'
       - 'src/main/native-chat/agent-session-journal/journal-*.ts'
       - 'src/main/provider-process/**'
+      - 'src/main/trace-observation/trace-observation-startup.ts'
       - 'src/main/trajectory-store/**'
       - 'src/packages/plugin-sdk/canonical-json.js'
       - 'src/packages/plugin-sdk/trajectory*'
       - 'src/shared/fetch-response-body.ts'
+      - 'src/shared/retry-after-header.ts'
       - 'src/shared/trajectdb-release.json'
       - 'src/shared/trajectory-store-status.ts'
   workflow_dispatch:

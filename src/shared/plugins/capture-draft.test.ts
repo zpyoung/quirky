@@ -30,6 +30,17 @@ it('names a pick with its first line, or with the given name when it has none', 
   expect(captureTitle('\u001b[0m', 'Chat')).toBe('Chat')
 })
 
+it('keeps no text and no title that looks like it holds a password or key', () => {
+  const key = `npm_${'a1'.repeat(18)}`
+  for (const secret of ['export DB_PASSWORD=hunter2hunter2', key, 'curl --token abc123def456']) {
+    expect(captureExcerpt(`pnpm lint\n${secret}`)).toBeNull()
+    expect(captureTitle(secret, 'Chat')).toBe('Chat')
+  }
+  // Shortened first, the part that is left of the key would pass.
+  expect(captureExcerpt(`${'a '.repeat(CAPTURE_LIMITS.excerpt / 2 - 5)}${key}`)).toBeNull()
+  expect(captureExcerpt('tokenLimit = 200000')).toMatchObject({ text: 'tokenLimit = 200000' })
+})
+
 it('takes web addresses only, without the sign-in details in them', () => {
   expect(capturePageAddress('https://me:secret@example.com/a?b=1#c')).toBe(
     'https://example.com/a?b=1#c'

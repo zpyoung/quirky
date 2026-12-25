@@ -6,13 +6,10 @@ import { flowInput } from '../flow/flow-contract'
 import { lookUp } from '../flow/pinned-index'
 import { grantedIndex, projectOf, questionOf, type OpenIndex } from '../flow-provider'
 import type { IndexContext } from '../refresh/index-context'
-import { indexView } from '../refresh/index-view'
 import type { IndexStore } from '../store/index-store'
 import { capabilityQuery } from './capability-list'
 import { explorerCommand, projectKey, unavailable } from './explorer-scope'
 import { summaryOf } from './explorer-indexes'
-
-const { workspaceId, tree, base, within } = indexView
 
 /** What a turn, a review, a range or an owner points the explorer at. It holds no source text. */
 const reviewContext = z.strictObject({
@@ -20,10 +17,7 @@ const reviewContext = z.strictObject({
   /** The caller's own ID of the turn, review, range or owner. The panel shows no more than its kind. */
   subject: z.string().min(1).max(500),
   label: z.string().trim().min(1).max(200).optional(),
-  index: z.union([
-    z.strictObject({ generationId: digestSchema }),
-    z.strictObject({ workspaceId, tree, base, within })
-  ]),
+  index: flowInput.shape.index,
   /** The index of the version before. With it, the panel starts with what behaves differently. */
   before: z.strictObject({ generationId: digestSchema }).optional(),
   /** The only files to compare, for two captures that can hold other edits. */
@@ -33,6 +27,9 @@ const reviewContext = z.strictObject({
   /** A question someone, or a model, already put into this index's terms. */
   query: capabilityQuery.optional()
 })
+
+/** The index can be evicted before its workspace loses its grant, so the workspace is kept as well. */
+const keptContext = reviewContext.extend({ workspaceId: z.string().optional() })
 
 /** Keeps a context for a caller that opens the panel with the ID it gets back. */
 export async function openContext(
@@ -46,18 +43,22 @@ export async function openContext(
     throw new Error('invalid_argument')
   }
   const granted = await grantedIndex(context, open)
+  const { store } = granted
   const { index } = input.data
   if ('workspaceId' in index) {
     await questionOf(context, granted).index.confirm(index.workspaceId)
   }
   const id = digestOf([project, input.data])
-  granted.store.contexts.save(project, id, JSON.stringify(input.data), Date.now())
+  const workspaceId =
+    lookUp(store, project, index)?.key.workspaceId ?? storedContext(store, project, id)?.workspaceId
+  const kept: z.input<typeof keptContext> = { ...input.data, workspaceId }
+  store.contexts.save(project, id, JSON.stringify(kept), Date.now())
   return { resourceId: `context:${id}` }
 }
 
 /** A context as it was kept, or null when there is none for this project. */
 export function storedContext(store: IndexStore, project: string, id: string) {
-  return reviewContext.safeParse(store.contexts.read(project, id)).data ?? null
+  return keptContext.safeParse(store.contexts.read(project, id)).data ?? null
 }
 
 /** Reads a context again each time the panel is shown, because its index or its grant can be gone. */

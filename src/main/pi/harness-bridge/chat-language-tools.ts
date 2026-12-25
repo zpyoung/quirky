@@ -21,6 +21,7 @@ import {
   type LanguageDiagnostic,
   type LanguageOverlay
 } from '../../../shared/plugins/language-navigation'
+import { SOURCE_SNAPSHOT_LIMITS } from '../../../shared/plugins/source-snapshots'
 import { withoutByteOrderMark } from '../../language-navigation/contained-workspace-files'
 import {
   LanguageLease,
@@ -38,6 +39,7 @@ import { realLocation } from '../../native-chat/turn-review/unsaved-text/workspa
 import { readContainedSource, sourceDirectoryCheck } from '../../plugins/contained-source-file'
 import { workingSourceExclusion } from '../../plugins/source-workspace-listing'
 import { sourceLines, splitByBaseline } from './introduced-diagnostics'
+import { EditedFileReads } from './edited-file-read'
 import { fittedFiles, fittedLocations } from './language-answer-budget'
 
 const ATTEMPTS = 3
@@ -126,7 +128,8 @@ export class ChatLanguageTools {
 
   constructor(
     private readonly host: LanguageHost,
-    private readonly workspaceId: string
+    private readonly workspaceId: string,
+    private readonly reads = new EditedFileReads()
   ) {}
 
   /** Ends every question with `reason` and gives the servers back. The next question starts anew. */
@@ -170,9 +173,7 @@ export class ChatLanguageTools {
       return false
     }
     const known = this.before.has(relativePath)
-    const read = known
-      ? null
-      : await readContainedSource(root, relativePath, sourceDirectoryCheck(root), signal)
+    const read = known ? null : await this.reads.read(root, relativePath, signal)
     // A read that ends after the edit went ahead could be of the edited file.
     signal.throwIfAborted()
     this.noteEdited(relativePath, given)
@@ -181,6 +182,7 @@ export class ChatLanguageTools {
     }
     if (
       (read.kind !== 'file' && read.kind !== 'absent') ||
+      (read.kind === 'file' && read.bytes.length > SOURCE_SNAPSHOT_LIMITS.fileBytes) ||
       this.before.size >= LANGUAGE_NAVIGATION_LIMITS.overlays
     ) {
       this.isBaselinePartial = true

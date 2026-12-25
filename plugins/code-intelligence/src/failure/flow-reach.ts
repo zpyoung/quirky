@@ -1,4 +1,4 @@
-import type { DownstreamEdges } from '../flow/downstream-edges'
+import { calledAs, type DownstreamEdges } from '../flow/downstream-edges'
 import type { FlowBudget } from '../flow/flow-budget'
 import type { FlowEdge } from '../flow/flow-edge'
 import type { Entry } from '../flow/flow-start'
@@ -10,12 +10,6 @@ const MAX_FUNCTIONS = 600
 export type CallSite = { module: IndexedModule; at: number }
 /** An edge with the call it comes from. */
 export type CallEdge = FlowEdge & { call: CallSite }
-
-/** Code that makes an object names the class, not its constructor. */
-function calledAs({ module, symbol }: FlowNode): FlowNode {
-  const { kind, parent } = symbol === null ? {} : module.facts.symbols[symbol]!
-  return kind === 'constructor' && parent != null ? { module, symbol: parent } : { module, symbol }
-}
 
 function callKey({ module, at }: CallSite): string {
   return `${module.path} ${at}`

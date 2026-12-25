@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { RUN_COST_VIEW } from '../../../../packages/plugin-sdk/resource-views-fixtures'
 import { agentJournalItemKey } from '../../../../shared/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session-journal-types'
+import { resourceViewDefinition } from '../../../../shared/plugins/resource-view-definition'
 import { INTERACTIVE_VIEW_EXAMPLES } from '../../../../shared/view-spec/view-spec-catalog-interaction'
 import { codexProviderHandle } from '../../../../shared/agent-session-provider-handle-encoding'
 import { agentJournalTurnBody } from '../../../../shared/agent-session-turn-record'
+import { resourceViewChatCards } from '../../../native-chat/agent-session-wire/resource-view-chat-card'
 import {
   attach,
   attachParams,
@@ -208,6 +211,31 @@ it('lets an agent close a card that Quirky fills in, but not write in it', async
   }
   expect(await views()).toEqual(before)
   expect(before).toHaveLength(1)
+
+  expect(await writeView('close', { viewId })).toMatchObject({ viewId, closed: true })
+})
+
+it('lets an agent close the preview of a proposed view, but not write in it', async () => {
+  const { host } = hostTestState()
+  const definition = resourceViewDefinition.parse(RUN_COST_VIEW)
+  const proposed = {
+    projectKey: 'project:p1',
+    viewId: 'view_1b9d6bcd',
+    content: { definition, addresses: {} }
+  }
+  const chat = { sessionId: SESSION, workspaceId: 'repo::/srv/checkout' }
+  await resourceViewChatCards(async () => host)(chat, proposed)
+  const before = await views()
+  const viewId = before[0]?.viewId ?? ''
+
+  for (const change of [
+    writeView('update', { viewId, spec: SPEC }),
+    writeView('patch', { viewId, patch: retitle('Approved') })
+  ]) {
+    expect((await viewFailure(change)).code).toBe('session-refused')
+  }
+  expect(await views()).toEqual(before)
+  expect(before).toEqual([expect.objectContaining({ resourceView: expect.anything() })])
 
   expect(await writeView('close', { viewId })).toMatchObject({ viewId, closed: true })
 })

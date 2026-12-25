@@ -136,6 +136,7 @@ it('answers only the app itself, about one project at a time', async () => {
   const refused: Invocation[] = [
     { ...PAIRED, kind: 'plugin' },
     { ...PAIRED, kind: 'avatar' },
+    { ...PAIRED, kind: 'local-cli' },
     { ...PAIRED, projectKeys: [] },
     { ...PAIRED, projectKeys: [APP, NOTES] }
   ]

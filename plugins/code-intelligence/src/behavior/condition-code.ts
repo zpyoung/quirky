@@ -1,4 +1,4 @@
-import type { ConditionView, OperandView } from '../behavior/behavior-contract'
+import type { ConditionView, OperandView } from './behavior-contract'
 
 const OPPOSITE: Record<string, string> = { '===': '!==', '==': '!=', '<': '>=', '>': '<=' }
 

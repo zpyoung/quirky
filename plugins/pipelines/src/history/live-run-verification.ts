@@ -8,6 +8,7 @@ import {
   type LiveCheck,
   type LiveVerification
 } from './run-delivery-sources'
+import { lastCheckResults, savedProof } from './stage-completion'
 
 const savedRun = z.object({
   definition: z.object({
@@ -41,7 +42,8 @@ const savedRun = z.object({
             round: z.number(),
             at: z.string()
           })
-        )
+        ),
+        applicability: z.record(z.string(), z.object({ applicability: z.string() })).optional()
       })
     )
   }),
@@ -57,21 +59,31 @@ export function liveMemberId(runId: string, memberKey: string): string {
   return sha256Hex(`${runId}\0${memberKey}`).slice(0, 16)
 }
 
-function outcomeOf({ outcome, reason, inputFingerprint }: SavedCheck): LiveCheck['outcome'] {
-  if (outcome === 'failed') {
-    return 'failed'
+function outcomeOf(
+  { outcome, reason, inputFingerprint }: SavedCheck,
+  proof: ReturnType<typeof savedProof>
+): LiveCheck['outcome'] {
+  if (outcome === 'failed' || outcome === 'skipped') {
+    return outcome
   }
   // The engine sends a relayed pass to the owner, so it doesn't count as a verified one.
   const isProven = inputFingerprint !== null && reason !== 'reviewer_pass_relayed'
-  return outcome === 'verified' && isProven ? 'verified' : 'unverified'
+  if (outcome !== 'verified' || !isProven || proof === 'unknown') {
+    return 'unverified'
+  }
+  return proof === 'stale' ? 'stale' : 'verified'
 }
 
-function liveCheck(runId: string, check: SavedCheck): LiveCheck {
+function liveCheck(
+  runId: string,
+  check: SavedCheck,
+  proof: ReturnType<typeof savedProof>
+): LiveCheck {
   const { memberKey, hostId, inputFingerprint, attempt, round, at } = check
   return {
     memberId: liveMemberId(runId, memberKey),
     hostId: hostId === 'local' ? hostId : liveMemberId(runId, hostId),
-    outcome: outcomeOf(check),
+    outcome: outcomeOf(check, proof),
     attempt,
     round,
     digest: inputFingerprint,
@@ -117,17 +129,16 @@ export function readLiveVerification(
     if (!saved) {
       return []
     }
-    const newestAt = saved.gateResults.at(-1)?.at
+    const newest = lastCheckResults(saved.gateResults)
+    const proof = savedProof({ gate }, saved.applicability)
     const value: LiveVerification = {
       stageId: id,
       ordinal,
       check: gate.kind === 'reviewer' ? gate.kind : (gate.check ?? null),
       testsBaseline: gate.check === 'test-fails-now',
       passedBy: saved.passedBy,
-      hasNewerWork: hasNewerWork(saved, newestAt),
-      checks: saved.gateResults
-        .filter(({ at }) => at === newestAt)
-        .map((check) => liveCheck(runId, check))
+      hasNewerWork: hasNewerWork(saved, newest[0]?.at),
+      checks: newest.map((check) => liveCheck(runId, check, proof))
     }
     return [{ id: `stage.${ordinal}`, position: revision, value }]
   })

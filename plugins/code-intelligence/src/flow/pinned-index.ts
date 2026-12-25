@@ -1,5 +1,7 @@
+import { EXTRACTOR_VERSION } from '../extraction/module-facts'
 import { THIS_HOST, partitionKey, requestOf, type IndexRequest } from '../refresh/index-request'
 import type { IndexStatus } from '../refresh/refresh-sessions'
+import { INDEX_SCHEMA_VERSION } from '../store/index-db'
 import type { GenerationRecord } from '../store/index-generation'
 import type { IndexStore, PublishedIndex } from '../store/index-store'
 import type { FlowInput, FlowResult } from './flow-contract'
@@ -27,6 +29,11 @@ export function described({
   coverage
 }: GenerationRecord): NonNullable<FlowResult['generation']> {
   return { id, source, complete: coverage.complete }
+}
+
+/** Whether this version of the analyzer made an index. No other can be compared with a new one. */
+export function isOfThisAnalyzer({ extractorVersion, schemaVersion }: GenerationRecord): boolean {
+  return extractorVersion === EXTRACTOR_VERSION && schemaVersion === INDEX_SCHEMA_VERSION
 }
 
 /**

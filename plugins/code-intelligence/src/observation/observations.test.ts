@@ -91,6 +91,26 @@ it('puts an open question again after a restart, and takes back one that was sto
   })
 })
 
+it.each([
+  ['a host that takes acknowledgements', { 'ownerApprovals.acknowledge': 1 }],
+  ['an older host', {}]
+])('confirms each answer to %s, also one that came too late', async (_host, contracts) => {
+  const { owner, call, binding, approve } = observedWorkspace({ contracts })
+  const approvalId = await approve()
+  expect(owner.state.unconfirmed.size).toBe(1)
+  expect(await call('import_observations', { approvalId, export: { text: TEXT } })).toMatchObject({
+    status: 'imported'
+  })
+  expect(owner.state.unconfirmed.size).toBe(0)
+
+  const { approvalId: late } = await call('request_observations', {
+    binding: { ...binding, run: 'ci-4822' }
+  })
+  owner.answer('approve')
+  expect(await call('stop_observations', { approvalId: late })).toMatchObject({ state: 'stopped' })
+  expect(owner.state.unconfirmed.size).toBe(0)
+})
+
 it('keeps, returns and stores nothing that the program wrote', async () => {
   const { call, approve, storedBytes } = observedWorkspace()
   const approvalId = await approve()

@@ -375,9 +375,10 @@ export const hostRead =
   <T>(schema: z.ZodType<T>, run: (call: HostReadCall<T>) => object): Command =>
   async ({ invocation: caller, ...context }, raw, checkGeneration) => {
     const [projectKey, ...others] = caller?.projectKeys ?? []
+    // Agents call as the CLI, and nothing here is theirs to read yet, whatever its `visibility`.
     if (
       !caller ||
-      !['desktop', 'local-cli', 'paired-device'].includes(caller.kind) ||
+      !['desktop', 'paired-device'].includes(caller.kind) ||
       !projectKey ||
       others.length > 0
     ) {

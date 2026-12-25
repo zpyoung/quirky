@@ -8,9 +8,13 @@ export function ownerInbox() {
     /** False on a headless host, which has nobody to ask. */
     available: true,
     open: new Map<string, Question>(),
+    /** Correlation IDs of the answers that Needs you shows as waiting to be picked up. */
+    unconfirmed: new Set<string>(),
     asked: 0
   }
   let resolutions: OwnerApprovalResolution[] = []
+  const place = ({ cursor }: OwnerApprovalResolution) => Number(cursor.split('.')[1])
+  let last = 0
 
   function settle(correlationId: string, optionId: string | null): void {
     const question = state.open.get(correlationId)
@@ -18,8 +22,12 @@ export function ownerInbox() {
       return
     }
     state.open.delete(correlationId)
+    if (optionId !== null) {
+      state.unconfirmed.add(correlationId)
+    }
+    last += 1
     resolutions.push({
-      cursor: `e.${resolutions.length + 1}`,
+      cursor: `e.${last}`,
       approvalId: `oa_${correlationId.slice(-16)}`,
       correlationId,
       projectKey: question.projectKey,
@@ -54,13 +62,24 @@ export function ownerInbox() {
       settle(correlationId, null)
       return { withdrawn }
     },
-    async changes({ projectKey, cursor, limit = 50 }) {
+    async changes({ projectKey, cursor, limit = 50, acknowledges }) {
       const from = Number(cursor?.split('.')[1] ?? 0)
-      const items = resolutions
-        .slice(from)
-        .filter((one) => one.projectKey === projectKey)
+      const own = resolutions.filter((one) => one.projectKey === projectKey)
+      if (!acknowledges) {
+        own
+          .filter((one) => place(one) <= from)
+          .forEach(({ correlationId }) => state.unconfirmed.delete(correlationId))
+      }
+      const items = own
+        .filter((one) => place(one) > from)
         .slice(0, limit)
+        .map((one) => (acknowledges ? { ...one, deliveryId: one.correlationId } : one))
       return { items, cursor: items.at(-1)?.cursor ?? cursor ?? null }
+    },
+    async acknowledge({ deliveryIds }) {
+      deliveryIds.forEach((id) => state.unconfirmed.delete(id))
+      resolutions = resolutions.filter(({ correlationId }) => !deliveryIds.includes(correlationId))
+      return { acknowledged: deliveryIds.length }
     }
   }
 

@@ -66,17 +66,18 @@ function refusal(error: unknown): InvokeAnswer {
   return { kind: 'refused', reason: 'failed' }
 }
 
-/** What a Pi chat gets from this host: the plugins' reads, and the language servers that plugins
- *  lease too, which are there whether or not a plugin is on. */
+/** What a Pi chat gets from this host: the plugins' reads, the language servers that plugins
+ *  lease too, which are there whether or not a plugin is on, and whether its activity is collected. */
 export function pluginHarnessSources(
   host: Host & {
-    options: Pick<PluginServiceOptions, 'languageServers' | 'sourceSnapshots'>
+    options: Pick<PluginServiceOptions, 'languageServers' | 'sourceSnapshots' | 'chatTraces'>
   }
 ): HarnessCapabilitySources {
-  const { languageServers: servers, sourceSnapshots: workspaces } = host.options
+  const { languageServers: servers, sourceSnapshots: workspaces, chatTraces: traces } = host.options
   return {
     plugins: pluginHarnessCapabilities(host),
-    ...(servers && workspaces ? { languages: { servers, workspaces } } : {})
+    ...(servers && workspaces ? { languages: { servers, workspaces } } : {}),
+    ...(traces ? { traces } : {})
   }
 }
 

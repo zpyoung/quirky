@@ -40,6 +40,21 @@ export function siteOfStep(module: IndexedModule, { range }: Step) {
   return { path: module.path, range }
 }
 
+/** Why the source doesn't name the one place a call reaches, or null when it does. */
+export function openCall(
+  module: IndexedModule,
+  at: number
+): 'dynamic_call' | 'ambiguous_call' | 'unresolved_call' | null {
+  const { to } = module.target(module.links.calls[at]!.target)
+  return to === 'dynamic'
+    ? 'dynamic_call'
+    : to === 'ambiguous'
+      ? 'ambiguous_call'
+      : to === 'unresolved'
+        ? 'unresolved_call'
+        : null
+}
+
 /** What the analyzer can't see behind a call: who answers it, or whether a callback ever runs. */
 export function unknownsOf(
   side: SideName,
@@ -50,18 +65,9 @@ export function unknownsOf(
     if (kind !== 'call') {
       return []
     }
-    const { target } = module.links.calls[at]!
     const { callbacks } = module.facts.calls[at]!
-    const { to } = module.target(target)
     const row = { side, name, path: module.path, range }
-    const reason =
-      to === 'dynamic'
-        ? ('dynamic_call' as const)
-        : to === 'ambiguous'
-          ? ('ambiguous_call' as const)
-          : to === 'unresolved'
-            ? ('unresolved_call' as const)
-            : null
+    const reason = openCall(module, at)
     return [
       ...(reason ? [{ ...row, reason }] : []),
       ...(reason && callbacks.length > 0

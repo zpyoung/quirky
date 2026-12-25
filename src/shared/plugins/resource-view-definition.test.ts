@@ -3,7 +3,7 @@ import { composeResourceView } from '../../packages/plugin-sdk/resource-view-com
 import type { ResourceViewReading } from '../../packages/plugin-sdk/resource-views'
 import { PINNED_VIEW, RUN_COST_VIEW } from '../../packages/plugin-sdk/resource-views-fixtures'
 import { validateViewSpec } from '../view-spec/view-spec-validation'
-import { readResourceViewDefinition } from './resource-view-definition'
+import { readResourceViewDefinition, resourceViewDefinition } from './resource-view-definition'
 
 const [source] = RUN_COST_VIEW.sources
 const note = { template: 'note', text: 'Costs arrive late' }
@@ -36,6 +36,17 @@ describe('a definition that an agent wrote', () => {
     ['a link', { description: 'See https://example.com' }, 'description'],
     ['a script link', { blocks: [{ ...note, text: 'javascript:alert(1)' }] }, 'blocks.0.text'],
     ['a path on this Mac', { description: 'From /Users/ada/plan.md' }, 'description'],
+    ['a password', { description: 'Run it with --password hunter2secret9' }, 'description'],
+    [
+      'a login cookie in a block',
+      { blocks: [{ ...metric, label: 'Cookie: session=abc123def456' }] },
+      'blocks.0.label'
+    ],
+    [
+      'a token as its key',
+      { sources: [{ ...source, key: 'ya29.a0AfH6SMBxyz12345' }] },
+      'sources.0.key'
+    ],
     ['hidden characters', { title: 'Cost\u202eevil' }, 'title'],
     ['no label to read out', { blocks: [{ ...metric, label: ' ' }] }, 'blocks.0.label'],
     [
@@ -66,6 +77,14 @@ describe('a definition that an agent wrote', () => {
       problems: expect.arrayContaining([expect.objectContaining({ path })])
     })
   })
+})
+
+it('still reads a saved view whose words a later version takes for a path or a secret', () => {
+  const saved = {
+    ...RUN_COST_VIEW,
+    description: 'From /Users/ada/plan.md, --password hunter2secret9'
+  }
+  expect(resourceViewDefinition.safeParse(saved)).toMatchObject({ success: true })
 })
 
 describe('what a view is drawn from', () => {

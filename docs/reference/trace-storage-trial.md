@@ -96,7 +96,7 @@ The files are scanned right after the erase, before a later read can name the er
 It needs Linux x64 and Node 24, takes 12 to 14 minutes, and doesn't start Quirky, read a real history or
 use a credential. The report lists the product files that read or write a trajectory. In the committed run
 there were none. Since then the optional [trajectory store](trajectory-store.md) was added. It is off by
-default and no chat reaches it.
+default, and a chat reaches it only through [Observe](trace-observation.md) after a person allowed it.
 
 ```sh
 node config/scripts/trace-storage-trial/install-candidates.mjs /tmp/trace-candidates

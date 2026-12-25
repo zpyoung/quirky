@@ -128,7 +128,7 @@ async function answer(
   const values = new NamedValues(modules)
   const nature = new CallNature(modules)
   const reading = { steps: new RememberedSteps(values), values, nature }
-  const policies = new RetryPolicies(modules, reading)
+  const policies = new RetryPolicies(modules, reading, budget)
   const question = { generationId: record.id, fault, depth }
   const analysis = new FailureAnalysis(reach, reading, policies, budget, question)
   const { sites, reason } = new FailureTargets(modules, parts, reach, nature).of(target)
@@ -204,23 +204,47 @@ async function answer(
   }
 }
 
-/** One page of what could stop, go on or recover when a step fails. Nothing is run to find out. */
-export async function readFailure(
-  projectKey: string,
-  input: FailureInput,
-  index: AnswerSource
-): Promise<FailureResult> {
+/** What could stop, go on or recover when a step fails. Nothing is run to find out. */
+async function analyzed(projectKey: string, input: FailureInput, index: AnswerSource) {
   const { fault } = input
   const answered = await answerPinned(ANALYZER, projectKey, input, index, (found) =>
     answer(input, found, index)
   )
   if ('reason' in answered) {
-    return { ...NOTHING, fault, ...answered }
+    return { refused: { ...NOTHING, fault, ...answered } }
   }
-  const { whole, generation, page, last } = answered
-  if (whole.reason === 'target_changed') {
-    return { ...NOTHING, fault, status: 'stale', reason: whole.reason, generation }
+  const { whole, generation } = answered
+  return whole.reason === 'target_changed'
+    ? {
+        refused: { ...NOTHING, fault, status: 'stale' as const, reason: whole.reason, generation }
+      }
+    : answered
+}
+
+/** Every step at once, for a question of this plugin's own that no reply has to carry. */
+export async function readWholeFailure(
+  projectKey: string,
+  input: FailureInput,
+  index: AnswerSource
+): Promise<FailureResult> {
+  const found = await analyzed(projectKey, input, index)
+  return 'refused' in found
+    ? found.refused
+    : { ...found.whole, generation: found.generation, cursor: null }
+}
+
+/** One page of the steps, with everything else in each. */
+export async function readFailure(
+  projectKey: string,
+  input: FailureInput,
+  index: AnswerSource
+): Promise<FailureResult> {
+  const found = await analyzed(projectKey, input, index)
+  if ('refused' in found) {
+    return found.refused
   }
+  const { fault } = input
+  const { whole, generation, page, last } = found
   const { steps, ...header } = whole
   const room = PAGE_BYTES - Buffer.byteLength(JSON.stringify(header))
   const shown = pageOf(steps, last, room)

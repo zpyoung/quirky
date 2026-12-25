@@ -1,4 +1,5 @@
 import { digestOf } from '../content-digest'
+import { fittingEnd } from '../fitting-rows'
 import type { IndexRequest } from '../refresh/index-request'
 import type { IndexStatus } from '../refresh/refresh-sessions'
 import type { IndexStore } from '../store/index-store'
@@ -24,6 +25,11 @@ export type Refusal = {
   generation?: Generation
 }
 
+/** What a cursor starts with, so that it holds only for an equal question about the same indexes. */
+export function cursorDigest(asked: readonly string[], input: Pick<FlowInput, 'cursor'>): string {
+  return digestOf([...asked, { ...input, cursor: undefined }])
+}
+
 /** The rows of one page, or null when the row the cursor continues from is gone. */
 export function pageOf<Row extends { id: string }>(
   rows: readonly Row[],
@@ -34,13 +40,7 @@ export function pageOf<Row extends { id: string }>(
   if (last !== undefined && from === 0) {
     return null
   }
-  let end = from
-  for (let size = 0; end < rows.length; end += 1) {
-    size += Buffer.byteLength(JSON.stringify(rows[end]))
-    if (size > room && end > from) {
-      break
-    }
-  }
+  const end = fittingEnd(rows, from, room)
   return { rows: rows.slice(from, end), last: end < rows.length ? rows[end - 1]!.id : null }
 }
 
@@ -52,7 +52,6 @@ export async function answerPinned<Whole>(
   { store, status, confirm }: AnswerSource,
   answer: (index: PinnedIndex) => Promise<Whole>
 ): Promise<Refusal | { whole: Whole; generation: Generation; page: string; last?: string }> {
-  const { cursor, ...query } = input
   const found = lookUp(store, projectKey, input.index)
   if (!found) {
     return {
@@ -62,8 +61,8 @@ export async function answerPinned<Whole>(
   }
   const { record } = found
   const generation = described(record)
-  const page = digestOf([operation, record.id, query])
-  const [asked = page, last] = cursor?.split('.') ?? []
+  const page = cursorDigest([operation, record.id], input)
+  const [asked = page, last] = input.cursor?.split('.') ?? []
   if (asked !== page) {
     return { status: 'stale', reason: 'cursor_of_another_question', generation }
   }

@@ -112,7 +112,7 @@ manifests above. Of a constant with the shape of such a name it holds a digest. 
 string with a space or a URL is never kept.
 
 It also holds up to 500 [contexts](#opening-it-from-a-turn-a-review-or-a-range) with the ID and label that
-the host gave each one.
+the host gave each one, and the workspace each is about.
 
 The host's `records` contract isn't used. It partitions data by the plugin's whole set of granted
 projects and can't delete.
@@ -161,7 +161,8 @@ couldn't be captured, had syntax errors or couldn't be parsed, or when a setting
 
 `trace_flow` goes from a start to what it leads to, with its nearest callers. `change_impact` goes
 the other way, to every caller, sender, importer and test. `index` is a `generationId`, or a
-`workspaceId` with the view it was indexed with. `start` is a file and a symbol, or a contract:
+`workspaceId` with the view it was indexed with. A view names a `base` exactly when its `tree` is
+`base`, and anything else is an `invalid_argument`. `start` is a file and a symbol, or a contract:
 
 ```json
 {
@@ -243,7 +244,9 @@ nothing was found, not that the two behave the same. `gaps`, `limits`, `omitted`
 `unknowns` say what wasn't seen: a file one index didn't capture is a gap and never a removed file.
 Changed test files, plugin manifests and other languages aren't compared, and the answer counts or
 names them. The delay of a retry is only followed inside one file, and a limit that is compared with a
-parameter is marked `limit_source_unproven`.
+parameter is marked `limit_source_unproven`. The way from a timer back to the function that set it is
+followed for up to 6 calls and 80 functions, and not through another timer. `limits` says when that
+wasn't enough.
 
 Changes are sorted by `materiality`, with retries, failures, inverted guards and writes first. A change
 ID covers the comparer and extractor version, the claim and the cited files, not the index. Equal
@@ -314,8 +317,9 @@ Methods on values the index can't place count as effects unless they are named l
 
 `limits`, `omitted` and `unknowns` say what wasn't followed, such as a call that could lead anywhere, a
 function without known callers or a promise kept in a variable. An answer covers up to 8 places where the
-step fails, 24 frames, 400 steps and 3 levels of calls below a step. It searches up to 600 functions and
-shares the time and size limits above. Equal questions about one index give equal answers and IDs.
+step fails, 24 frames, 400 steps and 3 levels of calls below a step. It searches up to 600 functions,
+follows a retry as far as `compare_behavior` does and shares the time and size limits above. Equal
+questions about one index give equal answers and IDs.
 
 ### Checks for a failure
 
@@ -559,8 +563,9 @@ Two more operations are only for the host, which uses them to review a turn or a
   of work and answers `building` with its progress, `ready` with a `generationId`, `cancelled` or
   `unavailable`. Call it again with the same `operationId` to go on, or with `cancel` to stop.
 - `saved_indexes@1` takes `{ workspaceId }` and finds the `baseline` that was made from earlier texts
-  and the `current` index of the saved files, or null for each. It builds neither. For a folder without
-  Git they are the only two sides there can be, and nothing says that they enclose one turn.
+  and the `current` index of the saved files, or null for each that is missing or that an older
+  analyzer made. It builds neither. For a folder without Git they are the only two sides there can be,
+  and nothing says that they enclose one turn.
 
 ## System Explorer
 
@@ -684,7 +689,8 @@ the review offers it as **Show in System Explorer**. In the phone app this is in
 app from before this still gets the summary in words, and an older plugin only costs the link.
 
 The panel reads the context by its ID when it opens, comes back or runs a query in it. A context is
-removed with the grant of its project, and the panel then says so and shows every capability.
+removed with the grant of its project or workspace, and the panel then says so and shows every capability.
+One that was opened after its index was gone names no workspace, so only the project's grant removes it.
 
 ## Limits
 
