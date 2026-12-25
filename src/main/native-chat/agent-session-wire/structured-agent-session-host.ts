@@ -51,9 +51,7 @@ import { wireStructuredAgentSessionQueuedMessages } from './structured-agent-ses
 import * as sessionLogger from './structured-agent-session-logger'
 import { createHostTurnObserver } from './structured-agent-session-turn-observer'
 import { createHostTurnReview } from '../turn-review/snapshots/host-turn-review'
-import { createHostChatContext } from '../chat-context/host-chat-context'
-import { HarnessBridgeRecords } from '../../pi/harness-bridge/harness-bridge-records'
-import { FileChangeNotes } from '../turn-review/revert/file-change-notes'
+import { createHostChatRecords } from './structured-agent-session-chat-records'
 import { createHostTurnRevert } from '../turn-review/revert/turn-revert-host'
 import {
   createHostPlanObserver,
@@ -102,23 +100,20 @@ export class StructuredAgentSessionHost {
     (cwd, sessionId) => this.rewindCheckpoints.listActiveWriters(cwd, sessionId),
     {
       openJournal: (sessionId) => this.sessions.get(sessionId)?.journal,
-      forgetNotes: (sessionId) => {
-        this.fileChangeNotes.forget(sessionId)
-        this.harnessRecords.forget(sessionId)
-        this.chatContext.forget(sessionId)
-      }
+      forgetNotes: (sessionId) => this.chatRecords.forget(sessionId)
     }
   )
-  private readonly harnessRecords = new HarnessBridgeRecords(() => this.deps.journalDatabase)
+  private readonly chatRecords = createHostChatRecords(() => this.deps)
   /** What `agentSession.context` reads and changes. */
-  readonly chatContext = createHostChatContext(() => this.deps, this.harnessRecords)
-  private readonly fileChangeNotes = new FileChangeNotes(() => this.deps.journalDatabase)
+  readonly chatContext = this.chatRecords.chatContext
+  /** What each chat's changes still need checked. */
+  readonly checkPlan = this.chatRecords.checkPlan
   /** What `agentSession.turnRevert` calls. */
   readonly turnRevert = createHostTurnRevert({
     context: () => this.mutationContext(),
     turnReview: this.turnReview,
     restoreFence: () => this.rewindCheckpoints.runWithWorkspaceRestoreFence,
-    notes: this.fileChangeNotes
+    notes: this.chatRecords.fileChangeNotes
   })
   private readonly turnObserver = createHostTurnObserver(() => this.deps, this.turnReview)
   private readonly planObserver = createHostPlanObserver(() => this.deps)
@@ -143,12 +138,14 @@ export class StructuredAgentSessionHost {
       this.conversationDelivery.afterCommit(sessionId, journal)
       this.turnObserver.observe(sessionId, journal)
       this.planObserver.observe(sessionId, journal)
+      this.checkPlan.observe(sessionId, journal)
     },
     deliverSettleEdge: (id, journal) => this.conversationDelivery.afterSettleEdge(id, journal),
     logger: sessionLogger.deferredStructuredAgentSessionLogger(() => this.deps.logger),
     onOpened: (sessionId) => {
       this.queued.onOpened(sessionId)
       void this.turnReview.settleExpiredCards(sessionId)
+      this.checkPlan.observe(sessionId, this.sessions.get(sessionId)?.journal)
     },
     now: () => this.now()
   })
@@ -197,7 +194,7 @@ export class StructuredAgentSessionHost {
   constructor(readonly deps: HostTypes.StructuredAgentSessionHostDeps) {
     // Every collaborator reads this copy, so a logger that throws cannot fail what it reports.
     this.deps = deps = {
-      attachFileChangeNote: this.fileChangeNotes.attach,
+      attachFileChangeNote: this.chatRecords.fileChangeNotes.attach,
       ...sessionLogger.withNeverThrowingLogger(deps)
     }
     this.clientDelivery.watchAtRestCommands(deps.adapter)

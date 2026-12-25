@@ -885,6 +885,30 @@ execution snapshot contract behave as before. A required check with no result is
 `@quirky/plugin-sdk/check-results-fixtures` exports `CHECK_RESULT_FIXTURES`, data-only cases with
 their expected answers. Run them in each consumer.
 
+### A chat's checklist
+
+Quirky plans and judges the checks of a chat whose repository lists some under
+[`checks:` in quirky.yaml](../site/content/docs/model/quirky-yaml.mdx#checks). It never starts one: it
+recognizes the permitted commands the agent runs and reads CI for the chat's pull request. It writes
+the outcome as one `status` row with `presentation: 'verification-checks'`, a text that names every
+open item, and a `checklist` field (`VerificationChecklist`). A chat view gets the same value as
+`ChatViewItem.checklist`. A host that writes these rows has the `agent-session.checklist.v1`
+capability. Without it, a missing checklist says nothing about the chat's checks.
+
+- Only a `passed` item is closed. `openCount` counts every other one, and a behavior no check covers
+  is an item of its own, so a chat whose checks all passed can still have open items.
+- Item IDs (`check:<id>`, `requirement:<id>`, `policy:<name>`, `suggested:<hash>`) stay the same
+  across restarts and on every client. `revision` changes when anything the list says does.
+- `requirements.coverage` is `none` when nothing gave Quirky approved requirements, and `last-known`
+  when their source can't answer. `impact` is `unknown` when Quirky can't tell what changed, and then
+  every check is listed.
+- It says nothing about whether to deliver. Whatever owns delivery reads the results and decides.
+
+An extension reads both through the `check-plan` module. `request('checklist', {})` returns the list,
+and `request('check-evidence', { checkId })` returns one check's `expected` bindings and recorded
+`results` for `assessCheckResult`. Its `tests-linked` report names test files the agent wrote. That
+can add a check the repository permits, never a command, a status or a permission.
+
 ### Current producers
 
 Pipelines maps a gate result in `plugins/pipelines/src/gates/gate-check-result.ts`. A review

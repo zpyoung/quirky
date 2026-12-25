@@ -10,6 +10,7 @@ import type { ChatContextStanding } from '../../../shared/chat-context/chat-cont
 import type { ChatContext } from '../../native-chat/chat-context/chat-context'
 import { sessionIdFromFileName } from '../../ai-vault/session-scanner-accumulator'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/structured-agent-session-logger'
+import type { ChatCheckPlan } from '../../native-chat/check-plan/host-check-plan'
 import { traceCollectionGate } from '../../trajectory-capture/trace-collection-gate'
 import { TraceRecorder } from '../../trajectory-capture/trace-recorder'
 import { HarnessBridge } from './harness-bridge'
@@ -40,6 +41,7 @@ type HarnessSessionInput = {
   lineage: PiSessionLineage
   records: HarnessBridgeRecords
   chatContext: ChatContext
+  checks: () => ChatCheckPlan | null
   logger: StructuredAgentSessionLogger
 }
 
@@ -102,6 +104,7 @@ export class HarnessSession {
         pinnedContextModule(input.chatContext)
       ],
       records: input.records,
+      checks: input.checks,
       verifyExtension: () => plan.holdsCode(),
       onConnected: (reason) => {
         if (reason === 'reload') {

@@ -1,0 +1,86 @@
+// @vitest-environment happy-dom
+
+import '@testing-library/jest-dom/vitest'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+import {
+  journalRow,
+  replyRow,
+  userRow
+} from '@/components/native-chat/use-structured-agent-session-fake-host.test-support'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import {
+  verificationChecklistBody,
+  type VerificationChecklist
+} from '../../../../../shared/verification-checklist'
+import {
+  STALE_PASS_CHECKLIST,
+  STALE_PASS_OPEN_IDS
+} from '../../../../../shared/verification-checklist.test-fixture'
+import { projectChatTurns } from '../chat-turns'
+import { ChatTurnEnvContext, type ChatTurnEnv } from '../turn/chat-turn-env'
+import { ChatTurnList } from '../turn/ChatTurnList'
+
+afterEach(cleanup)
+
+const onOpenLink = vi.fn()
+const env: ChatTurnEnv = {
+  sessionId: 'session',
+  target: { kind: 'local' },
+  roster: new Map(),
+  rewind: undefined,
+  answerableAskIds: new Set(),
+  respond: async () => null,
+  cancelAsk: () => {},
+  markdown: { assets: undefined, onOpenLink },
+  onOpenPlan: undefined,
+  onOpenVisual: undefined,
+  onSendComments: undefined,
+  hostServesV1ChatMethods: false
+}
+
+/** The chat's transcript with the checklist's row in it. */
+function transcript(checklist: VerificationChecklist) {
+  const turns = projectChatTurns(
+    [
+      userRow('u1', 1, 'fix the retry'),
+      journalRow('checks', 2, verificationChecklistBody(checklist)),
+      replyRow('a1', 3, 'All checks passed.')
+    ],
+    { sessionAgent: 'pi' }
+  )
+  return render(
+    <TooltipProvider>
+      <ChatTurnEnvContext.Provider value={env}>
+        <ChatTurnList turns={turns} isWorking={false} />
+      </ChatTurnEnvContext.Provider>
+    </TooltipProvider>
+  )
+}
+
+const drawn = () => screen.getAllByRole('listitem').map((row) => row.getAttribute('data-check'))
+
+it('draws what is open first, in the host’s words, whatever the reply claims', () => {
+  transcript(STALE_PASS_CHECKLIST)
+
+  const card = screen.getByRole('article', { name: 'Checks: 1 of 4 passed' })
+  expect(drawn()).toEqual([...STALE_PASS_OPEN_IDS, 'check:lint'])
+  const row = (title: string) => within(card).getByText(title).closest('li')
+  expect(row('Shows a retry count')).toHaveTextContent('No check covers this behavior')
+  expect(row('Unit tests')).toHaveTextContent('Files changed since it ran')
+  expect(row('Unit tests')).toHaveTextContent('Out of date')
+  expect(row('Benchmarks')).toHaveTextContent('Measured in the nightly workflow.')
+  fireEvent.click(within(card).getByRole('button', { name: 'Open log: Unit tests' }))
+  expect(onOpenLink).toHaveBeenCalledWith('https://github.com/acme/app/actions/runs/1')
+})
+
+it('says when nobody approved the behaviors that a gap would show against', () => {
+  transcript({ ...STALE_PASS_CHECKLIST, requirements: { coverage: 'none', revision: null } })
+  expect(screen.getByText(/Without approved requirements/)).toBeInTheDocument()
+})
+
+it('lists nothing for a checklist a later turn replaced', () => {
+  transcript({ ...STALE_PASS_CHECKLIST, superseded: true })
+  expect(screen.getByText('Replaced by a later turn')).toBeInTheDocument()
+  expect(screen.queryAllByRole('listitem')).toEqual([])
+})

@@ -6,6 +6,7 @@ import type {
   HarnessBridgeErrorCode,
   HarnessBridgeScope
 } from '../../../shared/harness-bridge/harness-bridge-frames'
+import type { ChatCheckPlan } from '../../native-chat/check-plan/host-check-plan'
 import type {
   HarnessCommandContract,
   HarnessModuleContract,
@@ -31,6 +32,8 @@ export type HostModuleCall = {
   signal: AbortSignal
   /** The turn of another agent run; undefined once the host no longer remembers it. */
   turnOf(run: number): Promise<string | null | undefined>
+  /** What the chat's changes still need checked; null when this host can't tell. */
+  checks: ChatCheckPlan | null
   /** The payloads this module reported under `name`, oldest first. */
   reported<T>(name: string, schema: z.ZodType<T>): T[]
   /** Stores a command, then sends it. An answer that never comes stays visible in the chat. */

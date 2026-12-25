@@ -414,7 +414,12 @@ export function harnessExtension(modules) {
               }
               return state.kept.get(id)
             },
-            showStatus: (text) => link.setStatus(`quirky:${id}`, text)
+            showStatus: (text) => {
+              // An answer that arrives after the module was turned off must not bring its line back.
+              if (text === null || link.isOn(id)) {
+                link.setStatus(`quirky:${id}`, text)
+              }
+            }
           })
         )
       }

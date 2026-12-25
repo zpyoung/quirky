@@ -11,6 +11,7 @@ import {
 } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 import { providerSpawnedProcessIdentity } from '../provider-process/provider-spawned-process-identity'
 import { ProviderAcquisitionStarts } from '../provider-process/provider-acquisition-starts'
+import type { ChatCheckPlan } from '../native-chat/check-plan/host-check-plan'
 import type { ChatContext } from '../native-chat/chat-context/chat-context'
 import { PINNED_CONTEXT_CONTRACT } from '../../shared/harness-bridge/harness-module-contracts'
 import type { HarnessBridgeRecords } from './harness-bridge/harness-bridge-records'
@@ -32,6 +33,8 @@ export type PiRpcSessionAdapterDeps = PiRpcSessionDeps & {
   /** Where extension modules keep what they report; absent, no extension is loaded. */
   harnessRecords?: HarnessBridgeRecords
   chatContext?: ChatContext
+  /** What a chat's changes still need checked, for the module that shows it. */
+  checkPlan?: (sessionId: string) => ChatCheckPlan | null
 }
 
 export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
@@ -169,6 +172,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
       lineage,
       records,
       chatContext,
+      checks: () => this.deps.checkPlan?.(session) ?? null,
       logger
     })
   }

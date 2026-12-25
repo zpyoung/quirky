@@ -18,19 +18,30 @@ import {
 
 type ExtensionModule = NonNullable<PluginApprovalRow['extension']>['modules'][number]
 
+function modulePurpose(id: string): string | null {
+  switch (id) {
+    case 'run-summary':
+      return translate(
+        'auto.components.settings.PluginApproval.moduleRunSummary',
+        'Counts each run’s tool calls and shows the chat’s totals.'
+      )
+    case 'check-plan':
+      return translate(
+        'auto.components.settings.PluginApproval.moduleCheckPlan',
+        'Shows which checks are open, and tells Quirky which test files a run wrote.'
+      )
+    case 'pinned-context':
+      return translate(
+        'auto.components.settings.PluginApproval.modulePinnedContext',
+        'Adds what you pin to each request, and checks what was sent.'
+      )
+    default:
+      return null
+  }
+}
+
 function moduleDetail({ id, access }: ExtensionModule): string {
-  const does =
-    id === 'run-summary'
-      ? translate(
-          'auto.components.settings.PluginApproval.moduleRunSummary',
-          'Counts each run’s tool calls and shows the chat’s totals.'
-        )
-      : id === 'pinned-context'
-        ? translate(
-            'auto.components.settings.PluginApproval.modulePinnedContext',
-            'Adds what you pin to each request, and checks what was sent.'
-          )
-        : null
+  const does = modulePurpose(id)
   const reach =
     access === 'read'
       ? translate('auto.components.settings.PluginApproval.moduleReads', 'It only reads.')

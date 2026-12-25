@@ -1,5 +1,8 @@
 import type { z } from 'zod'
-import { RUN_SUMMARY_CONTRACT } from '../../../shared/harness-bridge/harness-module-contracts'
+import {
+  CHECK_PLAN_CONTRACT,
+  RUN_SUMMARY_CONTRACT
+} from '../../../shared/harness-bridge/harness-module-contracts'
 import {
   defineHostModule,
   hostEvent,
@@ -32,4 +35,21 @@ const runSummary = defineHostModule(RUN_SUMMARY_CONTRACT, {
   }
 })
 
-export const HOST_HARNESS_MODULES: readonly HostHarnessModule[] = [runSummary]
+const checkPlan = defineHostModule(CHECK_PLAN_CONTRACT, {
+  requests: {
+    checklist: hostRequest(CHECK_PLAN_CONTRACT.requests.checklist, async (_params, { checks }) => ({
+      checklist: (await checks?.checklist()) ?? null
+    })),
+    'check-evidence': hostRequest(
+      CHECK_PLAN_CONTRACT.requests['check-evidence'],
+      async ({ checkId }, { checks }) => ({ evidence: (await checks?.evidence(checkId)) ?? null })
+    )
+  },
+  events: {
+    'tests-linked': hostEvent(CHECK_PLAN_CONTRACT.events['tests-linked'], ({ paths }, call) => {
+      void call.checks?.linkTests(CHECK_PLAN_CONTRACT.id, paths)
+    })
+  }
+})
+
+export const HOST_HARNESS_MODULES: readonly HostHarnessModule[] = [runSummary, checkPlan]

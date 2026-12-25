@@ -1,6 +1,7 @@
 // What an agent extension uses to talk to the Quirky that runs the chat. Quirky holds everything
 // that must last: the switches, the stored reports and the commands nobody has answered.
 
+import type { CheckExpectation, CheckResult, VerificationChecklist } from './check-results.js'
 import type { Known, TrajectoryUnknown } from './trajectory.js'
 
 export type RunTotals = { runs: number; toolCalls: number; toolFailures: number }
@@ -62,6 +63,23 @@ export type HarnessModuleMessages = {
     requests: { totals: { params: Record<string, never>; result: RunTotals } }
     events: { 'run-finished': { toolCalls: number; toolFailures: number; durationMs: number } }
     commands: { 'show-totals': { params: RunTotals; result: { shown: boolean } } }
+  }
+  /** Quirky decides which checks a change needs and how each went; a module reads that. */
+  'check-plan': {
+    requests: {
+      checklist: {
+        params: Record<string, never>
+        result: { checklist: VerificationChecklist | null }
+      }
+      /** One check's results and what they must match, for `assessCheckResult`. */
+      'check-evidence': {
+        params: { checkId: string }
+        result: { evidence: { expected: CheckExpectation; results: CheckResult[] } | null }
+      }
+    }
+    /** Test files the agent worked on. Quirky picks the permitted check for each, if any. */
+    events: { 'tests-linked': { paths: string[] } }
+    commands: Record<never, never>
   }
   trajectory: {
     requests: {
@@ -199,7 +217,8 @@ export type HarnessModuleBridge<Id extends keyof HarnessModuleMessages> = {
   ): void
   /** The module's one object that outlives a reload of the extension, made on first use. */
   keep<State>(create: () => State): State
-  /** A line in the chat's status strip; null clears it. Showing one sends Quirky no message. */
+  /** A line in the chat's status strip; null clears it. Showing one sends Quirky no message, and
+   *  does nothing while the module is off. */
   showStatus(text: string | null): void
 }
 

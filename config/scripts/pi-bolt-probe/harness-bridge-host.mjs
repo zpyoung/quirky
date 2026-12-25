@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import {
   chmodSync,
   cpSync,
@@ -33,6 +34,7 @@ const HOST_SOURCE = `
 export { createPluginApprovals } from './src/main/plugins/plugin-approvals'
 export { installPluginAgentRegistration } from './src/main/plugins/plugin-agent-registration'
 export { pluginPiRpcRuntimeRegistration } from './src/main/pi/rpc-runtime-registration'
+export { createHostCheckPlan } from './src/main/native-chat/check-plan/host-check-plan'
 export { createStructuredAgentRoster } from './src/main/runtime/structured-agent-roster'
 export { createStructuredAgentEnvironmentResolvers } from './src/main/runtime/structured-agent-shell-environment'
 export { createStructuredAgentSessionDispatchFollowUps } from './src/main/runtime/structured-agent-session-dispatch-followups'
@@ -116,7 +118,8 @@ export async function buildExtension(source) {
       '@quirky/plugin-sdk/trajectory-fingerprint': path.join(
         path.dirname(SDK_ENTRY),
         'trajectory-fingerprint.js'
-      )
+      ),
+      '@quirky/plugin-sdk/check-results': path.join(path.dirname(SDK_ENTRY), 'check-results.js')
     },
     bundle: true,
     platform: 'neutral',
@@ -153,6 +156,18 @@ function readTree(folder) {
   )
 }
 
+/** Commits every file in `folder`; `init` makes it a repository first. */
+export function commitAll(folder, init) {
+  const as = ['-c', 'user.name=Quirky Test', '-c', 'user.email=quirky@example.test']
+  for (const args of [
+    ...(init ? [['init', '--quiet']] : []),
+    ['add', '--all'],
+    [...as, 'commit', '--quiet', '--message', 'change']
+  ]) {
+    execFileSync('git', args, { cwd: folder })
+  }
+}
+
 /** The user's own extension: it must keep working, and it gives a case two commands to use. */
 const USER_EXTENSION = `
 export default (pi) => {
@@ -167,9 +182,9 @@ export default (pi) => {
  * journal over the real program, with a local stand-in for the model.
  *
  * `reportedVersion` makes the program name another version, as a release nobody tested would.
+ * `files` are the workspace's files, by path, before the chat opens; `repository` commits them.
  * `released` is the manifest of an older Pi-Bolt plugin to use instead of this one.
  * `userExtension` is the code of the user's own extension.
- * `files` are the workspace's files, by path, before the chat opens.
  * `keepRecentTokens` is how much of the conversation a compaction leaves alone.
  * `api` is the format of the model requests; in any but the default the model can only refuse them.
  * `contextResources` stands in for Project Resources: it answers a chat's resource entries.
@@ -184,6 +199,7 @@ export async function openHost(
     released,
     userExtension = USER_EXTENSION,
     files = {},
+    repository,
     keepRecentTokens,
     contextResources,
     api = 'anthropic-messages',
@@ -203,11 +219,14 @@ export async function openHost(
   const standin = await startStandin(reply, { anyFormat: api !== 'anthropic-messages' })
   const extensionFile = path.join(rootDir, 'extension/index.mjs')
 
-  writeFileSync(extensionFile, extension)
   for (const [name, content] of Object.entries(files)) {
     mkdirSync(path.dirname(path.join(project, name)), { recursive: true })
     writeFileSync(path.join(project, name), content)
   }
+  if (repository) {
+    commitAll(project, 'init')
+  }
+  writeFileSync(extensionFile, extension)
   writeFileSync(path.join(ownExtensions, 'mine.js'), userExtension)
   writeFileSync(
     program,
@@ -324,6 +343,19 @@ export async function openHost(
       BEGIN INSERT INTO proof_commands VALUES (NEW.params); END;`)
   const harnessRecords = new host.HarnessBridgeRecords(() => journalDatabase)
   const chats = []
+  let workspace = project
+  const resolveWorkspacePath = async () => workspace
+  let checks
+  const startChecks = () => {
+    checks = host.createHostCheckPlan(() => ({
+      store,
+      journalDatabase,
+      resolveWorkspacePath,
+      logger
+    }))
+    chats.forEach(({ observeChecks }) => observeChecks())
+  }
+  startChecks()
 
   const openChat = async (sessionId) => {
     await store.reserveOwner({
@@ -349,14 +381,13 @@ export async function openHost(
       now: 1_800_000_000_000
     })
     let chain = []
-    let workspace = project
     const context = {
       deps: {
         ...(contextResources ? { contextResources } : {}),
         stateDirectory,
         hostId: 'local',
         claimKeyId: 'key-1',
-        resolveWorkspacePath: async () => workspace,
+        resolveWorkspacePath,
         resolveLaunchArgs: () => [],
         readProcessStartTime: async () => 1,
         logger
@@ -371,11 +402,15 @@ export async function openHost(
       }),
       deliverLifecycle: () => {},
       followUps: host.createStructuredAgentSessionDispatchFollowUps({ host: () => null, logger }),
-      host: () => null
+      host: () => ({ checkPlan: checks, publishChildWorkEvidence: () => {} })
     }
     const rig = await host.openProviderTimelineRig({ agent, sessionId })
+    // As the real host does: told of every commit, whether or not a module is on.
+    const observeChecks = () => checks.observe(sessionId, rig.journal)
+    rig.journal.observeCommits(observeChecks)
+    observeChecks()
     const adapter = roster.find(agent).createAdapter(context)
-    chats.push(adapter)
+    chats.push({ adapter, observeChecks })
     const chatContext = host.createHostChatContext(
       () => ({ store, adapter, journalDatabase, contextResources }),
       harnessRecords
@@ -396,6 +431,10 @@ export async function openHost(
 
     return {
       log,
+      /** Quirky's own reading of the chat's checks, which needs no module. */
+      checks: () => checks.of(sessionId),
+      /** What a restarted Quirky does: it knows only what the last one stored. */
+      restartChecks: startChecks,
       extensionFile,
       decide,
       statusRows,
@@ -526,8 +565,8 @@ export async function openHost(
       async close() {
         installed.dispose()
         for (const opened of chats) {
-          await opened.closeAll().catch(() => {})
-          await opened.drainObservedExits()
+          await opened.adapter.closeAll().catch(() => {})
+          await opened.adapter.drainObservedExits()
         }
         await standin.stop()
         await host.closeProviderTimelineRigs()

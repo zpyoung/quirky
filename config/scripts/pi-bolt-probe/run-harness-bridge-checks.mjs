@@ -11,14 +11,20 @@ import {
   openHost,
   packPiBolt
 } from './harness-bridge-host.mjs'
+import { checkPlanCases, FILES } from './check-plan-cases.mjs'
 import { pinnedContextCases } from './pinned-context-checks.mjs'
 
 // Allowed throughout, so the cases also run on a platform with no committed report.
 const ON = { modules: ['run-summary'], allowUntested: true }
+const ALL_MODULES = ['run-summary', 'check-plan', 'trajectory', 'pinned-context']
 const SUMMARY = 'status:quirky:run-summary'
 const UNTESTED_VERSION = '1.99.0'
 
-/** One tool call, then an answer that repeats the message it answers. */
+function toolCallIn(text) {
+  return text.startsWith('{') ? JSON.parse(text) : { name: 'bash', input: { command: 'true' } }
+}
+
+/** The tool call a message spells out as JSON, or a bare one, then an answer that repeats it. */
 function reply({ body }) {
   const said = body.messages.flatMap(({ role, content }) =>
     role === 'user'
@@ -29,7 +35,7 @@ function reply({ body }) {
   )
   return said.at(-1).type === 'tool_result'
     ? { text: `answered: ${said.findLast(({ type }) => type === 'text').text}` }
-    : { toolCalls: [{ name: 'bash', input: { command: 'true' } }] }
+    : { toolCalls: [toolCallIn(said.at(-1).text)] }
 }
 
 const SPEAKS_ANOTHER_VERSION = `
@@ -149,6 +155,7 @@ async function stillAnswers(chat) {
 }
 
 const cases = [
+  ...checkPlanCases,
   {
     title: 'the module reports each run, and its totals outlast the process',
     async run(chat) {
@@ -405,7 +412,66 @@ const cases = [
       assert.deepEqual(await chat.statusRows(), [])
     }
   },
-  ...pinnedContextCases({ reply, untestedVersion: UNTESTED_VERSION })
+  ...pinnedContextCases({ reply, untestedVersion: UNTESTED_VERSION }),
+  {
+    title: 'every module works in one chat, and turning some off leaves the others as they were',
+    chat: { files: FILES },
+    async run(chat) {
+      const strip = async () =>
+        Object.fromEntries(
+          await Promise.all(
+            ALL_MODULES.map(async (id) => [id, (await chat.agentData(`status:quirky:${id}`))?.head])
+          )
+        )
+      const stripShows = (what, expected) =>
+        eventually(`the strip to show ${what}`, async () => {
+          const lines = await strip()
+          return ALL_MODULES.every((id) =>
+            expected[id] ? lines[id]?.startsWith(expected[id]) : lines[id] === undefined
+          )
+        })
+      const edit = (content) =>
+        chat.send(
+          JSON.stringify({
+            name: 'write',
+            input: { path: 'src/retry.js', content: `${content}\n` }
+          })
+        )
+      const pinsSent = () =>
+        JSON.stringify(chat.requests().at(-1)).split('pin: with others').length - 1
+
+      await chat.decide('extension', { modules: ALL_MODULES, allowUntested: true })
+      await chat.start()
+      const pin = { kind: 'pin', id: 'pin-1', text: 'pin: with others', scope: 'chat' }
+      const pinned = chat.change({ ...pin, section: 'working', required: false })
+      assert.equal(pinned.ok, true)
+      await edit('one')
+      await stripShows('a line for each module that has one', {
+        'run-summary': '1 run · 1 tool call',
+        'check-plan': 'Checks: 0 of 2 passed',
+        trajectory: 'Activity trace: Quirky isn’t collecting'
+      })
+      assert.equal(pinsSent(), 1)
+
+      await chat.decide('extension', { modules: ['run-summary', 'pinned-context'] })
+      await edit('two')
+      await stripShows('only the modules that are on', { 'run-summary': '2 runs · 2 tool calls' })
+      assert.equal(pinsSent(), 1)
+
+      await chat.decide('extension', { modules: ['check-plan', 'trajectory'] })
+      await edit('three')
+      await stripShows('the modules that came back', {
+        'check-plan': 'Checks: 0 of 2 passed',
+        trajectory: 'Activity trace: Quirky isn’t collecting'
+      })
+      assert.equal(pinsSent(), 0)
+
+      await chat.decide('extension', {}, 'decline')
+      await edit('four')
+      await stripShows('nothing', {})
+      assert.equal(pinsSent(), 0)
+    }
+  }
 ]
 
 /** The released Quirky can't read this plugin's manifest, so its engine check has to come first. */

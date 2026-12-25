@@ -20,7 +20,7 @@ test('the manifest declares the Pi-Bolt agent, its extension and its view, and n
       install: 'brew install opensec-git/tap/pi-bolt',
       extension: {
         entry: 'extension/index.mjs',
-        modules: ['run-summary', 'trajectory', 'pinned-context']
+        modules: ['run-summary', 'check-plan', 'trajectory', 'pinned-context']
       }
     }
   )
