@@ -20,7 +20,7 @@ records it before the effect and refuses to repeat an effect whose answer it doe
   session and sends it again, once. **Fixture**:
   [loop-send-exits.unit.test.ts](../../tests/e2e/recovery/loop-send-exits.unit.test.ts).
 - **Not sending twice is not the same as recovering.** A one-off Pipeline can report `started` with no bound
-  worker, and after a host restart nothing can give it one. See [Known gaps](#known-gaps).
+  worker. See [Known gaps](#known-gaps).
 
 ## Four things that recover separately
 
@@ -117,7 +117,7 @@ A manual start is sent again under the same id only when the provider answers `m
 | Storage owner       | The Workstreams plugin's records, receipts and scopes                                                                                                                                                                                                                |
 | Stable key          | The operation id. A stage worker launches as `scope-worker:<operation>` and an orchestrator as `<operation>:orchestrator`                                                                                                                                            |
 | Write order         | For a stage worker: receipt lookup → lease and worker limit → launch → session saved → receipt ([scope provider](../../plugins/workstreams/src/providers/scope-provider.ts)). For a new Workstream: the row and receipt commit first, then the orchestrator launches |
-| Lease or generation | 60-minute [scope lease](../../plugins/workstreams/src/providers/scope-lease-ops.ts) and the host's execution lease, which is only in memory                                                                                                                          |
+| Lease or generation | 60-minute [scope lease](../../plugins/workstreams/src/providers/scope-lease-ops.ts), renewed each time the run uses it, and the host's execution lease, which is only in memory and is taken again before a worker starts                                            |
 | Recovery entry      | `job.tick`, which delivers settled answers again under a stable delivery id and asks open questions again after a restart                                                                                                                                            |
 | Observations        | The host's session records and the approval broker's events                                                                                                                                                                                                          |
 | Terminal states     | Closed. A decision ends as `settled`                                                                                                                                                                                                                                 |
@@ -221,10 +221,10 @@ two rounds of every background job, and the owner repeating the same start.
 
 | Request                                                                     | Lost          | Before intent                       | After intent                        | After the side effect                                       | Before acknowledgement         |
 | --------------------------------------------------------------------------- | ------------- | ----------------------------------- | ----------------------------------- | ----------------------------------------------------------- | ------------------------------ |
-| [One-off worker](../../tests/e2e/recovery/worker-launch-exits.unit.test.ts) | Host          | 0 sessions, none can start          | 0 sessions, none can start          | 1 session, not bound                                        | 1 session, not bound           |
+| [One-off worker](../../tests/e2e/recovery/worker-launch-exits.unit.test.ts) | Host          | 1 session, bound by the job         | 1 session, bound by the job         | 1 session, held as unknown                                  | 1 session, bound by the job    |
 | One-off worker                                                              | Plugin worker | 1 session, bound by the job         | Not simulated                       | Not simulated                                               | 1 session, not bound           |
 | One-off worker                                                              | Reply         | 1 session, bound by the job         | 1 session, bound by the job         | 1 session, held, bound when evidence arrives late           | 1 session, not bound           |
-| One-off worker                                                              | Scope lease   | Not applicable                      | Not applicable                      | 1 session, not bound even with late evidence                | Not applicable                 |
+| One-off worker                                                              | Scope lease   | Not applicable                      | Not applicable                      | 1 session, held, bound when evidence arrives late           | Not applicable                 |
 | [Direct Workstream](../../tests/e2e/recovery/workstream-route.unit.test.ts) | Host          | 0 sessions, still reads as starting | 0 sessions, still reads as starting | 1 session, not bound                                        | 1 session, not bound           |
 | Direct Workstream                                                           | Reply         | Not simulated                       | Not simulated                       | 1 session, stopped with a request to check running sessions | Not simulated                  |
 | Owner's answer, already read by Workstreams                                 | Host          | 1 prompt                            | 1 prompt                            | 1 prompt                                                    | 1 prompt                       |
@@ -310,9 +310,8 @@ ledger's keys contain, so existing ledger tests fail.
 Observed by a fixture or test and left as they are:
 
 - **A one-off can report `started` with no bound worker** (FAB-168). After a lost launch answer the worker limit
-  refuses the job's retry before the recorded launch is looked up. After an expired lease nothing retries.
-- **A one-off can't start an agent after a host restart.** The execution lease is only in memory and nothing takes
-  it again. A worker that was already bound stays bound.
+  refuses the job's retry before the recorded launch is looked up. After a host exit it binds the session, unless
+  the launch is still held as unknown.
 - **An owner's answer is lost** if the host exits after accepting it and before Workstreams reads it. The owner has
   to answer again.
 - **A Workstream whose host exits during startup** reads as active, with no session and no reason, until its owner
