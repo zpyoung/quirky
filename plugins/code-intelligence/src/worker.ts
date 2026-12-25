@@ -12,6 +12,7 @@ import { provideMatch } from './match-provider'
 import { provideObservations } from './observation-provider'
 import { openObservations } from './observation/observations'
 import { providePinnedIndex, provideSavedIndexes } from './pinned-index-provider'
+import { withPairedWorkspaceIds, type Answering } from './paired-workspace-ids'
 import { approvalOf } from './project-approval'
 import type { IndexContext } from './refresh/index-context'
 import { RefreshSessions } from './refresh/refresh-sessions'
@@ -56,50 +57,28 @@ export default definePlugin({
       })
       return { ...opened, budget: { signal } }
     }
-    registry.command('index.tools', (context, input) =>
-      runTool(context, input, () => open(context))
-    )
-    registry.command('flow.trace', (context, input) =>
-      provideFlow('trace_flow', context, input, () => open(context))
-    )
-    registry.command('flow.impact', (context, input) =>
-      provideFlow('change_impact', context, input, () => open(context))
-    )
-    registry.command('behavior.compare', (context, input) =>
-      provideBehavior(context, input, () => open(context))
-    )
-    registry.command('failure.analyze', (context, input) =>
-      provideFailure(context, input, () => open(context))
-    )
-    registry.command('observation.status', (context, input) =>
-      provideObservations('observation_status', context, input, () => open(context))
-    )
-    registry.command('observation.read', (context, input) =>
-      provideObservations('read_observations', context, input, () => open(context))
-    )
-    registry.command('observation.match', (context, input) =>
-      provideMatch(context, input, () => open(context))
-    )
-    registry.command('summary.read', (context, input) =>
-      provideSummary(context, input, () => open(context))
-    )
-    registry.command('consumers.read', (context, input) =>
-      provideConsumers(context, input, () => open(context))
-    )
-    registry.command('index.pinned', (context, input) =>
-      providePinnedIndex(context, input, () => open(context))
-    )
-    registry.command('index.saved', (context, input) =>
-      provideSavedIndexes(context, input, () => open(context))
-    )
+    const answer = (id: string, run: Answering<IndexContext>) => {
+      const answered = withPairedWorkspaceIds(run)
+      registry.command(id, (context, input) => answered(context, input, () => open(context)))
+    }
+    answer('index.tools', runTool)
+    answer('flow.trace', (...asked) => provideFlow('trace_flow', ...asked))
+    answer('flow.impact', (...asked) => provideFlow('change_impact', ...asked))
+    answer('behavior.compare', provideBehavior)
+    answer('failure.analyze', provideFailure)
+    answer('observation.status', (...asked) => provideObservations('observation_status', ...asked))
+    answer('observation.read', (...asked) => provideObservations('read_observations', ...asked))
+    answer('observation.match', provideMatch)
+    answer('summary.read', provideSummary)
+    answer('consumers.read', provideConsumers)
+    answer('index.pinned', providePinnedIndex)
+    answer('index.saved', provideSavedIndexes)
     registry.command('slot.open', () => ({ panelId: 'explorer' }))
     registry.command('explorer.projects', listProjects)
     for (const [id, run] of Object.entries(explorerCommands)) {
       registry.command(id, (context, input) => run(context, input, () => open(context)))
     }
-    registry.command('context.open', (context, input) =>
-      openContext(context, input, () => open(context))
-    )
+    answer('context.open', openContext)
     registry.command('index.sweep', async (context, input) => {
       const { lease } = claimSchema.parse(input)
       const index = await open(context)

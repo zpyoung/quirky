@@ -22,6 +22,8 @@ export function createIndexChoice({ select, button, freshness }, { t, ask, say, 
   let current = null
   /** The compared version someone came for, which the host leaves out of its list. */
   let pinned = null
+  /** The workspace someone came for: a paired device knows it by another ID than this panel gets. */
+  let asked = null
   let project = ''
   let building = null
   let turns = 0
@@ -61,14 +63,22 @@ export function createIndexChoice({ select, button, freshness }, { t, ask, say, 
     freshness.textContent = text
   }
 
-  async function reload() {
+  async function reload(place) {
     const turn = ++turns
-    const answer = await ask('explorer.indexes')
+    const answer = await ask(
+      'explorer.indexes',
+      place?.workspaceId ? { workspaceId: place.workspaceId } : {}
+    )
     if (turn !== turns) {
       return null
     }
     if (answer?.status !== 'ok') {
       return false
+    }
+    if (place?.workspaceId) {
+      const { workspaceId = place.workspaceId } = answer
+      const askedAs = place.askedAs ?? place.workspaceId
+      asked = askedAs === workspaceId ? null : { workspaceId, askedAs }
     }
     views = new Map()
     for (const workspaceId of answer.workspaces) {
@@ -141,13 +151,18 @@ export function createIndexChoice({ select, button, freshness }, { t, ask, say, 
   })
 
   return {
-    current: () => ({ view: null, index: null, ...views.get(current) }),
+    current() {
+      const { view = null, index = null } = views.get(current) ?? {}
+      const renamed = view && view.workspaceId === asked?.workspaceId
+      return { view: renamed ? { ...view, askedAs: asked.askedAs } : view, index }
+    },
     clear() {
       turns += 1
       building = null
       views = new Map()
       current = null
       pinned = null
+      asked = null
       sayFresh('')
       render()
     },
@@ -155,16 +170,18 @@ export function createIndexChoice({ select, button, freshness }, { t, ask, say, 
      * Lists the indexes of a project and chooses one: the wanted one, or else the newest. False
      * when it could not, and null when another project took over.
      */
-    async open(wanted, name) {
+    async open(place, name) {
       building = null
       project = name
       current = null
-      pinned = wanted?.tree === 'pinned' && wanted.generationId ? wanted : null
+      pinned = place?.tree === 'pinned' && place.generationId ? place : null
+      asked = null
       sayFresh('')
-      const listed = await reload()
+      const listed = await reload(place)
       if (!listed) {
         return listed
       }
+      const wanted = place && { ...place, workspaceId: asked?.workspaceId ?? place.workspaceId }
       const all = [...views].sort(comparedLast)
       const of = (workspaceId) =>
         all.find(([, one]) => one.index && one.view.workspaceId === workspaceId)

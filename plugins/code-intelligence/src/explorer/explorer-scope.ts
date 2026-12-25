@@ -4,6 +4,7 @@ import { FlowCancelled, type FlowBudgetOptions } from '../flow/flow-budget'
 import { purgeUngranted, type OpenIndex } from '../flow-provider'
 import { GenerationGone } from '../flow/indexed-modules'
 import type { PinnedIndex } from '../flow/pinned-index'
+import { withPairedWorkspaceIds } from '../paired-workspace-ids'
 import { approvalOf } from '../project-approval'
 import type { IndexContext } from '../refresh/index-context'
 import { THIS_HOST } from '../refresh/index-request'
@@ -50,7 +51,7 @@ export function explorerCommand<T extends { projectKey: string; requestId?: stri
   schema: z.ZodType<T>,
   run: (call: ExplorerCall<T>) => Promise<object> | object
 ): ExplorerCommand {
-  return async (context, raw, open) => {
+  return withPairedWorkspaceIds(async (context: ExplorerContext, raw, open) => {
     const caller = panelCaller(context)
     const parsed = schema.safeParse(raw)
     if (!parsed.success) {
@@ -87,7 +88,7 @@ export function explorerCommand<T extends { projectKey: string; requestId?: stri
     } finally {
       asked.end()
     }
-  }
+  })
 }
 
 /** Runs `answer` on one index of the project, which a refresh or a revoked grant can take away. */

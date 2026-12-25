@@ -594,6 +594,10 @@ workspace, version, file, side and lines in a reference, and checks them again e
 Changed or deleted source is never shown or opened. A paired device reads the same few cited lines,
 and can open nothing.
 
+A worktree ID ends in a path on the host. In every answer to a paired device, `workspaceId` and
+`workspaces` hold an ID of the form `worktree:<digest>/<folder name>` instead. The panel, the tools
+and the provider reads take that ID back, and the real one too.
+
 While it is shown, the panel asks every 15 seconds whether its project is still granted and its index
 is still there. Without the grant it clears everything. After the index was replaced it reads the same
 place again from the new one. Without a connection it hides everything until the host answers again.

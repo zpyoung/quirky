@@ -697,7 +697,8 @@ onPanelSlot(({ projectKey, resourceId = '' }) => {
   }
   // The place to go back to can still be on its way, and says more than the workspace alone.
   const { key, view: shown } = state.wanted ?? { key: state.key, view: choice.current().view }
-  if (!contextId && projectKey === key && shown?.workspaceId === workspaceId) {
+  const isShown = [shown?.workspaceId, shown?.askedAs].includes(workspaceId)
+  if (!contextId && projectKey === key && isShown) {
     return
   }
   state.wanted = contextId

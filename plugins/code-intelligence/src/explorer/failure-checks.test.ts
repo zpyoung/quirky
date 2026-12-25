@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { z } from 'zod'
-import { explorerCaller } from '../fixtures/explorer-caller'
+import { explorerCaller, pairedAnswer } from '../fixtures/explorer-caller'
 import { RETRIED_LAUNCH } from '../fixtures/failing-flows'
 import { indexedWorkspace } from '../fixtures/indexed-workspace'
 
@@ -34,7 +34,7 @@ it('shows a phone what a window shows, and changes nothing for either', async ()
   for (const command of ['explorer.failure', 'explorer.checks']) {
     const answer = await ask(command, question)
     expect(answer).toMatchObject({ status: 'ok', generation: { id: question.generationId } })
-    expect(await paired.ask(command, question)).toEqual(answer)
+    expect(await paired.ask(command, question)).toEqual(pairedAnswer(answer, host.workspaceId))
   }
   expect(review.writes + paired.review.writes).toBe(0)
   expect(citations.cited).toEqual([])

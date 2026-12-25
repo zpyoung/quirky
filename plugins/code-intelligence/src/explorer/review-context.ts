@@ -1,3 +1,4 @@
+import { withoutHostPaths } from '@quirky/plugin-sdk/paired-text'
 import { z } from 'zod'
 import { behaviorInput } from '../behavior/behavior-contract'
 import { digestOf, digestSchema } from '../content-digest'
@@ -62,7 +63,7 @@ export function storedContext(store: IndexStore, project: string, id: string) {
 /** Reads a context again each time the panel is shown, because its index or its grant can be gone. */
 export const readContext = explorerCommand(
   z.strictObject({ projectKey, contextId: digestSchema }),
-  ({ input, approval, index: { store } }) => {
+  ({ caller, input, approval, index: { store } }) => {
     const stored = storedContext(store, input.projectKey, input.contextId)
     if (!stored) {
       return unavailable('context_unavailable')
@@ -79,7 +80,8 @@ export const readContext = explorerCommand(
     return {
       status: 'ok',
       kind,
-      label,
+      /** Whoever opened the context can have written a path in it. */
+      label: label && caller.kind === 'paired-device' ? withoutHostPaths(label) : label,
       workspaceId:
         found?.record.source.workspaceId ?? ('workspaceId' in index ? index.workspaceId : null),
       /** What to build when there is no index. A base only comes from whoever asked for it. */

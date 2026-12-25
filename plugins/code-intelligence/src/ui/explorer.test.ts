@@ -381,6 +381,31 @@ it('comes back to the same place after a reload, from what the host still allows
   expect(find<HTMLInputElement>('#question').value).toBe('')
 })
 
+it('opens a workspace that a paired device knows by the path its panel never gets', async () => {
+  const workspaceId = 'worktree:r1::/Users/dev/work/shop'
+  const workspace = indexedWorkspace(APP_WORKSPACE, undefined, { workspaceId })
+  await workspace.refresh()
+  await workspace.refresh({ tree: 'head' })
+  await openPanelOver(workspace, 'paired-device')
+  const slot = { slotId: 'explorer-workspace', projectKey: 'project:p1', resourceId: workspaceId }
+  panel.slot(slot)
+  await vi.waitFor(() =>
+    expect(find<HTMLSelectElement>('#index').selectedOptions[0]?.textContent).toBe(
+      'shop · Working files'
+    )
+  )
+  await search('plugins:list')
+  const [shown, saved] = [names(), JSON.parse(JSON.stringify(panel.capture()))]
+
+  await loadPanel(saved)
+  await vi.waitFor(() => expect(names()).toEqual(shown))
+  const read = calls('explorer.projects').length
+  panel.slot(slot)
+  await settled()
+  expect(names()).toEqual(shown)
+  expect(calls('explorer.projects')).toHaveLength(read)
+})
+
 it('opens a review by ID with only what it points at', async () => {
   const { context, open } = await openPanel({ ...APP_WORKSPACE, ...TWIN_WORKSPACE })
   const { resourceId } = await openContext(

@@ -64,13 +64,20 @@ export async function listProjects(context: ExplorerContext) {
 }
 
 export const listIndexes = explorerCommand(
-  z.strictObject({ projectKey, generationId: digestSchema.optional() }),
+  z.strictObject({
+    projectKey,
+    generationId: digestSchema.optional(),
+    /** A slot can name anything, and that must not keep the panel from opening. */
+    workspaceId: indexView.workspaceId.optional().catch(undefined)
+  }),
   ({ input, approval, index }) => ({
     status: 'ok',
     /** Whether the index someone is looking at is still there. The list leaves some of them out. */
     kept:
       input.generationId === undefined ||
       index.store.generation(THIS_HOST, input.projectKey, input.generationId) !== null,
+    /** The workspace someone came for, named as in the list below. */
+    ...(input.workspaceId === undefined ? {} : { workspaceId: input.workspaceId }),
     workspaces: [...(approval.get(input.projectKey) ?? [])],
     indexes: index.store.generationsOf(THIS_HOST, input.projectKey).map(summaryOf)
   })

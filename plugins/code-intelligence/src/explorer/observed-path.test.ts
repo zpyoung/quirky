@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { z } from 'zod'
-import { explorerCaller } from '../fixtures/explorer-caller'
+import { explorerCaller, pairedAnswer } from '../fixtures/explorer-caller'
 import { LOOP_RUNS, LOOP_STEPS, loopBinding } from '../fixtures/interrupted-loop'
 import { LOOP_START, LOOP_WORKSPACE } from '../fixtures/interrupted-loop-workspace'
 import { matchedWorkspace } from '../fixtures/matched-run'
@@ -20,7 +20,7 @@ async function recordedLoop() {
 
 it('gives a window and a paired device the same recorded path, also after a restart', async () => {
   const workspace = await recordedLoop()
-  const { approvalId, binding, input, match, restart } = workspace
+  const { approvalId, binding, host, input, match, restart } = workspace
   const { ask } = explorerCaller(workspace)
   expect(await ask('explorer.runs')).toEqual({ status: 'ok', runs: [{ approvalId, binding }] })
   const answer = await ask('explorer.observed', input)
@@ -30,7 +30,9 @@ it('gives a window and a paired device the same recorded path, also after a rest
   const ids = observedAnswer.parse(answer).spans.map(({ id }) => id)
   restart()
   const paired = explorerCaller(workspace, 'paired-device')
-  expect(await paired.ask('explorer.observed', input)).toEqual(answer)
+  expect(await paired.ask('explorer.observed', input)).toEqual(
+    pairedAnswer(answer, host.workspaceId)
+  )
   expect(await paired.ask('explorer.evidence', { approvalId, ids })).toMatchObject({
     status: 'ok',
     spans: expect.arrayContaining(ids.map((id) => expect.objectContaining({ id })))
