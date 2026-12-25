@@ -126,6 +126,13 @@ describe('a race someone asks for', () => {
     await h.until(() => h.row().state === 'paused' && h.latestRace()?.state === 'applied')
     expect(world.workspace.read('goal.txt')).toContain('without a reason')
     expect(h.row().pauseReason).toBe('ask-before-next')
+    const race = h.latestRace()
+    const winner = h
+      .workers(race?.id ?? '')
+      .find(({ candidateSeq }) => candidateSeq === race?.selected)
+    const { operations } = h.ledger.read(h.row()).state
+    const reviews = Object.values(operations).filter(({ request }) => request.kind === 'reviewer')
+    expect(reviews.map(({ request }) => request.round)).toEqual([winner?.opId])
 
     h.steps.push(() => {
       world.workspace.write('goal.txt', 'yes\nbecause it adds up\n')

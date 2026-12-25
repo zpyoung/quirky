@@ -29,6 +29,11 @@ export function raceIdOf(opId: string): string | null {
   return RACE_WORKER.exec(opId)?.[1] ?? null
 }
 
+/** Starts the name of everything a race pays for, its checks included. */
+export function raceOperationPrefix({ loopId, id }: { loopId: string; id: string }): string {
+  return `loop:${loopId}:race:${id}:`
+}
+
 type LoopTerms = Pick<StoredLoop, 'id' | 'config'>
 
 function planRaceWorkers(
@@ -37,7 +42,7 @@ function planRaceWorkers(
 ): { opId: string; operation: BudgetOperation }[] {
   const { costMicros, activeMs } = raceWorkerShare(loop.config, race)
   return race.approaches.map((_approach, index) => {
-    const opId = `loop:${loop.id}:race:${raceId}:w${index + 1}:worker:r0`
+    const opId = `${raceOperationPrefix({ loopId: loop.id, id: raceId })}w${index + 1}:worker:r0`
     return {
       opId,
       operation: {
@@ -89,7 +94,7 @@ export function raceBudgetRefusal(
   request: LoopRaceRequest,
   now: number
 ): LoopRaceRefusal | null {
-  const opId = `loop:${loop.id}:race:${request.raceId}:start:check`
+  const opId = `${raceOperationPrefix({ loopId: loop.id, id: request.raceId })}start:check`
   const activeMs = finalCheckTimeMs({ adaptive: loop.config.adaptive })
   const check: BudgetOperation = {
     opId,

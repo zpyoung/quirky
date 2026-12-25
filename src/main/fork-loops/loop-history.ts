@@ -4,6 +4,7 @@ import {
   LOOP_CHECKPOINTS_SENT,
   LOOP_DECISIONS_SENT,
   LOOP_OWNER_DECISIONS_SENT,
+  LOOP_RACES_SENT,
   LOOP_RESTORES_SENT,
   record,
   type LoopHistoryListQuery,
@@ -21,9 +22,10 @@ import { LOOP_READ_COLUMNS, toStoredLoop } from './loop-database'
 import type { LoopRecordsDatabase } from './loop-database-write'
 import { loopRecordOf, type LoopFacts } from './loop-history-record'
 import { readDecisions } from './loop-objective-records'
+import { raceScope } from './loop-race-records'
 
 /** Raise it when the same facts give another record, so that every loop is read again. */
-const RECORD_VERSION = 1
+const RECORD_VERSION = 2
 
 const count = z.number()
 const LoopIdentitySchema = z.object({ id: z.string(), worktree_id: z.string() })
@@ -50,29 +52,65 @@ const ITERATION_FACTS = `SELECT
   COALESCE(SUM(n = 1 AND attempt = 0), 0) AS first
   FROM iterations WHERE loop_id = ?1`
 
+/** A race compares its own files, so they are no results of the loop. */
+const OF_NO_RACE = `scope NOT LIKE '${raceScope('')}%'`
+
+/** The result of a race goes into the workspace as a restore does, but nothing goes back by it. */
+const RACE_RESULTS = `SELECT w.candidate_seq FROM loop_race_workers w
+  JOIN loop_races o ON o.id = w.race_id WHERE o.loop_id = ?1 AND w.candidate_seq IS NOT NULL`
+
 const CHECKPOINT_FACTS = `SELECT seq, at, objective_revision AS objectiveRevision,
   json_extract(iteration_json, '$.n') AS n, json_extract(iteration_json, '$.attempt') AS attempt,
   standing, eligible, withdrawn_reason IS NOT NULL AS withdrawn
-  FROM checkpoints WHERE loop_id = ?1 ORDER BY seq DESC LIMIT ${LOOP_CHECKPOINTS_SENT}`
+  FROM checkpoints WHERE loop_id = ?1 AND ${OF_NO_RACE}
+  ORDER BY seq DESC LIMIT ${LOOP_CHECKPOINTS_SENT}`
 
 const RESTORE_FACTS = `SELECT seq, at, checkpoint_seq AS checkpoint, source, state
-  FROM restores WHERE loop_id = ?1 ORDER BY seq DESC LIMIT ${LOOP_RESTORES_SENT}`
+  FROM restores WHERE loop_id = ?1 AND checkpoint_seq NOT IN (${RACE_RESULTS})
+  ORDER BY seq DESC LIMIT ${LOOP_RESTORES_SENT}`
+
+const RACE_FACTS = `SELECT r.id, r.created_at AS at, r.source AS trigger, r.purpose, r.state,
+  (SELECT COUNT(*) FROM loop_race_workers w WHERE w.race_id = r.id AND w.ran_json IS NOT NULL)
+    AS workers,
+  (SELECT source FROM restores a WHERE r.state = 'applied' AND a.loop_id = r.loop_id
+     AND a.checkpoint_seq = r.selected AND a.seq > r.restores_before AND a.state = 'applied'
+   ORDER BY a.seq LIMIT 1) AS appliedBy
+  FROM loop_races r WHERE r.loop_id = ?1 ORDER BY r.rowid DESC LIMIT ${LOOP_RACES_SENT}`
+
+/** Every agent and model that was at work, in the loop's own workspace or in a race. */
+const WORKER_FACTS = `SELECT DISTINCT json_extract(binding, '$.agent') AS agent,
+  json_extract(binding, '$.model') AS model FROM (
+    SELECT binding_json AS binding FROM loop_agent_sessions
+      WHERE loop_id = ?1 AND state NOT IN ('starting', 'failed')
+    UNION ALL
+    SELECT w.ran_json FROM loop_race_workers w JOIN loop_races r ON r.id = w.race_id
+      WHERE r.loop_id = ?1 AND w.ran_json IS NOT NULL
+  ) ORDER BY agent, model`
+
+/** Which session each attempt of a loop with an agent plan ran in; 1 is the one the plan found. */
+const SESSION_FACTS = `SELECT n, attempt, COALESCE(agent_session, 1) AS session FROM iterations
+  WHERE loop_id = ?1 AND EXISTS (SELECT 1 FROM loop_agent_sessions WHERE loop_id = ?1)
+  ORDER BY n DESC, attempt DESC LIMIT ${LOOP_ATTEMPTS_SENT + 1}`
 
 /**
  * An answer's own time is overwritten when the change it approved ends, so that uses the start. A
- * restore that began after that end belongs to a later question.
+ * restore that began after that end belongs to a later question. Nothing runs between a yes to a
+ * fresh session and its end.
  */
 const QUESTION_FACTS = `SELECT d.id, json_extract(d.request_json, '$.kind') AS kind, d.state,
   d.created_at AS askedAt, r.state AS restoreState,
   CASE WHEN d.state IN ('approved', 'declined') THEN d.settled_at
+       WHEN d.state = 'applied' AND json_extract(d.request_json, '$.kind') = 'reset'
+         THEN d.settled_at
        WHEN d.state IN ('applied', 'failed', 'unknown') THEN r.at END AS answeredAt
   FROM loop_owner_decisions d LEFT JOIN restores r
     ON r.loop_id = d.loop_id AND r.seq = d.restores_before + 1 AND r.at <= d.settled_at
       AND json_extract(d.request_json, '$.kind') = 'restore'
   WHERE d.loop_id = ?1 ORDER BY d.created_at DESC, d.rowid DESC LIMIT ${LOOP_OWNER_DECISIONS_SENT}`
 
+/** A changed agent plan is filed without a grant, because it moves no limit of the budget. */
 const GRANT_FACTS = `SELECT by_kind AS by, COUNT(*) AS count FROM loop_budget_events
-  WHERE loop_id = ?1 AND kind = 'granted'
+  WHERE loop_id = ?1 AND kind = 'granted' AND grant_json IS NOT NULL
     AND json_extract(grant_json, '$.kind') IS NOT 'accept-unmeasured'
   GROUP BY by_kind ORDER BY by_kind`
 
@@ -85,8 +123,11 @@ const HANDOFF_FACTS = `SELECT n, attempt,
 
 const TOTAL_FACTS = `SELECT
   (SELECT COALESCE(MAX(seq), 0) FROM objective_decisions WHERE loop_id = ?1) AS decisions,
-  (SELECT COALESCE(MAX(seq), 0) FROM checkpoints WHERE loop_id = ?1) AS checkpoints,
-  (SELECT COALESCE(MAX(seq), 0) FROM restores WHERE loop_id = ?1) AS restores,
+  (SELECT COALESCE(MAX(seq), 0) - COALESCE(SUM(NOT (${OF_NO_RACE})), 0)
+     FROM checkpoints WHERE loop_id = ?1) AS checkpoints,
+  (SELECT COALESCE(MAX(seq), 0) - COALESCE(SUM(checkpoint_seq IN (${RACE_RESULTS})), 0)
+     FROM restores WHERE loop_id = ?1) AS restores,
+  (SELECT COUNT(*) FROM loop_races WHERE loop_id = ?1) AS races,
   (SELECT COUNT(*) FROM loop_owner_decisions WHERE loop_id = ?1) AS ownerDecisions,
   (SELECT COUNT(*) FROM steer_notes WHERE loop_id = ?1 AND consumed_by_iteration IS NOT NULL)
     AS steerNotes`
@@ -109,6 +150,21 @@ const FactsSchema = z.object({
   restores: z.array(
     z.object({ seq: count, at: count, checkpoint: count, source: z.string(), state: z.string() })
   ),
+  /** The checkpoints of races, which attempts name when they began from one. */
+  raceResults: z.array(z.object({ candidate_seq: count })),
+  races: z.array(
+    z.object({
+      id: z.string(),
+      at: count,
+      trigger: z.string(),
+      purpose: z.string(),
+      state: z.string(),
+      workers: count,
+      appliedBy: z.string().nullable()
+    })
+  ),
+  workers: z.array(z.object({ agent: z.string(), model: z.string().nullable() })),
+  sessions: z.array(z.object({ n: count, attempt: count, session: count })),
   questions: z.array(
     z.object({
       id: z.string(),
@@ -127,6 +183,7 @@ const FactsSchema = z.object({
     checkpoints: count,
     restores: count,
     ownerDecisions: count,
+    races: count,
     steerNotes: count
   })
 }) satisfies z.ZodType<LoopFacts>
@@ -143,6 +200,10 @@ function readFacts(db: Database.Database, loopId: string) {
     iterations: one(ITERATION_FACTS),
     checkpoints: all(CHECKPOINT_FACTS),
     restores: all(RESTORE_FACTS),
+    raceResults: all(RACE_RESULTS),
+    races: all(RACE_FACTS),
+    workers: all(WORKER_FACTS),
+    sessions: all(SESSION_FACTS),
     questions: all(QUESTION_FACTS),
     grants: all(GRANT_FACTS),
     choice: one(CHOICE_FACTS),

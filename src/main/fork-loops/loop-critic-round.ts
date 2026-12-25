@@ -27,6 +27,7 @@ export class LoopCriticRound {
     scope,
     reason,
     input,
+    verifies,
     targets,
     signal,
     readInput
@@ -36,6 +37,8 @@ export class LoopCriticRound {
     reason: ObservationReason
     /** The workspace it is asked about; null when the host can't identify it. */
     input: string | null
+    /** See `LoopCallRound`. */
+    verifies?: string
     targets: LoopTargets | null
     signal: AbortSignal
     /** Identifies the workspace again once the critic has answered. */
@@ -59,7 +62,9 @@ export class LoopCriticRound {
       iteration,
       input,
       targets,
-      meter: meterFor?.({ loopId: loop.id, reason }) ?? UNMETERED_CALLS,
+      meter:
+        meterFor?.({ loopId: loop.id, reason, ...(verifies === undefined ? {} : { verifies }) }) ??
+        UNMETERED_CALLS,
       signal
     })
     if (!reply) {

@@ -22,6 +22,7 @@ import {
   type AttemptSlot
 } from './loop-budget-requests'
 import { LOOP_ALLOWANCE_ID, type LoopBudgetRead } from './loop-budget-state'
+import { raceOperationPrefix } from './loop-race-requests'
 
 const OPERATIONS_REPORTED = 100
 const CALL_SOURCE = 'call:'
@@ -42,6 +43,18 @@ function totalsOf(state: BudgetState, records: readonly BudgetRecord[]) {
   )
 }
 
+function costOf(state: BudgetState, records: readonly BudgetRecord[]): LoopAttemptCost {
+  const totals = totalsOf(state, records)
+  const operationIds = records.map(({ request }) => request.opId)
+  if (records.every(isFree)) {
+    return { micros: 0, quality: 'reported', operationIds }
+  }
+  const { spentMicros = null, quality = 'unavailable' } = totals ?? {}
+  return spentMicros === null || quality === 'none' || quality === 'unavailable'
+    ? { micros: null, quality: 'unavailable', operationIds }
+    : { micros: spentMicros, quality, operationIds }
+}
+
 export function attemptCost(
   { state, operations }: Pick<LoopBudgetRead, 'state' | 'operations'>,
   { n, attempt }: AttemptSlot
@@ -52,15 +65,25 @@ export function attemptCost(
       ? [record]
       : []
   })
-  const totals = totalsOf(state, records)
-  const operationIds = records.map(({ request }) => request.opId)
-  if (records.every(isFree)) {
-    return { micros: 0, quality: 'reported', operationIds }
+  return costOf(state, records)
+}
+
+/** What a race's workers and every check of its results came to. */
+export function raceSpending(
+  state: BudgetState,
+  race: { loopId: string; id: string }
+): Pick<LoopAttemptCost, 'micros' | 'quality'> & { activeMs: number | null } {
+  const prefix = raceOperationPrefix(race)
+  const records = Object.values(state.operations).filter(
+    (record) => record.request.opId.startsWith(prefix) && wasSent(record)
+  )
+  const { micros, quality } = costOf(state, records)
+  const time = totalsOf(state, records)?.activeMs
+  return {
+    micros,
+    quality,
+    activeMs: !time || time.remainingIsUpperBound ? null : (time.spent ?? 0)
   }
-  const { spentMicros = null, quality = 'unavailable' } = totals ?? {}
-  return spentMicros === null || quality === 'none' || quality === 'unavailable'
-    ? { micros: null, quality: 'unavailable', operationIds }
-    : { micros: spentMicros, quality, operationIds }
 }
 
 /** What one operation has cost and still holds. An operation nobody measured has no cost, not zero. */

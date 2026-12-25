@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import type { LoopConfig } from '../../shared/fork-loops/loop-types'
 import type { LoopRecord } from '../../shared/plugins/loop-history'
+import { TWO_AGENTS } from './loop-agent-plan.test-support'
 import { adaptiveLoop, budgetOf, scriptTurns, TESTS_PASS } from './loop-budget.test-support'
-import { LoopBudgetStore } from './loop-budget-store'
 import {
   createCheckpointHarness,
   createTradeoffLoop,
@@ -19,7 +19,7 @@ import {
   PASS,
   type Harness
 } from './loop-driver.test-support'
-import { LoopHistory } from './loop-history'
+import { everything, historyOf, pageOf, PROJECT, recordOf } from './loop-history.test-support'
 import {
   approveDecision,
   insertDecision,
@@ -28,7 +28,6 @@ import {
 import { LoopService } from './loop-service'
 
 const LOOP = 'loop-1'
-const PROJECT = 'project:p1'
 const PERSON = { kind: 'desktop', paneKey: null, terminalHandle: null } as const
 const SAME_FILES = { tree: () => 'same' }
 
@@ -37,24 +36,6 @@ afterEach(() => {
   closeHarnessDatabases()
   removeCheckpointDirectories()
 })
-
-const everything = (): boolean => true
-
-function historyOf(database: LoopDatabase): LoopHistory {
-  return new LoopHistory(database, new LoopBudgetStore(database))
-}
-
-function pageOf(database: LoopDatabase, cursor?: string, limit = 25) {
-  return historyOf(database).list({ projectKey: PROJECT, cursor, limit }, everything)
-}
-
-/** The only loop's record, which must carry the revision the list names. */
-function recordOf({ database }: { database: LoopDatabase }): LoopRecord {
-  const [item] = pageOf(database).items
-  const record = historyOf(database).read({ projectKey: PROJECT, id: item?.id ?? '' }, everything)
-  expect(record.revision).toBe(item?.revision)
-  return record
-}
 
 function serviceOf(h: Harness): LoopService {
   return new LoopService({
@@ -618,6 +599,15 @@ describe('limits that were loosened', () => {
     const service = serviceOf(h)
     await service.edit(LOOP, { caps: { maxIterations: 1, maxCostUsd: 9 } }, {}, PERSON)
     await service.edit(LOOP, { caps: {} }, {}, { ...PERSON, kind: 'local-cli' })
+    expect(recordOf(h).interventions.limitsLoosened).toEqual({ personClient: 1, other: 2 })
+
+    // the ledger files a line for each change of the agent plan too, but no limit moved
+    const events = h.ledger.events(LOOP).length
+    h.ledger.changeLimits(LOOP, 'desktop', h.row, () => {
+      h.store.updateLoop(LOOP, { config: { ...h.row().config, agents: TWO_AGENTS } })
+      return h.row()
+    })
+    expect(h.ledger.events(LOOP).length).toBeGreaterThan(events)
     expect(recordOf(h).interventions.limitsLoosened).toEqual({ personClient: 1, other: 2 })
   })
 })

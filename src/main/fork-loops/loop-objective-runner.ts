@@ -320,12 +320,14 @@ export class LoopObjectiveRunner {
       this.input = before.id
       return
     }
+    const verifies = this.deps.verifies?.(this.loopId)
     if (action.signals.includes(CRITIC_SIGNAL_ID)) {
       const reviewed = await this.deps.agentServices?.critic.run({
         loop,
         scope,
         reason: action.reason,
         input: before.id,
+        ...(verifies === undefined ? {} : { verifies }),
         targets,
         signal,
         readInput: async () => (await this.readInput(targets, before.id)).id
@@ -339,7 +341,6 @@ export class LoopObjectiveRunner {
       }
       return
     }
-    const verifies = this.deps.verifies?.(this.loopId)
     const observations = await observeSignals({
       loop,
       adaptive,

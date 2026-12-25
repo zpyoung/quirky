@@ -6,6 +6,7 @@ import { budgetOf } from './loop-budget.test-support'
 import { improve } from './loop-checkpoint.test-support'
 import { createLoopDecisionOperations } from './loop-decision-operations'
 import { closeHarnessDatabases, PASS } from './loop-driver.test-support'
+import { recordOf } from './loop-history.test-support'
 import {
   createLoopOwnerDecisions,
   proposeLoopDecision,
@@ -119,6 +120,21 @@ describe('a plan whose next step is a fresh session', () => {
     expect(h.taken()).toEqual(['reset done', 'new-approach done'])
     expect(h.prompts.map(({ handle }) => handle).slice(3, 5)).toEqual(['term-0', 'term-1'])
     expect(budgetOf(h).resets.used).toBe(1)
+  })
+
+  it('tells in the history of the loop how long either answer took', async () => {
+    for (const [answer, state] of [
+      ['approve', 'applied'],
+      ['decline', 'declined']
+    ] as const) {
+      const h = host()
+      await h.run()
+      h.state.clock += 600_000
+      await h.answer(answer)
+      expect(recordOf(h).ownerDecisions).toMatchObject([
+        { kind: 'reset', state, waitedMs: 600_000 }
+      ])
+    }
   })
 
   it('takes the next step of the plan after a no, and asks no more', async () => {
