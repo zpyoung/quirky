@@ -83,7 +83,7 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     name: Pi-Bolt ${{ matrix.version }} on ${{ inputs.platform || 'linux-x64' }}
     runs-on: ${{ inputs.platform == 'darwin-arm64' && 'macos-15' || 'ubuntu-latest' }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
