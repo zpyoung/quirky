@@ -75,8 +75,13 @@ async function start(kind: string, profile: string) {
 }
 
 const text = () => document.body.textContent ?? ''
-const region = (name: string) =>
-  document.querySelector(`[aria-label="${name}"]`)?.textContent ?? `No ${name} in: ${text()}`
+function region(name: string) {
+  const found = document.querySelector(`[aria-label="${name}"]`)
+  if (!found) {
+    throw new Error(`No ${name} in: ${text()}`)
+  }
+  return found.textContent ?? ''
+}
 
 /** `speed` moves the worker's clock faster, because it leaves time between two looks at an attempt. */
 async function until(check: () => void, speed = 0) {
