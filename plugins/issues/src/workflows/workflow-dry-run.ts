@@ -20,7 +20,13 @@ import { locateWorkflowProblems, parseWorkflowYaml } from './workflow-yaml'
 import { readIssueMatchFacts } from '../issue-store'
 import { readProject } from '../issues-projects'
 import { loadIssue, readNumber, readText } from '../issues-row-mapping'
-import { evaluateBranch, guardTargetFor } from './workflow-branch-guard'
+import {
+  evaluateBranch,
+  FILED_ON_BASE_REASON,
+  guardBaseRef,
+  guardTargetFor,
+  UNNAMED_BASE_REF
+} from './workflow-branch-guard'
 import { liveWorkflows, readWorkflow, workflowNameAt } from './workflow-definitions'
 import {
   MAX_CHAIN_DEPTH,
@@ -71,7 +77,6 @@ type PathWalk = {
 }
 
 const FOLDER_KEY_PREFIX = 'folder:'
-const BASE_PREFIX = /^refs\/(heads|remotes\/origin)\/|^origin\//
 
 /**
  * Reads a draft's YAML the way a save would: the same parse and the same validation, and the
@@ -267,19 +272,17 @@ async function guardAndHolds(
     if (!ports) {
       guard = `Filed on branch ${target.branch}, but whether it has merged is unknown here`
     } else {
-      const baseRef = await ports.planning
-        .baseRefFor({ repoId: target.repoId, worktreeId: target.worktreeId })
-        .catch(() => null)
+      const baseRef = await guardBaseRef(ports, target)
       const verdict = await evaluateBranch(ports.review, {
         repoId: target.repoId,
         branch: target.branch,
         headCommit: target.headCommit,
-        baseRef: baseRef ?? null,
+        baseRef: baseRef ?? UNNAMED_BASE_REF,
         known: null
       })
       if (verdict.status === 'merged') {
         guard =
-          baseRef && target.branch === baseRef.replace(BASE_PREFIX, '')
+          verdict.reason === FILED_ON_BASE_REASON
             ? `Filed on ${target.branch}, so there is nothing to wait for`
             : `Filed on branch ${target.branch}, which has merged, so there is nothing to wait for`
       } else {

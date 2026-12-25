@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { HostedReviewInfo } from '../../shared/hosted-review'
+import { gitExecFileAsync } from '../git/runner'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { getHostedReviewForBranch } from '../source-control/hosted-review'
 import { __resetHostedReviewBranchCacheForTests } from '../source-control/hosted-review-branch-cache'
@@ -19,8 +20,42 @@ beforeEach(() => {
   vi.setSystemTime('2026-12-23T16:20:00Z')
   __resetHostedReviewBranchCacheForTests()
   reviewForBranch.mockReset()
+  vi.mocked(gitExecFileAsync).mockReset()
 })
 afterEach(() => vi.useRealTimers())
+
+it.each([
+  { refs: 'refs/heads/main\0\n', tip: 'refs/heads/main', baseRef: 'refs/heads/main' },
+  {
+    refs: 'refs/heads/main\0\nrefs/remotes/origin/HEAD\0refs/remotes/origin/develop\n',
+    tip: 'refs/remotes/origin/develop',
+    baseRef: 'origin/develop'
+  }
+])(
+  'names a default base ($baseRef) that a contains query can use',
+  async ({ refs, tip, baseRef }) => {
+    vi.mocked(gitExecFileAsync).mockImplementation(async (args) => {
+      if (args[0] === 'for-each-ref') {
+        return { stdout: refs, stderr: '' }
+      }
+      if (args.at(-1) !== tip) {
+        throw Object.assign(new Error('not a valid object name'), { code: 128 })
+      }
+      return { stdout: '', stderr: '' }
+    })
+    const repo = { id: 'web', path: '/repo', displayName: 'Web', badgeColor: '', addedAt: 0 }
+    const inspect = repositoryInspector(
+      { getRepo: () => repo },
+      { getHostedReviewForBranch: async () => null }
+    )
+    const source = { projectKey: 'project:web', repoId: repo.id }
+
+    expect(await inspect({ ...source, kind: 'default-base' })).toEqual({ state: 'base', baseRef })
+    expect(await inspect({ ...source, kind: 'contains', commit: 'a'.repeat(40), baseRef })).toEqual(
+      { state: 'yes' }
+    )
+  }
+)
 
 it.each(['github', 'gitlab'] as const)(
   'rechecks a remembered missing %s review for a workstream after a new commit',

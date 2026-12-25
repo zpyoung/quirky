@@ -13,13 +13,21 @@ import {
   type TxEffects
 } from './workflow-engine-context'
 import { clearHold } from './workflow-holds'
-import type { ReviewIdentity, ReviewProbe, ReviewProbeResult } from './workflow-launch-ports'
+import type {
+  ReviewIdentity,
+  ReviewProbe,
+  ReviewProbeResult,
+  WorkflowRuntimePorts
+} from './workflow-launch-ports'
 import { endRun } from './workflow-run-finish'
 import { recheckFailure } from './workflow-run-recheck'
 import { insertEvent, listHolds, readRun, type RunRow } from './workflow-run-rows'
 
 export const GUARD_PROBE_INTERVAL_MS = 5 * 60_000
 const FOLDER_KEY_PREFIX = 'folder:'
+export const FILED_ON_BASE_REASON = 'filed on the base branch'
+/** Stands in for a base the host can't name; hosts resolve it to origin's default branch. */
+export const UNNAMED_BASE_REF = 'HEAD'
 const UNKNOWN_REASON = "can't check the branch right now"
 
 export type GuardStatus = 'unchecked' | 'open' | 'merged' | 'abandoned' | 'unknown'
@@ -50,6 +58,11 @@ export type BranchVerdict = {
   headCommit: string | null
 }
 
+/** Git reports a worktree's branch as a full ref; reviews and branch lookups take its short name. */
+function shortBranchName(branch: string): string {
+  return branch.replace(/^refs\/heads\//, '')
+}
+
 /**
  * Where an issue was filed from, when its run must wait for that branch: an agent filed it
  * from a branch in a git project. A folder project never holds.
@@ -65,7 +78,7 @@ export function guardTargetFor(filedBy: IssueActor, projectKey: string): GuardTa
   }
   return {
     repoId: worktreeId.slice(0, separator),
-    branch,
+    branch: shortBranchName(branch),
     headCommit: filedBy.commit ?? null,
     worktreeId
   }
@@ -88,7 +101,7 @@ function guardFromRow(row: SqliteRow): GuardRow {
   return {
     runId: readText(row, 'run_id'),
     repoId: readText(row, 'repo_id'),
-    branch: readText(row, 'branch'),
+    branch: shortBranchName(readText(row, 'branch')),
     headCommit: readTextOrNull(row, 'head_commit'),
     baseRef: readTextOrNull(row, 'base_ref'),
     identity:
@@ -143,7 +156,7 @@ export async function evaluateBranch(
     headCommit: string | null
   ): BranchVerdict => ({ status, reason, identity, headCommit })
   if (input.baseRef && input.branch === baseBranchName(input.baseRef)) {
-    return verdict('merged', 'filed on the base branch', input.known, input.headCommit)
+    return verdict('merged', FILED_ON_BASE_REASON, input.known, input.headCommit)
   }
   const found: ReviewProbeResult = await probe(
     () =>
@@ -193,6 +206,24 @@ export async function evaluateBranch(
     return verdict('unknown', UNKNOWN_REASON, identity, commit)
   }
   return verdict('open', null, identity, commit)
+}
+
+/** The base a guarded branch must reach: the plan's, else the default branch the host names. */
+export async function guardBaseRef(
+  ports: Pick<WorkflowRuntimePorts, 'planning' | 'review'>,
+  input: { repoId: string; worktreeId: string | null }
+): Promise<string | null> {
+  const planned = await probe(
+    () => ports.planning.baseRefFor(input),
+    () => null
+  )
+  return (
+    planned ??
+    (await probe(
+      () => ports.review.defaultBase({ repoId: input.repoId }),
+      () => null
+    ))
+  )
 }
 
 function heldGuardRows(db: DatabaseSync): GuardRow[] {
@@ -321,19 +352,15 @@ export async function probeGuards(
     }
     const baseRef =
       guard.baseRef ??
-      (await probe(
-        () =>
-          ports.planning.baseRefFor({
-            repoId: guard.repoId,
-            worktreeId: filedByWorktree(db, run.issueUid)
-          }),
-        () => null
-      ))
+      (await guardBaseRef(ports, {
+        repoId: guard.repoId,
+        worktreeId: filedByWorktree(db, run.issueUid)
+      }))
     const verdict = await evaluateBranch(ports.review, {
       repoId: guard.repoId,
       branch: guard.branch,
       headCommit: guard.headCommit,
-      baseRef,
+      baseRef: baseRef ?? UNNAMED_BASE_REF,
       known: guard.identity
     })
     try {

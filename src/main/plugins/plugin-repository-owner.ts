@@ -1,3 +1,4 @@
+import { getDefaultBaseRefAsync } from '../git/repo-default-base-ref'
 import { gitExecFileAsync } from '../git/runner'
 import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
@@ -49,6 +50,16 @@ export function repositoryInspector(
       // and full commit IDs. The client cannot request an arbitrary revision or fetch.
       if (repo.connectionId) {
         return { state: 'unknown' }
+      }
+      if (query.kind === 'default-base') {
+        const base = await getDefaultBaseRefAsync(repo.path)
+        if (!base) {
+          return { state: 'unknown' }
+        }
+        return {
+          state: 'base',
+          baseRef: base.startsWith('origin/') ? base : `refs/heads/${base}`
+        }
       }
       const git = async (args: string[]) =>
         (await gitExecFileAsync(args, { cwd: repo.path, timeout: 10000 })).stdout.trim()

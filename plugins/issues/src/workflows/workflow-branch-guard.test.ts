@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import type { Context } from '@quirky/plugin-sdk'
 import type { ReviewIdentity } from './workflow-launch-ports'
-import { HUMAN } from '../issues-fixtures'
+import { HUMAN, QUIRKY_KEY } from '../issues-fixtures'
 import {
   MINUTE,
   agentOnBranch,
@@ -8,6 +9,7 @@ import {
   workflowHarness,
   type WorkflowHarness
 } from './workflow-engine-fixtures'
+import { workflowRepository } from './workflow-repository'
 
 const BRANCH = 'zpyoung/composer-ime'
 const REVIEW: ReviewIdentity = { provider: 'github', repo: 'zpyoung/quirky', number: 951 }
@@ -37,6 +39,26 @@ function guard(h: WorkflowHarness, runId: string) {
     headCommit: row?.head_commit,
     baseRef: row?.base_ref
   }
+}
+
+const FILED_COMMIT = 'a'.repeat(40)
+
+/** Binds ports with the null base Workstreams reports, so only the host's repository answers count. */
+function bindHost(h: WorkflowHarness, inspect: Context['repositoryReviews']['inspect']): void {
+  h.engine.bindPorts({
+    ...h.ports,
+    planning: { ...h.ports.planning, baseRefFor: async () => null },
+    review: workflowRepository({ inspect }, QUIRKY_KEY, ['repo-quirky'], async () => {})
+  })
+}
+
+function savePlainWorkflow(h: WorkflowHarness): void {
+  h.saveWorkflow(
+    hotBugs({
+      start: 'tell',
+      steps: { tell: { type: 'notify', to: ['desktop'], next: 'end' } }
+    })
+  )
 }
 
 async function later(h: WorkflowHarness): Promise<void> {
@@ -134,6 +156,85 @@ describe('the branch guard', () => {
 
     expect(h.detail(run.id).state).toBe('pending')
     expect(guard(h, run.id)).toMatchObject({ status: 'merged', reason: 'filed on the base branch' })
+  })
+
+  it.each(['new', 'already stuck'])(
+    'releases a %s run filed on the default branch when the branch is a full ref',
+    async (row) => {
+      const h = workflowHarness({ bind: false })
+      savePlainWorkflow(h)
+      const issue = await h.fileIssue('Filed on main', {
+        priority: 'urgent',
+        actor: agentOnBranch('refs/heads/main', FILED_COMMIT)
+      })
+      const run = h.runOf(issue.id)
+      expect(run.state).toBe('held')
+      if (row === 'already stuck') {
+        h.store
+          .connection()
+          .prepare(
+            `UPDATE workflow_branch_guards
+             SET branch = 'refs/heads/main', status = 'unknown', checked_at = ? WHERE run_id = ?`
+          )
+          .run(h.now(), run.id)
+      }
+
+      bindHost(h, async (query) => {
+        switch (query.kind) {
+          case 'default-base':
+            return { state: 'base', baseRef: 'origin/main' }
+          case 'review':
+            return { state: 'none' }
+          case 'head':
+            return { state: 'head', head: FILED_COMMIT }
+          case 'contains':
+            return { state: 'no' }
+        }
+      })
+      await later(h)
+
+      expect(h.detail(run.id).state).toBe('done')
+      expect(guard(h, run.id)).toMatchObject({
+        status: 'merged',
+        reason: 'filed on the base branch',
+        baseRef: 'origin/main'
+      })
+    }
+  )
+
+  it("releases a branch merged without a PR when an older host can't name the default branch", async () => {
+    const h = workflowHarness({ bind: false })
+    savePlainWorkflow(h)
+    const tip = 'b'.repeat(40)
+    let landed = false
+    bindHost(h, async (query) => {
+      switch (query.kind) {
+        case 'default-base':
+          throw new Error('invalid_request')
+        case 'review':
+          return { state: 'none' }
+        case 'head':
+          return query.branch === 'topic' ? { state: 'head', head: tip } : { state: 'missing' }
+        case 'contains':
+          return query.baseRef === 'HEAD' && query.commit === tip
+            ? { state: landed ? 'yes' : 'no' }
+            : { state: 'unknown' }
+      }
+    })
+    const issue = await h.fileIssue('Filed on a topic branch', {
+      priority: 'urgent',
+      actor: agentOnBranch('refs/heads/topic', FILED_COMMIT)
+    })
+    await h.settle()
+    const run = h.runOf(issue.id)
+    expect(run.state).toBe('held')
+    expect(guard(h, run.id)).toMatchObject({ status: 'open', baseRef: null })
+
+    landed = true
+    await later(h)
+
+    expect(h.detail(run.id).state).toBe('done')
+    expect(guard(h, run.id)).toMatchObject({ status: 'merged', reason: 'branch is in the base' })
   })
 
   it('marks the guard abandoned when the PR closes or the branch is deleted, and runs against base on request', async () => {
