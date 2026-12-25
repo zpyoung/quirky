@@ -52,9 +52,12 @@ export function hostLoop(id: string, changes: Record<string, unknown> = {}) {
       asksBeforeNext: false,
       checkpointRecovery: null,
       limits: ['iterations'],
+      agents: null,
+      race: null,
+      asksBeforeReset: false,
       edited: false
     },
-    roles: { worker: { agent: 'claude', model: 'model-a' }, judge: null },
+    roles: { worker: { agent: 'claude', model: 'model-a' }, otherWorkers: false, judge: null },
     total: {
       cost: { micros: 2_000_000, quality: 'reported' },
       assumedMicros: 0,
@@ -73,12 +76,14 @@ export function hostLoop(id: string, changes: Record<string, unknown> = {}) {
       askedAt: LOOP_START,
       waitedMs
     })),
+    races: [],
     omitted: {
       attempts: 0,
       decisions: 0,
       checkpoints: 0,
       restores: 0,
       ownerDecisions: 0,
+      races: 0,
       iterations: 0
     },
     ...changes
