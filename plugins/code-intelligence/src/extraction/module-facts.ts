@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { digestSchema } from '../content-digest'
 
 /** Raise this when the same source would give other facts or links. Old shards are then rebuilt. */
-export const EXTRACTOR_VERSION = 4
+export const EXTRACTOR_VERSION = 5
 
 /** Names of properties that follow a reference, such as `list` in `api.list`. */
 const MAX_MEMBER_DEPTH = 8
@@ -161,7 +161,13 @@ const callFact = step.extend({
   /** Functions written inline as arguments, which the target may run later or never. */
   callbacks: z.array(index),
   /** Declared or imported values handed over by name, such as the handler in `on('x', save)`. */
-  passes: z.array(reference)
+  passes: z.array(reference),
+  /** Nothing uses what the call gives: a statement of its own, or `void`. */
+  dropped: flag,
+  /** What `catch` or the second argument of `then` runs when the promise before it is rejected. */
+  onRejected: reference.optional(),
+  /** The name of an argument that looks like a key by which the target can tell a repeat. */
+  repeatKey: z.string().optional()
 })
 const exitFact = step.extend({
   kind: z.enum(['return', 'throw']),
@@ -171,6 +177,12 @@ const exitFact = step.extend({
   value: operand.optional(),
   /** What the value asks, when it is a comparison. */
   condition: condition.optional()
+})
+/** What ends one turn of a loop, or the whole loop. `break` also ends a `case`. */
+const jumpFact = step.extend({
+  kind: z.enum(['break', 'continue']),
+  /** Names the statement it leaves, which can be further out than the nearest loop. */
+  labelled: flag
 })
 const effectFact = step.extend({
   kind: z.enum(['write', 'delete', 'await', 'yield']),
@@ -184,7 +196,11 @@ const guardFact = z.strictObject({
   /** The predicate only. */
   range,
   digest: digestSchema,
-  condition
+  condition,
+  /** A loop over the members of something, which ends with them. */
+  each: flag,
+  /** A `for` loop that steps the variable its condition compares. */
+  counted: flag
 })
 
 const regionFact = z.strictObject({
@@ -295,6 +311,7 @@ export const moduleFactsSchema = z.strictObject({
   guards: z.array(guardFact),
   regions: z.array(regionFact),
   exits: z.array(exitFact),
+  jumps: z.array(jumpFact),
   effects: z.array(effectFact),
   statements: z.array(statementFact),
   tests: z.array(testFact),
@@ -330,6 +347,7 @@ export type ModuleFacts = z.infer<typeof moduleFactsSchema>
 export type ModuleContract = z.infer<typeof moduleContractSchema>
 
 export type CallFact = z.infer<typeof callFact>
+export type JumpFact = z.infer<typeof jumpFact>
 export type EffectFact = z.infer<typeof effectFact>
 export type ContractName = z.infer<typeof contractName>
 export type HandoffFact = z.infer<typeof handoffFact>

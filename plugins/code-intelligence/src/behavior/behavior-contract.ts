@@ -56,7 +56,7 @@ const conditionTerm = z.strictObject({
   range
 })
 
-const conditionView = z.strictObject({
+export const conditionView = z.strictObject({
   kind: z.enum(['branch', 'nullish', 'case', 'default', 'loop', 'catch']),
   /** Whether the step runs when the condition holds or when it doesn't. */
   runsWhen: z.enum(['holds', 'fails']),

@@ -70,7 +70,7 @@ const citation = z.strictObject({
   range
 })
 
-const contract = z.strictObject({
+export const contract = z.strictObject({
   transport: handoffTransport,
   name: z.string().nullable(),
   provider: z.string().optional(),

@@ -6,6 +6,24 @@ import { LexicalScope } from './lexical-scope'
 import { patternNames } from './syntax-node'
 import type { WriteEffects } from './write-effects'
 
+/** Whether a loop steps the variable its condition compares, as in `for (…; at < end; at += 1)`. */
+function isCounted(node: t.ForStatement | t.WhileStatement | t.DoWhileStatement): boolean {
+  const { test } = node
+  const update = node.type === 'ForStatement' ? node.update : null
+  const stepped =
+    update?.type === 'UpdateExpression'
+      ? update.argument
+      : update?.type === 'AssignmentExpression' && update.operator !== '='
+        ? update.left
+        : null
+  return (
+    stepped?.type === 'Identifier' &&
+    test?.type === 'BinaryExpression' &&
+    test.left.type === 'Identifier' &&
+    test.left.name === stepped.name
+  )
+}
+
 /** Reads code that only runs for some values, or more than once, and says under which condition. */
 export class BranchWalker {
   constructor(
@@ -117,7 +135,9 @@ export class BranchWalker {
       this.recorder.statement(frame, node.test)
     }
     const guard = node.test
-      ? this.recorder.guard('loop', frame, node.test, this.conditions.read(node.test, frame))
+      ? this.recorder.guard('loop', frame, node.test, this.conditions.read(node.test, frame), {
+          counted: isCounted(node) || undefined
+        })
       : null
     const inner = this.recorder.region('loop', frame, node.body, guard)
     this.visit(node.body, inner)
@@ -135,7 +155,7 @@ export class BranchWalker {
     this.visit(node.right, outer)
     this.recorder.statement(outer, node.right)
     const over = this.conditions.read(node.right, outer)
-    const guard = this.recorder.guard('loop', outer, node.right, over)
+    const guard = this.recorder.guard('loop', outer, node.right, over, { each: true })
     const scope = new LexicalScope(outer.scope, outer.scope.run)
     const inner = this.recorder.region('loop', { ...outer, scope }, node.body, guard)
     if (node.type === 'ForOfStatement' && node.await) {

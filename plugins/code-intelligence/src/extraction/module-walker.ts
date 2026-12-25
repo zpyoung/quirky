@@ -1,6 +1,12 @@
 import type * as t from '@babel/types'
 import { BranchWalker } from './branch-walker'
-import { calleeLabel, inlineFunctions, passedNames } from './call-arguments'
+import {
+  calleeLabel,
+  inlineFunctions,
+  passedNames,
+  rejectionHandler,
+  repeatKey
+} from './call-arguments'
 import { writtenLabel, type ConditionReader } from './condition-reader'
 import type { DeclarationCollector } from './declaration-collector'
 import type { ExpressionReader } from './expression-reference'
@@ -50,6 +56,8 @@ function hasDefault(pattern: t.Node): boolean {
 /** Reads a file's code in evaluation order and records what each function does. */
 export class ModuleWalker {
   private runs = 0
+  /** Expressions whose value nothing uses. */
+  private readonly unused = new WeakSet<t.Node>()
   private readonly branches: BranchWalker
 
   constructor(
@@ -104,6 +112,18 @@ export class ModuleWalker {
       this.recorder.statement(frame, node)
     }
     switch (node.type) {
+      case 'ExpressionStatement':
+        this.drop(node.expression)
+        this.visit(node.expression, frame)
+        return
+      case 'BreakStatement':
+      case 'ContinueStatement':
+        this.recorder.facts.jumps.push({
+          ...this.recorder.step(frame, node),
+          kind: node.type === 'BreakStatement' ? 'break' : 'continue',
+          labelled: node.label ? true : undefined
+        })
+        return
       case 'ImportDeclaration':
       case 'TSImportEqualsDeclaration':
       case 'ExportAllDeclaration':
@@ -198,6 +218,9 @@ export class ModuleWalker {
         this.effects.write(node.argument, node, frame)
         return
       case 'UnaryExpression':
+        if (node.operator === 'void') {
+          this.drop(node.argument)
+        }
         this.visit(node.argument, frame)
         if (node.operator === 'delete') {
           this.effects.effect('delete', this.reader.read(node.argument, frame), node, frame)
@@ -217,6 +240,18 @@ export class ModuleWalker {
         return
       default:
         this.each(childNodes(node), frame)
+    }
+  }
+
+  /** Marks an expression whose value goes nowhere, with the parts that would give that value. */
+  private drop(expression: t.Node): void {
+    const node = withoutAssertions(expression)
+    this.unused.add(node)
+    if (node.type === 'LogicalExpression') {
+      this.drop(node.right)
+    } else if (node.type === 'ConditionalExpression') {
+      this.drop(node.consequent)
+      this.drop(node.alternate)
     }
   }
 
@@ -352,8 +387,9 @@ export class ModuleWalker {
     // `super(…)` runs the constructor of what the class extends.
     const target =
       callee.type === 'Super' && read.to === 'symbol' ? { ...read, members: ['constructor'] } : read
-    const values =
-      'arguments' in node ? node.arguments.flatMap((one) => constantNumber(one) ?? []) : []
+    const given = 'arguments' in node ? node.arguments : []
+    const values = given.flatMap((one) => constantNumber(one) ?? [])
+    const rejected = rejectionHandler(callee, given)
     this.recorder.facts.calls.push({
       ...this.recorder.step(frame, node),
       kind,
@@ -362,7 +398,10 @@ export class ModuleWalker {
       ...(values.length > 0 ? { numbers: values } : {}),
       optional: node.type === 'OptionalCallExpression' || undefined,
       callbacks: functions,
-      passes
+      passes,
+      dropped: this.unused.has(node) || undefined,
+      ...(rejected ? { onRejected: this.reader.read(rejected, frame) } : {}),
+      repeatKey: repeatKey(given)
     })
   }
 

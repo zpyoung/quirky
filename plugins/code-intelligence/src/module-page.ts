@@ -67,7 +67,7 @@ function sectionRows(
         target: target(links.exports[index]!)
       }))
     case 'calls':
-      return facts.calls.map((row, index) => ({
+      return facts.calls.map(({ onRejected: _onRejected, ...row }, index) => ({
         ...owned(row, index),
         target: target(links.calls[index]!.target),
         callbacks: row.callbacks.map(nameOf),

@@ -1,6 +1,7 @@
 import type { SourceRange } from '../extraction/module-facts'
 import { describe } from '../flow/flow-edge'
 import type { FlowNode, IndexedModule } from '../flow/indexed-modules'
+import { catcherOf, isWithin } from '../flow/region-tree'
 import type { LinkTarget } from '../resolution/module-links'
 import type { Handling, Outcome } from './behavior-contract'
 import type { NamedValues } from './named-values'
@@ -86,17 +87,6 @@ function targetName(target: LinkTarget, label: string | undefined): string {
   )
 }
 
-function inBranch(module: IndexedModule, region: number | null, wanted: number | null): boolean {
-  for (let at = region; ; at = module.facts.regions[at]!.region) {
-    if (at === wanted) {
-      return true
-    }
-    if (at === null) {
-      return false
-    }
-  }
-}
-
 /** Language built-ins that only compute. A call to one changes nothing anybody else can see. */
 const PURE_GLOBALS: ReadonlySet<string> = new Set([
   'Array',
@@ -143,7 +133,7 @@ export class FunctionSteps {
       region: step.region,
       range: step.range,
       conditions: this.conditions(module, step, exits),
-      caughtBy: this.catcher(module, step.region)
+      caughtBy: catcherOf(module.facts.regions, step.region)
     })
     const steps: Step[] = [
       ...calls.map((call): Step => {
@@ -213,8 +203,8 @@ export class FunctionSteps {
       : 'detached'
   }
 
-  /** The branches around a step, and what earlier exits say about the values that get this far. */
-  private conditions(
+  /** The branches around a place, and what earlier exits say about the values that get this far. */
+  conditions(
     module: IndexedModule,
     { region, sequence }: { region: number | null; sequence: number },
     exits: readonly { region: number | null; sequence: number }[]
@@ -240,8 +230,8 @@ export class FunctionSteps {
         left &&
         passed &&
         ['true', 'false', 'case'].includes(left.kind) &&
-        !inBranch(module, region, exit.region) &&
-        inBranch(module, region, left.region)
+        !isWithin(regions, region, exit.region) &&
+        isWithin(regions, region, left.region)
       ) {
         add({ ...passed, holds: !passed.holds, earlyExit: true })
       }
@@ -299,26 +289,5 @@ export class FunctionSteps {
     const key = [digest, ...numbers].join(' ')
     this.keys.set(at, key)
     return key
-  }
-
-  private catcher(module: IndexedModule, region: number | null): number | null {
-    const { regions } = module.facts
-    for (let at = region; at !== null; at = regions[at]!.region) {
-      const { kind, region: around, owner } = regions[at]!
-      if (kind !== 'try') {
-        continue
-      }
-      const next = regions.findIndex(
-        (one, index) =>
-          index > at! &&
-          one.region === around &&
-          one.owner === owner &&
-          ['try', 'catch', 'finally'].includes(one.kind)
-      )
-      if (next !== -1 && regions[next]!.kind === 'catch') {
-        return next
-      }
-    }
-    return null
   }
 }

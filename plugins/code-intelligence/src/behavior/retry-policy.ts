@@ -33,11 +33,13 @@ type Asked = {
   range: SourceRange
 }
 
+export type AskedCondition = { module: IndexedModule; condition: StepCondition }
+
 /** A function that sets a timer which can lead back to it. */
 export type RetryPolicy = {
   node: FlowNode
   timer: Cited
-  conditions: { module: IndexedModule; condition: StepCondition }[]
+  conditions: AskedCondition[]
   /** `proven` when the file counts the compared value itself. A parameter only looks like a counter. */
   limit: { value: number; label: string; cites: Cited[]; term: Term; proven: boolean } | null
   delay: NonNullable<ObservedSide['delay']> & { cites: Cited[]; proven: boolean }
@@ -61,22 +63,29 @@ export class RetryPolicies {
 
   in(module: IndexedModule): RetryPolicy[] {
     return module.facts.calls.flatMap((call, at) => {
-      const links = module.links.calls[at]!
-      if (handedOver(module.target(links.target)) !== 'queued') {
-        return []
-      }
       const node = { module, symbol: call.owner }
-      const starts = [
-        ...call.callbacks.map((symbol): FlowNode => ({ module, symbol })),
-        ...links.passes.flatMap((pass) => {
-          const target = module.target(pass)
-          const passed = target.to === 'symbol' ? this.modules.node(target) : null
-          return passed ? [passed] : []
-        })
-      ]
-      const way = call.owner === null ? null : this.wayBack(starts, node)
-      return way ? [this.policy(node, at, way)] : []
+      const policy = call.owner === null ? null : this.leadingTo(node, at, node)
+      return policy ? [policy] : []
     })
+  }
+
+  /** What a timer repeats when its callback leads to a function, or null when it doesn't. */
+  leadingTo(node: FlowNode, at: number, goal: FlowNode): RetryPolicy | null {
+    const { module } = node
+    const links = module.links.calls[at]!
+    if (handedOver(module.target(links.target)) !== 'queued') {
+      return null
+    }
+    const starts = [
+      ...module.facts.calls[at]!.callbacks.map((symbol): FlowNode => ({ module, symbol })),
+      ...links.passes.flatMap((pass) => {
+        const target = module.target(pass)
+        const passed = target.to === 'symbol' ? this.modules.node(target) : null
+        return passed ? [passed] : []
+      })
+    ]
+    const way = this.wayBack(starts, goal)
+    return way && this.policy(node, at, way)
   }
 
   /** The calls that lead from a callback to a function, or null when none were found. */
@@ -142,17 +151,7 @@ export class RetryPolicies {
         : []
     })
     const all = [...conditions, ...along]
-    const asked = all.flatMap(({ module: from, condition }) => {
-      const guard = condition.guard === null ? null : from.facts.guards[condition.guard]!
-      return guard
-        ? [...this.asked(from, guard.owner, guard.condition, condition.holds)].map((one) =>
-            // A limit in the condition itself is cited as every other change cites that condition.
-            one.module === from && encloses(condition.range, one.range)
-              ? { ...one, range: condition.range }
-              : one
-          )
-        : []
-    })
+    const asked = this.questions(all)
     const limit = this.limit(asked)
     return {
       node,
@@ -163,6 +162,25 @@ export class RetryPolicies {
       terms: this.terms(asked.filter(({ term }) => term !== limit?.term)),
       byName: ways.some((way) => way.byName)
     }
+  }
+
+  /** The number that ends repeats which go on while these conditions hold. */
+  limitOf(conditions: readonly AskedCondition[]): RetryPolicy['limit'] {
+    return this.limit(this.questions(conditions))
+  }
+
+  private questions(conditions: readonly AskedCondition[]): Asked[] {
+    return conditions.flatMap(({ module: from, condition }) => {
+      const guard = condition.guard === null ? null : from.facts.guards[condition.guard]!
+      return guard
+        ? [...this.asked(from, guard.owner, guard.condition, condition.holds)].map((one) =>
+            // A limit in the condition itself is cited as every other change cites that condition.
+            one.module === from && encloses(condition.range, one.range)
+              ? { ...one, range: condition.range }
+              : one
+          )
+        : []
+    })
   }
 
   /** A comparison that lets the repeats go on below a number and ends them once a value gets there. */
@@ -215,7 +233,8 @@ export class RetryPolicies {
     )
   }
 
-  private delay({ module, symbol }: FlowNode, at: number): RetryPolicy['delay'] {
+  /** How long a call that waits or sets a timer takes. */
+  delay({ module, symbol }: FlowNode, at: number): RetryPolicy['delay'] {
     const { calls, effects } = module.facts
     const call = calls[at]!
     const cite: Cited = { module, range: call.range, role: 'step' }
@@ -240,6 +259,10 @@ export class RetryPolicies {
           return { kind: 'capped', ms: cap.value, cites: [...cap.cites, cite], proven: true }
         }
       }
+    }
+    const own = this.cap(module, (range, owner) => owner === symbol && encloses(call.range, range))
+    if (own) {
+      return { kind: 'capped', ms: own.value, cites: [...own.cites, cite], proven: true }
     }
     // The pause can be a variable of the function itself, which the index doesn't follow.
     const near = this.cap(module, (_range, owner) => owner === symbol)

@@ -44,6 +44,7 @@ export function emptyFacts(state: FactState): ModuleFacts {
     guards: [],
     regions: [],
     exits: [],
+    jumps: [],
     effects: [],
     statements: [],
     tests: [],
@@ -94,7 +95,8 @@ export class FactRecorder {
     kind: GuardFact['kind'],
     { owner, region }: Frame,
     predicate: Node,
-    condition: Condition
+    condition: Condition,
+    loop: Pick<GuardFact, 'each' | 'counted'> = {}
   ): number {
     this.facts.guards.push({
       kind,
@@ -102,7 +104,8 @@ export class FactRecorder {
       region,
       range: this.source.range(predicate),
       digest: this.source.digest(predicate),
-      condition
+      condition,
+      ...loop
     })
     return this.facts.guards.length - 1
   }

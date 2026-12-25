@@ -127,8 +127,8 @@ function cut<T, K extends string>(name: K, list: readonly T[], limit: number) {
   }
 }
 
-function conditionsOf(
-  { conditions }: FoundSide,
+export function conditionsOf(
+  { conditions }: Pick<FoundSide, 'conditions'>,
   values: NamedValues
 ): Pick<ObservedSide, 'conditions' | 'conditionsOmitted'> {
   const unique = new Map(
