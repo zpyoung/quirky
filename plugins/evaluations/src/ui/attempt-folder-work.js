@@ -1,3 +1,4 @@
+import { copyText } from '@quirky/plugin-sdk/copy-text'
 import {
   amountOf,
   DOLLAR_MICROS,
@@ -6,7 +7,6 @@ import {
   foldersPage,
   statementOf
 } from './attempt-folders-view.js'
-import { copyText } from './copy-text.js'
 
 /**
  * The page of open folders, whoever's attempts they are. `owner()` names those for the worker, such

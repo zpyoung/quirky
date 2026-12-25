@@ -1,6 +1,5 @@
 import { translate } from '@/i18n/i18n'
-import type { HandoffManifest } from '../../../packages/plugin-sdk/handoff'
-import { exactCopyNumber } from '../../../shared/fork-loops/loop-handoff'
+import { frozenInputNumber, type HandoffManifest } from '../../../packages/plugin-sdk/handoff'
 import { handoffPolicyLabel } from './LoopHandoffFields'
 
 const GAP_TEXT = new Map<string, () => string>([
@@ -102,7 +101,7 @@ export function LoopIterationHandoff({
         </p>
       ))}
       {manifest.audit.withheld.map(({ id, reason }) => {
-        const number = exactCopyNumber(id)
+        const number = frozenInputNumber(id)
         return number === null ? null : (
           <p key={id} className="mt-1 text-xs text-muted-foreground">
             {leftOutText(number, reason)}

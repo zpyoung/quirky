@@ -66,15 +66,6 @@ export const LoopHandoffConfigSchema = z
   .strict()
 export type LoopHandoffConfig = z.infer<typeof LoopHandoffConfigSchema>
 
-/**
- * The place of an exact copy in the loop's list, counted from one, or null for any other item. Text
- * about a copy names that place, since it can reach devices that must not see the copy's own name.
- */
-export function exactCopyNumber(itemId: string | null): number | null {
-  const index = itemId === null ? null : /^resource-(\d+)$/.exec(itemId)?.[1]
-  return index ? Number(index) + 1 : null
-}
-
 /** `paths` as the new file list. A path already on it keeps the digest someone approved. */
 export function handoffArtifacts(
   paths: readonly string[],

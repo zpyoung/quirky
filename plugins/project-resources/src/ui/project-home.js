@@ -1,6 +1,6 @@
+import { copyText } from '@quirky/plugin-sdk/copy-text'
 import { invoke } from '@quirky/plugin-sdk/panel'
 import { ORIGIN_PROBLEMS } from './capture-description.js'
-import { copyText } from './copy-text.js'
 import { createHandoffNote } from './handoff-note.js'
 import { homePinRow } from './home-pin-row.js'
 import { sectionRow } from './home-section-rows.js'

@@ -1,4 +1,4 @@
-import { copyText } from './copy-text.js'
+import { copyText } from '@quirky/plugin-sdk/copy-text'
 import { refusalMessage } from './refusal-messages.js'
 import { titleOf } from './resource-name.js'
 import { createEarlierSources } from './earlier-sources.js'

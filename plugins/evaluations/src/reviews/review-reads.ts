@@ -3,6 +3,7 @@ import type { Datasets } from '../dataset/dataset-commands'
 import { EXPERIMENT_PARTITIONS } from '../dataset/dataset-experiments'
 import type { FamilyPartitions } from '../dataset/family-partitions'
 import type { BehaviorEntry, BehaviorPlan } from './behavior-plan'
+import { recordAmounts } from './behavior-report'
 import { judgeBehavior, nextClaim } from './claim-judgement'
 import type { ReportedFinding } from './finding-groups'
 import { judgeExperiment, nextUndecided } from './review-judgement'
@@ -10,7 +11,6 @@ import type { ReviewPlan } from './review-plan'
 import { reviewResults, unknownTimes, type ReviewResults } from './review-results'
 import { scoreArm, type ArmMetrics } from './review-scoring'
 import type { ReviewExperiment, ReviewStore } from './review-store'
-import { recordSection } from './reviewer-brief'
 
 const CASE_PAGE = 20
 const FINDING_PAGE = 20
@@ -66,20 +66,14 @@ function describeRecords(
   inputs: readonly string[],
   records: ReadonlyMap<string, BehaviorEntry>
 ) {
-  const chosen = inputs.flatMap((input) => records.get(input) ?? [])
-  const times = chosen.flatMap(({ preparedMs }) => preparedMs ?? [])
+  const { characters, ...amounts } = recordAmounts(inputs, records)
   return {
     cohort,
     promotion,
     comparer,
     extractorVersion,
-    cases: { count: chosen.length, of: inputs.length },
-    characters: chosen.reduce((sum, { answer }) => sum + recordSection(answer).length, 0),
-    preparation: {
-      ms: times.reduce((sum, ms) => sum + ms, 0),
-      measured: times.length,
-      missing: inputs.length - times.length
-    }
+    ...amounts,
+    characters: characters.total
   }
 }
 

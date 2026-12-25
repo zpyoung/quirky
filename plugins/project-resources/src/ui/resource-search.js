@@ -1,5 +1,5 @@
+import { copyText } from '@quirky/plugin-sdk/copy-text'
 import { invoke } from '@quirky/plugin-sdk/panel'
-import { copyText } from './copy-text.js'
 import { openLinkedWork } from './linked-work.js'
 import { button, element } from './panel-element.js'
 import { refusalMessage } from './refusal-messages.js'
