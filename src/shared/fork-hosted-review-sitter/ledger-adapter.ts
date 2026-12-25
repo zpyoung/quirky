@@ -19,9 +19,12 @@ import { hostedReviewAttemptFingerprint } from './action-identity'
 import type {
   HostedReviewAttemptEntry,
   HostedReviewFixAttribution,
+  HostedReviewPreparedCommit,
   HostedReviewSitterAction,
   HostedReviewSitterActionKind,
-  HostedReviewSitterActionResult
+  HostedReviewSitterActionResult,
+  PrepareFixAction,
+  PublishFixAction
 } from './types'
 
 const HOSTED_REVIEW_ACTION_KINDS: Record<HostedReviewSitterActionKind, true> = {
@@ -99,6 +102,40 @@ export function getCompletedHostedReviewAttempt(
   }
   const entry = getLatestAttemptForFingerprint(ledger, hostedReviewAttemptFingerprint(action))
   return entry ? asHostedReviewAttempt(entry) : null
+}
+
+/** Matches without the base tip in the fingerprint: a check fix depends only on its head and failure. */
+export function getCompletedFixPreparationForCommit(
+  ledger: WatcherLedger,
+  preparation: PrepareFixAction,
+  preparedCommit: HostedReviewPreparedCommit | null
+): HostedReviewAttemptEntry | null {
+  if (!preparedCommit || preparedCommit.sourceHeadSha !== preparation.headSha) {
+    return null
+  }
+  const entry = getLatestHostedReviewAttempts(ledger).findLast(
+    ({ action, fingerprint }) =>
+      fingerprint === preparedCommit.preparationAttemptFingerprint &&
+      action.kind === 'prepare-fix' &&
+      action.headSha === preparation.headSha &&
+      action.checkKey === preparation.checkKey &&
+      action.failureSignature === preparation.failureSignature
+  )
+  return entry && getAttemptDisposition(ledger, entry.fingerprint) === 'completed' ? entry : null
+}
+
+/** Follows the prepared commit across base moves, so a pushed fix is not proposed again. */
+export function getFixPublicationDisposition(
+  ledger: WatcherLedger,
+  publication: PublishFixAction
+): AttemptDisposition {
+  const entry = getLatestHostedReviewAttempts(ledger).findLast(
+    ({ action }) =>
+      action.kind === 'publish-fix' &&
+      action.preparationActionId === publication.preparationActionId &&
+      action.preparedCommitSha === publication.preparedCommitSha
+  )
+  return entry ? getAttemptDisposition(ledger, entry.fingerprint) : 'unseen'
 }
 
 /** The dispatch a worker-backed action's latest ledger attempt ran under, if any. */
