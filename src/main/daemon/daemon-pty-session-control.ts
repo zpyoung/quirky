@@ -211,6 +211,7 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
     this.sessionsNeedingFullCheckpoint.delete(id)
     this.sessionsNeedingLiveCheckpoint.delete(id)
     this.sessionsNeedingContinuityCheckpoint.delete(id)
+    this.unloggedTakes.delete(id)
     this.overlayDeadlineWarnedSessionIds.delete(id)
     this.periodicDeadlineWarnedSessionIds.delete(id)
     this.nonFinalAdmissionDeniedSessionIds.delete(id)
