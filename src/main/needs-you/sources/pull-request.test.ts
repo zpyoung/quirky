@@ -581,6 +581,59 @@ describe('PullRequestSource', () => {
     dispose()
   })
 
+  it.each([
+    {
+      kind: 'ci-failing',
+      facts: { checksStatus: 'failure', checksAccountBlocker: BILLING_REASON },
+      counted: true,
+      away: 'refs/heads/main'
+    },
+    { kind: 'pr-ready', facts: { checksStatus: 'success' }, counted: false, away: '' }
+  ] as const)(
+    'raises an uncleared $kind again when its branch returns after "$away" was checked out',
+    async ({ kind, facts, counted, away }) => {
+      const { source, state, open, dispose } = setup()
+      await source.observe(cacheOf(pr(facts)))
+      state.worktrees = [{ ...WORKTREE, branch: away }]
+      await source.observe(cacheOf(pr(facts)))
+      expect(open()).toEqual([])
+
+      state.worktrees = [WORKTREE]
+      await source.observe(cacheOf(pr(facts)))
+
+      expect(open()).toEqual([expect.objectContaining({ kind, counted })])
+      dispose()
+    }
+  )
+
+  it('keeps a cleared update hidden when its branch leaves and returns', async () => {
+    const { source, state, ledger, open, dispose } = setup()
+    const cache = cacheOf(pr({ checksStatus: 'failure' }))
+    await source.observe(cache)
+    ledger.clearUpdates({ all: true }, 'you', 'desktop')
+
+    state.worktrees = [{ ...WORKTREE, branch: 'refs/heads/main' }]
+    await source.observe(cache)
+    state.worktrees = [WORKTREE]
+    await source.observe(cache)
+
+    expect(open()).toEqual([])
+    dispose()
+  })
+
+  it('announces a merge that happened while the branch was away', async () => {
+    const { source, state, open, dispose } = setup()
+    await source.observe(cacheOf(pr({ checksStatus: 'success' })))
+    state.worktrees = [{ ...WORKTREE, branch: 'refs/heads/main' }]
+    await source.observe(cacheOf(pr({ checksStatus: 'success' })))
+
+    state.worktrees = [WORKTREE]
+    await source.observe(cacheOf(pr({ state: 'merged', checksStatus: 'success' })))
+
+    expect(open().map((item) => item.kind)).toEqual(['pr-merged'])
+    dispose()
+  })
+
   it('ignores a PR the worktree has unlinked', async () => {
     const { source, open, dispose } = setup([{ ...WORKTREE, suppressedGitHubPR: 812 }])
     await source.observe(cacheOf(pr({ checksStatus: 'failure' })))

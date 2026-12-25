@@ -1,13 +1,12 @@
 import { stripAnsiEscapeSequences } from '../ansi-escape-sequences'
 import { redactLoopAttemptText, type LoopAttemptClaims } from './loop-attempt'
+import { agentOutputLines } from './loop-markers'
 
 const CLAIM_LINE = /^LOOP_(APPROACH|HYPOTHESIS):\s*(\S.*)$/
-const LEADING_NON_WORD = /^[^\p{L}\p{N}_]+/u
 
-function outputLines(text: string): string[] {
-  return stripAnsiEscapeSequences(text)
-    .split(/[\r\n]+/)
-    .map((line) => line.replace(LEADING_NON_WORD, '').trimEnd())
+/** Gives each redraw of a line, which starts after a bare carriage return, a line of its own. */
+function splitRedraws(text: string): string {
+  return stripAnsiEscapeSequences(text).replaceAll('\r', '\n')
 }
 
 function claimsIn(lines: readonly string[]): LoopAttemptClaims {
@@ -28,7 +27,7 @@ function claimsIn(lines: readonly string[]): LoopAttemptClaims {
  * Callers must pass only agent output, never the prompt or the agent's thinking.
  */
 export function parseAttemptClaims(output: string): LoopAttemptClaims {
-  return claimsIn(outputLines(output))
+  return claimsIn(agentOutputLines(splitRedraws(output), undefined))
 }
 
 /** Reads claims from a raw terminal tail, skipping the echo of the prompt that was sent. */
@@ -36,16 +35,5 @@ export function parseAgentTailClaims(
   tail: string,
   sentPrompt: string | undefined
 ): LoopAttemptClaims {
-  const lines = outputLines(tail)
-  const promptLines = outputLines(sentPrompt ?? '').filter((line) => line !== '')
-  const lastPromptLine = promptLines.at(-1)
-  if (!lastPromptLine) {
-    return claimsIn(lines)
-  }
-  const echoEnd = lines.findLastIndex((line) => line.includes(lastPromptLine))
-  return claimsIn(
-    echoEnd === -1
-      ? lines.filter((line) => !promptLines.some((promptLine) => promptLine.startsWith(line)))
-      : lines.slice(echoEnd + 1)
-  )
+  return claimsIn(agentOutputLines(splitRedraws(tail), splitRedraws(sentPrompt ?? '')))
 }

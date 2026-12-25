@@ -1,6 +1,7 @@
 import type {
   CandidateSelection,
   CandidateStanding,
+  ComparisonReason,
   ObjectiveComparison,
   SelectionPolicy
 } from './objective-comparison.js'
@@ -12,7 +13,7 @@ export const OBJECTIVE_COMPARISON_FIXTURES: {
   candidates: Record<string, unknown>[]
   standings: Record<string, CandidateStanding>
   /** Only the rows that have a reason. */
-  reasons: Record<string, string[]>
+  reasons: Record<string, ComparisonReason[]>
 }[]
 
 export const CANDIDATE_SELECTION_FIXTURES: {

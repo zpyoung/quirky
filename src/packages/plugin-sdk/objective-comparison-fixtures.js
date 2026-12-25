@@ -58,26 +58,27 @@ const fixture = (name, standings, reasons, candidates, overrides) => ({
   reasons
 })
 const qualityAndTime = { metrics: [recall, time] }
+const because = (code, subject = null) => ({ code, subject })
 
 /** Data only, so every consumer runs the same cases. `reasons` lists only the rows with one. */
 export const OBJECTIVE_COMPARISON_FIXTURES = [
   fixture(
     'keeps A, B and C and drops D, which B beats on every metric',
     { a: 'frontier', b: 'frontier', c: 'frontier', d: 'dominated' },
-    { d: ['dominated_by:b'] },
+    { d: [because('dominated_by', 'b')] },
     [A, B, C, D]
   ),
   fixture(
     'a 90 percent recall floor removes C before comparison',
     { a: 'frontier', b: 'frontier', c: 'infeasible', d: 'dominated' },
-    { c: ['limit_failed:quality'], d: ['dominated_by:b'] },
+    { c: [because('limit_failed', 'quality')], d: [because('dominated_by', 'b')] },
     [A, B, C, D],
     { metrics: [{ ...recall, limit: 90 }, cost, time] }
   ),
   fixture(
     'three checkpoints trade quality for time and a fourth loses on both',
     { slow: 'frontier', middle: 'frontier', fast: 'frontier', worse: 'dominated' },
-    { worse: ['dominated_by:slow', 'dominated_by:middle'] },
+    { worse: [because('dominated_by', 'slow'), because('dominated_by', 'middle')] },
     [
       candidate('slow', [9, null, 30]),
       candidate('middle', [7, null, 15]),
@@ -107,20 +108,20 @@ export const OBJECTIVE_COMPARISON_FIXTURES = [
   fixture(
     'unknown spend is neither zero nor an exclusion',
     { b: 'frontier', unpriced: 'inconclusive' },
-    { unpriced: ['metric_unknown:cost'] },
+    { unpriced: [because('metric_unknown', 'cost')] },
     [B, candidate('unpriced', [90, null, 9])]
   ),
   fixture(
     'unknown spend cannot meet a spend limit',
     { b: 'frontier', unpriced: 'inconclusive' },
-    { unpriced: ['limit_unknown:cost', 'metric_unknown:cost'] },
+    { unpriced: [because('limit_unknown', 'cost'), because('metric_unknown', 'cost')] },
     [B, candidate('unpriced', [99, null, 1])],
     { metrics: [recall, { ...cost, limit: 5 }, time] }
   ),
   fixture(
     'a partial cost is a lower bound that can lose but never win',
     { b: 'frontier', cheap: 'frontier', costly: 'dominated' },
-    { costly: ['dominated_by:b'] },
+    { costly: [because('dominated_by', 'b')] },
     [
       B,
       candidate('cheap', [95, null, 5], {
@@ -140,7 +141,7 @@ export const OBJECTIVE_COMPARISON_FIXTURES = [
   fixture(
     'separated noise supports an exclusion',
     { b: 'frontier', noisy: 'dominated' },
-    { noisy: ['dominated_by:b'] },
+    { noisy: [because('dominated_by', 'b')] },
     [
       B,
       candidate('noisy', [null, 1.2, 5], {
@@ -151,7 +152,7 @@ export const OBJECTIVE_COMPARISON_FIXTURES = [
   fixture(
     'noise that straddles a floor is not a pass',
     { b: 'frontier', noisy: 'inconclusive' },
-    { noisy: ['limit_unknown:quality'] },
+    { noisy: [because('limit_unknown', 'quality')] },
     [
       B,
       candidate('noisy', [null, 0.1, 1], {
@@ -163,7 +164,7 @@ export const OBJECTIVE_COMPARISON_FIXTURES = [
   fixture(
     'a huge upper bound does not lift a value over a floor',
     { b: 'frontier', vague: 'inconclusive' },
-    { vague: ['limit_unknown:quality'] },
+    { vague: [because('limit_unknown', 'quality')] },
     [
       B,
       candidate('vague', [null, 0.1, 1], {
@@ -186,7 +187,7 @@ export const OBJECTIVE_COMPARISON_FIXTURES = [
   fixture(
     'a failed check disqualifies the best and cheapest candidate',
     { b: 'frontier', winner: 'infeasible' },
-    { winner: ['constraint_failed:tests'] },
+    { winner: [because('constraint_failed', 'tests')] },
     [
       B,
       candidate('winner', [100, 0.01, 0.1], {
@@ -197,7 +198,7 @@ export const OBJECTIVE_COMPARISON_FIXTURES = [
   fixture(
     'a constraint added later leaves older evidence inconclusive',
     { b: 'inconclusive', checked: 'frontier' },
-    { b: ['constraint_unknown:security'] },
+    { b: [because('constraint_unknown', 'security')] },
     [
       B,
       candidate('checked', [90, 2, 9], {
@@ -212,7 +213,10 @@ export const OBJECTIVE_COMPARISON_FIXTURES = [
   fixture(
     'another cohort or an unrecorded one is not comparable',
     { b: 'frontier', other: 'not-comparable', unrecorded: 'not-comparable' },
-    { other: ['basis_mismatch:dataset'], unrecorded: ['basis_unknown:environment'] },
+    {
+      other: [because('basis_mismatch', 'dataset')],
+      unrecorded: [because('basis_unknown', 'environment')]
+    },
     [
       B,
       candidate('other', [100, 0, 0], { basis: { ...basis, dataset: 'd0' } }),
@@ -222,23 +226,23 @@ export const OBJECTIVE_COMPARISON_FIXTURES = [
   fixture(
     'a withdrawn checkpoint stops excluding what it beat',
     { b: 'withdrawn', d: 'frontier' },
-    { b: ['withdrawn:artifact_revoked'] },
+    { b: [because('withdrawn', 'artifact_revoked')] },
     [{ ...B, withdrawn: 'artifact_revoked' }, D]
   ),
   fixture(
     'a measurement in another unit is not compared',
     { b: 'frontier', seconds: 'inconclusive' },
-    { seconds: ['metric_unit_mismatch:time'] },
+    { seconds: [because('metric_unit_mismatch', 'time')] },
     [B, candidate('seconds', [95, 1.2, null], { metrics: { time: point(1, 'seconds') } })]
   ),
   fixture(
     'tolerances that dominate in a circle keep the whole circle',
     { x: 'frontier', y: 'frontier', z: 'frontier', w: 'dominated' },
     {
-      x: ['tolerance_cycle'],
-      y: ['tolerance_cycle'],
-      z: ['tolerance_cycle'],
-      w: ['dominated_by:x', 'dominated_by:y', 'dominated_by:z']
+      x: [because('tolerance_cycle')],
+      y: [because('tolerance_cycle')],
+      z: [because('tolerance_cycle')],
+      w: [because('dominated_by', 'x'), because('dominated_by', 'y'), because('dominated_by', 'z')]
     },
     [
       candidate('x', [0, -1.8, -0.9]),
@@ -258,7 +262,7 @@ export const OBJECTIVE_COMPARISON_FIXTURES = [
   fixture(
     'a newer candidate format is reported, not guessed',
     { b: 'frontier', next: 'unreadable' },
-    { next: ['unsupported_version'] },
+    { next: [because('unsupported_version')] },
     [B, { ...A, id: 'next', version: 2 }]
   )
 ]

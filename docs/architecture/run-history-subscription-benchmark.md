@@ -179,3 +179,6 @@ What still needs a benchmark run before Run History moves (FAB-148):
 - CPU at 100 runs, at most 100% of cursor reads.
 - Retained heap at 1,000 runs, at most 150% of cursor reads, on the host, in the plugin worker and in the
   panel.
+
+The experiment stays only for that check. Delete its folder and workflow once Run History uses live
+subscriptions, or once that change has been dropped.

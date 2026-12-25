@@ -4,7 +4,9 @@ import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ProcessHost from '@quirky/process-host'
 import type * as VersionProbe from '../../agent-cli-version-probe'
+import { getDefaultUIState } from '../../../shared/constants'
 import type { GlobalSettings } from '../../../shared/global-settings-types'
+import { getDefaultOnboardingState } from '../../../shared/onboarding-defaults'
 import type { Repo } from '../../../shared/repo-types'
 import { ALL_TUI_AGENTS } from '../../../shared/tui-agent-display-names'
 import {
@@ -259,7 +261,9 @@ describe('Orca settings import', () => {
   }
 
   // SAFETY: the importer reads defaults through the same key to value view as the plan
-  const options = { defaultSettings: DEFAULTS as unknown as GlobalSettings }
+  const defaultSettings = DEFAULTS as unknown as GlobalSettings
+  const interfaceDefaults = { ui: getDefaultUIState(), onboarding: getDefaultOnboardingState() }
+  const options = { defaultSettings, interfaceDefaults }
 
   it('fills defaulted settings without the service when none is active', async () => {
     const updateSettings = vi.fn()

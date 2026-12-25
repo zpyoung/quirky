@@ -1,4 +1,4 @@
-import { canonicalJson } from './trajectory-canonical-json.js'
+import { canonicalJson } from './canonical-json.js'
 import { isTrajectoryUnknown } from './trajectory-event.js'
 
 const PHASED = ['tool', 'child']

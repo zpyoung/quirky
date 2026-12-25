@@ -35,6 +35,12 @@ export function describeScopes(
       label: name,
       group: groupOf(projectGroupId),
       kind: 'folder'
+    })),
+    ...catalog.detached.map((key): ApprovedProject => ({
+      key,
+      label: key,
+      group: null,
+      kind: key.startsWith('folder:') ? 'folder' : 'project'
     }))
   ].filter(({ key }) => permitted.has(key))
 }

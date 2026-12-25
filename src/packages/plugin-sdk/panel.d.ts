@@ -63,3 +63,18 @@ export declare function registerView(
   capture: () => unknown,
   restore: (value: unknown) => void | Promise<void>
 ): void
+
+/**
+ * Text for the reader's language, from one catalog per language. Catalogs are keyed by message ID or
+ * by the English text itself, which needs no `en` catalog. A missing message falls back to English,
+ * then to its key.
+ */
+export declare function panelMessages(
+  catalogs: Record<string, Record<string, string>>,
+  tag: string
+): {
+  /** The catalog in use, or `en`. Set it as the document's `lang`. */
+  language: string
+  /** Fills each `{name}` slot from `values`. */
+  t: (key: string, values?: Record<string, string | number>) => string
+}

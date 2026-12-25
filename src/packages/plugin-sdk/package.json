@@ -20,6 +20,7 @@
     "./attempt-history-fixtures": "./attempt-history-fixtures.js",
     "./budget-reservations": "./budget-reservations.js",
     "./budget-reservations-fixtures": "./budget-reservations-fixtures.js",
+    "./canonical-json": "./canonical-json.js",
     "./check-results": "./check-results.js",
     "./check-results-fixtures": "./check-results-fixtures.js",
     "./live-resources": "./live-resources.js",

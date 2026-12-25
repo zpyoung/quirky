@@ -16,6 +16,8 @@ export type PipelineLibraryEntry = {
   [key: string]: unknown
 }
 
+export const NEW_WORKSTREAM_PIPELINE_REASON = "A new workstream can't run a pipeline"
+
 export function oneOffPipelineBlock(entry: PipelineLibraryEntry, folder: boolean) {
   if (!entry.valid || !entry.definition) {
     return 'invalid'
