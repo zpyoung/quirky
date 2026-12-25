@@ -18,6 +18,12 @@ import {
   isAtomicNoReplaceUnsupportedError
 } from './codex-session-backfill-copy'
 import { resolveCodexSessionBackfillPaths } from './codex-session-backfill'
+import {
+  CODEX_ROLLOUT_LAYOUT,
+  codexInheritedRolloutDirs,
+  codexInheritedRolloutsToMove
+} from './codex-rollout-history-base'
+import { resolveSessionFilePath } from '../native-chat/session-file-resolver'
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../codex-accounts/host-codex-managed-home-ownership'
 
 const RETRYABLE_RESUME_ERROR =
@@ -60,7 +66,12 @@ export async function prepareLegacySharedCodexSessionResume(
   const key = `${normalizeRuntimePathForComparison(sourcePath)}\0${normalizeRuntimePathForComparison(targetPath)}`
   let task = materializations.get(key)
   if (!task) {
-    task = materializeLegacyRollout(sourcePath, targetPath, paths.auditLogPath)
+    task = materializeRolloutWithInherited(
+      sourcePath,
+      targetPath,
+      { from: legacyCodexHomePath, to: dirname(paths.systemSessionsRoot) },
+      paths.auditLogPath
+    )
     materializations.set(key, task)
     void task.then(
       () => {
@@ -103,9 +114,10 @@ export async function prepareCodexAccountRestartResume(args: {
     throw new Error(RETRYABLE_RESUME_ERROR)
   }
   const paths = resolveCodexSessionBackfillPaths(args.systemCodexHomePath)
-  await materializeLegacyRollout(
+  await materializeRolloutWithInherited(
     args.transcriptPath,
     join(args.targetHome, 'sessions', relativePath),
+    { from: args.sourceHome, to: args.targetHome },
     paths.auditLogPath
   )
   return args.targetHome
@@ -158,6 +170,31 @@ async function resolveSelectedAccountCodexHomeForResume(
     // definitive absence means "not bridged here" (STA-4607).
     throw new ManagedCodexHomeTemporarilyUnavailableError(undefined, { cause: error })
   }
+}
+
+/** Codex refuses to resume a fork in a home that lacks a rollout it inherits from, so those go first. */
+async function materializeRolloutWithInherited(
+  sourcePath: string,
+  targetPath: string,
+  homes: { from: string; to: string },
+  auditLogPath: string
+): Promise<void> {
+  const inherited = await codexInheritedRolloutsToMove(sourcePath, homes, {
+    findRollout: (threadId, home) =>
+      resolveSessionFilePath('codex', threadId, {
+        codexSessionsDirs: codexInheritedRolloutDirs(home),
+        strictErrors: true
+      }),
+    assertSameRollout: assertMatchingExistingTarget
+  })
+  for (const parentPath of inherited) {
+    const relativePath = relative(homes.from, parentPath)
+    if (!CODEX_ROLLOUT_LAYOUT.test(relativePath)) {
+      throw new Error('Unexpected Codex rollout layout.')
+    }
+    await materializeLegacyRollout(parentPath, join(homes.to, relativePath), auditLogPath)
+  }
+  await materializeLegacyRollout(sourcePath, targetPath, auditLogPath)
 }
 
 async function materializeLegacyRollout(

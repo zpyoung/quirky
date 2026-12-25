@@ -124,7 +124,8 @@ async function runWire(svc: AvatarGateServices, frame: CallFrame, plan: RpcPlan)
   ) {
     svc.deps.agent.noteTerminalWrite(TERMINAL.parse(call.params).terminal, svc.now())
   }
-  return frame.signal === undefined
+  // a bot's sent call finishes after Stop, so the worker it started is still recorded as its own
+  return frame.signal === undefined || frame.bot !== undefined
     ? rpc.call(frame.hostId, call.method, call.params)
     : rpc.call(frame.hostId, call.method, call.params, frame.signal)
 }

@@ -323,6 +323,114 @@ describe('useIpcEvents session and terminal tab close routing', () => {
     expect(session.respond).toHaveBeenCalledWith({ requestId: 'close-session-tab' })
   })
 
+  async function mountEditorCloseRequest(file: Record<string, unknown>) {
+    const closeFile = vi.fn()
+    const session = await mountSessionCloseRequest({
+      closeFile,
+      browserTabsByWorktree: {},
+      openFiles: [file],
+      unifiedTabsByWorktree: unpinnedTab('editor-tab-1', 'file-1', 'editor')
+    })
+    const close = (requestId: string, options: { force?: true } = {}) =>
+      session.requestClose({ requestId, tabId: 'editor-tab-1', worktreeId: 'wt-1', ...options })
+    return { close, closeFile, respond: session.respond }
+  }
+
+  it('closes a saved editor for a phone or the CLI', async () => {
+    const editor = await mountEditorCloseRequest({ id: 'file-1', worktreeId: 'wt-1' })
+
+    editor.close('close-saved')
+
+    expect(editor.closeFile).toHaveBeenCalledWith('file-1')
+    expect(editor.respond).toHaveBeenCalledWith({ requestId: 'close-saved' })
+  })
+
+  it.each([
+    ['recorded as unsaved', true],
+    ['not yet flushed from the editor', false]
+  ])('refuses to discard edits %s unless the close is forced', async (_edits, isDirty) => {
+    const file = { id: 'file-1', worktreeId: 'wt-1', isDirty }
+    const editor = await mountEditorCloseRequest(file)
+    const { registerPendingEditorFlush } = await import('@/components/editor/editor-pending-flush')
+    registerPendingEditorFlush('file-1', () => {
+      file.isDirty = true
+    })
+
+    editor.close('close-unsaved')
+
+    expect(editor.closeFile).not.toHaveBeenCalled()
+    expect(editor.respond).toHaveBeenCalledWith({
+      requestId: 'close-unsaved',
+      error: 'editor_tab_has_unsaved_draft'
+    })
+
+    editor.close('close-forced', { force: true })
+
+    expect(editor.closeFile).toHaveBeenCalledWith('file-1')
+    expect(editor.respond).toHaveBeenCalledWith({ requestId: 'close-forced' })
+  })
+
+  function unsavedSplitState() {
+    const views = ['left-view', 'right-view'].map((id) => ({
+      id,
+      entityId: 'file-1',
+      contentType: 'editor'
+    }))
+    const unifiedTabsByWorktree = { 'wt-1': views }
+    const closeFile = vi.fn()
+    const closeUnifiedTab = vi.fn((tabId: string) => {
+      unifiedTabsByWorktree['wt-1'] = unifiedTabsByWorktree['wt-1'].filter(({ id }) => id !== tabId)
+      return { id: tabId }
+    })
+    return {
+      closeFile,
+      closeUnifiedTab,
+      browserTabsByWorktree: {},
+      openFiles: [{ id: 'file-1', worktreeId: 'wt-1', isDirty: true }],
+      unifiedTabsByWorktree
+    }
+  }
+
+  it('closes one split of an unsaved file but refuses the file and its last view', async () => {
+    const state = unsavedSplitState()
+    const session = await mountSessionCloseRequest(state)
+    const close = (tabId: string) =>
+      session.requestClose({ requestId: `close-${tabId}`, tabId, worktreeId: 'wt-1' })
+    const refusal = (tabId: string) => ({
+      requestId: `close-${tabId}`,
+      error: 'editor_tab_has_unsaved_draft'
+    })
+
+    close('file-1')
+    expect(session.respond).toHaveBeenLastCalledWith(refusal('file-1'))
+    expect(state.closeUnifiedTab).not.toHaveBeenCalled()
+
+    close('left-view')
+    expect(session.respond).toHaveBeenLastCalledWith({ requestId: 'close-left-view' })
+    expect(state.closeUnifiedTab).toHaveBeenCalledWith('left-view')
+
+    close('right-view')
+    expect(session.respond).toHaveBeenLastCalledWith(refusal('right-view'))
+    expect(state.closeUnifiedTab).toHaveBeenCalledTimes(1)
+    expect(state.closeFile).not.toHaveBeenCalled()
+  })
+
+  it('prompts on the one-way channel only for the last view of an unsaved file', async () => {
+    const state = unsavedSplitState()
+    const tabs = await mountSessionTabClose(state)
+    vi.mocked(window.dispatchEvent).mockClear()
+
+    tabs.close({ tabId: 'left-view', worktreeId: 'wt-1' })
+    expect(state.closeUnifiedTab).toHaveBeenCalledWith('left-view')
+    expect(window.dispatchEvent).not.toHaveBeenCalled()
+
+    tabs.close({ tabId: 'right-view', worktreeId: 'wt-1' })
+    expect(window.dispatchEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ detail: { fileId: 'file-1' } })
+    )
+    expect(state.closeFile).not.toHaveBeenCalled()
+  })
+
   it('acknowledges an initiating command without re-prompting or removing its tab early', async () => {
     const closeUnifiedTab = vi.fn()
     const session = await mountSessionCloseRequest({

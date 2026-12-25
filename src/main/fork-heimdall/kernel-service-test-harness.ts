@@ -210,7 +210,7 @@ export async function harness(
   }
 }
 
-export function runningDispatch(watcherId: string): LedgerEntry[] {
+export function runningDispatch(watcherId: string, dispatchId = 'dispatch-1'): LedgerEntry[] {
   const attempted: LedgerEntry = {
     eventId: 'attempt-event',
     watcherId,
@@ -232,7 +232,7 @@ export function runningDispatch(watcherId: string): LedgerEntry[] {
       eventId: 'running-event',
       atMs: 11,
       state: 'running',
-      dispatchId: 'dispatch-1'
+      dispatchId
     }
   ]
 }

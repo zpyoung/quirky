@@ -2,7 +2,6 @@ import { useId, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
 import {
   LoopEditPatchSchema,
@@ -10,7 +9,6 @@ import {
   type LoopEditPatch,
   type LoopSnapshot
 } from '../../../shared/fork-loops/loop-types'
-import { errorMessage } from '../../../shared/error-message'
 import {
   LoopSetupAdvancedFields,
   type FieldError,
@@ -19,7 +17,6 @@ import {
 import { CheckboxField, SelectField, TextField } from './LoopLabeledFields'
 import { handoffDraft, handoffFromDraft } from './LoopHandoffFields'
 import { LoopRefereeField, refereeFromChoice, type LoopRefereeChoice } from './LoopRefereeField'
-import { loopHostEnvironmentId, requireHandoffHost, requireRefereeHost } from './loop-host-support'
 import {
   IntervalFields,
   MaxIterationsField,
@@ -151,25 +148,52 @@ function canonicalJson(value: unknown): string {
   )
 }
 
-/** An absent `protectedPaths` and an empty list mean the same thing, so neither counts as a change. */
-function withComparableProtectedPaths(config: LoopConfig): LoopConfig {
-  return { ...config, protectedPaths: config.protectedPaths ?? [] }
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** Lays only what the user changed over the host's current value, so nothing changed elsewhere reverts. */
+function mergeUserChanges(before: unknown, next: unknown, live: unknown): unknown {
+  if (Array.isArray(before) && Array.isArray(next) && Array.isArray(live)) {
+    const kept = live.filter((item) => next.includes(item) || !before.includes(item))
+    return [...new Set([...kept, ...next.filter((item) => !before.includes(item))])]
+  }
+  if (!isRecord(before) || !isRecord(next) || !isRecord(live)) {
+    return next
+  }
+  const merged = { ...live }
+  for (const key of new Set([...Object.keys(before), ...Object.keys(next)])) {
+    if (canonicalJson(before[key]) === canonicalJson(next[key])) {
+      continue
+    }
+    if (next[key] === undefined) {
+      delete merged[key]
+    } else {
+      merged[key] = mergeUserChanges(before[key], next[key], live[key])
+    }
+  }
+  return merged
 }
 
 type EditOutcome = { patch: LoopEditPatch } | { errors: ReadonlySet<FieldError> }
 
-/** Builds a `LoopEditPatch` holding only what differs from the loop, or reports the invalid fields. */
-function buildEditPatch(draft: EditDraft, loop: LoopSnapshot): EditOutcome {
-  const next = configFromDraft(draft, loop.config)
-  const before = withComparableProtectedPaths(loop.config)
+/** Builds a `LoopEditPatch` holding only what the user changed, or reports the invalid fields. */
+function buildEditPatch(draft: EditDraft, baseline: LoopSnapshot, live: LoopConfig): EditOutcome {
+  const next = configFromDraft(draft, baseline.config)
+  // read back through the draft, so settings the form cannot show never count as changed
+  const before = configFromDraft(draftFromLoop(baseline), baseline.config)
   const patch: LoopEditPatch = {}
   const name = draft.name.trim()
-  if (name !== loop.name) {
+  if (name !== baseline.name) {
     patch.name = name
   }
   for (const key of CONFIG_KEYS) {
     if (canonicalJson(next[key]) !== canonicalJson(before[key])) {
-      Object.assign(patch, { [key]: next[key] ?? null })
+      const value =
+        key === 'caps' || key === 'done' || key === 'protectedPaths'
+          ? mergeUserChanges(before[key], next[key], live[key])
+          : (next[key] ?? null)
+      Object.assign(patch, { [key]: value })
     }
   }
   const errors = new Set<FieldError>()
@@ -202,53 +226,25 @@ export function LoopEditForm({
   onCancel: () => void
 }): React.JSX.Element {
   const idPrefix = useId()
-  const [draft, setDraft] = useState<EditDraft>(() => draftFromLoop(loop))
-  const [checking, setChecking] = useState(false)
-  const [refusal, setRefusal] = useState<string | null>(null)
-  const openRef = useMountedRef()
+  // the draft is compared with what it was filled from, not with a loop that changed since
+  const [baseline] = useState(loop)
+  const [draft, setDraft] = useState<EditDraft>(() => draftFromLoop(baseline))
   const isFolderWorkspace = useIsFolderWorkspace(loop.worktreeId)
   const update = (patch: Partial<EditDraft>): void => setDraft((d) => ({ ...d, ...patch }))
-  const outcome = buildEditPatch(draft, loop)
+  const outcome = buildEditPatch(draft, baseline, loop.config)
   const errors = 'errors' in outcome ? outcome.errors : new Set<FieldError>()
   const unchanged = 'patch' in outcome && Object.keys(outcome.patch).length === 0
   const showCost = loop.costUsd !== undefined || loop.config.caps.maxCostUsd !== undefined
-  const isQueue = loop.config.promptSource.kind === 'queue'
+  const isQueue = baseline.config.promptSource.kind === 'queue'
   const section = { draft, errors, update }
-
-  const save = async (patch: LoopEditPatch): Promise<void> => {
-    setRefusal(null)
-    try {
-      const environmentId =
-        patch.handoff === undefined && patch.referee === undefined
-          ? null
-          : loopHostEnvironmentId(loop.worktreeId)
-      if (environmentId) {
-        setChecking(true)
-        if (patch.handoff !== undefined) {
-          await requireHandoffHost(environmentId)
-        }
-        if (patch.referee !== undefined) {
-          await requireRefereeHost(environmentId)
-        }
-      }
-      // cancelled while the host was asked
-      if (openRef.current) {
-        onSave(patch)
-      }
-    } catch (error) {
-      setRefusal(errorMessage(error))
-    } finally {
-      setChecking(false)
-    }
-  }
 
   return (
     <form
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault()
-        if ('patch' in outcome && !unchanged && !checking) {
-          void save(outcome.patch)
+        if ('patch' in outcome && !unchanged) {
+          onSave(outcome.patch)
         }
       }}
     >
@@ -314,13 +310,8 @@ export function LoopEditForm({
           ) : null}
         </CollapsibleContent>
       </Collapsible>
-      {refusal ? (
-        <p role="alert" className="text-xs text-destructive">
-          {refusal}
-        </p>
-      ) : null}
       <div className="flex gap-2">
-        <Button type="submit" size="sm" disabled={busy || checking || unchanged || errors.size > 0}>
+        <Button type="submit" size="sm" disabled={busy || unchanged || errors.size > 0}>
           {translate('fork.loops.rail.edit.save', 'Save')}
         </Button>
         <Button type="button" variant="ghost" size="sm" onClick={onCancel}>

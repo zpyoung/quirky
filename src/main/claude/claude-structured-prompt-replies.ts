@@ -112,7 +112,13 @@ function approvalResponse(prompt: ClaudePendingPrompt, optionId: string): Permis
       ...(decision === 'allowForSession' &&
       prompt.subject?.kind !== 'plan' &&
       prompt.suggestions.length > 0
-        ? { updatedPermissions: prompt.suggestions }
+        ? {
+            // Claude suggests saving command rules to the project's settings file.
+            updatedPermissions: prompt.suggestions.map((suggestion) => ({
+              ...suggestion,
+              destination: 'session'
+            }))
+          }
         : {}),
       toolUseID: prompt.toolUseId
     }

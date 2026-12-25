@@ -5,6 +5,7 @@ import type {
 } from '../../../shared/runtime-types'
 import { useAppStore } from '../store'
 import { hasRuntimeRpcErrorCode } from '../../../shared/runtime-rpc-error-code'
+import { EDITOR_TAB_UNSAVED_DRAFT_ERROR } from '../../../shared/session-tab-close'
 import { RuntimeRpcCallError, unwrapRuntimeRpcResult } from './runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from './runtime-worktree-selector'
 import {
@@ -347,7 +348,8 @@ async function callWebRuntimeSessionTabMethod(
         }
       }
     }
-    if (isLifecycleClose) {
+    // Why: a host that kept its unsaved editor publishes nothing new, so re-read to show the tab again.
+    if (isLifecycleClose || hasRuntimeRpcErrorCode(error, EDITOR_TAB_UNSAVED_DRAFT_ERROR)) {
       const { acceptReplayedWebSessionTabsSnapshot } =
         await import('./web-session-tabs-sync/tracking-lifecycle')
       acceptReplayedWebSessionTabsSnapshot(environmentId, args.worktreeId)

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AdaptiveLoopConfig } from '../../../shared/fork-loops/adaptive-objective'
 import {
@@ -15,7 +15,7 @@ type MockRepo = { id: string; kind?: 'git' | 'folder'; executionHostId?: string 
 
 const mocks = vi.hoisted(() => {
   const repos: MockRepo[] = []
-  return { state: { repos }, supportsCapability: vi.fn() }
+  return { state: { repos } }
 })
 
 vi.mock('@/store', () => ({
@@ -23,9 +23,6 @@ vi.mock('@/store', () => ({
     (selector: (state: typeof mocks.state) => unknown) => selector(mocks.state),
     { getState: () => mocks.state }
   )
-}))
-vi.mock('@/runtime/runtime-rpc-client', () => ({
-  runtimeEnvironmentSupportsCapability: mocks.supportsCapability
 }))
 
 // Radix Select mounts its content in a portal only once opened; the native swap keeps every
@@ -235,58 +232,18 @@ describe('LoopEditForm', () => {
     expect(savedPatch(onSave)).toEqual({ handoff: null })
   })
 
-  it('says a paired host is too old for the handoff policy instead of sending it', async () => {
-    mocks.state.repos = [{ id: 'wt-1', executionHostId: 'runtime:env-1' }]
-    mocks.supportsCapability.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
-    const onSave = renderForm(makeLoop())
-    openAdvanced()
-    fireEvent.change(selectWithOption('evidence-only'), { target: { value: 'clean' } })
-    save()
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('This host is too old')
-    expect(mocks.supportsCapability).toHaveBeenCalledWith('env-1', 'loops.handoff.v1')
-    expect(onSave).not.toHaveBeenCalled()
-
-    save()
-    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-  })
-
-  it('saves nothing once it is closed, even when the host answers afterwards', async () => {
-    mocks.state.repos = [{ id: 'wt-1', executionHostId: 'runtime:env-1' }]
-    const host = Promise.withResolvers<boolean>()
-    mocks.supportsCapability.mockReturnValueOnce(host.promise)
-    const onSave = renderForm(makeLoop())
-    openAdvanced()
-    fireEvent.change(selectWithOption('evidence-only'), { target: { value: 'clean' } })
-    save()
-    cleanup()
-    host.resolve(true)
-    await host.promise
-    await new Promise((resolve) => setTimeout(resolve))
-    expect(onSave).not.toHaveBeenCalled()
-  })
-
-  it('offers progress advice only to a loop with an objective, and only on a host that has it', async () => {
+  it('offers progress advice only to a loop with an objective', () => {
     renderForm(makeLoop())
     openAdvanced()
     expect(screen.queryByText('When the approach stops paying off')).not.toBeInTheDocument()
     cleanup()
 
-    mocks.state.repos = [{ id: 'wt-1', executionHostId: 'runtime:env-1' }]
-    mocks.supportsCapability.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
     const onSave = renderForm(
       makeLoop({ adaptive: OBJECTIVE, referee: { version: 1, mode: 'advise', cooldown: 4 } })
     )
     openAdvanced()
     fireEvent.change(selectWithOption('advise'), { target: { value: 'act' } })
     save()
-    expect(await screen.findByRole('alert')).toHaveTextContent('too old to give progress advice')
-    expect(mocks.supportsCapability).toHaveBeenLastCalledWith('env-1', 'loops.referee.v1')
-    expect(onSave).not.toHaveBeenCalled()
-
-    save()
-    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
     expect(savedPatch(onSave)).toEqual({ referee: { version: 1, mode: 'act', cooldown: 4 } })
   })
 
@@ -438,6 +395,51 @@ describe('LoopEditForm', () => {
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: ' ' } })
     expect(screen.getByText('Enter a name.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  })
+
+  it('does not restore a cap lowered elsewhere while the form was open', () => {
+    const onSave = vi.fn()
+    const form = (loop: LoopSnapshot): React.JSX.Element => (
+      <LoopEditForm loop={loop} busy={false} onSave={onSave} onCancel={vi.fn()} />
+    )
+    const { rerender } = render(
+      form(makeLoop({ caps: { maxIterations: 50, maxActiveMinutes: 90 } }))
+    )
+    rerender(form(makeLoop({ caps: { maxIterations: 5, maxActiveMinutes: 90 } })))
+
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    openAdvanced()
+    fireEvent.change(screen.getByLabelText('Maximum active minutes'), { target: { value: '' } })
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Renamed' } })
+    save()
+
+    expect(savedPatch(onSave)).toEqual({ name: 'Renamed', caps: { maxIterations: 5 } })
+  })
+
+  it('keeps a protected path added elsewhere while the form was open', () => {
+    const onSave = vi.fn()
+    const form = (loop: LoopSnapshot): React.JSX.Element => (
+      <LoopEditForm loop={loop} busy={false} onSave={onSave} onCancel={vi.fn()} />
+    )
+    const { rerender } = render(form(makeLoop({ protectedPaths: ['tests/**', 'docs/**'] })))
+    rerender(form(makeLoop({ protectedPaths: ['tests/**', 'docs/**', 'ci/**'] })))
+    openAdvanced()
+    fireEvent.change(screen.getByLabelText('Protected paths'), {
+      target: { value: 'tests/**\nsrc/**' }
+    })
+    save()
+
+    expect(savedPatch(onSave)).toEqual({ protectedPaths: ['tests/**', 'ci/**', 'src/**'] })
+  })
+
+  it('keeps a cap this version does not know when another cap changes', () => {
+    const onSave = renderForm(
+      makeLoop({ caps: Object.assign({ maxIterations: 10 }, { maxTokens: 9000 }) })
+    )
+    fireEvent.change(screen.getByLabelText('Maximum iterations'), { target: { value: '8' } })
+    save()
+
+    expect(onSave).toHaveBeenCalledWith({ caps: { maxIterations: 8, maxTokens: 9000 } })
   })
 
   it('edits a queue loop without a prompt box and keeps the queue untouched', () => {

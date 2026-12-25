@@ -188,6 +188,12 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
         COPY.commandUnavailable,
         values
       ),
+    commandRunsAlone: (values) =>
+      translate(
+        'components.native-chat.failureWords.commandRunsAlone',
+        COPY.commandRunsAlone,
+        values
+      ),
     queueFull: () => translate('components.native-chat.failureWords.queueFull', COPY.queueFull),
     writeFailed: () =>
       translate('components.native-chat.failureWords.writeFailed', COPY.writeFailed),

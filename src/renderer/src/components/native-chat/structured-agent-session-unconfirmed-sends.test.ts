@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session-journal-types'
+import { formatScreenContextEnvelope } from '../../../../shared/avatar/avatar-envelopes'
 
 const mocks = vi.hoisted(() => ({
   call: vi.fn(),
@@ -219,6 +220,22 @@ describe('structured agent session unconfirmed sends', () => {
         clientMessageId: (sent as { envelope: { clientOperationId: string } }).envelope
           .clientOperationId
       })
+    })
+
+    it('clears the handed-back words of an avatar message once the host accepts it', async () => {
+      const context = formatScreenContextEnvelope({
+        windowId: 'window-1',
+        label: 'Folder workspace',
+        view: 'terminal',
+        worktreeId: 'folder-1',
+        hostId: 'remote-host',
+        tab: null,
+        file: null
+      })
+      await sendAndLose(`${context}\nhello`)
+      mocks.draft = { text: 'hello', images: [] }
+      settleUnconfirmedSend(SESSION, 'accepted')
+      expect(mocks.clearDraft).toHaveBeenCalledTimes(1)
     })
 
     it('is not recorded when the host turned it away', async () => {

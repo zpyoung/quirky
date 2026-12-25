@@ -6,6 +6,7 @@ import {
   type AgentSessionRewindResult
 } from '../../../src/shared/agent-session-rewind'
 import { readAgentJournalTurn } from '../../../src/shared/agent-session-turn-record'
+import { parseScreenContextEnvelope } from '../../../src/shared/avatar/avatar-envelopes'
 import { appendReturnedDraftText } from '../../../src/shared/returned-draft-text'
 import type { StructuredAgentSessionState } from '../../../src/shared/structured-agent-session-reducer'
 import { editMobileNativeChatDraft } from './mobile-native-chat-draft-store'
@@ -55,7 +56,7 @@ function rewindDraft(item: AgentJournalRenderItem): string | null {
       files.push({ path: block.path })
     }
   }
-  return nativeChatTextWithFileReferences(text.join('\n\n'), files)
+  return nativeChatTextWithFileReferences(parseScreenContextEnvelope(text.join('\n\n')).rest, files)
 }
 
 export function useMobileChatRewind(input: {

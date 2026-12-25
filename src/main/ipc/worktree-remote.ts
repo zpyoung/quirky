@@ -856,12 +856,18 @@ export async function configureCreatedWorktreePushTarget(
   target: GitPushTarget,
   gitOptions: { admissionTier?: GitAdmissionTier } = {}
 ): Promise<GitPushTarget> {
-  return configureCreatedWorktreePushTargetWithExec(
-    (args, cwd) => gitExecFileAsync(args, { cwd, ...gitOptions }),
-    worktreePath,
-    branchName,
-    target
-  )
+  try {
+    return await configureCreatedWorktreePushTargetWithExec(
+      (args, cwd) => gitExecFileAsync(args, { cwd, ...gitOptions }),
+      worktreePath,
+      branchName,
+      target
+    )
+  } catch (error) {
+    // Why: Git rejects refs outside the remote's fetch refspec (single-branch clones), and the worktree already exists.
+    console.warn(`[worktrees] Failed to set the upstream of ${branchName}`, error)
+    return target
+  }
 }
 
 export function notifyWorktreesChanged(mainWindow: BrowserWindow, repoId: string): void {
