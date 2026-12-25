@@ -55,7 +55,18 @@ const open = (options = {}, outcome = ok()) => [
 ]
 const resume = (generation, at, outcome = ok()) => [{ type: 'resume', generation, at }, outcome]
 const attach = (id, options = {}, outcome = now('reserved'), rest = {}) => {
-  const { attempt = 1, at = 1, generation = 1, cost, kind, ...described } = { ...options, ...rest }
+  const {
+    attempt = 1,
+    at = 1,
+    generation = 1,
+    cost,
+    kind,
+    asks,
+    ...described
+  } = {
+    ...options,
+    ...rest
+  }
   const opId = `${id}:${attempt}`
   return [
     {
@@ -65,7 +76,7 @@ const attach = (id, options = {}, outcome = now('reserved'), rest = {}) => {
       attempt,
       opId,
       ...(described.relation?.sharesBudget
-        ? { reservation: reservation(opId, { cost, kind }) }
+        ? { reservation: { ...reservation(opId, { cost, kind }), ...asks } }
         : {}),
       at
     },
@@ -78,8 +89,8 @@ const on = (type, childId, at, fields, outcome, attempt = 1) => [
 ]
 const dispatch = (id, outcome = now('dispatched'), { attempt = 1, at = 2, generation = 1 } = {}) =>
   on('dispatch', id, at, { generation }, outcome, attempt)
-const bind = (id, sessionId, outcome = ok(), attempt = 1) =>
-  on('bind', id, 3, { sessionId }, outcome, attempt)
+const bind = (id, sessionId, outcome = ok(), extra = {}) =>
+  on('bind', id, 3, { sessionId, ...extra }, outcome)
 const observe = (id, at, state, outcome = now(state), extra = {}) =>
   on('observe', id, at, { state, ...extra }, outcome)
 const end = (id, at, outcome, extra = {}, expected = now('done'), attempt = 1) =>
@@ -104,8 +115,8 @@ const cancel = (options = {}, outcome = ok()) => [
 const close = (outcome = ok(), generation = 1) => [{ type: 'close', generation }, outcome]
 const start = (id, options) => [attach(id, options), dispatch(id), observe(id, 5, 'working')]
 const blocker = (childId, reason, attempt = 1) => ({ childId, attempt, reason })
-const allowance = (limits, deadlineAt = null) => ({
-  allowance: { id: 'loop', parentId: null, state: 'open', limits, deadlineAt }
+const allowance = (limits, deadlineAt = null, extra = {}) => ({
+  allowance: { id: 'loop', parentId: null, state: 'open', limits, deadlineAt, ...extra }
 })
 
 function fixture(name, steps, view) {
@@ -434,13 +445,15 @@ export const CHILD_TASK_FIXTURES = [
     }
   ),
   fixture(
-    'a launch reported as never sent comes back when its session appears',
+    'a launch reported as never sent takes its hold and slot back when its session appears',
     [
-      open(allowance({ concurrency: 1 })),
-      attach('w', writer('folder:notes', { relation: SHARED })),
+      open(allowance({ costMicros: 100, concurrency: 1 })),
+      attach('w', writer('folder:notes', { relation: SHARED, cost: 40 })),
       dispatch('w'),
       end('w', 3, 'failed', { proof: 'not-sent' }),
-      attach('w', writer('folder:notes', { relation: SHARED }), now('reserved'), { attempt: 2 }),
+      attach('w', writer('folder:notes', { relation: SHARED, cost: 40 }), now('reserved'), {
+        attempt: 2
+      }),
       bind('w', 'session-1')
     ],
     {
@@ -448,7 +461,62 @@ export const CHILD_TASK_FIXTURES = [
       heldWorkspaces: [
         { workspaceId: 'folder:notes', childId: 'w', attempt: 1 },
         { workspaceId: 'folder:notes', childId: 'w', attempt: 2 }
-      ]
+      ],
+      budget: {
+        allowanceId: 'loop',
+        deadlineAt: null,
+        spentMicros: null,
+        heldMicros: 80,
+        limitMicros: 100,
+        remainingMicros: 20,
+        remainingIsUpperBound: true,
+        concurrency: { used: 2, limit: 1 }
+      }
     }
+  ),
+  fixture(
+    'a session with an unknown earlier cost is charged only for its rise and never settles',
+    [
+      open(allowance({ costMicros: 100 })),
+      ...start('w', { relation: SHARED, cost: 40 }),
+      bind('w', 'session-1', ok(), { baselineMicros: null }),
+      usage('w', 6, 5000, 0, false),
+      usage('w', 7, 5007, 7),
+      usage('w', 5, 4000, 0, false),
+      exited('w', 8, 'succeeded'),
+      attach(
+        'x',
+        { relation: SHARED, cost: 61 },
+        no('limit-reached', { allowanceId: 'loop', dimension: 'costMicros' })
+      )
+    ],
+    {
+      budget: {
+        allowanceId: 'loop',
+        deadlineAt: null,
+        spentMicros: 7,
+        heldMicros: 33,
+        limitMicros: 100,
+        remainingMicros: 60,
+        remainingIsUpperBound: true,
+        concurrency: { used: 0, limit: null }
+      }
+    }
+  ),
+  fixture(
+    'a budget asking for more than children can keep is refused, not ignored',
+    [
+      open(allowance({ activeMs: 5 }), no('invalid-allowance')),
+      open(allowance({ costMicros: 5 }, null, { strict: ['costMicros'] }), no('invalid-allowance')),
+      open(allowance({ costMicros: 5 }, null, { parentId: 'run-0' }), no('invalid-allowance')),
+      open(allowance({ costMicros: 5 })),
+      attach('w', { relation: SHARED, asks: { uses: { resets: 1 } } }, no('invalid-operation')),
+      attach(
+        'w',
+        { relation: SHARED, asks: { pool: 'final', round: 'v:1' } },
+        no('invalid-operation')
+      )
+    ],
+    { children: [] }
   )
 ]

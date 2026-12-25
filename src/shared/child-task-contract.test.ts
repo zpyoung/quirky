@@ -86,13 +86,13 @@ const running = replay([
     },
     at: 1
   },
-  { type: 'dispatch', generation: 1, ...child, at: 2 },
-  { type: 'bind', ...child, sessionId: 'session-1', at: 3 }
+  { type: 'dispatch', generation: 1, ...child, at: 2 }
 ])
 
 it('ends the same whatever order evidence arrives in, how often, and across a restart', () => {
   const reading = { type: 'usage', ...child, quality: 'reported', at } as const
   const evidence: ChildTaskEvent[] = [
+    { type: 'bind', ...child, sessionId: 'session-1', baselineMicros: 10, at },
     { type: 'observe', ...child, state: 'waiting', at },
     { ...reading, cumulativeMicros: 20, final: false },
     { ...reading, cumulativeMicros: 45, final: true },
@@ -106,10 +106,24 @@ it('ends the same whatever order evidence arrives in, how often, and across a re
     expect(view?.completion).toMatchObject({ status: 'complete', result: 'succeeded' })
     expect(view?.heldWorkspaces).toEqual([])
     expect(view?.budget).toMatchObject({
-      spentMicros: 45,
+      spentMicros: 35,
       heldMicros: 0,
-      remainingMicros: 55,
+      remainingMicros: 65,
+      remainingIsUpperBound: false,
       concurrency: { used: 0, limit: 2 }
     })
   }
+})
+
+it.each([
+  ['a later tree', { ...running, version: 2 }],
+  ['a later budget', { ...running, budget: { ...running.budget, version: 2 } }],
+  ['a tree without the shared budget', { ...running, budget: undefined }]
+])('refuses %s instead of guessing what it means', (_name, saved) => {
+  // SAFETY: a store can hand over any shape, and these are the ones this version must not read.
+  const unknown = saved as ChildTaskTree
+  const { tree, outcome } = foldChildTasks(unknown, { type: 'resume', generation: 2, at })
+  expect(outcome).toEqual({ ok: false, reason: 'unsupported-version' })
+  expect(tree).toBe(unknown)
+  expect(describeChildTasks(unknown)).toBeNull()
 })

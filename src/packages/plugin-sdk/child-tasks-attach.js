@@ -1,19 +1,8 @@
-import {
-  admissionProblem,
-  isAmount,
-  isText,
-  readReservation,
-  reserved
-} from './child-tasks-budget.js'
+import { foldBudget } from './budget-reservations.js'
+import { isAmount, isText } from './budget-reservations-requests.js'
 import { accept, refuse, sameJson, withAttempt } from './child-tasks-changes.js'
-import {
-  budgetRecords,
-  childOf,
-  heldWorkspaces,
-  isDetached,
-  latest,
-  lineageOf
-} from './child-tasks-tree.js'
+import { readChildReservation, reservationOf } from './child-tasks-spending.js'
+import { childOf, heldWorkspaces, isDetached, latest, lineageOf } from './child-tasks-tree.js'
 
 export const CHILD_TASKS_LIMITS = { children: 128, attempts: 16, depth: 8 }
 
@@ -83,10 +72,9 @@ function acceptsWork(tree, ancestors) {
   )
 }
 
-function budgetProblem(tree, request, at, order) {
-  return tree.allowance
-    ? admissionProblem(tree.allowance, budgetRecords(tree), request, at, order)
-    : { reason: 'allowance-unknown', allowanceId: request.allowanceId }
+/** The attempt's own state replaces the operation's in the answer. */
+function refuseSpend(tree, { ok: _ok, opState: _opState, reason, ...where }, extra) {
+  return refuse(tree, reason, { ...where, ...extra })
 }
 
 export function attach(tree, { generation, child: raw, attempt, opId, reservation = null, at }) {
@@ -102,7 +90,7 @@ export function attach(tree, { generation, child: raw, attempt, opId, reservatio
   if (misplaced) {
     return refuse(tree, misplaced)
   }
-  const request = reservation && readReservation(reservation)
+  const request = reservation && readChildReservation(reservation)
   if (reservation && !request) {
     return refuse(tree, 'invalid-operation')
   }
@@ -117,7 +105,7 @@ export function attach(tree, { generation, child: raw, attempt, opId, reservatio
     }
     const prior = attempts.find((each) => each.attempt === attempt)
     if (prior) {
-      return prior.opId === opId && sameJson(prior.budget?.request ?? null, request)
+      return prior.opId === opId && sameJson(reservationOf(tree.budget, opId), request)
         ? accept(tree, { replayed: true, attemptState: prior.state })
         : refuse(tree, 'operation-mismatch')
     }
@@ -147,10 +135,10 @@ export function attach(tree, { generation, child: raw, attempt, opId, reservatio
   ) {
     return refuse(tree, 'workspace-busy')
   }
-  const order = tree.lastOrder + 1
-  const problem = request && budgetProblem(tree, request, at, order)
-  if (problem) {
-    return refuse(tree, problem.reason, problem)
+  const reserved =
+    request && foldBudget(tree.budget, { type: 'reserve', operation: request, now: at })
+  if (reserved?.outcome.ok === false) {
+    return refuseSpend(tree, reserved.outcome)
   }
   const added = {
     attempt,
@@ -165,14 +153,13 @@ export function attach(tree, { generation, child: raw, attempt, opId, reservatio
     delegated: [],
     observedAt: null,
     endedAt: null,
-    cancelRequestedAt: null,
-    budget: request ? reserved(request, order) : null
+    cancelRequestedAt: null
   }
   const attempts = [...(existing?.attempts ?? []), added]
   return accept(
     {
       ...tree,
-      lastOrder: order,
+      budget: reserved?.state ?? tree.budget,
       children: { ...tree.children, [child.id]: { ...child, attempts } }
     },
     { attemptState: 'reserved' }
@@ -189,19 +176,14 @@ export function dispatch(tree, { generation, at }, child, attempt) {
   if (!acceptsWork(tree, lineageOf(tree, child.parentId))) {
     return refuse(tree, 'parent-not-running', { attemptState: attempt.state })
   }
-  const { budget } = attempt
-  const problem = budget && budgetProblem(tree, budget.request, at, budget.order)
-  if (problem) {
-    return refuse(tree, problem.reason, { ...problem, attemptState: attempt.state })
+  const sent =
+    child.relation.sharesBudget &&
+    foldBudget(tree.budget, { type: 'dispatch', opId: attempt.opId, now: at })
+  if (sent && !sent.outcome.ok) {
+    return refuseSpend(tree, sent.outcome, { attemptState: attempt.state })
   }
-  const order = tree.lastOrder + 1
-  const sent = {
-    ...attempt,
-    state: 'dispatched',
-    budget: budget && { ...budget, state: 'dispatched', order }
-  }
-  return accept(
-    { ...withAttempt(tree, child, sent), lastOrder: order },
-    { attemptState: sent.state }
-  )
+  const next = { ...attempt, state: 'dispatched' }
+  return accept(withAttempt(tree, child, next, sent ? sent.state : tree.budget), {
+    attemptState: next.state
+  })
 }

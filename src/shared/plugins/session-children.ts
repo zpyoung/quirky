@@ -14,7 +14,7 @@ const relation = z.strictObject({
 })
 const allowance = z.strictObject({
   id: workflowKey,
-  parentId: workflowKey.nullable(),
+  parentId: z.null(),
   state: z.literal('open'),
   limits: z.strictObject({ costMicros: amount.optional(), concurrency: amount.optional() }),
   deadlineAt: amount.nullable().optional()

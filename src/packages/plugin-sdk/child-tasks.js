@@ -1,10 +1,16 @@
+import { BUDGET_VERSION, emptyBudget, foldBudget } from './budget-reservations.js'
+import { isAmount, isText } from './budget-reservations-requests.js'
 import { attach, CHILD_TASKS_LIMITS, dispatch } from './child-tasks-attach.js'
-import { isAmount, isText, readAllowance, summarizeRecords } from './child-tasks-budget.js'
 import { accept, refuse, sameJson } from './child-tasks-changes.js'
 import { bind, end, lostSight, observe, stopRequested, usage } from './child-tasks-evidence.js'
 import {
+  budgetStateOf,
+  describeBudget,
+  holdFor,
+  readChildAllowance
+} from './child-tasks-spending.js'
+import {
   bottomUp,
-  budgetRecords,
   childOf,
   childrenOf,
   completionOf,
@@ -33,25 +39,28 @@ function open(tree, event) {
   ) {
     return refuse(tree, 'invalid-event')
   }
-  const limits = allowance ? readAllowance(allowance) : null
+  const limits = allowance ? readChildAllowance(allowance) : null
   if (allowance && !limits) {
     return refuse(tree, 'invalid-allowance')
   }
-  const opening = { rootId, projectKey, hostId, policy, sessionId, allowance: limits }
+  const allowanceId = limits?.id ?? null
+  const opening = { rootId, projectKey, hostId, policy, sessionId, allowanceId }
+  const opened =
+    limits && foldBudget(tree?.budget ?? emptyBudget(), { type: 'open', allowance: limits })
   if (tree) {
     // The first deadline and limits stand. A new generation comes in through `resume`.
-    return sameJson(opening, tree.opening)
+    const isSame = Object.entries(opening).every(([key, value]) => tree[key] === value)
+    return isSame && (!opened || opened.outcome.replayed)
       ? accept(tree, { replayed: true })
       : refuse(tree, 'parent-mismatch')
   }
   return accept({
     version: CHILD_TASKS_VERSION,
     ...opening,
-    opening,
+    budget: opened?.state ?? emptyBudget(),
     generation,
     state: 'open',
     decidedBy: null,
-    lastOrder: 0,
     children: {}
   })
 }
@@ -111,8 +120,10 @@ function cancel(tree, { generation, by = null, childId = null, at }) {
     child.id,
     { ...child, attempts: child.attempts.map((attempt) => stopRequested(attempt, at)) }
   ])
+  const stopped = children.flatMap(([, { attempts }]) => attempts)
   const next = {
     ...tree,
+    budget: stopped.reduce(holdFor, tree.budget),
     state: target ? tree.state : 'cancelling',
     children: { ...tree.children, ...Object.fromEntries(children) }
   }
@@ -162,8 +173,13 @@ function applyToAttempt(tree, event) {
     : refuse(tree, 'invalid-event')
 }
 
+/** The budget has its own version, and its rules can't read another one. */
+function isReadable({ version, budget }) {
+  return version === CHILD_TASKS_VERSION && budget?.version === BUDGET_VERSION
+}
+
 export function foldChildTasks(tree, event) {
-  if (tree && tree.version !== CHILD_TASKS_VERSION) {
+  if (tree && !isReadable(tree)) {
     return refuse(tree, 'unsupported-version')
   }
   if (!tree && event.type !== 'open') {
@@ -198,7 +214,7 @@ function roleOf(relation) {
 }
 
 export function describeChildTasks(tree) {
-  if (tree.version !== CHILD_TASKS_VERSION) {
+  if (!isReadable(tree)) {
     return null
   }
   return {
@@ -214,24 +230,18 @@ export function describeChildTasks(tree) {
         ? { status: 'complete', result: tree.result, decidedBy: tree.decidedBy, blockers: [] }
         : completionOf(tree),
     children: Object.values(tree.children).map((child) => {
-      const {
-        budget,
-        generation: _generation,
-        ran: _ran,
-        basis: _basis,
-        ...current
-      } = latest(child)
+      const { generation: _generation, ran: _ran, basis: _basis, ...current } = latest(child)
       const { attempts, ...described } = child
       return {
         ...described,
         role: roleOf(child.relation),
         ...current,
         attempts: attempts.length,
-        budgetState: budget?.state ?? null
+        budgetState: budgetStateOf(tree.budget, current.opId)
       }
     }),
     heldWorkspaces: heldWorkspaces(tree),
     pendingStops: requestedStops(tree),
-    budget: tree.allowance ? summarizeRecords(tree.allowance, budgetRecords(tree)) : null
+    budget: describeBudget(tree)
   }
 }

@@ -1,13 +1,6 @@
-import {
-  applyReading,
-  costOf,
-  isAmount,
-  isMeasured,
-  isText,
-  QUALITIES,
-  withBaseline
-} from './child-tasks-budget.js'
+import { isAmount, isText } from './budget-reservations-requests.js'
 import { accept, refuse, sameJson, withAttempt } from './child-tasks-changes.js'
+import { bindSession, readUsage } from './child-tasks-spending.js'
 
 const BUSY = ['working', 'waiting']
 const RUNNING = [...BUSY, 'idle']
@@ -18,8 +11,6 @@ function reopened(attempt, at) {
   if (attempt.proof !== 'not-sent' && attempt.state !== 'reserved') {
     return { ...attempt, ran: true }
   }
-  const { budget } = attempt
-  const contradicted = attempt.proof === 'not-sent'
   return {
     ...attempt,
     ran: true,
@@ -28,19 +19,8 @@ function reopened(attempt, at) {
     basis: null,
     proof: null,
     endedAt: null,
-    observedAt: Math.max(attempt.observedAt ?? 0, at),
-    budget: budget && { ...budget, state: contradicted ? 'uncertain' : 'dispatched' }
+    observedAt: Math.max(attempt.observedAt ?? 0, at)
   }
-}
-
-function settledBudget(budget, proof) {
-  if (!budget || !['reserved', 'dispatched'].includes(budget.state)) {
-    return budget
-  }
-  if (proof === 'not-sent') {
-    return { ...budget, state: 'released' }
-  }
-  return { ...budget, state: isMeasured(budget) ? 'settled' : 'uncertain' }
 }
 
 export function bind(tree, { sessionId, baselineMicros = 0, at }, child, attempt) {
@@ -61,9 +41,9 @@ export function bind(tree, { sessionId, baselineMicros = 0, at }, child, attempt
   if (taken) {
     return refuse(tree, 'session-taken')
   }
-  const bound = reopened(attempt, at)
-  const budget = bound.budget && withBaseline(bound.budget, baselineMicros)
-  return accept(withAttempt(tree, child, { ...bound, sessionId, budget }))
+  const bound = { ...reopened(attempt, at), sessionId }
+  const budget = bindSession(tree.budget, attempt.opId, baselineMicros)
+  return accept(withAttempt(tree, child, bound, budget))
 }
 
 function readDelegated(value) {
@@ -136,30 +116,22 @@ export function end(tree, event, child, attempt) {
     proof: proven,
     delegated: proven ? [] : seen.delegated,
     observedAt: Math.max(seen.observedAt ?? 0, at),
-    endedAt: Math.min(seen.endedAt ?? at, at),
-    budget: proven ? settledBudget(seen.budget, proven) : seen.budget
+    endedAt: Math.min(seen.endedAt ?? at, at)
   }
   return sameJson(next, attempt)
     ? accept(tree, { replayed: true, attemptState: state })
     : accept(withAttempt(tree, child, next), { attemptState: state })
 }
 
-export function usage(tree, event, child, attempt) {
-  const { cumulativeMicros, quality, final, at } = event
-  if (
-    !(cumulativeMicros === null || isAmount(cumulativeMicros)) ||
-    !QUALITIES.includes(quality) ||
-    typeof final !== 'boolean'
-  ) {
-    return refuse(tree, 'invalid-event')
+export function usage(tree, { cumulativeMicros, quality, final, at }, child, attempt) {
+  const reading = { cumulativeMicros, quality, final }
+  const { budget, outcome } = readUsage(tree.budget, attempt.opId, reading)
+  if (!outcome.ok) {
+    return refuse(tree, outcome.reason === 'source-unknown' ? 'spend-denied' : 'invalid-event')
   }
-  if (!attempt.budget) {
-    return refuse(tree, 'spend-denied')
-  }
-  const budget = applyReading(attempt.budget, { cumulativeMicros, quality, final })
-  const chargedMicros = (costOf(budget) ?? 0) - (costOf(attempt.budget) ?? 0)
-  const read = chargedMicros > 0 ? reopened({ ...attempt, budget }, at) : { ...attempt, budget }
-  return accept(withAttempt(tree, child, read), { chargedMicros })
+  const { chargedMicros } = outcome
+  const read = chargedMicros > 0 ? reopened(attempt, at) : attempt
+  return accept(withAttempt(tree, child, read, budget), { chargedMicros })
 }
 
 export function lostSight(attempt, at) {
@@ -185,8 +157,7 @@ export function stopRequested(attempt, at) {
         outcome: 'cancelled',
         basis: 'reported',
         proof: 'not-sent',
-        endedAt: at,
-        budget: settledBudget(attempt.budget, 'not-sent')
+        endedAt: at
       }
     : requested
 }

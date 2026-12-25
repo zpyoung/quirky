@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import {
-  CHILD_TASKS_VERSION,
   describeChildTasks,
   foldChildTasks,
   heldWorkspaces,
@@ -83,7 +82,7 @@ function readTree(db: Database, key: Key): ChildTaskTree | null {
     return null
   }
   const tree = savedTree.parse(JSON.parse(z.string().parse(row.tree)))
-  if (tree.version !== CHILD_TASKS_VERSION) {
+  if (!describeChildTasks(tree)) {
     throw new Error('unsupported_schema')
   }
   return tree

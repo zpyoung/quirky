@@ -25,12 +25,6 @@ export function isDetached({ blocksCompletion, cancelWithParent }) {
   return !blocksCompletion && !cancelWithParent
 }
 
-export function budgetRecords(tree) {
-  return Object.values(tree.children).flatMap(({ attempts }) =>
-    attempts.flatMap(({ budget }) => (budget ? [budget] : []))
-  )
-}
-
 /** How a provider's own child relates to the session that started it, by the host's kinds. */
 export function providerChildRelation(kind) {
   return { blocksCompletion: kind !== 'monitor', cancelWithParent: true, sharesBudget: true }
