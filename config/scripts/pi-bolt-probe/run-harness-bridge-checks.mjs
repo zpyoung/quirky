@@ -14,6 +14,7 @@ import {
   packPiBolt,
   releasedExtension
 } from './harness-bridge-host.mjs'
+import { cardModeCases } from './card-mode-cases.mjs'
 import { checkCorrectionCases } from './check-correction-cases.mjs'
 import { checkPlanCases } from './check-plan-cases.mjs'
 import { decisionCases } from './decision-cases.mjs'
@@ -487,6 +488,7 @@ async function runHarnessBridgeChecks(command, releasedSource, only, print = con
             ...presentReportCases,
             ...codingReportCases,
             ...decisionCases,
+            ...cardModeCases,
             ...evidenceCardCases,
             ...checkCorrectionCases,
             ...languageToolsCases

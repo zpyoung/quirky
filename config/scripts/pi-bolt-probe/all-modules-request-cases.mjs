@@ -124,10 +124,7 @@ export const allModulesRequestCases = [
 
         await does(chat, [progress('Third')])
         // The task chosen before the reload still holds back what it did.
-        assert.deepEqual(
-          lastTools(chat),
-          ['read', 'grep', 'find', 'present', RECALL, FINDER].toSorted()
-        )
+        assert.deepEqual(lastTools(chat), ['read', 'grep', 'find', RECALL, FINDER].toSorted())
         await helperIs(chat, 'another', 'working')
         const third = await cardSays(chat, 'Third', '1 running')
         await allow(chat, ALL_MODULES)

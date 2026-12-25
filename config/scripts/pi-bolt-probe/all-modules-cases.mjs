@@ -214,9 +214,8 @@ async function everyModuleWorks(chat, refuseOnce, options) {
   await sends([...PI_TOOLS, 'present', RECALL, ...LANGUAGE_TOOLS], 1)
   await chooses(
     'explore',
-    /Tools for: explore\. Held back: bash, edit, write, quirky_diagnostics\./
+    /Tools for: explore\. Held back: bash, edit, write, quirky_diagnostics, present\./
   )
-  await chooses('pin present', /present is one of Quirky’s own tools/)
   await chooses(`pin ${RECALL}`, /quirky_recall_output is one of Quirky’s own tools/)
   const presenting = call('present', REPORT)
   await does([write('one'), presenting])
@@ -226,7 +225,7 @@ async function everyModuleWorks(chat, refuseOnce, options) {
     'run-summary': '2 runs · 3 tool calls'
   })
   assert.deepEqual(await reports(), ['Retries'])
-  const own = [...NARROWED, 'present', RECALL, ...NAVIGATION]
+  const own = [...NARROWED, RECALL, ...NAVIGATION]
   await sends(own, 1)
   await does([call(FINDER, { query: 'edit a file' })])
   await sends([...own, 'edit'], 1)
@@ -281,8 +280,7 @@ async function everyModuleWorks(chat, refuseOnce, options) {
     const has = (id) => id !== off
     await sends(
       [
-        ...(has('tool-selection') ? NARROWED : PI_TOOLS),
-        ...(has('present') ? ['present'] : []),
+        ...(has('tool-selection') ? NARROWED : [...PI_TOOLS, 'present']),
         ...(has('shorter-output') ? [RECALL] : []),
         ...(has('language-tools') ? (has('tool-selection') ? NAVIGATION : LANGUAGE_TOOLS) : [])
       ],
@@ -452,7 +450,8 @@ export const allModulesTraceCases = [
       )
       const reported = asked('plan').flatMap(({ tools }) => tools.map(({ name }) => name))
       assert.ok(reported.includes('bash') && !reported.includes(RECALL))
-      assert.ok(!reported.includes('present'))
+      // A task can do without it while reports are only shown on request.
+      assert.ok(reported.includes('present'))
     }
   }
 ]

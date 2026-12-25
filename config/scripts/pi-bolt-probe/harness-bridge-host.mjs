@@ -169,8 +169,8 @@ export async function buildExtension(source) {
   return outputFiles[0].text
 }
 
-export async function eventually(what, read) {
-  const until = Date.now() + WAIT_LIMIT_MS
+export async function eventually(what, read, limitMs = WAIT_LIMIT_MS) {
+  const until = Date.now() + limitMs
   let value = await read()
   while (!value) {
     if (Date.now() > until) {
@@ -261,6 +261,8 @@ export async function branchBack(chat, reply = 0) {
  * `anyFormat` lets a chat that starts in the default format go on in another with `speak`.
  * `model` adds to what Pi knows of the stand-in.
  * `contextResources` stands in for Project Resources: it answers a chat's resource entries.
+ * `signIn` is the agent folder of a signed-in Pi-Bolt, with the arguments that pick its model. The
+ * chat then talks to that provider, and nothing here writes to the folder.
  * `openWith` opens the chat instead, over the same program, plugin, store and records.
  */
 export async function openHost(
@@ -286,6 +288,7 @@ export async function openHost(
     anyFormat = api !== 'anthropic-messages',
     contextWindow = 200_000,
     model: modelTraits,
+    signIn,
     openWith
   }
 ) {
@@ -295,7 +298,8 @@ export async function openHost(
     return path.join(root, name)
   }
   const rootDir = folder('plugin/extension') && path.join(root, 'plugin')
-  const [agentDir, bin] = ['agent', 'bin'].map(folder)
+  const [ownAgentDir, bin] = ['agent', 'bin'].map(folder)
+  const agentDir = signIn?.folder ?? ownAgentDir
   const project = worktree ? addWorktree(root) : folder('project')
   const ownExtensions = folder('agent/extensions')
   const launchLog = path.join(root, 'launches')
@@ -327,6 +331,9 @@ export async function openHost(
             `[ "$1" = --version ] && { '${command}' --version | sed 's/Pi-Bolt [^,]*/Pi-Bolt ${reportedVersion}/'; exit; }`
           ]
         : []),
+      ...(signIn
+        ? [`[ "$1" = --version ] || set -- "$@" ${signIn.args.map((arg) => `'${arg}'`).join(' ')}`]
+        : []),
       `exec '${command}' "$@"`
     ].join('\n')
   )
@@ -343,10 +350,10 @@ export async function openHost(
     defaultModel: STANDIN_MODEL_ID,
     ...(keepRecentTokens ? { compaction: { keepRecentTokens } } : {})
   }
-  writeFileSync(path.join(agentDir, 'settings.json'), JSON.stringify(settings))
+  writeFileSync(path.join(ownAgentDir, 'settings.json'), JSON.stringify(settings))
   const speak = (format) =>
     writeFileSync(
-      path.join(agentDir, 'models.json'),
+      path.join(ownAgentDir, 'models.json'),
       JSON.stringify({
         providers: {
           standin: {
@@ -361,7 +368,7 @@ export async function openHost(
   speak(api)
   const ownFiles = () => ({
     extensions: readTree(ownExtensions),
-    settings: readFileSync(path.join(agentDir, 'settings.json'), 'utf8')
+    settings: readFileSync(path.join(ownAgentDir, 'settings.json'), 'utf8')
   })
   const before = ownFiles()
   const projectBefore = JSON.stringify(readTree(project))

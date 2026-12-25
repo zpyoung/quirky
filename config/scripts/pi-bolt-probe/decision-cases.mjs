@@ -5,7 +5,7 @@ import { buildExtension, eventually } from './harness-bridge-host.mjs'
 import { onRealHost, PHONE } from './real-session-host.mjs'
 
 const ON = { modules: ['present'], allowUntested: true }
-const FINDINGS = {
+export const FINDINGS = {
   template: 'review.v1',
   title: 'Review of the retry change',
   data: {
@@ -56,21 +56,22 @@ const SPOOFED = [
 ].join('\n')
 const FILES = { 'src/retry.js': 'let timer\n' }
 
-const contentOf = ({ content }) =>
+export const contentOf = ({ content }) =>
   typeof content === 'string' ? [{ type: 'text', text: content }] : content
-const saidBy = (body) =>
+export const saidBy = (body) =>
   body.messages
     .filter(({ role }) => role === 'user')
     .flatMap(contentOf)
     .flatMap(({ type, text }) => (type === 'text' ? [text] : []))
 /** What Quirky added to a request about answers, one text each. */
-const recordsIn = (body) => saidBy(body).filter((text) => text.startsWith('Quirky’s record of the'))
-const resultText = ({ content }) =>
+export const recordsIn = (body) =>
+  saidBy(body).filter((text) => text.startsWith('Quirky’s record of the'))
+export const resultText = ({ content }) =>
   typeof content === 'string' ? content : content.map(({ text }) => text).join('')
 
 /** A model that reads what it is told and does no more: it works on the ids Quirky says were chosen,
  *  one file each, and asks when Quirky says to ask or that nobody was asked. */
-function obeys({ body }) {
+export function obeys({ body }) {
   const last = body.messages.at(-1)
   const result = contentOf(last).findLast(({ type }) => type === 'tool_result')
   if (result) {
@@ -105,16 +106,16 @@ function obeys({ body }) {
 
 const call = (name, input) => JSON.stringify({ name, input })
 const show = (report) => call('present', report)
-const answerWith = (view, values) => ({
+export const answerWith = (view, values) => ({
   viewId: view.viewId,
   expectedVersion: view.version,
   actionId: 'submit',
   values
 })
-const choose = (view, ...ids) => answerWith(view, { choice: ids })
-const viewsOf = async (chat) =>
+export const choose = (view, ...ids) => answerWith(view, { choice: ids })
+export const viewsOf = async (chat) =>
   (await chat.rows()).flatMap(({ body }) => (body.kind === 'visual' ? [body] : []))
-const texts = async (chat, role) =>
+export const texts = async (chat, role) =>
   (await chat.rows()).flatMap(({ body }) =>
     body.kind === 'message' && body.role === role
       ? body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
@@ -122,7 +123,7 @@ const texts = async (chat, role) =>
   )
 const answersSent = async (chat) =>
   (await texts(chat, 'user')).filter((text) => text.startsWith('My answer to "'))
-const worked = (chat) => {
+export const worked = (chat) => {
   const folder = path.join(chat.project, 'done')
   return existsSync(folder) ? readdirSync(folder).toSorted() : []
 }
@@ -201,7 +202,7 @@ const chosenOnly = (worktree) => ({
 })
 
 /** Asks before each shell command, as a permission extension does. */
-const ASKS_BEFORE_BASH = `
+export const ASKS_BEFORE_BASH = `
 export default (pi) => {
   pi.on('tool_call', async ({ toolName }, ctx) => {
     if (toolName === 'bash' && !(await ctx.ui.confirm('Run it?', 'A shell command'))) {
