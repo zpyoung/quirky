@@ -60,6 +60,10 @@ export function createAdaptiveIterationDetails({
     for (const { at, explanation, basis } of store.listDecisions(loop.id, DECISIONS_KEPT)) {
       if (basis.iterationsThrough && describes(iterationKey(basis.iterationsThrough), at)) {
         const detail = detailOf(iterationKey(basis.iterationsThrough))
+        // no scope means between queue items: it takes the next one and judges nothing
+        if (detail.decision && explanation.scope === null) {
+          continue
+        }
         detail.decision = { at, explanation: redactObjectiveExplanation(explanation) }
         detail.recommendation = basis.budget?.allocation
       }
