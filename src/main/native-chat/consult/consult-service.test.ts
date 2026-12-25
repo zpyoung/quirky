@@ -786,7 +786,7 @@ describe('open points', () => {
     const text = attached?.body.blocks[0]?.type === 'text' ? attached.body.blocks[0].text : ''
     expect(text).toContain('The owner sided with neon on: neon says the renew holds the lock')
     expect(text).not.toContain('the lock is released early')
-    await attached?.markSent()
+    const oweAgain = await attached?.markSent()
     expect(rig.openPoints().map(({ body }) => body.deliveredToLead)).toEqual([true, false])
     // told once: the next send carries nothing
     expect(
@@ -794,6 +794,9 @@ describe('open points', () => {
         clientMessageId: 'sent-1'
       })
     ).toBeNull()
+    // the lead refused that send after all
+    await oweAgain?.(1)
+    expect(rig.openPoints().map(({ body }) => body.deliveredToLead)).toEqual([false, false])
   })
 })
 

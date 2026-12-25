@@ -119,16 +119,6 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
           duplicate: answered.duplicate
         })
         if (federated) {
-          db.enqueueFederationRelay({
-            dispatchId: question.dispatch_id,
-            direction: 'to_worker',
-            kind: 'reply',
-            payload: JSON.stringify({
-              questionId: question.message_id,
-              answerMessageId: answered.message.id,
-              body: params.body
-            })
-          })
           return recordReceiptBeforeNudge(
             recordMutationReceipt,
             receipt,

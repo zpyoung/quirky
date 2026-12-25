@@ -11,17 +11,14 @@ import {
   agentJournalSubmissionKey,
   parseAgentJournalItemKey
 } from '../../../shared/agent-session-journal-item-key'
-import {
-  agentJournalLinkageFields,
-  isRootAgentJournalItem
-} from '../../../shared/agent-session-journal-producer'
+import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session-provider-handle'
+import { isAgentSessionContextClear } from '../../../shared/agent-session-context-clear'
+import { isRootAgentJournalItem } from '../../../shared/agent-session-journal-producer'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
-  type AgentJournalItemBody,
   type AgentJournalItemIdentity,
   type AgentJournalRenderItem
 } from '../../../shared/agent-session-journal-types'
-import { isQueuedAgentJournalSubmission } from '../../../shared/agent-session-queued-submission'
 import type {
   AgentSessionDormantSegment,
   AgentSessionPendingHandoff
@@ -30,7 +27,12 @@ import {
   switchItemIdentity,
   type AgentJournalSwitchItem
 } from '../../../shared/agent-session-switch-item'
+import {
+  carriedJournalItem,
+  carriedSubmissionKeys
+} from '../agent-session-journal/journal-carried-items'
 import type { JournalReplacementItem } from '../agent-session-journal/journal-epoch-replacement'
+import { isConversationalHandoffSend } from '../harness-switch/harness-switch-handoff-delivery'
 import {
   newSegmentId,
   nextSwitchOrdinal,
@@ -38,6 +40,8 @@ import {
 } from '../harness-switch/harness-switch-operation'
 import { leaseReleasedAfterExit, reopenUnderLiveAgent } from '../harness-switch/harness-switch-undo'
 import { savedCatalogModels } from '../harness-switch/harness-switch-target'
+import { segmentOfItem } from '../harness-switch/segment-attribution'
+import { structuredRewindCut, type StructuredRewindCut } from './structured-rewind-cut'
 import { closeStructuredAgentSessionConversationUnderSerialize } from './structured-agent-session-host-lifetime'
 import type { StructuredAgentSessionAttachContext } from './structured-agent-session-attach-context'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-host-mutations'
@@ -288,6 +292,108 @@ async function moveToSegment(
   return { switchItemId, switchRow }
 }
 
+/** Whether the chat's provider conversation, cut at `itemId`, lacks earlier history that no handoff
+ *  the chat still owes will bring. */
+function cutLacksHistory(
+  journal: AgentSessionJournal,
+  record: AgentSessionRecord,
+  itemId: string
+): boolean {
+  const { items, submissions } = journal.snapshot()
+  const { providerKey, omitted } = carriedSubmissionKeys(submissions)
+  const answeredInTurn = new Set(
+    submissions.flatMap((entry) =>
+      entry.answeredInTurn ? [agentJournalSubmissionKey(entry.clientMessageId)] : []
+    )
+  )
+  // A message the provider neither named nor answered may never have reached it.
+  const reached = (item: AgentJournalRenderItem) =>
+    answeredInTurn.has(item.itemId) ||
+    parseAgentJournalItemKey(providerKey(item.itemId))?.provider !== 'quirky'
+  const couldCarry = (item: AgentJournalRenderItem) =>
+    isRootAgentJournalItem(item) &&
+    item.body.kind === 'message' &&
+    isConversationalHandoffSend(item.body, undefined) &&
+    reached(item)
+  const isMessage = (item: AgentJournalRenderItem) =>
+    isRootAgentJournalItem(item) && item.body.kind === 'message' && !omitted.has(item.itemId)
+  const lacksHistory = (context: readonly AgentJournalRenderItem[]): boolean => {
+    const start = context.findLastIndex(({ body }) => body.kind === 'switch')
+    const row = context[start]
+    // The record says whether the handoff is owed: a row whose handoff was dropped stays pending.
+    if (row?.body.kind !== 'switch' || row.itemId === record.pendingHandoff?.switchItemId) {
+      return false
+    }
+    const { handoff, resumed, toSegmentId } = row.body
+    if (handoff.state === 'sent') {
+      const { carriedBy } = handoff
+      // An older host's row names no carrier: the first words sent carried it.
+      const delivered =
+        carriedBy === undefined
+          ? context.slice(start + 1).some(couldCarry)
+          : context.some((item) => item.itemId === carriedBy && reached(item))
+      if (delivered) {
+        return false
+      }
+    }
+    const history = context.slice(0, start)
+    const left = resumed
+      ? history.findLastIndex(
+          ({ body }) =>
+            body.kind === 'switch' &&
+            body.fromSegmentId === toSegmentId &&
+            body.toSegmentId !== toSegmentId
+        )
+      : -1
+    // A resumed conversation that missed nothing while away lacks only what it lacked when left.
+    return left !== -1 && !history.slice(left).some(isMessage)
+      ? lacksHistory(history.slice(0, left))
+      : history.some(isMessage)
+  }
+  const before = items.slice(
+    0,
+    items.findIndex((item) => item.itemId === itemId)
+  )
+  return lacksHistory(
+    before.slice(before.findLastIndex(({ body }) => isAgentSessionContextClear(body)) + 1)
+  )
+}
+
+/**
+ * Where the chat's own provider conversation cuts for a rewind to `itemId`. `outside`: that
+ * conversation never held the target, as after an undone rewind moved the chat to a fresh one, or
+ * would lack history from before it once cut (`cutLacksHistory`), so only another fresh start can
+ * cut there. Null when the chat cannot be cut there at all.
+ */
+export function providerRewindCut(
+  journal: AgentSessionJournal,
+  record: AgentSessionRecord,
+  itemId: string
+): StructuredRewindCut | 'outside' | null {
+  const { items, submissions } = journal.snapshot()
+  const position = (id: string | undefined) => items.findIndex((item) => item.itemId === id)
+  const head = agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle
+  // The provider has not been given what precedes a handoff the chat still owes it.
+  const handedOver = position(record.pendingHandoff?.switchItemId) <= position(itemId)
+  const cut =
+    head && handedOver && !cutLacksHistory(journal, record, itemId)
+      ? structuredRewindCut(journal, {
+          itemId,
+          provider: record.provider,
+          nativeId: head.nativeId
+        })
+      : null
+  if (cut) {
+    return cut
+  }
+  // A send the provider has not named is still the current conversation's.
+  const unnamed = submissions.some(
+    (entry) => !entry.providerItemId && agentJournalSubmissionKey(entry.clientMessageId) === itemId
+  )
+  const root = items.some((item) => item.itemId === itemId && isRootAgentJournalItem(item))
+  return root && !unnamed && segmentOfItem(items, record, itemId)?.live ? 'outside' : null
+}
+
 /**
  * The rows a rewind to `itemId` keeps when no provider session cuts them: everything before the
  * target (and before any /clear), the rows of kept turns that landed late, and the switch row that
@@ -301,21 +407,7 @@ export function freshSegmentRewindKept(
   const switchItemId = agentJournalItemKey(switchRow.identity)
   const { items, submissions } = journal.snapshot()
   const floor = journal.context.floor()
-  const omitted = new Set(
-    submissions
-      .filter(
-        (entry) => isQueuedAgentJournalSubmission(entry) || entry.dispatchState === 'rejected'
-      )
-      .map((entry) => agentJournalSubmissionKey(entry.clientMessageId))
-  )
-  const providerKeys = new Map(
-    submissions.flatMap((entry) =>
-      entry.dispatchState === 'accepted' && entry.providerItemId
-        ? [[agentJournalSubmissionKey(entry.clientMessageId), entry.providerItemId] as const]
-        : []
-    )
-  )
-  const providerKey = (id: string) => providerKeys.get(id) ?? id
+  const { providerKey, omitted } = carriedSubmissionKeys(submissions)
   const turnOf = (item: AgentJournalRenderItem) =>
     item.turnScope?.kind === 'turn' ? item.turnScope.turnItemId : undefined
   const boundary = items.findIndex((item) => item.itemId === itemId)
@@ -332,20 +424,13 @@ export function freshSegmentRewindKept(
   const kept: JournalReplacementItem[] = []
   for (const item of rows) {
     const body = journal.itemBody(item.itemId)
-    const identity = parseAgentJournalItemKey(providerKey(item.itemId))
-    if (!body || !identity) {
+    const carried =
+      body &&
+      carriedJournalItem({ ...item, body }, journal.itemProvenance(item.itemId), providerKey)
+    if (!carried) {
       return null
     }
-    const { ownerFence, executionOwner } = journal.itemProvenance(item.itemId)
-    kept.push({
-      identity,
-      body: renameTurnOpener(body, providerKey),
-      observedAt: item.observedAt,
-      ...(item.turnScope ? { turnScope: item.turnScope } : {}),
-      ownerFence: ownerFence ?? 0,
-      ...(executionOwner === undefined ? {} : { executionOwner }),
-      ...agentJournalLinkageFields(item)
-    })
+    kept.push(carried)
   }
   return [
     ...kept,
@@ -356,18 +441,4 @@ export function freshSegmentRewindKept(
       ownerFence: 0
     }
   ]
-}
-
-/** A turn record names the message that opened it; it follows that message to its provider key. */
-function renameTurnOpener(
-  body: AgentJournalItemBody,
-  rename: (itemId: string) => string
-): AgentJournalItemBody {
-  if (body.kind === 'turn' && body.userItemId !== undefined) {
-    return { ...body, userItemId: rename(body.userItemId) }
-  }
-  const lifecycle = body.kind === 'status' ? body.turnLifecycle : undefined
-  return body.kind === 'status' && lifecycle?.userItemId !== undefined
-    ? { ...body, turnLifecycle: { ...lifecycle, userItemId: rename(lifecycle.userItemId) } }
-    : body
 }

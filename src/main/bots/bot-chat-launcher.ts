@@ -8,7 +8,10 @@ import { isQueuedAgentJournalSubmission } from '../../shared/agent-session-queue
 import { createStructuredAgentSessionId } from '../../shared/structured-agent-session-create'
 import { launchHostChat, launchStructuredHostChat } from '../agent-launch/host-chat-launch'
 import { mintAvatarOperationId } from '../avatar/avatar-host-turns'
-import { mercuryAdmissionFor } from '../mercury-supervisor/mercury-supervisor-receipts'
+import {
+  mercuryAdmissionFor,
+  mercuryChatHoldsLostTurn
+} from '../mercury-supervisor/mercury-supervisor-receipts'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import { structuredAgentSessionConversationFence } from '../native-chat/agent-session-wire/structured-agent-session-provider-child'
 import type { Store } from '../persistence'
@@ -177,6 +180,11 @@ export function createBotChatLauncher(
             ? await mercuryAdmissionFor(sessionId, asked)
             : undefined
       })
+    },
+    holdsLostTurn: async (sessionId) => {
+      // the host builds the Mercury adapter that answers this
+      await installedHost(runtime)
+      return mercuryChatHoldsLostTurn(sessionId)
     },
     close: async (sessionId) => {
       await (await installedHost(runtime)).close(sessionId, 'evict')

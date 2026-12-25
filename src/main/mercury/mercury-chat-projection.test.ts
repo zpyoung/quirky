@@ -165,6 +165,30 @@ describe('Mercury chat projection', () => {
     })
   })
 
+  it('keeps the reply a lost turn streamed when it is resolved with no text', () => {
+    const projection = new MercuryChatProjection(SESSION)
+    run(projection, helloTurn().slice(0, 2))
+    const receipt = {
+      admissionId: ADMISSION,
+      outcome: null,
+      executionGeneration: 1,
+      authorityEpoch: 2,
+      sequence: 1,
+      resultText: null,
+      unknownExecution: false
+    }
+    projection.applyReceipt({ ...receipt, status: 'unknown' })
+    const resolved = projection.applyReceipt({
+      ...receipt,
+      status: 'terminal',
+      outcome: 'interrupted',
+      resultText: '',
+      unknownExecution: true
+    })
+    expect(lastRow(resolved, `mercury:${ADMISSION}:message:0`)).toBeUndefined()
+    expect(terminals(resolved)).toHaveLength(1)
+  })
+
   it('records a stop Quirky asked for as a cancellation, and one it did not as an interruption', () => {
     const asked = new MercuryChatProjection(SESSION)
     asked.ingest(event(1, 'message.start', {}))

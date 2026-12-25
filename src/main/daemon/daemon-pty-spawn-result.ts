@@ -91,6 +91,11 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
       this.initialCwds.set(sessionId, effectiveCwd)
     }
 
+    if (result.isNew) {
+      // Why: a new daemon session restarts the sequence from what disk held, without the held batch.
+      this.unloggedTakes.delete(sessionId)
+    }
+
     // Why: surface the daemon's shell pid via PtySpawnResult so ipc/pty registers with the memory collector without a provider-specific accessor.
     let pid = typeof result.pid === 'number' && result.pid > 0 ? result.pid : null
 
