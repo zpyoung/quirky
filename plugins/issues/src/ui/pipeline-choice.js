@@ -74,8 +74,8 @@ export function pipelineChoice({ call, perform, message }, changed, without) {
         )
       )
     )
-    if (offered.some(({ id }) => id === chosen)) {
-      select.value = chosen
+    if (offered.length) {
+      select.value = offered.some(({ id }) => id === chosen) ? chosen : offered[0].id
     }
     const none = listed.size
       ? t('No pipeline can run in this workspace.')

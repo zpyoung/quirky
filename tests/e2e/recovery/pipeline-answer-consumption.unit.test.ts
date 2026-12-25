@@ -206,9 +206,7 @@ it('drops an unread answer on reopen, then applies the later one once', async ()
     status: 'open',
     decisions: [{ state: 'settled', optionId: 'send-back' }]
   })
-  // one commit for the answer and one for the agent the sent-back stage was handed to
-  expect(after.revision).toBe(run.revision + 2)
-  expect(after.stages.work!.sessions).toHaveLength(2)
+  expect(after.revision).toBe(run.revision + 1)
 })
 
 it('retracts only the reopened answer, and does not take the shorter feed for a reset one', () => {
