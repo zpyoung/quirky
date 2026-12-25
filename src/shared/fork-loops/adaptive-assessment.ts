@@ -13,6 +13,7 @@ import {
 } from './adaptive-objective'
 import {
   JUDGED_WORKSPACE_CHANGED,
+  PERSON_NEEDED_PREFIX,
   type ObjectiveReading,
   type ProgressVerdict,
   type UnmetItem
@@ -115,14 +116,23 @@ export function describeUnmet(unmet: readonly UnmetItem[]): string {
 
 type SignalEvidence = { status: EvidenceStatus; detail?: string }
 
+function needsPerson({ detail }: SignalEvidence): boolean {
+  return detail?.startsWith(PERSON_NEEDED_PREFIX) ?? false
+}
+
 /**
- * Why evidence without a failure settles nothing: it could not be measured, or only an evaluator is
- * missing and another iteration gives it something to judge.
+ * Why evidence without a failure settles nothing: it could not be measured, a judge is missing that
+ * another iteration gives something to judge, or a person has to look.
  */
-function evidenceGap(evidence: readonly SignalEvidence[]): 'unreadable' | 'unjudged' | null {
+function evidenceGap(
+  evidence: readonly SignalEvidence[]
+): 'unreadable' | 'unjudged' | 'person-needed' | null {
   const missing = evidence.filter(({ status }) => status === 'unavailable')
   if (missing.length === 0 || evidence.some(({ status }) => status === 'failed')) {
     return null
+  }
+  if (missing.some(needsPerson)) {
+    return 'person-needed'
   }
   return missing.every(({ detail }) => detail === JUDGED_WORKSPACE_CHANGED)
     ? 'unjudged'
@@ -237,10 +247,15 @@ export function assessComplete(
     ...unmetConstraints(current, constraints)
   ]
   const outcomes = completeOutcomes(evidence.groups, required)
-  const { stalled, unreadable } = recentRun(evidence, outcomes, (group) => [
+  const evidenceIn = (group: EvidenceGroup): SignalEvidence[] => [
     ...required.map(({ id }) => signalEvidence(group, id)),
     ...constraints.map((constraint) => constraintEvidence(group, constraint))
-  ])
+  ]
+  const { stalled, unreadable } = recentRun(evidence, outcomes, evidenceIn)
+  // whoever resumed the loop has seen it, so the work gets another turn first
+  const awaitsPerson =
+    evidenceGap(evidenceIn(current)) === 'person-needed' &&
+    (settled.at(-1)?.endedAt ?? 0) > evidence.attemptsSince
   const passing = required.length - unmetSignals.length
   const summary = `${passing} of ${required.length} required signals pass`
   const pending = [
@@ -256,7 +271,7 @@ export function assessComplete(
           ? { kind: 'observe', signals: pending, reason: 'verify' }
           : unmet.length === 0
             ? { kind: 'accept' }
-            : unreadable
+            : unreadable || awaitsPerson
               ? { kind: 'unmeasurable' }
               : { kind: 'work' },
     detail: unmet.length === 0 ? summary : `${summary}; missing ${describeUnmet(unmet)}`,

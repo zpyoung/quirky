@@ -46,6 +46,9 @@ export type NewLoopObservation = Omit<LoopObservation, 'seq' | 'round'>
 export const JUDGED_WORKSPACE_CHANGED =
   'the workspace may have changed since the iteration it judges'
 
+/** Starts the reason of an unknown that only a person can settle. Matched in stored rows. */
+export const PERSON_NEEDED_PREFIX = 'person_needed:'
+
 export const ProgressVerdictSchema = z.enum([
   'progress',
   'no-material-change',

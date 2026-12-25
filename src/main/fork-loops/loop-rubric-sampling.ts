@@ -4,6 +4,7 @@ import type { LoopRubric } from '../../shared/fork-loops/loop-rubric'
 import {
   assessRubric,
   nextAssessmentStep,
+  personNeededFor,
   type RubricAssessment,
   type RubricDefinition
 } from '../../shared/fork-loops/rubric-assessment'
@@ -119,6 +120,8 @@ type RubricSample = {
   /** Why judging stopped before it was settled; null when it ran its course. */
   stopped: string | null
   isRefused: boolean
+  /** The code of what only a person can settle. */
+  needsPerson: string | null
 }
 
 /** Judges one version, one call at a time, for as long as an answer could still change the outcome. */
@@ -151,11 +154,23 @@ export async function sampleRubric(
         assessment,
         calls,
         stopped: asked.stopped,
-        isRefused: asked.refusal !== undefined
+        isRefused: asked.refusal !== undefined,
+        needsPerson: null
       }
     }
     calls.push(asked.call)
     assessment = assess()
   }
-  return { assessment, calls, stopped: null, isRefused: false }
+  const spent = {
+    samplesUsed: calls.length,
+    maxSamples: subject.rubric.maxSamples,
+    allowanceLeft: true
+  }
+  return {
+    assessment,
+    calls,
+    stopped: null,
+    isRefused: false,
+    needsPerson: personNeededFor(assessment, spent)
+  }
 }

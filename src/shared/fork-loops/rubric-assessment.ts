@@ -149,6 +149,7 @@ export const AssessorAnswerSchema = z.object({
 
 const ASSESSOR_FAILED = 'assessor_failed'
 const NOT_FOUND = 'not_found'
+const ASSESSORS_DISAGREE = 'assessors_disagree'
 
 function unknownJudgment(reason: string): CriterionJudgment {
   return { status: 'unknown', score: null, reason, evidence: [], rationale: null }
@@ -297,7 +298,7 @@ function settleCriterion(
       ? null
       : (missingReason ??
         (disagreement
-          ? 'assessors_disagree'
+          ? ASSESSORS_DISAGREE
           : ([...votes, ...judgments].find((entry) => entry.reason !== null)?.reason ??
             'not_judged')))
   return {
@@ -366,6 +367,43 @@ export function assessRubric(input: {
   return { ...settleOutcome(rubric, criteria, constraints), criteria }
 }
 
+/** The criteria that keep an unknown judgment open. */
+function openCriteria({ criteria, reasons }: RubricAssessment): CriterionResult[] {
+  return criteria.filter(
+    ({ role, status }) =>
+      status === 'unknown' &&
+      (role === 'mandatory' || (role === 'scored' && reasons.includes(SCORED_MINIMUM_UNKNOWN)))
+  )
+}
+
+// the next round measures these again
+const NOT_MEASURED_YET = ['check_not_run', 'changes_unmeasured']
+
+/**
+ * The code of what only a person can settle: evidence that can't be shown to an assessor, or
+ * assessors that still disagree. Null while the work or another try could still settle it.
+ */
+export function personNeededFor(
+  assessment: RubricAssessment,
+  spent: Parameters<typeof nextAssessmentStep>[1]
+): string | null {
+  if (nextAssessmentStep(assessment, spent) !== 'escalate') {
+    return null
+  }
+  for (const { reason, missingEvidence } of openCriteria(assessment)) {
+    const lasting = missingEvidence.find(
+      ({ code }) => code !== NOT_FOUND && !NOT_MEASURED_YET.includes(code)
+    )
+    if (lasting) {
+      return `evidence_missing:${lasting.kind}:${lasting.code}`
+    }
+    if (reason === ASSESSORS_DISAGREE) {
+      return reason
+    }
+  }
+  return null
+}
+
 type AssessmentStep = 'settled' | 'needs-evidence' | 'reassess' | 'escalate'
 
 /**
@@ -380,13 +418,7 @@ export function nextAssessmentStep(
   if (outcome !== 'unknown') {
     return 'settled'
   }
-  const missing = criteria
-    .filter(
-      ({ role, status }) =>
-        status === 'unknown' &&
-        (role === 'mandatory' || (role === 'scored' && reasons.includes(SCORED_MINIMUM_UNKNOWN)))
-    )
-    .flatMap(({ missingEvidence }) => missingEvidence)
+  const missing = openCriteria(assessment).flatMap(({ missingEvidence }) => missingEvidence)
   // the work can only supply a file that isn't there; an oversized or unreadable one needs the user
   if (missing.some(({ code }) => code !== NOT_FOUND)) {
     return 'escalate'
