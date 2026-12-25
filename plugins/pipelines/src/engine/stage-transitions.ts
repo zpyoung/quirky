@@ -1,5 +1,5 @@
 import type { RefereeProvider } from '@quirky/plugin-sdk/referee'
-import type { ScopeEvent } from '../contracts/workstreams-scope-v1'
+import type { ScopeEvent, ScopeMember } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import type { GateEvaluationSummary } from '../gates/gate-evaluator'
 import { sha256Hex } from '../store/pipelines-db'
@@ -212,12 +212,12 @@ export function applySettledDecisionToRun(
 export function lockTest(
   declared: DeclaredTest,
   contents: string,
-  hostId: string,
+  members: readonly ScopeMember[],
   startingCommitByMember: Record<string, string>
 ): LockedTest {
   return {
     ...declared,
-    hostId,
+    hostId: members.find((member) => member.memberKey === declared.memberKey)?.hostId ?? 'local',
     commitOid: startingCommitByMember[declared.memberKey] ?? '',
     contentsSha256: sha256Hex(contents),
     contents
@@ -232,7 +232,7 @@ export async function commitGateEvaluation(deps: {
   evaluation: GateEvaluationSummary
   outputs: StageOutputSnapshot[]
   expectedRevision: number
-  defaultHostId: string
+  members: readonly ScopeMember[]
   lockedTestContents?: string
   nowIso: string
   refereeProvider?: RefereeProvider
@@ -258,7 +258,7 @@ export async function commitGateEvaluation(deps: {
         run.stages[nextStage.id]!.lockedTest = lockTest(
           st.declaredTest,
           deps.lockedTestContents,
-          deps.defaultHostId,
+          deps.members,
           st.startingCommitByMember
         )
       }

@@ -128,7 +128,7 @@ export async function advanceCurrentStage(
       state.lockedTest = lockTest(
         input.declaredTest,
         input.lockedTestContents,
-        fetched.snapshot.members[0]?.hostId ?? 'local',
+        fetched.snapshot.members,
         state.startingCommitByMember
       )
     }
@@ -193,7 +193,7 @@ export async function advanceCurrentStage(
       evaluation,
       outputs,
       expectedRevision: origin.runRevision,
-      defaultHostId: fetched.snapshot.members[0]?.hostId ?? 'local',
+      members: fetched.snapshot.members,
       lockedTestContents: input.lockedTestContents,
       nowIso: deps.nowIso(),
       refereeProvider: deps.refereeProvider
