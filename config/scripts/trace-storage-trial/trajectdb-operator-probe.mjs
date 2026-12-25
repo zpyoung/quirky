@@ -33,8 +33,8 @@ const SPANS = [
   span('probe-b', 'shared-trace', 2, 'list', 'OK', 'op-list')
 ]
 
-const traces = (pattern, where = '') =>
-  `select distinct trace_id as answer from spans where project_id = 'probe-a' and trajectory '${pattern}'${where} order by trace_id`
+const traces = (pattern) =>
+  `select distinct trace_id as answer from spans where project_id = 'probe-a' and trajectory '${pattern}' order by trace_id`
 
 const CASES = [
   {
@@ -43,9 +43,11 @@ const CASES = [
     expected: ['other-arguments', 'same-arguments']
   },
   {
-    name: 'A repeated failure with the same arguments, filtered by tool_args',
-    sql: traces('TOOL(shell, ERROR) -> TOOL(shell, ERROR)', " and tool_args = 'op-test'"),
-    expected: ['same-arguments']
+    name: 'A repeated failure with the same arguments, by the closest pattern',
+    sql: traces('TOOL(shell, ERROR) -> TOOL(shell, ERROR)'),
+    expected: ['same-arguments'],
+    // A step takes a name and a status. A filter on tool_args picks rows, not steps.
+    inexpressible: true
   },
   {
     name: 'A tool named deploy, when only deploy_preview ran',
@@ -69,13 +71,14 @@ where a.trace_id = 'same-arguments' and a.step_index = 1 and b.span_id = 'probe-
 export async function probeTrajectoryOperator(service) {
   await service.request('/api/v1/spans/batch', JSON.stringify({ spans: SPANS }))
   const cases = []
-  for (const { name, sql, expected } of CASES) {
+  for (const { name, sql, expected, inexpressible = false } of CASES) {
     const actual = (await service.query(sql)).map(({ answer }) => answer)
     cases.push({
       name,
       sql,
       expected,
       actual,
+      inexpressible,
       agrees: JSON.stringify(actual) === JSON.stringify(expected)
     })
   }

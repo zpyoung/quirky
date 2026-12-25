@@ -117,11 +117,11 @@ export function renderTrialReport(
           'The questions were picked to find wrong answers, so the share says nothing about typical use.',
           table(
             ['Question', 'Expected', 'Answered', 'Agrees'],
-            probes.map(({ name, expected, actual, agrees }) => [
+            probes.map(({ name, expected, actual, agrees, inexpressible }) => [
               name,
               expected.join(', ') || 'none',
               actual.join(', ') || 'none',
-              agrees ? 'yes' : '**no**'
+              inexpressible ? 'cannot be asked' : agrees ? 'yes' : '**no**'
             ])
           )
         ]
@@ -145,7 +145,9 @@ function operationText({ unimplemented, operations }, operation) {
   }
   const probed = operations?.[operation]
   if (Array.isArray(probed)) {
-    return `wrong on ${probed.filter(({ agrees }) => !agrees).length} of ${probed.length} questions below`
+    const asked = probed.filter(({ inexpressible }) => !inexpressible)
+    const wrong = asked.filter(({ agrees }) => !agrees).length
+    return `wrong on ${wrong} of ${asked.length} questions below, and cannot ask ${probed.length - asked.length}`
   }
   return probed?.status ?? '-'
 }
