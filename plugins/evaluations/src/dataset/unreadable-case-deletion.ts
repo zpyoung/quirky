@@ -79,6 +79,7 @@ const DELETIONS = [
   // Attempts that a person recorded are kept here too, for an experiment or a search.
   `DELETE FROM reviewer_recordings WHERE ${without('reviewer_experiments', REVIEW)}
      AND (project_key, ${ownerOf('review_id')}) NOT IN (SELECT ${STATE} FROM evaluation_states)`,
+  `DELETE FROM reviewer_records WHERE ${without('reviewer_experiments', REVIEW)}`,
   `DELETE FROM reviewer_rulings WHERE ${without('reviewer_experiments', REVIEW)}`,
   // Redacting a private revision seals the notes on a case's public ones too.
   `UPDATE dataset_case_events SET note = NULL WHERE ${isSealed('note')}`

@@ -2,7 +2,12 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { openDatasetFixture } from '../../plugins/evaluations/src/contracts/dataset-fixture'
+import { behaviorPlan } from '../../plugins/evaluations/src/contracts/behavior-comparison-fixture'
+import {
+  openDatasetFixture,
+  smallCase
+} from '../../plugins/evaluations/src/contracts/dataset-fixture'
+import { openComparisonFixture } from '../../plugins/evaluations/src/contracts/reviewer-comparison-fixture'
 import { EvaluatorVault } from '../../plugins/evaluations/src/dataset/evaluator-vault'
 import { deleteUnreadableCases } from '../../plugins/evaluations/src/dataset/unreadable-case-deletion'
 import {
@@ -173,4 +178,22 @@ it('deletes the other analyses of a project with their list', async () => {
   expect(analyses()).toEqual([])
   expect(listFindings(store.records, PROJECT, {})).toMatchObject({ matching: 0, analysisId: null })
   expect(proposals()).toHaveLength(1)
+})
+
+it('deletes behaviour records with their comparison, so a later case can still be withdrawn', async () => {
+  const lost = await openComparisonFixture([[smallCase('sum', 'defect', 3), 'development']])
+  try {
+    lost.approve(behaviorPlan([smallCase('sum', 'defect', 3)]))
+    const left = () => lost.db.db.prepare('SELECT 1 FROM reviewer_records').all()
+    expect(left()).toHaveLength(1)
+    deleteUnreadableCases(lost.db, await EvaluatorVault.open(undefined, true))
+    expect(left()).toEqual([])
+
+    const later = await openDatasetFixture(lost.db, lost.cases.projectKey)
+    const caseKey = later.admit(smallCase('list', 'clean-control'))
+    later.cases.withdraw(caseKey, 'owner', 'It names a customer.')
+    expect(later.cases.get(caseKey).status).toBe('withdrawn')
+  } finally {
+    lost.db.close()
+  }
 })
