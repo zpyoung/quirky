@@ -128,6 +128,27 @@ describe('prepare, then pin', () => {
   })
 })
 
+it("plans a new workstream without the issue kind's default pipeline", async () => {
+  const h = workflowHarness({ bind: false })
+  const uid = h.saveWorkflow(
+    hotBugs({ steps: { fix: { type: 'action', action: 'new_workstream', done: 'end' } } })
+  )
+  const issue = await h.fileIssue('Lock leak', { priority: 'urgent' })
+  const { plan, pipeline } = await preparePlan(h.ctx, {
+    issueUid: issue.uid,
+    workflowUid: uid,
+    workflowRev: 1,
+    stepId: 'fix',
+    runId: null
+  })
+
+  expect(pipeline).toBeNull()
+  expect(plan).toMatchObject({
+    pipelineId: null,
+    summary: 'New workstream · no pipeline · quirky/main · claude orchestrator'
+  })
+})
+
 describe('starting runs by hand', () => {
   async function twoIssues() {
     const h = workflowHarness()

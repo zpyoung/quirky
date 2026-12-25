@@ -1,6 +1,10 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { canonicalJson, planContent } from './plan-content.mjs'
-import { oneOffPipelineBlock, oneOffPipelineBlockReason } from './pipeline-selection'
+import {
+  NEW_WORKSTREAM_PIPELINE_REASON,
+  oneOffPipelineBlock,
+  oneOffPipelineBlockReason
+} from './pipeline-selection'
 import type { PipelineDefinition, PipelineLibraryEntry } from './pipeline-selection'
 import { IssuesError } from '../issues-error'
 import type { IssueRecord } from '../issue-types'
@@ -99,6 +103,11 @@ async function pickPipeline(
   issue: IssueRecord,
   deps: PlanDeps
 ): Promise<{ entry: PipelineLibraryEntry | null } | PlanFailure> {
+  if (step.action === 'new_workstream') {
+    return step.pipeline === undefined
+      ? { entry: null }
+      : failure('pipeline_invalid', NEW_WORKSTREAM_PIPELINE_REASON)
+  }
   const library = await deps.pipelines.list()
   if (step.pipeline !== undefined) {
     const named = library.find((entry) => entry.id === step.pipeline)
@@ -109,12 +118,9 @@ async function pickPipeline(
   const fallback = library.find(
     (entry) => entry.valid && entry.definition?.defaultFor.includes(issue.kind)
   )
-  if (fallback) {
-    return { entry: fallback }
-  }
-  return step.action === 'worktree_run'
-    ? failure('pipeline_not_found', `No pipeline is set for ${issue.kind} issues`)
-    : { entry: null }
+  return fallback
+    ? { entry: fallback }
+    : failure('pipeline_not_found', `No pipeline is set for ${issue.kind} issues`)
 }
 
 async function resolveRepoWork(
@@ -202,10 +208,7 @@ export async function resolvePlan(
   }
   const { entry } = picked
   if (entry) {
-    const block = oneOffPipelineBlock(
-      entry,
-      deps.project.isFolder && step.action === 'worktree_run'
-    )
+    const block = oneOffPipelineBlock(entry, deps.project.isFolder)
     if (block !== null) {
       const reason = oneOffPipelineBlockReason(block, entry.definition)
       return { plan: failure('pipeline_invalid', `${entry.id}: ${reason}`), pipeline: null }

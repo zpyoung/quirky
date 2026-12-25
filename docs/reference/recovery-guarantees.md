@@ -317,9 +317,8 @@ Observed by a fixture or test and left as they are:
   to answer again.
 - **A Workstream whose host exits during startup** reads as active, with no session and no reason, until its owner
   restarts it. That restart can start a second session, as described above.
-- **A saved Issues workflow can't start a Workstream.** It sends `worktreeName` and `branchName`, which the
-  [work-start contract](../../plugins/workstreams/src/contracts/work-start-v1.ts) rejects. The Start work picker
-  uses another request and isn't affected.
+- **A saved Issues workflow creates a Workstream only when its step names a base branch.** Workstreams reports no
+  default branch, so the step fails without one. Adding a task to a Workstream isn't affected. **Read**
 - **A saved Issues workflow can't start a one-off for a Git project.** The plan carries no workspace.
 - **Native Loops can send a prompt twice** when a send fails after writing. The Loop sends no operation id, and
   [the driver](../../src/main/fork-loops/loop-agent-session.ts) treats a send
