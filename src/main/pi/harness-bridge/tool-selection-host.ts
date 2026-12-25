@@ -64,6 +64,20 @@ const OPTIONAL_TOOLS = [
     name: 'quirky_diagnostics',
     does: 'checks edited code for new compiler errors',
     words: 'diagnostic problem error warning type check typecheck lint typescript javascript'
+  },
+  {
+    name: 'quirky_change_impact',
+    does: 'finds the code, tests and checks that depend on a change',
+    words:
+      'change impact affected depend dependent consumer caller break breaking downstream test ' +
+      'check contract interface api ownership owner refactor'
+  },
+  {
+    name: 'quirky_trace_flow',
+    does: 'follows a call or message to the code that handles it',
+    words:
+      'trace flow call follow path handler channel message event ipc rpc request route process ' +
+      'architecture'
   }
 ] as const
 
@@ -75,7 +89,9 @@ const NAVIGATION = [
   'quirky_symbol',
   'quirky_definition',
   'quirky_references',
-  'quirky_implementations'
+  'quirky_implementations',
+  'quirky_change_impact',
+  'quirky_trace_flow'
 ] as const
 
 function toolsFor(
@@ -88,7 +104,7 @@ function toolsFor(
     case 'edit':
       return ['read', 'grep', 'find', 'edit', 'write', ...NAVIGATION, DIAGNOSTICS]
     case 'verify':
-      return ['read', 'grep', 'bash', DIAGNOSTICS]
+      return ['read', 'grep', 'bash', DIAGNOSTICS, 'quirky_change_impact']
     case 'review':
       // A plain folder has no git history to compare with.
       return [

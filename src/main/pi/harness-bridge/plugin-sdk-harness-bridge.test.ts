@@ -525,6 +525,35 @@ it('gives the model a tool only from a run that starts while it is useful', asyn
   expect(pi.getActiveTools()).toEqual([])
 })
 
+it('names the tool that asks a plugin’s tool, while the model has it', async () => {
+  await openHost(['present'])
+  let useful = false
+  const covering: (string | null)[] = []
+  const start = (bridge: HarnessModuleBridge<'present'>): void => {
+    bridge.offerTool({
+      name: 'present',
+      label: 'Present',
+      description: 'Shows a report.',
+      parameters: { type: 'object' },
+      covers: ['quirky__reports__show'],
+      isUseful: () => useful,
+      onNameTaken: () => {},
+      execute: async () => ({ text: '', details: null })
+    })
+    bridge.on('agent_settled', () => {
+      covering.push(...['quirky__reports__show', 'present'].map(bridge.coveringTool))
+    })
+  }
+  const pi = new Pi()
+  await open(pi, harnessExtension([defineHarnessModule({ id: 'present', start })]))
+  for (useful of [false, true]) {
+    await pi.emit('before_agent_start')
+    await pi.emit('agent_settled')
+  }
+  expect(covering).toEqual([null, null, 'present', null])
+  expect(Object.keys(pi.getAllTools()[0] ?? {})).not.toContain('covers')
+})
+
 it('keeps the tool as its module is when Pi goes back to where it wasn’t', async () => {
   const host = await openHost(['present'])
   const pi = new Pi()

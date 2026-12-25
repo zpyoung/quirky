@@ -1,6 +1,7 @@
 // What an agent extension uses to talk to the Quirky that runs the chat. Quirky holds everything
 // that must last: the switches, the stored reports and the commands nobody has answered.
 
+import type { ChangeImpactMessages } from './change-impact.js'
 import type { CheckExpectation, CheckResult, VerificationChecklist } from './check-results.js'
 import type { LanguageToolsMessages } from './language-tools.js'
 import type { Known, TrajectoryUnknown } from './trajectory.js'
@@ -302,6 +303,7 @@ export type HarnessModuleMessages = {
     commands: Record<never, never>
   }
   'language-tools': LanguageToolsMessages
+  'change-impact': ChangeImpactMessages
 }
 
 /** The Pi events a module may listen to, with the fields it may rely on. */
@@ -443,6 +445,9 @@ export type HarnessTool = {
   isUseful?(): boolean
   /** Whether a task the person picks may hold it back. */
   isOptional?: boolean
+  /** Tools of plugins that this one asks for the model, by the names a chat finds them under. While
+   *  it is offered, `tool-selection` doesn't add them too. */
+  covers?: readonly string[]
   /** Another tool had this name when a run started and keeps it, so this one was not added. */
   onNameTaken(): void
   execute(params: unknown, call: HarnessToolCall): Promise<HarnessToolResult>
@@ -531,6 +536,8 @@ export type HarnessModuleBridge<Id extends keyof HarnessModuleMessages> = {
   offeredTools(): string[]
   /** Those of `offeredTools` that a task may hold back. */
   optionalTools(): string[]
+  /** The offered tool that already asks this plugin tool for the model, or null. */
+  coveringTool(name: string): string | null
   /** A line in the chat's status strip; null clears it. Showing one sends Quirky no message, and
    *  does nothing while the module is off. */
   showStatus(text: string | null): void

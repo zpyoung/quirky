@@ -166,6 +166,7 @@ class HostLink {
     onNameTaken: _taken,
     isUseful: _useful,
     isOptional: _optional,
+    covers: _covers,
     execute,
     ...definition
   }) {
@@ -559,6 +560,8 @@ export function harnessExtension(modules) {
             offerTool: (tool) => link.tools.push({ id, tool }),
             offeredTools: () => link.offeredTools(),
             optionalTools: () => link.offeredTools(({ isOptional }) => isOptional === true),
+            coveringTool: (name) =>
+              link.offeredTools(({ covers }) => covers?.includes(name) === true)[0] ?? null,
             showStatus: (text) => {
               // An answer that arrives after the module was turned off must not bring its line back.
               if (text === null || link.isOn(id)) {
