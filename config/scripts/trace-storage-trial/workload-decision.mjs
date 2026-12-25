@@ -1,5 +1,5 @@
+import { FAULTS } from './injected-faults.mjs'
 import { median, nearestRank, round } from './trial-decision.mjs'
-import { FAILURE_CLASSES } from './workload-problems.mjs'
 
 const CONTROL = '-control'
 
@@ -21,7 +21,7 @@ const sharedMeasures = (trial, deliveryBytes) => ({
   reopenMs: trial.once.reopenMs,
   maintenanceMs: trial.once.maintenanceMs,
   retentionMs: trial.once.retentionMs,
-  storeRssMiB: trial.peakTreeRssMiB - trial.harnessRssMiB,
+  storeRssMiB: Math.max(...Object.values(trial.memory)),
   diskToCorpusRatio: trial.once.diskBytes / deliveryBytes
 })
 
@@ -79,28 +79,42 @@ export function comparisonFailures({ trials, exportedSpans }) {
   return [...found, ...exported]
 }
 
-/** Which failure classes the injected faults did not turn into a failed comparison. */
+/** Which injected faults did not turn into a failed comparison of the class they must. */
 export const missedFaults = (faults) =>
-  Object.keys(FAILURE_CLASSES).filter(
-    (name) =>
-      !comparisonFailures({
-        trials: [{ arm: 'injected', set: 'observed', round: 0, ...faults[name] }]
-      }).some((failure) => failure.startsWith(`${name}:`))
+  Object.entries(FAULTS).flatMap(([name, { reports, at = '' }]) =>
+    comparisonFailures({
+      trials: [{ arm: 'injected', set: 'observed', round: 0, ...faults[name] }]
+    }).some((failure) => failure.startsWith(`${reports}: `) && failure.includes(`first ${at}`))
+      ? []
+      : [name]
   )
 
-function overShared(trials, corpora, candidate, rules) {
+/** The memory that a store took for one workload, next to the part of the round that took the most. */
+function memoryNote(own, workload) {
+  const parts = medianOfEach(own.map(({ memory }) => memory))
+  const [[largest]] = Object.entries(parts).toSorted(([, left], [, right]) => right - left)
+  return ` (most in ${largest}, ${parts[workload === 'erasure' ? 'erase' : workload]} in ${workload})`
+}
+
+function overShared(trials, corpora, candidate, rules, workload) {
   return rules.decidingSets.flatMap((set) => {
-    const rows = finished(trials, set, candidate).map((trial) =>
-      sharedMeasures(trial, corpora[set].deliveryBytes)
+    const own = finished(trials, set, candidate)
+    if (own.length === 0) {
+      return []
+    }
+    const medians = medianOfEach(
+      own.map((trial) => sharedMeasures(trial, corpora[set].deliveryBytes))
     )
-    return rows.length === 0
-      ? []
-      : Object.entries(medianOfEach(rows)).flatMap(([name, value]) =>
+    return Object.entries(medians)
+      .filter(
+        ([name, value]) =>
           value > rules.sharedBudgets[name] &&
           (name !== 'diskToCorpusRatio' || set === rules.decidingSets.at(-1))
-            ? [`${name} ${value} on ${set}`]
-            : []
-        )
+      )
+      .map(
+        ([name, value]) =>
+          `${name} ${value} on ${set}${name === 'storeRssMiB' ? memoryNote(own, workload) : ''}`
+      )
   })
 }
 
@@ -142,10 +156,13 @@ function objections(workload, candidate, { rules, trials, erasedBytes, exportedS
   return reasons
 }
 
-function judgeWorkload(workload, candidate, shared, inputs) {
-  const { rules, trials } = inputs
+function judgeWorkload(workload, candidate, inputs) {
+  const { rules, trials, corpora } = inputs
   const { budgetP95Ms } = rules.workloads[workload]
-  const reasons = [...shared, ...objections(workload, candidate, inputs)]
+  const reasons = [
+    ...overShared(trials, corpora, candidate, rules, workload),
+    ...objections(workload, candidate, inputs)
+  ]
   const medians = {}
   let conclusive = true
   for (const set of rules.decidingSets) {
@@ -178,15 +195,12 @@ function isEnoughFaster(comparison, noise, { minimumSpeedup, minimumSavingMs }) 
 
 /** Applies the committed rules to the raw samples. It takes no threshold of its own. */
 export function decideWorkloads(inputs) {
-  const { rules, trials, corpora } = inputs
+  const { rules, trials } = inputs
   const largest = rules.decidingSets.at(-1)
-  const shared = Object.fromEntries(
-    rules.candidates.map((name) => [name, overShared(trials, corpora, name, rules)])
-  )
   return Object.fromEntries(
     Object.keys(rules.workloads).map((workload) => {
       const judged = rules.candidates.map((candidate) => {
-        const result = judgeWorkload(workload, candidate, shared[candidate], inputs)
+        const result = judgeWorkload(workload, candidate, inputs)
         if (candidate === rules.fallback) {
           return [candidate, { verdict: 'keep', ...result }]
         }
@@ -215,6 +229,19 @@ export function decideWorkloads(inputs) {
     })
   )
 }
+
+/** The verdicts if nobody asked a store what it declared unsupported. For information only. */
+export const decideWithoutDeclared = (inputs) =>
+  decideWorkloads({
+    ...inputs,
+    trials: inputs.trials.map(
+      ({ memory: { declaredUnsupported: _part, ...memory }, ...trial }) => ({
+        ...trial,
+        memory,
+        reported: []
+      })
+    )
+  })
 
 /** The stores of each corpus from fast to slow, by the median of their rounds' p95. */
 function rankStores({ rules, trials }) {
@@ -305,6 +332,8 @@ function summarizeArm(trials, { deliveryBytes, importedDeliveries, held }, workl
     importedPerSecond: Math.round(importedDeliveries / (importMs / 1000)),
     closeMs: round(median(trials.map(({ once }) => once.closeMs))),
     cpuSeconds: medianOfEach(trials.map(({ cpu }) => cpu)),
+    memoryMiB: medianOfEach(trials.map(({ memory }) => memory)),
+    trialRssMiB: round(median(trials.map((trial) => trial.trialRssMiB))),
     diskBytes: median(trials.map(({ once }) => once.diskBytes)),
     held
   }
@@ -312,7 +341,7 @@ function summarizeArm(trials, { deliveryBytes, importedDeliveries, held }, workl
 
 /** Why a run is no evidence. Keeping the fallback isn't such a reason. */
 function runFailures(results) {
-  const { rules, trials, faults, teardown, erasedBytes, observe } = results
+  const { rules, trials, faults, teardown, erasedBytes, observe, decisive } = results
   const expected =
     rules.schedule.rounds * rules.schedule.arms.length * Object.keys(rules.sets).length
   const complete = trials.filter(({ failure }) => failure === null).length
@@ -326,7 +355,7 @@ function runFailures(results) {
     ...(teardown.leftovers > 0 || !teardown.temporaryFolderRemoved
       ? ['The run left a process, port or file behind.']
       : []),
-    ...(observe?.failures ?? ['The cost of Observe was not measured.'])
+    ...(observe?.failures ?? (decisive ? ['The cost of Observe was not measured.'] : []))
   ]
 }
 
@@ -334,6 +363,7 @@ function runFailures(results) {
 export const concludeWorkloads = (results) => ({
   summary: summarizeTrials(results),
   decision: decideWorkloads(results),
+  decisionWithoutDeclared: decideWithoutDeclared(results),
   rankings: rankStores(results),
   reversals: rankingReversals(results),
   failures: runFailures(results)

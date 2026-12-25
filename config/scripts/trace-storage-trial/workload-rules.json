@@ -4,7 +4,7 @@
   "agreed": "Written before the measured run. Queries, indexes and table layouts were chosen on FAB-177's synthetic corpus and on the tuning part of the observed traces. The held-out part, which decides, had been captured and checked against its scripts, but no store had been given it. One dry run on the tuning part changed one rule: the disk ratio counts only at the size limit, because DuckDB's and TrajectDB's fixed files are larger than a small corpus.",
   "fallback": "sqlite",
   "candidates": ["sqlite", "duckdb", "trajectdb"],
-  "failureRule": "A wrong match, a lost event, something of another project, or an unsupported question that wasn't declared fails the whole comparison, whichever store gave it.",
+  "failureRule": "A wrong match, a lost event, something of another project, or an unsupported question that wasn't declared fails the whole comparison, whichever store gave it. This also holds for a search that runs during a write, which may give the answer from before the write or after it, and for the content of every event that is read back.",
   "sets": {
     "synthetic": "FAB-177's generated corpus. Reported, never decisive.",
     "observed": "The held-out chats as they were captured. Decides.",
@@ -17,7 +17,7 @@
       "bashSuccessNext": "At Observe's default size limit it needs more than the 256 MiB that TrajectDB allows a query by default, so the server refuses it. SQLite and DuckDB answer it within the same limit."
     }
   },
-  "declaredRule": "Declared after the first measured run, which failed for it and stays in results/workloads-first-run. A store that refuses a declared question in a deciding set is deferred for that workload. No budget changed.",
+  "declaredRule": "Declared after the first measured run, which failed for it and stays in results/workloads-first-run. A store that refuses a declared question in a deciding set is deferred for that workload. Its declared questions are asked after all others, because a server keeps the memory that they took. No budget changed.",
   "decidingSets": ["observed", "observedAtLimit"],
   "workloads": {
     "liveWrites": {
@@ -38,7 +38,8 @@
     "storeRssMiB": 512,
     "diskToCorpusRatio": 3
   },
-  "sharedBudgetRule": "Medians over rounds, on both deciding sets, except the disk ratio, which counts on the set at the size limit. They count for every workload, because a store that can't run beside Quirky can't serve one.",
+  "sharedBudgetRule": "Medians over rounds, on both deciding sets, except the disk ratio, which counts on the set at the size limit. They count for every workload, because a store that can't run beside Quirky can't serve one. storeRssMiB is the peak of a round, whichever part of it took the most. A reason names that part and what the workload itself took. For a store that is a process of its own, only that process counts. One that runs inside the trial's process is charged with all that this process grew.",
+  "changedAfterTheSecondRun": "Before the third run, storeRssMiB was the peak of the whole process tree, so TrajectDB was also charged with the trial's own memory. The answers of the searches during writes and the content of events read back were not checked. No budget and no verdict rule changed. The second run stays in results/workloads-second-run.",
   "erasureRule": "Besides its budget, no file may hold an erased identifier as plain text after the store's documented reclaim step.",
   "replacement": {
     "minimumSpeedup": 2,

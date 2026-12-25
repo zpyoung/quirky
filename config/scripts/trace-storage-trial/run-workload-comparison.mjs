@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { parseArgs } from 'node:util'
 import { gzipSync } from 'node:zlib'
+import { FAULTS } from './injected-faults.mjs'
 import { readInstalledCandidate } from './install-candidates.mjs'
 import { expectedMatches } from './observed-traces/observed-answers.mjs'
 import { candidateOf } from './trial-decision.mjs'
@@ -13,12 +14,11 @@ import { armsInRound } from './trial-schedule.mjs'
 import { createWorkerRuns } from './trial-worker-runs.mjs'
 import { openWorkloadSet } from './workload-corpora.mjs'
 import { concludeWorkloads } from './workload-decision.mjs'
-import { FAILURE_CLASSES } from './workload-problems.mjs'
 import { renderWorkloadReport } from './workload-report.mjs'
 
 const rulesFile = join(import.meta.dirname, 'workload-rules.json')
 const USAGE =
-  'Usage: run-workload-comparison.mjs [--part tuning] [--rounds <n>] [--inject <failure class>] [--observe <result of measure-observe-cost.mjs>] <candidates folder> <output folder>'
+  'Usage: run-workload-comparison.mjs [--part tuning] [--rounds <n>] [--inject <fault>] [--observe <result of measure-observe-cost.mjs>] <candidates folder> <output folder>'
 
 async function main() {
   const { values, positionals } = parseArgs({
@@ -32,7 +32,8 @@ async function main() {
     }
   })
   const [candidatesFolder, outputFolder] = positionals.map((path) => resolve(path))
-  if (!candidatesFolder || !outputFolder) {
+  const isKnownFault = values.inject === undefined || values.inject in FAULTS
+  if (!candidatesFolder || !outputFolder || !isKnownFault) {
     throw new Error(USAGE)
   }
   const committed = JSON.parse(readFileSync(rulesFile, 'utf8'))
@@ -83,13 +84,15 @@ async function compare({ root, candidatesFolder, rules, part, inject }) {
     readFileSync(join(import.meta.dirname, 'observed-traces/expected-matches.json'), 'utf8')
   )
   assert.deepEqual(expectedMatches(part), pinned[part], 'The reference no longer gives these IDs')
+  const { arms, rounds, readEvery, ...schedule } = rules.schedule
   const corpora = {}
   const setFiles = {}
   for (const name of Object.keys(rules.sets)) {
     const set = await openWorkloadSet(name, {
       part,
       sampling: rules.sampling,
-      limits: rules.product
+      limits: rules.product,
+      readEvery
     })
     setFiles[name] = join(root, `${name}.json`)
     writeFileSync(setFiles[name], JSON.stringify(set))
@@ -106,7 +109,6 @@ async function compare({ root, candidatesFolder, rules, part, inject }) {
     }
   }
   const { runWorker, totals } = createWorkerRuns({ root, candidatesFolder, limits: rules.limits })
-  const { arms, rounds, ...schedule } = rules.schedule
 
   const candidates = {}
   const erasedBytes = {}
@@ -119,7 +121,7 @@ async function compare({ root, candidatesFolder, rules, part, inject }) {
     erasedBytes[name] = await runWorker('erasedBytes', name, { setFile: setFiles.observed })
   }
   const faults = {}
-  for (const fault of Object.keys(FAILURE_CLASSES)) {
+  for (const fault of Object.keys(FAULTS)) {
     const { problems, failure } = await runWorker('workloads', rules.fallback, {
       setFile: setFiles.observed,
       schedule,

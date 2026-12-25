@@ -1,7 +1,13 @@
 import { canonicalJson } from '../../../src/packages/plugin-sdk/canonical-json.js'
 import { openStoredTrajectory } from './stored-trajectory.mjs'
 import { readHistory } from './trial-expectations.mjs'
-import { createProblemLog, foreignNames, judgeAnswer, judgeHistory } from './workload-problems.mjs'
+import {
+  createProblemLog,
+  foreignNames,
+  historyOf,
+  judgeAnswer,
+  judgeHistory
+} from './workload-problems.mjs'
 
 const round = (value) => Math.round(value * 1000) / 1000
 
@@ -48,6 +54,8 @@ export async function runWorkloads({ open, set, schedule, unsupported = {}, inst
   }
   const once = {}
   const cpu = {}
+  const memory = {}
+  let trialRssMiB = 0
   const { problems, note } = createProblemLog()
   const reported = new Set()
   const timed = async (work) => {
@@ -55,10 +63,18 @@ export async function runWorkloads({ open, set, schedule, unsupported = {}, inst
     const value = await work()
     return { value, ms: round(performance.now() - started) }
   }
-  const phase = async (name, work) => {
+  /** Adds the largest memory since the last call to one part of the round. */
+  const chargeMemory = (part) => {
+    const { storeMiB, trialMiB } = instruments.takeMemory(engine)
+    memory[part] = Math.max(memory[part] ?? 0, storeMiB)
+    trialRssMiB = Math.max(trialRssMiB, trialMiB)
+  }
+  const phase = async (name, work, part = name) => {
+    chargeMemory('other')
     const before = instruments.cpuSeconds(engine)
     const result = await work()
     cpu[name] = round((cpu[name] ?? 0) + instruments.cpuSeconds(engine) - before)
+    chargeMemory(part)
     return result
   }
   let engine
@@ -68,18 +84,20 @@ export async function runWorkloads({ open, set, schedule, unsupported = {}, inst
     store = await openStoredTrajectory(engine)
   }
 
-  async function ask({ workload, name, expected, ask: question }, index, into) {
-    let answer = { value: undefined, ms: 0 }
-    let error = null
+  async function answerTo({ ask }) {
     try {
-      answer = await timed(question)
-    } catch (thrown) {
-      error = thrown
+      return { ...(await timed(ask)), error: null }
+    } catch (error) {
+      return { value: undefined, ms: 0, error }
     }
+  }
+
+  function judge({ workload, name, expected, accepted }, index, { value, ms, error }, into) {
     const failure = judgeAnswer({
       name,
       expected,
-      actual: answer.value,
+      accepted,
+      actual: value,
       error,
       foreign: foreign[index],
       unsupported
@@ -88,15 +106,15 @@ export async function runWorkloads({ open, set, schedule, unsupported = {}, inst
     if (error && !failure) {
       reported.add(name)
     } else {
-      into?.push({ project: index, name, ms: answer.ms })
+      into?.push({ project: index, name, ms })
     }
   }
 
   async function checkHistory(index, expected, name) {
     const { scope } = projects[index]
     const { events } = await readHistory(store.reader(scope), scope)
-    const actual = events.map(({ id, revision }) => [id, revision])
-    note(judgeHistory({ expected, actual, foreign: foreign[index] }), 'history', name, index)
+    const failure = judgeHistory({ expected, actual: historyOf(events), foreign: foreign[index] })
+    note(failure, 'history', name, index)
   }
 
   once.openMs = (await timed(start)).ms
@@ -115,35 +133,44 @@ export async function runWorkloads({ open, set, schedule, unsupported = {}, inst
     once.maintenanceMs = (await timed(() => engine.maintain())).ms
   })
   await phase('liveWrites', async () => {
-    const [first] = projects
-    const reader = store.reader(first.scope)
-    const [pattern] = Object.values(first.patterns)
+    const { name, pattern, accepted } = set.searchWhileWriting
+    const reader = store.reader(projects[0].scope)
+    const search = { workload: 'liveWrites', name, ask: () => reader.match(pattern) }
     for (const [index, batch] of set.live.entries()) {
       let reading = null
       const { ms } = await timed(() => {
-        // A person searches the history while the chat goes on. What the write waits for it counts.
-        reading = index % schedule.readEvery === 0 ? reader.match(pattern) : null
+        // What the write waits for the search counts.
+        reading = accepted[index] && answerTo(search)
         return accept(batch)
       })
       samples.liveWrites.push(ms)
-      await reading
+      if (reading) {
+        judge({ ...search, accepted: accepted[index] }, 0, await reading)
+      }
     }
   })
   if (canonicalJson(statuses) !== canonicalJson(set.statuses)) {
     note('wrongMatch', 'liveWrites', 'receipts', null)
   }
 
-  const questions = projects.map((project) => questionsOf(project, store.reader(project.scope)))
-  for (let pass = 0; pass < schedule.warmupPasses + schedule.measuredPasses; pass += 1) {
-    for (const [index, own] of questions.entries()) {
-      for (const question of own) {
-        const into = pass < schedule.warmupPasses ? null : samples[question.workload]
-        await phase(question.workload, () => ask(question, index, into))
+  const questions = projects.flatMap((project, index) =>
+    questionsOf(project, store.reader(project.scope)).map((question) => ({ ...question, index }))
+  )
+  const isDeclared = ({ name }) => name in unsupported
+  async function askAll(asked, part) {
+    for (let pass = 0; pass < schedule.warmupPasses + schedule.measuredPasses; pass += 1) {
+      for (const question of asked) {
+        const { workload, index } = question
+        const answer = await phase(workload, () => answerTo(question), part)
+        judge(question, index, answer, pass < schedule.warmupPasses ? null : samples[workload])
       }
     }
   }
-  for (const [index, { scope, ids }] of projects.entries()) {
-    await checkHistory(index, ids, 'everything')
+  await askAll(questions.filter((question) => !isDeclared(question)))
+  // Last, because a server keeps the memory that a refused question took.
+  await askAll(questions.filter(isDeclared), 'declaredUnsupported')
+  for (const [index, { scope, history }] of projects.entries()) {
+    await checkHistory(index, history, 'everything')
     const other = projects[(index + 1) % projects.length].scope
     const refused = await store
       .reader(scope)
@@ -155,6 +182,7 @@ export async function runWorkloads({ open, set, schedule, unsupported = {}, inst
     note(refused ? null : 'crossProjectLeak', 'history', 'another project', index)
   }
 
+  chargeMemory('other')
   await store.close()
   once.diskBytes = instruments.diskBytes()
   once.reopenMs = (
@@ -167,19 +195,29 @@ export async function runWorkloads({ open, set, schedule, unsupported = {}, inst
   await phase('retention', async () => {
     once.retentionMs = (await timed(() => store.keepNewest(oldest.scope, oldest.kept))).ms
   })
-  await checkHistory(0, oldest.ids.slice(-oldest.kept), 'after the retention limit')
+  await checkHistory(0, oldest.history.slice(-oldest.kept), 'after the retention limit')
   await phase('erase', async () => {
     once.eraseMs = (await timed(() => store.erase(erased.scope))).ms
   })
   await checkHistory(1, [], 'after an erase')
   for (let index = 2; index < projects.length; index += 1) {
-    await checkHistory(index, projects[index].ids, 'after another project was erased')
+    await checkHistory(index, projects[index].history, 'after another project was erased')
   }
   const { held } = await store.coverage()
-  const left = set.held - erased.ids.length - (oldest.ids.length - oldest.kept)
+  const left = set.held - erased.history.length - (oldest.history.length - oldest.kept)
   if (held !== left) {
     note(held < left ? 'lostEvent' : 'wrongMatch', 'erase', 'count', null)
   }
+  chargeMemory('other')
   once.closeMs = (await timed(() => store.close())).ms
-  return { version: engine.version, samples, once, cpu, problems, reported: [...reported] }
+  return {
+    version: engine.version,
+    samples,
+    once,
+    cpu,
+    memory,
+    trialRssMiB,
+    problems,
+    reported: [...reported]
+  }
 }

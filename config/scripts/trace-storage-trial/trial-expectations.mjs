@@ -68,6 +68,33 @@ export async function referenceFor(deliveries, corpus = {}) {
   return { receipts, coverage, answers: answersFor(events, coverage.missing, corpus) }
 }
 
+/**
+ * What a pattern query may answer while one of `live` is being written: what held before it, or after.
+ * Every `readEvery`th delivery is read during its write.
+ */
+export async function answersDuringWrites({ imported, live, scope, pattern, readEvery }) {
+  const memory = createMemoryTrajectory({ maxEvents: [...imported, ...live].flat().length + 1 })
+  for (const batch of imported) {
+    await memory.accept(batch)
+  }
+  async function answer() {
+    const { events } = await readHistory(memory.history, scope)
+    const { missing } = await memory.coverage()
+    return matchTrajectories(events, pattern, {
+      host: scope.host,
+      missing: missing.filter(inScope(scope))
+    })
+  }
+  const accepted = []
+  for (const [index, batch] of live.entries()) {
+    const isRead = index % readEvery === 0
+    const before = isRead ? await answer() : null
+    await memory.accept(batch)
+    accepted.push(isRead ? [before, await answer()] : null)
+  }
+  return accepted
+}
+
 /** The records the generator planted, which the reference matcher must find and nothing else. */
 export function plantedMatches(planted, scopeIndex, pattern) {
   return sortMatches(

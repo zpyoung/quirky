@@ -1,4 +1,5 @@
 import { canonicalJson } from '../../../src/packages/plugin-sdk/canonical-json.js'
+import { digestOf } from './trial-corpus.mjs'
 
 /** The ways an answer fails the whole comparison, whichever candidate gave it. */
 export const FAILURE_CLASSES = {
@@ -20,22 +21,34 @@ function namesAnother(actual, foreign) {
 }
 
 /**
- * Judges one answer. `foreign` holds the names that only other projects use, and `unsupported` the
+ * Judges one answer. `accepted` holds more than one where a write runs meanwhile. `foreign` holds the names that only other projects use, and `unsupported` the
  * questions that the candidate said it can't answer.
  */
-export function judgeAnswer({ name, expected, actual, error, foreign, unsupported = {} }) {
+export function judgeAnswer({
+  name,
+  expected,
+  accepted = [expected],
+  actual,
+  error,
+  foreign,
+  unsupported = {}
+}) {
   if (error) {
     return name in unsupported && error instanceof UnsupportedQueryError
       ? null
       : 'unreportedUnsupported'
   }
-  if (same(expected, actual)) {
+  if (accepted.some((answer) => same(answer, actual))) {
     return null
   }
   return namesAnother(actual, foreign) ? 'crossProjectLeak' : 'wrongMatch'
 }
 
-/** Judges a read of everything that one project holds, given as pairs of an ID and a revision. */
+/** Everything that must come back unchanged, small enough to keep for each event. */
+export const historyOf = (events) =>
+  events.map((event) => [event.id, event.revision, digestOf(event)])
+
+/** Judges a read of everything that one project holds, as `historyOf` gives it. */
 export function judgeHistory({ expected, actual, foreign }) {
   const held = new Map(actual)
   if (expected.some(([id, revision]) => !(held.get(id) >= revision))) {

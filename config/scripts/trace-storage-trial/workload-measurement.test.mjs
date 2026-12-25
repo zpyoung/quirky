@@ -16,6 +16,7 @@ beforeAll(async () => {
   set = await openWorkloadSet('observed', {
     part: 'tuning',
     limits: { defaultLimitBytes: 0 },
+    readEvery: 2,
     sampling: { liveDeliveries: 5, sessions: 4, attemptPairs: 4, expiredShare: 0.1 }
   })
 })
@@ -32,8 +33,12 @@ async function failuresOf(breakEngine, unsupported) {
     open: async () => breakEngine(await openSqliteEngine({ folder, engineMemoryMiB: 16 })),
     set,
     unsupported,
-    schedule: { warmupPasses: 0, measuredPasses: 1, readEvery: 2 },
-    instruments: { cpuSeconds: () => 0, diskBytes: () => 0 }
+    schedule: { warmupPasses: 0, measuredPasses: 1 },
+    instruments: {
+      cpuSeconds: () => 0,
+      diskBytes: () => 0,
+      takeMemory: () => ({ storeMiB: 0, trialMiB: 0 })
+    }
   })
   return comparisonFailures({ trials: [{ arm: 'sqlite', set: 'observed', round: 0, problems }] })
 }
@@ -42,12 +47,18 @@ it('finds nothing wrong with SQLite', async () => {
   expect(await failuresOf((engine) => engine)).toEqual([])
 })
 
-it.each(Object.keys(FAULTS))('fails the comparison on an injected %s', async (fault) => {
-  const failures = await failuresOf((engine) => withFault(engine, fault))
-  expect(failures).toEqual(
-    expect.arrayContaining([expect.stringMatching(new RegExp(`^${fault}: `))])
-  )
-})
+it.each(Object.entries(FAULTS))(
+  'fails the comparison on an injected %s',
+  async (fault, { reports, at }) => {
+    const failures = await failuresOf((engine) => withFault(engine, fault))
+    expect(failures).toEqual(
+      expect.arrayContaining([expect.stringMatching(new RegExp(`^${reports}: `))])
+    )
+    if (at) {
+      expect(failures).toEqual([expect.stringContaining(` first ${at} `)])
+    }
+  }
+)
 
 it('accepts an unsupported question only where the store said so before', async () => {
   const withoutSums = (engine) => ({

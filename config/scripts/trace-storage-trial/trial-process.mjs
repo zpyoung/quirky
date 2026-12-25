@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { join } from 'node:path'
 import process from 'node:process'
@@ -38,6 +38,13 @@ export function processCost(processId) {
     cpuSeconds: (Number(utime) + Number(stime)) / CLOCK_TICKS_PER_SECOND,
     peakRssBytes: Number(peak) * 1024
   }
+}
+
+/** The largest resident memory of a process since the last call for it. */
+export function takePeakRss(processId) {
+  const { peakRssBytes } = processCost(processId)
+  writeFileSync(`/proc/${processId}/clear_refs`, '5')
+  return peakRssBytes
 }
 
 export const allocatedBytes = (folder) =>

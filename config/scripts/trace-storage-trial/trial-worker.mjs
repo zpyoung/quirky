@@ -8,7 +8,7 @@ import { withFault } from './injected-faults.mjs'
 import { openStoredTrajectory } from './stored-trajectory.mjs'
 import { createTrialCorpus, digestOf, TRIAL_PATTERNS, TRIAL_SCOPES } from './trial-corpus.mjs'
 import { batchesOf, readHistory, referenceFor } from './trial-expectations.mjs'
-import { allocatedBytes, processCost } from './trial-process.mjs'
+import { allocatedBytes, processCost, takePeakRss } from './trial-process.mjs'
 import { runWorkloads } from './workload-measurement.mjs'
 
 const [mode, inputFile] = process.argv.slice(2)
@@ -27,6 +27,7 @@ function openEngine(name) {
 }
 
 const round = (value) => Math.round(value * 1000) / 1000
+const mebibytes = (bytes) => Math.round(bytes / 1024 / 1024)
 
 async function timed(samples, work) {
   const started = performance.now()
@@ -179,19 +180,31 @@ function openCorpusStore() {
   }
 }
 
+/**
+ * Tells the store's memory from the trial's own. A store inside this process can't be told apart, so
+ * it is charged with all that the process grew, which can only count against it.
+ */
+function memoryMeter() {
+  takePeakRss(process.pid)
+  const atStart = process.memoryUsage.rss()
+  return ({ service }) => {
+    const own = takePeakRss(process.pid)
+    const store = service ? takePeakRss(service.processId) : Math.max(own - atStart, 0)
+    return { storeMiB: mebibytes(store), trialMiB: mebibytes(service ? own : atStart) }
+  }
+}
+
 /** One round of the six workloads for one arm. */
 async function workloads() {
   const { ports, open, set, diskBytes } = openCorpusStore()
-  const harnessRssMiB = Math.round(process.memoryUsage.rss() / 1024 / 1024)
-  const instruments = { cpuSeconds, diskBytes }
   const measured = await runWorkloads({
     open,
     set,
     schedule: input.schedule,
     unsupported: input.unsupported,
-    instruments
+    instruments: { cpuSeconds, diskBytes, takeMemory: memoryMeter() }
   })
-  return { ...measured, harnessRssMiB, ports }
+  return { ...measured, ports }
 }
 
 async function erasedBytes() {

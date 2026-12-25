@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import { judgeObserve } from './observe-cost-decision.mjs'
-import { decideWorkloads, rankingReversals } from './workload-decision.mjs'
+import { decideWithoutDeclared, decideWorkloads, rankingReversals } from './workload-decision.mjs'
 
 const committed = JSON.parse(
   readFileSync(new URL('./workload-rules.json', import.meta.url), 'utf8')
@@ -37,8 +37,14 @@ function trialsWith(searchMs, change = () => ({})) {
             eraseMs: 1,
             diskBytes: 1_000_000
           },
-          peakTreeRssMiB: 200,
-          harnessRssMiB: 100
+          memory: {
+            liveWrites: 90,
+            search: 100,
+            reconstruction: 90,
+            diff: 90,
+            costs: 90,
+            erase: 90
+          }
         }
         return { ...trial, ...change(trial) }
       })
@@ -67,13 +73,30 @@ it('defers a store over a budget, also one that no single workload has', () => {
   expect(slow.search.trajectdb.verdict).toBe('defer')
   expect(slow.diff.trajectdb.verdict).toBe('restrict')
   const large = decide(
-    trialsWith({ sqlite: 10, duckdb: 10, trajectdb: 10 }, ({ arm }) =>
-      arm === 'duckdb' ? { peakTreeRssMiB: 700 } : {}
+    trialsWith({ sqlite: 10, duckdb: 10, trajectdb: 10 }, ({ arm, memory }) =>
+      arm === 'duckdb' ? { memory: { ...memory, search: 700 } } : {}
     )
   )
   expect(Object.values(large).map(({ duckdb }) => duckdb.verdict)).toEqual(
     Object.keys(committed.workloads).map(() => 'defer')
   )
+})
+
+it('tells the memory of a refused question from that of the workloads', () => {
+  const trials = trialsWith({ sqlite: 10, duckdb: 10, trajectdb: 10 }, ({ arm, memory }) =>
+    arm === 'trajectdb'
+      ? { memory: { ...memory, declaredUnsupported: 700 }, reported: ['bashSuccessNext'] }
+      : {}
+  )
+  const inputs = { rules: committed, trials, corpora, erasedBytes, exportedSpans: null }
+  expect(decideWorkloads(inputs).diff.trajectdb).toMatchObject({
+    verdict: 'defer',
+    reasons: Array(2)
+      .fill('(most in declaredUnsupported, 90 in diff)')
+      .map((note) => expect.stringContaining(note))
+  })
+  const { diff, search } = decideWithoutDeclared(inputs)
+  expect([diff, search].map(({ trajectdb }) => trajectdb.verdict)).toEqual(['restrict', 'restrict'])
 })
 
 it('is inconclusive when two identical arms differ too much or a round is missing', () => {

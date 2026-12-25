@@ -11,7 +11,7 @@ import {
   twinProject
 } from './observed-traces/observed-corpus.mjs'
 import { createTrialCorpus, TRIAL_PATTERNS, TRIAL_SCOPES } from './trial-corpus.mjs'
-import { batchesOf, referenceFor } from './trial-expectations.mjs'
+import { answersDuringWrites, batchesOf, referenceFor } from './trial-expectations.mjs'
 import {
   chooseAttemptPairs,
   chooseSessions,
@@ -19,7 +19,7 @@ import {
   diffAnswer,
   sessionAnswer
 } from './workload-answers.mjs'
-import { namesOf } from './workload-problems.mjs'
+import { historyOf, namesOf } from './workload-problems.mjs'
 
 /** Takes a delivery of each project in turn, as when a chat runs in every one of them. */
 function takeTurns(projects) {
@@ -82,15 +82,23 @@ const observedSet = (projects) => ({
 export const WORKLOAD_SETS = Object.keys(SETS)
 
 /** One corpus with every question asked of it and the portable answer to each. */
-export async function openWorkloadSet(name, { sampling, limits, part = 'heldOut' }) {
+export async function openWorkloadSet(name, { sampling, limits, readEvery, part = 'heldOut' }) {
   const { batches, scopes, patterns } = SETS[name](readObservedPart(part), limits)
   const { imported, live } = splitDeliveries(batches, sampling.liveDeliveries)
   const deliveries = [...imported, ...live].flat()
   const { receipts, coverage, answers } = await referenceFor(deliveries, { scopes, patterns })
+  const [{ scope: readScope, events: readEvents }] = answers
+  const [searchName, pattern] = Object.entries(patterns(readEvents))[0]
   return {
     name,
     imported,
     live,
+    /** A person searches the first project's history while the chats go on. */
+    searchWhileWriting: {
+      name: searchName,
+      pattern,
+      accepted: await answersDuringWrites({ imported, live, scope: readScope, pattern, readEvery })
+    },
     statuses: receipts.map(({ status }) => status),
     held: coverage.held,
     deliveryBytes: deliveries.reduce(
@@ -104,7 +112,7 @@ export async function openWorkloadSet(name, { sampling, limits, part = 'heldOut'
     projects: answers.map(({ scope, events, matches }) => ({
       scope,
       names: namesOf(events, projectTrajectory(events)),
-      ids: events.map(({ id, revision }) => [id, revision]),
+      history: historyOf(events),
       kept: Math.ceil(events.length * (1 - sampling.expiredShare)),
       patterns: patterns(events),
       matches,

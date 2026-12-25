@@ -1,3 +1,4 @@
+import { FAULTS } from './injected-faults.mjs'
 import { mebibytes, milliseconds, table } from './trial-report.mjs'
 import { FAILURE_CLASSES } from './workload-problems.mjs'
 
@@ -38,6 +39,7 @@ const SHARED_ROWS = [
   ],
   ['Retention limit ms', ({ shared }) => milliseconds(shared.retentionMs)],
   ['Memory of the store MiB', ({ shared }) => shared.storeRssMiB.toFixed(0)],
+  ["Memory of the trial's own process MiB", ({ trialRssMiB }) => trialRssMiB.toFixed(0)],
   [
     'Disk MiB, ratio to the corpus',
     ({ diskBytes, shared }) => `${mebibytes(diskBytes)}, ${shared.diskToCorpusRatio.toFixed(2)}`
@@ -55,6 +57,20 @@ const SHARED_ROWS = [
       [cpu.maintenance, cpu.retention, cpu.erase].map((value) => value.toFixed(2)).join(' / ')
   ]
 ]
+
+const MEMORY_ROWS = {
+  import: 'Import',
+  maintenance: 'Maintenance after the import',
+  liveWrites: 'Writes during a running chat',
+  reconstruction: 'Session reconstruction',
+  search: 'Searches',
+  diff: 'Trajectory diffs',
+  costs: 'Cost rollups',
+  declaredUnsupported: 'Questions that were declared unsupported',
+  retention: 'Retention limit',
+  erase: 'Scoped erasure',
+  other: "Opening, closing and the trial's own checks of the whole history"
+}
 
 function setSections({ rules, corpora, summary }) {
   return Object.keys(rules.sets).flatMap((set) => {
@@ -75,6 +91,13 @@ function setSections({ rules, corpora, summary }) {
       table(
         ['Median over rounds', ...arms],
         SHARED_ROWS.map(([label, read]) => [label, ...arms.map((arm) => read(summary[set][arm]))])
+      ),
+      table(
+        ['Largest memory of the store MiB, median over rounds', ...arms],
+        named(MEMORY_ROWS).map(([part, label]) => [
+          label,
+          ...arms.map((arm) => summary[set][arm].memoryMiB[part]?.toFixed(0) ?? '-')
+        ])
       )
     ]
   })
@@ -229,6 +252,16 @@ export function renderWorkloadReport(results) {
         ([question, why]) => `Declared unsupported, ${name}, ${question}: ${why}`
       )
     ),
+    '### Without the declared questions',
+    'What the verdict of a store would be if nobody asked it a question that it declared unsupported. It decides nothing.',
+    named(results.decisionWithoutDeclared)
+      .flatMap(([workload, judged]) =>
+        Object.keys(rules.declaredUnsupported).map((name) => {
+          const { verdict, reasons } = judged[name]
+          return `- ${rules.workloads[workload].title}, ${name}: ${verdict}, ${reasons.join('; ')}`
+        })
+      )
+      .join('\n'),
     '## Synthetic and observed distributions',
     table(
       ['Measure', ...sets],
@@ -271,12 +304,12 @@ export function renderWorkloadReport(results) {
     ...observeSections(results.observe, rules),
     '## Injected faults',
     table(
-      ['Fault put into the fallback', 'What it means', 'Failed the comparison'],
-      named(FAILURE_CLASSES).map(([name, meaning]) => {
-        const found = faults[name].problems?.[name]
+      ['Fault put into the fallback', 'What must be reported', 'Failed the comparison'],
+      named(FAULTS).map(([name, { reports }]) => {
+        const found = faults[name].problems?.[reports]
         return [
           name,
-          meaning,
+          `${reports}: ${FAILURE_CLASSES[reports]}`,
           found
             ? `yes, ${found.count} times, first ${found.examples[0].workload} ${found.examples[0].name}`
             : '**no**'
