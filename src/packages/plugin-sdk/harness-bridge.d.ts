@@ -348,6 +348,12 @@ export type PiAnsweredHooks = {
   }
   /** One model request's messages. The answer replaces them for that request and is never saved. */
   context: { event: { messages: readonly object[] }; answer: { messages: object[] } }
+  /** One model answer and the tools it called, before the next model call. `entries` are what other
+   *  extensions asked Pi to save so far. */
+  turn_end: {
+    event: { outcome: string; entries: readonly object[] }
+    answer: { entries: object[] }
+  }
   /** The last moment a run can still go on. `entries` and `continue` are what other extensions
    *  asked for so far; Pi doesn't run it after a stop. */
   agent_before_settle: {

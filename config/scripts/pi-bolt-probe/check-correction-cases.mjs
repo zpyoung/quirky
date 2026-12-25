@@ -73,6 +73,22 @@ const asked = (chat) =>
   chat.requests().filter((body) => textsOf(body).at(-1).startsWith(ASKS) && !toolResultLast(body))
 const toolResultLast = ({ messages }) =>
   blocksOf(messages.at(-1)).every(({ type }) => type === 'tool_result')
+/** Turns the module off while Pi runs, starts Pi again without it, then without any of Quirky's. */
+async function turnsOff(chat, check) {
+  await chat.decide('extension', { modules: ['run-summary'] })
+  await chat.send('Is the module off?')
+  check(chat.requests().at(-1))
+  await chat.stop()
+  await chat.start()
+  await chat.send('Is it off after a restart?')
+  check(chat.requests().at(-1))
+  await chat.stop()
+  await chat.decide('extension', {}, 'decline')
+  await chat.start()
+  assert.ok(!chat.launches().at(-1).includes('/harness-extensions/'))
+  await chat.send('Is every module off?')
+  check(chat.requests().at(-1))
+}
 const correctionOf = async (chat) => (await currentRow(chat))?.checklist.correction
 const ends = (chat, outcome, reason = null) =>
   eventually(`a correction that ended as ${outcome}`, async () => {
@@ -259,6 +275,20 @@ export const checkCorrectionCases = [
     }
   })(),
   {
+    title: 'the model still sees what it corrected once the module is off',
+    chat: chatOf(REPAIR),
+    async run(chat) {
+      await start(chat)
+      await ask(chat, BREAK)
+      await ends(chat, 'passed')
+      const corrected = textsOf(chat.requests().at(-1))
+      assert.ok(corrected.at(-1).startsWith(ASKS))
+      await turnsOff(chat, (body) =>
+        assert.deepEqual(textsOf(body).slice(0, corrected.length), corrected)
+      )
+    }
+  },
+  {
     title: 'a real test runner’s failure reaches the agent with its test, reason and line',
     chat: chatOf(REPAIR, { files: RUNNER }),
     async run(chat) {
@@ -383,8 +413,10 @@ export const checkCorrectionCases = [
         assert.equal((await judged(chat)).correction, undefined)
       }
       await chat.send('What is left?')
-      assert.ok(!JSON.stringify(chat.requests()).includes(ASKS))
       assert.equal((await states(chat))['check:retry-tests'], 'failed')
+      await turnsOff(chat, () => {})
+      assert.ok(!JSON.stringify(chat.requests()).includes(ASKS))
+      assert.ok(!chat.savedSessions().includes(ASKS))
     }
   })),
   {

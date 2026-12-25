@@ -1122,7 +1122,10 @@ The `check-correction` module asks `request('decide', { calls })` as a run is ab
 holds when each of the chat's model calls ended and what it cost, and Quirky adds up those of the
 request. The answer is `correct`, with the `message` to continue on and an `operationId`, or `finish`
 with a `reason`. A `correct` answer uses up the request's allowance before it is sent, so asking again
-gives `finish` with that `operationId`. Never send a `message` twice.
+gives `finish` with that `operationId`. Never send a `message` twice. Pi saves what a run would go on
+with even when the person stops it or writes first, and an extension that is off can't take that back.
+So save only a neutral note, send the `message` in its place, and save the `message` over the note
+with a `context_edit` once the model has answered it.
 
 `budget` in a `correct` answer is the working time and cost the request has left. Once it is used up,
 end the run before its next model call. Report each `progress` of the operation: `started` once the

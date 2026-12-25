@@ -103,7 +103,8 @@ passed only if the failed checks pass on the final files and no other check fail
 
 - Each of your messages gets at most one correction. Quirky stores it before the agent hears of it, so
   a reload, a second device or a restart can't start another. If the answer gets lost, Quirky doesn't send it again.
-- Your stop, or a message you send, comes before a correction.
+- Your stop, or a message you send, comes before a correction. Pi's saved chat then keeps a line that
+  one was offered, not what it asked for, so it can't come back when you turn the module off.
 - The agent doesn't wait for a check that is still running or that only CI runs.
 - Quirky starts none if the same check already failed on the same files, or once your message took 30
   minutes of work or cost $5. Runs the agent opened itself since your message count too.

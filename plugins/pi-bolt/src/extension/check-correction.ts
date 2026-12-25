@@ -3,6 +3,9 @@ import { member, text } from './pi-event-values'
 import { piRequestUsage } from './pi-usage'
 
 const MESSAGE_TYPE = 'quirky-check-correction'
+// Pi saves this even when a stop or a message of the person comes first, and it stays when this
+// module is off, so the correction itself takes its place only while the agent works on it.
+const NOTE = 'Quirky offered an automatic correction here. This note asks for nothing.'
 // Reading the workspace again can take a while in a large repository.
 const DECIDE_TIMEOUT_MS = 25_000
 // Fits one message to Quirky. A request that makes more calls than this has long hit a limit.
@@ -37,12 +40,19 @@ function pricedCalls(session: PiHookContext['sessionManager'] | undefined) {
     .slice(-CALLS_SENT)
 }
 
-type Budget = { operationId: string; until: number; costMicros: number }
 type Correction = {
+  operationId: string
+  message: string
+  until: number
+  costMicros: number
+  /** Whether Pi's saved chat holds the message, not the note. */
+  isSaved: boolean
+}
+type Corrections = {
   /** One Quirky allowed that the model wasn't sent yet. */
-  offered: Budget | null
+  offered: Correction | null
   /** The one the agent works on now. */
-  running: Budget | null
+  running: Correction | null
 }
 
 /** Lets the agent correct a failed check once before a run ends. Quirky decides whether it may, so
@@ -50,7 +60,7 @@ type Correction = {
 export const checkCorrection = defineHarnessModule({
   id: 'check-correction',
   start(bridge) {
-    const own = bridge.keep<Correction>(() => ({ offered: null, running: null }))
+    const own = bridge.keep<Corrections>(() => ({ offered: null, running: null }))
     let session: PiHookContext['sessionManager'] | undefined
     const settle = (state: 'started' | 'overtaken' | 'not-continued') => {
       if (own.offered) {
@@ -67,6 +77,19 @@ export const checkCorrection = defineHarnessModule({
       } else if (member(message, 'role') === 'user') {
         // From here on the agent works for a message, which no correction's limit may cut short.
         own.running = null
+      }
+    })
+    // Later requests need what the model answered, whether or not this module is on by then.
+    bridge.hook('turn_end', ({ entries, outcome }) => {
+      const { running } = own
+      const target = session?.getEntries().findLast(isCorrection)
+      if (!running || running.isSaved || !target || outcome !== 'completed') {
+        return undefined
+      }
+      running.isSaved = true
+      const replacement = { content: running.message }
+      return {
+        entries: [...entries, { type: 'context_edit', targetId: target.id, replacement }]
       }
     })
     // A call that is under way ends first, so no edit or check is cut in half.
@@ -95,9 +118,10 @@ export const checkCorrection = defineHarnessModule({
       if (decision.action === 'finish') {
         return undefined
       }
-      const { operationId, message: content, budget } = decision
+      const { operationId, message, budget } = decision
       const { workMs, costMicros } = budget
-      own.offered = { operationId, until: Date.now() + workMs, costMicros }
+      const until = Date.now() + workMs
+      own.offered = { operationId, message, until, costMicros, isSaved: false }
       if (messageWaiting()) {
         settle('overtaken')
         return undefined
@@ -106,23 +130,22 @@ export const checkCorrection = defineHarnessModule({
       const correction = {
         type: 'custom_message',
         customType: MESSAGE_TYPE,
-        content,
+        content: NOTE,
         display: true,
         details: { operationId }
       }
       return { entries: [...event.entries, correction], continue: true }
     })
-    // Pi keeps the message even when a stop or a message of the person came first. Theirs counts.
     bridge.hook('context', ({ messages }) => {
       const last = messages.findLastIndex(isCorrection)
       const next = last === -1 ? 'assistant' : answeredBy(messages, last)
       if (next !== 'assistant') {
         settle(next === 'user' ? 'overtaken' : 'started')
       }
-      const kept = messages.filter(
-        (message, index) => !isCorrection(message) || answeredBy(messages, index) !== 'user'
-      )
-      return kept.length === messages.length ? undefined : { messages: kept }
+      const { running } = own
+      return running && !running.isSaved && last !== -1
+        ? { messages: messages.with(last, { ...messages[last], content: running.message }) }
+        : undefined
     })
     bridge.on('agent_settled', (_event, context) => {
       settle(context.hasPendingMessages?.() ? 'overtaken' : 'not-continued')
