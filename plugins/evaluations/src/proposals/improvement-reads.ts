@@ -153,8 +153,7 @@ export async function readProposal(
     isEvidenceStale: !sources.some(({ state }) => state === 'current'),
     authorization: proposal.authorization,
     dismissal: proposal.dismissal,
-    verdicts: links.verdicts.map(({ id, outcome, offerBlockers }) => ({
-      id,
+    verdicts: links.verdicts.map(({ outcome, offerBlockers }) => ({
       outcome,
       reasons: offerBlockers.map(({ code, subject }) => ({ code, subject }))
     })),

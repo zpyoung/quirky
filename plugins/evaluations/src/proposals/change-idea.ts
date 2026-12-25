@@ -142,7 +142,7 @@ function searchFor(
     confidence: 0.95,
     minimumUnits,
     limits: {
-      // The comparison and the final check are paid from the other half.
+      // The comparison is paid from the other half.
       costMicros: Math.max(1, Math.floor(spendLimitMicros / 2)),
       attemptCostMicros: change.attemptCostMicros,
       drafts: change.drafts,

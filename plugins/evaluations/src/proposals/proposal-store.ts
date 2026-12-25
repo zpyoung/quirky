@@ -15,7 +15,7 @@ const EVENT_DOCUMENT = 'proposal-event'
 const RECEIPT_DOCUMENT = 'proposal-receipt'
 
 /** Nothing can happen to these any more, once their work has ended. */
-const CLOSED: readonly Proposal['status'][] = ['offered', 'dismissed', 'stale']
+const CLOSED: readonly Proposal['status'][] = ['dismissed', 'stale']
 
 export const proposalCatalog = {
   name: 'proposals',

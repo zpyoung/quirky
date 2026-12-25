@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { fixtureCases } from '../experiments/experiment-fixtures'
 import { listFeedback, listFindings } from './proposal-agent-views'
 import { advanceProposal, refreshEvidence } from './proposal-advance'
-import { AS_OF, COHORT, digest, draft, harmfulRuns, snapshotOf } from './proposal-fixtures'
+import { AS_OF, draft, harmfulRuns, snapshotOf } from './proposal-fixtures'
 import { listProposals } from './proposal-views'
 import { ScriptedWork } from './scripted-work.fixture'
 import { accepted, planFor, PROJECT, StoredProposals } from './stored-proposals.fixture'
@@ -46,7 +45,7 @@ it('pages from the newest, without a gap when others are added in between', () =
 })
 
 it('tells an agent the same whatever a trial found, and whatever a person did with it', async () => {
-  type Ending = 'running' | 'eligible' | 'rejected' | 'offered' | 'dismissed' | 'stale'
+  type Ending = 'running' | 'eligible' | 'rejected' | 'dismissed'
   const answers = async (ending: Ending) => {
     const project = new StoredProposals().queued({ plan: planFor('experiment-1') })
     const work = new ScriptedWork()
@@ -62,25 +61,15 @@ it('tells an agent the same whatever a trial found, and whatever a person did wi
       running: null,
       eligible: 'eligible',
       rejected: 'rejected',
-      offered: 'eligible',
-      dismissed: 'rejected',
-      stale: 'inconclusive'
+      dismissed: 'rejected'
     } as const
     const result = outcome[ending]
     if (result !== null) {
-      const { id: verdictId } = project.judge({ outcome: result })
+      project.judge({ outcome: result })
       work.end('work-1', 100)
       await advance()
-      if (ending === 'offered') {
-        accepted(project.apply({ type: 'offer', verdictId }))
-      }
       if (ending === 'dismissed') {
         accepted(project.decide({ type: 'dismiss', reason: 'Recall fell on the holdout.' }))
-      }
-      if (ending === 'stale') {
-        const cases = fixtureCases(40, { cohort: COHORT })
-        accepted(project.apply({ type: 'retry', plan: planFor('experiment-2', { cases }) }))
-        project.noteParent(digest('9'))
       }
     }
     // the job judges the evidence of open proposals only
@@ -109,9 +98,7 @@ it('tells an agent the same whatever a trial found, and whatever a person did wi
   for (const [ending, status] of [
     ['eligible', 'evaluated'],
     ['rejected', 'evaluated'],
-    ['offered', 'offered'],
-    ['dismissed', 'dismissed'],
-    ['stale', 'stale']
+    ['dismissed', 'dismissed']
   ] as const) {
     expect(await answers(ending)).toEqual({ agent: running.agent, status })
   }

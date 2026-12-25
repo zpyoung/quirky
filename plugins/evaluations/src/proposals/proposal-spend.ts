@@ -51,7 +51,7 @@ export function totalSpend(proposal: Proposal, sends: readonly Send[]): Proposal
   return spend
 }
 
-/** One authorization covers the search, the comparison and the holdout check together. */
+/** One authorization covers the search and the comparison together. */
 export function authorizedSpend(proposal: Proposal, sends: readonly Send[]): ProposalSpend {
   const authorizationId = authorizationIdOf(proposal)
   return totalSpend(

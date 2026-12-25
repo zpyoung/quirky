@@ -12,11 +12,11 @@ export type ProposerFeedback = {
 }
 
 /**
- * All a proposer may learn. Validation and holdout results are left out, and so is that they exist:
- * an offer, a dismissal or a new trial after a launch would tell.
+ * All a proposer may learn. Validation results are left out, and so is that they exist: a dismissal
+ * after a launch would tell.
  */
 export function proposerFeedback(proposal: Proposal): ProposerFeedback {
-  const { id, status, sources, links, earlierTrials, dismissal } = proposal
+  const { id, status, sources, links, dismissal } = proposal
   const isLaunched = mayHaveRun(proposal)
   const isClosed = ['dismissed', 'stale'].includes(status)
   return {
@@ -24,7 +24,7 @@ export function proposerFeedback(proposal: Proposal): ProposerFeedback {
     progress: isLaunched ? 'launched' : isClosed ? 'closed' : 'open',
     dismissalReason: isLaunched ? null : (dismissal?.reason ?? null),
     sources: isLaunched ? [] : sources.map(({ sourceId, state }) => ({ sourceId, state })),
-    developmentResults: [...earlierTrials.flatMap(({ verdicts }) => verdicts), ...links.verdicts]
+    developmentResults: links.verdicts
       .filter(({ partition }) => partition === 'development')
       .map(({ candidateDigest, outcome }) => ({ candidateDigest, outcome }))
   }

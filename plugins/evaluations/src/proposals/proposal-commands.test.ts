@@ -125,7 +125,7 @@ describe('a decision of a person', () => {
     expect(() => Reflect.apply(store.apply, store, [command])).toThrow()
     // the other way round, a decision can't name its own actor or be another event
     const claim = { type: 'authorize', budgetMicros: 800, actor: AT_DESK.actor }
-    for (const decision of [claim, { type: 'offer', verdictId: 'verdict-1' }]) {
+    for (const decision of [claim, { type: 'submit' }]) {
       expect(Reflect.apply(store.decide, store, [decision])).toMatchObject({
         ok: false,
         reasons: [{ code: 'command_malformed' }]
@@ -189,7 +189,7 @@ describe('a plan', () => {
 
 describe('the money of one authorization', () => {
   const clock = (work: ScriptedWork) => ({ now: () => work.now, deadline: Infinity })
-  /** Its limit is 300, so 500 of 800 are left for the comparison and the holdout check. */
+  /** Its limit is 300, so 500 of 800 are left for the comparison. */
   const searching = async () => {
     const proposal = objectiveDraft({
       limits: { costMicros: 300, activeMs: 1_000, attempts: 5, deadlineAt: 1_000_000 }
@@ -206,38 +206,25 @@ describe('the money of one authorization', () => {
     const plan = planFor('comparison', { shortlistDigest }, costMicros)
     return store.apply({ type: 'freeze-shortlist', shortlist, plan })
   }
-  const confirm = (verdictId: string, costMicros: number) => {
-    const { shortlistDigest } = store.proposal.links
-    const base = planFor('holdout', { shortlistDigest }, costMicros)
-    const plan = { ...base, basis: { ...base.basis, partition: 'holdout' } }
-    return store.apply({ type: 'confirm', verdictId, plan })
-  }
 
-  it('covers the search, the comparison and the holdout check together', async () => {
+  it('covers the search and the comparison together', async () => {
     const work = new ScriptedWork()
     store.clock = work
     await searching()
     expect(codesOf(freeze(502))).toEqual(['limit_above_remaining'])
-    accepted(freeze(300))
     work.now += 60_000
     await advanceProposal(store.records, store.key, work, clock(work))
-    const { id } = store.judge()
-    await advanceProposal(store.records, store.key, work, clock(work))
-    expect(store.proposal.status).toBe('evaluated')
-    // 300 and 300 are held, so 200 are left until something is known to have cost less
-    expect(codesOf(confirm(id, 300))).toEqual(['limit_above_remaining'])
-
     work.end('work-1', 100)
     work.now += 60_000
     await advanceProposal(store.records, store.key, work, clock(work))
+    // the search is known to have cost less than its limit
+    expect(accepted(freeze(502)).work).toMatchObject({ kind: 'experiment', limitMicros: 502 })
     expect(proposalDetail(store.records, store.key)?.spend).toEqual({
       authorizedMicros: 800,
       chargedMicros: 100,
-      heldMicros: 300,
+      heldMicros: 502,
       hasUnknownCost: false
     })
-    expect(accepted(confirm(id, 300)).work).toMatchObject({ kind: 'experiment', limitMicros: 300 })
-    expect(sends()).toHaveLength(3)
   })
 
   it('never counts a cost that nobody measured as free', async () => {
@@ -252,40 +239,9 @@ describe('the money of one authorization', () => {
     expect(sends()).toMatchObject([{ status: 'closed' }])
     expect(codesOf(freeze(300))).toEqual(['usage_unknown'])
   })
-
-  it('charges an undecided trial before a larger one may be authorized', async () => {
-    const work = new ScriptedWork()
-    store.clock = work
-    const small = store.queued()
-    accepted(small.apply({ type: 'launch' }))
-    work.now += 60_000
-    await advanceProposal(store.records, store.key, work, clock(work))
-    store.judge({ outcome: 'inconclusive' })
-    await advanceProposal(store.records, store.key, work, clock(work))
-    const plan = planFor('experiment-2', { cases: fixtureCases(40, { cohort: COHORT }) })
-    expect(codesOf(store.apply({ type: 'retry', plan }))).toEqual(['work_outstanding'])
-
-    work.end('work-1', 250)
-    work.now += 60_000
-    await advanceProposal(store.records, store.key, work, clock(work))
-    accepted(store.apply({ type: 'retry', plan }))
-    expect(store.proposal.earlierTrials).toMatchObject([{ chargedMicros: 250, units: 20 }])
-    expect(codesOf(store.decide({ type: 'authorize', budgetMicros: 751 }))).toEqual([
-      'budget_above_spend_limit'
-    ])
-    accepted(store.decide({ type: 'authorize', budgetMicros: 750 }))
-    accepted(store.apply({ type: 'queue', plan: null }))
-    expect(accepted(store.apply({ type: 'launch' })).work).toMatchObject({ limitMicros: 400 })
-    // shown together with what the first authorization paid for
-    expect(proposalDetail(store.records, store.key)?.spend).toMatchObject({
-      authorizedMicros: 750,
-      chargedMicros: 250,
-      heldMicros: 400
-    })
-  })
 })
 
-it('does not run a trial again that a stale proposal already ran', async () => {
+it('does not run a trial again that another proposal already ran', async () => {
   const work = new ScriptedWork()
   store.clock = work
   const clock = { now: () => work.now, deadline: Infinity }
@@ -293,17 +249,9 @@ it('does not run a trial again that a stale proposal already ran', async () => {
   accepted(store.apply({ type: 'launch' }))
   work.now += 60_000
   await advanceProposal(store.records, store.key, work, clock)
-  store.judge({ outcome: 'inconclusive' })
-  work.end('work-1', 100)
-  work.now += 60_000
-  await advanceProposal(store.records, store.key, work, clock)
-  const larger = planFor('experiment-2', { cases: fixtureCases(40, { cohort: COHORT }) })
-  accepted(store.apply({ type: 'retry', plan: larger }))
-  store.noteParent(digest('9'))
-  expect(store.proposal.status).toBe('stale')
+  const { operationId } = store.proposal.links
 
-  // the parent went back to what it was, and somebody has the same idea again
-  const { operationId } = store.proposal.earlierTrials[0]
+  // somebody has the same idea again
   const second = store.other('proposal-2')
   const repeat = proposalFrom({ draft: draft({ id: 'proposal-2' }) })
   expect(second.draft({ draft: draft({ id: 'proposal-2' }) })).toMatchObject({

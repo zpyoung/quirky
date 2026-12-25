@@ -2,8 +2,7 @@ import { canonicalJson } from '@quirky/plugin-sdk/canonical-json'
 import {
   configurationDigest,
   decisionReason,
-  type DecisionReason,
-  type EvidenceBasis
+  type DecisionReason
 } from '../evidence/evidence-records'
 import type { SearchObjective } from '../evidence/search-objective'
 import type { EvaluationRecords } from '../records/evaluation-records'
@@ -14,13 +13,12 @@ import {
   type FrozenPlan
 } from '../experiments/experiment-plan'
 import { parentDigestOf, type Proposal } from './proposal-record'
-import { minimumUnitsOf } from './rollout-offer'
+import { minimumUnitsOf } from './verdict-blockers'
 
-export type ExpectedTrial = {
+type ExpectedTrial = {
   /** Configuration digests, in any order. */
   candidates: readonly string[]
   shortlistDigest: string | null
-  partition: EvidenceBasis['partition']
 }
 
 export function storedPlan(
@@ -33,7 +31,7 @@ export function storedPlan(
 }
 
 /** Independent issue families, which is what a sample is counted in. */
-export function plannedUnits({ cases }: ExperimentPlan): number {
+function plannedUnits({ cases }: ExperimentPlan): number {
   return new Set(cases.map(({ familyId }) => familyId)).size
 }
 
@@ -61,8 +59,8 @@ export function usedPlanProblems(
 type Check = [isProblem: boolean, code: string, subject: string | null]
 
 /**
- * The comparison and the final check keep the terms that the search was approved with. They run on
- * other cases, so there the dataset has to differ.
+ * The comparison keeps the terms that the search was approved with. It runs on other cases, so there
+ * the dataset has to differ.
  */
 function objectiveChecks(objective: SearchObjective, plan: ExperimentPlan): Check[] {
   const { metrics, constraints, targetMetricId } = objective
@@ -115,7 +113,7 @@ export function planFitProblems(
     ],
     [canonicalJson(plan.basis.cohort) !== canonicalJson(cohort), 'cohort_mismatch', null],
     [plan.shortlistDigest !== expected.shortlistDigest, 'shortlist_mismatch', null],
-    [plan.basis.partition !== expected.partition, 'partition_mismatch', plan.basis.partition],
+    [plan.basis.partition !== 'validation', 'partition_mismatch', plan.basis.partition],
     [goal?.direction !== hypothesis.direction, 'hypothesis_not_measured', hypothesis.metricId],
     [units < minimumUnits, 'sample_below_minimum', `${units}/${minimumUnits}`],
     ...protectedOutcomes.map((id): Check => [

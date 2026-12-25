@@ -71,12 +71,6 @@ function withMissing<T>(kept: readonly T[], added: readonly T[], keyOf: (entry: 
   return [...kept, ...added.filter((entry) => !known.has(keyOf(entry)))]
 }
 
-/** On the parent of its first trial. A retry has an identity of its own. */
-const isSameTrial = (
-  { trialIdentity: trial, earlierTrials: [first] }: Proposal,
-  incoming: Proposal
-): boolean => (first?.trialIdentity ?? trial) === incoming.trialIdentity
-
 /** An open match wins over a dismissed one. A tried one counts on its own parent, whatever came of it. */
 function findMatch(existing: readonly Proposal[], incoming: Proposal): Proposal | undefined {
   const matches = existing.filter(({ identity }) => identity === incoming.identity)
@@ -84,8 +78,8 @@ function findMatch(existing: readonly Proposal[], incoming: Proposal): Proposal 
     (entry) => !mayHaveRun(entry) && !['dismissed', 'stale'].includes(entry.status)
   )
   return (
-    matches.find((entry) => mayHaveRun(entry) && isSameTrial(entry, incoming)) ??
-    open.find((entry) => isSameTrial(entry, incoming)) ??
+    matches.find((entry) => mayHaveRun(entry) && entry.trialIdentity === incoming.trialIdentity) ??
+    open.find((entry) => entry.trialIdentity === incoming.trialIdentity) ??
     open[0] ??
     matches.find(({ status }) => status === 'dismissed')
   )
@@ -108,7 +102,7 @@ export function mergeProposal(existing: readonly Proposal[], incoming: Proposal)
     reasons: [decisionReason('already_proposed', match.id)]
   }
   // one answer for all of these, because the proposer could tell a sealed result from two
-  if (mayHaveRun(match) && isSameTrial(match, incoming)) {
+  if (mayHaveRun(match) && match.trialIdentity === incoming.trialIdentity) {
     return alreadyProposed
   }
   if (match.status === 'dismissed') {

@@ -185,3 +185,11 @@ it('says why a draft is out of date', async () => {
     expect(buttons('Dismiss')).toEqual([])
   }
 })
+
+it('names the kind of task and its risk, and shows a result without a way to put it in use', async () => {
+  page.verdicts = [{ outcome: 'eligible', reasons: [{ code: 'evidence_recorded', subject: null }] }]
+  await show()
+  expect(text()).toContain('Kind of taskReviewRiskLow')
+  expect(text()).toContain('Better than the current setup')
+  expect(text()).toContain('they can’t support a change in use')
+})

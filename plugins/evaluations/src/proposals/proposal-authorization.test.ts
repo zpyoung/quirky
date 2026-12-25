@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { shortlistFreezeDigest, type SearchObjective } from '../evidence/search-objective'
-import { fixtureCases } from '../experiments/experiment-fixtures'
 import { advanceProposal } from './proposal-advance'
-import { COHORT, objectiveDraft, shortlistOf } from './proposal-fixtures'
+import { objectiveDraft, shortlistOf } from './proposal-fixtures'
 import { proposalDetail } from './proposal-views'
 import { ScriptedWork } from './scripted-work.fixture'
 import { accepted, codesOf, planFor, StoredProposals } from './stored-proposals.fixture'
@@ -85,23 +84,6 @@ it('refuses a budget that could never start the search', () => {
   accepted(launch())
 })
 
-it('refuses a repeat that costs more than the spend limit leaves, or than was authorized', async () => {
-  accepted(store.queued().apply({ type: 'launch' }))
-  await wait()
-  store.judge({ outcome: 'inconclusive' })
-  await end('work-1', 400)
-  const larger = (costMicros: number) =>
-    planFor('experiment-2', { cases: fixtureCases(40, { cohort: COHORT }) }, costMicros)
-  const retry = (costMicros: number) =>
-    codesOf(store.apply({ type: 'retry', plan: larger(costMicros) }))
-  expect(retry(602)).toEqual(['plan_above_spend_limit'])
-  expect(retry(600)).toEqual([])
-  expect(codesOf(authorize(599))).toEqual(['budget_below_limit'])
-  accepted(authorize(600))
-  accepted(queue(null))
-  accepted(launch())
-})
-
 it('goes on after an unknown cost with new money, and charges the old limit in full', async () => {
   searching(800)
   await wait()
@@ -126,17 +108,6 @@ it('counts what every earlier authorization spent when more is authorized', asyn
   expect(codesOf(authorize(751))).toEqual(['budget_above_spend_limit'])
   accepted(authorize(400))
   accepted(freeze(400))
-  await wait()
-  store.judge({ outcome: 'inconclusive' })
-  await end('work-2', 300)
-  const { shortlistDigest } = store.proposal.links
-  const cases = fixtureCases(40, { cohort: COHORT })
-  const plan = planFor('comparison-2', { shortlistDigest, cases }, 400)
-  accepted(store.apply({ type: 'retry', plan }))
-  // 250 of the search and 300 of its comparison
-  expect(store.proposal.earlierTrials).toMatchObject([{ chargedMicros: 550 }])
-  expect(codesOf(authorize(451))).toEqual(['budget_above_spend_limit'])
-  accepted(authorize(450))
 })
 
 it('retires a search that missed its deadline, so that it can be proposed with a new one', async () => {

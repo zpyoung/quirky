@@ -2,6 +2,7 @@ import { button } from './datasets-view.js'
 import { el, facts } from './element.js'
 import { confirmed, heading, muted, prose } from './experiment-view.js'
 import { changeName, field, list, patternName } from './findings-view.js'
+import { riskName, taskName } from './frontier-view.js'
 
 const DISMISSIBLE = [
   'draft',
@@ -244,24 +245,16 @@ function canApprove({ status, change, comparison, ...data }) {
         Boolean(comparison.preview?.reasons.some(({ code }) => ABOUT_MONEY.includes(code)))
 }
 
-function verdictSection({ verdicts }, { t, reasonText, act }) {
+function verdictSection({ verdicts }, { t, reasonText }) {
   return verdicts.length === 0
     ? null
     : el(
         'section',
         { 'aria-label': t('results') },
         el('h2', {}, t('results')),
-        verdicts.map(({ id, outcome, reasons }) => [
+        verdicts.map(({ outcome, reasons }) => [
           el('p', {}, t(`improvements.outcome.${outcome}`)),
-          reasons.length > 0
-            ? list(reasons.map(reasonText))
-            : el(
-                'div',
-                { class: 'actions' },
-                button(`offer:${id}`, t('improvements.offer'), () =>
-                  act({ action: 'offer', verdictId: id })
-                )
-              )
+          list(reasons.map(reasonText))
         ])
       )
 }
@@ -310,8 +303,8 @@ function draftSection(data, context) {
       [t('improvements.state'), t(`improvements.status.${data.status}`)],
       data.patternId && [t('improvements.pattern'), patternName(context, data.patternId)],
       [t('improvements.pipeline'), `${pipeline.id} · ${values.revision(pipeline)}`],
-      [t('taskClass'), cohort.taskClass],
-      [t('risk'), cohort.risk],
+      [t('taskClass'), taskName(context, cohort.taskClass)],
+      [t('risk'), riskName(context, cohort.risk)],
       [t('improvements.goal'), t('improvements.goalText', { percent })],
       [t('improvements.spendLimit'), moneyText(context, data.spendLimitMicros)],
       change.kind === 'objective' && [

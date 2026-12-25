@@ -1,33 +1,26 @@
 import { decisionReason, type DecisionReason } from '../evidence/evidence-records'
 import type { Proposal, ProposalStatus } from './proposal-record'
-import { isRetry } from './trial-retry'
 
 type Links = Proposal['links']
 type Waiting = { to: ProposalStatus; links: Links }
 
-/** As before it was queued. The plan of a retry came with the retry and stays. */
-export function unqueued(proposal: Proposal): Links {
-  const { links } = proposal
-  return { ...links, operationId: null, planDigests: isRetry(proposal) ? links.planDigests : [] }
-}
+/** As before it was queued. */
+export const unqueued = ({ links }: Proposal): Links => ({
+  ...links,
+  operationId: null,
+  planDigests: []
+})
 
 /** Undoes the last event that asked for paid work. The authorization stays: nothing was spent. */
 function beforeLastStart(proposal: Proposal): Waiting {
   const { links, history } = proposal
-  const start = history.findLast(({ type }) =>
-    ['launch', 'shortlist-frozen', 'confirm'].includes(type)
-  )
-  switch (start?.type) {
-    case 'shortlist-frozen':
-      return {
+  const start = history.findLast(({ type }) => type === 'launch' || type === 'shortlist-frozen')
+  return start?.type === 'shortlist-frozen'
+    ? {
         to: 'searching',
         links: { ...links, searchId: null, shortlistDigest: null, shortlisted: [], planDigests: [] }
       }
-    case 'confirm':
-      return { to: 'evaluated', links: { ...links, planDigests: links.planDigests.slice(0, -1) } }
-    default:
-      return { to: 'authorized', links: unqueued(proposal) }
-  }
+    : { to: 'authorized', links: unqueued(proposal) }
 }
 
 /** `planDigest` is the plan that was refused, or null for a search. */

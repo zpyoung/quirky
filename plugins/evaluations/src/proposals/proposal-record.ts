@@ -28,7 +28,7 @@ export const SOURCE_LIMIT = 64
 
 const outcomeCountsSchema = z.strictObject({ succeeded: count, failed: count, unknown: count })
 
-export const proposalOriginSchema = z.enum(['run-analysis', 'trace-analysis', 'manual'])
+const proposalOriginSchema = z.enum(['run-analysis', 'trace-analysis', 'manual'])
 
 export const hypothesisSchema = z.strictObject({
   statement,
@@ -81,7 +81,7 @@ export const proposalSourceSchema = z.strictObject({
   state: z.enum(['current', 'incompatible-revision', 'stale'])
 })
 
-export const recordedVerdictSchema = z.strictObject({
+const recordedVerdictSchema = z.strictObject({
   id: tokenSchema,
   digest: sha256Schema,
   planDigest: sha256Schema,
@@ -89,20 +89,8 @@ export const recordedVerdictSchema = z.strictObject({
   partition: partitionSchema,
   outcome: z.enum(['eligible', 'rejected', 'inconclusive']),
   evidenceIds: z.array(tokenSchema),
-  /** Why this result can't lead to a rollout. */
+  /** Why this result can't support a change in use. */
   offerBlockers: z.array(decisionReasonSchema)
-})
-
-/** A trial that ended undecided before a larger one replaced it. Its results are never pooled. */
-export const earlierTrialSchema = z.strictObject({
-  trialIdentity: sha256Schema,
-  operationId: tokenSchema,
-  planDigest: sha256Schema,
-  /** Independent issue families it planned. */
-  units: wholeAmount,
-  /** What it and any search before it spent. A cost that nobody measured counts at its limit. */
-  chargedMicros: count,
-  verdicts: z.array(recordedVerdictSchema).min(1)
 })
 
 export const proposalStatusSchema = z.enum([
@@ -113,7 +101,6 @@ export const proposalStatusSchema = z.enum([
   'searching',
   'testing',
   'evaluated',
-  'offered',
   'dismissed',
   'stale'
 ])
@@ -149,7 +136,7 @@ export const proposalSchema = z.strictObject({
   ...proposalContent,
   /** The same improvement, whoever proposes it and on whatever parent. */
   identity: sha256Schema,
-  /** The improvement on this parent. A retry has its own. Null when there is nothing to try. */
+  /** The improvement on this parent. Null when there is nothing to try. */
   trialIdentity: sha256Schema.nullable(),
   pattern: patternRefSchema.nullable(),
   sources: z.array(proposalSourceSchema).min(1).max(SOURCE_LIMIT),
@@ -169,12 +156,10 @@ export const proposalSchema = z.strictObject({
     searchId: tokenSchema.nullable(),
     shortlistDigest: sha256Schema.nullable(),
     shortlisted: z.array(sha256Schema),
-    /** The comparison plan and, after a search, the holdout plan. The last one is active. */
-    planDigests: z.array(sha256Schema).max(2),
+    /** Of the comparison, once there is one. */
+    planDigests: z.array(sha256Schema).max(1),
     verdicts: z.array(recordedVerdictSchema)
   }),
-  /** Oldest first. The current trial follows the last one. */
-  earlierTrials: z.array(earlierTrialSchema),
   history: z.array(
     z.strictObject({
       eventId: tokenSchema,

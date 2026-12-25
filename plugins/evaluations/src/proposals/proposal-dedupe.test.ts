@@ -139,7 +139,7 @@ it('remembers why an improvement was dismissed, on any parent', () => {
 it('starts over on a new parent once an earlier proposal is gone or launched, whatever came of it', () => {
   const stale = { ...proposalFrom(), status: 'stale' as const }
   const newer = onNewerParent()
-  for (const status of ['testing', 'evaluated', 'offered', 'stale'] as const) {
+  for (const status of ['testing', 'evaluated', 'stale'] as const) {
     const tried = launched(proposalFrom(), status)
     expect(mergeProposal([stale, tried], newer).kind).toBe('new')
     expect(mergeProposal([tried], proposalFrom({ draft: reworded() })).kind).toBe('unchanged')

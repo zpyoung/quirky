@@ -271,7 +271,6 @@ export function gateDraft(input: DraftGateInput): DraftGateResult {
         planDigests: [],
         verdicts: []
       },
-      earlierTrials: [],
       history: []
     }
   }

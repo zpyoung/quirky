@@ -10,7 +10,6 @@ import { experimentUsage } from '../experiments/trial-ledger'
 import { trialLedgerSchema } from '../experiments/trial-ledger-schema'
 import { readableRecords } from '../records/readable-records.fixture'
 import { advanceProposal, refreshEvidence } from './proposal-advance'
-import type { ProposalCommand } from './proposal-command-events'
 import {
   AS_OF,
   COHORT,
@@ -211,22 +210,13 @@ describe('a refusal', () => {
     freeze('comparison-2')
     await wait(MINUTE)
     work.end('work-2', 100)
-    const { id: verdictId } = store.judge()
+    store.judge()
     await wait()
-
-    const confirm = (name: string) => {
-      const base = planFor(name, { shortlistDigest })
-      const plan = { ...base, basis: { ...base.basis, partition: 'holdout' } }
-      return accepted(store.apply({ type: 'confirm', verdictId, plan }))
-    }
-    expect(await refuse(() => confirm('holdout-1'))).toBe('evaluated')
-    expect(store.proposal.links.planDigests).toHaveLength(1)
-    confirm('holdout-2')
-    expect(store.proposal.status).toBe('testing')
-    // three refusals cost nothing, two runs cost 100 each and the last one holds its limit
+    expect(store.proposal.status).toBe('evaluated')
+    // two refusals cost nothing, and two runs cost 100 each
     expect(proposalDetail(store.records, store.key)?.spend).toMatchObject({
       chargedMicros: 200,
-      heldMicros: 400
+      heldMicros: 0
     })
   })
 })
@@ -282,38 +272,6 @@ describe('a result', () => {
     await wait(MINUTE)
     expect(statuses()).toEqual(['running'])
     expect(store.proposal.status).toBe('evaluated')
-  })
-
-  it('that is offered starts no work that was still unknown', async () => {
-    const limits = { costMicros: 100, activeMs: 1_000, attempts: 5, deadlineAt: 10_000_000 }
-    accepted(store.draft({ draft: objectiveDraft({ limits }) }, { candidate: null }))
-    accepted(store.apply({ type: 'submit' }))
-    accepted(store.decide({ type: 'authorize', budgetMicros: 1_000 }))
-    accepted(store.apply({ type: 'queue', plan: null }))
-    // the search itself is never found
-    work.faultOf = () => 'lose-request'
-    await launch()
-    work.faultOf = () => null
-    const shortlist = shortlistOf(store.proposal)
-    const shortlistDigest = shortlistFreezeDigest(shortlist)
-    const judged = async (command: ProposalCommand, partition: 'validation' | 'holdout') => {
-      const { work: request } = accepted(store.apply(command))
-      if (request === null) {
-        throw new Error('work_missing')
-      }
-      await sendProposalWork(store.records, store.key, work, request, clock)
-      const { id } = store.judge({ basis: { ...verdict(digest('1')).basis, partition } })
-      await advance()
-      return id
-    }
-    const plan = planFor('comparison', { shortlistDigest })
-    const first = await judged({ type: 'freeze-shortlist', shortlist, plan }, 'validation')
-    const basis = { ...plan.basis, partition: 'holdout' as const }
-    const holdout = { ...plan, experimentId: 'holdout', basis }
-    const verdictId = await judged({ type: 'confirm', verdictId: first, plan: holdout }, 'holdout')
-    accepted(store.apply({ type: 'offer', verdictId }))
-    await wait(MINUTE)
-    expect(work.arrived.map(({ kind }) => kind)).toEqual(['experiment', 'experiment'])
   })
 
   it('that does not fit the proposal is reported and never recorded', async () => {
@@ -400,9 +358,7 @@ describe('a result', () => {
     const [result] = store.proposal.links.verdicts
     expect(store.proposal.status).toBe('evaluated')
     expect(result.outcome).toBe('eligible')
-    expect(codesOf(store.apply({ type: 'offer', verdictId: result.id }))).toEqual([
-      'evidence_simulated'
-    ])
+    expect(result.offerBlockers.map(({ code }) => code)).toEqual(['evidence_simulated'])
     expect(proposalDetail(store.records, store.key)?.spend).toMatchObject({
       chargedMicros: 250,
       heldMicros: 0

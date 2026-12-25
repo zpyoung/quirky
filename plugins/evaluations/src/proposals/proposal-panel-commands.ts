@@ -51,7 +51,6 @@ const onProposal = {
 }
 const commandInput = [
   z.strictObject({ ...onProposal, action: z.enum(['submit', 'queue', 'launch']) }),
-  z.strictObject({ ...onProposal, action: z.literal('offer'), verdictId: tokenSchema }),
   z.strictObject({ ...onProposal, action: z.literal('compare'), shownDigest: sha256Schema })
 ] as const
 const decisionInput = [
@@ -145,11 +144,7 @@ async function draft(
 }
 
 const commandOf = (input: Exclude<CommandInput, { action: 'compare' }>): ProposalCommand =>
-  input.action === 'offer'
-    ? { type: input.action, verdictId: input.verdictId }
-    : input.action === 'queue'
-      ? { type: input.action, plan: null }
-      : { type: input.action }
+  input.action === 'queue' ? { type: input.action, plan: null } : { type: input.action }
 
 /** The request for work is saved before it goes out, so a crash here sends nothing twice. */
 async function command(

@@ -14,24 +14,10 @@ import { freezeExperimentPlan, type FrozenPlan } from '../experiments/experiment
 import type { EvaluationRecords, Send, StateKey } from '../records/evaluation-records'
 import { needsSearch, UNSTARTED, type ProposalEvent } from './proposal-lifecycle'
 import type { Proposal } from './proposal-record'
-import {
-  authorizationIdOf,
-  authorizedSpend,
-  limitProblems,
-  spentMicros,
-  usageForWork
-} from './proposal-spend'
+import { authorizationIdOf, authorizedSpend, limitProblems, usageForWork } from './proposal-spend'
 import { proposalKey, relatedProposals } from './proposal-store'
 import type { WorkRequest } from './proposal-work-ports'
-import {
-  costLimitOf,
-  planFitProblems,
-  plannedUnits,
-  storedPlan,
-  usedPlanProblems,
-  type ExpectedTrial
-} from './trial-plan-fit'
-import { isRetry, undecidedCandidates } from './trial-retry'
+import { costLimitOf, planFitProblems, storedPlan, usedPlanProblems } from './trial-plan-fit'
 
 /** The same as `trial-settlement` uses: an old request is refused, not started. */
 const SEND_LIFETIME_MS = 300_000
@@ -39,13 +25,10 @@ const SEND_LIFETIME_MS = 300_000
 /** A plan or shortlist is checked and frozen here, so nobody can pass a digest of their own. */
 export type ProposalCommand =
   | { type: 'submit' }
-  /** Null for a search, and for a retry, whose plan came with it. */
+  /** Null for a search. */
   | { type: 'queue'; plan: unknown }
   | { type: 'launch' }
   | { type: 'freeze-shortlist'; shortlist: unknown; plan: unknown }
-  | { type: 'confirm'; verdictId: string; plan: unknown }
-  | { type: 'retry'; plan: unknown }
-  | { type: 'offer'; verdictId: string }
 
 /** What the host sees right now. It never comes from a request. */
 export type HostFacts = {
@@ -104,14 +87,14 @@ function trialHolder({ records, key, proposal }: CommandContext): string | null 
   const others = relatedProposals(records, projectKey, proposal).filter(
     ({ id }) => id !== proposal.id
   )
-  const held = others.flatMap(({ id, trialIdentity, links, earlierTrials }) => {
-    const wasSent = records
-      .sends(proposalKey(projectKey, id))
-      .some(({ operationId }) => operationId === links.operationId)
-    const current = wasSent ? [{ trialIdentity, operationId: links.operationId }] : []
-    return [...earlierTrials, ...current]
-  })
-  return held.find((trial) => trial.trialIdentity === proposal.trialIdentity)?.operationId ?? null
+  const holder = others.find(
+    ({ id, trialIdentity, links }) =>
+      trialIdentity === proposal.trialIdentity &&
+      records
+        .sends(proposalKey(projectKey, id))
+        .some(({ operationId }) => operationId === links.operationId)
+  )
+  return holder?.links.operationId ?? null
 }
 
 /** The search, or the plan it already has. Null while the plan is still open. */
@@ -133,8 +116,7 @@ export function authorizationProblems(
   { records, key, proposal, sends }: Pick<CommandContext, 'records' | 'key' | 'proposal' | 'sends'>,
   budgetMicros: number
 ): DecisionReason[] {
-  const isFixed =
-    UNSTARTED.includes(proposal.status) && (needsSearch(proposal) || isRetry(proposal))
+  const isFixed = UNSTARTED.includes(proposal.status) && needsSearch(proposal)
   const needed = isFixed ? (limitOfFixedWork(records, key.projectKey, proposal) ?? 0) : 0
   return [
     ...(budgetMicros < needed ? [decisionReason('budget_below_limit', String(needed))] : []),
@@ -149,7 +131,7 @@ function outstandingWork(sends: readonly Send[]): DecisionReason[] {
 
 function prepareQueue(context: CommandContext, draft: unknown): Preparation {
   const { records, key, proposal, sends, envelope, facts } = context
-  const { change, links } = proposal
+  const { change } = proposal
   const event = {
     ...envelope,
     ...facts,
@@ -157,10 +139,9 @@ function prepareQueue(context: CommandContext, draft: unknown): Preparation {
     operationId: workOperationId(context)
   }
   if (draft === null) {
-    const planDigest = isRetry(proposal) ? (links.planDigests.at(-1) ?? null) : null
-    return { ...NOTHING_ELSE, event: { ...event, planDigest } }
+    return { ...NOTHING_ELSE, event: { ...event, planDigest: null } }
   }
-  if (change.kind !== 'direct' || isRetry(proposal)) {
+  if (change.kind !== 'direct') {
     return { reasons: [decisionReason('plan_unexpected')] }
   }
   const result = freezeExperimentPlan(draft)
@@ -176,8 +157,7 @@ function prepareQueue(context: CommandContext, draft: unknown): Preparation {
       ...usedPlanProblems(records, key.projectKey, frozen),
       ...planFitProblems(proposal, frozen.plan, {
         candidates: [configurationDigest(change.candidate.configuration)],
-        shortlistDigest: null,
-        partition: 'validation'
+        shortlistDigest: null
       })
     ],
     plan: frozen,
@@ -213,14 +193,17 @@ function prepareLaunch(context: CommandContext): Preparation {
   }
 }
 
-/** The comparison after a search and the holdout check after that. */
-function prepareExperiment(
+function prepareShortlist(
   context: CommandContext,
-  draft: unknown,
-  expected: ExpectedTrial,
-  toEvent: (plan: FrozenPlan, usage: ReturnType<typeof usageForWork>) => ProposalEvent
+  { shortlist: input, plan: draft }: { shortlist: unknown; plan: unknown }
 ): Preparation {
-  const { records, key, proposal, sends } = context
+  const { records, key, proposal, sends, envelope, facts } = context
+  const parsed = shortlistFreezeSchema.safeParse(input)
+  if (!parsed.success) {
+    const path = parsed.error.issues[0].path.join('.')
+    return { reasons: [decisionReason('shortlist_malformed', path)] }
+  }
+  const shortlist: ShortlistFreeze = parsed.data
   const result = freezeExperimentPlan(draft)
   if (!result.ok) {
     return result
@@ -229,112 +212,32 @@ function prepareExperiment(
   const limitMicros = costLimitOf(frozen.plan)
   const usage = usageForWork(authorizedSpend(proposal, sends), limitMicros)
   return {
-    event: toEvent(frozen, usage),
+    event: {
+      ...envelope,
+      type: 'shortlist-frozen',
+      shortlist,
+      planDigest: frozen.digest,
+      currentParent: facts.currentParent,
+      usage
+    },
     reasons: [
       ...limitProblems(usage),
       ...usedPlanProblems(records, key.projectKey, frozen),
-      ...planFitProblems(proposal, frozen.plan, expected)
+      ...planFitProblems(proposal, frozen.plan, {
+        candidates: shortlist.candidates.map(({ configuration }) =>
+          configurationDigest(configuration)
+        ),
+        shortlistDigest: shortlistFreezeDigest(shortlist)
+      })
     ],
     plan: frozen,
     work: toWork(context, workOperationId(context), frozen.digest, limitMicros)
   }
 }
 
-function prepareShortlist(
-  context: CommandContext,
-  { shortlist: input, plan: draft }: { shortlist: unknown; plan: unknown }
-): Preparation {
-  const { envelope, facts } = context
-  const parsed = shortlistFreezeSchema.safeParse(input)
-  if (!parsed.success) {
-    const path = parsed.error.issues[0].path.join('.')
-    return { reasons: [decisionReason('shortlist_malformed', path)] }
-  }
-  const shortlist: ShortlistFreeze = parsed.data
-  return prepareExperiment(
-    context,
-    draft,
-    {
-      candidates: shortlist.candidates.map(({ configuration }) =>
-        configurationDigest(configuration)
-      ),
-      shortlistDigest: shortlistFreezeDigest(shortlist),
-      partition: 'validation'
-    },
-    ({ digest }, usage) => ({
-      ...envelope,
-      type: 'shortlist-frozen',
-      shortlist,
-      planDigest: digest,
-      currentParent: facts.currentParent,
-      usage
-    })
-  )
-}
-
-function prepareConfirm(context: CommandContext, verdictId: string, draft: unknown): Preparation {
-  const { proposal, envelope, facts } = context
-  const { verdicts, shortlistDigest } = proposal.links
-  return prepareExperiment(
-    context,
-    draft,
-    {
-      candidates: verdicts.flatMap(({ id, candidateDigest }) =>
-        id === verdictId ? [candidateDigest] : []
-      ),
-      shortlistDigest,
-      partition: 'holdout'
-    },
-    ({ digest }, usage) => ({
-      ...envelope,
-      type: 'confirm',
-      verdictId,
-      planDigest: digest,
-      currentParent: facts.currentParent,
-      usage
-    })
-  )
-}
-
-function prepareRetry(context: CommandContext, draft: unknown): Preparation {
-  const { records, key, proposal, sends, envelope, facts } = context
-  const active = storedPlan(records, key.projectKey, proposal.links.planDigests.at(-1) ?? '')
-  const result = freezeExperimentPlan(draft)
-  if (!result.ok) {
-    return result
-  }
-  if (active === null) {
-    return { reasons: [decisionReason('plan_unknown')] }
-  }
-  const { frozen } = result
-  const { candidates } = undecidedCandidates(proposal, active.digest)
-  return {
-    event: {
-      ...envelope,
-      type: 'retry',
-      trial: { planDigest: active.digest, units: plannedUnits(active.plan) },
-      plan: { planDigest: frozen.digest, units: plannedUnits(frozen.plan) },
-      limitMicros: costLimitOf(frozen.plan),
-      currentParent: facts.currentParent,
-      spentMicros: spentMicros(sends)
-    },
-    reasons: [
-      ...outstandingWork(sends),
-      ...usedPlanProblems(records, key.projectKey, frozen),
-      ...planFitProblems(proposal, frozen.plan, {
-        candidates,
-        shortlistDigest: proposal.links.shortlistDigest,
-        partition: active.plan.basis.partition
-      })
-    ],
-    plan: frozen,
-    work: null
-  }
-}
-
 export function prepareCommand(context: CommandContext, command: ProposalCommand): Preparation {
   const { envelope, facts } = context
-  const { currentParent, searchAvailable } = facts
+  const { searchAvailable } = facts
   switch (command.type) {
     case 'submit':
       return { ...NOTHING_ELSE, event: { ...envelope, type: 'submit', searchAvailable } }
@@ -344,13 +247,5 @@ export function prepareCommand(context: CommandContext, command: ProposalCommand
       return prepareLaunch(context)
     case 'freeze-shortlist':
       return prepareShortlist(context, command)
-    case 'confirm':
-      return prepareConfirm(context, command.verdictId, command.plan)
-    case 'retry':
-      return prepareRetry(context, command.plan)
-    case 'offer': {
-      const { verdictId } = command
-      return { ...NOTHING_ELSE, event: { ...envelope, type: 'offer', verdictId, currentParent } }
-    }
   }
 }

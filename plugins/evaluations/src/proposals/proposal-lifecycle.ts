@@ -20,8 +20,7 @@ import {
 import { spendProblem, spendUsageSchema, type SpendUsage } from './authorized-spend'
 import { isProposer, parentDigestOf, type Proposal, type ProposalStatus } from './proposal-record'
 import { returnToWaiting, unqueued } from './refused-start'
-import { toRecordedVerdict } from './rollout-offer'
-import { isRetry, planRetry, plannedTrialSchema } from './trial-retry'
+import { toRecordedVerdict } from './verdict-blockers'
 
 const envelope = { eventId: tokenSchema, actor: actorSchema, at: epochMsSchema }
 /** What the host sees at that moment. Null means that it couldn't tell. */
@@ -44,7 +43,7 @@ export const proposalEventSchema = z.discriminatedUnion('type', [
     operationId: tokenSchema,
     currentParent,
     searchAvailable: z.boolean(),
-    /** The frozen plan of a direct change or of a retry. Null before a search. */
+    /** The frozen plan of a direct change. Null before a search. */
     planDigest: sha256Schema.nullable()
   }),
   z.strictObject({
@@ -72,33 +71,6 @@ export const proposalEventSchema = z.discriminatedUnion('type', [
     planDigest: sha256Schema.nullable()
   }),
   z.strictObject({ ...envelope, type: z.literal('verdict'), verdict: evaluationVerdictSchema }),
-  /** A search winner is checked once more, on the holdout, under its own plan. */
-  z.strictObject({
-    ...envelope,
-    type: z.literal('confirm'),
-    verdictId: tokenSchema,
-    planDigest: sha256Schema,
-    currentParent,
-    usage
-  }),
-  /** An undecided trial may be followed by a larger one, which is authorized and launched anew. */
-  z.strictObject({
-    ...envelope,
-    type: z.literal('retry'),
-    /** The active plan, as read back from the store. */
-    trial: plannedTrialSchema,
-    plan: plannedTrialSchema,
-    /** All that the larger plan may spend. */
-    limitMicros: z.number().int().positive(),
-    currentParent,
-    spentMicros
-  }),
-  z.strictObject({
-    ...envelope,
-    type: z.literal('offer'),
-    verdictId: tokenSchema,
-    currentParent
-  }),
   z.strictObject({
     ...envelope,
     type: z.literal('dismiss'),
@@ -121,9 +93,7 @@ export type ProposalOutcome =
 type Transition = {
   to: ProposalStatus
   reasons: DecisionReason[]
-  changes?: Partial<
-    Pick<Proposal, 'authorization' | 'dismissal' | 'links' | 'trialIdentity' | 'earlierTrials'>
-  >
+  changes?: Partial<Pick<Proposal, 'authorization' | 'dismissal' | 'links'>>
 }
 
 export const UNSTARTED: readonly ProposalStatus[] = ['draft', 'in-review', 'authorized', 'queued']
@@ -132,15 +102,12 @@ const RUNNING: readonly ProposalStatus[] = ['searching', 'testing', 'evaluated']
 const ALLOWED_FROM: Record<ProposalEvent['type'], readonly ProposalStatus[]> = {
   submit: ['draft'],
   /** Before the start it takes back what was queued. After it, it only adds money. */
-  authorize: ['in-review', 'authorized', 'queued', 'searching', 'evaluated'],
+  authorize: ['in-review', 'authorized', 'queued', 'searching'],
   queue: ['authorized'],
   launch: ['queued'],
   'shortlist-frozen': ['searching'],
   'not-started': ['searching', 'testing'],
   verdict: ['testing', 'evaluated'],
-  confirm: ['evaluated'],
-  retry: ['evaluated'],
-  offer: ['evaluated'],
   dismiss: [...UNSTARTED, ...RUNNING],
   'parent-changed': [...UNSTARTED, ...RUNNING],
   'search-expired': UNSTARTED,
@@ -156,7 +123,6 @@ const notByProposer = (proposal: Proposal, { actor }: ProposalEvent): DecisionRe
 const notByUser = ({ actor }: ProposalEvent): DecisionReason[] =>
   when(actor.kind !== 'user', 'user_required', actor.id)
 
-/** A retry judges a shortlist that already exists. */
 export const needsSearch = ({ change, links }: Proposal): boolean =>
   change.kind === 'objective' && links.shortlistDigest === null
 
@@ -206,28 +172,20 @@ function authorize(proposal: Proposal, event: EventOf<'authorize'>): Transition 
 
 function queue(proposal: Proposal, event: EventOf<'queue'>): Transition {
   const { operationId, planDigest } = event
-  const { links, earlierTrials } = proposal
   const isSearch = needsSearch(proposal)
-  const announced = isRetry(proposal) ? links.planDigests.at(-1) : planDigest
   return {
     to: 'queued',
     reasons: [
       ...notByProposer(proposal, event),
       ...readinessProblems(proposal, event),
       ...when(!isSearch && planDigest === null, 'plan_missing'),
-      ...when(isSearch && planDigest !== null, 'plan_before_search'),
-      ...when(planDigest !== null && planDigest !== announced, 'plan_mismatch', planDigest),
-      ...when(
-        earlierTrials.some((trial) => trial.operationId === operationId),
-        'operation_repeated',
-        operationId
-      )
+      ...when(isSearch && planDigest !== null, 'plan_before_search')
     ],
     changes: {
       links: {
-        ...links,
+        ...proposal.links,
         operationId,
-        planDigests: isRetry(proposal) ? links.planDigests : planDigest === null ? [] : [planDigest]
+        planDigests: planDigest === null ? [] : [planDigest]
       }
     }
   }
@@ -242,16 +200,6 @@ function spendProblems(proposal: Proposal, observed: SpendUsage | null): Decisio
     ...when(limit !== null && limit > authorized, 'limit_above_authorization')
   ]
 }
-
-/** Each new experiment costs money, not only the first. */
-const experimentProblems = (
-  proposal: Proposal,
-  event: EventOf<'shortlist-frozen'> | EventOf<'confirm'>
-): DecisionReason[] => [
-  ...notByProposer(proposal, event),
-  ...parentProblems(proposal, event.currentParent),
-  ...spendProblems(proposal, event.usage)
-]
 
 function launch(proposal: Proposal, event: EventOf<'launch'>): Transition {
   const { trialHolder } = event
@@ -291,7 +239,12 @@ function freeze(proposal: Proposal, event: EventOf<'shortlist-frozen'>): Transit
   const { shortlist, planDigest } = event
   return {
     to: 'testing',
-    reasons: [...experimentProblems(proposal, event), ...shortlistProblems(proposal, shortlist)],
+    reasons: [
+      ...notByProposer(proposal, event),
+      ...parentProblems(proposal, event.currentParent),
+      ...spendProblems(proposal, event.usage),
+      ...shortlistProblems(proposal, shortlist)
+    ],
     changes: {
       links: {
         ...proposal.links,
@@ -347,62 +300,6 @@ function evaluate(proposal: Proposal, event: EventOf<'verdict'>): Transition {
   }
 }
 
-function confirm(proposal: Proposal, event: EventOf<'confirm'>): Transition {
-  const { links, change, earlierTrials } = proposal
-  const verdict = links.verdicts.find(({ id }) => id === event.verdictId)
-  const blockers = verdict?.offerBlockers.filter(({ code }) => code !== 'holdout_required') ?? []
-  return {
-    to: 'testing',
-    reasons: [
-      ...experimentProblems(proposal, event),
-      ...when(change.kind !== 'objective', 'holdout_not_needed'),
-      ...when(links.planDigests.length !== 1, 'already_confirmed'),
-      ...when(
-        [...links.planDigests, ...earlierTrials.map(({ planDigest }) => planDigest)].includes(
-          event.planDigest
-        ),
-        'plan_repeated',
-        event.planDigest
-      ),
-      ...when(verdict === undefined, 'verdict_unknown', event.verdictId),
-      ...blockers
-    ],
-    changes: {
-      links: {
-        ...links,
-        planDigests: [...links.planDigests, event.planDigest],
-        shortlisted: verdict ? [verdict.candidateDigest] : links.shortlisted
-      }
-    }
-  }
-}
-
-function retry(proposal: Proposal, event: EventOf<'retry'>): Transition {
-  const { reasons, changes } = planRetry(proposal, event)
-  return {
-    to: 'in-review',
-    reasons: [
-      ...notByProposer(proposal, event),
-      ...parentProblems(proposal, event.currentParent),
-      ...reasons
-    ],
-    changes
-  }
-}
-
-function offer(proposal: Proposal, event: EventOf<'offer'>): Transition {
-  const verdict = proposal.links.verdicts.find(({ id }) => id === event.verdictId)
-  return {
-    to: 'offered',
-    reasons: [
-      ...notByProposer(proposal, event),
-      ...parentProblems(proposal, event.currentParent),
-      ...when(verdict === undefined, 'verdict_unknown', event.verdictId),
-      ...(verdict?.offerBlockers ?? [])
-    ]
-  }
-}
-
 function transition(proposal: Proposal, event: ProposalEvent): Transition {
   const { status, change } = proposal
   switch (event.type) {
@@ -423,12 +320,6 @@ function transition(proposal: Proposal, event: ProposalEvent): Transition {
       return returnToWaiting(proposal, event.planDigest)
     case 'verdict':
       return evaluate(proposal, event)
-    case 'confirm':
-      return confirm(proposal, event)
-    case 'retry':
-      return retry(proposal, event)
-    case 'offer':
-      return offer(proposal, event)
     case 'dismiss': {
       const { reason, actor, at } = event
       return {
@@ -438,7 +329,7 @@ function transition(proposal: Proposal, event: ProposalEvent): Transition {
       }
     }
     case 'parent-changed':
-      // Work that already runs may finish. The offer checks the parent again.
+      // Work that already runs may finish.
       return {
         to: UNSTARTED.includes(status) ? 'stale' : status,
         reasons: when(event.currentParent === parentDigestOf(proposal), 'parent_unchanged')
@@ -455,7 +346,7 @@ function transition(proposal: Proposal, event: ProposalEvent): Transition {
   }
 }
 
-/** `offered` only lets an owner create a deployment. No status here changes what runs. */
+/** No status here changes what runs. */
 export function foldProposal(
   proposal: Proposal,
   event: ProposalEvent

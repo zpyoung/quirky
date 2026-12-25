@@ -29,7 +29,7 @@ const authorized = () => {
 }
 const queue = (plan: unknown) => store.apply({ type: 'queue', plan })
 
-it('refuses a plan that is too small for its best result to be offered', () => {
+it('refuses a plan that is too small for its best result to count', () => {
   authorized()
   const cases = (count: number) => fixtureCases(count, { cohort: COHORT })
   // two cases of one issue are one unit
@@ -137,7 +137,7 @@ describe('the comparison after a search', () => {
     accepted(freeze({ cases }))
   })
 
-  it('does not lead to an offer when no result says that a constraint was kept', async () => {
+  it('says so when no result shows that a constraint was kept', async () => {
     accepted(freeze({ cases }))
     await advance()
     const [configurationDigest] = store.proposal.links.shortlisted

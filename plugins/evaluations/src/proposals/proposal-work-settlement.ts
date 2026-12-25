@@ -37,7 +37,7 @@ async function answerOr<T>(call: () => Promise<T>, otherwise: T): Promise<T> {
   }
 }
 
-const isWanted = ({ status }: Proposal): boolean => !['dismissed', 'offered'].includes(status)
+const isWanted = ({ status }: Proposal): boolean => status !== 'dismissed'
 
 /** The row keeps its status, and the next look waits longer each time. */
 function lookLater({ status, failures }: Send, now: number, earliest = now): SendChange {

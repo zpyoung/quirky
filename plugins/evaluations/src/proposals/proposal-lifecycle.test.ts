@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { EvaluationVerdict } from '../evidence/evaluation-verdict'
-import { configurationDigest } from '../evidence/evidence-records'
 import { shortlistFreezeDigest } from '../evidence/search-objective'
 import {
   ANALYST,
-  CANDIDATE,
   digest,
   draft,
   EVALUATOR,
@@ -24,7 +22,6 @@ type WithoutEnvelope<T> = T extends unknown ? Omit<T, 'eventId' | 'actor' | 'at'
 type Step = WithoutEnvelope<ProposalEvent> & { actor?: ProposalEvent['actor'] }
 
 const PLAN = digest('4')
-const HOLDOUT_PLAN = digest('5')
 const NEW_PARENT = digest('6')
 const usage = { limitMicros: 800, remainingMicros: 800, remainingIsUpperBound: false }
 
@@ -46,16 +43,13 @@ const launch = {
 } as const
 /** What a new experiment needs besides its plan. */
 const affordable = { currentParent: PARENT_DIGEST, usage } as const
-const repeatable = { currentParent: PARENT_DIGEST, limitMicros: 800, spentMicros: 0 } as const
 const judged = (changes: Partial<EvaluationVerdict> = {}, recallLow?: number) => ({
   type: 'verdict' as const,
   verdict: verdict(PLAN, changes, recallLow)
 })
-const offer = (verdictId: string, currentParent = PARENT_DIGEST) => ({
-  type: 'offer' as const,
-  verdictId,
-  currentParent
-})
+/** What speaks against using the newest result. */
+const blockers = ({ links }: Proposal) =>
+  links.verdicts.at(-1)?.offerBlockers.map(({ code }) => code)
 
 const toEvent = (step: Step, eventId: string): ProposalEvent => ({
   ...step,
@@ -82,7 +76,7 @@ const search = proposalFrom({ draft: objectiveDraft(), candidate: null })
 const queued = apply(direct, submit, authorize, queue)
 const testing = apply(queued, launch)
 
-it('takes a known diff from draft to offer with search switched off', () => {
+it('takes a known diff from draft to its result with search switched off', () => {
   const off = { searchAvailable: false }
   const evaluated = apply(
     direct,
@@ -92,18 +86,15 @@ it('takes a known diff from draft to offer with search switched off', () => {
     { ...launch, ...off },
     judged()
   )
-  const { id } = verdict(PLAN)
-  const offered = apply(evaluated, offer(id))
-  expect(offered.status).toBe('offered')
-  expect(offered.history.map(({ to }) => to)).toEqual([
+  expect(blockers(evaluated)).toEqual([])
+  expect(evaluated.history.map(({ to }) => to)).toEqual([
     'in-review',
     'authorized',
     'queued',
     'testing',
-    'evaluated',
-    'offered'
+    'evaluated'
   ])
-  expect(proposalSchema.parse(offered)).toEqual(offered)
+  expect(proposalSchema.parse(evaluated)).toEqual(evaluated)
 })
 
 it('leaves an objective in draft without search support, also when it disappears later', () => {
@@ -138,13 +129,9 @@ describe('separate people decide', () => {
     expect(apply(direct, dismiss).dismissal).toMatchObject({ actor: OWNER })
   })
 
-  it('refuses the proposer as evaluator, messenger or the one who offers', () => {
+  it('refuses the proposer as evaluator or messenger', () => {
     expect(refused(testing, judged({ evaluator: ANALYST }))).toEqual(['evaluator_is_proposer'])
     expect(refused(testing, { ...judged(), actor: ANALYST })).toEqual(['actor_is_proposer'])
-    const evaluated = apply(testing, judged())
-    expect(refused(evaluated, { ...offer(verdict(PLAN).id), actor: ANALYST })).toEqual([
-      'actor_is_proposer'
-    ])
   })
 })
 
@@ -229,116 +216,17 @@ describe('results', () => {
       { effects: Object.fromEntries(Object.entries(effects).filter(([id]) => id === 'recall')) },
       undefined
     ]
-  ])('does not offer a result with %s', (code, changes, recallLow) => {
-    const evaluated = apply(testing, judged(changes, recallLow))
-    expect(refused(evaluated, offer(verdict(PLAN).id))).toEqual([code])
+  ])('says that %s speaks against a result', (code, changes, recallLow) => {
+    expect(blockers(apply(testing, judged(changes, recallLow)))).toEqual([code])
   })
 
-  it('lets running work finish after the parent changed, but does not offer it', () => {
+  it('lets running work finish after the parent changed', () => {
     const evaluated = apply(
       testing,
       { type: 'parent-changed', currentParent: NEW_PARENT },
       judged()
     )
     expect(evaluated.status).toBe('evaluated')
-    expect(refused(evaluated, offer(verdict(PLAN).id, NEW_PARENT))).toEqual(['parent_changed'])
-  })
-})
-
-describe('trying again after an inconclusive trial', () => {
-  const undecided = apply(testing, judged({ outcome: 'inconclusive' }))
-  const LARGER_PLAN = digest('8')
-  const retry = {
-    type: 'retry',
-    trial: { planDigest: PLAN, units: 30 },
-    plan: { planDigest: LARGER_PLAN, units: 90 },
-    limitMicros: 800,
-    currentParent: PARENT_DIGEST,
-    spentMicros: 200
-  } as const
-  const requeue = { ...queue, operationId: 'operation-2', planDigest: LARGER_PLAN }
-
-  it('starts a linked trial of its own and keeps the old result as it was', () => {
-    const again = apply(undecided, retry)
-    expect(again).toMatchObject({ status: 'in-review', authorization: null })
-    expect(again.trialIdentity).not.toBe(undecided.trialIdentity)
-    expect(again.earlierTrials).toEqual([
-      {
-        trialIdentity: undecided.trialIdentity,
-        operationId: 'operation-1',
-        planDigest: PLAN,
-        units: 30,
-        chargedMicros: 200,
-        verdicts: undecided.links.verdicts
-      }
-    ])
-    const running = apply(again, authorize, requeue, launch)
-    expect(refused(running, judged({ id: 'late-verdict' }))).toEqual(['plan_mismatch'])
-    const result = verdict(LARGER_PLAN)
-    const evaluated = apply(running, { type: 'verdict', verdict: result })
-    expect(evaluated.links.verdicts.map(({ id }) => id)).toEqual([result.id])
-    expect(evaluated.earlierTrials).toEqual(again.earlierTrials)
-    expect(refused(evaluated, offer(verdict(PLAN).id))).toEqual(['verdict_unknown'])
-    const offered = apply(evaluated, offer(result.id))
-    expect(offered.status).toBe('offered')
-    expect(proposalSchema.parse(offered)).toEqual(offered)
-  })
-
-  it('needs an inconclusive result and a larger plan that nobody used before', () => {
-    const { trial, plan } = retry
-    expect(refused(apply(testing, judged({ outcome: 'rejected' })), retry)).toEqual([
-      'trial_not_inconclusive'
-    ])
-    expect(refused(apply(testing, judged()), retry)).toEqual(['trial_not_inconclusive'])
-    expect(refused(undecided, { ...retry, plan: { ...plan, units: 30 } })).toEqual([
-      'plan_not_larger'
-    ])
-    expect(refused(undecided, { ...retry, plan: { ...plan, planDigest: PLAN } })).toEqual([
-      'plan_repeated'
-    ])
-    expect(refused(undecided, { ...retry, trial: { ...trial, planDigest: digest('7') } })).toEqual([
-      'plan_mismatch'
-    ])
-    expect(refused(undecided, { ...retry, actor: ANALYST })).toEqual(['actor_is_proposer'])
-    expect(refused(undecided, { ...retry, currentParent: NEW_PARENT })).toEqual(['parent_changed'])
-
-    const third = { trial: plan, plan: { planDigest: PLAN, units: 200 } }
-    const twice = apply(apply(undecided, retry, authorize, requeue, launch), {
-      type: 'verdict',
-      verdict: verdict(LARGER_PLAN, { outcome: 'inconclusive' })
-    })
-    expect(refused(twice, { ...retry, ...third })).toEqual(['plan_repeated'])
-  })
-
-  it('needs new money within what the spend limit still leaves', () => {
-    const again = apply(undecided, retry)
-    expect(refused(again, { ...authorize, budgetMicros: 801, spentMicros: 200 })).toEqual([
-      'budget_above_spend_limit'
-    ])
-    expect(refused(undecided, { ...retry, limitMicros: 801 })).toEqual(['plan_above_spend_limit'])
-  })
-
-  it('runs the plan and the operation it announced', () => {
-    const waiting = apply(undecided, retry, authorize)
-    expect(refused(waiting, { ...requeue, planDigest: digest('7') })).toEqual(['plan_mismatch'])
-    expect(refused(waiting, { ...requeue, planDigest: null })).toEqual(['plan_missing'])
-    expect(refused(waiting, { ...requeue, operationId: 'operation-1' })).toEqual([
-      'operation_repeated'
-    ])
-  })
-
-  it('tells the proposer nothing, and still recognises a repeat of the proposal', () => {
-    const again = apply(undecided, retry)
-    expect(proposerFeedback(again)).toEqual(proposerFeedback(testing))
-    const retired = apply(again, { type: 'parent-changed', currentParent: NEW_PARENT })
-    expect(retired.status).toBe('stale')
-    expect(proposerFeedback(retired)).toEqual(proposerFeedback(testing))
-    const evaluated = apply(again, authorize, requeue, launch, {
-      type: 'verdict',
-      verdict: verdict(LARGER_PLAN)
-    })
-    const repeat = proposalFrom({ draft: draft({ id: 'proposal-2' }) })
-    expect(mergeProposal([evaluated], repeat).kind).toBe('unchanged')
   })
 })
 
@@ -347,8 +235,6 @@ describe('searches', () => {
   const shortlist = shortlistOf(search)
   const frozen = { type: 'shortlist-frozen' as const, shortlist, planDigest: PLAN, ...affordable }
   const shortlistDigest = shortlistFreezeDigest(shortlist)
-  const validated = apply(searching, frozen, judged({ shortlistDigest }))
-  const { id } = verdict(PLAN)
 
   it('refuses a shortlist for another goal, with new capabilities, or from the proposer', () => {
     const [candidate] = shortlist.candidates
@@ -366,143 +252,21 @@ describe('searches', () => {
     ).toEqual(['actor_is_proposer', 'objective_mismatch', 'capability_requested'])
   })
 
-  it('offers a search winner only after a holdout check', () => {
-    expect(refused(validated, offer(id))).toEqual(['holdout_required'])
-    const confirming = apply(validated, {
-      type: 'confirm',
-      verdictId: id,
-      planDigest: HOLDOUT_PLAN,
-      ...affordable
-    })
-    const { basis } = verdict(PLAN)
-    const final = verdict(HOLDOUT_PLAN, {
-      shortlistDigest,
-      basis: { ...basis, partition: 'holdout' }
-    })
-    const confirmed = apply(confirming, { type: 'verdict', verdict: final })
-    expect(apply(confirmed, offer(final.id)).status).toBe('offered')
-    expect(
-      refused(confirmed, {
-        type: 'confirm',
-        verdictId: final.id,
-        planDigest: digest('7'),
-        ...affordable
-      })
-    ).toEqual(['already_confirmed'])
+  it('says that a search winner was never tested on holdout cases', () => {
+    const validated = apply(searching, frozen, judged({ shortlistDigest }))
+    expect(blockers(validated)).toEqual(['holdout_required'])
   })
 
-  it('starts no further experiment without money or on an expired parent', () => {
-    const confirm = {
-      type: 'confirm',
-      verdictId: id,
-      planDigest: HOLDOUT_PLAN,
-      ...affordable
-    } as const
+  it('starts nothing more once there is a result', () => {
+    const validated = apply(searching, frozen, judged({ shortlistDigest }))
+    expect(refused(validated, frozen)).toEqual(['wrong_status'])
+    expect(refused(validated, authorize)).toEqual(['wrong_status'])
+  })
+
+  it('starts no comparison without money or on an expired parent', () => {
     const spent = { usage: { ...usage, remainingMicros: 0 } }
-    for (const [proposal, step] of [
-      [searching, frozen],
-      [validated, confirm]
-    ] as const) {
-      expect(refused(proposal, { ...step, ...spent })).toEqual(['budget_exhausted'])
-      expect(refused(proposal, { ...step, currentParent: NEW_PARENT })).toEqual(['parent_changed'])
-    }
-  })
-
-  it('does not let a search pick its winner on the holdout', () => {
-    const { basis } = verdict(PLAN)
-    const early = apply(
-      searching,
-      frozen,
-      judged({ shortlistDigest, basis: { ...basis, partition: 'holdout' } })
-    )
-    expect(refused(early, offer(id))).toEqual(['holdout_used_early'])
-    expect(
-      refused(early, { type: 'confirm', verdictId: id, planDigest: HOLDOUT_PLAN, ...affordable })
-    ).toEqual(['holdout_used_early'])
-  })
-
-  it('repeats only the undecided part of a search, without searching again', () => {
-    const [first] = shortlist.candidates
-    const second = {
-      ...CANDIDATE,
-      id: 'second',
-      configuration: {
-        ...CANDIDATE.configuration,
-        definition: { ...CANDIDATE.configuration.definition, digest: digest('9') }
-      }
-    }
-    const pair = { ...shortlist, candidates: first ? [first, second] : [] }
-    const secondDigest = configurationDigest(second.configuration)
-    const ofPair = { shortlistDigest: shortlistFreezeDigest(pair) }
-    const half = apply(
-      searching,
-      { ...frozen, shortlist: pair },
-      judged({ ...ofPair, outcome: 'rejected' })
-    )
-    const retry = {
-      type: 'retry',
-      trial: { planDigest: PLAN, units: 30 },
-      plan: { planDigest: digest('8'), units: 90 },
-      ...repeatable
-    } as const
-    expect(refused(half, retry)).toEqual(['verdict_outstanding'])
-    const undecided = apply(
-      half,
-      judged({
-        ...ofPair,
-        id: 'verdict-second',
-        outcome: 'inconclusive',
-        candidate: { configurationDigest: secondDigest, constraints: [], measurements: {} }
-      })
-    )
-    const again = apply(
-      undecided,
-      retry,
-      authorize,
-      { ...queue, operationId: 'operation-2', planDigest: digest('8'), searchAvailable: false },
-      { ...launch, searchAvailable: false }
-    )
-    expect(again.status).toBe('testing')
-    expect(again.links.shortlisted).toEqual([secondDigest])
-  })
-
-  it('repeats an undecided holdout check and keeps the validation result', () => {
-    const { basis } = verdict(PLAN)
-    const holdout = (planDigest: string, changes: Partial<EvaluationVerdict> = {}) => ({
-      type: 'verdict' as const,
-      verdict: verdict(planDigest, {
-        shortlistDigest,
-        basis: { ...basis, partition: 'holdout' },
-        ...changes
-      })
-    })
-    const undecided = apply(
-      validated,
-      { type: 'confirm', verdictId: id, planDigest: HOLDOUT_PLAN, ...affordable },
-      holdout(HOLDOUT_PLAN, { outcome: 'inconclusive' })
-    )
-    const plan = { planDigest: digest('8'), units: 90 }
-    const evaluated = apply(
-      undecided,
-      { type: 'retry', trial: { planDigest: HOLDOUT_PLAN, units: 30 }, plan, ...repeatable },
-      authorize,
-      { ...queue, operationId: 'operation-2', planDigest: plan.planDigest },
-      launch,
-      holdout(plan.planDigest)
-    )
-    expect(evaluated.links.planDigests).toEqual([PLAN, plan.planDigest])
-    expect(evaluated.links.verdicts.map(({ partition }) => partition)).toEqual([
-      'validation',
-      'holdout'
-    ])
-    expect(apply(evaluated, offer(verdict(plan.planDigest).id)).status).toBe('offered')
-  })
-
-  it('spends no holdout on a candidate that lost on validation data', () => {
-    const lost = apply(searching, frozen, judged({ shortlistDigest, outcome: 'rejected' }))
-    expect(
-      refused(lost, { type: 'confirm', verdictId: id, planDigest: HOLDOUT_PLAN, ...affordable })
-    ).toEqual(['verdict_not_eligible'])
+    expect(refused(searching, { ...frozen, ...spent })).toEqual(['budget_exhausted'])
+    expect(refused(searching, { ...frozen, currentParent: NEW_PARENT })).toEqual(['parent_changed'])
   })
 })
 
@@ -545,6 +309,5 @@ it('does not take a bare point for a supported gain', () => {
     throw new Error('fixture_needs_recall')
   }
   const bare = { ...effects, recall: { ...recall, delta: { ...recall.delta, uncertainty: null } } }
-  const evaluated = apply(testing, judged({ effects: bare }))
-  expect(refused(evaluated, offer(verdict(PLAN).id))).toEqual(['hypothesis_not_supported'])
+  expect(blockers(apply(testing, judged({ effects: bare })))).toEqual(['hypothesis_not_supported'])
 })

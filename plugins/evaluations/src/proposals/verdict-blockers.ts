@@ -34,9 +34,9 @@ export function minimumUnitsOf({ minimumUnits, change }: Proposal): number {
     : minimumUnits
 }
 
-/** Holds the result against what the proposal promised. An empty list permits an offer, nothing more. */
-export function offerBlockers(proposal: Proposal, verdict: EvaluationVerdict): DecisionReason[] {
-  const { hypothesis, change, links, protectedOutcomes } = proposal
+/** Holds the result against what the proposal promised. */
+function offerBlockers(proposal: Proposal, verdict: EvaluationVerdict): DecisionReason[] {
+  const { hypothesis, change, protectedOutcomes } = proposal
   const { evidenceIds, basis, coverage } = verdict
   const blockers: DecisionReason[] = []
   const block = (isBlocked: boolean, code: string, subject: string | null): void => {
@@ -53,14 +53,7 @@ export function offerBlockers(proposal: Proposal, verdict: EvaluationVerdict): D
     'evidence_not_sealed',
     basis.partition
   )
-  const isSearch = change.kind === 'objective'
-  const isFinalPlan = links.planDigests.length > 1
-  block(isSearch && basis.partition === 'validation', 'holdout_required', basis.partition)
-  block(
-    isSearch && !isFinalPlan && basis.partition === 'holdout',
-    'holdout_used_early',
-    basis.partition
-  )
+  block(change.kind === 'objective', 'holdout_required', basis.partition)
   block(coverage.units < minimumUnitsOf(proposal), 'sample_below_minimum', String(coverage.units))
   const { metricId, direction, minimumEffect } = hypothesis
   const effect = Object.hasOwn(verdict.effects, metricId) ? verdict.effects[metricId] : undefined

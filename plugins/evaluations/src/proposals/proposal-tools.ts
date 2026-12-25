@@ -61,7 +61,7 @@ function tool<Schema extends z.ZodObject>(
 
 const limit = z.number().int().min(1).max(FINDINGS_SHOWN).default(FINDINGS_SHOWN)
 
-/** Nothing here submits, approves, starts, dismisses or offers anything, whoever calls. */
+/** Nothing here submits, approves, starts or dismisses anything, whoever calls. */
 const TOOLS = [
   tool(
     'evaluations_findings',
@@ -77,7 +77,7 @@ const TOOLS = [
   ),
   tool(
     'evaluations_draft',
-    'Draft a change for a supported finding. "objective" describes what a search may change, and the environment and model that every attempt uses. "product-code" is the text of an issue. "direct" is refused for now, because exact changes can’t be checked yet.',
+    'Draft a change for a supported finding. "objective" describes what a search may change, and the environment and model that every attempt uses. "product-code" is the text of an issue. "direct" is refused, because Quirky can’t check exact changes.',
     changeIdeaSchema.extend({ operationId: tokenSchema, findingId: sha256Schema }),
     async (scope, { operationId, findingId, ...idea }) => {
       const { context, db, store } = scope

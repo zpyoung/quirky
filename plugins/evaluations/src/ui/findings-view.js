@@ -1,6 +1,7 @@
 import { button } from './datasets-view.js'
 import { el, facts, table } from './element.js'
 import { muted } from './experiment-view.js'
+import { riskName, taskName } from './frontier-view.js'
 
 const WINDOWS = [4, 12, 26]
 
@@ -154,8 +155,8 @@ function findingSection(finding, context) {
     facts([
       [t('improvements.with'), outcomeText(outcomes.present, context)],
       [t('improvements.without'), outcomeText(outcomes.absent, context)],
-      [t('taskClass'), finding.taskClass],
-      [t('risk'), finding.risk],
+      [t('taskClass'), taskName(context, finding.taskClass)],
+      [t('risk'), riskName(context, finding.risk)],
       confounders.length > 0 && [
         t('improvements.confounders'),
         confounders
