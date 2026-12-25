@@ -75,9 +75,8 @@ function realMutations(client: RpcOperationSender, worktreeId: string): PrCommen
     reply: (args) => fetchAddPRReviewCommentReply(client, worktreeId, args),
     resolveThread: (args) => fetchResolveReviewThread(client, worktreeId, args),
     addRootComment: (args) => fetchAddIssueComment(client, worktreeId, args),
-    // Edit/delete are slug-addressed (owner/repo/commentId), so they take no worktreeId.
-    editComment: (args) => fetchUpdateIssueComment(client, args),
-    deleteComment: (args) => fetchDeleteIssueComment(client, args)
+    editComment: (args) => fetchUpdateIssueComment(client, worktreeId, args),
+    deleteComment: (args) => fetchDeleteIssueComment(client, worktreeId, args)
   }
 }
 

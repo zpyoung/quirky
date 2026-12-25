@@ -22,7 +22,6 @@ import {
   accumulatorSessionIdentity,
   cloneSessionAccumulator,
   addPreviewContent,
-  addPreviewMessage,
   createAccumulator,
   finalizeSession,
   sessionIdFromFileName,
@@ -128,19 +127,16 @@ export function consumeRovoHistoryEntry(
   if (role !== 'user' && role !== 'assistant') {
     return
   }
-  const text = rovoPartsText(arrayValue(record.parts), role)
-  if (!text) {
+  const textParts = rovoTextParts(arrayValue(record.parts), role)
+  const titleText = extractContentText(textParts)
+  if (!titleText) {
     return
   }
   accumulator.messageCount++
   if (role === 'user') {
-    accumulator.title ??= text
+    accumulator.title ??= titleText
   }
-  addPreviewMessage(accumulator, {
-    role,
-    text,
-    timestamp: record.timestamp
-  })
+  addPreviewContent(accumulator, role, textParts, record.timestamp)
 }
 
 export function rovoRoleFromKind(value: unknown): 'user' | 'assistant' | null {
@@ -153,7 +149,7 @@ export function rovoRoleFromKind(value: unknown): 'user' | 'assistant' | null {
   return null
 }
 
-export function rovoPartsText(parts: unknown[], role: 'user' | 'assistant'): string | null {
+function rovoTextParts(parts: unknown[], role: 'user' | 'assistant'): string[] {
   const textParts: string[] = []
   for (const part of parts) {
     const record = asRecord(part)
@@ -177,7 +173,7 @@ export function rovoPartsText(parts: unknown[], role: 'user' | 'assistant'): str
       textParts.push(text)
     }
   }
-  return extractContentText(textParts)
+  return textParts
 }
 
 // Agents whose transcripts are append-only message-graph JSONL (session +
