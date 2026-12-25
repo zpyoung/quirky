@@ -217,7 +217,7 @@ neither.
   decision, restore a checkpoint, keep a worse result over one, or, while the loop waits for a person, such as
   after a pause the owner made, resume it or record an effect. It may resume after a crash, a restart,
   a usage limit or a failed measurement, because that only tries the same step again under the same limits.
-  A pause someone asked for is stored first, so it still counts when a restart or a lost send ends the turn.
+  A pause or stop someone asked for is stored first, so it still counts when a restart or a lost send ends the turn.
   This is not a security boundary. A process that hides which terminal it runs in, calls between
   iterations, and an agent the loop's agent started in another terminal aren't detected.
 

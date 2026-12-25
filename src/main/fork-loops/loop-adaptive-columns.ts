@@ -9,7 +9,7 @@ import type Database from '../sqlite/sync-database'
 export type LoopAdaptiveFields = {
   /** Adaptive loops only: time spent waiting on pacing, limit resets or people. */
   externalWaitMs: number
-  /** Adaptive loops only: someone asked for a pause since the last resume, whatever paused it. */
+  /** Adaptive loops only: someone asked for a pause or stop since the last resume, whatever paused it. */
   pauseRequested: boolean
   revisions: LoopRevisions
 }
