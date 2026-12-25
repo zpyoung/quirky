@@ -60,7 +60,8 @@ for `quirky serve` with no window. The desktop app can't approve models yet.
   child conversation, and counts each request once. It needs a price: its own list has some models, and
   `--rates input,output` gives one for the rest. The amount is an estimate, not your provider's bill.
 - **Unattended work.** A model answers messages a person sent. Work that a restart resumes, or that an agent or a
-  script asked for, is refused unless you pass `--allow-unattended` and set a limit.
+  script asked for, is refused unless you pass `--allow-unattended`. A model billed by use needs a spending limit
+  as well. One approved with `--flat` doesn't, because Quirky counts no cost for it.
 - **Keys.** A key is sealed on the computer you typed it on. The agent's program never gets it: Quirky adds it to
   each request on the way out. Another computer needs its own approval and key.
 - **Not supported.** Subscription sign-ins, and the sign-ins Pi or Pi-Bolt has. Quirky doesn't read those.

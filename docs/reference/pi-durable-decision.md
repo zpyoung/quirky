@@ -207,7 +207,10 @@ library result in a way the guards don't cover.
 ## Approved models and their credentials
 
 The host resolves the provider, model and effort, holds the key and authorizes the spending. The worker asks it
-before every HTTP request and gets a loopback route and headers for one attempt.
+before every HTTP request and gets a loopback route and headers for one attempt. The route takes only an attempt the
+host gave out and has not seen used, with the effort and kind of request it was asked for. The host does take the
+worker's word for which message a request serves, so a changed worker could name a person's earlier message for work
+of its own. Each of its requests would still be asked for, recorded and held to any limit.
 
 **Why a relay, and not a key for the worker.** The worker saves its state and runs tools, so a key in its
 environment, memory or database could end up in a tool's output or a copied session. A relay on the host keeps the key
@@ -228,7 +231,10 @@ Quirky's own adapter, relay, spending record and journal, and the shipped worker
 | Cut connection                                  | Asked again. The cut try stays held against the limit, because its cost is unknown               |
 | Unreachable provider                            | Nothing is charged. The tries stay held against the limit too                                    |
 | Subscription, model, key or price missing       | Four different messages, and no request                                                          |
-| Work no person asked for                        | Refused, unless the person allowed it and set a limit                                            |
+| Work no person asked for                        | Refused, unless the person allowed it and, for a model billed by use, set a limit                |
+| Headers sent again, or changed                  | Refused, with no request and no charge. That includes a new attempt id and another effort        |
+| Effort on OpenRouter                            | Recorded and held to the approval, though it is sent in a field of its own                       |
+| Spending record busy or newer                   | An approval saves nothing without its limit. The chat still learns that its worker ended         |
 | The same request on a host with other approvals | Refused there. That host's own model answers only once it is chosen                              |
 
 The keys planted for these runs were in none of the files, journals, logs or worker environments they left behind. Two

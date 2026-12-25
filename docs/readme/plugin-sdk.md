@@ -394,7 +394,8 @@ to go on.
 
 **Models.** The host that runs the chat holds the approved models, their keys and the spending record. The program
 holds none of them. It asks the host before every HTTP request, and the host answers with a loopback address and
-headers that are good for that one attempt, or with a reason. Quirky's [Mercury relay](../architecture/mercury-spend-limits.md)
+headers for that one attempt, or with a reason. The headers work once, and only with the effort and kind of
+request that were asked for. Quirky's [Mercury relay](../architecture/mercury-spend-limits.md)
 then adds the key on the way out. So no key is in the program, its environment, its database or its output, and
 a retry, a compaction or a child's request can't skip the spending check. A request for a model that isn't
 approved there is refused. It never falls back to another model or to the client's own sign-in. A program from
