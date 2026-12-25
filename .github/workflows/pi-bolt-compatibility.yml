@@ -27,6 +27,7 @@ on:
       - 'src/packages/plugin-sdk/check-results.*'
       - 'src/packages/plugin-sdk/harness-bridge.*'
       - 'src/packages/plugin-sdk/trajectory*'
+      - 'src/shared/agent-trajectory/adapter-conformance.ts'
       - 'src/shared/chat-context/**'
       - 'src/shared/harness-bridge/**'
       - 'src/shared/pi-bolt-harness-compatibility.ts'
@@ -102,6 +103,12 @@ jobs:
         run: |
           set -o pipefail
           node config/scripts/pi-bolt-probe/run-trajectory-checks.mjs \
+            "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" | tee -a "$RUNNER_TEMP/summary.txt"
+      - name: Act out the stories every trajectory adapter is checked with
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          node config/scripts/pi-bolt-probe/run-trajectory-conformance.mjs \
             "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" | tee -a "$RUNNER_TEMP/summary.txt"
       - name: Choose tools by task, take grants back and call what was found
         if: ${{ !cancelled() }}

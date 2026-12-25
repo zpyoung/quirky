@@ -4,6 +4,7 @@ An adapter turns what one agent recorded into the
 [trajectory events](../readme/plugin-sdk.md#agent-trajectories) every reader understands.
 `src/shared/agent-trajectory/` has the adapter for saved Codex and Claude chats, and a conformance
 check for any adapter. Nothing in the app calls it yet. It stores nothing and changes no chat.
+[Pi-Bolt](#pi-bolt) has an adapter of its own.
 
 ## Read a journal
 
@@ -110,3 +111,17 @@ you list one and report it anyway, that is a `mismatch`. The check also delivers
 backwards, and looks for the private text. It knows no provider.
 
 `journalConformanceReads` has the same stories as Codex and Claude journal rows.
+
+## Pi-Bolt
+
+The `trajectory` module of the Pi-Bolt extension
+[reports while the chat runs](../readme/plugin-sdk.md#capture-from-pi-bolt).
+`config/scripts/pi-bolt-probe/run-trajectory-conformance.mjs` acts out the stories with each supported
+build and a stand-in model, and checks what the host's consumer received. CI runs it in
+`pi-bolt-compatibility.yml`. `trajectory-signals.mjs`, in the same folder, lists each signal per build
+like `JOURNAL_COVERAGE`, and the run fails if it doesn't match what the build reported.
+
+- Pi's edit and child are tool calls too, so its `success` story has four calls where the suite expects
+  two. The script accepts that one difference and no other.
+- A call that was stopped while it ran is an `interruption`. One that never began is a `cancellation`.
+- Pi estimates a cost from the model's price. Without a price the cost is unknown.
