@@ -5,8 +5,7 @@ import {
   negotiateTrajectory,
   readTrajectoryEvent,
   TRAJECTORY_CAPABILITIES,
-  type TrajectoryAgreement,
-  type TrajectoryEvent
+  type TrajectoryAgreement
 } from '../../packages/plugin-sdk/trajectory'
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
 import type {
@@ -21,8 +20,15 @@ import {
   type TraceScopeRecord,
   type TraceScopeSettings
 } from './trace-control-store'
+import { collectedTraceEvents, type CollectedTrace } from './collected-trace-events'
+import {
+  traceCoverage,
+  traceEventPage,
+  type TracePage,
+  type TraceReadQuery
+} from './trace-event-page'
 import { staleReason } from './trace-event-time'
-import { TraceEventStore, type TraceTally } from './trace-event-store'
+import { TraceEventStore } from './trace-event-store'
 import {
   createTraceSanitizer,
   traceFingerprint,
@@ -64,26 +70,6 @@ export type TraceOpening = {
   scope: TraceScopeHandles
   agreement: TrajectoryAgreement
 }
-
-export type TraceReadQuery = {
-  collection?: string
-  run?: string
-  cursor?: string
-  limit: number
-}
-
-export type TracePage =
-  | {
-      status: 'page'
-      collection: string
-      policyVersion: number
-      events: TrajectoryEvent[]
-      cursor: string
-      more: boolean
-      /** What the collection had but this page can't show. */
-      coverage: Pick<TraceTally, 'refused' | 'removed'> & { missing: number }
-    }
-  | { status: 'reset'; reason: 'unknown_cursor' }
 
 export type TraceEnableRequest = TraceScopeSettings & { project: string; agent: string }
 
@@ -316,55 +302,99 @@ export class TraceObservationService {
     project: string | undefined,
     query: TraceReadQuery
   ): Promise<TracePage> {
+    const grant = await this.ownGrant(caller, project, query.collection)
+    return this.page(grant, grant.collection, query)
+  }
+
+  private async ownGrant(
+    caller: TraceSessionCaller,
+    project: string | undefined,
+    collection: string | undefined
+  ): Promise<TraceScopeRecord & { collection: string }> {
     const { grant, place } = await this.admit(caller)
     if (project !== undefined && project !== place.project) {
       throw new TraceObservationError('cross_project')
     }
-    if (query.collection !== undefined && query.collection !== grant.collection) {
+    if (collection !== undefined && collection !== grant.collection) {
       throw new TraceObservationError('collection_closed')
     }
     this.requireKey(grant.collection)
-    return this.page(grant, grant.collection, query)
+    return grant
   }
 
   /** A person can also read what a stopped grant left behind. */
   async readAsPerson(project: string, agent: string, query: TraceReadQuery): Promise<TracePage> {
     const { control, grant } = await this.requireGrant(project, agent)
+    return this.page(grant, this.namedCollection(control, grant, query.collection), query)
+  }
+
+  /** A whole collection for a report, the newest unless named. */
+  async collectedAsPerson(
+    project: string,
+    agent: string,
+    collection?: string
+  ): Promise<CollectedTrace> {
+    const { control, grant } = await this.requireGrant(project, agent)
+    return this.collected(grant, this.namedCollection(control, grant, collection), null)
+  }
+
+  async collectedAsSession(
+    caller: TraceSessionCaller,
+    project?: string,
+    collection?: string
+  ): Promise<CollectedTrace> {
+    const grant = await this.ownGrant(caller, project, collection)
+    return this.collected(grant, grant.collection, null)
+  }
+
+  /** The open collection a chat is in, for the person. */
+  async collectedOfChat(record: TraceSessionCaller['record']): Promise<CollectedTrace> {
+    // The person asks, so the chat's own proof isn't needed.
+    const { grant, place } = await this.admit({ record, holdsProof: true })
+    const session = traceFingerprint(this.requireKey(grant.collection), place.sessionId)
+    return this.collected(grant, grant.collection, session)
+  }
+
+  private namedCollection(
+    control: TraceControlStore,
+    grant: TraceScopeRecord,
+    named: string | undefined
+  ): string {
     const collections = control.collections(grant.id)
-    const collection = query.collection
-      ? collections.find(({ id }) => id === query.collection)
-      : collections[0]
+    const collection = named ? collections.find(({ id }) => id === named) : collections[0]
     if (!collection) {
       throw new TraceObservationError('collection_closed')
     }
-    return this.page(grant, collection.id, query)
+    return collection.id
+  }
+
+  private async collected(
+    grant: TraceScopeRecord,
+    collection: string,
+    session: string | null
+  ): Promise<CollectedTrace> {
+    const store = this.openEvents()
+    if (!store) {
+      throw new TraceObservationError('storage_unavailable')
+    }
+    const events = await collectedTraceEvents(store, collection, receivedSince(grant, this.now()))
+    // An erase during the read takes back what was read.
+    if (!this.control?.collections(grant.id).some(({ id }) => id === collection)) {
+      throw new TraceObservationError('collection_closed')
+    }
+    return { collection, events, session, coverage: traceCoverage(store, collection) }
   }
 
   private page(grant: TraceScopeRecord, collection: string, query: TraceReadQuery): TracePage {
-    const from = query.cursor === undefined ? 0 : cursorPosition(query.cursor, collection)
-    if (from === null) {
-      return { status: 'reset', reason: 'unknown_cursor' }
-    }
-    const events = this.openEvents()
-    if (!events) {
+    const store = this.openEvents()
+    if (!store) {
       throw new TraceObservationError('storage_unavailable')
     }
-    const rows = events.after(collection, from, {
-      limit: query.limit + 1,
-      run: query.run,
+    const { policyVersion } = grant
+    return traceEventPage(store, collection, query, {
+      policyVersion,
       receivedSince: receivedSince(grant, this.now())
     })
-    const shown = rows.slice(0, query.limit)
-    const { refused, removed } = events.tally(collection)
-    return {
-      status: 'page',
-      collection,
-      policyVersion: grant.policyVersion,
-      events: shown.map(({ event }) => event),
-      cursor: `${collection}.${shown.at(-1)?.position ?? from}`,
-      more: rows.length > shown.length,
-      coverage: { refused, removed, missing: events.sequences.missing(collection) }
-    }
   }
 
   private async admit(caller: TraceSessionCaller): Promise<Admission> {
@@ -521,11 +551,6 @@ function scopeHandles(key: Buffer, hostId: string, place: TraceSessionPlace): Tr
     host: traceFingerprint(key, hostId),
     session: traceFingerprint(key, place.sessionId)
   }
-}
-
-function cursorPosition(cursor: string, collection: string): number | null {
-  const position = cursor.startsWith(`${collection}.`) ? cursor.slice(collection.length + 1) : ''
-  return /^\d{1,15}$/.test(position) ? Number(position) : null
 }
 
 /** An error's message can quote what was being written, so only its name is logged. */

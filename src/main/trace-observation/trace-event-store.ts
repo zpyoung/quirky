@@ -10,7 +10,7 @@ import {
   openTraceDatabase,
   rebuildWithoutDeletedBytes
 } from './trace-database'
-import { eventOf, heldTraceEvent, integer } from './trace-event-row'
+import { eventOf, heldTraceEvent, integer, withStoredContext } from './trace-event-row'
 import { EXPORT_LEDGER_SCHEMA, PLACES_OTHERS, TraceExportLedger } from './trace-export-ledger'
 import { SEQUENCE_LEDGER_SCHEMA, TraceSequenceLedger } from './trace-sequence-ledger'
 import type { HeldTraceEvent } from './trace-store-adapter'
@@ -50,6 +50,13 @@ CREATE TABLE export_position (
 );
 `
 
+// Apart from the event, so an older build still reads every event here, and still removes both.
+const CONTEXT_SCHEMA = `
+CREATE TABLE IF NOT EXISTS event_context (position INTEGER PRIMARY KEY, body TEXT NOT NULL);
+CREATE TRIGGER IF NOT EXISTS event_context_removal AFTER DELETE ON event
+  BEGIN DELETE FROM event_context WHERE position = OLD.position; END;
+`
+
 export type TraceTally = {
   events: number
   bytes: number
@@ -73,7 +80,12 @@ export class TraceEventStore {
 
   static open(path: string): TraceEventStore {
     return new TraceEventStore(
-      openTraceDatabase(path, 1, SCHEMA, `${EXPORT_LEDGER_SCHEMA}${SEQUENCE_LEDGER_SCHEMA}`)
+      openTraceDatabase(
+        path,
+        1,
+        SCHEMA,
+        `${EXPORT_LEDGER_SCHEMA}${SEQUENCE_LEDGER_SCHEMA}${CONTEXT_SCHEMA}`
+      )
     )
   }
 
@@ -83,7 +95,7 @@ export class TraceEventStore {
 
   hold(
     collection: string,
-    event: TrajectoryEvent,
+    { context, ...event }: TrajectoryEvent,
     tag: Buffer,
     receivedAt: number
   ): Pick<TraceReceipt, 'status' | 'reason'> {
@@ -95,7 +107,8 @@ export class TraceEventStore {
       return { status, reason: status === 'rejected' ? 'revision_conflict' : null }
     }
     const body = JSON.stringify(event)
-    const bytes = Buffer.byteLength(body) + ROW_OVERHEAD_BYTES
+    const contextBody = context ? JSON.stringify(context) : ''
+    const bytes = Buffer.byteLength(body) + Buffer.byteLength(contextBody) + ROW_OVERHEAD_BYTES
     // A new position, so a reader already past the older revision still meets this one.
     this.db.prepare('DELETE FROM event WHERE collection = ? AND id = ?').run(collection, event.id)
     this.db
@@ -105,6 +118,14 @@ export class TraceEventStore {
          VALUES (?, ?, ?, ?, ?, ?, ?, '', ?)`
       )
       .run(collection, event.id, event.revision, event.scope.run, tag, receivedAt, bytes, body)
+    if (context) {
+      this.db
+        .prepare(
+          `INSERT INTO event_context (position, body)
+           SELECT position, ? FROM event WHERE collection = ? AND id = ?`
+        )
+        .run(contextBody, collection, event.id)
+    }
     this.add(collection, {
       events: current ? 0 : 1,
       bytes: bytes - (current ? integer(current, 'bytes') : 0)
@@ -147,6 +168,24 @@ export class TraceEventStore {
       )
       .all(collection, position, receivedSince, run, limit)
       .map(heldTraceEvent)
+  }
+
+  /** Events of one collection as `after` gave them, with what stood in the context of each. */
+  withContexts(collection: string, held: readonly HeldTraceEvent[]): HeldTraceEvent[] {
+    const bodies = new Map(
+      this.db
+        .prepare(
+          `SELECT stored.position, stored.body FROM event_context AS stored
+           JOIN event ON event.position = stored.position
+           WHERE event.collection = ? AND stored.position BETWEEN ? AND ?`
+        )
+        .all(collection, held[0]?.position ?? 0, held.at(-1)?.position ?? 0)
+        .map((row) => [integer(row, 'position'), row])
+    )
+    return held.map((one) => {
+      const row = bodies.get(one.position)
+      return row ? { ...one, event: withStoredContext(one.event, row) } : one
+    })
   }
 
   /**

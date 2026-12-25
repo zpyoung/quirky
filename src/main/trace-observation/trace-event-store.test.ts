@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { TraceEventStore } from './trace-event-store'
+import { costEvent, requestContext, usageBody } from './trace-cost-test-fixture'
 import { toolEvent } from './trace-observation-test-fixture'
 
 let root: string
@@ -65,4 +66,30 @@ it('gives a delivery that comes again the receipt the contract defines', () => {
     reason: 'revision_conflict'
   })
   expect(hold(4, { revision: 3, name: 'other' })).toEqual({ status: 'revised', reason: null })
+})
+
+it('keeps what stood in a request apart from the event, and lets go of both together', () => {
+  const path = join(root, 'events.sqlite')
+  const store = TraceEventStore.open(path)
+  const request = (revision: number, system: string) =>
+    costEvent(
+      1,
+      usageBody(1, [1, 1, 0, 0]),
+      {},
+      { revision, ...requestContext({ system: [system, 'undated'], said: ['one'] }) }
+    )
+  const [first, second] = [request(1, 'system-print-1'), request(2, 'system-print-2')]
+  const held = () => store.after('c', 0, { limit: 5, receivedSince: 0 })
+  store.hold('c', first, Buffer.alloc(16), 1)
+
+  // An older build reads this table alone, and refuses an event with a field it doesn't know.
+  expect(held()[0]?.event).not.toHaveProperty('context')
+  expect(store.withContexts('c', held()).map(({ event }) => event)).toEqual([first])
+
+  store.hold('c', second, Buffer.alloc(16), 2)
+  expect(store.withContexts('c', held()).map(({ event }) => event)).toEqual([second])
+
+  store.purge(['c'])
+  store.close()
+  expect(readFileSync(path, 'latin1')).not.toContain('system-print')
 })
