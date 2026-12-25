@@ -12,8 +12,8 @@ import type { NeedsYouSnapshotResult } from '../../src/shared/rpc-contract/needs
 import { prepareArchiveFolderProfile } from './helpers/archive-folder-profile'
 import { launchHeadlessPairedRuntimeHost } from './helpers/headless-paired-runtime-host'
 import { buildIssuePilot } from './helpers/issue-plugin-build'
-import { captureIssuePanel, captureIssuePanelThemes } from './helpers/issues-pilot'
-import { openMobilePanelView } from './helpers/mobile-panel-view'
+import { captureIssuePanel } from './helpers/issues-pilot'
+import { openMobilePanelView, panelRequests } from './helpers/mobile-panel-view'
 import { pairMobileClient } from './helpers/paired-mobile-client'
 import { setDeviceProjects } from './helpers/paired-device-grants'
 import { expect } from './helpers/quirky-app'
@@ -153,6 +153,8 @@ test('a reviewed Pipeline start reaches one agent, one answer and one advancemen
           decision: 'approve'
         })
       }
+      // a fresh launch has no active workspace, and the palette opens a panel only in one
+      window.__store?.getState().setActiveFolderWorkspace('archive')
       window.__store?.getState().openModal('worktree-palette')
     }, pluginKeys)
     const action = (name: string, input: Record<string, unknown> = {}) =>
@@ -183,7 +185,7 @@ test('a reviewed Pipeline start reaches one agent, one answer and one advancemen
     const { prompt } = pendingStarts.parse(await action('start.pending')).value.records[0]!.request
     const cdp = await page.context().newCDPSession(page)
     try {
-      await captureIssuePanelThemes(page, cdp, 'issue-pipeline-reviewed-start')
+      await captureIssuePanel(page, cdp, 'issue-pipeline-reviewed-start')
     } finally {
       await cdp.detach()
     }
@@ -285,7 +287,8 @@ test('a phone cannot start work, answers the card once, and the answer survives 
     await handOver(tool, agent.received)
 
     await setDeviceProjects(host, tracker, [projectKey])
-    const request = (method: string, params: unknown) => phone.call(method, params)
+    const socket = await phone.openSocket()
+    const request = panelRequests(socket)
     const handle = randomUUID()
     const ready = mobilePluginPanelFrameSchema.parse(
       await request('plugins.mobile.panelOpen', { handle, pluginKey: tracker, panelId: 'tracker' })
@@ -311,6 +314,7 @@ test('a phone cannot start work, answers the card once, and the answer survives 
       }
     } finally {
       await view.close()
+      socket.close()
     }
 
     const waiting = async () =>

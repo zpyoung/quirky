@@ -143,9 +143,13 @@ async function openStartWork(page: Page) {
     await button.dispatchEvent('click')
   }
   const open = /ARC-41.*Review the archive/
-  await click(open)
-  await click('Start work…')
-  await expect(frame.getByRole('heading', { name: 'Workstream or pipeline' })).toBeVisible()
+  const openForm = async () => {
+    await click(/^Issues/)
+    await click(open)
+    await click('Start work…')
+    await expect(frame.getByRole('heading', { name: 'Workstream or pipeline' })).toBeVisible()
+  }
+  await openForm()
   const command = (name: string, input: Record<string, unknown> = {}) =>
     page.evaluate(
       ({ tracker, name, input }) =>
@@ -156,7 +160,7 @@ async function openStartWork(page: Page) {
         }),
       { tracker, name, input }
     )
-  return { frame, click, open, command }
+  return { frame, click, open, openForm, command }
 }
 
 const shownIssue = z.object({
@@ -175,22 +179,31 @@ test('an owner picks a Pipeline, then cancels and reconciles saved requests', as
   quirkyPage: page
 }) => {
   test.setTimeout(150000)
-  const { frame, click, open, command } = await openStartWork(page)
+  const { frame, click, open, openForm, command } = await openStartWork(page)
   const cdp = await page.context().newCDPSession(page)
   const capture = (name: string) => captureIssuePanel(page, cdp, name)
-  const themes = (name: string) => captureIssuePanelThemes(page, cdp, name)
   await expect(frame.getByLabel('Start with')).toHaveValue(workstreams)
-  await frame.getByLabel('Start with').selectOption(pipelines)
   const picker = frame.getByLabel('Pipeline', { exact: true })
-  await expect(picker.locator('option')).toHaveCount(25)
-  await click('More pipelines')
-  await expect(picker.locator('option')).toHaveCount(26)
-  await picker.selectOption('build-26')
-  await themes('issue-pipeline-picker')
+  const choosePipeline = async () => {
+    await frame.getByLabel('Start with').selectOption(pipelines)
+    await expect(picker.locator('option')).toHaveCount(25)
+    await click('More pipelines')
+    await expect(picker.locator('option')).toHaveCount(26)
+    await picker.selectOption('build-26')
+  }
+  await choosePipeline()
+  await captureIssuePanelThemes(page, cdp, 'issue-pipeline-picker', {
+    shown: picker,
+    reopen: async () => {
+      await openForm()
+      await choosePipeline()
+    }
+  })
+  await expect(picker).toHaveValue('build-26')
   await click('Review start')
   await expect(frame.getByText('Start a pipeline in Archive for ARC-41.')).toBeVisible()
   await expect(frame.getByText(stageNote)).toBeVisible()
-  await themes('issue-pipeline-review')
+  await capture('issue-pipeline-review')
   await click('Cancel start')
   await expect(frame.getByText('Start canceled.')).toBeVisible()
   await click('Close')
@@ -212,6 +225,10 @@ test('an owner picks a Pipeline, then cancels and reconciles saved requests', as
   }
   await plan()
   await click('Reviews')
+  await captureIssuePanelThemes(page, cdp, 'issue-pipeline-pending', {
+    shown: frame.getByText('Start a pipeline in Archive for ARC-41.'),
+    reopen: () => click('Reviews')
+  })
   await click('Cancel start')
   await expect(frame.getByText('Nothing needs review.')).toBeVisible()
   await plan()
@@ -230,7 +247,7 @@ test('an owner picks a Pipeline, then cancels and reconciles saved requests', as
     await expect(frame.getByRole('button', { name: 'Cancel start' })).toHaveCount(0)
     await click('Check outcome')
     await expect(frame.getByText(/could not confirm the agent started/)).toBeVisible()
-    await themes('issue-pipeline-unconfirmed')
+    await capture('issue-pipeline-unconfirmed')
     await click('Check outcome')
     await expect(frame.getByText('Nothing needs review.')).toBeVisible()
     await click(/^Issues/)
@@ -254,18 +271,20 @@ test.describe('a Pipelines release without the start routes Issues needs', () =>
     quirkyPage: page
   }) => {
     test.setTimeout(150000)
-    const { frame, command } = await openStartWork(page)
-    await expect(
-      frame.getByText(
-        'Pipelines unavailable. Update Pipelines to start with the full issue instructions.'
-      )
-    ).toBeVisible()
+    const { frame, openForm, command } = await openStartWork(page)
+    const reason = frame.getByText(
+      'Pipelines unavailable. Update Pipelines to start with the full issue instructions.'
+    )
+    await expect(reason).toBeVisible()
     await expect(frame.getByLabel('Start with')).toHaveCount(0)
     await expect(frame.getByLabel('Pipeline', { exact: true })).toHaveCount(0)
     await expect(frame.getByRole('button', { name: 'Review start', exact: true })).toBeEnabled()
     const cdp = await page.context().newCDPSession(page)
     try {
-      await captureIssuePanelThemes(page, cdp, 'issue-pipeline-unavailable')
+      await captureIssuePanelThemes(page, cdp, 'issue-pipeline-unavailable', {
+        shown: reason,
+        reopen: openForm
+      })
     } finally {
       await cdp.detach()
     }

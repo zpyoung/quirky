@@ -235,9 +235,11 @@ async function reviewPipeline(page: Page) {
   await expect(frame.getByLabel('Start with')).toHaveCount(0)
   await frame.getByLabel('Pipeline', { exact: true }).selectOption('triage-review')
   await click('Review start')
-  await expect(frame.getByText(/"id": "triage-review"/)).toBeVisible()
-  await expect(frame.getByText(/"id": "ARC-41"/)).toBeVisible()
-  await expect(frame.getByText(/"brief": "Review the archive"/)).toBeVisible()
+  await expect(frame.getByText('Start a pipeline in Archive for ARC-41.')).toBeVisible()
+  await expect(frame.getByText('Pipeline: Archive review')).toBeVisible()
+  await expect(
+    frame.locator('.prose').filter({ hasText: 'Work on ARC-41: Review the archive' })
+  ).toBeVisible()
   return { frame, click }
 }
 
