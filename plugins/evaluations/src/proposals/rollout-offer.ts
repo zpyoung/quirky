@@ -46,6 +46,8 @@ export function offerBlockers(proposal: Proposal, verdict: EvaluationVerdict): D
   }
   block(verdict.outcome !== 'eligible', 'verdict_not_eligible', verdict.outcome)
   block(verdict.nature !== 'measured', 'evidence_simulated', verdict.id)
+  // A person can enter any cost, time or isolation for an attempt that Quirky didn't start.
+  block(verdict.origin === 'recorded', 'evidence_recorded', verdict.id)
   block(
     !['validation', 'holdout'].includes(basis.partition),
     'evidence_not_sealed',

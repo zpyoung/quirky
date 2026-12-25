@@ -2,7 +2,8 @@ import type { Context } from '@quirky/plugin-sdk'
 import type { WithProjectDb } from './dataset/dataset-commands'
 import { changeExperiments, readExperiments } from './experiments/experiment-commands'
 import { experimentSteps } from './experiments/experiment-steps'
-import { deleteAnalyses } from './proposals/analysis-deletion'
+import { improvementSection } from './proposals/improvement-section'
+import { NO_WORK } from './proposals/proposal-work'
 import { changeFrontiers, readFrontiers } from './search/frontier-commands'
 import type { EvaluationsDb } from './store/evaluations-db'
 
@@ -42,8 +43,7 @@ const WORKER_SECTIONS: readonly WorkerSection[] = [
   },
   // Place for searches: `searches.read`, `searches.act` and their step.
   { commands: { 'frontiers.read': readFrontiers, 'frontiers.act': changeFrontiers } },
-  // Place for proposals: `proposals.read`, `proposals.act`, the tools for agents and their step.
-  { deleteMadeFromRuns: deleteAnalyses }
+  improvementSection(NO_WORK)
 ]
 
 export const SECTION_COMMANDS = WORKER_SECTIONS.flatMap(({ commands = {} }) =>

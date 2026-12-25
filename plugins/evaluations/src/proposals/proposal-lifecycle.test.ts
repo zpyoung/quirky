@@ -220,6 +220,7 @@ describe('results', () => {
   it.each<[string, Partial<EvaluationVerdict>, number | undefined]>([
     ['verdict_not_eligible', { outcome: 'inconclusive' }, undefined],
     ['evidence_simulated', { nature: 'simulated' }, undefined],
+    ['evidence_recorded', { origin: 'recorded' }, undefined],
     ['evidence_not_sealed', { basis: { ...basis, partition: 'development' } }, undefined],
     ['sample_below_minimum', { coverage: { ...coverage, units: 19 } }, undefined],
     ['hypothesis_not_supported', {}, 0.09],

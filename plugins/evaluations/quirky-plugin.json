@@ -23,7 +23,9 @@
     "executionSnapshots": 1,
     "secrets": 1,
     "pullRequests": 1,
-    "repositoryReviews": 1
+    "repositoryReviews": 1,
+    "tools": 1,
+    "toolSource": 1
   },
   "capabilities": [
     {
@@ -52,9 +54,13 @@
     },
     {
       "kind": "pullRequests:read"
+    },
+    {
+      "kind": "toolSource:read"
     }
   ],
   "contributes": {
+    "tools": "proposals.tools",
     "events": [
       {
         "on": "pullRequest.observed"
@@ -152,6 +158,21 @@
         "internal": true
       },
       {
+        "id": "proposals.read",
+        "title": "Read findings and proposed changes",
+        "internal": true
+      },
+      {
+        "id": "proposals.act",
+        "title": "Look for patterns and decide on proposed changes",
+        "internal": true
+      },
+      {
+        "id": "proposals.tools",
+        "title": "Tools for agents that draft changes",
+        "internal": true
+      },
+      {
         "id": "job.tick",
         "title": "Follow pipeline runs",
         "internal": true
@@ -221,6 +242,14 @@
       },
       {
         "id": "frontiers.act",
+        "access": "project"
+      },
+      {
+        "id": "proposals.read",
+        "access": "project"
+      },
+      {
+        "id": "proposals.act",
         "access": "project"
       }
     ],
