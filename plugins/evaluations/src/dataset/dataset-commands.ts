@@ -12,7 +12,7 @@ import { areNearDuplicates, caseFingerprint } from './case-similarity'
 import { CaseStore, DatasetProblem, holdsSealedCases, type StoredCase } from './case-store'
 import { CaseUploads } from './case-uploads'
 import { verifyCase } from './case-verification'
-import { DatasetExperiments } from './dataset-experiments'
+import { DatasetExperiments, forgetRunningTests } from './dataset-experiments'
 import { evaluationAnswersSchema, evaluationCaseSchema } from './evaluation-case'
 import { EvaluationWorkspaces, type HostFolders } from './evaluation-workspaces'
 import { EvaluatorVault, VaultUnavailable } from './evaluator-vault'
@@ -118,6 +118,7 @@ let checkedForLeftovers = false
 
 export function resetDatasets(): void {
   uploads.clear()
+  forgetRunningTests()
   checkedForLeftovers = false
 }
 
@@ -394,7 +395,9 @@ export async function changeDatasets(
   return withProjectDb(project, (db) =>
     answer(async () => {
       const createKey = input.action === 'import' || input.action === 'curate'
-      const { cases, partitions } = await openDatasets(context, db, project, { createKey })
+      const { cases, partitions, workspaces } = await openDatasets(context, db, project, {
+        createKey
+      })
       switch (input.action) {
         case 'add-seeds': {
           const added = SEED_CASES.map((seed) => cases.add(seed, { by }))
@@ -427,12 +430,16 @@ export async function changeDatasets(
           return { ok: true }
         case 'withdraw':
           cases.withdraw(input.caseKey, by, input.note)
+          await workspaces.closeEndedAttempts()
           return { ok: true }
         case 'expose':
           cases.reportExposure(input.caseKey, by, input.note)
           return { ok: true }
-        case 'redact':
-          return { revision: cases.redact(input.caseKey, input.texts, by, input.note) }
+        case 'redact': {
+          const revision = cases.redact(input.caseKey, input.texts, by, input.note)
+          await workspaces.closeEndedAttempts()
+          return { revision }
+        }
         case 'freeze':
           return { number: partitions.freeze(input.partitions, by).number }
       }

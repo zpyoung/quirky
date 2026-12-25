@@ -1630,6 +1630,16 @@
         "tests/e2e/system-explorer-comparison.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "evaluations-experiments",
+      "sourceSha": "487728e966fe219a927549be474cea038cb229d7",
+      "runId": 51822110551,
+      "specs": [
+        "tests/e2e/evaluations-experiments.spec.ts",
+        "tests/e2e/packaged-evaluations.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }

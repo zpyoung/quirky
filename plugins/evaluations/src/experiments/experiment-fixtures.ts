@@ -75,6 +75,7 @@ export function fixturePlan(change: Partial<ExperimentPlan> = {}): ExperimentPla
     scope: 'pipeline',
     stageId: null,
     nature: 'simulated',
+    origin: 'launched',
     author: { kind: 'agent', id: 'proposer' },
     intendedChange: 'Start a new session after a failed check',
     sharedSettings: fixtureDigest('settings'),
