@@ -35,6 +35,22 @@ export const PlannerRepairReportSchema = z
   .strict()
 export type PlannerRepairReport = z.infer<typeof PlannerRepairReportSchema>
 
+/** The plan a repair would leave behind, throwing when its graph is invalid. */
+export function repairedPlan(
+  current: readonly ObjectivePlanTask[],
+  report: PlannerRepairReport
+): ObjectivePlanTask[] {
+  const outcome = applyRevisionAmendmentPatch(current, {
+    digest: 'repair-patch',
+    attestation: 'repair-patch',
+    ...report.repair
+  })
+  if (!outcome.ok) {
+    throw new Error(`Repair patch produces an invalid plan: ${outcome.detail}`)
+  }
+  return outcome.plan
+}
+
 /**
  * Parses and write-validates a planner's replan patch: every upsert must declare territory inside the
  * objective's write territory, drops must name tasks the current plan actually has, the patched plan
@@ -44,11 +60,13 @@ export type PlannerRepairReport = z.infer<typeof PlannerRepairReportSchema>
 export function parseAndValidatePlannerRepairReport(
   raw: unknown,
   contract: Pick<ObjectiveEnrollmentPayload, 'writeTerritory'>,
-  current: readonly ObjectivePlanTask[]
+  current: readonly ObjectivePlanTask[],
+  /** A repair that only remaps requirements has nothing to change in the plan itself. */
+  allowUnchangedPlan = false
 ): PlannerRepairReport {
   const report = PlannerRepairReportSchema.parse(raw)
   const { upsertTasks, dropTaskKeys } = report.repair
-  if (upsertTasks.length === 0 && dropTaskKeys.length === 0) {
+  if (!allowUnchangedPlan && upsertTasks.length === 0 && dropTaskKeys.length === 0) {
     throw new Error('Repair patch is empty')
   }
   const dropSet = new Set(dropTaskKeys)
@@ -76,11 +94,7 @@ export function parseAndValidatePlannerRepairReport(
       }
     }
   }
-  const outcome = applyRevisionAmendmentPatch(current, patch)
-  if (!outcome.ok) {
-    throw new Error(`Repair patch produces an invalid plan: ${outcome.detail}`)
-  }
-  const resultingTaskKeys = new Set(outcome.plan.map((task) => task.taskKey))
+  const resultingTaskKeys = new Set(repairedPlan(current, report).map((task) => task.taskKey))
   assertPlannerAssumptionsDeclared(report.assumptions)
   assertPlannerAssumptionsNameKnownTasks(report.assumptions, resultingTaskKeys)
   return report

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY,
   HEIMDALL_PARALLEL_EXECUTION_RUNTIME_CAPABILITY,
   HEIMDALL_WATCHER_PARK_REASON_V2_RUNTIME_CAPABILITY
 } from '../../../../../shared/fork-heimdall/capability'
@@ -223,6 +224,48 @@ describe('projectHeimdallDetailParkReasonForClient', () => {
   it('returns the same detail reference when nothing needs degrading', () => {
     const source = detail(STOP_PREDICATE)
     expect(projectHeimdallDetailParkReasonForClient(source, LEGACY_CONTEXT)).toBe(source)
+  })
+})
+
+describe('requirement tracking on the wire', () => {
+  const plain = fleetEntry(null)
+  const tracked: WatcherDetail['watcher'] = {
+    ...plain,
+    entry: {
+      ...plain.entry,
+      enrollment: {
+        ...plain.entry.enrollment,
+        kindPayload: { objectiveText: 'Ship it', requirements: { version: 1, mode: 'enforced' } }
+      }
+    }
+  }
+  const legacyPayload = { objectiveText: 'Ship it' }
+
+  it('hides the opt-in from strict older readers on every read path', () => {
+    expect(
+      projectWatcherListEntryForClient(tracked.entry, LEGACY_CONTEXT).enrollment.kindPayload
+    ).toEqual(legacyPayload)
+    expect(
+      projectHeimdallFleetSnapshotForClient(
+        { entries: [tracked], generatedAtMs: 1 },
+        LEGACY_CONTEXT
+      ).entries[0]?.entry.enrollment.kindPayload
+    ).toEqual(legacyPayload)
+    expect(
+      projectHeimdallDetailParkReasonForClient(
+        { ...detail(null), watcher: tracked },
+        LEGACY_CONTEXT
+      ).watcher.entry.enrollment.kindPayload
+    ).toEqual(legacyPayload)
+  })
+
+  it('keeps it for a reader that negotiated requirements', () => {
+    expect(
+      projectWatcherListEntryForClient(tracked.entry, {
+        clientKind: 'runtime',
+        clientCapabilities: [HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY]
+      })
+    ).toBe(tracked.entry)
   })
 })
 

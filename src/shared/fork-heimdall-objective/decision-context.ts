@@ -23,6 +23,8 @@ export type ObjectiveNoActionReason =
   | 'plan-off-without-usable-plan'
   | 'plan-repair-pending'
   | 'plan-review-in-flight'
+  | 'requirements-unsupported'
+  | 'requirements-approval-in-flight'
   | 'projection-refresh-pending'
   | 'node-in-flight'
   | 'node-retry-exhausted'
