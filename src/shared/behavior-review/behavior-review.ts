@@ -172,6 +172,76 @@ export const BEHAVIOR_REVIEW_UNAVAILABLE = [
 ] as const
 export type BehaviorReviewUnavailable = (typeof BEHAVIOR_REVIEW_UNAVAILABLE)[number]
 
+export const REQUIREMENT_VERDICTS = ['met', 'partial', 'missing', 'unverified'] as const
+const verdict = openEnum(REQUIREMENT_VERDICTS, 'unverified').nullable()
+
+/** Why a requirement isn't verified, for the reasons that need words beside its verdict. */
+export const REQUIREMENT_REASONS = [
+  'changed_during_review',
+  'no_review',
+  'files_changed',
+  'text_changed',
+  'corrected_since',
+  'check_changed',
+  'review_setup_changed',
+  'other_machine',
+  'reviewer_unsure',
+  'withdrawn',
+  'unknown'
+] as const
+
+const requirementFindings = z.object({
+  /** When the verifier looked at the workspace. Null when it couldn't be asked. */
+  checkedAtMs: z.number().nullable(),
+  /** What the verdicts rest on. Only with `read` and `no_review` can anybody say what is verified. */
+  verification: openEnum(
+    ['read', 'no_review', 'timed_out', 'unread', 'unavailable'],
+    'unavailable'
+  ),
+  /** False when part of what the owner approved wasn't read. */
+  complete: z.boolean(),
+  /** False when changes to linked code can be missing. */
+  comparedComplete: z.boolean(),
+  /** Only requirements whose linked code changed between the two versions. */
+  changed: z.array(
+    z.object({
+      requirementId: z.string(),
+      /** The approved scenarios whose links changed. A requirement can have none. */
+      scenarios: z.array(z.object({ id: z.string(), title: z.string() })),
+      hasMoreScenarios: z.boolean(),
+      /** For the workspace at `checkedAtMs`. Null for one that isn't approved any more. */
+      verdict,
+      /** What the review behind `unverified` said, unless it ran while files changed. */
+      recorded: verdict,
+      why: z.array(openEnum(REQUIREMENT_REASONS, 'unknown')),
+      changes: z.array(
+        z.object({
+          kind: openEnum(BEHAVIOR_CHANGE_KINDS, 'code_changed'),
+          symbol: z.string().nullable()
+        })
+      ),
+      /** More changes at its links than `changes` names. */
+      hasMoreChanges: z.boolean(),
+      /** Something changed near a link, and nobody can say whether it is the linked code. */
+      hasUnclearChange: z.boolean()
+    })
+  ),
+  changedOmitted: count,
+  /** The requirements that aren't in `changed`. Null when nobody can count them. */
+  others: z.object({ contradicted: count, unverified: count }).nullable(),
+  /** Changes that no link leads to. */
+  unlinkedChanges: count
+})
+
+/** What the owner's verifier says about the approved requirements, beside a comparison. */
+const requirementResults = z.object({
+  state: openEnum(['reading', 'ready', 'objective_needed', 'failed'], 'failed'),
+  /** The same in plain English, exactly as `summary` ends with it. */
+  text: z.string(),
+  /** Set when `ready`. */
+  findings: requirementFindings.optional()
+})
+
 export const BehaviorReviewStateSchema = z.discriminatedUnion('state', [
   /** Nothing was compared yet, and this read didn't ask to. */
   z.object({ state: z.literal('idle') }),
@@ -187,7 +257,8 @@ export const BehaviorReviewStateSchema = z.discriminatedUnion('state', [
     /** The whole answer in a few plain sentences, for a client that draws no list. */
     summary: z.string(),
     /** Where the System Explorer shows the same comparison. Older analyzers keep no such place. */
-    explorer: SystemExplorerPlaceSchema.optional().catch(undefined)
+    explorer: SystemExplorerPlaceSchema.optional().catch(undefined),
+    requirements: requirementResults.optional().catch(undefined)
   }),
   z.object({
     state: z.literal('unavailable'),
@@ -197,6 +268,9 @@ export const BehaviorReviewStateSchema = z.discriminatedUnion('state', [
 
 export type BehaviorReviewState = z.infer<typeof BehaviorReviewStateSchema>
 export type BehaviorReview = z.infer<typeof BehaviorReviewSchema>
+export type RequirementResults = z.infer<typeof requirementResults>
+export type RequirementFindings = z.infer<typeof requirementFindings>
+export type RequirementReason = (typeof REQUIREMENT_REASONS)[number]
 export type BehaviorChange = z.infer<typeof change>
 export type BehaviorSide = z.infer<typeof side>
 export type BehaviorPassage = z.infer<typeof passage>

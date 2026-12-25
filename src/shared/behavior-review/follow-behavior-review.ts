@@ -1,6 +1,6 @@
 import type { BehaviorReviewState } from './behavior-review'
 
-const BUILDING_POLL_MS = 1_500
+const UNFINISHED_POLL_MS = 1_500
 /** Neither a lost grant nor a replaced index tells anyone, so a settled comparison is read again. */
 const RECHECK_MS = 30_000
 const RETRY_MS = 2_000
@@ -25,7 +25,9 @@ export type BehaviorReviewReader<State extends BehaviorReviewState = BehaviorRev
 export function followBehaviorReview<State extends BehaviorReviewState>(
   read: BehaviorReviewReader<State>,
   { start, retry }: BehaviorReviewAsk,
-  tell: (state: State) => void
+  tell: (state: State) => void,
+  /** Runs when a read fails or is about other versions. What only a fresh answer may show has to go then. */
+  lose: () => void
 ): () => void {
   let stopped = false
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -35,7 +37,11 @@ export function followBehaviorReview<State extends BehaviorReviewState>(
   const ask = (): void => {
     void read({ start, retry: retries }).then(
       (state) => {
-        if (stopped || state === null) {
+        if (stopped) {
+          return
+        }
+        if (state === null) {
+          lose()
           return
         }
         failures = 0
@@ -45,14 +51,17 @@ export function followBehaviorReview<State extends BehaviorReviewState>(
           told = text
           tell(state)
         }
-        if (state.state === 'building') {
-          timer = setTimeout(ask, BUILDING_POLL_MS)
+        const isReading = state.state === 'ready' && state.requirements?.state === 'reading'
+        if (state.state === 'building' || isReading) {
+          timer = setTimeout(ask, UNFINISHED_POLL_MS)
         } else if (state.state === 'ready') {
           timer = setTimeout(ask, RECHECK_MS)
         }
       },
       () => {
         if (!stopped) {
+          told = ''
+          lose()
           timer = setTimeout(ask, Math.min(RETRY_MS * 2 ** failures, MAX_RETRY_MS))
           failures += 1
         }

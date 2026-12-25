@@ -78,10 +78,14 @@ export function analyzerStandIn(
   }))
   const read = vi.fn(async (request: Question[0]) => {
     const { name, input } = request as Asked
+    const answer = answers[name] ?? usual[name]
+    // The host refuses an operation that the plugin's manifest doesn't have.
+    if (!answer) {
+      return { available: false as const, reason: 'incompatible' as const }
+    }
     const call = asked.filter((one) => one.name === name).length
     asked.push({ name, input })
-    const answer = answers[name] ?? usual[name]
-    return { available: true as const, result: (await answer?.(input, call)) as never }
+    return { available: true as const, result: (await answer(input, call)) as never }
   })
   return { asked, check, read, port: { providers: { check, read } } satisfies AnalyzerPort }
 }

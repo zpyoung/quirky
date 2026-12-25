@@ -2,6 +2,7 @@
 
 import { useCallback, useSyncExternalStore } from 'react'
 import type { ShownReview } from '@/runtime/review-behavior-client'
+import { withoutRequirements } from '../../../../shared/behavior-review/requirement-text'
 import type { ReviewBehaviorState } from '../../../../shared/behavior-review/review-behavior-answer'
 
 const MAX_REVIEWS = 50
@@ -49,7 +50,9 @@ export function haveSameTrees(
   )
 }
 
-export function keepComparison(subject: string, comparison: KeptComparison): void {
+export function keepComparison(subject: string, { state, ...shown }: KeptComparison): void {
+  // Nobody reads a kept comparison again, so it can't say what is verified.
+  const comparison = { ...shown, state: withoutRequirements(state) }
   remember(subject, (memory) => ({
     ...memory,
     kept: [

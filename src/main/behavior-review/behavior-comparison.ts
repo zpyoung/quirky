@@ -49,6 +49,14 @@ export type BehaviorComparison = {
   folder: string | null
 }
 
+/** Two captures of a folder can hold edits from any time, so only named files count. */
+export function onlyNamedFiles({
+  versions,
+  paths
+}: Pick<BehaviorComparison, 'versions' | 'paths'>): { paths?: string[] } {
+  return versions.basis === 'folder-captures' ? { paths: paths.slice(0, MAX_NAMED_PATHS) } : {}
+}
+
 export type ComparisonProgress = Extract<BehaviorReviewState, { state: 'building' }>
 
 export class ComparisonUnavailable extends Error {
@@ -56,6 +64,11 @@ export class ComparisonUnavailable extends Error {
     super(reason)
     this.name = 'ComparisonUnavailable'
   }
+}
+
+/** Whether a question was refused for one of these reasons of the host. */
+export function saysWhy(error: unknown, ...reasons: string[]): boolean {
+  return error instanceof Error && reasons.includes(error.message)
 }
 
 /** An index went away or a version changed while it was read. Another try can succeed. */
@@ -210,7 +223,7 @@ class ComparisonRun {
   }
 
   private async compared(within: string | null): Promise<BehaviorReview> {
-    const { versions, paths, folder } = this.comparison
+    const { folder } = this.comparison
     const sides = await this.versions(within)
     this.report({ state: 'building', phase: 'compare', done: 0, total: 1 })
     const pages: ComparisonAnswer[] = []
@@ -221,8 +234,7 @@ class ComparisonRun {
         before: { generationId: sides.before.generation },
         after: { generationId: sides.after.generation },
         changes: MAX_REVIEWED_CHANGES,
-        // Two captures of a folder can hold edits from any time, so only named files count.
-        ...(versions.basis === 'folder-captures' ? { paths: paths.slice(0, MAX_NAMED_PATHS) } : {}),
+        ...onlyNamedFiles(this.comparison),
         ...(cursor ? { cursor } : {})
       })
       if (page.status === 'unavailable' || page.status === 'stale') {
