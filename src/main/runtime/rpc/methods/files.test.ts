@@ -386,7 +386,8 @@ describe('file RPC methods', () => {
       'grant-1',
       '/tmp/result.json',
       '{}',
-      undefined
+      undefined,
+      false
     )
   })
 

@@ -3,7 +3,7 @@ import { canonicalEffectInput } from '@quirky/plugin-sdk/effect-receipts'
 import { z } from 'zod'
 import {
   scopeStartWorkerResult,
-  type ScopeStartWorkerParams,
+  type ScopeStartWorkerRequest,
   type ScopeStartWorkerResult
 } from '../contracts/scope-v1'
 import type { ScopeLeaseRecord, WorkstreamRecord } from '../domain/workstream-types'
@@ -40,7 +40,7 @@ type Launched = {
 const savedIntent = z.object({ digest: z.string() })
 
 // a retry may carry a new lease, so only what decides the agent's work has to match.
-function inputDigest(params: ScopeStartWorkerParams): string {
+function inputDigest(params: ScopeStartWorkerRequest): string {
   const input = {
     ...params,
     operationId: undefined,
@@ -58,7 +58,7 @@ function inputDigest(params: ScopeStartWorkerParams): string {
 export async function startScopeWorker(
   deps: Deps,
   projectKey: string,
-  params: ScopeStartWorkerParams
+  params: ScopeStartWorkerRequest
 ): Promise<ScopeStartWorkerResult> {
   const { db, nowMs } = deps
   const receiptId = `scope.startWorker:${params.operationId}`

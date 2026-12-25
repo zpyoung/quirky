@@ -252,6 +252,13 @@ const inboxItemInputShape = {
   context: z.string().optional(),
   permissionWarning: z.string().optional(),
   commandClipped: z.boolean().optional(),
+  review: z
+    .looseObject({
+      pluginKey: z.string(),
+      projectKey: z.string(),
+      recordId: z.string().nullable()
+    })
+    .optional(),
   occurredAt: z.number().optional()
 }
 

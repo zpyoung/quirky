@@ -1,11 +1,18 @@
 import { randomUUID } from 'node:crypto'
-import type { AskSpec } from '../../shared/fork-ask-question-tool/ask-question-schema'
+import type {
+  AskReviewedChange,
+  AskSpec
+} from '../../shared/fork-ask-question-tool/ask-question-schema'
 import { AVATAR_VERIFIED_HOLD_OLD_CLIENT_LINE } from '../../shared/avatar/avatar-agent-contract'
 import {
   AVATAR_FLOOR_HOLD_TIMEOUT_MS,
   AVATAR_FLOOR_REQUEST_ID_PREFIX,
   AVATAR_FLOOR_VERIFIED_REQUEST_ID_PREFIX
 } from '../../shared/avatar/avatar-types'
+import {
+  isTerminalAskEnvelope,
+  type AskEnvelope
+} from '../../shared/fork-ask-question-tool/ask-answer-envelope'
 import { avatarFloorPaneKey } from '../../shared/avatar/avatar-floor-pane-key'
 import type { AskRegistry } from '../fork-ask-question-tool/ask-registry'
 
@@ -26,7 +33,8 @@ export const AVATAR_FLOOR_REASON_VALUES = [
   'user-talking',
   'settings',
   'unsolicited',
-  'outsider'
+  'outsider',
+  'reviewed-change'
 ] as const
 export type AvatarFloorReason = (typeof AVATAR_FLOOR_REASON_VALUES)[number]
 
@@ -46,7 +54,8 @@ const REASON_TEXT: Record<AvatarFloorReason, string> = {
   settings: 'It changes your settings.',
   unsolicited:
     "It acts on something outside what this turn is about, after reading an agent's output.",
-  outsider: 'This chat is under the outsider floor.'
+  outsider: 'This chat is under the outsider floor.',
+  'reviewed-change': 'It saves a change that always needs your review first.'
 }
 
 export type AvatarFloorCommand = { command: string; repo: string | null }
@@ -72,6 +81,8 @@ export type AvatarFloorHoldInput = {
    * from fresh state and never from the avatar's words.
    */
   verified?: { display: string[] }
+  /** The plugin record a verified hold would change, whose whole change is in `verified.display`. */
+  review?: AskReviewedChange
   /** The bot whose call this is; its hold also becomes a Needs you row, since no one may be watching its chat. */
   botName?: string
   /** Names the hold for good, so asking again after a restart re-opens the same card. */
@@ -85,6 +96,9 @@ export type AvatarFloorHoldInput = {
 }
 
 export type AvatarFloorOutcome = 'approved' | 'declined' | 'cancelled' | 'timed-out'
+
+/** An outcome with the time the card was settled, which can be long before anyone reads it. */
+export type AvatarFloorAnswer = { outcome: AvatarFloorOutcome; at: number }
 
 export type AvatarFloorRegistry = Pick<AskRegistry, 'register' | 'waitChunk' | 'cancel'>
 
@@ -177,7 +191,8 @@ export async function holdForYou(
         required: true,
         default: false
       }
-    ]
+    ],
+    ...(input.review === undefined ? {} : { review: input.review })
   }
   const { askId } = await registry.register(
     spec,
@@ -203,6 +218,21 @@ export async function holdForYou(
   return outcome
 }
 
+/** The answer already stored for the verified hold named by `requestKey`, or null while it is open. */
+export function storedFloorAnswer(
+  registry: Pick<AskRegistry, 'settledRequest'>,
+  requestKey: string
+): AvatarFloorAnswer | null {
+  const settled =
+    registry.settledRequest(`${AVATAR_FLOOR_VERIFIED_REQUEST_ID_PREFIX}${requestKey}`) ??
+    registry.settledRequest(
+      `${AVATAR_FLOOR_VERIFIED_REQUEST_ID_PREFIX}${BOT_HOLD_MARKER}${requestKey}`
+    )
+  return settled === null
+    ? null
+    : { outcome: floorOutcome(settled.envelope), at: settled.settledAt }
+}
+
 /** Closes the open card of a hold named by `requestKey` that no one waits on any more. */
 export function closeFloorCard(
   registry: Pick<AskRegistry, 'listOpen' | 'settleOvertaken'>,
@@ -225,12 +255,19 @@ async function settleHold(
   signal: AbortSignal
 ): Promise<AvatarFloorOutcome> {
   const envelope = await registry.waitChunk(askId, waitMs, signal)
+  if (!isTerminalAskEnvelope(envelope)) {
+    registry.cancel(askId, 'agent')
+    return signal.aborted ? 'declined' : 'timed-out'
+  }
+  const outcome = floorOutcome(envelope)
+  return outcome === 'approved' && signal.aborted ? 'declined' : outcome
+}
+
+function floorOutcome(envelope: AskEnvelope): AvatarFloorOutcome {
   switch (envelope.status) {
     case 'answered': {
       const answer = envelope.answers[FLOOR_QUESTION_ID]
-      return answer && 'value' in answer && answer.value === true && !signal.aborted
-        ? 'approved'
-        : 'declined'
+      return answer && 'value' in answer && answer.value === true ? 'approved' : 'declined'
     }
     case 'partial':
       return 'declined'
@@ -238,10 +275,8 @@ async function settleHold(
       return 'cancelled'
     case 'timed_out':
     case 'unavailable':
-      return 'timed-out'
     case 'registered':
     case 'pending':
-      registry.cancel(askId, 'agent')
-      return signal.aborted ? 'declined' : 'timed-out'
+      return 'timed-out'
   }
 }

@@ -151,11 +151,12 @@ export async function advanceCurrentStage(
   let checking = true
   let seen: StageObservations | undefined
   try {
-    const { evaluation, observed } = await observeStageProof(
+    const { evaluation, outputs, observed } = await observeStageProof(
       run,
       stage,
       fetched.snapshot.members,
-      deps.gates
+      deps.gates,
+      runs.replay.keepsContent(projectKey)
     )
     seen = observed
     const postScope = await scope.get(projectKey, run.scopeId)
@@ -197,6 +198,7 @@ export async function advanceCurrentStage(
       run: latest,
       stage,
       ...accepted,
+      outputs,
       expectedRevision: origin.runRevision,
       nowIso: deps.nowIso()
     })

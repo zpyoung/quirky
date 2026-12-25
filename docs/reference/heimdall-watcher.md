@@ -746,6 +746,7 @@ value remains an error. Display diagnostics mark abbreviations; canonical report
 | Capabilities         | plan / implement / review / check / land      | see below        |                                                                                           |
 | Role agents          | planner / implementer / reviewer / integrator | automatic        |                                                                                           |
 | Sitter overrides     | four sitter capabilities                      | inherit          | applied at handoff                                                                        |
+| Requirements         | advisory / enforced                           | **not tracked**  | CLI and `--spec` only — see Requirements                                                  |
 
 ### Enrollment on a new worktree
 
@@ -974,17 +975,88 @@ It is enforced in five places, and the last two do not trust the agent:
 
 Layers 2–3 catch an honest agent. Layer 4 is what actually bounds the damage.
 
+### Requirements
+
+An objective can track which parts of its brief the plan covers. It is opt-in:
+`--requirements advisory|enforced` on the CLI, or `kindPayload.requirements: { version: 1, mode }`.
+Without it nothing here applies, no scope is ever inferred, and existing objectives run as before.
+
+**What it proves.** Planning coverage only: a planned requirement has a task mapped to it. It is not
+evidence that the task met the requirement.
+
+**Approving scope.** Before any planning, the owning host splits the brief and any imported plan into
+requirements and opens an `approve-requirements` escalation. It always needs an explicit
+`heimdall approve`, even when `plan` is `on`, and it applies to that exact proposal: a changed
+proposal, base revision or digest makes an older approval stale. An open proposal holds the run until
+someone approves or withdraws it, or, in advisory mode with `plan` off, is only shown. Once an objective
+has recorded its first landing step, a proposal no longer opens an approval and the approved scope stands.
+An approval creates an immutable revision with its predecessor, sources and digests, reason and
+approval event. The event is the actor: Heimdall's approval command carries no person identity.
+
+| Field          | Meaning                                                                                                  |
+| -------------- | -------------------------------------------------------------------------------------------------------- |
+| `id`           | `R1`, `R2`, …; stable for the life of the objective and never reused, even for a rejected proposal       |
+| `kind`         | `deliver` (new behaviour) or `preserve` (must not change)                                                |
+| `required`     | only required requirements count towards completeness                                                    |
+| `verification` | what evidence the author expects, if the source gave any                                                 |
+| `digest`       | identifies the approved wording, not its position, so reordering a source changes nothing                |
+| `source`       | kind, source ID, item ID, revision, line range and digests as they were at review; a link only navigates |
+
+**Changing scope.** `heimdall propose-requirements <watcherId> --file change.json` takes one request:
+
+- `edit`: `add`, `correct`, `remove` or `supersede` by ID. A correction outdates only the mappings of
+  the requirement it touched.
+- `source`: a new revision of a brief, plan, resource or numbered scenarios. Items are matched by
+  their own ID, then by unchanged wording; an edited item keeps its requirement ID. `replaces` names the
+  source being relinked. A retired source ID that comes back gets a new requirement ID and is flagged.
+- `withdraw`: drops a pending proposal.
+
+Requests are written against `baseRevision` and refused as `stale-revision` otherwise. The approval
+names every requirement it removes, weakens or supersedes. Older revisions stay readable. Editing a
+brief elsewhere changes nothing here until such a request is approved; `sourceChanged` only reports
+that the enrolled text differs.
+
+**Mapping the plan.** The planner is given the approved requirements and declares, beside its plan,
+which task or criterion serves which ID. Repairs and owner amendments do the same, and unchanged tasks
+keep their mappings. An ID or revision that was never approved rejects the report. A plan written
+against an older approval, because scope changed while it was in progress, is read against that
+approval: a requirement reworded since then counts as outdated, not covered. A repair can add mappings
+alone, without touching a frozen task.
+
+| Mode       | An approved requirement has no task                                                                                                                        |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `advisory` | reported in the detail and CLI; nothing is held                                                                                                            |
+| `enforced` | the plan goes back to the planner once through plan review, then waits for a decision that names the uncovered IDs; landing holds `requirements-uncovered` |
+
+Approving a plan that names uncovered IDs lets its tasks run with that gap. It does not change the
+approved scope, so landing still holds until a repair or amendment covers them or a scope change is
+approved. A later scope approval sends any remaining gap back to the planner.
+
+**Unsupported.** A host that does not know the contract version, or opened the objective database
+read-only, reports `unsupported` and never reports coverage. An enforced run holds with
+`requirements-unsupported`; an advisory run continues. A client refuses to enrol requirement tracking
+on a paired host that does not advertise `heimdall.objective-requirements.v1`, rather than drop it.
+
+**For other services.** `heimdall:objectiveRequirements` returns requirement IDs, kind, digest and
+supersession state from one approved revision. Wording and sources are withheld unless requested, and
+a source filter the caller was not granted answers like one that does not exist. A proposal is not
+returned: `references` is null until something is approved. The contract, the minimal
+`RequirementSnapshot`, the optional `RequirementReference` field and their fixtures are in
+`src/shared/fork-heimdall-objective/requirement-contract.ts` and `requirement-contract-fixtures.ts`.
+The include list shapes a response for callers under the same `workspace` permission; it is not access
+control between people.
+
 ### Actions and the capability each needs
 
 Every tick the objective decides at most one action (`objective-actions.ts`):
 
-| Capability  | Actions                                                                   |
-| ----------- | ------------------------------------------------------------------------- |
-| `plan`      | `dispatch-planner`, `ingest-plan`, `activate-plan`                        |
-| `implement` | `dispatch-node`, `ingest-report`                                          |
-| `check`     | `run-check`                                                               |
-| `review`    | `dispatch-reviewer`, `dispatch-integrator`, `ingest-verdict`              |
-| `land`      | `record-landing`, `commit-local-branch`, `push-ref`, `open-hosted-review` |
+| Capability  | Actions                                                                    |
+| ----------- | -------------------------------------------------------------------------- |
+| `plan`      | `approve-requirements`, `dispatch-planner`, `ingest-plan`, `activate-plan` |
+| `implement` | `dispatch-node`, `ingest-report`                                           |
+| `check`     | `run-check`                                                                |
+| `review`    | `dispatch-reviewer`, `dispatch-integrator`, `ingest-verdict`               |
+| `land`      | `record-landing`, `commit-local-branch`, `push-ref`, `open-hosted-review`  |
 
 Some ticks deliberately take no action even though checks or gates are due. These surface in the
 decision trace as a named no-action reason, not an error:
@@ -1202,7 +1274,9 @@ with `show` (and `objective` for objective plan/task details) before taking an a
 quirky heimdall list [--kind objective|hosted-review] [--worktree <selector>] [--json]
 quirky heimdall show <watcherId> [--json]
 quirky heimdall objective <watcherId> [--json]
-quirky heimdall create objective --objective <text> [--worktree <selector>] [--hours <n|none>] [--turns <n|none>] [--spec <json|@file>] [--json]
+quirky heimdall requirements <watcherId> [--revision <n>] [--source <sourceId>] [--json]
+quirky heimdall propose-requirements <watcherId> --file <path> [--json]
+quirky heimdall create objective --objective <text> [--worktree <selector>] [--hours <n|none>] [--turns <n|none>] [--requirements <advisory|enforced>] [--spec <json|@file>] [--json]
 quirky heimdall create hosted-review [--worktree <selector>] [--hours <n|none>] [--turns <n|none>] [--spec <json|@file>] [--json]
 quirky heimdall pause|resume|disarm|rm <watcherId> [--json]
 quirky heimdall approve <watcherId> <escalationId> [--json]
@@ -1326,6 +1400,9 @@ Caveats worth knowing before you rely on paired reads:
 - A dispatch error is classified `pre-dispatch-failure` only when the adapter knows worker start was
   never invoked. Once start may have occurred, the result remains `indeterminate`; the capability
   does not turn asynchronous uncertainty into a clean refusal.
+- Requirement tracking negotiates `heimdall.objective-requirements.v1`. An older host answers
+  `unsupported` and is never sent an enrollment that opts in. A client that did not negotiate it gets
+  payloads and details without the requirement fields; the owning host still enforces them.
 - Remote reads time out at 15s. A command sent as the connection drops is reported
   **indeterminate** — it may or may not have taken effect — rather than as a clean failure.
 - A dropped subscription marks the mirror unreachable and retries every second; until it recovers the
@@ -1340,10 +1417,12 @@ Caveats worth knowing before you rely on paired reads:
 | Conflict-aware dispatch mode (optional)                                       | `<profile>/fork-heimdall-objective/conflict-scheduling.json`                                                                                                     |
 | Workspace lease holder                                                        | Git: `<absolute-git-dir>/quirky-heimdall/lease/epoch-<n>/holder.json`; folder: `<workspace>/.quirky/heimdall/lease/epoch-<n>/holder.json`, on the execution host |
 
-The objective database is schema v6: `conflict_wait` (predicted waits from conflict-aware dispatch)
-is additive over v5, which added `plan_patch` (repair patches), `plan_review` (plan-review verdicts)
+The objective database is schema v7: `requirement_revision`, `requirement_proposal` and
+`requirement_mapping` (approved scope, open proposals and plan mappings) are additive over v6, which
+added `conflict_wait` (predicted waits from conflict-aware dispatch) over v5, which added `plan_patch` (repair patches), `plan_review` (plan-review verdicts)
 and `gate_attempt` (objective gate results). An older build opens a newer file read-only; there,
-conflict-aware dispatch still orders nodes but records no waits.
+conflict-aware dispatch still orders nodes but records no waits, and requirement tracking reports
+`unsupported`.
 
 `<profile>` is the Electron userData directory: `~/Library/Application Support/quirky-dev` under
 `pnpm dev`. To reset, quit the app first. Heimdall's asynchronous shutdown joins Electron's quit
@@ -1429,7 +1508,8 @@ From the Phase 4 verification record (`tech-phase-4.md:41-52,1466-1483`):
 - **Real forge calls.** Every test to date used a fake; `gh` / `glab` against a live PR is unproven.
 - **The SSH / push rung.** The relay lane is unproven; filed as a test-skip in the quirky ledger.
 - **The remote sandbox suite never ran** in this worktree — no Docker host configured (`test-gap-124`).
-- **No UI end-to-end coverage.** The only e2e file is a cross-version wire unit test.
+- **Little UI end-to-end coverage.** Only requirement approval
+  (`tests/e2e/objective-requirements-approval.spec.ts`) and a cross-version wire unit test.
 - **Shutdown is bounded, not transactional across arbitrary async effects.** It joins the quit
   barrier and drains for up to 1.5 seconds, but an operation still outstanding at the deadline may
   require normal write-ahead recovery on restart.

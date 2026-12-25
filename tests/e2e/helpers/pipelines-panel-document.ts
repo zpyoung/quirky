@@ -13,6 +13,7 @@ export function openPipelinesPanel(invoke: Invoke): { navigate: Navigate; restor
     'test-commands-view',
     'stage-wait-view',
     'run-detail-view',
+    'replay-content-view',
     'definition-changes-view',
     'pipelines'
   ]

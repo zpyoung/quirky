@@ -12,13 +12,7 @@ import {
   writeDefinitionYamlAtomic,
   type DefinitionYamlFile
 } from './definition-yaml-files'
-import {
-  blankStarterYaml,
-  BUG_FIX_STARTER_YAML,
-  FEATURE_STARTER_YAML,
-  INITIAL_STARTERS,
-  type StarterKind
-} from '../domain/pipeline-starters'
+import { INITIAL_STARTERS } from '../domain/pipeline-starters'
 import {
   applyPipelinePatchToYaml,
   diffYamlRevisions,
@@ -34,6 +28,7 @@ import {
   type DefinitionRevisionEntry
 } from './definition-revisions'
 import { LibraryError } from './library-error'
+import { newDefinitionYaml, type NewDefinition } from './new-definition-yaml'
 import { TestCommandOverrides } from './test-command-overrides'
 import { readTierOverrides, saveTierOverrides } from './tier-overrides'
 
@@ -154,29 +149,12 @@ export class DefinitionLibrary {
     return this.hydrateRow(projectKey, row)
   }
 
-  create(
-    projectKey: string,
-    input: { id: string; name?: string; starter: StarterKind; actor: string }
-  ): StoredDefinition {
+  create(projectKey: string, input: NewDefinition & { actor: string }): StoredDefinition {
     this.ensureSeeded(projectKey)
     if (!PIPELINE_ID_REGEX.test(input.id)) {
       throw new LibraryError('invalid_id', `Invalid pipeline id "${input.id}".`)
     }
-    const baseYaml =
-      input.starter === 'feature'
-        ? FEATURE_STARTER_YAML
-        : input.starter === 'bug-fix'
-          ? BUG_FIX_STARTER_YAML
-          : blankStarterYaml(input.id, input.name?.trim() || input.id)
-    const parsed = parsePipelineYaml(input.starter === 'blank' ? input.id : input.starter, baseYaml)
-    const rawYaml = parsed.definition
-      ? applyPipelinePatchToYaml(baseYaml, {
-          ...parsed.definition,
-          id: input.id,
-          name: input.name?.trim() || parsed.definition.name,
-          defaultFor: []
-        })
-      : baseYaml
+    const rawYaml = newDefinitionYaml(input)
 
     return this.store.transaction(() => {
       const existing = this.store.db
@@ -185,16 +163,21 @@ export class DefinitionLibrary {
       if (existing) {
         throw new LibraryError('already_exists', `Pipeline "${input.id}" already exists.`)
       }
-      if (this.readFile(projectKey, input.id).status !== 'missing') {
-        throw new LibraryError(
-          'already_exists',
-          `A file for "${input.id}" already exists. Move or rename ${this.yamlPath(projectKey, input.id)}, or choose another id.`
-        )
-      }
+      this.requireUnusedFile(projectKey, input.id)
       const now = this.nowMs()
       this.insertInitialDefinition(projectKey, input.id, rawYaml, 'create', input.actor, now)
       return this.get(projectKey, input.id)!
     })
+  }
+
+  /** Refuses an id whose YAML file already exists, since creating it would adopt that file. */
+  requireUnusedFile(projectKey: string, id: string): void {
+    if (this.readFile(projectKey, id).status !== 'missing') {
+      throw new LibraryError(
+        'already_exists',
+        `A file for "${id}" already exists. Move or rename ${this.yamlPath(projectKey, id)}, or choose another id.`
+      )
+    }
   }
 
   /** Saves raw YAML with CAS expectedRevision and external-edit detection (#1014). */

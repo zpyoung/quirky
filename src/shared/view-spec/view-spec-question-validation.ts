@@ -15,7 +15,7 @@ import {
 import { ACTION_NAME_PATTERN, FORMAT_PATTERNS, MAX_OPTIONS } from './view-spec-types'
 
 const FIELD_TYPES = ['select', 'multiselect', 'text', 'number', 'confirm'] as const
-function isFieldType(value: unknown): value is (typeof FIELD_TYPES)[number] {
+export function isFieldType(value: unknown): value is (typeof FIELD_TYPES)[number] {
   return typeof value === 'string' && FIELD_TYPES.some((type) => type === value)
 }
 

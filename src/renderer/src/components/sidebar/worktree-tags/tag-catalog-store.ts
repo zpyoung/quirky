@@ -444,9 +444,17 @@ export async function assignWorktreeTags(
   if (!result.ok) {
     return { ok: false, code: 'write_failed', message: result.error }
   }
-  await refreshTagCatalog()
-  await pushMergedColorsToHost(worktree.hostId, change.addTags ?? [])
+  await publishAssignedTags(worktree.hostId, change.addTags ?? [])
   return { ok: true }
+}
+
+/** Lists names a host just learned from an assignment, then gives it their merged colors. */
+export async function publishAssignedTags(
+  hostId: Worktree['hostId'],
+  names: readonly string[]
+): Promise<void> {
+  await refreshTagCatalog()
+  await pushMergedColorsToHost(hostId, names)
 }
 
 async function pushMergedColorsToHost(

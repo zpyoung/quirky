@@ -87,6 +87,8 @@ These contracts also have major 1. The
 
 - `avatarReadActions`, `avatarCreateActions` and `avatarStatusActions` mark subsets of
   `contributes.avatarActions`. Creations and status edits cannot also be reads.
+- `avatarPreviewActions` marks other writes in `contributes.avatarActions` whose change the
+  owner always reviews. Each entry names the read action that previews it.
 - `editorLocation` pairs `editorLocation:read` with an `openPanel` command that declares
   `"selection": "editor"`.
 - `panels.badges` needs an internal `project` panel command. `panels.dock` needs a main panel.
@@ -149,6 +151,12 @@ pipeline runs until the provider lists it. Both plugins need a grant for the pro
 `runs.changes` returns a `null` cursor at the end of the feed. Resume from the last event's cursor,
 not from that `null`. Late usage changes a run's cost without an event or a new revision, so list
 the runs again to see it. The [Evaluations plugin](../../plugins/evaluations/README.md) does both.
+
+### Reading ownership
+
+The optional [Ownership plugin](../../plugins/ownership/README.md) provides `lookup`, version 1, through
+`requests@1`. It says who owns a path, behavior or contract at one commit. The same rules apply: declare
+the route, be listed as a consumer, and keep working when the plugin isn't there.
 
 A service may opt into `prepareSafe: true` only on an automatic port. The old and
 new process can overlap. Avoid shared writers during preparation. For a fixed port,
@@ -269,7 +277,21 @@ not at all, within a size budget, and each entry of a project listed whole carri
 name and a matching input object. It uses Avatar's scoped write policy. A reload,
 disabled plugin or revoked grant invalidates the selection.
 
-The Pipelines plugin exposes `runs_apply` and `one_off_start`. Workstreams exposes
+An entry in `avatarPreviewActions`, such as
+`{ "name": "save", "summary": "Edit note", "preview": "preview_save" }`, puts the change itself
+on the approval card. Before asking, the host calls the preview read with
+`{ "action": "save", "input": { ... } }`. Return `{ ok: true, value: { title, lines, recordId } }`,
+where `lines` describe the whole change, or `{ ok: false, code, message }` to refuse it before
+the owner is asked. The host shows control and formatting characters as code points and refuses
+a preview over 24,000 characters. It reads the preview again after approval and runs nothing if
+the lines differ. Standing allow rules don't skip this review, and the write is refused with
+`review_required` when Quirky can't prepare it. Bind the write to the record's
+revision, because the record can still change between that read and the write. Choosing the
+answered card under **Recent** in Needs you opens the plugin's main panel with `slotId` set to
+`record` and `resourceId` set to `recordId`.
+
+The Pipelines plugin exposes `runs_apply` and `one_off_start`, and previews its definition
+creations, copies, edits, archives and restores. Workstreams exposes
 `workstreams_create`, which can start its coordinator with `launchOrchestrator: true`.
 Each `plugins.runAction` request is held for the owner's approval of the exact action
 and input before execution. A request whose name isn't among a plugin and project's
@@ -698,6 +720,104 @@ removed.
 Time spent in `ctx.executionSnapshots` calls doesn't count against the 30-second limit on a
 plugin command. `timeoutSeconds` bounds the check itself.
 
+### Source snapshots
+
+`sourceSnapshots@1` lets an API 2 worker read source without a file handle, a path or a shell.
+Declare it with `projects@1`, `invocation@1`, `sourceSnapshots:read` and `projects:read`. The
+owner approves the permission and grants each project. Every call needs a running command whose
+caller has access to the project. The host checks the approval, the project grant and the
+workspace's membership again on every call. A paired phone or desktop runs your command on the
+host that owns the workspace, so source stays there unless your command returns it.
+
+- `open({ operationId, projectKey, workspaceId, hostId?, tree?, base?, select?, overlays?, ttlSeconds? })`
+  pins a set of files and returns a `handle`, its `expiresAt`, the `source` identity and `coverage`.
+- `list({ projectKey, handle, cursor?, limit? })` pages the manifest: path, content digest, bytes,
+  lines and origin.
+- `read({ projectKey, handle, relativePath, startLine?, endLine? })` returns up to 64 KiB of text
+  with a `citation`. Pass the returned `cursor` in place of the lines to read on.
+- `close({ projectKey, handle })` ends access, cancels reads in progress and returns `usage` counts.
+  Close with `{ projectKey, operationId }` to cancel an open or to give back a handle you never
+  received.
+
+`tree` is `working` (default), `head` or `base`. `base` needs a full commit ID and reads the point
+where HEAD left it, so a commit outside this checkout's history is never read. Plain folders have
+no commits and answer `no_revisions`. `select` is a whole `tree`, optionally `within` one folder, or
+up to 500 named `files`. An overlay is an editor buffer you already hold: `{ relativePath, version,
+content }`. It never touches the disk, and its version is part of the manifest digest, so an unsaved
+buffer never passes for the saved file.
+
+A handle is bound to your plugin's current version, the project and the workspace. It lasts 30 to
+900 seconds (300 by default), and a plugin can hold 8. Closing, expiry, a withdrawn grant, a removed
+workspace, and disabling, updating or reloading the plugin all end it. A closed, expired, foreign or
+made-up handle gets the same `handle_unavailable`.
+
+The host stores digests, not copies. A read returns text only if the file still has the recorded
+digest, and otherwise `stale`. It never substitutes the newer contents. Committed trees are read
+from Git objects. Capturing and reading never start a hook, filter or file monitor, never fetch and
+never write the index.
+
+`coverage.omitted` has counts only, never names. `secret` (such as `.env`, keys and credential
+files), `generated` (dependencies, lockfiles, minified files and source maps), `binary` (or not
+UTF-8), `oversized` (over 1 MiB), `link` and `unsupported` files are left out by design. Ignored
+files aren't counted. In a folder without Git, build output is recognized by name, and a repository
+inside it keeps its own ignore rules. Secrets are recognized by name too, so one inside an ordinary
+source file is still readable.
+
+`state` is `incomplete` when anything that should be there isn't: `changed` during the capture,
+`unreadable`, `limit` (20,000 files or 256 MiB) or `unavailable`. A named file that is missing,
+ignored or behind a link is `unavailable` in each case, and naming a file that is left out by
+design also makes the snapshot incomplete. Treat an incomplete snapshot as partial
+proof.
+
+#### Hosts that can't serve it
+
+A host without the contract refuses the manifest with `unsupported_contract: sourceSnapshots@1`
+before your worker starts. To support such hosts, ship a release that doesn't require it. Clients
+can read `contracts` from `plugins.protocol` first. On a current host, `wrong_host` means that
+`hostId` names another host, and `peer_unsupported` that the workspace lives over SSH or a remote
+runtime. Install the plugin on the host that owns the files.
+
+#### Citing a passage
+
+Any approved plugin can keep a citation, not only an analyzer. For example, a library can point to
+a passage in a design note:
+
+```ts
+const read = await ctx.sourceSnapshots.read({
+  projectKey,
+  handle,
+  relativePath,
+  startLine,
+  endLine
+})
+if (read.status === 'ok') {
+  await save(read.citation) // where and which bytes, never the handle
+}
+```
+
+| Field      | Meaning                                                                               |
+| ---------- | ------------------------------------------------------------------------------------- |
+| `source`   | Host, project, workspace, tree, commits and `manifestDigest` of the snapshot          |
+| `anchor`   | Relative path, first and last line, and the SHA-256 `contentDigest` of the whole file |
+| `coverage` | Whether the snapshot was `complete`                                                   |
+
+`expiresAt` is returned next to the citation because it belongs to the handle. A saved citation
+gives no access. To resolve it, open a new snapshot under today's grants with
+`select: { kind: 'files', files: [{ relativePath, contentDigest }] }` and read the lines. For a
+`head` or `base` citation, compare the new `source` commits with the saved ones. A replacement file
+is left out, counts as `changed`, and reads as `stale`.
+
+`source.hostId` is `local` on every host, because it names the host that answered. If a citation leaves
+that host, save which host it came from next to it.
+
+A picker or catalog entry follows the same rule: a listed project, workspace or path grants no
+bytes. The host keeps no evidence. If you store cited text, your plugin owns that copy and must
+decide how long to keep it and delete it. Tell the owner that it outlives the handle and the
+project grant.
+
+[`source-probe`](../../examples/plugins/source-probe/src/worker.ts) surveys a workspace, saves a
+citation and resolves it later.
+
 ### Durable session usage
 
 Declare `agentUsage@1`, `projects@1` and `invocation@1` with `agentUsage:read` and
@@ -1032,8 +1152,9 @@ the rules that decide whether an attempt is worth funding in
 `@quirky/plugin-sdk/trajectory` is a portable event contract for what an agent run did: launches,
 model usage, tool calls, child work, edits, checks, compactions, interventions and settlements. It
 calls no host API and is bundled into your plugin, so it needs no contract, grant or minimum host.
-It collects and stores nothing. No Quirky host, desktop or phone app emits or reads these events
-yet. See the [types](../../src/packages/plugin-sdk/trajectory.d.ts).
+It collects and stores nothing. A Quirky host can store these events for its own agent sessions once
+a person turns on [Observe](../reference/trace-observation.md), but nothing in the desktop or phone
+app emits them yet. See the [types](../../src/packages/plugin-sdk/trajectory.d.ts).
 
 ### Events
 

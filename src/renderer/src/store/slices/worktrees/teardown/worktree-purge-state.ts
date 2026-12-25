@@ -23,6 +23,7 @@ import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/h
 import { collectRemovedHostTwinState } from '../../../repos/repo-removal-host-twin-attribution'
 import {
   flushRemovedEditorViews,
+  noticeRemovedCombinedDiffDrafts,
   noticeRemovedUnsavedFiles
 } from './removed-workspace-unsaved-files'
 
@@ -109,7 +110,7 @@ export function buildFullWorktreePurgeState(
   normalizedTargets: readonly WorktreePurgeTarget[]
 ): Partial<AppState> {
   const worktreeIdSet = new Set(normalizedTargets.map((target) => target.id))
-  forgetCombinedDiffViewsForWorktrees(worktreeIdSet)
+  noticeRemovedCombinedDiffDrafts(s, forgetCombinedDiffViewsForWorktrees(worktreeIdSet))
   // Why: bulk purges bypass close actions, so provisional ownership must die before tab state does.
   const cancelledSessionIds = cancelStructuredLaunchesForWorktrees(worktreeIdSet)
   for (const worktreeId of worktreeIdSet) {

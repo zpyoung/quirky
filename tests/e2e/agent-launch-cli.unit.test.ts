@@ -323,6 +323,7 @@ describe('CLI launch through host surface creation and replay admission', () => 
         flags: new Map(),
         create: create.create,
         launch: { agent: 'codex' },
+        tags: [],
         json: true
       })
     ).rejects.toMatchObject({

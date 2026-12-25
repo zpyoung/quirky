@@ -9,7 +9,7 @@ import {
   workflowsFindParams,
   workflowsStatusParams
 } from './contracts/pipelines-exports-v1'
-import { operationOutcomeResultV2 } from './contracts/pipelines-exports-v2'
+import { operationOutcomeResultV2, runsStartParamsV2 } from './contracts/pipelines-exports-v2'
 import { PipelineEngine } from './engine/pipeline-engine'
 import type { PipelineRunStore } from './engine/run-store'
 import { createRequestScopePort, ProviderUnavailableError } from './engine/scope-port'
@@ -25,7 +25,9 @@ import {
 import { oneOffLaunchState, UNCONFIRMED_LAUNCH } from './one-off/one-off-launch-state'
 import { checkPipelineScopeProject } from './pipeline-project-boundary'
 import { registerDefinitionProviders } from './pipeline-definition-providers'
+import type { RunLaunchContext } from './replay/run-evidence'
 import { sha256Hex, type PipelinesDb } from './store/pipelines-db'
+import { registerReplayProviders } from './worker-replay-providers'
 
 function startOutcome(runs: PipelineRunStore, projectKey: string, operationId: string) {
   const receipt = runs.getReceipt<Record<string, unknown>>(projectKey, operationId, 'oneoff.start')
@@ -127,6 +129,7 @@ export function registerProviderCommands(
   }
 
   registerDefinitionProviders(registry, deps.openContextDb, singleProject)
+  registerReplayProviders(registry, { ...deps, singleProject })
 
   registry.command('provide.workflows.catalog', async (context) => {
     const opened = await deps.openContextDb(context)
@@ -213,8 +216,11 @@ export function registerProviderCommands(
     readOperation(context, input, 2)
   )
 
-  registry.command('provide.runs.start', async (context, rawInput) => {
-    const req = runsStartParams.parse(rawInput)
+  const startRun = async (
+    context: Context,
+    req: z.infer<typeof runsStartParams>,
+    launchContext?: RunLaunchContext
+  ) => {
     const opened = await deps.openContextDb(context)
     try {
       const projectKey = singleProject(context, opened.approved)
@@ -224,7 +230,8 @@ export function registerProviderCommands(
         workspaceId: req.workspace,
         pipelineId,
         goal: req.brief,
-        trackerRef: req.tracker
+        trackerRef: req.tracker,
+        launchContext
       }
       const changed = {
         status: 'refused' as const,
@@ -274,7 +281,8 @@ export function registerProviderCommands(
             pipelineId,
             goal: req.brief,
             startedBy: 'plugin',
-            trackerRef: req.tracker
+            trackerRef: req.tracker,
+            launchContext
           })
           if (started.status !== 'started') {
             return { status: 'refused', operationId: req.operationId, reason: started.reason }
@@ -311,6 +319,15 @@ export function registerProviderCommands(
     } finally {
       opened.db.close()
     }
+  }
+
+  registry.command('provide.runs.start', (context, rawInput) =>
+    startRun(context, runsStartParams.parse(rawInput))
+  )
+  registry.command('provide.v2.runs.start', (context, rawInput) => {
+    const { acceptanceCriteria, lineage, requirements, mechanism, ...req } =
+      runsStartParamsV2.parse(rawInput)
+    return startRun(context, req, { acceptanceCriteria, lineage, requirements, mechanism })
   })
 
   registry.command('provide.runs.preflight', async (context, rawInput) => {

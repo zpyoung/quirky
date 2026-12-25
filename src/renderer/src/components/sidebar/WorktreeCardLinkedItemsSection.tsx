@@ -25,7 +25,10 @@ import type {
   WorktreeCardLinearIssueDisplay,
   WorktreeCardJiraIssueDisplay
 } from './worktree-card-meta-types'
-import { getCardReviewChecksStatus, type WorktreeCardPrDisplay } from './worktree-card-pr-display'
+import {
+  getCardReviewChecksStatus,
+  type WorktreeCardPrDisplay
+} from '../../../../shared/sidebar-list/worktree-card-pr-display'
 
 export function WorktreeCardLinkedItemsSection({
   workspace,

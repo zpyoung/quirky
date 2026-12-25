@@ -8,6 +8,7 @@ import {
   getLatestEscalations,
   getLatestUnresolvedAwaitingApprovalEscalation
 } from '../../shared/fork-heimdall/ledger-queries'
+import { requirementCoverageLines } from './requirement-text-format'
 
 export function formatHeimdallFleet(snapshot: HeimdallFleetSnapshot): string {
   if (snapshot.entries.length === 0) {
@@ -106,6 +107,9 @@ export function formatObjectiveDetail(detail: ObjectiveDetail): string {
   }
   for (const node of detail.nodes) {
     lines.push(`- ${node.taskKey} [${node.state}] ${node.title}`)
+  }
+  if (detail.requirements) {
+    lines.push(...requirementCoverageLines(detail.requirements))
   }
   if (detail.landing.length === 0) {
     lines.push('Landing state: no landing records')

@@ -20,6 +20,8 @@ export const HEIMDALL_CHANNELS = {
   fleet: 'heimdall:fleet',
   detail: 'heimdall:detail',
   objectiveDetail: 'heimdall:objectiveDetail',
+  objectiveRequirements: 'heimdall:objectiveRequirements',
+  proposeObjectiveRequirements: 'heimdall:proposeObjectiveRequirements',
   command: 'heimdall:command',
   debugReport: 'heimdall:debugReport',
   blockedOperations: 'heimdall:blockedOperations',

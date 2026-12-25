@@ -8,8 +8,10 @@ import {
 } from '../../shared/fork-loops/adaptive-evidence-groups'
 import type {
   LoopObservation,
-  NewLoopObservation
+  NewLoopObservation,
+  ObjectiveExplanation
 } from '../../shared/fork-loops/adaptive-observation'
+import type { LoopAttempt } from '../../shared/fork-loops/loop-checkpoint'
 import { describeObjectiveForWorker } from '../../shared/fork-loops/adaptive-worker-status'
 import {
   decideNext,
@@ -18,12 +20,14 @@ import {
 } from '../../shared/fork-loops/loop-decision'
 import { structuralValuesEqual } from '../../shared/structural-value-equality'
 import type { StoredIteration, StoredLoop } from './loop-database'
-import type { LoopDriverDeps, LoopTargets } from './loop-driver-types'
+import { LoopCheckpointRecorder } from './loop-checkpoint-recorder'
+import type { IterationContext, LoopDriverDeps, LoopTargets } from './loop-driver-types'
 import { isLoopFile } from './loop-iteration-evidence'
 import { claimQueueItem } from './loop-queue-claim'
+import { readOutputs } from './loop-output-files'
 import { observeSignals } from './loop-signal-observer'
+import { parseWorkspaceInput, workspaceInput } from './loop-workspace-input'
 
-const TREE_INPUT = 'tree:'
 const WORKSPACE_UNREADABLE = 'the workspace state could not be read'
 const CHANGED_FILES_SHOWN = 3
 
@@ -43,12 +47,18 @@ export class LoopObjectiveRunner {
   private lastAssistantMessage: string | undefined = undefined
   /** Read once per round: a waiting loop decides every second, and only this runner adds any. */
   private recorded: LoopObservation[] | null = null
+  private readonly recorder: LoopCheckpointRecorder | null
 
   constructor(
     private readonly loopId: string,
     private readonly deps: LoopDriverDeps,
     private readonly now: () => number
-  ) {}
+  ) {
+    const { checkpoints } = deps
+    this.recorder = checkpoints
+      ? new LoopCheckpointRecorder(loopId, { ...deps, checkpoints })
+      : null
+  }
 
   /** Call on start and resume: earlier failed measurements stop counting against the loop. */
   begin(): void {
@@ -57,9 +67,18 @@ export class LoopObjectiveRunner {
     this.workspaceMayHaveChanged()
   }
 
-  iterationEnded(lastAssistantMessage: string | undefined): void {
+  async iterationSending(ctx: IterationContext): Promise<void> {
+    await this.recorder?.iterationSending(ctx)
+  }
+
+  async iterationEnded(
+    ctx: IterationContext,
+    treeAfter: string | null,
+    lastAssistantMessage: string | undefined
+  ): Promise<void> {
     this.lastAssistantMessage = lastAssistantMessage
     this.workspaceMayHaveChanged()
+    await this.recorder?.iterationEnded(ctx, treeAfter)
   }
 
   /** Decides, and files and publishes the explanation when it differs from the last one. */
@@ -86,14 +105,44 @@ export class LoopObjectiveRunner {
       }
     }
     const { action, explanation } = decideAdaptive(input, adaptive)
-    const previous = store.listDecisions(this.loopId, 1).at(-1)
-    if (!previous || !structuralValuesEqual(previous.explanation, explanation)) {
-      store.recordDecision(this.loopId, {
-        at: input.now,
-        explanation,
-        basis: decisionBasis(input)
-      })
+    const file = (filed: ObjectiveExplanation): void => {
+      const previous = store.listDecisions(this.loopId, 1).at(-1)
+      if (!previous || !structuralValuesEqual(previous.explanation, filed)) {
+        store.recordDecision(this.loopId, {
+          at: input.now,
+          explanation: filed,
+          basis: decisionBasis(input)
+        })
+        this.deps.changed(this.loopId)
+      }
+    }
+    file(explanation)
+    if (!this.recorder || !base.loop.checkpoints || action.kind === 'observe') {
+      return action
+    }
+    const stands = (): boolean =>
+      structuralValuesEqual(readInput().hold, base.hold) && this.row().updatedAt === loop.updatedAt
+    const checked = await this.recorder.afterDecision({
+      loop: this.row(),
+      input,
+      action,
+      explanation,
+      iteration: this.lastAttempt(explanation.scope ?? LOOP_EVIDENCE_SCOPE),
+      workspaceInput: this.input,
+      stands
+    })
+    if (checked.kind === 'restored') {
+      this.workspaceMayHaveChanged()
       this.deps.changed(this.loopId)
+      return this.decide(readInput)
+    }
+    if (checked.kind === 'overtaken' || !stands()) {
+      return this.decide(readInput)
+    }
+    if (checked.kind === 'pause') {
+      const reason = 'checkpoint-recovery'
+      file({ ...explanation, outcome: 'paused', reason, detail: checked.detail })
+      return { kind: 'pause', reason, detail: checked.detail }
     }
     return action
   }
@@ -135,7 +184,7 @@ export class LoopObjectiveRunner {
     // a watch samples the running system, so edits beside it do not spoil a sample
     if (adaptive.objective.kind === 'maintain') {
       this.input = before.id
-      this.record(observations)
+      this.record(observations, loop.restoreEpoch)
       return
     }
     const after = await this.readInput(targets, before.id)
@@ -143,7 +192,8 @@ export class LoopObjectiveRunner {
     this.record(
       after.id !== null && after.id === before.id
         ? observations
-        : observations.map((observation) => spoiled(observation, after))
+        : observations.map((observation) => spoiled(observation, after)),
+      loop.restoreEpoch
     )
   }
 
@@ -153,11 +203,14 @@ export class LoopObjectiveRunner {
     const { adaptive } = this.row().config
     const last = store.listDecisions(this.loopId, 1).at(-1)
     return adaptive && last
-      ? describeObjectiveForWorker(
-          adaptive,
-          last.explanation,
-          this.observations().filter(({ seq }) => last.explanation.evidence.includes(seq))
-        )
+      ? [
+          ...describeObjectiveForWorker(
+            adaptive,
+            last.explanation,
+            this.observations().filter(({ seq }) => last.explanation.evidence.includes(seq))
+          ),
+          ...(this.recorder?.workerNote(this.lastAttempt(LOOP_EVIDENCE_SCOPE)) ?? [])
+        ]
       : []
   }
 
@@ -166,9 +219,11 @@ export class LoopObjectiveRunner {
     return this.recorded
   }
 
-  private record(observations: NewLoopObservation[]): void {
+  private record(observations: NewLoopObservation[], restoreEpoch: number): void {
     this.recorded = null
-    this.deps.store.recordObservations(this.loopId, observations)
+    if (this.deps.store.recordObservations(this.loopId, observations, restoreEpoch).length === 0) {
+      this.workspaceMayHaveChanged()
+    }
   }
 
   private row(): StoredLoop {
@@ -188,6 +243,11 @@ export class LoopObjectiveRunner {
       ? this.deps.store.listQueue(this.loopId).find((item) => item.state === 'in-flight')
       : undefined
     return inFlight ? queueClaimKey(inFlight) : LOOP_EVIDENCE_SCOPE
+  }
+
+  private lastAttempt(scope: string): LoopAttempt | null {
+    const row = this.lastSettled(scope)
+    return row && { n: row.n, attempt: row.attempt }
   }
 
   private lastSettled(scope: string): StoredIteration | null {
@@ -221,19 +281,25 @@ export class LoopObjectiveRunner {
       return { id: null, changedFiles: [] }
     }
     const { workspace } = targets
+    const roots = this.row().config.checkpoints?.outputs
+    const outputs = roots?.length ? await readOutputs(workspace.workspacePath, roots) : null
     if (workspace.kind !== 'git' || !workspace.runGit) {
-      return { id: this.folderInput, changedFiles: [] }
+      return { id: workspaceInput({ session: this.folderInput }, outputs), changedFiles: [] }
     }
     const tree = await this.deps.tools.snapshotTree(workspace)
     if (!tree) {
       return { id: null, changedFiles: [] }
     }
-    const id = `${TREE_INPUT}${tree.treeId}`
-    if (known === null || known === id || !known.startsWith(TREE_INPUT)) {
+    const id = workspaceInput({ tree: tree.treeId }, outputs)
+    const before = known === null ? null : parseWorkspaceInput(known)
+    if (known === id || before === null || before.tree === null) {
       return { id, changedFiles: [] }
     }
+    if (before.outputs !== parseWorkspaceInput(id).outputs) {
+      return { id, changedFiles: ['a named output'] }
+    }
     const diff = await this.deps.tools.diffTrees(
-      { treeId: known.slice(TREE_INPUT.length), headSha: null },
+      { treeId: before.tree, headSha: null },
       tree,
       workspace
     )

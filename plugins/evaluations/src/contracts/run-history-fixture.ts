@@ -78,10 +78,12 @@ type ProjectHistory = {
   events: ProviderEvent[]
 }
 
-/** Answers `runs.*` version 1 the way Pipelines does: same order, positions and end-of-feed null. */
+/** Answers `runs.*` the way Pipelines does: same order, positions and end-of-feed null. */
 export class RunHistoryFixture {
   private readonly projects = new Map<string, ProjectHistory>()
   readonly requests: { projectKey: string; name: string; cursor: string | undefined }[] = []
+  /** The newest version of `runs.list` and `runs.get` this Pipelines has. */
+  runsVersion: 1 | 2 = 1
   /** Runs before each answer, so a test can change history or fail while a request is in flight. */
   onRequest: (request: { projectKey: string; name: string }) => void = () => {}
   unavailable: 'not_enabled' | 'incompatible' | null = null
@@ -120,8 +122,12 @@ export class RunHistoryFixture {
     runs.set(runId, { run: { ...entry.run, cost }, stages: entry.stages })
   }
 
-  readonly send: Context['requests']['send'] = async ({ projectKey, name, input }) => {
+  readonly send: Context['requests']['send'] = async ({ projectKey, name, version, input }) => {
     const { cursor, limit, runId } = query.parse(input)
+    // The host answers for a version Pipelines doesn't have; Pipelines never sees the request.
+    if (!this.unavailable && version > (name === 'runs.changes' ? 1 : this.runsVersion)) {
+      return { available: false, reason: 'incompatible' }
+    }
     this.requests.push({ projectKey, name, cursor })
     this.onRequest({ projectKey, name })
     if (this.unavailable) {

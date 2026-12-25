@@ -19,7 +19,8 @@ const PAUSE_REASON_TEXT: Record<PauseReason, string> = {
   unverifiable: 'lost contact with host',
   'ask-before-next': 'waiting for your OK',
   'queue-exhausted': 'queue is empty',
-  'measurement-unavailable': 'goal could not be measured'
+  'measurement-unavailable': 'goal could not be measured',
+  'checkpoint-recovery': 'earlier result was better'
 }
 
 const PAUSE_REASON_LOOKUP = new Map<string, string>(Object.entries(PAUSE_REASON_TEXT))

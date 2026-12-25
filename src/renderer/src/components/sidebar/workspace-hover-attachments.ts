@@ -8,7 +8,7 @@ import type {
   WorktreeCardLinearIssueDisplay,
   WorktreeCardJiraIssueDisplay
 } from './worktree-card-meta-types'
-import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
+import type { WorktreeCardPrDisplay } from '../../../../shared/sidebar-list/worktree-card-pr-display'
 import type {
   WorkspaceReferenceDetails,
   WorkspaceReferenceDetailsMap

@@ -24,3 +24,16 @@ export function undelegatedRuleLimit(
   }
   return { ruleLimit: `Your rule "${rule.text}" doesn't cover this. ${limit}` }
 }
+
+/** For a change that is always reviewed first: says why your allow rule didn't let it through. */
+export function reviewedChangeRuleLimit(
+  rules: readonly AvatarRule[],
+  actionRuleId: string | null
+): { ruleLimit?: string } {
+  const rule = actionRuleId === null ? undefined : rules.find((each) => each.id === actionRuleId)
+  return rule === undefined
+    ? {}
+    : {
+        ruleLimit: `Your rule "${rule.text}" doesn't cover this. Changes you review first always ask.`
+      }
+}

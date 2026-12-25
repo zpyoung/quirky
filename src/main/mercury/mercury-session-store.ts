@@ -41,6 +41,7 @@ const admissionSchema = z.strictObject({
   admissionId: IDENTIFIER.nullable(),
   state: z.enum(MERCURY_ADMISSION_STATES),
   outcome: z.string().max(64).nullable(),
+  /** Its receipt's owner generation, or the later owner that held nothing for a lost send. */
   authorityEpoch: z.number().int().min(0).nullable(),
   executionGeneration: z.number().int().min(0).nullable(),
   cursor: cursorSchema.nullable(),
@@ -229,22 +230,30 @@ export class MercurySessionStore {
   }
 }
 
-/** Admissions in the profile store at `root` that haven't settled; throws when it can't be read. */
+/** Admissions in the profile store at `root` that may still run or be resolved; throws when it
+ *  can't be read. */
 export async function countUnsettledAdmissions(root: string): Promise<number> {
   const sessions = await new MercurySessionStore(root).sessions()
   return sessions.reduce(
-    (total, [, session]) =>
-      total + session.admissions.filter((admission) => admission.state !== 'terminal').length,
+    (total, [, session]) => total + session.admissions.filter(isUnsettled).length,
     0
   )
 }
 
-/** Whether a record still holds an admission without a proven ending, or an open prompt. */
-export function hasUnsettledWork(session: MercuryStoredSession): boolean {
+function isUnsettled(admission: MercuryStoredAdmission): boolean {
+  return admission.state !== 'terminal' && !outlivedItsOwner(admission)
+}
+
+/** A send that was never answered, whose owner is gone and left its successor nothing to resolve. */
+function outlivedItsOwner(admission: MercuryStoredAdmission): boolean {
   return (
-    session.prompts.length > 0 ||
-    session.admissions.some((admission) => admission.state !== 'terminal')
+    admission.unconfirmed && admission.admissionId === null && admission.authorityEpoch !== null
   )
+}
+
+/** Whether a record still holds an admission that may run or be resolved, or an open prompt. */
+export function hasUnsettledWork(session: MercuryStoredSession): boolean {
+  return session.prompts.length > 0 || session.admissions.some(isUnsettled)
 }
 
 /** Frees a slot in a full store, oldest record first; never one with unsettled work. */

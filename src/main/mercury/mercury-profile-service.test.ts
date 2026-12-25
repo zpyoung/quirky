@@ -20,7 +20,11 @@ import {
   MercuryResetRefusedError
 } from './mercury-profile-service'
 import { MercuryStopIncompleteError } from './mercury-profile-stop'
-import { MercuryProviderCredentials } from './mercury-provider-credentials'
+import {
+  mercuryCredentialFingerprint,
+  MercuryProviderCredentials
+} from './mercury-provider-credentials'
+import type { MercuryOwnerRoute } from './mercury-runtime-manager'
 import { LedgerSpendGate } from './mercury-spend-gate'
 import { MercurySpendLedger } from './mercury-spend-ledger'
 import { fakeUpstream, messages, post } from './__fixtures__/fake-relay-harness'
@@ -28,6 +32,7 @@ import { randomUUID } from 'node:crypto'
 
 const KEY_ONE = 'sk-ant-api03-first-key-000000000000'
 const KEY_TWO = 'sk-ant-api03-second-key-11111111111'
+const KEY_THREE = 'sk-ant-api03-third-key-222222222222'
 
 // reversible but never the plaintext, as the OS keychain seal is
 function sealingStore(sealed = true): SecretStore {
@@ -121,6 +126,7 @@ async function harness(
     root,
     service,
     registry,
+    credentials,
     ledger,
     outbound,
     events,
@@ -142,7 +148,7 @@ const bot = (botId: string): MercuryProfileSlot => ({
 
 async function makeReady(h: Harness, slot: MercuryProfileSlot, key = KEY_ONE): Promise<void> {
   await h.service.setCredential(slot, key)
-  h.service.setConsent(slot, MERCURY_API_CONSENT_REVISION, true)
+  await h.service.setConsent(slot, MERCURY_API_CONSENT_REVISION, true)
 }
 
 describe('Avatar connections', () => {
@@ -351,6 +357,90 @@ describe('Avatar connections', () => {
     expect(h.service.connections.settings(avatar, true).active.provider).toBe('anthropic')
     expect(h.events.some((event) => event.startsWith('retire'))).toBe(false)
   })
+
+  function connect(h: Harness, connection: MercuryConnection, apiKey?: string): Promise<void> {
+    const { revision } = h.service.connections.settings(avatar, true)
+    return h.service.connections.connect(
+      avatar,
+      { connection, revision, consent: true, shareHistory: false, apiKey },
+      apply
+    )
+  }
+
+  async function expectNewestAnthropicKey(h: Harness): Promise<void> {
+    const claude = h.service.connections.settings(avatar, true).active
+    for (const key of [KEY_TWO, KEY_THREE]) {
+      await connect(h, claude, key)
+      await connect(h, { ...claude, model: 'claude-opus-5-5' })
+      expect(h.service.status(avatar).credential.fingerprint).toBe(
+        mercuryCredentialFingerprint(key)
+      )
+      const { sealed } = JSON.parse(await readFile(join(h.root, 'quirky-credentials.json'), 'utf8'))
+      expect(Object.keys(sealed)).toHaveLength(1)
+    }
+  }
+
+  it('disconnects only the chosen provider and keeps one Anthropic entry on its newest key', async () => {
+    const h = await harness({ native: true })
+    await makeReady(h, avatar)
+    const claude = h.service.connections.settings(avatar, true).active
+    const openai: MercuryConnection = {
+      provider: 'openai',
+      protocol: 'chat',
+      billing: { kind: 'token' },
+      model: 'gpt-test'
+    }
+    await connect(h, openai, 'openai-secret')
+    await connect(h, claude)
+    const { revision } = h.service.connections.settings(avatar, true)
+    await h.service.connections.disconnect(avatar, { provider: 'openai' }, revision, apply)
+    expect(h.service.connections.settings(avatar, true).saved).toEqual([claude])
+    await expectNewestAnthropicKey(h)
+  })
+
+  it('recovers a profile that already stored Anthropic twice', async () => {
+    const h = await harness({ native: true })
+    await makeReady(h, avatar)
+    const claude = h.service.connections.settings(avatar, true).active
+    h.registry.update(avatar, ({ credentialRef }) => ({
+      saved: [{ connection: claude, credentialRef }]
+    }))
+    expect(h.service.connections.settings(avatar, true).saved).toEqual([claude])
+    await expectNewestAnthropicKey(h)
+  })
+
+  it('stops the owner and removes every Anthropic key when the connection in use is disconnected', async () => {
+    const h = await harness({ native: true })
+    await makeReady(h, avatar)
+    const claude = h.service.connections.settings(avatar, true).active
+    const openai: MercuryConnection = {
+      provider: 'openai',
+      protocol: 'chat',
+      billing: { kind: 'token' },
+      model: 'gpt-test'
+    }
+    await connect(h, openai, 'openai-secret')
+    await connect(h, claude)
+    const older = 'a'.repeat(32)
+    h.credentials.save(older, KEY_TWO)
+    h.registry.update(avatar, ({ saved = [] }) => ({
+      saved: [{ connection: claude, credentialRef: older }, ...saved]
+    }))
+    const route = await h.service.providerRoute(h.service.ref(avatar))
+    h.events.length = 0
+
+    const { revision } = h.service.connections.settings(avatar, true)
+    await h.service.connections.disconnect(avatar, { provider: 'anthropic' }, revision, apply)
+
+    expect(h.events).toContain(`retire ${mercuryProfileKey(h.service.ref(avatar))}`)
+    expect((await post(route.baseUrl, route.token, messages())).status).toBe(401)
+    expect(h.service.status(avatar).consent).toBeNull()
+    expect(h.service.connections.settings(avatar, true).saved).toEqual([openai])
+    const { sealed } = JSON.parse(await readFile(join(h.root, 'quirky-credentials.json'), 'utf8'))
+    expect(Object.values(sealed)).toMatchObject([
+      { fingerprint: mercuryCredentialFingerprint('openai-secret') }
+    ])
+  })
 })
 
 describe('MercuryProfileService identities', () => {
@@ -396,7 +486,7 @@ describe('MercuryProfileService readiness', () => {
     expect(h.service.readiness(avatar)).toEqual({ state: 'blocked', reason: 'credential-missing' })
     await h.service.setCredential(avatar, KEY_ONE)
     expect(h.service.readiness(avatar)).toEqual({ state: 'blocked', reason: 'consent-required' })
-    h.service.setConsent(avatar, MERCURY_API_CONSENT_REVISION, true)
+    await h.service.setConsent(avatar, MERCURY_API_CONSENT_REVISION, true)
     expect(h.service.readiness(avatar)).toEqual({ state: 'ready' })
 
     expect(() => h.service.requireEligible(avatar, 'owner')).not.toThrow()
@@ -451,6 +541,65 @@ describe('MercuryProfileService readiness', () => {
   })
 })
 
+describe('MercuryProfileService consent', () => {
+  it('replaces the owner whose route a withdrawal revoked, so consent given back works again', async () => {
+    const h = await harness()
+    await makeReady(h, avatar)
+    const ref = h.service.ref(avatar)
+    // as the supervisor does: a running owner keeps its launch route until it is retired
+    let running: MercuryOwnerRoute | null = null
+    const acquire = async () => (running ??= await h.service.providerRoute(ref))
+    h.setRetire(async () => {
+      running = null
+    })
+    const first = await acquire()
+
+    await h.service.setConsent(avatar, MERCURY_API_CONSENT_REVISION, false)
+    expect(h.service.readiness(avatar)).toEqual({ state: 'blocked', reason: 'consent-required' })
+    expect((await post(first.baseUrl, first.token, messages())).status).toBe(401)
+    expect(h.outbound).toEqual([])
+
+    await h.service.setConsent(avatar, MERCURY_API_CONSENT_REVISION, true)
+    const next = await acquire()
+    const grant = h.service
+      .openOwnerTurn(avatar, 'turn-after')
+      .authorize({ sessionId: 'session', submissionId: 'submission', hard: true })
+    if ('refused' in grant || !grant.token) {
+      throw new Error('the turn was given no grant')
+    }
+    const reply = await post(next.baseUrl, next.token, messages(), {
+      headers: {
+        'x-quirky-spend-grant': grant.token,
+        'x-quirky-session': 'session',
+        'x-quirky-admission': 'admission',
+        'x-quirky-call-id': randomUUID(),
+        'x-quirky-attempt-id': randomUUID(),
+        'x-quirky-call-kind': 'turn'
+      }
+    })
+    // the relay took the call and tried to send it; this harness has no provider to answer
+    expect(reply.status).toBe(502)
+    expect(h.outbound).toEqual(['request'])
+  })
+
+  it('keeps consent withdrawn and the route revoked when the owner does not stop', async () => {
+    const h = await harness()
+    await makeReady(h, avatar)
+    const route = await h.service.providerRoute(h.service.ref(avatar))
+    h.setRetire(async () => {
+      throw new Error('the owner did not exit')
+    })
+
+    await expect(
+      h.service.setConsent(avatar, MERCURY_API_CONSENT_REVISION, false)
+    ).rejects.toMatchObject({ ownerStopped: false, failed: [{ step: 'owner' }] })
+
+    expect(h.service.status(avatar).consent).toBeNull()
+    expect((await post(route.baseUrl, route.token, messages())).status).toBe(401)
+    expect(h.outbound).toEqual([])
+  })
+})
+
 describe('MercuryProfileService reset', () => {
   it('fences the old sessions and owner before moving to a fresh store with nothing carried over', async () => {
     const h = await harness()
@@ -485,6 +634,8 @@ describe('MercuryProfileService reset', () => {
       await expect(h.service.reset(bot('bot-1'), 0)).rejects.toThrow(MercuryResetRefusedError)
       await expect(h.service.reset(bot('bot-1'), 0)).rejects.toThrow(refusal)
       expect(h.events.slice(events).some((event) => event.startsWith('retire'))).toBe(false)
+      // closing would end a chat whose turn the owner is still running
+      expect(h.events.slice(events).some((event) => event.startsWith('close'))).toBe(false)
       expect(h.service.status(bot('bot-1'))).toMatchObject({
         storeGeneration: 0,
         profileKey: before.profileKey,
@@ -495,6 +646,23 @@ describe('MercuryProfileService reset', () => {
     expect(await h.service.unsettled(bot('bot-1'))).toBeNull()
     h.setUnsettled(async () => 0)
     expect(await h.service.unsettled(bot('bot-1'))).toBe(0)
+  })
+
+  it('counts again once the sessions are closed, so a turn admitted meanwhile still refuses the reset', async () => {
+    const h = await harness()
+    await makeReady(h, bot('bot-1'))
+    const { profileKey } = h.service.status(bot('bot-1'))
+    const events = h.events.length
+    h.setUnsettled(async () => (h.events.slice(events).includes(`close ${profileKey}`) ? 1 : 0))
+
+    await expect(h.service.reset(bot('bot-1'), 0)).rejects.toThrow(MercuryResetRefusedError)
+
+    expect(h.events.slice(events)).toEqual([
+      `count ${profileKey}`,
+      `close ${profileKey}`,
+      `count ${profileKey}`
+    ])
+    expect(h.service.status(bot('bot-1')).storeGeneration).toBe(0)
   })
 
   it('refuses every turn on a used-up limit for its own reason, apart from the unattended opt-in', async () => {
@@ -547,6 +715,7 @@ describe('MercuryProfileService reset', () => {
 
     // the open turn settled before the count came back, so the reset goes ahead
     openTurn.close()
+    h.setUnsettled(async () => 0)
     release(0)
     await expect(resetting).resolves.toMatchObject({ storeGeneration: 1 })
     expect(h.service.readiness(avatar)).toMatchObject({

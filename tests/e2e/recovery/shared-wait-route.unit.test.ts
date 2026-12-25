@@ -532,6 +532,25 @@ it('asks the owner a liaison question in a stopped workstream', async () => {
   expect(host.ledger.snapshot()).toMatchObject([{ id: onlyCard(host, projectKey) }])
 })
 
+it('leaves a question for a domain owner with that owner', async () => {
+  const { projectKey } = LOCAL_FOLDER
+  const host = await askWithLiaison(LOCAL_FOLDER)
+  const db = new WorkstreamsDb(join(host.dataDirectory('workstreams'), 'workstreams.db'))
+  const saved = onlyWorkstream(host, projectKey)
+  const decisions = saved.decisions.map((decision) => ({
+    ...decision,
+    consultation: { domain: 'billing' }
+  }))
+  db.updateWorkstreamCas({ ...saved, liaisonEnabled: false, decisions }, saved.revision)
+  db.close()
+
+  host.advance(LIAISON_ROUTING_POLICY.ownerFallbackMs)
+  await tick(host, 'workstreams')
+
+  expect(onlyWorkstream(host, projectKey).decisions).toMatchObject([{ state: 'awaiting-liaison' }])
+  expect(host.ledger.snapshot()).toEqual([])
+})
+
 it('records the liaison it started when the job moves a question during the launch', async () => {
   const { projectKey } = LOCAL_FOLDER
   const host = await askWithLiaison(LOCAL_FOLDER)

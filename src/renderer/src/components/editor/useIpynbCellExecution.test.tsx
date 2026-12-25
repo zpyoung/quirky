@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { useState } from 'react'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseIpynb } from './ipynb-parse'
@@ -40,6 +41,8 @@ vi.mock('@/store', () => ({
 import { useIpynbCellExecution } from './useIpynbCellExecution'
 import { runCells, trustNotebook } from './ipynb-kernel-session'
 import { getSession } from './ipynb-kernel-store'
+import { useIpynbDocumentEditing } from './useIpynbDocumentEditing'
+import { EMPTY_EDITOR_BUFFER_VIEW_INDEX as NO_SHARING } from '@/store/slices/editor/buffers/editor-buffer-views'
 
 const WORKTREE_ID = 'repo-1::/repo'
 
@@ -105,6 +108,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -335,4 +339,60 @@ describe('finished notebook runs retained while the viewer is hidden', () => {
       hook.unmount()
     }
   )
+})
+
+function useNotebookSplit(
+  filePath: string,
+  content: string,
+  onContentChange: (content: string) => void
+) {
+  const editing = useIpynbDocumentEditing({
+    content,
+    fileId: filePath,
+    notebook: parseIpynb(content),
+    onContentChange,
+    onDirtyStateHint: vi.fn(),
+    onDeactivateEditor: vi.fn()
+  })
+  useIpynbCellExecution({
+    filePath,
+    worktreeId: WORKTREE_ID,
+    rootPath: '/repo',
+    flushSourceDrafts: editing.flushSourceDrafts,
+    applyContent: editing.applyContent
+  })
+  return editing
+}
+
+describe('a notebook open in two splits', () => {
+  it.each([
+    ['is idle', null, 'print(0)\n'],
+    ['holds uncommitted typing', 'print(1)\n', 'print(1)\n']
+  ])('stores a finished output once when the second split %s', async (name, typed, source) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    storeState.current = { ...LOCAL_ROWS, ...NO_SHARING }
+    const filePath = `/repo/two-splits-${name}.ipynb`
+    const published = vi.fn()
+    const hook = renderHook(() => {
+      const [content, setContent] = useState(() => completedNotebookContent(1))
+      const publish = (next: string): void => {
+        published(next)
+        setContent(next)
+      }
+      useNotebookSplit(filePath, content, publish)
+      return { content, second: useNotebookSplit(filePath, content, publish) }
+    })
+    if (typed !== null) {
+      act(() => hook.result.current.second.updateCellSource(0, typed))
+    }
+
+    await act(() => finishHiddenRuns(filePath, 1))
+    expect(published).toHaveBeenCalledTimes(1)
+
+    act(() => vi.runAllTimers())
+    expect(parseIpynb(hook.result.current.content).cells).toMatchObject([
+      { source, executionCount: 1, outputs: [{ kind: 'stream' }, { kind: 'display' }] }
+    ])
+    hook.unmount()
+  })
 })

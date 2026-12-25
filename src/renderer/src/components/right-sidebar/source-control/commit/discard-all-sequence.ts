@@ -6,7 +6,8 @@ export type DiscardAllArea = 'staged' | 'unstaged' | 'untracked'
 /**
  * Collect the paths a "Discard all" bulk action should operate on for a given
  * area. Unresolved and locally-resolved conflicts are excluded — discarding
- * those can silently re-create the conflict or lose the resolution.
+ * those can silently re-create the conflict or lose the resolution. Nested
+ * repos and worktrees are excluded — a bulk count must not hide a whole checkout.
  */
 export function getDiscardAllPaths(
   entries: readonly GitStatusEntry[],
@@ -19,6 +20,7 @@ export function getDiscardAllPaths(
         entry.conflictStatus !== 'unresolved' &&
         entry.conflictStatus !== 'resolved_locally' &&
         !entry.submoduleRoot &&
+        !isNestedCheckoutEntry(entry) &&
         (area === 'staged' || !isWorktreeUndiscardableGitlink(entry))
     )
     .flatMap((entry) =>
@@ -26,6 +28,11 @@ export function getDiscardAllPaths(
         ? [entry.path, entry.oldPath]
         : [entry.path]
     )
+}
+
+/** Status lists untracked files individually, so only a nested repo or worktree row ends in `/`. */
+function isNestedCheckoutEntry(entry: GitStatusEntry): boolean {
+  return entry.area === 'untracked' && entry.path.endsWith('/')
 }
 
 export type StageAllArea = 'unstaged' | 'untracked'

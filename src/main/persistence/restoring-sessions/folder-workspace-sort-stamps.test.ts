@@ -82,3 +82,13 @@ describe('folder workspace review notes', () => {
     expect(operations.getFolderWorkspace(id)?.diffComments).toEqual([edit, otherDevice])
   })
 })
+
+describe('folder workspace creation tags', () => {
+  it('stores resolved tags, and no field for an untagged create', () => {
+    const operations = createOperations()
+    const tagged = operations.createFolderWorkspace({ projectGroupId: 'group-1', tags: ['Urgent'] })
+    expect(operations.getFolderWorkspace(tagged.id)?.tags).toEqual(['Urgent'])
+    const untagged = operations.createFolderWorkspace({ projectGroupId: 'group-1', tags: [] })
+    expect(operations.getFolderWorkspace(untagged.id)).not.toHaveProperty('tags')
+  })
+})

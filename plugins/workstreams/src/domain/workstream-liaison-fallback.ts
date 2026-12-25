@@ -31,7 +31,8 @@ function overdueDecisions(ws: WorkstreamRecord, now: number): WorkstreamDecision
   return ws.decisions.filter((decision) => {
     // a close stamp outlives a reopen; only a partly failed close still holds its questions back
     const withheld = decision.withdrawnByCloseAt !== undefined && ws.status !== 'active'
-    if (decision.state !== 'awaiting-liaison' || withheld) {
+    // a consultation waits here for its domain owner, and only its requester escalates it
+    if (decision.state !== 'awaiting-liaison' || decision.consultation || withheld) {
       return false
     }
     const by = liaisonAnswersBy(ws, decision)
