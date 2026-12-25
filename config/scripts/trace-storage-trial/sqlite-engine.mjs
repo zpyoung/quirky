@@ -9,6 +9,9 @@ const declare = (columns) =>
         `${name} ${type.replace('nullable ', '')}${type.startsWith('nullable') ? '' : ' not null'}`
     )
     .join(', ')
+/** All that a pattern query reads, so that it never opens the rows with their large bodies. */
+const STEP_COLUMNS =
+  'replayed, run, attempt, node, phase, name, operation, outcome, retry_of, stream, sequence'
 const insertInto = (table, columns, verb) =>
   `insert or ${verb} into ${table} values (${Object.keys(columns)
     .map((name) => `:${name}`)
@@ -26,9 +29,11 @@ export async function openSqliteEngine({ folder, engineMemoryMiB }) {
     pragma synchronous = full;
     pragma secure_delete = on;
     pragma cache_size = -${engineMemoryMiB * 1024};
-    create table if not exists events (${declare(EVENT_COLUMNS)}, primary key (project, host, id)) without rowid;
+    create table if not exists events (${declare(EVENT_COLUMNS)}, primary key (position), unique (project, host, id));
     create index if not exists events_by_position on events (project, host, position);
-    create index if not exists events_by_kind on events (project, host, kind);
+    create index if not exists events_by_step on events (project, host, kind, ${STEP_COLUMNS});
+    create index if not exists events_by_session on events (project, host, session, position);
+    create index if not exists events_by_run on events (project, host, run, attempt, kind);
     create table if not exists deliveries (${declare(DELIVERY_COLUMNS)}, primary key (project, host, source, epoch, sequence)) without rowid;
     create table if not exists store (epoch text not null);
   `)
@@ -45,6 +50,20 @@ export async function openSqliteEngine({ folder, engineMemoryMiB }) {
       database.exec('rollback')
       throw error
     }
+  }
+
+  function remove(targets) {
+    inTransaction(() => {
+      for (const [table, where] of targets) {
+        database.exec(`delete from ${table} where ${where}`)
+      }
+    })
+  }
+
+  function reclaim() {
+    // secure_delete leaves fragments behind when it repacks a page. A rebuild doesn't.
+    database.exec('vacuum')
+    database.exec('pragma wal_checkpoint(truncate)')
   }
 
   return {
@@ -66,15 +85,12 @@ export async function openSqliteEngine({ folder, engineMemoryMiB }) {
         }
       })
     },
+    maintain: async () => database.exec('analyze'),
+    remove: async (targets) => remove(targets),
+    reclaim: async () => reclaim(),
     async erase(targets) {
-      inTransaction(() => {
-        for (const [table, where] of targets) {
-          database.exec(`delete from ${table} where ${where}`)
-        }
-      })
-      // secure_delete leaves fragments behind when it repacks a page. A rebuild doesn't.
-      database.exec('vacuum')
-      database.exec('pragma wal_checkpoint(truncate)')
+      remove(targets)
+      reclaim()
     },
     async close() {
       database.close()

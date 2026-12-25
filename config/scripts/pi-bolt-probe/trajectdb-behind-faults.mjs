@@ -44,6 +44,22 @@ export const valueOf = ({ attributes }, name) => {
   return value?.stringValue ?? (value?.intValue === undefined ? undefined : Number(value.intValue))
 }
 
+/** The program on the data folder that `host` would give its own store in `storeFolder`. */
+export async function startHostTrajectdb(host, program, storeFolder) {
+  const dataFolder = path.join(storeFolder, 'trajectdb')
+  mkdirSync(dataFolder, { recursive: true })
+  await host.ensureApiKey(dataFolder)
+  const database = await startTrajectdb(program, dataFolder, host.apiKeyFile(dataFolder))
+  await database.up()
+  return database
+}
+
+/** Points the host's store at the running program, as a person who started it would. */
+export async function connectToTrajectdb(owner, { port }) {
+  await owner.configure({ engine: 'trajectdb', port, program: null, dataFolder: null })
+  await owner.check()
+}
+
 /**
  * The real program behind a proxy that can act as an overloaded, partial or slow one. A single
  * TrajectDB never answers 429 or a partial success by itself, so the proxy does it in its place.
@@ -141,16 +157,18 @@ export async function startTrajectdb(program, dataFolder, keyFile) {
     exports,
     up,
     down,
+    dataFolder,
+    processId: () => child?.pid ?? null,
     /** Writes `spans` as an exporter would, past the proxy. */
     write: (spans) =>
       pass(
         { url: '/v1/traces', method: 'POST', headers: { authorization: `Bearer ${apiKey()}` } },
         withSpans(EMPTY_EXPORT, spans)
       ),
-    async query(sql) {
+    async query(sql, key = apiKey()) {
       const reply = await fetch(`http://127.0.0.1:${backend}/api/v1/query`, {
         method: 'POST',
-        headers: { authorization: `Bearer ${apiKey()}`, 'content-type': 'application/json' },
+        headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
         body: JSON.stringify({ query: sql })
       })
       if (!reply.ok) {
