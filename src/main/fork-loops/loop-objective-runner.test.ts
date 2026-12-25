@@ -295,3 +295,83 @@ describe('adaptive loops on the host', () => {
     expect(replay(after)).toEqual(decisions(after).map(({ explanation }) => explanation))
   })
 })
+
+describe('the usage limit of an adaptive loop', () => {
+  const MINUTE = 60_000
+  const watch = adaptiveConfig(
+    adaptive({
+      kind: 'maintain',
+      metric: latency,
+      healthy: { max: 100 },
+      sampleEveryMinutes: 15,
+      recovery: { consecutiveSamples: 1 }
+    })
+  )
+
+  /** Drifts, is repaired, and drifts again after a quarter of an hour of watching. */
+  function repairedWatch(limited: (minutesSinceStart: number) => boolean) {
+    const h = createHarness({
+      config: watch,
+      tree: () => 'same',
+      checks: [150, 151, 80, 150, 151, 80].map(reading)
+    })
+    const startedAt = h.state.clock
+    h.tools.readUsageLimit.mockImplementation(() =>
+      limited((h.state.clock - startedAt) / MINUTE)
+        ? { provider: 'claude', resetsAt: startedAt + 60 * MINUTE }
+        : null
+    )
+    h.steps.push(
+      { kind: 'settled', settledAt: h.state.clock },
+      { kind: 'settled', settledAt: h.state.clock }
+    )
+    const observe = h.observeIteration.getMockImplementation()
+    h.observeIteration.mockImplementation(async (args) => {
+      if (h.prompts.length === 2) {
+        h.driver.requestStop('after-iteration')
+      }
+      return observe ? observe(args) : { kind: 'settled', settledAt: h.state.clock }
+    })
+    return h
+  }
+
+  it('does not pause a later repair for a limit that has reset since the last one', async () => {
+    const h = repairedWatch((minutes) => minutes < 10)
+    await h.run()
+    expect(h.prompts).toHaveLength(2)
+    expect(h.row().state).toBe('stopped')
+    expect(replay(h)).toEqual(decisions(h).map(({ explanation }) => explanation))
+  })
+
+  it('pauses a later repair for a limit hit since the last one', async () => {
+    const h = repairedWatch((minutes) => minutes >= 10)
+    await h.run()
+    expect(h.prompts).toHaveLength(1)
+    expect(h.row()).toMatchObject({ state: 'paused', pauseReason: 'usage-limit' })
+    expect(decisions(h).at(-1)?.basis.latest?.usageLimit).toMatchObject({ provider: 'claude' })
+    expect(replay(h)).toEqual(decisions(h).map(({ explanation }) => explanation))
+  })
+
+  it('waits out the reset and its grace on one decision while the reset time keeps moving', async () => {
+    const h = createHarness({
+      config: adaptiveConfig(adaptive(complete), { resumeAtLimitReset: true }),
+      tree: () => 'same',
+      checks: [FAIL, PASS]
+    })
+    const resetsAt = h.state.clock + 10 * MINUTE
+    let reads = 0
+    h.tools.readUsageLimit.mockImplementation(() => {
+      reads += 1
+      const moved = resetsAt + reads
+      return h.state.clock < moved ? { provider: 'claude', resetsAt: moved } : null
+    })
+    await h.run()
+    expect(h.row().state).toBe('completed')
+    expect(reads).toBeGreaterThan(10)
+    expect(
+      decisions(h).filter(({ explanation }) => explanation.reason === 'limit-reset')
+    ).toHaveLength(1)
+    expect(h.store.listIterations('loop-1')[1]?.startedAt).toBeGreaterThanOrEqual(resetsAt + MINUTE)
+    expect(replay(h)).toEqual(decisions(h).map(({ explanation }) => explanation))
+  })
+})

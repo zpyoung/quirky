@@ -15,6 +15,8 @@ import {
   type DecideNextInput,
   type LoopAction
 } from '../../shared/fork-loops/loop-decision'
+import { LIMIT_RESET_GRACE_MS } from '../../shared/fork-loops/loop-decision-rules'
+import type { IterationEvidence } from '../../shared/fork-loops/loop-types'
 import { structuralValuesEqual } from '../../shared/structural-value-equality'
 import type { StoredLoop } from './loop-database'
 import type { LoopDriverDeps, LoopTargets } from './loop-driver-types'
@@ -42,6 +44,7 @@ export class LoopObjectiveRunner {
   private lastAssistantMessage: string | undefined = undefined
   /** Read once per round: a waiting loop decides every second, and only this runner adds any. */
   private recorded: LoopObservation[] | null = null
+  private usageLimit: IterationEvidence['usageLimit'] = null
 
   constructor(
     private readonly loopId: string,
@@ -53,6 +56,7 @@ export class LoopObjectiveRunner {
   begin(): void {
     this.attemptsSince = this.now()
     this.lastAssistantMessage = undefined
+    this.usageLimit = null
     this.workspaceMayHaveChanged()
   }
 
@@ -76,6 +80,8 @@ export class LoopObjectiveRunner {
     }
     const input = {
       ...base,
+      // a watch can act days after its last iteration, when the limit that one ended under is history
+      latest: base.latest && { ...base.latest, usageLimit: this.usageLimitAt(base.now, loop) },
       adaptive: {
         objective: loop.objective,
         observations: this.observations(),
@@ -158,6 +164,21 @@ export class LoopObjectiveRunner {
           this.observations().filter(({ seq }) => last.explanation.evidence.includes(seq))
         )
       : []
+  }
+
+  /** The limit in force at `now`; one that has just reset holds until the grace a wait gives it ends. */
+  private usageLimitAt(now: number, loop: StoredLoop): IterationEvidence['usageLimit'] {
+    const read = this.deps.tools.readUsageLimit(loop.agent)
+    const resetAt = this.usageLimit?.resetsAt ?? null
+    const inGrace =
+      loop.config.resumeAtLimitReset &&
+      resetAt !== null &&
+      resetAt <= now &&
+      now < resetAt + LIMIT_RESET_GRACE_MS
+    if (read !== null || !inGrace) {
+      this.usageLimit = read
+    }
+    return this.usageLimit
   }
 
   private observations(): LoopObservation[] {
