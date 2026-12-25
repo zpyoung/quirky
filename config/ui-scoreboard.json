@@ -1207,6 +1207,19 @@
         "tests/e2e/packaged-workstreams.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "adaptive-loops",
+      "sourceSha": "b093c591cce31ff5711e534943956164622c5c55",
+      "runId": 51733871841,
+      "specs": [
+        "tests/e2e/loop-adaptive-setup.spec.ts",
+        "tests/e2e/loop-adaptive-rail.spec.ts",
+        "tests/e2e/loop-owner-decision.spec.ts",
+        "tests/e2e/loop-older-paired-host.spec.ts",
+        "tests/e2e/paired-loop-controls.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }

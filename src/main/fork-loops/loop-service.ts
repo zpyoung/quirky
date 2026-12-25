@@ -222,7 +222,7 @@ export class LoopService {
         store.applyQueueOp(id, { op: 'add', body })
       }
       store.updateLoop(id, { state: 'running', pauseReason: null, pauseDetail: null })
-      this.driverFor(id).start()
+      this.driverFor(id).start({ paneJustLaunched: true })
     } catch (error) {
       this.drivers.delete(id)
       if (inserted) {

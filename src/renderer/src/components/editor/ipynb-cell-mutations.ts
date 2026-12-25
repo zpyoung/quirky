@@ -1,5 +1,5 @@
 import { createBrowserUuid } from '@/lib/browser-uuid'
-import { isRecord, type IpynbCellKind } from './ipynb-parse'
+import { cellsWithoutUniqueId, isRecord, type IpynbCellKind } from './ipynb-parse'
 
 function splitIpynbSource(source: string): string[] {
   if (!source) {
@@ -181,15 +181,15 @@ export function clearIpynbOutputs(content: string): string {
   return serializeNotebook(root)
 }
 
-/** Gives every cell an nbformat 4.5 id, as Jupyter does when it upgrades a 4.4 notebook. */
+/** Gives every cell a unique nbformat 4.5 id, as Jupyter does when it upgrades a 4.4 notebook. */
 export function withIpynbCellIds(content: string): string {
   const root = parseNotebookRoot(content)
-  const cells = Array.isArray(root.cells) ? root.cells.filter(isRecord) : []
-  if (cells.every((cell) => typeof cell.id === 'string')) {
+  const cells = cellsWithoutUniqueId(Array.isArray(root.cells) ? root.cells.filter(isRecord) : [])
+  if (cells.length === 0) {
     return content
   }
   for (const cell of cells) {
-    cell.id = typeof cell.id === 'string' ? cell.id : createBrowserUuid()
+    cell.id = createBrowserUuid()
   }
   root.nbformat_minor = Math.max(
     typeof root.nbformat_minor === 'number' ? root.nbformat_minor : 0,

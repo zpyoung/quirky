@@ -7,6 +7,11 @@ import { WorkstreamDecisions } from '../domain/workstream-decisions'
 import { WorkstreamLifecycle } from '../domain/workstream-lifecycle'
 import { WorkstreamsDb } from '../store/workstreams-db'
 import { OwnerApprovalBrokerFake } from './owner-approval-broker-fake'
+import { fixture } from './workstream-job-fixture'
+
+const deliveringSessions: Pick<Context['sessions'], 'send'> = {
+  send: async () => ({ status: 'sent' })
+}
 
 describe('Workstreams fault injection: idempotency, races, stale answers, crashes, and safe close recovery', () => {
   it('handles duplicate creates, simultaneous workspace claims, mid-launch crash, and bounded orchestrator restart loop', async () => {
@@ -164,7 +169,7 @@ describe('Workstreams fault injection: idempotency, races, stale answers, crashe
   it('enforces liaison fallback, standing-rule precedent, owner floors, and exactly-once phone/desktop answers', async () => {
     const db = new WorkstreamsDb(':memory:')
     const lifecycle = new WorkstreamLifecycle(db, {})
-    const decisions = new WorkstreamDecisions(db, {})
+    const decisions = new WorkstreamDecisions(db, { sessions: deliveringSessions })
     const created = await lifecycle.create({
       operationId: 'dec-ws-1',
       projectKey: 'project:p1',
@@ -230,7 +235,10 @@ describe('Workstreams fault injection: idempotency, races, stale answers, crashe
       })
     ).toMatchObject({ ok: false, code: 'already_settled' })
 
-    // Routine decision goes to liaison; liaison must cite a real standing rule
+    // Routine decision goes to a running liaison; liaison must cite a real standing rule
+    const ws = db.getWorkstream('project:p1', wsId)!
+    ws.liaisonSessionId = 'liaison'
+    db.updateWorkstreamCas(ws, ws.revision)
     const routine = await decisions.requestDecision({
       operationId: 'dec-routine',
       projectKey: 'project:p1',
@@ -412,7 +420,8 @@ async function approvalFixture() {
   const workstreamId = created.workstream.id
   const broker = new OwnerApprovalBrokerFake()
   // a new instance per call stands in for a restarted worker
-  const worker = () => new WorkstreamDecisions(db, { ownerApprovals: broker })
+  const worker = () =>
+    new WorkstreamDecisions(db, { ownerApprovals: broker, sessions: deliveringSessions })
   const request = (operationId = 'compare') =>
     worker().requestDecision({
       operationId,
@@ -770,6 +779,7 @@ describe('Workstreams owner question recovery', () => {
     const f = await approvalFixture()
     const ws = f.db.getWorkstream(projectKey, f.workstreamId)!
     ws.liaisonEnabled = true
+    ws.liaisonSessionId = 'liaison'
     f.db.updateWorkstreamCas(ws, ws.revision)
     const decision = await filed(f)
     const pass = () =>
@@ -787,5 +797,114 @@ describe('Workstreams owner question recovery', () => {
     expect(await pass()).toMatchObject({ ok: true })
     expect(f.broker.shown).toEqual([decision.id])
     f.db.close()
+  })
+})
+
+type JobFixture = Awaited<ReturnType<typeof fixture>>
+
+function editWorkstream(
+  f: JobFixture,
+  edit: (ws: NonNullable<ReturnType<WorkstreamsDb['getWorkstream']>>) => void
+) {
+  const ws = f.db.getWorkstream(f.projectKey, f.ws.id)!
+  edit(ws)
+  f.db.updateWorkstreamCas(ws, ws.revision)
+}
+
+async function liaisonFixture(liaisonSessionId: string | null) {
+  const f = await fixture()
+  editWorkstream(f, (ws) => {
+    ws.liaisonEnabled = true
+    ws.liaisonSessionId = liaisonSessionId
+  })
+  return f
+}
+
+describe('Workstreams liaison questions', () => {
+  it.each([
+    { liaison: 'was never started', sessionId: null },
+    { liaison: 'session has ended', sessionId: 'liaison' }
+  ])('asks the owner directly when the liaison $liaison', async ({ sessionId }) => {
+    const f = await liaisonFixture(sessionId)
+    f.send.mockResolvedValue({ status: 'refused', code: 'not_found', reason: 'No such session.' })
+    const decisionId = await f.request()
+    expect(f.submit).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ correlationId: decisionId })
+    )
+    expect(f.db.getWorkstream(f.projectKey, f.ws.id)?.decisions).toMatchObject([
+      { id: decisionId, state: 'waiting-on-you', approvalId: `approval:${decisionId}` }
+    ])
+  })
+
+  it('tells a running liaison once and lets it pass the question to the owner', async () => {
+    const f = await liaisonFixture('liaison')
+    const decisionId = await f.request()
+    await f.tick()
+    expect(f.send).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        sessionId: 'liaison',
+        prompt: expect.stringContaining('What should the week page compare?')
+      })
+    )
+    expect(f.submit).not.toHaveBeenCalled()
+    expect(await f.call('workstreams_decision_pass', { id: f.ws.id, decisionId })).toMatchObject({
+      ok: true,
+      value: { decision: { state: 'waiting-on-you' } }
+    })
+    expect(f.submit).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ correlationId: decisionId })
+    )
+  })
+
+  it.each(['is turned off', 'does not answer in time'])(
+    'moves a waiting question to the owner once the liaison %s',
+    async (reason) => {
+      const f = await liaisonFixture('liaison')
+      const decisionId = await f.request()
+      editWorkstream(f, (ws) => {
+        if (reason === 'is turned off') {
+          ws.liaisonEnabled = false
+          ws.liaisonSessionId = null
+        } else {
+          ws.decisions[0]!.requestedAt -= 180_000
+        }
+      })
+      await f.tick()
+      expect(f.submit).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ correlationId: decisionId })
+      )
+    }
+  )
+
+  it('asks the owner a liaison question left open by a close and withdraws that card once answered', async () => {
+    const f = await liaisonFixture('liaison')
+    const decisionId = await f.request()
+    const target = { projectKey: f.projectKey, workstreamId: f.ws.id }
+    const closer = new WorkstreamClose(f.db, { ownerApprovals: f.context.ownerApprovals })
+    const preview = await closer.preview(target)
+    if (!preview.ok) {
+      throw new Error(preview.reason)
+    }
+    const closed = await closer.commit({
+      ...target,
+      operationId: 'close',
+      previewId: preview.preview.previewId,
+      removeMemberKeys: []
+    })
+    expect(closed.status).toBe('archived')
+    expect(await new WorkstreamLifecycle(f.db, {}).reopen(target)).toMatchObject({ ok: true })
+    await f.tick()
+    expect(f.submit).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ correlationId: `${decisionId}:g1` })
+    )
+    await f.call('workstreams_decision_settle', {
+      id: f.ws.id,
+      decisionId,
+      optionId: 'counts'
+    })
+    expect(f.withdraw).toHaveBeenLastCalledWith({
+      projectKey: f.projectKey,
+      correlationId: `${decisionId}:g1`
+    })
   })
 })

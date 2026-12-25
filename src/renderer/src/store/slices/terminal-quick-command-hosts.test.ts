@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
 import { createTestStore } from './store-test-helpers'
 import type { TerminalQuickCommand } from '../../../../shared/terminal-quick-command-types'
+import { MAX_QUICK_COMMANDS } from '../../../../shared/terminal-quick-commands'
 import { getDefaultSettings } from '../../../../shared/constants'
 import {
   MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION,
@@ -177,5 +179,28 @@ describe('terminal quick command host collections', () => {
 
     expect(set).toHaveBeenCalledWith({ terminalQuickCommands: [savedCommand] })
     expect(store.getState().settings?.terminalQuickCommands).toEqual([savedCommand])
+  })
+
+  it('refuses a new local command at the limit but still saves an edit', async () => {
+    const set = vi.fn(async (updates: { terminalQuickCommands: TerminalQuickCommand[] }) => updates)
+    vi.stubGlobal('window', { api: { settings: { set } } })
+    const store = createTestStore()
+    const full = Array.from({ length: MAX_QUICK_COMMANDS }, (_, index) => ({
+      ...savedCommand,
+      id: `command-${index}`
+    }))
+    store.setState({ settings: { ...getDefaultSettings('/tmp'), terminalQuickCommands: full } })
+
+    await expect(
+      store.getState().upsertTerminalQuickCommand('local', { ...savedCommand, id: 'one-too-many' })
+    ).resolves.toBe(false)
+    expect(set).not.toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalledWith(expect.any(String), {
+      description: 'Quick command limit reached'
+    })
+
+    const edited = { ...full[0], command: 'pnpm test' }
+    await expect(store.getState().upsertTerminalQuickCommand('local', edited)).resolves.toBe(true)
+    expect(store.getState().settings?.terminalQuickCommands).toEqual([edited, ...full.slice(1)])
   })
 })

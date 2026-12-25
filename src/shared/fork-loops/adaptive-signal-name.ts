@@ -6,7 +6,7 @@ import {
   type AdaptiveLoopConfig,
   type HardConstraint
 } from './adaptive-objective'
-import type { LoopObservation, ObjectiveExplanation } from './adaptive-observation'
+import type { LoopObservation, ObjectiveExplanation, UnmetItem } from './adaptive-observation'
 import { redactLoopAttemptText } from './loop-attempt'
 
 type SignalDefinition = Pick<AcceptanceSignal | HardConstraint, 'id' | 'label' | 'probe'>
@@ -74,14 +74,21 @@ export function observedSignalName(
   return source && source.kind !== 'rubric' ? redactLoopAttemptText(source.subject) : null
 }
 
-/** The host's reason, which names each unmet check by its id, with the names people know. */
+const STATUS_WORDS: Record<UnmetItem['status'], string> = {
+  failed: 'failed',
+  unavailable: "couldn't be measured",
+  unobserved: 'not measured yet',
+  unclaimed: 'runs when the agent says it is done'
+}
+
+/** The host's reason, which gives each unmet check as its id and status, in words people know. */
 function namedExplanationDetail(
   { detail, unmet }: Pick<ObjectiveExplanation, 'detail' | 'unmet'>,
   nameOf: (signalId: string) => string | null
 ): string {
   return unmet.reduce((text, { id, status }) => {
-    const name = nameOf(id)
-    return name === null ? text : text.replace(`${id} ${status}`, () => `${name} ${status}`)
+    const name = nameOf(id) ?? id
+    return text.replace(`${id} ${status}`, () => `${name}: ${STATUS_WORDS[status]}`)
   }, detail)
 }
 

@@ -4,7 +4,7 @@
  * imports (directly or transitively). All logic lives in
  * `plugin-host-runtime.ts`; this file only wires the fork IPC channel.
  */
-import { createPluginWorkerRuntime } from './plugin-host-runtime'
+import { createPluginWorkerRuntime, toErrorMessage } from './plugin-host-runtime'
 import type { PluginWorkerChildMessage } from '../../shared/plugins/plugin-host-protocol'
 
 function sendToParent(message: PluginWorkerChildMessage): void {
@@ -21,10 +21,7 @@ process.on('message', (raw: unknown) => {
 // a zombie worker. Report the crash so the parent can supervise/restart.
 function dieFatally(error: unknown): void {
   try {
-    sendToParent({
-      type: 'fatal',
-      error: error instanceof Error ? (error.stack ?? error.message) : String(error)
-    })
+    sendToParent({ type: 'fatal', error: toErrorMessage(error) })
   } catch {
     // Channel already gone; nothing left to report to.
   }
