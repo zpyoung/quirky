@@ -79,9 +79,13 @@ Pi-Bolt's chat view; Quirky's built-in view and the phone don't show it:
 | `/quirky-tools`            | Changes nothing and says what is held back, added and pinned                |
 
 The model also gets `quirky_find_tools`. It brings back a tool that is held back, and it adds reads
-that plugins declare and that you granted to the chat's own project or folder. It never adds one
-that makes changes: it only names it. Quirky checks the grant again on every call, so a tool found
-earlier stops working when you take the grant back.
+that plugins declare and that you granted to the chat's own project or folder. When its words match
+nothing, it names what there is, so the model can ask by name. It never adds a tool that makes
+changes: it only names it.
+
+A grant you give or take back counts from your next message. Quirky also checks it again on every
+call, so a tool found earlier stops working when you take the grant back. A pinned tool comes back
+when you grant it again. If a plugin doesn't answer, the chat keeps the tools it had from it.
 
 **This isn't a permission.** A tool that is held back still runs if the model calls it by name.
 Tools you or another extension turned on are never held back, and none is replaced: if a name is
@@ -91,7 +95,9 @@ Pick a task before you start, not in the middle. Measured on the requests themse
 stand-in for the model, exploring, verifying and reviewing sent about 28% fewer bytes and editing
 3% fewer. But each change in the middle of a chat makes the provider read the tools, the prompt and
 the messages again: a chat that explored, edited and then verified had more than twice as many
-bytes that a prompt cache couldn't reuse. With no task picked, the extra tool adds about 5%.
+bytes that a prompt cache couldn't reuse. Finding a tool that is held back costs as much: an edit
+that then had to find `bash` sent 37 to 49% more bytes, about twice as many of them not reusable,
+and 76 to 88% more when the first search missed. With no task picked, the extra tool adds about 5%.
 Whether a model picks better or worse with fewer tools isn't measured. The numbers are in
 [`tool-selection-measurements`](../../config/scripts/pi-bolt-probe/tool-selection-measurements).
 

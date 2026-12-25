@@ -23,7 +23,7 @@
         "reusableBytes": 15103,
         "newBytes": 7881,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
       },
       "selected": {
         "requests": 3,
@@ -36,7 +36,7 @@
         "reusableBytes": 15921,
         "newBytes": 8290,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
       }
     },
     {
@@ -53,7 +53,7 @@
         "reusableBytes": 22984,
         "newBytes": 8094,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
       },
       "selected": {
         "requests": 4,
@@ -66,7 +66,7 @@
         "reusableBytes": 16132,
         "newBytes": 5810,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
       }
     },
     {
@@ -83,7 +83,7 @@
         "reusableBytes": 23061,
         "newBytes": 8211,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
       },
       "selected": {
         "requests": 4,
@@ -96,7 +96,7 @@
         "reusableBytes": 22362,
         "newBytes": 7978,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
       }
     },
     {
@@ -113,7 +113,7 @@
         "reusableBytes": 15105,
         "newBytes": 7873,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
       },
       "selected": {
         "requests": 3,
@@ -126,7 +126,7 @@
         "reusableBytes": 10451,
         "newBytes": 5546,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
       }
     },
     {
@@ -143,7 +143,7 @@
         "reusableBytes": 15113,
         "newBytes": 7881,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
       },
       "selected": {
         "requests": 3,
@@ -156,7 +156,7 @@
         "reusableBytes": 10545,
         "newBytes": 5597,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
       }
     },
     {
@@ -173,7 +173,7 @@
         "reusableBytes": 15190,
         "newBytes": 7960,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
       },
       "selected": {
         "requests": 4,
@@ -186,7 +186,37 @@
         "reusableBytes": 15634,
         "newBytes": 16149,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
+      }
+    },
+    {
+      "provider": "sends the whole request again",
+      "task": "edit, then a held-back command the first search misses",
+      "everyTool": {
+        "requests": 3,
+        "firstRequest": {
+          "bytes": 7665,
+          "toolBytes": 4654,
+          "promptBytes": 2825
+        },
+        "allRequestBytes": 23900,
+        "reusableBytes": 15190,
+        "newBytes": 7960,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      },
+      "selected": {
+        "requests": 5,
+        "firstRequest": {
+          "bytes": 7432,
+          "toolBytes": 4491,
+          "promptBytes": 2755
+        },
+        "allRequestBytes": 42173,
+        "reusableBytes": 23635,
+        "newBytes": 17136,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
       }
     },
     {
@@ -203,7 +233,7 @@
         "reusableBytes": 47615,
         "newBytes": 8590,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
       },
       "selected": {
         "requests": 7,
@@ -216,7 +246,7 @@
         "reusableBytes": 24328,
         "newBytes": 19905,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
       }
     },
     {
@@ -233,7 +263,7 @@
         "reusableBytes": 168523,
         "newBytes": 10459,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
       },
       "selected": {
         "requests": 20,
@@ -246,7 +276,7 @@
         "reusableBytes": 125127,
         "newBytes": 8175,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
       }
     },
     {
@@ -263,7 +293,7 @@
         "reusableBytes": 0,
         "newBytes": 7445,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
       },
       "selected": {
         "requests": 3,
@@ -272,11 +302,11 @@
           "toolBytes": 2893,
           "promptBytes": 2300
         },
-        "allRequestBytes": 18046,
-        "reusableBytes": 8781,
-        "newBytes": 8517,
+        "allRequestBytes": 18478,
+        "reusableBytes": 8997,
+        "newBytes": 8733,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
       }
     },
     {
@@ -293,7 +323,7 @@
         "reusableBytes": 15491,
         "newBytes": 8075,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
       },
       "selected": {
         "requests": 3,
@@ -306,7 +336,7 @@
         "reusableBytes": 16309,
         "newBytes": 8484,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
       }
     },
     {
@@ -323,7 +353,7 @@
         "reusableBytes": 23566,
         "newBytes": 8288,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
       },
       "selected": {
         "requests": 4,
@@ -336,7 +366,7 @@
         "reusableBytes": 16714,
         "newBytes": 6004,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
       }
     },
     {
@@ -353,7 +383,7 @@
         "reusableBytes": 23643,
         "newBytes": 8405,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
       },
       "selected": {
         "requests": 4,
@@ -366,7 +396,7 @@
         "reusableBytes": 22944,
         "newBytes": 8172,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
       }
     },
     {
@@ -383,7 +413,7 @@
         "reusableBytes": 15493,
         "newBytes": 8067,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
       },
       "selected": {
         "requests": 3,
@@ -396,7 +426,7 @@
         "reusableBytes": 10839,
         "newBytes": 5740,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
       }
     },
     {
@@ -413,7 +443,7 @@
         "reusableBytes": 15501,
         "newBytes": 8075,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
       },
       "selected": {
         "requests": 3,
@@ -426,7 +456,7 @@
         "reusableBytes": 10933,
         "newBytes": 5791,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
       }
     },
     {
@@ -443,7 +473,7 @@
         "reusableBytes": 15578,
         "newBytes": 8154,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
       },
       "selected": {
         "requests": 4,
@@ -456,7 +486,37 @@
         "reusableBytes": 17505,
         "newBytes": 18020,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
+      }
+    },
+    {
+      "provider": "accepts changes in the conversation",
+      "task": "edit, then a held-back command the first search misses",
+      "everyTool": {
+        "requests": 3,
+        "firstRequest": {
+          "bytes": 7860,
+          "toolBytes": 4849,
+          "promptBytes": 2825
+        },
+        "allRequestBytes": 24485,
+        "reusableBytes": 15578,
+        "newBytes": 8154,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
+      },
+      "selected": {
+        "requests": 5,
+        "firstRequest": {
+          "bytes": 7627,
+          "toolBytes": 4686,
+          "promptBytes": 2755
+        },
+        "allRequestBytes": 46114,
+        "reusableBytes": 25700,
+        "newBytes": 19007,
+        "callsThatFailed": 0,
+        "callsToUnlistedTools": 0
       }
     },
     {
@@ -473,7 +533,7 @@
         "reusableBytes": 48779,
         "newBytes": 8784,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
       },
       "selected": {
         "requests": 7,
@@ -486,7 +546,7 @@
         "reusableBytes": 28669,
         "newBytes": 24052,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
       }
     },
     {
@@ -503,7 +563,7 @@
         "reusableBytes": 172209,
         "newBytes": 10653,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
       },
       "selected": {
         "requests": 20,
@@ -516,7 +576,7 @@
         "reusableBytes": 128813,
         "newBytes": 8369,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
       }
     },
     {
@@ -533,7 +593,7 @@
         "reusableBytes": 0,
         "newBytes": 7639,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
       },
       "selected": {
         "requests": 3,
@@ -542,11 +602,11 @@
           "toolBytes": 3088,
           "promptBytes": 2300
         },
-        "allRequestBytes": 18979,
-        "reusableBytes": 11655,
-        "newBytes": 6577,
+        "allRequestBytes": 19411,
+        "reusableBytes": 11871,
+        "newBytes": 6793,
         "callsThatFailed": 0,
-        "callsToMissingTools": 0
+        "callsToUnlistedTools": 0
       }
     }
   ]
