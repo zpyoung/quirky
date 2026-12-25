@@ -22,7 +22,7 @@ export function treeOfInput(input: string): string | null {
 
 /** What the work must achieve: the rubric's own text, else the prompt or queue items in scope. */
 export function requirementsOf(
-  { requirements }: LoopRubric,
+  { requirements }: Pick<LoopRubric, 'requirements'>,
   { loop, scope }: Scoped,
   database: Connection
 ): string {

@@ -7,6 +7,7 @@ import {
   type BudgetQuality,
   type BudgetState
 } from '../../packages/plugin-sdk/budget-reservations'
+import { agentPlanRelaxations } from '../../shared/fork-loops/loop-agent-plan-changes'
 import {
   allocateAttempt,
   LOW_VALUE_PAUSE,
@@ -33,24 +34,13 @@ import {
   usageSources,
   type LoopAttemptCost
 } from './loop-budget-accounting'
-import {
-  foldAll,
-  LOOP_ALLOWANCE_ID,
-  recordPastSpending,
-  type LoopBudgetRead
-} from './loop-budget-state'
+import { LOOP_ALLOWANCE_ID, loopBudgetTotals, type LoopBudgetRead } from './loop-budget-state'
 import type { LoopBudgetStore, LoopBudgetTransaction } from './loop-budget-store'
-import {
-  planCall,
-  planWorker,
-  sharedTimeOperation,
-  sharedTimeOperationId,
-  wasSent,
-  type AttemptSlot
-} from './loop-budget-requests'
+import { planCall, planWorker, type AttemptSlot } from './loop-budget-requests'
 import type { LoopCallRound, LoopCallUsage, LoopMeteredCall } from './loop-call-meter'
 import type { StoredLoop } from './loop-database'
 import { writeLoopRecords, type LoopRecordsDatabase } from './loop-database-write'
+import { recordReset, recordSharedTime } from './loop-shared-charges'
 import type { ProviderSessionCost } from '../usage/provider-session-cost'
 
 export type LoopWorkRequest = AttemptSlot & {
@@ -348,6 +338,17 @@ export class LoopBudgetLedger {
     }
   }
 
+  /** Counts one session that a change of agent or session ended; asked twice, it counts once. */
+  chargeReset(loopId: string, changeSeq: number): void {
+    this.store.update(loopId, (transaction) => recordReset(transaction, changeSeq, this.now()))
+  }
+
+  /** How many sessions may still be ended early; null without a limit. */
+  resetsLeft(loop: StoredLoop): number | null {
+    const { used, limit } = loopBudgetTotals(this.store.read(loop).state).resets
+    return limit === null ? null : Math.max(0, limit - used)
+  }
+
   /** Waiting on a schedule, a reset or a person is shown but never charged. */
   addExternalWait(loopId: string, ms: number): void {
     if (Math.round(ms) > 0) {
@@ -437,7 +438,8 @@ export class LoopBudgetLedger {
   }
 
   /**
-   * Runs `apply`, which may edit the loop, and records every limit it loosened with who asked. A
+   * Runs `apply`, which may edit the loop, and records every limit and rule for its agents that it
+   * loosened with who asked. A
    * loop that turns adaptive here opens its budget with what it had already spent. What a Standard
    * loop loosens isn't recorded until it is adaptive again, because its caps were never the budget's.
    */
@@ -455,15 +457,18 @@ export class LoopBudgetLedger {
       if (!isAdaptive && !(wasAdaptive && this.store.exists(loopId))) {
         return after
       }
+      const planChanges = agentPlanRelaxations(before.config.agents, after.config.agents)
       if (
         !wasAdaptive ||
         !isAdaptive ||
+        planChanges.length > 0 ||
         loopLimitRelaxations(before.config, after.config).length > 0
       ) {
         this.store.update(loopId, ({ granted, limitsWhenLeft, leave }) => {
           const from = wasAdaptive ? before.config : limitsWhenLeft
           const { caps, budget } = after.config
           leave(isAdaptive ? undefined : { caps, budget })
+          planChanges.forEach((change) => granted(null, change, by))
           const relaxed = from ? loopLimitRelaxations(from, after.config) : []
           relaxed.forEach((change, index) =>
             granted(
@@ -523,30 +528,7 @@ export class LoopBudgetLedger {
   }
 
   private addSharedTime(transaction: LoopBudgetTransaction, activeMs: number): void {
-    const added = Math.round(activeMs)
-    const { loop, state } = transaction
-    if (added <= 0) {
-      return
-    }
-    const opId = sharedTimeOperationId(loop.id)
-    const existing = state.operations[opId]
-    const total = (existing?.activeMs ?? 0) + added
-    const finish: BudgetEvent = { type: 'finish', opId, quality: 'reported', activeMs: total }
-    transaction.replace(
-      recordPastSpending(state, (unlimited) =>
-        foldAll(
-          unlimited,
-          existing && wasSent(existing)
-            ? [finish]
-            : [
-                { type: 'reserve', operation: sharedTimeOperation(loop.id), now: this.now() },
-                { type: 'dispatch', opId, now: this.now() },
-                finish
-              ]
-        )
-      ),
-      { opId, n: null, attempt: null, explanation: 'Watching, and launches that sent nothing.' }
-    )
+    recordSharedTime(transaction, activeMs, this.now())
   }
 
   private must(outcome: BudgetOutcome): void {

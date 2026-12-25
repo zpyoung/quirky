@@ -7,6 +7,7 @@ import {
 } from '../../packages/plugin-sdk/budget-reservations'
 import type { LoopBudgetRefusal } from '../../shared/fork-loops/loop-budget-allocation'
 import {
+  LOOP_CRITIC_MAX_MICROS,
   LOOP_INTERRUPT_GRACE_MS,
   LOOP_MODEL_CALL_MAX_MICROS
 } from '../../shared/fork-loops/loop-budget-terms'
@@ -38,11 +39,6 @@ export function lastSentWorker(state: BudgetState): BudgetRecord | null {
       (latest, record) => (latest && latest.order > record.order ? latest : record),
       null
     )
-}
-
-/** Active time no single operation owns: a watching loop's samples, or a launch that sent nothing. */
-export function sharedTimeOperationId(loopId: string): string {
-  return `loop:${loopId}:shared-time`
 }
 
 function nextOperationId(state: BudgetState, prefix: string): string {
@@ -154,18 +150,18 @@ export function planCall(
   state: BudgetState,
   loop: Pick<StoredLoop, 'id' | 'agent'>,
   reason: LoopCallRound['reason'],
-  { kind, signalId, timeoutMs }: LoopMeteredCall
+  { kind, signalId, timeoutMs, agent = loop.agent }: LoopMeteredCall
 ): BudgetOperation {
   const verified =
     reason === 'verify' || reason === 'confirm'
       ? (lastSentWorker(state)?.request.opId ?? null)
       : null
   const pool = verified === null ? 'work' : 'final'
-  const isMetered = kind === 'evaluator'
-  const canBoundCost = evaluatorCliForAgent(loop.agent) === 'claude'
-  const costRoom = roomFor(state, 'costMicros', pool, verified) ?? LOOP_MODEL_CALL_MAX_MICROS
-  const costMicros =
-    isMetered && canBoundCost ? Math.min(LOOP_MODEL_CALL_MAX_MICROS, Math.max(1, costRoom)) : null
+  const isMetered = kind !== 'check'
+  const canBoundCost = evaluatorCliForAgent(agent) === 'claude'
+  const mostMicros = kind === 'reviewer' ? LOOP_CRITIC_MAX_MICROS : LOOP_MODEL_CALL_MAX_MICROS
+  const costRoom = roomFor(state, 'costMicros', pool, verified) ?? mostMicros
+  const costMicros = isMetered && canBoundCost ? Math.min(mostMicros, Math.max(1, costRoom)) : null
   const activeMs = Math.min(
     timeoutMs,
     Math.max(1, roomFor(state, 'activeMs', pool, verified) ?? timeoutMs)
@@ -188,22 +184,5 @@ export function planCall(
       // the runner stops a call at its timeout, not at what the budget has left
       activeMs: activeMs === timeoutMs ? 'enforced' : 'estimate'
     }
-  }
-}
-
-export function sharedTimeOperation(loopId: string): BudgetOperation {
-  const opId = sharedTimeOperationId(loopId)
-  return {
-    opId,
-    digest: opId,
-    allowanceId: LOOP_ALLOWANCE_ID,
-    kind: 'tool',
-    pool: 'work',
-    round: null,
-    slots: 1,
-    uses: {},
-    metered: false,
-    bound: { costMicros: null, activeMs: null },
-    boundKind: { costMicros: 'none', activeMs: 'none' }
   }
 }

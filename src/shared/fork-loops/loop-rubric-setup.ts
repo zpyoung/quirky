@@ -1,4 +1,5 @@
 import type { TuiAgent } from '../tui-agent'
+import type { LoopRubricArtifact } from './loop-rubric'
 import type { LoopConfig } from './loop-types'
 
 /** Why a loop's rubric can't be judged as it's set up; the UI and the host word them alike. */
@@ -16,6 +17,32 @@ export type RubricSetup = {
   agent: TuiAgent
   /** Whether the host charges each assessor call to the loop's budget. */
   callsAreMetered: boolean
+}
+
+export type JudgedArtifactsProblem = Extract<
+  RubricSetupProblem,
+  'folder-diff' | 'folder-protected-paths' | 'screenshots'
+>
+
+/** Why a model call without tools couldn't read `artifacts`, or would run where paths go unchecked. */
+export function judgedArtifactsProblem({
+  artifacts,
+  workspaceKind,
+  protectedPaths
+}: {
+  artifacts: readonly Pick<LoopRubricArtifact, 'kind'>[]
+  workspaceKind: RubricSetup['workspaceKind']
+  protectedPaths: readonly string[] | undefined
+}): JudgedArtifactsProblem | null {
+  const isFolder = workspaceKind === 'folder'
+  if (isFolder && protectedPaths?.length) {
+    return 'folder-protected-paths'
+  }
+  const kinds = new Set(artifacts.map(({ kind }) => kind))
+  if (kinds.has('screenshot')) {
+    return 'screenshots'
+  }
+  return isFolder && kinds.has('diff') ? 'folder-diff' : null
 }
 
 export function rubricSetupProblem(setup: RubricSetup): RubricSetupProblem | null {
@@ -37,18 +64,19 @@ export function rubricSetupProblem(setup: RubricSetup): RubricSetupProblem | nul
   if (config.caps.maxCostUsd !== undefined && !callsAreMetered) {
     return 'cost-cap-unmetered'
   }
-  if (workspaceKind === 'folder' && config.protectedPaths?.length) {
-    return 'folder-protected-paths'
+  const unreadable = judgedArtifactsProblem({
+    artifacts: probes.flatMap(({ artifacts }) => artifacts),
+    workspaceKind,
+    protectedPaths: config.protectedPaths
+  })
+  if (unreadable === 'folder-protected-paths') {
+    return unreadable
   }
   // only an Improve goal has an earlier version to beat, and only Git keeps what it looked like
   if (probes.some(({ pairwise }) => pairwise) && (!comparison || workspaceKind === 'folder')) {
     return 'pairwise-needs-snapshots'
   }
-  const kinds = new Set(probes.flatMap(({ artifacts }) => artifacts.map(({ kind }) => kind)))
-  if (kinds.has('screenshot')) {
-    return 'screenshots'
-  }
-  return workspaceKind === 'folder' && kinds.has('diff') ? 'folder-diff' : null
+  return unreadable
 }
 
 /** For the CLI and the host's errors; the UI translates the code. */

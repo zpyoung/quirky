@@ -13,6 +13,7 @@ import { LOOP_SCHEMA_V3_SQL } from './loop-checkpoint-schema'
 import { LoopDatabase, LoopStoreError, type LoopInsert } from './loop-database'
 import { OBSERVATION_ROUNDS_KEPT } from './loop-objective-records'
 import { LOOP_SCHEMA_V2_SQL } from './loop-objective-schema'
+import { LOOP_RESULT_COMPARISON_SCHEMA_SQL } from './loop-result-comparison-schema'
 import { rubricOf } from './loop-rubric.test-support'
 import { LoopStore } from './loop-store'
 
@@ -613,7 +614,7 @@ describe('adaptive objectives', () => {
     expect(rounds.at(-1)).toBe(OBSERVATION_ROUNDS_KEPT + 3)
   })
 
-  it.each([1, 2, 3, 4])(
+  it.each([1, 2, 3, 4, 5])(
     'upgrades a version %i database in place and keeps its loops',
     (version) => {
       const directory = mkdtempSync(join(tmpdir(), 'loops-old-'))
@@ -625,7 +626,8 @@ describe('adaptive objectives', () => {
           LOOP_SCHEMA_V1_SQL,
           LOOP_SCHEMA_V2_SQL,
           LOOP_SCHEMA_V3_SQL,
-          LOOP_ADAPTIVE_SCHEMA_SQL
+          LOOP_ADAPTIVE_SCHEMA_SQL,
+          LOOP_RESULT_COMPARISON_SCHEMA_SQL
         ]
         steps.slice(0, version).forEach((sql) => old.exec(sql))
         old.pragma(`user_version = ${version}`)
@@ -653,6 +655,8 @@ describe('adaptive objectives', () => {
           iterationsCompleted: 4,
           objective: null,
           exploredThrough: 0,
+          criticReviewedThrough: 0,
+          agentPanes: [],
           revisions: { action: 0, config: 0 }
         })
         expect(edited).toMatchObject({

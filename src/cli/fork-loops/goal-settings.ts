@@ -1,5 +1,7 @@
 import {
   LOOPS_ADAPTIVE_RUNTIME_CAPABILITY,
+  LOOPS_AGENT_ROTATION_RUNTIME_CAPABILITY,
+  LOOPS_AGENTS_RUNTIME_CAPABILITY,
   LOOPS_BUDGET_RUNTIME_CAPABILITY,
   LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
   LOOPS_RUBRIC_RUNTIME_CAPABILITY,
@@ -26,7 +28,11 @@ const MISSING_SETTING_TEXT: Record<LoopSettingCapability, string> = {
   [LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY]:
     "The running Quirky runtime doesn't keep loop checkpoints. Update Quirky on the host, or retry without --tradeoffs-file and --keep-output.",
   [LOOPS_TRADEOFFS_RUNTIME_CAPABILITY]:
-    "The running Quirky runtime can't compare results on several numbers. Update Quirky on the host, or retry without --tradeoffs-file."
+    "The running Quirky runtime can't compare results on several numbers. Update Quirky on the host, or retry without --tradeoffs-file.",
+  [LOOPS_AGENTS_RUNTIME_CAPABILITY]:
+    "The running Quirky runtime can't change a loop's approach or run a critic. Update Quirky on the host.",
+  [LOOPS_AGENT_ROTATION_RUNTIME_CAPABILITY]:
+    "The running Quirky runtime can't hand a loop to another agent. Update Quirky on the host, or keep to the loop's own agent."
 }
 
 export type GoalSettings = Pick<LoopEditPatch, 'adaptive' | 'budget' | 'checkpoints'>

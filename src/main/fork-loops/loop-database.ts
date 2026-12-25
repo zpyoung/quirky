@@ -39,10 +39,11 @@ import {
   ADAPTIVE_ROW_SHAPE,
   adaptiveAssignments,
   adaptiveFieldsOf,
-  withStoredBudget,
+  withStoredSettings,
   type LoopAdaptiveFields
 } from './loop-adaptive-columns'
 import { LOOP_ADAPTIVE_SCHEMA_SQL } from './loop-adaptive-schema'
+import { LOOP_AGENT_PLAN_SCHEMA_SQL } from './loop-agent-plan-schema'
 import {
   CHECKPOINT_READ_COLUMNS,
   encodeCheckpointPauseReason,
@@ -63,7 +64,8 @@ const LOOP_MIGRATIONS = [
   LOOP_SCHEMA_V2_SQL,
   LOOP_SCHEMA_V3_SQL,
   LOOP_ADAPTIVE_SCHEMA_SQL,
-  LOOP_RESULT_COMPARISON_SCHEMA_SQL
+  LOOP_RESULT_COMPARISON_SCHEMA_SQL,
+  LOOP_AGENT_PLAN_SCHEMA_SQL
 ]
 export const LOOP_DATABASE_SCHEMA_VERSION = LOOP_MIGRATIONS.length
 export const LOOP_DATABASE_BUSY_TIMEOUT_MS = 5_000
@@ -174,11 +176,13 @@ export type LoopInsert = Pick<
       | 'reviewedHitsThrough'
       | 'restoreEpoch'
       | 'exploredThrough'
+      | 'criticReviewedThrough'
+      | 'agentPanes'
     >
   >
 
 export type LoopPatch = Partial<
-  Omit<StoredLoop, 'id' | 'createdAt' | 'updatedAt' | 'objective' | 'restoreEpoch'>
+  Omit<StoredLoop, 'id' | 'createdAt' | 'updatedAt' | 'objective' | 'restoreEpoch' | 'agentPanes'>
 >
 
 export type StoredIteration = {
@@ -201,13 +205,17 @@ export type StoredIteration = {
   checkpointCommit: string | null
   error: string | null
   queueClaim: string | null
+  /** The agent session that worked on it; null for a loop without an agent plan. */
+  agentSession: number | null
 }
 
 export type IterationInsert = Pick<StoredIteration, 'n' | 'attempt' | 'promptSent' | 'startedAt'> &
-  Partial<Omit<StoredIteration, 'loopId' | 'n' | 'attempt' | 'promptSent' | 'startedAt'>>
+  Partial<
+    Omit<StoredIteration, 'loopId' | 'n' | 'attempt' | 'promptSent' | 'startedAt' | 'agentSession'>
+  >
 
 export type IterationPatch = Partial<
-  Omit<StoredIteration, 'loopId' | 'n' | 'attempt' | 'startedAt' | 'queueClaim'>
+  Omit<StoredIteration, 'loopId' | 'n' | 'attempt' | 'startedAt' | 'queueClaim' | 'agentSession'>
 >
 
 export type QueueItem = {
@@ -295,7 +303,8 @@ const IterationRowSchema = z.object({
   protected_path_hits_json: z.string().nullable(),
   checkpoint_commit: z.string().nullable(),
   error: z.string().nullable(),
-  queue_claim: z.string().nullable()
+  queue_claim: z.string().nullable(),
+  agent_session: z.number().nullable()
 })
 
 const QueueRowSchema = z.object({
@@ -323,7 +332,7 @@ export const LOOP_READ_COLUMNS = `${LOOP_COLUMNS}, ${CHECKPOINT_READ_COLUMNS}, $
 
 export const ITERATION_COLUMNS = `loop_id, n, attempt, prompt_sent, started_at, ended_at, end_reason,
   check_json, evaluator_json, diff_json, cost_usd, markers_json, output_tail, tree_before, tree_after,
-  protected_path_hits_json, checkpoint_commit, error, queue_claim`
+  protected_path_hits_json, checkpoint_commit, error, queue_claim, agent_session`
 
 export const QUEUE_COLUMNS = 'loop_id, id, position, body, state, claim'
 export const STEER_NOTE_COLUMNS = 'loop_id, id, body, created_at, consumed_by_iteration'
@@ -351,11 +360,12 @@ export function identity<V extends Database.BindValue>(value: V): V {
   return value
 }
 
-/** The config without its objective, checkpoint policy and budget, which older builds cannot parse. */
+/** The config without the settings that older builds cannot parse. */
 export function encodeConfig({
   adaptive: _adaptive,
   checkpoints: _checkpoints,
   budget: _budget,
+  agents: _agents,
   ...config
 }: LoopConfig): string {
   return JSON.stringify(config)
@@ -414,7 +424,7 @@ export function toStoredLoop(raw: unknown): StoredLoop {
   if (!isTuiAgent(row.agent)) {
     throw new Error(`Loop ${row.id} has unknown agent "${row.agent}"`)
   }
-  const config = withStoredBudget(parseJson(LoopConfigSchema, row.config_json), row)
+  const config = withStoredSettings(parseJson(LoopConfigSchema, row.config_json), row)
   const adaptive =
     row.adaptive_json === null ? null : parseJson(AdaptiveLoopConfigSchema, row.adaptive_json)
   const checkpoints =
@@ -494,7 +504,8 @@ export function toStoredIteration(raw: unknown): StoredIteration {
         : parseJson(z.array(z.string()), row.protected_path_hits_json),
     checkpointCommit: row.checkpoint_commit,
     error: row.error,
-    queueClaim: row.queue_claim
+    queueClaim: row.queue_claim,
+    agentSession: row.agent_session
   }
 }
 

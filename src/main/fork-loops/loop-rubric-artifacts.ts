@@ -46,6 +46,8 @@ type RubricArtifactSources = {
   /** Git trees around the work being judged; null where the host has none. */
   trees: { before: string | null; after: string | null }
   checks: readonly HostCheckReport[]
+  /** Bounds all artifacts together, and not each one alone. */
+  maxTotalBytes?: number
   /** Reads text files from this Git tree and not from the workspace. */
   textTree?: string
 }
@@ -81,7 +83,8 @@ export function rubricPromptText(text: string, kind: RubricArtifact['kind'] = 't
 
 async function readWorkspaceText(
   { workspacePath }: LoopWorkspaceTarget,
-  path: string
+  path: string,
+  maxBytes: number
 ): Promise<Reading> {
   try {
     const root = await realpath(workspacePath)
@@ -102,7 +105,7 @@ async function readWorkspaceText(
     const bytes = await readHardenedReportBytes({
       reportPath: file,
       authorityRoot: root,
-      maxBytes: RUBRIC_ARTIFACT_MAX_BYTES
+      maxBytes
     })
     if ('ok' in bytes) {
       const codes = { missing: 'not_found', oversize: 'too_large', malformed: 'not_a_regular_file' }
@@ -174,17 +177,16 @@ function readCheckOutput(checks: readonly HostCheckReport[]): Reading {
   return { text: [statuses.join('\n'), ...outputs].join('\n\n') }
 }
 
-function read(selected: LoopRubricArtifact, sources: RubricArtifactSources): Promise<Reading> {
+function read(
+  selected: LoopRubricArtifact,
+  sources: RubricArtifactSources,
+  maxBytes: number
+): Promise<Reading> {
   switch (selected.kind) {
     case 'text':
       return sources.textTree !== undefined && sources.workspace.runGit
-        ? readTreeText(
-            sources.workspace.runGit,
-            sources.textTree,
-            selected.path,
-            RUBRIC_ARTIFACT_MAX_BYTES
-          )
-        : readWorkspaceText(sources.workspace, selected.path)
+        ? readTreeText(sources.workspace.runGit, sources.textTree, selected.path, maxBytes)
+        : readWorkspaceText(sources.workspace, selected.path, maxBytes)
     case 'diff':
       return readDiff(sources)
     case 'test-report':
@@ -204,15 +206,20 @@ export async function collectRubricArtifacts(
   sources: RubricArtifactSources
 ): Promise<CollectedRubricArtifact[]> {
   const collected: CollectedRubricArtifact[] = []
+  let left = sources.maxTotalBytes ?? null
   for (const selected of selection) {
     const { id, kind } = selected
-    const reading = await read(selected, sources)
+    const maxBytes = left ?? RUBRIC_ARTIFACT_MAX_BYTES
+    const reading = await read(selected, sources, maxBytes)
     if ('unavailable' in reading) {
       collected.push({ id, kind, text: null, digest: null, unavailable: reading.unavailable })
       continue
     }
     const digest = createHash('sha256').update(reading.text).digest('hex')
-    const fits = isUtf8ByteLengthWithinLimit(reading.text, RUBRIC_ARTIFACT_MAX_BYTES)
+    const fits = isUtf8ByteLengthWithinLimit(reading.text, maxBytes)
+    if (left !== null && fits) {
+      left -= Buffer.byteLength(reading.text)
+    }
     collected.push({
       id,
       kind,

@@ -48,6 +48,10 @@ export function assertLoopSupported(
   if (config.budget && !config.adaptive) {
     refuse(BUDGET_NEEDS_ADAPTIVE)
   }
+  // nothing here reads the plan yet, so accepting it would promise a critic that never runs
+  if (config.agents) {
+    refuse("This host can't change approach, use other agents or run a critic yet")
+  }
   if (config.checkpoints && !driverDeps.checkpoints) {
     throw new LoopStoreError(
       'loop_checkpoint_unavailable',

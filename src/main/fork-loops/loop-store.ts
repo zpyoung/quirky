@@ -10,7 +10,8 @@ import type {
 } from '../../shared/fork-loops/adaptive-observation'
 import type { LoopState, QueueOp } from '../../shared/fork-loops/loop-types'
 import type Database from '../sqlite/sync-database'
-import { insertBudget, revisionAssignments } from './loop-adaptive-columns'
+import { insertSettings, revisionAssignments } from './loop-adaptive-columns'
+import { readWorkingSession, recordBoundPane } from './loop-agent-sessions'
 import { encodeCheckpointPauseReason } from './loop-checkpoint-schema'
 import {
   boundCheck,
@@ -109,8 +110,9 @@ export class LoopStore {
         encodeCheckpointPauseReason(input.pauseReason ?? null),
         nullableJson(input.config.checkpoints)
       )
-      insertBudget(db, input.id, input.config)
+      insertSettings(db, input.id, input.config)
       writeObjective(db, input.id, null, input.config, timestamp)
+      recordBoundPane(db, this.requireLoop(db, input.id), timestamp)
       return this.requireLoop(db, input.id)
     })
   }
@@ -137,6 +139,9 @@ export class LoopStore {
       ).run(...assignments.map(([, value]) => value), id)
       if (patch.config) {
         writeObjective(db, id, current, patch.config, this.now())
+      }
+      if (patch.config || patch.ptyId !== undefined || patch.paneKey !== undefined) {
+        recordBoundPane(db, this.requireLoop(db, id), this.now())
       }
       return this.requireLoop(db, id)
     })
@@ -170,7 +175,7 @@ export class LoopStore {
     return this.write((db) => {
       this.requireLoop(db, loopId)
       db.prepare(
-        `INSERT INTO iterations (${ITERATION_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO iterations (${ITERATION_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (loop_id, n, attempt) DO UPDATE SET
            prompt_sent = excluded.prompt_sent, started_at = excluded.started_at,
            ended_at = excluded.ended_at, end_reason = excluded.end_reason,
@@ -180,7 +185,7 @@ export class LoopStore {
            tree_before = excluded.tree_before, tree_after = excluded.tree_after,
            protected_path_hits_json = excluded.protected_path_hits_json,
            checkpoint_commit = excluded.checkpoint_commit, error = excluded.error,
-           queue_claim = excluded.queue_claim`
+           queue_claim = excluded.queue_claim, agent_session = excluded.agent_session`
       ).run(
         loopId,
         input.n,
@@ -200,7 +205,8 @@ export class LoopStore {
         input.protectedPathHits ? JSON.stringify(input.protectedPathHits) : null,
         input.checkpointCommit ?? null,
         input.error ?? null,
-        input.queueClaim ?? null
+        input.queueClaim ?? null,
+        readWorkingSession(db, loopId)?.seq ?? null
       )
       return this.requireIteration(db, loopId, input.n, input.attempt)
     })

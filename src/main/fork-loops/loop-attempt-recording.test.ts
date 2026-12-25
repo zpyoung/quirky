@@ -260,6 +260,27 @@ describe('a watch judges a repair by the sample that checked it', () => {
   })
 })
 
+it("leaves a critic's review out of what an attempt achieved", async () => {
+  const h = createHarness({
+    paid: true,
+    config: adaptiveLoop(),
+    tree: () => 'same',
+    checks: [PASS]
+  })
+  await h.run()
+  const [before] = h.attempts.report(h.row()).attempts
+  const [passed] = h.store.listObservations('loop-1')
+  if (!passed) {
+    throw new Error('no check ran')
+  }
+  h.store.recordObservations('loop-1', [
+    { ...passed, signalId: '#critic', value: { kind: 'fail' }, reliability: 'judged' }
+  ])
+  h.attempts.recordVerification(h.row())
+  expect(before?.disposition).toBe('advanced')
+  expect(h.attempts.report(h.row()).attempts).toEqual([before])
+})
+
 it('verifies an attempt whose host stopped right after measuring it', async () => {
   const options = {
     paid: true,

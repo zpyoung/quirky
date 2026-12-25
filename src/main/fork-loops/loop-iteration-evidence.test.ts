@@ -71,7 +71,9 @@ function contextWith(config: LoopConfig, kind: 'git' | 'folder' = 'folder'): Ite
     exploredThrough: 0,
     externalWaitMs: 0,
     pauseRequested: false,
-    revisions: { action: 0, config: 0 }
+    revisions: { action: 0, config: 0 },
+    criticReviewedThrough: 0,
+    agentPanes: []
   }
   return {
     n: 1,

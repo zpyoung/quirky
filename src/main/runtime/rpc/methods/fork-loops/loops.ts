@@ -1,9 +1,10 @@
 import { LOOPS_CHANNELS } from '../../../../../shared/fork-loops/api'
+import type { LoopEditPatch } from '../../../../../shared/fork-loops/loop-types'
 import { isTuiAgent } from '../../../../../shared/tui-agent-config'
 import { loopCallerOf } from '../../../../fork-loops/loop-caller'
 import { LoopStoreError } from '../../../../fork-loops/loop-database'
 import { assertRpcLaunchPermissionMode } from '../../agent-launch-permission-admission'
-import { defineMethod, InvalidArgumentError } from '../../core'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
 import {
   LoopBindTabParamsSchema,
   LoopCreateParamsSchema,
@@ -18,6 +19,16 @@ import {
   LoopTargetParamsSchema
 } from './loops-schemas'
 import { requireLoopService } from './service-binding'
+
+/** Holds every agent that could take over the loop to the rule for the one that starts it. */
+function assertPoolPermissionModes(
+  context: RpcContext,
+  { agents }: Pick<LoopEditPatch, 'agents'>
+): void {
+  for (const { permissionMode } of agents?.pool ?? []) {
+    assertRpcLaunchPermissionMode(context, permissionMode)
+  }
+}
 
 /**
  * RPC surface of the loop service. Handlers rethrow the service's `LoopStoreError` untouched so
@@ -34,6 +45,7 @@ export const LOOPS_METHODS = [
         throw new InvalidArgumentError('Unsupported loop agent')
       }
       assertRpcLaunchPermissionMode(context, params.launchOverrides?.optionValues?.permissionMode)
+      assertPoolPermissionModes(context, params.config)
       return requireLoopService(context.runtime).create({ ...params, agent })
     }
   }),
@@ -91,13 +103,15 @@ export const LOOPS_METHODS = [
     name: LOOPS_CHANNELS.edit,
     permission: 'workspace',
     params: LoopEditParamsSchema,
-    handler: ({ loopId, patch, expectedRevision }, context) =>
-      requireLoopService(context.runtime).edit(
+    handler: ({ loopId, patch, expectedRevision }, context) => {
+      assertPoolPermissionModes(context, patch)
+      return requireLoopService(context.runtime).edit(
         loopId,
         patch,
         expectedRevision === undefined ? {} : { expectedRevision },
         loopCallerOf(context)
       )
+    }
   }),
   defineMethod({
     name: LOOPS_CHANNELS.queue,

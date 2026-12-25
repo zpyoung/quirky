@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type { LoopCallGrant, LoopCallUsage } from './loop-call-meter'
 import {
+  DEFAULT_EVALUATOR_MODEL,
   EVALUATOR_TIMEOUT_MS,
   evaluatorArgs,
   type LoopEvaluatorBinary,
@@ -9,7 +10,7 @@ import {
 } from './loop-evaluator'
 
 /** What ran, named as it was asked for: the alias can start serving another model unannounced. */
-export const RUBRIC_ASSESSOR_MODEL = 'haiku'
+export const RUBRIC_ASSESSOR_MODEL = DEFAULT_EVALUATOR_MODEL
 export const RUBRIC_CALL_ABORTED = 'assessor-aborted'
 
 type RubricCallFailure = 'assessor-failed' | 'assessor-unparseable' | typeof RUBRIC_CALL_ABORTED
@@ -40,6 +41,7 @@ export async function askRubricAssessor(args: {
   readAnswers(reply: string, nonce: string): Record<string, unknown> | null
   grant: LoopCallGrant
   signal: AbortSignal
+  model?: string
 }): Promise<RubricCallResult> {
   const { cli, binary, grant, signal } = args
   if (signal.aborted) {
@@ -54,7 +56,8 @@ export async function askRubricAssessor(args: {
       args: evaluatorArgs(binary, {
         outputFormat: 'json',
         maxCostUsd: grant.maxCostUsd,
-        leavesNoSession: true
+        leavesNoSession: true,
+        model: args.model ?? RUBRIC_ASSESSOR_MODEL
       }),
       input: args.buildPrompt(nonce),
       timeoutMs: EVALUATOR_TIMEOUT_MS,

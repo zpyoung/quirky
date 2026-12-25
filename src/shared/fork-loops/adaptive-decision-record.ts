@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { ObjectiveRevisionSchema } from './adaptive-objective'
 import { ObjectiveExplanationSchema, type LoopObservation } from './adaptive-observation'
+import { LoopAgentGateSchema } from './loop-agent-gate'
 import { LoopBudgetGateSchema } from './loop-budget-gate'
 import type { DecideNextInput } from './loop-decision-rules'
 import {
@@ -42,6 +43,7 @@ export const LoopDecisionBasisSchema = z
     reviewedHitsThrough: z.number(),
     observationsThrough: z.number().int().nonnegative(),
     budget: LoopBudgetGateSchema.optional(),
+    agents: LoopAgentGateSchema.optional(),
     iterationsThrough: AttemptSchema.nullable(),
     latest: AttemptSchema.extend({
       settlement: z.enum(['settled', 'crashed', 'unverifiable', 'aborted', 'unconfirmed']),
@@ -69,8 +71,8 @@ type AdaptiveDecisionInput = DecideNextInput & Required<Pick<DecideNextInput, 'a
 export function decisionBasis(input: AdaptiveDecisionInput): LoopDecisionBasis {
   const { adaptive, history, latest, queue } = input
   const last = history.at(-1)
-  // older builds parse this strictly, and no decision here reads either setting
-  const { checkpoints: _checkpoints, budget: _budget, ...loop } = input.loop
+  // older builds parse this strictly, and no decision here reads any of these settings
+  const { checkpoints: _checkpoints, budget: _budget, agents: _agents, ...loop } = input.loop
   return {
     loop,
     state: input.state,
@@ -92,6 +94,7 @@ export function decisionBasis(input: AdaptiveDecisionInput): LoopDecisionBasis {
     reviewedHitsThrough: adaptive.reviewedHitsThrough,
     observationsThrough: adaptive.observations.at(-1)?.seq ?? 0,
     ...(input.budget ? { budget: input.budget } : {}),
+    ...(adaptive.agents ? { agents: adaptive.agents } : {}),
     iterationsThrough: last ? { n: last.n, attempt: last.attempt } : null,
     latest: latest && {
       n: latest.n,
@@ -134,7 +137,8 @@ export function decisionInputFromBasis(
       observations: observations.filter(({ seq }) => seq <= basis.observationsThrough),
       currentInput: basis.currentInput,
       attemptsSince: basis.attemptsSince,
-      reviewedHitsThrough: basis.reviewedHitsThrough
+      reviewedHitsThrough: basis.reviewedHitsThrough,
+      ...(basis.agents ? { agents: basis.agents } : {})
     }
   }
 }

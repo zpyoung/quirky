@@ -27,6 +27,8 @@ export type AllocationInput = {
   refusal: LoopBudgetRefusal | null
   /** Attempts of the current scope, oldest first. */
   attempts: readonly AllocationAttempt[]
+  /** How many of the latest attempts followed the last step a loop took against a stall. */
+  attemptsInWindow?: number | null
   noProgress: boolean
 }
 
@@ -58,6 +60,7 @@ function repeatsLowValueWork(evidence: readonly AllocationAttempt[]): boolean {
 export function allocateAttempt({
   refusal,
   attempts,
+  attemptsInWindow = null,
   noProgress
 }: AllocationInput): AllocationDecision {
   const decide = (
@@ -90,7 +93,11 @@ export function allocateAttempt({
   if (!latest || !isEvidence(latest)) {
     return decide('B5', true, 'The last attempt was not measured, so it is not called low value.')
   }
-  if (repeatsLowValueWork(evidence)) {
+  // an attempt from before that step says nothing about whether the step helped
+  const recent = attempts.slice(
+    Math.max(0, attempts.length - (attemptsInWindow ?? attempts.length))
+  )
+  if (repeatsLowValueWork(recent.filter(isEvidence))) {
     const finding = 'The last 3 measured attempts used one approach and gained nothing'
     return noProgress
       ? decide('B6', false, `${finding}.`)

@@ -6,13 +6,16 @@ import {
 } from '../../shared/fork-loops/loop-types'
 import { LoopStoreError, type StoredLoop } from './loop-database'
 
-/** The settings after an edit; a loop made Standard keeps neither its budget nor its policy. */
+/** The settings after an edit; a loop made Standard keeps only what a Standard loop can have. */
 export function editedLoopConfig(
   current: LoopConfig,
   { name: _name, ...patch }: LoopEditPatch
 ): LoopConfig {
   const { adaptive = current.adaptive, checkpoints = current.checkpoints } = patch
-  const { budget = adaptive ? current.budget : undefined } = patch
+  const {
+    budget = adaptive ? current.budget : undefined,
+    agents = adaptive ? current.agents : undefined
+  } = patch
   if (patch.checkpoints && !adaptive) {
     throw new LoopStoreError('loop_invalid_transition', CHECKPOINTS_NEED_OBJECTIVE)
   }
@@ -21,7 +24,8 @@ export function editedLoopConfig(
     ...patch,
     adaptive: adaptive ?? undefined,
     checkpoints: (adaptive && checkpoints) || undefined,
-    budget: budget ?? undefined
+    budget: budget ?? undefined,
+    agents: agents ?? undefined
   })
 }
 
