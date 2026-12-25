@@ -128,7 +128,7 @@ export type VerificationCorrection = {
   /** Corrections the same request may still get. */
   remaining: number
   outcome: VerificationCorrectionOutcome
-  /** Why none was started, or why one that was allowed didn't run. */
+  /** Why none was started, why one that was allowed didn't run, or which limit stopped it. */
   reason: string | null
 }
 
@@ -138,6 +138,7 @@ export type VerificationCorrectionOutcome =
   | 'failed'
   /** It ran, and the checks it was for have no pass on the final files. */
   | 'unconfirmed'
+  /** By the person, or for the limit in `reason`. */
   | 'stopped'
   | 'not-started'
   /** Quirky allowed it and never heard whether it ran. It isn't sent again. */

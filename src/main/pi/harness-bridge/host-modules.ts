@@ -63,7 +63,7 @@ const correction = CHECK_CORRECTION_CONTRACT
 
 const checkCorrection = defineHostModule(correction, {
   requests: {
-    decide: hostRequest(correction.requests.decide, async ({ costMicros }, call) => {
+    decide: hostRequest(correction.requests.decide, async ({ calls }, call) => {
       const { checks, runBoundary, turnId, signal } = call
       if (!checks || !runBoundary || turnId === null) {
         const [remaining, operationId] = [0, null]
@@ -73,18 +73,15 @@ const checkCorrection = defineHostModule(correction, {
       return checks.decideCorrection({
         source: 'run-end',
         turnId,
-        costMicros,
+        calls,
         signal,
         ...boundary
       })
     })
   },
   events: {
-    started: hostEvent(correction.events.started, ({ operationId }, { checks }) =>
-      checks?.settleCorrection(operationId, 'started')
-    ),
-    withdrawn: hostEvent(correction.events.withdrawn, ({ operationId }, { checks }) =>
-      checks?.settleCorrection(operationId, 'withdrawn')
+    progress: hostEvent(correction.events.progress, ({ operationId, state }, { checks }) =>
+      checks?.settleCorrection(operationId, state)
     )
   }
 })

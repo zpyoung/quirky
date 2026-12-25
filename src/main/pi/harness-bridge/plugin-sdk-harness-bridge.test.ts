@@ -558,11 +558,8 @@ it('describes the same messages as the host’s contract', () => {
   expectTypeOf<SdkCorrections['requests']['decide']['result']>().toEqualTypeOf<
     z.infer<HostCorrections['requests']['decide']['result']>
   >()
-  expectTypeOf<SdkCorrections['events']['started']>().toEqualTypeOf<
-    z.infer<HostCorrections['events']['started']>
-  >()
-  expectTypeOf<SdkCorrections['events']['withdrawn']>().toEqualTypeOf<
-    z.infer<HostCorrections['events']['withdrawn']>
+  expectTypeOf<SdkCorrections['events']['progress']>().toEqualTypeOf<
+    z.infer<HostCorrections['events']['progress']>
   >()
   type Traces = HarnessModuleMessages['trajectory']['requests']
   type HostTraces = (typeof TRAJECTORY_CONTRACT)['requests']

@@ -35,11 +35,12 @@ export function correctionOutcome({
     outcome,
     reason
   })
-  if (claim.state === 'withdrawn') {
-    return said('not-started', interrupted ? 'stopped' : 'message-waiting')
-  }
   if (claim.state === 'claimed') {
     return said('unknown')
+  }
+  if (claim.state === 'overtaken' || claim.state === 'not-continued') {
+    const reason = claim.state === 'overtaken' ? 'message-waiting' : 'not-continued'
+    return said('not-started', interrupted ? 'stopped' : reason)
   }
   const statuses = claim.checks.map(
     (check) => items.find(({ id }) => id === `check:${check}`)?.status
@@ -49,6 +50,9 @@ export function correctionOutcome({
   }
   if (interrupted) {
     return said('stopped')
+  }
+  if (claim.state !== 'started') {
+    return said('stopped', claim.state)
   }
   return said(fails ? 'failed' : 'unconfirmed')
 }

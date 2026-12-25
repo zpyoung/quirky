@@ -5,15 +5,16 @@ import { isRootAgentJournalItem } from '../../../shared/agent-session-journal-pr
 import { agentJournalSubmissionKey } from '../../../shared/agent-session-journal-item-key'
 import type { AgentJournalTurnLifecycle } from '../../../shared/agent-session-journal-types'
 import { readAgentJournalTurn } from '../../../shared/agent-session-turn-record'
-import { tailOf } from '../agent-session-timeline/test-result-derivation'
 import type { TurnObserverJournal } from '../agent-session-wire/structured-agent-session-turn-observer'
 import type { StoredCheck } from './check-plan-records'
 import { FILES_PLACEHOLDER } from './check-policy'
 import type { StandingFailure } from './check-verdicts'
+import { failureExcerpt } from './failure-excerpt'
 
 export type UserRequest = {
   id: string
   askedAt: number
+  startedAt: number
   /** The chat's newest turn, which may be one the agent opened while still on this request. */
   turn: AgentJournalTurnLifecycle
   workedMs: number
@@ -47,6 +48,7 @@ export function latestUserRequest(
   return {
     id: first.userItemId,
     askedAt: first.requestedAt ?? first.startedAt ?? now,
+    startedAt: first.startedAt ?? first.requestedAt ?? now,
     turn,
     workedMs: own.reduce(
       (total, { startedAt = now, completedAt = now }) =>
@@ -59,13 +61,10 @@ export function latestUserRequest(
 const FAILURES_SHOWN = 3
 const FILES_SHOWN = 5
 const COMMAND_CHARS = 500
-/** `path/file.ext:line`, as test runners, compilers and linters print it. */
-const LOCATION = /(?:^|[\s("'])((?:[\w@.-]+\/|\/)*[\w@.-]+\.[A-Za-z]\w{0,7}:\d{1,7}(?::\d{1,5})?)\b/
 
 function quoted(text: string): string {
   return text
     .split('\n')
-    .filter((line) => line.trim() !== '')
     .map((line) => `  > ${line}`)
     .join('\n')
 }
@@ -80,18 +79,18 @@ function expectedOutcome({ check, files }: StandingFailure): string {
 
 function failureText(
   failure: StandingFailure<StoredCheck>,
-  outputOf: (recordId: string) => string | undefined
+  outputOf: (recordId: string) => string | undefined,
+  directory: string | null
 ): string {
   const { check, files, recorded } = failure
-  const output = tailOf(outputOf(recorded.id) ?? '')
-  const location =
-    (output && LOCATION.exec(output)?.[1]) || files.slice(0, FILES_SHOWN).join(', ') || null
+  const excerpt = failureExcerpt(outputOf(recorded.id) ?? '', directory)
+  const location = excerpt?.location ?? files.slice(0, FILES_SHOWN).join(', ')
   const evidence = recorded.result.evidence[0]?.id
   const link = evidence && recorded.urls[evidence]
   return [
     check.title,
-    ...(output
-      ? [`- Failure:\n${quoted(output)}`]
+    ...(excerpt
+      ? [`- Failure:\n${quoted(excerpt.text)}`]
       : ['- Failure: it failed and Quirky has no output of it.']),
     ...(location ? [`- Location: ${location}`] : []),
     `- Expected: ${expectedOutcome(failure)}`,
@@ -102,12 +101,15 @@ function failureText(
 /** What the agent is asked, from the recorded failures alone. */
 export function correctionRequestText(
   failures: readonly StandingFailure<StoredCheck>[],
-  outputOf: (recordId: string) => string | undefined
+  outputOf: (recordId: string) => string | undefined,
+  directory: string | null
 ): string {
   const rest = failures.length - FAILURES_SHOWN
   return [
     'Quirky read the checks this change needs, and these failed. You get one automatic correction for this request.',
-    ...failures.slice(0, FAILURES_SHOWN).map((failure) => failureText(failure, outputOf)),
+    ...failures
+      .slice(0, FAILURES_SHOWN)
+      .map((failure) => failureText(failure, outputOf, directory)),
     ...(rest > 0 ? [`${rest} more failed.`] : []),
     'Fix the cause, then run the failed checks once more on the final files. Don’t change what a check covers. If you can’t fix it, say what still fails.'
   ].join('\n\n')

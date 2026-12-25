@@ -17,6 +17,7 @@ import {
   removeCheckPlanChats,
   review
 } from './check-plan-chat-test-support'
+import type { CorrectionProgress } from './check-plan-records'
 
 afterEach(async () => {
   await closeProviderTimelineRigs()
@@ -40,6 +41,7 @@ async function openCorrectedChat(kind: 'git' | 'folder' = 'folder') {
     new CheckCorrections({
       records: chat.records,
       judge: (sessionId) => chat.service.judge(sessionId),
+      directory: async () => chat.directory,
       journal: () => journal,
       now: () => chat.world.now
     })
@@ -73,7 +75,7 @@ async function openCorrectedChat(kind: 'git' | 'folder' = 'folder') {
   const run = (turnId: string | null, more: Partial<CorrectionRun> = {}): CorrectionRun => ({
     source: turnId === null ? 'late-ci' : 'run-end',
     turnId,
-    costMicros: null,
+    calls: [],
     stop: new AbortController().signal,
     messageTakenAt: null,
     messageWaiting: () => false,
@@ -90,7 +92,7 @@ async function openCorrectedChat(kind: 'git' | 'folder' = 'folder') {
     atRunEnd: (turnId: string, more?: Partial<CorrectionRun>) =>
       corrections.decide(CHAT, run(turnId, more)),
     lateReport: () => corrections.decide(CHAT, run(null)),
-    settle: (operationId: string, state: 'started' | 'withdrawn') =>
+    settle: (operationId: string, state: CorrectionProgress) =>
       corrections.settle(CHAT, operationId, state),
     outcome: async () => corrections.withOutcome(CHAT, await chat.checklist()).correction,
     restart: () => {
@@ -173,6 +175,29 @@ it('gives a late CI report that comes first the allowance, for the turn it opens
   })
 })
 
+it('counts the time and the cost of the whole request, whoever opened its runs', async () => {
+  const { chat, ask, fail, atRunEnd } = await openCorrectedChat()
+  const earlier = { at: chat.world.now, costMicros: 9_000_000 }
+  chat.world.now += 1
+  const first = await ask('message-1')
+  const spent = (costMicros: number) => ({ at: chat.world.now, costMicros })
+  const calls = [earlier, spent(3_000_000)]
+  chat.world.now += 10 * 60_000
+  await first.end()
+  const own = await ask('message-1', { startedBy: 'agent', userItemId: undefined })
+  await fail()
+  calls.push(spent(2_000_000))
+  await expect(atRunEnd(own.turnId, { calls })).resolves.toMatchObject({ reason: 'cost-limit' })
+
+  const allowed = await atRunEnd(own.turnId, { calls: calls.slice(0, 2) })
+  if (allowed.action !== 'correct') {
+    throw new Error(`no correction: ${allowed.reason}`)
+  }
+  expect(allowed.budget.costMicros).toBe(2_000_000)
+  expect(allowed.budget.workMs).toBeLessThanOrEqual(20 * 60_000)
+  expect(allowed.budget.workMs).toBeGreaterThan(19 * 60_000)
+})
+
 describe('starts nothing', () => {
   type Opened = Awaited<ReturnType<typeof openCorrectedChat>>
   const stopped = AbortSignal.abort()
@@ -212,7 +237,12 @@ describe('starts nothing', () => {
       {},
       async ({ chat }) => void (chat.world.now += 30 * 60_000)
     ],
-    ['the request cost its limit', 'cost-limit', { costMicros: 5_000_000 }, undefined]
+    [
+      'the request cost its limit',
+      'cost-limit',
+      { calls: [{ at: Date.parse('2026-12-25'), costMicros: 5_000_000 }] },
+      undefined
+    ]
   ])('when %s, and keeps the allowance', async (_case, reason, run, before) => {
     const opened = await openCorrectedChat()
     const turn = await opened.ask('message-1')
@@ -290,14 +320,16 @@ it('leaves a failure to the message that the agent took after it', async () => {
 })
 
 describe('once the turn has ended, says that the correction', () => {
-  it.each<
-    [string, 'started' | 'withdrawn' | null, 'completed' | 'interrupted', string, string | null]
-  >([
+  it.each<[string, CorrectionProgress | null, 'completed' | 'interrupted', string, string | null]>([
     ['passed', 'started', 'completed', 'RUN', null],
     ['unconfirmed', 'started', 'completed', 'EDIT', null],
     ['stopped', 'started', 'interrupted', 'EDIT', null],
-    ['not-started', 'withdrawn', 'interrupted', '', 'stopped'],
-    ['not-started', 'withdrawn', 'completed', '', 'message-waiting'],
+    ['stopped', 'cost-limit', 'completed', 'EDIT', 'cost-limit'],
+    ['stopped', 'time-limit', 'completed', '', 'time-limit'],
+    ['passed', 'cost-limit', 'completed', 'RUN', null],
+    ['not-started', 'overtaken', 'interrupted', '', 'stopped'],
+    ['not-started', 'overtaken', 'completed', '', 'message-waiting'],
+    ['not-started', 'not-continued', 'completed', '', 'not-continued'],
     ['unknown', null, 'completed', '', null]
   ])('%s when it was %s and the turn %s', async (expected, state, end, work, reason) => {
     const { chat, ask, fail, atRunEnd, settle, outcome } = await openCorrectedChat()
@@ -321,6 +353,19 @@ describe('once the turn has ended, says that the correction', () => {
       outcome: expected,
       reason
     })
+  })
+
+  it('hears of a limit after the start, and of nothing else twice', async () => {
+    const { ask, fail, atRunEnd, settle, outcome } = await openCorrectedChat()
+    const turn = await ask('message-1')
+    await fail()
+    const operationId = (await atRunEnd(turn.turnId)).operationId!
+    expect(settle(operationId, 'started')).toBe(true)
+    expect(settle(operationId, 'not-continued')).toBe(false)
+    expect(settle(operationId, 'time-limit')).toBe(true)
+    expect(settle(operationId, 'started')).toBe(false)
+    await turn.end()
+    await expect(outcome()).resolves.toMatchObject({ outcome: 'stopped', reason: 'time-limit' })
   })
 
   it('failed when another check fails, though its own passed', async () => {

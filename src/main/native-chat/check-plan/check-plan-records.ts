@@ -44,13 +44,25 @@ export type StoredCheckPlan = {
 
 export type StoredCheck = { id: string } & RecordedCheck
 
+/** What became of a correction that was allowed. */
+export type CorrectionProgress =
+  /** The model was sent it. */
+  | 'started'
+  /** A message came first. */
+  | 'overtaken'
+  /** The run ended without it, whatever the cause. */
+  | 'not-continued'
+  /** It started, and then the request reached this limit. */
+  | 'time-limit'
+  | 'cost-limit'
+
 /** One use of a request's allowance, stored before anything is scheduled and never given back. */
 export type StoredCorrection = {
   operationId: string
   requestId: string
   /** What asked for it, such as a run about to end or a late report. */
   source: string
-  state: 'claimed' | 'started' | 'withdrawn'
+  state: 'claimed' | CorrectionProgress
   /** The checks it is for, and each one's failure with the input it failed on. */
   checks: string[]
   failures: string[]
@@ -157,14 +169,12 @@ export class CheckPlanRecords {
     return Number(changes) === 1 ? claimed : null
   }
 
-  /** Says what became of a claim, once; false when it isn't this chat's or was already settled. */
-  settleCorrection(
-    sessionId: string,
-    operationId: string,
-    state: 'started' | 'withdrawn'
-  ): boolean {
+  /** Says what became of a claim. False when it isn't this chat's, or the same or more is known:
+   *  only a correction that started can still reach a limit. */
+  settleCorrection(sessionId: string, operationId: string, state: CorrectionProgress): boolean {
     const claimed = this.corrections(sessionId).find((each) => each.operationId === operationId)
-    if (claimed?.state !== 'claimed') {
+    const reachedLimit = state === 'time-limit' || state === 'cost-limit'
+    if (claimed?.state !== 'claimed' && !(claimed?.state === 'started' && reachedLimit)) {
       return false
     }
     const result = this.db()

@@ -7,7 +7,7 @@
 import type { VerificationChecklist } from '../../../shared/verification-checklist'
 import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
 import type { TurnObserverJournal } from '../agent-session-wire/structured-agent-session-turn-observer'
-import type { CheckPlanRecords, StoredCheck } from './check-plan-records'
+import type { CheckPlanRecords, CorrectionProgress, StoredCheck } from './check-plan-records'
 import { digestOf } from './check-policy'
 import type { JudgedChecks, StandingFailure } from './check-verdicts'
 import { correctionOutcome } from './correction-outcome'
@@ -16,14 +16,16 @@ import { correctionRequestText, latestUserRequest, type UserRequest } from './co
 export type CheckPlanJournal = TurnObserverJournal &
   Pick<AgentSessionJournal, 'queuedMessages' | 'pendingSubmissions'>
 
+type ModelCallCost = { at: number; costMicros: number }
+
 /** What only the agent's own side knows. */
 export type CorrectionRun = {
   /** Names what asks, for the stored claim. */
   source: string
   /** The turn about to end; null for a report that comes while nothing runs. */
   turnId: string | null
-  /** What the request's model calls cost so far; null when nobody said. */
-  costMicros: number | null
+  /** The chat's model calls whose price the agent knows, whichever request each was for. */
+  calls: readonly ModelCallCost[]
   /** Aborted once a person stops the agent, which must not wait for an answer first. */
   stop: AbortSignal
   /** When the agent last took a message of the person, so what failed before it stays with them. */
@@ -51,9 +53,18 @@ type NoCorrectionReason =
   | 'cost-limit'
   | 'unavailable'
 
+/** What a request may still use. A correction past it stops before its next model call. */
+type CorrectionBudget = { workMs: number; costMicros: number }
+
 /** Names no agent and no hook, so whatever carries it out needs nothing else. */
 export type CorrectionDecision =
-  | { action: 'correct'; operationId: string; remaining: number; message: string }
+  | {
+      action: 'correct'
+      operationId: string
+      remaining: number
+      message: string
+      budget: CorrectionBudget
+    }
   | {
       action: 'finish'
       reason: NoCorrectionReason
@@ -81,6 +92,8 @@ const SHOWN_REASONS: ReadonlySet<NoCorrectionReason> = new Set([
 type CheckCorrectionsDeps = {
   records: CheckPlanRecords
   judge: (sessionId: string) => Promise<JudgedChecks<StoredCheck> | null>
+  /** Where the checks ran; null when this host has no directory for the chat. */
+  directory: (sessionId: string) => Promise<string | null>
   /** Null when this host doesn't have the chat open. */
   journal: (sessionId: string) => CheckPlanJournal | null
   limits?: Partial<CorrectionLimits>
@@ -90,6 +103,10 @@ type CheckCorrectionsDeps = {
 /** The same check failing on the same input, whenever and however often it ran. */
 function failureKey({ check, recorded }: StandingFailure): string {
   return digestOf([check.id, recorded.result.input])
+}
+
+function costSince(calls: readonly ModelCallCost[], since: number): number {
+  return calls.reduce((total, { at, costMicros }) => total + (at >= since ? costMicros : 0), 0)
 }
 
 function firstSeen({ recorded }: StandingFailure): number {
@@ -105,7 +122,8 @@ export class CheckCorrections {
 
   /** Allows one correction for the failures that stand now, and stores that it did. */
   async decide(sessionId: string, run: CorrectionRun): Promise<CorrectionDecision> {
-    const judged = await unlessStopped(this.deps.judge(sessionId), run.stop)
+    const read = Promise.all([this.deps.judge(sessionId), this.deps.directory(sessionId)])
+    const [judged, directory] = (await unlessStopped(read, run.stop)) ?? [null, null]
     run.signal?.throwIfAborted()
     // Nothing is awaited from here on: a stop or a message can't come between reading and claiming.
     const { records } = this.deps
@@ -143,13 +161,21 @@ export class CheckCorrections {
     if (keys.every((key) => tried.has(key))) {
       return finish('unchanged')
     }
-    if (request.workedMs >= this.limits.workedMs) {
+    const budget = {
+      workMs: this.limits.workedMs - request.workedMs,
+      costMicros: this.limits.costMicros - costSince(run.calls, request.startedAt)
+    }
+    if (budget.workMs <= 0) {
       return finish('time-limit')
     }
-    if (run.costMicros !== null && run.costMicros >= this.limits.costMicros) {
+    if (budget.costMicros <= 0) {
       return finish('cost-limit')
     }
-    const message = correctionRequestText(failures, (recordId) => outputOf(journal, recordId))
+    const message = correctionRequestText(
+      failures,
+      (recordId) => outputOf(journal, recordId),
+      directory
+    )
     const claim = records.claimCorrection(
       sessionId,
       {
@@ -165,13 +191,14 @@ export class CheckCorrections {
           action: 'correct',
           operationId: claim.operationId,
           remaining: this.allowance(sessionId, request).remaining,
-          message
+          message,
+          budget
         }
       : finish(isSpent() ? 'spent' : 'unavailable')
   }
 
-  /** Whether the claim was one nobody had settled. */
-  settle(sessionId: string, operationId: string, state: 'started' | 'withdrawn'): boolean {
+  /** Whether this says more about the claim than was known. */
+  settle(sessionId: string, operationId: string, state: CorrectionProgress): boolean {
     return this.deps.records.settleCorrection(sessionId, operationId, state)
   }
 

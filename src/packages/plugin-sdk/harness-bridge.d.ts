@@ -107,14 +107,29 @@ export type HarnessModuleMessages = {
   'check-correction': {
     requests: {
       decide: {
-        /** What the request's model calls cost so far, or null when Pi doesn't say. */
-        params: { costMicros: number | null }
+        /** The newest model calls of the chat that have a price, at most 1000. `at` is when each
+         *  ended. Quirky adds up those of the request. */
+        params: { calls: { at: number; costMicros: number }[] }
         result:
-          | { action: 'correct'; operationId: string; remaining: number; message: string }
+          | {
+              action: 'correct'
+              operationId: string
+              remaining: number
+              message: string
+              /** What the request may still use. Past it, stop before the next model call. */
+              budget: { workMs: number; costMicros: number }
+            }
           | { action: 'finish'; reason: string; remaining: number; operationId: string | null }
       }
     }
-    events: { started: { operationId: string }; withdrawn: { operationId: string } }
+    events: {
+      progress: {
+        operationId: string
+        /** `started`: the model was sent it. `overtaken`: a message came first. `not-continued`: the
+         *  run ended without it. The limits: it started, and then the request reached one. */
+        state: 'started' | 'overtaken' | 'not-continued' | 'time-limit' | 'cost-limit'
+      }
+    }
     commands: Record<never, never>
   }
   trajectory: {
@@ -207,6 +222,8 @@ export type PiHookEvents = {
   message_start: { message: object }
   message_update: { message: object }
   message_end: { message: object }
+  /** One model answer and the tools it called, before the next model call. */
+  turn_end: { toolResults: readonly object[] }
   session_tree: object
   session_compact: { compactionEntry: object; reason?: string }
   session_compact_failed: { reason?: string; aborted?: boolean }
@@ -218,6 +235,10 @@ export type PiToolCall = { toolCallId: string; toolName: string; parentToolCallI
 /** The parts of Pi's own context a listener may read. */
 export type PiHookContext = {
   signal?: AbortSignal
+  /** Whether a message waits for the run. */
+  hasPendingMessages?(): boolean
+  /** Ends the run, as a person's stop does. */
+  abort?(): void
   sessionManager: {
     getLeafId(): string | null
     getEntry(id: string): { id: string; parentId: string | null } | undefined

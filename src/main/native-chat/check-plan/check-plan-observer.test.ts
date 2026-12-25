@@ -54,6 +54,7 @@ async function openObservedChat(kind: 'git' | 'folder' = 'folder') {
     corrections = new CheckCorrections({
       records: chat.records,
       judge: (sessionId) => chat.service.judge(sessionId),
+      directory: async () => chat.directory,
       journal: () => journal,
       now: () => 2
     })
@@ -143,7 +144,7 @@ async function openObservedChat(kind: 'git' | 'folder' = 'folder') {
       const { operationId } = await corrections.decide(CHAT, {
         source: 'run-end',
         turnId,
-        costMicros: null,
+        calls: [],
         stop: new AbortController().signal,
         messageTakenAt: null,
         messageWaiting: () => false

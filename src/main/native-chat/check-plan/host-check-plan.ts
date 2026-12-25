@@ -13,7 +13,7 @@ import {
   type CorrectionRun
 } from './check-corrections'
 import { CheckPlanObserver } from './check-plan-observer'
-import { CheckPlanRecords } from './check-plan-records'
+import { CheckPlanRecords, type CorrectionProgress } from './check-plan-records'
 import {
   CheckPlanService,
   type CheckEvidence,
@@ -34,7 +34,7 @@ export type ChatCheckPlan = {
   /** Whether one correction may start now. An answer that allows it has already used it up. */
   decideCorrection(run: CorrectionRun): Promise<CorrectionDecision>
   /** What became of a correction that was allowed. */
-  settleCorrection(operationId: string, state: 'started' | 'withdrawn'): void
+  settleCorrection(operationId: string, state: CorrectionProgress): void
 }
 
 function linkedTest(source: string, path: string): unknown {
@@ -130,6 +130,7 @@ export function createHostCheckPlan(deps: () => HostDeps) {
   const corrections: CheckCorrections = new CheckCorrections({
     records,
     judge: (sessionId) => service.judge(sessionId),
+    directory,
     journal: (sessionId) => observer.journal(sessionId)
   })
   const observer = new CheckPlanObserver({

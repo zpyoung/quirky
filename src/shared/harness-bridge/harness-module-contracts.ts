@@ -80,8 +80,6 @@ export const CHECK_PLAN_CONTRACT = {
   commands: {}
 } as const satisfies HarnessModuleContract
 
-const operation = z.strictObject({ operationId: z.string().min(1).max(128) })
-
 export const CHECK_CORRECTION_CONTRACT = {
   id: 'check-correction',
   name: 'Check correction',
@@ -92,13 +90,18 @@ export const CHECK_CORRECTION_CONTRACT = {
     /** Asked as a run is about to end. A `correct` answer is given once: asked again, the same
      *  request gets `finish` with the operation that used it up. */
     decide: {
-      params: z.object({ costMicros: count.nullable() }),
+      params: z.object({
+        /** The newest model calls of the chat with a price. Quirky picks the request's own. */
+        calls: z.array(z.object({ at: count, costMicros: count })).max(1000)
+      }),
       result: z.discriminatedUnion('action', [
         z.object({
           action: z.literal('correct'),
           operationId: z.string(),
           remaining: count,
-          message: z.string()
+          message: z.string(),
+          /** What the request has left. Past it the module stops the run at its next step. */
+          budget: z.object({ workMs: z.number(), costMicros: z.number() })
         }),
         z.object({
           action: z.literal('finish'),
@@ -110,10 +113,10 @@ export const CHECK_CORRECTION_CONTRACT = {
     }
   },
   events: {
-    /** The model was sent the correction. */
-    started: operation,
-    /** It never will be: a stop or a message came first. */
-    withdrawn: operation
+    progress: z.strictObject({
+      operationId: z.string().min(1).max(128),
+      state: z.enum(['started', 'overtaken', 'not-continued', 'time-limit', 'cost-limit'])
+    })
   },
   commands: {}
 } as const satisfies HarnessModuleContract
