@@ -1,4 +1,3 @@
-import type { LoopWorkCause } from '../fork-loops/loop-nested-work'
 import type { PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
 import type { SessionLaunchParams } from '../../shared/plugins/session-operations'
 import { operationDigest } from './plugin-workflow-store'
@@ -10,6 +9,7 @@ import {
 } from '../../shared/plugins/plugin-workflows'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { PluginWorkerController } from './plugin-worker-controller'
+import type { LoopWorkCause } from '../fork-loops/loop-nested-start'
 
 // Only the host carries this guard. Worker input cannot mint a dependency grant.
 export type RequestDependency = (target: {

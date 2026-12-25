@@ -4,13 +4,13 @@ import {
   noteStarted,
   terminalAddress
 } from '../../../../../fork-loops/loop-direct-starts'
-import type { NestedAddress } from '../../../../../fork-loops/loop-nested-work-store'
 import type { OrchestrationDb } from '../../../../orchestration/db'
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import type { RpcContext } from '../../../core'
 import { resolveStructuredWorkerForDispatch } from '../../orchestration-structured-worker-lifecycle'
 import type { startLocalWorker } from './local-worker-start'
 import type { WorkerStartInput } from './worker-start-schema'
+import type { NestedAddress } from '../../../../../fork-loops/loop-nested-start'
 
 /** Where the worker of a Dispatch runs, also after a failed start; null when it never got a place. */
 function workerAddress(

@@ -1,11 +1,8 @@
-import type { LoopNestedWork, LoopWorkCause } from '../fork-loops/loop-nested-work'
 import type { RequestScope } from './plugin-requests'
+import type { LoopWorkCause, NestedWorkHost } from '../fork-loops/loop-nested-start'
 
 /** Null where Loops doesn't run, so nothing is charged or refused. */
-export type LoopWorkPort = () => Pick<
-  LoopNestedWork,
-  'begin' | 'scopeRequested' | 'scopeGranted' | 'scopeRefused'
-> | null
+export type LoopWorkPort = () => NestedWorkHost | null
 
 /** For whom the running command works. It stays with the host: no plugin is told of a loop. */
 export function loopWorkCauseOf(

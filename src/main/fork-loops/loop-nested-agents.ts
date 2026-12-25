@@ -1,5 +1,5 @@
 import { isSubagentBlock } from '../../shared/native-chat-types'
-import { agentSessionSpend } from '../../shared/agent-session-spend'
+import { agentSessionSpend, MICROS_PER_USD } from '../../shared/agent-session-spend'
 import type { AgentJournalSnapshot } from '../../shared/agent-session-journal-types'
 import { isTuiAgent } from '../../shared/tui-agent-config'
 import { childSessions } from '../plugins/plugin-child-sessions'
@@ -10,8 +10,9 @@ import { pluginSessionRuntime, requireChatHost } from '../plugins/plugin-session
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import type { ProviderSessionCost } from '../usage/provider-session-cost'
 import type { LoopEvidenceTools } from './loop-driver-types'
-import type { NestedAddress, NestedOrigin, NestedSeen } from './loop-nested-work-store'
+import type { NestedSeen } from './loop-nested-work-store'
 import { sessionCostOf, usageProviderFor } from './loop-usage'
+import type { NestedAddress, NestedOrigin } from './loop-nested-start'
 
 const CHAT_SOURCE = 'chat:'
 
@@ -99,7 +100,10 @@ export function createNestedAgents(deps: {
     const { items } = await chats.journalSnapshot(sessionId)
     const spend = agentSessionSpend(items)
     return spend.isKnown
-      ? { costUsd: spend.usd, isPartial: spend.isMissing || omitsSubagents(record.provider, items) }
+      ? {
+          costUsd: spend.micros / MICROS_PER_USD,
+          isPartial: spend.isMissing || omitsSubagents(record.provider, items)
+        }
       : null
   }
 

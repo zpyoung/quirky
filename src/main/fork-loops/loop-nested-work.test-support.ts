@@ -7,14 +7,10 @@ import type { LoopDatabase } from './loop-database'
 import { createHarness } from './loop-driver.test-support'
 import { chatSourceKey, type FoundStart, type NestedAgents } from './loop-nested-agents'
 import { LoopNestedWork, type LoopNestedWorkDeps, type NestedCaller } from './loop-nested-work'
-import {
-  LoopNestedWorkStore,
-  type NestedAddress,
-  type NestedOrigin,
-  type NestedSeen
-} from './loop-nested-work-store'
+import { LoopNestedWorkStore, type NestedSeen } from './loop-nested-work-store'
 import { LoopService } from './loop-service'
 import { LoopStore } from './loop-store'
+import type { NestedAddress, NestedOrigin } from './loop-nested-start'
 
 export const DESKTOP: LoopCaller = { kind: 'desktop', paneKey: null, terminalHandle: null }
 export const LOOP_AGENT: NestedCaller = {

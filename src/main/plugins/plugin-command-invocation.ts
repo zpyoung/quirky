@@ -19,9 +19,9 @@ import type {
 } from '../../shared/plugins/plugin-host-protocol'
 import { PluginHostServiceError } from './plugin-host-method-bindings'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
-import type { LoopWorkCause } from '../fork-loops/loop-nested-work'
 import { isLoopWork } from './plugin-loop-work'
 import type { AgentChat, RequestScope } from './plugin-requests'
+import type { LoopWorkCause } from '../fork-loops/loop-nested-start'
 
 export function assertPluginWorkerCommand(plugin: ValidDiscoveredPlugin, commandId: string): void {
   const command = plugin.manifest.contributes.commands.find((entry) => entry.id === commandId)

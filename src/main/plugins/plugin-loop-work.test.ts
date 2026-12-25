@@ -2,7 +2,6 @@ import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { afterEach, expect, it, vi } from 'vitest'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
-import type { LoopWorkCause } from '../fork-loops/loop-nested-work'
 import { invokePluginCommand } from './plugin-command-invocation'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
@@ -14,6 +13,7 @@ const processMocks = vi.hoisted(() => ({ fork: vi.fn() }))
 vi.mock('node:child_process', () => ({ fork: processMocks.fork }))
 
 import { startPluginWorker, type PluginWorkerHandle } from './plugin-host-process'
+import type { LoopWorkCause } from '../fork-loops/loop-nested-start'
 
 const PROJECT = 'project:a'
 const CAUSE: LoopWorkCause = {

@@ -5,8 +5,6 @@ import {
   type SessionContinueChatResult
 } from '../../shared/plugins/session-continuation'
 import type { SessionLaunchParams } from '../../shared/plugins/session-operations'
-import type { LoopWorkCause, NestedRun } from '../fork-loops/loop-nested-work'
-import type { NestedAddress } from '../fork-loops/loop-nested-work-store'
 import type { LoopWorkPort } from './plugin-loop-work'
 import type { PluginChildTasks } from './plugin-child-task-owner'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
@@ -16,6 +14,7 @@ import type { RequestScope } from './plugin-requests'
 import { projectWorkspaces, requireSessionGrant } from './plugin-session-project-scope'
 import { sessionWorkspace } from './plugin-session-workspaces'
 import type { ContinueRefusal, SessionsPort } from './plugin-sessions'
+import type { LoopWorkCause, NestedAddress, NestedRun } from '../fork-loops/loop-nested-start'
 
 export type StartScope = {
   plugin: ValidDiscoveredPlugin

@@ -43,7 +43,6 @@ import {
   launchedAddress,
   noteStarted
 } from '../../../fork-loops/loop-direct-starts'
-import type { NestedRun } from '../../../fork-loops/loop-nested-work'
 import type { QuirkyRuntimeService } from '../../quirky-runtime'
 import { defineMethod, type RpcContext } from '../core'
 import { assertRpcLaunchPermissionMode } from '../agent-launch-permission-admission'
@@ -102,6 +101,7 @@ import {
   withPlacement,
   type AgentLaunchView
 } from './agent-launch-tab-publication'
+import type { NestedRun } from '../../../fork-loops/loop-nested-start'
 
 /**
  * Advertising `agent.launch.v2` is a client's statement that it understands EITHER outcome — a

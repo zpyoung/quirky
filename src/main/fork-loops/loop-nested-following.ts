@@ -6,13 +6,13 @@ import type { FoundStart, NestedAgents } from './loop-nested-agents'
 import { bindNestedSource, dropNestedRun, reopenNestedRun } from './loop-nested-spending'
 import type {
   LoopNestedWorkStore,
-  NestedAddress,
   NestedSeen,
   NestedSession,
   NestedSessionPatch
 } from './loop-nested-work-store'
 import type { LoopStore } from './loop-store'
 import type { ProviderSessionCost } from '../usage/provider-session-cost'
+import type { NestedAddress } from './loop-nested-start'
 
 export const NOTHING_SPENT: ProviderSessionCost = { costUsd: 0, isPartial: false }
 

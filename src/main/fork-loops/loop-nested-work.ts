@@ -17,14 +17,18 @@ import {
   nestedOperationId,
   recordNestedRun
 } from './loop-nested-spending'
-import type {
-  LoopNestedWorkStore,
-  LoopPayer,
-  NestedAddress,
-  NestedOrigin,
-  NestedSession
-} from './loop-nested-work-store'
+import type { LoopNestedWorkStore, NestedSession } from './loop-nested-work-store'
 import type { LoopStore } from './loop-store'
+import type {
+  LoopPayer,
+  LoopWorkCause,
+  NestedAddress,
+  NestedAdmission,
+  NestedOrigin,
+  NestedRun,
+  NestedStart,
+  NestedWorkHost
+} from './loop-nested-start'
 
 const PERSON_CALLERS: readonly RpcCallerIdentity['kind'][] = ['desktop', 'paired-device']
 
@@ -41,42 +45,6 @@ export function nestedCallerOf(
     chatSessionId: context.orchestrationCaller?.sessionId ?? claimed ?? null
   }
 }
-
-/** For whom a command works. Only the host knows: a plugin never gets this. */
-export type LoopWorkCause = {
-  payer: LoopPayer | null
-  /** Someone at the app or a paired device asked, so a loop that ended can't refuse it. */
-  isPerson: boolean
-  /** Why the loops couldn't be asked. Nothing may start then, because it would go uncounted. */
-  problem: string | null
-}
-
-export type NestedStart = {
-  origin: NestedOrigin
-  agent: string
-  model: string | null
-  cause: LoopWorkCause | undefined
-  /** An agent that is there already and gets more to do. */
-  continues?: NestedAddress
-}
-
-/** One agent start that a loop pays for. Exactly one of these is called. */
-export type NestedRun = {
-  /**
-   * False when the loop was stopped meanwhile. A plugin's agent then has to be stopped by whoever
-   * started it. Its launch is looked up when no address is given.
-   */
-  started(address?: NestedAddress): Promise<boolean>
-  /** Only when this request provably started nothing. */
-  notStarted(): void
-  /** It may run, so its cost stays unknown until someone finds it or answers for it. */
-  lost(): void
-}
-
-export type NestedAdmission =
-  | { status: 'free' }
-  | { status: 'refused'; reason: string }
-  | { status: 'paid'; run: NestedRun }
 
 export type LoopNestedWorkDeps = {
   /** Loops left running by an earlier process are paused before anyone is told that they pay. */
@@ -100,7 +68,7 @@ function isOver({ state }: Pick<StoredLoop, 'state'>): boolean {
  * Charges a loop for the agents that its own agents start through Quirky, and refuses more of them
  * once the loop ended, is paused or has nothing left.
  */
-export class LoopNestedWork {
+export class LoopNestedWork implements NestedWorkHost {
   private readonly stopping = new Set<string>()
   private readonly filed = new Set<string>()
   private wasRead = false

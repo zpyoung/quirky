@@ -4,8 +4,8 @@ import { OrchestrationError } from '../runtime/orchestration/orchestration-error
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import type { RpcContext } from '../runtime/rpc/core'
 import { findLoopNestedWork } from '../runtime/rpc/methods/fork-loops/service-binding'
-import { nestedCallerOf, type NestedRun } from './loop-nested-work'
-import type { NestedAddress } from './loop-nested-work-store'
+import { nestedCallerOf } from './loop-nested-work'
+import type { NestedAddress, NestedRun } from './loop-nested-start'
 
 type DirectStart = {
   /** Repeating a request with the same ID never charges a second agent. */

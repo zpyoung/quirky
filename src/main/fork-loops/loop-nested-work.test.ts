@@ -28,7 +28,6 @@ import { LoopDatabase } from './loop-database'
 import { closeHarnessDatabases, FAIL, PASS } from './loop-driver.test-support'
 import { recordOf } from './loop-history.test-support'
 import type { FoundStart } from './loop-nested-agents'
-import type { LoopWorkCause } from './loop-nested-work'
 import {
   chatAt,
   createNestedHarness,
@@ -36,7 +35,7 @@ import {
   LOOP_AGENT,
   type ScriptedAgents
 } from './loop-nested-work.test-support'
-import type { NestedOrigin } from './loop-nested-work-store'
+import type { LoopWorkCause, NestedOrigin } from './loop-nested-start'
 
 const LIMITED = adaptiveLoop({ caps: { maxCostUsd: 10 } })
 const PROJECT = 'project:a'

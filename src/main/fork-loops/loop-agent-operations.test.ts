@@ -36,7 +36,7 @@ async function reviewed() {
         changed: () => undefined
       })
     },
-    races: { panesOf: () => [WORKER] },
+    races: { panesOf: () => [{ ...WORKER, raceId: 'race-1' }] },
     runtime: createHarness({}).runtime
   })
   return { ...h, operations, refresh }

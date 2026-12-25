@@ -4,8 +4,8 @@ import { toMicros } from '../../shared/fork-loops/loop-budget-terms'
 import type { ProviderSessionCost } from '../usage/provider-session-cost'
 import { LOOP_ALLOWANCE_ID, recordPastSpending } from './loop-budget-state'
 import type { LoopBudgetTransaction } from './loop-budget-store'
-import type { LoopPayer, NestedOrigin } from './loop-nested-work-store'
 import { raceOperationPrefix } from './loop-race-requests'
+import type { LoopPayer, NestedOrigin } from './loop-nested-start'
 
 const NESTED_OPERATION = /:nested:[0-9a-f]{32}$/
 

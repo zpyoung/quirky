@@ -1,38 +1,11 @@
 import { z } from 'zod'
 import { writeLoopRecords, type LoopRecordsDatabase } from './loop-database-write'
-
-/** Whom work is charged to: the loop, and its attempt or its race. */
-export type LoopPayer = {
-  loopId: string
-  n: number | null
-  attempt: number | null
-  raceId: string | null
-}
-
-const OriginSchema = z.discriminatedUnion('kind', [
-  z.object({
-    kind: z.literal('plugin'),
-    pluginKey: z.string(),
-    projectKey: z.string(),
-    operationId: z.string(),
-    leaseId: z.string().nullable()
-  }),
-  z.object({ kind: z.literal('direct'), launchId: z.string() })
-])
-/** What asked for the agent. Asked twice, it names the same work. */
-export type NestedOrigin = z.infer<typeof OriginSchema>
-
-const AddressSchema = z.object({
-  surface: z.enum(['chat', 'terminal']),
-  sessionId: z.string(),
-  handle: z.string(),
-  paneKey: z.string().nullable(),
-  workspaceId: z.string(),
-  startedAt: z.string(),
-  /** What it had cost before its loop paid for it. Absent for an agent that started from nothing. */
-  before: z.object({ costUsd: z.number().nullable(), isPartial: z.boolean() }).optional()
-})
-export type NestedAddress = z.infer<typeof AddressSchema>
+import {
+  NestedAddressSchema,
+  NestedOriginSchema,
+  type LoopPayer,
+  type NestedOrigin
+} from './loop-nested-start'
 
 const SeenSchema = z.enum(['starting', 'working', 'waiting', 'idle', 'exited', 'unknown'])
 export type NestedSeen = z.infer<typeof SeenSchema>
@@ -59,8 +32,8 @@ function payerOfRow(row: z.infer<typeof PayerRowSchema>): LoopPayer {
 
 const SessionRowSchema = PayerRowSchema.extend({
   op_id: z.string(),
-  origin_json: json(OriginSchema),
-  address_json: json(AddressSchema).nullable(),
+  origin_json: json(NestedOriginSchema),
+  address_json: json(NestedAddressSchema).nullable(),
   agent: z.string(),
   model: z.string().nullable(),
   last_seen: SeenSchema,
@@ -185,7 +158,7 @@ export class LoopNestedWorkStore {
   sessionAskedBy(loopId: string, origin: NestedOrigin): NestedSession | null {
     const [found = null] = this.sessions('loop_id = ? AND origin_json = ?', [
       loopId,
-      JSON.stringify(OriginSchema.parse(origin))
+      JSON.stringify(NestedOriginSchema.parse(origin))
     ])
     return found
   }
@@ -214,7 +187,7 @@ export class LoopNestedWorkStore {
           session.n,
           session.attempt,
           session.raceId,
-          JSON.stringify(OriginSchema.parse(session.origin)),
+          JSON.stringify(NestedOriginSchema.parse(session.origin)),
           session.address && JSON.stringify(session.address),
           session.agent,
           session.model,
