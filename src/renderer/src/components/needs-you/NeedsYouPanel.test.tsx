@@ -574,7 +574,6 @@ describe('NeedsYouPanel', () => {
         needsYouItemView(
           inboxItem({
             kind: 'approval',
-            source: { kind: 'ask', id: 'ask_1' },
             context: change,
             review: { pluginKey: 'quirky.pipelines', projectKey: 'project:shop', recordId: 'fix' }
           })

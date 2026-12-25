@@ -2,7 +2,7 @@
   "version": 1,
   "id": "quirky-core-plugins",
   "revision": 7,
-  "sourceRevision": "960b567b7536ed302d60f756a1bd2bfb97f4cd44",
+  "sourceRevision": "dc56d5564262a17f3934674f2ed6310d43715dcc",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -191,7 +191,7 @@
     {
       "id": "workstreams.approval-settlement",
       "domain": "workstreams",
-      "revision": 4,
+      "revision": 5,
       "behavior": "Record one answer each time a Workstream decision is open",
       "aliases": ["approval-settlement", "decision-settlement"],
       "authority": {
@@ -207,6 +207,11 @@
             "digest": "121869e136ead0a39d3f9fd6df3c7b584f3b173d74979d9df45c2e3df42399c7"
           },
           {
+            "path": "plugins/workstreams/src/domain/workstream-decision-dispatch.ts",
+            "declares": ["carryOpenQuestions"],
+            "digest": "38e5fbfef990c8813172be093b1a9bed260711c18bdba3f6015e4eed86c26368"
+          },
+          {
             "path": "plugins/workstreams/src/domain/workstream-decision-event.ts",
             "declares": ["appendSettledEvent"],
             "digest": "2f28a0a7fe1a035872972d3a0f780bfb4f43d9beeda7a8e720ecf13e7be4445f"
@@ -220,7 +225,7 @@
         "provider": {
           "plugin": "quirky.workstreams",
           "version": 1,
-          "operations": ["scope.requestDecision", "scope.changes"]
+          "operations": ["scope.requestDecision", "scope.changes", "scope.decisionStatus"]
         }
       },
       "readers": [
@@ -237,7 +242,8 @@
             "plugins/pipelines/src/worker-scope-events.ts",
             "plugins/pipelines/src/engine/stage-decision-filing.ts",
             "plugins/pipelines/src/engine/stage-answer-proof.ts",
-            "plugins/pipelines/src/contracts/workstreams-scope-v1.ts"
+            "plugins/pipelines/src/contracts/workstreams-scope-v1.ts",
+            "plugins/pipelines/src/engine/stage-wait-status.ts"
           ]
         },
         {
@@ -248,14 +254,17 @@
             "plugins/workstreams/src/providers/consultation-provider.ts",
             "plugins/workstreams/src/worker-panel.ts",
             "plugins/workstreams/src/worker-tools.ts",
-            "plugins/workstreams/src/domain/workstream-decision-delivery.ts"
+            "plugins/workstreams/src/domain/workstream-decision-delivery.ts",
+            "plugins/workstreams/src/domain/workstream-liaison-fallback.ts"
           ]
         }
       ],
       "constraints": [
         "A settled decision takes another answer only after its owner reopens it, which removes its unread settlement from the feed. An owner approval sent for an earlier opening is refused.",
         "A liaison needs a standing rule and cannot answer a question kept for the owner.",
-        "A domain owner answers only a consultation that names its domain, and never one that has gone to the owner."
+        "A domain owner answers only a consultation that names its domain, and never one that has gone to the owner.",
+        "An answer already accepted from Needs you is applied before a later one from the panel or a tool.",
+        "A question the liaison leaves for 10 minutes, or can no longer answer, moves to the owner. A consultation does not."
       ],
       "reviewRule": {
         "id": "rule:approval-settlement",
