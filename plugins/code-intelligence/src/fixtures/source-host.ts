@@ -19,6 +19,8 @@ type Pinned = {
   entries: SourceManifestEntry[]
   files: ReadonlyMap<string, string>
   overlays: ReadonlyMap<string, string>
+  /** Files that were asked for by digest and are gone. */
+  gone: ReadonlySet<string>
 }
 export type SourceHostOptions = {
   kind?: SourceIdentity['kind']
@@ -155,12 +157,20 @@ export function sourceHost(files: Record<string, string>, options: SourceHostOpt
       }
       const handle = `handle-${++state.opened}`
       const contents = new Map([...overlays].map(([path, { content }]) => [path, content]))
+      const gone = new Set(
+        request.select?.kind === 'files'
+          ? request.select.files
+              .filter((one) => one.contentDigest !== undefined && !all.includes(one.relativePath))
+              .map((one) => one.relativePath)
+          : []
+      )
       pinned.set(handle, {
         operationId: request.operationId,
         source,
         entries,
         files,
-        overlays: contents
+        overlays: contents,
+        gone
       })
       return {
         status: 'open',
@@ -168,10 +178,14 @@ export function sourceHost(files: Record<string, string>, options: SourceHostOpt
         expiresAt: Date.now() + 900_000,
         source,
         coverage: {
-          state: captured.length === all.length ? 'complete' : 'incomplete',
+          state: captured.length === all.length && gone.size === 0 ? 'complete' : 'incomplete',
           files: entries.length,
           bytes: entries.reduce((total, { bytes }) => total + bytes, 0),
-          omitted: { ...OMITTED, unreadable: all.length - captured.length }
+          omitted: {
+            ...OMITTED,
+            unreadable: all.length - captured.length,
+            unavailable: gone.size
+          }
         },
         openMs: 0
       }
@@ -207,6 +221,9 @@ export function sourceHost(files: Record<string, string>, options: SourceHostOpt
       const snapshot = pinned.get(handle)
       if (!snapshot) {
         return { status: 'cancelled' }
+      }
+      if (snapshot.gone.has(relativePath)) {
+        return { status: 'stale' }
       }
       const entry = snapshot.entries.find((one) => one.relativePath === relativePath)
       if (!entry) {

@@ -15,7 +15,8 @@ export function createSourceView(root, { t, ask, say, back }) {
   let shown = null
 
   const button = (text, click) => element('button', { type: 'button', click }, text)
-  const explain = (reason) => t(STATES[reason] ?? STATES.offline)
+  /** A reason such as `lines` only says more than its state when it has words of its own. */
+  const explain = (answer) => t(STATES[answer?.reason] ?? STATES[answer?.state] ?? STATES.offline)
 
   function close() {
     reads += 1
@@ -30,7 +31,7 @@ export function createSourceView(root, { t, ask, say, back }) {
     if (turn !== reads) {
       return
     }
-    say(answer?.opened ? '' : explain(answer?.reason ?? answer?.state), !answer?.opened)
+    say(answer?.opened ? '' : explain(answer), !answer?.opened)
   }
 
   function lineOf(text, at, [from, , to]) {
@@ -50,13 +51,7 @@ export function createSourceView(root, { t, ask, say, back }) {
       element('h2', {}, `${path}:${range[0]}`),
       ...(state === 'available' && !answer.reason
         ? []
-        : [
-            element(
-              'p',
-              { class: 'state' },
-              explain(answer.reason in STATES ? answer.reason : state)
-            )
-          ]),
+        : [element('p', { class: 'state' }, explain(answer))]),
       ...(excerpt
         ? [
             element(

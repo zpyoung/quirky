@@ -82,6 +82,10 @@ async function excerptOf(
       endLine: Math.min(endLine + CONTEXT_LINES, firstLine + MAX_LINES - 1)
     })
     if (read.status !== 'ok') {
+      // A read answers `stale` for a file that changed and for one that is gone.
+      if (read.status === 'stale' && opened.coverage.omitted.unavailable > 0) {
+        return { state: 'missing' }
+      }
       const reason = read.status === 'unavailable' ? read.reason : read.status
       const changed = reason === 'stale' || reason === 'range_unavailable'
       return { state: changed ? 'changed' : reason === 'not_in_snapshot' ? 'missing' : 'offline' }

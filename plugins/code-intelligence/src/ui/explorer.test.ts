@@ -358,6 +358,13 @@ it('shows cited lines and opens them through the host', async () => {
       { path: 'src/main/ipc/plugins.ts', diff: { side: 'modified' } }
     ])
   )
+  // The host says that the lines changed, which is no reason to try again.
+  citations.check = { state: 'changed', reason: 'lines' }
+  button('Open file').click()
+  await vi.waitFor(() =>
+    expect(find('[role="alert"]').textContent).toContain('This source changed after it was indexed')
+  )
+  citations.check = { state: 'available' }
   press('Escape')
   expect(find('#source').hasAttribute('hidden')).toBe(true)
   expect(focused()).toBe(source)
