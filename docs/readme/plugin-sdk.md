@@ -2584,6 +2584,12 @@ give the new session, so every engine passes the same material the same way.
 - `frozenInputFound(ref, answer, digestOf)` reads the answer of a provider of frozen inputs. It takes the
   text only when the revision and the digest, computed again, are the approved ones. An answer it can't
   read is no grant, and never means that the input was withdrawn.
+- `handoffItemProblem(item, input)` is the rule `createHandoff` applies to each item. Before you repeat a
+  start whose text you saved, ask it again with a new answer of the provider. Null means that the item may
+  be passed on.
+- Give exact copies the IDs `resource-0`, `resource-1` and so on. `frozenInputNumber(itemId)` gives the
+  place of one in the list, counted from one, and `frozenInputProblem(reason, copy)` says why it holds a
+  start back. It returns null for a reason that isn't about a copy.
 - The text of a resource is named as an unverified copy, and `asSavedData(text)` puts `| ` before each of
   its lines, so a copied heading never reads as one of the host's. Text without those marks is unchanged.
   The line that names it also says when `completeness` is `partial` or `unknown`, and when the text has
