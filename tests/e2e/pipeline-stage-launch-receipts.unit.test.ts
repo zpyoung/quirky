@@ -80,7 +80,7 @@ it('replaces a saved request only after it is proven never to have started', () 
   expect(saved()?.payload).toEqual({ request: {} })
 })
 
-it('never sends the author\u2019s unanswered launch for a reviewer', async () => {
+async function unansweredStart() {
   const { db, runs } = store()
   const library = new DefinitionLibrary(db, { persistFiles: false })
   const scope = createFakeScopePort(new FakeWorkstreamsProvider())
@@ -105,10 +105,24 @@ it('never sends the author\u2019s unanswered launch for a reviewer', async () =>
   if (started.status !== 'started') {
     throw new Error(started.reason)
   }
+  const { runId } = started.run
+  return {
+    runs,
+    scope,
+    engine,
+    startWorker,
+    runId,
+    readRun: () => runs.getRun(PROJECT, runId)!,
+    advance: () => engine.advanceStage(PROJECT, { runId, stageId: 'work' })
+  }
+}
+
+it('never sends the author\u2019s unanswered launch for a reviewer', async () => {
+  const { engine, runId, startWorker } = await unansweredStart()
   const author = startWorker.mock.calls[0]![1]
 
   await engine.launchStageWorker(PROJECT, {
-    runId: started.run.runId,
+    runId,
     stageId: 'work',
     memberKey: author.memberKey,
     role: 'check',
@@ -117,4 +131,31 @@ it('never sends the author\u2019s unanswered launch for a reviewer', async () =>
   })
 
   expect(startWorker.mock.calls[1]![1]).toMatchObject({ operationId: 'review-1', role: 'check' })
+})
+
+it('reopens a check an exit left behind, so its unanswered launch can be sent again', async () => {
+  const { runs, readRun, advance } = await unansweredStart()
+  const orphan = readRun()
+  orphan.stages.work!.status = 'checking-gate'
+  orphan.revision += 1
+  runs.commitRun(orphan)
+
+  await expect(advance()).rejects.toThrow('stage_worker_unconfirmed')
+  expect(readRun().stages.work?.status).toBe('open')
+})
+
+it('starts no check for a stage whose next launch was saved while its scope was read', async () => {
+  const { runs, scope, startWorker, readRun, advance } = await unansweredStart()
+  const { operationId } = startWorker.mock.calls[0]![1]
+  const { payload } = runs.readEffect(PROJECT, operationId, STAGE_LAUNCH)!
+  runs.settleEffect(PROJECT, { operationId, kind: STAGE_LAUNCH, status: 'failed', result: {} })
+  const before = readRun()
+  const read = scope.get.bind(scope)
+  vi.spyOn(scope, 'get').mockImplementationOnce(async (...args) => {
+    runs.beginEffect(PROJECT, operationId, STAGE_LAUNCH, payload)
+    return read(...args)
+  })
+
+  await expect(advance()).rejects.toThrow('stage_worker_unconfirmed')
+  expect(readRun()).toEqual(before)
 })

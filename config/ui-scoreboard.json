@@ -1295,6 +1295,13 @@
       "runId": 51759143055,
       "specs": ["tests/e2e/pipeline-launch.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "pipeline-launch-unconfirmed",
+      "sourceSha": "1503248d58f470ab6c6d494868eebe56de43faac",
+      "runId": 51771486060,
+      "specs": ["tests/e2e/pipeline-launch.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
