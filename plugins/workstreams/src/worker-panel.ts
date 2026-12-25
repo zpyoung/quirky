@@ -3,15 +3,24 @@ import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { reconcileWorkstreamCompletion } from './domain/workstream-completion'
 import { LIAISON_ROUTING_POLICY } from './domain/workstream-types'
+import {
+  linkResource,
+  readLinkCandidates,
+  readLinkedResources,
+  unlinkResource
+} from './linked-resources'
 import type { WorkstreamServices } from './worker-tools'
 
 const readInputSchema = z.object({
   projectKey: z.string().min(1),
-  view: z.enum(['overview', 'detail', 'doc']).default('overview'),
+  view: z
+    .enum(['overview', 'detail', 'doc', 'resources', 'resource-candidates'])
+    .default('overview'),
   workstreamId: z.string().optional(),
   query: z.string().optional(),
   includeArchived: z.boolean().optional(),
-  docPath: z.string().optional()
+  docPath: z.string().optional(),
+  cursor: z.string().optional()
 })
 
 const actionInputSchema = z.object({
@@ -35,7 +44,9 @@ const actionInputSchema = z.object({
     'close.preview',
     'close.commit',
     'workstream.reopen',
-    'workstream.restart'
+    'workstream.restart',
+    'resource.link',
+    'resource.unlink'
   ]),
   payload: z.record(z.string(), z.unknown()).default({})
 })
@@ -62,6 +73,14 @@ export async function handlePanelRead(
       workstreamId: input.workstreamId,
       relativePath: input.docPath
     })
+  }
+  if (input.view === 'resources' || input.view === 'resource-candidates') {
+    const { cursor, query, projectKey } = input
+    const workstreamId = z.string().min(1).parse(input.workstreamId)
+    const reader = { db: services.db, projectKey }
+    return input.view === 'resources'
+      ? readLinkedResources(context, reader, { workstreamId, cursor })
+      : readLinkCandidates(context, reader, { workstreamId, query })
   }
   if (input.view === 'detail' && input.workstreamId) {
     const ws = services.db.getWorkstream(input.projectKey, input.workstreamId)
@@ -328,6 +347,10 @@ export async function handlePanelAction(
         ...parsed
       })
     }
+    case 'resource.link':
+      return linkResource(context, { db: services.db, projectKey: input.projectKey }, p)
+    case 'resource.unlink':
+      return unlinkResource(context, { db: services.db, projectKey: input.projectKey }, p)
     case 'workstream.reopen':
       return services.lifecycle.reopen({
         projectKey: input.projectKey,

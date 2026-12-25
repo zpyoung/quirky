@@ -63,6 +63,9 @@ export function createRowEditing(panel, list) {
           showCollection: (collectionId) => panel.goTo(state.key, collectionId),
           save: () => void commit(),
           cancel: close,
+          linksOf: panel.linkedWork.partFor,
+          linksOpen: panel.linkedWork.isOpenFor,
+          toggleLinks: panel.linkedWork.toggle,
           ...files.actions
         })
       )
@@ -152,7 +155,7 @@ export function createRowEditing(panel, list) {
       shown[target(shown) === shown.entry ? 'entry' : 'membership'] = result.current
       askAgain(sent, result.current.revision)
     } else if (result.code === 'placements_changed') {
-      shown.placements = result.placements
+      Object.assign(shown, { placements: result.placements, associations: result.associations })
       askAgain(sent, sent.revision)
     } else if (result.code === 'not_found' && isForm(sent.kind)) {
       markGone()

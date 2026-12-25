@@ -231,8 +231,26 @@
         "version": 1,
         "handler": "provide.workflows.status",
         "consumers": ["quirky.issues"]
+      },
+      {
+        "name": "workstreams.list",
+        "version": 1,
+        "handler": "provide.workstreams.list",
+        "consumers": ["quirky.project-resources"]
+      },
+      {
+        "name": "captures.resolve",
+        "version": 1,
+        "handler": "provide.captures.resolve",
+        "consumers": ["quirky.project-resources"]
       }
     ],
-    "requests": [{ "pluginKey": "quirky.pipelines", "name": "definitions.list", "version": 1 }]
+    "requests": [
+      { "pluginKey": "quirky.pipelines", "name": "definitions.list", "version": 1 },
+      { "pluginKey": "quirky.project-resources", "name": "associations.list", "version": 1 },
+      { "pluginKey": "quirky.project-resources", "name": "associations.candidates", "version": 1 },
+      { "pluginKey": "quirky.project-resources", "name": "associations.link", "version": 1 },
+      { "pluginKey": "quirky.project-resources", "name": "associations.unlink", "version": 1 }
+    ]
   }
 }

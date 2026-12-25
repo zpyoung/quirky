@@ -12,11 +12,16 @@ const FIELDS = {
     { key: 'purpose', name: 'Why it matters here', max: 300 },
     { key: 'label', name: 'Name in this collection (optional)', max: 200 },
     { key: 'note', name: 'Note for this collection (optional)', max: 2000, lines: 3 }
+  ],
+  link: [
+    { key: 'purpose', name: 'Why it matters for this work', max: 300 },
+    { key: 'note', name: 'Note for this work (optional)', max: 2000, lines: 3 }
   ]
 }
 const HINTS = {
   note: 'Every collection in this project or folder shows this note. It stays when a workspace is removed.',
-  place: 'Only this collection shows these.'
+  place: 'Only this collection shows these.',
+  link: 'Only this link shows these.'
 }
 
 /** Enter saves a single line. A longer text needs a modifier, because Enter starts a new line. */
@@ -36,11 +41,14 @@ export function editorKeys(save, cancel) {
   }
 }
 
+/** `scope` tells apart two forms that are open in one row. */
+const controlOf = ({ scope = '' }, name) => `${scope}${name}`
+
 function field({ key, name, max, lines }, open, row, { t, save, cancel }) {
   const input = element(lines ? 'textarea' : 'input', {
     ...(lines ? { rows: String(lines) } : { type: 'text' }),
     maxlength: String(max),
-    'data-control': key,
+    'data-control': controlOf(open, key),
     placeholder: open.kind === 'rename' ? row.entry.source.name : null,
     input: () => {
       open.values[key] = input.value
@@ -78,8 +86,10 @@ export function rowForm(open, row, actions) {
     element(
       'div',
       { class: 'actions' },
-      open.gone ? null : button(t('Save'), 'save', save, { class: 'primary' }),
-      button(t(open.gone ? 'Close' : 'Cancel'), 'cancel', cancel, { class: 'quiet' })
+      open.gone ? null : button(t('Save'), controlOf(open, 'save'), save, { class: 'primary' }),
+      button(t(open.gone ? 'Close' : 'Cancel'), controlOf(open, 'cancel'), cancel, {
+        class: 'quiet'
+      })
     )
   )
 }
@@ -87,7 +97,16 @@ export function rowForm(open, row, actions) {
 const namesOf = (placements, language) =>
   new Intl.ListFormat(language).format(placements.map(({ collectionName }) => collectionName))
 
-function removalText(open, { entry, placements }, { t, language }) {
+/** Says which work loses a link, or null when none does. */
+export function linksLost(associations, { t, language }) {
+  return associations.length > 0
+    ? t('Its links to this work are removed: {places}.', {
+        places: new Intl.ListFormat(language).format(associations.map(({ name }) => name))
+      })
+    : null
+}
+
+function removalText(open, { entry, placements, associations }, { t, language }) {
   const sentences = [
     open.changed
       ? t('This changed to “{name}” somewhere else. Remove it anyway?', { name: nameOf(entry) })
@@ -101,10 +120,11 @@ function removalText(open, { entry, placements }, { t, language }) {
       })
     )
   }
+  sentences.push(linksLost(associations, { t, language }))
   if (entry.guidance) {
     sentences.push(t('Its shared note is deleted.'))
   }
-  return sentences.join(' ')
+  return sentences.filter(Boolean).join(' ')
 }
 
 function leavingText(open, { membership, placements }, { t, language, collection }) {

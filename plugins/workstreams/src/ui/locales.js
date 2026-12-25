@@ -1,3 +1,4 @@
+import { LINKED_RESOURCE_LOCALES } from './linked-resource-locales.js'
 import { PROGRESS_LOCALES } from './progress-locales.js'
 
 export const WORKSTREAMS_LOCALES = {
@@ -171,6 +172,7 @@ export function pickLocale(lang) {
     .toLowerCase()
   return {
     ...(WORKSTREAMS_LOCALES[short] || WORKSTREAMS_LOCALES.en),
-    progress: PROGRESS_LOCALES[short] || PROGRESS_LOCALES.en
+    progress: PROGRESS_LOCALES[short] || PROGRESS_LOCALES.en,
+    resources: LINKED_RESOURCE_LOCALES[short] || LINKED_RESOURCE_LOCALES.en
   }
 }

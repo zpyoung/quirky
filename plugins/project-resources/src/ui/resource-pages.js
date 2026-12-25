@@ -9,14 +9,15 @@ function requestPage(projectKey, collectionId, { cursor, only }) {
   })
 }
 
-/** One resource with its place in the shown collection, if any, and every collection it is in. */
-function rowsOf({ items, placements }) {
+/** One resource with its place in the shown collection, if any, and everything that uses it. */
+function rowsOf({ items, placements, associations }) {
   return items.map((item) => {
     const { entry, membership } = item.entry ? item : { entry: item, membership: null }
     return {
       entry,
       membership,
-      placements: placements.filter(({ resourceId }) => resourceId === entry.id)
+      placements: placements.filter(({ resourceId }) => resourceId === entry.id),
+      associations: associations.filter(({ subject }) => subject.id === entry.id)
     }
   })
 }
@@ -34,7 +35,11 @@ export async function readRows(
   if (!page.ok) {
     return page
   }
-  const { collection = null } = page.value
+  const { collection: shown = null, associations } = page.value
+  const collection = shown && {
+    ...shown,
+    associations: associations.filter(({ subject }) => subject.id === shown.id)
+  }
   const rows = new Map()
   const collect = ({ value }) => {
     for (const row of rowsOf(value).filter(keep)) {

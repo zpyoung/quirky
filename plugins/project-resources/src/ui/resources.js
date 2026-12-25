@@ -3,6 +3,7 @@ import { createCaptureReview } from './capture-review.js'
 import { createCollectionNaming } from './collection-naming.js'
 import { createCollectionPicking } from './collection-picking.js'
 import { createFileChoosing } from './file-choosing.js'
+import { createLinkedWork } from './linked-work.js'
 import { panelMessages } from './messages.js'
 import { element } from './panel-element.js'
 import { refusalMessage } from './refusal-messages.js'
@@ -43,6 +44,8 @@ const state = {
   key: null,
   canEdit: false,
   collections: [],
+  /** The Workstreams that something in this project is linked to. */
+  workstreams: [],
   /** The collection being shown, or null for every saved resource. */
   collectionId: null,
   collection: null,
@@ -72,6 +75,7 @@ const panel = {
   change,
   read,
   show,
+  redraw: render,
   goTo,
   want,
   announce,
@@ -83,10 +87,11 @@ const panel = {
 }
 const files = createFileChoosing(panel)
 const saveForm = createSaveForm(() => void saveResource(), files)
+panel.linkedWork = createLinkedWork(panel)
 const rows = createRowEditing(panel, find('#resources'))
 const naming = createCollectionNaming(panel, find('#collection-form'))
 const picking = createCollectionPicking(panel, find('#picker'))
-panel.editors.push(rows, naming, picking)
+panel.editors.push(rows, naming, picking, panel.linkedWork)
 const search = createResourceSearch(panel, main)
 createCaptureReview(panel, main)
 
@@ -103,6 +108,7 @@ function render() {
   for (const id of ['#rename-collection', '#delete-collection', '#pick']) {
     find(id).hidden = !editing || !state.collection
   }
+  showCollectionLinks()
   choice.replaceChildren(
     option('', t('All resources')),
     ...state.collections.map(({ id, name, size }) => option(id, `${name} (${size})`))
@@ -112,6 +118,21 @@ function render() {
   only.hidden = !state.only
   more.hidden = !state.cursor
   rows.render()
+}
+
+function showCollectionLinks() {
+  const { collection } = state
+  const subject = { kind: 'collection', id: collection?.id }
+  const opener = find('#collection-work')
+  opener.hidden = !collection || Boolean(state.only)
+  const count = collection?.associations.length ?? 0
+  opener.textContent = `${t('Linked work')}${count > 0 ? ` (${count})` : ''}`
+  opener.setAttribute('aria-expanded', String(panel.linkedWork.isOpenFor(subject)))
+  const holder = find('#collection-links')
+  const part = opener.hidden ? null : panel.linkedWork.partFor(subject)
+  if (holder.firstChild !== part) {
+    holder.replaceChildren(...(part ? [part] : []))
+  }
 }
 
 function showPlace() {
@@ -203,7 +224,7 @@ async function read({ append = false } = {}) {
   if (refused !== undefined) {
     if (!append) {
       clearRows()
-      state.collections = []
+      Object.assign(state, { collections: [], workstreams: [] })
       render()
     }
     say(refused ? refusalMessage(refused.code) : UNREACHABLE, true)
@@ -214,6 +235,7 @@ async function read({ append = false } = {}) {
   const loaded = [...shown, ...page.value.rows.filter(({ entry }) => !known.has(entry.id))]
   Object.assign(state, {
     collections: listed.value.items,
+    workstreams: listed.value.workstreams,
     collection: page.value.collection,
     rows: rows.keepOpenRow(loaded),
     cursor: page.value.cursor
@@ -234,7 +256,7 @@ async function read({ append = false } = {}) {
 async function show(key, collectionId = null, one = null) {
   if (state.key !== key || state.collectionId !== collectionId || state.only !== one) {
     if (state.key !== key) {
-      state.collections = []
+      Object.assign(state, { collections: [], workstreams: [] })
     }
     Object.assign(state, { key, collectionId, only: one })
     clearRows()
@@ -286,7 +308,13 @@ function announce(problem) {
 }
 
 function showNothing() {
-  Object.assign(state, { key: null, collections: [], collectionId: null, only: null })
+  Object.assign(state, {
+    key: null,
+    collections: [],
+    workstreams: [],
+    collectionId: null,
+    only: null
+  })
   clearRows()
   panel.editors.forEach((editor) => editor.reset())
   render()
@@ -443,6 +471,9 @@ find('#new-collection').addEventListener('click', () => naming.begin('create'))
 find('#rename-collection').addEventListener('click', () => naming.begin('rename'))
 find('#delete-collection').addEventListener('click', () => naming.begin('delete'))
 find('#pick').addEventListener('click', picking.begin)
+find('#collection-work').addEventListener('click', () =>
+  panel.linkedWork.toggle({ kind: 'collection', id: state.collectionId })
+)
 
 function want(place) {
   if (state.projects?.some((project) => project.key === place.key)) {

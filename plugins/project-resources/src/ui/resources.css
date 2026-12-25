@@ -131,6 +131,30 @@ h1 {
 .quirky-panel button.danger {
   color: var(--destructive);
 }
+#collection-links,
+.linked,
+.linked ul {
+  display: grid;
+  gap: 0.5rem;
+}
+#collection-links:not(:empty),
+.linked {
+  margin-top: 0.5rem;
+}
+.linked {
+  padding-inline-start: 0.75rem;
+  border-inline-start: 2px solid var(--border);
+}
+.linked ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.quirky-panel .field select {
+  width: 100%;
+  font-size: 0.875rem;
+  color: var(--foreground);
+}
 #feedback {
   min-height: 1.5em;
   margin: 0.75rem 0;

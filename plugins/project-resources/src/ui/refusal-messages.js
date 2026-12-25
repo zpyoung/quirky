@@ -23,6 +23,11 @@ const MESSAGES = {
   source_changed: 'This changed after you picked it. Pick it again.',
   source_unavailable:
     "The plugin this belongs to didn't answer. Check that it is on and has access to this project.",
+  target_missing: "This isn't there any more, so nothing can link to it.",
+  target_closed: 'This Workstream is closed. Reopen it before you link anything to it.',
+  target_unavailable:
+    "Workstreams didn't answer. Check that it is on and has access to this project.",
+  too_many_links: 'One resource or collection can have 50 links.',
   unsupported_version: 'Update Project Resources to open this data.',
   read_only: 'Paired devices can view resources but not change them.'
 }

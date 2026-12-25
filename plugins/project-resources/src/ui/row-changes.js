@@ -42,8 +42,9 @@ export const ROW_CHANGES = {
   remove: {
     command: 'resources.unlink',
     target: ({ entry }) => entry,
-    input: (_open, { placements }) => ({
-      confirmedMemberships: placements.map(({ membershipId }) => membershipId)
+    input: (_open, { placements, associations }) => ({
+      confirmedMemberships: placements.map(({ membershipId }) => membershipId),
+      confirmedAssociations: associations.map(({ id }) => id)
     }),
     done: 'Removed.'
   },

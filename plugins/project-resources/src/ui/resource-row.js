@@ -71,6 +71,18 @@ function otherCollections({ membership, placements }, { t, showCollection }) {
   )
 }
 
+function linkedPlaces({ associations }, { t, language }) {
+  return associations.length > 0
+    ? element(
+        'p',
+        { class: 'meta', 'data-links': '' },
+        t('Linked to {places}', {
+          places: new Intl.ListFormat(language).format(associations.map(({ name }) => name))
+        })
+      )
+    : null
+}
+
 /** The text of a snippet, or what the user kept of a source. */
 const textOf = ({ source, excerpt }) => source.text ?? excerpt ?? null
 
@@ -98,12 +110,13 @@ function contentOf(row, actions) {
     text ? element('pre', { class: 'snippet' }, text) : null,
     membership?.note ? detail(t('Note for this collection'), membership.note) : null,
     sharedNote(entry, actions),
-    otherCollections(row, actions)
+    otherCollections(row, actions),
+    linkedPlaces(row, actions)
   )
 }
 
 function rowButtons(row, actions) {
-  const { t, canEdit, canReorder, begin, copy, pin, keepToPeople } = actions
+  const { t, canEdit, canReorder, begin, copy, pin, keepToPeople, linksOpen, toggleLinks } = actions
   const { entry, membership } = row
   const name = titleOf(row)
   const quiet = (label, control, click, describe, more = {}) =>
@@ -124,8 +137,16 @@ function rowButtons(row, actions) {
       'Copy Quirky link to {name}'
     )
   ]
+  const subject = { kind: 'resource', id: entry.id }
+  const links = quiet(
+    'Linked work',
+    'linked',
+    () => toggleLinks(subject),
+    'What {name} is linked to',
+    { 'aria-expanded': String(linksOpen(subject)) }
+  )
   if (!canEdit) {
-    return copying
+    return [...copying, links]
   }
   return [
     ...(membership && canReorder ? orderButtons(row, actions, quiet) : []),
@@ -141,6 +162,7 @@ function rowButtons(row, actions) {
     membership
       ? quiet('Edit', 'place', () => begin(row, 'place'), 'Edit {name} in this collection')
       : quiet('Rename', 'rename', () => begin(row, 'rename'), 'Rename {name}'),
+    links,
     quiet('Shared note', 'note', () => begin(row, 'note'), 'Shared note for {name}'),
     membership
       ? quiet('Remove', 'leave', () => begin(row, 'leave'), 'Remove {name} from this collection')
@@ -216,8 +238,14 @@ export function resourceRow(row, open, actions) {
   }
   const line = element('div', { class: 'row' }, contentOf(row, actions))
   item.append(line)
+  const links = actions.linksOf({ kind: 'resource', id: entry.id })
   if (open) {
     item.append(isForm(open.kind) ? rowForm(open, row, actions) : rowQuestion(open, row, actions))
+  }
+  if (links) {
+    item.append(links)
+  }
+  if (open) {
     return item
   }
   if (membership && actions.canReorder) {

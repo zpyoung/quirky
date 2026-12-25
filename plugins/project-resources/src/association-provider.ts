@@ -18,6 +18,9 @@ import { fold, wordsOf } from './search-text'
 import { localNoteSchema, purposeSchema, refuseCredentials } from './user-text'
 
 const MAX_CANDIDATES = 50
+/** A request can answer 64 KB. This many of the longest summaries still fit. */
+const MAX_LISTED = 20
+const MAX_NOTE = 300
 
 /** Its owner checked that it exists, because this plugin can't ask back during a request. */
 const target = z.strictObject({
@@ -25,7 +28,11 @@ const target = z.strictObject({
   id: z.string().min(1).max(256)
 })
 type ConsumerTarget = z.infer<typeof target>
-const listInput = z.strictObject({ target, ...pageInput })
+const listInput = z.strictObject({
+  target,
+  limit: z.int().min(1).max(MAX_LISTED).default(MAX_LISTED),
+  cursor: pageInput.cursor
+})
 const candidatesInput = z.strictObject({
   target,
   query: z.string().trim().max(200).default('')
@@ -68,6 +75,11 @@ const describeCollection = ({ id: collectionId, name, size }: Collection) => ({
   visibility: 'people'
 })
 
+function shortened(note: string | null): string | null {
+  const points = [...(note ?? '')]
+  return points.length > MAX_NOTE ? `${points.slice(0, MAX_NOTE).join('')}…` : note
+}
+
 function summaryOf({ resources, collections }: Stores, association: Association) {
   const {
     version,
@@ -89,7 +101,7 @@ function summaryOf({ resources, collections }: Stores, association: Association)
         ? describeResource(resources.require(subject.id))
         : describeCollection(collections.require(subject.id)),
     purpose,
-    note,
+    note: shortened(note),
     revision,
     createdAt,
     updatedAt

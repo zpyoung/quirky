@@ -16,6 +16,7 @@
       spellcheck="false"
     />
     <select id="search-in" aria-label="Where to search"></select>
+    <select id="search-workstream" aria-label="Workstream to search" hidden></select>
   </div>
   <div id="search-projects" role="group" aria-label="Projects to search" hidden></div>
   <div class="saved">
@@ -25,7 +26,9 @@
       <button type="button" id="rename-collection">Rename collection</button>
       <button type="button" id="delete-collection">Delete collection</button>
       <button type="button" id="pick">Add saved resources</button>
+      <button type="button" id="collection-work" aria-expanded="false">Linked work</button>
     </div>
+    <div id="collection-links"></div>
     <div id="collection-form" hidden></div>
     <div id="picker" role="group" aria-label="Add saved resources" hidden></div>
     <div id="save-form" role="group" aria-label="Save a resource" hidden>

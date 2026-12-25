@@ -13,6 +13,7 @@ import { withinSyncDeadline } from './domain/workstream-sync-deadline'
 import { recoverInterruptedOrchestratorRestarts } from './domain/workstream-orchestrator-restart'
 import { publishWorkstreamUpdates } from './domain/workstream-updates'
 import { WorkstreamsScopeProvider } from './providers/scope-provider'
+import { listWorkstreamSummaries, resolveWorkstreamCapture } from './providers/workstream-directory'
 import { readScopeTestMetadata } from './providers/test-metadata-provider'
 import {
   WorkstreamsWorkStartProvider,
@@ -310,6 +311,16 @@ export default definePlugin({
           .map((ws) => ({ scopeId: ws.id, name: ws.name }))
       }))
     })
+
+    for (const [name, read] of [
+      ['workstreams.list', listWorkstreamSummaries],
+      ['captures.resolve', resolveWorkstreamCapture]
+    ] as const) {
+      registry.command(`provide.${name}`, async (context, raw) => {
+        const req = await verifyConsumerRequest(context, name, 1, raw)
+        return withServices(context, ({ db }) => read(db, req.projectKey, req.input))
+      })
+    }
 
     registry.command('provide.scope.testMetadata', async (context, raw) => {
       const req = await verifyConsumerRequest(context, 'scope.testMetadata', 1, raw)
