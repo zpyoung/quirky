@@ -30,6 +30,10 @@ import type { ObjectiveDatabase } from './objective-database'
 import { listPlanPatches } from './objective-store-plan-patches'
 import { recordPlanReviewAndRejectRoundOneTargetInTransaction } from './objective-store-plan-reviews'
 import { allRows, oneRow, type ObjectiveStoreQueries } from './objective-store-queries'
+import {
+  requirementRepairKey,
+  type ObjectiveStoreRequirementRepairs
+} from './objective-store-requirement-repairs'
 import type { ObjectiveStoreRequirementVerification } from './objective-store-requirement-verification'
 import {
   readApprovedRequirements,
@@ -87,7 +91,8 @@ export class ObjectiveStoreRequirements {
     private readonly database: ObjectiveDatabase,
     private readonly queries: ObjectiveStoreQueries,
     private readonly now: () => number,
-    private readonly verification: ObjectiveStoreRequirementVerification
+    private readonly verification: ObjectiveStoreRequirementVerification,
+    private readonly repairs: ObjectiveStoreRequirementRepairs
   ) {}
 
   unsupportedReason(
@@ -299,10 +304,16 @@ export class ObjectiveStoreRequirements {
   ): Map<string, RequirementCheckBinding> {
     const plan = (planRevisionId !== null && this.queries.getPlan(planRevisionId)) || []
     const mappings = planRevisionId === null ? [] : this.mappings(planRevisionId)
+    const repairs = this.repairs.histories(approved.objectiveId)
     return new Map(
       approved.requirements.map((requirement) => [
         requirement.id,
-        requirementCheckBinding(requirement, plan, mappings)
+        requirementCheckBinding(
+          requirement,
+          plan,
+          mappings,
+          repairs.get(requirementRepairKey(requirement))?.appliedCount
+        )
       ])
     )
   }

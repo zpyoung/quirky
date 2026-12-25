@@ -25,4 +25,17 @@ CREATE TABLE requirement_verification_state (
   watcher_id TEXT PRIMARY KEY,
   payload_json TEXT NOT NULL
 );
+CREATE TABLE requirement_repair (
+  plan_revision_id TEXT NOT NULL,
+  repair_ordinal INTEGER NOT NULL,
+  requirement_id TEXT NOT NULL,
+  requirement_digest TEXT NOT NULL,
+  watcher_id TEXT NOT NULL,
+  authority TEXT NOT NULL CHECK (authority IN ('allowance', 'approval', 'owner')),
+  finding_json TEXT NOT NULL,
+  claimed_at_ms INTEGER NOT NULL,
+  applied_json TEXT,
+  PRIMARY KEY (plan_revision_id, repair_ordinal, requirement_id)
+);
+CREATE INDEX objective_requirement_repair_watcher ON requirement_repair (watcher_id);
 `

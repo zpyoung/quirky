@@ -80,6 +80,8 @@ export type RequirementCheckBinding = {
   testDigest: string
   /** Null when a mapped task does not say which files it writes. */
   taskTerritory: string[] | null
+  /** One more than the corrections applied so far: a review from before a correction proves nothing after it. */
+  attempt: number
 }
 
 export type RequirementCheckContext = Pick<
@@ -90,7 +92,8 @@ export type RequirementCheckContext = Pick<
 export function requirementCheckBinding(
   requirement: Pick<ObjectiveRequirement, 'id' | 'digest' | 'verification'>,
   plan: readonly ObjectivePlanTask[],
-  mappings: readonly RequirementMapping[]
+  mappings: readonly RequirementMapping[],
+  appliedRepairs = 0
 ): RequirementCheckBinding {
   const mapped = mappings.filter(({ requirements }) =>
     requirements.some(({ id }) => id === requirement.id)
@@ -114,7 +117,8 @@ export function requirementCheckBinding(
     ]),
     taskTerritory: tasks.every((task) => task.territory !== undefined)
       ? tasks.flatMap((task) => task.territory ?? [])
-      : null
+      : null,
+    attempt: appliedRepairs + 1
   }
 }
 
@@ -135,7 +139,7 @@ export function requirementCheckContext(
 
 export function requirementCheckExpectation(
   requirementId: string,
-  binding: Pick<RequirementCheckBinding, 'digest' | 'testDigest'>,
+  binding: Pick<RequirementCheckBinding, 'digest' | 'testDigest' | 'attempt'>,
   { member, configDigest, environment }: RequirementCheckContext,
   input: CheckInput
 ): CheckExpectation {
@@ -149,6 +153,6 @@ export function requirementCheckExpectation(
     testDigest: binding.testDigest,
     requirementRevision: binding.digest,
     grant: null,
-    attempt: 1
+    attempt: binding.attempt
   }
 }

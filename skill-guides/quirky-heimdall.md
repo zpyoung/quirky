@@ -44,6 +44,8 @@ QUIRKY heimdall debug <watcherId> [--out <path>] [--json]
   Coverage is not proof that a task met a requirement, and `unsupported` means it was not checked.
   Verified coverage is counted apart: `met`, `partial`, `missing` or `unverified`, as an independent
   review of the integrated workspace found it. A verdict whose files changed reads as `unverified`.
+  A `partial` or `missing` requirement gets one correction by itself; after that, approving the open
+  repair allows one more, and it lists what was already tried.
 - `requirements` reads the approved wording and sources, from the latest revision or an older one,
   with the current verdicts. `--evidence` opens the record behind one of them.
 - `debug` returns the bounded debug report as JSON even without `--json`; `--out` also writes that

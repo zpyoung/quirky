@@ -20,6 +20,7 @@ import {
   parseAndValidatePlannerRepairReport,
   repairedPlan
 } from '../../shared/fork-heimdall-objective/plan-repair-schema'
+import type { RequirementMapping } from '../../shared/fork-heimdall-objective/requirement-contract'
 import { parseAndValidatePlanReviewReport } from '../../shared/fork-heimdall-objective/plan-review-schema'
 import type {
   ObjectivePlanAssumption,
@@ -45,6 +46,7 @@ import {
   readDeclaredRequirementMappings,
   trackedRequirements
 } from './requirement-mapping-report'
+import { assertRequirementRepair } from './requirement-repair-request'
 import { assertRequirementResults } from './requirement-results-report'
 import { resolveObjectiveWorkspaceTarget } from './workspace-target'
 
@@ -223,16 +225,16 @@ export function createObjectiveSubmissionAdapter(args: {
       let evidenceFiles: readonly string[] = []
       if (action.kind === 'dispatch-planner') {
         const mapping = 'requirementMapping' in read ? read.requirementMapping : undefined
-        const checkMapping = (plan: readonly ObjectivePlanTask[]): void => {
+        const checkMapping = (plan: readonly ObjectivePlanTask[]): RequirementMapping[] => {
           if (!tracked) {
-            return
+            return []
           }
           if (mapping === undefined && contract.requirements?.mode === 'enforced') {
             throw new Error(
               `requirements: map every required ID of approved revision ${tracked.revision} to a task.`
             )
           }
-          readDeclaredRequirementMappings({
+          return readDeclaredRequirementMappings({
             objectiveStore: args.objectiveStore,
             watcherId,
             mapping,
@@ -251,7 +253,15 @@ export function createObjectiveSubmissionAdapter(args: {
               currentPlan,
               tracked !== null && declaresRequirementMapping(mapping)
             )
-            checkMapping(repairedPlan(currentPlan, report))
+            const mappings = checkMapping(repairedPlan(currentPlan, report))
+            if (tracked && action.repairRevisionId && action.repairOrdinal) {
+              assertRequirementRepair(
+                args.objectiveStore,
+                { planRevisionId: action.repairRevisionId, repairOrdinal: action.repairOrdinal },
+                report,
+                mappings
+              )
+            }
           } catch (error) {
             return rejected(
               role,

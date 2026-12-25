@@ -20,6 +20,7 @@ import {
   RequirementIdSchema,
   RequirementMappingReportSchema
 } from './requirement-contract'
+import { RequirementRepairDecisionSchema } from './requirement-repair-history'
 import { RevisionAmendmentPatchSchema } from './revision-amendment'
 
 /**
@@ -74,7 +75,8 @@ export const DispatchPlannerActionSchema = z
     /** The approved revision this repair targets; only set alongside `plannerMode: 'repair'`. */
     repairRevisionId: IdSchema.optional(),
     /** Escalation: the next gate check treats an 'on' capability as 'gated' for this action. */
-    approvalRequired: z.literal(true).optional()
+    approvalRequired: z.literal(true).optional(),
+    ...RequirementRepairDecisionSchema.partial().shape
   })
   .strict()
   .superRefine((action, ctx) => {

@@ -41,6 +41,8 @@ import {
   requirementPlanningSections,
   type RequirementPlanningContext
 } from './requirement-planning-prompt'
+import { requirementRepairSections } from './requirement-repair-prompt'
+import type { RequirementRepairContext } from './requirement-repair-request'
 import {
   requirementResultsContract,
   requirementReviewSections,
@@ -117,6 +119,8 @@ export type ObjectiveRolePromptInput = {
   planReviewFindings?: string
   /** The approved scope a planner maps its tasks to, when the objective tracks requirements. */
   requirementPlanning?: RequirementPlanningContext
+  /** Confirmed requirement gaps this repair was allowed to correct. */
+  requirementRepair?: RequirementRepairContext
   /** The approved requirements a reviewer checks on the integrated workspace. */
   requirementReview?: RequirementReviewContext
   /** Selects the plan-critic reviewer contract in place of the normal review-the-files-on-disk mode. */
@@ -399,7 +403,8 @@ function roleContext(input: ObjectiveRolePromptInput): string[] {
       ...failureContextSection(input),
       ...planProgressSection(input),
       ...planReviewFindingsSection(input),
-      ...(input.requirementPlanning ? requirementPlanningSections(input.requirementPlanning) : [])
+      ...(input.requirementPlanning ? requirementPlanningSections(input.requirementPlanning) : []),
+      ...(input.requirementRepair ? requirementRepairSections(input.requirementRepair) : [])
     ]
   }
   if (input.role === 'implementer') {

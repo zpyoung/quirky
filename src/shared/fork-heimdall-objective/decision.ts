@@ -19,6 +19,10 @@ import { decideObjectiveGates } from './decide-gates'
 import { decideObjectiveNodes } from './decide-nodes'
 import { decideObjectivePlan } from './decide-plan'
 import { decideObjectiveRequirements } from './decide-requirements'
+import {
+  confirmedRequirementGaps,
+  describeRequirementRepairDecision
+} from './decide-requirement-repair'
 import { decideRequirementVerification } from './decide-requirement-verification'
 import { decideObjectiveChecks, decideObjectiveReview } from './decide-review'
 import type { ObjectiveLandingProjection, ObjectiveWorld } from './detail-types'
@@ -220,7 +224,7 @@ export function decideObjective(
   }
   const planDecision = decideObjectivePlan(snapshot, ledger, attempts, reports, ownerConfigured)
   if (planDecision) {
-    return planDecision
+    return describeRequirementRepairDecision(snapshot.world, planDecision)
   }
   const revision = activeObjectiveRevision(snapshot.world)
   if (!revision) {
@@ -268,7 +272,11 @@ export function decideObjective(
     revision,
     ownerConfigured
   )
-  if (reviewDecision) {
+  // a blocked review replans without a limit, so confirmed gaps take the bounded path instead
+  const blockedOnGaps =
+    reviewDecision?.action?.kind === 'dispatch-planner' &&
+    confirmedRequirementGaps(snapshot.world).length > 0
+  if (reviewDecision && !blockedOnGaps) {
     return reviewDecision
   }
   const verificationDecision = decideRequirementVerification(
@@ -276,7 +284,8 @@ export function decideObjective(
     ledger,
     attempts,
     reports,
-    revision
+    revision,
+    ownerConfigured
   )
   if (verificationDecision) {
     return verificationDecision

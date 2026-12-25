@@ -38,6 +38,10 @@ import { buildObjectivePlannerDispatchSpec } from './dispatch-planner-spec'
 import { planReviewRoutingScope, preparePlanReviewDispatchSpec } from './plan-review-input'
 import { issueObjectiveReportPath } from './report-ingestion'
 import type { RepairPlanContext } from './repair-plan-context'
+import {
+  prepareRequirementRepair,
+  type RequirementRepairContext
+} from './requirement-repair-request'
 import { prepareRequirementReview } from './requirement-results-report'
 import type { RequirementReviewContext } from './requirement-review-prompt'
 import type { ObjectiveStore } from './objective-store'
@@ -117,6 +121,7 @@ function buildDispatchSpec(args: {
   dispatchedNode?: ObjectivePlanTask
   repairContext?: RepairPlanContext
   requirementReview: RequirementReviewContext | null
+  requirementRepair: RequirementRepairContext | null
 }): DispatchSpec {
   const {
     action,
@@ -144,7 +149,8 @@ function buildDispatchSpec(args: {
       lanesEnabled,
       ...(failureContext === undefined ? {} : { failureContext }),
       ...(planProgress === undefined ? {} : { planProgress }),
-      ...(repairContext === undefined ? {} : { repairContext })
+      ...(repairContext === undefined ? {} : { repairContext }),
+      requirementRepair: args.requirementRepair
     })
   }
   const plan = requirePlan(objectiveStore, action.revisionId)
@@ -376,6 +382,15 @@ export async function executeObjectiveDispatch(args: {
             objectiveStore: args.objectiveStore
           })
         : null
+    const requirementRepair =
+      args.action.kind === 'dispatch-planner'
+        ? prepareRequirementRepair({
+            action: args.action,
+            watcherId: args.binding.enrollment.watcherId,
+            world: args.context.snapshot.world,
+            objectiveStore: args.objectiveStore
+          })
+        : null
     request =
       args.action.kind === 'dispatch-plan-review'
         ? await preparePlanReviewDispatchSpec({
@@ -395,6 +410,7 @@ export async function executeObjectiveDispatch(args: {
             planProgress,
             repairContext,
             requirementReview,
+            requirementRepair,
             dispatchedNode,
             conflictContext: dispatchConflictContext(args.objectiveStore, prepared)
           })

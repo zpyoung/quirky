@@ -41,7 +41,8 @@ const RequirementVerificationRequestSchema = z
           id: z.string(),
           digest: z.string(),
           testDigest: z.string(),
-          taskTerritory: z.array(z.string()).nullable()
+          taskTerritory: z.array(z.string()).nullable(),
+          attempt: z.number().int().min(1)
         })
         .strict()
     )

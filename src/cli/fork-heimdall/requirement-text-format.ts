@@ -8,6 +8,7 @@ import {
   requirementProgress,
   requirementVerificationEntry
 } from '../../shared/fork-heimdall-objective/requirement-delivery-summary'
+import { requirementRepairNeedsDecision } from '../../shared/fork-heimdall-objective/requirement-repair-history'
 import type { RequirementVerificationEntry } from '../../shared/fork-heimdall-objective/requirement-verification'
 
 /** The two are never merged: a planned requirement has a task, a verified one has current proof. */
@@ -84,7 +85,19 @@ function verdictLines(entry: RequirementVerificationEntry | null): string[] {
   }
   const outdated = outdatedVerdict(entry)
   const reason = entry.reason && !outdated ? `: ${entry.reason}` : ''
-  return [`  verdict: ${entry.verdict}${outdated}${reason}`]
+  const { repairs } = entry
+  const tried = [...new Set((repairs?.applied ?? []).flatMap(({ taskKeys }) => taskKeys))]
+  return [
+    `  verdict: ${entry.verdict}${outdated}${reason}`,
+    ...(tried.length > 0 ? [`  corrections applied: ${tried.join(', ')}`] : []),
+    ...(isConfirmedGap(entry) && requirementRepairNeedsDecision(repairs)
+      ? ['  another correction needs approval']
+      : [])
+  ]
+}
+
+function isConfirmedGap({ verdict }: Pick<RequirementVerificationEntry, 'verdict'>): boolean {
+  return verdict === 'partial' || verdict === 'missing'
 }
 
 function verificationHeader(view: RequirementEvidenceView | null | undefined): string {

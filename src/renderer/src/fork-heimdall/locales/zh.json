@@ -156,12 +156,16 @@
           "approveRequirements": "批准需求"
         },
         "explanation": {
-          "approveRequirements": "将这些需求原样设为此目标的已批准范围。"
+          "approveRequirements": "将这些需求原样设为此目标的已批准范围。",
+          "repairRequirements": "此次运行无法自行补齐这些需求缺口。请批准再修正一次、更改需求、自行修正工作区，或停止该目标。"
         },
         "detail": {
           "requirements": "需求",
           "reducedRequirements": "缩减已批准的范围",
-          "uncoveredRequirements": "没有计划任务的需求"
+          "uncoveredRequirements": "没有计划任务的需求",
+          "unmetRequirements": "仍未满足",
+          "attemptedCorrections": "已尝试的修正",
+          "repairFindings": "发现的问题"
         }
       }
     }

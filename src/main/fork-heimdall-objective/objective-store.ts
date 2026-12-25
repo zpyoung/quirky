@@ -79,6 +79,7 @@ import {
   ObjectiveStoreRequirements,
   type IngestedRequirementCoverage
 } from './objective-store-requirements'
+import { ObjectiveStoreRequirementRepairs } from './objective-store-requirement-repairs'
 import { ObjectiveStoreRequirementVerification } from './objective-store-requirement-verification'
 import { reconcileObjectiveLedger } from './objective-store-reconciliation'
 
@@ -127,6 +128,7 @@ export class ObjectiveStore {
   private readonly conflictRecords: ObjectiveStoreConflictRecords
   readonly requirements: ObjectiveStoreRequirements
   readonly requirementVerification: ObjectiveStoreRequirementVerification
+  readonly requirementRepairs: ObjectiveStoreRequirementRepairs
 
   constructor(
     private readonly database: ObjectiveDatabase,
@@ -137,11 +139,13 @@ export class ObjectiveStore {
     this.queries = new ObjectiveStoreQueries(database)
     this.conflictRecords = new ObjectiveStoreConflictRecords(database, this.queries)
     this.requirementVerification = new ObjectiveStoreRequirementVerification(database)
+    this.requirementRepairs = new ObjectiveStoreRequirementRepairs(database)
     this.requirements = new ObjectiveStoreRequirements(
       database,
       this.queries,
       now,
-      this.requirementVerification
+      this.requirementVerification,
+      this.requirementRepairs
     )
   }
 

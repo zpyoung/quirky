@@ -16,6 +16,7 @@ import { assessCheckResult, type CheckInput } from '../../packages/plugin-sdk/ch
 import type { ObjectiveWorkspaceTarget } from './content-identity'
 import { objectiveResultDigest } from './execution-context'
 import type { ObjectiveStore } from './objective-store'
+import { requirementRepairKey } from './objective-store-requirement-repairs'
 import {
   requirementEvidenceId,
   type RequirementVerdictRecord
@@ -53,12 +54,13 @@ function assessRequirement(
   records: readonly RequirementVerdictRecord[],
   binding: RequirementCheckBinding,
   context: RequirementCheckContext,
-  tree: RequirementTree | null
+  tree: RequirementTree | null,
+  repairs: RequirementVerificationEntry['repairs']
 ): RequirementVerificationEntry {
   // the newest on-time review decides which files count, so a narrower old pass cannot outlive it
   const latest = records.find(({ late }) => !late) ?? records[0]
   if (!latest) {
-    return unverifiedRequirementEntry(requirement)
+    return unverifiedRequirementEntry(requirement, repairs)
   }
   const input: CheckInput = tree
     ? { kind: 'folder-manifest', manifest: requirementInputDigest(tree, latest.scope) }
@@ -90,7 +92,8 @@ function assessRequirement(
         : null,
     cause: deciding.cause,
     inputDigest,
-    verifiedAtMs: deciding.observedAtMs
+    verifiedAtMs: deciding.observedAtMs,
+    ...(repairs ? { repairs } : {})
   }
 }
 
@@ -149,13 +152,15 @@ function assessRequirements(
 ): RequirementVerificationEntry[] {
   const bindings = args.objectiveStore.requirements.checkBindings(approved, args.planRevisionId)
   const context = requirementCheckContext(args.enrollment, args.contract)
+  const repairs = args.objectiveStore.requirementRepairs.histories(args.enrollment.watcherId)
   return approved.requirements.map((requirement) =>
     assessRequirement(
       requirement,
       records.filter(({ requirementId }) => requirementId === requirement.id),
       bindings.get(requirement.id)!,
       context,
-      tree
+      tree,
+      repairs.get(requirementRepairKey(requirement))
     )
   )
 }

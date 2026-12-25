@@ -6,6 +6,7 @@ import type {
   RequirementRevision
 } from './requirement-contract'
 import { REQUIREMENTS_MAX, RequirementIdSchema } from './requirement-id'
+import { RequirementRepairHistorySchema } from './requirement-repair-history'
 
 export const REQUIREMENT_VERIFICATION_VERSION = 1
 export const REQUIREMENT_VERDICT_REASON_MAX_LENGTH = 1_024
@@ -130,7 +131,9 @@ export const RequirementVerificationEntrySchema = z
     findingId: DigestSchema.nullable(),
     cause: CauseSchema.nullable(),
     inputDigest: DigestSchema.nullable(),
-    verifiedAtMs: z.number().int().nonnegative().nullable()
+    verifiedAtMs: z.number().int().nonnegative().nullable(),
+    /** Absent until the run asked for a correction of this requirement. */
+    repairs: RequirementRepairHistorySchema.optional()
   })
   .strict()
 export type RequirementVerificationEntry = z.infer<typeof RequirementVerificationEntrySchema>
@@ -147,7 +150,8 @@ export const RequirementVerificationStateSchema = z
 export type RequirementVerificationState = z.infer<typeof RequirementVerificationStateSchema>
 
 export function unverifiedRequirementEntry(
-  requirement: Pick<ObjectiveRequirement, 'id' | 'digest' | 'required'>
+  requirement: Pick<ObjectiveRequirement, 'id' | 'digest' | 'required'>,
+  repairs?: RequirementVerificationEntry['repairs']
 ): RequirementVerificationEntry {
   return {
     id: requirement.id,
@@ -163,7 +167,8 @@ export function unverifiedRequirementEntry(
     findingId: null,
     cause: null,
     inputDigest: null,
-    verifiedAtMs: null
+    verifiedAtMs: null,
+    ...(repairs ? { repairs } : {})
   }
 }
 

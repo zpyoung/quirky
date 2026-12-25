@@ -7,6 +7,8 @@ import type {
   DispatchWorkerRequest,
   SubmissionPreflightResult
 } from '../../shared/fork-heimdall/kind-contract'
+import type { Intervention } from '../../shared/fork-heimdall/owner/intervention'
+import type { Deviation } from '../../shared/fork-heimdall/owner/deviation'
 import type { AttemptEntry, LedgerEntry } from '../../shared/fork-heimdall/ledger-types'
 import { requireLiveSnapshot } from '../../shared/fork-heimdall/snapshot'
 import type { WatcherEnrollment } from '../../shared/fork-heimdall/watcher-types'
@@ -23,6 +25,7 @@ import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { contract, enrollment, TEST_LEASE } from './action-executor-test-fixtures'
 import type { ObjectiveWorkspaceTarget } from './content-identity'
 import { createObjectiveKind } from './kind'
+import { objectiveActionForIntervention } from './owner-adapter-actions'
 import { ObjectiveDatabase } from './objective-database'
 import { git, createLandingRepositoryFixture } from './objective-git-test-fixtures'
 import { ObjectiveStore } from './objective-store'
@@ -43,6 +46,7 @@ export type RequirementTrackingHostOptions = {
   /** Runs between the gate and the executor, where the workspace can still move. */
   beforeExecute?: (action: ObjectiveAction) => Promise<void>
   capabilities?: WatcherEnrollment['capabilities']
+  owner?: WatcherEnrollment['owner']
 }
 
 function reportedFiles(report: unknown): unknown {
@@ -82,6 +86,8 @@ export async function createRequirementTrackingHost(options: RequirementTracking
   const submissions: SubmissionPreflightResult[] = []
   const dispatched: { action: DispatchAction; prompt: string }[] = []
   let clock = 1_000
+  let capabilities = options.capabilities
+  let budget = { wallClockActiveMs: 600_000, turns: 100 }
   let payload: ObjectiveEnrollmentPayload = {
     ...contract,
     workspaceKind: target.kind,
@@ -117,8 +123,9 @@ export async function createRequirementTrackingHost(options: RequirementTracking
     repoId: 'repo',
     worktreeId,
     workspacePath: target.workspacePath,
-    budget: { wallClockActiveMs: 600_000, turns: 100 },
-    capabilities: { ...enrollment.capabilities, ...options.capabilities },
+    budget,
+    capabilities: { ...enrollment.capabilities, ...capabilities },
+    ...(options.owner ? { owner: options.owner } : {}),
     kindPayload: payload
   })
   const stamp = () => {
@@ -180,18 +187,24 @@ export async function createRequirementTrackingHost(options: RequirementTracking
     }
   }
 
-  /** One tick: read, decide, gate, execute. Returns what stopped it, or the action it ran. */
-  async function tick(): Promise<{
+  /** One tick: read, decide, gate, execute. An owner's answer takes the place of the decision. */
+  async function tick(answer?: Intervention): Promise<{
     action: ObjectiveAction | null
     held?: string
+    deviation?: Deviation
     outcome?: { effect: string; reason?: string }
   }> {
     const ledger = { watcherId: WATCHER_ID, entries: [...entries] }
     const snapshot = await host.kind.read(watcher(), { fresh: true })
-    const decision = host.kind.decide(snapshot, ledger)
+    const decision = answer
+      ? { action: objectiveActionForIntervention(answer, requireLiveSnapshot(snapshot), ledger) }
+      : host.kind.decide(snapshot, ledger)
+    if ('deviation' in decision) {
+      return { action: null, held: 'deviation', deviation: decision.deviation }
+    }
     const action = decision.action
     if (!action) {
-      return { action: null, held: 'reason' in decision ? decision.reason : 'deviation' }
+      return { action: null, held: decision.reason }
     }
     const preflight = await host.kind.preflight?.(action, snapshot, ledger, {
       enrollment: watcher()
@@ -270,8 +283,14 @@ export async function createRequirementTrackingHost(options: RequirementTracking
       }
       throw new Error('The objective did not settle')
     },
+    setCapabilities(change: WatcherEnrollment['capabilities']) {
+      capabilities = { ...capabilities, ...change }
+    },
+    setTurnBudget(turns: number) {
+      budget = { ...budget, turns }
+    },
     /** The user's `heimdall approve` for exactly the action that is waiting. */
-    approve(action: ObjectiveAction | null) {
+    approve(action: ObjectiveAction | null, decision: 'approved' | 'rejected' = 'approved') {
       if (!action) {
         throw new Error('Nothing is waiting for approval')
       }
@@ -283,7 +302,7 @@ export async function createRequirementTrackingHost(options: RequirementTracking
           contentIdentity: action.contentIdentity,
           evidenceKey: action.evidenceKey
         },
-        decision: 'approved',
+        decision,
         foldCount: 1
       })
     },

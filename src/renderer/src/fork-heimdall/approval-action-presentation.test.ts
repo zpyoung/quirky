@@ -63,6 +63,44 @@ describe('approval action presentation', () => {
     ])
   })
 
+  it('shows what was tried before another requirement correction is allowed', () => {
+    const scope = {
+      actionKind: 'dispatch-planner',
+      contentIdentity: 'content-1',
+      evidenceKey: 'plan-repair:revision-1:2'
+    }
+    const repair: KernelAction = {
+      kind: 'dispatch-planner',
+      capability: 'plan',
+      visibility: 'local',
+      contentIdentity: scope.contentIdentity,
+      evidenceKey: scope.evidenceKey,
+      revisionNumber: 1,
+      reason: 'replan-after-block',
+      plannerMode: 'repair',
+      repairOrdinal: 2,
+      repairRevisionId: 'revision-1',
+      approvalRequired: true
+    }
+    const presentation = approvalActionPresentation(scope, {
+      ...repair,
+      unmetRequirementIds: ['R2', 'R3'],
+      attemptedTaskKeys: ['reuse-request-id'],
+      summary: 'R2 is missing: a lost answer started two runs.'
+    })
+
+    expect(presentation.explanation).toContain('Approve one more correction')
+    expect(presentation.details).toEqual([
+      { label: 'Still not met', value: 'R2, R3', mono: true },
+      { label: 'Corrections tried', value: 'reuse-request-id', mono: true },
+      { label: 'What was found', value: 'R2 is missing: a lost answer started two runs.' },
+      { label: 'Revision', value: '1' }
+    ])
+    expect(approvalActionPresentation(scope, repair).explanation).toBe(
+      'Start the planner for this objective.'
+    )
+  })
+
   it.each([
     { checkScope: 'all', label: 'All checks' },
     { checkScope: 'required', label: 'Required checks only' }

@@ -7,6 +7,7 @@ import {
   type ObjectiveAttempt,
   type ObjectiveDecisionOutcome
 } from './decision-context'
+import { decideRequirementRepair } from './decide-requirement-repair'
 import { owedRequirementIds } from './decide-requirements'
 import type {
   ObjectivePendingReport,
@@ -108,14 +109,16 @@ function decideOpenVerificationPass(
 /**
  * Holds an enforced run until every required ID has a current independent pass on the integrated
  * workspace. The ordinary review is asked first, so this only spends another review on what that
- * one left open. A requirement no task covers is left to the planning hold.
+ * one left open. Once nothing more can be checked, confirmed gaps go to a bounded repair. A requirement
+ * no task covers is left to the planning hold.
  */
 export function decideRequirementVerification(
   snapshot: Snapshot<ObjectiveWorld>,
   ledger: WatcherLedger,
   attempts: readonly ObjectiveAttempt[],
   reports: readonly ObjectivePendingReport[],
-  revision: ObjectiveRevisionProjection
+  revision: ObjectiveRevisionProjection,
+  ownerConfigured: boolean
 ): ObjectiveDecisionOutcome | null {
   const state = snapshot.world.requirements
   if (state?.mode !== 'enforced') {
@@ -137,14 +140,19 @@ export function decideRequirementVerification(
   const unchecked = verification.requirements.filter(
     ({ id, verdict }) => unproven.includes(id) && verdict === 'unverified'
   )
+  const repair = () =>
+    decideRequirementRepair(snapshot, ledger, attempts, reports, revision, ownerConfigured)
   if (unchecked.length === 0) {
-    return objectiveNoAction('review', 'requirements-unmet', unproven.join(', '))
+    return repair() ?? objectiveNoAction('review', 'requirements-unmet', unproven.join(', '))
   }
   if (snapshot.world.capabilities?.review === 'off') {
-    return objectiveNoAction(
-      'review',
-      'requirements-unverified',
-      unchecked.map(({ id }) => id).join(', ')
+    return (
+      repair() ??
+      objectiveNoAction(
+        'review',
+        'requirements-unverified',
+        unchecked.map(({ id }) => id).join(', ')
+      )
     )
   }
   const evidenceKey = (ordinal: number): string =>
@@ -160,6 +168,11 @@ export function decideRequirementVerification(
   ) {
     ordinal += 1
   }
+  const passesSpent = ordinal > REQUIREMENT_VERIFICATION_PASS_CAP
+  const correction = passesSpent ? repair() : null
+  if (correction) {
+    return correction
+  }
   return {
     action: {
       kind: 'dispatch-reviewer',
@@ -169,7 +182,7 @@ export function decideRequirementVerification(
       evidenceKey: evidenceKey(ordinal),
       revisionId: revision.id,
       requirementVerification: true,
-      ...(ordinal > REQUIREMENT_VERIFICATION_PASS_CAP ? { approvalRequired: true } : {})
+      ...(passesSpent ? { approvalRequired: true } : {})
     }
   }
 }

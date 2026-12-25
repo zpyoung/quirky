@@ -87,19 +87,42 @@ export type LaunchReview = (workspacePath: string, prompt: string) => Promise<ob
 export const reviewLaunches: LaunchReview = async (workspacePath, prompt) =>
   requirementResults(prompt, await probeLaunches(workspacePath))
 
+/** One repair planner answer: a new task that rewrites the client. */
+export type LaunchCorrection = {
+  taskKey: string
+  client: string
+  requirementIds: string[]
+  approvedRevision?: number
+}
+
 /** Two tasks that pass on their own. Every task verdict is a pass, so only the requirements differ. */
 export function launchWorkers(options: {
   workspacePath: () => string
   client?: string
   review?: LaunchReview
+  corrections?: LaunchCorrection[]
 }): WorkerAnswer {
   const files: Record<string, string> = {
     server: LAUNCH_SERVER,
     client: options.client ?? LAUNCH_CLIENT_ONE_ID
   }
+  const corrections = [...(options.corrections ?? [])]
+  const planned = ['server', 'client']
   return async (action, prompt) => {
     switch (action.kind) {
       case 'dispatch-planner':
+        if (action.plannerMode === 'repair' && corrections.length > 0) {
+          const { taskKey, client, requirementIds, approvedRevision = 1 } = corrections.shift()!
+          files[taskKey] = client
+          return {
+            repair: {
+              upsertTasks: [planTask(taskKey, { deps: ['client'], territory: ['src/client.mjs'] })],
+              dropTaskKeys: []
+            },
+            assumptions: [],
+            requirements: requirementMapping(approvedRevision, { [taskKey]: requirementIds })
+          }
+        }
         return {
           plan: ['server', 'client'].map((key) => planTask(key, { territory: [`src/${key}.mjs`] })),
           assumptions: [],
@@ -108,7 +131,8 @@ export function launchWorkers(options: {
       case 'dispatch-plan-review':
         return { verdict: 'approve', assumptions: [], findings: [], summary: 'Sound plan.' }
       case 'dispatch-node': {
-        const path = `src/${action.taskKey}.mjs`
+        const path = `src/${action.taskKey === 'server' ? 'server' : 'client'}.mjs`
+        planned.push(...(planned.includes(action.taskKey) ? [] : [action.taskKey]))
         await writeWorkspaceFile(options.workspacePath(), path, files[action.taskKey])
         return {
           taskKey: action.taskKey,
@@ -117,18 +141,21 @@ export function launchWorkers(options: {
           criteriaSelfAssessment: [{ criterionIndex: 0, result: 'pass', note: 'Checked.' }]
         }
       }
-      default:
+      default: {
+        const review = await (options.review ?? reviewLaunches)(options.workspacePath(), prompt)
+        const blocked = 'verdict' in review && review.verdict === 'block' ? 'client' : null
         return {
           verdict: 'approve',
-          criteriaResults: ['server', 'client'].map((taskKey) => ({
+          criteriaResults: planned.map((taskKey) => ({
             taskKey,
             criterionIndex: 0,
-            result: 'pass',
+            result: taskKey === blocked ? 'block' : 'pass',
             note: 'Checked.'
           })),
           summary: 'Every criterion passes.',
-          ...(await (options.review ?? reviewLaunches)(options.workspacePath(), prompt))
+          ...review
         }
+      }
     }
   }
 }

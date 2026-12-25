@@ -1054,6 +1054,21 @@ before each delivery step. With `review` off, the run waits. Skipping a review o
 proof; the way out is an approved scope change. After the hand-off to a hosted-review watcher, that
 watcher keeps its own rules: requirements are not verified again for commits it adds.
 
+**Repairing a confirmed gap.** On an enforced objective, a required requirement that a current review
+found `partial` or `missing` goes to the ordinary repair planner. All confirmed gaps go in one repair,
+which must map each of them to a task it adds or changes; the plan-review gate and budget still apply.
+Nothing else starts a repair: `unverified` is checked again, never corrected.
+
+- Each approved wording earns one applied correction without asking. The claim is stored before the
+  planner starts and spent in the transaction that applies the repair, so a restart or a replayed
+  report cannot spend it twice or apply it twice. An unrelated scope change does not renew it.
+- A result from before a correction reads as outdated, so only a new review can close the gap.
+- A gap still open after that, or after two repairs that were never applied, becomes one decision with
+  the findings and what was tried: `heimdall approve` for one more correction, or the configured owner.
+  You can also change the approved requirements, correct the workspace yourself, or stop the objective.
+  Declining delivers nothing.
+- With `plan` off, the run holds `requirements-unmet`.
+
 **Unsupported.** A host that does not know the contract version, or opened the objective database
 read-only, reports `unsupported` and never reports coverage. An enforced run holds with
 `requirements-unsupported`; an advisory run continues. A client refuses to enrol requirement tracking
@@ -1447,9 +1462,9 @@ Caveats worth knowing before you rely on paired reads:
 | Conflict-aware dispatch mode (optional)                                       | `<profile>/fork-heimdall-objective/conflict-scheduling.json`                                                                                                     |
 | Workspace lease holder                                                        | Git: `<absolute-git-dir>/quirky-heimdall/lease/epoch-<n>/holder.json`; folder: `<workspace>/.quirky/heimdall/lease/epoch-<n>/holder.json`, on the execution host |
 
-The objective database is schema v8: `requirement_verification_run`, `requirement_verdict` and
+The objective database is schema v8: `requirement_verification_run`, `requirement_verdict`,
 `requirement_verification_state` (what a reviewer was asked, what it answered, and the last comparison)
-are additive over v7, which added `requirement_revision`, `requirement_proposal` and
+and `requirement_repair` (corrections claimed and applied for a gap) are additive over v7, which added `requirement_revision`, `requirement_proposal` and
 `requirement_mapping` (approved scope, open proposals and plan mappings) over v6, which
 added `conflict_wait` (predicted waits from conflict-aware dispatch) over v5, which added `plan_patch` (repair patches), `plan_review` (plan-review verdicts)
 and `gate_attempt` (objective gate results). An older build opens a newer file read-only; there,
@@ -1541,7 +1556,9 @@ From the Phase 4 verification record (`tech-phase-4.md:41-52,1466-1483`):
 - **The SSH / push rung.** The relay lane is unproven; filed as a test-skip in the quirky ledger.
 - **The remote sandbox suite never ran** in this worktree — no Docker host configured (`test-gap-124`).
 - **Little UI end-to-end coverage.** Only requirement approval
-  (`tests/e2e/objective-requirements-approval.spec.ts`) and a cross-version wire unit test.
+  (`tests/e2e/objective-requirements-approval.spec.ts`), the second-miss decision
+  (`tests/e2e/objective-requirement-repair-decision.spec.ts`, from a synthetic action) and a
+  cross-version wire unit test.
 - **Shutdown is bounded, not transactional across arbitrary async effects.** It joins the quit
   barrier and drains for up to 1.5 seconds, but an operation still outstanding at the deadline may
   require normal write-ahead recovery on restart.

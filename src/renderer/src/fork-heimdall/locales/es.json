@@ -156,12 +156,16 @@
           "approveRequirements": "Aprobar requisitos"
         },
         "explanation": {
-          "approveRequirements": "Fijar exactamente estos requisitos como el alcance aprobado de este objetivo."
+          "approveRequirements": "Fijar exactamente estos requisitos como el alcance aprobado de este objetivo.",
+          "repairRequirements": "La ejecución no pudo cerrar estas carencias por sí sola. Aprueba una corrección más, cambia los requisitos, corrige tú el espacio de trabajo o detén el objetivo."
         },
         "detail": {
           "requirements": "Requisitos",
           "reducedRequirements": "Reduce el alcance aprobado",
-          "uncoveredRequirements": "Sin tarea planificada para"
+          "uncoveredRequirements": "Sin tarea planificada para",
+          "unmetRequirements": "Aún sin cumplir",
+          "attemptedCorrections": "Correcciones probadas",
+          "repairFindings": "Qué se encontró"
         }
       }
     }

@@ -267,6 +267,22 @@ function actionDetails(action: KernelAction): readonly ApprovalActionDetail[] {
       true
     )
   }
+  if (action.kind === 'dispatch-planner') {
+    add(
+      translate('fork.heimdall.approval.detail.unmetRequirements', 'Still not met'),
+      idListProperty(action, 'unmetRequirementIds'),
+      true
+    )
+    add(
+      translate('fork.heimdall.approval.detail.attemptedCorrections', 'Corrections tried'),
+      idListProperty(action, 'attemptedTaskKeys'),
+      true
+    )
+    add(
+      translate('fork.heimdall.approval.detail.repairFindings', 'What was found'),
+      stringProperty(action, 'summary')
+    )
+  }
   add(
     translate('fork.heimdall.approval.detail.uncoveredRequirements', 'No task planned for'),
     idListProperty(action, 'uncoveredRequirementIds'),
@@ -365,7 +381,13 @@ export function approvalActionPresentation(
 ): ApprovalActionPresentation {
   return {
     title: approvalActionTitle(scope.actionKind),
-    explanation: genericExplanation(scope.actionKind),
+    explanation:
+      action?.kind === 'dispatch-planner' && idListProperty(action, 'unmetRequirementIds')
+        ? translate(
+            'fork.heimdall.approval.explanation.repairRequirements',
+            'The run could not close these requirement gaps by itself. Approve one more correction, change the requirements, correct the workspace yourself, or stop the objective.'
+          )
+        : genericExplanation(scope.actionKind),
     details: action ? actionDetails(action) : []
   }
 }

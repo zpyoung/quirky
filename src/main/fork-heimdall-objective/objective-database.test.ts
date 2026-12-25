@@ -51,6 +51,7 @@ describe('Objective database initialization', () => {
         'plan_revision',
         'requirement_mapping',
         'requirement_proposal',
+        'requirement_repair',
         'requirement_revision',
         'requirement_verdict',
         'requirement_verification_run',
@@ -368,7 +369,7 @@ describe('Objective database initialization', () => {
     current
       .connection()
       .exec(
-        'DROP TABLE requirement_verdict; DROP TABLE requirement_verification_run; DROP TABLE requirement_verification_state; DROP TABLE requirement_revision; DROP TABLE requirement_proposal; DROP TABLE requirement_mapping; PRAGMA user_version = 6;'
+        'DROP TABLE requirement_repair; DROP TABLE requirement_verdict; DROP TABLE requirement_verification_run; DROP TABLE requirement_verification_state; DROP TABLE requirement_revision; DROP TABLE requirement_proposal; DROP TABLE requirement_mapping; PRAGMA user_version = 6;'
       )
     current.close()
 

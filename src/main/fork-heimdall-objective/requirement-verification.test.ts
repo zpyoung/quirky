@@ -34,12 +34,25 @@ type LaunchHostOptions = Partial<
   Pick<RequirementTrackingHostOptions, 'workspace' | 'contract' | 'capabilities' | 'beforeExecute'>
 > & { mode?: 'advisory' | 'enforced'; client?: string; review?: LaunchReview }
 
-async function launchHost({ mode = 'enforced', client, review, ...options }: LaunchHostOptions) {
+/** Planning stops once a plan runs, so these runs hold on what verification found, not on a repair. */
+async function launchHost({
+  mode = 'enforced',
+  client,
+  review,
+  beforeExecute,
+  ...options
+}: LaunchHostOptions) {
   const host = await createRequirementTrackingHost({
     workspace: 'folder',
     ...options,
     contract: { ...launchContract(mode), ...options.contract },
     temporaryDirectories,
+    beforeExecute: async (action) => {
+      if (action.kind === 'dispatch-node') {
+        host.setCapabilities({ plan: 'off' })
+      }
+      await beforeExecute?.(action)
+    },
     answer: launchWorkers({ workspacePath: () => host.target.workspacePath, client, review })
   })
   hosts.push(host)

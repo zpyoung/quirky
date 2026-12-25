@@ -10,6 +10,7 @@ import {
 import { REQUIREMENT_FIXTURE_REFERENCE } from '../../shared/fork-heimdall-objective/requirement-contract-fixtures'
 import type { HandlerContext } from '../dispatch'
 import { HEIMDALL_HANDLERS } from './handlers'
+import { unverifiedRequirementEntry } from '../../shared/fork-heimdall-objective/requirement-verification'
 import { requirementCoverageLines } from './requirement-text-format'
 
 const TARGET = { watcherId: 'watcher-1', connectionId: 'ssh:builder', pairingRevision: 7 }
@@ -187,6 +188,77 @@ describe('quirky heimdall requirements', () => {
       'Requirements (enforced): approved revision 2; plan revision 1',
       'Planning coverage: INCOMPLETE, uncovered R2 (outdated), R5',
       'Verified coverage: NOT AVAILABLE, this host cannot verify requirements independently'
+    ])
+  })
+
+  it('names the corrections already applied to a gap that needs a decision', () => {
+    const requirement = {
+      id: 'R1',
+      kind: 'deliver',
+      required: true,
+      digest: 'digest-1'
+    } as const
+    const lines = requirementCoverageLines({
+      version: 1,
+      mode: 'enforced',
+      status: 'approved',
+      approvedRevision: 1,
+      planRevision: 1,
+      sourceDigest: 'source-digest',
+      sourceChanged: false,
+      complete: true,
+      uncoveredIds: [],
+      outdatedIds: [],
+      requirements: [
+        {
+          ...requirement,
+          excerpt: 'One run per launch',
+          verification: null,
+          source: {
+            kind: 'brief',
+            sourceId: 'brief',
+            itemId: 'L-1',
+            revision: null,
+            range: null,
+            digest: 'brief-digest',
+            itemDigest: 'item-digest'
+          },
+          coverage: 'planned',
+          taskKeys: ['client']
+        }
+      ],
+      pending: null,
+      verification: {
+        version: 1,
+        approvedRevision: 1,
+        asOfMs: 1,
+        requirements: [
+          {
+            ...unverifiedRequirementEntry(requirement),
+            verdict: 'missing',
+            reason: 'Two runs started.',
+            repairs: {
+              appliedCount: 1,
+              applied: [
+                {
+                  patchId: 'patch-1',
+                  taskKeys: ['reuse-request-id'],
+                  authority: 'allowance',
+                  findingId: 'finding-1',
+                  atMs: 1
+                }
+              ],
+              openCount: 0,
+              openAuthority: null
+            }
+          }
+        ]
+      }
+    })
+    expect(lines.slice(-3)).toEqual([
+      '  verdict: missing: Two runs started.',
+      '  corrections applied: reuse-request-id',
+      '  another correction needs approval'
     ])
   })
 })
