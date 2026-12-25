@@ -16,7 +16,7 @@ const PREFIX = 'check:'
  * Registers a candidate with the newest freeze and saves that with the search, so a crash leaves
  * both or neither. It may retire validation and final test cases that have results.
  */
-export function registerCheck(
+function registerCheck(
   store: RecordedStore,
   searchId: string,
   attemptId: string,

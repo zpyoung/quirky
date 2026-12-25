@@ -14,8 +14,8 @@ import {
 import { searchObjectiveSchema } from '../evidence/search-objective'
 import type { RecordedStore } from '../experiments/attempt-recording'
 import type { StateKey } from '../records/evaluation-records'
-import { digestArtifact, searchFileSchema, type SearchFile } from './search-file'
-import { canStartChecks, deliveredDraft, openSearchRun, searchKey, searchKeyOf } from './search-run'
+import { searchFileSchema, type SearchFile } from './search-file'
+import { canStartChecks, deliveredDraft, searchKey, searchKeyOf } from './search-run'
 import { BASELINE_ATTEMPT_ID } from './search-score'
 import { searchStateSchema, type SearchState } from './search-state'
 
@@ -54,7 +54,7 @@ const manualSearchSchema = z.strictObject({
 })
 
 export type ManualSearch = z.infer<typeof manualSearchSchema>
-export type StartedSearch = ManualSearch & { start: NonNullable<ManualSearch['start']> }
+type StartedSearch = ManualSearch & { start: NonNullable<ManualSearch['start']> }
 
 const manualKey = (
   { projectKey }: Pick<RecordedStore, 'projectKey'>,
@@ -145,10 +145,6 @@ export function refuseSearch(
 export function searchState(store: RecordedStore, searchId: string): SearchState | null {
   const stored = store.records.state(searchKeyOf(store.projectKey, searchId))
   return stored && searchStateSchema.parse(stored.state)
-}
-
-export function openedSearch(store: RecordedStore, searchId: string) {
-  return openSearchRun(store.records, digestArtifact, searchKeyOf(store.projectKey, searchId))
 }
 
 /** The attempt whose tries are wanted now: the baseline's first, then those of one draft at a time. */

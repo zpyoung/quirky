@@ -1,10 +1,5 @@
 import { decisionReason } from '../evidence/evidence-records'
-import {
-  closeFolder,
-  openFolders,
-  removeUnfinished,
-  type StoredFolder
-} from '../experiments/attempt-folders'
+import { closeFolder, openFolders, removeUnfinished } from '../experiments/attempt-folders'
 import type { RecordedStore } from '../experiments/attempt-recording'
 import { stepOver, waitFor, type StepClock } from '../experiments/experiment-steps'
 import { runHiddenTestsOf, type OpenStore } from '../experiments/hidden-test-scorer'
@@ -54,8 +49,7 @@ async function settleCheck(
   if (!checkProgress(store, id)?.isReadyForTests) {
     return false
   }
-  const cleared: StoredFolder[] = openFolders(store, id)
-  for (const { workspaceId } of cleared) {
+  for (const { workspaceId } of openFolders(store, id)) {
     // Its directory is gone already, but the record alone would keep every test waiting.
     await closeFolder(store, workspaceId)
   }
