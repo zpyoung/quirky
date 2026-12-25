@@ -534,6 +534,7 @@ With `sessions.limits@1`, `startChat` also takes `limits: { costMicros?, activeM
 - `activeMs` works for every agent. It counts from your request by the clock on the wall, so
   waiting for a person counts too. At the deadline Quirky stops the agent and keeps trying until
   its process is proven gone. `state` stays `unverifiable` until then.
+  `endedBy` is `'time'` only if the agent still had work then.
 - `costMicros` works for Claude only, with a `model` you name and whose price Quirky knows.
   Otherwise the start is refused with `limit_unsupported` or `model_unpriced`, and nothing
   starts. You can then ask again with `activeMs` alone.
@@ -546,6 +547,7 @@ With `sessions.limits@1`, `startChat` also takes `limits: { costMicros?, activeM
   rewind, another model and another agent are refused.
 - A chat with a limit stops when Quirky quits, with `endedBy: 'app-closed'` if it was still
   working. Quirky never continues it by itself.
+- A repeat must ask for the same `limits` as the first request, or it is refused.
 
 `workspaces.createWorktree` uses `branch` as the exact branch name, and the same
 `operationId` returns the same worktree.

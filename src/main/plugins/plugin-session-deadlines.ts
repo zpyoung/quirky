@@ -17,12 +17,12 @@ export async function endLeftoverLimitedChats(
       return
     }
     const host = await requireChatHost(runtime)
-    const loaded = new Set(host.loadedSessionIds())
     for (const record of host.deps.store.listRecords()) {
       const bounds = readAgentSessionLaunchBounds(record)
       if (
         bounds === null ||
-        loaded.has(record.sessionId) ||
+        // Read now: the chat may have started again while an earlier one was being stopped.
+        host.loadedSessionIds().includes(record.sessionId) ||
         structuredSessionCloseSettled(record.sessionId)
       ) {
         continue

@@ -1,3 +1,4 @@
+import { leavesWorkRunning } from '../../shared/agent-status-child-work-liveness'
 import {
   readAgentSessionLaunchBounds,
   type AgentSessionLimitEnd
@@ -11,8 +12,8 @@ import { structuredSessionCloseSettled } from './structured-worker-authority'
 
 const RETRY_DELAYS_MS = [1_000, 5_000, 15_000]
 const LATER_RETRY_MS = 60_000
-/** Node fires a longer timer at once. */
-const MAX_TIMER_MS = 2 ** 31 - 1
+/** A timer may stand still while the Mac sleeps, so the wall clock is read again this often. */
+const DEADLINE_CHECK_MS = 30_000
 
 /** Watches the deadlines of limited chats, and stops an agent until its process is proven gone. */
 export function createLimitedChatEndings(
@@ -22,16 +23,16 @@ export function createLimitedChatEndings(
   const ending = new Set<string>()
 
   const later = (delayMs: number, task: () => void) => {
-    const timer = setTimeout(task, Math.min(Math.max(0, delayMs), MAX_TIMER_MS))
+    const timer = setTimeout(task, Math.max(0, delayMs))
     timer.unref?.()
     return timer
   }
 
-  /** True once no process is recorded that a stop could reach. */
+  /** True once no process is recorded that a stop could reach. No cause: its work was done. */
   const attempt = async (
     host: StructuredAgentSessionHost,
     sessionId: string,
-    cause: AgentSessionLimitEnd,
+    cause: AgentSessionLimitEnd | null,
     state: { isSaved: boolean }
   ): Promise<boolean> => {
     const record = host.deps.store.getRecord(sessionId)
@@ -41,15 +42,17 @@ export function createLimitedChatEndings(
     if (isRestarted || structuredSessionCloseSettled(sessionId)) {
       return true
     }
-    // Saved before the first stop, so a crash in between can't start the agent again.
-    await recordAgentSessionLimitEnd(host.deps.store, sessionId, cause)
-    state.isSaved = true
+    if (cause) {
+      // Saved before the first stop, so a crash in between can't start the agent again.
+      await recordAgentSessionLimitEnd(host.deps.store, sessionId, cause)
+      state.isSaved = true
+    }
     // Not `closeStructuredAgentSessionChild`: a person who has the chat open keeps its tab.
     await host.close(sessionId, 'evict')
     return structuredSessionCloseSettled(sessionId)
   }
 
-  const run = async (sessionId: string, cause: AgentSessionLimitEnd) => {
+  const run = async (sessionId: string, cause: AgentSessionLimitEnd | null) => {
     const state = { isSaved: false }
     const next = async (tries: number): Promise<void> => {
       const host = installed()
@@ -72,7 +75,7 @@ export function createLimitedChatEndings(
     await next(0)
   }
 
-  const end = async (sessionId: string, cause: AgentSessionLimitEnd): Promise<void> => {
+  const end = async (sessionId: string, cause: AgentSessionLimitEnd | null): Promise<void> => {
     const record = installed()?.deps.store.getRecord(sessionId)
     const bounds = record ? readAgentSessionLaunchBounds(record) : null
     if (bounds === null || (cause === 'cost' && bounds !== 'unreadable' && !bounds.costMicros)) {
@@ -86,11 +89,25 @@ export function createLimitedChatEndings(
     }
   }
 
+  /** An agent that has nothing left to do is stopped too, but the limit cut nothing short. */
+  const endAtDeadline = async (sessionId: string): Promise<void> => {
+    const host = installed()
+    // A start holds the chat until it is done, so nothing may wait for one here.
+    const isDone =
+      host?.hasSession(sessionId) &&
+      !(await host.isWorking(sessionId).catch(() => true)) &&
+      !leavesWorkRunning(host.readStatusSummary(sessionId)?.children)
+    await end(sessionId, isDone ? null : 'time')
+  }
+
   const watch = (sessionId: string, deadlineAt: number): void => {
     clearTimeout(deadlines.get(sessionId))
+    const leftMs = deadlineAt - Date.now()
     deadlines.set(
       sessionId,
-      later(deadlineAt - Date.now(), () => void end(sessionId, 'time'))
+      later(Math.min(leftMs, DEADLINE_CHECK_MS), () =>
+        Date.now() < deadlineAt ? watch(sessionId, deadlineAt) : void endAtDeadline(sessionId)
+      )
     )
   }
 

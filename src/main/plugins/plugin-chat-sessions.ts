@@ -1,4 +1,7 @@
-import type { AgentSessionLaunchBounds } from '../../shared/agent-session-launch-bounds'
+import {
+  readAgentSessionLaunchBounds,
+  type AgentSessionLaunchBounds
+} from '../../shared/agent-session-launch-bounds'
 import { createStructuredAgentSessionId } from '../../shared/structured-agent-session-create'
 import { structuredAgentSessionSendBody } from '../../shared/structured-agent-session-send-mutation'
 import { SendBody } from '../../shared/rpc-contract/structured-agent-session-message-params'
@@ -25,6 +28,8 @@ import {
 import { requireChatHost, type PluginSessionRuntime } from './plugin-session-runtime'
 
 type Refusal = Extract<SessionStartChatResult, { status: 'refused' }>
+
+const OTHER_SETTINGS = 'This operation already started a session with different settings.'
 
 /** What a checked launch of either kind runs, as `agent.launch` takes it. */
 export type SessionLaunchRequest = {
@@ -77,6 +82,24 @@ async function isPromptUndelivered(
 function launchBounds(limits: SessionLimits, requestedAt: number): AgentSessionLaunchBounds {
   const { activeMs } = limits
   return { v: 1, ...limits, ...(activeMs ? { deadlineAt: requestedAt + activeMs } : {}) }
+}
+
+/** A repeat answers the first chat, which keeps the limits it was started with. */
+function refuseOtherLimits(
+  limits: SessionLimits | undefined,
+  result: SessionStartChatResult
+): SessionStartChatResult {
+  const record =
+    result.status === 'started'
+      ? getStructuredAgentSessionHost()?.deps.store.getRecord(result.sessionId)
+      : null
+  const bounds = record && readAgentSessionLaunchBounds(record)
+  return !record ||
+    (bounds !== 'unreadable' &&
+      bounds?.costMicros === limits?.costMicros &&
+      bounds?.activeMs === limits?.activeMs)
+    ? result
+    : refused('launch_failed', OTHER_SETTINGS)
 }
 
 /** Why this chat can't be held to its cost limit, or null when it can. */
@@ -167,10 +190,7 @@ export function chatSessionLauncher(
     const { key, pluginKey, params, custodyProjectKey } = launch
     const recorded = await launches.get(key)
     if (recorded && !isChatLaunch(recorded)) {
-      return refused(
-        'launch_failed',
-        'This operation already started a session with different settings.'
-      )
+      return refused('launch_failed', OTHER_SETTINGS)
     }
     if (recorded) {
       const host = await requireChatHost(runtime)
@@ -270,13 +290,11 @@ export function chatSessionLauncher(
       await starting.get(key)?.catch(() => {})
     },
     start(launch: ChatLaunch): Promise<SessionStartChatResult> {
-      const active = starting.get(launch.key)
-      if (active) {
-        return active
-      }
-      const promise = run(launch, Date.now()).finally(() => starting.delete(launch.key))
-      starting.set(launch.key, promise)
-      return promise
+      const active =
+        starting.get(launch.key) ??
+        run(launch, Date.now()).finally(() => starting.delete(launch.key))
+      starting.set(launch.key, active)
+      return active.then((result) => refuseOtherLimits(launch.params.limits, result))
     }
   }
 }

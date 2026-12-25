@@ -11,13 +11,13 @@ import {
 
 async function started(maxBudgetUsd?: number, launch: Partial<ClaudeStructuredLaunch> = {}) {
   const claude = fakeClaude({ replayUuid: 'turn-a' })
-  const adapter = adapterFor(claude, launch)
+  const adapter = adapterFor(claude, { supportsPromptSuggestions: async () => true, ...launch })
   const budgetSpent = vi.fn()
   await adapter.acquire({
     identity: identityFor(),
     fence: 7,
     spawnToken: 'spawn-9',
-    events: { ...recordingJournalSink(), budgetSpent },
+    events: { ...recordingJournalSink(), budgetSpent, wantsPromptSuggestions: () => true },
     ...(maxBudgetUsd === undefined ? {} : { maxBudgetUsd })
   })
   const connection = claude.connections[0]!
@@ -29,6 +29,11 @@ describe('a Claude chat with a cost limit', () => {
     const { options } = await started(0.3)
     expect(options.maxBudgetUsd).toBe(0.3)
     expect(options.disallowedTools).toEqual(expect.arrayContaining(['Agent', 'Task', 'Workflow']))
+  })
+
+  it('asks for no prompt suggestions, whose cost no turn tells', async () => {
+    expect((await started(0.3)).options).not.toHaveProperty('promptSuggestions')
+    expect((await started()).options).toMatchObject({ promptSuggestions: true })
   })
 
   it('leaves a chat without a limit as it was', async () => {

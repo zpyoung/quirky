@@ -101,7 +101,9 @@ export async function resolveClaudeAcquisitionLaunch(args: {
           ? error
           : new AgentSessionPreSpawnError(error)
       })
+    // A suggestion is asked for after the turn has told its cost, so a cost limit would miss it.
     const promptSuggestions =
+      input.maxBudgetUsd === undefined &&
       input.events?.wantsPromptSuggestions?.() &&
       (await launch.supportsPromptSuggestions?.()) === true &&
       input.events.wantsPromptSuggestions()

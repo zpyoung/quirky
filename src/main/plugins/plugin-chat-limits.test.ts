@@ -172,7 +172,13 @@ beforeEach(async () => {
     return input.identity.agent === 'claude' && acquired.link
       ? {
           ...acquired,
-          link: { ...acquired.link, handle: claudeProviderHandle(CLAUDE_SESSION, null) }
+          link: {
+            ...acquired.link,
+            handle: claudeProviderHandle(CLAUDE_SESSION, null),
+            origin: rig.store.getRecord(input.identity.sessionId)?.providerHandleChain.length
+              ? ('resumed' as const)
+              : ('created' as const)
+          }
         }
       : acquired
   })
@@ -323,6 +329,19 @@ describe('starting a chat with limits', () => {
     expect(rig.store.listRecords()).toEqual([])
   })
 
+  it.each([
+    { name: 'a shorter time', limits: { activeMs: 30_000 } },
+    { name: 'a cost limit too', limits: { activeMs: 60_000, costMicros: 1_000_000 } },
+    { name: 'no limit', limits: undefined }
+  ])('refuses a repeat that asks for $name, which the chat would not keep', async ({ limits }) => {
+    const first = { limits: { activeMs: 60_000 } }
+    const sessionId = await running(first.limits)
+
+    expect(await start({ limits })).toMatchObject({ status: 'refused', code: 'launch_failed' })
+    expect(await start(first)).toMatchObject({ status: 'started', sessionId })
+    expect(rig.store.listRecords()).toHaveLength(1)
+  })
+
   it('limits the time of any agent', async () => {
     const sessionId = await running({ activeMs: 60_000 }, { agent: 'codex', model: 'gpt-5' })
 
@@ -385,6 +404,23 @@ describe('the cost limit', () => {
 
     await expectRefusedStart(sessionId, 'Go on')
   })
+
+  it('starts nothing once the limit is spent, also when the agent never said so', async () => {
+    const sessionId = await running({ costMicros: 1_000_000 })
+    await turn(sessionId, 'turn-1', costs(1.1))
+    await rest(sessionId)
+
+    await expectRefusedStart(sessionId, 'Go on')
+  })
+
+  it('starts nothing after a crash before the agent answered a message', async () => {
+    rig.adapter.dispatch.mockResolvedValue({ state: 'admitted' })
+    const sessionId = await running({ costMicros: 1_000_000 })
+    await restart({ quit: false })
+    await vi.waitFor(async () => expect((await read(sessionId)).state).toBe('ended'))
+
+    await expectRefusedStart(sessionId, 'Go on')
+  })
 })
 
 describe('the time limit', () => {
@@ -411,6 +447,55 @@ describe('the time limit', () => {
       expect(await read(sessionId)).toMatchObject({ state: 'ended', limits: { endedBy: 'time' } })
     )
     await expectRefusedStart(sessionId, 'Go on')
+  })
+
+  it('stops an agent that finished before its deadline without calling its work cut short', async () => {
+    const sessionId = await running({ activeMs: 60_000 })
+    await turn(sessionId, 'turn-1', costs(0.5))
+    expect((await read(sessionId)).state).toBe('idle')
+
+    await vi.advanceTimersByTimeAsync(60_000)
+
+    await vi.waitFor(async () =>
+      expect(await read(sessionId)).toMatchObject({ state: 'ended', limits: { endedBy: null } })
+    )
+    await expectRefusedStart(sessionId, 'Go on')
+  })
+
+  it('stops the agent soon after a sleep that the deadline fell in', async () => {
+    const sessionId = await running({ activeMs: 3_600_000 })
+    await startTurn(sessionId)
+    vi.setSystemTime(HOST_TEST_NOW + 3_700_000)
+
+    await vi.advanceTimersByTimeAsync(30_000)
+
+    await vi.waitFor(async () =>
+      expect(await read(sessionId)).toMatchObject({ state: 'ended', limits: { endedBy: 'time' } })
+    )
+  })
+
+  it('stops an agent that waits for a person at the deadline', async () => {
+    const sessionId = await running({ activeMs: 60_000 })
+    await startTurn(sessionId)
+    events()?.appendItem(
+      { provider: 'claude', sessionId: CLAUDE_SESSION, uuid: 'approval-1' },
+      {
+        kind: 'approval',
+        title: 'Run it?',
+        detail: null,
+        options: [{ id: 'yes', label: 'Yes' }],
+        resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
+      },
+      { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    await rig.host.flushStreamedEvents(sessionId)
+    expect((await read(sessionId)).state).toBe('waiting')
+
+    await vi.advanceTimersByTimeAsync(60_000)
+
+    await vi.waitFor(async () =>
+      expect(await read(sessionId)).toMatchObject({ state: 'ended', limits: { endedBy: 'time' } })
+    )
   })
 
   it('stops an agent that is still starting at the deadline', async () => {
@@ -478,6 +563,44 @@ describe('the time limit', () => {
     )
     expect(stopOwnerProcess).toHaveBeenCalledWith(4242, 'SIGTERM')
     expect(rig.adapter.acquire).toHaveBeenCalledOnce()
+  })
+
+  it('leaves a chat alone that a person goes on with while another one is being stopped', async () => {
+    const outlived = await running({ activeMs: 600_000 })
+    await startTurn(outlived)
+    const rested = await running({ activeMs: 600_000 }, { operationId: 'trial-2' })
+    await turn(rested, 'turn-2', costs(0.5))
+    await rest(rested)
+    let isAlive = true
+    const stopping = Promise.withResolvers<void>()
+    const stopOwnerProcess = vi.fn()
+    await restart({
+      quit: false,
+      stopOwnerProcess,
+      probeOwner: async ({ sessionId }) => {
+        if (sessionId === outlived && stopOwnerProcess.mock.calls.length > 0) {
+          await stopping.promise
+        }
+        return sessionId === outlived && isAlive
+          ? { outcome: 'identity-matched', matchedOn: ['process-start-time'] }
+          : { outcome: 'pid-absent' }
+      }
+    })
+    await vi.waitFor(() => expect(stopOwnerProcess).toHaveBeenCalled())
+    await write(rested, 'Go on')
+    await vi.waitFor(() => expect(rig.adapter.acquire).toHaveBeenCalledTimes(3))
+    await vi.waitFor(() => expect(rig.host.loadedSessionIds()).toContain(rested))
+
+    isAlive = false
+    stopping.resolve()
+
+    await vi.waitFor(async () =>
+      expect(await read(outlived)).toMatchObject({
+        state: 'ended',
+        limits: { endedBy: 'app-closed' }
+      })
+    )
+    expect(await read(rested)).toMatchObject({ agentEnded: false, limits: { endedBy: null } })
   })
 })
 
