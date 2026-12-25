@@ -26,6 +26,7 @@ import {
   writeWorkspaceFile
 } from '../../../../fork-heimdall-objective/launch-scenario-test-fixtures'
 import { cleanupTemporaryDirectories } from '../../../../fork-heimdall-objective/objective-temp-workspace-test-fixtures'
+import { recordRequirementReview } from '../../../../fork-heimdall-objective/recorded-requirement-review-test-fixtures'
 import { createRequirementTrackingHost } from '../../../../fork-heimdall-objective/requirement-tracking-test-host'
 import { ObjectiveDatabase } from '../../../../fork-heimdall-objective/objective-database'
 import { ObjectiveStore } from '../../../../fork-heimdall-objective/objective-store'
@@ -362,6 +363,55 @@ describe('objective requirements across paired runtimes', () => {
       entries: [],
       detail: null
     })
+  })
+
+  it('answers with what was approved and reviewed while it read the files', async () => {
+    const { host } = await verifiedOwner()
+    const begun = Promise.withResolvers<void>()
+    const held = Promise.withResolvers<void>()
+    const resolveTarget = host.runtime.resolveRuntimeFileTarget.bind(host.runtime)
+    vi.spyOn(host.runtime, 'resolveRuntimeFileTarget').mockImplementation(async (selector) => {
+      begun.resolve()
+      await held.promise
+      return resolveTarget(selector)
+    })
+    const asking = callMethod(
+      host.runtime,
+      'heimdall:objectiveRequirements',
+      {
+        target: { watcherId: WATCHER_ID, connectionId: null, pairingRevision: null },
+        filter: {},
+        include: ['verification']
+      },
+      {}
+    )
+    await begun.promise
+    host.rescope({ op: 'correct', id: 'R3', text: 'L-3: Launch output gains nothing.' })
+    await recordRequirementReview({
+      objectiveStore: host.objectiveStore,
+      enrollment: host.enrollment(),
+      contract: host.contract,
+      target: host.target,
+      attemptFingerprint: 'review-during-the-read',
+      observedAtMs: Date.UTC(2100, 0),
+      results: [
+        {
+          id: 'R1',
+          verdict: 'missing',
+          reason: 'No run started.',
+          evidence: [{ kind: 'command', ref: 'verify R1 again' }]
+        }
+      ]
+    })
+    held.resolve()
+
+    const { references, verification } = ObjectiveRequirementsResultSchema.parse(await asking)
+    expect(references?.approvalRevision).toBe(2)
+    expect(verification?.entries).toMatchObject([
+      { id: 'R1', verdict: 'missing', applicability: 'not-certifying' },
+      { id: 'R2', verdict: 'met' },
+      { id: 'R3', verdict: 'unverified', recorded: 'met', reasons: ['requirement_changed'] }
+    ])
   })
 
   it('claims no verification for an owner that cannot report any', async () => {

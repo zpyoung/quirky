@@ -15,7 +15,10 @@ import type { WatcherEnrollment } from '../../shared/fork-heimdall/watcher-types
 import type { ObjectiveEnrollmentPayload } from '../../shared/fork-heimdall-objective/contract-types'
 import type { ObjectiveAction } from '../../shared/fork-heimdall-objective/objective-actions'
 import type { ObjectivePlanTask } from '../../shared/fork-heimdall-objective/plan-schema'
-import type { RequirementMappingReport } from '../../shared/fork-heimdall-objective/requirement-contract'
+import type {
+  RequirementEdit,
+  RequirementMappingReport
+} from '../../shared/fork-heimdall-objective/requirement-contract'
 import {
   RequirementResultsReportSchema,
   type RequirementResult
@@ -346,6 +349,34 @@ export async function createRequirementTrackingHost(options: RequirementTracking
         decision,
         foldCount: 1
       })
+    },
+    /** Approves one change of the scope without a tick, as an approval that lands while others read. */
+    rescope(edit: RequirementEdit) {
+      const { requirements } = host.objectiveStore
+      const baseRevision = requirements.approved(WATCHER_ID)?.revision ?? 0
+      requirements.request(WATCHER_ID, payload, {
+        kind: 'edit',
+        version: 1,
+        baseRevision,
+        reason: 'The scope changed.',
+        edits: [edit]
+      })
+      const pending = requirements.state(WATCHER_ID, payload)?.pending
+      const approved =
+        pending &&
+        requirements.approve({
+          watcherId: WATCHER_ID,
+          projectId: 'repo',
+          contract: payload,
+          proposalId: pending.proposalId,
+          baseRevision,
+          digest: pending.digest,
+          approvalEventId: `rescope-${baseRevision}`,
+          approvedAtMs: clock
+        })
+      if (!approved?.ok) {
+        throw new Error('The change was not approved')
+      }
     },
     advance(ms: number) {
       clock += ms
