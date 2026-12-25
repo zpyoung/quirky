@@ -83,7 +83,7 @@ CREATE TABLE detail_queue (
   PRIMARY KEY (project_key, run_id)
 ) STRICT;
 `,
-  // `facts`, `answers`, notes and check details are sealed unless the answers are public.
+  // Text about a case, its checks and its results is sealed unless the answers are public.
   `
 CREATE TABLE dataset_cases (
   project_key TEXT NOT NULL,
@@ -91,7 +91,7 @@ CREATE TABLE dataset_cases (
   revision INTEGER NOT NULL,
   digest TEXT NOT NULL,
   participant_digest TEXT NOT NULL,
-  participant_json TEXT,
+  participant TEXT,
   facts TEXT NOT NULL,
   answers TEXT,
   answers_public INTEGER NOT NULL,
@@ -103,7 +103,7 @@ CREATE TRIGGER dataset_cases_immutable BEFORE UPDATE ON dataset_cases
 WHEN NEW.project_key IS NOT OLD.project_key OR NEW.case_key IS NOT OLD.case_key
   OR NEW.revision IS NOT OLD.revision OR NEW.digest IS NOT OLD.digest
   OR NEW.participant_digest IS NOT OLD.participant_digest
-  OR (NEW.participant_json IS NOT NULL AND NEW.participant_json IS NOT OLD.participant_json)
+  OR (NEW.participant IS NOT NULL AND NEW.participant IS NOT OLD.participant)
   OR (NEW.answers IS NOT NULL AND NEW.answers IS NOT OLD.answers)
   OR (NEW.facts IS NOT OLD.facts AND NEW.status IS NOT 'withdrawn')
   OR (OLD.status = 'withdrawn' AND NEW.status IS NOT 'withdrawn')
@@ -125,11 +125,10 @@ CREATE TABLE dataset_case_checks (
   project_key TEXT NOT NULL,
   case_key TEXT NOT NULL,
   revision INTEGER NOT NULL,
-  part TEXT NOT NULL,
   passed INTEGER NOT NULL,
-  detail TEXT NOT NULL,
+  checks TEXT NOT NULL,
   at INTEGER NOT NULL,
-  PRIMARY KEY (project_key, case_key, revision, part)
+  PRIMARY KEY (project_key, case_key, revision)
 ) STRICT;
 
 CREATE TABLE dataset_exposures (
@@ -145,7 +144,7 @@ CREATE TABLE dataset_freezes (
   project_key TEXT NOT NULL,
   freeze_id TEXT NOT NULL,
   number INTEGER NOT NULL,
-  shortfalls_json TEXT NOT NULL,
+  shortfalls TEXT NOT NULL,
   by TEXT NOT NULL,
   at INTEGER NOT NULL,
   PRIMARY KEY (project_key, freeze_id),

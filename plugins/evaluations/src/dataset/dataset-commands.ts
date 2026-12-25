@@ -136,7 +136,7 @@ export async function openDatasets(
     : EvaluatorVault.open(context.secrets))
   const bases = snapshotBases(context, project)
   const cases = new CaseStore(db, vault, project)
-  const partitions = new FamilyPartitions(cases)
+  const partitions = new FamilyPartitions(cases, vault)
   const workspaces = new EvaluationWorkspaces(db, project, bases)
   const experiments = new DatasetExperiments(cases, partitions, vault, workspaces, bases)
   if (!checkedForLeftovers) {
@@ -231,6 +231,8 @@ function readList({ cases, partitions, experiments }: Datasets, offset: number) 
   }
 }
 
+const verifyId = (project: string, key: string, wanted: number) => `${project}/${key}/${wanted}`
+
 function readCase({ cases }: Datasets, key: string) {
   const found = cases.get(key)
   const { facts, body } = found
@@ -256,7 +258,7 @@ function readCase({ cases }: Datasets, key: string) {
     documents: body
       ? caseDocuments(body).map(({ id, audience, text }) => ({ id, audience, size: text.length }))
       : [],
-    verifying: verifying.has(`${key}/${found.revision}`)
+    verifying: verifying.has(verifyId(cases.projectKey, key, found.revision))
   }
 }
 
@@ -361,7 +363,7 @@ export async function changeDatasets(
   const by = requireEvaluator(context)
   const { projectKey: project } = input
   if (input.action === 'verify') {
-    const id = `${input.caseKey}/${input.revision}`
+    const id = verifyId(project, input.caseKey, input.revision)
     const work =
       verifying.get(id) ??
       withProjectDb(project, async (db) =>
@@ -404,7 +406,9 @@ export async function changeDatasets(
             answers,
             (repoId, commit) => readBaseTree(context, project, repoId, commit)
           )
-          return cases.add(value, { by })
+          const added = cases.add(value, { by })
+          noteCopiedSeed(cases, added.caseKey)
+          return added
         }
         case 'admitted':
         case 'rejected':

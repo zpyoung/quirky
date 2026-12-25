@@ -21,7 +21,7 @@ const caseRow = z.object({
   revision: z.number(),
   digest: z.string(),
   participant_digest: z.string(),
-  participant_json: z.string().nullable(),
+  participant: z.string().nullable(),
   facts: z.string(),
   answers: z.string().nullable(),
   answers_public: flag,
@@ -36,7 +36,8 @@ const eventRow = z.object({
   note: z.string().nullable(),
   at: z.number()
 })
-const checkRow = z.object({ part: z.string(), passed: flag, detail: z.string(), at: z.number() })
+const checkRow = z.object({ passed: flag, checks: z.string(), at: z.number() })
+const checkList = z.array(z.object({ part: z.string(), passed: z.boolean(), detail: z.string() }))
 const exposureRow = z.object({
   case_key: z.string(),
   kind: z.enum(['published', 'informed-search', 'reported']),
@@ -46,7 +47,7 @@ const exposureRow = z.object({
 
 export type CaseStatus = z.infer<typeof caseRow>['status']
 export type CaseExposure = Omit<z.infer<typeof exposureRow>, 'case_key'>
-export type CaseCheck = { part: string; passed: boolean; detail: string }
+export type CaseCheck = z.infer<typeof checkList>[number]
 export type CaseBody = { participant: ParticipantInputs; answers: CaseAnswers }
 export type StoredCase = {
   caseKey: string
@@ -170,17 +171,12 @@ export class CaseStore {
   }
 
   checks(caseKey: string, revision: number): (CaseCheck & { at: number })[] {
-    return this.store.db
-      .prepare(
-        `SELECT part, passed, detail, at FROM dataset_case_checks
-         WHERE project_key = ? AND case_key = ? AND revision = ? ORDER BY rowid`
-      )
-      .all(this.projectKey, caseKey, revision)
-      .map((row) => checkRow.parse(row))
-      .map((check) => ({
-        ...check,
-        detail: this.vault.unseal(check.detail, this.checkPlace(caseKey, revision))
-      }))
+    const row = this.checkRow(caseKey, revision)
+    if (!row) {
+      return []
+    }
+    const stored = this.vault.unseal(row.checks, this.place(caseKey, revision, 'checks'))
+    return checkList.parse(JSON.parse(stored)).map((check) => ({ ...check, at: row.at }))
   }
 
   saveChecks(caseKey: string, revision: number, checks: readonly CaseCheck[], by: string): void {
@@ -189,29 +185,25 @@ export class CaseStore {
       if (status === 'withdrawn') {
         throw new DatasetProblem('case_withdrawn')
       }
+      const passed = checks.length > 0 && checks.every((check) => check.passed)
+      // One row, because the names and number of the checks give the label away.
       this.store.db
         .prepare(
-          `DELETE FROM dataset_case_checks WHERE project_key = ? AND case_key = ? AND revision = ?`
+          `INSERT OR REPLACE INTO dataset_case_checks(project_key, case_key, revision, passed,
+             checks, at) VALUES (?, ?, ?, ?, ?, ?)`
         )
-        .run(this.projectKey, caseKey, revision)
-      const isPublic = this.answersArePublic(caseKey, revision)
-      for (const { part, passed, detail } of checks) {
-        this.store.db
-          .prepare(
-            `INSERT INTO dataset_case_checks(project_key, case_key, revision, part, passed, detail, at)
-             VALUES (?, ?, ?, ?, ?, ?, ?)`
-          )
-          .run(
-            this.projectKey,
-            caseKey,
-            revision,
-            part,
-            passed ? 1 : 0,
-            this.vault.seal(detail, this.checkPlace(caseKey, revision), isPublic),
-            Date.now()
-          )
-      }
-      const passed = checks.length > 0 && checks.every((check) => check.passed)
+        .run(
+          this.projectKey,
+          caseKey,
+          revision,
+          passed ? 1 : 0,
+          this.vault.seal(
+            JSON.stringify(checks),
+            this.place(caseKey, revision, 'checks'),
+            this.answersArePublic(caseKey, revision)
+          ),
+          Date.now()
+        )
       this.record(caseKey, revision, passed ? 'verified' : 'verification-failed', by, null)
       if (!passed && status === 'admitted') {
         this.setStatus(caseKey, revision, 'draft')
@@ -271,10 +263,18 @@ export class CaseStore {
       if (!cleaned.success) {
         throw new DatasetProblem('redaction_breaks_case', z.prettifyError(cleaned.error))
       }
-      if (caseDigest(cleaned.data) === digest) {
+      const notes = this.history(caseKey)
+      const earlier = this.rows(caseKey)
+        .slice(0, -1)
+        .map((row) => this.stored(row))
+        .map((item) => [item.facts, item.body])
+      const stored = [earlier, notes.map((event) => event.note)]
+      if (
+        caseDigest(cleaned.data) === digest &&
+        JSON.stringify(replaceIn(stored, clean)) === JSON.stringify(stored)
+      ) {
         throw new DatasetProblem('nothing_to_redact')
       }
-      const notes = this.history(caseKey)
       this.eraseRevisions(caseKey, 'redacted', clean)
       for (const { seq, note: old } of notes) {
         if (old !== null) {
@@ -313,11 +313,12 @@ export class CaseStore {
 
   private insert(caseKey: string, revision: number, value: EvaluationCase): void {
     const isPublic = value.facts.answersPublishedAt !== null
-    const place = (column: string) => `${this.projectKey}/${caseKey}/${revision}/${column}`
+    const seal = (text: string, column: string) =>
+      this.vault.seal(text, this.place(caseKey, revision, column), isPublic)
     this.store.db
       .prepare(
         `INSERT INTO dataset_cases(project_key, case_key, revision, digest, participant_digest,
-           participant_json, facts, answers, answers_public, status, created_at)
+           participant, facts, answers, answers_public, status, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?)`
       )
       .run(
@@ -325,10 +326,11 @@ export class CaseStore {
         caseKey,
         revision,
         caseDigest(value),
-        contentDigest(value.participant),
-        JSON.stringify(value.participant),
-        this.vault.seal(JSON.stringify(value.facts), place('facts'), isPublic),
-        this.vault.seal(JSON.stringify(value.answers), place('answers'), isPublic),
+        // A participant could work this digest out and look its own case up.
+        seal(contentDigest(value.participant), 'participant_digest'),
+        seal(JSON.stringify(value.participant), 'participant'),
+        seal(JSON.stringify(value.facts), 'facts'),
+        seal(JSON.stringify(value.answers), 'answers'),
         isPublic ? 1 : 0,
         Date.now()
       )
@@ -340,16 +342,19 @@ export class CaseStore {
     clean: (text: string) => string = (text) => text
   ): void {
     for (const row of this.rows(caseKey)) {
-      const place = `${this.projectKey}/${caseKey}/${row.revision}/facts`
-      const facts = this.vault.unseal(row.facts, place)
-      const kept = JSON.stringify(replaceIn(JSON.parse(facts), clean))
+      const place = this.place(caseKey, row.revision, 'facts')
+      const facts = JSON.parse(this.vault.unseal(row.facts, place))
+      const kept = caseFactsSchema.safeParse(replaceIn(facts, clean))
+      if (!kept.success) {
+        throw new DatasetProblem('redaction_breaks_case', z.prettifyError(kept.error))
+      }
       this.store.db
         .prepare(
-          `UPDATE dataset_cases SET participant_json = NULL, answers = NULL, facts = ?,
+          `UPDATE dataset_cases SET participant = NULL, answers = NULL, facts = ?,
              status = 'withdrawn' WHERE project_key = ? AND case_key = ? AND revision = ?`
         )
         .run(
-          this.vault.seal(kept, place, row.answers_public),
+          this.vault.seal(JSON.stringify(kept.data), place, row.answers_public),
           this.projectKey,
           caseKey,
           row.revision
@@ -387,30 +392,25 @@ export class CaseStore {
   }
 
   private stored(row: z.infer<typeof caseRow>): StoredCase {
-    const place = (column: string) => `${this.projectKey}/${row.case_key}/${row.revision}/${column}`
-    const checks = this.store.db
-      .prepare(
-        `SELECT part, passed, detail, at FROM dataset_case_checks
-         WHERE project_key = ? AND case_key = ? AND revision = ?`
-      )
-      .all(this.projectKey, row.case_key, row.revision)
-      .map((check) => checkRow.parse(check).passed)
+    const unseal = (text: string, column: string) =>
+      this.vault.unseal(text, this.place(row.case_key, row.revision, column))
+    const checks = this.checkRow(row.case_key, row.revision)
     return {
       caseKey: row.case_key,
       revision: row.revision,
       digest: row.digest,
-      participantDigest: row.participant_digest,
+      participantDigest: unseal(row.participant_digest, 'participant_digest'),
       status: row.status,
       createdAt: row.created_at,
-      facts: caseFactsSchema.parse(JSON.parse(this.vault.unseal(row.facts, place('facts')))),
+      facts: caseFactsSchema.parse(JSON.parse(unseal(row.facts, 'facts'))),
       body:
-        row.participant_json === null || row.answers === null
+        row.participant === null || row.answers === null
           ? null
           : {
-              participant: participantInputsSchema.parse(JSON.parse(row.participant_json)),
-              answers: caseAnswersSchema.parse(
-                JSON.parse(this.vault.unseal(row.answers, place('answers')))
-              )
+              participant: participantInputsSchema.parse(
+                JSON.parse(unseal(row.participant, 'participant'))
+              ),
+              answers: caseAnswersSchema.parse(JSON.parse(unseal(row.answers, 'answers')))
             },
       exposures: this.store.db
         .prepare(
@@ -420,8 +420,7 @@ export class CaseStore {
         .all(this.projectKey, row.case_key)
         .map((exposure) => exposureRow.parse(exposure))
         .map(({ kind, source, at }) => ({ kind, source, at })),
-      verified:
-        checks.length === 0 ? 'not-run' : checks.every((passed) => passed) ? 'passed' : 'failed'
+      verified: checks ? (checks.passed ? 'passed' : 'failed') : 'not-run'
     }
   }
 
@@ -465,7 +464,17 @@ export class CaseStore {
     return `${this.projectKey}/${caseKey}/note`
   }
 
-  private checkPlace(caseKey: string, revision: number): string {
-    return `${this.projectKey}/${caseKey}/${revision}/check`
+  private place(caseKey: string, revision: number, column: string): string {
+    return `${this.projectKey}/${caseKey}/${revision}/${column}`
+  }
+
+  private checkRow(caseKey: string, revision: number) {
+    const row = this.store.db
+      .prepare(
+        `SELECT passed, checks, at FROM dataset_case_checks
+         WHERE project_key = ? AND case_key = ? AND revision = ?`
+      )
+      .get(this.projectKey, caseKey, revision)
+    return row && checkRow.parse(row)
   }
 }

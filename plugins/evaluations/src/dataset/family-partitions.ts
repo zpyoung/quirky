@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { DatasetProblem, type CaseStore, type StoredCase } from './case-store'
 import { areNearDuplicates, caseFingerprint } from './case-similarity'
+import type { EvaluatorVault } from './evaluator-vault'
 
 export const PARTITIONS = ['development', 'validation', 'holdout'] as const
 export type Partition = (typeof PARTITIONS)[number]
@@ -18,7 +19,7 @@ const shortfallSchema = z.strictObject({
 const freezeRow = z.object({
   freeze_id: z.string(),
   number: z.number(),
-  shortfalls_json: z.string().transform((text) => z.array(shortfallSchema).parse(JSON.parse(text))),
+  shortfalls: z.string(),
   by: z.string(),
   at: z.number()
 })
@@ -82,35 +83,29 @@ function assertDisjoint(chosen: readonly Placed[], usedBefore: readonly Placed[]
         throw new DatasetProblem('related_across_partitions', `${pair} (${origin})`)
       }
       const [print, otherPrint] = [prints[index], prints[later]]
-      if (print && otherPrint && areNearDuplicates(print, otherPrint)) {
+      if (
+        item.participantDigest === other.item.participantDigest ||
+        (print && otherPrint && areNearDuplicates(print, otherPrint))
+      ) {
         throw new DatasetProblem('duplicate_across_partitions', pair)
       }
     }
   }
 }
 
+const isRetired = ({ exposures }: StoredCase) => exposures.some(({ kind }) => kind !== 'published')
+
 /** A case a search could have learned from can't measure what the search produced. */
-function assertStillUnseen(
-  item: StoredCase,
-  partition: Partition,
-  known: readonly StoredCase[],
-  placedBefore: ReadonlyMap<string, Partition>
-): void {
-  if (partition === 'development') {
-    return
-  }
-  if (item.exposures.some(({ kind }) => kind !== 'published')) {
+function assertStillUnseen({ item, partition }: Placed, usedBefore: readonly Placed[]): void {
+  const learnedFrom = usedBefore.filter(
+    (other) =>
+      other.item.facts.family === item.facts.family &&
+      PARTITIONS.indexOf(other.partition) < PARTITIONS.indexOf(partition)
+  )
+  if (learnedFrom.some((other) => isRetired(other.item))) {
     throw new DatasetProblem('case_retired', item.facts.title)
   }
-  const learnedFrom = known.some((other) => {
-    const used = placedBefore.get(other.caseKey)
-    return (
-      other.facts.family === item.facts.family &&
-      used !== undefined &&
-      PARTITIONS.indexOf(used) < PARTITIONS.indexOf(partition)
-    )
-  })
-  if (learnedFrom) {
+  if (learnedFrom.length > 0) {
     throw new DatasetProblem('family_already_used', item.facts.family)
   }
 }
@@ -152,7 +147,10 @@ function findShortfalls(chosen: readonly Placed[]): Shortfall[] {
 }
 
 export class FamilyPartitions {
-  constructor(private readonly cases: CaseStore) {}
+  constructor(
+    private readonly cases: CaseStore,
+    private readonly vault: EvaluatorVault
+  ) {}
 
   /** Whole families move together. What is frozen never changes; new cases need a new freeze. */
   freeze(assignment: Readonly<Record<string, Partition>>, by: string): Freeze {
@@ -170,15 +168,9 @@ export class FamilyPartitions {
       if (chosen.length === 0) {
         throw new DatasetProblem('nothing_to_freeze')
       }
-      const placedBefore = this.earliestPartitions()
-      const usedBefore = known.flatMap((item) => {
-        const partition = placedBefore.get(item.caseKey)
-        return partition && !chosen.some((entry) => entry.item === item)
-          ? [{ item, partition }]
-          : []
-      })
-      for (const { item, partition } of chosen) {
-        assertStillUnseen(item, partition, known, placedBefore)
+      const usedBefore = this.usedBefore(known)
+      for (const entry of chosen) {
+        assertStillUnseen(entry, usedBefore)
       }
       assertDisjoint(chosen, usedBefore)
       const freezeId = `freeze-${randomUUID()}`
@@ -186,10 +178,21 @@ export class FamilyPartitions {
       const shortfalls = findShortfalls(chosen)
       store.db
         .prepare(
-          `INSERT INTO dataset_freezes(project_key, freeze_id, number, shortfalls_json, by, at)
+          `INSERT INTO dataset_freezes(project_key, freeze_id, number, shortfalls, by, at)
            VALUES (?, ?, ?, ?, ?, ?)`
         )
-        .run(projectKey, freezeId, number, JSON.stringify(shortfalls), by, Date.now())
+        .run(
+          projectKey,
+          freezeId,
+          number,
+          this.vault.seal(
+            JSON.stringify(shortfalls),
+            `${projectKey}/${freezeId}`,
+            chosen.every(({ item }) => item.facts.answersPublishedAt !== null)
+          ),
+          by,
+          Date.now()
+        )
       for (const { item, partition } of chosen) {
         store.db
           .prepare(
@@ -206,7 +209,7 @@ export class FamilyPartitions {
   list(): Freeze[] {
     return this.cases.store.db
       .prepare(
-        `SELECT freeze_id, number, shortfalls_json, by, at FROM dataset_freezes
+        `SELECT freeze_id, number, shortfalls, by, at FROM dataset_freezes
          WHERE project_key = ? ORDER BY number DESC`
       )
       .all(this.cases.projectKey)
@@ -216,7 +219,13 @@ export class FamilyPartitions {
         number: row.number,
         by: row.by,
         at: row.at,
-        shortfalls: row.shortfalls_json,
+        shortfalls: z
+          .array(shortfallSchema)
+          .parse(
+            JSON.parse(
+              this.vault.unseal(row.shortfalls, `${this.cases.projectKey}/${row.freeze_id}`)
+            )
+          ),
         members: this.members(row.freeze_id)
       }))
   }
@@ -238,6 +247,24 @@ export class FamilyPartitions {
       .all(this.cases.projectKey, freezeId)
       .map((row) => memberRow.parse(row))
       .map(({ case_key: caseKey, ...member }) => ({ caseKey, ...member }))
+  }
+
+  /** Every revision that was frozen, and the newest one. An exposed case counts as development. */
+  private usedBefore(known: readonly StoredCase[]): Placed[] {
+    const earliest = this.earliestPartitions()
+    const frozen = new Map(
+      this.list()
+        .flatMap(({ members }) => members)
+        .map((member) => [`${member.caseKey}/${member.revision}`, member])
+    )
+    known.forEach((item) => frozen.delete(`${item.caseKey}/${item.revision}`))
+    const older = [...frozen.values()].map(({ caseKey, revision }) =>
+      this.cases.get(caseKey, revision)
+    )
+    return [...known, ...older].flatMap((item) => {
+      const partition = isRetired(item) ? 'development' : earliest.get(item.caseKey)
+      return partition ? [{ item, partition }] : []
+    })
   }
 
   /** The least protected partition that each case was ever in. */

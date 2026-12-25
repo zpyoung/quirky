@@ -180,3 +180,74 @@ it('marks experiments unreplayable once a case is redacted, and needs a new revi
   )
   expect(partitions.get(freezeId).members).toHaveLength(16)
 })
+
+it('protects what an earlier freeze held, and refuses retired cases that come back as copies', async () => {
+  const datasets = await frozen()
+  const { admit, cases, experiments, partitions, freezeId } = datasets
+  const opened = partitions.freeze(
+    { sort: 'development', trim: 'development', join: 'development' },
+    'owner'
+  )
+  await runAll(datasets, opened.freezeId, 'search')
+  expect(() => experiments.register(freezeId, 'shortlist', ['candidate-a'])).toThrow(
+    'freeze_superseded'
+  )
+
+  const retired = await open()
+  const seen = retired.admit(smallCase('sort', 'defect', 7))
+  retired.cases.reportExposure(seen, 'owner', 'It was in a prompt.')
+  retired.cases.withdraw(seen, 'owner', 'Start over.')
+  retired.admit(smallCase('sort', 'defect', 7))
+  expect(() => retired.partitions.freeze({ sort: 'holdout' }, 'owner')).toThrow('case_retired')
+
+  const listed = cases.list().find(({ facts }) => facts.family === 'sum')
+  admit(smallCase('unrelated', 'defect', 90), listed?.caseKey)
+  const renamedFamily = smallCase('sum', listed?.facts.label ?? 'defect', 3)
+  admit({ ...renamedFamily, facts: { ...renamedFamily.facts, family: 'total' } })
+  expect(() => partitions.freeze({ total: 'holdout' }, 'owner')).toThrow(
+    'duplicate_across_partitions'
+  )
+})
+
+it('redacts text that only an earlier revision holds, and refuses what would make one unreadable', async () => {
+  const { admit, cases } = await open()
+  const caseKey = admit(smallCase('acme', 'defect', 3))
+  admit(smallCase('sum', 'defect', 4), caseKey)
+  expect(() => cases.redact(caseKey, ['acme'], 'owner', 'A customer.')).toThrow(
+    'redaction_breaks_case'
+  )
+  expect(cases.get(caseKey, 1).body).not.toBeNull()
+  cases.redact(caseKey, ['returns 3'], 'owner', 'A customer.')
+  expect(cases.get(caseKey, 1).body).toBeNull()
+  expect(cases.get(caseKey)).toMatchObject({ revision: 3, status: 'draft' })
+  expect(() => cases.redact(caseKey, ['returns 3'], 'owner', 'Again.')).toThrow('nothing_to_redact')
+})
+
+it('tells a participant no commit, and keeps private work, labels and results out of its reach in the database', async () => {
+  const datasets = await frozen()
+  const { admit, db, experiments, partitions, freezeId } = datasets
+  await runAll(datasets, freezeId, 'shortlist')
+  const readable = [
+    'dataset_cases',
+    'dataset_case_checks',
+    'dataset_case_events',
+    'dataset_freezes',
+    'dataset_results'
+  ]
+    .flatMap((table) => db.db.prepare(`SELECT * FROM ${table}`).all())
+    .flatMap((row) => Object.values(row).map(String))
+    .filter((value) => !value.startsWith('{"kind":"sealed"'))
+    .join('\n')
+  expect(readable).toContain('candidate-a')
+  expect(readable).not.toMatch(/returns 7|rebuilt|defect|control|sort|passed|failed|families/)
+
+  const real = smallCase('real', 'defect')
+  const commit = 'c'.repeat(40)
+  const base = { kind: 'repository', repoId: 'repo', commit, tree: commit } as const
+  admit({ ...real, participant: { ...real.participant, base } })
+  const { freezeId: newer } = partitions.freeze({ real: 'development' }, 'owner')
+  const { experimentId } = experiments.register(newer, 'search', ['candidate-a'])
+  const [task] = experiments.tasks(experimentId)
+  expect(task).toMatchObject({ requirements: 'real() returns 1.' })
+  expect(JSON.stringify(task)).not.toContain(commit)
+})

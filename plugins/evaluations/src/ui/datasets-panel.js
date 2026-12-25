@@ -90,13 +90,16 @@ export function datasetsPanel({ t, has, values, state, say, draw, explain, openR
     const request = { action: 'verify', caseKey: data.caseKey, revision: data.revision }
     say(t('checking'))
     let result = await call('datasets.act', request)
-    while (result.running && projectKey === state.projectKey && view.caseKey === data.caseKey) {
+    let running = result.running
+    while (running && projectKey === state.projectKey && view.caseKey === data.caseKey) {
       await new Promise((resolve) => setTimeout(resolve, VERIFY_AGAIN_MS))
-      result = await call('datasets.act', request)
+      // Asking to verify again would start over when the checks have just ended.
+      result = await call('datasets.read', { view: 'case', caseKey: data.caseKey })
+      running = result.verifying
     }
     if (result.problem) {
       complain(result)
-    } else if (!result.running) {
+    } else if (!running) {
       await show('verify')
       say(t('done'))
     }

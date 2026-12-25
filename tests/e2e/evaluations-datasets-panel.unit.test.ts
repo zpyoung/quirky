@@ -139,3 +139,25 @@ it('takes the built-in cases from draft to an exploratory freeze that can’t ba
   await vi.waitFor(() => expect(text()).toContain('only in the desktop app'))
   expect(text()).not.toMatch(/stale completion|issue-1012|Clean control/)
 })
+
+it('asks once for checks that end just after the panel was told they are still running', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'evaluations-panel-'))
+  cleanups.push(() => rmSync(profile, { recursive: true, force: true }))
+  await open('desktop', profile)
+  await click('Add the built-in cases')
+  await click(SEED)
+  const { invoke } = host
+  const requests: string[] = []
+  host.invoke = async (command, input) => {
+    const result = await invoke(command, input)
+    if (command === 'datasets.act') {
+      requests.push(JSON.stringify(input))
+      return { running: true }
+    }
+    return result
+  }
+  await click('Run checks')
+  await said('Done.')
+  expect(requests).toHaveLength(1)
+  expect(text()).toContain('Participants can’t find the answers')
+})

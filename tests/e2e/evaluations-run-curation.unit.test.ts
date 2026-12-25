@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import type { Context } from '@quirky/plugin-sdk'
 import { preparePlugin } from '@quirky/plugin-sdk/test'
 import { afterEach, expect, it } from 'vitest'
@@ -213,9 +214,17 @@ writeFileSync(process.env.QUIRKY_CHECK_REPORT, JSON.stringify({ checks: { built 
     readdirSync(profile)
       .map((file) => readFileSync(join(profile, file), 'latin1'))
       .join('')
-  expect(stored()).toContain('Orders are saved.')
+  expect(stored()).not.toContain('Orders are saved.')
   expect(stored()).not.toContain(HIDDEN)
   expect(stored()).not.toContain('Service hand-over')
+
+  const db = new DatabaseSync(join(profile, 'evaluations.db'))
+  const { participant } = z
+    .object({ participant: z.string() })
+    .parse(db.prepare('SELECT participant FROM dataset_cases').get())
+  db.close()
+  const sealed = participant.slice(0, 300)
+  expect(stored()).toContain(sealed)
 
   await owner('datasets.act', { action: 'withdraw', caseKey, note: 'The customer asked.' })
   expect(await read()).toMatchObject({
@@ -223,7 +232,7 @@ writeFileSync(process.env.QUIRKY_CHECK_REPORT, JSON.stringify({ checks: { built 
     digest: verified.digest,
     documents: []
   })
-  expect(stored()).not.toContain('Orders are saved.')
+  expect(stored()).not.toContain(sealed)
 })
 
 it('refuses a base whose files no longer match what was recorded', async () => {

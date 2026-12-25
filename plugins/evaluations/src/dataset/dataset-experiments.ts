@@ -33,17 +33,24 @@ const taskRow = z.object({
   revision: z.number(),
   digest: z.string()
 })
+const outcomeSchema = z.enum(['passed', 'failed', 'unavailable'])
 const resultRow = z.object({
   task_id: z.string(),
   subject: z.string(),
   attempt: z.number(),
-  outcome: z.enum(['passed', 'failed', 'unavailable']),
+  outcome: z.string(),
   detail: z.string().nullable(),
   at: z.number()
 })
 
-/** What a participant is told: the work, under a name that says nothing about the case. */
-export type ParticipantTask = { taskId: string; inputs: ParticipantInputs }
+/**
+ * What a participant is told, under a name that says nothing about the case. The base and change
+ * come only as a workspace, because a commit ID would lead to the upstream fix.
+ */
+export type ParticipantTask = { taskId: string } & Pick<
+  ParticipantInputs,
+  'requirements' | 'environment'
+>
 export type Experiment = {
   experimentId: string
   freezeId: string
@@ -80,6 +87,10 @@ export class DatasetExperiments {
     const { store, projectKey } = this.cases
     return store.transaction(() => {
       const freeze = this.partitions.get(freezeId)
+      // A newer freeze may have given a search what this one still protects.
+      if (this.partitions.list()[0]?.freezeId !== freezeId) {
+        throw new DatasetProblem('freeze_superseded')
+      }
       const chosen = [...new Set(subjects)]
       if (chosen.length === 0) {
         throw new DatasetProblem('no_candidates')
@@ -144,10 +155,10 @@ export class DatasetExperiments {
 
   /** In task ID order, which is random, so the order says nothing about families or labels. */
   tasks(experimentId: string): ParticipantTask[] {
-    return this.taskRows(experimentId).map((task) => ({
-      taskId: task.task_id,
-      inputs: this.body(task).participant
-    }))
+    return this.taskRows(experimentId).map((task) => {
+      const { requirements, environment } = this.body(task).participant
+      return { taskId: task.task_id, requirements, environment }
+    })
   }
 
   /** Covers the cases a search can see and nothing about the others, not even that they exist. */
@@ -259,7 +270,9 @@ export class DatasetExperiments {
           taskId: row.task_id,
           subject: row.subject,
           attempt: row.attempt,
-          outcome: row.outcome,
+          outcome: outcomeSchema.parse(
+            this.vault.unseal(row.outcome, `${experimentId}/${row.task_id}/outcome`)
+          ),
           failedChecks: detail?.failedChecks ?? [],
           note: detail?.note ?? null,
           at: row.at
@@ -274,6 +287,7 @@ export class DatasetExperiments {
       result.outcome === 'unavailable'
         ? { failedChecks: [], note: `${result.reason}\n${result.output}` }
         : { failedChecks: result.failedChecks, note: result.output }
+    const isPublic = this.cases.answersArePublic(caseKey, revision)
     store.transaction(() => {
       const attempts = this.results(experimentId).filter(
         (earlier) => earlier.taskId === taskId && earlier.subject === subject
@@ -289,12 +303,8 @@ export class DatasetExperiments {
           taskId,
           subject,
           attempts + 1,
-          result.outcome,
-          this.vault.seal(
-            JSON.stringify(detail),
-            `${experimentId}/${taskId}`,
-            this.cases.answersArePublic(caseKey, revision)
-          ),
+          this.vault.seal(result.outcome, `${experimentId}/${taskId}/outcome`, isPublic),
+          this.vault.seal(JSON.stringify(detail), `${experimentId}/${taskId}`, isPublic),
           Date.now()
         )
     })

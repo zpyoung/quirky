@@ -106,8 +106,9 @@ Code enforces this, not convention:
 - **Disk.** Hidden tests are written out only while they run. That is refused while any participant
   workspace is open, and no participant workspace opens while they are there. Whoever runs a
   participant must stop its agent before closing or submitting its workspace.
-- **Database.** Private answers, titles, notes and test output are encrypted. The key is in the
-  system's secret store through the `secrets` contract. Without a secret store, as on many headless
+- **Database.** For a private case, the work, answers, title, family, label, checks, notes and
+  results are encrypted. Its random ID, status, partition, content digest and whether its checks
+  passed are not. The key is in the system's secret store through the `secrets` contract. Without a secret store, as on many headless
   hosts, private cases are refused. They are never stored in the clear.
 - **Submissions.** A new repository reads the changed files, so nothing in the participant's own Git
   data runs.
@@ -130,9 +131,10 @@ result**. It never counts as a pass or a failure.
 - **Holdout** tests one final candidate from that shortlist.
 
 A freeze is refused when cases in different partitions share an issue, pull request, run or artifact,
-or are nearly the same, also after renaming. A family can't move to a more protected partition. When
-a search starts after validation or holdout results exist, those cases are retired: they can only be
-used for development, and the next round needs new ones.
+or are nearly the same, also after renaming. Earlier frozen revisions count too. A family can't move to
+a more protected partition. When a search starts after validation or holdout results exist, those
+cases are retired: they, their family and copies of them can only be used for development, and the
+next round needs new ones. Only the newest freeze can start an experiment.
 
 A set with an empty partition, a family without both a faulty case and a clean control, published
 answers, or a holdout below 3 families, 5 faulty cases and 5 clean controls is marked
@@ -161,7 +163,8 @@ support a release claim. Never commit a private holdout to a repository.
 
 ### Removing sensitive text
 
-- **Redact** adds a revision without the text and erases the earlier ones.
+- **Redact** adds a revision without the text and erases the earlier ones, also when only an
+  earlier one or a note holds it.
 - **Withdraw** erases the whole case.
 
 Both overwrite the text in the database, keep digests, provenance and history, and can't be undone.

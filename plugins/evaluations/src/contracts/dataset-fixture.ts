@@ -32,7 +32,7 @@ export async function openDatasetFixture() {
   )
   const db = new EvaluationsDb(null)
   const cases = new CaseStore(db, vault, 'project:shop')
-  const partitions = new FamilyPartitions(cases)
+  const partitions = new FamilyPartitions(cases, vault)
   const workspaces = new EvaluationWorkspaces(db, 'project:shop', noRepositories)
   const experiments = new DatasetExperiments(cases, partitions, vault, workspaces, noRepositories)
   return {
