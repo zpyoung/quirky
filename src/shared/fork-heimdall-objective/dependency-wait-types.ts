@@ -10,6 +10,8 @@ import { TaskKeySchema } from './plan-schema'
 /** Past this a task needs a person's decision, so it cannot suspend itself forever. */
 export const OBJECTIVE_DEPENDENCY_REQUESTS_MAX = 3
 export const OBJECTIVE_DEPENDENCY_PATHS_MAX = 16
+/** How long a suspended worker may stay unproven as stopped before a person is asked. */
+export const OBJECTIVE_SUSPENDED_WORKER_STOP_MS = 15 * 60_000
 export const OBJECTIVE_DEPENDENCY_TEXT_MAX = 1_000
 export const OBJECTIVE_DEPENDENCY_CHECKPOINT_MAX = 8_000
 
@@ -39,14 +41,15 @@ export const ObjectiveDependencyRequestSchema = z
   .strict()
 export type ObjectiveDependencyRequest = z.infer<typeof ObjectiveDependencyRequestSchema>
 
-/** Each of these needs a decision: the provider cannot, or can no longer, satisfy the request. */
+/** Each of these needs a decision, because waiting longer cannot settle it. */
 export const ObjectiveDependencyProblemSchema = z.enum([
   'provider-removed',
   'dependency-cycle',
   'request-limit',
   'provider-output-missing',
   'base-superseded',
-  'isolation-unavailable'
+  'isolation-unavailable',
+  'worker-not-stopped'
 ])
 export type ObjectiveDependencyProblem = z.infer<typeof ObjectiveDependencyProblemSchema>
 

@@ -162,7 +162,8 @@
           "approveOwnership": "仅针对这些任务、文件和理由接受检查结果，并让目标继续。",
           "repairRequirements": "此次运行无法自行补齐这些需求缺口。请批准再修正一次、更改需求、自行修正工作区，或停止该目标。",
           "resumeSuspendedTask": "在没有此任务所请求结果的情况下，基于已保存的编辑启动新的工作代理。",
-          "rebaseSuspendedTask": "此任务所请求的结果应用后，将已保存的编辑移到当前分支。"
+          "rebaseSuspendedTask": "此任务所请求的结果应用后，将已保存的编辑移到当前分支。",
+          "confirmSuspendedWorkerEnded": "请先关闭之前工作代理的会话。批准即表示确认它已结束，目标可以继续。"
         },
         "detail": {
           "requirements": "需求",
@@ -185,7 +186,8 @@
         "requestLimit": "此任务的等待次数已达上限。",
         "outputMissing": "该任务已完成，但没有留下所需文件。",
         "baseSuperseded": "分支中已不包含这些编辑所基于的提交。",
-        "isolationUnavailable": "该任务尚未完成，并且这些编辑仍在共享工作区中时无法运行。"
+        "isolationUnavailable": "该任务尚未完成，并且这些编辑仍在共享工作区中时无法运行。",
+        "workerNotStopped": "之前的工作代理可能仍在运行，主机无法确认它已结束。"
       }
     }
   }

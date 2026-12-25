@@ -98,6 +98,8 @@ export async function untouchedSuspendedWorkspace(args: {
   const record = objectiveStore.dispatchForId(wait.watcherId, wait.dispatchId)
   if (
     record?.state !== 'discarded' ||
+    // nothing but a person's word says that its worker ended
+    wait.acceptedProblems.includes('worker-not-stopped') ||
     objectiveStore
       .listDispatches(wait.watcherId)
       .some(

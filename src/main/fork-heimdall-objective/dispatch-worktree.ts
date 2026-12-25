@@ -263,7 +263,13 @@ export async function prepareObjectiveDispatchWorkspace(args: {
   const priorConflict = originalConflictRecord(args)
   const { continued } = args
   const restores = priorConflict === null && continued?.isolated ? continued : null
-  if ((effectiveCap <= 1 && priorConflict === null && !restores) || continued?.isolated === false) {
+  // at cap 1 a task leaves its edits uncommitted, where neither a waiting task nor its restore finds them
+  const isolates =
+    effectiveCap > 1 ||
+    priorConflict !== null ||
+    restores !== null ||
+    args.objectiveStore.dependencyWaits.needsCleanBranch(args.binding.enrollment.watcherId)
+  if (!isolates || continued?.isolated === false) {
     await args.context.lease.assertHeld()
     args.objectiveStore.clearParallelNoteWithPrefix(
       args.binding.enrollment.watcherId,

@@ -161,7 +161,12 @@ export function scheduleSuspendedTasks(
 
 /** What a suspended task needs once nothing else can be dispatched: a decision, or more time. */
 export function decideSuspendedTask(input: DecisionInput): ObjectiveDecisionOutcome | null {
-  const suspended = [...objectiveSuspendedTasks(input.snapshot.world, input.revision.id).values()]
+  const current = new Set(objectiveSuspendedTasks(input.snapshot.world, input.revision.id).values())
+  const suspended = (input.snapshot.world.dependencyWaits ?? []).filter(
+    // a worker of a replaced plan that may still write keeps its slot too
+    (wait) =>
+      current.has(wait) || (wait.state === 'blocked' && wait.reason === 'worker-not-stopped')
+  )
   const decisions = suspended.flatMap((wait) => {
     const problem = ObjectiveDependencyProblemSchema.safeParse(wait.reason)
     return wait.state === 'blocked' && problem.success
@@ -188,7 +193,7 @@ export function decideSuspendedTask(input: DecisionInput): ObjectiveDecisionOutc
 }
 
 function blockedTaskDecision(
-  { snapshot, ledger, attempts, revision }: DecisionInput,
+  { snapshot, ledger, attempts }: DecisionInput,
   blocked: ObjectiveDependencyWait,
   problem: ObjectiveDependencyProblem
 ): ObjectiveDecisionOutcome {
@@ -220,7 +225,7 @@ function blockedTaskDecision(
       recovery: 'replay-safe',
       contentIdentity: snapshot.contentIdentity,
       evidenceKey: `${blocked.operationId}:${problem}${retrySuffix}`,
-      revisionId: revision.id,
+      revisionId: blocked.revisionId,
       taskKey: blocked.taskKey,
       operationId: blocked.operationId,
       providerTaskKey: blocked.providerTaskKey,

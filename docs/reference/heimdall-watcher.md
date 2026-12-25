@@ -933,7 +933,7 @@ The worker does what it can without the other task, then adds one key to its nor
   waits and the second becomes a decision.
 - **Suspending.** The edits become one commit in the task's own worktree. They are not on the enrolled
   branch, and nothing else may use that worktree. The slot is freed only once the worker is released or
-  its session is gone.
+  its session is gone. If neither is proven within 15 minutes, you are asked. The host never assumes it.
 - **Waking.** Each tick reads every open wait again from the plan and the branch, before it decides
   (`dependency-wait-settlement.ts`). There is no second scheduler, timer or agent. A provider that was
   applied before the request was stored counts the same. Its report must name each required file and the
@@ -946,6 +946,9 @@ The worker does what it can without the other task, then adds one key to its nor
 - **Failed provider.** It follows its own retries and failure decision; the waiting task keeps waiting.
 - **Shared workspace.** A folder, or a run at cap 1, has nowhere to set edits aside. They stay in place
   and no other task starts. If the provider is done the task goes on; otherwise it needs a decision.
+- **Lowering the cap to 1.** While a task with a worktree of its own is suspended or not yet finished
+  after its resume, tasks still run one at a time in their own worktrees. Uncommitted edits in the
+  enrolled one would hide a provider's result and block the resume.
 - **Plan changes.** A dropped task or a replaced plan cancels its wait once its worker has stopped. An
   amended task starts over without the old edits. The old worktree is kept for inspection.
 
@@ -961,6 +964,13 @@ it from the app, the CLI or the phone.
 | `provider-output-missing` | the provider is applied but did not leave the required files | continues without the result                |
 | `isolation-unavailable`   | the provider cannot run next to edits in a shared workspace  | continues without the result                |
 | `base-superseded`         | the branch no longer contains the commit the edits began at  | moves the edits, still waits for the result |
+| `worker-not-stopped`      | nothing proved in 15 minutes that the earlier worker ended   | counts as your word that it has ended       |
+
+Close the earlier worker's session before you approve `worker-not-stopped`. While the host still sees
+it running, the approval is refused as `suspended-worker-still-running` and the question comes back. A
+new worker then starts in a new worktree, or in the same place when the workspace is shared. If the host
+sees the session end first, the run goes on without an answer. This question also covers a dropped,
+amended or replaced task, whose old worker holds its slot in the same way.
 
 An approval covers one problem of one wait. A different problem asks again. The trace's **Saw** lists
 the open waits under `dependencyWaits`.

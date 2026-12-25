@@ -130,6 +130,7 @@ describe('approval action presentation', () => {
         { label: 'Task', value: 'a', mono: true }
       ])
     )
+    expect(read('worker-not-stopped').explanation).toContain('confirms that it has ended')
     expect(read('from-a-newer-host').title).toBe('Continue suspended task')
   })
 

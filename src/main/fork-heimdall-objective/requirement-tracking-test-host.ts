@@ -31,6 +31,7 @@ import { git, createLandingRepositoryFixture } from './objective-git-test-fixtur
 import { ObjectiveStore } from './objective-store'
 import type { OwnershipProvider } from './ownership-lookup'
 import { issueObjectiveReportPath } from './report-ingestion'
+import { createRuntimeWorkspace } from './runtime-workspace-test-fixtures'
 
 const WATCHER_ID = 'watcher-1'
 const MAX_STEPS = 60
@@ -40,7 +41,8 @@ type DispatchAction = Extract<ObjectiveAction, { kind: `dispatch-${string}` }>
 export type WorkerAnswer = (action: DispatchAction, prompt: string) => unknown
 
 export type RequirementTrackingHostOptions = {
-  workspace: 'folder' | 'git'
+  /** `git-worktrees` can also give each task its own worktree, for a cap above 1. */
+  workspace: 'folder' | 'git' | 'git-worktrees'
   contract: Partial<ObjectiveEnrollmentPayload>
   answer: WorkerAnswer
   /** Fills the workspace before the objective first reads it. */
@@ -85,7 +87,14 @@ async function createWorkspace(
  * worker is played by the test, and only an explicit `approve()` stands for the user's decision.
  */
 export async function createRequirementTrackingHost(options: RequirementTrackingHostOptions) {
-  const { target, storage } = await createWorkspace(options)
+  const isolated =
+    options.workspace === 'git-worktrees'
+      ? await createRuntimeWorkspace({ ...options, workspace: 'git' })
+      : null
+  const { target, storage } = isolated
+    ? { target: isolated.enrolled, storage: isolated.storage }
+    : await createWorkspace(options)
+  let workerTarget = target
   await options.prepare?.(target, storage)
   const entries: LedgerEntry[] = []
   const submissions: SubmissionPreflightResult[] = []
@@ -101,13 +110,14 @@ export async function createRequirementTrackingHost(options: RequirementTracking
   }
   const worktreeId = target.kind === 'git' ? `repo::${target.workspacePath}` : null
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial double of QuirkyRuntimeService; an in-place run only resolves its workspace.
-  const runtime = {
+  const inPlaceRuntime = {
     resolveRuntimeGitTarget: async () => (target.kind === 'git' ? target.gitTarget : null),
     resolveRuntimeFileTarget: async () => ({
       executionHostId: 'local',
       worktree: { path: target.workspacePath, repoId: 'repo' }
     })
   } as unknown as QuirkyRuntimeService
+  const runtime = isolated?.runtime ?? inPlaceRuntime
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial double of Store; role launch only reads agent settings.
   const store = {
     getSettings: () => ({ defaultTuiAgent: 'claude', disabledTuiAgents: [] })
@@ -157,7 +167,7 @@ export async function createRequirementTrackingHost(options: RequirementTracking
     dispatchId: string,
     prompt: string
   ) {
-    const reportPath = await issueObjectiveReportPath(target, attempt.fingerprint)
+    const reportPath = await issueObjectiveReportPath(workerTarget, attempt.fingerprint)
     const report = await options.answer(action, prompt)
     const filesModified = action.kind === 'dispatch-node' ? reportedFiles(report) : []
     await writeFile(reportPath, JSON.stringify(report))
@@ -240,6 +250,8 @@ export async function createRequirementTrackingHost(options: RequirementTracking
       lease: TEST_LEASE,
       dispatchWorker: async (input) => {
         request = input
+        workerTarget =
+          isolated && input.workspaceId ? isolated.targetFor(input.workspaceId) : target
         return { status: 'dispatched', dispatchId }
       }
     })
@@ -267,6 +279,10 @@ export async function createRequirementTrackingHost(options: RequirementTracking
 
   return {
     target,
+    /** Where the worker that answers now was started. */
+    get workerTarget() {
+      return workerTarget
+    },
     runtime,
     watcher,
     entries,

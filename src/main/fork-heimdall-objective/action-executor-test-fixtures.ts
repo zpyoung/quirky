@@ -25,7 +25,8 @@ export const NO_DEPENDENCY_WAITS = {
   open: () => [],
   latest: () => null,
   forDispatch: () => null,
-  suspendedDispatchIds: () => new Set<string>()
+  suspendedDispatchIds: () => new Set<string>(),
+  needsCleanBranch: () => false
 }
 
 export const contract = {

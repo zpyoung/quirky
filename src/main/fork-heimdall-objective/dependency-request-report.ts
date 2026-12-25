@@ -40,6 +40,7 @@ function refusal(
     case 'provider-output-missing':
     case 'base-superseded':
     case 'isolation-unavailable':
+    case 'worker-not-stopped':
       return `dependencyRequest: ${problem}.`
   }
 }

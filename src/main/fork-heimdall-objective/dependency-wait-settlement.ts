@@ -1,7 +1,10 @@
 import type { LeaseGuard } from '../../shared/fork-heimdall/kind-contract'
 import type { WatcherLedger } from '../../shared/fork-heimdall/ledger-types'
 import type { WatcherEnrollment } from '../../shared/fork-heimdall/watcher-types'
-import type { ObjectiveDependencyWait } from '../../shared/fork-heimdall-objective/dependency-wait-types'
+import {
+  OBJECTIVE_SUSPENDED_WORKER_STOP_MS,
+  type ObjectiveDependencyWait
+} from '../../shared/fork-heimdall-objective/dependency-wait-types'
 import type { ObjectiveNodeProjection } from '../../shared/fork-heimdall-objective/detail-types'
 import { composeWorktreeId } from '../../shared/worktree/id'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
@@ -20,6 +23,7 @@ import { resolveObjectiveWorkspaceTarget } from './workspace-target'
 type Verdict = Pick<ObjectiveDependencyWait, 'state' | 'reason'>
 
 const WAITING: Verdict = { state: 'waiting', reason: null }
+const WORKER_NOT_STOPPED: Verdict = { state: 'blocked', reason: 'worker-not-stopped' }
 
 type SettlementArgs = {
   runtime: QuirkyRuntimeService
@@ -32,9 +36,13 @@ type SettlementArgs = {
 
 async function workerHasStopped(
   { runtime, objectiveStore, enrollment, workerReleaseConfirmed }: SettlementArgs,
-  { dispatchId }: StoredDependencyWait
+  { dispatchId, workerStoppedAtMs, acceptedProblems }: StoredDependencyWait
 ): Promise<boolean> {
-  if (workerReleaseConfirmed(dispatchId)) {
+  if (
+    workerStoppedAtMs !== null ||
+    acceptedProblems.includes('worker-not-stopped') ||
+    workerReleaseConfirmed(dispatchId)
+  ) {
     return true
   }
   const record = objectiveStore.dispatchForId(enrollment.watcherId, dispatchId)
@@ -119,7 +127,7 @@ export async function settleDependencyWaits(args: SettlementArgs): Promise<boole
   const earlier: ObjectiveDependencyWait[] = []
   let changed = false
   for (const wait of waits) {
-    const stopped = wait.workerStoppedAtMs !== null || (await workerHasStopped(args, wait))
+    const stopped = await workerHasStopped(args, wait)
     if (stopped && wait.workerStoppedAtMs === null) {
       await lease.assertHeld()
       dependencyWaits.markWorkerStopped(wait.operationId, Date.now())
@@ -144,14 +152,20 @@ export async function settleDependencyWaits(args: SettlementArgs): Promise<boole
         target
       ).catch(() => verdict)
     }
-    if (
-      stopped &&
+    const accepted =
       verdict.state === 'blocked' &&
       wait.acceptedProblems.some((problem) => problem === verdict.reason)
-    ) {
+    if (stopped && accepted) {
       verdict = { state: 'woken', reason: verdict.reason }
     } else if (!stopped && verdict.state === 'woken') {
       verdict = WAITING
+    }
+    if (
+      !stopped &&
+      (accepted || verdict.state === 'waiting') &&
+      Date.now() - wait.createdAtMs >= OBJECTIVE_SUSPENDED_WORKER_STOP_MS
+    ) {
+      verdict = WORKER_NOT_STOPPED
     }
     earlier.push({ ...wait, ...verdict })
     if (verdict.state !== wait.state || verdict.reason !== wait.reason) {
