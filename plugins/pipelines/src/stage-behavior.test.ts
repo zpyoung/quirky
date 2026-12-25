@@ -62,7 +62,8 @@ async function startedRun(answer: () => Promise<unknown>) {
   } as unknown as Context
   const invoke = await preparePlugin(plugin, [
     ...manifest.contributes.commands.map((command: { id: string }) => command.id),
-    ...manifest.contributes.provides.map((provider: { handler: string }) => provider.handler)
+    ...manifest.contributes.provides.map((provider: { handler: string }) => provider.handler),
+    ...manifest.contributes.liveResources.map((resource: { handler: string }) => resource.handler)
   ])
   const call = async (name: string, input: Record<string, unknown>) => {
     const { ok, value } = Object(
