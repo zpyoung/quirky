@@ -74,6 +74,11 @@ const RECOVERY_LOCALES = {
       question_with_liaison:
         'El enlace tiene la pregunta de esta etapa. Te llegará si no hay respuesta a tiempo.',
       question_open: 'Esta etapa espera una respuesta. Responde en Needs You.',
+      question_not_allowed:
+        'Esta etapa espera una respuesta. Debes permitir que Workstreams te pregunte.',
+      question_in_workstreams: 'Esta etapa espera una respuesta. Responde en Workstreams.',
+      question_unsent:
+        'Esta etapa espera una respuesta. Su pregunta no pudo llegar a Needs You. Quirky volverá a intentarlo.',
       question_unreadable:
         'Esta etapa espera una respuesta y Quirky no puede leer quién tiene la pregunta.',
       check_running: 'La comprobación de esta etapa está en curso.',
@@ -186,6 +191,11 @@ const RECOVERY_LOCALES = {
       question_with_liaison:
         'La liaison a la question de cette étape. Elle vous sera transmise sans réponse à temps.',
       question_open: 'Cette étape attend une réponse. Répondez dans « Vous concerne ».',
+      question_not_allowed:
+        'Cette étape attend une réponse. Vous devez autoriser Workstreams à vous poser des questions.',
+      question_in_workstreams: 'Cette étape attend une réponse. Répondez dans Workstreams.',
+      question_unsent:
+        "Cette étape attend une réponse. Sa question n'a pas pu atteindre « Vous concerne ». Quirky réessaiera.",
       question_unreadable:
         'Cette étape attend une réponse, et Quirky ne peut pas lire qui a la question.',
       check_running: 'La vérification de cette étape est en cours.',
@@ -296,6 +306,11 @@ const RECOVERY_LOCALES = {
       question_with_liaison:
         'このステージの質問はリエゾンにあります。期限までに回答がなければあなたに回ります。',
       question_open: 'このステージは回答を待っています。「対応が必要」で回答してください。',
+      question_not_allowed:
+        'このステージは回答を待っています。Workstreams があなたに質問することを許可してください。',
+      question_in_workstreams: 'このステージは回答を待っています。Workstreams で回答してください。',
+      question_unsent:
+        'このステージは回答を待っています。質問を「対応が必要」に送れませんでした。Quirky が再試行します。',
       question_unreadable:
         'このステージは回答を待っていますが、質問が誰にあるか Quirky は読み取れません。',
       check_running: 'このステージのチェックを実行中です。',
@@ -404,6 +419,11 @@ const RECOVERY_LOCALES = {
       question_with_liaison:
         '연락 담당이 이 단계의 질문을 가지고 있습니다. 제때 답변이 없으면 나에게 넘어옵니다.',
       question_open: '이 단계는 답변을 기다리고 있습니다. "확인 필요"에서 답변하세요.',
+      question_not_allowed:
+        '이 단계는 답변을 기다리고 있습니다. Workstreams가 질문할 수 있도록 허용해야 합니다.',
+      question_in_workstreams: '이 단계는 답변을 기다리고 있습니다. Workstreams에서 답변하세요.',
+      question_unsent:
+        '이 단계는 답변을 기다리고 있습니다. 질문을 "확인 필요"로 보내지 못했습니다. Quirky가 다시 시도합니다.',
       question_unreadable:
         '이 단계는 답변을 기다리고 있지만, 누가 질문을 가지고 있는지 읽을 수 없습니다.',
       check_running: '이 단계의 검사가 실행 중입니다.',
@@ -507,6 +527,9 @@ const RECOVERY_LOCALES = {
       question_answered: '此阶段的问题已得到回答。此次运行尚未采用该回答。',
       question_with_liaison: '联络官持有此阶段的问题。若未及时回答，将转给你。',
       question_open: '此阶段正在等待回答。请在“需要你”中回答。',
+      question_not_allowed: '此阶段正在等待回答。你需要允许 Workstreams 向你提问。',
+      question_in_workstreams: '此阶段正在等待回答。请在 Workstreams 中回答。',
+      question_unsent: '此阶段正在等待回答。其问题未能送达“需要你”。Quirky 将重试。',
       question_unreadable: '此阶段正在等待回答，但 Quirky 无法读取问题在谁手中。',
       check_running: '此阶段的检查正在运行。',
       check_interrupted: '此阶段的检查在保存结果之前停止了。',

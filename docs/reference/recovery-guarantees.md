@@ -525,6 +525,9 @@ when Quirky looks again, and what can be done:
   same file.
 - **A waiting run adds no alert.** A question keeps its one Needs You item, and checking it again files no second
   one. **Fixture**: the same file.
+- **A run never points to a card that isn't there.** While a question hasn't reached Needs You, the run says to
+  allow Workstreams to ask, to answer in Workstreams, or that Quirky will try again. **Test**:
+  [pipeline-run-recovery-state.unit.test.ts](../../tests/e2e/pipeline-run-recovery-state.unit.test.ts).
 - **Unknown stays unknown.** Evidence that can't be read is shown as out of reach, and a count nobody keeps as
   not tracked. A run that isn't waiting still says how many of its requests were never answered. **Test**:
   [pipeline-run-recovery-state.unit.test.ts](../../tests/e2e/pipeline-run-recovery-state.unit.test.ts).

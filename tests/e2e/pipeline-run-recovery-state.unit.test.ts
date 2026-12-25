@@ -1,9 +1,12 @@
 import type { RecoveryState } from '@quirky/plugin-sdk/recovery-state'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { BackgroundTickClock } from '../../plugins/pipelines/src/engine/background-tick-clock'
 import { describeRunRecovery } from '../../plugins/pipelines/src/engine/run-recovery-state'
 import { recoverRun } from '../../plugins/pipelines/src/engine/run-recovery-actions'
-import { readStageWaitStatus } from '../../plugins/pipelines/src/engine/stage-wait-status'
+import {
+  readStageWaitStatus,
+  type StageWait
+} from '../../plugins/pipelines/src/engine/stage-wait-status'
 import {
   oneOffLaunchState,
   STOPPED_UNCONFIRMED
@@ -237,6 +240,73 @@ it.each([
       evidence: [{ kind: 'question', state }]
     }
   ])
+})
+
+/** An agent that never confirms its start, so Quirky ends up asking the owner. */
+async function askedAboutStart() {
+  const f = new OneOffPipelineRun()
+  const { startWorker } = f.scope
+  f.scope.startWorker = async (project, request) => {
+    await startWorker(project, request)
+    throw new Error('outcome unknown')
+  }
+  await f.start({ handoff: { policy: 'clean' } })
+  while (!f.pendingDecision && f.starts.length < 10) {
+    await f.tick()
+  }
+  return f
+}
+
+describe.each([
+  ['a stage', askedOwner, 'question_open'],
+  ['a start nobody confirmed', askedAboutStart, 'start_not_confirmed']
+])('a question about %s', (_name, ask, sentCause) => {
+  const stateWith = async (changes: Partial<StageWait>) => {
+    const f = await ask()
+    const { decisionStatus } = f.scope
+    f.scope.decisionStatus = async (...args) => {
+      const read = await decisionStatus(...args)
+      return read.status === 'read'
+        ? { ...read, decisions: read.decisions.map((entry) => ({ ...entry, ...changes })) }
+        : read
+    }
+    return recoveryOf(f)
+  }
+  const retryOf = ({ items }: RecoveryState) =>
+    items[0]?.actions.find(({ action }) => action === 'retry')
+
+  it.each([
+    ['refused', 'question_not_allowed', 'You need to allow Workstreams to ask you.', 'none'],
+    ['no_inbox', 'question_in_workstreams', 'Answer in Workstreams.', 'none'],
+    [null, 'question_in_workstreams', 'Answer in Workstreams.', 'none'],
+    ['unreachable', 'question_unsent', 'Quirky will try again.', 'unknown']
+  ] as const)('sends nobody to Needs You while it is %s', async (delivery, cause, text, wake) => {
+    const recovery = await stateWith({ delivery })
+    expect(recovery.items).toMatchObject([{ cause, nextWake: { kind: wake } }])
+    expect(recovery.items[0]?.text).toContain(text)
+    expect(JSON.stringify(recovery)).not.toContain('Answer in Needs You.')
+    expect(retryOf(recovery)).toMatchObject({ available: false, reason: 'not-offered' })
+  })
+
+  it('sends the owner to Needs You once it is there, or on its way', async () => {
+    for (const changes of [{}, { state: 'awaiting-liaison', delivery: null }] as const) {
+      const recovery = await stateWith(changes)
+      expect(recovery.items).toMatchObject([{ cause: sentCause }])
+      expect(retryOf(recovery)).toMatchObject({ reason: 'answer-in-needs-you' })
+    }
+  })
+
+  it('leaves it to the liaison, and to the run once it is answered', async () => {
+    const withLiaison = await stateWith({
+      state: 'awaiting-liaison',
+      responder: 'liaison',
+      respondBy: Date.parse('2026-12-24T10:00:00.000Z'),
+      delivery: null
+    })
+    expect(withLiaison.items).toMatchObject([{ cause: 'question_with_liaison' }])
+    const answered = await stateWith({ state: 'settled', responder: null, delivery: null })
+    expect(answered.items).toMatchObject([{ cause: 'question_answered' }])
+  })
 })
 
 it('counts an answer that arrives twice without moving the run, and never guesses for an old run', async () => {

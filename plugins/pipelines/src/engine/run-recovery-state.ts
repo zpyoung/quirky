@@ -28,7 +28,7 @@ import {
   startHoldingNextAgent,
   unresolvedStageLaunch
 } from './stage-launch-intent'
-import type { StageWaitRead } from './stage-wait-status'
+import type { StageWait, StageWaitRead } from './stage-wait-status'
 import { START_ASK_LIMIT } from './unconfirmed-start'
 
 /** Who asks. An agent tool can't prove that a person called it, whichever computer it came from. */
@@ -101,6 +101,18 @@ function item(
   }
 }
 
+/** Why a question that waits on the owner has no card in Needs You. */
+function undeliveredCause({ state, delivery }: StageWait): RecoveryCause | null {
+  if (state !== 'waiting-on-you' || delivery === 'sent') {
+    return null
+  }
+  return delivery === 'refused'
+    ? 'question_not_allowed'
+    : delivery === 'unreachable'
+      ? 'question_unsent'
+      : 'question_in_workstreams'
+}
+
 function questionItem({ run, stage, state, sources }: CurrentStage): RecoveryItemDraft | null {
   const { caller, clock, nowMs } = sources
   const pending = state.decisions.find((decision) => decision.state === 'pending')
@@ -139,16 +151,20 @@ function questionItem({ run, stage, state, sources }: CurrentStage): RecoveryIte
       blocked: { retry: 'not-offered' }
     })
   }
-  if (
-    pending.kind === 'handoff-paused' &&
-    pending.degradedReasons?.includes('start_not_confirmed')
-  ) {
+  const isAboutStart =
+    pending.kind === 'handoff-paused' && !!pending.degradedReasons?.includes('start_not_confirmed')
+  const about = isAboutStart
+    ? {
+        ...facts,
+        subject: { kind: 'stage-launch' as const, id: stage.id },
+        uncertainty: 'outcome-unknown' as const,
+        retryPolicy: 'after-proof' as const
+      }
+    : facts
+  if (isAboutStart && wait.state !== 'read') {
     return item(run, caller, {
-      ...facts,
+      ...about,
       cause: 'start_not_confirmed',
-      subject: { kind: 'stage-launch', id: stage.id },
-      uncertainty: 'outcome-unknown',
-      retryPolicy: 'after-proof',
       nextWake: { kind: 'none' },
       evidence: evidence('available'),
       blocked: answer
@@ -167,7 +183,7 @@ function questionItem({ run, stage, state, sources }: CurrentStage): RecoveryIte
   }
   if (wait.wait.state === 'settled') {
     return item(run, caller, {
-      ...facts,
+      ...about,
       cause: 'question_answered',
       nextWake: tick,
       evidence: evidence('available'),
@@ -176,16 +192,20 @@ function questionItem({ run, stage, state, sources }: CurrentStage): RecoveryIte
   }
   const { responder, respondBy } = wait.wait
   const isWithLiaison = responder === 'liaison' && respondBy !== null
+  const undelivered = undeliveredCause(wait.wait)
   return item(run, caller, {
-    ...facts,
+    ...about,
     cause: isWithLiaison
       ? 'question_with_liaison'
-      : (earlierCheckCause(state, question) ?? 'question_open'),
+      : (undelivered ??
+        (isAboutStart
+          ? 'start_not_confirmed'
+          : (earlierCheckCause(state, question) ?? 'question_open'))),
     nextWake: isWithLiaison
       ? { kind: 'scheduled', at: new Date(respondBy).toISOString() }
-      : { kind: 'none' },
+      : { kind: undelivered === 'question_unsent' ? 'unknown' : 'none' },
     evidence: evidence('available'),
-    blocked: isWithLiaison ? { retry: 'not-offered' } : answer
+    blocked: isWithLiaison || undelivered ? { retry: 'not-offered' } : answer
   })
 }
 

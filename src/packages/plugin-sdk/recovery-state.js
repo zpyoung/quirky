@@ -23,6 +23,11 @@ const CAUSE_TEXT = {
   question_with_liaison:
     "The liaison has this stage's question. It goes to you if there is no answer in time.",
   question_open: 'This stage is waiting for an answer. Answer in Needs You.',
+  question_not_allowed:
+    'This stage is waiting for an answer. You need to allow Workstreams to ask you.',
+  question_in_workstreams: 'This stage is waiting for an answer. Answer in Workstreams.',
+  question_unsent:
+    "This stage is waiting for an answer. Its question couldn't reach Needs You. Quirky will try again.",
   question_unreadable:
     "This stage is waiting for an answer, and Quirky can't read who has the question.",
   check_running: "This stage's check is running.",
