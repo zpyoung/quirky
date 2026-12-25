@@ -70,10 +70,6 @@ export function openPluginSearchResult(
     })
     navigatePluginPanel({ tabId, generation: source.generation }, target)
   }
-  const store = useAppStore.getState()
-  store.setActiveView('terminal')
-  if (store.agentDashboardDrawerOpen) {
-    store.setAgentDashboardDrawerOpen(false)
-  }
+  useAppStore.getState().setActiveView('terminal')
   return 'opened'
 }
