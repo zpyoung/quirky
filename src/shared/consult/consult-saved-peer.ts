@@ -5,6 +5,7 @@ import { z } from 'zod'
 import type { StructuredAgentId } from '../agent-session-provider-handle'
 import { isStructuredAgentId } from '../agent-session-provider-handle-encoding'
 import { isTuiAgent } from '../tui-agent-config'
+import type { DelegatedTaskGrant } from '../delegation/delegated-task'
 import { isPeerEligibleAgent } from './consult-peer-eligibility'
 
 export const PEER_COLOR_TOKENS = [
@@ -56,6 +57,8 @@ export type ResolvedPeer = {
   effort: string | null
   color: PeerColorToken
   saved: boolean
+  /** A bounded task gets a session of its own, held to this grant. */
+  task?: DelegatedTaskGrant
 }
 
 export function savedPeerKey(peerId: string): string {

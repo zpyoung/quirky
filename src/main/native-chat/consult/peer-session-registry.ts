@@ -171,7 +171,8 @@ export class PeerSessionRegistry {
         harnessVersion: this.deps.harnessVersion?.(peer.agent) ?? null
       },
       lastContextItemId: null,
-      retiredAt: null
+      retiredAt: null,
+      ...(peer.task ? { task: peer.task } : {})
     }
     const created = await this.deps.create({
       leadSessionId,

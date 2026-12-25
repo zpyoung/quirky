@@ -32,7 +32,9 @@ type OwnerConsultDelivery = {
 }
 
 const ownerDeliveries = new Map<string, OwnerConsultDelivery[]>()
-const leadNotes = new Map<string, { id: string; text: string }[]>()
+type LeadNote = { id: string; text: string; onSent?: () => void }
+
+const leadNotes = new Map<string, LeadNote[]>()
 
 /** Holds the replies for the lead turn that carries the owner's message. */
 export function queueOwnerConsultDelivery(
@@ -78,10 +80,26 @@ function dropDeliveries(
   }
 }
 
-/** Holds a note for the lead's next conversational send, whatever it is. */
-export function queueLeadNote(leadSessionId: string, id: string, text: string): void {
+/** Holds a note for the lead's next conversational send, whatever it is; `onSent` says that the
+ *  lead's agent took it. */
+export function queueLeadNote(
+  leadSessionId: string,
+  id: string,
+  text: string,
+  onSent?: () => void
+): void {
   const notes = (leadNotes.get(leadSessionId) ?? []).filter((note) => note.id !== id)
-  leadNotes.set(leadSessionId, [...notes, { id, text }])
+  leadNotes.set(leadSessionId, [...notes, { id, text, ...(onSent ? { onSent } : {}) }])
+}
+
+/** Takes a note back that the lead is told some other way. */
+export function dropLeadNote(leadSessionId: string, id: string): void {
+  const kept = (leadNotes.get(leadSessionId) ?? []).filter((note) => note.id !== id)
+  if (kept.length > 0) {
+    leadNotes.set(leadSessionId, kept)
+  } else {
+    leadNotes.delete(leadSessionId)
+  }
 }
 
 /** Drops everything a lead is owed, for a chat that ended or was rewound past it. */
@@ -225,6 +243,7 @@ function consultContextFor(
       } else {
         leadNotes.delete(ctx.sessionId)
       }
+      notes.forEach(({ onSent }) => onSent?.())
       for (const { body } of resolved) {
         const identity = openPointIdentity(body.openPointId)
         const current = ctx.journal.item(agentJournalItemKey(identity))

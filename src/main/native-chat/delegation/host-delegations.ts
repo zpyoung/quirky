@@ -1,0 +1,495 @@
+// Work a lead agent hands to specialists. One delegation is one consult whose peers each run one task
+// under a grant the host keeps, and one tree in the ledger that is closed when the lead has the
+// results. The lead decides what to use: nothing here changes its workspace.
+
+import type { AgentSessionExecutionLocation } from '../../../shared/agent-session-record'
+import { peerColorForKey, type ResolvedPeer } from '../../../shared/consult/consult-saved-peer'
+import {
+  delegatedPeerKey,
+  DELEGATION_LIMITS,
+  type DelegatedTaskRequest
+} from '../../../shared/delegation/delegated-task'
+import { runKeyedSerializedOperation } from '../../cli/keyed-promise-queue'
+import { budgetQuestionItemId } from '../consult/consult-budget'
+import { dropLeadNote, queueLeadNote } from '../consult/consult-lead-delivery'
+import { notifyConsultChanged, type Consult } from '../consult/consult-model'
+import type { ConsultSessionLifecycle } from '../consult/consult-session-lifecycle-hooks'
+import { waitForConsultEnvelope } from '../consult/consult-wait-envelope'
+import { answerHostQuestion } from '../consult/host-question-prompts'
+import { removeLeftoverCopies, workspaceTree } from './delegated-copies'
+import { delegatedTasksFolder } from './delegated-task-guard'
+import { delegatedSessions, planDelegatedTask } from './delegated-task-plan'
+import {
+  budgetMicros,
+  DelegatedTaskRun,
+  type DelegatedTaskPlan,
+  type DelegationHostPorts
+} from './delegated-task-run'
+import { DelegationLedger, type LedgerRoot } from './delegation-ledger'
+import { DelegationReports } from './delegation-reports'
+import { ALONE_WITHOUT_REVIEW, delegatedTaskName, delegationStatusText } from './delegation-results'
+
+type DelegationStart = {
+  /** Names the request, so a repeated one starts nothing. */
+  callId: string
+  background: boolean
+  tasks: readonly DelegatedTaskRequest[]
+  /** What the lead may do now. */
+  leadTools: readonly string[]
+}
+
+export type DelegationAnswer =
+  | { status: 'running' | 'settled'; id: string; text: string }
+  | { status: 'refused'; text: string }
+
+/** One lead's delegations. */
+export type ChatDelegation = {
+  /** An aborted `signal` says that nobody reads the answer any more. */
+  start(request: DelegationStart, signal: AbortSignal): Promise<DelegationAnswer>
+  /** Waits up to `waitMs` for the results. Handed to a tool call, they count as delivered once Pi
+   *  says that call ended well. */
+  results(
+    request: { callId: string; id: string | null; waitMs: number },
+    signal: AbortSignal
+  ): Promise<DelegationAnswer>
+  /** Without an `id`: what the tool call `callId` started and waited for. */
+  stop(target: {
+    id: string | null
+    taskId: string | null
+    callId: string
+  }): Promise<DelegationAnswer>
+  toolEnded(callId: string, isError: boolean): void
+  /** The lead's program is gone, with every call it had open. */
+  leadStopped(): void
+}
+
+type Delegation = {
+  root: LedgerRoot
+  leadSessionId: string
+  background: boolean
+  /** Null for one that was over before this start of Quirky. */
+  consult: Consult | null
+  settled: boolean
+  /** The foreground tool call it belongs to: stopping that call stops it. */
+  startedBy: string | null
+  /** The tool call that waits for the results. */
+  waiter: string | null
+  /** The results are in that call's answer. */
+  handed: boolean
+}
+
+const WAIT_MS = 30_000
+
+const refused = (reason: string): DelegationAnswer => ({
+  status: 'refused',
+  text: `${reason} ${ALONE_WITHOUT_REVIEW}`
+})
+
+const NOT_OWED: DelegationAnswer = {
+  status: 'refused',
+  text: 'No such results wait for you in this chat. What you had already is on its cards.'
+}
+
+const errorText = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error)
+
+export class HostDelegations {
+  private readonly ledger: DelegationLedger
+  private readonly reports: DelegationReports
+  /** Those whose results the lead does not have yet. */
+  private readonly delegations = new Map<string, Delegation>()
+  private readonly starting = new Map<string, Promise<void>>()
+
+  constructor(private readonly ports: DelegationHostPorts) {
+    this.ledger = new DelegationLedger(ports.journalDatabase, () => ports.engine.ports.now())
+    this.reports = new DelegationReports(ports, this.ledger)
+  }
+
+  /** Null for a session that may not delegate: one that works for another chat. */
+  private of(sessionId: string): ChatDelegation | null {
+    const refusal = this.ports.engine.callerRefusal({ kind: 'agent', sessionId }, sessionId)
+    return refusal
+      ? null
+      : {
+          // one at a time, so two calls stay under the limit together
+          start: (request, signal) =>
+            runKeyedSerializedOperation(this.starting, sessionId, () =>
+              this.start(sessionId, request, signal)
+            ),
+          results: (request, signal) => this.results(sessionId, request, signal),
+          // behind a start on its way, which it may be about
+          stop: (target) =>
+            runKeyedSerializedOperation(this.starting, sessionId, () =>
+              this.stop(sessionId, target)
+            ),
+          toolEnded: (callId, isError) => this.toolEnded(sessionId, callId, isError),
+          leadStopped: () => {
+            for (const delegation of this.ofLead(sessionId)) {
+              this.stopWaiting(delegation)
+            }
+          }
+        }
+  }
+
+  private ofLead(leadSessionId: string): Delegation[] {
+    return [...this.delegations.values()].filter((each) => each.leadSessionId === leadSessionId)
+  }
+
+  private async start(
+    leadSessionId: string,
+    request: DelegationStart,
+    signal: AbortSignal
+  ): Promise<DelegationAnswer> {
+    const { engine } = this.ports
+    const lead = engine.ports.store.getRecord(leadSessionId)
+    const workspace = await this.ports.workspaceFolder(leadSessionId)
+    if (!lead || workspace === null) {
+      return refused('This chat has no workspace here to delegate in.')
+    }
+    const replayed = engine.replayed(leadSessionId, request.callId)
+    if (replayed !== undefined) {
+      const earlier = this.delegations.get(replayed)
+      return earlier ? this.status(earlier) : NOT_OWED
+    }
+    const running = this.ofLead(leadSessionId)
+      .filter(({ settled }) => !settled)
+      .reduce((sum, { consult }) => sum + (consult?.runs.size ?? 0), 0)
+    if (running + request.tasks.length > DELEGATION_LIMITS.running) {
+      return refused(`At most ${DELEGATION_LIMITS.running} tasks run at once, and ${running} do.`)
+    }
+    const plans: DelegatedTaskPlan[] = []
+    for (const task of request.tasks) {
+      const plan = await planDelegatedTask(
+        this.ports,
+        leadSessionId,
+        workspace,
+        task,
+        request.leadTools
+      )
+      if (typeof plan === 'string') {
+        return refused(`“${task.title}” can’t be delegated: ${plan}`)
+      }
+      plans.push(plan)
+    }
+    const leadModel = await this.ports.leadModel(leadSessionId).catch(() => null)
+    const peers: ResolvedPeer[] = []
+    for (const { id, request: task } of plans) {
+      const key = delegatedPeerKey(id)
+      const model = task.model ?? leadModel
+      if (!model) {
+        return refused(`Quirky doesn’t know your model yet. Name one for “${task.title}”.`)
+      }
+      peers.push({
+        key,
+        name: delegatedTaskName(task.kind, task.title),
+        agent: lead.provider,
+        model,
+        effort: null,
+        color: peerColorForKey(key),
+        saved: false
+      })
+    }
+    const root = { id: engine.ports.randomId(), projectKey: projectKeyOf(lead.location) }
+    let start: ReturnType<typeof workspaceTree> | null = null
+    const context = {
+      ports: this.ports,
+      ledger: this.ledger,
+      root,
+      workspace,
+      background: request.background,
+      start: () => (start ??= workspaceTree(workspace))
+    }
+    const turnScope = await engine.writer.leadTurnScope(leadSessionId)
+    try {
+      this.ledger.open(
+        root,
+        { sessionId: leadSessionId, hostId: lead.location.executionHostId },
+        plans.map(({ id, request: task }) => ({
+          id,
+          role: request.background ? 'background' : 'required',
+          reviews: task.kind === 'review',
+          workspaceId: task.kind === 'edit' ? `copy:${id}` : lead.location.workspaceId,
+          writes: task.kind === 'edit',
+          budgetMicros: budgetMicros(task)
+        }))
+      )
+    } catch (error) {
+      return refused(`Quirky couldn’t record the delegation: ${errorText(error)}.`)
+    }
+    const consult = engine.begin({
+      consultId: root.id,
+      leadSessionId,
+      operationId: request.callId,
+      askedBy: 'lead',
+      brief: plans.map(({ request: { title } }) => title).join('; '),
+      peers,
+      fresh: false,
+      effort: null,
+      turnScope,
+      tasks: new Map(
+        plans.map((plan) => [delegatedPeerKey(plan.id), new DelegatedTaskRun(context, plan)])
+      )
+    })
+    const delegation: Delegation = {
+      root,
+      leadSessionId,
+      background: request.background,
+      consult,
+      settled: false,
+      startedBy: request.background ? null : request.callId,
+      waiter: request.background || signal.aborted ? null : request.callId,
+      handed: false
+    }
+    this.delegations.set(root.id, delegation)
+    await engine.startLeadConsult(consult)
+    void this.follow(delegation, consult).catch((error: unknown) =>
+      this.warn('a delegation could not be settled', root.id, error)
+    )
+    return this.status(delegation)
+  }
+
+  /** Until every task is over, then owes the lead the results. */
+  private async follow(delegation: Delegation, consult: Consult): Promise<void> {
+    const { now } = this.ports.engine.ports
+    let ended = await waitForConsultEnvelope(consult, WAIT_MS, now)
+    while (ended.status === 'pending') {
+      ended = await waitForConsultEnvelope(consult, WAIT_MS, now)
+    }
+    if (ended.status === 'declined') {
+      for (const { id } of this.ledger.view(delegation.root)?.children ?? []) {
+        this.ledger.ended(delegation.root, id, {
+          outcome: 'cancelled',
+          proof: 'not-sent',
+          costMicros: null
+        })
+      }
+    }
+    delegation.settled = true
+    if (delegation.waiter === null) {
+      await this.owe(delegation)
+    }
+    notifyConsultChanged(consult)
+  }
+
+  /** Puts the results ahead of the lead's next message. */
+  private async owe(delegation: Delegation): Promise<void> {
+    const { root, leadSessionId } = delegation
+    const text = await this.reports.resultsText(delegation)
+    if (delegation.waiter === null && this.delegations.get(root.id) === delegation) {
+      queueLeadNote(leadSessionId, noteId(root.id), text, () => this.delivered(delegation))
+    }
+  }
+
+  private delivered({ root, leadSessionId }: Delegation): void {
+    this.delegations.delete(root.id)
+    if (!this.ledger.delivered(root)) {
+      // it stays open until its programs are proven gone, and must not be told again then
+      void this.markTold(root, leadSessionId).catch((error: unknown) =>
+        this.warn('a delivery could not be recorded', root.id, error)
+      )
+    }
+  }
+
+  private async markTold({ id }: LedgerRoot, leadSessionId: string): Promise<void> {
+    const { store, now } = this.ports.engine.ports
+    for (const { sessionId } of delegatedSessions(this.ports.engine, leadSessionId, id)) {
+      await store.updatePeerOf(sessionId, (peerOf) =>
+        peerOf.task ? { ...peerOf, task: { ...peerOf.task, toldAt: now() } } : peerOf
+      )
+    }
+  }
+
+  private stopWaiting(delegation: Delegation): void {
+    if (delegation.waiter === null) {
+      return
+    }
+    delegation.waiter = null
+    delegation.handed = false
+    if (delegation.settled) {
+      void this.owe(delegation).catch((error: unknown) =>
+        this.warn('the results of a delegation could not be queued', delegation.root.id, error)
+      )
+    }
+  }
+
+  private toolEnded(leadSessionId: string, callId: string, isError: boolean): void {
+    for (const delegation of this.ofLead(leadSessionId)) {
+      if (delegation.waiter !== callId) {
+        continue
+      }
+      if (delegation.handed && !isError) {
+        delegation.waiter = null
+        this.delivered(delegation)
+      } else {
+        this.stopWaiting(delegation)
+      }
+    }
+  }
+
+  private async results(
+    leadSessionId: string,
+    { callId, id, waitMs }: { callId: string; id: string | null; waitMs: number },
+    signal: AbortSignal
+  ): Promise<DelegationAnswer> {
+    const delegation = this.ofLead(leadSessionId).find(({ root }) => id === null || root.id === id)
+    if (!delegation) {
+      return NOT_OWED
+    }
+    const { consult, root } = delegation
+    if (consult && !delegation.settled && waitMs > 0) {
+      await waitForConsultEnvelope(consult, waitMs, this.ports.engine.ports.now)
+    }
+    if (!delegation.settled || signal.aborted) {
+      return this.status(delegation)
+    }
+    delegation.waiter = callId
+    delegation.handed = true
+    dropLeadNote(leadSessionId, noteId(root.id))
+    return { status: 'settled', id: root.id, text: await this.reports.resultsText(delegation) }
+  }
+
+  private async stop(
+    leadSessionId: string,
+    { id, taskId, callId }: { id: string | null; taskId: string | null; callId: string }
+  ): Promise<DelegationAnswer> {
+    const { engine } = this.ports
+    const delegation = this.ofLead(leadSessionId).find((each) =>
+      id === null ? each.startedBy === callId : each.root.id === id
+    )
+    const consult = delegation?.consult
+    if (!delegation || !consult) {
+      return NOT_OWED
+    }
+    if (taskId !== null && !consult.runs.has(delegatedPeerKey(taskId))) {
+      return { status: 'refused', text: `Delegation ${delegation.root.id} has no task ${taskId}.` }
+    }
+    if (!delegation.settled) {
+      if (taskId === null) {
+        this.ledger.cancel(delegation.root)
+      }
+      if (consult.status === 'asking') {
+        answerHostQuestion(leadSessionId, budgetQuestionItemId(consult.consultId), null)
+      }
+      for (const [key, run] of consult.runs) {
+        if (taskId === null || key === delegatedPeerKey(taskId)) {
+          engine.stopRun(run)
+        }
+      }
+    }
+    if (id === null) {
+      this.stopWaiting(delegation)
+    }
+    return this.status(delegation, 'Stopping.')
+  }
+
+  private async status(delegation: Delegation, ahead?: string): Promise<DelegationAnswer> {
+    const { id } = delegation.root
+    const asking =
+      delegation.consult?.status === 'asking'
+        ? 'It waits for the person to allow it: this message used up its consults.'
+        : null
+    return {
+      status: 'running',
+      id,
+      text: [
+        ...(ahead ? [ahead] : []),
+        ...(asking ? [asking] : []),
+        delegationStatusText(id, await this.reports.of(delegation))
+      ].join('\n')
+    }
+  }
+
+  /** A lead whose chat was closed or rewound takes no results any more. */
+  private abandon(leadSessionId: string): void {
+    for (const delegation of this.ofLead(leadSessionId)) {
+      dropLeadNote(leadSessionId, noteId(delegation.root.id))
+      this.delivered(delegation)
+    }
+  }
+
+  /** `lifecycle` already stops the lead's running work; this forgets what it would be told. */
+  lifecycle(lifecycle: ConsultSessionLifecycle): ConsultSessionLifecycle {
+    return {
+      ...lifecycle,
+      delegationOf: (sessionId) => this.of(sessionId),
+      beforeRewind: async (leadSessionId, cutItemId) => {
+        const { afterRewind } = await lifecycle.beforeRewind(leadSessionId, cutItemId)
+        return {
+          afterRewind: async () => {
+            await afterRewind()
+            this.abandon(leadSessionId)
+          }
+        }
+      },
+      leadClosed: async (leadSessionId) => {
+        await lifecycle.leadClosed(leadSessionId)
+        this.abandon(leadSessionId)
+      }
+    }
+  }
+
+  /** Ends what an earlier start of Quirky left running, and owes its results once. */
+  async settleAfterRestart(): Promise<void> {
+    const { engine, hasExited, sessionCost } = this.ports
+    const owed = this.ledger.owed().filter(({ id }) => !engine.consults.has(id))
+    for (const { leadSessionId, ...root } of owed) {
+      try {
+        this.ledger.resume(root)
+        const children = this.ledger.view(root)?.children ?? []
+        for (const child of children.filter(({ proof }) => proof === null)) {
+          const session = engine.ports.store
+            .listRecords()
+            .find(({ peerOf }) => peerOf?.peerKey === delegatedPeerKey(child.id))
+          if (session) {
+            await engine.registry.retire(session.sessionId)
+          }
+          const usd = session ? await sessionCost(session.sessionId).catch(() => null) : null
+          this.ledger.ended(root, child.id, {
+            outcome: child.outcome === 'unknown' ? 'failed' : (child.outcome ?? 'failed'),
+            proof: !session ? 'not-sent' : (await hasExited(session.sessionId)) ? 'exited' : null,
+            costMicros: usd === null ? null : Math.round(usd * 1_000_000)
+          })
+        }
+        const delegation: Delegation = {
+          root,
+          leadSessionId,
+          background: true,
+          consult: null,
+          settled: true,
+          startedBy: null,
+          waiter: null,
+          handed: false
+        }
+        const told = delegatedSessions(engine, leadSessionId, root.id).some(
+          ({ grant }) => grant.toldAt !== undefined
+        )
+        if (told || !engine.ports.store.getRecord(leadSessionId)) {
+          this.delivered(delegation)
+          continue
+        }
+        this.delegations.set(root.id, delegation)
+        await this.owe(delegation)
+      } catch (error) {
+        this.warn('a delegation could not be settled after a restart', root.id, error)
+      }
+    }
+    await removeLeftoverCopies(delegatedTasksFolder(engine.ports.stateDirectory()), {
+      kept: new Set(owed.map(({ id }) => id)),
+      running: new Set(engine.consults.keys()),
+      now: engine.ports.now()
+    })
+  }
+
+  private warn(message: string, delegationId: string, error: unknown): void {
+    this.ports.engine.ports.logger.warn(message, {
+      scope: 'delegation',
+      consultId: delegationId,
+      error
+    })
+  }
+}
+
+const projectKeyOf = ({ workspaceKind, workspaceId }: AgentSessionExecutionLocation): string =>
+  `${workspaceKind === 'folder' ? 'folder' : 'project'}:${workspaceId}`
+
+const noteId = (delegationId: string): string => `delegation:${delegationId}`

@@ -1,11 +1,7 @@
 // The consults in flight on this host, keyed by `consultId`: the peer turns each one runs, the
 // cards they write in the lead's chat, and what the lead is handed once they settle.
 
-import type {
-  AgentJournalMessageItem,
-  AgentJournalTurnScope
-} from '../../../shared/agent-session-journal-types'
-import { switchItemAgentLabel } from '../../../shared/agent-session-switch-item'
+import type { AgentJournalTurnScope } from '../../../shared/agent-session-journal-types'
 import { consultLeadLabel } from '../../../shared/consult/consult-lead-label'
 import {
   CONSULT_PEER_TURN_TIMEOUT_MS,
@@ -15,16 +11,11 @@ import type { ResolvedPeer } from '../../../shared/consult/consult-saved-peer'
 import { runKeyedSerializedOperation } from '../../cli/keyed-promise-queue'
 import { mintAgentSessionOperationId } from '../../runtime/orchestration/structured-pointer-operation-id'
 import {
-  handoffTranscriptPath,
-  writeHandoffTranscript
-} from '../harness-switch/handoff-transcript-file'
-import {
   askToExceedBudget,
   ConsultBudget,
   newestOwnerMessageId,
   type ConsultBudgetCharge
 } from './consult-budget'
-import { buildOwnerConsultContext, leadMessageSource } from './consult-context-builder'
 import type { ConsultHostPorts } from './consult-host-ports'
 import { ConsultJournalWriter } from './consult-journal-writer'
 import {
@@ -40,9 +31,11 @@ import {
   refusal,
   type Consult,
   type ConsultPeerCard,
+  type DelegatedRun,
   type PeerRun,
   type Refusal
 } from './consult-model'
+import { peerBriefFor } from './consult-peer-brief'
 import { resolveConsultPeer, savedPeersFrom } from './consult-peer-roster'
 import type { ConsultCaller } from './consult-service-contract'
 import { repliesText } from './consult-wait-envelope'
@@ -116,6 +109,8 @@ export class ConsultEngine {
   }
 
   begin(input: {
+    /** One the caller made already; a new one otherwise. */
+    consultId?: string
     leadSessionId: string
     operationId: string
     askedBy: Consult['askedBy']
@@ -125,11 +120,14 @@ export class ConsultEngine {
     effort: string | null
     turnScope: AgentJournalTurnScope
     owner?: Consult['owner']
+    /** What each peer's task adds to its run, by the peer's key. */
+    tasks?: ReadonlyMap<string, DelegatedRun>
   }): Consult {
     const runs = input.peers.map((peer): [string, PeerRun] => [
       peer.key,
       {
         peer,
+        task: input.tasks?.get(peer.key) ?? null,
         sessionId: null,
         card: null,
         stop: null,
@@ -139,7 +137,7 @@ export class ConsultEngine {
       }
     ])
     const consult: Consult = {
-      consultId: this.ports.randomId(),
+      consultId: input.consultId ?? this.ports.randomId(),
       leadSessionId: input.leadSessionId,
       askedBy: input.askedBy,
       brief: input.brief,
@@ -238,8 +236,13 @@ export class ConsultEngine {
     }
     const stop = new AbortController()
     run.stop = stop
-    const acquired = await this.registry
-      .acquire(consult.leadSessionId, run.peer, { fresh: run.fresh, effort: consult.effort })
+    const acquired = await this.peerFor(run)
+      .then((peer) =>
+        this.registry.acquire(consult.leadSessionId, peer, {
+          fresh: run.fresh,
+          effort: consult.effort
+        })
+      )
       .catch((error: unknown) => ({ ok: false as const, detail: errorText(error) }))
     run.fresh = false
     if (!acquired.ok) {
@@ -253,6 +256,7 @@ export class ConsultEngine {
     }
     const { session } = acquired
     run.sessionId = session.sessionId
+    run.task?.started(session.sessionId)
     run.card = {
       ...this.cardFor(consult, run, startedAt),
       peerSessionId: session.sessionId,
@@ -264,14 +268,20 @@ export class ConsultEngine {
       this.peerTurns,
       session.sessionId,
       async () => {
-        const brief = await this.briefFor(consult, session.sessionId, session.peerOf.peer)
+        const brief = await peerBriefFor(
+          this.ports,
+          consult,
+          run,
+          session.sessionId,
+          session.peerOf.peer
+        )
         const turn = await runPeerTurn({
           host: this.ports.turns,
           sessionId: session.sessionId,
           callerKey: consultCallerKey(consult.leadSessionId),
           body: brief.body,
           operationId: mintAgentSessionOperationId(this.ports.now()),
-          timeoutMs: CONSULT_PEER_TURN_TIMEOUT_MS,
+          timeoutMs: run.task?.timeoutMs ?? CONSULT_PEER_TURN_TIMEOUT_MS,
           stop: stop.signal,
           onActivity: (activity) => {
             if (run.card?.state === 'running') {
@@ -295,6 +305,10 @@ export class ConsultEngine {
     await this.finishRun(consult, run, startedAt, result)
   }
 
+  private async peerFor(run: PeerRun): Promise<ResolvedPeer> {
+    return run.task ? { ...run.peer, task: await run.task.prepare() } : run.peer
+  }
+
   private cardFor(consult: Consult, run: PeerRun, startedAt: number): ConsultPeerCard {
     return {
       kind: 'peer-card',
@@ -314,7 +328,7 @@ export class ConsultEngine {
       ...(consult.askedBy === 'lead'
         ? { askedByLabel: this.leadLabel(consult.leadSessionId) }
         : {}),
-      brief: consult.brief,
+      brief: run.task?.question ?? consult.brief,
       debate: consult.debate ?? null,
       state: 'running',
       activity: null,
@@ -331,8 +345,9 @@ export class ConsultEngine {
     consult: Consult,
     run: PeerRun,
     startedAt: number,
-    result: PeerTurnResult
+    reported: PeerTurnResult
   ): Promise<void> {
+    const result = run.task ? await run.task.finished(run.sessionId, reported) : reported
     run.stop = null
     const finishedAt = this.ports.now()
     const card = run.card ?? this.cardFor(consult, run, startedAt)
@@ -473,48 +488,11 @@ export class ConsultEngine {
     }
   }
 
-  /** What one peer is sent for this consult. An owner consult carries the chat or its catch-up. */
-  private async briefFor(
-    consult: Consult,
-    peerSessionId: string,
-    peer: { agent: ResolvedPeer['agent']; model: string }
-  ): Promise<{ body: AgentJournalMessageItem; lastContextItemId?: string | null }> {
-    const lead = this.ports.store.getRecord(consult.leadSessionId)
-    const from = leadMessageSource(
-      consult.leadSessionId,
-      lead?.conversationName ?? (lead ? switchItemAgentLabel(lead.provider) : null)
-    )
-    const message = (text: string): AgentJournalMessageItem => ({
-      kind: 'message',
-      role: 'user',
-      blocks: [{ type: 'text', text }],
-      ...(from ? { from } : {})
-    })
-    if (!consult.owner) {
-      return { body: message(consult.brief) }
-    }
-    const journal = await this.ports.journal(consult.leadSessionId)
-    const target = {
-      stateDirectory: this.ports.stateDirectory(),
-      sessionId: peerSessionId,
-      switchItemId: `consult-${consult.consultId}`
-    }
-    const context = buildOwnerConsultContext({
-      items: journal.snapshot().items,
-      ownerText: consult.owner.text,
-      peer,
-      sinceItemId: this.ports.store.getRecord(peerSessionId)?.peerOf?.lastContextItemId ?? null,
-      transcriptPath: handoffTranscriptPath(target)
-    })
-    if (context.fullTranscript !== null) {
-      await writeHandoffTranscript({ ...target, text: context.fullTranscript }).catch(() => null)
-    }
-    return { body: message(context.text), lastContextItemId: context.lastContextItemId }
-  }
-
   async writeCard(consult: Consult, run: PeerRun): Promise<void> {
     if (run.card) {
-      await this.writer.writePeerCard(consult.leadSessionId, run.card, consult.turnScope)
+      await this.writer.writePeerCard(consult.leadSessionId, run.card, consult.turnScope, {
+        isOver: run.task !== null && run.card.state !== 'running'
+      })
     }
   }
 

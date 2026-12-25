@@ -1,6 +1,7 @@
 // `peerOf` on an agent-session record: present exactly when the session serves as another chat's
 // peer. Every read-only and unattended rule keys on it, read fresh from the store.
 
+import type { DelegatedTaskGrant } from '../delegation/delegated-task'
 import type { StructuredAgentId } from '../agent-session-provider-handle'
 import { isStructuredAgentId } from '../agent-session-provider-handle-encoding'
 import type { PeerColorToken } from './consult-saved-peer'
@@ -25,6 +26,8 @@ export type AgentSessionPeerOf = {
   lastContextItemId: string | null
   /** Set by Start fresh, rewind and fork exclusion. A retired peer is never reused. */
   retiredAt: number | null
+  /** Present when the lead delegated one bounded task to it; what its program may do. */
+  task?: DelegatedTaskGrant
 }
 
 const MAX_PEER_RECORD_STRING = 512
@@ -65,7 +68,9 @@ export function isAgentSessionPeerOf(value: unknown): value is AgentSessionPeerO
     isPeerSnapshot(peerOf.peer) &&
     nullableBoundedString(peerOf.lastContextItemId) &&
     (peerOf.retiredAt === null ||
-      (typeof peerOf.retiredAt === 'number' && Number.isSafeInteger(peerOf.retiredAt)))
+      (typeof peerOf.retiredAt === 'number' && Number.isSafeInteger(peerOf.retiredAt))) &&
+    // a grant this build can't read refuses the launch, not the record
+    (peerOf.task === undefined || (typeof peerOf.task === 'object' && peerOf.task !== null))
   )
 }
 
