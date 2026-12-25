@@ -2,7 +2,7 @@
   "version": 1,
   "id": "quirky-core-plugins",
   "revision": 2,
-  "sourceRevision": "0b8e0ff80fe4459f0b6fa3657dd3a52d73d01382",
+  "sourceRevision": "b9307af62f57a15f31642215d0e798e8bc5ba523",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -277,7 +277,7 @@
               "applySettledDecisionToRun",
               "commitGateEvaluation"
             ],
-            "digest": "e93c8a744e20ce47bed80ac1a6afceaf25073085b48ee44e40a20491ea04a72a"
+            "digest": "943da160907cfdff05f867da03e5435ffbbf22c17fdbce18a8e872f7c0014ce1"
           }
         ],
         "provider": {
