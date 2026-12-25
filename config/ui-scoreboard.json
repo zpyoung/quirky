@@ -1532,6 +1532,13 @@
       "artifacts": ["appearance-screenshots-lane-1", "appearance-screenshots-lane-2"]
     },
     {
+      "id": "project-home-keyboard-and-expired-proof",
+      "sourceSha": "a76bc5f99a5aa2a6af1a4fa97931e9525c193d01",
+      "runId": 51852940410,
+      "specs": ["tests/e2e/project-home.spec.ts", "tests/e2e/project-home-live.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "saved-resource-views",
       "sourceSha": "9e0e39d7989e0b6a689fc2bd8fa64b687c043b53",
       "runId": 51796192381,
