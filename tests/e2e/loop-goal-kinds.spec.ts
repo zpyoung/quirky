@@ -8,6 +8,7 @@
 import {
   captureThemes,
   choose,
+  enterPrompt,
   openLoopSetup,
   railOnceLoopIs,
   press,
@@ -17,13 +18,17 @@ import {
 } from './helpers/loop-setup-dialog'
 import { createMeasuredLoopAgent } from './helpers/measured-loop-agent'
 import { expect, test } from './helpers/quirky-app'
+import { provideOwnTestRepository } from './helpers/seeded-test-repo'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 
 // 10 before the first iteration, which writes the file
 const SCORE_COMMAND = 'cat score.txt 2>/dev/null || echo 10'
 
 const agent = createMeasuredLoopAgent([{ 'score.txt': '20' }, { 'score.txt': '30' }])
-test.use({ quirkyAppExtraEnv: { PATH: agent.searchPath } })
+test.use({
+  quirkyAppExtraEnv: { PATH: agent.searchPath },
+  seededRepoPath: provideOwnTestRepository
+})
 test.afterAll(() => agent.remove())
 
 test('an Improve loop shows each reading and finishes at its target', async ({
@@ -35,7 +40,7 @@ test('an Improve loop shows each reading and finishes at its target', async ({
   await setFakeLoopAgent(page, agent)
   const dialog = await openLoopSetup(page, worktreeId)
   await press(dialog.getByRole('radio', { name: 'Adaptive' }), 'Space')
-  await dialog.getByRole('textbox', { name: 'Prompt', exact: true }).fill('Raise the score')
+  await enterPrompt(dialog, 'Raise the score')
   await press(dialog.getByRole('radio', { name: 'Improve' }), 'Space')
   await dialog.getByLabel('Command that prints the number', { exact: true }).fill(SCORE_COMMAND)
   await dialog.getByLabel('Unit', { exact: true }).fill('points')
@@ -44,7 +49,7 @@ test('an Improve loop shows each reading and finishes at its target', async ({
   await dialog.getByLabel('Target (optional)', { exact: true }).fill('30')
   await captureThemes(page, testInfo, 'loop-improve-setup')
 
-  await startLoopFromSetup(page, dialog)
+  await startLoopFromSetup(page, dialog, worktreeId)
   const rail = await railOnceLoopIs(page, worktreeId, 'completed')
   await expect(rail.getByText('Verified complete').first()).toBeVisible()
   const readings = rail.getByRole('region', { name: 'Readings', exact: true })
@@ -57,6 +62,7 @@ test('an Improve loop shows each reading and finishes at its target', async ({
   await expect(
     rail.getByRole('region', { name: 'Goal', exact: true }).getByText('10 points')
   ).toBeVisible()
+  await readings.scrollIntoViewIfNeeded()
   await captureThemes(page, testInfo, 'loop-improve-readings')
   expect(await shownLoop(page, worktreeId)).toMatchObject({
     state: 'completed',
@@ -76,14 +82,14 @@ test('a Maintain loop that measures a healthy number starts no iteration', async
   await setFakeLoopAgent(page, agent)
   const dialog = await openLoopSetup(page, worktreeId)
   await press(dialog.getByRole('radio', { name: 'Adaptive' }), 'Space')
-  await dialog.getByRole('textbox', { name: 'Prompt', exact: true }).fill('Keep latency low')
+  await enterPrompt(dialog, 'Keep latency low')
   await press(dialog.getByRole('radio', { name: 'Maintain' }), 'Space')
   await dialog.getByLabel('Command that prints the number', { exact: true }).fill('echo 120')
   await dialog.getByLabel('Unit', { exact: true }).fill('ms')
   await dialog.getByLabel('Healthy to', { exact: true }).fill('200')
   await captureThemes(page, testInfo, 'loop-maintain-setup')
 
-  const rail = await startLoopFromSetup(page, dialog)
+  const rail = await startLoopFromSetup(page, dialog, worktreeId)
   await expect(rail.getByText('Healthy, waiting')).toBeVisible({ timeout: 120_000 })
   const goal = rail.getByRole('region', { name: 'Goal', exact: true })
   await expect(goal.getByText('120 ms').first()).toBeVisible()

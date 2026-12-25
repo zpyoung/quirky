@@ -12,6 +12,8 @@ import { quirkyCliResult } from './helpers/compiled-quirky-cli'
 import {
   captureThemes,
   choose,
+  enterPrompt,
+  openLoopRail,
   openLoopSetup,
   railOnceLoopIs,
   press,
@@ -21,6 +23,7 @@ import {
 } from './helpers/loop-setup-dialog'
 import { createMeasuredLoopAgent } from './helpers/measured-loop-agent'
 import { expect, test } from './helpers/quirky-app'
+import { provideOwnTestRepository } from './helpers/seeded-test-repo'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 
 const PLAIN_TEXT = 'The parser reads one line at a time.'
@@ -52,7 +55,10 @@ test.describe('a rubric from the form', () => {
       }
     }
   )
-  test.use({ quirkyAppExtraEnv: { PATH: agent.searchPath } })
+  test.use({
+    quirkyAppExtraEnv: { PATH: agent.searchPath },
+    seededRepoPath: provideOwnTestRepository
+  })
   test.afterAll(() => agent.remove())
 
   test('sends failing work back and finishes once the judge passes it', async ({
@@ -64,7 +70,7 @@ test.describe('a rubric from the form', () => {
     await setFakeLoopAgent(page, agent)
     const dialog = await openLoopSetup(page, worktreeId)
     await press(dialog.getByRole('radio', { name: 'Adaptive' }), 'Space')
-    await dialog.getByRole('textbox', { name: 'Prompt', exact: true }).fill('Greet the reader')
+    await enterPrompt(dialog, 'Greet the reader')
 
     await test.step('a criterion says what passes, what fails and what it is judged from', async () => {
       const rubric = dialog.getByRole('region', { name: 'Rubric', exact: true })
@@ -79,7 +85,7 @@ test.describe('a rubric from the form', () => {
       await captureThemes(page, testInfo, 'loop-rubric-setup')
     })
 
-    await startLoopFromSetup(page, dialog)
+    await startLoopFromSetup(page, dialog, worktreeId)
     const rail = await railOnceLoopIs(page, worktreeId, 'completed')
     await expect(rail.getByText('Verified complete').first()).toBeVisible()
     expect(agent.answered()).toEqual(['rubric', 'rubric'])
@@ -99,6 +105,7 @@ test.describe('a rubric from the form', () => {
         await expect(judgment.getByText(result, { exact: true }).first()).toBeVisible()
         await expect(judgment.getByText('Based on: greeting.txt')).toBeVisible()
         await expect(judgment.getByText(/rubric version 1 · 1 model call · /)).toBeVisible()
+        await judgment.scrollIntoViewIfNeeded()
         await captureThemes(page, testInfo, `loop-rubric-iteration-${n}`)
         await press(rail.getByRole('button', { name: 'Back', exact: true }), 'Enter')
       }
@@ -120,7 +127,10 @@ test.describe('a rubric judged three times', () => {
       }
     }
   )
-  test.use({ quirkyAppExtraEnv: { PATH: agent.searchPath } })
+  test.use({
+    quirkyAppExtraEnv: { PATH: agent.searchPath },
+    seededRepoPath: provideOwnTestRepository
+  })
   test.afterAll(() => agent.remove())
 
   // the form judges once, so only a rubric file can ask for more opinions
@@ -178,8 +188,7 @@ test.describe('a rubric judged three times', () => {
       '--max-iterations',
       '5'
     ])
-    await page.getByRole('button', { name: /^Greeting loop/ }).click()
-    const rail = page.getByRole('complementary', { name: 'Loop', exact: true })
+    const rail = await openLoopRail(page, worktreeId)
     await expect(rail.getByText('The goal could not be measured').first()).toBeVisible({
       timeout: 240_000
     })
@@ -195,6 +204,7 @@ test.describe('a rubric judged three times', () => {
     await expect(judgment.getByText('Repeated calls disagreed.')).toBeVisible({ timeout: 30_000 })
     await expect(judgment.getByText('Could not judge').first()).toBeVisible()
     await expect(judgment.getByText(/rubric version 1 · 3 model calls · /)).toBeVisible()
+    await judgment.scrollIntoViewIfNeeded()
     await captureThemes(page, testInfo, 'loop-rubric-disagreement')
   })
 })

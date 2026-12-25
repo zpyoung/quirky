@@ -62,16 +62,41 @@ export async function openLoopSetup(page: Page, worktreeId: string): Promise<Loc
   return dialog
 }
 
-/** Starts what the dialog holds, named after its prompt, and returns the loop's rail. */
-export async function startLoopFromSetup(page: Page, dialog: Locator): Promise<Locator> {
-  const prompt = await dialog.getByRole('textbox', { name: 'Prompt', exact: true }).inputValue()
+/** Types the prompt, whose editor isn't a field that `fill` or `inputValue` can use. */
+export async function enterPrompt(dialog: Locator, prompt: string): Promise<void> {
+  await dialog.getByRole('textbox', { name: 'Prompt', exact: true }).focus()
+  await dialog.page().keyboard.type(prompt)
+  // an unnamed loop is called after its prompt, so this shows that the dialog took it
+  await expect(dialog.getByRole('textbox', { name: 'Name', exact: true })).toHaveAttribute(
+    'placeholder',
+    prompt
+  )
+}
+
+/** Opens the tab a loop works in and returns its rail. A tab's name can start with its status. */
+export async function openLoopRail(page: Page, worktreeId: string): Promise<Locator> {
+  const rail = page.getByRole('complementary', { name: 'Loop', exact: true })
+  // a fresh session or another agent moves the loop to a new tab, also while this looks for it
+  await expect(async () => {
+    const { tab } = await shownLoop(page, worktreeId)
+    await page
+      .locator(`[data-testid="sortable-tab"][data-tab-id="${tab?.tabId}"]`)
+      .click({ timeout: 5_000 })
+    await expect(rail).toBeVisible({ timeout: 5_000 })
+  }).toPass({ timeout: 60_000 })
+  return rail
+}
+
+/** Starts what the dialog holds and returns the loop's rail. */
+export async function startLoopFromSetup(
+  page: Page,
+  dialog: Locator,
+  worktreeId: string
+): Promise<Locator> {
   await press(dialog.getByRole('button', { name: 'Start loop' }), 'Enter')
   await expect(dialog).toBeHidden({ timeout: 60_000 })
   // a new loop opens its tab in the background
-  await page.getByRole('button', { name: new RegExp(`^${prompt}`) }).click()
-  const rail = page.getByRole('complementary', { name: 'Loop', exact: true })
-  await expect(rail).toBeVisible({ timeout: 60_000 })
-  return rail
+  return openLoopRail(page, worktreeId)
 }
 
 /** The rail of the tab a loop ends up in; a fresh session or another agent moves it to a new tab. */
@@ -83,11 +108,7 @@ export async function railOnceLoopIs(
   await expect
     .poll(async () => (await shownLoop(page, worktreeId)).state, { timeout: 420_000 })
     .toBe(state)
-  const { name } = await shownLoop(page, worktreeId)
-  await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
-  const rail = page.getByRole('complementary', { name: 'Loop', exact: true })
-  await expect(rail).toBeVisible({ timeout: 60_000 })
-  return rail
+  return openLoopRail(page, worktreeId)
 }
 
 /** The loop of a worktree as the app shows it. */

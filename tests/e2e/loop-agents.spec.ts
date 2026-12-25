@@ -19,6 +19,7 @@ import { setupAskPane } from './helpers/ask-card-page'
 import {
   captureThemes,
   choose,
+  enterPrompt,
   openLoopSetup,
   press,
   railOnceLoopIs,
@@ -29,6 +30,7 @@ import {
 import { createMeasuredLoopAgent } from './helpers/measured-loop-agent'
 import { expect, test } from './helpers/quirky-app'
 import { installRuntimeCallStubs, type RuntimeCallStubGlobal } from './helpers/runtime-call-stubs'
+import { provideOwnTestRepository } from './helpers/seeded-test-repo'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 
 async function openAdaptiveSetup(
@@ -38,7 +40,7 @@ async function openAdaptiveSetup(
 ): Promise<Locator> {
   const dialog = await openLoopSetup(page, worktreeId)
   await press(dialog.getByRole('radio', { name: 'Adaptive' }), 'Space')
-  await dialog.getByRole('textbox', { name: 'Prompt', exact: true }).fill(prompt)
+  await enterPrompt(dialog, prompt)
   await dialog.getByLabel('Required checks', { exact: true }).fill(check)
   await press(dialog.getByRole('button', { name: 'Advanced' }), 'Enter')
   return dialog
@@ -66,7 +68,10 @@ async function expectAgentOfIteration(rail: Locator, n: number, agent: string): 
 test.describe('an agent that gets nowhere', () => {
   // it finishes every turn and changes nothing, so progress stalls
   const agent = createMeasuredLoopAgent([])
-  test.use({ quirkyAppExtraEnv: { PATH: agent.searchPath } })
+  test.use({
+    quirkyAppExtraEnv: { PATH: agent.searchPath },
+    seededRepoPath: provideOwnTestRepository
+  })
   test.afterAll(() => agent.remove())
 
   test('a stalled loop tries one new approach, then pauses and says why', async ({
@@ -98,7 +103,7 @@ test.describe('an agent that gets nowhere', () => {
     })
 
     await test.step('the started loop changes the approach once, then pauses', async () => {
-      await startLoopFromSetup(page, dialog)
+      await startLoopFromSetup(page, dialog, worktreeId)
       const rail = await railOnceLoopIs(page, worktreeId, 'paused')
       const agents = rail.getByRole('region', { name: 'Agents', exact: true })
       await expect(agents.getByText('1 of 1')).toBeVisible()
@@ -109,7 +114,9 @@ test.describe('an agent that gets nowhere', () => {
         rail.getByText('All allowed changes of session, approach or agent are used.')
       ).toBeVisible()
       await press(agents.getByRole('button', { name: 'Changes and findings' }), 'Enter')
-      await expect(agents.getByText(/^No improvement ·/)).toBeVisible()
+      const change = agents.getByText(/^No improvement ·/)
+      await expect(change).toBeVisible()
+      await change.scrollIntoViewIfNeeded()
       await captureThemes(page, testInfo, 'loop-agents-paused')
     })
   })
@@ -121,7 +128,10 @@ test.describe('two agents that take turns', () => {
     {},
     { codex: true }
   )
-  test.use({ quirkyAppExtraEnv: { PATH: agent.searchPath } })
+  test.use({
+    quirkyAppExtraEnv: { PATH: agent.searchPath },
+    seededRepoPath: provideOwnTestRepository
+  })
   test.afterAll(() => agent.remove())
 
   test('change after every iteration, and each iteration names its agent', async ({
@@ -139,7 +149,7 @@ test.describe('two agents that take turns', () => {
     await dialog.getByLabel('Iterations before the agent changes', { exact: true }).fill('1')
     await captureThemes(page, testInfo, 'loop-agents-rotation-setup')
 
-    await startLoopFromSetup(page, dialog)
+    await startLoopFromSetup(page, dialog, worktreeId)
     const rail = await railOnceLoopIs(page, worktreeId, 'completed')
     const agents = rail.getByRole('region', { name: 'Agents', exact: true })
     await expect(agents.getByText('2 of 4')).toBeVisible()
@@ -153,6 +163,7 @@ test.describe('two agents that take turns', () => {
     ]) {
       await expect(agents.getByText(change, { exact: true })).toBeVisible({ timeout: 30_000 })
     }
+    await agents.getByText(/^After iteration 1:/).scrollIntoViewIfNeeded()
     await captureThemes(page, testInfo, 'loop-agents-rotation')
     await expectAgentOfIteration(rail, 1, 'Claude')
     await expectAgentOfIteration(rail, 2, 'Codex')
@@ -166,7 +177,10 @@ test.describe('a second agent that can do what the first could not', () => {
     {},
     { codex: Array.from({ length: 10 }, () => ({ 'result.txt': 'done' })) }
   )
-  test.use({ quirkyAppExtraEnv: { PATH: agent.searchPath } })
+  test.use({
+    quirkyAppExtraEnv: { PATH: agent.searchPath },
+    seededRepoPath: provideOwnTestRepository
+  })
   test.afterAll(() => agent.remove())
 
   test('takes over once a new approach did not help, and finishes the work', async ({
@@ -183,7 +197,7 @@ test.describe('a second agent that can do what the first could not', () => {
     await choose(dialog, 'Exploration level', 'Bring in other agents')
     await addCodex(page, dialog)
 
-    await startLoopFromSetup(page, dialog)
+    await startLoopFromSetup(page, dialog, worktreeId)
     const rail = await railOnceLoopIs(page, worktreeId, 'completed')
     const agents = rail.getByRole('region', { name: 'Agents', exact: true })
     await expect(agents.getByText(/^Codex · .* · since iteration \d+$/)).toBeVisible()
@@ -197,6 +211,7 @@ test.describe('a second agent that can do what the first could not', () => {
     ]) {
       await expect(agents.getByText(change)).toBeVisible({ timeout: 30_000 })
     }
+    await agents.getByText(/^After iteration \d+: Claude is asked/).scrollIntoViewIfNeeded()
     await captureThemes(page, testInfo, 'loop-agents-stall-handover')
     const { iterationsCompleted } = await shownLoop(page, worktreeId)
     await expectAgentOfIteration(rail, iterationsCompleted, 'Codex')
@@ -228,7 +243,10 @@ test.describe('a critic', () => {
       }
     }
   )
-  test.use({ quirkyAppExtraEnv: { PATH: agent.searchPath } })
+  test.use({
+    quirkyAppExtraEnv: { PATH: agent.searchPath },
+    seededRepoPath: provideOwnTestRepository
+  })
   test.afterAll(() => agent.remove())
 
   test('holds back work whose checks pass until the defect is fixed', async ({
@@ -247,7 +265,7 @@ test.describe('a critic', () => {
     await expect(dialog.getByRole('checkbox', { name: 'The changes' })).toBeChecked()
     await press(dialog.getByRole('checkbox', { name: 'Ask before each new iteration' }), 'Space')
     await captureThemes(page, testInfo, 'loop-critic-setup')
-    await startLoopFromSetup(page, dialog)
+    await startLoopFromSetup(page, dialog, worktreeId)
 
     await test.step('the finding stays open although the checks pass', async () => {
       const rail = await railOnceLoopIs(page, worktreeId, 'paused')
@@ -262,6 +280,7 @@ test.describe('a critic', () => {
       await expect(
         agents.getByText('Review 1, iteration 1: Sent back', { exact: true })
       ).toBeVisible()
+      await agents.getByText('Trailing commas are lost.').scrollIntoViewIfNeeded()
       await captureThemes(page, testInfo, 'loop-critic-open-finding')
       await press(rail.getByRole('button', { name: 'Resume', exact: true }), 'Enter')
     })
@@ -275,6 +294,7 @@ test.describe('a critic', () => {
       await expect(
         agents.getByText('Review 2, iteration 2: Nothing open', { exact: true })
       ).toBeVisible()
+      await agents.getByText('Fixed, says review 2').scrollIntoViewIfNeeded()
       await captureThemes(page, testInfo, 'loop-critic-fixed')
       expect(agent.answered()).toEqual(['critic', 'critic'])
       expect(await shownLoop(page, worktreeId)).toMatchObject({ iterationsCompleted: 2 })

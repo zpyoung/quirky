@@ -17,6 +17,7 @@ import type { LoopRubric } from '../../src/shared/fork-loops/loop-rubric'
 import { toWebTerminalSurfaceTabId } from '../../src/shared/terminal-surface-id'
 import { runCompiledQuirkyCli } from './helpers/compiled-quirky-cli'
 import { createIdleLoopAgent } from './helpers/idle-loop-agent'
+import { captureThemes } from './helpers/loop-setup-dialog'
 import { openTab } from './helpers/paired-desktop-server-terminal-tab'
 import {
   launchPairedElectronClient,
@@ -184,7 +185,6 @@ test('an older server is never given recovery, reset approval or a rubric', asyn
   testRepoPath
 }, testInfo) => {
   test.setTimeout(480_000)
-  await mkdir(testInfo.outputPath('appearance-screenshots'), { recursive: true })
   const rubricFile = testInfo.outputPath('rubric.json')
   await writeFile(rubricFile, JSON.stringify(rubric))
   const { host, worktreeId, hostTabId, loopId, readLoop } = await startPairedLoopRun(
@@ -210,14 +210,14 @@ test('an older server is never given recovery, reset approval or a rubric', asyn
     await test.step('the desktop names each setting with its reason and no control', async () => {
       await rail.getByRole('button', { name: 'Edit', exact: true }).click({ timeout: 60_000 })
       await rail.getByRole('button', { name: 'Advanced', exact: true }).click()
+      const reason = (missing: string) =>
+        rail.getByText(`This host's Quirky version ${missing}. Update Quirky on the host.`)
       for (const missing of [
         "can't judge a rubric",
         "can't go back to an earlier result",
         "can't ask before a fresh session"
       ]) {
-        await expect(
-          rail.getByText(`This host's Quirky version ${missing}. Update Quirky on the host.`)
-        ).toHaveCount(1)
+        await expect(reason(missing)).toHaveCount(1)
       }
       await expect(
         rail.getByRole('combobox', { name: 'Go back to an earlier result' })
@@ -226,9 +226,10 @@ test('an older server is never given recovery, reset approval or a rubric', asyn
         rail.getByRole('checkbox', { name: 'Ask me before a fresh session' })
       ).toHaveCount(0)
       await expect(rail.getByRole('button', { name: 'Add criterion' })).toHaveCount(0)
-      await page.screenshot({
-        path: testInfo.outputPath('appearance-screenshots', 'loop-older-settings.png')
-      })
+      await reason("can't judge a rubric").scrollIntoViewIfNeeded()
+      await captureThemes(page, testInfo, 'loop-older-rubric')
+      await reason("can't ask before a fresh session").scrollIntoViewIfNeeded()
+      await captureThemes(page, testInfo, 'loop-older-settings')
     })
 
     await test.step('the CLI refuses the same settings for the same reason', async () => {

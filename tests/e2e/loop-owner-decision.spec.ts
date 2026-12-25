@@ -15,6 +15,7 @@ import type { PendingLoopDecision } from '../../src/shared/fork-loops/loop-owner
 import { toWebTerminalSurfaceTabId } from '../../src/shared/terminal-surface-id'
 import { cleanupTestRepository } from './global-teardown'
 import { createIdleLoopAgent } from './helpers/idle-loop-agent'
+import { captureThemes } from './helpers/loop-setup-dialog'
 import { createMeasuredLoopAgent } from './helpers/measured-loop-agent'
 import { openTab } from './helpers/paired-desktop-server-terminal-tab'
 import {
@@ -161,7 +162,6 @@ test('an approved restore puts back the files of the best result, once', async (
     return existsSync(file) ? readFileSync(file, 'utf8') : null
   }
   let client: PairedElectronClient | null = null
-  await mkdir(testInfo.outputPath('appearance-screenshots'), { recursive: true })
   const { host, worktreeId, hostTabId, readLoop } = await startPairedLoopRun(
     worseningAgent,
     workspace,
@@ -204,10 +204,9 @@ test('an approved restore puts back the files of the best result, once', async (
       /Remove.*attempt\.txt/,
       /Restore.*score\.txt/
     ])
-    await page.screenshot({
-      path: testInfo.outputPath('appearance-screenshots', 'loop-restore-approval.png')
-    })
     const restore = card.getByRole('button', { name: 'Restore files' })
+    await restore.scrollIntoViewIfNeeded()
+    await captureThemes(page, testInfo, 'loop-restore-approval')
     await expect(restore).toBeEnabled()
     await restore.focus()
     await page.keyboard.press('Enter')
@@ -230,7 +229,6 @@ test('an approved restore puts back the files of the best result, once', async (
 test('a stuck loop starts a fresh session only after a yes', async ({ testRepoPath }, testInfo) => {
   test.setTimeout(600_000)
   let client: PairedElectronClient | null = null
-  await mkdir(testInfo.outputPath('appearance-screenshots'), { recursive: true })
   const { host, worktreeId, hostTabId, loopId, readLoop } = await startPairedLoopRun(
     stuckAgent,
     testRepoPath,
@@ -261,10 +259,9 @@ test('a stuck loop starts a fresh session only after a yes', async ({ testRepoPa
     await expect(card.getByText(/^Keeps: All files in the workspace/)).toBeVisible()
     await expect(card.getByText(/^Can't undo: .*One fresh start/)).toBeVisible()
     await expect(rail.getByRole('button', { name: 'Resume' })).toBeDisabled()
-    await page.screenshot({
-      path: testInfo.outputPath('appearance-screenshots', 'loop-reset-approval.png')
-    })
     const approve = card.getByRole('button', { name: 'Start fresh' })
+    await approve.scrollIntoViewIfNeeded()
+    await captureThemes(page, testInfo, 'loop-reset-approval')
     await approve.focus()
     await page.keyboard.press('Enter')
     await expect(card).toBeHidden({ timeout: 30_000 })

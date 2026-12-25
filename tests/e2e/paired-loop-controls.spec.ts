@@ -121,7 +121,7 @@ test('an adaptive loop from the CLI keeps its allowance and one decision across 
       'min-change': '5',
       recovery: 'ask',
       'recovery-after': '2',
-      'max-minutes': '60',
+      'max-minutes': '120',
       'max-iterations': '20'
     }
     const { id: loopId } = await cli<LoopSnapshot>(
@@ -131,9 +131,10 @@ test('an adaptive loop from the CLI keeps its allowance and one decision across 
     const show = (): Promise<LoopSnapshot> => cli<LoopSnapshot>('show', loopId)
 
     await test.step('the CLI edits the loop and reads the change back', async () => {
-      await cli('edit', loopId, '--max-minutes', '120', '--recovery-after', '0')
+      // an iteration may be running, when a CLI outside Quirky can only make a limit stricter
+      await cli('edit', loopId, '--max-minutes', '60', '--recovery-after', '0')
       expect((await show()).config).toMatchObject({
-        caps: { maxActiveMinutes: 120, maxIterations: 20 },
+        caps: { maxActiveMinutes: 60, maxIterations: 20 },
         checkpoints: { recovery: 'ask', explorationIterations: 0 },
         adaptive: { objective: { kind: 'improve', direction: 'decrease', minimumChange: 5 } }
       })
@@ -144,7 +145,7 @@ test('an adaptive loop from the CLI keeps its allowance and one decision across 
       .toBe('restore')
     const asked = await show()
     const spent = await cli<LoopBudgetReport>('budget', loopId)
-    expect(spent.summary.activeMs.limit).toBe(120 * 60_000)
+    expect(spent.summary.activeMs.limit).toBe(60 * 60_000)
     expect(spent.summary.activeMs.spent).toBeGreaterThan(0)
 
     client = await launchPairedElectronClient(host.offer, testInfo, 'paired-loop-cli')

@@ -36,6 +36,18 @@ export async function provideWorkerTestRepository(
   }
 }
 
+/** For `seededRepoPath`: a repo for one test, so no file it writes reaches the next one. */
+export async function provideOwnTestRepository(
+  {
+    registerPostElectronShutdownCleanup
+  }: { registerPostElectronShutdownCleanup: (cleanup: () => Promise<void>) => void },
+  provideFixture: (repository: string) => Promise<void>
+): Promise<void> {
+  const repoPath = createSeededTestRepo({ publishPath: false })
+  registerPostElectronShutdownCleanup(async () => cleanupTestRepository(repoPath))
+  await provideFixture(repoPath)
+}
+
 export function isValidGitRepo(repoPath: string): boolean {
   if (!repoPath || !existsSync(repoPath)) {
     return false

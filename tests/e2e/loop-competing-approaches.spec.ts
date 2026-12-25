@@ -9,7 +9,6 @@
  */
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { mkdir } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import type { AdaptiveLoopConfig } from '../../src/shared/fork-loops/adaptive-objective'
@@ -17,6 +16,7 @@ import type { LoopRaceView } from '../../src/shared/fork-loops/loop-race'
 import type { LoopRaceConfig } from '../../src/shared/fork-loops/loop-race-config'
 import { TRADEOFF_CHECKPOINT_POLICY } from '../../src/shared/fork-loops/loop-tradeoff-setup'
 import { toWebTerminalSurfaceTabId } from '../../src/shared/terminal-surface-id'
+import { captureThemes } from './helpers/loop-setup-dialog'
 import { createMeasuredLoopAgent } from './helpers/measured-loop-agent'
 import { openTab } from './helpers/paired-desktop-server-terminal-tab'
 import {
@@ -139,9 +139,6 @@ test('a person applies one of two competing results, and never loses an edit of 
   const readRace = async (): Promise<LoopRaceView | undefined> =>
     (await host.client.call<LoopRaceView[]>('loops:races', { loopId })).result[0]
   let client: PairedElectronClient | null = null
-  await mkdir(testInfo.outputPath('appearance-screenshots'), { recursive: true })
-  const screenshotPath = (name: string): string =>
-    testInfo.outputPath('appearance-screenshots', `${name}.png`)
   try {
     client = await launchPairedElectronClient(host.offer, testInfo, 'loop-competing-approaches')
     const { page } = client
@@ -155,7 +152,7 @@ test('a person applies one of two competing results, and never loses an edit of 
       const start = rail.getByRole('button', { name: 'Try competing approaches' })
       await expect(start).toBeEnabled({ timeout: 60_000 })
       await start.scrollIntoViewIfNeeded()
-      await page.screenshot({ path: screenshotPath('loop-race-start') })
+      await captureThemes(page, testInfo, 'loop-race-start')
       await start.click()
       await expect(card.getByText(/^Two or more results are worth keeping/)).toBeVisible({
         timeout: 300_000
@@ -164,7 +161,7 @@ test('a person applies one of two competing results, and never loses an edit of 
       await expect(worker(2).getByText('50 s → 10 s · Better')).toBeVisible()
       expect(onDisk()).toEqual(START)
       await worker(1).scrollIntoViewIfNeeded()
-      await page.screenshot({ path: screenshotPath('loop-race-choice') })
+      await captureThemes(page, testInfo, 'loop-race-choice')
     })
 
     await test.step('a file that changed meanwhile is shown and left alone', async () => {
@@ -177,7 +174,7 @@ test('a person applies one of two competing results, and never loses an edit of 
       await expect(
         dialog.getByText("Your changes plus this result haven't been checked together.")
       ).toBeVisible()
-      await page.screenshot({ path: screenshotPath('loop-race-conflict') })
+      await captureThemes(page, testInfo, 'loop-race-conflict')
       await dialog.getByRole('button', { name: 'Cancel' }).click()
       expect(onDisk()).toEqual({ ...START, 'score.txt': EDITED })
     })
@@ -202,7 +199,7 @@ test('a person applies one of two competing results, and never loses an edit of 
       })
       await expect(worker(2).getByRole('button', { name: 'Preview and apply' })).toHaveCount(0)
       expect(onDisk()).toEqual(THOROUGH)
-      await page.screenshot({ path: screenshotPath('loop-race-applied') })
+      await captureThemes(page, testInfo, 'loop-race-applied')
     })
   } finally {
     await client?.dispose()
@@ -221,7 +218,6 @@ test('a second wave builds on the best result of the first, and says so', async 
     waves: 2
   })
   let client: PairedElectronClient | null = null
-  await mkdir(testInfo.outputPath('appearance-screenshots'), { recursive: true })
   try {
     client = await launchPairedElectronClient(host.offer, testInfo, 'loop-race-waves')
     const { page } = client
@@ -243,9 +239,7 @@ test('a second wave builds on the best result of the first, and says so', async 
       await expect(worker.getByText(origin, { exact: true })).toBeVisible()
     }
     await card.getByRole('listitem', { name: 'Worker 2', exact: true }).scrollIntoViewIfNeeded()
-    await page.screenshot({
-      path: testInfo.outputPath('appearance-screenshots', 'loop-race-second-wave.png')
-    })
+    await captureThemes(page, testInfo, 'loop-race-second-wave')
     expect(contentOf(workspace)).toEqual(START)
   } finally {
     await client?.dispose()

@@ -9,6 +9,7 @@ import type { LoopBudgetReport } from '../../src/shared/fork-loops/loop-budget-r
 import { quirkyCliResult, runCompiledQuirkyCli } from './helpers/compiled-quirky-cli'
 import {
   captureThemes,
+  enterPrompt,
   openLoopSetup,
   railOnceLoopIs,
   press,
@@ -18,6 +19,7 @@ import {
 } from './helpers/loop-setup-dialog'
 import { createMeasuredLoopAgent } from './helpers/measured-loop-agent'
 import { expect, test } from './helpers/quirky-app'
+import { provideOwnTestRepository } from './helpers/seeded-test-repo'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 
 const SUGGESTED_CHECK = 'test -s score.txt'
@@ -40,7 +42,10 @@ const agent = createMeasuredLoopAgent(
     }
   }
 )
-test.use({ quirkyAppExtraEnv: { PATH: agent.searchPath } })
+test.use({
+  quirkyAppExtraEnv: { PATH: agent.searchPath },
+  seededRepoPath: provideOwnTestRepository
+})
 test.afterAll(() => agent.remove())
 
 test('a suggested goal runs into its cost cap, and a person raises it', async ({
@@ -55,7 +60,7 @@ test('a suggested goal runs into its cost cap, and a person raises it', async ({
   await page.evaluate(() => window.api.claudeUsage.setEnabled({ enabled: true }))
   const dialog = await openLoopSetup(page, worktreeId)
   await press(dialog.getByRole('radio', { name: 'Adaptive' }), 'Space')
-  await dialog.getByRole('textbox', { name: 'Prompt', exact: true }).fill('Raise the score to 2')
+  await enterPrompt(dialog, 'Raise the score to 2')
 
   await test.step('a suggestion shows its command and applies nothing until it is used', async () => {
     const checks = dialog.getByLabel('Required checks', { exact: true })
@@ -68,10 +73,12 @@ test('a suggested goal runs into its cost cap, and a person raises it', async ({
       suggestion.getByText('This command will run in the workspace.').first()
     ).toBeVisible()
     await expect(checks).toHaveValue('')
+    await suggestion.scrollIntoViewIfNeeded()
     await captureThemes(page, testInfo, 'loop-run-suggestion')
     await press(suggestion.getByRole('button', { name: 'Use these settings' }), 'Enter')
+    // the form starts with a limit of 10, which a suggestion never raises
     await expect(
-      dialog.getByText('Filled in the empty fields. Check them before you start.')
+      dialog.getByText('Filled in the empty fields. Kept what you had set: maximum iterations.')
     ).toBeVisible()
     await expect(checks).toHaveValue(SUGGESTED_CHECK)
     await checks.fill(EDITED_CHECK)
@@ -79,7 +86,7 @@ test('a suggested goal runs into its cost cap, and a person raises it', async ({
     await dialog.getByLabel('Maximum cost (USD)', { exact: true }).fill('0.5')
   })
 
-  const rail = await startLoopFromSetup(page, dialog)
+  const rail = await startLoopFromSetup(page, dialog, worktreeId)
   const allowance = rail.getByRole('region', { name: 'Allowance', exact: true })
 
   await test.step('the cost cap stops the loop after the first iteration', async () => {
@@ -88,14 +95,16 @@ test('a suggested goal runs into its cost cap, and a person raises it', async ({
       state: 'paused',
       pauseReason: 'cap-cost',
       iterationsCompleted: 1,
-      config: { caps: { maxIterations: 20, maxCostUsd: 0.5 } }
+      config: { caps: { maxIterations: 10, maxCostUsd: 0.5 } }
     })
   })
 
   await test.step('the timeline opens and says what was measured and what came next', async () => {
     await press(rail.getByRole('button', { name: 'Attempts', exact: true }), 'Enter')
     await expect(rail.getByText('Then: Paused. Cost cap reached')).toBeVisible({ timeout: 30_000 })
-    await expect(rail.getByText(/^Quirky measured: .*Fail/)).toBeVisible()
+    const measured = rail.getByText(/^Quirky measured: .*Fail/)
+    await expect(measured).toBeVisible()
+    await measured.scrollIntoViewIfNeeded()
     await captureThemes(page, testInfo, 'loop-run-timeline')
   })
 
@@ -111,6 +120,7 @@ test('a suggested goal runs into its cost cap, and a person raises it', async ({
     ).toBeVisible()
     await expect(evidence.getByText('Paused at a limit')).toBeVisible()
     await expect(evidence.getByText('Not recorded')).toHaveCount(0)
+    await evidence.getByText('Paused at a limit').scrollIntoViewIfNeeded()
     await captureThemes(page, testInfo, 'loop-run-iteration')
     await press(iteration.getByRole('button', { name: 'Back' }), 'Enter')
   })
@@ -138,6 +148,7 @@ test('a suggested goal runs into its cost cap, and a person raises it', async ({
     await expect(
       changes.getByText('raised the cost limit from $0.50 to $5.00 (this app)')
     ).toBeVisible()
+    await changes.scrollIntoViewIfNeeded()
     await captureThemes(page, testInfo, 'loop-run-ledger')
   })
 
