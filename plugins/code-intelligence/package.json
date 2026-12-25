@@ -1,0 +1,24 @@
+{
+  "name": "quirky-code-intelligence",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run src",
+    "typecheck": "tsc --noEmit",
+    "build": "quirky plugin pack",
+    "dev": "quirky plugin dev",
+    "benchmark:index": "node index-benchmark.mjs",
+    "trace:repository": "node repository-trace.mjs"
+  },
+  "devDependencies": {
+    "@babel/parser": "8.1.9",
+    "@babel/types": "8.1.8",
+    "@quirky/plugin-sdk": "file:./sdk",
+    "@types/node": "^24.0.0",
+    "esbuild": "0.28.2",
+    "typescript": "6.0.3",
+    "vitest": "5.1.0",
+    "zod": "4.6.7"
+  }
+}

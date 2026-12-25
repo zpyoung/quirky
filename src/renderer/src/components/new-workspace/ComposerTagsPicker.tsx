@@ -11,10 +11,13 @@ import {
 } from '@/components/sidebar/worktree-tags/tag-catalog-store'
 import { TagChip, type TagChipValue } from '@/components/sidebar/worktree-tags/TagChip'
 import { tagColorVar } from '@/components/sidebar/worktree-tags/tag-color-tokens'
+import type { TagParent } from '@/components/sidebar/worktree-tags/use-tag-targets'
+import { useInheritedTagIndex } from '@/components/sidebar/worktree-tags/use-inherited-tag-index'
+import { useTagChipValues } from '@/components/sidebar/worktree-tags/WorktreeCardTagChips'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import type { ExecutionHostId } from '../../../../shared/execution-host'
+import { getRepoExecutionHostId, type ExecutionHostId } from '../../../../shared/execution-host'
 import {
   TAG_NAME_MAX,
   isValidTagName,
@@ -27,6 +30,7 @@ type ComposerTagsPickerProps = {
   onChange: (tags: string[]) => void
   /** The host that will create the workspace, and so owns the assigned tags. */
   executionHostId?: ExecutionHostId | null
+  parent?: TagParent | null
   disabled?: boolean
 }
 
@@ -37,6 +41,7 @@ export function ComposerTagsPicker({
   value,
   onChange,
   executionHostId,
+  parent = null,
   disabled = false
 }: ComposerTagsPickerProps): React.JSX.Element {
   // Why: subscribe so translate() copy refreshes on language change without a remount.
@@ -109,6 +114,7 @@ export function ComposerTagsPicker({
           <ComposerTagOptionList catalog={catalog} chosen={chosen} onToggle={toggle} />
         </PopoverContent>
       </Popover>
+      <InheritedTagsHint chosen={value} parent={parent} />
       {unsupported ? (
         <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
           <p>
@@ -130,6 +136,46 @@ export function ComposerTagsPicker({
           ) : null}
         </div>
       ) : null}
+    </div>
+  )
+}
+
+/** Tags the workspace matches without choosing them, so nobody adds them a second time. */
+function InheritedTagsHint({
+  chosen,
+  parent
+}: {
+  chosen: readonly string[]
+  parent: TagParent | null
+}): React.JSX.Element | null {
+  const index = useInheritedTagIndex()
+  const names = useMemo(() => {
+    const inherited =
+      parent?.kind === 'project'
+        ? index.inheritedFromProject(parent.repo)
+        : parent?.kind === 'project-group'
+          ? index.inheritedFromGroup(parent.group.id, getRepoExecutionHostId(parent.group))
+          : []
+    const chosenKeys = new Set(chosen.map(normalizeTagName))
+    return inherited
+      .map((tag) => tag.name)
+      .filter((name) => !chosenKeys.has(normalizeTagName(name)))
+  }, [chosen, index, parent])
+  const chips = useTagChipValues(names)
+  if (chips.length === 0) {
+    return null
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-1 text-[11px] text-muted-foreground">
+      <span>
+        {translate(
+          'auto.components.ComposerTagsPicker.inherited',
+          'Inherited from its project or group:'
+        )}
+      </span>
+      {chips.map((tag) => (
+        <TagChip key={tag.name} tag={tag} />
+      ))}
     </div>
   )
 }

@@ -19,10 +19,12 @@ export type ProjectGroup = {
   createdAt: number
   updatedAt: number
   folderScripts?: ProjectGroupFolderScripts | null
+  /** Host-catalog tag names that projects and workspaces inside inherit; absent when it has none. */
+  tags?: string[]
 }
 
 export type ProjectGroupUpdate = Partial<
-  Pick<ProjectGroup, 'name' | 'isCollapsed' | 'tabOrder' | 'color' | 'folderScripts'>
+  Pick<ProjectGroup, 'name' | 'isCollapsed' | 'tabOrder' | 'color' | 'folderScripts' | 'tags'>
 > & {
   rootProjectOrder?: number | null
 }

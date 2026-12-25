@@ -161,6 +161,12 @@
         "consumers": ["quirky.pipelines", "lab.scope-consumer"]
       },
       {
+        "name": "scope.renew",
+        "version": 1,
+        "handler": "provide.scope.renew",
+        "consumers": ["quirky.pipelines", "lab.scope-consumer"]
+      },
+      {
         "name": "scope.release",
         "version": 1,
         "handler": "provide.scope.release",

@@ -16,7 +16,7 @@ import {
 } from '../../../../../shared/fork-workspace-activity-window/workspace-activity-window'
 import type { WorkspaceViewEditor } from '../workspace-views/use-workspace-view-editor'
 
-/** What the activity controls need from an editor; the legacy menu supplies a store-bound one. */
+/** What the activity controls need from an editor. */
 export type ActivityFiltersEditor = Pick<
   WorkspaceViewEditor,
   'activityFilters' | 'patchActivityFilters'

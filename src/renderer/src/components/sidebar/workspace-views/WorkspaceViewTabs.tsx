@@ -20,13 +20,10 @@ import {
 import { attentionToneClassName } from '../workspace-attention/attention-tone'
 import { useNeedsYouSummary } from '../workspace-attention/use-needs-you'
 import { ProjectGroupNameDialog } from '../ProjectGroupNameDialog'
-import { SaveViewDialog } from './SaveViewDialog'
-import { useSaveViewDialogStore } from './use-save-view-dialog'
 import { useWindowWorkspaceView } from './workspace-view-state'
 import {
   deleteSavedView,
   renameSavedView,
-  saveWindowViewAsNew,
   setNeedsYouTabHidden,
   setSavedViewStarred,
   switchWorkspaceView
@@ -193,8 +190,6 @@ export function WorkspaceViewTabs(): React.JSX.Element {
   )
   const view = useWindowWorkspaceView()
   const { count, erroredCount } = useNeedsYouSummary()
-  const saveDialogOpen = useSaveViewDialogStore((s) => s.open)
-  const setSaveDialogOpen = useSaveViewDialogStore((s) => s.setOpen)
   const starred = savedViews.filter((saved) => saved.starred)
   const unstarred = savedViews.filter((saved) => !saved.starred)
   const activeSaved = savedViews.find((saved) => saved.id === view.viewId) ?? null
@@ -251,11 +246,6 @@ export function WorkspaceViewTabs(): React.JSX.Element {
         hiddenViews={unstarred}
         needsYouHidden={needsYouHidden}
         activeSaved={activeSaved}
-      />
-      <SaveViewDialog
-        open={saveDialogOpen}
-        onOpenChange={setSaveDialogOpen}
-        onSave={(name, star) => saveWindowViewAsNew(view, name, star)}
       />
     </div>
   )

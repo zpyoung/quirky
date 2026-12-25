@@ -28,8 +28,8 @@ export type HarnessExtensionProblem = 'changed' | 'unreadable' | 'not-loadable'
 
 export type HarnessExtensionPlan = {
   build: PiBoltBuild | null
-  /** Empty when no module was on at the start. */
-  standings: HarnessModuleStanding[]
+  /** How the modules on at the start stand now; none when no module was on. */
+  standings(): HarnessModuleStanding[]
   problem?: HarnessExtensionProblem
   /** Null when nothing is loaded. */
   copy: ApprovedExtensionCopy | null
@@ -78,19 +78,32 @@ export async function planHarnessExtension(
   const { source } = input
   const extension = source.approved()
   const build = readPiBoltBuild(input.versionOutput)
-  const standings = harnessModuleStandings({
+  const atStart = harnessModuleStandings({
     enabled: extension?.modules ?? [],
     allowUntested: extension?.allowUntested ?? false,
     build,
     reports: input.reports ?? PI_BOLT_COMPATIBILITY_REPORTS
   })
-  const running = new Set(standings.filter(({ runs }) => runs !== 'off').map(({ id }) => id))
+  const standings = (): HarnessModuleStanding[] => {
+    const allowUntested = source.approved()?.allowUntested ?? false
+    return atStart.map((standing) =>
+      standing.runs === 'untested' && !allowUntested
+        ? { ...standing, runs: 'off', reason: 'not-tested' }
+        : standing
+    )
+  }
   const turnedOn = (): ReadonlySet<string> => new Set(source.approved()?.modules)
+  const enabled = (): ReadonlySet<string> => {
+    const on = turnedOn()
+    return new Set(
+      standings().flatMap(({ id, runs }) => (runs !== 'off' && on.has(id) ? [id] : []))
+    )
+  }
   const live = {
     build,
     standings,
     turnedOn,
-    enabled: (): ReadonlySet<string> => new Set([...turnedOn()].filter((id) => running.has(id))),
+    enabled,
     decidedSince: () => {
       const now = source.approved()
       return decision(now) !== decision(extension) || Boolean(extension?.changed && !now?.changed)
@@ -107,7 +120,7 @@ export async function planHarnessExtension(
   if (extension?.changed) {
     return without('changed')
   }
-  if (!extension || running.size === 0) {
+  if (!extension || enabled().size === 0) {
     return without()
   }
   const copy = await approvedCopy(input, extension)
@@ -116,7 +129,9 @@ export async function planHarnessExtension(
   }
   const mayLoad = (): boolean => {
     const now = source.approved()
-    return now?.sha256 === copy.sha256 && !now.changed && holdsApprovedCode(copy)
+    return (
+      now?.sha256 === copy.sha256 && !now.changed && enabled().size > 0 && holdsApprovedCode(copy)
+    )
   }
   if (!(await input.loads(copy.path, mayLoad))) {
     return without(mayLoad() ? 'not-loadable' : 'changed')

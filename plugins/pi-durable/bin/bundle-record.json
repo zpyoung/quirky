@@ -1,17 +1,20 @@
 {
-  "worker": "0.1.0",
+  "worker": "0.1.1",
   "library": "1.11.0",
   "esbuild": "0.28.2",
-  "bytes": 418987,
-  "sha256": "6340baabb5ed0fdadc3503f5bdd23dfad5be42ebf7d979ae56bbb5ff41ea91a6",
+  "bytes": 1136607,
+  "sha256": "d54198265118fd88d7e17028c0e9cf7e56637dc42937c27141f75744d31b6aa0",
   "importsOutsideNode": [],
   "packages": [
+    "@anthropic-ai/sdk@0.129.0 (MIT)",
     "@earendil-works/chord@1.11.0 (MIT)",
     "@earendil-works/pi-ai@1.11.0 (MIT)",
     "@earendil-works/pi-codemode@1.11.0 (MIT)",
     "@earendil-works/pi-durable@1.11.0 (MIT)",
     "@earendil-works/pi-schema@1.11.0 (MIT)",
     "@earendil-works/pi-telemetry@1.11.0 (MIT)",
-    "partial-json@0.1.7 (MIT)"
+    "openai@7.59.0 (Apache-2.0)",
+    "partial-json@0.1.7 (MIT)",
+    "standardwebhooks@1.4.2 (MIT)"
   ]
 }

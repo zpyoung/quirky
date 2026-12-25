@@ -1,6 +1,7 @@
 import type { Repo } from '../repo-types'
 import type { WorkspaceStatusDefinition, Worktree } from '../worktree/types'
 import type { ProjectSectionModel } from '../project-section-grouping'
+import type { WorkspaceTagReader } from '../worktree-tags/inherited-tags'
 import { ALL_GROUP_KEY } from './group-keys'
 import type { SidebarPRGroupReader, WorktreeGroupBy } from './row-types'
 import { getGroupKeyForWorktree, getGroupKeysForWorktree } from './worktree-group-keys'
@@ -12,7 +13,8 @@ export function getRenderedNaturalAnchorRepoIds({
   prGroupOf,
   collapsedGroups,
   workspaceStatuses,
-  projectGrouping
+  projectGrouping,
+  workspaceTags
 }: {
   groupBy: WorktreeGroupBy
   worktrees: readonly Worktree[]
@@ -21,6 +23,7 @@ export function getRenderedNaturalAnchorRepoIds({
   collapsedGroups: ReadonlySet<string>
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
   projectGrouping?: ProjectSectionModel
+  workspaceTags?: WorkspaceTagReader
 }): Set<string> {
   const renderedRepoIds = new Set<string>()
   if (groupBy === 'none') {
@@ -39,7 +42,16 @@ export function getRenderedNaturalAnchorRepoIds({
   }
   if (groupBy === 'tag') {
     for (const worktree of worktrees) {
-      const keys = getGroupKeysForWorktree(groupBy, worktree, repoMap, prGroupOf, workspaceStatuses)
+      const keys = getGroupKeysForWorktree(
+        groupBy,
+        worktree,
+        repoMap,
+        prGroupOf,
+        workspaceStatuses,
+        undefined,
+        undefined,
+        workspaceTags
+      )
       if (keys.some((key) => !collapsedGroups.has(key))) {
         renderedRepoIds.add(worktree.repoId)
       }

@@ -8,6 +8,10 @@ import { runStructuredCompaction } from './structured-conversation-compaction'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-host-mutations'
 import type { StructuredAgentSessionCaller } from './structured-agent-session-host-types'
 import type { StructuredAgentSessionHost } from './structured-agent-session-host'
+import {
+  replyToStructuredAgentSessionView,
+  type StructuredAgentSessionViewReply
+} from './structured-agent-session-view-reply'
 
 export class StructuredConversationCommandController {
   /** Held only while a clear resets the context a send would land in. A compaction is
@@ -36,6 +40,17 @@ export class StructuredConversationCommandController {
       },
       { clearInFlight: this.pending.has(params.envelope.sessionId) }
     )
+
+  /** A person's answer to a view is a send, so it meets a clear and a debate the way one does. */
+  replyToView = (
+    caller: StructuredAgentSessionCaller,
+    params: StructuredAgentSessionViewReply
+  ): ReturnType<typeof replyToStructuredAgentSessionView> =>
+    replyToStructuredAgentSessionView(this.context(), caller, params, {
+      clearInFlight: this.pending.has(params.envelope.sessionId),
+      debateRunning: () =>
+        this.host.consultLifecycle?.debateRunning(params.envelope.sessionId) === true
+    })
 
   run = (caller: StructuredAgentSessionCaller, params: ConversationCommandParams) => {
     if (params.command === 'compact') {

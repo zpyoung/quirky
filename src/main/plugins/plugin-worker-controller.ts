@@ -139,6 +139,9 @@ export class PluginWorkerController {
       for (const route of plugin.manifest.contributes.provides ?? []) {
         declaredCommands.add(route.handler)
       }
+      for (const resource of plugin.manifest.contributes.liveResources ?? []) {
+        declaredCommands.add(resource.handler)
+      }
       const undeclaredCommand = handle.commands.find((command) => !declaredCommands.has(command))
       if (undeclaredCommand) {
         await this.manager.deactivate(plugin.pluginKey)
@@ -218,6 +221,7 @@ export class PluginWorkerController {
         plugin.manifest.contributes.commands.some((c) => c.id === commandId && c.internal) ||
         plugin.manifest.contributes.tools === commandId ||
         plugin.manifest.contributes.provides?.some((p) => p.handler === commandId) ||
+        plugin.manifest.contributes.liveResources?.some((r) => r.handler === commandId) ||
         plugin.manifest.contributes.jobs?.some((j) => j.command === commandId)
       ) {
         continue

@@ -1,3 +1,4 @@
+import type { TagParent } from '@/components/sidebar/worktree-tags/use-tag-targets'
 import type { ComposerModel } from './composer-model'
 
 export type ComposerCardSourceProps = Pick<
@@ -70,6 +71,7 @@ export type ComposerCardActionProps = {
   onNameValueChange: ComposerModel['handleNameValueChange']
   onBranchNameOverrideChange: ComposerModel['handleBranchNameOverrideChange']
   onParentWorktreeIdChange: ComposerModel['setParentWorktreeId']
+  workspaceTagParent: TagParent | null
   onWorkspaceTagsChange: ComposerModel['setWorkspaceTags']
   onSmartGitHubItemSelect: ComposerModel['handleSmartGitHubItemSelect']
   onSmartGitLabItemSelect: ComposerModel['handleSmartGitLabItemSelect']

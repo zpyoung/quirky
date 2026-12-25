@@ -39,7 +39,7 @@ export class HarnessChatNotes {
     this.clearStatusesExcept(problem ? new Set() : plan.enabled())
     const { agentName } = this.deps
     const turnedOn = plan.turnedOn()
-    const standings = plan.standings.filter(({ id }) => turnedOn.has(id))
+    const standings = plan.standings().filter(({ id }) => turnedOn.has(id))
     const notes = problem
       ? [problem]
       : standings.flatMap((standing) => this.standingNote(standing, plan) ?? [])

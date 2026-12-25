@@ -27,7 +27,7 @@ The sidebar should answer two questions at a glance: which worktree needs me, an
 
 ### How the data moves
 
-A tag is created and assigned on the desktop or through the CLI, and the write goes to the host that owns the worktree. Each host reports its tags with its worktree rows, the desktop merges them by name, and the phone reads them from the host it's connected to. A rename or recolor made on the desktop goes to every connected host, and a host that was offline picks it up when it reconnects.
+A tag is created and assigned on the desktop or through the CLI, and the write goes to the host that owns the worktree. Each host reports its tags with its worktree rows, the desktop merges them by name, and the phone reads them from the host it's connected to. A rename or recolor made on the desktop goes to every connected host, and a host that was offline picks it up when it reconnects. Views that filter on a renamed tag follow it to the new name.
 
 Saved views travel with today's synced Workspace options, so every window, paired desktop and phone sees the same list. Which view is showing is remembered separately for each window and phone.
 
@@ -367,7 +367,7 @@ In scope: the Workspaces sidebar (header, tab strip, menus, cards, bulk bar, foo
 Not in scope:
 
 - Changes to the New Workspace composer (no tag picker or port options at create).
-- The status board.
+- The status board. Tag chips on its cards and following the active view shipped later.
 - Rule-based sections, and tags on projects or groups.
 - Tag editing and view saving on the phone.
 - Saving or deleting views from the CLI. Reading them shipped later as `quirky view list`, `quirky view show` and `quirky worktree list --view`.
@@ -378,7 +378,6 @@ Not in scope:
 Each product idea has a GitHub issue. The [tech-spec] items go to the tech spec.
 
 - Tag picker in the New Workspace composer, and `--tag` on `quirky worktree create` ([#761](https://github.com/zpyoung/quirky/issues/761)).
-- Tags and views on the status board ([#762](https://github.com/zpyoung/quirky/issues/762)).
 - Rule-based sections that fill from a filter ([#763](https://github.com/zpyoung/quirky/issues/763)).
 - Tags on projects and project groups ([#764](https://github.com/zpyoung/quirky/issues/764)).
 - Tag editing and view saving on the phone ([#765](https://github.com/zpyoung/quirky/issues/765)).

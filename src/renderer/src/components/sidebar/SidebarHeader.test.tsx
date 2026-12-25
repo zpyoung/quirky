@@ -52,14 +52,7 @@ vi.mock('./SidebarWorkspaceViewMenus', () => ({
   SidebarFilterMenu: () => <button aria-label="Filter" type="button" />
 }))
 
-vi.mock('./workspace-options-menu-items', () => ({
-  useWorkspaceOptionsFilterBadge: () => ({
-    hasAnyFilter: false,
-    activeFilterCount: 0,
-    activeFilterLabel: '0 filters'
-  }),
-  WorkspaceOptionsMenuItems: () => null
-}))
+vi.mock('./workspace-options-menu-items', () => ({ WorkspaceOptionsMenuItems: () => null }))
 
 vi.mock('@/hooks/useShortcutLabel', () => ({
   useShortcutLabel: () => '⌘N',

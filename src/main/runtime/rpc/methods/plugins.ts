@@ -15,6 +15,7 @@ import { listPluginsForClients } from '../../../plugins/plugin-client-list'
 import type { PluginListEntry } from '../../../plugins/plugin-list-projection'
 import type { PluginService } from '../../../plugins/plugin-service'
 import { mobilePluginPanelMethods } from './mobile-plugin-panel-sessions'
+import { pluginAgentModelMethods } from './plugins-agent-models'
 import { pluginApprovalMethods } from './plugins-approvals'
 import type { PluginConsentRequest } from '../../../../shared/plugins/plugin-consent-request'
 import { refuseWhilePluginAgentRuns } from '../../../plugins/plugin-agent-running-chats'
@@ -22,6 +23,7 @@ import { installBotActionHost } from '../../../plugins/plugin-bot-actions'
 import { listAvatarActions, runAvatarAction } from '../../../plugins/plugin-avatar-actions'
 import {
   PluginReadExportParams,
+  PluginReadProviderParams,
   PluginRunActionParams,
   PluginManageParams,
   PluginInvokeCommandParams,
@@ -128,6 +130,7 @@ function bindRpcPanelOwner(service: PluginService, context: RpcContext): string 
 export const PLUGIN_METHODS = [
   ...mobilePluginPanelMethods(requirePluginService, listForRpc),
   ...pluginApprovalMethods(requirePluginService),
+  ...pluginAgentModelMethods(requirePluginService),
   defineStreamingMethod({
     name: 'plugins.panelPushSubscribe',
     permission: 'workspace',
@@ -246,6 +249,20 @@ export const PLUGIN_METHODS = [
         params.version,
         params.input
       )
+    }
+  }),
+  defineMethod({
+    name: 'plugins.readProvider',
+    permission: 'workspace',
+    params: PluginReadProviderParams,
+    handler: async (request, { caller }) => {
+      if (!caller || caller.kind === 'avatar') {
+        throw new Error('scope_denied')
+      }
+      return requirePluginService().readProvider(request, {
+        kind: caller.kind,
+        subject: rpcCallerOperationKey(caller)
+      })
     }
   }),
   defineStreamingMethod({

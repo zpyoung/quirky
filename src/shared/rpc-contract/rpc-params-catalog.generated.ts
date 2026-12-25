@@ -101,6 +101,11 @@ import {
 import { MobileWebBundleChunkParamsSchema } from '../mobile-web-bundle/bundle-rpc-contract'
 import { PairingCreateOfferParamsSchema } from '../pairing-create-offer-contract'
 import { ExchangePairingTicketParamsSchema } from '../pairing-ticket-exchange-contract'
+import {
+  pluginAgentModelApprovalSchema,
+  pluginAgentModelRemovalSchema,
+  pluginAgentModelsRequestSchema
+} from '../plugins/plugin-agent-model'
 import { NetworkPortForwardAttachParams } from '../port-forward-loopback-host'
 import { NotificationDismissParams } from '../public-rpc/public-methods/admin'
 import { EventsSubscribeParams, EventsUnsubscribeParams } from '../public-rpc/public-methods/events'
@@ -141,6 +146,7 @@ import {
 import { CurrentRequestsParams } from './agent-session-current-requests-params'
 import { CreateAgentSessionParams, EnsureAgentSessionParams } from './agent-session-params'
 import { ReadSkillFileParams } from './agent-session-read-skill-file-params'
+import { AgentSessionViewReplyParams } from './agent-session-view-reply-params'
 import { ReadVisualParams } from './agent-session-visual-params'
 import {
   WorkflowActParams,
@@ -736,6 +742,7 @@ import {
   PluginPanelPushSubscribeParams,
   PluginReadExportParams,
   PluginReadPanelEntryParams,
+  PluginReadProviderParams,
   PluginRestartServiceParams,
   PluginRunActionParams,
   PluginSetEnabledParams,
@@ -911,6 +918,7 @@ import {
   TraceObservationScopeParams,
   TraceObservationStatusParams
 } from './trace-observation-params'
+import { TrajectoryStoreConfigureParams } from './trajectory-store-params'
 import {
   UnsavedTextAnswerParams,
   UnsavedTextOpenFilesParams,
@@ -1095,6 +1103,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.view.get': AgentSessionViewGetParams,
   'agentSession.view.open': AgentSessionViewOpenParams,
   'agentSession.view.patch': AgentSessionViewPatchParams,
+  'agentSession.view.reply': AgentSessionViewReplyParams,
   'agentSession.view.update': AgentSessionViewUpdateParams,
   'agentSession.workflow.act': WorkflowActParams,
   'agentSession.workflow.artifact': WorkflowArtifactParams,
@@ -1785,7 +1794,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'pairing.delegatedMobileDevice.sync': DelegatedMobileDeviceSyncParamsSchema,
   'pairing.exchangeTicket': ExchangePairingTicketParamsSchema,
   'pairing.registerDeviceKey': RegisterDeviceKeyParamsSchema,
+  'plugins.agentModels': pluginAgentModelsRequestSchema,
   'plugins.approvals': PluginApprovalsParams,
+  'plugins.approveAgentModel': pluginAgentModelApprovalSchema,
   'plugins.consent': PluginConsentParams,
   'plugins.decideApproval': PluginDecideApprovalParams,
   'plugins.grantProjects': PluginGrantProjectsParams,
@@ -1804,6 +1815,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'plugins.protocol': null,
   'plugins.readExport': PluginReadExportParams,
   'plugins.readPanelEntry': PluginReadPanelEntryParams,
+  'plugins.readProvider': PluginReadProviderParams,
+  'plugins.removeAgentModel': pluginAgentModelRemovalSchema,
   'plugins.restartService': PluginRestartServiceParams,
   'plugins.runAction': PluginRunActionParams,
   'plugins.setEnabled': PluginSetEnabledParams,
@@ -1975,6 +1988,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'traceObservation.read': TraceObservationReadParams,
   'traceObservation.status': TraceObservationStatusParams,
   'traceObservation.stop': TraceObservationScopeParams,
+  'trajectoryStore.check': null,
+  'trajectoryStore.configure': TrajectoryStoreConfigureParams,
+  'trajectoryStore.status': null,
   'ui.get': null,
   'ui.getJiraQuickFilters': null,
   'ui.getJiraSavedFilters': null,

@@ -54,6 +54,10 @@ const {
   quirkydTemplateNodeModulesExtraResource,
   quirkydTemplateMacSignIgnore
 } = require('./scripts/packaged-quirkyd-template.cjs')
+const {
+  assertPackagedTypescriptLanguage,
+  typescriptLanguageExtraResources
+} = require('./scripts/packaged-typescript-language.cjs')
 const { verifySkillsCliRuntime } = require('./scripts/verify-skills-cli-runtime.cjs')
 const { assertNotDarkBuild } = require('./dark-build-switches.cjs')
 const { buildMacNativeAddon } = require('./scripts/macos-native-addon.cjs')
@@ -128,7 +132,8 @@ const commonExtraResources = [
   { from: 'skills', to: 'bundled-skill-updates', filter: ['*/SKILL.md'] },
   ...agentBrowserSkillResources,
   nativeChatVisualsResource,
-  emojiShortcodeDatasetResource
+  emojiShortcodeDatasetResource,
+  ...typescriptLanguageExtraResources
 ]
 // Why mirrored, not imported: this config is CJS loaded by electron-builder outside the TS build.
 // Keep in sync with isOsOpenedDocumentName() in src/main/startup/os-opened-documents.ts.
@@ -327,6 +332,7 @@ module.exports = {
     'out/main/session-scanner-service-entry.js',
     'out/main/foreign-sqlite-reader-entry.js',
     'out/main/usage-service-entry.js',
+    'out/main/language-server-entry.js',
     'out/main/plugin-host-entry.js',
     'out/main/computer-sidecar.js',
     'out/main/parcel-watcher-process-entry.js',
@@ -435,6 +441,7 @@ module.exports = {
     // Why: inspect electron-builder's real output so a broken extraResources
     // mapping fails packaging before bundled content reaches users.
     verifyPackagedPluginResources(resourcesDir)
+    assertPackagedTypescriptLanguage(resourcesDir)
     assertPackagedWebClient(resourcesDir)
     assertPackagedServeSelectionEntry(resourcesDir)
     finalizePackagedRipgrep(resourcesDir)
