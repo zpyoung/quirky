@@ -23,6 +23,7 @@ const SHORTENED = /^(?:\[tool error\] )?\[(?:Shortened|Left out): /
 const SAID = 'the user’s own words: keep the v1 fields'
 
 const recall = (input) => call(RECALL, input)
+const bash = (command) => call('bash', { command })
 const digest = (text) => createHash('sha256').update(text).digest('hex')
 const list = (value) => (Array.isArray(value) ? value : [])
 const textOf = (content) =>
@@ -189,6 +190,51 @@ const cases = [
         )
       )
       assert.ok(chat.ownFilesUnchanged())
+    }
+  },
+  {
+    title: 'a failure the shell hides is not called a success, and shows every error',
+    async run(chat) {
+      await openChat(chat)
+      const hiding = ['bin/tsc --noEmit 2>&1 | tail -n 700', 'bin/tsc --noEmit || true']
+      await ask(chat, COMPILE, ...hiding.map(bash))
+      const [failed, ...hidden] = lastResults(chat)
+      const errors = (text) => text.split('\n').filter((line) => line.includes(': error '))
+      assert.equal(errors(failed).length, 2)
+      for (const [at, shown] of hidden.entries()) {
+        assertExcerpt(shown, savedResults(chat)[at + 1])
+        assert.match(shown, /The shell reported no failure, but/)
+        assert.ok(!shown.includes('succeeded'))
+        assert.deepEqual(errors(shown), errors(failed))
+      }
+    }
+  },
+  {
+    title: 'a file shown beside a build stays whole',
+    async run(chat) {
+      await openChat(chat)
+      await ask(
+        chat,
+        bash('bin/vitest > /dev/null; head -n 160 src/orders.ts'),
+        bash('bin/vitest > /dev/null && tail -n 160 src/orders.ts')
+      )
+      assert.ok(lastResults(chat).every((text) => text.length > 4000))
+      assert.deepEqual(lastResults(chat), savedResults(chat))
+    }
+  },
+  {
+    title: 'a read that only says a line is too long doesn’t replace the lines read before',
+    options: {
+      files: { 'src/packed.js': `${'x'.repeat(60_000)}\n${PROJECT_FILES['src/orders.ts']}` }
+    },
+    async run(chat) {
+      await openChat(chat)
+      const packed = (range) => call('read', { path: 'src/packed.js', ...range })
+      await ask(chat, packed({ offset: 2, limit: 150 }), packed())
+      const [lines, notice] = lastResults(chat)
+      assert.match(notice, /^\[Line 1 is [^\n]*\]$/)
+      assert.ok(lines.includes('value149 = 149'))
+      assert.deepEqual([lines, notice], savedResults(chat))
     }
   },
   {
