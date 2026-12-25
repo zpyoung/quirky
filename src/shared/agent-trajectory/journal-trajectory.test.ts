@@ -9,7 +9,7 @@ import {
   type TrajectoryEvent
 } from '../../packages/plugin-sdk/trajectory'
 import type { AgentJournalItemBody, AgentJournalRenderItem } from '../agent-session-journal-types'
-import type { AgentJournalSwitchItem } from '../agent-session-switch-item'
+import { rewindUndoItemIdentity, type AgentJournalSwitchItem } from '../agent-session-switch-item'
 import { FIXTURE_CHAT, FixtureJournal } from './journal-conformance-fixtures'
 import { firstJournalAttempt, journalAttemptAt, readJournalTrajectory } from './journal-trajectory'
 import {
@@ -392,7 +392,7 @@ describe('lineage', () => {
     const kept = workedTurn(journal, 'turn-1', 'call-1')
     workedTurn(journal, 'turn-2', 'call-2')
     const undone = journal.write(
-      own('rewind-undo:operation-1'),
+      rewindUndoItemIdentity('operation-1'),
       switchBody('codex', 'codex', { origin: 'rewind' })
     )
     workedTurn(journal, 'turn-3', 'call-3')

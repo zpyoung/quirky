@@ -7,7 +7,7 @@ import {
 } from '../agent-session-journal-position'
 import { isRootAgentJournalItem } from '../agent-session-journal-producer'
 import type { AgentJournalPosition, AgentJournalRenderItem } from '../agent-session-journal-types'
-import type { AgentJournalSwitchItem } from '../agent-session-switch-item'
+import { isRewindUndoItemIdentity, type AgentJournalSwitchItem } from '../agent-session-switch-item'
 import {
   JOURNAL_STRETCH_LIMIT,
   type JournalGapReason,
@@ -44,8 +44,8 @@ function standingRewinds(rewinds: JournalRewinds): JournalRewinds {
     const identity = after === null ? null : parseAgentJournalItemKey(after)
     if (
       after !== null &&
-      identity?.provider === 'quirky' &&
-      identity.clientMessageId.startsWith('rewind-undo:') &&
+      identity !== null &&
+      isRewindUndoItemIdentity(identity) &&
       !undoRows.has(after)
     ) {
       undoRows.add(after)
