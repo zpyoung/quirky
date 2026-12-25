@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
 
 import { act, cleanup, renderHook } from '@testing-library/react'
+import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
 import { useAppStore } from '@/store'
+import type { PRComment } from '../../../../../shared/github/comment-types'
 import type { ChecksPanelCheckAndReviewActionsInput } from './check-and-review-action-dependencies'
 import { useChecksPanelCheckAndReviewActions } from './use-checks-panel-check-and-review-actions'
 
@@ -187,6 +189,7 @@ function makeInput(overrides: Partial<Input> = {}): Input {
     setChecksError: vi.fn(),
     setChecksLoading: vi.fn(),
     setComments: vi.fn(),
+    setCommentsError: vi.fn(),
     setCommentsLoading: vi.fn(),
     setIsFixingChecksWithAI: vi.fn(),
     sourceControlAiActionsVisible: false,
@@ -309,7 +312,7 @@ describe('useChecksPanelCheckAndReviewActions linked PR refresh', () => {
     expect(input.setChecks).toHaveBeenCalledOnce()
   })
 
-  it('reports a failed PR lookup instead of an empty checks list', async () => {
+  it('reports a failed PR lookup instead of empty checks and comments', async () => {
     const input = makeInput({ fetchPRForBranch: vi.fn().mockRejectedValue(new Error(offline)) })
     const { result } = renderHook(() => useChecksPanelCheckAndReviewActions(input))
 
@@ -317,6 +320,40 @@ describe('useChecksPanelCheckAndReviewActions linked PR refresh', () => {
 
     expect(input.setChecksError).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(offline))
     expect(input.setChecks).toHaveBeenCalledOnce()
+    expect(input.setCommentsError).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(offline))
+    expect(input.setComments).toHaveBeenCalledOnce()
+    expect(input.setChecksLoading).toHaveBeenLastCalledWith(false)
+    expect(input.setCommentsLoading).toHaveBeenLastCalledWith(false)
+  })
+
+  it('reports failed comments with the expired cached copy, beside loaded checks', async () => {
+    const cached: PRComment = {
+      id: 1,
+      author: 'alice',
+      authorAvatarUrl: '',
+      body: 'Please rename this.',
+      createdAt: '2026-05-14T00:00:00Z',
+      url: ''
+    }
+    const input = makeInput({
+      fetchPRForBranch: vi.fn().mockResolvedValue(linkedPR),
+      fetchPRChecks: vi.fn().mockResolvedValue([]),
+      fetchPRComments: async (_repoPath, _prNumber, options) => {
+        options?.onStaleCache?.([cached])
+        throw new Error(offline)
+      }
+    })
+    const { result } = renderHook(() => {
+      const [comments, setComments] = useState<PRComment[]>([])
+      return { comments, ...useChecksPanelCheckAndReviewActions({ ...input, setComments }) }
+    })
+
+    await act(() => result.current.refreshLinkedGitHubPullRequest(42))
+
+    expect(result.current.comments).toEqual([cached])
+    expect(input.setCommentsError).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(offline))
+    expect(input.setChecksError).not.toHaveBeenCalled()
+    expect(input.setCommentsLoading).toHaveBeenLastCalledWith(false)
   })
 })
 

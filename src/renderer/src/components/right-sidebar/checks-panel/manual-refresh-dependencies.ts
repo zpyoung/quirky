@@ -29,6 +29,7 @@ export type ChecksPanelManualRefreshInput = Pick<
   | 'setChecksError'
   | 'setChecksLoading'
   | 'setComments'
+  | 'setCommentsError'
   | 'setCommentsLoading'
   | 'setEligibilityRefreshNonce'
   | 'setGitStatusSnapshot'

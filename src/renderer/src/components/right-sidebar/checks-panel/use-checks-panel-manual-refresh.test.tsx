@@ -97,6 +97,7 @@ describe('useChecksPanelManualRefresh', () => {
       setChecksError: vi.fn(),
       setChecksLoading,
       setComments: vi.fn(),
+      setCommentsError: vi.fn(),
       setCommentsLoading,
       setEligibilityRefreshNonce: vi.fn(),
       setGitStatusSnapshot: vi.fn(),
@@ -157,6 +158,71 @@ describe('useChecksPanelManualRefresh', () => {
     )
     expect(input.setChecks).not.toHaveBeenCalled()
     expect(input.setChecksLoading).toHaveBeenLastCalledWith(false)
+  })
+
+  it('reports failed comments beside refreshed checks and keeps the comments shown', async () => {
+    const input = makeInput()
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    input.fetchPRComments = vi.fn().mockRejectedValue(new Error('comments offline'))
+    const { result } = renderHook(() => useChecksPanelManualRefresh(input))
+
+    await act(async () => result.current.handleRefresh())
+
+    expect(input.setCommentsError).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('comments offline')
+    )
+    expect(input.setComments).not.toHaveBeenCalled()
+    expect(input.setCommentsLoading).toHaveBeenLastCalledWith(false)
+    expect(input.setChecks).toHaveBeenCalledOnce()
+    expect(input.setChecksError).not.toHaveBeenCalled()
+  })
+
+  it('reports each error when checks and comments both fail, then loads both on retry', async () => {
+    const input = makeInput()
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    input.fetchPRChecks = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('checks offline'))
+      .mockResolvedValue([])
+    input.fetchPRComments = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('comments offline'))
+      .mockResolvedValue([])
+    const { result } = renderHook(() => useChecksPanelManualRefresh(input))
+
+    await act(async () => result.current.handleRefresh())
+
+    expect(input.setChecksError).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('checks offline')
+    )
+    expect(input.setCommentsError).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('comments offline')
+    )
+    expect(input.setChecks).not.toHaveBeenCalled()
+    expect(input.setComments).not.toHaveBeenCalled()
+    expect(input.setChecksLoading).toHaveBeenLastCalledWith(false)
+    expect(input.setCommentsLoading).toHaveBeenLastCalledWith(false)
+
+    await act(async () => result.current.handleRefresh())
+
+    expect(input.setChecks).toHaveBeenCalledOnce()
+    expect(input.setComments).toHaveBeenCalledOnce()
+  })
+
+  it('ignores failures that arrive after the panel moved to another PR', async () => {
+    const input = makeInput()
+    input.isCurrentAsyncResult = (requestKey) => requestKey === input.asyncResultKeyRef.current
+    input.fetchPRChecks = vi.fn().mockRejectedValue(new Error('checks offline'))
+    input.fetchPRComments = vi.fn(async () => {
+      input.asyncResultKeyRef.current = 'cache::main::43'
+      throw new Error('comments offline')
+    })
+    const { result } = renderHook(() => useChecksPanelManualRefresh(input))
+
+    await act(async () => result.current.handleRefresh())
+
+    expect(input.setChecksError).not.toHaveBeenCalled()
+    expect(input.setCommentsError).not.toHaveBeenCalled()
   })
 
   describe('on a paired server', () => {

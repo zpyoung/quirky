@@ -55,6 +55,7 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
     setChecksError,
     setChecksLoading,
     setComments,
+    setCommentsError,
     setCommentsLoading,
     setEligibilityRefreshNonce,
     setGitStatusSnapshot,
@@ -309,7 +310,7 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
               return
             }
             console.warn('Failed to fetch PR comments:', err)
-            setComments([])
+            setCommentsError(checksPanelLoadErrorMessage(err, getRepoExecutionHostId(repo)))
           }
         )
         await Promise.all([
@@ -393,6 +394,7 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
     setChecks,
     setChecksError,
     setComments,
+    setCommentsError,
     setGitStatusSnapshot,
     pollIntervalRef,
     refreshInFlightRef

@@ -16,6 +16,7 @@ import { isMacPlatform } from '../../terminal-pane/terminal-link-open-hints'
 import { translate } from '@/i18n/i18n'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host'
 import type { PRCheckDetail, PRCheckRunDetails } from '../../../../../shared/github/check-types'
+import type { PRComment } from '../../../../../shared/github/comment-types'
 import type { GitHubPRStackMapNavigationModifiers } from '../GitHubPRStackMap'
 import type { ChecksPanelCheckAndReviewActionsInput } from './check-and-review-action-dependencies'
 import { checksPanelLoadErrorMessage } from './checks-panel-forge-owner'
@@ -53,6 +54,7 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
     setChecksError,
     setChecksLoading,
     setComments,
+    setCommentsError,
     setCommentsLoading,
     setIsFixingChecksWithAI,
     sourceControlAiActionsVisible,
@@ -226,6 +228,7 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
           return
         }
         asyncResultKeyRef.current = refreshedRequestKey
+        let staleComments: PRComment[] = []
         await Promise.all([
           fetchPRChecks(
             repo.path,
@@ -263,7 +266,10 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
             force: true,
             repoId: repo.id,
             repoOwnerExecutionHostId: forgeOwnerHostIdForWorkspace(repo, activeWorktree),
-            prRepo: refreshedPR.prRepo
+            prRepo: refreshedPR.prRepo,
+            onStaleCache: (cached) => {
+              staleComments = cached
+            }
           })
             .then(
               (result) => {
@@ -276,7 +282,8 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
                   return
                 }
                 console.warn('Failed to fetch PR comments:', err)
-                setComments([])
+                setComments((loaded) => (loaded.length > 0 ? loaded : staleComments))
+                setCommentsError(checksPanelLoadErrorMessage(err, getRepoExecutionHostId(repo)))
               }
             )
             .finally(() => {
@@ -291,8 +298,9 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
           (requestKey === null || isCurrentAsyncResult(requestKey))
         ) {
           console.warn('Failed to refresh linked GitHub PR:', err)
-          setChecksError(checksPanelLoadErrorMessage(err, getRepoExecutionHostId(repo)))
-          setComments([])
+          const message = checksPanelLoadErrorMessage(err, getRepoExecutionHostId(repo))
+          setChecksError(message)
+          setCommentsError(message)
         }
       } finally {
         if (requestKey === null && isCurrentRequestContext()) {
@@ -325,7 +333,8 @@ export function useChecksPanelCheckAndReviewActions(model: ChecksPanelCheckAndRe
       setChecks,
       setChecksError,
       panelContextKeyRef,
-      setComments
+      setComments,
+      setCommentsError
     ]
   )
 
