@@ -2,6 +2,7 @@ import { rm } from 'node:fs/promises'
 import { afterEach, expect, it, vi } from 'vitest'
 import { decisionReason } from '../evidence/evidence-records'
 import { readableRecords } from '../records/readable-records.fixture'
+import { loadFrontier } from '../search/frontier-store'
 import { EvaluationsDb } from '../store/evaluations-db'
 import { attemptPlan, closeFolder, openFolders } from './attempt-folders'
 import { loadRecorded, saveRecorded, type AttemptStatement } from './attempt-recording'
@@ -77,12 +78,15 @@ it('goes from folders to a verdict with its reasons, and keeps the entered costs
     armId: 'shorter',
     // Two families can't prove an improvement, however large it looks.
     outcome: 'inconclusive',
-    coverage: { units: 2, plannedPairs: 4, omittedPairs: 0 },
-    knownCostMicros: { baseline: 1_000_000, candidate: 1_000_000 }
+    coverage: { units: 2, plannedPairs: 4, omittedPairs: 0 }
   })
   expect(results?.candidates[0].metrics[0]).toMatchObject({
     baseline: { value: 0 },
     candidate: { value: 1 }
+  })
+  expect(results?.candidates[0].metrics[1]).toMatchObject({
+    baseline: { value: 250_000 },
+    candidate: { value: 250_000 }
   })
   const plan = attemptPlan(fixture.store, id)
   const { records, projectKey } = fixture.store
@@ -107,6 +111,31 @@ it('still settles an experiment when the comparison it would join was damaged', 
   expect((await settled('second'))?.candidates).toHaveLength(1)
   expect(records.openStates(projectKey, 'experiment')).toEqual([])
   expect(logged.mock.calls.flat()).toContain('frontier_changed_in_store')
+})
+
+it('keeps an earlier result in the trade-offs when a later experiment ends with nothing', async () => {
+  const fixture = await openRecordedFixture(['alpha', 'beta'])
+  const { records, projectKey } = fixture.store
+  const first = fixture.approved()
+  await makeAll(fixture, first, () => ({ answer: 1 }))
+  await finish(fixture, first)
+  const [key] = records.openStates(projectKey, 'frontier')
+  const before = loadFrontier(records, key)
+
+  const second = fixture.approved({ seed: 'again' })
+  cancelExperiment(
+    records,
+    { projectKey, kind: 'experiment', stateId: second },
+    decisionReason('experiment_cancelled'),
+    Date.now()
+  )
+  const results = await finish(fixture, second)
+  expect(results?.candidates[0]).toMatchObject({
+    outcome: 'inconclusive',
+    coverage: { completePairs: 0 }
+  })
+  expect(before?.record.entries).toHaveLength(2)
+  expect(loadFrontier(records, key)).toEqual(before)
 })
 
 it('scores nothing while attempts are missing or a folder is open, unless the person won’t wait', async () => {
@@ -184,28 +213,25 @@ it('leaves out an attempt that had an old session, another setup or no known cos
   }
 })
 
-it('counts an attempt that ran out of time as a failure of its setup, with its tests still read', async () => {
+it.each<[string, Partial<AttemptStatement>]>([
+  ['ran out of time', { ended: 'timed-out' }],
+  ['took longer than the plan allows', { durationMs: 600_001 }],
+  ['cost more than the plan allows', { spend: { currency: 'USD', micros: 5_000_001 } }]
+])('counts an attempt that %s as a failure of its setup', async (_what, said) => {
   const fixture = await openRecordedFixture()
   const id = fixture.approved()
-  await makeAll(fixture, id, (arm) => ({
-    answer: 1,
-    ended: arm === 'shorter' ? 'timed-out' : 'answered'
-  }))
+  await makeAll(fixture, id, (arm) => ({ answer: 1, ...(arm === 'shorter' ? said : {}) }))
   const results = await finish(fixture, id)
-  expect(results?.arms[1]).toMatchObject({ timedOut: 2, unscored: 0 })
+  expect(results?.arms[1]).toMatchObject({ overLimit: 2, unscored: 0 })
   expect(results?.candidates[0].metrics[0].candidate.value).toBe(0)
   expect(results?.candidates[0].unmet).toEqual([])
 })
 
+const way = (id: string, strategy: string) => ({ id, name: id, setup: `Repair: ${id}.`, strategy })
+
 it('adds up the repairs that a person reported, and leaves out attempts without a report', async () => {
   const fixture = await openRecordedFixture()
   const { store } = fixture
-  const way = (id: string, strategy: string) => ({
-    id,
-    name: id,
-    setup: `Repair: ${id}.`,
-    strategy
-  })
   const id = fixture.approved({
     baseline: way('stay', 'persistent'),
     candidates: [way('restart', 'fresh')],
@@ -222,6 +248,28 @@ it('adds up the repairs that a person reported, and leaves out attempts without 
     // Without a report the baseline isn't known to have failed, so nothing was solved alone.
     { armId: 'restart', solvedAlone: 0, reported: 2, failedChecks: 4, resets: 2 }
   ])
+})
+
+it('credits no setup with a case that it solved too late or with an old session', async () => {
+  const solvedAlone = async (said: Partial<AttemptStatement>) => {
+    const fixture = await openRecordedFixture()
+    const { store } = fixture
+    const id = fixture.approved({
+      baseline: way('stay', 'persistent'),
+      candidates: [way('restart', 'fresh')],
+      maximumRepairs: 5
+    })
+    const repair = { failedChecks: 2, resetSteps: [] }
+    await makeAll(fixture, id, (arm) =>
+      arm === 'restart' ? { answer: 1, repair, ...said } : { answer: 5, repair }
+    )
+    await finish(fixture, id)
+    const plan = attemptPlan(store, id)
+    return plan && repairResults(store, id, plan.run, plan.stored)[1].solvedAlone
+  }
+  expect(await solvedAlone({})).toBe(2)
+  expect(await solvedAlone({ ended: 'timed-out' })).toBe(0)
+  expect(await solvedAlone({ isNewSession: false })).toBe(0)
 })
 
 it('rejects a candidate that breaks a clean control, however little it costs', async () => {

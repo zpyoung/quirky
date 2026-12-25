@@ -4,7 +4,7 @@ import { sha256Schema, type DecisionReason, type Measurement } from '../evidence
 import type { EvaluationRecords, StoredState } from '../records/evaluation-records'
 import { EXPERIMENT_VERDICTS, VERDICT_DOCUMENT, type ExperimentRun } from './experiment-run'
 import { experimentArms } from './experiment-plan'
-import { pairedEffects } from './paired-effects'
+import { pairedEffects, sideOf } from './paired-effects'
 import { loadRecording, type RecordedStore } from './attempt-recording'
 import { repairStrategyReport } from './repair-report'
 import { trialEvidence } from './trial-ledger'
@@ -51,7 +51,7 @@ export function experimentResults(
     unscored: unscored.length,
     candidates: verdicts.map((verdict, index) => {
       const { armId } = plan.candidates[index]
-      const { omitted, totals } = pairedEffects(frozen, ledger, evidence, armId)
+      const { omitted } = pairedEffects(frozen, ledger, evidence, armId)
       return {
         armId,
         outcome: verdict.outcome,
@@ -70,11 +70,7 @@ export function experimentResults(
           candidate: amount(verdict.candidate.measurements[id]),
           relation: verdict.effects[id].relation
         })),
-        leftOut: counted(omitted.flatMap(({ reasons }) => reasons)),
-        knownCostMicros: {
-          baseline: totals.baseline.knownCostMicros,
-          candidate: totals.candidate.knownCostMicros
-        }
+        leftOut: counted(omitted.flatMap(({ reasons }) => reasons))
       }
     }),
     arms: experimentArms(plan).map(({ armId }) => {
@@ -84,7 +80,8 @@ export function experimentResults(
         armId,
         planned: own.length,
         scored: ended('completed'),
-        timedOut: ended('timeout'),
+        /** Of time or of cost. Both count as a failure. */
+        overLimit: ended('timeout'),
         unscored: ended('infrastructure-failed'),
         missing: own.filter(({ result }) => result === null).length
       }
@@ -103,16 +100,19 @@ export function repairResults(
     return []
   }
   const evidence = trialEvidence(frozen, trialLedgerSchema.parse(stored.state))
-  const trials = evidence.flatMap(({ trial, result }) => {
+  const trials = evidence.flatMap((own) => {
+    const { trial, result } = own
     const repair = loadRecording(store, experimentId, trial.ordinal)?.repair
-    const outcome = result?.measurements['hidden-tests-passed']?.value ?? null
+    // An attempt that the comparison leaves out can't show here that its setup solved a case.
+    const isLeftOut = sideOf(frozen, own).problems.length > 0
+    const outcome = isLeftOut ? null : (result?.measurements['hidden-tests-passed']?.value ?? null)
     return repair
       ? [
           {
             operationId: trial.operationId,
             armId: trial.armId,
             ...repair,
-            verifiedCorrect: outcome === null ? null : outcome === 1
+            verifiedCorrect: outcome === null ? null : outcome === 1 && result?.status !== 'timeout'
           }
         ]
       : []

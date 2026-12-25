@@ -108,6 +108,24 @@ it('loses no work and records one attempt, wherever taking a result stops', asyn
   await Promise.all(folders.map(({ workspaceId }) => closeFolder(store, workspaceId)))
 })
 
+it('saves a result once when two windows take the same folder together', async () => {
+  const fixture = await openOne()
+  const { store, id, folders, solve, take, workspaces } = fixture
+  const [first] = folders
+  await solve(first, 5)
+  const collect = workspaces.collect.bind(workspaces)
+  const reading = vi.spyOn(workspaces, 'collect').mockImplementationOnce(async (...args) => {
+    const change = await collect(...args)
+    await take(first)
+    return change
+  })
+  await take(first, { spend: null })
+  reading.mockRestore()
+  expect(recordedOrdinals(store, id).size).toBe(1)
+  expect(recordingOf(fixture, id, first.operationId)).toMatchObject({ spend: { micros: 250_000 } })
+  await Promise.all(folders.map(({ workspaceId }) => closeFolder(store, workspaceId)))
+})
+
 it('keeps open folders when a new worker cleans up', async () => {
   const { store, folders, id, workspaces } = await openOne()
   await workspaces.removeAbandoned()

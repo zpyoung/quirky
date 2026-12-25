@@ -6,6 +6,7 @@ import { answer, isEvaluator, uploads, type WithProjectDb } from '../dataset/dat
 import { decisionReason, type Actor } from '../evidence/evidence-records'
 import { ownerActor } from '../evidence/owner-actor'
 import { frontierIdOf } from '../search/frontier-publishing'
+import type { StateKey } from '../records/evaluation-records'
 import { addSampleExperiment } from '../seeds/recorded-attempts-sample'
 import {
   attemptPlan,
@@ -67,7 +68,7 @@ const actInput = z.discriminatedUnion('action', [
   }),
   z.strictObject({
     projectKey,
-    action: z.enum(['open-folders', 'score-available', 'cancel', 'continue']),
+    action: z.enum(['open-folders', 'score-available', 'cancel', 'remove', 'continue']),
     experimentId
   }),
   z.strictObject({
@@ -99,7 +100,7 @@ function describe(store: RecordedStore, wanted: string) {
   }
   const plan = attemptPlan(store, wanted)
   if (!plan) {
-    const planned = { done: 0, tested: 0, attempts: null, folders: 0 }
+    const planned = { done: 0, tested: 0, attempts: null, folders: 0, isUnreplayable: false }
     return { ...shared, ...planned, state: value.isSample ? 'finished' : 'planned' }
   }
   const attempts = buildTrialSchedule(plan.run.frozen).length
@@ -112,6 +113,8 @@ function describe(store: RecordedStore, wanted: string) {
     done,
     tested: done - untestedAttempts(store, wanted).length,
     folders,
+    isUnreplayable:
+      store.datasets.experiments.get(plan.approval.datasetExperimentId).unreplayableReason !== null,
     state:
       plan.ledger.phase === 'cancelled'
         ? 'cancelled'
@@ -187,7 +190,9 @@ function readFolders(store: RecordedStore, wanted: string) {
     asksForRepairs: value.file.baseline.strategy !== null,
     environment: value.file.environment,
     providers: value.file.providers,
+    // A crash left the others half made, and the next pass deletes them with whatever is in them.
     folders: openFolders(store, wanted)
+      .filter(({ phase }) => phase === 'open')
       .map((folder) => {
         const task = taskOf(store, folder.workspaceId)
         return {
@@ -223,10 +228,13 @@ export async function readExperiments(
       switch (input.view) {
         case 'list': {
           const { records } = store
+          const holding = new Set(openFolders(store).map(({ experimentId: owner }) => owner))
+          // Only its own page closes a folder, so an experiment that has one is never cut off.
+          const rank = ({ stateId }: StateKey): number => (holding.has(stateId) ? 0 : 1)
           const all = [
             ...records.openStates(input.projectKey, RECORDED_EXPERIMENT).toReversed(),
             ...records.closedStates(input.projectKey, RECORDED_EXPERIMENT)
-          ]
+          ].toSorted((left, right) => rank(left) - rank(right))
           return {
             counts: counts(store),
             folders: openFolderCount(store),
@@ -264,14 +272,19 @@ function scoreAvailable(store: RecordedStore, wanted: string): void {
   })
 }
 
-/** Folders stay, because they can hold work. A plan that nobody approved just goes away. */
-function cancel(store: RecordedStore, wanted: string): { experimentId: string | null } {
-  return store.records.transaction(() => {
-    const { value } = loadRecorded(store, wanted)
-    if (value.approval === null) {
-      store.records.removeState(recordedKey(store, wanted))
-      return { experimentId: null }
+/** Another window may have approved it since this one showed it, and then only `cancel` may end it. */
+function removePlan(store: RecordedStore, wanted: string): void {
+  store.records.transaction(() => {
+    if (loadRecorded(store, wanted).value.approval !== null) {
+      throw new DatasetProblem('plan_changed')
     }
+    store.records.removeState(recordedKey(store, wanted))
+  })
+}
+
+/** Folders stay, because they can hold work. */
+function cancel(store: RecordedStore, wanted: string): void {
+  store.records.transaction(() => {
     const outcome = cancelExperiment(
       store.records,
       { projectKey: store.projectKey, kind: EXPERIMENT, stateId: wanted },
@@ -281,7 +294,6 @@ function cancel(store: RecordedStore, wanted: string): { experimentId: string | 
     if (!outcome.ok) {
       throw new DatasetProblem('experiment_ended')
     }
-    return { experimentId: wanted }
   })
 }
 
@@ -350,7 +362,11 @@ export async function changeExperiments(
           scoreAvailable(store, input.experimentId)
           return { experimentId: input.experimentId }
         case 'cancel':
-          return cancel(store, input.experimentId)
+          cancel(store, input.experimentId)
+          return { experimentId: input.experimentId }
+        case 'remove':
+          removePlan(store, input.experimentId)
+          return { experimentId: null }
         default:
           throw new Error('unknown_action')
       }

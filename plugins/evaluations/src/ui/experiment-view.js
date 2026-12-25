@@ -53,7 +53,12 @@ export function experimentList({ experiments, folders }, reasons, context) {
                 () => open(item.experimentId),
                 'link'
               ),
-              item.isSample ? t('experiments.simulated') : stateText(context, item),
+              [
+                item.isSample ? t('experiments.simulated') : stateText(context, item),
+                item.folders > 0 ? `${t('experiments.count.folders')}: ${item.folders}` : null
+              ]
+                .filter(Boolean)
+                .join(' · '),
               item.attempts === null ? '–' : `${item.done}/${item.attempts}`,
               values.time(item.createdAt)
             ])
@@ -146,7 +151,11 @@ function approvalSection({ plan, preview }, context) {
     canApprove
       ? [
           el('p', {}, t('experiments.approveNote')),
-          plan.purpose === 'shortlist' ? el('p', {}, t('experiments.shortlistNote')) : null
+          el(
+            'p',
+            {},
+            t(plan.purpose === 'search' ? 'experiments.searchNote' : 'experiments.shortlistNote')
+          )
         ]
       : [
           el('p', {}, t('experiments.refused')),
@@ -186,14 +195,15 @@ export function confirmed(name, text, question, act, { t }) {
 
 function progressSection({ experiment, foldersElsewhere }, context) {
   const { t, openFolders, showFolders, scoreAvailable, cancel } = context
-  const { state, attempts, done, folders } = experiment
+  const { state, attempts, done, folders, isUnreplayable } = experiment
   const isRunning = state === 'attempts' || state === 'testing'
-  const canOpen = state === 'attempts' && done + folders < attempts
+  const canOpen = state === 'attempts' && !isUnreplayable && done + folders < attempts
   return el(
     'section',
     { 'aria-label': t('progress') },
     el('h2', {}, stateText(context, experiment)),
     el('p', {}, t('experiments.progress', { done, total: attempts })),
+    isRunning && isUnreplayable ? el('p', {}, t('problem.experiment_unreplayable')) : null,
     folders > 0
       ? el(
           'p',
@@ -339,13 +349,13 @@ function resultsSection({ experiment, results }, context) {
         'experiments.setup',
         'experiments.planned',
         'experiments.scored',
-        'experiments.timedOut',
+        'experiments.overLimit',
         'experiments.notScored',
         'experiments.missing'
       ].map((key) => t(key)),
       arms.map((arm) => [
         armName(plan, arm.armId),
-        ...['planned', 'scored', 'timedOut', 'unscored', 'missing'].map((key) => String(arm[key]))
+        ...['planned', 'scored', 'overLimit', 'unscored', 'missing'].map((key) => String(arm[key]))
       ]),
       t('experiments.attempts')
     ),

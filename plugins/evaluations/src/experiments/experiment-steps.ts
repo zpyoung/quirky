@@ -145,6 +145,10 @@ async function pass(
     onDecided: (verdicts, now) => {
       const rules = frontierRulesFrom(run.frozen.plan, value.approval?.at ?? now)
       for (const verdict of verdicts) {
+        // Without one complete pair it says nothing, and as the newest it would hide older results.
+        if (verdict.coverage.completePairs === 0 && verdict.outcome === 'inconclusive') {
+          continue
+        }
         const published = publishSettled(records, projectKey, verdict, rules, now)
         if (!published.ok) {
           // The verdict stays, because a comparison that can't take it must not undo it.

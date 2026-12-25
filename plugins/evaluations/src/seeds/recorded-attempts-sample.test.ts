@@ -26,7 +26,7 @@ it('shows a cheaper change that breaks a check, one that changes nothing, a bett
     ['better', 'eligible', 'primary_better'],
     ['few', 'inconclusive', 'too_few_units']
   ])
-  expect(results?.arms.find(({ armId }) => armId === 'better')).toMatchObject({ timedOut: 1 })
+  expect(results?.arms.find(({ armId }) => armId === 'better')).toMatchObject({ overLimit: 1 })
   // Nothing simulated may ever be read as evidence.
   for (const { reasons } of results?.candidates ?? []) {
     expect(reasons.map(({ code }) => code)).toContain('simulated_evidence')

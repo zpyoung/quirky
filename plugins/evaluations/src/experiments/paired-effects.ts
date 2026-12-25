@@ -117,7 +117,8 @@ function allowanceProblems(
   ).flatMap(([code, isProblem]) => (isProblem ? [decisionReason(code, trial.operationId)] : []))
 }
 
-function sideOf(frozen: FrozenPlan, evidence: TrialEvidence | null): Side {
+/** One attempt of a pair, with every reason why the comparison can't use it. */
+export function sideOf(frozen: FrozenPlan, evidence: TrialEvidence | null): Side {
   if (evidence === null) {
     return { evidence, problems: [decisionReason('result_missing')] }
   }

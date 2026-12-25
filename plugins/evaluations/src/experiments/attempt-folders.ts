@@ -234,6 +234,9 @@ export async function takeResult(
   }
   const change = await datasets.workspaces.collect(workspaceId, task.body.participant)
   records.transaction(() => {
+    if (folderOf(store, workspaceId).phase === 'taken') {
+      return
+    }
     // The case may have been erased, or the folder closed, while the change was read.
     if (!openRow(store, workspaceId)) {
       throw new DatasetProblem('workspace_closed')

@@ -464,7 +464,8 @@ starts no agent here: you make each attempt in a folder that it opens, and it ru
    the plan. A `search` uses development cases and a `shortlist` validation cases. Holdout cases never
    get a folder.
 2. **Approve it.** That freezes the plan and its cases before any result exists. One set of validation
-   cases compares one list of candidates only.
+   cases compares one list of candidates only, and approving a `search` retires validation and holdout
+   cases that already have results.
 3. **Open folders** for the next attempts, ten at most, in the plan's random order. Each one is a new
    repository with the setup and the task beside it, and nothing about what the case tests. **Copy
    list** gives all of that as text for a script of your own.
@@ -478,9 +479,9 @@ case checks wait **in every project**, since an agent there could read them. The
 `plugin-data/quirky.evaluations/`, on the computer that runs the project. Deleting that also deletes
 them.
 
-An attempt that you leave without a cost, time, environment or model may not count, and neither does one
-without a new session. Unknown never becomes zero or a pass. Tests that couldn't run aren't failures of
-a candidate either. An attempt that ran out of time is.
+A finished attempt without a cost, time, environment or model isn't compared, and neither is one without a
+new session. Unknown never becomes zero or a pass. Tests that couldn't run aren't failures of
+a candidate either. An attempt over the plan's time or cost limit is.
 
 **Try the sample** adds a made-up experiment with a finished result. It is marked as simulated and
 never counts as evidence.
@@ -490,7 +491,8 @@ never counts as evidence.
 **Trade-offs**, in Experiments and in the results of one, compares every candidate that was tested on the
 same cases under the same rules. Often there is no single winner. The tolerances, limits, conditions and
 minimum evidence of the approved plan are the rules, so changing one starts another comparison and leaves
-the old one as it was. A metric with the role `observed` isn't compared.
+the old one as it was. A metric with the role `observed` isn't compared. An experiment that ends without
+one complete pair adds nothing here.
 
 - **Choose as the candidate** names one, for validation cases only. It changes nothing that a pipeline
   uses. When new results arrive, choose again.

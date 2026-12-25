@@ -237,7 +237,7 @@ export function experimentsPanel(parts) {
         showFolders: () => navigate({ inFolders: true }, 'heading'),
         scoreAvailable: only('score-available'),
         cancel: only('cancel'),
-        remove: only('cancel'),
+        remove: only('remove'),
         openTradeoffs: (frontierId) => openTradeoffs({ frontierId }),
         back: () => navigate({ ...start }, `experiment:${experimentId}`)
       })

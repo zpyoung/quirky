@@ -259,7 +259,7 @@ export function experimentDraft(
     candidates: plan.candidates.map(arm),
     cases: cases.map(({ taskId, family, inputDigest, label }) => ({
       caseId: taskId,
-      familyId: family,
+      familyId: canonicalDigest('family', family),
       contentDigest: inputDigest,
       inputDigest,
       handoffDigest: null,

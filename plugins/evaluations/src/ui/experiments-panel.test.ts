@@ -40,6 +40,7 @@ const experiment = {
   done: 0,
   tested: 0,
   folders: 2,
+  isUnreplayable: false,
   state: 'attempts'
 }
 const folder = (number: number) => {
@@ -52,6 +53,7 @@ let folders: (Omit<ReturnType<typeof folder>, 'path'> & { path: string | null })
 let acts: Record<string, unknown>[]
 let answers: Record<string, unknown>
 let status: string
+let asksForRepairs: boolean
 
 beforeEach(() => {
   document.body.innerHTML = '<div id="results"></div>'
@@ -59,6 +61,7 @@ beforeEach(() => {
   acts = []
   answers = {}
   status = ''
+  asksForRepairs = false
   host.invoke = async (command, input) => {
     if (command === 'experiments.act') {
       acts.push(input)
@@ -71,7 +74,7 @@ beforeEach(() => {
       ? {
           experiment,
           arms: [arm('a'), arm('b')],
-          asksForRepairs: false,
+          asksForRepairs,
           environment: 'macOS 26',
           providers: 'Model 5',
           folders
@@ -157,7 +160,7 @@ async function openPanel() {
 async function openFolderPage() {
   await openPanel()
   press('Shorter prompt')
-  await vi.waitFor(() => expect(text()).toContain('Open folders in other projects: 3.'))
+  await vi.waitFor(() => expect(text()).toContain('Open folders of other experiments: 3.'))
   press('Show folders')
   await vi.waitFor(() => expect(text()).toContain('Attempt 1: Setup a'))
 }
@@ -201,6 +204,23 @@ it('sends an amount that nobody entered as unknown, and never a wrong one', asyn
   ])
 })
 
+it.each([
+  ['cost', '1,250', 'enter plain numbers'],
+  ['failedChecks', '101', 'enter plain numbers'],
+  ['resetSteps', '0', 'a reset can only follow one of its failed checks'],
+  ['resetSteps', '3', 'a reset can only follow one of its failed checks']
+])('sends no %s of %s, and says why', async (field, typed, reason) => {
+  asksForRepairs = true
+  await openFolderPage()
+  type('isDone-w1', true)
+  type('isNewSession-w1', 'yes')
+  type('failedChecks-w1', '2')
+  type(`${field}-w1`, typed)
+  press('Take results')
+  expect(status).toContain(`Attempt 1: ${reason}`)
+  expect(acts).toEqual([])
+})
+
 it('keeps what is typed for the other folders, and says why a result was refused', async () => {
   await openFolderPage()
   type('isDone-w1', true)
@@ -228,6 +248,68 @@ it('closes a folder only after a second question', async () => {
   await vi.waitFor(() =>
     expect(acts).toMatchObject([{ action: 'close-folder', workspaceId: 'w1' }])
   )
+})
+
+/** Changes what the worker says about the only experiment. */
+function withExperiment(change: object, page: object = {}) {
+  const { invoke } = host
+  host.invoke = async (command, input) => {
+    const answer = await invoke(command, input)
+    return input.view === 'experiment' && answer !== null && typeof answer === 'object'
+      ? { ...answer, ...page, experiment: { ...experiment, ...change } }
+      : answer
+  }
+}
+
+it('shows in the list which experiment has open folders', async () => {
+  await openPanel()
+  expect(document.querySelector('tbody')?.textContent).toContain(
+    'Waiting for 4 attempts · Open folders: 2'
+  )
+})
+
+it('says what an approval of a search uses up, and asks only to remove a plan nobody approved', async () => {
+  const preview = {
+    digest: 'd1',
+    cases: 2,
+    families: 1,
+    attempts: 4,
+    reasons: [],
+    advisories: []
+  }
+  withExperiment({ state: 'planned', attempts: null, folders: 0 }, { approval: null, preview })
+  await openPanel()
+  press('Shorter prompt')
+  await vi.waitFor(() =>
+    expect(text()).toContain('validation and holdout cases that already have results')
+  )
+  press('Remove plan')
+  await vi.waitFor(() => expect(acts).toMatchObject([{ action: 'remove', experimentId: 'one' }]))
+})
+
+it('offers no more folders after a case was erased, and still a way to end the experiment', async () => {
+  withExperiment({ isUnreplayable: true, done: 1, folders: 0 })
+  await openPanel()
+  press('Shorter prompt')
+  await vi.waitFor(() =>
+    expect(text()).toContain('A case of this experiment was erased, so it can’t go on.')
+  )
+  expect(buttons('Open folders')).toEqual([])
+  expect(buttons('Score what is there')).toHaveLength(1)
+  expect(buttons('Cancel experiment')).toHaveLength(1)
+})
+
+it('calls an attempt that cost too much over the limit, not out of time', async () => {
+  const arms = [{ armId: 'a', planned: 2, scored: 1, overLimit: 1, unscored: 0, missing: 0 }]
+  withExperiment(
+    { state: 'finished', folders: 0 },
+    { results: { unscored: 0, candidates: [], arms, repairs: [], frontierId: null } }
+  )
+  await openPanel()
+  press('Shorter prompt')
+  await vi.waitFor(() => expect(text()).toContain('Over the limit'))
+  expect(text()).toContain('Setup a21100')
+  expect(text()).not.toContain('Ran out of time')
 })
 
 it('says that a folder is gone, and asks for nothing about it', async () => {
@@ -383,7 +465,7 @@ it('leads from the experiments to the trade-offs, to a result and to the experim
   press('Setup b')
   await vi.waitFor(() => expect(buttons('Open the experiment')).toHaveLength(1))
   press('Open the experiment')
-  await vi.waitFor(() => expect(text()).toContain('Open folders in other projects: 3.'))
+  await vi.waitFor(() => expect(text()).toContain('Open folders of other experiments: 3.'))
   press('Back to Experiments')
   await vi.waitFor(() => expect(buttons('Shorter prompt')).toHaveLength(1))
 })
@@ -402,7 +484,7 @@ it('opens the comparison that a verdict went into, and starts from the list the 
   }
   const panel = await openPanel()
   press('Shorter prompt')
-  await vi.waitFor(() => expect(text()).toContain('Open folders in other projects: 3.'))
+  await vi.waitFor(() => expect(text()).toContain('Open folders of other experiments: 3.'))
   press('Trade-offs')
   await vi.waitFor(() => expect(text()).toContain('Hidden tests passed at least 90%'))
   expect(asked).toMatchObject([{ view: 'frontier', frontierId: 'f1' }])

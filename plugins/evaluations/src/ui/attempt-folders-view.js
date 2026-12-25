@@ -3,6 +3,7 @@ import { el, facts, table } from './element.js'
 import { confirmed, heading, identifier, muted, prose } from './experiment-view.js'
 
 const MINUTE_MS = 60_000
+const MOST_FAILED_CHECKS = 100
 
 /** What a person has typed about each folder. Redrawing the page must not lose it. */
 export function emptyStatement() {
@@ -21,7 +22,8 @@ export function emptyStatement() {
 
 /** Undefined when it isn't an amount, and null when nothing was entered. */
 function amountOf(typed, scale) {
-  const text = typed.trim().replace(',', '.')
+  // "1,250" is more than a thousand to some people and little more than one to others.
+  const text = /^[1-9]\d{0,2},\d{3}$/.test(typed.trim()) ? typed : typed.trim().replace(',', '.')
   if (text === '') {
     return null
   }
@@ -31,24 +33,31 @@ function amountOf(typed, scale) {
 function repairOf({ failedChecks, resetSteps }) {
   const failed = failedChecks.trim()
   const steps = resetSteps.split(/[\s,;、]+/).filter(Boolean)
-  if (failed === '') {
-    return steps.length === 0 ? null : undefined
+  const count = Number(failed)
+  if (!/^\d{0,3}$/.test(failed) || count > MOST_FAILED_CHECKS) {
+    return { problem: 'experiments.amountWrong' }
   }
-  return [failed, ...steps].every((part) => /^\d{1,3}$/.test(part))
-    ? { failedChecks: Number(failed), resetSteps: steps.map(Number) }
-    : undefined
+  if (
+    !steps.every((step) => /^\d{1,3}$/.test(step) && Number(step) >= 1 && Number(step) <= count)
+  ) {
+    return { problem: 'experiments.resetWrong' }
+  }
+  return { repair: failed === '' ? null : { failedChecks: count, resetSteps: steps.map(Number) } }
 }
 
 /** Null with a problem to show, because a wrong amount must not be saved as an unknown one. */
 export function statementOf(workspaceId, draft, { environment, providers }) {
   const durationMs = amountOf(draft.minutes, MINUTE_MS)
   const micros = amountOf(draft.cost, 1_000_000)
-  const repair = repairOf(draft)
+  const { repair, problem } = repairOf(draft)
   if (draft.isNewSession === '') {
     return { problem: 'experiments.sessionNeeded' }
   }
-  if (durationMs === undefined || micros === undefined || repair === undefined) {
+  if (durationMs === undefined || micros === undefined) {
     return { problem: 'experiments.amountWrong' }
+  }
+  if (problem) {
+    return { problem }
   }
   return {
     statement: {
@@ -173,9 +182,10 @@ export function foldersPage(data, shared) {
   const context = { ...shared, data }
   const { t, back, openFolders, copyList, take } = context
   const { experiment, folders, arms } = data
-  const { attempts, done } = experiment
+  const { attempts, done, isUnreplayable } = experiment
   const used = arms.filter(({ id }) => folders.some(({ arm }) => arm === id))
-  const canOpen = experiment.state === 'attempts' && done + folders.length < attempts
+  const canOpen =
+    experiment.state === 'attempts' && !isUnreplayable && done + folders.length < attempts
   return [
     el('div', { class: 'actions' }, button('back', t('experiments.backToExperiment'), back)),
     heading(t('experiments.foldersOf', { name: experiment.name })),

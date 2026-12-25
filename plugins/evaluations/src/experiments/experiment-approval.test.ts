@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { decisionReason } from '../evidence/evidence-records'
 import { smallCase } from '../contracts/dataset-fixture'
+import { attemptPlan } from './attempt-folders'
 import { loadRecorded } from './attempt-recording'
 import { approvePlan, previewPlan } from './experiment-approval'
 import { openRecordedFixture, person } from './recorded-experiment.fixture'
@@ -45,6 +46,14 @@ it('leaves neither the cases nor the experiment when it stops between the two', 
   expect(experiments.list().map(({ experimentId }) => experimentId)).toEqual([
     approval?.datasetExperimentId
   ])
+})
+
+it('keeps the name of an issue out of the plan, which stays after its case is erased', async () => {
+  const { approved, store } = await openRecordedFixture(['leaked-password'])
+  const plan = attemptPlan(store, approved())?.run.frozen.plan
+  expect(plan?.cases).toHaveLength(2)
+  expect(new Set(plan?.cases.map(({ familyId }) => familyId)).size).toBe(1)
+  expect(JSON.stringify(plan)).not.toContain('leaked-password')
 })
 
 it('refuses a plan with a reason, whatever the person approved', async () => {

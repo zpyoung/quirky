@@ -50,7 +50,7 @@ const experimentSchema = z.object({
           leftOut: z.array(z.object({ code: z.string(), count: z.number() }))
         })
       ),
-      arms: z.array(z.object({ armId: z.string(), planned: z.number(), timedOut: z.number() })),
+      arms: z.array(z.object({ armId: z.string(), planned: z.number(), overLimit: z.number() })),
       frontierId: z.string().nullable()
     })
     .nullable()
@@ -225,7 +225,7 @@ it('judges a cheaper candidate that breaks a check, one that changes nothing and
     ['slow', 'inconclusive', 'primary_unproven']
   ])
   expect(results?.candidates.every(({ leftOut }) => leftOut.length === 0)).toBe(true)
-  expect(results?.arms.find(({ armId }) => armId === 'slow')).toMatchObject({ timedOut: 8 })
+  expect(results?.arms.find(({ armId }) => armId === 'slow')).toMatchObject({ overLimit: 8 })
 }, 120_000)
 
 it('puts settled verdicts into the trade-offs once, where a person names a candidate that an erased case withdraws', async () => {
