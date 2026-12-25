@@ -1648,6 +1648,17 @@
         "tests/e2e/packaged-evaluations.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "evaluations-searches",
+      "sourceSha": "5d814de90ea51777f87c73839f3e37af53e96745",
+      "runId": 51831360917,
+      "specs": [
+        "tests/e2e/evaluations-searches.spec.ts",
+        "tests/e2e/evaluations-experiments.spec.ts",
+        "tests/e2e/packaged-evaluations.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }

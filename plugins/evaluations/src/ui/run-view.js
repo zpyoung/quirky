@@ -67,7 +67,7 @@ function stageSection(stage, { t, values }) {
       (decision) => [
         decision.kind,
         decision.optionId ? `${decision.state}: ${decision.optionId}` : decision.state,
-        decision.by ?? t('unknown'),
+        values.person(decision.by) ?? t('unknown'),
         values.time(decision.at)
       ]
     )

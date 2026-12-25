@@ -14,7 +14,7 @@ const stateText = ({ t }, { state, attempts, done, tested }) =>
       : t(`experiments.state.${state}`)
 
 export function experimentList({ experiments, folders }, reasons, context) {
-  const { t, values, addPlan, addSample, open, openTradeoffs } = context
+  const { t, values, addPlan, addSample, open, links } = context
   return [
     el(
       'section',
@@ -26,7 +26,7 @@ export function experimentList({ experiments, folders }, reasons, context) {
         { class: 'actions' },
         fileButton('add-experiment', t('experiments.new'), addPlan),
         button('add-experiment-sample', t('experiments.sample'), addSample),
-        button('tradeoffs', t('tradeoffs'), openTradeoffs)
+        links
       ),
       reasons.length > 0
         ? [
@@ -68,7 +68,7 @@ export function experimentList({ experiments, folders }, reasons, context) {
 }
 
 /** What someone who may not see plans, tasks or folders gets, such as a paired phone. */
-export function experimentCounts({ counts }, { t, openTradeoffs }) {
+export function experimentCounts({ counts }, { t, links }) {
   return [
     el(
       'section',
@@ -81,20 +81,20 @@ export function experimentCounts({ counts }, { t, openTradeoffs }) {
         ])
       ),
       muted(t('experiments.onDesktop')),
-      el('div', { class: 'actions' }, button('tradeoffs', t('tradeoffs'), openTradeoffs))
+      el('div', { class: 'actions' }, links)
     )
   ]
 }
 
 /** Some texts hold their subject. The others say only what happened, not to what. */
-function reasonLine({ code, subject }, context) {
+export function reasonLine({ code, subject }, context) {
   const { t, has, reasonText } = context
   const text = reasonText({ code, subject })
   const isNamed = has(`reason.${code}`) && t(`reason.${code}`, { subject: '' }) !== text
   return !subject || isNamed ? text : `${text} (${subjectText(context, subject)})`
 }
 
-function subjectText(context, subject) {
+export function subjectText(context, subject) {
   const { t, has, plan } = context
   if (has(`experiments.metric.${subject}`)) {
     return t(`experiments.metric.${subject}`)
@@ -108,7 +108,7 @@ const armsOf = ({ baseline, candidates }) => [baseline, ...candidates]
 const armName = (plan, armId) =>
   (plan && armsOf(plan).find(({ id }) => id === armId)?.name) ?? armId
 
-const reasonList = (key, reasons, context) =>
+export const reasonList = (key, reasons, context) =>
   el(
     'ul',
     { 'aria-label': context.t(key) },
@@ -170,7 +170,7 @@ function approvalSection({ plan, preview }, context) {
   )
 }
 
-/** Asks in place, because redrawing the page would lose what is typed elsewhere on it. */
+/** `question` is a text, or makes what to ask once the button is pressed. In place, because redrawing the page would lose what is typed elsewhere on it. */
 export function confirmed(name, text, question, act, { t }) {
   const root = el('div', { class: 'actions' })
   const start = button(
@@ -178,7 +178,7 @@ export function confirmed(name, text, question, act, { t }) {
     text,
     () => {
       root.replaceChildren(
-        el('span', {}, question),
+        ...(typeof question === 'function' ? question() : [el('span', {}, question)]),
         button(`${name}:confirm`, text, act, 'destructive'),
         button(`${name}:keep`, t('experiments.keep'), () => {
           root.replaceChildren(start)
@@ -193,7 +193,7 @@ export function confirmed(name, text, question, act, { t }) {
   return root
 }
 
-function progressSection({ experiment, foldersElsewhere }, context) {
+function progressSection({ experiment, foldersElsewhere, spentWithoutResult }, context) {
   const { t, openFolders, showFolders, scoreAvailable, cancel } = context
   const { state, attempts, done, folders, isUnreplayable } = experiment
   const isRunning = state === 'attempts' || state === 'testing'
@@ -211,6 +211,15 @@ function progressSection({ experiment, foldersElsewhere }, context) {
           `${t('experiments.openCount', { count: folders })} ${t('experiments.foldersBlock')}`
         )
       : null,
+    spentWithoutResult === 0
+      ? null
+      : el(
+          'p',
+          {},
+          spentWithoutResult === null
+            ? t('experiments.lostUnknown')
+            : t('experiments.lost', { cost: amountText(context, 'usd-micros', spentWithoutResult) })
+        ),
     isRunning && foldersElsewhere > 0
       ? el('p', {}, t('experiments.elsewhere', { count: foldersElsewhere }))
       : null,
@@ -236,19 +245,21 @@ function progressSection({ experiment, foldersElsewhere }, context) {
   )
 }
 
-function amountText({ t, language, values }, unit, value) {
+export function amountText({ t, language, values }, unit, value) {
   if (value === null) {
     return t('unavailable')
   }
   if (unit === 'share') {
-    return new Intl.NumberFormat(language, { style: 'percent' }).format(value)
+    return new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 1 }).format(
+      value
+    )
   }
   return unit === 'ms'
     ? values.duration(value)
     : values.total({ totals: [{ currency: 'USD', micros: Math.round(value) }] })
 }
 
-function measured(context, unit, { value, uncertainty }) {
+export function measured(context, unit, { value, uncertainty }) {
   const { t } = context
   const text = amountText(context, unit, value)
   if (value === null || !uncertainty) {
@@ -393,7 +404,7 @@ function planSection({ approval }, context) {
     facts([
       [t('experiments.question'), plan.intendedChange],
       [t('partition'), t(`partition.${plan.purpose === 'search' ? 'development' : 'validation'}`)],
-      [t('experiments.taskClass'), t(`task.${plan.taskClass}`)],
+      [t('taskClass'), t(`task.${plan.taskClass}`)],
       [t('risk'), t(`level.${plan.risk}`)],
       [t('repeats'), String(plan.repetitions)],
       [
@@ -422,8 +433,8 @@ function planSection({ approval }, context) {
       [t('experiments.environment'), plan.environment],
       [t('experiments.providers'), plan.providers],
       [t('experiments.shared'), prose(plan.sharedSettings)],
-      [t('experiments.author'), plan.author.id],
-      approval && [t('approved'), `${approval.by} · ${values.time(approval.at)}`]
+      [t('experiments.author'), values.person(plan.author.id)],
+      approval && [t('approved'), `${values.person(approval.by)} · ${values.time(approval.at)}`]
     ]),
     table(
       t('experiments.setups'),

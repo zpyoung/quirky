@@ -325,11 +325,9 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
     if (!database) {
       throw new Error('Expected the Evaluations database')
     }
-    const { cases: sealedCases, db } = await openDatasetFixture(
-      dirname(join(userData, database)),
-      projectKey
-    )
+    const db = new EvaluationsDb(dirname(join(userData, database)))
     try {
+      const { cases: sealedCases } = await openDatasetFixture(db, projectKey)
       sealedCases.add(smallCase('total', 'defect', 3), { by: 'owner' })
     } finally {
       db.close()

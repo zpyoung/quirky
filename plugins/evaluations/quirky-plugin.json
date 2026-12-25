@@ -4,8 +4,8 @@
   "publisher": "quirky",
   "id": "evaluations",
   "name": "Evaluations",
-  "version": "1.3.0",
-  "description": "Overview of pipeline runs and what became of the issues they worked on, reviewed evaluation cases with separate participant and evaluator material, comparisons of reviewers on them, and experiments that compare whole setups and show their trade-offs.",
+  "version": "1.4.0",
+  "description": "Overview of pipeline runs and what became of the issues they worked on, reviewed evaluation cases with separate participant and evaluator material, comparisons of reviewers on them, experiments that compare whole setups and show their trade-offs, searches for a better setup, and changes proposed from problems that keep coming back.",
   "engines": {
     "quirky": ">=__FIRST_V2_HOST__"
   },
@@ -23,7 +23,9 @@
     "executionSnapshots": 1,
     "secrets": 1,
     "pullRequests": 1,
-    "repositoryReviews": 1
+    "repositoryReviews": 1,
+    "tools": 1,
+    "toolSource": 1
   },
   "capabilities": [
     {
@@ -52,9 +54,13 @@
     },
     {
       "kind": "pullRequests:read"
+    },
+    {
+      "kind": "toolSource:read"
     }
   ],
   "contributes": {
+    "tools": "proposals.tools",
     "events": [
       {
         "on": "pullRequest.observed"
@@ -142,6 +148,16 @@
         "internal": true
       },
       {
+        "id": "searches.read",
+        "title": "Read searches for a better setup",
+        "internal": true
+      },
+      {
+        "id": "searches.act",
+        "title": "Start, feed or stop a search",
+        "internal": true
+      },
+      {
         "id": "frontiers.read",
         "title": "Read trade-offs between candidates",
         "internal": true
@@ -152,13 +168,28 @@
         "internal": true
       },
       {
+        "id": "proposals.read",
+        "title": "Read findings and proposed changes",
+        "internal": true
+      },
+      {
+        "id": "proposals.act",
+        "title": "Look for patterns and decide on proposed changes",
+        "internal": true
+      },
+      {
+        "id": "proposals.tools",
+        "title": "Tools for agents that draft changes",
+        "internal": true
+      },
+      {
         "id": "job.tick",
         "title": "Follow pipeline runs",
         "internal": true
       },
       {
         "id": "work.tick",
-        "title": "Go on with experiments",
+        "title": "Go on with background work",
         "internal": true
       }
     ],
@@ -216,11 +247,27 @@
         "access": "project"
       },
       {
+        "id": "searches.read",
+        "access": "project"
+      },
+      {
+        "id": "searches.act",
+        "access": "project"
+      },
+      {
         "id": "frontiers.read",
         "access": "project"
       },
       {
         "id": "frontiers.act",
+        "access": "project"
+      },
+      {
+        "id": "proposals.read",
+        "access": "project"
+      },
+      {
+        "id": "proposals.act",
         "access": "project"
       }
     ],
@@ -295,6 +342,11 @@
         "pluginKey": "quirky.pipelines",
         "name": "artifacts.get",
         "version": 2
+      },
+      {
+        "pluginKey": "quirky.pipelines",
+        "name": "definitions.get",
+        "version": 1
       },
       {
         "pluginKey": "quirky.issues",

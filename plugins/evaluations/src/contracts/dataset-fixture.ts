@@ -13,9 +13,9 @@ const noRepositories: RepositoryBases = {
   }
 }
 
-/** The dataset modules over a new secret store that works, by default with a database in memory. */
+/** The dataset modules over a database in memory, unless told otherwise, and a secret store that works. */
 export async function openDatasetFixture(
-  directory: string | null = null,
+  db = new EvaluationsDb(null),
   projectKey = 'project:shop'
 ) {
   const stored = new Map<string, string>()
@@ -31,7 +31,6 @@ export async function openDatasetFixture(
     }
   }
   const vault = await EvaluatorVault.create(secrets, false)
-  const db = new EvaluationsDb(directory)
   const cases = new CaseStore(db, vault, projectKey)
   const partitions = new FamilyPartitions(cases, vault)
   const workspaces = new EvaluationWorkspaces(db, projectKey, noRepositories)

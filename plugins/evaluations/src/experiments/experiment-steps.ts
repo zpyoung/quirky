@@ -52,7 +52,7 @@ export function storeOpener(
 }
 
 /** Resolves early when the tests outlast this pass. They go on, and the next pass looks again. */
-async function waitFor(work: Promise<void>, ms: number): Promise<void> {
+export async function waitFor(work: Promise<void>, ms: number): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const waited = new Promise<void>((resolve) => {
     timer = setTimeout(resolve, ms)
@@ -190,8 +190,13 @@ export function advanceRecorded(
   return work
 }
 
-export const experimentSteps: BackgroundStep = {
-  async run(context, projects, withProjectDb, deadline) {
+/** Goes on with every open state of one kind, one after another. */
+export function stepOver(
+  kind: string,
+  advance: typeof advanceRecorded,
+  subject: string
+): BackgroundStep['run'] {
+  return async (context, projects, withProjectDb, deadline) => {
     for (const projectKey of projects) {
       const hasWork = await withProjectDb(
         projectKey,
@@ -200,29 +205,32 @@ export const experimentSteps: BackgroundStep = {
             .prepare(
               'SELECT 1 FROM evaluation_states WHERE project_key = ? AND kind = ? AND is_open = 1'
             )
-            .get(projectKey, RECORDED_EXPERIMENT) !== undefined
+            .get(projectKey, kind) !== undefined
       )
       if (!hasWork) {
         continue
       }
       const openStore = storeOpener(context, projectKey, withProjectDb)
       const waiting = await openStore(async ({ records }) =>
-        records.openStates(projectKey, RECORDED_EXPERIMENT).map(({ stateId }) => stateId)
+        records.openStates(projectKey, kind).map(({ stateId }) => stateId)
       )
-      for (const experimentId of waiting) {
+      for (const stateId of waiting) {
         if (Date.now() >= deadline) {
           return
         }
-        await advanceRecorded(openStore, projectKey, experimentId, {
-          now: Date.now,
-          deadline
-        }).catch((error: unknown) => {
-          // One that can't go on, such as without the key, must not hold up the others.
-          console.error('Could not go on with an experiment', experimentId, error)
-        })
+        await advance(openStore, projectKey, stateId, { now: Date.now, deadline }).catch(
+          (error: unknown) => {
+            // One that can't go on, such as without the key, must not hold up the others.
+            console.error(`Could not go on with ${subject}`, stateId, error)
+          }
+        )
       }
     }
-  },
+  }
+}
+
+export const experimentSteps: BackgroundStep = {
+  run: stepOver(RECORDED_EXPERIMENT, advanceRecorded, 'an experiment'),
   reset() {
     advancing.clear()
     forgetTestPasses()

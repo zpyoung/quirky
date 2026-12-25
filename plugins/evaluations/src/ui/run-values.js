@@ -27,6 +27,8 @@ export function runValues({ t, language }) {
     totals.length === 0 ? t('unavailable') : totals.map(amount).join(' + ')
   const withQuality = (text, quality) => `${text} (${t(`quality.${quality}`)})`
   return {
+    /** Whoever acts in the desktop app goes by one ID there, which is no name. */
+    person: (id) => (id === 'trusted-local:desktop' ? t('desktopApp') : id),
     time: (value) => {
       const date = new Date(value ?? Number.NaN)
       return Number.isNaN(date.getTime())

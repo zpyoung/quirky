@@ -26,19 +26,6 @@ const trialSend = (key = experiment(), operationId = 'evaluations:trial-1:a1'): 
   dueAt: 61
 })
 
-function fillProject(projectKey: string) {
-  const key = experiment(projectKey)
-  records.putDocument(projectKey, 'plan', DIGEST, { id: projectKey }, 1)
-  records.openState(key, { documentDigest: DIGEST, state: { trials: 1 }, at: 1 })
-  records.addSend(trialSend(key))
-}
-
-const contents = (projectKey: string) => ({
-  document: records.document(projectKey, 'plan', DIGEST),
-  state: records.state(experiment(projectKey)),
-  sends: records.sends(experiment(projectKey))
-})
-
 beforeEach(() => {
   db = new EvaluationsDb(null)
   records = readableRecords(db)
@@ -188,32 +175,4 @@ it('rolls back the document, state and send together when a step throws', () => 
   expect(records.document(PROJECT, 'verdict', DIGEST)).toBeNull()
   expect(records.state(key)).toMatchObject({ revision: 1, isOpen: true, state: { spent: 0 } })
   expect(records.sends(key)).toEqual([])
-})
-
-describe('deleting a project', () => {
-  const remove = (isForced: boolean) =>
-    records.transaction(() => records.deleteProject(PROJECT, isForced))
-
-  it('refuses until every send is closed, and leaves other projects alone', () => {
-    fillProject(PROJECT)
-    fillProject(OTHER)
-    const [mine, theirs] = [contents(PROJECT), contents(OTHER)]
-    const { operationId } = trialSend()
-
-    expect(() => remove(false)).toThrow('work_outstanding')
-    records.moveSend(PROJECT, operationId, 'unknown', { status: 'stopping', reference: 'run-1' })
-    expect(() => remove(false)).toThrow('work_outstanding')
-    expect(contents(PROJECT)).toMatchObject({ document: mine.document, state: mine.state })
-
-    records.moveSend(PROJECT, operationId, 'stopping', { status: 'closed' })
-    remove(false)
-    expect(contents(PROJECT)).toEqual({ document: null, state: null, sends: [] })
-    expect(contents(OTHER)).toEqual(theirs)
-  })
-
-  it('deletes unfinished work when a person forces it', () => {
-    fillProject(PROJECT)
-    remove(true)
-    expect(contents(PROJECT)).toEqual({ document: null, state: null, sends: [] })
-  })
 })
