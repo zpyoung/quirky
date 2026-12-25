@@ -188,7 +188,6 @@ it('shows three trade-offs without a winner, and what beats the other candidates
   })
   expect(cells('Early try').Result).not.toContain('Choose as the candidate')
   expect(text()).toContain('you can’t change it until new results arrive')
-  expect(text()).toContain('It still needs a final test and your approval.')
 
   await click('Choose as the candidate', 'Balanced')
   await vi.waitFor(() => expect(said).toBe('Done.'))

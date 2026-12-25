@@ -107,7 +107,7 @@ test('compares two changes by hand, from a plan file to the trade-offs', async (
         }
         await from.evaluate((element) => element.scrollIntoView(), undefined, { timeout: 3000 })
         await capture(`${name}-${theme}`)
-        await expect(from).toBeVisible({ timeout: 1000 })
+        await expect(from).toBeInViewport({ timeout: 1000 })
       }).toPass({ timeout: 60000 })
     }
   }
@@ -195,7 +195,9 @@ test('compares two changes by hand, from a plan file to the trade-offs', async (
     await expect(candidates).toHaveCount(3)
     await expect(candidates.filter({ hasText: 'Cheaper model' })).toContainText('Ruled out: ')
     await expect(region('Trade-offs')).toContainText('Development cases can’t choose a candidate.')
-    await captureThemes('trade-off', region('Trade-offs'), ['Trade-offs', WORK])
+    // The list of all trade-offs has a region of the same name.
+    const comparedHere = region('Trade-offs').filter({ hasText: 'Short prompt' })
+    await captureThemes('trade-off', comparedHere, ['Trade-offs', WORK])
     await press('Short prompt')
     await expect(region('Results')).toContainText('$0.60')
     await captureThemes('trade-off-candidate', region('Results'), [

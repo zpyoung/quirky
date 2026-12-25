@@ -565,12 +565,14 @@ source or lose the system's key store, private cases can't be read again. Keep t
 - **Stop following outcomes** stops collecting them and keeps what is there.
 - **Delete stored runs** removes one project's runs, success rules and delivery outcomes, including
   what people recorded, and leaves it paused. Datasets, comparisons and experiments stay. Do this
-  before you revoke
-  a project's access, because the panel can't reach its data afterwards.
+  before you revoke a project's access, because the panel can't reach its data afterwards.
 - To remove everything, uninstall the plugin, then delete `plugin-data/quirky.evaluations/`.
 
 Plans, results and requests of experiments are encrypted once any private case is stored, with the
 key described under [datasets](#datasets). Their kinds, IDs, digests, status and times are not.
+
+Version 1.3.0 adds tables to the database the first time it opens it. An older version then refuses to
+open it and changes nothing in it. To go back, copy the folder before you update.
 
 Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines, which never calls it.
 
