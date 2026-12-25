@@ -45,7 +45,7 @@ export function resolveWorktreeHostId(
   )
 }
 
-function getResolvedWorktreeRowIdentity(
+export function getResolvedWorktreeRowIdentity(
   worktree: Pick<Worktree, 'worktreeId' | 'hostId' | 'repoId'>,
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId>
 ): string {

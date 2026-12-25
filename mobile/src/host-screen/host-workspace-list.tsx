@@ -8,7 +8,7 @@ import {
   Text,
   View
 } from 'react-native'
-import { ChevronDown, ChevronRight, Pin } from 'lucide-react-native'
+import { ChevronDown, ChevronRight, ListFilter, Pin } from 'lucide-react-native'
 import { AuthFailedBanner } from '../components/AuthFailedBanner'
 import { HostDiagnosticsLink } from '../components/HostDiagnosticsLink'
 import { HostRouteNoticeBanner } from '../components/HostRouteNoticeBanner'
@@ -210,7 +210,10 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
                   {section.icon === 'pin' && (
                     <Pin size={12} color={colors.textMuted} style={styles.sectionIcon} />
                   )}
-                  {state.view.groupBy === 'repo' ? (
+                  {section.icon === 'saved-view' && (
+                    <ListFilter size={12} color={colors.textMuted} style={styles.sectionIcon} />
+                  )}
+                  {state.view.groupBy === 'repo' && section.icon !== 'saved-view' ? (
                     <View style={styles.sectionRepoIcon}>
                       <MobileRepoIcon
                         repoIcon={repoSectionIcon}
@@ -221,6 +224,7 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
                   ) : null}
                   <Text style={styles.sectionTitle}>{section.title}</Text>
                   <Text style={styles.sectionCount}>{count}</Text>
+                  {section.note ? <Text style={styles.sectionCount}>{section.note}</Text> : null}
                   {pendingCollapseKeys.has(section.key) && (
                     <ActivityIndicator
                       size="small"
@@ -243,7 +247,7 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
               colors={[colors.textSecondary]}
             />
           }
-          renderItem={({ item }) => {
+          renderItem={({ item, section }) => {
             const folder = item.workspaceKind === 'folder-workspace'
             const canWrite =
               !folder || hostCapabilities.includes(MOBILE_WORKSPACE_LIFECYCLE_RUNTIME_CAPABILITY)
@@ -254,7 +258,12 @@ export function HostWorkspaceList({ controller }: { controller: HostScreenContro
                 status={getWorktreeDotStatus(item)}
                 repoColor={repoLookById.get(item.repoId)?.color ?? DEFAULT_REPO_BADGE_COLOR}
                 repoIcon={repoLookById.get(item.repoId)?.icon ?? null}
-                hideRepo={state.view.groupBy === 'repo' && !item.showProjectName}
+                hideRepo={
+                  // A saved view's section mixes projects, whatever the list is grouped by.
+                  state.view.groupBy === 'repo' &&
+                  section.icon !== 'saved-view' &&
+                  !item.showProjectName
+                }
                 cardDetails={cardDetails}
                 agentActivityDisplayMode={state.view.agentActivityDisplayMode}
                 onPress={actions.openWorktreeSession}

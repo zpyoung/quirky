@@ -20,7 +20,9 @@ import {
   ALL_WORKSPACE_VIEW_ID,
   BUILTIN_NEEDS_YOU_VIEW_ID,
   normalizeSavedWorkspaceViews,
-  type SavedWorkspaceView
+  normalizeWorkspaceViewSections,
+  type SavedWorkspaceView,
+  type WorkspaceViewSection
 } from '../../../src/shared/workspace-view/workspace-view-ui'
 import { resolveEffectiveWorkspaceView } from '../../../src/shared/workspace-view/effective-workspace-view'
 import type { FilterState } from './workspace-list-types'
@@ -57,6 +59,7 @@ export type WorkspaceViewSettings = {
 export type HostViewReads = WorkspaceViewSettings & {
   savedWorkspaceViews?: readonly unknown[]
   hiddenBuiltinViews?: readonly string[]
+  workspaceViewSections?: readonly unknown[]
 }
 
 /** The list-shaping fields a view decides. */
@@ -69,6 +72,8 @@ export type MobileViewState = {
   /** The desktop's saved views, as it last reported them. */
   savedViews: readonly SavedWorkspaceView[]
   hiddenBuiltinViews: readonly string[]
+  /** The saved views the desktop also lists as sections on All. */
+  viewSections: readonly WorkspaceViewSection[]
   /** This phone's own choice: All, Needs you or a saved view's id. Never written to the host. */
   activeViewId: string
   /** The desktop's own group, sort and filters while another view shows over them; null on All. */
@@ -98,6 +103,7 @@ export const INITIAL_MOBILE_VIEW: MobileViewState = {
   filters: NO_WORKSPACE_ROW_FILTERS,
   savedViews: [],
   hiddenBuiltinViews: [],
+  viewSections: [],
   activeViewId: ALL_WORKSPACE_VIEW_ID,
   allViewLayout: null,
   collapsedGroups: [],
@@ -122,6 +128,7 @@ export type MobileViewPatch = Partial<
     | 'newCardStyle'
     | 'savedViews'
     | 'hiddenBuiltinViews'
+    | 'viewSections'
     | 'activeViewId'
     | 'allViewLayout'
   >
@@ -299,6 +306,10 @@ export function applyDesktopViewSettings(
     ...layout,
     savedViews,
     hiddenBuiltinViews,
+    viewSections:
+      settings.workspaceViewSections === undefined
+        ? current.viewSections
+        : normalizeWorkspaceViewSections(settings.workspaceViewSections),
     activeViewId,
     collapsedGroups: settings.collapsedGroups ?? current.collapsedGroups,
     workspaceStatuses,

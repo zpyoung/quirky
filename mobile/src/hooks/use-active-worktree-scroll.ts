@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import type { SectionList, SectionListData } from 'react-native'
+import { isViewSectionKey } from '../../../src/shared/sidebar-list/group-keys'
 
 type WithId = { worktreeId: string; isActive?: boolean }
 
@@ -35,7 +36,10 @@ export function useActiveWorktreeScroll<T extends WithId, S>(
 
   const scrollToWorktree = useCallback(
     (worktreeId: string): boolean => {
-      for (let sectionIndex = 0; sectionIndex < sections.length; sectionIndex++) {
+      // A saved view's section repeats rows, so the row's own place wins when it is on screen.
+      const own = [...sections.keys()].filter((index) => !isViewSectionKey(sections[index].key))
+      const copies = [...sections.keys()].filter((index) => isViewSectionKey(sections[index].key))
+      for (const sectionIndex of [...own, ...copies]) {
         const itemIndex = sections[sectionIndex].data.findIndex((w) => w.worktreeId === worktreeId)
         if (itemIndex !== -1) {
           sectionListRef.current?.scrollToLocation({

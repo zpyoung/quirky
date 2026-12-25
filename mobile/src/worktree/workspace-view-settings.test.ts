@@ -230,6 +230,15 @@ describe('the phone view choice', () => {
     expect(applyDesktopViewSettings(withViews, {}).savedViews).toEqual([release])
   })
 
+  it('reads which views the desktop lists as sections, and keeps them when a reply carries none', () => {
+    const shown = applyDesktopViewSettings(base, {
+      workspaceViewSections: [{ viewId: 'v1', name: 'Urgent' }, 'junk']
+    })
+    expect(shown.viewSections).toEqual([{ viewId: 'v1', name: 'Urgent' }])
+    expect(applyDesktopViewSettings(shown, {}).viewSections).toEqual(shown.viewSections)
+    expect(applyDesktopViewSettings(shown, { workspaceViewSections: [] }).viewSections).toEqual([])
+  })
+
   it('applies a saved view locally and restores the desktop shape on All', () => {
     const onView = switchMobileView(withViews, 'v1')
     expect(onView).toMatchObject({ activeViewId: 'v1', groupBy: 'tag', sortBy: 'name' })
