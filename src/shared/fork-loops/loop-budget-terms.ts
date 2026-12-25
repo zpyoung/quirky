@@ -1,5 +1,9 @@
 import type { BudgetAmount, BudgetLimits } from '../../packages/plugin-sdk/budget-reservations'
-import { DEFAULT_CONFIRM_READINGS, type AdaptiveLoopConfig } from './adaptive-objective'
+import {
+  DEFAULT_CONFIRM_READINGS,
+  tradeoffMetrics,
+  type AdaptiveLoopConfig
+} from './adaptive-objective'
 import type { LoopConfig } from './loop-types'
 
 export const MICROS_PER_DOLLAR = 1_000_000
@@ -52,8 +56,10 @@ function finalCheckNeeds(adaptive: AdaptiveLoopConfig | undefined): {
       }
     }
   } else if (objective) {
-    const { timeoutSeconds, confirmReadings = DEFAULT_CONFIRM_READINGS } = objective.metric
-    activeMs += timeoutSeconds * MS_PER_SECOND * confirmReadings
+    for (const metric of [objective.metric, ...tradeoffMetrics(objective)]) {
+      const { timeoutSeconds, confirmReadings = DEFAULT_CONFIRM_READINGS } = metric
+      activeMs += timeoutSeconds * MS_PER_SECOND * confirmReadings
+    }
   }
   return { activeMs, modelCalls }
 }

@@ -57,6 +57,22 @@ const improve: ImproveObjective = {
   direction: 'decrease',
   minimumChange: 5
 }
+const seconds = {
+  id: 'time',
+  command: 'time',
+  timeoutSeconds: 60,
+  unit: 's',
+  direction: 'decrease' as const,
+  minimumChange: 2
+}
+const tradingOff = (
+  change: Partial<typeof seconds & { limit: number; label: string }> = {},
+  order?: string[]
+): AdaptiveLoopConfig =>
+  adaptive({
+    ...improve,
+    tradeoffs: { metrics: [{ ...seconds, ...change }], ...(order ? { order } : {}) }
+  })
 const requirements = {
   version: 1 as const,
   objectiveId: 'objective-7',
@@ -94,6 +110,20 @@ describe('AdaptiveLoopConfigSchema', () => {
       })
     ],
     ['a queue item that could never finish', adaptive(improve, { evidenceScope: 'queue-item' })],
+    ["a trade-off filed under the goal's own metric", tradingOff({ id: 'metric' })],
+    [
+      'a trade-off filed under the id of a constraint',
+      { ...tradingOff(), constraints: [{ id: 'time', probe: signal.probe }] }
+    ],
+    ['an order that names a number nobody measures', tradingOff({}, ['cost'])],
+    ['an order that names a number twice', tradingOff({}, ['time', 'metric', 'time'])],
+    [
+      'trade-offs between the results of one queue item',
+      adaptive(
+        { ...improve, target: 50, tradeoffs: { metrics: [seconds] } },
+        { evidenceScope: 'queue-item' }
+      )
+    ],
     ['a test report no command writes', adaptive({ kind: 'complete', signals: [judgedReport] })]
   ])('rejects %s', (_, config) => {
     expect(AdaptiveLoopConfigSchema.safeParse(config).success).toBe(false)
@@ -168,6 +198,29 @@ describe('reviseObjective', () => {
     ).toEqual({ quality: 2, tests: 1, lint: 2 })
     expect(reviseObjective(previous, current, 1, true).since).toEqual({ quality: 2, tests: 1 })
     expect(reviseObjective(settled, independent, 1, true)).toBe(settled.objective)
+  })
+})
+
+describe('an Improve goal that trades one number for another', () => {
+  const since = (before: AdaptiveLoopConfig, after: AdaptiveLoopConfig) =>
+    reviseObjective({ adaptive: before, objective: reviseObjective(null, before, 0) }, after, 1)
+      .since
+
+  it('keeps the readings of the goal when a trade-off is added, and of a trade-off judged anew', () => {
+    expect(AdaptiveLoopConfigSchema.safeParse(tradingOff({}, ['time', 'metric'])).success).toBe(
+      true
+    )
+    expect(since(adaptive(improve), tradingOff())).toEqual({ metric: 1, time: 2 })
+    expect(
+      since(tradingOff(), tradingOff({ limit: 20, minimumChange: 5, label: 'Duration' }, ['time']))
+    ).toEqual({ metric: 1, time: 1 })
+  })
+
+  it('voids only the readings of a trade-off that is measured another way', () => {
+    expect(since(tradingOff(), tradingOff({ command: 'time --all' }))).toEqual({
+      metric: 1,
+      time: 2
+    })
   })
 })
 

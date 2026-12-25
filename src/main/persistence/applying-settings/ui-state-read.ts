@@ -39,7 +39,8 @@ import {
   normalizeHiddenBuiltinViews,
   normalizePendingTagCatalogOps,
   normalizeSavedWorkspaceViews,
-  normalizeWorkspaceTagFilter
+  normalizeWorkspaceTagFilter,
+  normalizeWorkspaceViewSections
 } from '../../../shared/workspace-view/workspace-view-ui'
 
 /** Returns normalized UI state with the authoritative active view and without the main-owned telemetry marker. */
@@ -85,6 +86,7 @@ export function getPersistedUI(
     savedWorkspaceViews: normalizeSavedWorkspaceViews(state.ui?.savedWorkspaceViews),
     workspaceTagFilter: normalizeWorkspaceTagFilter(state.ui?.workspaceTagFilter),
     hiddenBuiltinViews: normalizeHiddenBuiltinViews(state.ui?.hiddenBuiltinViews),
+    workspaceViewSections: normalizeWorkspaceViewSections(state.ui?.workspaceViewSections),
     pendingTagCatalogOps: normalizePendingTagCatalogOps(state.ui?.pendingTagCatalogOps),
     browserDefaultZoomLevel: normalizeBrowserPageZoomLevel(state.ui?.browserDefaultZoomLevel),
     explorerDisplayRootByWorktree: normalizeExplorerDisplayRootByWorktree(

@@ -1,5 +1,6 @@
 import { useState, type ComponentType } from 'react'
 import { Text, View } from 'react-native'
+import { TagDot } from '../components/TagDot'
 import { MobileSearchField } from '../components/MobileSearchField'
 import { MobileSegmentedControl } from '../components/MobileSegmentedControl'
 import {
@@ -31,7 +32,10 @@ import {
 import type { HostScreenController } from './use-host-screen-controller'
 import { CheckRow, ChoiceRows, OptionRowList, SwitchRow } from './workspace-option-rows'
 import { choiceLabel, summarizeChecklist } from './workspace-option-values'
-import { WORKSPACE_TAGS_DESKTOP_NOTE } from '../worktree/workspace-options-copy'
+import {
+  PHONE_AUTO_CARD_LAYOUT_NOTE,
+  WORKSPACE_TAGS_EDIT_NOTE
+} from '../worktree/workspace-options-copy'
 import { normalizeTagName } from '../../../src/shared/worktree-tags/worktree-tag-types'
 
 export type WorkspaceOptionHost = { id: ExecutionHostId; label: string }
@@ -54,6 +58,11 @@ export type WorkspaceOptionControl =
       value: (props: WorkspaceOptionProps) => string
       Page: ComponentType<WorkspaceOptionProps>
     }
+
+/** Detailed and Compact are shared with the desktop; Auto is this phone's alone, so it says so. */
+const PHONE_CARD_LAYOUT_CHOICES = WORKSPACE_CARD_LAYOUT_CHOICES.map((choice) =>
+  choice.id === 'auto' ? { ...choice, description: PHONE_AUTO_CARD_LAYOUT_NOTE } : choice
+)
 
 const CARD_PROPERTY_CHOICES = phoneCardPropertyChoices(WORKSPACE_CARD_PROPERTY_CHOICES)
 
@@ -232,13 +241,14 @@ function TagsPage({ controller }: WorkspaceOptionProps) {
             <CheckRow
               key={tag.key}
               label={tag.name}
+              leading={<TagDot color={controller.tags.colors[tag.key] ?? null} />}
               checked={selected.includes(tag.key)}
               onPress={() => toggle(tag.key)}
             />
           ))
         ]}
       </OptionRowList>
-      <Text style={styles.filterSectionLabel}>{WORKSPACE_TAGS_DESKTOP_NOTE}</Text>
+      <Text style={styles.filterSectionLabel}>{WORKSPACE_TAGS_EDIT_NOTE}</Text>
     </View>
   )
 }
@@ -246,21 +256,32 @@ function TagsPage({ controller }: WorkspaceOptionProps) {
 function choicePage<Id extends string>(
   choices: readonly WorkspaceViewChoice<Id>[],
   selected: (controller: HostScreenController) => Id,
-  onSelect: (controller: HostScreenController) => (id: Id) => void
+  onSelect: (controller: HostScreenController) => (id: Id) => void,
+  error?: (controller: HostScreenController) => string | null
 ): Extract<WorkspaceOptionControl, { kind: 'page' }> {
   return {
     kind: 'page',
     value: ({ controller }) => choiceLabel(choices, selected(controller)),
     // Picking keeps the page open, as the desktop keeps its submenu open.
-    Page: ({ controller }) => (
-      <View style={styles.filterGroup}>
-        <ChoiceRows
-          choices={choices}
-          selected={selected(controller)}
-          onSelect={onSelect(controller)}
-        />
-      </View>
-    )
+    Page: ({ controller }) => {
+      const failure = error?.(controller)
+      return (
+        <>
+          {failure ? (
+            <Text style={styles.optionError} accessibilityRole="alert">
+              {failure}
+            </Text>
+          ) : null}
+          <View style={styles.filterGroup}>
+            <ChoiceRows
+              choices={choices}
+              selected={selected(controller)}
+              onSelect={onSelect(controller)}
+            />
+          </View>
+        </>
+      )
+    }
   }
 }
 
@@ -290,7 +311,8 @@ function CardPropertyRows(props: {
 function showPropertiesValue({ controller }: WorkspaceOptionProps): string {
   const value = getWorkspaceCardPropertiesValue(
     withoutPhoneHiddenProperties(controller.state.view.worktreeCardProperties),
-    controller.state.view.compactWorktreeCards
+    // Auto expands cards over a shared Compact layout too, so the properties show on them.
+    controller.state.view.compactWorktreeCards && !controller.settings.autoCardLayout
   )
   return value === 'hover' ? 'Hover' : value === null ? '' : String(value)
 }
@@ -380,9 +402,15 @@ export const WORKSPACE_OPTION_CONTROLS: Record<WorkspaceViewOptionKey, Workspace
     (controller) => controller.settings.setProjectOrderBy
   ),
   cardLayout: choicePage(
-    WORKSPACE_CARD_LAYOUT_CHOICES,
-    (controller) => (controller.state.view.compactWorktreeCards ? 'compact' : 'detailed'),
-    (controller) => controller.settings.setCardLayout
+    PHONE_CARD_LAYOUT_CHOICES,
+    (controller) =>
+      controller.settings.autoCardLayout
+        ? 'auto'
+        : controller.state.view.compactWorktreeCards
+          ? 'compact'
+          : 'detailed',
+    (controller) => controller.settings.setCardLayout,
+    (controller) => controller.settings.cardLayoutError
   ),
   cardProperties: propertiesPage(() => CARD_PROPERTY_CHOICES, {
     value: showPropertiesValue,

@@ -16,6 +16,7 @@ import type { PluginListEntry } from '../../../plugins/plugin-list-projection'
 import type { PluginService } from '../../../plugins/plugin-service'
 import { mobilePluginPanelMethods } from './mobile-plugin-panel-sessions'
 import { pluginAgentModelMethods } from './plugins-agent-models'
+import { pairedLiveResourceMethods } from './plugins-live-resources'
 import { pluginApprovalMethods } from './plugins-approvals'
 import type { PluginConsentRequest } from '../../../../shared/plugins/plugin-consent-request'
 import { refuseWhilePluginAgentRuns } from '../../../plugins/plugin-agent-running-chats'
@@ -131,6 +132,7 @@ export const PLUGIN_METHODS = [
   ...mobilePluginPanelMethods(requirePluginService, listForRpc),
   ...pluginApprovalMethods(requirePluginService),
   ...pluginAgentModelMethods(requirePluginService),
+  ...pairedLiveResourceMethods(requirePluginService),
   defineStreamingMethod({
     name: 'plugins.panelPushSubscribe',
     permission: 'workspace',

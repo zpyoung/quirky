@@ -2,7 +2,7 @@ import { translate } from '@/i18n/i18n'
 import { ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { localPreviewUrl } from './local-preview-url'
-import { asString, type NodeProps } from './view-prop-readers'
+import { asString, type NodeProps } from '../../../../../../shared/view-spec/view-prop-readers'
 import { useViewRuntime } from './view-runtime'
 
 /** A localhost page the agent started; it opens in the app's browser tab rather than inside the chat. */

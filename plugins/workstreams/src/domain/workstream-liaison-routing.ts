@@ -48,13 +48,13 @@ function liaisonPrompt(ws: WorkstreamRecord, decision: WorkstreamDecision): stri
   ].join('\n\n')
 }
 
-/** Tells the running liaison about a question once; `unavailable` means the owner has to be asked. */
+/** Tells the running liaison about a question once; `unavailable` or `timed_out` asks the owner. */
 async function signalLiaison(
   db: WorkstreamsDb,
   sessions: DecisionPorts['sessions'],
   { projectKey, workstreamId, decisionId }: LiaisonQuestion,
   nowMs: () => number
-): Promise<'waiting' | 'not_open' | 'unavailable'> {
+): Promise<'waiting' | 'not_open' | 'unavailable' | 'timed_out'> {
   const ws = db.getWorkstream(projectKey, workstreamId)
   const decision = ws?.decisions.find((entry) => entry.id === decisionId)
   if (
@@ -70,10 +70,13 @@ async function signalLiaison(
   }
   const sessionId = ws.liaisonSessionId
   const answersBy = liaisonAnswersBy(ws, decision)
-  if (!sessionId || !sessions || answersBy === null || answersBy <= nowMs()) {
+  if (!sessionId || !sessions || answersBy === null) {
     return 'unavailable'
   }
   const signalId = `decision:${decisionId}:${decision.reopenCount}:liaison:${sha256Hex(sessionId).slice(0, 16)}`
+  if (answersBy <= nowMs()) {
+    return db.getReceipt(projectKey, signalId) ? 'timed_out' : 'unavailable'
+  }
   if (db.getReceipt(projectKey, signalId)) {
     return 'waiting'
   }
@@ -159,11 +162,13 @@ export async function askLiaison(
   nowMs: () => number
 ): Promise<AskOwnerOutcome> {
   const question = { projectKey, workstreamId, decisionId }
-  if ((await signalLiaison(db, ports.sessions, question, nowMs)) !== 'unavailable') {
+  const signal = await signalLiaison(db, ports.sessions, question, nowMs)
+  if (signal !== 'unavailable' && signal !== 'timed_out') {
     return { status: 'not_open' }
   }
   const operationId = `decision:${decisionId}:liaison-fallback`
-  const notice = LIAISON_ROUTING_POLICY.fallbackToOwnerNotice
+  const { fallbackToOwnerNotice, timedOutNotice } = LIAISON_ROUTING_POLICY
+  const notice = signal === 'timed_out' ? timedOutNotice : fallbackToOwnerNotice
   moveToOwner(db, nowMs, { ...question, operationId, notice }, ports.ownerApprovals && operationId)
   return askOwner(db, ports.ownerApprovals, question, nowMs)
 }

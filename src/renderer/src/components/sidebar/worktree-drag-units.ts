@@ -1,6 +1,5 @@
 import type { WorktreeDragGroup } from './worktree-manual-order'
-import { PINNED_GROUP_KEY } from '../../../../shared/sidebar-list/group-keys'
-import { getNaturalWorktreeIds } from './natural-worktree-ids'
+import { getNaturalWorktreeIds, isCopyForDrag } from './natural-worktree-ids'
 import { needsWorktreeDragGroup } from './fork-worktree-groups/worktree-drag-group-key'
 
 export type WorktreeDragUnitGroup = WorktreeDragGroup & {
@@ -42,7 +41,7 @@ export function getWorktreeDragUnitGroups(
     ) {
       continue
     }
-    if (row.sectionKey === PINNED_GROUP_KEY && naturalWorktreeIds.has(row.worktree.id)) {
+    if (isCopyForDrag(row, naturalWorktreeIds)) {
       continue
     }
     if (current === null || needsWorktreeDragGroup(current.key, row.sectionKey)) {

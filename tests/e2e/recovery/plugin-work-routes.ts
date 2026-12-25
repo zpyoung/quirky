@@ -7,9 +7,9 @@ import {
   GIT_PROJECT,
   GIT_WORKTREE,
   PAIRED_DEVICE,
-  PLUGINS,
   type PluginRecoveryHost
 } from './plugin-recovery-host'
+import { PLUGINS } from './recovery-worker-bundles'
 import { readRuns, readWorkstreams } from './work-counters'
 import type { PluginCaller } from '../../../src/shared/plugins/plugin-host-protocol'
 

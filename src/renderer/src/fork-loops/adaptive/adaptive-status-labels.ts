@@ -150,6 +150,8 @@ export function nextStepText(code: AdaptiveNextStepCode): string {
       )
     case 'keep-files':
       return translate('fork.loops.adaptive.next.keepFiles', 'Resume to keep the current files.')
+    case 'choose-result':
+      return translate('fork.loops.adaptive.next.chooseResult', 'Choose the result you prefer.')
     case 'resume':
       return translate('fork.loops.adaptive.next.resume', 'Resume when you are ready.')
     case 'measure':

@@ -11,6 +11,7 @@ import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { PluginWorkerHandle } from './plugin-host-process'
 import type { LiveResourcePorts } from './plugin-live-resources'
+import type { ProjectIdentities } from './plugin-project-scopes'
 import { authorizeSource } from './plugin-source-identity'
 import { PluginWorkflows } from './plugin-workflows'
 
@@ -18,6 +19,15 @@ export const PROJECT = 'project:service'
 export const FOLDER = 'folder:notes'
 export const BUILD = { provider: 'lab.builds', type: 'build', key: 'bld_7f3a' }
 export const HANDLER = BUILD_RESOURCE_DECLARATION.handler
+/** The project's worktree and the folder, as the host knows them. The IDs carry paths. */
+export const WORKTREE_WORKSPACE = 'worktree:repo-1::/srv/private/checkout'
+export const IDENTITIES: ProjectIdentities = {
+  projects: [{ id: 'service', displayName: 'Service', sourceRepoIds: ['repo-1'] }],
+  folders: [{ id: 'notes', name: 'Notes', projectGroupId: null }],
+  repos: [{ id: 'repo-1', projectGroupId: null }],
+  worktrees: [{ id: 'repo-1::/srv/private/checkout', repoId: 'repo-1', projectId: 'service' }],
+  groups: []
+}
 export const OWNER: PluginInvocation = {
   kind: 'desktop',
   subject: 'trusted-local:desktop',
@@ -136,13 +146,14 @@ export function liveResourceHost() {
     }),
     projectGrants: () => grants
   } satisfies LiveResourcePorts
+  const identities = { current: IDENTITIES }
   const workflows = new PluginWorkflows(
     '/unused',
     undefined,
     async () => undefined,
     ports.approved,
     async () => {},
-    undefined,
+    async () => identities.current,
     ports.ensure,
     undefined,
     undefined,
@@ -163,6 +174,8 @@ export function liveResourceHost() {
     calls,
     hooks,
     ports,
+    identities,
+    workflows,
     reconcile,
     /** Installs a plugin, or reloads the one that has its key. */
     install(manifest: object, projects = [PROJECT, FOLDER]) {

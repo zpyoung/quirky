@@ -1,12 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session-journal-types'
-import type { AgentJournalVisualItem } from '../../../../../shared/agent-session-journal-v1-items'
+import type { AgentJournalRenderItem } from '../agent-session-journal-types'
+import type { AgentJournalVisualItem } from '../agent-session-journal-v1-items'
+import { readOnlyViewSummary } from './read-only-view-summary'
+import { HISTORICAL_PASSIVE_SPEC_TEXT, storedVisual } from './view-interaction.test-fixture'
+import { viewControls } from './view-reply-validation'
+import { INTERACTIVE_VIEW_EXAMPLES } from './view-spec-catalog-interaction'
 import {
   latestVisualsNewestFirst,
   loadVisualSpec,
   visualSpecNeedsFullItem,
   type VisualRenderItem
-} from './visual-spec-source'
+} from './visual-item-spec'
 
 const VALID_SPEC = JSON.stringify({
   title: 'Overview',
@@ -87,24 +91,52 @@ describe('loadVisualSpec', () => {
     expect(state.kind).toBe('ready')
   })
 
+  it('keeps the controls of a decision, and draws one sent as its summary without them', async () => {
+    const decision = INTERACTIVE_VIEW_EXAMPLES.action
+    const whole = storedVisual(decision)
+    const summary = JSON.stringify(
+      readOnlyViewSummary({
+        content: JSON.parse(whole.spec.head),
+        interaction: { ...decision.interaction! }
+      })
+    )
+    const drawn = async (head: string) => {
+      const item = visual('a', { ...whole, spec: { ...whole.spec, head } })
+      const state = await loadVisualSpec(item, vi.fn())
+      return state.kind === 'ready' ? viewControls(state.spec.root).actions.length : state.kind
+    }
+    expect(await drawn(whole.spec.head)).toBe(2)
+    expect(await drawn(summary)).toBe(0)
+  })
+
+  it('never draws a decision whose controls break the reply rules, though a passive view may', async () => {
+    const { interaction, ...passive } = storedVisual(INTERACTIVE_VIEW_EXAMPLES.action)
+    const broken = { ...passive, spec: { ...passive.spec, head: HISTORICAL_PASSIVE_SPEC_TEXT } }
+
+    expect(await loadVisualSpec(visual('a', broken), vi.fn())).toMatchObject({ kind: 'ready' })
+    expect(await loadVisualSpec(visual('a', { ...broken, interaction }), vi.fn())).toMatchObject({
+      kind: 'invalid'
+    })
+  })
+
   it('fails when the fetched item is still truncated', async () => {
     const stillCut = visual('a', {
       spec: { head: '{"title"', byteLength: 999, digest: 'd', truncated: true }
     })
     const state = await loadVisualSpec(stillCut, vi.fn().mockResolvedValue(stillCut))
-    expect(state.kind).toBe('failed')
+    expect(state).toEqual({ kind: 'failed', reason: 'too-large' })
   })
 
   it('fails when the host no longer has the item', async () => {
     const shortened = visual('a', {}, { shortened: true })
     const state = await loadVisualSpec(shortened, vi.fn().mockResolvedValue(null))
-    expect(state.kind).toBe('failed')
+    expect(state).toEqual({ kind: 'failed', reason: 'missing' })
   })
 
   it('fails with the reason when the fetch rejects', async () => {
     const shortened = visual('a', {}, { shortened: true })
     const state = await loadVisualSpec(shortened, vi.fn().mockRejectedValue(new Error('offline')))
-    expect(state).toEqual({ kind: 'failed', message: 'offline' })
+    expect(state).toEqual({ kind: 'failed', reason: 'unreadable', message: 'offline' })
   })
 
   it('reports validation errors instead of a spec', async () => {

@@ -40,6 +40,7 @@ function isGoalEmpty(draft: AdaptiveDraft, suggested: AdaptiveDraft['goal']): bo
   return (
     GOAL_TEXT_FIELDS.every((field) => draft[field].trim() === '') &&
     draft.rubric.kind === 'none' &&
+    draft.tradeoffs.length === 0 &&
     !carriesScript(draft) &&
     // the type is preset too, so only a changed one was chosen
     (draft.goal === suggested || draft.goal === createAdaptiveDraft().goal)

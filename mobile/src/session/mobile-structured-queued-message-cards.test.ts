@@ -82,6 +82,19 @@ describe('mobileQueuedMessageCards', () => {
     }
   )
 
+  it("marks a decision's accepted answer, which takes no edit", () => {
+    const answer = draft({
+      messageId: 'v',
+      body: {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: 'Ship it' }],
+        answersView: { viewId: 'release' }
+      }
+    })
+    expect(mobileQueuedMessageCards([answer], [])[0]).toMatchObject({ answersView: true })
+  })
+
   it('marks a /compact card as a command, its text as typed', () => {
     const compact = draft({ messageId: 'c', body: COMPACT_BODY })
     const [card] = mobileQueuedMessageCards([compact], [])

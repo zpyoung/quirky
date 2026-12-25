@@ -10,12 +10,14 @@ vi.mock('../panels/VisualItemCard', () => ({
     workspaceRoot,
     worktreeId,
     onOpenLink,
-    readWorkspaceImage
+    readWorkspaceImage,
+    viewReplies
   }: {
     workspaceRoot: string | null
     worktreeId?: string | null
     onOpenLink?: unknown
     readWorkspaceImage?: unknown
+    viewReplies?: unknown
   }) => (
     <div
       data-testid="inline-card"
@@ -23,6 +25,7 @@ vi.mock('../panels/VisualItemCard', () => ({
       data-worktree={String(worktreeId)}
       data-link={String(onOpenLink !== undefined)}
       data-reader={String(readWorkspaceImage !== undefined)}
+      data-replies={String(viewReplies !== undefined)}
     />
   )
 }))
@@ -98,5 +101,41 @@ describe('VisualBlock', () => {
     renderBlock(visual('pane'))
     expect(screen.queryByTestId('inline-card')).toBeNull()
     expect(screen.getByRole('button', { name: /Chart v2/ })).toBeTruthy()
+  })
+
+  it('names the chip after the spec when the agent gave no title of its own', () => {
+    const item = visual('pane')
+    const { title: _title, ...untitled } = item.body
+    const head = '{"title":"Release plan","root":{"type":"stack"}}'
+    renderBlock({ ...item, body: { ...untitled, spec: { ...untitled.spec, head } } })
+    expect(screen.getByRole('button', { name: 'Release plan v2' })).toBeTruthy()
+  })
+
+  it('draws a pane visual in place, ready to answer, in a view that has no panel', () => {
+    renderBlock(visual('pane'), {
+      onOpenVisual: undefined,
+      viewReplies: { support: 'supported', answer: vi.fn(), delivery: () => undefined }
+    })
+    expect(screen.getByTestId('inline-card').getAttribute('data-replies')).toBe('true')
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it.each([
+    ['still open', undefined, 'Needs an answer'],
+    [
+      'answered',
+      { viewVersion: 1, messageId: 'm1', actionId: 'ship', actionLabel: 'Ship', fields: [] },
+      'Answered'
+    ]
+  ])('says on the chip that a decision is %s', (_label, reply, words) => {
+    const item = visual('pane')
+    const interaction = {
+      version: 1,
+      mode: 'action',
+      text: 'Ship it?',
+      ...(reply ? { reply } : {})
+    }
+    renderBlock(Object.assign(item, { body: Object.assign(item.body, { interaction }) }))
+    expect(screen.getByRole('button', { name: new RegExp(`Chart v2.*${words}`) })).toBeTruthy()
   })
 })

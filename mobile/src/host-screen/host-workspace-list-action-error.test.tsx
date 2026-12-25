@@ -21,12 +21,17 @@ import { HostWorkspaceList } from './host-workspace-list'
 import { INITIAL_MOBILE_VIEW } from '../worktree/workspace-view-settings'
 
 // The screen's own suite mocks the list away, so only this renders the banner and its dismiss.
-function listWith(fields: { actionError: string; setActionError: (value: string) => void }) {
+function listWith(fields: {
+  actionError: string
+  setActionError: (value: string) => void
+  tags?: { failure: string; clearFailure: () => void }
+}) {
   const controller = {
     actions: { openWorktreeSession: () => {}, openNewWorktreeModal: () => {} },
     activeWorktreeScroll: { sectionListRef: { current: null }, onScrollToIndexFailed: () => {} },
     catalog: { refreshing: false, onRefresh: () => {} },
     client: null,
+    tags: { colors: {}, failure: null, ...fields.tags },
     connState: 'connected',
     contentMaxWidth: 600,
     displayWorktrees: [],
@@ -99,6 +104,17 @@ describe('an action that did not happen', () => {
       dismiss(tree).props.onPress()
     })
     expect(cleared).toEqual([''])
+  })
+
+  it('reports a tag edit the host refused after its sheet closed', () => {
+    const clearFailure = vi.fn()
+    const tags = { failure: 'Backend: That workspace is no longer on its host.', clearFailure }
+    const tree = mountTree(
+      createElement(HostWorkspaceList, listWith({ actionError: '', setActionError: vi.fn(), tags }))
+    )
+    expect(texts(tree)).toEqual([tags.failure])
+    act(() => dismiss(tree).props.onPress())
+    expect(clearFailure).toHaveBeenCalled()
   })
 
   it('paints nothing at all while there is none', () => {

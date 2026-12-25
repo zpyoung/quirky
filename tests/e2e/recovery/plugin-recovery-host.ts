@@ -40,10 +40,12 @@ import type { PluginCaller } from '../../../src/shared/plugins/plugin-host-proto
 import { pluginManifestSchema } from '../../../src/shared/plugins/plugin-manifest'
 import { CountedAgentRuntime } from './counted-agent-runtime'
 import { EXITED, ExitBoundaries } from './exit-boundaries'
-import { PLUGINS, removeWorkerBundles, workerBundles } from './recovery-worker-bundles'
-
-export { PLUGINS }
-export type PluginName = (typeof PLUGINS)[number]
+import {
+  PLUGINS,
+  removeWorkerBundles,
+  workerBundles,
+  type PluginName
+} from './recovery-worker-bundles'
 
 export const PAIRED_DEVICE = 'paired-client'
 export const FOLDER_PROJECT = 'folder:notes'
@@ -546,7 +548,9 @@ export function recoveryHosts(): (name?: string) => Promise<PluginRecoveryHost> 
       vi.unstubAllEnvs()
     }
   })
-  afterAll(removeWorkerBundles)
+  afterAll(async () => {
+    await removeWorkerBundles()
+  })
   return async (name) => {
     const host = await PluginRecoveryHost.open(name)
     hosts.push(host)

@@ -85,12 +85,16 @@ export const CONFORMANCE_SCENARIOS: readonly ConformanceScenario[] = [
   }
 ]
 
+type CallableSignal = Extract<ConformanceSignal, 'edit' | 'child-outcome'>
+
 type ConformanceInput = {
   scenario: ConformanceScenario
   /** What the adapter returned for each read, in order, overlapping reads included. */
   reads: readonly (readonly unknown[])[]
   /** Signals the adapter says it can't report here. Claiming one anyway is a mismatch. */
   unsupported: readonly ConformanceSignal[]
+  /** What this agent does through tool calls, so its events count each one as a call too. */
+  alsoCalls?: readonly CallableSignal[]
   /** Text from the prompts, output, paths and secrets of the run. None may appear in an event. */
   privateText: readonly string[]
 }
@@ -214,6 +218,7 @@ export async function checkAdapterConformance({
   scenario,
   reads,
   unsupported,
+  alsoCalls = [],
   privateText
 }: ConformanceInput): Promise<ConformanceFinding[]> {
   const values = reads.flat()
@@ -245,12 +250,16 @@ export async function checkAdapterConformance({
     ...scenario.expectations.map(({ signal, finding, expected }): ConformanceFinding => {
       const names = measure(signal, current, graph)
       const actual = tally(names)
-      const detail = `expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`
+      const wanted = tally([
+        ...expand(expected),
+        ...(signal === 'tool-outcome' ? callsBehind(scenario, alsoCalls) : [])
+      ])
+      const detail = `expected ${JSON.stringify(wanted)}, got ${JSON.stringify(actual)}`
       if (unsupported.includes(signal)) {
         const isSilent = names.every((name) => name === 'unknown')
         return { finding, signal, status: isSilent ? 'unknown' : 'mismatch', detail }
       }
-      const matches = JSON.stringify(actual) === JSON.stringify(tally(expand(expected)))
+      const matches = JSON.stringify(actual) === JSON.stringify(wanted)
       return { finding, signal, status: matches ? 'match' : 'mismatch', detail }
     })
   ]
@@ -260,4 +269,14 @@ function expand(expected: Tally): string[] {
   return Object.entries(expected).flatMap(([name, times]) =>
     Array.from({ length: times }, () => name)
   )
+}
+
+/** Every edit and child agent in the stories succeeds, and so does the call that made it. */
+function callsBehind(
+  { expectations }: ConformanceScenario,
+  signals: readonly CallableSignal[]
+): string[] {
+  return expectations
+    .filter(({ signal }) => signals.some((name) => name === signal))
+    .flatMap(({ expected }) => expand(expected).map(() => 'success'))
 }

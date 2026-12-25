@@ -10,6 +10,7 @@ import {
 } from '../../../src/shared/workspace-statuses'
 import {
   NO_WORKSPACE_ROW_FILTERS,
+  changedWorkspaceRowFilters,
   WORKSPACE_ROW_FILTER_KEYS,
   WORKSPACE_ROW_FILTER_UI_FIELDS
 } from '../../../src/shared/workspace-view/workspace-row-filters'
@@ -19,8 +20,11 @@ import type { WORKSPACE_VIEW_UI_FIELDS } from '../../../src/shared/workspace-vie
 import {
   ALL_WORKSPACE_VIEW_ID,
   BUILTIN_NEEDS_YOU_VIEW_ID,
+  normalizeSavedViewFilters,
   normalizeSavedWorkspaceViews,
-  type SavedWorkspaceView
+  normalizeWorkspaceViewSections,
+  type SavedWorkspaceView,
+  type WorkspaceViewSection
 } from '../../../src/shared/workspace-view/workspace-view-ui'
 import { resolveEffectiveWorkspaceView } from '../../../src/shared/workspace-view/effective-workspace-view'
 import type { FilterState } from './workspace-list-types'
@@ -53,10 +57,11 @@ export type WorkspaceViewSettings = {
   >
 >
 
-/** What `ui.get` adds for views; read-only here, because the phone never saves or edits a view. */
+/** What `ui.get` adds for views; only workspace-view-saving.ts writes them back. */
 export type HostViewReads = WorkspaceViewSettings & {
   savedWorkspaceViews?: readonly unknown[]
   hiddenBuiltinViews?: readonly string[]
+  workspaceViewSections?: readonly unknown[]
 }
 
 /** The list-shaping fields a view decides. */
@@ -69,6 +74,8 @@ export type MobileViewState = {
   /** The desktop's saved views, as it last reported them. */
   savedViews: readonly SavedWorkspaceView[]
   hiddenBuiltinViews: readonly string[]
+  /** The saved views the desktop also lists as sections on All. */
+  viewSections: readonly WorkspaceViewSection[]
   /** This phone's own choice: All, Needs you or a saved view's id. Never written to the host. */
   activeViewId: string
   /** The desktop's own group, sort and filters while another view shows over them; null on All. */
@@ -98,6 +105,7 @@ export const INITIAL_MOBILE_VIEW: MobileViewState = {
   filters: NO_WORKSPACE_ROW_FILTERS,
   savedViews: [],
   hiddenBuiltinViews: [],
+  viewSections: [],
   activeViewId: ALL_WORKSPACE_VIEW_ID,
   allViewLayout: null,
   collapsedGroups: [],
@@ -122,6 +130,7 @@ export type MobileViewPatch = Partial<
     | 'newCardStyle'
     | 'savedViews'
     | 'hiddenBuiltinViews'
+    | 'viewSections'
     | 'activeViewId'
     | 'allViewLayout'
   >
@@ -243,6 +252,38 @@ export function switchMobileView(current: MobileViewState, viewId: string): Mobi
   }
 }
 
+/** The saved view this phone shows, as the desktop last reported it. */
+export function activeSavedView(view: MobileViewState): SavedWorkspaceView | null {
+  return view.savedViews.find((saved) => saved.id === view.activeViewId) ?? null
+}
+
+/** The layout this phone shows, over `saved`: only what the phone changed from `base` carries over. */
+export function rebaseViewEdits(
+  shown: MobileViewLayout,
+  base: SavedWorkspaceView,
+  saved: SavedWorkspaceView
+): MobileViewLayout & Pick<SavedWorkspaceView, 'filters'> {
+  return {
+    groupBy: shown.groupBy === base.groupBy ? saved.groupBy : shown.groupBy,
+    sortBy: shown.sortBy === base.sortBy ? saved.sortBy : shown.sortBy,
+    filters: normalizeSavedViewFilters({
+      ...saved.filters,
+      ...changedWorkspaceRowFilters(base.filters, shown.filters)
+    })
+  }
+}
+
+/** Whether the phone's edits to the saved view it shows are still unsaved. */
+export function hasUnsavedViewEdits(view: MobileViewState): boolean {
+  const saved = activeSavedView(view)
+  return (
+    saved !== null &&
+    (view.groupBy !== saved.groupBy ||
+      view.sortBy !== saved.sortBy ||
+      Object.keys(changedWorkspaceRowFilters(saved.filters, view.filters)).length > 0)
+  )
+}
+
 // Apply a desktop PersistedUIState onto the local view state, leaving any field
 // the desktop hasn't set untouched (so a partial ui.get doesn't clobber).
 export function applyDesktopViewSettings(
@@ -283,15 +324,17 @@ export function applyDesktopViewSettings(
   const activeViewId = isViewAvailable(current.activeViewId, savedViews, hiddenBuiltinViews)
     ? current.activeViewId
     : ALL_WORKSPACE_VIEW_ID
-  // A view the phone already shows keeps its own edits; only the desktop's layout behind it moves.
+  const savedBefore = activeSavedView(current)
+  const savedNow = savedViews.find((view) => view.id === activeViewId)
+  // A view the phone already shows keeps the phone's own edits over whatever the desktop saved to it.
   const layout: Pick<MobileViewState, keyof MobileViewLayout | 'allViewLayout'> =
     activeViewId === ALL_WORKSPACE_VIEW_ID
       ? { ...desktopLayout, allViewLayout: null }
       : activeViewId === current.activeViewId && current.allViewLayout
         ? {
-            groupBy: current.groupBy,
-            sortBy: current.sortBy,
-            filters: current.filters,
+            ...(savedBefore && savedNow
+              ? rebaseViewEdits(current, savedBefore, savedNow)
+              : { groupBy: current.groupBy, sortBy: current.sortBy, filters: current.filters }),
             allViewLayout: desktopLayout
           }
         : layoutForView(activeViewId, desktopLayout, savedViews)
@@ -299,6 +342,10 @@ export function applyDesktopViewSettings(
     ...layout,
     savedViews,
     hiddenBuiltinViews,
+    viewSections:
+      settings.workspaceViewSections === undefined
+        ? current.viewSections
+        : normalizeWorkspaceViewSections(settings.workspaceViewSections),
     activeViewId,
     collapsedGroups: settings.collapsedGroups ?? current.collapsedGroups,
     workspaceStatuses,

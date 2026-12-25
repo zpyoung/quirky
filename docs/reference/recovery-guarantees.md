@@ -247,7 +247,7 @@ neither.
 - **Unknown time**: a required time limit holds everything a lost turn was allowed. When that leaves no
   room for another turn, the loop asks for the turn's time before it goes on.
 - **Own agent**: a loop refuses its own agent when it tries to loosen a limit, accept usage, answer a
-  decision, restore a checkpoint, keep a worse result over one, or, while the loop waits for a person, such as
+  decision, restore a checkpoint, choose between results, keep a worse result over one, or, while the loop waits for a person, such as
   after a pause the owner made, resume it or record an effect. It may resume after a crash, a restart,
   a usage limit or a failed measurement, because that only tries the same step again under the same limits.
   A pause or stop someone asked for is stored first, so it still counts when a restart or a lost send ends the turn.
@@ -301,11 +301,14 @@ constraint. A commit by itself never makes a result the best. The policy is off 
   transaction, and neither can start while the other runs. The loop stays paused either way. Needs you
   offers only to stop such a loop, and the avatar never resumes past a question or a worse result by itself.
 - **Retention.** A loop keeps the files of the baseline and best of its current objective and of its last 20
-  checkpoints. Thirty days after a loop ends, its files go and the records stay. A loop left paused keeps its
-  files. The record of who changed what covers the last 500 iterations; going back further asks first.
+  checkpoints. A goal with trade-offs also keeps the preferred result and the newest 50 a person could still
+  prefer. Thirty days after a loop ends, its files go and the records stay. The result a person chose is the
+  exception: its files stay, also when it no longer qualifies, until they choose another or clear the choice.
+  A loop left paused keeps its files. The record of who changed what covers the last 500 iterations; going back further asks first.
   `quirky loop restore --export` writes to `fork-loops/restored/`, which Quirky never cleans up.
 
 **Test**: [loop-checkpoints.test.ts](../../src/main/fork-loops/loop-checkpoints.test.ts),
+[loop-result-comparison.test.ts](../../src/main/fork-loops/loop-result-comparison.test.ts),
 [loop-restore-decision.test.ts](../../src/main/fork-loops/loop-restore-decision.test.ts) and
 [loop-restore-limits.test.ts](../../src/main/fork-loops/loop-restore-limits.test.ts).
 
@@ -431,14 +434,16 @@ the avatar is told only which option you chose.
 A question goes to you at once when the liaison is off, has no session or its session has ended, and always
 for irreversible and scope-change questions. Otherwise the liaison is sent the question once and can settle
 it by citing a standing rule or pass it to you. It has 3 minutes; the next `job.tick` after that moves the
-question to Needs you, once. A question already waiting on the liaison moves
-on the next tick if one of those becomes true. Nothing answers it for you, and an advisory question can still
+question to Needs you, once. A question already sent to the liaison moves
+on the next tick if you turn the liaison off. If its session ends after the question was sent, the question
+moves when the 3 minutes are up. Nothing answers it for you, and an advisory question can still
 be settled by an agent citing a standing rule. The same holds in a stopped workstream and after a closed one
 is reopened, with one exception: after a partly failed close, its questions wait until the workstream is
 restarted, reopened or closed and reopened.
 
 An approval of yours that Pipelines refused, because a commit landed first, is replaced by a question only you
-can answer.
+can answer. One given from a paired desktop is replaced by an ordinary question, so that desktop can answer it,
+and a liaison that is on is asked first.
 
 A consultation is different: it waits for its domain owner, and only the plugin that asked passes it to you,
 so nothing passes it on while that plugin is disabled. Reopening a closed workstream, or restarting one after
