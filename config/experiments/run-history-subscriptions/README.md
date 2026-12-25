@@ -5,7 +5,8 @@ deterministic workload (FAB-129). The rules, the limits of the method and the de
 [the benchmark document](../../../docs/architecture/run-history-subscription-benchmark.md).
 
 Nothing here ships. Chord is pinned in this folder's own `package-lock.json`, outside the app's
-workspace and lockfile, and the first gate fails if any other code or manifest in the repository names it.
+workspace and lockfile, and the first gate fails if any other code or manifest in the repository names it, except the
+equally isolated `config/scripts/pi-durable-prototype`.
 
 ## Run it
 
