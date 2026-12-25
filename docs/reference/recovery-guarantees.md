@@ -29,12 +29,12 @@ records it before the effect and refuses to repeat an effect whose answer it doe
 
 ## Four things that recover separately
 
-| What               | What recovers it                                                                                                                                                                                                                                                                                                                                       | What it doesn't restore                                                          |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| Conversation       | The provider's own resume, and Quirky's journal of the chat                                                                                                                                                                                                                                                                                            | A tool that was running, or files                                                |
-| Paused workflow    | The run, Workstream, job, Bot delivery or Loop row in its owner's database                                                                                                                                                                                                                                                                             | The agent session, unless the row recorded it                                    |
-| Tool invocation    | Nothing. A tool in flight is closed as `interrupted` or `unverifiable` and never run again ([stale-state settlement](../../src/main/native-chat/agent-session-wire/structured-agent-session-stale-state-settlement.ts)). **Read**                                                                                                                      | Any partial effect it had                                                        |
-| Workspace contents | A Git [checkpoint](../../src/main/native-chat/checkpoints/git-checkpoint-env.ts) or [turn tree](../../src/main/native-chat/turn-review/snapshots/turn-tree-refs.ts), only when a person rewinds. A Loop [checkpoint](../../src/main/fork-loops/loop-checkpoints.ts), when a person applies it or the loop's policy allows automatic recovery. **Test** | Anything in a plain folder in a Loop, except outputs its checkpoint policy names |
+| What               | What recovers it                                                                                                                                                                                                                                                                                                                                                                                                                              | What it doesn't restore                                                          |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Conversation       | The provider's own resume, and Quirky's journal of the chat                                                                                                                                                                                                                                                                                                                                                                                   | A tool that was running, or files                                                |
+| Paused workflow    | The run, Workstream, job, Bot delivery or Loop row in its owner's database                                                                                                                                                                                                                                                                                                                                                                    | The agent session, unless the row recorded it                                    |
+| Tool invocation    | Nothing. A tool in flight is closed as `interrupted` or `unverifiable` and never run again ([stale-state settlement](../../src/main/native-chat/agent-session-wire/structured-agent-session-stale-state-settlement.ts)). **Read**                                                                                                                                                                                                             | Any partial effect it had                                                        |
+| Workspace contents | A Git [checkpoint](../../src/main/native-chat/checkpoints/git-checkpoint-env.ts) or [turn tree](../../src/main/native-chat/turn-review/snapshots/turn-tree-refs.ts), only when a person rewinds. The saved versions of Pi's own edits, when a person [undoes them](#undoing-pis-edits). A Loop [checkpoint](../../src/main/fork-loops/loop-checkpoints.ts), when a person applies it or the loop's policy allows automatic recovery. **Test** | Anything in a plain folder in a Loop, except outputs its checkpoint policy names |
 
 Resuming one of these says nothing about the others. A resumed conversation can describe an edit that
 is no longer on disk.
@@ -65,6 +65,33 @@ provider gets the text once, the chat keeps it as `unknown`, and replaying the s
 Two paths can send the same text under a new id. A queued card that is later proven undelivered goes back
 to the queue, and a person can resend an unknown message after a hold
 ([send attempt](../../src/renderer/src/components/native-chat/structured-agent-session-send-attempt.ts)). **Read**
+
+#### Undoing Pi's edits
+
+An undo in a Pi-Bolt chat takes back only the edits whose saved versions prove what Pi wrote. The host that
+owns the files previews and applies it, and a client sends back only the id of the preview it was shown.
+
+- **Write order.** Take the [workspace restore fence](../../src/main/native-chat/checkpoints/workspace-restore-fence.ts)
+  that rewind and Loops use → read the files, unsaved text and versions again and compare them with the preview →
+  save the undo as `applying` with a copy of each file about to change → write each file only if it still
+  holds what was read → save `applied` and the note to the agent together → tell the chat.
+- **When it stops.** Anything that changed since the preview means no file is written. A file whose later edits
+  overlap Pi's, or one Pi created that has changed, is left alone and named before the person confirms. A write
+  that fails puts every file back, except those edited meanwhile, which are listed in `differs`. The open
+  windows hold their saves for ten seconds, so an undo that isn't ready to write within eight of them writes
+  nothing and says that it took too long.
+- **Asked twice.** A second press, a resend after a lost answer and a repeat after a restart all get the first
+  answer. Without a stored answer, the preview is gone too, so nothing is written.
+- **After an exit.** An undo still `applying` is put back when the host starts, or when its folder can be reached
+  again. The chat says so once it opens. The copies stay readable until the chat's newer undos need the
+  room or the chat is deleted.
+- **Afterwards.** The chat's checks are looked at again, so a pass on the undone edit goes stale, and the agent
+  hears of the undo with the next message. Nothing is sent by itself, and the conversation stays where it was.
+
+**Test**: [turn-undos.test.ts](../../src/main/native-chat/turn-review/undo/turn-undos.test.ts) and
+[structured-agent-session-turn-undo.test.ts](../../src/main/runtime/rpc/methods/structured-agent-session-turn-undo.test.ts).
+The [undo cases](../../config/scripts/pi-bolt-probe/turn-undo-cases.mjs) of the Pi-Bolt compatibility workflow run it
+on edits of the real programs, and kill it between any two writes.
 
 ### Pi Durable chats
 

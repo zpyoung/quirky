@@ -50,10 +50,11 @@ import { structuredAgentSessionRestartResumeSurfaces } from './structured-agent-
 import * as conversation from './structured-agent-session-host-delivery'
 import { wireStructuredAgentSessionQueuedMessages } from './structured-agent-session-queued-wiring'
 import * as sessionLogger from './structured-agent-session-logger'
-import { createHostTurnObserver } from './structured-agent-session-turn-observer'
+import { createHostTurnObserver } from './host-turn-observer'
 import { createHostTurnReview } from '../turn-review/snapshots/host-turn-review'
 import { createHostChatRecords } from './structured-agent-session-chat-records'
 import { createHostTurnRevert } from '../turn-review/revert/turn-revert-host'
+import { createHostTurnUndo } from '../turn-review/undo/turn-undo-host'
 import {
   createHostPlanObserver,
   observePlanPermissionOption
@@ -110,7 +111,18 @@ export class StructuredAgentSessionHost {
     restoreFence: () => this.rewindCheckpoints.runWithWorkspaceRestoreFence,
     notes: this.chatRecords.fileChangeNotes
   })
-  private readonly turnObserver = createHostTurnObserver(() => this.deps, this.turnReview)
+  /** What `agentSession.turnUndoPreview` and `agentSession.turnUndo` call. */
+  readonly turnUndo = createHostTurnUndo({
+    context: () => this.mutationContext(),
+    checkpoints: () => this.rewindCheckpoints,
+    records: this.chatRecords,
+    checkPlan: this.checkPlan
+  })
+  private readonly turnObserver = createHostTurnObserver(
+    () => this.deps,
+    this.turnReview,
+    this.chatRecords.editVersions
+  )
   private readonly planObserver = createHostPlanObserver(() => this.deps)
   /** The visuals an agent shows with `quirky view`; a closed chat is opened to write them. */
   readonly views = createHostViews(() => this.mutationContext(), this.checkPlan)
@@ -142,6 +154,7 @@ export class StructuredAgentSessionHost {
     onOpened: (sessionId) => {
       this.queued.onOpened(sessionId)
       void this.turnReview.settleExpiredCards(sessionId)
+      void this.turnUndo.onOpened(sessionId)
       this.checkPlan.observe(sessionId, this.sessions.get(sessionId)?.journal)
       this.views.observe(sessionId, this.sessions.get(sessionId)?.journal)
     },
@@ -284,6 +297,7 @@ export class StructuredAgentSessionHost {
       deleteTurnSnapshots: (id) => this.turnReview.deleteSession(id)
     })
     void this.turnReview.drainPendingDeletes()
+    void this.turnUndo.settleInterrupted()
     this.runtimeState.startLeaseRenewal()
     this.lifetime.idleSweep.start()
     installWorkflowReadOnlyGateSource((sessionId) => this.workflows.readOnlyGate(sessionId))

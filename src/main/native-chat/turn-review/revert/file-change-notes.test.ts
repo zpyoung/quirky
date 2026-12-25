@@ -9,7 +9,7 @@ import {
   closeTestJournalHostDatabases,
   openTestJournalHostDatabase
 } from '../../agent-session-journal/journal-host-database-test-support'
-import { FileChangeNotes } from './file-change-notes'
+import { FileChangeNotes, undoNoteId } from './file-change-notes'
 
 let state: string
 
@@ -73,6 +73,24 @@ describe('the note about reverted files', () => {
     closeTestJournalHostDatabases()
 
     expect(textOf(open().attach('chat', message)?.body)).toContain('"src/a.ts"')
+  })
+
+  it('says of each file whether it was undone, reverted or left by a failed undo', () => {
+    const notes = open()
+    notes.add('chat', undoNoteId('undone', 'one'), ['undone.ts'])
+    notes.add('chat', 'two', ['reverted.ts'])
+    notes.add('chat', undoNoteId('left-by-failed-undo', 'three'), ['left.ts'])
+
+    const [reverted, undone, left] = textOf(notes.attach('chat', message)?.body)
+      .split('Note from Quirky')
+      .slice(1)
+
+    expect(reverted).toContain('a revert changed files')
+    expect(reverted).toContain('- "reverted.ts"')
+    expect(undone).toContain('undo your edits')
+    expect(undone).toContain('- "undone.ts"')
+    expect(left).toContain('failed part way')
+    expect(left).toContain('- "left.ts"')
   })
 
   it('mentions two reverts, and keeps one added while a send was on its way', async () => {

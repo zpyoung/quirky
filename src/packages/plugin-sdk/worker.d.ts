@@ -10,6 +10,7 @@ import type {
   SourceSnapshotsContext
 } from './host-contracts.js'
 import type { LiveResourcesContext } from './live-resources.js'
+import type { LoopHistoryContext } from './loop-history.js'
 import type { WorkspacesContext } from './workspaces.js'
 import type { ProjectActivityContext } from './project-activity.js'
 import type { ResourceCatalogContext } from './resource-catalog.js'
@@ -25,6 +26,7 @@ export type * from './file-references.js'
 export type * from './host-contracts.js'
 export type * from './live-resources.js'
 export type * from './session-chats.js'
+export type * from './loop-history.js'
 export type * from './workspaces.js'
 export type * from './resource-catalog.js'
 export type * from './resource-views.js'
@@ -303,6 +305,8 @@ export type Context = {
       coverage: 'complete' | 'partial' | 'unavailable'
     }>
   }
+  /** Experimental. */
+  loopHistory: LoopHistoryContext
   projectAlerts: {
     send(input: {
       operationId: string

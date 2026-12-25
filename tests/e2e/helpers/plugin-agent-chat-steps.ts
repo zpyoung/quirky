@@ -6,6 +6,8 @@ import path from 'node:path'
 import type { ElectronApplication, Locator, Page, TestInfo } from '@stablyai/playwright-test'
 import { buildPlugin } from '../../../src/cli/plugin-build'
 import type {} from '../../../src/preload/api-types'
+import { PI_BOLT_AGENT_ID } from '../../../src/shared/plugins/pi-bolt-agent-id'
+import { getRepoIdFromWorktreeId } from '../../../src/shared/worktree/id'
 import { TEST_REPO_PATH_FILE } from '../global-setup'
 import { buildFakeAgentCommandOverride } from './fake-agent-command-override'
 import { chatComposer, chatStopButton } from './native-chat-view'
@@ -182,6 +184,36 @@ export async function allowAgent(page: Page, standIn: PiBoltStandIn): Promise<vo
     return row.agent?.resolvedPath
   }, PLUGIN_KEY)
   expect(resolvedPath).toBe(standIn.command)
+}
+
+/** Turns on the one module inside Pi-Bolt whose label starts as given. */
+export async function turnModuleOn(page: Page, module: RegExp): Promise<void> {
+  const row = page.locator('[data-approval="extension:pi-bolt"]')
+  await row.getByRole('button', { name: 'Review Modules inside Pi-Bolt' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Turn on modules inside Pi-Bolt?' })
+  await dialog.getByRole('checkbox', { name: module }).click()
+  await dialog.getByRole('button', { name: 'Allow modules' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(row).toContainText('Allowed')
+}
+
+/** Turns Observe on for the workspace's project, as `quirky observe enable` does. */
+export async function observeProject(page: Page, worktreeId: string): Promise<void> {
+  await page.evaluate(
+    async ({ repoId, agent }) => {
+      const project = (await window.api.projects.list()).find(({ sourceRepoIds }) =>
+        sourceRepoIds.includes(repoId)
+      )
+      const response = await window.api.runtime.call({
+        method: 'traceObservation.enable',
+        params: { project: `project:${project?.id}`, agent }
+      })
+      if (!response.ok) {
+        throw new Error(`${response.error.code}: ${response.error.message}`)
+      }
+    },
+    { repoId: getRepoIdFromWorktreeId(worktreeId), agent: PI_BOLT_AGENT_ID }
+  )
 }
 
 /** Packs the linked copy as `quirky plugin dev` does, with `source` as its view when given. */

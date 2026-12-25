@@ -818,6 +818,7 @@ describe('startPluginWorker', () => {
       { invocationId: 0, method: 'requests.send' },
       { invocationId: 0, method: 'executionLeases.unknown' },
       { invocationId: 0, method: 'executionSnapshots.run' },
+      { invocationId: 0, method: 'loopHistory.read' },
       { invocationId: 2, method: 'executionSnapshots.readState' },
       { eventId: 0, method: 'executionSnapshots.readState' },
       {

@@ -22,6 +22,8 @@ import {
   type InstalledRuntime
 } from './structured-agent-session-runtime-teardown'
 import type { ChatContextResources } from '../native-chat/chat-context/chat-context'
+import { chatTurnTraces } from '../trace-observation/chat-turn-trace'
+import type { TraceObservationService } from '../trace-observation/trace-observation-service'
 import { AgentSessionRecoveryCapsule } from './agent-session-recovery-capsule'
 import type { StructuredAgentCommandSettings } from '../native-chat/structured-agent-command-resolution'
 import {
@@ -100,6 +102,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   hasWorkingTerminalAgent?: (workspaceId: string) => Promise<boolean>
   /** See `StructuredAgentSessionHostDeps`. */
   contextResources?: ChatContextResources
+  /** This host's Observe, once it started. Absent, chats read as not observed. */
+  traceObservation?: () => TraceObservationService | undefined
   /** Unsaved text and editor saves in open windows; see `StructuredAgentSessionHostDeps`. */
   unsavedText?: HostUnsavedTextGateway
   /** The workspace's reserved port block; see `StructuredAgentLaunchSources`. */
@@ -420,6 +424,14 @@ async function installOnJournal(
     recoveryCapsule: new AgentSessionRecoveryCapsule(deps.stateDirectory),
     journalDatabase,
     ...(deps.contextResources ? { contextResources: deps.contextResources } : {}),
+    ...(deps.traceObservation
+      ? {
+          chatTurnTrace: chatTurnTraces({
+            service: deps.traceObservation,
+            record: (sessionId) => store.getRecord(sessionId) ?? null
+          })
+        }
+      : {}),
     claimKeyId: deps.claimKeyId,
     probeOwner: createStructuredAgentSessionOwnerProbe(deps.hostId),
     probeOwners: createStructuredAgentSessionOwnerProbes(deps.hostId),

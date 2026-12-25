@@ -1,26 +1,16 @@
 // One revert of a turn's files: hold the windows, read, merge, check nothing moved, write, and put
 // everything back if a write fails. Every collect is released exactly once.
 
-import { realpath } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { relativePathInsideRoot } from '../../../../shared/cross-platform-path'
-import type {
-  FileOutcome,
-  TurnRevertTarget,
-  UnsavedTextGateway
-} from '../../../../shared/turn-changes-review'
-import type { StructuredAgentSessionLogger } from '../../agent-session-wire/structured-agent-session-logger'
-import { signFileVersion } from '../unsaved-text/file-version-signature'
+import type { FileOutcome, TurnRevertTarget } from '../../../../shared/turn-changes-review'
 import {
   applyDiskChange,
-  readRevertFile,
   sameDiskFile,
   undoOfDiskChange,
   type DiskChange,
-  type DiskChangeResult,
-  type DiskFile
+  type DiskChangeResult
 } from './revert-disk-file'
-import { planRevertFile, type RevertFilePlan, type UnsavedTextUpdate } from './revert-file-plan'
+import type { RevertFilePlan } from './revert-file-plan'
 import type { RevertLocation } from './revert-path-guard'
 import {
   isRevertFile,
@@ -30,19 +20,21 @@ import {
   type RevertFile,
   type TurnRevertSource
 } from './turn-revert-targets'
+import {
+  HOLD_BUDGET_MS,
+  holdWindows,
+  planHeldFile,
+  readRevertFiles,
+  releaseWithWrites,
+  windowPaths,
+  type HeldWindows,
+  type WindowHoldDeps,
+  type WindowPath
+} from './window-held-files'
 
-// a window holds its saves for ten seconds from being asked
-const HOLD_BUDGET_MS = 8_000
 const RESTARTS = 3
 
-export type TurnRevertFilesDeps = {
-  gateway: Pick<UnsavedTextGateway, 'collect'>
-  /** The id the windows' editor tabs carry, and the folder it covers. */
-  workspaceId: string
-  workspaceRoot: string | null
-  logger: Pick<StructuredAgentSessionLogger, 'warn'>
-  now?: () => number
-}
+export type TurnRevertFilesDeps = WindowHoldDeps & { now?: () => number }
 
 export type TurnRevertFilesResult =
   | {
@@ -57,12 +49,10 @@ export type TurnRevertFilesResult =
 
 type Planned = { file: RevertFile; plan: RevertFilePlan }
 
-type Collected = Awaited<ReturnType<UnsavedTextGateway['collect']>>
-
 type Attempt = {
   files: readonly RevertFile[]
   locations: readonly RevertLocation[]
-  nameOf: (location: RevertLocation) => string
+  nameOf: WindowPath
   last: boolean
 }
 
@@ -80,12 +70,7 @@ export async function revertTurnFiles(
     return resultOf(prepared, [], [], reverted)
   }
   const locations = files.flatMap(locationsOfRevertFile)
-  const root =
-    deps.workspaceRoot === null
-      ? null
-      : await realpath(deps.workspaceRoot).catch(() => deps.workspaceRoot)
-  const nameOf = ({ absolute }: RevertLocation): string =>
-    (root === null ? null : relativePathInsideRoot(root, absolute)) || absolute
+  const nameOf = await windowPaths(deps.workspaceRoot)
   for (let restarts = 0; ; restarts += 1) {
     const last = restarts === RESTARTS
     const done = await attempt(deps, { files, locations, nameOf, last })
@@ -93,14 +78,6 @@ export async function revertTurnFiles(
       return done.ok ? resultOf(prepared, done.planned, done.applied, reverted) : done
     }
   }
-}
-
-async function readAll(locations: readonly RevertLocation[]): Promise<Map<string, DiskFile>> {
-  const read = new Map<string, DiskFile>()
-  for (const location of locations) {
-    read.set(location.absolute, await readRevertFile(location))
-  }
-  return read
 }
 
 async function attempt(
@@ -113,31 +90,17 @@ async function attempt(
 > {
   const now = deps.now ?? Date.now
   const started = now()
-  const collected = await deps.gateway.collect({
-    workspaceId: deps.workspaceId,
-    paths: locations.map(nameOf)
-  })
-  let released = false
-  const release: Collected['release'] = async (updates, writes) => {
-    if (released) {
-      return
-    }
-    released = true
-    // the files are already as they will stay; a window that misses this sees a disk conflict
-    await collected.release(updates, writes).catch((error: unknown) => {
-      deps.logger.warn('releasing windows after a revert failed', { scope: 'turn-revert', error })
-    })
-  }
+  const held = await holdWindows(deps, locations, nameOf)
   try {
-    const disk = await readAll(locations)
+    const disk = await readRevertFiles(locations)
     const planned: Planned[] = []
     for (const file of files) {
-      planned.push({ file, plan: await planFile(deps, file, disk, collected, nameOf) })
+      planned.push({ file, plan: await planHeldFile(deps, file, disk, held, nameOf) })
     }
     const used = planned.flatMap(({ file, plan }) =>
       plan.state === 'reverted' ? locationsOfRevertFile(file) : []
     )
-    const reread = await readAll(used)
+    const reread = await readRevertFiles(used)
     const moved = new Set(
       [...reread]
         .filter(([path, file]) => !sameDiskFile(disk.get(path)!, file))
@@ -145,7 +108,7 @@ async function attempt(
     )
     const late = now() - started > HOLD_BUDGET_MS
     if ((moved.size > 0 || (late && used.length > 0)) && !last) {
-      await release([], [])
+      await held.release([], [])
       return 'restart'
     }
     for (const entry of planned) {
@@ -154,38 +117,9 @@ async function attempt(
         entry.plan = { state: 'left-alone', reason: 'changed-since' }
       }
     }
-    return await write(deps, planned, nameOf, release)
+    return await write(deps, planned, nameOf, held)
   } finally {
-    await release([], [])
-  }
-}
-
-async function planFile(
-  deps: TurnRevertFilesDeps,
-  file: RevertFile,
-  disk: ReadonlyMap<string, DiskFile>,
-  collected: Collected,
-  nameOf: Attempt['nameOf']
-): Promise<RevertFilePlan> {
-  const names = locationsOfRevertFile(file).map(nameOf)
-  if (names.some((name) => collected.combinedDiffPaths.includes(name))) {
-    return { state: 'left-alone', reason: 'combined-diff-unsaved' }
-  }
-  if (names.some((name) => collected.silentPaths.includes(name))) {
-    return { state: 'left-alone', reason: 'window-silent' }
-  }
-  try {
-    return await planRevertFile(file, {
-      disk: ({ absolute }) => disk.get(absolute)!,
-      unsaved: (location) => collected.texts.filter((entry) => entry.path === nameOf(location))
-    })
-  } catch (error) {
-    deps.logger.warn('working out a file revert failed', {
-      scope: 'turn-revert',
-      path: file.path,
-      error
-    })
-    return { state: 'left-alone' }
+    await held.release([], [])
   }
 }
 
@@ -225,34 +159,21 @@ async function putBack(
 async function write(
   deps: TurnRevertFilesDeps,
   planned: Planned[],
-  nameOf: Attempt['nameOf'],
-  release: Collected['release']
+  nameOf: WindowPath,
+  held: HeldWindows
 ): Promise<
   | { ok: true; planned: Planned[]; applied: DiskChange[] }
   | Extract<TurnRevertFilesResult, { ok: false }>
 > {
   const applied: DiskChange[] = []
   /** Tells the windows about the changes that stay on disk. */
-  const releaseFor = (changes: readonly DiskChange[]) => {
-    const stayed = new Set(changes.map((change) => change.file.absolute))
-    const updates = planned
-      .flatMap(({ plan }) => (plan.state === 'reverted' ? plan.updates : []))
-      .filter((update: UnsavedTextUpdate) => stayed.has(update.location.absolute))
-      .map(({ clientId, location, expected, text }) => ({
-        clientId,
-        path: nameOf(location),
-        expected,
-        text
-      }))
-    return release(
-      updates,
-      changes.map((change) => ({
-        path: nameOf(change.file),
-        before: change.kind === 'create' ? null : signFileVersion(change.before),
-        after: change.kind === 'remove' ? null : signFileVersion(change.after)
-      }))
+  const releaseFor = (changes: readonly DiskChange[]) =>
+    releaseWithWrites(
+      held,
+      planned.map(({ plan }) => plan),
+      changes,
+      nameOf
     )
-  }
   const fail = async (changes: readonly DiskChange[], alsoDiffers: readonly string[] = []) => {
     const { differs, kept } = await putBack(deps, changes)
     await releaseFor(kept)

@@ -1,0 +1,254 @@
+/**
+ * Evaluations › Outcomes › Loops in the built app: a real loop in a folder workspace, with the
+ * plugin off for its second half and across a restart, and two setups with enough loops to compare.
+ *
+ * Run (CI): dispatch e2e.yml with this spec in test_files.
+ */
+import { mkdtemp, realpath, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { ElectronApplication, Page } from '@stablyai/playwright-test'
+import { z } from 'zod'
+import { SHOP, storeComparedLoops } from './helpers/evaluations-compared-loops'
+import {
+  EVALUATIONS,
+  evaluationsDirectory,
+  installEvaluations,
+  openEvaluationsPanel,
+  openInstalledEvaluations
+} from './helpers/evaluations-panel'
+import { createMeasuredLoopAgent } from './helpers/measured-loop-agent'
+import { listedPlugin } from './helpers/plugin-approval'
+import { expect, test } from './helpers/quirky-app'
+import { createRestartSession } from './helpers/quirky-restart'
+import { waitForSessionReady } from './helpers/store'
+
+type Panel = Awaited<ReturnType<typeof openInstalledEvaluations>>
+
+const LOOPS = ['Outcomes', 'Show loops']
+const agent = createMeasuredLoopAgent([{ 'notes.txt': 'started\n' }, { 'done.txt': 'yes\n' }])
+test.afterAll(() => agent.remove())
+
+/** Registers `folderPath` as a folder workspace, opens it and returns its key. */
+async function openFolderWorkspace(page: Page, folderPath: string): Promise<string> {
+  const created = await page.evaluate(
+    (parentPath) =>
+      window.api.runtime.call({
+        method: 'projectGroup.create',
+        params: { name: 'Notes', parentPath, createdFrom: 'folder-scan' }
+      }),
+    folderPath
+  )
+  const { group } = z
+    .object({ result: z.object({ group: z.object({ id: z.string() }) }) })
+    .parse(created).result
+  return page.evaluate(
+    async ({ projectGroupId, folderPath }) => {
+      const store = window.__store?.getState()
+      await store?.fetchProjectGroups({ runtimeEnvironmentId: null, throwOnError: true })
+      const folder = await store?.createFolderWorkspace(
+        { projectGroupId, name: 'Notes', folderPath },
+        { runtimeEnvironmentId: null }
+      )
+      if (!store || !folder) {
+        throw new Error('Could not register the folder workspace')
+      }
+      store.setActiveFolderWorkspace(folder.id)
+      return `folder:${folder.id}`
+    },
+    { projectGroupId: group.id, folderPath }
+  )
+}
+
+const startLoop = (page: Page, worktreeId: string): Promise<string> =>
+  page.evaluate(
+    async (worktreeId) =>
+      (
+        await window.api.loops.create({
+          worktreeId,
+          name: 'Finish the notes',
+          agent: 'claude',
+          preset: 'until-done',
+          config: {
+            promptSource: { kind: 'repeat', body: 'Finish the notes.' },
+            pacing: { kind: 'on-idle' },
+            sessionPolicy: 'fresh',
+            done: {},
+            caps: { maxIterations: 4 },
+            noProgress: false,
+            checkpointCommits: false,
+            askBeforeNext: true,
+            resumeAtLimitReset: false,
+            adaptive: {
+              version: 1,
+              evidenceScope: 'loop',
+              objective: {
+                kind: 'complete',
+                signals: [
+                  {
+                    id: 'done',
+                    required: true,
+                    runWhen: 'every-iteration',
+                    probe: { kind: 'command', command: 'cat done.txt', timeoutSeconds: 30 }
+                  }
+                ]
+              }
+            }
+          }
+        })
+      ).id,
+    worktreeId
+  )
+
+async function turnPlugin(page: Page, enabled: boolean): Promise<void> {
+  await page.evaluate((args) => window.api.plugins.setEnabled(args), {
+    pluginKey: EVALUATIONS,
+    enabled
+  })
+  const status = expect.poll(async () => (await listedPlugin(page, EVALUATIONS))?.status, {
+    timeout: 15000
+  })
+  await (enabled ? status.not : status).toBe('disabled')
+}
+
+/** Presses the way to the loops, and returns their rows. */
+async function showLoops({ press, region }: Panel) {
+  for (const step of LOOPS) {
+    await press(step)
+  }
+  return region('Loops').locator('tbody tr')
+}
+
+const readNow = ({ frame }: Panel): Promise<void> =>
+  frame.locator('[data-focus="read-now"]').dispatchEvent('click')
+
+test('shows a real loop once, though the plugin was off for half of it and the app restarted', async ({
+  registerPostElectronShutdownCleanup
+}, testInfo) => {
+  test.setTimeout(600000)
+  const base = await mkdtemp(join(tmpdir(), 'evaluations-loops-'))
+  const folderPath = await realpath(await mkdtemp(join(tmpdir(), 'evaluations-loop-folder-')))
+  registerPostElectronShutdownCleanup(async () => {
+    await rm(base, { recursive: true, force: true })
+    await rm(folderPath, { recursive: true, force: true })
+  })
+  const session = createRestartSession(testInfo, { PATH: agent.searchPath })
+  let app: ElectronApplication | undefined
+  try {
+    const first = await session.launch()
+    app = first.app
+    await waitForSessionReady(first.page)
+    await first.page.evaluate(
+      (command) =>
+        window.__store
+          ?.getState()
+          .updateSettingsOrThrow({ uiLanguage: 'en', agentCmdOverrides: { claude: command } }),
+      agent.command
+    )
+    const project = await openFolderWorkspace(first.page, folderPath)
+    await installEvaluations(first.page, base)
+    await first.page.evaluate((args) => window.api.plugins.grantProjects?.(args), {
+      pluginKey: EVALUATIONS,
+      projectKeys: [project]
+    })
+    const loopId = await startLoop(first.page, project)
+    const loopIn = (page: Page) =>
+      page.evaluate(async (id) => {
+        const { state, iterationsCompleted } = await window.api.loops.get(id)
+        return { state, iterationsCompleted }
+      }, loopId)
+    await expect
+      .poll(() => loopIn(first.page), { timeout: 180000 })
+      .toEqual({ state: 'paused', iterationsCompleted: 1 })
+
+    const early = await openInstalledEvaluations(first.page, app)
+    await early.press('Outcomes')
+    await early.press('Start following outcomes')
+    await expect(early.region('Success rule')).toContainText('Outcomes are being followed.')
+    const open = await showLoops(early)
+    await readNow(early)
+    await expect(open).toHaveCount(1, { timeout: 30000 })
+    await expect(open).toContainText('Not finished')
+    await early.close()
+
+    await turnPlugin(first.page, false)
+    await session.close(app)
+    app = undefined
+    const second = await session.launch()
+    app = second.app
+    const { page } = second
+    await waitForSessionReady(page)
+    expect((await listedPlugin(page, EVALUATIONS))?.status).toBe('disabled')
+    await page.evaluate((id) => window.api.loops.resume(id), loopId)
+    await expect
+      .poll(() => loopIn(page), { timeout: 180000 })
+      .toEqual({ state: 'completed', iterationsCompleted: 2 })
+
+    await turnPlugin(page, true)
+    const panel = await openInstalledEvaluations(page, app)
+    const { frame, press, region, captureThemes } = panel
+    const rows = await showLoops(panel)
+    await readNow(panel)
+    await expect(rows).toContainText('Finished and checked', { timeout: 30000 })
+    await expect(rows).toHaveCount(1)
+    await expect(rows).toContainText('Outcome unknown: no linked issue')
+    // the page before it has a Loops section too, without the list
+    const list = region('Loops').filter({ has: page.locator('tbody') })
+    await captureThemes('loops', list, LOOPS)
+
+    const started = await rows.getByRole('button').innerText()
+    await press(started)
+    const loop = region('Loop')
+    await expect(loop).toContainText('Iterations2')
+    await frame.getByLabel('Issue ID').fill('NOTES-1')
+    await frame.getByLabel('Why? Kept in the history').fill('This loop finished the notes.')
+    await press('Link to the issue')
+    await expect(loop).toContainText('Outcome unknown: no delivery seen')
+    await captureThemes('loop', loop, [...LOOPS, started])
+
+    await press('NOTES-1')
+    await frame.getByLabel('What did you see?').fill('The notes are in use.')
+    await frame.getByLabel('Event', { exact: true }).selectOption('delivered')
+    await press('Record this')
+    const outcome = region('Outcome')
+    await expect(outcome).toContainText('Pending: the window is still open')
+    await panel.capture('loop-issue')
+    await expect(await showLoops(panel)).toContainText('Pending: the window is still open')
+    await panel.close()
+  } finally {
+    await session.dispose(app)
+  }
+})
+
+test.describe('with enough loops', () => {
+  test.use({
+    quirkyAppExtraEnv: {
+      QUIRKY_PLUGIN_PROJECT_SCOPES: JSON.stringify({ [EVALUATIONS]: [SHOP] })
+    }
+  })
+
+  test('puts two setups side by side, and says that this proves no reason', async ({
+    quirkyPage: page,
+    electronApp,
+    registerPostElectronShutdownCleanup
+  }) => {
+    test.setTimeout(300000)
+    const base = await mkdtemp(join(tmpdir(), 'evaluations-compared-loops-'))
+    registerPostElectronShutdownCleanup(() => rm(base, { recursive: true, force: true }))
+    const panel = await openEvaluationsPanel(page, electronApp, base)
+    try {
+      storeComparedLoops(await evaluationsDirectory(electronApp))
+      const rows = await showLoops(panel)
+      await expect(rows).toHaveCount(25)
+      const compared = panel.region('Comparison')
+      await expect(compared).toContainText(
+        'More loops held up with: Until done · As soon as the agent is idle · New session each iteration'
+      )
+      await expect(compared).toContainText('That doesn’t prove that it is the reason.')
+      await expect(compared.locator('tbody tr')).toHaveCount(2)
+      await panel.captureThemes('loops-compared', compared, LOOPS)
+    } finally {
+      await panel.close()
+    }
+  })
+})

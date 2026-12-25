@@ -5,14 +5,14 @@ Who owns what, what a plugin may import and how CI checks it. To write a plugin,
 
 ## Who owns what
 
-| Plugin               | Owns                                                                                                 | Private store    |
-| -------------------- | ---------------------------------------------------------------------------------------------------- | ---------------- |
-| `quirky.issues`      | Issues, projects and issue workflows, including approving and starting work                          | `records.db`     |
-| `quirky.pipelines`   | Pipeline definitions, runs, gates and run history                                                    | `pipelines.db`   |
-| `quirky.workstreams` | Workstreams, worker sessions, work scopes and owner decisions                                        | `workstreams.db` |
-| `quirky.ownership`   | Ownership maps, recorded consultations and the lookup                                                | `ownership.db`   |
-| `quirky.evaluations` | Observed runs, delivery outcomes, evaluation cases, reviewer comparisons, experiments and trade-offs | `evaluations.db` |
-| Chat view plugins    | Their own chat view                                                                                  | None             |
+| Plugin               | Owns                                                                                                                           | Private store    |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ---------------- |
+| `quirky.issues`      | Issues, projects and issue workflows, including approving and starting work                                                    | `records.db`     |
+| `quirky.pipelines`   | Pipeline definitions, runs, gates and run history                                                                              | `pipelines.db`   |
+| `quirky.workstreams` | Workstreams, worker sessions, work scopes and owner decisions                                                                  | `workstreams.db` |
+| `quirky.ownership`   | Ownership maps, recorded consultations and the lookup                                                                          | `ownership.db`   |
+| `quirky.evaluations` | Observed runs and loops, delivery outcomes, evaluation cases, reviewer comparisons, experiments, searches and proposed changes | `evaluations.db` |
+| Chat view plugins    | Their own chat view                                                                                                            | None             |
 
 `contributes.provides` in each `quirky-plugin.json` lists the published requests, their versions and
 who may send them. The stores are listed in

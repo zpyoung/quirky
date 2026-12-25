@@ -58,7 +58,11 @@ export const TRAJECTORY_CONTRACT = {
       params: z.strictObject({}),
       result: z.union([
         closed,
-        z.strictObject({ open: z.literal(true), fingerprintKey: z.string().min(32).max(256) })
+        z.strictObject({
+          open: z.literal(true),
+          fingerprintKey: z.string().min(32).max(256),
+          contextVersion: z.number().int().positive().optional()
+        })
       ])
     },
     capture: {

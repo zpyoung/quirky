@@ -266,7 +266,7 @@ it('goes from a plan file to a verdict with its reasons, and never shows what a 
   expect(shown).toContain(
     'It broke a condition it must meet. (Check “replacement-untouched” passes)'
   )
-  expect(shown).toContain('Too few independent cases')
+  expect(shown).toContain('Too few independent issues')
   expect(shown).toContain('Hidden tests passed100%')
   expect(region('Results')).toContain('Costs and times are what you entered.')
 

@@ -23,6 +23,17 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "pi-bolt-undo-cost-and-claims",
+      "sourceSha": "1701cbe851df45c40cf79cb232245459f40596bc",
+      "runId": 51828397653,
+      "specs": [
+        "tests/e2e/plugin-agent-turn-changes.spec.ts",
+        "tests/e2e/plugin-agent-chat.spec.ts",
+        "tests/e2e/native-chat-checklist.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "plugin-catalog-recovery",
       "sourceSha": "1e850b9c3b624abc8382f5116419dc0b8d2a3eed",
       "runId": 51497984996,
@@ -1625,6 +1636,17 @@
       "sourceSha": "487728e966fe219a927549be474cea038cb229d7",
       "runId": 51822110551,
       "specs": [
+        "tests/e2e/evaluations-experiments.spec.ts",
+        "tests/e2e/packaged-evaluations.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "evaluations-searches",
+      "sourceSha": "5d814de90ea51777f87c73839f3e37af53e96745",
+      "runId": 51831360917,
+      "specs": [
+        "tests/e2e/evaluations-searches.spec.ts",
         "tests/e2e/evaluations-experiments.spec.ts",
         "tests/e2e/packaged-evaluations.spec.ts"
       ],

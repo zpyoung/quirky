@@ -207,6 +207,10 @@ export function createPluginWorkerRuntime(
             changes: method('agentUsage.changes'),
             session: method('agentUsage.session')
           },
+          loopHistory: {
+            list: method('loopHistory.list'),
+            read: method('loopHistory.read')
+          },
           workspaces: {
             createWorktree: method('workspaces.createWorktree'),
             removeWorktree: method('workspaces.removeWorktree'),

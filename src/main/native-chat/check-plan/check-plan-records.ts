@@ -1,9 +1,16 @@
 // What a chat's check plan has to remember across restarts, on the chat journal database: where the
-// chat started, what was last approved or proposed, and every result with the inputs it is about.
+// chat started, what was last approved or proposed, every result with the inputs it is about, and
+// each claim of finished work with what became of its checks since.
 
 import { createHash } from 'node:crypto'
 import type Database from '../../sqlite/sync-database'
 import type { JournalHostDatabase } from '../agent-session-journal/journal-host-database'
+import type {
+  CompletionClaim,
+  CompletionUpdate,
+  VerificationChecklist,
+  VerificationStatus
+} from '../../../shared/verification-checklist'
 import type { ApprovedRequirements, CheckSuggestion } from './check-plan-inputs'
 import type { RecordedCheck } from './check-verdicts'
 import type { WorkspaceCheckInput } from './workspace-check-input'
@@ -26,15 +33,30 @@ CREATE TABLE IF NOT EXISTS journal_check_corrections (
   record TEXT NOT NULL,
   PRIMARY KEY (session_id, request_id, ordinal)
 );
+CREATE TABLE IF NOT EXISTS journal_check_claims (
+  session_id TEXT NOT NULL,
+  claim_id TEXT NOT NULL,
+  claim TEXT NOT NULL,
+  PRIMARY KEY (session_id, claim_id)
+);
+CREATE TABLE IF NOT EXISTS journal_check_claim_updates (
+  session_id TEXT NOT NULL,
+  claim_id TEXT NOT NULL,
+  ordinal INTEGER NOT NULL,
+  claim_update TEXT NOT NULL,
+  PRIMARY KEY (session_id, claim_id, ordinal)
+);
 `
 const RESULTS_PER_CHAT = 400
+/** A replaced row holds what its claim came to, so only the newest are read again. */
+const CLAIMS_PER_CHAT = 50
 
 type CheckPlanBaseline = {
   /** quirky.yaml as the chat started; null when there was none. */
   policyText: string | null
   workspace: WorkspaceCheckInput
 }
-export type StoredCheckPlan = {
+type StoredCheckPlan = {
   baseline: CheckPlanBaseline
   /** The last approved requirements a source gave, and when that revision first came. */
   requirements: ApprovedRequirements | null
@@ -66,6 +88,14 @@ export type StoredCorrection = {
   /** The checks it is for, and each one's failure with the input it failed on. */
   checks: string[]
   failures: string[]
+}
+
+/** What an agent claimed by finishing a turn, and how each check stood then. Never rewritten. */
+type StoredClaim = Pick<CompletionClaim, 'id' | 'reported'> & {
+  at: number
+  input: VerificationChecklist['input']
+  requirements: VerificationChecklist['requirements']
+  standings: { item: string; status: VerificationStatus; reason: string | null }[]
 }
 
 /** Where a request keeps why it got no correction, below the ordinals of its claims. */
@@ -128,6 +158,78 @@ export class CheckPlanRecords {
     db?.prepare(
       'DELETE FROM journal_check_results WHERE session_id=? AND rowid NOT IN (SELECT rowid FROM journal_check_results WHERE session_id=? ORDER BY rowid DESC LIMIT ?)'
     ).run(sessionId, sessionId, RESULTS_PER_CHAT)
+  }
+
+  /** The journal rows that were a run of a listed check. */
+  localRunItems(sessionId: string): Set<string> {
+    return new Set(
+      this.results(sessionId).flatMap(({ id }) =>
+        id.startsWith('ci:') ? [] : (id.split('#')[0] ?? [])
+      )
+    )
+  }
+
+  newestClaim(sessionId: string): StoredClaim | null {
+    const row = this.db()
+      ?.prepare(
+        'SELECT claim FROM journal_check_claims WHERE session_id=? ORDER BY rowid DESC LIMIT 1'
+      )
+      .get(sessionId)
+    return row ? JSON.parse(String(row.claim)) : null
+  }
+
+  claim(sessionId: string, claimId: string): StoredClaim | null {
+    const row = this.db()
+      ?.prepare('SELECT claim FROM journal_check_claims WHERE session_id=? AND claim_id=?')
+      .get(sessionId, claimId)
+    return row ? JSON.parse(String(row.claim)) : null
+  }
+
+  /** Keeps the first record of a claim, whatever is known later. Those in `shown` stay however
+   *  many came since, because their rows still say what becomes of them. */
+  saveClaim(sessionId: string, claim: StoredClaim, shown: readonly string[]): void {
+    const db = this.db()
+    const isNew = db
+      ?.prepare(
+        'INSERT INTO journal_check_claims (session_id, claim_id, claim) VALUES (?, ?, ?) ON CONFLICT DO NOTHING'
+      )
+      .run(sessionId, claim.id, JSON.stringify(claim)).changes
+    if (!isNew) {
+      return
+    }
+    db?.prepare(
+      `DELETE FROM journal_check_claims WHERE session_id=? AND rowid NOT IN
+       (SELECT rowid FROM journal_check_claims WHERE session_id=? ORDER BY rowid DESC LIMIT ?)
+       AND claim_id NOT IN (SELECT value FROM json_each(?))`
+    ).run(sessionId, sessionId, CLAIMS_PER_CHAT, JSON.stringify(shown))
+    db?.prepare(
+      `DELETE FROM journal_check_claim_updates WHERE session_id=? AND claim_id NOT IN
+       (SELECT claim_id FROM journal_check_claims WHERE session_id=?)`
+    ).run(sessionId, sessionId)
+  }
+
+  /** How the claim's checks changed since, oldest first. */
+  claimUpdates(sessionId: string, claimId: string): CompletionUpdate[] {
+    const rows =
+      this.db()
+        ?.prepare(
+          'SELECT claim_update FROM journal_check_claim_updates WHERE session_id=? AND claim_id=? ORDER BY ordinal'
+        )
+        .all(sessionId, claimId) ?? []
+    return rows.map((row) => JSON.parse(String(row.claim_update)))
+  }
+
+  addClaimUpdates(sessionId: string, claimId: string, updates: readonly CompletionUpdate[]): void {
+    if (updates.length === 0) {
+      return
+    }
+    const known = this.claimUpdates(sessionId, claimId).length
+    const insert = this.db()?.prepare(
+      'INSERT INTO journal_check_claim_updates (session_id, claim_id, ordinal, claim_update) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING'
+    )
+    updates.forEach((update, at) =>
+      insert?.run(sessionId, claimId, known + at + 1, JSON.stringify(update))
+    )
   }
 
   /** Every correction of the chat, oldest first. */
@@ -214,5 +316,7 @@ export class CheckPlanRecords {
     db?.prepare('DELETE FROM journal_check_plans WHERE session_id=?').run(sessionId)
     db?.prepare('DELETE FROM journal_check_results WHERE session_id=?').run(sessionId)
     db?.prepare('DELETE FROM journal_check_corrections WHERE session_id=?').run(sessionId)
+    db?.prepare('DELETE FROM journal_check_claims WHERE session_id=?').run(sessionId)
+    db?.prepare('DELETE FROM journal_check_claim_updates WHERE session_id=?').run(sessionId)
   }
 }

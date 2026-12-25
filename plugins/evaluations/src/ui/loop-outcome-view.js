@@ -1,0 +1,392 @@
+import { button } from './datasets-view.js'
+import { el, facts, table } from './element.js'
+import { areValid, field, textOf } from './outcome-fields.js'
+import { outcomeValues } from './outcome-report-view.js'
+import { pageButtons } from './reviewer-results-view.js'
+
+const STATES = ['confirmed', 'failed', 'pending', 'unknown']
+const named = ({ t, has }, key, fallback) => (has(key) ? t(key) : fallback)
+const heading = (text) => el('h1', { tabindex: -1, 'data-focus': 'heading' }, text)
+
+function outcomeText(context, { state, from, reason }) {
+  if (from === 'issue') {
+    return outcomeValues(context).outcome({ state, reason })
+  }
+  const why = context.reasonText({ code: reason })
+  return state === 'unknown'
+    ? context.t('loops.outcomeUnknown', { reason: why })
+    : `${context.t(`outcomes.state.${state}`)}: ${why}`
+}
+
+/** What the loop says about itself. It never counts as the outcome. */
+const endText = (context, state, ended) =>
+  state === null
+    ? context.t('unknown')
+    : named(context, `loops.end.${state === 'open' ? 'open' : ended}`, context.t('unknown'))
+
+const costText = ({ t, values }, cost) =>
+  cost ? values.cost({ currency: 'USD', ...cost }) : t('unknown')
+
+function policyText(context, policy) {
+  const { t } = context
+  const say = (kind, value) => named(context, `loops.${kind}.${value}`, value)
+  return [
+    say('preset', policy.preset),
+    say('pacing', policy.pacing),
+    policy.handoff === null
+      ? say('session', policy.sessionPolicy)
+      : t('loops.inherits', { what: say('handoff', policy.handoff) }),
+    policy.advice && say('advice', policy.advice),
+    policy.asksBeforeNext && t('loops.asksFirst'),
+    policy.checkpointRecovery && say('recovery', policy.checkpointRecovery),
+    policy.limits.length > 0 &&
+      t('loops.limits', { limits: policy.limits.map((limit) => say('limit', limit)).join(', ') })
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+function gapLine({ problem, completeAt, isPartial, unreadable, waiting }, { t, reasonText }) {
+  const gaps = [
+    problem && reasonText({ code: problem }),
+    completeAt === null
+      ? t('loops.gap.neverComplete')
+      : isPartial && !problem && t('loops.gap.partial'),
+    unreadable > 0 && t('loops.gap.unreadable', { count: unreadable }),
+    waiting > 0 && t('loops.gap.waiting', { count: waiting })
+  ].filter(Boolean)
+  return gaps.length > 0 ? el('p', {}, t('loops.missing', { gaps: gaps.join(', ') })) : null
+}
+
+const countFacts = ({ loops, outcomes }, { t }) =>
+  facts([
+    [t('loops'), String(loops)],
+    ...STATES.map((state) => [t(`outcomes.state.${state}`), String(outcomes[state])])
+  ])
+
+const percent = ({ language }, value) =>
+  new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 0 }).format(
+    value / 100
+  )
+
+/** The range takes every unknown outcome both ways. Too little evidence gets no range at all. */
+function rangeText(context, { loops }, policy) {
+  const { t } = context
+  if (policy.isEnough) {
+    return `${percent(context, policy.share.low)}–${percent(context, policy.share.high)}`
+  }
+  return policy.loops < loops
+    ? t('loops.tooFew', { count: policy.loops, needed: loops })
+    : t('loops.tooUnknown', {
+        count: policy.confirmed + policy.failed,
+        total: policy.loops + policy.uncounted
+      })
+}
+
+function comparedGroup(group, minimum, context) {
+  const { t, values } = context
+  const { conditions, policies, policyCount, state, ahead } = group
+  const name = [
+    named(context, `loops.goal.${conditions.objective}`, conditions.objective),
+    conditions.agent,
+    conditions.model,
+    conditions.judge && `${t('loops.judge')}: ${conditions.judge}`,
+    named(context, `task.${conditions.taskClass}`, conditions.taskClass),
+    `${t('risk')}: ${named(context, `level.${conditions.risk}`, conditions.risk)}`
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const typical = (text, { missing }) =>
+    missing > 0 ? t('loops.withUnknown', { value: text, count: missing }) : text
+  const verdict = {
+    ahead: () => t('loops.ahead', { policy: policyText(context, ahead) }),
+    'no-clear-difference': () => t('loops.noDifference'),
+    'too-few': () => (policyCount === 1 ? t('loops.oneWay') : null)
+  }[state]()
+  return el(
+    'section',
+    { 'aria-label': name },
+    el('h3', {}, name),
+    verdict ? el('p', {}, verdict) : null,
+    table(
+      name,
+      [
+        t('loops.policy'),
+        t('loops'),
+        t('outcomes.state.confirmed'),
+        t('outcomes.state.failed'),
+        t('outcomes.state.unknown'),
+        t('loops.range'),
+        t('loops.typicalCost'),
+        t('loops.typicalTime')
+      ],
+      policies.map((policy) => [
+        policyText(context, policy.policy),
+        String(policy.loops),
+        String(policy.confirmed),
+        String(policy.failed),
+        String(policy.unknown),
+        rangeText(context, minimum, policy),
+        typical(
+          policy.cost.median === null
+            ? t('unknown')
+            : values.total({ totals: [{ currency: 'USD', micros: policy.cost.median }] }),
+          policy.cost
+        ),
+        typical(values.duration(policy.activeMs.median), policy.activeMs)
+      ])
+    ),
+    moreLine(policyCount - policies.length, context)
+  )
+}
+
+const moreLine = (count, { t }) =>
+  count > 0 ? el('p', { class: 'muted' }, t('loops.more', { count })) : null
+
+function comparison({ groups, groupCount, minimum, leftOut }, context) {
+  const { t, reasonText } = context
+  return el(
+    'section',
+    { 'aria-label': t('loops.compare') },
+    el('h2', {}, t('loops.compare')),
+    el('p', { class: 'muted' }, t('loops.compareNote')),
+    groups.length === 0
+      ? el('p', {}, t('loops.tooFew', { count: 0, needed: minimum.loops }))
+      : groups.map((group) => comparedGroup(group, minimum, context)),
+    moreLine(groupCount - groups.length, context),
+    leftOut.length > 0
+      ? el(
+          'p',
+          { class: 'muted' },
+          t('loops.leftOut', {
+            reasons: leftOut
+              .map(({ code, count }) => `${reasonText({ code })} (${count})`)
+              .join(', ')
+          })
+        )
+      : null
+  )
+}
+
+/** All that a paired device sees. */
+export function loopCounts({ counts, history }, context) {
+  const { t, back } = context
+  return [
+    el('div', { class: 'actions' }, button('back', t('outcomes.back'), back)),
+    heading(t('loops')),
+    gapLine(history, context),
+    countFacts(counts, context),
+    el('p', { class: 'muted' }, t('loops.onDesktop'))
+  ]
+}
+
+export function loopList(data, context) {
+  const { t, values, back, open, turnPage, readNow } = context
+  const { history, loops, counts, offset, pageSize } = data
+  return [
+    el(
+      'div',
+      { class: 'actions' },
+      button('back', t('outcomes.back'), back),
+      data.isObserving ? button('read-now', t('refresh'), readNow) : null
+    ),
+    el(
+      'section',
+      { 'aria-label': t('loops') },
+      heading(t('loops')),
+      el('p', {}, t('loops.intro')),
+      data.isObserving ? null : el('p', {}, t('loops.paused')),
+      data.hasRule ? null : el('p', {}, t('loops.noRule')),
+      gapLine(history, context),
+      history.completeAt === null
+        ? null
+        : el(
+            'p',
+            { class: 'muted' },
+            t('loops.lastList', { time: values.time(history.completeAt) })
+          ),
+      history.gaps.length > 0
+        ? el(
+            'p',
+            { class: 'muted' },
+            t('loops.pastGaps', {
+              times: history.gaps
+                .map(({ from, to }) => `${values.time(from)} – ${values.time(to)}`)
+                .join(', ')
+            })
+          )
+        : null,
+      el('p', { class: 'muted' }, t('loops.notListed')),
+      el('p', { class: 'muted' }, t('loops.notMeasured')),
+      countFacts(counts, context),
+      counts.loops === 0
+        ? el('p', { class: 'muted' }, t('loops.none'))
+        : table(
+            t('loops'),
+            [
+              t('started'),
+              t('loops.agent'),
+              t('loops.said'),
+              t('outcome'),
+              t('source.issue'),
+              t('cost')
+            ],
+            loops.map((loop) => [
+              button(
+                `loop:${loop.loopId}`,
+                loop.startedAt === null ? loop.loopId : values.time(loop.startedAt),
+                () => open(loop.loopId),
+                'link'
+              ),
+              loop.agent ?? t('unknown'),
+              endText(context, loop.state, loop.ended),
+              outcomeText(context, loop.outcome),
+              loop.issueId ?? t('none'),
+              costText(context, loop.cost)
+            ])
+          ),
+      pageButtons(
+        'loops',
+        { offset, pageSize, shown: loops.length, count: counts.loops },
+        { t, turnPage }
+      )
+    ),
+    comparison(data.comparison, context)
+  ]
+}
+
+const countOf = (value, { t }) => (value === null ? t('unknown') : String(value))
+
+function detailFacts({ details, answers }, context) {
+  const { t, values } = context
+  const { total, roles, policy, interventions, omitted, attempts } = details
+  const { limitsLoosened, resultChosen } = interventions
+  const withoutDetails = omitted.attempts + omitted.iterations
+  return [
+    [
+      t('duration'),
+      values.duration(details.endedAt === null ? null : details.endedAt - details.startedAt)
+    ],
+    [
+      t('loops.goal'),
+      named(context, `loops.goal.${details.objective.class}`, details.objective.class)
+    ],
+    [t('loops.signals'), t('loops.signalCounts', details.objective.signals)],
+    [
+      t('loops.policy'),
+      policy.edited
+        ? `${policyText(context, policy)} · ${t('loops.edited')}`
+        : policyText(context, policy)
+    ],
+    [t('loops.agent'), `${roles.worker.agent} · ${roles.worker.model ?? t('loops.modelUnknown')}`],
+    roles.judge && [t('loops.judge'), roles.judge],
+    [t('loops.iterations'), String(details.iterations)],
+    ...Object.entries(attempts).map(([name, count]) => [
+      named(context, `loops.attempt.${name}`, name),
+      String(count)
+    ]),
+    withoutDetails > 0 && [t('loops.withoutDetails'), String(withoutDetails)],
+    [t('cost'), costText(context, total.cost)],
+    total.assumedMicros > 0 && [
+      t('loops.assumed'),
+      values.total({ totals: [{ currency: 'USD', micros: total.assumedMicros }] })
+    ],
+    [t('loops.active'), values.duration(total.activeMs)],
+    [t('loops.waiting'), values.duration(total.waitingMs)],
+    [t('loops.restores'), countOf(details.restores, context)],
+    resultChosen && [
+      t('loops.resultChosen'),
+      t('loops.checkpoint', { checkpoint: resultChosen.checkpoint })
+    ],
+    [
+      t('loops.questions'),
+      answers.median === null
+        ? String(details.questions)
+        : `${details.questions} · ${t('loops.answered', { time: values.duration(answers.median) })}`
+    ],
+    [t('loops.notes'), String(interventions.steerNotes)],
+    [
+      t('loops.limitsRaised'),
+      countOf(limitsLoosened && limitsLoosened.personClient + limitsLoosened.other, context)
+    ]
+  ]
+}
+
+function linkSection({ issueKey, links }, { t, values, link }) {
+  const save = (unlinks) => () => {
+    const ids = unlinks ? ['loop-note'] : ['loop-issue', 'loop-note']
+    if (areValid(...ids)) {
+      link(unlinks ? null : textOf('loop-issue'), textOf('loop-note'))
+    }
+  }
+  return el(
+    'section',
+    { 'aria-label': t('outcomes.linkRun') },
+    el('h2', {}, t('outcomes.linkRun')),
+    el('p', { class: 'muted' }, t('loops.linkNote')),
+    el(
+      'div',
+      { class: 'fields' },
+      field(
+        'loop-issue',
+        t('loops.issue'),
+        el('input', { required: true, pattern: '.*\\S.*', maxlength: 256, value: issueKey })
+      ),
+      field(
+        'loop-note',
+        t('outcomes.why'),
+        el('input', { required: true, pattern: '.*\\S.*', maxlength: 500 })
+      )
+    ),
+    el(
+      'div',
+      { class: 'actions' },
+      button('link', t('outcomes.linkRun'), save(false)),
+      issueKey ? button('unlink', t('loops.unlink'), save(true)) : null
+    ),
+    links.length > 0
+      ? table(
+          t('history'),
+          [t('time'), t('source.issue'), t('by'), t('note')],
+          links.map(({ at, issueKey: linked, by, note }) => [
+            values.time(at),
+            linked ?? t('none'),
+            by,
+            note
+          ])
+        )
+      : null
+  )
+}
+
+export function loopPage(data, context) {
+  const { t, values, back, openIssue } = context
+  const { issueKey, issueId, details } = data
+  const outcome = outcomeValues(context)
+  return [
+    el('div', { class: 'actions' }, button('back', t('loops.back'), back)),
+    el(
+      'section',
+      { 'aria-label': t('loops.one') },
+      heading(t('loops.one')),
+      data.isUnreadable ? el('p', {}, t(details ? 'loops.staleRecord' : 'loops.noRecord')) : null,
+      facts([
+        [t('outcome'), outcomeText(context, data.outcome)],
+        data.laterProblem && [t('outcomes.laterProblems'), t('outcomes.yes')],
+        [t('loops.said'), endText(context, data.state, data.ended)],
+        [
+          t('source.issue'),
+          data.hasIssuePage
+            ? button('issue', issueId, () => openIssue(issueKey), 'link')
+            : (issueId ?? t('none'))
+        ],
+        [t('taskClass'), outcome.label('task', data.taskClass)],
+        [t('risk'), outcome.label('level', data.risk)],
+        [t('started'), values.time(data.startedAt)],
+        ...(details ? detailFacts(data, context) : [])
+      ]),
+      details ? el('p', { class: 'muted' }, t('loops.waitingNote')) : null
+    ),
+    linkSection(data, context)
+  ]
+}
