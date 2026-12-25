@@ -92,6 +92,12 @@ to the queue, and a person can resend an unknown message after a hold
 
 **Test**: [agent-launch-replay.test.ts](../../src/main/runtime/rpc/methods/agent-launch-replay.test.ts).
 
+`sessions.receipt` reads what became of a launch without repeating it. An agent the host stopped
+because its plugin lost access stays on record in `plugin-session-stops.json`
+([receipts](../../src/main/plugins/plugin-session-receipt.ts)). **Test**: "remembers a stopped agent
+across a restart until the operation launches again" in
+[plugin-session-receipt.test.ts](../../src/main/plugins/plugin-session-receipt.test.ts).
+
 ### Issues
 
 |                     |                                                                                                                                                   |
@@ -195,6 +201,12 @@ Lease takeover: [lease-store.test.ts](../../src/main/fork-heimdall/lease-store.t
 | Terminal states     | `completed`, `stopped`. `paused` can be resumed                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 A queue item goes back to pending instead of done when its agent printed `LOOP_BLOCKED` or `LOOP_DECIDE`.
+
+A loop that a plugin filled in is recorded in `fork-loops/start-drafts.json` right before its agent starts, and
+that record is never removed, so one draft starts at most one agent
+([start drafts](../../src/main/fork-loops/loop-start-drafts.ts)). If the host can't tell whether the loop ran,
+the plugin is told `unknown`. **Test**: "never starts again after a launch that failed" in
+[loop-start-drafts.test.ts](../../src/main/fork-loops/loop-start-drafts.test.ts).
 
 After a host restart nothing runs until a person resumes, and resuming repeats the interrupted iteration.
 An adaptive loop measures first and may finish without repeating it. With protected paths it always repeats

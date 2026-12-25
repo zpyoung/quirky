@@ -10,6 +10,7 @@ import {
 } from './plugin-execution-snapshot-owner'
 import { repositoryInspector } from './plugin-repository-owner'
 import { PinnedSourceTrees } from './pinned-source-trees'
+import { loopStartsOwner } from './plugin-loop-starts-owner'
 import { sessionsOwner } from './plugin-sessions-owner'
 import { reviewNotesOwner } from './plugin-review-notes-owner'
 import { snapshotWorkspaceResolver } from './plugin-snapshot-workspace'
@@ -86,6 +87,7 @@ export function pluginOwnerOptions(
     }),
     workspaces: workspacesOwner(store, runtime, profileDirectory),
     sessions: sessionsOwner(store, runtime, profileDirectory),
+    loopStarts: loopStartsOwner(runtime),
     publishResourceViewCard: resourceViewChatCards(async () => {
       await runtime.ensureStructuredAgentSessionHost()
       return getStructuredAgentSessionHost()
