@@ -11,7 +11,7 @@ import {
 } from '../../packages/plugin-sdk/trajectory-fingerprint'
 import { TRAJECTORY_SCENARIOS } from '../../packages/plugin-sdk/trajectory-fixtures'
 import type { TrajectoryFact } from '../../shared/harness-bridge/trajectory-module-contract'
-import { traceCollectionGate, type TraceCollectionGrant } from './trace-collection-gate'
+import type { TraceCollectionGrant } from './trace-collection-gate'
 import type { JournaledToolCall } from './trace-open-calls'
 import type { JournaledTurn } from './trace-open-turns'
 import { TraceRecorder, TraceRecorderBusyError, type TraceOrigin } from './trace-recorder'
@@ -23,9 +23,9 @@ const turnOf = async () => TURN
 function granting(change: Partial<TraceCollectionGrant> = {}) {
   const memory = createMemoryTrajectory()
   const grant: TraceCollectionGrant = {
-    project: 'project-1',
+    scope: { project: 'project-1', host: 'local', session: 'chat-1' },
     fingerprintKey: KEY,
-    consumer: memory,
+    accept: memory.accept,
     ...change
   }
   const state: { grant: TraceCollectionGrant | null } = { grant }
@@ -151,13 +151,11 @@ function factOf(event: TrajectoryEvent, run: number): TrajectoryFact {
   }
 }
 
-describe('while the shipped gate is closed', () => {
+describe('while nothing may be collected', () => {
   it('reads no fact, asks for no turn and hands out no key', async () => {
-    const closed = recorder(() =>
-      traceCollectionGate({ host: '', workspace: '', session: '', agent: '' })
-    )
+    const closed = recorder(() => null)
     const turns = vi.fn(turnOf)
-    expect(closed.collection()).toBeNull()
+    await expect(closed.collection()).resolves.toBeNull()
     await expect(closed.capture(batch(started('call-1')), turns)).resolves.toBeNull()
     expect(turns).not.toHaveBeenCalled()
   })
@@ -309,17 +307,25 @@ describe('a delivery', () => {
     expect(await events()).toEqual([])
   })
 
+  it('is not counted as lost when collection ends before the events are accepted', async () => {
+    const { gate, state } = granting()
+    const recording = recorder(gate)
+    const { grant } = state
+    state.grant = grant && { ...grant, accept: async () => null }
+    await expect(recording.capture(batch(started('call-1')), turnOf)).resolves.toBeNull()
+    state.grant = grant
+    await expect(recording.capture(batch(started('call-1')), turnOf)).resolves.toEqual({ lost: 0 })
+  })
+
   it('turns others away while the consumer is still busy with it', async () => {
     const memory = createMemoryTrajectory()
     const asked = Promise.withResolvers<void>()
     const released = Promise.withResolvers<void>()
     const { gate } = granting({
-      consumer: {
-        accept: async (values) => {
-          asked.resolve()
-          await released.promise
-          return memory.accept(values)
-        }
+      accept: async (values) => {
+        asked.resolve()
+        await released.promise
+        return memory.accept(values)
       }
     })
     const recording = recorder(gate)

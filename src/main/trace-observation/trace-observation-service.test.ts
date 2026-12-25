@@ -101,6 +101,11 @@ const refusal = (run: Promise<unknown>): Promise<unknown> =>
     (error: unknown) => (error instanceof TraceObservationError ? error.refusal : error)
   )
 
+async function firstTypes(): Promise<string[]> {
+  const page = await service.readAsPerson(ALPHA, 'pi', { limit: 2 })
+  return page.status === 'page' ? page.events.map(({ type }) => type) : []
+}
+
 const databaseBytes = (): string =>
   readdirSync(directory())
     .map((file) => readFileSync(join(directory(), file), 'latin1'))
@@ -179,7 +184,8 @@ describe('what is kept', () => {
       call: path,
       span: result,
       coverage: { status: 'partial', missing: [exception] },
-      actor: { kind: 'agent', id: secret }
+      actor: { kind: 'agent', id: secret },
+      source: { id: secret, epoch: path, sequence: 1 }
     })
     const malformed = await service.ingest(session(), sent.collection, [
       { ...toolEvent('call-2', { project: 'p', host: 'h', session: 's' }, now), note: secret },
@@ -255,6 +261,35 @@ describe('what is kept', () => {
     expect(await service.ingest(session(), first.collection, first.batch)).toEqual([
       { status: 'rejected', reason: 'erased' }
     ])
+  })
+
+  it('keeps an attempt’s launch past the byte limit, but not past the age limit', async () => {
+    await enable({ limits: { maxAgeDays: 1, maxBytes: TRACE_LIMITS.maxBytes.minimum } })
+    const { collection, scope } = await service.openCollection(session(), TRAJECTORY_CAPABILITIES)
+    const launch = TRAJECTORY_SCENARIOS.flatMap(({ deliveries }) => deliveries).find(
+      (event) => event.type === 'launch'
+    )!
+    const call = toolEvent('first-call', scope, now)
+    const observedAt = new Date(now).toISOString()
+    await service.ingest(session(), collection, [
+      { ...launch, observedAt, scope: call.scope },
+      call
+    ])
+    const [held] = await firstTypes()
+    expect(held).toBe('launch')
+
+    for (let batch = 0; batch < 8; batch += 1) {
+      now += 1
+      await send(Array.from({ length: 256 }, (_, index) => `call-${batch}-${index}`))
+    }
+    const [scoped] = (await service.status()).scopes
+    expect(scoped!.stored!.bytes).toBeLessThanOrEqual(TRACE_LIMITS.maxBytes.minimum)
+    expect(scoped!.lost!.removed).toBeGreaterThan(256)
+    expect(await firstTypes()).toEqual(['launch', 'tool'])
+
+    now += DAY_MS
+    await send(['last-call'])
+    expect(await firstTypes()).toEqual(['tool', 'tool'])
   })
 })
 

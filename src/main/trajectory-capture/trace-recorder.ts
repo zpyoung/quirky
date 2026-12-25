@@ -69,7 +69,7 @@ type RecordedTrace = {
 }
 
 function isUnder(trace: RecordedTrace, grant: TraceCollectionGrant): boolean {
-  return trace.project === grant.project && trace.fingerprintKey === grant.fingerprintKey
+  return trace.project === grant.scope.project && trace.fingerprintKey === grant.fingerprintKey
 }
 
 /** An earlier delivery is still on its way to the consumer. */
@@ -91,8 +91,8 @@ export class TraceRecorder {
   }
 
   /** What the harness needs before it may observe anything; null while collection is not allowed. */
-  collection(): { fingerprintKey: string } | null {
-    const grant = this.session && this.grant()
+  async collection(): Promise<{ fingerprintKey: string } | null> {
+    const grant = this.session && (await this.grant())
     return grant ? { fingerprintKey: grant.fingerprintKey } : null
   }
 
@@ -102,9 +102,6 @@ export class TraceRecorder {
     batch: TraceBatch,
     turnOf: (run: number) => Promise<string | null | undefined>
   ): Promise<{ lost: number } | null> {
-    if (!this.collectsUnder(batch.key)) {
-      return null
-    }
     if (this.delivering) {
       throw new TraceRecorderBusyError()
     }
@@ -130,23 +127,27 @@ export class TraceRecorder {
     }
   }
 
-  private collectsUnder(key: string): boolean {
-    const collection = this.collection()
-    return collection !== null && trajectoryKeyDigest(collection.fingerprintKey) === key
+  /** Null under any key but the one asked for. */
+  private async grantUnder(key: string): Promise<TraceCollectionGrant | null> {
+    const grant = this.session && (await this.grant())
+    return grant && trajectoryKeyDigest(grant.fingerprintKey) === key ? grant : null
   }
 
   private async record(
     { epoch, key, lost, facts }: TraceBatch,
     turnOf: (run: number) => Promise<string | null | undefined>
   ): Promise<{ lost: number } | null> {
+    if (!(await this.grantUnder(key))) {
+      return null
+    }
     const turns = new Map<number, Known<string | null>>()
     for (const run of new Set(facts.flatMap(({ run }) => run ?? []))) {
       turns.set(run, (await turnOf(run)) ?? { unknown: 'turn_not_known' })
     }
-    // Read after the last wait above, so nothing is delivered on a grant already withdrawn.
+    // Read again after the waits above. Whoever accepts the events checks once more.
+    const grant = await this.grantUnder(key)
     const { session } = this
-    const grant = this.grant()
-    if (!session || !grant || !this.collectsUnder(key)) {
+    if (!session || !grant) {
       return null
     }
     const trace = this.traceUnder(grant)
@@ -176,9 +177,12 @@ export class TraceRecorder {
         }
       }
     }
-    const launch = this.launch(session, grant, trace)
-    const refused =
-      facts.length - events.length + (await this.deliver(grant, [...launch, ...events], details))
+    const launch = this.launch(session, grant, trace, facts)
+    const unkept = await this.deliver(grant, [...launch, ...events], details)
+    if (unkept === null) {
+      return null
+    }
+    const refused = facts.length - events.length + unkept
     if (trace.launch) {
       trace.launch.kept = true
     }
@@ -203,24 +207,23 @@ export class TraceRecorder {
     return { lost: lost + this.refused }
   }
 
-  private grant(): TraceCollectionGrant | null {
+  private async grant(): Promise<TraceCollectionGrant | null> {
     return this.input.gate(this.input.scope)
   }
 
   private attempt(
     { attempt }: TraceSession,
-    { project, fingerprintKey }: TraceCollectionGrant
+    { scope, fingerprintKey }: TraceCollectionGrant
   ): TraceAttempt {
-    const { host, session } = this.input.scope
-    return { project, fingerprintKey, host, session, attempt }
+    return { ...scope, fingerprintKey, attempt }
   }
 
   private traceUnder(grant: TraceCollectionGrant): RecordedTrace {
     if (!this.trace || !isUnder(this.trace, grant)) {
-      const { project, fingerprintKey } = grant
+      const { fingerprintKey } = grant
       this.traces += 1
       this.trace = {
-        project,
+        project: grant.scope.project,
         fingerprintKey,
         epoch: `${this.input.generation}.${this.traces}`,
         sequence: 0,
@@ -234,15 +237,17 @@ export class TraceRecorder {
 
   /** Writes the endings the host itself proved, unless their trace is no longer the current one. */
   private async settle(endings: (trace: RecordedTrace) => HostTraceFact[]): Promise<void> {
-    const { session, trace } = this
-    const grant = this.grant()
-    if (!session || !trace || !grant || !isUnder(trace, grant)) {
-      return
-    }
-    const facts = endings(trace)
-    const events = facts.flatMap((fact) => this.hostEvent(fact, session, grant, trace) ?? [])
+    let facts: HostTraceFact[] = []
     try {
-      this.refused += facts.length - events.length + (await this.deliver(grant, events, []))
+      const grant = await this.grant()
+      const { session, trace } = this
+      if (!session || !trace || !grant || !isUnder(trace, grant)) {
+        return
+      }
+      facts = endings(trace)
+      const events = facts.flatMap((fact) => this.hostEvent(fact, session, grant, trace) ?? [])
+      // After an end of collection there is no trace left to say what it misses.
+      this.refused += facts.length - events.length + ((await this.deliver(grant, events, [])) ?? 0)
     } catch (error) {
       this.refused += facts.length
       this.input.log('Quirky could not record how some calls in a trace ended', error)
@@ -252,13 +257,14 @@ export class TraceRecorder {
   private launch(
     session: TraceSession,
     grant: TraceCollectionGrant,
-    trace: RecordedTrace
+    trace: RecordedTrace,
+    facts: readonly TrajectoryFact[]
   ): TrajectoryEvent[] {
     if (trace.launch) {
       const { event, kept } = trace.launch
       return event && !kept ? [event] : []
     }
-    const { generation, producer, scope } = this.input
+    const { generation, producer } = this.input
     const { origin } = session
     const key = grant.fingerprintKey
     const from: TrajectoryOrigin = !('parentAttempt' in origin)
@@ -266,9 +272,9 @@ export class TraceRecorder {
       : {
           kind: origin.kind,
           parent: {
-            host: traceToken(key, scope.host),
-            session: traceToken(key, scope.session),
-            run: traceToken(key, scope.session),
+            host: traceToken(key, grant.scope.host),
+            session: traceToken(key, grant.scope.session),
+            run: traceToken(key, grant.scope.session),
             attempt: traceToken(key, origin.parentAttempt)
           },
           at: { unknown: 'not_reported' }
@@ -278,7 +284,8 @@ export class TraceRecorder {
         name: `launch:${generation}`,
         revision: 1,
         sequence: 1,
-        observedAt: new Date().toISOString(),
+        // As old as what it caused, which waited to be delivered.
+        observedAt: facts.map((fact) => fact.observedAt).sort()[0] ?? new Date().toISOString(),
         turn: null,
         branch: { unknown: 'not_reported' },
         actor: 'host',
@@ -316,17 +323,18 @@ export class TraceRecorder {
     })
   }
 
-  /** Hands the events over and returns how many the consumer did not keep. */
+  /** Hands the events over and returns how many were not kept, or null if collection has ended. */
   private async deliver(
     grant: TraceCollectionGrant,
     events: readonly TrajectoryEvent[],
     details: readonly TraceToolDetail[]
-  ): Promise<number> {
+  ): Promise<number | null> {
     let refused = 0
     for (let from = 0; from < events.length; from += TRAJECTORY_BATCH_LIMIT) {
-      const receipts = await grant.consumer.accept(
-        events.slice(from, from + TRAJECTORY_BATCH_LIMIT)
-      )
+      const receipts = await grant.accept(events.slice(from, from + TRAJECTORY_BATCH_LIMIT))
+      if (receipts === null) {
+        return null
+      }
       refused += receipts.filter(
         ({ status }) => status === 'dropped' || status === 'rejected'
       ).length

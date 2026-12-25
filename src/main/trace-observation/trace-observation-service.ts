@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -38,10 +39,10 @@ import {
 import { rawWorkspaceId } from '../plugins/plugin-session-workspaces'
 import type { TraceStoreAdapter } from './trace-store-adapter'
 import { TraceStoreDispatch } from './trace-store-dispatch'
+import { forgetEmptyCollections, receivedSince, removePastLimits } from './trace-history-limits'
 import { describeTraceScope, isObserving } from './trace-observation-status'
 
 const SWEEP_INTERVAL_MS = 5 * 60_000
-const DAY_MS = 24 * 60 * 60_000
 
 export class TraceObservationError extends Error {
   constructor(readonly refusal: TraceObservationRefusal) {
@@ -80,7 +81,7 @@ export type TracePage =
       cursor: string
       more: boolean
       /** What the collection had but this page can't show. */
-      coverage: Pick<TraceTally, 'refused' | 'removed'>
+      coverage: Pick<TraceTally, 'refused' | 'removed'> & { missing: number }
     }
   | { status: 'reset'; reason: 'unknown_cursor' }
 
@@ -134,7 +135,7 @@ export class TraceObservationService {
     if (this.sweepTimer) {
       clearInterval(this.sweepTimer)
     }
-    this.dispatch.abortCalls()
+    this.dispatch.stop()
     this.control?.close()
     this.events?.close()
     this.control = null
@@ -197,8 +198,7 @@ export class TraceObservationService {
     const { control, grant } = await this.requireGrant(project, agent)
     control.erase(grant, this.now())
     this.purgeHost()
-    this.dispatch.abortCalls()
-    this.dispatch.wake({ now: true })
+    this.dispatch.wakeForErase()
     if (waitMs > 0) {
       await Promise.race([
         this.dispatch.settled(),
@@ -235,6 +235,11 @@ export class TraceObservationService {
     }
   }
 
+  /** What a chat's own process may fingerprint with. Observe's own fingerprints can't be made with it. */
+  captureKey(collection: string): string {
+    return createHmac('sha256', this.requireKey(collection)).update('capture').digest('hex')
+  }
+
   async ingest(
     caller: TraceSessionCaller,
     collection: string,
@@ -259,6 +264,8 @@ export class TraceObservationService {
     const handles = scopeHandles(key, hostId, place)
     const sanitize = createTraceSanitizer(key, handles)
     const receive = (): TraceReceipt[] => {
+      // Before the first event, so what the limits remove while a store is left alone is counted.
+      grant.exportTo.forEach((store) => events.exports.begin(store, collection))
       const results = batch.map((value): TraceReceipt => {
         const read = readTrajectoryEvent(value)
         if (read.status !== 'read') {
@@ -272,6 +279,8 @@ export class TraceObservationService {
         ) {
           return { status: 'rejected', reason: 'scope_mismatch' }
         }
+        const event = sanitize(read.event)
+        events.sequences.see(collection, event)
         const tag = control.tombstoneTag(grant.project, id)
         const stale = control.isTombstoned(tag)
           ? 'erased'
@@ -279,7 +288,6 @@ export class TraceObservationService {
         if (stale) {
           return { status: 'rejected', reason: stale }
         }
-        const event = sanitize(read.event)
         // Redaction can make a raw name equal a handle, and one unreadable row would block every read.
         return readTrajectoryEvent(event).status === 'read'
           ? events.hold(collection, event, tag, this.now())
@@ -344,7 +352,7 @@ export class TraceObservationService {
     const rows = events.after(collection, from, {
       limit: query.limit + 1,
       run: query.run,
-      receivedSince: this.now() - grant.limits.maxAgeDays * DAY_MS
+      receivedSince: receivedSince(grant, this.now())
     })
     const shown = rows.slice(0, query.limit)
     const { refused, removed } = events.tally(collection)
@@ -355,13 +363,19 @@ export class TraceObservationService {
       events: shown.map(({ event }) => event),
       cursor: `${collection}.${shown.at(-1)?.position ?? from}`,
       more: rows.length > shown.length,
-      coverage: { refused, removed }
+      coverage: { refused, removed, missing: events.sequences.missing(collection) }
     }
   }
 
   private async admit(caller: TraceSessionCaller): Promise<Admission> {
     if (!caller.holdsProof) {
       throw new TraceObservationError('session_unproven')
+    }
+    // Asked first, so a chat that nobody observes never reads the catalog.
+    const control = await this.openControl()
+    const { provider } = caller.record
+    if (!control?.scopes().some((scope) => scope.agent === provider && isObserving(scope))) {
+      throw new TraceObservationError('not_enabled')
     }
     const place = placeTraceSession(caller.record, await this.deps.catalog())
     if (!place) {
@@ -407,7 +421,9 @@ export class TraceObservationService {
       if (await this.openControl()) {
         this.purgeHost()
         this.applyLimits()
-        this.forgetEmptyCollections()
+        if (this.control && this.events) {
+          forgetEmptyCollections(this.control, this.events)
+        }
         this.events?.discardDeletedBytes()
         this.control?.discardDeletedKeys()
         this.dispatch.wake()
@@ -442,42 +458,8 @@ export class TraceObservationService {
   private applyLimits(only?: TraceScopeRecord): void {
     const { control } = this
     const events = control && this.openEvents()
-    if (!control || !events) {
-      return
-    }
-    for (const scope of only ? [only] : control.scopes()) {
-      const collections = control.collections(scope.id).map(({ id }) => id)
-      const limits = {
-        receivedSince: this.now() - scope.limits.maxAgeDays * DAY_MS,
-        maxBytes: scope.limits.maxBytes
-      }
-      for (;;) {
-        const past = events.pastLimits(collections, limits)
-        if (past.positions.length === 0) {
-          break
-        }
-        control.bury(scope.id, past.tags)
-        events.remove(past.positions)
-      }
-    }
-  }
-
-  private forgetEmptyCollections(): void {
-    const { control, events } = this
-    for (const scope of (events && control?.scopes()) ?? []) {
-      const empty = control
-        ?.collections(scope.id)
-        .filter(
-          ({ id, closedAt }) =>
-            closedAt !== null &&
-            events?.tally(id).events === 0 &&
-            control.exposedTo(id).length === 0
-        )
-        .map(({ id }) => id)
-      if (empty?.length) {
-        events?.forget(empty)
-        control?.forget(empty)
-      }
+    if (control && events) {
+      removePastLimits(control, events, only ? [only] : control.scopes(), this.now())
     }
   }
 

@@ -1,7 +1,6 @@
-// The one way in for live activity traces. It stays closed until the consent, redaction, retention
-// and deletion policy exists, and deliberately has no setting, variable or argument that opens it.
+// Who lets a chat's activity be recorded. The host that owns the chat answers, for every delivery.
 
-import type { TrajectoryConsumer } from '../../packages/plugin-sdk/trajectory'
+import type { TrajectoryEvent, TrajectoryReceipt } from '../../packages/plugin-sdk/trajectory'
 import type { TrajectoryFact } from '../../shared/harness-bridge/trajectory-module-contract'
 
 export type TraceCollectionScope = {
@@ -15,15 +14,18 @@ export type TraceCollectionScope = {
 export type TraceToolDetail = NonNullable<TrajectoryFact['tool']> & { event: string }
 
 export type TraceCollectionGrant = {
-  /** An opaque token for the project, never its path. */
-  project: string
-  /** Secret, one per project, and replaced when the project's traces are deleted. */
+  /** What events call the project, host and chat. Opaque, never a path. */
+  scope: { project: string; host: string; session: string }
+  /** Secret, one per collection, and replaced when that one closes. */
   fingerprintKey: string
-  consumer: Pick<TrajectoryConsumer, 'accept'>
+  /** One receipt per event, or null when collection ended meanwhile and nothing was kept. */
+  accept(
+    events: readonly TrajectoryEvent[]
+  ): Promise<readonly { status: TrajectoryReceipt['status'] }[] | null>
   recordToolDetails?(details: readonly TraceToolDetail[]): void
 }
 
-/** Read again for every delivery, so withdrawing a grant stops a running chat. */
-export type TraceCollectionGate = (scope: TraceCollectionScope) => TraceCollectionGrant | null
-
-export const traceCollectionGate: TraceCollectionGate = () => null
+/** Null while nothing may be collected. */
+export type TraceCollectionGate = (
+  scope: TraceCollectionScope
+) => TraceCollectionGrant | null | Promise<TraceCollectionGrant | null>

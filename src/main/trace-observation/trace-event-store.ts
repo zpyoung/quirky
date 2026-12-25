@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { readTrajectoryEvent, type TrajectoryEvent } from '../../packages/plugin-sdk/trajectory'
+import type { TrajectoryEvent } from '../../packages/plugin-sdk/trajectory'
 import { settleDelivery } from '../../packages/plugin-sdk/trajectory-delivery'
 import type { TraceReceipt } from '../../shared/trace-observation'
 import { withReentrantImmediateTransaction } from '../fork-heimdall/transaction-scope'
@@ -10,9 +10,13 @@ import {
   openTraceDatabase,
   rebuildWithoutDeletedBytes
 } from './trace-database'
+import { eventOf, heldTraceEvent, integer } from './trace-event-row'
+import { EXPORT_LEDGER_SCHEMA, PLACES_OTHERS, TraceExportLedger } from './trace-export-ledger'
+import { SEQUENCE_LEDGER_SCHEMA, TraceSequenceLedger } from './trace-sequence-ledger'
+import type { HeldTraceEvent } from './trace-store-adapter'
 
 // Row, index and page overhead, so the byte limit follows the file and not just the JSON.
-const ROW_OVERHEAD_BYTES = 256
+const ROW_OVERHEAD_BYTES = 1024
 const PRUNE_STEP = 256
 
 const SCHEMA = `
@@ -55,26 +59,22 @@ export type TraceTally = {
   removed: number
 }
 
-export type TraceEventRow = { position: number; receivedAt: number; event: TrajectoryEvent }
-
 const EMPTY_TALLY: TraceTally = { events: 0, bytes: 0, refused: 0, removed: 0 }
-
-const integer = (row: SqliteRow, name: string): number => z.number().parse(row[name])
-
-function eventOf(row: SqliteRow): TrajectoryEvent {
-  const read = readTrajectoryEvent(JSON.parse(z.string().parse(row.body)))
-  if (read.status !== 'read') {
-    throw new Error('trace_event_unreadable')
-  }
-  return read.event
-}
 
 /** Sanitized events only. The export queue is a position in them, so it never copies a payload. */
 export class TraceEventStore {
-  private constructor(private readonly db: Database) {}
+  readonly exports: TraceExportLedger
+  readonly sequences: TraceSequenceLedger
+
+  private constructor(private readonly db: Database) {
+    this.exports = new TraceExportLedger(db)
+    this.sequences = new TraceSequenceLedger(db)
+  }
 
   static open(path: string): TraceEventStore {
-    return new TraceEventStore(openTraceDatabase(path, 1, SCHEMA))
+    return new TraceEventStore(
+      openTraceDatabase(path, 1, SCHEMA, `${EXPORT_LEDGER_SCHEMA}${SEQUENCE_LEDGER_SCHEMA}`)
+    )
   }
 
   transact<T>(run: () => T): T {
@@ -138,7 +138,7 @@ export class TraceEventStore {
       run = null,
       receivedSince
     }: { limit: number; run?: string | null; receivedSince: number }
-  ): TraceEventRow[] {
+  ): HeldTraceEvent[] {
     return this.db
       .prepare(
         `SELECT position, received_at, body FROM event
@@ -146,14 +146,13 @@ export class TraceEventStore {
          ORDER BY position LIMIT ?5`
       )
       .all(collection, position, receivedSince, run, limit)
-      .map((row) => ({
-        position: integer(row, 'position'),
-        receivedAt: integer(row, 'received_at'),
-        event: eventOf(row)
-      }))
+      .map(heldTraceEvent)
   }
 
-  /** The oldest events of these collections past either limit, one step at a time. */
+  /**
+   * The oldest events of these collections past either limit, one step at a time. The size limit spares
+   * the launch that the rest of an attempt hangs on, which is due once nothing else of it is held.
+   */
   pastLimits(
     collections: readonly string[],
     { receivedSince, maxBytes }: { receivedSince: number; maxBytes: number }
@@ -166,9 +165,10 @@ export class TraceEventStore {
       .prepare(
         `SELECT position, tag, bytes, received_at FROM event
          WHERE collection IN (${collections.map(() => '?').join(', ')})
+           AND (received_at < ? OR NOT ${PLACES_OTHERS})
          ORDER BY received_at, position LIMIT ${PRUNE_STEP}`
       )
-      .all(...collections)
+      .all(...collections, receivedSince)
     let excess = held - maxBytes
     const past = oldest.filter((row) => {
       const remove = excess > 0 || integer(row, 'received_at') < receivedSince
@@ -196,8 +196,10 @@ export class TraceEventStore {
           .prepare('SELECT collection, bytes FROM event WHERE position = ?')
           .get(position)
         if (row) {
+          const collection = z.string().parse(row.collection)
+          this.exports.noteRemoval(collection, position)
           this.db.prepare('DELETE FROM event WHERE position = ?').run(position)
-          this.add(z.string().parse(row.collection), {
+          this.add(collection, {
             events: -1,
             bytes: -integer(row, 'bytes'),
             removed: 1
@@ -224,29 +226,14 @@ export class TraceEventStore {
       for (const id of collections) {
         this.db.prepare('DELETE FROM event WHERE collection = ?').run(id)
         this.db.prepare('DELETE FROM tally WHERE collection = ?').run(id)
-        this.db.prepare('DELETE FROM export_position WHERE collection = ?').run(id)
+        this.exports.forget(id)
+        this.sequences.forget(id)
       }
     })
   }
 
   discardDeletedBytes(): void {
     discardDeletedBytes(this.db)
-  }
-
-  exportedThrough(store: string, collection: string): number {
-    const row = this.db
-      .prepare('SELECT position FROM export_position WHERE store = ? AND collection = ?')
-      .get(store, collection)
-    return row ? integer(row, 'position') : 0
-  }
-
-  noteExported(store: string, collection: string, position: number): void {
-    this.db
-      .prepare(
-        `INSERT INTO export_position (store, collection, position) VALUES (?, ?, ?)
-         ON CONFLICT (store, collection) DO UPDATE SET position = excluded.position`
-      )
-      .run(store, collection, position)
   }
 
   close(): void {

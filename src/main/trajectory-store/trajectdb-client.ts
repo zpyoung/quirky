@@ -11,27 +11,62 @@ const MAX_RESPONSE_BYTES = 16 * 1024 * 1024
 export class TrajectoryStoreError extends Error {
   constructor(
     readonly reason: TrajectoryStoreReason,
-    message: string
+    message: string,
+    /** What the server answered, when it did. */
+    readonly reply: Pick<TrajectdbReply, 'status' | 'retryAfterMs'> | null = null
   ) {
     super(message)
     this.name = 'TrajectoryStoreError'
   }
 }
 
-type TrajectdbReply = { status: number; body: string }
+const OVERLOADED = [429, 503]
+
+/** It answered, and only asks for time. */
+export const isOverloaded = (error: unknown): boolean =>
+  error instanceof TrajectoryStoreError && OVERLOADED.includes(error.reply?.status ?? 0)
+
+type TrajectdbReply = { status: number; body: string; retryAfterMs: number | null }
 
 export type TrajectdbClient = {
   /** Rejects with `not_running` when nothing listens on the port. */
   request(
     path: string,
-    options: { timeoutMs: number; body?: unknown; authenticated?: boolean }
+    options: {
+      timeoutMs: number
+      body?: unknown
+      authenticated?: boolean
+      /** Its own reason is thrown when it ends the request. */
+      signal?: AbortSignal
+    }
   ): Promise<TrajectdbReply>
-  ingest(payload: unknown, timeoutMs: number): Promise<number>
-  query(sql: string, timeoutMs: number): Promise<Record<string, unknown>[]>
+  ingest(payload: unknown, timeoutMs: number, signal?: AbortSignal): Promise<IngestedSpans>
+  query(sql: string, timeoutMs: number, signal?: AbortSignal): Promise<Record<string, unknown>[]>
 }
 
+/** `accepted` is null for a server that names only what it rejected. */
+type IngestedSpans = { accepted: number | null; rejected: number }
+
 const QueryResult = z.object({ rows: z.array(z.record(z.string(), z.unknown())) })
-const IngestResult = z.object({ acceptedSpans: z.number().int().nonnegative() })
+const count = z.number().int().nonnegative()
+// OTLP writes 64-bit integers as text. A coordinator of several instances spells its count its own way.
+const IngestResult = z
+  .object({
+    acceptedSpans: count.optional(),
+    accepted_spans: count.optional(),
+    partialSuccess: z.object({ rejectedSpans: z.coerce.number().pipe(count).optional() }).optional()
+  })
+  .transform(({ acceptedSpans, accepted_spans, partialSuccess }): IngestedSpans => ({
+    accepted: acceptedSpans ?? accepted_spans ?? null,
+    rejected: partialSuccess?.rejectedSpans ?? 0
+  }))
+
+/** Seconds or a date, as HTTP allows. */
+function retryAfterMs(response: Response): number | null {
+  const header = response.headers.get('retry-after')
+  const wait = Number(header) * 1000 || Date.parse(header ?? '') - Date.now()
+  return wait > 0 ? wait : null
+}
 
 function isRefused(error: unknown): boolean {
   const cause = error instanceof Error ? error.cause : null
@@ -46,7 +81,11 @@ function parsed<T>(schema: z.ZodType<T>, reply: TrajectdbReply): T {
   }
   // The reply is not quoted: it can repeat the query, and this message is logged.
   if (reply.status !== 200) {
-    throw new TrajectoryStoreError('request_failed', `TrajectDB answered ${reply.status}.`)
+    const { status, retryAfterMs: wait } = reply
+    throw new TrajectoryStoreError('request_failed', `TrajectDB answered ${status}.`, {
+      status,
+      retryAfterMs: wait
+    })
   }
   try {
     return schema.parse(JSON.parse(reply.body))
@@ -59,8 +98,9 @@ function parsed<T>(schema: z.ZodType<T>, reply: TrajectdbReply): T {
 export function createTrajectdbClient(port: number, apiKey: string): TrajectdbClient {
   const request: TrajectdbClient['request'] = async (
     path,
-    { timeoutMs, body, authenticated = true }
+    { timeoutMs, body, authenticated = true, signal }
   ) => {
+    const deadline = AbortSignal.timeout(timeoutMs)
     try {
       const response = await fetch(`http://127.0.0.1:${port}${path}`, {
         method: body === undefined ? 'GET' : 'POST',
@@ -70,13 +110,15 @@ export function createTrajectdbClient(port: number, apiKey: string): TrajectdbCl
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         redirect: 'error',
-        signal: AbortSignal.timeout(timeoutMs)
+        signal: signal ? AbortSignal.any([signal, deadline]) : deadline
       })
       return {
         status: response.status,
-        body: await readFetchResponseTextWithinLimit(response, MAX_RESPONSE_BYTES)
+        body: await readFetchResponseTextWithinLimit(response, MAX_RESPONSE_BYTES),
+        retryAfterMs: retryAfterMs(response)
       }
     } catch (error) {
+      signal?.throwIfAborted()
       if (error instanceof FetchResponseBodyTooLargeError) {
         throw new TrajectoryStoreError('request_failed', 'TrajectDB sent too large a response.')
       }
@@ -90,12 +132,11 @@ export function createTrajectdbClient(port: number, apiKey: string): TrajectdbCl
   }
   return {
     request,
-    async ingest(payload, timeoutMs) {
-      const reply = await request('/v1/traces', { timeoutMs, body: payload })
-      return parsed(IngestResult, reply).acceptedSpans
+    async ingest(payload, timeoutMs, signal) {
+      return parsed(IngestResult, await request('/v1/traces', { timeoutMs, body: payload, signal }))
     },
-    async query(sql, timeoutMs) {
-      const reply = await request('/api/v1/query', { timeoutMs, body: { query: sql } })
+    async query(sql, timeoutMs, signal) {
+      const reply = await request('/api/v1/query', { timeoutMs, body: { query: sql }, signal })
       return parsed(QueryResult, reply).rows
     }
   }

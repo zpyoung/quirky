@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import {
   isTrajectoryUnknown,
   readTrajectoryEvent,
@@ -6,6 +5,7 @@ import {
   type TrajectoryPurgeScope,
   type TrajectoryRead
 } from '../../packages/plugin-sdk/trajectory'
+import { integer, literal, resourceSpans, spanDigest, text } from './otlp-span-values'
 
 const SERVICE = 'quirky-trajectory'
 const EVENT = "attributes->'quirky.event'"
@@ -19,15 +19,12 @@ const KINDS: Partial<Record<TrajectoryEvent['type'], string>> = {
   tool: 'TOOL'
 }
 
-const digest = (parts: readonly string[], length: number): string =>
-  createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, length)
-
 /** One row per event. The same event always has the same IDs, so a repeated write replaces itself. */
 export function rowIds({ id, scope }: TrajectoryEvent): { traceId: string; spanId: string } {
   const { project, host, run, attempt } = scope
   return {
-    traceId: digest([project, host, run, attempt], 32),
-    spanId: digest([project, host, id], 16)
+    traceId: spanDigest([project, host, run, attempt], 32),
+    spanId: spanDigest([project, host, id], 16)
   }
 }
 
@@ -37,9 +34,6 @@ function statusCode(event: TrajectoryEvent): number {
   }
   return event.outcome === 'success' ? 1 : 2
 }
-
-const text = (key: string, value: string) => ({ key, value: { stringValue: value } })
-const integer = (key: string, value: number) => ({ key, value: { intValue: String(value) } })
 
 export type PositionedEvent = { event: TrajectoryEvent; position: number }
 
@@ -69,16 +63,7 @@ export function ingestPayload(rows: readonly PositionedEvent[]): unknown {
       ]
     }
   })
-  const resource = { attributes: [text('service.name', SERVICE)] }
-  return { resourceSpans: [{ resource, scopeSpans: [{ spans }] }] }
-}
-
-/** For values from outside. The contract's identifiers can't hold a quote, and this proves it. */
-function literal(value: string): string {
-  if (!/^[A-Za-z0-9:._-]{1,128}$/.test(value)) {
-    throw new RangeError('Not a trajectory identifier')
-  }
-  return `'${value}'`
+  return resourceSpans(SERVICE, spans)
 }
 
 function scopeFilter({ project, host, run }: TrajectoryPurgeScope): string {
@@ -142,9 +127,4 @@ export function readRow(row: Record<string, unknown>): TrajectoryRead {
   } catch {
     return { status: 'rejected', reason: 'malformed_event' }
   }
-}
-
-export function numberIn(row: Record<string, unknown> | undefined, name: string): number {
-  const value = row?.[name]
-  return typeof value === 'number' && Number.isSafeInteger(value) ? value : 0
 }
