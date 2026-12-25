@@ -472,6 +472,28 @@ recomputes it. Both findings that no rule could place were decided to be false a
 There, adding the second reviewer to the first finds 1 more defect and raises 1 more false alarm in
 the 3 of 4 rounds that both completed, for 10m 50s and $1.19.
 
+### With and without behaviour records
+
+A comparison can ask whether a reviewer finds more when it also gets records of what the change does
+to behaviour. The **behaviour-review sample** does so for the
+[behaviour-review cases](#behaviour-review-cases) in the development partition. It is scripted, so it
+measures nothing about real reviewers.
+
+- Both reviewers get the same change and the same prompt. Only the second one also gets the records.
+- Approval is refused when a case has no record, when a record was made from other code, or when it
+  contains a hidden answer. The page names the cases.
+- The plan shows the criteria before the first review starts. Meeting them changes no setting:
+  behaviour records stay optional.
+
+Reviewers also say what the change does. After the findings, **Decide about claims** asks whether each
+of these claims is correct and which expected changes it is about. A claim is never a catch or a false
+alarm. One that states as a fact what only happens under a condition is wrong. The page doesn't say who
+made the claim, and the rest of the report appears once every finding and claim is decided.
+
+The report then compares both reviewers over the same rounds: defects gained and lost, false alarms,
+time with preparation, tokens and cost, correct and wrong claims, and expected changes that nobody
+mentioned, also by category.
+
 ### On other devices
 
 A paired phone or another computer sees only how many comparisons are in each state, as with
@@ -523,7 +545,7 @@ Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines, which n
 - `src/contracts/delivery-outcome-fixture.ts` runs collection, storage and report over
   `DeliveryRecord`s. Its four records are made up. When Pipelines publishes a fixture of real release
   records, map them to `DeliveryRecord` and pass them to `seed`.
-- Append to `MIGRATIONS` in `src/store/evaluations-db.ts` for new tables. Never edit a shipped entry.
+- Append to `MIGRATIONS` in `src/store/evaluations-migrations.ts` for new tables. Never edit a shipped entry.
 - Each panel view is a function in `src/ui/` that returns elements for the data it is given.
 
 ### Experiments
