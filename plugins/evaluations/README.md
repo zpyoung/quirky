@@ -223,7 +223,7 @@ they change no pipeline, gate or run.
 The overview has a section that sets recorded runs beside independent reviews. It needs
 [Code Intelligence](../code-intelligence/README.md) in the same project, and rules that a person
 confirmed there for recorded runs. Without it, or with a version that can't count, the section says so
-and everything else works as before. Version 1.3.0 adds this request, so Quirky asks you to approve the
+and everything else works as before. Version 1.4.0 adds this request, so Quirky asks you to approve the
 plugin again.
 
 Nothing is asked until you press **Check now**, because the answer can take up to 20 seconds. The

@@ -70,7 +70,7 @@ const HANDLED = UNDO_WORKSPACE[UNDO_FILE]
 const CONFLICT = "  if (merged === null) {\n    return 'conflict'\n  }\n"
 const UNHANDLED = HANDLED.replace(CONFLICT, '')
 
-const LOG_FILE = 'src/main/undo/undo-log.ts'
+const LOG_FILE = UNDO_FILE.replace('undo-turn.ts', 'undo-log.ts')
 const LOG_KIT = "import { lock, send, store } from 'undo-log-kit'\n"
 const LOG_UNDO = `${LOG_KIT}export function logUndo(turn: string) {
   lock(turn)
