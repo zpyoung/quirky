@@ -278,4 +278,52 @@ describe('pipeline referee', () => {
     expect(run.starts).toHaveLength(1)
     expect(run.stage.passedBy).toBeNull()
   })
+
+  it('does not disturb a check that started while advice was on its way', async () => {
+    let startChecking = (): void => undefined
+    let finishCheck = (): void => undefined
+    const checking = new Promise<void>((resolve) => {
+      startChecking = resolve
+    })
+    const advised = new Promise<void>((resolve) => {
+      finishCheck = resolve
+    })
+    let second: ReturnType<OneOffPipelineRun['handOver']> | null = null
+    const provider: RefereeProvider = async () => {
+      if (!second) {
+        run.beforeCheck = () => {
+          startChecking()
+          return advised
+        }
+        second = run.handOver(0)
+        await checking
+      }
+      return { recommendation: null, costUsd: 0 }
+    }
+    const run = new OneOffPipelineRun(provider)
+    await run.start({ gate: { ...shellGate, attempts: 9 }, referee: { mode: 'act' } })
+    run.output = 'one failure'
+    await run.handOver(0)
+    finishCheck()
+    expect(await second).toMatchObject({ outcome: 'failed' })
+    expect(run.stage).toMatchObject({ attempts: 2, status: 'open' })
+    expect(records(run)).toHaveLength(2)
+  })
+
+  it('goes on by its own limits when the card about a stall cannot be filed', async () => {
+    const run = await failStage([...stuck, ...stuck.slice(2)], {
+      handoff: adaptive,
+      referee: { mode: 'act' }
+    })
+    run.scope.requestDecision = async () => {
+      throw new Error('unreachable')
+    }
+    expect((await run.handOver(run.starts.length - 1)).outcome).toBe('failed')
+    expect(run.pendingDecision).toBeUndefined()
+    expect(records(run).at(-1)).toMatchObject({
+      recommendation: { action: 'escalate' },
+      veto: { reason: 'resource_unavailable' },
+      effective: null
+    })
+  })
 })

@@ -42,12 +42,13 @@ export class OneOffPipelineRun {
   readonly sources: StageHandoffSources = {}
   readonly engine: PipelineEngine
   private readonly library = new DefinitionLibrary(this.db, { persistFiles: false })
-  private readonly scope = createFakeScopePort(this.workstreams)
+  readonly scope = createFakeScopePort(this.workstreams)
   private readonly oneOff: OneOffCoordinator
   nowMs = 1_700_000_000_000
   commit = 1
   uncommitted: string[] = []
   output = ''
+  beforeCheck: () => void | Promise<void> = () => undefined
   runId = ''
 
   constructor(refereeProvider?: RefereeProvider) {
@@ -81,17 +82,20 @@ export class OneOffPipelineRun {
       branch: 'fix/parser',
       activeSessions: 1
     }),
-    runSnapshot: async () => ({
-      status: 'completed',
-      exitCode: this.output ? 1 : 0,
-      timedOut: false,
-      stdout: this.output,
-      stderr: '',
-      headBefore: this.head,
-      headAfter: this.head,
-      sourceChanged: false,
-      durationMs: 1
-    })
+    runSnapshot: async () => {
+      await this.beforeCheck()
+      return {
+        status: 'completed',
+        exitCode: this.output ? 1 : 0,
+        timedOut: false,
+        stdout: this.output,
+        stderr: '',
+        headBefore: this.head,
+        headAfter: this.head,
+        sourceChanged: false,
+        durationMs: 1
+      }
+    }
   }
 
   async start(stage: Partial<Stage>, goal = HANDOFF_SCENARIO.goal): Promise<void> {

@@ -169,14 +169,18 @@ export function isRefereeRecommendation(value) {
 
 /** Check output without what differs between two runs of the same failure. Digest it as `failure`. */
 export function comparableFailure(output) {
-  return output
-    .replace(/\b\d{4}-\d\d-\d\d[T ]\d\d:\d\d(?::\d\d)?(?:\.\d+)?Z?/g, '<time>')
-    .replace(/\b\d\d:\d\d:\d\d(?:\.\d+)?\b/g, '<time>')
-    .replace(/\b\d+(?:\.\d+)?\s?(?:ms|s|sec|seconds|m|min|minutes)\b/g, '<duration>')
-    .replace(/\b0x[0-9a-f]+\b/gi, '<address>')
-    .replace(/:\d+(?::\d+)?\b/g, ':<line>')
-    .replace(/\s+/g, ' ')
-    .trim()
+  return (
+    output
+      .replace(/\b\d{4}-\d\d-\d\d[T ]\d\d:\d\d(?::\d\d)?(?:\.\d+)?Z?/g, '<time>')
+      .replace(/\b\d\d:\d\d:\d\d(?:\.\d+)?\b/g, '<time>')
+      .replace(/\b\d+(?:\.\d+)?\s?(?:ms|s|sec|seconds|m|min|minutes)\b/g, '<duration>')
+      .replace(/\b0x[0-9a-f]+\b/gi, '<address>')
+      // `"failed":4` is a result, so a lone number counts as a line or port only after a file or host
+      .replace(/:\d+:\d+\b/g, ':<line>')
+      .replace(/(\.\w+|\blocalhost):\d+\b/g, '$1:<line>')
+      .replace(/\s+/g, ' ')
+      .trim()
+  )
 }
 
 function basisOf({ subject, objective, attempts }) {

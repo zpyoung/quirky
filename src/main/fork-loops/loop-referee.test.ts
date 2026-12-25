@@ -158,6 +158,27 @@ describe('loop referee', () => {
     })
   })
 
+  it('starts the next queue item clean, whatever was advised about the one before', async () => {
+    const loop = createRefereedLoop(
+      stuck,
+      { mode: 'act' },
+      {
+        handoff: adaptiveHandoff,
+        promptSource: { kind: 'queue', repeatQueue: false },
+        provider: answering({ action: 'continue' })
+      }
+    )
+    for (const body of ['one', 'two']) {
+      loop.store.applyQueueOp('loop-1', { op: 'add', body })
+    }
+    await loop.run()
+    expect(loop.records()[0]).toMatchObject({ effective: { action: 'continue' } })
+    expect(loop.manifests().map(({ policy }) => policy.reason)).toEqual([
+      'first_attempt',
+      'next_item'
+    ])
+  })
+
   it('says a reset is unsupported when the loop leaves sessions to another policy', async () => {
     const loop = createRefereedLoop(stuck, { mode: 'act' })
     await loop.run()

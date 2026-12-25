@@ -187,10 +187,11 @@ export function refereeHandoffAdvice(
     ) {
       return null
     }
-    const since = store
-      .listIterations(loopId)
-      .filter((row) => row.n > advice.n || (row.n === advice.n && row.attempt > advice.attempt))
-    if (since.length > 1) {
+    const rows = store.listIterations(loopId)
+    const advised = rows.findIndex((row) => row.n === advice.n && row.attempt === advice.attempt)
+    const [next, ...later] = rows.slice(advised + 1)
+    // another queue item is other work, which the engine's own rule starts clean
+    if (advised === -1 || later.length > 0 || next?.queueClaim !== rows[advised]?.queueClaim) {
       return null
     }
     const { reason } = recommendation

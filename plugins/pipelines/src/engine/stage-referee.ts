@@ -91,9 +91,25 @@ export async function consultStageReferee(
     ...(current.referee ?? []).map((entry) => settleRefereeOutcome(entry, input)),
     record
   ].slice(-RECORDS_KEPT)
-  fresh.revision += 1
+  // Raising the revision would discard whatever started meanwhile, such as the next check.
+  fresh.revision += savedAt === consultedAt ? 1 : 0
   runs.commitRun(fresh, savedAt)
   return record
+}
+
+/** The owner was never asked, so the record must not say so, and the stage goes on by its limits. */
+export function withdrawEscalation(
+  runs: PipelineRunStore,
+  run: PipelineRunRecord,
+  stage: PipelineStage
+): void {
+  const fresh = runs.getRun(run.projectKey, run.runId)
+  const latest = fresh?.stages[stage.id]?.referee?.at(-1)
+  if (fresh && latest?.effective?.action === 'escalate') {
+    latest.effective = null
+    latest.veto = { reason: 'resource_unavailable', subject: null }
+    runs.commitRun(fresh, fresh.revision)
+  }
 }
 
 /**

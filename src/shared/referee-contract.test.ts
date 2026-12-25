@@ -54,6 +54,7 @@ describe('progress assessment', () => {
       comparableFailure(run('2026-01-02T03:09:41Z', 19, 95))
     )
     expect(comparableFailure('3 failed')).not.toBe(comparableFailure('2 failed'))
+    expect(comparableFailure('{"failed":3}')).not.toBe(comparableFailure('{"failed":2}'))
   })
 })
 

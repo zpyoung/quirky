@@ -269,9 +269,10 @@ off. It is off unless someone sets it. With `advise`, nothing here changes what 
 
 - **Write order.** Advice, veto and cost saved → acted on. After an exit in between, the engine goes on by its own
   rules, except that a loop still passes an advised reset to the next session. The outcome is added after the next
-  attempt.
+  attempt. A stall card that can't be filed is recorded as `resource_unavailable`, and the stage goes on.
 - **One reset per decision.** A reset goes only through the adaptive handoff, and only to the first session after
-  the advised attempt. If that session is lost, the engine's own rule picks the next one.
+  the advised attempt. If that session is lost, the engine's own rule picks the next one. Advice about one queue
+  item never decides what the next item's session inherits.
 - **Going back.** Only through the checkpoint restore and its fence, to the best verified checkpoint, and only in a
   loop whose policy may restore by itself.
 - **Stops and edits.** The run or loop is read again after the answer. A stop, pause or edit in between is a veto.

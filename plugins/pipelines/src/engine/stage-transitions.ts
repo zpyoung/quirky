@@ -11,7 +11,7 @@ import type { WorkstreamsScopePort } from './scope-port'
 import { decisionOptionsFor, evaluateSkipCondition, type SkipFacts } from './skip-evaluator'
 import { stageAttemptCap } from './stage-attempt-cap'
 import { stageApprovalBody, stageDecisionTitle } from './stage-approval-text'
-import { consultStageReferee, stalledStageBody } from './stage-referee'
+import { consultStageReferee, stalledStageBody, withdrawEscalation } from './stage-referee'
 
 const LIAISON_MIRRORED_KINDS: Record<string, true> = {
   'pipeline-applied': true,
@@ -400,16 +400,21 @@ export async function commitGateEvaluation(deps: {
     stage
   )
   if (advice?.effective?.action === 'escalate') {
-    await fileStageDecision(
-      runs,
-      scope,
-      run,
-      stage,
-      'progress-stalled',
-      stalledStageBody(stage, advice),
-      [],
-      nowIso
-    )
+    try {
+      await fileStageDecision(
+        runs,
+        scope,
+        run,
+        stage,
+        'progress-stalled',
+        stalledStageBody(stage, advice),
+        [],
+        nowIso
+      )
+    } catch (error) {
+      console.error('Could not ask about a stalled stage', run.runId, stage.id, error)
+      withdrawEscalation(runs, run, stage)
+    }
   }
   if (st.attempts >= cap) {
     await fileStageDecision(
