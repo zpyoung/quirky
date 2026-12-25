@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TRAJECTORY_CAPABILITIES } from '../../packages/plugin-sdk/trajectory'
 import { TRACE_LIMITS } from '../../shared/trace-observation'
 import { TraceObservationService, type TraceSessionCaller } from './trace-observation-service'
@@ -15,6 +15,15 @@ import {
 } from './trace-store-adapter'
 
 const HOUR_MS = 60 * 60_000
+const GRANT = {
+  project: ALPHA,
+  agent: 'pi',
+  workspaces: null,
+  branches: null,
+  holdouts: [],
+  exportTo: ['fake.store'],
+  limits: { maxAgeDays: 1, maxBytes: TRACE_LIMITS.maxBytes.minimum }
+}
 const CALLER: TraceSessionCaller = {
   record: {
     sessionId: 'session',
@@ -35,16 +44,19 @@ let service: TraceObservationService
 let deliveries: TraceDelivery[]
 let retentions: TraceRetention[]
 /** Decides each delivery in the store's place. */
-let answer: (delivery: TraceDelivery) => void | { refused: number }
+let answer: (
+  delivery: TraceDelivery,
+  signal: AbortSignal
+) => void | { refused: number } | Promise<void>
 let purges: number
 let reconnect: () => void
 
 const store: TraceStoreAdapter = {
-  id: 'fake.store',
+  id: GRANT.exportTo[0]!,
   holds: ['traces'],
-  async deliver(delivery) {
+  async deliver(delivery, signal) {
     deliveries.push(delivery)
-    return answer(delivery)
+    return answer(delivery, signal)
   },
   async purge() {
     purges += 1
@@ -99,15 +111,7 @@ beforeEach(async () => {
   purges = 0
   answer = () => {}
   await startService()
-  await service.enable({
-    project: ALPHA,
-    agent: 'pi',
-    workspaces: null,
-    branches: null,
-    holdouts: [],
-    exportTo: [store.id],
-    limits: { maxAgeDays: 1, maxBytes: TRACE_LIMITS.maxBytes.minimum }
-  })
+  await service.enable(GRANT)
 })
 
 afterEach(() => {
@@ -248,6 +252,24 @@ it('erases at once from a store that asked for time, and still sends it nothing'
   expect(copy).toMatchObject({ waiting: 1, lastFailure: 'busy' })
   await later(HOUR_MS)
   expect((await status()).copy).toMatchObject({ waiting: 0, delivered: 1 })
+})
+
+it('cuts off a delivery to a store that a new grant leaves out', async () => {
+  const cut = vi.fn()
+  answer = (_delivery, signal) =>
+    new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => {
+        cut()
+        reject(signal.reason)
+      })
+    })
+  const sending = send(['call-1'])
+  await vi.waitFor(() => expect(deliveries).toHaveLength(1))
+
+  await service.enable({ ...GRANT, exportTo: [] })
+  expect(cut).toHaveBeenCalledOnce()
+  await sending
+  expect(deliveries).toHaveLength(1)
 })
 
 it('counts what a store refused, and what left the history before it was sent', async () => {

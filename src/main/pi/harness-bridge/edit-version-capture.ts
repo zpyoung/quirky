@@ -4,6 +4,7 @@
 import { realpath } from 'node:fs/promises'
 import { z } from 'zod'
 import type { EditTool } from '../../../shared/harness-bridge/edit-versions-contract'
+import { namesRepositoryMetadata } from '../../../shared/plugins/source-snapshots'
 import { decodeRevertText } from '../../native-chat/turn-review/revert/revert-text-form'
 import {
   isSameContainedSource,
@@ -256,7 +257,8 @@ export class EditVersionCapture {
     const problem = 'real' in found ? null : found.problem
     let group = this.groups.get(key)
     if (!group) {
-      const withheld = sourcePathExclusion(path) === 'secret' ? 'withheld' : null
+      // A remote's address in `.git/config` can hold its token.
+      const isWithheld = namesRepositoryMetadata(path) || sourcePathExclusion(path) === 'secret'
       group = {
         root,
         real,
@@ -266,7 +268,7 @@ export class EditVersionCapture {
         watch: null,
         first: null,
         last: null,
-        problem: problem ?? withheld
+        problem: problem ?? (isWithheld ? 'withheld' : null)
       }
       this.groups.set(key, group)
       if (real !== null && group.problem === null) {
