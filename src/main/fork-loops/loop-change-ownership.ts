@@ -88,7 +88,7 @@ export async function classifyChanges(args: {
       return { owner: 'unknown', reason: 'part of its history since the checkpoint is missing' }
     }
     if (unfinished.some((changed) => changed.paths.has(path))) {
-      return { owner: 'unknown', reason: 'it changed around an iteration that never finished' }
+      return { owner: 'unknown', reason: 'it changed around an iteration whose end is not known' }
     }
     const touched = inside.filter(({ changed }) => changed.paths.has(path)).map(({ step }) => step)
     const steps = touched.filter(({ only }) => only === null || only.includes(path))

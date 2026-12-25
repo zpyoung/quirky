@@ -20,6 +20,8 @@ export const RECENT_CHECKPOINTS_KEPT = 20
 /** Rows kept per loop once their files are gone, so a comparison still shows what was tried. */
 export const CHECKPOINT_ROWS_KEPT = 200
 export const RESTORES_KEPT = 50
+/** Going back past the oldest step kept needs a person, because who changed what is forgotten. */
+export const WORKSPACE_STEPS_KEPT = 500
 
 const HeldTreeSchema = z
   .object({ id: z.string(), ref: z.string(), gitCommonDir: z.string() })
@@ -266,11 +268,13 @@ export class LoopCheckpointStore {
         }
       })
       const oldest = checkpoints.find(({ seq }) => keep.has(seq))
+      const newest = nextSeq(db, 'workspace_steps', loopId) - 1
       // the newest step stays, because the next one is numbered after it
-      db.prepare(
-        `DELETE FROM workspace_steps WHERE loop_id = ? AND seq <= ?
-           AND seq < (SELECT MAX(seq) FROM workspace_steps WHERE loop_id = ?)`
-      ).run(loopId, oldest?.afterStep ?? Number.MAX_SAFE_INTEGER, loopId)
+      db.prepare('DELETE FROM workspace_steps WHERE loop_id = ? AND seq <= ? AND seq < ?').run(
+        loopId,
+        Math.max(oldest?.afterStep ?? newest, newest - WORKSPACE_STEPS_KEPT),
+        newest
+      )
     })
   }
 
@@ -323,6 +327,16 @@ export class LoopCheckpointStore {
           only: parsed(row.only_json)
         })
       })
+  }
+
+  /** Whether step `seq` was let go, so what follows it is not the whole history. */
+  isStepGone(loopId: string, seq: number): boolean {
+    return (
+      this.database
+        .connection()
+        .prepare('SELECT 1 FROM workspace_steps WHERE loop_id = ? AND seq = ?')
+        .get(loopId, seq) === undefined
+    )
   }
 
   /** Files what a restore is about to do, or why it will not. */

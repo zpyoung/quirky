@@ -1,6 +1,7 @@
-import type { AdaptiveLoopConfig } from './adaptive-objective'
+import { compareReadings } from './adaptive-assessment'
+import type { AdaptiveLoopConfig, ImproveObjective } from './adaptive-objective'
 import { DEFAULT_CONFIRM_READINGS } from './adaptive-objective'
-import type { ObjectiveExplanation } from './adaptive-observation'
+import type { ObjectiveExplanation, ProgressVerdict } from './adaptive-observation'
 import type { CheckpointMetrics, CheckpointStanding, LoopAttempt } from './loop-checkpoint'
 import type { LoopCheckpointPolicy } from './loop-checkpoint-policy'
 
@@ -20,6 +21,17 @@ type JudgedState = {
   /** The last attempt never finished, so what it touched was not checked. */
   uncheckedAttempt: boolean
 }
+
+const STANDING_OF: Record<ProgressVerdict, CheckpointStanding> = {
+  progress: 'better',
+  'no-material-change': 'same',
+  regression: 'worse',
+  unknown: 'unknown'
+}
+
+const readingsNeeded = ({
+  confirmReadings = DEFAULT_CONFIRM_READINGS
+}: ImproveObjective['metric']) => confirmReadings
 
 function metricsOf(
   { objective }: AdaptiveLoopConfig,
@@ -71,7 +83,7 @@ function ineligibility(
   if (adaptive.objective.kind === 'maintain') {
     return explanation.unmet.length > 0 ? 'the last sample was not healthy' : null
   }
-  const needed = adaptive.objective.metric.confirmReadings ?? DEFAULT_CONFIRM_READINGS
+  const needed = readingsNeeded(adaptive.objective.metric)
   return metrics.readings < needed ? `${metrics.readings} of ${needed} readings taken` : null
 }
 
@@ -100,6 +112,23 @@ export function judgeCheckpoint(
           best !== null &&
           best.iteration === (state.iteration?.n ?? null) &&
           best.input === state.input
+        // the objective may still rank first a result that was withdrawn, or never qualified here
+        if (
+          !leads &&
+          metrics?.kind === 'reading' &&
+          incumbent?.kind === 'reading' &&
+          best !== null &&
+          best.value !== incumbent.value
+        ) {
+          const readings =
+            metrics.readings < readingsNeeded(adaptive.objective.metric) ? [] : [metrics.value]
+          const verdict = compareReadings(adaptive.objective, readings, incumbent.value)
+          const gains = eligible && verdict === 'progress'
+          return {
+            standing: verdict === 'progress' && !gains ? 'unknown' : STANDING_OF[verdict],
+            leads: gains
+          }
+        }
         const standing: CheckpointStanding = leads
           ? 'better'
           : progress === 'regression'

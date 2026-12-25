@@ -1,4 +1,7 @@
 import type { AgentStatusIpcPayload } from '../../shared/agent-status-ipc-payload'
+import { isPathInsideOrEqual } from '../../shared/cross-platform-path'
+import { resolveRealPathSync } from '../../shared/real-path-sync'
+import { parseWorkspaceKey } from '../../shared/workspace-scope'
 import {
   editorSavesKnownSince,
   editorSavesUnder
@@ -31,18 +34,41 @@ export type LoopWorkspaceWriters = {
 export function createLoopWorkspaceWriters(deps: {
   store: Pick<LoopStore, 'listLoops' | 'listIterations'>
   agentStatus: () => readonly AgentStatusRow[]
+  workspaceRoot(workspaceId: string): string | null
 }): LoopWorkspaceWriters {
+  const rootOf = (id: string): string | null => {
+    const root = deps.workspaceRoot(id)
+    return root === null ? null : (resolveRealPathSync(root) ?? root)
+  }
+  // git keeps worktrees apart even when one lies inside another; a folder workspace is any folder
+  const sharesFiles = (loop: StoredLoop, workspaceId: string | undefined): boolean => {
+    if (workspaceId === loop.worktreeId) {
+      return true
+    }
+    if (workspaceId === undefined) {
+      return false
+    }
+    if (loop.workspaceKind === 'git' && parseWorkspaceKey(workspaceId)?.type !== 'folder') {
+      return false
+    }
+    const [ours, theirs] = [rootOf(loop.worktreeId), rootOf(workspaceId)]
+    return (
+      ours !== null &&
+      theirs !== null &&
+      (isPathInsideOrEqual(ours, theirs) || isPathInsideOrEqual(theirs, ours))
+    )
+  }
   const isWorking = (row: AgentStatusRow): boolean =>
     row.state === 'working' || row.state === 'blocked'
   const agentsIn = (loop: StoredLoop): AgentStatusRow[] =>
     deps
       .agentStatus()
-      .filter((row) => row.worktreeId === loop.worktreeId && row.providerSessionOnly !== true)
+      .filter((row) => sharesFiles(loop, row.worktreeId) && row.providerSessionOnly !== true)
   const nameOf = (row: AgentStatusRow): string => `${row.agentType ?? 'an agent'} (${row.paneKey})`
   const otherLoops = (loop: StoredLoop, since: number): string[] =>
     deps.store
-      .listLoops({ worktreeId: loop.worktreeId })
-      .filter(({ id }) => id !== loop.id)
+      .listLoops()
+      .filter(({ id, worktreeId }) => id !== loop.id && sharesFiles(loop, worktreeId))
       .filter(({ id }) => {
         const last = deps.store.listIterations(id, { limit: 1 }).at(-1)
         return last !== undefined && (last.endedAt === null || last.endedAt >= since)

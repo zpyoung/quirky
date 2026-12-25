@@ -193,8 +193,12 @@ export class LoopCheckpointRecorder {
     }
     const restore = await restores.restore(this.loopId, {
       trigger: 'automatic',
+      stands: args.stands,
       reference: checkpoints.referenceTo(loop, best)
     })
+    if (restore.state !== 'applied' && !args.stands()) {
+      return { kind: 'overtaken' }
+    }
     return restore.state === 'applied'
       ? { kind: 'restored' }
       : {

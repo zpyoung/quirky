@@ -86,6 +86,8 @@ export function createCheckpointHarness(options: {
   measure?: (command: string) => string | void
   database?: LoopDatabase
   profile?: string
+  /** Folders of other workspaces, by id. */
+  roots?: Record<string, string>
   /** Runs as the windows are asked for unsaved text; returns the paths that hold some. */
   askEditors?: () => string[] | void
 }) {
@@ -147,7 +149,11 @@ export function createCheckpointHarness(options: {
     targets,
     artifactRoot: () => join(profile, 'artifacts'),
     exportRoot: () => join(profile, 'restored'),
-    writers: createLoopWorkspaceWriters({ store: base.store, agentStatus: () => agents.rows }),
+    writers: createLoopWorkspaceWriters({
+      store: base.store,
+      agentStatus: () => agents.rows,
+      workspaceRoot: (id) => (id === 'wt-1' ? workspace.root : (options.roots?.[id] ?? null))
+    }),
     unsavedText: {
       collect: async () => ({
         texts: [],

@@ -132,6 +132,8 @@ export function startLoops(
     resolveLoopTargets(runtime, store, worktreeId)
   const loopFiles = (folder: string) => (): string =>
     join(store.getProfileStorageDirectory(), 'fork-loops', folder)
+  const workspaceRoot = (workspaceId: string): string | null =>
+    editorWorkspaceRootIn(store, workspaceId)
   const service = new LoopService({
     store: loopStore,
     runtime,
@@ -149,11 +151,12 @@ export function startLoops(
         exportRoot: loopFiles('restored'),
         writers: createLoopWorkspaceWriters({
           store: loopStore,
-          agentStatus: () => agentHookServer.getStatusSnapshot()
+          agentStatus: () => agentHookServer.getStatusSnapshot(),
+          workspaceRoot
         }),
         unsavedText: createUnsavedTextGateway({
           runtime,
-          workspaceRoot: (workspaceId) => editorWorkspaceRootIn(store, workspaceId)
+          workspaceRoot
         })
       })
     },

@@ -23,8 +23,8 @@ export class LoopCheckpointControls {
 
   /** Finishes what an earlier process left behind. Whatever fails here is tried again on resume. */
   start(): void {
+    // retention is part of settling, so it never deletes a copy that a restore is relying on
     this.settling = this.settleAll()
-    void this.settling
       .then(() => this.deps.recording.checkpoints.releaseEnded())
       .catch((error: unknown) => console.warn('[loops] checkpoint retention failed:', error))
   }

@@ -11,7 +11,7 @@ import {
 import type { WorkspaceLockMap } from '../native-chat/checkpoints/rewind-checkpoint-workspace-fence'
 import { locateRevertFile } from '../native-chat/turn-review/revert/revert-path-guard'
 import { errorMessage } from './loop-agent-session'
-import type { StoredCheckpoint, StoredRestore } from './loop-checkpoint-store'
+import type { StoredCheckpoint, StoredRestore, WorkspaceStep } from './loop-checkpoint-store'
 import { exportTree, isTreeHeld, patchBetweenTrees } from './loop-checkpoint-tree'
 import { toRestoreRecord, type LoopCheckpoints, type LoopCheckpointsDeps } from './loop-checkpoints'
 import { LoopStoreError, type StoredLoop } from './loop-database'
@@ -43,10 +43,12 @@ export type LoopRestoresDeps = LoopCheckpointsDeps & {
 
 export type RestoreRequest = {
   reference: LoopCheckpointReference
-} & (
-  | { trigger: 'automatic' }
-  | { trigger: 'user'; token: string; paths: readonly string[]; includeNotOwned: boolean }
-)
+} &
+  /** `stands` says whether the loop still wants this once it holds the fence. */
+  (
+    | { trigger: 'automatic'; stands(): boolean }
+    | { trigger: 'user'; token: string; paths: readonly string[]; includeNotOwned: boolean }
+  )
 
 function unavailable(message: string): never {
   throw new LoopStoreError('loop_checkpoint_unavailable', message)
@@ -132,6 +134,9 @@ export class LoopRestores {
         const working = this.deps.writers.workingNow(loop)
         if (working.length > 0) {
           return refuse(`still at work in this workspace: ${working.join(', ')}`, diff)
+        }
+        if (request.trigger === 'automatic' && !request.stands()) {
+          return refuse('the loop was paused, stopped or edited meanwhile', diff)
         }
         const outcome = await applyRestore(this.deps, {
           loopId,
@@ -250,12 +255,23 @@ export class LoopRestores {
     return planRestore({
       loopId: loop.id,
       checkpoint,
-      steps: this.deps.store.listSteps(loop.id, checkpoint.afterStep),
+      steps: this.stepsSince(loop.id, checkpoint),
       workspace,
       protectedPaths: loop.config.protectedPaths ?? [],
       tools: this.deps.tools,
       artifacts: this.deps.artifacts
     })
+  }
+
+  private stepsSince(loopId: string, checkpoint: StoredCheckpoint): WorkspaceStep[] {
+    const { store } = this.deps
+    const steps = store.listSteps(loopId, checkpoint.afterStep)
+    if (steps.length === 0 || !store.isStepGone(loopId, checkpoint.afterStep + 1)) {
+      return steps
+    }
+    // the part that was let go counts as one iteration nobody saw the end of
+    const before = { tree: checkpoint.tree?.id ?? null, outputs: checkpoint.outputs }
+    return [{ before, after: null, others: [], saved: [], only: null }, ...steps]
   }
 
   private choose(
@@ -268,8 +284,9 @@ export class LoopRestores {
       changes: files.flatMap(({ disk }) => (disk ? [disk] : []))
     })
     if (request.trigger === 'automatic') {
-      if (checkpoint.tree && !plan.treeUsable) {
-        return { conflict: TREE_NOT_COMPARED }
+      // outputs without the source beside them would be a state nobody ever measured
+      if (loop.workspaceKind === 'git' && !plan.treeUsable) {
+        return { conflict: checkpoint.unsavedReason ?? TREE_NOT_COMPARED }
       }
       const contested = plan.files.filter(
         ({ state }) => state === 'needs-consent' || state === 'blocked'

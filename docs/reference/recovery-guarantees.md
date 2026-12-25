@@ -191,22 +191,29 @@ constraint. A commit by itself never makes a result the best. The policy is off 
   finished iteration with no other agent, loop or Quirky editor save seen in the workspace. Quirky can't
   tell a save from another editor, or a command in a plain terminal, from the agent's work during an
   iteration. The state before an automatic restore is itself a checkpoint, so such an edit can be brought back.
+  Another agent counts when its workspace is the same folder, or a folder workspace that overlaps it. A file
+  git may have ignored at the checkpoint is never taken for the loop's own, because no tree says whether it
+  was already there.
 - **Write order of a restore.** Take the fence → read everything again and compare it with the preview →
   copy each file about to change → save the restore as `applying` → write each file only if it still holds
   what was read → save `applied`, the new epoch and the step together. The index and `HEAD` are never written.
 - **When it stops.** A file that someone else shares, a protected path, unsaved editor text, or anyone at
-  work in the workspace means nothing is written, and the restore is filed as `conflict` with its diff. A
+  work in the workspace means nothing is written, and the restore is filed as `conflict` with its diff. An
+  automatic restore also stops if the loop was paused, stopped or edited while it waited for the fence. A
   failure part-way puts every file back.
 - **After an exit.** A restore still `applying` is undone, except in files edited since. Those are listed in
   `differs`, and their earlier content stays in `fork-loops/artifacts/`.
 - **After a restore.** Measurements from before it are refused, the state is measured again, and spent
   iterations, time and money still count. If the same files no longer measure as well, that checkpoint is
-  withdrawn. Commits and reported effects are listed, not undone.
+  withdrawn, and later results are compared with the best one that is left. Commits and reported effects are
+  listed, not undone.
 - **Retention.** A loop keeps the files of the baseline and best of its current objective and of its last 20
   checkpoints. Thirty days after a loop ends, its files go and the records stay. A loop left paused keeps its
-  files. `quirky loop restore --export` writes to `fork-loops/restored/`, which Quirky never cleans up.
+  files. The record of who changed what covers the last 500 iterations; going back further asks first.
+  `quirky loop restore --export` writes to `fork-loops/restored/`, which Quirky never cleans up.
 
-**Test**: [loop-checkpoints.test.ts](../../src/main/fork-loops/loop-checkpoints.test.ts).
+**Test**: [loop-checkpoints.test.ts](../../src/main/fork-loops/loop-checkpoints.test.ts) and
+[loop-restore-limits.test.ts](../../src/main/fork-loops/loop-restore-limits.test.ts).
 
 ## What providers can do
 

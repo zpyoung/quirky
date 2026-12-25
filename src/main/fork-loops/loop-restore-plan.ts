@@ -1,6 +1,7 @@
 import type { RestoreFile } from '../../shared/fork-loops/loop-checkpoint'
 import { protectedPathHits } from '../../shared/fork-loops/loop-progress'
 import type { TreeSnapshot } from '../../shared/fork-loops/loop-types'
+import { isIgnoredInWorktree } from '../native-chat/checkpoints/git-checkpoint-commit-attributes-io'
 import {
   readRevertFile,
   type DiskChange,
@@ -114,6 +115,24 @@ function changeFor(
 }
 
 /**
+ * Whether git may have ignored `path` when the checkpoint was taken. Its tree then lacks the file
+ * without proving that the file was not there, so nobody can say the loop made it.
+ */
+async function mayPredateCheckpoint(
+  root: string,
+  path: string,
+  changed: ReadonlySet<string>
+): Promise<boolean> {
+  const folders = path.split('/').slice(0, -1)
+  const rules = ['', ...folders.map((_, depth) => `${folders.slice(0, depth + 1).join('/')}/`)]
+  return (
+    rules.some((folder) => changed.has(`${folder}.gitignore`)) ||
+    // an ignored file is in a tree only once someone added it by force
+    (await isIgnoredInWorktree({ cwd: root }, path).catch(() => true))
+  )
+}
+
+/**
  * Works out, without writing anything, what going back to `checkpoint` would do to each file that
  * differs now, and whether the loop may decide that alone.
  */
@@ -184,7 +203,7 @@ export async function planRestore(args: {
 
   const files: PlannedFile[] = []
   for (const path of paths.sort()) {
-    const { owner, reason } = owners.get(path) ?? { owner: 'unknown', reason: null }
+    let { owner, reason } = owners.get(path) ?? { owner: 'unknown', reason: null }
     const location = await locateRevertFile(root, path)
     const disk = location ? await readRevertFile(location) : null
     const made =
@@ -195,6 +214,15 @@ export async function planRestore(args: {
     const change = 'change' in made ? made.change : null
     if ('change' in made && change === null && !moved) {
       continue
+    }
+    if (
+      owner === 'loop' &&
+      change?.kind === 'remove' &&
+      treePaths.has(path) &&
+      (await mayPredateCheckpoint(root, path, treePaths))
+    ) {
+      owner = 'unknown'
+      reason = 'git may have ignored it at the checkpoint, so it can be older than that'
     }
     const shown = { path, change: change?.kind ?? null }
     if (moved) {
