@@ -164,7 +164,8 @@ function nextItemAction(
   )
 }
 
-function outcomeOf(action: LoopAction): Pick<ObjectiveExplanation, 'outcome' | 'reason'> {
+/** How an explanation names what the loop does next. */
+export function outcomeOf(action: LoopAction): Pick<ObjectiveExplanation, 'outcome' | 'reason'> {
   switch (action.kind) {
     case 'observe':
       return { outcome: 'observing', reason: action.reason }

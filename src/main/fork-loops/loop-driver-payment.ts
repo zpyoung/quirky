@@ -154,8 +154,13 @@ export class LoopDriverPayment {
 
   /** Call once a change of agent is done and the loop has the new one's pane. */
   agentReplaced(): void {
-    this.spending?.agentReplaced()
+    this.spending?.sessionEnded()
     this.paneReplaced()
+  }
+
+  /** Call once a race is over: some of its workers' usage may only be complete now. */
+  raceEnded(): void {
+    this.spending?.sessionEnded()
   }
 
   /** How long a new agent may take to get ready; undefined when no required limit applies. */

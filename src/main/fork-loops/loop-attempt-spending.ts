@@ -147,8 +147,8 @@ export class LoopAttemptSpending {
     }
   }
 
-  /** Call once a change of agent is done: what the old one used may only be complete now. */
-  agentReplaced(): void {
+  /** Call once another session of the loop is over: what it used may only be complete now. */
+  sessionEnded(): void {
     this.isUsageDue = true
   }
 

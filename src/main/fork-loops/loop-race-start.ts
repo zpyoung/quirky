@@ -6,6 +6,7 @@ import {
   type RaceRefusal
 } from '../../shared/fork-loops/loop-race-eligibility'
 import type { LoopRevisions } from '../../shared/fork-loops/loop-owner-decision'
+import { RACE_REASONS } from '../../shared/fork-loops/loop-race-reasons'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../shared/tui-agent-display-names'
 import type { LoopBudgetLedger } from './loop-budget-ledger'
 import type { LoopCheckpointStore } from './loop-checkpoint-store'
@@ -179,9 +180,14 @@ export async function freezeRaceStart(
   }
   const tree = await treeWithoutLoopFiles(root, snapshot.treeId)
   return deps.store.atomically(() => {
-    const item = claimQueueItem(deps.loops, loop.id, source, true)
+    let item = claimQueueItem(deps.loops, loop.id, source, true)
     if (promptSource.kind === 'queue' && !item) {
-      throw new LoopStoreError('loop_invalid_transition', 'The queue has nothing left to race')
+      // the item was removed since the loop decided to work on it
+      const next = deps.loops.listQueue(loop.id).find(({ state }) => state === 'pending')
+      item = next ? claimQueueItem(deps.loops, loop.id, { queueItemId: next.id }, true) : null
+      if (!item) {
+        return deps.store.move(race, 'failed', { reason: RACE_REASONS['loop-finished'] })
+      }
     }
     const start: RaceStart = {
       checkpoint: saved.seq,

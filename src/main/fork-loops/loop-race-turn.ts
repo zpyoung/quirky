@@ -1,4 +1,5 @@
 import {
+  holdWait,
   resolveNextPrompt,
   type DecideNextInput,
   type LoopAction
@@ -13,6 +14,10 @@ import type { StoredRace } from './loop-race-records'
 import type { RaceControl } from './loop-race-runner'
 import type { RaceSource } from './loop-race-start'
 import type { LoopRaces } from './loop-races'
+
+type LoopRaceDecision = { loop: StoredLoop; input: DecideNextInput; action: LoopAction }
+
+export type LoopRaceHold = Extract<LoopAction, { kind: 'wait' }>
 
 type RacePause = { kind: 'pause'; reason: PauseReason; detail?: string }
 
@@ -60,6 +65,7 @@ export class LoopRaceTurns {
         | 'nextToRun'
         | 'pausedFor'
         | 'raceOnStall'
+        | 'mayRaceOnStall'
         | 'run'
         | 'putDown'
         | 'cancelIdle'
@@ -69,16 +75,31 @@ export class LoopRaceTurns {
     }
   ) {}
 
+  /** Whether races can have a say in what this loop does next. */
+  concerns({ id, config }: StoredLoop): boolean {
+    return config.race !== undefined || this.deps.races.openRace(id) !== null
+  }
+
+  /**
+   * The wait that keeps a due race from starting while someone uses the loop's terminal, as an
+   * iteration would wait: the files they change meanwhile would keep its result from being applied.
+   */
+  holdBefore({ loop, input, action }: LoopRaceDecision): LoopRaceHold | null {
+    const { races } = this.deps
+    const mayStart =
+      races.nextToRun(loop.id) !== null ||
+      (stallOf(action) !== null && races.mayRaceOnStall(loop.id) && this.isMeasuredStall(loop))
+    const wait = mayStart && leavesRoomForRace(action) ? holdWait(input.hold) : null
+    return wait?.kind === 'wait' ? wait : null
+  }
+
+  /** Puts down a race that the loop could not take up before it paused. */
+  loopPaused(loopId: string): void {
+    this.deps.races.putDown(loopId, RACE_REASONS['loop-paused'])
+  }
+
   /** Call it after every decision, before the agent plan is asked for a simpler step. */
-  async afterDecision({
-    loop,
-    input,
-    action
-  }: {
-    loop: StoredLoop
-    input: DecideNextInput
-    action: LoopAction
-  }): Promise<LoopRaceDirection> {
+  async afterDecision({ loop, input, action }: LoopRaceDecision): Promise<LoopRaceDirection> {
     const { races } = this.deps
     const open = races.openRace(loop.id)
     if (open && isRaceWaiting(open)) {
@@ -108,14 +129,15 @@ export class LoopRaceTurns {
         kind: 'race',
         race,
         source: prompt.promptSource,
-        otherwise: before ?? (action.kind === 'pause' ? action : null)
+        // with an agent plan the loop decides again, so the plan's steps follow a race that didn't help
+        otherwise: before ?? (action.kind === 'pause' && !loop.config.agents ? action : null)
       }
     }
     if (action.kind === 'complete') {
       races.cancelIdle(loop.id, RACE_REASONS['loop-finished'])
       await races.recover(loop.id)
     } else if (action.kind === 'pause') {
-      races.putDown(loop.id, RACE_REASONS['loop-paused'])
+      this.loopPaused(loop.id)
     }
     return PROCEED
   }

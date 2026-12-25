@@ -81,6 +81,8 @@ export function createLoopRaceOperations(
 
     answerRace: async ({ loopId, raceId, revision, answer }, caller) => {
       const loop = forPerson(loopId, caller)
+      // first, because a race of another loop has not ended just because this one can't answer it
+      viewOf(loopId, raceId)
       if (races.openRace(loopId)?.id !== raceId) {
         throw new LoopStoreError(
           'loop_invalid_transition',

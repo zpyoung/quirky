@@ -67,10 +67,7 @@ it('keeps an agent plan from a host that would drop it or refuse the hand-over',
   }
   const offered = [...RUNTIME_CAPABILITIES]
   expect(missing({ ...plan, exploration: 'other-agents' }, offered)).toBeNull()
-  // no host offers races before one runs them
-  expect(missingLoopSettingCapability({ race: raceOf(2) }, offered)).toBe(
-    LOOPS_RACES_RUNTIME_CAPABILITY
-  )
+  expect(missingLoopSettingCapability({ race: raceOf(2) }, offered)).toBeNull()
 })
 
 it('asks for each capability of settings that are used together', () => {

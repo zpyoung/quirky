@@ -127,7 +127,7 @@ export const stateOf = ({ workspace }: RaceWorld): Record<string, string> =>
   )
 
 /** Dies right after a commit, as a killed process does: nothing it owns works from then on. */
-class MortalDatabase extends LoopDatabase {
+export class MortalDatabase extends LoopDatabase {
   isDead = false
   private guarded: ReturnType<LoopDatabase['connection']> | null = null
 
@@ -249,6 +249,9 @@ export function connect(
     diesAfterCommit?: ConstructorParameters<typeof MortalDatabase>[1]
     askEditors?: () => string[] | void
     limits?: LoopConfig['caps']
+    /** Told whenever a race changed, as the service is. */
+    changed?: (loopId: string) => void
+    actsOnPlans?: Parameters<typeof createHarness>[0]['actsOnPlans']
   } = {}
 ) {
   const database = new MortalDatabase(world.profile, options.diesAfterCommit ?? (() => false))
@@ -257,6 +260,7 @@ export function connect(
     paid: true,
     config: { ...world.config, ...(options.limits ? { caps: options.limits } : {}) },
     loop: { worktreeId: HOME, state: 'paused' },
+    ...(options.actsOnPlans ? { actsOnPlans: options.actsOnPlans } : {}),
     ...(world.queue ? { queue: world.queue } : {})
   })
   base.state.clock = Date.now()
@@ -463,7 +467,7 @@ export function connect(
       return world.setupPolicy
     },
     ...(meterFor ? { meterFor } : {}),
-    changed: () => undefined,
+    changed: options.changed ?? (() => undefined),
     now,
     sleep: (_ms) => new Promise((resolve) => setImmediate(resolve))
   })
@@ -494,6 +498,8 @@ export function connect(
     restores,
     checkpointStore,
     working,
+    /** What a driver of this process measures and works with, all of it real. */
+    evidence: { tools, targets, now },
     worktreeRuntime: runtime,
     sessions,
     steering,

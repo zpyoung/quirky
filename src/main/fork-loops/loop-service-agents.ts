@@ -4,7 +4,6 @@ import { structuralValuesEqual } from '../../shared/structural-value-equality'
 import { relaunchAgentInNewTab } from './agent-session-relaunch'
 import type { LoopAgentServices } from './loop-agent-services'
 import { workingLoop } from './loop-agent-sessions'
-import type { LoopCaller } from './loop-caller'
 import { LoopStoreError, type StoredLoop } from './loop-database'
 import type { LoopDriver } from './loop-driver'
 import type { LoopDriverDeps, LoopDriverRuntime } from './loop-driver-types'
@@ -53,7 +52,10 @@ export class LoopServiceAgents {
   }
 
   /** Runs `resume` with what a person settles by resuming, so neither is stored without the other. */
-  resuming(loop: StoredLoop, caller: LoopCaller | undefined, resume: () => StoredLoop): StoredLoop {
+  resuming(
+    asked: Omit<Parameters<typeof settleByResuming>[0], 'runtime'>,
+    resume: () => StoredLoop
+  ): StoredLoop {
     const { store, runtime, driverDeps } = this.deps
     const { agentServices } = driverDeps
     if (!agentServices) {
@@ -61,7 +63,7 @@ export class LoopServiceAgents {
     }
     const { agents, reviews } = agentServices
     return agents.atomically(() => {
-      settleByResuming({ loop, caller, runtime }, { loops: store, agents, reviews })
+      settleByResuming({ ...asked, runtime }, { loops: store, agents, reviews })
       return resume()
     })
   }

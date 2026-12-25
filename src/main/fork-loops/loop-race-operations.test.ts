@@ -165,7 +165,7 @@ describe('answering a race', () => {
   it('knows no race of another loop', async () => {
     const h = await waiting()
     await expect(h.answer({ kind: 'cancel' }, PERSON, 'race-of-another-loop')).rejects.toThrow(
-      'ended already'
+      'no such race'
     )
     expect(h.host.races.openRace(LOOP)?.state).toBe('needs-choice')
   })

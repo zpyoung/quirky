@@ -100,6 +100,13 @@ export class LoopRaces {
     return race
   }
 
+  /** Whether the settings allow another race when the loop stalls. */
+  mayRaceOnStall(loopId: string): boolean {
+    const { race } = this.loop(loopId).config
+    const earlier = this.deps.store.list(loopId).filter(({ purpose }) => purpose === 'apply')
+    return race?.onStall === true && earlier.length < race.maxRaces
+  }
+
   /**
    * Starts a race for a loop whose own measurements show that it stalled. Null when its settings
    * allow no more, when it can't race now, or when the last race came to nothing from these files.
@@ -107,11 +114,10 @@ export class LoopRaces {
   async raceOnStall(loopId: string): Promise<StoredRace | null> {
     const { store, tools } = this.deps
     const { config, worktreeId } = this.loop(loopId)
-    const earlier = store.list(loopId).filter(({ purpose }) => purpose === 'apply')
-    if (!config.race?.onStall || earlier.length >= config.race.maxRaces) {
+    if (!this.mayRaceOnStall(loopId)) {
       return null
     }
-    const last = earlier.at(-1)
+    const last = store.list(loopId).findLast(({ purpose }) => purpose === 'apply')
     if (last?.start && last.state !== 'applied') {
       const { workspace } = await this.deps.targets(worktreeId)
       const now = await contentsNow(workspace, tools, config.checkpoints?.outputs ?? [])
@@ -189,13 +195,12 @@ export class LoopRaces {
   /** Finishes what an earlier process left behind. Call before the loop may run again. */
   async recover(loopId: string): Promise<void> {
     const { store } = this.deps
-    for (const race of store.list(loopId)) {
-      const { id } = race
-      const running = this.recovering.get(id)
-      if (running) {
-        await running
-        continue
+    for (const { id } of store.list(loopId)) {
+      // whoever began that may not have seen that the loop has ended since
+      while (this.recovering.has(id)) {
+        await this.recovering.get(id)
       }
+      const race = store.require(id)
       const isReady = this.ready.has(id) && isRaceOpen(race)
       const isTidy = store
         .workspaces(id)
@@ -300,6 +305,10 @@ export class LoopRaces {
     return true
   }
 
+  hasRaced(loopId: string): boolean {
+    return this.deps.store.list(loopId).length > 0
+  }
+
   openRace(loopId: string): StoredRace | null {
     return this.deps.store.openRace(loopId)
   }
@@ -397,10 +406,19 @@ export class LoopRaces {
         }
         throw error
       } finally {
+        this.endWithLoop(raceId)
         await this.tidy(race.loopId, raceId)
       }
       return this.deps.store.require(raceId)
     })
+  }
+
+  /** Someone may stop the loop while an answer is at work, and then nobody can answer again. */
+  private endWithLoop(raceId: string): void {
+    const race = this.deps.store.require(raceId)
+    if (isRaceWaiting(race) && isEnded(this.loop(race.loopId).state)) {
+      this.deps.store.move(race, 'cancelled', { reason: RACE_REASONS['loop-ended'] })
+    }
   }
 
   private awaitDriver(raceId: string, paused: RacePausedFor | undefined): void {

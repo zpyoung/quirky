@@ -82,6 +82,8 @@ export class LoopDriver {
       now: this.now,
       disposed: () => this.disposed,
       isHalting: () => this.isHalting(),
+      stopsNow: () => this.stopRequested === 'now',
+      renewAbort: () => this.renewAbort(),
       reopening: () => this.reopening,
       payment: this.payment,
       objective: this.objective,
@@ -91,7 +93,11 @@ export class LoopDriver {
       startHold: () => this.startHold(),
       endHold: () => this.endHold(),
       enterNeedsYou: (reason) => this.enterNeedsYou(reason),
-      leaveNeedsYou: (phase) => this.leaveNeedsYou(phase)
+      leaveNeedsYou: (phase) => this.leaveNeedsYou(phase),
+      forgetEvidence: () => {
+        this.latest = null
+        this.latestDone = null
+      }
     })
   }
 
@@ -199,6 +205,11 @@ export class LoopDriver {
     return true
   }
 
+  /** Decides again now instead of waiting on, because something the loop may act on has come in. */
+  wakeUp(): void {
+    this.poke()
+  }
+
   whenIdle(): Promise<void> {
     return this.finished
   }
@@ -235,7 +246,7 @@ export class LoopDriver {
       if (this.disposed) {
         return
       }
-      if (action.kind !== 'change-worker') {
+      if (action.kind !== 'change-worker' && action.kind !== 'race') {
         this.payment.decided(action)
       }
       this.promptHold.sync(action)
@@ -283,7 +294,14 @@ export class LoopDriver {
             return
           }
           break
-        // competing approaches add a `race` step here
+        case 'race': {
+          const ended = await this.between.race(action)
+          if (ended) {
+            this.pause(ended.reason, ended.detail)
+            return
+          }
+          break
+        }
         default:
           action satisfies never
       }
@@ -428,6 +446,7 @@ export class LoopDriver {
     this.accrue()
     this.runningSince = null
     this.payment.paused(reason)
+    this.between.putRaceDown()
     const row = this.commit(
       { state: 'paused', pauseReason: reason, pauseDetail: detail ?? null, nextIterationAt: null },
       null

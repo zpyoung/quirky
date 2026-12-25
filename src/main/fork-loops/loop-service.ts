@@ -13,7 +13,6 @@ import type { RuntimeTerminalFocus } from '../../shared/runtime-terminal-contrac
 import { requireLaunchedTabIdentity } from './agent-session-relaunch'
 import { LoopCheckpointControls } from './loop-checkpoint-controls'
 import { LoopStoreError, type LoopPatch, type StoredLoop } from './loop-database'
-import { resolvePane } from './loop-agent-session'
 import { LoopDriver, type LoopDriverDeps, type LoopDriverRuntime } from './loop-driver'
 import { editedLoopConfig, withAddedIterations } from './loop-config-edit'
 import { assertLoopJudgeable, assertLoopSupported } from './loop-config-support'
@@ -25,7 +24,10 @@ import { recordPauseRequest, resumePatch, reviewedAttempt } from './loop-pause-r
 import type { LoopOwnerDecisions } from './loop-owner-decisions'
 import { recoverGoneWork } from './loop-paid-iteration'
 import { finishedIterationsOf } from './loop-finished-iterations'
+import type { LoopRaces } from './loop-races'
 import { LoopServiceAgents } from './loop-service-agents'
+import { LoopServiceRaces } from './loop-service-races'
+import { LoopServiceTabs } from './loop-service-tabs'
 import { loopSnapshotOf } from './loop-snapshot'
 import type { LoopStore } from './loop-store'
 
@@ -42,6 +44,7 @@ export type LoopServiceDeps = {
   driverDeps: Omit<LoopDriverDeps, 'store' | 'runtime' | 'changed' | 'notify'>
   notify: LoopDriverDeps['notify']
   ownerDecisions?: LoopOwnerDecisions
+  races?: LoopRaces
   /** Adaptive details of a loop's iterations by `n.attempt`. */
   iterationDetails?(loop: StoredLoop): ReadonlyMap<string, AdaptiveIterationDetail>
   closeDatabase?(): void
@@ -88,9 +91,15 @@ export class LoopService {
 
   private readonly checkpointControls: LoopCheckpointControls | null
   private readonly agents: LoopServiceAgents
+  private readonly races: LoopServiceRaces
+  private readonly tabs: LoopServiceTabs
 
   constructor(private readonly deps: LoopServiceDeps) {
     this.agents = new LoopServiceAgents(deps)
+    this.races = new LoopServiceRaces(deps.races)
+    this.tabs = new LoopServiceTabs(deps, (loop) =>
+      this.driverFor(loop.id).reopenPane(() => this.agents.reopenTab(loop))
+    )
     const { store, driverDeps } = deps
     this.checkpointControls = driverDeps.checkpoints
       ? new LoopCheckpointControls({
@@ -99,7 +108,8 @@ export class LoopService {
           runtime: deps.runtime,
           decisions: deps.ownerDecisions,
           isDriving: (loopId) => this.drivers.get(loopId)?.isRunning() ?? false,
-          publish: (loopId) => void this.publish(loopId)
+          publish: (loopId) => void this.publish(loopId),
+          raceWorkers: (loopId) => this.races.panesOf(loopId)
         })
       : null
   }
@@ -122,7 +132,8 @@ export class LoopService {
     this.deps.ownerDecisions?.recover()
     this.pruneEndedIterations()
     const endedAt = this.now()
-    for (const loop of store.listLoops()) {
+    const loops = store.listLoops()
+    for (const loop of loops) {
       const isActive = loop.state === 'running' || loop.state === 'needs-you'
       recoverGoneWork({ ...driverDeps, store }, loop, { endedAt, closesIterations: isActive })
       if (!isActive) {
@@ -136,6 +147,10 @@ export class LoopService {
       this.publish(loop.id)
     }
     this.checkpointControls?.start()
+    this.races.start(
+      loops.map(({ id }) => id),
+      this.checkpointControls?.settled() ?? Promise.resolve()
+    )
   }
 
   onChange(listener: LoopListener): () => void {
@@ -166,7 +181,8 @@ export class LoopService {
     const { driverDeps, runtime, store } = this.deps
     return finishedIterationsOf(loop, {
       rows: store.listIterations(loopId, { ...opts, finishedOnly: true }),
-      isOwnAgent: caller !== undefined && isLoopsOwnAgent(caller, loop, runtime),
+      isOwnAgent:
+        caller !== undefined && isLoopsOwnAgent(caller, loop, runtime, this.races.panesOf(loopId)),
       goals: loop.objective ? this.deps.iterationDetails?.(loop) : undefined,
       handoffs: driverDeps.handoffs.records.list(loopId),
       advice: driverDeps.referee?.records.list(loopId) ?? []
@@ -263,13 +279,18 @@ export class LoopService {
     if (this.getOrThrow(loopId).state === 'paused' && this.checkpointControls?.mustSettle(loopId)) {
       await this.checkpointControls.readyToRun(loopId)
     }
+    if (this.getOrThrow(loopId).state === 'paused' && this.races.mustSettle(loopId)) {
+      await this.races.settled(loopId)
+    }
     const loop = this.getOrThrow(loopId)
     if (loop.state !== 'paused') {
       fail('loop_invalid_transition', `Loop ${loopId} is ${loop.state}, not paused`)
     }
     assertExpectedRevision(loop.revisions.action, opts.expectedRevision)
     this.deps.ownerDecisions?.assertMayResume(loopId)
-    assertMayResumeLoop({ loop, caller, runtime: this.deps.runtime })
+    this.races.assertMayResume(loopId)
+    const raceWorkers = this.races.panesOf(loopId)
+    assertMayResumeLoop({ loop, caller, raceWorkers, runtime: this.deps.runtime })
     const reviewed = reviewedAttempt(this.deps.store, loop)
     const patch = resumePatch(reviewed)
     if (loop.pauseReason === 'checkpoint-recovery') {
@@ -285,7 +306,9 @@ export class LoopService {
       endedAt: this.now(),
       closesIterations: loop.config.adaptive !== undefined
     })
-    this.agents.resuming(loop, caller, () => this.applyToLoop(loopId, patch, caller))
+    this.agents.resuming({ loop, caller, raceWorkers }, () =>
+      this.applyToLoop(loopId, patch, caller)
+    )
     this.driverFor(loopId).resume(reviewed)
     return this.publish(loopId)
   }
@@ -305,13 +328,7 @@ export class LoopService {
       }
     }
     if (loop.state === 'paused') {
-      this.deps.store.updateLoop(loopId, {
-        state: 'stopped',
-        pauseReason: null,
-        pauseDetail: null,
-        nextIterationAt: null
-      })
-      this.deps.driverDeps.ledger?.close(loopId)
+      this.races.stopPaused(loopId, this.deps)
     } else {
       this.driverFor(loopId).requestStop(mode)
       recordPauseRequest(this.deps.store, loop)
@@ -344,6 +361,7 @@ export class LoopService {
       loop = checked
       this.assertMayEdit(loop, config, caller, { isEdit: true })
     }
+    this.races.assertMayEdit(loop, config)
     const before = loop.revisions.config
     this.applyToLoop(loopId, { config, name: patch.name || loop.name }, caller, ({ revisions }) => {
       if (revisions.config !== before) {
@@ -356,24 +374,16 @@ export class LoopService {
   async queue(loopId: string, op: QueueOp, caller?: LoopCaller): Promise<LoopSnapshot> {
     const loop = this.getOrThrow(loopId)
     if (loop.config.adaptive) {
-      assertNotOwnAgent({ loop, caller, runtime: this.deps.runtime })
+      const raceWorkers = this.races.panesOf(loopId)
+      assertNotOwnAgent({ loop, caller, raceWorkers, runtime: this.deps.runtime })
     }
     this.deps.store.applyQueueOp(loopId, op)
     return this.publish(loopId)
   }
 
-  /** Attaches the loop to the tab hosting its agent PTY, which is where the rail renders. */
   async bindTab(loopId: string, tab: { tabId: string; paneKey: string }): Promise<LoopSnapshot> {
-    const loop = this.getOrThrow(loopId)
-    const { runtime } = this.deps
-    if (typeof runtime.getTerminalHandleForPaneKey !== 'function') {
-      fail('loop_runtime_unavailable', 'The runtime cannot resolve terminal panes')
-    }
-    const ptyId = resolvePane(runtime, tab.paneKey)?.ptyId
-    if (!ptyId || ptyId !== loop.ptyId || !tab.paneKey.startsWith(`${tab.tabId}:`)) {
-      fail('loop_invalid_transition', `Pane ${tab.paneKey} does not host loop ${loopId}'s agent`)
-    }
-    this.deps.store.updateLoop(loopId, { tabId: tab.tabId, paneKey: tab.paneKey, detached: false })
+    this.getOrThrow(loopId)
+    this.tabs.bind(loopId, tab)
     return this.publish(loopId)
   }
 
@@ -384,25 +394,18 @@ export class LoopService {
     return this.publish(loopId)
   }
 
-  /**
-   * Reveals the loop's background terminal in a tab and rebinds the rail to it. When that terminal
-   * is gone, starts the agent in a new tab instead, so a kept-running loop stays reachable.
-   */
   async openTab(loopId: string): Promise<LoopSnapshot> {
-    const loop = this.getOpenOrThrow(loopId)
-    const { runtime } = this.deps
-    if (typeof runtime.getTerminalHandleForPaneKey !== 'function') {
-      fail('loop_runtime_unavailable', 'The runtime cannot reveal a background terminal')
+    await this.tabs.open(this.getOpenOrThrow(loopId))
+    return this.publish(loopId)
+  }
+
+  /** Lets the loop take up a race someone asked for: a paused loop is resumed, any other one told. */
+  async wake(loopId: string, caller?: LoopCaller): Promise<void> {
+    if (this.getOrThrow(loopId).state !== 'paused') {
+      this.drivers.get(loopId)?.wakeUp()
+    } else if (this.races.isWaiting(loopId)) {
+      await this.resume(loopId, {}, caller)
     }
-    const handle = resolvePane(runtime, loop.paneKey)?.handle
-    if (!loop.paneKey || !handle) {
-      return this.reopenAgentTab(loop)
-    }
-    if (typeof runtime.focusTerminal !== 'function') {
-      fail('loop_runtime_unavailable', 'The runtime cannot reveal a background terminal')
-    }
-    const focused = await runtime.focusTerminal(handle)
-    return this.bindTab(loopId, { tabId: focused.tabId, paneKey: loop.paneKey })
   }
 
   /** Publishes the loop again after something outside the service changed what its snapshot shows. */
@@ -412,7 +415,10 @@ export class LoopService {
 
   /** Stops every driver without ending its loop, then closes the database. */
   async shutdown(): Promise<void> {
-    await Promise.allSettled([...this.drivers.values()].map((driver) => driver.shutdown()))
+    await Promise.allSettled([
+      ...[...this.drivers.values()].map((driver) => driver.shutdown()),
+      this.races.close()
+    ])
     this.listeners.clear()
     this.deps.closeDatabase?.()
   }
@@ -457,6 +463,7 @@ export class LoopService {
       after,
       caller,
       ...change,
+      raceWorkers: this.races.panesOf(loop.id),
       runtime: this.deps.runtime,
       isIterationRunning: (this.drivers.get(loop.id)?.current() ?? null) !== null
     })
@@ -486,17 +493,6 @@ export class LoopService {
           apply
         )
       : apply()
-  }
-
-  private async reopenAgentTab(loop: StoredLoop): Promise<LoopSnapshot> {
-    if (typeof this.deps.runtime.launchAgentTerminal !== 'function') {
-      fail('loop_runtime_unavailable', 'The runtime cannot launch an agent terminal')
-    }
-    const reopened = await this.driverFor(loop.id).reopenPane(() => this.agents.reopenTab(loop))
-    if (!reopened) {
-      fail('loop_invalid_transition', `Loop ${loop.id} is mid-iteration; open it once it settles`)
-    }
-    return this.publish(loop.id)
   }
 
   private pruneEndedIterations(): void {
@@ -532,6 +528,7 @@ export class LoopService {
       if (!this.pruned.has(loopId)) {
         this.pruned.add(loopId)
         this.pruneEndedIterations()
+        this.races.ended(loopId)
       }
     }
     for (const listener of this.listeners) {
@@ -555,6 +552,7 @@ export class LoopService {
       ...(ownerDecisions ? { ownerDecisions } : {}),
       ...(budget ? { budget } : {}),
       agents: this.agents.summary(loop),
+      race: this.races.summary(loop),
       resultQuestion: this.deps.driverDeps.checkpoints?.checkpoints.openChoice(loop)
     })
   }

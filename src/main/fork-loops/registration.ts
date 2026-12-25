@@ -32,6 +32,7 @@ import { createLoopRaceOperations } from './loop-race-operations'
 import { createRaceTerminals } from './loop-race-terminals'
 import { RaceWorkspaces } from './loop-race-workspaces'
 import { createRaceWorktrees, setupPolicyIn } from './loop-race-worktrees'
+import { LoopRaceTurns } from './loop-race-turn'
 import { LoopRaces } from './loop-races'
 import { createAdaptiveIterationDetails } from './adaptive-iteration-details'
 import { createInputAttribution } from './input-attribution'
@@ -298,7 +299,10 @@ export function startLoops(
       attempts,
       agents: agentServices.agents,
       agentServices,
-      meterFor
+      meterFor,
+      raceTurns: new LoopRaceTurns({ races, attempts }),
+      raceWorker: (opId) => races.worker(opId),
+      verifies: (loopId) => races.verifies(loopId)
     },
     notify: (loop, event, detail) => {
       const waitsForDecision = ownerDecisions.view(loop.id)?.pending !== undefined
@@ -310,6 +314,7 @@ export function startLoops(
       notifyLoop(store, { ...loop, waitsForDecision }, event, shown || undefined)
     },
     ownerDecisions,
+    races,
     iterationDetails: createAdaptiveIterationDetails({
       store: loopStore,
       judgments: rubricAssessor.judgments,
@@ -341,11 +346,7 @@ export function startLoops(
       store: loopStore,
       races,
       ownerDecisions,
-      wake: async (loopId, caller) => {
-        if (service.get(loopId)?.state === 'paused') {
-          await service.resume(loopId, {}, caller)
-        }
-      },
+      wake: (loopId, caller) => service.wake(loopId, caller),
       runtime
     }),
     decide: async (params, caller) => {

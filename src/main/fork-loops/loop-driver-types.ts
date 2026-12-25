@@ -42,6 +42,7 @@ import type { LoopHandoffRecords } from './loop-handoff-records'
 import type { LoopWorkspaceTarget } from './loop-notes-file'
 import type { LoopNotifyEvent } from './loop-notify'
 import type { LoopDecisionProposal } from './loop-owner-decisions'
+import type { LoopRaceTurns } from './loop-race-turn'
 import type { LoopRefereeRecords } from './loop-referee-records'
 import type { LoopRubricAssessor } from './loop-rubric-assessor'
 import type { LoopStore } from './loop-store'
@@ -197,6 +198,10 @@ export type LoopDriverDeps = {
   referee?: LoopRefereeSources
   /** What a race worker's operation really ran; null when unknown. Without it no loop may race. */
   raceWorker?(opId: string): LoopRaceWorkerSession | null
+  /** Takes a loop's races at the boundary between two of its iterations. */
+  raceTurns?: LoopRaceTurns
+  /** The race worker whose applied files the loop's own checks measure; undefined for its own work. */
+  verifies?(loopId: string): string | undefined
   targets(worktreeId: string): Promise<LoopTargets>
   changed(loopId: string): void
   notify(loop: StoredLoop, event: LoopNotifyEvent, detail?: string): void

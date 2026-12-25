@@ -449,4 +449,26 @@ describe('a race of competing approaches', () => {
     expect(race.start?.prompt).toBe('speed up the parser')
     expect(host.store.listQueue(LOOP).map(({ state }) => state)).toEqual(['in-flight', 'pending'])
   })
+
+  it('takes what is left when its queue item was removed before it could start', async () => {
+    const world = createRaceWorld({
+      files: FILES,
+      scripts: [scores(60), scores(80)],
+      queue: ['speed up the parser', 'then the printer'],
+      config: { adaptive: scoring, promptSource: { kind: 'queue', repeatQueue: false } }
+    })
+    const host = connect(world)
+    const source = { queueItemId: 'removed-meanwhile' }
+    const race = await host.drive((await host.start()).id, source)
+    expect(race).toMatchObject({ state: 'applied', start: { prompt: 'speed up the parser' } })
+
+    for (const { id } of host.store.listQueue(LOOP)) {
+      host.store.setQueueItemState(LOOP, id, 'done')
+    }
+    const last = await host.start()
+    expect(await host.drive(last.id, source)).toMatchObject({
+      state: 'failed',
+      reason: expect.stringContaining('loop finished')
+    })
+  })
 })

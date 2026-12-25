@@ -1,3 +1,4 @@
+import { outcomeOf } from '../../shared/fork-loops/adaptive-decision'
 import type { ObjectiveExplanation } from '../../shared/fork-loops/adaptive-observation'
 import type { LoopAction } from '../../shared/fork-loops/loop-decision'
 import type { IterationPhase, NeedsYouReason } from '../../shared/fork-loops/loop-types'
@@ -8,9 +9,32 @@ import type { LoopDriverPayment } from './loop-driver-payment'
 import type { LoopDriverDeps } from './loop-driver-types'
 import { LAUNCHED_SESSION, type LoopSessionUse } from './loop-iteration-handoff'
 import type { LoopObjectiveRunner } from './loop-objective-runner'
+import type { LoopRaceDirection, LoopRaceTurnEnd, LoopRaceTurns } from './loop-race-turn'
+
+type LoopRaceStep = Extract<LoopRaceDirection, { kind: 'race' }>
 
 /** What a loop does next. Only the host takes the steps that `LoopAction` doesn't have. */
-export type LoopStep = LoopAction | Extract<LoopAgentDirection, { kind: 'change-worker' }>
+export type LoopStep =
+  | LoopAction
+  | Extract<LoopAgentDirection, { kind: 'change-worker' }>
+  | LoopRaceStep
+
+/** The step a loop's races take in place of a decision, or null when they leave it as it is. */
+export async function racedStep(
+  races: Pick<LoopRaceTurns, 'afterDecision'>,
+  decided: Parameters<LoopRaceTurns['afterDecision']>[0],
+  explanation: ObjectiveExplanation,
+  file: (explanation: ObjectiveExplanation) => void
+): Promise<LoopStep | null> {
+  const direction = await races.afterDecision(decided)
+  if (direction.kind === 'proceed') {
+    return null
+  }
+  if (direction.kind === 'pause') {
+    file({ ...explanation, outcome: 'paused', reason: direction.reason })
+  }
+  return direction
+}
 
 /** The step an agent plan takes in place of a decision; `again` when the loop has to decide anew. */
 export async function directedStep(
@@ -45,10 +69,17 @@ type BetweenIterationsHost = {
   disposed(): boolean
   /** A pause or a stop was asked for, or Quirky is closing. */
   isHalting(): boolean
+  /** Whether the loop is to stop at once, whatever it is doing. */
+  stopsNow(): boolean
+  /** Aborts on a stop at once and on closing, but on no pause. */
+  renewAbort(): AbortSignal
   /** Set while the loop's pane is being opened anew. */
   reopening(): Promise<void> | null
-  payment: Pick<LoopDriverPayment, 'waiting' | 'waited' | 'startupTimeMs' | 'agentReplaced'>
-  objective: Pick<LoopObjectiveRunner, 'agentReplaced'>
+  payment: Pick<
+    LoopDriverPayment,
+    'waiting' | 'waited' | 'startupTimeMs' | 'agentReplaced' | 'raceEnded' | 'decided'
+  >
+  objective: Pick<LoopObjectiveRunner, 'agentReplaced' | 'filesReplaced'>
   session: LoopSessionUse
   accrue(): void
   showPhase(phase: IterationPhase): void
@@ -56,6 +87,8 @@ type BetweenIterationsHost = {
   endHold(): void
   enterNeedsYou(reason: NeedsYouReason): void
   leaveNeedsYou(phase: IterationPhase): void
+  /** Drops the driver's own evidence, which is about files that are gone. */
+  forgetEvidence(): void
 }
 
 const GO_ON: AgentHandoverOutcome = { kind: 'go-on', replaced: null }
@@ -130,6 +163,60 @@ export class LoopBetweenIterations {
   /** Drops an open change of a loop that is stopped, and keeps the old agent. */
   async abandonChange(): Promise<void> {
     await this.handover?.abandon()
+  }
+
+  /** Drives a race in place of an iteration. Null when the loop decides again. */
+  async race(step: LoopRaceStep): Promise<Extract<LoopRaceTurnEnd, { kind: 'pause' }> | null> {
+    const { host } = this
+    const { raceTurns } = this.deps
+    if (!raceTurns) {
+      throw new Error('This host cannot race approaches for a loop.')
+    }
+    // the next decision reads the pause or the stop, and puts the race down
+    if (host.isHalting()) {
+      return null
+    }
+    host.accrue()
+    const end = await raceTurns
+      .take(step, {
+        signal: host.renewAbort(),
+        isPausing: () => host.isHalting() && !host.disposed(),
+        isOver: () => host.stopsNow() && !host.disposed()
+      })
+      // its workers and checks pay for their own time
+      .finally(() => host.accrue())
+    host.payment.raceEnded()
+    if (end.kind === 'pause') {
+      host.payment.decided(end)
+      this.filePauseAfterRace(end)
+      return end
+    }
+    if (end.hasNewFiles) {
+      host.forgetEvidence()
+      host.objective.filesReplaced()
+      host.session.settledHere = null
+    }
+    return null
+  }
+
+  /** Files why the loop pauses after a race that took the place of its last decision. */
+  private filePauseAfterRace(action: Extract<LoopAction, { kind: 'pause' }>): void {
+    const { store } = this.deps
+    const last = store.listDecisions(this.loopId, 1).at(-1)
+    if (last) {
+      const detail = action.detail ?? last.explanation.detail
+      const explanation = { ...last.explanation, ...outcomeOf(action), detail }
+      store.recordDecision(this.loopId, { at: this.host.now(), explanation, basis: last.basis })
+    }
+  }
+
+  /** A race that waits for its turn is over once the loop pauses; one that ran is left as it is. */
+  putRaceDown(): void {
+    try {
+      this.deps.raceTurns?.loopPaused(this.loopId)
+    } catch (error) {
+      console.warn('[loops] could not put down a race:', error)
+    }
   }
 
   private async handOver(

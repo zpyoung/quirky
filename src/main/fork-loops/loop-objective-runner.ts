@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { decideAdaptive } from '../../shared/fork-loops/adaptive-decision'
+import { decideAdaptive, outcomeOf } from '../../shared/fork-loops/adaptive-decision'
 import { decisionBasis } from '../../shared/fork-loops/adaptive-decision-record'
 import {
   evidenceScopeOf,
@@ -28,7 +28,7 @@ import type { IterationEvidence } from '../../shared/fork-loops/loop-types'
 import { structuralValuesEqual } from '../../shared/structural-value-equality'
 import { CRITIC_SIGNAL_ID } from '../../shared/fork-loops/loop-critic-hold'
 import { workingLoop } from './loop-agent-sessions'
-import { directedStep, type LoopStep } from './loop-between-iterations'
+import { directedStep, racedStep, type LoopStep } from './loop-between-iterations'
 import type { StoredIteration, StoredLoop } from './loop-database'
 import { measurementEnvironment } from './loop-measurement-environment'
 import {
@@ -109,6 +109,12 @@ export class LoopObjectiveRunner {
     this.adviceToStop = null
   }
 
+  /** A race replaced the loop's files, so nothing measured or advised about the old ones holds. */
+  filesReplaced(): void {
+    this.adviceToStop = null
+    this.workspaceMayHaveChanged(null)
+  }
+
   async iterationSending(ctx: IterationContext): Promise<void> {
     await this.recorder?.iterationSending(ctx)
   }
@@ -155,7 +161,11 @@ export class LoopObjectiveRunner {
         ...(gate ? { agents: gate } : {})
       }
     }
-    const { action, explanation } = decideAdaptive(input, adaptive)
+    const raceTurns = this.deps.raceTurns?.concerns(loop) ? this.deps.raceTurns : undefined
+    const decided = decideAdaptive(input, adaptive)
+    const hold = raceTurns?.holdBefore({ loop, input, action: decided.action })
+    const action = hold ?? decided.action
+    const explanation = hold ? { ...decided.explanation, ...outcomeOf(hold) } : decided.explanation
     const file = (filed: ObjectiveExplanation): void => {
       const previous = store.listDecisions(this.loopId, 1).at(-1)
       if (!previous || !structuralValuesEqual(previous.explanation, filed)) {
@@ -173,23 +183,38 @@ export class LoopObjectiveRunner {
     // asked also when the plan is gone, because its last agent may still hold the work
     const director = agents?.working(this.loopId) ? agentServices?.director : undefined
     const claims = action.kind === 'observe' && action.claim !== undefined
-    if (action.kind === 'observe' ? !(claims && director) : !(recorder || referee || director)) {
+    const isAsked =
+      action.kind === 'observe'
+        ? claims && director !== undefined
+        : Boolean(recorder || referee || director || raceTurns)
+    if (!isAsked) {
       return action
     }
     const stands = (): boolean =>
       structuralValuesEqual(readInput().hold, base.hold) && this.row().updatedAt === loop.updatedAt
-    const direct = async (
-      decided: LoopAction,
+    // a stall that may be raced is raced before the plan's steps
+    const instead = async (
+      due: LoopAction,
       explained: ObjectiveExplanation,
       isCurrent: () => boolean
-    ): Promise<LoopStep | 'again' | null> =>
-      director
+    ): Promise<LoopStep | 'again' | null> => {
+      const raced =
+        raceTurns &&
+        (await racedStep(raceTurns, { loop: this.row(), input, action: due }, explained, file))
+      if (raced) {
+        return raced
+      }
+      if (!director) {
+        return null
+      }
+      return isCurrent()
         ? directedStep(
             director,
-            { loop: this.row(), action: decided, explanation: explained, stands: isCurrent },
+            { loop: this.row(), action: due, explanation: explained, stands: isCurrent },
             file
           )
-        : null
+        : 'again'
+    }
     let checked: CheckpointDecision = (await recorder?.afterDecision({
       loop: this.row(),
       input,
@@ -199,9 +224,8 @@ export class LoopObjectiveRunner {
       workspaceInput: this.input,
       stands
     })) ?? { kind: 'proceed' }
-    // competing approaches are asked here: a stall that may be raced is raced before the plan's steps
-    if (director && checked.kind === 'proceed') {
-      const step = stands() ? await direct(action, explanation, stands) : 'again'
+    if ((director || raceTurns) && checked.kind === 'proceed') {
+      const step = stands() ? await instead(action, explanation, stands) : 'again'
       if (step) {
         return step === 'again' ? this.decide(readInput) : step
       }
@@ -228,7 +252,7 @@ export class LoopObjectiveRunner {
         const { userPaused, stopRequested } = base.hold
         const { updatedAt } = this.row()
         // someone typing changes nothing about the advice, which the referee would not repeat
-        const step = await direct({ kind: 'pause', reason, detail }, stalled, () => {
+        const step = await instead({ kind: 'pause', reason, detail }, stalled, () => {
           const { hold } = readInput()
           return (
             hold.userPaused === userPaused &&
@@ -236,7 +260,9 @@ export class LoopObjectiveRunner {
             this.row().updatedAt === updatedAt
           )
         })
-        this.adviceToStop = step !== 'again' && step?.kind === 'change-worker' ? detail : null
+        const isAnswered =
+          step !== 'again' && (step?.kind === 'change-worker' || step?.kind === 'race')
+        this.adviceToStop = isAnswered ? detail : null
         if (step) {
           return step === 'again' ? this.decide(readInput) : step
         }
@@ -308,6 +334,7 @@ export class LoopObjectiveRunner {
       }
       return
     }
+    const verifies = this.deps.verifies?.(this.loopId)
     const observations = await observeSignals({
       loop,
       adaptive,
@@ -327,7 +354,11 @@ export class LoopObjectiveRunner {
         : {}),
       targets,
       tools,
-      meter: this.deps.meterFor?.({ loopId: this.loopId, reason: action.reason }),
+      meter: this.deps.meterFor?.({
+        loopId: this.loopId,
+        reason: action.reason,
+        ...(verifies === undefined ? {} : { verifies })
+      }),
       signal,
       now: this.now
     })
