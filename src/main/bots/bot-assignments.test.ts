@@ -401,62 +401,68 @@ describe('the bug-triage reference workflow', () => {
     )
   })
 
-  it('a new commit after the fix finished blocks the root until it is reviewed and checked again', async () => {
-    const lead = openRoot()
-    const fix = child(lead, 'fix', {
-      kind: 'implement',
-      executor: { kind: 'worker', agent: 'codex' }
-    })
-    await assignments.submitResult(LEAD, {
-      assignmentId: fix.assignmentId,
-      resultId: 'fix-1',
-      attempt: 1,
-      summary: 'Fixed',
-      commitSha: FIRST,
-      prUrl: PR
-    })
-    const review = child(lead, 'review', {
-      kind: 'review',
-      executor: REVIEWER,
-      reviewOf: fix.assignmentId
-    })
-    const watch = child(lead, 'watch', {
-      kind: 'monitor',
-      executor: SHEPHERD,
-      reviewOf: fix.assignmentId
-    })
-    for (const [caller, from, kind] of [
-      [REVIEWER, review, 'review'],
-      [SHEPHERD, watch, 'checks'],
-      [SHEPHERD, watch, 'monitor']
-    ] as const) {
-      await assignments.recordEvidence(caller, {
-        assignmentId: fix.assignmentId,
-        fromAssignmentId: from.assignmentId,
-        kind,
-        verdict: 'pass',
-        commitSha: FIRST
+  it.each([PR, 'https://github.com/Acme/App/pull/7', `${PR}/files`, 'Acme/App#7'])(
+    'a new commit after the fix finished blocks the root until it is reviewed and checked again, reported as %s',
+    async (reported) => {
+      const lead = openRoot()
+      const fix = child(lead, 'fix', {
+        kind: 'implement',
+        executor: { kind: 'worker', agent: 'codex' }
       })
-    }
-    await assignments.complete(LEAD, fix.assignmentId, revision(fix))
-    await finish(review, REVIEWER, 'ok')
-    await finish(watch, SHEPHERD, 'ok')
-    await assignments.submitResult(LEAD, {
-      assignmentId: lead.assignmentId,
-      resultId: 'root-1',
-      attempt: 1,
-      summary: 'Ready'
-    })
+      await assignments.submitResult(LEAD, {
+        assignmentId: fix.assignmentId,
+        resultId: 'fix-1',
+        attempt: 1,
+        summary: 'Fixed',
+        commitSha: FIRST,
+        prUrl: reported
+      })
+      const review = child(lead, 'review', {
+        kind: 'review',
+        executor: REVIEWER,
+        reviewOf: fix.assignmentId
+      })
+      const watch = child(lead, 'watch', {
+        kind: 'monitor',
+        executor: SHEPHERD,
+        reviewOf: fix.assignmentId
+      })
+      for (const [caller, from, kind] of [
+        [REVIEWER, review, 'review'],
+        [SHEPHERD, watch, 'checks'],
+        [SHEPHERD, watch, 'monitor']
+      ] as const) {
+        await assignments.recordEvidence(caller, {
+          assignmentId: fix.assignmentId,
+          fromAssignmentId: from.assignmentId,
+          kind,
+          verdict: 'pass',
+          commitSha: FIRST
+        })
+      }
+      await assignments.complete(LEAD, fix.assignmentId, revision(fix))
+      await finish(review, REVIEWER, 'ok')
+      await finish(watch, SHEPHERD, 'ok')
+      await assignments.submitResult(LEAD, {
+        assignmentId: lead.assignmentId,
+        resultId: 'root-1',
+        attempt: 1,
+        summary: 'Ready'
+      })
 
-    // Quirky's PR refresh sees the PR move on before the lead completes
-    expect(await assignments.observePullRequestHead(PR, SECOND)).toBe(1)
-    const blocked = assignments.view(assignments.require(lead.assignmentId))
-    expect(blocked.blockers).toEqual(expect.arrayContaining(['evidence-stale', 'awaiting-review']))
-    expect(await refusal(() => assignments.complete(LEAD, lead.assignmentId, revision(lead)))).toBe(
-      'not-ready'
-    )
-    expect(assignments.require(lead.assignmentId).state).toBe('open')
-  })
+      // Quirky's PR refresh sees the PR move on before the lead completes
+      expect(await assignments.observePullRequestHead(`${PR}0`, SECOND)).toBe(0)
+      expect(await assignments.observePullRequestHead(PR, SECOND)).toBe(1)
+      const blocked = assignments.view(assignments.require(lead.assignmentId))
+      expect(blocked.blockers).toEqual(
+        expect.arrayContaining(['evidence-stale', 'awaiting-review'])
+      )
+      expect(
+        await refusal(() => assignments.complete(LEAD, lead.assignmentId, revision(lead)))
+      ).toBe('not-ready')
+      expect(assignments.require(lead.assignmentId).state).toBe('open')
+    }
+  )
 })
 
 describe('refusals', () => {

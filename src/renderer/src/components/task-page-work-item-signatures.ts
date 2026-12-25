@@ -26,6 +26,7 @@ export function taskPageWorkItemStatusSignature(item: GitHubWorkItem): string {
     item.author,
     item.branchName ?? null,
     item.baseRefName ?? null,
+    item.mergeDependency?.number ?? null,
     sortedStrings(item.labels),
     sortedLogins(item.assignees),
     sortedLogins(item.reviewRequests),

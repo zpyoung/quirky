@@ -1,6 +1,7 @@
+import { reviewToMergeFirst, type ReviewMergeTarget } from '../review-merge-dependency'
 import type { PRMergeableState, PRReviewDecision, PRState } from './pull-request-types'
 
-export type GitHubPRAutoMergeAvailabilityInput = {
+export type GitHubPRAutoMergeAvailabilityInput = Omit<ReviewMergeTarget, 'state'> & {
   state: PRState
   mergeable?: PRMergeableState
   mergeStateStatus?: string | null
@@ -16,6 +17,10 @@ export function canShowGitHubPRAutoMergeControl(item: GitHubPRAutoMergeAvailabil
   }
   if (item.autoMergeEnabled === true) {
     return true
+  }
+  // Auto-merge and the merge queue would also land in the other review's branch.
+  if (reviewToMergeFirst(item)) {
+    return false
   }
   if (item.mergeable === 'CONFLICTING' || item.mergeStateStatus === 'DIRTY') {
     return false

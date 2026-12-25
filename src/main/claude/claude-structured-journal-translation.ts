@@ -11,6 +11,7 @@ import {
   createClaudeProviderFrameFallback,
   isClaudeProgressFrame
 } from './claude-structured-provider-fallback'
+import { agentJournalItemKey } from '../../shared/agent-session-journal-item-key'
 import { ClaudeBackgroundTaskRows } from './claude-background-task-rows'
 import { ClaudeToolOriginRegistry } from './claude-tool-origin-registry'
 import { ClaudeProvisionalRowCorrections } from './claude-provisional-row-corrections'
@@ -61,13 +62,25 @@ export function createClaudeJournalTranslator(
     turnScope,
     producerOf: (prompt) => childQueries.promptProducer(prompt)
   })
-  const streamedBlocks = createClaudeStreamedBlockRegistry()
+  const streamedBlocks = createClaudeStreamedBlockRegistry('text', (identity) => {
+    const key = agentJournalItemKey(identity)
+    if (streamedText.latest(key) === undefined) {
+      return
+    }
+    streamedText.forget(key)
+    // Shed under pressure, the cut text would stay above its replacement for good.
+    deps.sink.appendTombstone(identity, { lifecycle: true })
+    deps.sink.publish()
+  })
   const turn = new ClaudeOpenTurn({
     sink: deps.sink,
     // No announcement can come after its turn, so a correction still owed is never coming; the
     // rows keep the stamp they already have.
     turnSuperseded: () => corrections.abandon(),
-    endOpenWork: (completedAt) => streamedThinking.finishOpen(completedAt),
+    endOpenWork: (completedAt) => {
+      streamedBlocks.keepAbandoned()
+      streamedThinking.finishOpen(completedAt)
+    },
     onOpen: () => context.markActivity()
   })
   const context = new ClaudeContextFacts(turn, deps.sink)

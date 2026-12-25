@@ -27,6 +27,7 @@ const NOW = Date.UTC(2026, 11, 23, 12)
 const PANE = 'tab-1:11111111-1111-4111-8111-111111111111'
 const MESSAGE =
   '1. Add Rename with Save and Cancel.\n2. Keep every other detail unchanged.\n\nDo I have your go-ahead to build WRK-23?'
+const COMPOSER = ['', '› ', '  gpt-6.3-astra low · ~/work/rename']
 const cleanups: (() => void)[] = []
 afterEach(() => {
   setNeedsYouLedger(null)
@@ -66,8 +67,10 @@ function setup(worktreeId = 'repo-1::/work/rename', present = true, message = ME
     row: AgentStatusIpcPayload | null
     handle: string | null
     beforePresence?: () => void
+    readScreen: () => { source: string; tail: string[]; draft?: string }
   } = {
     handle: 'term_codex',
+    readScreen: () => ({ source: 'screen', tail: [...message.split('\n'), ...COMPOSER] }),
     row: {
       paneKey: PANE,
       worktreeId,
@@ -88,6 +91,7 @@ function setup(worktreeId = 'repo-1::/work/rename', present = true, message = ME
     now: () => NOW
   })
   const rpc = createFakeRpc()
+  rpc.on('local', 'terminal.read', () => ({ terminal: state.readScreen() }))
   const presence: AvatarAgentPresence = { lastPersonInputAt: null, focused: false }
   const terminalWrites = vi.fn()
   const port = createAvatarTerminalQuestions({
@@ -160,6 +164,7 @@ function setup(worktreeId = 'repo-1::/work/rename', present = true, message = ME
     ledger,
     source,
     rpc,
+    sends: () => rpc.calls.filter((call) => call.method === 'terminal.send'),
     state,
     presence,
     terminalWrites,
@@ -213,6 +218,11 @@ describe('avatar replies to issue-started terminal go-aheads', () => {
       expect(h.rpc.mutations()).toEqual([
         {
           hostId: 'local',
+          method: 'terminal.read',
+          params: { terminal: 'term_codex', screen: true }
+        },
+        {
+          hostId: 'local',
           method: 'terminal.send',
           params: {
             terminal: 'term_codex',
@@ -237,7 +247,7 @@ describe('avatar replies to issue-started terminal go-aheads', () => {
         }
       ])
       await expect(h.settle()).rejects.toMatchObject({ code: 'avatar_cannot_settle' })
-      expect(h.rpc.mutations()).toHaveLength(1)
+      expect(h.sends()).toHaveLength(1)
     }
   )
 
@@ -248,7 +258,7 @@ describe('avatar replies to issue-started terminal go-aheads', () => {
     expect(h.source.itemFor(PANE)).toBeNull()
     expect(h.ledger.snapshot().filter((item) => item.counted)).toEqual([])
     expect(h.wakes).toHaveLength(1)
-    expect(h.rpc.mutations()).toHaveLength(1)
+    expect(h.sends()).toHaveLength(1)
     h.state.row = h.state.row && { ...h.state.row, stateStartedAt: NOW - 3_000 }
     const next = h.source.itemFor(PANE)
     expect(next?.id).not.toBe(h.item.id)
@@ -311,6 +321,68 @@ describe('avatar replies to issue-started terminal go-aheads', () => {
       resolution: { by: 'source' },
       settledBy: null
     })
+  })
+
+  it.each([
+    {
+      // another agent posted a Stop hook with this pane key; the terminal's own agent asked this
+      name: 'shows another question',
+      readScreen: () => ({
+        source: 'screen',
+        tail: ['• Should I delete the release branch?', ...COMPOSER]
+      }),
+      reason: 'question-not-shown',
+      message: "That terminal's screen doesn't show this question"
+    },
+    {
+      name: 'has no readable screen',
+      readScreen: () => ({ source: 'screen-unavailable', tail: MESSAGE.split('\n') }),
+      reason: 'screen-unavailable',
+      message: "That terminal's screen can't be read"
+    },
+    {
+      name: 'fails its screen read',
+      readScreen: () => {
+        throw new Error('terminal_handle_stale')
+      },
+      reason: 'screen-unavailable',
+      message: "That terminal's screen can't be read"
+    },
+    {
+      name: 'holds a line someone left unsent',
+      readScreen: () => ({
+        source: 'screen',
+        tail: [...MESSAGE.split('\n'), ...COMPOSER],
+        draft: 'Also rename the second formati'
+      }),
+      reason: 'unsent-draft',
+      message: 'There is unsent text in that terminal'
+    }
+  ])('sends nothing to a terminal that $name', async ({ readScreen, reason, message }) => {
+    const h = setup()
+    h.state.readScreen = readScreen
+    await expect(h.settle()).rejects.toMatchObject({
+      code: 'avatar_cannot_settle',
+      message: expect.stringContaining(message),
+      detail: { reason }
+    })
+    expect(h.sends()).toEqual([])
+    expect(h.stores.inbox.get(h.item.id)).toMatchObject({
+      state: 'direct',
+      resolution: null,
+      settledBy: null
+    })
+  })
+
+  it('sends nothing when the question ends while its screen is being read', async () => {
+    const h = setup()
+    const { readScreen } = h.state
+    h.state.readScreen = () => {
+      h.state.row = null
+      return readScreen()
+    }
+    await expect(h.settle()).rejects.toMatchObject({ code: 'avatar_state_changed' })
+    expect(h.sends()).toEqual([])
   })
 
   it('does not treat an unacknowledged terminal submission as a settled answer', async () => {
