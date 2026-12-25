@@ -189,6 +189,61 @@ it('refuses restart while a newly created WRK2-9 coordinator is still starting a
   })
 })
 
+it('refuses to close while the first coordinator is still starting, then stops it once it is recorded', async () => {
+  const f = await fixture()
+  const pending = Promise.withResolvers<Awaited<ReturnType<Context['sessions']['launch']>>>()
+  vi.mocked(f.sessions.launch).mockReturnValue(pending.promise)
+  vi.mocked(f.workspaces.createFolder).mockResolvedValue({
+    status: 'created',
+    workspaceId: 'starting-home',
+    path: '/starting-home',
+    hostId: 'local',
+    createdFiles: []
+  })
+  const lifecycle = new WorkstreamLifecycle(f.db, f.ports)
+  const created = await lifecycle.create({
+    operationId: 'initial-launch',
+    projectKey: f.ws.projectKey,
+    name: f.ws.name,
+    goal: f.ws.goal
+  })
+  if (created.status !== 'created') {
+    throw new Error(created.reason)
+  }
+  const target = { projectKey: f.ws.projectKey, workstreamId: created.workstream.id }
+  const closer = new WorkstreamClose(f.db, f.ports)
+  const close = async () => {
+    const preview = await closer.preview(target)
+    if (!preview.ok) {
+      throw new Error(preview.reason)
+    }
+    return closer.commit({
+      ...target,
+      operationId: 'close',
+      previewId: preview.preview.previewId,
+      removeMemberKeys: []
+    })
+  }
+  const before = f.db.getWorkstream(target.projectKey, target.workstreamId)
+  expect(await close()).toMatchObject({ status: 'refused', code: 'coordinator_starting' })
+  expect(f.db.getWorkstream(target.projectKey, target.workstreamId)).toEqual(before)
+  pending.resolve({
+    status: 'started',
+    sessionId: 'first',
+    surface: 'chat',
+    agent: 'claude',
+    model: null,
+    startedAt: new Date().toISOString()
+  })
+  await lifecycle.whenIdle()
+  expect(await close()).toMatchObject({ status: 'archived' })
+  expect(f.sessions.stop).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'first' }))
+  expect(f.db.getWorkstream(target.projectKey, target.workstreamId)).toMatchObject({
+    status: 'archived',
+    sessions: [{ sessionId: 'first', stoppedAt: expect.any(String) }]
+  })
+})
+
 it('starts the first coordinator of WRK2-32, created with launchOrchestrator false, instead of calling it still starting', async () => {
   const f = await fixture()
   vi.mocked(f.workspaces.createFolder).mockResolvedValue({
