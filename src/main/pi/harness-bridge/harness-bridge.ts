@@ -23,7 +23,12 @@ import type { HarnessBridgeRecords, HarnessCommandRecord } from './harness-bridg
 import { HarnessCallReceipts } from './harness-call-receipts'
 import { HarnessRunTurns } from './harness-run-turns'
 import { HarnessToolStarts } from './harness-tool-starts'
-import { HarnessBridgeError, type HostHarnessModule, type HostModuleCall } from './host-module'
+import {
+  HarnessBridgeError,
+  type HostHarnessModule,
+  type HostModuleCall,
+  type RunBoundary
+} from './host-module'
 
 const HELLO_TIMEOUT_MS = 10_000
 const CONNECT_DEADLINE_MS = 10_000
@@ -37,6 +42,7 @@ export type HarnessBridgeOptions = {
   modules: readonly HostHarnessModule[]
   records: HarnessBridgeRecords
   checks?: () => ChatCheckPlan | null
+  runBoundary?: () => Promise<RunBoundary>
   capabilities?: ChatCapabilities
   /** Read for every call: the host can come later than its first chat. */
   views?: () => SessionReportViews | null
@@ -419,13 +425,14 @@ export class HarnessBridge {
     run: number | null,
     signal: AbortSignal
   ): HostModuleCall {
-    const { records, scope, capabilities, views } = this.options
+    const { records, scope, capabilities, views, runBoundary } = this.options
     return {
       turnId,
       scope,
       signal,
       turnOf: (known) => this.turns.rememberedTurnOf(known, signal),
       checks: this.options.checks?.() ?? null,
+      runBoundary: runBoundary ?? null,
       capabilities: capabilities ?? null,
       views: views?.() ?? null,
       toolStarted: (toolCallId) => this.tools.whenStarted(toolCallId),

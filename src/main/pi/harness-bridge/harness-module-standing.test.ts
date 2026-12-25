@@ -108,6 +108,28 @@ describe('whether a module runs', () => {
     ])
   })
 
+  it('keeps corrections off on a build without the hook that continues a run, and nothing else', () => {
+    const missing = {
+      check: 'one-continuation',
+      status: 'unsupported',
+      reason: 'no such hook'
+    } as const
+    const older: PiBoltCompatibilityReport = {
+      ...tested,
+      modules: tested.modules.map((module) =>
+        module.id === 'turn-continuation'
+          ? { ...module, available: false, blockedBy: [missing] }
+          : module
+      )
+    }
+    expect(
+      stand({ enabled: ['check-plan', 'check-correction'], allowUntested: true, reports: [older] })
+    ).toMatchObject([
+      { id: 'check-plan', runs: 'tested' },
+      { id: 'check-correction', runs: 'off', reason: 'does-not-work', detail: 'no such hook' }
+    ])
+  })
+
   it('leaves out a module this Quirky does not have', () => {
     expect(stand({ enabled: ['from-the-future'] })).toMatchObject([
       { id: 'from-the-future', runs: 'off', reason: 'unknown-module' }

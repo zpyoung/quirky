@@ -61,7 +61,8 @@ const runFacts = (context) => {
   return {
     workspace: context?.cwd ?? '',
     windowTokens: whole(context?.model?.contextWindow ?? usage?.contextWindow),
-    conversationTokens: whole(usage?.tokens ?? undefined)
+    conversationTokens: whole(usage?.tokens ?? undefined),
+    messageWaiting: () => context?.hasPendingMessages?.() === true
   }
 }
 

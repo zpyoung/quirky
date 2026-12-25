@@ -102,6 +102,21 @@ export type HarnessModuleMessages = {
     events: { 'tests-linked': { paths: string[] } }
     commands: Record<never, never>
   }
+  /** Quirky decides whether the agent may correct a failed check, at most once for each request of
+   *  the person. A `correct` answer has used that up, whether or not the module gets it. */
+  'check-correction': {
+    requests: {
+      decide: {
+        /** What the request's model calls cost so far, or null when Pi doesn't say. */
+        params: { costMicros: number | null }
+        result:
+          | { action: 'correct'; operationId: string; remaining: number; message: string }
+          | { action: 'finish'; reason: string; remaining: number; operationId: string | null }
+      }
+    }
+    events: { started: { operationId: string }; withdrawn: { operationId: string } }
+    commands: Record<never, never>
+  }
   trajectory: {
     requests: {
       /** Asked before anything is observed. */
@@ -222,6 +237,12 @@ export type PiAnsweredHooks = {
   }
   /** One model request's messages. The answer replaces them for that request and is never saved. */
   context: { event: { messages: readonly object[] }; answer: { messages: object[] } }
+  /** The last moment a run can still go on. `entries` and `continue` are what other extensions
+   *  asked for so far; Pi doesn't run it after a stop. */
+  agent_before_settle: {
+    event: { outcome: string; entries: readonly object[]; continue: boolean }
+    answer: { entries: object[]; continue: boolean }
+  }
   /** The request's final body, in the provider's own shape. */
   before_provider_request: { event: { payload: unknown }; answer: unknown }
 }
@@ -231,6 +252,8 @@ export type PiRunFacts = {
   workspace: string
   windowTokens: number | null
   conversationTokens: number | null
+  /** Whether a message of the person waits for this run, as of the call. */
+  messageWaiting(): boolean
 }
 
 export type PiTextResult = { content: { type: 'text'; text: string }[]; details?: unknown }

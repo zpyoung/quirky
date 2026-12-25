@@ -1,5 +1,6 @@
 import type { z } from 'zod'
 import {
+  CHECK_CORRECTION_CONTRACT,
   CHECK_PLAN_CONTRACT,
   RUN_SUMMARY_CONTRACT
 } from '../../../shared/harness-bridge/harness-module-contracts'
@@ -58,6 +59,36 @@ const checkPlan = defineHostModule(CHECK_PLAN_CONTRACT, {
   }
 })
 
+const correction = CHECK_CORRECTION_CONTRACT
+
+const checkCorrection = defineHostModule(correction, {
+  requests: {
+    decide: hostRequest(correction.requests.decide, async ({ costMicros }, call) => {
+      const { checks, runBoundary, turnId, signal } = call
+      if (!checks || !runBoundary || turnId === null) {
+        const [remaining, operationId] = [0, null]
+        return { action: 'finish' as const, reason: 'unavailable', remaining, operationId }
+      }
+      const boundary = await runBoundary()
+      return checks.decideCorrection({
+        source: 'run-end',
+        turnId,
+        costMicros,
+        signal,
+        ...boundary
+      })
+    })
+  },
+  events: {
+    started: hostEvent(correction.events.started, ({ operationId }, { checks }) =>
+      checks?.settleCorrection(operationId, 'started')
+    ),
+    withdrawn: hostEvent(correction.events.withdrawn, ({ operationId }, { checks }) =>
+      checks?.settleCorrection(operationId, 'withdrawn')
+    )
+  }
+})
+
 /** Every module of one chat, in the order of `HARNESS_MODULE_CONTRACTS`. */
 export const hostHarnessModules = (
   trace: TraceRecorder,
@@ -65,6 +96,7 @@ export const hostHarnessModules = (
 ): readonly HostHarnessModule[] => [
   runSummary,
   checkPlan,
+  checkCorrection,
   trajectoryModule(trace),
   pinnedContextModule(chatContext),
   toolSelection,
