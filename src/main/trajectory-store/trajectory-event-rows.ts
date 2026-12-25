@@ -5,19 +5,20 @@ import {
   type TrajectoryPurgeScope,
   type TrajectoryRead
 } from '../../packages/plugin-sdk/trajectory'
-import { integer, literal, resourceSpans, spanDigest, text } from './otlp-span-values'
+import {
+  integer,
+  literal,
+  resourceSpans,
+  spanDigest,
+  spanKind,
+  statusCode,
+  text
+} from './otlp-span-values'
 
 const SERVICE = 'quirky-trajectory'
 const EVENT = "attributes->'quirky.event'"
 const POSITION = "attributes->'quirky.position'"
 const OWN_ROWS = `attributes->'service.name' = '${SERVICE}'`
-
-const KINDS: Partial<Record<TrajectoryEvent['type'], string>> = {
-  launch: 'AGENT',
-  child: 'AGENT',
-  usage: 'LLM',
-  tool: 'TOOL'
-}
 
 /** One row per event. The same event always has the same IDs, so a repeated write replaces itself. */
 export function rowIds({ id, scope }: TrajectoryEvent): { traceId: string; spanId: string } {
@@ -26,13 +27,6 @@ export function rowIds({ id, scope }: TrajectoryEvent): { traceId: string; spanI
     traceId: spanDigest([project, host, run, attempt], 32),
     spanId: spanDigest([project, host, id], 16)
   }
-}
-
-function statusCode(event: TrajectoryEvent): number {
-  if (!('outcome' in event) || isTrajectoryUnknown(event.outcome)) {
-    return 0
-  }
-  return event.outcome === 'success' ? 1 : 2
 }
 
 export type PositionedEvent = { event: TrajectoryEvent; position: number }
@@ -46,9 +40,9 @@ export function ingestPayload(rows: readonly PositionedEvent[]): unknown {
       name: event.type,
       startTimeUnixNano: time,
       endTimeUnixNano: time,
-      status: { code: statusCode(event) },
+      status: { code: statusCode('outcome' in event ? event.outcome : null) },
       attributes: [
-        text('openinference.span.kind', KINDS[event.type] ?? 'CHAIN'),
+        text('openinference.span.kind', spanKind(event.type)),
         text('project_id', event.scope.project),
         text('quirky.host', event.scope.host),
         text('quirky.run', event.scope.run),

@@ -100,10 +100,11 @@ of the collection, run, attempt and span, the same after a restart.
 | Where it belongs            | `project_id`, `conversation_id`, `quirky.branch`, `.turn`, `.sequence`, `.snapshot` |
 
 A replayed model answer has its counts under `quirky.replayed`, so they aren't added up again. TrajectDB
-guesses a cost from the model name when it gets none. Trust `cost_usd` only on a span without
-`quirky.cost.unknown`. Spans hold no message, tool argument or path, only what
-[Observe keeps](#what-is-kept). Attempts from before a grant changed are in another collection, so a link
-can't reach them.
+guesses a cost from the model name when it gets none, so trust `cost_usd` only on a span whose
+`quirky.cost.currency` is `USD`. It is the whole cost when `quirky.cost.quality` is `reported` or
+`estimated`. A `partial` one is what was known while the answer still came in, and stays if its end
+never did. Spans hold no message, tool argument or path, only what [Observe keeps](#what-is-kept). Attempts
+from before a grant changed are in another collection, so a link can't reach them.
 
 ```sql
 SELECT name, status, parent_span_id FROM spans
