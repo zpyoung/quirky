@@ -1,4 +1,5 @@
 import type { AutomationRunUsage } from '../../shared/automations-types'
+import { sumPrices, type AutomationSessionUsage } from '../usage/provider-session-cost'
 import type { ClaudeUsagePersistedState } from './types'
 import { estimateCostUsd } from './claude-model-pricing'
 import { addBillableTokens, NO_TOKENS, type ClaudeBillableTokens } from './claude-billable-tokens'
@@ -11,6 +12,8 @@ export type AutomationUsageLookupInput = {
   terminalSessionId: string | null
   startedAt: number | null
   completedAt: number | null
+  /** Also answer what the pinned session cost in all, wherever it worked. */
+  wholeSession?: boolean
 }
 
 type ClaudeUsageStateAccess = {
@@ -22,7 +25,7 @@ type ClaudeUsageStateAccess = {
 export async function resolveAutomationRunUsage(
   input: AutomationUsageLookupInput,
   access: ClaudeUsageStateAccess
-): Promise<AutomationRunUsage> {
+): Promise<AutomationSessionUsage> {
   const collectedAt = Date.now()
   const unavailable = (
     unavailableReason: AutomationRunUsage['unavailableReason'],
@@ -119,6 +122,16 @@ export async function resolveAutomationRunUsage(
     attribution: 'provider_session_time_window',
     collectedAt,
     unavailableReason: null,
-    unavailableMessage: null
+    unavailableMessage: null,
+    ...(input.wholeSession
+      ? {
+          wholeSession: sumPrices([
+            estimateCostUsd(
+              session.model,
+              session.locationBreakdown.reduce<ClaudeBillableTokens>(addBillableTokens, NO_TOKENS)
+            )
+          ])
+        }
+      : {})
   }
 }

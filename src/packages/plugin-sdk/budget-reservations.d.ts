@@ -174,6 +174,7 @@ export type BudgetRecord = {
   assumed: Record<BudgetAmount, number | null> | null
   reconciled: boolean
   overruns: BudgetOverrun[]
+  /** Set when a usage source or a charge turned up for released work. */
   anomaly: 'charged-after-release' | null
 }
 

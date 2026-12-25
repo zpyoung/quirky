@@ -180,6 +180,8 @@ export function signalEvidence(
         status: group.input === null ? 'unavailable' : readingStatus(value.value, bounds),
         detail: `${value.value} ${value.unit}`
       }
+    case 'comparison':
+      return { status: 'unavailable', detail: 'a comparison passes nothing' }
     case 'pass':
       return { status: group.input === null ? 'unavailable' : 'passed' }
     case 'fail':

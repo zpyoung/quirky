@@ -84,6 +84,7 @@ import { AGENT_LAUNCH_METHODS } from './agent-launch'
 import { AGENT_SEND_WAIT_METHODS } from './agent-send-wait'
 import { ASK_METHODS } from './fork-ask-question-tool/ask'
 import { HEIMDALL_METHODS } from './fork-heimdall/heimdall'
+import { ADAPTIVE_LOOPS_METHODS } from './fork-loops/adaptive-loops'
 import { LOOPS_METHODS } from './fork-loops/loops'
 import { LOOP_CHECKPOINT_METHODS } from './fork-loops/loop-checkpoints'
 import { AVATAR_METHODS } from './avatar'
@@ -122,6 +123,7 @@ const SESSION_AND_AGENT_METHOD_GROUPS = [
   ASK_METHODS,
   HEIMDALL_METHODS,
   LOOPS_METHODS,
+  ADAPTIVE_LOOPS_METHODS,
   LOOP_CHECKPOINT_METHODS,
   AVATAR_METHODS,
   AVATAR_INBOX_METHODS,

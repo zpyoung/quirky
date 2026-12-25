@@ -9,6 +9,7 @@ import {
 } from './adaptive-observation'
 import type { AdaptiveDecisionContext, DecideNextInput } from './loop-decision-rules'
 import type { IterationRecord, LoopConfig, ParsedMarker } from './loop-types'
+import type { PairwiseOutcome } from './rubric-pairwise'
 
 const MINUTE = 60_000
 const START = 1_000 * MINUTE
@@ -127,7 +128,7 @@ function world(
       return self
     },
     /** One measuring round over the current workspace. */
-    observe(values: Record<string, ObservationValue>) {
+    observe(values: Record<string, ObservationValue>, evidence: string[] = []) {
       state.now += 1000
       round += 1
       const last = state.history.findLast(
@@ -146,7 +147,7 @@ function world(
           input: state.context.currentInput,
           value,
           reliability: value.kind === 'unknown' ? 'unavailable' : 'deterministic',
-          evidence: [],
+          evidence,
           outputTail: null
         })
       }
@@ -577,6 +578,153 @@ describe('Improve objectives', () => {
     expect(w.decide().action).toMatchObject({ kind: 'observe' })
     w.observe({ metric: ms(45) }).observe({ metric: ms(44) })
     expect(w.decide().action).toEqual({ kind: 'complete' })
+  })
+})
+
+describe('comparing versions the metric cannot tell apart', () => {
+  const compared: LoopObjective = {
+    kind: 'improve',
+    metric: latency,
+    direction: 'decrease',
+    minimumChange: 10,
+    target: 50,
+    comparison: {
+      rubric: {
+        version: 1,
+        id: 'brief',
+        revision: 1,
+        criteria: [
+          {
+            id: 'clear',
+            name: 'Clear',
+            role: 'mandatory',
+            anchors: [
+              { score: 0, observable: 'Unclear' },
+              { score: 1, observable: 'Clear' }
+            ],
+            passAt: 1,
+            evidence: ['text']
+          }
+        ],
+        minimumScored: 0
+      },
+      artifacts: [{ id: 'brief', kind: 'text', path: 'brief.md' }],
+      maxSamples: 1,
+      pairwise: true
+    }
+  }
+  const against = (input: string) => [`incumbent:${input}`]
+  const result = (found: PairwiseOutcome): ObservationValue => ({
+    kind: 'comparison',
+    result: found
+  })
+  /** One iteration whose readings are all as good as the baseline's 100 ms. */
+  const level = (options?: Parameters<typeof world>[1]) =>
+    world(compared, options)
+      .observe({ metric: ms(100), smoke: PASS })
+      .observe({ metric: ms(100) })
+      .iterate('tree:1')
+      .observe({ metric: ms(99), smoke: PASS })
+
+  it('asks once the metric shows no change, and names both versions', () => {
+    expect(level().decide().action).toEqual({
+      kind: 'observe',
+      signals: ['comparison'],
+      reason: 'compare',
+      compare: { incumbent: { iteration: null, input: 'tree:0' }, baseline: 'tree:0' }
+    })
+  })
+
+  it.each<[string, () => ReturnType<typeof world>, string]>([
+    [
+      'the metric improved',
+      () =>
+        level()
+          .iterate('tree:2')
+          .observe({ metric: ms(80) }),
+      'progress'
+    ],
+    [
+      'the metric regressed',
+      () =>
+        level()
+          .iterate('tree:2')
+          .observe({ metric: ms(130) }),
+      'regression'
+    ],
+    [
+      'a constraint fails',
+      () =>
+        world(compared, { constraints: [smoke] })
+          .observe({ metric: ms(100), smoke: PASS })
+          .observe({ metric: ms(100) })
+          .iterate('tree:1')
+          .observe({ metric: ms(100), smoke: FAIL }),
+      'no-material-change'
+    ],
+    [
+      'nothing changed since the best version',
+      () =>
+        level()
+          .iterate('tree:0')
+          .observe({ metric: ms(100) }),
+      'no-material-change'
+    ]
+  ])('spends nothing and keeps the measured result when %s', (_name, build, progress) => {
+    const w = build()
+    const [reading] = w.state.observations.slice(-1)
+    // a gain or a loss is confirmed by a second reading first
+    w.observe({ metric: reading?.signalId === 'metric' ? reading.value : ms(100) })
+    // even a stored preference for this version must not count
+    w.observe({ comparison: result('candidate') }, against('tree:0'))
+    const { action, explanation } = w.decide()
+    expect(action).toMatchObject(START_ITERATION)
+    expect(explanation.progress).toBe(progress)
+  })
+
+  it.each<[PairwiseOutcome, string]>([
+    ['candidate', 'progress'],
+    ['incumbent', 'regression'],
+    ['tie', 'no-material-change'],
+    ['mixed', 'no-material-change'],
+    ['inconclusive', 'no-material-change']
+  ])('takes %s as %s, and never as a reached target', (found, progress) => {
+    const w = level().observe({ comparison: result(found) }, against('tree:0'))
+    expect(w.decide()).toMatchObject({
+      action: START_ITERATION,
+      explanation: {
+        progress,
+        best: { value: 100 },
+        unmet: [{ kind: 'target', status: 'failed' }]
+      }
+    })
+  })
+
+  it('lets a preferred version face the next one, and keeps the best reading as the measure', () => {
+    const w = level()
+      .observe({ comparison: result('candidate') }, against('tree:0'))
+      .iterate('tree:2')
+      .observe({ metric: ms(105) })
+    expect(w.decide().action).toMatchObject({
+      compare: { incumbent: { iteration: { n: 1 }, input: 'tree:1' }, baseline: 'tree:0' }
+    })
+    w.observe({ comparison: result('candidate') }, against('tree:1'))
+      .iterate('tree:3')
+      .observe({ metric: ms(112) })
+      .observe({ metric: ms(112) })
+    // 112 is within 10 of the preferred 105, but not of the best 100
+    expect(w.decide().explanation).toMatchObject({ progress: 'regression', best: { value: 100 } })
+  })
+
+  it('ignores a result against another version, and gives up on one it cannot get', () => {
+    const w = level().observe({ comparison: result('candidate') }, against('tree:9'))
+    expect(w.decide().action).toMatchObject({ reason: 'compare' })
+    w.observe({ comparison: UNKNOWN }).observe({ comparison: UNKNOWN })
+    expect(w.decide()).toMatchObject({
+      action: START_ITERATION,
+      explanation: { progress: 'no-material-change' }
+    })
+    expect(w.decide().explanation.detail).toContain('compared with the starting point: not judged')
   })
 })
 

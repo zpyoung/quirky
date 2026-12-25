@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { createPackageWithOptions, statFile } from '@electron/asar'
 import { describe, expect, it } from 'vitest'
 import { runProcess } from '@quirky/process-host'
+import { buildPluginSdk } from '../../../config/scripts/build-plugin-sdk.mjs'
 import { stagePackagedProcessHost } from '../../../config/scripts/packaged-process-host-fixture.mjs'
 
 const require = createRequire(import.meta.url)
@@ -82,6 +83,7 @@ describe('packaged CLI assets', () => {
         timeoutMs: 60_000
       })
       expect(compile.code, compile.stdout + compile.stderr).toBe(0)
+      await buildPluginSdk(join(source, 'out', 'packages', 'plugin-sdk'))
       expect(globSync('**/*.{test,spec}.{js,jsx,cjs,mjs}', { cwd: join(source, 'out') })).toEqual(
         []
       )

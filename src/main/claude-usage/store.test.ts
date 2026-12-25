@@ -636,6 +636,7 @@ describe('ClaudeUsageStore', () => {
     expect(usage.providerSessionId).toBe('session-1')
     expect(usage.totalTokens).toBe(1800)
     expect(usage.estimatedCostUsd).toBeCloseTo(0.010935)
+    expect(usage).not.toHaveProperty('wholeSession')
     expect(refreshMock).toHaveBeenCalledWith(true)
 
     ;(
