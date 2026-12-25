@@ -227,6 +227,15 @@ it('leaves stopping to the computer that runs the work, also while nothing waits
   expect(find('Stop pipeline')).toBeUndefined()
 })
 
+it.each(['completed', 'stopped'])('asks nobody to stop a run that is %s', async (status) => {
+  recovery = describeRecoveryState({ ...nothingWaiting, status })
+  runStatus = status
+  stopBlock = 'owner-computer-only'
+  await openRun()
+  expect(shown()).not.toContain('Stop this run from the computer it runs on.')
+  expect(find('Stop pipeline')).toBeUndefined()
+})
+
 it('uses the words of a newer host', async () => {
   recovery = state([{ cause: 'from_a_newer_host', text: 'A lock is held.' }])
   await openRun()

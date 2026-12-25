@@ -198,7 +198,8 @@ export function followRunRecovery(panel) {
     /** Lets the host refuse a stop that was pressed on an older state. */
     seenRevision: () => (open?.recovery ? { expectedRevision: open.recovery.revision } : {}),
     /** What a device reads in place of Stop, when only the computer that runs the work may stop it. */
-    stopElsewhere: () => (open?.stopBlock ? text.stopElsewhere : null),
+    stopElsewhere: (status) =>
+      status === 'running' && open?.stopBlock ? text.stopElsewhere : null,
     render: (status) =>
       !open
         ? null

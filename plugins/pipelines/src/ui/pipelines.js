@@ -799,7 +799,7 @@ function renderHistory() {
         ))
   ])
 
-  const stopElsewhere = runRecovery.stopElsewhere()
+  const stopElsewhere = runRecovery.stopElsewhere(state.selectedRunDetail?.run.status)
   const detail = state.selectedRunDetail
     ? el('div', { className: 'card' }, [
         el('strong', {
