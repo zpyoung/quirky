@@ -535,6 +535,7 @@ export class DatasetExperiments {
                  WHERE review.project_key = used.project_key
                    AND review.experiment_id = used.experiment_id
                    AND review.state IN ('completed', 'incomplete')
+                   AND review.ran = 1
                )`
         )
         .all(projectKey)

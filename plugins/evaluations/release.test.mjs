@@ -208,7 +208,11 @@ test('the packed plugin reads runs from a Pipelines with only version 1, proves 
     action: 'add',
     uploadId: 'plan'
   })
-  const refused = await invoke('reviews.read', context, { ...read, reviewId: live.reviewId })
+  const refused = await invoke('reviews.read', context, {
+    projectKey,
+    view: 'experiment',
+    reviewId: live.reviewId
+  })
   assert.equal(refused.experiment.state, 'refused')
 
   // So does the simulated experiment.

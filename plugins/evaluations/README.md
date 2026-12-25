@@ -454,7 +454,8 @@ finding a place, severity, expected and observed behaviour, and a reproduction o
 it. Every review of a case must read the same commit, or it doesn't run.
 
 A real reviewer can't run Git, so the change is also in `change.diff` beside the repository. That file
-and everything in its brief except its own prompt and skills must be the same for every reviewer of a case,
+and everything in its brief except its own prompt, skills and
+[behaviour records](#with-and-without-behaviour-records) must be the same for every reviewer of a case,
 or the review doesn't run. `change.diff` shows every text file and only names the binary ones. The whole
 final reply must be the report, bare or in one `json` code block.
 
@@ -1081,8 +1082,9 @@ Version 1.5.0 adds no tables. It asks for approval again, because it wants to re
 Quirky that shares their history. Version 1.4.0 opens the same database, but doesn't show loops, and
 **Delete stored runs** leaves them there. Before you go back, delete them with this version.
 
-Version 1.7.0 adds no tables. It asks for approval again, to manage agent sessions and workspaces. An older
-version can't show a comparison that used [real reviewers](#real-reviewers).
+Version 1.7.0 adds no tables. It asks for approval again, to manage agent sessions and workspaces. Once a
+[real reviewer](#real-reviewers) has run, an older version opens the same database but can't open
+**Reviewers** in that project at all. To go back, copy the folder before you update.
 
 Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines or loops, which never call it.
 What a loop did meanwhile is read once Evaluations is back.

@@ -341,7 +341,15 @@ it('gives only the second reviewer the behaviour records, and keeps what both sa
   )
   const ask = await startEvaluations({ profile, contracts, chatHost })
   await freezeFamily(ask, BEHAVIOR_FAMILY, 'behavior')
-  const { begin, goOn, read } = comparison(ask)
+  const { act, begin, goOn, read } = comparison(ask)
+  const { startChat } = chatHost.sessions
+  chatHost.sessions.startChat = async () => ({
+    status: 'refused',
+    code: 'launch_failed',
+    reason: 'It cannot start.'
+  })
+  await goOn(await begin(liveBehaviorPlan()))
+  chatHost.sessions.startChat = startChat
   const reviewId = await begin(liveBehaviorPlan())
   await goOn(reviewId)
 
@@ -358,9 +366,28 @@ it('gives only the second reviewer the behaviour records, and keeps what both sa
   ).toEqual(
     expect.arrayContaining(prompts.filter((prompt) => !prompt.includes('# Behaviour records')))
   )
+  const nextClaim = async () =>
+    z
+      .object({ claims: z.object({ next: z.looseObject({ groupId: z.string() }).nullable() }) })
+      .parse(await ask('reviews.read', { projectKey: PROJECT, view: 'undecided', reviewId })).claims
+      .next
+  expect(await nextClaim()).toMatchObject({ claim })
+  for (let next = await nextClaim(); next; next = await nextClaim()) {
+    const { groupId } = next
+    const ruling = { correct: false, expectedIds: [], note: 'Read the code.' }
+    expect(await act({ action: 'decide-claim', reviewId, groupId, ...ruling })).toEqual({
+      ok: true
+    })
+  }
   expect(
-    await ask('reviews.read', { projectKey: PROJECT, view: 'undecided', reviewId })
-  ).toMatchObject({ claims: { next: { claim } } })
+    await ask('reviews.read', { projectKey: PROJECT, view: 'experiment', reviewId })
+  ).toMatchObject({
+    results: {
+      // Nobody saw the cases when the first comparison was refused.
+      earlierComparisons: 0,
+      behavior: { paired: { addedCost: { micros: { value: 0 }, quality: 'estimated' } } }
+    }
+  })
 })
 
 it('keeps the folder of a start that nobody confirmed when its instructions changed since', async () => {
@@ -726,7 +753,7 @@ it('refuses a plan that Quirky can’t run as written, and asks about access aga
   const { reviewId } = z.object({ reviewId: z.string() }).parse(await added(withArms({ skills })))
   const { planDigest } = (await read(reviewId)).experiment
   const approve = () => act({ action: 'approve', reviewId, planDigest })
-  expect(await approve()).toMatchObject({ problem: 'brief_too_long' })
+  expect(await approve()).toMatchObject({ problem: 'reviewer_brief_too_long' })
 
   chatHost.access = { ...chatHost.access, isolated: false, reason: 'Claude is too old.' }
   const refused = { problem: 'access_not_limited', detail: 'Claude is too old.' }

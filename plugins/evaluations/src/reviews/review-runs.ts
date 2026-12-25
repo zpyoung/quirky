@@ -80,7 +80,7 @@ export class ReviewRuns {
             (arm) => body && reviewerBrief(body.participant, arm).length > MAX_PROMPT
           )
           if (long) {
-            throw new DatasetProblem('brief_too_long', long.id)
+            throw new DatasetProblem('reviewer_brief_too_long', long.id)
           }
         }
       }
