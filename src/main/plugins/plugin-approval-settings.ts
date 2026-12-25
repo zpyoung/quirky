@@ -17,7 +17,7 @@ export function pluginApprovalSubjectKey({
 }
 
 function isSubjectKey(key: string): key is PluginApprovalSubjectKey {
-  return key.startsWith('agent:') || key.startsWith('view:')
+  return key.startsWith('agent:') || key.startsWith('view:') || key.startsWith('extension:')
 }
 
 /** A setting's entries; none when the stored value isn't the object its type declares. */

@@ -7,6 +7,7 @@
   "ignorePatterns": [
     "resources/licenses/**",
     ".anti-slop-plugin/**",
+    "plugins/pi-durable/bin/**",
     "src/main/runtime/__fixtures__/*.timing.json"
   ]
 }

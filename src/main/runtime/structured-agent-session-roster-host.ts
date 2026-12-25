@@ -2,6 +2,7 @@
 // the registry the host reads, and closed before it leaves.
 
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
+import { PLUGIN_AGENT_DRIVERS } from '../../shared/plugins/plugin-agent-manifest'
 import { isPluginAgentId } from '../../shared/plugins/plugin-agent-id'
 import { bindAtRestCommandContexts } from '../native-chat/agent-session-wire/at-rest-command-context'
 import type { StructuredAgentRegistry } from '../native-chat/agent-session-wire/structured-agent-registry'
@@ -74,7 +75,9 @@ export function createStructuredAgentSessionRosterHost(input: {
         .listRecords()
         .find((record) => record.provider === agent)
         ?.providerHandleChain.at(-1)?.handle.transport
-      return transport === 'jsonl-rpc' ? 'pi-rpc' : transport === 'acp' ? 'acp' : null
+      return transport === 'jsonl-rpc'
+        ? 'pi-rpc'
+        : (PLUGIN_AGENT_DRIVERS.find((driver) => driver === transport) ?? null)
     },
     async closeAll() {
       await Promise.all([...mounted].map(([agent, { adapter }]) => closeAdapter(agent, adapter)))

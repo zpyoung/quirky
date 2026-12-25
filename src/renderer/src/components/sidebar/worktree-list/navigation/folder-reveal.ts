@@ -19,6 +19,7 @@ import {
   type ExecutionHostId
 } from '../../../../../../shared/execution-host'
 import { getFolderWorkspaceLaneKey } from '../../../../../../shared/sidebar-list/folder-workspace-lanes'
+import type { WorkspaceTagReader } from '../../../../../../shared/worktree-tags/inherited-tags'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import { getFolderWorkspaceHostId } from '../../../../../../shared/sidebar-list/folder-workspace-host-id'
 import { getHostSectionCollapseKey } from '../../../../../../shared/sidebar-list/host-section-collapse'
@@ -89,6 +90,7 @@ export function getFolderWorkspaceRevealGroupKeys(
   options?: {
     groupBy?: WorktreeGroupBy
     workspaceStatuses?: readonly WorkspaceStatusDefinition[]
+    workspaceTags?: WorkspaceTagReader
     defaultHostId?: ExecutionHostId
     hostScopedGroups?: boolean
     executionHostId?: ExecutionHostId
@@ -137,7 +139,8 @@ export function getFolderWorkspaceRevealGroupKeys(
     const laneKey = getFolderWorkspaceLaneKey(
       { folderWorkspace, projectGroup: owningGroup },
       options.groupBy,
-      options.workspaceStatuses ?? []
+      options.workspaceStatuses ?? [],
+      options.workspaceTags
     )
     keys.push(
       options.hostScopedGroups && options.defaultHostId

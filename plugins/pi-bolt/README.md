@@ -38,9 +38,42 @@ folder (`~/.pi/agent`): sign-ins, settings, extensions and sessions.
 The chat view is approved separately, on the computer that shows the chat, because **it runs as
 part of the Quirky app**. Until you allow it, Pi-Bolt chats use Quirky's built-in view.
 
+## Modules inside Pi-Bolt
+
+The plugin also brings an extension that Quirky can load into Pi-Bolt. Its modules are all off
+until you turn them on, and the agent works the same without them:
+
+| Module        | What it does                                              | Access |
+| ------------- | --------------------------------------------------------- | ------ |
+| `run-summary` | Counts each run's tool calls and shows the chat's totals. | Reads  |
+
+Choose **Review** on **Modules inside Pi-Bolt** in Settings → Plugins. On a server with no window,
+run this there:
+
+```sh
+quirky plugin approve quirky.pi-bolt --extension pi-bolt --module run-summary
+quirky plugin approve quirky.pi-bolt --extension pi-bolt --off
+```
+
+A module runs only on a Pi-Bolt version that Quirky tested on the same kind of computer. On any
+other version it stays off and the chat says so. **Allow untested versions** (`--allow-untested`)
+lets modules that only read run there anyway, and the chat keeps saying that the version is
+untested. Quirky has tested Linux on x64 so far, not macOS.
+
+Your own Pi installation, settings and extensions aren't changed: Quirky names its extension only
+when it starts a chat. [Agent extensions](../../docs/readme/plugin-sdk.md#agent-extensions)
+explains approval, the connection to Quirky and how to add a module.
+
 [Agent harnesses](../../docs/readme/plugin-sdk.md#agent-harnesses) and
 [Chat views](../../docs/readme/plugin-sdk.md#chat-views) explain approval, server limits and
 where plugin agents are offered.
+
+## Publish a release
+
+Pack it with the `quirky` command of the oldest released Quirky it should run on. `quirky plugin pack`
+writes that version into `engines.quirky`, so an older Quirky asks for an update instead of failing on
+a manifest it can't read. Quirky 2026.1224.0 and earlier can't read the `extension` field, and a build
+from source still carries the last release's number, so don't publish what one of those packed.
 
 ## Test the plugin
 

@@ -2,6 +2,10 @@ import { verifiedToolSource, type ToolSourceResolver } from './plugin-tool-sourc
 import { toolRequest, toolResult, toolCatalog } from '../../shared/plugins/plugin-tools'
 import { z } from 'zod'
 import { deviceGrants } from './plugin-device-grants'
+import {
+  pluginSearchReplySchema,
+  pluginSearchRequestSchema
+} from '../../shared/plugins/plugin-search'
 import { projectScope } from '../../shared/plugins/project-catalog'
 import type { PluginWorkerController } from './plugin-worker-controller'
 import type {
@@ -46,21 +50,32 @@ function relatedReadProjects(plugin: ValidDiscoveredPlugin, caller: Caller) {
     : {}
 }
 
+const panelAccess = (plugin: ValidDiscoveredPlugin, commandId: string) =>
+  plugin.manifest.contributes.panelCommands?.find((c) => c.id === commandId)?.access
+
+function assertSearchScope(result: unknown, projectKeys: string[]): void {
+  const reply = pluginSearchReplySchema.parse(result)
+  if (reply.ok && reply.value.items.some((item) => !projectKeys.includes(item.projectKey))) {
+    throw new Error('scope_denied')
+  }
+}
+
 export function scopedPanelCaller(
   plugin: ValidDiscoveredPlugin,
   commandId: string,
   args: unknown,
   caller?: Caller
 ) {
-  const access = plugin.manifest.contributes.panelCommands?.find((c) => c.id === commandId)?.access
-  if (access !== 'project' && access !== 'projects') {
+  const access = panelAccess(plugin, commandId)
+  if (access !== 'project' && access !== 'projects' && access !== 'search') {
     return
   }
   if (!caller || !['desktop', 'paired-device'].includes(caller.kind)) {
     throw new Error('scope_denied')
   }
   const permitted = callerProjects(plugin, caller)
-  if (!permitted.length) {
+  // A search over nothing finds nothing, so a caller can't tell a refused project from an empty one.
+  if (!permitted.length && access !== 'search') {
     throw new Error('scope_denied')
   }
   const identity =
@@ -72,6 +87,13 @@ export function scopedPanelCaller(
   if (access === 'projects') {
     z.strictObject({}).parse(args)
     return { ...identity, projectKeys: permitted }
+  }
+  if (access === 'search') {
+    const { projectKeys } = pluginSearchRequestSchema.parse(args)
+    return {
+      ...identity,
+      projectKeys: permitted.filter((key) => projectKeys?.includes(key) ?? true)
+    }
   }
   const { projectKey } = z.object({ projectKey: projectScope }).parse(args)
   if (!permitted.includes(projectKey)) {
@@ -240,6 +262,9 @@ export async function invokePluginCommand(
       panel.readProjectKeys?.some((key) => !again.readProjectKeys?.includes(key))
     ) {
       throw new Error('scope_denied')
+    }
+    if (panelAccess(current, commandId) === 'search') {
+      assertSearchScope(result, panel.projectKeys)
     }
     if (
       sidebar &&

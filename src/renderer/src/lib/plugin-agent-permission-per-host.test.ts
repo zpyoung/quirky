@@ -69,6 +69,20 @@ describe('a plugin agent listed with a different driver on each host', () => {
     expectEachHostItsOwn(await loadWindow())
   })
 
+  it.each([
+    ['this build knows the driver', { driver: 'pi-durable' as const }],
+    ['the driver is newer than this build', {}]
+  ])('never offers Ask for a row that has only Full access when %s', async (_name, row) => {
+    const first = await loadWindow()
+    first.directory.recordHostPluginAgents(PAIRED, [
+      { agent: AGENT, capabilities: CAPABILITIES, fullAccessOnly: true, ...row }
+    ])
+
+    for (const page of [first, await loadWindow()]) {
+      expect(page.modes.agentChatPermissionModes(AGENT, PAIRED)?.modes).toEqual(['full-access'])
+    }
+  })
+
   it('ignores a driver stored without its host', async () => {
     localStorage.setItem('quirky:pluginAgentDrivers:v1', JSON.stringify({ [AGENT]: 'pi-rpc' }))
 

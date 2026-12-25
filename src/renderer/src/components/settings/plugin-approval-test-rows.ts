@@ -27,3 +27,21 @@ export const viewRow: PluginApprovalRow = {
   fingerprint: 'sha256-view-1',
   view: { linked: false, defaultFor: ['pi-bolt'] }
 }
+
+export const extensionRow: PluginApprovalRow = {
+  pluginKey: 'acme.pi-bolt',
+  pluginName: 'Pi-Bolt',
+  pluginVersion: '1.0.0',
+  subject: { kind: 'extension', id: 'pi-bolt' },
+  title: 'Pi-Bolt',
+  state: 'pending',
+  fingerprint: 'sha256-extension-1',
+  extension: {
+    modules: [
+      { id: 'run-summary', name: 'Run summary', access: 'read', on: false },
+      { id: 'edit-guard', name: 'Edit guard', access: 'write', on: false }
+    ],
+    allowUntested: false,
+    testedVersions: []
+  }
+}

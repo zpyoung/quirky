@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { PendingTagCatalogOp } from '../../../../../shared/workspace-view/workspace-view-ui'
+import { DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS } from '../../../../../shared/fork-workspace-view-filters/workspace-view-activity-filters'
+import { NO_WORKSPACE_ROW_FILTERS } from '../../../../../shared/workspace-view/workspace-row-filters'
+import type {
+  PendingTagCatalogOp,
+  SavedWorkspaceView
+} from '../../../../../shared/workspace-view/workspace-view-ui'
 import { PENDING_TAG_OP_MAX_AGE_MS } from '../../../../../shared/workspace-view/workspace-view-ui'
+import { useWorkspaceViewWindowStore } from '../workspace-views/workspace-view-window-store'
 
 const app = vi.hoisted(() => ({
   runtimeEnvironments: [{ id: 'remote' }],
@@ -10,12 +16,20 @@ const app = vi.hoisted(() => ({
   pendingTagCatalogOps: new Array<PendingTagCatalogOp>(),
   setPendingTagCatalogOps(ops: PendingTagCatalogOp[]) {
     app.pendingTagCatalogOps = ops
+  },
+  savedWorkspaceViews: new Array<SavedWorkspaceView>(),
+  setSavedWorkspaceViews(views: SavedWorkspaceView[]) {
+    app.savedWorkspaceViews = views
+  },
+  workspaceTagFilter: new Array<string>(),
+  setWorkspaceTagFilter(names: string[]) {
+    app.workspaceTagFilter = names
   }
 }))
 const rpc = vi.hoisted(() => ({
   calls: new Array<{ host: string; method: string; params: unknown }>()
 }))
-const failures = vi.hoisted(() => ({ recolor: false }))
+const failures = vi.hoisted(() => ({ recolor: false, rename: false }))
 const hostTags = vi.hoisted(() => ({
   remote: new Array<{ name: string; color: null; createdAt: number }>()
 }))
@@ -32,7 +46,7 @@ vi.mock('@/runtime/runtime-rpc-client', () => ({
       return { tags: host === 'local' ? [] : hostTags.remote }
     }
     rpc.calls.push({ host, method, params })
-    if (failures.recolor && 'color' in params) {
+    if ((failures.recolor && 'color' in params) || (failures.rename && 'newName' in params)) {
       throw new Error('host unreachable')
     }
     if (host === 'remote' && method === 'worktreeTag.update' && params.newName) {
@@ -49,12 +63,14 @@ import {
   refreshForUnlistedRowTags,
   refreshTagCatalog,
   refreshTagCatalogOnWake,
+  renameTag,
   useTagCatalogStore
 } from './tag-catalog-store'
 
 beforeEach(() => {
   rpc.calls.length = 0
   failures.recolor = false
+  failures.rename = false
   hostTags.remote = [{ name: 'a', color: null, createdAt: 1 }]
   app.pendingTagCatalogOps = []
   useTagCatalogStore.setState({ tagsByHost: {} })
@@ -122,6 +138,48 @@ describe('replaying owed catalog ops', () => {
       { name: 'b', newName: 'c' },
       { name: 'c' }
     ])
+  })
+})
+
+describe('renaming a tag that views filter on', () => {
+  const filtersOn = (...tags: string[]) => ({ ...NO_WORKSPACE_ROW_FILTERS, tags })
+  const savedView = (id: string, ...tags: string[]): SavedWorkspaceView => ({
+    id,
+    name: id,
+    starred: true,
+    filters: filtersOn(...tags),
+    activityFilters: DEFAULT_WORKSPACE_VIEW_ACTIVITY_FILTERS,
+    groupBy: 'none',
+    sortBy: 'recent',
+    createdAt: 0
+  })
+
+  beforeEach(async () => {
+    app.savedWorkspaceViews = [savedView('uses-tag', 'a', 'b'), savedView('other', 'c')]
+    app.workspaceTagFilter = ['a']
+    useWorkspaceViewWindowStore.setState({ drafts: { other: { filters: filtersOn('c', 'a') } } })
+    await refreshTagCatalog()
+  })
+
+  it('carries saved views, unsaved edits and All over to the new name', async () => {
+    expect(await renameTag('A', 'B')).toEqual({ ok: true })
+
+    expect(app.savedWorkspaceViews.map((view) => view.filters.tags)).toEqual([['b'], ['c']])
+    expect(app.workspaceTagFilter).toEqual(['b'])
+    expect(useWorkspaceViewWindowStore.getState().drafts.other?.filters?.tags).toEqual(['c', 'b'])
+  })
+
+  it('keeps the old name until a host takes the rename', async () => {
+    failures.rename = true
+    expect(await renameTag('a', 'b')).toMatchObject({ ok: false })
+
+    expect(app.savedWorkspaceViews[0]?.filters.tags).toEqual(['a', 'b'])
+    expect(app.workspaceTagFilter).toEqual(['a'])
+
+    failures.rename = false
+    await refreshTagCatalog()
+    expect(app.savedWorkspaceViews[0]?.filters.tags).toEqual(['b'])
+    expect(app.workspaceTagFilter).toEqual(['b'])
   })
 })
 
