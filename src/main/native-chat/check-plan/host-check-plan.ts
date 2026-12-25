@@ -20,9 +20,12 @@ import {
   type CheckPlanServiceDeps
 } from './check-plan-service'
 import { readGitHubChecks } from './ci-check-evidence'
+import { checksCovering } from './policy-in-force'
 
 // Within the time a module gives its request.
 const TURN_END_LIMIT_MS = 5_000
+
+type CoveringCheck = { id: string; title: string; how: 'run' | 'ci' | 'skip' | 'none' }
 
 /** What an agent's module may do with its chat's plan: read it, and propose test files. */
 export type ChatCheckPlan = {
@@ -31,6 +34,8 @@ export type ChatCheckPlan = {
   /** As of now, for a reader in the middle of a turn. What is being corrected reads as pending. */
   current(): Promise<VerificationChecklist | null>
   evidence(checkId: string): Promise<CheckEvidence | null>
+  /** The listed checks whose paths cover any of these, and where each may run. None was run for it. */
+  covering(paths: readonly string[]): Promise<CoveringCheck[]>
   /** Asks for the permitted check that covers each file. It never says one ran. */
   linkTests(source: string, paths: readonly string[]): Promise<void>
   /** Whether one correction may start now. An answer that allows it has already used it up. */
@@ -59,8 +64,9 @@ function chatCheckPlan(
     directory,
     logger,
     observer,
-    corrections
-  }: Pick<CheckPlanServiceDeps, 'directory' | 'logger'> & {
+    corrections,
+    records
+  }: Pick<CheckPlanServiceDeps, 'directory' | 'logger' | 'records'> & {
     service: CheckPlanService
     observer: CheckPlanObserver
     corrections: CheckCorrections
@@ -78,6 +84,15 @@ function chatCheckPlan(
       return judged && corrections.whileRunning(sessionId, judged.checklist)
     },
     evidence: (checkId) => service.evidence(sessionId, checkId),
+    covering: async (paths) => {
+      const root = await directory(sessionId)
+      const checks = root === null ? [] : await checksCovering(root, records.plan(sessionId), paths)
+      return checks.map(({ id, title, run, ci, skip }) => ({
+        id,
+        title,
+        how: run ? 'run' : ci ? 'ci' : skip ? 'skip' : 'none'
+      }))
+    },
     decideCorrection: (run) => corrections.decide(sessionId, run),
     settleCorrection: (operationId, state) => {
       if (corrections.settle(sessionId, operationId, state)) {
@@ -159,6 +174,9 @@ export function createHostCheckPlan(deps: () => HostDeps) {
     refresh: (sessionId: string) => observer.refreshed(sessionId),
     correctionIds: (sessionId: string) => records.correctionIds(sessionId),
     of: (sessionId: string): ChatCheckPlan =>
-      chatCheckPlan({ service, directory, logger: deps().logger, observer, corrections }, sessionId)
+      chatCheckPlan(
+        { service, directory, logger: deps().logger, observer, corrections, records },
+        sessionId
+      )
   }
 }

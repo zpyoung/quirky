@@ -102,6 +102,7 @@ const recorded = (current: () => Promise<VerificationChecklist | null>) => ({
   current,
   checklist: () => Promise.reject(new Error('waits for the turn to end')),
   evidence: async () => null,
+  covering: async () => [],
   linkTests: async () => {},
   decideCorrection: () => Promise.reject(new Error('not asked')),
   settleCorrection: () => {}

@@ -4,11 +4,9 @@
 // agent's own approved tool calls and CI run one. This reads what they did and decides what it means.
 
 import { createHash } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
 import type { CheckExpectation, CheckResult } from '../../../packages/plugin-sdk/check-results'
 import { isSameCheckInput } from '../../../packages/plugin-sdk/check-results'
 import type { AgentJournalToolCallItem } from '../../../shared/agent-session-journal-types'
-import { resolveRepoConfigPathAsync } from '../../../shared/repo-config-paths'
 import { gitExecFileAsync } from '../../git/runner'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/structured-agent-session-logger'
 import { planChecks, type CheckPlan } from './check-plan'
@@ -20,7 +18,7 @@ import {
   type CheckSuggestion,
   type RequirementCoverage
 } from './check-plan-inputs'
-import type { CheckPlanRecords, StoredCheck, StoredCheckPlan } from './check-plan-records'
+import type { CheckPlanRecords, StoredCheck } from './check-plan-records'
 import { digestOf, readCheckPolicy, type CheckPolicy, type PolicyCheck } from './check-policy'
 import {
   checkExpectation,
@@ -31,6 +29,7 @@ import {
 } from './check-verdicts'
 import { ciOutcome, type GitHubReview, type ReadCiChecks } from './ci-check-evidence'
 import { permittedRun, type PermittedRun } from './command-words'
+import { policyInForce, readPolicyText } from './policy-in-force'
 import { endOf } from './finished-check-run'
 import {
   changedSince,
@@ -119,7 +118,7 @@ export class CheckPlanService {
     if (directory === null) {
       return
     }
-    const policyText = await this.readPolicyText(directory)
+    const policyText = await readPolicyText(directory)
     const read =
       policyText !== null && readCheckPolicy(policyText)
         ? await readWorkspaceCheckInput(directory)
@@ -209,7 +208,7 @@ export class CheckPlanService {
     if (directory === null || !stored) {
       return { read: false, waiting: false }
     }
-    const { policy } = policyInForce(stored, await this.readPolicyText(directory))
+    const { policy } = policyInForce(stored, await readPolicyText(directory))
     const checks = (policy?.checks ?? []).filter(({ ci }) => ci)
     const commit = checks.length > 0 ? await this.headOf(directory) : null
     const statuses = () => {
@@ -353,7 +352,7 @@ export class CheckPlanService {
     if (directory === null || !stored) {
       return null
     }
-    const text = await this.readPolicyText(directory)
+    const text = await readPolicyText(directory)
     const { policy } = policyInForce(stored, text)
     const matched = (policy?.checks ?? []).flatMap((check) => {
       const read = check.run && permittedRun(run.command, check.run, directory, run.cwd)
@@ -449,7 +448,7 @@ export class CheckPlanService {
       policy,
       current,
       changed: policyChanged
-    } = policyInForce(stored, await this.readPolicyText(directory))
+    } = policyInForce(stored, await readPolicyText(directory))
     const wanted = policy || requirements.coverage !== 'none' || stored.suggestions.length > 0
     if (!wanted) {
       return null
@@ -505,11 +504,6 @@ export class CheckPlanService {
     return { coverage: 'current', ...read.data }
   }
 
-  private async readPolicyText(directory: string): Promise<string | null> {
-    const path = await resolveRepoConfigPathAsync(directory, 'yaml')
-    return path === null ? null : readFile(path, 'utf8')
-  }
-
   private async headOf(directory: string): Promise<string | null> {
     return gitExecFileAsync(['rev-parse', '--verify', 'HEAD'], { cwd: directory })
       .then(({ stdout }) => stdout.trim())
@@ -543,18 +537,6 @@ export class CheckPlanService {
 
   private warn(message: string, sessionId: string, error: unknown): void {
     this.deps.logger.warn(message, { scope: 'check-plan', sessionId, error })
-  }
-}
-
-/** The list the chat started with stays in force, so an agent can't lower its own bar. */
-function policyInForce(stored: StoredCheckPlan, text: string | null) {
-  const started =
-    stored.baseline.policyText === null ? null : readCheckPolicy(stored.baseline.policyText)
-  const current = text === null ? null : readCheckPolicy(text)
-  return {
-    policy: started ?? current,
-    current,
-    changed: started?.digest !== current?.digest
   }
 }
 
