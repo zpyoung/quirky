@@ -312,6 +312,11 @@ it('comes back to the same place after a reload, from what the host still allows
   panel.slot({ slotId: 'explorer-workspace', projectKey: 'project:p1', resourceId: 'worktree:w1' })
   await settled()
   expect(names()).toEqual(shown)
+
+  // A question about a project that is no longer granted says nothing in another one.
+  await loadPanel({ ...saved, key: 'project:other' })
+  await vi.waitFor(() => expect(names()).toContain('plugins.list'))
+  expect(find<HTMLInputElement>('#question').value).toBe('')
 })
 
 it('opens a review by ID with only what it points at', async () => {

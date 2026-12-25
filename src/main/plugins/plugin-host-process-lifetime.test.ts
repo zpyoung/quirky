@@ -405,6 +405,7 @@ describe('admitted plugin host calls', () => {
     ['paired-device', 'liveResources.open'],
     ['paired-device', 'liveResources.next'],
     ['paired-device', 'fileReferences.inspect'],
+    ['paired-device', 'fileReferences.cite'],
     ['paired-device', 'languageNavigation.query'],
     ['plugin', 'languageNavigation.query']
   ] as const)('lets a %s caller use %s only while its command runs', async (kind, method) => {

@@ -440,6 +440,10 @@ async function start() {
   }
   state.projects = answer.projects
   const granted = (key) => answer.projects.some((project) => project.key === key)
+  if (state.wanted && !granted(state.wanted.key)) {
+    // Its question named things of a project that this panel may no longer show.
+    state.wanted = null
+  }
   const key = [state.wanted?.key, state.key, answer.projects[0]?.key].find(granted)
   if (!key) {
     showNothing()
