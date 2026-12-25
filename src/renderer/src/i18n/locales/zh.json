@@ -20027,6 +20027,7 @@
         "titleMany": "要撤销 Pi 对 {{count}} 个文件的编辑吗？",
         "titleOne": "要撤销 Pi 对 1 个文件的编辑吗？",
         "titleSome": "要在 {{total}} 个文件中的 {{undoing}} 个撤销 Pi 的编辑吗？",
+        "tooSlow": "计算所需时间过长，因此 Quirky 没有动任何文件。请改为逐个撤销文件。",
         "unavailable": "Quirky 目前无法在此聊天中撤销文件。没有文件被更改。",
         "unconfirmed": "运行此聊天的电脑没有告知结果。请再次检查：Quirky 绝不会将相同的编辑撤销两次。",
         "unconfirmedTitle": "Quirky 无法确定撤销了什么",

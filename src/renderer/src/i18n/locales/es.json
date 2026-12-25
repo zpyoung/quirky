@@ -20028,6 +20028,7 @@
         "titleMany": "¿Deshacer los cambios de Pi en {{count}} archivos?",
         "titleOne": "¿Deshacer los cambios de Pi en 1 archivo?",
         "titleSome": "¿Deshacer los cambios de Pi en {{undoing}} de {{total}} archivos?",
+        "tooSlow": "Quirky tardó demasiado en calcularlo, así que no tocó ningún archivo. Deshaz los archivos de uno en uno.",
         "unavailable": "Quirky no puede deshacer archivos en este chat ahora mismo. No se cambió ningún archivo.",
         "unconfirmed": "El equipo que ejecuta este chat no dijo cómo terminó. Comprueba de nuevo: Quirky nunca deshace los mismos cambios dos veces.",
         "unconfirmedTitle": "Quirky no sabe qué se deshizo",

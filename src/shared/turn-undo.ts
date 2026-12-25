@@ -21,11 +21,13 @@ const TURN_UNDO_REFUSALS = [
   'busy',
   'gone',
   'unavailable',
+  'too-slow',
   'write-failed',
   'interrupted',
   'unrecognized'
 ] as const
-/** `changed`: not what the preview showed. `unrecognized`: a reason from a newer host. */
+/** `changed`: not what the preview showed. `too-slow`: working it out outlasted the time the windows
+ *  hold their saves. `unrecognized`: a reason from a newer host. */
 export type TurnUndoRefusal = (typeof TURN_UNDO_REFUSALS)[number]
 
 const Refusal = openEnum(TURN_UNDO_REFUSALS, 'unrecognized')

@@ -909,6 +909,13 @@
     "ko": "이 변경 내용은 더 이상 사용할 수 없습니다. Quirky는 제한된 기간 동안만 보관합니다.",
     "zh": "这些更改已不再可用。Quirky 仅在有限时间内保留它们。"
   },
+  "session.turnUndo.tooSlow": {
+    "es": "Quirky tardó demasiado en calcularlo, así que no tocó ningún archivo. Deshaz los archivos de uno en uno en tu Mac.",
+    "fr": "Quirky a mis trop de temps à le calculer et n’a donc touché à aucun fichier. Annulez plutôt les fichiers un par un sur votre Mac.",
+    "ja": "計算に時間がかかりすぎたため、Quirkyはどのファイルにも触れていません。Macでファイルを1つずつ元に戻してください。",
+    "ko": "계산하는 데 너무 오래 걸려 Quirky가 어떤 파일도 건드리지 않았습니다. Mac에서 파일을 하나씩 실행 취소하세요.",
+    "zh": "计算所需时间过长，因此 Quirky 没有动任何文件。请改为在 Mac 上逐个撤销文件。"
+  },
   "session.turnUndo.notSaved": {
     "es": "Quirky no guardó las versiones anteriores.",
     "fr": "Quirky n’a pas enregistré les versions précédentes.",

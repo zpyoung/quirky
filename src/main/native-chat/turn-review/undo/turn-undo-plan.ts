@@ -3,6 +3,7 @@
 
 import { createHash } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
+import { mapWithConcurrency } from '../../../../shared/map-with-concurrency'
 import type { TurnUndoPreviewFile } from '../../../../shared/turn-undo'
 import { sameContents } from '../../../pi/harness-bridge/edit-explanation'
 import { replayableEdits, type EditReplay } from '../../../pi/harness-bridge/edit-replay'
@@ -26,7 +27,13 @@ import { movedOnReason, preventedReason } from './turn-undo-reasons'
 /** What the windows hold is merged where the files are, so it doesn't rule out a replay. */
 const NOTHING_UNSAVED = { texts: [], silentPaths: [], combinedDiffPaths: [] }
 
-type TurnUndoPlanDeps = WindowHoldDeps & { versions: Pick<EditVersions, 'ofTurn'> }
+/** Each file reads its saved versions, and may run git to merge. */
+const FILES_AT_ONCE = 8
+
+type TurnUndoPlanDeps = WindowHoldDeps & {
+  versions: Pick<EditVersions, 'ofTurn'>
+  now: () => number
+}
 
 type TurnUndoRequest = {
   sessionId: string
@@ -49,6 +56,8 @@ export type TurnUndoPlan = {
   disk: ReadonlyMap<string, DiskFile>
   digest: string
   held: HeldWindows
+  /** When the windows were asked, which is when their hold began. */
+  heldSince: number
   nameOf: WindowPath
 }
 
@@ -215,41 +224,36 @@ export async function planTurnUndo(
   if (wanted.length === 0) {
     return null
   }
-  const considered: Considered[] = []
-  for (const path of wanted) {
-    considered.push(await consider(deps, request, root, path))
-  }
+  const considered = await mapWithConcurrency(wanted, FILES_AT_ONCE, (path) =>
+    consider(deps, request, root, path)
+  )
   const nameOf = await windowPaths(deps.workspaceRoot)
   const locations = considered.flatMap((file) => (isReady(file) ? [file.location] : []))
+  const heldSince = deps.now()
   const held = await holdWindows(deps, locations, nameOf)
   try {
     const disk = await readRevertFiles(locations)
-    const files: TurnUndoPreviewFile[] = []
-    const plans: RevertFilePlan[] = []
-    const basis: unknown[] = []
-    for (const file of considered) {
-      const found = isReady(file) ? disk.get(file.location.absolute) : undefined
-      const name = isReady(file) ? nameOf(file.location) : null
-      const texts = held.texts.filter(({ path }) => path === name)
-      let shown: TurnUndoPreviewFile
-      if (isReady(file)) {
-        const plan = await planHeldFile(deps, file.target, disk, held, nameOf)
-        shown = shownFile(file, plan, found, texts)
-        plans.push(plan)
-      } else {
-        shown = file
+    const planned = await mapWithConcurrency(considered, FILES_AT_ONCE, async (file) => {
+      if (!isReady(file)) {
+        return { shown: file, plan: null, basis: basisOf(file, file, undefined, []) }
       }
-      files.push(shown)
-      basis.push(basisOf(shown, file, found, texts))
-    }
+      const found = disk.get(file.location.absolute)
+      const name = nameOf(file.location)
+      const texts = held.texts.filter(({ path }) => path === name)
+      const plan = await planHeldFile(deps, file.target, disk, held, nameOf)
+      const shown = shownFile(file, plan, found, texts)
+      return { shown, plan, basis: basisOf(shown, file, found, texts) }
+    })
+    const plans = planned.flatMap(({ plan }) => (plan ? [plan] : []))
     return {
       root,
-      files,
+      files: planned.map(({ shown }) => shown),
       plans,
       changes: plans.flatMap((plan) => (plan.state === 'reverted' ? plan.changes : [])),
       disk,
-      digest: sha256(JSON.stringify([turnId, basis])),
+      digest: sha256(JSON.stringify([turnId, planned.map(({ basis }) => basis)])),
       held,
+      heldSince,
       nameOf
     }
   } catch (error) {

@@ -47,7 +47,7 @@ const write = (name: string, text: string) => writeFile(join(folder, name), text
 const read = (name: string) => readFile(join(folder, name), 'utf8')
 
 /** A new process on the same database. */
-function start() {
+function start({ now, beforeHold }: { now?: () => number; beforeHold?: () => void } = {}) {
   const database = () => openTestJournalHostDatabase(state)
   const versions = new EditVersions(database)
   const records = new TurnUndoRecords(database)
@@ -57,17 +57,21 @@ function start() {
     records,
     workspace: async () => ({ id: 'workspace', folder, root: folder }),
     gateway: () => ({
-      collect: async () => ({
-        texts: [],
-        silentPaths: [],
-        combinedDiffPaths: [],
-        release: async () => undefined
-      })
+      collect: async () => {
+        beforeHold?.()
+        return {
+          texts: [],
+          silentPaths: [],
+          combinedDiffPaths: [],
+          release: async () => undefined
+        }
+      }
     }),
     fence: (_session, _folder, task) => task(),
     otherWriters: async () => [],
     owe: (_undo, change, paths) => owed.push([change, paths]),
-    logger: { warn: () => undefined }
+    logger: { warn: () => undefined },
+    ...(now ? { now } : {})
   })
   return { versions, records, undos, owed }
 }
@@ -188,6 +192,35 @@ it('gives two presses of one preview the same answer', async () => {
 
   expect(await undos.undo('chat', { ...press, operationId: 'second' })).toEqual(first)
   expect(await read('a.txt')).toBe('a.txt by Pi\n')
+})
+
+it('leaves every file alone when working it out outlasts the windows’ hold, and says that', async () => {
+  let clock = 0
+  let holding = 0
+  const { versions, undos } = start({ now: () => clock, beforeHold: () => (clock += holding) })
+  await edited(versions, ['a.txt'])
+  const press = await pressOf(undos, 'first')
+  holding = 9_000
+
+  expect(await undos.undo('chat', press)).toEqual({ ok: false, reason: 'too-slow' })
+  expect(await read('a.txt')).toBe('a.txt by Pi\n')
+})
+
+it('has the whole hold for merging, however long the saved versions took to read', async () => {
+  let clock = 0
+  let reading = 0
+  const { versions, undos } = start({ now: () => clock })
+  await edited(versions, ['a.txt'])
+  const ofTurn = versions.ofTurn.bind(versions)
+  versions.ofTurn = (...args) => {
+    clock += reading
+    return ofTurn(...args)
+  }
+  const press = await pressOf(undos, 'first')
+  reading = 9_000
+
+  expect(await undos.undo('chat', press)).toMatchObject({ ok: true })
+  expect(await read('a.txt')).toBe('a.txt before\n')
 })
 
 it('keeps the copies of the newest undo and drops the oldest past a chat’s bounds', async () => {

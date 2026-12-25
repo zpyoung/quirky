@@ -155,10 +155,13 @@ export function mobileUndoConfirmation(
   }
 }
 
+export const mobileUndoBusyWords = (t: Translate): string =>
+  t('session.turnUndo.busy', 'Pi is still working. Undo is available when it finishes.')
+
 function stopReason(stop: TurnUndoStop, t: Translate): string {
   switch (stop.reason) {
     case 'busy':
-      return t('session.turnUndo.busy', 'Pi is still working. Undo is available when it finishes.')
+      return mobileUndoBusyWords(t)
     case 'changed':
       return t(
         'session.turnUndo.changed',
@@ -174,6 +177,11 @@ function stopReason(stop: TurnUndoStop, t: Translate): string {
       return t(
         'session.turnUndo.unavailable',
         "Quirky can't undo files in this chat right now. No file was changed."
+      )
+    case 'too-slow':
+      return t(
+        'session.turnUndo.tooSlow',
+        'Quirky needed too long to work this out, so it left every file alone. Undo the files one at a time on your Mac instead.'
       )
     case 'interrupted':
       return t(

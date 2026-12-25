@@ -155,15 +155,16 @@ export class TurnUndos {
       if (working()) {
         return refused('busy')
       }
-      const started = this.now()
       const plan = await this.plan(ready, { ...shown, undone })
       if (!plan) {
         return refused('changed')
       }
       try {
-        const isSame = plan.digest === shown.digest && (await this.stillHolds(plan))
-        if (!isSame || this.now() - started > HOLD_BUDGET_MS) {
+        if (plan.digest !== shown.digest || !(await this.stillHolds(plan))) {
           return refused('changed')
+        }
+        if (this.now() - plan.heldSince > HOLD_BUDGET_MS) {
+          return refused('too-slow')
         }
         const result = await this.write(plan, { sessionId, turnId, previewId, operationId })
         if (!result.ok) {
@@ -243,7 +244,14 @@ export class TurnUndos {
   ): Promise<TurnUndoPlan | null> {
     const { versions, records, logger } = this.deps
     return planTurnUndo(
-      { gateway, workspaceId: workspace.id, workspaceRoot: workspace.root, logger, versions },
+      {
+        gateway,
+        workspaceId: workspace.id,
+        workspaceRoot: workspace.root,
+        logger,
+        versions,
+        now: () => this.now()
+      },
       {
         sessionId,
         turnId,

@@ -20161,6 +20161,7 @@
         "titleMany": "Annuler les modifications de Pi dans {{count}} fichiers ?",
         "titleOne": "Annuler les modifications de Pi dans 1 fichier ?",
         "titleSome": "Annuler les modifications de Pi dans {{undoing}} fichiers sur {{total}} ?",
+        "tooSlow": "Quirky a mis trop de temps à le calculer et n’a donc touché à aucun fichier. Annulez plutôt les fichiers un par un.",
         "unavailable": "Quirky ne peut pas annuler de fichiers dans ce chat pour l’instant. Aucun fichier n’a été modifié.",
         "unconfirmed": "L’ordinateur qui exécute ce chat n’a pas indiqué le résultat. Vérifiez à nouveau : Quirky n’annule jamais deux fois les mêmes modifications.",
         "unconfirmedTitle": "Quirky ne sait pas ce qui a été annulé",

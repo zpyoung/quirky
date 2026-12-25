@@ -167,6 +167,11 @@ export function undoStopWords(stop: TurnUndoStop): string {
         'components.chat.turnUndo.unavailable',
         "Quirky can't undo files in this chat right now. No file was changed."
       )
+    case 'too-slow':
+      return translate(
+        'components.chat.turnUndo.tooSlow',
+        'Quirky needed too long to work this out, so it left every file alone. Undo the files one at a time instead.'
+      )
     case 'interrupted':
       return translate(
         'components.chat.turnUndo.interrupted',

@@ -22324,6 +22324,7 @@
         "titleMany": "Undo Pi's edits to {{count}} files?",
         "titleOne": "Undo Pi's edits to 1 file?",
         "titleSome": "Undo Pi's edits to {{undoing}} of {{total}} files?",
+        "tooSlow": "Quirky needed too long to work this out, so it left every file alone. Undo the files one at a time instead.",
         "unavailable": "Quirky can't undo files in this chat right now. No file was changed.",
         "unconfirmed": "The computer running this chat didn't say how it ended. Check again: Quirky never undoes the same edits twice.",
         "unconfirmedTitle": "Quirky can't tell what was undone",
