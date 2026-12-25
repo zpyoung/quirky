@@ -12679,6 +12679,7 @@
           "moduleCheckCorrection": "Renvoie l’agent au travail une fois lorsqu’une vérification lancée pour votre message échoue. Cela consomme davantage de votre budget de modèle.",
           "moduleTrajectory": "Suit les appels d’outils, les requêtes au modèle et les sous-agents pour une trace d’activité. Quirky n’en conserve que pour les projets que vous autorisez avec quirky observe, et s’en sert pour calculer le coût d’un chat.",
           "moduleChangeImpact": "Permet à l’agent de trouver le code, les tests et les vérifications qui dépendent d’une modification. Il faut le plugin Code Intelligence dans le projet du chat.",
+          "moduleDelegation": "Permet à l’agent de confier des questions, des revues et des modifications délimitées à des spécialistes dans leurs propres sessions, et montre ce que chacun fait et coûte. Ils n’ont jamais un outil que l’agent n’a pas, mais les règles de vos autres extensions Pi ne s’appliquent pas à eux.",
           "moduleProjectKnowledge": "Permet à l’agent de proposer ce que les prochains chats doivent savoir, et envoie avec vos épingles les entrées approuvées qui conviennent au travail. Le contexte épinglé est nécessaire."
         },
         "PluginStopChatsDialog": {

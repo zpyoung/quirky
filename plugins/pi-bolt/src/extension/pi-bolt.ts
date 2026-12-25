@@ -2,6 +2,7 @@ import { harnessExtension } from '@quirky/plugin-sdk/harness-bridge'
 import { changeImpact } from './change-impact'
 import { checkCorrection } from './check-correction'
 import { checkPlan } from './check-plan'
+import { delegation } from './delegation'
 import { editVersions } from './edit-versions'
 import { languageTools } from './language-tools'
 import { pinnedContext } from './pinned-context'
@@ -26,5 +27,6 @@ export default harnessExtension([
   languageTools,
   editVersions,
   changeImpact,
+  delegation,
   projectKnowledge
 ])

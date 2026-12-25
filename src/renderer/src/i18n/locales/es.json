@@ -12549,6 +12549,7 @@
           "moduleCheckCorrection": "Devuelve la tarea al agente una vez cuando falla una comprobación que ejecutó para tu mensaje. Eso consume más de tu presupuesto del modelo.",
           "moduleTrajectory": "Sigue las llamadas a herramientas, las solicitudes al modelo y los subagentes para un registro de actividad. Quirky solo lo guarda para los proyectos que permitas con quirky observe, y con él calcula cuánto ha costado un chat.",
           "moduleChangeImpact": "Permite que el agente encuentre el código, las pruebas y las comprobaciones que dependen de un cambio. Necesita el plugin Code Intelligence en el proyecto del chat.",
+          "moduleDelegation": "Permite que el agente encargue preguntas, revisiones y ediciones acotadas a especialistas en sesiones propias, y muestra qué hace y cuánto cuesta cada uno. Nunca reciben una herramienta que el agente no tenga, pero las reglas de tus otras extensiones de Pi no se les aplican.",
           "moduleProjectKnowledge": "Permite que el agente proponga lo que deben saber los próximos chats y envía con lo que fijas las entradas aprobadas que encajan con el trabajo. Necesita el contexto fijado."
         },
         "PluginStopChatsDialog": {

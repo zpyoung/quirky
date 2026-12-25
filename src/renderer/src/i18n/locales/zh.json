@@ -12554,6 +12554,7 @@
           "moduleCheckCorrection": "当为你的消息运行的检查失败时，让代理返工一次。这会消耗更多模型预算。",
           "moduleTrajectory": "跟踪工具调用、模型请求和子智能体，用于活动记录。Quirky 只为你用 quirky observe 允许的项目保存这些记录，并据此计算聊天的费用。",
           "moduleChangeImpact": "让智能体查找受更改影响的代码、测试和检查。聊天所在的项目需要启用 Code Intelligence 插件。",
+          "moduleDelegation": "让智能体将限定范围的问题、审查和编辑交给在独立会话中运行的专员，并显示每个专员的工作和费用。它们不会获得智能体没有的工具，但你的其他 Pi 扩展的规则对它们不生效。",
           "moduleProjectKnowledge": "让智能体提出后续聊天应了解的内容，并将与工作相关的已批准条目随你固定的内容一起发送。需要开启固定的上下文。"
         },
         "PluginStopChatsDialog": {
