@@ -87,7 +87,7 @@ function agentStartInput(store: IssueStore, id: string, input: unknown) {
 }
 
 const starts = ['start.plan', 'start.approve', 'start.cancel', 'pipeline.list']
-const reads = ['lookup', 'search', 'changes', 'capture']
+const reads = ['lookup', 'search', 'changes', 'capture', 'record']
 const requests = ['propose', 'outcome', 'link', 'reserve', 'commit', 'release']
 const reviews = ['approval.list', 'approval.decide']
 async function invoke(context: Context, id: string, asked: unknown, tool = false) {
@@ -151,8 +151,8 @@ async function invoke(context: Context, id: string, asked: unknown, tool = false
       const value = reads.includes(method)
         ? readExchange(store.connection(), key, method, input)
         : proposeChange(store, key, caller.subject, caller.authority, method, input)
-      // Every provider of `captures.resolve` answers with the record itself.
-      return method === 'capture' ? value : { ok: true, value }
+      // Every provider of a `captures` route answers with the record itself.
+      return method === 'capture' || method === 'record' ? value : { ok: true, value }
     }
     if (id === 'recovery.list' || id === 'recovery.resolve') {
       const key = caller.projectKeys[0]

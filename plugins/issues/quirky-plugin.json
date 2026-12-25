@@ -467,6 +467,12 @@
         "consumers": ["quirky.project-resources"]
       },
       {
+        "name": "captures.export",
+        "version": 1,
+        "handler": "export.record",
+        "consumers": ["quirky.project-resources"]
+      },
+      {
         "name": "lookup",
         "version": 1,
         "handler": "export.lookup",

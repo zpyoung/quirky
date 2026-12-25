@@ -66,7 +66,9 @@ const exportedRecord = z.discriminatedUnion('state', [
     revision: z.string().min(1).max(256),
     text: z.string().min(1)
   }),
-  z.object({ state: z.literal('missing') })
+  z.object({ state: z.literal('missing') }),
+  /** More than one answer can hold, so it is more than a copy can hold as well. */
+  z.object({ state: z.literal('too_large') })
 ])
 
 export const askForRecordText = (

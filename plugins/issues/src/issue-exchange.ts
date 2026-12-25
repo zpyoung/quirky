@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { z } from 'zod'
 import { resolveCapture } from './captured-records'
+import { exportRecord } from './exported-records'
 import { formatIssueId } from './issue-ids'
 import { findSubjectUid } from './issues-lookup'
 import { readNumber, readText, requireIssue } from './issues-row-mapping'
@@ -95,6 +96,9 @@ export function readExchange(db: DatabaseSync, key: string, method: string, inpu
   }
   if (method === 'capture') {
     return resolveCapture(db, key, input)
+  }
+  if (method === 'record') {
+    return exportRecord(db, key, input)
   }
   if (method === 'changes') {
     const { cursor, limit } = z.strictObject(page).parse(input)

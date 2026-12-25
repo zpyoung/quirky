@@ -33,7 +33,7 @@ type CopyContext = Pick<ResourceContext, 'fileReferences' | 'requests' | 'source
 
 const MAX_PATH_LENGTH = 512
 /** Leaves room for the digest in a revision, which other plugins keep to 256 characters. */
-const PLAIN_REVISION = /^[^\p{Cc}]{1,180}$/u
+const PLAIN_REVISION = /^[!-~]{1,180}$/
 const RECORD_TYPES = new Set(['issue', 'decision'])
 
 const sourceOf = (
@@ -208,6 +208,9 @@ async function captureRecord(
     throw new ReferenceRefusal('copy_reference_only')
   }
   const answer = await askForRecordText(context, projectKey, { pluginKey, type, id })
+  if (answer.state === 'too_large') {
+    throw new ReferenceRefusal('copy_too_large')
+  }
   if (answer.state !== 'found') {
     throw new ReferenceRefusal(answer.state === 'missing' ? 'source_missing' : 'source_unavailable')
   }
