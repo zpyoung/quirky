@@ -5,13 +5,8 @@
 
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
-import type {
-  CheckExpectation,
-  CheckResult,
-  CheckStatus
-} from '../../../packages/plugin-sdk/check-results'
+import type { CheckExpectation, CheckResult } from '../../../packages/plugin-sdk/check-results'
 import { isSameCheckInput } from '../../../packages/plugin-sdk/check-results'
-import { agentJournalToolCallLifecycle } from '../../../shared/agent-journal-tool-call-lifecycle'
 import type { AgentJournalToolCallItem } from '../../../shared/agent-session-journal-types'
 import { resolveRepoConfigPathAsync } from '../../../shared/repo-config-paths'
 import { gitExecFileAsync } from '../../git/runner'
@@ -36,6 +31,7 @@ import {
 } from './check-verdicts'
 import { ciOutcome, type GitHubReview, type ReadCiChecks } from './ci-check-evidence'
 import { permittedRun, type PermittedRun } from './command-words'
+import { endOf } from './finished-check-run'
 import {
   changedSince,
   commitCheckInput,
@@ -85,40 +81,13 @@ type LiveRun = {
 type LiveCheck = {
   recordId: string
   check: PolicyCheck
+  files: string[]
   result: CheckResult
   blocked: string | null
 }
 
 function evidenceId(itemId: string): string {
   return `run:${createHash('sha256').update(itemId).digest('hex').slice(0, 24)}`
-}
-
-function exitCodeOf(call: AgentJournalToolCallItem): number | undefined {
-  // Some agents only print the code: one at the head of a failed command's output, one after it.
-  const printed = /^(?:Error: )?Exit code (\d{1,3})\b|\nCommand exited with code (\d{1,3})$/.exec(
-    call.output?.head ?? ''
-  )
-  const code = printed?.[1] ?? printed?.[2]
-  return call.exitCode ?? (code === undefined ? undefined : Number(code))
-}
-
-function endOf(
-  call: AgentJournalToolCallItem,
-  { busyExit }: PolicyCheck
-): { status: CheckStatus; reason: string | null } {
-  const exit = exitCodeOf(call)
-  if (agentJournalToolCallLifecycle(call) === 'interrupted') {
-    return { status: 'canceled', reason: null }
-  }
-  if (call.endedAs !== undefined) {
-    return { status: 'unavailable', reason: 'ending_unknown' }
-  }
-  if (busyExit !== undefined && exit === busyExit) {
-    return { status: 'unavailable', reason: 'lock_busy' }
-  }
-  return call.state === 'completed' && (exit === undefined || exit === 0)
-    ? { status: 'passed', reason: null }
-    : { status: 'failed', reason: null }
 }
 
 export class CheckPlanService {
@@ -220,12 +189,41 @@ export class CheckPlanService {
     }
   }
 
-  /** The commit whose CI run was still going when it was last read. */
-  waitingCiHead(sessionId: string): string | null {
-    const waiting = this.deps.records
-      .results(sessionId)
-      .findLast(({ id, result }) => id.startsWith('ci:') && result.status === 'pending')
-    return waiting?.id.split(':')[1] ?? null
+  /** The runs still going, for a journal that was reopened while they went. */
+  liveRuns(sessionId: string): string[] {
+    const prefix = `${sessionId}\0`
+    return [...this.live.keys()]
+      .filter((key) => key.startsWith(prefix))
+      .map((key) => key.slice(prefix.length))
+  }
+
+  /** Reads CI again for the commit the workspace is on, unless every check passed there or it is
+   *  `justRead`. */
+  async readOpenCi(
+    sessionId: string,
+    review: GitHubReview,
+    justRead: string | null
+  ): Promise<{ read: boolean; waiting: boolean }> {
+    const directory = await this.deps.directory(sessionId)
+    const stored = this.deps.records.plan(sessionId)
+    if (directory === null || !stored) {
+      return { read: false, waiting: false }
+    }
+    const { policy } = policyInForce(stored, await this.readPolicyText(directory))
+    const checks = (policy?.checks ?? []).filter(({ ci }) => ci)
+    const commit = checks.length > 0 ? await this.headOf(directory) : null
+    const statuses = () => {
+      const records = this.deps.records.results(sessionId)
+      return checks.map(
+        (check) => records.find(({ id }) => id === `ci:${commit}:${check.id}`)?.result.status
+      )
+    }
+    const read =
+      commit !== null && commit !== justRead && statuses().some((status) => status !== 'passed')
+    if (read) {
+      await this.readCi(sessionId, review, commit)
+    }
+    return { read, waiting: commit !== null && statuses().includes('pending') }
   }
 
   /** Reads CI for `head`; `null` means the commit the workspace is on. */
@@ -257,18 +255,19 @@ export class CheckPlanService {
           ...bindings,
           input,
           requirementRevision: inScope ? bindings.requirementRevision : null
-        },
-        own?.result.attempt ?? lastAttempt(check.id, input, known) + 1
+        }
       )
       const evidence = `ci:${commit.slice(0, 12)}:${check.id}`
       this.deps.records.saveResult(sessionId, recordId, {
         result: {
           ...expected,
+          attempt: own?.result.attempt ?? lastAttempt(expected, known) + 1,
           status,
           reason,
           observedAt: this.time(),
           evidence: [{ id: evidence, digest: null }]
         },
+        files: [],
         urls: url ? { [evidence]: url } : {}
       })
     }
@@ -370,23 +369,24 @@ export class CheckPlanService {
     const before = situation.workspace
     const confirmed = !live.ended
     const checks = matched.map(({ check, read }): LiveCheck => {
-      const { input } = situation.bindings
+      const expected = checkExpectation(
+        { check, files: coveredFiles(situation.plan, check, read) },
+        situation.bindings
+      )
       const result: CheckResult = {
-        ...checkExpectation(
-          { check, files: coveredFiles(situation.plan, check, read) },
-          situation.bindings,
-          lastAttempt(check.id, input, this.deps.records.results(sessionId)) + 1
-        ),
+        ...expected,
+        attempt: lastAttempt(expected, this.deps.records.results(sessionId)) + 1,
         status: 'pending',
         reason: null,
         observedAt: this.time(),
         evidence: [{ id: evidenceId(run.itemId), digest: null }]
       }
       const recordId = `${run.itemId}#${check.id}`
-      this.deps.records.saveResult(sessionId, recordId, { result, urls: {} })
+      this.deps.records.saveResult(sessionId, recordId, { result, files: read.files, urls: {} })
       return {
         recordId,
         check,
+        files: read.files,
         result,
         blocked: !confirmed
           ? 'input_unconfirmed'
@@ -413,7 +413,7 @@ export class CheckPlanService {
     const digest = /^[0-9a-f]{64}$/.test(call.output?.digest ?? '')
       ? (call.output?.digest ?? null)
       : null
-    for (const { recordId, check, result, blocked } of run.checks) {
+    for (const { recordId, check, files, result, blocked } of run.checks) {
       const end = endOf(call, check)
       // A failure or a stop is worth showing as it is; only a pass needs certain inputs.
       const doubt = blocked ?? (same ? null : 'files_changed_during_run')
@@ -426,6 +426,7 @@ export class CheckPlanService {
           observedAt: this.time(),
           evidence: [{ id: evidenceId(itemId), digest }]
         },
+        files,
         urls: {}
       })
     }

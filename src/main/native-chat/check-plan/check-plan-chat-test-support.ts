@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path'
 import { vi } from 'vitest'
 import type { AgentJournalToolCallItem } from '../../../shared/agent-session-journal-types'
 import type { PRCheckDetail } from '../../../shared/github/check-types'
+import { chatReviewLink } from '../../../shared/native-chat-review'
 import {
   isOpenVerificationItem,
   type VerificationChecklist
@@ -20,6 +21,7 @@ import type { StructuredAgentSessionLogger } from '../agent-session-wire/structu
 import type { ApprovedRequirements } from './check-plan-inputs'
 import { CheckPlanRecords } from './check-plan-records'
 import { CheckPlanService } from './check-plan-service'
+import type { GitHubReview } from './ci-check-evidence'
 
 export const CHAT = 'chat-1'
 export const LOGGER: StructuredAgentSessionLogger = { warn: () => {}, error: () => {} }
@@ -48,6 +50,25 @@ export const POLICY = `checks:
     paths: ['migrations/**']
     run: pnpm migrate
 `
+
+export function review(): GitHubReview {
+  const link = chatReviewLink('https://github.com/acme/app/pull/7')
+  if (link?.provider !== 'github') {
+    throw new Error('not a GitHub link')
+  }
+  return link
+}
+
+export function ciCheck(name: string, more: Partial<PRCheckDetail> = {}): PRCheckDetail {
+  return {
+    name,
+    status: 'completed',
+    conclusion: 'success',
+    url: `https://github.com/acme/app/actions/runs/1`,
+    startedAt: '2026-12-24T11:00:00.000Z',
+    ...more
+  }
+}
 
 const temps: string[] = []
 

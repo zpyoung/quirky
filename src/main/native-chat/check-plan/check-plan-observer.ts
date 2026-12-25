@@ -5,6 +5,7 @@ import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalItemBody,
   type AgentJournalItemIdentity,
+  type AgentJournalToolCallItem,
   type AgentJournalTurnScope
 } from '../../../shared/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../../../shared/agent-session-journal-producer'
@@ -20,6 +21,7 @@ import {
 import type { TurnObserverJournal } from '../agent-session-wire/structured-agent-session-turn-observer'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/structured-agent-session-logger'
 import { shellCommandOf } from '../agent-session-timeline/test-result-derivation'
+import { holdsBackgroundTask, runEnding } from './background-run-ending'
 import type { CheckPlanService } from './check-plan-service'
 import type { GitHubReview } from './ci-check-evidence'
 
@@ -29,6 +31,8 @@ export type CheckPlanObserverDeps = {
   logger: StructuredAgentSessionLogger
   /** False when this process may not write the journal. */
   canWrite?: () => boolean
+  /** Tests drive this; production takes the default. */
+  ciPollMs?: number
 }
 
 type Turn = { turnId: string; itemId: string }
@@ -43,20 +47,39 @@ type SessionState = {
   running: boolean
   /** Told when the turn ends. */
   waiting: Set<() => void>
-  /** Shell calls seen running, until their end is seen. */
+  /** Shell calls whose command hasn't been seen to end. */
   calls: Set<string>
+  /** The rows of what the agent left running in the background. */
+  tasks: Set<string>
   row: PublishedRow | null
   review: GitHubReview | null
+  /** What each review notice said when it was last read. */
+  notices: Map<string, string>
+  ciPoll: NodeJS.Timeout | undefined
+  ciPollUntil: number
   work: Promise<void>
   /** The refresh that is last in line and has read nothing yet, so another would say the same. */
   lastRefresh: symbol | null
 }
 
 const MAX_OBSERVED_SESSIONS = 64
+const CI_POLL_MS = 45_000
+const CI_POLL_WINDOW_MS = 30 * 60_000
+const UNSEEN_ENDING: AgentJournalToolCallItem = {
+  kind: 'tool-call',
+  name: '',
+  input: null,
+  state: 'failed',
+  endedAs: 'unverifiable'
+}
 const MOVES_SHELL = /(?:^|[;&|(\n])\s*(?:cd|pushd|popd)\b/
 
 function identityOf(turnId: string): AgentJournalItemIdentity {
   return { provider: 'quirky', clientMessageId: `verification-checks:${turnId}` }
+}
+
+function saidBy({ presentation, text }: Extract<AgentJournalItemBody, { kind: 'status' }>): string {
+  return `${presentation}\n${text}`
 }
 
 function callFolder(input: unknown): string | undefined {
@@ -115,22 +138,31 @@ export class CheckPlanObserver {
       this.adopt(sessionId, journal)
       return
     }
-    this.settleCalls(sessionId, known, journal)
-    this.settleTurn(sessionId, known, journal)
+    const added: { itemId: string; body: AgentJournalItemBody }[] = []
     if (cursor.sequence > known.sequence) {
       const floor = known.sequence
       known.sequence = cursor.sequence
       journal.visitItemsWithLinkage((itemId, sequence, body, attribution) => {
         if (sequence > floor && isRootAgentJournalItem(attribution)) {
-          this.observeNewItem(sessionId, known, itemId, body)
+          added.push({ itemId, body })
+          if (holdsBackgroundTask(body)) {
+            known.tasks.add(itemId)
+          }
         }
       })
     }
+    this.settleTurn(sessionId, known, journal)
+    this.settleCalls(sessionId, known, journal)
+    for (const { itemId, body } of added) {
+      this.observeNewItem(sessionId, known, itemId, body)
+    }
+    this.rereadNotices(sessionId, known, journal)
   }
 
   /** A journal seen for the first time: whatever its last checklist said is judged again. */
   private adopt(sessionId: string, journal: TurnObserverJournal): void {
     const cursor = journal.cursor()
+    const { service } = this.deps
     const state: SessionState = {
       journalRef: new WeakRef(journal),
       epoch: cursor.epoch,
@@ -138,9 +170,13 @@ export class CheckPlanObserver {
       turn: null,
       running: false,
       waiting: new Set(),
-      calls: new Set(),
+      calls: new Set(service.liveRuns(sessionId)),
+      tasks: new Set(),
       row: null,
       review: null,
+      notices: new Map(),
+      ciPoll: undefined,
+      ciPollUntil: 0,
       work: Promise.resolve(),
       lastRefresh: null
     }
@@ -154,8 +190,14 @@ export class CheckPlanObserver {
         turnIds.set(itemId, turn.turnId)
         state.turn = { turnId: turn.turnId, itemId }
         state.running = turn.state === 'running'
+      } else if (holdsBackgroundTask(body)) {
+        state.tasks.add(itemId)
       } else if (body.kind === 'status') {
-        state.review = this.reviewOf(body) ?? state.review
+        const review = this.reviewOf(body)
+        if (review) {
+          state.review = review
+          state.notices.set(itemId, saidBy(body))
+        }
         const scope = attribution.turnScope
         const turnId = scope?.kind === 'turn' ? turnIds.get(scope.turnItemId) : undefined
         const checklist =
@@ -172,18 +214,19 @@ export class CheckPlanObserver {
     if (!state.turn || state.running) {
       this.begin(sessionId, state)
     }
-    if (state.row === null && !state.running) {
-      return
+    service.settleLostRuns(sessionId)
+    this.settleCalls(sessionId, state, journal)
+    if (state.row !== null || state.running) {
+      this.catchUp(sessionId, state)
     }
-    this.enqueue(sessionId, state, async () => {
-      const { service } = this.deps
-      service.settleLostRuns(sessionId)
-      const head = service.waitingCiHead(sessionId)
-      if (head && state.review) {
-        await service.readCi(sessionId, state.review, head)
-      }
-    })
+  }
+
+  /** The files or CI may have moved on since the checklist was last judged. */
+  private catchUp(sessionId: string, state: SessionState): void {
     this.refresh(sessionId, state)
+    if (state.review) {
+      this.followCi(sessionId, state)
+    }
   }
 
   private begin(sessionId: string, state: SessionState): void {
@@ -199,6 +242,7 @@ export class CheckPlanObserver {
   }
 
   private remember(sessionId: string, state: SessionState): void {
+    clearTimeout(this.states.get(sessionId)?.ciPoll)
     this.states.delete(sessionId)
     this.states.set(sessionId, state)
     for (const oldest of [...this.states.keys()].slice(
@@ -212,13 +256,27 @@ export class CheckPlanObserver {
   private settleCalls(sessionId: string, state: SessionState, journal: TurnObserverJournal): void {
     for (const itemId of state.calls) {
       const call = journal.itemBody(itemId)
-      if (call?.kind !== 'tool-call') {
-        state.calls.delete(itemId)
-      } else if (call.state !== 'running') {
-        state.calls.delete(itemId)
-        const ended = this.deps.service.runEnded(sessionId, itemId, call)
-        this.track(ended.then((counted) => (counted ? this.refresh(sessionId, state) : undefined)))
+      if (call?.kind === 'tool-call' && call.state === 'running') {
+        continue
       }
+      const ending =
+        call?.kind === 'tool-call'
+          ? runEnding(
+              call,
+              [...state.tasks].map((row) => journal.itemBody(row))
+            )
+          : UNSEEN_ENDING
+      // Its row can still come while the turn that started it goes on.
+      if (ending === 'running' || (ending === 'untracked' && state.running)) {
+        continue
+      }
+      state.calls.delete(itemId)
+      const ended = this.deps.service.runEnded(
+        sessionId,
+        itemId,
+        ending === 'untracked' ? UNSEEN_ENDING : ending
+      )
+      this.track(ended.then((counted) => (counted ? this.refresh(sessionId, state) : undefined)))
     }
   }
 
@@ -233,7 +291,7 @@ export class CheckPlanObserver {
         told()
       }
       state.waiting.clear()
-      this.refresh(sessionId, state)
+      this.catchUp(sessionId, state)
     }
   }
 
@@ -251,7 +309,7 @@ export class CheckPlanObserver {
       this.begin(sessionId, state)
       // Someone may have edited the files since the last turn, so its checklist is judged again.
       if (state.row || !state.running) {
-        this.refresh(sessionId, state)
+        this.catchUp(sessionId, state)
       }
       return
     }
@@ -274,14 +332,66 @@ export class CheckPlanObserver {
       return
     }
     if (body.kind === 'status') {
-      const review = this.reviewOf(body)
-      const notice = review && readChatReviewNotice(body)
-      if (review && notice) {
-        state.review = review
-        const head = notice.kind === 'checks' ? notice.head : null
-        this.enqueue(sessionId, state, () => service.readCi(sessionId, review, head))
-        this.refresh(sessionId, state)
+      this.readNotice(sessionId, state, itemId, body)
+    }
+  }
+
+  private readNotice(
+    sessionId: string,
+    state: SessionState,
+    itemId: string,
+    body: Extract<AgentJournalItemBody, { kind: 'status' }>
+  ): void {
+    const review = this.reviewOf(body)
+    const notice = review && readChatReviewNotice(body)
+    if (review && notice) {
+      state.review = review
+      state.notices.set(itemId, saidBy(body))
+      this.followCi(sessionId, state, notice.kind === 'checks' ? notice.head : null)
+    }
+  }
+
+  /** A notice keeps its place in the journal when a rerun changes what it says. */
+  private rereadNotices(
+    sessionId: string,
+    state: SessionState,
+    journal: TurnObserverJournal
+  ): void {
+    for (const [itemId, said] of state.notices) {
+      const body = journal.itemBody(itemId)
+      if (body?.kind === 'status' && saidBy(body) !== said) {
+        this.readNotice(sessionId, state, itemId, body)
       }
+    }
+  }
+
+  /** Reads the CI of `head` and of the workspace's commit, and keeps reading while that one runs. */
+  private followCi(sessionId: string, state: SessionState, head: string | null = null): void {
+    state.ciPollUntil = Date.now() + CI_POLL_WINDOW_MS
+    this.enqueue(sessionId, state, () => this.readCi(sessionId, state, head))
+  }
+
+  private async readCi(sessionId: string, state: SessionState, head: string | null): Promise<void> {
+    const { review } = state
+    if (!review) {
+      return
+    }
+    const { service, ciPollMs = CI_POLL_MS } = this.deps
+    if (head) {
+      await service.readCi(sessionId, review, head)
+    }
+    const { read, waiting } = await service.readOpenCi(sessionId, review, head)
+    if (head || read) {
+      this.refresh(sessionId, state)
+    }
+    clearTimeout(state.ciPoll)
+    if (waiting && Date.now() < state.ciPollUntil) {
+      state.ciPoll = setTimeout(() => {
+        if (this.states.get(sessionId) === state && state.journalRef.deref()) {
+          this.enqueue(sessionId, state, () => this.readCi(sessionId, state, null))
+        }
+      }, ciPollMs)
+      state.ciPoll.unref()
     }
   }
 

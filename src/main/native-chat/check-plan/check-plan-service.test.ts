@@ -1,15 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { assessCheckResult } from '../../../packages/plugin-sdk/check-results'
 import type { AgentJournalToolCallItem } from '../../../shared/agent-session-journal-types'
-import type { PRCheckDetail } from '../../../shared/github/check-types'
-import { chatReviewLink } from '../../../shared/native-chat-review'
 import {
   CHAT,
+  ciCheck,
   openCheckPlanChat,
   POLICY,
-  removeCheckPlanChats
+  removeCheckPlanChats,
+  review
 } from './check-plan-chat-test-support'
-import type { GitHubReview } from './ci-check-evidence'
 
 afterEach(removeCheckPlanChats)
 
@@ -26,25 +25,6 @@ function suggestion(id: string, more: Record<string, unknown> = {}): Record<stri
     condition: null,
     needsLiveFailure: false,
     basis: { input: null, policyDigest: null },
-    ...more
-  }
-}
-
-function review(): GitHubReview {
-  const link = chatReviewLink('https://github.com/acme/app/pull/7')
-  if (link?.provider !== 'github') {
-    throw new Error('not a GitHub link')
-  }
-  return link
-}
-
-function ciCheck(name: string, more: Partial<PRCheckDetail> = {}): PRCheckDetail {
-  return {
-    name,
-    status: 'completed',
-    conclusion: 'success',
-    url: `https://github.com/acme/app/actions/runs/1`,
-    startedAt: '2026-12-24T11:00:00.000Z',
     ...more
   }
 }
@@ -132,6 +112,65 @@ describe('a chat’s checks', () => {
     await end()
     await expect(chat.items()).resolves.toMatchObject({
       'check:unit': 'unavailable: folder_unknown'
+    })
+  })
+
+  it('keeps a failure on one file until a later pass covers that file', async () => {
+    const chat = openCheckPlanChat('folder')
+    await chat.begin()
+    chat.write('src/retry.ts', 'edited\n')
+    chat.write('src/other.ts', 'edited\n')
+    const all = 'pnpm unit src/other.ts src/retry.ts'
+    const unit = async () => (await chat.items())['check:unit']
+    await chat.run(RUN_UNIT, { state: 'failed' })
+    await expect(unit()).resolves.toBe('failed')
+    await chat.run('pnpm unit src/other.ts')
+    await expect(unit()).resolves.toBe('failed')
+    await chat.run(RUN_UNIT)
+    await expect(unit()).resolves.toBe('unverified: partial_run')
+
+    await chat.run(all, { state: 'failed' })
+    await chat.run(RUN_UNIT)
+    await expect(unit()).resolves.toBe('failed')
+    await chat.run(all)
+    await expect(unit()).resolves.toBe('passed')
+  })
+
+  it('keeps a full pass through a run on one file, unless that run fails', async () => {
+    const chat = openCheckPlanChat('folder')
+    await chat.begin()
+    chat.write('src/retry.ts', 'edited\n')
+    chat.write('src/other.ts', 'edited\n')
+    const unit = async () => (await chat.items())['check:unit']
+    const verdicts = async () => {
+      const evidence = await chat.service.evidence(CHAT, 'unit')
+      return evidence?.results.map(
+        (result) => assessCheckResult(result, evidence.expected).applicability
+      )
+    }
+    await chat.run('pnpm unit src/other.ts src/retry.ts')
+    await chat.run(RUN_UNIT)
+    await expect(unit()).resolves.toBe('passed')
+    await expect(verdicts()).resolves.toEqual(['applies', 'stale'])
+    await chat.run(RUN_UNIT, { state: 'failed' })
+    await expect(unit()).resolves.toBe('failed')
+    await expect(verdicts()).resolves.toEqual(['stale', 'stale', 'stale'])
+    await chat.run(RUN_UNIT)
+    await expect(unit()).resolves.toBe('passed')
+  })
+
+  it('does not take a failure from after the pass as one from before the change', async () => {
+    const chat = openCheckPlanChat('folder')
+    await chat.begin()
+    chat.write('src/retry.ts', 'good\n')
+    await chat.run(RUN_UNIT)
+    chat.write('src/retry.ts', 'bad\n')
+    await chat.run(RUN_UNIT, { state: 'failed' })
+    chat.write('src/retry.ts', 'good\n')
+    const { items } = await chat.checklist()
+    expect(items.find(({ id }) => id === 'check:unit')).toMatchObject({
+      status: 'passed',
+      before: 'not-captured'
     })
   })
 
@@ -269,7 +308,6 @@ describe('a check that runs in CI', () => {
     ]
     await chat.service.readCi(CHAT, review(), head)
     await expect(chat.items()).resolves.toMatchObject({ 'check:ui': 'pending' })
-    expect(chat.service.waitingCiHead(CHAT)).toBe(head)
 
     chat.world.ci = [ciCheck('ui chat'), ciCheck('ui phone')]
     await chat.service.readCi(CHAT, review(), head)

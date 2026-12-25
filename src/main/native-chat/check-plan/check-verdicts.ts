@@ -6,7 +6,7 @@ import type {
   CheckInput,
   CheckResult
 } from '../../../packages/plugin-sdk/check-results'
-import { isSameCheckInput } from '../../../packages/plugin-sdk/check-results'
+import { assessCheckResult, isSameCheckInput } from '../../../packages/plugin-sdk/check-results'
 import {
   assessRequiredChecks,
   type RequiredCheckAssessment
@@ -21,8 +21,13 @@ import type { CheckPlan, PlannedCheck } from './check-plan'
 import type { RequirementCoverage } from './check-plan-inputs'
 import { digestOf, type PolicyCheck } from './check-policy'
 
-/** A result with the pages its evidence can be read on. */
-export type RecordedCheck = { result: CheckResult; urls: Record<string, string> }
+export type RecordedCheck = {
+  result: CheckResult
+  /** The files the run named. */
+  files: string[]
+  /** The pages its evidence can be read on. */
+  urls: Record<string, string>
+}
 
 export type CheckBindings = {
   member: CheckExpectation['member']
@@ -43,9 +48,8 @@ function runDigest({ run, ci }: PolicyCheck, files: readonly string[] | null): s
 /** What a result must match to count for `check` now. */
 export function checkExpectation(
   { check, files }: Pick<PlannedCheck, 'check' | 'files'>,
-  bindings: CheckBindings,
-  attempt: number
-): CheckExpectation {
+  bindings: CheckBindings
+): Omit<CheckExpectation, 'attempt'> {
   return {
     version: 1,
     checkId: check.id,
@@ -55,21 +59,25 @@ export function checkExpectation(
     configDigest: digestOf([check, bindings.policyDigest]),
     environment: check.ci ? CI_ENVIRONMENT : bindings.localEnvironment,
     requirementRevision: bindings.requirementRevision,
-    grant: null,
-    attempt
+    grant: null
   }
 }
 
-/** Attempts are counted per input, so a late result for other inputs can't displace this one. */
+/** Attempts are counted per input and files, so a late result for other inputs, or a run on fewer
+ *  files, can't displace this one. */
 export function lastAttempt(
-  checkId: string,
-  input: CheckInput,
+  run: Pick<CheckExpectation, 'checkId' | 'input' | 'testDigest'>,
   records: readonly RecordedCheck[]
 ): number {
   return Math.max(
     0,
     ...records
-      .filter(({ result }) => result.checkId === checkId && isSameCheckInput(result.input, input))
+      .filter(
+        ({ result }) =>
+          result.checkId === run.checkId &&
+          result.testDigest === run.testDigest &&
+          isSameCheckInput(result.input, run.input)
+      )
       .map(({ result }) => result.attempt)
   )
 }
@@ -106,7 +114,8 @@ function outcomeOf(
     case 'applies':
       return { status: 'passed', reason: null }
     case 'stale':
-      return reasons.length === 1 && reason === 'test_changed'
+      return reasons.every((each) => each === 'test_changed' || each === 'attempt_superseded') &&
+        reason === 'test_changed'
         ? { status: 'unverified', reason: 'partial_run' }
         : { status: 'stale', reason }
     case 'unavailable':
@@ -135,31 +144,75 @@ function newest(records: readonly RecordedCheck[]): RecordedCheck | undefined {
   )[0]
 }
 
-/** Whether an earlier run on other inputs failed, which is what shows a test catches the bug. */
-function failedBefore(records: readonly RecordedCheck[], input: CheckInput): boolean {
+/** Whether a run on other inputs failed before `pass`, which is what shows a test catches the bug. */
+function failedBefore(records: readonly RecordedCheck[], pass: RecordedCheck): boolean {
   return records.some(
-    ({ result }) => result.status === 'failed' && !isSameCheckInput(result.input, input)
+    ({ result }) =>
+      result.status === 'failed' &&
+      !isSameCheckInput(result.input, pass.result.input) &&
+      Date.parse(result.observedAt) < Date.parse(pass.result.observedAt)
   )
 }
 
-function checkItem(
-  planned: PlannedCheck,
+/** The failure on a needed file that no later pass covers, whichever files each run named. */
+function standingFailure(
+  { files }: PlannedCheck,
   expected: CheckExpectation,
+  own: readonly RecordedCheck[]
+): RecordedCheck | undefined {
+  if (files === null) {
+    return undefined
+  }
+  const ended = own.filter(({ result }) => {
+    const { testDigest, attempt, status } = result
+    return (
+      (status === 'passed' || status === 'failed') &&
+      ['applies', 'not-certifying'].includes(
+        assessCheckResult(result, { ...expected, testDigest, attempt }).applicability
+      )
+    )
+  })
+  const latest =
+    files.length === 0
+      ? [newest(ended)]
+      : files.map((file) => newest(ended.filter((run) => run.files.includes(file))))
+  return newest(latest.flatMap((run) => (run?.result.status === 'failed' ? [run] : [])))
+}
+
+function judgeCheck(
+  planned: PlannedCheck,
+  binding: Omit<CheckExpectation, 'attempt'>,
   records: readonly RecordedCheck[]
-): VerificationItem {
+): { expected: CheckExpectation; item: VerificationItem } {
   const { check, suggestedBy } = planned
   const own = records.filter(({ result }) => result.checkId === check.id)
-  const [assessment] = assessRequiredChecks(
-    [expected],
-    own.map(({ result }) => result)
-  )
-  const outcome = assessment
+  const results = own.map(({ result }) => result)
+  let expected = { ...binding, attempt: Math.max(1, lastAttempt(binding, own)) }
+  let [assessment] = assessRequiredChecks([expected], results)
+  const failure = standingFailure(planned, expected, own)
+  if (failure && assessment?.applicability === 'applies') {
+    // A later failure on some of the files withdraws the full pass, for every reader of the results.
+    expected = { ...expected, attempt: expected.attempt + 1 }
+    ;[assessment] = assessRequiredChecks([expected], results)
+  }
+  const judged = assessment
     ? outcomeOf(planned, expected.input, assessment)
     : { status: 'unverified' as const, reason: 'not_run' }
+  const failed = failure && !planned.definitionChanged && judged.status !== 'pending'
+  const outcome = failed ? { status: 'failed' as const, reason: failure.result.reason } : judged
+  const pass =
+    outcome.status === 'passed'
+      ? newest(
+          own.filter(
+            ({ result }) => assessCheckResult(result, expected).applicability === 'applies'
+          )
+        )
+      : undefined
   const about =
+    (failed ? failure : pass) ??
     newest(own.filter(({ result }) => isSameCheckInput(result.input, expected.input))) ??
     newest(own)
-  return {
+  const item: VerificationItem = {
     id: `check:${check.id}`,
     title: check.title,
     kind: check.kind,
@@ -170,15 +223,12 @@ function checkItem(
       const url = about?.urls[id]
       return { id, ...(url ? { url } : {}) }
     }),
-    ...(check.kind === 'tests' && outcome.status === 'passed'
-      ? {
-          before: failedBefore(own, expected.input)
-            ? ('failed' as const)
-            : ('not-captured' as const)
-        }
+    ...(check.kind === 'tests' && pass
+      ? { before: failedBefore(own, pass) ? ('failed' as const) : ('not-captured' as const) }
       : {}),
     ...(suggestedBy.length > 0 ? { suggestedBy } : {})
   }
+  return { expected, item }
 }
 
 const WORST_FIRST: readonly VerificationItem['status'][] = [
@@ -254,11 +304,9 @@ export function judgeChecks({
   now: number
 }): JudgedChecks {
   const { input } = bindings
-  const judged = plan.checks.map((planned) => {
-    const attempt = Math.max(1, lastAttempt(planned.check.id, input, records))
-    const expected = checkExpectation(planned, bindings, attempt)
-    return { expected, item: checkItem(planned, expected, records) }
-  })
+  const judged = plan.checks.map((planned) =>
+    judgeCheck(planned, checkExpectation(planned, bindings), records)
+  )
   const checks = judged.map(({ item }) => item)
   const all = [...requirementItems(requirements, checks), ...plan.gaps, ...checks]
   // What is open matters most, so only what passed is left out first.
