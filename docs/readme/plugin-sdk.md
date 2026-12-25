@@ -1682,7 +1682,22 @@ capability. Without it, a missing checklist says nothing about the chat's checks
   is missing when Quirky didn't decide about one, and on an older host.
 - It says nothing about whether to deliver. Whatever owns delivery reads the results and decides.
 
-An extension reads both through the `check-plan` module. `request('checklist', {})` returns the list,
+- `claim` stands beside the items once the agent finished a request's work. It keeps three things
+  apart: `reported` (what the agent said about single checks in a structured report), `observed` and
+  `trace` (test commands that are a run of no listed check, and what Observe recorded), and the
+  items, which alone hold what was verified. Prose is never read as a claim. A check missing from
+  `reported` has no known claim.
+- `claim.warnings` names each item without a current independent pass as `contradicted`, `stale`,
+  `missing`, `pending` or `unsupported`, with the evidence IDs per kind of statement. A zero exit, an
+  unrelated passing command, a trace or the agent's own words never clear one. Only a pass that
+  applies does. The warnings are advice: they start nothing and block nothing.
+- `claim.later` links what became of the items afterwards, such as an edit after a pass, a required
+  rerun or a late CI result. The claim itself is never rewritten, and a replaced list keeps its own.
+  A build that can't read a claim drops only the claim.
+
+A chat in a folder without `checks:` gets no list and no claim, and the client says so.
+
+An extension reads the list and its evidence through the `check-plan` module. `request('checklist', {})` returns the list,
 and `request('check-evidence', { checkId })` returns one check's `expected` bindings and recorded
 `results` for `assessCheckResult`. Its `tests-linked` report names test files the agent wrote. That
 can add a check the repository permits, never a command, a status or a permission.

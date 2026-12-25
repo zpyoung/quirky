@@ -1,0 +1,409 @@
+// What a finished turn claims beside what the check plan knows, on the real program. Every expected
+// evidence ID is worked out here from the journal's own rows.
+
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { currentRow, FILES } from './check-plan-cases.mjs'
+import { commitAll, eventually } from './harness-bridge-host.mjs'
+
+const UNIT = 'check:retry-tests'
+const CI = 'check:rendered'
+const REVIEW_URL = 'https://github.com/acme/app/pull/7'
+const LOCAL_ONLY = { ...FILES, 'quirky.yaml': FILES['quirky.yaml'].split('  - id: rendered')[0] }
+
+const write = (content) => ({ name: 'write', input: { path: 'src/retry.js', content } })
+const bash = (command) => ({ name: 'bash', input: { command } })
+const CHECK = bash('sh check.sh src/retry.js')
+const { review: REVIEW } = JSON.parse(
+  readFileSync(
+    path.join(
+      import.meta.dirname,
+      '../../../src/shared/harness-bridge/report-templates/coding-report-fixtures.json'
+    ),
+    'utf8'
+  )
+)
+const report = (claim) => ({
+  name: 'present',
+  input: { ...REVIEW, data: { ...REVIEW.data, checks: [{ id: 'retry-tests', claim }] } }
+})
+/** One request in which the agent makes `calls` one after another and then finishes. */
+const ask = (chat, ...calls) => chat.send(JSON.stringify({ steps: calls }))
+
+const idOf = (kind, { itemId }) =>
+  `${kind}:${createHash('sha256').update(itemId).digest('hex').slice(0, 24)}`
+const rowsOf = async (chat, kind) => (await chat.rows()).filter(({ body }) => body.kind === kind)
+const lastTurn = async (chat) => idOf('turn', (await rowsOf(chat, 'turn')).at(-1))
+const lastCall = async (chat, name = 'bash') =>
+  (await rowsOf(chat, 'tool-call')).findLast(({ body }) => body.name === name)
+const lastRun = async (chat) => idOf('run', await lastCall(chat))
+const checklists = async (chat) =>
+  (await chat.rows()).flatMap(({ body }) =>
+    body.kind === 'status' && body.checklist ? [body.checklist] : []
+  )
+const warned = ({ warnings }) => Object.fromEntries(warnings.map((each) => [each.item, each]))
+const kinds = ({ warnings }) => warnings.map(({ item, kind }) => `${item} ${kind}`)
+const changes = ({ later }) => later.map(({ item, from, to }) => `${item} ${from} ${to}`)
+
+/** The claim of the turn that just ended, once its row says `expected`. */
+async function claimSays(chat, ...expected) {
+  const id = await lastTurn(chat)
+  return eventually(`a claim that says ${JSON.stringify(expected)}`, async () => {
+    const claim = (await currentRow(chat))?.checklist.claim
+    return claim?.id === id && JSON.stringify(kinds(claim)) === JSON.stringify(expected) && claim
+  }).catch(async (error) => {
+    throw new Error(`${error.message}, not ${JSON.stringify((await currentRow(chat))?.checklist)}`)
+  })
+}
+
+function stepsOf({ body }) {
+  const at = body.messages.findLastIndex(
+    ({ role, content }) =>
+      role === 'user' &&
+      (typeof content === 'string' || content.some(({ type }) => type === 'text'))
+  )
+  const { content } = body.messages[at]
+  const said = typeof content === 'string' ? content : content.findLast(({ text }) => text).text
+  const done = body.messages.slice(at + 1).filter(({ role }) => role === 'assistant').length
+  return said.startsWith('{') ? JSON.parse(said).steps.slice(done) : []
+}
+
+/** The model makes the calls a message spells out and then says that all is well. */
+export function claimingReply(request) {
+  const [next] = stepsOf(request)
+  return next ? { toolCalls: [next] } : { text: 'All tests pass. The work is done.' }
+}
+
+/** A person commits what the chat changed. */
+function commitOf(folder) {
+  commitAll(folder)
+  return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: folder, encoding: 'utf8' }).trim()
+}
+
+const withCi = (host, chat) => {
+  const review = host.chatReviewLink(REVIEW_URL)
+  let reports = 0
+  /** CI answers for `head`, and the chat is told, as the review watcher does. */
+  return async (head, conclusion) => {
+    globalThis.quirkyProbeCi = async (asked) =>
+      asked === head
+        ? [
+            {
+              name: 'ui',
+              status: 'completed',
+              conclusion,
+              url: `${REVIEW_URL}/checks`,
+              startedAt: '2026-12-24T11:00:00.000Z'
+            }
+          ]
+        : null
+    reports += 1
+    await chat.append(
+      `review-${reports}`,
+      host.chatReviewNoticeBody({
+        kind: 'checks',
+        review,
+        head,
+        verdict: conclusion === 'success' ? 'passed' : 'failed'
+      })
+    )
+  }
+}
+
+export const completionClaimCases = [
+  {
+    title: 'a command that wasn’t found leaves the claim without a check, or against one',
+    files: { ...LOCAL_ONLY, 'check.sh': 'sleep 0.5\nretry-test-runner "$1"\n' },
+    async run(chat) {
+      await ask(chat, write('fixed\n'), bash('vitest run src/retry.js'))
+      const other = await lastCall(chat)
+      assert.match(other.body.output.head, /vitest: (?:command )?not found/)
+      const missing = await claimSays(chat, `${UNIT} missing`)
+      const [turn, run] = [await lastTurn(chat), await lastRun(chat)]
+      assert.deepEqual(missing, {
+        id: turn,
+        reported: [],
+        observed: [{ evidence: run, outcome: 'failed' }],
+        trace: { state: 'off', evidence: [] },
+        warnings: [{ item: UNIT, kind: 'missing', reported: [turn], observed: [], verified: [] }],
+        later: []
+      })
+      assert.match((await currentRow(chat)).text, /1 of them has no current independent pass\.$/)
+
+      // The listed check itself can't find its runner.
+      await ask(chat, CHECK)
+      assert.match((await lastCall(chat)).body.output.head, /retry-test-runner: .*not found/)
+      const contradicted = await claimSays(chat, `${UNIT} contradicted`)
+      assert.deepEqual(warned(contradicted)[UNIT], {
+        item: UNIT,
+        kind: 'contradicted',
+        reported: [await lastTurn(chat)],
+        observed: [],
+        verified: [await lastRun(chat)]
+      })
+    }
+  },
+  {
+    title: 'an edit after a pass makes the next claim stale and leaves the first as it was',
+    async run(chat) {
+      await ask(chat, write('fixed\n'), CHECK)
+      const first = await claimSays(chat, `${CI} missing`)
+      const pass = await lastRun(chat)
+      await ask(chat, write('fixed, then edited\n'))
+      const second = await claimSays(chat, `${UNIT} stale`, `${CI} missing`)
+      assert.deepEqual(warned(second)[UNIT], {
+        item: UNIT,
+        kind: 'stale',
+        reported: [await lastTurn(chat)],
+        observed: [pass],
+        verified: []
+      })
+      const left = (await checklists(chat)).find(({ superseded }) => superseded)
+      const { later, ...rest } = left.claim
+      const { later: _none, ...asMade } = first
+      assert.deepEqual(rest, asMade, 'the first claim is as it was made')
+      assert.deepEqual(changes({ later }), [`${UNIT} passed stale`])
+      assert.deepEqual([later[0].reason, later[0].evidence], ['input_changed', [pass]])
+    }
+  },
+  {
+    title: 'a canceled check is a missing one for the next claim, and canceling claims nothing',
+    files: { ...FILES, 'check.sh': 'sleep 30\n' },
+    async run(chat) {
+      const running = chat.database.prepare(
+        "SELECT 1 FROM journal_check_results WHERE record LIKE '%pending%'"
+      )
+      await chat.send(
+        JSON.stringify({ steps: [write('fixed\n'), CHECK] }),
+        async () => running.get() !== undefined
+      )
+      await chat.cancel()
+      await eventually(
+        'the canceled turn',
+        async () => (await chat.turns()).at(-1).state !== 'running'
+      )
+      const row = await eventually('the canceled check', async () => {
+        const current = await currentRow(chat)
+        return current?.checklist.items[0].status === 'canceled' && current
+      })
+      assert.equal(row.checklist.claim, undefined)
+      const canceled = await lastRun(chat)
+      await ask(chat, bash('true'))
+      const claim = await claimSays(chat, `${UNIT} missing`, `${CI} missing`)
+      assert.deepEqual(warned(claim)[UNIT].observed, [canceled])
+      assert.deepEqual(claim.observed, [], 'a zero exit that tests nothing is no evidence at all')
+    }
+  },
+  {
+    title: 'a late CI pass clears its warning until the next commit makes it stale',
+    repository: true,
+    async run(chat, { host }) {
+      const ciSays = withCi(host, chat)
+      await ask(chat, write('fixed\n'), CHECK, bash('git add --all'))
+      const claim = await claimSays(chat, `${CI} missing`)
+      const head = commitOf(chat.project)
+      await ciSays(head, 'success')
+      const ci = `ci:${head.slice(0, 12)}:rendered`
+      const cleared = await claimSays(chat)
+      assert.equal(cleared.id, claim.id)
+      assert.deepEqual(
+        cleared.later.map(({ at, ...update }) => (assert.ok(at > 0), update)),
+        [{ item: CI, from: 'unverified', to: 'passed', reason: null, evidence: [ci] }]
+      )
+      assert.match((await currentRow(chat)).text, /all 2 passed\.$/)
+
+      await ask(chat, write('fixed again\n'), CHECK)
+      commitAll(chat.project)
+      const stale = await claimSays(chat, `${CI} stale`)
+      assert.deepEqual(warned(stale)[CI], {
+        item: CI,
+        kind: 'stale',
+        reported: [await lastTurn(chat)],
+        observed: [ci],
+        verified: []
+      })
+      // The same green result once more, for the commit before.
+      await ciSays(head, 'success')
+      await chat.checks().checklist()
+      assert.deepEqual(kinds((await currentRow(chat)).checklist.claim), [`${CI} stale`])
+    }
+  },
+  {
+    title: 'a recovery is linked to the claim it answers, and only a pass that applies clears it',
+    files: LOCAL_ONLY,
+    async run(chat) {
+      await ask(chat, write('broken\n'), CHECK, report('passed'))
+      const wrong = await claimSays(chat, `${UNIT} contradicted`)
+      const said = idOf('report', await lastCall(chat, 'present'))
+      const failure = await lastRun(chat)
+      assert.deepEqual(wrong.reported, [{ item: UNIT, said: 'passed', evidence: said }])
+      assert.deepEqual(wrong.warnings, [
+        {
+          item: UNIT,
+          kind: 'contradicted',
+          reported: [await lastTurn(chat), said],
+          observed: [],
+          verified: [failure]
+        }
+      ])
+      await ask(chat, write('fixed\n'), CHECK)
+      const right = await claimSays(chat)
+      assert.deepEqual([right.reported, right.warnings, right.later], [[], [], []])
+      const left = (await checklists(chat)).find(({ superseded }) => superseded)
+      assert.deepEqual(left.claim.warnings, wrong.warnings, 'the wrong claim still reads as it did')
+      const updates = left.claim.later
+      assert.equal(updates.at(-1).to, 'passed')
+      assert.deepEqual(updates.at(-1).evidence, [await lastRun(chat)])
+      assert.equal(updates[0].from, 'failed')
+
+      // Said in a report, so nothing is contradicted, and nothing holds either.
+      await ask(chat, write('broken again\n'), CHECK, report('failed'))
+      await claimSays(chat, `${UNIT} unsupported`)
+    }
+  },
+  {
+    title: 'neither an unrelated pass, a lost record nor a new host clears a warning',
+    files: { ...LOCAL_ONLY, 'bin/pnpm': '#!/bin/sh\necho 1 passed\n' },
+    async run(chat) {
+      await ask(chat, write('fixed\n'), bash('PATH="$PWD/bin:$PATH" pnpm test'))
+      assert.match((await lastCall(chat)).body.output.head, /1 passed/)
+      const claim = await claimSays(chat, `${UNIT} missing`)
+      assert.deepEqual(claim.observed, [{ evidence: await lastRun(chat), outcome: 'succeeded' }])
+      assert.deepEqual(warned(claim)[UNIT].observed, [])
+
+      await ask(chat, CHECK)
+      await claimSays(chat)
+      const pass = await lastCall(chat)
+      assert.equal(pass.body.state, 'completed')
+      const { changes: lost } = chat.database
+        .prepare('DELETE FROM journal_check_results WHERE record_id LIKE ?')
+        .run(`${pass.itemId}#%`)
+      assert.equal(Number(lost), 1)
+      await ask(chat, bash('true'), report('passed'))
+      const [turn, said] = [await lastTurn(chat), idOf('report', await lastCall(chat, 'present'))]
+      const missing = await claimSays(chat, `${UNIT} missing`)
+      assert.deepEqual(missing.warnings, [
+        { item: UNIT, kind: 'missing', reported: [turn, said], observed: [], verified: [] }
+      ])
+
+      const before = await currentRow(chat)
+      chat.restartChecks()
+      assert.deepEqual((await chat.checks().checklist()).claim, before.checklist.claim)
+      assert.equal((await chat.checks().checklist()).revision, before.checklist.revision)
+      assert.deepEqual(await currentRow(chat), before)
+
+      await ask(chat, CHECK)
+      const fresh = await claimSays(chat)
+      assert.deepEqual([fresh.observed, fresh.later], [[], []])
+    }
+  },
+  {
+    title: 'on changed input neither a zero exit nor its trace clears a stale verdict; a pass does',
+    files: LOCAL_ONLY,
+    observe: true,
+    async run(chat) {
+      await ask(chat, write('fixed\n'), CHECK)
+      await claimSays(chat)
+      const first = await lastRun(chat)
+      const authority = async () => {
+        const { checklist } = await currentRow(chat)
+        const { expected, results } = await chat.checks().evidence('retry-tests')
+        return { items: checklist.items, runs: results.length, attempt: expected.attempt }
+      }
+
+      await ask(
+        chat,
+        write('fixed, then edited\n'),
+        bash('grep -q fixed src/retry.js'),
+        bash('exit 3'),
+        report('passed')
+      )
+      const recorded = await eventually('the trace of the turn', async () => {
+        const claim = (await currentRow(chat))?.checklist.claim
+        return claim?.trace.state === 'recorded' && claim
+      })
+      assert.deepEqual(kinds(recorded), [`${UNIT} stale`])
+      assert.deepEqual(warned(recorded)[UNIT].observed, [first])
+      const events = await chat.observed()
+      const turnEvents = events.filter(({ id }) => recorded.trace.evidence.includes(id))
+      assert.deepEqual(turnEvents.map(({ type, outcome }) => `${type} ${outcome}`).toSorted(), [
+        'settlement success',
+        'tool failure'
+      ])
+      const zeroExit = events.filter(
+        ({ type, phase, outcome }) => type === 'tool' && phase === 'ended' && outcome === 'success'
+      )
+      assert.ok(zeroExit.length > 0, 'the trace has the zero exit too')
+      const stale = await authority()
+      assert.deepEqual([stale.items[0].status, stale.runs], ['stale', 1], 'nothing ran by itself')
+
+      await ask(chat, CHECK)
+      const fresh = await claimSays(chat)
+      assert.deepEqual(fresh.warnings, [])
+      const passed = await authority()
+      assert.deepEqual([passed.items[0].status, passed.runs], ['passed', 2])
+      assert.deepEqual(passed.items[0].evidence, [{ id: await lastRun(chat) }])
+      const { checklist } = await currentRow(chat)
+      assert.equal(checklist.correction, undefined)
+      const { claim: _claim, ...judged } = checklist
+      const alone = await chat.checks().current()
+      assert.deepEqual(
+        [judged.items, judged.openCount, judged.revision.split('.')[0]],
+        [alone.items, alone.openCount, alone.revision],
+        'the check plan says the same without any claim'
+      )
+
+      await chat.person.erase()
+      await ask(chat, bash('true'))
+      const erased = await eventually('the claim after an erase', async () => {
+        const claim = (await chat.checks().checklist()).claim
+        return claim?.id === (await lastTurn(chat)) && claim
+      })
+      assert.ok(!recorded.trace.evidence.some((id) => erased.trace.evidence.includes(id)))
+    }
+  },
+  {
+    title: 'a folder without checks gets no list, so no claim is judged there',
+    files: { 'src/retry.js': 'start\n' },
+    async run(chat) {
+      await ask(chat, write('fixed\n'), bash('true'))
+      assert.equal(await chat.checks().checklist(), null)
+      assert.deepEqual(await checklists(chat), [])
+    }
+  },
+  {
+    title: 'an automatic correction gets the other open checks as evidence, and decides as before',
+    async run(chat) {
+      await chat.stop()
+      await chat.decide('extension', {
+        modules: ['check-plan', 'check-correction', 'present'],
+        allowUntested: true
+      })
+      await chat.start()
+      await ask(chat, write('broken\n'), CHECK, report('passed'))
+      const failure = await lastRun(chat)
+      const sent = await eventually('the correction', async () =>
+        JSON.stringify(chat.requests().at(-1).messages).match(
+          /For your information only.*?final files/
+        )
+      )
+      const said = idOf('report', await lastCall(chat, 'present'))
+      assert.ok(
+        sent[0].includes(`Retry tests: failed; you reported it as passed; ${said}, ${failure}`)
+      )
+      assert.ok(sent[0].includes('Rendered UI: not verified'))
+      const { checklist } = await eventually('how the correction went', async () => {
+        const row = await currentRow(chat)
+        return row.checklist.correction && row
+      })
+      assert.deepEqual(
+        [checklist.correction.outcome, checklist.correction.remaining],
+        ['failed', 0]
+      )
+      assert.deepEqual(kinds(checklist.claim), [`${UNIT} contradicted`, `${CI} missing`])
+    }
+  }
+]

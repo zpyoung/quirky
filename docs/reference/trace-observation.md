@@ -67,6 +67,14 @@ are then off and show as `needs-consent`.
 A chat never waits for any of this. When it produces events faster than Observe takes them, the extension
 drops some, and they show as `never arrived`.
 
+## Beside a chat's checks
+
+When an agent finishes a request, the host looks up that turn in the chat's own collection and puts
+its event IDs beside the checklist (`chat-turn-trace.ts`): the turn's end and its failed calls. That
+is an observation. It never passes a check and never clears a warning. With Observe off, the card
+says that only the chat's own record is known. An erase leaves the IDs in rows already written to
+the chat, where they no longer lead to anything.
+
 ## Export to TrajectDB
 
 ```sh

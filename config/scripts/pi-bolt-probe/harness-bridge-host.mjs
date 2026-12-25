@@ -57,6 +57,8 @@ export { pluginHarnessCapabilities, pluginHarnessSources } from './src/main/plug
 export { forkLanguageServer, languageServerInstalled } from './src/main/language-navigation/language-server-fork'
 export { WorkspaceLanguageServers } from './src/main/language-navigation/workspace-language-servers'
 export { PluginLanguageNavigation } from './src/main/plugins/plugin-language-navigation'
+export { chatTurnTraces } from './src/main/trace-observation/chat-turn-trace'
+export { chatReviewLink, chatReviewNoticeBody } from './src/shared/native-chat-review'
 export { observedChatCollection } from './src/main/trace-observation/observed-chat-collection'
 export { TraceObservationService } from './src/main/trace-observation/trace-observation-service'
 export { trajectdbTraceExport } from './src/main/trajectory-store/trajectdb-trace-export'
@@ -255,6 +257,7 @@ export async function branchBack(chat, reply = 0) {
  * `anyFormat` lets a chat that starts in the default format go on in another with `speak`.
  * `model` adds to what Pi knows of the stand-in.
  * `contextResources` stands in for Project Resources: it answers a chat's resource entries.
+ * `chatTurnTrace` is what the host's Observe says of a turn.
  */
 export async function openHost(
   host,
@@ -275,6 +278,7 @@ export async function openHost(
     repository,
     keepRecentTokens,
     contextResources,
+    chatTurnTrace,
     api = 'anthropic-messages',
     anyFormat = api !== 'anthropic-messages',
     contextWindow = 200_000,
@@ -440,7 +444,8 @@ export async function openHost(
       store,
       journalDatabase,
       resolveWorkspacePath,
-      logger
+      logger,
+      chatTurnTrace
     }))
     const chatOf = (id) => chats.find(({ sessionId }) => sessionId === id)
     const adapter = { showsReports: (id) => chatOf(id).adapter.showsReports(id) }
