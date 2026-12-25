@@ -5,7 +5,7 @@ import type {
 } from '../contracts/pipelines-exports-v1'
 import { sha256Hex, type PipelinesDb } from '../store/pipelines-db'
 import { redactDiagnostic, rollupUsageCosts, type StageSessionUse } from './usage-cost-rollup'
-import { UsageSampleStore, type ProjectCosts } from './usage-sample-store'
+import { UsageSampleStore, type RunCosts } from './usage-sample-store'
 
 type RunRow = {
   project_key: string
@@ -226,7 +226,10 @@ export class RunHistoryStore {
     const offset =
       query?.cursor === undefined ? 0 : rows.findIndex((r) => r.run_id === query.cursor) + 1
     const slice = rows.slice(offset, offset + limit)
-    const costs = this.usage.projectCosts(projectKey)
+    const costs = this.usage.runCosts(
+      projectKey,
+      slice.map((row) => row.run_id)
+    )
     const runs = slice.map((row) => this.projectSummary(row, costs))
     const nextCursor = offset + slice.length < rows.length ? (slice.at(-1)?.run_id ?? null) : null
     const coverage = runs.some((r) => r.coverage === 'partial') ? 'partial' : 'complete'
@@ -245,7 +248,7 @@ export class RunHistoryStore {
     if (!row) {
       return null
     }
-    const costs = this.usage.projectCosts(projectKey)
+    const costs = this.usage.runCosts(projectKey, [runId])
     const costOf = (matches: (use: Omit<StageSessionUse, 'startedMs'>) => boolean) =>
       rollupUsageCosts(costs.costs.filter(matches), costs.uses.filter(matches))
 
@@ -348,7 +351,7 @@ export class RunHistoryStore {
     }
   }
 
-  private projectSummary(row: RunRow, { costs, uses }: ProjectCosts): ExportedRunSummary {
+  private projectSummary(row: RunRow, { costs, uses }: RunCosts): ExportedRunSummary {
     const cost = rollupUsageCosts(
       costs.filter((item) => item.runId === row.run_id),
       uses.filter((item) => item.runId === row.run_id)
