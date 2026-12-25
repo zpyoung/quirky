@@ -8,7 +8,10 @@ import { preparePlugin } from '@quirky/plugin-sdk/test'
 
 const { path, hash } = JSON.parse(readFileSync('release.json', 'utf8'))
 const manifest = JSON.parse(readFileSync(join(path, 'quirky-plugin.json'), 'utf8'))
-const commands = manifest.contributes.commands.map(({ id }) => id)
+const commands = [
+  ...manifest.contributes.commands.filter(({ openPanel }) => !openPanel).map(({ id }) => id),
+  ...manifest.contributes.provides.map(({ handler }) => handler)
+]
 const scopes = ['project:release-check', 'folder:release-notes']
 
 test('the packed plugin keeps entries and collections per scope across a restart', async (t) => {
@@ -74,6 +77,41 @@ test('the packed plugin keeps entries and collections per scope across a restart
   assert.equal(saved.id, resourceId)
   const costs = saved.uses.find(({ name }) => name === 'Costs')
 
+  const target = { hostId: 'local', id: 'ws_release' }
+  const request = (name) => ({
+    ...context(scopes[0]),
+    invocation: {
+      kind: 'plugin',
+      subject: 'quirky.workstreams',
+      authority: 'release-authority',
+      projectKeys: [scopes[0]]
+    },
+    requests: {
+      verify: async (query) =>
+        query.name === name &&
+        query.consumer === 'quirky.workstreams' &&
+        query.authority === 'release-authority'
+    }
+  })
+  const ask = (name, input) => invoke(`provide.${name}`, request(name), { target, ...input })
+  const newLink = {
+    operationId: 'release-link',
+    subject: { kind: 'resource', id: resourceId },
+    target: { ...target, name: 'Release Smoke' },
+    purpose: 'Rollback plan',
+    note: null
+  }
+  assert.equal((await ask('associations.link', newLink)).value.status, 'linked')
+  const inWorkstream = { kind: 'workstream', id: target.id }
+  const linkedResults = async () =>
+    (
+      await invoke('resources.search', context(scopes[0]), {
+        query: 'rollback',
+        association: inWorkstream
+      })
+    ).value.items.map(({ id }) => id)
+  assert.deepEqual(await linkedResults(), [resourceId])
+
   const beforeRestart = invoke
   plugin.dispose()
   invoke = await preparePlugin(plugin, commands)
@@ -94,6 +132,13 @@ test('the packed plugin keeps entries and collections per scope across a restart
       [[resourceId, `For ${name}`]]
     )
   }
+
+  assert.deepEqual(await linkedResults(), [resourceId])
+  const [link] = (await ask('associations.list', {})).value.items
+  assert.deepEqual([link.basis, link.subject.id], ['linked', resourceId])
+  const unlink = { operationId: 'release-unlink', id: link.id, expectedRevision: link.revision }
+  assert.equal((await ask('associations.unlink', unlink)).ok, true)
+  assert.deepEqual(await linkedResults(), [])
 
   const followed = await search(costs.route)
   assert.deepEqual(

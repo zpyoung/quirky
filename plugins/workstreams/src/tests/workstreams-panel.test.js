@@ -170,6 +170,9 @@ async function openPanel({
       }
       return { projects }
     }
+    if (input.view === 'resources') {
+      return { ok: false, code: 'unavailable' }
+    }
     if (activeByProject && command === 'panel.read') {
       const active = activeByProject[input.projectKey] ?? []
       return input.view === 'detail'

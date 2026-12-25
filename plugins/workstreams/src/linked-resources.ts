@@ -58,7 +58,11 @@ async function ask<T>(
 ): Promise<{ ok: true; value: T } | Refusal> {
   const answer = await context.requests
     .send({ pluginKey: PROVIDER, projectKey, name, version: 1, input })
-    .catch(() => null)
+    .catch((error: unknown) =>
+      error instanceof Error && error.message === 'scope_denied'
+        ? ({ available: false } as const)
+        : null
+    )
   if (!answer) {
     return { ok: false, code: 'unreachable' }
   }

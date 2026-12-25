@@ -25,12 +25,13 @@ All steps run in one transaction, so a failed upgrade leaves the older store as 
 | 3       | What a path was, saved lines, live resources and items outside the project |
 | 4       | The search index                                                           |
 | 5       | Kept text and who may use a resource                                       |
+| 6       | Links from resources and collections to work                               |
 
 There is no downgrade. A plugin older than the file answers `unsupported_version` and writes nothing,
 so updating the plugin again brings everything back. To go back for good, restore a copy of the profile
 directory from before the upgrade. [`store-v1.sql`](./src/fixtures/store-v1.sql),
-[`store-v2.sql`](./src/fixtures/store-v2.sql), [`store-v3.sql`](./src/fixtures/store-v3.sql) and
-[`store-v4.sql`](./src/fixtures/store-v4.sql) are the older files that the upgrade tests start from.
+[`store-v2.sql`](./src/fixtures/store-v2.sql), [`store-v3.sql`](./src/fixtures/store-v3.sql),
+[`store-v4.sql`](./src/fixtures/store-v4.sql) and [`store-v5.sql`](./src/fixtures/store-v5.sql) are the older files that the upgrade tests start from.
 
 ## Entry v4
 
@@ -129,6 +130,33 @@ person can edit while another reorders.
 `placements` lists the collections in the same project or folder that use the returned resources. It
 never says that another project uses the same source.
 
+## Links to work
+
+[`association.ts`](./src/association.ts) defines a link from one resource or collection to one target: the
+project, the folder, one of its worktrees or a Workstream. Both ends name their host, namespace, project
+and ID. A link has its own purpose, note and `revision`, so one file can matter to several Workstreams for
+different reasons. A subject and a target have at most one link. Linking them again answers `exists` and
+changes nothing. One subject can have 50.
+
+A link only records why something matters. It never adds a folder to a scope, claims a workspace, copies
+a source or puts anything in a cleanup set, and removing one changes neither end.
+
+The owner of a target decides whether it is there. The host's catalog answers for projects, folders and
+worktrees. Workstreams answers for its records through `workstreams.list` version 1. `associations.list`
+reports `active`, `stopped`, `closing`, `archived`, `missing` or `unavailable` for each link.
+`unavailable` means that Workstreams is off, too old, not shared with the project or didn't answer, and
+never that the target is gone. The link is kept in every case, so a Workstream that is reopened has it
+again. Only an active or stopped Workstream can be linked.
+
+A link never crosses projects. A resource that another project uses is saved and linked there on its own,
+with that project's grant.
+
+Workstreams can ask for its own links through four version 1 requests: `associations.list`,
+`associations.candidates`, `associations.link` and `associations.unlink`. The host verifies each one, and
+the project comes from that check and not from the input. Workstreams can only name its own records as
+targets. A page has up to 20 summaries, so it fits in one answer. Each has `basis: 'linked'`. Nothing
+records observed use or verified input today.
+
 ## Search and links
 
 `resources.search` is the one query across projects, for the panel and for Quirky's command palette. It
@@ -145,12 +173,15 @@ then names that start with the query, other names, addresses, collection text, n
 go to the newest. `matches` holds up to three excerpts with the reason. A cursor belongs to one query and
 one set of projects, so a lost grant makes it `invalid_cursor`.
 
-`association` limits a search to one place: `{kind: 'collection', id}` or `{kind: 'workspace', id}`. Other
-kinds are accepted and match nothing until something records them.
+`association` limits a search to one place: a `collection`, a `workspace`, or any kind a link can have as
+its target, such as `{kind: 'workstream', id}`. A search in one Workstream finds what is linked to it and
+what is in a collection linked to it. It never matches what another collection or link says.
 
-`uses` names the first three collections a resource is in, and `resources.backlinks` pages through all
-of them. Each has `basis: 'curated'`, because someone put the resource there. This plugin can't see what
-agents used, so it never reports an `observed` use.
+`uses` names the first three collections and linked places of a resource, and `resources.backlinks` pages
+through all of them. A place linked to the resource and to one of its collections counts once. Each has
+`basis: 'curated'`, because someone put the resource there. This plugin can't see what agents used, so it
+never reports an `observed` use. A worktree is named by its folder, and its `id` is that of the link,
+because its key holds a path.
 
 A `route` is a link to copy, such as `quirky://resources/res_…` or `quirky://resources/mem_…`. It holds a
 random ID and no names. Following one is a search for it, which checks access at that moment, so a
@@ -162,45 +193,52 @@ All commands except `resources.search` need a `projectKey` the caller can use. E
 Every write also needs an `operationId`, and a change to an existing record needs its `id` and
 `expectedRevision`.
 
-| Command               | Other input                                                        | Result                                        |
-| --------------------- | ------------------------------------------------------------------ | --------------------------------------------- |
-| `resources.list`      | `limit?`, `cursor?`, `only?`                                       | `{items, placements, nextCursor}`             |
-| `resources.search`    | `query`, `projectKeys?`, `association?`, `limit?`, `cursor?`       | `{items, total, nextCursor}`                  |
-| `resources.backlinks` | `id`, `limit?`, `cursor?`                                          | `{items, total, nextCursor}`                  |
-| `resources.save`      | `target`, `label?`, `addTo?`                                       | `{status, entry}`, `saved` or `exists`        |
-| `resources.rename`    | `label`                                                            | `{status, entry}`                             |
-| `resources.annotate`  | `description`, `assumption`, `sourceRevision`                      | `{status, entry}`                             |
-| `resources.pin`       | `pinned`                                                           | `{status, entry}`                             |
-| `resources.share`     | `visibility`                                                       | `{status, entry}`                             |
-| `captures.review`     | `captureId`                                                        | `{draft}`                                     |
-| `captures.save`       | `captureId`, `title`, `purpose`, `visibility`, `keepText`, `addTo` | `{status, entry}`, `saved` or `exists`        |
-| `resources.unlink`    | `confirmedMemberships?`                                            | `{status, id}`                                |
-| `resources.relink`    | `target`, a file or folder                                         | `{status, entry}`                             |
-| `resources.check`     | `ids`, up to 50                                                    | `{states}`                                    |
-| `resources.open`      | `id`, `workspaceKey?`                                              | `{opened, state, reason}`                     |
-| `files.pick`          | `operationId`, `item`                                              | `{status, target?, checkout?}`                |
-| `files.describe`      | `workspaceKey`, `path`, `lines?`                                   | `{target, checkout}`                          |
-| `collections.list`    |                                                                    | `{items}`                                     |
-| `collections.read`    | `id`, `limit?`, `cursor?`, `only?`                                 | `{collection, items, placements, nextCursor}` |
-| `collections.create`  | `name`                                                             | `{status, collection}`                        |
-| `collections.rename`  | `name`                                                             | `{status, collection}`                        |
-| `collections.delete`  |                                                                    | `{status, id}`                                |
-| `collections.add`     | `members`                                                          | `{status, collection, memberships}`           |
-| `memberships.update`  | `purpose`, `label`, `note`                                         | `{status, membership}`                        |
-| `memberships.move`    | `after`, the collection's `expectedRevision`                       | `{status, collection}`                        |
-| `memberships.remove`  |                                                                    | `{status, id}`                                |
+| Command                | Other input                                                        | Result                                                      |
+| ---------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------- |
+| `resources.list`       | `limit?`, `cursor?`, `only?`                                       | `{items, placements, associations, nextCursor}`             |
+| `resources.search`     | `query`, `projectKeys?`, `association?`, `limit?`, `cursor?`       | `{items, total, nextCursor}`                                |
+| `resources.backlinks`  | `id`, `limit?`, `cursor?`                                          | `{items, total, nextCursor}`                                |
+| `resources.save`       | `target`, `label?`, `addTo?`                                       | `{status, entry}`, `saved` or `exists`                      |
+| `resources.rename`     | `label`                                                            | `{status, entry}`                                           |
+| `resources.annotate`   | `description`, `assumption`, `sourceRevision`                      | `{status, entry}`                                           |
+| `resources.pin`        | `pinned`                                                           | `{status, entry}`                                           |
+| `resources.share`      | `visibility`                                                       | `{status, entry}`                                           |
+| `captures.review`      | `captureId`                                                        | `{draft}`                                                   |
+| `captures.save`        | `captureId`, `title`, `purpose`, `visibility`, `keepText`, `addTo` | `{status, entry}`, `saved` or `exists`                      |
+| `resources.unlink`     | `confirmedMemberships?`, `confirmedAssociations?`                  | `{status, id}`                                              |
+| `resources.relink`     | `target`, a file or folder                                         | `{status, entry}`                                           |
+| `resources.check`      | `ids`, up to 50                                                    | `{states}`                                                  |
+| `resources.open`       | `id`, `workspaceKey?`                                              | `{opened, state, reason}`                                   |
+| `files.pick`           | `operationId`, `item`                                              | `{status, target?, checkout?}`                              |
+| `files.describe`       | `workspaceKey`, `path`, `lines?`                                   | `{target, checkout}`                                        |
+| `collections.list`     |                                                                    | `{items, workstreams}`                                      |
+| `collections.read`     | `id`, `limit?`, `cursor?`, `only?`                                 | `{collection, items, placements, associations, nextCursor}` |
+| `collections.create`   | `name`                                                             | `{status, collection}`                                      |
+| `collections.rename`   | `name`                                                             | `{status, collection}`                                      |
+| `collections.delete`   | `confirmedAssociations?`                                           | `{status, id}`                                              |
+| `collections.add`      | `members`                                                          | `{status, collection, memberships}`                         |
+| `memberships.update`   | `purpose`, `label`, `note`                                         | `{status, membership}`                                      |
+| `memberships.move`     | `after`, the collection's `expectedRevision`                       | `{status, collection}`                                      |
+| `memberships.remove`   |                                                                    | `{status, id}`                                              |
+| `associations.list`    | `subject`, `limit?`, `cursor?`                                     | `{items, total, nextCursor}`                                |
+| `associations.targets` |                                                                    | `{places, workstreams}`                                     |
+| `associations.link`    | `subject`, `target`, `purpose`, `note`                             | `{status, association}`, `linked` or `exists`               |
+| `associations.update`  | `purpose`, `note`                                                  | `{status, association}`                                     |
+| `associations.unlink`  |                                                                    | `{status, id}`                                              |
+| `associations.open`    | `id`, of a link to a Workstream                                    | `{opened, state}`                                           |
 
 Results are `{ok: true, value}` or `{ok: false, code, message}`. A stale `expectedRevision` returns
 `revision_conflict` with the `current` record and writes nothing. Repeating an `operationId` applies
 nothing again for 30 days, returns the first outcome with the record as it is now, and never restores a
 removed entry.
 
-`resources.unlink` also removes the resource from every collection. If it is in one that
-`confirmedMemberships` doesn't name, it returns `placements_changed` with the full list and removes
-nothing. `collections.add` adds every member or none. `resources.save` with `addTo` saves and adds
+`resources.unlink` also removes the resource from every collection and removes its links. If it is in a
+collection that `confirmedMemberships` doesn't name, or has a link that `confirmedAssociations` doesn't
+name, it returns `placements_changed` with the full lists and removes nothing. `collections.delete` checks
+the collection's own links the same way. `collections.add` adds every member or none. `resources.save` with `addTo` saves and adds
 together or does neither.
 
-Paired devices can search, list, read and copy, and see whether a saved file is still there. Only the owning
+Paired devices can search, list, read and copy, and see links and whether a saved file is still there. Only the owning
 host's desktop app can write, choose and open files, or review something to save.
 
 Addresses with credentials, signed links and schemes other than `http` and `https` are refused, and so
