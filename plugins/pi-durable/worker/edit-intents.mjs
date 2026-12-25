@@ -26,6 +26,20 @@ export function recordApplied(api, context) {
   }, context)
 }
 
+/** Records what a person found out about an edit nobody can prove; false when none waits on them. */
+export function settleEdit(harness, taskId, wasApplied, context) {
+  return harness.commit(async (tx) => {
+    const { byTask } = await tx.doc(EditIntents)
+    const intent = Object.hasOwn(byTask, taskId) ? byTask[taskId] : undefined
+    if (intent?.state !== 'intended') {
+      return false
+    }
+    intent.state = wasApplied ? 'applied' : 'not-applied'
+    intent.settledBy = 'person'
+    return true
+  }, context)
+}
+
 /** Edits whose outcome nobody recorded, settled by the outside world's receipt where it has one. */
 export function unprovenEdits(intents, receiptState) {
   return Object.entries(intents?.byTask ?? {})
@@ -36,6 +50,11 @@ export function unprovenEdits(intents, receiptState) {
       outcome: receiptState(taskId)
     }))
 }
+
+export const editsSettledByPerson = (intents) =>
+  Object.entries(intents?.byTask ?? {})
+    .filter(([, intent]) => intent.settledBy === 'person')
+    .map(([taskId, { operation, state }]) => ({ taskId, operation, outcome: state }))
 
 const WITHOUT_AN_ANSWER = new Set(['interrupted', 'aborted'])
 
