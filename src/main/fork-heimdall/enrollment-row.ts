@@ -19,4 +19,5 @@ export type EnrollmentRow = {
   created_at_ms: number
   terminal_at_ms: number | null
   owner_json: string | null
+  flow_queries: number | null
 }

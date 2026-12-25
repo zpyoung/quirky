@@ -13,6 +13,7 @@ import type { Worktree } from '../../../../shared/worktree/types'
 import { openFolderGitGraph, openGitGraph } from '../editor/git-graph/open-git-graph'
 import { getAttachedWorktreesForFolderWorkspace } from './folder-workspace-attached-worktrees'
 import { FolderSourceControlCard } from './folder-source-control-card'
+import { FolderNotes } from './source-control/notes/folder-notes'
 import { ScmOptionPicker } from './scm-branches/scm-option-picker'
 
 type FolderRepository = {
@@ -186,6 +187,7 @@ function FolderSourceControl({
           />
         )}
       </div>
+      <FolderNotes workspaceId={workspaceId} folderPath={folder.folderPath} />
       <div className="scrollbar-sleek min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
         {(!client || error) && (
           <div role="alert" className="space-y-1 px-1 py-2 text-xs text-destructive">

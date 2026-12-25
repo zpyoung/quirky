@@ -98,6 +98,19 @@ function scroll({ up = false } = {}) {
   )
 }
 
+function tapAt([x, y]) {
+  adb('shell', 'input', 'tap', String(Math.round(x)), String(Math.round(y)))
+}
+
+/** Closes Android's dialog about a hung launcher. The app's own would be a finding, so it stays. */
+function closeLauncherDialog(nodes) {
+  const close = nodes.find((node) => isNamed(node, 'Close app') && node.center)
+  if (close && shows(nodes, "Pixel Launcher isn't responding")) {
+    console.log('closed the dialog about the launcher')
+    tapAt(close.center)
+  }
+}
+
 /** Waits for every string to be on screen, scrolling down a step at a time when allowed. */
 async function waitFor(wanted, { scrolls = 0, timeoutMs = 60_000, found = shows } = {}) {
   const deadline = Date.now() + timeoutMs
@@ -111,6 +124,7 @@ async function waitFor(wanted, { scrolls = 0, timeoutMs = 60_000, found = shows 
     if (Date.now() > deadline) {
       throw new Error(`not on screen: ${JSON.stringify(missing)}`)
     }
+    closeLauncherDialog(current.nodes)
     if (scrolled < scrolls) {
       scroll()
       scrolled += 1
@@ -122,13 +136,7 @@ async function waitFor(wanted, { scrolls = 0, timeoutMs = 60_000, found = shows 
 async function tap(label, scrolls) {
   const current = await waitFor([label], { scrolls, found: canTap })
   const target = current.nodes.find((node) => isNamed(node, label) && node.center)
-  adb(
-    'shell',
-    'input',
-    'tap',
-    String(Math.round(target.center[0])),
-    String(Math.round(target.center[1]))
-  )
+  tapAt(target.center)
   await sleep(1_000)
 }
 
@@ -138,7 +146,7 @@ async function capture(name, current) {
   console.log(`captured ${name}`)
 }
 
-// a slow emulator's launcher can stop responding, and Android's dialog about it would cover the scene
+// a slow emulator's launcher can stop responding; this comes too late for one that already has
 adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1')
 adb('install', '-r', apk)
 adb('shell', 'monkey', '-p', PACKAGE, '-c', 'android.intent.category.LAUNCHER', '1')

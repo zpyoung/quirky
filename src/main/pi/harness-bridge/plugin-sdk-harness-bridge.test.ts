@@ -27,6 +27,7 @@ import {
   createTrackedJournalOpener,
   openTestJournalHostDatabase
 } from '../../native-chat/agent-session-journal/journal-host-database-test-support'
+import { createReportAnswers } from '../../native-chat/agent-session-wire/structured-agent-session-report-answers'
 import { createReportViews } from '../../native-chat/agent-session-wire/structured-agent-session-report-views'
 import { HarnessBridge } from './harness-bridge'
 import { HarnessBridgeRecords } from './harness-bridge-records'
@@ -141,6 +142,11 @@ async function openHost(modules = ['run-summary']) {
     records,
     views: () => ({
       ...createReportViews({ fence: () => 1, canWrite: () => true, journal: async () => journal }),
+      ...createReportAnswers({
+        takesAnswers: () => false,
+        record: () => null,
+        journal: async () => journal
+      }),
       cards: { show: async () => null, find: async () => null, accessChanged: () => {} }
     }),
     verifyExtension: () => true,
@@ -640,6 +646,10 @@ it('describes the same messages as the host’s contract', () => {
   expectTypeOf<SdkPresent['receipt']['result']>().toEqualTypeOf<
     z.infer<HostPresent['receipt']['result']>
   >()
+  expectTypeOf<SdkPresent['answer']>().toEqualTypeOf<{
+    params: z.infer<HostPresent['answer']['params']>
+    result: z.infer<HostPresent['answer']['result']>
+  }>()
 
   type SdkCode = HarnessModuleMessages['language-tools']['requests']
   type HostCode = (typeof LANGUAGE_TOOLS_CONTRACT)['requests']

@@ -75,6 +75,37 @@ export async function listGitWorkingPaths(cwd: string, signal: AbortSignal): Pro
   return [...new Set(listed.split('\0').filter(Boolean))]
 }
 
+/** The branch and commit checked out now. Null before the first commit or outside a repository. */
+export async function gitCheckedOut(
+  cwd: string,
+  signal: AbortSignal
+): Promise<{ ref: string; commit: string } | null> {
+  const answer = await gitText(
+    cwd,
+    ['rev-parse', 'HEAD', '--symbolic-full-name', 'HEAD'],
+    signal
+  ).catch(() => '')
+  const [commit = '', ref = ''] = answer.trim().split('\n')
+  return COMMIT.test(commit) && ref ? { ref: ref === 'HEAD' ? commit : ref, commit } : null
+}
+
+/** Paths git gained since `commit`, and new files it doesn't track or ignore. */
+export async function listAddedGitPaths(
+  cwd: string,
+  commit: string,
+  signal: AbortSignal
+): Promise<string[]> {
+  // Compared with the index, so no filter runs on a working file.
+  const added = ['diff', '--cached', '--name-only', '-z', '--no-renames', '--no-ext-diff']
+  const lists = await Promise.all(
+    [
+      [...added, '--relative', '--diff-filter=A', commit, '--'],
+      ['ls-files', '-z', '--others', '--exclude-standard']
+    ].map((args) => gitText(cwd, args, signal).catch(() => ''))
+  )
+  return lists.flatMap((listed) => listed.split('\0').filter(Boolean))
+}
+
 export async function listGitTree(
   cwd: string,
   commit: string,
@@ -99,6 +130,38 @@ export async function listGitTree(
         path: path!
       }
     })
+}
+
+/** Files that differ between two trees, a renamed one by both of its names. */
+export async function listChangedTreePaths(
+  cwd: string,
+  before: string,
+  after: string,
+  signal: AbortSignal
+): Promise<string[]> {
+  const listed = await gitText(
+    cwd,
+    ['diff-tree', '-r', '-z', '--name-only', '--no-renames', before, after],
+    signal
+  )
+  return listed.split('\0').filter(Boolean)
+}
+
+/** What each name stands for, such as `HEAD:src/app.ts`, or `:src/app.ts` in the index. */
+export async function findGitObjects(
+  cwd: string,
+  names: readonly string[],
+  signal: AbortSignal
+): Promise<({ type: string; oid: string; bytes: number } | null)[]> {
+  const { stdout } = await gitExecFileAsyncBuffer(
+    [...READ_ONLY_CONFIG, 'cat-file', '--batch-check'],
+    { ...readOnlyGit(cwd, signal), stdin: `${names.join('\n')}\n` }
+  )
+  const answers = stdout.toString('utf8').split('\n')
+  return names.map((_, at) => {
+    const match = /^([0-9a-f]{40,64}) ([a-z]+) (\d+)$/.exec(answers[at] ?? '')
+    return match && { type: match[2]!, oid: match[1]!, bytes: Number(match[3]) }
+  })
 }
 
 function parseBlobBatch(stdout: Buffer, oids: readonly string[]): Map<string, Buffer> {

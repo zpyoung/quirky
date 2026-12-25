@@ -123,35 +123,6 @@ export class MembershipStore {
       .map((row) => placementSchema.parse({ ...row }))
   }
 
-  /** One resource's uses, oldest collection first. A rename or a move never reorders them. */
-  uses(
-    resourceId: string,
-    input: { limit: number; cursor?: string }
-  ): { items: Placement[]; total: number; nextCursor: string | null } {
-    const [createdAt, , after] = input.cursor ? readPageCursor(input.cursor) : [-1, 0, '']
-    const uses = `FROM memberships m JOIN collections c
-        ON c.host_id = m.host_id AND c.project_key = m.project_key AND c.id = m.collection_id
-      WHERE m.host_id = ? AND m.project_key = ? AND m.resource_id = ?`
-    const of = [OWNING_HOST, this.scope.projectKey, resourceId]
-    const rows = this.scope.db
-      .prepare(
-        `SELECT m.id AS membershipId, m.resource_id AS resourceId, m.collection_id AS collectionId,
-           c.name AS collectionName, c.created_at AS createdAt
-         ${uses} AND (c.created_at, c.id) > (?, ?) ORDER BY c.created_at, c.id LIMIT ?`
-      )
-      .all(...of, createdAt, after, input.limit + 1)
-      .map((row) => placementSchema.extend({ createdAt: z.number() }).parse({ ...row }))
-    const shown = rows.slice(0, input.limit)
-    const last = rows.length > input.limit ? shown.at(-1) : undefined
-    return {
-      items: shown.map(({ createdAt: _createdAt, ...placement }) => placement),
-      total: z
-        .object({ total: z.number() })
-        .parse(this.scope.db.prepare(`SELECT COUNT(*) AS total ${uses}`).get(...of)).total,
-      nextCursor: last ? writePageCursor([last.createdAt, 0, last.collectionId]) : null
-    }
-  }
-
   /** What every collection says about a resource. */
   textsOf(
     resourceId: string

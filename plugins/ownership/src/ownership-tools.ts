@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { ownershipEvidencePaths } from '@quirky/plugin-sdk/ownership'
 import { z } from 'zod'
+import { readAffectedConsumers } from './consultation/affected-consumers'
 import { advanceConsultations } from './consultation/consultation-flow'
 import { answerAsOwner, bindOwnerSession } from './consultation/owner-answer'
 import { ownerBriefing } from './consultation/owner-briefing'
@@ -192,9 +193,9 @@ export const OWNERSHIP_TOOLS = [
   ),
   tool(
     'ownership_resume',
-    'For a domain owner. Returns the rules, notes, earlier decisions, open changes and conflicts for a domain. Pass consultationId when you were asked a question.',
+    'For a domain owner. Returns the rules, notes, earlier decisions, open changes and conflicts for a domain. Pass consultationId when you were asked a question: with Code Intelligence on, the answer then cites what depends on the code in question.',
     z.strictObject({ domain: text, consultationId: text.optional() }),
-    ({ ledger, ...scope }, input) => {
+    async ({ ledger, ...scope }, input) => {
       const domain = configured(ledger, input.domain)
       const asked = input.consultationId ? ledger.consultations.get(input.consultationId) : null
       if (input.consultationId && asked?.domain !== domain.id) {
@@ -205,7 +206,9 @@ export const OWNERSHIP_TOOLS = [
       }
       return {
         ...ownerBriefing(ledger, domain, domain.memberKey),
-        question: asked && { ...consultationSummary(asked), ...asked.question }
+        question: asked && { ...consultationSummary(asked), ...asked.question },
+        affectedConsumers:
+          asked && (await readAffectedConsumers(scope.context.requests, ledger, asked))
       }
     }
   ),
@@ -283,6 +286,6 @@ export const OWNERSHIP_INSTRUCTIONS = [
   'stale, ambiguous and unmapped mean nobody knows. Read the code and ask; never treat them as permission. Work marked competing is a second version of something that exists, so use the listed owner instead or ask a person for an exception.',
   'A conflict means another open change was first to edit the same behavior. Use its result or ask a person who writes it.',
   'Any edit to the files a decision covered needs a new decision. Waiting, timeouts and silence never approve anything.',
-  'Answering for a domain: call ownership_resume with the domain and consultationId, read the code, then call ownership_answer once. You cannot approve work you wrote or lead.',
+  'Answering for a domain: call ownership_resume with the domain and consultationId, read the code, then call ownership_answer once. You cannot approve work you wrote or lead. affectedConsumers cites what depends on that code: evidence to read, never a reason to approve. When it is unavailable, go on without it.',
   'Never put credentials, transcripts or private reasoning in notes, constraints or questions.'
 ].join(' ')

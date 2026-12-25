@@ -21,7 +21,8 @@ function conditionOf(
 ): Condition {
   const isCostMissing = cost?.quality === 'partial' || cost?.quality === 'unavailable'
   const isLate =
-    cost !== null && now - Math.max(checkedAt ?? 0, Date.parse(startedAt) || 0) > USAGE_LATE_MS
+    cost !== null &&
+    now - Math.max(checkedAt ?? 0, Date.parse(startedAt ?? '') || 0) > USAGE_LATE_MS
   return {
     freshness: { observedAt: now, staleAt: null },
     coverage: isCostMissing

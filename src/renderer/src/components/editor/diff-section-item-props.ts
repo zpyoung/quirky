@@ -1,5 +1,6 @@
 import type { Dispatch, MutableRefObject, ReactNode, SetStateAction } from 'react'
 import type { editor as monacoEditor } from 'monaco-editor'
+import type { CitedPassages } from '@/components/chat/cards/cited-patch-lines'
 import type { DecoratedDiffComment } from '../diff-comments/decorated-diff-comment'
 import type { UnsavedDiffNotes } from '../diff-comments/unsaved-diff-notes'
 import type { DiffSection } from './diff-section-types'
@@ -30,6 +31,8 @@ export type DiffSectionItemProps = {
   /** Held above the row, which remounts when its content reloads, collapses or scrolls away. */
   unsavedNotes?: UnsavedDiffNotes
   getCommentableLineNumbers?: (section: DiffSection) => readonly number[] | undefined
+  /** Lines of this section to bring on screen and mark. */
+  cited?: CitedPassages | null
   setSectionHeights: Dispatch<SetStateAction<Record<number, number>>>
   setSections: Dispatch<SetStateAction<DiffSection[]>>
   modifiedEditorsRef: MutableRefObject<Map<number, monacoEditor.IStandaloneCodeEditor>>

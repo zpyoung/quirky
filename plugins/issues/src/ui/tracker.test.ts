@@ -8,6 +8,8 @@ const panel = vi.hoisted(() => ({ slot: undefined as Slot | undefined }))
 
 // the tracker's project box is what matters here, so every issue read fails quietly
 vi.mock('@quirky/plugin-sdk/panel', () => ({
+  captureDestination: async () => null,
+  offerCapture: vi.fn(),
   closePanel: vi.fn(),
   onPanelCommand: vi.fn(),
   onPanelSlot: (handler: Slot) => {

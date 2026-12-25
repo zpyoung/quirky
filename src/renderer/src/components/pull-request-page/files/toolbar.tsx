@@ -19,6 +19,7 @@ import type { GitHubPRFile } from '../../../../../shared/github/pull-request-typ
 
 export function PRFilesDiffToolbar({
   files,
+  behaviorToggle,
   fileTreeCollapsed,
   allSectionsCollapsed,
   sideBySide,
@@ -27,6 +28,7 @@ export function PRFilesDiffToolbar({
   onToggleSideBySide
 }: {
   files: GitHubPRFile[]
+  behaviorToggle: React.ReactNode
   fileTreeCollapsed: boolean
   allSectionsCollapsed: boolean
   sideBySide: boolean
@@ -70,6 +72,7 @@ export function PRFilesDiffToolbar({
         {viewedCount} / {files.length}{' '}
         {translate('auto.components.PullRequestPage.89e80af1c7', 'files viewed')}
       </span>
+      {behaviorToggle}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button

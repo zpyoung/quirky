@@ -83,6 +83,7 @@ async function startHost(issuesManifest: PluginManifest) {
         alias: {
           '@quirky/plugin-sdk/live-resources': resolve('src/packages/plugin-sdk/live-resources.js'),
           '@quirky/plugin-sdk/check-results': resolve('src/packages/plugin-sdk/check-results.js'),
+          '@quirky/plugin-sdk/paired-text': resolve('src/packages/plugin-sdk/paired-text.js'),
           '@quirky/plugin-sdk/trajectory': resolve('src/packages/plugin-sdk/trajectory.js'),
           '@quirky/plugin-sdk/effect-receipts': resolve(
             'src/packages/plugin-sdk/effect-receipts.js'

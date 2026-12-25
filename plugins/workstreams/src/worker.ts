@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { definePlugin, type Context } from '@quirky/plugin-sdk'
+import { forPairedDevice } from '@quirky/plugin-sdk/paired-text'
 import { z } from 'zod'
 import { deliverPipelineHandoffs } from './domain/pipeline-handoff-delivery'
 import { WorkstreamClose } from './domain/workstream-close'
@@ -14,7 +15,9 @@ import { recoverInterruptedOrchestratorRestarts } from './domain/workstream-orch
 import { publishWorkstreamUpdates } from './domain/workstream-updates'
 import { WorkstreamsConsultationProvider } from './providers/consultation-provider'
 import { WorkstreamsScopeProvider } from './providers/scope-provider'
+import { recordResourceChange } from './providers/linked-resource-changes'
 import { retryOwedWorkerStops } from './providers/scope-worker-stop'
+import { listWorkstreamSummaries, resolveWorkstreamCapture } from './providers/workstream-directory'
 import { readScopeDecisionStatus } from './providers/decision-status-provider'
 import { readScopeTestMetadata } from './providers/test-metadata-provider'
 import {
@@ -179,9 +182,11 @@ export default definePlugin({
 
     // CLI / MCP tool catalog
     registry.command('tools.dispatch', (context, rawInput) =>
-      withServices(context, (services) =>
-        dispatchWorkstreamTool(context, rawInput, services, requireProject)
-      )
+      withServices(context, async (services) => {
+        const answer = await dispatchWorkstreamTool(context, rawInput, services, requireProject)
+        // A refusal can name a workspace by its path.
+        return context.invocation?.kind === 'paired-device' ? forPairedDevice(answer) : answer
+      })
     )
 
     // UI slot commands
@@ -334,6 +339,17 @@ export default definePlugin({
           .map((ws) => ({ scopeId: ws.id, name: ws.name }))
       }))
     })
+
+    for (const [name, answer] of [
+      ['workstreams.list', listWorkstreamSummaries],
+      ['captures.resolve', resolveWorkstreamCapture],
+      ['resources.changed', recordResourceChange]
+    ] as const) {
+      registry.command(`provide.${name}`, async (context, raw) => {
+        const req = await verifyConsumerRequest(context, name, 1, raw)
+        return withServices(context, ({ db }) => answer(db, req.projectKey, req.input))
+      })
+    }
 
     registry.command('provide.scope.testMetadata', async (context, raw) => {
       const req = await verifyConsumerRequest(context, 'scope.testMetadata', 1, raw)

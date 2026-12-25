@@ -1,5 +1,9 @@
+import { readLiveRun } from '../../../../../plugins/pipelines/src/history/live-run-frames'
+import { LIVE_RUN_TYPES } from '../../../../../plugins/pipelines/src/history/live-run-records'
 import { RunHistoryStore } from '../../../../../plugins/pipelines/src/history/run-history'
 import { PipelinesDb, sha256Hex } from '../../../../../plugins/pipelines/src/store/pipelines-db'
+import type { RunLiveChange } from '../../../../../plugins/pipelines/src/store/run-live-positions'
+import type { ResourceProviderRequest } from '../../../../../src/packages/plugin-sdk/live-resources'
 import type { RunDetail, RunReads } from '../arms/subscription-arm.ts'
 import type { SeedRun, StageCommit, UsageCommit } from './run-history-workload.ts'
 
@@ -13,7 +17,11 @@ const CHANGES_LIMIT = 50
 export class CommittedRunStore implements RunReads {
   /** Provider reads, so sharing an upstream read is visible. */
   readCount = 0
-  readonly #db = new PipelinesDb(':memory:', { inMemory: true })
+  #changes: RunLiveChange[] = []
+  readonly #db = new PipelinesDb(':memory:', {
+    inMemory: true,
+    onRunChanges: (changes) => this.#changes.push(...changes)
+  })
   readonly #history = new RunHistoryStore(this.#db)
   readonly #sequences = new Map<string, number>()
   readonly #scopes = new Map<string, string>()
@@ -30,9 +38,10 @@ export class CommittedRunStore implements RunReads {
         seedRuns.filter((run) => run.projectKey === projectKey).map((run) => run.sample)
       )
     }
+    this.#takeChanges()
   }
 
-  apply(commit: StageCommit | UsageCommit): number {
+  apply(commit: StageCommit | UsageCommit): { sequence: number; changes: RunLiveChange[] } {
     if (commit.kind === 'usage') {
       this.#history.usage.save(commit.projectKey, [commit.sample])
     } else {
@@ -40,7 +49,7 @@ export class CommittedRunStore implements RunReads {
     }
     const sequence = this.sequence(commit.projectKey) + 1
     this.#sequences.set(commit.projectKey, sequence)
-    return sequence
+    return { sequence, changes: this.#takeChanges() }
   }
 
   sequence(projectKey: string): number {
@@ -71,6 +80,15 @@ export class CommittedRunStore implements RunReads {
     return found && { run: found.run, stages: found.stages }
   }
 
+  live(projectKey: string, { type: typeName, ...request }: ResourceProviderRequest) {
+    this.readCount += 1
+    const type = LIVE_RUN_TYPES.find((candidate) => candidate === typeName)
+    if (!type) {
+      throw new Error('invalid_resource_request')
+    }
+    return readLiveRun(this.#db, this.#history, projectKey, { ...request, type })
+  }
+
   changesAfter(projectKey: string, cursor: string | null) {
     return this.#history.listRunChanges(projectKey, {
       limit: CHANGES_LIMIT,
@@ -80,6 +98,12 @@ export class CommittedRunStore implements RunReads {
 
   close(): void {
     this.#db.close()
+  }
+
+  #takeChanges(): RunLiveChange[] {
+    const changes = this.#changes
+    this.#changes = []
+    return changes
   }
 
   #insertRun(run: SeedRun): void {

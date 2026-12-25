@@ -104,6 +104,34 @@ describe('Heimdall enrollment store', () => {
     })
   })
 
+  it('keeps flow queries out of the payload that older builds parse, through every write', () => {
+    const contract = { objectiveText: 'Ship it' }
+    const storedPayload = () =>
+      database
+        .connection()
+        .prepare('SELECT kind_payload_json AS json FROM heimdall_enrollment')
+        .get()
+    const inserted = enrollments.insert(
+      enrollment({ kind: 'objective', kindPayload: { ...contract, flowQueries: true } })
+    )
+    expect(enrollments.get('watcher-1')).toEqual(inserted)
+    expect(storedPayload()).toEqual({ json: JSON.stringify(contract) })
+
+    const { executionHostId, schedulerOwner, workspaceKey } = inserted
+    const owner = { executionHostId, schedulerOwner, workspaceKey, revision: 0 }
+    expect(enrollments.commitControl('watcher-1', owner, { enabled: false })).toMatchObject({
+      status: 'committed',
+      enrollment: { kindPayload: { ...contract, flowQueries: true } }
+    })
+    expect(storedPayload()).toEqual({ json: JSON.stringify(contract) })
+
+    const rearmed = enrollments.rearm('watcher-1', {
+      ...REARM_CONFIGURATION,
+      kindPayload: contract
+    })
+    expect(rearmed.kindPayload).toEqual(contract)
+  })
+
   it('rolls back the rearm when its budget generation append fails', () => {
     const before = enrollments.insert(enrollment({ enabled: false }))
     const ledger = new HeimdallLedgerStore(database)

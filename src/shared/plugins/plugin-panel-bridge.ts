@@ -26,6 +26,8 @@ export {
   PANEL_PING_TYPE,
   PANEL_PUSH_TYPE,
   PANEL_OPEN_LINK_TYPE,
+  PANEL_SHOWN_TOPIC,
+  PANEL_HIDDEN_TOPIC,
   PLUGIN_PANEL_FRAME_NAME_PREFIX,
   PANEL_MESSAGE_MAX_BYTES,
   PANEL_MESSAGE_RATE_LIMIT,
@@ -40,10 +42,6 @@ export {
  *  errored badge. Busy-loop detection is valid only while the runtime frame-
  *  process gate confirms the sandbox stays outside the host renderer. */
 export const PANEL_WATCHDOG_PING_INTERVAL_MS = 10_000
-
-/** Publish topic the host sends a panel frame when its tab is shown again after being hidden,
- *  so the panel can catch up on what changed. Older hosts never send it. */
-export const PANEL_SHOWN_TOPIC = 'quirky.shown'
 
 export const panelActionRequestSchema = panelRequestEnvelope.extend({
   action: panelRequestEnvelope.shape.action.refine(
@@ -107,6 +105,8 @@ export type PluginPanelEntry = {
   viewScope?: string
   html: string
   sessionToken: string
+  /** The user lets this plugin open web links. A paired client opens them itself. */
+  opensLinks?: true
 }
 
 export type PanelActionRequestParseResult =

@@ -5,6 +5,7 @@ import { useAppStore } from '@/store'
 import { diffViewStateCache, setWithLRU } from '@/lib/scroll-cache'
 import { computeDiffEditorFontSize, resolveEditorFontFamily } from '@/lib/editor-font-zoom'
 import { useContextualCopySetup } from './useContextualCopySetup'
+import { keptDraftSlot } from '../diff-comments/diff-comment-draft-slot'
 import { useDiffCommentDecorator } from '../diff-comments/useDiffCommentDecorator'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -17,6 +18,7 @@ import { getLargeDiffRenderLimit } from './large-diff-render-limit'
 import { useDiffViewerLargeDiffLifecycle } from './useDiffViewerLargeDiffLifecycle'
 import { useDiffViewerFirstChangeAutoScroll } from './useDiffViewerFirstChangeAutoScroll'
 import { getDiffViewerLargeDiffSaveAction } from './diff-viewer-large-diff-save-action'
+import { useDiffViewerLineReveal, usePendingDiffReveal } from './use-diff-viewer-line-reveal'
 import type { DiffViewerProps } from './diff-viewer-props'
 import { buildDiffEditorWhitespaceOptions } from './diff-editor-whitespace-options'
 import {
@@ -139,6 +141,11 @@ export default function DiffViewer({
     [addDiffComment, onAddLineComment, relativePath, worktreeId]
   )
 
+  const draftSlot = useMemo(
+    () => (worktreeId && modelOwnerKey ? keptDraftSlot(modelOwnerKey) : undefined),
+    [modelOwnerKey, worktreeId]
+  )
+
   // Why: gate the decorator on a comment target; updateDiffComment is only wired for local diffs (worktreeId present).
   useDiffCommentDecorator({
     editor: hasLineCommentAction ? modifiedEditor : null,
@@ -153,6 +160,7 @@ export default function DiffViewer({
     draftPlaceholder: addLineCommentPlaceholder,
     draftSubmitLabel: addLineCommentLabel,
     canOpenDraft: !renderLimit.limited,
+    draftSlot,
     onDeleteComment: (id) => {
       if (worktreeId) {
         void deleteDiffComment(worktreeId, id)
@@ -165,18 +173,20 @@ export default function DiffViewer({
 
   // Note navigation scrolls after the cached restore; end the settle window so it can't pull the view back.
   const viewStateRestoreRef = useRef<IDisposable | null>(null)
+  const lineReveal = usePendingDiffReveal(modelOwnerKey)
   useEffect(() => {
-    if (pendingScrollForThisViewer) {
+    if (pendingScrollForThisViewer || lineReveal) {
       viewStateRestoreRef.current?.dispose()
     }
-  }, [pendingScrollForThisViewer, modifiedEditor])
+  }, [pendingScrollForThisViewer, lineReveal, modifiedEditor])
 
   useDiffViewerFirstChangeAutoScroll({
     diffEditorRef,
     modifiedEditor,
     modelKey,
-    pendingScrollCommentId: pendingScrollForThisViewer
+    hasOtherTarget: pendingScrollForThisViewer !== null || lineReveal !== null
   })
+  useDiffViewerLineReveal(diffEditorRef, modifiedEditor, lineReveal)
 
   const handleEnterLargeDiffFallback = useCallback(() => {
     // Why: on fallback transition, drop stale Monaco refs so decorators/save handlers don't talk to disposed UI.

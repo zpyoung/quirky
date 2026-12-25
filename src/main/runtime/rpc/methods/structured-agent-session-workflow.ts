@@ -14,6 +14,7 @@ import {
 } from '../../../../shared/rpc-contract/agent-session-workflow-params'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-registry'
 import type { ChatAuthority } from '../../../native-chat/workflows/chat-engine'
+import { CODE_PATH_TOOL, readCodePath } from '../../../native-chat/workflows/code-path-tool'
 import { scratch } from '../../../native-chat/workflows/chat-host'
 import { readWorkflowScratchText } from '../../../native-chat/workflows/workflow-scratch'
 import { AgentLaunch } from '../../../../shared/rpc-contract/agent-launch-params'
@@ -228,14 +229,23 @@ export const STRUCTURED_AGENT_SESSION_WORKFLOW_METHODS = [
           'Check the tool and its input with quirky plugin chat list'
         )
       }
-      const fence = host.deps.store.getRecord(sessionId)!.lease.runtimeFence
+      const { lease, location } = host.deps.store.getRecord(sessionId)!
       const data = file ? await readWorkflowScratchText(scratch(sessionId), file, 524288) : null
       const input = descriptor.input === 'json' ? JSON.parse(data!) : data
+      if (tool === CODE_PATH_TOOL) {
+        const { currentPluginService } = await import('./plugins')
+        const answer = await readCodePath(
+          { input, workspaceId: location.workspaceId, signal: ctx.signal },
+          currentPluginService()
+        )
+        verify()
+        return answer
+      }
       const result = await engine.dispatch(
         {
           operationId: envelope.clientOperationId,
           sessionId,
-          fence,
+          fence: lease.runtimeFence,
           pluginKey: route.pluginKey,
           workflowId: record.workflowId,
           generation: route.generation,

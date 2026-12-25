@@ -165,7 +165,10 @@ test('packed setup and worker run independently across invocations and reloads',
   await assert.rejects(badge(phone), /scope_denied/)
   await assert.rejects(badge(agent), /scope_denied/)
   await assert.rejects(badge(context, 'folder:f'), /scope_denied/)
-  assert.equal((await invoke('panel.projects', phone, {})).projects[0].workspaces[0], 'worktree:t1')
+  const workspacesFor = async (from) =>
+    (await invoke('panel.projects', from, {})).projects[0].workspaces
+  assert.deepEqual(await workspacesFor(context), ['worktree:t1'])
+  assert.deepEqual(await workspacesFor(phone), [])
   assert.equal((await panel('inbox', { text: 'stale', kind: ['bug'] })).value.items[0].id, 'QRK-1')
   assert.equal((await panel('inbox', { text: 'stale', priority: ['high'] })).value.items.length, 0)
   assert.equal((await panel('show', { id: 'QRK-1' })).value.issue.id, 'QRK-1')
@@ -200,6 +203,8 @@ test('packed setup and worker run independently across invocations and reloads',
     invoke('approval.decide', from, { projectKey: project, approve, digest: proposal.value.digest })
   const lookup = await send('lookup', { id: 'QRK-1' })
   assert.equal(lookup.value.uid, filed.value.issue.uid)
+  const captured = await send('capture', { type: 'issue', id: 'QRK-1' })
+  assert.deepEqual([captured.state, captured.title], ['found', 'QRK-1 · Close the stale tab'])
   const search = await send('search', { text: 'query', limit: 1 })
   assert.equal(search.value.items[0].uid, result.value.issue.uid)
   const first = await send('changes', { limit: 1 })

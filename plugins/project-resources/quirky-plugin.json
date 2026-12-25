@@ -14,13 +14,21 @@
     "projects": 1,
     "profile": 1,
     "panels.project": 1,
+    "panels.mobile": 1,
     "panels.slots": 1,
     "panels.shortcuts": 1,
     "ui.slots": 1,
     "search": 1,
     "editorLocation": 1,
     "editorLocation.range": 1,
-    "fileReferences": 1
+    "fileReferences": 1,
+    "captures": 1,
+    "requests": 1,
+    "liveResources": 1,
+    "resourceViews": 1,
+    "projectActivity": 1,
+    "sidebar": 1,
+    "panels.menus": 1
   },
   "capabilities": [
     { "kind": "projects:read" },
@@ -28,7 +36,14 @@
     { "kind": "panel:invoke" },
     { "kind": "search:contribute" },
     { "kind": "editorLocation:read" },
-    { "kind": "fileReferences:use" }
+    { "kind": "fileReferences:use" },
+    { "kind": "captures:review" },
+    { "kind": "requests:send" },
+    { "kind": "requests:verify" },
+    { "kind": "liveResources:read" },
+    { "kind": "projectActivity:read" },
+    { "kind": "sidebar:contribute" },
+    { "kind": "shell:openExternal" }
   ],
   "contributes": {
     "panels": [
@@ -36,7 +51,72 @@
         "id": "resources",
         "title": "Project Resources",
         "location": "main",
-        "entry": "resources.html"
+        "entry": "resources.html",
+        "clientApi": 1
+      }
+    ],
+    "captureReview": {
+      "panel": "resources",
+      "title": "Save to Project Resources",
+      "translations": {
+        "en": "Save to Project Resources",
+        "es": "Guardar en Recursos del proyecto",
+        "fr": "Enregistrer dans Ressources du projet",
+        "ja": "プロジェクトのリソースに保存",
+        "ko": "프로젝트 리소스에 저장",
+        "zh": "保存到项目资源"
+      }
+    },
+    "requests": [
+      { "pluginKey": "lab.run-history", "name": "captures.resolve", "version": 1 },
+      { "pluginKey": "quirky.issues", "name": "captures.resolve", "version": 1 },
+      { "pluginKey": "quirky.pipelines", "name": "captures.resolve", "version": 1 },
+      { "pluginKey": "quirky.pipelines", "name": "runs.recent", "version": 1 },
+      { "pluginKey": "quirky.workstreams", "name": "captures.resolve", "version": 1 },
+      { "pluginKey": "quirky.workstreams", "name": "workstreams.list", "version": 1 },
+      { "pluginKey": "quirky.workstreams", "name": "resources.changed", "version": 1 }
+    ],
+    "liveResourceReads": [
+      { "pluginKey": "quirky.pipelines", "type": "run-delivery", "schemas": [1] },
+      { "pluginKey": "quirky.pipelines", "type": "run-status", "schemas": [1] },
+      { "pluginKey": "quirky.pipelines", "type": "run-verification", "schemas": [1] }
+    ],
+    "provides": [
+      {
+        "name": "associations.list",
+        "version": 1,
+        "handler": "provide.associations.list",
+        "consumers": ["quirky.workstreams"]
+      },
+      {
+        "name": "associations.candidates",
+        "version": 1,
+        "handler": "provide.associations.candidates",
+        "consumers": ["quirky.workstreams"]
+      },
+      {
+        "name": "associations.link",
+        "version": 1,
+        "handler": "provide.associations.link",
+        "consumers": ["quirky.workstreams"]
+      },
+      {
+        "name": "associations.unlink",
+        "version": 1,
+        "handler": "provide.associations.unlink",
+        "consumers": ["quirky.workstreams"]
+      },
+      {
+        "name": "resources.summaries",
+        "version": 1,
+        "handler": "provide.resources.summaries",
+        "consumers": ["quirky.host"]
+      },
+      {
+        "name": "resources.detail",
+        "version": 1,
+        "handler": "provide.resources.detail",
+        "consumers": ["quirky.host"]
       }
     ],
     "slots": [
@@ -57,6 +137,41 @@
         "command": "slot.open",
         "panel": "resources",
         "search": { "command": "resources.search" }
+      },
+      {
+        "id": "project-home",
+        "location": "workspace",
+        "icon": "layers",
+        "when": "workspace",
+        "title": "Project home",
+        "translations": {
+          "en": "Project home",
+          "es": "Inicio del proyecto",
+          "fr": "Accueil du projet",
+          "ja": "プロジェクトのホーム",
+          "ko": "프로젝트 홈",
+          "zh": "项目主页"
+        },
+        "command": "slot.open",
+        "panel": "resources",
+        "sidebar": { "command": "home.sidebar" }
+      },
+      {
+        "id": "project-home-menu",
+        "location": "project",
+        "icon": "layers",
+        "when": "always",
+        "title": "Project home",
+        "translations": {
+          "en": "Project home",
+          "es": "Inicio del proyecto",
+          "fr": "Accueil du projet",
+          "ja": "プロジェクトのホーム",
+          "ko": "프로젝트 홈",
+          "zh": "项目主页"
+        },
+        "command": "slot.open",
+        "panel": "resources"
       },
       {
         "id": "resources-settings",
@@ -86,6 +201,17 @@
         "openPanel": "resources"
       },
       { "id": "panel.projects", "title": "List approved projects", "internal": true },
+      { "id": "home.sidebar", "title": "List project homes", "internal": true },
+      { "id": "home.read", "title": "Read a project home", "internal": true },
+      { "id": "home.section", "title": "Read what is going on in a project", "internal": true },
+      { "id": "home.note", "title": "Edit the handoff note", "internal": true },
+      { "id": "home.layout", "title": "Keep how a home is laid out", "internal": true },
+      { "id": "home.arrange", "title": "Reorder pinned resources", "internal": true },
+      { "id": "home.open", "title": "Open what a home lists", "internal": true },
+      { "id": "live.follow", "title": "Keep a pinned resource up to date", "internal": true },
+      { "id": "live.release", "title": "Stop keeping it up to date", "internal": true },
+      { "id": "live.read", "title": "Read a pinned resource once", "internal": true },
+      { "id": "live.view", "title": "Open a pinned view", "internal": true },
       { "id": "resources.list", "title": "List saved resources", "internal": true },
       { "id": "resources.search", "title": "Search saved resources", "internal": true },
       { "id": "resources.backlinks", "title": "List where a resource is used", "internal": true },
@@ -94,15 +220,24 @@
       { "id": "resources.unlink", "title": "Remove a saved resource", "internal": true },
       { "id": "files.pick", "title": "Choose a file or folder", "internal": true },
       { "id": "files.describe", "title": "Check a chosen editor location", "internal": true },
-      { "id": "resources.check", "title": "Check saved files and folders", "internal": true },
+      { "id": "resources.check", "title": "Check saved resources", "internal": true },
+      { "id": "resources.refresh", "title": "Check a whole project", "internal": true },
+      {
+        "id": "resources.bindings",
+        "title": "List what a resource pointed to",
+        "internal": true
+      },
       { "id": "resources.open", "title": "Open a saved file or folder", "internal": true },
-      { "id": "resources.relink", "title": "Repair a saved file or folder", "internal": true },
+      { "id": "resources.relink", "title": "Point a resource somewhere else", "internal": true },
       {
         "id": "resources.annotate",
         "title": "Edit the shared note on a resource",
         "internal": true
       },
       { "id": "resources.pin", "title": "Pin or unpin a resource", "internal": true },
+      { "id": "resources.share", "title": "Choose who can use a resource", "internal": true },
+      { "id": "captures.review", "title": "Read what was picked to save", "internal": true },
+      { "id": "captures.save", "title": "Save what was picked", "internal": true },
       { "id": "collections.list", "title": "List collections", "internal": true },
       { "id": "collections.read", "title": "Read a collection", "internal": true },
       { "id": "collections.create", "title": "Create a collection", "internal": true },
@@ -119,10 +254,27 @@
         "id": "memberships.remove",
         "title": "Remove a resource from a collection",
         "internal": true
-      }
+      },
+      { "id": "associations.list", "title": "List linked work", "internal": true },
+      { "id": "associations.targets", "title": "List what can be linked", "internal": true },
+      { "id": "associations.link", "title": "Link a resource to work", "internal": true },
+      { "id": "associations.update", "title": "Edit a link to work", "internal": true },
+      { "id": "associations.unlink", "title": "Remove a link to work", "internal": true },
+      { "id": "associations.open", "title": "Open a linked Workstream", "internal": true }
     ],
     "panelCommands": [
       { "id": "panel.projects", "access": "projects" },
+      { "id": "home.sidebar", "access": "projects" },
+      { "id": "home.read", "access": "project" },
+      { "id": "home.section", "access": "project" },
+      { "id": "home.note", "access": "project" },
+      { "id": "home.layout", "access": "project" },
+      { "id": "home.arrange", "access": "project" },
+      { "id": "home.open", "access": "project" },
+      { "id": "live.follow", "access": "project" },
+      { "id": "live.release", "access": "project" },
+      { "id": "live.read", "access": "project" },
+      { "id": "live.view", "access": "project" },
       { "id": "resources.list", "access": "project" },
       { "id": "resources.search", "access": "search" },
       { "id": "resources.backlinks", "access": "project" },
@@ -132,10 +284,15 @@
       { "id": "files.pick", "access": "project" },
       { "id": "files.describe", "access": "project" },
       { "id": "resources.check", "access": "project" },
+      { "id": "resources.refresh", "access": "project" },
+      { "id": "resources.bindings", "access": "project" },
       { "id": "resources.open", "access": "project" },
       { "id": "resources.relink", "access": "project" },
       { "id": "resources.annotate", "access": "project" },
       { "id": "resources.pin", "access": "project" },
+      { "id": "resources.share", "access": "project" },
+      { "id": "captures.review", "access": "project" },
+      { "id": "captures.save", "access": "project" },
       { "id": "collections.list", "access": "project" },
       { "id": "collections.read", "access": "project" },
       { "id": "collections.create", "access": "project" },
@@ -144,7 +301,13 @@
       { "id": "collections.add", "access": "project" },
       { "id": "memberships.update", "access": "project" },
       { "id": "memberships.move", "access": "project" },
-      { "id": "memberships.remove", "access": "project" }
+      { "id": "memberships.remove", "access": "project" },
+      { "id": "associations.list", "access": "project" },
+      { "id": "associations.targets", "access": "project" },
+      { "id": "associations.link", "access": "project" },
+      { "id": "associations.update", "access": "project" },
+      { "id": "associations.unlink", "access": "project" },
+      { "id": "associations.open", "access": "project" }
     ]
   }
 }

@@ -9,6 +9,8 @@ export type PluginPanelDialogFrame = {
   draft: PluginPanelDraft | undefined
   /** Resolves undefined while the panel has not loaded, so an earlier draft survives. */
   capture: MutableRefObject<(() => Promise<PluginPanelDraft | null | undefined>) | null>
+  /** Set when the dialog reviews something the user picked, which the panel reads by this id. */
+  captureId?: string
   onClose: () => void
 }
 
@@ -18,6 +20,7 @@ type PluginPanelDialogRequest = {
   tabKey: string
   title: string
   returnFocus: Element | null
+  captureId?: string
 }
 
 type PluginPanelDialogState = {
@@ -26,7 +29,9 @@ type PluginPanelDialogState = {
   /** Kept for this app session only, keyed by panel tab key. */
   drafts: Map<string, PluginPanelDraft>
   /** Returns the new dialog's id, or null when the open dialog was refocused instead. */
-  open: (request: Pick<PluginPanelDialogRequest, 'pluginKey' | 'tabKey' | 'title'>) => string | null
+  open: (
+    request: Pick<PluginPanelDialogRequest, 'pluginKey' | 'tabKey' | 'title' | 'captureId'>
+  ) => string | null
   close: (id: string) => void
 }
 
@@ -45,5 +50,15 @@ export const usePluginPanelDialogStore = create<PluginPanelDialogState>()((set, 
     set({ request: { ...request, id, returnFocus: globalThis.document?.activeElement ?? null } })
     return id
   },
-  close: (id) => set((state) => (state.request?.id === id ? { request: null } : state))
+  close: (id) => {
+    const { request } = get()
+    if (request?.id !== id) {
+      return
+    }
+    set({ request: null })
+    if (request.captureId) {
+      // It only lives while its review is open. A saved one is not affected.
+      void window.api.plugins.discardCapture?.(request.captureId).catch(() => {})
+    }
+  }
 }))

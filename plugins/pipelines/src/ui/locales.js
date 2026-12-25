@@ -1,5 +1,6 @@
 export const PIPELINES_LOCALES = {
   en: {
+    saveFailed: "Couldn't open this to save it. Refresh and try again.",
     title: 'Pipelines',
     library: 'Library',
     history: 'Run History',
@@ -89,6 +90,7 @@ export const PIPELINES_LOCALES = {
       "That didn't work, and nothing changed. Run content can only be changed in Quirky on the computer that hosts this project."
   },
   es: {
+    saveFailed: 'No se pudo abrir para guardarlo. Actualiza e inténtalo de nuevo.',
     title: 'Pipelines',
     library: 'Biblioteca',
     history: 'Historial',
@@ -181,6 +183,7 @@ export const PIPELINES_LOCALES = {
       'No funcionó y no se cambió nada. El contenido de las ejecuciones solo se puede cambiar en Quirky, en el equipo que aloja este proyecto.'
   },
   fr: {
+    saveFailed: 'Impossible d’ouvrir cet élément pour l’enregistrer. Actualisez et réessayez.',
     title: 'Pipelines',
     library: 'Bibliothèque',
     history: 'Historique',
@@ -276,6 +279,7 @@ export const PIPELINES_LOCALES = {
       'L’action a échoué et rien n’a changé. Le contenu des exécutions ne peut être modifié que dans Quirky, sur l’ordinateur qui héberge ce projet.'
   },
   ja: {
+    saveFailed: '保存するために開けませんでした。更新してもう一度お試しください。',
     title: 'パイプライン',
     library: 'ライブラリ',
     history: '実行履歴',
@@ -369,6 +373,7 @@ export const PIPELINES_LOCALES = {
       'うまくいかず、何も変更されませんでした。実行の内容は、このプロジェクトをホストするコンピューターの Quirky でのみ変更できます。'
   },
   ko: {
+    saveFailed: '저장하기 위해 열지 못했습니다. 새로 고친 후 다시 시도하세요.',
     title: '파이프라인',
     library: '라이브러리',
     history: '실행 기록',
@@ -461,6 +466,7 @@ export const PIPELINES_LOCALES = {
       '작업에 실패했으며 변경된 내용이 없습니다. 실행 내용은 이 프로젝트를 호스팅하는 컴퓨터의 Quirky에서만 변경할 수 있습니다.'
   },
   zh: {
+    saveFailed: '无法打开以进行保存。请刷新后重试。',
     title: '流水线',
     library: '定义库',
     history: '运行历史',

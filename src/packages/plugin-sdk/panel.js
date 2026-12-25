@@ -30,12 +30,39 @@ export function onPanelCommand(handler) {
   )
 }
 
-export function onPanelShown(handler) {
+export function onCaptureReview(handler) {
+  return window.quirky.on('capture-review', ({ captureId }) => handler(captureId))
+}
+
+export function captureDestination() {
+  return window.quirky.call('captures.available', {}).catch(() => null)
+}
+
+export function offerCapture(offer) {
+  return window.quirky.call('captures.offer', offer).then(
+    () => true,
+    () => false
+  )
+}
+
+function onTopic(name, handler) {
   return window.quirky.on('publish', ({ topic }) => {
-    if (topic === 'quirky.shown') {
+    if (topic === name) {
       handler()
     }
   })
+}
+
+export function onPanelShown(handler) {
+  return onTopic('quirky.shown', handler)
+}
+
+export function onPanelHidden(handler) {
+  return onTopic('quirky.hidden', handler)
+}
+
+export function onPanelResync(handler) {
+  return onTopic('quirky.resync', handler)
 }
 
 export function closePanel() {

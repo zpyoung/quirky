@@ -81,10 +81,10 @@ Each change is fitted at once from known or estimated heights, then corrected fr
 - **The card heights hold up.** The room doesn't compare: the model leaves space for safe areas, which this window doesn't have. A phone with them expands fewer cards than the counts below.
 - **12 workspaces**: 10 expanded, in priority order, with the whole list on screen and the new-workspace button clear of every card. An agent that started asking moved nothing.
 - **13 workspaces on its side**: none expanded, and the list scrolls.
+- **Turned back to portrait, and with larger text**: the cards fit again. The first run failed here, because the fit stopped waiting before the list was drawn. It now waits, and [run 51768191243](https://github.com/zpyoung/quirky/actions/runs/51768191243) passed.
 - **30 workspaces**: none expanded, and the scroll position held when one more arrived.
 - **The choice** is on the Card layout page, was saved on the phone and sent no settings change to the host.
 
 ## Not yet verified
 
-- The spec failed at the turn back to portrait. The hidden window draws about once a second, and the fit had stopped waiting before the 13th workspace's list was drawn, so it kept 8 cards expanded where 7 fit; the turn corrected it. The fit now waits for that drawing. The turn back and larger text still need a passing run.
 - No phone or simulator has rendered this, so real safe areas, system fonts, Android's text zoom and touch are unchecked. Waiting for a finger to lift is covered by unit tests only.

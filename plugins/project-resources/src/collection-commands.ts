@@ -5,6 +5,7 @@ import {
   id,
   operationId,
   pageInput,
+  PlacementsChanged,
   projectKey,
   readCommand,
   writeCommand,
@@ -18,7 +19,7 @@ import {
   purposeSchema,
   refuseCredentials
 } from './user-text'
-import { visibleTo } from './visible-entry'
+import { healthOfEntries, visibleTo } from './visible-entry'
 
 const change = { projectKey, operationId, id, expectedRevision }
 const listInput = z.strictObject({ projectKey })
@@ -31,6 +32,11 @@ const readInput = z.strictObject({
 const createInput = z.strictObject({ projectKey, operationId, name: collectionNameSchema })
 const renameInput = z.strictObject({ ...change, name: collectionNameSchema })
 const removeInput = z.strictObject(change)
+const deleteInput = z.strictObject({
+  ...change,
+  /** The links the user was shown. Any other one stops the removal. */
+  confirmedAssociations: z.array(id).max(100).optional()
+})
 const addInput = z.strictObject({
   ...change,
   members: z
@@ -70,20 +76,31 @@ const describeRemoval = (_stores: Stores, { subjectId }: { subjectId: string }) 
 })
 
 export const collectionCommands: Readonly<Record<string, Command>> = {
-  'collections.list': readCommand(listInput, ({ collections }) => ({ items: collections.list() })),
+  'collections.list': readCommand(listInput, ({ collections, associations, health }) => ({
+    items: collections.list(),
+    /** How many resources in the project need someone, on any page. */
+    attention: health.attention(),
+    /** What a search can be limited to. */
+    workstreams: associations.workstreams()
+  })),
   'collections.read': readCommand(readInput, (call) => {
-    const { collections, resources, memberships, input, caller } = call
+    const { collections, resources, memberships, associations, input, caller } = call
     const collection = collections.require(input.id)
     const page = input.only
       ? { items: memberships.among(collection.id, [input.only]), nextCursor: null }
       : memberships.list(collection, input)
+    const resourceIds = page.items.map(({ resourceId }) => resourceId)
+    const entries = resourceIds.map((resourceId) => resources.require(resourceId))
     return {
       collection,
-      items: page.items.map((membership) => ({
+      items: page.items.map((membership, index) => ({
         membership,
-        entry: visibleTo(caller, resources.require(membership.resourceId))
+        entry: visibleTo(caller, entries[index]!)
       })),
-      placements: memberships.placements(page.items.map(({ resourceId }) => resourceId)),
+      health: healthOfEntries(call, entries),
+      placements: memberships.placements(resourceIds),
+      associations: associations.placesOf([collection.id, ...resourceIds]),
+      inherited: associations.inheritedPlacesOf(resourceIds),
       nextCursor: page.nextCursor
     }
   }),
@@ -108,8 +125,13 @@ export const collectionCommands: Readonly<Record<string, Command>> = {
   ),
   'collections.delete': writeCommand(
     'collections.delete',
-    removeInput,
-    ({ collections, input }) => {
+    deleteInput,
+    ({ collections, associations, input }) => {
+      const links = associations.placesOf([input.id])
+      if (links.some((link) => !input.confirmedAssociations?.includes(link.id))) {
+        collections.requireRevision(input.id, input.expectedRevision)
+        throw new PlacementsChanged([], links)
+      }
       collections.remove(input.id, input.expectedRevision)
       return { subjectId: input.id, outcome: 'deleted' }
     },

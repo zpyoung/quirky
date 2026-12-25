@@ -1,4 +1,9 @@
-import type { FileReferencesContext, Invocation, ProjectCatalog } from '@quirky/plugin-sdk'
+import type {
+  CapturesContext,
+  FileReferencesContext,
+  Invocation,
+  ProjectCatalog
+} from '@quirky/plugin-sdk'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -43,11 +48,37 @@ export function prepareResourceCommands() {
       inspect: Mock<FileReferencesContext['inspect']>
       open: Mock<FileReferencesContext['open']>
     }
+    captures: {
+      read: Mock<CapturesContext['read']>
+      confirm: Mock<CapturesContext['confirm']>
+      open: Mock<CapturesContext['open']>
+    }
+    requests: {
+      verify: Mock<ResourceContext['requests']['verify']>
+      send: Mock<ResourceContext['requests']['send']>
+    }
+    liveResources: {
+      open: Mock<ResourceContext['liveResources']['open']>
+      subscribe: Mock<ResourceContext['liveResources']['subscribe']>
+      next: Mock<ResourceContext['liveResources']['next']>
+      release: Mock<ResourceContext['liveResources']['release']>
+    }
+    resourceViews: { open: Mock<ResourceContext['resourceViews']['open']> }
+    projectActivity: {
+      sessions: Mock<ResourceContext['projectActivity']['sessions']>
+      decisions: Mock<ResourceContext['projectActivity']['decisions']>
+      open: Mock<ResourceContext['projectActivity']['open']>
+    }
   } = {
     directory: '',
     approved: [],
     worktrees: [],
-    files: { pick: vi.fn(), inspect: vi.fn(), open: vi.fn() }
+    files: { pick: vi.fn(), inspect: vi.fn(), open: vi.fn() },
+    captures: { read: vi.fn(), confirm: vi.fn(), open: vi.fn() },
+    requests: { verify: vi.fn(), send: vi.fn() },
+    liveResources: { open: vi.fn(), subscribe: vi.fn(), next: vi.fn(), release: vi.fn() },
+    resourceViews: { open: vi.fn() },
+    projectActivity: { sessions: vi.fn(), decisions: vi.fn(), open: vi.fn() }
   }
   beforeEach(() => {
     host.directory = mkdtempSync(join(tmpdir(), 'project-resources-'))
@@ -58,15 +89,28 @@ export function prepareResourceCommands() {
       results: references.map(() => ({ state: 'available' }))
     }))
     host.files.open.mockReset()
+    host.captures.read.mockReset().mockResolvedValue({ status: 'gone' })
+    host.captures.confirm.mockReset().mockResolvedValue({ status: 'gone' })
+    host.captures.open.mockReset().mockResolvedValue({ result: 'opened' })
+    host.requests.send.mockReset()
+    host.liveResources.open.mockReset()
+    host.liveResources.subscribe.mockReset()
+    host.liveResources.next.mockReset()
+    host.liveResources.release.mockReset().mockResolvedValue(null)
+    host.resourceViews.open.mockReset()
+    host.projectActivity.sessions.mockReset().mockResolvedValue({ sessions: [], total: 0 })
+    host.projectActivity.decisions.mockReset().mockResolvedValue({ decisions: [], total: 0 })
+    host.projectActivity.open.mockReset().mockResolvedValue({ result: 'opened' })
   })
   afterEach(() => {
     vi.useRealTimers()
     rmSync(host.directory, { recursive: true, force: true })
   })
 
-  function context(invocation: Invocation | undefined = DESKTOP): ResourceContext {
-    const { approved, worktrees, directory } = host
-    const catalog: ProjectCatalog = {
+  /** Read anew each time, so a grant can end while a command waits. */
+  function catalog(): ProjectCatalog {
+    const { approved, worktrees } = host
+    return {
       approved,
       projects: [
         { id: 'app', displayName: 'App', sourceRepoIds: ['repo-app'] },
@@ -83,11 +127,19 @@ export function prepareResourceCommands() {
       worktrees,
       detached: approved.filter((key) => ![APP, TWIN, NOTES].includes(key))
     }
+  }
+
+  function context(invocation: Invocation | undefined = DESKTOP): ResourceContext {
     return {
       invocation,
-      fileReferences: host.files,
-      projects: { catalog: async () => catalog },
-      profile: { directory: async () => ({ path: directory, generation: 'one' }) }
+      fileReferences: { ...host.files, cite: vi.fn(), openCited: vi.fn() },
+      captures: host.captures,
+      requests: host.requests,
+      liveResources: host.liveResources,
+      resourceViews: host.resourceViews,
+      projectActivity: host.projectActivity,
+      projects: { catalog: async () => catalog() },
+      profile: { directory: async () => ({ path: host.directory, generation: 'one' }) }
     }
   }
 

@@ -16,6 +16,7 @@ import {
 } from './harness-bridge-host.mjs'
 import { checkCorrectionCases } from './check-correction-cases.mjs'
 import { checkPlanCases } from './check-plan-cases.mjs'
+import { decisionCases } from './decision-cases.mjs'
 import { readExpectedResults } from './expected-results.mjs'
 import { evidenceCardCases } from './evidence-card-cases.mjs'
 import { languageToolsCases, untestedLanguageToolsCase } from './language-tools-cases.mjs'
@@ -485,6 +486,7 @@ async function runHarnessBridgeChecks(command, releasedSource, only, print = con
         ? [
             ...presentReportCases,
             ...codingReportCases,
+            ...decisionCases,
             ...evidenceCardCases,
             ...checkCorrectionCases,
             ...languageToolsCases

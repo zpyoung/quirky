@@ -58,3 +58,7 @@ quirky view open --spec "@$QUIRKY_CHAT_SCRATCH_DIR/view.json" --json
   `My answer to`. If the user replies in their own words instead, use that.
 - An answer is the user's choice, not an approval. Tools and permissions still ask on their own.
 - Never ask for a password, token or key in a view.
+- A view stays in this chat. If the user wants one to keep for the project, see whether `quirky view guide`
+  has "Propose a view to keep". It uses a plugin's `resource_view_preview` tool, and
+  `quirky view guide --example definition` prints a definition to start from. Only the user can save it:
+  say that it waits for their review.

@@ -8,7 +8,7 @@ import {
   type ProjectFrames
 } from './frame-codec.ts'
 import type { ProjectionChange, RunProjection } from './run-projection.ts'
-import { emptyView, type RunDetail, type ViewCursor } from './subscription-arm.ts'
+import { emptyView, type RunView, type ViewCursor } from './subscription-arm.ts'
 
 type RecordFrame = {
   epoch: string
@@ -17,7 +17,7 @@ type RecordFrame = {
   base: number | null
   runs: ExportedRunSummary[]
   /** Absent when the inspected run did not change. */
-  detail?: RunDetail | null
+  detail?: RunView['detail']
 }
 
 class ChangedRecordFrames implements ProjectFrames {
