@@ -487,8 +487,89 @@ const recovered = {
   }
 }
 
-/** Data only, so every adapter runs the same cases. Only the last one uses recovery fields. */
-export const TRAJECTORY_SCENARIOS = [parallel, resume, fork, work, recovered]
+const conversation = 'conversation-1'
+const requestContext = (segments, request) => ({
+  context: {
+    version: 1,
+    request: {
+      segments: [
+        { part: 'tools', fingerprint: 'tools-1', loose: 'tool-set-1', characters: 9200 },
+        ...segments
+      ],
+      evicted: [],
+      ...request
+    }
+  }
+})
+
+const measured = {
+  name: 'requests that say what stood in their context',
+  deliveries: [
+    launch('launch', 1, { kind: 'new' }),
+    usage(
+      'usage',
+      2,
+      'request-1',
+      90,
+      requestContext(
+        [
+          { part: 'system', fingerprint: 'system-1', loose: 'system-undated', characters: 4100 },
+          { part: 'conversation', fingerprint: conversation, characters: 60 }
+        ],
+        { messages: 1, shared: unknown('first_request') }
+      )
+    ),
+    started('read', 3, 'read', 'Read'),
+    ended('read-end', 4, 'read', 'Read', 'success', {
+      context: {
+        version: 1,
+        result: {
+          kind: 'read',
+          output: 'output-1',
+          source: 'app-lines',
+          revision: 'app-content-1',
+          characters: 6000
+        }
+      }
+    }),
+    usage(
+      'usage-2',
+      5,
+      'request-2',
+      15,
+      requestContext(
+        [
+          { part: 'system', fingerprint: 'system-2', loose: 'system-undated', characters: 4100 },
+          { part: 'conversation', fingerprint: 'conversation-2', characters: 6200 }
+        ],
+        {
+          messages: 3,
+          shared: { with: conversation, messages: 1, characters: 60 },
+          evicted: ['output-1']
+        }
+      )
+    )
+  ],
+  receipts: Array.from({ length: 5 }, () => 'accepted'),
+  graph: {
+    attempts: [
+      attempt(
+        [
+          node('launch:launch', { events: ['launch'] }),
+          toolNode('read', 'success', ['read', 'read-end']),
+          node('usage:request-1', { charge: 'new', events: ['usage'] }),
+          node('usage:request-2', { charge: 'new', events: ['usage-2'] })
+        ],
+        { gaps: [open] }
+      )
+    ],
+    operations: []
+  }
+}
+
+/** Data only, so every adapter runs the same cases. One uses recovery fields, and the last one
+ *  context fields. */
+export const TRAJECTORY_SCENARIOS = [parallel, resume, fork, work, recovered, measured]
 
 const readable = grepEnd
 const readCase = (name, status, reason, value) => ({ name, value, status, reason })
@@ -508,6 +589,28 @@ export const TRAJECTORY_READ_CASES = [
   readCase('newer recovery version', 'read', null, {
     ...readable,
     recovery: { version: 2, lease: { anything: true } }
+  }),
+  readCase('newer context version', 'read', null, {
+    ...readable,
+    context: { version: 2, prompt: { anything: true } }
+  }),
+  malformed('text beside a context fingerprint', {
+    ...measured.deliveries[1],
+    ...requestContext(
+      [{ part: 'system', fingerprint: 'system-1', characters: 9, text: 'You are' }],
+      {
+        messages: 0,
+        shared: unknown('first_request')
+      }
+    )
+  }),
+  malformed('request context on a tool call', {
+    ...readable,
+    context: measured.deliveries[1].context
+  }),
+  malformed('read content on a call that has not ended', {
+    ...measured.deliveries[2],
+    context: measured.deliveries[3].context
   }),
   malformed('nothing', null),
   malformed('event type of another version', { ...readable, type: 'tool-stream' }),

@@ -4,6 +4,10 @@ import type { TrajectoryUnknown } from './trajectory.js'
  *  a likely value, or matched with another project's. `kind` keeps two uses of one value apart. */
 export function trajectoryFingerprint(key: string, kind: string, value: string): string
 
+/** The plain SHA-256 of `text`, for comparing it with a digest you hold. Anyone can guess a short text
+ *  from it, so fingerprint it before you send it. */
+export function textDigest(text: string): string
+
 /** A provider's call ID as a trace shows it, so a host can find the call in its own records. */
 export function trajectoryCallDigest(key: string, callId: string): string
 
