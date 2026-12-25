@@ -349,6 +349,43 @@ describe('one replacement at a time', () => {
     }
   )
 
+  it('keeps a session that failed to start once it has worked without a policy', async () => {
+    const harness = createHandoffHarness(
+      { policy: 'clean' },
+      { config: { caps: { maxIterations: 4 } }, checks: [FAIL, FAIL, PASS] }
+    )
+    const send = harness.runtime.sendTerminalAgentPrompt.getMockImplementation() ?? vi.fn()
+    harness.steps.push(({ sentAt }) => {
+      harness.runtime.sendTerminalAgentPrompt.mockRejectedValue(new Error('terminal_not_writable'))
+      return { kind: 'settled', settledAt: sentAt }
+    })
+    await harness.run()
+    expect(harness.row().pauseReason).toBe('crashed')
+    const { paneKey } = harness.row()
+    harness.runtime.sendTerminalAgentPrompt.mockImplementation(send)
+
+    const resume = async (handoff: LoopConfig['handoff']): Promise<void> => {
+      const { config } = harness.row()
+      harness.store.updateLoop('loop-1', {
+        state: 'running',
+        pauseReason: null,
+        config: { ...config, handoff }
+      })
+      harness.driver.resume()
+      await harness.driver.whenIdle()
+    }
+    harness.steps.push(({ sentAt }) => {
+      harness.driver.requestPause()
+      return { kind: 'settled', settledAt: sentAt }
+    })
+    await resume(undefined)
+    expect(harness.row()).toMatchObject({ pauseReason: 'user', iterationsCompleted: 2, paneKey })
+    await resume({ version: 1, policy: 'continue' })
+
+    expect(harness.row()).toMatchObject({ state: 'completed', paneKey })
+    expect(manifests(harness).at(-1)?.policy.effective).toBe('continue')
+  })
+
   it('replaces a session that may already have the prompt, warns about it, and repeats the notes', async () => {
     const first = createHandoffHarness({ policy: 'clean' })
     first.store.addSteerNote('loop-1', 'MARKER-STEERING')
