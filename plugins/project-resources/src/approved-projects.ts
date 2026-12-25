@@ -18,7 +18,7 @@ export type ResourceContext = Pick<
     Context['sessions'],
     'agents' | 'launch' | 'receipt' | 'draftLoop' | 'loopStart' | 'inspect'
   >
-  workspaceTabs: Pick<Context['workspaceTabs'], 'find'>
+  workspaceTabs: Context['workspaceTabs']
 }
 
 export type ApprovedProject = {

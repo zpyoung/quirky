@@ -1,6 +1,12 @@
 import type { ProjectCatalog } from '@quirky/plugin-sdk'
 import type { ResourceContext } from './approved-projects'
-import { isBlocked, resolveSteps, savedSteps } from './preset-resolution'
+import {
+  isBlocked,
+  resolveSteps,
+  savedSteps,
+  type Resolution,
+  type ResolvedStep
+} from './preset-resolution'
 import type { Stores } from './project-stores'
 import { ReferenceRefusal } from './reference-refusal'
 import { placesToStart, withdrawalsOf } from './start-checks'
@@ -32,36 +38,42 @@ export function requireCurrentRun(
 }
 
 /** Open or shown, and still what was asked for. */
-const isReady = ({ status, reason }: Pick<RunStep, 'status' | 'reason'>): boolean =>
+export const isReady = ({ status, reason }: Pick<RunStep, 'status' | 'reason'>): boolean =>
   status === 'opened' || status === 'shown' || (status === 'reused' && reason !== 'elsewhere')
 
-/**
- * Runs before a preset sends anything. A saved result says nothing about now, so everything that is
- * required is looked at again. `forStart` is for a terminal or an agent, which come last.
- */
-export async function passGate(
+export type RunLook = Pick<Resolution, 'neverOpened'> & {
+  run: PresetRun
+  /** What was saved about each step before anyone was asked. */
+  results: Map<string, RunStep>
+  steps: Map<string, ResolvedStep>
+}
+
+/** Everything that the run requires as it is now, together with the steps the caller names. */
+export async function lookAtRun(
   context: ResourceContext,
-  { projectKey, runId, forStart }: { projectKey: string; runId: string; forStart: boolean },
+  { projectKey, runId, also = [] }: { projectKey: string; runId: string; also?: string[] },
   inStore: ReadPresets
-): Promise<void> {
-  const { workspaceKey, required, results } = await inStore((call) => {
+): Promise<RunLook> {
+  const { run, saved, results } = await inStore((call) => {
     const run = requireCurrentRun(call, projectKey, runId)
-    const steps = run.definition.steps.filter((step) => step.required)
+    const steps = run.definition.steps.filter(({ id, required }) => required || also.includes(id))
     return {
-      workspaceKey: run.workspaceKey,
-      required: savedSteps(call, run, steps),
+      run,
+      saved: savedSteps(call, run, steps),
       results: new Map(call.presetRuns.stepsOf(runId).map((step) => [step.stepId, step]))
     }
   })
-  if (required.length === 0) {
-    return
-  }
-  const resolution = await resolveSteps(
-    context,
-    { projectKey, workspaceId: workspaceKey },
-    required
-  )
-  if (isBlocked(resolution)) {
+  const { neverOpened, steps } =
+    saved.length === 0
+      ? { neverOpened: false, steps: [] }
+      : await resolveSteps(context, { projectKey, workspaceId: run.workspaceKey }, saved)
+  return { run, results, neverOpened, steps: new Map(steps.map((step) => [step.step.id, step])) }
+}
+
+/** `forStart` is for a terminal or an agent, which come after everything that is required. */
+export function requirePassed({ results, steps }: RunLook, forStart: boolean): void {
+  const required = [...steps.values()].filter(({ step }) => step.required)
+  if (isBlocked({ steps: required })) {
     throw new ReferenceRefusal('preset_blocked')
   }
   for (const { step, entry } of required) {
@@ -76,4 +88,18 @@ export async function passGate(
       throw new ReferenceRefusal('preset_blocked')
     }
   }
+}
+
+/**
+ * Runs before a preset sends anything. A saved result says nothing about now, so everything that is
+ * required is looked at again.
+ */
+export async function passGate(
+  context: ResourceContext,
+  { forStart, ...asked }: { projectKey: string; runId: string; forStart: boolean; also?: string[] },
+  inStore: ReadPresets
+): Promise<RunLook> {
+  const look = await lookAtRun(context, asked, inStore)
+  requirePassed(look, forStart)
+  return look
 }

@@ -16,7 +16,7 @@ import type { StartRow } from './store/start-store'
 import type { PresetStep } from './workspace-preset'
 
 /** Leaves most of a command for what comes after. */
-const RESOLVE_MS = 10_000
+export const RESOLVE_MS = 10_000
 const LIVE_READS = 4
 
 /** One step with everything that is saved about it. */
@@ -29,7 +29,11 @@ export type SavedStep = {
   start: StartRow | null
 }
 type Finding = { outcome: PresetOutcome; reason: PresetReason | null; notes: PresetNote[] }
-export type ResolvedStep = Finding & Pick<SavedStep, 'step' | 'entry' | 'slot'>
+export type ResolvedStep = Finding &
+  Pick<SavedStep, 'step' | 'entry' | 'slot'> & {
+    /** Null when the step has no tab, or nobody answered. */
+    tab: TabState | null
+  }
 export type Resolution = {
   /** The first tab here would make Quirky skip the workspace's own ones. */
   neverOpened: boolean
@@ -420,6 +424,7 @@ export async function resolveSteps(
       step: saved.step,
       entry: saved.entry,
       slot: saved.slot,
+      tab: states.get(saved.step.id) ?? null,
       ...findingFor(saved)
     }))
   }

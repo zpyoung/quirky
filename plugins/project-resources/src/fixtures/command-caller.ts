@@ -99,7 +99,11 @@ export function prepareResourceCommands() {
       loopStart: Mock<ResourceContext['sessions']['loopStart']>
       inspect: Mock<ResourceContext['sessions']['inspect']>
     }
-    tabs: { find: Mock<ResourceContext['workspaceTabs']['find']> }
+    tabs: {
+      find: Mock<ResourceContext['workspaceTabs']['find']>
+      open: Mock<ResourceContext['workspaceTabs']['open']>
+      startTerminal: Mock<ResourceContext['workspaceTabs']['startTerminal']>
+    }
   } = {
     directory: '',
     approved: [],
@@ -120,7 +124,7 @@ export function prepareResourceCommands() {
       loopStart: vi.fn(),
       inspect: vi.fn()
     },
-    tabs: { find: vi.fn() }
+    tabs: { find: vi.fn(), open: vi.fn(), startTerminal: vi.fn() }
   }
   beforeEach(() => {
     host.directory = mkdtempSync(join(tmpdir(), 'project-resources-'))
@@ -161,6 +165,8 @@ export function prepareResourceCommands() {
       neverOpened: false,
       items: items.map(() => ({ state: 'absent' }))
     }))
+    host.tabs.open.mockReset().mockResolvedValue({ status: 'opened' })
+    host.tabs.startTerminal.mockReset().mockResolvedValue({ status: 'started' })
   })
   afterEach(() => {
     vi.useRealTimers()

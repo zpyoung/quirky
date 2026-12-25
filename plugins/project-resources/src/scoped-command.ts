@@ -289,9 +289,10 @@ export function checkCommand<T extends ReadRequest, P, V>(
 /** Works in steps. Each opens the store on its own, with the grant checked again right before. */
 export const steppedCommand = <T extends ReadRequest>(
   schema: z.ZodType<T>,
-  work: (context: ResourceContext, input: T, inStore: InStore<T>) => Promise<object>
+  work: (context: ResourceContext, input: T, inStore: InStore<T>) => Promise<object>,
+  access: 'read' | 'desktop' = 'desktop'
 ): Command =>
-  command(schema, 'desktop', { prepare: work, run: ({ prepared }) => prepared, finish: asIs })
+  command(schema, access, { prepare: work, run: ({ prepared }) => prepared, finish: asIs })
 
 /** Runs `apply` once for each operation and answers a retry from what is there now. */
 function performOnce<T extends { operationId: string }>(

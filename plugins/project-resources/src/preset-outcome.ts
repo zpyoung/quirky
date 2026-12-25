@@ -53,5 +53,8 @@ export const runReasonSchema = z.enum([
   'elsewhere',
   'never_opened',
   /** Another Quirky keeps the tabs of this workspace. */
-  'not_owned'
+  'not_owned',
+  /** Its resource points elsewhere than when the run was reviewed. */
+  'preset_changed'
 ])
+export type RunReason = z.infer<typeof runReasonSchema>

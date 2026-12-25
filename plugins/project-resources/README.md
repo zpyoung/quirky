@@ -281,6 +281,54 @@ start, and has no way to start, check or cancel one.
 
 This needs `sessions:manage`, so everyone who had the plugin before is asked to allow it again.
 
+## Workspace presets
+
+A preset is a named, ordered list of saved resources, blank terminals and agents that belong together, such as
+everything for a release review. It is opened in one workspace: the folder itself or any worktree of the
+project. Opening it never changes the layout, closes a tab, or runs a setup hook, a default tab or a command.
+
+[`workspace-preset.ts`](./src/workspace-preset.ts) defines what is saved: up to 20 steps, each `required` or
+not, with a resource's ID, a terminal's title, or an agent and its target. An unknown field is refused, so a
+command, a goal, an environment or a path never gets in. A project can have 50 presets.
+
+| Step                      | What opening does                                            |
+| ------------------------- | ------------------------------------------------------------ |
+| A file                    | Finds its tab in any split of the workspace, or adds one     |
+| A link or a tracker item  | Finds the page in the workspace, or adds a browser tab       |
+| A dashboard or saved view | Is shown in the panel, because it has no tab                 |
+| A terminal                | Waits. `presets.startTerminal` starts one blank shell        |
+| An agent                  | Waits. `starts.plan` and `starts.confirm` start it, as above |
+
+`presets.preview` changes nothing and says what each step would do now: `reuse`, `open`, `show`, `skipped`,
+`missing` or `permission`, with a reason. `presets.open` gets the `digest` of that preview and works everything
+out again. Any difference that the person hasn't seen answers `preset_changed`. A tab that was opened or closed
+in the meantime isn't one. A required step that is missing or skipped answers `preset_blocked`, and a workspace
+that was never opened `workspace_not_opened`. None of them opens or saves anything.
+
+**One tab, shell or agent for each step.** A _slot_ holds the one operation or start that a step stands for in
+one workspace, and every run reads it. It is saved before the host is asked, and the host makes the same tab for
+the same operation, so a double click, a second run and a retry after a lost answer all find what is there.
+Slots stay for 30 days after their preset was deleted. The newest 10 runs of a preset in a workspace are kept.
+
+**After an interruption** a step is `pending` when it was never tried and `unknown` when its answer was lost.
+`presets.resume` without a step opens the pending ones and only looks for the unknown ones. With a `stepId` it
+tries that one again: a tab under the same operation, a terminal only for a day after it was first asked for.
+Nothing goes on by itself after a restart. A command stops before its 30 seconds are over and answers
+`isComplete: false`, and only the panel that opened the preset then goes on.
+
+**Before anything is sent**, by `presets.open`, `presets.resume`, `presets.startTerminal` or `starts.confirm`,
+the preset, its revision, the workspace, the project's approval and every required step are checked again
+([`preset-gate.ts`](./src/preset-gate.ts)). A terminal or an agent also waits until every required tab is open.
+A start that was planned for a preset and fails this is `canceled` and sends nothing. The link to a preset
+approves nothing: the person still reviews the start.
+
+A page can redirect. Its tab is then known by its operation and reported as `elsewhere`, and a second one is
+only opened when someone asks for it with `choice: 'open'`.
+
+Presets are saved and opened on the computer that has the project. A paired device can list them, choose a place
+and preview, and gets a handle for each place in place of its key, which would hold a path. Terminals and agents aren't started
+on an SSH host, and its files are skipped. This needs `workspaceTabs:open`.
+
 ## Project home
 
 Each approved project or folder has one home. Its row in the sidebar opens this panel with the slot
@@ -384,57 +432,66 @@ All commands except `resources.search` need a `projectKey` the caller can use. E
 Every write also needs an `operationId`, and a change to an existing record needs its `id` and
 `expectedRevision`. The `starts` commands need neither, because a draft already names one request.
 
-| Command                | Other input                                                             | Result                                                                     |
-| ---------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `resources.list`       | `limit?`, `cursor?`, `only?`, `attention?`                              | `{items, placements, associations, inherited, starts, health, nextCursor}` |
-| `resources.search`     | `query`, `projectKeys?`, `association?`, `limit?`, `cursor?`            | `{items, total, nextCursor}`                                               |
-| `resources.backlinks`  | `id`, `limit?`, `cursor?`                                               | `{items, total, nextCursor}`                                               |
-| `resources.save`       | `target`, `label?`, `addTo?`                                            | `{status, entry}`, `saved` or `exists`                                     |
-| `resources.rename`     | `label`                                                                 | `{status, entry}`                                                          |
-| `resources.annotate`   | `description`, `assumption`, `sourceRevision`                           | `{status, entry}`                                                          |
-| `resources.pin`        | `pinned`                                                                | `{status, entry}`                                                          |
-| `resources.share`      | `visibility`                                                            | `{status, entry}`                                                          |
-| `captures.review`      | `captureId`                                                             | `{draft}`                                                                  |
-| `captures.save`        | `captureId`, `title`, `purpose`, `visibility`, `keepText`, `addTo`      | `{status, entry}`, `saved` or `exists`                                     |
-| `resources.unlink`     | `confirmedMemberships?`, `confirmedAssociations?`                       | `{status, id}`                                                             |
-| `resources.relink`     | `target`, `confirmedMemberships?`, `confirmedAssociations?`             | `{status, entry}`                                                          |
-| `resources.refresh`    | `limit?`, `cursor?`                                                     | `{states, nextCursor, total}`                                              |
-| `resources.bindings`   | `id`                                                                    | `{current, replaced}`                                                      |
-| `resources.check`      | `ids`, up to 50, `retry?`                                               | `{states}`                                                                 |
-| `resources.open`       | `id`, `workspaceKey?`                                                   | `{opened, state, reason}`                                                  |
-| `files.pick`           | `operationId`, `item`                                                   | `{status, target?, checkout?}`                                             |
-| `files.describe`       | `workspaceKey`, `path`, `lines?`                                        | `{target, checkout}`                                                       |
-| `collections.list`     |                                                                         | `{items, attention, workstreams}`                                          |
-| `collections.read`     | `id`, `limit?`, `cursor?`, `only?`                                      | the same as `resources.list`, and `collection`                             |
-| `collections.create`   | `name`                                                                  | `{status, collection}`                                                     |
-| `collections.rename`   | `name`                                                                  | `{status, collection}`                                                     |
-| `collections.delete`   | `confirmedAssociations?`                                                | `{status, id}`                                                             |
-| `collections.add`      | `members`                                                               | `{status, collection, memberships}`                                        |
-| `memberships.update`   | `purpose`, `label`, `note`                                              | `{status, membership}`                                                     |
-| `memberships.move`     | `after`, the collection's `expectedRevision`                            | `{status, collection}`                                                     |
-| `memberships.remove`   |                                                                         | `{status, id}`                                                             |
-| `associations.list`    | `subject`, `limit?`, `cursor?`                                          | `{items, total, nextCursor}`                                               |
-| `associations.targets` |                                                                         | `{places, workstreams}`                                                    |
-| `associations.link`    | `subject`, `target`, `purpose`, `note`                                  | `{status, association}`, `linked` or `exists`                              |
-| `associations.update`  | `purpose`, `note`                                                       | `{status, association}`                                                    |
-| `associations.unlink`  |                                                                         | `{status, id}`                                                             |
-| `associations.open`    | `id`, of a link to a Workstream                                         | `{opened, state}`                                                          |
-| `home.read`            | `limit?`, `cursor?`                                                     | `{note, layout, order, pins}`                                              |
-| `home.section`         | `section`                                                               | `{state, checkedAt, items, total}`                                         |
-| `home.note`            | `lastOutcome`, `nextStep`, the note's `expectedRevision`                | `{status, note}`                                                           |
-| `home.layout`          | `layout`                                                                | `{status, layout}`                                                         |
-| `home.arrange`         | `id`, `shelf?`, `after?`, the order's `expectedRevision`                | `{status, order}`                                                          |
-| `home.open`            | `item`, as `{kind, id}`                                                 | `{opened, state}`                                                          |
-| `live.follow`          | `resource`, `subscription?`, `since?`                                   | `{status, subscription?, at?, frame?, reason?}`                            |
-| `live.release`         | `subscription`                                                          | `{status}`                                                                 |
-| `live.read`            | `resource`                                                              | `{status, at, frame?, reason?}`                                            |
-| `live.view`            | `id`                                                                    | what `resourceViews.open` answers, `at` and `expiresAt`                    |
-| `starts.options`       | `workspaceId?`                                                          | `{targets, workspaces, workspaceId, agents, coordinators, investigation}`  |
-| `starts.plan`          | `target`, `goal`, `resources`, `workspaceId?`, `agent?`, `workerLimit?` | the draft with its `digest` and `preview`                                  |
-| `starts.confirm`       | `id`, `digest`                                                          | the start                                                                  |
-| `starts.check`         | `id`                                                                    | the start                                                                  |
-| `starts.cancel`        | `id`                                                                    | the start                                                                  |
-| `starts.list`          | `limit?`, `cursor?`                                                     | `{items, nextCursor}`, newest first                                        |
+| Command                 | Other input                                                                        | Result                                                                     |
+| ----------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `resources.list`        | `limit?`, `cursor?`, `only?`, `attention?`                                         | `{items, placements, associations, inherited, starts, health, nextCursor}` |
+| `resources.search`      | `query`, `projectKeys?`, `association?`, `limit?`, `cursor?`                       | `{items, total, nextCursor}`                                               |
+| `resources.backlinks`   | `id`, `limit?`, `cursor?`                                                          | `{items, total, nextCursor}`                                               |
+| `resources.save`        | `target`, `label?`, `addTo?`                                                       | `{status, entry}`, `saved` or `exists`                                     |
+| `resources.rename`      | `label`                                                                            | `{status, entry}`                                                          |
+| `resources.annotate`    | `description`, `assumption`, `sourceRevision`                                      | `{status, entry}`                                                          |
+| `resources.pin`         | `pinned`                                                                           | `{status, entry}`                                                          |
+| `resources.share`       | `visibility`                                                                       | `{status, entry}`                                                          |
+| `captures.review`       | `captureId`                                                                        | `{draft}`                                                                  |
+| `captures.save`         | `captureId`, `title`, `purpose`, `visibility`, `keepText`, `addTo`                 | `{status, entry}`, `saved` or `exists`                                     |
+| `resources.unlink`      | `confirmedMemberships?`, `confirmedAssociations?`                                  | `{status, id}`                                                             |
+| `resources.relink`      | `target`, `confirmedMemberships?`, `confirmedAssociations?`                        | `{status, entry}`                                                          |
+| `resources.refresh`     | `limit?`, `cursor?`                                                                | `{states, nextCursor, total}`                                              |
+| `resources.bindings`    | `id`                                                                               | `{current, replaced}`                                                      |
+| `resources.check`       | `ids`, up to 50, `retry?`                                                          | `{states}`                                                                 |
+| `resources.open`        | `id`, `workspaceKey?`                                                              | `{opened, state, reason}`                                                  |
+| `files.pick`            | `operationId`, `item`                                                              | `{status, target?, checkout?}`                                             |
+| `files.describe`        | `workspaceKey`, `path`, `lines?`                                                   | `{target, checkout}`                                                       |
+| `collections.list`      |                                                                                    | `{items, attention, workstreams}`                                          |
+| `collections.read`      | `id`, `limit?`, `cursor?`, `only?`                                                 | the same as `resources.list`, and `collection`                             |
+| `collections.create`    | `name`                                                                             | `{status, collection}`                                                     |
+| `collections.rename`    | `name`                                                                             | `{status, collection}`                                                     |
+| `collections.delete`    | `confirmedAssociations?`                                                           | `{status, id}`                                                             |
+| `collections.add`       | `members`                                                                          | `{status, collection, memberships}`                                        |
+| `memberships.update`    | `purpose`, `label`, `note`                                                         | `{status, membership}`                                                     |
+| `memberships.move`      | `after`, the collection's `expectedRevision`                                       | `{status, collection}`                                                     |
+| `memberships.remove`    |                                                                                    | `{status, id}`                                                             |
+| `associations.list`     | `subject`, `limit?`, `cursor?`                                                     | `{items, total, nextCursor}`                                               |
+| `associations.targets`  |                                                                                    | `{places, workstreams}`                                                    |
+| `associations.link`     | `subject`, `target`, `purpose`, `note`                                             | `{status, association}`, `linked` or `exists`                              |
+| `associations.update`   | `purpose`, `note`                                                                  | `{status, association}`                                                    |
+| `associations.unlink`   |                                                                                    | `{status, id}`                                                             |
+| `associations.open`     | `id`, of a link to a Workstream                                                    | `{opened, state}`                                                          |
+| `home.read`             | `limit?`, `cursor?`                                                                | `{note, layout, order, pins}`                                              |
+| `home.section`          | `section`                                                                          | `{state, checkedAt, items, total}`                                         |
+| `home.note`             | `lastOutcome`, `nextStep`, the note's `expectedRevision`                           | `{status, note}`                                                           |
+| `home.layout`           | `layout`                                                                           | `{status, layout}`                                                         |
+| `home.arrange`          | `id`, `shelf?`, `after?`, the order's `expectedRevision`                           | `{status, order}`                                                          |
+| `home.open`             | `item`, as `{kind, id}`                                                            | `{opened, state}`                                                          |
+| `live.follow`           | `resource`, `subscription?`, `since?`                                              | `{status, subscription?, at?, frame?, reason?}`                            |
+| `live.release`          | `subscription`                                                                     | `{status}`                                                                 |
+| `live.read`             | `resource`                                                                         | `{status, at, frame?, reason?}`                                            |
+| `live.view`             | `id`                                                                               | what `resourceViews.open` answers, `at` and `expiresAt`                    |
+| `starts.options`        | `workspaceId?`                                                                     | `{targets, workspaces, workspaceId, agents, coordinators, investigation}`  |
+| `starts.plan`           | `target`, `goal`, `resources`, `workspaceId?`, `agent?`, `workerLimit?`, `preset?` | the draft with its `digest` and `preview`                                  |
+| `starts.confirm`        | `id`, `digest`                                                                     | the start                                                                  |
+| `starts.check`          | `id`                                                                               | the start                                                                  |
+| `starts.cancel`         | `id`                                                                               | the start                                                                  |
+| `starts.list`           | `limit?`, `cursor?`                                                                | `{items, nextCursor}`, newest first                                        |
+| `presets.list`          |                                                                                    | `{items, places, unfinished?}`                                             |
+| `presets.read`          | `id`                                                                               | `{preset, entries, unresolved}`                                            |
+| `presets.save`          | `id?`, `name`, `definition`                                                        | `{status, preset}`                                                         |
+| `presets.delete`        | `id`                                                                               | `{status, id}`                                                             |
+| `presets.preview`       | `presetId`, `place`                                                                | what each step would do, and on the desktop its `digest` and `runId`       |
+| `presets.open`          | `runId`, `presetId`, `revision`, `place`, `digest`                                 | the run                                                                    |
+| `presets.resume`        | `runId`, `stepId?`, `choice?`                                                      | the run                                                                    |
+| `presets.startTerminal` | `runId`, `stepId`, `reviewed`                                                      | the run                                                                    |
+| `presets.run`           | `runId`                                                                            | the run, with the state of every step                                      |
 
 Results are `{ok: true, value}` or `{ok: false, code, message}`. A stale `expectedRevision` returns
 `revision_conflict` with the `current` record and writes nothing. Repeating an `operationId` applies

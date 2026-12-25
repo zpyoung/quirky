@@ -49,6 +49,20 @@ export class PresetSlotStore {
     return new Map(slots.map((slot) => [slot.stepId, slot]))
   }
 
+  /** In every workspace, for someone who is about to delete the preset. */
+  ofPreset(presetId: string): { workspaceKey: string; slots: Map<string, PresetSlot> }[] {
+    return this.scope.db
+      .prepare(
+        `SELECT DISTINCT workspace_key AS workspaceKey FROM preset_slots
+         WHERE host_id = ? AND project_key = ? AND preset_id = ? ORDER BY workspace_key`
+      )
+      .all(OWNING_HOST, this.scope.projectKey, presetId)
+      .map((row) => {
+        const workspaceKey = z.string().parse(row.workspaceKey)
+        return { workspaceKey, slots: this.of({ presetId, workspaceKey }) }
+      })
+  }
+
   /**
    * Names the tab, page or shell that is about to be asked for, before anyone is asked. Null when
    * the slot isn't as the caller read it any more, and then nothing may be sent.

@@ -45,6 +45,9 @@ const rowSchema = z.object({
   worker: z.enum(['pending', 'started', 'not_started', 'stopped', 'unknown']).nullable(),
   prompt: z.enum(['sent', 'missed', 'unconfirmed']).nullable(),
   reason: startReasonSchema.nullable(),
+  /** The run and step of a preset that it was planned for. Both or neither. */
+  presetRunId: z.string().nullable(),
+  presetStepId: z.string().nullable(),
   createdAt: z.number(),
   updatedAt: z.number()
 })
@@ -55,7 +58,8 @@ type Change = Partial<
 
 const COLUMNS = `id, target, summary, place_name AS placeName, subject, payload, digest,
   expires_at AS expiresAt, status, sent_at AS sentAt, reference, worker, prompt, reason,
-  created_at AS createdAt, updated_at AS updatedAt`
+  preset_run_id AS presetRunId, preset_step_id AS presetStepId, created_at AS createdAt,
+  updated_at AS updatedAt`
 
 /** What someone reviewed, and what became of it. */
 export class StartStore {
@@ -133,15 +137,25 @@ export class StartStore {
   }
 
   draft(
-    start: Pick<StartRow, 'id' | 'summary' | 'placeName' | 'subject' | 'digest' | 'expiresAt'>,
+    start: Pick<
+      StartRow,
+      | 'id'
+      | 'summary'
+      | 'placeName'
+      | 'subject'
+      | 'digest'
+      | 'expiresAt'
+      | 'presetRunId'
+      | 'presetStepId'
+    >,
     payload: { text: string; value: StartPayload }
   ): void {
     const { db, now } = this.scope
     const time = now()
     db.prepare(
       `INSERT INTO starts (host_id, project_key, id, target, summary, place_name, subject, payload,
-         digest, expires_at, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)`
+         digest, expires_at, status, preset_run_id, preset_step_id, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?)`
     ).run(
       ...this.at,
       start.id,
@@ -152,6 +166,8 @@ export class StartStore {
       payload.text,
       start.digest,
       start.expiresAt,
+      start.presetRunId,
+      start.presetStepId,
       time,
       time
     )

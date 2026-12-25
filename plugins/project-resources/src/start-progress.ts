@@ -9,7 +9,7 @@ import { isExpired, payloadOf, UNRESOLVED, type StartRow } from './store/start-s
 /** Sooner than this, a request may still be on its way to its owner. */
 const SETTLED_AFTER_MS = 60_000
 /** Later than this, its owner may have forgotten it, so `missing` proves nothing. */
-const REMEMBERED_FOR_MS = 24 * 60 * 60 * 1000
+export const REMEMBERED_FOR_MS = 24 * 60 * 60 * 1000
 const LINK_PURPOSE = 'Started from this'
 
 /** Starts being confirmed right now. Another press of the same button joins the first. */
