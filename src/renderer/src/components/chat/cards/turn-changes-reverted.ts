@@ -8,14 +8,15 @@ import type { TurnChangesFile } from '../../../../../shared/agent-session-journa
 import { parseUnifiedPatchHunks } from '../../../../../shared/unified-patch-hunks'
 import { isBinaryPatch, isWholeFileReverted } from '../turn-changes-tab/turn-changes-files'
 import { useTurnChangesTabStore } from '../turn-changes-tab/turn-changes-tab-store'
+import type { HunkPlace } from './cited-patch-lines'
 
-type HunkIdsByPath = ReadonlyMap<string, readonly string[]>
+type HunksByPath = ReadonlyMap<string, readonly HunkPlace[]>
 
 // Why kept apart from the rows and the tab: both forget their patches when closed.
-const useReadHunksStore = create<{ turns: Record<string, HunkIdsByPath> }>()(() => ({ turns: {} }))
+const useReadHunksStore = create<{ turns: Record<string, HunksByPath> }>()(() => ({ turns: {} }))
 
 /** A turn's hunks come from fixed snapshots, so the first read of a file holds for good. */
-function rememberHunks(turnKey: string, path: string, hunks: readonly { id: string }[]): void {
+function rememberHunks(turnKey: string, path: string, hunks: readonly HunkPlace[]): void {
   if (hunks.length === 0 || useReadHunksStore.getState().turns[turnKey]?.has(path)) {
     return
   }
@@ -24,7 +25,13 @@ function rememberHunks(turnKey: string, path: string, hunks: readonly { id: stri
       ...turns,
       [turnKey]: new Map(turns[turnKey]).set(
         path,
-        hunks.map((hunk) => hunk.id)
+        hunks.map(({ id, oldStart, oldCount, newStart, newCount }) => ({
+          id,
+          oldStart,
+          oldCount,
+          newStart,
+          newCount
+        }))
       )
     }
   }))
@@ -40,6 +47,11 @@ export function rememberTurnPatch(
   if (!truncated && !isBinaryPatch(patch)) {
     rememberHunks(turnKey, path, parseUnifiedPatchHunks(path, patch))
   }
+}
+
+/** Where the changes of a turn's files are, for those whose patch something has read. */
+export function useReadTurnHunks(turnKey: string): HunksByPath | undefined {
+  return useReadHunksStore((state) => state.turns[turnKey])
 }
 
 /** The paths of a turn's files known to be reverted. Reads no patch of its own. */
@@ -73,11 +85,11 @@ export function useRevertedTurnFiles({
       }
     }
   }, [tabPatches, turnKey])
-  const read = useReadHunksStore((state) => state.turns[turnKey])
+  const read = useReadTurnHunks(turnKey)
   return useMemo(() => {
     const ids = new Set(reverted)
     const allHunksReverted = (path: string): boolean =>
-      read?.get(path)?.every((id) => ids.has(id)) === true
+      read?.get(path)?.every(({ id }) => ids.has(id)) === true
     return new Set(
       files
         .filter(

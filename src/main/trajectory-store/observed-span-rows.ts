@@ -9,7 +9,14 @@ import {
   type TrajectoryOutcome
 } from '../../packages/plugin-sdk/trajectory'
 import type { HeldTraceEvent, TraceDelivery } from '../trace-observation/trace-store-adapter'
-import { integer, spanDigest, text, type OtlpAttribute } from './otlp-span-values'
+import {
+  integer,
+  spanDigest,
+  spanKind,
+  statusCode,
+  text,
+  type OtlpAttribute
+} from './otlp-span-values'
 
 type AttemptKey = Pick<TrajectoryEvent['scope'], 'run' | 'attempt'>
 type Usage = Extract<TrajectoryEvent, { type: 'usage' }>
@@ -24,13 +31,6 @@ export type ObservedSpan = {
 }
 
 const NANOS_PER_MS = 1_000_000n
-
-const KINDS: Partial<Record<TrajectoryEvent['type'], string>> = {
-  launch: 'AGENT',
-  child: 'AGENT',
-  usage: 'LLM',
-  tool: 'TOOL'
-}
 
 const attemptKey = ({ run, attempt }: AttemptKey): string => JSON.stringify([run, attempt])
 const isEdge = ({ type }: TrajectoryEvent): boolean => type === 'launch' || type === 'settlement'
@@ -70,13 +70,6 @@ function nanos(ms: number, { source }: TrajectoryEvent): string {
   const { sequence } = source
   const tie = typeof sequence === 'number' ? BigInt(sequence) % NANOS_PER_MS : 0n
   return String(BigInt(Math.trunc(ms)) * NANOS_PER_MS + tie)
-}
-
-function statusCode(outcome: Known<TrajectoryOutcome> | null): number {
-  if (outcome === null || isTrajectoryUnknown(outcome)) {
-    return 0
-  }
-  return outcome === 'success' ? 1 : 2
 }
 
 function modelAttributes({ model, charge, tokens, cost }: Usage): OtlpAttribute[] {
@@ -379,7 +372,7 @@ function workSpan(
       typeof parentSpan === 'string' ? parentSpan : undefined
     ),
     name,
-    kind: KINDS[event.type] ?? 'CHAIN',
+    kind: spanKind(event.type),
     startNs: startOf(events, lookup),
     outcome: node.outcome,
     attributes,

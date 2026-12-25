@@ -6,6 +6,7 @@ import {
   type ArmHost,
   type ObserverLink,
   type ObserverRequest,
+  type ProjectCommit,
   type RunObserver,
   type SubscriptionArm
 } from './subscription-arm.ts'
@@ -64,7 +65,7 @@ export class RunSubscriptions implements SubscriptionArm {
     }
   }
 
-  committed(commit: { projectKey: string; runId: string; sequence: number }): void {
+  committed(commit: ProjectCommit): void {
     const live = this.#projects.get(commit.projectKey)
     const change = live?.projection.apply(commit)
     if (!live || !change) {

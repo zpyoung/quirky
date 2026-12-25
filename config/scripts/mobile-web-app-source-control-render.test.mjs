@@ -63,7 +63,7 @@ const SHELL_HOST = {
 const UNMATCHED = 'Unmatched Route'
 const HUB_CHUNK_KEY = './h/[hostId]/source-control/[worktreeId].tsx'
 const REVIEW_CHUNK_KEY = './h/[hostId]/review/[worktreeId].tsx'
-/** Exactly what both routes declare in `MOBILE_WEB_PAGE_ROUTES`, plus the protocol's own grant. */
+/** Exactly what both routes require in `MOBILE_WEB_PAGE_ROUTES`, plus the protocol's own grant. */
 const C4_GRANTS = ['navigate', 'storage', 'externalLink', 'haptics', 'native.clipboard.write']
 
 /**

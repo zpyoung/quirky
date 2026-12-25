@@ -204,6 +204,11 @@ export function checkReasonWords(reason: string | null): string | null {
         'components.chat.checks.reasonInputUnconfirmed',
         'It ended before Quirky could read the files it ran on'
       )
+    case 'files_moved_on':
+      return translate(
+        'components.chat.checks.reasonFilesMovedOn',
+        'The next request began before Quirky could read the files'
+      )
     case 'folder_unknown':
       return translate(
         'components.chat.checks.reasonFolderUnknown',

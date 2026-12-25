@@ -3,6 +3,11 @@
 
 import { z } from 'zod'
 import type {
+  CompletionClaim,
+  CompletionTrace,
+  CompletionUpdate,
+  CompletionWarning,
+  CompletionWarningKind,
   VerificationChecklist,
   VerificationCorrection,
   VerificationCorrectionOutcome,
@@ -50,7 +55,28 @@ const CORRECTION_OUTCOMES = [
   'withheld'
 ] as const satisfies readonly VerificationCorrectionOutcome[]
 
-export type { VerificationChecklist, VerificationCorrection, VerificationItem, VerificationStatus }
+const WARNING_KINDS = [
+  'contradicted',
+  'stale',
+  'missing',
+  'pending',
+  'unsupported'
+] as const satisfies readonly CompletionWarningKind[]
+
+export type {
+  CompletionClaim,
+  CompletionTrace,
+  CompletionUpdate,
+  CompletionWarning,
+  CompletionWarningKind,
+  VerificationChecklist,
+  VerificationCorrection,
+  VerificationItem,
+  VerificationStatus
+}
+
+/** Most of each list a claim carries. */
+export const CLAIM_LIST_LIMIT = 10
 
 const token = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/)
 const itemId = z.string().min(1).max(200)
@@ -84,6 +110,46 @@ const correctionSchema: z.ZodType<VerificationCorrection> = z.object({
   reason: token.nullable()
 })
 
+const evidenceIds = z.array(token).max(CLAIM_LIST_LIMIT)
+const claimSchema: z.ZodType<CompletionClaim> = z.object({
+  id: token,
+  reported: z
+    .array(
+      z.object({ item: itemId, said: z.enum(['passed', 'failed', 'not-run']), evidence: token })
+    )
+    .max(CLAIM_LIST_LIMIT),
+  observed: z
+    .array(z.object({ evidence: token, outcome: z.enum(['succeeded', 'failed', 'unknown']) }))
+    .max(CLAIM_LIST_LIMIT),
+  trace: z.object({
+    state: z.enum(['recorded', 'incomplete', 'off', 'unavailable']),
+    evidence: evidenceIds
+  }),
+  warnings: z
+    .array(
+      z.object({
+        item: itemId,
+        kind: z.enum(WARNING_KINDS),
+        reported: evidenceIds,
+        observed: evidenceIds,
+        verified: evidenceIds
+      })
+    )
+    .max(VERIFICATION_ITEM_LIMIT),
+  later: z
+    .array(
+      z.object({
+        item: itemId,
+        from: z.enum(STATUSES),
+        to: z.enum(STATUSES),
+        reason: token.nullable(),
+        at: z.number().int().nonnegative(),
+        evidence: evidenceIds
+      })
+    )
+    .max(CLAIM_LIST_LIMIT)
+})
+
 export const verificationChecklistSchema: z.ZodType<VerificationChecklist> = z.object({
   version: z.literal(1),
   revision: token,
@@ -99,7 +165,8 @@ export const verificationChecklistSchema: z.ZodType<VerificationChecklist> = z.o
   openCount: z.number().int().nonnegative(),
   superseded: z.boolean().optional(),
   // One a newer host words differently must not cost the whole list.
-  correction: correctionSchema.optional().catch(undefined)
+  correction: correctionSchema.optional().catch(undefined),
+  claim: claimSchema.optional().catch(undefined)
 })
 
 /** A checklist this build can't read is dropped, and the row's own text stands in. */
@@ -169,10 +236,27 @@ function correctionText({ outcome, reason }: VerificationCorrection): string {
   return `Quirky started no automatic correction${why ? `, ${why}` : ''}.`
 }
 
+/** Every open check has a warning, except a requirement whose checks have their own. */
+function claimText({ warnings }: CompletionClaim): string | null {
+  const count = warnings.length
+  if (count === 0) {
+    return null
+  }
+  return count === 1
+    ? 'The agent finished, but 1 of them has no current independent pass.'
+    : `The agent finished, but ${count} of them have no current independent pass.`
+}
+
 /** What a client that can't draw the card shows, and what is read aloud. */
 function verificationChecklistText(checklist: VerificationChecklist): string {
-  const { correction } = checklist
-  return [checksText(checklist), ...(correction ? [correctionText(correction)] : [])].join(' ')
+  const { claim, correction, superseded } = checklist
+  return [
+    checksText(checklist),
+    claim && !superseded ? claimText(claim) : null,
+    correction ? correctionText(correction) : null
+  ]
+    .filter((text) => text !== null)
+    .join(' ')
 }
 
 function checksText(checklist: VerificationChecklist): string {

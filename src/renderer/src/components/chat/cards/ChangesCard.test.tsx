@@ -3,18 +3,30 @@
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fakeHost } from '@/components/native-chat/use-structured-agent-session-fake-host.test-support'
+import {
+  fakeHost,
+  journalRow,
+  userRow
+} from '@/components/native-chat/use-structured-agent-session-fake-host.test-support'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import type * as StructuredClient from '@/runtime/structured-agent-session-client'
 import { useAppStore } from '@/store'
 import {
   AGENT_SESSION_TURN_REVERT_RUNTIME_CAPABILITY,
   AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY
 } from '../../../../../shared/agent-session-runtime-capabilities'
+import type { AgentJournalRenderItem } from '../../../../../shared/agent-session-journal-types'
 import type { AgentJournalTurnChangesItem } from '../../../../../shared/agent-session-journal-v1-items'
 import type { TurnChangesReview } from '../../../../../shared/turn-changes-review'
 import { parseUnifiedPatchHunks } from '../../../../../shared/unified-patch-hunks'
-import { AGENT_SESSION_CHECKLIST_CAPABILITY } from '../../../../../shared/verification-checklist'
+import {
+  AGENT_SESSION_CHECKLIST_CAPABILITY,
+  verificationChecklistBody
+} from '../../../../../shared/verification-checklist'
+import { STALE_PASS_CHECKLIST } from '../../../../../shared/verification-checklist.test-fixture'
+import { projectChatTurns } from '../chat-turns'
 import { ChatTurnEnvContext, type ChatTurnEnv } from '../turn/chat-turn-env'
+import { ChatTurnList } from '../turn/ChatTurnList'
 import {
   EMPTY_TURN_CHANGES_TAB_VIEW,
   useTurnChangesTabStore
@@ -62,6 +74,23 @@ type Options = {
   env?: Partial<ChatTurnEnv>
 }
 
+const chatEnv = (more: Partial<ChatTurnEnv> = {}): ChatTurnEnv => ({
+  sessionId: 'session',
+  target: { kind: 'local' },
+  worktreeId: 'wt-1',
+  roster: new Map(),
+  rewind: undefined,
+  answerableAskIds: new Set(),
+  respond: async () => null,
+  cancelAsk: () => {},
+  markdown: { assets: undefined, onOpenLink: () => {} },
+  onOpenPlan: undefined,
+  onOpenVisual: undefined,
+  onSendComments: undefined,
+  hostServesV1ChatMethods: true,
+  ...more
+})
+
 function InEnv({ env, children }: { env: ChatTurnEnv; children: React.ReactNode }) {
   return <ChatTurnEnvContext.Provider value={env}>{children}</ChatTurnEnvContext.Provider>
 }
@@ -83,22 +112,7 @@ function show(options: Options = {}): {
     answer: (method) =>
       method === 'agentSession.turnDiff' ? { ok: true, patch: PATCH, truncated: false } : undefined
   })
-  const env: ChatTurnEnv = {
-    sessionId: 'session',
-    target: { kind: 'local' },
-    worktreeId: 'wt-1',
-    roster: new Map(),
-    rewind: undefined,
-    answerableAskIds: new Set(),
-    respond: async () => null,
-    cancelAsk: () => {},
-    markdown: { assets: undefined, onOpenLink: () => {} },
-    onOpenPlan: undefined,
-    onOpenVisual: undefined,
-    onSendComments: undefined,
-    hostServesV1ChatMethods: true,
-    ...options.env
-  }
+  const env = chatEnv(options.env)
   const review = options.review === undefined ? {} : options.review
   const item = {
     itemId: 'changes',
@@ -180,6 +194,63 @@ describe('ChangesCard beside a host that may not judge checks', () => {
     show({ canCheck: true })
     await waitFor(() => expect(button(/2 files changed/)).toBeInTheDocument())
     expect(screen.queryByText(OLDER_HOST)).toBeNull()
+  })
+
+  it('says once that changes without any checklist weren’t judged, and never beside one', async () => {
+    const changes = (
+      turnId: string,
+      more: Partial<AgentJournalTurnChangesItem> = {}
+    ): AgentJournalTurnChangesItem => ({
+      kind: 'turn-changes',
+      turnId,
+      source: 'git-tree',
+      files: [modified('src/retry.ts')],
+      ...more
+    })
+    const draw = (...rows: AgentJournalRenderItem[]) => {
+      fakeHost.start({ capabilities: [AGENT_SESSION_CHECKLIST_CAPABILITY] })
+      const turns = projectChatTurns(rows, { sessionAgent: 'pi' })
+      const drawn = render(
+        <TooltipProvider>
+          <InEnv env={chatEnv()}>
+            <ChatTurnList turns={turns} isWorking={false} />
+          </InEnv>
+        </TooltipProvider>
+      )
+      return drawn.container
+    }
+    const rows = [
+      userRow('u1', 1, 'fix the retry'),
+      journalRow('changes-1', 2, changes('turn-1')),
+      userRow('u2', 3, 'and the test'),
+      journalRow('changes-2', 4, changes('turn-2'))
+    ]
+    draw(...rows)
+    expect(await screen.findAllByText(/Quirky hasn’t judged these changes/)).toHaveLength(1)
+
+    cleanup()
+    // No check judges a file that git ignores, with or without a list of them.
+    const ignored = {
+      source: 'edit-tools' as const,
+      files: [modified('build/out.txt')],
+      review: { commandRan: false, otherWriters: [], reverted: [], unlisted: true as const }
+    }
+    const unlisted = draw(
+      userRow('u1', 1, 'write the build'),
+      journalRow('changes-1', 2, changes('turn-1', ignored))
+    )
+    await act(async () => {})
+    expect(unlisted).toHaveTextContent('1 file changed')
+    expect(unlisted).not.toHaveTextContent('Quirky hasn’t judged')
+
+    cleanup()
+    const listed = draw(
+      ...rows,
+      journalRow('checks', 5, verificationChecklistBody(STALE_PASS_CHECKLIST))
+    )
+    await act(async () => {})
+    expect(listed).toHaveTextContent('Unit tests')
+    expect(listed).not.toHaveTextContent('Quirky hasn’t judged')
   })
 })
 

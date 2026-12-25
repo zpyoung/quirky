@@ -1,5 +1,8 @@
 import { definePlugin } from '@quirky/plugin-sdk'
+import { associationProvider } from './association-provider'
 import { listApprovedProjects } from './approved-projects'
+import { homeSidebar } from './home-commands'
+import { hostReader } from './host-reader'
 import { resourceCommands } from './resource-commands'
 
 let generation = 0
@@ -14,7 +17,9 @@ export default definePlugin({
     }
     registry.command('slot.open', () => ({ panelId: 'resources' }))
     registry.command('panel.projects', listApprovedProjects)
-    for (const [id, run] of Object.entries(resourceCommands)) {
+    registry.command('home.sidebar', (context) => homeSidebar(context, checkGeneration))
+    const commands = { ...resourceCommands, ...associationProvider, ...hostReader }
+    for (const [id, run] of Object.entries(commands)) {
       registry.command(id, (context, input) => run(context, input, checkGeneration))
     }
   },

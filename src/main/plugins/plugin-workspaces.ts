@@ -1,3 +1,14 @@
+import {
+  workspaceDiscardParams,
+  workspaceDiscardPreviewParams,
+  workspaceDiscardPreviewResult,
+  workspaceDiscardResult,
+  type WorkspaceDiscardParams,
+  type WorkspaceDiscardPreviewParams,
+  type WorkspaceDiscardPreviewResult,
+  type WorkspaceDiscardResult
+} from '../../shared/plugins/workspace-discard'
+import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
 import type {
   WorkspaceCopyFileParams,
   WorkspaceCopyFileResult,
@@ -36,6 +47,7 @@ import {
 } from '../../shared/plugins/workspace-operations'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import { approvedCatalog, type ProjectIdentities } from './plugin-project-scopes'
+import { rawWorkspaceId } from './plugin-session-workspaces'
 
 export type WorkspacesPort = {
   createWorktree(
@@ -46,6 +58,19 @@ export type WorkspacesPort = {
     pluginKey: string,
     params: WorkspaceRemoveWorktreeParams
   ): Promise<WorkspaceRemoveWorktreeResult>
+  /** `createWorktree` without links, copied files, setup script or first terminals. */
+  createBareWorktree(
+    pluginKey: string,
+    params: WorkspaceCreateWorktreeParams
+  ): Promise<WorkspaceCreateWorktreeResult>
+  discardPreview(
+    pluginKey: string,
+    params: WorkspaceDiscardPreviewParams
+  ): Promise<WorkspaceDiscardPreviewResult>
+  discardWorktree(
+    pluginKey: string,
+    params: WorkspaceDiscardParams
+  ): Promise<WorkspaceDiscardResult>
   createFolder(
     pluginKey: string,
     params: WorkspaceCreateFolderParams
@@ -63,6 +88,9 @@ export type WorkspacesPort = {
 export type WorkspaceOperationMethod =
   | 'workspaces.createWorktree'
   | 'workspaces.removeWorktree'
+  | 'workspaces.createBareWorktree'
+  | 'workspaces.discardPreview'
+  | 'workspaces.discardWorktree'
   | 'workspaces.createFolder'
   | 'workspaces.deleteFolder'
   | 'workspaces.inspect'
@@ -117,6 +145,23 @@ async function verifyRepoAccess(
   }
 }
 
+/** Checks the repository, because a repeated discard names a worktree the catalog no longer lists. */
+function verifyWorktreeRepoAccess(
+  plugin: ValidDiscoveredPlugin,
+  { projectKey, workspaceId }: WorkspaceDiscardPreviewParams,
+  catalog: (() => Promise<ProjectIdentities>) | undefined,
+  check: () => void
+): Promise<void> {
+  const repoId = getRepoIdFromWorktreeId(rawWorkspaceId(workspaceId))
+  return verifyRepoAccess(plugin, projectKey, repoId, catalog, check)
+}
+
+function requireDiscardContract(plugin: ValidDiscoveredPlugin): void {
+  if (plugin.manifest.requires?.['workspaces.discard'] !== 1) {
+    throw new Error('unsupported_contract')
+  }
+}
+
 /** Dispatches a project-scoped workspaces@1 operation with pre/post grant validation. */
 export async function dispatchScopedWorkspaceOperation(
   plugin: ValidDiscoveredPlugin,
@@ -143,6 +188,30 @@ export async function dispatchScopedWorkspaceOperation(
       const res = await port.removeWorktree(plugin.pluginKey, params)
       check()
       return workspaceRemoveWorktreeResult.parse(res)
+    }
+    case 'workspaces.createBareWorktree': {
+      requireDiscardContract(plugin)
+      const params = workspaceCreateWorktreeParams.parse(input)
+      await verifyRepoAccess(plugin, params.projectKey, params.repoId, catalog, check)
+      const res = await port.createBareWorktree(plugin.pluginKey, params)
+      check()
+      return workspaceCreateWorktreeResult.parse(res)
+    }
+    case 'workspaces.discardPreview': {
+      requireDiscardContract(plugin)
+      const params = workspaceDiscardPreviewParams.parse(input)
+      await verifyWorktreeRepoAccess(plugin, params, catalog, check)
+      const res = await port.discardPreview(plugin.pluginKey, params)
+      check()
+      return workspaceDiscardPreviewResult.parse(res)
+    }
+    case 'workspaces.discardWorktree': {
+      requireDiscardContract(plugin)
+      const params = workspaceDiscardParams.parse(input)
+      await verifyWorktreeRepoAccess(plugin, params, catalog, check)
+      const res = await port.discardWorktree(plugin.pluginKey, params)
+      check()
+      return workspaceDiscardResult.parse(res)
     }
     case 'workspaces.createFolder': {
       const params = workspaceCreateFolderParams.parse(input)

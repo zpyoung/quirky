@@ -13,8 +13,9 @@ import {
   toolEvent,
   TRACE_CATALOG
 } from '../../../trace-observation/trace-observation-test-fixture'
+import { costEvent, usageBody } from '../../../trace-observation/trace-cost-test-fixture'
 import { TraceObservationService } from '../../../trace-observation/trace-observation-service'
-import { setTraceObservation } from '../../../trace-observation/trace-observation-startup'
+import { setTraceObservation } from '../../../trace-observation/runtime-trace-observation'
 import { agentSessionCallerProof } from '../../agent-session-caller-proof'
 import { RpcDispatcher } from '../dispatcher'
 import {
@@ -63,13 +64,14 @@ const call = (
 async function pairedCall(
   verb: string,
   params: Record<string, unknown>,
-  evidence?: OrchestrationCompatibilityEvidence
+  evidence?: OrchestrationCompatibilityEvidence,
+  clientKind: 'mobile' | 'runtime' = 'runtime'
 ): Promise<unknown> {
   const replies: string[] = []
   await dispatcher.dispatchStreaming(
     orchestrationRequest(`traceObservation.${verb}`, params, { evidence }),
     (reply) => replies.push(reply),
-    { pairedDeviceId: 'laptop' }
+    { pairedDeviceId: 'device', clientKind }
   )
   return JSON.parse(replies[0]!)
 }
@@ -232,4 +234,53 @@ it('lets no agent session or agent terminal manage the grant or read as the pers
   expect(await call('enable', scope)).toMatchObject({ ok: false })
   expect(await call('read', scope)).toMatchObject({ ok: false })
   expect((await service.status()).scopes).toEqual([])
+})
+
+it('tells what a chat cost to the person on any client, and to a session only of its own project', async () => {
+  expect(resultOf(await pairedCall('cost', { session: SESSION_X }))).toEqual({
+    status: 'not-observed',
+    reason: 'not_enabled'
+  })
+  for (const project of [ALPHA, BETA]) {
+    resultOf(await call('enable', { project, agent: 'claude' }))
+  }
+  const { collection, scope } = await openScope(alphaSession)
+  const event = costEvent(1, usageBody(1, [10, 5, 30, 0]))
+  const spent = {
+    ...event,
+    observedAt: new Date().toISOString(),
+    scope: { ...event.scope, ...scope }
+  }
+  resultOf(await call('ingest', { collection, events: [spent] }, alphaSession))
+  await openScope(betaSession)
+
+  const mine = { status: 'report', report: { collection, total: { requests: 1 } } }
+  expect(resultOf(await pairedCall('cost', { session: SESSION_X }))).toMatchObject(mine)
+  expect(resultOf(await call('cost', { project: ALPHA, agent: 'claude' }))).toMatchObject(mine)
+  expect(resultOf(await call('cost', {}, alphaSession))).toMatchObject(mine)
+  expect(resultOf(await call('cost', {}, betaSession))).toMatchObject({
+    report: { total: { requests: 0 } }
+  })
+
+  const project = { project: ALPHA, agent: 'claude' }
+  expect(resultOf(await pairedCall('cost', project))).toMatchObject(mine)
+  expect(
+    resultOf(await pairedCall('cost', { session: SESSION_X }, undefined, 'mobile'))
+  ).toMatchObject(mine)
+  expect(await pairedCall('cost', project, undefined, 'mobile')).toMatchObject({
+    ok: false,
+    error: { data: { reason: 'chat_only' } }
+  })
+
+  for (const params of [{ project: ALPHA }, { session: SESSION_X }]) {
+    expect(await call('cost', params, betaSession)).toMatchObject({
+      ok: false,
+      error: { data: { reason: 'cross_project' } }
+    })
+  }
+  expect(await call('cost', {})).toMatchObject({
+    ok: false,
+    error: { data: { reason: 'project_required' } }
+  })
+  expect(refused(await call('cost', { project: ALPHA, agent: 'pi' }))).toBe(true)
 })

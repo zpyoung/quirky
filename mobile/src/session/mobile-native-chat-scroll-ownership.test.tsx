@@ -58,13 +58,14 @@ vi.mock('react-native', async () => {
     )
   })
   const animation = () => ({ start() {}, stop() {} })
-  return (await import('../test-support/native-module-stubs')).reactNativeStub({
+  const { platformStub, reactNativeStub } = await import('../test-support/native-module-stubs')
+  return reactNativeStub({
     View,
     Text: View,
     Pressable: View,
     ScrollView,
     Image: View,
-    Platform: { OS: 'web' },
+    Platform: platformStub('web'),
     useWindowDimensions: () => ({ width: 400, height: 800 }),
     Animated: {
       Text: View,

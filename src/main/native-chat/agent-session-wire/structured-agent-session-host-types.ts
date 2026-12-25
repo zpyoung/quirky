@@ -10,6 +10,7 @@ import type {
   AgentSessionWireRefusal
 } from '../../../shared/agent-session-wire'
 import type { AgentSessionRecordStore } from '../../runtime/agent-session-record-store'
+import type { ReadChatTurnTrace } from '../../trace-observation/chat-turn-trace'
 import type { ChatContextResources } from '../chat-context/chat-context'
 import type { AgentSessionRecoveryCapsule } from '../../runtime/agent-session-recovery-capsule'
 import type { AgentSessionSpawnTokenScan } from '../../runtime/agent-session-spawn-token-process-scan'
@@ -149,6 +150,8 @@ export type StructuredAgentSessionHostDeps = {
   journalDatabase: JournalHostDatabase
   /** What Project Resources adds to a chat's context; absent, nothing. */
   contextResources?: ChatContextResources
+  /** What Observe holds of a chat's turn; absent, nothing is collected. */
+  chatTurnTrace?: ReadChatTurnTrace
   queuedHarnessSwitch?: HarnessSwitchPorts
   chatAccounts?: StructuredChatAccountSelection
   claimKeyId: string

@@ -41,13 +41,20 @@ export const trajectory = defineHarnessModule({
       missed ||= inTurn
     }
     /** Another key is another trace, which must share nothing with the one before. */
-    const begin = (key: string) => {
+    const begin = (key: string, contextVersion: number | undefined) => {
       if (capture.open) {
         stop()
       }
       const epoch = crypto.randomUUID()
       const outbox = new TraceOutbox(epoch, capture.outbox.dropped)
-      const facts = new PiTraceFacts(key, epoch.slice(0, 8), bridge, (fact) => outbox.add(fact))
+      const facts = new PiTraceFacts(
+        key,
+        epoch.slice(0, 8),
+        bridge,
+        (fact) => outbox.add(fact),
+        // An older Quirky refuses an event with a field it doesn't know.
+        { withContext: contextVersion === 1 }
+      )
       Object.assign(capture, { key, outbox, facts })
       return facts
     }
@@ -72,9 +79,9 @@ export const trajectory = defineHarnessModule({
         bridge.showStatus(NOT_COLLECTING)
         return
       }
-      const { fingerprintKey } = collection
+      const { fingerprintKey, contextVersion } = collection
       const known = capture.key === fingerprintKey ? capture.facts : null
-      const facts = known ?? begin(fingerprintKey)
+      const facts = known ?? begin(fingerprintKey, contextVersion)
       if (!capture.open) {
         capture.open = true
         if (inTurn) {
@@ -115,6 +122,8 @@ export const trajectory = defineHarnessModule({
         show({ open: true, lost: outbox.dropped })
       }
     })
+    bridge.on('context', (event) => observing()?.conversationChosen(event))
+    bridge.on('before_provider_request', (event) => observing()?.requestSending(event))
     bridge.on('message_start', (event, context) => {
       if (member(event.message, 'role') === 'assistant') {
         inTurn = true

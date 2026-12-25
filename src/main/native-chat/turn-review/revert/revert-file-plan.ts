@@ -5,7 +5,7 @@ import type { FileOutcomeReason } from '../../../../shared/turn-changes-review'
 import type { DiskChange, DiskFile } from './revert-disk-file'
 import type { RevertLocation } from './revert-path-guard'
 import { decodeRevertText, inFormOf, withoutByteOrderMark } from './revert-text-form'
-import { threeWayMerge } from './three-way-merge'
+import { threeWayMerge, type ThreeWayMerge } from './three-way-merge'
 import type { RevertFile } from './turn-revert-targets'
 import type { TreeVersion } from './turn-tree-version'
 
@@ -50,7 +50,9 @@ export async function planRevertFile(
 ): Promise<RevertFilePlan> {
   switch (file.kind) {
     case 'hunks':
-      return planHunks(file, state)
+      return planMerge(file.location, [file], state)
+    case 'edits':
+      return planMerge(file.location, file.steps, state)
     case 'delete-created':
       return planDelete(file, state)
     case 'restore-path':
@@ -58,11 +60,11 @@ export async function planRevertFile(
   }
 }
 
-async function planHunks(
-  file: Extract<RevertFile, { kind: 'hunks' }>,
+async function planMerge(
+  location: RevertLocation,
+  steps: readonly { base: string; theirs: string }[],
   { disk, unsaved }: RevertFileState
 ): Promise<RevertFilePlan> {
-  const { location, base, theirs } = file
   const now = disk(location)
   if (now.kind !== 'file') {
     return leftAlone(now.kind === 'missing' ? 'changed-since' : 'unsupported')
@@ -71,9 +73,17 @@ async function planHunks(
   if (ours === null) {
     return leftAlone('unsupported')
   }
-  const merge = (text: string) => {
-    const sides = inFormOf(text, base, theirs)
-    return threeWayMerge(text, sides.base, sides.theirs)
+  const merge = async (text: string): Promise<ThreeWayMerge> => {
+    let merged = text
+    for (const { base, theirs } of steps) {
+      const sides = inFormOf(merged, base, theirs)
+      const step = await threeWayMerge(merged, sides.base, sides.theirs)
+      if (step.conflict) {
+        return step
+      }
+      merged = step.text
+    }
+    return { conflict: false, text: merged }
   }
   const onDisk = await merge(ours)
   if (onDisk.conflict) {

@@ -1,9 +1,11 @@
 export {
   TRAJECTORY_BATCH_LIMIT,
   TRAJECTORY_CAPABILITIES,
+  TRAJECTORY_CONTEXT_VERSION,
   TRAJECTORY_RECOVERY_VERSION,
   TRAJECTORY_REFERENCE_LIMIT,
   TRAJECTORY_VERSION,
+  isTrajectoryIdentifier,
   isTrajectoryUnknown,
   negotiateTrajectory,
   readTrajectoryEvent

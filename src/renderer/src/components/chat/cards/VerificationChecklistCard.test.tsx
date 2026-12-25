@@ -15,6 +15,7 @@ import {
 } from '../../../../../shared/verification-checklist'
 import {
   STALE_PASS_CHECKLIST,
+  STALE_PASS_CLAIM,
   STALE_PASS_OPEN_IDS
 } from '../../../../../shared/verification-checklist.test-fixture'
 import { projectChatTurns } from '../chat-turns'
@@ -118,4 +119,39 @@ it('lists nothing for a checklist a later turn replaced', () => {
   expect(screen.getByText('Replaced by a later turn')).toBeInTheDocument()
   expect(screen.queryAllByRole('listitem')).toEqual([])
   expect(screen.queryByText(/automatic correction/)).toBeNull()
+})
+
+it('keeps what the agent reported, what Quirky observed and what was verified apart', () => {
+  transcript({ ...STALE_PASS_CHECKLIST, claim: STALE_PASS_CLAIM })
+  const card = screen.getByRole('article', { name: 'Checks: 1 of 4 passed' })
+  expect(card).toHaveTextContent(/not everything has a current independent pass/)
+
+  const unit = within(card).getByText('Unit tests').closest('li')
+  expect(unit).toHaveTextContent('Agent reported: PassedEvidence: report:1')
+  expect(unit).toHaveTextContent('Stale: the result it had no longer applies')
+  expect(unit).toHaveTextContent('Quirky observed: ci:1')
+  expect(within(card).getByText('Benchmarks').closest('li')).not.toHaveTextContent('Agent')
+
+  const statement = (name: string) => within(card).getByText(name).parentElement
+  expect(statement('Agent reported')).toHaveTextContent('Evidence: turn:1')
+  expect(statement('Quirky observed')).toHaveTextContent('They verify none of these checks.')
+  expect(statement('Quirky observed')).toHaveTextContent('Evidence: run:9, fp:7')
+  expect(statement('Verified')).toHaveTextContent('1 of 4 have a current independent pass.')
+  expect(statement('Since then')).toHaveTextContent('Lint: Not verified → PassedEvidence: ci:2')
+})
+
+it('says what it can’t know without a report or Observe', () => {
+  transcript({
+    ...STALE_PASS_CHECKLIST,
+    claim: { ...STALE_PASS_CLAIM, reported: [], trace: { state: 'off', evidence: [] } }
+  })
+  expect(screen.getByText(/what it claims about each check isn’t known/)).toBeInTheDocument()
+  expect(screen.getByText(/Observe is off/)).toBeInTheDocument()
+})
+
+it('shows what became of a replaced claim, and no warning that a later turn answered', () => {
+  transcript({ ...STALE_PASS_CHECKLIST, claim: STALE_PASS_CLAIM, superseded: true })
+  expect(screen.getByText('Replaced by a later turn')).toBeInTheDocument()
+  expect(screen.getByText(/Lint: Not verified → Passed/)).toBeInTheDocument()
+  expect(screen.queryByText(/independent pass/)).toBeNull()
 })

@@ -290,6 +290,22 @@ export const STRUCTURED_CALLS: {
       value: { ok: true, files: [{ path: 'src/a.ts', state: 'reverted' }] }
     }
   },
+  {
+    method: 'agentSession.turnUndoPreview',
+    hostMethod: 'previewTurnUndo',
+    result: { ok: true, previewId: 'preview-1', files: [], otherWriters: [] }
+  },
+  {
+    method: 'agentSession.turnUndo',
+    hostMethod: 'undoTurn',
+    result: {
+      ok: true,
+      replayed: false,
+      fence: 1,
+      cursor: { epoch: 'epoch-a', sequence: 2 },
+      value: { ok: true, files: [{ path: 'src/a.ts', state: 'undone' }] }
+    }
+  },
   { method: 'agentSession.view.open', hostMethod: null, refusal: IN_CHAT_ONLY },
   { method: 'agentSession.view.update', hostMethod: null, refusal: IN_CHAT_ONLY },
   { method: 'agentSession.view.patch', hostMethod: null, refusal: IN_CHAT_ONLY },
@@ -326,6 +342,21 @@ export const STRUCTURED_CALLS: {
     method: 'agentSession.readSkillFile',
     hostMethod: 'readSharedSkillLaunch',
     refusal: 'not_found'
+  },
+  {
+    method: 'agentSession.turnBehavior',
+    hostMethod: 'readItemBody',
+    result: {
+      version: 1,
+      turnId: 'turn-1',
+      pair: null,
+      behavior: { state: 'unavailable', reason: 'versions-gone' }
+    }
+  },
+  {
+    method: 'agentSession.turnSource',
+    hostMethod: 'readItemBody',
+    result: { ok: false }
   },
   {
     method: 'agentSession.context',

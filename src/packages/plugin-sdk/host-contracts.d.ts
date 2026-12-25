@@ -1,15 +1,4 @@
-export type WorkspaceInspectResult = {
-  exists: boolean
-  kind: 'git' | 'folder' | 'missing'
-  reachable: boolean
-  branch: string | null
-  headOid: string | null
-  dirty: boolean | null
-  dirtyPaths: string[]
-  unpushedCommits: number | null
-  merged: boolean | null
-  activeSessions: number
-}
+import type { ChildTasksView, SessionChildEvent, SessionChildOutcome } from './child-tasks.js'
 
 export type ExecutionLeaseSnapshot = {
   leaseId: string
@@ -40,7 +29,7 @@ export type SourceIdentity = {
   projectKey: string
   workspaceId: string
   kind: 'git' | 'folder'
-  tree: 'working' | 'head' | 'base'
+  tree: 'working' | 'head' | 'base' | 'pinned'
   headCommit: string | null
   baseCommit: string | null
   /** SHA-256 over every captured path, content digest and unsaved buffer version. */
@@ -88,9 +77,11 @@ export type SourceSnapshotOpenRequest = {
   projectKey: string
   workspaceId: string
   hostId?: string
-  /** Defaults to `working`. `base` reads where HEAD left `base`. */
-  tree?: 'working' | 'head' | 'base'
+  /** Defaults to `working`. `base` reads where HEAD left `base`, and `pinned` reads `pin`. */
+  tree?: 'working' | 'head' | 'base' | 'pinned'
   base?: string
+  /** Needs `sourceSnapshots.pinned@1`. The host hands these to a provider; no plugin can make one. */
+  pin?: string
   select?:
     | { kind: 'tree'; within?: string }
     | { kind: 'files'; files: { relativePath: string; contentDigest?: string }[] }
@@ -117,6 +108,7 @@ export type SourceSnapshotOpenResult =
         | 'git_unreadable'
         | 'no_revisions'
         | 'base_unavailable'
+        | 'pin_unavailable'
         | 'too_many_handles'
         | 'operation_in_use'
         | 'timed_out'
@@ -328,78 +320,6 @@ export type LanguageNavigationContext = {
   }>
 }
 
-export type WorkspacesContext = {
-  createWorktree(input: {
-    operationId: string
-    projectKey: string
-    repoId: string
-    branch: string
-    baseRef?: string
-    hostId?: string
-  }): Promise<
-    | { status: 'created'; workspaceId: string; hostId: string; branch: string; path: string }
-    | { status: 'refused'; code: string; reason: string }
-  >
-  removeWorktree(input: {
-    operationId: string
-    projectKey: string
-    workspaceId: string
-    hostId?: string
-    expectedHeadOid?: string
-  }): Promise<{ status: 'removed' } | { status: 'refused'; code: string; reason: string }>
-  createFolder(input: {
-    operationId: string
-    projectKey: string
-    name: string
-    seedFiles?: { relativePath: string; content: string }[]
-  }): Promise<
-    | {
-        status: 'created'
-        workspaceId: string
-        hostId: string
-        path: string
-        createdFiles: string[]
-      }
-    | { status: 'refused'; code: string; reason: string }
-  >
-  deleteFolder(input: {
-    operationId: string
-    projectKey: string
-    workspaceId: string
-  }): Promise<{ status: 'deleted' } | { status: 'refused'; code: string; reason: string }>
-  inspect(input: {
-    projectKey: string
-    workspaceId: string
-    hostId?: string
-  }): Promise<WorkspaceInspectResult>
-  readFile(input: {
-    projectKey: string
-    workspaceId: string
-    relativePath: string
-  }): Promise<{ found: true; content: string; sha256: string } | { found: false }>
-  writeFile(input: {
-    operationId: string
-    projectKey: string
-    workspaceId: string
-    relativePath: string
-    content: string
-    expectedSha256?: string | null
-  }): Promise<
-    { status: 'written'; sha256: string } | { status: 'conflict'; currentSha256: string | null }
-  >
-  copyFile(input: {
-    operationId: string
-    projectKey: string
-    fromWorkspaceId: string
-    fromRelativePath: string
-    toWorkspaceId: string
-    toRelativePath: string
-  }): Promise<
-    | { status: 'copied'; bytes: number; sha256: string }
-    | { status: 'refused'; code: string; reason: string }
-  >
-}
-
 export type SessionsContext = {
   launch(input: {
     operationId: string
@@ -464,6 +384,20 @@ export type SessionsContext = {
     sessionId: string
     prompt: string
   }): Promise<{ status: 'sent' } | { status: 'refused'; code: string; reason: string }>
+}
+
+/** Requires sessions.children@1. */
+export type SessionChildrenContext = {
+  /**
+   * Saves one step of a run's child work, then looks at its sessions again. A `cancel` also stops
+   * them; send it again until `pendingStops` is empty.
+   */
+  record(input: { projectKey: string; rootId: string; event: SessionChildEvent }): Promise<{
+    outcome: SessionChildOutcome
+    children: ChildTasksView | null
+  }>
+  /** Null when the run was never opened. */
+  read(input: { projectKey: string; rootId: string }): Promise<{ children: ChildTasksView | null }>
 }
 
 export type ExecutionLeasesContext = {

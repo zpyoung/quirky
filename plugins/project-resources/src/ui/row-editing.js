@@ -1,25 +1,43 @@
 import { copyText } from './copy-text.js'
 import { refusalMessage } from './refusal-messages.js'
 import { titleOf } from './resource-name.js'
-import { createFileRows } from './file-rows.js'
+import { createEarlierSources } from './earlier-sources.js'
+import { openLinkedWork } from './linked-work.js'
+import { createSourceChecks } from './source-checks.js'
 import { resourceRow } from './resource-row.js'
 import { isEdited, isForm, ROW_CHANGES } from './row-changes.js'
 
 export const NEEDS_PURPOSE = 'Say why it matters in this collection.'
+const CHANGED_ELSEWHERE = 'This changed somewhere else. Check it and try again.'
 const ORDER_CHANGED = 'The order changed somewhere else. Check it and move this again.'
+
+const RELINK_REFUSALS = {
+  revision_conflict: CHANGED_ELSEWHERE,
+  source_changed: 'This changed again after it was checked, so nothing was updated.'
+}
 
 /** Draws the rows and runs the one change that can be open in them. */
 export function createRowEditing(panel, list) {
   const { t, language, state, say, change, read } = panel
   /**
-   * `{id, kind, target, revision, values, after, changed, gone, stray, quiet, operationId}`.
+   * `{id, kind, target, revision, values, after, used, replacement, changed, gone, stray, quiet,
+   * operationId}`.
    * `quiet` hides the question, because a move only asks when it could not be made at once.
    */
   let open = null
   /** A form to open again once its row is loaded. */
   let kept = null
 
-  const files = createFileRows(panel, render)
+  const checks = createSourceChecks(panel, {
+    render,
+    ask: (row, replacement) => {
+      const shown = rowOf(row.entry.id)
+      if (shown) {
+        begin(shown, 'relink', { replacement, used: `repair-${replacement.repair}` })
+      }
+    }
+  })
+  const earlier = createEarlierSources(panel, render)
   const rowOf = (id) => state.rows.find(({ entry }) => entry.id === id)
   const memberIndex = (id) => state.rows.findIndex(({ membership }) => membership?.id === id)
   const control = (id, name) =>
@@ -54,6 +72,7 @@ export function createRowEditing(panel, list) {
           neighbors,
           begin,
           pin: (pinned) => void togglePin(pinned),
+          keepToPeople: (shared) => void keepToPeople(shared),
           copy: (text) =>
             copyText(text) ? say('Copied.') : say("Couldn't copy. Try again.", true),
           move: (moved, after, used) => void move(moved, after, used),
@@ -62,7 +81,14 @@ export function createRowEditing(panel, list) {
           showCollection: (collectionId) => panel.goTo(state.key, collectionId),
           save: () => void commit(),
           cancel: close,
-          ...files.actions
+          linksOf: panel.linkedWork.partFor,
+          linksOpen: panel.linkedWork.isOpenFor,
+          toggleLinks: panel.linkedWork.toggle,
+          showWork: (id) => void openLinkedWork(panel, state.key, id),
+          earlierOf: earlier.partFor,
+          earlierOpen: earlier.isOpenFor,
+          toggleEarlier: earlier.toggle,
+          ...checks.actions
         })
       )
     )
@@ -102,10 +128,10 @@ export function createRowEditing(panel, list) {
     if (panel.isBusy()) {
       return
     }
-    const { id, kind, gone, stray } = open
+    const { id, kind, used, gone, stray } = open
     open = null
     render()
-    control(id, kind)?.focus()
+    control(id, used ?? kind)?.focus()
     if (gone || stray) {
       void read()
     }
@@ -130,6 +156,9 @@ export function createRowEditing(panel, list) {
     if (open !== sent) {
       return
     }
+    if (sent.kind === 'relink' && result && result.code !== 'placements_changed') {
+      checks.forget(sent.id)
+    }
     // Another read can have replaced the row while this was sent.
     const shown = rowOf(sent.id) ?? row
     const wasQuiet = sent.quiet
@@ -147,11 +176,17 @@ export function createRowEditing(panel, list) {
       }
     } else if (result.code === 'revision_conflict' && sent.kind === 'move') {
       await askToMoveAgain(sent)
+    } else if (sent.kind === 'relink' && result.code !== 'placements_changed') {
+      // It may point somewhere else by now, so nothing is offered before it is checked again.
+      open = null
+      if (await read()) {
+        say(RELINK_REFUSALS[result.code] ?? refusalMessage(result.code), true)
+      }
     } else if (result.code === 'revision_conflict') {
       shown[target(shown) === shown.entry ? 'entry' : 'membership'] = result.current
       askAgain(sent, result.current.revision)
     } else if (result.code === 'placements_changed') {
-      shown.placements = result.placements
+      Object.assign(shown, { placements: result.placements, associations: result.associations })
       askAgain(sent, sent.revision)
     } else if (result.code === 'not_found' && isForm(sent.kind)) {
       markGone()
@@ -256,19 +291,27 @@ export function createRowEditing(panel, list) {
 
   async function togglePin({ entry }) {
     const pinned = entry.pinnedAt === null
-    const result = await change('resources.pin', {
+    await changeAtOnce('resources.pin', entry, { pinned }, pinned ? 'Pinned.' : 'Unpinned.')
+  }
+
+  const keepToPeople = ({ entry }) =>
+    changeAtOnce('resources.share', entry, { visibility: 'people' }, 'Only people can use it now.')
+
+  /** For a change that needs no question, because the user can undo it or loses nothing by it. */
+  async function changeAtOnce(command, entry, input, done) {
+    const result = await change(command, {
       operationId: crypto.randomUUID(),
       id: entry.id,
       expectedRevision: entry.revision,
-      pinned
+      ...input
     })
     if (!result || !(await read())) {
       return
     }
     if (result.ok) {
-      say(pinned ? 'Pinned.' : 'Unpinned.')
+      say(done)
     } else if (result.code === 'revision_conflict') {
-      say('This changed somewhere else. Check it and try again.', true)
+      say(CHANGED_ELSEWHERE, true)
     } else {
       say(refusalMessage(result.code), true)
     }
@@ -276,12 +319,13 @@ export function createRowEditing(panel, list) {
 
   const editor = {
     render,
-    checkFiles: files.refresh,
+    checks,
     holdsDraft,
     markGone,
     focus: () => (control(open.id, 'save') ?? control(open.id, 'cancel'))?.focus(),
     reset() {
       open = null
+      earlier.reset()
     },
     /** The rows to show after a read. A row with typed text stays, so the text can't vanish. */
     keepOpenRow(rows) {

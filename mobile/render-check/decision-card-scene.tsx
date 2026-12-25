@@ -126,7 +126,9 @@ function DecisionOnHost({
     return {
       hostKey: 'render-check-host',
       sessionId: 'render-check-chat',
-      surface: { support: 'supported', answer, delivery: () => 'sent' }
+      surface: { support: 'supported', answer, delivery: () => 'sent' },
+      turnUndo: null,
+      isWorking: false
     }
   }, [spec])
   const item = useMemo(() => published(viewId, spec, accepted), [accepted, spec, viewId])

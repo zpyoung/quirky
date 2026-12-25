@@ -1,5 +1,13 @@
 import type * as t from '@babel/types'
-import { calleeLabel, inlineFunctions, passedNames } from './call-arguments'
+import { BranchWalker } from './branch-walker'
+import {
+  calleeLabel,
+  inlineFunctions,
+  passedNames,
+  rejectionHandler,
+  repeatKey
+} from './call-arguments'
+import { writtenLabel, type ConditionReader } from './condition-reader'
 import type { DeclarationCollector } from './declaration-collector'
 import type { ExpressionReader } from './expression-reference'
 import type { FactRecorder, Frame } from './fact-recorder'
@@ -7,6 +15,7 @@ import type { HandoffRecorder } from './handoff-recorder'
 import { LexicalScope } from './lexical-scope'
 import type { CallFact } from './module-facts'
 import { assignedValue, type ModuleLinkage } from './module-linkage'
+import { constantNumber, runtimeDigest } from './runtime-code'
 import {
   childNodes,
   hoistedNames,
@@ -21,9 +30,35 @@ import type { ValueDeclarations } from './value-declarations'
 import type { WriteEffects } from './write-effects'
 
 type AnyCall = t.CallExpression | t.OptionalCallExpression | t.NewExpression
+
+/** Statements with no statement inside them. */
+const SIMPLE_STATEMENTS: ReadonlySet<string> = new Set([
+  'BreakStatement',
+  'ContinueStatement',
+  'ExportDefaultDeclaration',
+  'ExpressionStatement',
+  'ReturnStatement',
+  'ThrowStatement',
+  'TSEnumDeclaration',
+  'TSExportAssignment',
+  'VariableDeclaration'
+])
+
+function hasDefault(pattern: t.Node): boolean {
+  return (
+    pattern.type === 'AssignmentPattern' ||
+    (pattern.type === 'ObjectPattern' &&
+      pattern.properties.some((one) => one.type === 'ObjectProperty' && hasDefault(one.value))) ||
+    (pattern.type === 'ArrayPattern' && pattern.elements.some((one) => one && hasDefault(one)))
+  )
+}
+
 /** Reads a file's code in evaluation order and records what each function does. */
 export class ModuleWalker {
   private runs = 0
+  /** Expressions whose value nothing uses. */
+  private readonly unused = new WeakSet<t.Node>()
+  private readonly branches: BranchWalker
 
   constructor(
     private readonly recorder: FactRecorder,
@@ -32,10 +67,16 @@ export class ModuleWalker {
     private readonly declarations: DeclarationCollector,
     private readonly linkage: ModuleLinkage,
     private readonly effects: WriteEffects,
-    private readonly handoffs: HandoffRecorder
-  ) {}
+    private readonly handoffs: HandoffRecorder,
+    private readonly conditions: ConditionReader
+  ) {
+    this.branches = new BranchWalker(recorder, declarations, effects, conditions, (node, frame) =>
+      this.visit(node, frame)
+    )
+  }
 
-  program({ body }: t.Program): void {
+  program(program: t.Program): void {
+    const { body } = program
     const scope = new LexicalScope(null, this.runs++)
     const frame: Frame = { scope, owner: null, region: null, self: null }
     scope.bindLocals(body.flatMap(hoistedNames))
@@ -44,6 +85,8 @@ export class ModuleWalker {
     this.linkage.exports(body, frame)
     this.each(body, frame)
     this.handoffs.finish()
+    this.conditions.finish()
+    this.recorder.facts.code = runtimeDigest(program)
   }
 
   private each(nodes: readonly (t.Node | null | undefined)[], frame: Frame): void {
@@ -65,6 +108,9 @@ export class ModuleWalker {
       this.function(node, frame, '@function', objectMember(node))
       return
     }
+    if (SIMPLE_STATEMENTS.has(node.type)) {
+      this.recorder.statement(frame, node)
+    }
     switch (node.type) {
       case 'ImportDeclaration':
       case 'TSImportEqualsDeclaration':
@@ -73,6 +119,18 @@ export class ModuleWalker {
         return
       case 'ExportNamedDeclaration':
         this.each([node.declaration], frame)
+        return
+      case 'BreakStatement':
+      case 'ContinueStatement':
+        this.recorder.facts.jumps.push({
+          ...this.recorder.step(frame, node),
+          kind: node.type === 'BreakStatement' ? 'break' : 'continue',
+          labelled: node.label ? true : undefined
+        })
+        return
+      case 'ExpressionStatement':
+        this.drop(node.expression)
+        this.visit(node.expression, frame)
         return
       case 'BlockStatement':
         this.block(node.body, frame)
@@ -83,6 +141,12 @@ export class ModuleWalker {
         return
       case 'TSModuleDeclaration':
         this.namespace(node, frame)
+        return
+      case 'VariableDeclaration':
+        for (const declarator of node.declarations) {
+          this.visit(declarator, frame)
+          this.conditions.declared(declarator, frame, node.kind === 'const')
+        }
         return
       case 'VariableDeclarator':
         this.pattern(node.id, frame)
@@ -103,41 +167,26 @@ export class ModuleWalker {
       }
       case 'IfStatement':
       case 'ConditionalExpression':
-        this.recorder.keepIfUsed(() => {
-          this.visit(node.test, frame)
-          const kind = node.type === 'IfStatement' ? 'if' : 'ternary'
-          const guard = this.recorder.guard(kind, frame, node.test)
-          this.branch('true', frame, node.consequent, guard)
-          this.branch('false', frame, node.alternate, guard)
-        })
+        this.branches.either(node, frame)
         return
       case 'LogicalExpression':
         this.visit(node.left, frame)
-        this.recorder.keepIfUsed(() => this.logical(node.operator, node, frame))
+        this.recorder.keepIfUsed(() => this.branches.logical(node.operator, node, frame))
         return
       case 'SwitchStatement':
-        this.switch(node, frame)
+        this.branches.switch(node, frame)
         return
       case 'ForStatement':
       case 'WhileStatement':
       case 'DoWhileStatement':
-        this.loop(node, frame)
+        this.branches.loop(node, frame)
         return
       case 'ForInStatement':
       case 'ForOfStatement':
-        this.iteration(node, frame)
+        this.branches.iteration(node, frame)
         return
       case 'TryStatement':
-        this.visit(node.block, this.recorder.region('try', frame, node.block))
-        if (node.handler) {
-          const inner = this.recorder.region('catch', frame, node.handler)
-          const scope = new LexicalScope(frame.scope, frame.scope.run)
-          scope.bindLocals(node.handler.param ? patternNames(node.handler.param) : [])
-          this.visit(node.handler.body, { ...inner, scope })
-        }
-        if (node.finalizer) {
-          this.visit(node.finalizer, this.recorder.region('finally', frame, node.finalizer))
-        }
+        this.branches.attempt(node, frame)
         return
       case 'ReturnStatement':
       case 'ThrowStatement':
@@ -169,6 +218,9 @@ export class ModuleWalker {
         this.effects.write(node.argument, node, frame)
         return
       case 'UnaryExpression':
+        if (node.operator === 'void') {
+          this.drop(node.argument)
+        }
         this.visit(node.argument, frame)
         if (node.operator === 'delete') {
           this.effects.effect('delete', this.reader.read(node.argument, frame), node, frame)
@@ -191,97 +243,15 @@ export class ModuleWalker {
     }
   }
 
-  private branch(
-    kind: 'true' | 'false',
-    frame: Frame,
-    node: t.Node | null | undefined,
-    guard: number
-  ): void {
-    if (node) {
-      this.visit(node, this.recorder.region(kind, frame, node, guard))
-    }
-  }
-
-  /** The right side of `&&`, `||` and `??`, which only runs for some values of the left. */
-  private logical(
-    operator: string,
-    { left, right }: { left: t.Node; right: t.Node },
-    frame: Frame,
-    then?: (inner: Frame) => void
-  ): void {
-    const guard = this.recorder.guard('logical', frame, left)
-    const kind = operator.startsWith('&&')
-      ? 'true'
-      : operator.startsWith('||')
-        ? 'false'
-        : 'nullish'
-    const inner = this.recorder.region(kind, frame, right, guard)
-    this.visit(right, inner)
-    then?.(inner)
-  }
-
-  private switch(node: t.SwitchStatement, outer: Frame): void {
-    this.visit(node.discriminant, outer)
-    const guard = this.recorder.guard('switch', outer, node.discriminant)
-    const frame = { ...outer, scope: new LexicalScope(outer.scope, outer.scope.run) }
-    this.declarations.declare(
-      node.cases.flatMap(({ consequent }) => consequent),
-      frame,
-      { parent: null, lasting: false }
-    )
-    for (const one of node.cases) {
-      if (one.test) {
-        this.visit(one.test, frame)
-      }
-      const inner = one.test
-        ? this.recorder.region('case', frame, one, this.recorder.guard('case', frame, one.test))
-        : this.recorder.region('default', frame, one, guard)
-      this.each(one.consequent, inner)
-    }
-  }
-
-  private loop(node: t.ForStatement | t.WhileStatement | t.DoWhileStatement, outer: Frame): void {
-    const frame = { ...outer, scope: new LexicalScope(outer.scope, outer.scope.run) }
-    if (node.type === 'ForStatement' && node.init) {
-      this.loopVariables(node.init, frame)
-      this.visit(node.init, frame)
-    }
-    if (node.test && node.type !== 'DoWhileStatement') {
-      this.visit(node.test, frame)
-    }
-    const guard = node.test ? this.recorder.guard('loop', frame, node.test) : null
-    const inner = this.recorder.region('loop', frame, node.body, guard)
-    this.visit(node.body, inner)
-    if (node.type === 'ForStatement') {
-      this.each([node.update], inner)
-    } else if (node.type === 'DoWhileStatement') {
-      this.visit(node.test, inner)
-    }
-  }
-
-  private iteration(node: t.ForInStatement | t.ForOfStatement, outer: Frame): void {
-    this.visit(node.right, outer)
-    const guard = this.recorder.guard('loop', outer, node.right)
-    const scope = new LexicalScope(outer.scope, outer.scope.run)
-    const inner = this.recorder.region('loop', { ...outer, scope }, node.body, guard)
-    if (node.type === 'ForOfStatement' && node.await) {
-      this.effects.effect('await', null, node.right, inner)
-    }
-    if (node.left.type === 'VariableDeclaration') {
-      this.loopVariables(node.left, inner)
-    } else {
-      this.effects.write(node.left, node.left, inner)
-    }
-    this.visit(node.body, inner)
-  }
-
-  private loopVariables(node: t.Node, { scope }: Frame): void {
-    if (node.type === 'VariableDeclaration') {
-      for (const { id } of node.declarations) {
-        for (const name of patternNames(id)) {
-          scope.bind(name, null)
-        }
-      }
+  /** Marks an expression whose value goes nowhere, with the parts that would give that value. */
+  private drop(expression: t.Node): void {
+    const node = withoutAssertions(expression)
+    this.unused.add(node)
+    if (node.type === 'LogicalExpression') {
+      this.drop(node.right)
+    } else if (node.type === 'ConditionalExpression') {
+      this.drop(node.consequent)
+      this.drop(node.alternate)
     }
   }
 
@@ -302,6 +272,9 @@ export class ModuleWalker {
           : this.values.instanceOf(parent, isStatic === true)
     const inner: Frame = { scope, owner, region: null, self }
     for (const parameter of node.params) {
+      if (hasDefault(parameter)) {
+        this.recorder.statement(inner, parameter)
+      }
       this.pattern(parameter, inner)
     }
     if (node.body.type === 'BlockStatement') {
@@ -309,6 +282,7 @@ export class ModuleWalker {
       this.declarations.declare(node.body.body, inner, { parent: null, lasting: false })
       this.each(node.body.body, inner)
     } else {
+      this.recorder.statement(inner, node.body)
       this.visit(node.body, inner)
       this.exit('return', node.body, node.body, inner)
     }
@@ -321,6 +295,9 @@ export class ModuleWalker {
     const symbol = this.reader.symbols.get(node)
     if (symbol === undefined) {
       return
+    }
+    if (node.superClass) {
+      this.recorder.statement(outer, node.superClass)
     }
     this.each([...(node.decorators ?? []), node.superClass], outer)
     const scope = new LexicalScope(outer.scope, outer.scope.run)
@@ -344,7 +321,9 @@ export class ModuleWalker {
         this.function(member, frame, '@method')
       } else if ('value' in member && member.value) {
         const self = this.values.instanceOf(symbol, member.static === true)
-        this.visit(member.value, { scope, owner: symbol, region: null, self })
+        const field = { scope, owner: symbol, region: null, self }
+        this.recorder.statement(field, member)
+        this.visit(member.value, field)
       }
     }
   }
@@ -397,7 +376,7 @@ export class ModuleWalker {
 
   private recordCall(
     call: Pick<CallFact, 'kind' | 'passes'> & {
-      node: t.Node
+      node: AnyCall | t.JSXElement | t.TaggedTemplateExpression
       callee: t.Node
       functions: number[]
     },
@@ -408,13 +387,21 @@ export class ModuleWalker {
     // `super(…)` runs the constructor of what the class extends.
     const target =
       callee.type === 'Super' && read.to === 'symbol' ? { ...read, members: ['constructor'] } : read
+    const given = 'arguments' in node ? node.arguments : []
+    const values = given.flatMap((one) => constantNumber(one) ?? [])
+    const rejected = rejectionHandler(callee, given)
     this.recorder.facts.calls.push({
       ...this.recorder.step(frame, node),
       kind,
       target,
+      ...(target.to === 'dynamic' ? { label: writtenLabel(callee) } : {}),
+      ...(values.length > 0 ? { numbers: values } : {}),
       optional: node.type === 'OptionalCallExpression' || undefined,
       callbacks: functions,
-      passes
+      passes,
+      dropped: this.unused.has(node) || undefined,
+      ...(rejected ? { onRejected: this.reader.read(rejected, frame) } : {}),
+      repeatKey: repeatKey(given)
     })
   }
 
@@ -461,7 +448,7 @@ export class ModuleWalker {
       return
     }
     if (['&&=', '||=', '??='].includes(node.operator)) {
-      this.logical(node.operator, node, frame, (inner) =>
+      this.branches.logical(node.operator, node, frame, (inner) =>
         this.effects.write(node.left, node, inner)
       )
       return
@@ -516,10 +503,14 @@ export class ModuleWalker {
     value: t.Node | null | undefined,
     frame: Frame
   ): void {
+    const condition = value ? this.conditions.asked(value, frame) : null
     this.recorder.facts.exits.push({
       ...this.recorder.step(frame, node),
       kind,
-      digest: value ? this.recorder.source.digest(value) : null
+      digest: value ? this.recorder.source.digest(value) : null,
+      code: value ? runtimeDigest(value, { outline: true }) : null,
+      ...(value ? { value: this.conditions.operand(value, frame) } : {}),
+      ...(condition ? { condition } : {})
     })
   }
 }

@@ -31,24 +31,63 @@ function listed(names: readonly string[], separator: string, format: (name: stri
   return more > 0 ? `${shown}${separator}and ${more} more` : shown
 }
 
+/** What changed the files a note names. A revert's note has no prefix. */
+const NOTE_PREFIXES = { undone: 'undone:', 'left-by-failed-undo': 'undo-left:' } as const
+type UndoFileChange = keyof typeof NOTE_PREFIXES
+
+export const undoNoteId = (change: UndoFileChange, operationId: string): string =>
+  `${NOTE_PREFIXES[change]}${operationId}`
+
 /** The status row the person reads in the chat. */
 export function fileChangeStatusText(
-  change: 'reverted' | 'left-by-failed-revert',
-  names: readonly string[]
+  change: 'reverted' | 'left-by-failed-revert' | UndoFileChange,
+  names: readonly string[],
+  leftAlone: readonly string[] = []
 ): string {
-  const files = listed(names, ', ', (name) => quotedFileName(name).slice(1, -1))
-  const what =
-    change === 'reverted'
-      ? `Reverted changes in ${files}.`
-      : `A revert failed and left these files changed: ${files}.`
-  return `${what} Pi will be told with your next message.`
+  const filesOf = (paths: readonly string[]) =>
+    listed(paths, ', ', (name) => quotedFileName(name).slice(1, -1))
+  const files = filesOf(names)
+  const what = {
+    reverted: `Reverted changes in ${files}.`,
+    'left-by-failed-revert': `A revert failed and left these files changed: ${files}.`,
+    undone: `Undid Pi's edits in ${files}.`,
+    'left-by-failed-undo': `Undoing Pi's edits failed. These files changed meanwhile, so Quirky left them as they are: ${files}.`
+  }[change]
+  const kept = leftAlone.length > 0 ? ` Left alone: ${filesOf(leftAlone)}.` : ''
+  return `${what}${kept} Pi will be told with your next message.`
 }
 
-function noteText(names: readonly string[]): string {
-  return [
-    'Note from Quirky (the app, not the user): a revert changed files in this workspace since your last message. Read a file again before relying on what you remember of it. Each name is a JSON string:',
-    listed(names, '\n', (name) => `- ${quotedFileName(name)}`)
-  ].join('\n')
+const NOTE_WORDS = {
+  reverted: 'a revert changed files in this workspace since your last message.',
+  undone:
+    'the user had Quirky undo your edits to these files since your last message. What others changed in them was kept.',
+  'left-by-failed-undo':
+    'undoing your edits failed part way, and someone else changed these files meanwhile, so they may hold only some of your edits.'
+} as const
+
+type OwedNote = { noteId: string; paths: string[] }
+
+const changeOfNote = ({ noteId }: OwedNote): keyof typeof NOTE_WORDS =>
+  noteId.startsWith(NOTE_PREFIXES.undone)
+    ? 'undone'
+    : noteId.startsWith(NOTE_PREFIXES['left-by-failed-undo'])
+      ? 'left-by-failed-undo'
+      : 'reverted'
+
+function noteText(notes: readonly OwedNote[]): string {
+  return (['reverted', 'undone', 'left-by-failed-undo'] as const)
+    .flatMap((change) => {
+      const names = new Set(
+        notes.filter((note) => changeOfNote(note) === change).flatMap(({ paths }) => paths)
+      )
+      return names.size === 0
+        ? []
+        : [
+            `Note from Quirky (the app, not the user): ${NOTE_WORDS[change]} Read a file again before relying on what you remember of it. Each name is a JSON string:`,
+            listed([...names], '\n', (name) => `- ${quotedFileName(name)}`)
+          ]
+    })
+    .join('\n')
 }
 
 function withNote(body: AgentJournalMessageItem, note: string): AgentJournalMessageItem {
@@ -88,7 +127,7 @@ export class FileChangeNotes {
     return db
   }
 
-  /** `noteId` names one revert, so writing it again changes nothing. */
+  /** `noteId` names one revert or undo, so writing it again changes nothing. */
   add(sessionId: string, noteId: string, paths: readonly string[]): void {
     this.db()
       ?.prepare(
@@ -109,14 +148,16 @@ export class FileChangeNotes {
           'SELECT note_id, paths FROM journal_file_change_notes WHERE session_id=? ORDER BY rowid'
         )
         .all(sessionId) ?? []
-    const names = [...new Set(rows.flatMap((row) => pathsOf(row.paths)))]
-    if (names.length === 0) {
+    // only what this send carries: a note added while it is on its way stays owed
+    const carried = rows.map((row): OwedNote => ({
+      noteId: String(row.note_id),
+      paths: pathsOf(row.paths)
+    }))
+    if (carried.every(({ paths }) => paths.length === 0)) {
       return null
     }
-    // only what this send carries: a note added while it is on its way stays owed
-    const carried = rows.map((row) => ({ noteId: String(row.note_id), paths: pathsOf(row.paths) }))
     return {
-      body: withNote(body, noteText(names)),
+      body: withNote(body, noteText(carried)),
       markSent: async () => {
         const remove = this.db()?.prepare(
           'DELETE FROM journal_file_change_notes WHERE session_id=? AND note_id=?'

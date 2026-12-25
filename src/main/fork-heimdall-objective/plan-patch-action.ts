@@ -1,10 +1,8 @@
 import type { ActionOutcome } from '../../shared/fork-heimdall/effect-certainty'
 import type { ExecuteContext } from '../../shared/fork-heimdall/kind-contract'
 import { objectiveFrozenTaskKeys } from '../../shared/fork-heimdall-objective/objective-repair-state'
-import {
-  objectiveActionNaturalKey,
-  type ObjectiveAction
-} from '../../shared/fork-heimdall-objective/objective-actions'
+import { objectiveActionNaturalKey } from '../../shared/fork-heimdall-objective/objective-action-natural-key'
+import type { ObjectiveAction } from '../../shared/fork-heimdall-objective/objective-actions'
 import type { ObjectiveWorld } from '../../shared/fork-heimdall-objective/detail-types'
 import type { ObjectiveSnapshotBinding } from './execution-context'
 import type { ObjectiveStore } from './objective-store'

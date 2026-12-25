@@ -22,6 +22,7 @@ import {
 import { readWorkspaceCheckInput } from './workspace-check-input'
 import { digestOf } from './check-policy'
 import { readProviderChecks } from './ci-check-evidence'
+import { CompletionClaims } from './completion-claims'
 
 // Within the time a module gives its request.
 const TURN_END_LIMIT_MS = 5_000
@@ -63,11 +64,13 @@ function chatCheckPlan(
     directory,
     logger,
     observer,
-    corrections
+    corrections,
+    claims
   }: Pick<CheckPlanServiceDeps, 'directory' | 'logger'> & {
     service: CheckPlanService
     observer: CheckPlanObserver
     corrections: CheckCorrections
+    claims: CompletionClaims
   },
   sessionId: string
 ): ChatCheckPlan {
@@ -75,7 +78,7 @@ function chatCheckPlan(
     checklist: async () => {
       await observer.turnEnded(sessionId, TURN_END_LIMIT_MS)
       const judged = await service.judge(sessionId)
-      return judged && corrections.withOutcome(sessionId, judged.checklist)
+      return judged && claims.read(sessionId, corrections.withOutcome(sessionId, judged.checklist))
     },
     current: async () => {
       const judged = await service.judge(sessionId)
@@ -117,7 +120,7 @@ function chatCheckPlan(
 
 type HostDeps = Pick<
   StructuredAgentSessionHostDeps,
-  'store' | 'resolveWorkspacePath' | 'journalDatabase' | 'logger'
+  'store' | 'resolveWorkspacePath' | 'journalDatabase' | 'logger' | 'chatTurnTrace'
 >
 
 export function createHostCheckPlan(deps: () => HostDeps) {
@@ -148,9 +151,23 @@ export function createHostCheckPlan(deps: () => HostDeps) {
     directory,
     journal: (sessionId) => observer.journal(sessionId)
   })
+  const claims: CompletionClaims = new CompletionClaims({
+    records,
+    journal: (sessionId) => observer.journal(sessionId),
+    trace: async (sessionId, turn) =>
+      (await deps().chatTurnTrace?.(sessionId, turn)) ?? { state: 'off', evidence: [] },
+    recheck: (sessionId) => observer.recheck(sessionId)
+  })
   const observer = new CheckPlanObserver({
     service,
-    withOutcome: (sessionId, checklist) => corrections.withOutcome(sessionId, checklist),
+    withOutcome: (sessionId, checklist, moment) =>
+      claims.follow(
+        sessionId,
+        checklist,
+        corrections.withOutcome(sessionId, checklist, moment.turnItemId),
+        moment
+      ),
+    replaced: (sessionId, checklist) => claims.replaced(sessionId, checklist),
     fence: (sessionId) => structuredAgentSessionConversationFence(deps().store, sessionId),
     canWrite: () => !deps().store.readOnly,
     get logger() {
@@ -168,6 +185,9 @@ export function createHostCheckPlan(deps: () => HostDeps) {
     refresh: (sessionId: string) => observer.refreshed(sessionId),
     correctionIds: (sessionId: string) => records.correctionIds(sessionId),
     of: (sessionId: string): ChatCheckPlan =>
-      chatCheckPlan({ service, directory, logger: deps().logger, observer, corrections }, sessionId)
+      chatCheckPlan(
+        { service, directory, logger: deps().logger, observer, corrections, claims },
+        sessionId
+      )
   }
 }

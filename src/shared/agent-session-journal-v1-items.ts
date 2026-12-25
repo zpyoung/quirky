@@ -87,7 +87,11 @@ export type AgentJournalVisualItem = {
   /** Beside `spec`, never in it, so a reader without this field still draws the view. Read it
    *  through `viewInteractionState`. */
   interaction?: StoredViewInteraction
+  /** Set only by the host. The view waits for the owner's review, and `spec` just describes it. */
+  resourceView?: ResourceViewCardReference
 }
+/** Gives no access: the host checks it like any other request for that view. */
+export type ResourceViewCardReference = { projectKey: string; viewId: string }
 
 /** `tail` is at most 8 lines and 800 characters. */
 export type AgentJournalTestResultItem = {
@@ -164,7 +168,11 @@ export const V1_CHAT_ITEM_ARMS = [
     spec: BoundedPayload,
     closed: z.boolean().optional(),
     // An interaction this build cannot read costs the controls, never the row.
-    interaction: StoredViewInteractionSchema.optional().catch(undefined)
+    interaction: StoredViewInteractionSchema.optional().catch(undefined),
+    resourceView: z
+      .object({ projectKey: z.string(), viewId: z.string() })
+      .optional()
+      .catch(undefined)
   }),
   z.object({
     kind: z.literal('test-result'),

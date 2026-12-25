@@ -11,14 +11,20 @@ on:
       - 'plugins/pi-bolt/quirky-plugin.json'
       - 'plugins/pi-bolt/src/extension/**'
       - 'src/cli/plugin-build.ts'
+      - 'src/main/claude-usage/claude-model-pricing.ts'
+      - 'src/main/codex-usage/codex-model-pricing.ts'
+      - 'src/main/codex-usage/codex-usage-cost-estimate.ts'
       - 'src/main/language-navigation/**'
+      - 'src/main/native-chat/agent-session-wire/host-turn-observer.ts'
       - 'src/main/native-chat/agent-session-wire/structured-agent-session-report-*.ts'
+      - 'src/main/native-chat/agent-session-wire/structured-agent-session-turn-observer.ts'
       - 'src/main/native-chat/agent-session-wire/structured-agent-session-view-publishing.ts'
       - 'src/main/native-chat/agent-session-wire/structured-agent-session-visuals.ts'
       - 'src/main/native-chat/chat-context/**'
       - 'src/main/native-chat/check-plan/**'
+      - 'src/main/native-chat/checkpoints/**'
       - 'src/main/native-chat/evidence-cards/**'
-      - 'src/main/native-chat/turn-review/unsaved-text/workspace-real-paths.ts'
+      - 'src/main/native-chat/turn-review/**'
       - 'src/main/pi/harness-bridge/**'
       - 'src/main/pi/rpc-*.ts'
       - 'src/main/plugins/contained-source-file.ts'
@@ -43,11 +49,15 @@ on:
       - 'src/shared/credential-like-text.ts'
       - 'src/shared/fetch-response-body.ts'
       - 'src/shared/harness-bridge/**'
+      - 'src/shared/native-chat-review.ts'
       - 'src/shared/pi-bolt-harness-compatibility.ts'
       - 'src/shared/plugins/plugin-a*.ts'
       - 'src/shared/plugins/plugin-manifest*.ts'
+      - 'src/shared/trace-cost.ts'
       - 'src/shared/trace-observation.ts'
       - 'src/shared/trajectdb-release.json'
+      - 'src/shared/turn-changes-review.ts'
+      - 'src/shared/turn-undo*.ts'
       - 'src/shared/verification-checklist.ts'
       - 'src/shared/view-spec/**'
   workflow_dispatch:
@@ -113,6 +123,12 @@ jobs:
           set -o pipefail
           node config/scripts/pi-bolt-probe/run-harness-bridge-checks.mjs \
             "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" released-quirky | tee -a "$RUNNER_TEMP/summary.txt"
+      - name: Hold what finished turns claim against the check plan, with a stand-in for CI
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          node config/scripts/pi-bolt-probe/run-completion-claim-checks.mjs \
+            "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" | tee -a "$RUNNER_TEMP/summary.txt"
       - name: Trace chats without a grant, with Observe on, then with an in-memory consumer
         if: ${{ !cancelled() }}
         run: |
@@ -124,6 +140,12 @@ jobs:
         run: |
           set -o pipefail
           node config/scripts/pi-bolt-probe/run-trajectory-conformance.mjs \
+            "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" | tee -a "$RUNNER_TEMP/summary.txt"
+      - name: Compare tokens, prices, lost cache reads and repeated reads with ledgers written by hand
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          node config/scripts/pi-bolt-probe/run-trace-cost-checks.mjs \
             "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" | tee -a "$RUNNER_TEMP/summary.txt"
       - name: Export the traces of real chats to the pinned TrajectDB, through every way it can fail
         if: ${{ !cancelled() }}

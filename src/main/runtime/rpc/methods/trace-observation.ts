@@ -1,9 +1,10 @@
 // The Observe grant and the only way trajectory events get in or out of this host. A session is the
 // one its own proof names, never one its params name. The person's verbs refuse every known agent.
-// Phones can't reach these: they are not on the mobile allowlist.
+// Phones reach only `cost`, and only for one chat.
 
 import type { StableErrorCode } from '../../../../shared/public-rpc/error-contract'
 import {
+  TraceObservationCostParams,
   TraceObservationEnableParams,
   TraceObservationIngestParams,
   TraceObservationOpenParams,
@@ -11,20 +12,23 @@ import {
   TraceObservationScopeParams,
   TraceObservationStatusParams
 } from '../../../../shared/rpc-contract/trace-observation-params'
+import { TRACE_COST_METHOD, type TraceCostAnswer } from '../../../../shared/trace-cost'
 import type {
   TraceObservationRefusal,
   TraceObservationScope,
   TraceObservationStatus,
   TraceReceipt
 } from '../../../../shared/trace-observation'
-import {
-  TraceObservationError,
-  type TraceObservationService,
-  type TraceOpening,
-  type TracePage,
-  type TraceSessionCaller
+import type { CollectedTrace } from '../../../trace-observation/collected-trace-events'
+import { traceCostReport } from '../../../trace-observation/trace-cost-report'
+import type { TracePage } from '../../../trace-observation/trace-event-page'
+import type {
+  TraceObservationService,
+  TraceOpening,
+  TraceSessionCaller
 } from '../../../trace-observation/trace-observation-service'
-import { getTraceObservation } from '../../../trace-observation/trace-observation-startup'
+import { TraceObservationError } from '../../../trace-observation/trace-observation-error'
+import { getTraceObservation } from '../../../trace-observation/runtime-trace-observation'
 import { readAgentSessionRecordStore } from '../../orchestration/structured-session-lineage'
 import { defineMethod, type RpcContext } from '../core'
 import { PublicRpcError } from '../public-rpc-error'
@@ -95,6 +99,31 @@ function requireSession(context: RpcContext): TraceSessionCaller {
     throw refuse('unauthorized', 'session_unproven', REFUSALS.session_unproven[1])
   }
   return session
+}
+
+function costAnswer({ collection, events, session, coverage }: CollectedTrace): TraceCostAnswer {
+  return {
+    status: 'report',
+    report: { collection, ...traceCostReport(events, session), coverage }
+  }
+}
+
+/** Not being observed is an answer about a chat, not a failure. */
+async function chatCost(context: RpcContext, sessionId: string): Promise<TraceCostAnswer> {
+  const record = readAgentSessionRecordStore()?.getRecord(sessionId)
+  if (!record) {
+    return { status: 'not-observed', reason: 'scope_unresolved' }
+  }
+  return withService(context, async (service) => {
+    try {
+      return costAnswer(await service.collectedOfChat(record))
+    } catch (error) {
+      if (error instanceof TraceObservationError && error.refusal !== 'storage_unavailable') {
+        return { status: 'not-observed', reason: error.refusal }
+      }
+      throw error
+    }
+  })
 }
 
 export const TRACE_OBSERVATION_METHODS = [
@@ -170,6 +199,35 @@ export const TRACE_OBSERVATION_METHODS = [
         throw refuse('invalid_argument', 'project_required', 'Name a project and an agent.')
       }
       return withService(context, (service) => service.readAsPerson(project, agent, query))
+    }
+  }),
+  defineMethod({
+    name: TRACE_COST_METHOD,
+    permission: 'workspace',
+    params: TraceObservationCostParams,
+    handler: async ({ session, project, agent, collection }, context): Promise<TraceCostAnswer> => {
+      const caller = sessionCaller(context)
+      if (caller) {
+        if (session !== undefined) {
+          throw refuse('unauthorized', 'cross_project', REFUSALS.cross_project[1])
+        }
+        return withService(context, async (service) =>
+          costAnswer(await service.collectedAsSession(caller, project, collection))
+        )
+      }
+      requirePerson(context)
+      if (session !== undefined) {
+        return chatCost(context, session)
+      }
+      if (context.clientKind === 'mobile') {
+        throw refuse('unauthorized', 'chat_only', 'A phone can ask only what one chat cost.')
+      }
+      if (!project || !agent) {
+        throw refuse('invalid_argument', 'project_required', 'Name a project and an agent.')
+      }
+      return withService(context, async (service) =>
+        costAnswer(await service.collectedAsPerson(project, agent, collection))
+      )
     }
   })
 ]

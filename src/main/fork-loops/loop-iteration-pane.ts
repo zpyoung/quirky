@@ -3,44 +3,53 @@ import {
   awaitLaunchedAgent,
   errorMessage,
   relaunchLoopAgent,
-  resolvePane,
   type LaunchedAgentArgs
 } from './loop-agent-session'
 import type { LoopPatch, StoredLoop } from './loop-database'
 import type { IterationContext, PaneRef } from './loop-driver-types'
+import type { HandoffHeld } from './loop-iteration-handoff'
 import type { IterationOutcome } from './loop-iteration-prompt'
 
 type IterationPane =
   | { kind: 'ready'; pane: PaneRef }
+  | { kind: 'held'; held: HandoffHeld }
   | { kind: 'ended'; outcome: IterationOutcome; failure?: string }
 
 /**
- * The pane an attempt's prompt goes to: the loop's own, or a new one when that is gone or may not be
- * used again. A just-launched agent is ready once it shows its composer.
+ * Opens the pane its caller chose for an attempt's prompt: `pane`, or a new one when that is gone or
+ * `mustReplace` says so. A just-launched agent is ready once it shows its composer.
  */
 export async function openIterationPane(args: {
   ctx: IterationContext
+  pane: PaneRef | null
   mustReplace: boolean
   isStarting: boolean
   watch: Omit<LaunchedAgentArgs, 'pane' | 'agent'>
   commit(patch: LoopPatch, phase: IterationPhase): StoredLoop
-  onReplaced(): void
+  /** Runs once the new pane is saved on the loop. What it returns keeps the pane from being used. */
+  onReplaced(launched: {
+    paneKey: string
+    replaced: string | null
+    closeError: string | null
+  }): HandoffHeld | null
 }): Promise<IterationPane> {
   const { ctx, mustReplace, isStarting, watch, commit, onReplaced } = args
-  let pane = resolvePane(watch.runtime, ctx.loop.paneKey)
+  let { pane } = args
   let isNew = isStarting
   if (!pane || mustReplace) {
+    const replaced = ctx.loop.paneKey
     commit({}, 'relaunching')
     try {
       const launched = await relaunchLoopAgent(watch.runtime, ctx.loop, pane)
-      ctx.loop = commit(
-        { tabId: launched.tabId, paneKey: launched.paneKey, ptyId: launched.ptyId },
-        'sending'
-      )
-      pane = { handle: launched.handle, ptyId: launched.ptyId }
-      ctx.error = launched.closeError
+      const { tabId, paneKey, ptyId, closeError } = launched
+      ctx.loop = commit({ tabId, paneKey, ptyId }, 'sending')
+      pane = { handle: launched.handle, ptyId }
+      ctx.error = closeError
       isNew = true
-      onReplaced()
+      const held = onReplaced({ paneKey, replaced, closeError })
+      if (held) {
+        return { kind: 'held', held }
+      }
     } catch (error) {
       return {
         kind: 'ended',

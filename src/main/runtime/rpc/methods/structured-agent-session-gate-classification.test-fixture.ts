@@ -214,6 +214,22 @@ export const WORK_METHODS = [
   { method: 'agentSession.conversationOutline', params: { sessionId: SESSION } },
   { method: 'agentSession.item', params: { sessionId: SESSION, itemId: 'item-1' } },
   {
+    method: 'agentSession.turnBehavior',
+    params: { sessionId: SESSION, turnId: 'turn-1', pair: null }
+  },
+  {
+    method: 'agentSession.turnSource',
+    params: {
+      sessionId: SESSION,
+      turnId: 'turn-1',
+      pair: { fromTree: 'a'.repeat(40), toTree: 'b'.repeat(40) },
+      side: 'after',
+      path: 'src/a.ts',
+      line: 1,
+      endLine: 2
+    }
+  },
+  {
     method: 'agentSession.turnDiff',
     params: { sessionId: SESSION, turnId: 'turn-1', path: 'src/a.ts' }
   },
@@ -224,6 +240,11 @@ export const WORK_METHODS = [
       turnId: 'turn-1',
       targets: [{ kind: 'delete-created', path: 'src/a.ts' }]
     }
+  },
+  { method: 'agentSession.turnUndoPreview', params: { sessionId: SESSION, turnId: 'turn-1' } },
+  {
+    method: 'agentSession.turnUndo',
+    params: { envelope: envelope(), turnId: 'turn-1', previewId: 'preview-1' }
   },
   { method: 'agentSession.context', params: { sessionId: SESSION } },
   {

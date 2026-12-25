@@ -1,6 +1,6 @@
 /**
- * What a `pi-bolt` turn changed, end to end: its Changes card, the "Turn changes" tab, and
- * reverting from it. The program is a stand-in that edits real files.
+ * What a `pi-bolt` turn changed, end to end: its Changes card, the "Turn changes" tab, reverting
+ * from it, and undoing only Pi's own edits. The program is a stand-in that edits real files.
  */
 
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
@@ -20,10 +20,12 @@ import {
   expectReply,
   linkPlugin,
   openNewChat,
+  packPlugin,
   readChatTab,
   send,
   setTheme,
   startQuirky,
+  turnModuleOn,
   visibleChat,
   type Quirky
 } from './helpers/plugin-agent-chat-steps'
@@ -45,6 +47,14 @@ const NOT_GIT_COMMAND =
 const AGENT_STARTED =
   'View only. Pi started this turn by itself, so Quirky has no snapshot from before it.'
 
+const UNDO_NOTE = 'Pi will be told with your next message.'
+const CHANGED_SINCE_SHOWN =
+  'Something changed since Quirky showed you this, so it left every file alone. Check again to see what Undo would do now.'
+const UNDO_BUSY = 'Pi is still working. Undo is available when it finishes.'
+const UNDO_NOT_AVAILABLE =
+  "Undo isn't available for this turn. Quirky didn't save the earlier versions."
+const CHANGED_AGAIN = 'The same or neighboring lines changed again after Pi edited them.'
+
 const turnOf = (page: Page, words: string): Locator =>
   visibleChat(page).locator('section[data-turn-key]').filter({ hasText: words })
 
@@ -56,6 +66,12 @@ const fileRow = (card: Locator, file: string): Locator =>
 
 const revertedMark = (card: Locator, file: string): Locator =>
   fileRow(card, file).getByText('reverted', { exact: true })
+
+const undoneMark = (card: Locator, file: string): Locator =>
+  fileRow(card, file).getByText('undone', { exact: true })
+
+const undoDialog = (page: Page, title: string): Locator =>
+  page.getByRole('dialog', { name: title, exact: true })
 
 const changesTab = (page: Page): Locator =>
   page
@@ -170,6 +186,9 @@ test.describe('plugin agent turn changes', () => {
         await expect(toggle).toHaveAttribute('aria-expanded', 'false', { timeout: 30_000 })
         await expect(card.getByRole('listitem')).toHaveCount(0)
         await expect(button(card, 'Review')).toBeVisible({ timeout: 30_000 })
+        // The module that saves versions is off here.
+        await expect(text(card, UNDO_NOT_AVAILABLE)).toBeVisible()
+        await expect(button(card, 'Undo')).toHaveCount(0)
         await captureThemes(page, testInfo, 'turn-card-small', card)
         await toggle.click()
         await expect(card.getByRole('listitem')).toHaveCount(2)
@@ -499,6 +518,170 @@ test.describe('plugin agent turn changes', () => {
         await expect(revertedMark(large, 'src/legacy.ts')).toBeVisible()
         await expect(revertedMark(large, 'src/client/errors.ts')).toHaveCount(0)
         await expect(revertedMark(large, 'src/new-name.ts')).toHaveCount(0)
+      })
+    } finally {
+      await quirky?.dispose()
+      standIn.dispose()
+      repo.dispose()
+    }
+  })
+
+  // oxlint-disable-next-line no-empty-pattern -- This computer has no Claude stand-in fixture.
+  test('undo takes back only what Pi’s own edits did', async ({}, testInfo) => {
+    test.setTimeout(300_000)
+    // The module that saves versions runs on a build with a committed report: only Linux has one.
+    const standIn = createPiBoltStandIn({ platform: 'linux-x64', chatView: true })
+    const repo = createTurnChangesRepo()
+    let quirky: Quirky | undefined
+    try {
+      await packPlugin(standIn)
+      const launched = await startQuirky(testInfo, standIn, undefined, repo.path)
+      quirky = launched
+      let { page } = launched
+      const { worktreeId } = launched
+      await linkPlugin(page, standIn.pluginDir)
+      await allowAgent(page, standIn)
+      await turnModuleOn(page, /^Edit versions/)
+      await closeSettings(page)
+      await setTheme(page, 'light')
+      const chat = await openNewChat(page)
+
+      await test.step('later edits on other lines stay, and Pi hears of it once', async () => {
+        await send(page, chat, 'make a small change')
+        await expectReply(chat, 'Made a small change.')
+        const card = cardOf(page, 'make a small change')
+        await expect(button(card, 'Undo')).toBeVisible({ timeout: 30_000 })
+        await captureThemes(page, testInfo, 'turn-undo-card-small', card)
+        repo.write('src/retry.ts', numberedLines('retry', 3, 20))
+
+        await button(card, 'Undo').click()
+        const dialog = undoDialog(page, "Undo Pi's edits to 2 files?")
+        await expect(text(dialog, 'Later changes to it will be kept.')).toHaveCount(1)
+        await expect(dialog).toContainText('The chat stays as it is.')
+        await captureThemes(page, testInfo, 'turn-undo-preview', dialog)
+        expect(repo.read('src/retry.ts')).toBe(numberedLines('retry', 3, 20))
+
+        await button(dialog, 'Undo').click()
+        await expect(dialog).toBeHidden()
+        expect(repo.read('src/retry.ts')).toBe(numberedLines('retry', 20))
+        expect(repo.read('src/retry.test.ts')).toBe(numberedLines('expected'))
+        await expect(text(card, "Pi's edits to 2 files are undone.")).toBeVisible()
+        await expect(button(card, 'Undo')).toHaveCount(0)
+        await expandSmallCard(card)
+        await expect(undoneMark(card, 'src/retry.ts')).toBeVisible()
+        await expect(undoneMark(card, 'src/retry.test.ts')).toBeVisible()
+        const row = chat.getByText(/^Undid Pi's edits in /)
+        await expect(row).toContainText(UNDO_NOTE)
+        await captureThemes(page, testInfo, 'turn-undo-applied', card)
+        await captureShowing(page, testInfo, 'turn-undo-note-row', row)
+
+        expect(standIn.prompts()).toHaveLength(1)
+        await send(page, chat, 'check in one')
+        await expectReply(chat, 'Checked in: one')
+        const noted = standIn.prompts().at(-1)
+        expect(noted).toContain('Note from Quirky')
+        expect(noted).toContain('- "src/retry.ts"')
+        await send(page, chat, 'check in two')
+        await expectReply(chat, 'Checked in: two')
+        expect(standIn.prompts().at(-1)).not.toContain('Note from Quirky')
+      })
+
+      await test.step('a file changed on the same lines is left alone, and says why', async () => {
+        await send(page, chat, 'make mixed changes')
+        await expectReply(chat, 'Made mixed changes.')
+        const card = cardOf(page, 'make mixed changes')
+        const byPi = card.getByRole('region', { name: 'Edited by Pi' })
+        const others = card.getByRole('region', { name: TITLE })
+        await expect(byPi.getByRole('listitem')).toHaveCount(2, { timeout: 30_000 })
+        await expect(others.getByRole('listitem')).toHaveCount(1)
+        await expect(fileRow(others, 'pnpm-lock.yaml')).toBeVisible()
+        await expect(text(card, COMMAND_RAN_ON_CARD)).toBeVisible()
+        await captureThemes(page, testInfo, 'turn-undo-card-sections', card)
+        const later = numberedLines('queue', 4, 20).replace('queue04 = 400', 'queue04 = 999')
+        repo.write('src/queue.ts', later)
+
+        await button(card, 'Undo all').click()
+        const dialog = undoDialog(page, "Undo Pi's edits to 1 of 2 files?")
+        await expect(text(dialog, `Will be left alone. ${CHANGED_AGAIN}`)).toBeVisible()
+        await expect(text(dialog, 'Pi created this file. It will be removed.')).toBeVisible()
+        await captureThemes(page, testInfo, 'turn-undo-preview-partly', dialog)
+        await button(dialog, 'Undo').click()
+        await expect(dialog).toBeHidden()
+        expect(repo.exists('scripts/tmp-check.mjs')).toBe(false)
+        expect(repo.read('src/queue.ts')).toBe(later)
+        expect(repo.read('pnpm-lock.yaml')).toBe(`${SEEDED_LOCKFILE}retry@4.1.1\n`)
+        await expect(text(card, "Pi's edits are undone in 1 of 2 files.")).toBeVisible()
+        await expect(text(byPi, `Not undone. ${CHANGED_AGAIN}`)).toBeVisible()
+        await expect(undoneMark(card, 'scripts/tmp-check.mjs')).toBeVisible()
+        await expect(undoneMark(card, 'src/queue.ts')).toHaveCount(0)
+        await captureThemes(page, testInfo, 'turn-undo-applied-partly', card)
+      })
+
+      await test.step('one file can be undone alone, and nothing while Pi works', async () => {
+        await send(page, chat, 'change many files')
+        await expectReply(chat, 'Changed many files.')
+        const card = cardOf(page, 'change many files')
+        const undoOne = button(card, 'Undo in src/client/errors.ts')
+        await undoOne.click({ timeout: 30_000 })
+        const dialog = undoDialog(page, "Undo Pi's edits to 1 file?")
+        await expect(dialog).toContainText('src/client/errors.ts')
+        await expect(dialog).not.toContainText('src/client/api.ts')
+        await captureThemes(page, testInfo, 'turn-undo-preview-one-file', dialog)
+        await button(dialog, 'Cancel').click()
+        await expect(dialog).toBeHidden()
+        await expect(undoOne).toBeFocused()
+        expect(repo.read('src/client/errors.ts')).toBe(numberedLines('errors', 3))
+
+        await send(page, chat, 'take it slow')
+        await expect(chat.getByText('Working on it.')).toBeVisible({ timeout: 30_000 })
+        await expect(text(card, UNDO_BUSY)).toBeVisible()
+        await expect(button(card, 'Undo all')).toBeDisabled()
+        await captureThemes(page, testInfo, 'turn-undo-while-working', card)
+        await composerStop(chat).click()
+        await expectIdle(chat)
+        await expect(text(card, UNDO_BUSY)).toHaveCount(0)
+      })
+
+      await test.step('a save after the preview stops the undo before any file', async () => {
+        const card = cardOf(page, 'change many files')
+        await button(card, 'Undo all').click({ timeout: 30_000 })
+        const dialog = undoDialog(page, "Undo Pi's edits to 4 files?")
+        await expect(dialog).toBeVisible()
+        const saved = numberedLines('pages', 3, 20)
+        repo.write('src/client/pages.ts', saved)
+        await button(dialog, 'Undo').click()
+
+        const refused = undoDialog(page, 'Nothing was undone')
+        await expect(text(refused, CHANGED_SINCE_SHOWN)).toBeVisible()
+        for (const name of ['api', 'errors', 'index']) {
+          expect(repo.read(`src/client/${name}.ts`)).toBe(numberedLines(name, 3))
+        }
+        expect(repo.read('src/client/pages.ts')).toBe(saved)
+        await captureThemes(page, testInfo, 'turn-undo-refused', refused)
+
+        await button(refused, 'Check again').click()
+        await expect(text(dialog, 'Later changes to it will be kept.')).toBeVisible()
+        await button(dialog, 'Undo').click()
+        await expect(dialog).toBeHidden()
+        for (const name of ['api', 'errors', 'index']) {
+          expect(repo.read(`src/client/${name}.ts`)).toBe(numberedLines(name))
+        }
+        expect(repo.read('src/client/pages.ts')).toBe(numberedLines('pages', 20))
+        await expect(text(card, "Pi's edits to 4 files are undone.")).toBeVisible()
+      })
+
+      await test.step('after a restart the cards still say what was undone', async () => {
+        page = await launched.restart()
+        await expect.poll(() => readChatTab(page, worktreeId), { timeout: 30_000 }).not.toBeNull()
+        await showChat(page, worktreeId)
+        const mixed = cardOf(page, 'make mixed changes')
+        await expect(text(mixed, "Pi's edits are undone in 1 of 2 files.")).toBeVisible({
+          timeout: 30_000
+        })
+        await expect(undoneMark(mixed, 'scripts/tmp-check.mjs')).toBeVisible()
+        const large = cardOf(page, 'change many files')
+        await expect(text(large, "Pi's edits to 4 files are undone.")).toBeVisible()
+        await expect(button(large, 'Undo all')).toHaveCount(0)
       })
     } finally {
       await quirky?.dispose()

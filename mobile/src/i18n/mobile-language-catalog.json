@@ -909,6 +909,363 @@
     "ko": "이 변경 내용은 더 이상 사용할 수 없습니다. Quirky는 제한된 기간 동안만 보관합니다.",
     "zh": "这些更改已不再可用。Quirky 仅在有限时间内保留它们。"
   },
+  "session.turnUndo.tooSlow": {
+    "es": "Quirky tardó demasiado en calcularlo, así que no tocó ningún archivo. Deshaz los archivos de uno en uno en tu Mac.",
+    "fr": "Quirky a mis trop de temps à le calculer et n’a donc touché à aucun fichier. Annulez plutôt les fichiers un par un sur votre Mac.",
+    "ja": "計算に時間がかかりすぎたため、Quirkyはどのファイルにも触れていません。Macでファイルを1つずつ元に戻してください。",
+    "ko": "계산하는 데 너무 오래 걸려 Quirky가 어떤 파일도 건드리지 않았습니다. Mac에서 파일을 하나씩 실행 취소하세요.",
+    "zh": "计算所需时间过长，因此 Quirky 没有动任何文件。请改为在 Mac 上逐个撤销文件。"
+  },
+  "session.turnUndo.notSaved": {
+    "es": "Quirky no guardó las versiones anteriores.",
+    "fr": "Quirky n’a pas enregistré les versions précédentes.",
+    "ja": "Quirkyは以前の版を保存していません。",
+    "ko": "Quirky가 이전 버전을 저장하지 않았습니다.",
+    "zh": "Quirky 没有保存之前的版本。"
+  },
+  "session.turnUndo.expired": {
+    "es": "Las versiones guardadas ya no están. Quirky las conserva por un tiempo limitado.",
+    "fr": "Les versions enregistrées ne sont plus là. Quirky les garde pendant une durée limitée.",
+    "ja": "保存された版はもうありません。Quirkyが保管する期間には限りがあります。",
+    "ko": "저장된 버전이 더 이상 없습니다. Quirky는 제한된 기간만 보관합니다.",
+    "zh": "已保存的版本已不存在。Quirky 只会保留一段时间。"
+  },
+  "session.turnUndo.otherWriter": {
+    "es": "Otra cosa cambió el archivo mientras Pi lo editaba.",
+    "fr": "Autre chose a modifié le fichier pendant que Pi l’éditait.",
+    "ja": "Piの編集中に、ほかの何かがこのファイルを変更しました。",
+    "ko": "Pi가 편집하는 동안 다른 무언가가 이 파일을 변경했습니다.",
+    "zh": "Pi 编辑期间，其他程序更改了此文件。"
+  },
+  "session.turnUndo.outsideWorkspace": {
+    "es": "El archivo está fuera de este espacio de trabajo.",
+    "fr": "Le fichier est en dehors de cet espace de travail.",
+    "ja": "ファイルはこのワークスペースの外にあります。",
+    "ko": "파일이 이 작업 공간 밖에 있습니다.",
+    "zh": "文件在此工作区之外。"
+  },
+  "session.turnUndo.notText": {
+    "es": "El archivo es demasiado grande o no es texto, así que Quirky no guardó versiones.",
+    "fr": "Le fichier est trop volumineux ou n’est pas du texte, Quirky n’en a donc enregistré aucune version.",
+    "ja": "ファイルが大きすぎるかテキストではないため、Quirkyは版を保存していません。",
+    "ko": "파일이 너무 크거나 텍스트가 아니어서 Quirky가 버전을 저장하지 않았습니다.",
+    "zh": "文件过大或不是文本，因此 Quirky 没有保存它的版本。"
+  },
+  "session.turnUndo.mayHoldSecrets": {
+    "es": "El archivo puede contener secretos, así que Quirky no guardó versiones.",
+    "fr": "Le fichier peut contenir des secrets, Quirky n’en a donc enregistré aucune version.",
+    "ja": "機密情報を含む可能性があるため、Quirkyはこのファイルの版を保存していません。",
+    "ko": "비밀 정보가 있을 수 있어 Quirky가 이 파일의 버전을 저장하지 않았습니다.",
+    "zh": "此文件可能包含机密，因此 Quirky 没有保存它的版本。"
+  },
+  "session.turnUndo.workspaceChanged": {
+    "es": "La carpeta del espacio de trabajo ya no es la que editó Pi.",
+    "fr": "Le dossier de l’espace de travail n’est plus celui que Pi a modifié.",
+    "ja": "ワークスペースのフォルダーは、Piが編集したものではなくなっています。",
+    "ko": "작업 공간 폴더가 더 이상 Pi가 편집한 폴더가 아닙니다.",
+    "zh": "工作区文件夹已不是 Pi 编辑过的那个。"
+  },
+  "session.turnUndo.overlap": {
+    "es": "Las mismas líneas o las contiguas volvieron a cambiar después de que Pi las editara.",
+    "fr": "Les mêmes lignes ou des lignes voisines ont encore changé après les modifications de Pi.",
+    "ja": "Piの編集後に、同じ行または隣の行がもう一度変更されています。",
+    "ko": "Pi가 편집한 뒤 같은 줄이나 바로 옆 줄이 다시 변경되었습니다.",
+    "zh": "Pi 编辑之后，相同或相邻的行又有改动。"
+  },
+  "session.turnUndo.createdChanged": {
+    "es": "Pi creó el archivo y después cambió.",
+    "fr": "Pi a créé le fichier, qui a changé ensuite.",
+    "ja": "Piが作成したファイルですが、そのあとに変更されています。",
+    "ko": "Pi가 만든 파일이며 그 뒤에 변경되었습니다.",
+    "zh": "此文件由 Pi 创建，之后又有改动。"
+  },
+  "session.turnUndo.missing": {
+    "es": "El archivo se movió o se eliminó después.",
+    "fr": "Le fichier a été déplacé ou supprimé depuis.",
+    "ja": "ファイルはそのあと移動または削除されています。",
+    "ko": "파일이 그 뒤에 이동되거나 삭제되었습니다.",
+    "zh": "文件之后被移动或删除。"
+  },
+  "session.turnUndo.alreadyGone": {
+    "es": "Los cambios de Pi ya no están en el archivo.",
+    "fr": "Les modifications de Pi ne sont plus dans le fichier.",
+    "ja": "Piの編集はもうファイルに残っていません。",
+    "ko": "Pi의 편집이 더 이상 파일에 없습니다.",
+    "zh": "文件中已没有 Pi 的编辑。"
+  },
+  "session.turnUndo.unsaved": {
+    "es": "El archivo tiene cambios sin guardar en tu Mac. Guárdalos o descártalos allí para deshacer también este archivo.",
+    "fr": "Le fichier a des modifications non enregistrées sur votre Mac. Enregistrez-les ou abandonnez-les là-bas pour l’inclure aussi.",
+    "ja": "このファイルにはMac上に未保存の変更があります。Macで保存または破棄すると、このファイルも元に戻せます。",
+    "ko": "이 파일에는 Mac에 저장하지 않은 변경이 있습니다. Mac에서 저장하거나 버리면 이 파일도 취소할 수 있습니다.",
+    "zh": "此文件在你的 Mac 上有未保存的更改。在 Mac 上保存或放弃后，也可撤销此文件。"
+  },
+  "session.turnUndo.windowSilent": {
+    "es": "No respondió una ventana de Quirky que puede tener cambios sin guardar del archivo.",
+    "fr": "Une fenêtre Quirky qui a peut-être des modifications non enregistrées du fichier n’a pas répondu.",
+    "ja": "このファイルの未保存の変更があるかもしれないQuirkyのウィンドウが応答しませんでした。",
+    "ko": "이 파일의 저장하지 않은 변경이 있을 수 있는 Quirky 창이 응답하지 않았습니다.",
+    "zh": "可能有此文件未保存更改的 Quirky 窗口没有响应。"
+  },
+  "session.turnUndo.unsupported": {
+    "es": "Quirky no puede cambiar este archivo.",
+    "fr": "Quirky ne peut pas modifier ce fichier.",
+    "ja": "Quirkyはこのファイルを変更できません。",
+    "ko": "Quirky가 이 파일을 변경할 수 없습니다.",
+    "zh": "Quirky 无法更改此文件。"
+  },
+  "session.turnUndo.notProven": {
+    "es": "Quirky no puede demostrar exactamente qué cambió Pi en el archivo.",
+    "fr": "Quirky ne peut pas prouver exactement ce que Pi a modifié dans le fichier.",
+    "ja": "Piがこのファイルの何を変更したのか、Quirkyには正確に証明できません。",
+    "ko": "Pi가 이 파일에서 무엇을 변경했는지 Quirky가 정확히 증명할 수 없습니다.",
+    "zh": "Quirky 无法准确证明 Pi 在此文件中改了什么。"
+  },
+  "session.turnUndo.doneSome": {
+    "es": "Los cambios de Pi se deshicieron en {{undone}} de {{total}} archivos.",
+    "fr": "Les modifications de Pi sont annulées dans {{undone}} fichiers sur {{total}}.",
+    "ja": "{{total}}件中{{undone}}件のファイルでPiの編集を元に戻しました。",
+    "ko": "파일 {{total}}개 중 {{undone}}개에서 Pi의 편집을 취소했습니다.",
+    "zh": "已在 {{total}} 个文件中的 {{undone}} 个撤销 Pi 的编辑。"
+  },
+  "session.turnUndo.doneOne": {
+    "es": "Los cambios de Pi en 1 archivo se deshicieron.",
+    "fr": "Les modifications de Pi dans 1 fichier sont annulées.",
+    "ja": "1件のファイルでPiの編集を元に戻しました。",
+    "ko": "파일 1개에서 Pi의 편집을 취소했습니다.",
+    "zh": "已撤销 Pi 对 1 个文件的编辑。"
+  },
+  "session.turnUndo.doneMany": {
+    "es": "Los cambios de Pi en {{count}} archivos se deshicieron.",
+    "fr": "Les modifications de Pi dans {{count}} fichiers sont annulées.",
+    "ja": "{{count}}件のファイルでPiの編集を元に戻しました。",
+    "ko": "파일 {{count}}개에서 Pi의 편집을 취소했습니다.",
+    "zh": "已撤销 Pi 对 {{count}} 个文件的编辑。"
+  },
+  "session.turnUndo.nothingTitle": {
+    "es": "Quirky no puede deshacer estos cambios",
+    "fr": "Quirky ne peut pas annuler ces modifications",
+    "ja": "これらの編集は元に戻せません",
+    "ko": "이 편집은 취소할 수 없습니다",
+    "zh": "Quirky 无法撤销这些编辑"
+  },
+  "session.turnUndo.titleSome": {
+    "es": "¿Deshacer los cambios de Pi en {{undoing}} de {{total}} archivos?",
+    "fr": "Annuler les modifications de Pi dans {{undoing}} fichiers sur {{total}} ?",
+    "ja": "{{total}}件中{{undoing}}件のファイルでPiの編集を元に戻しますか？",
+    "ko": "파일 {{total}}개 중 {{undoing}}개에서 Pi의 편집을 취소할까요?",
+    "zh": "要在 {{total}} 个文件中的 {{undoing}} 个撤销 Pi 的编辑吗？"
+  },
+  "session.turnUndo.titleOne": {
+    "es": "¿Deshacer los cambios de Pi en 1 archivo?",
+    "fr": "Annuler les modifications de Pi dans 1 fichier ?",
+    "ja": "1件のファイルでPiの編集を元に戻しますか？",
+    "ko": "파일 1개에서 Pi의 편집을 취소할까요?",
+    "zh": "要撤销 Pi 对 1 个文件的编辑吗？"
+  },
+  "session.turnUndo.titleMany": {
+    "es": "¿Deshacer los cambios de Pi en {{count}} archivos?",
+    "fr": "Annuler les modifications de Pi dans {{count}} fichiers ?",
+    "ja": "{{count}}件のファイルでPiの編集を元に戻しますか？",
+    "ko": "파일 {{count}}개에서 Pi의 편집을 취소할까요?",
+    "zh": "要撤销 Pi 对 {{count}} 个文件的编辑吗？"
+  },
+  "session.turnUndo.leftAlone": {
+    "es": "No se tocará.",
+    "fr": "Ne sera pas modifié.",
+    "ja": "そのまま残します。",
+    "ko": "그대로 둡니다.",
+    "zh": "将保持不变。"
+  },
+  "session.turnUndo.willRemove": {
+    "es": "Pi creó este archivo. Se eliminará.",
+    "fr": "Pi a créé ce fichier. Il sera supprimé.",
+    "ja": "Piが作成したファイルです。削除されます。",
+    "ko": "Pi가 만든 파일입니다. 삭제됩니다.",
+    "zh": "此文件由 Pi 创建，将被删除。"
+  },
+  "session.turnUndo.keepsLater": {
+    "es": "Los cambios posteriores se conservarán.",
+    "fr": "Les modifications ultérieures seront conservées.",
+    "ja": "あとから加えた変更は残ります。",
+    "ko": "이후의 변경은 유지됩니다.",
+    "zh": "之后的更改会保留。"
+  },
+  "session.turnUndo.otherWorking": {
+    "es": "{{names}} está trabajando en este espacio de trabajo y puede cambiar estos archivos.",
+    "fr": "{{names}} travaille dans cet espace de travail et peut modifier ces fichiers.",
+    "ja": "{{names}}がこのワークスペースで作業中で、これらのファイルを変更する可能性があります。",
+    "ko": "{{names}}이(가) 이 작업 공간에서 작업 중이며 이 파일들을 변경할 수 있습니다.",
+    "zh": "{{names}} 正在此工作区中工作，可能会更改这些文件。"
+  },
+  "session.turnUndo.othersWorking": {
+    "es": "{{names}} están trabajando en este espacio de trabajo y pueden cambiar estos archivos.",
+    "fr": "{{names}} travaillent dans cet espace de travail et peuvent modifier ces fichiers.",
+    "ja": "{{names}}がこのワークスペースで作業中で、これらのファイルを変更する可能性があります。",
+    "ko": "{{names}}이(가) 이 작업 공간에서 작업 중이며 이 파일들을 변경할 수 있습니다.",
+    "zh": "{{names}} 正在此工作区中工作，可能会更改这些文件。"
+  },
+  "session.turnUndo.moreFiles": {
+    "es": "Y {{count}} más.",
+    "fr": "Et {{count}} de plus.",
+    "ja": "ほか{{count}}件。",
+    "ko": "외 {{count}}개.",
+    "zh": "另有 {{count}} 个。"
+  },
+  "session.turnUndo.filesOnly": {
+    "es": "Esto solo cambia archivos. El chat se queda como está.",
+    "fr": "Seuls les fichiers changent. Le chat reste tel quel.",
+    "ja": "変更されるのはファイルだけです。チャットはそのままです。",
+    "ko": "파일만 변경됩니다. 채팅은 그대로 유지됩니다.",
+    "zh": "这只会更改文件。聊天保持不变。"
+  },
+  "session.turnUndo.busy": {
+    "es": "Pi sigue trabajando. Podrás deshacer cuando termine.",
+    "fr": "Pi travaille encore. L’annulation sera disponible quand il aura terminé.",
+    "ja": "Piはまだ作業中です。終わると元に戻せます。",
+    "ko": "Pi가 아직 작업 중입니다. 끝나면 실행 취소할 수 있습니다.",
+    "zh": "Pi 仍在工作。完成后即可撤销。"
+  },
+  "session.turnUndo.changed": {
+    "es": "Algo cambió desde que Quirky te mostró esto, así que no tocó ningún archivo. Comprueba de nuevo para ver qué se desharía ahora.",
+    "fr": "Quelque chose a changé depuis cet aperçu, Quirky n’a donc touché à aucun fichier. Vérifiez à nouveau pour voir ce qui serait annulé maintenant.",
+    "ja": "この表示のあとに変更があったため、Quirkyはどのファイルにも触れていません。もう一度確認すると、今元に戻せる内容がわかります。",
+    "ko": "이 내용을 표시한 뒤 변경된 것이 있어 Quirky가 어떤 파일도 건드리지 않았습니다. 다시 확인하면 지금 무엇이 취소되는지 볼 수 있습니다.",
+    "zh": "显示此内容后有改动，因此 Quirky 没有动任何文件。再次检查可查看现在会撤销什么。"
+  },
+  "session.turnUndo.gone": {
+    "es": "No queda nada por deshacer en este turno. Quirky conserva las versiones guardadas por un tiempo limitado.",
+    "fr": "Il ne reste rien à annuler dans ce tour. Quirky garde les versions enregistrées pendant une durée limitée.",
+    "ja": "このターンに元に戻せるものは残っていません。Quirkyが版を保管する期間には限りがあります。",
+    "ko": "이 턴에 취소할 것이 남아 있지 않습니다. Quirky는 저장된 버전을 제한된 기간만 보관합니다.",
+    "zh": "此轮已没有可撤销的内容。Quirky 只会将已保存的版本保留一段时间。"
+  },
+  "session.turnUndo.unavailable": {
+    "es": "Quirky no puede deshacer archivos en este chat ahora mismo. No se cambió ningún archivo.",
+    "fr": "Quirky ne peut pas annuler de fichiers dans ce chat pour l’instant. Aucun fichier n’a été modifié.",
+    "ja": "現在、このチャットではファイルを元に戻せません。ファイルは変更されていません。",
+    "ko": "지금은 이 채팅에서 파일을 취소할 수 없습니다. 변경된 파일이 없습니다.",
+    "zh": "Quirky 目前无法在此聊天中撤销文件。没有文件被更改。"
+  },
+  "session.turnUndo.interrupted": {
+    "es": "Quirky se detuvo antes de terminar, así que devolvió los archivos a como estaban.",
+    "fr": "Quirky s’est arrêté avant la fin et a donc remis les fichiers en place.",
+    "ja": "Quirkyが途中で停止したため、ファイルを元の状態に戻しました。",
+    "ko": "Quirky가 끝나기 전에 멈춰서 파일을 원래대로 되돌려 놓았습니다.",
+    "zh": "Quirky 在完成前停止，因此已将文件放回原状。"
+  },
+  "session.turnUndo.writeFailed": {
+    "es": "Quirky no pudo escribir un archivo, así que devolvió los demás a como estaban.",
+    "fr": "Quirky n’a pas pu écrire un fichier et a donc remis les autres en place.",
+    "ja": "書き込めないファイルがあったため、Quirkyはほかのファイルを元の状態に戻しました。",
+    "ko": "쓸 수 없는 파일이 있어 Quirky가 나머지를 원래대로 되돌려 놓았습니다.",
+    "zh": "Quirky 无法写入某个文件，因此已将其他文件放回原状。"
+  },
+  "session.turnUndo.writeFailedFile": {
+    "es": "Quirky no pudo escribir {{file}}, así que devolvió los demás a como estaban.",
+    "fr": "Quirky n’a pas pu écrire {{file}} et a donc remis les autres en place.",
+    "ja": "{{file}}に書き込めなかったため、Quirkyはほかのファイルを元の状態に戻しました。",
+    "ko": "{{file}}에 쓸 수 없어 Quirky가 나머지를 원래대로 되돌려 놓았습니다.",
+    "zh": "Quirky 无法写入 {{file}}，因此已将其他文件放回原状。"
+  },
+  "session.turnUndo.failed": {
+    "es": "Tu Mac no aceptó la solicitud. No se cambió ningún archivo.",
+    "fr": "Votre Mac n’a pas accepté la demande. Aucun fichier n’a été modifié.",
+    "ja": "Macが要求を受け付けませんでした。ファイルは変更されていません。",
+    "ko": "Mac이 요청을 받지 않았습니다. 변경된 파일이 없습니다.",
+    "zh": "你的 Mac 未接受请求。没有文件被更改。"
+  },
+  "session.turnUndo.unconfirmed": {
+    "es": "Tu Mac no dijo cómo terminó. Comprueba de nuevo: Quirky nunca deshace los mismos cambios dos veces.",
+    "fr": "Votre Mac n’a pas indiqué le résultat. Vérifiez à nouveau : Quirky n’annule jamais deux fois les mêmes modifications.",
+    "ja": "Macから結果が届いていません。もう一度確認してください。Quirkyが同じ編集を二度元に戻すことはありません。",
+    "ko": "Mac이 결과를 알려 주지 않았습니다. 다시 확인하세요. Quirky는 같은 편집을 두 번 취소하지 않습니다.",
+    "zh": "你的 Mac 没有告知结果。请再次检查：Quirky 绝不会将相同的编辑撤销两次。"
+  },
+  "session.turnUndo.unconfirmedTitle": {
+    "es": "Quirky no sabe qué se deshizo",
+    "fr": "Quirky ne sait pas ce qui a été annulé",
+    "ja": "何が元に戻されたか確認できません",
+    "ko": "무엇이 취소되었는지 알 수 없습니다",
+    "zh": "Quirky 无法确定撤销了什么"
+  },
+  "session.turnUndo.stoppedTitle": {
+    "es": "No se deshizo nada",
+    "fr": "Rien n’a été annulé",
+    "ja": "何も元に戻していません",
+    "ko": "취소된 것이 없습니다",
+    "zh": "未撤销任何内容"
+  },
+  "session.turnUndo.differs": {
+    "es": "Estos archivos cambiaron mientras tanto, así que Quirky los dejó como están: {{files}}",
+    "fr": "Ces fichiers ont changé entre-temps, Quirky les a donc laissés tels quels : {{files}}",
+    "ja": "次のファイルはその間に変更されたため、Quirkyはそのままにしました: {{files}}",
+    "ko": "그 사이에 변경된 파일이라 Quirky가 그대로 두었습니다: {{files}}",
+    "zh": "这些文件在此期间有改动，因此 Quirky 保持原样：{{files}}"
+  },
+  "session.turnUndo.close": {
+    "es": "Cerrar",
+    "fr": "Fermer",
+    "ja": "閉じる",
+    "ko": "닫기",
+    "zh": "关闭"
+  },
+  "session.turnUndo.undo": {
+    "es": "Deshacer",
+    "fr": "Annuler les modifications",
+    "ja": "元に戻す",
+    "ko": "실행 취소",
+    "zh": "撤销"
+  },
+  "session.turnUndo.cancel": {
+    "es": "Cancelar",
+    "fr": "Annuler",
+    "ja": "キャンセル",
+    "ko": "취소",
+    "zh": "取消"
+  },
+  "session.turnUndo.checkAgain": {
+    "es": "Comprobar de nuevo",
+    "fr": "Vérifier à nouveau",
+    "ja": "もう一度確認",
+    "ko": "다시 확인",
+    "zh": "再次检查"
+  },
+  "session.turnUndo.byPi": {
+    "es": "Editado por Pi",
+    "fr": "Modifié par Pi",
+    "ja": "Piが編集",
+    "ko": "Pi가 편집함",
+    "zh": "由 Pi 编辑"
+  },
+  "session.turnUndo.fileUndone": {
+    "es": "deshecho",
+    "fr": "annulé",
+    "ja": "元に戻しました",
+    "ko": "취소됨",
+    "zh": "已撤销"
+  },
+  "session.turnUndo.notUndone": {
+    "es": "Sin deshacer.",
+    "fr": "Non annulé.",
+    "ja": "元に戻していません。",
+    "ko": "취소하지 않았습니다.",
+    "zh": "未撤销。"
+  },
+  "session.turnUndo.offline": {
+    "es": "Tu Mac está sin conexión. Podrás deshacer cuando se reconecte.",
+    "fr": "Votre Mac est hors ligne. L’annulation sera disponible à sa reconnexion.",
+    "ja": "Macがオフラインです。再接続すると元に戻せます。",
+    "ko": "Mac이 오프라인입니다. 다시 연결되면 실행 취소할 수 있습니다.",
+    "zh": "你的 Mac 处于离线状态。重新连接后即可撤销。"
+  },
+  "session.turnUndo.notAvailable": {
+    "es": "No se puede deshacer en este turno.",
+    "fr": "L’annulation n’est pas disponible pour ce tour.",
+    "ja": "このターンは元に戻せません。",
+    "ko": "이 턴에서는 실행 취소를 사용할 수 없습니다.",
+    "zh": "此轮无法撤销。"
+  },
   "session.checks.statusPassed": {
     "es": "Superada",
     "fr": "Réussie",
@@ -1090,6 +1447,13 @@
     "ja": "Quirky が対象ファイルを読み取る前に終了しました",
     "ko": "Quirky가 대상 파일을 읽기 전에 끝났습니다",
     "zh": "在 Quirky 读取所用文件之前已结束"
+  },
+  "session.checks.reasonFilesMovedOn": {
+    "es": "La siguiente petición empezó antes de que Quirky pudiera leer los archivos",
+    "fr": "La demande suivante a commencé avant que Quirky puisse lire les fichiers",
+    "ja": "Quirky がファイルを読み取る前に次の依頼が始まりました",
+    "ko": "Quirky가 파일을 읽기 전에 다음 요청이 시작되었습니다",
+    "zh": "在 Quirky 读取文件之前，下一个请求已开始"
   },
   "session.checks.reasonFolderUnknown": {
     "es": "Quirky no puede saber en qué carpeta se ejecutó",
@@ -1342,6 +1706,160 @@
     "ja": "自動修正は開始されませんでした。",
     "ko": "자동 수정을 시작하지 않았습니다.",
     "zh": "Quirky 未启动自动修正。"
+  },
+  "session.checks.warnContradicted": {
+    "es": "Contradicha: el último resultado con estos archivos es un fallo",
+    "fr": "Contredite : le dernier résultat sur ces fichiers est un échec",
+    "ja": "矛盾: このファイルでの最新の結果は失敗です",
+    "ko": "모순: 이 파일의 마지막 결과는 실패입니다",
+    "zh": "相互矛盾：这些文件的最近结果是失败"
+  },
+  "session.checks.warnStale": {
+    "es": "Obsoleta: el resultado que tenía ya no es válido",
+    "fr": "Périmée : le résultat qu’elle avait ne s’applique plus",
+    "ja": "古い結果: 以前の結果はもう当てはまりません",
+    "ko": "오래됨: 이전 결과가 더 이상 적용되지 않습니다",
+    "zh": "已过期：之前的结果不再适用"
+  },
+  "session.checks.warnMissing": {
+    "es": "Falta: no hay ningún resultado para estos archivos",
+    "fr": "Manquante : aucun résultat pour ces fichiers",
+    "ja": "結果なし: このファイルの結果がありません",
+    "ko": "누락: 이 파일의 결과가 없습니다",
+    "zh": "缺失：没有这些文件的结果"
+  },
+  "session.checks.warnPending": {
+    "es": "Pendiente: aún no ha terminado",
+    "fr": "En attente : elle n’est pas encore terminée",
+    "ja": "保留中: まだ終わっていません",
+    "ko": "대기 중: 아직 끝나지 않았습니다",
+    "zh": "待定：尚未结束"
+  },
+  "session.checks.warnUnsupported": {
+    "es": "Sin respaldo: nada de lo verificado aquí confirma el trabajo",
+    "fr": "Non étayée : rien de vérifié ici ne confirme le travail",
+    "ja": "裏付けなし: ここで確認された結果に作業を裏付けるものはありません",
+    "ko": "근거 없음: 여기서 확인된 결과 중 작업을 뒷받침하는 것이 없습니다",
+    "zh": "缺乏依据：此处没有经验证的结果能确认这项工作"
+  },
+  "session.checks.claimWarning": {
+    "es": "El agente terminó, pero no todo tiene una verificación independiente vigente.",
+    "fr": "L’agent a terminé, mais tout n’a pas de vérification indépendante à jour.",
+    "ja": "エージェントは完了しましたが、独立した確認が最新でないものがあります。",
+    "ko": "에이전트가 작업을 끝냈지만 최신 독립 검증이 없는 항목이 있습니다.",
+    "zh": "智能体已完成，但并非所有项目都有当前有效的独立验证。"
+  },
+  "session.checks.claimReported": {
+    "es": "El agente informó",
+    "fr": "Déclaré par l’agent",
+    "ja": "エージェントの報告",
+    "ko": "에이전트 보고",
+    "zh": "智能体报告"
+  },
+  "session.checks.claimObserved": {
+    "es": "Quirky observó",
+    "fr": "Observé par Quirky",
+    "ja": "Quirky の観測",
+    "ko": "Quirky 관찰",
+    "zh": "Quirky 观察到"
+  },
+  "session.checks.claimVerified": {
+    "es": "Verificado",
+    "fr": "Vérifié",
+    "ja": "確認済み",
+    "ko": "검증됨",
+    "zh": "已验证"
+  },
+  "session.checks.claimLater": {
+    "es": "Desde entonces",
+    "fr": "Depuis",
+    "ja": "その後",
+    "ko": "그 이후",
+    "zh": "此后"
+  },
+  "session.checks.claimFinished": {
+    "es": "Terminó la petición e informó de resultados de comprobaciones.",
+    "fr": "Demande terminée, avec des résultats de vérifications déclarés.",
+    "ja": "依頼を完了し、チェックの結果を報告しました。",
+    "ko": "요청을 끝내고 검사 결과를 보고했습니다.",
+    "zh": "已完成请求并报告了检查结果。"
+  },
+  "session.checks.claimUnknown": {
+    "es": "Terminó la petición. No envió un informe estructurado, así que no se sabe qué afirma de cada comprobación.",
+    "fr": "Demande terminée. Sans rapport structuré, ce qu’il affirme de chaque vérification reste inconnu.",
+    "ja": "依頼を完了しました。構造化された報告がないため、各チェックについての主張は不明です。",
+    "ko": "요청을 끝냈습니다. 구조화된 보고가 없어 각 검사에 대한 주장은 알 수 없습니다.",
+    "zh": "已完成请求。没有结构化报告，因此无法得知它对各项检查的说法。"
+  },
+  "session.checks.claimSaid": {
+    "es": "El agente informó: {{result}}",
+    "fr": "Déclaré par l’agent : {{result}}",
+    "ja": "エージェントの報告: {{result}}",
+    "ko": "에이전트 보고: {{result}}",
+    "zh": "智能体报告：{{result}}"
+  },
+  "session.checks.claimNotRun": {
+    "es": "No ejecutada",
+    "fr": "Non exécutée",
+    "ja": "未実行",
+    "ko": "실행 안 함",
+    "zh": "未运行"
+  },
+  "session.checks.claimOtherTests": {
+    "es": "Otros comandos de prueba: {{count}}. No verifican ninguna de estas comprobaciones.",
+    "fr": "Autres commandes de test : {{count}}. Elles ne valident aucune de ces vérifications.",
+    "ja": "その他のテストコマンド: {{count}} 件。どのチェックの確認にもなりません。",
+    "ko": "다른 테스트 명령: {{count}}개. 이 검사들을 검증하지 않습니다.",
+    "zh": "其他测试命令：{{count}} 个。它们不能验证其中任何检查。"
+  },
+  "session.checks.claimTraceRecorded": {
+    "es": "Observe registró este turno. Eso por sí solo no verifica nada.",
+    "fr": "Observe a enregistré ce tour. Cela ne vérifie rien à lui seul.",
+    "ja": "Observe はこのターンを記録しました。それだけでは何の確認にもなりません。",
+    "ko": "Observe가 이 턴을 기록했습니다. 그것만으로는 아무것도 검증되지 않습니다.",
+    "zh": "Observe 已记录此轮次，但这本身不能验证任何内容。"
+  },
+  "session.checks.claimTraceIncomplete": {
+    "es": "Observe no ha registrado todo este turno.",
+    "fr": "Observe n’a pas enregistré tout ce tour.",
+    "ja": "Observe はこのターンのすべてを記録していません。",
+    "ko": "Observe가 이 턴을 모두 기록하지 못했습니다.",
+    "zh": "Observe 尚未完整记录此轮次。"
+  },
+  "session.checks.claimTraceOff": {
+    "es": "Observe está desactivado, así que Quirky solo sabe lo que registró el chat.",
+    "fr": "Observe est désactivé : Quirky ne connaît que ce que le chat a enregistré.",
+    "ja": "Observe がオフのため、Quirky に分かるのはチャットの記録だけです。",
+    "ko": "Observe가 꺼져 있어 Quirky는 채팅 기록만 알 수 있습니다.",
+    "zh": "Observe 已关闭，因此 Quirky 只知道聊天记录的内容。"
+  },
+  "session.checks.claimTraceUnavailable": {
+    "es": "No se puede leer el registro de Observe de este turno.",
+    "fr": "L’enregistrement de ce tour par Observe est illisible.",
+    "ja": "このターンの Observe の記録を読み取れません。",
+    "ko": "이 턴의 Observe 기록을 읽을 수 없습니다.",
+    "zh": "无法读取 Observe 对此轮次的记录。"
+  },
+  "session.checks.claimVerifiedCount": {
+    "es": "{{passed}} de {{total}} tienen una verificación independiente vigente.",
+    "fr": "{{passed}} sur {{total}} ont une vérification indépendante à jour.",
+    "ja": "{{total}} 件中 {{passed}} 件に最新の独立した確認があります。",
+    "ko": "{{total}}개 중 {{passed}}개에 최신 독립 검증이 있습니다.",
+    "zh": "共 {{total}} 项，其中 {{passed}} 项有当前有效的独立验证。"
+  },
+  "session.checks.claimEvidence": {
+    "es": "Evidencia: {{ids}}",
+    "fr": "Preuves : {{ids}}",
+    "ja": "証拠: {{ids}}",
+    "ko": "증거: {{ids}}",
+    "zh": "证据：{{ids}}"
+  },
+  "session.checks.noChecks": {
+    "es": "Sin veredicto: Quirky no ha evaluado estos cambios. Evalúa un turno cuando la carpeta indica comprobaciones en checks: de quirky.yaml.",
+    "fr": "Aucun verdict : Quirky n’a pas évalué ces modifications. Il évalue un tour quand le dossier liste des vérifications sous checks: dans quirky.yaml.",
+    "ja": "判定なし: Quirky はこれらの変更を判定していません。フォルダーの quirky.yaml の checks: にチェックが記載されていれば、ターンごとに判定します。",
+    "ko": "판정 없음: Quirky가 이 변경 사항을 판정하지 않았습니다. 폴더의 quirky.yaml에 있는 checks:에 검사가 있으면 턴을 판정합니다.",
+    "zh": "无结论：Quirky 尚未评判这些更改。文件夹在 quirky.yaml 的 checks: 下列出检查时，Quirky 才会评判每轮更改。"
   },
   "session.chat.avatarNote.report": {
     "es": "Enviado al avatar: {{report}}",
@@ -1930,5 +2448,1321 @@
     "ja": "何も送信されていません。印の付いた回答を確認してください。",
     "ko": "아무것도 전송되지 않았습니다. 표시된 답변을 확인하세요.",
     "zh": "尚未发送任何内容。请检查标出的回答。"
+  },
+  "session.chat.cost.changeUnknown": {
+    "es": "Desconocido: no había cambiado nada de lo que Quirky registró",
+    "fr": "Inconnu : rien de ce que Quirky a enregistré n’avait changé",
+    "ja": "不明: Quirky が記録した内容に変更はありませんでした",
+    "ko": "알 수 없음: Quirky가 기록한 내용은 바뀌지 않았습니다",
+    "zh": "未知：Quirky 记录的内容没有变化"
+  },
+  "session.chat.cost.changeNotRecorded": {
+    "es": "Desconocido: Quirky no registró qué cambió",
+    "fr": "Inconnu : Quirky n’a pas enregistré ce qui a changé",
+    "ja": "不明: 何が変わったかを Quirky は記録していません",
+    "ko": "알 수 없음: 무엇이 바뀌었는지 Quirky가 기록하지 않았습니다",
+    "zh": "未知：Quirky 没有记录发生了什么变化"
+  },
+  "session.chat.cost.changeModel": {
+    "es": "Cambió el modelo",
+    "fr": "Le modèle a changé",
+    "ja": "モデルが変わりました",
+    "ko": "모델이 바뀌었습니다",
+    "zh": "模型已更改"
+  },
+  "session.chat.cost.changeToolOrder": {
+    "es": "Las mismas herramientas estaban en otro orden",
+    "fr": "Les mêmes outils étaient dans un autre ordre",
+    "ja": "同じツールの順序が変わりました",
+    "ko": "같은 도구의 순서가 바뀌었습니다",
+    "zh": "相同的工具顺序不同"
+  },
+  "session.chat.cost.changeTools": {
+    "es": "Cambiaron las herramientas",
+    "fr": "Les outils ont changé",
+    "ja": "ツールが変わりました",
+    "ko": "도구가 바뀌었습니다",
+    "zh": "工具已更改"
+  },
+  "session.chat.cost.changeSystemTime": {
+    "es": "Solo cambió una fecha u hora en las instrucciones",
+    "fr": "Seule une date ou une heure a changé dans les instructions",
+    "ja": "指示の中の日付か時刻だけが変わりました",
+    "ko": "지침의 날짜나 시간만 바뀌었습니다",
+    "zh": "指令中只有日期或时间发生了变化"
+  },
+  "session.chat.cost.changeSystem": {
+    "es": "Cambiaron las instrucciones",
+    "fr": "Les instructions ont changé",
+    "ja": "指示が変わりました",
+    "ko": "지침이 바뀌었습니다",
+    "zh": "指令已更改"
+  },
+  "session.chat.cost.changePins": {
+    "es": "Cambió el contexto fijado",
+    "fr": "Le contexte épinglé a changé",
+    "ja": "固定したコンテキストが変わりました",
+    "ko": "고정된 컨텍스트가 바뀌었습니다",
+    "zh": "固定的上下文已更改"
+  },
+  "session.chat.cost.changeCompaction": {
+    "es": "Se compactó el chat",
+    "fr": "Le chat a été compacté",
+    "ja": "チャットが圧縮されました",
+    "ko": "채팅이 압축되었습니다",
+    "zh": "聊天已压缩"
+  },
+  "session.chat.cost.changeConversation": {
+    "es": "Cambiaron mensajes anteriores",
+    "fr": "Des messages précédents ont changé",
+    "ja": "以前のメッセージが変わりました",
+    "ko": "이전 메시지가 바뀌었습니다",
+    "zh": "较早的消息已更改"
+  },
+  "session.chat.cost.lossInTurn": {
+    "es": "Turno {{turn}}: {{tokens}} tokens. {{change}}",
+    "fr": "Tour {{turn}} : {{tokens}} jetons. {{change}}",
+    "ja": "ターン {{turn}}: {{tokens}} トークン。{{change}}",
+    "ko": "{{turn}}번째 턴: {{tokens}}토큰. {{change}}",
+    "zh": "第 {{turn}} 轮：{{tokens}} 个 token。{{change}}"
+  },
+  "session.chat.cost.loss": {
+    "es": "{{tokens}} tokens. {{change}}",
+    "fr": "{{tokens}} jetons. {{change}}",
+    "ja": "{{tokens}} トークン。{{change}}",
+    "ko": "{{tokens}}토큰. {{change}}",
+    "zh": "{{tokens}} 个 token。{{change}}"
+  },
+  "session.chat.cost.unknown": {
+    "es": "desconocido",
+    "fr": "inconnu",
+    "ja": "不明",
+    "ko": "알 수 없음",
+    "zh": "未知"
+  },
+  "session.chat.cost.input": {
+    "es": "Entrada: {{tokens}} tokens",
+    "fr": "Entrée : {{tokens}} jetons",
+    "ja": "入力: {{tokens}} トークン",
+    "ko": "입력: {{tokens}}토큰",
+    "zh": "输入：{{tokens}} 个 token"
+  },
+  "session.chat.cost.cacheReadShare": {
+    "es": "Leído de la caché del proveedor: {{tokens}} tokens, {{share}} % de la entrada",
+    "fr": "Lu dans le cache du fournisseur : {{tokens}} jetons, {{share}} % de l’entrée",
+    "ja": "プロバイダーのキャッシュから読み取り: {{tokens}} トークン、入力の {{share}}%",
+    "ko": "공급자 캐시에서 읽음: {{tokens}}토큰, 입력의 {{share}}%",
+    "zh": "从提供商缓存读取：{{tokens}} 个 token，占输入的 {{share}}%"
+  },
+  "session.chat.cost.cacheRead": {
+    "es": "Leído de la caché del proveedor: {{tokens}} tokens",
+    "fr": "Lu dans le cache du fournisseur : {{tokens}} jetons",
+    "ja": "プロバイダーのキャッシュから読み取り: {{tokens}} トークン",
+    "ko": "공급자 캐시에서 읽음: {{tokens}}토큰",
+    "zh": "从提供商缓存读取：{{tokens}} 个 token"
+  },
+  "session.chat.cost.output": {
+    "es": "Salida: {{tokens}} tokens",
+    "fr": "Sortie : {{tokens}} jetons",
+    "ja": "出力: {{tokens}} トークン",
+    "ko": "출력: {{tokens}}토큰",
+    "zh": "输出：{{tokens}} 个 token"
+  },
+  "session.chat.cost.charged": {
+    "es": "Cobrado por el proveedor: {{amount}}",
+    "fr": "Facturé par le fournisseur : {{amount}}",
+    "ja": "プロバイダーによる請求額: {{amount}}",
+    "ko": "공급자 청구액: {{amount}}",
+    "zh": "提供商收取的费用：{{amount}}"
+  },
+  "session.chat.cost.estimated": {
+    "es": "Estimación según {{table}}: {{amount}}",
+    "fr": "Estimation d’après {{table}} : {{amount}}",
+    "ja": "{{table}} による推定: {{amount}}",
+    "ko": "{{table}} 기준 추정: {{amount}}",
+    "zh": "按 {{table}} 估算：{{amount}}"
+  },
+  "session.chat.cost.unpriced": {
+    "es": "Solicitudes sin precio: {{requests}} (tokens: {{tokens}})",
+    "fr": "Requêtes sans prix : {{requests}} (jetons : {{tokens}})",
+    "ja": "価格不明のリクエスト: {{requests}} (トークン: {{tokens}})",
+    "ko": "가격을 모르는 요청: {{requests}} (토큰: {{tokens}})",
+    "zh": "没有价格的请求：{{requests}}（token：{{tokens}}）"
+  },
+  "session.chat.cost.loading": {
+    "es": "Cargando los costes…",
+    "fr": "Chargement des coûts…",
+    "ja": "コストを読み込み中…",
+    "ko": "비용을 불러오는 중…",
+    "zh": "正在加载费用…"
+  },
+  "session.chat.cost.olderHost": {
+    "es": "Actualiza Quirky en el equipo de este chat para ver los costes.",
+    "fr": "Mettez Quirky à jour sur l’ordinateur de ce chat pour voir les coûts.",
+    "ja": "コストを表示するには、このチャットのコンピューターの Quirky を更新してください。",
+    "ko": "비용을 보려면 이 채팅이 실행되는 컴퓨터의 Quirky를 업데이트하세요.",
+    "zh": "请更新此聊天所在电脑上的 Quirky，才能查看费用。"
+  },
+  "session.chat.cost.failed": {
+    "es": "Quirky no pudo cargar los costes. Cierra esto y ábrelo de nuevo para reintentarlo.",
+    "fr": "Quirky n’a pas pu charger les coûts. Fermez puis rouvrez cette vue pour réessayer.",
+    "ja": "Quirky はコストを読み込めませんでした。閉じて開き直すと再試行します。",
+    "ko": "Quirky가 비용을 불러오지 못했습니다. 닫았다가 다시 열면 재시도합니다.",
+    "zh": "Quirky 无法加载费用。请关闭后重新打开以重试。"
+  },
+  "session.chat.cost.notObserved": {
+    "es": "Observe no recopila este chat, así que no se conocen sus costes.",
+    "fr": "Observe ne collecte pas ce chat ; ses coûts ne sont donc pas connus.",
+    "ja": "Observe はこのチャットを収集していないため、コストはわかりません。",
+    "ko": "Observe가 이 채팅을 수집하지 않아 비용을 알 수 없습니다.",
+    "zh": "Observe 未收集此聊天，因此费用未知。"
+  },
+  "session.chat.cost.none": {
+    "es": "Observe todavía no ha recopilado ninguna solicitud al modelo de este chat.",
+    "fr": "Observe n’a encore collecté aucune requête au modèle de ce chat.",
+    "ja": "Observe はこのチャットのモデルリクエストをまだ収集していません。",
+    "ko": "Observe가 아직 이 채팅의 모델 요청을 수집하지 않았습니다.",
+    "zh": "Observe 尚未收集此聊天的模型请求。"
+  },
+  "session.chat.cost.requests": {
+    "es": "Solicitudes al modelo: {{number}}",
+    "fr": "Requêtes au modèle : {{number}}",
+    "ja": "モデルリクエスト: {{number}}",
+    "ko": "모델 요청: {{number}}",
+    "zh": "模型请求：{{number}}"
+  },
+  "session.chat.cost.tooLow": {
+    "es": "Parte del uso no se informó o no se recopiló, así que estas sumas pueden quedarse cortas.",
+    "fr": "Une partie de la consommation n’a pas été indiquée ou collectée ; ces totaux peuvent donc être trop bas.",
+    "ja": "報告または収集されなかった使用量があるため、これらの合計は実際より少ない場合があります。",
+    "ko": "보고되거나 수집되지 않은 사용량이 있어 이 합계는 실제보다 적을 수 있습니다.",
+    "zh": "部分用量未报告或未收集，因此这些合计可能偏低。"
+  },
+  "session.chat.cost.losses": {
+    "es": "Entrada que no se volvió a leer de la caché:",
+    "fr": "Entrée qui n’a pas été relue dans le cache :",
+    "ja": "キャッシュから再び読み取られなかった入力:",
+    "ko": "캐시에서 다시 읽지 못한 입력:",
+    "zh": "未能再次从缓存读取的输入："
+  },
+  "session.chat.cost.note": {
+    "es": "Un cambio que aparece junto a una pérdida ocurrió al mismo tiempo, lo que no demuestra que fuera la causa. Las estimaciones no son lo que se te cobra.",
+    "fr": "Un changement affiché avec une perte s’est produit au même moment, ce qui ne prouve pas que c’en était la cause. Les estimations ne correspondent pas à ce qui vous est facturé.",
+    "ja": "損失と一緒に表示される変更は同じ時に起きたことであり、原因だとは限りません。推定額は請求額ではありません。",
+    "ko": "손실과 함께 표시된 변경은 같은 때에 일어난 일이며, 원인이라는 증거는 아닙니다. 추정치는 실제 청구액이 아닙니다.",
+    "zh": "与损失一同列出的变化只是同时发生，不能证明就是原因。估算值并非实际账单金额。"
+  },
+  "session.chat.cost.title": {
+    "es": "Coste y reutilización del prompt",
+    "fr": "Coût et réutilisation du prompt",
+    "ja": "コストとプロンプトの再利用",
+    "ko": "비용과 프롬프트 재사용",
+    "zh": "费用与提示词复用"
+  },
+  "host.plugins.reopen": {
+    "es": "Abrir de nuevo",
+    "fr": "Rouvrir",
+    "ja": "もう一度開く",
+    "ko": "다시 열기",
+    "zh": "重新打开"
+  },
+  "projectResources.kind.link": {
+    "es": "Enlace",
+    "fr": "Lien",
+    "ja": "リンク",
+    "ko": "링크",
+    "zh": "链接"
+  },
+  "projectResources.kind.issue": {
+    "es": "Incidencia",
+    "fr": "Ticket",
+    "ja": "イシュー",
+    "ko": "이슈",
+    "zh": "议题"
+  },
+  "projectResources.kind.pr": {
+    "es": "Pull request",
+    "fr": "Pull request",
+    "ja": "プルリクエスト",
+    "ko": "풀 리퀘스트",
+    "zh": "拉取请求"
+  },
+  "projectResources.kind.mr": {
+    "es": "Merge request",
+    "fr": "Merge request",
+    "ja": "マージリクエスト",
+    "ko": "머지 리퀘스트",
+    "zh": "合并请求"
+  },
+  "projectResources.kind.snippet": {
+    "es": "Fragmento de texto",
+    "fr": "Extrait de texte",
+    "ja": "テキストスニペット",
+    "ko": "텍스트 스니펫",
+    "zh": "文本片段"
+  },
+  "projectResources.kind.folder": {
+    "es": "Carpeta",
+    "fr": "Dossier",
+    "ja": "フォルダ",
+    "ko": "폴더",
+    "zh": "文件夹"
+  },
+  "projectResources.kind.file": {
+    "es": "Archivo",
+    "fr": "Fichier",
+    "ja": "ファイル",
+    "ko": "파일",
+    "zh": "文件"
+  },
+  "projectResources.kind.chat": {
+    "es": "Parte de un chat",
+    "fr": "Partie d’une discussion",
+    "ja": "チャットの一部",
+    "ko": "채팅의 일부",
+    "zh": "聊天的一部分"
+  },
+  "projectResources.kind.artifact": {
+    "es": "Artefacto",
+    "fr": "Artefact",
+    "ja": "アーティファクト",
+    "ko": "아티팩트",
+    "zh": "工件"
+  },
+  "projectResources.kind.live": {
+    "es": "Recurso en vivo",
+    "fr": "Ressource en direct",
+    "ja": "ライブリソース",
+    "ko": "라이브 리소스",
+    "zh": "实时资源"
+  },
+  "projectResources.kind.record": {
+    "es": "Registro de otro plugin",
+    "fr": "Élément d’un autre plugin",
+    "ja": "別のプラグインの項目",
+    "ko": "다른 플러그인의 항목",
+    "zh": "来自其他插件的记录"
+  },
+  "projectResources.kind.other": {
+    "es": "Recurso",
+    "fr": "Ressource",
+    "ja": "リソース",
+    "ko": "리소스",
+    "zh": "资源"
+  },
+  "projectResources.shelf.documentation": {
+    "es": "Documentación",
+    "fr": "Documentation",
+    "ja": "ドキュメント",
+    "ko": "문서",
+    "zh": "文档"
+  },
+  "projectResources.shelf.dashboards": {
+    "es": "Paneles",
+    "fr": "Tableaux de bord",
+    "ja": "ダッシュボード",
+    "ko": "대시보드",
+    "zh": "仪表板"
+  },
+  "projectResources.shelf.snippets": {
+    "es": "Fragmentos",
+    "fr": "Extraits",
+    "ja": "スニペット",
+    "ko": "스니펫",
+    "zh": "代码段"
+  },
+  "projectResources.shelf.pins": {
+    "es": "Fijado",
+    "fr": "Épinglé",
+    "ja": "ピン留め済み",
+    "ko": "고정됨",
+    "zh": "已固定"
+  },
+  "projectResources.health.changed": {
+    "es": "Esto cambió después de guardarse.",
+    "fr": "Ceci a changé après son enregistrement.",
+    "ja": "保存後に変更されました。",
+    "ko": "저장한 뒤에 변경되었습니다.",
+    "zh": "保存之后已更改。"
+  },
+  "projectResources.health.missing": {
+    "es": "Esto ya no está ahí.",
+    "fr": "Ceci n'est plus là.",
+    "ja": "もう存在しません。",
+    "ko": "더 이상 없습니다.",
+    "zh": "它已不在那里。"
+  },
+  "projectResources.health.inaccessible": {
+    "es": "No se puede acceder a esto desde aquí.",
+    "fr": "Ceci n'est pas accessible d'ici.",
+    "ja": "ここからはアクセスできません。",
+    "ko": "여기에서는 접근할 수 없습니다.",
+    "zh": "无法从这里访问。"
+  },
+  "projectResources.health.superseded": {
+    "es": "Esto se reemplazó por algo más reciente.",
+    "fr": "Ceci a été remplacé par quelque chose de plus récent.",
+    "ja": "新しいものに置き換えられました。",
+    "ko": "새 항목으로 대체되었습니다.",
+    "zh": "它已被较新的内容取代。"
+  },
+  "projectResources.health.ambiguous": {
+    "es": "Más de una copia de trabajo tiene esto.",
+    "fr": "Plusieurs copies de travail contiennent ceci.",
+    "ja": "複数のチェックアウトにあります。",
+    "ko": "둘 이상의 체크아웃에 있습니다.",
+    "zh": "多个检出中都有此内容。"
+  },
+  "projectResources.health.offline": {
+    "es": "Su disco no está conectado o no respondió.",
+    "fr": "Son disque n'est pas connecté ou n'a pas répondu.",
+    "ja": "ディスクが接続されていないか、応答しませんでした。",
+    "ko": "디스크가 연결되어 있지 않거나 응답하지 않았습니다.",
+    "zh": "其磁盘未连接或没有响应。"
+  },
+  "projectResources.health.unchecked": {
+    "es": "Sin comprobar",
+    "fr": "Jamais vérifié",
+    "ja": "未確認",
+    "ko": "확인한 적 없음",
+    "zh": "从未检查"
+  },
+  "projectResources.health.checked": {
+    "es": "Comprobado: {{time}}",
+    "fr": "Vérifié : {{time}}",
+    "ja": "確認日時: {{time}}",
+    "ko": "확인: {{time}}",
+    "zh": "检查时间：{{time}}"
+  },
+  "projectResources.backToAll": {
+    "es": "Todos los recursos del proyecto",
+    "fr": "Toutes les ressources du projet",
+    "ja": "プロジェクトのすべてのリソース",
+    "ko": "모든 프로젝트 리소스",
+    "zh": "所有项目资源"
+  },
+  "projectResources.loading": {
+    "es": "Cargando…",
+    "fr": "Chargement…",
+    "ja": "読み込み中…",
+    "ko": "불러오는 중…",
+    "zh": "正在加载…"
+  },
+  "projectResources.gone": {
+    "es": "Este recurso se quitó o ya no se comparte con este teléfono.",
+    "fr": "Cette ressource a été supprimée ou n’est plus partagée avec ce téléphone.",
+    "ja": "このリソースは削除されたか、このスマートフォンと共有されなくなりました。",
+    "ko": "이 리소스는 제거되었거나 더 이상 이 휴대폰과 공유되지 않습니다.",
+    "zh": "此资源已被移除，或不再与此手机共享。"
+  },
+  "projectResources.failed": {
+    "es": "No se pudo leer esto del host.",
+    "fr": "Impossible de lire ceci sur l’hôte.",
+    "ja": "ホストから読み込めませんでした。",
+    "ko": "호스트에서 읽지 못했습니다.",
+    "zh": "无法从主机读取此内容。"
+  },
+  "projectResources.retry": {
+    "es": "Reintentar",
+    "fr": "Réessayer",
+    "ja": "再試行",
+    "ko": "다시 시도",
+    "zh": "重试"
+  },
+  "projectResources.open": {
+    "es": "Abrir en el navegador",
+    "fr": "Ouvrir dans le navigateur",
+    "ja": "ブラウザで開く",
+    "ko": "브라우저에서 열기",
+    "zh": "在浏览器中打开"
+  },
+  "projectResources.openOnDesktop": {
+    "es": "Abre esto en Quirky, en el equipo que tiene el proyecto.",
+    "fr": "Ouvrez ceci dans Quirky sur l’ordinateur qui contient le projet.",
+    "ja": "プロジェクトがあるコンピュータの Quirky で開いてください。",
+    "ko": "프로젝트가 있는 컴퓨터의 Quirky에서 여세요.",
+    "zh": "请在拥有此项目的电脑上用 Quirky 打开。"
+  },
+  "projectResources.usedIn": {
+    "es": "Se usa en",
+    "fr": "Utilisé dans",
+    "ja": "使用先",
+    "ko": "사용 위치",
+    "zh": "用于"
+  },
+  "projectResources.more": {
+    "es": "Cargar más",
+    "fr": "Afficher plus",
+    "ja": "さらに読み込む",
+    "ko": "더 불러오기",
+    "zh": "加载更多"
+  },
+  "projectResources.note.description": {
+    "es": "Nota compartida",
+    "fr": "Note partagée",
+    "ja": "共有メモ",
+    "ko": "공유 메모",
+    "zh": "共享备注"
+  },
+  "projectResources.note.assumption": {
+    "es": "Da por hecho",
+    "fr": "Suppose",
+    "ja": "前提",
+    "ko": "전제",
+    "zh": "前提"
+  },
+  "projectResources.note.version": {
+    "es": "Describe la versión",
+    "fr": "Décrit la version",
+    "ja": "対象バージョン",
+    "ko": "설명하는 버전",
+    "zh": "所述版本"
+  },
+  "projectResources.title": {
+    "es": "Recursos del proyecto",
+    "fr": "Ressources du projet",
+    "ja": "プロジェクトのリソース",
+    "ko": "프로젝트 리소스",
+    "zh": "项目资源"
+  },
+  "projectResources.search": {
+    "es": "Buscar recursos del proyecto",
+    "fr": "Rechercher dans les ressources du projet",
+    "ja": "プロジェクトのリソースを検索",
+    "ko": "프로젝트 리소스 검색",
+    "zh": "搜索项目资源"
+  },
+  "projectResources.clearSearch": {
+    "es": "Borrar la búsqueda",
+    "fr": "Effacer la recherche",
+    "ja": "検索をクリア",
+    "ko": "검색 지우기",
+    "zh": "清除搜索"
+  },
+  "projectResources.refresh": {
+    "es": "Actualizar",
+    "fr": "Actualiser",
+    "ja": "更新",
+    "ko": "새로 고침",
+    "zh": "刷新"
+  },
+  "projectResources.readOnly": {
+    "es": "Aquí puedes buscar, leer y abrir enlaces. Para guardar, editar, empezar a trabajar o abrir archivos, usa Quirky en el equipo que tiene este proyecto.",
+    "fr": "Ici, vous pouvez rechercher, lire et ouvrir des liens. Pour enregistrer, modifier, lancer un travail ou ouvrir des fichiers, utilisez Quirky sur l’ordinateur qui contient ce projet.",
+    "ja": "ここでは検索、閲覧、リンクを開くことができます。保存、編集、作業の開始、ファイルを開く操作は、このプロジェクトがあるコンピュータの Quirky で行ってください。",
+    "ko": "여기서는 검색하고, 읽고, 링크를 열 수 있습니다. 저장, 편집, 작업 시작, 파일 열기는 이 프로젝트가 있는 컴퓨터의 Quirky에서 하세요.",
+    "zh": "你可以在此搜索、阅读和打开链接。要保存、编辑、开始工作或打开文件，请在拥有此项目的电脑上使用 Quirky。"
+  },
+  "projectResources.offline": {
+    "es": "No se sabe qué contiene este proyecto hasta que este teléfono se conecte al host del proyecto.",
+    "fr": "Le contenu de ce projet reste inconnu tant que ce téléphone n’est pas connecté à l’hôte du projet.",
+    "ja": "このスマートフォンがプロジェクトのホストに接続するまで、内容は分かりません。",
+    "ko": "이 휴대폰이 프로젝트의 호스트에 연결될 때까지 이 프로젝트의 내용을 알 수 없습니다.",
+    "zh": "在此手机连接到项目主机之前，无法得知此项目包含的内容。"
+  },
+  "projectResources.revoked": {
+    "es": "Los recursos de este proyecto ya no se comparten con este teléfono.",
+    "fr": "Les ressources de ce projet ne sont plus partagées avec ce téléphone.",
+    "ja": "このプロジェクトのリソースは、このスマートフォンと共有されなくなりました。",
+    "ko": "이 프로젝트의 리소스는 더 이상 이 휴대폰과 공유되지 않습니다.",
+    "zh": "此项目的资源不再与此手机共享。"
+  },
+  "projectResources.lastOutcome": {
+    "es": "Último resultado",
+    "fr": "Dernier résultat",
+    "ja": "前回の結果",
+    "ko": "마지막 결과",
+    "zh": "上次结果"
+  },
+  "projectResources.nextStep": {
+    "es": "Próximo paso",
+    "fr": "Prochaine étape",
+    "ja": "次のステップ",
+    "ko": "다음 단계",
+    "zh": "下一步"
+  },
+  "projectResources.noMatches": {
+    "es": "Nada coincide aquí.",
+    "fr": "Rien ne correspond ici.",
+    "ja": "一致するものはありません。",
+    "ko": "일치하는 항목이 없습니다.",
+    "zh": "没有匹配的内容。"
+  },
+  "projectResources.empty": {
+    "es": "Aún no hay nada guardado.",
+    "fr": "Rien n’est encore enregistré.",
+    "ja": "まだ何も保存されていません。",
+    "ko": "아직 저장된 항목이 없습니다.",
+    "zh": "尚未保存任何内容。"
+  },
+  "projectResources.shown": {
+    "es": "{{shown}} de {{total}} mostrados",
+    "fr": "{{shown}} sur {{total}} affichés",
+    "ja": "{{total}} 件中 {{shown}} 件を表示",
+    "ko": "{{total}}개 중 {{shown}}개 표시",
+    "zh": "显示 {{shown}} 项，共 {{total}} 项"
+  },
+  "projectResources.usedInMore": {
+    "es": "Se usa en {{names}} y {{count}} más",
+    "fr": "Utilisé dans {{names}} et {{count}} autres",
+    "ja": "使用先: {{names}} ほか {{count}} 件",
+    "ko": "사용 위치: {{names}} 외 {{count}}개",
+    "zh": "用于 {{names}} 及另外 {{count}} 处"
+  },
+  "projectResources.usedInNames": {
+    "es": "Se usa en {{names}}",
+    "fr": "Utilisé dans {{names}}",
+    "ja": "使用先: {{names}}",
+    "ko": "사용 위치: {{names}}",
+    "zh": "用于 {{names}}"
+  },
+  "components.pluginTab.liveRun.delivery.running": {
+    "es": "En curso",
+    "fr": "En cours",
+    "ja": "進行中",
+    "ko": "진행 중",
+    "zh": "进行中"
+  },
+  "components.pluginTab.liveRun.delivery.stopped": {
+    "es": "Se detuvo antes de la entrega",
+    "fr": "Arrêté avant la livraison",
+    "ja": "納品前に停止しました",
+    "ko": "전달 전에 중지됨",
+    "zh": "在交付前已停止"
+  },
+  "components.pluginTab.liveRun.delivery.verified": {
+    "es": "Completado, y se superaron todas las comprobaciones obligatorias",
+    "fr": "Terminé, et toutes les vérifications requises ont réussi",
+    "ja": "完了し、必須チェックはすべて合格しました",
+    "ko": "완료됨, 필수 검사를 모두 통과함",
+    "zh": "已完成，所有必需检查均已通过"
+  },
+  "components.pluginTab.liveRun.delivery.unverified": {
+    "es": "Completado, pero no se superaron todas las comprobaciones obligatorias en el trabajo final",
+    "fr": "Terminé, mais certaines vérifications requises n’ont pas réussi sur le travail final",
+    "ja": "完了しましたが、最終成果物で合格していない必須チェックがあります",
+    "ko": "완료됐지만 최종 작업에서 일부 필수 검사를 통과하지 못함",
+    "zh": "已完成，但最终成果未通过所有必需检查"
+  },
+  "components.pluginTab.liveRun.delivery.unknown": {
+    "es": "Aún no se sabe si esto se entregó",
+    "fr": "Impossible de savoir pour l’instant si c’est livré",
+    "ja": "納品されたかどうかはまだ分かりません",
+    "ko": "아직 전달되었는지 알 수 없음",
+    "zh": "暂时无法判断是否已交付"
+  },
+  "components.pluginTab.liveRun.status.completed": {
+    "es": "Completado",
+    "fr": "Terminé",
+    "ja": "完了",
+    "ko": "완료됨",
+    "zh": "已完成"
+  },
+  "components.pluginTab.liveRun.status.stopped": {
+    "es": "Detenido",
+    "fr": "Arrêté",
+    "ja": "停止",
+    "ko": "중지됨",
+    "zh": "已停止"
+  },
+  "components.pluginTab.liveRun.status.unknown": {
+    "es": "Estado desconocido",
+    "fr": "État inconnu",
+    "ja": "状態不明",
+    "ko": "상태를 알 수 없음",
+    "zh": "状态未知"
+  },
+  "components.pluginTab.liveRun.pending.stageApproval": {
+    "es": "Aprobar el trabajo de esta etapa",
+    "fr": "Approuver le travail de cette étape",
+    "ja": "このステージの作業を承認",
+    "ko": "이 단계의 작업 승인",
+    "zh": "批准此阶段的工作"
+  },
+  "components.pluginTab.liveRun.pending.handoffApproval": {
+    "es": "Aprobar el traspaso",
+    "fr": "Approuver le passage à la suite",
+    "ja": "引き継ぎを承認",
+    "ko": "인계 승인",
+    "zh": "批准交接"
+  },
+  "components.pluginTab.liveRun.pending.roundCap": {
+    "es": "Se usaron todas las rondas de revisión",
+    "fr": "Tous les tours de revue sont utilisés",
+    "ja": "レビュー回数の上限に達しました",
+    "ko": "검토 라운드를 모두 사용함",
+    "zh": "评审轮次已用完"
+  },
+  "components.pluginTab.liveRun.pending.attemptsExhausted": {
+    "es": "Se usaron todos los intentos",
+    "fr": "Toutes les tentatives sont utilisées",
+    "ja": "試行回数の上限に達しました",
+    "ko": "시도 횟수를 모두 사용함",
+    "zh": "尝试次数已用完"
+  },
+  "components.pluginTab.liveRun.pending.checkErrors": {
+    "es": "No se pudo ejecutar una comprobación",
+    "fr": "Une vérification n’a pas pu s’exécuter",
+    "ja": "チェックを実行できませんでした",
+    "ko": "검사를 실행할 수 없음",
+    "zh": "有检查无法运行"
+  },
+  "components.pluginTab.liveRun.pending.relaunchesExhausted": {
+    "es": "El agente se detiene una y otra vez",
+    "fr": "L’agent s’arrête sans cesse",
+    "ja": "Agent が何度も停止します",
+    "ko": "에이전트가 계속 중지됨",
+    "zh": "智能体反复停止"
+  },
+  "components.pluginTab.liveRun.pending.stageSkip": {
+    "es": "Decidir si se omite esta etapa",
+    "fr": "Décider s’il faut sauter cette étape",
+    "ja": "このステージをスキップするか決定",
+    "ko": "이 단계를 건너뛸지 결정",
+    "zh": "决定是否跳过此阶段"
+  },
+  "components.pluginTab.liveRun.pending.castFallback": {
+    "es": "Elegir un agente de reemplazo",
+    "fr": "Choisir un agent de remplacement",
+    "ja": "代わりの Agent を選択",
+    "ko": "대체 에이전트 선택",
+    "zh": "选择替代智能体"
+  },
+  "components.pluginTab.liveRun.pending.other": {
+    "es": "Esperando una decisión",
+    "fr": "En attente d’une décision",
+    "ja": "決定待ち",
+    "ko": "결정을 기다리는 중",
+    "zh": "等待决定"
+  },
+  "components.pluginTab.liveRun.stagesDone": {
+    "es": "{{done}} de {{total}} etapas completadas",
+    "fr": "{{done}} étapes sur {{total}} terminées",
+    "ja": "{{total}} ステージ中 {{done}} 完了",
+    "ko": "{{total}}개 단계 중 {{done}}개 완료",
+    "zh": "已完成 {{done}}/{{total}} 个阶段"
+  },
+  "components.pluginTab.liveRun.gap.stale": {
+    "es": "Puede estar desactualizado",
+    "fr": "Peut ne plus être à jour",
+    "ja": "最新でない可能性があります",
+    "ko": "최신 정보가 아닐 수 있음",
+    "zh": "可能不是最新信息"
+  },
+  "components.pluginTab.liveRun.gap.withheld": {
+    "es": "No se comparte con este dispositivo",
+    "fr": "Non partagé avec cet appareil",
+    "ja": "このデバイスには共有されていません",
+    "ko": "이 기기와 공유되지 않음",
+    "zh": "未与此设备共享"
+  },
+  "components.pluginTab.liveRun.gap.missing": {
+    "es": "No se registró",
+    "fr": "Non enregistré",
+    "ja": "記録されていません",
+    "ko": "기록되지 않음",
+    "zh": "未记录"
+  },
+  "components.pluginTab.liveRun.gap.unavailable": {
+    "es": "No se pudo leer",
+    "fr": "Lecture impossible",
+    "ja": "読み取れませんでした",
+    "ko": "읽을 수 없음",
+    "zh": "无法读取"
+  },
+  "components.pluginTab.liveRun.cost.unavailable": {
+    "es": "No hay un total único disponible",
+    "fr": "Aucun total unique disponible",
+    "ja": "単一の合計はありません",
+    "ko": "단일 합계를 표시할 수 없음",
+    "zh": "没有单一总额"
+  },
+  "components.pluginTab.liveRun.cost.estimated": {
+    "es": "{{amount}}, estimado",
+    "fr": "{{amount}}, estimation",
+    "ja": "{{amount}}（推定）",
+    "ko": "{{amount}}, 추정",
+    "zh": "{{amount}}，估算"
+  },
+  "components.pluginTab.liveRun.cost.partial": {
+    "es": "{{amount}}, faltan algunos costes",
+    "fr": "{{amount}}, certains coûts manquent",
+    "ja": "{{amount}}（一部の費用は不明）",
+    "ko": "{{amount}}, 일부 비용 누락",
+    "zh": "{{amount}}，部分费用缺失"
+  },
+  "components.pluginTab.liveRun.unknown": {
+    "es": "Desconocido",
+    "fr": "Inconnu",
+    "ja": "不明",
+    "ko": "알 수 없음",
+    "zh": "未知"
+  },
+  "components.pluginTab.liveRun.row.delivery": {
+    "es": "Entrega",
+    "fr": "Livraison",
+    "ja": "納品",
+    "ko": "전달",
+    "zh": "交付"
+  },
+  "components.pluginTab.liveRun.row.pending": {
+    "es": "Esperando tu respuesta",
+    "fr": "En attente de votre réponse",
+    "ja": "あなたの対応待ち",
+    "ko": "내 응답을 기다림",
+    "zh": "等待你处理"
+  },
+  "components.pluginTab.liveRun.row.stage": {
+    "es": "Etapa",
+    "fr": "Étape",
+    "ja": "ステージ",
+    "ko": "단계",
+    "zh": "阶段"
+  },
+  "components.pluginTab.liveRun.attempt": {
+    "es": "Intento {{attempt}}",
+    "fr": "Tentative {{attempt}}",
+    "ja": "試行 {{attempt}}",
+    "ko": "시도 {{attempt}}",
+    "zh": "第 {{attempt}} 次尝试"
+  },
+  "components.pluginTab.liveRun.row.progress": {
+    "es": "Progreso",
+    "fr": "Progression",
+    "ja": "進捗",
+    "ko": "진행률",
+    "zh": "进度"
+  },
+  "components.pluginTab.liveRun.row.checks": {
+    "es": "Comprobaciones obligatorias",
+    "fr": "Vérifications requises",
+    "ja": "必須チェック",
+    "ko": "필수 검사",
+    "zh": "必需检查"
+  },
+  "components.pluginTab.liveRun.checksPassed": {
+    "es": "{{verified}} de {{required}} superadas",
+    "fr": "{{verified}} sur {{required}} réussies",
+    "ja": "{{required}} 件中 {{verified}} 件合格",
+    "ko": "{{required}}개 중 {{verified}}개 통과",
+    "zh": "已通过 {{verified}}/{{required}} 项"
+  },
+  "components.pluginTab.liveRun.noChecks": {
+    "es": "No se exige ninguna",
+    "fr": "Aucune requise",
+    "ja": "必須のものはありません",
+    "ko": "필수 항목 없음",
+    "zh": "无需检查"
+  },
+  "components.pluginTab.liveRun.row.verified": {
+    "es": "Último commit verificado",
+    "fr": "Dernier commit vérifié",
+    "ja": "最後に検証されたコミット",
+    "ko": "마지막으로 검증된 커밋",
+    "zh": "最近通过验证的提交"
+  },
+  "components.pluginTab.liveRun.noneVerified": {
+    "es": "Ninguno todavía",
+    "fr": "Aucun pour l’instant",
+    "ja": "まだありません",
+    "ko": "아직 없음",
+    "zh": "暂无"
+  },
+  "components.pluginTab.liveRun.row.cost": {
+    "es": "Coste",
+    "fr": "Coût",
+    "ja": "費用",
+    "ko": "비용",
+    "zh": "费用"
+  },
+  "components.pluginTab.liveRun.state.loading": {
+    "es": "Esperando al equipo…",
+    "fr": "En attente de l’ordinateur…",
+    "ja": "コンピューターを待っています…",
+    "ko": "컴퓨터를 기다리는 중…",
+    "zh": "正在等待电脑…"
+  },
+  "components.pluginTab.liveRun.state.reconnecting": {
+    "es": "Reconectando. Puede estar desactualizado.",
+    "fr": "Reconnexion. Ces informations peuvent ne plus être à jour.",
+    "ja": "再接続中です。最新でない可能性があります。",
+    "ko": "다시 연결 중입니다. 최신 정보가 아닐 수 있습니다.",
+    "zh": "正在重新连接。信息可能不是最新的。"
+  },
+  "components.pluginTab.liveRun.state.stale": {
+    "es": "Esto puede estar desactualizado.",
+    "fr": "Ces informations peuvent ne plus être à jour.",
+    "ja": "最新でない可能性があります。",
+    "ko": "최신 정보가 아닐 수 있습니다.",
+    "zh": "信息可能不是最新的。"
+  },
+  "components.pluginTab.liveRun.state.unsupportedHost": {
+    "es": "Actualiza Quirky en el equipo para seguir sus ejecuciones aquí.",
+    "fr": "Mettez à jour Quirky sur l’ordinateur pour suivre ses exécutions ici.",
+    "ja": "ここで実行を確認するには、コンピューターの Quirky を更新してください。",
+    "ko": "여기에서 실행을 확인하려면 컴퓨터의 Quirky를 업데이트하세요.",
+    "zh": "请更新电脑上的 Quirky，以便在此关注其运行。"
+  },
+  "components.pluginTab.liveRun.state.unsupportedClient": {
+    "es": "Actualiza Quirky en este dispositivo para seguir ejecuciones aquí.",
+    "fr": "Mettez à jour Quirky sur cet appareil pour suivre des exécutions ici.",
+    "ja": "ここで実行を確認するには、このデバイスの Quirky を更新してください。",
+    "ko": "여기에서 실행을 확인하려면 이 기기의 Quirky를 업데이트하세요.",
+    "zh": "请更新此设备上的 Quirky，以便在此关注运行。"
+  },
+  "components.pluginTab.liveRun.state.unsupportedVersion": {
+    "es": "La versión de Pipelines del equipo no puede compartir esto con tu dispositivo.",
+    "fr": "La version de Pipelines sur l’ordinateur ne peut pas partager ceci avec votre appareil.",
+    "ja": "コンピューターの Pipelines のバージョンでは、このデバイスと共有できません。",
+    "ko": "컴퓨터의 Pipelines 버전으로는 이 기기와 공유할 수 없습니다.",
+    "zh": "电脑上的 Pipelines 版本无法与你的设备共享此内容。"
+  },
+  "components.pluginTab.liveRun.state.missing": {
+    "es": "Esto ya no está en el equipo.",
+    "fr": "Ceci n’est plus sur l’ordinateur.",
+    "ja": "これはもうコンピューターにありません。",
+    "ko": "더 이상 컴퓨터에 없습니다.",
+    "zh": "电脑上已没有此内容。"
+  },
+  "components.pluginTab.liveRun.state.notShared": {
+    "es": "El equipo no comparte las ejecuciones de este proyecto con tu dispositivo. Activa allí Pipelines y Run History, y permite que este dispositivo use Run History.",
+    "fr": "L’ordinateur ne partage pas les exécutions de ce projet avec votre appareil. Activez-y Pipelines et Run History, puis autorisez cet appareil à utiliser Run History.",
+    "ja": "コンピューターはこのプロジェクトの実行をこのデバイスと共有していません。コンピューターで Pipelines と Run History をオンにし、このデバイスに Run History の使用を許可してください。",
+    "ko": "컴퓨터가 이 프로젝트의 실행을 이 기기와 공유하지 않습니다. 컴퓨터에서 Pipelines와 Run History를 켜고 이 기기에 Run History 사용을 허용하세요.",
+    "zh": "电脑未与你的设备共享此项目的运行。请在电脑上启用 Pipelines 和 Run History，并允许此设备使用 Run History。"
+  },
+  "components.pluginTab.liveRun.state.unavailable": {
+    "es": "No se puede leer esto del equipo en este momento.",
+    "fr": "Lecture impossible depuis l’ordinateur pour l’instant.",
+    "ja": "現在コンピューターから読み取れません。",
+    "ko": "지금은 컴퓨터에서 읽을 수 없습니다.",
+    "zh": "目前无法从电脑读取此内容。"
+  },
+  "components.pluginTab.liveRun.readAt": {
+    "es": "Leído a las {{time}}",
+    "fr": "Lu à {{time}}",
+    "ja": "{{time}} に読み取り",
+    "ko": "{{time}}에 읽음",
+    "zh": "读取于 {{time}}"
+  },
+  "components.pluginTab.liveRun.revision": {
+    "es": "Actualización {{revision}}, leída a las {{time}}",
+    "fr": "Mise à jour {{revision}}, lue à {{time}}",
+    "ja": "更新 {{revision}}、{{time}} に読み取り",
+    "ko": "업데이트 {{revision}}, {{time}}에 읽음",
+    "zh": "更新 {{revision}}，读取于 {{time}}"
+  },
+  "components.pluginTab.liveRun.title": {
+    "es": "Ejecuciones de pipelines",
+    "fr": "Exécutions de pipelines",
+    "ja": "パイプラインの実行",
+    "ko": "파이프라인 실행",
+    "zh": "流水线运行"
+  },
+  "components.pluginTab.liveRun.empty": {
+    "es": "Este proyecto aún no tiene ejecuciones.",
+    "fr": "Aucune exécution dans ce projet pour l’instant.",
+    "ja": "このプロジェクトにはまだ実行がありません。",
+    "ko": "이 프로젝트에는 아직 실행이 없습니다.",
+    "zh": "此项目还没有运行。"
+  },
+  "components.pluginTab.liveRun.openNeedsYou": {
+    "es": "Abrir Te necesitan",
+    "fr": "Ouvrir Vous attendent",
+    "ja": "「あなたを待っています」を開く",
+    "ko": "나를 기다림 열기",
+    "zh": "打开“需要你”"
+  },
+  "components.pluginTab.resourceView.value.missing": {
+    "es": "No disponible",
+    "fr": "Non disponible",
+    "ja": "利用できません",
+    "ko": "사용할 수 없음",
+    "zh": "不可用"
+  },
+  "components.pluginTab.resourceView.value.sample": {
+    "es": "Ejemplo",
+    "fr": "Exemple",
+    "ja": "サンプル",
+    "ko": "샘플",
+    "zh": "示例"
+  },
+  "components.pluginTab.resourceView.value.yes": {
+    "es": "Sí",
+    "fr": "Oui",
+    "ja": "はい",
+    "ko": "예",
+    "zh": "是"
+  },
+  "components.pluginTab.resourceView.value.no": {
+    "es": "No",
+    "fr": "Non",
+    "ja": "いいえ",
+    "ko": "아니요",
+    "zh": "否"
+  },
+  "components.pluginTab.resourceView.value.hiddenRows": {
+    "es": "Filas no mostradas: {{count}}",
+    "fr": "Lignes non affichées : {{count}}",
+    "ja": "表示されていない行: {{count}}",
+    "ko": "표시되지 않은 행: {{count}}",
+    "zh": "未显示的行：{{count}}"
+  },
+  "components.pluginTab.resourceView.trouble.unsupportedHost": {
+    "es": "Actualiza Quirky en el equipo para usar vistas guardadas.",
+    "fr": "Mettez à jour Quirky sur l’ordinateur pour utiliser les vues enregistrées.",
+    "ja": "保存済みビューを使うには、コンピューターの Quirky を更新してください。",
+    "ko": "저장된 보기를 사용하려면 컴퓨터의 Quirky를 업데이트하세요.",
+    "zh": "请更新电脑上的 Quirky，以便使用已保存的视图。"
+  },
+  "components.pluginTab.resourceView.trouble.unsupportedClient": {
+    "es": "Actualiza Quirky en este dispositivo para mostrar esta vista.",
+    "fr": "Mettez à jour Quirky sur cet appareil pour afficher cette vue.",
+    "ja": "このビューを表示するには、このデバイスの Quirky を更新してください。",
+    "ko": "이 보기를 표시하려면 이 기기의 Quirky를 업데이트하세요.",
+    "zh": "请更新此设备上的 Quirky，以便显示此视图。"
+  },
+  "components.pluginTab.resourceView.trouble.unreachable": {
+    "es": "No se puede comprobar esto con el equipo en este momento, así que no se muestra nada.",
+    "fr": "Vérification impossible auprès de l’ordinateur pour l’instant, donc rien n’est affiché.",
+    "ja": "現在コンピューターに確認できないため、何も表示していません。",
+    "ko": "지금은 컴퓨터에서 확인할 수 없어 아무것도 표시하지 않습니다.",
+    "zh": "目前无法向电脑核实，因此不显示任何内容。"
+  },
+  "components.pluginTab.resourceView.unavailable.missing": {
+    "es": "Esta vista ya no está disponible. Se eliminó, se rechazó o nunca se guardó.",
+    "fr": "Cette vue n’est plus disponible. Elle a été supprimée, refusée ou jamais enregistrée.",
+    "ja": "このビューはもう利用できません。削除または却下されたか、保存されていません。",
+    "ko": "이 보기는 더 이상 사용할 수 없습니다. 제거되었거나 거절되었거나 저장된 적이 없습니다.",
+    "zh": "此视图已不可用。它已被移除、被拒绝或从未保存。"
+  },
+  "components.pluginTab.resourceView.unavailable.storage": {
+    "es": "El equipo no puede leer ni guardar sus vistas en este momento.",
+    "fr": "L’ordinateur ne peut ni lire ni enregistrer ses vues pour l’instant.",
+    "ja": "コンピューターは現在、保存済みビューを読み書きできません。",
+    "ko": "지금은 컴퓨터가 저장된 보기를 읽거나 쓸 수 없습니다.",
+    "zh": "电脑目前无法读取或写入其已保存的视图。"
+  },
+  "components.pluginTab.resourceView.source.notPermitted": {
+    "es": "No está permitido, así que no se muestra nada de este recurso.",
+    "fr": "Non autorisé, donc rien n’en est affiché.",
+    "ja": "許可されていないため、この内容は表示されません。",
+    "ko": "허용되지 않아 이 내용은 표시되지 않습니다.",
+    "zh": "未获许可，因此不显示其中任何内容。"
+  },
+  "components.pluginTab.resourceView.source.notEnabled": {
+    "es": "Un plugin que necesita está desactivado, así que no se muestra nada de este recurso.",
+    "fr": "Un plugin nécessaire est désactivé, donc rien n’en est affiché.",
+    "ja": "必要なプラグインがオフのため、この内容は表示されません。",
+    "ko": "필요한 플러그인이 꺼져 있어 이 내용은 표시되지 않습니다.",
+    "zh": "所需的插件已关闭，因此不显示其中任何内容。"
+  },
+  "components.pluginTab.resourceView.source.missing": {
+    "es": "Ya no existe.",
+    "fr": "Cela n’existe plus.",
+    "ja": "もう存在しません。",
+    "ko": "더 이상 존재하지 않습니다.",
+    "zh": "它已不存在。"
+  },
+  "components.pluginTab.resourceView.source.changed": {
+    "es": "El plugin que lo proporciona cambió y esta vista ya no es compatible.",
+    "fr": "Le plugin qui le fournit a changé et cette vue ne lui correspond plus.",
+    "ja": "提供元のプラグインが変更され、このビューと合わなくなりました。",
+    "ko": "제공하는 플러그인이 변경되어 이 보기와 더 이상 맞지 않습니다.",
+    "zh": "提供它的插件已更改，此视图不再适用。"
+  },
+  "components.pluginTab.resourceView.source.failed": {
+    "es": "No se puede leer en este momento, así que no se muestra nada de este recurso.",
+    "fr": "Lecture impossible pour l’instant, donc rien n’en est affiché.",
+    "ja": "現在読み取れないため、この内容は表示されません。",
+    "ko": "지금은 읽을 수 없어 이 내용은 표시되지 않습니다.",
+    "zh": "目前无法读取，因此不显示其中任何内容。"
+  },
+  "components.pluginTab.resourceView.source.withheld": {
+    "es": "Ya no permitido: {{fields}}",
+    "fr": "Plus autorisé : {{fields}}",
+    "ja": "許可されなくなった項目: {{fields}}",
+    "ko": "더 이상 허용되지 않음: {{fields}}",
+    "zh": "不再获许可：{{fields}}"
+  },
+  "components.pluginTab.resourceView.source.stale": {
+    "es": "Esto puede estar desactualizado.",
+    "fr": "Ces informations peuvent ne plus être à jour.",
+    "ja": "最新でない可能性があります。",
+    "ko": "최신 정보가 아닐 수 있습니다.",
+    "zh": "信息可能不是最新的。"
+  },
+  "components.pluginTab.resourceView.source.fields": {
+    "es": "Lee {{fields}}",
+    "fr": "Lit {{fields}}",
+    "ja": "読み取る項目: {{fields}}",
+    "ko": "읽는 항목: {{fields}}",
+    "zh": "读取 {{fields}}"
+  },
+  "components.pluginTab.resourceView.status.saved": {
+    "es": "Vista guardada, versión {{revision}}, propuesta a través de {{plugin}}",
+    "fr": "Vue enregistrée, version {{revision}}, proposée via {{plugin}}",
+    "ja": "保存済みビュー、バージョン {{revision}}、{{plugin}} 経由の提案",
+    "ko": "저장된 보기, 버전 {{revision}}, {{plugin}}을(를) 통해 제안됨",
+    "zh": "已保存的视图，版本 {{revision}}，通过 {{plugin}} 提议"
+  },
+  "components.pluginTab.resourceView.status.waiting": {
+    "es": "Vista previa propuesta a través de {{plugin}}. Aún no se ha guardado nada.",
+    "fr": "Aperçu proposé via {{plugin}}. Rien n’est encore enregistré.",
+    "ja": "{{plugin}} 経由で提案されたプレビューです。まだ何も保存されていません。",
+    "ko": "{{plugin}}을(를) 통해 제안된 미리 보기입니다. 아직 아무것도 저장되지 않았습니다.",
+    "zh": "通过 {{plugin}} 提议的预览。尚未保存任何内容。"
+  },
+  "components.pluginTab.resourceView.status.waitingChange": {
+    "es": "Vista previa propuesta a través de {{plugin}}. Reemplazaría la versión {{revision}}.",
+    "fr": "Aperçu proposé via {{plugin}}. Il remplacerait la version {{revision}}.",
+    "ja": "{{plugin}} 経由で提案されたプレビューです。保存するとバージョン {{revision}} を置き換えます。",
+    "ko": "{{plugin}}을(를) 통해 제안된 미리 보기입니다. 저장하면 버전 {{revision}}을(를) 대체합니다.",
+    "zh": "通过 {{plugin}} 提议的预览。它将替换版本 {{revision}}。"
+  },
+  "components.pluginTab.resourceView.entry.waiting": {
+    "es": "Espera tu revisión",
+    "fr": "En attente de votre validation",
+    "ja": "確認待ち",
+    "ko": "검토 대기 중",
+    "zh": "等待你审核"
+  },
+  "components.pluginTab.resourceView.entry.version": {
+    "es": "Versión {{revision}}",
+    "fr": "Version {{revision}}",
+    "ja": "バージョン {{revision}}",
+    "ko": "버전 {{revision}}",
+    "zh": "版本 {{revision}}"
+  },
+  "components.pluginTab.resourceView.done.saved": {
+    "es": "Guardada para este proyecto.",
+    "fr": "Enregistrée pour ce projet.",
+    "ja": "このプロジェクトに保存しました。",
+    "ko": "이 프로젝트에 저장했습니다.",
+    "zh": "已为此项目保存。"
+  },
+  "components.pluginTab.resourceView.done.declined": {
+    "es": "Rechazada. No se guardó nada.",
+    "fr": "Refusée. Rien n’a été enregistré.",
+    "ja": "却下しました。何も保存されていません。",
+    "ko": "거절했습니다. 아무것도 저장되지 않았습니다.",
+    "zh": "已拒绝。未保存任何内容。"
+  },
+  "components.pluginTab.resourceView.done.removed": {
+    "es": "Eliminada. Sus ejecuciones, su chat y sus plugins no han cambiado.",
+    "fr": "Supprimée. Ses exécutions, son chat et ses plugins restent inchangés.",
+    "ja": "削除しました。実行、チャット、プラグインはそのままです。",
+    "ko": "제거했습니다. 실행, 채팅, 플러그인은 그대로입니다.",
+    "zh": "已移除。其运行、聊天和插件均未改变。"
+  },
+  "components.pluginTab.resourceView.done.restored": {
+    "es": "La versión anterior vuelve a estar activa.",
+    "fr": "La version antérieure est rétablie.",
+    "ja": "以前のバージョンに戻しました。",
+    "ko": "이전 버전으로 되돌렸습니다.",
+    "zh": "已恢复较早的版本。"
+  },
+  "components.pluginTab.resourceView.failed.unreachable": {
+    "es": "El equipo no respondió. Comprueba la vista antes de volver a intentarlo.",
+    "fr": "L’ordinateur n’a pas répondu. Vérifiez la vue avant de réessayer.",
+    "ja": "コンピューターが応答しませんでした。再試行する前にビューを確認してください。",
+    "ko": "컴퓨터가 응답하지 않았습니다. 다시 시도하기 전에 보기를 확인하세요.",
+    "zh": "电脑未响应。请先查看此视图，再重试。"
+  },
+  "components.pluginTab.resourceView.failed.gone": {
+    "es": "Ya no está ahí.",
+    "fr": "Elle n’existe plus.",
+    "ja": "もうありません。",
+    "ko": "더 이상 없습니다.",
+    "zh": "它已不存在。"
+  },
+  "components.pluginTab.resourceView.failed.changed": {
+    "es": "Cambió desde que la abriste. Vuelve a mirarla y luego decide.",
+    "fr": "Elle a changé depuis que vous l’avez ouverte. Relisez-la, puis décidez.",
+    "ja": "開いた後に変更されました。もう一度確認してから決めてください。",
+    "ko": "연 이후에 변경되었습니다. 다시 확인한 후 결정하세요.",
+    "zh": "打开后它已更改。请重新查看，然后再决定。"
+  },
+  "components.pluginTab.resourceView.failed.notPermitted": {
+    "es": "Algo que usa no está permitido, así que no se puede guardar.",
+    "fr": "Un élément qu’elle utilise n’est pas autorisé, elle ne peut donc pas être enregistrée.",
+    "ja": "使用する項目に許可されていないものがあるため、保存できません。",
+    "ko": "사용하는 항목 중 허용되지 않은 것이 있어 저장할 수 없습니다.",
+    "zh": "它使用的某些内容未获许可，因此无法保存。"
+  },
+  "components.pluginTab.resourceView.failed.tooMany": {
+    "es": "Este proyecto ya tiene el máximo de vistas. Elimina una primero.",
+    "fr": "Ce projet contient déjà le maximum de vues. Supprimez-en une d’abord.",
+    "ja": "このプロジェクトのビューは上限に達しています。先に 1 つ削除してください。",
+    "ko": "이 프로젝트의 보기가 최대 개수에 도달했습니다. 먼저 하나를 제거하세요.",
+    "zh": "此项目的视图数量已达上限。请先移除一个。"
+  },
+  "components.pluginTab.resourceView.title": {
+    "es": "Vistas guardadas",
+    "fr": "Vues enregistrées",
+    "ja": "保存済みビュー",
+    "ko": "저장된 보기",
+    "zh": "已保存的视图"
+  },
+  "components.pluginTab.resourceView.loadingList": {
+    "es": "Cargando vistas…",
+    "fr": "Chargement des vues…",
+    "ja": "ビューを読み込んでいます…",
+    "ko": "보기를 불러오는 중…",
+    "zh": "正在加载视图…"
+  },
+  "components.pluginTab.resourceView.empty": {
+    "es": "Aún no hay vistas. Un agente con un plugin que las ofrezca puede proponer una en su chat.",
+    "fr": "Aucune vue pour l’instant. Un agent doté d’un plugin qui en propose peut en suggérer une dans son chat.",
+    "ja": "ビューはまだありません。対応するプラグインを持つ Agent が、チャットで提案できます。",
+    "ko": "아직 보기가 없습니다. 이를 제공하는 플러그인이 있는 에이전트가 채팅에서 제안할 수 있습니다.",
+    "zh": "还没有视图。拥有相应插件的智能体可以在其聊天中提议一个。"
+  },
+  "components.pluginTab.resourceView.restoreVersion": {
+    "es": "Recuperar la versión {{revision}}",
+    "fr": "Rétablir la version {{revision}}",
+    "ja": "バージョン {{revision}} に戻す",
+    "ko": "버전 {{revision}}(으)로 되돌리기",
+    "zh": "恢复版本 {{revision}}"
+  },
+  "components.pluginTab.resourceView.removeExplain": {
+    "es": "¿Eliminar esta vista y sus versiones anteriores? Sus ejecuciones, su chat y sus plugins se quedan como están.",
+    "fr": "Supprimer cette vue et ses versions antérieures ? Ses exécutions, son chat et ses plugins restent tels quels.",
+    "ja": "このビューと以前のバージョンを削除しますか？実行、チャット、プラグインはそのまま残ります。",
+    "ko": "이 보기와 이전 버전을 제거할까요? 실행, 채팅, 플러그인은 그대로 유지됩니다.",
+    "zh": "要移除此视图及其较早的版本吗？其运行、聊天和插件将保持不变。"
+  },
+  "components.pluginTab.resourceView.remove": {
+    "es": "Eliminar vista",
+    "fr": "Supprimer la vue",
+    "ja": "ビューを削除",
+    "ko": "보기 제거",
+    "zh": "移除视图"
+  },
+  "components.pluginTab.resourceView.keep": {
+    "es": "Conservarla",
+    "fr": "La conserver",
+    "ja": "残す",
+    "ko": "유지",
+    "zh": "保留"
+  },
+  "components.pluginTab.resourceView.loading": {
+    "es": "Abriendo la vista…",
+    "fr": "Ouverture de la vue…",
+    "ja": "ビューを開いています…",
+    "ko": "보기를 여는 중…",
+    "zh": "正在打开视图…"
+  },
+  "components.pluginTab.resourceView.sample": {
+    "es": "Ejemplo, no son datos reales",
+    "fr": "Exemple, pas de données réelles",
+    "ja": "サンプルです。実際のデータではありません",
+    "ko": "샘플이며 실제 데이터가 아닙니다",
+    "zh": "示例，并非真实数据"
+  },
+  "components.pluginTab.resourceView.sources": {
+    "es": "Qué lee",
+    "fr": "Ce qu’elle lit",
+    "ja": "読み取る内容",
+    "ko": "읽는 내용",
+    "zh": "读取的内容"
+  },
+  "components.pluginTab.resourceView.review.explain": {
+    "es": "Al guardar se conservan para el proyecto este diseño y los nombres de lo que lee. No se guarda ningún dato ni se concede acceso nuevo.",
+    "fr": "L’enregistrement conserve pour le projet cette mise en page et les noms de ce qu’elle lit. Il ne conserve aucune donnée et ne donne aucun nouvel accès.",
+    "ja": "保存すると、このレイアウトと読み取る対象の名前がプロジェクトに残ります。データは保存されず、新しいアクセス権も与えられません。",
+    "ko": "저장하면 이 레이아웃과 읽는 대상의 이름이 프로젝트에 보관됩니다. 데이터는 보관되지 않으며 새로운 접근 권한도 부여되지 않습니다.",
+    "zh": "保存后，项目会保留此布局以及所读取内容的名称。不会保留任何数据，也不会授予新的访问权限。"
+  },
+  "components.pluginTab.resourceView.review.cannotSave": {
+    "es": "No se puede guardar mientras algo de lo que lee no esté permitido.",
+    "fr": "Elle ne peut pas être enregistrée tant qu’un élément qu’elle lit n’est pas autorisé.",
+    "ja": "読み取る内容に許可されていないものがある間は保存できません。",
+    "ko": "읽는 내용 중 허용되지 않은 것이 있는 동안에는 저장할 수 없습니다.",
+    "zh": "只要它读取的某些内容未获许可，就无法保存。"
+  },
+  "components.pluginTab.resourceView.review.save": {
+    "es": "Guardar vista",
+    "fr": "Enregistrer la vue",
+    "ja": "ビューを保存",
+    "ko": "보기 저장",
+    "zh": "保存视图"
+  },
+  "components.pluginTab.resourceView.review.decline": {
+    "es": "Rechazar",
+    "fr": "Refuser",
+    "ja": "却下",
+    "ko": "거절",
+    "zh": "拒绝"
+  },
+  "session.turnBehavior.unavailable": {
+    "es": "No se pueden mostrar los cambios de comportamiento de este turno.",
+    "fr": "Les changements de comportement de ce tour ne peuvent pas être affichés.",
+    "ja": "このターンの動作の変更は表示できません。",
+    "ko": "이 턴의 동작 변경을 표시할 수 없습니다.",
+    "zh": "无法显示本轮的行为变更。"
+  },
+  "session.turnBehavior.checkAgain": {
+    "es": "No se pudo comparar el comportamiento. Comprobar de nuevo",
+    "fr": "Impossible de comparer le comportement. Vérifier à nouveau",
+    "ja": "動作を比較できませんでした。もう一度確認",
+    "ko": "동작을 비교하지 못했습니다. 다시 확인",
+    "zh": "无法比较行为。再次检查"
+  },
+  "session.turnBehavior.comparing": {
+    "es": "Comparando el comportamiento",
+    "fr": "Comparaison du comportement",
+    "ja": "動作を比較中",
+    "ko": "동작 비교 중",
+    "zh": "正在比较行为"
+  },
+  "session.turnBehavior.check": {
+    "es": "Comprobar el comportamiento",
+    "fr": "Vérifier le comportement",
+    "ja": "動作を確認",
+    "ko": "동작 확인",
+    "zh": "检查行为"
+  },
+  "session.turnBehavior.countOne": {
+    "es": "{{count}} cambio de comportamiento",
+    "fr": "{{count}} changement de comportement",
+    "ja": "動作の変更 {{count}} 件",
+    "ko": "동작 변경 {{count}}개",
+    "zh": "{{count}} 项行为变更"
+  },
+  "session.turnBehavior.countMany": {
+    "es": "{{count}} cambios de comportamiento",
+    "fr": "{{count}} changements de comportement",
+    "ja": "動作の変更 {{count}} 件",
+    "ko": "동작 변경 {{count}}개",
+    "zh": "{{count}} 项行为变更"
+  },
+  "session.behavior.explore": {
+    "es": "Mostrar en el Explorador del sistema",
+    "fr": "Afficher dans l’Explorateur du système",
+    "ja": "システムエクスプローラーで表示",
+    "ko": "시스템 탐색기에서 보기",
+    "zh": "在系统浏览器中显示"
+  },
+  "session.reviewBehavior.unavailable": {
+    "es": "No se pueden mostrar los cambios de comportamiento de estas versiones.",
+    "fr": "Les changements de comportement de ces versions ne peuvent pas être affichés.",
+    "ja": "これらのバージョンの動作の変更は表示できません。",
+    "ko": "이 버전들의 동작 변경을 표시할 수 없습니다.",
+    "zh": "无法显示这些版本的行为变更。"
+  },
+  "session.reviewBehavior.moved": {
+    "es": "La rama ha cambiado desde entonces. Esto trata de las versiones de este diff.",
+    "fr": "La branche a changé depuis. Ceci concerne les versions de ce diff.",
+    "ja": "その後ブランチが変わりました。ここに表示しているのは、この差分のバージョンについての内容です。",
+    "ko": "그 후 브랜치가 바뀌었습니다. 이 내용은 이 diff에 있는 버전에 관한 것입니다.",
+    "zh": "分支此后已发生变化。此处内容针对的是此差异中的版本。"
+  },
+  "session.reviewBehavior.committedOnly": {
+    "es": "Los cambios sin confirmar no están incluidos.",
+    "fr": "Les changements non commités ne sont pas inclus.",
+    "ja": "コミットしていない変更は含まれません。",
+    "ko": "커밋하지 않은 변경은 포함되지 않습니다.",
+    "zh": "不包含未提交的更改。"
   }
 }

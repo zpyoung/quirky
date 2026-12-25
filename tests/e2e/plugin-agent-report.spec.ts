@@ -11,6 +11,7 @@ import {
   allowView,
   capture,
   closeSettings,
+  composerStop,
   expectReply,
   linkPlugin,
   openNewChat,
@@ -19,6 +20,7 @@ import {
   readChatTab,
   send,
   startQuirky,
+  turnModuleOn,
   visibleChat,
   type Quirky
 } from './helpers/plugin-agent-chat-steps'
@@ -36,16 +38,6 @@ async function expectOneReport(chat: Locator): Promise<void> {
   await expect(report.getByRole('cell', { name: 'date-fns-tz' })).toBeVisible()
   await expect(report).not.toContainText(SUMMARY)
   await expect(chat.getByText(SUMMARY, { exact: true })).toHaveCount(1)
-}
-
-async function turnReportsOn(page: Page): Promise<void> {
-  const row = page.locator('[data-approval="extension:pi-bolt"]')
-  await row.getByRole('button', { name: 'Review Modules inside Pi-Bolt' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Turn on modules inside Pi-Bolt?' })
-  await dialog.getByRole('checkbox', { name: /^Reports/ }).click()
-  await dialog.getByRole('button', { name: 'Allow modules' }).click()
-  await expect(dialog).toBeHidden()
-  await expect(row).toContainText('Allowed')
 }
 
 /** What a person can read of each coding report without opening or choosing anything. */
@@ -119,7 +111,7 @@ test('a report shows once in the built-in view and in Pi-Bolt’s own', async ({
     let { page } = quirky
     await linkPlugin(page, standIn.pluginDir)
     await allowAgent(page, standIn)
-    await turnReportsOn(page)
+    await turnModuleOn(page, /^Reports/)
     await closeSettings(page)
 
     let chat = await openNewChat(page)
@@ -162,7 +154,7 @@ test('coding reports read whole at any width and leave review notes alone', asyn
     const { page, worktreeId } = quirky
     await linkPlugin(page, standIn.pluginDir)
     await allowAgent(page, standIn)
-    await turnReportsOn(page)
+    await turnModuleOn(page, /^Reports/)
     await closeSettings(page)
     const notes = () =>
       page.evaluate((id) => window.__store?.getState().getDiffComments(id), worktreeId)
@@ -211,7 +203,7 @@ test('a progress card changes in place and ends with its request', async ({}, te
     let { page } = quirky
     await linkPlugin(page, standIn.pluginDir)
     await allowAgent(page, standIn)
-    await turnReportsOn(page)
+    await turnModuleOn(page, /^Reports/)
     await closeSettings(page)
 
     let chat = await openNewChat(page)
@@ -278,6 +270,12 @@ const CHOICES = [
   }
 ] as const
 
+/** Pi-Bolt's own view has no working flag, but both views offer Stop for as long as the agent works. */
+async function expectAnswered(chat: Locator, text: string): Promise<void> {
+  await expect(chat.getByText(text).first()).toBeVisible({ timeout: 30_000 })
+  await expect(composerStop(chat)).toBeHidden({ timeout: 30_000 })
+}
+
 async function chooseOnce(
   page: Page,
   chat: Locator,
@@ -285,7 +283,7 @@ async function chooseOnce(
   capturedAs: (state: string) => Promise<void>
 ): Promise<void> {
   await send(page, chat, `let me choose from the coding ${choice.name}`)
-  await expectReply(chat, `Waiting for your choice from the ${choice.name}.`)
+  await expectAnswered(chat, `Waiting for your choice from the ${choice.name}.`)
   const card = chat.locator('[data-view-card]', { hasText: choice.title })
   const options = card.getByRole(choice.role)
   await expect(options).toHaveCount(choice.rows)
@@ -301,7 +299,7 @@ async function chooseOnce(
   await capturedAs('open')
   await submit.dblclick()
 
-  await expectReply(chat, choice.told)
+  await expectAnswered(chat, choice.told)
   const sent = answerRows(chat).filter({ hasText: `My answer to "${choice.title}"` })
   await expect(sent).toHaveCount(1)
   if ('note' in choice) {
@@ -324,7 +322,7 @@ test('a choice from a coding report is one follow-up, in the built-in view and i
     const { page } = quirky
     await linkPlugin(page, standIn.pluginDir)
     await allowAgent(page, standIn)
-    await turnReportsOn(page)
+    await turnModuleOn(page, /^Reports/)
     await closeSettings(page)
     const chooseFromEach = async (view: string) => {
       const chat = await openNewChat(page)

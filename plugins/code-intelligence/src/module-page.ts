@@ -1,4 +1,5 @@
 import { moduleFactsSchema, type ModuleFacts } from './extraction/module-facts'
+import { fittingEnd } from './fitting-rows'
 import { moduleLinksSchema, type LinkTarget, type ModuleLinks } from './resolution/module-links'
 import type { IndexStore, StoredModule } from './store/index-store'
 
@@ -40,7 +41,10 @@ function sectionRows(
     case 'symbols': {
       const linked = new Map(links.symbols.map((one) => [one.symbol, one]))
       return facts.symbols.map(
-        ({ alias: _alias, base: _base, holds: _holds, ...symbol }, index) => {
+        (
+          { alias: _alias, base: _base, holds: _holds, code: _code, numbers: _numbers, ...symbol },
+          index
+        ) => {
           const { alias, base } = linked.get(index) ?? {}
           return {
             ...symbol,
@@ -64,7 +68,7 @@ function sectionRows(
         target: target(links.exports[index]!)
       }))
     case 'calls':
-      return facts.calls.map((row, index) => ({
+      return facts.calls.map(({ onRejected: _onRejected, ...row }, index) => ({
         ...owned(row, index),
         target: target(links.calls[index]!.target),
         callbacks: row.callbacks.map(nameOf),
@@ -98,10 +102,15 @@ function sectionRows(
       })
     case 'declarations':
       return (facts.plugin?.declarations ?? []).map((row, index) => ({ ...row, index }))
-    case 'guards':
     case 'regions':
+      return facts.regions.map(owned)
+    // The terms of a condition name symbols by their number. compare_behavior gives them in full.
+    case 'guards':
+      return facts.guards.map(({ condition: _condition, ...row }, index) => owned(row, index))
     case 'exits':
-      return facts[section].map((row, index) => owned(row, index))
+      return facts.exits.map(
+        ({ condition: _condition, value: _value, code: _code, ...row }, index) => owned(row, index)
+      )
   }
 }
 
@@ -118,13 +127,7 @@ export function modulePage(
     return null
   }
   const rows = sectionRows(section, facts.data, links.data)
-  let end = from
-  for (let size = 0; end < rows.length; end += 1) {
-    size += Buffer.byteLength(JSON.stringify(rows[end]))
-    if (size > PAGE_BYTES && end > from) {
-      break
-    }
-  }
+  const end = fittingEnd(rows, from, PAGE_BYTES)
   return {
     state: facts.data.state,
     items: rows.slice(from, end),

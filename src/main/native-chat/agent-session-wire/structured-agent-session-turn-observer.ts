@@ -19,6 +19,7 @@ import {
 } from '../../../shared/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../../../shared/agent-session-journal-producer'
 import type { TurnChangesFile } from '../../../shared/agent-session-journal-v1-items'
+import type { TurnChangesReview } from '../../../shared/turn-changes-review'
 import type { AgentSessionWorkspaceKind } from '../../../shared/agent-session-record'
 import { readAgentJournalTurn } from '../../../shared/agent-session-turn-record'
 import { agentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
@@ -29,11 +30,12 @@ import {
 } from '../../git/turn-tree-snapshot'
 import type { JournalItemLinkageVisitor } from '../agent-session-journal/journal-store-contracts'
 import { TurnToolResults } from './turn-tool-results'
-import { ChatReviewCards } from '../agent-session-timeline/chat-review-cards'
+import type { ChatReviewCards } from '../agent-session-timeline/chat-review-cards'
 import {
   editToolTurnChanges,
   gitTreeTurnChanges,
-  turnChangesIdentity
+  turnChangesIdentity,
+  unlistedTurnChanges
 } from '../agent-session-timeline/turn-changes-item'
 import { editedPathsOfItem, editToolFiles } from '../agent-session-timeline/turn-edit-tool-paths'
 import {
@@ -50,14 +52,11 @@ import {
   turnChangesReviewOf,
   type TurnBefore
 } from '../turn-review/snapshots/reviewed-turn-card'
-import { hostTurnWorkspace } from '../turn-review/snapshots/host-turn-workspace'
-import type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
+import type { ReviewWithUndo } from '../turn-review/undo/turn-undo-card'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
-import { structuredAgentSessionConversationFence } from './structured-agent-session-provider-child'
 import {
   createTurnObserverNotifier,
   extractEditedOutside,
-  getHostTurnObserverListener,
   resolveTurnWorkspaceRoots,
   type TurnObserverListener,
   type TurnObserverNotifier
@@ -95,6 +94,8 @@ export type StructuredAgentSessionTurnObserverDeps = {
   turnListener?: TurnObserverListener
   reviewCards?: Pick<ChatReviewCards, 'record'>
   review?: Pick<TurnReviewRecorder, 'turnOpened' | 'retain'>
+  /** Adds what Undo can offer to a reviewed turn's card. */
+  withUndo?: ReviewWithUndo
 }
 
 type WatchedTurn = { turnId: string; before: Promise<TurnBefore>; reviewed?: ReviewedTurn }
@@ -114,8 +115,10 @@ export class StructuredAgentSessionTurnObserver {
   private readonly states = new Map<string, SessionState>()
   private readonly pending = new Set<Promise<void>>()
   private readonly notifier: TurnObserverNotifier
+  private readonly withUndo: ReviewWithUndo
 
   constructor(private readonly deps: StructuredAgentSessionTurnObserverDeps) {
+    this.withUndo = deps.withUndo ?? (async (review) => review)
     this.notifier = createTurnObserverNotifier(
       () => this.deps.turnListener,
       () => this.deps.logger
@@ -350,10 +353,7 @@ export class StructuredAgentSessionTurnObserver {
       return
     }
     if (before.kind === 'failed') {
-      this.warnSnapshotFailed(sessionId, watched.turnId, before.reason)
-      if (before.directory !== undefined) {
-        this.notifier.unattributed(sessionId, watched.turnId, before.directory, 'snapshot-failed')
-      }
+      this.snapshotFailed(sessionId, watched.turnId, before.reason, before.directory)
       return
     }
     const scope: AgentJournalTurnScope = { kind: 'turn', turnItemId }
@@ -361,10 +361,19 @@ export class StructuredAgentSessionTurnObserver {
     const editedPaths = items.flatMap(editedPathsOfItem)
     const roots = await resolveTurnWorkspaceRoots(before.directory)
     const editedOutside = await extractEditedOutside(editedPaths, before.directory, roots)
+    const edited = editToolFiles(editedPaths, before.directory)
+    const withUndo = (
+      reviewed: TurnChangesReview,
+      trees: { fromTree: string; toTree: string } | null,
+      files: readonly TurnChangesFile[]
+    ) => {
+      const turn = { sessionId, turnId: watched.turnId, folder: before.directory }
+      return this.withUndo(reviewed, { ...turn, trees, files, edited })
+    }
     if (before.kind === 'plain-folder') {
-      const files = editToolFiles(editedPaths, before.directory)
-      const review = ended && turnChangesReviewOf(ended, 'not-git', items)
-      const body = editToolTurnChanges(watched.turnId, files, review)
+      const review =
+        ended && (await withUndo(turnChangesReviewOf(ended, 'not-git', items), null, edited))
+      const body = editToolTurnChanges(watched.turnId, edited, review)
       if (body) {
         await this.append(sessionId, state, turnChangesIdentity(watched.turnId), body, scope)
       }
@@ -377,12 +386,12 @@ export class StructuredAgentSessionTurnObserver {
             before.directory,
             'shell-writes-in-folder'
           )
-        } else if (files.length > 0 || editedOutside.length > 0) {
+        } else if (edited.length > 0 || editedOutside.length > 0) {
           this.notifier.attributed(
             sessionId,
             watched.turnId,
             before.directory,
-            files,
+            edited,
             editedOutside
           )
         }
@@ -395,22 +404,29 @@ export class StructuredAgentSessionTurnObserver {
         before.directory
       )
     } catch (error) {
-      this.warnSnapshotFailed(
-        sessionId,
-        watched.turnId,
-        error instanceof Error ? error.message : String(error)
-      )
-      this.notifier.unattributed(sessionId, watched.turnId, before.directory, 'snapshot-failed')
+      const reason = error instanceof Error ? error.message : String(error)
+      this.snapshotFailed(sessionId, watched.turnId, reason, before.directory)
       return
     }
     if (!('tree' in after)) {
       if ('failed' in after) {
-        this.warnSnapshotFailed(sessionId, watched.turnId, after.failed)
+        this.snapshotFailed(sessionId, watched.turnId, after.failed, before.directory)
+        return
       }
       this.notifier.unattributed(sessionId, watched.turnId, before.directory, 'snapshot-failed')
       return
     }
+    const turnTrees = { fromTree: before.tree, toTree: after.tree }
+    let review = ended && turnChangesReviewOf(ended, ended.viewOnly, items)
+    const appendUnlisted = async (): Promise<void> => {
+      const body =
+        review && unlistedTurnChanges(watched.turnId, await withUndo(review, turnTrees, []))
+      if (body) {
+        await this.append(sessionId, state, turnChangesIdentity(watched.turnId), body, scope)
+      }
+    }
     if (after.tree === before.tree) {
+      await appendUnlisted()
       if (editedOutside.length > 0) {
         this.notifier.attributed(sessionId, watched.turnId, before.directory, [], editedOutside)
       }
@@ -421,12 +437,8 @@ export class StructuredAgentSessionTurnObserver {
     try {
       files = await changes(before.directory, before.tree, after.tree)
     } catch (error) {
-      this.warnSnapshotFailed(
-        sessionId,
-        watched.turnId,
-        error instanceof Error ? error.message : String(error)
-      )
-      this.notifier.unattributed(sessionId, watched.turnId, before.directory, 'snapshot-failed')
+      const reason = error instanceof Error ? error.message : String(error)
+      this.snapshotFailed(sessionId, watched.turnId, reason, before.directory)
       return
     }
     const evidence = turnWriteEvidence(items)
@@ -448,15 +460,16 @@ export class StructuredAgentSessionTurnObserver {
       }
     }
     const attributed = attributeTurnChanges(files, evidence, roots, headChanges)
-    let review = ended && turnChangesReviewOf(ended, ended.viewOnly, items)
-    if (review && attributed.length > 0 && this.deps.review) {
-      const turnTrees = { fromTree: before.tree, toTree: after.tree }
+    if (attributed.length === 0) {
+      await appendUnlisted()
+    } else if (review && this.deps.review) {
       review = await retainedTurnReview(
         this.deps.review,
         sessionId,
         { turnId: watched.turnId, cwd: before.directory, ...turnTrees },
         review
       )
+      review = await withUndo(review, turnTrees, attributed)
     }
     const body = gitTreeTurnChanges(watched.turnId, before.tree, after.tree, attributed, review)
     if (body) {
@@ -478,13 +491,21 @@ export class StructuredAgentSessionTurnObserver {
     return items
   }
 
-  private warnSnapshotFailed(sessionId: string, turnId: string, reason: string): void {
+  private snapshotFailed(
+    sessionId: string,
+    turnId: string,
+    reason: string,
+    directory: string | undefined
+  ): void {
     this.deps.logger.warn('snapshotting the workspace for a turn failed', {
       scope: 'turn-changes',
       sessionId,
       turnId,
       reason
     })
+    if (directory !== undefined) {
+      this.notifier.unattributed(sessionId, turnId, directory, 'snapshot-failed')
+    }
   }
 
   private async append(
@@ -524,25 +545,4 @@ export class StructuredAgentSessionTurnObserver {
     this.pending.add(settled)
     void settled.finally(() => this.pending.delete(settled))
   }
-}
-
-/** The observer a host runs: the workspace is the directory the session's agent launches in, and
- *  rows are stamped with the conversation's current fence. */
-export function createHostTurnObserver(
-  deps: () => Pick<StructuredAgentSessionHostDeps, 'store' | 'resolveWorkspacePath' | 'logger'>,
-  review?: StructuredAgentSessionTurnObserverDeps['review']
-): StructuredAgentSessionTurnObserver {
-  return new StructuredAgentSessionTurnObserver({
-    ...(review ? { review } : {}),
-    workspace: (sessionId) => hostTurnWorkspace(deps(), sessionId),
-    fence: (sessionId) => structuredAgentSessionConversationFence(deps().store, sessionId),
-    canWrite: () => !deps().store.readOnly,
-    reviewCards: new ChatReviewCards(),
-    get logger() {
-      return deps().logger
-    },
-    get turnListener() {
-      return getHostTurnObserverListener()
-    }
-  })
 }

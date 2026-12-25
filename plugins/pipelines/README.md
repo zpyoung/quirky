@@ -11,11 +11,13 @@ First-party API 2 plugin owning Pipeline definitions, visual and YAML editors, r
 
 ## Live Runs
 
-`run`, `run-status` and `run-stage` let a declared consumer follow a run through `liveResources@1`. They are opt-in next to the v1 `runs.*` routes, and they only read. [The SDK guide](../../docs/readme/plugin-sdk.md#reading-pipeline-runs) lists their keys and records.
+`run`, `run-status`, `run-stage`, `run-cost`, `run-verification`, `recent-runs` and `run-delivery` let a declared consumer follow a run through `liveResources@1`. They are opt-in next to the v1 `runs.*` routes, and they only read. [The SDK guide](../../docs/readme/plugin-sdk.md#reading-pipeline-runs) lists their keys and records.
 
 - SQLite triggers move a run's position in the commit that changes it. There is one position with costs and one without, so `run-status` shows no sign of a cost change.
 - A cost belongs to an agent session, so new usage moves every run that used the session. So does a later run that resumes it.
 - The background job reads new usage every minute, then one page of old usage, to find corrections to samples that were already read. Following a run never reads usage.
+- `run-delivery` reads nothing itself. The host reads `run-status`, `run-cost` and `run-verification` with the reader's own rights and passes on what it may see. A pass counts only for the attempt, round and newest commit that the run holds now, only when progress and checks were read at the same revision, and never when an agent worked in a completed run after its last check. Costs are never added up here.
+- Each type has a short `catalog` text, so agents of a consumer with `resourceCatalog@1` can find it. [Run History](../../examples/plugins/run-history/README.md#agents) shows this with several coding agents.
 
 ## Test commands
 
@@ -40,11 +42,86 @@ Agents and scripts that reach these tools through `quirky plugin call` can previ
 
 An explanation resolves agents, tiers, inputs and commands. It doesn't check whether a skill is installed or an agent is enabled, which is only known on the host when a stage starts.
 
+## What a new session inherits
+
+A stage can say what its next agent session is given, in place of `continueSession`. Without `handoff`, nothing here applies.
+
+```yaml
+stages:
+  - id: build
+    handoff:
+      policy: evidence-only
+      resources: # optional, up to 20
+        - provider: example.resources
+          id: schema
+          revision: r2
+          digest: <sha-256>
+          required: true
+```
+
+A stage with rounds can set it for each side (`rounds.check.handoff`, `rounds.fix.handoff` or `rounds.agent.handoff`). The policy, but not the resources, can also be chosen in the visual editor.
+
+| Policy          | A new session gets                                                                                                   |
+| --------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `continue`      | Nothing new: the agent that is running is kept. If it is lost, or the owner answers a card, the start is a `handoff` |
+| `handoff`       | Verified failures, the stage's check, its `inputs`, the approved resources, and short notes marked as not verified   |
+| `evidence-only` | Verified failures and the stage's check. Of the resources, only required ones                                        |
+| `clean`         | The stage's `inputs` and the approved resources, but no failures                                                     |
+| `adaptive`      | One of these, by how the last attempt went: kept while commits change, less context when it stops helping            |
+
+- **Always passed on:** the goal, the acceptance criteria, the stage's instructions, a test that an earlier stage locked unless the agent declares its own, and what the owner answered. Each answer reaches a side once, and again only if the agent that got it was lost before it handed over or rejected the work.
+- **Answers start a new agent:** a running one is told nothing, so it isn't kept after an answer. What the owner writes without choosing an option sends the stage back. On a card about attempts or relaunches it also allows one more. After a failed check the new agent is the one that changes the work, and a reviewer only if the review is what's missing. On a stage with a check or a review, an approval given after the work changed passes nothing: Pipelines asks again, and what the owner wrote with it goes to the next agent.
+- **Never passed on:** transcripts, findings written for evaluators, or what a resource's provider marks as private.
+- **Verified** means a check this plugin ran on the current commit, or a review from the reviewer it started. A folder has no commit to compare, so its failures are left out as `input_unknown`.
+- **Not isolated:** agents share the workspace, and the host can't report an agent's own memory. Every manifest says so with `workspace_shared` and `memory_not_verified`. Uncommitted changes stay, and the new agent is told to keep them.
+- **Limits stay:** a new session doesn't reset attempts, relaunches, spending or approvals. A lost session uses one of `limits.relaunches`, unless the owner allowed another round, or it was a reviewer whose last verdict rejected the work: then the fixer starts. The limit covers every side of a stage where one side has a handoff.
+- **What counts as lost:** Workstreams found the agent's session gone in two checks a minute apart, so a replacement starts about two to three minutes after the agent ends. Closing its tab counts; stopping the run doesn't. A chat that is still open is not lost, even if its agent crashed or went quiet. See [When a worker is gone](../workstreams/README.md#when-a-worker-is-gone).
+- **When it pauses:** a required resource that is withdrawn, changed or can't be read asks the owner instead of starting. Nothing reads resources yet, so a required one always pauses. A start whose reply was lost is repeated as it was, because its agent may be at work.
+- **When no repeat is answered:** after five asks, about a minute apart, the owner is asked. **Try again** starts another agent in its place with the current settings. Pipelines asks for the earlier start once more first, so that agent is stopped if it is found. If it isn't, only the owner can close it, in Agent sessions, and the card says so.
+- **Late results:** the start is saved before the agent is launched, and from then on a hand-over or review with an older `handoffId` is refused. A reviewer's `handoffId` is described under [Which reviewer reported](#which-reviewer-reported).
+- **Workstreams:** a workstream's coordinator starts its own agents, so this applies to one-off runs.
+
+The policy rules and the manifest come from [`@quirky/plugin-sdk/handoff`](../../docs/readme/plugin-sdk.md#handoffs), which Loops uses too.
+
+## Progress advice
+
+A stage can ask after each failed check whether its approach still pays off. Without `referee`, nothing here applies.
+
+```yaml
+stages:
+  - id: build
+    handoff:
+      policy: adaptive
+    referee:
+      mode: advise # or act, or experiment
+      minConfidence: 0.6 # optional
+      cooldown: 2 # optional: attempts between two new sessions
+```
+
+- **`advise`** records the advice with the run and changes nothing. **Run History** shows it next to the checks.
+- **`act`** may also follow it: keep the session, start a new one, or ask the owner. A new session needs an `adaptive` handoff on a one-off run.
+- **`experiment`** is for comparing runs under the same limits, so it may only keep or replace the session.
+- **Not supported:** waiting, going back, another approach, another agent, parallel attempts and stopping. They are recorded as `unsupported_action`.
+- **Limits stay:** the attempt cap, round limits, relaunches, gates and open decisions come first, and advice never passes a stage or adds an attempt.
+- **What it compares:** which workspaces pass, the check output without times and line numbers, the names of review findings, and the commits. Pipelines doesn't record which files an attempt touched, so it can't tell two approaches apart if they fail the same way.
+
+The rules come from [`@quirky/plugin-sdk/referee`](../../docs/readme/plugin-sdk.md#progress-referee), which Loops uses too. They ask no model.
+
 ## Run history and cost
 
 A run keeps its definition version, stage times, attempts, checks, agents and decisions after it is stopped, switched or archived. Secrets are removed from check output before it is saved.
 
 Cost comes from what each agent session reports. A session resumed in a later stage or run is counted once, and each stage gets what the session added while working on it. **Partial** means at least one session has not reported its cost, and **Cost unavailable** means none has; neither means zero. Agents that a workstream's coordinator starts itself are not recorded on the run, so those runs show no cost.
+
+**Save to Project Resources** in a run saves the run, or a file that a finished stage declared in `outputs`. It keeps a reference, not a copy of the file. Other plugins check that reference with the `captures.resolve` request, which takes `{type, id}` with `run` or `output`. An output's id is `<run id>/<stage id>/<key>`.
+
+The project home in Project Resources lists the last runs and their outputs through the `runs.recent` request. It reads whether a run was verified from the `run-delivery` live resource, because a finished run can still be unverified.
+
+## Evidence for a reviewer
+
+A reviewer can call `stage_behavior` with a run and a baseline to read what the workspace changed, in a few cited lines from the Code Intelligence plugin. The baseline is the full commit that the work started from, or the ID of an earlier index. For a folder it can only be an index. Someone has to build both indexes first with that plugin's `refresh_index`.
+
+It is evidence only. No gate reads it, and a verdict still needs `stage_verdict`. When Code Intelligence is off, isn't granted to the project or can't read the workspace, the answer names the limitation and the review goes on as before.
 
 ## Replay evidence
 
@@ -58,6 +135,16 @@ Every run keeps a launch snapshot and one record for each attempt, agent start, 
 - Check output is the same shortened text the run history shows, up to 1,000 characters.
 - Diffs are read only from this project's own workspaces. A workspace from another project reports `scope_denied`.
 - Only the desktop app can change these settings. A paired phone can't.
+
+### Which reviewer reported
+
+Every reviewer that Pipelines starts for a review gate is told a random `handoffId` of its own, to pass to `stage_verdict`. Its review record then has that session's ID, time and `chargeId`, also when several reviewers are at work, after a restart, and in folder workspaces.
+
+- It says which launch reported, as the agent itself declares. It doesn't prove that another agent did the review, so `independence` stays `unchecked` and no approval or round reads it. A review gate reads it only to refuse: a pass from an agent that gives an author's ID fails as `verdict_from_author`.
+- Without one, a verdict is recorded as before: `sessionId` is the tool's caller, and time and charge are `{ "unknown": "session_unknown" }`. That covers reviewers started by hand or by a workstream's coordinator, and agents of a one-off run that an earlier release started.
+- An ID that isn't one of this stage's reviewers is never given to another one. On a stage with a handoff such a verdict is refused, as any late result is, unless it names the author that is at work. Otherwise it is recorded, and time and charge say why it belongs to nobody: `handoff_id_unknown`, `handoff_id_of_another_stage` or `handoff_id_of_an_author`. A verdict that comes before Pipelines knows its reviewer started is recorded the same way, as `start_not_confirmed`, on a stage with a handoff. Any other one-off stage refuses it until the start is confirmed.
+- A reviewer that reports again after a repair keeps its charge, and its time is unknown (`started_for_earlier_attempt`).
+- Saved instructions show a placeholder instead of the ID. The run keeps only its digest, and tool answers, history and exports never have it.
 
 ### Reading it from another plugin
 
@@ -74,9 +161,10 @@ Version 2 of the run exports is beside version 1, which hasn't changed. Ask for 
 
 Issues sends the reviewed instructions as `prompt`. A version 2 start refused before a run is created keeps only its operation ID, workspace and tracker, not the prompt. When the first agent is refused, the run already exists: it is stopped and keeps the instructions, and its archived Workstream keeps their first 2,000 characters. To withdraw version 2 of `runs.start`, remove its manifest entry and its `provide.v2.runs.start` handler together.
 
-`runs.changes` stays at version 1 and covers both. `operations.get` answers for a run started by either version. Requirement and mechanism references are opaque: Pipelines stores the revision and digest it was given and never looks them up. Acceptance criteria are recorded with the run and not added to any agent's instructions.
+`runs.changes` stays at version 1 and covers both. `operations.get` answers for a run started by either version. Requirement and mechanism references are opaque: Pipelines stores the revision and digest it was given and never looks them up. Acceptance criteria are recorded with the run and added to an agent's instructions only on stages with a handoff.
 
 - An `attempt` record is the manifest of one worker's start: parent attempt, checkpoint, input digests, session policy, reset reason and `allowedArtifacts`. Bodies marked `audit` are never in that list.
+- An attempt on a stage with a handoff also has `handoff`, the handoff manifest: what was passed on or left out and why. It holds digests and IDs, never the text.
 - Sessions and reviews share a `chargeId`, so cost is counted once however many records mention it.
 - A finding reported again has the same `findingId`, and `firstReported` points at the first one.
 - Agents that a workstream's coordinator starts itself have no attempt record, and the snapshot says so.
@@ -87,6 +175,8 @@ A stage's launch is saved before it is sent and settled together with the sessio
 launch is sent again unchanged, under the same operation ID, and shows as unconfirmed until it is answered.
 A one-off agent passes the `launch` ID from its brief to `stage_advance` and `stage_verdict`. A verdict under
 the author's launch is refused.
+A stage with a handoff saves its launches the same way. It also passes its agent a `handoffId`, asks again at
+once when that agent reports before its start is confirmed, and stops asking after five unanswered asks.
 `operations.get` version 2 adds `launch` to a committed run; version 1 is unchanged. See
 [recovery guarantees](../../docs/reference/recovery-guarantees.md).
 

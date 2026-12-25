@@ -185,16 +185,18 @@ export class EditVersions {
     }
   }
 
-  /** The files Pi's edit tools changed in a turn. One it isn't in has nothing Quirky can vouch for. */
-  ofTurn(session: string, turnId: string): FileEdits[] {
+  /** The files Pi's edit tools changed in a turn, or only the one at `path`. One it isn't in has
+   *  nothing Quirky can vouch for. */
+  ofTurn(session: string, turnId: string, path: string | null = null): FileEdits[] {
     const db = this.open()?.db
     const rows =
       db
         ?.prepare(
           `SELECT call_id, workspace, root, path, tool, state, reason, before_digest, after_digest
-           FROM journal_edit_versions WHERE session_id=? AND turn_id=? ORDER BY position`
+           FROM journal_edit_versions
+           WHERE session_id=? AND turn_id=? AND (? IS NULL OR path=?) ORDER BY position`
         )
-        .all(session, turnId) ?? []
+        .all(session, turnId, path, path) ?? []
     const files = Map.groupBy(rows, (row) =>
       JSON.stringify([row.workspace, row.root, String(row.path)])
     )

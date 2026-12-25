@@ -67,7 +67,8 @@ export const WORKLOAD_SIZES = [10, 100, 1000]
 export const SELECTED_RUN = { [PROJECT_A]: 'tenant-a-run-0000', [PROJECT_B]: 'tenant-b-run-0000' }
 
 const STAGE_IDS = ['plan', 'build', 'review', 'ship']
-const BASE_TIME = Date.UTC(2026, 0, 5, 9)
+/** When every dataset starts. The virtual clock starts here too. */
+export const BASE_TIME = Date.UTC(2026, 0, 5, 9)
 const FIRST_BURST_AT = 6000
 const BURST_SPACING = 3000
 const BURSTS = 8

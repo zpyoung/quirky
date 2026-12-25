@@ -1,5 +1,6 @@
 import { invoke } from '@quirky/plugin-sdk/panel'
 import { copyText } from './copy-text.js'
+import { openLinkedWork } from './linked-work.js'
 import { button, element } from './panel-element.js'
 import { refusalMessage } from './refusal-messages.js'
 import { kindOf } from './resource-row.js'
@@ -15,6 +16,7 @@ export function createResourceSearch(panel, main) {
   const find = (selector) => main.querySelector(selector)
   const query = find('#query')
   const where = find('#search-in')
+  const workstream = find('#search-workstream')
   const picks = find('#search-projects')
   const list = find('#results')
   const more = find('#more-results')
@@ -22,7 +24,13 @@ export function createResourceSearch(panel, main) {
   const found = { items: [], total: 0, cursor: null }
   let turn = 0
   let follows = 0
-  let pause
+  let typing
+
+  /** Drops the answer that is still on its way. */
+  function pause() {
+    clearTimeout(typing)
+    turn += 1
+  }
 
   const text = () => query.value.trim()
   const chosen = () => [...picks.querySelectorAll('input:checked')].map(({ value }) => value)
@@ -41,6 +49,11 @@ export function createResourceSearch(panel, main) {
           projectKeys: [state.key],
           association: { kind: 'workspace', id: state.workspace.id }
         }
+      case 'workstream':
+        return {
+          projectKeys: [state.key],
+          association: { kind: 'workstream', id: workstream.value }
+        }
       case 'chosen':
         return { projectKeys: chosen() }
       default:
@@ -56,7 +69,7 @@ export function createResourceSearch(panel, main) {
 
   /** Only the last search can answer, so a slow reply never replaces a newer one. */
   async function run({ append = false } = {}) {
-    clearTimeout(pause)
+    clearTimeout(typing)
     if (!text()) {
       close()
       return
@@ -144,11 +157,7 @@ export function createResourceSearch(panel, main) {
             : element(
                 'p',
                 { class: 'meta', 'data-uses': '' },
-                element('span', {}, t('In')),
-                ...uses.flatMap(({ id, name }) => [
-                  ' ',
-                  button(name, `use-${id}`, () => open(item, id), { class: 'quiet' })
-                ]),
+                ...usesOf(item),
                 ...(useCount > uses.length
                   ? [
                       ' ',
@@ -172,6 +181,32 @@ export function createResourceSearch(panel, main) {
         )
       )
     )
+  }
+
+  /** Collections first, then the work it is linked to. */
+  function usesOf(item) {
+    const collections = item.uses.filter(({ kind }) => kind === 'collection')
+    const work = item.uses.filter(({ kind }) => kind !== 'collection')
+    const named = (label, uses, place) =>
+      uses.length > 0
+        ? [element('span', {}, t(label)), ...uses.flatMap((use) => [' ', place(use)])]
+        : []
+    return [
+      ...named('In', collections, ({ id, name }) =>
+        button(name, `use-${id}`, () => open(item, id), { class: 'quiet' })
+      ),
+      collections.length > 0 && work.length > 0 ? ' ' : null,
+      ...named('Linked to', work, ({ kind, id, name, associationId }) =>
+        kind === 'workstream' && state.canEdit
+          ? button(
+              name,
+              `use-${id}`,
+              () => void openLinkedWork(panel, item.projectKey, associationId),
+              { class: 'quiet' }
+            )
+          : element('strong', {}, name)
+      )
+    ]
   }
 
   /** The first page starts over, because the search only returned a few. */
@@ -208,7 +243,7 @@ export function createResourceSearch(panel, main) {
     panel.want({ key: projectKey, collectionId, only: id })
 
   function close() {
-    clearTimeout(pause)
+    clearTimeout(typing)
     query.value = ''
     clearResults()
   }
@@ -221,10 +256,17 @@ export function createResourceSearch(panel, main) {
       ...(state.key ? [['project', 'This project or folder']] : []),
       ...(state.collectionId ? [['collection', 'This collection']] : []),
       ...(workspace ? [['workspace', 'This workspace']] : []),
+      ...(state.key && state.workstreams.length > 0 ? [['workstream', 'One Workstream']] : []),
       ...(panel.scopes().length > 1 ? [['chosen', 'Projects you choose']] : [])
     ]
     where.replaceChildren(...places.map(([value, name]) => element('option', { value }, t(name))))
     where.value = places.some(([value]) => value === before) ? before : ''
+    const picked = workstream.value
+    workstream.replaceChildren(
+      ...state.workstreams.map(({ id, name }) => element('option', { value: id }, name))
+    )
+    const isListed = state.workstreams.some(({ id }) => id === picked)
+    workstream.value = isListed ? picked : (state.workstreams[0]?.id ?? '')
     const kept = new Set(chosen())
     picks.replaceChildren(
       ...panel.scopes().map(({ key, text: name }) => {
@@ -233,14 +275,18 @@ export function createResourceSearch(panel, main) {
         return element('label', { class: 'scope-choice' }, box, element('span', {}, name))
       })
     )
+    showPicks()
+  }
+
+  function showPicks() {
     picks.hidden = where.value !== 'chosen'
+    workstream.hidden = where.value !== 'workstream'
   }
 
   query.addEventListener('input', () => {
-    clearTimeout(pause)
-    turn += 1
+    pause()
     if (text()) {
-      pause = setTimeout(() => void run(), TYPING_PAUSE_MS)
+      typing = setTimeout(() => void run(), TYPING_PAUSE_MS)
     } else {
       close()
       say('')
@@ -256,15 +302,17 @@ export function createResourceSearch(panel, main) {
     }
   })
   where.addEventListener('change', () => {
-    picks.hidden = where.value !== 'chosen'
+    showPicks()
     if (text()) {
       void run()
     }
   })
+  workstream.addEventListener('change', () => void run())
   more.addEventListener('click', () => void run({ append: true }))
 
   return {
     updatePlaces,
+    pause,
     close,
     clearResults,
     /** Asks again after the shared projects or the records may have changed. */

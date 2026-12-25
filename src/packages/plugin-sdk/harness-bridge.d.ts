@@ -194,7 +194,14 @@ export type HarnessModuleMessages = {
       /** Asked before anything is observed. */
       collection: {
         params: Record<string, never>
-        result: { open: false } | { open: true; fingerprintKey: string }
+        result:
+          | { open: false }
+          | {
+              open: true
+              fingerprintKey: string
+              /** The `context` version Quirky takes on an event. An older one rejects any. */
+              contextVersion?: number | undefined
+            }
       }
       capture: {
         /** `key` is the `trajectoryKeyDigest` of the key the facts were made with. Once Quirky has
@@ -345,6 +352,10 @@ export type PiHookEvents = {
   message_end: { message: object }
   /** One model answer and the tools it called, before the next model call. */
   turn_end: { toolResults: readonly object[] }
+  /** One model request's messages, as modules before this one left them. */
+  context: { messages: readonly object[] }
+  /** The request's body in the provider's own shape, as modules before this one left it. */
+  before_provider_request: { payload: unknown }
   session_tree: object
   session_compact: { compactionEntry: object; reason?: string }
   session_compact_failed: { reason?: string; aborted?: boolean }

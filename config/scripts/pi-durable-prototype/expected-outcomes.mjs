@@ -49,6 +49,7 @@ const CI_STOPPED = {
 
 /** What a reader has to be told after each case; `library` and `guarded` add to the shared part. */
 const EXPECTED = {
+  'killed-while-the-file-is-made': { ...EDITED, sends: [FIRST] },
   'input-before-commit': { ...EDITED, sends: [lost('request-1', 'absent')] },
   'input-before-acknowledgement': { ...EDITED, sends: [lost('request-1', 'found')] },
   'input-killed-again-while-resending': { ...EDITED, sends: [lost('request-1', 'found')] },

@@ -1,0 +1,147 @@
+{
+  "components": {
+    "behaviorReview": {
+      "kind": {
+        "retryLimitChanged": "Cambió el límite de reintentos",
+        "retryConditionChanged": "Reintenta con otra condición",
+        "retryDelayChanged": "Cambió la espera entre reintentos",
+        "retryAdded": "Se añadieron reintentos",
+        "retryRemoved": "Se quitaron los reintentos",
+        "catchRemoved": "Ya no se capturan los errores",
+        "guardInverted": "Condición invertida",
+        "limitChanged": "Cambió el límite",
+        "guardRemoved": "Se quitó una condición",
+        "guardAdded": "Se añadió una condición",
+        "guardChanged": "Cambió una condición",
+        "waitChanged": "Cambió la espera",
+        "writeAdded": "Se añadió una escritura",
+        "writeRemoved": "Se quitó una escritura",
+        "targetChanged": "Llama a otra cosa",
+        "orderChanged": "Cambió el orden",
+        "exitAdded": "Se añadió una salida anticipada",
+        "exitRemoved": "Se quitó una salida anticipada",
+        "exitChanged": "Cambió el resultado",
+        "catchAdded": "Ahora se capturan los errores",
+        "callAdded": "Se añadió una llamada",
+        "callRemoved": "Se quitó una llamada",
+        "functionRemoved": "Se quitó una función",
+        "functionAdded": "Se añadió una función",
+        "matchAmbiguous": "Función dividida o combinada",
+        "stepMoved": "Se movió un paso",
+        "functionMoved": "Se movió una función",
+        "codeChanged": "El código cambió de una forma que el analizador no puede explicar"
+      },
+      "risk": {
+        "sustainedPolling": "Podría seguir repitiéndose mientras se cumpla su condición",
+        "laterFailuresReachCallers": "Los fallos ahora podrían llegar a quien lo llama",
+        "callsCanOverlap": "Las llamadas ahora podrían solaparse",
+        "laterStepsCanStartFirst": "Los pasos siguientes podrían empezar antes de que este termine",
+        "writeNewlyReachable": "Ahora podría ocurrir una escritura donde antes no la había",
+        "callCanBeSkipped": "Ahora podría omitirse una llamada"
+      },
+      "unknown": {
+        "dynamicCall": "A qué llega una llamada se decide durante la ejecución",
+        "ambiguousCall": "Una llamada podría llegar a más de un lugar",
+        "unresolvedCall": "No se pudo seguir una llamada",
+        "callbackMayNotRun": "Es posible que un callback nunca se ejecute",
+        "unmodeledCode": "Parte de este código no se analizó",
+        "limitSourceUnproven": "No está claro de dónde sale el límite",
+        "delaySourceUnproven": "No está claro de dónde sale la espera",
+        "matchedBySimilarity": "Las dos versiones se emparejaron porque se parecen",
+        "callersNotFound": "No se encontró nada que llame a esto",
+        "callersNotFollowed": "No se siguieron todos los que lo llaman"
+      },
+      "handling": {
+        "awaited": "Espera el resultado",
+        "joined": "Espera junto con otras",
+        "returned": "Devuelve la promesa",
+        "detached": "No espera el resultado"
+      },
+      "side": {
+        "limit": "Límite {{value}}",
+        "noLimit": "No se encontró ningún límite",
+        "delay": "Espera de {{ms}} ms",
+        "delayUpTo": "Espera de hasta {{ms}} ms",
+        "delayComputed": "Espera calculada",
+        "delayComputedMs": "Espera calculada, {{ms}} ms",
+        "runsWhen": "Se ejecuta cuando {{conditions}}",
+        "always": "Se ejecuta siempre",
+        "order": "Orden: {{names}}",
+        "absent": "No existe"
+      },
+      "list": {
+        "title": "Cambios de comportamiento",
+        "before": "Antes",
+        "after": "Después",
+        "startedBy": "Se inicia desde",
+        "couldFollow": "Posible consecuencia",
+        "unclear": "Sin aclarar",
+        "tests": "Pruebas",
+        "testsNote": "Estas pruebas llaman a este código. Esta revisión no las ejecutó.",
+        "high": "Probablemente lo más importante",
+        "place": "{{symbol}} en {{path}}",
+        "showChange": "Ver cambio",
+        "showNamed": "Ver cambio: {{change}}, {{place}}",
+        "openTest": "Abrir la prueba {{path}}",
+        "reverted": "Revertido después de hacer este cambio",
+        "showAll": "Mostrar los {{count}}"
+      },
+      "panel": {
+        "countOne": "{{count}} cambio de comportamiento",
+        "countMany": "{{count}} cambios de comportamiento",
+        "none": "No se encontraron cambios de comportamiento. Esto no demuestra que nada haya cambiado.",
+        "check": "Comprobar el comportamiento",
+        "checkAgain": "Comprobar de nuevo",
+        "comparing": "Comparando el comportamiento",
+        "comparingProgress": "Comparando el comportamiento, {{done}} de {{total}} archivos",
+        "omittedOne": "Hay {{count}} cambio más que no aparece.",
+        "omittedMany": "Hay {{count}} cambios más que no aparecen.",
+        "notComparedOne": "No se pudo comparar {{count}} archivo modificado.",
+        "notComparedMany": "No se pudieron comparar {{count}} archivos modificados.",
+        "partial": "No se pudo comparar parte del código.",
+        "within": "Solo se comparó {{folder}} porque el espacio de trabajo es demasiado grande.",
+        "captures": "Son dos capturas guardadas, de {{before}} y {{after}}. Pueden incluir otros cambios.",
+        "showing": "Se muestra {{path}}, línea {{line}}"
+      },
+      "unavailable": {
+        "notGranted": "Code Intelligence no puede leer este proyecto. Dale acceso en Ajustes para ver los cambios de comportamiento.",
+        "analyzerOutdated": "Actualiza Code Intelligence para ver los cambios de comportamiento.",
+        "versionsGone": "No se pueden mostrar los cambios de comportamiento porque no hay capturas para comparar.",
+        "noVersions": "No se pueden mostrar los cambios de comportamiento porque esta carpeta no se capturó antes y después.",
+        "notPinned": "No se pueden mostrar los cambios de comportamiento porque este diff no es entre dos commits conocidos.",
+        "notFetched": "Estos commits aún no están en este repositorio. Haz fetch para ver los cambios de comportamiento.",
+        "noCommonBase": "No se pueden mostrar los cambios de comportamiento porque las dos versiones no comparten historial.",
+        "remote": "No se pueden mostrar los cambios de comportamiento de archivos que están en otro ordenador.",
+        "tooLarge": "Este espacio de trabajo es demasiado grande para comparar el comportamiento.",
+        "failed": "No se pudo comparar el comportamiento."
+      },
+      "source": {
+        "before": "Código anterior: {{path}}",
+        "after": "Código posterior: {{path}}",
+        "loading": "Cargando el código",
+        "gone": "No se puede mostrar este código."
+      },
+      "turn": {
+        "attribution": "Esto es lo que cambió durante el turno. No indica quién hizo cada cambio.",
+        "namedOnly": "Solo se incluyen los archivos nombrados por las herramientas de edición. No indica quién hizo cada cambio.",
+        "someReverted": "Se revirtieron algunos cambios de este turno."
+      },
+      "review": {
+        "toggle": "Comportamiento",
+        "close": "Cerrar los cambios de comportamiento",
+        "previous": "Cambio anterior",
+        "next": "Cambio siguiente",
+        "moved": "La rama ha cambiado desde entonces. Esto trata de las versiones de este diff.",
+        "openLatest": "Abrir los cambios más recientes",
+        "earlier": "Comparación anterior",
+        "outdated": "Desactualizada. Comparó {{base}} con {{head}}, que esta revisión ya no muestra.",
+        "waiting": "Esperando una respuesta",
+        "committedOnly": "Los cambios sin confirmar no están incluidos."
+      },
+      "explorer": {
+        "open": "Mostrar en el Explorador del sistema",
+        "unavailable": "No se pudo abrir el Explorador del sistema en este host."
+      }
+    }
+  }
+}

@@ -49,6 +49,7 @@ import {
   registerPluginMarketplaceHandlers,
   type PluginMarketplaceHandlerServices
 } from './plugin-marketplaces'
+import { registerPluginCaptureHandlers } from './plugin-captures'
 import { registerPluginChatViewHandlers } from './plugin-chat-views'
 
 export function parsePluginConsentArgs(args: unknown): z.infer<typeof pluginConsentRequestSchema> {
@@ -354,6 +355,7 @@ export function registerPluginHandlers(
     return listPluginsForClients(pluginService, true)
   })
   registerPluginChatViewHandlers(store, pluginService)
+  registerPluginCaptureHandlers(pluginService, rendererPanelOwner)
   if (marketplaceServices) {
     registerPluginMarketplaceHandlers(pluginService, marketplaceServices)
   }

@@ -2,6 +2,8 @@ import { Modal, Pressable, ScrollView, Text, View } from 'react-native'
 import { ChevronLeft } from 'lucide-react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { openExternalLink } from '../platform/external-link'
+import { LazyMobileProjectResources } from '../project-resources/LazyMobileProjectResources'
+import type { ProjectResourcesProps } from '../project-resources/MobileProjectResources'
 import { colors, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
@@ -9,7 +11,15 @@ import { buildWorkspaceDetailLinks, workspaceNotes } from '../worktree/workspace
 import type { Worktree } from '../worktree/workspace-list-types'
 import { WorkspaceDetailsSheet } from './workspace-details-sheet'
 
-export function MobileWorkspaceItemsPage({ row, onClose }: { row: Worktree; onClose: () => void }) {
+export function MobileWorkspaceItemsPage({
+  row,
+  resources,
+  onClose
+}: {
+  row: Worktree
+  resources: Omit<ProjectResourcesProps, 'workspace'>
+  onClose: () => void
+}) {
   useMobileColorScheme()
   const empty = buildWorkspaceDetailLinks(row).length === 0 && !workspaceNotes(row)
   return (
@@ -28,13 +38,18 @@ export function MobileWorkspaceItemsPage({ row, onClose }: { row: Worktree; onCl
             Items
           </Text>
         </View>
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <WorkspaceDetailsSheet row={row} onOpenLink={openExternalLink} />
           {empty ? (
             <Text style={styles.description}>
               No linked tasks, reviews, or notes in this workspace.
             </Text>
           ) : null}
+          <LazyMobileProjectResources
+            key={row.worktreeId}
+            workspace={row.worktreeId}
+            {...resources}
+          />
         </ScrollView>
       </SafeAreaView>
     </Modal>

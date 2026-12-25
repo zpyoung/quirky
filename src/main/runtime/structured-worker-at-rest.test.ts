@@ -27,6 +27,7 @@ const { listAddressableStructuredWorkers } =
   await import('./orchestration/structured-worker-group-addressing')
 const { closeStructuredAgentSessionChild } = await import('./structured-agent-session-close')
 const { resolveGroupAddress } = await import('./orchestration/groups')
+const { pluginSessionEvidence } = await import('../plugins/plugin-session-evidence')
 const { createRestTestRig, foundRestTestChat, IDLE_MS, REST_TEST_SESSION, sweepTicks } =
   await import('../native-chat/agent-session-wire/structured-agent-session-rest-test-rig')
 
@@ -293,6 +294,8 @@ describe('a close whose stop could not be proven (P2-30)', () => {
     expect(host.setSessionTabVisibility).not.toHaveBeenCalledWith(SESSION, true)
     expect(released.lease.deathEvidence).toBeNull()
     expect(structuredSessionCloseSettled(SESSION)).toBe(true)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the chat reads under test never use the runtime.
+    expect(pluginSessionEvidence({} as never).chatExited(SESSION)).toBe(false)
   })
 
   it('still refuses a close that left the lease live', () => {

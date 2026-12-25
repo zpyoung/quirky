@@ -14,6 +14,7 @@ import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/structur
 import { useHostStructuredAgent } from '@/runtime/use-host-structured-agent'
 import { AGENT_SESSION_CONTEXT_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session-runtime-capabilities'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
+import { ChatContextCost } from './ChatContextCost'
 import { ChatContextEntries } from './ChatContextEntries'
 import { ChatContextGoalForm, ChatContextPinForm } from './ChatContextForms'
 import { ChatContextRequests } from './ChatContextRequests'
@@ -128,7 +129,10 @@ export function ChatContextAction({
         </SheetHeader>
         <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pb-4 scrollbar-sleek">
           {support === 'supported' ? (
-            <ChatContextInspector {...chat} />
+            <>
+              <ChatContextInspector {...chat} />
+              <ChatContextCost {...chat} />
+            </>
           ) : (
             <p role="status" className="text-xs text-muted-foreground">
               {support === 'unsupported'

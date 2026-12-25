@@ -28,7 +28,9 @@ const OBJECTIVE_PAYLOAD_KEYS: Record<string, true> = {
   roleLaunch: true,
   sitterOverrides: true,
   gates: true,
-  requirements: true
+  requirements: true,
+  runtimeDependencies: true,
+  flowQueries: true
 }
 const HOSTED_REVIEW_PAYLOAD_KEYS: Record<string, true> = {
   branch: true,

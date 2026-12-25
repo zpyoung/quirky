@@ -13,7 +13,9 @@ export const runtimePluginPanelEntrySchema = z.object({
     .string()
     .regex(/^[0-9a-f]{64}$/)
     .optional(),
-  sessionToken: panelSessionTokenSchema
+  sessionToken: panelSessionTokenSchema,
+  /** Older hosts leave this out, so their panels open no links here. */
+  opensLinks: z.literal(true).optional()
 })
 
 export const runtimePluginPanelFrameSchema = z.discriminatedUnion('type', [

@@ -82,11 +82,17 @@ async function startHost(issuesManifest: PluginManifest) {
         format: 'esm',
         alias: {
           '@quirky/plugin-sdk/live-resources': resolve('src/packages/plugin-sdk/live-resources.js'),
+          '@quirky/plugin-sdk/budget-reservations': resolve(
+            'src/packages/plugin-sdk/budget-reservations.js'
+          ),
           '@quirky/plugin-sdk/check-results': resolve('src/packages/plugin-sdk/check-results.js'),
+          '@quirky/plugin-sdk/paired-text': resolve('src/packages/plugin-sdk/paired-text.js'),
           '@quirky/plugin-sdk/trajectory': resolve('src/packages/plugin-sdk/trajectory.js'),
           '@quirky/plugin-sdk/effect-receipts': resolve(
             'src/packages/plugin-sdk/effect-receipts.js'
           ),
+          '@quirky/plugin-sdk/handoff': resolve('src/packages/plugin-sdk/handoff.js'),
+          '@quirky/plugin-sdk/referee': resolve('src/packages/plugin-sdk/referee.js'),
           '@quirky/plugin-sdk': resolve('src/packages/plugin-sdk/worker.js')
         },
         // yaml's CommonJS build requires node builtins, which an ESM bundle cannot do on its own.

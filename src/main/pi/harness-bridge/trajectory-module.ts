@@ -1,6 +1,7 @@
 // The host's half of the trajectory module, for one chat. Nothing it is told is stored here: it
 // hands every batch to the recorder, which drops it unless collection is allowed.
 
+import { TRAJECTORY_CONTEXT_VERSION } from '../../../packages/plugin-sdk/trajectory'
 import type { AgentJournalItemBody } from '../../../shared/agent-session-journal-types'
 import { readAgentJournalTurn } from '../../../shared/agent-session-turn-record'
 import { TRAJECTORY_CONTRACT } from '../../../shared/harness-bridge/trajectory-module-contract'
@@ -69,7 +70,9 @@ export function trajectoryModule(recorder: TraceRecorder): HostHarnessModule {
     requests: {
       collection: hostRequest(requests.collection, async () => {
         const collection = await recorder.collection()
-        return collection ? { open: true as const, ...collection } : { open: false as const }
+        return collection
+          ? { open: true as const, ...collection, contextVersion: TRAJECTORY_CONTEXT_VERSION }
+          : { open: false as const }
       }),
       capture: hostRequest(requests.capture, async (batch, call) => {
         try {

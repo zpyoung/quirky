@@ -68,6 +68,10 @@ Owners aren't standing bots. Each question starts a session in the change's work
 `ownership_resume` to read the domain's rules, notes, earlier decisions and conflicts, then
 `ownership_answer` once. The next one starts fresh from the same records.
 
+With [Code Intelligence](../code-intelligence/README.md) on for the same project, and a current index of
+the change's workspace, `ownership_resume` also cites what depends on the code in question. Nothing
+is decided from it. Without it the answer says why and the owner goes on.
+
 A session that leads or wrote a change can't answer for it. A domain that took part of the work can't
 approve it either. That goes to you.
 
@@ -89,7 +93,8 @@ with nothing else. Cache an answer by its `basis`, which changes with the map, c
 rules and decisions behind it. An answer isn't an approval, a claim or a right to edit.
 
 A consumer must be listed in this manifest and must keep working when the plugin is absent. Listing a
-key doesn't mean that plugin calls the route yet.
+key doesn't mean that plugin calls the route yet. `quirky.heimdall` isn't a plugin: it's the app's own
+[objective review](../../docs/reference/heimdall-watcher.md#ownership-review), which is off by default.
 
 ## Stored data
 

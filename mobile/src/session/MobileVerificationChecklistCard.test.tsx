@@ -8,6 +8,7 @@ import {
 } from '../../../src/shared/verification-checklist'
 import {
   STALE_PASS_CHECKLIST,
+  STALE_PASS_CLAIM,
   STALE_PASS_OPEN_IDS
 } from '../../../src/shared/verification-checklist.test-fixture'
 import { setMobileUiLocale } from '../i18n/mobile-i18n'
@@ -75,6 +76,47 @@ it.each([
     expect(textIn(draw({ ...STALE_PASS_CHECKLIST, correction })).join('\n')).toContain(said)
   }
 )
+
+it('keeps what the agent reported, what Quirky observed and what was verified apart', () => {
+  const root = draw({ ...STALE_PASS_CHECKLIST, claim: STALE_PASS_CLAIM })
+  const unit = hostNodes(root, 'View').find(({ props }) => props.testID === 'check-check:unit')!
+  expect(textIn(unit)).toEqual([
+    'Unit tests',
+    'Out of date · Files changed since it ran',
+    'Agent reported: Passed',
+    'Evidence: report:1',
+    'Stale: the result it had no longer applies',
+    'Quirky observed: ci:1'
+  ])
+  expect(textIn(root).join('\n')).toContain(
+    [
+      'Agent reported',
+      'Finished the request and reported check results.',
+      'Evidence: turn:1',
+      'Quirky observed',
+      'Other test commands: 1. They verify none of these checks.',
+      'Observe recorded this turn. That verifies nothing by itself.',
+      'Evidence: run:9, fp:7',
+      'Verified',
+      '1 of 4 have a current independent pass.',
+      'Since then',
+      'Lint: Not verified → Passed',
+      'Evidence: ci:2'
+    ].join('\n')
+  )
+})
+
+it('shows what became of a replaced claim, and no warning that a later turn answered', () => {
+  const drawn = textIn(
+    draw({ ...STALE_PASS_CHECKLIST, claim: STALE_PASS_CLAIM, superseded: true })
+  ).filter(Boolean)
+  expect(drawn).toEqual([
+    'Checks · Replaced by a later turn',
+    'Since then',
+    'Lint: Not verified → Passed',
+    'Evidence: ci:2'
+  ])
+})
 
 it('speaks the phone’s language', () => {
   act(() => setMobileUiLocale('fr'))

@@ -5,12 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TRAJECTORY_CAPABILITIES } from '../../packages/plugin-sdk/trajectory'
 import { TRAJECTORY_SCENARIOS } from '../../packages/plugin-sdk/trajectory-fixtures'
 import { TRACE_LIMITS, type TraceObservationScope } from '../../shared/trace-observation'
+import { costEvent, requestContext, usageBody } from './trace-cost-test-fixture'
 import {
-  TraceObservationError,
   TraceObservationService,
   type TraceEnableRequest,
   type TraceSessionCaller
 } from './trace-observation-service'
+import { TraceObservationError } from './trace-observation-error'
 import {
   ALPHA,
   ALPHA_HOLDOUT,
@@ -523,5 +524,70 @@ describe('stop and erase', () => {
     for (const gone of ['leakmarker', ...names]) {
       expect(everywhere).not.toContain(gone)
     }
+  })
+})
+
+describe('what stood in a request', () => {
+  const spend = async (caller: TraceSessionCaller) => {
+    const { collection, scope } = await service.openCollection(caller, TRAJECTORY_CAPABILITIES)
+    const event = costEvent(
+      1,
+      usageBody(1, [10, 5, 0, 90]),
+      {},
+      requestContext({
+        system: ['raw-system-print', 'raw-undated-print'],
+        said: ['raw-said-print']
+      })
+    )
+    const sent = {
+      ...event,
+      observedAt: new Date(now).toISOString(),
+      scope: { ...event.scope, ...scope }
+    }
+    expect(await service.ingest(caller, collection, [sent])).toMatchObject([{ status: 'accepted' }])
+  }
+  const prints = async (project: string): Promise<string[]> => {
+    const page = await service.readAsPerson(project, 'pi', PAGE)
+    return page.status === 'page'
+      ? Object.values(page.contexts).flatMap((context) =>
+          'request' in context && context.request
+            ? context.request.segments.map(({ fingerprint }) => fingerprint)
+            : []
+        )
+      : []
+  }
+
+  it('can’t be compared between projects, and is erased with the grant', async () => {
+    await enable()
+    await enable({ project: BETA })
+    await spend(session())
+    await spend(session(BETA_WORKSPACE))
+    const [alpha, beta] = [await prints(ALPHA), await prints(BETA)]
+    expect(alpha).toHaveLength(3)
+    expect(beta).toHaveLength(3)
+    expect(alpha.filter((print) => beta.includes(print))).toEqual([])
+    expect(databaseBytes()).not.toContain('raw-system-print')
+
+    await service.erase(ALPHA, 'pi')
+    await service.settled()
+    expect(await prints(ALPHA)).toEqual([])
+    expect(alpha.filter((print) => databaseBytes().includes(print))).toEqual([])
+    expect(beta.every((print) => databaseBytes().includes(print))).toBe(true)
+  })
+
+  it('is told of one chat only while that chat’s collection is open', async () => {
+    await enable()
+    const [mine, other] = [session(), session(ALPHA_WORKSPACE, 'other-raw-id')]
+    await spend(mine)
+    const collected = await service.collectedOfChat(other.record)
+    expect(collected.events).toHaveLength(1)
+    expect(collected.events[0]?.scope.session).not.toBe(collected.session)
+    expect((await service.collectedOfChat(mine.record)).session).toBe(
+      collected.events[0]?.scope.session
+    )
+    await service.stopCollecting(ALPHA, 'pi')
+    expect(await refusal(service.collectedOfChat(mine.record))).toBe('not_enabled')
+    // The person can still read the project's history.
+    expect((await service.collectedAsPerson(ALPHA, 'pi')).events).toHaveLength(1)
   })
 })

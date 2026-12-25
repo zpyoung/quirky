@@ -6,9 +6,9 @@ import { z } from 'zod'
 import { DefinitionLibrary } from '../../../plugins/pipelines/src/library/definition-library'
 import type { PipelineDefinition } from '../../../plugins/pipelines/src/domain/pipeline-schema'
 import { PipelinesDb } from '../../../plugins/pipelines/src/store/pipelines-db'
-import type { PluginRecoveryHost } from './plugin-recovery-host'
+import type { PluginName, PluginRecoveryHost } from './plugin-recovery-host'
 import { createPipeline, PIPELINE, type WorkTarget } from './plugin-work-routes'
-import { PLUGINS, type PluginName } from './recovery-worker-bundles'
+import { PLUGINS } from './plugin-worker-bundles'
 import { recordObservation, type QualificationObservation } from './recovery-observation'
 import { countQualification, countWork } from './work-counters'
 
@@ -67,15 +67,16 @@ export async function publishRow(
   filedId: string,
   build?: QualificationObservation['build']
 ): Promise<QualificationObservation> {
-  const started = host.requested.findLast((call) =>
-    call.startsWith('quirky.issues quirky.pipelines runs.start@')
+  const started = host.requests.findLast(
+    ({ consumer, route }) =>
+      consumer === 'quirky.issues' && route.startsWith('quirky.pipelines runs.start@')
   )
   const shown = await readIssue(host, target, filedId)
   const row: QualificationObservation = {
     request: 'reviewed issue pipeline',
     owner: target.name,
     scenario,
-    startRoute: started?.replace('quirky.issues ', '') ?? null,
+    startRoute: started?.route ?? null,
     ...(build ? { build } : {}),
     counts: {
       ...countWork(host, target.projectKey),

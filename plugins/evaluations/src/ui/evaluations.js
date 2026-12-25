@@ -5,28 +5,43 @@ import {
   panelMessages,
   registerView
 } from '@quirky/plugin-sdk/panel'
+import { datasetsPanel } from './datasets-panel.js'
 import { el } from './element.js'
+import { outcomesPanel } from './outcomes-panel.js'
 import { filterFields, overviewResults } from './overview-view.js'
+import { reviewersPanel } from './reviewers-panel.js'
 import { runResults } from './run-view.js'
 import { runValues } from './run-values.js'
-import catalogs from './translations.json'
+import outcomeTexts from './translations-outcomes.json'
+import verificationTexts from './translations-verification.json'
+import runTexts from './translations.json'
 
 const FOLLOW_MS = 30_000
 const CONTINUE_MS = 1000
 const PAGE = 25
 
+const catalogs = Object.fromEntries(
+  Object.keys(runTexts).map((name) => [
+    name,
+    { ...runTexts[name], ...outcomeTexts[name], ...verificationTexts[name] }
+  ])
+)
 const { t, language } = panelMessages(catalogs, document.documentElement.lang || navigator.language)
+const has = (key) => t(key) !== key
 const values = runValues({ t, language })
 const main = document.querySelector('main')
 const scope = document.getElementById('project-scope')
 const refresh = document.getElementById('refresh-btn')
 const status = document.getElementById('status-line')
 const view = document.getElementById('view-root')
+const sections = document.getElementById('sections')
 
 const state = {
   projects: [],
   canManage: false,
   projectKey: '',
+  /** @type {'runs' | 'outcomes' | 'datasets' | 'reviewers'} */
+  section: 'runs',
   filter: {},
   limit: PAGE,
   /** @type {string | null} */
@@ -46,6 +61,18 @@ main.setAttribute('aria-label', t('title'))
 view.setAttribute('aria-label', t('overview'))
 scope.setAttribute('aria-label', t('projectOrFolder'))
 refresh.textContent = t('refresh')
+sections.setAttribute('aria-label', t('sections'))
+const names = {
+  runs: t('overview'),
+  outcomes: t('outcomes.tab'),
+  datasets: t('datasets'),
+  reviewers: t('reviewers')
+}
+const tabs = Object.entries(names).map(([section, name]) => {
+  const tab = el('button', { type: 'button', onclick: () => openSection(section) }, name)
+  sections.append(tab)
+  return { section, tab }
+})
 
 function say(text, alert = false) {
   status.setAttribute('role', alert ? 'alert' : 'status')
@@ -139,9 +166,61 @@ function draw(nodes, focus) {
   }
 }
 
+const parts = {
+  t,
+  has,
+  language,
+  values,
+  state,
+  say,
+  draw,
+  explain,
+  openRun: (runId) => {
+    state.section = 'runs'
+    navigate({ runId }, 'heading')
+  },
+  openCase: (caseKey) => openSection('datasets', { caseKey })
+}
+const datasets = datasetsPanel(parts)
+const outcomes = outcomesPanel(parts)
+const reviewers = reviewersPanel(parts)
+/** These redraw only after their own work. Nothing else changes them while they are open. */
+const editors = { datasets, outcomes, reviewers }
+
+function openSection(section, opened) {
+  datasets.reset(opened)
+  outcomes.reset()
+  reviewers.reset()
+  shown = ''
+  navigate({ section, runId: null }, opened ? 'heading' : undefined)
+}
+
+function markSection() {
+  for (const { section, tab } of tabs) {
+    if (section === state.section) {
+      tab.setAttribute('aria-current', 'page')
+    } else {
+      tab.removeAttribute('aria-current')
+    }
+  }
+}
+
 async function show(focus) {
   const { projectKey, runId, filter, limit } = state
   if (!projectKey) {
+    return
+  }
+  markSection()
+  const editor = editors[state.section]
+  if (editor) {
+    version += 1
+    filters.root.hidden = true
+    view.setAttribute('aria-label', names[state.section])
+    try {
+      await editor.show(focus)
+    } finally {
+      main.removeAttribute('aria-busy')
+    }
     return
   }
   const current = (version += 1)
@@ -177,12 +256,14 @@ async function show(focus) {
     runId
       ? runResults(data, {
           ...context,
+          makeCase: state.canManage ? () => openSection('datasets', { runId }) : null,
           projectLabel: state.projects.find(({ key }) => key === projectKey)?.label ?? projectKey,
           back: () => navigate({ runId: null }, `run:${runId}`)
         })
       : [
           ...overviewResults(data, {
             ...context,
+            openOutcomes: () => openSection('outcomes'),
             showMore: () => navigate({ limit: limit + PAGE })
           }),
           storedDataSection(observation)
@@ -205,6 +286,11 @@ async function follow(full = false) {
   if (!projectKey || document.hidden) {
     return
   }
+  if (editors[state.section]) {
+    // Drawing these again would lose what is being typed.
+    timer = setTimeout(follow, FOLLOW_MS)
+    return
+  }
   const current = (pass = Symbol('pass'))
   let wait = FOLLOW_MS
   try {
@@ -215,7 +301,9 @@ async function follow(full = false) {
     if (outcome.state === 'ok' && !outcome.complete) {
       wait = CONTINUE_MS
     }
-    await show()
+    if (state.section === 'runs') {
+      await show()
+    }
   } catch (error) {
     if (current === pass) {
       explain(error)
@@ -233,11 +321,15 @@ function select(projectKey, saved = {}) {
   }
   Object.assign(state, {
     projectKey,
+    section: Object.hasOwn(names, saved.section ?? '') ? saved.section : 'runs',
     filter: saved.filter ?? {},
     runId: saved.runId ?? null,
     limit: PAGE,
     confirmingDelete: false
   })
+  datasets.reset()
+  outcomes.reset()
+  reviewers.reset()
   scope.value = projectKey
   shown = ''
   filters = filterFields({
@@ -275,7 +367,15 @@ const ready = invoke('panel.projects', {}).then(({ projects, canManage }) => {
 
 scope.addEventListener('change', () => select(scope.value))
 refresh.addEventListener('click', () => {
+  if (state.section === 'datasets' || state.section === 'reviewers') {
+    show().catch(explain)
+    return
+  }
   say(t('reading'))
+  if (state.section === 'outcomes') {
+    outcomes.refresh().catch(explain)
+    return
+  }
   void follow(true)
 })
 document.addEventListener('visibilitychange', () => {
@@ -287,7 +387,12 @@ onPanelShown(() => follow())
 onPanelSlot(({ projectKey }) => ready.then(() => projectKey && select(projectKey)))
 registerView(
   1,
-  () => ({ projectKey: state.projectKey, filter: state.filter, runId: state.runId }),
+  () => ({
+    projectKey: state.projectKey,
+    section: state.section,
+    filter: state.filter,
+    runId: state.runId
+  }),
   (saved) =>
     ready.then(() => {
       if (saved && typeof saved === 'object' && saved.projectKey) {

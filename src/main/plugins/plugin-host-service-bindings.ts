@@ -139,11 +139,13 @@ function linkServices(
 export function bindPluginHostServices(input: {
   delegate: PluginRuntimeDelegate
   pluginsDataDir: string
+  secretsDataDir?: string
   subscribeEvents: (pluginKey: string, events: PluginEventName[]) => PluginEventName[]
   /** Link services are only provided when both the plugin identity and hooks are given. */
   links?: { pluginKey: string; hooks: PluginLinkHostHooks }
 }): PluginHostRuntimeServices {
   const { delegate, pluginsDataDir, subscribeEvents, links } = input
+  const secretsDataDir = input.secretsDataDir ?? pluginsDataDir
   const updateRepo = delegate.updateRepo?.bind(delegate)
   return {
     ...(links ? linkServices(delegate, links.pluginKey, links.hooks) : {}),
@@ -195,9 +197,9 @@ export function bindPluginHostServices(input: {
       keys: (key) => new PluginKvStore(pluginsDataDir, key, 'storage.json').keys()
     },
     secrets: {
-      get: (key, itemKey) => new PluginSecretsStore(pluginsDataDir, key).get(itemKey),
-      set: (key, itemKey, value) => new PluginSecretsStore(pluginsDataDir, key).set(itemKey, value),
-      delete: (key, itemKey) => new PluginSecretsStore(pluginsDataDir, key).delete(itemKey)
+      get: (key, itemKey) => new PluginSecretsStore(secretsDataDir, key).get(itemKey),
+      set: (key, itemKey, value) => new PluginSecretsStore(secretsDataDir, key).set(itemKey, value),
+      delete: (key, itemKey) => new PluginSecretsStore(secretsDataDir, key).delete(itemKey)
     },
     settings: {
       getAll: (key) => new PluginKvStore(pluginsDataDir, key, 'settings.json').getAll(),

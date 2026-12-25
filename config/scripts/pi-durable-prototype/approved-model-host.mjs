@@ -125,6 +125,10 @@ export async function openApprovedModelHost(stateDirectory, { logs, onToken }) {
     logger: { debug: log, info: log, warn: log, error: log },
     resolveLaunch,
     readConversation: () => link,
+    host: { hostId: 'local', profileId: 'prototype' },
+    readFence: () => FENCE,
+    explain: (_sessionId, _fence, why) => log('cannot go on', why),
+    mayGoOnUnattended: () => false,
     queuedCards: async () => [],
     onLifecycle: ({ type, cause }) => lifecycle.push(`${type}: ${cause}`),
     onSettledLate: () => {}

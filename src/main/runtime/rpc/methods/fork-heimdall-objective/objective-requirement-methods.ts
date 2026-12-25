@@ -1,6 +1,11 @@
 import { HEIMDALL_CHANNELS } from '../../../../../shared/fork-heimdall/api'
 import type { WatcherTarget } from '../../../../../shared/fork-heimdall/fleet-types'
-import { ObjectiveEnrollmentPayloadSchema } from '../../../../../shared/fork-heimdall-objective/contract-types'
+import type { WatcherEnrollment } from '../../../../../shared/fork-heimdall/watcher-types'
+import {
+  ObjectiveEnrollmentPayloadSchema,
+  type ObjectiveEnrollmentPayload
+} from '../../../../../shared/fork-heimdall-objective/contract-types'
+import { activeObjectiveRevision } from '../../../../../shared/fork-heimdall-objective/decision-context'
 import {
   ObjectiveRequirementProposalRequestSchema,
   ObjectiveRequirementsRequestSchema,
@@ -11,6 +16,11 @@ import type {
   RequirementRequest,
   RequirementRequestResult
 } from '../../../../../shared/fork-heimdall-objective/requirement-contract'
+import type { RequirementEvidenceView } from '../../../../../shared/fork-heimdall-objective/requirement-evidence'
+import type { RequirementReferences } from '../../../../../shared/fork-heimdall-objective/requirement-references'
+import { projectRequirementEvidence } from '../../../../fork-heimdall-objective/requirement-evidence-projection'
+import { assessRequirementVerification } from '../../../../fork-heimdall-objective/requirement-verification-assessment'
+import { resolveObjectiveWorkspaceTarget } from '../../../../fork-heimdall-objective/workspace-target'
 import {
   heimdallMailboxAddressForRun,
   notifyHeimdallMailboxArrival
@@ -46,24 +56,62 @@ async function localObjective(runtime: QuirkyRuntimeService, watcherId: string) 
 
 async function readLocalRequirements(
   runtime: QuirkyRuntimeService,
-  { target, filter, include }: ObjectiveRequirementsRequest
+  { target, filter, include, evidenceId }: ObjectiveRequirementsRequest
 ): Promise<ObjectiveRequirementsResult> {
-  const { contract, requirements } = await localObjective(runtime, target.watcherId)
+  const { enrollment, contract, requirements } = await localObjective(runtime, target.watcherId)
   const status = requirements.state(target.watcherId, contract)?.status ?? 'not-tracked'
+  const references =
+    status === 'approved'
+      ? requirements.references(
+          target.watcherId,
+          {
+            intent: include.includes('intent'),
+            sources: include.includes('source') ? 'all' : []
+          },
+          filter
+        )
+      : null
   return {
     status,
-    references:
-      status === 'approved'
-        ? requirements.references(
-            target.watcherId,
-            {
-              intent: include.includes('intent'),
-              sources: include.includes('source') ? 'all' : []
-            },
-            filter
-          )
-        : null
+    references,
+    ...(include.includes('verification')
+      ? {
+          verification: references?.current
+            ? await readLocalVerification(runtime, enrollment, contract, references, evidenceId)
+            : null
+        }
+      : {})
   }
+}
+
+/** Compares with the workspace now, so an old pass never reads as current. Writes nothing. */
+async function readLocalVerification(
+  runtime: QuirkyRuntimeService,
+  enrollment: WatcherEnrollment,
+  contract: ObjectiveEnrollmentPayload,
+  references: RequirementReferences,
+  evidenceId: string | undefined
+): Promise<RequirementEvidenceView | null> {
+  const objectiveStore = requireHeimdallObjectiveStore(runtime)
+  const state = await assessRequirementVerification({
+    objectiveStore,
+    enrollment,
+    contract,
+    target: await resolveObjectiveWorkspaceTarget(runtime, enrollment).catch(() => null),
+    planRevisionId:
+      activeObjectiveRevision({ plan: objectiveStore.project(enrollment.watcherId) })?.id ?? null,
+    atMs: Date.now()
+  })
+  return state
+    ? projectRequirementEvidence(
+        state,
+        objectiveStore.requirementVerification.verdicts(enrollment.watcherId),
+        new Set(
+          references.entries.filter((entry) => entry.state === 'approved').map(({ id }) => id)
+        ),
+        evidenceId
+      )
+    : null
 }
 
 async function proposeLocalRequirements(

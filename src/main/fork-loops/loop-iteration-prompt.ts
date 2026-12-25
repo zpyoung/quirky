@@ -10,9 +10,10 @@ import {
   sendAgentPrompt
 } from './loop-agent-session'
 import type { IterationSettlement } from './iteration-observer'
-import type { QueueItem, StoredLoop } from './loop-database'
+import type { QueueItem, SteerNote, StoredLoop } from './loop-database'
 import type { IterationContext, LoopDriverDeps, PaneRef } from './loop-driver-types'
 import { uncheckedSince } from './loop-iteration-evidence'
+import type { LoopIterationHandoff } from './loop-iteration-handoff'
 import { loopNotesPath } from './loop-notes-file'
 import { isUserTyping, readAgentActivity, waitForInputIdle } from './loop-pane-activity'
 
@@ -27,6 +28,7 @@ export function composeLoopPrompt(args: {
   notes: string[]
   history: IterationRecord[]
   includePreamble: boolean
+  codePaths?: string
 }): string {
   const { loop, ctx, item, notes, history } = args
   const { config } = loop
@@ -36,8 +38,11 @@ export function composeLoopPrompt(args: {
     iteration: ctx.n,
     maxIterations: config.caps.maxIterations ?? null,
     previousCheck: history.at(-1)?.check ?? null,
-    ...(ctx.objectiveStatus ? { objectiveStatus: ctx.objectiveStatus } : {}),
+    ...(ctx.objectiveStatus
+      ? { objectiveStatus: [...ctx.objectiveStatus, ...(ctx.replyRequests ?? [])] }
+      : {}),
     steerNotes: notes,
+    ...(args.codePaths === undefined ? {} : { codePaths: args.codePaths }),
     body,
     notesPath: ctx.targets
       ? loopNotesPath(ctx.targets.workspace, loop.slug)
@@ -46,10 +51,18 @@ export function composeLoopPrompt(args: {
   })
 }
 
+function restoreNotes(deps: LoopDriverDeps, loopId: string, notes: readonly SteerNote[]): void {
+  for (const { body } of notes) {
+    deps.store.addSteerNote(loopId, body)
+  }
+}
+
 export type PromptDelivery =
   | { kind: 'sent'; sentAt: number }
   | { kind: 'aborted' }
   | { kind: 'failed'; message: string }
+  /** The handoff could not be made safely, so nothing was written. */
+  | { kind: 'held'; detail: string }
   /** The budget refused at the last moment, so nothing was written. */
   | { kind: 'refused'; pause: BudgetPause }
   | { kind: 'unconfirmed'; message: string }
@@ -64,7 +77,7 @@ export type PromptPayment = {
 export type IterationOutcome = IterationSettlement | { kind: 'unconfirmed' }
 
 export function unsentOutcome(
-  delivery: Exclude<PromptDelivery, { kind: 'sent' | 'refused' }>
+  delivery: Exclude<PromptDelivery, { kind: 'sent' | 'held' | 'refused' }>
 ): IterationOutcome {
   if (delivery.kind === 'failed') {
     return { kind: 'crashed', exitCode: null }
@@ -91,12 +104,17 @@ export async function deliverIterationPrompt(args: {
   payment?: PromptPayment
   /** Runs once the prompt is saved and before any of it reaches the agent. */
   onSending?(): Promise<void>
+  /** Runs when nothing was written after all: the write was refused, or a stop came first. */
+  onRefused?(): void
+  /** Composes the prompt instead, when the loop has a handoff policy. */
+  handoff: LoopIterationHandoff | null
   onNeedsYou(): void
   onResumed(phase: IterationPhase): void
 }): Promise<PromptDelivery> {
-  const { deps, ctx, item, pane, signal } = args
+  const { deps, ctx, item, pane, signal, handoff } = args
   const { loop } = ctx
   const now = (): number => deps.now?.() ?? Date.now()
+  let baseline = loop.flowBaseline
   let needsYou = false
   const setNeedsYou = (next: boolean, resumedIn: IterationPhase = 'sending'): void => {
     if (next !== needsYou) {
@@ -111,9 +129,20 @@ export async function deliverIterationPrompt(args: {
   for (;;) {
     let dialogOpen = false
     ctx.before = ctx.targets ? await deps.tools.snapshotTree(ctx.targets.workspace) : null
+    if (loop.config.flowQueries && baseline === null && ctx.before?.headSha) {
+      baseline = ctx.before.headSha
+      deps.store.updateLoop(loop.id, { flowBaseline: baseline })
+    }
+    const codePaths = loop.config.flowQueries
+      ? await deps.flowQueries?.({ loop, baseline, signal })
+      : undefined
+    if (codePaths !== undefined && (signal.aborted || args.stopped())) {
+      return { kind: 'aborted' }
+    }
     ctx.usageBefore = loop.paneKey
       ? await deps.tools.readUsage(loop.paneKey, loop.worktreeId, loop.agent)
       : null
+    await handoff?.refresh()
     const idleAt = now()
     if (!isUserTyping(deps, loop.paneKey) && readAgentActivity(deps, loop.paneKey) === 'idle') {
       const refused = args.payment?.dispatch()
@@ -121,15 +150,23 @@ export async function deliverIterationPrompt(args: {
         setNeedsYou(false)
         return { kind: 'refused', pause: refused }
       }
-      const notes = deps.store.takePendingSteerNotes(loop.id, ctx.n).map((note) => note.body)
-      const prompt = composeLoopPrompt({
-        loop,
-        ctx,
-        item,
-        notes,
-        history: args.history(),
-        includePreamble: args.includePreamble
-      })
+      const notes = deps.store.takePendingSteerNotes(loop.id, ctx.n)
+      const composed = handoff?.compose(notes, codePaths)
+      if (composed && 'held' in composed) {
+        args.payment?.notSent()
+        return { kind: 'held', detail: composed.held }
+      }
+      const prompt = composed
+        ? composed.text
+        : composeLoopPrompt({
+            loop,
+            ctx,
+            item,
+            notes: notes.map((note) => note.body),
+            history: args.history(),
+            includePreamble: args.includePreamble,
+            ...(codePaths === undefined ? {} : { codePaths })
+          })
       ctx.promptSent = prompt
       const sentAt = now()
       deps.store.updateIteration(loop.id, ctx.n, ctx.attempt, {
@@ -141,24 +178,41 @@ export async function deliverIterationPrompt(args: {
       }
       try {
         await args.onSending?.()
+        if (signal.aborted || args.stopped()) {
+          args.payment?.notSent()
+          args.onRefused?.()
+          if (handoff) {
+            handoff.notSent()
+          } else {
+            restoreNotes(deps, loop.id, notes)
+          }
+          deps.store.updateIteration(loop.id, ctx.n, ctx.attempt, { promptSent: '' })
+          return { kind: 'aborted' }
+        }
+        handoff?.sending()
         await sendAgentPrompt(deps.runtime, deps.inputAttribution, pane, prompt, now, idleAt)
+        handoff?.sent()
         setNeedsYou(false)
         return { kind: 'sent', sentAt }
       } catch (error) {
-        for (const body of notes) {
-          deps.store.addSteerNote(loop.id, body)
-        }
-        const isUnknown = error instanceof LoopPromptOutcomeUnknownError
-        if (!isUnknown) {
-          args.payment?.notSent()
-          deps.store.updateIteration(loop.id, ctx.n, ctx.attempt, { promptSent: '' })
-        }
+        const typedOver = error instanceof LoopUserInputDuringSendError
         dialogOpen = error instanceof LoopAgentAwaitingUserError
-        if (!dialogOpen && !(error instanceof LoopUserInputDuringSendError)) {
+        if (!handoff) {
+          restoreNotes(deps, loop.id, notes)
+        } else if (typedOver || dialogOpen) {
+          handoff.notSent()
+        } else {
+          handoff.releaseNotes()
+        }
+        if (error instanceof LoopPromptOutcomeUnknownError) {
           setNeedsYou(false)
-          if (isUnknown) {
-            return { kind: 'unconfirmed', message: error.message }
-          }
+          return { kind: 'unconfirmed', message: error.message }
+        }
+        args.payment?.notSent()
+        args.onRefused?.()
+        deps.store.updateIteration(loop.id, ctx.n, ctx.attempt, { promptSent: '' })
+        if (!dialogOpen && !typedOver) {
+          setNeedsYou(false)
           return { kind: 'failed', message: errorMessage(error) }
         }
       }

@@ -25,7 +25,6 @@ import { EditedFileReads } from './edited-file-read'
 import { HarnessBridgeRecords } from './harness-bridge-records'
 
 const TURN = 'turn-1'
-const NOTHING_UNSAVED = { texts: [], silentPaths: [], combinedDiffPaths: [] }
 
 let base: string
 let folder: string
@@ -298,6 +297,20 @@ it('follows links and the letter case of the disk to the one file that is there'
   await settled(isCaseInsensitive ? both : [['REAL.TXT', 'proven'], ...both])
 })
 
+it('saves nothing of what Git keeps for itself, in a nested repository either', async () => {
+  const configs = ['.git/config', 'app/.GIT/config']
+  for (const path of configs) {
+    mkdirSync(dirname(at(path)), { recursive: true })
+    writeFileSync(at(path), 'url = https://token@example.com/one')
+    await does({ path, oldText: 'one', newText: 'two' })
+  }
+  await settled(configs.map((path) => [path, 'withheld']))
+  const { held } = database()
+    .db.prepare('SELECT COUNT(*) AS held FROM journal_edit_contents')
+    .get()!
+  expect(held).toBe(0)
+})
+
 it('doesn’t vouch for a link that points elsewhere once the call has run', async () => {
   writeFileSync(at('a.txt'), 'one')
   writeFileSync(at('b.txt'), 'one')
@@ -345,7 +358,6 @@ it('lets only exact, current evidence be replayed', async () => {
         turnId: TURN,
         path,
         workspace: { id: 'folder-1', folder },
-        unsaved: NOTHING_UNSAVED,
         ...more
       },
       new AbortController().signal
@@ -357,11 +369,6 @@ it('lets only exact, current evidence be replayed', async () => {
     because: 'unexplained'
   })
   await expect(ask('c.txt')).resolves.toEqual({ state: 'prevented', reason: 'not-captured' })
-  const text = { clientId: 'phone', path: 'a.txt', text: 'typed' }
-  await expect(ask('a.txt', { unsaved: { ...NOTHING_UNSAVED, texts: [text] } })).resolves.toEqual({
-    state: 'prevented',
-    reason: 'unsaved-text'
-  })
 
   appendFileSync(at('a.txt'), ' and a person')
   await expect(ask('a.txt')).resolves.toMatchObject({

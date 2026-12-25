@@ -90,17 +90,21 @@ export const SESSION_CALLER_ONLY_METHODS: ReadonlySet<string> = new Set([
 ])
 
 /**
- * Methods a session claim only attributes: `quirky ask` places a native chat's card by the session
- * that asked. A claim refused here leaves the request unattributed, so the method falls back to
+ * Methods a session claim only attributes: `quirky ask` and a plugin tool place a native chat's card
+ * by the session that asked. A claim refused here leaves the request unattributed, so the method falls back to
  * its other identity claims instead of failing.
  */
-export const SESSION_ATTRIBUTED_METHODS: ReadonlySet<string> = new Set(['ask.register'])
+export const SESSION_ATTRIBUTED_METHODS: ReadonlySet<string> = new Set([
+  'ask.register',
+  'plugins.tools'
+])
 
-/** A session acts here as itself. With no claim, `read` is a person's and the others refuse. */
+/** A session acts here as itself. With no claim, `read` and `cost` are a person's and the others refuse. */
 const TRACE_SESSION_METHODS: ReadonlySet<string> = new Set([
   'traceObservation.open',
   'traceObservation.ingest',
-  'traceObservation.read'
+  'traceObservation.read',
+  'traceObservation.cost'
 ])
 
 // An unverified claim must not fall back to sending as the person or reading their receipt.
@@ -177,13 +181,20 @@ async function resolveAttributingSessionClaim(
   request: RpcRequest,
   route: OrchestrationRequestRoute | undefined
 ): Promise<ResolvedOrchestrationRequest> {
+  const evidence = request.orchestrationCompatibilityEvidence
   try {
-    return await resolveSessionClaim(runtime, request, route)
+    const resolved = await resolveSessionClaim(runtime, request, route)
+    // A plugin also learns which terminal agent called, and the chat is no replacement for that.
+    return request.method === 'plugins.tools'
+      ? {
+          ...resolved,
+          request: { ...resolved.request, orchestrationCompatibilityEvidence: evidence }
+        }
+      : resolved
   } catch (error) {
     if (!(error instanceof OrchestrationError)) {
       throw error
     }
-    const evidence = request.orchestrationCompatibilityEvidence
     return {
       request: {
         ...request,

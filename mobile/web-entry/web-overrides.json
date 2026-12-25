@@ -150,6 +150,10 @@
       "reason": "The hybrid page hands host tool screens to its native shell. MCP editing and the isolated plugin viewer stay in the app binary, not in the downloadable page."
     },
     {
+      "file": "src/session/MobileSystemExplorerLink.web.tsx",
+      "reason": "The System Explorer is a plugin panel, and the page can't hold its sealed viewer. This one has the native shell open it over the page through native.host.tool, so the review underneath keeps its place and its draft."
+    },
+    {
       "file": "src/platform/media-picker.web.ts",
       "reason": "expo-image-picker and expo-document-picker are native modules whose import runs a codegen lookup that throws in a browser, and the route manifest imports every route, so one of them in a page closure takes the whole bundle down rather than one picker. This one asks the shell through native.media.pick, reads the bytes back a chunk at a time over native.media.read because a picked image reaches 18 MiB raw against an 8 MiB reply ceiling, and releases every handle it was handed, including the ones its caller never took. The pasteboard is not here: clipboard.web.ts owns it on both platforms and reaches the same verbs for an image."
     },

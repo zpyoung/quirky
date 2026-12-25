@@ -70,12 +70,27 @@ let questionRequestId = null
 let approvalRequestId = null
 let promptSuggestions = false
 
+/** A `turn-cost.json` beside the launch log gives each turn that usage and cost. */
+function turnCost() {
+  const file = join(dirname(launchLog), 'turn-cost.json')
+  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null
+}
+
+/** The conversation's running total, which a resumed process continues. */
+function conversationCost({ usd }) {
+  const file = `${launchLog}.${sessionId}.cost`
+  const total = (fs.existsSync(file) ? Number(fs.readFileSync(file, 'utf8')) : 0) + usd
+  fs.writeFileSync(file, String(total))
+  return total
+}
+
 function finishTurn(reply) {
   writeAssistant(reply)
   writeResult(reply)
 }
 
 function writeAssistant(text, recordedEvent) {
+  const cost = turnCost()
   write(
     {
       type: 'assistant',
@@ -86,7 +101,10 @@ function writeAssistant(text, recordedEvent) {
         id: randomUUID(),
         role: 'assistant',
         model: 'claude-fake',
-        content: [{ type: 'text', text }]
+        content: [{ type: 'text', text }],
+        ...(cost && {
+          usage: { input_tokens: cost.inputTokens, output_tokens: cost.outputTokens }
+        })
       }
     },
     recordedEvent
@@ -94,6 +112,7 @@ function writeAssistant(text, recordedEvent) {
 }
 
 function writeResult(text, recordedEvent) {
+  const cost = turnCost()
   write(
     {
       type: 'result',
@@ -102,7 +121,8 @@ function writeResult(text, recordedEvent) {
       session_id: sessionId,
       is_error: false,
       terminal_reason: 'completed',
-      result: text
+      result: text,
+      ...(cost && { total_cost_usd: conversationCost(cost) })
     },
     recordedEvent
   )
@@ -121,16 +141,11 @@ function waitForGate(name, proceed) {
   check()
 }
 
-/** Runs `quirky view` as an agent's shell would, and appends what it printed to the visual log. */
-async function runVisualCli(viewArgs) {
+/** Runs `quirky` as an agent's shell would, and appends what it printed to the visual log. */
+async function runQuirkyCli(args) {
   const result = await require('@quirky/process-host').runProcess({
     program: process.execPath,
-    args: [
-      fs.readFileSync(join(dirname(launchLog), 'visual-cli'), 'utf8'),
-      'view',
-      ...viewArgs,
-      '--json'
-    ],
+    args: [fs.readFileSync(join(dirname(launchLog), 'visual-cli'), 'utf8'), ...args, '--json'],
     cwd: process.cwd(),
     env: process.env,
     timeoutMs: 30000
@@ -139,6 +154,7 @@ async function runVisualCli(viewArgs) {
   fs.appendFileSync(`${launchLog}.visual`, `${JSON.stringify({ code, stdout, stderr })}\n`)
   return result
 }
+const runVisualCli = (viewArgs) => runQuirkyCli(['view', ...viewArgs])
 
 const SHIP_DECISION = {
   interaction: { version: 1, mode: 'action', text: 'Ship the release now, or wait a day?' },
@@ -213,6 +229,12 @@ async function startTurn(frame) {
       'inline'
     ])
     finishTurn(result.code === 0 ? 'Created the chart.' : 'Visual refused.')
+    return
+  }
+  if (prompt.includes('Run the prepared command')) {
+    const command = fs.readFileSync(join(dirname(launchLog), 'prepared-command.json'), 'utf8')
+    const { code } = await runQuirkyCli(JSON.parse(command))
+    finishTurn(code === 0 ? 'The command is done.' : 'The command failed.')
     return
   }
   if (prompt.includes('Publish a decision card')) {

@@ -15,6 +15,7 @@ import type {
 import { checkpointRoles, judgeCheckpoint } from '../../shared/fork-loops/loop-checkpoint-judgement'
 import { checkpointMeasures } from '../../shared/fork-loops/loop-checkpoint-measures'
 import type { ResultCheckpoint } from '../../shared/fork-loops/loop-result-comparison'
+import { standsFor } from '../../shared/fork-loops/loop-result-progress'
 import { resultReasonText } from '../../shared/fork-loops/loop-result-text'
 import { CheckpointSessionQueue } from '../daemon/daemon-checkpoint-session-queue'
 import { errorMessage } from './loop-agent-session'
@@ -24,7 +25,7 @@ import type { LoopCheckpointChoiceStore } from './loop-checkpoint-choice-store'
 import type { LoopCheckpointStore, StoredCheckpoint, StoredRestore } from './loop-checkpoint-store'
 import { RECENT_CHECKPOINTS_KEPT } from './loop-checkpoint-store'
 import { gitWorkspaceRoot, holdTree, isTreeHeld, releaseTrees } from './loop-checkpoint-tree'
-import { LoopComparedResults, standsFor } from './loop-compared-results'
+import { LoopComparedResults, type ComparedProgress } from './loop-compared-results'
 import { LoopStoreError, type StoredLoop } from './loop-database'
 import type { LoopEvidenceTools, LoopTargets } from './loop-driver-types'
 import { manifestDigest, readOutputs } from './loop-output-files'
@@ -230,6 +231,11 @@ export class LoopCheckpoints {
       console.warn('[loops] could not compare the results of a loop:', error)
       return undefined
     }
+  }
+
+  /** Null for a goal without trade-offs, whose own metric says how it got on. */
+  comparedProgress(loop: StoredLoop): ComparedProgress | null {
+    return this.results.progress(loop)
   }
 
   hasChoice(loopId: string): boolean {

@@ -60,6 +60,20 @@ export function gitTreeTurnChanges(
       }
 }
 
+/** The body for a turn whose trees show nothing but whose own edits Undo knows, as of files git
+ *  ignores. Null when there are none. */
+export function unlistedTurnChanges(
+  turnId: string,
+  review: TurnChangesReview
+): AgentJournalTurnChangesItem | null {
+  const files = review.undo?.files ?? []
+  return editToolTurnChanges(
+    turnId,
+    files.map(({ path }) => ({ path, status: 'modified' })),
+    { ...review, unlisted: true }
+  )
+}
+
 /** Builds a `turn-changes` body from the files the turn's edit tools named; it carries no trees,
  *  because a folder outside a repo has none. A reviewed turn that ran a command there yields one
  *  even with no files, so its card can say what the command changed is unknown. */

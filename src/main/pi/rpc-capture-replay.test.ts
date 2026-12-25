@@ -141,6 +141,11 @@ describe('scrubbed Pi 1.0.4 RPC captures', () => {
     expect(result.failed).not.toHaveBeenCalled()
     expect(result.turns[0]?.outcome).toBe('cancellation')
     expect(result.rows.some((row) => row.body.kind === 'status' && row.body.failure)).toBe(false)
+    expect(
+      result.rows.flatMap(({ body }) =>
+        body.kind === 'tool-call' ? [[body.state, body.endedAs]] : []
+      )
+    ).toEqual([['failed', 'interrupted']])
   })
   it('settles a handled extension command with no agent events', async () => {
     const result = await replay('command-only')
