@@ -150,6 +150,11 @@ Objective-specific options:
   or `integrator`.
 - Repeatable `--gate <name>=<command>` adds a check with a default timeout of 1,800 seconds.
 - `--no-lanes` disables objective task lanes.
+- `--flow-queries` gives planners a way to ask the Code Intelligence plugin about a code path, and gives
+  plan reviewers, reviewers and integrators a few cited lines: what depends on the planned files, or what
+  the source says changed since the first lane started. It is evidence only. No gate, verdict or landing
+  uses it, workers that write don't get it, and it never builds an index. When it isn't available, the
+  prompt says why. It needs a runtime that advertises `heimdall.objective-flow-queries.v1`.
 
 Defaults match the objective enrollment form: `standard` tier, `files-on-disk` landing bar, maximum
 concurrency 3, lanes enabled, whole-workspace territory (`**`), no preselected role agents or gates,

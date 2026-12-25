@@ -217,6 +217,8 @@ export const ObjectiveEnrollmentPayloadSchema = z
     roleAgents: ObjectiveRoleAgentsSchema,
     roleLaunch: ObjectiveRoleLaunchSchema.optional(),
     sitterOverrides: ObjectiveSitterOverridesSchema,
+    /** Adds what Code Intelligence cites about the code to planning and review prompts. */
+    flowQueries: z.boolean().optional(),
     gates: z
       .array(ObjectiveGateSchema)
       .max(OBJECTIVE_GATES_MAX)

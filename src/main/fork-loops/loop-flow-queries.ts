@@ -46,7 +46,7 @@ export function createLoopFlowQueries(plugins: () => AnalyzerPluginHost | null):
     }
     const answer = await readCitedAnswer(
       {
-        workspaceId: loop.worktreeId,
+        workspace: { workspaceId: loop.worktreeId },
         question: { ask: 'compare_behavior', baseline: commit ? { commit } : 'saved-index' },
         maxBytes: SUMMARY_BYTES,
         signal

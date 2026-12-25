@@ -274,7 +274,7 @@ same question, beside reading the cited files again.
 | ---------- | ------------------------------------------------------------------- |
 | An agent   | The project tool, through `quirky plugin call` or MCP               |
 | Brainstorm | The `code-path` tool of a session, answered by the host             |
-| Heimdall   | `quirky heimdall create --flow-queries`                             |
+| Heimdall   | `quirky heimdall create objective --flow-queries`                   |
 | Loops      | `quirky loop create --flow-queries`                                 |
 | Pipelines  | The `stage_behavior` tool of a run, through a declared request      |
 | Ownership  | A request for `affected_consumers@1`, once its manifest declares it |

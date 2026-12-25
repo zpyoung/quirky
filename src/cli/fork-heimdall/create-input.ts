@@ -5,6 +5,7 @@ import {
   HEIMDALL_HOSTED_REVIEW_CHECK_SCOPE_RUNTIME_CAPABILITY,
   HEIMDALL_HOSTED_REVIEW_CHECK_SCOPE_UPDATE_REQUIRED_MESSAGE,
   HEIMDALL_HOSTED_REVIEW_DERIVED_PAYLOAD_RUNTIME_CAPABILITY,
+  HEIMDALL_OBJECTIVE_FLOW_QUERIES_RUNTIME_CAPABILITY,
   HEIMDALL_OBJECTIVE_HOSTED_REVIEW_CHECK_SCOPE_UPDATE_REQUIRED_MESSAGE,
   HEIMDALL_PARALLEL_EXECUTION_RUNTIME_CAPABILITY
 } from '../../shared/fork-heimdall/capability'
@@ -206,6 +207,16 @@ export function assertHeimdallCreateCapabilities(
     throw new RuntimeClientError(
       'incompatible_runtime',
       'The selected runtime does not support objective gates. Update or restart Quirky, or retry without objective gates.'
+    )
+  }
+  if (
+    candidate.kind === 'objective' &&
+    candidate.kindPayload.flowQueries !== undefined &&
+    !runtimeCapabilities.includes(HEIMDALL_OBJECTIVE_FLOW_QUERIES_RUNTIME_CAPABILITY)
+  ) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'The selected runtime does not support flow queries. Update or restart Quirky, or retry without --flow-queries.'
     )
   }
 

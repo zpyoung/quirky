@@ -18,14 +18,14 @@ async function setup() {
   await analyzer.refresh()
   const ask = (request: Partial<CitedRequest> = {}) =>
     readCitedAnswer(
-      { workspaceId: 'w1', question: impact, maxBytes: 2000, ...request },
+      { workspace: { workspaceId: 'w1' }, question: impact, maxBytes: 2000, ...request },
       analyzer.plugins,
       reader
     )
   return { ...analyzer, ask }
 }
 
-it('gives a prompt what the project tool cites, for a bare or a full workspace ID', async () => {
+it('gives a prompt what the project tool cites, however its workspace is named', async () => {
   const { ask, call, workspaceId } = await setup()
   const answer = await ask()
   const tool = await call('cited_summary', {
@@ -40,7 +40,8 @@ it('gives a prompt what the project tool cites, for a bare or a full workspace I
     ok: true,
     value: { text: answer.text, citations: answer.citations, cursor: answer.cursor }
   })
-  expect(await ask({ workspaceId })).toEqual(answer)
+  expect(await ask({ workspace: { workspaceId } })).toEqual(answer)
+  expect(await ask({ workspace: { repoId: 'r1' } })).toEqual(answer)
 })
 
 it.each([
@@ -55,12 +56,12 @@ it.each([
   expect(answer.text).not.toMatch(/`|quirky plugin|--|src\//)
   expect(codePathSection('Code paths', [answer])).toBe(`Code paths\n${answer.text}`)
   expect(invokeCommand).not.toHaveBeenCalled()
-  expect(await ask({ workspaceId: 'w2' })).toMatchObject({ answered: false })
+  expect(await ask({ workspace: { workspaceId: 'w2' } })).toMatchObject({ answered: false })
 })
 
 it('says what is missing instead of building an index', async () => {
   const { plugins, invokeCommand, host } = indexedAnalyzer(APP_WORKSPACE)
-  const request = { workspaceId: 'w1', question: impact, maxBytes: 2000 }
+  const request = { workspace: { workspaceId: 'w1' }, question: impact, maxBytes: 2000 }
   expect(await readCitedAnswer(request, plugins, reader)).toMatchObject({
     answered: false,
     reason: 'not_indexed',
@@ -77,7 +78,8 @@ it('compares a folder with the texts someone indexed before, or says there are n
     { kind: 'folder' }
   )
   const question: FlowQuestion = { ask: 'compare_behavior', baseline: 'saved-index' }
-  const ask = () => readCitedAnswer({ workspaceId, question, maxBytes: 2000 }, plugins, reader)
+  const ask = () =>
+    readCitedAnswer({ workspace: { workspaceId }, question, maxBytes: 2000 }, plugins, reader)
   await refresh()
   expect(await ask()).toMatchObject({ answered: false, reason: 'no_baseline' })
   await refresh({ overlays: [{ relativePath: 'a.ts', version: '1', content: before }] })
@@ -96,7 +98,8 @@ it('refuses to compare with a candidate that is newer than its index', async () 
   await refresh({ tree: 'base', base: BASE_COMMIT })
   await refresh()
   const question: FlowQuestion = { ask: 'compare_behavior', baseline: { commit: BASE_COMMIT } }
-  const ask = () => readCitedAnswer({ workspaceId, question, maxBytes: 2000 }, plugins, reader)
+  const ask = () =>
+    readCitedAnswer({ workspace: { workspaceId }, question, maxBytes: 2000 }, plugins, reader)
   expect(await ask()).toMatchObject({ answered: true, total: 1 })
   host.state.disk.set('a.ts', 'export function save() {}')
   expect(await ask()).toMatchObject({ answered: false, reason: 'workspace_changed' })

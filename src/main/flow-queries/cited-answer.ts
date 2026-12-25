@@ -1,7 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { savedIndexesAnswer } from '../behavior-review/analyzer-answers'
-import { analyzedWorkspace, type AnalyzerPluginHost } from '../behavior-review/analyzed-workspace'
+import {
+  analyzedWorkspace,
+  type AnalyzerPluginHost,
+  type WorkspaceMember
+} from '../behavior-review/analyzed-workspace'
 import { BEHAVIOR_ANALYZER } from '../behavior-review/behavior-reviews'
 import type { ProviderReader } from '../plugins/plugin-provider-read'
 
@@ -52,7 +56,7 @@ export type CitedAnswer =
     }
 
 export type CitedRequest = {
-  workspaceId: string
+  workspace: WorkspaceMember
   question: FlowQuestion
   maxBytes: number
   signal?: AbortSignal
@@ -119,7 +123,7 @@ class NoProvider extends Error {}
  * no index and never throws: whatever goes wrong, the caller goes on with a limitation.
  */
 export async function readCitedAnswer(
-  { workspaceId, question, maxBytes, signal, timeoutMs = TIMEOUT_MS }: CitedRequest,
+  { workspace: member, question, maxBytes, signal, timeoutMs = TIMEOUT_MS }: CitedRequest,
   plugins: AnalyzerPluginHost | null,
   reader: ProviderReader
 ): Promise<CitedAnswer> {
@@ -137,10 +141,7 @@ export async function readCitedAnswer(
   over.promise.catch(() => {})
   let cancel: (() => Promise<unknown>) | null = null
   try {
-    const workspace = await Promise.race([
-      analyzedWorkspace({ workspaceId }, plugins),
-      over.promise
-    ])
+    const workspace = await Promise.race([analyzedWorkspace(member, plugins), over.promise])
     if (typeof workspace === 'string') {
       return limitation(workspace)
     }
