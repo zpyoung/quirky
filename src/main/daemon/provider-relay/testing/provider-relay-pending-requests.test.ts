@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProviderProcessExit } from '../../../provider-process/managed-provider-process'
+import { isProviderRelayEvent } from '../../../provider-relay/provider-relay-subscription'
 import { createNdjsonParser } from '../../ndjson'
 import { ProviderRelay } from '../provider-relay'
 import { ProviderRelayPendingRequests } from '../provider-relay-pending-requests'
@@ -417,5 +418,54 @@ describe('provider relay pending requests', () => {
       })
     expect(dataSeqs).toEqual([2])
     await relay.dispose()
+  })
+
+  it('lists a request the agent makes during the replay, unless it was cancelled meanwhile', async () => {
+    const { managed, stdout } = fakeManaged()
+    const relay = new ProviderRelay({
+      relayId: 'r-7',
+      chatKey: 'chat',
+      managed,
+      spoolPath: join(dir, 'r-7.ndjson'),
+      onSettled: () => {},
+      onDetached: () => {}
+    })
+    const request = (id: string) =>
+      `{"type":"control_request","request_id":"${id}","request":{"subtype":"can_use_tool"}}\n`
+    try {
+      await relay.attach('app-0', { socket: new PassThrough() }, 0)
+      stdout.write(request('before'))
+      await vi.waitFor(() => expect(relay.info().pendingCount).toBe(1))
+
+      const socket = new PassThrough()
+      let needDrain = true
+      Object.defineProperty(socket, 'writableNeedDrain', { get: () => needDrain })
+      const sent: { event: string; seq: number }[] = []
+      const parser = createNdjsonParser((frame) => {
+        if (isProviderRelayEvent(frame) && 'seq' in frame.payload) {
+          sent.push({ event: frame.event, seq: frame.payload.seq })
+        }
+      })
+      socket.setEncoding('utf8').on('data', (chunk: string) => parser.feed(chunk))
+      const attached = relay.attach('app-1', { socket }, 0)
+      // Lets the held request through; the replay then waits on the socket after its first line.
+      socket.emit('drain')
+      await vi.waitFor(() => expect(sent).toContainEqual({ event: 'relayData', seq: 1 }))
+
+      stdout.write(request('during'))
+      stdout.write(request('cancelled'))
+      stdout.write('{"type":"control_cancel_request","request_id":"cancelled"}\n')
+      await vi.waitFor(() => expect(relay.info().nextSeq).toBe(5))
+      needDrain = false
+      socket.emit('drain')
+
+      expect(await attached).toMatchObject({ replayThroughSeq: 4, pending: [1, 2] })
+      await tick()
+      expect(sent.filter(({ event }) => event === 'relayPending').map(({ seq }) => seq)).toEqual([
+        1, 2
+      ])
+    } finally {
+      await relay.dispose()
+    }
   })
 })

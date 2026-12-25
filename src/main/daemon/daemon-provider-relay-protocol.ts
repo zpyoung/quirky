@@ -102,7 +102,7 @@ export type ProviderRelayAcpOptions = {
 export type ProviderRelayAttachResult = {
   /** Spool records after `fromSeq` arrive as `relayData` events up to and including this seq. */
   replayThroughSeq: number
-  /** Seqs of unanswered agent requests; their lines arrive first as `relayPending` events. */
+  /** Seqs of unanswered agent requests; their lines arrive as `relayPending` events, before or right after the replay. */
   pending: number[]
   maxClientRequestId: number | null
   /** The latest accepted ACP prompt and its actual stdout response seq, even if already acked. */
