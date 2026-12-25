@@ -33,10 +33,8 @@ import {
   reconcileFailedFolderWorkspaceUpdate
 } from './folder-workspace-catalog'
 import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspace-execution-host'
-import {
-  captureWorkspaceChatDraftKeys,
-  deleteWorkspaceChatDrafts
-} from '../slices/worktrees/teardown/removed-worktree-chat-drafts'
+import { captureWorkspaceChatDraftKeys } from '../slices/worktrees/teardown/removed-worktree-chat-drafts'
+import { tearDownRemovedFolderWorkspace } from './removed-folder-workspace-teardown'
 import { confirmSharedFolderArchive } from '@/lib/ensure-hooks-confirmed'
 import { warnIfArchiveHookDidNotRun } from '../slices/worktrees/teardown/archive-hook-warning-toast'
 import { worktreeRemovalReplyTimeoutMs } from '../../../../shared/worktree/archive-hook-removal-gate'
@@ -299,15 +297,7 @@ export function createFolderWorkspaceMutationActions(
           ),
           folderWorkspacePathStatuses: {}
         }))
-        if (!get().folderWorkspaces.some((workspace) => workspace.id === folderWorkspaceId)) {
-          // Folder workspaces use the same browser registry key as worktrees;
-          // tear down Chromium guests before purging the remaining renderer state.
-          await Promise.resolve(get().shutdownWorktreeBrowsers(workspaceKey))
-          // Why here too: a server-hosted folder's local pages use this desktop's profile, which the server can't reach.
-          void get().deleteManagedBrowserSessionProfile({ kind: 'worktree', id: workspaceKey })
-          get().purgeWorktreeTerminalState([workspaceKey])
-          deleteWorkspaceChatDrafts(chatDraftKeys)
-        }
+        await tearDownRemovedFolderWorkspace(get, folderWorkspaceId, chatDraftKeys)
         return true
       } catch (err) {
         console.error('Failed to delete folder workspace:', err)
