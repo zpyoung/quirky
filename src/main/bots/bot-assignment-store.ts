@@ -11,6 +11,7 @@ import {
   type BotAssignmentResult,
   type BotAssignmentState
 } from '../../shared/bots/bot-assignment-types'
+import { prKeyFromRef } from '../../shared/bots/bot-pr-events'
 import type Database from '../sqlite/sync-database'
 import { BotAssignmentWorkerRows, field } from './bot-assignment-worker-rows'
 import { botTriggerSchema, type BotTrigger } from './bot-trigger-queue'
@@ -206,14 +207,23 @@ export class BotAssignmentStore extends BotAssignmentWorkerRows {
     )
   }
 
-  /** Assignments whose accepted result delivered this PR. */
+  /** Assignments whose accepted result delivered this PR, however its reporter wrote the link. */
   withPullRequest(prUrl: string): BotAssignmentRow[] {
-    return this.many(
-      `SELECT a.* FROM bot_assignments AS a JOIN bot_assignment_results AS r
-         ON r.assignment_id = a.id AND r.state = 'accepted'
-       WHERE json_extract(r.result_json, '$.prUrl') = ?`,
-      prUrl
-    )
+    const key = prKeyFromRef(prUrl)
+    if (key === null) {
+      return []
+    }
+    return this.database
+      .connection()
+      .prepare(
+        `SELECT a.*, json_extract(r.result_json, '$.prUrl') AS pr_url
+         FROM bot_assignments AS a JOIN bot_assignment_results AS r
+           ON r.assignment_id = a.id AND r.state = 'accepted'
+         WHERE json_extract(r.result_json, '$.prUrl') IS NOT NULL`
+      )
+      .all()
+      .filter((row) => prKeyFromRef(String(field(row, 'pr_url'))) === key)
+      .flatMap((row) => readAssignment(row) ?? [])
   }
 
   openPastDeadline(now: number): BotAssignmentRow[] {
