@@ -1,4 +1,5 @@
 import { button } from './datasets-view.js'
+import { detectorValues } from './detector-values.js'
 import { el, facts, table } from './element.js'
 import { partitionName } from './reviewers-view.js'
 
@@ -193,9 +194,52 @@ function progressSection({ experiment, results }, context) {
   )
 }
 
+/** Whether one more reviewer was worth it, or why this comparison can't say. */
+function panelSection({ smaller, larger, added, counts, doubts }, addedName, context) {
+  const { t, values } = context
+  const show = detectorValues(context)
+  const title = t('panel.title', { smaller: smaller.size, larger: larger.size })
+  const both = (valueOf) => [valueOf(smaller), valueOf(larger)]
+  return el(
+    'section',
+    { 'aria-label': title },
+    el('h3', {}, title),
+    el(
+      'p',
+      {},
+      el('strong', {}, t(doubts.length > 0 ? 'panel.inconclusive' : 'panel.observed')),
+      ` ${doubts.map((doubt) => t(`panel.doubt.${doubt}`, counts)).join(' ')}`
+    ),
+    el('p', { class: 'muted' }, t('panel.note', { added: addedName })),
+    table(
+      title,
+      [t('measure'), ...both(({ size }) => t('panel.reviewers', { count: size }))],
+      [
+        [t('metric.recall'), ...both(({ recall }) => shareText(context, recall))],
+        [
+          t('metric.cleanFalsePositives'),
+          ...both(({ cleanFalsePositives }) =>
+            untilDecided(context, cleanFalsePositives, (share) => shareText(context, share))
+          )
+        ],
+        [t('metric.falseAlarms'), ...both(({ falseAlarms }) => String(falseAlarms))],
+        [t('cost'), ...both(({ spend }) => values.totalWithQuality(spend))]
+      ]
+    ),
+    facts([
+      [t('comparedRounds'), shareText(context, added.pairs)],
+      [t('panel.onlyAdded'), show.share(added.onlyAdded)],
+      [t('addedFalseAlarms'), String(added.addedFalseAlarms)],
+      [t('addedTime'), values.duration(added.addedTimeMs)],
+      [t('addedCost'), values.totalWithQuality(added.addedSpend)],
+      [t('panel.costPerCatch'), show.perCatch(added.perCatch)]
+    ])
+  )
+}
+
 function resultsSection({ experiment, plan, results }, context) {
   const { t, values } = context
-  const { arms, combinations, counts, exploratory } = results
+  const { arms, combinations, panels, counts, exploratory } = results
   const nameOf = (armId) => arms.find((arm) => arm.armId === armId)?.name ?? armId
   return el(
     'section',
@@ -222,7 +266,8 @@ function resultsSection({ experiment, plan, results }, context) {
         [t('addedTime'), values.duration(item.addedTimeMs)],
         [t('addedCost'), values.totalWithQuality(item.addedSpend)]
       ])
-    ])
+    ]),
+    panels.map((panel) => panelSection(panel, nameOf(panel.addedId), context))
   )
 }
 

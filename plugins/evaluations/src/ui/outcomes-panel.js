@@ -1,7 +1,9 @@
 import { invoke } from '@quirky/plugin-sdk/panel'
 import { issueOutcomeResults } from './issue-outcome-view.js'
 import { newOperationId } from './outcome-fields.js'
+import { objectionResults } from './objection-view.js'
 import { outcomesResults } from './outcomes-view.js'
+import { verificationResults } from './verification-view.js'
 
 /** Midnight where the reader is, `days` after the chosen date. */
 function dayStart(text, days = 0) {
@@ -13,15 +15,32 @@ function dayStart(text, days = 0) {
 }
 
 /** The Outcomes part of the panel. It redraws only after an action, so typed text is kept. */
-export function outcomesPanel({ t, has, values, state, say, draw, explain, openRun }) {
+export function outcomesPanel({ t, has, language, values, state, say, draw, explain, openRun }) {
   const start = { issueKey: null, from: '', to: '', state: '', offset: 0 }
   const view = { ...start }
+  const allChecks = {
+    open: false,
+    recordKey: null,
+    from: '',
+    to: '',
+    revision: '',
+    task: '',
+    risk: '',
+    state: '',
+    offset: 0
+  }
+  /** What the page about checks and reviews shows, when it is open. */
+  const checks = { ...allChecks }
   let version = 0
 
   const call = (command, input) => invoke(command, { projectKey: state.projectKey, ...input })
 
   function navigate(changes, focus) {
     Object.assign(view, changes)
+    show(focus).catch(explain)
+  }
+  function navigateChecks(changes, focus) {
+    Object.assign(checks, changes)
     show(focus).catch(explain)
   }
 
@@ -49,12 +68,60 @@ export function outcomesPanel({ t, has, values, state, say, draw, explain, openR
   const context = {
     t,
     has,
+    language,
     values,
     openRun,
     act: (input) => void act(input).catch(explain)
   }
 
+  async function showChecks(focus) {
+    const current = (version += 1)
+    const { recordKey } = checks
+    const data = await call(
+      'outcomes.read',
+      recordKey
+        ? { view: 'objection', recordKey }
+        : {
+            view: 'verification',
+            from: dayStart(checks.from),
+            to: dayStart(checks.to, 1),
+            definitionKey: checks.revision || null,
+            taskClass: checks.task || null,
+            risk: checks.risk || null,
+            state: checks.state || null,
+            offset: checks.offset
+          }
+    )
+    if (current !== version || state.section !== 'outcomes') {
+      return
+    }
+    say('')
+    draw(
+      recordKey
+        ? objectionResults(data, {
+            ...context,
+            operationId: newOperationId(),
+            back: () => navigateChecks({ recordKey: null }, `objection:${recordKey}`)
+          })
+        : verificationResults(data, {
+            ...context,
+            filter: checks,
+            setFilter: (changes) =>
+              navigateChecks(
+                { offset: 0, ...changes },
+                'offset' in changes ? 'heading' : undefined
+              ),
+            openObjection: (key) => navigateChecks({ recordKey: key }, 'heading'),
+            back: () => navigateChecks({ open: false }, 'checks')
+          }),
+      focus
+    )
+  }
+
   async function show(focus) {
+    if (checks.open) {
+      return showChecks(focus)
+    }
     const current = (version += 1)
     const { issueKey } = view
     const data = await call(
@@ -87,7 +154,9 @@ export function outcomesPanel({ t, has, values, state, say, draw, explain, openR
             setPeriod: (from, to) => navigate({ from, to, offset: 0 }),
             setState: (name) => navigate({ state: name, offset: 0 }),
             page: (offset) => navigate({ offset: Math.max(0, offset) }, 'heading'),
-            openIssue: (key) => navigate({ issueKey: key }, 'heading')
+            openIssue: (key) => navigate({ issueKey: key }, 'heading'),
+            openChecks: () =>
+              navigateChecks({ open: true, from: view.from, to: view.to }, 'heading')
           }),
       focus
     )
@@ -101,6 +170,7 @@ export function outcomesPanel({ t, has, values, state, say, draw, explain, openR
     },
     reset: () => {
       Object.assign(view, start)
+      Object.assign(checks, allChecks)
     }
   }
 }

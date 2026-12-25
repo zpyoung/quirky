@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import type { EvaluationsDb } from '../store/evaluations-db'
+import { VERIFICATION_TABLES } from '../verification/verification-ledger'
 import {
   chargeIdsRow,
   chargeRow,
@@ -36,7 +37,8 @@ export const OUTCOME_TABLES = [
   'outcome_retractions',
   'outcome_charges',
   'outcome_checkpoints',
-  'outcome_run_reads'
+  'outcome_run_reads',
+  ...VERIFICATION_TABLES
 ] as const
 
 /** Who says so. `by` is null for a source that no person speaks for. */

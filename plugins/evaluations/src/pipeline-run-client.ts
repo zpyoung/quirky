@@ -1,9 +1,24 @@
 import { createHash } from 'node:crypto'
 import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
+import {
+  artifactPageSchema,
+  outputsSchema,
+  reviewsSchema,
+  snapshotSchema,
+  timestamp,
+  token,
+  VERIFICATION_RECORDS,
+  verificationSchema,
+  type ArtifactPointer,
+  type ArtifactText,
+  type RunOutput,
+  type RunReview,
+  type RunSnapshot,
+  type VerificationRecord
+} from './run-evidence-records'
 
-const token = z.string().min(1).max(128)
-const timestamp = z.string().max(64)
+export type { ArtifactPointer, ArtifactText, RunOutput, RunReview, RunSnapshot, VerificationRecord }
 
 const costSchema = z.object({
   currency: z.string().min(1).max(16).nullable(),
@@ -123,115 +138,6 @@ const changesSchema = z.object({
   cursor: token.nullable()
 })
 
-const oid = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
-const unknownFact = z.object({ unknown: token })
-/** Null when Pipelines never recorded it. */
-const known = <T extends z.ZodType>(value: T) => z.union([value, unknownFact.transform(() => null)])
-const artifactSchema = z.object({
-  id: token,
-  kind: token,
-  audience: z.enum(['worker', 'audit']),
-  digest: z
-    .string()
-    .regex(/^[0-9a-f]{64}$/)
-    .nullable()
-})
-const snapshotSchema = z.object({
-  runId: token,
-  snapshot: known(
-    z.object({
-      brief: artifactSchema.nullable(),
-      acceptanceCriteria: artifactSchema.nullable(),
-      /** The issue the run was started for. */
-      tracker: z
-        .object({
-          namespace: token,
-          id: z.string().min(1).max(256),
-          uid: z.string().max(256).nullable()
-        })
-        .nullish(),
-      definition: z.object({ digest: z.string().regex(/^[0-9a-f]{64}$/) }),
-      members: z.array(
-        z.object({
-          key: z.string(),
-          host: z.string(),
-          kind: z.enum(['git', 'folder']),
-          repoId: z.string().nullable()
-        })
-      )
-    })
-  ),
-  members: z
-    .array(
-      z.object({
-        key: z.string(),
-        finalCommit: known(oid),
-        review: z
-          .object({
-            provider: z.enum(['github', 'gitlab']),
-            repo: z.string().max(512),
-            number: z.number().int().positive()
-          })
-          .nullable()
-      })
-    )
-    .optional(),
-  replay: z.object({
-    exact: z.boolean(),
-    missing: z.array(z.object({ part: z.string(), reason: z.string() }))
-  })
-})
-const outputSchema = z.object({
-  record: z.literal('output'),
-  key: token,
-  at: timestamp,
-  stageId: z.string().max(64),
-  attempt: known(z.number().int().nonnegative()),
-  member: z.object({ key: z.string(), host: z.string() }),
-  from: known(oid),
-  head: known(oid),
-  /** Null when nothing was committed. */
-  diff: z.union([artifactSchema, unknownFact, z.null()])
-})
-const outputsSchema = z.object({ records: z.array(outputSchema), cursor: token.nullable() })
-const reviewSchema = z.object({
-  record: z.literal('review'),
-  key: token,
-  at: timestamp,
-  stageId: z.string().max(64),
-  round: known(z.number().int().nonnegative()),
-  member: z.object({ key: z.string(), host: z.string() }),
-  outcome: z.enum(['passed', 'failed']),
-  /** `unchecked` when the reviewer could have been the author. */
-  independence: z.enum(['checked', 'unchecked']),
-  /** Someone else passed the verdict on, so Pipelines doesn't take it as a pass either. */
-  relayed: z.boolean(),
-  commit: known(oid),
-  findings: known(z.array(token))
-})
-const reviewsSchema = z.object({
-  records: z.array(
-    z.union([reviewSchema, z.object({ record: z.literal('unreadable') }).transform(() => null)])
-  ),
-  cursor: token.nullable()
-})
-const artifactPageSchema = z.discriminatedUnion('state', [
-  z.object({
-    state: z.literal('available'),
-    artifact: artifactSchema,
-    offset: z.number().int().nonnegative(),
-    base64: z.base64(),
-    nextOffset: z.number().int().positive().nullable()
-  }),
-  z.object({ state: z.literal('unavailable'), reason: z.string().max(128) })
-])
-
-export type RunSnapshot = z.infer<typeof snapshotSchema>
-export type RunOutput = z.infer<typeof outputSchema>
-export type RunReview = z.infer<typeof reviewSchema>
-export type ArtifactPointer = z.infer<typeof artifactSchema>
-export type ArtifactText = { text: string; digest: string } | { unavailable: string }
-
 export type ObservedCost = z.infer<typeof costSchema>
 export type ProviderRun = z.infer<typeof runSchema>
 export type ProviderStage = z.infer<typeof stageSchema>
@@ -269,6 +175,8 @@ export type PipelineRunClient = {
   outputs(projectKey: string, runId: string): Promise<RunOutput[]>
   /** Null when a review can't be read, because the others alone could look like a pass. */
   reviews(projectKey: string, runId: string): Promise<RunReview[] | null>
+  /** Checks, findings and what became of them. Null stands for each one that can't be read. */
+  verification(projectKey: string, runId: string): Promise<(VerificationRecord | null)[]>
   artifactText(projectKey: string, artifact: ArtifactPointer): Promise<ArtifactText>
 }
 
@@ -417,7 +325,7 @@ export function createPipelineRunClient(
   async function readEvidence<T>(
     projectKey: string,
     runId: string,
-    record: 'output' | 'review',
+    record: 'output' | 'review' | (typeof VERIFICATION_RECORDS)[number],
     schema: z.ZodType<{ records: T[]; cursor: string | null }>
   ): Promise<T[]> {
     const records: T[] = []
@@ -480,6 +388,13 @@ export function createPipelineRunClient(
       const records = await readEvidence(projectKey, runId, 'review', reviewsSchema)
       const reviews = records.filter((record) => record !== null)
       return reviews.length === records.length ? reviews : null
+    },
+    verification: async (projectKey, runId) => {
+      const records: (VerificationRecord | null)[] = []
+      for (const record of VERIFICATION_RECORDS) {
+        records.push(...(await readEvidence(projectKey, runId, record, verificationSchema)))
+      }
+      return records
     },
     artifactText: readArtifact,
     list: (projectKey, cursor) =>

@@ -61,12 +61,16 @@ const answers = (tests: string) => ({
   }
 })
 
-/** Both shipped workers, a real finished run, and the host's own snapshot runner. */
-async function setup() {
-  const run = new TwoRepositoryRun(true)
-  cleanups.push(() => run.dispose())
+async function playToTheEnd(run: TwoRepositoryRun) {
   await run.play()
   await run.readDiffs()
+}
+
+/** Both shipped workers, a real run, and the host's own snapshot runner. */
+async function setup(play: (run: TwoRepositoryRun) => Promise<void> = playToTheEnd) {
+  const run = new TwoRepositoryRun(true)
+  cleanups.push(() => run.dispose())
+  await play(run)
   const profile = join(run.directory, 'evaluations')
   const secrets = new Map<string, string>()
   const snapshots = createExecutionSnapshotsHost({
@@ -272,4 +276,145 @@ it('refuses a base whose files no longer match what was recorded', async () => {
   expect(
     await owner('datasets.act', { action: 'admitted', caseKey, revision, note: 'Fine.' })
   ).toMatchObject({ problem: 'not_verified' })
+})
+
+const reportSchema = z.object({
+  report: z.object({
+    defects: z.record(z.string(), z.unknown()),
+    repair: z.record(z.string(), z.unknown())
+  }),
+  objections: z.array(z.object({ key: z.string(), name: z.string(), state: z.string() }))
+})
+
+const startReviewedBuild = (run: TwoRepositoryRun) =>
+  run.start([
+    {
+      id: 'build',
+      name: 'Build',
+      prompt: 'Build the change.',
+      gate: { kind: 'evidence', check: 'shell', command: 'test -f built.txt' }
+    },
+    { id: 'review', name: 'Review', prompt: 'Review it.', skill: null, gate: { kind: 'reviewer' } }
+  ])
+
+/** Drives a run to its end and gives back what decided its course. `look` runs in between. */
+async function decisionsOf(run: TwoRepositoryRun, look: () => Promise<void> = async () => {}) {
+  const outcomes: string[] = []
+  const advance = async (stageId: string) => {
+    outcomes.push(await run.advance(stageId))
+    await look()
+  }
+  const review = async (member: 'service' | 'web', findings: string[]) => {
+    const bySessionId = await run.launch('review', member, 'check')
+    await run.engine.recordVerdict(FIXTURE_PROJECT, {
+      runId: run.runId,
+      stageId: 'review',
+      memberKey: member,
+      bySessionId,
+      status: findings.length > 0 ? 'fail' : 'pass',
+      summary: 'Read the change.',
+      reviewedHeadOid: run.head(member),
+      ...(findings.length > 0
+        ? {
+            findingKeys: findings.map((id) => ({
+              id,
+              expected: 'A saved order is listed.',
+              observed: 'The list is empty.',
+              reproduction: 'Save an order, then list orders.'
+            }))
+          }
+        : {})
+    })
+    await look()
+  }
+  await run.launch('build', 'service', 'work')
+  await run.launch('build', 'web', 'work')
+  run.commit('web', 'built.txt', 'web change\n')
+  await advance('build')
+  run.commit('service', 'built.txt', 'service change\n')
+  await advance('build')
+  await review('service', ['orders-lost'])
+  await review('web', [])
+  await advance('review')
+  await run.launch('review', 'service', 'fix')
+  run.commit('service', 'orders.txt', 'service fix\n')
+  await review('service', [])
+  await advance('review')
+  const record = run.runs.getRun(FIXTURE_PROJECT, run.runId)
+  return {
+    outcomes,
+    status: record?.status,
+    stages: Object.values(record?.stages ?? {}).map(({ status, attempts }) => [status, attempts]),
+    hostCalls: run.hostCalls
+  }
+}
+
+it('judges what reviewers and checks caught in a real run, which goes the same way without Evaluations', async () => {
+  const alone = new TwoRepositoryRun(true)
+  cleanups.push(() => alone.dispose())
+  await startReviewedBuild(alone)
+  const expected = await decisionsOf(alone)
+
+  const { run, owner } = await setup(startReviewedBuild)
+  await owner('panel.sync', {})
+  await owner('outcomes.act', {
+    action: 'rule',
+    rule: {
+      windowDays: 7,
+      requireChecks: false,
+      requireReview: false,
+      qualityBar: null,
+      laborRate: null,
+      allocateExperiments: false
+    },
+    after: 0
+  })
+  await owner('outcomes.act', {
+    action: 'link-run',
+    runId: run.runId,
+    issue: 'SHOP-1',
+    note: 'Started for it.'
+  })
+  const read = async () =>
+    reportSchema.parse(await owner('outcomes.read', { view: 'verification' }))
+  // Someone calls every finding a false alarm as soon as it is there. The gates must not care.
+  const doubt = async () => {
+    await owner('panel.sync', {})
+    for (const { key, state } of (await read()).objections) {
+      if (state === 'unresolved') {
+        await owner('outcomes.act', {
+          action: 'judge-objection',
+          operationId: `doubt-${key}`,
+          recordKey: key,
+          ruling: { verdict: 'false-alarm' },
+          note: 'Not sure about this.',
+          evidence: null
+        })
+      }
+    }
+  }
+  expect(await decisionsOf(run, doubt)).toEqual(expected)
+
+  const { objections } = await read()
+  expect(objections.map(({ name, state }) => [name, state])).toEqual([
+    ['orders-lost', 'false-alarm'],
+    [expect.stringContaining('build'), 'false-alarm']
+  ])
+  for (const { key } of objections) {
+    await owner('outcomes.act', {
+      action: 'judge-objection',
+      operationId: `confirm-${key}`,
+      recordKey: key,
+      ruling: { verdict: 'new-defect' },
+      note: 'Reproduced on that commit.',
+      evidence: null
+    })
+  }
+  expect((await read()).report).toMatchObject({
+    defects: { distinct: 2, caught: 2, exclusive: 2, shared: 0 },
+    repair: { defects: 2 }
+  })
+  expect(
+    await owner('outcomes.read', { view: 'objection', recordKey: objections[0]?.key })
+  ).toMatchObject({ text: { observed: 'The list is empty.' } })
 })

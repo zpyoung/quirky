@@ -204,6 +204,34 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
     await press('Overview')
     await expect(report).toContainText('Failed: 0 · Pending: 1 · Unknown: 0')
 
+    await press('Outcomes')
+    await press('SHOP-1')
+    await frame.getByLabel('What did you see?').fill('Orders are lost again.')
+    await frame.getByLabel('Event', { exact: true }).selectOption('regression')
+    await press('Record this')
+    await expect(outcome).toContainText('Failed: caused a regression')
+    await press('Back to outcomes')
+    await press('See what checks and reviews caught')
+    const caught = frame.getByRole('region', { name: 'What checks and reviews caught' })
+    await expect(caught).toContainText('Undefined: no confirmed defect')
+    await frame
+      .getByRole('region', { name: 'Findings' })
+      .getByRole('button', { name: 'Caused a regression', exact: true })
+      .dispatchEvent('click')
+    await frame.getByLabel('Why? Kept in the history').fill('Reproduced on the merged commit.')
+    await frame.getByLabel('Decision', { exact: true }).selectOption('new-defect')
+    await press('Save the decision')
+    await expect(frame.getByRole('region', { name: 'History' }).first()).toContainText(
+      'Reproduced on the merged commit.'
+    )
+    await capture('evaluations-checks-finding')
+    await press('Back to checks and reviews')
+    await expect(caught).toContainText('Caught by a check or reviewer: 0 · Only found later: 1')
+    for (const theme of ['light', 'dark'] as const) {
+      await page.evaluate((theme) => window.__store?.getState().updateSettings({ theme }), theme)
+      await capture(`evaluations-checks-${theme}`)
+    }
+
     await press('Datasets')
     await press('Add the built-in cases')
     const cases = frame.getByRole('region', { name: 'Cases' }).locator('tbody tr')

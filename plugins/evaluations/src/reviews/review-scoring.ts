@@ -64,18 +64,18 @@ export type ArmMetrics = {
 }
 
 type Cases = ReadonlyMap<string, ScoredCase>
-const share = (items: readonly boolean[]): Share => ({
+export const share = (items: readonly boolean[]): Share => ({
   count: items.filter(Boolean).length,
   of: items.length
 })
-const targets = (review: ScoredReview, verdict: Judged['verdict']) =>
+export const targets = (review: ScoredReview, verdict: Judged['verdict']) =>
   new Set(review.findings.filter((item) => item.verdict === verdict).map(({ target }) => target))
 const confirmedIn = (cases: Cases, { taskId }: ScoredReview) => cases.get(taskId)?.defects ?? []
 /** A control with a confirmed defect was never clean. */
-const isClean = (cases: Cases, review: ScoredReview) =>
+export const isClean = (cases: Cases, review: ScoredReview) =>
   cases.get(review.taskId)?.label === 'clean-control' && confirmedIn(cases, review).length === 0
 
-function catches(cases: Cases, review: ScoredReview, severity?: Severity): boolean[] {
+export function catches(cases: Cases, review: ScoredReview, severity?: Severity): boolean[] {
   const caught = targets(review, 'defect')
   return confirmedIn(cases, review)
     .filter((defect) => severity === undefined || defect.severity === severity)

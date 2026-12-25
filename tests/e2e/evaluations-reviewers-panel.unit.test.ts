@@ -203,6 +203,78 @@ it('starts no review while a stop waits, so nothing outlives the comparison', as
   expect(await read()).toMatchObject({ state: 'stopped', done: 0 })
 })
 
+/** The sample reviewer asked twice, and then a different one, on the same inputs. */
+async function threeReviewers() {
+  const { sampleComparison } = await import('../../plugins/evaluations/src/seeds/sample-comparison')
+  const { arms, runner } = sampleComparison
+  const [first, added] = arms
+  if (!first || !added || runner.kind !== 'recorded') {
+    throw new Error('Expected two recorded reviewers')
+  }
+  return {
+    ...sampleComparison,
+    arms: [first, { ...first, id: 'again', name: 'Second look', prompt: 'Look again.' }, added],
+    runner: {
+      ...runner,
+      recordings: runner.recordings.flatMap((item) =>
+        item.arm === first.id ? [item, { ...item, arm: 'again' }] : [item]
+      )
+    }
+  }
+}
+
+async function addComparison(plan: unknown) {
+  await vi.waitFor(() => expect(text()).toContain('No comparisons yet'))
+  const input = document.querySelector<HTMLInputElement>('input[aria-label="Add a comparison…"]')
+  if (!input) {
+    throw new Error('Expected the file field')
+  }
+  Object.defineProperty(input, 'files', {
+    value: [new File([JSON.stringify(plan)], 'comparison.json')]
+  })
+  input.dispatchEvent(new Event('change'))
+}
+
+it('shows what a third reviewer added on matched inputs, and calls so few cases inconclusive', async () => {
+  await start('desktop', folder())
+  await freezeStaleCompletions()
+  await openReviewers()
+  await addComparison(await threeReviewers())
+  await vi.waitFor(() => expect(text()).toContain('Approving starts 12 reviews'))
+  await click('Approve and start')
+  await vi.waitFor(() => expect(text()).toContain('Reviews ended: 12/12'), { timeout: 20_000 })
+  const panels = '2 or 3 reviewers'
+  expect(region(panels)).toContain('Some findings aren’t decided.')
+  expect(region(panels)).toContain('Extra cost per extra defect$1.19 so far, not final')
+
+  await click('Decide about findings')
+  await vi.waitFor(() => expect(text()).toContain('Left to decide: 1'))
+  const [choice, note] = [
+    document.querySelector<HTMLSelectElement>('#verdict'),
+    document.querySelector<HTMLTextAreaElement>('#decision-note')
+  ]
+  if (!choice || !note) {
+    throw new Error('Expected the decision fields')
+  }
+  choice.value = 'false-alarm'
+  note.value = 'Nothing runs between two synchronous calls.'
+  await click('Save decision')
+  await vi.waitFor(() => expect(text()).toContain('Every finding is settled.'))
+  await click('Back to the comparison')
+  await vi.waitFor(() => expect(region(panels)).toContain('Inconclusive.'))
+  const shown = region(panels)
+  expect(shown).toContain(
+    'Too few cases that everyone completed: families 1, faulty cases 1, clean controls 1. Not everyone completed every round.'
+  )
+  expect(shown).not.toContain('Some findings aren’t decided.')
+  expect(shown).toContain('Known defects found0/2 (0%)2/2 (100%)')
+  expect(shown).toContain('Clean controls with a false alarm0/1 (0%)1/1 (100%)')
+  expect(shown).toContain('Defects only the added reviewer found1 of 1 (95% interval: 21%–100%)')
+  // All four of its reviews were paid for: $0.29, $0.335, $0.26 and $0.305.
+  expect(shown).toContain('Extra cost$1.19 (Reported)Extra cost per extra defect$1.19')
+  expect(shown).not.toContain('not final')
+})
+
 it('refuses to start agents, and says which settings this version of Quirky can’t hold', async () => {
   await start('desktop', folder())
   const { sampleComparison } = await import('../../plugins/evaluations/src/seeds/sample-comparison')
@@ -218,15 +290,7 @@ it('refuses to start agents, and says which settings this version of Quirky can�
     runner: { kind: 'sessions' }
   }
   await openReviewers()
-  await vi.waitFor(() => expect(text()).toContain('No comparisons yet'))
-  const input = document.querySelector<HTMLInputElement>('input[aria-label="Add a comparison…"]')
-  if (!input) {
-    throw new Error('Expected the file field')
-  }
-  Object.defineProperty(input, 'files', {
-    value: [new File([JSON.stringify(plan)], 'comparison.json')]
-  })
-  input.dispatchEvent(new Event('change'))
+  await addComparison(plan)
   await vi.waitFor(() => expect(text()).toContain('No reviewer was started'))
   expect(region('Progress')).toContain('The tools a reviewer may use can’t be limited.')
   expect(region('Progress')).toContain('writing to your repositories or delivery systems')
