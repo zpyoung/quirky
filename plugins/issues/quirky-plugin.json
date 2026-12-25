@@ -469,7 +469,8 @@
           "quirky.pipelines",
           "quirky.consult",
           "quirky.automations",
-          "quirky.tracker"
+          "quirky.tracker",
+          "quirky.evaluations"
         ]
       },
       {

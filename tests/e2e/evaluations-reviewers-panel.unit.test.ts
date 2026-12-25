@@ -33,14 +33,20 @@ afterEach(() => {
 })
 
 const { contributes } = z
-  .object({ contributes: z.object({ commands: z.array(z.object({ id: z.string() })) }) })
+  .object({
+    contributes: z.object({
+      commands: z.array(z.object({ id: z.string() })),
+      events: z.array(z.object({ on: z.literal('pullRequest.observed') }))
+    })
+  })
   .parse(JSON.parse(readFileSync('plugins/evaluations/quirky-plugin.json', 'utf8')))
 
 /** The real worker with the contracts this host really offers, and no way to start an agent. */
 async function start(kind: string, profile: string) {
   const invoke = await preparePlugin(
     evaluations,
-    contributes.commands.map(({ id }) => id)
+    contributes.commands.map(({ id }) => id),
+    contributes.events.map(({ on }) => on)
   )
   const context =
     // SAFETY: comparisons and an empty run history need only these host capabilities.

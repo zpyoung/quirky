@@ -2,6 +2,7 @@ import { invoke, onPanelShown, onPanelSlot, registerView } from '@quirky/plugin-
 import { datasetsPanel } from './datasets-panel.js'
 import { el } from './element.js'
 import { panelMessages } from './locales.js'
+import { outcomesPanel } from './outcomes-panel.js'
 import { filterFields, overviewResults } from './overview-view.js'
 import { reviewersPanel } from './reviewers-panel.js'
 import { runResults } from './run-view.js'
@@ -24,7 +25,7 @@ const state = {
   projects: [],
   canManage: false,
   projectKey: '',
-  /** @type {'runs' | 'datasets' | 'reviewers'} */
+  /** @type {'runs' | 'outcomes' | 'datasets' | 'reviewers'} */
   section: 'runs',
   filter: {},
   limit: PAGE,
@@ -46,9 +47,14 @@ view.setAttribute('aria-label', t('overview'))
 scope.setAttribute('aria-label', t('projectOrFolder'))
 refresh.textContent = t('refresh')
 sections.setAttribute('aria-label', t('sections'))
-const SECTION_NAMES = { runs: 'overview', datasets: 'datasets', reviewers: 'reviewers' }
-const tabs = Object.entries(SECTION_NAMES).map(([section, name]) => {
-  const tab = el('button', { type: 'button', onclick: () => openSection(section) }, t(name))
+const names = {
+  runs: t('overview'),
+  outcomes: t('outcomes.tab'),
+  datasets: t('datasets'),
+  reviewers: t('reviewers')
+}
+const tabs = Object.entries(names).map(([section, name]) => {
+  const tab = el('button', { type: 'button', onclick: () => openSection(section) }, name)
   sections.append(tab)
   return { section, tab }
 })
@@ -145,21 +151,7 @@ function draw(nodes, focus) {
   }
 }
 
-const datasets = datasetsPanel({
-  t,
-  has,
-  values,
-  state,
-  say,
-  draw,
-  explain,
-  openRun: (runId) => {
-    state.section = 'runs'
-    navigate({ runId }, 'heading')
-  }
-})
-
-const reviewers = reviewersPanel({
+const parts = {
   t,
   has,
   language,
@@ -168,12 +160,21 @@ const reviewers = reviewersPanel({
   say,
   draw,
   explain,
+  openRun: (runId) => {
+    state.section = 'runs'
+    navigate({ runId }, 'heading')
+  },
   openCase: (caseKey) => openSection('datasets', { caseKey })
-})
-const laterSections = { datasets, reviewers }
+}
+const datasets = datasetsPanel(parts)
+const outcomes = outcomesPanel(parts)
+const reviewers = reviewersPanel(parts)
+/** These redraw only after their own work. Nothing else changes them while they are open. */
+const editors = { datasets, outcomes, reviewers }
 
 function openSection(section, opened) {
   datasets.reset(opened)
+  outcomes.reset()
   reviewers.reset()
   shown = ''
   navigate({ section, runId: null }, opened ? 'heading' : undefined)
@@ -195,12 +196,13 @@ async function show(focus) {
     return
   }
   markSection()
-  if (state.section !== 'runs') {
+  const editor = editors[state.section]
+  if (editor) {
     version += 1
     filters.root.hidden = true
-    view.setAttribute('aria-label', t(SECTION_NAMES[state.section]))
+    view.setAttribute('aria-label', names[state.section])
     try {
-      await laterSections[state.section].show(focus)
+      await editor.show(focus)
     } finally {
       main.removeAttribute('aria-busy')
     }
@@ -246,6 +248,7 @@ async function show(focus) {
       : [
           ...overviewResults(data, {
             ...context,
+            openOutcomes: () => openSection('outcomes'),
             showMore: () => navigate({ limit: limit + PAGE })
           }),
           storedDataSection(observation)
@@ -268,8 +271,8 @@ async function follow(full = false) {
   if (!projectKey || document.hidden) {
     return
   }
-  if (state.section !== 'runs') {
-    // These change only here, and drawing them again would lose what is being typed.
+  if (editors[state.section]) {
+    // Drawing these again would lose what is being typed.
     timer = setTimeout(follow, FOLLOW_MS)
     return
   }
@@ -303,13 +306,14 @@ function select(projectKey, saved = {}) {
   }
   Object.assign(state, {
     projectKey,
-    section: Object.hasOwn(SECTION_NAMES, saved.section ?? '') ? saved.section : 'runs',
+    section: Object.hasOwn(names, saved.section ?? '') ? saved.section : 'runs',
     filter: saved.filter ?? {},
     runId: saved.runId ?? null,
     limit: PAGE,
     confirmingDelete: false
   })
   datasets.reset()
+  outcomes.reset()
   reviewers.reset()
   scope.value = projectKey
   shown = ''
@@ -348,11 +352,15 @@ const ready = invoke('panel.projects', {}).then(({ projects, canManage }) => {
 
 scope.addEventListener('change', () => select(scope.value))
 refresh.addEventListener('click', () => {
-  if (state.section !== 'runs') {
+  if (state.section === 'datasets' || state.section === 'reviewers') {
     show().catch(explain)
     return
   }
   say(t('reading'))
+  if (state.section === 'outcomes') {
+    outcomes.refresh().catch(explain)
+    return
+  }
   void follow(true)
 })
 document.addEventListener('visibilitychange', () => {

@@ -113,8 +113,22 @@ section:not([hidden]),
 .fields label {
   font-weight: 500;
 }
-.fields select {
+.fields select,
+.fields input {
+  box-sizing: border-box;
   width: 100%;
+}
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+}
+td .actions {
+  flex-wrap: nowrap;
+}
+section > button {
+  justify-self: start;
 }
 .fields.wide:not([hidden]) {
   grid-template-columns: minmax(0, 1fr);

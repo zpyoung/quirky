@@ -15,6 +15,13 @@ import {
   type WithProjectDb
 } from './dataset/dataset-commands'
 import {
+  changeOutcomes,
+  outcomeCollector,
+  reconcileProject,
+  savePullRequest
+} from './outcomes/outcome-commands'
+import { outcomeOverview, readOutcomes } from './outcomes/outcome-reads'
+import {
   changeReviews,
   continueReviews,
   readReviews,
@@ -71,7 +78,7 @@ async function approvedProjects(context: Context): Promise<string[]> {
 }
 
 async function withDb<T>(
-  context: Context,
+  context: Pick<Context, 'profile'>,
   work: (db: EvaluationsDb) => T | Promise<T>
 ): Promise<T> {
   checkFence()
@@ -88,13 +95,6 @@ async function withDb<T>(
   }
 }
 
-function withObservations<T>(
-  context: Context,
-  work: (observations: RunObservations) => T | Promise<T>
-): Promise<T> {
-  return withDb(context, (db) => work(new RunObservations(db)))
-}
-
 async function checkScope(context: Context, projectKey: string): Promise<void> {
   if (!(await approvedProjects(context)).includes(projectKey)) {
     throw new Error('scope_denied')
@@ -104,10 +104,10 @@ async function checkScope(context: Context, projectKey: string): Promise<void> {
 async function withProject<T>(
   context: Context,
   projectKey: string,
-  work: (observations: RunObservations) => T | Promise<T>
+  work: (observations: RunObservations, db: EvaluationsDb) => T | Promise<T>
 ): Promise<T> {
   await checkScope(context, projectKey)
-  return withObservations(context, work)
+  return withDb(context, (db) => work(new RunObservations(db), db))
 }
 
 function projectDb(context: Context): WithProjectDb {
@@ -122,6 +122,7 @@ const syncing = new Map<string, Promise<SyncOutcome>>()
 /** The panel and the job share one pass per project. */
 async function syncProject(
   context: Context,
+  db: EvaluationsDb,
   observations: RunObservations,
   projectKey: string,
   deadline: number
@@ -132,12 +133,14 @@ async function syncProject(
     if (Date.now() >= deadline || !observations.observation(projectKey).list_pending) {
       return outcome
     }
-    return syncProject(context, observations, projectKey, deadline)
+    return syncProject(context, db, observations, projectKey, deadline)
   }
-  const pass = syncRunHistory({
-    observations,
-    client: createPipelineRunClient(context.requests, deadline),
-    projectKey
+  const client = createPipelineRunClient(context.requests, deadline)
+  const pass = syncRunHistory({ observations, client, projectKey }).then(async (outcome) => {
+    if (outcome.state === 'ok') {
+      await outcomeCollector(db, projectKey).readRuns(client)
+    }
+    return outcome
   })
   syncing.set(projectKey, pass)
   try {
@@ -168,7 +171,7 @@ async function listProjects(context: Context) {
 function readPanel(context: Context, rawInput: unknown) {
   const input = readInput.parse(rawInput)
   const { projectKey } = input
-  return withProject(context, projectKey, (observations) => {
+  return withProject(context, projectKey, (observations, db) => {
     const state = observations.observation(projectKey)
     const observation = {
       observing: state.observing,
@@ -195,9 +198,11 @@ function readPanel(context: Context, rawInput: unknown) {
           .map(({ runId }) => runId)
       }
     }
+    const now = Date.now()
     return {
       observation,
-      ...buildOverview(observations.runs(projectKey), input.filter, Date.now(), input.limit)
+      ...buildOverview(observations.runs(projectKey), input.filter, now, input.limit),
+      outcomes: outcomeOverview(db, projectKey, input.filter, now)
     }
   })
 }
@@ -205,7 +210,8 @@ function readPanel(context: Context, rawInput: unknown) {
 async function followApprovedProjects(context: Context): Promise<void> {
   const projects = await approvedProjects(context)
   const deadline = Date.now() + JOB_BUDGET_MS
-  await withObservations(context, async (observations) => {
+  await withDb(context, async (db) => {
+    const observations = new RunObservations(db)
     const due = projects
       .map((projectKey) => ({
         projectKey,
@@ -219,7 +225,8 @@ async function followApprovedProjects(context: Context): Promise<void> {
         return
       }
       try {
-        await syncProject(context, observations, projectKey, now + share)
+        await syncProject(context, db, observations, projectKey, now + share)
+        await reconcileProject(context, db, projectKey, now + share)
       } catch (error) {
         checkFence()
         console.error('Could not observe pipeline runs', projectKey, error)
@@ -238,11 +245,11 @@ export default definePlugin({
     registry.command('panel.read', readPanel)
     registry.command('panel.sync', async (context, rawInput) => {
       const { projectKey, full } = syncInput.parse(rawInput)
-      return withProject(context, projectKey, (observations) => {
+      return withProject(context, projectKey, (observations, db) => {
         if (full) {
           observations.requestFullList(projectKey)
         }
-        return syncProject(context, observations, projectKey, Date.now() + PANEL_BUDGET_MS)
+        return syncProject(context, db, observations, projectKey, Date.now() + PANEL_BUDGET_MS)
       })
     })
     registry.command('panel.action', async (context, rawInput) => {
@@ -273,6 +280,15 @@ export default definePlugin({
     )
     registry.command('reviews.act', (context, input) =>
       changeReviews(context, input, projectDb(context))
+    )
+    registry.command('outcomes.read', (context, input) =>
+      readOutcomes(context, input, projectDb(context))
+    )
+    registry.command('outcomes.act', (context, input) =>
+      changeOutcomes(context, input, projectDb(context))
+    )
+    registry.on('pullRequest.observed', (context, event) =>
+      savePullRequest(context, event, (work) => withDb(context, work))
     )
     registry.command('job.tick', async (context, rawInput) => {
       const { lease } = jobInput.parse(rawInput)

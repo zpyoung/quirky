@@ -1,4 +1,5 @@
 import translations from './translations.json'
+import outcomes from './translations-outcomes.json'
 
 /** Traditional Chinese has no catalog, and Simplified would be wrong for it. */
 export function panelMessages(tag) {
@@ -6,7 +7,7 @@ export function panelMessages(tag) {
   const [primary] = locale.split('-')
   const language =
     Object.hasOwn(translations, primary) && !/^zh-(tw|hk|hant)/.test(locale) ? primary : 'en'
-  const messages = translations[language]
+  const messages = { ...translations[language], ...outcomes[language] }
   return {
     language,
     has: (key) => Object.hasOwn(messages, key),

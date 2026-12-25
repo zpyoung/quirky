@@ -1,12 +1,14 @@
 # Evaluations (`quirky.evaluations`)
 
-Shows how pipeline runs went, across pipelines and definition revisions, keeps reviewed
-[datasets](#datasets) for testing reviewers and agents, and [compares reviewers](#comparing-reviewers)
-on them. It reads the run history that
-[Pipelines](../pipelines/README.md) publishes and never changes a run, a workspace or an issue.
+Shows how pipeline runs went, across pipelines and definition revisions, what became of the issues
+they worked on, keeps reviewed [datasets](#datasets) for testing reviewers and agents, and
+[compares reviewers](#comparing-reviewers) on them. It reads the run history that
+[Pipelines](../pipelines/README.md) publishes and never changes a run, a workspace, a pull request or
+an issue.
 
-It shows **execution**: whether the stages finished, how long they took, who had to step in and what
-the agents cost. A completed run is not proof that the change was correct, merged or kept.
+**Execution** says whether the stages finished, how long they took, who had to step in and what the
+agents cost. A completed run is not proof that the change was correct, merged or kept.
+[Delivery outcomes](#delivery-outcomes) is about that, and is off until you turn it on.
 
 ## Build and package
 
@@ -34,11 +36,12 @@ everyone for approval, and this one is for people who maintain pipelines. Leave 
 3. Allow Pipelines to use the same projects. It needs a version that lists `quirky.evaluations` as a
    consumer of `runs.list`, `runs.get` and `runs.changes`. An older one still runs pipelines, and
    Evaluations says that access is missing. Making cases from runs also needs `runs.snapshot`,
-   `runs.evidence` and `artifacts.get`.
+   `runs.evidence` and `artifacts.get`. Delivery outcomes also read `runs.snapshot` and
+   `runs.evidence`, and `lookup` of [Issues](../issues/README.md).
 4. Open **Evaluations** from Settings.
 
 On a remote host, the plugin runs and stores its data there. A paired phone or another computer can
-only read. Pausing and deleting need the desktop app on the host. On a headless host, disable the
+only read. Pausing, deleting, and recording or correcting outcomes need the desktop app on the host. On a headless host, disable the
 plugin instead and delete its data folder.
 
 The panel lists up to 150 runs and 50 revisions at a time so that a phone can receive them. The
@@ -70,6 +73,78 @@ What Pipelines can't say stays visible:
 - **Details** are marked when a stage reaches the 50-record limit of version 1, when a run is larger
   than the 64 KiB a request can carry, and when Pipelines no longer returns it. Version 2 sends
   every record in pages, so neither limit applies to it.
+
+## Delivery outcomes
+
+**Outcomes** answers what a completed run can't: which issues stayed fixed, and what each of those
+successes cost. Turn it on for a project by saving a **success rule** there. Until then nothing extra
+is asked for or stored. Version 1.2.0 asks for two new permissions, reading pull requests and
+receiving their events, so Quirky asks you to approve the plugin again.
+
+### When an issue counts as a success
+
+| Outcome   | Meaning                                                                                            |
+| --------- | -------------------------------------------------------------------------------------------------- |
+| Confirmed | Delivered, meets the rule, and a person looked after the window ended and found no problem         |
+| Failed    | Reverted, reopened, corrected or a regression inside the window, or rejected, closed or abandoned  |
+| Pending   | A run or pull request is still open, or the window hasn't ended                                    |
+| Unknown   | Something is missing: a delivery, a CI result, an independent review, or the look after the window |
+
+The rule sets the window (7 or 30 days from the last delivery), whether CI and an independent review
+must pass, and optionally a quality bar, an hourly rate for human time and a total that includes
+experiments. Every change is a new version and the earlier ones stay. The report uses the newest.
+
+A problem after the window is shown but doesn't change the outcome of that window. A later pull
+request, commit or run for the same issue is not taken as corrective work: a person has to say so.
+A merge says nothing about deployment or production.
+
+### Where the facts come from
+
+| Fact                                                            | Source                                                                      |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Runs, their cost, whether an agent started, verification        | Pipelines, `runs.*`                                                         |
+| The issue a run was started for, commits, reviews, pull request | Pipelines, `runs.snapshot@2` and `runs.evidence@2`                          |
+| Pull request state, CI and merge                                | The host's `pullRequest.observed` event, while the desktop app refreshes it |
+| Revert                                                          | A merged pull request seen that way whose text says it reverts another      |
+| Pull request state 1 hour, 7 days and 30 days after the merge   | The host's `repositoryReviews.inspect`                                      |
+| Issue open again                                                | `lookup` of Quirky Issues, at the same times                                |
+| Everything else                                                 | A person, with the time, a note and optionally a link                       |
+
+**Not collected automatically**, because no contract offers it: reviews and requested changes on
+GitHub or GitLab, corrective work, linked regressions, reverts Quirky hasn't seen, reopened issues in
+other trackers, deployment and production health, human minutes, and referee, reset or verification
+charges made outside a run. The panel lists these too. Evaluations never calls `gh` or a tracker.
+
+A merge counts from when Quirky first saw it, because the event has no time. The later checks run in
+the plugin's job. Each is saved before it asks, so one that a restart cut short is made again, and one
+that was due while Quirky was closed is made at the next start. After 6 attempts without an answer it
+is marked as given up.
+
+### Linking work to issues
+
+Runs link to the issue they were started for, and pull requests to their runs or to the one known
+issue that their branch or title names. When several match, or only the description mentions an
+issue, the link waits under **Links to settle** and counts for nothing. One issue can have several
+runs and pull requests. A pull request that only an experiment made is no delivery, and neither is one
+titled `Revert "…"`. A person can link, unlink or take back anything; that adds an entry and never
+removes one, and a source can't undo it later.
+
+### What a success costs
+
+The report covers issues whose first live run started in the chosen period, and counts each whole.
+
+- **Delivery cost** is every live run up to the end of the window, with abandoned attempts and fixes,
+  plus referee, reset, verification and other charges recorded for the issue. It is divided by the
+  distinct confirmed issues.
+- A charge counts once by its run or operation ID, also when several issues share it. A later amount
+  for the same operation replaces the earlier one.
+- Replay, optimization, shadow and validation are never part of it and never add an issue. The rule
+  can add a second total that includes them.
+- Amounts are whole millionths, added per currency and never converted.
+- A missing charge, a run that is still going or an issue without an outcome makes the figure "not
+  final". Without a confirmed
+  success there is no figure.
+- The quality bar compares successes with issues. Cost never affects it.
 
 ## Datasets
 
@@ -301,15 +376,20 @@ datasets. Folder workspaces and remote hosts work when the cases carry their own
 
 Everything is in `plugin-data/quirky.evaluations/evaluations.db` in the Quirky profile: run
 summaries, stage details (including redacted check diagnostics), event IDs and positions, and the
-[datasets](#datasets) and [comparisons](#comparing-reviewers) you add. Run history holds no
-transcripts, briefs or credentials. A case made from a run holds that run's brief, criteria and diff,
-as Pipelines redacted them. Nothing expires on its own, and runs stay after Pipelines deletes them.
+[datasets](#datasets) and [comparisons](#comparing-reviewers) you add. With delivery outcomes on, it
+also holds issue IDs, pull request addresses, titles and branches, review verdicts, and what people
+recorded, with their names. The text of a pull request is searched for issue IDs and not kept. Run
+history holds no transcripts, briefs or credentials. A case made from a run holds that run's brief,
+criteria and diff, as Pipelines redacted them. Nothing expires on its own, and runs stay after
+Pipelines deletes them.
 
 The key for private cases belongs to the installed plugin. If you install Evaluations from another
 source or lose the system's key store, private cases can't be read again. Keep their files.
 
 - **Pause observation** stops all requests for a project and keeps its data.
-- **Delete stored runs** removes one project's data and leaves it paused. Do this before you revoke
+- **Stop following outcomes** stops collecting them and keeps what is there.
+- **Delete stored runs** removes one project's runs, success rules and delivery outcomes, including
+  what people recorded, and leaves it paused. Do this before you revoke
   a project's access, because the panel can't reach its data afterwards.
 - To remove everything, uninstall the plugin, then delete `plugin-data/quirky.evaluations/`.
 
@@ -326,5 +406,10 @@ Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines, which n
   settings.
 - `src/pipeline-run-client.ts` is the only module that knows the Pipelines contract. It asks for
   version 2 of `runs.list` and `runs.get` and falls back to version 1.
+- `src/outcomes/issue-outcomes.ts` works out outcomes and `outcome-report.ts` the figures. Both are
+  pure: they take the ledger's records, the runs, a rule and the time.
+- `src/contracts/delivery-outcome-fixture.ts` runs collection, storage and report over
+  `DeliveryRecord`s. Its four records are made up. When Pipelines publishes a fixture of real release
+  records, map them to `DeliveryRecord` and pass them to `seed`.
 - Append to `MIGRATIONS` in `src/store/evaluations-db.ts` for new tables. Never edit a shipped entry.
 - Each panel view is a function in `src/ui/` that returns elements for the data it is given.

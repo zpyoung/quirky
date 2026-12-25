@@ -272,6 +272,129 @@ CREATE TABLE reviewer_rulings (
   at INTEGER NOT NULL,
   PRIMARY KEY (project_key, review_id, group_id)
 ) STRICT;
+`,
+  // Delivery outcomes. What was seen or decided is only ever added to; reports are worked out from it.
+  `
+CREATE TABLE outcome_tracking (
+  project_key TEXT PRIMARY KEY,
+  tracking INTEGER NOT NULL,
+  run_records TEXT NOT NULL DEFAULT 'unchecked',
+  issue_records TEXT NOT NULL DEFAULT 'unchecked'
+) STRICT;
+CREATE TABLE outcome_rules (
+  project_key TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  rule_json TEXT NOT NULL,
+  by TEXT NOT NULL,
+  at INTEGER NOT NULL,
+  PRIMARY KEY (project_key, version)
+) STRICT;
+CREATE TABLE outcome_issues (
+  project_key TEXT NOT NULL,
+  issue_key TEXT NOT NULL,
+  namespace TEXT NOT NULL,
+  external_id TEXT NOT NULL,
+  uid TEXT,
+  at INTEGER NOT NULL,
+  PRIMARY KEY (project_key, issue_key)
+) STRICT;
+CREATE TABLE outcome_pull_requests (
+  project_key TEXT NOT NULL,
+  pr_key TEXT NOT NULL,
+  url TEXT,
+  title TEXT,
+  branch TEXT,
+  repo_id TEXT,
+  mentions_json TEXT NOT NULL,
+  first_seen_at INTEGER NOT NULL,
+  PRIMARY KEY (project_key, pr_key)
+) STRICT;
+CREATE TABLE outcome_links (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_key TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('run-issue', 'run-pull-request', 'pull-request-issue')),
+  from_key TEXT NOT NULL,
+  to_key TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('proposed', 'confirmed', 'rejected')),
+  source TEXT NOT NULL,
+  evidence TEXT,
+  by TEXT,
+  note TEXT,
+  at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX outcome_links_by_pair ON outcome_links(project_key, kind, from_key, to_key, seq);
+CREATE TABLE outcome_observations (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_key TEXT NOT NULL,
+  observation_id TEXT NOT NULL,
+  subject_kind TEXT NOT NULL CHECK (subject_kind IN ('issue', 'run', 'pull-request')),
+  subject_key TEXT NOT NULL,
+  fact TEXT NOT NULL,
+  value TEXT NOT NULL,
+  detail_json TEXT,
+  source TEXT NOT NULL,
+  evidence TEXT,
+  by TEXT,
+  note TEXT,
+  occurred_at INTEGER NOT NULL,
+  recorded_at INTEGER NOT NULL,
+  UNIQUE (project_key, observation_id)
+) STRICT;
+CREATE INDEX outcome_observations_by_subject
+  ON outcome_observations(project_key, subject_kind, subject_key, fact, seq);
+CREATE TABLE outcome_retractions (
+  project_key TEXT NOT NULL,
+  observation_id TEXT NOT NULL,
+  by TEXT NOT NULL,
+  note TEXT NOT NULL,
+  at INTEGER NOT NULL,
+  PRIMARY KEY (project_key, observation_id)
+) STRICT;
+CREATE TABLE outcome_charges (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_key TEXT NOT NULL,
+  operation_id TEXT NOT NULL,
+  issue_key TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  currency TEXT,
+  micros TEXT,
+  source TEXT NOT NULL,
+  evidence TEXT,
+  by TEXT,
+  note TEXT,
+  occurred_at INTEGER NOT NULL,
+  recorded_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX outcome_charges_by_operation ON outcome_charges(project_key, operation_id, seq);
+CREATE TABLE outcome_checkpoints (
+  project_key TEXT NOT NULL,
+  pr_key TEXT NOT NULL,
+  day INTEGER NOT NULL,
+  due_at INTEGER NOT NULL,
+  next_at INTEGER NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('waiting', 'checking', 'done', 'incomplete')),
+  attempts INTEGER NOT NULL DEFAULT 0,
+  checked_at INTEGER,
+  result_json TEXT,
+  PRIMARY KEY (project_key, pr_key, day)
+) STRICT;
+CREATE TABLE outcome_run_reads (
+  project_key TEXT NOT NULL,
+  run_id TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  charge_ids_json TEXT NOT NULL,
+  failures INTEGER NOT NULL DEFAULT 0,
+  due_at INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (project_key, run_id)
+) STRICT;
+CREATE TRIGGER outcome_links_append_only BEFORE UPDATE ON outcome_links
+BEGIN SELECT RAISE(ABORT, 'outcome_history_is_append_only'); END;
+CREATE TRIGGER outcome_observations_append_only BEFORE UPDATE ON outcome_observations
+BEGIN SELECT RAISE(ABORT, 'outcome_history_is_append_only'); END;
+CREATE TRIGGER outcome_charges_append_only BEFORE UPDATE ON outcome_charges
+BEGIN SELECT RAISE(ABORT, 'outcome_history_is_append_only'); END;
+CREATE TRIGGER outcome_rules_append_only BEFORE UPDATE ON outcome_rules
+BEGIN SELECT RAISE(ABORT, 'outcome_history_is_append_only'); END;
 `
 ]
 

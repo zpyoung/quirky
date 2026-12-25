@@ -170,6 +170,40 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
 
     const press = (name: string) =>
       frame.getByRole('button', { name, exact: true }).dispatchEvent('click')
+    await press('Outcomes')
+    await press('Start following outcomes')
+    await expect(frame.getByRole('region', { name: 'Success rule' })).toContainText(
+      'Outcomes are being followed.'
+    )
+    const unlinked = frame
+      .getByRole('region', { name: 'Runs without an issue' })
+      .locator('tbody tr')
+    await expect(unlinked).toHaveCount(2, { timeout: 30000 })
+    await frame.getByLabel('Why? Kept in the history').fill('The run was started for it by hand.')
+    await frame.getByLabel('Issue ID for a run').fill('SHOP-1')
+    await unlinked
+      .filter({ hasText: stopped })
+      .getByRole('button', { name: 'Link to the issue' })
+      .dispatchEvent('click')
+    const outcome = frame.getByRole('region', { name: 'Outcome', exact: true })
+    await expect(outcome).toContainText('Unknown: no delivery seen')
+    await frame.getByLabel('What did you see?').fill('Merged on GitHub.')
+    await frame.getByLabel('Pull request address').fill('https://github.com/shop/app/pull/1')
+    await frame.locator('#record-pr-state').selectOption('merged')
+    await press('Link the pull request')
+    await expect(outcome).toContainText('Pending: the window is still open')
+    await expect(outcome).toContainText('A merge doesn’t show that a change was deployed')
+    await capture('evaluations-issue-outcome')
+    await press('Back to outcomes')
+    const report = frame.getByRole('region', { name: 'Delivery outcomes' })
+    await expect(report).toContainText('No confirmed success yet')
+    for (const theme of ['light', 'dark'] as const) {
+      await page.evaluate((theme) => window.__store?.getState().updateSettings({ theme }), theme)
+      await capture(`evaluations-outcomes-${theme}`)
+    }
+    await press('Overview')
+    await expect(report).toContainText('Failed: 0 · Pending: 1 · Unknown: 0')
+
     await press('Datasets')
     await press('Add the built-in cases')
     const cases = frame.getByRole('region', { name: 'Cases' }).locator('tbody tr')

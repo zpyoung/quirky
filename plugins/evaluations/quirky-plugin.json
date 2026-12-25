@@ -5,7 +5,7 @@
   "id": "evaluations",
   "name": "Evaluations",
   "version": "1.2.0",
-  "description": "Overview of pipeline runs, reviewed evaluation cases with separate participant and evaluator material, and comparisons of reviewers on them.",
+  "description": "Overview of pipeline runs and what became of the issues they worked on, reviewed evaluation cases with separate participant and evaluator material, and comparisons of reviewers on them.",
   "engines": {
     "quirky": ">=__FIRST_V2_HOST__"
   },
@@ -21,7 +21,9 @@
     "panels.project": 1,
     "ui.slots": 1,
     "executionSnapshots": 1,
-    "secrets": 1
+    "secrets": 1,
+    "pullRequests": 1,
+    "repositoryReviews": 1
   },
   "capabilities": [
     {
@@ -44,9 +46,20 @@
     },
     {
       "kind": "secrets"
+    },
+    {
+      "kind": "events:subscribe"
+    },
+    {
+      "kind": "pullRequests:read"
     }
   ],
   "contributes": {
+    "events": [
+      {
+        "on": "pullRequest.observed"
+      }
+    ],
     "panels": [
       {
         "id": "overview",
@@ -109,6 +122,16 @@
         "internal": true
       },
       {
+        "id": "outcomes.read",
+        "title": "Read delivery outcomes",
+        "internal": true
+      },
+      {
+        "id": "outcomes.act",
+        "title": "Record delivery outcomes",
+        "internal": true
+      },
+      {
         "id": "job.tick",
         "title": "Follow pipeline runs",
         "internal": true
@@ -149,6 +172,14 @@
       },
       {
         "id": "reviews.act",
+        "access": "project"
+      },
+      {
+        "id": "outcomes.read",
+        "access": "project"
+      },
+      {
+        "id": "outcomes.act",
         "access": "project"
       }
     ],
@@ -217,6 +248,11 @@
         "pluginKey": "quirky.pipelines",
         "name": "artifacts.get",
         "version": 2
+      },
+      {
+        "pluginKey": "quirky.issues",
+        "name": "lookup",
+        "version": 1
       }
     ]
   }

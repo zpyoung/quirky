@@ -17,7 +17,7 @@ export const UNCALLED_ROUTES: readonly UncalledRoute[] = [
   ...uncalled(
     'quirky.issues',
     'Published with the tracker plugin; its named consumers never ask.',
-    ['lookup@1', 'search@1', 'changes@1', 'link@1', 'reserve@1', 'commit@1', 'release@1']
+    ['search@1', 'changes@1', 'link@1', 'reserve@1', 'commit@1', 'release@1']
   ),
   ...uncalled(
     'quirky.pipelines',
