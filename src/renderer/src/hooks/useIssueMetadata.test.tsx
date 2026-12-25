@@ -157,6 +157,26 @@ describe('useIssueMetadata hooks', () => {
     expect(githubMocks.listAssignableUsers).toHaveBeenCalledTimes(2)
   })
 
+  it('asks a paired server for the assignees of the repository the item is in', async () => {
+    const ownerRepo = { owner: 'fork', repo: 'widgets', host: 'github.com' }
+    const target = { kind: 'environment', environmentId: 'env-assignees' } as const
+    runtimeMocks.callRuntimeRpc.mockResolvedValue([])
+    function Probe(): null {
+      useRepoAssignees('/server/repo', 'server-repo', { target, ownerRepo })
+      return null
+    }
+
+    renderProbe(<Probe />)
+    await flushEffects()
+
+    expect(runtimeMocks.callRuntimeRpc).toHaveBeenCalledExactlyOnceWith(
+      target,
+      'github.listAssignableUsers',
+      { repo: 'server-repo', ownerRepo },
+      { timeoutMs: 15_000 }
+    )
+  })
+
   it('prefers an explicit remote environment and repo id', async () => {
     let labels: string[] = []
     runtimeMocks.callRuntimeRpc.mockResolvedValue(['remote'])

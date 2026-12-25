@@ -15,12 +15,20 @@ export function createHostedReviewSitterMutationTracker(): HostedReviewSitterMut
   }
 }
 
-export function tagHostedReviewPreDispatchError(error: unknown): Error & { effect: 'not-landed' } {
+/** The runner honours `not-landed` only alongside a non-blank reason. */
+export function tagHostedReviewPreDispatchError(error: unknown): Error & {
+  effect: 'not-landed'
+  reason: string
+} {
   if (error instanceof Error && error.name === 'LeaseLostError') {
     throw error
   }
   const tagged = error instanceof Error ? error : new Error(String(error))
-  return Object.assign(tagged, { effect: 'not-landed' as const })
+  const reason =
+    'reason' in tagged && typeof tagged.reason === 'string' && tagged.reason.trim()
+      ? tagged.reason
+      : tagged.message.trim() || 'pre-dispatch-failure'
+  return Object.assign(tagged, { effect: 'not-landed' as const, reason })
 }
 
 export function expectedStateMismatch(detail: string): Error & {
