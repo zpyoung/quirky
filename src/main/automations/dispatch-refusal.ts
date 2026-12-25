@@ -10,6 +10,7 @@ import type { Store } from '../persistence'
 import type {
   Automation,
   AutomationDispatchRequest,
+  AutomationDispatchResult,
   AutomationRun
 } from '../../shared/automations-types'
 import { resolveAutomationRunTarget, type AutomationRunTargetResult } from './run-target-resolution'
@@ -107,14 +108,14 @@ export async function recordUnevaluableAutomation(input: {
 export async function sendRendererDispatch(
   channel: Pick<WebContents, 'send'> | null,
   payload: AutomationDispatchRequest,
-  runs: AutomationRunWriter,
+  markDispatchResult: (result: AutomationDispatchResult) => Promise<AutomationRun>,
   run: AutomationRun
 ): Promise<AutomationRun> {
   try {
     channel?.send('automations:dispatchRequested', payload)
     return run
   } catch (error) {
-    return runs.updateRun({
+    return markDispatchResult({
       runId: run.id,
       status: 'dispatch_failed',
       workspaceId: run.workspaceId,

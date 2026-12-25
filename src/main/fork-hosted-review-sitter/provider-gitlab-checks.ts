@@ -397,6 +397,11 @@ export function defaultMergeMethod(project: GitLabProject): {
 function queueRequirement(project: GitLabProject): { required: boolean; known: boolean } {
   const enabled = booleanValue(project.merge_trains_enabled)
   const enforcement = stringValue(project.merge_train_enforcement).toLowerCase()
+  // GitLab omits these paid-tier fields on Free; the core policy field shows that the project loaded
+  const trainsUnavailable =
+    project.merge_trains_enabled === undefined &&
+    project.merge_train_enforcement === undefined &&
+    booleanValue(project.only_allow_merge_if_pipeline_succeeds) !== null
   if (
     enabled === true &&
     ['always', 'required', 'enforce_for_all_users', 'enforce_with_owner_override'].includes(
@@ -406,6 +411,7 @@ function queueRequirement(project: GitLabProject): { required: boolean; known: b
     return { required: true, known: true }
   }
   if (
+    trainsUnavailable ||
     enabled === false ||
     ['disabled', 'none', 'allow_bypass'].includes(enforcement) ||
     (enabled === true && !enforcement)

@@ -136,7 +136,7 @@ describe.each(['whole', 'first', 'append'] as const)('runtime %s base64 write', 
         expect(mocks.writeFile).toHaveBeenCalledWith(destination, expected, { flag: 'a' })
         expect(mocks.open).not.toHaveBeenCalled()
       } else {
-        expect(mocks.open).toHaveBeenCalledWith(destination, 'wx')
+        expect(mocks.open).toHaveBeenCalledWith(destination, 'wx', undefined)
         expect(mocks.writeHandle).toHaveBeenCalledWith(expected)
         expect(mocks.closeHandle).toHaveBeenCalledTimes(1)
         expect(mocks.removePartial).not.toHaveBeenCalled()
