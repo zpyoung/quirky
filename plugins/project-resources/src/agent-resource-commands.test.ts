@@ -201,15 +201,25 @@ describe('agent suggestions', () => {
   it('retains guidance only through accepting, and changing it needs a new review', async () => {
     const entry = await snippet()
     const first = suggestionOf(await propose(APP, { ...payloadOf(entry), retain: 'guidance' }))
-    expect(await decide('suggestions.accept', first)).toMatchObject({ ok: true })
+    const accepted = suggestionSchema.parse(await decide('suggestions.accept', first)).value
+      .suggestion
+    expect(accepted.state).toBe('accepted')
     const entries = z
       .object({ ok: z.literal(true), value: z.object({ items: z.array(resourceEntrySchema) }) })
       .parse(await call('resources.list', { projectKey: APP, only: entry.id })).value.items
     expect(entries[0]?.guidance?.description).toBe('Release checklist')
+    // A stale revision conflicts; the latest accepted revision is simply closed.
     expect(await decide('suggestions.edit', first, { payload: payloadOf(entry) })).toMatchObject({
       ok: false,
-      code: 'suggestion_closed'
+      code: 'revision_conflict'
     })
+    expect(await decide('suggestions.edit', accepted, { payload: payloadOf(entry) })).toMatchObject(
+      { ok: false, code: 'suggestion_closed' }
+    )
+    const after = z
+      .object({ ok: z.literal(true), value: z.object({ items: z.array(resourceEntrySchema) }) })
+      .parse(await call('resources.list', { projectKey: APP, only: entry.id })).value.items
+    expect(after[0]?.guidance?.description).toBe('Release checklist')
   })
 
   it('accepts an ordered group whole, or not at all when one source moved', async () => {
@@ -247,10 +257,12 @@ describe('agent suggestions', () => {
     const members = z
       .object({
         ok: z.literal(true),
-        value: z.object({ items: z.array(z.looseObject({ resourceId: z.string() })) })
+        value: z.object({
+          items: z.array(z.looseObject({ membership: z.looseObject({ resourceId: z.string() }) }))
+        })
       })
       .parse(await call('collections.read', { projectKey: APP, id: collection.id })).value.items
-    expect(members.map((member) => member.resourceId)).toEqual([one.id, two.id])
+    expect(members.map((member) => member.membership.resourceId)).toEqual([one.id, two.id])
 
     // A second group whose second source changes is refused whole.
     const three = await snippet(APP, 'Third note')
