@@ -7,7 +7,11 @@ import {
 import { RUBRIC_SETUP_PROBLEM_TEXT, type RubricSetupProblem } from './loop-rubric-setup'
 import { PauseReasonSchema, type PauseReason } from './loop-types'
 import { pauseReasonSentence } from './pause-reason-text'
-import { RubricEvidenceKindSchema, type RubricEvidenceKind } from './rubric-assessment'
+import {
+  isEvidenceStillToCome,
+  RubricEvidenceKindSchema,
+  type RubricEvidenceKind
+} from './rubric-assessment'
 
 const EVIDENCE_PROBLEMS = {
   not_selected: 'not-chosen',
@@ -21,9 +25,6 @@ const EVIDENCE_PROBLEMS = {
   worker_notes: 'loop-notes'
 } as const
 type EvidenceProblem = (typeof EVIDENCE_PROBLEMS)[keyof typeof EVIDENCE_PROBLEMS]
-
-/** What the work or the next round of checks still brings. */
-const ABSENT_EVIDENCE = new Set(['not_found', 'check_not_run', 'changes_unmeasured'])
 
 const CRITERION_PROBLEMS = {
   mandatory_failed: 'criterion-failed',
@@ -169,7 +170,7 @@ export function reasonOf(text: string, nameOf: ReasonNameOf = NO_NAMES): LoopRea
   if (subject === 'evidence_missing') {
     const [kind, code] = rest
     const source = RubricEvidenceKindSchema.safeParse(kind)
-    if (source.success && (code === undefined || ABSENT_EVIDENCE.has(code))) {
+    if (source.success && (code === undefined || isEvidenceStillToCome(code))) {
       return { problem: 'evidence-absent', source: source.data }
     }
     if (source.success && code !== undefined && has(EVIDENCE_PROBLEMS, code)) {
