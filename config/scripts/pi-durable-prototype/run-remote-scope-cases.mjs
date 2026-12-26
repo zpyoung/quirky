@@ -69,7 +69,14 @@ const SSH_EXEC_COMMAND = 'executor-host'
 async function startSshPeer(env) {
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
   const hostKey = privateKey.export({ type: 'pkcs1', format: 'pem' })
-  const pinnedHostKey = ssh2.parseKey(hostKey).getPublicSSH()
+  const parsedHostKey = ssh2.utils.parseKey(hostKey)
+  if (parsedHostKey instanceof Error) {
+    throw parsedHostKey
+  }
+  const pinnedHostKey = parsedHostKey.getPublicSSH()
+  if (!Buffer.isBuffer(pinnedHostKey)) {
+    throw new Error('ssh fixture host key has no public SSH form')
+  }
   const fixturePassword = randomBytes(18).toString('base64url')
   let executor = null
   let activeClient = null
@@ -149,13 +156,7 @@ async function startSshPeer(env) {
         username: overrides.username ?? SSH_FIXTURE_USER,
         password: overrides.password ?? fixturePassword,
         readyTimeout: 5000,
-        hostVerifier: (key, callback) => {
-          const ok = String(key) === pinnedHostKey
-          if (typeof callback === 'function') {
-            callback(null, ok)
-          }
-          return ok
-        }
+        hostVerifier: (key) => Buffer.isBuffer(key) && key.equals(pinnedHostKey)
       })
     })
   const exec = (client, command = SSH_EXEC_COMMAND) =>
@@ -231,6 +232,12 @@ async function openRemote(kind = 'folder') {
       const channel = await peer.exec(client)
       createInterface({ input: channel }).on('line', onLine)
       writeLine = (line) => channel.write(line)
+      channel.on('close', () => {
+        for (const [seqId, resolve] of pending) {
+          resolve({ seq: seqId, ok: false, code: 'channel-closed', message: 'SSH channel closed' })
+        }
+        pending.clear()
+      })
     }
     await attach()
     reconnect = async () => {
