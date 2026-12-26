@@ -1,8 +1,5 @@
-// Finds the plugin that can answer a Pi chat what depends on a change, from the manifests of the
-// plugins the chat is granted, and asks it through the checks every plugin action goes through.
+// The plugin that can answer a Pi chat what depends on a change.
 
-import { z } from 'zod'
-import { toolResult } from '../../shared/plugins/plugin-tools'
 import type { HarnessChat } from '../pi/harness-bridge/chat-capabilities'
 import {
   IMPACT_QUESTIONS,
@@ -10,9 +7,9 @@ import {
   type ImpactProviderSource,
   type ImpactStanding
 } from '../pi/harness-bridge/impact-provider'
-import { runAvatarAction } from './plugin-avatar-actions'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
-import { readableScopes, refusedReason, type HarnessPluginHost } from './plugin-harness-chat-scopes'
+import { askChatPlugin, chatPluginStanding } from './plugin-chat-provider'
+import type { HarnessPluginHost } from './plugin-harness-chat-scopes'
 
 type Manifest = ValidDiscoveredPlugin['manifest']
 
@@ -36,87 +33,32 @@ function isOpenToChats({ contributes }: Manifest): boolean {
 }
 
 async function standing(host: HarnessPluginHost, chat: HarnessChat): Promise<ImpactStanding> {
-  const scopes = await readableScopes(host, chat)
-  const discovered = host.getDiscovered()
-  const ready = discovered
-    .flatMap((plugin) =>
-      'error' in plugin || !answersImpact(plugin.manifest) || !isOpenToChats(plugin.manifest)
-        ? []
-        : [{ plugin, projectKey: scopes.get(plugin.pluginKey) }]
-    )
-    .toSorted((a, b) => (a.plugin.pluginKey < b.plugin.pluginKey ? -1 : 1))
-  const usable = ready.flatMap(({ plugin, projectKey }) =>
-    projectKey && plugin.generation ? [{ plugin, projectKey, generation: plugin.generation }] : []
-  )
-  const [first, ...others] = usable
-  if (first) {
-    const { plugin, projectKey, generation } = first
-    const { name, contributes } = plugin.manifest
-    const reads = contributes.avatarReadActions ?? []
-    return {
-      status: 'ready',
-      provider: {
-        pluginKey: plugin.pluginKey,
-        name,
-        generation,
-        projectKey,
-        offers: (contributes.provides ?? [])
-          .map((provided) => provided.name)
-          .filter(
-            (offer) => reads.includes(offer) && !IMPACT_QUESTIONS.some((one) => one === offer)
-          ),
-        others: others.map((other) => other.plugin.pluginKey)
-      }
-    }
+  const found = await chatPluginStanding(host, chat, { answers: answersImpact, isOpenToChats })
+  if (found.status === 'unavailable') {
+    return found
   }
-  if (ready.some(({ plugin }) => host.activationState(plugin) === 'approved')) {
-    return { status: 'unavailable', reason: 'not-granted' }
-  }
-  if (ready.length > 0) {
-    return { status: 'unavailable', reason: 'not-enabled' }
-  }
-  const manifests = discovered.flatMap((plugin) =>
-    'error' in plugin ? (plugin.needsProjectGrants?.manifest ?? []) : plugin.manifest
-  )
-  const known = manifests.filter(answersImpact)
+  const { plugin, projectKey, generation } = found.first
+  const { name, contributes } = plugin.manifest
+  const reads = contributes.avatarReadActions ?? []
   return {
-    status: 'unavailable',
-    reason: known.some(isOpenToChats)
-      ? 'not-granted'
-      : known.length > 0
-        ? 'outdated'
-        : 'no-provider'
+    status: 'ready',
+    provider: {
+      pluginKey: plugin.pluginKey,
+      name,
+      generation,
+      projectKey,
+      offers: (contributes.provides ?? [])
+        .map((provided) => provided.name)
+        .filter((offer) => reads.includes(offer) && !IMPACT_QUESTIONS.some((one) => one === offer)),
+      others: found.others.map((other) => other.plugin.pluginKey)
+    }
   }
 }
 
 export function pluginImpactProvider(host: HarnessPluginHost): ImpactProviderSource {
   return {
     standing: (chat) => standing(host, chat),
-    call: async (chat, { pluginKey, generation, projectKey }, operation, input) => {
-      if ((await readableScopes(host, chat)).get(pluginKey) !== projectKey) {
-        return { status: 'gone', reason: 'not-granted' }
-      }
-      try {
-        const answer = toolResult.parse(
-          await runAvatarAction(host, chat.session, {
-            version: 1,
-            pluginKey,
-            projectKey,
-            generation,
-            name: operation,
-            input: z.record(z.string(), z.json()).parse(input),
-            readOnly: !CHANGES_THE_INDEX.has(operation)
-          })
-        )
-        return answer.ok
-          ? { status: 'ok', value: answer.value }
-          : { status: 'failed', code: answer.code }
-      } catch (error) {
-        const reason = refusedReason(error)
-        return reason === 'failed'
-          ? { status: 'failed', code: 'plugin_failed' }
-          : { status: 'gone', reason }
-      }
-    }
+    call: (chat, provider, operation, input) =>
+      askChatPlugin(host, chat, provider, operation, input, !CHANGES_THE_INDEX.has(operation))
   }
 }

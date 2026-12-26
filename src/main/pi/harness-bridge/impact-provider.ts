@@ -1,8 +1,8 @@
 // The plugin that answers what depends on a change, as a chat sees it: one it is granted right now, or
 // the reason there is none. Whoever holds a provider must be ready for the next call to refuse it.
 
-import type { ImpactRefusal } from '../../../shared/harness-bridge/change-impact-contract'
 import type { HarnessChat } from './chat-capabilities'
+import type { ChatPluginAnswer, MissingChatPlugin } from './chat-plugin-answer'
 
 export const IMPACT_QUESTIONS = ['trace_flow', 'change_impact'] as const
 export type ImpactQuery = (typeof IMPACT_QUESTIONS)[number]
@@ -27,16 +27,9 @@ export type ImpactProvider = {
   others: string[]
 }
 
-type NoProvider = Extract<ImpactRefusal, 'no-provider' | 'not-enabled' | 'not-granted' | 'outdated'>
 export type ImpactStanding =
   | { status: 'ready'; provider: ImpactProvider }
-  | { status: 'unavailable'; reason: NoProvider }
-
-export type ImpactProviderAnswer =
-  | { status: 'ok'; value: unknown }
-  /** The grant, the approval or the plugin's version is no longer the provider's. */
-  | { status: 'gone'; reason: 'not-granted' | 'changed' }
-  | { status: 'failed'; code: string }
+  | { status: 'unavailable'; reason: MissingChatPlugin }
 
 export type ImpactProviderSource = {
   /** Starts no plugin. */
@@ -46,5 +39,5 @@ export type ImpactProviderSource = {
     provider: ImpactProvider,
     operation: ImpactOperation,
     input: Record<string, unknown>
-  ): Promise<ImpactProviderAnswer>
+  ): Promise<ChatPluginAnswer>
 }
