@@ -6,9 +6,9 @@ import { capture } from './helpers/plugin-agent-chat-steps'
 import { expect, test } from './helpers/quirky-app'
 import { waitForSessionReady } from './helpers/store'
 
-test('Pi-Bolt progress settings start off and climb by rung', async ({ page }, testInfo) => {
-  await waitForSessionReady(page)
-  await page.evaluate(() => {
+test('Pi-Bolt progress settings start off and climb by rung', async ({ quirkyPage }, testInfo) => {
+  await waitForSessionReady(quirkyPage)
+  await quirkyPage.evaluate(() => {
     const store = window.__store?.getState()
     store?.openSettingsTarget({
       pane: 'chat',
@@ -17,16 +17,16 @@ test('Pi-Bolt progress settings start off and climb by rung', async ({ page }, t
     })
     store?.openSettingsPage()
   })
-  const observe = page.getByRole('switch', { name: 'Toggle Pi-Bolt progress observation' })
-  const advise = page.getByRole('switch', { name: 'Toggle Pi-Bolt progress advice' })
-  const recover = page.getByRole('switch', {
+  const observe = quirkyPage.getByRole('switch', { name: 'Toggle Pi-Bolt progress observation' })
+  const advise = quirkyPage.getByRole('switch', { name: 'Toggle Pi-Bolt progress advice' })
+  const recover = quirkyPage.getByRole('switch', {
     name: 'Toggle Pi-Bolt bounded recovery escalation'
   })
   await expect(observe).toBeVisible({ timeout: 10_000 })
   await expect(observe).not.toBeChecked()
   await expect(advise).not.toBeChecked()
   await expect(recover).not.toBeChecked()
-  await capture(page, testInfo, 'pi-progress-defaults-off')
+  await capture(quirkyPage, testInfo, 'pi-progress-defaults-off')
 
   await recover.click()
   await expect(recover).toBeChecked()
@@ -34,7 +34,7 @@ test('Pi-Bolt progress settings start off and climb by rung', async ({ page }, t
   await expect(advise).toBeChecked()
   await expect
     .poll(async () => {
-      const settings = await page.evaluate(async () => window.api.settings.get())
+      const settings = await quirkyPage.evaluate(async () => window.api.settings.get())
       return [
         settings.piBoltProgressObservation,
         settings.piBoltProgressAdvice,
@@ -42,7 +42,7 @@ test('Pi-Bolt progress settings start off and climb by rung', async ({ page }, t
       ]
     })
     .toEqual([true, true, true])
-  await capture(page, testInfo, 'pi-progress-recovery-on')
+  await capture(quirkyPage, testInfo, 'pi-progress-recovery-on')
 
   await observe.click()
   await expect(observe).not.toBeChecked()
@@ -50,7 +50,7 @@ test('Pi-Bolt progress settings start off and climb by rung', async ({ page }, t
   await expect(recover).not.toBeChecked()
   await expect
     .poll(async () => {
-      const settings = await page.evaluate(async () => window.api.settings.get())
+      const settings = await quirkyPage.evaluate(async () => window.api.settings.get())
       return [
         settings.piBoltProgressObservation,
         settings.piBoltProgressAdvice,
