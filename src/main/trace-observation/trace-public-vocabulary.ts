@@ -77,6 +77,7 @@ const REASONS = new Set([
   'peer_unsupported',
   'process_exited',
   'quota_exhausted',
+  'queue_dropped',
   'receipt_pending',
   'redacted',
   'timeout',

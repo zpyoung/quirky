@@ -26,6 +26,8 @@ import {
 import type { StructuredAgentSessionLogger } from '../native-chat/agent-session-wire/structured-agent-session-logger'
 import type { StructuredAgentSessionProviderOpenResult } from '../native-chat/agent-session-wire/structured-agent-session-provider-open-contract'
 import { PiDurableChatTimeline } from './durable-chat-timeline'
+import { DurableTraceExport } from './durable-trace-export'
+import type { TraceCollectionGate } from '../trajectory-capture/trace-collection-gate'
 import { PiDurableEditCards } from './durable-edit-cards'
 import type { PiDurableModelAccess } from './durable-model-access'
 import type { PiDurableApprovedModel } from './durable-model-approvals'
@@ -58,6 +60,7 @@ export type PiDurableSessionDeps = {
   /** The model the chat has chosen; null while it answers with the practice one. */
   chosenModel: (sessionId: string) => string | null
   logger: StructuredAgentSessionLogger
+  traces?: TraceCollectionGate
   onLifecycle: (event: StructuredAgentSessionLifecycleEvent) => void
   /** The saved work has nothing to run now, or cannot go on until a person looks. */
   onAtRest: (session: PiDurableSession) => void
@@ -93,6 +96,7 @@ export class PiDurableSession {
   readonly connection: JsonlRpcAgentConnection
   readonly lane: JsonlRpcTimelineLane
   readonly cards: PiDurableEditCards
+  private readonly traceExport: DurableTraceExport | null
   /** The sends this child was handed and has not answered. */
   readonly heldSends = new Set<string>()
   openedLink: AgentSessionProviderHandleLink | null = null
@@ -141,6 +145,25 @@ export class PiDurableSession {
     this.cards = new PiDurableEditCards(this.lane, (edit) =>
       this.connection.request('settle-edit', edit)
     )
+    this.traceExport =
+      deps.traces === undefined
+        ? null
+        : new DurableTraceExport({
+            gate: deps.traces,
+            scope: {
+              host: deps.host.hostId,
+              workspace: input.launch?.location.workspaceId ?? '',
+              session: sessionId,
+              agent
+            },
+            directory: launch.storage.directory,
+            generation: this.generation,
+            producer: 'pi-durable',
+            producerVersion: launch.program.version,
+            origin: launch.previous ? 'resume' : 'new',
+            attempt: launch.storage.conversation,
+            log: (message, error) => this.warn(message, error)
+          })
     this.modelRequests = new PiDurableModelRequests({
       access: deps.models,
       agent,
@@ -149,7 +172,8 @@ export class PiDurableSession {
       directory: launch.storage.directory,
       onAnswered: ({ id, destination, servedModel }) =>
         this.timeline.noteModelUsed(id, destination, servedModel),
-      onRecordFailed: (error) => this.warn('A model request could not be recorded', error)
+      onRecordFailed: (error) => this.warn('A model request could not be recorded', error),
+      onModelCall: (fact) => this.traceExport?.modelCall(fact)
     })
     this.stopFollowingModels = deps.models.onChanged((change) => {
       if (change.agent === agent && this.openedLink && !this.connection.closed) {
@@ -304,6 +328,7 @@ export class PiDurableSession {
     await this.exited.promise
     await this.lane.drained()
     this.lane.dispose()
+    this.traceExport?.close()
   }
 
   private receive(record: Parameters<typeof readPiDurableFrame>[0]): void {
@@ -337,6 +362,7 @@ export class PiDurableSession {
       }
       case 'chat':
         this.timeline.apply(frame)
+        this.traceExport?.observe(frame)
         this.cursor.reached = Math.max(this.cursor.reached, frame.cursor)
         this.saveCursor().catch((error: unknown) => {
           // A chat closed first repeats what was not acknowledged when it opens again.
@@ -414,6 +440,7 @@ export class PiDurableSession {
         if (this.failure || !written?.ok) {
           return
         }
+        await this.traceExport?.settledThrough(reached)
         await this.connection.request('acknowledge', { cursor: reached })
         this.cursor.saved = reached
       }

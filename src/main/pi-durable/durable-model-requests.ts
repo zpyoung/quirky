@@ -36,7 +36,38 @@ type PiDurableModelAnswer =
   | { refused: string }
 
 /** One attempt the worker was given and has not used yet. */
-type IssuedAttempt = { attribution: MercuryAttribution; effort: string | null }
+type IssuedAttempt = {
+  attribution: MercuryAttribution
+  effort: string | null
+  provider: string
+  model: string
+  kind: PiDurableModelRequest['kind']
+  requests: readonly string[]
+  claimed: boolean
+}
+
+/** What one finished call spent, as the ledger now stands. Names and counts only. */
+export type PiDurableModelCallFact = {
+  attempt: string
+  provider: string
+  model: string
+  kind: PiDurableModelRequest['kind']
+  requests: readonly string[]
+  end: MercuryRouteCall['end']
+  servedModel: string | null
+  spendRefused: boolean
+  spent: {
+    state: 'reserved' | 'uncertain' | 'settled'
+    settledMicros: number | null
+    costKind: 'priced' | 'flat' | 'unknown'
+    usage: {
+      inputTokens: number | null
+      outputTokens: number | null
+      cacheReadTokens: number | null
+      cacheWriteTokens: number | null
+    }
+  } | null
+}
 
 /** The spend of one message's requests to one model. */
 type Grant = { token: string; admission: string; lastTurnCall: string | null }
@@ -64,6 +95,8 @@ export class PiDurableModelRequests {
       directory: string
       onAnswered: (used: { id: string; destination: string; servedModel: string | null }) => void
       onRecordFailed: (error: unknown) => void
+      /** Observes a finished call; absent where nothing reads the record. Never throws into the relay. */
+      onModelCall?: (fact: PiDurableModelCallFact) => void
     }
   ) {}
 
@@ -128,7 +161,15 @@ export class PiDurableModelRequests {
             .map(({ period, limitMicros }) => ({ period, limitMicros }))
         }
       })
-      this.issued.set(attempt, { attribution, effort: request.effort ?? null })
+      this.issued.set(attempt, {
+        attribution,
+        effort: request.effort ?? null,
+        provider: request.provider,
+        model: request.model,
+        kind: request.kind,
+        requests: request.requests,
+        claimed: false
+      })
       const headers = this.headers(attribution, approved, route)
       return { allowed: { url: route.baseUrl, headers } }
     } catch (error) {
@@ -223,10 +264,10 @@ export class PiDurableModelRequests {
 
   private claim(used: MercuryAttribution, effort: string | null): MercurySpendRefusal | null {
     const issued = this.issued.get(used.attemptId)
-    this.issued.delete(used.attemptId)
-    if (!issued) {
+    if (!issued || issued.claimed) {
       return 'attempt-reused'
     }
+    issued.claimed = true
     // A provider that takes no effort is sent none, which is what `actual` then records.
     const isEffortAsAsked = effort === null || effort === NO_REASONING || effort === issued.effort
     return isEffortAsAsked && isDeepStrictEqual(used, issued.attribution)
@@ -336,6 +377,32 @@ export class PiDurableModelRequests {
         : {}),
       outcome: outcome?.kind ?? null
     })
+    const issuedInfo = this.issued.get(attempt)
+    this.issued.delete(attempt)
+    if (issuedInfo && this.deps.onModelCall) {
+      try {
+        this.deps.onModelCall({
+          attempt,
+          provider: issuedInfo.provider,
+          model: issuedInfo.model,
+          kind: issuedInfo.kind,
+          requests: issuedInfo.requests,
+          end: call.end,
+          servedModel: call.servedModel,
+          spendRefused: call.spendRefusal !== null,
+          spent: spent
+            ? {
+                state: spent.state,
+                settledMicros: spent.settledMicros,
+                costKind: spent.costKind,
+                usage: spent.usage
+              }
+            : null
+        })
+      } catch (error) {
+        this.deps.onRecordFailed(error)
+      }
+    }
     if (call.end === 'answered' && call.destination) {
       this.deps.onAnswered({ id, destination: call.destination, servedModel: call.servedModel })
     }
