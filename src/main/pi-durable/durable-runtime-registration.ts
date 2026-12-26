@@ -28,7 +28,7 @@ import { DelegationLedger } from '../native-chat/delegation/delegation-ledger'
 import {
   PiDurableChildLedger,
   piDurableChildAllocation,
-  piDurableChildAuthorized
+  piDurableChildAuthorizedFor
 } from './durable-child-ledger'
 import type { PiDurableChildRoot } from './durable-tool-receipts'
 import type { PiDurableSessionToolDeps } from './durable-session-tools'
@@ -324,7 +324,11 @@ export function piDurableRuntimeRegistration(
                   ? []
                   : [Math.max(0, entry.limitMicros - entry.usedMicros)]
               )
-            return piDurableChildAuthorized(remaining, chosenModel(sessionId) !== null)
+            return piDurableChildAuthorizedFor(
+              context.store.getRecord(sessionId)?.options?.model,
+              PRACTICE_MODEL_ID,
+              remaining
+            )
           }
         }),
         resolveLaunch: composeStructuredLaunch(

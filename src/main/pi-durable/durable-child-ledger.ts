@@ -29,11 +29,12 @@ export function piDurableChildAllocation(
   if (authorizedMicros === null) {
     return null
   }
-  if (authorizedMicros === 0) {
-    return 0
-  }
+  // The sibling cap binds practice children too: zero-cost work is still work.
   if (liveChildren >= PI_DURABLE_MAX_CHILDREN) {
     return null
+  }
+  if (authorizedMicros === 0) {
+    return 0
   }
   const available = authorizedMicros - committedMicros
   if (available <= 0) {
@@ -57,6 +58,24 @@ export function piDurableChildAuthorized(
     return least > 0 ? least : hasChosenModel ? null : 0
   }
   return hasChosenModel ? null : 0
+}
+
+/**
+ * Admission budget for a session's chosen model. Practice is exactly the practice model id;
+ * a missing record or model is unknown and refuses, never a practice zero.
+ */
+export function piDurableChildAuthorizedFor(
+  model: string | null | undefined,
+  practiceModelId: string,
+  remainingMicros: readonly number[]
+): number | null {
+  if (model === practiceModelId) {
+    return 0
+  }
+  if (typeof model !== 'string' || model.length === 0) {
+    return null
+  }
+  return piDurableChildAuthorized(remainingMicros, true)
 }
 
 const TERMINAL: Record<string, 'succeeded' | 'failed' | 'cancelled'> = {

@@ -9,6 +9,7 @@ import {
   PiDurableChildLedger,
   piDurableChildAllocation,
   piDurableChildAuthorized,
+  piDurableChildAuthorizedFor,
   type PiDurableChildFrame
 } from './durable-child-ledger'
 
@@ -203,6 +204,22 @@ describe('allocation honesty', () => {
   it('admits only the vouched practice zero', () => {
     expect(piDurableChildAllocation(0, 0, 0)).toBe(0)
     expect(piDurableChildAllocation(null, 0, 0)).toBeNull()
+  })
+
+  it('caps practice children at the sibling limit too', () => {
+    expect(piDurableChildAllocation(0, 0, 15)).toBe(0)
+    expect(piDurableChildAllocation(0, 0, 16)).toBeNull()
+    expect(piDurableChildAllocation(0, 0, 17)).toBeNull()
+  })
+
+  it('never classifies a stale session as practice', () => {
+    expect(piDurableChildAuthorizedFor(undefined, 'quirky/practice', [])).toBeNull()
+    expect(piDurableChildAuthorizedFor(null, 'quirky/practice', [])).toBeNull()
+    expect(piDurableChildAuthorizedFor('', 'quirky/practice', [])).toBeNull()
+    expect(piDurableChildAuthorizedFor('quirky/practice', 'quirky/practice', [100])).toBe(0)
+    expect(piDurableChildAuthorizedFor('paid-model', 'quirky/practice', [])).toBeNull()
+    expect(piDurableChildAuthorizedFor('paid-model', 'quirky/practice', [0])).toBeNull()
+    expect(piDurableChildAuthorizedFor('paid-model', 'quirky/practice', [100])).toBe(100)
   })
 
   it('never infers practice for a chosen model', () => {
