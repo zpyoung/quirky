@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import type {
   PiCandidateExportView,
@@ -157,9 +157,17 @@ export function MobileNativeChatCandidates({
   const translate = useMobileTranslation()
   const candidates = useMobileCandidateCheckpoints(source, busy)
   const [open, setOpen] = useState(false)
+  const sheetScroll = useRef<ScrollView>(null)
   const { list, exports: copies, loading, busy: running, outcome, preview } = candidates
   const working = running !== null
   const newestFirst = [...(list?.candidates ?? [])].toReversed()
+  // A completed action answers at the sheet top: bring its outcome into view at once instead
+  // of leaving success or failure below wherever the person was working.
+  useEffect(() => {
+    if (outcome) {
+      sheetScroll.current?.scrollTo({ y: 0, animated: false })
+    }
+  }, [outcome])
   if (!loading && list === null) {
     return null
   }
@@ -176,8 +184,8 @@ export function MobileNativeChatCandidates({
           {translate('components.chat.candidates.action', 'Candidate checkpoints')}
         </Text>
       </Pressable>
-      <BottomDrawer visible={open} onClose={() => setOpen(false)}>
-        <ScrollView style={styles.detail} contentContainerStyle={styles.sheet}>
+      <BottomDrawer visible={open} onClose={() => setOpen(false)} dragContentToDismiss={false}>
+        <ScrollView ref={sheetScroll} style={styles.detail} contentContainerStyle={styles.sheet}>
           <Text accessibilityRole="header" style={styles.title}>
             {translate('components.chat.candidates.title', 'Candidate checkpoints')}
           </Text>

@@ -47,31 +47,20 @@
   },
   {
     "tap": "Restore picked files",
-    "scrolls": 2
-  },
-  {
-    "scrollUp": 6,
+    "scrolls": 2,
     "expect": ["Restored 1 files."],
     "capture": "candidate-checkpoints-phone-restored"
   },
   {
-    "scrollUp": 4,
     "tap": "Copy out",
-    "scrolls": 3
-  },
-  {
-    "scrollUp": 4,
+    "scrolls": 3,
     "expect": ["Copy made at /tmp/quirky-pi-candidate-export-scene/workspace."],
     "capture": "candidate-checkpoints-phone-copied"
   },
   {
     "tap": "Clean up copy",
-    "scrolls": 8
-  },
-  {
-    "scrollUp": 8,
+    "scrolls": 8,
     "expect": ["That copy is gone."],
-    "expectScrolls": 2,
     "capture": "candidate-checkpoints-phone-cleaned"
   }
 ]
