@@ -407,6 +407,11 @@ function decisionStatus(decision) {
   return domainOwnerStatus(decision) ?? unsentStatus(decision) ?? t.progress[decision.state]
 }
 
+/** A question can go on to list details that don't fit a one-line summary. */
+function questionTitle(decision) {
+  return decision.question.split('\n', 1)[0]
+}
+
 /** The reported next step while it is current, otherwise the next step the tasks and decisions show. */
 function nextStep(ws, pending) {
   const p = t.progress
@@ -415,7 +420,7 @@ function nextStep(ws, pending) {
   }
   const decision = pending[0]
   if (decision) {
-    return `${decisionStatus(decision)}: ${decision.question}`
+    return `${decisionStatus(decision)}: ${questionTitle(decision)}`
   }
   return (
     ws.todos.find((todo) => todo.state === 'in-progress')?.text ||
@@ -495,7 +500,7 @@ function renderProgress(ws) {
             {},
             pending.map((decision) =>
               el('li', {
-                text: `${decisionStatus(decision)}: ${decision.question}`
+                text: `${decisionStatus(decision)}: ${questionTitle(decision)}`
               })
             )
           )
@@ -951,6 +956,39 @@ function savedAnswer(decision) {
   return option?.label ?? decision.answerOptionId ?? decision.answerText
 }
 
+/** What became of an approved close that hasn't archived the workstream; null for other decisions. */
+function unfinishedClose(decision) {
+  const { status, reason, run } = decision.closeRequest ?? {}
+  const outcome = t.closeRequest[status ?? run?.state]
+  return outcome ? [outcome, reason ?? run?.reason].filter(Boolean).join(' ') : null
+}
+
+function approveButton(ws, dec) {
+  return el('button', {
+    type: 'button',
+    text: 'Approve',
+    onClick: async () => {
+      const noticeKey = `${ws.id}:${dec.id}`
+      answerNotices.delete(noticeKey)
+      const result = await invoke('panel.action', {
+        projectKey: state.projectKey,
+        action: 'decision.answer',
+        payload: {
+          workstreamId: ws.id,
+          decisionId: dec.id,
+          optionId: dec.options[0]?.id ?? null,
+          // Ownership keeps an answer's text as a constraint on the work.
+          text: dec.consultation ? null : 'Approved'
+        }
+      })
+      await loadData()
+      if (result.ok === false) {
+        noteUnusedAnswer(noticeKey, dec.id, result.reason)
+      }
+    }
+  })
+}
+
 /** Says why a click changed nothing, from the question as it was just reloaded. */
 function noteUnusedAnswer(key, decisionId, reason) {
   const saved = state.active.flatMap((ws) => ws.decisions).find((dec) => dec.id === decisionId)
@@ -967,37 +1005,21 @@ function renderDecisionsTab() {
       ? allDecisions.map(({ ws, dec }) =>
           el('div', { className: 'ws-row' }, [
             el('span', {
+              className: 'ws-question',
               text: `[${domainOwnerStatus(dec) ?? unsentStatus(dec) ?? dec.state}] ${ws.name}: ${dec.question}`
             }),
             dec.state !== 'settled'
-              ? el('button', {
-                  type: 'button',
-                  text: 'Approve',
-                  onClick: async () => {
-                    const noticeKey = `${ws.id}:${dec.id}`
-                    answerNotices.delete(noticeKey)
-                    const result = await invoke('panel.action', {
-                      projectKey: state.projectKey,
-                      action: 'decision.answer',
-                      payload: {
-                        workstreamId: ws.id,
-                        decisionId: dec.id,
-                        optionId: dec.options[0]?.id ?? null,
-                        // Ownership keeps an answer's text as a constraint on the work.
-                        text: dec.consultation ? null : 'Approved'
-                      }
-                    })
-                    await loadData()
-                    if (result.ok === false) {
-                      noteUnusedAnswer(noticeKey, dec.id, result.reason)
-                    }
-                  }
-                })
+              ? dec.closeRequest
+                ? el('p', { className: 'ws-meta', text: t.closeRequest.answerInNeedsYou })
+                : approveButton(ws, dec)
               : el('span', {
                   text: [`Settled by ${dec.answeredBy ?? 'owner'}`, savedAnswer(dec)]
                     .filter(Boolean)
                     .join(': ')
                 }),
+            unfinishedClose(dec)
+              ? el('p', { className: 'ws-meta', text: unfinishedClose(dec) })
+              : null,
             answerNotices.has(`${ws.id}:${dec.id}`)
               ? el('p', { role: 'alert', text: answerNotices.get(`${ws.id}:${dec.id}`) })
               : null
