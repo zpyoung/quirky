@@ -261,6 +261,13 @@ export class TraceControlStore {
       .run(collection, store)
   }
 
+  /** Once the store says that it has nothing of the collection, no later purge waits for it. */
+  withdraw(collection: string, store: string): void {
+    this.db
+      .prepare('DELETE FROM exposure WHERE collection = ? AND store = ?')
+      .run(collection, store)
+  }
+
   exposedTo(collection: string): string[] {
     return this.db
       .prepare('SELECT store FROM exposure WHERE collection = ? ORDER BY store')

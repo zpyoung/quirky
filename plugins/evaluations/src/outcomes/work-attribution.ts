@@ -28,13 +28,15 @@ export function attributeWork(records: OutcomeRecords, runs: readonly ObservedRu
       }
     }
   }
-  /** A run without an issue of its own, such as a retry or replay, belongs to its parent's. */
+  /** A run without an issue of its own, such as a retry or replay, belongs with its parent. */
+  const parentOf = ({ runId, parentRunId }: ObservedRun): ObservedRun | undefined =>
+    parentRunId === null || issuesOfRun.has(runId) ? undefined : runsById.get(parentRunId)
   const issuesFor = (run: ObservedRun, seen = new Set<string>()): string[] => {
     const own = issuesOfRun.get(run.runId)
     if (own) {
       return [...own]
     }
-    const parent = run.parentRunId === null ? undefined : runsById.get(run.parentRunId)
+    const parent = parentOf(run)
     if (!parent || seen.has(run.runId)) {
       return []
     }
@@ -82,6 +84,7 @@ export function attributeWork(records: OutcomeRecords, runs: readonly ObservedRu
   const isNamed = (pr: string, issue: string) =>
     namesOf.get(pr)?.some((name) => name === idOf.get(issue)) ?? false
   return {
+    parentOf,
     runsOfIssue,
     unlinkedRuns,
     issuesOfPullRequest,

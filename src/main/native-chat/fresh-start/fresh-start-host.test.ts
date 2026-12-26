@@ -4,6 +4,7 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { beforeEach, expect, it, vi, type Mock } from 'vitest'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session-journal-types'
 import { openTestJournalHostDatabase } from '../agent-session-journal/journal-host-database-test-support'
 import type { StructuredAgentSessionAdapter } from '../agent-session-wire/structured-agent-session-adapter'
 import type { StructuredAgentSessionHost } from '../agent-session-wire/structured-agent-session-host'
@@ -110,6 +111,44 @@ it('gives the agent the handoff with the first message, and with no later one', 
   await vi.waitFor(() => expect(records.ofSuccessor(SESSION)?.state).toBe('sent'))
 
   expect((await send('Anything else?')).given).toEqual(['Anything else?'])
+})
+
+it('goes ahead of words that open with a path, and lets a command run alone', async () => {
+  host.deps.adapter.readCommands = () => [{ name: 'review', kind: 'command' }]
+  expect((await send('/review the diff')).given).toEqual(['/review the diff'])
+
+  const { given } = await send('/tmp/retry.log shows it.')
+  expect(given[0]).toContain(REQUEST)
+  expect(given[0]).toMatch(/\/tmp\/retry\.log shows it\.$/)
+})
+
+it('gives the request again to the agent that takes over after a rewind', async () => {
+  vi.spyOn(host.deps.agents, 'supportsPortableRewind').mockReturnValue(true)
+  const journal = await host.conversationJournal(SESSION)
+  await journal.appendItem(
+    { provider: 'quirky', clientMessageId: 'fork' },
+    { kind: 'fork', fromSessionId: 'parent', freshStart: true, asked: [REQUEST] },
+    {
+      fence: host.deps.store.getRecord(SESSION)!.lease.runtimeFence,
+      turnScope: AGENT_JOURNAL_THREAD_SCOPE
+    }
+  )
+  await send('Look at the timer first.')
+  const { items, cursor } = await host.journalSnapshot(SESSION)
+  const fields = {
+    itemId: items.find(({ body }) => body.kind === 'message')!.itemId,
+    expectedEpoch: cursor.epoch
+  }
+  const rewound = await host.rewind(CALLER, {
+    ...fields,
+    envelope: envelope('agentSession.rewind', fields)
+  })
+  expect(rewound).toMatchObject({ ok: true })
+
+  const { given } = await send('Start over.')
+
+  expect(given[0]).toContain(REQUEST)
+  expect(given[0]).not.toContain('Look at the timer first.')
 })
 
 it('sends nothing while a named file isn’t what the person approved, and says why', async () => {

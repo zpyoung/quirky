@@ -19,13 +19,13 @@ export async function endDelegatedPrograms(
     if (session) {
       await engine.registry.retire(session.sessionId)
     }
-    const usd = session ? await sessionCost(session.sessionId).catch(() => null) : null
+    const cost = session ? await sessionCost(session.sessionId).catch(() => null) : null
     const proof = !session ? 'not-sent' : (await hasExited(session.sessionId)) ? 'exited' : null
     areGone &&= proof !== null
     ledger.ended(root, child.id, {
       outcome: child.outcome === 'unknown' ? 'failed' : (child.outcome ?? 'failed'),
       proof,
-      costMicros: usd === null ? null : Math.round(usd * 1_000_000)
+      cost
     })
   }
   return areGone

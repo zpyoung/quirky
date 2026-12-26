@@ -1,4 +1,3 @@
-import { CHAT_WORKFLOW_CAPABILITY } from '../../../../../shared/plugins/chat-workflow'
 // @vitest-environment happy-dom
 
 import { act, cleanup, render, waitFor } from '@testing-library/react'
@@ -773,11 +772,10 @@ describe('ChatSessionComposer consult routing', () => {
 })
 
 it('routes a registered workflow before sending a message', async () => {
-  mocks.hostCapabilities.current = new Set([CHAT_WORKFLOW_CAPABILITY])
   const start = vi.fn(async () => true)
   const controller = baseController()
   renderComposer(controller, {
-    workflow: { commands: [{ slashCommand: 'check-in', title: 'Check in' }], start }
+    workflow: { served: true, commands: [{ slashCommand: 'check-in', title: 'Check in' }], start }
   })
   expect(await mocks.composer.current?.onSubmit('/check-in daily', [])).toBe(true)
   expect(start).toHaveBeenCalledWith('/check-in daily')

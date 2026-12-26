@@ -2,9 +2,11 @@
 // one try at a benchmark task. It repeats what its source recorded and decides nothing about delivery.
 
 import type { WorkClaim } from '@quirky/plugin-sdk'
-import type { Charge } from '../outcomes/issue-outcomes'
+import { sumOrNull } from '../evidence/unit-range'
+import { hadNoWorker, runCharge, type Charge } from '../outcomes/issue-outcomes'
 import type { OutcomeObservation } from '../outcomes/outcome-rows'
 import type { StoredLoop } from '../loops/loop-store'
+import { NO_COST } from '../overview/run-overview'
 import type { ObservedCost, ProviderStage } from '../pipeline-run-client'
 import type { ObservedRun } from '../store/run-observations'
 import type { HeldAttempt, HeldRecord } from './work-evidence-store'
@@ -56,8 +58,6 @@ export type WorkUnit = {
   corrections: number | null
   elapsedMs: number | null
 }
-
-const NO_COST: ObservedCost = { currency: null, micros: null, quality: 'unavailable' }
 
 /**
  * How the claim's checks stand on the contents it was made on. A result for other contents never
@@ -164,10 +164,6 @@ function attemptCharges(recordId: string, attempt: HeldAttempt): Charge[] {
   return isMissing ? [...priced, charge('unpriced', NO_COST)] : priced
 }
 
-function sumKnown(values: readonly (number | null)[]): number | null {
-  return values.includes(null) ? null : values.reduce<number>((sum, value) => sum + (value ?? 0), 0)
-}
-
 /** What a specialist cost, on the attempt of its lead that was at work when it was asked. */
 function withSpecialists(
   attempts: readonly UnitAttempt[],
@@ -238,7 +234,7 @@ export function recordUnit(record: HeldRecord, specialists: readonly HeldRecord[
       ? record.interventions
       : record.attempts.length === 0
         ? null
-        : sumKnown(
+        : sumOrNull(
             record.attempts.map(({ trace }) =>
               'collection' in trace && isKnown(trace.interventions) ? trace.interventions : null
             )
@@ -308,7 +304,7 @@ export function runUnit(input: RunInput): WorkUnit {
   )
   const isWhole = run.detailState === 'loaded' && !run.detailTruncated
   const wasRetried = stages.some((stage) => stage.attempts > 1)
-  const hadWorker = facts.findLast(({ fact }) => fact === 'worker')?.value !== 'none'
+  const own = runCharge(run, facts)
   return {
     id: `run:${run.runId}`,
     kind: 'run',
@@ -323,7 +319,7 @@ export function runUnit(input: RunInput): WorkUnit {
           ? true
           : null,
     attempts:
-      attempts.length > 0 || !hadWorker
+      attempts.length > 0 || hadNoWorker(facts)
         ? attempts
         : [
             {
@@ -333,27 +329,21 @@ export function runUnit(input: RunInput): WorkUnit {
               verdict,
               configuration: null,
               trace: null,
-              charges: runCharges(run, [])
+              charges: own
             }
           ],
     charges: [
-      ...(hadWorker || run.cost.micros !== null ? runCharges(run, [...byName.values()]) : []),
+      // Only when Pipelines has no cost does that of its chats stand in, as a part.
+      ...(run.cost.micros === null && own.length > 0
+        ? [...byName.values()].flatMap(({ charges }) => charges)
+        : []),
+      ...own,
       ...specialists.flatMap((specialist) => recordUnit(specialist).charges)
     ],
     interventions: isWhole ? run.interventions : null,
     corrections: null,
     elapsedMs: null
   }
-}
-
-/** One cost for the run. Only when Pipelines has none does that of its chats stand in, as a part. */
-function runCharges(run: ObservedRun, chats: readonly WorkUnit[]): Charge[] {
-  const own = { id: `run:${run.runId}`, at: run.startedMs, kind: 'run' }
-  if (run.cost.micros !== null) {
-    const { cost } = run
-    return [{ ...own, cost: run.status === 'running' ? { ...cost, quality: 'partial' } : cost }]
-  }
-  return [...chats.flatMap(({ charges }) => charges), { ...own, cost: NO_COST }]
 }
 
 /** A loop's own checks settle nothing. What it says of its end isn't repeated here as a success. */

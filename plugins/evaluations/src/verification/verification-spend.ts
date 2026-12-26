@@ -1,5 +1,5 @@
 import type { Charge } from '../outcomes/issue-outcomes'
-import { totalCost, type CostTotal } from '../overview/run-overview'
+import { NO_COST, totalCost, type CostTotal } from '../overview/run-overview'
 import type { ObservedCost, ProviderStage, VerificationRecord } from '../pipeline-run-client'
 import type { ConfirmedDefect } from './defect-attribution'
 import { isAlongside, type Visit } from './verification-visits'
@@ -10,7 +10,6 @@ export const SPEND_PARTS = ['verification', 'repair', 'building', 'other', 'run'
 export type SpendPart = (typeof SPEND_PARTS)[number]
 export type MeasuredTime = { ms: number; measured: number; missing: number }
 
-const NO_COST: ObservedCost = { currency: null, micros: null, quality: 'unavailable' }
 const chargeOf = ({ chargeId, sessionId }: Session) => chargeId ?? `session:${sessionId}`
 
 /** Sessions by what they are charged under, so that visits sharing one count it once. */

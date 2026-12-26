@@ -58,17 +58,21 @@ const digestOf = (value: unknown): string =>
 
 /** A workspace that is gone still counts while no other project uses its repository. */
 function isOfProject(
-  { location }: AgentSessionRecord,
-  { workspaceIds, soleRepoIds }: WorkEvidenceQuery['places']
+  { location, createdAt }: AgentSessionRecord,
+  { workspaceIds, soleRepoIds, worktreesMadeAt }: WorkEvidenceQuery['places']
 ): boolean {
   if (location.executionHostId !== LOCAL_EXECUTION_HOST_ID) {
     return false
   }
-  return (
-    workspaceIds.includes(workspaceKey(location)) ||
-    (location.workspaceKind === 'git-worktree' &&
-      soleRepoIds.includes(getRepoIdFromWorktreeId(rawWorkspaceId(location.workspaceId))))
-  )
+  if (
+    location.workspaceKind === 'git-worktree' &&
+    soleRepoIds.includes(getRepoIdFromWorktreeId(rawWorkspaceId(location.workspaceId)))
+  ) {
+    return true
+  }
+  const workspace = workspaceKey(location)
+  // An older chat worked in a removed worktree at this path, which can have been another project's.
+  return workspaceIds.includes(workspace) && createdAt >= (worktreesMadeAt.get(workspace) ?? 0)
 }
 
 /** The part of a chat that one agent worked in. */

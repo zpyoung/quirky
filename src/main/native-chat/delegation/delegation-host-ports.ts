@@ -1,15 +1,27 @@
 // What delegations read of the chat host that owns the lead and its tasks.
 
+import { agentSessionSpend } from '../../../shared/agent-session-spend'
 import { observeStructuredSession } from '../../runtime/structured-worker-authority'
 import { resolveStructuredSessionRecovery } from '../agent-session-wire/structured-agent-session-recovery-resolution'
 import type { StructuredAgentSessionHost } from '../agent-session-wire/structured-agent-session-host'
 import type { ConsultEngine } from '../consult/consult-runs'
-import { sessionCostBefore } from '../consult/peer-turn-usage'
 import { hostTurnWorkspace } from '../turn-review/snapshots/host-turn-workspace'
 import type { DelegationHostPorts } from './delegated-task-run'
+import type { TaskCost } from './delegation-ledger'
 
 const exited = (sessionId: string): boolean =>
   observeStructuredSession(sessionId).status === 'exited'
+
+function costOf({
+  micros,
+  isKnown,
+  isEstimated,
+  isMissing
+}: ReturnType<typeof agentSessionSpend>): TaskCost | null {
+  return isMissing && !isKnown
+    ? null
+    : { micros, quality: isMissing ? 'partial' : isEstimated ? 'estimated' : 'reported' }
+}
 
 export function delegationHostPorts(
   host: StructuredAgentSessionHost,
@@ -25,10 +37,7 @@ export function delegationHostPorts(
       host.deps.store.getRecord(sessionId)?.options?.model ??
       ((await host.readOptions(sessionId)).current.model || null),
     sessionCost: async (sessionId) =>
-      sessionCostBefore(
-        (await host.conversationJournal(sessionId)).snapshot().items,
-        Number.POSITIVE_INFINITY
-      ) ?? null,
+      costOf(agentSessionSpend((await host.conversationJournal(sessionId)).snapshot().items)),
     hasExited: async (sessionId) => {
       const { store, probeOwner, logger } = host.deps
       if (!exited(sessionId) && probeOwner) {

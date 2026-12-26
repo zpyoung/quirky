@@ -2,6 +2,7 @@
 // goal and pins, and what the host can say about the files as they are now.
 
 import { createHash } from 'node:crypto'
+import { isAbsolute } from 'node:path'
 import {
   HANDOFF_ITEM_LIMIT,
   boundHandoffSummary,
@@ -10,6 +11,7 @@ import {
   type Handoff,
   type HandoffItem
 } from '../../../packages/plugin-sdk/handoff'
+import { MICROS_PER_USD } from '../../../shared/agent-session-spend'
 import type { ChatContextInspection } from '../../../shared/chat-context/chat-context'
 import type { FreshStartItem, FreshStartItemStanding } from '../../../shared/fresh-start'
 import {
@@ -34,6 +36,12 @@ const NOTE =
 const NO_WORDS = 'The user’s request is in the files they attached.'
 
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex')
+
+/** The person's words as a transcript has them, with what they attached. */
+export const askedIn = ({ words, files }: FreshStartApproval): string[] => [
+  ...words.flatMap(({ text }) => text || []),
+  ...files.flatMap(({ path }) => (isAbsolute(path) ? `[image: ${path}]` : []))
+]
 
 /** What the person pinned and agreed to. */
 const pinsOf = ({ entries }: PersonContext) =>
@@ -367,7 +375,7 @@ export function freshStartHandoff({
       activeMs: { limit: null, spent: spent.workedMs },
       costUsd: {
         limit: null,
-        spent: spent.costMicros === null ? null : spent.costMicros / 1_000_000
+        spent: spent.costMicros === null ? null : spent.costMicros / MICROS_PER_USD
       }
     },
     effects: []

@@ -199,7 +199,11 @@ function commit(
     ...evidence
   })
 }
-function emit(number: number, state: PullRequestObservation['pr']['state']) {
+function emit(
+  number: number,
+  state: PullRequestObservation['pr']['state'],
+  checksStatus: PullRequestObservation['pr']['checksStatus'] = 'success'
+) {
   const payload: PullRequestObservation = {
     projectKey: PROJECT,
     worktreeId: 'app',
@@ -210,7 +214,7 @@ function emit(number: number, state: PullRequestObservation['pr']['state']) {
       url: `https://github.com/shop/app/pull/${number}`,
       headRefName: `change-${number}`,
       state,
-      checksStatus: 'success'
+      checksStatus
     }
   }
   return worker.emit('pullRequest.observed', contextFor('event'), payload)
@@ -394,4 +398,54 @@ it('gives older runs their turn when the evidence of the newest never fits in th
   await open()
   await click('Outcomes')
   await vi.waitFor(() => expect(text('Issues')).toContain('SHOP-1'))
+})
+
+it('gives a run with a parent to the same issue in the outcomes and in the verified work', async () => {
+  commit('run-first', 3, '1')
+  commit('run-retry', 1, null, { parentRunId: 'run-first' })
+  commit('run-of-another-issue', 5, '2', { parentRunId: 'run-first' })
+  await startWorker()
+  const send = (command: string, input: object) =>
+    worker(command, contextFor('desktop'), { projectKey: PROJECT, ...input })
+  await send('outcomes.act', { action: 'rule', rule: OUTCOME_RULE, after: 0 })
+  await tick()
+  expect(await send('outcomes.read', { view: 'report' })).toMatchObject({
+    issues: expect.arrayContaining([
+      expect.objectContaining({ id: 'SHOP-1', attempts: 2 }),
+      expect.objectContaining({ id: 'SHOP-2', attempts: 1 })
+    ])
+  })
+  const dollars = (count: number) =>
+    expect.objectContaining({ totals: [{ currency: 'USD', micros: `${count}000000` }] })
+  expect(await send('workEvidence.read', { view: 'report' })).toMatchObject({
+    matching: 2,
+    tasks: expect.arrayContaining([
+      expect.objectContaining({ issues: ['SHOP-1'], cost: dollars(4) }),
+      expect.objectContaining({ issues: ['SHOP-2'], cost: dollars(5) })
+    ])
+  })
+})
+
+it('lets the checks of a replaced pull request decide neither the outcome nor the verified work', async () => {
+  const opened = (number: number) => ({
+    pullRequest: { provider: 'github' as const, repo: 'shop/app', number }
+  })
+  commit('run-replaced', 3, '1', {}, opened(1))
+  await startWorker()
+  const send = (command: string, input: object) =>
+    worker(command, contextFor('desktop'), { projectKey: PROJECT, ...input })
+  await send('outcomes.act', { action: 'rule', rule: OUTCOME_RULE, after: 0 })
+  await tick()
+  await emit(1, 'closed', 'failure')
+  const work = () => send('workEvidence.read', { view: 'report' })
+  expect(await work()).toMatchObject({ tasks: [{ state: 'unknown', reason: 'ci-failed' }] })
+
+  commit('run-kept', 1, '1', { startedAt: '2026-08-01T10:10:00.000Z' }, opened(2))
+  vi.setSystemTime(Date.now() + 60_000)
+  await tick()
+  await emit(2, 'merged')
+  expect(
+    await send('outcomes.read', { view: 'issue', issueKey: 'quirky.issues:uid-1' })
+  ).toMatchObject({ issue: { checks: 'passed' } })
+  expect(await work()).toMatchObject({ tasks: [{ state: 'verified', delivery: 'merged' }] })
 })

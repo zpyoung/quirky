@@ -10,6 +10,7 @@ import {
 } from '../../../../shared/rpc-contract/structured-agent-session-fresh-start-params'
 import { createStructuredAgentSessionId } from '../../../../shared/structured-agent-session-create'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-host'
+import { askedIn } from '../../../native-chat/fresh-start/fresh-start-handoff'
 import type {
   FreshStartCaller,
   FreshStartPorts
@@ -41,11 +42,13 @@ function portsOf(host: StructuredAgentSessionHost, ctx: RpcContext): FreshStartP
   const { store, logger } = host.deps
   return {
     newSessionId: ({ provider }) => createStructuredAgentSessionId(provider, randomUUID),
-    create: async ({ sessionId, record, messageId, text }) => {
+    create: async ({ sessionId, record, messageId, text, approval }) => {
       await createForkedChat(host, ctx, {
         sessionId,
         record,
-        openingItems: [forkOpeningItem(record, undefined, true)],
+        openingItems: [
+          forkOpeningItem(record, undefined, { freshStart: true, asked: askedIn(approval) })
+        ],
         firstMessage: {
           clientMessageId: messageId,
           body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] }

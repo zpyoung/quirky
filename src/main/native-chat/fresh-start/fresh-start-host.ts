@@ -18,14 +18,17 @@ import { CHECK_CORRECTION_CONTRACT } from '../../../shared/harness-bridge/harnes
 import type { AgentSessionFreshStartParams } from '../../../shared/rpc-contract/structured-agent-session-fresh-start-params'
 import { createStructuredAgentSessionOperationId } from '../../../shared/structured-agent-session-mutation'
 import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
-import { hostStructuredAgentSessionCurrentWork } from '../agent-session-wire/structured-agent-session-host-current-work'
 import type { StructuredAgentSessionHostSession } from '../agent-session-wire/structured-agent-session-host-types'
 import { structuredAgentSessionConversationFence } from '../agent-session-wire/structured-agent-session-provider-child'
 import type { PaidChat } from '../chat-payer'
 import { ALL_SPENT } from '../check-plan/check-plan-records'
 import type { createHostCheckPlan } from '../check-plan/host-check-plan'
 import type { createHostChatContext } from '../chat-context/host-chat-context'
-import { restChat, type HarnessSwitchHost } from '../harness-switch/harness-switch-operation'
+import {
+  restChat,
+  stopCutsWork,
+  type HarnessSwitchHost
+} from '../harness-switch/harness-switch-operation'
 import type { LeadReplacement } from '../consult/lead-replacement'
 import { fileNow, filesFoundAgain, filesNamedIn, type FileNow } from './approved-files'
 import { quotedFileName } from '../turn-review/revert/file-change-notes'
@@ -49,6 +52,7 @@ export type FreshStartPorts = {
     record: AgentSessionRecord
     messageId: string
     text: string
+    approval: FreshStartApproval
   }) => Promise<void>
 }
 
@@ -105,12 +109,6 @@ export function createHostFreshStarts({
       (standing?.state === 'off' && standing.reason === 'not-running')
     )
   }
-
-  const isWorking = (sessionId: string): boolean =>
-    hostStructuredAgentSessionCurrentWork(
-      { store: deps().store, sessions: host().sessions },
-      sessionId
-    )?.working() === true
 
   /** The start this request already has a chat for. */
   const standing = (start: StoredFreshStart | null): StoredFreshStart | null =>
@@ -285,7 +283,11 @@ export function createHostFreshStarts({
       approval: before.approval
     }
     freshStarts.begin(start)
-    if (await restChat(host(), session, sessionId, isWorking(sessionId))) {
+    // A host that ended under the agent left a lease nobody released: only this can prove its end.
+    if (
+      (await host().reconcileLeases(sessionId)) ||
+      (await restChat(host(), session, sessionId, stopCutsWork(host(), sessionId)))
+    ) {
       return refused('agent-running')
     }
     if (specialists()?.isClear(sessionId) === false) {
@@ -323,7 +325,8 @@ export function createHostFreshStarts({
         // Quirky's words stand first, so a note can't be taken for a command.
         text: note?.startsWith('/')
           ? `${FRESH_START_FIRST_MESSAGE}\n${note}`
-          : (note ?? FRESH_START_FIRST_MESSAGE)
+          : (note ?? FRESH_START_FIRST_MESSAGE),
+        approval: after.approval
       })
     } catch (error) {
       warn('making the new chat of a fresh start failed', sessionId, error)
@@ -509,7 +512,8 @@ export function createHostFreshStarts({
           ok: true,
           previewId,
           ...(started ? { startedAs: started.successorId } : {}),
-          isWorking: isWorking(sessionId) || specialists()?.isWorking(sessionId) === true,
+          isWorking:
+            stopCutsWork(host(), sessionId) || specialists()?.isWorking(sessionId) === true,
           kept: freshStartKept(approval, context, evidence, directory),
           left: [
             ...material.left,

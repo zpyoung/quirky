@@ -3,6 +3,7 @@
 
 import { parseAgentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
 import type { AgentJournalItemBody } from '../../../shared/agent-session-journal-types'
+import { MICROS_PER_USD } from '../../../shared/agent-session-spend'
 import type { AgentJournalPeerCardItem } from '../../../shared/consult/consult-journal-items'
 import { isDelegatedPeerKey } from '../../../shared/delegation/delegated-task'
 import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
@@ -26,7 +27,7 @@ function peerKeyOf(itemId: string, { consultId }: AgentJournalPeerCardItem): str
 
 function costOf({ usage, failure }: AgentJournalPeerCardItem): number | null {
   if (usage?.costUsd != null) {
-    return Math.round(usage.costUsd * 1_000_000)
+    return Math.round(usage.costUsd * MICROS_PER_USD)
   }
   return failure?.reason === 'unavailable' ? 0 : null
 }

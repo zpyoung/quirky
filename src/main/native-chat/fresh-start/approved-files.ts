@@ -1,13 +1,19 @@
 // The files a person named in their messages, each at the contents they approved.
 
 import { createHash } from 'node:crypto'
-import { constants } from 'node:fs'
-import { open, realpath } from 'node:fs/promises'
-import { basename, isAbsolute, relative, resolve, sep } from 'node:path'
+import { realpath, type FileHandle } from 'node:fs/promises'
+import { basename, isAbsolute, resolve } from 'node:path'
 import { hasBinaryFileExtension } from '../../../shared/binary-file-extensions'
+import { relativePathInsideRoot } from '../../../shared/cross-platform-path'
 import { detectLanguage } from '../../../shared/editor-language/editor-language-detect'
 import { isKnownExtensionlessFilename } from '../../../shared/extensionless-filenames'
 import { FILE_MENTION, mentionedPath } from '../../../shared/file-mention-text'
+import {
+  FileTooLargeError,
+  NOT_A_REGULAR_FILE_MESSAGE,
+  openLocalRegularFile,
+  readLocalFileBounded
+} from '../../ipc/filesystem/local-regular-file-read'
 import type { ApprovedFile } from './fresh-start-records'
 
 const NAMED_FILES_MAX = 20
@@ -17,31 +23,20 @@ export type FileNow = { digest: string } | { problem: 'missing' | 'not_a_file' |
 
 /** What a path holds now. */
 export async function fileNow(directory: string, path: string): Promise<FileNow> {
-  // O_NONBLOCK keeps a pipe with this name from hanging the read.
-  const handle = await open(
-    resolve(directory, path),
-    constants.O_RDONLY | constants.O_NONBLOCK
-  ).catch(() => null)
-  if (!handle) {
-    return { problem: 'missing' }
-  }
+  let handle: FileHandle | undefined
   try {
-    const stats = await handle.stat()
-    if (!stats.isFile()) {
-      return { problem: 'not_a_file' }
-    }
-    if (stats.size > FILE_BYTES_MAX) {
+    const file = await openLocalRegularFile(resolve(directory, path))
+    ;({ handle } = file)
+    const bytes = await readLocalFileBounded(handle, FILE_BYTES_MAX, file.stats.size)
+    return { digest: createHash('sha256').update(bytes).digest('hex') }
+  } catch (error) {
+    if (error instanceof FileTooLargeError) {
       return { problem: 'too_large' }
     }
-    return {
-      digest: createHash('sha256')
-        .update(await handle.readFile())
-        .digest('hex')
-    }
-  } catch {
-    return { problem: 'missing' }
+    const isOther = error instanceof Error && error.message === NOT_A_REGULAR_FILE_MESSAGE
+    return { problem: isOther ? 'not_a_file' : 'missing' }
   } finally {
-    await handle.close()
+    await handle?.close()
   }
 }
 
@@ -82,14 +77,6 @@ function pathsIn(text: string): NamedPath[] {
   return [...mentions, ...inBackticks].filter(({ path }) => path !== '')
 }
 
-/** Null unless `path` is below `folder`, going by the names alone. */
-function pathBelow(folder: string, path: string): string | null {
-  const below = relative(folder, path)
-  return below === '' || below === '..' || below.startsWith(`..${sep}`) || isAbsolute(below)
-    ? null
-    : below
-}
-
 type FoundPath = { inside: string } | 'outside' | 'missing'
 
 async function findIn(root: string, path: string): Promise<FoundPath> {
@@ -97,8 +84,8 @@ async function findIn(root: string, path: string): Promise<FoundPath> {
   if (real === null) {
     return 'missing'
   }
-  const inside = pathBelow(root, real)
-  return inside === null ? 'outside' : { inside }
+  const inside = relativePathInsideRoot(root, real)
+  return inside ? { inside } : 'outside'
 }
 
 /** `attached` are the person's own attachments, which may be kept outside the workspace. `missing`
@@ -132,8 +119,8 @@ export async function filesNamedIn(
     if (typeof found === 'object') {
       await add(found.inside)
     } else if (found === 'missing' && isFile && !path.startsWith('~')) {
-      const below = pathBelow(directory, resolve(directory, path))
-      if (below !== null) {
+      const below = relativePathInsideRoot(directory, resolve(directory, path))
+      if (below) {
         missing.add(below)
       }
     }

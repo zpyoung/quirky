@@ -62,10 +62,11 @@ async function openChat() {
     stateDirectory: root,
     now: () => 1000
   })
-  const append = (name: string, body: AgentJournalItemBody) =>
+  const append = (name: string, body: AgentJournalItemBody, subagent?: string) =>
     journal.appendItem({ provider: 'quirky', clientMessageId: name }, body, {
       fence: 1,
-      turnScope: AGENT_JOURNAL_THREAD_SCOPE
+      turnScope: AGENT_JOURNAL_THREAD_SCOPE,
+      ...(subagent === undefined ? {} : { agentId: subagent })
     })
   return {
     say: (name: string, notice: ChatReviewNotice) => append(name, chatReviewNoticeBody(notice)),
@@ -92,15 +93,19 @@ async function openChat() {
                 transcriptPath: null
               }
       }),
-    turn: (turnId: string, state: 'running' | 'completed', usd?: number) =>
-      append(turnId, {
-        kind: 'turn',
+    turn: (turnId: string, state: 'running' | 'completed', usd?: number, subagent?: string) =>
+      append(
         turnId,
-        state,
-        ...(usd === undefined
-          ? {}
-          : { contextUsage: { sessionCost: { usd, capturedAt: 1, quality: 'estimated' } } })
-      })
+        {
+          kind: 'turn',
+          turnId,
+          state,
+          ...(usd === undefined
+            ? {}
+            : { contextUsage: { sessionCost: { usd, capturedAt: 1, quality: 'estimated' } } })
+        },
+        subagent
+      )
   }
 }
 
@@ -196,6 +201,9 @@ it('adds up what the agent said each turn cost, and says when a turn has no cost
   const { turn } = await openChat()
   await turn('turn-1', 'completed', 0.25)
   await turn('turn-2', 'completed', 1.5)
+  await turn('subagent-turn', 'running', undefined, 'subagent-1')
+  // The host settles a row without naming whose it is.
+  await turn('subagent-turn', 'completed')
   expect(facts.spend(CHAT)).toMatchObject({ micros: 1_500_000, isKnown: true, isMissing: false })
   await turn('turn-3', 'completed')
   expect(facts.spend(CHAT)).toMatchObject({ micros: 1_500_000, isKnown: true, isMissing: true })

@@ -236,6 +236,22 @@ it('takes another request in a chat started fresh as one that had no attempt yet
   expect(material?.facts).toHaveLength(1)
 })
 
+it('finds what a chat was started fresh for in a copy of that chat', async () => {
+  const chat = await openChat()
+  await chat.write('fork', { kind: 'fork', fromSessionId: 'started', asked: ['Fix the timeout.'] })
+  await chat.ask('next', 'Try it without the cache.')
+
+  expect(wordsIn(chat.material())).toEqual([
+    'message: Fix the timeout.',
+    'request: Try it without the cache.'
+  ])
+  // The chat that was itself started fresh has them from its own start.
+  expect(wordsIn(chat.material(begunWith([['request', 'Fix the timeout.']])))).toEqual([
+    'request: Fix the timeout.',
+    'steering: Try it without the cache.'
+  ])
+})
+
 it('keeps the first message and the newest when they don’t all fit', async () => {
   const chat = await openChat()
   for (let index = 0; index < 30; index += 1) {

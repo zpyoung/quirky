@@ -75,8 +75,8 @@ export class TraceReaders {
     await this.deps.traces.status(project)
   }
 
-  /** The collections in `holding` that the reader has to drop. An erased one is acknowledged only
-   *  once the reader no longer names it. */
+  /** The collections in `holding`, of any project, that the reader has to drop. An erased one is
+   *  acknowledged only once the reader no longer names it. */
   settle(store: string, project: string, holding: readonly string[]): string[] {
     const control = this.deps.control()
     const scopes = this.scopes(project)
@@ -89,8 +89,16 @@ export class TraceReaders {
         }
       }
     }
+    // What it names now is what a later erase has to wait for: once it holds nothing, it stops asking.
+    for (const { id } of scopes.flatMap((scope) => control?.collections(scope.id) ?? [])) {
+      if (held.has(id)) {
+        control?.expose(id, store)
+      } else {
+        control?.withdraw(id, store)
+      }
+    }
     const kept = new Set(
-      scopes.flatMap(({ id }) => control?.collections(id).map((collection) => collection.id) ?? [])
+      control?.scopes().flatMap((scope) => control.collections(scope.id).map(({ id }) => id))
     )
     return holding.filter((collection) => !kept.has(collection))
   }
@@ -105,21 +113,24 @@ export class TraceReaders {
   revisions(store: string, project: string): (record: ChatRecord) => string {
     const scopes = this.scopes(project).map((scope) => ({
       ...scope,
-      bounds: scope.collection === null ? null : this.runBounds(scope.collection)
+      bounds: scope.collection === null ? null : this.runBounds(scope.collection),
+      hasLost: scope.collection !== null && this.lostEvents(scope.collection) > 0
     }))
     return ({ provider, sessionId }) => {
       const scope = scopes.find(({ agent }) => agent === provider)
       if (!scope?.collection || !scope.exportTo.includes(store)) {
         return scope?.collection ? 'not-shared' : 'off'
       }
-      const { collection, workspaces, branches, limits, bounds } = scope
+      const { collection, workspaces, branches, limits, bounds, hasLost } = scope
       const run = this.runName(collection, this.deps.traces.storedName(collection, sessionId))
       return JSON.stringify([
         collection,
         workspaces,
         branches,
         limits.maxAgeDays,
-        bounds?.get(run) ?? null
+        bounds?.get(run) ?? null,
+        // Another chat's gap makes this one's trace partial, and closing it makes it whole again.
+        hasLost
       ])
     }
   }
@@ -156,8 +167,7 @@ export class TraceReaders {
     if (held.length > 0) {
       control.expose(collection, store)
     }
-    const { refused } = events.tally(collection)
-    const lost = refused + events.sequences.missing(collection)
+    const lost = this.lostEvents(collection)
     const captureKey = this.deps.traces.captureKey(collection)
     return {
       collection,
@@ -167,11 +177,16 @@ export class TraceReaders {
       lost,
       retainUntil: (first?.receivedAt ?? this.deps.now()) + grant.limits.maxAgeDays * DAY_MS,
       isWholeSince: (since) =>
-        lost === 0 && openedAt <= since && events.keptSince(collection, since),
+        lost === 0 && openedAt <= since && oldest <= since && events.keptSince(collection, since),
       isPast: (at) => at < oldest,
       attemptName: (attempt) =>
         this.deps.traces.storedName(collection, traceToken(captureKey, attempt))
     }
+  }
+
+  private lostEvents(collection: string): number {
+    const events = this.deps.events()
+    return events ? events.tally(collection).refused + events.sequences.missing(collection) : 0
   }
 
   /** Counting them reads the whole collection, and a pass asks once for each record. */

@@ -198,6 +198,14 @@ export function freshStartMaterial(
       count.unfinished += body.state === 'running' || body.endedAs !== undefined ? 1 : 0
       return
     }
+    if (body.kind === 'fork' && body.asked && begun === null) {
+      // A copy of a chat that was started fresh. That start is the other chat's.
+      said.push({
+        itemId,
+        attached: [],
+        words: { id: itemId, kind: 'message', text: body.asked.join('\n\n') }
+      })
+    }
     if (body.kind !== 'message') {
       return
     }

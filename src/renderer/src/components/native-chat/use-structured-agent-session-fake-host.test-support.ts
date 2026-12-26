@@ -228,6 +228,9 @@ export const fakeHost = {
   },
   calls: (method: string): Record<string, unknown>[] =>
     state.calls.filter((entry) => entry.method === method).map((entry) => entry.params),
+  answer: (answer: FakeHostState['answer']): void => {
+    state.answer = answer
+  },
   subscribed: (): boolean => state.emitters.length > 0,
   emit(event: AgentSessionSubscribeEvent): void {
     state.emitters.forEach((emit) => emit(event))
