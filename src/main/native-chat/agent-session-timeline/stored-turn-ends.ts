@@ -1,32 +1,21 @@
 import { readAgentJournalTurn } from '../../../shared/agent-session-turn-record'
 import type Database from '../../sqlite/sync-database'
-import { parseJournalRow } from '../agent-session-journal/journal-row-schema'
-import { readJournalSessionEpoch } from '../agent-session-journal/journal-row-table'
+import { storedJournalRows } from '../agent-session-journal/stored-journal-items'
 
-const SELECT_TURN_ROWS = `SELECT row_json FROM journal_rows WHERE session_id = ? AND epoch = ?
-  AND (row_json LIKE '%"kind":"turn"%' OR row_json LIKE '%"turnLifecycle"%'
-    OR row_json LIKE '%"kind":"switch"%') ORDER BY seq`
+const TURNS_AND_SWITCHES = ['"kind":"turn"', '"turnLifecycle"', '"kind":"switch"']
 
 /** `segmentId` is the agent's stretch of the chat that held the turn. Null in a chat with only one. */
 export type StoredTurnEnd = { at: number; segmentId: string | null }
 
 /** When each turn of the stored chat ended, oldest first, whether or not anybody has it open. */
 export function storedTurnEnds(db: Database.Database, sessionId: string): StoredTurnEnd[] {
-  const epoch = readJournalSessionEpoch(db, sessionId)
-  if (epoch === null) {
-    return []
-  }
   const ends = new Map<string, number>()
   const segments = new Map<string, string | null>()
   const switches = new Set<string>()
   let segmentId: string | null = null
   let firstSegmentId: string | null = null
-  for (const { row_json } of db.prepare(SELECT_TURN_ROWS).all(sessionId, epoch)) {
-    const read = parseJournalRow(String(row_json))
-    if (!read.ok) {
-      continue
-    }
-    const { row } = read
+  // Every revision, because the reducer keeps only the newest and a turn's end is its first one's.
+  for (const row of storedJournalRows(db, sessionId, TURNS_AND_SWITCHES)) {
     for (const written of row.kind === 'lifecycle-batch' ? row.mutations : [row]) {
       if (written.kind !== 'item') {
         continue
