@@ -179,7 +179,15 @@ describe('capability gating', () => {
     }
     // Bump deliberately: the whole agentSession.* surface is behind the structured capability,
     // so an additive method is invisible to old clients and needs no protocol bump.
-    expect(STRUCTURED_AGENT_SESSION_METHODS).toHaveLength(89)
+    // 89 -> 92 for the disposable candidate-copy trio, each behind the export capability.
+    expect(STRUCTURED_AGENT_SESSION_METHODS).toHaveLength(92)
+    for (const name of [
+      'agentSession.candidateCheckpointExport',
+      'agentSession.candidateCheckpointExports',
+      'agentSession.candidateCheckpointExportCleanup'
+    ]) {
+      expect(names).toContain(name)
+    }
   })
 
   it('hides the surface from a declared client that did not advertise it', async () => {

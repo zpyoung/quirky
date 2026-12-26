@@ -1,6 +1,9 @@
 import { expect } from 'vitest'
 import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from '../../../src/shared/agent-session-current-requests-capability'
-import { AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-runtime-capabilities'
+import {
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_RUNTIME_CAPABILITY,
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY
+} from '../../../src/shared/agent-session-runtime-capabilities'
 
 export const SESSION = 'session-alpha'
 export const WORKSPACE = 'workspace-1'
@@ -409,6 +412,35 @@ export const STRUCTURED_CALLS: {
       cursor: { epoch: 'epoch-a', sequence: 2 },
       value: { ok: true, files: [{ path: 'src/a.ts', state: 'restored' }] }
     }
+  },
+  // Disposable copies of a candidate ride their own capability: a checkpoint-era host that
+  // predates export answers these unsupported, and an older host answers method_not_found.
+  {
+    method: 'agentSession.candidateCheckpointExport',
+    hostMethod: 'exportCandidateCheckpoint',
+    clientCapability: AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_RUNTIME_CAPABILITY,
+    result: {
+      ok: true,
+      export: {
+        id: 'export-1',
+        candidate: 1,
+        path: '/tmp/quirky-pi-candidate-export-a/workspace',
+        at: 1,
+        cleanedAt: null
+      }
+    }
+  },
+  {
+    method: 'agentSession.candidateCheckpointExports',
+    hostMethod: 'listCandidateExports',
+    clientCapability: AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_RUNTIME_CAPABILITY,
+    result: { exports: [] }
+  },
+  {
+    method: 'agentSession.candidateCheckpointExportCleanup',
+    hostMethod: 'cleanupCandidateExport',
+    clientCapability: AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_RUNTIME_CAPABILITY,
+    result: { ok: true }
   },
   { method: 'agentSession.view.open', hostMethod: null, refusal: IN_CHAT_ONLY },
   { method: 'agentSession.view.update', hostMethod: null, refusal: IN_CHAT_ONLY },
