@@ -1431,9 +1431,12 @@
     },
     {
       "id": "pi-bolt-trajectory-inspector",
-      "sourceSha": "9d398435e98fc1ad147aca798873c76d8ba81e1e",
-      "runId": 51996479357,
-      "specs": ["tests/e2e/pi-bolt-trajectory-inspector.spec.ts", "tests/e2e/plugin-chat-view.spec.ts"],
+      "sourceSha": "8663cfaab0ac6c17a0ef13ee66696e04080d0d9c",
+      "runId": 52005832311,
+      "specs": [
+        "tests/e2e/pi-bolt-trajectory-inspector.spec.ts",
+        "tests/e2e/plugin-chat-view.spec.ts"
+      ],
       "artifacts": ["appearance-screenshots"]
     },
     {
