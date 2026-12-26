@@ -2,6 +2,8 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Locator } from '@stablyai/playwright-test'
+import { canonicalDigest } from '../../plugins/evaluations/src/evidence/canonical-digest'
+import { configurationDigest } from '../../plugins/evaluations/src/evidence/evidence-records'
 import { STALE_COMPLETION } from '../../plugins/evaluations/src/seeds/stale-completion'
 import {
   EVALUATIONS,
@@ -166,6 +168,59 @@ test('compares two changes by hand, from a plan file to the trade-offs', async (
     const finished = frame.getByRole('row').filter({ hasText: plan.name })
     await expect(finished).toContainText('Finished6/6')
     await captureThemes('experiments', finished, [])
+
+    // A deployment only watches: qualified by nobody yet, so the gate says why and nothing goes live.
+    const digest = (name: string) => canonicalDigest('e2e-deployment', name)
+    const prior = {
+      id: 'current',
+      configuration: {
+        definition: { id: 'current-def', revision: 1, digest: digest('current-def') },
+        contextPolicy: null
+      },
+      parentDigest: digest('prior-parent'),
+      capabilities: [] as string[]
+    }
+    await press('Deployments')
+    await expect(frame.getByText('No deployments yet.')).toBeVisible()
+    await panel.chooseFile('New deployment plan', {
+      format: 'quirky.deployment-plan',
+      version: 1,
+      deploymentId: 'deployment-e2e',
+      name: 'Shorter prompt rollout',
+      author: { kind: 'agent', id: 'proposer' },
+      candidate: {
+        id: 'short',
+        configuration: {
+          definition: { id: 'short-def', revision: 1, digest: digest('short-def') },
+          contextPolicy: null
+        },
+        parentDigest: configurationDigest(prior.configuration),
+        capabilities: []
+      },
+      prior,
+      scoring: { id: 'hidden-tests', revision: 1, digest: digest('scoring') },
+      shortlistDigest: null,
+      reviewer: {
+        actor: { kind: 'user', id: 'owner' },
+        decisionId: 'review-e2e',
+        decidedAt: 1,
+        expiresAt: 4_102_444_800_000
+      },
+      budget: { currency: 'USD', costMicros: 5_000_000, activeMs: 3_600_000 },
+      minimumUnits: 20,
+      observationWindowMs: 86_400_000,
+      liveTrialPercent: 25,
+      criticalConstraints: ['clean-controls-pass']
+    })
+    await expect(frame.getByText('Shorter prompt rollout')).toBeVisible()
+    await press('Shorter prompt rollout')
+    await expect(frame.getByText('No verdict has qualified this candidate yet.')).toBeVisible()
+    await expect(frame.getByText('Shadowing')).toBeVisible()
+    await captureThemes(
+      'deployment-gate',
+      frame.getByRole('heading', { name: 'Shorter prompt rollout' }),
+      ['Deployments', 'Shorter prompt rollout']
+    )
   } finally {
     await panel.close()
   }
