@@ -7,6 +7,7 @@ import { agentSessionFailureFact } from '../../../shared/agent-session-failure'
 import { agentSessionFailureWords } from '../../../shared/agent-session-failure-words'
 import {
   agentJournalItemKey,
+  agentJournalSubmissionKey,
   parseAgentJournalItemKey
 } from '../../../shared/agent-session-journal-item-key'
 import { computeAgentSessionPayloadFingerprint } from '../../../shared/agent-session-mutation-envelope'
@@ -234,16 +235,30 @@ describe('a saved account moves the existing chat on the next send', () => {
     const openingId = opening.envelope.clientOperationId
     expect((await rig.host.send(CALLER, opening)).ok).toBe(true)
     await vi.waitFor(() => expect(rig.adapter.dispatch).toHaveBeenCalledTimes(2))
-    const snapshot = session.journal.snapshot()
-    const turnItem = snapshot.items.toReversed().find((item) => item.body.kind === 'turn')!
-    if (turnItem.body.kind !== 'turn') {
-      throw new Error('opening send produced no turn item')
+    await vi.waitFor(() =>
+      expect(session.journal.submission(openingId)?.dispatchState).toBe('accepted')
+    )
+    // The mock dispatch emits no provider frames, so no turn item exists yet; the
+    // submission's own journal scope is the real correlation handover recorded.
+    const scopedItem = session.journal
+      .snapshot()
+      .items.find((item) => item.itemId === agentJournalSubmissionKey(openingId))
+    const turnScope = scopedItem?.turnScope
+    if (turnScope?.kind !== 'turn') {
+      throw new Error('opening submission was not scoped to a turn')
     }
-    const turnItemId = turnItem.itemId
+    const turnItemId = turnScope.turnItemId
     const turnIdentity = parseAgentJournalItemKey(turnItemId)!
     await session.journal.appendItem(
       turnIdentity,
-      { ...turnItem.body, state: 'completed', outcome: 'failure', completedAt: rig.clock.now },
+      {
+        kind: 'turn',
+        turnId: 'turnId' in turnIdentity ? turnIdentity.turnId : '',
+        state: 'completed',
+        outcome: 'failure',
+        startedAt: rig.clock.now,
+        completedAt: rig.clock.now
+      },
       { fence, turnScope: { kind: 'thread' } }
     )
     await session.journal.appendItem(

@@ -81,7 +81,8 @@ export async function dispatchPiRpcMessage(
       input.clientMessageId,
       input.requestedAt ?? Date.now(),
       { ...prompt },
-      input.beforeDispatch
+      input.beforeDispatch,
+      input.objectiveContinuation === true ? true : undefined
     )
   }
   for (const key of ['model', 'effort'] as const) {
