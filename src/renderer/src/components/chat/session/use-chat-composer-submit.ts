@@ -180,7 +180,7 @@ export function useChatComposerSubmit(input: ChatComposerSubmitInput): {
   }
 
   const routeToChat = (
-    asText: boolean,
+    late: boolean,
     ...[text, attachments, options]: Parameters<ComposerSubmit>
   ): ReturnType<ComposerSubmit> => {
     if (sendBlockedReason !== null) {
@@ -190,10 +190,19 @@ export function useChatComposerSubmit(input: ChatComposerSubmitInput): {
     onError(null)
     const onAdmitted = options?.dictated ? trackDictated : undefined
     const idea =
-      workflow && !asText && hostServesWorkflow && attachments.length === 0
+      workflow && hostServesWorkflow && attachments.length === 0
         ? workflowRequest(text, workflow.commands, workflow.pendingCommand)
         : null
     if (workflow && idea !== null) {
+      if (late) {
+        onError(
+          translate(
+            'components.chat.composer.commandNotReady',
+            'The chat is still loading. Send the command again in a moment.'
+          )
+        )
+        return false
+      }
       return workflow.start(idea)
     }
     const route = consult?.served ? consultSendRoute(text, attachments.length > 0) : null

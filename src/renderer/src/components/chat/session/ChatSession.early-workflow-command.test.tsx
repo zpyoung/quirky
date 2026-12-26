@@ -226,9 +226,9 @@ describe('a command sent before the chat knows its workflows', () => {
   })
 
   it.each([
-    ['list them', 'plugins.workflowCatalog', 0],
-    ['load the chat', 'agentSession.history', 1]
-  ])('goes out as text when the host takes too long to %s', async (_what, withheld, known) => {
+    ['goes out as text', 'list them', 'plugins.workflowCatalog', 0, true],
+    ['stays in the draft', 'load the chat', 'agentSession.history', 1, false]
+  ])('%s when the host takes too long to %s', async (_end, _what, withheld, known, sent) => {
     await openChat(withheld)
     await waitFor(() => expect(composer.current?.commands).toHaveLength(known))
     vi.useFakeTimers()
@@ -238,7 +238,8 @@ describe('a command sent before the chat knows its workflows', () => {
 
     await act(() => vi.advanceTimersByTimeAsync(1))
 
-    expect(settled).toHaveBeenCalledWith(true)
+    expect(settled).toHaveBeenCalledWith(sent)
+    expect(sends()).toHaveLength(sent ? 1 : 0)
     expect(starts()).toHaveLength(0)
   })
 

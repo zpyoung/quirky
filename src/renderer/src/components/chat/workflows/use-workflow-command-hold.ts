@@ -10,7 +10,7 @@ import type { ComposerSubmit, ComposerSubmitResult } from '../composer/composer-
 export type WorkflowCommandHold = {
   /** The chat cannot tell yet whether `text` starts a workflow, or cannot start it yet. */
   waitsFor: (text: string) => boolean
-  track: (send: ComposerSubmit | null, sendAsText?: ComposerSubmit) => void
+  track: (send: ComposerSubmit | null, sendLate?: ComposerSubmit) => void
   hold: ComposerSubmit
   /** Leaves the held command in its draft; absent while none is held. */
   cancel?: () => void
@@ -57,17 +57,17 @@ export function useWorkflowCommandHold(
 }
 
 /** `send`, with a `/` message kept back while the chat's hold waits for it. After the bound it goes
- *  out through `sendAsText`. */
+ *  through `sendLate`. */
 export function useHeldWorkflowCommands(
   hold: WorkflowCommandHold | undefined,
   send: ComposerSubmit,
-  sendAsText: ComposerSubmit
+  sendLate: ComposerSubmit
 ): ComposerSubmit {
   const track = hold?.track
   useEffect(() => {
-    track?.(send, sendAsText)
+    track?.(send, sendLate)
     return () => track?.(null)
-  }, [track, send, sendAsText])
+  }, [track, send, sendLate])
   return (text, attachments, options) =>
     hold && attachments.length === 0 && text.startsWith('/') && hold.waitsFor(text)
       ? hold.hold(text, attachments, options)

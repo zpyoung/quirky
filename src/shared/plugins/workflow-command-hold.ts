@@ -1,4 +1,4 @@
-/** As long as a chat release may take to load; the message then goes out as ordinary text. */
+/** As long as a chat release may take to load; the message then takes its late send. */
 export const WORKFLOW_COMMAND_HOLD_MS = 5_000
 
 /** Keeps back a `/` message sent before its chat can tell whether it starts a workflow. `onHeld`
