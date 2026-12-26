@@ -1,8 +1,10 @@
 import type { AgentLaunchResult } from '../../shared/agent-launch-intent'
+import { isStructuredWorkerHandle } from '../../shared/structured-worker-handle'
 import { chatAssigneeSessionId } from '../runtime/orchestration/chat-assignee'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import type { RpcContext } from '../runtime/rpc/core'
 import { findLoopNestedWork } from '../runtime/rpc/methods/fork-loops/service-binding'
+import { resolveStructuredWorkerIdentity } from '../runtime/structured-worker-authority'
 import { nestedCallerOf } from './loop-nested-work'
 import type { NestedAddress, NestedRun } from './loop-nested-start'
 import { loopStartRefused, LoopStartUnknownError } from './loop-start-refusals'
@@ -21,7 +23,9 @@ export function terminalAddress(
   handle: string,
   workspaceId: string
 ): NestedAddress {
-  const chat = chatAssigneeSessionId(handle)
+  const chat = isStructuredWorkerHandle(handle)
+    ? resolveStructuredWorkerIdentity(handle, runtime.getOrchestrationDb())?.sessionId
+    : chatAssigneeSessionId(handle)
   return {
     surface: chat ? 'chat' : 'terminal',
     sessionId: chat ?? handle,
