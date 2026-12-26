@@ -7,8 +7,7 @@
 import path from 'node:path'
 import type { Locator, Page } from '@stablyai/playwright-test'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
-import { composerText } from './helpers/decision-card-chat'
-import { chatComposer } from './helpers/native-chat-view'
+import { chatComposer, chatSendButton } from './helpers/native-chat-view'
 import {
   capture,
   closeSettings,
@@ -161,8 +160,12 @@ test.describe('pi-bolt trajectory inspector', () => {
     await composer.click()
     await page.keyboard.press('ControlOrMeta+A')
     await page.keyboard.press('Backspace')
-    await expect.poll(async () => ((await composerText(chat).textContent()) ?? '').trim()).toBe('')
+    await expect(chat.locator('.cm-placeholder')).toBeVisible()
+    await expect(chatSendButton(chat)).toBeDisabled()
     await send(page, chat, 'inspect the progress')
+    await expect(chat.getByText('inspect the progress', { exact: true })).toBeVisible({
+      timeout: 30_000
+    })
     await expect(chat.getByText('Inspected.')).toBeVisible({ timeout: 30_000 })
     await chat.getByText(/Used 1 other tool/).click()
     await expect(chat.getByText(/Live progress \(read-only\)/)).toBeVisible({ timeout: 30_000 })
@@ -195,14 +198,37 @@ test.describe('pi-bolt trajectory inspector', () => {
     try {
       const chat = await openPiBoltView(page, older, claudeStub.command, true)
       await send(page, chat, 'hello there')
-      await expect(chat.getByText('Stub reply.')).toBeVisible({ timeout: 30_000 })
+      await expect(chat.getByText('Stand-in reply to: hello there')).toBeVisible({
+        timeout: 30_000
+      })
+      await send(page, chat, 'inspect the progress')
+      await expect(chat.getByText('Inspected.')).toBeVisible({ timeout: 30_000 })
+      await expect(chat.getByText(/Live progress \(read-only\)/)).toHaveCount(0)
+      await expect(chat.getByRole('region', { name: 'Trajectory' })).toHaveCount(0)
+    } finally {
+      older.dispose()
+    }
+  })
+
+  test('shows the untested notice on a supported but unqualified Pi-Bolt build', async ({
+    claudeStub,
+    quirkyPage: page
+  }) => {
+    test.setTimeout(300_000)
+    const unknown = createPiBoltStandIn({ chatView: true, platform: 'linux-x64', version: '1.8.0' })
+    try {
+      const chat = await openPiBoltView(page, unknown, claudeStub.command, true)
+      await send(page, chat, 'hello there')
+      await expect(chat.getByText('Stand-in reply to: hello there')).toBeVisible({
+        timeout: 30_000
+      })
       await expect(
         chat.getByText(
-          /Trajectory history is off because Quirky hasn’t tested Pi-Bolt 1\.4\.0 on linux-x64\./
+          /Trajectory history is off because Quirky hasn’t tested Pi-Bolt 1\.8\.0 on linux-x64\./
         )
       ).toBeVisible()
     } finally {
-      older.dispose()
+      unknown.dispose()
     }
   })
 })
