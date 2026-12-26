@@ -274,7 +274,16 @@ let file: SearchFile
 
 beforeEach(async () => {
   fixture = await openRecordedFixture(FAMILIES)
-  file = searchFile()
+  // Test-only admission for the trimmed cohort: three families (six cases) cannot meet the
+  // shared fixture's minimumUnits of 8, and at confidence 0.8 a perfect score over six units
+  // cannot be judged above a 0.7 pass-rate limit. Production and shared fixtures stay as-is.
+  file = searchFile({
+    minimumUnits: FAMILIES.length,
+    metrics: [
+      { id: 'hidden-tests-passed', tolerance: 0, limit: 0.5 },
+      { id: 'cost', tolerance: 0, limit: null }
+    ]
+  })
   searchId = addManualSearch(fixture.store, { operationId: 'search-1', file, by: personActor })
 })
 
@@ -282,8 +291,9 @@ afterEach(() => fixture.db.close())
 
 function startPlanned(): void {
   const { store } = fixture
-  const { digest } = previewSearch(store, searchId, Date.now())
-  startSearch(store, searchId, { shownDigest: digest, by: personActor }, Date.now())
+  const preview = previewSearch(store, searchId, Date.now())
+  expect(preview.reasons).toEqual([])
+  startSearch(store, searchId, { shownDigest: preview.digest, by: personActor }, Date.now())
 }
 
 async function makeAttempts(context: ReturnType<typeof fakeProvider>['context']): Promise<void> {
