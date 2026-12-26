@@ -32,7 +32,13 @@ async function openHost({ verdicts = [], approve = true } = {}) {
   await mkdir(workspace, { recursive: true })
   await mkdir(sessionDir, { recursive: true })
   const receipts = new PiDurableToolReceipts(sessionDir)
-  const state = { active: true, verifyCalls: 0, correctionGrants: 0, approvals: [] }
+  const state = {
+    active: true,
+    verifyCalls: 0,
+    correctionGrants: 0,
+    approvals: [],
+    childEvents: []
+  }
   const resolver = new PiDurableToolScopeResolver(
     {
       hostId: 'local',
@@ -136,6 +142,9 @@ async function openHost({ verdicts = [], approve = true } = {}) {
   }
 
   const onFrame = (frame) => {
+    if (frame.type === 'chat') {
+      state.childEvents.push(...(frame.events ?? []).filter((event) => event.kind === 'child'))
+    }
     void answer(frame).catch((error) => console.error('host answer failed', error))
   }
   worker = startWorker(
@@ -336,15 +345,29 @@ async function detachedChildSurvivesParentStop() {
       host.toolNamed(detached, 'subagent')[0].text.includes('detached'),
       host.toolNamed(detached, 'subagent')[0].text
     )
-    await host.worker.until((state) => state.answers.length >= 2, 'the parent answer to settle')
+    // Capture this child's own live task and its projected identity before touching the parent.
+    const settled = await host.worker.until(
+      (state) => state.answers.length >= 2 && state.live.length >= 1,
+      'the parent to settle with the child still live'
+    )
+    const childSlot =
+      settled.live.find((slot) => slot.tool === 'wait') ??
+      settled.live.find((slot) => slot.kind === 'tool') ??
+      settled.live[0]
+    const childEvent = host.state.childEvents.find((event) => event.detached)
+    check(
+      'detached child identity captured before stop',
+      Boolean(childSlot && childEvent?.child),
+      JSON.stringify({ slot: childSlot, childEvent })
+    )
     await host.worker.request('stop', { stopId: 'stop-detach' })
     const done = await host.worker.until(
-      (state) => state.live.length >= 1,
-      'the detached child to keep running'
+      (state) => state.live.some((slot) => slot.taskId === childSlot.taskId),
+      'the same detached child task to keep running'
     )
     check(
-      'detached child survives the parent stop',
-      done.live.length >= 1,
+      'the same detached child task survives the parent stop',
+      done.live.some((slot) => slot.taskId === childSlot.taskId),
       JSON.stringify(done.live)
     )
   } finally {
