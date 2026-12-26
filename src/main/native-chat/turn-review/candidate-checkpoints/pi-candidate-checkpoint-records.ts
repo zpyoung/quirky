@@ -444,16 +444,15 @@ export class PiCandidateCheckpointRecords {
   }
 
   byOperation(sessionId: string, operationId: string): StoredCandidateRestore | null {
-    return this.select('session_id=? AND operation_id=?', sessionId, operationId)[0] ?? null
+    return this.select('session_id=? AND operation_id=?', [sessionId, operationId])[0] ?? null
   }
 
   /** The restore that did what this preview showed. One that failed can be tried again from it. */
   doneFromPreview(sessionId: string, previewId: string): StoredCandidateRestore | null {
-    const [done] = this.select(
-      "session_id=? AND preview_id=? AND state='applied'",
+    const [done] = this.select("session_id=? AND preview_id=? AND state='applied'", [
       sessionId,
       previewId
-    )
+    ])
     return done ?? null
   }
 
@@ -463,10 +462,9 @@ export class PiCandidateCheckpointRecords {
 
   restoresOf(key: CandidateKey): StoredCandidateRestore[] {
     return this.select(
-      'session_id=? AND workspace_id=? AND objective_revision=? ORDER BY id DESC LIMIT ?',
-      key.sessionId,
-      key.workspaceId,
-      key.objectiveRevision,
+      'session_id=? AND workspace_id=? AND objective_revision=?',
+      [key.sessionId, key.workspaceId, key.objectiveRevision],
+      'id DESC',
       this.bounds.chatRestores
     ).toReversed()
   }
@@ -517,11 +515,17 @@ export class PiCandidateCheckpointRecords {
     })
   }
 
-  private select(where: string, ...values: (string | number)[]): StoredCandidateRestore[] {
+  private select(
+    where: string,
+    values: readonly (string | number)[] = [],
+    order: 'id' | 'id DESC' = 'id',
+    limit?: number
+  ): StoredCandidateRestore[] {
+    const sql = `SELECT * FROM journal_pi_candidate_restores WHERE ${where} ORDER BY ${order}${limit === undefined ? '' : ' LIMIT ?'}`
     const rows =
       this.open()
-        ?.db.prepare(`SELECT * FROM journal_pi_candidate_restores WHERE ${where} ORDER BY id`)
-        .all(...values) ?? []
+        ?.db.prepare(sql)
+        .all(...(limit === undefined ? values : [...values, limit])) ?? []
     return rows.map(storedRestore)
   }
 
