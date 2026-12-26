@@ -325,7 +325,7 @@ describe('what comes late, disagrees or goes away', () => {
 
     host.erased.add('collection-1')
     await host.import()
-    expect(host.holdings.at(-2)).toEqual(['collection-1'])
+    expect(host.holdings.at(-1)).toEqual(['collection-1'])
     await host.import()
     expect(host.holdings.at(-1)).toEqual([])
     const { total, report } = host.work()
