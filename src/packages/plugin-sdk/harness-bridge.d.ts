@@ -3,6 +3,7 @@
 
 import type { ChangeImpactMessages } from './change-impact.js'
 import type { CheckExpectation, CheckResult, VerificationChecklist } from './check-results.js'
+import type { OwnershipMessages } from './change-ownership.js'
 import type { DelegationMessages } from './delegation.js'
 import type { LanguageToolsMessages } from './language-tools.js'
 import type { ProjectKnowledgeMessages } from './project-knowledge.js'
@@ -15,6 +16,7 @@ export type {
   KnowledgeRefusal
 } from './project-knowledge.js'
 
+export type { OwnershipNews } from './change-ownership.js'
 export type { DelegatedTaskRequest } from './delegation.js'
 
 export type RunTotals = { runs: number; toolCalls: number; toolFailures: number }
@@ -348,6 +350,7 @@ export type HarnessModuleMessages = {
   }
   'change-impact': ChangeImpactMessages
   delegation: DelegationMessages
+  ownership: OwnershipMessages
   'project-knowledge': ProjectKnowledgeMessages
 }
 

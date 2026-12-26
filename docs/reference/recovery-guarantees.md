@@ -135,6 +135,26 @@ of the preview it was shown.
 its [cases with specialists](../../config/scripts/pi-bolt-probe/fresh-start-delegation-cases.mjs),
 run it on the real programs with a stand-in model, and kill the host around each write.
 
+#### Asking the owners of a change
+
+With Pi-Bolt's `ownership` module on, the chat's host asks the Ownership plugin about the chat's files. The
+plugin's `ownership.db` owns the change, questions and answers. The chat's bridge records keep only the
+[state](../../src/main/native-chat/change-ownership/ownership-state.ts) that leads back to them.
+
+- **What is kept.** The ID of the change, what the files were when the chat began, the plan, which question was sent for which files, the
+  areas that need a decision and those left to specialists.
+- **After an exit.** The review is read again by the ID of the change, and what needed a decision holds the work until then. A
+  question that was sent isn't sent again for the same files, and the limit of 12 a day still counts.
+- **An exit between asking and noting it.** The plugin has the question, and its review says that it is waiting, so nobody is asked
+  twice. The daily count can miss it.
+- **When the plugin can't answer.** The areas that needed a decision stay open as unavailable. If it never said which those are, the
+  whole change does. Nothing passes until it answers.
+- **When the change was closed meanwhile.** An area left to specialists moves on to the next change, unless a person closed it.
+
+**Test**: the [restart case](../../config/scripts/pi-bolt-probe/issue-restart-cases.mjs) of the Pi-Bolt ownership workflow. It
+loses the reply to an agent start with the packed Issues, Pipelines, Workstreams and Ownership plugins, restarts them and the chat's
+host, and counts the runs, the starts and the owners asked. It stops the workers and replaces the host's objects; the app itself doesn't run.
+
 ### Pi Durable chats
 
 A [Pi Durable](pi-durable-decision.md#who-owns-a-session-and-what-wakes-it) chat has a second database, the worker's own.

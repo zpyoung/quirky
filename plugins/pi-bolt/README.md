@@ -57,6 +57,7 @@ until you turn them on, and the agent works the same without them:
 | `edit-versions`     | [Saves what a file held](#versions-of-edited-files) before and after each edit by the agent.                                                                                                                                                                                       | Reads         |
 | `change-impact`     | Lets the agent find [the code, tests and checks that depend on a change](#see-what-a-change-affects). Needs the Code Intelligence plugin.                                                                                                                                          | Makes changes |
 | `delegation`        | Lets the agent [hand bounded tasks to specialists](#delegate-bounded-tasks): investigations, independent reviews, and edits in a copy.                                                                                                                                             | Makes changes |
+| `ownership`         | Shows the agent [who owns what it changes](#ask-the-owners-of-a-change), has them asked, and holds the work until areas that need a decision have one. Needs the Ownership plugin.                                                                                                 | Makes changes |
 | `project-knowledge` | [Remembers what chats on a project established](#project-knowledge) and sends the few approved entries that fit the work.                                                                                                                                                          | Makes changes |
 
 The checklist itself is a row Quirky writes in every chat whose repository lists
@@ -67,8 +68,8 @@ off or the chat uses another agent.
 [when it shows a report](#when-to-show-reports). If another of your extensions has a tool named `present` when the
 agent starts on a message, that one stays and this one isn't added. Pi doesn't tell Quirky about a
 tool that is added later: it stays hidden until you turn `present` off and the chat starts again.
-`project-knowledge` adds a tool named `project_knowledge` and `delegation` one named `delegate` under the
-same rules.
+`project-knowledge` adds a tool named `project_knowledge`, `delegation` one named `delegate` and `ownership` one
+named `change_owners` under the same rules.
 
 Choose **Review** on **Modules inside Pi-Bolt** in Settings → Plugins. On a server with no window,
 run this there:
@@ -284,6 +285,45 @@ isn't held to that. It doesn't know models that an extension adds either.
 Edits need a workspace that is the top folder of a Git checkout. In any other folder the agent can delegate only
 investigations and reviews.
 
+### Ask the owners of a change
+
+With `ownership` on, the agent gets a tool named `change_owners`. The [Ownership plugin](../ownership/README.md) answers it,
+so it has to be on, at least version 1.1.0 and granted to the chat's project or folder, with a map you accepted.
+The plugin keeps the owners, rules and decisions. Quirky reads the files and decides what still holds the work.
+
+The agent says what it will change with `plan`. For each area it then reads the constraints, what is decided and
+which other open changes conflict. An area it edits without a plan is added by itself. Where no rule, answer
+or exception of yours covers the work, Quirky has the owners asked, all at once. An owner that the plugin starts is
+another agent session, which costs what any session costs.
+
+| How an area takes part | When                                                                                        | What it does                                                                                                   |
+| ---------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Advice                 | Always, until you choose more                                                               | The agent reads it. It holds nothing.                                                                          |
+| A decision             | You turned enforcement on for the area in Ownership                                         | The work stays open on the chat's [checklist](#correct-a-failed-check) until someone else agrees.              |
+| Only specialists       | The agent asked for it, `delegation` is on and the workspace is a Git checkout's top folder | Its files count only as an [edit specialist](#delegate-bounded-tasks) left them. Anything else holds the work. |
+
+- **Quirky compares the files themselves**, so an edit by a shell command, a background program or another chat counts too. It looks
+  when the agent stops, and again every 45 seconds, later every five minutes, for up to a day after the last activity.
+- An approval is for the exact files it was given for. When those change, it no longer counts, and the owners are asked again, also ones that nobody
+  had thought of. A constraint stays visible.
+- **No answer is never an approval**, and neither is the agent's own review. After an objection the agent gets one run to act on it, then
+  the question goes to you. An unanswered one goes to you after 30 minutes.
+- No rule in Pi could keep other programs out of an area, so _only specialists_ doesn't rest on one: specialists work in
+  copies, and Quirky compares their patches with your files. It doesn't stop another edit; it shows it and holds the work.
+  Where it can't compare, it refuses and says why. The agent can't take it back, not even by closing the change. You can, with an
+  exception or by closing the change in Ownership.
+- A specialist's patch counts for a file only if its copy began with what the area held when it was left to them, or with other
+  specialists' work. Undo another edit first, or their patch hands it back. A program that writes into a specialist's copy while
+  it works passes as that specialist.
+- One chat sends at most 12 questions a day. For advice an area is asked at most twice.
+- An open decision doesn't stop the agent, block a commit or a merge, or start a correction. For a merge, call `ownership_gate`
+  from a pipeline check.
+- What holds the work, and why, is in the chat on the computer and on the phone. You answer in Workstreams, also on a phone.
+- In a folder without Git only planned files can be compared, so a required decision always goes to you there. Files that Git ignores aren't seen.
+- On a remote host the plugin has to be on and granted there. When you turn the module, the plugin or its grant off, the chat works as it
+  did before and nothing is held. If the plugin only fails to answer, what it required stays open, and so does work it hasn't looked at yet,
+  unless it said that nothing in the project needs a decision. Work from before you granted the plugin counts too.
+
 ### Project knowledge
 
 With `project-knowledge` and `pinned-context` on, the agent can propose what later chats on the same
@@ -374,8 +414,8 @@ call, so a tool found earlier stops working when you take the grant back. A pinn
 when you grant it again. If a plugin doesn't answer, the chat keeps the tools it had from it.
 
 **This isn't a permission.** A tool that is held back still runs if the model calls it by name.
-Tools you or another extension turned on are never held back, nor are `delegate`, `project_knowledge`
-and `quirky_recall_output`, and none is replaced: if a name is already taken, the chat says so.
+Tools you or another extension turned on are never held back, nor are `change_owners`, `delegate`,
+`project_knowledge` and `quirky_recall_output`, and none is replaced: if a name is already taken, the chat says so.
 
 Pick a task before you start, not in the middle. Measured on the requests themselves, with a local
 stand-in for the model, exploring, verifying and reviewing sent about 28% fewer bytes and editing

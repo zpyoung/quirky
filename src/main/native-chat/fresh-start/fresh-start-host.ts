@@ -30,7 +30,7 @@ import {
   type HarnessSwitchHost
 } from '../harness-switch/harness-switch-operation'
 import type { LeadReplacement } from '../consult/lead-replacement'
-import { fileNow, filesFoundAgain, filesNamedIn, type FileNow } from './approved-files'
+import { filesAt, filesFoundAgain, filesNamedIn, type FileNow } from './approved-files'
 import { quotedFileName } from '../turn-review/revert/file-change-notes'
 import { hostTurnWorkspace } from '../turn-review/snapshots/host-turn-workspace'
 import { canStartFresh } from './can-start-fresh'
@@ -113,16 +113,6 @@ export function createHostFreshStarts({
   /** The start this request already has a chat for. */
   const standing = (start: StoredFreshStart | null): StoredFreshStart | null =>
     start && start.state !== 'gone' && recordOf(start.successorId) ? start : null
-
-  const filesAt = async (
-    directory: string,
-    paths: readonly string[]
-  ): Promise<Map<string, FileNow>> =>
-    new Map(
-      await Promise.all(
-        [...new Set(paths)].map(async (path) => [path, await fileNow(directory, path)] as const)
-      )
-    )
 
   const gather = async (
     record: AgentSessionRecord,

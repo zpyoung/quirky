@@ -2,7 +2,6 @@
 // under a grant the host keeps, and one tree in the ledger that is closed when the lead has the
 // results. The lead decides what to use: nothing here changes its workspace.
 
-import { isLimitedAgentSession } from '../../../shared/agent-session-launch-bounds'
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session-record'
 import { peerColorForKey, type ResolvedPeer } from '../../../shared/consult/consult-saved-peer'
 import { delegatedPeerKey, DELEGATION_LIMITS } from '../../../shared/delegation/delegated-task'
@@ -18,7 +17,7 @@ import type { ChatDelegation, DelegationAnswer, DelegationStart } from './chat-d
 import { removeLeftoverCopies, workspaceTree } from './delegated-copies'
 import { endDelegatedPrograms } from './delegated-programs'
 import { delegatedTasksFolder } from './delegated-task-guard'
-import { delegatedSessions, planDelegatedTask } from './delegated-task-plan'
+import { delegatedProposals, delegatedSessions, planDelegatedTask } from './delegated-task-plan'
 import {
   budgetMicros,
   DelegatedTaskRun,
@@ -27,6 +26,7 @@ import {
 } from './delegated-task-run'
 import { DelegationLedger, type LedgerRoot } from './delegation-ledger'
 import { DelegationReports } from './delegation-reports'
+import { isolatedStart, leadWorkspace } from './lead-workspace'
 import { ALONE_WITHOUT_REVIEW, delegatedTaskName, delegationStatusText } from './delegation-results'
 
 type Delegation = {
@@ -97,6 +97,8 @@ export class HostDelegations {
             runKeyedSerializedOperation(this.starting, sessionId, () =>
               this.stop(sessionId, target)
             ),
+          isolated: () => isolatedStart(this.ports, sessionId),
+          proposals: () => delegatedProposals(this.ports.engine, sessionId),
           toolEnded: (callId, isError) => this.toolEnded(sessionId, callId, isError),
           leadStopped: () => {
             for (const delegation of this.ofLead(sessionId)) {
@@ -129,17 +131,11 @@ export class HostDelegations {
     signal: AbortSignal
   ): Promise<DelegationAnswer> {
     const { engine } = this.ports
-    const lead = engine.ports.store.getRecord(leadSessionId)
-    const workspace = await this.ports.workspaceFolder(leadSessionId)
-    if (!lead || workspace === null) {
-      return refused('This chat has no workspace here to delegate in.')
+    const allowed = await leadWorkspace(this.ports, leadSessionId)
+    if ('refusal' in allowed) {
+      return refused(allowed.refusal)
     }
-    // Its bounds hold its own program only, so a specialist would work outside them.
-    if (isLimitedAgentSession(lead)) {
-      return refused(
-        'This chat was started with limits or without the person’s own settings, and they would not hold a specialist.'
-      )
-    }
+    const { lead, folder: workspace } = allowed
     const replayed = engine.replayed(leadSessionId, request.callId)
     if (replayed !== undefined) {
       const earlier = this.delegations.get(replayed)

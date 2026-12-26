@@ -96,13 +96,14 @@ function reviewScope(
   catalog: ReviewScope['catalog'],
   projectKey: string
 ): ReviewScope {
-  const source = context.invocation?.source
+  const { source, kind, subject } = context.invocation ?? {}
   return {
     ledger: projectLedger(db, projectKey),
     context,
     catalog,
     caller: {
-      subject: source?.agent ?? context.invocation?.subject ?? 'unknown',
+      // A chat's subject only names it to this plugin, so it says nothing to a person.
+      subject: source?.agent ?? (kind === 'avatar' ? 'chat' : (subject ?? 'unknown')),
       session: source?.session ?? null,
       workspaceId: source?.workspace ?? null
     },

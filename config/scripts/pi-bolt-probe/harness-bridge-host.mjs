@@ -67,6 +67,10 @@ export { HARNESS_MODULE_CONTRACTS } from './src/shared/harness-bridge/harness-mo
 export { invokePluginCommand } from './src/main/plugins/plugin-command-invocation'
 export { pluginHarnessCapabilities, pluginHarnessSources } from './src/main/plugins/plugin-harness-capabilities'
 export { PluginService } from './src/main/plugins/plugin-service'
+export { PluginExecutionLeaseRegistry } from './src/main/plugins/plugin-execution-leases'
+export { createExecutionSnapshotsHost } from './src/main/plugins/plugin-execution-snapshot-owner'
+export { PluginOwnerApprovalBroker } from './src/main/plugins/plugin-owner-approvals'
+export { fixtureMap, MAP_FILE, mappedFiles, original } from './tests/e2e/helpers/ownership-map-fixture'
 export { installPluginFromLocalPath } from './src/main/plugins/plugin-install'
 export { forkLanguageServer, languageServerInstalled } from './src/main/language-navigation/language-server-fork'
 export { WorkspaceLanguageServers } from './src/main/language-navigation/workspace-language-servers'
@@ -149,9 +153,13 @@ export async function loadReleasedQuirky(source, folder) {
 }
 
 /** The Pi-Bolt plugin as `quirky plugin pack` of `version` releases it, in `folder`. */
-export async function packPiBolt({ packPlugin }, version, folder) {
+export const packPiBolt = (host, version, folder) =>
+  packShippedPlugin(host, HARNESS_ID, version, folder)
+
+/** Any plugin of this checkout, packed with the checkout's own dependencies. */
+export async function packShippedPlugin({ packPlugin }, id, version, folder) {
   const project = path.join(folder, 'project')
-  cpSync(PLUGIN_DIR, project, {
+  cpSync(path.join(ROOT, 'plugins', id), project, {
     recursive: true,
     filter: (file) => !['node_modules', 'sdk', '.quirky'].includes(path.basename(file))
   })
@@ -159,6 +167,10 @@ export async function packPiBolt({ packPlugin }, version, folder) {
   mkdirSync(path.join(project, 'node_modules/@quirky'), { recursive: true })
   symlinkSync(path.join(project, 'sdk'), path.join(project, 'node_modules/@quirky/plugin-sdk'))
   symlinkSync(path.join(ROOT, 'node_modules/esbuild'), path.join(project, 'node_modules/esbuild'))
+  // A packed plugin may only hold code from its own folder.
+  for (const name of ['node_modules/zod', 'node_modules/yaml']) {
+    cpSync(realpathSync(path.join(ROOT, name)), path.join(project, name), { recursive: true })
+  }
   const { path: packed } = await packPlugin(project, version)
   const release = path.join(folder, 'release')
   cpSync(packed, release, { recursive: true })
@@ -601,6 +613,7 @@ export async function openHost(
       host: () => ({
         checkPlan: checks,
         projectKnowledge,
+        changeOwnership: { of: () => null },
         views: { reports: () => (showsViews ? views.reports(sessionId) : null) },
         publishChildWorkEvidence: () => {}
       })
