@@ -26,15 +26,17 @@ const unavailable = (reason: string) => ({ kind: 'unavailable' as const, reason 
 
 export function trajectoryHistoryModule(deps: TrajectoryHostDeps): HostHarnessModule {
   const calls = new Map<string, number[]>()
-  const admitted = (name: string): boolean => {
+  // The bound is per calling chat: one chat exhausting its budget never starves another.
+  const admitted = (session: string, name: string): boolean => {
+    const key = `${session}:${name}`
     const now = Date.now()
-    const kept = (calls.get(name) ?? []).filter((at) => now - at < WINDOW_MS)
+    const kept = (calls.get(key) ?? []).filter((at) => now - at < WINDOW_MS)
     if (kept.length >= MAX_CALLS_PER_MINUTE) {
-      calls.set(name, kept)
+      calls.set(key, kept)
       return false
     }
     kept.push(now)
-    calls.set(name, kept)
+    calls.set(key, kept)
     return true
   }
   const callerOf = (sessionId: string): TrajectoryHistoryCaller => ({
@@ -45,7 +47,7 @@ export function trajectoryHistoryModule(deps: TrajectoryHostDeps): HostHarnessMo
   return defineHostModule(TRAJECTORY_HISTORY_CONTRACT, {
     requests: {
       progress: hostRequest(requests.progress, (_params, call) => {
-        if (!admitted('progress')) {
+        if (!admitted(call.scope.session, 'progress')) {
           return unavailable('rate_limited')
         }
         const live = deps.live(call.scope.session)
@@ -54,7 +56,7 @@ export function trajectoryHistoryModule(deps: TrajectoryHostDeps): HostHarnessMo
           : unavailable('capability-unavailable')
       }),
       cost: hostRequest(requests.cost, async (_params, call) => {
-        if (!admitted('cost')) {
+        if (!admitted(call.scope.session, 'cost')) {
           return unavailable('rate_limited')
         }
         const live = deps.live(call.scope.session)
@@ -100,7 +102,7 @@ export function trajectoryHistoryModule(deps: TrajectoryHostDeps): HostHarnessMo
         }
       }),
       similar: hostRequest(requests.similar, async (params, call) => {
-        if (!admitted('similar')) {
+        if (!admitted(call.scope.session, 'similar')) {
           return unavailable('rate_limited')
         }
         const history = deps.history()
@@ -118,7 +120,7 @@ export function trajectoryHistoryModule(deps: TrajectoryHostDeps): HostHarnessMo
         return { kind: 'ok' as const, ...result.value }
       }),
       recoveries: hostRequest(requests.recoveries, async (params, call) => {
-        if (!admitted('recoveries')) {
+        if (!admitted(call.scope.session, 'recoveries')) {
           return unavailable('rate_limited')
         }
         const history = deps.history()
@@ -136,7 +138,7 @@ export function trajectoryHistoryModule(deps: TrajectoryHostDeps): HostHarnessMo
         return { kind: 'ok' as const, ...result.value }
       }),
       compare: hostRequest(requests.compare, async (params, call) => {
-        if (!admitted('compare')) {
+        if (!admitted(call.scope.session, 'compare')) {
           return unavailable('rate_limited')
         }
         const history = deps.history()
@@ -164,7 +166,7 @@ export function trajectoryHistoryModule(deps: TrajectoryHostDeps): HostHarnessMo
         }
       }),
       timeline: hostRequest(requests.timeline, async (params, call) => {
-        if (!admitted('timeline')) {
+        if (!admitted(call.scope.session, 'timeline')) {
           return unavailable('rate_limited')
         }
         const history = deps.history()
@@ -195,7 +197,7 @@ export function trajectoryHistoryModule(deps: TrajectoryHostDeps): HostHarnessMo
         }
       }),
       cohort: hostRequest(requests.cohort, async (params, call) => {
-        if (!admitted('cohort')) {
+        if (!admitted(call.scope.session, 'cohort')) {
           return unavailable('rate_limited')
         }
         const history = deps.history()

@@ -186,6 +186,21 @@ describe('TrajectoryHistoryService parity', () => {
     expect(compared.status).toBe('unavailable')
     expect(JSON.stringify(compared)).not.toContain('tool:bash')
   })
+
+  it('refuses a collection past the scan bound instead of answering from a partial read', async () => {
+    const service = serviceWith(async () => ({
+      status: 'ok' as const,
+      events: Array.from({ length: 20_001 }, () => events[0] as TrajectoryEvent),
+      project: 'project-1',
+      host: 'host-1',
+      sessionHandle: null
+    }))
+    const result = await service.timeline(caller, {})
+    expect(result.status).toBe('unavailable')
+    if (result.status === 'unavailable') {
+      expect(result.reason).toBe('too_large')
+    }
+  })
 })
 
 describe('TrajectoryHistoryService authorization', () => {

@@ -20,6 +20,7 @@ type LiveFinding = {
   status: string
   confidence: string
   reason: string
+  attempts: string[]
   evidence: string[]
   evidenceEvents: {
     id: string
@@ -53,7 +54,15 @@ const countOf = (value: unknown): number => {
 }
 
 const stringList = (value: unknown): string[] =>
-  Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
+  Array.isArray(value)
+    ? [...new Set(value.filter((item): item is string => typeof item === 'string'))]
+    : []
+
+// Mirrors the host summary bounds, so a stale or oversized payload renders bounded too.
+const MAX_ATTEMPTS = 16
+const MAX_FINDINGS = 16
+const MAX_EVIDENCE = 8
+const MAX_EVIDENCE_EVENTS = 6
 
 function readSummary(value: unknown): LiveSummary | null {
   let parsed: unknown = value
@@ -99,7 +108,8 @@ function readSummary(value: unknown): LiveSummary | null {
             status: typeof item.status === 'string' ? item.status : 'open',
             confidence: typeof item.confidence === 'string' ? item.confidence : 'low',
             reason: typeof item.reason === 'string' ? item.reason : '',
-            evidence: stringList(item.evidence),
+            attempts: stringList(item.attempts),
+            evidence: stringList(item.evidence).slice(0, MAX_EVIDENCE),
             evidenceEvents: evidenceEventsOf(item.evidenceEvents),
             evidenceTotal: countOf(item.evidenceTotal),
             count: countOf(item.count)
@@ -119,8 +129,8 @@ function readSummary(value: unknown): LiveSummary | null {
       gaps: stringList(coverage.gaps),
       ending: typeof coverage.ending === 'string' ? coverage.ending : 'running'
     },
-    attempts,
-    findings,
+    attempts: attempts.slice(0, MAX_ATTEMPTS),
+    findings: findings.slice(0, MAX_FINDINGS),
     context: {
       usedTokens: numberOrNull(context.usedTokens),
       windowTokens: numberOrNull(context.windowTokens)
@@ -138,20 +148,29 @@ function evidenceEventsOf(value: unknown): LiveFinding['evidenceEvents'] {
   if (!Array.isArray(value)) {
     return []
   }
-  return value.flatMap((entry) => {
-    if (!isRecord(entry)) {
-      return []
-    }
-    return [
-      {
-        id: typeof entry.id === 'string' ? entry.id : '',
-        actor: typeof entry.actor === 'string' ? entry.actor : 'unknown',
-        kind: typeof entry.kind === 'string' ? entry.kind : 'event',
-        outcome: typeof entry.outcome === 'string' ? entry.outcome : 'unknown',
-        at: numberOrNull(entry.at)
+  const seen = new Set<string>()
+  return value
+    .flatMap((entry) => {
+      if (
+        !isRecord(entry) ||
+        typeof entry.id !== 'string' ||
+        entry.id === '' ||
+        seen.has(entry.id)
+      ) {
+        return []
       }
-    ]
-  })
+      seen.add(entry.id)
+      return [
+        {
+          id: entry.id,
+          actor: typeof entry.actor === 'string' ? entry.actor : 'unknown',
+          kind: typeof entry.kind === 'string' ? entry.kind : 'event',
+          outcome: typeof entry.outcome === 'string' ? entry.outcome : 'unknown',
+          at: numberOrNull(entry.at)
+        }
+      ]
+    })
+    .slice(0, MAX_EVIDENCE_EVENTS)
 }
 
 /** Compact summary and collapsible evidence for the host-published live trajectory summary. */
@@ -209,8 +228,10 @@ export function TrajectoryInspector() {
           ) : null}
           {summary.findings.length > 0 ? (
             <ul className="pi-bolt-view-trajectory-list">
-              {summary.findings.map((finding) => {
-                const key = `${finding.pattern}:${finding.evidence[0] ?? ''}`
+              {summary.findings.map((finding, index) => {
+                // Pattern plus first evidence is not unique (two attempts can share both);
+                // attempts, status and row keep the selected warning on its own call.
+                const key = `${index}:${finding.pattern}:${finding.status}:${finding.attempts.join(',')}:${finding.evidence.join(',')}`
                 const isExpanded = expanded === key
                 return (
                   <li key={key}>

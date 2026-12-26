@@ -15,6 +15,7 @@
     "./scripts/vitest-node-runtime-pool.ts",
     "./scripts/pi-bolt-probe/results/*-*.json",
     "../plugins/pi-bolt/src/extension/**/*",
+    "../plugins/pi-bolt/src/chat-view/trajectory-inspector.tsx",
     "../plugins/project-resources/src/agent-policy.ts",
     "../src/main/**/*",
     "../src/renderer/src/lib/skill-freshness-display-status.ts",

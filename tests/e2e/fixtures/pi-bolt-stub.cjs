@@ -58,6 +58,9 @@ const running = (command) => ({ name: 'bash', args: { command } })
 
 // What a chat started fresh is sent, after everything of the earlier one that it takes along.
 const FRESH_START = 'Start fresh on this request.'
+// Fails three times, then succeeds unchanged: the fourth identical run is the recovery.
+const RECOVER_COMMAND =
+  'n=$(cat .recover-count 2>/dev/null || echo 0); n=$((n+1)); printf %s "$n" > .recover-count; if [ "$n" -lt 4 ]; then exit 3; fi'
 
 const FILE_WORK = {
   ...Object.fromEntries(
@@ -114,6 +117,15 @@ const FILE_WORK = {
   'repeat the failing command': {
     reply: 'Repeated it.',
     calls: [running('exit 3'), running('exit 3'), running('exit 3')]
+  },
+  'fail then recover': {
+    reply: 'Recovered it.',
+    calls: [
+      running(RECOVER_COMMAND),
+      running(RECOVER_COMMAND),
+      running(RECOVER_COMMAND),
+      running(RECOVER_COMMAND)
+    ]
   },
   'inspect the progress': {
     reply: 'Inspected.',

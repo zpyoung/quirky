@@ -1,0 +1,436 @@
+// Real SQLite Observe parity (FAB-71 cross-component acceptance): events ingested into a real
+// TraceObservationService (SQLite control and event stores in a temp directory) are collected
+// through observeHistorySource and must answer identically to the portable TrajectoryStore
+// source seeded with the same collected events. Scoped bounded paging, cancellation, revocation
+// between pages, deletion and expiry all go through the SQLite collector here; arrays supplied
+// as Observe (trajectory-history-service.test) do not prove this path.
+
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import {
+  createMemoryTrajectory,
+  TRAJECTORY_CAPABILITIES,
+  type TrajectoryEvent
+} from '../../packages/plugin-sdk/trajectory'
+import { TRACE_LIMITS } from '../../shared/trace-observation'
+import {
+  checkEvent,
+  editEvent,
+  launchEvent,
+  settlementEvent,
+  toolPair,
+  usageEvent,
+  type FixtureScope
+} from '../../shared/trajectory-history-fixture'
+import {
+  ALPHA,
+  ALPHA_WORKSPACE,
+  BETA,
+  BETA_WORKSPACE,
+  TRACE_CATALOG
+} from '../trace-observation/trace-observation-test-fixture'
+import {
+  TraceObservationService,
+  type TraceSessionCaller
+} from '../trace-observation/trace-observation-service'
+import {
+  TrajectoryHistoryService,
+  observeHistorySource,
+  trajectoryStoreHistorySource,
+  type TrajectoryCollectResult,
+  type TrajectoryHistoryCaller
+} from './trajectory-history-service'
+
+const DAY_MS = 24 * 60 * 60_000
+const ENABLE_AT = Date.parse('2026-12-24T09:00:00.000Z')
+const INGEST_AT = Date.parse('2026-12-24T10:10:00.000Z')
+
+const personCaller: TrajectoryHistoryCaller = { kind: 'person', project: ALPHA, agent: 'pi' }
+const sessionACaller: TrajectoryHistoryCaller = {
+  kind: 'session',
+  sessionId: 'session-a',
+  bridgeProved: true
+}
+
+function verifiedAttempt(
+  prefix: string,
+  attempt: string,
+  session: string,
+  usages = 1
+): TrajectoryEvent[] {
+  const at: FixtureScope = { run: 'run-1', attempt, session }
+  const events: TrajectoryEvent[] = [launchEvent(`${prefix}-launch`, 1, at)]
+  for (let index = 0; index !== usages; index += 1) {
+    events.push(usageEvent(`${prefix}-usage-${index}`, 2 + index, at, { micros: '1000' }))
+  }
+  const base = 2 + usages
+  events.push(
+    ...toolPair(`${prefix}-bash`, base, at, `${prefix}-call`, 'bash', 'failure'),
+    editEvent(`${prefix}-edit`, base + 2, at, 'component-a'),
+    checkEvent(`${prefix}-check`, base + 3, at, 'passed'),
+    settlementEvent(`${prefix}-settled`, base + 4, at, 'success')
+  )
+  return events
+}
+
+function failedAttempt(prefix: string, attempt: string, session: string): TrajectoryEvent[] {
+  const at: FixtureScope = { run: 'run-1', attempt, session }
+  return [
+    launchEvent(`${prefix}-launch`, 1, at),
+    usageEvent(`${prefix}-usage`, 2, at),
+    ...toolPair(`${prefix}-bash`, 3, at, `${prefix}-call`, 'bash', 'failure'),
+    settlementEvent(`${prefix}-settled`, 5, at, 'failure')
+  ]
+}
+
+/** A later passing check with no intervention between failure and check: never a recovery. */
+function misleadingAttempt(prefix: string, attempt: string, session: string): TrajectoryEvent[] {
+  const at: FixtureScope = { run: 'run-1', attempt, session }
+  return [
+    launchEvent(`${prefix}-launch`, 1, at),
+    usageEvent(`${prefix}-usage`, 2, at),
+    ...toolPair(`${prefix}-bash`, 3, at, `${prefix}-call`, 'bash', 'failure'),
+    checkEvent(`${prefix}-check`, 5, at, 'passed'),
+    settlementEvent(`${prefix}-settled`, 6, at, 'success')
+  ]
+}
+
+function unrelatedAttempt(prefix: string, attempt: string, session: string): TrajectoryEvent[] {
+  const at: FixtureScope = { run: 'run-1', attempt, session }
+  return [
+    launchEvent(`${prefix}-launch`, 1, at),
+    usageEvent(`${prefix}-usage`, 2, at),
+    ...toolPair(`${prefix}-read`, 3, at, `${prefix}-call`, 'read', 'success'),
+    checkEvent(`${prefix}-check`, 5, at, 'passed'),
+    settlementEvent(`${prefix}-settled`, 6, at, 'success')
+  ]
+}
+
+let root: string
+let now: number
+let service: TraceObservationService
+const records = new Map<string, TraceSessionCaller['record']>()
+
+function recordOf(sessionId: string, workspaceId: string): TraceSessionCaller['record'] {
+  const record: TraceSessionCaller['record'] = {
+    sessionId,
+    provider: 'pi',
+    location: {
+      executionHostId: 'local',
+      wslDistro: null,
+      workspaceId,
+      workspaceKind: 'git-worktree'
+    }
+  }
+  records.set(sessionId, record)
+  return record
+}
+
+function callerOf(sessionId: string): TraceSessionCaller {
+  const record = records.get(sessionId)
+  if (!record) {
+    throw new Error(`no record for ${sessionId}`)
+  }
+  return { record, holdsProof: true }
+}
+
+const enableProject = (project: string) =>
+  service.enable({
+    project,
+    agent: 'pi',
+    workspaces: null,
+    branches: null,
+    holdouts: [],
+    exportTo: [],
+    limits: { maxAgeDays: 1, maxBytes: TRACE_LIMITS.maxBytes.default }
+  })
+
+/** Ingests fixture events under the real collection scope handles a chat is given. */
+async function ingestAs(sessionId: string, events: TrajectoryEvent[]): Promise<void> {
+  const caller = callerOf(sessionId)
+  const { collection, scope } = await service.openCollection(caller, TRAJECTORY_CAPABILITIES)
+  const rewritten = events.map((event) => ({
+    ...event,
+    scope: { ...event.scope, project: scope.project, host: scope.host, session: scope.session }
+  }))
+  await service.ingest(caller, collection, rewritten)
+}
+
+let observedService: TrajectoryHistoryService
+let portableService: TrajectoryHistoryService
+let collected: Extract<TrajectoryCollectResult, { status: 'ok' }>
+let verifiedRef: { run: string; attempt: string }
+let failedRef: { run: string; attempt: string }
+let betaAttempt: string
+
+async function collectAndSeed(): Promise<void> {
+  const source = observeHistorySource(service, (sessionId) => records.get(sessionId) ?? null)
+  const result = await source(sessionACaller, new AbortController().signal)
+  if (result.status !== 'ok') {
+    throw new Error(`expected collection, got ${result.reason}`)
+  }
+  collected = result
+  const memory = createMemoryTrajectory()
+  await memory.accept(collected.events)
+  observedService = new TrajectoryHistoryService({ collect: source, timeoutMs: 5000 })
+  portableService = new TrajectoryHistoryService({
+    collect: trajectoryStoreHistorySource(memory, collected.project, collected.host),
+    timeoutMs: 5000
+  })
+  const groups = new Map<string, TrajectoryEvent[]>()
+  for (const event of collected.events) {
+    const key = `${event.scope.session}|${event.scope.attempt}`
+    groups.set(key, [...(groups.get(key) ?? []), event])
+  }
+  const hasToolFailure = (events: TrajectoryEvent[]) =>
+    events.some((e) => e.type === 'tool' && e.phase === 'ended' && e.outcome === 'failure')
+  const hasPassedCheck = (events: TrajectoryEvent[]) =>
+    events.some((e) => e.type === 'check' && e.status === 'passed')
+  const hasEdit = (events: TrajectoryEvent[]) => events.some((e) => e.type === 'edit')
+  const refOf = (events: TrajectoryEvent[]) => ({
+    run: events[0]?.scope.run ?? '',
+    attempt: events[0]?.scope.attempt ?? ''
+  })
+  const own = [...groups.values()].filter(
+    (events) => events[0]?.scope.session === collected.sessionHandle
+  )
+  const verified = own.find(
+    (events) => hasEdit(events) && hasPassedCheck(events) && hasToolFailure(events)
+  )
+  const failed = own.find(
+    (events) => hasToolFailure(events) && !hasEdit(events) && !hasPassedCheck(events)
+  )
+  if (!verified || !failed) {
+    throw new Error('fixture groups not found in collected events')
+  }
+  verifiedRef = refOf(verified)
+  failedRef = refOf(failed)
+}
+
+async function walkTimeline(
+  history: TrajectoryHistoryService,
+  caller: TrajectoryHistoryCaller,
+  limit: number
+): Promise<{ refs: { run: string; attempt: string }[]; pages: number[] }> {
+  const refs: { run: string; attempt: string }[] = []
+  const pages: number[] = []
+  let cursor: string | null = null
+  for (;;) {
+    const page = await history.timeline(caller, { limit, cursor })
+    if (page.status !== 'ok') {
+      throw new Error(`timeline page unavailable: ${page.reason}`)
+    }
+    pages.push(page.value.attempts.length)
+    refs.push(
+      ...page.value.attempts.map((attempt) => ({
+        run: attempt.ref.run,
+        attempt: attempt.ref.attempt
+      }))
+    )
+    if (!page.value.more) {
+      expect(page.value.cursor).toBeNull()
+      break
+    }
+    cursor = page.value.cursor
+  }
+  return { refs, pages }
+}
+
+beforeEach(async () => {
+  root = mkdtempSync(join(tmpdir(), 'quirky-trajectory-observe-'))
+  now = ENABLE_AT
+  records.clear()
+  recordOf('session-a', ALPHA_WORKSPACE)
+  recordOf('session-b', ALPHA_WORKSPACE)
+  recordOf('session-c', BETA_WORKSPACE)
+  service = new TraceObservationService({
+    directory: join(root, 'trace-observation'),
+    hostId: async () => 'host-raw-id',
+    consentHost: async () => 'host-raw-id',
+    catalog: async () => TRACE_CATALOG,
+    now: () => now
+  })
+  await service.start()
+  await enableProject(ALPHA)
+  await enableProject(BETA)
+  now = INGEST_AT
+  await ingestAs('session-a', [
+    ...verifiedAttempt('va', 'attempt-verified-a', 'session-a'),
+    ...failedAttempt('fa', 'attempt-failed-a', 'session-a'),
+    ...misleadingAttempt('ma', 'attempt-misleading-a', 'session-a'),
+    ...unrelatedAttempt('ua', 'attempt-unrelated-a', 'session-a')
+  ])
+  await ingestAs('session-b', [...verifiedAttempt('vb', 'attempt-verified-b', 'session-b', 3)])
+  await ingestAs('session-c', [...verifiedAttempt('vc', 'attempt-verified-c', 'session-c')])
+  const beta = await service.collectedAsPerson(BETA, 'pi')
+  betaAttempt = beta.events[0]?.scope.attempt ?? ''
+  await collectAndSeed()
+})
+
+afterEach(() => {
+  service.stop()
+  rmSync(root, { recursive: true, force: true })
+})
+
+describe('real SQLite Observe collector parity with the portable source', () => {
+  it('collects the alpha collection through SQLite and nothing from the beta project', async () => {
+    expect(collected.events.length).toBeGreaterThan(0)
+    expect(collected.events.every((event) => event.scope.project === collected.project)).toBe(true)
+    expect(collected.events.some((event) => event.scope.attempt === betaAttempt)).toBe(false)
+    expect(betaAttempt).not.toBe('')
+  })
+
+  it('gives identical scoped bounded paging from Observe and the portable store', async () => {
+    const fromObserve = await walkTimeline(observedService, personCaller, 2)
+    const fromPortable = await walkTimeline(portableService, personCaller, 2)
+    expect(fromObserve.pages).toEqual([2, 2, 1])
+    expect(fromObserve.refs).toHaveLength(5)
+    expect(new Set(fromObserve.refs.map((ref) => ref.attempt)).size).toBe(5)
+    expect(fromPortable.refs).toEqual(fromObserve.refs)
+    const firstObserve = await observedService.timeline(personCaller, { limit: 2 })
+    const firstPortable = await portableService.timeline(personCaller, { limit: 2 })
+    expect(firstPortable).toEqual(firstObserve)
+    const clamped = await observedService.timeline(personCaller, { limit: 999 })
+    expect(clamped.status).toBe('ok')
+    if (clamped.status === 'ok') {
+      expect(clamped.value.totalAttempts).toBe(5)
+      expect(clamped.value.more).toBe(false)
+    }
+  })
+
+  it('gives identical comparison, similar, cohort and person cost answers', async () => {
+    const compareArgs = [personCaller, failedRef, verifiedRef] as const
+    const comparedObserve = await observedService.compare(...compareArgs)
+    expect(comparedObserve.status).toBe('ok')
+    if (comparedObserve.status === 'ok') {
+      expect(comparedObserve.value.commonSteps).toBeGreaterThan(0)
+      expect(comparedObserve.value.firstDivergence.leftKey).not.toBeNull()
+      expect(comparedObserve.value.firstDivergence.rightKey).not.toBeNull()
+    }
+    expect(await portableService.compare(...compareArgs)).toEqual(comparedObserve)
+    expect(await portableService.similar(personCaller, { failureTool: 'bash' })).toEqual(
+      await observedService.similar(personCaller, { failureTool: 'bash' })
+    )
+    expect(await portableService.cohort(personCaller, 'tool')).toEqual(
+      await observedService.cohort(personCaller, 'tool')
+    )
+    const personCostObserve = await observedService.cost(personCaller)
+    expect(personCostObserve.status).toBe('ok')
+    if (personCostObserve.status === 'ok') {
+      expect(personCostObserve.spend.requests).toBe(7)
+    }
+    expect(await portableService.cost(personCaller)).toEqual(personCostObserve)
+  })
+
+  it('scopes session cost to the caller and excludes the caller from its own similar results', async () => {
+    const ownCost = await observedService.cost(sessionACaller)
+    expect(ownCost.status).toBe('ok')
+    if (ownCost.status === 'ok') {
+      expect(ownCost.spend.requests).toBe(4)
+    }
+    const similar = await observedService.similar(sessionACaller, { failureTool: 'bash' })
+    expect(similar.status).toBe('ok')
+    if (similar.status === 'ok') {
+      const ownAttempts = collected.events
+        .filter((event) => event.scope.session === collected.sessionHandle)
+        .map((event) => event.scope.attempt)
+      for (const match of similar.value.matches) {
+        expect(ownAttempts).not.toContain(match.ref.attempt)
+      }
+      expect(similar.value.matches.map((match) => match.ref.attempt)).toContain(
+        collected.events.find((event) => event.scope.session !== collected.sessionHandle)?.scope
+          .attempt
+      )
+    }
+  })
+
+  it('answers cancelled for a pre-aborted signal on both sources and mid-walk', async () => {
+    const aborted = AbortSignal.abort()
+    for (const history of [observedService, portableService]) {
+      const result = await history.timeline(personCaller, { limit: 2, signal: aborted })
+      expect(result.status).toBe('unavailable')
+      if (result.status === 'unavailable') {
+        expect(result.reason).toBe('cancelled')
+      }
+    }
+    const controller = new AbortController()
+    const first = await observedService.timeline(personCaller, { limit: 2 })
+    if (first.status !== 'ok' || !first.value.cursor) {
+      throw new Error('expected first page with cursor')
+    }
+    controller.abort()
+    const second = await observedService.timeline(personCaller, {
+      limit: 2,
+      cursor: first.value.cursor,
+      signal: controller.signal
+    })
+    expect(second.status).toBe('unavailable')
+    if (second.status === 'unavailable') {
+      expect(second.reason).toBe('cancelled')
+    }
+  })
+
+  it('refuses the next page after collection stops, and the old cursor after re-enable', async () => {
+    // The session caller, not a person: a stopped grant's history stays readable by a
+    // person, but the chat's own bridge path ends with collection.
+    const first = await observedService.timeline(sessionACaller, { limit: 2 })
+    if (first.status !== 'ok' || !first.value.cursor) {
+      throw new Error('expected first page with cursor')
+    }
+    const cursor = first.value.cursor
+    await service.stopCollecting(ALPHA, 'pi')
+    const revokedPage = await observedService.timeline(sessionACaller, { limit: 2, cursor })
+    expect(revokedPage.status).toBe('unavailable')
+    if (revokedPage.status === 'unavailable') {
+      expect(revokedPage.reason).toBe('history_disabled')
+    }
+    await enableProject(ALPHA)
+    const afterReEnable = await observedService.timeline(sessionACaller, { limit: 2, cursor })
+    expect(afterReEnable.status).toBe('unavailable')
+    if (afterReEnable.status === 'unavailable') {
+      expect(afterReEnable.reason).toBe('invalid_cursor')
+    }
+  })
+
+  it('answers a real zero after erasure, distinct from unavailable, with no stale recovery', async () => {
+    await service.erase(ALPHA, 'pi')
+    const timeline = await observedService.timeline(personCaller, {})
+    expect(timeline.status).toBe('ok')
+    if (timeline.status === 'ok') {
+      expect(timeline.value.totalAttempts).toBe(0)
+    }
+    const recoveries = await observedService.recoveries(personCaller, { failureTool: 'bash' })
+    expect(recoveries.status).toBe('ok')
+    if (recoveries.status === 'ok') {
+      expect(recoveries.value.matches).toEqual([])
+      expect(recoveries.value.insufficientEvidence).toBe(true)
+    }
+    expect(JSON.stringify(recoveries)).not.toContain(verifiedRef.attempt)
+  })
+
+  it('returns no stale history after the retention limit passes', async () => {
+    now = INGEST_AT + 2 * DAY_MS
+    const timeline = await observedService.timeline(personCaller, {})
+    expect(timeline.status).toBe('ok')
+    if (timeline.status === 'ok') {
+      expect(timeline.value.totalAttempts).toBe(0)
+    }
+    const recoveries = await observedService.recoveries(personCaller, { failureTool: 'bash' })
+    expect(recoveries.status).toBe('ok')
+    if (recoveries.status === 'ok') {
+      expect(recoveries.value.matches).toEqual([])
+      expect(recoveries.value.insufficientEvidence).toBe(true)
+    }
+  })
+
+  it('answers unavailable, not zero, when the Observe store is stopped', async () => {
+    service.stop()
+    const result = await observedService.timeline(personCaller, {})
+    expect(result.status).toBe('unavailable')
+    if (result.status === 'unavailable') {
+      expect(result.reason).toBe('history_disabled')
+    }
+  })
+})
