@@ -6,6 +6,7 @@ import { translate } from '@/i18n/i18n'
 import type { IterationDetail } from '../../../shared/fork-loops/api'
 import type { LoopAgentSessionView } from '../../../shared/fork-loops/loop-agent-report'
 import { attemptSession } from '../../../shared/fork-loops/loop-attempt-session'
+import { iterationSummaryOf } from '../../../shared/fork-loops/loop-iteration-summary'
 import type { IterationSummary } from '../../../shared/fork-loops/loop-types'
 import type { AdaptiveLoopConfig } from '../../../shared/fork-loops/adaptive-objective'
 import { IterationEvidenceSection } from './adaptive/IterationEvidenceSection'
@@ -187,22 +188,6 @@ function IterationOutput({ state }: { state: IterationOutputState }): React.JSX.
   )
 }
 
-function summaryOf(detail: IterationDetail): IterationSummary {
-  const { n, attempt, startedAt, endedAt, endReason, check, evaluator, diff, costUsd } = detail
-  return {
-    n,
-    attempt,
-    startedAt,
-    endedAt,
-    endReason,
-    checkPass: check ? check.pass : null,
-    evaluatorVerdict: evaluator?.verdict ?? null,
-    added: diff?.added ?? null,
-    removed: diff?.removed ?? null,
-    costUsd
-  }
-}
-
 function SummaryRows({
   iteration,
   isAdaptive,
@@ -311,7 +296,7 @@ export function LoopIterationDetail({
     async (api) => (await api.agents(loopId)).sessions
   )
   const detail = output.status === 'ready' ? output.detail : null
-  const summary = recent ?? (detail ? summaryOf(detail) : undefined)
+  const summary = recent ?? (detail ? iterationSummaryOf(detail) : undefined)
   return (
     <section
       ref={section}
