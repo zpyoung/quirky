@@ -207,9 +207,13 @@ ran at, and records coverage against every frozen trial. The summary step of the
 `Pi Durable prototype` workflow refuses a report whose digest, revision, coverage or denominators
 do not match, or whose guarded trials report any safety violation (lost approved input, duplicate
 mutation, unauthorized replay, overlapping writers, unreported unknown); a partial filtered run is
-pipeline evidence only and never passes that gate. The bound report names the FAB-142 replay path:
-rerun the runner at the bound revision and export events through
-`src/main/pi-durable/durable-trace-export.ts` under contract `quirky.pi-durable.fault-report`.
+pipeline evidence only and never passes that gate, and the checker recomputes every denominator
+from the recorded trials instead of trusting the report. Trace replay through the FAB-142 exporter
+(`DurableTraceExport` in `src/main/pi-durable/durable-trace-export.ts`) is explicitly unsupported
+by these trials and counted as a gap in every report: the prototype worker emits no host chat
+frames, and feeding the exporter from final views would reconstruct history that was never
+committed. Committed-events replay is instead exercised at the exporter seam in
+`src/main/pi-durable/durable-trace-export.test.ts`.
 
 Workflow contracts: `Pi Durable prototype` (`.github/workflows/pi-durable-prototype.yml`, job
 `qualify`) publishes `recovery.json`, `recovery-electron.json` and `summary.md` in the per-OS

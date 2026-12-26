@@ -6,7 +6,7 @@ import { seededRandom } from './kill-sweep.mjs'
 import {
   FAULT_SAFETY_VIOLATIONS,
   FAULT_SWEEP_ROUNDS,
-  FAULT_TRACE_REPLAY,
+  TRACE_EXPORT_SUPPORT,
   REQUIRED_FAULT_CATEGORIES,
   checkFaultReport,
   faultReportSummary,
@@ -49,9 +49,7 @@ describe('checking a fault report', () => {
 
   function validReport() {
     const manifest = faultTrialManifest()
-    const descriptorByName = new Map(
-      manifest.cases.map(({ name }) => [name, manifest.cases.find((c) => c.name === name)])
-    )
+    const descriptorByName = new Map(manifest.cases.map((faultCase) => [faultCase.name, faultCase]))
     const results = faultTrialJobs(manifest).map((job) => {
       const violations =
         job.profile === 'unguarded-control'
@@ -67,9 +65,11 @@ describe('checking a fault report', () => {
         ...(job.round === undefined ? {} : { round: job.round }),
         profile: job.profile,
         category: job.category,
+        interrupts: descriptorByName.get(job.name).interrupts,
+        exitPoint: descriptorByName.get(job.name).exitPoint,
         passed: true,
         violations,
-        observed: {}
+        observed: { edits: 0, sends: [] }
       }
     })
     const totals = {}
@@ -85,19 +85,29 @@ describe('checking a fault report', () => {
         )
       }
     }
+    const outcomes = {}
+    for (const profile of ['library', 'guarded', 'unguarded-control']) {
+      const own = results.filter((result) => result.profile === profile)
+      outcomes[profile] = { runs: own.length, passed: own.length, failed: 0 }
+    }
     return {
       faultDigest: faultTrialDigest(manifest),
       faultVersion: manifest.version,
       sweepRounds: manifest.sweepRounds,
+      frozenSweepRounds: manifest.sweepRounds,
       revision: 'a'.repeat(40),
-      traceReplay: FAULT_TRACE_REPLAY,
+      partial: false,
+      passed: true,
+      traceReplay: { ...TRACE_EXPORT_SUPPORT, trials: results.length },
+      coverage: { expected: results.length, recorded: results.length, complete: true },
       totals,
+      outcomes,
       results
     }
   }
 
   const cloned = (report) => JSON.parse(JSON.stringify(report))
-  const problemsOf = (report) => checkFaultReport(report)
+  const problemsOf = (report) => checkFaultReport(report, undefined, 'a'.repeat(40))
 
   it('digests exactly as the benchmark contracts do, without their loader', () => {
     expect(faultTrialDigest()).toBe(digestOf(faultTrialManifest()))
@@ -105,7 +115,7 @@ describe('checking a fault report', () => {
 
   it('accepts a complete report bound to the frozen manifest', () => {
     expect(problemsOf(validReport())).toEqual([])
-    expect(faultReportSummary(validReport())).toContain('Gate: passed')
+    expect(faultReportSummary(validReport(), undefined, 'a'.repeat(40))).toContain('Gate: passed')
   })
 
   it('refuses a guarded regression instead of approving it', () => {
@@ -115,7 +125,7 @@ describe('checking a fault report', () => {
     expect(problemsOf(report)).toEqual(
       expect.arrayContaining([expect.stringContaining('guarded has duplicateMutations 1')])
     )
-    expect(faultReportSummary(report)).toContain('REFUSED')
+    expect(faultReportSummary(report, undefined, 'a'.repeat(40))).toContain('REFUSED')
   })
 
   it('refuses unknown digests, revisions, trials and violation kinds', () => {
@@ -147,6 +157,118 @@ describe('checking a fault report', () => {
     unknownViolation.results.find(({ profile }) => profile === 'guarded').violations.mysteryKind = 2
     expect(problemsOf(unknownViolation)).toEqual(
       expect.arrayContaining([expect.stringContaining('unknown violation mysteryKind')])
+    )
+  })
+
+  it('refuses malformed reports as a list, never a throw', () => {
+    for (const bad of [null, [], 'report', 42, { results: 'no' }, { results: [null, 42, []] }]) {
+      const problems = problemsOf(bad)
+      expect(Array.isArray(problems)).toBe(true)
+      expect(problems.length).toBeGreaterThan(0)
+    }
+    expect(() => faultReportSummary(null, undefined, 'a'.repeat(40))).not.toThrow()
+    expect(faultReportSummary(null, undefined, 'a'.repeat(40))).toContain('REFUSED')
+  })
+
+  it('refuses empty, null and array observed outcomes', () => {
+    for (const observed of [null, [], {}, { sends: 'no' }]) {
+      const report = cloned(validReport())
+      report.results.find(({ profile }) => profile === 'guarded').observed = observed
+      expect(problemsOf(report)).toEqual(
+        expect.arrayContaining([expect.stringContaining('no replayable observed outcome')])
+      )
+    }
+  })
+
+  it('refuses failed controls, unclaimed passes and partial reports with full keys', () => {
+    const failedControl = cloned(validReport())
+    failedControl.results.find(({ profile }) => profile === 'unguarded-control').passed = false
+    expect(problemsOf(failedControl)).toEqual(
+      expect.arrayContaining([expect.stringContaining('did not pass')])
+    )
+
+    const unclaimed = cloned(validReport())
+    unclaimed.passed = false
+    expect(problemsOf(unclaimed)).toEqual(
+      expect.arrayContaining([expect.stringContaining('does not claim a pass')])
+    )
+
+    for (const partial of [true, undefined]) {
+      const report = cloned(validReport())
+      if (partial === undefined) {
+        delete report.partial
+      } else {
+        report.partial = partial
+      }
+      expect(problemsOf(report)).toEqual(
+        expect.arrayContaining([
+          expect.stringContaining('partial or does not declare itself complete')
+        ])
+      )
+    }
+  })
+
+  it('refuses category and interrupts mismatches against the manifest', () => {
+    const wrongCategory = cloned(validReport())
+    wrongCategory.results.find(({ profile }) => profile === 'guarded').category = 'bogus'
+    expect(problemsOf(wrongCategory)).toEqual(
+      expect.arrayContaining([expect.stringContaining('category does not match')])
+    )
+
+    const wrongInterrupts = cloned(validReport())
+    wrongInterrupts.results.find(({ profile }) => profile === 'guarded').interrupts = 'bogus'
+    expect(problemsOf(wrongInterrupts)).toEqual(
+      expect.arrayContaining([expect.stringContaining('interrupts do not match')])
+    )
+  })
+
+  it('refuses doctored totals, outcomes and coverage instead of trusting them', () => {
+    const wrongTotals = cloned(validReport())
+    wrongTotals.totals.guarded.runs = 999
+    expect(problemsOf(wrongTotals)).toEqual(
+      expect.arrayContaining([expect.stringContaining('totals do not match the recomputed')])
+    )
+
+    const wrongOutcomes = cloned(validReport())
+    wrongOutcomes.outcomes.guarded.failed = 7
+    expect(problemsOf(wrongOutcomes)).toEqual(
+      expect.arrayContaining([expect.stringContaining('outcomes do not match the recomputed')])
+    )
+
+    const wrongCoverage = cloned(validReport())
+    wrongCoverage.coverage.complete = false
+    expect(problemsOf(wrongCoverage)).toEqual(
+      expect.arrayContaining([expect.stringContaining('coverage does not match the recomputed')])
+    )
+  })
+
+  it('binds the revision to the independently expected checkout', () => {
+    const report = validReport()
+    expect(checkFaultReport(report, undefined, 'b'.repeat(40))).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('does not match the expected checkout revision')
+      ])
+    )
+    expect(checkFaultReport(report)).toEqual(
+      expect.arrayContaining([expect.stringContaining('no independently expected source revision')])
+    )
+    expect(checkFaultReport(report, undefined, 'a'.repeat(40))).toEqual([])
+  })
+
+  it('counts the trace replay gap instead of claiming a replay', () => {
+    expect(faultReportSummary(validReport(), undefined, 'a'.repeat(40))).toContain(
+      'Trace replay (FAB-142): unsupported'
+    )
+    const claimed = cloned(validReport())
+    claimed.traceReplay = {
+      exporter: 'somewhere',
+      seam: 'something',
+      status: 'supported',
+      replayed: 3,
+      trials: claimed.results.length
+    }
+    expect(problemsOf(claimed)).toEqual(
+      expect.arrayContaining([expect.stringContaining('unsupported trace replay gap')])
     )
   })
 

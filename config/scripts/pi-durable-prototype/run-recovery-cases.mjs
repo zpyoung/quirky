@@ -5,7 +5,7 @@ import { parseArgs } from 'node:util'
 import { findDifferences } from './expected-outcomes.mjs'
 import {
   FAULT_SWEEP_ROUNDS,
-  FAULT_TRACE_REPLAY,
+  TRACE_EXPORT_SUPPORT,
   faultTrialDigest,
   faultTrialJobs,
   faultTrialManifest
@@ -165,7 +165,7 @@ const report = {
   frozenSweepRounds: FAULT_SWEEP_ROUNDS,
   revision: revisionOf(),
   partial,
-  traceReplay: FAULT_TRACE_REPLAY,
+  traceReplay: { ...TRACE_EXPORT_SUPPORT, trials: results.length },
   coverage,
   outcomes: {
     library: outcomesOf('library'),

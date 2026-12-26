@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { workEvidenceFile as benchmarkWorkEvidenceFile } from '../../../../config/scripts/harness-benchmark/export-work-evidence.mjs'
 import {
   WORK_EVIDENCE_FIXTURES,
   WORK_EVIDENCE_START,
@@ -12,6 +15,7 @@ import { fixtureStage } from '../contracts/run-history-fixture'
 import { WorkEvidenceHostFixture } from '../contracts/work-evidence-host-fixture'
 import { canonicalDigest } from '../evidence/canonical-digest'
 import { expireTraces } from './work-evidence-store'
+import { workEvidenceFile } from './work-record'
 
 const {
   standaloneChat,
@@ -683,4 +687,34 @@ it('labels what was seen together, with what is unknown in each group', async ()
     { corrected: false, tasks: 2 },
     { corrected: true, tasks: 1 }
   ])
+})
+
+it('ingests the stored real redacted baseline twice and conflicts on a changed variant', () => {
+  const stored = JSON.parse(
+    readFileSync(
+      join(
+        import.meta.dirname,
+        '../../../../config/scripts/harness-benchmark/fixtures/pipeline-exercise/baseline.json'
+      ),
+      'utf8'
+    )
+  )
+  const file = workEvidenceFile.parse(benchmarkWorkEvidenceFile([stored, stored]))
+  expect(file.records).toHaveLength(60)
+  const saveAll = (records: typeof file.records) =>
+    records.map((record) =>
+      host.store.save(record, canonicalDigest('work-record', record), host.now)
+    )
+  expect(saveAll(file.records)).toEqual(Array.from({ length: 60 }, () => 'saved'))
+  expect(saveAll(file.records)).toEqual(Array.from({ length: 60 }, () => 'duplicate'))
+  const conflicting = JSON.parse(JSON.stringify(file.records[0])) as (typeof file.records)[number]
+  conflicting.elapsedMs = 999_999
+  expect(host.store.save(conflicting, canonicalDigest('work-record', conflicting), host.now)).toBe(
+    'conflict'
+  )
+  const benchmarks = host.work().report.benchmarks
+  expect(benchmarks).toHaveLength(4)
+  expect(benchmarks.reduce((sum, { attempts }) => sum + attempts.total, 0)).toBe(60)
+  expect(benchmarks.some(({ arm }) => arm?.includes('synthetic') === true)).toBe(true)
+  expect(benchmarks.some(({ arm }) => arm?.includes('live') === true)).toBe(true)
 })
