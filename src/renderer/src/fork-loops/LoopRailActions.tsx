@@ -35,8 +35,11 @@ export function LoopResumeAction({
   onResume: (addIterations?: number) => void
 }): React.JSX.Element {
   const resume = availability('resume')
-  // the host notice already says why nothing can be sent
-  const explained = !resume.available && resume.reason === 'host-lost'
+  // the host notice or the goal panel's next step already says why
+  const explained =
+    !resume.available &&
+    (resume.reason === 'host-lost' ||
+      (resume.reason === 'limit-reached' && loop.config.adaptive !== undefined))
   const disabled = busy || !resume.available
   return (
     <>

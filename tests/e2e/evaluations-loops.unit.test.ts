@@ -144,7 +144,8 @@ it('shows a loop’s own word and the outcome apart, so that verified never read
   expect(text()).toContain('Not enough loops to compare (0 of 20)')
   expect(text()).toContain('no task type or risk recorded (1)')
   expect(text()).not.toContain('Some history is missing')
-  expect(text()).toContain('Not listed: loops that run over SSH')
+  expect(text()).toContain('Not listed: loops in a repository that belongs to several projects.')
+  expect(text()).not.toContain('loops that run over SSH')
 })
 
 it('says what is missing instead of showing a partial history as whole', async () => {
