@@ -10,6 +10,7 @@ import { captureStructuredExecutionOptions } from './structured-agent-session-ex
 import type { AgentSessionFailureWordsContext } from '../../../shared/agent-session-failure-words'
 import type {
   AgentJournalMessageItem,
+  AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../../shared/agent-session-journal-types'
 import type { AgentSessionMessageSource } from '../../../shared/agent-session-message-source'
@@ -107,6 +108,88 @@ export function agentSessionAttachmentExpiredRefusal(): {
  *
  * Accepting only records the message; the session's delivery loop hands it over.
  */
+/**
+ * The submission a usage-limit Continue send provably continues, or undefined.
+ * Primary link: submission items the journal itself scoped to the cut turn, before
+ * the cut turn item, exactly one accepted candidate. Fallback link, only for actual
+ * provider turns (whose identity forms carry no clientMessageId, unlike submission
+ * placeholders): the latest root user request before the cut turn item, walking
+ * backwards and stopping at any previous root turn, switch, command turn, or
+ * non-accepted row. Missing or ambiguous evidence derives nothing.
+ */
+function usageLimitContinuationOrigin(
+  snapshot: {
+    items: readonly AgentJournalRenderItem[]
+    submissions: readonly AgentJournalSubmission[]
+  },
+  turnItemIdWanted: string
+): string | undefined {
+  const cut = latestNativeChatUsageLimitCut(snapshot.items, snapshot.submissions)
+  if (cut?.turnItemId !== turnItemIdWanted) {
+    return undefined
+  }
+  const byId = new Map(snapshot.submissions.map((entry) => [entry.clientMessageId, entry]))
+  const cutIndex = snapshot.items.findIndex((item) => item.itemId === cut.turnItemId)
+  if (cutIndex === -1) {
+    return undefined
+  }
+  let candidate: string | null = null
+  let ambiguous = false
+  for (let index = 0; index !== cutIndex; index += 1) {
+    const item = snapshot.items[index]!
+    if (item.turnScope?.kind !== 'turn' || item.turnScope.turnItemId !== cut.turnItemId) {
+      continue
+    }
+    const identity = parseAgentJournalItemKey(item.itemId)
+    const clientMessageId =
+      identity && 'clientMessageId' in identity ? identity.clientMessageId : undefined
+    const entry = clientMessageId === undefined ? undefined : byId.get(clientMessageId)
+    if (clientMessageId !== undefined && entry?.dispatchState === 'accepted') {
+      if (candidate !== null && candidate !== clientMessageId) {
+        ambiguous = true
+      } else {
+        candidate = clientMessageId
+      }
+    }
+  }
+  if (ambiguous) {
+    return undefined
+  }
+  if (candidate !== null) {
+    return candidate
+  }
+  const cutIdentity = parseAgentJournalItemKey(cut.turnItemId)
+  if (!cutIdentity || 'clientMessageId' in cutIdentity) {
+    return undefined
+  }
+  const commandTurns = structuredAgentSessionCommandTurnItemIds(snapshot.items)
+  for (let index = cutIndex - 1; index >= 0; index -= 1) {
+    const item = snapshot.items[index]!
+    if (item.body.kind === 'turn' && isRootAgentJournalItem(item)) {
+      return undefined
+    }
+    if (item.body.kind === 'switch') {
+      return undefined
+    }
+    if (
+      !isRootAgentJournalItem(item) ||
+      item.body.kind !== 'message' ||
+      item.body.role !== 'user'
+    ) {
+      continue
+    }
+    if (item.turnScope?.kind === 'turn' && commandTurns.has(item.turnScope.turnItemId)) {
+      continue
+    }
+    const identity = parseAgentJournalItemKey(item.itemId)
+    const clientMessageId =
+      identity && 'clientMessageId' in identity ? identity.clientMessageId : undefined
+    const entry = clientMessageId === undefined ? undefined : byId.get(clientMessageId)
+    return entry?.dispatchState === 'accepted' ? entry.clientMessageId : undefined
+  }
+  return undefined
+}
+
 export async function performSend(
   ctx: AgentSessionTurnContext,
   input: {
@@ -145,68 +228,10 @@ export async function performSend(
     return { ok: false, refusal: captured.refusal }
   }
   const { inPlace, usageLimitContinuationOfTurnItemId, ...submission } = input
-  let continuationOf: string | undefined
-  if (usageLimitContinuationOfTurnItemId !== undefined) {
-    // Server-derived continuation authority: only while the journal still sits on that
-    // exact usage-limit cut does this send continue the cut turn's originating submission.
-    const snapshot = ctx.journal.snapshot()
-    const cut = latestNativeChatUsageLimitCut(snapshot.items, snapshot.submissions)
-    if (cut?.turnItemId === usageLimitContinuationOfTurnItemId) {
-      // One pass by correlated identity: the submission items scoped to the cut turn.
-      // Exactly one accepted candidate derives authority; missing or ambiguous rows
-      // (none, or steers sharing the turn) derive nothing and the send stays plain.
-      const byId = new Map(snapshot.submissions.map((entry) => [entry.clientMessageId, entry]))
-      const cutIndex = snapshot.items.findIndex((item) => item.itemId === cut.turnItemId)
-      const candidates: string[] = []
-      for (let index = 0; cutIndex > 0 && index !== cutIndex; index += 1) {
-        const item = snapshot.items[index]!
-        if (item.turnScope?.kind !== 'turn' || item.turnScope.turnItemId !== cut.turnItemId) {
-          continue
-        }
-        const identity = parseAgentJournalItemKey(item.itemId)
-        const clientMessageId =
-          identity && 'clientMessageId' in identity ? identity.clientMessageId : undefined
-        const entry = clientMessageId === undefined ? undefined : byId.get(clientMessageId)
-        if (
-          clientMessageId !== undefined &&
-          entry?.dispatchState === 'accepted' &&
-          !candidates.includes(clientMessageId)
-        ) {
-          candidates.push(clientMessageId)
-        }
-      }
-      if (candidates.length === 1) {
-        continuationOf = candidates[0]
-      } else if (candidates.length === 0 && cutIndex > 0) {
-        // Opener rows can stay thread-scoped: fall back to the latest root user request
-        // before the cut turn item. Commands, children, later rows and non-accepted
-        // submissions are skipped; the first accepted root request walking backwards
-        // from the cut is the one named, never a historic row past another request.
-        const commandTurns = structuredAgentSessionCommandTurnItemIds(snapshot.items)
-        for (let index = cutIndex - 1; index >= 0; index -= 1) {
-          const item = snapshot.items[index]!
-          if (
-            !isRootAgentJournalItem(item) ||
-            item.body.kind !== 'message' ||
-            item.body.role !== 'user'
-          ) {
-            continue
-          }
-          if (item.turnScope?.kind === 'turn' && commandTurns.has(item.turnScope.turnItemId)) {
-            continue
-          }
-          const identity = parseAgentJournalItemKey(item.itemId)
-          const clientMessageId =
-            identity && 'clientMessageId' in identity ? identity.clientMessageId : undefined
-          const entry = clientMessageId === undefined ? undefined : byId.get(clientMessageId)
-          if (entry?.dispatchState === 'accepted') {
-            continuationOf = entry.clientMessageId
-            break
-          }
-        }
-      }
-    }
-  }
+  const continuationOf =
+    usageLimitContinuationOfTurnItemId === undefined
+      ? undefined
+      : usageLimitContinuationOrigin(ctx.journal.snapshot(), usageLimitContinuationOfTurnItemId)
   try {
     await ctx.journal.appendSubmission(
       {
