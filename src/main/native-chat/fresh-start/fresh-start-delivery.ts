@@ -6,6 +6,7 @@ import { agentSessionFailureWords } from '../../../shared/agent-session-failure-
 import type { AgentJournalMessageItem } from '../../../shared/agent-session-journal-types'
 import type { AgentSessionSlashCommand } from '../../../shared/agent-session-wire'
 import type { AgentSessionDispatchOutcome } from '../agent-session-wire/structured-agent-session-adapter'
+import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
 import type { OweCarriedContextAgain } from '../agent-session-wire/structured-agent-session-carried-context'
 import {
   isConversationalHandoffSend,
@@ -19,6 +20,27 @@ type FreshStartToSend = {
 
 /** Null when the chat owes no handoff; `held` when the send may not go out without a new approval. */
 export type AttachFreshStart = (sessionId: string) => Promise<FreshStartToSend | 'held' | null>
+
+/**
+ * Whether a `sent` fresh start must be owed again after a host restart. Only the
+ * exact persisted opener submission reconciled as recovered by a prior host
+ * (its writer died mid-dispatch), with still no provider turn in the successor
+ * journal, proves the send never landed; a live host's own sends carry no such
+ * marker, so a quick second send is never re-armed here.
+ */
+export function sentFreshStartNeedsRecovery(
+  journal: AgentSessionJournal,
+  messageId: string
+): boolean {
+  return (
+    journal.newestTurn() === null &&
+    journal
+      .snapshot()
+      .submissions.some(
+        (submission) => submission.clientMessageId === messageId && submission.recovered === true
+      )
+  )
+}
 
 type AttachedFreshStart =
   | { body: AgentJournalMessageItem; markSent: FreshStartToSend['markSent'] }
