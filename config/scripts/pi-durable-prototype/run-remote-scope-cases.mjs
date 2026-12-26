@@ -1,7 +1,7 @@
 import { spawn, execFileSync } from 'node:child_process'
 import { access, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { createHash, createPublicKey, generateKeyPairSync } from 'node:crypto'
+import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto'
 import { createRequire } from 'node:module'
 
 // Outside the app bundle this drill requires ssh2 lazily, as the main-process loader does,
@@ -58,46 +58,19 @@ async function makeWorktree(base) {
 /**
  * A scripted loopback SSH peer: a real ssh2 server bound to 127.0.0.1 whose single exec channel
  * attaches to one executor-host process, so a client disconnect drops the channel but not the
- * owner's session. Fixture-only — one authenticated client using the fixture credential, the
- * server's generated host key pinned by its clients, and only the executor command accepted.
+ * owner's session. Fixture-only — one authenticated client using an ephemeral generated
+ * credential, the server's generated host key pinned by its clients, and only the executor
+ * command accepted.
  * Every scope decision still happens only in that process.
  */
 const SSH_FIXTURE_USER = 'remote'
-const SSH_FIXTURE_PASSWORD = 'remote-scope-fixture'
 const SSH_EXEC_COMMAND = 'executor-host'
-
-/** The generated host key in every representation an ssh2 client may present it: PEM bodies
- *  (SPKI and PKCS#1) and the OpenSSH wire blob for RSA. */
-function pinnedHostKeys(privateKey) {
-  const body = (pem) => pem.replace(/-----(BEGIN|END) [^-]+-----/g, '').replace(/\s+/g, '')
-  const publicKey = createPublicKey(privateKey)
-  const candidates = [
-    body(publicKey.export({ type: 'spki', format: 'pem' })),
-    body(publicKey.export({ type: 'pkcs1', format: 'pem' }))
-  ]
-  const jwk = privateKey.export({ format: 'jwk' })
-  const part = (bytes) => {
-    const length = Buffer.alloc(4)
-    length.writeUInt32BE(bytes.length)
-    return Buffer.concat([length, bytes])
-  }
-  const mpint = (base64url) => {
-    let bytes = Buffer.from(base64url, 'base64url')
-    if ((bytes[0] & 0x80) !== 0) {
-      bytes = Buffer.concat([Buffer.from([0]), bytes])
-    }
-    return part(bytes)
-  }
-  candidates.push(
-    Buffer.concat([part(Buffer.from('ssh-rsa')), mpint(jwk.e), mpint(jwk.n)]).toString('base64')
-  )
-  return candidates
-}
 
 async function startSshPeer(env) {
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
   const hostKey = privateKey.export({ type: 'pkcs1', format: 'pem' })
-  const pinned = pinnedHostKeys(privateKey)
+  const pinnedHostKey = ssh2.parseKey(hostKey).getPublicSSH()
+  const fixturePassword = randomBytes(18).toString('base64url')
   let executor = null
   let activeClient = null
   let activeStream = null
@@ -133,7 +106,7 @@ async function startSshPeer(env) {
       if (
         ctx.method === 'password' &&
         ctx.username === SSH_FIXTURE_USER &&
-        ctx.password === SSH_FIXTURE_PASSWORD
+        ctx.password === fixturePassword
       ) {
         ctx.accept()
       } else {
@@ -174,11 +147,10 @@ async function startSshPeer(env) {
         host: '127.0.0.1',
         port,
         username: overrides.username ?? SSH_FIXTURE_USER,
-        password: overrides.password ?? SSH_FIXTURE_PASSWORD,
+        password: overrides.password ?? fixturePassword,
         readyTimeout: 5000,
         hostVerifier: (key, callback) => {
-          const presented = String(key).replace(/\s+/g, '')
-          const ok = pinned.some((candidate) => presented.includes(candidate))
+          const ok = String(key) === pinnedHostKey
           if (typeof callback === 'function') {
             callback(null, ok)
           }

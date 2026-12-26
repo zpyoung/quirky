@@ -20,8 +20,10 @@ import {
   durableScopeKey
 } from './durable-tool-scope'
 import {
+  durableCorrectionAllowed,
   durablePersonWaiting,
   durableVerificationVerdict,
+  type PiDurablePersonWaitingRead,
   type PiDurableVerificationVerdict
 } from './durable-verification'
 import type {
@@ -54,7 +56,7 @@ export type PiDurableSessionToolDeps = {
   projectKey?: (workspaceId: string) => string | null | Promise<string | null>
   readCheckPlan?: (sessionId: string) => PiDurableCheckPlanReader | null
   correctionsLeft?: (sessionId: string) => number | null
-  personMessageWaiting?: (sessionId: string) => unknown // resolves to a live sync predicate, or null when the journal cannot be read (fail-closed); absent is the legacy no-service path
+  personMessageWaiting?: PiDurablePersonWaitingRead // live predicate or null when unreadable (fail-closed); absent is the legacy path
   ownerApprovals?: PiDurableOwnerApprovalsPort
   /** Records one durable child frame; resolves to its ledger root id for persistence. */
   recordChild?: (
@@ -168,10 +170,9 @@ export class PiDurableSessionTools {
     })
     // A restart rebinds what the receipt store persisted: open correction reservations and
     // parked verification waits, reconciling each wait with one wake.
-    const pending = this.pendingCorrections
-    receipts
-      .openCorrectionReservations()
-      .forEach((open) => pending.set(open.requestKey, open.operationId))
+    for (const open of receipts.openCorrectionReservations()) {
+      this.pendingCorrections.set(open.requestKey, open.operationId)
+    }
     this.seedVerificationWakes()
   }
 
@@ -257,9 +258,9 @@ export class PiDurableSessionTools {
     })
     const key = request.requestKey ?? ''
     const continued = key ? this.pendingCorrections.get(key) : undefined
+    const taken = typeof request.correctionsSpent === 'number' && request.correctionsSpent > 0
     if (continued) {
       // The worker reports its persisted correction count: taken means spent is positive.
-      const taken = typeof request.correctionsSpent === 'number' && request.correctionsSpent > 0
       this.settle(key, continued, taken ? 'started' : 'not-continued')
       this.pendingCorrections.delete(key)
     }
@@ -276,7 +277,7 @@ export class PiDurableSessionTools {
       verdict.correctionsLeft <= 0 ||
       !key ||
       this.pendingCorrections.has(key) ||
-      (typeof request.correctionsSpent === 'number' && request.correctionsSpent > 0) ||
+      taken ||
       this.receipts.correctionReservation(key) !== null
     ) {
       return verdict
@@ -292,7 +293,7 @@ export class PiDurableSessionTools {
       calls: [],
       stop: this.stopController.signal,
       messageTakenAt: null,
-      messageWaiting
+      messageWaiting: () => messageWaiting() ?? true
     }
     if (!plan?.decideCorrection) {
       return verdict
@@ -307,7 +308,13 @@ export class PiDurableSessionTools {
     } catch (error) {
       this.deps.onReceiptFailed?.(error)
     }
-    if (messageWaiting()) {
+    const allowed = durableCorrectionAllowed(
+      messageWaiting,
+      this.stopped || this.stopController.signal.aborted,
+      await plan.files().catch(() => null),
+      verdict.revisionDigest
+    )
+    if (!allowed) {
       this.settle(key, decision.operationId, 'not-continued')
       this.pendingCorrections.delete(key)
       return { ...verdict, correctionsLeft: decision.remaining }
@@ -349,14 +356,10 @@ export class PiDurableSessionTools {
   stop(): void {
     this.stopped = true
     this.stopController.abort()
-    try {
-      this.deps.tools.cancelChildren?.(this.deps.sessionId, this.receipts.childRoots())
-    } catch (error) {
-      this.deps.onToolFailure(error)
-    }
-    for (const requestKey of this.verificationWakes.keys()) {
-      this.clearVerificationWake(requestKey)
-    }
+    void Promise.resolve()
+      .then(() => this.deps.tools.cancelChildren?.(this.deps.sessionId, this.receipts.childRoots()))
+      .catch((error: unknown) => this.deps.onToolFailure(error))
+    this.verificationWakes.keys().forEach((requestKey) => this.clearVerificationWake(requestKey))
     this.settlePendingCorrections()
     this.approvals.withdrawAll()
   }
@@ -364,9 +367,9 @@ export class PiDurableSessionTools {
   /** A new dispatch after a Stop re-arms tools and their correction stop signal. */
   revive(): void {
     this.stopped = false
-    if (this.stopController.signal.aborted) {
-      this.stopController = new AbortController()
-    }
+    this.stopController = this.stopController.signal.aborted
+      ? new AbortController()
+      : this.stopController
     this.seedVerificationWakes()
   }
 
@@ -374,11 +377,11 @@ export class PiDurableSessionTools {
   runEnded(): void {
     this.approvals.ask()
     this.settlePendingCorrections()
-    try {
-      this.deps.tools.deliverChildren?.(this.deps.sessionId, this.receipts.childRoots())
-    } catch (error) {
-      this.deps.onToolFailure(error)
-    }
+    void Promise.resolve()
+      .then(() =>
+        this.deps.tools.deliverChildren?.(this.deps.sessionId, this.receipts.childRoots())
+      )
+      .catch((error: unknown) => this.deps.onToolFailure(error))
   }
 
   /** Handles the frames scoped tools own; false for frames the session itself answers. */
@@ -401,11 +404,9 @@ export class PiDurableSessionTools {
             this.receipts.childRoots()
           )
           void Promise.resolve(recorded)
-            .then((rootId) => {
-              if (rootId) {
-                this.receipts.recordChildRoot(frame.parent, rootId)
-              }
-            })
+            .then((rootId) =>
+              rootId ? this.receipts.recordChildRoot(frame.parent, rootId) : undefined
+            )
             .catch((error: unknown) => this.deps.onToolFailure(error))
         } catch (error) {
           this.deps.onToolFailure(error)

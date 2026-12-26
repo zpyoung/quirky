@@ -93,13 +93,23 @@ export function durableVerificationVerdict(
   return base('passed', revisionDigest, correctionsLeft, failures, pending, null)
 }
 
+/** A live read of whether a newer person instruction is waiting: true waits, false clears,
+ *  null means the journal could not be read (lost session) and must suppress correction. */
+export type PiDurablePersonWaiting = () => boolean | null
+
+/** Resolves that live predicate for one session, or null when it cannot be read. */
+export type PiDurablePersonWaitingRead = (
+  sessionId: string
+) => PiDurablePersonWaiting | null | Promise<PiDurablePersonWaiting | null>
+
 /**
  * Resolves the live person-waiting predicate for one correction decision. An absent read is
- * the legacy no-service path and never waits; a read that fails or yields no predicate fails
- * closed, so a delayed wake cannot spend ahead of an instruction nobody could read.
+ * the legacy no-service path and never waits; a read that fails or yields no predicate
+ * resolves to the unknown predicate, so a delayed wake cannot spend ahead of an
+ * instruction nobody could read.
  */
 export async function durablePersonWaiting(
-  read: ((sessionId: string) => unknown) | undefined,
+  read: PiDurablePersonWaitingRead | undefined,
   sessionId: string
 ) {
   if (read === undefined) {
@@ -108,9 +118,28 @@ export async function durablePersonWaiting(
   const live = await Promise.resolve()
     .then(() => read(sessionId))
     .catch(() => null)
-  if (typeof live === 'function') {
-    // SAFETY: registration wires live waitingForPerson predicates; harnesses wire boolean ones.
-    return live as () => boolean
+  return live ?? (() => null)
+}
+
+/**
+ * Whether a reserved correction may still be spent after the async decision: not stopped,
+ * no newer person instruction waiting (or unknown), and the files are still the revision
+ * the verdict was judged on. Anything else suppresses the correction.
+ */
+export function durableCorrectionAllowed(
+  waiting: PiDurablePersonWaiting,
+  stopped: boolean,
+  filesNow: string | null,
+  revisionDigest: string | null
+) {
+  if (stopped) {
+    return false
   }
-  return () => true
+  let current: boolean | null
+  try {
+    current = waiting()
+  } catch {
+    return false
+  }
+  return current === false && filesNow !== null && filesNow === revisionDigest
 }
