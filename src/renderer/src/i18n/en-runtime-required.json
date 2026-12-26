@@ -3351,6 +3351,13 @@
       }
     },
     "chat": {
+      "candidates": {
+        "change": {
+          "create": "Create",
+          "remove": "Remove",
+          "replace": "Replace"
+        }
+      },
       "composer": {
         "skillPendingHead_one": "{{count}} skill change applies on this chat’s next start:",
         "skillPendingHead_other": "{{count}} skill changes apply on this chat’s next start:"
@@ -3566,13 +3573,11 @@
         "cancelUnconfirmed": "Cancellation was not confirmed.",
         "cancelled": "This message was withdrawn before the agent started it.",
         "chatClosed": "The chat closed before this message was sent.",
+        "chatLimitReached": "This chat was started with a time or cost limit and can't continue.",
         "chooseClaudeAccount": "Choose or add one in Claude Accounts settings.",
         "chooseClaudeAccountThenRunCommand": "Choose or add one in Claude Accounts settings, then run /{{command}} again.",
         "chooseClaudeAccountThenSend": "Choose or add one in Claude Accounts settings, then send your message again.",
         "claudeAccountFolderMissing": "The selected Claude account's folder is missing. Sign in to it again or choose another account.",
-        "chatLimitReached": "This chat was started with a time or cost limit and can't continue.",
-        "isolationUnavailable": "This chat runs without your own settings, and Quirky can't start it that way here.",
-        "extraToolsOffered": "{{agent}} offered tools that this read-only chat may not have, so Quirky closed it.",
         "claudeAccountSetupFailed": "The selected Claude account could not be set up. Try again or choose another account.",
         "claudeManagedNotSignedIn": "This Claude account isn't signed in. Sign in again in Claude Accounts settings.",
         "claudeSystemNotSignedIn": "Claude isn't signed in. Run `{{loginCommand}}`, or choose an account in Claude Accounts settings.",
@@ -3594,6 +3599,7 @@
         "couldNotStopTheAgent": "Couldn't stop the agent.",
         "editSavedArguments": "Edit them in Settings > Agents > Arguments.",
         "emptyMessage": "This message is empty, so it was not sent.",
+        "extraToolsOffered": "{{agent}} offered tools that this read-only chat may not have, so Quirky closed it.",
         "historyInOtherAccount": "The selected account couldn't reopen this chat's history. Switch back to the previous account to continue.",
         "historyTooLarge": "This conversation's history is too large to restore here.",
         "hostFault": "Quirky ran into a problem, so this didn't go through.",
@@ -3601,6 +3607,7 @@
         "hostRestarted": "Quirky restarted before this message was sent.",
         "hostStopped": "{{agent}} never finished starting, so Quirky stopped it.",
         "interactiveAgentNotSignedIn": "Sign in to {{agent}} by running `{{loginCommand}}` and using `{{slashCommand}}` on the computer running this chat.",
+        "isolationUnavailable": "This chat runs without your own settings, and Quirky can't start it that way here.",
         "launchFolderMissing": "The folder this chat ran in no longer exists. Restore it to continue this chat.",
         "managedAccountEnvOverride": "This Claude launch sets its own Anthropic sign-in variables. Remove them to use a managed Claude account.",
         "managedAccountUnsupported": "While a Claude account is added in WSL, Claude chats need a Windows Claude account.",
@@ -3988,6 +3995,7 @@
         "historyUnreadable": "Quirky couldn't read this chat's saved history.",
         "historyUnusable": "Unable to load this chat.",
         "hostReconciling": "Quirky is still checking on this chat after restarting.",
+        "limitedChat": "This chat was started with limits or without your own settings, so it doesn't take this change.",
         "messageNotSaved": "Couldn't save your message.",
         "messagesUnsettled": "A message you sent earlier isn't confirmed yet.",
         "notAvailable": "This isn't available in this chat.",
@@ -4002,7 +4010,6 @@
         "notDoneStopTask": "The background task wasn't stopped.",
         "notDoneStopTasks": "The background tasks weren't stopped.",
         "openCurrentConversation": "Open the current conversation to continue.",
-        "limitedChat": "This chat was started with limits or without your own settings, so it doesn't take this change.",
         "optionRejected": "The agent didn't accept this setting.",
         "outcomeUnknown": "Quirky couldn't confirm what happened. Check the chat.",
         "ownerUnproven": "The previous agent in this chat may still be running.",
