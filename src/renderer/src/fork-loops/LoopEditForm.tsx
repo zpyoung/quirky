@@ -14,7 +14,10 @@ import type { LoopRefereeConfig } from '../../../shared/fork-loops/loop-referee'
 import { loopBudgetSetupProblem } from '../../../shared/fork-loops/loop-budget-setup'
 import { hasRubric } from '../../../shared/fork-loops/loop-config-capabilities'
 import { raceSettingsRefusal } from '../../../shared/fork-loops/loop-race-eligibility'
-import { rubricJudgeSupport } from '../../../shared/fork-loops/loop-judge-support'
+import {
+  LOOP_JUDGE_SUPPORT,
+  rubricAssessorBinary
+} from '../../../shared/fork-loops/loop-judge-support'
 import { rubricSetupProblem } from '../../../shared/fork-loops/loop-rubric-setup'
 import { tradeoffSetupProblem } from '../../../shared/fork-loops/loop-tradeoff-setup'
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
@@ -367,6 +370,7 @@ export function LoopEditForm({
   const next = configFromDraft(draft, baseline.config)
   const wasAdaptive = baseline.config.adaptive !== undefined
   const unreadableGoal = hasUnreadableGoal(baseline.config)
+  const assessorBinary = rubricAssessorBinary(loop.agent, next.adaptive?.assessor)
   const rubricProblem =
     next.adaptive && hasRubric(next.adaptive)
       ? rubricSetupProblem({
@@ -374,7 +378,10 @@ export function LoopEditForm({
           workspaceKind: isFolderWorkspace ? 'folder' : 'git',
           agent: loop.agent,
           callsAreMetered: support.budget,
-          judgeReadsScreenshots: support.rubricScreenshots && rubricJudgeSupport().readsPictures
+          judgeReadsScreenshots:
+            support.rubricScreenshots &&
+            assessorBinary !== null &&
+            LOOP_JUDGE_SUPPORT[assessorBinary].readsPictures
         })
       : null
   const budgetProblem =
@@ -491,6 +498,8 @@ export function LoopEditForm({
           adaptive={next.adaptive ?? null}
           caps={next.caps}
           hostJudgesRubrics={support.rubric}
+          agent={loop.agent}
+          assessorSupported={support.rubricAssessor}
           rubricProblem={rubricProblem && rubricSetupProblemText(rubricProblem)}
           budgetProblem={budgetProblem && budgetSetupProblemText(budgetProblem)}
         />

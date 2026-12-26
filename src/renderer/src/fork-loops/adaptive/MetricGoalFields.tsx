@@ -12,6 +12,8 @@ export type GoalFieldsProps = {
 
 export type RubricGoalFieldsProps = GoalFieldsProps & {
   hostJudgesRubrics: boolean
+  separateJudgeNeeded: boolean
+  assessorSupported: boolean
   rubricProblem: string | null
 }
 
@@ -60,6 +62,8 @@ function MetricCommandFields({
 
 export function ImproveGoalFields({
   hostJudgesRubrics,
+  separateJudgeNeeded,
+  assessorSupported,
   rubricProblem,
   ...fields
 }: RubricGoalFieldsProps): React.JSX.Element {
@@ -113,6 +117,12 @@ export function ImproveGoalFields({
         rubric={draft.rubric}
         comparesVersions
         hostJudgesRubrics={hostJudgesRubrics}
+        separateJudgeNeeded={separateJudgeNeeded}
+        assessorSupported={assessorSupported}
+        rubricAssessor={draft.rubricAssessor}
+        onAssessorChange={(value) =>
+          update({ rubricAssessor: value === 'claude' || value === 'codex' ? value : '' })
+        }
         errors={errors}
         problem={rubricProblem}
         idPrefix={idPrefix}

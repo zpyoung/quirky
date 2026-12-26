@@ -26,7 +26,7 @@ import {
 } from './loop-budget-accounting'
 import { hasCarriedSpending } from './loop-budget-carry'
 import { loopBudgetTotals, type LoopBudgetRead } from './loop-budget-state'
-import { RUBRIC_JUDGE_BINARY } from '../../shared/fork-loops/loop-judge-support'
+import { rubricAssessorBinary } from '../../shared/fork-loops/loop-judge-support'
 import { needsEvaluator, needsRubricJudge } from './loop-config-support'
 import type { StoredLoop } from './loop-database'
 import { evaluatorCliForAgent } from './loop-evaluator'
@@ -164,7 +164,7 @@ function rolesOf(loop: StoredLoop, facts: LoopFacts): LoopRecord['roles'] {
     worker: { agent: loop.agent, model: isKnown ? plainModel(loop.launchOverrides?.model) : null },
     otherWorkers,
     judge: needsRubricJudge(loop.config)
-      ? RUBRIC_JUDGE_BINARY
+      ? rubricAssessorBinary(loop.agent, loop.config.adaptive?.assessor)
       : needsEvaluator(loop.config)
         ? evaluatorCliForAgent(loop.agent)
         : null

@@ -90,16 +90,59 @@ function setup(cli: LoopEvaluatorCli, options: Parameters<typeof createHarness>[
 const REFUSING: LoopCallMeter = { run: async () => ({ ok: false, refusal: 'limit-reached' }) }
 
 describe('judging a rubric', () => {
-  it('judges a Codex loop with the tool-free judge, never its own CLI', async () => {
+  it('judges a Codex loop with the selected tool-free judge, never its own CLI', async () => {
     const cli = scriptedAssessor([{ sources: scored(1) }])
     const { assessor, args, h } = setup(cli)
-    const measured = await assessor.assess(args({ loop: { ...h.row(), agent: 'codex' } }))
+    const loop = h.row()
+    const measured = await assessor.assess(
+      args({
+        loop: {
+          ...loop,
+          agent: 'codex',
+          config: {
+            ...loop.config,
+            adaptive: {
+              version: 1,
+              evidenceScope: 'loop',
+              objective: { kind: 'complete', signals: [] },
+              assessor: 'claude'
+            }
+          }
+        }
+      })
+    )
     expect(measured).toMatchObject({ value: { kind: 'pass' } })
     const request = vi.mocked(cli.run).mock.calls[0]![0]
     expect(request.binary).toBe('claude')
     expect(request.args[request.args.indexOf('--tools') + 1]).toBe('')
     expect(request.args).toContain('--strict-mcp-config')
     expect(request.args).not.toContain('-m')
+  })
+
+  it('makes no call for a Codex loop whose separate judge was never selected', async () => {
+    const cli = scriptedAssessor([{ sources: scored(1) }])
+    const { assessor, args, h } = setup(cli)
+    const loop = h.row()
+    const measured = await assessor.assess(
+      args({
+        loop: {
+          ...loop,
+          agent: 'codex',
+          config: {
+            ...loop.config,
+            adaptive: {
+              version: 1,
+              evidenceScope: 'loop',
+              objective: { kind: 'complete', signals: [] }
+            }
+          }
+        }
+      })
+    )
+    expect(measured).toMatchObject({
+      value: { kind: 'unknown', reason: 'rubric-unsupported:assessor-agent' }
+    })
+    expect(cli.run).not.toHaveBeenCalled()
   })
 
   it('passes supported work and files who judged it, why and at what cost', async () => {

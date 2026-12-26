@@ -671,8 +671,13 @@
         "rubric": {
           "title": "Rubric",
           "hostTooOld": "This host's Quirky version can't judge a rubric. Update Quirky on the host.",
+          "assessor": "Separate judge",
+          "assessorHint": "This loop's agent can't judge without tools, so nothing is sent to another provider until you choose one here.",
+          "assessorPlaceholder": "Choose a separate judge",
+          "assessorClaude": "Claude — runs without tools",
+          "assessorHostTooOld": "This host's Quirky version can't take a separate judge. Update Quirky on the host.",
           "problem": {
-            "assessorAgent": "This loop's assessor can't be run without tools, so it can't judge a rubric.",
+            "assessorAgent": "No judge that runs without tools is selected for this rubric. Choose Claude as its assessor, or remove the rubric.",
             "costCapUnmetered": "This host can't count a rubric's own cost against the loop's cost cap.",
             "folderDiff": "A folder workspace has no diff for a rubric to read.",
             "folderProtectedPaths": "A rubric can't be used with protected paths in a folder workspace, where they can't be checked.",

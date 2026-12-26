@@ -42,6 +42,8 @@ export type AdaptiveDraft = {
   carriedCheck: LoopConfig['done']['check'] | null
   judgedCondition: string
   rubric: RubricDraft
+  /** The separate judge selected for a rubric; empty when none was chosen. */
+  rubricAssessor: '' | 'claude' | 'codex'
   metricCommand: string
   metricUnit: string
   metricField: string
@@ -108,6 +110,7 @@ export function createAdaptiveDraft(): AdaptiveDraft {
     carriedCheck: null,
     judgedCondition: '',
     rubric: { kind: 'none' },
+    rubricAssessor: '',
     metricCommand: '',
     metricUnit: '',
     metricField: '',
@@ -208,6 +211,7 @@ export function adaptiveDraftFrom(
   const { objective, constraints = [], evidenceScope } = adaptive
   const shared: AdaptiveDraft = {
     ...draft,
+    rubricAssessor: adaptive.assessor ?? '',
     enabled: true,
     goal: objective.kind,
     eachQueueItem: evidenceScope === 'queue-item',

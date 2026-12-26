@@ -174,6 +174,7 @@ test.describe('a rubric on a Codex loop', () => {
     await criterion.getByLabel('What a failure looks like').fill('The file has no greeting.')
     await choose(criterion, 'Judged from', 'A file')
     await criterion.getByLabel('File path in the workspace').fill('greeting.txt')
+    await choose(rubric, 'Separate judge', 'Claude — runs without tools')
     await captureThemes(page, testInfo, 'loop-rubric-codex-setup')
     await startLoopFromSetup(page, dialog, worktreeId)
     const rail = await railOnceLoopIs(page, worktreeId, 'completed')

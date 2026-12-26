@@ -26,7 +26,10 @@ import {
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
 import { loopBudgetSetupProblem } from '../../../shared/fork-loops/loop-budget-setup'
 import { raceSettingsRefusal } from '../../../shared/fork-loops/loop-race-eligibility'
-import { rubricJudgeSupport } from '../../../shared/fork-loops/loop-judge-support'
+import {
+  LOOP_JUDGE_SUPPORT,
+  rubricAssessorBinary
+} from '../../../shared/fork-loops/loop-judge-support'
 import { rubricSetupProblem } from '../../../shared/fork-loops/loop-rubric-setup'
 import { tradeoffSetupProblem } from '../../../shared/fork-loops/loop-tradeoff-setup'
 import { adaptiveConfigFromDraft, type AdaptiveBuild } from './adaptive/adaptive-config-from-draft'
@@ -327,6 +330,7 @@ function LoopSetupForm({
   const adaptive = goal && 'adaptive' in goal ? goal.adaptive : null
   const goalErrors = goal && 'errors' in goal ? goal.errors : NO_GOAL_ERRORS
   const caps = capsFromDraft(draft, showCost)
+  const assessorBinary = agent ? rubricAssessorBinary(agent, adaptive?.assessor) : null
   const rubricProblem =
     adaptive && agent
       ? rubricSetupProblem({
@@ -338,7 +342,10 @@ function LoopSetupForm({
           workspaceKind: isFolderWorkspace ? 'folder' : 'git',
           agent,
           callsAreMetered: support.budget,
-          judgeReadsScreenshots: support.rubricScreenshots && rubricJudgeSupport().readsPictures
+          judgeReadsScreenshots:
+            support.rubricScreenshots &&
+            assessorBinary !== null &&
+            LOOP_JUDGE_SUPPORT[assessorBinary].readsPictures
         })
       : null
   const budgetProblem =

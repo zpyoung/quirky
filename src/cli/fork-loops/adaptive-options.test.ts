@@ -224,6 +224,19 @@ describe('readAdaptiveOptions', () => {
     )
   })
 
+  it('selects the separate rubric judge explicitly, and refuses other values', async () => {
+    const selected = await read([['rubric-assessor', 'claude']], goal(completeObjective))
+    if (!selected) {
+      throw new Error('expected the selected goal')
+    }
+    expect(selected.assessor).toBe('claude')
+    const kept = await read([['check', 'pnpm test']], selected)
+    expect(kept?.assessor).toBe('claude')
+    await expect(read([['rubric-assessor', 'gemini']], goal(completeObjective))).rejects.toThrow(
+      '--rubric-assessor needs claude or codex'
+    )
+  })
+
   it('leaves a command without goal flags to the ordinary settings', async () => {
     await expect(read([['check', 'pnpm test']])).resolves.toBeUndefined()
     await expect(read([['name', 'x']], goal(completeObjective))).resolves.toBeUndefined()

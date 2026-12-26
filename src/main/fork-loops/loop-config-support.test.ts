@@ -90,9 +90,18 @@ describe('an agent plan', () => {
   it('needs the verified judge CLI for a rubric, whatever the loop agent is', () => {
     const config: LoopConfig = {
       ...checking().config,
-      adaptive: { version: 1, evidenceScope: 'loop', objective: rubricObjective },
+      adaptive: {
+        version: 1,
+        evidenceScope: 'loop',
+        objective: rubricObjective,
+        assessor: 'claude'
+      },
       agents: undefined,
       done: {}
+    }
+    const unselected: LoopConfig = {
+      ...config,
+      adaptive: { version: 1, evidenceScope: 'loop', objective: rubricObjective }
     }
     const installed = (names: string[]) => (agent: string) => names.includes(agent)
     expect(() =>
@@ -101,5 +110,8 @@ describe('an agent plan', () => {
     expect(() =>
       assertLoopJudgeable({ agent: 'codex', config }, installed(['codex'] as string[]))
     ).toThrow('No evaluator CLI is installed for claude')
+    expect(() =>
+      assertLoopJudgeable({ agent: 'codex', config: unselected }, installed(['claude'] as string[]))
+    ).toThrow('No judge that runs without tools is selected for this rubric')
   })
 })

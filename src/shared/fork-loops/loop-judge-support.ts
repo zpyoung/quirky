@@ -15,9 +15,10 @@ export type LoopJudgeSupport = {
 /**
  * What each judge CLI verifiedly supports. A read-only sandbox is not tool-free:
  * Codex can still read files and run shell commands there, so nothing codex-judged
- * may claim to see only the evidence in its prompt. Rubrics and comparisons are
- * therefore judged by the Claude CLI for every loop agent; an explicitly chosen
- * Codex critic is refused at setup rather than silently substituted.
+ * may claim to see only the evidence in its prompt. A rubric is therefore judged
+ * only by a judge that runs without tools, chosen explicitly when that differs
+ * from the loop agent's own judge; an explicitly chosen Codex critic is refused
+ * at setup rather than silently substituted.
  */
 export const LOOP_JUDGE_SUPPORT: Record<LoopJudgeBinary, LoopJudgeSupport> = {
   claude: { readsPictures: true, judgesWithoutTools: true, boundsCost: true },
@@ -32,9 +33,18 @@ export function judgeSupportForAgent(agent: TuiAgent): LoopJudgeSupport {
   return LOOP_JUDGE_SUPPORT[judgeBinaryForAgent(agent)]
 }
 
-/** The one judge CLI verified to run without tools; rubrics are judged by it for any loop agent. */
-export const RUBRIC_JUDGE_BINARY: LoopJudgeBinary = 'claude'
+/** An explicitly selected rubric assessor. Its presence is the consent to send rubric evidence to that judge. */
+export type LoopRubricAssessorSelection = LoopJudgeBinary
 
-export function rubricJudgeSupport(): LoopJudgeSupport {
-  return LOOP_JUDGE_SUPPORT[RUBRIC_JUDGE_BINARY]
+/**
+ * The judge a rubric may run on, or null when none may. Without a selection the loop agent's own
+ * judge binary decides, so a Claude loop keeps its judge and a Codex loop fails closed; a selection
+ * is honoured only when that judge runs without tools.
+ */
+export function rubricAssessorBinary(
+  agent: TuiAgent,
+  selection: LoopRubricAssessorSelection | undefined
+): LoopJudgeBinary | null {
+  const chosen = selection ?? judgeBinaryForAgent(agent)
+  return LOOP_JUDGE_SUPPORT[chosen].judgesWithoutTools ? chosen : null
 }

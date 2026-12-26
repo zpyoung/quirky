@@ -358,7 +358,8 @@ export function adaptiveConfigFromDraft(
         ? 'queue-item'
         : 'loop',
     objective,
-    ...(constraints.length > 0 ? { constraints } : {})
+    ...(constraints.length > 0 ? { constraints } : {}),
+    ...(draft.rubricAssessor === '' ? {} : { assessor: draft.rubricAssessor })
   }
   const budget = budgetFrom(draft, stored.budget, errors)
   const kept = checkpointsFrom(

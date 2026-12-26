@@ -46,7 +46,7 @@ const CREATE_FLAGS = [
 ]
 
 const GOAL_USAGE =
-  '[--objective complete|improve|maintain] [--metric <command>] [--unit <unit>] [--better higher|lower] [--min-change <n>] [--target <n>] [--healthy-min <n>] [--healthy-max <n>] [--sample-every <minutes>] [--constraint <command>]... [--rubric-file <path>] [--tradeoffs-file <path>] [--keep-output <path>]... [--recovery off|ask|automatic] [--recovery-after <n>] [--ask-before-reset] [--objective-file <path|->] [--require-limit cost|time]... [--max-resets <n>] [--max-concurrency <n>] [--reserve-cost <usd>] [--reserve-minutes <n>] [--exploration keep-going|new-approach|other-agents] [--agents-file <path>] [--race <path>]'
+  '[--objective complete|improve|maintain] [--metric <command>] [--unit <unit>] [--better higher|lower] [--min-change <n>] [--target <n>] [--healthy-min <n>] [--healthy-max <n>] [--sample-every <minutes>] [--constraint <command>]... [--rubric-file <path>] [--rubric-assessor claude|codex] [--tradeoffs-file <path>] [--keep-output <path>]... [--recovery off|ask|automatic] [--recovery-after <n>] [--ask-before-reset] [--objective-file <path|->] [--require-limit cost|time]... [--max-resets <n>] [--max-concurrency <n>] [--reserve-cost <usd>] [--reserve-minutes <n>] [--exploration keep-going|new-approach|other-agents] [--agents-file <path>] [--race <path>]'
 
 const GOAL_SWITCHES = [
   ...LOOP_GOAL_EDIT_SWITCHES,
@@ -102,6 +102,7 @@ export const LOOP_COMMAND_SPECS: CommandSpec[] = [
       '--referee advise records after each iteration whether the approach still pays off; act also lets the loop follow that advice. It needs --objective or --objective-file.',
       '--constraint is a command that must also pass. A result that breaks one never counts.',
       '--rubric-file is a JSON rubric for a separate reviewer model. For complete, the result must pass it. For improve, it also compares each version with the best earlier one, without replacing the metric.',
+      '--rubric-assessor selects the separate judge a rubric runs on, explicitly. A Codex loop needs it: without it the host refuses the rubric instead of sending its evidence to another provider unasked. Claude is the only judge that runs without tools today, so it is the only selection that can judge.',
       '--tradeoffs-file is JSON that names other numbers an improve goal measures. The loop then keeps every result that does best on some mix of them, and asks which one you prefer unless the file has an order.',
       '--keep-output names a file or folder to save with each result when git does not hold it. A folder workspace needs it for trade-offs.',
       '--recovery says what a loop with a goal does when results get worse than the best one: ask waits for you, automatic goes back to the best result by itself. --recovery-after is how many worse iterations in a row are allowed first, 3 unless you say otherwise. In a folder workspace only what --keep-output names can come back.',

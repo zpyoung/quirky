@@ -197,6 +197,10 @@ export function RubricCriteriaFields({
   rubric,
   comparesVersions,
   hostJudgesRubrics,
+  separateJudgeNeeded,
+  assessorSupported,
+  rubricAssessor,
+  onAssessorChange,
   errors,
   problem,
   idPrefix,
@@ -205,6 +209,10 @@ export function RubricCriteriaFields({
   rubric: RubricDraft
   comparesVersions: boolean
   hostJudgesRubrics: boolean
+  separateJudgeNeeded: boolean
+  assessorSupported: boolean
+  rubricAssessor: string
+  onAssessorChange: (value: string) => void
   errors: ReadonlySet<AdaptiveFieldError>
   problem: string | null
   idPrefix: string
@@ -235,6 +243,40 @@ export function RubricCriteriaFields({
         <h4 className="text-sm font-medium">{title}</h4>
         <p className="text-xs text-muted-foreground">{hint}</p>
       </div>
+      {separateJudgeNeeded && criteria.length > 0 ? (
+        assessorSupported ? (
+          <SelectField
+            label={translate('fork.loops.adaptive.rubric.assessor', 'Separate judge')}
+            hint={translate(
+              'fork.loops.adaptive.rubric.assessorHint',
+              "This loop's agent can't judge without tools, so nothing is sent to another provider until you choose one here."
+            )}
+            value={rubricAssessor}
+            placeholder={translate(
+              'fork.loops.adaptive.rubric.assessorPlaceholder',
+              'Choose a separate judge'
+            )}
+            options={[
+              {
+                value: 'claude',
+                label: translate(
+                  'fork.loops.adaptive.rubric.assessorClaude',
+                  'Claude — runs without tools'
+                )
+              }
+            ]}
+            onChange={onAssessorChange}
+          />
+        ) : (
+          <UnavailableSettingRow
+            label={translate('fork.loops.adaptive.rubric.assessor', 'Separate judge')}
+            reason={translate(
+              'fork.loops.adaptive.rubric.assessorHostTooOld',
+              "This host's Quirky version can't take a separate judge. Update Quirky on the host."
+            )}
+          />
+        )
+      ) : null}
       {criteria.map((criterion, index) => (
         <RubricCriterionFields
           key={criterion.key}

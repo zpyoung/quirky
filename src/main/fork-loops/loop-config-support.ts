@@ -7,7 +7,10 @@ import {
   LOOP_BUDGET_SETUP_PROBLEM_TEXT,
   loopBudgetSetupProblem
 } from '../../shared/fork-loops/loop-budget-setup'
-import { RUBRIC_JUDGE_BINARY, rubricJudgeSupport } from '../../shared/fork-loops/loop-judge-support'
+import {
+  LOOP_JUDGE_SUPPORT,
+  rubricAssessorBinary
+} from '../../shared/fork-loops/loop-judge-support'
 import { RACE_NEEDS_ADAPTIVE } from '../../shared/fork-loops/loop-race-config'
 import { raceRefusalText, raceSettingsRefusal } from '../../shared/fork-loops/loop-race-eligibility'
 import {
@@ -93,12 +96,13 @@ export function assertLoopSupported(
       'This host does not keep loop checkpoints'
     )
   }
+  const assessor = rubricAssessorBinary(agent, config.adaptive?.assessor)
   const problem = rubricSetupProblem({
     config,
     workspaceKind,
     agent,
     callsAreMetered,
-    judgeReadsScreenshots: rubricJudgeSupport().readsPictures
+    judgeReadsScreenshots: assessor === null ? false : LOOP_JUDGE_SUPPORT[assessor].readsPictures
   })
   if (problem) {
     refuse(RUBRIC_SETUP_PROBLEM_TEXT[problem])
@@ -153,9 +157,16 @@ export function assertLoopJudgeable(
     config.done.evaluator !== undefined ||
     (objective?.kind === 'complete' &&
       objective.signals.some((signal) => signal.probe.kind === 'evaluator'))
+  const resolved = rubricAssessorBinary(agent, config.adaptive?.assessor)
+  if (needsRubricJudge(config) && resolved === null) {
+    throw new LoopStoreError(
+      'loop_evaluator_unavailable',
+      'No judge that runs without tools is selected for this rubric. Choose Claude as its assessor, or remove the rubric'
+    )
+  }
   const judges = [
     ...(simpleJudged ? [agent] : []),
-    ...(needsRubricJudge(config) ? [RUBRIC_JUDGE_BINARY] : []),
+    ...(needsRubricJudge(config) && resolved !== null ? [resolved] : []),
     ...(critic ? [critic] : [])
   ]
   const missing = judges.find((judge) => !isEvaluatorAvailable(judge))

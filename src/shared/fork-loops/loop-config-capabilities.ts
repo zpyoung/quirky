@@ -10,6 +10,7 @@ import {
   LOOPS_RACES_RUNTIME_CAPABILITY,
   LOOPS_REFEREE_RUNTIME_CAPABILITY,
   LOOPS_RESET_APPROVAL_RUNTIME_CAPABILITY,
+  LOOPS_RUBRIC_ASSESSOR_RUNTIME_CAPABILITY,
   LOOPS_RUBRIC_RUNTIME_CAPABILITY,
   LOOPS_RUBRIC_SCREENSHOTS_RUNTIME_CAPABILITY,
   LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
@@ -25,6 +26,7 @@ export type LoopSettingCapability =
   | typeof LOOPS_BUDGET_RUNTIME_CAPABILITY
   | typeof LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY
   | typeof LOOPS_RACES_RUNTIME_CAPABILITY
+  | typeof LOOPS_RUBRIC_ASSESSOR_RUNTIME_CAPABILITY
   | typeof LOOPS_RUBRIC_RUNTIME_CAPABILITY
   | typeof LOOPS_RUBRIC_SCREENSHOTS_RUNTIME_CAPABILITY
   | typeof LOOPS_FLOW_QUERIES_RUNTIME_CAPABILITY
@@ -80,6 +82,9 @@ export function missingLoopSettingCapability(
     ...(settings.budget === undefined ? [] : [LOOPS_BUDGET_RUNTIME_CAPABILITY]),
     ...(settings.checkpoints === undefined ? [] : [LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY]),
     ...(hasRubric(settings.adaptive) ? [LOOPS_RUBRIC_RUNTIME_CAPABILITY] : []),
+    ...(settings.adaptive?.assessor !== undefined
+      ? [LOOPS_RUBRIC_ASSESSOR_RUNTIME_CAPABILITY]
+      : []),
     ...(hasScreenshots(settings.adaptive) ? [LOOPS_RUBRIC_SCREENSHOTS_RUNTIME_CAPABILITY] : []),
     ...(tradeoffMetrics(settings.adaptive?.objective).length > 0
       ? [LOOPS_TRADEOFFS_RUNTIME_CAPABILITY]

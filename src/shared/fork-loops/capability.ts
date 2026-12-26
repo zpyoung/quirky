@@ -6,6 +6,8 @@ export const LOOPS_BUDGET_RUNTIME_CAPABILITY = 'loops.budget.v1' as const
 export const LOOPS_ATTEMPTS_RUNTIME_CAPABILITY = 'loops.attempts.v1' as const
 /** Accepts a `rubric` probe on an acceptance signal. */
 export const LOOPS_RUBRIC_RUNTIME_CAPABILITY = 'loops.rubric.v1' as const
+/** Accepts `config.adaptive.assessor`, the explicitly selected separate rubric judge. */
+export const LOOPS_RUBRIC_ASSESSOR_RUNTIME_CAPABILITY = 'loops.rubric-assessor.v1' as const
 /** Judges a `screenshot` artifact of a rubric; an older host refuses the loop. */
 export const LOOPS_RUBRIC_SCREENSHOTS_RUNTIME_CAPABILITY = 'loops.rubric-screenshots.v1' as const
 /** Answers `loops:decide`, sends `revisions` and accepts `expectedRevision` on resume and edit. */

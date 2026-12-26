@@ -930,7 +930,12 @@ describe('who judged a loop', () => {
     const h = createHarness({})
     const config: LoopConfig = {
       ...h.row().config,
-      adaptive: { version: 1, evidenceScope: 'loop', objective: rubricObjective },
+      adaptive: {
+        version: 1,
+        evidenceScope: 'loop',
+        objective: rubricObjective,
+        assessor: 'claude'
+      },
       done: {}
     }
     h.store.insertLoop({ ...h.row(), id: 'codex-rubric', agent: 'codex', config })
@@ -940,6 +945,22 @@ describe('who judged a loop', () => {
       .items.map(({ id }) => history.read({ projectKey: PROJECT, id }, everything))
       .find((record) => record.roles.worker.agent === 'codex')
     expect(found?.roles.judge).toBe('claude')
+  })
+
+  it('records no judge for an older Codex rubric loop with no selection', () => {
+    const h = createHarness({})
+    const config: LoopConfig = {
+      ...h.row().config,
+      adaptive: { version: 1, evidenceScope: 'loop', objective: rubricObjective },
+      done: {}
+    }
+    h.store.insertLoop({ ...h.row(), id: 'codex-legacy', agent: 'codex', config })
+    const history = historyOf(h.database)
+    const found = history
+      .list({ projectKey: PROJECT, limit: 50 }, everything)
+      .items.map(({ id }) => history.read({ projectKey: PROJECT, id }, everything))
+      .find((record) => record.roles.worker.agent === 'codex')
+    expect(found?.roles.judge).toBeNull()
   })
 })
 

@@ -28,12 +28,13 @@ const RUBRIC: LoopRubric = {
 }
 
 type Change = {
+  assessor?: 'claude' | 'codex'
   rubric?: Partial<LoopRubric>
   config?: Partial<RubricSetup['config']>
   setup?: Partial<Omit<RubricSetup, 'config'>>
 }
 
-function problem({ rubric, config, setup }: Change) {
+function problem({ assessor, rubric, config, setup }: Change) {
   return rubricSetupProblem({
     workspaceKind: 'git',
     agent: 'claude',
@@ -45,6 +46,7 @@ function problem({ rubric, config, setup }: Change) {
       adaptive: {
         version: 1,
         evidenceScope: 'loop',
+        ...(assessor === undefined ? {} : { assessor }),
         objective: {
           kind: 'complete',
           signals: [
@@ -78,6 +80,7 @@ const IMPROVE: Change['config'] = {
   adaptive: {
     version: 1,
     evidenceScope: 'loop',
+    assessor: 'claude',
     objective: {
       kind: 'improve',
       metric: { command: 'bench', timeoutSeconds: 60, unit: 'ms' },
@@ -90,11 +93,26 @@ const IMPROVE: Change['config'] = {
 
 describe('rubricSetupProblem', () => {
   it.each<[string, Change, ReturnType<typeof rubricSetupProblem>]>([
-    ['a Codex loop, judged by the tool-free judge', { setup: { agent: 'codex' } }, null],
+    ['a Codex loop with no judge selected', { setup: { agent: 'codex' } }, 'assessor-agent'],
+    ['a Codex loop with Claude selected', { assessor: 'claude', setup: { agent: 'codex' } }, null],
     [
-      'a Codex loop with a charged cost cap',
-      { config: { caps: { maxCostUsd: 1 } }, setup: { agent: 'codex' } },
+      'a Codex loop with Codex selected',
+      { assessor: 'codex', setup: { agent: 'codex' } },
+      'assessor-agent'
+    ],
+    [
+      'a Codex loop with Claude selected and a charged cost cap',
+      { assessor: 'claude', config: { caps: { maxCostUsd: 1 } }, setup: { agent: 'codex' } },
       null
+    ],
+    [
+      'a Codex loop with Claude selected and a cost cap the host would not charge',
+      {
+        assessor: 'claude',
+        config: { caps: { maxCostUsd: 1 } },
+        setup: { agent: 'codex', callsAreMetered: false }
+      },
+      'cost-cap-unmetered'
     ],
     [
       'a cost cap the host would not charge',
@@ -119,7 +137,7 @@ describe('rubricSetupProblem', () => {
       'pairwise-needs-snapshots'
     ],
     [
-      'versions compared by a Codex loop, judged by the tool-free judge',
+      'versions compared by a Codex loop with Claude selected',
       { config: IMPROVE, setup: { agent: 'codex' } },
       null
     ],

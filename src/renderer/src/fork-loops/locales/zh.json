@@ -671,8 +671,13 @@
         "rubric": {
           "title": "评分标准",
           "hostTooOld": "此主机的 Quirky 版本无法按评分标准评判。请更新主机上的 Quirky。",
+          "assessor": "独立评判者",
+          "assessorHint": "此循环的代理无法在无工具模式下评判，因此在您在此选择之前，不会向其他提供商发送任何内容。",
+          "assessorPlaceholder": "选择独立评判者",
+          "assessorClaude": "Claude — 无工具运行",
+          "assessorHostTooOld": "此主机的 Quirky 版本无法接受独立评判者。请更新主机上的 Quirky。",
           "problem": {
-            "assessorAgent": "此循环的评判者无法在没有工具的情况下运行，因此无法评判评分标准。",
+            "assessorAgent": "此评分标准尚未选择可在无工具模式下运行的评判者。请选择 Claude 作为评判者，或删除此评分标准。",
             "costCapUnmetered": "此主机无法将评分标准自身的费用计入循环的费用上限。",
             "folderDiff": "文件夹工作区没有可供评分标准读取的 diff。",
             "folderProtectedPaths": "在文件夹工作区中无法检查受保护路径，因此不能同时使用评分标准。",

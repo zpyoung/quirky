@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  LOOP_JUDGE_SUPPORT,
-  RUBRIC_JUDGE_BINARY,
-  judgeSupportForAgent,
-  rubricJudgeSupport
-} from './loop-judge-support'
+import { judgeSupportForAgent, rubricAssessorBinary } from './loop-judge-support'
 
 describe('loop judge support', () => {
   it('claims tool-free judging only for the CLI that runs without tools', () => {
@@ -14,9 +9,19 @@ describe('loop judge support', () => {
     expect(judgeSupportForAgent('codex').boundsCost).toBe(false)
   })
 
-  it('judges rubrics with the verified tool-free judge', () => {
-    expect(rubricJudgeSupport().judgesWithoutTools).toBe(true)
-    expect(rubricJudgeSupport().boundsCost).toBe(true)
-    expect(LOOP_JUDGE_SUPPORT[RUBRIC_JUDGE_BINARY]).toBe(rubricJudgeSupport())
+  it('keeps a Claude loop on its own judge without a selection', () => {
+    expect(rubricAssessorBinary('claude', undefined)).toBe('claude')
+    expect(rubricAssessorBinary('gemini', undefined)).toBe('claude')
+  })
+
+  it('fails closed for a Codex loop until a separate judge is selected', () => {
+    expect(rubricAssessorBinary('codex', undefined)).toBeNull()
+    expect(rubricAssessorBinary('codex', 'codex')).toBeNull()
+    expect(rubricAssessorBinary('codex', 'claude')).toBe('claude')
+  })
+
+  it('refuses a selection that cannot run without tools, whatever the loop agent', () => {
+    expect(rubricAssessorBinary('claude', 'codex')).toBeNull()
+    expect(rubricAssessorBinary('claude', 'claude')).toBe('claude')
   })
 })

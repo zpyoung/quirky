@@ -9,6 +9,8 @@ export function CompleteGoalFields({
   update,
   idPrefix,
   hostJudgesRubrics,
+  separateJudgeNeeded,
+  assessorSupported,
   rubricProblem
 }: RubricGoalFieldsProps): React.JSX.Element {
   return (
@@ -66,6 +68,12 @@ export function CompleteGoalFields({
         rubric={draft.rubric}
         comparesVersions={false}
         hostJudgesRubrics={hostJudgesRubrics}
+        separateJudgeNeeded={separateJudgeNeeded}
+        assessorSupported={assessorSupported}
+        rubricAssessor={draft.rubricAssessor}
+        onAssessorChange={(value) =>
+          update({ rubricAssessor: value === 'claude' || value === 'codex' ? value : '' })
+        }
         errors={errors}
         problem={rubricProblem}
         idPrefix={idPrefix}

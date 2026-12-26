@@ -76,6 +76,21 @@ function invalid(message: string): RuntimeClientError {
   return new RuntimeClientError('invalid_argument', message)
 }
 
+/** The explicitly selected separate rubric judge, or the stored one when the flag is absent. */
+function rubricAssessorFrom(
+  flags: Flags,
+  stored: AdaptiveLoopConfig['assessor']
+): AdaptiveLoopConfig['assessor'] {
+  const value = getOptionalStringFlag(flags, 'rubric-assessor')
+  if (value === undefined) {
+    return stored
+  }
+  if (value === 'claude' || value === 'codex') {
+    return value
+  }
+  throw invalid('--rubric-assessor needs claude or codex')
+}
+
 function readSwitch(flags: Flags, name: string): boolean {
   const value = flags.get(name)
   if (value === undefined || typeof value === 'boolean') {
@@ -449,6 +464,7 @@ export async function readAdaptiveOptions(
   ])
   const constraints = constraintsFrom(flags, stored?.constraints ?? [], taken)
   const rubric = await readRubricOption(flags, cwd)
+  const assessor = rubricAssessorFrom(flags, stored?.assessor)
   let objective: LoopObjective
   if (kind === 'complete') {
     const before = stored?.objective.kind === 'complete' ? stored.objective : undefined
@@ -477,7 +493,8 @@ export async function readAdaptiveOptions(
       version: ADAPTIVE_LOOP_VERSION,
       evidenceScope: canProveItems && wantsItems ? 'queue-item' : 'loop',
       objective,
-      ...(constraints.length > 0 ? { constraints } : {})
+      ...(constraints.length > 0 ? { constraints } : {}),
+      ...(assessor === undefined ? {} : { assessor })
     },
     'The goal these flags describe'
   )
