@@ -278,6 +278,10 @@ export class PiRpcTurns {
     return this.ended
   }
 
+  isCompacting(): boolean {
+    return this.compacting
+  }
+
   beginCommand(command: StructuredAgentSessionCommandRun): void {
     if (this.active) {
       throw new Error(`${this.agentName} is still working`)

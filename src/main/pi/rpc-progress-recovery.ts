@@ -6,15 +6,16 @@ import { sha256 } from '../../shared/sha256'
 import type { PiRpcProgressObserver } from './rpc-progress-observer'
 
 /**
- * How far a Pi chat lets progress recovery go. `off` collects nothing visible, `observe` only
- * announces, `advise` may send one reversible guidance prompt at a turn boundary, and `recover`
- * climbs a bounded ladder past advice. No mode acts without its setting, and no mode restores
- * or resets anything by itself.
+ * How far a Pi chat lets progress recovery go. `off` retains no observation at all, `observe`
+ * only announces stalls, `advise` shows one reversible guidance note per evidence revision at
+ * a turn boundary, and `recover` climbs a bounded ladder past advice. No mode starts a turn,
+ * spends on a model call, or restores anything by itself: every rung is shown on the existing
+ * activity surface for the person in the chat to act on, dismiss, or switch off.
  */
 export type PiProgressMode = 'off' | 'observe' | 'advise' | 'recover'
 
 export type PiProgressDecision = {
-  kind: 'guidance' | 'fallback' | 'preview' | 'suppressed'
+  kind: 'displayed' | 'offered' | 'preview' | 'fallback' | 'suppressed'
   step: string
   reason: string
   pattern: string | null
@@ -26,26 +27,38 @@ export type PiProgressBoundaryContext = {
   working: boolean
   stopped: boolean
   ended: boolean
+  compacting: boolean
 }
 
-export type PiProgressRecoveryOptions = {
+export type PiRpcProgressRecoveryOptions = {
   observer: PiRpcProgressObserver
   /** Read at every boundary, so turning advice off stops the next suggestion at once. */
   mode: PiProgressMode | (() => PiProgressMode)
   /** Says a decision in plain words on the existing activity surface. */
   announce: (text: string) => void
-  /** Sends one guidance prompt through the chat's candidate RPC. Absent means display only. */
-  deliver?: (text: string, key: string) => Promise<boolean>
+  /** Whether an independent consult surface is installed on this host; absent means unknown. */
+  consultAvailable?: () => boolean | Promise<boolean>
+  /**
+   * Real candidate-checkpoint preview text for one objective revision, from the guarded
+   * candidate surface (#1713); null when no candidate is recorded for that revision.
+   */
+  checkpointPreview?: (objectiveRevision: string) => Promise<string | null>
+  /**
+   * Prior session evidence lines (journal texts) that may carry `progress-guidance:` markers
+   * from an earlier generation of this same session, so reconnects cannot re-act on the
+   * identical evidence. Read once, lazily, at the first boundary that needs it.
+   */
+  priorEvidence?: () => Iterable<string>
   now?: () => number
   cooldownMs?: number
-  maxDeliveriesPerObjective?: number
+  maxGuidancePerObjective?: number
 }
 
 const DEFAULT_COOLDOWN_MS = 60_000
-const DEFAULT_MAX_DELIVERIES_PER_OBJECTIVE = 3
+const DEFAULT_MAX_GUIDANCE_PER_OBJECTIVE = 3
 const DECISION_LIMIT = 128
 const LADDER = ['advice', 'alternative', 'consult', 'fresh-context', 'restore'] as const
-const PROMPT_STEPS: Record<string, boolean> = { advice: true, alternative: true }
+const GUIDANCE_STEPS: Record<string, boolean> = { advice: true, alternative: true }
 
 const PATTERN_TEXT: Record<ProgressFinding['pattern'], string> = {
   'identical-failure-retry': 'the same command keeps failing the same way',
@@ -63,12 +76,16 @@ const NEXT_STEP: Record<string, string> = {
     'Change one thing about the approach — the files involved, the command, or what you compare against — and see whether the failure changes.'
 }
 
-const UNAVAILABLE_TEXT: Record<string, string> = {
-  consult:
-    'Progress recovery: an independent consult is not available in this chat, so it sticks to advice. Nothing was sent anywhere else.',
-  'fresh-context':
-    'Progress recovery: a fresh context is not available here without ending this chat, so it sticks to advice. Nothing was started.'
-}
+const CONSULT_OFFER =
+  'Progress recovery: an independent consult is available in this chat if you want a second view. Ask for a consult and it starts through the consult surface; recovery sent nothing.'
+const CONSULT_UNAVAILABLE =
+  'Progress recovery: no consult surface is installed on this host, so recovery sticks to the advice shown here.'
+const FRESH_CONTEXT_OFFER =
+  'Progress recovery: a fresh context is available without ending this chat — compact this chat context from the chat menu when you are ready. Recovery will not compact it for you.'
+const NO_CHECKPOINT =
+  'Progress recovery: no candidate checkpoint is recorded for this objective yet, so there is nothing to preview or restore.'
+const CHECKPOINT_SURFACE_UNAVAILABLE =
+  'Progress recovery: checkpoint preview is not available on this host surface.'
 
 function digestHex(value: string): string {
   return Array.from(sha256(new TextEncoder().encode(value)), (byte) =>
@@ -90,24 +107,29 @@ const CONFIDENCE_RANK = { high: 3, medium: 2, low: 1 } as const
 
 /**
  * The one delivery owner for Pi progress guidance and bounded recovery (FAB-56, FAB-77). It
- * revalidates matcher evidence at each idle turn boundary, delivers at most one reversible
- * prompt per evidence revision, and falls back to display whenever a capability is missing.
- * Destructive rungs are previews for a person's decision, never executions.
+ * revalidates matcher evidence at each idle turn boundary and shows at most one note per
+ * evidence revision: the ladder only advances when the evidence itself changes, never merely
+ * because a later boundary arrives. Dedupe survives reconnects through the guidance markers
+ * already written into the session journal, and overlapping boundaries cannot double-act.
  */
 export class PiRpcProgressRecovery {
-  private readonly delivered = new Set<string>()
+  private readonly actedDigests = new Set<string>()
+  private readonly lastActedByFinding = new Map<string, string>()
   private readonly stepByFinding = new Map<string, number>()
   private readonly decisionsList: PiProgressDecision[] = []
   private trackedScope: string | null = null
-  private deliveriesThisObjective = 0
-  private lastDeliveredAt: number | null = null
+  private guidanceThisObjective = 0
+  private lastActionAt: number | null = null
+  private busy = false
+  private seeded = false
 
-  constructor(private readonly options: PiProgressRecoveryOptions) {}
+  constructor(private readonly options: PiRpcProgressRecoveryOptions) {}
 
-  /** A new user request ends the old window: its delivery allowance and ladder start over. */
+  /** A new user request ends the old window: its guidance allowance and cooldown start over. */
   newObjective(): void {
     this.trackedScope = null
-    this.deliveriesThisObjective = 0
+    this.guidanceThisObjective = 0
+    this.lastActionAt = null
   }
 
   decisions(): PiProgressDecision[] {
@@ -157,6 +179,29 @@ export class PiRpcProgressRecovery {
     )
   }
 
+  private marker(short: string): string {
+    return ` [progress-guidance:${short}]`
+  }
+
+  /** Seeds acted digests from guidance markers an earlier generation left in the journal. */
+  private seedPrior(): void {
+    if (this.seeded) {
+      return
+    }
+    this.seeded = true
+    try {
+      for (const line of this.options.priorEvidence?.() ?? []) {
+        for (const match of line.matchAll(/progress-guidance:([0-9a-f]{16})/g)) {
+          if (match[1]) {
+            this.actedDigests.add(match[1])
+          }
+        }
+      }
+    } catch {
+      // Prior evidence is a dedupe aid, never a reason to break the chat it watches.
+    }
+  }
+
   private strongest(scope: string): ProgressFinding | null {
     const candidates = this.options.observer
       .findings()
@@ -176,19 +221,26 @@ export class PiRpcProgressRecovery {
     return candidates[0] ?? null
   }
 
-  private guidanceText(step: string, finding: ProgressFinding): string {
-    return `Progress guidance: ${PATTERN_TEXT[finding.pattern]} (${finding.count} times). ${NEXT_STEP[step] ?? NEXT_STEP.advice}`
+  private guidanceText(step: string, finding: ProgressFinding, short: string): string {
+    return `Progress guidance: ${PATTERN_TEXT[finding.pattern]} (${finding.count} times). ${NEXT_STEP[step] ?? NEXT_STEP.advice}${this.marker(short)}`
   }
 
   /**
    * One actionable-boundary pass. Returns the decision taken; every suppression is recorded
-   * with its reason, and nothing here throws into the chat it watches.
+   * with its reason, overlapping calls are refused while one is in flight, and nothing here
+   * throws into the chat it watches or starts a turn of its own.
    */
   async atBoundary(context: PiProgressBoundaryContext): Promise<PiProgressDecision> {
+    if (this.busy) {
+      return this.record('suppressed', 'none', 'boundary_in_progress', null, null)
+    }
+    this.busy = true
     try {
       return await this.decide(context)
     } catch {
       return this.record('suppressed', 'none', 'internal_error', null, null)
+    } finally {
+      this.busy = false
     }
   }
 
@@ -209,8 +261,10 @@ export class PiRpcProgressRecovery {
     const scope = this.options.observer.objectiveScope()
     if (scope !== this.trackedScope) {
       this.trackedScope = scope
-      this.deliveriesThisObjective = 0
+      this.guidanceThisObjective = 0
+      this.lastActionAt = null
     }
+    this.seedPrior()
     const finding = this.strongest(scope)
     if (!finding) {
       return this.record('suppressed', 'none', 'no_verified_finding', null, null)
@@ -222,55 +276,68 @@ export class PiRpcProgressRecovery {
     const stepIndex = Math.min(this.stepByFinding.get(findingKey) ?? 0, LADDER.length - 1)
     const step = LADDER[stepIndex]
     const key = this.keyOf(finding)
-    const deliveredKey = `${key}:${step}`
-    if (this.delivered.has(deliveredKey)) {
-      return this.record('suppressed', step, 'already_delivered', finding, key)
+    const short = key.slice(0, 16)
+    // The ladder never advances on identical evidence: acting again needs new evidence first.
+    if (this.lastActedByFinding.get(findingKey) === key || this.actedDigests.has(short)) {
+      this.lastActedByFinding.set(findingKey, key)
+      return this.record('suppressed', step, 'evidence_unchanged', finding, key)
     }
     const cooldownMs = this.options.cooldownMs ?? DEFAULT_COOLDOWN_MS
-    if (
-      this.lastDeliveredAt !== null &&
-      this.now() - this.lastDeliveredAt < cooldownMs &&
-      this.deliveriesThisObjective > 0
-    ) {
+    if (this.lastActionAt !== null && this.now() - this.lastActionAt < cooldownMs) {
       return this.record('suppressed', step, 'cooldown', finding, key)
     }
     if (mode === 'advise' && step !== 'advice') {
       return this.record('suppressed', step, 'advice_already_given', finding, key)
     }
+    if (step === 'fresh-context' && context.compacting) {
+      return this.record('suppressed', step, 'already_compacting', finding, key)
+    }
     if (
-      PROMPT_STEPS[step] === true &&
-      this.deliveriesThisObjective >=
-        (this.options.maxDeliveriesPerObjective ?? DEFAULT_MAX_DELIVERIES_PER_OBJECTIVE)
+      GUIDANCE_STEPS[step] === true &&
+      this.guidanceThisObjective >=
+        (this.options.maxGuidancePerObjective ?? DEFAULT_MAX_GUIDANCE_PER_OBJECTIVE)
     ) {
-      return this.record('suppressed', step, 'delivery_limit', finding, key)
+      return this.record('suppressed', step, 'guidance_limit', finding, key)
     }
 
-    this.delivered.add(deliveredKey)
+    this.actedDigests.add(short)
+    this.lastActedByFinding.set(findingKey, key)
     this.stepByFinding.set(findingKey, Math.min(stepIndex + 1, LADDER.length - 1))
-    this.lastDeliveredAt = this.now()
+    this.lastActionAt = this.now()
 
-    if (step === 'restore') {
+    if (GUIDANCE_STEPS[step] === true) {
+      this.options.announce(this.guidanceText(step, finding, short))
+      this.guidanceThisObjective += 1
+      return this.record('displayed', step, 'shown', finding, key)
+    }
+    if (step === 'consult') {
+      const available = this.options.consultAvailable
+        ? await Promise.resolve(this.options.consultAvailable()).catch(() => false)
+        : false
+      if (available) {
+        this.options.announce(`${CONSULT_OFFER}${this.marker(short)}`)
+        return this.record('offered', step, 'consult_available', finding, key)
+      }
+      this.options.announce(`${CONSULT_UNAVAILABLE}${this.marker(short)}`)
+      return this.record('fallback', step, 'consult_unavailable', finding, key)
+    }
+    if (step === 'fresh-context') {
+      this.options.announce(`${FRESH_CONTEXT_OFFER}${this.marker(short)}`)
+      return this.record('offered', step, 'fresh_context_available', finding, key)
+    }
+    // restore: a real preview from the guarded candidate surface, never an execution.
+    if (this.options.checkpointPreview === undefined) {
+      this.options.announce(`${CHECKPOINT_SURFACE_UNAVAILABLE}${this.marker(short)}`)
+      return this.record('fallback', step, 'checkpoint_surface_unavailable', finding, key)
+    }
+    const preview = await this.options.checkpointPreview(scope).catch(() => null)
+    if (preview !== null) {
       this.options.announce(
-        'Progress recovery needs your decision here: restoring earlier work would undo files, so nothing was restored. Tell the chat what to try instead, or revert by hand.'
+        `Progress recovery: ${preview}. Restoring needs your explicit decision through the checkpoint surface; nothing was restored.${this.marker(short)}`
       )
-      return this.record('preview', step, 'approval_required', finding, key)
+      return this.record('preview', step, 'checkpoint_preview', finding, key)
     }
-    if (PROMPT_STEPS[step] !== true) {
-      this.options.announce(UNAVAILABLE_TEXT[step])
-      return this.record('fallback', step, 'capability_unavailable', finding, key)
-    }
-    const text = this.guidanceText(step, finding)
-    const deliveredPrompt = this.options.deliver
-      ? await this.options.deliver(text, key).catch(() => false)
-      : false
-    this.deliveriesThisObjective += 1
-    if (deliveredPrompt) {
-      this.options.announce(
-        `Progress guidance sent at a turn boundary: ${PATTERN_TEXT[finding.pattern]} (${finding.count} times).`
-      )
-      return this.record('guidance', step, 'delivered', finding, key)
-    }
-    this.options.announce(`${text} (shown here only; no prompt could be sent.)`)
-    return this.record('fallback', step, 'delivery_unavailable', finding, key)
+    this.options.announce(`${NO_CHECKPOINT}${this.marker(short)}`)
+    return this.record('fallback', step, 'no_checkpoint', finding, key)
   }
 }

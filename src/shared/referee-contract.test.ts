@@ -4,6 +4,7 @@ import {
   comparableFailure,
   consultReferee,
   decideReferee,
+  isProgressInput,
   refereeHandoffChoice,
   refereeSignals,
   settleRefereeOutcome,
@@ -261,5 +262,32 @@ describe('referee signals', () => {
         ['1', '2']
       )
     ).toHaveLength(1)
+  })
+})
+
+describe('old strict inputs', () => {
+  it('keeps inputs without signals valid and judged the same', () => {
+    const withSignals = {
+      ...stalled,
+      signals: [
+        {
+          version: 1 as const,
+          pattern: 'identical-failure-retry' as const,
+          scope: 'scope:1',
+          status: 'open' as const,
+          confidence: 0.9,
+          evidence: ['e1', 'e2', 'e3'],
+          attempts: ['1', '2', '3'],
+          count: 3
+        }
+      ]
+    }
+    const { signals: _signals, ...without } = withSignals
+    expect(isProgressInput(without)).toBe(true)
+    expect(isProgressInput(withSignals)).toBe(true)
+    // The stall is already proven by the attempts, so signals change nothing here;
+    // an older strict consumer reading the signal-free shape judges it identically.
+    expect(assessProgress(without)).toEqual(assessProgress(withSignals))
+    expect(assessProgress(without)).toMatchObject({ action: 'reset', confidence: 0.9 })
   })
 })

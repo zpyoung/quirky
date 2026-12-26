@@ -6,7 +6,11 @@ import {
 } from '../native-chat/agent-session-timeline/provider-timeline-assembler-test-support'
 import type { JsonlRpcRecord } from '../jsonl-rpc/peer'
 import { PiRpcProgressObserver } from './rpc-progress-observer'
-import { PiRpcProgressRecovery, type PiProgressMode } from './rpc-progress-recovery'
+import {
+  PiRpcProgressRecovery,
+  type PiProgressDecision,
+  type PiProgressMode
+} from './rpc-progress-recovery'
 import { PiRpcTurns } from './rpc-turns'
 
 function frame(partial: Record<string, unknown>): JsonlRpcRecord {
@@ -35,12 +39,15 @@ function failBash(observer: PiRpcProgressObserver, id: string, at: number): void
   )
 }
 
-const idle = { working: false, stopped: false, ended: false }
+const idle = { working: false, stopped: false, ended: false, compacting: false }
 
-function setup(
-  mode: PiProgressMode | (() => PiProgressMode),
-  deliver?: (text: string, key: string) => Promise<boolean>
-) {
+type Offers = {
+  consultAvailable?: boolean
+  checkpointPreview?: (objectiveRevision: string) => Promise<string | null>
+  priorEvidence?: string[]
+}
+
+function setup(mode: PiProgressMode | (() => PiProgressMode), offers: Offers = {}) {
   const observed: string[] = []
   const said: string[] = []
   const observer = new PiRpcProgressObserver('session-1', {
@@ -51,7 +58,15 @@ function setup(
     observer,
     mode,
     announce: (text) => said.push(text),
-    ...(deliver === undefined ? {} : { deliver }),
+    ...(offers.consultAvailable === undefined
+      ? {}
+      : { consultAvailable: () => offers.consultAvailable === true }),
+    ...(offers.checkpointPreview === undefined
+      ? {}
+      : { checkpointPreview: offers.checkpointPreview }),
+    ...(offers.priorEvidence === undefined
+      ? {}
+      : { priorEvidence: () => offers.priorEvidence ?? [] }),
     now: () => now,
     cooldownMs: 60_000
   })
@@ -66,46 +81,84 @@ function setup(
   }
 }
 
+/** Feeds one more identical failure per boundary, each past the cooldown: new evidence each time. */
+async function climb(
+  observer: PiRpcProgressObserver,
+  recovery: PiRpcProgressRecovery,
+  advance: (ms: number) => void,
+  ids: string[]
+): Promise<PiProgressDecision[]> {
+  const out: PiProgressDecision[] = []
+  let at = 10
+  for (const id of ids) {
+    failBash(observer, id, at)
+    at += 10
+    advance(61_000)
+    out.push(await recovery.atBoundary(idle))
+  }
+  return out
+}
+
 describe('PiRpcProgressRecovery modes', () => {
   it('keeps plain Observe free of guidance while still announcing the stall', async () => {
-    const { observer, recovery, observed } = setup('observe')
+    const { observer, recovery, observed, said } = setup('observe')
     failBash(observer, 'c1', 10)
     failBash(observer, 'c2', 20)
     failBash(observer, 'c3', 30)
-    const decision = await recovery.atBoundary(idle)
-    expect(decision).toMatchObject({ kind: 'suppressed', reason: 'observe_mode' })
+    expect(await recovery.atBoundary(idle)).toMatchObject({
+      kind: 'suppressed',
+      reason: 'observe_mode'
+    })
+    expect(said).toEqual([])
     expect(observed).toContain(
       'Observation: the same command keeps failing the same way. No action taken.'
     )
   })
 
-  it('sends one guidance prompt in Advise and dedupes the same evidence on replay', async () => {
-    const deliver = vi.fn(async (_text: string, _key: string) => true)
-    const { observer, recovery, advance } = setup('advise', deliver)
+  it('shows one guidance note in Advise and never advances on identical evidence', async () => {
+    const { observer, recovery, said, advance } = setup('advise')
     failBash(observer, 'c1', 10)
     failBash(observer, 'c2', 20)
     failBash(observer, 'c3', 30)
     const first = await recovery.atBoundary(idle)
-    expect(first).toMatchObject({ kind: 'guidance', step: 'advice', reason: 'delivered' })
-    expect(deliver).toHaveBeenCalledTimes(1)
-    expect(deliver.mock.calls[0]?.[0]).toContain('Progress guidance:')
-    expect(deliver.mock.calls[0]?.[0]).toContain('(3 times)')
+    expect(first).toMatchObject({ kind: 'displayed', step: 'advice', reason: 'shown' })
+    expect(said).toHaveLength(1)
+    expect(said[0]).toContain('Progress guidance:')
+    expect(said[0]).toContain('(3 times)')
+    expect(said[0]).toMatch(/\[progress-guidance:[0-9a-f]{16}\]/)
     expect(await recovery.atBoundary(idle)).toMatchObject({
       kind: 'suppressed',
-      reason: 'already_delivered'
+      reason: 'evidence_unchanged'
     })
     advance(61_000)
     expect(await recovery.atBoundary(idle)).toMatchObject({
       kind: 'suppressed',
-      reason: 'already_delivered'
+      reason: 'evidence_unchanged'
     })
-    expect(deliver).toHaveBeenCalledTimes(1)
+    expect(said).toHaveLength(1)
+  })
+
+  it('does not let its own guidance reset the objective window or the ladder', async () => {
+    const { observer, recovery, advance } = setup('advise')
+    failBash(observer, 'c1', 10)
+    failBash(observer, 'c2', 20)
+    failBash(observer, 'c3', 30)
+    const scope = observer.objectiveScope()
+    await recovery.atBoundary(idle)
+    expect(observer.objectiveScope()).toBe(scope)
+    advance(61_000)
+    failBash(observer, 'c4', 40)
+    // New evidence in Advise still stops at the one advice rung: the ladder was not reset.
+    expect(await recovery.atBoundary(idle)).toMatchObject({
+      kind: 'suppressed',
+      reason: 'advice_already_given'
+    })
+    expect(observer.objectiveScope()).toBe(scope)
   })
 
   it('stops advising the moment the mode goes off', async () => {
     let current: PiProgressMode = 'off'
-    const deliver = vi.fn(async (_text: string, _key: string) => true)
-    const { observer, recovery } = setup(() => current, deliver)
+    const { observer, recovery, said } = setup(() => current)
     failBash(observer, 'c1', 10)
     failBash(observer, 'c2', 20)
     failBash(observer, 'c3', 30)
@@ -113,17 +166,14 @@ describe('PiRpcProgressRecovery modes', () => {
       kind: 'suppressed',
       reason: 'mode_off'
     })
-    expect(deliver).not.toHaveBeenCalled()
+    expect(said).toEqual([])
     current = 'advise'
-    expect(await recovery.atBoundary(idle)).toMatchObject({ kind: 'guidance' })
-    expect(deliver).toHaveBeenCalledTimes(1)
+    expect(await recovery.atBoundary(idle)).toMatchObject({ kind: 'displayed' })
+    expect(said).toHaveLength(1)
   })
 
   it('suppresses when there is no verified finding yet', async () => {
-    const { observer, recovery } = setup(
-      'advise',
-      vi.fn(async () => true)
-    )
+    const { observer, recovery } = setup('advise')
     failBash(observer, 'c1', 10)
     failBash(observer, 'c2', 20)
     expect(await recovery.atBoundary(idle)).toMatchObject({
@@ -133,10 +183,9 @@ describe('PiRpcProgressRecovery modes', () => {
   })
 })
 
-describe('PiRpcProgressRecovery suppression and fallback', () => {
+describe('PiRpcProgressRecovery suppression', () => {
   it('honors a stop and pending work at the boundary', async () => {
-    const deliver = vi.fn(async (_text: string, _key: string) => true)
-    const { observer, recovery } = setup('advise', deliver)
+    const { observer, recovery, said } = setup('advise')
     failBash(observer, 'c1', 10)
     failBash(observer, 'c2', 20)
     failBash(observer, 'c3', 30)
@@ -161,76 +210,128 @@ describe('PiRpcProgressRecovery suppression and fallback', () => {
       kind: 'suppressed',
       reason: 'pending_work'
     })
-    expect(deliver).not.toHaveBeenCalled()
+    expect(said).toEqual([])
   })
 
-  it('falls back to display when no prompt path exists or it refuses', async () => {
-    const missing = setup('advise')
-    failBash(missing.observer, 'c1', 10)
-    failBash(missing.observer, 'c2', 20)
-    failBash(missing.observer, 'c3', 30)
-    expect(await missing.recovery.atBoundary(idle)).toMatchObject({
-      kind: 'fallback',
-      reason: 'delivery_unavailable'
+  it('waits out the cooldown when evidence changed too soon', async () => {
+    const { observer, recovery, said } = setup('recover')
+    failBash(observer, 'c1', 10)
+    failBash(observer, 'c2', 20)
+    failBash(observer, 'c3', 30)
+    await recovery.atBoundary(idle)
+    failBash(observer, 'c4', 40)
+    expect(await recovery.atBoundary(idle)).toMatchObject({
+      kind: 'suppressed',
+      reason: 'cooldown'
     })
-    expect(missing.said.join('\n')).toContain('(shown here only; no prompt could be sent.)')
-
-    const refused = setup(
-      'advise',
-      vi.fn(async (_text: string, _key: string) => false)
-    )
-    failBash(refused.observer, 'c1', 10)
-    failBash(refused.observer, 'c2', 20)
-    failBash(refused.observer, 'c3', 30)
-    expect(await refused.recovery.atBoundary(idle)).toMatchObject({
-      kind: 'fallback',
-      reason: 'delivery_unavailable'
-    })
+    expect(said).toHaveLength(1)
   })
 })
 
-describe('PiRpcProgressRecovery bounded escalation', () => {
-  it('climbs advice to alternative, then unavailable rungs, then an approval preview', async () => {
-    const deliver = vi.fn(async (_text: string, _key: string) => true)
-    const { observer, recovery, said, advance } = setup('recover', deliver)
-    const fail = (id: string, at: number) => failBash(observer, id, at)
-    fail('c1', 10)
-    fail('c2', 20)
-    fail('c3', 30)
+describe('PiRpcProgressRecovery bounded offers', () => {
+  it('climbs only on new evidence: advice, alternative, consult, fresh context, checkpoint preview', async () => {
+    const { observer, recovery, said, advance } = setup('recover', {
+      consultAvailable: true,
+      checkpointPreview: async () =>
+        'candidate 2 would change 3 file(s) and lose the current content of 1 file(s)'
+    })
+    failBash(observer, 'c1', 10)
+    failBash(observer, 'c2', 20)
+    failBash(observer, 'c3', 30)
     expect(await recovery.atBoundary(idle)).toMatchObject({
-      kind: 'guidance',
+      kind: 'displayed',
       step: 'advice'
     })
     advance(61_000)
-    fail('c4', 40)
+    // Identical evidence: the ladder must not advance merely because the step changed.
     expect(await recovery.atBoundary(idle)).toMatchObject({
-      kind: 'guidance',
-      step: 'alternative'
+      kind: 'suppressed',
+      step: 'alternative',
+      reason: 'evidence_unchanged'
     })
-    expect(deliver.mock.calls[1]?.[0]).toContain('Change one thing')
-    advance(61_000)
-    fail('c5', 50)
-    expect(await recovery.atBoundary(idle)).toMatchObject({
+    const rest = await climb(observer, recovery, advance, ['c4', 'c5', 'c6', 'c7'])
+    expect(rest.map(({ kind, step }) => [kind, step])).toEqual([
+      ['displayed', 'alternative'],
+      ['offered', 'consult'],
+      ['offered', 'fresh-context'],
+      ['preview', 'restore']
+    ])
+    expect(said.join('\n')).toContain('Change one thing')
+    expect(said.join('\n')).toContain('independent consult is available')
+    expect(said.join('\n')).toContain('compact this chat context')
+    expect(said.join('\n')).toContain('candidate 2 would change 3 file(s)')
+    expect(said.join('\n')).toContain('explicit decision')
+    expect(said.join('\n')).toContain('nothing was restored')
+  })
+
+  it('falls back honestly when the consult surface is not installed', async () => {
+    const { observer, recovery, said, advance } = setup('recover', { consultAvailable: false })
+    failBash(observer, 'c1', 10)
+    failBash(observer, 'c2', 20)
+    const decisions = await climb(observer, recovery, advance, ['c3', 'c4', 'c5'])
+    expect(decisions.at(-1)).toMatchObject({
       kind: 'fallback',
       step: 'consult',
-      reason: 'capability_unavailable'
+      reason: 'consult_unavailable'
     })
-    expect(said.join('\n')).toContain('independent consult is not available')
-    advance(61_000)
-    fail('c6', 60)
-    expect(await recovery.atBoundary(idle)).toMatchObject({
+    expect(said.join('\n')).toContain('no consult surface is installed')
+  })
+
+  it('falls back honestly when no candidate checkpoint is recorded', async () => {
+    const { observer, recovery, said, advance } = setup('recover', {
+      consultAvailable: true,
+      checkpointPreview: async () => null
+    })
+    failBash(observer, 'c1', 10)
+    failBash(observer, 'c2', 20)
+    const decisions = await climb(observer, recovery, advance, ['c3', 'c4', 'c5', 'c6', 'c7'])
+    expect(decisions.at(-1)).toMatchObject({
       kind: 'fallback',
-      step: 'fresh-context'
-    })
-    advance(61_000)
-    fail('c7', 70)
-    expect(await recovery.atBoundary(idle)).toMatchObject({
-      kind: 'preview',
       step: 'restore',
-      reason: 'approval_required'
+      reason: 'no_checkpoint'
     })
-    expect(said.join('\n')).toContain('needs your decision')
-    expect(deliver).toHaveBeenCalledTimes(2)
+    expect(said.join('\n')).toContain('no candidate checkpoint is recorded')
+  })
+
+  it('refuses overlapping boundaries while one is in flight', async () => {
+    let release!: (value: string | null) => void
+    const { observer, recovery, advance } = setup('recover', {
+      consultAvailable: true,
+      checkpointPreview: () =>
+        new Promise<string | null>((resolve) => {
+          release = resolve
+        })
+    })
+    failBash(observer, 'c1', 10)
+    failBash(observer, 'c2', 20)
+    await climb(observer, recovery, advance, ['c3', 'c4', 'c5', 'c6'])
+    failBash(observer, 'c7', 70)
+    advance(61_000)
+    const first = recovery.atBoundary(idle)
+    expect(await recovery.atBoundary(idle)).toMatchObject({
+      kind: 'suppressed',
+      reason: 'boundary_in_progress'
+    })
+    release('candidate 2 would change 1 file(s)')
+    expect(await first).toMatchObject({ kind: 'preview', step: 'restore' })
+  })
+
+  it('does not re-act on identical evidence after a reconnect seeded from session evidence', async () => {
+    const first = setup('advise')
+    failBash(first.observer, 'c1', 10)
+    failBash(first.observer, 'c2', 20)
+    failBash(first.observer, 'c3', 30)
+    await first.recovery.atBoundary(idle)
+    expect(first.said).toHaveLength(1)
+    const second = setup('advise', { priorEvidence: first.said })
+    failBash(second.observer, 'c1', 10)
+    failBash(second.observer, 'c2', 20)
+    failBash(second.observer, 'c3', 30)
+    expect(await second.recovery.atBoundary(idle)).toMatchObject({
+      kind: 'suppressed',
+      reason: 'evidence_unchanged'
+    })
+    expect(second.said).toEqual([])
   })
 
   it('replays the same sanitized sequence to the same findings', () => {
@@ -256,9 +357,10 @@ describe('PiRpcProgressRecovery through PiRpcTurns', () => {
   })
 
   it.each(['observe', 'advise'] as const)(
-    'acts only at the idle boundary in %s mode',
+    'shows guidance at the idle boundary in %s mode without starting a turn',
     async (mode) => {
       const rig = await openProviderTimelineRig({ agent: 'pi', sessionId: 'session-timeline' })
+      const said: string[] = []
       const observer = new PiRpcProgressObserver('session-1', {
         workspacePath: '/host/folder',
         announce: () => {}
@@ -297,7 +399,8 @@ describe('PiRpcProgressRecovery through PiRpcTurns', () => {
           void recovery?.atBoundary({
             working: turns.working,
             stopped: turns.stopSignal.aborted,
-            ended: turns.hasEnded()
+            ended: turns.hasEnded(),
+            compacting: turns.isCompacting()
           })
         },
         objectiveChanged: () => recovery?.newObjective()
@@ -305,25 +408,13 @@ describe('PiRpcProgressRecovery through PiRpcTurns', () => {
       recovery = new PiRpcProgressRecovery({
         observer,
         mode,
-        announce: () => {},
-        deliver: async (text, key) => {
-          const outcome = await turns.submit(`progress-guidance:${key.slice(0, 8)}`, 900, {
-            type: 'prompt',
-            message: text
-          })
-          return outcome.state === 'admitted' || outcome.state === 'accepted'
-        }
+        announce: (text) => said.push(text)
       })
       try {
         await turns.submit('send-1', 100, { type: 'prompt', message: 'hello' })
         turns.receive({ type: 'response', command: 'prompt', success: true })
         turns.receive({ type: 'agent_start' })
-        for (const [id, at] of [
-          ['c1', 10],
-          ['c2', 20],
-          ['c3', 30]
-        ] as const) {
-          void at
+        for (const id of ['c1', 'c2', 'c3']) {
           turns.receive(
             frame({
               type: 'tool_execution_start',
@@ -346,16 +437,16 @@ describe('PiRpcProgressRecovery through PiRpcTurns', () => {
         await vi.waitFor(() => expect(idleSeen).toHaveBeenCalled())
         await vi.waitFor(() =>
           expect(recovery.decisions().at(-1)).toMatchObject({
-            kind: mode === 'observe' ? 'suppressed' : 'guidance'
+            kind: mode === 'observe' ? 'suppressed' : 'displayed'
           })
         )
         lane.flush()
-        if (mode === 'observe') {
-          expect(send.mock.calls).toHaveLength(1)
+        // Guidance is shown, never sent: the only prompt frame is the person's own.
+        expect(send.mock.calls).toHaveLength(1)
+        if (mode === 'advise') {
+          expect(said.join('\n')).toContain('Progress guidance:')
         } else {
-          expect(send.mock.calls).toHaveLength(2)
-          expect(send.mock.calls[1]?.[0]).toMatchObject({ type: 'prompt' })
-          expect(send.mock.calls[1]?.[0].message).toContain('Progress guidance:')
+          expect(said).toEqual([])
         }
       } finally {
         turns.end()

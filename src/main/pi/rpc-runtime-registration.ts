@@ -14,6 +14,7 @@ import type { HarnessCapabilitySources } from './harness-bridge/chat-capabilitie
 import { HarnessBridgeRecords } from './harness-bridge/harness-bridge-records'
 import { piRpcLaunchPart } from './rpc-launch-resolution'
 import { PiRpcSessionAdapter } from './rpc-session-adapter'
+import { UNAVAILABLE_CONSULT_SERVICE } from '../native-chat/consult/consult-service-contract'
 import { PI_RPC_RUNTIME_METADATA, piRpcRuntimeMetadata } from './rpc-runtime-metadata'
 import { sharedPiSessionHistory } from './pi-session-history'
 
@@ -48,6 +49,35 @@ function createPiRpcAdapter(
     },
     ...(profile ? { profile } : {}),
     progressMode: () => deps.piProgressMode?.() ?? 'off',
+    consultAvailable: () => {
+      const host = context.host()
+      return host !== null && host.consults !== UNAVAILABLE_CONSULT_SERVICE
+    },
+    checkpointPreview: async (sessionId, objectiveRevision) => {
+      const host = context.host()
+      if (!host) {
+        return null
+      }
+      const listed = await host.candidateCheckpoints
+        .list({ sessionId, objectiveRevision })
+        .catch(() => null)
+      if (!listed || listed.candidates.length === 0) {
+        return null
+      }
+      const current =
+        listed.candidates.find((candidate) => candidate.roles.includes('current')) ??
+        listed.candidates.at(-1)
+      if (!current) {
+        return null
+      }
+      const preview = await host.candidateCheckpoints
+        .preview({ sessionId, objectiveRevision, candidate: current.reference.candidate })
+        .catch(() => null)
+      if (!preview?.ok) {
+        return `candidate ${current.reference.candidate} exists; its preview was refused (${preview?.reason ?? 'unavailable'})`
+      }
+      return `candidate ${preview.reference.candidate} would change ${preview.files.length} file(s)${preview.losses.length > 0 ? ` and lose the current content of ${preview.losses.length} file(s)` : ''}${preview.outstanding.length > 0 ? `; ${preview.outstanding.length} file(s) were changed by an unknown owner` : ''}`
+    },
     ...(deps.openPiConnection ? { openConnection: deps.openPiConnection } : {}),
     ...(deps.readProcessStartTime ? { readProcessStartTime: deps.readProcessStartTime } : {}),
     onLifecycle: context.deliverLifecycle,

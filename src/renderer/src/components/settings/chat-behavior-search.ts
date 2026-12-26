@@ -57,7 +57,7 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
     ),
     description: translate(
       'components.settings.nativeChat.progressAdviceCopy',
-      'After repeated nonproductive attempts, send one reversible guidance prompt when the turn ends. Off by default; needs observation above.'
+      'After repeated nonproductive attempts, show one reversible guidance note when the turn ends. It never starts a turn or spends on a model call, and you can switch it straight back off. Off by default; needs observation above.'
     ),
     keywords: [
       translate('components.settings.nativeChat.progressSearchAdvice', 'advice'),
@@ -72,7 +72,7 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
     ),
     description: translate(
       'components.settings.nativeChat.progressRecoveryCopy',
-      'When progress stops, climb from advice to an alternative approach, then hand back to you. Destructive steps always need your decision and never run automatically. Off by default; needs advice above.'
+      'When progress stops, climb from advice to an alternative approach, then offer a consult, a fresh context, and a real checkpoint preview. Recovery never runs those for you: destructive steps always need your decision. Off by default; needs advice above.'
     ),
     keywords: [
       translate('components.settings.nativeChat.progressSearchRecovery', 'recovery'),

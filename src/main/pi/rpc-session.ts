@@ -32,7 +32,6 @@ import { builtInPiRpcProfile, type PiRpcAgentProfile } from './rpc-agent-profile
 import { PiRpcAgentData } from './rpc-agent-data'
 import { PiRpcProgressObserver } from './rpc-progress-observer'
 import { PiRpcProgressRecovery, type PiProgressMode } from './rpc-progress-recovery'
-import { sha256 } from '../../shared/sha256'
 import { PiRpcSubagents } from './rpc-subagents'
 import { PiRpcSubagentTranscripts } from './rpc-subagent-transcripts'
 import type { AgentChildWorkEvidence } from '../../shared/agent-status-child-work-evidence'
@@ -72,12 +71,10 @@ export type PiRpcSessionDeps = {
   progressObservation?: boolean | (() => boolean)
   /** Opt-in progress mode (FAB-53, FAB-56, FAB-77); wins over progressObservation and is read again at each turn boundary. */
   progressMode?: PiProgressMode | (() => PiProgressMode)
-}
-
-function digestHex(value: string): string {
-  return Array.from(sha256(new TextEncoder().encode(value)), (byte) =>
-    byte.toString(16).padStart(2, '0')
-  ).join('')
+  /** Whether an independent consult surface is installed on this host (FAB-56 offers). */
+  consultAvailable?: () => boolean
+  /** Real candidate-checkpoint preview text for one objective revision (#1713); null when none. */
+  checkpointPreview?: (sessionId: string, objectiveRevision: string) => Promise<string | null>
 }
 
 /** Both repeat messages Pi already streamed, so a long run can push them past the line limit. */
@@ -166,10 +163,24 @@ export class PiRpcSession {
       }
       return deps.progressObservation === true ? 'observe' : 'off'
     }
+    const priorGuidanceTexts = (): string[] => {
+      const texts: string[] = []
+      try {
+        sink.journalItems()?.visitItems((_itemId, _sequence, body) => {
+          if (body.kind === 'status') {
+            texts.push(JSON.stringify(body))
+          }
+        })
+      } catch {
+        return []
+      }
+      return texts
+    }
     const progressOn = typeof deps.progressMode === 'function' || resolveProgressMode() !== 'off'
     this.progress = progressOn
       ? new PiRpcProgressObserver(input.identity.sessionId, {
           workspacePath: launch.cwd ?? null,
+          enabled: () => resolveProgressMode() !== 'off',
           announce: (text) => {
             if (resolveProgressMode() !== 'off') {
               this.lane.apply([{ type: 'activity', text }])
@@ -198,7 +209,8 @@ export class PiRpcSession {
         void this.recovery?.atBoundary({
           working: this.turns.working,
           stopped: this.turns.stopSignal.aborted,
-          ended: this.turns.hasEnded()
+          ended: this.turns.hasEnded(),
+          compacting: this.turns.isCompacting()
         })
       },
       objectiveChanged: () => this.recovery?.newObjective(),
@@ -224,7 +236,15 @@ export class PiRpcSession {
               this.lane.apply([{ type: 'activity', text }])
             }
           },
-          deliver: (text, key) => this.submitGuidance(text, key)
+          ...(deps.consultAvailable ? { consultAvailable: deps.consultAvailable } : {}),
+          ...(deps.checkpointPreview
+            ? {
+                checkpointPreview: (objectiveRevision: string) =>
+                  deps.checkpointPreview?.(input.identity.sessionId, objectiveRevision) ??
+                  Promise.resolve(null)
+              }
+            : {}),
+          priorEvidence: priorGuidanceTexts
         })
       : null
     this.dialogs = new PiRpcDialogCallbacks(
@@ -285,16 +305,6 @@ export class PiRpcSession {
       },
       () => this.failedCause
     )
-  }
-
-  /** Sends one reversible progress-guidance prompt through the chat's own dispatch path. */
-  private async submitGuidance(text: string, key: string): Promise<boolean> {
-    const outcome = await this.turns.submit(
-      `progress-guidance:${digestHex(key).slice(0, 16)}`,
-      Date.now(),
-      { type: 'prompt', message: text }
-    )
-    return outcome.state === 'admitted' || outcome.state === 'accepted'
   }
 
   async submit(...args: Parameters<PiRpcTurns['submit']>): ReturnType<PiRpcTurns['submit']> {
