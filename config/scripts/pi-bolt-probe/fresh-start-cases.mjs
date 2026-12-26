@@ -253,8 +253,11 @@ const killedAt = (killAt) => ({
     await chat.start({ killAt })
     const id = chat.newOperationId()
     const before = chat.requests.length
+    // The successor's journal opener is this note (never the handoff text, which
+    // attach() adds only on the wire), so it can be recognized exactly.
+    const NOTE = 'Carry on with the retries.'
     await assert.rejects(async () => {
-      const started = await start(chat, previewId, { id })
+      const started = await start(chat, previewId, { id, note: NOTE })
       // The handoff is sent, and noted as sent, after the answer.
       assert.equal(started.ok, true, JSON.stringify(started))
       await chat.settled(started.sessionId, 1)
@@ -262,39 +265,42 @@ const killedAt = (killAt) => ({
     await chat.start()
 
     const shown = await preview(chat)
-    const retried = await start(chat, shown.previewId, { id })
+    const retried = await start(chat, shown.previewId, { id, note: NOTE })
     assert.equal(retried.ok, true, JSON.stringify(retried))
     const again = await start(chat, shown.previewId)
     assert.deepEqual([again.sessionId, again.existing], [retried.sessionId, true])
     assert.deepEqual((await chat.chats()).toSorted(), [OLD, retried.sessionId].toSorted())
     assert.deepEqual(await linksOf(chat), [retried.sessionId])
-    // What a stopped server hadn't sent waits for the person, as any message does.
-    // A handoff the restarted server already sent is in its persisted requests instead:
-    // reconcile from there and never wait for a queue entry that will not come.
     const { sessionId } = retried
     const inRequests = (text) =>
       chat.requests.slice(before).some(({ body }) => askedText(body).includes(text))
-    // Third durable state: killed after the turn was admitted to the journal but
-    // before wire submission, so neither requests nor queue carry the handoff.
-    // The handoff text in this chat's own user rows is the evidence it is recorded.
-    const inDurableTurns = async (text) =>
+    const openerRow = async () =>
       (await chat.rows(sessionId)).some(
         ({ body }) =>
           body.kind === 'message' &&
           body.role === 'user' &&
-          body.blocks
-            .flatMap((block) => (block.type === 'text' ? [block.text] : []))
-            .join('\n')
-            .includes(text)
+          body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n') ===
+            NOTE
       )
-    // Every outcome stays reachable for the whole window: delivered on the wire,
-    // admitted durably, or still queued; none is posted past unconfirmed.
-    const waiting = await eventually('the queued or delivered handoff', async () => {
-      if (inRequests('Fix the retries in') || (await inDurableTurns('Fix the retries in'))) {
+    // Queue first: a journal opener still queued is sent, not skipped. Then wire
+    // delivery, then admission (exact opener row plus a real turn lifecycle).
+    const waiting = await eventually('the queued, delivered or admitted handoff', async () => {
+      const queued = await chat.queue(sessionId)
+      if (queued.length > 0) {
+        return queued
+      }
+      if (inRequests('Fix the retries in')) {
         return []
       }
-      const queued = await chat.queue(sessionId)
-      return queued.length > 0 ? queued : false
+      return (await openerRow()) && (await chat.turns(sessionId)).length > 0 ? [] : false
+    }).catch(async (error) => {
+      const queued = await chat.queue(sessionId).catch(() => [])
+      const turns = await chat.turns(sessionId).catch(() => [])
+      throw new Error(
+        `${error.message}; sources at timeout: queue=${queued.length} ` +
+          `wireHandoff=${inRequests('Fix the retries in')} ` +
+          `openerRow=${await openerRow().catch(() => false)} turns=${turns.length}`
+      )
     })
     const turns = (await chat.turns(sessionId)).length
     await (waiting.length > 0
