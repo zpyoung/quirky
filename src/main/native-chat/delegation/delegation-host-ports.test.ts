@@ -43,7 +43,7 @@ function rig(patch: {
   const host = {
     readOptions,
     conversationJournal,
-    deps: { journalDatabase: () => database, modelCatalog: { read } }
+    deps: { journalDatabase: database, modelCatalog: { read } }
   } as unknown as StructuredAgentSessionHost
   // SAFETY: only availability is read by the routing port.
   const engine = { ports: { availability } } as unknown as ConsultEngine

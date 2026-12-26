@@ -385,6 +385,8 @@ describe('profile domain transfers', () => {
     const first = JSON.stringify(preparedMove().intent).length
     seed('source', [repo], 200_000)
     seed('target', [], 200_000)
+    // The reseed really replaced the stored domain (import deletes and reinserts documents).
+    expect(JSON.stringify(raw('source').json)).toContain('x'.repeat(200_000))
     const second = preparedMove().intent
     expect(JSON.stringify(second)).not.toContain('x'.repeat(10_000))
     expect(JSON.stringify(second).length).toBe(first)

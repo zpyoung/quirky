@@ -185,5 +185,17 @@ describe('updateSettings consult settings', () => {
       fallback: [],
       budgetMicros: null
     })
+
+    // Resetting to the untouched default stores nothing: the opt-in stays sparse on disk.
+    const reset = updateSettings(operations, {
+      delegationRouting: {
+        enabled: false,
+        shadowRetention: false,
+        roles: {},
+        fallback: [],
+        budgetMicros: null
+      }
+    })
+    expect(reset.delegationRouting).toBeUndefined()
   })
 })

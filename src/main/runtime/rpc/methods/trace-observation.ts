@@ -109,9 +109,16 @@ function costAnswer(
 ): TraceCostAnswer {
   // Shadow retention advice is opt-in and read-only: computed for the report, never applied.
   // The grant checks that admitted this read already refused a revoked or closed collection.
-  const shadow = normalizeDelegationRoutingPreferences(
-    context.runtime.requireStore().getSettings().delegationRouting
-  ).shadowRetention
+  // The settings store is optional on this host: without it the core report still returns
+  // and shadow simply stays off, never failing the read.
+  let shadow = false
+  try {
+    shadow = normalizeDelegationRoutingPreferences(
+      context.runtime.requireStore().getSettings().delegationRouting
+    ).shadowRetention
+  } catch {
+    shadow = false
+  }
   return {
     status: 'report',
     report: {
