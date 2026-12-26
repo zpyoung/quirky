@@ -30,9 +30,10 @@ import { searchKeyOf } from './search-run'
 import { advanceManualSearch, endSearch } from './search-steps'
 import type { SearchFile } from './search-file'
 
-// Three independent families exercise the same baseline/drafted check paths with a third of
-// the folder IO of the full recorded corpus.
-const FAMILIES = ['alpha', 'beta', 'gamma']
+// Four independent families (8 attempts per check, half the full corpus): familyUnits groups
+// by family, so at confidence 0.8 (tail 0.1) three families bound a perfect score at
+// 0.1^(1/3) = 0.464, below the 0.5 pass-rate limit; four bound it at 0.1^(1/4) = 0.562.
+const FAMILIES = ['alpha', 'beta', 'gamma', 'delta']
 const personActor = person
 
 type FakeChat = {
@@ -274,9 +275,9 @@ let file: SearchFile
 
 beforeEach(async () => {
   fixture = await openRecordedFixture(FAMILIES)
-  // Test-only admission for the trimmed cohort: three families (six cases) cannot meet the
-  // shared fixture's minimumUnits of 8, and at confidence 0.8 a perfect score over six units
-  // cannot be judged above a 0.7 pass-rate limit. Production and shared fixtures stay as-is.
+  // Test-only admission for the trimmed cohort: four families cannot meet the shared fixture's
+  // minimumUnits of 8, and at confidence 0.8 a perfect score over four family units bounds at
+  // 0.562, below the shared 0.7 pass-rate limit. Production and shared fixtures stay as-is.
   file = searchFile({
     minimumUnits: FAMILIES.length,
     metrics: [
