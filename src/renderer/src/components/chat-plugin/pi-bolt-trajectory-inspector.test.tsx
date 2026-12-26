@@ -200,6 +200,7 @@ describe('TrajectoryInspector', () => {
     publish(
       summaryWith([
         finding({
+          evidence: ['e1'],
           rawOutput: 'RAWSECRET',
           evidenceEvents: [
             {
