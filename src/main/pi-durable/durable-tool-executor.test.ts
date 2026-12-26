@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -51,6 +52,7 @@ beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'pi-durable-tools-root-'))
   state = mkdtempSync(join(tmpdir(), 'pi-durable-tools-state-'))
   receiptsDir = join(state, 'session')
+  mkdirSync(receiptsDir, { recursive: true })
 })
 afterEach(() => {
   rmSync(root, { recursive: true, force: true })
