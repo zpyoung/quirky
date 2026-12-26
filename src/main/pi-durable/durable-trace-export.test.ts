@@ -13,6 +13,8 @@ import { TraceObservationService } from '../trace-observation/trace-observation-
 import {
   ALPHA,
   ALPHA_WORKSPACE,
+  BETA,
+  BETA_WORKSPACE,
   FakeExporter,
   TRACE_CATALOG
 } from '../trace-observation/trace-observation-test-fixture'
@@ -497,4 +499,93 @@ it('does not restore erased history from a delivery that was in flight', async (
   expect(events.map((event) => event.type)).toEqual(['launch', 'tool'])
   expect(JSON.stringify(events)).not.toContain(SECRET)
   again.close()
+})
+
+it('replays out-of-order children, repeated delivery and a restart mid-export with one outcome each', async () => {
+  await enable()
+  const first = exporter(gate())
+  const opening = frame(1, [
+    ...runEvents(5, 'req-1'),
+    ...runEvents(6, 'req-2'),
+    toolDone(12, 'read')
+  ])
+  first.observe(opening)
+  first.observe(opening)
+  first.modelCall({
+    ...turnCall('child-1', 700, false),
+    kind: 'delegate',
+    requests: ['req-2']
+  })
+  const closing = frame(2, [{ kind: 'run-ended', run: 6, reason: null }])
+  first.observe(closing)
+  await first.settledThrough(2)
+  first.close()
+  const second = exporter(gate())
+  second.observe(opening)
+  second.observe(closing)
+  await second.settledThrough(2)
+  const events = await stored()
+  expect(events.filter((event) => event.type === 'tool')).toHaveLength(1)
+  expect(events.filter((event) => event.type === 'usage')).toHaveLength(1)
+  expect(events.filter((event) => event.type === 'settlement')).toHaveLength(1)
+  expect(events.filter((event) => event.type === 'child')).toHaveLength(2)
+  expect(JSON.stringify(events)).not.toContain(SECRET)
+  const graph = projectTrajectory(events)
+  expect(graph.attempts.map((attempt) => attempt.outcome)).toContainEqual({
+    unknown: 'missing_settlement'
+  })
+  second.close()
+})
+
+it('erasing one project clears only its exported local records', async () => {
+  await enable()
+  await service.enable({
+    project: BETA,
+    agent: AGENT,
+    workspaces: null,
+    branches: null,
+    holdouts: [],
+    exportTo: [],
+    limits: { maxAgeDays: 14, maxBytes: 1024 * 1024 }
+  })
+  const alpha = exporter(gate())
+  alpha.observe(frame(1, [...runEvents(5, 'req-1'), toolDone(12, 'read')]))
+  await alpha.settledThrough(1)
+  alpha.close()
+  const betaDir = join(root, 'beta-session')
+  mkdirSync(betaDir, { recursive: true })
+  generation += 1
+  const beta = new DurableTraceExport({
+    gate: observedChatCollection({
+      service: () => service,
+      record: () => ({
+        ...record,
+        location: { ...record.location, workspaceId: BETA_WORKSPACE }
+      })
+    }),
+    scope: { host: 'local', workspace: BETA_WORKSPACE, session: 'session-raw-id', agent: AGENT },
+    directory: betaDir,
+    generation: `generation-${generation}`,
+    producer: 'pi-durable',
+    producerVersion: '0.1.2',
+    origin: 'new',
+    attempt: 'conversation-1',
+    log: () => {},
+    retryDelayMs: 250,
+    maxAttempts: 6,
+    callTimeoutMs: 5000
+  })
+  beta.observe(frame(1, [...runEvents(7, 'req-7'), toolDone(21, 'read')]))
+  await beta.settledThrough(1)
+  beta.close()
+  const betaStored = async () => {
+    const page = await service.readAsPerson(BETA, AGENT, { limit: 256 })
+    return page.status === 'page' ? page.events : []
+  }
+  expect(await stored()).not.toHaveLength(0)
+  expect(await betaStored()).not.toHaveLength(0)
+  await service.erase(ALPHA, AGENT)
+  expect(await stored()).toEqual([])
+  expect(await betaStored()).not.toHaveLength(0)
+  expect(existsSync(join(sessionDir, 'trace-export-cursor.json'))).toBe(true)
 })

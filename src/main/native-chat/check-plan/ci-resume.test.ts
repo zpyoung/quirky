@@ -16,7 +16,7 @@ afterEach(async () => {
 
 type Jobs = Parameters<typeof ciCheck>[1][]
 
-type ResumeWith = { turnedOn?: boolean; crashUntilRestart?: boolean; held?: boolean }
+type ResumeWith = { turnedOn?: boolean; crashUntilRestart?: boolean; held?: boolean; host?: string }
 
 async function pushed(resumeWith?: ResumeWith) {
   const observed = await openObservedChat('git', undefined, resumeWith ?? {})
@@ -320,5 +320,66 @@ describe('a cached failure is not fresh evidence', () => {
     recheck()
     await vi.waitFor(() => expect(sent).toHaveLength(1), 10_000)
     expect(chat.records.ciWatch(CHAT)).toMatchObject({ state: 'delivered' })
+  })
+})
+
+describe('a remote host chat resumed after the desktop was closed', () => {
+  it('replays the late failure after a restart and sends exactly once', async () => {
+    const { chat, ran, notice, turn, sent, hostGone, restart, idle } = await pushed({
+      host: 'remote-owner-1'
+    })
+    ran(pending)
+    await notice('failed')
+    await turn('turn-1', 'completed')
+    await idle()
+    expect(sent).toEqual([])
+    expect(chat.records.ciWatch(CHAT)).toMatchObject({
+      host: 'remote-owner-1',
+      state: 'following'
+    })
+
+    hostGone()
+    ran(failed)
+    await restart()
+    await notice('failed')
+    await vi.waitFor(() => expect(sent).toHaveLength(1), 10_000)
+    expect(sent).toHaveLength(1)
+    expect(chat.records.corrections(CHAT)).toMatchObject([{ state: 'started' }])
+    expect(chat.records.ciWatch(CHAT)).toMatchObject({
+      host: 'remote-owner-1',
+      state: 'delivered'
+    })
+
+    await notice('failed')
+    await idle()
+    expect(sent).toHaveLength(1)
+    expect(chat.records.corrections(CHAT)).toHaveLength(1)
+  })
+
+  it('a local pass and duplicate stale wakes after a force push spend only on the current attempt', async () => {
+    const { chat, ran, notice, turn, sent, recheck, idle, ui, head: firstHead } = await pushed()
+    ran(passed)
+    await notice('passed')
+    await turn('turn-1', 'completed')
+    await vi.waitFor(() => expect(ui()).toMatchObject({ status: 'passed' }), 10_000)
+    expect(chat.records.ciWatch(CHAT)).toMatchObject({ state: 'closed', reason: 'settled' })
+
+    chat.write('src/retry.ts', 'pushed again\n')
+    const head = chat.commit()
+    ran(pending)
+    await Promise.all([notice('failed', firstHead), notice('failed', firstHead)])
+    recheck()
+    await idle()
+    expect(sent).toEqual([])
+
+    ran(failed)
+    recheck()
+    await vi.waitFor(() => expect(sent).toHaveLength(1), 10_000)
+    expect(chat.records.ciWatch(CHAT)).toMatchObject({ commit: head, state: 'delivered' })
+    expect(chat.records.corrections(CHAT)).toHaveLength(1)
+
+    await notice('failed', firstHead)
+    await idle()
+    expect(sent).toHaveLength(1)
   })
 })

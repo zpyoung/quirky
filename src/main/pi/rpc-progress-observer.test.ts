@@ -6,6 +6,7 @@ import {
 } from '../native-chat/agent-session-timeline/provider-timeline-assembler-test-support'
 import type { JsonlRpcRecord } from '../jsonl-rpc/peer'
 import { PiRpcProgressObserver } from './rpc-progress-observer'
+import { matchProgressEvents } from '../../packages/plugin-sdk/progress-matcher'
 import { PiRpcTurns } from './rpc-turns'
 
 const SECRET = 'sk-secret-token-value'
@@ -141,6 +142,110 @@ describe('PiRpcProgressObserver', () => {
     expect(observer.findings()).toEqual([])
   })
 
+  it('replays captured events to the same findings, with an incomplete suffix named', () => {
+    const observer = new PiRpcProgressObserver('session-1', { workspacePath: '/host/folder' })
+    bash(observer, 'c1', 'pnpm test src/retry.ts', true, 1)
+    bash(observer, 'c2', 'pnpm test src/retry.ts', true, 10)
+    bash(observer, 'c3', 'pnpm test src/retry.ts', true, 20)
+    observer.tool(
+      frame({
+        type: 'tool_execution_start',
+        toolCallId: 'd1',
+        toolName: 'Agent',
+        args: { description: 'review the retry', subagent_type: 'reviewer' }
+      }),
+      25
+    )
+    observer.tool(
+      frame({
+        type: 'tool_execution_end',
+        toolCallId: 'd1',
+        toolName: 'Agent',
+        isError: false,
+        result: { content: [{ type: 'text', text: 'reviewed' }] }
+      }),
+      26
+    )
+    observer.tool(frame({ type: 'tool_execution_start' }), 28)
+    bash(observer, 'c4', 'pnpm test src/retry.ts', true, 30)
+    const live = observer.findings()
+    expect(live.map(({ pattern }) => pattern)).toEqual(['identical-failure-retry'])
+    const captured = observer.events()
+    expect(JSON.stringify(captured)).not.toContain('pnpm test src/retry.ts')
+    const replayed = matchProgressEvents(captured, { ending: 'running' })
+    expect(
+      replayed.findings.map(({ pattern, status, evidence }) => ({ pattern, status, evidence }))
+    ).toEqual(live.map(({ pattern, status, evidence }) => ({ pattern, status, evidence })))
+    const incomplete = matchProgressEvents(captured.slice(0, -1), { ending: 'incomplete' })
+    expect(incomplete.coverage.complete).toBe(false)
+    expect(incomplete.coverage.gaps).toContain('incomplete-suffix')
+  })
+
+  it('does not flag the same command running in a changed directory', () => {
+    const observer = new PiRpcProgressObserver('session-1', { workspacePath: '/host/folder' })
+    const bashIn = (id: string, cwd: string, at: number) => {
+      observer.tool(
+        frame({
+          type: 'tool_execution_start',
+          toolCallId: id,
+          toolName: 'bash',
+          args: { command: 'pnpm test', cwd }
+        }),
+        at
+      )
+      observer.tool(
+        frame({
+          type: 'tool_execution_end',
+          toolCallId: id,
+          toolName: 'bash',
+          isError: true,
+          result: { content: [{ type: 'text', text: '2 failing tests' }] }
+        }),
+        at + 1
+      )
+    }
+    bashIn('c1', '/host/folder/a', 1)
+    bashIn('c2', '/host/folder/b', 10)
+    bashIn('c3', '/host/folder/a', 20)
+    bashIn('c4', '/host/folder/b', 30)
+    expect(observer.findings()).toEqual([])
+    const replayed = matchProgressEvents(observer.events(), { ending: 'running' })
+    expect(replayed.findings).toEqual([])
+  })
+
+  it('flags A-B-A edit alternation live and in replay', () => {
+    const observer = new PiRpcProgressObserver('session-1', { workspacePath: '/host/folder' })
+    const edit = (id: string, text: string, at: number) => {
+      observer.tool(
+        frame({
+          type: 'tool_execution_start',
+          toolCallId: id,
+          toolName: 'edit',
+          args: { path: 'src/a.ts', edits: [{ oldText: 'x', newText: text }] }
+        }),
+        at
+      )
+      observer.tool(
+        frame({
+          type: 'tool_execution_end',
+          toolCallId: id,
+          toolName: 'edit',
+          isError: false,
+          result: { content: [{ type: 'text', text: 'ok' }] }
+        }),
+        at + 1
+      )
+    }
+    edit('e1', 'one', 1)
+    edit('e2', 'two', 10)
+    edit('e3', 'one', 20)
+    const live = observer.findings()
+    expect(live.map(({ pattern }) => pattern)).toEqual(['alternation'])
+    const replayed = matchProgressEvents(observer.events(), { ending: 'running' })
+    expect(
+      replayed.findings.map(({ pattern, status, evidence }) => ({ pattern, status, evidence }))
+    ).toEqual(live.map(({ pattern, status, evidence }) => ({ pattern, status, evidence })))
+  })
   it('ignores malformed frames without throwing', () => {
     const observer = new PiRpcProgressObserver('session-1', { workspacePath: '/host/folder' })
     expect(() => observer.tool(frame({ type: 'tool_execution_start' }), 1)).not.toThrow()

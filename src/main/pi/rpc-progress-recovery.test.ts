@@ -247,6 +247,29 @@ describe('PiRpcProgressRecovery suppression', () => {
     })
   })
 
+  it('an active correction on a delayed wake suppresses guidance without burning the next rung', async () => {
+    const { observer, recovery, said, live, advance } = setup('recover', {
+      consultAvailable: true
+    })
+    failBash(observer, 'c1', 10)
+    failBash(observer, 'c2', 20)
+    failBash(observer, 'c3', 30)
+    expect(await recovery.atBoundary(idle)).toMatchObject({ kind: 'displayed', step: 'advice' })
+    advance(61_000)
+    failBash(observer, 'c4', 40)
+    live.pending = true
+    expect(await recovery.atBoundary(idle)).toMatchObject({
+      kind: 'suppressed',
+      reason: 'verification_pending'
+    })
+    expect(said).toHaveLength(1)
+    live.pending = false
+    expect(await recovery.atBoundary(idle)).toMatchObject({
+      kind: 'displayed',
+      step: 'alternative'
+    })
+    expect(said).toHaveLength(2)
+  })
   it('suppresses guidance when verification state is unknown', async () => {
     const { observer, recovery, said, live } = setup('advise')
     failBash(observer, 'c1', 10)

@@ -42,12 +42,17 @@ function harness(options: {
   recordChild?: (frame: { parent: string }) => string | null
   cancelled?: unknown[]
   delivered?: string[]
+  waiting?: () => boolean | null
+  waitingUnknown?: boolean
+  disconnect?: () => boolean
+  deliveryFailures?: string[]
+  files?: () => string
 }) {
   const settled: string[] = []
   const sent: Sent[] = []
   const reader = {
     current: async () => checklistWith(options.status()),
-    files: async () => 'rev',
+    files: async () => options.files?.() ?? 'rev',
     decideCorrection: options.decide,
     settleCorrection: (operationId: string, state: string) => {
       settled.push(`${operationId}:${state}`)
@@ -59,6 +64,11 @@ function harness(options: {
       pinnedPath: () => null,
       readCheckPlan: () => reader as never,
       correctionsLeft: options.left ?? (() => null),
+      personMessageWaiting: options.waitingUnknown
+        ? async () => null
+        : options.waiting
+          ? async () => () => (options.waiting ? options.waiting() : false)
+          : undefined,
       admitChild: options.admitChild
         ? (_sessionId, parentTaskId, detached) => {
             options.admitChild?.(parentTaskId, detached)
@@ -85,9 +95,13 @@ function harness(options: {
     isActive: () => true,
     request: async (command: string, payload: Record<string, unknown>) => {
       sent.push({ command, payload })
+      if (options.disconnect?.()) {
+        throw new Error('host disconnected')
+      }
       return null
     },
     noteVerification: () => undefined,
+    onDeliveryFailure: (what: string) => options.deliveryFailures?.push(what),
     noteChild: () => undefined,
     onToolFailure: () => undefined,
     turnId: () => 'turn-1'
@@ -188,6 +202,233 @@ describe('correction reservation settlement across restarts', () => {
     const third = harness({ status: () => 'failed', left: () => 0 })
     third.tools.settlePendingCorrections()
     expect(third.settled).toEqual([])
+  })
+})
+
+describe('a newer instruction races a delayed verification wake', () => {
+  function waitingOf(run: unknown): () => boolean | null {
+    if (run && typeof run === 'object' && 'messageWaiting' in run) {
+      const waiting = run.messageWaiting
+      if (typeof waiting === 'function') {
+        // SAFETY: narrowed to a function above; the harness only ever passes CorrectionRuns.
+        return waiting as () => boolean | null
+      }
+    }
+    throw new Error('decision run without a messageWaiting predicate')
+  }
+  it('spends no correction while the instruction waits, even across a disconnect, then exactly one', async () => {
+    const state = { waiting: false, disconnected: false }
+    let status: VerificationStatus = 'pending'
+    const failures: string[] = []
+    const runs: unknown[] = []
+    const decisions = [
+      { action: 'finish', reason: 'message-waiting', remaining: 1, operationId: null },
+      {
+        action: 'correct',
+        operationId: 'op-race',
+        remaining: 0,
+        message: 'fix',
+        budget: { workMs: 1, costMicros: 1 }
+      }
+    ]
+    const decide = async (run: unknown) => {
+      runs.push(run)
+      return decisions[Math.min(runs.length - 1, decisions.length - 1)]
+    }
+    const options = {
+      status: () => status,
+      left: () => 1,
+      decide,
+      waiting: () => state.waiting,
+      disconnect: () => state.disconnected,
+      deliveryFailures: failures
+    }
+    const first = harness(options)
+    await first.verify('req-race')
+    expect(new PiDurableToolReceipts(directory).openVerificationWaits()).toEqual([
+      { requestKey: 'req-race', revisionDigest: 'rev' }
+    ])
+    await vi.waitFor(() => expect(wakes(first.sent)).toHaveLength(1))
+    state.waiting = true
+    status = 'failed'
+    state.disconnected = true
+    wakeDurableVerification('session-1')
+    await vi.waitFor(() => expect(failures).toHaveLength(1))
+    expect(runs).toEqual([])
+    state.disconnected = false
+    const second = harness(options)
+    await vi.waitFor(() => expect(wakes(second.sent)).toHaveLength(1))
+    await second.verify('req-race')
+    expect(runs).toHaveLength(1)
+    expect(waitingOf(runs[0])()).toBe(true)
+    expect(second.settled).toEqual([])
+    expect(new PiDurableToolReceipts(directory).openVerificationWaits()).toEqual([])
+    const answer = second.sent.find((entry) => entry.payload.call === 'c-req-race')
+    const result = answer?.payload.result as { correctionAllowed?: boolean }
+    expect(result.correctionAllowed).not.toBe(true)
+    state.waiting = false
+    await second.verify('req-race')
+    await second.verify('req-race', 1)
+    await second.verify('req-race', 1)
+    expect(runs).toHaveLength(2)
+    expect(second.settled).toEqual(['op-race:started'])
+  })
+
+  it('judges a delayed wake on the current files, not the parked revision', async () => {
+    let status: VerificationStatus = 'pending'
+    let files = 'rev-a'
+    const { verify, sent } = harness({ status: () => status, files: () => files })
+    await verify('req-stale')
+    expect(new PiDurableToolReceipts(directory).openVerificationWaits()).toEqual([
+      { requestKey: 'req-stale', revisionDigest: 'rev-a' }
+    ])
+    files = 'rev-b'
+    status = 'passed'
+    await verify('req-stale')
+    const answer = sent.findLast((entry) => entry.payload.call === 'c-req-stale')
+    const result = answer?.payload.result as { status: string; revisionDigest: string }
+    expect(result).toMatchObject({ status: 'passed', revisionDigest: 'rev-b' })
+    expect(new PiDurableToolReceipts(directory).openVerificationWaits()).toEqual([])
+  })
+
+  it('suppresses a reserved correction when an instruction lands during the decision', async () => {
+    let waitingNow = false
+    let atAdmission: boolean | null = null
+    const runs: unknown[] = []
+    const decide = async (run: unknown) => {
+      runs.push(run)
+      atAdmission = waitingOf(run)()
+      waitingNow = true
+      return {
+        action: 'correct',
+        operationId: 'op-late',
+        remaining: 0,
+        message: 'fix',
+        budget: { workMs: 1, costMicros: 1 }
+      }
+    }
+    const { verify, settled, sent } = harness({
+      status: () => 'failed',
+      left: () => 1,
+      decide,
+      waiting: () => waitingNow
+    })
+    await verify('req-late')
+    expect(atAdmission).toBe(false)
+    expect(settled).toEqual(['op-late:not-continued'])
+    expect(new PiDurableToolReceipts(directory).correctionReservation('req-late')).not.toBeNull()
+    const answer = sent.find((entry) => entry.payload.call === 'c-req-late')
+    const result = answer?.payload.result as { correctionAllowed?: boolean }
+    expect(result.correctionAllowed).not.toBe(true)
+    waitingNow = false
+    await verify('req-late')
+    await verify('req-late', 1)
+    expect(runs).toHaveLength(1)
+    expect(settled).toEqual(['op-late:not-continued'])
+  })
+
+  it('fails closed when the journal cannot be read on a real host', async () => {
+    let waitingAtDecide: boolean | null = null
+    const decide = async (run: unknown) => {
+      waitingAtDecide = waitingOf(run)()
+      return { action: 'finish', reason: 'message-waiting', remaining: 1, operationId: null }
+    }
+    const { verify, settled } = harness({
+      status: () => 'failed',
+      left: () => 1,
+      decide,
+      waitingUnknown: true
+    })
+    await verify('req-unknown')
+    expect(waitingAtDecide).toBe(true)
+    expect(settled).toEqual([])
+  })
+
+  it('keeps the legacy no-service path when no waiting provider is wired', async () => {
+    let waitingAtDecide: boolean | null = null
+    const decide = async (run: unknown) => {
+      waitingAtDecide = waitingOf(run)()
+      return {
+        action: 'correct',
+        operationId: 'op-legacy',
+        remaining: 0,
+        message: 'fix',
+        budget: { workMs: 1, costMicros: 1 }
+      }
+    }
+    const { verify, settled } = harness({ status: () => 'failed', left: () => 1, decide })
+    await verify('req-legacy')
+    expect(waitingAtDecide).toBe(false)
+    await verify('req-legacy', 1)
+    expect(settled).toEqual(['op-legacy:started'])
+  })
+
+  it('suppresses a reserved correction when the journal is lost after reservation', async () => {
+    let lost = false
+    const decide = async (run: unknown) => {
+      expect(waitingOf(run)()).toBe(false)
+      lost = true
+      return {
+        action: 'correct',
+        operationId: 'op-lost',
+        remaining: 0,
+        message: 'fix',
+        budget: { workMs: 1, costMicros: 1 }
+      }
+    }
+    const { verify, settled, sent } = harness({
+      status: () => 'failed',
+      left: () => 1,
+      decide,
+      waiting: () => (lost ? null : false)
+    })
+    await verify('req-lost')
+    expect(settled).toEqual(['op-lost:not-continued'])
+    expect(new PiDurableToolReceipts(directory).correctionReservation('req-lost')).not.toBeNull()
+    const answer = sent.find((entry) => entry.payload.call === 'c-req-lost')
+    const result = answer?.payload.result as { correctionAllowed?: boolean }
+    expect(result.correctionAllowed).not.toBe(true)
+  })
+
+  it('spends nothing when the live journal read throws during the decision', async () => {
+    const decide = async (run: unknown) => {
+      waitingOf(run)()
+      return {
+        action: 'correct',
+        operationId: 'op-throw',
+        remaining: 0,
+        message: 'fix',
+        budget: { workMs: 1, costMicros: 1 }
+      }
+    }
+    const { verify, settled } = harness({
+      status: () => 'failed',
+      left: () => 1,
+      decide,
+      waiting: () => {
+        throw new Error('journal gone')
+      }
+    })
+    await verify('req-throw')
+    expect(settled).toEqual([])
+  })
+
+  it('suppresses a reserved correction when the chat stops during the decision', async () => {
+    let stopIt: (() => void) | null = null
+    const decide = async () => {
+      stopIt?.()
+      return {
+        action: 'correct',
+        operationId: 'op-stop',
+        remaining: 0,
+        message: 'fix',
+        budget: { workMs: 1, costMicros: 1 }
+      }
+    }
+    const { tools, verify, settled } = harness({ status: () => 'failed', left: () => 1, decide })
+    stopIt = () => tools.stop()
+    await verify('req-stop')
+    expect(settled).toEqual(['op-stop:not-continued'])
   })
 })
 

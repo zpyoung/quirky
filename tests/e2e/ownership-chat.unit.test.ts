@@ -144,6 +144,39 @@ it('holds an area until its owner agrees to the very files, and again after an e
   chat.stop()
 })
 
+it('keeps a remote host chat held across a restart, and re-asks only its owner after an unseen edit', async () => {
+  const chat = openChat({
+    chat: {
+      host: 'remote-owner-1',
+      workspace: tree.id,
+      workspaceKind: 'git-worktree',
+      session: 'chat-1'
+    }
+  })
+  await chat.available()
+  change(RECONCILE)
+  expect(await holds(chat)).toEqual({ 'ownership:issues': 'ownership_waiting' })
+  expect(asked()).toEqual(['Issues owner'])
+  chat.stop()
+
+  await host.restart()
+  const reopened = openChat({
+    chat: {
+      host: 'remote-owner-1',
+      workspace: tree.id,
+      workspaceKind: 'git-worktree',
+      session: 'chat-1'
+    }
+  })
+  expect(await holds(reopened)).toEqual({ 'ownership:issues': 'ownership_waiting' })
+
+  await answers('issues', 'approve')
+  expect(await holds(reopened)).toEqual({ 'ownership:issues': 'passed' })
+  change(RECONCILE)
+  expect(await holds(reopened)).toEqual({ 'ownership:issues': 'ownership_waiting' })
+  expect(asked()).toEqual(['Issues owner', 'Issues owner'])
+  reopened.stop()
+})
 it('asks nobody twice when Quirky exits before it notes that it asked', async () => {
   let isGone = false
   const before = openChat({

@@ -56,7 +56,7 @@ function sendOperationId(watch: CiWatch): string {
   return `${stamp}-${digestOf([watch.operationId]).slice(0, 32)}`
 }
 
-function waitingForPerson(journal: CheckPlanJournal): boolean {
+export function waitingForPerson(journal: CheckPlanJournal): boolean {
   return (
     journal.pendingSubmissions().length > 0 ||
     journal.queuedMessages.list().some(({ state }) => state === 'waiting')

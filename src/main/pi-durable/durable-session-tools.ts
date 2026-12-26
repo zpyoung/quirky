@@ -20,7 +20,10 @@ import {
   durableScopeKey
 } from './durable-tool-scope'
 import {
+  durableCorrectionAllowed,
+  durablePersonWaiting,
   durableVerificationVerdict,
+  type PiDurablePersonWaitingRead,
   type PiDurableVerificationVerdict
 } from './durable-verification'
 import type {
@@ -53,6 +56,7 @@ export type PiDurableSessionToolDeps = {
   projectKey?: (workspaceId: string) => string | null | Promise<string | null>
   readCheckPlan?: (sessionId: string) => PiDurableCheckPlanReader | null
   correctionsLeft?: (sessionId: string) => number | null
+  personMessageWaiting?: PiDurablePersonWaitingRead // live predicate or null when unreadable (fail-closed); absent is the legacy path
   ownerApprovals?: PiDurableOwnerApprovalsPort
   /** Records one durable child frame; resolves to its ledger root id for persistence. */
   recordChild?: (
@@ -118,12 +122,11 @@ export class PiDurableSessionTools {
     }
   ) {
     const { tools, lane } = deps
-    const receipts = new PiDurableToolReceipts(deps.directory)
-    this.receipts = receipts
+    this.receipts = new PiDurableToolReceipts(deps.directory)
     const ownerApprovals = tools.ownerApprovals
     this.approvals = new PiDurableToolApprovals(
       lane,
-      receipts,
+      this.receipts,
       async (need, allow) => {
         await deps.request('tool-approval', {
           taskId: need.taskId,
@@ -157,7 +160,7 @@ export class PiDurableSessionTools {
     this.resolver = resolver
     this.executor = new PiDurableToolExecutor({
       resolveScope: () => resolver.resolve(),
-      receipts,
+      receipts: this.receipts,
       isActive: () => !this.stopped && deps.isActive(),
       toolBuild: deps.toolBuild,
       consumeApproval: (request, scopeKey) =>
@@ -166,20 +169,15 @@ export class PiDurableSessionTools {
     })
     // A restart rebinds what the receipt store persisted: open correction reservations and
     // parked verification waits, reconciling each wait with one wake.
-    for (const open of receipts.openCorrectionReservations()) {
+    for (const open of this.receipts.openCorrectionReservations()) {
       this.pendingCorrections.set(open.requestKey, open.operationId)
     }
     this.seedVerificationWakes()
   }
 
-  private wakeScope(): string {
-    return `${this.deps.hostId}:${this.deps.sessionId}:${this.wakeScopeKey}`
-  }
-
   private seedVerificationWakes(): void {
-    for (const wait of this.receipts.openVerificationWaits()) {
-      this.watchVerification(wait.requestKey, wait.revisionDigest, true)
-    }
+    const waits = this.receipts.openVerificationWaits()
+    waits.forEach((wait) => this.watchVerification(wait.requestKey, wait.revisionDigest, true))
   }
 
   /**
@@ -199,7 +197,8 @@ export class PiDurableSessionTools {
     existing?.unwatch()
     this.verificationWakes.delete(requestKey)
     this.receipts.recordVerificationWait(requestKey, revisionDigest)
-    const unwatch = watchDurableVerification(this.deps.sessionId, this.wakeScope(), () =>
+    const scope = `${this.deps.hostId}:${this.deps.sessionId}:${this.wakeScopeKey}`
+    const unwatch = watchDurableVerification(this.deps.sessionId, scope, () =>
       this.wakeWorker(requestKey)
     )
     this.verificationWakes.set(requestKey, { revisionDigest, unwatch })
@@ -218,20 +217,15 @@ export class PiDurableSessionTools {
   private wakeWorker(requestKey: string): void {
     // A failed wake is reported but never silences later publishes: a restarted worker
     // reconciles from the next one, and publishes are evidence events, not a timer.
-    void this.deps
-      .request('verification-wake', { requestKey })
-      .catch((error: unknown) =>
-        this.deps.onDeliveryFailure?.('Verification wake was not delivered', error)
-      )
+    void this.deps.request('verification-wake', { requestKey }).catch((error: unknown) => {
+      this.deps.onDeliveryFailure?.('Verification wake was not delivered', error)
+    })
   }
 
   /** Opens the owner card for a write the worker parked, bound to the scope it was asked under. */
-  need(frame: PiDurableApprovalNeeded): void {
-    void this.needAsync(frame).catch(() => undefined)
-  }
-
   private async needAsync(frame: PiDurableApprovalNeeded): Promise<void> {
-    const scopeKey = await this.resolver
+    const resolver = this.resolver
+    const scopeKey = await resolver
       .resolve()
       .then(durableScopeKey)
       .catch(() => '')
@@ -264,9 +258,9 @@ export class PiDurableSessionTools {
     })
     const key = request.requestKey ?? ''
     const continued = key ? this.pendingCorrections.get(key) : undefined
+    const taken = typeof request.correctionsSpent === 'number' && request.correctionsSpent > 0
     if (continued) {
       // The worker reports its persisted correction count: taken means spent is positive.
-      const taken = typeof request.correctionsSpent === 'number' && request.correctionsSpent > 0
       this.settle(key, continued, taken ? 'started' : 'not-continued')
       this.pendingCorrections.delete(key)
     }
@@ -283,19 +277,23 @@ export class PiDurableSessionTools {
       verdict.correctionsLeft <= 0 ||
       !key ||
       this.pendingCorrections.has(key) ||
-      (typeof request.correctionsSpent === 'number' && request.correctionsSpent > 0) ||
+      taken ||
       this.receipts.correctionReservation(key) !== null
     ) {
       return verdict
     }
     const plan = this.deps.tools.readCheckPlan?.(this.deps.sessionId) ?? null
+    const messageWaiting = await durablePersonWaiting(
+      this.deps.tools.personMessageWaiting,
+      this.deps.sessionId
+    )
     const run: CorrectionRun = {
       source: 'pi-durable-onYield',
       turnId: this.deps.turnId?.() ?? this.deps.lane.openTurnId,
       calls: [],
       stop: this.stopController.signal,
       messageTakenAt: null,
-      messageWaiting: () => false
+      messageWaiting: () => messageWaiting() ?? true
     }
     if (!plan?.decideCorrection) {
       return verdict
@@ -310,6 +308,17 @@ export class PiDurableSessionTools {
     } catch (error) {
       this.deps.onReceiptFailed?.(error)
     }
+    const allowed = durableCorrectionAllowed(
+      messageWaiting,
+      this.stopped || this.stopController.signal.aborted,
+      await plan.files().catch(() => null),
+      verdict.revisionDigest
+    )
+    if (!allowed) {
+      this.settle(key, decision.operationId, 'not-continued')
+      this.pendingCorrections.delete(key)
+      return { ...verdict, correctionsLeft: decision.remaining }
+    }
     return {
       ...verdict,
       correctionsLeft: decision.remaining,
@@ -322,9 +331,9 @@ export class PiDurableSessionTools {
     if (this.receipts.correctionSettlement(requestKey) !== null) {
       return
     }
+    const tools = this.deps.tools
     try {
-      const plan = this.deps.tools.readCheckPlan?.(this.deps.sessionId) ?? null
-      plan?.settleCorrection?.(operationId, state)
+      tools.readCheckPlan?.(this.deps.sessionId)?.settleCorrection?.(operationId, state)
     } catch (error) {
       this.deps.onReceiptFailed?.(error)
     }
@@ -352,9 +361,7 @@ export class PiDurableSessionTools {
     } catch (error) {
       this.deps.onToolFailure(error)
     }
-    for (const requestKey of this.verificationWakes.keys()) {
-      this.clearVerificationWake(requestKey)
-    }
+    this.verificationWakes.keys().forEach((requestKey) => this.clearVerificationWake(requestKey))
     this.settlePendingCorrections()
     this.approvals.withdrawAll()
   }
@@ -362,9 +369,9 @@ export class PiDurableSessionTools {
   /** A new dispatch after a Stop re-arms tools and their correction stop signal. */
   revive(): void {
     this.stopped = false
-    if (this.stopController.signal.aborted) {
-      this.stopController = new AbortController()
-    }
+    this.stopController = this.stopController.signal.aborted
+      ? new AbortController()
+      : this.stopController
     this.seedVerificationWakes()
   }
 
@@ -383,27 +390,21 @@ export class PiDurableSessionTools {
   handle(frame: PiDurableFrame): boolean {
     switch (frame.type) {
       case 'approval-needed':
-        this.need(frame)
+        void this.needAsync(frame).catch(() => undefined)
         return true
       case 'child-state': {
         this.deps.noteChild(frame.child, frame.state, frame.detached)
         try {
+          const { child, parent, state, detached } = frame
           const recorded = this.deps.tools.recordChild?.(
             this.deps.sessionId,
-            {
-              child: frame.child,
-              parent: frame.parent,
-              state: frame.state,
-              detached: frame.detached
-            },
+            { child, parent, state, detached },
             this.receipts.childRoots()
           )
           void Promise.resolve(recorded)
-            .then((rootId) => {
-              if (rootId) {
-                this.receipts.recordChildRoot(frame.parent, rootId)
-              }
-            })
+            .then((rootId) =>
+              rootId ? this.receipts.recordChildRoot(frame.parent, rootId) : undefined
+            )
             .catch((error: unknown) => this.deps.onToolFailure(error))
         } catch (error) {
           this.deps.onToolFailure(error)

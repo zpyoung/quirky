@@ -79,6 +79,11 @@ jobs:
         run: >-
           pnpm exec tsx --conditions=quirky-source "$PROTOTYPE/run-remote-scope-cases.mjs"
           --out "$RESULTS/remote-scope.json"
+      - name: Run scoped tools over a scripted loopback SSH peer
+        if: ${{ !cancelled() }}
+        run: >-
+          pnpm exec tsx --conditions=quirky-source "$PROTOTYPE/run-remote-scope-cases.mjs"
+          --transport ssh --out "$RESULTS/remote-scope-ssh.json"
       - name: Compare ACP with a narrow adapter
         if: ${{ !cancelled() }}
         run: >-
