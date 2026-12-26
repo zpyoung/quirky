@@ -81,9 +81,7 @@ export function delegationHostPorts(
       const candidates: DelegationModelCandidate[] = []
       let catalogKnown = false
       for (const agent of agents) {
-        const modelIds = await modelIdsOf(host, leadSessionId, agent, leadAgent).catch(
-          () => [] as string[]
-        )
+        const modelIds = await modelIdsOf(host, leadSessionId, agent, leadAgent).catch(() => [])
         if (agent === leadAgent && modelIds.length > 0) {
           catalogKnown = true
         }
@@ -92,12 +90,12 @@ export function delegationHostPorts(
         const proven = availability?.state === 'available'
         for (const model of modelIds) {
           candidates.push({
-            ref: { agent, model },
+            ref: { agent, model: model.id },
             available: proven,
             ...(proven ? {} : { problem: 'availability-not-proven' }),
-            contextWindowTokens: null,
+            contextWindowTokens: model.contextWindowTokens,
             privacy: null,
-            price: priceOf(model),
+            price: priceOf(model.id),
             flat: false
           })
         }
@@ -152,9 +150,12 @@ async function modelIdsOf(
   leadSessionId: string,
   agent: string,
   leadAgent: string
-): Promise<string[]> {
+): Promise<{ id: string; contextWindowTokens: number | null }[]> {
   if (agent === leadAgent) {
-    return (await host.readOptions(leadSessionId)).models.map(({ id }) => id)
+    return (await host.readOptions(leadSessionId)).models.map(({ id, contextWindowTokens }) => ({
+      id,
+      contextWindowTokens: contextWindowTokens ?? null
+    }))
   }
   const catalog = host.deps.modelCatalog
   if (!catalog) {
@@ -163,7 +164,12 @@ async function modelIdsOf(
   const listed = await catalog
     .read({ agent, sessionId: leadSessionId, savedOnly: true })
     .catch(() => null)
-  return listed === null || listed.origin === 'unknown' ? [] : listed.models.map(({ id }) => id)
+  return listed === null || listed.origin === 'unknown'
+    ? []
+    : listed.models.map(({ id, contextWindowTokens }) => ({
+        id,
+        contextWindowTokens: contextWindowTokens ?? null
+      }))
 }
 
 function priceOf(model: string): DelegationModelCandidate['price'] {

@@ -18,6 +18,8 @@ import { ideaFor, TEMPLATE_AUTHOR } from './change-idea'
 import { readFinding } from './analysis-record'
 import { currentParentOf, draftFromFinding } from './draft-host'
 import { countImprovements, readFindings, readProposal, readProposals } from './improvement-reads'
+import { RunObservations } from '../store/run-observations'
+import { WorkEvidenceStore } from '../work-evidence/work-evidence-store'
 import { observeProject } from './observation-source'
 import { lookForPatterns } from './pattern-analysis'
 import type { ProposalCommand } from './proposal-command-events'
@@ -27,6 +29,11 @@ import type { ProposalWork } from './proposal-work-ports'
 import { sendProposalWork } from './proposal-work-settlement'
 import { proposedSearch } from './proposed-search'
 import { startComparison } from './shortlist-comparison'
+import {
+  mergeAnalysisSnapshots,
+  traceObservationsFromRecords,
+  type TraceCohortJoin
+} from './trace-observations'
 import { recordEnteredFamily, withdrawTaskFamily } from './task-families'
 
 /** The host ends a command after 30 seconds. The job goes on with what is left. */
@@ -106,12 +113,39 @@ function analyze(
   context: DatasetContext
 ) {
   const now = Date.now()
-  const observed = observeProject(db, project, now)
-  if (observed === null) {
+  const pipeline = observeProject(db, project, now)
+  if (pipeline === null) {
     throw new DatasetProblem('no_outcome_rule')
   }
-  const requestedBy = ownerActor(context)
   const window = { from, to: Math.min(to, now) }
+  const cohortBySession = new Map<string, TraceCohortJoin>()
+  const coveredSessions = new Set<string>()
+  const runs = new RunObservations(db)
+  for (const observation of pipeline.observations) {
+    const inWindow = observation.startedAt >= window.from && observation.startedAt < window.to
+    for (const stage of runs.stages(project, observation.runId)) {
+      for (const { sessionId } of stage.sessions) {
+        if (!cohortBySession.has(sessionId)) {
+          cohortBySession.set(sessionId, {
+            cohort: observation.cohort,
+            familyId: observation.familyId,
+            inputRevision: observation.inputRevision
+          })
+        }
+        if (inWindow) {
+          coveredSessions.add(sessionId)
+        }
+      }
+    }
+  }
+  const traced = traceObservationsFromRecords(new WorkEvidenceStore(db, project).records(), {
+    projectKey: project,
+    asOf: now,
+    cohortOf: (sessionId) => (sessionId === null ? null : (cohortBySession.get(sessionId) ?? null)),
+    coveredSessions
+  })
+  const observed = mergeAnalysisSnapshots(pipeline, traced.snapshot)
+  const requestedBy = ownerActor(context)
   const started = lookForPatterns(
     records,
     project,

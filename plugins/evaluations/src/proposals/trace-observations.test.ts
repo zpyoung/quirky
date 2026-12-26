@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import {
-  isTrajectoryUnknown,
-  type TrajectoryBody,
-  type TrajectoryEvent,
-  type TrajectoryOrigin
+import { deriveTraceAttemptFacts } from '@quirky/plugin-sdk/trace-patterns'
+import type {
+  TrajectoryBody,
+  TrajectoryEvent,
+  TrajectoryOrigin
 } from '@quirky/plugin-sdk/trajectory'
 import { findConfounders } from './confounders'
 import { analyzePattern } from './pattern-cohorts'
@@ -11,17 +11,18 @@ import { assessPatternSupport } from './pattern-support'
 import { SUPPORT_POLICY } from './proposal-fixtures'
 import { snapshotDigest, type AnalysisSnapshot, type PatternRef } from './run-observation'
 import {
-  traceObservations,
+  traceObservationsFromRecords,
   TRACE_ALTERNATING_FAILURES,
   TRACE_REPEATED_FAILURE,
-  type TraceRunInput
+  type TraceRecordOptions
 } from './trace-observations'
+import type { HeldRecord } from '../work-evidence/work-evidence-store'
 
 const BASE = Date.UTC(2026, 0, 1, 10, 0, 0)
 const AS_OF = BASE + 3_600_000
 const WINDOW = { from: BASE, to: AS_OF }
 const PROJECT = 'project-1'
-const COHORT = { taskClass: 'concurrency', risk: 'high' }
+const COHORT = { projectKey: PROJECT, taskClass: 'concurrency', risk: 'high' }
 const at = (seconds: number): string => new Date(BASE + seconds * 1000).toISOString()
 
 function event(
@@ -31,8 +32,7 @@ function event(
   patch: {
     run?: string
     attempt?: string
-    project?: string
-    basis?: 'observed' | 'imported' | 'inferred'
+    basis?: 'observed' | 'inferred'
     coverage?: 'complete' | 'partial' | 'unknown'
   } = {}
 ): TrajectoryEvent {
@@ -44,7 +44,7 @@ function event(
     source: { id: 'log-1', epoch: 'epoch-1', sequence: 1 },
     observedAt: at(seconds),
     scope: {
-      project: patch.project ?? PROJECT,
+      project: PROJECT,
       host: 'host-1',
       objectiveRevision: 'goal-1',
       session: 'session-1',
@@ -115,63 +115,129 @@ const check = (
     }
   )
 
-function traceRun(run: string, failing: boolean, model = 'model-a'): TraceRunInput {
-  const events = [
-    launch(`${run}-launch`, 0, run, 'attempt-1', model),
-    usage(`${run}-u1`, 10, run, 400),
-    check(`${run}-c1`, 20, run, 'unit', 'failed'),
-    check(`${run}-c2`, 30, run, 'unit', 'failed'),
-    usage(`${run}-u2`, 40, run, 600),
-    check(`${run}-c3`, 50, run, 'unit', failing ? 'failed' : 'passed')
-  ]
-  return {
-    events,
-    cohort: COHORT,
-    familyId: `family-${run}`,
-    component: 'runtime',
-    complexity: 'medium',
-    toolVersion: 'tool-1',
-    harnessRevision: 'harness-1'
-  }
-}
+type AttemptEvents = { attempt: string; events: TrajectoryEvent[] }
 
-function cleanRun(run: string, failing: boolean): TraceRunInput {
+/** A held work record as the host import stored it, facts derived from the granted events. */
+function recordOf(run: string, attempts: AttemptEvents[]): HeldRecord {
+  const all = attempts.flatMap(({ events }) => events)
   return {
-    events: [
-      launch(`${run}-launch`, 0, run, 'attempt-1', 'model-a'),
-      check(`${run}-c1`, 20, run, 'unit', 'passed'),
-      ...(failing ? [check(`${run}-c2`, 30, run, 'unit', 'failed')] : [])
+    version: 1,
+    id: `collection-${run}`,
+    source: 'chat',
+    run: {
+      sessionId: `session-${run}`,
+      workspaceId: null,
+      workspaceKind: null,
+      createdAt: BASE,
+      continues: null,
+      askedBy: null,
+      delegatedBy: null,
+      startedFreshFrom: null
+    },
+    task: null,
+    rules: {},
+    configurations: [
+      {
+        id: 'cfg-1',
+        harness: 'pi-bolt',
+        version: 'harness-1',
+        engineVersion: 'tool-1',
+        platform: null,
+        modules: []
+      }
     ],
-    cohort: COHORT,
-    familyId: `family-${run}`,
-    component: 'runtime',
-    complexity: 'medium',
-    toolVersion: 'tool-1',
-    harnessRevision: 'harness-1'
+    attempts: attempts.map(({ attempt, events }) => {
+      const facts = deriveTraceAttemptFacts(all, attempt, run)
+      return {
+        id: attempt,
+        agent: 'pi-bolt',
+        startedAt: BASE,
+        origin: 'new' as const,
+        parent: null,
+        end: 'completed' as const,
+        configuration: 'cfg-1',
+        trace: {
+          state: 'recorded' as const,
+          collection: `collection-${run}`,
+          run,
+          attempt,
+          events: events.length,
+          lost: 0,
+          retainUntil: AS_OF + 86_400_000,
+          spend: { requests: 0, unpriced: 0, prices: [] },
+          interventions: 0,
+          ...(facts === null ? {} : { facts })
+        },
+        spend: { unknown: 'not_reported' as const }
+      }
+    }),
+    claims: { count: 0, first: { unknown: 'not_reported' }, newest: { unknown: 'not_reported' } },
+    corrections: { unknown: 'not_reported' },
+    interventions: { unknown: 'not_reported' },
+    elapsedMs: { unknown: 'not_reported' },
+    pullRequests: { unknown: 'not_reported' },
+    conflicts: 0
   }
 }
 
-function alternatingRun(run: string): TraceRunInput {
-  return {
-    events: [
-      launch(`${run}-launch`, 0, run, 'attempt-1', 'model-a'),
-      check(`${run}-c1`, 10, run, 'unit', 'failed'),
-      check(`${run}-c2`, 20, run, 'lint', 'failed'),
-      check(`${run}-c3`, 30, run, 'unit', 'failed'),
-      check(`${run}-c4`, 40, run, 'lint', 'failed'),
-      check(`${run}-c5`, 50, run, 'unit', 'failed')
-    ],
-    cohort: COHORT,
-    familyId: `family-${run}`,
-    component: 'runtime',
-    complexity: 'medium',
-    toolVersion: 'tool-1',
-    harnessRevision: 'harness-1'
-  }
+function traceRun(run: string, failing: boolean, model = 'model-a'): HeldRecord {
+  return recordOf(run, [
+    {
+      attempt: 'attempt-1',
+      events: [
+        launch(`${run}-launch`, 0, run, 'attempt-1', model),
+        usage(`${run}-u1`, 10, run, 400),
+        check(`${run}-c1`, 20, run, 'unit', 'failed'),
+        check(`${run}-c2`, 30, run, 'unit', 'failed'),
+        usage(`${run}-u2`, 40, run, 600),
+        check(`${run}-c3`, 50, run, 'unit', failing ? 'failed' : 'passed')
+      ]
+    }
+  ])
 }
 
-function snapshotOf(runs: readonly TraceRunInput[]): AnalysisSnapshot {
-  return traceObservations(runs, { projectKey: PROJECT, asOf: AS_OF }).snapshot
+function cleanRun(run: string, failing: boolean): HeldRecord {
+  return recordOf(run, [
+    {
+      attempt: 'attempt-1',
+      events: [
+        launch(`${run}-launch`, 0, run, 'attempt-1', 'model-a'),
+        check(`${run}-c1`, 20, run, 'unit', 'passed'),
+        ...(failing ? [check(`${run}-c2`, 30, run, 'unit', 'failed')] : [])
+      ]
+    }
+  ])
+}
+
+function alternatingRun(run: string): HeldRecord {
+  return recordOf(run, [
+    {
+      attempt: 'attempt-1',
+      events: [
+        launch(`${run}-launch`, 0, run, 'attempt-1', 'model-a'),
+        check(`${run}-c1`, 10, run, 'unit', 'failed'),
+        check(`${run}-c2`, 20, run, 'lint', 'failed'),
+        check(`${run}-c3`, 30, run, 'unit', 'failed'),
+        check(`${run}-c4`, 40, run, 'lint', 'failed'),
+        check(`${run}-c5`, 50, run, 'unit', 'failed')
+      ]
+    }
+  ])
+}
+
+function snapshotOf(
+  records: readonly HeldRecord[],
+  extra: Partial<TraceRecordOptions> = {}
+): AnalysisSnapshot {
+  return traceObservationsFromRecords(records, {
+    projectKey: PROJECT,
+    asOf: AS_OF,
+    cohortOf: (sessionId) => ({
+      cohort: COHORT,
+      familyId: `family-${(sessionId ?? '').replace('session-', '')}`
+    }),
+    ...extra
+  }).snapshot
 }
 
 function supportFor(
@@ -219,8 +285,7 @@ describe('seeded trace patterns', () => {
       ...Array.from({ length: 12 }, (_, index) => alternatingRun(`missed-${index}`)),
       ...Array.from({ length: 40 }, (_, index) => cleanRun(`clean-${index}`, index < 2))
     ]
-    const snapshot = snapshotOf(concentrated)
-    const { group, support } = supportFor(snapshot, TRACE_ALTERNATING_FAILURES)
+    const { group, support } = supportFor(snapshotOf(concentrated), TRACE_ALTERNATING_FAILURES)
     expect(support).toMatchObject({
       status: 'supported',
       tasks: { present: 12, absent: 40 },
@@ -228,9 +293,7 @@ describe('seeded trace patterns', () => {
     })
     expect(group.supportingRunIds).toHaveLength(12)
     expect(support.contraryRunIds).toHaveLength(2)
-    expect(support.contraryRunIds.every((id) => id.includes(':clean-'))).toBe(true)
-    // The common benign retry does not leak into the alternating cohort denominators.
-    expect(group.tasks.present).toBe(12)
+    expect(support.contraryRunIds.every((id) => id.includes(':collection-clean-'))).toBe(true)
   })
 
   it('measures time and cost after the first actionable trace signal', () => {
@@ -249,31 +312,40 @@ describe('seeded trace patterns', () => {
   })
 
   it('compares reset with retry as the first response to the same trace pattern', () => {
-    const resetRun = (run: string): TraceRunInput => ({
-      events: [
-        launch(`${run}-launch`, 0, run, 'attempt-1', 'model-a'),
-        check(`${run}-c1`, 10, run, 'unit', 'failed'),
-        check(`${run}-c2`, 20, run, 'unit', 'failed'),
-        launch(`${run}-launch-2`, 30, run, 'attempt-2', 'model-a', {
-          kind: 'reset',
-          parent: { host: 'host-1', session: 'session-1', run, attempt: 'attempt-1' },
-          at: `${run}-c2`
-        }),
-        check(`${run}-c3`, 40, run, 'unit', 'passed', 'attempt-2')
-      ],
-      cohort: COHORT,
-      familyId: `family-${run}`
-    })
-    const retryRun = (run: string): TraceRunInput => ({
-      events: [
-        launch(`${run}-launch`, 0, run, 'attempt-1', 'model-a'),
-        check(`${run}-c1`, 10, run, 'unit', 'failed'),
-        check(`${run}-c2`, 20, run, 'unit', 'failed'),
-        check(`${run}-c3`, 30, run, 'unit', 'failed')
-      ],
-      cohort: COHORT,
-      familyId: `family-${run}`
-    })
+    const resetRun = (run: string): HeldRecord =>
+      recordOf(run, [
+        {
+          attempt: 'attempt-1',
+          events: [
+            launch(`${run}-launch`, 0, run, 'attempt-1', 'model-a'),
+            check(`${run}-c1`, 10, run, 'unit', 'failed'),
+            check(`${run}-c2`, 20, run, 'unit', 'failed')
+          ]
+        },
+        {
+          attempt: 'attempt-2',
+          events: [
+            launch(`${run}-launch-2`, 30, run, 'attempt-2', 'model-a', {
+              kind: 'reset',
+              parent: { host: 'host-1', session: 'session-1', run, attempt: 'attempt-1' },
+              at: `${run}-c2`
+            }),
+            check(`${run}-c3`, 40, run, 'unit', 'passed', 'attempt-2')
+          ]
+        }
+      ])
+    const retryRun = (run: string): HeldRecord =>
+      recordOf(run, [
+        {
+          attempt: 'attempt-1',
+          events: [
+            launch(`${run}-launch`, 0, run, 'attempt-1', 'model-a'),
+            check(`${run}-c1`, 10, run, 'unit', 'failed'),
+            check(`${run}-c2`, 20, run, 'unit', 'failed'),
+            check(`${run}-c3`, 30, run, 'unit', 'failed')
+          ]
+        }
+      ])
     const { group } = supportFor(
       snapshotOf([
         ...Array.from({ length: 12 }, (_, index) => resetRun(`reset-${index}`)),
@@ -289,25 +361,25 @@ describe('seeded trace patterns', () => {
 })
 
 describe('snapshot discipline', () => {
-  const concentrated = (): TraceRunInput[] => [
+  const concentrated = (): HeldRecord[] => [
     ...Array.from({ length: 12 }, (_, index) => alternatingRun(`missed-${index}`)),
     ...Array.from({ length: 40 }, (_, index) => cleanRun(`clean-${index}`, index < 2))
   ]
 
   it('repeats identically, drops support when a source is removed, and regroups on a new model', () => {
-    const first = traceObservations(concentrated(), { projectKey: PROJECT, asOf: AS_OF })
-    const second = traceObservations(concentrated(), { projectKey: PROJECT, asOf: AS_OF })
+    const first = traceObservationsFromRecords(concentrated(), {
+      projectKey: PROJECT,
+      asOf: AS_OF,
+      cohortOf: (sessionId) => ({ cohort: COHORT, familyId: `family-${sessionId ?? ''}` })
+    })
+    const second = traceObservationsFromRecords(concentrated(), {
+      projectKey: PROJECT,
+      asOf: AS_OF,
+      cohortOf: (sessionId) => ({ cohort: COHORT, familyId: `family-${sessionId ?? ''}` })
+    })
     expect(second.snapshot).toEqual(first.snapshot)
     expect(snapshotDigest(second.snapshot)).toBe(snapshotDigest(first.snapshot))
-    expect(first.gaps).toEqual({
-      foreignEvents: 0,
-      afterAsOfEvents: 0,
-      undatedEvents: 0,
-      inferredChecks: 0,
-      withheldAttempts: 0,
-      droppedAttempts: 0,
-      ambiguousModels: 0
-    })
+    expect(first.gaps).toEqual({ withheldAttempts: 0, droppedAttempts: 0, ambiguousModels: 0 })
     expect(first.snapshot.sources).toEqual([{ id: 'pi-bolt.traces', coverage: 'complete' }])
 
     const thinned = snapshotOf(concentrated().slice(12))
@@ -315,121 +387,88 @@ describe('snapshot discipline', () => {
     expect(support.status).toBe('observation')
     expect(support.tasks.present).toBe(0)
 
-    const partial = traceObservations(concentrated(), { projectKey: PROJECT, asOf: AS_OF })
-    const withGap = {
-      ...partial.snapshot,
-      sources: [{ id: 'pi-bolt.traces', coverage: 'partial' as const }]
+    const withGap: AnalysisSnapshot = {
+      ...first.snapshot,
+      sources: [{ id: 'pi-bolt.traces', coverage: 'partial' }]
     }
     const gapSupport = supportFor(withGap, TRACE_ALTERNATING_FAILURES).support
     expect(codes(gapSupport)).toContain('sources_incomplete')
+  })
 
-    const remodeled = concentrated().map((run) => ({
-      ...run,
-      events: run.events.map((entry) =>
-        entry.type === 'launch' && !isModelB(entry)
-          ? { ...entry, model: { provider: 'test', id: 'model-b' } }
-          : entry
-      )
-    }))
+  it('regroups by the model the trace itself ran', () => {
+    const runs = [
+      ...Array.from({ length: 12 }, (_, index) => traceRun(`old-model-${index}`, true, 'model-a')),
+      ...Array.from({ length: 12 }, (_, index) => traceRun(`new-model-${index}`, true, 'model-b'))
+    ]
     const report = analyzePattern({
-      snapshot: snapshotOf(remodeled),
-      pattern: TRACE_ALTERNATING_FAILURES,
+      snapshot: snapshotOf(runs),
+      pattern: TRACE_REPEATED_FAILURE,
       window: WINDOW,
       groupBy: ['model']
     })
-    expect(report.groups.map(({ key }) => key.model)).toEqual(['model-b'])
+    expect(report.groups.map(({ key }) => key.model).sort()).toEqual(['model-a', 'model-b'])
   })
 
-  it('never surfaces holdouts, withheld runs or another project', () => {
-    const base = snapshotOf(concentrated())
-    const holdout: TraceRunInput = { ...alternatingRun('sealed-1'), partition: 'holdout' }
-    const withHoldout = snapshotOf([...concentrated(), holdout])
-    const analyze = (snapshot: AnalysisSnapshot) =>
-      analyzePattern({ snapshot, pattern: TRACE_ALTERNATING_FAILURES, window: WINDOW, groupBy: [] })
-    expect(analyze(withHoldout)).toEqual(analyze(base))
-
-    const withheld = traceObservations([alternatingRun('hidden-1')], {
+  it('never surfaces withheld collections and leaves pipeline-covered sessions to pipelines', () => {
+    const withheld = traceObservationsFromRecords([alternatingRun('hidden-1')], {
       projectKey: PROJECT,
       asOf: AS_OF,
-      withheldRuns: new Set(['hidden-1'])
+      withheldCollections: new Set(['collection-hidden-1'])
     })
     expect(withheld.snapshot.observations).toEqual([])
     expect(withheld.gaps.withheldAttempts).toBe(1)
     expect(JSON.stringify(withheld.snapshot)).not.toContain('hidden-1')
 
-    const foreignEvents = [
-      ...traceRun('local-1', false).events,
-      event(
-        'foreign-1',
-        5,
-        { type: 'check', check: 'unit', status: 'failed', evidence: [] },
-        { project: 'project-2', run: 'local-1' }
-      )
-    ]
-    const foreign = traceObservations([{ ...traceRun('local-1', false), events: foreignEvents }], {
+    const covered = traceObservationsFromRecords([traceRun('local-1', false)], {
       projectKey: PROJECT,
-      asOf: AS_OF
+      asOf: AS_OF,
+      coveredSessions: new Set(['session-local-1'])
     })
-    expect(foreign.gaps.foreignEvents).toBe(1)
-    expect(foreign.snapshot.sources).toEqual([{ id: 'pi-bolt.traces', coverage: 'partial' }])
-    expect(foreign.snapshot.observations).toHaveLength(1)
+    expect(covered.snapshot.observations).toEqual([])
+    expect(covered.gaps).toEqual({ withheldAttempts: 0, droppedAttempts: 0, ambiguousModels: 0 })
   })
 
-  it('keeps gaps unknown instead of absent, and later events invisible', () => {
-    const partialRun: TraceRunInput = {
-      events: [
-        launch('p-launch', 0, 'partial-1', 'attempt-1', 'model-a'),
-        check('p-c1', 10, 'partial-1', 'unit', 'failed', 'attempt-1', { coverage: 'partial' })
-      ],
-      cohort: COHORT,
-      familyId: 'family-partial-1'
-    }
-    const inferredRun: TraceRunInput = {
-      events: [
-        launch('i-launch', 0, 'inferred-1', 'attempt-1', 'model-a'),
-        check('i-c1', 10, 'inferred-1', 'unit', 'failed', 'attempt-1', { basis: 'inferred' }),
-        check('i-c2', 20, 'inferred-1', 'unit', 'failed', 'attempt-1', { basis: 'inferred' })
-      ],
-      cohort: COHORT,
-      familyId: 'family-inferred-1'
-    }
-    const result = traceObservations([partialRun, inferredRun], {
+  it('keeps gaps unknown instead of absent, and drops future attempts', () => {
+    const partial = recordOf('partial-1', [
+      {
+        attempt: 'attempt-1',
+        events: [
+          launch('p-launch', 0, 'partial-1', 'attempt-1', 'model-a'),
+          check('p-c1', 10, 'partial-1', 'unit', 'failed', 'attempt-1', { coverage: 'partial' })
+        ]
+      }
+    ])
+    const inferred = recordOf('inferred-1', [
+      {
+        attempt: 'attempt-1',
+        events: [
+          launch('i-launch', 0, 'inferred-1', 'attempt-1', 'model-a'),
+          check('i-c1', 10, 'inferred-1', 'unit', 'failed', 'attempt-1', { basis: 'inferred' }),
+          check('i-c2', 20, 'inferred-1', 'unit', 'failed', 'attempt-1', { basis: 'inferred' })
+        ]
+      }
+    ])
+    const future = recordOf('future-1', [
+      {
+        attempt: 'attempt-1',
+        events: [
+          launch('f-launch', 7200, 'future-1', 'attempt-1', 'model-a'),
+          check('f-c1', 7210, 'future-1', 'unit', 'passed')
+        ]
+      }
+    ])
+    const result = traceObservationsFromRecords([partial, inferred, future], {
       projectKey: PROJECT,
-      asOf: AS_OF
+      asOf: AS_OF,
+      cohortOf: (sessionId) => ({ cohort: COHORT, familyId: `family-${sessionId ?? ''}` })
     })
-    expect(result.gaps.inferredChecks).toBe(2)
+    expect(result.gaps.droppedAttempts).toBe(1)
+    expect(result.snapshot.observations).toHaveLength(2)
     for (const observation of result.snapshot.observations) {
       const repeated = observation.signals.find(
         ({ pattern }) => pattern.id === TRACE_REPEATED_FAILURE.id
       )
       expect(repeated?.presence).toBe('unknown')
     }
-
-    const future = [
-      ...traceRun('future-1', false).events,
-      check('future-late', 7200, 'future-1', 'unit', 'failed')
-    ]
-    const withFuture = traceObservations([{ ...traceRun('future-1', false), events: future }], {
-      projectKey: PROJECT,
-      asOf: AS_OF
-    })
-    const without = snapshotOf([traceRun('future-1', false)])
-    expect(withFuture.gaps.afterAsOfEvents).toBe(1)
-    expect(withFuture.snapshot.observations[0]?.outcome).toEqual(without.observations[0]?.outcome)
-    expect(
-      withFuture.snapshot.observations[0]?.signals.find(
-        ({ pattern }) => pattern.id === TRACE_REPEATED_FAILURE.id
-      )
-    ).toEqual(
-      without.observations[0]?.signals.find(
-        ({ pattern }) => pattern.id === TRACE_REPEATED_FAILURE.id
-      )
-    )
   })
 })
-
-function isModelB(entry: TrajectoryEvent): boolean {
-  return (
-    entry.type === 'launch' && !isTrajectoryUnknown(entry.model) && entry.model.id === 'model-b'
-  )
-}

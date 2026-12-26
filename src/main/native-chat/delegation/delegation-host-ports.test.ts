@@ -23,13 +23,15 @@ afterEach(() => {
 })
 
 function rig(patch: {
-  models?: string[]
+  models?: (string | { id: string; contextWindowTokens?: number })[]
   journalThrows?: boolean
   enabled?: boolean
   capMicros?: number | null
 }) {
   const readOptions = vi.fn(async () => ({
-    models: (patch.models ?? ['lead-model']).map((id) => ({ id }))
+    models: (patch.models ?? ['lead-model']).map((entry) =>
+      typeof entry === 'string' ? { id: entry } : entry
+    )
   }))
   const read = vi.fn(async () => ({ origin: 'unknown' as const, models: [] }))
   const conversationJournal = vi.fn(async () => {
@@ -78,6 +80,27 @@ describe('delegationHostPorts modelRouting', () => {
     expect(context?.candidates).toEqual([
       expect.objectContaining({ ref: { agent: 'claude', model: 'lead-model' }, available: true })
     ])
+  })
+
+  it('carries catalog context limits and keeps absent ones unknown', async () => {
+    const { ports } = rig({
+      models: [{ id: 'lead-model', contextWindowTokens: 200_000 }, { id: 'bare-model' }]
+    })
+    const context = await ports.modelRouting?.('lead-1', 'claude', 'lead-model')
+    expect(context?.candidates).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          ref: { agent: 'claude', model: 'lead-model' },
+          contextWindowTokens: 200_000,
+          privacy: null
+        }),
+        expect.objectContaining({
+          ref: { agent: 'claude', model: 'bare-model' },
+          contextWindowTokens: null,
+          privacy: null
+        })
+      ])
+    )
   })
 
   it('charges settled delegate spend against the cap', async () => {

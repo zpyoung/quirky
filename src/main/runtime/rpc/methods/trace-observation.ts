@@ -103,10 +103,10 @@ function requireSession(context: RpcContext): TraceSessionCaller {
   return session
 }
 
-function costAnswer(
+async function costAnswer(
   context: RpcContext,
   { collection, events, session, coverage }: CollectedTrace
-): TraceCostAnswer {
+): Promise<TraceCostAnswer> {
   // Shadow retention advice is opt-in and read-only: computed for the report, never applied.
   // The grant checks that admitted this read already refused a revoked or closed collection.
   // The settings store is optional on this host: without it the core report still returns
@@ -126,7 +126,7 @@ function costAnswer(
       ...traceCostReport(events, session),
       coverage,
       retention: shadow
-        ? retentionAdvice({ events, session, coverageMissing: coverage.missing })
+        ? await retentionAdvice({ events, session, coverageMissing: coverage.missing })
         : null
     }
   }

@@ -13,6 +13,7 @@ import {
   recommendRetention
 } from '../../shared/adaptive-shadow/shadow-retention'
 import type { TraceRetentionAdvice } from '../../shared/trace-cost'
+import { shadowReplay } from './trace-shadow-replay'
 
 export type RetentionAdviceInput = {
   events: readonly TrajectoryEvent[]
@@ -105,11 +106,11 @@ function verifiedOutcome(events: readonly TrajectoryEvent[]): boolean | null {
  * is the shadow comparison, never input to the recommendation itself. Foreign-scope events are
  * excluded; a branch change since the compaction makes the comparison unknown.
  */
-export function retentionAdvice({
+export async function retentionAdvice({
   events,
   session,
   coverageMissing
-}: RetentionAdviceInput): TraceRetentionAdvice {
+}: RetentionAdviceInput): Promise<TraceRetentionAdvice> {
   const scoped =
     session === null ? events : events.filter((event) => event.scope.session === session)
   const foreign = events.length - scoped.length
@@ -120,6 +121,9 @@ export function retentionAdvice({
   if (coverageMissing > 0) {
     missing.push('collection_incomplete')
   }
+  // The trace producer emits no per-artifact pin or denial sets, so neither is silently assumed:
+  // stale metadata (revision, branch, edits since eviction) is derived from the events instead.
+  missing.push('pin_evidence_unavailable', 'denial_evidence_unavailable')
   let lastCompaction = -1
   let compactions = 0
   scoped.forEach((event, index) => {
@@ -137,6 +141,7 @@ export function retentionAdvice({
       projectedTokens: 0,
       projectedMicros: null,
       comparison: null,
+      shadowReplay: null,
       compactions,
       windowEvents: scoped.length
     }
@@ -171,6 +176,7 @@ export function retentionAdvice({
     projectedTokens: recommendation.projected.tokens,
     projectedMicros: isTrajectoryUnknown(money) ? null : money.micros,
     comparison,
+    shadowReplay: await shadowReplay({ before, after, recommendation, coverageMissing }),
     compactions,
     windowEvents: scoped.length
   }

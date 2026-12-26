@@ -3,6 +3,7 @@ import type { EvaluationRecords } from '../records/evaluation-records'
 import type { AnalysisSettings } from './analysis-record'
 import { startAnalysis } from './analysis-run'
 import { PATTERNS } from './pattern-detectors'
+import { TRACE_PATTERNS } from './trace-observations'
 import type { AnalysisSnapshot, ObservationWindow } from './run-observation'
 
 const TASK_SUCCESS: EvaluationMetric = {
@@ -29,6 +30,11 @@ const SETTINGS: AnalysisSettings = {
 /** The rules cost nothing, but an analysis has to name a budget. */
 const FREE = { limitMicros: 1, remainingMicros: 1, remainingIsUpperBound: false }
 
+function hasTracePatterns({ observations }: AnalysisSnapshot): boolean {
+  const ids = new Set(TRACE_PATTERNS.map(({ id }) => id))
+  return observations.some(({ signals }) => signals.some(({ pattern }) => ids.has(pattern.id)))
+}
+
 export function lookForPatterns(
   records: EvaluationRecords,
   projectKey: string,
@@ -43,7 +49,7 @@ export function lookForPatterns(
       ...request,
       // The caller has already asked whether the schedule is on.
       schedule: { enabled: request.trigger === 'scheduled' },
-      patterns: PATTERNS,
+      patterns: hasTracePatterns(observed) ? [...PATTERNS, ...TRACE_PATTERNS] : PATTERNS,
       settings: SETTINGS,
       budget: FREE
     },

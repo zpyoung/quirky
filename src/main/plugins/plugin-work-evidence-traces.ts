@@ -1,3 +1,4 @@
+import { deriveTraceAttemptFacts } from '../../packages/plugin-sdk/trace-patterns.js'
 import type { WorkSpend, WorkTrace } from '../../packages/plugin-sdk/work-evidence'
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
 import type { AgentSessionSpend } from '../../shared/agent-session-spend'
@@ -56,6 +57,7 @@ export function workTraceOf(
     return { state: trace.isPast(startedAt) ? 'expired' : 'missing' }
   }
   const isWhole = trace.isWholeSince(startedAt) && !own.some(endsPartlyCollectedTurn)
+  const facts = deriveTraceAttemptFacts(trace.events, attempt, trace.run)
   return {
     state: isWhole ? 'recorded' : 'partial',
     collection: trace.collection,
@@ -67,7 +69,9 @@ export function workTraceOf(
     spend: workSpend(spends.get(attempt)),
     interventions: isWhole
       ? own.filter(({ type }) => type === 'intervention').length
-      : { unknown: 'trace_incomplete' }
+      : { unknown: 'trace_incomplete' },
+    // Derived here, where the granted events already are; the plugin never reads raw events.
+    ...(facts === null ? {} : { facts })
   }
 }
 
