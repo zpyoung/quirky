@@ -693,11 +693,22 @@ it('names a drifted capability and an unusable timeout in the binding', () => {
   expect(bindingProblems(BINDING, probe, SEND, NOW).map(({ code }) => code)).toEqual([
     'measured_capability_changed'
   ])
+  expect(
+    bindingProblems(
+      BINDING,
+      { contracts: CONTRACTS, support: QUALIFIED_SUPPORT },
+      SEND,
+      NOW + 86_400_001
+    ).map(({ code }) => code)
+  ).toEqual(['measured_approval_expired'])
   const short = { ...BINDING, activeMs: 5_000 }
   const shortSend = { ...SEND, limits: { ...SEND.limits, activeMs: 5_000 } }
   expect(
-    bindingProblems(short, { contracts: CONTRACTS, support: QUALIFIED_SUPPORT }, shortSend).map(
-      ({ code }) => code
-    )
+    bindingProblems(
+      short,
+      { contracts: CONTRACTS, support: QUALIFIED_SUPPORT },
+      shortSend,
+      NOW
+    ).map(({ code }) => code)
   ).toContain('measured_time_unsupported')
 })
