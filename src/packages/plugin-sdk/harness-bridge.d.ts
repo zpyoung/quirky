@@ -568,7 +568,8 @@ export type HarnessModuleBridge<Id extends keyof HarnessModuleMessages> = {
     name: Name,
     handler: (
       event: PiAnsweredHooks[Name]['event'],
-      run: PiRunFacts
+      run: PiRunFacts,
+      context: PiHookContext
     ) => PiAnsweredHooks[Name]['answer'] | void | Promise<PiAnsweredHooks[Name]['answer'] | void>
   ): void
   /** Resolves when Quirky has first answered and the modules are set up, or after three seconds.

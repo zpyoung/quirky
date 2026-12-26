@@ -536,7 +536,8 @@ so two tasks in one worktree cannot inherit each other's grants — and a
 context budget, and explains each resource: the policy and the row that decided it, the
 disposition, the revision and binding, provenance, bytes delivered and bytes one later
 read would deliver, and why anything was excluded or left unresolved. Required text is
-counted against the budget and refused whole when it does not fit; evidence passes only
+counted against the budget and refused whole when it does not fit, and a required resource
+whose text was not ticked in is a blocker rather than a zero-byte delivery; evidence passes only
 a verified exact copy, by reference; on-demand and reference deliver no text. The agent
 projection (`agentManifest`, and the prompt lines of a start) drops human-only resources
 entirely — no title, count or hint — and never presents resource text as an instruction.
@@ -545,7 +546,9 @@ verified workspace; Pi asks for it at run admission and with every request build
 compaction, handoff or retry re-resolves instead of trusting earlier handles — a denied or
 unresolved-required manifest ends the run before any model request, an older host or plugin
 answers explicitly unavailable rather than empty, and delivered items carry their reviewed
-text with `instructionAuthority: none` into the request exactly once. Starting work
+text with `instructionAuthority: none` into the request exactly once, framed as untrusted
+JSON data lines (never raw prose beside trusted pins) and recorded as sent only when
+actually delivered; persisted manifest reports omit the text. Starting work
 rechecks the policy at confirm, and refuses a chosen human-only resource as people-only
 and an unsatisfiable required or evidence resource before anything is sent. Resolving
 again is always fresh, so a caller that compacts, forks or hands off must ask again;

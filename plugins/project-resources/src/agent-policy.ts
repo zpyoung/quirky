@@ -175,6 +175,7 @@ export type ManifestDisposition =
   | 'unresolved'
 
 export type ManifestReason =
+  | 'not_included'
   | 'human_only'
   | 'people_only'
   | 'over_budget'
@@ -330,8 +331,13 @@ export function buildEffectiveManifest(
       continue
     }
     const text = resource.includedText
-    const cost = text === null ? 0 : bytesOf(text)
-    if (text !== null && resolution.holdsCredential?.(text)) {
+    if (text === null) {
+      // Nothing reviewed was offered for delivery, so there is nothing to supply.
+      items.push({ ...base, disposition: 'unresolved', reason: 'not_included' })
+      continue
+    }
+    const cost = bytesOf(text)
+    if (resolution.holdsCredential?.(text)) {
       items.push({ ...base, disposition: 'unresolved', reason: 'credentials_refused' })
     } else if (deliveredBytes + cost > budgetBytes) {
       items.push({ ...base, disposition: 'unresolved', reason: 'over_budget' })

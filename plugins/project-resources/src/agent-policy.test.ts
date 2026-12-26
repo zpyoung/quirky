@@ -219,3 +219,15 @@ describe('building the effective manifest', () => {
     expect(agentManifestOf(manifest)).toEqual([])
   })
 })
+
+describe('required without reviewed text', () => {
+  it('blocks instead of marking a zero-byte delivery', () => {
+    const manifest = buildEffectiveManifest([{ ...base, includedText: null }], {
+      defaultPolicy: null,
+      overrides: [override({ scopeKind: 'resource', scopeId: 'res_one', policy: 'required' })]
+    })
+    expect(manifest.items[0]).toMatchObject({ disposition: 'unresolved', reason: 'not_included' })
+    expect(manifest.deliveredBytes).toBe(0)
+    expect(agentManifestOf(manifest)).toEqual([])
+  })
+})
