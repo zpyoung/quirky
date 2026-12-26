@@ -30,10 +30,11 @@ import { sendProposalWork } from './proposal-work-settlement'
 import { proposedSearch } from './proposed-search'
 import { startComparison } from './shortlist-comparison'
 import {
-  mergeAnalysisSnapshots,
+  mergeTraceIntoPipeline,
   traceObservationsFromRecords,
   type TraceCohortJoin
 } from './trace-observations'
+import type { AnalysisSnapshot } from './run-observation'
 import { recordEnteredFamily, withdrawTaskFamily } from './task-families'
 
 /** The host ends a command after 30 seconds. The job goes on with what is left. */
@@ -106,6 +107,53 @@ const refused = (reasons: readonly DecisionReason[]) => ({
   reasons: reasons.map(({ code, subject }) => ({ code, subject }))
 })
 
+/**
+ * The one scoped snapshot analyze and draft both read: pipeline observations with joined
+ * trace signals merged in, revalidated against the records still held now. A session that
+ * joins to more than one pipeline task is ambiguous and joins to none.
+ */
+function scopedSnapshot(db: EvaluationsDb, project: string, now: number): AnalysisSnapshot | null {
+  const pipeline = observeProject(db, project, now)
+  if (pipeline === null) {
+    return null
+  }
+  const joinsBySession = new Map<string, Map<string, TraceCohortJoin>>()
+  const runs = new RunObservations(db)
+  for (const observation of pipeline.observations) {
+    for (const stage of runs.stages(project, observation.runId)) {
+      for (const { sessionId } of stage.sessions) {
+        const joins = joinsBySession.get(sessionId) ?? new Map<string, TraceCohortJoin>()
+        if (!joins.has(observation.taskId)) {
+          joins.set(observation.taskId, {
+            cohort: observation.cohort,
+            familyId: observation.familyId,
+            inputRevision: observation.inputRevision
+          })
+        }
+        joinsBySession.set(sessionId, joins)
+      }
+    }
+  }
+  const uniqueTaskOfSession = new Map<string, string>()
+  const cohortBySession = new Map<string, TraceCohortJoin>()
+  for (const [sessionId, joins] of joinsBySession) {
+    if (joins.size !== 1) {
+      continue
+    }
+    const [taskId, join] = [...joins.entries()][0] ?? []
+    if (taskId !== undefined && join !== undefined) {
+      uniqueTaskOfSession.set(sessionId, taskId)
+      cohortBySession.set(sessionId, join)
+    }
+  }
+  const traced = traceObservationsFromRecords(new WorkEvidenceStore(db, project).records(), {
+    projectKey: project,
+    asOf: now,
+    cohortOf: (sessionId) => (sessionId === null ? null : (cohortBySession.get(sessionId) ?? null))
+  })
+  return mergeTraceIntoPipeline(pipeline, traced, uniqueTaskOfSession)
+}
+
 function analyze(
   db: EvaluationsDb,
   { records }: RecordedStore,
@@ -113,39 +161,12 @@ function analyze(
   context: DatasetContext
 ) {
   const now = Date.now()
-  const pipeline = observeProject(db, project, now)
-  if (pipeline === null) {
+  const observed = scopedSnapshot(db, project, now)
+  if (observed === null) {
     throw new DatasetProblem('no_outcome_rule')
   }
-  const window = { from, to: Math.min(to, now) }
-  const cohortBySession = new Map<string, TraceCohortJoin>()
-  const coveredSessions = new Set<string>()
-  const runs = new RunObservations(db)
-  for (const observation of pipeline.observations) {
-    const inWindow = observation.startedAt >= window.from && observation.startedAt < window.to
-    for (const stage of runs.stages(project, observation.runId)) {
-      for (const { sessionId } of stage.sessions) {
-        if (!cohortBySession.has(sessionId)) {
-          cohortBySession.set(sessionId, {
-            cohort: observation.cohort,
-            familyId: observation.familyId,
-            inputRevision: observation.inputRevision
-          })
-        }
-        if (inWindow) {
-          coveredSessions.add(sessionId)
-        }
-      }
-    }
-  }
-  const traced = traceObservationsFromRecords(new WorkEvidenceStore(db, project).records(), {
-    projectKey: project,
-    asOf: now,
-    cohortOf: (sessionId) => (sessionId === null ? null : (cohortBySession.get(sessionId) ?? null)),
-    coveredSessions
-  })
-  const observed = mergeAnalysisSnapshots(pipeline, traced.snapshot)
   const requestedBy = ownerActor(context)
+  const window = { from, to: Math.min(to, now) }
   const started = lookForPatterns(
     records,
     project,
@@ -172,7 +193,7 @@ async function draft(
   if (!idea) {
     throw new DatasetProblem('finding_unknown')
   }
-  const observed = observeProject(db, project, Date.now())
+  const observed = scopedSnapshot(db, project, Date.now())
   const drafted = await draftFromFinding(
     context,
     store,

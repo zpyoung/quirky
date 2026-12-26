@@ -8,9 +8,10 @@ import type {
 import { findConfounders } from './confounders'
 import { analyzePattern } from './pattern-cohorts'
 import { assessPatternSupport } from './pattern-support'
-import { SUPPORT_POLICY } from './proposal-fixtures'
+import { observation, snapshotOf as fixtureSnapshotOf, SUPPORT_POLICY } from './proposal-fixtures'
 import { snapshotDigest, type AnalysisSnapshot, type PatternRef } from './run-observation'
 import {
+  mergeTraceIntoPipeline,
   traceObservationsFromRecords,
   TRACE_ALTERNATING_FAILURES,
   TRACE_REPEATED_FAILURE,
@@ -409,7 +410,7 @@ describe('snapshot discipline', () => {
     expect(report.groups.map(({ key }) => key.model).sort()).toEqual(['model-a', 'model-b'])
   })
 
-  it('never surfaces withheld collections and leaves pipeline-covered sessions to pipelines', () => {
+  it('never surfaces withheld collections', () => {
     const withheld = traceObservationsFromRecords([alternatingRun('hidden-1')], {
       projectKey: PROJECT,
       asOf: AS_OF,
@@ -418,14 +419,35 @@ describe('snapshot discipline', () => {
     expect(withheld.snapshot.observations).toEqual([])
     expect(withheld.gaps.withheldAttempts).toBe(1)
     expect(JSON.stringify(withheld.snapshot)).not.toContain('hidden-1')
+  })
 
-    const covered = traceObservationsFromRecords([traceRun('local-1', false)], {
+  it('merges joined trace signals into the pipeline attempt without duplicating it', () => {
+    const pipeline = fixtureSnapshotOf([
+      observation('joined', {
+        taskId: 'task-joined',
+        startedAt: BASE,
+        endedAt: BASE + 120_000,
+        outcome: { status: 'failed', observedAt: BASE + 120_000 }
+      })
+    ])
+    const traced = traceObservationsFromRecords([traceRun('joined-1', true)], {
       projectKey: PROJECT,
-      asOf: AS_OF,
-      coveredSessions: new Set(['session-local-1'])
+      asOf: AS_OF
     })
-    expect(covered.snapshot.observations).toEqual([])
-    expect(covered.gaps).toEqual({ withheldAttempts: 0, droppedAttempts: 0, ambiguousModels: 0 })
+    const unique = new Map([['session-joined-1', 'task-joined']])
+    const merged = mergeTraceIntoPipeline(pipeline, traced, unique)
+    expect(merged.observations).toHaveLength(1)
+    const [joined] = merged.observations
+    expect(joined?.taskId).toBe('task-joined')
+    expect(
+      joined?.signals.some(
+        ({ pattern, presence }) =>
+          pattern.id === TRACE_REPEATED_FAILURE.id && presence === 'present'
+      )
+    ).toBe(true)
+
+    const ambiguous = mergeTraceIntoPipeline(pipeline, traced, new Map())
+    expect(ambiguous.observations).toHaveLength(2)
   })
 
   it('keeps gaps unknown instead of absent, and drops future attempts', () => {

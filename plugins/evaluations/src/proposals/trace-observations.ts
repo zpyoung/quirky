@@ -30,9 +30,7 @@ export type TraceRecordOptions = {
   asOf: number
   /** Session to its pipeline cohort. A session absent here keeps an unknown cohort. */
   cohortOf?: (sessionId: string | null) => TraceCohortJoin | null
-  /** Sessions a pipeline observation already covers stay with that source, never double-counted. */
-  coveredSessions?: ReadonlySet<string>
-  /** Collection ids a trace may never surface. Counted, never named in the snapshot. */
+  /** Real trace collection ids a trace may never surface. Counted, never named in the snapshot. */
   withheldCollections?: ReadonlySet<string>
 }
 
@@ -75,21 +73,18 @@ function signalsOf(facts: Pick<TraceAttemptFacts, 'signals'>): PatternSignal[] {
  */
 export function traceObservationsFromRecords(
   records: readonly HeldRecord[],
-  { projectKey, asOf, cohortOf, coveredSessions, withheldCollections }: TraceRecordOptions
-): { snapshot: AnalysisSnapshot; gaps: TraceRecordGaps } {
+  { projectKey, asOf, cohortOf, withheldCollections }: TraceRecordOptions
+): {
+  snapshot: AnalysisSnapshot
+  gaps: TraceRecordGaps
+  /** Observation id to the chat session its facts came from, for the pipeline join. */
+  sessions: ReadonlyMap<string, string>
+} {
   const gaps: TraceRecordGaps = { withheldAttempts: 0, droppedAttempts: 0, ambiguousModels: 0 }
   const observations: RunObservation[] = []
+  const sessions = new Map<string, string>()
   for (const record of records) {
     const sessionId = record.run.sessionId
-    if (sessionId !== null && coveredSessions?.has(sessionId)) {
-      continue
-    }
-    if (withheldCollections?.has(record.id)) {
-      gaps.withheldAttempts += record.attempts.filter(
-        (attempt) => 'facts' in attempt.trace && attempt.trace.facts !== undefined
-      ).length
-      continue
-    }
     const joined = cohortOf?.(sessionId) ?? null
     const cohort: TaskCohort = joined?.cohort ?? {
       projectKey,
@@ -99,6 +94,14 @@ export function traceObservationsFromRecords(
     const configurations = new Map(record.configurations.map((entry) => [entry.id, entry]))
     record.attempts.forEach((attempt, index) => {
       const { trace } = attempt
+      if (
+        'facts' in trace &&
+        trace.facts !== undefined &&
+        withheldCollections?.has(trace.collection)
+      ) {
+        gaps.withheldAttempts += 1
+        return
+      }
       if (!('facts' in trace) || trace.facts === undefined || trace.facts.startedAt > asOf) {
         gaps.droppedAttempts += 1
         return
@@ -111,15 +114,16 @@ export function traceObservationsFromRecords(
       if (facts.modelAmbiguous) {
         gaps.ambiguousModels += 1
       }
+      const observationId = `trace_observation_${canonicalDigest('trace-observation', [
+        projectKey,
+        record.id,
+        attempt.id,
+        facts.signals,
+        facts.startedAt,
+        facts.outcome
+      ]).slice(0, 40)}`
       observations.push({
-        observationId: `trace_observation_${canonicalDigest('trace-observation', [
-          projectKey,
-          record.id,
-          attempt.id,
-          facts.signals,
-          facts.startedAt,
-          facts.outcome
-        ]).slice(0, 40)}`,
+        observationId,
         runId: tokenOrDigest('trace_run', `${projectKey}:${record.id}:${attempt.id}`),
         taskId: tokenOrDigest('trace_task', `${projectKey}:${record.id}`),
         familyId: tokenOrNull(joined?.familyId),
@@ -149,6 +153,9 @@ export function traceObservationsFromRecords(
           observedAt: facts.endedAt ?? facts.startedAt
         }
       })
+      if (sessionId !== null) {
+        sessions.set(observationId, sessionId)
+      }
     })
   }
   observations.sort(
@@ -167,7 +174,7 @@ export function traceObservationsFromRecords(
     observations,
     sources: [{ id: SOURCE_ID, coverage: records.length > 0 && !hasGaps ? 'complete' : 'partial' }]
   })
-  return { snapshot, gaps }
+  return { snapshot, gaps, sessions }
 }
 
 /** Pipeline runs keep precedence for their sessions; trace attempts only add what they do not cover. */
@@ -180,6 +187,113 @@ export function mergeAnalysisSnapshots(
     asOf: Math.max(pipeline.asOf, trace.asOf),
     observations: [...pipeline.observations, ...trace.observations],
     sources: [...pipeline.sources, ...trace.sources],
+    ...(pipeline.familyGrouping ? { familyGrouping: pipeline.familyGrouping } : {})
+  })
+}
+
+function combineSignal(left: PatternSignal, right: PatternSignal): PatternSignal {
+  if (left.presence !== right.presence) {
+    return {
+      pattern: left.pattern,
+      presence: 'unknown',
+      actionableAt: null,
+      costAfterMicros: null,
+      timeAfterMs: null,
+      intervention: null
+    }
+  }
+  if (left.presence !== 'present') {
+    return left
+  }
+  const keyOf = (signal: PatternSignal): string =>
+    `${signal.actionableAt ?? Number.MAX_SAFE_INTEGER}:${signal.intervention ?? ''}`
+  return keyOf(left) <= keyOf(right) ? left : right
+}
+
+function mergeSignals(
+  existing: readonly PatternSignal[],
+  incoming: readonly PatternSignal[]
+): PatternSignal[] {
+  const byPattern = new Map<string, PatternSignal>(
+    existing.map((signal) => [`${signal.pattern.id}@${signal.pattern.version}`, signal] as const)
+  )
+  for (const signal of incoming) {
+    const key = `${signal.pattern.id}@${signal.pattern.version}`
+    const held = byPattern.get(key)
+    byPattern.set(key, held === undefined ? signal : combineSignal(held, signal))
+  }
+  return [...byPattern.values()].sort((left, right) =>
+    left.pattern.id < right.pattern.id
+      ? -1
+      : left.pattern.id > right.pattern.id
+        ? 1
+        : left.pattern.version - right.pattern.version
+  )
+}
+
+function overlaps(left: RunObservation, right: RunObservation): boolean {
+  return (
+    left.startedAt <= (right.endedAt ?? right.startedAt) &&
+    right.startedAt <= (left.endedAt ?? left.startedAt)
+  )
+}
+
+/**
+ * Merges trace signals into the pipeline observation of the same task attempt when the chat
+ * session joins to exactly one pipeline task and the attempts overlap in time. Ambiguous joins
+ * never pick a task arbitrarily: those trace observations stay standalone with an unknown
+ * cohort. Denominators never duplicate because a merged trace attempt adds no attempt of its own.
+ */
+export function mergeTraceIntoPipeline(
+  pipeline: AnalysisSnapshot,
+  traced: { snapshot: AnalysisSnapshot; sessions: ReadonlyMap<string, string> },
+  uniqueTaskOfSession: ReadonlyMap<string, string>
+): AnalysisSnapshot {
+  const keyOf = (projectKey: string, taskId: string, attempt: number): string =>
+    `${projectKey}:${taskId}:${attempt}`
+  const byKey = new Map(
+    pipeline.observations.map(
+      (observation) =>
+        [
+          keyOf(observation.cohort.projectKey, observation.taskId, observation.attempt),
+          observation
+        ] as const
+    )
+  )
+  const merged = new Map(
+    pipeline.observations.map((observation) => [observation.observationId, observation])
+  )
+  const standalone: RunObservation[] = []
+  for (const traceObservation of traced.snapshot.observations) {
+    const sessionId = traced.sessions.get(traceObservation.observationId)
+    const taskId = sessionId === undefined ? undefined : uniqueTaskOfSession.get(sessionId)
+    const target =
+      taskId === undefined
+        ? undefined
+        : byKey.get(keyOf(traceObservation.cohort.projectKey, taskId, traceObservation.attempt))
+    if (target === undefined || !overlaps(traceObservation, target)) {
+      standalone.push(traceObservation)
+      continue
+    }
+    merged.set(target.observationId, {
+      ...target,
+      signals: mergeSignals(target.signals, traceObservation.signals)
+    })
+  }
+  const observations = [...merged.values(), ...standalone].sort(
+    (left, right) =>
+      left.startedAt - right.startedAt ||
+      (left.observationId < right.observationId
+        ? -1
+        : left.observationId > right.observationId
+          ? 1
+          : 0)
+  )
+  return analysisSnapshotSchema.parse({
+    version: 1,
+    asOf: Math.max(pipeline.asOf, traced.snapshot.asOf),
+    observations,
+    sources: [...pipeline.sources, ...traced.snapshot.sources],
     ...(pipeline.familyGrouping ? { familyGrouping: pipeline.familyGrouping } : {})
   })
 }
