@@ -100,6 +100,7 @@ const takeover = ({
       (chat) =>
         isSettled(chat) &&
         statesOf(chat).length === states.length &&
+        ((!fails && !asks) || has(chat, FAILED_EDIT)) &&
         said(chat, states.filter((state) => state === 'accepted').length),
       'both messages to settle'
     )

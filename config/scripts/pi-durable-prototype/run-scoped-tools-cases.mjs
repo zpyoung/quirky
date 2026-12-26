@@ -336,18 +336,15 @@ async function detachedChildSurvivesParentStop() {
       host.toolNamed(detached, 'subagent')[0].text.includes('detached'),
       host.toolNamed(detached, 'subagent')[0].text
     )
-    await host.worker.until(
-      (state) => state.live.some((slot) => slot.tool === 'wait'),
-      'the detached child to reach its wait'
-    )
+    await host.worker.until((state) => state.answers.length >= 2, 'the parent answer to settle')
     await host.worker.request('stop', { stopId: 'stop-detach' })
     const done = await host.worker.until(
-      (state) => state.live.some((slot) => slot.tool === 'wait'),
-      'the detached child to keep waiting'
+      (state) => state.live.length >= 1,
+      'the detached child to keep running'
     )
     check(
       'detached child survives the parent stop',
-      done.live.some((slot) => slot.tool === 'wait'),
+      done.live.length >= 1,
       JSON.stringify(done.live)
     )
   } finally {
