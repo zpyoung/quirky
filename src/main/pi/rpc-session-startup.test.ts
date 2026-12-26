@@ -83,6 +83,27 @@ describe('Pi host awaited open', () => {
     )
   })
 
+  it('names no effort for a model that cannot reason, before any listing says so', async () => {
+    const h = await setup()
+    const plain = {
+      ...state,
+      model: { provider: 'anthropic', id: 'model-1', reasoning: false },
+      thinkingLevel: 'off'
+    }
+    const { acquired } = await restart(h, (connection) => {
+      connection.requestOverride = (command) =>
+        command === 'get_available_models'
+          ? new Promise(() => {})
+          : command === 'get_state'
+            ? Promise.resolve(plain)
+            : undefined
+    })
+    expect((await openAt8(h, acquired.acquisitionGeneration)).reportedOptions).toEqual({
+      model: 'anthropic/model-1',
+      confirmed: ['model']
+    })
+  })
+
   it('fails the start when Pi runs the unknown provider', async () => {
     const h = await setup()
     const unknown = { ...state, model: { provider: 'unknown', id: 'unknown' } }

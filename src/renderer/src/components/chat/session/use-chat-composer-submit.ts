@@ -1,5 +1,4 @@
 import { useMemo, useRef } from 'react'
-import { CHAT_WORKFLOW_CAPABILITY } from '../../../../../shared/plugins/chat-workflow'
 import { AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY } from '../../../../../shared/native-chat-shared-skills'
 import {
   nativeChatReplyCommand,
@@ -75,6 +74,8 @@ export type ChatComposerSubmitInput = {
   working: boolean
   onError: (message: string | null) => void
   workflow?: {
+    /** Whether the chat's host has workflows at all; asked once for the chat. */
+    served: boolean
     pendingCommand?: string
     commands: { title: string; slashCommand: string }[]
     hold?: WorkflowCommandHold
@@ -122,10 +123,6 @@ export function useChatComposerSubmit(input: ChatComposerSubmitInput): {
     onMessageTargetSent,
     trackDictated
   } = input
-  const hostServesWorkflow = useStructuredAgentSessionHostCapability(
-    target,
-    CHAT_WORKFLOW_CAPABILITY
-  )
   const hostSharesSkills = useStructuredAgentSessionHostCapability(
     target,
     AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY
@@ -136,7 +133,7 @@ export function useChatComposerSubmit(input: ChatComposerSubmitInput): {
       composerCommandsFor({
         conversationCommands: controller.conversationCommands,
         sessionCommands: controller.sessionCommands,
-        workflows: hostServesWorkflow ? workflow?.commands : undefined,
+        workflows: workflow?.commands,
         sharedSkills: hostSharesSkills,
         consult: consultServed
       }),
@@ -144,7 +141,6 @@ export function useChatComposerSubmit(input: ChatComposerSubmitInput): {
       consultServed,
       controller.conversationCommands,
       controller.sessionCommands,
-      hostServesWorkflow,
       workflow?.commands,
       hostSharesSkills
     ]
@@ -190,7 +186,7 @@ export function useChatComposerSubmit(input: ChatComposerSubmitInput): {
     onError(null)
     const onAdmitted = options?.dictated ? trackDictated : undefined
     const idea =
-      workflow && hostServesWorkflow && attachments.length === 0
+      workflow?.served && attachments.length === 0
         ? workflowRequest(text, workflow.commands, workflow.pendingCommand)
         : null
     if (workflow && idea !== null) {

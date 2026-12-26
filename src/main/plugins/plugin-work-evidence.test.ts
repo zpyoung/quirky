@@ -41,6 +41,7 @@ import {
   TRACE_CATALOG
 } from '../trace-observation/trace-observation-test-fixture'
 import { traceReaderId } from '../trace-observation/trace-readers'
+import type { TraceProjectCatalog } from '../trace-observation/trace-session-scope'
 import { authorizeSource } from './plugin-source-identity'
 import {
   PluginWorkEvidence,
@@ -61,6 +62,7 @@ let records: AgentSessionRecord[]
 let facts: Map<string, ChatWorkFacts>
 let spends: Map<string, AgentSessionSpend>
 let grants: Record<string, string[]>
+let catalog: TraceProjectCatalog
 
 const NO_FACTS: ChatWorkFacts = {
   claims: { kept: 0, isWhole: true, first: null, newest: null },
@@ -168,7 +170,7 @@ function reader(port: WorkEvidencePort) {
   }
   const contract = new PluginWorkEvidence(
     async () => ({
-      ...TRACE_CATALOG,
+      ...catalog,
       groups: [],
       repos: [
         { id: 'repo_alpha', projectGroupId: null },
@@ -181,9 +183,9 @@ function reader(port: WorkEvidencePort) {
     contract.dispatch(plugin, method, { projectKey: ALPHA, ...input }, () => {})
   return {
     contract,
-    list: async (holding: string[] = [], cursor?: string) => {
+    list: async (holding: string[] = [], cursor?: string, projectKey = ALPHA) => {
       const answer = workEvidenceListResult.parse(
-        await call('workEvidence.list', { holding, cursor })
+        await call('workEvidence.list', { projectKey, holding, cursor })
       )
       if (answer.state !== 'ok') {
         throw new Error('The host could not list')
@@ -271,6 +273,7 @@ beforeEach(async () => {
   facts = new Map()
   spends = new Map()
   grants = { [PLUGIN]: [ALPHA, BETA] }
+  catalog = TRACE_CATALOG
   traces = new TraceObservationService({
     directory: join(root, 'trace-observation'),
     hostId: async () => 'host',
@@ -326,6 +329,26 @@ describe('the grant', () => {
       gone: ['chat:elsewhere', 'chat:never'],
       rest: []
     })
+  })
+
+  it('leaves out what another project did in a worktree that was at the same path', async () => {
+    catalog = {
+      ...TRACE_CATALOG,
+      projects: TRACE_CATALOG.projects.map((project) => ({
+        ...project,
+        sourceRepoIds: ['repo_alpha', 'repo_beta']
+      })),
+      worktrees: [
+        { id: ALPHA_WORKSPACE, repoId: 'repo_alpha', projectId: 'alpha', createdAt: START + 1 },
+        { id: ALPHA_HOLDOUT, repoId: 'repo_alpha', projectId: 'alpha' }
+      ]
+    }
+    chat('before')
+    chat('after').createdAt = START + 2
+    chat('undated', { workspaceId: ALPHA_HOLDOUT })
+    const { list, read } = hostReader()
+    expect((await list()).records.map(({ id }) => id)).toEqual(['chat:after', 'chat:undated'])
+    expect((await read('chat:before')).gone).toEqual(['chat:before'])
   })
 
   it('keeps a holdout out of the list and of a read by its ID, and counts it', async () => {
@@ -540,6 +563,26 @@ describe('the record', () => {
     expect(await traceNow()).toMatchObject({ spend: { prices: [{ micros: 2_000_000 }] } })
   })
 
+  it('is news once an event of another chat goes missing, and once that arrives after all', async () => {
+    chat('one', { chain: [link('native-one', { observedAt: now })] })
+    chat('two')
+    await enable([READER])
+    const { list, read } = hostReader()
+    const seen = async () => ({
+      revision: (await list()).records.find(({ id }) => id === 'chat:one')?.revision,
+      state: only(await read('chat:one')).attempts[0]?.trace.state
+    })
+    await spend('one', 'native-one', '1000000')
+    const whole = await seen()
+    expect(whole.state).toBe('recorded')
+    await spend('two', 'native-two', '1000000', 3)
+    const gap = await seen()
+    expect(gap.state).toBe('partial')
+    expect(gap.revision).not.toBe(whole.revision)
+    await spend('two', 'native-two', '1000000', 2)
+    expect(await seen()).toEqual(whole)
+  })
+
   it('says what a specialist cost by its agent’s count, only where its lead’s trace is shared', async () => {
     chat('lead')
     await enable([])
@@ -601,12 +644,20 @@ describe('the record', () => {
   })
 
   it('lets a trace expire, and calls it expired rather than free', async () => {
-    chat('one')
+    chat('one', { chain: [link('native-one', { observedAt: now })] })
     await enable([READER], { maxAgeDays: 1 })
     await spend('one', 'native-one', '1000000')
     const { read } = hostReader()
     const trace = only(await read('chat:one')).attempts[0]?.trace
-    expect(trace).toMatchObject({ retainUntil: now + 24 * 60 * 60_000 })
+    expect(trace).toMatchObject({ state: 'recorded', retainUntil: now + 24 * 60 * 60_000 })
+    now += 12 * 60 * 60_000
+    await spend('one', 'native-one', '1000000', 2)
+    // The first request is past the limit now, and nothing has removed it yet.
+    now += 13 * 60 * 60_000
+    expect(only(await read('chat:one')).attempts[0]?.trace).toMatchObject({
+      state: 'partial',
+      events: 1
+    })
     now += 2 * 24 * 60 * 60_000
     expect(only(await read('chat:one')).attempts[0]?.trace).toEqual({ state: 'expired' })
   })
@@ -627,6 +678,7 @@ it('tells the reader to drop an erased trace, and calls the erase done only once
     return scope?.deletions.flatMap(({ stores }) => stores).find(({ id }) => id === READER)
   }
   expect((await list([collection])).drop).toEqual([])
+  expect((await list([collection], undefined, BETA)).drop).toEqual([])
   await traces.erase(ALPHA, 'pi')
   expect(await standing()).toMatchObject({ holds: ['findings', 'cache'], acknowledgedAt: null })
   expect(only(await read('chat:one')).attempts[0]?.trace.state).not.toBe('recorded')
@@ -637,4 +689,33 @@ it('tells the reader to drop an erased trace, and calls the erase done only once
   expect(await standing()).toMatchObject({ holds: null, acknowledgedAt: null })
   expect((await list()).drop).toEqual([])
   expect((await standing())?.acknowledgedAt).toEqual(expect.any(String))
+})
+
+it('waits with an erase only for a reader that still holds something', async () => {
+  chat('one')
+  await enable([READER])
+  const { list, read } = hostReader()
+  const eraseStores = async () => {
+    await traces.erase(ALPHA, 'pi')
+    const [scope] = (await traces.status(ALPHA)).scopes
+    return scope?.deletions[0]?.stores.map(({ id }) => id)
+  }
+  const readTrace = async (sequence: number) => {
+    await spend('one', 'native-one', '1000000', sequence)
+    const trace = only(await read('chat:one')).attempts[0]?.trace
+    if (!trace || !('collection' in trace)) {
+      throw new Error('Expected a trace')
+    }
+    return trace.collection
+  }
+  const held = await readTrace(1)
+  await list()
+  await list([held])
+  expect(await eraseStores()).toContain(READER)
+
+  // Observe takes nothing again that it erased, nor anything from before that.
+  now += 1000
+  await readTrace(2)
+  await list()
+  expect(await eraseStores()).not.toContain(READER)
 })

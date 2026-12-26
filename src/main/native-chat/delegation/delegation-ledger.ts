@@ -35,11 +35,14 @@ export type LedgerTask = {
   writes: boolean
   budgetMicros: number
 }
+/** `partial` is a minimum: a turn that was cut short may have cost more. */
+export type TaskCost = { micros: number; quality: 'reported' | 'estimated' | 'partial' }
 type TaskEnding = {
   outcome: 'succeeded' | 'failed' | 'cancelled'
   /** Null when nobody can say that its program is gone. */
   proof: 'exited' | 'not-sent' | null
-  costMicros: number | null
+  /** Null when nobody measured it. */
+  cost: TaskCost | null
 }
 
 const FIRST_ATTEMPT = 1
@@ -174,16 +177,16 @@ export class DelegationLedger {
 
   ended(root: LedgerRoot, childId: string, ending: TaskEnding): ChildTasksView {
     const seen = { childId, attempt: FIRST_ATTEMPT }
-    const { outcome, proof, costMicros } = ending
+    const { outcome, proof, cost } = ending
     return this.apply(root, [
-      ...(costMicros === null || proof === 'not-sent'
+      ...(cost === null || proof === 'not-sent'
         ? []
         : [
             (_generation: number, at: number): ChildTaskEvent => ({
               type: 'usage',
               ...seen,
-              cumulativeMicros: costMicros,
-              quality: 'reported',
+              cumulativeMicros: cost.micros,
+              quality: cost.quality,
               final: true,
               at
             })

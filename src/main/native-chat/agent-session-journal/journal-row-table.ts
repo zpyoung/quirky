@@ -98,10 +98,34 @@ export function readJournalRowsAfter(
   afterSeq: number,
   limit?: number
 ): JournalStoredRow[] {
-  const rows =
+  return storedRows(
+    epoch,
     limit !== undefined
       ? db.prepare(SELECT_ROWS_AFTER_LIMITED).all(sessionId, epoch, afterSeq, limit)
       : db.prepare(SELECT_ROWS_AFTER).all(sessionId, epoch, afterSeq)
+  )
+}
+
+/** The epoch's rows in sequence order whose JSON holds any of `fragments`. */
+export function readJournalRowsHolding(
+  db: Database.Database,
+  sessionId: string,
+  epoch: string,
+  fragments: readonly string[]
+): JournalStoredRow[] {
+  const holdsAny = fragments.map(() => 'instr(row_json, ?) > 0').join(' OR ')
+  return storedRows(
+    epoch,
+    db
+      .prepare(
+        `SELECT seq, ts, row_json FROM journal_rows
+WHERE session_id = ? AND epoch = ? AND (${holdsAny}) ORDER BY seq ASC`
+      )
+      .all(sessionId, epoch, ...fragments)
+  )
+}
+
+function storedRows(epoch: string, rows: readonly Record<string, unknown>[]): JournalStoredRow[] {
   return rows.flatMap((row) =>
     typeof row.seq === 'number' && typeof row.ts === 'number' && typeof row.row_json === 'string'
       ? [{ epoch, seq: row.seq, ts: row.ts, rowJson: row.row_json }]

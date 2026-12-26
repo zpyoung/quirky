@@ -491,6 +491,18 @@ export function nextSwitchOrdinal(journal: AgentSessionJournal): number {
   return ordinal
 }
 
+/** Whether a stop of the chat's agent cuts its turn or what it left running in the background. */
+export function stopCutsWork(
+  { deps: { store }, sessions, readChildWork, childWorkOpen }: HarnessSwitchHost,
+  sessionId: string
+): boolean {
+  const work = hostStructuredAgentSessionCurrentWork({ store, sessions }, sessionId)
+  return (
+    work?.working() === true ||
+    backgroundSummaries(readChildWork(sessionId), childWorkOpen(sessionId)).length > 0
+  )
+}
+
 function backgroundSummaries(
   children: readonly AgentChildWorkView[] | undefined,
   unlistedOpen: boolean

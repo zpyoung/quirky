@@ -4788,11 +4788,11 @@
     "zh": "没有收到回复，新聊天可能已经存在。重新检查绝不会创建第二个。"
   },
   "session.freshStart.stop.failed": {
-    "es": "Quirky no pudo empezar de cero. No se cambió nada.",
-    "fr": "Quirky n’a pas pu repartir de zéro. Rien n’a été modifié.",
-    "ja": "Quirky は最初からやり直せませんでした。何も変更されていません。",
-    "ko": "Quirky가 새로 시작하지 못했습니다. 변경된 것은 없습니다.",
-    "zh": "Quirky 无法重新开始。未更改任何内容。"
+    "es": "Quirky no pudo empezar de cero. No se creó ningún chat nuevo.",
+    "fr": "Quirky n’a pas pu repartir de zéro. Aucune nouvelle discussion n’a été créée.",
+    "ja": "Quirky は最初からやり直せませんでした。新規チャットは作成されていません。",
+    "ko": "Quirky가 새로 시작하지 못했습니다. 새 채팅은 만들어지지 않았습니다.",
+    "zh": "Quirky 无法重新开始。未创建新聊天。"
   },
   "session.freshStart.openFromTabs": {
     "es": "Se empezó de cero. Abre el chat nuevo desde la lista de pestañas cuando aparezca.",

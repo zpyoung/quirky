@@ -1,12 +1,9 @@
 // Which proposals of one delegation don't fit together, or no longer fit the workspace. Read from
 // the trees alone: nothing here writes to a workspace.
 
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import type { DelegatedProposal } from '../../../shared/delegation/delegated-task'
 import { readTreeFile, type TreeFile } from '../../fork-loops/loop-checkpoint-tree'
-import { runCheckpointGit } from '../checkpoints/git-checkpoint-env'
+import { threeWayMerge } from '../turn-review/revert/three-way-merge'
 import { changedPaths } from './delegated-copies'
 
 type NamedProposal = { title: string; proposal: DelegatedProposal }
@@ -26,39 +23,24 @@ const isSame = (one: TreeFile, other: TreeFile): boolean =>
     ? one.bytes.equals(other.bytes) && one.executable === other.executable
     : one.kind === other.kind && one.kind === 'missing'
 
-async function merges(
-  workspace: string,
-  versions: { base: TreeFile; one: TreeFile; other: TreeFile }
-): Promise<boolean> {
-  const { base, one, other } = versions
+async function merges({
+  base,
+  one,
+  other
+}: Record<'base' | 'one' | 'other', TreeFile>): Promise<boolean> {
   if (isSame(one, other)) {
     return true
   }
   if (!isText(one) || !isText(other) || (base.kind !== 'missing' && !isText(base))) {
     return false
   }
-  const scratch = await mkdtemp(join(tmpdir(), 'quirky-delegated-merge-'))
-  try {
-    const file = async (name: string, bytes: Buffer): Promise<string> => {
-      await writeFile(join(scratch, name), bytes)
-      return join(scratch, name)
-    }
-    const { exitCode } = await runCheckpointGit(
-      { cwd: workspace, timeoutMs: 30_000 },
-      [
-        'merge-file',
-        '--quiet',
-        '--stdout',
-        await file('one', one.bytes),
-        await file('base', isText(base) ? base.bytes : Buffer.alloc(0)),
-        await file('other', other.bytes)
-      ],
-      { allowNonZeroExit: true }
-    )
-    return exitCode === 0
-  } finally {
-    await rm(scratch, { recursive: true, force: true })
-  }
+  // latin1 keeps bytes that aren't UTF-8 apart; the merged text itself isn't used
+  const { conflict } = await threeWayMerge(
+    one.bytes.toString('latin1'),
+    isText(base) ? base.bytes.toString('latin1') : '',
+    other.bytes.toString('latin1')
+  )
+  return !conflict
 }
 
 async function pairConflicts(
@@ -77,7 +59,7 @@ async function pairConflicts(
     if (!base || !first || !second) {
       continue
     }
-    if (!(await merges(workspace, { base, one: first, other: second }))) {
+    if (!(await merges({ base, one: first, other: second }))) {
       apart.push(path)
     }
   }

@@ -53,21 +53,29 @@ export function readWork(db: EvaluationsDb, project: string) {
   const observations = new RunObservations(db)
   const records = new WorkEvidenceStore(db, project).records()
   const ledger = new OutcomeLedger(db, project)
+  const known = ledger.records()
   const { tasks, apart } = workTasks({
     records,
-    ledger: ledger.records(),
+    ledger: known,
     runs: observations.runs(project),
     stagesOf: (runId) => observations.stages(project, runId),
     loopsByIssue: new StoredLoops(db, project).loopsByIssue(),
     isOfEvaluation: evaluationChats(db)
   })
   const isFollowed = ledger.tracking().on && observations.observation(project).observing
-  return { tasks, apart, report: workReport(tasks, records, isFollowed) }
+  return {
+    tasks,
+    apart,
+    report: workReport(tasks, records, isFollowed),
+    issueIds: new Map(known.issues.map(({ key, id }) => [key, id]))
+  }
 }
 
 const costOf = (task: WorkTask) => totalCharges(sharedCharges([task.charges]))
 
-const taskRow = (task: WorkTask) => ({
+type IssueIds = ReadonlyMap<string, string>
+
+const taskRow = (task: WorkTask, issueIds: IssueIds) => ({
   id: task.id,
   benchmark: task.benchmark,
   kinds: [...new Set(task.units.map(({ kind }) => kind))],
@@ -78,13 +86,13 @@ const taskRow = (task: WorkTask) => ({
   escaped: task.escaped,
   attempts: task.attempts.length,
   startedAt: task.startedAt,
-  issues: task.issues,
+  issues: task.issues.map((key) => issueIds.get(key) ?? key),
   pullRequests: task.pullRequests,
   cost: costOf(task)
 })
 
-const taskDetail = (task: WorkTask) => ({
-  ...taskRow(task),
+const taskDetail = (task: WorkTask, issueIds: IssueIds) => ({
+  ...taskRow(task, issueIds),
   interventions: task.interventions,
   corrections: task.corrections,
   minutes: task.minutes,
@@ -110,13 +118,13 @@ export async function readWorkEvidence(
   return withProjectDb(project, (db) =>
     answer<object>(async () => {
       expireTraces(db, Date.now())
-      const { tasks, apart, report } = readWork(db, project)
+      const { tasks, apart, report, issueIds } = readWork(db, project)
       if (input.view === 'task') {
         const task = tasks.find(({ id }) => id === input.taskId)
         if (!task) {
           throw new DatasetProblem('work_task_unknown')
         }
-        return { task: taskDetail(task) }
+        return { task: taskDetail(task, issueIds) }
       }
       const matching = tasks.filter(({ state }) => input.state === null || state === input.state)
       return {
@@ -126,7 +134,9 @@ export async function readWorkEvidence(
         tracksDelivery: new OutcomeLedger(db, project).tracking().on,
         apart,
         ...report,
-        tasks: matching.slice(input.offset, input.offset + TASK_PAGE).map(taskRow),
+        tasks: matching
+          .slice(input.offset, input.offset + TASK_PAGE)
+          .map((task) => taskRow(task, issueIds)),
         matching: matching.length,
         offset: input.offset,
         pageSize: TASK_PAGE

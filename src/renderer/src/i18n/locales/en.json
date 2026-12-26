@@ -22447,7 +22447,7 @@
           "agentRunning": "Quirky couldn’t confirm that this chat’s agent stopped, so it started no second one.",
           "createFailed": "The new chat could not be made. Your files and this chat are as they were.",
           "unconfirmed": "No answer came back, so the new chat may be there already. Checking again never makes a second one.",
-          "failed": "Quirky couldn’t start fresh. Nothing was changed."
+          "failed": "Quirky couldn’t start fresh. No new chat was made."
         },
         "hint": "Go on with this request in a new chat, without the approach that stalled"
       }

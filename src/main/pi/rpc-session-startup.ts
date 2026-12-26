@@ -15,7 +15,7 @@ import {
   withLiveCatalogListing
 } from '../native-chat/agent-model-catalog/agent-model-catalog-entry'
 import { piRpcProviderLink, type PiRpcResolvedLaunch } from './rpc-launch-resolution'
-import { piModelOptionId, readPiRpcCommands, readPiRpcSessionOptions } from './rpc-options'
+import { piRunningOptions, readPiRpcCommands, readPiRpcSessionOptions } from './rpc-options'
 import { piRpcStateSchema, type PiRpcState } from './rpc-protocol'
 import type { PiRpcConnection, PiRpcSessionDeps } from './rpc-session'
 
@@ -52,13 +52,8 @@ export class PiRpcSessionStartup {
       this.deps.profile?.agent
     )
     this.setState(state)
-    const current: AgentSessionOptionsResult['current'] = {
-      model: state.model ? piModelOptionId(state.model.provider, state.model.id) : '',
-      ...(state.thinkingLevel ? { effort: state.thinkingLevel } : {})
-    }
     this.assertLive(signal)
-    current.confirmed = [...(current.model ? ['model'] : []), ...(current.effort ? ['effort'] : [])]
-    return { link, reportedOptions: current }
+    return { link, reportedOptions: piRunningOptions(state) }
   }
 
   /** After the open: the listing and the `/` commands reach the host as later reports, and a read

@@ -168,7 +168,7 @@ export function freshStartStopWords(reason: FreshStartStop): string {
     case 'failed':
       return translate(
         'components.chat.freshStart.stop.failed',
-        'Quirky couldn’t start fresh. Nothing was changed.'
+        'Quirky couldn’t start fresh. No new chat was made.'
       )
   }
 }

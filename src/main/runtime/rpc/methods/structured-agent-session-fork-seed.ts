@@ -11,6 +11,7 @@ import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalRenderItem
 } from '../../../../shared/agent-session-journal-types'
+import { agentSessionTranscriptRows } from '../../../../shared/agent-session-context-clear'
 import type { AgentJournalForkItem } from '../../../../shared/agent-session-journal-v1-items'
 import { isSettledBackgroundTaskState } from '../../../../shared/native-chat-background-task-row'
 import { readAgentJournalTurn } from '../../../../shared/agent-session-turn-record'
@@ -52,17 +53,24 @@ export function heldForkSeed(
   return isReadOnlyChat(source) ? { accountHome, ...seed, launchBounds } : seed
 }
 
+/** What a fresh start keeps of the person's words in the chat it made, unless they cleared it. */
+export function askedBefore(items: readonly AgentJournalRenderItem[]): string[] | undefined {
+  const opening = agentSessionTranscriptRows(items).find(({ body }) => body.kind === 'fork')?.body
+  return opening?.kind === 'fork' ? opening.asked : undefined
+}
+
 export function forkOpeningItem(
   record: AgentSessionRecord,
   fromItemId: string | undefined,
-  freshStart?: true
+  { asked, freshStart }: Pick<AgentJournalForkItem, 'asked' | 'freshStart'>
 ): JournalReplacementItem {
   const body: AgentJournalForkItem = {
     kind: 'fork',
     fromSessionId: record.sessionId,
     ...(fromItemId ? { fromItemId } : {}),
     ...(record.conversationName ? { fromTitle: record.conversationName } : {}),
-    ...(freshStart ? { freshStart } : {})
+    ...(freshStart ? { freshStart } : {}),
+    ...(asked ? { asked } : {})
   }
   return {
     identity: FORK_ITEM_IDENTITY,
@@ -236,6 +244,7 @@ export function seededFork(
   dormantSegments: AgentSessionDormantSegment[]
 } {
   const sourceSegmentId = segmentId ?? record.liveSegmentId ?? null
+  const opening = forkOpeningItem(record, fromItemId, { asked: askedBefore(items) })
   const liveSegmentId = `seg_${randomUUID()}`
   const history = seededHistory(
     items,
@@ -245,7 +254,7 @@ export function seededFork(
   )
   if (providerCopied) {
     return {
-      openingItems: [forkOpeningItem(record, fromItemId), ...history.rows],
+      openingItems: [opening, ...history.rows],
       liveSegmentId,
       dormantSegments: carriedSegments(record, history.rows, sourceSegmentId)
     }
@@ -272,7 +281,7 @@ export function seededFork(
   const owed = fromItemId ? undefined : record.pendingHandoff
   return {
     openingItems: [
-      forkOpeningItem(record, fromItemId),
+      opening,
       ...history.rows,
       {
         identity,

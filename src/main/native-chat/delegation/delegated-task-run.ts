@@ -10,6 +10,7 @@ import {
   type DelegatedTaskRequest,
   type DelegatedTool
 } from '../../../shared/delegation/delegated-task'
+import { MICROS_PER_USD } from '../../../shared/agent-session-spend'
 import { patchBetweenTrees } from '../../fork-loops/loop-checkpoint-tree'
 import type { JournalHostDatabase } from '../agent-session-journal/journal-host-database'
 import type { DelegatedRun } from '../consult/consult-model'
@@ -18,7 +19,7 @@ import type { PeerTurnResult } from '../consult/peer-turn-result'
 import { changedPaths, copyTree, takeProposal } from './delegated-copies'
 import { delegatedTaskBrief, type ReviewSubject } from './delegated-task-brief'
 import { delegatedTaskFolder, pathOutside, writeDelegatedTaskGuard } from './delegated-task-guard'
-import type { DelegationLedger, LedgerRoot } from './delegation-ledger'
+import type { DelegationLedger, LedgerRoot, TaskCost } from './delegation-ledger'
 
 export type DelegationHostPorts = {
   engine: ConsultEngine
@@ -27,8 +28,8 @@ export type DelegationHostPorts = {
   workspaceFolder: (sessionId: string) => Promise<string | null>
   /** The model a chat's agent runs now. */
   leadModel: (sessionId: string) => Promise<string | null>
-  /** What a session has cost so far, in dollars; null when nobody measured it. */
-  sessionCost: (sessionId: string) => Promise<number | null>
+  /** What a session has cost so far; null when nobody measured it. */
+  sessionCost: (sessionId: string) => Promise<TaskCost | null>
   /** Whether the program of a session that was ended is proven gone. */
   hasExited: (sessionId: string) => Promise<boolean>
 }
@@ -56,7 +57,7 @@ const COST_INTERVAL_MS = 2_000
 const IGNORED_STOP_MS = 15_000
 
 export function budgetMicros({ budgetUsd }: Pick<DelegatedTaskRequest, 'budgetUsd'>): number {
-  return Math.ceil(budgetUsd * 1_000_000)
+  return Math.ceil(budgetUsd * MICROS_PER_USD)
 }
 
 export class DelegatedTaskRun implements DelegatedRun {
@@ -157,11 +158,11 @@ export class DelegatedTaskRun implements DelegatedRun {
     const watchCost = (): void => {
       this.timers.push(
         setTimeout(() => {
-          void this.costMicros(sessionId).then((spent) => {
+          void this.costOf(sessionId).then((spent) => {
             if (this.timers.length === 0) {
               return
             }
-            if (spent !== null && spent > limit) {
+            if (spent !== null && spent.micros > limit) {
               this.overBudget = true
               run?.stop?.abort()
               return
@@ -178,7 +179,7 @@ export class DelegatedTaskRun implements DelegatedRun {
     const { context, plan } = this
     this.timers.forEach(clearTimeout)
     this.timers = []
-    const costMicros = sessionId === null ? null : await this.costMicros(sessionId)
+    const cost = sessionId === null ? null : await this.costOf(sessionId)
     const exited = sessionId === null ? null : await this.endProgram(sessionId)
     const proposal =
       sessionId === null || !exited
@@ -199,20 +200,26 @@ export class DelegatedTaskRun implements DelegatedRun {
               ? 'cancelled'
               : 'failed',
         proof: sessionId === null ? 'not-sent' : exited ? 'exited' : null,
-        costMicros
+        cost
       })
     )
-    return this.told(reported, costMicros, proposal)
+    return this.told(reported, cost, proposal)
   }
 
   /** The result as its card says it: what the host saw, not only what the agent claims. */
   private told(
     result: PeerTurnResult,
-    costMicros: number | null,
+    cost: TaskCost | null,
     proposal: DelegatedProposal | null
   ): PeerTurnResult {
-    const spent = costMicros === null ? result.usage?.costUsd : Math.max(costMicros / 1_000_000, 0)
-    const usage = result.usage ? { ...result.usage, costUsd: spent ?? null } : null
+    const usage =
+      result.usage && cost
+        ? {
+            ...result.usage,
+            costUsd: cost.micros / MICROS_PER_USD,
+            costQuality: cost.quality === 'reported' ? undefined : ('estimated' as const)
+          }
+        : result.usage
     const evidence = !proposal
       ? ''
       : proposal.patch === null
@@ -263,9 +270,8 @@ export class DelegatedTaskRun implements DelegatedRun {
     return hasExited(sessionId)
   }
 
-  private async costMicros(sessionId: string): Promise<number | null> {
-    const usd = await this.context.ports.sessionCost(sessionId).catch(() => null)
-    return usd === null ? null : Math.round(usd * 1_000_000)
+  private costOf(sessionId: string): Promise<TaskCost | null> {
+    return this.context.ports.sessionCost(sessionId).catch(() => null)
   }
 
   private now(): number {

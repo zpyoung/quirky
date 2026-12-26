@@ -260,7 +260,7 @@ export class HostDelegations {
         this.ledger.ended(delegation.root, id, {
           outcome: 'cancelled',
           proof: 'not-sent',
-          costMicros: null
+          cost: null
         })
       }
     }

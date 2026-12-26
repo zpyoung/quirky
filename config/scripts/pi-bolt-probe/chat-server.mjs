@@ -17,6 +17,7 @@ import {
 } from '../quirkyd-entry-build.mjs'
 import { commitAll, eventually, STANDIN_KEY } from './harness-bridge-host.mjs'
 import { STANDIN_MODEL_ID } from './probe-run.mjs'
+import { serverProcessQuestions } from './server-process-questions.mjs'
 import { startStandin } from './standin-model.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..', '..')
@@ -144,14 +145,7 @@ export async function openChatServer(
   let server = null
   let worktree = null
 
-  const ask = (message) => {
-    const { process: child, waiting } = server
-    return new Promise((resolve, reject) => {
-      const id = randomUUID()
-      waiting.set(id, { resolve, reject })
-      child.send({ id, ...message })
-    })
-  }
+  const ask = (message) => server.ask(message)
   const rpc = (method, params, as = CALLERS.desktop) => ask({ method, params, as })
   const answered = async (method, params, as) => {
     const reply = await rpc(method, params, as)
@@ -224,33 +218,14 @@ export async function openChatServer(
           stdio: ['ignore', 'pipe', 'pipe', 'ipc']
         }
       )
-      const waiting = new Map()
-      const { promise: exited, resolve: onExit } = Promise.withResolvers()
-      const { promise: ready, resolve: onReady, reject: onDead } = Promise.withResolvers()
       for (const stream of [child.stdout, child.stderr]) {
         stream.on('data', (data) => log.push(String(data).trimEnd()))
       }
-      child.on('message', ({ id, value, error, ready: isReady }) => {
-        if (isReady) {
-          onReady()
-          return
-        }
-        const { resolve, reject } = waiting.get(id)
-        waiting.delete(id)
-        if (error) {
-          reject(new Error(error))
-        } else {
-          resolve(value)
-        }
-      })
-      child.on('exit', (code, signal) => {
-        const gone = new Error(`the server ended: ${code ?? signal}\n${log.slice(-20).join('\n')}`)
-        onDead(gone)
-        waiting.forEach(({ reject }) => reject(gone))
-        onExit(signal ?? code)
-      })
-      server = { process: child, waiting, exited }
-      await ready
+      server = {
+        process: child,
+        ...serverProcessQuestions(child, () => log.slice(-20).join('\n'))
+      }
+      await server.ready
       await approve('agent')
       await approve('extension', { modules, allowUntested: true })
       await eventually('the agent', () => ask({ part: 'agentRegistered', agent }))
