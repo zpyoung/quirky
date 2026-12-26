@@ -193,8 +193,12 @@ export async function callStructuredAgentSession<TResult>(
   target: RuntimeClientTarget,
   method: string,
   params?: unknown,
-  /** For a caller that checked the remote host's compatibility itself, just before. */
-  options: { skipCompatibilityCheck?: true } = {}
+  /** For a caller that checked the remote host's compatibility itself, just before. `additionalClientCapabilities`
+   *  rides only this request (the checkpoint calls) so the identity list stays at the released size. */
+  options: {
+    skipCompatibilityCheck?: true
+    additionalClientCapabilities?: readonly RuntimeCapability[]
+  } = {}
 ): Promise<TResult> {
   if (
     method === 'agentSession.rewind' &&
@@ -207,7 +211,9 @@ export async function callStructuredAgentSession<TResult>(
     throw new Error('Rewinding requires a newer Quirky server. Update the server and try again.')
   }
   const timeoutMs = STRUCTURED_AGENT_SESSION_METHOD_TIMEOUT_MS.get(method)
-  return timeoutMs === undefined && !options.skipCompatibilityCheck
+  return timeoutMs === undefined &&
+    !options.skipCompatibilityCheck &&
+    options.additionalClientCapabilities === undefined
     ? callRuntimeRpc<TResult>(target, method, params)
     : callRuntimeRpc<TResult>(target, method, params, {
         ...(timeoutMs === undefined ? {} : { timeoutMs }),

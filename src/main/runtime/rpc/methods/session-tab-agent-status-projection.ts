@@ -23,12 +23,11 @@ export const CLAUDE_STRUCTURED_CHAT_DESKTOP_ONLY_TAB_TITLE = 'Open on desktop'
 
 function clientCanRenderStructuredAgentSessionTab(
   tab: RuntimeMobileSessionAgentTab,
-  clientCapabilities: readonly RuntimeCapability[] | undefined,
-  deriveEngineCapabilities: boolean = false
+  clientCapabilities: readonly RuntimeCapability[] | undefined
 ): boolean {
   // Every shipped client reads only Claude and Codex as chats; any other agent's tab would list
   // with an empty pane, so it waits for a client that says it renders the host's agents.
-  return clientRendersStructuredAgent(clientCapabilities, tab.agent, deriveEngineCapabilities)
+  return clientRendersStructuredAgent(clientCapabilities, tab.agent)
 }
 
 function resolveMobileStructuredChatFallbackTitle(
@@ -74,7 +73,7 @@ export function projectSessionTabAgentStatus<TPayload extends SessionTabsPayload
     if (structuredVisible && clientKind !== undefined) {
       projected = projectAgentSessionTabsOut(
         projected,
-        (tab) => !clientCanRenderStructuredAgentSessionTab(tab, clientCapabilities, true)
+        (tab) => !clientCanRenderStructuredAgentSessionTab(tab, clientCapabilities)
       )
     }
   }
@@ -179,7 +178,7 @@ export function assertAgentSessionTabDestructiveMutationSupported(
   const tab = payload.tabs.find((candidate) => candidate.id === tabId)
   if (
     tab?.type === 'agent-session' &&
-    !clientCanRenderStructuredAgentSessionTab(tab, clientCapabilities, clientKind !== 'mobile')
+    !clientCanRenderStructuredAgentSessionTab(tab, clientCapabilities)
   ) {
     throw new Error('structured_agent_session_unsupported')
   }

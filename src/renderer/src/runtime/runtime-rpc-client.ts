@@ -41,6 +41,7 @@ export async function callRuntimeRpc<TResult>(
     signal?: AbortSignal
     expectedEnvironmentPairingRevision?: number
     expectedEnvironmentRuntimeId?: string
+    additionalClientCapabilities?: readonly RuntimeCapability[]
     beforeSend?: () => void
   } = {}
 ): Promise<TResult> {
@@ -84,7 +85,8 @@ export async function callRuntimeRpc<TResult>(
           timeoutMs: options.timeoutMs,
           signal: options.signal,
           expectedEnvironmentPairingRevision,
-          expectedEnvironmentRuntimeId: options.expectedEnvironmentRuntimeId
+          expectedEnvironmentRuntimeId: options.expectedEnvironmentRuntimeId,
+          additionalClientCapabilities: options.additionalClientCapabilities
         })
   return unwrapRuntimeRpcResult<TResult>(response as RuntimeRpcResponse<TResult>)
 }

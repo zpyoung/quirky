@@ -52,11 +52,7 @@ export function installPluginAgentDriverSource(source: PluginAgentDriverSource):
  *  Pi RPC agent, also needs dialog-shape support. */
 export function clientRendersStructuredAgent(
   clientCapabilities: readonly RuntimeCapability[] | undefined,
-  agent: string,
-  // Renderer generations that render any registered agent may derive the per-engine
-  // capabilities from the registered-agents capability (see the callers that pass this);
-  // every other audience keeps the explicit per-engine requirement.
-  deriveEngineCapabilities: boolean = false
+  agent: string
 ): boolean {
   if (!clientCapabilities?.includes(STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY)) {
     return false
@@ -70,14 +66,7 @@ export function clientRendersStructuredAgent(
     return false
   }
   const engineCapability = structuredChatEngineCapability(agent)
-  const derivesEngineCapabilities =
-    deriveEngineCapabilities &&
-    clientCapabilities.includes(STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY)
-  if (
-    engineCapability &&
-    !derivesEngineCapabilities &&
-    !clientCapabilities.includes(engineCapability)
-  ) {
+  if (engineCapability && !clientCapabilities.includes(engineCapability)) {
     return false
   }
   return clientCapabilities.includes(
@@ -98,11 +87,7 @@ export function clientOpensStructuredChatFromHistory(
     supportsStructuredAgentSessions(context) &&
     (context.clientKind === undefined ||
       isAgentSessionHandleProvider(agent) ||
-      clientRendersStructuredAgent(
-        context.clientCapabilities,
-        agent,
-        context.clientKind !== 'mobile'
-      ))
+      clientRendersStructuredAgent(context.clientCapabilities, agent))
   )
 }
 
@@ -114,7 +99,7 @@ export function clientReadsStructuredSessionAgent(
   return (
     (agent !== 'pi' && !isPluginAgentId(agent) && !structuredChatEngineCapability(agent)) ||
     context.clientKind === undefined ||
-    clientRendersStructuredAgent(context.clientCapabilities, agent, context.clientKind !== 'mobile')
+    clientRendersStructuredAgent(context.clientCapabilities, agent)
   )
 }
 
@@ -127,8 +112,7 @@ export function structuredAgentsReadBy(
   if (context.clientKind === undefined) {
     return undefined
   }
-  const reads = (agent: string) =>
-    clientRendersStructuredAgent(context.clientCapabilities, agent, context.clientKind !== 'mobile')
+  const reads = (agent: string) => clientRendersStructuredAgent(context.clientCapabilities, agent)
   return agents.every(reads) ? undefined : reads
 }
 

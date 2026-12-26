@@ -1,6 +1,10 @@
 import '../unused-default-rpc-methods.test-fixture'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES } from '../../../ipc/desktop-renderer-runtime-capabilities'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/electron-remote-runtime-client-capabilities'
+import { remoteRuntimeClientCapabilities } from '../../../../shared/remote-runtime-client-capabilities'
+import { WORKSPACE_UNREAD_HOST_RAISES_CAPABILITY } from '../../../../shared/workspace-unread-raise-capability'
+import { parseRuntimeClientCapabilities } from '../runtime-client-capabilities'
 import {
   AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_RUNTIME_CAPABILITY,
   AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY
@@ -31,6 +35,23 @@ beforeEach(installStructuredHostStub)
 afterEach(clearStructuredHostStub)
 
 describe('candidate checkpoint client capability', () => {
+  it('keeps the released paired identity surface inside the legacy parser maximum', () => {
+    // Checkpoint/export caps ride per-request (see the renderer candidate client), never the
+    // identity list: an older parser drops an oversized list whole, taking every previous
+    // feature with it, so the released surface stays exactly as it was.
+    expect(ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES).not.toContain(
+      AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY
+    )
+    expect(ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES).not.toContain(
+      AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_RUNTIME_CAPABILITY
+    )
+    const declared = remoteRuntimeClientCapabilities([
+      ...ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
+      WORKSPACE_UNREAD_HOST_RAISES_CAPABILITY
+    ])
+    expect(parseRuntimeClientCapabilities(declared)).toEqual(declared)
+  })
+
   it('the desktop renderer list reaches checkpoints and disposable export on its own host', async () => {
     expect(
       await call('agentSession.candidateCheckpoints', LIST_PARAMS, DESKTOP_CLIENT)
