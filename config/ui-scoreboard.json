@@ -1431,9 +1431,10 @@
     },
     {
       "id": "pi-bolt-trajectory-inspector",
-      "sourceSha": "8663cfaab0ac6c17a0ef13ee66696e04080d0d9c",
-      "runId": 52005832311,
+      "sourceSha": "c4d3bfe7e55bc97a9c65292578468fb7f5612d39",
+      "runId": 52014015333,
       "specs": [
+        "tests/e2e/plugin-agent-fresh-start.spec.ts",
         "tests/e2e/pi-bolt-trajectory-inspector.spec.ts",
         "tests/e2e/plugin-chat-view.spec.ts"
       ],
