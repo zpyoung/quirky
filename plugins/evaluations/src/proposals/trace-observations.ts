@@ -124,8 +124,8 @@ export function traceObservationsFromRecords(
       ]).slice(0, 40)}`
       observations.push({
         observationId,
-        runId: tokenOrDigest('trace_run', `${projectKey}:${record.id}:${attempt.id}`),
-        taskId: tokenOrDigest('trace_task', `${projectKey}:${record.id}`),
+        runId: tokenOrDigest('trace-run', `${projectKey}:${record.id}:${attempt.id}`),
+        taskId: tokenOrDigest('trace-task', `${projectKey}:${record.id}`),
         familyId: tokenOrNull(joined?.familyId),
         attempt: index + 1,
         cohort,
@@ -293,7 +293,11 @@ export function mergeTraceIntoPipeline(
     version: 1,
     asOf: Math.max(pipeline.asOf, traced.snapshot.asOf),
     observations,
-    sources: [...pipeline.sources, ...traced.snapshot.sources],
+    // No trace observations means no trace source: pipeline-only snapshots stay exactly as they were.
+    sources:
+      traced.snapshot.observations.length === 0
+        ? pipeline.sources
+        : [...pipeline.sources, ...traced.snapshot.sources],
     ...(pipeline.familyGrouping ? { familyGrouping: pipeline.familyGrouping } : {})
   })
 }

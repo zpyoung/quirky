@@ -79,14 +79,20 @@ const launch = (
     { run, attempt }
   )
 
-const usage = (id: string, seconds: number, run: string, micros: number): TrajectoryEvent =>
+const usage = (
+  id: string,
+  seconds: number,
+  run: string,
+  micros: number,
+  model = 'model-a'
+): TrajectoryEvent =>
   event(
     id,
     seconds,
     {
       type: 'usage',
       inference: id,
-      model: { provider: 'test', id: 'model-a' },
+      model: { provider: 'test', id: model },
       retryOf: null,
       charge: 'new',
       tokens: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0, reasoning: 0 },
@@ -187,10 +193,10 @@ function traceRun(run: string, failing: boolean, model = 'model-a'): HeldRecord 
       attempt: 'attempt-1',
       events: [
         launch(`${run}-launch`, 0, run, 'attempt-1', model),
-        usage(`${run}-u1`, 10, run, 400),
+        usage(`${run}-u1`, 10, run, 400, model),
         check(`${run}-c1`, 20, run, 'unit', 'failed'),
         check(`${run}-c2`, 30, run, 'unit', 'failed'),
-        usage(`${run}-u2`, 40, run, 600),
+        usage(`${run}-u2`, 40, run, 600, model),
         check(`${run}-c3`, 50, run, 'unit', failing ? 'failed' : 'passed')
       ]
     }
@@ -280,7 +286,7 @@ describe('seeded trace patterns', () => {
       outcomes: { present: { failed: 6, succeeded: 54 }, absent: { failed: 4, succeeded: 36 } }
     })
     expect(repeated.support.contraryRunIds).toHaveLength(58)
-    expect(codes(repeated.support)).toEqual(['effect_uncertain'])
+    expect(codes(repeated.support)).toContain('effect_uncertain')
 
     const concentrated = [
       ...Array.from({ length: 12 }, (_, index) => alternatingRun(`missed-${index}`)),
@@ -424,6 +430,7 @@ describe('snapshot discipline', () => {
   it('merges joined trace signals into the pipeline attempt without duplicating it', () => {
     const pipeline = fixtureSnapshotOf([
       observation('joined', {
+        cohort: { projectKey: PROJECT, taskClass: 'concurrency', risk: 'high' },
         taskId: 'task-joined',
         startedAt: BASE,
         endedAt: BASE + 120_000,

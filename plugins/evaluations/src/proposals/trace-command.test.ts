@@ -210,10 +210,12 @@ async function analyzeAndFind(): Promise<string> {
   })
   const found = z
     .object({
-      value: z.object({ items: z.array(z.object({ id: z.string(), patternId: z.string() })) })
+      value: z.object({
+        items: z.array(z.object({ id: z.string(), pattern: z.object({ id: z.string() }) }))
+      })
     })
     .parse(await scene.tool('evaluations_findings', { status: 'supported' }))
-  const finding = found.value.items.find(({ patternId }) => patternId === 'repeated-failure')
+  const finding = found.value.items.find(({ pattern }) => pattern.id === 'repeated-failure')
   if (finding === undefined) {
     throw new Error('pipeline_finding_missing')
   }

@@ -360,11 +360,16 @@ describe('joint failed-run and trajectory improvement', () => {
     const revised = traceSnapshot(true)
     const revisedFinding = await analyze(revised, TRACE_REPEATED_FAILURE.id, TRACE_AS_OF)
     const third = await draft(revisedFinding, TRACE_REPEATED_FAILURE.id, 'joint-op-4', revised)
-    expect(third).toMatchObject({ ok: true, kind: 'merged', proposalId: first.proposalId })
+    // The gate refuses evidence from another parent revision outright instead of pooling it:
+    // the incompatible revision stays entirely separate from the one current trial.
+    expect(third).toMatchObject({ ok: false, kind: 'observation' })
+    expect(third.ok === false && third.reasons.map(({ code }) => code)).toContain(
+      'evidence_from_other_revision'
+    )
     const mergedProposal = proposalOf(first.proposalId)
     expect(mergedProposal.trialIdentity).toBe(proposal.trialIdentity)
-    expect(mergedProposal.sources).toHaveLength(3)
-    expect(mergedProposal.sources[2]?.state).toBe('incompatible-revision')
+    expect(mergedProposal.sources).toHaveLength(2)
+    expect(mergedProposal.sources.every(({ state }) => state === 'current')).toBe(true)
     expect(mergedProposal.status).toBe('draft')
   })
 })
