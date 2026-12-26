@@ -1,5 +1,6 @@
 import {
   defineHarnessModule,
+  HarnessBridgeError,
   type AgentManifestResult,
   type ContextRequestReport,
   type PiRunFacts
@@ -128,11 +129,14 @@ export const pinnedContext = defineHarnessModule({
       let manifest: AgentManifestResult
       try {
         manifest = await bridge.request('manifest', {}, { timeoutMs: MANIFEST_MS })
-      } catch {
-        // No authoritative answer arrived (older host, timeout, disconnect): unavailable,
-        // pins-only. Only a completed denied/unresolved verdict from the host blocks, so a
-        // slow or absent plugin can never disable ordinary chat at startup.
-        manifest = { status: 'unavailable' }
+      } catch (error) {
+        // An older host has no manifest request at all and answers immediately:
+        // unavailable, pins-only, no pointless wait. Any other failure comes from a
+        // host that negotiated the request, where the host source itself distinguishes
+        // first-answer startup (unavailable) from negotiated failure (denied); a
+        // transport error here is denied, never consent to send unreviewed work.
+        const code = error instanceof HarnessBridgeError ? error.code : 'failed'
+        manifest = code === 'unknown-command' ? { status: 'unavailable' } : { status: 'denied' }
       }
       // Persisted reports never echo approved text back into status storage.
       bridge.report(

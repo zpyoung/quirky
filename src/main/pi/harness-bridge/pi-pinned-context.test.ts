@@ -231,7 +231,7 @@ describe('pinned-context hook enforcement', () => {
     expect(bridge.reports).toContainEqual(['manifest', { status: 'unavailable' }])
   })
 
-  it('treats a transient timeout like an older host: ordinary work is never disabled', async () => {
+  it('distinguishes a transient timeout on a negotiated host from an older host', async () => {
     const timedOut = fakeBridge({
       effective,
       manifest: async () => {
@@ -244,9 +244,12 @@ describe('pinned-context hook enforcement', () => {
       context: { abort: () => void }
     ) => Promise<void>
     await started({}, { abort })
-    expect(abort).not.toHaveBeenCalled()
-    const timedOutResult = await contextOf(timedOut)({ messages: ['orig'] }, run, {})
-    expect(JSON.stringify(timedOutResult)).toContain('PINNED-TEXT')
+    expect(abort).toHaveBeenCalledOnce()
+    const abortAtHook = vi.fn()
+    expect(
+      await contextOf(timedOut)({ messages: ['orig'] }, run, { abort: abortAtHook })
+    ).toBeUndefined()
+    expect(abortAtHook).toHaveBeenCalledOnce()
 
     const older = fakeBridge({
       effective,

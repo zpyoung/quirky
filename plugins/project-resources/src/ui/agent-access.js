@@ -24,12 +24,16 @@ export function createAgentAccess(panel, root) {
     }
   }
 
-  async function ask(command, input) {
+  async function ask(command, input, quiet = false) {
     try {
       const answer = await invoke(command, input)
       return answer
     } catch {
-      say(t(unreachable), true)
+      // Background resolution stays silent: the shared feedback line belongs to the
+      // row being edited, and a failed manifest read must not shadow its problem text.
+      if (!quiet) {
+        say(t(unreachable), true)
+      }
       return null
     }
   }
@@ -308,9 +312,9 @@ export function createAgentAccess(panel, root) {
       return
     }
     const [manifestAnswer, suggestionAnswer, collectionAnswer] = await Promise.all([
-      ask('manifest.read', { projectKey: key }),
-      ask('suggestions.list', { projectKey: key }),
-      ask('collections.list', { projectKey: key })
+      ask('manifest.read', { projectKey: key }, true),
+      ask('suggestions.list', { projectKey: key }, true),
+      ask('collections.list', { projectKey: key }, true)
     ])
     if (at !== turn || key !== state.key || !manifestAnswer || !suggestionAnswer) {
       return

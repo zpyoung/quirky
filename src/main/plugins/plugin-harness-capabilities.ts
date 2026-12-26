@@ -36,8 +36,10 @@ const denied = (): AgentManifestResult => ({ status: 'denied' })
  *  failure — plugin off, not granted, workspace unknown, older plugin — is explicit. */
 async function agentManifestOf(
   host: HarnessPluginHost & Pick<PluginService, 'providers'>,
-  chat: { workspace: string; workspaceKind: string; session: string }
+  chat: { workspace: string; workspaceKind: string; session: string },
+  negotiated: Set<string>
 ): Promise<AgentManifestResult> {
+  let projectKey: string | null = null
   try {
     await host.whenReady('invocation')
     const plugin = host.findValidPlugin(MANIFEST_PROVIDER)
@@ -45,15 +47,16 @@ async function agentManifestOf(
     if (!plugin || !identities || host.activationState(plugin) !== 'approved') {
       return unavailable()
     }
-    const projectKey = (plugin.projectScopes ?? []).find((key) => {
-      if (!holdsProjectGrant(plugin, key, host.options.projectGrants)) {
-        return false
-      }
-      const { folders, worktrees } = approvedCatalog(identities, [key])
-      return chat.workspaceKind === 'folder'
-        ? folders.some(({ id }) => folderWorkspaceKey(id) === chat.workspace)
-        : worktrees.some(({ id }) => id === chat.workspace)
-    })
+    projectKey =
+      (plugin.projectScopes ?? []).find((key) => {
+        if (!holdsProjectGrant(plugin, key, host.options.projectGrants)) {
+          return false
+        }
+        const { folders, worktrees } = approvedCatalog(identities, [key])
+        return chat.workspaceKind === 'folder'
+          ? folders.some(({ id }) => folderWorkspaceKey(id) === chat.workspace)
+          : worktrees.some(({ id }) => id === chat.workspace)
+      }) ?? null
     if (!projectKey) {
       return unavailable()
     }
@@ -72,8 +75,12 @@ async function agentManifestOf(
       null
     )
     if (!answer?.available) {
-      return denied()
+      // Negotiated at a supported host only once the provider has answered for this
+      // project. Before that, a slow first start is unavailable, never a refusal that
+      // disables ordinary work; after it, a failure cannot be read as consent to send.
+      return negotiated.has(projectKey) ? denied() : unavailable()
     }
+    negotiated.add(projectKey)
     const result = answer.result as {
       manifest?: { unresolved?: { resourceId: string; reason: string }[] }
       agentManifest?: unknown[]
@@ -86,8 +93,7 @@ async function agentManifestOf(
       checkedAt: result.checkedAt ?? 0
     })
   } catch {
-    // The plugin was asked and could not be verified: a refusal, not an absence.
-    return denied()
+    return projectKey && negotiated.has(projectKey) ? denied() : unavailable()
   }
 }
 
@@ -98,9 +104,10 @@ export function pluginHarnessSources(
     }
 ): HarnessCapabilitySources {
   const { languageServers: servers, sourceSnapshots: workspaces, chatTraces: traces } = host.options
+  const negotiated = new Set<string>()
   return {
     plugins: pluginHarnessCapabilities(host),
-    agentManifest: (chat) => agentManifestOf(host, chat),
+    agentManifest: (chat) => agentManifestOf(host, chat, negotiated),
     impact: pluginImpactProvider(host),
     ownership: pluginOwnershipSource(host),
     ...(servers && workspaces ? { languages: { servers, workspaces } } : {}),

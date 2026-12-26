@@ -147,12 +147,7 @@ export function approvedCatalog(
       const owner = worktreeProjectKey(input, tree)
       return owner !== undefined && permitted.has(owner)
     })
-    .map(({ id, repoId, projectId, branch }) => ({
-      id,
-      repoId,
-      projectId,
-      ...(branch ? { branch: branch.replace(/^refs\/heads\//, '') } : {})
-    }))
+    .map(({ id, repoId, projectId }) => ({ id, repoId, projectId }))
   const live = new Set([
     ...projects.map((p) => `project:${p.id}`),
     ...folders.map((f) => `folder:${f.id}`)
@@ -167,6 +162,25 @@ export function approvedCatalog(
       .filter((group) => ancestors.has(group.id))
       .map(({ id, name, parentGroupId }) => ({ id, name, parentGroupId })),
     detached: approved.filter((key) => !live.has(key))
+  }
+}
+
+/** Branch identity, added only for the one plugin authorized to scope by it. The shared
+ *  approved projection stays byte-stable for every other plugin. */
+export function withWorktreeBranches(
+  catalog: PluginProjectCatalog,
+  identities: ProjectIdentities
+): PluginProjectCatalog {
+  const branches = new Map(
+    identities.worktrees.flatMap((tree) =>
+      tree.branch ? [[tree.id, tree.branch.replace(/^refs\/heads\//, '')] as const] : []
+    )
+  )
+  return {
+    ...catalog,
+    worktrees: catalog.worktrees.map((tree) =>
+      branches.has(tree.id) ? { ...tree, branch: branches.get(tree.id) } : tree
+    )
   }
 }
 
