@@ -183,6 +183,16 @@ describe('quirky loop budget', () => {
     expect(text).toContain("A time limit covers the loop's own turns only.")
     expect(text).toContain('work in another agent  uncertain  cost unknown  pipeline stage: Claude')
 
+    respond({
+      ...BUDGET,
+      nestedWork: {
+        working: 0,
+        unverified: 0,
+        agents: { [operationId]: { agent: 'claude', startedAs: 'from-a-newer-host' } }
+      }
+    })
+    expect(await run('loop budget', [])).toContain('from a newer host: Claude')
+
     respond(BUDGET)
     expect(await run('loop budget', [])).not.toContain('this loop')
   })

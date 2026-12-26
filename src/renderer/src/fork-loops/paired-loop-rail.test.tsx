@@ -164,6 +164,17 @@ describe('loop rail on a paired tab', () => {
     expect(host.actions).toEqual([['loops:resume', { loopId: 'loop-1' }]])
   })
 
+  it('says why a loop paused when only its newer host knows the reason', async () => {
+    const known = makeAdaptiveLoop(completeObjective, null, {
+      state: 'paused',
+      tab: makePairedLoop().tab
+    })
+    installHost('env-a', Object.assign(known, { pauseReason: 'moon-phase' }))
+    await renderPairedTab()
+
+    expect(screen.getByText('Moon phase')).toBeInTheDocument()
+  })
+
   it('reads and dismisses a finding of the critic on the host that owns the loop', async () => {
     const summary = {
       level: 'keep-going',

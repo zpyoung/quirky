@@ -16,6 +16,9 @@ export function nestedAgentText({ agent, startedAs }: LoopNestedReport['agents']
       return translate('fork.loops.adaptive.budget.nested.terminal', '{{agent}} in a terminal', {
         agent: name
       })
+    default:
+      // only a newer host has it
+      return name
   }
 }
 
