@@ -34,6 +34,7 @@ import { adaptiveLoop } from './loop-budget.test-support'
 import { loopChatPayer } from './loop-chat-payer'
 import { closeHarnessDatabases } from './loop-driver.test-support'
 import { createNestedAgents } from './loop-nested-agents'
+import { replacingChatOrigin, type NestedOrigin } from './loop-nested-start'
 import { LOOP_AGENT, nestedHarnessWith } from './loop-nested-work.test-support'
 
 installPluginChatRig()
@@ -276,6 +277,56 @@ it('finds a chat again whose fresh start Quirky didn’t live to record, or prov
   expect(h.nested.sessionsOf('loop-1').map(({ address }) => address?.sessionId)).toEqual([
     lead,
     made
+  ])
+  await h.service.shutdown()
+})
+
+it('finds a fresh-start launch saved under its old name before the upgrade, and asks for it only once', async () => {
+  const { h, lead } = await loopWithChat()
+  const successor = await running(undefined, { operationId: 'trial-upgrade' })
+  const record = rig.store.getRecord(lead)
+  const [leadSession] = h.nested.sessionsOf('loop-1')
+  if (!record || !leadSession) {
+    throw new Error('the chat and its paid session have records')
+  }
+  // Saved before the upgrade bound it: the origin the old host wrote, no address yet.
+  const saved: NestedOrigin = { kind: 'direct', launchId: `replacing-chat:${successor}` }
+  h.nested.addSession({
+    loopId: leadSession.loopId,
+    n: leadSession.n,
+    attempt: leadSession.attempt,
+    raceId: leadSession.raceId,
+    opId: 'op-saved-before-upgrade',
+    origin: saved,
+    address: null,
+    agent: leadSession.agent,
+    model: leadSession.model,
+    lastSeen: 'starting',
+    finalMicros: null,
+    finalSeenAt: null,
+    stop: null,
+    closedAt: null,
+    createdAt: leadSession.createdAt
+  })
+  expect(replacingChatOrigin(successor)).toEqual(saved)
+  expect(h.nested.sessionAskedBy('loop-1', replacingChatOrigin(successor))?.opId).toBe(
+    'op-saved-before-upgrade'
+  )
+  const agents = createNestedAgents({
+    runtime,
+    tools: {},
+    paneSession: () => null,
+    findLaunch: () => undefined
+  })
+  expect(await agents.find(saved)).toMatchObject({ address: { sessionId: successor } })
+
+  // Asked again after the upgrade, the saved launch is the one that is followed and charged.
+  await loopChatPayer(runtime).replacedBy(record, successor)
+  expect(h.nested.sessionsOf('loop-1')).toHaveLength(2)
+  await h.workOver(h.database).refresh('loop-1', { readsAll: true })
+  expect(h.nested.sessionsOf('loop-1').map(({ address }) => address?.sessionId)).toEqual([
+    lead,
+    successor
   ])
   await h.service.shutdown()
 })
