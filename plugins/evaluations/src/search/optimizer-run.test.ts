@@ -273,9 +273,19 @@ let fixture: RecordedFixture
 let searchId: string
 let file: SearchFile
 
-async function seedSearch(limits?: SearchFile['limits']): Promise<void> {
-  fixture?.db.close()
-  fixture = await openRecordedFixture(FAMILIES)
+let seeded = false
+
+// Exactly one fresh store per test (opened in beforeEach, closed once in afterEach).
+// seedSearch only creates the file/search on that store, once; a second seeding with a
+// change is a test bug and fails loudly instead of silently re-seeding a closed database.
+function seedSearch(change: Partial<SearchFile> = {}): void {
+  if (seeded) {
+    if (Object.keys(change).length > 0) {
+      throw new Error('seedSearch: search already seeded for this test')
+    }
+    return
+  }
+  seeded = true
   // Test-only admission for the trimmed cohort: four families cannot meet the shared fixture's
   // minimumUnits of 8, and at confidence 0.8 a perfect score over four family units bounds at
   // 0.562, below the shared 0.7 pass-rate limit. Production and shared fixtures stay as-is.
@@ -285,18 +295,20 @@ async function seedSearch(limits?: SearchFile['limits']): Promise<void> {
       { id: 'hidden-tests-passed', tolerance: 0, limit: 0.5 },
       { id: 'cost', tolerance: 0, limit: null }
     ],
-    ...(limits ? { limits } : {})
+    ...change
   })
   searchId = addManualSearch(fixture.store, { operationId: 'search-1', file, by: personActor })
 }
 
 beforeEach(async () => {
-  await seedSearch()
+  fixture = await openRecordedFixture(FAMILIES)
+  seeded = false
 })
 
 afterEach(() => fixture.db.close())
 
-function startPlanned(): void {
+function startPlanned(change?: Partial<SearchFile>): void {
+  seedSearch(change)
   const { store } = fixture
   const preview = previewSearch(store, searchId, Date.now())
   expect(preview.reasons).toEqual([])
@@ -354,9 +366,12 @@ function advance(context?: ReturnType<typeof fakeProvider>['context']): Promise<
 }
 
 /** Baseline attempts done and the search opened, with the optimizer approved first. */
-async function openWithOptimizer(fake: ReturnType<typeof fakeProvider>): Promise<void> {
+async function openWithOptimizer(
+  fake: ReturnType<typeof fakeProvider>,
+  change?: Partial<SearchFile>
+): Promise<void> {
   const { store } = fixture
-  startPlanned()
+  startPlanned(change)
   const approved = approveOptimizerRun(
     store,
     searchId,
@@ -373,6 +388,7 @@ async function openWithOptimizer(fake: ReturnType<typeof fakeProvider>): Promise
 }
 
 it('approves once, immutably, and only on a host that proves every guarantee', () => {
+  seedSearch()
   const { store } = fixture
   expect(
     approveOptimizerRun(
@@ -450,11 +466,14 @@ it('keeps manual drafting on an old host without sessions, approval or not', asy
 })
 
 it('drafts through the real search route, seeds only the parent inputs and closes the folder', async () => {
+  const fake = fakeProvider()
   // Exactly one draft granted up front (consistent stop/budget schema): after that draft
   // settles and its folder closes, the exhausted search must not launch a replacement.
-  await seedSearch({ costMicros: 100_000_000, attemptCostMicros: 500_000, drafts: 1, days: 30 })
-  const fake = fakeProvider()
-  await openWithOptimizer(fake)
+  // shortlistLimit 2 still fits the schema (max 8) with a single candidate.
+  await openWithOptimizer(fake, {
+    limits: { costMicros: 100_000_000, attemptCostMicros: 500_000, drafts: 1, days: 30 },
+    stopAfterDraftsWithoutProgress: 1
+  })
   const objectiveBefore = loadManualSearch(fixture.store, searchId).value.start?.objective
   expect(fake.starts).toHaveLength(1)
   expect(fake.folders).toHaveLength(1)
