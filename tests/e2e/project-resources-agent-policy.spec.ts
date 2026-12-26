@@ -98,6 +98,28 @@ test('reviews an agent suggestion in the panel and explains a human-only exclusi
       await frame.getByRole('button', { name: 'Refresh' }).click()
       await expect(access).toContainText('human-only', { timeout: 30_000 })
       await expect(access).toContainText('excluded')
+
+      const refused = z.object({ ok: z.literal(false), code: z.string() }).parse(
+        await runResources(page, 'policies.setOverride', {
+          projectKey: project,
+          operationId: operation(),
+          scopeKind: 'branch',
+          scopeId: 'definitely-not-a-verified-branch',
+          policy: 'required'
+        })
+      )
+      expect(refused.code).toBe('invalid_argument')
+
+      await runResources(page, 'policies.setOverride', {
+        projectKey: project,
+        operationId: operation(),
+        scopeKind: 'resource',
+        scopeId: entry.id,
+        policy: 'reference'
+      })
+      await frame.getByRole('button', { name: 'Refresh' }).click()
+      await expect(access).toContainText('reference', { timeout: 30_000 })
+      await expect(access).toContainText('reference-only')
     })
   })
 })

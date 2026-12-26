@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
+import { agentVisibleFieldSchema } from './agent-policy'
 import { id } from './scoped-command'
 import { labelSchema, purposeSchema, descriptionSchema } from './user-text'
 
@@ -12,7 +13,9 @@ export const suggestionSourceSchema = z.strictObject({
   /** The entry revision the reviewer was shown. */
   revision: z.int().positive(),
   /** The binding revision the reviewer was shown. */
-  bindingRevision: z.int().positive()
+  bindingRevision: z.int().positive(),
+  /** Fields the proposing agent may be shown for this source. Absent means title and guidance. */
+  fields: z.array(agentVisibleFieldSchema).max(2).optional()
 })
 export type SuggestionSource = z.infer<typeof suggestionSourceSchema>
 
@@ -93,3 +96,6 @@ export const effectiveSuggestionState = (
 const DAY_MS = 24 * 60 * 60 * 1000
 export const MAX_SUGGESTION_TTL_MS = 30 * DAY_MS
 export const DEFAULT_SUGGESTION_TTL_MS = 14 * DAY_MS
+
+/** Every field an agent handle may name when a proposal does not narrow it. */
+export const ALL_AGENT_FIELDS: readonly ('title' | 'guidance')[] = ['title', 'guidance']

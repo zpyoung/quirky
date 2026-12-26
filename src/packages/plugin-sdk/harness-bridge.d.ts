@@ -72,6 +72,24 @@ export type ContextRequestReport = {
   projectFiles: { name: string; tokens: number; sent: boolean }[]
 }
 
+export type AgentManifestItem = {
+  resourceId: string; kind: string
+  policy: 'required' | 'on-demand' | 'reference' | 'evidence' | 'human-only'
+  disposition: 'delivered' | 'handle-offered' | 'reference-only' | 'evidence'
+  revision: number; bindingRevision: number; deliveredBytes: number; readCostBytes: number
+  title?: string; handle?: string; evidence?: { id: string; revision: string; digest: string }
+}
+
+/** What Project Resources resolved for this chat now. Unavailable is explicit, never empty. */
+export type AgentManifestResult =
+  | {
+      status: 'available'
+      items: AgentManifestItem[]
+      unresolved: { resourceId: string; reason: string }[]
+      checkedAt: number
+    }
+  | { status: 'unavailable' }
+
 export type ToolSelectionTask = 'explore' | 'edit' | 'verify' | 'review'
 /** No task means every tool the chat started with. Pinned tools stay whatever the task. */
 export type ToolChoice = { task: ToolSelectionTask | null; pins: string[] }
@@ -268,8 +286,12 @@ export type HarnessModuleMessages = {
         params: { windowTokens: number | null; conversationTokens: number | null }
         result: { text: string | null; entries: { id: string; revision: string }[] }
       }
+      manifest: {
+        params: Record<never, never>
+        result: AgentManifestResult
+      }
     }
-    events: { 'request-sent': ContextRequestReport }
+    events: { 'request-sent': ContextRequestReport; manifest: AgentManifestResult }
     commands: Record<never, never>
   }
   'tool-selection': {

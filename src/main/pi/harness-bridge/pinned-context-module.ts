@@ -5,6 +5,7 @@ import type {
   EffectiveContext,
   KnowledgeCandidate
 } from '../../native-chat/chat-context/effective-context'
+import type { AgentManifestResult } from '../../../shared/harness-bridge/harness-module-contracts'
 import { KNOWLEDGE_ID_PREFIX } from '../../../shared/project-knowledge/project-knowledge'
 import {
   defineHostModule,
@@ -47,7 +48,10 @@ function requestNote(report: ContextRequestReport, context: EffectiveContext): s
 }
 
 /** Hands the extension each request's text, and keeps what it found in the request. */
-export function pinnedContextModule(chatContext: ChatContext): HostHarnessModule {
+export function pinnedContextModule(
+  chatContext: ChatContext,
+  manifestSource?: (call: HostModuleCall) => Promise<AgentManifestResult>
+): HostHarnessModule {
   const effective = (
     { scope }: HostModuleCall,
     room: { windowTokens: number | null; conversationTokens: number | null },
@@ -56,6 +60,16 @@ export function pinnedContextModule(chatContext: ChatContext): HostHarnessModule
     chatContext.effective({ session: scope.session, workspace: scope.workspace }, room, knowledge)
   return defineHostModule(PINNED_CONTEXT_CONTRACT, {
     requests: {
+      manifest: hostRequest(requests.manifest, async (_params, call) => {
+        if (!manifestSource) {
+          return { status: 'unavailable' as const }
+        }
+        try {
+          return await manifestSource(call)
+        } catch {
+          return { status: 'unavailable' as const }
+        }
+      }),
       effective: hostRequest(requests.effective, async (room, call) => {
         const selected = (await call.knowledge?.selected()) ?? []
         const { text, entries, knowledge } = effective(call, room, selected)
@@ -70,6 +84,16 @@ export function pinnedContextModule(chatContext: ChatContext): HostHarnessModule
     events: {
       'request-sent': hostEvent(events['request-sent'], (report, call) => {
         call.note(requestNote(report, effective(call, report)))
+      }),
+      manifest: hostEvent(events.manifest, (answer, call) => {
+        // Only permitted items are named here: this row is readable by the agent.
+        call.note(
+          answer.status === 'available'
+            ? answer.unresolved.length > 0
+              ? `Agent resources: ${counted(answer.items.length, 'offered')} and ${counted(answer.unresolved.length, 'required input')} unresolved.`
+              : null
+            : 'Agent resources are unavailable: Project Resources did not answer.'
+        )
       })
     }
   })

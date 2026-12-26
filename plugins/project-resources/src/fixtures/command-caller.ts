@@ -137,7 +137,9 @@ export function prepareResourceCommands() {
     host.directory = mkdtempSync(join(tmpdir(), 'project-resources-'))
     host.approved = [APP, TWIN, NOTES]
     host.withdrawals = {}
-    host.worktrees = [{ id: 'repo-app::/work/app', repoId: 'repo-app', projectId: 'app' }]
+    host.worktrees = [
+      { id: 'repo-app::/work/app', repoId: 'repo-app', projectId: 'app', branch: 'refs/heads/main' }
+    ]
     host.files.pick.mockReset().mockResolvedValue({ status: 'cancelled' })
     host.files.inspect.mockReset().mockImplementation(async ({ references }) => ({
       results: references.map(() => ({ state: 'available' }))

@@ -16,7 +16,7 @@ import type { PluginService } from './plugin-service'
  * an agent that has not joined yet stay readable, and become usable when it does.
  */
 export function installPluginAgentHost(
-  plugins: Pick<PluginService, 'approvals' | 'onChanged'> &
+  plugins: Pick<PluginService, 'approvals' | 'onChanged' | 'providers'> &
     Parameters<typeof pluginHarnessSources>[0]
 ): PluginAgentRegistration {
   installPluginAgentDriverSource((agent) => structuredAgentDriver(agent) ?? undefined)

@@ -131,6 +131,33 @@ export const CHECK_CORRECTION_CONTRACT = {
 
 const tokens = count.nullable()
 
+const agentManifestItem = z.strictObject({
+  resourceId: z.string(),
+  kind: z.string(),
+  policy: z.enum(['required', 'on-demand', 'reference', 'evidence', 'human-only']),
+  disposition: z.enum(['delivered', 'handle-offered', 'reference-only', 'evidence']),
+  revision: z.number().int().positive(),
+  bindingRevision: z.number().int().positive(),
+  deliveredBytes: z.number().int().nonnegative(),
+  readCostBytes: z.number().int().nonnegative(),
+  title: z.string().optional(),
+  handle: z.string().optional(),
+  evidence: z.strictObject({ id: z.string(), revision: z.string(), digest: z.string() }).optional()
+})
+
+/** The effective agent inputs for the chat's project, resolved fresh by Project Resources.
+ *  An older host or plugin answers `unavailable`, never an empty manifest. */
+export const agentManifestResult = z.discriminatedUnion('status', [
+  z.strictObject({
+    status: z.literal('available'),
+    items: z.array(agentManifestItem).max(200),
+    unresolved: z.array(z.strictObject({ resourceId: z.string(), reason: z.string() })).max(200),
+    checkedAt: z.number()
+  }),
+  z.strictObject({ status: z.literal('unavailable') })
+])
+export type AgentManifestResult = z.infer<typeof agentManifestResult>
+
 export const PINNED_CONTEXT_CONTRACT = {
   id: 'pinned-context',
   name: 'Pinned context',
@@ -144,10 +171,16 @@ export const PINNED_CONTEXT_CONTRACT = {
         text: z.string().nullable(),
         entries: z.array(z.object({ id: z.string(), revision: z.string() }))
       })
+    },
+    /** The agent-facing effective manifest, asked with each request so fork, compaction and
+     *  handoff re-resolve it instead of trusting a handle from before. */
+    manifest: {
+      params: z.object({}),
+      result: agentManifestResult
     }
   },
-  events: { 'request-sent': contextRequestReportSchema },
-  keepLatest: { 'request-sent': 20 },
+  events: { 'request-sent': contextRequestReportSchema, manifest: agentManifestResult },
+  keepLatest: { 'request-sent': 20, manifest: 1 },
   commands: {}
 } as const satisfies HarnessModuleContract
 

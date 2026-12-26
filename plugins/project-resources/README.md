@@ -528,8 +528,9 @@ override at any scope, and people-only visibility always, deny. A resource share
 policies keeps its old meaning when its text is ticked. Nothing here widens visibility:
 a policy can only narrow what sharing already allowed.
 
-`manifest.read` resolves the policies in force at that moment for a task, an optional
-caller-verified branch and
+`manifest.read` resolves the policies in force at that moment for a verified workspace —
+its task scope is that place and its branch comes from the host catalog's worktree record,
+never from a caller-supplied name — and a
 context budget, and explains each resource: the policy and the row that decided it, the
 disposition, the revision and binding, provenance, bytes delivered and bytes one later
 read would deliver, and why anything was excluded or left unresolved. Required text is
@@ -537,7 +538,10 @@ counted against the budget and refused whole when it does not fit; evidence pass
 a verified exact copy, by reference; on-demand and reference deliver no text. The agent
 projection (`agentManifest`, and the prompt lines of a start) drops human-only resources
 entirely — no title, count or hint — and never presents resource text as an instruction.
-`provide.agentManifest` answers the same fresh resolution to the host. Starting work
+`provide.agentManifest` answers the same fresh resolution to the host, for the chat's
+verified workspace; Pi asks for it with every request build, so a fork, compaction or handoff
+re-resolves instead of trusting earlier handles, and an older host or plugin answers
+explicitly unavailable rather than empty. Starting work
 rechecks the policy at confirm, and refuses a chosen human-only resource as people-only
 and an unsatisfiable required or evidence resource before anything is sent. Resolving
 again is always fresh, so a caller that compacts, forks or hands off must ask again;
@@ -549,8 +553,10 @@ An agent can opt in to proposing that a resource be kept, with `suggestions.prop
 ordered sources with the revisions it saw, a purpose, a suggested collection, a rationale,
 its author and an expiry. The draft is kept apart from the catalog, search, prompts and
 presets until a person accepts, edits, declines or deletes it in the panel. Approval binds
-to the digest of what was shown and to each source revision; accepting rechecks the
-sources and the destination, and retries answer from the operation record. Repeats
+to the digest of what was shown, to each source revision and the fields the proposing
+agent may be shown, and to the destination collection's revision; accepting rechecks all
+of them — a changed consent, source or destination refuses whole — and retries answer
+from the operation record. Repeats
 coalesce by project, sources, revisions and purpose, and a declined draft stays declined.
 Retaining as a reference adds the sources to the suggested collection, in order, without
 changing who may use them; retaining as guidance writes the purpose as the resource's
@@ -633,7 +639,7 @@ preset is opened, continued and given its terminals by the `runId` of its previe
 | `policies.setDefault`     | `policy`                                                                   | `{default}`                                                                |
 | `policies.setOverride`    | `scopeKind`, `scopeId`, `policy`, `fields?`                                | `{default, overrides}`                                                     |
 | `policies.clearOverride`  | `scopeKind`, `scopeId`                                                     | `{default, overrides}`                                                     |
-| `manifest.read`           | `taskId?`, `branch?`, `taskRevision?`, `budgetBytes?`, `onlyIds?`         | `{manifest, agentManifest, default, overrides}`                            |
+| `manifest.read`           | `workspaceId?`, `taskRevision?`, `budgetBytes?`, `onlyIds?`              | `{manifest, agentManifest, default, overrides}`                            |
 | `suggestions.list`        |                                                                          | `{items}`                                                                  |
 | `suggestions.propose`     | `payload`, `author`, `ttlMs?`                                              | `{suggestion}`                                                             |
 | `suggestions.edit`        | `id`, `expectedRevision`, `digest`, `payload`                              | `{suggestion}`                                                             |

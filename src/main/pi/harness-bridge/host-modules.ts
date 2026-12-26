@@ -101,7 +101,11 @@ export function hostHarnessModules(
   chatContext: ChatContext,
   records: HarnessBridgeRecords,
   qualifies: HarnessExtensionPlan['qualifies'],
-  { languages, impact }: Pick<HarnessCapabilitySources, 'languages' | 'impact'>,
+  {
+    languages,
+    impact,
+    agentManifest
+  }: Pick<HarnessCapabilitySources, 'languages' | 'impact' | 'agentManifest'>,
   chat: HarnessChat & {
     folder: string
     delegation: () => ChatDelegation | null
@@ -118,7 +122,16 @@ export function hostHarnessModules(
     checkPlan,
     checkCorrection,
     shorterOutputModule(records.keptOutputs, qualifies),
-    pinnedContextModule(chatContext),
+    pinnedContextModule(chatContext, (call) =>
+      agentManifest
+        ? agentManifest({
+            host: call.scope.host,
+            workspace: call.scope.workspace,
+            workspaceKind,
+            session: call.scope.session
+          })
+        : Promise.resolve({ status: 'unavailable' as const })
+    ),
     trajectoryModule(trace),
     toolSelection,
     present,

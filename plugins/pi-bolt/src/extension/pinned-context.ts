@@ -127,6 +127,15 @@ export const pinnedContext = defineHarnessModule({
       } catch {
         stale = true
       }
+      // Asked with every request build, so a fork, a compaction or a handoff re-resolves the
+      // manifest instead of trusting handles from before. An older Quirky that cannot answer
+      // is reported unavailable, never as an empty manifest.
+      try {
+        const manifest = await bridge.request('manifest', {}, { timeoutMs: ANSWER_MS })
+        bridge.report('manifest', manifest)
+      } catch {
+        bridge.report('manifest', { status: 'unavailable' })
+      }
       bridge.showStatus(
         stale
           ? latest

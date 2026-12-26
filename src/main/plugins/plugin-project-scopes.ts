@@ -147,7 +147,12 @@ export function approvedCatalog(
       const owner = worktreeProjectKey(input, tree)
       return owner !== undefined && permitted.has(owner)
     })
-    .map(({ id, repoId, projectId }) => ({ id, repoId, projectId }))
+    .map(({ id, repoId, projectId, branch }) => ({
+      id,
+      repoId,
+      projectId,
+      branch: branch ? branch.replace(/^refs\/heads\//, '') : null
+    }))
   const live = new Set([
     ...projects.map((p) => `project:${p.id}`),
     ...folders.map((f) => `folder:${f.id}`)

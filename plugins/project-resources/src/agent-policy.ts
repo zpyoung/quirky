@@ -348,10 +348,7 @@ export function buildEffectiveManifest(
     deliveredBytes,
     unresolved: items.flatMap((item) =>
       item.disposition === 'unresolved' && item.reason
-        ? [{ resourceId: item.resourceId, reasons: item.reason }].map(() => ({
-            resourceId: item.resourceId,
-            reason: item.reason as ManifestReason
-          }))
+        ? [{ resourceId: item.resourceId, reason: item.reason }]
         : []
     ),
     items

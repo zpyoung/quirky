@@ -28,7 +28,7 @@ import {
 } from './start-draft'
 import { describeStart } from './start-progress'
 import { promptFor, savedTextOf, titleFor } from './start-prompt'
-import { manifestOf } from './agent-resource-commands'
+import { manifestOf, trustedScopeOf } from './agent-manifest'
 import { goalSchema, refuseCredentials } from './user-text'
 
 const MINUTE_MS = 60_000
@@ -152,17 +152,16 @@ async function plan(context: ResourceContext, input: PlanInput, inStore: InStore
     const project = scope?.label ?? input.projectKey
     const health = healthOfEach(call, entries, look)
     const ticked = new Set(input.resources.filter((one) => one.includeText).map((one) => one.id))
-    const manifest = manifestOf(
-      {
-        inputs: call.inputs,
-        agentPolicies: call.agentPolicies,
-        catalog: call.catalog,
-        projectKey: input.projectKey
-      },
-      entries,
-      // A workspace display name is not a verified branch, so no branch override applies here.
-      { includeTextIds: ticked, branch: null }
-    )
+    const manifestCtx = {
+      inputs: call.inputs,
+      agentPolicies: call.agentPolicies,
+      catalog: call.catalog,
+      projectKey: input.projectKey
+    }
+    const manifest = manifestOf(manifestCtx, entries, {
+      includeTextIds: ticked,
+      ...trustedScopeOf(manifestCtx, workspace?.id ?? null)
+    })
     for (const item of manifest.items) {
       if (item.policy === 'human-only' || item.disposition === 'excluded') {
         throw new ReferenceRefusal('people_only')

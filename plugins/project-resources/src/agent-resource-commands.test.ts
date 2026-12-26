@@ -512,3 +512,214 @@ describe('confirming a start after its policies changed', () => {
     expect(reply).toMatchObject({ ok: false, code: 'invalid_argument' })
   })
 })
+
+describe('trusted scope from the host catalog', () => {
+  const WORKSPACE = 'worktree:repo-app::/work/app'
+
+  it('applies a branch override only for the verified catalog branch', async () => {
+    const entry = await starts.sharedTarget(
+      { kind: 'snippet', text: 'Branch scoped text' },
+      APP,
+      'Branchy'
+    )
+    const unknown = await call('policies.setOverride', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      scopeKind: 'branch',
+      scopeId: 'feature-not-on-this-host',
+      policy: 'required'
+    })
+    expect(unknown).toMatchObject({ ok: false, code: 'invalid_argument' })
+
+    await call('policies.setOverride', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      scopeKind: 'branch',
+      scopeId: 'main',
+      policy: 'required'
+    })
+    const planned = startOf(
+      await starts.plan([entry], { resources: [{ id: entry.id, includeText: true }] })
+    )
+    expect(planned.preview?.prompt).toContain('Branch scoped text')
+  })
+
+  it('resolves manifest scope from a verified workspace and refuses an unknown one', async () => {
+    const entry = await starts.sharedTarget({ kind: 'snippet', text: 'Scoped note' }, APP, 'Scoped')
+    await call('policies.setOverride', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      scopeKind: 'branch',
+      scopeId: 'refs/heads/main',
+      policy: 'human-only'
+    })
+    const scoped = manifestSchema.parse(
+      await call('manifest.read', { projectKey: APP, workspaceId: WORKSPACE })
+    ).value
+    expect(scoped.manifest.items).toContainEqual(
+      expect.objectContaining({ resourceId: entry.id, policy: 'human-only', basis: 'branch' })
+    )
+    expect(scoped.agentManifest.map((one) => one.resourceId)).not.toContain(entry.id)
+
+    const unscoped = manifestSchema.parse(await call('manifest.read', { projectKey: APP })).value
+    expect(unscoped.agentManifest.map((one) => one.resourceId)).toContain(entry.id)
+
+    expect(
+      await call('manifest.read', { projectKey: APP, workspaceId: 'worktree:repo-app::/elsewhere' })
+    ).toMatchObject({ ok: false, code: 'unknown_workspace' })
+  })
+
+  it('sends no forbidden marker for reference or human-only resources', async () => {
+    const entry = await starts.sharedTarget(
+      { kind: 'snippet', text: 'MARKER-TEXT-9f3' },
+      APP,
+      'MARKER-TITLE-9f3'
+    )
+    await call('resources.annotate', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      id: entry.id,
+      expectedRevision: entry.revision,
+      description: 'MARKER-GUIDANCE-9f3',
+      assumption: null,
+      sourceRevision: null
+    })
+    await call('policies.setOverride', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      scopeKind: 'resource',
+      scopeId: entry.id,
+      policy: 'reference'
+    })
+    const planned = startOf(
+      await starts.plan([entry], { resources: [{ id: entry.id, includeText: true }] })
+    )
+    expect(planned.preview?.prompt).toContain('"policy":"reference"')
+    expect(planned.preview?.prompt).not.toContain('MARKER-TEXT-9f3')
+    expect(planned.preview?.prompt).not.toContain('MARKER-GUIDANCE-9f3')
+
+    const manifest = manifestSchema.parse(await call('manifest.read', { projectKey: APP })).value
+    expect(JSON.stringify(manifest.agentManifest)).not.toContain('MARKER-GUIDANCE-9f3')
+    expect(JSON.stringify(manifest.agentManifest)).not.toContain('MARKER-TEXT-9f3')
+
+    await call('policies.setOverride', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      scopeKind: 'resource',
+      scopeId: entry.id,
+      policy: 'human-only'
+    })
+    expect(await starts.plan([entry])).toMatchObject({ ok: false, code: 'people_only' })
+    const hidden = manifestSchema.parse(await call('manifest.read', { projectKey: APP })).value
+    expect(JSON.stringify(hidden.agentManifest)).not.toContain('MARKER-TITLE-9f3')
+    expect(JSON.stringify(hidden.agentManifest)).not.toContain(entry.id)
+  })
+
+  it('refuses a loop start whose only resource is human-only', async () => {
+    const entry = await starts.sharedTarget({ kind: 'snippet', text: 'Loop note' }, APP, 'Loopy')
+    await call('policies.setOverride', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      scopeKind: 'resource',
+      scopeId: entry.id,
+      policy: 'human-only'
+    })
+    expect(
+      await starts.plan([entry], { target: 'loop', workspaceId: undefined, agent: undefined })
+    ).toMatchObject({
+      ok: false,
+      code: 'people_only'
+    })
+  })
+
+  it('ends an evidence draft when its frozen copy expires before confirm', async () => {
+    const entry = await starts.sharedTarget(
+      { kind: 'snippet', text: 'Expiring evidence' },
+      APP,
+      'Expiring'
+    )
+    await call('inputs.freeze', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      id: entry.id,
+      expectedBindingRevision: entry.binding.revision
+    })
+    await call('policies.setOverride', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      scopeKind: 'resource',
+      scopeId: entry.id,
+      policy: 'evidence'
+    })
+    const draft = startOf(await starts.plan([entry]))
+    starts.inStore((db) => {
+      db.prepare('UPDATE frozen_inputs SET expires_at = 1 WHERE resource_id = ?').run(entry.id)
+    })
+    expect(startOf(await starts.confirm(draft))).toMatchObject({ state: 'canceled' })
+  })
+})
+
+describe('suggestion field consent and destination revision', () => {
+  it('refuses guidance the proposal never consented to show', async () => {
+    const entry = await snippet()
+    const first = suggestionOf(
+      await propose(APP, {
+        ...payloadOf(entry),
+        retain: 'guidance',
+        sources: [{ ...payloadOf(entry).sources[0], fields: ['title'] }]
+      })
+    )
+    expect(await decide('suggestions.accept', first)).toMatchObject({
+      ok: false,
+      code: 'suggestion_changed'
+    })
+  })
+
+  it('refuses when the consented fields no longer match the policy in force', async () => {
+    const entry = await snippet()
+    await call('policies.setOverride', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      scopeKind: 'resource',
+      scopeId: entry.id,
+      policy: 'on-demand',
+      fields: []
+    })
+    const first = suggestionOf(
+      await propose(APP, {
+        ...payloadOf(entry),
+        sources: [{ ...payloadOf(entry).sources[0], fields: ['title'] }]
+      })
+    )
+    expect(await decide('suggestions.accept', first)).toMatchObject({
+      ok: false,
+      code: 'suggestion_changed'
+    })
+  })
+
+  it('requires the exact destination revision the reviewer was shown', async () => {
+    const entry = await snippet()
+    const collection = z
+      .object({
+        ok: z.literal(true),
+        value: z.object({ collection: z.looseObject({ id: z.string(), revision: z.number() }) })
+      })
+      .parse(
+        await call('collections.create', {
+          projectKey: APP,
+          operationId: nextOperation(),
+          name: 'Dest'
+        })
+      ).value.collection
+    const first = suggestionOf(
+      await propose(APP, { ...payloadOf(entry), suggestedCollectionId: collection.id })
+    )
+    expect(await decide('suggestions.accept', first)).toMatchObject({
+      ok: false,
+      code: 'suggestion_changed'
+    })
+    expect(
+      await decide('suggestions.accept', first, { collectionRevision: collection.revision })
+    ).toMatchObject({ ok: true })
+  })
+})

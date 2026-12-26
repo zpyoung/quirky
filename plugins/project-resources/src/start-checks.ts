@@ -2,7 +2,7 @@ import type { Invocation, ProjectCatalog } from '@quirky/plugin-sdk'
 import type { ResourceContext } from './approved-projects'
 import { placesIn } from './association-target'
 import { isFile, referenceTo } from './file-reference-state'
-import { manifestOf } from './agent-manifest'
+import { manifestOf, trustedScopeOf } from './agent-manifest'
 import { INVESTIGATOR } from './investigation-agent'
 import type { Stores } from './project-stores'
 import { isScopeDenied } from './record-provider'
@@ -282,24 +282,27 @@ export function isAsReviewed(call: Read, payload: StartPayload, look: Look): boo
   const entries = resources.map(({ id }) => call.resources.find(id))
   const present = entries.filter((entry) => entry !== null)
   const health = healthOfEach(call, present, look)
+  const manifestCtx = {
+    inputs: call.inputs,
+    agentPolicies: call.agentPolicies,
+    catalog: call.catalog,
+    projectKey
+  }
+  let scope: { taskId: string | null; branch: string | null } = { taskId: null, branch: null }
+  try {
+    scope = trustedScopeOf(manifestCtx, workspace?.id ?? null)
+  } catch {
+    scope = { taskId: null, branch: null }
+  }
   const manifest =
     present.length === 0
       ? null
-      : manifestOf(
-          {
-            inputs: call.inputs,
-            agentPolicies: call.agentPolicies,
-            catalog: call.catalog,
-            projectKey
-          },
-          present,
-          {
-            includeTextIds: new Set(
-              resources.filter((one) => one.includedText !== null).map((one) => one.id)
-            ),
-            branch: null
-          }
-        )
+      : manifestOf(manifestCtx, present, {
+          includeTextIds: new Set(
+            resources.filter((one) => one.includedText !== null).map((one) => one.id)
+          ),
+          ...scope
+        })
   const manifestById = new Map((manifest?.items ?? []).map((item) => [item.resourceId, item]))
   return resources.every((reviewed, index) => {
     const entry = entries[index]

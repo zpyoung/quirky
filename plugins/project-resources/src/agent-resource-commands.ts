@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import {
+  ALL_AGENT_FIELDS,
   DEFAULT_SUGGESTION_TTL_MS,
   MAX_SUGGESTION_TTL_MS,
   coalesceKeyOf,
@@ -12,14 +13,21 @@ import {
   agentManifestOf,
   agentPolicySchema,
   agentPolicyScopeKindSchema,
-  agentVisibleFieldSchema
+  agentVisibleFieldSchema,
+  resolveAgentPolicy
 } from './agent-policy'
-import { manifestOf } from './agent-manifest'
+import {
+  allEntriesOf,
+  manifestOf,
+  manifestWithRequiredText,
+  normalizeBranch,
+  trustedScopeOf,
+  verifiedBranchesOf
+} from './agent-manifest'
 
 export { manifestOf }
 import { providedCommand } from './provided-command'
 import { ReferenceRefusal } from './reference-refusal'
-import type { ResourceEntry } from './resource-entry'
 import {
   expectedRevision,
   id,
@@ -27,8 +35,7 @@ import {
   projectKey,
   readCommand,
   writeCommand,
-  type Command,
-  type Call
+  type Command
 } from './scoped-command'
 import type { Stores } from './project-stores'
 import { RevisionConflict } from './store/revision-conflict'
@@ -49,24 +56,12 @@ const clearOverrideInput = z.strictObject({
 })
 const manifestInput = z.strictObject({
   projectKey,
-  taskId: z.string().min(1).max(200).optional(),
-  branch: z.string().min(1).max(200).optional(),
+  /** A catalog-verified workspace. Its branch and task scope are resolved from the catalog. */
+  workspaceId: z.string().min(1).max(4110).optional(),
   taskRevision: z.int().nonnegative().optional(),
   budgetBytes: z.int().min(0).max(1_000_000).optional(),
   onlyIds: z.array(id).max(200).optional()
 })
-
-function allEntries(call: Call<z.infer<typeof manifestInput>>): ResourceEntry[] {
-  const wanted = call.input.onlyIds ? new Set(call.input.onlyIds) : null
-  const entries: ResourceEntry[] = []
-  let cursor: string | undefined
-  do {
-    const page = call.resources.list({ limit: 100, cursor })
-    entries.push(...page.items)
-    cursor = page.nextCursor ?? undefined
-  } while (cursor && entries.length < 1000)
-  return wanted ? entries.filter((entry) => wanted.has(entry.id)) : entries
-}
 
 const describeSuggestion = (call: Stores, { subjectId }: { subjectId: string }) => ({
   suggestion: call.agentSuggestions.require(subjectId)
@@ -138,14 +133,23 @@ export const agentResourceCommands: Readonly<Record<string, Command>> = {
   'policies.setOverride': writeCommand(
     'policy-override',
     overrideInput,
-    ({ agentPolicies, resources, input }) => {
+    (call) => {
+      const { agentPolicies, resources, input, catalog } = call
+      const key = input.projectKey
       if (input.scopeKind === 'resource') {
         resources.require(input.scopeId)
       }
-      // This plugin cannot verify a branch name, so it never stores a branch override.
-      // A caller that can verify one passes it to manifest.read instead.
       if (input.scopeKind === 'branch') {
-        throw new ReferenceRefusal('invalid_argument')
+        const branches = verifiedBranchesOf({
+          inputs: call.inputs,
+          agentPolicies,
+          catalog,
+          projectKey: key
+        })
+        if (!branches.has(normalizeBranch(input.scopeId))) {
+          throw new ReferenceRefusal('invalid_argument')
+        }
+        input.scopeId = normalizeBranch(input.scopeId)
       }
       agentPolicies.setOverride(input)
       return { subjectId: `${input.scopeKind}:${input.scopeId}`, outcome: 'policy_set' as const }
@@ -172,27 +176,12 @@ export const agentResourceCommands: Readonly<Record<string, Command>> = {
       catalog: call.catalog,
       projectKey: input.projectKey
     }
-    const entries = allEntries(call)
-    const first = manifestOf(ctx, entries, {
-      taskId: input.taskId ?? null,
-      branch: input.branch ?? null,
+    const scope = trustedScopeOf(ctx, input.workspaceId)
+    const manifest = manifestWithRequiredText(ctx, allEntriesOf(call.resources, input.onlyIds), {
+      ...scope,
       taskRevision: input.taskRevision ?? null,
       budgetBytes: input.budgetBytes
     })
-    // Required inputs are costed with the text they would deliver, so over-budget pauses here.
-    const requiredIds = new Set(
-      first.items.filter((item) => item.policy === 'required').map((item) => item.resourceId)
-    )
-    const manifest =
-      requiredIds.size === 0
-        ? first
-        : manifestOf(ctx, entries, {
-            includeTextIds: requiredIds,
-            taskId: input.taskId ?? null,
-            branch: input.branch ?? null,
-            taskRevision: input.taskRevision ?? null,
-            budgetBytes: input.budgetBytes
-          })
     return {
       manifest,
       agentManifest: agentManifestOf(manifest),
@@ -260,10 +249,30 @@ export const agentResourceCommands: Readonly<Record<string, Command>> = {
       const suggestion = reviewable(call, input)
       checkSources(call, suggestion.payload)
       const { payload } = suggestion
+      // Field consent binds like the payload: if what an agent may be shown changed since
+      // the proposal, or guidance was never consented to, acceptance refuses whole.
+      const decided = call.agentPolicies.default()
+      const overrides = call.agentPolicies.overrides()
+      for (const source of payload.sources) {
+        const entry = call.resources.require(source.resourceId)
+        const consented = source.fields ?? ALL_AGENT_FIELDS
+        const resolved = resolveAgentPolicy({
+          visibility: entry.visibility,
+          defaultPolicy: decided,
+          overrides,
+          resourceId: entry.id
+        })
+        const allowed = resolved.fields ?? ALL_AGENT_FIELDS
+        const sameFields =
+          consented.length === allowed.length && consented.every((field) => allowed.includes(field))
+        if (!sameFields || (payload.retain === 'guidance' && !consented.includes('guidance'))) {
+          throw new ReferenceRefusal('suggestion_changed')
+        }
+      }
       if (payload.suggestedCollectionId !== null) {
         const collection = call.collections.require(payload.suggestedCollectionId)
         if (
-          input.collectionRevision !== undefined &&
+          input.collectionRevision === undefined ||
           collection.revision !== input.collectionRevision
         ) {
           throw new ReferenceRefusal('suggestion_changed')
@@ -351,10 +360,8 @@ export const agentResourceCommands: Readonly<Record<string, Command>> = {
 }
 
 const provideManifestInput = z.strictObject({
-  taskId: z.string().min(1).max(200).optional(),
-  branch: z.string().min(1).max(200).optional(),
-  taskRevision: z.int().nonnegative().optional(),
-  budgetBytes: z.int().min(0).max(1_000_000).optional()
+  /** The chat's verified workspace place. Branch and task scope resolve from the catalog. */
+  workspaceId: z.string().min(1).max(4110).optional()
 })
 
 /** The owning engine's input record and the human inspector, from one fresh resolution. */
@@ -363,28 +370,14 @@ export const agentManifestProvider: Readonly<Record<string, Command>> = {
     { name: 'agentManifest', version: 1, schema: provideManifestInput, forHost: true },
     (call, db) => {
       const { projectKey, input } = call
-      const entries: ResourceEntry[] = []
-      let cursor: string | undefined
-      do {
-        const page = call.resources.list({ limit: 100, cursor })
-        entries.push(...page.items)
-        cursor = page.nextCursor ?? undefined
-      } while (cursor && entries.length < 1000)
-      const manifest = manifestOf(
-        {
-          inputs: call.inputs,
-          agentPolicies: call.agentPolicies,
-          catalog: call.catalog,
-          projectKey
-        },
-        entries,
-        {
-          taskId: input.taskId ?? null,
-          branch: input.branch ?? null,
-          taskRevision: input.taskRevision ?? null,
-          budgetBytes: input.budgetBytes
-        }
-      )
+      const ctx = {
+        inputs: call.inputs,
+        agentPolicies: call.agentPolicies,
+        catalog: call.catalog,
+        projectKey
+      }
+      const scope = trustedScopeOf(ctx, input.workspaceId)
+      const manifest = manifestWithRequiredText(ctx, allEntriesOf(call.resources), scope)
       void db
       return {
         manifest,
