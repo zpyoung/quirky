@@ -4,6 +4,11 @@ import { ChildTasks } from './durable-tools.mjs'
 import { EditIntents } from './edit-intents.mjs'
 import { messageText } from './message-text.mjs'
 
+/** Conversation ids are numeric at the storage layer; records here keep them as strings. */
+function conversationKey(childId) {
+  return /^\d+$/.test(childId) ? Number(childId) : childId
+}
+
 /** The last entry the host's chat has saved, so a reopen sends only what it may have missed. */
 export const ChatCursor = defineDoc({
   kind: 'quirky.chat-cursor',
@@ -175,8 +180,12 @@ export function createChatFeed(session, send, fail) {
         : await harness
             .commit(
               async (tx) =>
-                (await tx.submissionByRequest(record.childId, `child:${record.parentTaskId}`))
-                  ?.status ?? null,
+                (
+                  await tx.submissionByRequest(
+                    conversationKey(record.childId),
+                    `child:${record.parentTaskId}`
+                  )
+                )?.status ?? null,
               context
             )
             .catch(() => null)

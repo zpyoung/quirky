@@ -40,11 +40,12 @@ export function createVerificationExtension({ hostTools, pendingPollMs = PENDING
     initial: (input) => ({ phase: 'ask', requestKey: input.requestKey, waitedMs: 0 }),
     phases: {
       ask: async (task, runtime, context) => {
+        const checkpoint = task.state.checkpoint
         const budget = await runtime.snapshot(VerificationBudget, context)
-        const spent = budget?.byRequest?.[task.state.requestKey]?.corrections ?? 0
+        const spent = budget?.byRequest?.[checkpoint.requestKey]?.corrections ?? 0
         const verdict = (
           await hostTools.call('verify', {
-            requestKey: task.state.requestKey,
+            requestKey: checkpoint.requestKey,
             correctionsSpent: spent
           })
         ).result ?? {
@@ -53,13 +54,13 @@ export function createVerificationExtension({ hostTools, pendingPollMs = PENDING
           correctionsLeft: null,
           correctionAllowed: false
         }
-        if (verdict.status === 'pending' && task.state.waitedMs < PENDING_BUDGET_MS) {
+        if (verdict.status === 'pending' && checkpoint.waitedMs < PENDING_BUDGET_MS) {
           await runtime.sleepUntil(
             runtime.now() + pendingPollMs,
             {
               phase: 'ask',
-              requestKey: task.state.requestKey,
-              waitedMs: task.state.waitedMs + pendingPollMs
+              requestKey: checkpoint.requestKey,
+              waitedMs: checkpoint.waitedMs + pendingPollMs
             },
             context
           )
@@ -80,7 +81,7 @@ export function createVerificationExtension({ hostTools, pendingPollMs = PENDING
           : {}
         await runtime.commit(async (tx) => {
           const doc = await tx.doc(VerificationBudget)
-          const entry = (doc.byRequest[task.state.requestKey] ??= { corrections: 0 })
+          const entry = (doc.byRequest[checkpoint.requestKey] ??= { corrections: 0 })
           if (mayCorrect) {
             entry.corrections += 1
           }
