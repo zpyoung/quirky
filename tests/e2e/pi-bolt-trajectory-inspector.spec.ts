@@ -24,12 +24,22 @@ import { expect } from './helpers/quirky-app'
 import { waitForSessionReady } from './helpers/store'
 import { test as claudeTest } from './helpers/structured-claude-stub'
 
-const test = claudeTest.extend<{ standIn: PiBoltStandIn }>({
-  // oxlint-disable-next-line no-empty-pattern -- Playwright fixture callbacks require object destructuring here.
-  standIn: async ({}, provideFixture) => {
+const test = claudeTest.extend<{
+  standIn: PiBoltStandIn
+  standInVersion: string
+  standInPlatform: string
+}>({
+  standInVersion: ['1.5.0', { option: true }],
+  standInPlatform: ['linux-x64', { option: true }],
+  standIn: async ({ standInVersion, standInPlatform }, provideFixture) => {
     // linux-x64 matches the committed Pi-Bolt 1.5.0 probe report that qualifies
     // extension-tools; darwin-arm64 stays untested until its probe report publishes.
-    const standIn = createPiBoltStandIn({ chatView: true, platform: 'linux-x64' })
+    // Per-test versions via test.use swap the one stand-in this launch actually runs.
+    const standIn = createPiBoltStandIn({
+      chatView: true,
+      platform: standInPlatform,
+      version: standInVersion
+    })
     await provideFixture(standIn)
     standIn.dispose()
   },
@@ -167,8 +177,12 @@ test.describe('pi-bolt trajectory inspector', () => {
       timeout: 30_000
     })
     await expect(chat.getByText('Inspected.')).toBeVisible({ timeout: 30_000 })
-    await chat.getByText(/Used 1 other tool/).click()
-    await expect(chat.getByText(/Live progress \(read-only\)/)).toBeVisible({ timeout: 30_000 })
+    const activity = chat.getByRole('group', { name: 'Tool activity' })
+    await activity.getByText(/Used 1 other tool/).click()
+    const result = activity.locator('pre', { hasText: 'Live progress (read-only)' })
+    await result.click()
+    await expect(result).toBeVisible({ timeout: 30_000 })
+    await expect(result).toContainText('identical-failure-retry')
     await chooseView(page, 'Built-in, for this chat')
     await expect(page.locator(PLUGIN_SLOT)).toHaveCount(0)
     await expect(chat.getByText('Inspected.')).toBeVisible()
@@ -188,36 +202,36 @@ test.describe('pi-bolt trajectory inspector', () => {
     await send(page, chat, 'run a command here')
     await expect(chat.getByText('Ran a command here.')).toBeVisible({ timeout: 30_000 })
   })
+  test.describe('unsupported older peer', () => {
+    test.use({ standInVersion: '1.4.0' })
 
-  test('falls back concisely on an unsupported older Pi-Bolt peer', async ({
-    claudeStub,
-    quirkyPage: page
-  }) => {
-    test.setTimeout(300_000)
-    const older = createPiBoltStandIn({ chatView: true, platform: 'linux-x64', version: '1.4.0' })
-    try {
-      const chat = await openPiBoltView(page, older, claudeStub.command, true)
+    test('falls back concisely with no tool delivery', async ({
+      claudeStub,
+      standIn,
+      quirkyPage: page
+    }) => {
+      test.setTimeout(300_000)
+      const chat = await openPiBoltView(page, standIn, claudeStub.command, true)
       await send(page, chat, 'hello there')
       await expect(chat.getByText('Stand-in reply to: hello there')).toBeVisible({
         timeout: 30_000
       })
+      await expect(
+        chat.getByText(/The Pi-Bolt plugin is off or removed on Local Linux/)
+      ).toBeVisible({ timeout: 30_000 })
       await send(page, chat, 'inspect the progress')
       await expect(chat.getByText('Inspected.')).toBeVisible({ timeout: 30_000 })
       await expect(chat.getByText(/Live progress \(read-only\)/)).toHaveCount(0)
       await expect(chat.getByRole('region', { name: 'Trajectory' })).toHaveCount(0)
-    } finally {
-      older.dispose()
-    }
+    })
   })
 
-  test('shows the untested notice on a supported but unqualified Pi-Bolt build', async ({
-    claudeStub,
-    quirkyPage: page
-  }) => {
-    test.setTimeout(300_000)
-    const unknown = createPiBoltStandIn({ chatView: true, platform: 'linux-x64', version: '1.8.0' })
-    try {
-      const chat = await openPiBoltView(page, unknown, claudeStub.command, true)
+  test.describe('supported but unqualified build', () => {
+    test.use({ standInVersion: '1.8.0' })
+
+    test('shows the untested notice', async ({ claudeStub, standIn, quirkyPage: page }) => {
+      test.setTimeout(300_000)
+      const chat = await openPiBoltView(page, standIn, claudeStub.command, true)
       await send(page, chat, 'hello there')
       await expect(chat.getByText('Stand-in reply to: hello there')).toBeVisible({
         timeout: 30_000
@@ -227,8 +241,6 @@ test.describe('pi-bolt trajectory inspector', () => {
           /Trajectory history is off because Quirky hasn’t tested Pi-Bolt 1\.8\.0 on linux-x64\./
         )
       ).toBeVisible()
-    } finally {
-      unknown.dispose()
-    }
+    })
   })
 })
