@@ -5,6 +5,7 @@ import { LoopRubricArtifactSchema } from './loop-rubric'
 /** The agent the person chose. It lives on the loop itself, so no pool member can take its id. */
 export const MAIN_MEMBER_ID = 'main'
 export const DEFAULT_MAX_AGENT_CHANGES = 4
+export const AGENT_POOL_MAX = 5
 
 const LoopAgentBindingSchema = z
   .object({
@@ -61,7 +62,7 @@ export const LoopAgentPlanSchema = z
     exploration: LoopExplorationSchema,
     pool: z
       .array(LoopPoolMemberSchema)
-      .max(5)
+      .max(AGENT_POOL_MAX)
       .refine(hasUniqueIds, { message: 'Agent IDs must be unique' })
       .default([]),
     /** A fixed rotation, in iterations. It changes who works, not when the loop pauses. */
@@ -76,11 +77,17 @@ export type LoopAgentPlan = z.infer<typeof LoopAgentPlanSchema>
 export const AGENT_PLAN_NEEDS_ADAPTIVE =
   'Exploration, other agents and a critic need an Adaptive loop.'
 
+/** Whether the plan ever hands the work to its pool: once progress stalls, or by turns. */
+export function usesPool({
+  exploration,
+  rotateEvery
+}: Pick<LoopAgentPlan, 'exploration' | 'rotateEvery'>): boolean {
+  return exploration === 'other-agents' || rotateEvery !== undefined
+}
+
 /** Whether the plan can hand the work to an agent the person didn't start the loop with. */
 export function rotatesAgents(
   plan: Pick<LoopAgentPlan, 'exploration' | 'pool' | 'rotateEvery'>
 ): boolean {
-  return (
-    plan.exploration === 'other-agents' || plan.rotateEvery !== undefined || plan.pool.length > 0
-  )
+  return usesPool(plan) || plan.pool.length > 0
 }

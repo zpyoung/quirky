@@ -173,7 +173,7 @@ describe('quirky loop race', () => {
       expectedRevision: { action: 4, config: 2 }
     })
     expect(output).toContain('Race race-1: waiting for the loop to reach its next step.')
-    expect(output).toContain('10 minutes and $1.00 for each of 2 workers')
+    expect(output).toContain('Holds 12m and $1.00, checks included, for each of 2 workers')
   })
 
   it('repeats an earlier race without applying anything', async () => {

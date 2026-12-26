@@ -361,8 +361,9 @@ export function connect(
         worktrees: [...world.worktrees].map(([id, { path, comment }]) => ({ id, path, comment }))
       }
     },
-    removeManagedWorktree: async (selector) => {
+    removeManagedWorktree: async (selector, options) => {
       database.assertAlive()
+      await options?.confirmBeforeTeardown?.()
       const id = selector.replace(/^id:/, '')
       const row = world.worktrees.get(id)
       if (row) {
@@ -465,7 +466,6 @@ export function connect(
     endLeftBehind: async ({ ptyId }) =>
       world.agents.filter(({ binding }) => binding.ptyId === ptyId).every(stopAgent)
   }
-  const { meterFor } = base.deps
   const races = new LoopRaces({
     loops: base.store,
     store,
@@ -491,7 +491,7 @@ export function connect(
       }
       return world.setupPolicy
     },
-    ...(meterFor ? { meterFor } : {}),
+    ...(base.deps.meterFor ? { meterFor: base.deps.meterFor } : {}),
     changed: options.changed ?? (() => undefined),
     now,
     sleep: (_ms) => new Promise((resolve) => setImmediate(resolve))

@@ -240,3 +240,23 @@ describe('the copy of a worker whose agent changed its comment', () => {
     expect(world.worktrees.size).toBe(1)
   })
 })
+
+it('leaves the copy of a worker alone when someone starts on it while its removal waits', async () => {
+  const world = worldOf(scores(60), scores(80))
+  const host = connect(world)
+  const { removeManagedWorktree } = host.worktreeRuntime
+  host.worktreeRuntime.removeManagedWorktree = (selector, options) => {
+    const path = world.worktrees.get(selector.replace(/^id:/, ''))?.path ?? ''
+    if (path.includes('-race-w1-')) {
+      filesIn(path).write('mine.txt', 'an hour of work\n')
+    }
+    return removeManagedWorktree(selector, options)
+  }
+  expect((await host.race()).state).toBe('applied')
+  expect([...world.worktrees.values()].map(({ path }) => filesIn(path).read('mine.txt'))).toEqual([
+    'an hour of work\n'
+  ])
+  expect(host.races.views(LOOP, 1)[0]?.retained).toMatchObject([
+    { reason: expect.stringContaining('its files changed after Quirky saved them') }
+  ])
+})

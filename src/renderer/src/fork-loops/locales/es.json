@@ -1400,7 +1400,6 @@
           "otherGoal": "El objetivo ha cambiado desde esta carrera, así que no se muestran sus números.",
           "exported": "Exportado a {{path}}",
           "exportMissing": "No se guardó con él: {{files}}.",
-          "decisionFirst": "Primero responde a la decisión pendiente.",
           "start": "Probar enfoques en competencia",
           "title": "Enfoques en competencia",
           "none": "Aún no hay carreras.",

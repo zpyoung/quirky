@@ -186,22 +186,23 @@ export class RaceWorkspaces {
         }
         return
       }
-      const reason =
-        listed.length > 1
-          ? 'two worktrees claim to be it'
-          : ((await this.whyForeign(row, found, saved !== null)) ??
-            (saved && (await this.whyUnsaved(loop, row, found, saved))))
+      const whyNotOwn = async (): Promise<string | null> =>
+        (await this.whyForeign(row, found, saved !== null)) ??
+        (saved && (await this.whyUnsaved(loop, row, found, saved)))
+      const reason = listed.length > 1 ? 'two worktrees claim to be it' : await whyNotOwn()
+      store.updateWorkspace(row.marker, { worktreeId: found.worktreeId, path: found.path })
       if (reason) {
-        store.updateWorkspace(row.marker, { worktreeId: found.worktreeId, path: found.path })
         this.keep(row.marker, reason)
         return
       }
-      store.updateWorkspace(row.marker, {
-        worktreeId: found.worktreeId,
-        path: found.path,
-        state: 'removing'
+      // removals of one repository queue, so someone can start work here after the check above
+      const removed = await worktrees.remove(found.worktreeId, async () => {
+        const late = await whyNotOwn()
+        if (late) {
+          throw new Error(late)
+        }
+        store.updateWorkspace(row.marker, { state: 'removing' })
       })
-      const removed = await worktrees.remove(found.worktreeId)
       if (removed === 'removed') {
         store.updateWorkspace(row.marker, { state: 'removed' })
       } else if (removed !== 'pending') {

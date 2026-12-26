@@ -7,7 +7,7 @@ import type { AgentLaunchOverrides } from '../fork-automation-launch-settings/ag
 import type { TuiAgent } from '../tui-agent'
 import type { LoopAgentBinding } from './loop-agent-plan'
 
-const FULL_ACCESS = 'full-access'
+export const FULL_ACCESS = 'full-access'
 
 /** The modes an agent names, from least to most access; most agents name none. */
 function namedModes(agent: TuiAgent): string[] {

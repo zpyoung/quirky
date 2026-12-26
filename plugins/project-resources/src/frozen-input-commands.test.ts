@@ -377,7 +377,7 @@ it('leaves nothing of an unnamed snippet behind once its copy and the snippet ar
   const { copy } = await copied(entry.id)
   const devices = JSON.stringify(await list({}, PAIRED))
   expect(devices).toContain('"label":"Text snippet"')
-  expect(devices).not.toContain('4417')
+  expect(devices).not.toContain('door code is 4417')
 
   const operation = { projectKey: APP, operationId: nextOperation() }
   await call('inputs.delete', { ...operation, id: copy.id })
@@ -394,7 +394,10 @@ it('leaves nothing of an unnamed snippet behind once its copy and the snippet ar
     .map((name) => readFileSync(join(host.directory, name), 'latin1'))
     .join('')
   expect(onDisk).toContain(copy.id)
-  expect(onDisk).not.toContain('4417')
+  // A random ID on disk can hold the digits alone.
+  for (const part of ['Staging', 'door code is 4417', 'Priya']) {
+    expect(onDisk).not.toContain(part)
+  }
 })
 
 it('takes an issue from its own plugin, with the revision it had', async () => {

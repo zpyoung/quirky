@@ -5,6 +5,10 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
 import type { AdaptiveLoopConfig } from '../../../../shared/fork-loops/adaptive-objective'
+import {
+  loopActionAvailability,
+  type LoopUnavailableReason
+} from '../../../../shared/fork-loops/loop-action-availability'
 import type { LoopCheckpointExport } from '../../../../shared/fork-loops/loop-checkpoint-api'
 import {
   isRaceOpen,
@@ -15,6 +19,7 @@ import { raceSettingsRefusal } from '../../../../shared/fork-loops/loop-race-eli
 import type { LoopSnapshot } from '../../../../shared/fork-loops/loop-types'
 import { loopActionBlockText, type LoopHost } from '../loop-host'
 import { loopHostApi, type LoopHostApi } from '../loop-host-api'
+import { unavailableActionText } from './adaptive-status-labels'
 import { LoopRaceCard, type LoopRaceActions } from './LoopRaceCard'
 import { LoopReadSection } from './LoopReadSection'
 import { LoopRestoreDialog } from './LoopRestoreDialog'
@@ -56,10 +61,20 @@ function otherWaves(race: LoopRaceView, races: readonly LoopRaceView[]): number 
   return isJudged && !isRepeated ? other : null
 }
 
+/** Starting a race also resumes a paused loop, so it waits for whatever a resume waits for. */
+function resumeBlock(loop: LoopSnapshot): LoopUnavailableReason | null {
+  if (loop.state !== 'paused') {
+    return null
+  }
+  const resume = loopActionAvailability('resume', { loop, capabilities: null, contact: 'live' })
+  return resume.available ? null : resume.reason
+}
+
 /** Why a person can't start a race now; null when only the host could still object. */
 function startBlocked(loop: LoopSnapshot): string | null {
-  if (loop.ownerDecisions?.pending) {
-    return translate('fork.loops.adaptive.races.decisionFirst', 'Answer the open decision first.')
+  const waitsFor = resumeBlock(loop)
+  if (waitsFor !== null) {
+    return unavailableActionText(waitsFor)
   }
   const refusal = raceSettingsRefusal(loop.config)
   if (refusal) {
@@ -178,7 +193,7 @@ export function LoopRacePanel({
           return null
         }),
       onCompare:
-        waves === null || isEnded || isOpen || !revisions || loop.ownerDecisions?.pending
+        waves === null || isEnded || isOpen || !revisions || resumeBlock(loop) !== null
           ? null
           : () =>
               void send(async (api) => {

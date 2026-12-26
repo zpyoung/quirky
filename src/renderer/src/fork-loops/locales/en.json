@@ -1400,7 +1400,6 @@
           "otherGoal": "The goal has changed since this race, so its numbers aren't shown.",
           "exported": "Exported to {{path}}",
           "exportMissing": "Not saved with it: {{files}}.",
-          "decisionFirst": "Answer the open decision first.",
           "start": "Try competing approaches",
           "title": "Competing approaches",
           "none": "No race yet.",

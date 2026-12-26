@@ -13,6 +13,7 @@ import { settleByResuming } from './loop-person-resume'
 afterEach(removeChangeWorlds)
 
 const PERSON: LoopCaller = { kind: 'desktop', paneKey: null, terminalHandle: null }
+const AVATAR: LoopCaller = { ...PERSON, kind: 'avatar' }
 const BUILDER: LoopCaller = { kind: 'local-cli', paneKey: 'tab-0:a', terminalHandle: null }
 
 function reviewed(world: ChangeWorld): LoopCriticStore {
@@ -84,6 +85,13 @@ describe('settleByResuming', () => {
     expect(world.host.agents.failedStarts('loop-1')).toEqual([])
   })
 
+  it('lets the avatar try a start again, but gives it no new review rounds', async () => {
+    const world = await worldAfterFailedStart('critic-rounds-used')
+    resume(world, AVATAR)
+    expect(world.row().criticReviewedThrough).toBe(0)
+    expect(world.host.agents.failedStarts('loop-1')).toEqual([])
+  })
+
   it('leaves the count alone when the loop was paused for something else', async () => {
     const world = await worldAfterFailedStart(null)
     resume(world, PERSON)
@@ -92,6 +100,7 @@ describe('settleByResuming', () => {
 
   it.each([
     [PERSON, 'changed'],
+    [AVATAR, 'blocked'],
     [BUILDER, 'blocked']
   ])('takes the word that an agent stopped from a person only', async (caller, kind) => {
     const world = createChangeWorld()

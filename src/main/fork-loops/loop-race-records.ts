@@ -164,18 +164,6 @@ const WORKERS_AT_WORK: ReadonlySet<RaceWorkerState> = new Set([
   'stopped'
 ])
 
-const MAY_RUN_AGENT: ReadonlySet<RaceWorkerState> = new Set([
-  'launching',
-  'sent',
-  'stopping',
-  'unknown-end'
-])
-
-/** Its agent runs, or nothing showed that it stopped. */
-export function mayRunAgent({ state }: Pick<StoredRaceWorker, 'state'>): boolean {
-  return MAY_RUN_AGENT.has(state)
-}
-
 /** Not ended: its hold, session or files still need something from the host. */
 export function isWorkerOpen({ state }: Pick<StoredRaceWorker, 'state'>): boolean {
   return WORKERS_AT_WORK.has(state)

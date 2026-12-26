@@ -3,6 +3,7 @@ import {
   hasSavedResults,
   isRaceOpen,
   isRaceWaiting,
+  mayRunAgent,
   type LoopRaceSummary,
   type LoopRaceView,
   type RaceBinding
@@ -19,7 +20,7 @@ import {
   type RaceApplicationDeps,
   type RaceChoice
 } from './loop-race-application'
-import { mayRunAgent, type StoredRace } from './loop-race-records'
+import type { StoredRace } from './loop-race-records'
 import { RaceRecovery } from './loop-race-recovery'
 import { RaceRun, type RaceControl, type RaceRunnerDeps } from './loop-race-runner'
 import { RaceRefusedError, raceRefusalFor, type RaceRequest } from './loop-race-start'
