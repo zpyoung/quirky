@@ -34,6 +34,8 @@ import {
   untestedAttempts,
   type OpenStore
 } from './hidden-test-scorer'
+import { loadMeasuredBinding } from './measured-approval'
+import { advanceMeasured, forgetMeasuredPasses, publishVerdicts } from './measured-step'
 import { recordedLauncher } from './recorded-launcher'
 import { buildTrialSchedule } from './trial-schedule'
 
