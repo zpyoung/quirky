@@ -147,6 +147,26 @@ describe('quirky loop resume', () => {
       [LOOPS_CHANNELS.resume, { loopId: 'loop-1' }]
     ])
   })
+
+  it('sends nothing to a host without loops, and reads the loop before resuming on a newer one', async () => {
+    const atCap = loop(
+      { caps: { maxCostUsd: 3 } },
+      { state: 'paused', pauseReason: 'cap-cost', costUsd: 3 }
+    )
+    const answers = { [LOOPS_CHANNELS.get]: atCap }
+    await expect(run('loop resume', RESUME, { capabilities: [], answers })).rejects.toMatchObject({
+      code: 'incompatible_runtime'
+    })
+    expect(asked()).toEqual([])
+
+    expect(await run('loop resume', RESUME, { capabilities: OLD_HOST, answers })).toEqual([
+      [LOOPS_CHANNELS.resume, { loopId: 'loop-1' }]
+    ])
+    expect(await run('loop resume', RESUME, { capabilities: HOST, answers })).toEqual([
+      [LOOPS_CHANNELS.get, { loopId: 'loop-1' }],
+      [LOOPS_CHANNELS.resume, { loopId: 'loop-1', expectedRevision: 9 }]
+    ])
+  })
 })
 
 describe('why a loop waits', () => {

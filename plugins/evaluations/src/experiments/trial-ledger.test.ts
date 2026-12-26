@@ -20,6 +20,7 @@ import {
   type TrialEvent,
   type TrialLedger
 } from './trial-ledger'
+import { trialLedgerSchema } from './trial-ledger-schema'
 import { buildTrialSchedule, type PlannedTrial } from './trial-schedule'
 
 const limits = (change: Partial<ExperimentPlan['limits']>) => ({
@@ -122,6 +123,30 @@ describe('budget', () => {
     const ended = finish(tight, sendTrial(tight, open, two), two)
     expect(experimentUsage(ended)).toMatchObject({ spentMicros: 100, heldMicros: 1_000 })
     expect(ended.phase).toBe('exhausted')
+  })
+
+  it('keeps one charge for a trial measured twice after its stored ledger is read back, and pays for its pair', () => {
+    const frozen = freezeFixture({
+      limits: limits({ experiment: group(2_900), perArm: group(2_900) })
+    })
+    const [first, second] = buildTrialSchedule(frozen)
+    const sent = sendTrial(frozen, openTrialLedger(frozen), first)
+    const measured = applyOrThrow(frozen, sent, spend(first, 100, { final: false }))
+
+    // resumed as experiment-run does: only the stored state, parsed by its schema
+    const restored = trialLedgerSchema.parse(JSON.parse(JSON.stringify(measured)))
+    expect(restored).toStrictEqual(measured)
+    const duplicate = foldTrialLedger(frozen, restored, spend(first, 100, { final: false }))
+    expect(duplicate.outcome).toMatchObject({ ok: true })
+    expect(experimentUsage(duplicate.ledger)).toMatchObject({ spentMicros: 100 })
+
+    const recorded = applyOrThrow(
+      frozen,
+      applyOrThrow(frozen, duplicate.ledger, spend(first, 100)),
+      { type: 'record', result: fixtureResult(frozen, first), now: 3 }
+    )
+    const finished = finish(frozen, sendTrial(frozen, recorded, second), second)
+    expect(experimentUsage(finished)).toMatchObject({ spentMicros: 200, heldMicros: 0 })
   })
 
   it('refuses a trial whose pair is not open yet', () => {

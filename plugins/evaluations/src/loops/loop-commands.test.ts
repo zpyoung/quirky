@@ -9,8 +9,10 @@ import { z } from 'zod'
 import { DeliveryOutcomeFixture, OUTCOME_RULE } from '../contracts/delivery-outcome-fixture'
 import { readWork } from '../work-evidence/work-evidence-commands'
 import { WorkEvidenceStore } from '../work-evidence/work-evidence-store'
+import { EvaluationsDb } from '../store/evaluations-db'
 import evaluations from '../worker'
-import { FixtureLoopHistory } from './loop-scenario.fixture'
+import { REVISION, FixtureLoopHistory } from './loop-scenario.fixture'
+import { StoredLoops } from './loop-store'
 
 const PROJECT = 'project:shop'
 const DAY = 86_400_000
@@ -30,12 +32,13 @@ let delivery: DeliveryOutcomeFixture
 let host: FixtureLoopHistory
 let invoke: Awaited<ReturnType<typeof preparePlugin>>
 
-const contextAs = (invocation: object) =>
+const contextAs = (invocation: object, approved: readonly string[] = [PROJECT]) =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these commands need only these host capabilities.
   ({
     invocation: { subject: 'owner', projectKeys: [PROJECT], ...invocation },
     profile: { directory: async () => ({ path: profile, generation: 'current' }) },
-    projects: { catalog: async () => ({ approved: [PROJECT], projects: [], folders: [] }) },
+    projects: { catalog: async () => ({ approved: [...approved], projects: [], folders: [] }) },
+    jobs: { checkpoint: async () => ({ ok: true }) },
     secrets: { get: async () => ({ value: null }), set: async () => ({ ok: true }) },
     requests: {
       send: async () => ({ available: false, reason: 'not_installed' })
@@ -79,6 +82,18 @@ const later = async (loopId: string) =>
     .laterProblem
 const link = (loopId: string, issue: string | null, context = desktop()) =>
   act({ action: 'link', loopId, issue, note: 'This loop did it.' }, context)
+/** The background sharing pass, gated in production by the host grant catalog. */
+const tick = (context = desktop()) =>
+  invoke('work.tick', context, { lease: { jobId: 'job-1', token: 'token-1' } })
+/** Sync state reopened from disk, as a restarted worker sees it. */
+const storedLoop = (loopId: string) => {
+  const db = new EvaluationsDb(profile)
+  try {
+    return new StoredLoops(db, PROJECT).get(loopId)
+  } finally {
+    db.close()
+  }
+}
 /** Delivers the issue now and looks at it again after the window. */
 function deliver(issue: string) {
   delivery.clock = Date.now()
@@ -106,6 +121,32 @@ const linkPullRequest = () =>
       at: Date.now()
     })
   )
+
+it('shares nothing while the project grant is revoked mid-loop, then catches up once on re-enable', async () => {
+  host.add('a', { state: 'open', outcome: null })
+  await tick()
+  expect(storedLoop('a')?.summary).toMatchObject({ revision: REVISION, iterations: 3 })
+  const readsAfterGrant = host.reads.length
+  expect(readsAfterGrant).toBeGreaterThan(0)
+
+  // the loop goes on without sharing: the host record moves, evaluations does not
+  const caughtUp = '2'.repeat(64)
+  host.add('a', { revision: caughtUp, state: 'ended', outcome: 'verified', iterations: 4 })
+  vi.setSystemTime(Date.now() + 6 * 60_000)
+  await tick(contextAs({ kind: 'desktop' }, []))
+  expect(host.reads).toHaveLength(readsAfterGrant)
+  expect(host.records.get('a')).toMatchObject({ revision: caughtUp, iterations: 4 })
+  expect(storedLoop('a')?.summary).toMatchObject({ revision: REVISION, iterations: 3 })
+
+  // re-enable catches up from the reopened store, once: one loop, one outcome
+  await tick()
+  expect(storedLoop('a')?.summary).toMatchObject({ revision: caughtUp, iterations: 4 })
+  const { counts } = await list()
+  expect(counts).toMatchObject({
+    loops: 1,
+    outcomes: { confirmed: 0, failed: 0, pending: 0, unknown: 1 }
+  })
+})
 
 it('never takes a loop’s own word: verified without a linked issue is unknown', async () => {
   host.add('a')

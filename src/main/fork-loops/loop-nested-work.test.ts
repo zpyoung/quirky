@@ -23,6 +23,8 @@ import { sessionsOwner } from '../plugins/plugin-sessions-owner'
 import { operationKey } from '../plugins/plugin-operation-file'
 import { catalog, plugin, WORKTREE } from '../plugins/plugin-chat-test-rig'
 import { raceSpending } from './loop-budget-accounting'
+import { LoopBudgetLedger } from './loop-budget-ledger'
+import { LoopBudgetStore } from './loop-budget-store'
 import { adaptiveLoop } from './loop-budget.test-support'
 import type { LoopCaller } from './loop-caller'
 import { LoopDatabase } from './loop-database'
@@ -39,6 +41,7 @@ import {
 } from './loop-nested-work.test-support'
 import type { LoopWorkCause, NestedOrigin } from './loop-nested-start'
 import type { NestedSeen } from './loop-nested-work-store'
+import { LoopStore } from './loop-store'
 
 const LIMITED = adaptiveLoop({ caps: { maxCostUsd: 10 } })
 const PROJECT = 'project:a'
@@ -568,6 +571,67 @@ describe('an agent that a loop pays for', () => {
     expect(attempt.operationIds).toHaveLength(1)
     expect(attempt.operationIds).not.toContain(race.operationIds[0])
     await h.service.shutdown()
+  })
+
+  it('charges a race worker’s start to its race only, once, when usage arrives late after a stop and a reopen', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'quirky-nested-work-'))
+    folders.push(folder)
+    mkdirSync(join(folder, 'loops'))
+    const database = new LoopDatabase(join(folder, 'loops'))
+    const worker = { paneKey: 'tab-9:leaf-9', ptyId: null, raceId: 'race-1' }
+    const agents = new ScriptedAgents(async () => 'unknown')
+    const h = nestedHarnessWith({ config: LIMITED, database }, agents, () => [worker])
+    await h.startTurn()
+    const raceCaller = { ...LOOP_AGENT, paneKey: worker.paneKey }
+    expect(await h.start('race-worker', raceCaller)).toBe('paid')
+    const cause = h.work.causeOf(raceCaller)
+    // still outstanding when the loop stops: working, and nobody has read its cost
+    await h.service.stop('loop-1', 'now')
+    await vi.waitFor(() => expect(h.row().state).toBe('stopped'))
+    await vi.waitFor(() => expect(agents.stopped).toContain('race-worker'))
+
+    // its final usage only arrives now, more than once
+    agents.set('race-worker', { seen: 'exited', cost: { costUsd: 2, isPartial: false } })
+    for (const _ of [1, 2, 3]) {
+      await h.work.refresh('loop-1', { readsAll: true })
+    }
+    const race = () =>
+      raceSpending(h.ledger.read(h.row()).state, { loopId: 'loop-1', id: 'race-1' })
+    expect(race()).toMatchObject({ micros: 2_000_000 })
+    const attempt = h.ledger.attemptCost(h.row(), { n: 1, attempt: 0 })
+    expect(attempt.operationIds).not.toContain(race().operationIds[0])
+    await h.service.shutdown()
+
+    // a cold reopen is a new database on the same folder; charges are read from its ledger
+    const reopenedDatabase = new LoopDatabase(join(folder, 'loops'))
+    const reopenedStore = new LoopStore(reopenedDatabase, () => h.state.clock)
+    const reopenedLedger = new LoopBudgetLedger(
+      reopenedDatabase,
+      new LoopBudgetStore(reopenedDatabase, () => h.state.clock),
+      () => h.state.clock
+    )
+    const reopenedRow = reopenedStore.getLoop('loop-1')
+    if (reopenedRow === null) {
+      throw new Error('loop-1 missing after reopen')
+    }
+    const later = h.workOver(reopenedDatabase)
+    for (const _ of [1, 2]) {
+      await later.refresh('loop-1', { readsAll: true })
+    }
+    expect(
+      raceSpending(reopenedLedger.read(reopenedRow).state, { loopId: 'loop-1', id: 'race-1' })
+    ).toMatchObject({ micros: 2_000_000 })
+    await expect(
+      later.begin({
+        origin: { kind: 'direct', launchId: 'launch-race-replacement' },
+        agent: 'claude',
+        model: null,
+        cause
+      })
+    ).resolves.toMatchObject({
+      status: 'refused',
+      reason: expect.stringContaining('has ended')
+    })
   })
 
   it('may not loosen the limits of the loop that pays for it', async () => {
