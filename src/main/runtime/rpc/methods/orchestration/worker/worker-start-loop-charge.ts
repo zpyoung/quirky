@@ -7,7 +7,6 @@ import {
 import type { OrchestrationDb } from '../../../../orchestration/db'
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import type { RpcContext } from '../../../core'
-import { resolveStructuredWorkerForDispatch } from '../../orchestration-structured-worker-lifecycle'
 import type { startLocalWorker } from './local-worker-start'
 import type { WorkerStartInput } from './worker-start-schema'
 import type { NestedAddress } from '../../../../../fork-loops/loop-nested-start'
@@ -22,20 +21,7 @@ function workerAddress(
   const handle =
     worker?.agent_terminal_handle ??
     db.getWorkerTerminalResourceByOwner(dispatchId)?.terminal_handle
-  if (!handle || !worker?.worktree_id) {
-    return null
-  }
-  const chat = resolveStructuredWorkerForDispatch(db, dispatchId)
-  return chat
-    ? {
-        surface: 'chat',
-        sessionId: chat.sessionId,
-        handle,
-        paneKey: null,
-        workspaceId: worker.worktree_id,
-        startedAt: new Date().toISOString()
-      }
-    : terminalAddress(runtime, handle, worker.worktree_id)
+  return handle && worker?.worktree_id ? terminalAddress(runtime, handle, worker.worktree_id) : null
 }
 
 /** Asks the loop of the agent that wants a worker, and charges the loop for the worker. */

@@ -43,9 +43,8 @@ export const ORCHESTRATION_SEND_METHODS = [
     name: 'orchestration.send',
     permission: 'workspace',
     params: SendParams,
-    handler: async (
-      sentParams,
-      {
+    handler: async (sentParams, context) => {
+      const {
         runtime,
         legacyCoordinatorRunId,
         revalidateLegacyCoordinator,
@@ -56,8 +55,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         orchestrationCaller,
         orchestrationCompatibilityEvidence,
         signal
-      }
-    ) => {
+      } = context
       const db = runtime.getOrchestrationDb()
       const params = {
         ...sentParams,
@@ -252,11 +250,9 @@ export const ORCHESTRATION_SEND_METHODS = [
             !isDispatchMutationMessageType(params.type)
           ) {
             revalidateLegacyCoordinator?.()
-            const reopened = await reopenSettledWorker({
-              runtime,
+            const reopened = await reopenSettledWorker(context, {
               dispatchId: addressedDispatchId,
               from,
-              callerSession: orchestrationCaller,
               devMode: params.devMode
             })
             if (reopened) {

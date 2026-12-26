@@ -9,6 +9,10 @@ import {
   structuredWorkerIdentities,
   structuredWorkerProcessIncarnation
 } from '../../../../structured-worker-identity'
+import { adaptiveLoop } from '../../../../../fork-loops/loop-budget.test-support'
+import { closeHarnessDatabases } from '../../../../../fork-loops/loop-driver.test-support'
+import { createNestedHarness } from '../../../../../fork-loops/loop-nested-work.test-support'
+import { bindLoopNestedWork } from '../../fork-loops/service-binding'
 import { createOrchestrationWorkerReleaseHarness } from './worker-release.test-support'
 import { reopenSettledWorker } from './worker-follow-up'
 
@@ -22,6 +26,7 @@ afterEach(() => {
   h.cleanup()
   hostRef.current = null
   structuredWorkerIdentities.clear()
+  closeHarnessDatabases()
 })
 
 function closedWorker(options: { readable?: boolean; uncertainOwner?: boolean } = {}) {
@@ -96,11 +101,10 @@ function closedWorker(options: { readable?: boolean; uncertainOwner?: boolean } 
 
 it('a released chat receives the new Dispatch brief on its original saved session', async () => {
   const prior = closedWorker()
-  const result = await reopenSettledWorker({
-    runtime: h.runtime,
-    dispatchId: prior.dispatch.id,
-    from: 'term_coord'
-  })
+  const result = await reopenSettledWorker(
+    { runtime: h.runtime },
+    { dispatchId: prior.dispatch.id, from: 'term_coord' }
+  )
   expect(result?.dispatchId).toBeDefined()
   expect(prior.revealSession).toHaveBeenCalledExactlyOnceWith(prior.sessionId)
   expect(h.runtime.publishStructuredAgentSessionTab).toHaveBeenCalledExactlyOnceWith({
@@ -122,12 +126,34 @@ it('a released chat receives the new Dispatch brief on its original saved sessio
   expect(h.runtime.createTerminal).not.toHaveBeenCalled()
 })
 
+it('does not reopen a chat whose loop has nothing left for it', async () => {
+  const loops = createNestedHarness({ config: adaptiveLoop({ caps: { maxCostUsd: 5 } }) })
+  await loops.startTurn()
+  const prior = closedWorker()
+  bindLoopNestedWork(h.runtime, loops.work)
+  await loops.start(prior.sessionId)
+  loops.agents.set(prior.sessionId, { seen: 'exited', cost: { costUsd: 5, isPartial: false } })
+  await loops.work.refresh('loop-1', { readsAll: true })
+  await expect(
+    reopenSettledWorker(
+      { runtime: h.runtime, caller: { kind: 'local-cli' } },
+      { dispatchId: prior.dispatch.id, from: 'term_coord' }
+    )
+  ).rejects.toThrow('used up its cost limit')
+  expect(prior.revealSession).not.toHaveBeenCalled()
+  expect(prior.send).not.toHaveBeenCalled()
+  await loops.service.shutdown()
+})
+
 it.each([{ readable: false }, { uncertainOwner: true }])(
   'does not replace a chat whose original session cannot resume (%j)',
   async (options) => {
     const prior = closedWorker(options)
     await expect(
-      reopenSettledWorker({ runtime: h.runtime, dispatchId: prior.dispatch.id, from: 'term_coord' })
+      reopenSettledWorker(
+        { runtime: h.runtime },
+        { dispatchId: prior.dispatch.id, from: 'term_coord' }
+      )
     ).rejects.toThrow()
     expect(prior.send).not.toHaveBeenCalled()
     expect(h.runtime.publishStructuredAgentSessionTab).not.toHaveBeenCalled()

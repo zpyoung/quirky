@@ -2,10 +2,10 @@ import { z } from 'zod'
 import { chatAssigneeSessionId } from '../../../../orchestration/chat-assignee'
 import { isStructuredWorkerHandle } from '../../../../../../shared/structured-worker-handle'
 import { latestWorkerFollowUp } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
-import type { OrchestrationSessionCaller } from '../../../../orchestration/orchestration-caller-identity'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import { isUserKeptWorkerTerminal } from '../../../../orchestration/worker-terminal-ownership'
+import type { RpcContext } from '../../../core'
 import { decideWorkerStartMode } from '../../orchestration-worker-start-mode'
 import { resolveStructuredWorkerForDispatch } from '../../orchestration-structured-worker-lifecycle'
 import { resolveOrchestrationCaller } from '../runs/run-scope'
@@ -14,6 +14,7 @@ import { recordedWorkerLaunch } from './worker-launch-preferences'
 import { inspectWorkerTerminal } from './worker-observation'
 import { resolveWorkerStartRun } from './worker-start-authority'
 import { planClosedWorkerChat } from './worker-closed-chat'
+import { chargeWorkerStart } from './worker-start-loop-charge'
 
 const Receipt = z.object({
   dispatchId: z.string(),
@@ -23,13 +24,7 @@ const Receipt = z.object({
 const FollowUp =
   'A follow-up from your coordinator is on its way to your new Dispatch mailbox. Read it with `quirky orchestration check`, then do that work. If it is not there yet, end your turn; mail will wake you.'
 
-type FollowUpRequest = {
-  runtime: QuirkyRuntimeService
-  dispatchId: string
-  from: string
-  callerSession?: OrchestrationSessionCaller
-  devMode?: boolean
-}
+type FollowUpRequest = { dispatchId: string; from: string; devMode?: boolean }
 
 const followUps = new WeakMap<
   QuirkyRuntimeService,
@@ -38,9 +33,11 @@ const followUps = new WeakMap<
 
 /** Keep a single launch per settled worker while concurrent sends converge on its successor. */
 export async function reopenSettledWorker(
+  context: RpcContext,
   args: FollowUpRequest
 ): Promise<{ dispatchId: string } | null> {
-  const { runtime, from, callerSession } = args
+  const { runtime, orchestrationCaller: callerSession } = context
+  const { from } = args
   const db = runtime.getOrchestrationDb()
   const id = latestWorkerFollowUp(db, args.dispatchId)
   const dispatch = db.getDispatchContextById(id)
@@ -152,8 +149,9 @@ export async function reopenSettledWorker(
           }),
       ...(resource && isUserKeptWorkerTerminal(resource) ? { keepOpen: true } : {})
     }
+    const charge = await chargeWorkerStart(context, db, params)
     const receipt = Receipt.safeParse(
-      await startLocalWorker({
+      await charge(startLocalWorker, {
         params,
         runtime,
         db,

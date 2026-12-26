@@ -9,10 +9,11 @@ it('concurrent follow-up sends reuse one retained worker without reopening its c
   h.setup()
   const original = await h.startSettledWorker()
   await h.call('orchestration.workerKeepOpen', { paneKey: h.workerPaneKey, keep: true })
-  const request = { runtime: h.runtime, from: 'term_coord', dispatchId: original.dispatchId }
+  const context = { runtime: h.runtime }
+  const request = { from: 'term_coord', dispatchId: original.dispatchId }
   const [first, second] = await Promise.all([
-    reopenSettledWorker(request),
-    reopenSettledWorker(request)
+    reopenSettledWorker(context, request),
+    reopenSettledWorker(context, request)
   ])
   expect(first?.dispatchId).not.toBe(original.dispatchId)
   expect(second).toEqual(first)
