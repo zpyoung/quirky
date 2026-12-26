@@ -4,6 +4,7 @@
 import { agentSessionFailureFact } from '../../../shared/agent-session-failure'
 import { agentSessionFailureWords } from '../../../shared/agent-session-failure-words'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session-journal-types'
+import type { AgentSessionSlashCommand } from '../../../shared/agent-session-wire'
 import type { AgentSessionDispatchOutcome } from '../agent-session-wire/structured-agent-session-adapter'
 import type { OweCarriedContextAgain } from '../agent-session-wire/structured-agent-session-carried-context'
 import {
@@ -23,15 +24,17 @@ type AttachedFreshStart =
   | { body: AgentJournalMessageItem; markSent: FreshStartToSend['markSent'] }
   | { rejected: AgentSessionDispatchOutcome }
 
-/** `sent` is the body as the engine reads it; `delivered` may already carry other context. A fault
- *  rejects the send: without its handoff the new agent would act on nothing the person asked. */
+/** `sent` is the body as the engine reads it, against the `commands` it knows; `delivered` may
+ *  already carry other context. A fault rejects the send: without its handoff the new agent would act
+ *  on nothing the person asked. */
 export async function attachFreshStartToSend(
   hook: AttachFreshStart | undefined,
   sessionId: string,
+  commands: readonly AgentSessionSlashCommand[] | undefined,
   sent: AgentJournalMessageItem,
   delivered: AgentJournalMessageItem
 ): Promise<AttachedFreshStart | null> {
-  if (!hook || !isConversationalHandoffSend(sent, undefined)) {
+  if (!hook || !isConversationalHandoffSend(sent, commands)) {
     return null
   }
   const owed = await hook(sessionId).catch(() => 'held' as const)

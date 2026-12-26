@@ -112,6 +112,15 @@ it('gives the agent the handoff with the first message, and with no later one', 
   expect((await send('Anything else?')).given).toEqual(['Anything else?'])
 })
 
+it('goes ahead of words that open with a path, and lets a command run alone', async () => {
+  host.deps.adapter.readCommands = () => [{ name: 'review', kind: 'command' }]
+  expect((await send('/review the diff')).given).toEqual(['/review the diff'])
+
+  const { given } = await send('/tmp/retry.log shows it.')
+  expect(given[0]).toContain(REQUEST)
+  expect(given[0]).toMatch(/\/tmp\/retry\.log shows it\.$/)
+})
+
 it('sends nothing while a named file isn’t what the person approved, and says why', async () => {
   await writeFile(plan, 'Retry forever.\n')
   expect(await send('Go on.')).toEqual({ state: 'rejected', given: [] })

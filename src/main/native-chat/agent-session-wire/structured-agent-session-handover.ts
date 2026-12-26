@@ -35,6 +35,7 @@ import {
 } from './structured-agent-session-handing-over'
 import {
   attachHarnessHandoff,
+  commandsForSend,
   isConversationalHandoffSend,
   type AttachedHarnessHandoff,
   type HarnessHandoffDelivery
@@ -239,6 +240,7 @@ export async function beginSubmissionHandover(
             : await attachFreshStartToSend(
                 ctx.attachFreshStart,
                 ctx.sessionId,
+                commandsForSend(ctx),
                 translated.body,
                 handoff?.body ?? prefixed
               )
