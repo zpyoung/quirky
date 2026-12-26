@@ -330,7 +330,7 @@ it('refuses a store or an entry from a newer plugin and changes nothing', async 
   ).toMatchObject(refused)
   expect(inStore(snapshot)).toEqual(newer)
 
-  inStore((db) => db.exec('PRAGMA user_version = 11; UPDATE resources SET version = 6'))
+  inStore((db) => db.exec('PRAGMA user_version = 12; UPDATE resources SET version = 6'))
   expect(await call('resources.list', { projectKey: APP })).toMatchObject(refused)
 })
 
@@ -339,8 +339,9 @@ it('upgrades a version 11 store and starts policies human-only with no drafts', 
     db.exec(V11)
     db.exec('PRAGMA user_version = 11')
   })
+  const before = inStore((db) => Number(db.prepare('SELECT count(*) AS n FROM resources').get()?.n))
   const rows = await list(APP)
-  expect(rows.items).toHaveLength(0)
+  expect(rows.items).toHaveLength(before)
   inStore((db) => {
     expect(versionOf(db)).toBe(12)
     const tables = db

@@ -101,11 +101,11 @@ function reviewable(
   if (suggestion.state === 'expired') {
     throw new ReferenceRefusal('suggestion_expired')
   }
-  if (suggestion.state !== 'pending') {
-    throw new ReferenceRefusal('suggestion_closed')
-  }
   if (suggestion.revision !== input.expectedRevision) {
     throw new RevisionConflict(suggestion)
+  }
+  if (suggestion.state !== 'pending') {
+    throw new ReferenceRefusal('suggestion_closed')
   }
   if (suggestion.digest !== input.digest) {
     throw new ReferenceRefusal('suggestion_changed')

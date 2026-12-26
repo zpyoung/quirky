@@ -247,10 +247,10 @@ describe('agent suggestions', () => {
     const members = z
       .object({
         ok: z.literal(true),
-        value: z.object({ items: z.array(z.looseObject({ id: z.string() })) })
+        value: z.object({ items: z.array(z.looseObject({ resourceId: z.string() })) })
       })
       .parse(await call('collections.read', { projectKey: APP, id: collection.id })).value.items
-    expect(members.map((member) => member.id)).toEqual([one.id, two.id])
+    expect(members.map((member) => member.resourceId)).toEqual([one.id, two.id])
 
     // A second group whose second source changes is refused whole.
     const three = await snippet(APP, 'Third note')
@@ -458,7 +458,8 @@ describe('confirming a start after its policies changed', () => {
       scopeId: entry.id,
       policy: 'human-only'
     })
-    expect(startOf(await starts.confirm(draft))).toMatchObject({ state: 'canceled' })
+    expect(await starts.confirm(draft)).toMatchObject({ ok: false, code: 'start_changed' })
+    expect(startOf(await starts.check(draft))).toMatchObject({ state: 'canceled' })
   })
 
   it('ends an evidence draft when its frozen copy is deleted before confirm', async () => {
@@ -494,7 +495,8 @@ describe('confirming a start after its policies changed', () => {
       operationId: nextOperation(),
       id: frozen.id
     })
-    expect(startOf(await starts.confirm(draft))).toMatchObject({ state: 'canceled' })
+    expect(await starts.confirm(draft)).toMatchObject({ ok: false, code: 'start_changed' })
+    expect(startOf(await starts.check(draft))).toMatchObject({ state: 'canceled' })
   })
 
   it('still refuses to start a people-only resource whose suggestion was accepted', async () => {
@@ -667,7 +669,8 @@ describe('trusted scope from the host catalog', () => {
     starts.inStore((db) => {
       db.prepare('UPDATE frozen_inputs SET expires_at = 1 WHERE resource_id = ?').run(entry.id)
     })
-    expect(startOf(await starts.confirm(draft))).toMatchObject({ state: 'canceled' })
+    expect(await starts.confirm(draft)).toMatchObject({ ok: false, code: 'start_changed' })
+    expect(startOf(await starts.check(draft))).toMatchObject({ state: 'canceled' })
   })
 })
 
@@ -688,7 +691,11 @@ describe('suggestion field consent and destination revision', () => {
   })
 
   it('refuses when the consented fields no longer match the policy in force', async () => {
-    const entry = await snippet()
+    const entry = await starts.sharedTarget(
+      { kind: 'snippet', text: 'Consented fields note' },
+      APP,
+      'Consent fields'
+    )
     await call('policies.setOverride', {
       projectKey: APP,
       operationId: nextOperation(),

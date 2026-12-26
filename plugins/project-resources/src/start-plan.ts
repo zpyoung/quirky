@@ -199,8 +199,9 @@ async function plan(context: ResourceContext, input: PlanInput, inStore: InStore
           title: titleFor(entry, includeText),
           includedText,
           health: now,
-          policy: item.policy,
-          ...(item.handle ? { handle: item.handle } : {}),
+          ...(item.basis === 'visibility-agents'
+            ? {}
+            : { policy: item.policy, ...(item.handle ? { handle: item.handle } : {}) }),
           ...(item.evidence ? { evidence: item.evidence } : {})
         }
       }

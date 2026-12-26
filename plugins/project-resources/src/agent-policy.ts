@@ -293,10 +293,6 @@ export function buildEffectiveManifest(
       // A resource shared before policies existed keeps its old meaning: ticked text is sent.
       const legacyText = decided.basis === 'visibility-agents' ? resource.includedText : null
       const legacyCost = legacyText === null ? 0 : bytesOf(legacyText)
-      if (legacyText !== null && deliveredBytes + legacyCost > budgetBytes) {
-        items.push({ ...base, disposition: 'unresolved', reason: 'over_budget' })
-        continue
-      }
       deliveredBytes += legacyCost
       items.push({
         ...base,
