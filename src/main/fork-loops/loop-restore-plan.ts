@@ -19,6 +19,7 @@ import type { LoopEvidenceTools } from './loop-driver-types'
 import { isLoopFile } from './loop-iteration-evidence'
 import type { LoopWorkspaceTarget } from './loop-notes-file'
 import { readOutputs, unrecordedReason, type OutputManifest } from './loop-output-files'
+import { sharedLinksIn } from './loop-race-tree'
 
 export type PlannedFile = RestoreFile & { disk: DiskChange | null }
 export type RestorePlan = { files: PlannedFile[]; now: WorkspaceState; treeUsable: boolean }
@@ -140,23 +141,33 @@ async function mayPredateCheckpoint(
 export async function planRestore(args: {
   loopId: string
   checkpoint: StoredCheckpoint
+  /** What the files were before the work in `checkpoint`, when that was done in another folder. */
+  origin?: Pick<StoredCheckpoint, 'tree' | 'outputs'>
   steps: readonly WorkspaceStep[]
   workspace: LoopWorkspaceTarget
   protectedPaths: string[]
   tools: Pick<LoopEvidenceTools, 'snapshotTree' | 'diffTrees'>
   artifacts: Pick<LoopArtifactStore, 'read'>
 }): Promise<RestorePlan> {
-  const { checkpoint, workspace, tools, artifacts } = args
+  const { checkpoint, origin, workspace, tools, artifacts } = args
   const root = workspace.workspacePath
   const now = await readWorkspaceState(workspace, tools, checkpoint.outputs?.roots)
   const diff = treeDiffOf(workspace, tools)
-  const tree = checkpoint.tree && (await isTreeHeld(checkpoint.tree)) ? checkpoint.tree.id : null
+  const heldTreeOf = async (row: Pick<StoredCheckpoint, 'tree'>): Promise<string | null> =>
+    row.tree && (await isTreeHeld(row.tree)) ? row.tree.id : null
+  const tree = await heldTreeOf(checkpoint)
   const inTree = tree && now.tree ? await diff(now.tree, tree) : null
   const treePaths = new Set(inTree)
   const outputPaths = changedOutputs(checkpoint.outputs, now.outputs)
-  const paths = [...new Set([...treePaths, ...outputPaths])].filter((path) => !isLoopFile(path))
+  // the other folder had copies of what Quirky links to here
+  const links = new Set(origin && now.tree ? await sharedLinksIn(root, now.tree) : [])
+  const paths = [...new Set([...treePaths, ...outputPaths])].filter(
+    (path) => !isLoopFile(path) && !links.has(path)
+  )
   const owners = await classifyChanges({
-    from: { tree, outputs: checkpoint.outputs },
+    from: origin
+      ? { tree: await heldTreeOf(origin), outputs: origin.outputs }
+      : { tree, outputs: checkpoint.outputs },
     steps: args.steps,
     now,
     paths,
@@ -218,6 +229,8 @@ export async function planRestore(args: {
     }
     if (
       owner === 'loop' &&
+      // the other folder started with this very file in git, so its absence there is a removal
+      !origin &&
       change?.kind === 'remove' &&
       treePaths.has(path) &&
       (await mayPredateCheckpoint(root, path, treePaths))

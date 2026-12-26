@@ -10,6 +10,7 @@ import {
   makeExplanation
 } from '../../../shared/fork-loops/adaptive-loop.test-fixture'
 import type { IterationDetail, LoopsApi } from '../../../shared/fork-loops/api'
+import type { LoopAgentsSummary } from '../../../shared/fork-loops/loop-agent-report'
 import type { IterationSummary, LoopSnapshot } from '../../../shared/fork-loops/loop-types'
 import { getAgentLabel } from '@/lib/agent-catalog'
 import { createHandoff, resolveHandoffPolicy } from '../../../packages/plugin-sdk/handoff'
@@ -139,6 +140,17 @@ function seed(loop: LoopSnapshot): void {
   })
 }
 
+const codexTookOver: LoopAgentsSummary = {
+  level: 'other-agents',
+  builder: { member: 'codex', agent: 'codex', model: null, isMain: false, sinceIteration: 5 },
+  changesUsed: 1,
+  maxChanges: 4,
+  changing: null,
+  next: null,
+  lastChange: null,
+  openFindings: 0
+}
+
 let previousApi: unknown
 
 beforeEach(() => {
@@ -179,6 +191,39 @@ describe('LoopRail', () => {
     expect(screen.getByText(/^The judge saw/)).toBeInTheDocument()
     expect(screen.queryByText(/abc123xyz/)).not.toBeInTheDocument()
     expect(screen.queryByText('Passed in iteration 4')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['agent-did-not-stop', /^Quirky couldn't confirm that the old agent stopped\./],
+    ['own-agent-did-not-start', /^The loop's own agent didn't start\./]
+  ])('explains %s on a loop that lost its goal', (pauseDetail, text) => {
+    installApi()
+    seed(makeLoop({ state: 'paused', pauseReason: 'ask-before-next', pauseDetail }))
+    render(<LoopRail paneKey={PANE_KEY} />)
+
+    expect(screen.getByText(text)).toBeInTheDocument()
+    expect(screen.queryByText(pauseDetail)).not.toBeInTheDocument()
+  })
+
+  it('says that a race needs an answer, not that the loop waits for a go-ahead', () => {
+    installApi()
+    seed(
+      makeAdaptiveLoop(completeObjective, null, {
+        tab: { tabId: 'tab-1', paneKey: PANE_KEY },
+        state: 'paused',
+        pauseReason: 'ask-before-next',
+        race: {
+          id: 'race-1',
+          revision: 1,
+          state: 'needs-choice',
+          workers: { total: 2, working: 0 }
+        }
+      })
+    )
+    render(<LoopRail paneKey={PANE_KEY} />)
+
+    expect(screen.getByText('The last race needs your answer')).toBeInTheDocument()
+    expect(screen.queryByText('Waiting for your go-ahead')).not.toBeInTheDocument()
   })
 
   it('drops what came of a decision once the loop has gone on past it', () => {
@@ -645,6 +690,18 @@ describe('LoopStatusStrip', () => {
     expect(screen.getByRole('status', { name: 'Loop status' })).toHaveTextContent(
       `Iteration 5 · ${getAgentLabel('claude')} · fresh session · 3m 00s`
     )
+  })
+
+  it('names the agent that works now, not the one the loop started with', () => {
+    seed(makeLoop({ agents: codexTookOver }))
+    render(
+      <>
+        <LoopStatusStrip paneKey={PANE_KEY} />
+        <LoopRail paneKey={PANE_KEY} />
+      </>
+    )
+    expect(screen.getByRole('status', { name: 'Loop status' })).toHaveTextContent('Codex')
+    expect(screen.getByText('Until done · codex')).toBeInTheDocument()
   })
 
   it('reads unverifiable and freezes the elapsed time while the host is unreachable', () => {

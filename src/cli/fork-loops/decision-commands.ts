@@ -15,10 +15,9 @@ import {
   loopActionAvailability
 } from '../../shared/fork-loops/loop-action-availability'
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
-import type { RuntimeStatus } from '../../shared/runtime-types'
 import { isTuiAgent } from '../../shared/tui-agent-config'
 import { GLOBAL_FLAGS, type CommandSpec } from '../args'
-import type { CommandHandler, HandlerContext } from '../dispatch'
+import type { CommandHandler } from '../dispatch'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
@@ -32,7 +31,9 @@ import {
   formatLoopIterations,
   formatObjectiveDraft
 } from './adaptive-format'
+import { readLoopSessions } from './attempt-agents'
 import { formatLoopChange } from './format'
+import { requireLoopCapability } from './loop-host-capability'
 import { resolveLoopWorktreeId } from './loop-worktree-argument'
 
 const DEFAULT_ITERATIONS = 20
@@ -46,19 +47,6 @@ function invalid(message: string): RuntimeClientError {
 
 const unsupported = (feature: string): string =>
   `The running Quirky runtime doesn't support ${feature}. Update Quirky on the host.`
-
-async function requireCapability(
-  context: HandlerContext,
-  capability: string,
-  reason: string
-): Promise<readonly string[]> {
-  const status = await context.client.call<RuntimeStatus>('status.get')
-  const capabilities = status.result.capabilities ?? []
-  if (!capabilities.includes(capability)) {
-    throw new RuntimeClientError('incompatible_runtime', reason)
-  }
-  return capabilities
-}
 
 /** Guards against an accident, not an attacker: the host decides who may answer. */
 async function confirmApproval(
@@ -106,7 +94,7 @@ export const LOOP_DECISION_HANDLERS: Record<string, CommandHandler> = {
     if (approves === (flags.get('decline') === true)) {
       throw invalid('Pass either --approve or --decline')
     }
-    const capabilities = await requireCapability(
+    const capabilities = await requireLoopCapability(
       context,
       LOOPS_DECISIONS_RUNTIME_CAPABILITY,
       LOOP_UNAVAILABLE_ACTION_TEXT['host-too-old']
@@ -132,7 +120,11 @@ export const LOOP_DECISION_HANDLERS: Record<string, CommandHandler> = {
     if (limit > MAX_ITERATIONS) {
       throw invalid(`--limit must be at most ${MAX_ITERATIONS}`)
     }
-    await requireCapability(context, LOOPS_RUNTIME_CAPABILITY, unsupported('loops'))
+    const capabilities = await requireLoopCapability(
+      context,
+      LOOPS_RUNTIME_CAPABILITY,
+      unsupported('loops')
+    )
     const loopId = getRequiredStringFlag(flags, 'loop-id')
     const response = await client.call<IterationDetail[]>(LOOPS_CHANNELS.iterations, {
       loopId,
@@ -143,8 +135,9 @@ export const LOOP_DECISION_HANDLERS: Record<string, CommandHandler> = {
       ? (await client.call<LoopSnapshot>(LOOPS_CHANNELS.get, { loopId })).result
       : undefined
     const goal = loop && !hasUnknownGoal(loop) ? loop.config.adaptive : undefined
+    const sessions = loop ? await readLoopSessions(context, capabilities, loop) : null
     printResult(response, json, (iterations) =>
-      formatLoopIterations(iterations, goal, loop?.objective?.revision)
+      formatLoopIterations(iterations, goal, loop?.objective?.revision, sessions)
     )
   },
   'loop draft': async (context) => {
@@ -157,7 +150,7 @@ export const LOOP_DECISION_HANDLERS: Record<string, CommandHandler> = {
     if (prompt.length > LOOP_DRAFT_PROMPT_LIMIT) {
       throw invalid(`--prompt must be at most ${LOOP_DRAFT_PROMPT_LIMIT} characters`)
     }
-    await requireCapability(
+    await requireLoopCapability(
       context,
       LOOPS_OBJECTIVE_DRAFT_RUNTIME_CAPABILITY,
       unsupported('suggesting a loop goal')

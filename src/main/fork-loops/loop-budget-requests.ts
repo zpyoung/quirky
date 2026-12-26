@@ -7,6 +7,7 @@ import {
 } from '../../packages/plugin-sdk/budget-reservations'
 import type { LoopBudgetRefusal } from '../../shared/fork-loops/loop-budget-allocation'
 import {
+  LOOP_CRITIC_MAX_MICROS,
   LOOP_INTERRUPT_GRACE_MS,
   LOOP_MODEL_CALL_MAX_MICROS
 } from '../../shared/fork-loops/loop-budget-terms'
@@ -15,6 +16,7 @@ import type { StoredLoop } from './loop-database'
 import { LOOP_ALLOWANCE_ID, type LoopBudgetRead } from './loop-budget-state'
 import { isUnmeasured } from './loop-budget-records'
 import { evaluatorCliForAgent } from './loop-evaluator'
+import { raceIdOf } from './loop-race-requests'
 
 export type AttemptSlot = { n: number; attempt: number }
 
@@ -30,19 +32,28 @@ function isWorker({ request }: BudgetRecord): boolean {
   return request.kind === 'worker' || request.kind === 'retry'
 }
 
-/** The newest agent turn that was sent, which a final check verifies. */
-export function lastSentWorker(state: BudgetState): BudgetRecord | null {
-  return Object.values(state.operations)
+function raceOf({ request }: BudgetRecord): string | null {
+  return raceIdOf(request.opId)
+}
+
+/** The newest agent turn that was sent, with every other worker of its race. */
+export function lastSentWorkers(state: BudgetState): BudgetRecord[] {
+  const sent = Object.values(state.operations)
     .filter((record) => isWorker(record) && wasSent(record))
+    .sort((a, b) => b.order - a.order)
+  const [newest] = sent
+  const race = newest ? raceOf(newest) : null
+  return race === null ? sent.slice(0, 1) : sent.filter((record) => raceOf(record) === race)
+}
+
+/** The newest turn in the loop's own workspace, which holds nothing of what a race worker did. */
+function lastOwnWorker(state: BudgetState): BudgetRecord | null {
+  return Object.values(state.operations)
+    .filter((record) => isWorker(record) && wasSent(record) && raceOf(record) === null)
     .reduce<BudgetRecord | null>(
       (latest, record) => (latest && latest.order > record.order ? latest : record),
       null
     )
-}
-
-/** Active time no single operation owns: a watching loop's samples, or a launch that sent nothing. */
-export function sharedTimeOperationId(loopId: string): string {
-  return `loop:${loopId}:shared-time`
 }
 
 function nextOperationId(state: BudgetState, prefix: string): string {
@@ -153,19 +164,19 @@ export function planWorker(
 export function planCall(
   state: BudgetState,
   loop: Pick<StoredLoop, 'id' | 'agent'>,
-  reason: LoopCallRound['reason'],
-  { kind, signalId, timeoutMs }: LoopMeteredCall
+  { reason, verifies }: Omit<LoopCallRound, 'loopId'>,
+  { kind, signalId, timeoutMs, agent = loop.agent }: LoopMeteredCall
 ): BudgetOperation {
   const verified =
     reason === 'verify' || reason === 'confirm'
-      ? (lastSentWorker(state)?.request.opId ?? null)
+      ? (verifies ?? lastOwnWorker(state)?.request.opId ?? null)
       : null
   const pool = verified === null ? 'work' : 'final'
-  const isMetered = kind === 'evaluator'
-  const canBoundCost = evaluatorCliForAgent(loop.agent) === 'claude'
-  const costRoom = roomFor(state, 'costMicros', pool, verified) ?? LOOP_MODEL_CALL_MAX_MICROS
-  const costMicros =
-    isMetered && canBoundCost ? Math.min(LOOP_MODEL_CALL_MAX_MICROS, Math.max(1, costRoom)) : null
+  const isMetered = kind !== 'check'
+  const canBoundCost = kind === 'referee' || evaluatorCliForAgent(agent) === 'claude'
+  const mostMicros = kind === 'reviewer' ? LOOP_CRITIC_MAX_MICROS : LOOP_MODEL_CALL_MAX_MICROS
+  const costRoom = roomFor(state, 'costMicros', pool, verified) ?? mostMicros
+  const costMicros = isMetered && canBoundCost ? Math.min(mostMicros, Math.max(1, costRoom)) : null
   const activeMs = Math.min(
     timeoutMs,
     Math.max(1, roomFor(state, 'activeMs', pool, verified) ?? timeoutMs)
@@ -184,35 +195,10 @@ export function planCall(
     metered: isMetered,
     bound: { costMicros, activeMs },
     boundKind: {
-      costMicros: costMicros === null ? 'none' : 'enforced',
+      // nothing on this host stops a provider of advice at its price
+      costMicros: costMicros === null ? 'none' : kind === 'referee' ? 'estimate' : 'enforced',
       // the runner stops a call at its timeout, not at what the budget has left
       activeMs: activeMs === timeoutMs ? 'enforced' : 'estimate'
     }
   }
-}
-
-/** Work that costs nothing of its own and passes no admission, so it is only ever recorded. */
-function recordedOperation(opId: string, kind: 'tool' | 'reset'): BudgetOperation {
-  return {
-    opId,
-    digest: opId,
-    allowanceId: LOOP_ALLOWANCE_ID,
-    kind,
-    pool: 'work',
-    round: null,
-    slots: 1,
-    uses: kind === 'reset' ? { resets: 1 } : {},
-    metered: false,
-    bound: { costMicros: null, activeMs: null },
-    boundKind: { costMicros: 'none', activeMs: 'none' }
-  }
-}
-
-export function sharedTimeOperation(loopId: string): BudgetOperation {
-  return recordedOperation(sharedTimeOperationId(loopId), 'tool')
-}
-
-/** The fresh start advised after `slot`; naming it again is the same one. */
-export function freshStartOperation(loopId: string, { n, attempt }: AttemptSlot): BudgetOperation {
-  return recordedOperation(`loop:${loopId}:i${n}:a${attempt}:reset`, 'reset')
 }

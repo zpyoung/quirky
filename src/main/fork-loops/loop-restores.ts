@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { chmod, mkdir, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
 import {
   staleReferenceReason,
   type LoopAttempt,
@@ -10,13 +10,14 @@ import {
 } from '../../shared/fork-loops/loop-checkpoint'
 import type { WorkspaceLockMap } from '../native-chat/checkpoints/rewind-checkpoint-workspace-fence'
 import { putBackChanges } from '../native-chat/turn-review/revert/backed-up-changes'
-import { locateRevertFile } from '../native-chat/turn-review/revert/revert-path-guard'
 import { errorMessage } from './loop-agent-session'
 import type { StoredCheckpoint, StoredRestore, WorkspaceStep } from './loop-checkpoint-store'
 import { exportTree, isTreeHeld, patchBetweenTrees } from './loop-checkpoint-tree'
 import { toRestoreRecord, type LoopCheckpoints, type LoopCheckpointsDeps } from './loop-checkpoints'
 import { LoopStoreError, type StoredLoop } from './loop-database'
 import type { LoopTargets } from './loop-driver-types'
+import { writeOutputs } from './loop-output-files'
+import { raceOfScope } from './loop-race-records'
 import {
   planRestore,
   planToken,
@@ -43,7 +44,14 @@ export type RestoreRequest = {
 } &
   /** `stands` says whether the loop still wants this once it holds the fence. */
   (
-    | { trigger: 'automatic'; stands(): boolean }
+    | {
+        trigger: 'automatic'
+        stands(): boolean
+        /** Writes nothing at all when a planned file isn't the loop's to change. */
+        exact?: true
+        /** Told that the files were no obstacle, so a later try can still succeed. */
+        onNotNow?(): void
+      }
     | { trigger: 'user'; token: string; paths: readonly string[]; includeNotOwned: boolean }
   )
 
@@ -102,6 +110,12 @@ export class LoopRestores {
         const loop = this.requireLoop(loopId)
         const checkpoint = store.get(loopId, request.reference.checkpoint)
         const iteration = this.lastSettled(loopId)
+        const notNow = (reason: string, diff: string | null): StoredRestore => {
+          if (request.trigger === 'automatic') {
+            request.onNotNow?.()
+          }
+          return refuse(reason, diff)
+        }
         const refuse = (reason: string, diff: string | null): StoredRestore =>
           store.addRestore(loopId, {
             checkpoint: request.reference.checkpoint,
@@ -120,7 +134,7 @@ export class LoopRestores {
           }
         )
         if (!checkpoint || checkpoint.releasedAt !== null || stale !== null) {
-          return refuse(stale ?? 'its files are no longer kept', null)
+          return notNow(stale ?? 'its files are no longer kept', null)
         }
         const plan = await this.plan(loop, checkpoint, workspace)
         const { diff } = await this.patchOf(workspace, checkpoint, plan, plan.files)
@@ -130,10 +144,10 @@ export class LoopRestores {
         }
         const working = await this.deps.writers.workingNowOrShown(loop)
         if (working.length > 0) {
-          return refuse(`still at work in this workspace: ${working.join(', ')}`, diff)
+          return notNow(`still at work in this workspace: ${working.join(', ')}`, diff)
         }
         if (request.trigger === 'automatic' && !request.stands()) {
-          return refuse('the loop was paused, stopped or edited meanwhile', diff)
+          return notNow('the loop was paused, stopped or edited meanwhile', diff)
         }
         const outcome = await applyRestore(this.deps, {
           loopId,
@@ -209,19 +223,11 @@ export class LoopRestores {
     if (checkpoint.tree && (await isTreeHeld(checkpoint.tree))) {
       await exportTree(workspace.workspacePath, checkpoint.tree.id, directory)
     }
-    const missing = checkpoint.outputs?.skipped.map(({ path }) => path) ?? []
-    for (const { path, sha256, mode } of checkpoint.outputs?.files ?? []) {
-      const bytes = await this.deps.artifacts.read(loop.id, sha256)
+    const missing = [
+      ...(checkpoint.outputs?.skipped.map(({ path }) => path) ?? []),
       // a link from the checkpoint's own tree could otherwise lead the copy somewhere else
-      const target = await locateRevertFile(directory, path)
-      if (!bytes || !target) {
-        missing.push(path)
-        continue
-      }
-      await mkdir(dirname(target.absolute), { recursive: true })
-      await writeFile(target.absolute, bytes)
-      await chmod(target.absolute, mode)
-    }
+      ...(await writeOutputs(directory, loop.id, checkpoint.outputs, this.deps.artifacts))
+    ]
     return { path: directory, missing: missing.sort() }
   }
 
@@ -246,15 +252,27 @@ export class LoopRestores {
     return row ? { n: row.n, attempt: row.attempt } : null
   }
 
+  /** Where a race's worker started: nothing it wrote is in the loop's workspace before the restore. */
+  private originOf(loopId: string, { scope }: StoredCheckpoint): StoredCheckpoint | null {
+    if (raceOfScope(scope) === null) {
+      return null
+    }
+    const start = this.deps.races?.startOf(scope) ?? null
+    const origin = start === null ? null : this.deps.store.get(loopId, start)
+    return origin ?? unavailable("The race's start is gone, so nobody can say who changed what")
+  }
+
   private plan(
     loop: StoredLoop,
     checkpoint: StoredCheckpoint,
     workspace: LoopTargets['workspace']
   ): Promise<RestorePlan> {
+    const origin = this.originOf(loop.id, checkpoint)
     return planRestore({
       loopId: loop.id,
       checkpoint,
-      steps: this.stepsSince(loop.id, checkpoint),
+      ...(origin ? { origin } : {}),
+      steps: this.stepsSince(loop.id, origin ?? checkpoint),
       workspace,
       protectedPaths: loop.config.protectedPaths ?? [],
       tools: this.deps.tools,
@@ -287,8 +305,8 @@ export class LoopRestores {
       if (loop.workspaceKind === 'git' && !plan.treeUsable) {
         return { conflict: checkpoint.unsavedReason ?? TREE_NOT_COMPARED }
       }
-      const contested = plan.files.filter(
-        ({ state }) => state === 'needs-consent' || state === 'blocked'
+      const contested = plan.files.filter(({ state }) =>
+        request.exact ? state !== 'ready' : state === 'needs-consent' || state === 'blocked'
       )
       if (contested.length > 0) {
         return { conflict: contested.map(describe).join('; ') }

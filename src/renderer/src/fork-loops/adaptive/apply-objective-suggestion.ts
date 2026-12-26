@@ -54,7 +54,7 @@ export function applyObjectiveSuggestion(
   showCost: boolean
 ): { patch: Partial<LoopSetupDraft>; kept: KeptSetting[] } {
   const current = draft.adaptive ?? createAdaptiveDraft()
-  const suggested = adaptiveDraftFrom(suggestion.adaptive, undefined)
+  const suggested = adaptiveDraftFrom(suggestion.adaptive, {})
   const kept: KeptSetting[] = []
   const next: AdaptiveDraft = { ...current, enabled: true }
 
@@ -68,7 +68,15 @@ export function applyObjectiveSuggestion(
       constraints: current.constraints,
       confirmReadings: current.confirmReadings,
       finalCheckCostUsd: current.finalCheckCostUsd,
-      finalCheckMinutes: current.finalCheckMinutes
+      finalCheckMinutes: current.finalCheckMinutes,
+      keepOutputs: current.keepOutputs,
+      recovery: current.recovery,
+      worseIterations: current.worseIterations,
+      asksBeforeReset: current.asksBeforeReset,
+      maxResets: current.maxResets,
+      maxConcurrency: current.maxConcurrency,
+      agents: current.agents,
+      race: current.race
     })
   } else {
     kept.push('goal')

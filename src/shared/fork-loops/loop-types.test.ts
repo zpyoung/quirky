@@ -122,6 +122,15 @@ describe('LoopCreateInputSchema', () => {
     }
   })
 
+  it('refuses to ask before a fresh session without an objective', () => {
+    const result = LoopCreateInputSchema.safeParse({
+      ...input,
+      queueItems: ['one'],
+      config: { ...input.config, resetApproval: 'ask' }
+    })
+    expect(result.error?.issues[0]?.path).toEqual(['config', 'resetApproval'])
+  })
+
   it('rejects an empty queue item', () => {
     expect(LoopCreateInputSchema.safeParse({ ...input, queueItems: [''] }).success).toBe(false)
   })

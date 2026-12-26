@@ -7,6 +7,7 @@ import {
   type BudgetQuality,
   type BudgetState
 } from '../../packages/plugin-sdk/budget-reservations'
+import { agentPlanRelaxations } from '../../shared/fork-loops/loop-agent-plan-changes'
 import {
   allocateAttempt,
   LOW_VALUE_PAUSE,
@@ -17,7 +18,8 @@ import {
 } from '../../shared/fork-loops/loop-budget-allocation'
 import {
   describeLoopLimitRelaxation,
-  loopLimitRelaxations
+  loopLimitRelaxations,
+  loosensSetLimit
 } from '../../shared/fork-loops/loop-budget-changes'
 import type { AllocationDecision, LoopBudgetGate } from '../../shared/fork-loops/loop-budget-gate'
 import type { LoopBudgetEventView } from '../../shared/fork-loops/loop-budget-report'
@@ -33,31 +35,28 @@ import {
   usageSources,
   type LoopAttemptCost
 } from './loop-budget-accounting'
-import {
-  LOOP_ALLOWANCE_ID,
-  loopBudgetTotals,
-  recordPastSpending,
-  type LoopBudgetRead
-} from './loop-budget-state'
+import { LOOP_ALLOWANCE_ID, loopBudgetTotals, type LoopBudgetRead } from './loop-budget-state'
 import type { LoopBudgetStore, LoopBudgetTransaction } from './loop-budget-store'
-import {
-  freshStartOperation,
-  planCall,
-  planWorker,
-  sharedTimeOperation,
-  sharedTimeOperationId,
-  wasSent,
-  type AttemptSlot
-} from './loop-budget-requests'
+import { planCall, planWorker, type AttemptSlot } from './loop-budget-requests'
 import type { LoopCallRound, LoopCallUsage, LoopMeteredCall } from './loop-call-meter'
 import type { StoredLoop } from './loop-database'
 import { writeLoopRecords, type LoopRecordsDatabase } from './loop-database-write'
+import {
+  raceBudgetRefusal,
+  reserveRaceWorkers,
+  type LoopRaceRefusal,
+  type LoopRaceRequest,
+  type LoopRaceReservation
+} from './loop-race-requests'
+import { recordFreshStart, recordReset, recordSharedTime } from './loop-shared-charges'
 import type { ProviderSessionCost } from '../usage/provider-session-cost'
 
 export type LoopWorkRequest = AttemptSlot & {
   isRetry: boolean
   /** Attempts in the current scope, reduced to what the host verified; oldest first. */
   attempts: readonly AllocationAttempt[]
+  /** How many of them followed the last step against a stall; null counts them all. */
+  attemptsInWindow?: number | null
   /** False once a person resumed the loop, because they have already seen that it was stuck. */
   noProgress: boolean
 }
@@ -72,6 +71,7 @@ type LoopCallReservation =
 
 /** A session's running total, read again after its turn. Null is unknown. */
 export type LoopSessionReader = (args: {
+  opId: string
   sourceKey: string
   loop: StoredLoop
 }) => Promise<(ProviderSessionCost & { isFinal: boolean }) | null>
@@ -136,7 +136,7 @@ export class LoopBudgetLedger {
       sampling &&
       trial(read.state, {
         type: 'reserve',
-        operation: planCall(read.state, loop, 'sample', sampling),
+        operation: planCall(read.state, loop, { reason: 'sample' }, sampling),
         now: this.now()
       })
     return {
@@ -173,6 +173,18 @@ export class LoopBudgetLedger {
       )
       return { ok: true, opId: operation.opId, activeLimitMs: operation.bound.activeMs }
     })
+  }
+
+  /** Why a race would not fit now, counting the check of its start; null when it fits. */
+  raceRefusal(loop: StoredLoop, request: LoopRaceRequest): LoopRaceRefusal | null {
+    return raceBudgetRefusal(this.store.read(loop).state, loop, request, this.now())
+  }
+
+  /** Holds every worker of a race, or none. Nothing may be created for a worker before this. */
+  reserveRace(loopId: string, request: LoopRaceRequest): LoopRaceReservation {
+    return this.store.update(loopId, (transaction) =>
+      reserveRaceWorkers(transaction, request, this.now())
+    )
   }
 
   /** The last check before bytes are sent; a refusal gives the hold back. */
@@ -286,7 +298,7 @@ export class LoopBudgetLedger {
   startCall(round: LoopCallRound, call: LoopMeteredCall): LoopCallReservation {
     return this.store.update(round.loopId, (transaction) => {
       const { state, loop } = transaction
-      const operation = planCall(state, loop, round.reason, call)
+      const operation = planCall(state, loop, round, call)
       const verified = transaction.operations.find(({ opId }) => opId === operation.round)
       const now = this.now()
       const reserved = transaction.fold(
@@ -349,29 +361,22 @@ export class LoopBudgetLedger {
     }
   }
 
-  /** Whether the loop's limit on fresh starts allows another. */
-  allowsFreshStart(loop: StoredLoop): boolean {
-    const { used, limit } = loopBudgetTotals(this.store.read(loop).state).resets
-    return limit === null || used < limit
+  /** Counts one session that a change of agent or session ended; asked twice, it counts once. */
+  chargeReset(loopId: string, changeSeq: number): void {
+    this.store.update(loopId, (transaction) => recordReset(transaction, changeSeq, this.now()))
   }
 
   /** Counts a fresh start that was decided on after `slot`, once. */
   recordFreshStart(loopId: string, slot: AttemptSlot, explanation: string): void {
-    this.store.update(loopId, (transaction) => {
-      const operation = freshStartOperation(loopId, slot)
-      const { opId } = operation
-      if (!transaction.state.operations[opId]) {
-        const now = this.now()
-        transaction.replace(
-          recordPastSpending(transaction.state, [
-            { type: 'reserve', operation, now },
-            { type: 'dispatch', opId, now },
-            { type: 'finish', opId, quality: 'reported', activeMs: 0 }
-          ]),
-          { opId, ...slot, explanation }
-        )
-      }
-    })
+    this.store.update(loopId, (transaction) =>
+      recordFreshStart(transaction, slot, explanation, this.now())
+    )
+  }
+
+  /** How many sessions may still be ended early; null without a limit. */
+  resetsLeft(loop: StoredLoop): number | null {
+    const { used, limit } = loopBudgetTotals(this.store.read(loop).state).resets
+    return limit === null ? null : Math.max(0, limit - used)
   }
 
   /** Waiting on a schedule, a reset or a person is shown but never charged. */
@@ -415,7 +420,7 @@ export class LoopBudgetLedger {
     const totals = await Promise.all(
       sources.map(async (source) => ({
         ...source,
-        total: await readSession({ sourceKey: source.sourceKey, loop }).catch(() => null)
+        total: await readSession({ ...source, loop }).catch(() => null)
       }))
     )
     const read = totals.flatMap(({ opId, sourceKey, isMeasured, total }) =>
@@ -463,7 +468,8 @@ export class LoopBudgetLedger {
   }
 
   /**
-   * Runs `apply`, which may edit the loop, and records every limit it loosened with who asked. A
+   * Runs `apply`, which may edit the loop, and records every limit and rule for its agents that it
+   * loosened with who asked. A
    * loop that turns adaptive here opens its budget with what it had already spent. What a Standard
    * loop loosens isn't recorded until it is adaptive again, because its caps were never the budget's.
    */
@@ -481,24 +487,29 @@ export class LoopBudgetLedger {
       if (!isAdaptive && !(wasAdaptive && this.store.exists(loopId))) {
         return after
       }
+      const planChanges = agentPlanRelaxations(before.config.agents, after.config.agents)
       if (
         !wasAdaptive ||
         !isAdaptive ||
+        planChanges.length > 0 ||
         loopLimitRelaxations(before.config, after.config).length > 0
       ) {
         this.store.update(loopId, ({ granted, limitsWhenLeft, leave }) => {
           const from = wasAdaptive ? before.config : limitsWhenLeft
           const { caps, budget } = after.config
           leave(isAdaptive ? undefined : { caps, budget })
+          planChanges.forEach((change) => granted(null, change, by))
           const relaxed = from ? loopLimitRelaxations(from, after.config) : []
           relaxed.forEach((change, index) =>
             granted(
-              {
-                ...change,
-                grantId: `change:${after.revisions.config}:${index}`,
-                allowanceId: LOOP_ALLOWANCE_ID,
-                via: by
-              },
+              from && loosensSetLimit(from, change)
+                ? {
+                    ...change,
+                    grantId: `change:${after.revisions.config}:${index}`,
+                    allowanceId: LOOP_ALLOWANCE_ID,
+                    via: by
+                  }
+                : null,
               describeLoopLimitRelaxation(change),
               by
             )
@@ -527,7 +538,7 @@ export class LoopBudgetLedger {
   private fund(
     read: Pick<LoopBudgetRead, 'state' | 'operations'>,
     loop: StoredLoop,
-    { attempts, noProgress, isRetry, ...slot }: LoopWorkRequest
+    { attempts, attemptsInWindow, noProgress, isRetry, ...slot }: LoopWorkRequest
   ): {
     pause: BudgetPause | null
     plan: ReturnType<typeof planWorker>
@@ -537,7 +548,12 @@ export class LoopBudgetLedger {
     const refused = plan.ok
       ? trial(read.state, { type: 'reserve', operation: plan.operation, now: this.now() })
       : plan
-    const allocated = allocateAttempt({ refusal: refused?.refusal ?? null, attempts, noProgress })
+    const allocated = allocateAttempt({
+      refusal: refused?.refusal ?? null,
+      attempts,
+      attemptsInWindow,
+      noProgress
+    })
     const decision =
       allocated.rule === 'B6' && allocated.granted && loop.config.noProgress
         ? { ...allocated, explanation: RESUMED_LOW_VALUE }
@@ -549,28 +565,7 @@ export class LoopBudgetLedger {
   }
 
   private addSharedTime(transaction: LoopBudgetTransaction, activeMs: number): void {
-    const added = Math.round(activeMs)
-    const { loop, state } = transaction
-    if (added <= 0) {
-      return
-    }
-    const opId = sharedTimeOperationId(loop.id)
-    const existing = state.operations[opId]
-    const total = (existing?.activeMs ?? 0) + added
-    const finish: BudgetEvent = { type: 'finish', opId, quality: 'reported', activeMs: total }
-    transaction.replace(
-      recordPastSpending(
-        state,
-        existing && wasSent(existing)
-          ? [finish]
-          : [
-              { type: 'reserve', operation: sharedTimeOperation(loop.id), now: this.now() },
-              { type: 'dispatch', opId, now: this.now() },
-              finish
-            ]
-      ),
-      { opId, n: null, attempt: null, explanation: 'Watching, and launches that sent nothing.' }
-    )
+    recordSharedTime(transaction, activeMs, this.now())
   }
 
   private must(outcome: BudgetOutcome): void {

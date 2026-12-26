@@ -155,18 +155,22 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
     return { worktree, metadataResult, ...exhaustion }
   }
 
-  if ((repo.symlinkPaths ?? []).length > 0) {
+  const { copiesLinkedPaths = false } = request
+  if (!copiesLinkedPaths && (repo.symlinkPaths ?? []).length > 0) {
     await timing.time('create_symlinks', () =>
       createWorktreeLinkedPaths(repo.path, created.path, repo.symlinkPaths ?? [])
     )
   }
   // These discoveries are read-only; overlap them, but keep the shared-path
   // mutation ahead of include copies below.
-  const [sharedDirectories, worktreeIncludePaths] = await Promise.all([
+  const [sharedDirectories, includePaths] = await Promise.all([
     timing.time('resolve_shared_directories', () => resolveWorktreeSharedDirectories(repo.path)),
     timing.time('resolve_worktreeinclude', () => resolveWorktreeIncludePaths(repo.path))
   ])
-  if (sharedDirectories.length > 0) {
+  const worktreeIncludePaths = copiesLinkedPaths
+    ? [...new Set([...(repo.symlinkPaths ?? []), ...sharedDirectories, ...includePaths])]
+    : includePaths
+  if (!copiesLinkedPaths && sharedDirectories.length > 0) {
     await timing.time('create_shared_directories', () =>
       createWorktreeSharedPaths(repo.path, created.path, sharedDirectories)
     )
@@ -177,7 +181,10 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
   const skippedIncludePaths = await timing.time('copy_worktreeinclude', () =>
     createWorktreeCopiedPaths(repo.path, created.path, worktreeIncludePaths)
   )
-  const includeCopyWarning = formatWorktreeIncludeCopyWarning(skippedIncludePaths)
+  const includeCopyWarning =
+    copiesLinkedPaths && skippedIncludePaths.length > 0
+      ? `too large to copy into this workspace: ${skippedIncludePaths.map(({ path }) => path).join(', ')}`
+      : formatWorktreeIncludeCopyWarning(skippedIncludePaths)
   if (includeCopyWarning) {
     console.warn(`[worktree-include] ${includeCopyWarning}`)
   }

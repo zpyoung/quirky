@@ -1,4 +1,4 @@
-import type { LoopAction } from '../../shared/fork-loops/loop-decision'
+import type { LoopStep } from './loop-between-iterations'
 import type { LoopDriverDeps } from './loop-driver-types'
 import { readAgentActivity, type AgentActivity } from './loop-pane-activity'
 
@@ -21,7 +21,7 @@ export class LoopPromptHold {
     return this.activity
   }
 
-  sync(action: LoopAction): void {
+  sync(action: LoopStep): void {
     const reason = action.kind === 'wait' ? action.reason : action.kind
     const held =
       this.activity === 'awaiting-user' &&

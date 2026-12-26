@@ -5,12 +5,7 @@ import {
   type LoopObjective,
   type LoopTradeoffs
 } from '../../../../shared/fork-loops/adaptive-objective'
-import {
-  LoopCheckpointPolicySchema,
-  type LoopCheckpointPolicy
-} from '../../../../shared/fork-loops/loop-checkpoint-policy'
-import { TRADEOFF_CHECKPOINT_POLICY } from '../../../../shared/fork-loops/loop-tradeoff-setup'
-import { draftLines, type AdaptiveDraft } from './adaptive-draft-state'
+import type { AdaptiveDraft } from './adaptive-draft-state'
 
 const DEFAULT_TIMEOUT_SECONDS = 300
 
@@ -48,19 +43,5 @@ export function tradeoffsFrom(
   })
   const order = resultOrder?.flatMap((key) => ids.get(key) ?? []) ?? []
   const parsed = LoopTradeoffsSchema.safeParse({ metrics, ...(order.length > 0 ? { order } : {}) })
-  return parsed.success ? parsed.data : null
-}
-
-/** What a loop that compares results keeps of each; null when a path can't be kept. */
-export function checkpointsFrom(
-  { keepOutputs }: Pick<AdaptiveDraft, 'keepOutputs'>,
-  stored: LoopCheckpointPolicy | undefined
-): LoopCheckpointPolicy | null {
-  const { outputs: _outputs, ...policy } = stored ?? TRADEOFF_CHECKPOINT_POLICY
-  const outputs = draftLines(keepOutputs)
-  const parsed = LoopCheckpointPolicySchema.safeParse({
-    ...policy,
-    ...(outputs.length > 0 ? { outputs } : {})
-  })
   return parsed.success ? parsed.data : null
 }

@@ -1,6 +1,7 @@
 import type { RpcContext } from '../runtime/rpc/core'
 import type { RpcCallerIdentity } from '../runtime/rpc/rpc-caller-identity'
 import { isEquivalentPaneKey } from '../runtime/orchestration/db/pane-key-match'
+import type { LoopAgentPane } from './loop-adaptive-columns'
 import type { StoredLoop } from './loop-database'
 import type { LoopDriverRuntime } from './loop-driver-types'
 
@@ -23,28 +24,36 @@ export function loopCallerOf(
 }
 
 /**
- * Whether the call came from the loop's own terminal, where only its agent runs. False proves
+ * Whether the call came from a terminal the loop runs or ever ran its agent in, where only its
+ * agents work. A replaced agent and the workers of its races are its agents too. False proves
  * nothing: a process can drop the environment that names its pane.
  */
 export function isLoopsOwnAgent(
   caller: LoopCaller,
-  loop: Pick<StoredLoop, 'paneKey' | 'ptyId'>,
-  runtime: Pick<LoopDriverRuntime, 'getTerminalPtyIdForHandle' | 'getTerminalHandleForPaneKey'>
+  loop: LoopAgentPane & Pick<StoredLoop, 'agentPanes'>,
+  runtime: Pick<LoopDriverRuntime, 'getTerminalPtyIdForHandle' | 'getTerminalHandleForPaneKey'>,
+  raceWorkers: readonly LoopAgentPane[] = []
 ): boolean {
   const { paneKey, terminalHandle } = caller
-  if (paneKey && loop.paneKey && isEquivalentPaneKey(paneKey, loop.paneKey)) {
+  const own = [loop, ...loop.agentPanes, ...raceWorkers]
+  if (paneKey && own.some((pane) => pane.paneKey && isEquivalentPaneKey(paneKey, pane.paneKey))) {
     return true
   }
   if (!terminalHandle) {
     return false
   }
-  try {
-    return (
-      (loop.paneKey !== null &&
-        runtime.getTerminalHandleForPaneKey?.(loop.paneKey) === terminalHandle) ||
-      (loop.ptyId !== null && runtime.getTerminalPtyIdForHandle?.(terminalHandle) === loop.ptyId)
-    )
-  } catch {
-    return false
+  const answer = <T>(ask: () => T): T | null => {
+    try {
+      return ask()
+    } catch {
+      return null
+    }
   }
+  const callerPty = answer(() => runtime.getTerminalPtyIdForHandle?.(terminalHandle))
+  return own.some(
+    ({ ptyId, paneKey: ownPane }) =>
+      (ptyId !== null && ptyId === callerPty) ||
+      (ownPane !== null &&
+        answer(() => runtime.getTerminalHandleForPaneKey?.(ownPane)) === terminalHandle)
+  )
 }

@@ -9,6 +9,8 @@ import {
 import type { HandoffResourceRef } from '../../../packages/plugin-sdk/handoff'
 import { LoopExactCopies } from './LoopExactCopies'
 import { SelectField, TextField } from './LoopLabeledFields'
+import { mergeExactCopies } from './loop-exact-copies'
+import { mergeList } from './user-change-merge'
 
 export type LoopHandoffDraft = {
   /** `session` leaves the choice to the loop's session setting. */
@@ -70,6 +72,37 @@ export function handoffFromDraft(
     ...(artifacts.length > 0 ? { artifacts } : {}),
     ...(handoffCopies.length > 0 ? { resources: [...handoffCopies] } : {})
   }
+}
+
+/** Merges the fields the form shows; everything else in the handoff stays as the host has it. */
+export function mergeHandoff(
+  draft: LoopHandoffDraft,
+  opened: LoopHandoffConfig | undefined,
+  live: LoopHandoffConfig | undefined
+): LoopHandoffConfig | undefined {
+  const before = handoffDraft(opened)
+  const current = handoffDraft(live)
+  return handoffFromDraft(
+    {
+      handoffPolicy:
+        draft.handoffPolicy === before.handoffPolicy ? current.handoffPolicy : draft.handoffPolicy,
+      // based on the user's list, so the order they chose survives
+      handoffFiles:
+        draft.handoffFiles === before.handoffFiles
+          ? current.handoffFiles
+          : mergeList(
+              pathLines(before.handoffFiles),
+              pathLines(current.handoffFiles),
+              pathLines(draft.handoffFiles)
+            ).join('\n'),
+      handoffCopies: mergeExactCopies(
+        before.handoffCopies,
+        draft.handoffCopies,
+        current.handoffCopies
+      )
+    },
+    live
+  )
 }
 
 export function LoopHandoffFields({

@@ -1,5 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# xvfb-run starts this after 3 seconds, also when a busy runner has no display yet
+for attempt in {1..300}; do
+  if xprop -root > /dev/null 2>&1; then
+    break
+  fi
+  sleep 0.1
+done
 openbox --sm-disable > /tmp/quirky-e2e-window-manager.log 2>&1 &
 wm_pid=$!
 cleanup() {

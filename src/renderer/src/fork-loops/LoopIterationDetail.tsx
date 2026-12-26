@@ -4,10 +4,14 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { translate } from '@/i18n/i18n'
 import type { IterationDetail } from '../../../shared/fork-loops/api'
+import type { LoopAgentSessionView } from '../../../shared/fork-loops/loop-agent-report'
+import { attemptSession } from '../../../shared/fork-loops/loop-attempt-session'
 import type { IterationSummary } from '../../../shared/fork-loops/loop-types'
 import type { AdaptiveLoopConfig } from '../../../shared/fork-loops/adaptive-objective'
 import { IterationEvidenceSection } from './adaptive/IterationEvidenceSection'
+import { agentAndModelText } from './adaptive/loop-agents-text'
 import { LoopRubricJudgment } from './adaptive/LoopRubricJudgment'
+import { useLoopHostRead } from './adaptive/use-loop-host-read'
 import { formatLoopDuration } from './loop-duration-text'
 import type { LoopHost } from './loop-host'
 import { loopCostText } from './loop-rail-parts'
@@ -183,18 +187,109 @@ function IterationOutput({ state }: { state: IterationOutputState }): React.JSX.
   )
 }
 
+function summaryOf(detail: IterationDetail): IterationSummary {
+  const { n, attempt, startedAt, endedAt, endReason, check, evaluator, diff, costUsd } = detail
+  return {
+    n,
+    attempt,
+    startedAt,
+    endedAt,
+    endReason,
+    checkPass: check ? check.pass : null,
+    evaluatorVerdict: evaluator?.verdict ?? null,
+    added: diff?.added ?? null,
+    removed: diff?.removed ?? null,
+    costUsd
+  }
+}
+
+function SummaryRows({
+  iteration,
+  isAdaptive,
+  sessions
+}: {
+  iteration: IterationSummary
+  isAdaptive: boolean
+  /** Every session the loop had; null when it only ever had one agent or the host can't say. */
+  sessions: readonly LoopAgentSessionView[] | null
+}): React.JSX.Element {
+  const { startedAt, endedAt } = iteration
+  const session =
+    sessions !== null && endedAt !== null ? attemptSession({ time: { endedAt } }, sessions) : null
+  return (
+    <dl className="mt-1 divide-y divide-border">
+      <DetailRow label={translate('fork.loops.rail.detail.outcome', 'Outcome')}>
+        {endReasonLabel(iteration.endReason)}
+      </DetailRow>
+      {sessions === null || endedAt === null ? null : (
+        <DetailRow label={translate('fork.loops.setup.agent', 'Agent')}>
+          {session
+            ? agentAndModelText(session)
+            : translate('fork.loops.adaptive.agents.attemptUnknown', 'Agent not recorded')}
+        </DetailRow>
+      )}
+      {isAdaptive ? null : (
+        <DetailRow label={translate('fork.loops.rail.detail.check', 'Done check')}>
+          {iterationCheckLabel(iteration.checkPass)}
+        </DetailRow>
+      )}
+      {iteration.evaluatorVerdict !== null ? (
+        <DetailRow label={translate('fork.loops.rail.detail.evaluator', 'Evaluator')}>
+          {iteration.evaluatorVerdict === 'met'
+            ? translate('fork.loops.rail.detail.evaluatorMet', 'Condition met')
+            : translate('fork.loops.rail.detail.evaluatorNotMet', 'Condition not met')}
+        </DetailRow>
+      ) : null}
+      <DetailRow label={translate('fork.loops.rail.detail.changes', 'Changes')}>
+        {iteration.added === null || iteration.removed === null ? (
+          translate('fork.loops.rail.detail.noChanges', 'Not measured')
+        ) : (
+          <span className="flex justify-end gap-2">
+            <span>
+              {translate('fork.loops.rail.detail.added', '{{value}} added', {
+                value: iteration.added
+              })}
+            </span>
+            <span>
+              {translate('fork.loops.rail.detail.removed', '{{value}} removed', {
+                value: iteration.removed
+              })}
+            </span>
+          </span>
+        )}
+      </DetailRow>
+      {endedAt !== null ? (
+        <DetailRow label={translate('fork.loops.rail.detail.duration', 'Duration')}>
+          {formatLoopDuration(endedAt - startedAt)}
+        </DetailRow>
+      ) : null}
+      {iteration.costUsd !== null ? (
+        <DetailRow label={translate('fork.loops.rail.detail.cost', 'Cost')}>
+          {loopCostText(iteration.costUsd, isAdaptive)}
+        </DetailRow>
+      ) : null}
+    </dl>
+  )
+}
+
 /** Everything the loop recorded for one iteration, with a way back to the list. */
 export function LoopIterationDetail({
   loopId,
   host,
   iteration,
+  recent,
+  namesAgents,
   adaptive,
   goalRevision,
   onBack
 }: {
   loopId: string
   host: LoopHost
-  iteration: IterationSummary
+  iteration: Pick<IterationSummary, 'n' | 'attempt'>
+  /** What the loop itself says about it; absent once only its history has it. */
+  recent: IterationSummary | undefined
+  /** Whether more than one session could have made it. */
+  namesAgents: boolean
   /** The loop's goal, for naming what was measured; absent on a Standard loop. */
   adaptive?: AdaptiveLoopConfig
   goalRevision?: number
@@ -209,8 +304,14 @@ export function LoopIterationDetail({
       section.current?.focus()
     }
   }, [opensFromGoal])
-  const duration =
-    iteration.endedAt === null ? null : formatLoopDuration(iteration.endedAt - iteration.startedAt)
+  const { n, attempt } = iteration
+  const { data: sessions } = useLoopHostRead(
+    host,
+    namesAgents ? `${loopId}:${n}.${attempt}` : null,
+    async (api) => (await api.agents(loopId)).sessions
+  )
+  const detail = output.status === 'ready' ? output.detail : null
+  const summary = recent ?? (detail ? summaryOf(detail) : undefined)
   return (
     <section
       ref={section}
@@ -227,52 +328,10 @@ export function LoopIterationDetail({
           {translate('fork.loops.rail.detail.back', 'Back')}
         </Button>
       </div>
-      <dl className="mt-1 divide-y divide-border">
-        <DetailRow label={translate('fork.loops.rail.detail.outcome', 'Outcome')}>
-          {endReasonLabel(iteration.endReason)}
-        </DetailRow>
-        {adaptive ? null : (
-          <DetailRow label={translate('fork.loops.rail.detail.check', 'Done check')}>
-            {iterationCheckLabel(iteration.checkPass)}
-          </DetailRow>
-        )}
-        {iteration.evaluatorVerdict !== null ? (
-          <DetailRow label={translate('fork.loops.rail.detail.evaluator', 'Evaluator')}>
-            {iteration.evaluatorVerdict === 'met'
-              ? translate('fork.loops.rail.detail.evaluatorMet', 'Condition met')
-              : translate('fork.loops.rail.detail.evaluatorNotMet', 'Condition not met')}
-          </DetailRow>
-        ) : null}
-        <DetailRow label={translate('fork.loops.rail.detail.changes', 'Changes')}>
-          {iteration.added === null || iteration.removed === null ? (
-            translate('fork.loops.rail.detail.noChanges', 'Not measured')
-          ) : (
-            <span className="flex justify-end gap-2">
-              <span>
-                {translate('fork.loops.rail.detail.added', '{{value}} added', {
-                  value: iteration.added
-                })}
-              </span>
-              <span>
-                {translate('fork.loops.rail.detail.removed', '{{value}} removed', {
-                  value: iteration.removed
-                })}
-              </span>
-            </span>
-          )}
-        </DetailRow>
-        {duration !== null ? (
-          <DetailRow label={translate('fork.loops.rail.detail.duration', 'Duration')}>
-            {duration}
-          </DetailRow>
-        ) : null}
-        {iteration.costUsd !== null ? (
-          <DetailRow label={translate('fork.loops.rail.detail.cost', 'Cost')}>
-            {loopCostText(iteration.costUsd, adaptive !== undefined)}
-          </DetailRow>
-        ) : null}
-      </dl>
-      {adaptive && output.status === 'ready' ? (
+      {summary ? (
+        <SummaryRows iteration={summary} isAdaptive={adaptive !== undefined} sessions={sessions} />
+      ) : null}
+      {adaptive && output.status === 'ready' && summary ? (
         <>
           <IterationEvidenceSection
             adaptive={adaptive}
@@ -284,7 +343,13 @@ export function LoopIterationDetail({
           ))}
         </>
       ) : null}
-      <IterationOutput state={output} />
+      {output.status === 'ready' && !summary ? (
+        <p className="mt-2 text-xs text-muted-foreground">
+          {translate('fork.loops.rail.detail.olderThanHistory', 'Older than the loaded history.')}
+        </p>
+      ) : (
+        <IterationOutput state={output} />
+      )}
     </section>
   )
 }

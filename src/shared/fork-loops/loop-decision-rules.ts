@@ -1,6 +1,7 @@
 import type { ObjectiveRevision } from './adaptive-objective'
 import type { LoopObservation } from './adaptive-observation'
 import type { VersionComparison } from './adaptive-version-comparison'
+import type { LoopAgentGate } from './loop-agent-gate'
 import type { LoopBudgetGate } from './loop-budget-gate'
 import type {
   HoldSignals,
@@ -34,6 +35,8 @@ export type AdaptiveDecisionContext = {
   attemptsSince: number
   /** The last iteration whose protected-path hits a person has seen and resumed past. */
   reviewedHitsThrough: number
+  /** Set for a loop with an agent plan. */
+  agents?: LoopAgentGate
 }
 
 export type ObservationReason = 'baseline' | 'verify' | 'confirm' | 'sample' | 'compare'

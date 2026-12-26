@@ -18,7 +18,7 @@ import type { SessionStart } from './plugins/session-operations'
 import type { TuiAgent } from './tui-agent'
 import type { StructuredAgentId } from './agent-session-provider-handle'
 
-function isClaude(agent: StructuredAgentId): boolean {
+export function isClaude(agent: StructuredAgentId): boolean {
   return agent === 'claude' || agent === 'claude-agent-teams'
 }
 const LAUNCH_MODE_LABELS: Readonly<Record<string, string>> = {

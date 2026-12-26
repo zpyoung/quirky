@@ -136,6 +136,16 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () => (await import('./fork-loops/checkpoint-handlers.js')).LOOP_CHECKPOINT_HANDLERS
   },
   {
+    name: 'loop agents',
+    keys: ['loop agents', 'loop dismiss-finding'],
+    load: async () => (await import('./fork-loops/agent-commands.js')).LOOP_AGENT_HANDLERS
+  },
+  {
+    name: 'loop races',
+    keys: ['loop race', 'loop races', 'loop race-answer'],
+    load: async () => (await import('./fork-loops/race-commands.js')).LOOP_RACE_HANDLERS
+  },
+  {
     name: 'ledger',
     keys: [
       'ledger file',

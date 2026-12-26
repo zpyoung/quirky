@@ -1,10 +1,10 @@
-import { lstat, readdir } from 'node:fs/promises'
-import { join } from 'node:path'
+import { chmod, lstat, mkdir, readdir, rm, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
 import { readRevertFile } from '../native-chat/turn-review/revert/revert-disk-file'
 import { locateRevertFile } from '../native-chat/turn-review/revert/revert-path-guard'
-import { sha256Of } from './loop-artifact-store'
+import { sha256Of, type LoopArtifactStore } from './loop-artifact-store'
 
 export const MAX_OUTPUT_FILES = 500
 export const MAX_OUTPUT_BYTES = 64 * 1024 * 1024
@@ -98,4 +98,50 @@ export async function readOutputs(
     await visit(root, root)
   }
   return manifest
+}
+
+/** Writes one saved file under `root`; false when its copy is gone or a link leads out of there. */
+async function writeOutputFile(
+  root: string,
+  loopId: string,
+  { path, sha256, mode }: OutputManifest['files'][number],
+  artifacts: Pick<LoopArtifactStore, 'read'>
+): Promise<boolean> {
+  const bytes = await artifacts.read(loopId, sha256)
+  const target = await locateRevertFile(root, path)
+  if (!bytes || !target) {
+    return false
+  }
+  await mkdir(dirname(target.absolute), { recursive: true })
+  await writeFile(target.absolute, bytes)
+  await chmod(target.absolute, mode)
+  return true
+}
+
+/** Copies saved outputs into a folder of Quirky's own, and names those that could not be written. */
+export async function writeOutputs(
+  root: string,
+  loopId: string,
+  manifest: OutputManifest | null,
+  artifacts: Pick<LoopArtifactStore, 'read'>
+): Promise<string[]> {
+  const missing: string[] = []
+  for (const file of manifest?.files ?? []) {
+    if (!(await writeOutputFile(root, loopId, file, artifacts))) {
+      missing.push(file.path)
+    }
+  }
+  return missing
+}
+
+/** Removes what lies at the named outputs of a folder of Quirky's own but was not saved there. */
+export async function removeUnsavedOutputs(root: string, manifest: OutputManifest): Promise<void> {
+  const saved = new Set(manifest.files.map(({ path }) => path))
+  const { files } = await readOutputs(root, manifest.roots)
+  for (const { path } of files) {
+    const target = saved.has(path) ? null : await locateRevertFile(root, path)
+    if (target) {
+      await rm(target.absolute, { force: true })
+    }
+  }
 }

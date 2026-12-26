@@ -15,6 +15,7 @@ export const LOOP_DECISIONS_SENT = 200
 export const LOOP_CHECKPOINTS_SENT = 250
 export const LOOP_RESTORES_SENT = 50
 export const LOOP_OWNER_DECISIONS_SENT = 200
+export const LOOP_RACES_SENT = 50
 
 const PAUSE_REASONS = [
   'user',
@@ -56,6 +57,24 @@ export const decisionReason = z.enum([
 export const checkpointStanding = z.enum(['better', 'same', 'worse', 'unknown'])
 export const restoreTrigger = z.enum(['automatic', 'user'])
 export const restoreState = z.enum(['applying', 'applied', 'rolled-back', 'conflict'])
+export const raceState = z.enum([
+  'requested',
+  'calibrating',
+  'running',
+  'checking',
+  'selected',
+  'applying',
+  'needs-choice',
+  'conflict',
+  'interrupted',
+  'applied',
+  'kept',
+  'compared',
+  'cancelled',
+  'failed'
+])
+export const racePurpose = z.enum(['apply', 'compare'])
+export const raceTrigger = z.enum(['person', 'stall'])
 export const ownerDecisionKind = z.enum(['restore', 'reset'])
 export const ownerDecisionState = z.enum([
   'pending',
@@ -146,6 +165,20 @@ const ownerDecision = z.strictObject({
   waitedMs: count.nullable()
 })
 
+const race = z.strictObject({
+  at: time,
+  trigger: raceTrigger.nullable(),
+  /** `compare` never writes to the loop's files. */
+  purpose: racePurpose.nullable(),
+  state: raceState.nullable(),
+  /** Those whose agent was started. */
+  workers: count,
+  /** Whether the race's own rule or a person applied its result; null when neither is known. */
+  appliedBy: restoreTrigger.nullable(),
+  cost,
+  activeMs: count.nullable()
+})
+
 export const listQuery = z.strictObject({
   projectKey: projectScope,
   cursor: digest.optional(),
@@ -189,11 +222,39 @@ export const record = z.strictObject({
     pacing: z.enum(['on-idle', 'interval']),
     asksBeforeNext: z.boolean(),
     checkpointRecovery: z.enum(['ask', 'automatic']).nullable(),
-    limits: z.array(z.enum(['cost', 'time', 'iterations', 'resets', 'concurrency'])).max(5),
+    /** The last four also tell setups apart for a plugin that doesn't read the fields below. */
+    limits: z
+      .array(
+        z.enum([
+          'cost',
+          'time',
+          'iterations',
+          'resets',
+          'concurrency',
+          'agent-changes',
+          'critic-reviews',
+          'races',
+          'reset-approval'
+        ])
+      )
+      .max(9),
+    /** What a stalled loop may try, whether agents take turns, and who reviews finished work. */
+    agents: z
+      .strictObject({
+        exploration: z.enum(['keep-going', 'new-approach', 'other-agents']),
+        takesTurns: z.boolean(),
+        critic: z.strictObject({ agent: code, model: code.nullable() }).nullable()
+      })
+      .nullable(),
+    race: z.strictObject({ workers: count, waves: count, onStall: z.boolean() }).nullable(),
+    asksBeforeReset: z.boolean(),
     edited: z.boolean()
   }),
   roles: z.strictObject({
+    /** The agent the loop was started with. */
     worker: z.strictObject({ agent: code, model: code.nullable() }),
+    /** Another agent or model worked on it, or its settings let one. `worker.model` is null then. */
+    otherWorkers: z.boolean(),
     judge: z.enum(['claude', 'codex']).nullable()
   }),
   total: z.strictObject({
@@ -205,6 +266,7 @@ export const record = z.strictObject({
   }),
   interventions: z.strictObject({
     steerNotes: count,
+    /** Not changes to who may work on the loop or review it, which `policy.edited` shows. */
     limitsLoosened: z.strictObject({ personClient: count, other: count }).nullable(),
     /** Only the choice that stands now. Nobody keeps one that was replaced or taken back. */
     resultChosen: z.strictObject({ checkpoint: count, personClient: z.boolean() }).nullable()
@@ -214,12 +276,15 @@ export const record = z.strictObject({
   checkpoints: z.array(checkpoint).max(LOOP_CHECKPOINTS_SENT),
   restores: z.array(restore).max(LOOP_RESTORES_SENT),
   ownerDecisions: z.array(ownerDecision).max(LOOP_OWNER_DECISIONS_SENT),
+  /** Their cost and time are in `total` and in no attempt. */
+  races: z.array(race).max(LOOP_RACES_SENT),
   omitted: z.strictObject({
     attempts: count,
     decisions: count,
     checkpoints: count,
     restores: count,
     ownerDecisions: count,
+    races: count,
     /** Iterations with no attempt record: all of a Standard loop's. */
     iterations: count
   })

@@ -12,10 +12,7 @@ import {
   iterationHeader,
   loopPreamble
 } from '../../shared/fork-loops/loop-prompt'
-import {
-  withoutKnownCredentials,
-  withoutNamedCredentials
-} from '../../shared/fork-loops/loop-credential-redaction'
+import { withoutCredentials } from '../../shared/fork-loops/loop-credential-redaction'
 import type { LoopHandoffConfig } from '../../shared/fork-loops/loop-handoff'
 import type { CheckOutcome } from '../../shared/fork-loops/loop-types'
 import { sha256Of } from './loop-artifact-store'
@@ -32,7 +29,7 @@ export type VerifiedCheck = {
   input: string | null
 }
 
-function textItem(
+export function handoffItem(
   id: string,
   kind: string,
   label: string,
@@ -44,8 +41,7 @@ function textItem(
 
 /** Redacted before it is cut, so a token can't lose the part that gives it away. */
 function notesItem(notes: string): HandoffItem {
-  const redacted = withoutNamedCredentials(withoutKnownCredentials(notes))
-  return textItem('notes', 'summary', 'Notes', boundHandoffSummary(redacted))
+  return handoffItem('notes', 'summary', 'Notes', boundHandoffSummary(withoutCredentials(notes)))
 }
 
 async function artifactItem(
@@ -53,7 +49,7 @@ async function artifactItem(
   { path, digest }: NonNullable<LoopHandoffConfig['artifacts']>[number],
   index: number
 ): Promise<HandoffItem> {
-  const item = textItem(`artifact-${index}`, 'artifact', path, '')
+  const item = handoffItem(`artifact-${index}`, 'artifact', path, '')
   const absolute = workspace && posix.join(workspace.workspacePath, path)
   let found: string | null = null
   let problem: string | null = 'missing'
@@ -80,6 +76,22 @@ async function artifactItem(
   }
 }
 
+type ReadExactCopy = (ref: HandoffResourceRef) => Promise<HandoffResourceFound | null>
+
+/** The files and exact copies a loop names for its workers, each looked at anew. */
+export async function namedInputItems(
+  { artifacts = [], resources = [] }: Pick<LoopHandoffConfig, 'artifacts' | 'resources'>,
+  workspace: LoopWorkspaceTarget | null,
+  readResource: ReadExactCopy
+): Promise<HandoffItem[]> {
+  return Promise.all([
+    ...artifacts.map((artifact, index) => artifactItem(workspace, artifact, index)),
+    ...resources.map(async (ref, index) =>
+      handoffResourceItem(`resource-${index}`, ref, await readResource(ref).catch(() => null))
+    )
+  ])
+}
+
 /** Everything a new worker of this loop could be given; the policy decides what it does get. */
 export async function gatherLoopHandoffItems(args: {
   ctx: IterationContext
@@ -87,7 +99,7 @@ export async function gatherLoopHandoffItems(args: {
   config: LoopHandoffConfig
   objective: ObjectiveStatus
   check: VerifiedCheck
-  readResource(ref: HandoffResourceRef): Promise<HandoffResourceFound | null>
+  readResource: ReadExactCopy
 }): Promise<HandoffItem[]> {
   const { ctx, config, objective, check } = args
   const { loop, targets } = ctx
@@ -98,14 +110,14 @@ export async function gatherLoopHandoffItems(args: {
   const notes = workspace && (await readLoopNotes(workspace, loop.slug))
   const verified = { verifiedBy: 'host' }
   return [
-    textItem('task', 'goal', 'Task', body),
+    handoffItem('task', 'goal', 'Task', body),
     ...objective.goal.map((text, index) =>
-      textItem(`objective-${index}`, 'instruction', 'Objective', text)
+      handoffItem(`objective-${index}`, 'instruction', 'Objective', text)
     ),
     ...objective.restored.map((text, index) =>
-      textItem(`restored-${index}`, 'instruction', 'Restored files', text)
+      handoffItem(`restored-${index}`, 'instruction', 'Restored files', text)
     ),
-    textItem(
+    handoffItem(
       'workspace',
       'scope',
       'Workspace',
@@ -113,7 +125,7 @@ export async function gatherLoopHandoffItems(args: {
     ),
     ...(protectedPaths?.length
       ? [
-          textItem(
+          handoffItem(
             'protected-paths',
             'constraint',
             'Protected paths',
@@ -123,7 +135,7 @@ export async function gatherLoopHandoffItems(args: {
       : []),
     ...(done.check
       ? [
-          textItem(
+          handoffItem(
             'done-check',
             'test-reference',
             'Done check',
@@ -134,14 +146,14 @@ export async function gatherLoopHandoffItems(args: {
     ...(failure === null
       ? []
       : [
-          textItem('failed-check', 'verified-failure', 'The done check failed', failure, {
+          handoffItem('failed-check', 'verified-failure', 'The done check failed', failure, {
             ...verified,
             appliesTo: check.input
           })
         ]),
     ...(objective.failures.length > 0
       ? [
-          textItem(
+          handoffItem(
             'failed-signals',
             'verified-failure',
             'Objective checks',
@@ -150,18 +162,7 @@ export async function gatherLoopHandoffItems(args: {
           )
         ]
       : []),
-    ...(await Promise.all(
-      (config.artifacts ?? []).map((artifact, index) => artifactItem(workspace, artifact, index))
-    )),
-    ...(await Promise.all(
-      (config.resources ?? []).map(async (ref, index) =>
-        handoffResourceItem(
-          `resource-${index}`,
-          ref,
-          await args.readResource(ref).catch(() => null)
-        )
-      )
-    )),
+    ...(await namedInputItems(config, workspace, args.readResource)),
     ...(notes ? [notesItem(notes)] : [])
   ]
 }
@@ -175,24 +176,26 @@ export function loopInstructionItems(
   const notesPath =
     options.keepsNotes && targets ? loopNotesPath(targets.workspace, loop.slug) : null
   return [
-    ...(options.preamble ? [textItem('loop', 'instruction', 'Loop', loopPreamble(notesPath))] : []),
-    textItem(
+    ...(options.preamble
+      ? [handoffItem('loop', 'instruction', 'Loop', loopPreamble(notesPath))]
+      : []),
+    handoffItem(
       'iteration',
       'instruction',
       'Iteration',
       iterationHeader(ctx.n, loop.config.caps.maxIterations ?? null)
     ),
     ...(ctx.replyRequests ?? []).map((text, index) =>
-      textItem(`reply-${index}`, 'instruction', 'Reply', text)
+      handoffItem(`reply-${index}`, 'instruction', 'Reply', text)
     )
   ]
 }
 
 export function steeringItems(notes: readonly SteerNote[]): HandoffItem[] {
-  return notes.map((note) => textItem(`steer-${note.id}`, 'steering', 'User note', note.body))
+  return notes.map((note) => handoffItem(`steer-${note.id}`, 'steering', 'User note', note.body))
 }
 
 /** `flowQueries` promises these citations in each prompt, so no policy leaves them out. */
 export function codePathItems(codePaths: string | undefined): HandoffItem[] {
-  return codePaths ? [textItem('code-paths', 'instruction', 'Code evidence', codePaths)] : []
+  return codePaths ? [handoffItem('code-paths', 'instruction', 'Code evidence', codePaths)] : []
 }

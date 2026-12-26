@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import { raceOf } from '../../shared/fork-loops/adaptive-loop.test-fixture'
 import { adaptiveLoopStatus } from '../../shared/fork-loops/adaptive-loop-view'
 import type { LoopConfig } from '../../shared/fork-loops/loop-types'
 import type { LoopRecord } from '../../shared/plugins/loop-history'
+import { TWO_AGENTS } from './loop-agent-plan.test-support'
 import { adaptiveLoop, budgetOf, scriptTurns, TESTS_PASS } from './loop-budget.test-support'
-import { LoopBudgetStore } from './loop-budget-store'
 import {
   createCheckpointHarness,
   createTradeoffLoop,
@@ -20,7 +21,7 @@ import {
   PASS,
   type Harness
 } from './loop-driver.test-support'
-import { LoopHistory } from './loop-history'
+import { everything, historyOf, pageOf, PROJECT, recordOf } from './loop-history.test-support'
 import {
   approveDecision,
   insertDecision,
@@ -29,7 +30,6 @@ import {
 import { LoopService } from './loop-service'
 
 const LOOP = 'loop-1'
-const PROJECT = 'project:p1'
 const PERSON = { kind: 'desktop', paneKey: null, terminalHandle: null } as const
 const SAME_FILES = { tree: () => 'same' }
 
@@ -38,24 +38,6 @@ afterEach(() => {
   closeHarnessDatabases()
   removeCheckpointDirectories()
 })
-
-const everything = (): boolean => true
-
-function historyOf(database: LoopDatabase): LoopHistory {
-  return new LoopHistory(database, new LoopBudgetStore(database))
-}
-
-function pageOf(database: LoopDatabase, cursor?: string, limit = 25) {
-  return historyOf(database).list({ projectKey: PROJECT, cursor, limit }, everything)
-}
-
-/** The only loop's record, which must carry the revision the list names. */
-function recordOf({ database }: { database: LoopDatabase }): LoopRecord {
-  const [item] = pageOf(database).items
-  const record = historyOf(database).read({ projectKey: PROJECT, id: item?.id ?? '' }, everything)
-  expect(record.revision).toBe(item?.revision)
-  return record
-}
 
 function serviceOf(h: Harness): LoopService {
   return new LoopService({
@@ -392,6 +374,43 @@ describe('what a loop could not measure', () => {
     expect(record.interventions.limitsLoosened).toEqual({ personClient: 0, other: 0 })
   })
 
+  it('keeps a typed amount out of an attempt whose judge did report its cost', async () => {
+    const [signal] = TESTS_PASS.objective.kind === 'complete' ? TESTS_PASS.objective.signals : []
+    if (!signal) {
+      throw new Error('the goal has no signal')
+    }
+    const probe = { kind: 'evaluator', condition: 'It works' } as const
+    const h = createHarness({
+      paid: true,
+      ...SAME_FILES,
+      config: adaptiveLoop({
+        adaptive: {
+          ...TESTS_PASS,
+          objective: { kind: 'complete', signals: [{ ...signal, probe }] }
+        }
+      })
+    })
+    h.tools.evaluate.mockImplementation(async ({ grant }) => {
+      grant?.report({ costUsd: 0.02, quality: 'estimated' })
+      return { verdict: 'met', reason: 'ok' }
+    })
+    await h.run()
+    const { operations } = h.ledger.read(h.row()).state
+    const worker = Object.values(operations).find(({ request }) => request.kind === 'worker')
+    const accepted = h.ledger.acceptUnmeasured(LOOP, {
+      opId: worker?.request.opId ?? '',
+      assumedMicros: 700_000,
+      assumedActiveMs: null,
+      by: 'desktop'
+    })
+    expect(accepted).toBe('accepted')
+    const measured = { micros: 20_000, quality: 'partial' }
+    expect(recordOf(h)).toMatchObject({
+      total: { cost: measured, assumedMicros: 700_000 },
+      attempts: [{ cost: measured }]
+    })
+  })
+
   it('leaves the cost of a Standard loop partial once something is missing from it', async () => {
     const evaluated = createHarness({
       config: { done: { evaluator: { condition: 'It works' } } }
@@ -649,6 +668,23 @@ describe('limits that were loosened', () => {
     await service.edit(LOOP, { caps: { maxIterations: 1, maxCostUsd: 9 } }, {}, PERSON)
     await service.edit(LOOP, { caps: {} }, {}, { ...PERSON, kind: 'local-cli' })
     expect(recordOf(h).interventions.limitsLoosened).toEqual({ personClient: 1, other: 2 })
+
+    const edit = (patch: Partial<LoopConfig>): void => {
+      const events = h.ledger.events(LOOP).length
+      h.ledger.changeLimits(LOOP, 'desktop', h.row, () => {
+        h.store.updateLoop(LOOP, { config: { ...h.row().config, ...patch } })
+        return h.row()
+      })
+      expect(h.ledger.events(LOOP).length).toBeGreaterThan(events)
+    }
+    // the ledger files a line for each change of the agent plan too, but no limit moved
+    edit({ agents: TWO_AGENTS })
+    // a race needs room for its workers, and nobody had set a limit on that
+    edit({ race: raceOf(3) })
+    expect(recordOf(h).interventions.limitsLoosened).toEqual({ personClient: 1, other: 2 })
+    h.store.updateLoop(LOOP, { config: { ...h.row().config, budget: { maxConcurrency: 1 } } })
+    edit({ budget: { maxConcurrency: 2 } })
+    expect(recordOf(h).interventions.limitsLoosened).toEqual({ personClient: 2, other: 2 })
   })
 })
 

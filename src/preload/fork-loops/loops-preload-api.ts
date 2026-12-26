@@ -5,13 +5,19 @@ import {
   type AdaptiveLoopApi
 } from '../../shared/fork-loops/adaptive-loop-api'
 import { LOOPS_CHANGED_CHANNEL, LOOPS_CHANNELS, type LoopsApi } from '../../shared/fork-loops/api'
+import { LOOP_AGENT_CHANNELS, type LoopAgentApi } from '../../shared/fork-loops/loop-agent-api'
 import {
   LOOP_CHECKPOINT_CHANNELS,
   type LoopCheckpointApi
 } from '../../shared/fork-loops/loop-checkpoint-api'
+import { LOOP_RACE_CHANNELS, type LoopRaceApi } from '../../shared/fork-loops/loop-race-api'
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
 
-export function buildForkLoopsApi(): LoopsApi & AdaptiveLoopApi & LoopCheckpointApi {
+export function buildForkLoopsApi(): LoopsApi &
+  AdaptiveLoopApi &
+  LoopCheckpointApi &
+  LoopAgentApi &
+  LoopRaceApi {
   return {
     create: (input) => call(LOOPS_CHANNELS.create, input),
     list: (filter) => call(LOOPS_CHANNELS.list, filter ?? {}),
@@ -38,6 +44,13 @@ export function buildForkLoopsApi(): LoopsApi & AdaptiveLoopApi & LoopCheckpoint
       call(LOOP_CHECKPOINT_CHANNELS.preview, { loopId, checkpoint }),
     applyRestore: (loopId, selection) =>
       call(LOOP_CHECKPOINT_CHANNELS.apply, { loopId, ...selection }),
+    exportCheckpoint: (loopId, checkpoint) =>
+      call(LOOP_CHECKPOINT_CHANNELS.export, { loopId, checkpoint }),
+    agents: (loopId) => call(LOOP_AGENT_CHANNELS.agents, { loopId }),
+    dismissFinding: (params) => call(LOOP_AGENT_CHANNELS.dismissFinding, params),
+    races: (loopId, opts) => call(LOOP_RACE_CHANNELS.races, { loopId, ...opts }),
+    startRace: (params) => call(LOOP_RACE_CHANNELS.startRace, params),
+    answerRace: (params) => call(LOOP_RACE_CHANNELS.answerRace, params),
     onChanged: (listener) => {
       const handler = (_event: Electron.IpcRendererEvent, snapshot: LoopSnapshot): void =>
         listener(snapshot)

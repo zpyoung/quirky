@@ -37,6 +37,11 @@ export function withoutNamedCredentials(text: string): string {
   return text.replace(SECRET_ASSIGNMENT, '$1[redacted]')
 }
 
+/** For text an agent wrote. Call it before cutting the text, which can hide what gives a token away. */
+export function withoutCredentials(text: string): string {
+  return withoutNamedCredentials(withoutKnownCredentials(text))
+}
+
 /** Whether a name gives away what looks like a real credential. Stricter than the redaction above:
  *  this text is refused, so code and prose that only mention one have to pass. */
 export function holdsNamedCredential(text: string): boolean {

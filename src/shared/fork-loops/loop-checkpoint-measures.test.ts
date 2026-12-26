@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { AdaptiveLoopConfig } from './adaptive-objective'
+import { raceMetrics, type AdaptiveLoopConfig } from './adaptive-objective'
 import type { LoopObservation, ObservationValue } from './adaptive-observation'
 import { checkpointMeasures } from './loop-checkpoint-measures'
 
@@ -95,6 +95,35 @@ describe('what a checkpoint keeps of its measurements', () => {
       doubts: ['workspace-unknown', 'protected-paths', 'attempt-unfinished'],
       metrics: { metric: { readings: [] } }
     })
+  })
+
+  it('reads a signal of a race as passed or failed, and one nobody could check as unmeasured', () => {
+    const signal = (id: string) => ({
+      id,
+      required: true,
+      runWhen: 'every-iteration' as const,
+      probe: { kind: 'command' as const, command: id, timeoutSeconds: 60 }
+    })
+    const complete: AdaptiveLoopConfig = {
+      ...adaptive,
+      objective: { kind: 'complete', signals: ['tests', 'lint', 'types'].map(signal) }
+    }
+    const seen = [
+      observed('tests', { kind: 'pass' }, 'mac', 1),
+      observed('lint', { kind: 'fail' }, 'mac', 2),
+      observed('types', { kind: 'unknown', reason: 'timed out' }, 'mac', 3)
+    ]
+    expect(
+      checkpointMeasures(complete, seen, state, raceMetrics(complete.objective))
+    ).toMatchObject({
+      environment: 'mac',
+      metrics: {
+        tests: { readings: [1], reason: null },
+        lint: { readings: [0], reason: null },
+        types: { readings: [], reason: 'timed out' }
+      }
+    })
+    expect(checkpointMeasures(complete, seen, state)).toBeNull()
   })
 
   it('keeps nothing for a goal without trade-offs', () => {

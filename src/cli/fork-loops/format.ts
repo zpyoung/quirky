@@ -1,9 +1,15 @@
 import { shownAgentQuestion } from '../../shared/fork-loops/adaptive-iteration-detail'
-import { adaptiveStatusText, pauseDetailText } from '../../shared/fork-loops/adaptive-loop-text'
+import {
+  adaptiveStatusText,
+  pauseDetailText,
+  SEE_WHY_IN_AGENTS
+} from '../../shared/fork-loops/adaptive-loop-text'
 import { adaptiveLoopView, hasUnknownGoal } from '../../shared/fork-loops/adaptive-loop-view'
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
 import { formatAdaptiveLines } from './adaptive-format'
+import { formatWorkingAgent } from './agent-format'
 import { formatLoopBudgetLines } from './budget-format'
+import { formatLatestRace, racingText } from './race-format'
 
 function formatDuration(ms: number): string {
   const totalMinutes = Math.floor(ms / 60_000)
@@ -43,10 +49,19 @@ export function formatLoopList(loops: LoopSnapshot[]): string {
     return 'No loops.'
   }
   return loops
-    .map(
-      (loop) =>
-        `${loop.id}  ${loop.name}  ${loop.preset}  ${loop.agent}  ${formatLoopStatus(loop)}  iterations ${formatIterations(loop)}${loop.skippedTicks > 0 ? `  ${formatSkippedTicks(loop)}` : ''}`
-    )
+    .map((loop) => {
+      const racing = racingText(loop)
+      return [
+        loop.id,
+        loop.name,
+        loop.preset,
+        loop.agents?.builder.agent ?? loop.agent,
+        formatLoopStatus(loop),
+        `iterations ${formatIterations(loop)}`,
+        ...(racing === null ? [] : [racing]),
+        ...(loop.skippedTicks > 0 ? [formatSkippedTicks(loop)] : [])
+      ].join('  ')
+    })
     .join('\n')
 }
 
@@ -55,9 +70,11 @@ export function formatLoopDetail(loop: LoopSnapshot, capabilities: readonly stri
     `${loop.name} (${loop.id})`,
     `Status: ${formatLoopStatus(loop)}`,
     `Preset: ${loop.preset}  Agent: ${loop.agent}  ${loop.config.handoff ? `Handoff: ${loop.config.handoff.policy}` : `Session: ${loop.config.sessionPolicy}`}`,
+    ...formatWorkingAgent(loop),
     `Worktree: ${loop.worktreeId}`,
     `Iterations: ${formatIterations(loop)}  Active: ${formatDuration(loop.activeMs)}`,
-    ...formatAdaptiveLines(loop, capabilities)
+    ...formatAdaptiveLines(loop, capabilities),
+    ...formatLatestRace(loop)
   ]
   if (loop.unverifiableSince !== undefined) {
     lines.push(
@@ -74,7 +91,9 @@ export function formatLoopDetail(loop: LoopSnapshot, capabilities: readonly stri
   }
   const pauseDetail = pauseDetailText(loop)
   if (pauseDetail !== undefined) {
-    lines.push(`Detail: ${pauseDetail}`)
+    lines.push(
+      `Detail: ${pauseDetail.replace(SEE_WHY_IN_AGENTS, `See why with: quirky loop agents ${loop.id}`)}`
+    )
   }
   if (loop.currentIteration !== undefined) {
     lines.push(`Now: iteration ${loop.currentIteration.n} ${loop.currentIteration.phase}`)
