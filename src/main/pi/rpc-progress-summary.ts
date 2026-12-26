@@ -127,7 +127,8 @@ export function summarizeProgress(input: TrajectoryLiveInput): TrajectoryLiveSum
       attempt.lastMeaningfulChangeAt = event.at
     }
   }
-  const attempts = [...byScope.values()].slice(0, MAX_ATTEMPTS).map((attempt) => ({
+  const allAttempts = [...byScope.values()]
+  const attempts = allAttempts.slice(0, MAX_ATTEMPTS).map((attempt) => ({
     label: attempt.label,
     calls: attempt.calls,
     failed: attempt.failed,
@@ -181,8 +182,8 @@ export function summarizeProgress(input: TrajectoryLiveInput): TrajectoryLiveSum
       ending: input.result.coverage.ending
     },
     totals: {
-      calls: attempts.reduce((sum, attempt) => sum + attempt.calls, 0),
-      failed: attempts.reduce((sum, attempt) => sum + attempt.failed, 0),
+      calls: allAttempts.reduce((sum, attempt) => sum + attempt.calls, 0),
+      failed: allAttempts.reduce((sum, attempt) => sum + attempt.failed, 0),
       recovered: input.result.findings.filter((finding) => finding.status === 'recovered').length,
       redundant
     },
