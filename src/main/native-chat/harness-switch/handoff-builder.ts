@@ -209,6 +209,9 @@ function transcriptRows(input: HarnessHandoffInput): Transcript {
         role: 'system',
         text: `— switched ${input.agentLabel(body.fromAgent)} → ${input.agentLabel(body.toAgent)} —`
       })
+    } else if (body.kind === 'fork' && body.asked && body.asked.length > 0) {
+      const text = body.asked.map((asked) => `User: ${asked}`).join('\n')
+      rows.push({ itemId: item.itemId, role: 'user', text })
     } else if (body.kind === 'peer-card' && body.reply !== null) {
       // attributed to the peer so the next agent never reads it as its own words
       rows.push({

@@ -51,6 +51,7 @@ export type FreshStartPorts = {
     record: AgentSessionRecord
     messageId: string
     text: string
+    approval: FreshStartApproval
   }) => Promise<void>
 }
 
@@ -320,7 +321,8 @@ export function createHostFreshStarts({
         // Quirky's words stand first, so a note can't be taken for a command.
         text: note?.startsWith('/')
           ? `${FRESH_START_FIRST_MESSAGE}\n${note}`
-          : (note ?? FRESH_START_FIRST_MESSAGE)
+          : (note ?? FRESH_START_FIRST_MESSAGE),
+        approval: after.approval
       })
     } catch (error) {
       warn('making the new chat of a fresh start failed', sessionId, error)

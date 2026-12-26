@@ -25,6 +25,7 @@ import { QuirkyRuntimeService } from '../../quirky-runtime'
 import type { RpcResponse } from '../core'
 import { RpcDispatcher } from '../dispatcher'
 import { STRUCTURED_AGENT_SESSION_FORK_METHODS } from './structured-agent-session-fork'
+import { FORK_ITEM_IDENTITY } from './structured-agent-session-fork-seed'
 import {
   journaledViews,
   openView,
@@ -171,6 +172,33 @@ describe('agentSession.fork through the real create', () => {
 
     expect(await fork()).toMatchObject({ result: { ok: false } })
     expect(rig.store.listRecords().map(({ sessionId }) => sessionId)).toEqual([SESSION])
+  })
+
+  it('keeps what a chat was started fresh for, unless the person cleared it', async () => {
+    const { fence } = await attachSource()
+    const journal = await rig.host.conversationJournal(SESSION)
+    const asked = ['Fix the timeout.']
+    await journal.appendItem(
+      FORK_ITEM_IDENTITY,
+      { kind: 'fork', fromSessionId: 'stalled', freshStart: true, asked },
+      { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    const opening = async () => {
+      const { items } = await rig.host.journalSnapshot(forkedSessionId(await fork()))
+      return items.find(({ body }) => body.kind === 'fork')?.body
+    }
+    expect(await opening()).toEqual({ kind: 'fork', fromSessionId: SESSION, asked })
+
+    await journal.appendItem(
+      { provider: 'quirky', clientMessageId: 'cleared' },
+      {
+        kind: 'status',
+        text: 'Context cleared',
+        contextClear: { operationId: 'clear', afterFence: fence, clearedAt: 1 }
+      },
+      { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    expect(await opening()).toEqual({ kind: 'fork', fromSessionId: SESSION })
   })
 
   it('copies decisions as history: neither copy takes an answer, and the original still does', async () => {

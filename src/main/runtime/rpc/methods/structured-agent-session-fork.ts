@@ -42,7 +42,7 @@ import {
   createForkedChat,
   type StructuredAgentSessionForkCreateInput
 } from './structured-agent-session-fork-create'
-import { forkOpeningItem, seededFork } from './structured-agent-session-fork-seed'
+import { askedBefore, forkOpeningItem, seededFork } from './structured-agent-session-fork-seed'
 import { frozenForkSource } from './structured-agent-session-fork-source'
 
 /** What a fork needs from the host and the create path, so the decision order is testable alone. */
@@ -163,7 +163,7 @@ export async function forkStructuredAgentSession(
         record,
         providerSessionId: copied.providerSessionId,
         openingItems: nativeHistory?.openingItems ?? [
-          forkOpeningItem(record, params.fromItemId),
+          forkOpeningItem(record, params.fromItemId, { asked: askedBefore(items) }),
           ...forkedConsultItems(items, params.fromItemId, newSessionId)
         ],
         ...(nativeHistory
