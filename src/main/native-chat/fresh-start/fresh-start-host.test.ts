@@ -5,19 +5,21 @@ import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { beforeEach, expect, it, vi, type Mock } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session-journal-types'
+import { openTestAgentSessionRecordStore } from '../../runtime/agent-session-record-store-test-harness'
+import type { AgentSessionExecutionLocation } from '../../../shared/agent-session-record'
 import { openTestJournalHostDatabase } from '../agent-session-journal/journal-host-database-test-support'
 import type { StructuredAgentSessionAdapter } from '../agent-session-wire/structured-agent-session-adapter'
 import { StructuredAgentSessionHost } from '../agent-session-wire/structured-agent-session-host'
 import {
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD as THREAD,
+  hostTestOperationId,
   hostTestMessage
 } from '../agent-session-wire/structured-agent-session-host-test-data'
 import {
   attachParams,
   CALLER,
   envelope,
-  attach,
   hostTestState,
   replaceHostTestState
 } from '../agent-session-wire/structured-agent-session-host-test-harness'
@@ -34,10 +36,15 @@ let workspace: string
 let plan: string
 let code: string
 let records: FreshStartRecords
+let openerId: string
+let rootDir: string
+let location: AgentSessionExecutionLocation
 
 beforeEach(async () => {
   const state = hostTestState()
   ;({ host, dispatch, acquire } = state)
+  rootDir = state.root
+  openerId = hostTestOperationId()
   workspace = join(state.root, 'workspace')
   plan = join(workspace, 'docs/plan.md')
   code = join(workspace, 'src/retry.ts')
@@ -47,19 +54,19 @@ beforeEach(async () => {
   await writeFile(code, 'retry\n')
   host.deps.resolveWorkspacePath = async () => workspace
   records = new FreshStartRecords(() => openTestJournalHostDatabase(state.root))
-  const location = {
+  location = {
     executionHostId: 'local',
     wslDistro: null,
     workspaceId: 'folder-1',
     workspaceKind: 'folder'
-  } as const
+  }
   expect(await host.attach(CALLER, attachParams({ location }))).toMatchObject({ ok: true })
   records.begin({
     parentId: 'parent',
     requestId: 'request',
     operationId: 'press',
     successorId: SESSION,
-    messageId: 'first',
+    messageId: openerId,
     approval: {
       words: [{ id: 'request', kind: 'request', text: REQUEST }],
       olderMessages: 0,
@@ -80,9 +87,12 @@ beforeEach(async () => {
 /** Sends as a client does, and gives what became of it and what the agent was given. */
 async function sendAs(target: StructuredAgentSessionHost, text: string, operationId?: string) {
   const body = hostTestMessage(text)
-  const base = envelope('agentSession.send', { body })
   const params = {
-    envelope: operationId ? { ...base, clientOperationId: operationId } : base,
+    envelope: envelope(
+      'agentSession.send',
+      { body },
+      operationId ? { clientOperationId: operationId } : {}
+    ),
     body
   }
   const before = dispatch.mock.calls.length
@@ -106,9 +116,12 @@ async function sendAs(target: StructuredAgentSessionHost, text: string, operatio
 }
 
 const restartedHost = async () => {
-  const restarted = new StructuredAgentSessionHost({ ...host.deps })
-  replaceHostTestState({ store: host.deps.store, host: restarted })
-  await attach()
+  const store = await openTestAgentSessionRecordStore(rootDir)
+  const restarted = new StructuredAgentSessionHost({ ...host.deps, store })
+  replaceHostTestState({ store, host: restarted })
+  expect(await restarted.attach(CALLER, attachParams({ location }))).toMatchObject({
+    ok: true
+  })
   return restarted
 }
 
@@ -133,7 +146,7 @@ it('gives the agent the handoff with the first message, and with no later one', 
 it('never re-arms on ordinary sends after a restart without explicit reauthorization', async () => {
   // Same kill window, but no explicit fresh-start action on the restarted host:
   // ordinary sends must never duplicate, whatever the opener submission says.
-  const opener = await sendAs(host, 'Start fresh on this request.', 'first')
+  const opener = await sendAs(host, 'Start fresh on this request.', openerId)
   expect(opener.given[0]).toContain(REQUEST)
   await vi.waitFor(() => expect(records.ofSuccessor(SESSION)?.state).toBe('sent'))
   const restarted = await restartedHost()
@@ -143,11 +156,11 @@ it('never re-arms on ordinary sends after a restart without explicit reauthoriza
 })
 
 it('leaves the handoff spent after a restart when the provider turn did land', async () => {
-  await sendAs(host, 'Start fresh on this request.', 'first')
+  await sendAs(host, 'Start fresh on this request.', openerId)
   await vi.waitFor(() => expect(records.ofSuccessor(SESSION)?.state).toBe('sent'))
   expect(
     (await host.journalSnapshot(SESSION)).submissions.some(
-      (s) => s.clientMessageId === 'first' && s.dispatchState === 'accepted'
+      (s) => s.clientMessageId === openerId && s.dispatchState === 'accepted'
     )
   ).toBe(true)
   const events = acquire.mock.calls.at(-1)?.[0].events
