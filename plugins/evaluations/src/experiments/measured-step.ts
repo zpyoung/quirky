@@ -44,7 +44,13 @@ import {
   type MeasuredTrial
 } from './measured-approval'
 import { measuredLauncher, type MeasuredHosts } from './measured-launcher'
-import { measuredScorer, sealMeasuredTrial, type MeasuredSealDeps } from './measured-seal'
+import {
+  abandonDecision,
+  drainComplete,
+  measuredScorer,
+  sealMeasuredTrial,
+  type MeasuredSealDeps
+} from './measured-seal'
 import { recordedArms, statedCondition } from './recorded-plan'
 import type { TrialResult } from './trial-result'
 import type { PlannedTrial } from './trial-schedule'
@@ -321,6 +327,38 @@ export function approveMeasuredRun(
   return []
 }
 
+/** Resolves a refused send's row: never-sent closes, a found session backfills, unknown stays. */
+export async function abandonMeasuredSend(
+  store: RecordedStore,
+  hosts: MeasuredHosts,
+  sendOperationId: string
+): Promise<void> {
+  const row = measuredTrialBySend(store, sendOperationId)
+  if (!row) {
+    return
+  }
+  const receipt = await hosts
+    .receipt({ projectKey: store.projectKey, operationId: sendOperationId })
+    .catch(() => null)
+  const decision = abandonDecision(row, receipt?.state ?? null)
+  if (decision === 'never_sent') {
+    saveRow(store, {
+      ...row,
+      phase: 'failed',
+      problem: 'never_sent',
+      at: Date.now()
+    })
+    await store.datasets.workspaces.close(row.workspaceId).catch(() => {})
+  } else if (decision === 'backfill_session' && receipt?.state === 'started') {
+    saveRow(store, {
+      ...row,
+      sessionId: receipt.sessionId,
+      phase: 'running',
+      at: Date.now()
+    })
+  }
+}
+
 function measuredPorts(
   store: RecordedStore,
   approved: ApprovedPlan,
@@ -391,7 +429,8 @@ function measuredPorts(
     },
     seal: async (reference) => {
       await sealMeasuredTrial(sealDeps, reference)
-    }
+    },
+    abandon: (sendOperationId) => abandonMeasuredSend(store, hosts, sendOperationId)
   })
   const base = hiddenTestScorer(
     store,
@@ -452,16 +491,11 @@ async function measuredPass(
   if ((await advanceExperiment(store.records, ports, approved.run.key, clock)) === 'closed') {
     closeRecordedExperiment(store, experimentId)
   }
-  if (binding.state === 'disabling') {
-    // Drained: no trial row is still opening or running, so the recorded lane may resume. The
-    // grace bound covers a row whose session outcome never arrives; host deadlines have ended
-    // its agent by then, and its row stays as history.
-    const isDrained =
-      openMeasuredTrials(store, experimentId).length === 0 ||
-      clock.now() - (binding.disabledAt ?? clock.now()) > 87_000_000
-    if (isDrained) {
-      removeMeasuredBinding(store, experimentId)
-    }
+  if (binding.state === 'disabling' && drainComplete(openMeasuredTrials(store, experimentId))) {
+    // Drained on positive evidence only: every trial row reached a terminal phase. Elapsed time
+    // proves nothing about a session whose outcome never arrived, so an unknown row keeps the
+    // binding (and the recorded lane gated) until its receipt resolves it.
+    removeMeasuredBinding(store, experimentId)
   }
 }
 

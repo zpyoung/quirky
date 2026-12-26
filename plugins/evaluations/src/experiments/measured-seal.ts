@@ -208,3 +208,30 @@ export function measuredScorer(deps: MeasuredScorerDeps): TrialScorer {
     }
   }
 }
+
+export type AbandonDecision = 'never_sent' | 'backfill_session' | 'keep_unknown'
+
+/**
+ * What a refusal after materializing may conclude about its row. Only a `missing` receipt with
+ * no session recorded proves the send never started; `pending` and `unknown` receipts stay
+ * unknown however long they last, and a recorded session belongs to sealing, not abandoning.
+ */
+export function abandonDecision(
+  row: Pick<MeasuredTrial, 'sessionId'>,
+  receiptState: string | null
+): AbandonDecision {
+  if (row.sessionId) {
+    return 'keep_unknown'
+  }
+  if (receiptState === 'started') {
+    return 'backfill_session'
+  }
+  return receiptState === 'missing' ? 'never_sent' : 'keep_unknown'
+}
+
+/** Whether no trial of an experiment is still opening or running. Time is not evidence. */
+export function drainComplete(rows: readonly Pick<MeasuredTrial, 'phase'>[]): boolean {
+  return rows.every(
+    (row) => row.phase === 'sealed' || row.phase === 'spoiled' || row.phase === 'failed'
+  )
+}

@@ -15,6 +15,8 @@ import {
   type MeasuredLauncherDeps
 } from './measured-launcher'
 import {
+  abandonDecision,
+  drainComplete,
   measuredScorer,
   sealMeasuredTrial,
   type MeasuredSealDeps,
@@ -282,6 +284,7 @@ function launcherWith(
   const materialized: PlannedTrial[] = []
   const noted: { operationId: string; sessionId: string; problem: string | null }[] = []
   const sealed: string[] = []
+  const abandoned: string[] = []
   let prompt = 'setup arm_a\n\ntask case_1'
   const deps: MeasuredLauncherDeps = {
     hosts: fake.hosts,
@@ -300,6 +303,9 @@ function launcherWith(
     seal: async (reference) => {
       sealed.push(reference)
     },
+    abandon: async (operationId) => {
+      abandoned.push(operationId)
+    },
     ...changes
   }
   return {
@@ -307,6 +313,7 @@ function launcherWith(
     materialized,
     noted,
     sealed,
+    abandoned,
     setPrompt: (next: string) => {
       prompt = next
     }
@@ -755,13 +762,14 @@ it('refuses at dispatch when the access probe itself took the send past its expi
 
 it('refuses a dispatch whose binding was revoked after it was captured', async () => {
   const fake = fakeHosts(QUALIFIED_SUPPORT)
-  const { launcher } = launcherWith(fake, { liveBinding: async () => null })
+  const { launcher, abandoned } = launcherWith(fake, { liveBinding: async () => null })
   expect(await launcher.start(SEND)).toMatchObject({
     status: 'not-started',
     isUnavailable: true,
     reason: { code: 'measured_binding_revoked' }
   })
   expect(fake.starts).toEqual([])
+  expect(abandoned).toEqual([SEND.operationId])
 })
 
 it('dispatches under the live binding, not the captured one', async () => {
@@ -770,6 +778,55 @@ it('dispatches under the live binding, not the captured one', async () => {
   const { launcher } = launcherWith(fake, { liveBinding: async () => live })
   expect(await launcher.start(SEND)).toMatchObject({ status: 'started' })
   expect(fake.starts[0]).toMatchObject({ agent: 'omp', model: null, effort: null })
+})
+
+it('refuses when the binding is revoked while the access probe is blocked', async () => {
+  const fake = fakeHosts(QUALIFIED_SUPPORT)
+  let releaseProbe: () => void = () => {}
+  let markEntered: () => void = () => {}
+  const gate = new Promise<void>((resolve) => {
+    releaseProbe = resolve
+  })
+  const entered = new Promise<void>((resolve) => {
+    markEntered = resolve
+  })
+  let disabled = false
+  const { launcher, abandoned } = launcherWith(fake, {
+    liveBinding: async () => (disabled ? null : BINDING),
+    hosts: {
+      ...fake.hosts,
+      accessSupport: async () => {
+        markEntered()
+        await gate
+        return { ...QUALIFIED_SUPPORT, readOnlyTools: ['Read', 'Grep', 'Glob'], reason: null }
+      }
+    }
+  })
+  const pending = launcher.start(SEND)
+  await entered
+  disabled = true
+  releaseProbe()
+  expect(await pending).toMatchObject({
+    status: 'not-started',
+    isUnavailable: true,
+    reason: { code: 'measured_binding_revoked' }
+  })
+  expect(fake.starts).toEqual([])
+  expect(abandoned).toEqual([SEND.operationId])
+})
+
+it('resolves abandoned sends only on positive receipt evidence', () => {
+  const noSession = { sessionId: null }
+  expect(abandonDecision(noSession, 'missing')).toBe('never_sent')
+  expect(abandonDecision(noSession, 'started')).toBe('backfill_session')
+  expect(abandonDecision(noSession, 'pending')).toBe('keep_unknown')
+  expect(abandonDecision(noSession, 'unknown')).toBe('keep_unknown')
+  expect(abandonDecision(noSession, null)).toBe('keep_unknown')
+  expect(abandonDecision({ sessionId: 'session-1' }, 'missing')).toBe('keep_unknown')
+  expect(drainComplete([])).toBe(true)
+  expect(drainComplete([{ phase: 'sealed' }, { phase: 'failed' }])).toBe(true)
+  expect(drainComplete([{ phase: 'opening' }])).toBe(false)
+  expect(drainComplete([{ phase: 'running' }])).toBe(false)
 })
 
 it('binds a trial to the immutable approval fields only', () => {

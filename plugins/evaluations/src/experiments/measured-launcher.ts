@@ -3,7 +3,7 @@ import { DatasetProblem } from '../dataset/case-store'
 import { canonicalDigest } from '../evidence/canonical-digest'
 import { decisionReason, type DecisionReason } from '../evidence/evidence-records'
 import { isSameModel, millisecondsOf } from '../reviews/chat-review'
-import { bindingProblems, type MeasuredBinding } from './measured-approval'
+import { bindingDigestOf, bindingProblems, type MeasuredBinding } from './measured-approval'
 import { trialEnforcesLimits } from './measured-guarantees'
 import type { LaunchReply, TrialLauncher, TrialProgress, TrialSend } from './trial-ports'
 import type { PlannedTrial } from './trial-schedule'
@@ -37,6 +37,11 @@ export type MeasuredLauncherDeps = {
   ): Promise<void>
   /** Seals an ended session's change into its recording, once. Best-effort from `observe`. */
   seal(reference: string): Promise<void>
+  /**
+   * Resolves a send this start is refusing after materializing: a row whose session provably
+   * never started is closed as never-sent; a genuinely unknown send stays open for its receipt.
+   */
+  abandon(sendOperationId: string): Promise<void>
 }
 
 /** Refusals after which this send can never start: retrying would only wait out the reservation. */
@@ -81,7 +86,9 @@ export function measuredLauncher(deps: MeasuredLauncherDeps): TrialLauncher {
     enforcesLimits: trialEnforcesLimits(binding.support),
     async start(send: TrialSend): Promise<LaunchReply> {
       const { operationId, trial } = send
+      const abandon = (): Promise<void> => deps.abandon(operationId).catch(() => {})
       if (now() > send.expiresAt) {
+        await abandon()
         return refused(decisionReason('measured_send_expired', operationId), false)
       }
       let made: Awaited<ReturnType<MeasuredLauncherDeps['materialize']>>
@@ -93,6 +100,7 @@ export function measuredLauncher(deps: MeasuredLauncherDeps): TrialLauncher {
           error instanceof DatasetProblem && PERMANENT_MATERIALIZE.has(error.reason)
             ? error.reason
             : null
+        await abandon()
         return code
           ? refused(decisionReason(code, operationId), false)
           : refused(decisionReason('measured_materialize_failed', operationId), true)
@@ -100,22 +108,38 @@ export function measuredLauncher(deps: MeasuredLauncherDeps): TrialLauncher {
       // Materializing can take a while: the send, the approval and the host guarantees are all
       // re-verified at dispatch, immediately before the billable call, never only at probe time.
       if (now() > send.expiresAt) {
+        await abandon()
         return refused(decisionReason('measured_send_expired', operationId), false)
       }
       const live = await deps.liveBinding().catch(() => null)
       if (!live) {
+        await abandon()
         return refused(decisionReason('measured_binding_revoked', operationId), true)
       }
       const support = await hosts.accessSupport({ projectKey, agent: live.agent }).catch(() => null)
       if (support === null) {
+        await abandon()
         return refused(decisionReason('measured_support_unknown', operationId), true)
       }
-      // The probe itself is an async host call: the send can expire during it, too.
+      // The probe itself is an async host call: the send can expire during it, and the binding
+      // can be revoked or replaced during it. Re-read it now, after the probe, and dispatch only
+      // under the exact approval this launcher was captured with.
       if (now() > send.expiresAt) {
+        await abandon()
         return refused(decisionReason('measured_send_expired', operationId), false)
       }
-      const problems = bindingProblems(live, { contracts, support }, send, now())
+      const liveNow = await deps.liveBinding().catch(() => null)
+      if (!liveNow) {
+        await abandon()
+        return refused(decisionReason('measured_binding_revoked', operationId), true)
+      }
+      if (bindingDigestOf(liveNow) !== bindingDigestOf(binding)) {
+        await abandon()
+        return refused(decisionReason('measured_binding_changed', operationId), true)
+      }
+      const problems = bindingProblems(liveNow, { contracts, support }, send, now())
       if (problems.length > 0) {
+        await abandon()
         return refused(problems[0], false)
       }
       const started = await hosts
@@ -123,11 +147,11 @@ export function measuredLauncher(deps: MeasuredLauncherDeps): TrialLauncher {
           operationId,
           projectKey,
           workspaceId: made.hostWorkspaceId,
-          agent: live.agent,
-          model: live.model,
-          effort: live.effort,
+          agent: liveNow.agent,
+          model: liveNow.model,
+          effort: liveNow.effort,
           prompt: made.prompt,
-          limits: { costMicros: live.costMicros, activeMs: live.activeMs },
+          limits: { costMicros: liveNow.costMicros, activeMs: liveNow.activeMs },
           isolation: 'no-personal-settings'
         })
         .catch((error: unknown) => {
@@ -142,6 +166,7 @@ export function measuredLauncher(deps: MeasuredLauncherDeps): TrialLauncher {
         if (started.code === 'operation_reused') {
           return { status: 'unknown' }
         }
+        await abandon()
         return refused(
           decisionReason(started.code, operationId),
           !PERMANENT_REFUSALS.has(started.code)
@@ -149,7 +174,7 @@ export function measuredLauncher(deps: MeasuredLauncherDeps): TrialLauncher {
       }
       const { sessionId, model, promptDelivered } = started
       const problem =
-        model !== null && live.model !== null && !isSameModel(live.model, model)
+        model !== null && liveNow.model !== null && !isSameModel(liveNow.model, model)
           ? 'model_differs'
           : promptDelivered === false
             ? 'prompt_not_delivered'
