@@ -401,7 +401,11 @@ describe('PiRpcProgressRecovery next-turn consumption', () => {
       reason: 'evidence_unchanged'
     })
     expect(
-      await second.recovery.forNextTurn(frame({ type: 'prompt', message: 'continue' }), true)
+      await second.recovery.forNextTurn(
+        frame({ type: 'prompt', message: 'continue' }),
+        true,
+        1_073_741_824
+      )
     ).toBeNull()
     expect(second.said).toEqual([])
   })
@@ -481,7 +485,11 @@ describe('PiRpcProgressRecovery next-turn consumption', () => {
     open = true
     expect(await recovery.atBoundary(idle)).toMatchObject({ kind: 'displayed' })
     open = false
-    const consuming = recovery.forNextTurn(frame({ type: 'prompt', message: 'continue' }), true)
+    const consuming = recovery.forNextTurn(
+      frame({ type: 'prompt', message: 'continue' }),
+      true,
+      1_073_741_824
+    )
     live.stopped = true
     open = true
     expect(await consuming).toBeNull()
@@ -513,14 +521,22 @@ describe('PiRpcProgressRecovery next-turn consumption', () => {
     open = true
     expect(await recovery.atBoundary(idle)).toMatchObject({ kind: 'displayed' })
     open = false
-    const consuming = recovery.forNextTurn(frame({ type: 'prompt', message: 'continue' }), true)
+    const consuming = recovery.forNextTurn(
+      frame({ type: 'prompt', message: 'continue' }),
+      true,
+      1_073_741_824
+    )
     observer.newObjective()
     recovery.newObjective()
     open = true
     expect(await consuming).toBeNull()
     expect(recovery.decisions().some((decision) => decision.kind === 'consumed')).toBe(false)
     expect(
-      await recovery.forNextTurn(frame({ type: 'prompt', message: 'continue' }), true)
+      await recovery.forNextTurn(
+        frame({ type: 'prompt', message: 'continue' }),
+        true,
+        1_073_741_824
+      )
     ).toBeNull()
   })
 
@@ -568,5 +584,68 @@ describe('PiRpcProgressRecovery next-turn consumption', () => {
     } finally {
       h.dispose()
     }
+  })
+
+  it('declines oversize guidance without consuming the reservation', async () => {
+    const { observer, recovery } = setup('advise')
+    failBash(observer, 'c1', 10)
+    failBash(observer, 'c2', 20)
+    failBash(observer, 'c3', 30)
+    expect(await recovery.atBoundary(idle)).toMatchObject({ kind: 'displayed' })
+    const prompt = frame({ type: 'prompt', message: 'continue' })
+    expect(await recovery.forNextTurn(prompt, true, 1)).toBeNull()
+    expect(recovery.decisions().at(-1)).toMatchObject({
+      kind: 'suppressed',
+      reason: 'guidance_too_large'
+    })
+    expect(recovery.decisions().some((decision) => decision.kind === 'consumed')).toBe(false)
+    expect(await recovery.forNextTurn(prompt, true, 1_073_741_824)).toContain('Progress guidance:')
+    expect(recovery.decisions().filter((decision) => decision.kind === 'consumed')).toHaveLength(1)
+  })
+
+  it('rechecks a delayed guard read against a concurrent close', async () => {
+    let open = false
+    const holder: { observer?: PiRpcProgressObserver; live?: { ended: boolean } } = {}
+    const { observer, recovery } = setup('advise', {
+      guard: async () => {
+        await vi.waitFor(() => expect(open).toBe(true))
+        return {
+          stopped: false,
+          mode: 'advise' as const,
+          scope: holder.observer?.objectiveScope() ?? '',
+          verificationPending: false,
+          ended: holder.live?.ended ?? false
+        }
+      }
+    })
+    holder.observer = observer
+    const endedLive: { ended: boolean } = { ended: false }
+    holder.live = endedLive
+    failBash(observer, 'c1', 10)
+    failBash(observer, 'c2', 20)
+    failBash(observer, 'c3', 30)
+    open = true
+    expect(await recovery.atBoundary(idle)).toMatchObject({ kind: 'displayed' })
+    open = false
+    const consuming = recovery.forNextTurn(
+      frame({ type: 'prompt', message: 'continue' }),
+      true,
+      1_073_741_824
+    )
+    endedLive.ended = true
+    open = true
+    expect(await consuming).toBeNull()
+    expect(recovery.decisions().at(-1)).toMatchObject({
+      kind: 'suppressed',
+      reason: 'session_ended'
+    })
+    expect(recovery.decisions().some((decision) => decision.kind === 'consumed')).toBe(false)
+    expect(
+      await recovery.forNextTurn(
+        frame({ type: 'prompt', message: 'continue' }),
+        true,
+        1_073_741_824
+      )
+    ).toBeNull()
   })
 })

@@ -181,3 +181,91 @@ it('retains Pi provider detail with sign-in guidance after bounded authenticatio
   expect(h.settled.mock.calls[0]?.[1].reason).toContain('`pi`')
   expect(h.settled.mock.calls[0]?.[1].reason).toContain('`/login`')
 })
+
+describe('Pi pending prompt delivery guidance boundary', () => {
+  it('keeps submission order when the first authorization is slow', async () => {
+    const guidance = vi.fn(async () => null)
+    const h = rig(guidance)
+    let open = false
+    const slow = h.delivery.submit(
+      'first',
+      1,
+      { type: 'prompt', message: 'first' },
+      async () => {
+        await vi.waitFor(() => expect(open).toBe(true))
+      },
+      true
+    )
+    const second = h.delivery.submit(
+      'second',
+      2,
+      { type: 'prompt', message: 'second' },
+      undefined,
+      true
+    )
+    open = true
+    await Promise.all([slow, second])
+    expect(h.sentFrames.map((frame) => frame.message)).toEqual(['first', 'second'])
+  })
+
+  it('never consults guidance for a send refused before dispatch', async () => {
+    const guidance = vi.fn(async () => 'should not be used')
+    const h = rig(guidance)
+    await expect(
+      h.delivery.submit(
+        'refused',
+        1,
+        { type: 'prompt', message: 'hello' },
+        async () => {
+          throw new Error('refused')
+        },
+        true
+      )
+    ).resolves.toMatchObject({ state: 'unknown' })
+    expect(guidance).not.toHaveBeenCalled()
+    expect(h.sentFrames).toEqual([])
+  })
+
+  it('does not write when delivery ends during the guidance lookup', async () => {
+    let open = false
+    const guidance = vi.fn(async () => {
+      await vi.waitFor(() => expect(open).toBe(true))
+      return 'guidance text'
+    })
+    const h = rig(guidance)
+    const submitted = h.delivery.submit(
+      'only',
+      1,
+      { type: 'prompt', message: 'hello' },
+      undefined,
+      true
+    )
+    h.delivery.end()
+    open = true
+    await expect(submitted).resolves.toMatchObject({ state: 'unknown' })
+    expect(h.sentFrames).toEqual([])
+    expect(guidance).toHaveBeenCalledTimes(1)
+  })
+
+  it('passes the remaining byte budget and never writes past the cap guided', async () => {
+    const budgets: number[] = []
+    const continuations: boolean[] = []
+    const guidance = vi.fn(
+      async (_frame: JsonlRpcRecord, continuation: boolean, budget: number) => {
+        budgets.push(budget)
+        continuations.push(continuation)
+        return continuation ? 'g'.repeat(4096) : null
+      }
+    )
+    const h = rig(guidance)
+    const big = 'x'.repeat(8 * 1024 * 1024 - 128)
+    for (let i = 0; i !== 3; i++) {
+      await h.delivery.submit(`big:${i}`, i, { type: 'prompt', message: big }, undefined, false)
+    }
+    await h.delivery.submit('big:3', 3, { type: 'prompt', message: big }, undefined, true)
+    expect(continuations).toEqual([false, false, false, true])
+    expect(budgets.at(-1)).toBeLessThan(4096)
+    expect(h.sentFrames).toHaveLength(4)
+    expect(h.sentFrames.at(-1)?.message).toBe(big)
+  })
+})
