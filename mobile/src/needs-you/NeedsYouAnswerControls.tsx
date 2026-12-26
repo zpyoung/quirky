@@ -26,7 +26,7 @@ function optionLabel(item: NeedsYouItem, id: string, fallback: string): string {
  * The answer controls an item's shape calls for: its options, approve and reject, or allow and
  * deny. Items answered at their source get none. `namedAffirmative` is the floor detail's destructive
  * button, which names the action (the item's own approve label, else its title) instead of saying
- * Approve.
+ * Approve. With it, no option is highlighted unless the item recommends one.
  */
 export function NeedsYouAnswerControls({
   item,
@@ -45,6 +45,15 @@ export function NeedsYouAnswerControls({
   const [draft, setDraft] = useState('')
   const [rejecting, setRejecting] = useState(false)
   const options = item.answerOptions ?? []
+
+  const optionTone = (option: (typeof options)[number], index: number) => {
+    if (namedAffirmative) {
+      return option.recommended ? 'destructive' : 'default'
+    }
+    return (option.recommended ?? (index === 0 && !DENYING_OPTION.test(option.id)))
+      ? 'primary'
+      : 'default'
+  }
 
   const textInput = (value: string, placeholder: string, onChange: (text: string) => void) => (
     <TextInput
@@ -84,11 +93,7 @@ export function NeedsYouAnswerControls({
               key={option.id}
               label={option.label}
               disabled={busy}
-              tone={
-                (option.recommended ?? (index === 0 && !DENYING_OPTION.test(option.id)))
-                  ? 'primary'
-                  : 'default'
-              }
+              tone={optionTone(option, index)}
               onPress={() => onAnswer({ optionId: option.id })}
             />
           ))}

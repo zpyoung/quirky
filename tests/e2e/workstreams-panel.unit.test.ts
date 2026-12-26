@@ -12,6 +12,7 @@ const decision: {
   answerOptionId: string | null
   answerText: string | null
   requestedAt: number
+  closeRequest?: { run?: { state: string; reason: string | null } }
 } = {
   id: 'dec_1',
   question: 'Ship it?',
@@ -120,4 +121,31 @@ it('says a late answer was not used and shows the saved one', async () => {
     )
   )
   expect(document.body.textContent).toContain('Settled by owner: Reject it')
+})
+
+it('sends a close request to Needs you and says why an approved one closed nothing', async () => {
+  const ws = workstream({ liaisonEnabled: false, liaisonSessionId: null })
+  const request = { ...decision, question: 'Close workstream "Stream"?\n\nNo checkouts.' }
+  ws.decisions = [
+    { ...request, closeRequest: {} },
+    {
+      ...request,
+      id: 'dec_2',
+      state: 'settled',
+      closeRequest: { run: { state: 'not_closed', reason: '"api" has uncommitted changes.' } }
+    }
+  ]
+  openPanel(async (command) =>
+    command === 'panel.projects'
+      ? { projects: [{ key: 'project:a', label: 'A' }] }
+      : { active: [ws], archived: [] }
+  )
+  await vi.waitFor(() => expect(button('Liaison disabled')).toBeDefined())
+  expect(document.body.textContent).toContain('Close workstream "Stream"?')
+  expect(document.body.textContent).not.toContain('No checkouts.')
+  document.querySelector<HTMLButtonElement>('[data-tab="decisions"]')!.click()
+
+  await vi.waitFor(() => expect(document.body.textContent).toContain('Answer this in Needs you.'))
+  expect(button('Approve')).toBeUndefined()
+  expect(document.body.textContent).toContain('Nothing was closed. "api" has uncommitted changes.')
 })

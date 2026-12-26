@@ -31,6 +31,12 @@ function notStartedReason(code: string): string | null {
       'Its workspace is no longer available.'
     )
   }
+  if (code === 'loop_start_refused') {
+    return translate(
+      'auto.components.terminal.pane.AgentLaunchPaneNotice.loopRefused',
+      'Its loop refused to start it.'
+    )
+  }
   return null
 }
 

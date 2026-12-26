@@ -99,7 +99,7 @@ const WORKER_FACTS = `SELECT DISTINCT json_extract(binding, '$.agent') AS agent,
       WHERE r.loop_id = ?1 AND w.ran_json IS NOT NULL
     UNION ALL
     SELECT json_object('agent', agent, 'model', model) FROM loop_nested_sessions
-      WHERE loop_id = ?1 AND last_seen <> 'starting'
+      WHERE loop_id = ?1 AND (address_json IS NOT NULL OR last_seen <> 'starting')
   ) ORDER BY agent, model`
 
 /**

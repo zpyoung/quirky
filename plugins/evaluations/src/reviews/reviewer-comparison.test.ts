@@ -204,6 +204,39 @@ it('gives a search only settled totals, which a holdout case can’t change', as
   expect(scores[0]).toBe(scores[1])
 })
 
+it('tells a search nothing about the other reviewer', async () => {
+  const sum = smallCase('sum', 'defect', 3)
+  const [first, second] = comparisonPlan().arms
+  if (!first || !second) {
+    throw new Error('Expected two reviewers')
+  }
+  const scores = []
+  for (const marker of ['MARKER-ONE', 'MARKER-TWO']) {
+    const fixture = await open([[sum, 'development']])
+    const reviewId = fixture.approve(
+      comparisonPlan({
+        arms: [first, { ...second, name: marker, prompt: marker }],
+        runner: recorded([
+          recording(sum, 'a', [finding('answer.js', 1, 'It returns 3.', 'It returns 4.')]),
+          recording(
+            sum,
+            'b',
+            marker === 'MARKER-ONE' ? [] : [finding('answer.js', 1, marker, marker)]
+          )
+        ])
+      })
+    )
+    await fixture.runs.advance(reviewId, () => true)
+    fixture.rejectUndecided(reviewId)
+    const score = developmentScore(fixture.experiments, fixture.store, reviewId, armSubject(first))
+    expect(score.state).toBe('settled')
+    expect(JSON.stringify(score)).not.toContain(marker)
+    scores.push(score.metrics)
+  }
+  expect(scores[0]).not.toBeNull()
+  expect(scores[1]).toEqual(scores[0])
+})
+
 it('keeps results on validation cases from a search, and retires those cases when one starts', async () => {
   const [sum, list] = [smallCase('sum', 'defect', 3), smallCase('list', 'defect', 5)]
   const fixture = await open([

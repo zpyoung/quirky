@@ -2,9 +2,11 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { classifyAgentLaunchReplayRefusal } from '../../shared/agent-launch-replay-refusal'
 import { openTestAgentSessionRecordStore } from '../runtime/agent-session-record-store-test-harness'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import type { RpcContext } from '../runtime/rpc/core'
+import { mapRuntimeError } from '../runtime/rpc/errors'
 import { AGENT_LAUNCH_METHODS } from '../runtime/rpc/methods/agent-launch'
 import {
   methodNamed,
@@ -18,12 +20,23 @@ import {
 import { createOrchestrationWorkerReleaseHarness } from '../runtime/rpc/methods/orchestration/worker/worker-release.test-support'
 import { adaptiveLoop } from './loop-budget.test-support'
 import { closeHarnessDatabases } from './loop-driver.test-support'
-import { createNestedHarness, LOOP_AGENT } from './loop-nested-work.test-support'
+import { createNestedHarness, DESKTOP, LOOP_AGENT } from './loop-nested-work.test-support'
 
 const LIMITED = adaptiveLoop({ caps: { maxCostUsd: 5 } })
 const EXISTING = { kind: 'existing', worktree: 'id:wt-7' }
 
 afterEach(closeHarnessDatabases)
+
+/** What the caller of a refused request is sent, and what every client takes it to prove. */
+async function refusalOf(request: () => unknown, isRepeated = false) {
+  const error = await Promise.resolve()
+    .then(request)
+    .then(
+      () => null,
+      (thrown: unknown) => mapRuntimeError('1', { runtimeId: 'host' }, thrown).error
+    )
+  return error && { ...error, proves: classifyAgentLaunchReplayRefusal(error, isRepeated) }
+}
 
 async function runningLoop() {
   const h = createNestedHarness({ config: LIMITED })
@@ -63,6 +76,7 @@ describe('an agent that a loop agent launches with a command', () => {
       caller: { kind: 'local-cli' },
       orchestrationCompatibilityEvidence: evidence
     } as RpcContext
+    const day = Date.now()
     const replay = methodNamed(AGENT_LAUNCH_METHODS, 'agent.launchReplay')
     const legacy = methodNamed(AGENT_LAUNCH_METHODS, 'agent.launch')
     return {
@@ -76,7 +90,7 @@ describe('an agent that a loop agent launches with a command', () => {
             target: EXISTING,
             surface: 'terminal',
             ...options,
-            operationId: `${Date.now()}-${String(id).padStart(32, '0')}`
+            operationId: `${day}-${String(id).padStart(32, '0')}`
           }),
           context
         ),
@@ -103,6 +117,60 @@ describe('an agent that a loop agent launches with a command', () => {
     await expect(launchWithoutId()).rejects.toThrow('used up its cost limit')
     expect(stub.createTerminal).toHaveBeenCalledTimes(2)
     await h.service.shutdown()
+  })
+
+  it('may start right after one that nobody can recognize yet, but not once that stays so', async () => {
+    const { h, launch } = await launcher()
+    h.state.clock = Date.now()
+    h.agents.set('term_1', { seen: 'unknown' })
+    await launch(1)
+    await launch(2)
+    expect(h.work.report('loop-1')).toMatchObject({ working: 2, unverified: 0 })
+    h.state.clock += 61_000
+    await expect(launch(3)).rejects.toThrow("can't tell what earlier work cost")
+    expect(h.work.report('loop-1')).toMatchObject({ working: 0, unverified: 2 })
+    await h.service.shutdown()
+  })
+
+  it('says for good that nothing started when its loop refuses, and starts under a new ID later', async () => {
+    const { h, stub, launch, launchWithoutId } = await launcher()
+    await h.start('worker-1')
+    h.agents.set('worker-1', { cost: { costUsd: 5, isPartial: false } })
+    await h.work.refresh('loop-1', { readsAll: true })
+    const refusal = {
+      code: 'loop_start_refused',
+      message: expect.stringContaining('used up its cost limit'),
+      data: expect.objectContaining({ effectsApplied: false }),
+      proves: 'failed'
+    }
+    await expect(refusalOf(() => launch(1))).resolves.toMatchObject(refusal)
+    await expect(refusalOf(launchWithoutId)).resolves.toMatchObject(refusal)
+
+    h.service.edit('loop-1', { caps: { maxCostUsd: 50 } }, {}, DESKTOP)
+    await expect(refusalOf(() => launch(1), true)).resolves.toMatchObject({
+      ...refusal,
+      data: { nextSteps: [expect.stringContaining('without --retry-launch')] }
+    })
+    expect(stub.createTerminal).not.toHaveBeenCalled()
+    await expect(refusalOf(() => launch(2))).resolves.toBeNull()
+    await h.service.shutdown()
+  })
+
+  it('is refused as definitely when its loops can no longer be read', async () => {
+    const { h, launch } = await launcher()
+    h.work.causeOf(LOOP_AGENT)
+    vi.spyOn(h.nested, 'openSessions').mockImplementation(() => {
+      throw new Error('disk I/O error')
+    })
+    await expect(refusalOf(() => launch(1))).resolves.toMatchObject({
+      code: 'loop_start_refused',
+      message: "Loops can't be read: disk I/O error"
+    })
+    vi.spyOn(h.work, 'causeOf').mockReturnValue({ payer: null, isPerson: true, problem: null })
+    await expect(refusalOf(() => launch(2))).resolves.toMatchObject({
+      code: 'loop_start_refused',
+      message: "Loops can't record this start: disk I/O error"
+    })
   })
 
   it('leaves nothing with the loop when it provably never started, and an unknown when it may have', async () => {
@@ -165,7 +233,10 @@ describe('an agent that a loop agent launches with a command', () => {
     await h.work.refresh('loop-1', { readsAll: true })
     const { calls } = vi.mocked(workers.runtime.createTerminal).mock
     const before = calls.length
-    await expect(workers.startWorker()).rejects.toThrow('used up its cost limit')
+    await expect(refusalOf(() => workers.startWorker())).resolves.toMatchObject({
+      code: 'loop_start_refused',
+      message: expect.stringContaining('used up its cost limit')
+    })
     expect(calls).toHaveLength(before)
     await h.service.shutdown()
   })
