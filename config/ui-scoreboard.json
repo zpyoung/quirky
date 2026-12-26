@@ -1589,6 +1589,20 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "chat-fresh-start-and-verified-work-fixes",
+      "sourceSha": "2ccfafc1859ba8203fadd4dd28dae35fbd438b3a",
+      "runId": 51879624399,
+      "specs": [
+        "tests/e2e/plugin-agent-fresh-start.spec.ts",
+        "tests/e2e/plugin-agent-delegation.spec.ts",
+        "tests/e2e/plugin-agent-chat.spec.ts",
+        "tests/e2e/native-chat-fork-side.spec.ts",
+        "tests/e2e/native-chat-plugin-limits.spec.ts",
+        "tests/e2e/packaged-evaluations.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "saved-resource-views",
       "sourceSha": "9e0e39d7989e0b6a689fc2bd8fa64b687c043b53",
       "runId": 51796192381,
