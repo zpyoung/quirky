@@ -105,6 +105,47 @@ describe('search spend', () => {
     expect(spend.operations.every(({ isFinal }) => isFinal)).toBe(true)
   })
 
+  it('keeps a partly known kind at its known amount, with the rest unknown', () => {
+    const freePolicy: SearchPolicy = {
+      ...policy,
+      draftBound: { costMicros: 0, activeMs: 60_000 }
+    }
+    const opened = unwrap(openSearchBudget('search-1', objectiveWith(), policy))
+    const known = attempt('attempt-1')
+    let budget = unwrap(reserveDraft(opened, policy, known, 'search-1', 0))
+    budget = unwrap(
+      applyBudget(budget, [{ type: 'dispatch', opId: draftOperationId(known), now: 1 }])
+    )
+    budget = unwrap(
+      finishOperation(budget, draftOperationId(known), {
+        costMicros: 80,
+        quality: 'reported',
+        activeMs: 1_000,
+        isFinal: true
+      })
+    )
+    const imported = attempt('attempt-2')
+    budget = unwrap(reserveDraft(budget, freePolicy, imported, 'search-1', 2))
+    budget = unwrap(
+      applyBudget(budget, [{ type: 'dispatch', opId: draftOperationId(imported), now: 3 }])
+    )
+    budget = unwrap(
+      finishOperation(budget, draftOperationId(imported), {
+        costMicros: null,
+        quality: 'unavailable',
+        activeMs: 1_000,
+        isFinal: false
+      })
+    )
+
+    const spend = searchSpend({ budget })
+    expect(spend.byKind).toEqual([{ kind: 'draft', knownMicros: 80, unknownOperations: 1 }])
+    expect(spend.knownMicros).toBe(80)
+    expect(spend.totalMicros).toBeNull()
+    expect(spend.unknownOperations).toBe(1)
+    expect(spend.unmeteredOperations).toBe(1)
+  })
+
   it('never counts unmetered or unsent work as free', () => {
     const freePolicy: SearchPolicy = {
       ...policy,

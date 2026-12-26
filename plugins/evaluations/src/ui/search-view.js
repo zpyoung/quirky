@@ -233,7 +233,8 @@ function bestSection({ search, file, progress }, context) {
   const { best, baseline, sinceProgress, spentMicros, spend } = progress
   const spendText = (kind) => {
     const entry = spend?.byKind.find(({ kind: shown }) => shown === kind)
-    if (!entry) {
+    // Nothing known at all is unmeasured, never "at least $0". A measured zero still shows.
+    if (!entry || (entry.unknownOperations > 0 && entry.knownMicros === 0)) {
       return t('searches.notMeasured')
     }
     const amount = t('atLeast', {

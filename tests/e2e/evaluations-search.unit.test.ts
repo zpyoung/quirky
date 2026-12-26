@@ -143,6 +143,8 @@ it('goes from a search file over two drafts to a frozen shortlist', async () => 
   await until(() => expect(region('Best so far')).toContain('Only the diff'))
   expect(region('Best so far')).toContain('Cost per attempt$0.40')
   expect(region('Best so far')).toContain('Cost of draftingNot measured')
+  // The entered folder costs are the checks' spend, split from the unmeasured drafting.
+  expect(region('Best so far')).toContain('Spent on checksAt least $3.60')
   expect(region('Next brief')).toContain('Add a draft…')
 
   await choose('Add a draft…', draftFile('Edits the scoring', setup('Read the diff.', 0)))
