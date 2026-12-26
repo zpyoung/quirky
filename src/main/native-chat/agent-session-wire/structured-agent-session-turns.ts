@@ -13,6 +13,8 @@ import type {
   AgentJournalSubmission
 } from '../../../shared/agent-session-journal-types'
 import type { AgentSessionMessageSource } from '../../../shared/agent-session-message-source'
+import { agentJournalSubmissionKey } from '../../../shared/agent-session-journal-item-key'
+import { latestNativeChatUsageLimitCut } from '../../../shared/native-chat-usage-limit-cut'
 import {
   refuse,
   type AgentSessionRefusalReason,
@@ -113,8 +115,8 @@ export async function performSend(
     origin?: 'client' | 'host'
     /** Who it is from; the submission keeps the kind only. */
     source?: AgentSessionMessageSource
-    /** Host-controller assertion: clientMessageId of the request this send continues. */
-    continuationOf?: string
+    /** The usage-limit-cut turn this send continues, when the person chose Continue. */
+    usageLimitContinuationOfTurnItemId?: string
     /** The send's `options` record, read once here into the choices the message keeps. */
     options?: Readonly<Record<string, string>>
     /** Accepted as it is recorded, with no hand-over: the chat shows it and its agent never gets it. */
@@ -140,11 +142,30 @@ export async function performSend(
   if ('refusal' in captured) {
     return { ok: false, refusal: captured.refusal }
   }
-  const { inPlace, ...submission } = input
+  const { inPlace, usageLimitContinuationOfTurnItemId, ...submission } = input
+  let continuationOf: string | undefined
+  if (usageLimitContinuationOfTurnItemId !== undefined) {
+    // Server-derived continuation authority: only while the journal still sits on that
+    // exact usage-limit cut does this send continue the cut turn's originating submission.
+    const snapshot = ctx.journal.snapshot()
+    const cut = latestNativeChatUsageLimitCut(snapshot.items, snapshot.submissions)
+    if (cut?.turnItemId === usageLimitContinuationOfTurnItemId) {
+      for (const entry of snapshot.submissions) {
+        const item = snapshot.items.find(
+          (candidate) => candidate.itemId === agentJournalSubmissionKey(entry.clientMessageId)
+        )
+        if (item?.turnScope?.kind === 'turn' && item.turnScope.turnItemId === cut.turnItemId) {
+          continuationOf = entry.clientMessageId
+          break
+        }
+      }
+    }
+  }
   try {
     await ctx.journal.appendSubmission(
       {
         ...submission,
+        ...(continuationOf !== undefined ? { continuationOf } : {}),
         options: captured.options,
         fence: ctx.fence,
         ...(inPlace ? {} : { handoverRecorded: true as const })

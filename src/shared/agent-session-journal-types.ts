@@ -552,9 +552,9 @@ export type AgentJournalSubmission = {
    *  draw Quirky's own avatar notes quietly; absent means a person's message. A queued card the
    *  queue sends, or a person's message the host sends for them, is 'host' too. */
   origin?: 'client' | 'host'
-  /** Host-only: clientMessageId of the request this send continues, asserted by the
-   *  sending host controller at admission and verified at handover. Absent means no
-   *  continuation is claimed; never set from client input. */
+  /** Host-only: clientMessageId of the request this send continues, derived server-side
+   *  at admission from the verified usage-limit continuation and rechecked at handover.
+   *  Absent means no continuation is claimed; never set from client input. */
   continuationOf?: string
   /** Who it is from: the kind of its `AgentSessionMessageSource` ('user' or 'agent'), so a restart
    *  or a close keeps only a person's unsent send as a card. Only the kind: the senders stay on the

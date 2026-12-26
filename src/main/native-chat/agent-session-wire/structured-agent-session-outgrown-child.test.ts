@@ -219,6 +219,8 @@ describe('a saved account moves the existing chat on the next send', () => {
     expect(await manualContinue()).toMatchObject({ ok: true })
     await vi.waitFor(() => expect(rig.adapter.dispatch).toHaveBeenCalledTimes(2))
     expect(rig.store.getRecord(SESSION)?.launchedAccount?.home).toEqual(next)
+    // No submission opened that cut turn in this journal, so no continuation is derived.
+    expect(rig.adapter.dispatch.mock.calls.at(-1)?.[0].objectiveContinuation).toBeUndefined()
   })
 
   it('does not retire or answer a pending prompt on a live turn', async () => {

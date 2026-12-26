@@ -593,12 +593,17 @@ describe('the handoff and a picked skill', () => {
     expect(store.getRecord(SESSION)?.pendingHandoff).toEqual(PENDING)
   })
 
-  it('marks objective continuation only for verified host continuation-of submissions', async () => {
+  it('marks objective continuation only for the latest originating submission', async () => {
     const cases = [
       {
-        label: 'host continuation of the seeded request',
-        attribution: (seeded: string) => ({ origin: 'host', continuationOf: seeded }),
+        label: 'continuation of the latest request',
+        attribution: (_first: string, second: string) => ({ continuationOf: second }),
         expected: true
+      },
+      {
+        label: 'continuation of a superseded request',
+        attribution: (first: string) => ({ continuationOf: first }),
+        expected: undefined
       },
       {
         label: 'agent mention is a separate instruction',
@@ -606,27 +611,18 @@ describe('the handoff and a picked skill', () => {
         expected: undefined
       },
       {
-        label: 'host person queued card',
-        attribution: (seeded: string) => ({
-          origin: 'host',
-          source: { kind: 'user' },
-          continuationOf: seeded
-        }),
+        label: 'queued person card',
+        attribution: () => ({ origin: 'host', source: { kind: 'user' } }),
         expected: undefined
       },
       {
-        label: 'client continuation claim',
-        attribution: (seeded: string) => ({ origin: 'client', continuationOf: seeded }),
+        label: 'continuation of itself',
+        attribution: () => ({ continuationOf: 'send-3' }),
         expected: undefined
       },
       {
-        label: 'host continuation of itself',
-        attribution: () => ({ origin: 'host', continuationOf: 'send-2' }),
-        expected: undefined
-      },
-      {
-        label: 'host continuation of a missing submission',
-        attribution: () => ({ origin: 'host', continuationOf: 'missing' }),
+        label: 'continuation of a missing submission',
+        attribution: () => ({ continuationOf: 'missing' }),
         expected: undefined
       },
       {
@@ -634,13 +630,15 @@ describe('the handoff and a picked skill', () => {
         attribution: () => ({ origin: 'host' }),
         expected: undefined
       },
-      { label: 'legacy absent origin', attribution: () => ({}), expected: undefined }
+      { label: 'legacy absent fields', attribution: () => ({}), expected: undefined }
     ] as const
     for (const testCase of cases) {
       const h = await switchedChat()
-      const seeded = await h.queue(WORDS)
-      await h.deliver(seeded)
-      const clientMessageId = await h.queue(WORDS, false, testCase.attribution(seeded))
+      const first = await h.queue(WORDS)
+      await h.deliver(first)
+      const second = await h.queue(WORDS)
+      await h.deliver(second)
+      const clientMessageId = await h.queue(WORDS, false, testCase.attribution(first, second))
       await h.deliver(clientMessageId)
       const input = h.dispatch.mock.calls.at(-1)?.[0]
       expect(input?.objectiveContinuation, testCase.label).toBe(testCase.expected)

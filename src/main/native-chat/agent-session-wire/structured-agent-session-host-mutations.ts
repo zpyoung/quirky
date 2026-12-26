@@ -85,9 +85,6 @@ export function sendStructuredAgentSessionTurn(
     queuedImageCards?: boolean
     options?: Readonly<Record<string, string>>
     usageLimitContinuationOfTurnItemId?: string
-    /** Host-local, never on the wire: clientMessageId of the request this host send
-     *  continues, asserted by the sending controller and verified at handover. */
-    continuationOf?: string
     /** Host-local, set only by the client-facing `agentSession.send` RPC (the
      *  renderer's launch prompt included): recorded as the submission's `client`
      *  origin, so a restart or a close keeps it as a card if it never reached the
@@ -351,7 +348,7 @@ export type HostInitiatedSessionMutations = {
     sessionId: string,
     text: string,
     /** A stable operation id replays instead of resending; the caller names whose send it is. */
-    options?: { clientOperationId?: string; callerKey?: string; continuationOf?: string }
+    options?: { clientOperationId?: string; callerKey?: string }
   ): Promise<AgentSessionMutationResult<AgentSessionSendResult>>
 }
 
@@ -399,10 +396,7 @@ export function hostInitiatedSessionMutations(
       const caller = options?.callerKey
         ? { callerKey: options.callerKey }
         : HOST_WORKSTREAM_PIPELINES_CALLER
-      return sendStructuredAgentSessionTurn(ctx, caller, {
-        ...mutation,
-        ...(options?.continuationOf !== undefined ? { continuationOf: options.continuationOf } : {})
-      })
+      return sendStructuredAgentSessionTurn(ctx, caller, mutation)
     }
   }
 }
