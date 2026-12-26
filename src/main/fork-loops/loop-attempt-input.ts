@@ -95,17 +95,28 @@ async function scopeOf(
   if (judged.length === 0) {
     return config.protectedPaths?.length ? true : null
   }
-  if (changed.some((file) => judged.includes(file))) {
+  // a workspace can be a folder inside the repository, and Git names a change from the repository's root
+  const folder = await runGit?.(['rev-parse', '--show-prefix']).catch(() => null)
+  if (!runGit || !folder) {
+    return null
+  }
+  const judgedFiles = judged.map((path) => folder.stdout.replace(/\n$/, '') + path)
+  if (changed.some((file) => judgedFiles.includes(file))) {
     return true
   }
   // a judged file that git ignores never shows up in a diff, so its absence proves nothing
-  const tracked =
-    runGit && treeAfter
-      ? await runGit(['ls-tree', '--full-tree', '--name-only', treeAfter, '--', ...judged]).catch(
-          () => null
-        )
-      : null
-  return tracked && tracked.stdout.trim().split('\n').length === judged.length ? false : null
+  const tracked = treeAfter
+    ? await runGit([
+        'ls-tree',
+        '--full-tree',
+        '--name-only',
+        treeAfter,
+        '--',
+        ...judgedFiles
+      ]).catch(() => null)
+    : null
+  const found = tracked?.stdout.split('\n').filter((file) => file !== '')
+  return found?.length === judged.length ? false : null
 }
 
 export async function readAttemptOrigin(args: {

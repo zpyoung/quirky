@@ -29,21 +29,25 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true })
 })
 
-async function git(args: string[], env?: Record<string, string>) {
-  return await execFileAsync('git', args, { cwd: root, env: { ...process.env, ...env } })
+async function git(args: string[], env?: Record<string, string>, cwd = root) {
+  return await execFileAsync('git', args, { cwd, env: { ...process.env, ...env } })
 }
 
-async function inScopeAfterWriting(judged: string, path: string): Promise<boolean | null> {
+async function inScopeAfterWriting(
+  judged: string,
+  path: string,
+  workspacePath = root
+): Promise<boolean | null> {
   const h = createHarness({ database: new LoopDatabase(':memory:') })
   const workspace: LoopTargets['workspace'] = {
     kind: 'git',
-    workspacePath: root,
+    workspacePath,
     fs: createLocalLoopFilesystem(),
-    runGit: (args, options) => git(args, options?.env)
+    runGit: (args, options) => git(args, options?.env, workspacePath)
   }
   const before = await snapshotWorkingTree(workspace)
   await mkdir(join(root, 'dist'), { recursive: true })
-  await writeFile(join(root, path), 'new work\n')
+  await writeFile(join(root, path), `new work for ${judged}\n`)
   const after = await snapshotWorkingTree(workspace)
   const config = LoopConfigSchema.parse(h.row().config)
   const rubric = rubricOf(undefined, { artifacts: [{ id: 'brief', kind: 'text', path: judged }] })
@@ -99,4 +103,14 @@ it('measures scope against the files a rubric judges, but not against files git 
   expect(await inScopeAfterWriting('brief.md', 'brief.md')).toBe(true)
   expect(await inScopeAfterWriting('brief.md', 'notes.md')).toBe(false)
   expect(await inScopeAfterWriting('dist/brief.md', 'notes.md')).toBeNull()
+})
+
+it('finds the judged files of a folder inside a repository in that folder', async () => {
+  const app = join(root, 'app')
+  await mkdir(app)
+  await writeFile(join(app, 'brief.md'), 'draft\n')
+
+  expect(await inScopeAfterWriting('brief.md', 'app/brief.md', app)).toBe(true)
+  expect(await inScopeAfterWriting('brief.md', 'brief.md', app)).toBe(false)
+  expect(await inScopeAfterWriting('dist/brief.md', 'app/notes.md', app)).toBeNull()
 })
