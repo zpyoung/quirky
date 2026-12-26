@@ -106,15 +106,25 @@ export class OwnerApprovalBrokerFake {
     return { acknowledged: before - this.resolutions.length }
   }
 
-  answer(projectKey: string, correlationId: string, optionId: string | null = null): void {
+  answer(
+    projectKey: string,
+    correlationId: string,
+    optionId: string | null = null,
+    actor = 'owner'
+  ): void {
     const question = this.byCorrelation.get(`${projectKey}::${correlationId}`)
     if (!question || question.resolved) {
       throw new Error(`No open question ${correlationId}`)
     }
-    this.append(question, 'answered', optionId)
+    this.append(question, 'answered', optionId, actor)
   }
 
-  private append(question: Question, state: Resolution['state'], optionId: string | null): void {
+  private append(
+    question: Question,
+    state: Resolution['state'],
+    optionId: string | null,
+    actor = 'plugin'
+  ): void {
     question.resolved = true
     this.seq += 1
     this.resolutions.push({
@@ -127,8 +137,8 @@ export class OwnerApprovalBrokerFake {
         state,
         optionId,
         text: state === 'answered' ? 'Carry on.' : null,
-        actor: state === 'answered' ? 'owner' : 'plugin',
-        resolvedAt: this.seq
+        actor,
+        resolvedAt: Date.now()
       }
     })
     this.resolutions = this.resolutions.slice(-500)

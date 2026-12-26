@@ -14,6 +14,21 @@ A question is asked of you in Needs you unless the liaison can answer it: it is 
 
 Upgrading to this release asks you to approve the plugin again. Questions already waiting on a liaison that can't answer them then reach Needs you together, one alert each.
 
+### When an agent on a paired device asks to close
+
+An agent on a paired device can't close a workstream itself. `workstreams_close_commit` asks you in Needs you instead, and nothing is stopped, archived or deleted until you approve. You aren't asked when you archive the workstream yourself, and an agent on this computer still closes one at once.
+
+- **The question** names the workstream and each checkout that would be deleted, with its branch, its commit and how many commits aren't pushed, or that Quirky can't tell.
+- **Who can answer:** only you, in Needs you on this computer or on a paired phone. The panel's Approve button and `workstreams_decision_settle` are refused. An approval given from a paired computer closes nothing.
+- **What you approve** is those checkouts at those commits. If you reopen the workstream, its members change, or a checkout is gone or has another commit or branch, uncommitted changes, more unpushed commits, a push state Quirky can no longer tell or an open agent that isn't part of the workstream, nothing is closed. Needs you and the panel say why.
+- **When it runs:** within a few minutes, also after a restart. An approval that hasn't started after a day lapses. A problem that may pass, such as a checkout that can't be read, is tried 10 times. A close that runs out of time goes on in the next run.
+- **What the agent gets** is an answer at once, with `status` and the `decisionId`. `workstreams_show` has the outcome later, in `decisions[].closeRequest`: `waiting_for_owner`, `approved`, `declined`, `closed`, `partly_closed`, `not_closed` or `withdrawn`.
+- **Asking again** shows no second question. A request for other checkouts replaces the open one. If you decline, the same request isn't shown again for a day unless a commit or a member changes. An agent can ask for one workstream 3 times an hour.
+- **If you close the workstream first,** the question is withdrawn.
+- **A host that can't keep your answer** until the plugin has saved it (`ownerApprovals.acknowledge`) can't ask, so the close is refused.
+
+Host checks see no plain terminal, so one that is open in a checkout is closed with it. The question says so.
+
 ## Inter-Plugin v1 Providers
 
 - **For `quirky.pipelines` (#1058) and generic scope consumers:** `scope.get`, `scope.changes`, `scope.acquire`, `scope.renew`, `scope.release`, `scope.startWorker`, `scope.report`, `scope.requestDecision`. The host sends `scope.renew` for each scoped read, so a consumer declares it but never calls it.

@@ -2,11 +2,13 @@ import type { Context } from '@quirky/plugin-sdk'
 import { afterAll, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { WorkstreamClose } from '../domain/workstream-close'
+import { WorkstreamDecisions } from '../domain/workstream-decisions'
 import type { WorkstreamProgress } from '../domain/workstream-progress'
 import { WorkstreamLifecycle } from '../domain/workstream-lifecycle'
 import { workstreamAnswers } from '../paired-workstreams'
 import { WorkstreamsDb } from '../store/workstreams-db'
 import { dispatchWorkstreamTool, type WorkstreamServices } from '../worker-tools'
+import { OwnerApprovalBrokerFake } from './owner-approval-broker-fake'
 
 const SHOP = 'project:shop'
 const PRIVATE =
@@ -194,16 +196,20 @@ it('gives a paired device no host paths, workspace IDs or members of other proje
   })
 })
 
-it('answers a paired agent the same way, and takes back the member keys it gave', async () => {
+it('asks for a paired agent under the member keys it gave, and hides other checkouts', async () => {
   const { workstream } = await recorded()
   const shop = workstream.members[1]!
   shop.kind = 'owned'
   db.updateWorkstreamCas(workstream, workstream.revision)
   const removeWorktree = vi.fn(async () => ({ status: 'removed' }))
+  const broker = new OwnerApprovalBrokerFake()
   // SAFETY: showing and closing a workstream use only these ports and services.
   const context = {
     invocation: { kind: 'paired-device', subject: 'phone', projectKeys: [SHOP] },
+    contracts: { 'ownerApprovals.acknowledge': 1 },
     projects: { catalog: async () => catalog },
+    ownerApprovals: broker,
+    sessions: { list: async () => ({ sessions: [] }) },
     workspaces: {
       inspect: async () => ({
         exists: true,
@@ -221,7 +227,11 @@ it('answers a paired agent the same way, and takes back the member keys it gave'
     }
   } as unknown as Context
   // SAFETY: as above.
-  const services = { db, closer: new WorkstreamClose(db, context) } as unknown as WorkstreamServices
+  const services = {
+    db,
+    closer: new WorkstreamClose(db, context),
+    decisions: new WorkstreamDecisions(db, context)
+  } as unknown as WorkstreamServices
   const call = (name: string, input: object = {}) =>
     dispatchWorkstreamTool(
       context,
@@ -244,16 +254,42 @@ it('answers a paired agent the same way, and takes back the member keys it gave'
   const { previewId } = z
     .object({ value: z.object({ previewId: z.string() }) })
     .parse(preview).value
-  const closed = await call('workstreams_close_commit', {
+  const asked = await call('workstreams_close_commit', {
     previewId,
     removeMemberKeys: ['member:1']
   })
-  expect(closed).toMatchObject({
+  expect(asked).toMatchObject({
     ok: true,
-    value: { status: 'archived', resources: [{ memberKey: 'member:1', action: 'removed' }] }
+    value: { status: 'waiting_for_owner', closed: false }
   })
-  expect(removeWorktree).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ workspaceId: shop.workspaceId })
-  )
-  expect(JSON.stringify([shown, preview, closed])).not.toMatch(PRIVATE)
+  expect(removeWorktree).not.toHaveBeenCalled()
+  const waiting = await call('workstreams_show')
+  expect(waiting).toMatchObject({
+    value: {
+      decisions: [
+        {
+          question: expect.stringContaining('"Shop"'),
+          closeRequest: { status: 'waiting_for_owner', checkouts: [{ memberKey: 'member:1' }] }
+        }
+      ]
+    }
+  })
+  expect(JSON.stringify([shown, preview, asked, waiting])).not.toMatch(PRIVATE)
+  expect(
+    await call('workstreams_close_commit', { previewId, removeMemberKeys: ['member:0'] })
+  ).toMatchObject({ ok: false, code: 'unknown_member' })
+
+  const record = db.getWorkstream(SHOP, workstream.id)!
+  record.decisions[0]!.closeRequest!.checkouts.push({
+    ...record.decisions[0]!.closeRequest!.checkouts[0]!,
+    memberKey: workstream.members[0]!.memberKey,
+    label: 'Unannounced'
+  })
+  record.decisions[0]!.question += '\n- "Unannounced"'
+  db.updateWorkstreamCas(record, record.revision)
+  const partlyHidden = await call('workstreams_show')
+  expect(partlyHidden).toMatchObject({
+    value: { decisions: [{ question: 'Close workstream "Checkout" and delete 1 checkout?' }] }
+  })
+  expect(JSON.stringify(partlyHidden)).not.toMatch(PRIVATE)
 })

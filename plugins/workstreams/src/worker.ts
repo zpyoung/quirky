@@ -1,17 +1,12 @@
-import { join } from 'node:path'
 import { definePlugin, type Context } from '@quirky/plugin-sdk'
 import { forPairedDevice } from '@quirky/plugin-sdk/paired-text'
 import { z } from 'zod'
 import { deliverPipelineHandoffs } from './domain/pipeline-handoff-delivery'
-import { WorkstreamClose } from './domain/workstream-close'
-import { WorkstreamCoordination } from './domain/workstream-coordination'
+import { reportUnfinishedCloses, runApprovedCloses } from './domain/approved-close-runs'
 import { reconcileWorkstreamCompletion } from './domain/workstream-completion'
-import { applyOwnerResolutions, applyAcceptedOwnerAnswers } from './domain/workstream-approval-sync'
+import { applyOwnerResolutions } from './domain/workstream-approval-sync'
 import { retryRefusedAsks } from './domain/workstream-decision-dispatch'
-import { WorkstreamDecisions } from './domain/workstream-decisions'
-import { WorkstreamLifecycle } from './domain/workstream-lifecycle'
 import { withinSyncDeadline } from './domain/workstream-sync-deadline'
-import { recoverInterruptedOrchestratorRestarts } from './domain/workstream-orchestrator-restart'
 import { publishWorkstreamUpdates } from './domain/workstream-updates'
 import { WorkstreamsConsultationProvider } from './providers/consultation-provider'
 import { WorkstreamsScopeProvider } from './providers/scope-provider'
@@ -29,7 +24,7 @@ import {
   WorkstreamsWorkStartProvider,
   type PendingWorkStarts
 } from './providers/work-start-provider'
-import { WorkstreamsDb } from './store/workstreams-db'
+import { openCloser, openServices } from './open-workstream-services'
 import { handlePanelAction, handlePanelRead } from './worker-panel'
 import { dispatchWorkstreamTool, type WorkstreamServices } from './worker-tools'
 
@@ -42,33 +37,6 @@ async function requireProject(context: Context, projectKey: string): Promise<voi
   if (!catalog.approved.includes(projectKey)) {
     throw new Error('scope_denied')
   }
-}
-
-async function openServices(context: Context): Promise<WorkstreamServices> {
-  const dir = await context.profile.directory()
-  const db = new WorkstreamsDb(join(dir.path, 'workstreams.db'))
-  recoverInterruptedOrchestratorRestarts(db, context.invocation?.projectKeys ?? [])
-  const lifecycle = new WorkstreamLifecycle(db, {
-    projects: context.projects,
-    workspaces: context.workspaces,
-    sessions: context.sessions,
-    executionLeases: context.executionLeases
-  })
-  const coordination = new WorkstreamCoordination(db, {
-    workspaces: context.workspaces,
-    sessions: context.sessions
-  })
-  const decisions = new WorkstreamDecisions(db, {
-    ownerApprovals: context.ownerApprovals,
-    sessions: context.sessions
-  })
-  const closer = new WorkstreamClose(db, {
-    workspaces: context.workspaces,
-    sessions: context.sessions,
-    ownerApprovals: context.ownerApprovals,
-    applyAcceptedAnswers: (projectKey) => applyAcceptedOwnerAnswers(context, db, projectKey)
-  })
-  return { db, lifecycle, coordination, decisions, closer }
 }
 
 async function verifyConsumerRequest(
@@ -325,6 +293,11 @@ export default definePlugin({
           status: 'queued',
           dueAt: Date.now() + (pagesRemain ? 1_000 : 60_000)
         })
+        // syncContext gives up on the owner's inbox after ten seconds, which a close must not
+        const closer = openCloser(context, services.db)
+        await runApprovedCloses(context, services.db, closer, projects, deadline).catch(
+          (error: unknown) => console.error('Could not run approved closes', error)
+        )
         const stopDeadline = Math.min(deadline, Date.now() + 5_000)
         await Promise.all(
           projects.map((projectKey) =>
@@ -344,6 +317,7 @@ export default definePlugin({
         }
         for (const projectKey of projects) {
           await publishWorkstreamUpdates(context, services.db, projectKey, deadline)
+          await reportUnfinishedCloses(context, services.db, projectKey, deadline)
         }
       })
       return { ok: true }
