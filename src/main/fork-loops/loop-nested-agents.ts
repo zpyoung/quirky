@@ -11,6 +11,7 @@ import { pluginSessionRuntime, requireChatHost } from '../plugins/plugin-session
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { readStructuredAgentSessionRecord } from '../runtime/structured-worker-authority'
 import type { ProviderSessionCost } from '../usage/provider-session-cost'
+import { sourceKeyOf } from './loop-attempt-spending'
 import type { LoopEvidenceTools } from './loop-driver-types'
 import { isAtWork, type NestedSeen } from './loop-nested-work-store'
 import { sessionCostOf, usageProviderFor } from './loop-usage'
@@ -234,7 +235,7 @@ export function createNestedAgents(deps: {
         address.paneKey && usageProviderFor(agent) ? deps.paneSession(address.paneKey) : null
       return session
         ? {
-            sourceKey: `${agent}:${session.sessionId}`,
+            sourceKey: sourceKeyOf(agent, session.sessionId),
             // the hooks name the workspace as the usage scan does, which a plugin need not
             workspaceId: session.worktreeId ?? address.workspaceId
           }
@@ -245,11 +246,11 @@ export function createNestedAgents(deps: {
       if (sourceKey.startsWith(CHAT_SOURCE)) {
         return costOfChat(sourceKey.slice(CHAT_SOURCE.length))
       }
-      if (!isTuiAgent(agent) || !sourceKey.startsWith(`${agent}:`)) {
+      if (!isTuiAgent(agent) || !sourceKey.startsWith(sourceKeyOf(agent, ''))) {
         return null
       }
       const totals = await tools.readSessionUsage?.(
-        sourceKey.slice(agent.length + 1),
+        sourceKey.slice(sourceKeyOf(agent, '').length),
         address.workspaceId,
         agent
       )
