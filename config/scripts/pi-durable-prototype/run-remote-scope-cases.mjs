@@ -495,7 +495,7 @@ async function revokedGrantRefusesAfterApproval() {
     })
     check(
       'write after revocation refused',
-      wrote.ok === false && wrote.message === 'approval-required',
+      wrote.ok === false && wrote.code === 'scope-unavailable',
       JSON.stringify(wrote)
     )
     const state = await remote.call('approvalState', { taskId: 'task-3', digest })
@@ -519,6 +519,8 @@ async function movedRootRefusesRemotely() {
   try {
     const path = 'moved.txt'
     const content = 'must not land either\n'
+    const movedRoot = `${remote.remoteRoot}-moved`
+    await mkdir(movedRoot, { recursive: true })
     const digest = writeDigest({ path, content, expectedDigest: null })
     await remote.approve('task-4', digest)
     await remote.call('move')
@@ -536,8 +538,9 @@ async function movedRootRefusesRemotely() {
       JSON.stringify(wrote)
     )
     check(
-      'moved-root write never landed',
-      (await exists(join(remote.remoteRoot, path))) === false,
+      'moved-root write never landed on either path',
+      (await exists(join(remote.remoteRoot, path))) === false &&
+        (await exists(join(movedRoot, path))) === false,
       'file exists'
     )
   } finally {
