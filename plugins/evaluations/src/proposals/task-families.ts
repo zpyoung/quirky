@@ -12,6 +12,11 @@ const groupRow = z.object({
   withdrawn_at: z.number().nullable()
 })
 const memberRow = z.object({ issue_key: z.string(), family_id: z.string() })
+const knownIssueRow = z.object({
+  issue_key: z.string(),
+  external_id: z.string(),
+  uid: z.string().nullable()
+})
 
 export type RecordedFamily = {
   familyId: string
@@ -166,6 +171,69 @@ export function recordTaskFamily(
     const revision = bumpRevision(db, projectKey, by, now)
     return { ok: true, revision, digest: familyGroupingOf(db, projectKey)?.digest ?? '' }
   })
+}
+
+/**
+ * Resolves what a person typed to the qualified keys the observer looks up. An ordinary issue ID
+ * matches the project's known issues by their external ID or uid; a full key matches itself. An
+ * ID nobody knows, or one several issues share, is refused instead of recording a grouping that
+ * would silently never apply.
+ */
+export function resolveIssueKeys(
+  db: EvaluationsDb,
+  projectKey: string,
+  entered: readonly string[]
+): { ok: true; keys: string[] } | { ok: false; reasons: DecisionReason[] } {
+  const known = knownIssueRow
+    .array()
+    .parse(
+      db.db
+        .prepare('SELECT issue_key, external_id, uid FROM outcome_issues WHERE project_key = ?')
+        .all(projectKey)
+    )
+  const reasons: DecisionReason[] = []
+  const keys: string[] = []
+  for (const raw of entered) {
+    const wanted = raw.trim()
+    if (wanted === '') {
+      continue
+    }
+    const matches = new Set(
+      known
+        .filter(
+          ({ issue_key, external_id, uid }) =>
+            issue_key === wanted || external_id === wanted || uid === wanted
+        )
+        .map(({ issue_key }) => issue_key)
+    )
+    if (matches.size === 1) {
+      for (const key of matches) {
+        keys.push(key)
+      }
+    } else {
+      reasons.push(
+        decisionReason(
+          matches.size === 0 ? 'family_issue_unknown' : 'family_issue_ambiguous',
+          wanted
+        )
+      )
+    }
+  }
+  return reasons.length > 0 ? { ok: false, reasons } : { ok: true, keys: [...new Set(keys)] }
+}
+
+/** Records a family from typed IDs, resolved against the project's known issues first. */
+export function recordEnteredFamily(
+  db: EvaluationsDb,
+  projectKey: string,
+  entered: readonly string[],
+  by: Actor,
+  now: number
+): Outcome {
+  const resolved = resolveIssueKeys(db, projectKey, entered)
+  return resolved.ok
+    ? recordTaskFamily(db, projectKey, resolved.keys, by, now)
+    : { ok: false, reasons: resolved.reasons }
 }
 
 /** Withdraws a grouping. Its groups stop counting, and the bumped revision moves every digest. */

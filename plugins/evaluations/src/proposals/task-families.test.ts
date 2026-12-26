@@ -8,7 +8,9 @@ import {
   deleteTaskFamilies,
   familyGroupingOf,
   familyMapOf,
+  recordEnteredFamily,
   recordTaskFamily,
+  resolveIssueKeys,
   taskFamiliesOf,
   withdrawTaskFamily
 } from './task-families'
@@ -87,13 +89,10 @@ describe('observing with recorded families', () => {
     fixture.commit('SHOP-2', { runId: 'run-2' })
     fixture.commit('SHOP-3', { runId: 'run-3' })
     await fixture.sync()
-    recordTaskFamily(
-      fixture.db,
-      fixture.project,
-      ['linear:SHOP-1', 'linear:SHOP-2'],
-      owner,
-      fixture.clock
-    )
+    // Ordinary entered IDs resolve to the qualified keys the observer looks up.
+    expect(
+      recordEnteredFamily(fixture.db, fixture.project, ['SHOP-1', 'SHOP-2'], owner, fixture.clock)
+    ).toMatchObject({ ok: true })
 
     const snapshot = observe()
     const byRun = new Map(snapshot.observations.map((entry) => [entry.runId, entry]))
@@ -121,6 +120,31 @@ describe('observing with recorded families', () => {
     expect(afterBasis.measured).not.toBe(beforeBasis.measured)
   })
 
+  it('refuses entered IDs nobody knows or several issues share', async () => {
+    fixture.commit('SHOP-1', { runId: 'run-1' })
+    await fixture.sync()
+    expect(resolveIssueKeys(fixture.db, fixture.project, ['SHOP-9'])).toMatchObject({
+      ok: false,
+      reasons: [{ code: 'family_issue_unknown', subject: 'SHOP-9' }]
+    })
+    expect(
+      recordEnteredFamily(fixture.db, fixture.project, ['SHOP-9'], owner, fixture.clock)
+    ).toMatchObject({ ok: false, reasons: [{ code: 'family_issue_unknown' }] })
+    expect(taskFamiliesOf(fixture.db, fixture.project)).toEqual([])
+
+    fixture.ledger.write(() =>
+      fixture.ledger.addIssue({ namespace: 'other', id: 'SHOP-1', uid: null }, fixture.clock)
+    )
+    expect(resolveIssueKeys(fixture.db, fixture.project, ['SHOP-1'])).toMatchObject({
+      ok: false,
+      reasons: [{ code: 'family_issue_ambiguous', subject: 'SHOP-1' }]
+    })
+    expect(resolveIssueKeys(fixture.db, fixture.project, ['linear:SHOP-1'])).toEqual({
+      ok: true,
+      keys: ['linear:SHOP-1']
+    })
+  })
+
   it('keeps a shared task ungrouped until every issue in it is recorded', async () => {
     fixture.commit('SHOP-1', { runId: 'run-1' })
     await fixture.sync()
@@ -137,10 +161,10 @@ describe('observing with recorded families', () => {
         at: fixture.clock
       })
     )
-    recordTaskFamily(fixture.db, fixture.project, ['linear:SHOP-1'], owner, fixture.clock)
+    recordEnteredFamily(fixture.db, fixture.project, ['SHOP-1'], owner, fixture.clock)
     expect(observe().observations.every(({ familyId }) => familyId === null)).toBe(true)
 
-    recordTaskFamily(fixture.db, fixture.project, ['linear:SHOP-2'], owner, fixture.clock + 1)
+    recordEnteredFamily(fixture.db, fixture.project, ['linear:SHOP-2'], owner, fixture.clock + 1)
     // Still one task, but its issues are in two families, so it stays ungrouped.
     expect(observe().observations.every(({ familyId }) => familyId === null)).toBe(true)
   })

@@ -27,7 +27,7 @@ import type { ProposalWork } from './proposal-work-ports'
 import { sendProposalWork } from './proposal-work-settlement'
 import { proposedSearch } from './proposed-search'
 import { startComparison } from './shortlist-comparison'
-import { recordTaskFamily, withdrawTaskFamily } from './task-families'
+import { recordEnteredFamily, withdrawTaskFamily } from './task-families'
 
 /** The host ends a command after 30 seconds. The job goes on with what is left. */
 const ANALYSIS_MS = 15_000
@@ -259,7 +259,7 @@ export const changeImprovements =
             setSchedule(store.records, project, { on: input.on, by }, Date.now())
             return { ok: true }
           case 'record-family': {
-            const recorded = recordTaskFamily(db, project, input.issueKeys, by, Date.now())
+            const recorded = recordEnteredFamily(db, project, input.issueKeys, by, Date.now())
             return recorded.ok ? { ok: true } : refused(recorded.reasons)
           }
           case 'withdraw-family': {

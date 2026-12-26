@@ -192,7 +192,9 @@
     "reason.deployment_disabled": "This deployment was stopped.",
     "reason.deployment_unknown": "This deployment is not known here.",
     "reason.deployment_outcome_recorded": "This unit already has an outcome.",
-    "reason.deployment_window_closed": "The observation window has closed."
+    "reason.deployment_window_closed": "The observation window has closed.",
+    "reason.family_issue_unknown": "This issue is not known in this project.",
+    "reason.family_issue_ambiguous": "Several known issues share this ID. Use the full key, such as linear:SHOP-1."
   },
   "es": {
     "reason.unknown": "Algo que Quirky no reconoce ({code})",
@@ -387,7 +389,9 @@
     "reason.deployment_disabled": "Este despliegue se detuvo.",
     "reason.deployment_unknown": "Este despliegue no se conoce aquí.",
     "reason.deployment_outcome_recorded": "Esta unidad ya tiene un resultado.",
-    "reason.deployment_window_closed": "La ventana de observación se cerró."
+    "reason.deployment_window_closed": "La ventana de observación se cerró.",
+    "reason.family_issue_unknown": "Esta issue no se conoce en este proyecto.",
+    "reason.family_issue_ambiguous": "Varias issues conocidas comparten este ID. Usa la clave completa, como linear:SHOP-1."
   },
   "fr": {
     "reason.unknown": "Quelque chose que Quirky ne reconnaît pas ({code})",
@@ -582,7 +586,9 @@
     "reason.deployment_disabled": "Ce déploiement a été arrêté.",
     "reason.deployment_unknown": "Ce déploiement est inconnu ici.",
     "reason.deployment_outcome_recorded": "Cette unité a déjà un résultat.",
-    "reason.deployment_window_closed": "La fenêtre d'observation est fermée."
+    "reason.deployment_window_closed": "La fenêtre d'observation est fermée.",
+    "reason.family_issue_unknown": "Ce billet est inconnu dans ce projet.",
+    "reason.family_issue_ambiguous": "Plusieurs billets connus partagent cet ID. Utilisez la clé complète, comme linear:SHOP-1."
   },
   "ja": {
     "reason.unknown": "Quirkyが認識できない理由（{code}）",
@@ -777,7 +783,9 @@
     "reason.deployment_disabled": "このデプロイメントは停止されました。",
     "reason.deployment_unknown": "このデプロイメントはここでは不明です。",
     "reason.deployment_outcome_recorded": "このユニットにはすでに結果があります。",
-    "reason.deployment_window_closed": "観察期間が終了しました。"
+    "reason.deployment_window_closed": "観察期間が終了しました。",
+    "reason.family_issue_unknown": "この課題はこのプロジェクトでは不明です。",
+    "reason.family_issue_ambiguous": "このIDを共有する既知の課題が複数あります。linear:SHOP-1のような完全なキーを使用してください。"
   },
   "ko": {
     "reason.unknown": "Quirky가 인식하지 못하는 이유({code})",
@@ -972,7 +980,9 @@
     "reason.deployment_disabled": "이 배포는 중단되었습니다.",
     "reason.deployment_unknown": "이 배포는 여기서 알 수 없습니다.",
     "reason.deployment_outcome_recorded": "이 단위에는 이미 결과가 있습니다.",
-    "reason.deployment_window_closed": "관찰 기간이 종료되었습니다."
+    "reason.deployment_window_closed": "관찰 기간이 종료되었습니다.",
+    "reason.family_issue_unknown": "이 이슈는 이 프로젝트에 알려져 있지 않습니다.",
+    "reason.family_issue_ambiguous": "여러 알려진 이슈가 이 ID를 공유합니다. linear:SHOP-1 같은 전체 키를 사용하세요."
   },
   "zh": {
     "reason.unknown": "Quirky 无法识别的原因（{code}）",
@@ -1167,6 +1177,8 @@
     "reason.deployment_disabled": "此部署已停止。",
     "reason.deployment_unknown": "此处未知此部署。",
     "reason.deployment_outcome_recorded": "此单元已有结果。",
-    "reason.deployment_window_closed": "观察期已结束。"
+    "reason.deployment_window_closed": "观察期已结束。",
+    "reason.family_issue_unknown": "此议题在本项目中未知。",
+    "reason.family_issue_ambiguous": "多个已知议题共用此 ID。请使用完整键，如 linear:SHOP-1。"
   }
 }
