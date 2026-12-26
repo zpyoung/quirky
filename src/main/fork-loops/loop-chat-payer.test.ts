@@ -1,6 +1,7 @@
 // What a loop pays for a chat's helpers and for a chat that goes on in its place, over the real chat
 // host, consults, loop driver and databases. Only the agents are scripted.
 
+import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -17,10 +18,16 @@ import {
   saveConversation,
   runtime,
   turn,
+  WORKTREE,
   write
 } from '../plugins/plugin-chat-test-rig'
+import {
+  createStructuredAgentSessionId,
+  structuredAgentSessionCreateParams
+} from '../../shared/structured-agent-session-create'
 import type { RpcContext } from '../runtime/rpc/core'
 import { bindLoopNestedWork } from '../runtime/rpc/methods/fork-loops/service-binding'
+import { handleStructuredAgentSessionCreate } from '../runtime/rpc/methods/structured-agent-session-create-handler'
 import { STRUCTURED_AGENT_SESSION_FRESH_START_METHODS } from '../runtime/rpc/methods/structured-agent-session-fresh-start'
 import { observeStructuredSession } from '../runtime/structured-worker-authority'
 import { adaptiveLoop } from './loop-budget.test-support'
@@ -270,5 +277,57 @@ it('finds a chat again whose fresh start Quirky didn’t live to record, or prov
     lead,
     made
   ])
+  await h.service.shutdown()
+})
+
+/** `quirky chat create`, called by the agent of the chat `from` or by a person. */
+function createChat(from: string | null) {
+  const sessionId = createStructuredAgentSessionId('claude', randomUUID)
+  const params = structuredAgentSessionCreateParams({
+    sessionId,
+    worktree: `id:${WORKTREE}`,
+    agent: 'claude',
+    randomUuid: randomUUID,
+    now: Date.now()
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a create reads only the chat's claim from the evidence.
+  const context = {
+    runtime,
+    caller: { kind: from === null ? 'desktop' : 'local-cli' },
+    ...(from === null ? {} : { orchestrationCompatibilityEvidence: { agentSessionId: from } })
+  } as RpcContext
+  return { sessionId, create: () => handleStructuredAgentSessionCreate(params, context) }
+}
+
+it('pays for a chat that an agent makes with a command, once, until nothing is left', async () => {
+  const { h, lead } = await loopWithChat()
+  const made = createChat(lead)
+  await expect(made.create()).resolves.toMatchObject({ ok: true })
+  await expect(made.create()).resolves.toMatchObject({ ok: true, replayed: true })
+  const paidFor = () => h.nested.sessionsOf('loop-1').map(({ address }) => address?.sessionId)
+  expect(paidFor()).toEqual([lead, made.sessionId])
+
+  await untilSent(() => write(made.sessionId, 'Fix the timeout.'))
+  await answer(made.sessionId, 'made-turn', 'Fixed', { outcome: 'success', ...costs(9.6) })
+  await readAll(h)
+  expect(h.spentUsd()).toBeCloseTo(10)
+  const refused = createChat(lead)
+  await expect(refused.create()).rejects.toMatchObject({
+    code: 'loop_start_refused',
+    message: expect.stringContaining('used up its cost limit')
+  })
+  expect(rig.store.getRecord(refused.sessionId)).toBeNull()
+  await expect(createChat(null).create()).resolves.toMatchObject({ ok: true })
+  expect(paidFor()).toEqual([lead, made.sessionId])
+  await h.service.shutdown()
+})
+
+it('charges nothing for a chat that could not be made with a command', async () => {
+  const { h, lead } = await loopWithChat()
+  vi.spyOn(rig.host, 'create').mockRejectedValueOnce(new Error('disk full'))
+  vi.spyOn(rig.host, 'attach').mockRejectedValueOnce(new Error('disk full'))
+  await expect(createChat(lead).create()).rejects.toThrow('disk full')
+  await readAll(h)
+  expect(h.nested.sessionsOf('loop-1')).toHaveLength(1)
   await h.service.shutdown()
 })
