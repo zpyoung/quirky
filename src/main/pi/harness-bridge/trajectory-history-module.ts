@@ -26,10 +26,21 @@ const unavailable = (reason: string) => ({ kind: 'unavailable' as const, reason 
 
 export function trajectoryHistoryModule(deps: TrajectoryHostDeps): HostHarnessModule {
   const calls = new Map<string, number[]>()
+  let prunedAt = 0
   // The bound is per calling chat: one chat exhausting its budget never starves another.
+  // No disconnect lifecycle reaches this module, so expired buckets are pruned on activity
+  // (at most once per window) instead of accumulating one entry per chat forever.
   const admitted = (session: string, name: string): boolean => {
     const key = `${session}:${name}`
     const now = Date.now()
+    if (now - prunedAt >= WINDOW_MS) {
+      prunedAt = now
+      for (const [bucket, stamps] of calls) {
+        if (stamps.every((at) => now - at >= WINDOW_MS)) {
+          calls.delete(bucket)
+        }
+      }
+    }
     const kept = (calls.get(key) ?? []).filter((at) => now - at < WINDOW_MS)
     if (kept.length >= MAX_CALLS_PER_MINUTE) {
       calls.set(key, kept)

@@ -218,4 +218,36 @@ describe('TrajectoryInspector', () => {
     expect(container.textContent).not.toContain('RAWSECRET')
     expect(container.textContent).toContain('e1')
   })
+
+  it('bounds the unknown input window before processing any of it', () => {
+    const manyAttempts = Array.from({ length: 100 }, (_, index) => `attempt-${index}`)
+    const manyEvents = Array.from({ length: 10 }, (_, index) => ({
+      id: `ev-${index}`,
+      actor: 'agent',
+      kind: 'command',
+      outcome: 'failed',
+      at: index
+    }))
+    publish(
+      summaryWith([
+        finding({
+          attempts: manyAttempts,
+          evidence: ['ev-0'],
+          evidenceEvents: manyEvents,
+          evidenceTotal: 10
+        })
+      ])
+    )
+    const { container } = render(<TrajectoryInspector />)
+    openPanel(container)
+    fireEvent.click(findingButton(0))
+    // Only the permitted window (6 evidence events) is processed or shown, and the
+    // oversized attempts list never reaches the finding key unbounded.
+    expect(container.querySelector('.pi-bolt-view-trajectory-detail')?.textContent).toContain(
+      'Showing 6 of 10 evidence events.'
+    )
+    expect(container.querySelector('.pi-bolt-view-trajectory-detail')?.textContent).not.toContain(
+      'ev-9'
+    )
+  })
 })

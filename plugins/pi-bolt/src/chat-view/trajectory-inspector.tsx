@@ -53,16 +53,30 @@ const countOf = (value: unknown): number => {
   return parsed === null ? 0 : Math.max(0, Math.trunc(parsed))
 }
 
-const stringList = (value: unknown): string[] =>
-  Array.isArray(value)
-    ? [...new Set(value.filter((item): item is string => typeof item === 'string'))]
-    : []
-
 // Mirrors the host summary bounds, so a stale or oversized payload renders bounded too.
 const MAX_ATTEMPTS = 16
 const MAX_FINDINGS = 16
 const MAX_EVIDENCE = 8
 const MAX_EVIDENCE_EVENTS = 6
+const MAX_COVERAGE_GAPS = 16
+const MAX_TEXT = 512
+
+/** Deduped strings from the first `max` entries only: the rest of an oversized payload is never walked. */
+function boundedStrings(value: unknown, max: number): string[] {
+  if (!Array.isArray(value)) {
+    return []
+  }
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const item of value.slice(0, max)) {
+    if (typeof item !== 'string' || item.length > MAX_TEXT || seen.has(item)) {
+      continue
+    }
+    seen.add(item)
+    out.push(item)
+  }
+  return out
+}
 
 function readSummary(value: unknown): LiveSummary | null {
   let parsed: unknown = value
@@ -81,13 +95,14 @@ function readSummary(value: unknown): LiveSummary | null {
   const context = isRecord(parsed.context) ? parsed.context : {}
   const spend = isRecord(parsed.spend) ? parsed.spend : {}
   const attempts = Array.isArray(parsed.attempts)
-    ? parsed.attempts.flatMap((item) => {
+    ? parsed.attempts.slice(0, MAX_ATTEMPTS).flatMap((item) => {
         if (!isRecord(item)) {
           return []
         }
         return [
           {
-            label: typeof item.label === 'string' ? item.label : 'request',
+            label:
+              typeof item.label === 'string' && item.label.length <= 128 ? item.label : 'request',
             calls: countOf(item.calls),
             failed: countOf(item.failed),
             succeeded: countOf(item.succeeded),
@@ -98,7 +113,7 @@ function readSummary(value: unknown): LiveSummary | null {
       })
     : []
   const findings = Array.isArray(parsed.findings)
-    ? parsed.findings.flatMap((item) => {
+    ? parsed.findings.slice(0, MAX_FINDINGS).flatMap((item) => {
         if (!isRecord(item)) {
           return []
         }
@@ -108,8 +123,8 @@ function readSummary(value: unknown): LiveSummary | null {
             status: typeof item.status === 'string' ? item.status : 'open',
             confidence: typeof item.confidence === 'string' ? item.confidence : 'low',
             reason: typeof item.reason === 'string' ? item.reason : '',
-            attempts: stringList(item.attempts),
-            evidence: stringList(item.evidence).slice(0, MAX_EVIDENCE),
+            attempts: boundedStrings(item.attempts, MAX_EVIDENCE),
+            evidence: boundedStrings(item.evidence, MAX_EVIDENCE),
             evidenceEvents: evidenceEventsOf(item.evidenceEvents),
             evidenceTotal: countOf(item.evidenceTotal),
             count: countOf(item.count)
@@ -126,11 +141,11 @@ function readSummary(value: unknown): LiveSummary | null {
     },
     coverage: {
       complete: coverage.complete === true,
-      gaps: stringList(coverage.gaps),
+      gaps: boundedStrings(coverage.gaps, MAX_COVERAGE_GAPS),
       ending: typeof coverage.ending === 'string' ? coverage.ending : 'running'
     },
-    attempts: attempts.slice(0, MAX_ATTEMPTS),
-    findings: findings.slice(0, MAX_FINDINGS),
+    attempts,
+    findings,
     context: {
       usedTokens: numberOrNull(context.usedTokens),
       windowTokens: numberOrNull(context.windowTokens)
@@ -149,28 +164,21 @@ function evidenceEventsOf(value: unknown): LiveFinding['evidenceEvents'] {
     return []
   }
   const seen = new Set<string>()
-  return value
-    .flatMap((entry) => {
-      if (
-        !isRecord(entry) ||
-        typeof entry.id !== 'string' ||
-        entry.id === '' ||
-        seen.has(entry.id)
-      ) {
-        return []
+  return value.slice(0, MAX_EVIDENCE_EVENTS).flatMap((entry) => {
+    if (!isRecord(entry) || typeof entry.id !== 'string' || entry.id === '' || seen.has(entry.id)) {
+      return []
+    }
+    seen.add(entry.id)
+    return [
+      {
+        id: entry.id,
+        actor: typeof entry.actor === 'string' ? entry.actor : 'unknown',
+        kind: typeof entry.kind === 'string' ? entry.kind : 'event',
+        outcome: typeof entry.outcome === 'string' ? entry.outcome : 'unknown',
+        at: numberOrNull(entry.at)
       }
-      seen.add(entry.id)
-      return [
-        {
-          id: entry.id,
-          actor: typeof entry.actor === 'string' ? entry.actor : 'unknown',
-          kind: typeof entry.kind === 'string' ? entry.kind : 'event',
-          outcome: typeof entry.outcome === 'string' ? entry.outcome : 'unknown',
-          at: numberOrNull(entry.at)
-        }
-      ]
-    })
-    .slice(0, MAX_EVIDENCE_EVENTS)
+    ]
+  })
 }
 
 /** Compact summary and collapsible evidence for the host-published live trajectory summary. */
@@ -185,6 +193,7 @@ export function TrajectoryInspector() {
   }
   const { totals, coverage } = summary
   const spend = summary.spend.usd === null ? 'spend unknown' : `$${summary.spend.usd.toFixed(4)}`
+  const keyOccurrences = new Map<string, number>()
   const panelId = 'pi-bolt-trajectory-panel'
   return (
     <section className="pi-bolt-view-trajectory" aria-label="Trajectory">
@@ -228,10 +237,14 @@ export function TrajectoryInspector() {
           ) : null}
           {summary.findings.length > 0 ? (
             <ul className="pi-bolt-view-trajectory-list">
-              {summary.findings.map((finding, index) => {
-                // Pattern plus first evidence is not unique (two attempts can share both);
-                // attempts, status and row keep the selected warning on its own call.
-                const key = `${index}:${finding.pattern}:${finding.status}:${finding.attempts.join(',')}:${finding.evidence.join(',')}`
+              {summary.findings.map((finding) => {
+                // Stable identity from the finding's own bounded fields: pattern plus
+                // first evidence alone is not unique, status/attempts/evidence are.
+                // Identical duplicates take the next occurrence suffix this render.
+                const base = `${finding.pattern}|${finding.status}|${finding.attempts.join(',')}|${finding.evidence.join(',')}|${finding.count}|${finding.evidenceTotal}`
+                const occurrence = keyOccurrences.get(base) ?? 0
+                keyOccurrences.set(base, occurrence + 1)
+                const key = occurrence === 0 ? base : `${base}#${occurrence}`
                 const isExpanded = expanded === key
                 return (
                   <li key={key}>

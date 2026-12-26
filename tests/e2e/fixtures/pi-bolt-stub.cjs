@@ -120,7 +120,9 @@ const FILE_WORK = {
   },
   'fail then recover': {
     reply: 'Recovered it.',
+    // The leading rm makes repeated runs in one workspace start from the same counter.
     calls: [
+      running('rm -f .recover-count'),
       running(RECOVER_COMMAND),
       running(RECOVER_COMMAND),
       running(RECOVER_COMMAND),
