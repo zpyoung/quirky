@@ -480,6 +480,7 @@ describe('confirming a start after its policies changed', () => {
           expectedBindingRevision: entry.binding.revision
         })
       ).value.copy
+    expect(frozen.id).toBeTruthy()
     await call('policies.setOverride', {
       projectKey: APP,
       operationId: nextOperation(),
@@ -503,15 +504,24 @@ describe('confirming a start after its policies changed', () => {
     expect(await starts.plan([entry])).toMatchObject({ ok: false, code: 'people_only' })
   })
 
-  it('refuses to store a branch override it cannot verify', async () => {
+  it('refuses to store a branch override it cannot verify, and allows a verified one', async () => {
     const reply = await call('policies.setOverride', {
       projectKey: APP,
       operationId: nextOperation(),
       scopeKind: 'branch',
-      scopeId: 'main',
+      scopeId: 'feature-not-on-this-host',
       policy: 'required'
     })
     expect(reply).toMatchObject({ ok: false, code: 'invalid_argument' })
+    expect(
+      await call('policies.setOverride', {
+        projectKey: APP,
+        operationId: nextOperation(),
+        scopeKind: 'branch',
+        scopeId: 'refs/heads/main',
+        policy: 'required'
+      })
+    ).toMatchObject({ ok: true })
   })
 })
 
@@ -626,9 +636,7 @@ describe('trusted scope from the host catalog', () => {
       scopeId: entry.id,
       policy: 'human-only'
     })
-    expect(
-      await starts.plan([entry], { target: 'loop', workspaceId: undefined, agent: undefined })
-    ).toMatchObject({
+    expect(await starts.plan([entry], { target: 'loop', agent: undefined })).toMatchObject({
       ok: false,
       code: 'people_only'
     })
@@ -640,12 +648,14 @@ describe('trusted scope from the host catalog', () => {
       APP,
       'Expiring'
     )
-    await call('inputs.freeze', {
-      projectKey: APP,
-      operationId: nextOperation(),
-      id: entry.id,
-      expectedBindingRevision: entry.binding.revision
-    })
+    expect(
+      await call('inputs.freeze', {
+        projectKey: APP,
+        operationId: nextOperation(),
+        id: entry.id,
+        expectedBindingRevision: entry.binding.revision
+      })
+    ).toMatchObject({ ok: true })
     await call('policies.setOverride', {
       projectKey: APP,
       operationId: nextOperation(),
@@ -740,7 +750,12 @@ describe('task identity and capture-path proposals', () => {
       ok: false,
       code: 'people_only'
     })
-    const other = startOf(await starts.plan([entry], { taskId: 'task-b' }))
+    const other = startOf(
+      await starts.plan([entry], {
+        taskId: 'task-b',
+        resources: [{ id: entry.id, includeText: true }]
+      })
+    )
     expect(other.preview?.prompt).toContain('Task scoped')
   })
 
@@ -859,9 +874,11 @@ describe('required opt-in text', () => {
       policy: 'required'
     })
     expect(await starts.plan([entry])).toMatchObject({ ok: false, code: 'policy_unresolved' })
+    // The inspector costs what a ticked required input would deliver; the start is the
+    // consent boundary and it refuses above.
     const manifest = manifestSchema.parse(await call('manifest.read', { projectKey: APP })).value
-    expect(manifest.manifest.unresolved).toContainEqual(
-      expect.objectContaining({ resourceId: entry.id, reason: 'not_included' })
+    expect(manifest.manifest.items).toContainEqual(
+      expect.objectContaining({ resourceId: entry.id, disposition: 'delivered' })
     )
   })
 

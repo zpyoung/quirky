@@ -151,7 +151,7 @@ export function approvedCatalog(
       id,
       repoId,
       projectId,
-      branch: branch ? branch.replace(/^refs\/heads\//, '') : null
+      ...(branch ? { branch: branch.replace(/^refs\/heads\//, '') } : {})
     }))
   const live = new Set([
     ...projects.map((p) => `project:${p.id}`),

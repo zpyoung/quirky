@@ -50,6 +50,9 @@ export const UNCALLED_ROUTES: readonly UncalledRoute[] = [
   ...uncalled('quirky.project-resources', 'Asked by the host before a drafted loop starts.', [
     'loops.verifyDraft@1'
   ]),
+  ...uncalled('quirky.project-resources', 'Asked by the host for Pi and ordinary chat context.', [
+    'agentManifest@1'
+  ]),
   ...uncalled('quirky.ownership', 'The lookup pilot names consumers that do not ask yet.', [
     'lookup@1'
   ])

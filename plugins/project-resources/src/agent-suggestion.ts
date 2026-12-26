@@ -1,13 +1,15 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { agentVisibleFieldSchema } from './agent-policy'
-import { id } from './scoped-command'
 import { labelSchema, purposeSchema, descriptionSchema } from './user-text'
 
 /** A suggestion is reviewed against exactly this payload and these source revisions. */
 export const SUGGESTION_VERSION = 1
 
 /** One source the proposal was written against, in the order the reviewer sees. */
+/** Local copy of the scoped-command id shape; importing it here cycles through project-stores. */
+const id = z.string().min(1).max(100)
+
 export const suggestionSourceSchema = z.strictObject({
   resourceId: id,
   /** The entry revision the reviewer was shown. */

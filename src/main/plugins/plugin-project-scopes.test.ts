@@ -440,6 +440,6 @@ it('carries the verified branch, normalized, into the plugin catalog', async () 
   )
   expect(catalog.worktrees).toEqual([
     { id: 'repo-app::/work/app', repoId: 'repo-app', projectId: 'app', branch: 'feature/ship' },
-    { id: 'repo-app::/work/other', repoId: 'repo-app', projectId: 'app', branch: null }
+    { id: 'repo-app::/work/other', repoId: 'repo-app', projectId: 'app' }
   ])
 })

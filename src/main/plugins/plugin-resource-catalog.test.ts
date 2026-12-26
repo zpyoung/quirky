@@ -485,18 +485,29 @@ describe('a task policy over the catalog', () => {
 
   it('passes required and evidence only at an approved frozen revision', async () => {
     const catalog = catalogOf(board)
-    const requiredNow = [{ ...onDemand, policy: 'required' as const }]
-    expect(await catalog.list({ eligible: requiredNow })).toMatchObject({ total: 0 })
+    // Without an approved frozen revision neither policy is offered at all.
+    expect(
+      await catalog.list({ eligible: [{ ...onDemand, policy: 'required' as const }] })
+    ).toMatchObject({
+      total: 0
+    })
+    expect(
+      await catalog.list({ eligible: [{ ...onDemand, policy: 'evidence' as const }] })
+    ).toMatchObject({
+      total: 0
+    })
     const evidenceNow = [{ ...frozen, policy: 'evidence' as const }]
     const page = await catalog.list({ eligible: evidenceNow })
-    expect(page).toMatchObject({ total: 1 })
-    const [entry] = page.entries
-    expect(await catalog.read({ eligible: evidenceNow, handle: entry?.handle })).toMatchObject({
+    expect(page).toMatchObject({ total: 1, entries: [{ freshness: 'frozen' }] })
+    // The frozen read itself is the existing held-revision path.
+    const held = await catalog.list({ eligible: [frozen] })
+    const [entry] = held.entries
+    expect(await catalog.read({ eligible: [frozen], handle: entry?.handle })).toMatchObject({
       status: 'read',
       revision: frozen.at
     })
     host.source.set('bld_release', { title: 'Release', status: 'failed' })
-    expect(await catalog.read({ eligible: evidenceNow, handle: entry?.handle })).toMatchObject({
+    expect(await catalog.read({ eligible: [frozen], handle: entry?.handle })).toMatchObject({
       reason: 'revision_changed'
     })
   })
