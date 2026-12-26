@@ -46,6 +46,9 @@ Ownership doesn't ship with Quirky, and nothing in Quirky needs it. Leave it out
      Quirky doesn't block a merge itself, so call the gate from a pipeline check.
    - **automatic consultation**, which starts the domain's owner agent when a decision is needed.
 
+With [Pi-Bolt's `ownership` module](../pi-bolt/README.md#ask-the-owners-of-a-change) on, a chat does step 2 by itself. It plans and checks
+as it works, asks at once whoever a decision is missing from, and shows what an enforced domain still holds in the chat.
+
 Turn either off at any time. The map, rules, decisions and exceptions stay.
 
 | Work                                                 | What covers it                          |
@@ -74,6 +77,28 @@ is decided from it. Without it the answer says why and the owner goes on.
 
 A session that leads or wrote a change can't answer for it. A domain that took part of the work can't
 approve it either. That goes to you.
+
+## Chats
+
+A Pi-Bolt chat may call `ownership_lookup`, `ownership_targets`, `ownership_status`, `ownership_plan`, `ownership_check` and
+`ownership_consult`. It can't accept a map or a rule, make an exception, answer a question or turn anything on.
+
+| Tool                       | Reads files | Saves               | Asks someone                                             |
+| -------------------------- | ----------- | ------------------- | -------------------------------------------------------- |
+| `ownership_targets`        | No          | Nothing             | No                                                       |
+| `ownership_status`         | No          | Nothing             | No                                                       |
+| `ownership_plan`, `_check` | Yes         | The change's review | With automatic consultation on. `consult: false` doesn't |
+| `ownership_consult`        | No          | The question        | Yes. `domains` names several to ask at once              |
+
+`ownership_status` also says whether a person closed the change in the panel, which an agent's `ownership_close` doesn't count as.
+`ownership_targets` answers from the last plan or check, so it is quick enough to call before an edit.
+
+## Update from 1.0.0
+
+Version 1.1.0 lets chats call the tools above. That is a new permission, `avatarActions` and `avatarReadActions`, so Quirky asks
+you to approve the plugin again. Until you do it stays off, and chats work as they did. It asks for no
+other permission, and the database stays as it is: there is no step to run and 1.0.0 can still open it. The other
+tools and `lookup@1` answer as before.
 
 ## Remote hosts, folders and phones
 

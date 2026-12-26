@@ -8,7 +8,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { inProcessLanguageServers } from '../../language-navigation/in-process-language-servers.test-fixture'
 import { ChatChangeImpact } from './chat-change-impact'
 import { ChatLanguageTools } from './chat-language-tools'
-import type { ImpactProviderAnswer, ImpactProviderSource } from './impact-provider'
+import type { ChatPluginAnswer } from './chat-plugin-answer'
+import type { ImpactProviderSource } from './impact-provider'
 
 const FOLDER = 'folder:notes'
 const CHAT = {
@@ -82,7 +83,7 @@ function setup(steps: object[]) {
     cancel_refresh: () => ({ status: 'cancelled' })
   }
   const call = vi.fn<ImpactProviderSource['call']>(
-    async (_chat, _provider, operation): Promise<ImpactProviderAnswer> =>
+    async (_chat, _provider, operation): Promise<ChatPluginAnswer> =>
       plugin.granted
         ? { status: 'ok', value: answers[operation]() }
         : { status: 'gone', reason: 'not-granted' }
@@ -192,7 +193,7 @@ it('says where an inferred step ends, and lists a test apart from the code', asy
 it('stops the plugin’s refresh with the question', async () => {
   const { impact, call } = setup(many)
   const stop = new AbortController()
-  const waits = Promise.withResolvers<ImpactProviderAnswer>()
+  const waits = Promise.withResolvers<ChatPluginAnswer>()
   call.mockImplementationOnce(() => waits.promise)
   const asked = impact.ask(QUESTION, stop.signal, null)
   await vi.waitFor(() => expect(call).toHaveBeenCalledOnce())
@@ -203,7 +204,7 @@ it('stops the plugin’s refresh with the question', async () => {
   expect(cancel?.[3]).toEqual({ operationId: refresh?.[3].operationId })
 })
 
-const refused = (reason: string): ImpactProviderAnswer => ({
+const refused = (reason: string): ChatPluginAnswer => ({
   status: 'ok',
   value: { status: 'unavailable', reason }
 })
