@@ -358,3 +358,31 @@ export function readChatTab(
     return tab ? { id: tab.id, entityId: tab.entityId } : null
   }, worktreeId)
 }
+
+const VIEW_SLOT = '[data-chat-view-surface="tab"]:visible'
+
+/** A new chat focuses its composer once it is ready, which closes a menu opened before that. */
+export async function openViewMenu(page: Page): Promise<Locator> {
+  const menu = page.getByRole('menu')
+  await expect(async () => {
+    if (!(await menu.isVisible())) {
+      await page
+        .locator(VIEW_SLOT)
+        .getByRole('button', { name: /^View:/ })
+        .click({ timeout: 3_000 })
+    }
+    await expect(menu).toBeVisible({ timeout: 3_000 })
+  }).toPass({ timeout: 30_000 })
+  return menu
+}
+
+export async function chooseFromViewMenu(
+  page: Page,
+  role: 'menuitem' | 'menuitemradio',
+  name: string
+): Promise<void> {
+  await expect(async () => {
+    const menu = await openViewMenu(page)
+    await menu.getByRole(role, { name, exact: true }).click({ timeout: 3_000 })
+  }).toPass({ timeout: 30_000 })
+}

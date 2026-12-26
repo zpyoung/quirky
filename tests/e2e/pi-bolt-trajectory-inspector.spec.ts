@@ -9,12 +9,15 @@ import type { Locator, Page } from '@stablyai/playwright-test'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import { chatComposer, chatSendButton } from './helpers/native-chat-view'
 import {
+  allowAgent,
   capture,
   closeSettings,
   countChatTabs,
+  chooseFromViewMenu,
   linkPlugin,
   lookForModels,
   openNewChat,
+  openModelPicker,
   packPlugin,
   send,
   turnModuleOn
@@ -60,20 +63,6 @@ const test = claudeTest.extend<{
 
 const SLOT = '[data-chat-view-surface="tab"]:visible'
 const PLUGIN_SLOT = '[data-chat-view-surface="tab"][data-plugin-chat-view]:visible'
-
-async function chooseView(page: Page, name: string): Promise<void> {
-  const menu = page.getByRole('menu')
-  await expect(async () => {
-    if (!(await menu.isVisible())) {
-      await page
-        .locator(SLOT)
-        .getByRole('button', { name: /^View:/ })
-        .click({ timeout: 3_000 })
-    }
-    await expect(menu).toBeVisible({ timeout: 3_000 })
-  }).toPass({ timeout: 30_000 })
-  await menu.getByRole('menuitemradio', { name, exact: true }).click({ timeout: 30_000 })
-}
 
 async function configure(
   page: Page,
@@ -186,10 +175,10 @@ test.describe('pi-bolt trajectory inspector', () => {
     const result = activity.locator('pre', { hasText: 'Live progress (read-only)' })
     await expect(result).toBeVisible({ timeout: 30_000 })
     await expect(result).toContainText('identical-failure-retry')
-    await chooseView(page, 'Built-in, for this chat')
+    await chooseFromViewMenu(page, 'menuitemradio', 'Built-in, for this chat')
     await expect(page.locator(PLUGIN_SLOT)).toHaveCount(0)
     await expect(chat.getByText('Inspected.')).toBeVisible()
-    await chooseView(page, 'Pi-Bolt')
+    await chooseFromViewMenu(page, 'menuitemradio', 'Pi-Bolt')
     await expect(page.locator(PLUGIN_SLOT)).toHaveCount(1, { timeout: 30_000 })
     await expect(region).toContainText('3 failed', { timeout: 30_000 })
   })
@@ -208,22 +197,28 @@ test.describe('pi-bolt trajectory inspector', () => {
   test.describe('unsupported older peer', () => {
     test.use({ standInVersion: '1.4.0' })
 
-    test('falls back concisely with no tool delivery', async ({
+    test('refuses the unsupported Pi-Bolt build in the picker and keeps the selected agent', async ({
       claudeStub,
       standIn,
       quirkyPage: page
     }) => {
       test.setTimeout(300_000)
-      const chat = await openPiBoltView(page, standIn, claudeStub.command, true)
-      await send(page, chat, 'hello there')
-      await expect(chat.getByText('Stand-in reply to: hello there')).toBeVisible({
-        timeout: 30_000
+      await packPlugin(standIn)
+      await configure(page, claudeStub.command, true)
+      await linkPlugin(page, standIn.pluginDir)
+      await allowAgent(page, standIn)
+      await closeSettings(page)
+      const chat = await openNewChat(page)
+      const picker = await openModelPicker(page, chat)
+      const refused = picker.getByRole('radio', {
+        name: /Pi-Bolt plugin version 1\.4\.0 isn’t supported/
       })
-      await expect(
-        chat.getByText(/The Pi-Bolt plugin is off or removed on Local Linux/)
-      ).toBeVisible({ timeout: 30_000 })
-      await send(page, chat, 'inspect the progress')
-      await expect(chat.getByText('Inspected.')).toBeVisible({ timeout: 30_000 })
+      await expect(refused).toBeVisible()
+      await expect(refused).toBeDisabled()
+      await page.keyboard.press('Escape')
+      await expect(picker).toBeHidden()
+      await send(page, chat, 'hello there')
+      await expect(chat.getByText('Stub reply.')).toBeVisible({ timeout: 30_000 })
       await expect(chat.getByText(/Live progress \(read-only\)/)).toHaveCount(0)
       await expect(chat.getByRole('region', { name: 'Trajectory' })).toHaveCount(0)
     })
