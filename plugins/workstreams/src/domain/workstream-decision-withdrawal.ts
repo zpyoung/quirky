@@ -46,6 +46,26 @@ export function retireClosedConsultations(ws: WorkstreamRecord, now: number): vo
   }
 }
 
+/** Ends what paired agents asked before this close or reopen, including an approval not yet run. */
+export function retireCloseRequests(
+  ws: WorkstreamRecord,
+  now: number,
+  reason: string,
+  exceptId?: string
+): void {
+  for (const decision of ws.decisions) {
+    const request = decision.closeRequest
+    if (!request || decision.id === exceptId) {
+      continue
+    }
+    if (decision.state !== 'settled') {
+      retire(decision, now, reason)
+    } else if (request.run?.state === 'approved') {
+      request.run = { ...request.run, state: 'not_closed', reason }
+    }
+  }
+}
+
 /** Retires only unanswered questions owned by the ending lease. */
 export function withdrawLeaseDecisions(
   db: WorkstreamsDb,

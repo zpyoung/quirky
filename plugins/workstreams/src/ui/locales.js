@@ -24,6 +24,12 @@ export const WORKSTREAMS_LOCALES = {
     liaisonOff: 'Liaison disabled',
     answerNotUsed: 'Your click was not used.',
     savedAnswer: 'Saved answer:',
+    closeRequest: {
+      answerInNeedsYou: 'Answer this in Needs you.',
+      approved: 'Approved. It closes within a few minutes.',
+      not_closed: 'Nothing was closed.',
+      partly_closed: 'Only part of it was closed.'
+    },
     closePreview: 'Safe close preview',
     confirmClose: 'Archive workstream',
     restart: 'Restart agent',
@@ -53,6 +59,12 @@ export const WORKSTREAMS_LOCALES = {
     liaisonOff: 'Enlace desactivado',
     answerNotUsed: 'No se usó su clic.',
     savedAnswer: 'Respuesta guardada:',
+    closeRequest: {
+      answerInNeedsYou: 'Responda en «Needs you».',
+      approved: 'Aprobado. Se cerrará en unos minutos.',
+      not_closed: 'No se cerró nada.',
+      partly_closed: 'Solo se cerró una parte.'
+    },
     closePreview: 'Vista previa de cierre',
     confirmClose: 'Archivar flujo',
     restart: 'Reiniciar agente',
@@ -82,6 +94,12 @@ export const WORKSTREAMS_LOCALES = {
     liaisonOff: 'Liaison désactivée',
     answerNotUsed: 'Votre clic n’a pas été pris en compte.',
     savedAnswer: 'Réponse enregistrée :',
+    closeRequest: {
+      answerInNeedsYou: 'Répondez dans « Needs you ».',
+      approved: 'Approuvé. La fermeture aura lieu dans quelques minutes.',
+      not_closed: 'Rien n’a été fermé.',
+      partly_closed: 'Seule une partie a été fermée.'
+    },
     closePreview: 'Aperçu de fermeture',
     confirmClose: 'Archiver le flux',
     restart: 'Redémarrer l’agent',
@@ -111,6 +129,12 @@ export const WORKSTREAMS_LOCALES = {
     liaisonOff: 'リエゾン無効',
     answerNotUsed: 'クリックは反映されませんでした。',
     savedAnswer: '保存済みの回答:',
+    closeRequest: {
+      answerInNeedsYou: '「Needs you」で回答してください。',
+      approved: '承認済みです。数分以内にクローズされます。',
+      not_closed: '何もクローズされませんでした。',
+      partly_closed: '一部だけがクローズされました。'
+    },
     closePreview: 'クローズ確認',
     confirmClose: 'アーカイブする',
     restart: 'エージェントを再起動',
@@ -140,6 +164,12 @@ export const WORKSTREAMS_LOCALES = {
     liaisonOff: '연락 담당 비활성화',
     answerNotUsed: '클릭이 반영되지 않았습니다.',
     savedAnswer: '저장된 답변:',
+    closeRequest: {
+      answerInNeedsYou: '‘Needs you’에서 답변하세요.',
+      approved: '승인되었습니다. 몇 분 안에 종료됩니다.',
+      not_closed: '아무것도 종료되지 않았습니다.',
+      partly_closed: '일부만 종료되었습니다.'
+    },
     closePreview: '안전 종료 미리보기',
     confirmClose: '보관하기',
     restart: '에이전트 다시 시작',
@@ -169,6 +199,12 @@ export const WORKSTREAMS_LOCALES = {
     liaisonOff: '联络官已停用',
     answerNotUsed: '您的点击未被采用。',
     savedAnswer: '已保存的回答：',
+    closeRequest: {
+      answerInNeedsYou: '请在“Needs you”中回答。',
+      approved: '已批准，将在几分钟内关闭。',
+      not_closed: '未关闭任何内容。',
+      partly_closed: '仅关闭了一部分。'
+    },
     closePreview: '安全关闭预览',
     confirmClose: '归档工作流',
     restart: '重启代理',
