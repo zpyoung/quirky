@@ -114,6 +114,11 @@ export function createConsultService(ports: ConsultHostPorts): HostConsultServic
       if (unpaid) {
         return refusal('unavailable', unpaid)
       }
+      // the same call may have been made again while this one waited
+      const begun = engine.replayed(params.leadSessionId, params.envelope.clientOperationId)
+      if (begun) {
+        return { ok: true, consultId: begun }
+      }
       const consult = engine.begin({
         leadSessionId: params.leadSessionId,
         operationId: params.envelope.clientOperationId,

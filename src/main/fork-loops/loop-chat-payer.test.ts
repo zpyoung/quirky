@@ -164,6 +164,19 @@ it('stops who works for a chat with its loop, and says so when one may still run
   await h.service.shutdown()
 })
 
+it('says that nobody knows whether a chat still works, also when a peer of it is known to rest', async () => {
+  const { h, lead } = await loopWithChat()
+  const peer = await peerAtWork(lead)
+  await turn(peer, 'peer-1', { outcome: 'success', ...costs(0.25) })
+  const summary = rig.host.readStatusSummary.bind(rig.host)
+  vi.spyOn(rig.host, 'readStatusSummary').mockImplementation((sessionId) =>
+    sessionId === lead ? undefined : summary(sessionId)
+  )
+  await readAll(h)
+  expect(h.work.report('loop-1')).toMatchObject({ working: 0, unverified: 1 })
+  await h.service.shutdown()
+})
+
 it('stops who works for a chat with its loop, and counts what they had used', async () => {
   const { h, lead } = await loopWithChat()
   const peer = await peerAtWork(lead)

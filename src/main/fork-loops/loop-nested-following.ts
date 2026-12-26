@@ -186,6 +186,9 @@ export class LoopNestedFollowing {
       if (isAtWork(now) && isLetGo(session, this.deps.now())) {
         store.updateSession(session, { closedAt: this.deps.now() })
         seen.delete(opId)
+      } else if (isAtWork(now) && !this.inStart.has(opId)) {
+        // before its cost rises, or that would read as work nobody can measure
+        store.updateSession(session, { lastSeen: now })
       }
     }
     seen.forEach(({ session }) => {

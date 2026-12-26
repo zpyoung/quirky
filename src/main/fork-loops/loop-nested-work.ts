@@ -228,6 +228,10 @@ export class LoopNestedWork implements NestedWorkHost {
   /** Why the agent of this chat may use no more; null for a chat no loop pays for. */
   chatRefusal(chatSessionId: string): NestedRefusal | null {
     const linked = this.canRead() ? this.linkTo({ ...NOBODY, chatSessionId }) : null
+    const loop = linked && this.deps.loops.getLoop(linked.loopId)
+    if (loop && !loop.config.adaptive) {
+      return null
+    }
     // only a person starts one again that ended with its loop
     const isTheirs = linked?.stop === 'proven' && isAtWork(linked.lastSeen)
     return linked && !isTheirs ? this.refusalOf(linked.loopId, linked.opId) : null

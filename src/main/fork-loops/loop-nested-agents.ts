@@ -140,7 +140,7 @@ export function createNestedAgents(deps: {
     if (peers.includes('unknown')) {
       return 'unknown'
     }
-    return peers.length > 0 ? 'idle' : seen
+    return peers.length > 0 && seen === 'exited' ? 'idle' : seen
   }
 
   const costOfChat = async (sessionId: string): Promise<ProviderSessionCost | null> => {

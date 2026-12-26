@@ -390,6 +390,26 @@ describe('an agent that a loop pays for', () => {
     await h.service.shutdown()
   })
 
+  it('counts at once what it costs in later work, and is measured again when it rests', async () => {
+    const h = createNestedHarness({ config: LIMITED })
+    await h.startTurn()
+    await h.start('worker-1')
+    const readAt = async (seen: 'idle' | 'working', costUsd: number) => {
+      h.agents.set('worker-1', { seen, cost: { costUsd, isPartial: seen === 'working' } })
+      await h.work.refresh('loop-1', { readsAll: true })
+    }
+    await readAt('idle', 1)
+    await readAt('working', 1)
+    await expect(h.start('worker-2')).resolves.toBe('paid')
+    await readAt('working', 10)
+    await expect(h.start('worker-3')).resolves.toContain('used up its cost limit')
+    expect(h.work.correctionRefusal('worker-1')).toBe('cost-limit')
+    await readAt('idle', 10)
+    expect(h.spentUsd()).toBe(10)
+    expect(h.budget().counts).toMatchObject({ estimated: 1, partial: 0 })
+    await h.service.shutdown()
+  })
+
   it('may start beside a judge call of unknown cost, which counts as the most it could cost', async () => {
     const h = createNestedHarness({ config: LIMITED })
     const round = { loopId: 'loop-1', reason: 'confirm' } as const
@@ -662,6 +682,17 @@ describe('an agent that a loop pays for', () => {
     await h.startTurn()
     expect(h.work.payerOf(LOOP_AGENT)).toBeNull()
     await expect(h.start('worker-1')).resolves.toBe('free')
+    await h.service.shutdown()
+  })
+
+  it('is refused nothing by a loop that a person turned into a Standard one', async () => {
+    const h = createNestedHarness({ config: LIMITED })
+    await h.startTurn()
+    await h.start('worker-1')
+    h.store.updateLoop('loop-1', { state: 'paused', pauseReason: 'user' })
+    expect(h.work.chatRefusal('worker-1')).toBe('paused')
+    await h.service.edit('loop-1', { adaptive: null }, {}, DESKTOP)
+    expect(h.work.chatRefusal('worker-1')).toBeNull()
     await h.service.shutdown()
   })
 
