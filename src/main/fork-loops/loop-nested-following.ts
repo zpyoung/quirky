@@ -78,20 +78,25 @@ export class LoopNestedFollowing {
 
   /** Finishes the stops that an earlier process still owed, and follows what is left. */
   recover(): void {
-    const loopIds = new Set<string>()
-    for (const session of this.deps.store.openSessions()) {
-      if (session.stop !== 'requested') {
-        continue
-      }
-      if (isOver(this.deps.loops.getLoop(session.loopId))) {
-        loopIds.add(session.loopId)
+    const { store, loops } = this.deps
+    const asked = store.openSessions().filter(({ stop }) => stop === 'requested')
+    for (const loopId of new Set(asked.map((session) => session.loopId))) {
+      if (isOver(loops.getLoop(loopId))) {
+        this.loopEnded(loopId)
       } else {
-        // the loop came back paused, so its stop never happened
+        this.withdrawStops(loopId)
+      }
+    }
+    this.schedule()
+  }
+
+  /** For a loop that came back paused instead of ending, so its stop never happened. */
+  withdrawStops(loopId: string): void {
+    for (const session of this.deps.store.openSessions(loopId)) {
+      if (session.stop === 'requested') {
         this.deps.store.updateSession(session, { stop: null })
       }
     }
-    loopIds.forEach((loopId) => this.loopEnded(loopId))
-    this.schedule()
   }
 
   close(): void {

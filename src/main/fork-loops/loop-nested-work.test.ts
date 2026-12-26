@@ -499,6 +499,27 @@ describe('an agent that a loop pays for', () => {
     )
   })
 
+  it('starts and goes on again with a loop that crashed while it was being stopped', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const h = createNestedHarness({ config: adaptiveLoop() })
+    await h.startTurn()
+    await h.start('worker-1')
+    const settle = vi.spyOn(h.ledger, 'settleWorker').mockImplementation(() => {
+      throw new Error('database is busy')
+    })
+    await h.service.stop('loop-1', 'now')
+    await vi.waitFor(() => expect(h.row()).toMatchObject({ pauseReason: 'crashed' }))
+    settle.mockRestore()
+    warn.mockRestore()
+
+    h.observeIteration.mockClear()
+    h.agents.set('worker-1', { seen: 'idle', cost: { costUsd: 1, isPartial: false } })
+    await h.startTurn()
+    await expect(h.start('worker-2')).resolves.toBe('paid')
+    expect(h.nested.openSessions('loop-1').map(({ stop }) => stop)).toEqual([null, null])
+    await h.service.shutdown()
+  })
+
   it('may not loosen the limits of the loop that pays for it', async () => {
     const h = createNestedHarness({ config: LIMITED })
     await h.startTurn()
