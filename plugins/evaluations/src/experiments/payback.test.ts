@@ -230,7 +230,7 @@ describe('paybackEntriesOf', () => {
   })
 
   it('qualifies a launched measured verdict on a corrected ledger, charged once', () => {
-    const frozen = freezeFixture()
+    const frozen = freezeFixture({ nature: 'measured' })
     const schedule = buildTrialSchedule(frozen)
     const costOf = (armId: string): number => (armId === 'candidate' ? 150 : 200)
     const evidenceOf = (quality: 'estimated' | 'reported'): TrialEvidence[] =>
@@ -272,16 +272,19 @@ describe('paybackEntriesOf', () => {
       constraints: [{ id: 'permissions', status: 'passed' as const, reason: null }],
       measurements: { cost: measurement(cost), 'hidden-tests-passed': share }
     })
+    // Genuine launch-bound qualification under a controlled stand-in: the plan is measured
+    // and every counted trial proves launched through the trialOrigin seam, so the verdict's
+    // nature and origin come from the decision itself, never from relabelling a simulated one.
     const [decided] = decideExperiment({
       frozen,
       ledger: runFixture(frozen, improves),
       evaluator: { kind: 'plugin', id: 'evaluator' },
-      decidedAt: 10
+      decidedAt: 10,
+      trialOrigin: () => 'launched'
     })
     const verdict = {
       ...decided,
       id: 'verdict-measured',
-      nature: 'measured' as const,
       candidate: armResult(
         configurationDigest(frozen.plan.candidates[0].candidate.configuration),
         150

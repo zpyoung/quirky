@@ -4,6 +4,7 @@ import { uploads, type DatasetContext, type WithProjectDb } from '../dataset/dat
 import { configurationDigest, type Actor, type CandidateRef } from '../evidence/evidence-records'
 import type { EvaluationVerdict } from '../evidence/evaluation-verdict'
 import { fixtureDigest, fixturePlan } from '../experiments/experiment-fixtures'
+import { freezeExperimentPlan } from '../experiments/experiment-plan'
 import { openExperiment, saveVerdicts } from '../experiments/experiment-runner'
 import { openRecords } from '../records/sealed-records'
 import { frontierEntriesFrom } from '../search/frontier-records'
@@ -14,8 +15,20 @@ import type { SelectionRuleFile } from './selection-rule'
 
 const projectKey = 'project:shop'
 const owner: Actor = { kind: 'user', id: 'owner' }
-const resourceLimits = fixtureDigest('resource-limits')
-const plan = { ...fixturePlan(), basis: { ...fixturePlan().basis, resourceLimits } }
+// One consistent context everywhere: the frozen plan pins resourceLimits from its own
+// limits, and verdicts below reuse that exact basis instead of a fabricated digest.
+const cohort = { projectKey, taskClass: 'bug-fix', risk: 'low' }
+const draftPlan = fixturePlan()
+const frozenSelection = freezeExperimentPlan({
+  ...draftPlan,
+  basis: { ...draftPlan.basis, cohort },
+  cases: draftPlan.cases.map((planned) => ({ ...planned, cohort }))
+})
+if (!frozenSelection.ok) {
+  throw new Error(frozenSelection.reasons.map(({ code }) => code).join(' '))
+}
+const plan = frozenSelection.frozen.plan
+const resourceLimits = plan.basis.resourceLimits
 const baselineCandidate = plan.baseline.candidate
 const priorDigest = configurationDigest(baselineCandidate.configuration)
 const candidate = { ...plan.candidates[0].candidate, parentDigest: priorDigest }

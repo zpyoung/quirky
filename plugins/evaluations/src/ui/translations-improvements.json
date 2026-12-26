@@ -1,6 +1,9 @@
 {
   "en": {
     "improvements.tab": "Improvements",
+    "reason.evidence_recorded": "These attempts were made outside Quirky, so they can’t support a change in use.",
+    "reason.sample_below_minimum": "Too few independent issues.",
+    "reason.verdict_not_eligible": "The comparison didn’t show that the change is better.",
     "improvements.note": "Problems that keep coming back, and changes to try.",
     "improvements.window": "Finished work of the last",
     "improvements.weeks": "{count} weeks",
@@ -213,6 +216,9 @@
   },
   "es": {
     "improvements.tab": "Mejoras",
+    "reason.evidence_recorded": "Estos intentos se hicieron fuera de Quirky, así que no bastan para usar el cambio.",
+    "reason.sample_below_minimum": "Muy pocas incidencias independientes.",
+    "reason.verdict_not_eligible": "La comparación no demostró que el cambio sea mejor.",
     "improvements.note": "Problemas que se repiten y cambios que probar.",
     "improvements.window": "Trabajo terminado en las últimas",
     "improvements.weeks": "{count} semanas",
@@ -425,6 +431,9 @@
   },
   "fr": {
     "improvements.tab": "Améliorations",
+    "reason.evidence_recorded": "Ces tentatives ont été faites hors de Quirky : elles ne suffisent pas pour utiliser le changement.",
+    "reason.sample_below_minimum": "Trop peu de tickets indépendants.",
+    "reason.verdict_not_eligible": "La comparaison n’a pas montré que le changement est meilleur.",
     "improvements.note": "Les problèmes qui reviennent, et des changements à essayer.",
     "improvements.window": "Travail terminé ces",
     "improvements.weeks": "{count} semaines",
@@ -637,6 +646,9 @@
   },
   "ja": {
     "improvements.tab": "改善",
+    "reason.evidence_recorded": "これらの試行は Quirky の外で行われたため、変更を使う根拠にはなりません。",
+    "reason.sample_below_minimum": "独立した課題が少なすぎます。",
+    "reason.verdict_not_eligible": "比較では、変更のほうが良いとは示されませんでした。",
     "improvements.note": "繰り返し起きる問題と、試せる変更です。",
     "improvements.window": "対象期間",
     "improvements.weeks": "{count} 週間",
@@ -849,6 +861,9 @@
   },
   "ko": {
     "improvements.tab": "개선",
+    "reason.evidence_recorded": "이 시도는 Quirky 밖에서 이루어져 변경을 사용할 근거가 될 수 없습니다.",
+    "reason.sample_below_minimum": "독립적인 이슈가 너무 적습니다.",
+    "reason.verdict_not_eligible": "비교에서 변경이 더 낫다고 나타나지 않았습니다.",
     "improvements.note": "계속 반복되는 문제와 시도해 볼 변경 사항입니다.",
     "improvements.window": "완료된 작업 기간",
     "improvements.weeks": "{count}주",
@@ -1061,6 +1076,9 @@
   },
   "zh": {
     "improvements.tab": "改进",
+    "reason.evidence_recorded": "这些尝试是在 Quirky 之外进行的，不能作为启用改动的依据。",
+    "reason.sample_below_minimum": "独立的问题太少。",
+    "reason.verdict_not_eligible": "对比未表明改动更好。",
     "improvements.note": "反复出现的问题，以及可以尝试的改动。",
     "improvements.window": "已完成工作的时间范围",
     "improvements.weeks": "{count} 周",

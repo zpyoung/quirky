@@ -286,13 +286,34 @@ function startPlanned(): void {
 
 async function makeAttempts(): Promise<void> {
   const { store } = fixture
-  const id = checkId(searchId, awaitedCheck(store, searchId) ?? '')
-  while ((checkProgress(store, id)?.done ?? 0) < FAMILIES.length * 2) {
-    await openAttemptFolders(store, id, Date.now() + 60_000, awaitedWork)
-    for (const folder of openFolders(store, id)) {
-      await fixture.solve(folder, 1)
-      await takeResult(store, folder.workspaceId, statement(), personActor, awaitedWork)
+  const target = FAMILIES.length * 2
+  let advances = 0
+  for (;;) {
+    const awaited = awaitedCheck(store, searchId)
+    const id = checkId(searchId, awaited ?? '')
+    const done = checkProgress(store, id)?.done ?? 0
+    if (done >= target) {
+      return
     }
+    await openAttemptFolders(store, id, Date.now() + 60_000, awaitedWork)
+    const folders = openFolders(store, id)
+    if (folders.length > 0) {
+      for (const folder of folders) {
+        await fixture.solve(folder, 1)
+        await takeResult(store, folder.workspaceId, statement(), personActor, awaitedWork)
+      }
+      continue
+    }
+    // No folders yet is a state only a search pass can leave (the awaited check or its
+    // attempts are not planned yet); advancing is the only progress available, bounded so
+    // an impossible state fails with the actual counts instead of spinning to the timeout.
+    advances += 1
+    if (advances > 64) {
+      throw new Error(
+        `makeAttempts made no progress: check=${awaited ?? 'none'} done=${done}/${target} advances=${advances}`
+      )
+    }
+    await advance()
   }
 }
 
