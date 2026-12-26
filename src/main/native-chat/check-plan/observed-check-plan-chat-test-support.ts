@@ -13,6 +13,7 @@ import type { AgentSessionJournal } from '../agent-session-journal/journal-store
 import { openProviderTimelineRig } from '../agent-session-timeline/provider-timeline-assembler-test-support'
 import { CHAT, LOGGER, openCheckPlanChat } from './check-plan-chat-test-support'
 import { CheckCorrections } from './check-corrections'
+import { CiResume } from './ci-resume'
 import { CheckPlanObserver } from './check-plan-observer'
 import { CompletionClaims } from './completion-claims'
 
@@ -29,7 +30,9 @@ const named = (name: string): AgentJournalItemIdentity => ({
 export async function openObservedChat(
   kind: 'git' | 'folder' = 'folder',
   /** Set to also follow what the agent claims, with what Observe answers of a turn. */
-  claimsWith?: { trace?: ReadChatTurnTrace }
+  claimsWith?: { trace?: ReadChatTurnTrace },
+  /** Set to also resume the chat from a late CI failure; turnedOn is the module's switch. */
+  resumeWith?: { turnedOn?: boolean; failFirstSend?: boolean }
 ) {
   const chat = openCheckPlanChat(kind)
   const rig = await openProviderTimelineRig()
@@ -37,6 +40,9 @@ export async function openObservedChat(
   let observer: CheckPlanObserver
   let corrections: CheckCorrections
   let hostGone = false
+  /** Every correction message the host tried to send into the chat, successful or not. */
+  const sent: { sessionId: string; text: string; clientOperationId: string; failed: boolean }[] = []
+  let sendAttempts = 0
   const watch = () => {
     corrections = new CheckCorrections({
       records: chat.records,
@@ -45,6 +51,26 @@ export async function openObservedChat(
       journal: () => journal,
       now: () => 2
     })
+    const ciResume = resumeWith
+      ? new CiResume({
+          records: chat.records,
+          service: chat.service,
+          corrections,
+          journal: () => journal,
+          sendTurn: async ({ sessionId, text, clientOperationId }) => {
+            sendAttempts += 1
+            const failed = resumeWith.failFirstSend === true && sendAttempts === 1
+            sent.push({ sessionId, text, clientOperationId, failed })
+            if (failed) {
+              throw new Error('the host went away mid-send')
+            }
+            return 'sent'
+          },
+          correctionTurnedOn: () => resumeWith.turnedOn !== false,
+          recheck: (sessionId) => observer.recheck(sessionId),
+          logger: LOGGER
+        })
+      : null
     const claims =
       claimsWith &&
       new CompletionClaims({
@@ -63,6 +89,9 @@ export async function openObservedChat(
       replaced: claims && ((sessionId, checklist) => claims.replaced(sessionId, checklist)),
       fence: () => 1,
       logger: LOGGER,
+      afterCiRead: ciResume
+        ? (sessionId, review) => ciResume.observe(sessionId, review)
+        : undefined,
       ciPollMs: 20
     })
     const told = journal
@@ -134,6 +163,7 @@ export async function openObservedChat(
   return {
     chat,
     append,
+    sent,
     idle: () => observer.idle(),
     turnEnded: () => observer.turnEnded(CHAT, 60_000),
     turn,

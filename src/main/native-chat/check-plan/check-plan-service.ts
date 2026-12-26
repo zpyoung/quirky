@@ -245,7 +245,10 @@ export class CheckPlanService {
       return
     }
     for (const check of checks) {
-      const { status, reason, url, startedAt } = ciOutcome(check.ci ?? [], reported)
+      const { status, reason, url, startedAt, runId, checkRunId } = ciOutcome(
+        check.ci ?? [],
+        reported
+      )
       const recordId = `ci:${commit}:${check.id}`
       const known = this.deps.records.results(sessionId)
       const own = known.find(({ id }) => id === recordId)
@@ -272,7 +275,8 @@ export class CheckPlanService {
           evidence: [{ id: evidence, digest: null }]
         },
         files: [],
-        urls: url ? { [evidence]: url } : {}
+        urls: url ? { [evidence]: url } : {},
+        ...(runId !== null || checkRunId !== null ? { ciRun: { runId, checkRunId } } : {})
       })
     }
   }

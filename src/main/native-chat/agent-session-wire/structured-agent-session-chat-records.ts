@@ -1,4 +1,6 @@
 import { HarnessBridgeRecords } from '../../pi/harness-bridge/harness-bridge-records'
+import { harnessStarts } from '../../pi/harness-bridge/harness-start-record'
+import type { HostInitiatedSessionMutations } from './structured-agent-session-host-mutations'
 import { createHostChatContext } from '../chat-context/host-chat-context'
 import { createHostCheckPlan } from '../check-plan/host-check-plan'
 import { createChatWorkFacts } from '../check-plan/chat-work-facts'
@@ -9,12 +11,42 @@ import { TurnUndoRecords } from '../turn-review/undo/turn-undo-records'
 import type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
 
 /** What a host stores about a chat beside its journal, and forgets with it. */
-export function createHostChatRecords(deps: () => StructuredAgentSessionHostDeps) {
+export function createHostChatRecords(
+  deps: () => StructuredAgentSessionHostDeps,
+  mutations?: () => HostInitiatedSessionMutations
+) {
   const harnessRecords = new HarnessBridgeRecords(() => deps().journalDatabase)
   const fileChangeNotes = new FileChangeNotes(() => deps().journalDatabase)
   const turnUndos = new TurnUndoRecords(() => deps().journalDatabase)
   const freshStarts = new FreshStartRecords(() => deps().journalDatabase)
-  const checkPlan = createHostCheckPlan(deps, (sessionId) => freshStarts.replacedRequest(sessionId))
+  // A late CI failure resumes only chats whose person turned check-correction on at their last start.
+  const sendCorrection = async (input: {
+    sessionId: string
+    text: string
+    clientOperationId: string
+  }) => {
+    const hostMutations = mutations?.()
+    if (!hostMutations) {
+      return 'refused' as const
+    }
+    const result = await hostMutations.sendTurn(input.sessionId, input.text, {
+      clientOperationId: input.clientOperationId,
+      callerKey: 'host:ci-resume'
+    })
+    if (!result.ok) {
+      return 'refused' as const
+    }
+    return 'queued' in result.value ? ('queued' as const) : ('sent' as const)
+  }
+  const correctionTurnedOn = (sessionId: string): boolean =>
+    harnessStarts(harnessRecords, sessionId)
+      .at(-1)
+      ?.configuration.modules.includes('check-correction') ?? false
+  const checkPlan = createHostCheckPlan(
+    deps,
+    (sessionId) => freshStarts.replacedRequest(sessionId),
+    mutations ? { send: sendCorrection, correctionTurnedOn } : undefined
+  )
   const chatContext = createHostChatContext(deps, harnessRecords, (sessionId) =>
     projectKnowledge.next(sessionId)
   )

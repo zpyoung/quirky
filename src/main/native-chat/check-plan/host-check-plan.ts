@@ -31,6 +31,7 @@ import { readWorkspaceCheckInput } from './workspace-check-input'
 import { digestOf } from './check-policy'
 import { lastCheckEnd, type LastCheckEnd } from './check-verdicts'
 import { readProviderChecks } from './ci-check-evidence'
+import { CiResume, type CiResumeSend } from './ci-resume'
 import { CompletionClaims } from './completion-claims'
 import { failureText } from './correction-request'
 import { checksCovering } from './policy-in-force'
@@ -176,7 +177,9 @@ export type CheckEvidenceNow = {
 
 export function createHostCheckPlan(
   deps: () => HostDeps,
-  replacedRequest: (sessionId: string) => string | null = () => null
+  replacedRequest: (sessionId: string) => string | null = () => null,
+  /** Absent, a late CI result only updates the checklist; it never wakes the chat. */
+  resume?: { send: CiResumeSend; correctionTurnedOn: (sessionId: string) => boolean }
 ) {
   const records = new CheckPlanRecords(() => deps().journalDatabase)
   const directory = async (sessionId: string) =>
@@ -210,6 +213,20 @@ export function createHostCheckPlan(
     },
     replacedRequest
   })
+  const ciResume = resume
+    ? new CiResume({
+        records,
+        service,
+        corrections,
+        journal: (sessionId) => observer.journal(sessionId),
+        sendTurn: resume.send,
+        correctionTurnedOn: resume.correctionTurnedOn,
+        recheck: (sessionId) => observer.recheck(sessionId),
+        get logger() {
+          return deps().logger
+        }
+      })
+    : null
   const claims: CompletionClaims = new CompletionClaims({
     records,
     journal: (sessionId) => observer.journal(sessionId),
@@ -229,6 +246,7 @@ export function createHostCheckPlan(
     replaced: (sessionId, checklist) => claims.replaced(sessionId, checklist),
     fence: (sessionId) => structuredAgentSessionConversationFence(deps().store, sessionId),
     canWrite: () => !deps().store.readOnly,
+    afterCiRead: ciResume ? (sessionId, review) => ciResume.observe(sessionId, review) : undefined,
     get logger() {
       return deps().logger
     }

@@ -42,6 +42,8 @@ export type CheckPlanObserverDeps = {
   replaced?: (sessionId: string, checklist: VerificationChecklist) => VerificationChecklist
   /** Tests drive this; production takes the default. */
   ciPollMs?: number
+  /** A CI read landed for this chat; the host may resume it from that result. */
+  afterCiRead?: (sessionId: string, review: ChatReviewLink) => Promise<void> | void
 }
 
 // weak so an idle-released journal is not kept alive by the observer
@@ -426,6 +428,7 @@ export class CheckPlanObserver {
     if (head || read) {
       this.refresh(sessionId, state)
     }
+    await this.deps.afterCiRead?.(sessionId, review)
     clearTimeout(state.ciPoll)
     if (waiting && Date.now() < state.ciPollUntil) {
       // The refresh above comes first, or slow ones would pile up behind the polls.

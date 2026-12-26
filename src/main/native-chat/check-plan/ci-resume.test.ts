@@ -1,0 +1,165 @@
+// A finished turn goes idle while CI runs; the result that lands later may wake it once, and
+// only when it still belongs to that chat, that host, that commit and that request.
+
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { chatReviewNoticeBody, type ChatReviewVerdict } from '../../../shared/native-chat-review'
+import { closeProviderTimelineRigs } from '../agent-session-timeline/provider-timeline-assembler-test-support'
+import { CHAT, ciCheck, removeCheckPlanChats, review } from './check-plan-chat-test-support'
+import { openObservedChat } from './observed-check-plan-chat-test-support'
+
+afterEach(async () => {
+  await closeProviderTimelineRigs()
+  removeCheckPlanChats()
+})
+
+type Jobs = Parameters<typeof ciCheck>[1][]
+
+async function pushed(resumeWith?: { turnedOn?: boolean; failFirstSend?: boolean }) {
+  const observed = await openObservedChat('git', undefined, resumeWith ?? {})
+  const { chat, append, turn } = observed
+  await turn('turn-1', 'running')
+  chat.write('src/retry.ts', 'edited\n')
+  const head = chat.commit()
+  const ran = (jobs: Jobs) => {
+    chat.world.ci = jobs.map((job, index) => ciCheck(`ui ${index}`, job))
+  }
+  const notice = (said: ChatReviewVerdict, at = head) =>
+    append(
+      'checks',
+      chatReviewNoticeBody({ kind: 'checks', review: review(), head: at, verdict: said }),
+      'turn-1'
+    )
+  return { ...observed, head, ran, notice }
+}
+
+const failed: Jobs = [{ conclusion: 'failure' }]
+const pending: Jobs = [{ status: 'in_progress', conclusion: null }]
+const passed: Jobs = [{}]
+
+describe('resuming a chat from a late CI result', () => {
+  it('sends the one correction when CI fails after the turn ended, and never again', async () => {
+    const { chat, ran, notice, turn, sent, ui } = await pushed()
+    ran(pending)
+    await notice('failed')
+    await turn('turn-1', 'completed')
+    expect(ui()).toMatchObject({ status: 'pending' })
+    expect(sent).toEqual([])
+
+    ran(failed)
+    await vi.waitFor(() => expect(sent).toHaveLength(1), 10_000)
+    expect(sent[0]?.text).toContain('Rendered UI')
+    expect(sent[0]?.clientOperationId).toMatch(/^\d{13}-[0-9a-f]{32}$/)
+    expect(chat.records.corrections(CHAT)).toMatchObject([{ state: 'started' }])
+    expect(chat.records.ciWatch(CHAT)).toMatchObject({ state: 'delivered', reason: null })
+
+    await notice('failed')
+    await vi.waitFor(() => expect(ui()).toMatchObject({ status: 'failed' }), 10_000)
+    expect(sent).toHaveLength(1)
+  })
+
+  it('raced duplicate wakes still send only once', async () => {
+    const { ran, notice, turn, sent } = await pushed()
+    ran(failed)
+    await Promise.all([notice('failed'), notice('failed'), notice('failed')])
+    await turn('turn-1', 'completed')
+    await vi.waitFor(() => expect(sent).toHaveLength(1), 10_000)
+    expect(sent).toHaveLength(1)
+  })
+
+  it('a passing CI closes the watch without waking the chat', async () => {
+    const { chat, ran, notice, turn, sent, ui } = await pushed()
+    ran(passed)
+    await notice('passed')
+    await turn('turn-1', 'completed')
+    expect(ui()).toMatchObject({ status: 'passed' })
+    expect(sent).toEqual([])
+    expect(chat.records.ciWatch(CHAT)).toMatchObject({ state: 'closed', reason: 'settled' })
+  })
+
+  it('CI being unavailable holds the watch; the later failure still resumes', async () => {
+    const { chat, ran, notice, turn, sent } = await pushed()
+    chat.world.ci = []
+    await notice('failed')
+    await turn('turn-1', 'completed')
+    expect(sent).toEqual([])
+    expect(chat.records.ciWatch(CHAT)).toMatchObject({ state: 'following' })
+
+    ran(failed)
+    await notice('failed')
+    await vi.waitFor(() => expect(sent).toHaveLength(1), 10_000)
+  })
+
+  it('does nothing when check-correction is not turned on', async () => {
+    const { chat, ran, notice, turn, sent, ui } = await pushed({ turnedOn: false })
+    ran(failed)
+    await notice('failed')
+    await turn('turn-1', 'completed')
+    expect(ui()).toMatchObject({ status: 'failed' })
+    expect(sent).toEqual([])
+    expect(chat.records.ciWatch(CHAT)).toBeNull()
+  })
+
+  it('preserves a stopped chat when the late result arrives', async () => {
+    const { chat, ran, notice, turn, sent } = await pushed()
+    ran(failed)
+    await notice('failed')
+    await turn('turn-1', 'interrupted')
+    expect(sent).toEqual([])
+    expect(chat.records.ciWatch(CHAT)).toBeNull()
+  })
+
+  it('ignores a failure for a superseded commit after a force push', async () => {
+    const { chat, ran, notice, turn, sent } = await pushed()
+    ran(pending)
+    await notice('failed')
+    await turn('turn-1', 'completed')
+    expect(sent).toEqual([])
+
+    chat.write('src/retry.ts', 'pushed again\n')
+    const head = chat.commit()
+    await notice('failed', head)
+    await vi.waitFor(() => expect(sent).toHaveLength(1), 10_000)
+    expect(chat.records.ciWatch(CHAT)).toMatchObject({ commit: head, state: 'delivered' })
+  })
+
+  it('local edits since the submitted commit supersede the result', async () => {
+    const { chat, ran, notice, turn, sent, idle } = await pushed()
+    chat.write('src/retry.ts', 'edited after the push\n')
+    ran(failed)
+    await notice('failed')
+    await turn('turn-1', 'completed')
+    await idle()
+    expect(sent).toEqual([])
+    expect(chat.records.corrections(CHAT)).toEqual([])
+  })
+
+  it('resends the claimed correction after a restart, under the same operation', async () => {
+    const { chat, ran, notice, turn, sent, restart } = await pushed({ failFirstSend: true })
+    ran(failed)
+    await notice('failed')
+    await turn('turn-1', 'completed')
+    await vi.waitFor(() => expect(sent).toHaveLength(1), 10_000)
+    expect(sent[0]?.failed).toBe(true)
+    expect(chat.records.ciWatch(CHAT)).toMatchObject({ state: 'delivering' })
+
+    await restart()
+    await vi.waitFor(() => expect(sent).toHaveLength(2), 10_000)
+    expect(sent[1]?.failed).toBe(false)
+    expect(sent[1]?.clientOperationId).toBe(sent[0]?.clientOperationId)
+    expect(chat.records.corrections(CHAT)).toMatchObject([{ state: 'started' }])
+    expect(chat.records.ciWatch(CHAT)).toMatchObject({ state: 'delivered' })
+  })
+
+  it('binds the watch to the run CI reported', async () => {
+    const { chat, ran, notice, turn, sent, idle } = await pushed()
+    ran([{ workflowRunId: 4242, checkRunId: 99, conclusion: 'failure' }])
+    await notice('failed')
+    await turn('turn-1', 'completed')
+    await idle()
+    expect(sent).toHaveLength(1)
+    expect(chat.records.ciWatch(CHAT)?.checks).toMatchObject([
+      { checkId: 'ui', runId: '4242', checkRunId: '99' }
+    ])
+    expect(chat.records.ciWatch(CHAT)).toMatchObject({ host: 'local' })
+  })
+})

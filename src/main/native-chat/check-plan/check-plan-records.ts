@@ -53,6 +53,10 @@ CREATE TABLE IF NOT EXISTS journal_check_spending (
   spending TEXT NOT NULL,
   PRIMARY KEY (session_id, request_id)
 );
+CREATE TABLE IF NOT EXISTS journal_check_watches (
+  session_id TEXT NOT NULL PRIMARY KEY,
+  watch TEXT NOT NULL
+);
 `
 const RESULTS_PER_CHAT = 400
 /** A replaced row holds what its claim came to, so only the newest are read again. */
@@ -118,6 +122,60 @@ export type SpentAllowance = {
 }
 /** What the request's model calls cost by the end of this turn. */
 type NotedCost = { turnId: string; costMicros: number }
+
+/** One check of a watched commit, as CI last reported it: the binding a resume must match. */
+export type CiWatchCheck = {
+  checkId: string
+  /** The provider run the check belongs to; null when CI names none. */
+  runId: string | null
+  /** The provider's own id for this check in that run; null when CI names none. */
+  checkRunId: string | null
+  attempt: number
+}
+
+/** The authorized CI wait of one chat: which commit's checks may resume it, and no other. Watching
+ *  grants nothing else: no run is started, pushed or opened from here. */
+export type CiWatch = {
+  /** The head SHA the checks ran on. */
+  commit: string
+  /** The execution host that owns the chat and read the evidence. */
+  host: string
+  review: { provider: 'github' | 'gitlab'; url: string }
+  /** The person's request the result belongs to; a newer one supersedes this watch. */
+  requestId: string
+  /** Digest of the commit's tree input, so local edits since the submission supersede it too. */
+  inputDigest: string
+  checks: CiWatchCheck[]
+  state: 'following' | 'delivering' | 'delivered' | 'closed'
+  /** The correction claimed for a late failure, once one is. */
+  operationId: string | null
+  /** The exact text that correction sends, kept so a restart resends it under the same operation. */
+  message: string | null
+  /** Why a delivered or closed watch ended, in host words. */
+  reason: string | null
+  openedAt: number
+}
+
+const ciWatchSchema: z.ZodType = z.strictObject({
+  commit: z.string(),
+  host: z.string(),
+  review: z.strictObject({ provider: z.enum(['github', 'gitlab']), url: z.string() }),
+  requestId: z.string(),
+  inputDigest: z.string(),
+  checks: z.array(
+    z.strictObject({
+      checkId: z.string(),
+      runId: z.string().nullable(),
+      checkRunId: z.string().nullable(),
+      attempt: z.number()
+    })
+  ),
+  state: z.enum(['following', 'delivering', 'delivered', 'closed']),
+  operationId: z.string().nullable(),
+  message: z.string().nullable(),
+  reason: z.string().nullable(),
+  openedAt: z.number()
+})
 /** Names no message: the row of what a chat was started with. */
 const CARRIED_IN = ''
 
@@ -173,6 +231,26 @@ export class CheckPlanRecords {
       .run(sessionId, JSON.stringify(plan))
   }
 
+  /** The chat's authorized CI watch, as last saved; null when it has none or it can't be read. */
+  ciWatch(sessionId: string): CiWatch | null {
+    const row = this.db()
+      ?.prepare('SELECT watch FROM journal_check_watches WHERE session_id=?')
+      .get(sessionId)
+    if (!row) {
+      return null
+    }
+    const read = ciWatchSchema.safeParse(JSON.parse(String(row.watch)))
+    return read.success ? read.data : null
+  }
+
+  /** Replaces the chat's CI watch. One watch stands at a time; a newer commit or request supersedes it. */
+  saveCiWatch(sessionId: string, watch: CiWatch): void {
+    this.db()
+      ?.prepare(
+        'INSERT INTO journal_check_watches (session_id, watch) VALUES (?, ?) ON CONFLICT (session_id) DO UPDATE SET watch=excluded.watch'
+      )
+      .run(sessionId, JSON.stringify(watch))
+  }
   /** Oldest first. */
   results(sessionId: string): StoredCheck[] {
     const rows =
@@ -413,6 +491,9 @@ export class CheckPlanRecords {
       db.prepare(
         'INSERT INTO journal_check_results (session_id, record_id, record) SELECT ?, record_id, record FROM journal_check_results WHERE session_id=? ORDER BY rowid'
       ).run(to, from)
+      db.prepare(
+        'INSERT INTO journal_check_watches (session_id, watch) SELECT ?, watch FROM journal_check_watches WHERE session_id=?'
+      ).run(to, from)
       this.saveSpending(to, CARRIED_IN, spent)
     })
   }
@@ -426,5 +507,6 @@ export class CheckPlanRecords {
     db?.prepare('DELETE FROM journal_check_claims WHERE session_id=?').run(sessionId)
     db?.prepare('DELETE FROM journal_check_claim_updates WHERE session_id=?').run(sessionId)
     db?.prepare('DELETE FROM journal_check_spending WHERE session_id=?').run(sessionId)
+    db?.prepare('DELETE FROM journal_check_watches WHERE session_id=?').run(sessionId)
   }
 }
