@@ -5,6 +5,7 @@ import { LoopRubricArtifactSchema } from './loop-rubric'
 /** The agent the person chose. It lives on the loop itself, so no pool member can take its id. */
 export const MAIN_MEMBER_ID = 'main'
 export const DEFAULT_MAX_AGENT_CHANGES = 4
+export const AGENT_POOL_MAX = 5
 
 const LoopAgentBindingSchema = z
   .object({
@@ -61,7 +62,7 @@ export const LoopAgentPlanSchema = z
     exploration: LoopExplorationSchema,
     pool: z
       .array(LoopPoolMemberSchema)
-      .max(5)
+      .max(AGENT_POOL_MAX)
       .refine(hasUniqueIds, { message: 'Agent IDs must be unique' })
       .default([]),
     /** A fixed rotation, in iterations. It changes who works, not when the loop pauses. */
