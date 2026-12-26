@@ -87,12 +87,16 @@ export function pinnedContextModule(
       }),
       manifest: hostEvent(events.manifest, (answer, call) => {
         // Only permitted items are named here: this row is readable by the agent.
+        // Unavailable is silent: no provider is licensed for this chat, so there is
+        // no missing-resources state to report.
         call.note(
           answer.status === 'available'
             ? answer.unresolved.length > 0
               ? `Agent resources: ${counted(answer.items.length, 'offered')} and ${counted(answer.unresolved.length, 'required input')} unresolved.`
               : null
-            : 'Agent resources are unavailable: Project Resources did not answer.'
+            : answer.status === 'denied'
+              ? 'Agent resources are unavailable: Project Resources did not answer.'
+              : null
         )
       })
     }

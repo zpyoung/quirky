@@ -36,8 +36,7 @@ const denied = (): AgentManifestResult => ({ status: 'denied' })
  *  failure — plugin off, not granted, workspace unknown, older plugin — is explicit. */
 async function agentManifestOf(
   host: HarnessPluginHost & Pick<PluginService, 'providers'>,
-  chat: { workspace: string; workspaceKind: string; session: string },
-  negotiated: Set<string>
+  chat: { workspace: string; workspaceKind: string; session: string }
 ): Promise<AgentManifestResult> {
   let projectKey: string | null = null
   try {
@@ -75,25 +74,27 @@ async function agentManifestOf(
       null
     )
     if (!answer?.available) {
-      // Negotiated at a supported host only once the provider has answered for this
-      // project. Before that, a slow first start is unavailable, never a refusal that
-      // disables ordinary work; after it, a failure cannot be read as consent to send.
-      return negotiated.has(projectKey) ? denied() : unavailable()
+      // The provider is licensed, approved and granted for this chat, so a failed
+      // first read is a refusal to verify, never an absence to fall back from.
+      return denied()
     }
-    negotiated.add(projectKey)
     const result = answer.result as {
       manifest?: { unresolved?: { resourceId: string; reason: string }[] }
       agentManifest?: unknown[]
       checkedAt?: number
     }
+    // A governed provider that answered nonsense has not verified anything.
+    if (!Array.isArray(result.agentManifest) || !Array.isArray(result.manifest?.unresolved)) {
+      return denied()
+    }
     return agentManifestResult.parse({
       status: 'available',
-      items: result.agentManifest ?? [],
-      unresolved: result.manifest?.unresolved ?? [],
+      items: result.agentManifest,
+      unresolved: result.manifest.unresolved,
       checkedAt: result.checkedAt ?? 0
     })
   } catch {
-    return projectKey && negotiated.has(projectKey) ? denied() : unavailable()
+    return projectKey ? denied() : unavailable()
   }
 }
 
@@ -104,10 +105,9 @@ export function pluginHarnessSources(
     }
 ): HarnessCapabilitySources {
   const { languageServers: servers, sourceSnapshots: workspaces, chatTraces: traces } = host.options
-  const negotiated = new Set<string>()
   return {
     plugins: pluginHarnessCapabilities(host),
-    agentManifest: (chat) => agentManifestOf(host, chat, negotiated),
+    agentManifest: (chat) => agentManifestOf(host, chat),
     impact: pluginImpactProvider(host),
     ownership: pluginOwnershipSource(host),
     ...(servers && workspaces ? { languages: { servers, workspaces } } : {}),

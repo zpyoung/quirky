@@ -365,6 +365,7 @@ export type HarnessModuleMessages = {
  *  or by itself, at most one for each request. */
 export type HarnessModuleSettings = {
   present: { cards: 'text' | 'on-request' | 'automatic' }
+  'pinned-context'?: { manifest: boolean }
 }
 
 /** The Pi events a module may listen to, with the fields it may rely on. */

@@ -62,6 +62,8 @@ describe('pinned-context manifest request', () => {
     mod.events.manifest?.stored(available, noted)
     expect(notes).toEqual([null])
     mod.events.manifest?.stored({ status: 'unavailable' }, noted)
+    expect(notes.at(-1)).toBeNull()
+    mod.events.manifest?.stored({ status: 'denied' }, noted)
     expect(notes.at(-1)).toContain('unavailable')
   })
 })

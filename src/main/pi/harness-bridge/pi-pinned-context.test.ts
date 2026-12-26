@@ -52,10 +52,13 @@ function realManifest() {
   })
 }
 
-function fakeBridge(answers: {
-  effective: () => Promise<unknown>
-  manifest: () => Promise<unknown>
-}) {
+function fakeBridge(
+  answers: {
+    effective: () => Promise<unknown>
+    manifest: () => Promise<unknown>
+  },
+  licensed = true
+) {
   const hooks = new Map()
   const listeners = new Map()
   const bridge = {
@@ -82,6 +85,7 @@ function fakeBridge(answers: {
     showStatus: (text: string | null) => {
       bridge.statuses.push(text)
     },
+    settings: () => (licensed ? { manifest: true } : undefined),
     offerTool: (tool: { name: string }) => {
       bridge.tools.push(tool.name)
     }
@@ -267,6 +271,27 @@ describe('pinned-context hook enforcement', () => {
     const result = await contextOf(older)({ messages: ['orig'] }, run, {})
     expect(JSON.stringify(result)).toContain('PINNED-TEXT')
     expect(JSON.stringify(result)).not.toContain('undefined')
+  })
+
+  it('skips the manifest request entirely when no provider is licensed', async () => {
+    const bridge = fakeBridge(
+      {
+        effective,
+        manifest: async () => ({ status: 'available', items: [], unresolved: [], checkedAt: 1 })
+      },
+      false
+    )
+    const abort = vi.fn()
+    const started = bridge.listeners.get('agent_start') as (
+      event: object,
+      context: { abort: () => void }
+    ) => Promise<void>
+    await started({}, { abort })
+    expect(abort).not.toHaveBeenCalled()
+    const result = await contextOf(bridge)({ messages: ['orig'] }, run, {})
+    expect(JSON.stringify(result)).toContain('PINNED-TEXT')
+    expect(bridge.requests).not.toContain('manifest')
+    expect(bridge.reports.filter(([name]) => name === 'manifest')).toEqual([])
   })
 
   it('injects nothing when pins fail and the manifest is unavailable', async () => {

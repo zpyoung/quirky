@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
 import { toolRequest } from '../../shared/plugins/plugin-tools'
 import { invokePluginCommand } from './plugin-command-invocation'
-import { pluginHarnessCapabilities } from './plugin-harness-capabilities'
+import { pluginHarnessCapabilities, pluginHarnessSources } from './plugin-harness-capabilities'
 
 const { signal } = new AbortController()
 const FOLDER_CHAT = {
@@ -157,5 +157,84 @@ it('says when a plugin that declares reads lists none', async () => {
   await expect(source.list(FOLDER_CHAT, ANY, signal)).resolves.toEqual({
     capabilities: [],
     complete: false
+  })
+})
+
+describe('the licensed agent-manifest source', () => {
+  function manifestHost(read: () => Promise<unknown>, present: boolean) {
+    const plugin = { pluginKey: 'quirky.project-resources', projectScopes: ['project:one'] }
+    const providers = { read: vi.fn(read) }
+    const host = {
+      options: {
+        projectCatalog: async () => ({
+          projects: [{ id: 'one', displayName: 'One', sourceRepoIds: ['repo-1'] }],
+          folders: [],
+          repos: [{ id: 'repo-1', projectGroupId: null }],
+          groups: [],
+          worktrees: [{ id: WORKTREE_CHAT.workspace, repoId: 'repo-1', projectId: 'one' }]
+        })
+      },
+      whenReady: async () => {},
+      getDiscovered: () => [plugin],
+      findValidPlugin: () => (present ? plugin : null),
+      activationState: () => 'approved',
+      providers
+    }
+    // SAFETY: the fake carries only the fields the manifest source reads.
+    const sources = pluginHarnessSources(host as never)
+    return { sources, providers }
+  }
+
+  it('answers unavailable without asking when no provider is present', async () => {
+    const { sources, providers } = manifestHost(
+      async () => ({ available: true, result: {} }),
+      false
+    )
+    await expect(sources.agentManifest?.(WORKTREE_CHAT)).resolves.toEqual({ status: 'unavailable' })
+    expect(providers.read).not.toHaveBeenCalled()
+  })
+
+  it('blocks on a first-read timeout and on a malformed answer from an approved provider', async () => {
+    vi.useFakeTimers()
+    try {
+      const slow = manifestHost(() => new Promise(() => {}), true)
+      const pending = slow.sources.agentManifest?.(WORKTREE_CHAT)
+      await vi.advanceTimersByTimeAsync(5_000)
+      await expect(pending).resolves.toEqual({ status: 'denied' })
+    } finally {
+      vi.useRealTimers()
+    }
+    const malformed = manifestHost(async () => ({ available: true, result: { bogus: 1 } }), true)
+    await expect(malformed.sources.agentManifest?.(WORKTREE_CHAT)).resolves.toEqual({
+      status: 'denied'
+    })
+  })
+
+  it('passes a well-formed manifest through', async () => {
+    const item = {
+      resourceId: 'res_1',
+      kind: 'snippet',
+      policy: 'on-demand',
+      disposition: 'handle-offered',
+      revision: 1,
+      bindingRevision: 1,
+      deliveredBytes: 0,
+      readCostBytes: 3,
+      instructionAuthority: 'none',
+      handle: 'res-handle-x'
+    }
+    const { sources } = manifestHost(
+      async () => ({
+        available: true,
+        result: { manifest: { unresolved: [] }, agentManifest: [item], checkedAt: 7 }
+      }),
+      true
+    )
+    await expect(sources.agentManifest?.(WORKTREE_CHAT)).resolves.toEqual({
+      status: 'available',
+      items: [item],
+      unresolved: [],
+      checkedAt: 7
+    })
   })
 })

@@ -126,6 +126,12 @@ export const pinnedContext = defineHarnessModule({
      *  handles from before. An older Quirky that cannot answer is unavailable, which leaves
      *  ordinary chats pins-only; denied and unresolved-required are never treated as empty. */
     const askManifest = async (): Promise<AgentManifestResult> => {
+      // Licensed capability negotiation: only a host that told us it has a manifest
+      // provider is ever asked. Older hosts and no-source chats skip the request
+      // entirely and keep their existing pin behavior.
+      if (bridge.settings()?.manifest !== true) {
+        return { status: 'unavailable' }
+      }
       let manifest: AgentManifestResult
       try {
         manifest = await bridge.request('manifest', {}, { timeoutMs: MANIFEST_MS })

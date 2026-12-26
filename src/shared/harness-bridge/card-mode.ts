@@ -11,4 +11,8 @@ export const cardModeSchema = z.enum(CARD_MODES)
 export const DEFAULT_CARD_MODE: CardMode = 'on-request'
 
 /** What the host tells an extension about its modules, beside which of them are on. */
-export type HarnessModuleSettings = { present: { cards: CardMode } }
+export type HarnessModuleSettings = {
+  present: { cards: CardMode }
+  /** Whether this host licensed a manifest provider for pinned-context. Absent on older hosts. */
+  'pinned-context'?: { manifest: boolean }
+}
