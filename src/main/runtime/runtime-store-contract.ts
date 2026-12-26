@@ -193,6 +193,8 @@ export type RuntimeStore = {
     nativeChatViewReplies?: GlobalSettings['nativeChatViewReplies']
     nativeChatInlineVisuals?: GlobalSettings['nativeChatInlineVisuals']
     piBoltProgressObservation?: GlobalSettings['piBoltProgressObservation']
+    piBoltProgressAdvice?: GlobalSettings['piBoltProgressAdvice']
+    piBoltProgressRecovery?: GlobalSettings['piBoltProgressRecovery']
     nativeChatInheritShellEnvironment?: GlobalSettings['nativeChatInheritShellEnvironment']
     nativeChatShellEnvironmentVariables?: GlobalSettings['nativeChatShellEnvironmentVariables']
     aiVaultSearch?: GlobalSettings['aiVaultSearch']

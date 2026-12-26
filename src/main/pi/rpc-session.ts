@@ -31,6 +31,7 @@ import { PiRpcSessionStartup } from './rpc-session-startup'
 import { builtInPiRpcProfile, type PiRpcAgentProfile } from './rpc-agent-profile'
 import { PiRpcAgentData } from './rpc-agent-data'
 import { PiRpcProgressObserver } from './rpc-progress-observer'
+import { PiRpcProgressRecovery, type PiProgressMode } from './rpc-progress-recovery'
 import { PiRpcSubagents } from './rpc-subagents'
 import { PiRpcSubagentTranscripts } from './rpc-subagent-transcripts'
 import type { AgentChildWorkEvidence } from '../../shared/agent-status-child-work-evidence'
@@ -68,6 +69,14 @@ export type PiRpcSessionDeps = {
   onChildWorkEvidence?: (sessionId: string, evidence: AgentChildWorkEvidence[]) => void
   /** Opt-in observation-only stall detection (FAB-53), read per chat. Off by default; never steers. */
   progressObservation?: boolean | (() => boolean)
+  /** Opt-in progress mode (FAB-53, FAB-56, FAB-77); wins over progressObservation and is read again at each turn boundary. */
+  progressMode?: PiProgressMode | (() => PiProgressMode)
+  /** Whether an independent consult surface is installed on this host (FAB-56 offers). */
+  consultAvailable?: () => boolean
+  /** Real candidate-checkpoint preview text under the stable objective revision (#1713); null when none. */
+  checkpointPreview?: (sessionId: string) => Promise<string | null>
+  /** Whether the check plan shows pending verification for this chat; null when unknown. */
+  verificationPending?: (sessionId: string) => Promise<boolean | null>
 }
 
 /** Both repeat messages Pi already streamed, so a long run can push them past the line limit. */
@@ -84,6 +93,7 @@ export class PiRpcSession {
   private readonly data: PiRpcAgentData
   private readonly subagents: PiRpcSubagents
   readonly progress: PiRpcProgressObserver | null
+  readonly recovery: PiRpcProgressRecovery | null
   readonly selected = new Map<string, string>()
   /** The sends this child holds: each from its handover until its settlement. */
   readonly heldSends = new Set<string>()
@@ -143,14 +153,41 @@ export class PiRpcSession {
       journal: () => sink.journalItems(),
       diagnostic: diagnose
     })
-    const progressOn =
-      typeof deps.progressObservation === 'function'
-        ? deps.progressObservation()
-        : deps.progressObservation === true
+    const resolveProgressMode = (): PiProgressMode => {
+      if (typeof deps.progressMode === 'function') {
+        return deps.progressMode()
+      }
+      if (deps.progressMode !== undefined) {
+        return deps.progressMode
+      }
+      if (typeof deps.progressObservation === 'function') {
+        return deps.progressObservation() ? 'observe' : 'off'
+      }
+      return deps.progressObservation === true ? 'observe' : 'off'
+    }
+    const priorGuidanceTexts = (): string[] => {
+      const texts: string[] = []
+      try {
+        sink.journalItems()?.visitItems((_itemId, _sequence, body) => {
+          if (body.kind === 'status') {
+            texts.push(JSON.stringify(body))
+          }
+        })
+      } catch {
+        return []
+      }
+      return texts
+    }
+    const progressOn = typeof deps.progressMode === 'function' || resolveProgressMode() !== 'off'
     this.progress = progressOn
       ? new PiRpcProgressObserver(input.identity.sessionId, {
           workspacePath: launch.cwd ?? null,
-          announce: (text) => this.lane.apply([{ type: 'activity', text }])
+          enabled: () => resolveProgressMode() !== 'off',
+          announce: (text) => {
+            if (resolveProgressMode() !== 'off') {
+              this.lane.apply([{ type: 'activity', text }])
+            }
+          }
         })
       : null
     this.subagents = new PiRpcSubagents({
@@ -170,6 +207,15 @@ export class PiRpcSession {
       data: this.data,
       subagents: this.subagents,
       ...(this.progress ? { progress: this.progress } : {}),
+      boundary: () => {
+        void this.recovery?.atBoundary({
+          working: this.turns.working,
+          stopped: this.turns.stopSignal.aborted,
+          ended: this.turns.hasEnded(),
+          compacting: this.turns.isCompacting()
+        })
+      },
+      objectiveChanged: () => this.recovery?.newObjective(),
       dropped: diagnose,
       send: (frame) => this.connection.send(frame),
       request: (command, params, options) => this.connection.request(command, params, options),
@@ -183,6 +229,49 @@ export class PiRpcSession {
           error
         })
     })
+    this.recovery = this.progress
+      ? new PiRpcProgressRecovery({
+          observer: this.progress,
+          mode: resolveProgressMode,
+          // Boundary guidance lands after the turn ends, where activity events are
+          // dropped; a conversation status item is journaled either way.
+          announce: (text) => {
+            if (resolveProgressMode() !== 'off') {
+              const short = /progress-guidance:([0-9a-f]{16})/.exec(text)?.[1] ?? 'note'
+              this.lane.apply([
+                {
+                  type: 'item.update',
+                  item: `progress-guidance:${short}`,
+                  scope: 'conversation',
+                  body: { kind: 'status', text }
+                }
+              ])
+            }
+          },
+          ...(deps.consultAvailable ? { consultAvailable: deps.consultAvailable } : {}),
+          ...(deps.checkpointPreview
+            ? {
+                checkpointPreview: () =>
+                  deps.checkpointPreview?.(input.identity.sessionId) ?? Promise.resolve(null)
+              }
+            : {}),
+          guard: async () => {
+            // Read stop, mode and scope only after the verification await settles, so a
+            // stop landing during that read is never captured in a stale snapshot; unknown
+            // verification (null) suppresses guidance rather than reading as safe.
+            const verificationPending = deps.verificationPending
+              ? await deps.verificationPending(input.identity.sessionId).catch(() => null)
+              : null
+            return {
+              stopped: this.turns.stopSignal.aborted,
+              mode: resolveProgressMode(),
+              scope: this.progress?.objectiveScope() ?? '',
+              verificationPending
+            }
+          },
+          priorEvidence: priorGuidanceTexts
+        })
+      : null
     this.dialogs = new PiRpcDialogCallbacks(
       this.lane,
       (frame) => this.connection.send(frame),

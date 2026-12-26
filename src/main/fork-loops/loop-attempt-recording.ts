@@ -187,6 +187,11 @@ export class LoopAttemptRecorder {
     return this.deps.attempts.list(loopId, LOOP_ATTEMPT_REPORT_LIMIT).attempts
   }
 
+  /** The same window as `recent`, plus how many older attempts exist beyond it. */
+  recentWithOmitted(loopId: string): { attempts: LoopAttempt[]; omitted: number } {
+    return this.deps.attempts.list(loopId, LOOP_ATTEMPT_REPORT_LIMIT)
+  }
+
   /** Adds what the host has measured since the last settled attempt ended. */
   recordVerification(loop: StoredLoop): void {
     const { objective } = loop

@@ -37,6 +37,10 @@ export type PiRpcTurnDeps = {
   subagents?: PiRpcSubagents
   /** Observation-only stall detection; absent unless the session opted in. It cannot steer. */
   progress?: PiRpcProgressObserver
+  /** An idle-confirmed turn end: the one actionable boundary progress recovery may act on. */
+  boundary?: () => void
+  /** A new user request opened a new objective window in the progress observer. */
+  objectiveChanged?: () => void
 }
 
 /** Whose turn is open: Quirky's send, the agent's own, or not yet told apart. */
@@ -82,7 +86,7 @@ export class PiRpcTurns {
       recheckBusy: () => this.runSettled,
       settled: (state) => {
         this.deps.lane.apply(this.context.setModel(state.model ?? undefined, Date.now()))
-        this.finish()
+        this.finish(true)
       },
       failed: deps.failed
     })
@@ -188,6 +192,7 @@ export class PiRpcTurns {
         if (message.success && frame.type === 'message_end') {
           if (message.data.role === 'user') {
             this.deps.progress?.newObjective()
+            this.deps.objectiveChanged?.()
             this.userMessage(at)
           } else if (message.data.role === 'custom') {
             this.customMessage(frame.message, at)
@@ -267,6 +272,14 @@ export class PiRpcTurns {
 
   stop(): void {
     this.stopping.abort()
+  }
+
+  hasEnded(): boolean {
+    return this.ended
+  }
+
+  isCompacting(): boolean {
+    return this.compacting
   }
 
   beginCommand(command: StructuredAgentSessionCommandRun): void {
@@ -369,7 +382,7 @@ export class PiRpcTurns {
     this.idleCheck.schedule(this.revision)
   }
 
-  private finish(): void {
+  private finish(idleBoundary = false): void {
     this.runSettled = false
     this.sendUnanswered = false
     if (!this.active) {
@@ -381,6 +394,9 @@ export class PiRpcTurns {
     this.settling = false
     this.messages.reset()
     this.deps.idle()
+    if (idleBoundary) {
+      this.deps.boundary?.()
+    }
   }
 
   /** What ends the open turn: the agent data it owes, its error row, then the turn itself. */

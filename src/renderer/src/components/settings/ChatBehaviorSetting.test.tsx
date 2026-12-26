@@ -238,3 +238,56 @@ describe('ChatBehaviorSetting permissions', () => {
     expect(container.querySelector('#chat-permissions')).toBeNull()
   })
 })
+
+describe('ChatBehaviorSetting Pi-Bolt progress', () => {
+  const OBSERVE = 'Toggle Pi-Bolt progress observation'
+  const ADVISE = 'Toggle Pi-Bolt progress advice'
+  const RECOVER = 'Toggle Pi-Bolt bounded recovery escalation'
+
+  it('starts off and turns observation on from its switch', () => {
+    const updateSettings = vi.fn()
+    const { getByRole } = renderSetting({}, updateSettings)
+    expect(getByRole('switch', { name: OBSERVE }).getAttribute('aria-checked')).toBe('false')
+    fireEvent.click(getByRole('switch', { name: OBSERVE }))
+    expect(updateSettings).toHaveBeenCalledWith({ piBoltProgressObservation: true })
+  })
+
+  it('turns on the rungs below advice and recovery with each switch', () => {
+    const updateSettings = vi.fn()
+    const { getByRole } = renderSetting({}, updateSettings)
+    fireEvent.click(getByRole('switch', { name: ADVISE }))
+    expect(updateSettings).toHaveBeenCalledWith({
+      piBoltProgressObservation: true,
+      piBoltProgressAdvice: true
+    })
+    fireEvent.click(getByRole('switch', { name: RECOVER }))
+    expect(updateSettings).toHaveBeenCalledWith({
+      piBoltProgressObservation: true,
+      piBoltProgressAdvice: true,
+      piBoltProgressRecovery: true
+    })
+  })
+
+  it('turns off the rungs above a switch when it goes off', () => {
+    const updateSettings = vi.fn()
+    const { getByRole } = renderSetting(
+      {
+        piBoltProgressObservation: true,
+        piBoltProgressAdvice: true,
+        piBoltProgressRecovery: true
+      },
+      updateSettings
+    )
+    fireEvent.click(getByRole('switch', { name: ADVISE }))
+    expect(updateSettings).toHaveBeenCalledWith({
+      piBoltProgressAdvice: false,
+      piBoltProgressRecovery: false
+    })
+    fireEvent.click(getByRole('switch', { name: OBSERVE }))
+    expect(updateSettings).toHaveBeenCalledWith({
+      piBoltProgressObservation: false,
+      piBoltProgressAdvice: false,
+      piBoltProgressRecovery: false
+    })
+  })
+})

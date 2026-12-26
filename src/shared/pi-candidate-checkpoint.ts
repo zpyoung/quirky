@@ -225,3 +225,13 @@ export function staleCandidateReason(
   }
   return now.epoch === reference.epoch ? null : 'the files were restored since it was named'
 }
+
+/**
+ * The one objective revision plain Pi chats record candidate checkpoints under (the merged
+ * candidate-checkpoint contract desktop and mobile recorders use). Checkpoint lookup for
+ * recovery must use exactly this revision and refuse stale ones: it must never fall back to
+ * another revision, and it is distinct from any chat observer's own objective identity.
+ */
+export function piCandidateObjectiveRevision(): string {
+  return 'pi-objective-v1'
+}

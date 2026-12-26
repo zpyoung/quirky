@@ -287,3 +287,49 @@ describe('PiRpcProgressObserver through PiRpcTurns', () => {
     }
   })
 })
+
+describe('PiRpcProgressObserver enabled gate', () => {
+  it('retains nothing while off and starts empty on re-enable', () => {
+    let on = true
+    const observer = new PiRpcProgressObserver('session-1', {
+      workspacePath: '/host/folder',
+      enabled: () => on
+    })
+    bash(observer, 'c1', 'pnpm test', true, 10)
+    bash(observer, 'c2', 'pnpm test', true, 20)
+    bash(observer, 'c3', 'pnpm test', true, 30)
+    expect(observer.findings().map(({ pattern }) => pattern)).toEqual(['identical-failure-retry'])
+    on = false
+    expect(observer.findings()).toEqual([])
+    expect(observer.events()).toEqual([])
+    bash(observer, 'c4', 'pnpm test', true, 40)
+    bash(observer, 'c5', 'pnpm test', true, 50)
+    bash(observer, 'c6', 'pnpm test', true, 60)
+    expect(observer.findings()).toEqual([])
+    on = true
+    // No stale history survives the off window: the same failures must recur to flag again.
+    expect(observer.findings()).toEqual([])
+    bash(observer, 'c7', 'pnpm test', true, 70)
+    bash(observer, 'c8', 'pnpm test', true, 80)
+    bash(observer, 'c9', 'pnpm test', true, 90)
+    expect(observer.findings().map(({ pattern }) => pattern)).toEqual(['identical-failure-retry'])
+  })
+
+  it('starts inert when constructed while off', () => {
+    let on = false
+    const observer = new PiRpcProgressObserver('session-1', {
+      workspacePath: '/host/folder',
+      enabled: () => on
+    })
+    bash(observer, 'c1', 'pnpm test', true, 10)
+    bash(observer, 'c2', 'pnpm test', true, 20)
+    bash(observer, 'c3', 'pnpm test', true, 30)
+    expect(observer.findings()).toEqual([])
+    expect(observer.events()).toEqual([])
+    on = true
+    bash(observer, 'c4', 'pnpm test', true, 40)
+    bash(observer, 'c5', 'pnpm test', true, 50)
+    bash(observer, 'c6', 'pnpm test', true, 60)
+    expect(observer.findings().map(({ pattern }) => pattern)).toEqual(['identical-failure-retry'])
+  })
+})

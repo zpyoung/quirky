@@ -4,10 +4,13 @@ import {
   comparableFailure,
   consultReferee,
   decideReferee,
+  isProgressInput,
   refereeHandoffChoice,
+  refereeSignals,
   settleRefereeOutcome,
   type RefereeProvider
 } from '../packages/plugin-sdk/referee'
+import type { ProgressFinding } from '../packages/plugin-sdk/progress-matcher'
 import {
   REFEREE_DECISION_FIXTURES,
   REFEREE_FIXTURES,
@@ -182,5 +185,150 @@ describe('referee provider', () => {
     expect(provider).not.toHaveBeenCalled()
     await consult(provider, withCost(4.75))
     expect(provider.mock.calls[0]?.[0].maxUsd).toBeCloseTo(0.25)
+  })
+})
+
+describe('referee signals', () => {
+  const SOURCE = 'matcher-internal'
+  const IDENTITY = { subject: 'loop:1', objective: 'objective:1' }
+  const finding = (overrides: Partial<ProgressFinding>): ProgressFinding => ({
+    version: 1,
+    pattern: 'identical-failure-retry',
+    scope: SOURCE,
+    actor: 'agent',
+    status: 'open',
+    reason: 'identical_failure',
+    confidence: 'high',
+    evidence: ['e1', 'e2', 'e3'],
+    attempts: ['1', '2'],
+    missingEvidence: [],
+    count: 3,
+    firstIndex: 0,
+    lastIndex: 2,
+    resolution: null,
+    ...overrides
+  })
+
+  it('binds findings from the producer source scope to the checked identity', () => {
+    expect(
+      refereeSignals(
+        [
+          finding({}),
+          finding({
+            pattern: 'regression',
+            status: 'recovered',
+            confidence: 'low',
+            evidence: ['e9'],
+            attempts: ['3'],
+            firstIndex: 3
+          })
+        ],
+        ['1', '2', '3'],
+        SOURCE,
+        IDENTITY
+      )
+    ).toEqual([
+      {
+        version: 1,
+        pattern: 'identical-failure-retry',
+        subject: 'loop:1',
+        objective: 'objective:1',
+        status: 'open',
+        confidence: 0.9,
+        evidence: ['e1', 'e2', 'e3'],
+        attempts: ['1', '2'],
+        count: 3
+      },
+      {
+        version: 1,
+        pattern: 'regression',
+        subject: 'loop:1',
+        objective: 'objective:1',
+        status: 'recovered',
+        confidence: 0.4,
+        evidence: ['e9'],
+        attempts: ['3'],
+        count: 3
+      }
+    ])
+  })
+
+  it('drops a finding whose source scope differs, however identical its ids and evidence', () => {
+    const matching = finding({})
+    const foreign = finding({ scope: 'matcher-other' })
+    expect(refereeSignals([foreign], ['1', '2'], SOURCE, IDENTITY)).toEqual([])
+    expect(refereeSignals([matching, foreign], ['1', '2'], SOURCE, IDENTITY)).toEqual([
+      expect.objectContaining({ pattern: 'identical-failure-retry', attempts: ['1', '2'] })
+    ])
+  })
+
+  it('drops findings with foreign, duplicate or empty parts whole instead of trimming them', () => {
+    expect(
+      refereeSignals(
+        [
+          finding({ attempts: ['1', '9'] }),
+          finding({ attempts: ['1', '1'] }),
+          finding({ evidence: [] }),
+          finding({ evidence: ['e1', 'e1'] }),
+          finding({ evidence: ['raw command'] })
+        ],
+        ['1', '2', '3'],
+        SOURCE,
+        IDENTITY
+      )
+    ).toEqual([])
+  })
+
+  it('never reads error-less evidence as confident', () => {
+    expect(
+      refereeSignals(
+        [finding({ missingEvidence: ['error-signature'] })],
+        ['1', '2'],
+        SOURCE,
+        IDENTITY
+      )
+    ).toEqual([expect.objectContaining({ confidence: 0.4 })])
+  })
+
+  it('dedupes the same finding repeated', () => {
+    expect(refereeSignals([finding({}), finding({})], ['1', '2'], SOURCE, IDENTITY)).toHaveLength(1)
+  })
+
+  it('refuses an unusable source scope or identity', () => {
+    expect(refereeSignals([finding({})], ['1', '2'], 'has spaces', IDENTITY)).toEqual([])
+    expect(
+      refereeSignals([finding({})], ['1', '2'], SOURCE, {
+        subject: 'has spaces',
+        objective: 'objective:1'
+      })
+    ).toEqual([])
+  })
+})
+
+describe('old strict inputs', () => {
+  it('keeps inputs without signals valid and judged the same', () => {
+    const withSignals = {
+      ...stalled,
+      signals: [
+        {
+          version: 1 as const,
+          pattern: 'identical-failure-retry' as const,
+          subject: 'example:work',
+          objective: 'goal:1',
+          status: 'open' as const,
+          confidence: 0.9,
+          evidence: ['e1', 'e2', 'e3'],
+          attempts: ['1', '2', '3'],
+          count: 3
+        }
+      ]
+    }
+    const { signals: _signals, ...without } = withSignals
+    expect(isProgressInput(without)).toBe(true)
+    expect(isProgressInput(withSignals)).toBe(true)
+    // The stall is already proven by the attempts, so signals change nothing here;
+    // an older strict consumer reading the signal-free shape judges it identically.
+    expect(assessProgress(without)).toEqual(assessProgress(withSignals))
+    expect(assessProgress(without)).toMatchObject({ action: 'reset', confidence: 0.9 })
   })
 })

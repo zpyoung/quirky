@@ -1,4 +1,5 @@
 import type { HandoffAllowance, HandoffChoice } from './handoff.js'
+import type { ProgressFinding } from './progress-matcher.js'
 
 export declare const REFEREE_VERSION: 1
 export declare const REFEREE_POLICY_REVISION: 1
@@ -52,6 +53,11 @@ export type ProgressInput = {
   attempts: RefereeAttempt[]
   /** Recorded approach history, which replaces `approach` for the attempts it names. */
   approaches: { attempt: string; approach: string }[] | null
+  /**
+   * Verified shared-matcher findings over these attempts (FAB-66), digests and attempt names
+   * only. Absent on inputs built before signals existed; the rules then judge attempts alone.
+   */
+  signals?: RefereeSignal[]
   /** Advice that was acted on after an attempt; see `refereeInterventions`. */
   interventions: { attempt: string; action: RefereeIntervention }[]
   /** The best verified checkpoint, if it can be restored now. */
@@ -60,6 +66,30 @@ export type ProgressInput = {
   remaining: RefereeTally | null
   elapsedMs: number | null
   allowance: HandoffAllowance
+}
+
+/**
+ * One shared-matcher pattern over the input's attempts, in the wire's own terms: confidence is
+ * numeric, `attempts` names attempts in this input, and `evidence` carries event IDs only.
+ * `subject` and `objective` bind the signal to exactly one input, each checked as its own
+ * bounded token and compared exactly against the input's fields.
+ */
+export type RefereeSignal = {
+  version: 1
+  pattern:
+    | 'identical-failure-retry'
+    | 'unchanged-read'
+    | 'alternation'
+    | 'spend-without-gain'
+    | 'overlapping-delegation'
+    | 'regression'
+  subject: string
+  objective: string
+  status: 'open' | 'recovered'
+  confidence: number
+  evidence: string[]
+  attempts: string[]
+  count: number
 }
 
 export type RefereeBasis = { subject: string; objective: string; attempt: string | null }
@@ -173,6 +203,18 @@ export declare function settleRefereeOutcome(
 export declare function refereeInterventions(
   records: readonly RefereeRecord[]
 ): ProgressInput['interventions']
+/**
+ * The signals an input may carry for `findings`: `sourceScope` is the matcher scope the
+ * producer derived for this subject/objective/queue (never taken from a finding), and a
+ * finding whose scope differs, or with foreign, duplicate or out-of-input attempts, or
+ * empty or duplicate evidence, is dropped whole. Kept signals carry `identity` exactly.
+ */
+export declare function refereeSignals(
+  findings: readonly ProgressFinding[] | null | undefined,
+  attempts: Iterable<string>,
+  sourceScope: string,
+  identity: { subject: string; objective: string }
+): RefereeSignal[]
 export declare function refereeHandoffChoice(
   record: Pick<RefereeRecord, 'recommendation' | 'effective'>
 ): HandoffChoice | null

@@ -116,6 +116,12 @@ function pushId(ids, id) {
   }
 }
 
+function pushAttempt(attempts, attempt) {
+  if (attempt !== null && !attempts.includes(attempt) && attempts.length < MAX_IDS) {
+    attempts.push(attempt)
+  }
+}
+
 export function createProgressObserver(options) {
   const opts = readOptions(options) ?? readOptions(undefined)
   const gaps = new Set()
@@ -239,6 +245,7 @@ export function createProgressObserver(options) {
       run = {
         scope: event.scope,
         ids: [],
+        attempts: [],
         count: 0,
         signature: event.errorSignature,
         sigMissing: false,
@@ -260,6 +267,7 @@ export function createProgressObserver(options) {
     }
 
     pushId(run.ids, event.id)
+    pushAttempt(run.attempts, event.attempt)
     run.count += 1
     if (run.count === PROGRESS_MATCHER_THRESHOLDS.identicalFailures) {
       const missing = run.sigMissing ? ['error-signature'] : []
@@ -272,6 +280,7 @@ export function createProgressObserver(options) {
         missing
       )
       run.finding.evidence = [...run.ids]
+      run.finding.attempts = [...run.attempts]
       run.finding.count = run.count
       run.finding.firstIndex = run.firstIndex
       changed.push(snapshot(run.finding))
@@ -296,14 +305,23 @@ export function createProgressObserver(options) {
     const key = keyOf(event.scope, event.actor, event.input, event.command)
     let run = unchanged.get(key)
     if (!run) {
-      run = { scope: event.scope, ids: [], count: 0, firstIndex: sequence, finding: null }
+      run = {
+        scope: event.scope,
+        ids: [],
+        attempts: [],
+        count: 0,
+        firstIndex: sequence,
+        finding: null
+      }
       evict(unchanged, key, run)
     }
     pushId(run.ids, event.id)
+    pushAttempt(run.attempts, event.attempt)
     run.count += 1
     if (run.count === PROGRESS_MATCHER_THRESHOLDS.unchangedReads) {
       run.finding = create('unchanged-read', event, 'high', 'unchanged_read', [])
       run.finding.evidence = [...run.ids]
+      run.finding.attempts = [...run.attempts]
       run.finding.count = run.count
       run.finding.firstIndex = run.firstIndex
       changed.push(snapshot(run.finding))
@@ -340,6 +358,7 @@ export function createProgressObserver(options) {
     const last = runs.at(-1)
     if (last?.approach === event.approach) {
       pushId(last.ids, event.id)
+      pushAttempt(last.attempts, event.attempt)
       if (last.finding) {
         changed.push(touch(last.finding, event))
       }
@@ -349,6 +368,7 @@ export function createProgressObserver(options) {
     runs.push({
       approach: event.approach,
       ids: [event.id],
+      attempts: event.attempt ? [event.attempt] : [],
       finding: null,
       checkUnknown: event.checkDelta === 'unknown'
     })
@@ -374,6 +394,7 @@ export function createProgressObserver(options) {
           unknown ? ['check-delta'] : []
         )
         finding.evidence = unique([...a.ids, ...b.ids, ...c.ids]).slice(0, MAX_IDS)
+        finding.attempts = unique([...a.attempts, ...b.attempts, ...c.attempts]).slice(0, MAX_IDS)
         finding.count = finding.evidence.length
         c.finding = finding
         a.finding = finding
@@ -386,10 +407,11 @@ export function createProgressObserver(options) {
     const key = keyOf(event.scope, event.actor)
     let win = spends.get(key)
     if (!win) {
-      win = { ids: [], usd: 0, usdMissing: false, firstAt: event.at, finding: null }
+      win = { ids: [], attempts: [], usd: 0, usdMissing: false, firstAt: event.at, finding: null }
       evict(spends, key, win)
     }
     pushId(win.ids, event.id)
+    pushAttempt(win.attempts, event.attempt)
     if (event.costUsd === null) {
       win.usdMissing = true
       if (opts.maxUnverifiedUsd !== null) {
@@ -426,6 +448,7 @@ export function createProgressObserver(options) {
         missing
       )
       win.finding.evidence = [...win.ids]
+      win.finding.attempts = [...win.attempts]
       win.finding.count = win.ids.length
       changed.push(snapshot(win.finding))
     }
@@ -464,6 +487,9 @@ export function createProgressObserver(options) {
         []
       )
       finding.evidence = unique([overlap.startId, event.id])
+      finding.attempts = unique(
+        [overlap.attempt, event.attempt].filter((attempt) => attempt !== null)
+      ).slice(0, MAX_IDS)
       finding.count = 2
       for (const entry of open.values()) {
         entry.finding = finding
@@ -480,6 +506,7 @@ export function createProgressObserver(options) {
     evict(open, event.command ?? event.id, {
       startId: event.id,
       intent: event.intent,
+      attempt: event.attempt,
       finding: null
     })
   }
@@ -488,12 +515,14 @@ export function createProgressObserver(options) {
     const key = event.scope
     let state = regressions.get(key)
     if (!state) {
-      state = { gainId: null, worseIds: [], finding: null }
+      state = { gainId: null, gainAttempt: null, worseIds: [], worseAttempts: [], finding: null }
       evict(regressions, key, state)
     }
     if (event.checkDelta === 'improved') {
       state.gainId = event.id
+      state.gainAttempt = event.attempt
       state.worseIds = []
+      state.worseAttempts = []
       state.finding = null
       return
     }
@@ -502,9 +531,14 @@ export function createProgressObserver(options) {
     }
 
     state.worseIds.push(event.id)
+    pushAttempt(state.worseAttempts, event.attempt)
     if (!state.finding) {
       state.finding = create('regression', event, 'medium', 'regression_after_gain', [])
       state.finding.evidence = unique([state.gainId, ...state.worseIds]).slice(0, MAX_IDS)
+      state.finding.attempts = unique([
+        ...(state.gainAttempt === null ? [] : [state.gainAttempt]),
+        ...state.worseAttempts
+      ]).slice(0, MAX_IDS)
       state.finding.count = state.finding.evidence.length
       changed.push(snapshot(state.finding))
     } else {

@@ -1722,6 +1722,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "pi-progress-settings",
+      "sourceSha": "55a04a5788880a3c3183a86181f0f12c4d0df3f1",
+      "runId": 51978330732,
+      "specs": ["tests/e2e/pi-progress-settings.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "explorer-and-capture-refusals",
       "sourceSha": "73dd32356f47311ba5d11f429d5ee81213ce74c5",
       "runId": 51805684514,

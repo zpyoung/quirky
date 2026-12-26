@@ -31,6 +31,7 @@ import { chatTurnTraces } from '../trace-observation/chat-turn-trace'
 import type { TraceObservationService } from '../trace-observation/trace-observation-service'
 import { AgentSessionRecoveryCapsule } from './agent-session-recovery-capsule'
 import type { StructuredAgentCommandSettings } from '../native-chat/structured-agent-command-resolution'
+import type { PiProgressMode } from '../pi/rpc-progress-recovery'
 import {
   StructuredAgentSessionHost,
   type StructuredAgentSessionHostDeps
@@ -128,8 +129,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
     /** Read this host's preference when a chat starts a provider process. */
     isEnabled: () => boolean
   }
-  /** Pi-Bolt stall observation, read when a Pi chat starts. Wired by the real host only. */
-  piProgressObservation?: () => boolean
+  /** Pi-Bolt progress mode, read when a Pi chat starts and again at each turn boundary. Wired by the real host only. */
+  piProgressMode?: () => PiProgressMode
   /** Hands every engine start the skills Quirky shares across engines, and sweeps the bundles of
    *  chats that are gone. Wired by the real hosts only, so a test runtime never scans the user's
    *  skill folders. */

@@ -2,6 +2,7 @@ import {
   comparableFailure,
   REFEREE_ATTEMPT_LIMIT,
   refereeInterventions,
+  refereeSignals,
   type ProgressInput,
   type RefereeAttempt,
   type RefereeProgress
@@ -12,6 +13,7 @@ import {
   withClosedFinding
 } from '../../shared/fork-loops/adaptive-assessment'
 import {
+  LOOP_EVIDENCE_SCOPE,
   collectScopeEvidence,
   constraintEvidence,
   latestIterationGroups,
@@ -27,6 +29,10 @@ import type {
   ProgressVerdict
 } from '../../shared/fork-loops/adaptive-observation'
 import { attemptName } from '../../shared/fork-loops/loop-checkpoint'
+import {
+  loopMatcherScope,
+  loopProgressFindings
+} from '../../shared/fork-loops/loop-progress-matcher'
 import { checkpointRoles } from '../../shared/fork-loops/loop-checkpoint-judgement'
 import type { DecideNextInput, LoopAction } from '../../shared/fork-loops/loop-decision-rules'
 import type { IterationRecord } from '../../shared/fork-loops/loop-types'
@@ -236,17 +242,35 @@ export async function loopProgressInput(
   if (attempts.length === 0) {
     return null
   }
+  // Matcher findings name attempts `n:attempt`; this input names them `n.attempt`.
+  const subject = `loop:${loop.id}`
+  const objective = `objective:${loop.objective.revision}`
+  const recorded = recorder?.recentWithOmitted(loop.id)
+  const signals = refereeSignals(
+    (recorded ? loopProgressFindings(recorded.attempts, recorded.omitted) : []).map((finding) => ({
+      ...finding,
+      attempts: finding.attempts.map((token) => token.replace(':', '.'))
+    })),
+    attempts.map(({ attempt }) => attempt),
+    loopMatcherScope(
+      loop.id,
+      String(loop.objective.revision),
+      scope === LOOP_EVIDENCE_SCOPE ? null : scope
+    ),
+    { subject, objective }
+  )
   return {
     version: 1,
     at: input.now,
-    subject: `loop:${loop.id}`,
-    objective: `objective:${loop.objective.revision}`,
+    subject,
+    objective,
     attempts,
     // with approaches on record the rules name courses, which a loop that acts must be able to take
     approaches:
       (loop.config.referee?.mode === 'advise' || decided.mayChangeCourse) && recorder
         ? approachHistory(attempts, recorder.recent(loop.id))
         : null,
+    ...(signals.length > 0 ? { signals } : {}),
     interventions: [
       ...replacements(loop.id, recording?.store),
       ...refereeInterventions(earlier.map(({ record }) => record))

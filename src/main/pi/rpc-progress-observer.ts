@@ -104,6 +104,11 @@ export type PiRpcProgressObserverOptions = {
   matcher?: ProgressObserver
   /** Says a finding in plain words on the existing activity surface. Text only; it cannot steer. */
   announce?: (text: string) => void
+  /**
+   * Read before every frame: while it says off, nothing is digested or retained, and turning
+   * back on starts from an empty window instead of stale history. Absent means always on.
+   */
+  enabled?: () => boolean
 }
 
 const STALL_TEXT: Record<ProgressFinding['pattern'], string> = {
@@ -130,6 +135,8 @@ export class PiRpcProgressObserver {
   private readonly matcher: ProgressObserver
   private readonly workspacePath: string | null
   private readonly announce: ((text: string) => void) | undefined
+  private readonly enabledFn: (() => boolean) | undefined
+  private wasEnabled: boolean
   private ordinal = 0
   private objective = 0
 
@@ -140,6 +147,26 @@ export class PiRpcProgressObserver {
     this.matcher = options.matcher ?? createProgressObserver()
     this.workspacePath = options.workspacePath ?? null
     this.announce = options.announce
+    this.enabledFn = options.enabled
+    this.wasEnabled = options.enabled?.() ?? true
+  }
+
+  /** Drops every digest, finding and announcement kept so far; the objective counter stays. */
+  private clearRetained(): void {
+    this.open.clear()
+    this.recent.length = 0
+    this.announced.clear()
+    this.matcher.reset()
+  }
+
+  /** Whether observation is on now; the moment it goes off, retained evidence goes with it. */
+  private syncEnabled(): boolean {
+    const on = this.enabledFn?.() ?? true
+    if (!on && this.wasEnabled) {
+      this.clearRetained()
+    }
+    this.wasEnabled = on
+    return on
   }
 
   private scope(): string {
@@ -148,20 +175,35 @@ export class PiRpcProgressObserver {
 
   /** A new user request is a new objective window; earlier findings stay inspectable. */
   newObjective(): void {
-    this.objective += 1
+    if (this.syncEnabled()) {
+      this.objective += 1
+    }
+  }
+
+  /** The current objective window's scope; findings from earlier windows stay listed but stale. */
+  objectiveScope(): string {
+    return this.scope()
+  }
+
+  /** Tool calls started but not ended; recovery must wait while any are still running. */
+  openCalls(): number {
+    return this.syncEnabled() ? this.open.size : 0
   }
 
   findings(): ProgressFinding[] {
-    return this.matcher.findings()
+    return this.syncEnabled() ? this.matcher.findings() : []
   }
 
   /** The sanitized events fed to the matcher, newest last, bounded. Evidence, never raw input. */
   events(): ProgressMatchEvent[] {
-    return this.recent.map((event) => ({ ...event }))
+    return this.syncEnabled() ? this.recent.map((event) => ({ ...event })) : []
   }
 
   tool(frame: JsonlRpcRecord, at: number): void {
     try {
+      if (!this.syncEnabled()) {
+        return
+      }
       const parsed = piRpcToolEventSchema.safeParse(frame)
       if (!parsed.success) {
         return

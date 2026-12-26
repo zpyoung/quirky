@@ -21039,7 +21039,22 @@
         "queueSearchSteer": "steer",
         "shellEnvSearchVariables": "environment variables",
         "shellEnvSearchPath": "PATH",
-        "shellEnvSearchProxy": "proxy"
+        "shellEnvSearchProxy": "proxy",
+        "progressObservationTitle": "Observe stalled Pi-Bolt work",
+        "progressObservationCopy": "Pi-Bolt chats digest tool calls locally and announce possible stalls on the activity timeline. Observation only: it never steers, stops or starts the agent.",
+        "progressObservationToggleLabel": "Toggle Pi-Bolt progress observation",
+        "progressSearchStall": "stall",
+        "progressSearchProgress": "progress",
+        "progressAdviceTitle": "Advise at Pi-Bolt turn boundaries",
+        "progressAdviceCopy": "After repeated nonproductive attempts, show one reversible guidance note when the turn ends. It never starts a turn or spends on a model call, and you can switch it straight back off. Off by default; needs observation above.",
+        "progressAdviceToggleLabel": "Toggle Pi-Bolt progress advice",
+        "progressSearchAdvice": "advice",
+        "progressSearchGuidance": "guidance",
+        "progressRecoveryTitle": "Bounded recovery escalation (Pi-Bolt)",
+        "progressRecoveryCopy": "When progress stops, climb from advice to an alternative approach, then offer a consult, a fresh context, and a real checkpoint preview. Recovery never runs those for you: destructive steps always need your decision. Off by default; needs advice above.",
+        "progressRecoveryToggleLabel": "Toggle Pi-Bolt bounded recovery escalation",
+        "progressSearchRecovery": "recovery",
+        "progressSearchEscalate": "escalate"
       },
       "peers": {
         "harnessRequired": "Pick a harness.",
