@@ -280,6 +280,7 @@ beforeEach(async () => {
   })
   await traces.start()
   await traces.settled()
+  traces.readers.connect(READER)
 })
 afterEach(() => {
   traces.stop()
@@ -532,6 +533,7 @@ describe('the record', () => {
       expect.arrayContaining([expect.objectContaining({ id: READER })])
     )
 
+    now += 1
     await enable([READER])
     await spend('one', 'native-one', '2000000', 2)
     expect((await list()).records).not.toEqual(before)
