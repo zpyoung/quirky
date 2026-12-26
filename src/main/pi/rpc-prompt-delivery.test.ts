@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { JsonlRpcRecord } from '../jsonl-rpc/peer'
 import { PiRpcPromptDelivery } from './rpc-prompt-delivery'
+import type { PiRpcProgressRecovery } from './rpc-progress-recovery'
 
 const deliveries: PiRpcPromptDelivery[] = []
 afterEach(() => {
@@ -8,8 +10,11 @@ afterEach(() => {
   }
   vi.useRealTimers()
 })
-function rig() {
-  const send = vi.fn(async () => {}),
+function rig(guidance?: PiRpcProgressRecovery['forNextTurn']) {
+  const sentFrames: JsonlRpcRecord[] = []
+  const send = vi.fn(async (frame: JsonlRpcRecord) => {
+      sentFrames.push(frame)
+    }),
     accepted = vi.fn(),
     settled = vi.fn(),
     beforeWrite = vi.fn()
@@ -20,10 +25,11 @@ function rig() {
     beforeWrite,
     commandOnly: vi.fn(),
     rejectedAfterAcceptance: vi.fn(),
-    failed: vi.fn()
+    failed: vi.fn(),
+    ...(guidance ? { guidance } : {})
   })
   deliveries.push(delivery)
-  return { delivery, send, accepted, settled, beforeWrite }
+  return { delivery, send, accepted, settled, beforeWrite, sentFrames }
 }
 const queued = {
   type: 'response',

@@ -57,6 +57,7 @@ function piRejection(
   }
 }
 
+const MAX_HELD_BYTES = 32 * 1024 * 1024
 export class PiRpcPromptDelivery {
   private readonly acknowledgements: Submission[] = []
   private readonly waiting: Submission[] = []
@@ -89,41 +90,43 @@ export class PiRpcPromptDelivery {
       throw new Error(`${this.agentName} prompt queue unavailable`)
     }
     const bytes = Buffer.byteLength(JSON.stringify(frame))
-    if (this.pending.size >= 128 || this.heldBytes + bytes > 32 * 1024 * 1024) {
+    if (this.pending.size >= 128 || this.heldBytes + bytes > MAX_HELD_BYTES) {
       return piRejection(agentSessionFailureFact('queueFull'), this.agentName)
     }
     const submission: Submission = { id, at, frame, bytes, accepted: false, retries: 0 }
     this.pending.add(submission)
     this.heldBytes += bytes
-    try {
-      await before?.()
-      if (this.ended) {
-        throw new Error(`${this.agentName} ended before writing the prompt`)
-      }
-    } catch {
-      this.remove(submission)
-      this.deps.refused?.()
-      return { state: 'unknown', reason: `${this.agentName} prompt write did not settle` }
-    }
-    // Definitive dispatch boundary: authorization has passed and this write is next in
-    // arrival order. Guidance is consulted only here, inside the chain, so a refused or
-    // displaced send never consumes a reservation and lookups cannot reorder writes.
+    // Definitive dispatch boundary, reserved synchronously in submit-call order: the
+    // authorization callback, the guidance lookup and the write run inside the chain, so
+    // a slow first authorization cannot reorder a second send, a refused send never
+    // consumes a guidance reservation, and close landing during either await cannot write.
     const attempt = this.writeTail.then(async () => {
       try {
+        await before?.()
         if (this.ended) {
           throw new Error(`${this.agentName} ended before writing the prompt`)
         }
         this.deps.beforeWrite?.()
-        const text = await this.deps.guidance?.(frame, continuation === true).catch(() => null)
+        const budget = Math.max(0, MAX_HELD_BYTES - this.heldBytes)
+        const text = await this.deps
+          .guidance?.(frame, continuation === true, budget)
+          .catch(() => null)
+        if (this.ended) {
+          throw new Error(`${this.agentName} ended before writing the prompt`)
+        }
         let written = frame
         if (text && typeof frame.message === 'string') {
-          written = { ...frame, message: `${text}\n\n${frame.message}` }
-        }
-        if (written !== frame) {
-          const guidedBytes = Buffer.byteLength(JSON.stringify(written))
-          this.heldBytes += guidedBytes - submission.bytes
-          submission.bytes = guidedBytes
-          submission.frame = written
+          const guided = { ...frame, message: `${text}\n\n${frame.message}` }
+          const guidedBytes = Buffer.byteLength(JSON.stringify(guided))
+          if (this.heldBytes + (guidedBytes - submission.bytes) > MAX_HELD_BYTES) {
+            // Exact cap backstop: the byte budget already declined oversize text without
+            // consuming; anything escaping past it goes out unguided, never over cap.
+          } else {
+            written = guided
+            this.heldBytes += guidedBytes - submission.bytes
+            submission.bytes = guidedBytes
+            submission.frame = written
+          }
         }
         this.acknowledgements.push(submission)
         this.waiting.push(submission)

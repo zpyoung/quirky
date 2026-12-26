@@ -222,8 +222,8 @@ export class PiRpcSession {
         })
       },
       objectiveChanged: () => this.recovery?.newObjective(),
-      turnGuidance: (frame, continuation) =>
-        this.recovery?.forNextTurn(frame, continuation) ?? Promise.resolve(null),
+      turnGuidance: (frame, continuation, budget) =>
+        this.recovery?.forNextTurn(frame, continuation, budget) ?? Promise.resolve(null),
       dropped: diagnose,
       send: (frame) => this.connection.send(frame),
       request: (command, params, options) => this.connection.request(command, params, options),
@@ -274,7 +274,8 @@ export class PiRpcSession {
               stopped: this.turns.stopSignal.aborted,
               mode: resolveProgressMode(),
               scope: this.progress?.objectiveScope() ?? '',
-              verificationPending
+              verificationPending,
+              ...this.turns.liveState()
             }
           },
           priorEvidence: priorGuidanceTexts

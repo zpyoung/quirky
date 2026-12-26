@@ -123,7 +123,7 @@ export class PiRpcTurns {
         this.sendUnanswered = this.runSettled
         this.touch()
       },
-      guidance: (frame, continuation) => this.takeGuidance(frame, continuation),
+      guidance: (frame, continuation, budget) => this.takeGuidance(frame, continuation, budget),
       refused: () => {
         this.sendUnanswered = false
         if (this.active) {
@@ -172,9 +172,10 @@ export class PiRpcTurns {
    * unstopped. Arbitrary user instructions, new objectives, slash commands, repairs
    * and compactions leave the send untouched with any reservation still pending.
    */
-  private async takeGuidance(frame: JsonlRpcRecord, continuation: boolean) {
+  private async takeGuidance(frame: JsonlRpcRecord, continuation: boolean, budget: number) {
     if (
       !continuation ||
+      this.ended ||
       this.working ||
       this.compacting ||
       this.stopped ||
@@ -184,7 +185,7 @@ export class PiRpcTurns {
     ) {
       return null
     }
-    return this.deps.turnGuidance?.(frame, continuation) ?? null
+    return this.deps.turnGuidance?.(frame, continuation, budget) ?? null
   }
 
   receive(frame: JsonlRpcRecord): void {
@@ -303,6 +304,11 @@ export class PiRpcTurns {
 
   stop(): void {
     this.stopping.abort()
+  }
+
+  /** Live turn state read together for progress guards: ended, working, compacting. */
+  liveState() {
+    return { ended: this.ended, working: this.working, compacting: this.compacting }
   }
 
   hasEnded(): boolean {

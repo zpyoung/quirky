@@ -255,7 +255,11 @@ async function switchedChat(
   }
   let sends = 0
   /** Journals `text` as a submission still waiting to be handed over. */
-  async function queue(text: string, pickedSkill = false) {
+  async function queue(
+    text: string,
+    pickedSkill = false,
+    attribution?: { origin?: 'client' | 'host'; source?: { kind: 'user' | 'agent' } }
+  ) {
     sends += 1
     const clientMessageId = `send-${sends}`
     await journal.appendSubmission({
@@ -264,7 +268,9 @@ async function switchedChat(
       body: pickedSkill
         ? { ...message(text), skills: [{ name: 'review', path: REVIEW_PATH }] }
         : message(text),
-      fence: 1
+      fence: 1,
+      ...(attribution?.origin ? { origin: attribution.origin } : {}),
+      ...(attribution?.source ? { source: attribution.source } : {})
     })
     return clientMessageId
   }
@@ -580,5 +586,38 @@ describe('the handoff and a picked skill', () => {
 
     expect(sent.dispatched).toBe('/review the diff')
     expect(store.getRecord(SESSION)?.pendingHandoff).toEqual(PENDING)
+  })
+
+  it('marks objective continuation only for host agent-sourced submissions', async () => {
+    const cases = [
+      {
+        label: 'host agent-sourced',
+        attribution: { origin: 'host', source: { kind: 'agent' } },
+        expected: true
+      },
+      {
+        label: 'client person',
+        attribution: { origin: 'client', source: { kind: 'user' } },
+        expected: undefined
+      },
+      {
+        label: 'host person queued card',
+        attribution: { origin: 'host', source: { kind: 'user' } },
+        expected: undefined
+      },
+      {
+        label: 'host source-less correction',
+        attribution: { origin: 'host' },
+        expected: undefined
+      },
+      { label: 'legacy absent origin', attribution: {}, expected: undefined }
+    ] as const
+    for (const testCase of cases) {
+      const h = await switchedChat()
+      const clientMessageId = await h.queue(WORDS, false, testCase.attribution)
+      await h.deliver(clientMessageId)
+      const input = h.dispatch.mock.calls.at(-1)?.[0]
+      expect(input?.objectiveContinuation, testCase.label).toBe(testCase.expected)
+    }
   })
 })

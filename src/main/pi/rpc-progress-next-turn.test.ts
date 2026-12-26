@@ -168,7 +168,8 @@ describe('PiRpcProgressRecovery next-turn consumption', () => {
         })
       },
       objectiveChanged: () => recovery.newObjective(),
-      turnGuidance: (frame, continuation) => recovery.forNextTurn(frame, continuation)
+      turnGuidance: (frame, continuation, budget) =>
+        recovery.forNextTurn(frame, continuation, budget)
     })
     async function send(id: string, message: string, continuation: boolean = false) {
       await turns.submit(id, 100, { type: 'prompt', message }, undefined, continuation)

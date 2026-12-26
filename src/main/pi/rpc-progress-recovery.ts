@@ -40,6 +40,10 @@ export type PiProgressGuardState = {
   scope: string
   /** Null when verification state is unavailable or transiently unreadable: suppress. */
   verificationPending: boolean | null
+  /** Live turn state at the guard read; absent on older hosts, read as not so. */
+  ended?: boolean
+  working?: boolean
+  compacting?: boolean
 }
 
 export type PiRpcProgressRecoveryOptions = {
@@ -296,7 +300,7 @@ export class PiRpcProgressRecovery {
    * unknown or pending verification keeps it unattached while a live check or correction
    * owns the turn. The budget was charged at display; consuming spends no more.
    */
-  async forNextTurn(frame: JsonlRpcRecord, continuation: boolean) {
+  async forNextTurn(frame: JsonlRpcRecord, continuation: boolean, guidanceByteBudget: number) {
     if (!continuation || frame.type !== 'prompt') {
       return null
     }
@@ -366,6 +370,19 @@ export class PiRpcProgressRecovery {
       this.record('suppressed', pending.step, 'stale_scope', pending.finding, pending.key)
       return null
     }
+    if (guard.ended === true) {
+      this.pending = null
+      this.record('suppressed', pending.step, 'session_ended', pending.finding, pending.key)
+      return null
+    }
+    if (guard.working === true) {
+      this.record('suppressed', pending.step, 'pending_work', pending.finding, pending.key)
+      return null
+    }
+    if (guard.compacting === true) {
+      this.record('suppressed', pending.step, 'already_compacting', pending.finding, pending.key)
+      return null
+    }
     if (guard.verificationPending === true) {
       this.record('suppressed', pending.step, 'verification_pending', pending.finding, pending.key)
       return null
@@ -378,6 +395,13 @@ export class PiRpcProgressRecovery {
         pending.finding,
         pending.key
       )
+      return null
+    }
+    // Byte budget from delivery's remaining cap: oversize text declines without
+    // consuming, so a smaller later frame may still carry it. The factor covers JSON
+    // escaping of the prepended text; delivery rechecks the exact guided size.
+    if (Buffer.byteLength(pending.text) * 2 + 16 > guidanceByteBudget) {
+      this.record('suppressed', pending.step, 'guidance_too_large', pending.finding, pending.key)
       return null
     }
     this.pending = null

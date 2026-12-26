@@ -260,7 +260,8 @@ export async function beginSubmissionHandover(
                       : composed,
                     requestedAt,
                     submission.options,
-                    attempt?.signal
+                    attempt?.signal,
+                    objectiveContinuationOf(submission)
                   )
         }
       } finally {
@@ -389,13 +390,23 @@ async function resolveHandover(
  *  replayed. Only a child that proved its start is handed anything, so a start that fails leaves its
  *  messages unsent instead (the delivery loop's barrier); an adapter that knows a write never
  *  happened answers `rejected`. */
+/** Trusted same-objective continuation: only a host-origin, agent-sourced submission
+ *  row qualifies — never a person's send (client origin or user source, queued cards
+ *  included), never a command, and never a source-less host send such as a check
+ *  correction, whose own controller owns its turn. Both fields are set server-side at
+ *  admission, so no client or provider text can forge them. */
+function objectiveContinuationOf(submission: AgentJournalSubmission): boolean {
+  return submission.origin === 'host' && submission.source?.kind === 'agent'
+}
+
 async function dispatchSafely(
   ctx: AgentSessionHandoverContext,
   clientMessageId: string,
   body: AgentJournalMessageItem,
   requestedAt: number,
   executionOptions: AgentSessionExecutionOptions | undefined,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  objectiveContinuation?: boolean
 ): Promise<AgentSessionDispatchOutcome> {
   try {
     const outcome = await ctx.adapter.dispatch({
@@ -405,6 +416,7 @@ async function dispatchSafely(
       ...(executionOptions ? { executionOptions } : {}),
       ...(signal ? { signal } : {}),
       fence: ctx.fence,
+      ...(objectiveContinuation ? { objectiveContinuation: true } : {}),
       requestedAt,
       onInputPreparation: ctx.recordRanOptions?.prepareInput,
       onExecutionSnapshot: ctx.recordRanOptions?.checkpoint
