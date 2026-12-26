@@ -111,6 +111,14 @@ const FILE_WORK = {
     reply: 'Ran a command here.',
     calls: [writing('notes.md', 'Built.\n'), running("printf 'built\\n' > build.log")]
   },
+  'repeat the failing command': {
+    reply: 'Repeated it.',
+    calls: [running('exit 3'), running('exit 3'), running('exit 3')]
+  },
+  'inspect the progress': {
+    reply: 'Inspected.',
+    calls: [{ name: 'inspect_progress', args: {} }]
+  },
   'hand out two checks': {
     reply: 'Both checks are back.',
     calls: [

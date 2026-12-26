@@ -122,6 +122,11 @@ export class PiRpcAgentData {
     }
   }
 
+  /** Publishes one host-owned value beside the transcript, under the same session limits. */
+  hostJson(key: string, value: unknown): void {
+    this.put(key, { format: 'json', value })
+  }
+
   /** Writes every value owed now, ahead of a turn's end or the lane's seal. */
   flush(): void {
     clearTimeout(this.timer)

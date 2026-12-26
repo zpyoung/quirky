@@ -31,6 +31,7 @@ import { PiRpcSessionStartup } from './rpc-session-startup'
 import { builtInPiRpcProfile, type PiRpcAgentProfile } from './rpc-agent-profile'
 import { PiRpcAgentData } from './rpc-agent-data'
 import { PiRpcProgressObserver } from './rpc-progress-observer'
+import { summarizeProgress, type TrajectoryLiveSummary } from './rpc-progress-summary'
 import { PiRpcSubagents } from './rpc-subagents'
 import { PiRpcSubagentTranscripts } from './rpc-subagent-transcripts'
 import type { AgentChildWorkEvidence } from '../../shared/agent-status-child-work-evidence'
@@ -150,6 +151,7 @@ export class PiRpcSession {
     this.progress = progressOn
       ? new PiRpcProgressObserver(input.identity.sessionId, {
           workspacePath: launch.cwd ?? null,
+          onEvent: () => this.publishTrajectorySummary(),
           announce: (text) => this.lane.apply([{ type: 'activity', text }])
         })
       : null
@@ -241,6 +243,28 @@ export class PiRpcSession {
       },
       () => this.failedCause
     )
+  }
+
+  progressSummary(): TrajectoryLiveSummary | null {
+    if (!this.progress) {
+      return null
+    }
+    const snapshot = this.turns.context.snapshot()
+    return summarizeProgress({
+      events: this.progress.events(),
+      result: this.progress.result(),
+      objective: this.progress.objectiveIndex(),
+      context: snapshot.context,
+      spend: snapshot.spend,
+      capturedAt: Date.now()
+    })
+  }
+
+  private publishTrajectorySummary(): void {
+    const summary = this.progressSummary()
+    if (summary) {
+      this.data.hostJson('trajectory:summary', summary)
+    }
   }
 
   async submit(...args: Parameters<PiRpcTurns['submit']>): ReturnType<PiRpcTurns['submit']> {

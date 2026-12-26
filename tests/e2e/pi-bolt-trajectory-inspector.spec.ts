@@ -1,0 +1,151 @@
+/**
+ * The live trajectory inspector in Pi-Bolt's chat view, end to end: repeated failures surface
+ * in the inspector with their evidence, the composer keeps its draft, the read-only tools
+ * answer, and with observation off the chat simply goes on without the inspector.
+ */
+
+import path from 'node:path'
+import type { Locator, Page } from '@stablyai/playwright-test'
+import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
+import { chatComposer } from './helpers/native-chat-view'
+import {
+  capture,
+  closeSettings,
+  linkPlugin,
+  openNewChat,
+  openPluginSettings,
+  packPlugin,
+  send,
+  turnModuleOn
+} from './helpers/plugin-agent-chat-steps'
+import { createPiBoltStandIn, type PiBoltStandIn } from './helpers/plugin-agent-stub'
+import { expect } from './helpers/quirky-app'
+import { waitForSessionReady } from './helpers/store'
+import { test as claudeTest } from './helpers/structured-claude-stub'
+
+const test = claudeTest.extend<{ standIn: PiBoltStandIn }>({
+  // oxlint-disable-next-line no-empty-pattern -- Playwright fixture callbacks require object destructuring here.
+  standIn: async ({}, provideFixture) => {
+    const standIn = createPiBoltStandIn({ chatView: true })
+    await provideFixture(standIn)
+    standIn.dispose()
+  },
+  launchEnv: async ({ claudeStub, standIn }, provideFixture) => {
+    await provideFixture({
+      PATH: [
+        standIn.binDir,
+        path.dirname(claudeStub.command),
+        '/usr/bin',
+        '/bin',
+        '/usr/sbin',
+        '/sbin'
+      ].join(path.delimiter),
+      PI_CODING_AGENT_DIR: standIn.agentDir
+    })
+  }
+})
+
+const SLOT = '[data-chat-view-surface="tab"]:visible'
+
+async function configure(
+  page: Page,
+  claudeCommand: string,
+  progressObservation: boolean
+): Promise<void> {
+  await waitForSessionReady(page)
+  await page.evaluate(
+    async ({ claude, progress }) => {
+      await window.__store?.getState().updateSettings({
+        pluginSystemEnabled: true,
+        defaultTuiAgent: 'claude',
+        newChatEngine: { agent: 'claude' },
+        agentCmdOverrides: { claude },
+        nativeChatQueueFollowUps: false,
+        piBoltProgressObservation: progress
+      })
+      await window.api.plugins.refresh()
+    },
+    { claude: buildFakeAgentCommandOverride(claudeCommand), progress: progressObservation }
+  )
+}
+
+/** Allows Pi-Bolt and its view, then opens a Pi-Bolt chat in the plugin view. */
+async function openPiBoltView(
+  page: Page,
+  standIn: PiBoltStandIn,
+  claudeCommand: string,
+  progressObservation: boolean
+): Promise<Locator> {
+  await packPlugin(standIn)
+  await configure(page, claudeCommand, progressObservation)
+  // Sent, so the next new chat can't reuse it and it stays on Claude.
+  const claude = await openNewChat(page)
+  await send(page, claude, 'hello')
+  await expect(claude.getByText('Stub reply.')).toBeVisible({ timeout: 30_000 })
+  const approval = await linkPlugin(page, standIn.pluginDir)
+  await approval.getByRole('button', { name: 'Review Agent: Pi-Bolt' }).click()
+  const agentDialog = page.getByRole('dialog', { name: 'Allow Pi-Bolt to run an agent?' })
+  await agentDialog.getByRole('button', { name: 'Allow agent' }).click()
+  const consent = page.getByRole('dialog', { name: 'Let Pi-Bolt draw its own chats?' })
+  await expect(consent).toBeVisible()
+  await consent.getByRole('button', { name: 'Close' }).click()
+  await expect(consent).toBeHidden()
+  const chat = await openNewChat(page)
+  const slot = page.locator(SLOT)
+  const pending = slot.locator('[data-plugin-chat-view-notice="pending"]')
+  await expect(pending).toContainText('Pi-Bolt’s view isn’t allowed yet', { timeout: 30_000 })
+  await pending.getByRole('button', { name: 'Review' }).click()
+  await expect(consent).toContainText('This code runs as part of the Quirky app.')
+  const allow = consent.getByRole('button', { name: 'Allow view' })
+  await expect(allow).toBeDisabled()
+  await consent
+    .getByRole('checkbox', { name: 'I trust this plugin to run as Quirky app code' })
+    .click()
+  await allow.click()
+  await expect(consent).toBeHidden()
+  await expect(slot).toHaveAttribute('data-plugin-chat-view', /\/pi-bolt$/, { timeout: 30_000 })
+  await expect(chatComposer(chat)).toBeVisible({ timeout: 30_000 })
+  return chat
+}
+
+test.describe('pi-bolt trajectory inspector', () => {
+  test('shows live failures with evidence, preserves the draft, and answers tools', async ({
+    claudeStub,
+    standIn,
+    quirkyPage: page
+  }, testInfo) => {
+    test.setTimeout(300_000)
+    const chat = await openPiBoltView(page, standIn, claudeStub.command, true)
+    await send(page, chat, 'repeat the failing command')
+    await expect(chat.getByText('Repeated it.')).toBeVisible({ timeout: 30_000 })
+    const region = chat.getByRole('region', { name: 'Trajectory' })
+    await expect(region).toContainText('3 failed', { timeout: 30_000 })
+    const composer = chatComposer(chat)
+    await composer.click()
+    await page.keyboard.type('draft survives')
+    await region.getByRole('button').first().click()
+    const finding = chat.getByRole('button', { name: /identical-failure-retry/ })
+    await expect(finding).toBeVisible()
+    await finding.click()
+    await expect(region.getByText('Evidence:')).toBeVisible()
+    await expect(chat.getByText('draft survives')).toBeVisible()
+    await capture(page, testInfo, 'trajectory-inspector-open')
+    await openPluginSettings(page)
+    await turnModuleOn(page, /^Trajectory history/)
+    await closeSettings(page)
+    await send(page, chat, 'inspect the progress')
+    await expect(chat.getByText(/Live progress \(read-only\)/)).toBeVisible({ timeout: 30_000 })
+  })
+
+  test('chats on without the inspector when observation is off', async ({
+    claudeStub,
+    standIn,
+    quirkyPage: page
+  }) => {
+    test.setTimeout(300_000)
+    const chat = await openPiBoltView(page, standIn, claudeStub.command, false)
+    await expect(chat.getByRole('region', { name: 'Trajectory' })).toHaveCount(0)
+    await send(page, chat, 'run a command here')
+    await expect(chat.getByText('Ran a command here.')).toBeVisible({ timeout: 30_000 })
+  })
+})

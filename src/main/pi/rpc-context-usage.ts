@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { AgentSessionContextUsage } from '../../shared/agent-session-context-usage'
 import type { ProviderTimelineEvent } from '../native-chat/agent-session-timeline/provider-timeline-event'
 import { piRpcUsageSchema, type PiRpcModel } from './rpc-protocol'
+import type { TrajectoryLiveContext, TrajectoryLiveSpend } from './rpc-progress-summary'
 
 const spentSchema = z.object({
   cost: z.number().finite().nonnegative(),
@@ -31,6 +32,9 @@ export class PiRpcContextUsage {
   private model?: PiRpcModel
   private compactedTokens?: number
   private hasUnpricedMessage = false
+  private lastUsage?: { input: number; output: number; cacheRead: number; cacheWrite: number }
+  private lastContextTokens?: number
+  private lastSpendCost?: number
 
   compacting(): ProviderTimelineEvent[] {
     this.compactedTokens = undefined
@@ -64,6 +68,12 @@ export class PiRpcContextUsage {
       return []
     }
     this.compactedTokens = undefined
+    this.lastUsage = {
+      input: usage.data.input,
+      output: usage.data.output,
+      cacheRead: usage.data.cacheRead,
+      cacheWrite: usage.data.cacheWrite
+    }
     return [
       {
         type: 'context.usage',
@@ -101,6 +111,7 @@ export class PiRpcContextUsage {
     if (!data || (data.cost === 0 && data.tokens.total === 0)) {
       return {}
     }
+    this.lastSpendCost = data.cost
     const isKnown = data.cost > 0 && !this.hasUnpricedMessage
     return {
       sessionCost: isKnown ? { usd: data.cost, capturedAt: at, quality: 'estimated' } : undefined
@@ -112,6 +123,9 @@ export class PiRpcContextUsage {
     const context = parsed.success ? parsed.data.contextUsage : undefined
     if (!context) {
       return {}
+    }
+    if (context.tokens != null) {
+      this.lastContextTokens = context.tokens
     }
     return {
       window: { tokens: context.contextWindow, capturedAt: at },
@@ -138,6 +152,24 @@ export class PiRpcContextUsage {
               categories: [],
               capturedAt: at
             }
+    }
+  }
+  snapshot(): { context: TrajectoryLiveContext; spend: TrajectoryLiveSpend } {
+    const knownSpend =
+      this.lastSpendCost !== undefined && this.lastSpendCost > 0 && !this.hasUnpricedMessage
+    return {
+      context: {
+        windowTokens: this.model?.contextWindow ? this.model.contextWindow : null,
+        usedTokens:
+          this.lastContextTokens ??
+          (this.lastUsage ? this.lastUsage.input + this.lastUsage.output : null),
+        cacheReadTokens: this.lastUsage ? this.lastUsage.cacheRead : null,
+        cacheWriteTokens: this.lastUsage ? this.lastUsage.cacheWrite : null
+      },
+      spend: {
+        usd: knownSpend ? (this.lastSpendCost ?? null) : null,
+        unpricedMessages: this.hasUnpricedMessage
+      }
     }
   }
 }

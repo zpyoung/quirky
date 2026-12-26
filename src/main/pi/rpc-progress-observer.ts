@@ -7,11 +7,13 @@ import {
   createProgressObserver,
   type ProgressFinding,
   type ProgressMatchEvent,
+  type ProgressMatchResult,
   type ProgressObserver
 } from '../../packages/plugin-sdk/progress-matcher'
 import { sha256 } from '../../shared/sha256'
 import type { JsonlRpcRecord } from '../jsonl-rpc/peer'
 import { piRpcToolEventSchema, type PiRpcToolEvent } from './rpc-protocol'
+import { TRAJECTORY_INSPECTION_TOOLS } from './rpc-progress-summary'
 
 const OPEN_LIMIT = 1024
 const EVENT_LIMIT = 512
@@ -104,6 +106,8 @@ export type PiRpcProgressObserverOptions = {
   matcher?: ProgressObserver
   /** Says a finding in plain words on the existing activity surface. Text only; it cannot steer. */
   announce?: (text: string) => void
+  /** Called after each observed event, so a reader can publish the current summary. Text only. */
+  onEvent?: () => void
 }
 
 const STALL_TEXT: Record<ProgressFinding['pattern'], string> = {
@@ -127,6 +131,7 @@ export class PiRpcProgressObserver {
   private readonly open = new Map<string, OpenCall>()
   private readonly recent: ProgressMatchEvent[] = []
   private readonly announced = new Set<string>()
+  private readonly onEvent: (() => void) | undefined
   private readonly matcher: ProgressObserver
   private readonly workspacePath: string | null
   private readonly announce: ((text: string) => void) | undefined
@@ -140,6 +145,7 @@ export class PiRpcProgressObserver {
     this.matcher = options.matcher ?? createProgressObserver()
     this.workspacePath = options.workspacePath ?? null
     this.announce = options.announce
+    this.onEvent = options.onEvent
   }
 
   private scope(): string {
@@ -155,6 +161,14 @@ export class PiRpcProgressObserver {
     return this.matcher.findings()
   }
 
+  result(): ProgressMatchResult {
+    return this.matcher.result('running')
+  }
+
+  objectiveIndex(): number {
+    return this.objective
+  }
+
   /** The sanitized events fed to the matcher, newest last, bounded. Evidence, never raw input. */
   events(): ProgressMatchEvent[] {
     return this.recent.map((event) => ({ ...event }))
@@ -164,6 +178,10 @@ export class PiRpcProgressObserver {
     try {
       const parsed = piRpcToolEventSchema.safeParse(frame)
       if (!parsed.success) {
+        return
+      }
+      // Self-inspection is read-only and charged like any call; it must not feed retry detectors.
+      if (Object.hasOwn(TRAJECTORY_INSPECTION_TOOLS, parsed.data.toolName)) {
         return
       }
 
@@ -185,6 +203,7 @@ export class PiRpcProgressObserver {
     for (const finding of this.matcher.observe(event)) {
       this.announceFinding(finding)
     }
+    this.onEvent?.()
   }
 
   private announceFinding(finding: ProgressFinding): void {

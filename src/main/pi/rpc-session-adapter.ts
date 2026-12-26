@@ -24,6 +24,7 @@ import type { ChatOwnership } from '../native-chat/change-ownership/chat-ownersh
 import type { ChatDelegation } from '../native-chat/delegation/chat-delegation'
 import type { ChatKnowledge } from '../native-chat/project-knowledge/host-project-knowledge'
 import type { HarnessCapabilitySources } from './harness-bridge/chat-capabilities'
+import type { TrajectoryHistoryService } from '../trajectory-history/trajectory-history-service'
 import type { HarnessBridgeRecords } from './harness-bridge/harness-bridge-records'
 import { HarnessSession } from './harness-bridge/harness-session'
 import { compactPiRpcSession } from './rpc-compaction'
@@ -58,6 +59,8 @@ export type PiRpcSessionAdapterDeps = PiRpcSessionDeps & {
     changeOwnership: (sessionId: string) => ChatOwnership | null
     /** The person turned delegation off, for chats whose program is gone too. */
     delegationTurnedOff: (agent: string) => void
+    /** Trajectory history for this chat's tools; absent, history reads unavailable. */
+    trajectory?: { historyService: () => TrajectoryHistoryService | null }
   }
 }
 
@@ -210,6 +213,12 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
       views: () => harness.reportViews(session),
       delegation: () => harness.delegation(session),
       ownership: () => harness.changeOwnership(session),
+      trajectory: harness.trajectory
+        ? {
+            live: (sessionId: string) => this.sessions.get(sessionId)?.progressSummary() ?? null,
+            history: harness.trajectory.historyService
+          }
+        : undefined,
       logger
     })
   }

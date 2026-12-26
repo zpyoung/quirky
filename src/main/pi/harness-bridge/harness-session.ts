@@ -35,6 +35,7 @@ import { rememberHarnessStart } from './harness-start-record'
 import { describePiBoltBuild } from './harness-module-standing'
 import type { PiToolReport, RunBoundary } from './host-module'
 import { hostHarnessModules } from './host-modules'
+import type { TrajectoryHostDeps } from './trajectory-history-module'
 import {
   journaledToolCalls,
   journaledTurns,
@@ -61,6 +62,7 @@ type HarnessSessionInput = {
   delegation: () => ChatDelegation | null
   ownership: () => ChatOwnership | null
   logger: StructuredAgentSessionLogger
+  trajectory?: TrajectoryHostDeps
 }
 
 type Log = (message: string, error?: unknown) => void
@@ -127,7 +129,8 @@ export class HarnessSession {
         input.records,
         plan.qualifies,
         input.capabilities,
-        { ...chat, folder: input.folder, delegation: input.delegation, ownership: input.ownership }
+        { ...chat, folder: input.folder, delegation: input.delegation, ownership: input.ownership },
+        input.trajectory
       ),
       records: input.records,
       checks: input.checks,

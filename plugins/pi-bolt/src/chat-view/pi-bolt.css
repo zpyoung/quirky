@@ -66,3 +66,85 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.pi-bolt-view-trajectory {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  width: calc(100% - 24px);
+  max-width: calc(var(--chat-content-max-width) - 24px);
+  margin: 8px auto 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.pi-bolt-view-trajectory-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--card-foreground);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pi-bolt-view-trajectory-toggle:focus-visible,
+.pi-bolt-view-trajectory-finding:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.pi-bolt-view-trajectory-coverage {
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+
+.pi-bolt-view-trajectory-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 10px 8px;
+}
+
+.pi-bolt-view-trajectory-meta {
+  margin: 0;
+}
+
+.pi-bolt-view-trajectory-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pi-bolt-view-trajectory-finding {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--card-foreground);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pi-bolt-view-trajectory-detail {
+  display: block;
+  padding-top: 2px;
+}
+
+.pi-bolt-view-trajectory-detail code {
+  margin-right: 6px;
+  font-size: 11px;
+}

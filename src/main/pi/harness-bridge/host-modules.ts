@@ -32,6 +32,7 @@ import { ownershipModule } from './ownership-module'
 import { projectKnowledge } from './project-knowledge-module'
 import { toolSelection } from './tool-selection-host'
 import { trajectoryModule } from './trajectory-module'
+import { trajectoryHistoryModule, type TrajectoryHostDeps } from './trajectory-history-module'
 
 const { requests, events, commands } = RUN_SUMMARY_CONTRACT
 
@@ -106,7 +107,8 @@ export function hostHarnessModules(
     folder: string
     delegation: () => ChatDelegation | null
     ownership: () => ChatOwnership | null
-  }
+  },
+  trajectory?: TrajectoryHostDeps
 ): readonly HostHarnessModule[] {
   const { workspace, workspaceKind } = chat
   const workspaceId = workspaceKind === 'folder' ? workspace : worktreeWorkspaceKey(workspace)
@@ -120,6 +122,7 @@ export function hostHarnessModules(
     shorterOutputModule(records.keptOutputs, qualifies),
     pinnedContextModule(chatContext),
     trajectoryModule(trace),
+    ...(trajectory ? [trajectoryHistoryModule(trajectory)] : []),
     toolSelection,
     present,
     languageToolsModule(tools),
