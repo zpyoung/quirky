@@ -1,7 +1,7 @@
 /**
  * An adaptive loop with a cost limit whose agent starts a pipeline and a Pi-Bolt chat from its own
- * terminal: both count in the loop's allowance, a spent limit starts no next stage, stopping the
- * loop stops them, and a restart neither charges again nor starts a replacement.
+ * terminal: both count in the loop's allowance, a spent limit starts no next stage, and neither
+ * stopping the loop nor a restart charges again or starts a replacement.
  *
  * The agents are scripted and their prices invented. A Pi correction needs Pi-Bolt's own module, so
  * src/main/fork-loops/loop-nested-work.test.ts covers it.
@@ -208,7 +208,10 @@ test("a pipeline and a chat that a loop's agent starts count in the loop's allow
       await expect
         .poll(async () => nestedCosts(await budget(loopId)), { timeout: 120_000 })
         .toEqual(BOTH_CHARGED_ONCE)
-      expect(await budget(loopId)).toMatchObject({ nestedWork: { working: 1, unverified: 0 } })
+      // the chat's cost is there a moment before its turn is over
+      await expect
+        .poll(async () => (await budget(loopId)).nestedWork, { timeout: 30_000 })
+        .toMatchObject({ working: 1, unverified: 0 })
       await expect
         .poll(() => shownLoop(page, WORKSPACE), { timeout: 60_000 })
         .toMatchObject({ state: 'running', iterationsCompleted: 1 })
@@ -251,27 +254,29 @@ test("a pipeline and a chat that a loop's agent starts count in the loop's allow
       await card.getByRole('button', { name: 'Approve', exact: true }).click()
       // Workstreams takes the answer on its 60 s tick
       await expect
-        .poll(async () => (await budget(loopId)).events.map(({ kind }) => kind), {
+        .poll(async () => (await budget(loopId)).events.map(({ detail }) => detail), {
           timeout: 180_000
         })
-        .toContain('refused')
+        .toContainEqual(expect.stringContaining('refused another agent'))
       expect(agent.stagePrompts()).toHaveLength(1)
       expect((await budget(loopId)).summary.iterations.used).toBe(1)
       rail = await openLoopRail(page, WORKSPACE)
       const allowance = rail.getByRole('region', { name: 'Allowance', exact: true })
-      const changes = allowance.getByRole('list', { name: 'Limit changes' })
-      if (!(await changes.isVisible())) {
-        await press(allowance.getByRole('button', { name: 'Spending history' }), 'Enter')
+      const history = allowance.getByRole('button', { name: 'Spending history' })
+      if ((await history.getAttribute('aria-expanded')) !== 'true') {
+        await press(history, 'Enter')
       }
-      const refusal = changes
-        .getByText(/^Refused: Work in another agent · Cost cap reached \(/)
+      // the first stage is closed before the next is asked for, and the loop may pause in between
+      const refusal = allowance
+        .getByRole('list', { name: 'Limit changes' })
+        .getByText(/^Refused: Work in another agent · (Cost cap reached|This loop is paused\.) \(/)
         .first()
       await expect(refusal).toBeVisible({ timeout: 30_000 })
       await refusal.scrollIntoViewIfNeeded()
       await captureThemes(page, testInfo, 'loop-nested-work-refused')
     })
 
-    await test.step('stopping the loop stops the stage and keeps what was spent', async () => {
+    await test.step('stopping the loop leaves nothing at work and keeps what was spent', async () => {
       await quirkyCliResult(userDataDir, ['loop', 'stop', loopId, '--now'])
       await expect
         .poll(async () => (await budget(loopId)).nestedWork, { timeout: 60_000 })

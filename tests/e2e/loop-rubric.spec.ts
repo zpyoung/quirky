@@ -250,7 +250,7 @@ test.describe('a rubric for a screenshot', () => {
     await criterion.getByLabel('What a failure looks like').fill('The chart has no legend.')
     await choose(criterion, 'Judged from', 'A screenshot')
     await criterion.getByLabel('File path in the workspace').fill('page.png')
-    await expect(criterion.getByText(/can't remove secrets from it/)).toBeVisible()
+    await expect(criterion.getByText(/Quirky can't remove secrets from a picture\./)).toBeVisible()
     await criterion.scrollIntoViewIfNeeded()
     await captureThemes(page, testInfo, 'loop-rubric-screenshot-setup')
 
