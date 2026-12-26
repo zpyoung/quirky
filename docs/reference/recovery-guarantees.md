@@ -495,7 +495,7 @@ neither.
   iterations aren't detected.
 - **Started agents**: an adaptive loop pays for the agents that its agents
   [start through Quirky](../../src/main/fork-loops/loop-nested-work.ts): pipeline stages, plugin chats, workers
-  and launches from the CLI. The payer is saved before the agent starts, and stays the same when the plugin
+  and their follow-ups, and launches and new chats from the CLI. The payer is saved before the agent starts, and stays the same when the plugin
   asks later from its own timer. Asking for the same start twice charges it once. A start that a crash lost is
   looked up by its operation. If nobody can say what became of it, its cost is unknown and it isn't started again.
 - **Limits on started agents**: no new one starts once the loop has ended, is paused, has used up its cost limit,
@@ -509,7 +509,8 @@ neither.
   still be running. One that is only found later is stopped then. Usage that arrives later is still charged. Once
   an agent has rested for a minute after its loop ended, what anyone asks of it next is no longer the loop's.
 - **Not counted**: Codex and Pi subagents, a program or agent that an agent starts itself in a plain terminal, a
-  worker on another computer, and a prompt sent to a terminal that was open already and isn't one of the loop's.
+  worker on another computer, the agents of an automation that an agent makes or runs, and a prompt or message sent
+  to a terminal or chat that was open already and isn't one of the loop's.
   Another loop that an agent starts has its own allowance. After a restart the loop is paused, and agents
   that its interrupted turn starts before the loop is resumed aren't counted.
 
