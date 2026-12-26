@@ -535,6 +535,8 @@ describe('correction reservation against the shared budget', () => {
         return null
       },
       noteVerification: () => undefined,
+      noteChild: () => undefined,
+      onToolFailure: () => undefined,
       turnId: () => 'turn-1'
     })
   }
@@ -712,6 +714,8 @@ describe('no second correction claim across restart', () => {
           return null
         },
         noteVerification: () => undefined,
+        noteChild: () => undefined,
+        onToolFailure: () => undefined,
         turnId: () => 'turn-1'
       })
     const verify = (call: string, correctionsSpent: number) => ({

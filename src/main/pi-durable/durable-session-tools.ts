@@ -15,7 +15,11 @@ import {
   durableVerificationVerdict,
   type PiDurableVerificationVerdict
 } from './durable-verification'
-import type { PiDurableApprovalNeeded, PiDurableToolRequest } from './durable-worker-protocol'
+import type {
+  PiDurableApprovalNeeded,
+  PiDurableFrame,
+  PiDurableToolRequest
+} from './durable-worker-protocol'
 
 /** The reader of the host check plan a verification verdict is judged from. */
 export type PiDurableCheckPlanReader = {
@@ -65,7 +69,9 @@ export class PiDurableSessionTools {
       isActive: () => boolean
       request: (command: string, payload: Record<string, unknown>) => Promise<unknown>
       noteVerification: (text: string) => void
-      turnId: () => string | null
+      noteChild: (child: string, state: string, detached: boolean) => void
+      onToolFailure: (error: unknown) => void
+      turnId?: () => string | null
       onReceiptFailed?: (error: unknown) => void
     }
   ) {
@@ -153,7 +159,7 @@ export class PiDurableSessionTools {
     const plan = this.deps.tools.readCheckPlan?.(this.deps.sessionId) ?? null
     const run: CorrectionRun = {
       source: 'pi-durable-onYield',
-      turnId: this.deps.turnId(),
+      turnId: this.deps.turnId?.() ?? this.deps.lane.openTurnId,
       calls: [],
       stop: this.stopController.signal,
       messageTakenAt: null,
@@ -217,6 +223,28 @@ export class PiDurableSessionTools {
   runEnded(): void {
     this.approvals.ask()
     this.settlePendingCorrections()
+  }
+
+  /** Handles the frames scoped tools own; false for frames the session itself answers. */
+  handle(frame: PiDurableFrame): boolean {
+    switch (frame.type) {
+      case 'approval-needed':
+        this.need(frame)
+        return true
+      case 'child-state':
+        this.deps.noteChild(frame.child, frame.state, frame.detached)
+        return true
+      case 'tool-request':
+        this.answer(frame).catch((error: unknown) => this.deps.onToolFailure(error))
+        return true
+      default:
+        return false
+    }
+  }
+
+  /** Declares scoped tools to the worker before resume; an older worker simply stays dormant. */
+  async declareTools(): Promise<void> {
+    await declarePiDurableTools(this.deps.request)
   }
 
   async answer(request: PiDurableToolRequest): Promise<void> {

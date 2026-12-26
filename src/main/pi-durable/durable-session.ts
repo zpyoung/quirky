@@ -29,13 +29,8 @@ import { PiDurableChatTimeline } from './durable-chat-timeline'
 import { DurableTraceExport } from './durable-trace-export'
 import type { TraceCollectionGate } from '../trajectory-capture/trace-collection-gate'
 import { PiDurableEditCards } from './durable-edit-cards'
-import {
-  PiDurableSessionTools,
-  declarePiDurableTools,
-  type PiDurableSessionToolDeps
-} from './durable-session-tools'
+import { PiDurableSessionTools, type PiDurableSessionToolDeps } from './durable-session-tools'
 import type { PiDurableModelAccess } from './durable-model-access'
-import type { PiDurableApprovedModel } from './durable-model-approvals'
 import { WORKER_TOO_OLD } from './durable-model-outcome'
 import { PiDurableModelRequests } from './durable-model-requests'
 import { discardPiDurableSessionFolder, savePiDurableStop } from './durable-session-storage'
@@ -62,7 +57,6 @@ export type PiDurableSessionDeps = {
   profile: PiDurableAgentProfile
   host: PiDurableHostIdentity
   models: PiDurableModelAccess
-  /** Scoped workspace tools and host verification; absent in tests that never offer them. */
   tools?: PiDurableSessionToolDeps
   chosenModel: (sessionId: string) => string | null
   logger: StructuredAgentSessionLogger
@@ -78,25 +72,8 @@ export type PiDurableSessionDeps = {
     providerIdentity: { provider: 'quirky'; clientMessageId: string }
   }) => void
 }
-
-/** An approved model and the effort it runs at, as this host resolved them. */
-export type PiDurableModelChoice = {
-  id: string
-  approved: PiDurableApprovedModel
-  effort: string | null
-}
-
-export type PiDurableDispatch = {
-  clientMessageId: string
-  /** Null for the practice model. */
-  choice: PiDurableModelChoice | null
-  isPersons: boolean
-  text: string
-  requestedAt: number
-  beforeWrite?: () => Promise<void>
-}
-
-/** One worker process: its connection, what it writes to the journal, and what it still owes. */
+import type { PiDurableDispatch, PiDurableModelChoice } from './durable-session-adapter'
+export type { PiDurableDispatch, PiDurableModelChoice }
 export class PiDurableSession {
   readonly generation = randomUUID()
   readonly connection: JsonlRpcAgentConnection
@@ -164,7 +141,8 @@ export class PiDurableSession {
           isActive: () => !this.wasClosed && !this.connection.closed,
           request: (command, payload) => this.connection.request(command, payload),
           noteVerification: (text) => this.timeline.noteVerification(text),
-          turnId: () => this.lane.openTurnId,
+          noteChild: (child, state, detached) => this.timeline.noteChild(child, state, detached),
+          onToolFailure: (error) => this.warn('A tool request was not answered', error),
           onReceiptFailed: (error) => this.warn('A tool receipt was not saved', error)
         })
       : null
@@ -411,17 +389,9 @@ export class PiDurableSession {
         })
         return
       case 'approval-needed':
-        this.sessionTools?.need(frame)
-        return
       case 'child-state':
-        this.timeline.noteChild(frame.child, frame.state, frame.detached)
-        return
       case 'tool-request':
-        ;(this.sessionTools?.answer(frame) ?? Promise.resolve()).catch((error: unknown) => {
-          if (!this.connection.closed) {
-            this.warn('A tool request was not answered', error)
-          }
-        })
+        this.sessionTools?.handle(frame)
     }
   }
   private async resume(): Promise<void> {
@@ -430,9 +400,7 @@ export class PiDurableSession {
     await this.sink.written?.()
     if (!this.failure && !this.connection.closed) {
       await this.offerModels()
-      await declarePiDurableTools(
-        this.sessionTools ? (c, p) => this.connection.request(c, p) : null
-      )
+      await this.sessionTools?.declareTools()
       await this.connection.request('resume')
     }
   }
