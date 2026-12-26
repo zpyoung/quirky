@@ -10,6 +10,7 @@ import {
   resolveDebateDefaultRounds
 } from '../../../../shared/consult/consult-limits'
 import { normalizeSavedPeers, type SavedPeer } from '../../../../shared/consult/consult-saved-peer'
+import { normalizeDelegationRoutingPreferences } from '../../../../shared/delegation/delegation-model-routing'
 import type { GlobalSettings } from '../../../../shared/global-settings-types'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 import { useConfirmationDialog } from '@/components/confirmation-dialog-context'
@@ -17,6 +18,7 @@ import { useHostHarnessCatalog } from '../chat/composer/use-host-harness-catalog
 import { useStructuredAgentSessionHostCapability } from '@/runtime/structured-agent-session-host-capability'
 import { translate } from '@/i18n/i18n'
 import { Button } from '../ui/button'
+import { DelegationRoutingSettings } from './DelegationRoutingSettings'
 import { PeerEditorDialog } from './PeerEditorDialog'
 import { PeersList } from './PeersList'
 import { SearchableSetting } from './SearchableSetting'
@@ -49,6 +51,10 @@ export function PeersPane({ settings, updateSettings }: PeersPaneProps): React.J
   const confirm = useConfirmationDialog()
   const [editor, setEditor] = useState<EditorState>(null)
   const peers = useMemo(() => normalizeSavedPeers(settings.consultPeers), [settings.consultPeers])
+  const routing = useMemo(
+    () => normalizeDelegationRoutingPreferences(settings.delegationRouting),
+    [settings.delegationRouting]
+  )
 
   if (!matchesSettingsSearch(searchQuery, searchEntries)) {
     return <div />
@@ -156,6 +162,14 @@ export function PeersPane({ settings, updateSettings }: PeersPaneProps): React.J
         disabled={!hostSupportsRounds}
         onChange={(debateDefaultRounds) => {
           void updateSettings({ debateDefaultRounds })
+        }}
+      />
+
+      <DelegationRoutingSettings
+        preferences={routing}
+        catalog={catalog}
+        onChange={(delegationRouting) => {
+          void updateSettings({ delegationRouting })
         }}
       />
 

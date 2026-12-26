@@ -21,6 +21,8 @@ import type {
 } from '../../../../shared/trace-observation'
 import type { CollectedTrace } from '../../../trace-observation/collected-trace-events'
 import { traceCostReport } from '../../../trace-observation/trace-cost-report'
+import { retentionAdvice } from '../../../trace-observation/trace-retention-advice'
+import { normalizeDelegationRoutingPreferences } from '../../../../shared/delegation/delegation-model-routing'
 import type { TracePage } from '../../../trace-observation/trace-event-page'
 import type {
   TraceObservationService,
@@ -101,10 +103,32 @@ function requireSession(context: RpcContext): TraceSessionCaller {
   return session
 }
 
-function costAnswer({ collection, events, session, coverage }: CollectedTrace): TraceCostAnswer {
+function costAnswer(
+  context: RpcContext,
+  { collection, events, session, coverage }: CollectedTrace
+): TraceCostAnswer {
+  // Shadow retention advice is opt-in and read-only: computed for the report, never applied.
+  // The grant checks that admitted this read already refused a revoked or closed collection.
+  // The settings store is optional on this host: without it the core report still returns
+  // and shadow simply stays off, never failing the read.
+  let shadow = false
+  try {
+    shadow = normalizeDelegationRoutingPreferences(
+      context.runtime.requireStore().getSettings().delegationRouting
+    ).shadowRetention
+  } catch {
+    shadow = false
+  }
   return {
     status: 'report',
-    report: { collection, ...traceCostReport(events, session), coverage }
+    report: {
+      collection,
+      ...traceCostReport(events, session),
+      coverage,
+      retention: shadow
+        ? retentionAdvice({ events, session, coverageMissing: coverage.missing })
+        : null
+    }
   }
 }
 
@@ -116,7 +140,7 @@ async function chatCost(context: RpcContext, sessionId: string): Promise<TraceCo
   }
   return withService(context, async (service) => {
     try {
-      return costAnswer(await service.collectedOfChat(record))
+      return costAnswer(context, await service.collectedOfChat(record))
     } catch (error) {
       if (error instanceof TraceObservationError && error.refusal !== 'storage_unavailable') {
         return { status: 'not-observed', reason: error.refusal }
@@ -212,7 +236,7 @@ export const TRACE_OBSERVATION_METHODS = [
           throw refuse('unauthorized', 'cross_project', REFUSALS.cross_project[1])
         }
         return withService(context, async (service) =>
-          costAnswer(await service.collectedAsSession(caller, project, collection))
+          costAnswer(context, await service.collectedAsSession(caller, project, collection))
         )
       }
       requirePerson(context)
@@ -226,7 +250,7 @@ export const TRACE_OBSERVATION_METHODS = [
         throw refuse('invalid_argument', 'project_required', 'Name a project and an agent.')
       }
       return withService(context, async (service) =>
-        costAnswer(await service.collectedAsPerson(project, agent, collection))
+        costAnswer(context, await service.collectedAsPerson(project, agent, collection))
       )
     }
   })

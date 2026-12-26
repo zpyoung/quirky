@@ -2,6 +2,11 @@
 // Launch and tool rules read the grant, never the brief.
 
 import { z } from 'zod'
+import {
+  DELEGATION_ROUTING_ROLES,
+  DELEGATION_TASK_RISKS,
+  ROUTING_REASON_CODES
+} from './delegation-model-routing'
 
 const DELEGATED_TASK_KINDS = ['investigate', 'review', 'edit'] as const
 export type DelegatedTaskKind = (typeof DELEGATED_TASK_KINDS)[number]
@@ -40,8 +45,15 @@ export const delegatedTaskRequestSchema = z.strictObject({
   paths: z.array(words(1024)).max(DELEGATION_LIMITS.paths).default([]),
   /** Fewer tools than its kind gets by default. */
   tools: z.array(z.enum(DELEGATED_TOOLS)).max(DELEGATED_TOOLS.length).optional(),
-  /** Another model than the lead's. */
+  /** Another model than the lead's. Routing treats it as a pin: kept or refused, never replaced. */
   model: words(256).optional(),
+  /** The work's own kind for model routing. Without it, the kind above implies the role. */
+  role: z.enum(DELEGATION_ROUTING_ROLES).optional(),
+  /** How much a wrong or incapable model would cost here; high risk prefers models whose
+   *  context and price are known. */
+  risk: z.enum(DELEGATION_TASK_RISKS).optional(),
+  /** The task must not run on a remote endpoint. */
+  localOnly: z.boolean().optional(),
   minutes: z.number().positive().max(DELEGATION_LIMITS.minutes).default(10),
   budgetUsd: z.number().positive().max(DELEGATION_LIMITS.budgetUsd).default(1),
   /** For a review: the finished edit task it assesses. Without it, the workspace as it is. */
@@ -76,7 +88,19 @@ const delegatedTaskGrantSchema = z.object({
   reviews: z.string().nullable(),
   proposal: delegatedProposalSchema.optional(),
   /** When its lead got the results, for a delegation that can't be closed yet. */
-  toldAt: z.number().optional()
+  toldAt: z.number().optional(),
+  /** How its model was chosen: role, reasons, fallback and expected cost. No prompts or paths. */
+  routing: z
+    .object({
+      role: z.enum(DELEGATION_ROUTING_ROLES),
+      source: z.enum(['pin', 'role', 'fallback', 'lead', 'disabled', 'legacy']),
+      reasons: z.array(z.enum(ROUTING_REASON_CODES)),
+      agent: z.string(),
+      model: z.string(),
+      fallbackModel: z.string().nullable(),
+      expectedCostMicros: z.number().int().nonnegative().nullable()
+    })
+    .optional()
 })
 export type DelegatedTaskGrant = z.infer<typeof delegatedTaskGrantSchema>
 

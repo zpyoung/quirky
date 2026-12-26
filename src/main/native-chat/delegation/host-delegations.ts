@@ -2,8 +2,6 @@
 // under a grant the host keeps, and one tree in the ledger that is closed when the lead has the
 // results. The lead decides what to use: nothing here changes its workspace.
 
-import type { AgentSessionExecutionLocation } from '../../../shared/agent-session-record'
-import { peerColorForKey, type ResolvedPeer } from '../../../shared/consult/consult-saved-peer'
 import { delegatedPeerKey, DELEGATION_LIMITS } from '../../../shared/delegation/delegated-task'
 import { runKeyedSerializedOperation } from '../../cli/keyed-promise-queue'
 import { budgetQuestionItemId } from '../consult/consult-budget'
@@ -14,10 +12,17 @@ import type { LeadReplacement } from '../consult/lead-replacement'
 import { waitForConsultEnvelope } from '../consult/consult-wait-envelope'
 import { answerHostQuestion } from '../consult/host-question-prompts'
 import type { ChatDelegation, DelegationAnswer, DelegationStart } from './chat-delegation'
-import { removeLeftoverCopies, workspaceTree } from './delegated-copies'
+import { removeLeftoverCopies } from './delegated-copies'
 import { endDelegatedPrograms } from './delegated-programs'
 import { delegatedTasksFolder } from './delegated-task-guard'
-import { delegatedProposals, delegatedSessions, planDelegatedTask } from './delegated-task-plan'
+import {
+  delegationStartContext,
+  delegatedProposals,
+  delegatedSessions,
+  planDelegatedTask,
+  ReservationLedger,
+  turnScopeAndPayer
+} from './delegated-task-plan'
 import {
   budgetMicros,
   DelegatedTaskRun,
@@ -27,7 +32,7 @@ import {
 import { DelegationLedger, type LedgerRoot } from './delegation-ledger'
 import { DelegationReports } from './delegation-reports'
 import { isolatedStart, leadWorkspace } from './lead-workspace'
-import { ALONE_WITHOUT_REVIEW, delegatedTaskName, delegationStatusText } from './delegation-results'
+import { ALONE_WITHOUT_REVIEW, delegationStatusText } from './delegation-results'
 
 type Delegation = {
   root: LedgerRoot
@@ -72,6 +77,8 @@ export class HostDelegations {
   private readonly starting = new Map<string, Promise<void>>()
   /** Aborted when a chat is closed or rewound: what its agent asked for before that never starts. */
   private readonly asking = new Map<string, AbortController>()
+  /** Shared-budget holds, rebuilt from owed ledger trees after a restart: never promised twice. */
+  private readonly budget = new ReservationLedger()
 
   constructor(private readonly ports: DelegationHostPorts) {
     this.ledger = new DelegationLedger(ports.journalDatabase, () => ports.engine.ports.now())
@@ -162,36 +169,28 @@ export class HostDelegations {
       plans.push(plan)
     }
     const leadModel = await this.ports.leadModel(leadSessionId).catch(() => null)
-    const peers: ResolvedPeer[] = []
-    for (const { id, request: task } of plans) {
-      const key = delegatedPeerKey(id)
-      const model = task.model ?? leadModel
-      if (!model) {
-        return refused(`Quirky doesn’t know your model yet. Name one for “${task.title}”.`)
-      }
-      peers.push({
-        key,
-        name: delegatedTaskName(task.kind, task.title),
-        agent: lead.provider,
-        model,
-        effort: null,
-        color: peerColorForKey(key),
-        saved: false
-      })
+    const routed = await this.budget.route(
+      this.ports,
+      plans,
+      leadSessionId,
+      lead.provider,
+      leadModel
+    )
+    if (typeof routed === 'string') {
+      return refused(routed)
     }
-    const root = { id: engine.ports.randomId(), projectKey: projectKeyOf(lead.location) }
-    let start: ReturnType<typeof workspaceTree> | null = null
-    const context = {
-      ports: this.ports,
-      ledger: this.ledger,
-      root,
+    const { peers, release } = routed
+    const { root, context } = delegationStartContext(
+      this.ports,
+      this.ledger,
+      () => engine.ports.randomId(),
+      lead.location,
       workspace,
-      background: request.background,
-      start: () => (start ??= workspaceTree(workspace))
-    }
-    const turnScope = await engine.writer.leadTurnScope(leadSessionId)
-    const unpaid = await engine.ports.payer?.startRefusal(leadSessionId)
+      request.background
+    )
+    const { turnScope, unpaid } = await turnScopeAndPayer(release, engine, leadSessionId)
     if (unpaid || signal.aborted) {
+      release()
       return refused(unpaid ?? 'This call or its chat was closed before anything started.')
     }
     try {
@@ -208,6 +207,7 @@ export class HostDelegations {
         }))
       )
     } catch (error) {
+      release()
       return refused(`Quirky couldn’t record the delegation: ${errorText(error)}.`)
     }
     const consult = engine.begin({
@@ -241,6 +241,7 @@ export class HostDelegations {
     delegation.over = this.follow(delegation, consult).catch((error: unknown) =>
       this.warn('a delegation could not be settled', root.id, error)
     )
+    delegation.over = delegation.over.finally(release)
     return this.status(delegation)
   }
 
@@ -279,6 +280,7 @@ export class HostDelegations {
   /** Never rejects: nothing waits for a delivery whose record can't be written any more. */
   private async delivered({ root, leadSessionId }: Delegation): Promise<void> {
     this.delegations.delete(root.id)
+    this.budget.releaseRoot(root.id)
     try {
       if (!this.ledger.delivered(root)) {
         // it stays open until its programs are proven gone, and must not be told again then
@@ -534,6 +536,7 @@ export class HostDelegations {
         this.warn('a delegation could not be settled after a restart', root.id, error)
       }
     }
+    this.budget.rehydrate(this.ledger.owed(), (root) => this.ledger.heldMicros(root))
     await removeLeftoverCopies(delegatedTasksFolder(engine.ports.stateDirectory()), {
       kept: new Set(owed.map(({ id }) => id)),
       running: new Set(engine.consults.keys()),
@@ -549,8 +552,5 @@ export class HostDelegations {
     })
   }
 }
-
-const projectKeyOf = ({ workspaceKind, workspaceId }: AgentSessionExecutionLocation): string =>
-  `${workspaceKind === 'folder' ? 'folder' : 'project'}:${workspaceId}`
 
 const noteId = (delegationId: string): string => `delegation:${delegationId}`

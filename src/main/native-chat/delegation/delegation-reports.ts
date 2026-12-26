@@ -7,6 +7,7 @@ import {
   type AgentJournalPeerCardItem
 } from '../../../shared/consult/consult-journal-items'
 import { delegatedPeerKey, delegatedTaskKind } from '../../../shared/delegation/delegated-task'
+import { routingSummaryText } from '../../../shared/delegation/delegation-model-routing'
 import type { Consult } from '../consult/consult-model'
 import { workspaceTree } from './delegated-copies'
 import { delegatedGrants } from './delegated-task-plan'
@@ -86,6 +87,7 @@ export class DelegationReports {
         ...cardFacts(card),
         ...(!card && child.endedAt === null ? { state: 'starting' } : {}),
         reviews: grant?.reviews ?? null,
+        routing: grant?.routing ? routingSummaryText(grant.routing) : null,
         sameModel: card !== null && reviewed !== null && reviewed === card.peer.model,
         changed: grant?.proposal ?? null,
         unproven: child.sessionId !== null && child.endedAt !== null && child.proof === null

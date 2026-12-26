@@ -1,4 +1,5 @@
 import type { AvatarSettings } from './avatar/avatar-types'
+import type { DelegationRoutingPreferences } from './delegation/delegation-model-routing'
 import type { BrowserProfileScope } from './browser-profile-scope'
 import type { GlobalSettingsBase } from './global-settings-base'
 import type { ReviewRefreshFloorMinutes } from './review-refresh-policy'
@@ -332,6 +333,9 @@ export type GlobalSettings = GlobalSettingsBase & {
   consultBudgetPerMessage?: number
   /** Rounds a `/debate` runs when it names none, 1..10. */
   debateDefaultRounds?: number
+  /** Settings > Peers: how delegated tasks pick a model by role. Renderer-writable only,
+   *  like `consultPeers`, so an agent cannot re-route its own delegations. */
+  delegationRouting?: DelegationRoutingPreferences
   /** Only toggles the sidebar shortcut; Skills stay reachable from Settings. */
   showSkillsButton?: boolean
   /** Only toggles the sidebar shortcut; Quirky Mobile stays reachable from Settings. */

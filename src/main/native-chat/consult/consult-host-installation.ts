@@ -36,7 +36,9 @@ export function installConsultsOn(
 ): Promise<void> {
   const service = createConsultService({ ...chatHostPorts(host), ...runtime })
   host.consults = service
-  const delegations = new HostDelegations(delegationHostPorts(host, service.engine))
+  const delegations = new HostDelegations(
+    delegationHostPorts(host, service.engine, runtime.settings)
+  )
   host.consultLifecycle = delegations.lifecycle(createConsultSessionLifecycle(service))
   // after the leases settle, so the lead journals it revises admit this process's writes
   return host

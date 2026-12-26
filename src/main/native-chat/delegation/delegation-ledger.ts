@@ -300,6 +300,36 @@ export class DelegationLedger {
     ).children
   }
 
+  /** Micros still held for this tree's unsettled work: held bounds, or the whole allowance
+   *  limit when nobody can say how much of it is settled. Unknown spend stays reserved. */
+  heldMicros(root: LedgerRoot): number {
+    const budget = this.view(root)?.budget
+    return budget?.heldMicros ?? budget?.limitMicros ?? 0
+  }
+
+  /** Spend settled delegates already charged against this lead's shared cap, across every
+   *  tree it opened, closed ones included: delegate spend never appears on the lead's own
+   *  journal, so the ledger is where it is still counted. Null when any tree's spend cannot
+   *  be read: unknown, and unknown stays reserved. */
+  spentMicrosForLead(leadSessionId: string): number | null {
+    let total = 0
+    for (const row of this.db()
+      .prepare('SELECT root,project,tree FROM child_trees WHERE owner=? ORDER BY rowid')
+      .all(OWNER)) {
+      const { root, project } = treeRow.parse(row)
+      const { sessionId } = savedSession.parse(JSON.parse(String(row.tree)))
+      if (sessionId !== leadSessionId) {
+        continue
+      }
+      const spent = this.view({ id: root, projectKey: project })?.budget?.spentMicros
+      if (spent === null || spent === undefined) {
+        return null
+      }
+      total += spent
+    }
+    return total
+  }
+
   /** Every delegation whose results nobody has yet, oldest first, with the chat that asked. */
   owed(): (LedgerRoot & { leadSessionId: string })[] {
     return this.db()

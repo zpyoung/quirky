@@ -19,6 +19,8 @@ export type TaskReport = {
   reviews: string | null
   /** The same model wrote what this review assessed. */
   sameModel: boolean
+  /** How its model was routed, when routing ran. */
+  routing?: string | null
   changed: { files: readonly string[]; patch: string | null } | null
   /** Quirky couldn't see its program end. */
   unproven: boolean
@@ -59,7 +61,10 @@ function stateLine(task: TaskReport): string {
 export function delegationStatusText(id: string, tasks: readonly TaskReport[]): string {
   return [
     `Delegation ${id}:`,
-    ...tasks.map((task) => `- ${task.name} [${task.id}] ${stateLine(task)}`)
+    ...tasks.map(
+      (task) =>
+        `- ${task.name} [${task.id}] ${stateLine(task)}${task.routing ? ` ${task.routing}` : ''}`
+    )
   ].join('\n')
 }
 
@@ -94,10 +99,11 @@ function verdictConflicts(tasks: readonly TaskReport[]): string[] {
 }
 
 function answerText(task: TaskReport, bytes: number): string {
-  const { reply, changed, sameModel, unproven } = task
+  const { reply, changed, sameModel, unproven, routing } = task
   const shown = clampUtf8TextPrefix(reply ?? '', bytes)
   return [
     `## ${task.name} [${task.id}]\n${stateLine(task)}`,
+    ...(routing ? [routing] : []),
     ...(sameModel
       ? ['A separate session wrote this review, with the same model as the implementation.']
       : []),

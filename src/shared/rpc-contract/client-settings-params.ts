@@ -140,7 +140,8 @@ export const SettingsUpdate = z
       .transform((paths) => [...new Set(paths)].slice(0, 2000))
       .optional(),
     defaultAgentOpensChat: z.boolean().optional(),
-    // consultPeers and consultBudgetPerMessage are left out on purpose: renderer-writable only
+    // consultPeers, consultBudgetPerMessage and delegationRouting are left out on purpose:
+    // renderer-writable only
     debateDefaultRounds: z.number().int().min(DEBATE_ROUNDS_MIN).max(DEBATE_ROUNDS_MAX).optional(),
     newChatEngine: z
       .object({

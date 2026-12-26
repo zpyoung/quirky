@@ -43,6 +43,7 @@ export type RuntimeClientSettings = Pick<
   | 'consultPeers'
   | 'consultBudgetPerMessage'
   | 'debateDefaultRounds'
+  | 'delegationRouting'
 > &
   HostOwnedSettings & {
     terminalScrollbackRows?: GlobalSettings['terminalScrollbackRows']

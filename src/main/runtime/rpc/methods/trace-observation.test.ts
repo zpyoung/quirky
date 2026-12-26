@@ -254,7 +254,11 @@ it('tells what a chat cost to the person on any client, and to a session only of
   resultOf(await call('ingest', { collection, events: [spent] }, alphaSession))
   await openScope(betaSession)
 
-  const mine = { status: 'report', report: { collection, total: { requests: 1 } } }
+  // No settings store in this harness: the core report returns with shadow off (retention null).
+  const mine = {
+    status: 'report',
+    report: { collection, total: { requests: 1 }, retention: null }
+  }
   expect(resultOf(await pairedCall('cost', { session: SESSION_X }))).toMatchObject(mine)
   expect(resultOf(await call('cost', { project: ALPHA, agent: 'claude' }))).toMatchObject(mine)
   expect(resultOf(await call('cost', {}, alphaSession))).toMatchObject(mine)

@@ -13,6 +13,19 @@ export type DelegatedTaskRequest = {
   tools?: ('read' | 'grep' | 'find' | 'ls' | 'edit' | 'write')[]
   /** Another model than the agent's own. */
   model?: string
+  /** The work's own kind for model routing. Without it, the kind above implies the role. */
+  role?:
+    | 'planning'
+    | 'implementation'
+    | 'exploration'
+    | 'tests'
+    | 'independent_review'
+    | 'difficult_debugging'
+    | 'summarization'
+  /** How much a wrong or incapable model would cost here. */
+  risk?: 'low' | 'medium' | 'high'
+  /** The task must not run on a remote endpoint. */
+  localOnly?: boolean
   minutes?: number
   budgetUsd?: number
   /** For a review: the finished edit task it assesses. */
