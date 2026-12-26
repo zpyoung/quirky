@@ -7,9 +7,9 @@ import {
   type LoopHandoffPolicy
 } from '../../../shared/fork-loops/loop-handoff'
 import type { HandoffResourceRef } from '../../../packages/plugin-sdk/handoff'
+import { mergeExactCopies } from './loop-exact-copies'
 import { LoopExactCopies } from './LoopExactCopies'
 import { SelectField, TextField } from './LoopLabeledFields'
-import { mergeExactCopies } from './loop-exact-copies'
 import { mergeList } from './user-change-merge'
 
 export type LoopHandoffDraft = {

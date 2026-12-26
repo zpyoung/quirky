@@ -16,8 +16,10 @@ import type {
   LoopNextStep
 } from '../../../../shared/fork-loops/loop-agent-report'
 import { redactLoopAttemptText } from '../../../../shared/fork-loops/loop-attempt'
+import { withReasonText } from '../../../../shared/fork-loops/loop-reason-text'
 import type { LoopStrategySkip } from '../../../../shared/fork-loops/loop-strategy-decision'
 import { agentLabel } from './loop-agent-names'
+import { loopReasonLabel } from './loop-reason-label'
 
 type AgentAndModel = { agent: string; model: string | null }
 type PauseDetail = Extract<LoopNextStep, { kind: 'pause' }>['detail']
@@ -301,7 +303,7 @@ function isChangeDetail(detail: string): detail is LoopChangeDetail {
 /** Known codes are worded here; anything else is the error the agent's start ended with. */
 export function changeDetailText(detail: string): string {
   if (!isChangeDetail(detail)) {
-    return redactLoopAttemptText(detail) ?? ''
+    return withReasonText(redactLoopAttemptText(detail) ?? '', loopReasonLabel)
   }
   switch (detail) {
     case 'did-not-start':

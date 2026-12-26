@@ -1,128 +1,19 @@
 import { Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
-import { createBrowserUuid } from '@/lib/browser-uuid'
-import { SelectField, TextField } from '../LoopLabeledFields'
+import { CheckboxField, SelectField, TextField } from '../LoopLabeledFields'
+import type { AdaptiveFieldError } from './adaptive-draft-state'
+import {
+  minimumBelowAll,
+  newRubricCriterion,
+  rubricDraftOfCriteria,
+  type CriteriaRubricDraft,
+  type RubricDraft
+} from './rubric-draft'
+import { rubricSourceLabel } from './rubric-evidence-text'
+import { RubricCriterionFields } from './RubricCriterionFields'
+import { RubricOptionsRow } from './RubricOptionsRow'
 import { UnavailableSettingRow } from './UnavailableSettingRow'
-import type {
-  AdaptiveFieldError,
-  RubricCriterionDraft,
-  RubricCriterionRole,
-  RubricDraft,
-  RubricEvidenceSource
-} from './adaptive-draft-state'
-
-const ROLES: readonly RubricCriterionRole[] = ['mandatory', 'scored', 'preference']
-const SOURCES: readonly RubricEvidenceSource[] = ['diff', 'text', 'test-report']
-
-function roleLabel(role: RubricCriterionRole): string {
-  switch (role) {
-    case 'mandatory':
-      return translate('fork.loops.adaptive.rubric.role.mandatory', 'Must pass')
-    case 'scored':
-      return translate('fork.loops.adaptive.rubric.role.scored', 'Counts toward the result')
-    case 'preference':
-      return translate('fork.loops.adaptive.rubric.role.preference', 'Preference only')
-  }
-}
-
-function sourceLabel(source: RubricEvidenceSource): string {
-  switch (source) {
-    case 'diff':
-      return translate('fork.loops.adaptive.rubric.source.diff', 'The changes')
-    case 'text':
-      return translate('fork.loops.adaptive.rubric.source.text', 'A file')
-    case 'test-report':
-      return translate('fork.loops.adaptive.rubric.source.testReport', 'Output of the checks')
-  }
-}
-
-function CriterionFields({
-  criterion,
-  position,
-  idPrefix,
-  onChange,
-  onRemove
-}: {
-  criterion: RubricCriterionDraft
-  position: number
-  idPrefix: string
-  onChange: (patch: Partial<RubricCriterionDraft>) => void
-  onRemove: () => void
-}): React.JSX.Element {
-  const id = `${idPrefix}-criterion-${criterion.key}`
-  const heading = translate('fork.loops.adaptive.rubric.criterion', 'Criterion {{n}}', {
-    n: position
-  })
-  return (
-    <fieldset aria-label={heading} className="space-y-3 rounded-md border border-border p-3">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium">{heading}</span>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          aria-label={translate('fork.loops.adaptive.rubric.remove', 'Remove criterion {{n}}', {
-            n: position
-          })}
-          onClick={onRemove}
-        >
-          <Trash2 />
-        </Button>
-      </div>
-      <TextField
-        id={`${id}-name`}
-        label={translate('fork.loops.adaptive.rubric.name', 'What is judged')}
-        value={criterion.name}
-        onChange={(name) => onChange({ name })}
-      />
-      <TextField
-        id={`${id}-passes`}
-        label={translate('fork.loops.adaptive.rubric.passes', 'What a pass looks like')}
-        value={criterion.passes}
-        onChange={(passes) => onChange({ passes })}
-      />
-      <TextField
-        id={`${id}-fails`}
-        label={translate('fork.loops.adaptive.rubric.fails', 'What a failure looks like')}
-        value={criterion.fails}
-        onChange={(fails) => onChange({ fails })}
-      />
-      <div className="grid grid-cols-2 gap-3">
-        <SelectField
-          label={translate('fork.loops.adaptive.rubric.weight', 'Weight')}
-          value={criterion.role}
-          options={ROLES.map((role) => ({ value: role, label: roleLabel(role) }))}
-          onChange={(value) => {
-            const role = ROLES.find((candidate) => candidate === value)
-            if (role) {
-              onChange({ role })
-            }
-          }}
-        />
-        <SelectField
-          label={translate('fork.loops.adaptive.rubric.evidence', 'Judged from')}
-          value={criterion.source}
-          options={SOURCES.map((source) => ({ value: source, label: sourceLabel(source) }))}
-          onChange={(value) => {
-            const source = SOURCES.find((candidate) => candidate === value)
-            if (source) {
-              onChange({ source })
-            }
-          }}
-        />
-      </div>
-      {criterion.source === 'text' ? (
-        <TextField
-          id={`${id}-path`}
-          label={translate('fork.loops.adaptive.rubric.path', 'File path in the workspace')}
-          value={criterion.path}
-          onChange={(path) => onChange({ path })}
-        />
-      ) : null}
-    </fieldset>
-  )
-}
 
 function purposeText(comparesVersions: boolean): { title: string; hint: string } {
   return comparesVersions
@@ -146,6 +37,18 @@ function errorText(
   errors: ReadonlySet<AdaptiveFieldError>,
   comparesVersions: boolean
 ): string | null {
+  if (errors.has('rubricTooLarge')) {
+    return translate(
+      'fork.loops.adaptive.rubric.tooLarge',
+      'This rubric is too large. It can hold 20 criteria, 16 pieces of evidence and 32 KB of text, with 200 characters for each name and 1,000 for each score.'
+    )
+  }
+  if (errors.has('rubricPath')) {
+    return translate(
+      'fork.loops.adaptive.rubric.pathOutside',
+      'A file path starts at the workspace folder, for example docs/page.png.'
+    )
+  }
   if (errors.has('rubric')) {
     return translate(
       'fork.loops.adaptive.rubric.incomplete',
@@ -166,7 +69,130 @@ function errorText(
       )
 }
 
-/** The criteria a model judges by. A rubric it can't show is kept, not edited. */
+const ALL = 'all'
+
+function minimumLabel(count: number): string {
+  return count === 0
+    ? translate('fork.loops.adaptive.rubric.minimumNone', 'None')
+    : translate('fork.loops.adaptive.rubric.minimumSome', 'At least {{n}}', { n: count })
+}
+
+/** How many of the scored criteria have to pass; one alone leaves nothing to choose. */
+function MinimumField({
+  rubric,
+  onChange
+}: {
+  rubric: CriteriaRubricDraft
+  onChange: (minimumScored: number | null) => void
+}): React.JSX.Element | null {
+  const count = rubric.criteria.filter(({ role }) => role === 'scored').length
+  const minimum = minimumBelowAll(rubric)
+  if (count < 2 && minimum === null) {
+    return null
+  }
+  // a file can ask for none of them; the form doesn't suggest it
+  const choices = Array.from({ length: count }, (_, index) => count - 1 - index).filter(
+    (choice) => choice > 0 || minimum === 0
+  )
+  return (
+    <SelectField
+      label={translate('fork.loops.adaptive.rubric.minimum', 'How many must pass')}
+      hint={translate(
+        'fork.loops.adaptive.rubric.minimumHint',
+        'Of the criteria that count toward the result.'
+      )}
+      value={minimum === null ? ALL : String(minimum)}
+      options={[
+        { value: ALL, label: translate('fork.loops.adaptive.rubric.minimumAll', 'All of them') },
+        ...choices.map((choice) => ({ value: String(choice), label: minimumLabel(choice) }))
+      ]}
+      onChange={(value) => onChange(value === ALL ? null : Number(value))}
+    />
+  )
+}
+
+function WholeRubricOptions({
+  rubric,
+  idPrefix,
+  update
+}: {
+  rubric: CriteriaRubricDraft
+  idPrefix: string
+  update: (patch: Partial<CriteriaRubricDraft>) => void
+}): React.JSX.Element {
+  const { requirements, maxSamples, extraEvidence } = rubric
+  const extraTitle = translate('fork.loops.adaptive.rubric.extra', 'The judge also reads')
+  return (
+    <RubricOptionsRow
+      title={translate('fork.loops.adaptive.rubric.moreForAll', 'More rubric options')}
+      inUse={requirements !== '' || maxSamples > 1 || extraEvidence.length > 0}
+    >
+      <TextField
+        id={`${idPrefix}-rubric-requirements`}
+        rows={3}
+        label={translate(
+          'fork.loops.adaptive.rubric.requirements',
+          'What the work must achieve (optional)'
+        )}
+        hint={translate(
+          'fork.loops.adaptive.rubric.requirementsHint',
+          "The judge reads this. Empty means the loop's prompt or queue item."
+        )}
+        value={requirements}
+        onChange={(next) => update({ requirements: next })}
+      />
+      <div className="space-y-1">
+        <CheckboxField
+          id={`${idPrefix}-rubric-samples`}
+          label={translate(
+            'fork.loops.adaptive.rubric.samples',
+            'Ask up to three times when the answer is unclear'
+          )}
+          checked={maxSamples > 1}
+          onChange={(repeats) => update({ maxSamples: repeats ? 3 : 1 })}
+        />
+        <p className="text-xs text-muted-foreground">
+          {translate(
+            'fork.loops.adaptive.rubric.samplesHint',
+            'Each time is a model call with its own cost.'
+          )}
+        </p>
+      </div>
+      {extraEvidence.length > 0 ? (
+        <div className="space-y-1">
+          <p className="text-xs font-medium">{extraTitle}</p>
+          <ul aria-label={extraTitle} className="space-y-1">
+            {extraEvidence.map(({ key, source, path }) => {
+              const name = path || rubricSourceLabel(source)
+              return (
+                <li key={key} className="flex min-h-6 items-center justify-between gap-2 text-xs">
+                  <span className="min-w-0 truncate">{name}</span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={translate(
+                      'fork.loops.adaptive.rubric.removeExtra',
+                      "Don't show the judge {{name}}",
+                      { name }
+                    )}
+                    onClick={() =>
+                      update({ extraEvidence: extraEvidence.filter((entry) => entry.key !== key) })
+                    }
+                  >
+                    <Trash2 />
+                  </Button>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      ) : null}
+    </RubricOptionsRow>
+  )
+}
+
+/** The criteria a model judges by, with everything else a rubric can say one step further in. */
 export function RubricCriteriaFields({
   rubric,
   comparesVersions,
@@ -197,74 +223,43 @@ export function RubricCriteriaFields({
     )
   }
   const error = errorText(errors, comparesVersions)
-  const criteria = rubric.kind === 'criteria' ? rubric.criteria : []
-  const setCriteria = (next: RubricCriterionDraft[]): void =>
-    onChange(next.length === 0 ? { kind: 'none' } : { kind: 'criteria', criteria: next })
+  const shown = rubric.kind === 'criteria' ? rubric : rubricDraftOfCriteria([])
+  const { criteria } = shown
+  const update = (patch: Partial<CriteriaRubricDraft>): void => {
+    const next = { ...shown, ...patch }
+    onChange(next.criteria.length === 0 ? { kind: 'none' } : next)
+  }
   return (
     <section aria-label={title} className="space-y-3">
       <div className="space-y-1">
         <h4 className="text-sm font-medium">{title}</h4>
         <p className="text-xs text-muted-foreground">{hint}</p>
       </div>
-      {rubric.kind === 'stored' ? (
-        <div className="space-y-2">
-          <p className="text-xs text-muted-foreground">
-            {translate(
-              'fork.loops.adaptive.rubric.stored',
-              "This rubric has settings this form can't show. Change it with quirky loop edit --rubric-file."
-            )}
-          </p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => onChange({ kind: 'none' })}
-          >
-            {translate('fork.loops.adaptive.rubric.removeStored', 'Remove rubric')}
-          </Button>
-        </div>
-      ) : (
-        <>
-          {criteria.map((criterion, index) => (
-            <CriterionFields
-              key={criterion.key}
-              criterion={criterion}
-              position={index + 1}
-              idPrefix={idPrefix}
-              onChange={(patch) =>
-                setCriteria(
-                  criteria.map((entry) =>
-                    entry.key === criterion.key ? { ...entry, ...patch } : entry
-                  )
-                )
-              }
-              onRemove={() => setCriteria(criteria.filter(({ key }) => key !== criterion.key))}
-            />
-          ))}
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              setCriteria([
-                ...criteria,
-                {
-                  key: createBrowserUuid(),
-                  name: '',
-                  role: 'mandatory',
-                  passes: '',
-                  fails: '',
-                  source: 'diff',
-                  path: ''
-                }
-              ])
-            }
-          >
-            <Plus />
-            {translate('fork.loops.adaptive.rubric.add', 'Add criterion')}
-          </Button>
-        </>
-      )}
+      {criteria.map((criterion, index) => (
+        <RubricCriterionFields
+          key={criterion.key}
+          criterion={criterion}
+          position={index + 1}
+          idPrefix={`${idPrefix}-criterion-${criterion.key}`}
+          onChange={(next) =>
+            update({ criteria: criteria.map((entry) => (entry.key === next.key ? next : entry)) })
+          }
+          onRemove={() => update({ criteria: criteria.filter(({ key }) => key !== criterion.key) })}
+        />
+      ))}
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => update({ criteria: [...criteria, newRubricCriterion()] })}
+      >
+        <Plus />
+        {translate('fork.loops.adaptive.rubric.add', 'Add criterion')}
+      </Button>
+      <MinimumField rubric={shown} onChange={(minimumScored) => update({ minimumScored })} />
+      {criteria.length > 0 ? (
+        <WholeRubricOptions rubric={shown} idPrefix={idPrefix} update={update} />
+      ) : null}
       {error === null ? null : <p className="text-xs text-destructive">{error}</p>}
       {problem === null ? null : <p className="text-xs text-destructive">{problem}</p>}
     </section>

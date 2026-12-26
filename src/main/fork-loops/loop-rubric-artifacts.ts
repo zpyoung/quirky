@@ -15,7 +15,13 @@ import { redactString } from '../observability/redactor'
 import { evidenceText } from './loop-evidence-block'
 import { isLoopFile } from './loop-iteration-evidence'
 import type { LoopWorkspaceTarget } from './loop-notes-file'
-import { readTreeText } from './loop-rubric-tree-text'
+import {
+  RUBRIC_PICTURE_MAX_BYTES,
+  RUBRIC_PICTURES_MAX_BYTES,
+  rubricPictureOf,
+  type RubricPicture
+} from './loop-rubric-picture'
+import { readTreeBytes, readTreeText } from './loop-rubric-tree-file'
 
 export const RUBRIC_ARTIFACT_MAX_BYTES = 32 * 1024
 // observations keep this much, so a report reads the same in the round that ran it and later
@@ -38,21 +44,27 @@ export function hostCheckReports(
   )
 }
 
-/** `digest` identifies the original text, before redaction. */
-export type CollectedRubricArtifact = RubricArtifact & { digest: string | null }
+/** `digest` identifies the original, before any redaction of text. */
+export type CollectedRubricArtifact = RubricArtifact & {
+  digest: string | null
+  /** Set on every screenshot that is available. */
+  picture?: RubricPicture
+}
 
 type RubricArtifactSources = {
   workspace: LoopWorkspaceTarget
   /** Git trees around the work being judged; null where the host has none. */
   trees: { before: string | null; after: string | null }
   checks: readonly HostCheckReport[]
-  /** Bounds all artifacts together, and not each one alone. */
+  /** Bounds all text together, and not each artifact alone. */
   maxTotalBytes?: number
-  /** Reads text files from this Git tree and not from the workspace. */
-  textTree?: string
+  /** Reads files from this Git tree and not from the workspace. */
+  fileTree?: string
 }
 
-type Reading = { text: string } | { unavailable: string }
+type Unavailable = { unavailable: string }
+type TextReading = { text: string } | Unavailable
+type PictureReading = { picture: RubricPicture; bytes: Buffer } | Unavailable
 
 // the shared redactor misses names with a prefix, such as GITHUB_TOKEN or db_password, and options
 const NAMED_SECRETS = [
@@ -81,11 +93,11 @@ export function rubricPromptText(text: string, kind: RubricArtifact['kind'] = 't
   )
 }
 
-async function readWorkspaceText(
+async function readWorkspaceBytes(
   { workspacePath }: LoopWorkspaceTarget,
   path: string,
   maxBytes: number
-): Promise<Reading> {
+): Promise<{ bytes: Buffer; isBinary: boolean } | Unavailable> {
   try {
     const root = await realpath(workspacePath)
     let file: string
@@ -95,32 +107,67 @@ async function readWorkspaceText(
       return { unavailable: isMissingFilesystemError(error) ? 'not_found' : 'unreadable' }
     }
     const inside = relative(root, file).split(sep)
-    // a link can point at a private file, whose text would then go to the assessor's provider
+    // a link can point at a private file, which would then go to the assessor's provider
     if (inside[0] === '..' || inside.some((part) => part.toLowerCase() === '.git')) {
       return { unavailable: 'outside_workspace' }
     }
     if (isLoopFile(inside.join('/').toLowerCase())) {
       return { unavailable: 'worker_notes' }
     }
-    const bytes = await readHardenedReportBytes({
+    const read = await readHardenedReportBytes({
       reportPath: file,
       authorityRoot: root,
       maxBytes
     })
-    if ('ok' in bytes) {
+    if ('ok' in read) {
       const codes = { missing: 'not_found', oversize: 'too_large', malformed: 'not_a_regular_file' }
-      return { unavailable: codes[bytes.reason] }
+      return { unavailable: codes[read.reason] }
     }
-    if (bytes.binary) {
-      return { unavailable: 'not_text' }
-    }
-    return { text: new TextDecoder('utf-8', { fatal: true }).decode(bytes.buffer) }
-  } catch (error) {
-    return { unavailable: error instanceof TypeError ? 'not_text' : 'unreadable' }
+    return { bytes: read.buffer, isBinary: read.binary }
+  } catch {
+    return { unavailable: 'unreadable' }
   }
 }
 
-async function readDiff({ workspace, trees }: RubricArtifactSources): Promise<Reading> {
+async function readText(
+  { workspace, fileTree }: RubricArtifactSources,
+  path: string,
+  maxBytes: number
+): Promise<TextReading> {
+  if (fileTree !== undefined && workspace.runGit) {
+    return readTreeText(workspace.runGit, fileTree, path, maxBytes)
+  }
+  const read = await readWorkspaceBytes(workspace, path, maxBytes)
+  if ('unavailable' in read) {
+    return read
+  }
+  try {
+    return read.isBinary
+      ? { unavailable: 'not_text' }
+      : { text: new TextDecoder('utf-8', { fatal: true }).decode(read.bytes) }
+  } catch {
+    return { unavailable: 'not_text' }
+  }
+}
+
+async function readPicture(
+  { workspace, fileTree }: RubricArtifactSources,
+  path: string,
+  maxBytes: number
+): Promise<PictureReading> {
+  const read =
+    fileTree === undefined
+      ? await readWorkspaceBytes(workspace, path, maxBytes)
+      : await readTreeBytes(workspace, fileTree, path, maxBytes)
+  if ('unavailable' in read) {
+    return read
+  }
+  const { bytes } = read
+  const judged = rubricPictureOf(bytes)
+  return 'unavailable' in judged ? judged : { ...judged, bytes }
+}
+
+async function readDiff({ workspace, trees }: RubricArtifactSources): Promise<TextReading> {
   if (workspace.kind !== 'git' || !workspace.runGit || !trees.before || !trees.after) {
     return { unavailable: 'changes_unmeasured' }
   }
@@ -164,7 +211,7 @@ function printedLines(output: string): string {
     .join('\n')
 }
 
-function readCheckOutput(checks: readonly HostCheckReport[]): Reading {
+function readCheckOutput(checks: readonly HostCheckReport[]): TextReading {
   if (!checks.some(({ value }) => value && value.kind !== 'unknown')) {
     return { unavailable: 'check_not_run' }
   }
@@ -177,23 +224,23 @@ function readCheckOutput(checks: readonly HostCheckReport[]): Reading {
   return { text: [statuses.join('\n'), ...outputs].join('\n\n') }
 }
 
-function read(
-  selected: LoopRubricArtifact,
+function readAsText(
+  selected: Exclude<LoopRubricArtifact, { kind: 'screenshot' }>,
   sources: RubricArtifactSources,
   maxBytes: number
-): Promise<Reading> {
+): Promise<TextReading> {
   switch (selected.kind) {
     case 'text':
-      return sources.textTree !== undefined && sources.workspace.runGit
-        ? readTreeText(sources.workspace.runGit, sources.textTree, selected.path, maxBytes)
-        : readWorkspaceText(sources.workspace, selected.path, maxBytes)
+      return readText(sources, selected.path, maxBytes)
     case 'diff':
       return readDiff(sources)
     case 'test-report':
       return Promise.resolve(readCheckOutput(sources.checks))
-    case 'screenshot':
-      return Promise.resolve({ unavailable: 'unsupported_kind' })
   }
+}
+
+function sha256(content: string | Buffer): string {
+  return createHash('sha256').update(content).digest('hex')
 }
 
 /**
@@ -207,15 +254,35 @@ export async function collectRubricArtifacts(
 ): Promise<CollectedRubricArtifact[]> {
   const collected: CollectedRubricArtifact[] = []
   let left = sources.maxTotalBytes ?? null
+  let pictureBytesLeft = RUBRIC_PICTURES_MAX_BYTES
   for (const selected of selection) {
     const { id, kind } = selected
-    const maxBytes = left ?? RUBRIC_ARTIFACT_MAX_BYTES
-    const reading = await read(selected, sources, maxBytes)
-    if ('unavailable' in reading) {
-      collected.push({ id, kind, text: null, digest: null, unavailable: reading.unavailable })
+    const absent = ({ unavailable }: Unavailable): CollectedRubricArtifact => ({
+      id,
+      kind,
+      text: null,
+      digest: null,
+      unavailable
+    })
+    if (selected.kind === 'screenshot') {
+      const maxPictureBytes = Math.min(RUBRIC_PICTURE_MAX_BYTES, pictureBytesLeft)
+      const seen = await readPicture(sources, selected.path, maxPictureBytes)
+      if ('unavailable' in seen) {
+        collected.push(absent(seen))
+        continue
+      }
+      const { picture, bytes } = seen
+      pictureBytesLeft -= bytes.length
+      collected.push({ id, kind, text: null, digest: sha256(bytes), unavailable: null, picture })
       continue
     }
-    const digest = createHash('sha256').update(reading.text).digest('hex')
+    const maxBytes = left ?? RUBRIC_ARTIFACT_MAX_BYTES
+    const reading = await readAsText(selected, sources, maxBytes)
+    if ('unavailable' in reading) {
+      collected.push(absent(reading))
+      continue
+    }
+    const digest = sha256(reading.text)
     const fits = isUtf8ByteLengthWithinLimit(reading.text, maxBytes)
     if (left !== null && fits) {
       left -= Buffer.byteLength(reading.text)

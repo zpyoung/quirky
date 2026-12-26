@@ -117,6 +117,7 @@ function chatHostPorts(
       fence: (sessionId) => store.getRecord(sessionId)?.lease.runtimeFence ?? null
     },
     isWorking: (sessionId) => host.isWorking(sessionId),
+    ...(host.deps.chatPayer ? { payer: host.deps.chatPayer } : {}),
     closePeerChild: async (sessionId) => {
       await closeStructuredAgentSessionChild(sessionId, { restoreTabOnUnprovenClose: false })
     }

@@ -6,6 +6,7 @@ import type {
   LoopCriticReviewView
 } from '../../../../shared/fork-loops/loop-agent-report'
 import type { LoopFinding } from '../../../../shared/fork-loops/loop-finding'
+import { withReasonText } from '../../../../shared/fork-loops/loop-reason-text'
 import { loopTimeText } from '../loop-time-text'
 import { agentLabel, changeAgentNames } from './loop-agent-names'
 import {
@@ -18,6 +19,7 @@ import {
   skipText,
   triggerText
 } from './loop-agents-text'
+import { loopReasonLabel } from './loop-reason-label'
 import { LoopFindingRow } from './LoopFindingRow'
 
 const SHOWN_ROWS = 10
@@ -105,6 +107,7 @@ function Change({
 function Review({ review }: { review: LoopCriticReviewView }): React.JSX.Element {
   const { at, critic, n, reason, result, unsupported } = review
   const { model, reportedModel } = critic
+  const because = redactLoopAttemptText(reason)
   return (
     <li className="space-y-0.5 text-xs">
       <p className="break-words">
@@ -127,7 +130,9 @@ function Review({ review }: { review: LoopCriticReviewView }): React.JSX.Element
           loopTimeText(at)
         ].join(' · ')}
       </p>
-      {reason === null ? null : <p className="break-words">{redactLoopAttemptText(reason)}</p>}
+      {because === null ? null : (
+        <p className="break-words">{withReasonText(because, loopReasonLabel)}</p>
+      )}
       {unsupported.length > 0 ? (
         <p className="text-muted-foreground">
           {unsupported.length === 1

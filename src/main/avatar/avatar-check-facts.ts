@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { AvatarCheckFacts } from '../../shared/avatar/avatar-types'
+import { pauseReasonText } from '../../shared/fork-loops/pause-reason-text'
 
 const ABSENT_REVIEW = z.looseObject({
   review: z.null(),
@@ -23,6 +24,7 @@ const LOOP_GET = z.looseObject({
   name: z.string(),
   state: z.string(),
   pauseReason: z.string().optional(),
+  config: z.looseObject({ adaptive: z.unknown().optional() }).optional(),
   iterationsCompleted: z.number()
 })
 
@@ -105,10 +107,12 @@ function loopFacts(result: unknown): AvatarCheckFacts | null {
   }
   const loop = parsed.data
   const iterations = `${loop.iterationsCompleted} iterations`
+  const { pauseReason } = loop
+  const paused = pauseReason && loop.config?.adaptive ? pauseReasonText(pauseReason) : pauseReason
   return {
     label: loop.name,
     state: loop.state,
-    detail: loop.pauseReason === undefined ? iterations : `${loop.pauseReason} · ${iterations}`
+    detail: paused === undefined ? iterations : `${paused} · ${iterations}`
   }
 }
 

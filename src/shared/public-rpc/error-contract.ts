@@ -87,7 +87,8 @@ registerAliases('unauthorized', [
   'scope_denied',
   // not conflict: its generic next step says retry, and these refusals tell the agent to stop and ask the user
   MENTION.loopGuard,
-  MENTION.rateLimited
+  MENTION.rateLimited,
+  'loop_start_refused'
 ])
 registerAliases('needs_confirmation', ['confirmation_required'])
 registerAliases('conflict', [

@@ -21,6 +21,7 @@ import type { AgentSessionJournal } from '../agent-session-journal/journal-store
 import { hostStructuredAgentSessionCurrentWork } from '../agent-session-wire/structured-agent-session-host-current-work'
 import type { StructuredAgentSessionHostSession } from '../agent-session-wire/structured-agent-session-host-types'
 import { structuredAgentSessionConversationFence } from '../agent-session-wire/structured-agent-session-provider-child'
+import type { PaidChat } from '../chat-payer'
 import { ALL_SPENT } from '../check-plan/check-plan-records'
 import type { createHostCheckPlan } from '../check-plan/host-check-plan'
 import type { createHostChatContext } from '../chat-context/host-chat-context'
@@ -311,7 +312,10 @@ export function createHostFreshStarts({
       sessionId: successorId,
       messageId: start.messageId
     })
+    let paid: PaidChat | null | undefined
     try {
+      // before it is made, so a crash can't leave a chat that nobody counts
+      paid = await deps().chatPayer?.replacedBy(rested.record, successorId)
       await ports.create({
         sessionId: successorId,
         record: rested.record,
@@ -324,11 +328,13 @@ export function createHostFreshStarts({
     } catch (error) {
       warn('making the new chat of a fresh start failed', sessionId, error)
       if (!recordOf(successorId)) {
+        paid?.notStarted()
         chatContext.forget(successorId)
         checkPlan.forget(successorId)
         return refused('create-failed')
       }
     }
+    paid?.started()
     freshStarts.markStarted(successorId)
     await tell(sessionId, rested.session.journal).catch((error: unknown) =>
       warn('showing a fresh start in the old chat failed', sessionId, error)

@@ -407,6 +407,37 @@
           "criticRoundsUsed": "Le critique a encore des constats ouverts après la dernière revue autorisée.",
           "criticUnavailable": "Le critique n’a pas pu donner de réponse utilisable. Ouvrez Agents pour voir pourquoi."
         },
+        "personNeeded": {
+          "notChosen": "{{source}} : un critère a besoin de cet élément, mais la grille d’évaluation ne le contient pas. Ajoutez-le, puis reprenez.",
+          "tooLarge": "{{source}} : cet élément est trop volumineux pour l’évaluateur. Réduisez-le ou choisissez-en un autre, puis reprenez.",
+          "notPicture": "Une capture d’écran n’est pas une image PNG, JPEG ou WebP. Remplacez-la, puis reprenez.",
+          "unreadable": "{{source}} : Quirky n’a pas pu lire cet élément. Réparez-le ou choisissez-en un autre, puis reprenez.",
+          "notFile": "{{source}} : le chemin ne mène pas à un fichier ordinaire. Placez-y un fichier ou changez le chemin, puis reprenez.",
+          "notText": "Un fichier n’est pas du texte brut, donc l’évaluateur ne peut pas le lire. Remplacez-le ou changez le chemin, puis reprenez.",
+          "outsideWorkspace": "{{source}} : le chemin mène hors de l’espace de travail ou dans son dossier .git. Choisissez un fichier de l’espace de travail, puis reprenez.",
+          "loopNotes": "{{source}} : c’est l’une des notes de la boucle, que l’évaluateur ne lit jamais. Choisissez un autre fichier, puis reprenez.",
+          "judgeDisagrees": "L’évaluateur a donné des réponses différentes sur le même travail. Vérifiez-le vous-même, modifiez le travail ou la grille d’évaluation, puis reprenez.",
+          "picturesMissed": "L’évaluateur n’a pas vu toutes les captures d’écran. Utilisez-en moins ou de plus petites, puis reprenez.",
+          "other": "La grille d’évaluation ne peut pas être utilisée tant que vous n’avez pas réglé ceci : {{words}}. Reprenez ensuite."
+        },
+        "reason": {
+          "evidenceAbsent": "{{source}} : l’évaluateur a besoin de cet élément, mais il n’existe pas encore.",
+          "evidenceUnusable": "{{source}} : l’évaluateur n’a pas pu utiliser cet élément.",
+          "judgeFailed": "L’évaluateur n’a pas répondu.",
+          "judgeInterrupted": "L’évaluateur a été arrêté avant de répondre.",
+          "answerUnreadable": "La réponse de l’évaluateur n’a pas pu être utilisée.",
+          "judgeUnsure": "L’évaluateur n’était pas sûr.",
+          "notJudged": "L’évaluateur ne s’est pas prononcé.",
+          "answerUnsupported": "Les éléments n’étayent pas la réponse de l’évaluateur.",
+          "taskEmpty": "Il n’y a aucune tâche par rapport à laquelle évaluer le travail.",
+          "versionLost": "Quirky n’a pas la version précédente à comparer.",
+          "workspaceUnreadable": "Quirky n’a pas pu lire l’espace de travail.",
+          "judgmentNotSaved": "Quirky n’a pas pu enregistrer l’évaluation.",
+          "limitReached": "Une limite de cette boucle est atteinte.",
+          "noResetsLeft": "Il ne reste aucun redémarrage à neuf.",
+          "otherWorkFirst": "Un autre travail de cette boucle doit d’abord se terminer.",
+          "loopPaused": "Cette boucle est en pause."
+        },
         "edit": {
           "unreadable": "L’objectif de cette boucle utilise des réglages que cette version de Quirky ne peut pas afficher. Modifiez-le dans une version plus récente de Quirky. Enregistrer ici le laisse tel quel.",
           "applies": "S’applique à partir de la prochaine itération.",
@@ -475,6 +506,7 @@
             "check": "Exécution d’une vérification",
             "retry": "Nouvel essai",
             "reset": "Redémarrage à neuf",
+            "nested": "Travail dans un autre agent",
             "other": "Autre travail"
           },
           "operation": "{{kind}}, itération {{n}}",
@@ -505,6 +537,10 @@
           "omitted_other": "{{count}} entrées plus anciennes non affichées",
           "changes": "Modifications des limites",
           "refused": "Refusé : {{detail}} ({{by}})",
+          "refusedWork": {
+            "nextAttempt": "La tentative suivante",
+            "race": "Une mise en concurrence de {{workers}} participants"
+          },
           "granted": "{{detail}} ({{by}})",
           "title": "Budget",
           "waiting": "Attente, non comptée",
@@ -522,7 +558,17 @@
             "timeReserveTooLarge": "Le temps réservé aux vérifications finales doit être inférieur au plafond de temps, sinon aucun travail ne pourrait démarrer",
             "timeReserveBelowChecks": "Avec une limite de temps obligatoire, le temps réservé aux vérifications finales doit couvrir les délais de toutes les vérifications"
           },
-          "scope": "Compte les sessions, les vérifications et les appels de modèle de la boucle, pas le travail qu’un agent lance ailleurs, comme des pipelines, d’autres terminaux ou des sous-agents Codex."
+          "scope": "Compte les sessions, les vérifications et les appels de modèle de la boucle, pas le travail qu’un agent lance ailleurs, comme des pipelines, d’autres terminaux ou des sous-agents Codex.",
+          "nested": {
+            "scope": "Compte aussi les agents que les agents de cette boucle lancent via Quirky, comme les étapes de pipelines et les chats Pi-Bolt. Un chat est compté avec les spécialistes et les pairs qui travaillent pour lui, et un chat que vous relancez de zéro à partir de lui compte aussi. Ne compte pas les sous-agents Codex ou Pi, ni les programmes qu’un agent lance lui-même. Une limite de temps ne couvre que les tours de la boucle elle-même.",
+            "stage": "Étape de pipeline, {{agent}}",
+            "chat": "Chat {{agent}}",
+            "terminal": "{{agent}} dans un terminal",
+            "working_one": "1 agent lancé par cette boucle travaille encore. Son coût actuel est un minimum.",
+            "working_other": "{{count}} agents lancés par cette boucle travaillent encore. Leur coût actuel est un minimum.",
+            "unverified_one": "1 agent lancé par cette boucle est peut-être encore en cours d’exécution. Quirky n’a pas pu le vérifier.",
+            "unverified_other": "{{count}} agents lancés par cette boucle sont peut-être encore en cours d’exécution. Quirky n’a pas pu le vérifier."
+          }
         },
         "measure": {
           "confirmed": "Confirmé",
@@ -554,8 +600,16 @@
           "costAtLeast": "au moins {{amount}}",
           "preference": "préférence",
           "disagreement": "Les appels répétés ne concordent pas.",
+          "missedPictures": "Une réponse a été écartée, car l’évaluateur n’a pas pu voir toutes les images.",
+          "unusable": {
+            "list": "Inutilisable : {{artifacts}}",
+            "notPicture": "{{name}} (pas une image PNG, JPEG ou WebP)",
+            "tooLarge": "{{name}} (trop volumineux)",
+            "unreadable": "{{name}} (endommagé ou illisible)"
+          },
           "title": "Évaluation selon la grille",
           "by": "Évalué par {{assessor}}, version {{revision}} de la grille",
+          "byPrompt": "Évalué par {{assessor}}, version {{revision}} de la grille, version {{prompt}} du prompt de l’évaluateur",
           "reason": {
             "mandatoryFailed": "{{name}} a échoué.",
             "mandatoryUnknown": "{{name}} n’a pas pu être évalué.",
@@ -623,7 +677,8 @@
             "folderDiff": "Un espace de travail de type dossier n’a pas de diff à lire pour une grille d’évaluation.",
             "folderProtectedPaths": "Une grille d’évaluation ne peut pas être utilisée avec des chemins protégés dans un espace de travail de type dossier, où ils ne peuvent pas être vérifiés.",
             "pairwiseNeedsSnapshots": "Deux versions ne peuvent être comparées que pour un objectif Améliorer dans un espace de travail Git, qui conserve les précédentes.",
-            "screenshots": "L’évaluateur de cet hôte ne peut pas encore lire les captures d’écran."
+            "screenshots": "L’évaluateur de cet hôte ne peut pas encore lire les captures d’écran.",
+            "tooManyScreenshots": "Une grille d’évaluation peut utiliser au maximum 4 captures d’écran."
           },
           "role": {
             "mandatory": "Doit réussir",
@@ -633,21 +688,48 @@
           "source": {
             "diff": "Les modifications",
             "text": "Un fichier",
-            "testReport": "Sortie des vérifications"
+            "testReport": "Sortie des vérifications",
+            "screenshot": "Une capture d’écran"
           },
           "criterion": "Critère {{n}}",
           "remove": "Retirer le critère {{n}}",
           "name": "Ce qui est évalué",
           "passes": "À quoi ressemble une réussite",
           "fails": "À quoi ressemble un échec",
+          "score": "Note {{score}}",
+          "bestScore": "Note {{score}}, la meilleure",
+          "worstScore": "Note {{score}}, la plus basse",
+          "removeScore": "Retirer la note {{score}}",
+          "passesFrom": "Réussi à partir de",
           "weight": "Poids",
           "evidence": "Évalué d’après",
           "path": "Chemin du fichier dans l’espace de travail",
+          "screenshotHint": "PNG, JPEG ou WebP, 3 Mo au maximum. Quirky ne peut pas retirer les secrets d’une image. Une grande image peut être réduite avant d’arriver à l’évaluateur, ce qui peut rendre les petits textes flous.",
+          "more": "Plus d’options",
+          "evidenceNumber": "Élément {{n}}",
+          "removeEvidence": "Retirer l’élément {{n}}",
+          "needsAll": "Pour réussir, tous ces éléments sont nécessaires.",
+          "takesAny": "Un seul de chaque type suffit",
+          "takesAnyHint": "Les fichiers lus pour d’autres critères comptent aussi ici.",
+          "addLevel": "Ajouter une note",
+          "addEvidence": "Ajouter un élément",
           "hint": "Un modèle distinct évalue le résultat selon ces critères. Il ne voit pas ce que l’agent a dit de son propre travail.",
-          "stored": "Cette grille a des réglages que ce formulaire ne peut pas afficher. Modifiez-la avec quirky loop edit --rubric-file.",
-          "removeStored": "Retirer la grille",
           "add": "Ajouter un critère",
+          "minimum": "Combien doivent réussir",
+          "minimumHint": "Parmi les critères qui comptent dans le résultat.",
+          "minimumAll": "Tous",
+          "minimumSome": "Au moins {{n}}",
+          "minimumNone": "Aucun",
+          "moreForAll": "Plus d’options de la grille",
+          "requirements": "Ce que le travail doit atteindre (facultatif)",
+          "requirementsHint": "L’évaluateur lit ce texte. Vide signifie le prompt ou l’élément de file de la boucle.",
+          "samples": "Demander jusqu’à trois fois si la réponse n’est pas claire",
+          "samplesHint": "Chaque fois est un appel au modèle avec son propre coût.",
+          "extra": "L’évaluateur lit aussi",
+          "removeExtra": "Ne pas montrer {{name}} à l’évaluateur",
           "incomplete": "Complétez chaque critère et faites en sorte qu’au moins un compte.",
+          "tooLarge": "Cette grille est trop grande. Elle peut contenir 20 critères, 16 éléments et 32 Ko de texte, avec 200 caractères par nom et 1 000 par note.",
+          "pathOutside": "Le chemin d’un fichier part du dossier de l’espace de travail, par exemple docs/page.png.",
           "compareTitle": "Comparer les versions (facultatif)",
           "compareHint": "Quand le nombre ne change pas assez, un modèle distinct compare le résultat à la meilleure version précédente selon ces critères. Il ne sait pas laquelle est la plus récente.",
           "needsConstraint": "Pour évaluer la sortie des vérifications, ajoutez une contrainte.",

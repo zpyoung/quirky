@@ -1,6 +1,6 @@
 import { hasUnknownGoal } from '../../shared/fork-loops/adaptive-loop-view'
 import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
-import { observedSignalName } from '../../shared/fork-loops/adaptive-signal-name'
+import { observedSignalName, rubricNames } from '../../shared/fork-loops/adaptive-signal-name'
 import type { LoopAgentSessionView } from '../../shared/fork-loops/loop-agent-report'
 import type { LoopAttempt } from '../../shared/fork-loops/loop-attempt'
 import type { LoopAttemptReport } from '../../shared/fork-loops/loop-attempt-report'
@@ -8,10 +8,21 @@ import type {
   LoopBudgetAmount,
   LoopBudgetOperationView,
   LoopBudgetReport,
-  LoopBudgetSummary
+  LoopBudgetSummary,
+  LoopNestedReport
 } from '../../shared/fork-loops/loop-budget-report'
+import { formatAgentTypeLabel } from '../../shared/agent-type-label'
+import { isPluginAgentId, pluginAgentHarnessId } from '../../shared/plugins/plugin-agent-id'
 import { formatMicros } from '../../shared/fork-loops/loop-dollars'
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
+import { LOOP_ATTEMPT_ACTION } from '../../shared/fork-loops/loop-attempt-action'
+import {
+  checkReasonText,
+  loopReasonText,
+  wordsOfCode
+} from '../../shared/fork-loops/loop-reason-text'
+import { pauseReasonText } from '../../shared/fork-loops/pause-reason-text'
+import { formatRefusedWork } from '../../shared/fork-loops/refused-work'
 import { formatAttemptAgent } from './attempt-agents'
 
 const MS_PER_MINUTE = 60_000
@@ -69,6 +80,34 @@ const ENFORCED_WHEN: Record<LoopBudgetSummary['enforcement'][number]['when'], st
   'in-flight': 'while work runs'
 }
 
+const nameOfWork = (kind: string): string =>
+  kind === 'nested-run' ? 'work in another agent' : kind
+
+const nameOfAgent = (agent: string): string =>
+  isPluginAgentId(agent) ? pluginAgentHarnessId(agent) : formatAgentTypeLabel(agent)
+
+const STARTED_AS: Record<LoopNestedReport['agents'][string]['startedAs'], string> = {
+  'pipeline-stage': 'pipeline stage',
+  chat: 'chat',
+  terminal: 'terminal'
+}
+
+function formatNestedWork({ working, unverified }: LoopNestedReport): string[] {
+  return [
+    ...(working > 0
+      ? [
+          `${plural(working, 'agent')} this loop started ${working === 1 ? 'is' : 'are'} still working. The cost so far is a minimum.`
+        ]
+      : []),
+    ...(unverified > 0
+      ? [
+          `${plural(unverified, 'agent')} this loop started may still be running. Quirky couldn't check.`
+        ]
+      : []),
+    "Agents that this loop's agents start through Quirky count too. Codex or Pi subagents, and programs an agent starts itself, don't. A time limit covers the loop's own turns only."
+  ]
+}
+
 export function formatLoopBudgetLines(budget: LoopBudgetSummary): string[] {
   const { counts } = budget
   const unknown = counts.unavailable
@@ -93,12 +132,16 @@ export function formatLoopBudgetLines(budget: LoopBudgetSummary): string[] {
       : []),
     ...budget.unmeasured.map(
       ({ operationId, kind, n }) =>
-        `Needs an answer: usage of ${kind}${n === null ? '' : ` in iteration ${n}`} was not measured (${operationId})`
+        `Needs an answer: usage of ${nameOfWork(kind)}${n === null ? '' : ` in iteration ${n}`} was not measured (${operationId})`
     )
   ]
 }
 
-function formatOperation(operation: LoopBudgetOperationView): string {
+function formatOperation(
+  operation: LoopBudgetOperationView,
+  nestedWork: LoopNestedReport | undefined
+): string {
+  const startedAgent = nestedWork?.agents[operation.operationId]
   const { n, attempt, costMicros, quality, activeMs, heldMicros, explanation } = operation
   const at = n === null ? '-' : attempt ? `#${n}.${attempt}` : `#${n}`
   const cost =
@@ -110,7 +153,10 @@ function formatOperation(operation: LoopBudgetOperationView): string {
           : 'no cost'
         : `${quality === 'partial' ? 'at least ' : ''}${formatMicros(costMicros)} ${quality}`
   return [
-    `  ${at}  ${operation.kind}  ${operation.state}  ${cost}`,
+    `  ${at}  ${nameOfWork(operation.kind)}  ${operation.state}  ${cost}`,
+    ...(startedAgent
+      ? [`${STARTED_AS[startedAgent.startedAs]}: ${nameOfAgent(startedAgent.agent)}`]
+      : []),
     ...(heldMicros ? [`held ${formatMicros(heldMicros)}`] : []),
     activeMs === null ? 'time unknown' : formatMinutes(activeMs),
     ...(explanation ? [explanation] : [])
@@ -120,16 +166,25 @@ function formatOperation(operation: LoopBudgetOperationView): string {
 export function formatLoopBudgetReport(report: LoopBudgetReport): string {
   return [
     ...formatLoopBudgetLines(report.summary),
+    ...(report.nestedWork ? formatNestedWork(report.nestedWork) : []),
     ...(report.operations.length > 0 ? ['Work, newest first:'] : []),
-    ...report.operations.map(formatOperation),
+    ...report.operations.map((operation) => formatOperation(operation, report.nestedWork)),
     ...(report.omittedOperations > 0
       ? [`  ${plural(report.omittedOperations, 'older operation')} not shown`]
       : []),
     ...(report.events.length > 0 ? ['Changes and refusals:'] : []),
     ...report.events.map(
-      ({ at, kind, detail, by }) => `  ${new Date(at).toISOString()}  ${kind}  ${detail}  (${by})`
+      ({ at, kind, detail, by }) =>
+        `  ${new Date(at).toISOString()}  ${kind}  ${kind === 'refused' ? formatRefusedWork(detail, nameOfWork) : detail}  (${by})`
     )
   ].join('\n')
+}
+
+function actionWords(action: string): string {
+  const { pausedPrefix } = LOOP_ATTEMPT_ACTION
+  return action.startsWith(pausedPrefix)
+    ? `${pausedPrefix}${pauseReasonText(action.slice(pausedPrefix.length))}`
+    : action
 }
 
 function formatAttempt(
@@ -139,13 +194,15 @@ function formatAttempt(
 ): string[] {
   const { n, claimed, verified, cost, evidence, disposition, actionTaken } = attempt
   const { measurement } = verified
-  const nameOf = (signalId: string): string =>
-    (goal?.revision === attempt.scope.objectiveRevision
-      ? observedSignalName(goal.adaptive, { signalId })
-      : null) ?? signalId
+  const adaptive = goal?.revision === attempt.scope.objectiveRevision ? goal.adaptive : undefined
   const seen = verified.observations
     .filter(({ source }) => source !== 'measure' || measurement === null)
-    .map(({ id, outcome, summary }) => `${nameOf(id)} ${outcome}${summary ? ` (${summary})` : ''}`)
+    .map(({ id, outcome, summary }) => {
+      const checkName = adaptive ? observedSignalName(adaptive, { signalId: id }) : null
+      const nameOf = rubricNames(adaptive, { signalId: id })
+      const detail = summary && checkReasonText(summary, loopReasonText, { nameOf, checkName })
+      return `${checkName ?? id} ${outcome}${detail ? ` (${detail})` : ''}`
+    })
   return [
     `#${n}.${attempt.attempt}  ${disposition}  ${cost.micros === null ? 'cost unknown' : `${cost.quality === 'partial' ? 'at least ' : ''}${formatMicros(cost.micros)}`}  ${attempt.time.activeMsUnknown ? 'time unknown' : formatMinutes(attempt.time.activeMs)}`,
     ...formatAttemptAgent(attempt.time.endedAt, sessions),
@@ -156,7 +213,7 @@ function formatAttempt(
     ...(evidence.length > 0
       ? [`  Evidence: ${evidence.map(({ kind, ref }) => `${kind} ${ref}`).join(', ')}`]
       : []),
-    `  Then: ${actionTaken ?? 'nothing yet'}`
+    `  Then: ${actionTaken === null ? 'nothing yet' : actionWords(actionTaken)}`
   ]
 }
 
@@ -178,7 +235,7 @@ export function formatLoopAttempts(
     ...(findings.length > 0 ? ['Signs to look at (the loop does not act on these):'] : []),
     ...findings.map(
       ({ signal, confidence, evidence }) =>
-        `  ${signal}  ${confidence} confidence  attempts ${evidence.attempts.map(({ n, attempt }) => `${n}.${attempt}`).join(', ')}`
+        `  ${wordsOfCode(signal)}  ${confidence} confidence  attempts ${evidence.attempts.map(({ n, attempt }) => `${n}.${attempt}`).join(', ')}`
     )
   ].join('\n')
 }

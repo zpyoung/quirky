@@ -3,7 +3,9 @@ import {
   raceRefusalFrom,
   type RaceRefusal
 } from '../../../../shared/fork-loops/loop-race-eligibility'
+import { withReasonText } from '../../../../shared/fork-loops/loop-reason-text'
 import { hostIneligibleText } from './loop-agents-text'
+import { loopReasonLabel } from './loop-reason-label'
 
 /** The host names the agent first, then why it can't start. */
 function agentReasonText(detail: string): string {
@@ -200,7 +202,7 @@ export function raceRefusalMessage({ code, detail }: RaceRefusal): string {
       return translate(
         'fork.loops.adaptive.races.refusal.startUnmeasurable',
         "Quirky couldn't measure the goal in a fresh copy: {{reason}}",
-        { reason: varied }
+        { reason: withReasonText(varied, loopReasonLabel) }
       )
   }
 }

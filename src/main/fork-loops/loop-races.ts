@@ -362,12 +362,14 @@ export class LoopRaces {
   }
 
   /** Panes of workers, ended ones too: a kept worktree may still have its agent. */
-  panesOf(loopId: string): Pick<RaceBinding, 'paneKey' | 'ptyId'>[] {
+  panesOf(loopId: string): (Pick<RaceBinding, 'paneKey' | 'ptyId'> & { raceId: string })[] {
     const { store } = this.deps
     return store
       .list(loopId)
       .flatMap(({ id }) => store.workers(id))
-      .flatMap(({ ran }) => (ran ? [{ paneKey: ran.paneKey, ptyId: ran.ptyId }] : []))
+      .flatMap(({ raceId, ran }) =>
+        ran ? [{ raceId, paneKey: ran.paneKey, ptyId: ran.ptyId }] : []
+      )
   }
 
   /** The latest race, for every snapshot. Undefined until the loop raced. */

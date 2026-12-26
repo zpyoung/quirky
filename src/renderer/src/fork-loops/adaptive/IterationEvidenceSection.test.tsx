@@ -5,16 +5,26 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   makeExplanation,
+  rubricExplanation,
+  rubricObjective,
   unlabelledObjective
 } from '../../../../shared/fork-loops/adaptive-loop.test-fixture'
 import type { AdaptiveIterationDetail } from '../../../../shared/fork-loops/adaptive-iteration-detail'
+import type {
+  ObjectiveExplanation,
+  ObservationValue
+} from '../../../../shared/fork-loops/adaptive-observation'
 import { CRITIC_SIGNAL_ID } from '../../../../shared/fork-loops/loop-critic-hold'
 import { IterationEvidenceSection } from './IterationEvidenceSection'
 
-function parts(detail: AdaptiveIterationDetail, goalRevision = 1): Record<string, string> {
+function parts(
+  detail: AdaptiveIterationDetail,
+  goalRevision = 1,
+  objective = unlabelledObjective
+): Record<string, string> {
   render(
     <IterationEvidenceSection
-      adaptive={{ version: 1, evidenceScope: 'loop', objective: unlabelledObjective }}
+      adaptive={{ version: 1, evidenceScope: 'loop', objective }}
       goalRevision={goalRevision}
       detail={detail}
     />
@@ -120,6 +130,42 @@ describe('IterationEvidenceSection', () => {
       'What was recommended':
         "Don't start another attempt. The last measured attempts used one approach and gained nothing.",
       'What Quirky did': 'Started another iteration'
+    })
+  })
+
+  it('never shows the code of a rubric, which a title already says', () => {
+    const judged = (value: ObservationValue, explanation: ObjectiveExplanation) =>
+      parts(
+        {
+          observations: [
+            {
+              seq: 1,
+              at: 1,
+              signalId: 'rubric-1',
+              objectiveRevision: 1,
+              reliability: 'judged',
+              value
+            }
+          ],
+          decision: { at: 2, explanation }
+        },
+        1,
+        rubricObjective
+      )
+    expect(
+      judged({ kind: 'fail', detail: 'mandatory_failed:criterion-1' }, rubricExplanation())
+    ).toMatchObject({
+      'What was measured': 'Greeting: Fail',
+      Why: '0 of 1 required signals pass; missing Greeting: failed'
+    })
+    cleanup()
+    const reason = 'assessor-missed-pictures'
+    const sentence = "An answer was dropped, because the judge didn't get to see every picture."
+    expect(
+      judged({ kind: 'unknown', reason }, rubricExplanation('unavailable', reason))
+    ).toMatchObject({
+      'What was measured': `Greeting: Not measured · ${sentence}`,
+      Why: `0 of 1 required signals pass; missing Greeting: couldn't be measured (${sentence})`
     })
   })
 

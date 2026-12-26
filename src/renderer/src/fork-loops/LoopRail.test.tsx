@@ -7,7 +7,9 @@ import { useAppStore } from '@/store'
 import {
   completeObjective,
   makeAdaptiveLoop,
-  makeExplanation
+  makeExplanation,
+  rubricExplanation,
+  rubricObjective
 } from '../../../shared/fork-loops/adaptive-loop.test-fixture'
 import type { IterationDetail, LoopsApi } from '../../../shared/fork-loops/api'
 import type { LoopAgentsSummary } from '../../../shared/fork-loops/loop-agent-report'
@@ -191,6 +193,44 @@ describe('LoopRail', () => {
     expect(screen.getByText(/^The judge saw/)).toBeInTheDocument()
     expect(screen.queryByText(/abc123xyz/)).not.toBeInTheDocument()
     expect(screen.queryByText('Passed in iteration 4')).not.toBeInTheDocument()
+  })
+
+  it('says what a person has to do for a rubric, and never shows its code', () => {
+    installApi()
+    const detail =
+      '0 of 1 required signals pass; missing tests unavailable (person_needed:assessors_disagree)'
+    seed(
+      makeAdaptiveLoop(completeObjective, makeExplanation({ detail }), {
+        tab: { tabId: 'tab-1', paneKey: PANE_KEY },
+        state: 'paused',
+        pauseReason: 'measurement-unavailable',
+        pauseDetail: detail
+      })
+    )
+    render(<LoopRail paneKey={PANE_KEY} />)
+
+    expect(screen.getByText(/^The judge gave different answers/)).toBeInTheDocument()
+    expect(screen.getByText(/^0 of 1 required .*The judge gave different/)).toBeInTheDocument()
+    expect(screen.queryByText(/person_needed/)).not.toBeInTheDocument()
+  })
+
+  it('says why a judge kept the goal open, by the names people gave their checks', () => {
+    installApi()
+    const explanation = rubricExplanation('unavailable', 'assessor_unsure')
+    seed(
+      makeAdaptiveLoop(rubricObjective, explanation, {
+        tab: { tabId: 'tab-1', paneKey: PANE_KEY },
+        state: 'paused',
+        pauseReason: 'measurement-unavailable',
+        pauseDetail: explanation.detail
+      })
+    )
+    render(<LoopRail paneKey={PANE_KEY} />)
+
+    expect(
+      screen.getAllByText(/missing Greeting: couldn't be measured \(The judge wasn't sure\.\)$/)
+    ).toHaveLength(2)
+    expect(screen.queryByText(/assessor_unsure|rubric-1/)).not.toBeInTheDocument()
   })
 
   it.each([

@@ -407,6 +407,37 @@
           "criticRoundsUsed": "The critic still has open findings after the last allowed review.",
           "criticUnavailable": "The critic couldn't give a usable answer. Open Agents to see why."
         },
+        "personNeeded": {
+          "notChosen": "{{source}}: a criterion needs this evidence, but the rubric doesn't include it. Add it, then resume.",
+          "tooLarge": "{{source}}: this evidence is too large for the judge. Make it smaller or choose other evidence, then resume.",
+          "notPicture": "A screenshot isn't a PNG, JPEG or WebP picture. Replace it, then resume.",
+          "unreadable": "{{source}}: Quirky couldn't read this evidence. Repair it or choose other evidence, then resume.",
+          "notFile": "{{source}}: the path doesn't lead to an ordinary file. Put a file there or change the path, then resume.",
+          "notText": "A file isn't plain text, so the judge can't read it. Replace it or change the path, then resume.",
+          "outsideWorkspace": "{{source}}: the path leads outside the workspace or into its .git folder. Choose a file in the workspace, then resume.",
+          "loopNotes": "{{source}}: this is one of the loop's own notes, which the judge never reads. Choose another file, then resume.",
+          "judgeDisagrees": "The judge gave different answers about the same work. Check the work yourself, then change it or the rubric and resume.",
+          "picturesMissed": "The judge didn't see every screenshot. Use fewer or smaller ones, then resume.",
+          "other": "The rubric can't be judged until you settle this: {{words}}. Then resume."
+        },
+        "reason": {
+          "evidenceAbsent": "{{source}}: the judge needs this evidence, but it isn't there yet.",
+          "evidenceUnusable": "{{source}}: the judge couldn't use this evidence.",
+          "judgeFailed": "The judge didn't answer.",
+          "judgeInterrupted": "The judge was stopped before it answered.",
+          "answerUnreadable": "The judge's answer couldn't be used.",
+          "judgeUnsure": "The judge wasn't sure.",
+          "notJudged": "The judge didn't judge this.",
+          "answerUnsupported": "The evidence doesn't back up the judge's answer.",
+          "taskEmpty": "There is no task to judge the work against.",
+          "versionLost": "Quirky doesn't have the earlier version to compare with.",
+          "workspaceUnreadable": "Quirky couldn't read the workspace.",
+          "judgmentNotSaved": "Quirky couldn't save the judgment.",
+          "limitReached": "A limit of this loop is reached.",
+          "noResetsLeft": "No fresh starts are left.",
+          "otherWorkFirst": "Other work of this loop has to finish first.",
+          "loopPaused": "This loop is paused."
+        },
         "edit": {
           "unreadable": "This loop's goal uses settings this version of Quirky can't show. Edit this goal in a newer Quirky. Saving here leaves it as it is.",
           "applies": "Applies from the next iteration.",
@@ -475,6 +506,7 @@
             "check": "Running a check",
             "retry": "Retry",
             "reset": "Fresh start",
+            "nested": "Work in another agent",
             "other": "Other work"
           },
           "operation": "{{kind}}, iteration {{n}}",
@@ -505,6 +537,10 @@
           "omitted_other": "{{count}} older entries not shown",
           "changes": "Limit changes",
           "refused": "Refused: {{detail}} ({{by}})",
+          "refusedWork": {
+            "nextAttempt": "The next attempt",
+            "race": "A race of {{workers}} workers"
+          },
           "granted": "{{detail}} ({{by}})",
           "title": "Allowance",
           "waiting": "Waiting, not counted",
@@ -522,7 +558,17 @@
             "timeReserveTooLarge": "The time kept for final checks must be smaller than the time cap, or no work could start",
             "timeReserveBelowChecks": "With a required time limit, the time kept for final checks must cover the timeouts of every check"
           },
-          "scope": "Counts the loop's own sessions, checks and model calls, not work an agent starts elsewhere, such as pipelines, other terminals or Codex subagents."
+          "scope": "Counts the loop's own sessions, checks and model calls, not work an agent starts elsewhere, such as pipelines, other terminals or Codex subagents.",
+          "nested": {
+            "scope": "Also counts agents that this loop's agents start through Quirky, such as pipeline stages and Pi-Bolt chats. A chat counts with the specialists and peers that work for it, and a chat you start fresh from it counts too. Doesn't count Codex or Pi subagents, or programs an agent starts itself. A time limit covers the loop's own turns only.",
+            "stage": "Pipeline stage, {{agent}}",
+            "chat": "{{agent}} chat",
+            "terminal": "{{agent}} in a terminal",
+            "working_one": "1 agent this loop started is still working. Its cost so far is a minimum.",
+            "working_other": "{{count}} agents this loop started are still working. Their cost so far is a minimum.",
+            "unverified_one": "1 agent this loop started may still be running. Quirky couldn't check.",
+            "unverified_other": "{{count}} agents this loop started may still be running. Quirky couldn't check."
+          }
         },
         "measure": {
           "confirmed": "Confirmed",
@@ -554,8 +600,16 @@
           "costAtLeast": "at least {{amount}}",
           "preference": "preference",
           "disagreement": "Repeated calls disagreed.",
+          "missedPictures": "An answer was dropped, because the judge didn't get to see every picture.",
+          "unusable": {
+            "list": "Couldn't be used: {{artifacts}}",
+            "notPicture": "{{name}} (not a PNG, JPEG or WebP picture)",
+            "tooLarge": "{{name}} (too large)",
+            "unreadable": "{{name}} (damaged or unreadable)"
+          },
           "title": "Rubric judgment",
           "by": "Judged by {{assessor}}, rubric version {{revision}}",
+          "byPrompt": "Judged by {{assessor}}, rubric version {{revision}}, judge prompt version {{prompt}}",
           "reason": {
             "mandatoryFailed": "{{name}} failed.",
             "mandatoryUnknown": "{{name}} couldn't be judged.",
@@ -623,7 +677,8 @@
             "folderDiff": "A folder workspace has no diff for a rubric to read.",
             "folderProtectedPaths": "A rubric can't be used with protected paths in a folder workspace, where they can't be checked.",
             "pairwiseNeedsSnapshots": "Two versions can only be compared for an Improve goal in a Git workspace, which keeps the earlier ones.",
-            "screenshots": "This host's assessor can't read screenshots yet."
+            "screenshots": "This host's assessor can't read screenshots yet.",
+            "tooManyScreenshots": "A rubric can use at most 4 screenshots."
           },
           "role": {
             "mandatory": "Must pass",
@@ -633,21 +688,48 @@
           "source": {
             "diff": "The changes",
             "text": "A file",
-            "testReport": "Output of the checks"
+            "testReport": "Output of the checks",
+            "screenshot": "A screenshot"
           },
           "criterion": "Criterion {{n}}",
           "remove": "Remove criterion {{n}}",
           "name": "What is judged",
           "passes": "What a pass looks like",
           "fails": "What a failure looks like",
+          "score": "Score {{score}}",
+          "bestScore": "Score {{score}}, the best",
+          "worstScore": "Score {{score}}, the worst",
+          "removeScore": "Remove score {{score}}",
+          "passesFrom": "Passes from",
           "weight": "Weight",
           "evidence": "Judged from",
           "path": "File path in the workspace",
+          "screenshotHint": "PNG, JPEG or WebP, up to 3 MB. Quirky can't remove secrets from a picture. The judge may get a large one made smaller, which can blur small text.",
+          "more": "More options",
+          "evidenceNumber": "Evidence {{n}}",
+          "removeEvidence": "Remove evidence {{n}}",
+          "needsAll": "A pass needs all of this evidence.",
+          "takesAny": "One of each kind is enough",
+          "takesAnyHint": "Files that other criteria read count here too.",
+          "addLevel": "Add a score",
+          "addEvidence": "Add evidence",
           "hint": "A separate model judges the result by these criteria. It doesn't see what the agent said about its own work.",
-          "stored": "This rubric has settings this form can't show. Change it with quirky loop edit --rubric-file.",
-          "removeStored": "Remove rubric",
           "add": "Add criterion",
+          "minimum": "How many must pass",
+          "minimumHint": "Of the criteria that count toward the result.",
+          "minimumAll": "All of them",
+          "minimumSome": "At least {{n}}",
+          "minimumNone": "None",
+          "moreForAll": "More rubric options",
+          "requirements": "What the work must achieve (optional)",
+          "requirementsHint": "The judge reads this. Empty means the loop's prompt or queue item.",
+          "samples": "Ask up to three times when the answer is unclear",
+          "samplesHint": "Each time is a model call with its own cost.",
+          "extra": "The judge also reads",
+          "removeExtra": "Don't show the judge {{name}}",
           "incomplete": "Complete every criterion, and make at least one of them count.",
+          "tooLarge": "This rubric is too large. It can hold 20 criteria, 16 pieces of evidence and 32 KB of text, with 200 characters for each name and 1,000 for each score.",
+          "pathOutside": "A file path starts at the workspace folder, for example docs/page.png.",
           "compareTitle": "Compare versions (optional)",
           "compareHint": "When the number doesn't change enough, a separate model compares the result with the best earlier version by these criteria. It isn't told which one is newer.",
           "needsConstraint": "To judge the output of the checks, add a constraint.",

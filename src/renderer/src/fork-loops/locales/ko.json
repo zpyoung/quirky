@@ -407,6 +407,37 @@
           "criticRoundsUsed": "허용된 마지막 검토 후에도 비평가의 미해결 지적이 남아 있습니다.",
           "criticUnavailable": "비평가가 쓸 수 있는 답을 주지 못했습니다. 이유는 에이전트를 열어 확인하세요."
         },
+        "personNeeded": {
+          "notChosen": "{{source}}: 기준에 필요한 근거이지만 루브릭에 포함되어 있지 않습니다. 추가한 뒤 재개하세요.",
+          "tooLarge": "{{source}}: 평가자에게 전달하기에 너무 큽니다. 크기를 줄이거나 다른 근거를 선택한 뒤 재개하세요.",
+          "notPicture": "PNG, JPEG 또는 WebP 이미지가 아닌 스크린샷이 있습니다. 교체한 뒤 재개하세요.",
+          "unreadable": "{{source}}: Quirky가 읽을 수 없었습니다. 복구하거나 다른 근거를 선택한 뒤 재개하세요.",
+          "notFile": "{{source}}: 경로가 일반 파일을 가리키지 않습니다. 그 위치에 파일을 두거나 경로를 바꾼 뒤 재개하세요.",
+          "notText": "일반 텍스트가 아니어서 평가자가 읽을 수 없는 파일이 있습니다. 교체하거나 경로를 바꾼 뒤 재개하세요.",
+          "outsideWorkspace": "{{source}}: 경로가 워크스페이스 밖이나 .git 폴더 안을 가리킵니다. 워크스페이스 안의 파일을 선택한 뒤 재개하세요.",
+          "loopNotes": "{{source}}: 루프 자체의 메모이며 평가자는 이를 읽지 않습니다. 다른 파일을 선택한 뒤 재개하세요.",
+          "judgeDisagrees": "같은 작업에 대한 평가자의 답이 서로 달랐습니다. 작업을 직접 확인하고 작업이나 루브릭을 바꾼 뒤 재개하세요.",
+          "picturesMissed": "평가자가 보지 못한 스크린샷이 있습니다. 수를 줄이거나 크기를 줄인 뒤 재개하세요.",
+          "other": "다음을 해결해야 루브릭으로 판단할 수 있습니다: {{words}}. 해결한 뒤 재개하세요."
+        },
+        "reason": {
+          "evidenceAbsent": "{{source}}: 평가자에게 필요한 근거이지만 아직 없습니다.",
+          "evidenceUnusable": "{{source}}: 평가자가 이 근거를 사용할 수 없었습니다.",
+          "judgeFailed": "평가자가 답하지 않았습니다.",
+          "judgeInterrupted": "평가자가 답하기 전에 중지되었습니다.",
+          "answerUnreadable": "평가자의 답을 사용할 수 없었습니다.",
+          "judgeUnsure": "평가자가 확신하지 못했습니다.",
+          "notJudged": "평가자가 이 항목을 판단하지 않았습니다.",
+          "answerUnsupported": "근거가 평가자의 답을 뒷받침하지 않습니다.",
+          "taskEmpty": "작업을 판단할 기준이 되는 과제가 없습니다.",
+          "versionLost": "비교할 이전 버전이 Quirky에 없습니다.",
+          "workspaceUnreadable": "Quirky가 작업 공간을 읽을 수 없었습니다.",
+          "judgmentNotSaved": "Quirky가 판단 결과를 저장할 수 없었습니다.",
+          "limitReached": "이 루프의 한도에 도달했습니다.",
+          "noResetsLeft": "남은 새로 시작 횟수가 없습니다.",
+          "otherWorkFirst": "이 루프의 다른 작업이 먼저 끝나야 합니다.",
+          "loopPaused": "이 루프는 일시 중지되었습니다."
+        },
         "edit": {
           "unreadable": "이 루프의 목표에는 이 버전의 Quirky가 표시할 수 없는 설정이 있습니다. 최신 버전의 Quirky에서 목표를 편집하세요. 여기서 저장해도 목표는 그대로 유지됩니다.",
           "applies": "다음 반복부터 적용됩니다.",
@@ -475,6 +506,7 @@
             "check": "검사 실행",
             "retry": "재시도",
             "reset": "새로 시작",
+            "nested": "다른 에이전트의 작업",
             "other": "기타 작업"
           },
           "operation": "{{kind}}, 반복 {{n}}",
@@ -505,6 +537,10 @@
           "omitted_other": "이전 항목 {{count}}개는 표시되지 않음",
           "changes": "한도 변경",
           "refused": "거부됨: {{detail}} ({{by}})",
+          "refusedWork": {
+            "nextAttempt": "다음 시도",
+            "race": "작업자 {{workers}}명의 경쟁"
+          },
           "granted": "{{detail}} ({{by}})",
           "title": "예산",
           "waiting": "대기 시간, 계산하지 않음",
@@ -522,7 +558,17 @@
             "timeReserveTooLarge": "최종 검사를 위해 남겨 두는 시간은 시간 한도보다 작아야 합니다. 그렇지 않으면 작업을 시작할 수 없습니다",
             "timeReserveBelowChecks": "필수 시간 제한을 사용하면 최종 검사를 위해 남겨 두는 시간이 모든 검사의 제한 시간을 포함해야 합니다"
           },
-          "scope": "루프 자체의 세션, 검사, 모델 호출만 계산하며, 파이프라인, 다른 터미널, Codex 하위 에이전트처럼 에이전트가 다른 곳에서 시작한 작업은 계산하지 않습니다."
+          "scope": "루프 자체의 세션, 검사, 모델 호출만 계산하며, 파이프라인, 다른 터미널, Codex 하위 에이전트처럼 에이전트가 다른 곳에서 시작한 작업은 계산하지 않습니다.",
+          "nested": {
+            "scope": "파이프라인 단계와 Pi-Bolt 채팅처럼 이 루프의 에이전트가 Quirky를 통해 시작한 에이전트도 계산합니다. 채팅에는 그 채팅을 위해 일하는 전문 에이전트와 피어의 비용도 포함되며, 그 채팅에서 새로 시작한 채팅도 계산합니다. Codex나 Pi의 하위 에이전트와 에이전트가 직접 시작한 프로그램은 계산하지 않습니다. 시간 한도는 루프 자체의 턴에만 적용됩니다.",
+            "stage": "파이프라인 단계, {{agent}}",
+            "chat": "{{agent}} 채팅",
+            "terminal": "터미널의 {{agent}}",
+            "working_one": "이 루프가 시작한 에이전트 1개가 아직 작업 중입니다. 지금까지의 비용은 최솟값입니다.",
+            "working_other": "이 루프가 시작한 에이전트 {{count}}개가 아직 작업 중입니다. 지금까지의 비용은 최솟값입니다.",
+            "unverified_one": "이 루프가 시작한 에이전트 1개가 아직 실행 중일 수 있습니다. Quirky가 확인하지 못했습니다.",
+            "unverified_other": "이 루프가 시작한 에이전트 {{count}}개가 아직 실행 중일 수 있습니다. Quirky가 확인하지 못했습니다."
+          }
         },
         "measure": {
           "confirmed": "확인됨",
@@ -554,8 +600,16 @@
           "costAtLeast": "최소 {{amount}}",
           "preference": "선호",
           "disagreement": "반복한 호출의 판단이 서로 달랐습니다.",
+          "missedPictures": "평가기가 모든 이미지를 보지 못해 답변을 제외했습니다.",
+          "unusable": {
+            "list": "사용할 수 없음: {{artifacts}}",
+            "notPicture": "{{name}}(PNG, JPEG 또는 WebP 이미지가 아님)",
+            "tooLarge": "{{name}}(너무 큼)",
+            "unreadable": "{{name}}(손상되었거나 읽을 수 없음)"
+          },
           "title": "루브릭 판단",
           "by": "{{assessor}} 판단, 루브릭 버전 {{revision}}",
+          "byPrompt": "{{assessor}} 판단, 루브릭 버전 {{revision}}, 판단 프롬프트 버전 {{prompt}}",
           "reason": {
             "mandatoryFailed": "{{name}} 기준을 통과하지 못했습니다.",
             "mandatoryUnknown": "{{name}} 기준을 판단할 수 없었습니다.",
@@ -623,7 +677,8 @@
             "folderDiff": "폴더 작업 공간에는 루브릭이 읽을 diff가 없습니다.",
             "folderProtectedPaths": "폴더 작업 공간에서는 보호할 경로를 확인할 수 없으므로 루브릭과 함께 사용할 수 없습니다.",
             "pairwiseNeedsSnapshots": "이전 버전을 보관하는 Git 작업 공간에서 '개선' 목표를 사용할 때만 두 버전을 비교할 수 있습니다.",
-            "screenshots": "이 호스트의 평가기는 아직 스크린샷을 읽을 수 없습니다."
+            "screenshots": "이 호스트의 평가기는 아직 스크린샷을 읽을 수 없습니다.",
+            "tooManyScreenshots": "루브릭 하나에는 스크린샷을 최대 4개까지 사용할 수 있습니다."
           },
           "role": {
             "mandatory": "반드시 통과",
@@ -633,21 +688,48 @@
           "source": {
             "diff": "변경 내용",
             "text": "파일",
-            "testReport": "검사 출력"
+            "testReport": "검사 출력",
+            "screenshot": "스크린샷"
           },
           "criterion": "기준 {{n}}",
           "remove": "기준 {{n}} 제거",
           "name": "판단할 내용",
           "passes": "통과한 모습",
           "fails": "실패한 모습",
+          "score": "점수 {{score}}",
+          "bestScore": "점수 {{score}}(최고)",
+          "worstScore": "점수 {{score}}(최저)",
+          "removeScore": "점수 {{score}} 제거",
+          "passesFrom": "통과 기준 점수",
           "weight": "비중",
           "evidence": "판단 자료",
           "path": "작업 공간 내 파일 경로",
+          "screenshotHint": "PNG, JPEG 또는 WebP, 최대 3MB. Quirky는 이미지에서 비밀 정보를 제거할 수 없습니다. 큰 이미지는 축소되어 평가기에 전달될 수 있으며, 작은 글자가 흐려질 수 있습니다.",
+          "more": "추가 옵션",
+          "evidenceNumber": "자료 {{n}}",
+          "removeEvidence": "자료 {{n}} 제거",
+          "needsAll": "통과하려면 이 자료가 모두 필요합니다.",
+          "takesAny": "종류마다 하나면 충분",
+          "takesAnyHint": "다른 기준에서 읽는 파일도 여기에 포함됩니다.",
+          "addLevel": "점수 추가",
+          "addEvidence": "자료 추가",
           "hint": "별도의 모델이 이 기준으로 결과를 판단합니다. 에이전트가 자신의 작업에 대해 한 말은 보지 않습니다.",
-          "stored": "이 루브릭에는 이 양식에서 표시할 수 없는 설정이 있습니다. quirky loop edit --rubric-file로 변경하세요.",
-          "removeStored": "루브릭 제거",
           "add": "기준 추가",
+          "minimum": "통과해야 하는 개수",
+          "minimumHint": "결과에 반영되는 기준 중 개수입니다.",
+          "minimumAll": "모두",
+          "minimumSome": "{{n}}개 이상",
+          "minimumNone": "없음",
+          "moreForAll": "루브릭 추가 옵션",
+          "requirements": "작업이 달성해야 할 것(선택 사항)",
+          "requirementsHint": "평가기가 이 내용을 읽습니다. 비워 두면 루프의 프롬프트나 대기열 항목을 사용합니다.",
+          "samples": "답이 불분명하면 최대 세 번 묻기",
+          "samplesHint": "매번 모델을 호출하며 각각 비용이 듭니다.",
+          "extra": "평가기가 추가로 읽는 자료",
+          "removeExtra": "{{name}}을(를) 평가기에 보여 주지 않기",
           "incomplete": "모든 기준을 입력하고 하나 이상이 결과에 반영되게 하세요.",
+          "tooLarge": "이 루브릭이 너무 큽니다. 기준 20개, 자료 16개, 텍스트 32KB까지 담을 수 있으며, 이름은 200자, 점수 설명은 각각 1,000자까지입니다.",
+          "pathOutside": "파일 경로는 작업 공간 폴더에서 시작해야 합니다. 예: docs/page.png",
           "compareTitle": "버전 비교(선택 사항)",
           "compareHint": "숫자가 충분히 변하지 않으면 별도의 모델이 이 기준으로 결과를 이전 최고 버전과 비교합니다. 어느 쪽이 새 버전인지는 알려 주지 않습니다.",
           "needsConstraint": "검사 출력을 판단하려면 제약을 추가하세요.",

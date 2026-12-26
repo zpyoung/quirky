@@ -50,6 +50,7 @@ import { encodeFlowQueries, LOOP_FLOW_SCHEMA_SQL } from './loop-flow-schema'
 import { encodeHandoffPauseReason, LOOP_HANDOFF_SCHEMA_SQL } from './loop-handoff-schema'
 import { encodeConfig, nullableJson, parseJson, readStoredConfig } from './loop-json-columns'
 import { LOOP_REFEREE_SCHEMA_SQL } from './loop-referee-schema'
+import { LOOP_NESTED_WORK_SCHEMA_SQL } from './loop-nested-work-schema'
 import {
   encodeAdaptivePauseReason,
   encodePauseReason,
@@ -73,7 +74,8 @@ const LOOP_MIGRATIONS = [
   LOOP_AGENT_PLAN_SCHEMA_SQL,
   LOOP_RACE_SCHEMA_SQL,
   LOOP_RACE_RECORDS_SCHEMA_SQL,
-  LOOP_RESET_APPROVAL_SCHEMA_SQL
+  LOOP_RESET_APPROVAL_SCHEMA_SQL,
+  LOOP_NESTED_WORK_SCHEMA_SQL
 ]
 export const LOOP_DATABASE_SCHEMA_VERSION = LOOP_MIGRATIONS.length
 export const LOOP_DATABASE_BUSY_TIMEOUT_MS = 5_000

@@ -1,3 +1,4 @@
+import { loopChatPayer } from '../../fork-loops/loop-chat-payer'
 import { resolveStructuredCodexAccountKind } from '../structured-agent-account-home'
 import { ensurePortBlockForWorkspaceId } from '../../ports/workspace-port-block-assignment'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/structured-agent-session-registry'
@@ -423,6 +424,7 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
         workspaceKnowledgeProject(this.requireStore(), workspaceId),
       hasWorkingTerminalAgent: (workspaceId) => this.hasWorkingTerminalAgent(workspaceId),
       traceObservation: () => getTraceObservation(runtime),
+      chatPayer: loopChatPayer(runtime),
       unsavedText: createUnsavedTextGateway({
         runtime,
         workspaceRoot: (workspaceId) => this.editorWorkspaceRoot(workspaceId)

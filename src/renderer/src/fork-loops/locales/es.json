@@ -407,6 +407,37 @@
           "criticRoundsUsed": "El crítico aún tiene hallazgos abiertos tras la última revisión permitida.",
           "criticUnavailable": "El crítico no pudo dar una respuesta utilizable. Abre Agentes para ver por qué."
         },
+        "personNeeded": {
+          "notChosen": "{{source}}: un criterio necesita esta evidencia, pero la rúbrica no la incluye. Añádela y luego reanuda.",
+          "tooLarge": "{{source}}: esta evidencia es demasiado grande para el evaluador. Redúcela o elige otra y luego reanuda.",
+          "notPicture": "Una captura de pantalla no es una imagen PNG, JPEG o WebP. Sustitúyela y luego reanuda.",
+          "unreadable": "{{source}}: Quirky no pudo leer esta evidencia. Repárala o elige otra y luego reanuda.",
+          "notFile": "{{source}}: la ruta no lleva a un archivo normal. Pon un archivo ahí o cambia la ruta y luego reanuda.",
+          "notText": "Un archivo no es texto sin formato, así que el evaluador no puede leerlo. Sustitúyelo o cambia la ruta y luego reanuda.",
+          "outsideWorkspace": "{{source}}: la ruta lleva fuera del espacio de trabajo o a su carpeta .git. Elige un archivo del espacio de trabajo y luego reanuda.",
+          "loopNotes": "{{source}}: es una de las notas del propio bucle, que el evaluador nunca lee. Elige otro archivo y luego reanuda.",
+          "judgeDisagrees": "El evaluador dio respuestas distintas sobre el mismo trabajo. Revísalo, cambia el trabajo o la rúbrica y luego reanuda.",
+          "picturesMissed": "El evaluador no vio todas las capturas de pantalla. Usa menos o más pequeñas y luego reanuda.",
+          "other": "No se puede juzgar la rúbrica hasta que resuelvas esto: {{words}}. Luego reanuda."
+        },
+        "reason": {
+          "evidenceAbsent": "{{source}}: el evaluador necesita esta evidencia, pero aún no está.",
+          "evidenceUnusable": "{{source}}: el evaluador no pudo usar esta evidencia.",
+          "judgeFailed": "El evaluador no respondió.",
+          "judgeInterrupted": "El evaluador se detuvo antes de responder.",
+          "answerUnreadable": "No se pudo usar la respuesta del evaluador.",
+          "judgeUnsure": "El evaluador no estaba seguro.",
+          "notJudged": "El evaluador no juzgó esto.",
+          "answerUnsupported": "La evidencia no respalda la respuesta del evaluador.",
+          "taskEmpty": "No hay ninguna tarea con la que juzgar el trabajo.",
+          "versionLost": "Quirky no tiene la versión anterior con la que comparar.",
+          "workspaceUnreadable": "Quirky no pudo leer el espacio de trabajo.",
+          "judgmentNotSaved": "Quirky no pudo guardar la evaluación.",
+          "limitReached": "Se alcanzó un límite de este bucle.",
+          "noResetsLeft": "No quedan reinicios desde cero.",
+          "otherWorkFirst": "Antes debe terminar otro trabajo de este bucle.",
+          "loopPaused": "Este bucle está en pausa."
+        },
         "edit": {
           "unreadable": "El objetivo de este bucle usa ajustes que esta versión de Quirky no puede mostrar. Edítalo en una versión más reciente de Quirky. Guardar aquí lo deja como está.",
           "applies": "Se aplica a partir de la siguiente iteración.",
@@ -475,6 +506,7 @@
             "check": "Ejecución de una comprobación",
             "retry": "Reintento",
             "reset": "Reinicio desde cero",
+            "nested": "Trabajo en otro agente",
             "other": "Otro trabajo"
           },
           "operation": "{{kind}}, iteración {{n}}",
@@ -505,6 +537,10 @@
           "omitted_other": "{{count}} entradas anteriores no mostradas",
           "changes": "Cambios de límites",
           "refused": "Rechazado: {{detail}} ({{by}})",
+          "refusedWork": {
+            "nextAttempt": "El siguiente intento",
+            "race": "Una competencia entre {{workers}} participantes"
+          },
           "granted": "{{detail}} ({{by}})",
           "title": "Presupuesto",
           "waiting": "Espera, no se cuenta",
@@ -522,7 +558,17 @@
             "timeReserveTooLarge": "El tiempo reservado para las comprobaciones finales debe ser menor que el límite de tiempo; si no, no podría empezar ningún trabajo",
             "timeReserveBelowChecks": "Con un límite de tiempo obligatorio, el tiempo reservado para las comprobaciones finales debe cubrir el tiempo límite de todas las comprobaciones"
           },
-          "scope": "Cuenta las sesiones, comprobaciones y llamadas a modelos del propio bucle, no el trabajo que un agente inicia en otro sitio, como pipelines, otras terminales o subagentes de Codex."
+          "scope": "Cuenta las sesiones, comprobaciones y llamadas a modelos del propio bucle, no el trabajo que un agente inicia en otro sitio, como pipelines, otras terminales o subagentes de Codex.",
+          "nested": {
+            "scope": "También cuenta los agentes que los agentes de este bucle inician mediante Quirky, como etapas de pipelines y chats de Pi-Bolt. Un chat cuenta junto con los especialistas y pares que trabajan para él, y también cuenta un chat que empieces de cero a partir de él. No cuenta los subagentes de Codex o Pi ni los programas que un agente inicia por su cuenta. Un límite de tiempo solo cubre los turnos del propio bucle.",
+            "stage": "Etapa de pipeline, {{agent}}",
+            "chat": "Chat de {{agent}}",
+            "terminal": "{{agent}} en una terminal",
+            "working_one": "1 agente que inició este bucle sigue trabajando. Su coste hasta ahora es un mínimo.",
+            "working_other": "{{count}} agentes que inició este bucle siguen trabajando. Su coste hasta ahora es un mínimo.",
+            "unverified_one": "Es posible que 1 agente que inició este bucle siga en ejecución. Quirky no pudo comprobarlo.",
+            "unverified_other": "Es posible que {{count}} agentes que inició este bucle sigan en ejecución. Quirky no pudo comprobarlo."
+          }
         },
         "measure": {
           "confirmed": "Confirmado",
@@ -554,8 +600,16 @@
           "costAtLeast": "al menos {{amount}}",
           "preference": "preferencia",
           "disagreement": "Las llamadas repetidas no coincidieron.",
+          "missedPictures": "Se descartó una respuesta porque el evaluador no llegó a ver todas las imágenes.",
+          "unusable": {
+            "list": "No se pudo usar: {{artifacts}}",
+            "notPicture": "{{name}} (no es una imagen PNG, JPEG o WebP)",
+            "tooLarge": "{{name}} (demasiado grande)",
+            "unreadable": "{{name}} (dañado o ilegible)"
+          },
           "title": "Juicio de la rúbrica",
           "by": "Juzgado por {{assessor}}, versión {{revision}} de la rúbrica",
+          "byPrompt": "Juzgado por {{assessor}}, versión {{revision}} de la rúbrica, versión {{prompt}} del prompt del evaluador",
           "reason": {
             "mandatoryFailed": "{{name}} no pasó.",
             "mandatoryUnknown": "No se pudo juzgar {{name}}.",
@@ -623,7 +677,8 @@
             "folderDiff": "Un espacio de trabajo de carpeta no tiene un diff que una rúbrica pueda leer.",
             "folderProtectedPaths": "No se puede usar una rúbrica con rutas protegidas en un espacio de trabajo de carpeta, donde no se pueden comprobar.",
             "pairwiseNeedsSnapshots": "Solo se pueden comparar dos versiones con un objetivo Mejorar en un espacio de trabajo de Git, que conserva las anteriores.",
-            "screenshots": "El evaluador de este host aún no puede leer capturas de pantalla."
+            "screenshots": "El evaluador de este host aún no puede leer capturas de pantalla.",
+            "tooManyScreenshots": "Una rúbrica puede usar como máximo 4 capturas de pantalla."
           },
           "role": {
             "mandatory": "Debe pasar",
@@ -633,21 +688,48 @@
           "source": {
             "diff": "Los cambios",
             "text": "Un archivo",
-            "testReport": "Salida de las comprobaciones"
+            "testReport": "Salida de las comprobaciones",
+            "screenshot": "Una captura de pantalla"
           },
           "criterion": "Criterio {{n}}",
           "remove": "Quitar el criterio {{n}}",
           "name": "Qué se juzga",
           "passes": "Cómo es un resultado correcto",
           "fails": "Cómo es un fallo",
+          "score": "Puntuación {{score}}",
+          "bestScore": "Puntuación {{score}}, la mejor",
+          "worstScore": "Puntuación {{score}}, la peor",
+          "removeScore": "Quitar la puntuación {{score}}",
+          "passesFrom": "Se aprueba desde",
           "weight": "Peso",
           "evidence": "Se juzga a partir de",
           "path": "Ruta del archivo en el espacio de trabajo",
+          "screenshotHint": "PNG, JPEG o WebP, de hasta 3 MB. Quirky no puede quitar secretos de una imagen. Si es grande, puede llegar reducida al evaluador y el texto pequeño puede verse borroso.",
+          "more": "Más opciones",
+          "evidenceNumber": "Evidencia {{n}}",
+          "removeEvidence": "Quitar la evidencia {{n}}",
+          "needsAll": "Para aprobar hace falta toda esta evidencia.",
+          "takesAny": "Basta con una de cada tipo",
+          "takesAnyHint": "Los archivos que leen otros criterios también cuentan aquí.",
+          "addLevel": "Añadir una puntuación",
+          "addEvidence": "Añadir evidencia",
           "hint": "Un modelo aparte juzga el resultado según estos criterios. No ve lo que el agente dijo sobre su propio trabajo.",
-          "stored": "Esta rúbrica tiene ajustes que este formulario no puede mostrar. Cámbiala con quirky loop edit --rubric-file.",
-          "removeStored": "Quitar la rúbrica",
           "add": "Añadir criterio",
+          "minimum": "Cuántos deben aprobarse",
+          "minimumHint": "De los criterios que cuentan para el resultado.",
+          "minimumAll": "Todos",
+          "minimumSome": "Al menos {{n}}",
+          "minimumNone": "Ninguno",
+          "moreForAll": "Más opciones de la rúbrica",
+          "requirements": "Qué debe lograr el trabajo (opcional)",
+          "requirementsHint": "El evaluador lee esto. Vacío significa el prompt o el elemento de la cola del bucle.",
+          "samples": "Preguntar hasta tres veces si la respuesta no es clara",
+          "samplesHint": "Cada vez es una llamada al modelo con su propio coste.",
+          "extra": "El evaluador también lee",
+          "removeExtra": "No mostrar {{name}} al evaluador",
           "incomplete": "Completa todos los criterios y haz que al menos uno cuente.",
+          "tooLarge": "Esta rúbrica es demasiado grande. Admite 20 criterios, 16 evidencias y 32 KB de texto, con 200 caracteres por nombre y 1000 por puntuación.",
+          "pathOutside": "La ruta de un archivo empieza en la carpeta del espacio de trabajo, por ejemplo docs/page.png.",
           "compareTitle": "Comparar versiones (opcional)",
           "compareHint": "Cuando el número no cambia lo suficiente, un modelo aparte compara el resultado con la mejor versión anterior según estos criterios. No se le dice cuál es la más nueva.",
           "needsConstraint": "Para juzgar la salida de las comprobaciones, añade una restricción.",

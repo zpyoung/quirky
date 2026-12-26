@@ -37,6 +37,7 @@ import {
 import { rotateStructuredAgentSessionHostInstanceForTests } from '../native-chat/agent-session-wire/structured-agent-session-queued-pause'
 import { AgentSessionRecoveryCapsule } from '../runtime/agent-session-recovery-capsule'
 import { createLimitedChatEndings } from '../runtime/limited-chat-ending'
+import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
 import { pluginSessionRuntime } from './plugin-session-runtime'
@@ -108,6 +109,8 @@ const store = {
 
 export let rig: RestTestRig
 export let owner: ReturnType<typeof sessionsOwner>
+/** What stands for the app around the chat host. */
+export let runtime: QuirkyRuntimeService
 export let detachForRestart: ReturnType<typeof vi.fn<() => Promise<boolean>>>
 
 function hostDeps() {
@@ -119,7 +122,11 @@ function hostDeps() {
 
 function startOwner(): void {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a chat's start and read use only these runtime members.
-  const runtime = {
+  runtime = {
+    requireStore: () => store,
+    subscribeStructuredAgentAvailability: () => () => {},
+    verifiedTerminalAgent: () => null,
+    publishStructuredAgentSessionTab: async () => {},
     ensureStructuredAgentSessionHost: async () => {},
     resolveAgentDetectionHost: async () => ({ kind: 'local' }),
     resolveStructuredAgentSessionCreateIntent: async (input: {

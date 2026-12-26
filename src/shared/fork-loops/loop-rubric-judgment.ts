@@ -1,5 +1,6 @@
 import type { AdaptiveLoopConfig } from './adaptive-objective'
-import { signalName } from './adaptive-signal-name'
+import { rubricNames } from './adaptive-signal-name'
+import { withReasonText, type ReasonTextOf } from './loop-reason-text'
 import type { CriterionResult, CriterionStatus, RubricAssessment } from './rubric-assessment'
 import type { PairwisePreference, PairwiseResult } from './rubric-pairwise'
 
@@ -53,6 +54,10 @@ export type LoopRubricJudgmentView = {
   })[]
   artifacts: LoopRubricArtifactView[]
   assessor: { binary: string; model: string | null }
+  /** Which version of the host's question was asked; absent when no call was made or it isn't known. */
+  promptVersion?: number
+  /** An answer was dropped because not every picture reached the assessor. */
+  missedPictures?: true
   /** Set on an Improve goal's comparison; the members above then judge the newer version. */
   comparison?: LoopVersionComparisonView
   /**
@@ -62,42 +67,59 @@ export type LoopRubricJudgmentView = {
   calls: { count: number; costUsd: number | null; unmeasured: number }
 }
 
-const REASON_CODES = [
-  'mandatory_failed',
-  'mandatory_unknown',
-  'constraint_failed',
-  'constraint_unknown',
-  'scored_below_minimum',
-  'scored_minimum_unknown'
-] as const
-export type RubricReasonCode = (typeof REASON_CODES)[number] | 'other'
-
-/** Why a rubric judged as it did: a code to word, and the criterion or constraint it is about. */
-export function rubricReason(
+/** Why a rubric judged as it did, naming the criterion or constraint it is about. */
+export function judgmentReasonText(
   reason: string,
-  { criteria }: Pick<LoopRubricJudgmentView, 'criteria'>,
-  adaptive: AdaptiveLoopConfig | undefined
-): { code: RubricReasonCode; name: string } {
-  const [prefix, ...rest] = reason.split(':')
-  const id = rest.join(':')
-  const code = REASON_CODES.find((candidate) => candidate === prefix) ?? 'other'
-  const constraint = adaptive?.constraints?.find((candidate) => candidate.id === id)
-  const name =
-    criteria.find((criterion) => criterion.id === id)?.name ??
-    (constraint ? signalName(constraint) : id)
-  return { code, name }
+  judgment: Pick<LoopRubricJudgmentView, 'signalId' | 'criteria'>,
+  adaptive: AdaptiveLoopConfig | undefined,
+  textOf: ReasonTextOf
+): string {
+  const { signalId } = judgment
+  return withReasonText(reason, textOf, rubricNames(adaptive, { signalId, judgments: [judgment] }))
 }
 
-/** The artifacts of a kind a criterion needed and the assessor never got. */
+/** Why one version won, when the criteria themselves don't say it. */
+export function comparisonReasonText(
+  reason: LoopVersionComparisonView['reason'],
+  textOf: ReasonTextOf
+): string | null {
+  return reason === 'requirements' || reason === 'optional_preferences'
+    ? null
+    : withReasonText(reason, textOf)
+}
+
+type MissingArtifact = Pick<LoopRubricArtifactView, 'kind' | 'path' | 'unavailable'>
+export type UnusableReason = 'not-a-picture' | 'other' | 'too-large' | 'unreadable'
+
+const UNUSABLE_REASONS: Record<string, UnusableReason> = {
+  not_a_picture: 'not-a-picture',
+  too_large: 'too-large',
+  unreadable: 'unreadable',
+  not_a_regular_file: 'other',
+  not_text: 'other',
+  outside_workspace: 'other',
+  worker_notes: 'other'
+}
+
+/** What a criterion needed and the assessor never got: not there, or there but of no use. */
 export function missingArtifacts(
   { missingEvidence }: Pick<LoopRubricJudgmentView['criteria'][number], 'missingEvidence'>,
   artifacts: readonly LoopRubricArtifactView[]
-): Pick<LoopRubricArtifactView, 'kind' | 'path'>[] {
-  return missingEvidence.flatMap(({ kind, artifactId }) => {
+): { absent: MissingArtifact[]; unusable: (MissingArtifact & { reason: UnusableReason })[] } {
+  const missing = missingEvidence.flatMap(({ kind, artifactId, code }): MissingArtifact[] => {
     const selected = artifacts.filter(
       (artifact) =>
         artifact.kind === kind && (artifactId === undefined || artifact.id === artifactId)
     )
-    return selected.length > 0 ? selected : [{ kind }]
+    return selected.length > 0 ? selected : [{ kind, unavailable: code }]
   })
+  const reasonOf = ({ unavailable }: MissingArtifact): UnusableReason | undefined =>
+    UNUSABLE_REASONS[unavailable ?? '']
+  return {
+    absent: missing.filter((artifact) => reasonOf(artifact) === undefined),
+    unusable: missing.flatMap((artifact) => {
+      const reason = reasonOf(artifact)
+      return reason ? [{ ...artifact, reason }] : []
+    })
+  }
 }

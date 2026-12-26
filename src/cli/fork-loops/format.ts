@@ -1,9 +1,7 @@
 import { shownAgentQuestion } from '../../shared/fork-loops/adaptive-iteration-detail'
-import {
-  adaptiveStatusText,
-  pauseDetailText,
-  SEE_WHY_IN_AGENTS
-} from '../../shared/fork-loops/adaptive-loop-text'
+import { adaptiveStatusText, SEE_WHY_IN_AGENTS } from '../../shared/fork-loops/adaptive-loop-text'
+import { pauseDetailText } from '../../shared/fork-loops/pause-detail-text'
+import { pauseReasonText } from '../../shared/fork-loops/pause-reason-text'
 import { adaptiveLoopView, hasUnknownGoal } from '../../shared/fork-loops/adaptive-loop-view'
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
 import { formatAdaptiveLines } from './adaptive-format'
@@ -25,7 +23,7 @@ export function formatLoopStatus(loop: LoopSnapshot): string {
   }
   const state =
     loop.state === 'paused' && loop.pauseReason !== undefined
-      ? `paused: ${loop.pauseReason}`
+      ? `paused: ${loop.config.adaptive ? pauseReasonText(loop.pauseReason) : loop.pauseReason}`
       : loop.state
   if (state === 'completed' && hasUnknownGoal(loop)) {
     return 'ended, result unknown'

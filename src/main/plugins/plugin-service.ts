@@ -455,7 +455,7 @@ export class PluginService {
     commandId: string,
     args?: unknown,
     caller?: PluginCaller,
-    ...[verifyAgent, checkBot, chat]: CommandHostScope
+    ...[verifyAgent, checkBot, chat, loopWork]: CommandHostScope
   ): Promise<unknown> {
     return invokePluginCommand(
       this.workerController,
@@ -466,7 +466,8 @@ export class PluginService {
       caller,
       verifyAgent && toolSourceResolver(this.options, verifyAgent, this.approvedPlugin.bind(this)),
       checkBot,
-      chat
+      chat,
+      loopWork
     )
   }
 

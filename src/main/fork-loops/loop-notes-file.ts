@@ -34,6 +34,8 @@ export type LoopWorkspaceTarget = {
   workspacePath: string
   fs: LoopHostFilesystem
   runGit: LoopGitRunner | null
+  /** Git output that isn't text, such as a picture. */
+  runGitBytes?(args: string[]): Promise<Buffer>
 }
 
 export type LoopNotesTarget = LoopWorkspaceTarget

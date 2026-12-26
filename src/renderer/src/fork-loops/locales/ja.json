@@ -407,6 +407,37 @@
           "criticRoundsUsed": "許可された最後のレビューのあとも、批評役の未解決の指摘が残っています。",
           "criticUnavailable": "批評役から使える回答が得られませんでした。理由は「Agent」を開いて確認してください。"
         },
+        "personNeeded": {
+          "notChosen": "{{source}}: 基準に必要な材料ですが、ルーブリックに含まれていません。追加してから再開してください。",
+          "tooLarge": "{{source}}: 判定役に渡すには大きすぎます。小さくするか、別の材料を選んでから再開してください。",
+          "notPicture": "PNG、JPEG、WebP の画像ではないスクリーンショットがあります。差し替えてから再開してください。",
+          "unreadable": "{{source}}: Quirky が読み取れませんでした。修復するか、別の材料を選んでから再開してください。",
+          "notFile": "{{source}}: パスの先が通常のファイルではありません。そこにファイルを置くか、パスを変更してから再開してください。",
+          "notText": "プレーンテキストではないファイルがあり、判定役が読めません。差し替えるか、パスを変更してから再開してください。",
+          "outsideWorkspace": "{{source}}: パスがワークスペースの外か .git フォルダーの中を指しています。ワークスペース内のファイルを選んでから再開してください。",
+          "loopNotes": "{{source}}: ループ自身のメモなので、判定役は読みません。別のファイルを選んでから再開してください。",
+          "judgeDisagrees": "同じ作業について、判定役の答えが分かれました。ご自身で作業を確認し、作業かルーブリックを変更してから再開してください。",
+          "picturesMissed": "判定役に届かなかったスクリーンショットがあります。数を減らすか小さくしてから再開してください。",
+          "other": "次の点を解決するまでルーブリックで判定できません: {{words}}。解決してから再開してください。"
+        },
+        "reason": {
+          "evidenceAbsent": "{{source}}: 判定役に必要な材料ですが、まだありません。",
+          "evidenceUnusable": "{{source}}: 判定役はこの材料を使用できませんでした。",
+          "judgeFailed": "判定役が回答しませんでした。",
+          "judgeInterrupted": "判定役は回答する前に停止されました。",
+          "answerUnreadable": "判定役の回答を使用できませんでした。",
+          "judgeUnsure": "判定役は確信を持てませんでした。",
+          "notJudged": "判定役はこれを判定しませんでした。",
+          "answerUnsupported": "材料が判定役の回答を裏付けていません。",
+          "taskEmpty": "作業を判定するためのタスクがありません。",
+          "versionLost": "比較対象となる以前のバージョンが Quirky にありません。",
+          "workspaceUnreadable": "Quirky がワークスペースを読み取れませんでした。",
+          "judgmentNotSaved": "Quirky が判定を保存できませんでした。",
+          "limitReached": "このループの上限に達しました。",
+          "noResetsLeft": "新規やり直しが残っていません。",
+          "otherWorkFirst": "このループの他の作業が先に終わる必要があります。",
+          "loopPaused": "このループは一時停止中です。"
+        },
         "edit": {
           "unreadable": "このループの目標には、このバージョンの Quirky では表示できない設定があります。新しいバージョンの Quirky で編集してください。ここで保存しても目標はそのまま残ります。",
           "applies": "次のイテレーションから適用されます。",
@@ -475,6 +506,7 @@
             "check": "チェックの実行",
             "retry": "再試行",
             "reset": "新規やり直し",
+            "nested": "別の Agent での作業",
             "other": "その他の作業"
           },
           "operation": "{{kind}}、イテレーション {{n}}",
@@ -505,6 +537,10 @@
           "omitted_other": "古い項目 {{count}} 件は表示されていません",
           "changes": "上限の変更",
           "refused": "拒否: {{detail}}（{{by}}）",
+          "refusedWork": {
+            "nextAttempt": "次の試行",
+            "race": "{{workers}} ワーカーの競争"
+          },
           "granted": "{{detail}}（{{by}}）",
           "title": "予算",
           "waiting": "待機時間（計上なし）",
@@ -522,7 +558,17 @@
             "timeReserveTooLarge": "最終チェック用に確保する時間は、時間上限より小さくしてください。そうでないと作業を開始できません",
             "timeReserveBelowChecks": "時間制限を必須にする場合、最終チェック用に確保する時間は、すべてのチェックのタイムアウトの合計以上にしてください"
           },
-          "scope": "ループ自身のセッション、チェック、モデル呼び出しを数えます。パイプライン、ほかのターミナル、Codex のサブ Agent など、Agent がほかの場所で始めた作業は含みません。"
+          "scope": "ループ自身のセッション、チェック、モデル呼び出しを数えます。パイプライン、ほかのターミナル、Codex のサブ Agent など、Agent がほかの場所で始めた作業は含みません。",
+          "nested": {
+            "scope": "パイプラインのステージや Pi-Bolt のチャットなど、このループの Agent が Quirky を通じて開始した Agent も数えます。チャットには、そのために働く担当 Agent とピアの分も含まれ、そこから最初からやり直したチャットも数えます。Codex や Pi のサブ Agent と、Agent が自分で起動したプログラムは含みません。時間の上限は、ループ自身のターンだけが対象です。",
+            "stage": "パイプラインのステージ、{{agent}}",
+            "chat": "{{agent}} のチャット",
+            "terminal": "ターミナルの {{agent}}",
+            "working_one": "このループが開始した 1 個の Agent がまだ作業中です。現時点のコストは最小値です。",
+            "working_other": "このループが開始した {{count}} 個の Agent がまだ作業中です。現時点のコストは最小値です。",
+            "unverified_one": "このループが開始した 1 個の Agent がまだ実行中の可能性があります。Quirky は確認できませんでした。",
+            "unverified_other": "このループが開始した {{count}} 個の Agent がまだ実行中の可能性があります。Quirky は確認できませんでした。"
+          }
         },
         "measure": {
           "confirmed": "確認済み",
@@ -554,8 +600,16 @@
           "costAtLeast": "{{amount}} 以上",
           "preference": "優先項目",
           "disagreement": "繰り返した呼び出しの判定が一致しませんでした。",
+          "missedPictures": "判定役がすべての画像を見られなかったため、回答を 1 件以上破棄しました。",
+          "unusable": {
+            "list": "使用できませんでした: {{artifacts}}",
+            "notPicture": "{{name}}(PNG、JPEG、WebP の画像ではありません)",
+            "tooLarge": "{{name}}(大きすぎます)",
+            "unreadable": "{{name}}(破損しているか読み取れません)"
+          },
           "title": "ルーブリックによる判定",
           "by": "{{assessor}} が判定、ルーブリックのバージョン {{revision}}",
+          "byPrompt": "{{assessor}} が判定、ルーブリックのバージョン {{revision}}、判定用プロンプトのバージョン {{prompt}}",
           "reason": {
             "mandatoryFailed": "{{name}} は基準を満たしませんでした。",
             "mandatoryUnknown": "{{name}} は判定できませんでした。",
@@ -623,7 +677,8 @@
             "folderDiff": "フォルダーのワークスペースには、ルーブリックが読み取る差分がありません。",
             "folderProtectedPaths": "フォルダーのワークスペースでは保護するパスを確認できないため、ルーブリックと併用できません。",
             "pairwiseNeedsSnapshots": "2 つのバージョンを比較できるのは、以前のバージョンが残る Git ワークスペースで「改善」を目標にした場合だけです。",
-            "screenshots": "このホストの判定役はまだスクリーンショットを読み取れません。"
+            "screenshots": "このホストの判定役はまだスクリーンショットを読み取れません。",
+            "tooManyScreenshots": "1 つのルーブリックで使えるスクリーンショットは 4 枚までです。"
           },
           "role": {
             "mandatory": "合格必須",
@@ -633,21 +688,48 @@
           "source": {
             "diff": "変更内容",
             "text": "ファイル",
-            "testReport": "チェックの出力"
+            "testReport": "チェックの出力",
+            "screenshot": "スクリーンショット"
           },
           "criterion": "基準 {{n}}",
           "remove": "基準 {{n}} を削除",
           "name": "判定する内容",
           "passes": "合格の状態",
           "fails": "不合格の状態",
+          "score": "スコア {{score}}",
+          "bestScore": "スコア {{score}}(最高)",
+          "worstScore": "スコア {{score}}(最低)",
+          "removeScore": "スコア {{score}} を削除",
+          "passesFrom": "合格とする最低スコア",
           "weight": "重み",
           "evidence": "判定の材料",
           "path": "ワークスペース内のファイルパス",
+          "screenshotHint": "PNG、JPEG、WebP(3 MB まで)。Quirky は画像から機密情報を取り除けません。大きな画像は縮小されて判定役に届くことがあり、小さな文字がぼやける場合があります。",
+          "more": "その他のオプション",
+          "evidenceNumber": "材料 {{n}}",
+          "removeEvidence": "材料 {{n}} を削除",
+          "needsAll": "合格にはこれらの材料がすべて必要です。",
+          "takesAny": "種類ごとに 1 つあれば十分",
+          "takesAnyHint": "ほかの基準で読み取るファイルもここで数えます。",
+          "addLevel": "スコアを追加",
+          "addEvidence": "材料を追加",
           "hint": "別のモデルがこれらの基準で結果を判定します。Agent が自分の作業について述べた内容は渡されません。",
-          "stored": "このルーブリックには、このフォームで表示できない設定があります。quirky loop edit --rubric-file で変更してください。",
-          "removeStored": "ルーブリックを削除",
           "add": "基準を追加",
+          "minimum": "合格が必要な数",
+          "minimumHint": "結果に含める基準のうちの数です。",
+          "minimumAll": "すべて",
+          "minimumSome": "{{n}} 個以上",
+          "minimumNone": "なし",
+          "moreForAll": "ルーブリックのその他のオプション",
+          "requirements": "作業で達成すべきこと(任意)",
+          "requirementsHint": "判定役がこれを読みます。空の場合はループのプロンプトまたはキュー項目を使います。",
+          "samples": "答えがはっきりしないときは最大 3 回尋ねる",
+          "samplesHint": "1 回ごとにモデルを呼び出し、そのたびにコストがかかります。",
+          "extra": "判定役がほかに読むもの",
+          "removeExtra": "{{name}} を判定役に見せない",
           "incomplete": "すべての基準を入力し、少なくとも 1 つは結果に含めてください。",
+          "tooLarge": "このルーブリックは大きすぎます。基準は 20 個、材料は 16 個、テキストは 32 KB までです。名前は 200 文字、各スコアの説明は 1,000 文字までです。",
+          "pathOutside": "ファイルパスはワークスペースのフォルダーから始めてください(例: docs/page.png)。",
           "compareTitle": "バージョンを比較(任意)",
           "compareHint": "数値の変化が十分でないとき、別のモデルがこれらの基準で、結果をこれまでの最良のバージョンと比較します。どちらが新しいかは伝えません。",
           "needsConstraint": "チェックの出力を判定するには、制約を追加してください。",

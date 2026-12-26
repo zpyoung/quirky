@@ -1,5 +1,14 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
@@ -15,6 +24,7 @@ import {
   buildRubricPrompt,
   parseRubricAnswers
 } from '../../../src/main/fork-loops/loop-rubric-prompt'
+import { askRubricAssessor } from '../../../src/main/fork-loops/loop-rubric-runner'
 import { createMeasuredLoopAgent, type MeasuredLoopAgent } from './measured-loop-agent'
 
 const cleanups: (() => void)[] = []
@@ -81,10 +91,21 @@ async function hookServer(): Promise<{ port: number; hooks: Hook[] }> {
   return { port: address.port, hooks }
 }
 
-function launch(agent: MeasuredLoopAgent, cli: string, port: number, home: string): ChildProcess {
-  const child = spawn(process.execPath, [path.join(agent.directory, cli)], {
+function launch(
+  agent: MeasuredLoopAgent,
+  cli: string,
+  port: number,
+  home: string,
+  args: string[] = []
+): ChildProcess {
+  const child = spawn(process.execPath, [path.join(agent.directory, cli), ...args], {
     cwd: home,
-    env: { ...process.env, HOME: home, QUIRKY_AGENT_HOOK_PORT: String(port) },
+    env: {
+      ...process.env,
+      HOME: home,
+      QUIRKY_AGENT_HOOK_PORT: String(port),
+      QUIRKY_PANE_KEY: 'tab:pane'
+    },
     stdio: ['pipe', 'ignore', 'inherit']
   })
   cleanups.push(() => child.kill())
@@ -170,6 +191,30 @@ describe('the measured loop agent', () => {
     expect(agent.remove).not.toThrow()
   })
 
+  it('sees the pictures it is sent, which it proves by the one the host drew', async () => {
+    const answer = { score: 1, artifact: 'screen', quote: 'a legend', rationale: 'It has one.' }
+    const agent = createMeasuredLoopAgent([], {}, { answers: { rubric: [{ legend: answer }] } })
+    cleanups.push(agent.remove)
+    const judged = await askRubricAssessor({
+      cli: {
+        run: async ({ args, input }) => {
+          const result = parseClaudeResult((await ask(agent, input, args)).stdout)
+          return result?.reply == null
+            ? { ok: false, error: 'no result' }
+            : { ok: true, stdout: result.reply, picturesShown: result.picturesShown }
+        }
+      },
+      binary: 'claude',
+      buildPrompt: (nonce) =>
+        `You are judging a piece of work against a rubric.\nRESULT-${nonce}: {}`,
+      pictures: [{ mediaType: 'image/png', data: 'AAAA' }],
+      readAnswers: parseRubricAnswers,
+      grant: { maxCostUsd: 1, report: () => undefined },
+      signal: new AbortController().signal
+    })
+    expect(judged).toMatchObject({ failure: null, answers: { legend: { score: 1 } } })
+  }, 30_000)
+
   it('fails the test that asked something nobody scripted', async () => {
     const agent = createMeasuredLoopAgent([], {}, { answers: { draft: [{ goal: 'complete' }] } })
     const suggested = await ask(agent, 'You suggest how to measure the goal of a prompt that')
@@ -179,7 +224,11 @@ describe('the measured loop agent', () => {
   })
 
   it("does an iteration's work and leaves a transcript that costs what was asked for", async () => {
-    const agent = createMeasuredLoopAgent([{ 'score.txt': '7' }], {}, { costsUsd: [0.5] })
+    const agent = createMeasuredLoopAgent(
+      [{ 'score.txt': '7', 'screen.png': { base64: 'iVBORw==' } }],
+      {},
+      { costsUsd: [0.5] }
+    )
     cleanups.push(agent.remove)
     const home = scratch()
     const { port, hooks } = await hookServer()
@@ -187,12 +236,46 @@ describe('the measured loop agent', () => {
     await expect.poll(() => hooks.length, { timeout: 15_000 }).toBe(2)
 
     expect(readFileSync(path.join(home, 'score.txt'), 'utf8')).toBe('7')
+    expect(readFileSync(path.join(home, 'screen.png'), 'hex')).toBe('89504e47')
     const directory = path.join(home, '.claude', 'projects', 'e2e-loop')
     const [turn] = await parseClaudeUsageFile(path.join(directory, readdirSync(directory)[0]!))
     expect(turn?.sessionId).toBe(hooks[0]?.sessionId)
     expect(
       estimateCostUsd(turn?.model ?? null, { ...NO_TOKENS, inputTokens: turn?.inputTokens ?? 0 })
     ).toBe(0.5)
+  }, 30_000)
+
+  it('is a pipeline stage that stays at work, once, whichever way its brief arrives', async () => {
+    const agent = createMeasuredLoopAgent([], {}, { stageCostUsd: 1.25 })
+    cleanups.push(agent.remove)
+    const home = scratch()
+    const { port, hooks } = await hookServer()
+    const brief = 'Hand over with stage_advance {"launch":"stage_1"}'
+    launch(agent, 'claude', port, home, ['--', brief]).stdin?.write(brief)
+    await expect.poll(() => agent.stagePrompts().length, { timeout: 15_000 }).toBe(1)
+    const directory = path.join(home, '.claude', 'projects', 'e2e-loop')
+    await expect.poll(() => existsSync(directory), { timeout: 15_000 }).toBe(true)
+    expect(agent.stagePrompts()[0]).toContain('"launch":"stage_1"')
+    expect(hooks.map(({ event }) => event)).toEqual(['UserPromptSubmit'])
+  }, 30_000)
+
+  it('runs its commands in iteration 1 with the environment of its own terminal', async () => {
+    const agent = createMeasuredLoopAgent([])
+    cleanups.push(agent.remove)
+    const home = scratch()
+    const cli = path.join(home, 'out', 'cli')
+    mkdirSync(cli, { recursive: true })
+    writeFileSync(
+      path.join(cli, 'index.js'),
+      'const { QUIRKY_PANE_KEY, QUIRKY_USER_DATA_PATH } = process.env\nconsole.log(QUIRKY_PANE_KEY, QUIRKY_USER_DATA_PATH, ...process.argv.slice(2))'
+    )
+    agent.setCommands('/profile', [['agent', 'launch']], path.join(cli, 'index.js'))
+    const { port, hooks } = await hookServer()
+    launch(agent, 'claude', port, home).stdin?.write('This is iteration 1.')
+    await expect.poll(() => hooks.length, { timeout: 15_000 }).toBe(2)
+    expect(agent.commandResults()).toEqual([
+      { args: ['agent', 'launch'], code: 0, output: 'tab:pane /profile agent launch\n' }
+    ])
   }, 30_000)
 
   it("does the same work as codex, through Codex's hooks", async () => {

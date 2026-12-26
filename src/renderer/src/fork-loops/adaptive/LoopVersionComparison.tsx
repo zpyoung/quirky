@@ -1,35 +1,11 @@
 import { translate } from '@/i18n/i18n'
-import type { LoopVersionComparisonView } from '../../../../shared/fork-loops/loop-rubric-judgment'
+import {
+  comparisonReasonText,
+  type LoopVersionComparisonView
+} from '../../../../shared/fork-loops/loop-rubric-judgment'
 import type { PairwisePreference } from '../../../../shared/fork-loops/rubric-pairwise'
+import { loopReasonLabel } from './loop-reason-label'
 import { versionComparisonLabel } from './version-comparison-label'
-
-function reasonText(reason: LoopVersionComparisonView['reason']): string | null {
-  switch (reason) {
-    case 'candidate_failed_requirements':
-      return translate(
-        'fork.loops.adaptive.comparison.newerFailed',
-        'This version failed the rubric.'
-      )
-    case 'candidate_not_verified':
-      return translate(
-        'fork.loops.adaptive.comparison.newerUnknown',
-        "This version couldn't be judged against the rubric."
-      )
-    case 'incumbent_failed_requirements':
-      return translate(
-        'fork.loops.adaptive.comparison.earlierFailed',
-        'The earlier version failed the rubric.'
-      )
-    case 'incumbent_not_verified':
-      return translate(
-        'fork.loops.adaptive.comparison.earlierUnknown',
-        "The earlier version couldn't be judged against the rubric."
-      )
-    case 'requirements':
-    case 'optional_preferences':
-      return null
-  }
-}
 
 function preferenceLabel(preferred: PairwisePreference): string {
   switch (preferred) {
@@ -83,7 +59,7 @@ export function LoopVersionComparison({
   comparison: LoopVersionComparisonView
 }): React.JSX.Element {
   const { incumbent, result, reason, criteria } = comparison
-  const why = reasonText(reason)
+  const why = comparisonReasonText(reason, loopReasonLabel)
   return (
     <div className="space-y-1 text-xs">
       <div className="flex items-baseline justify-between gap-2">

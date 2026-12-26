@@ -144,7 +144,9 @@ test('a suggested goal runs into its cost cap, and a person raises it', async ({
     await expect(allowance.getByText('Agent work, iteration 2')).toBeVisible({ timeout: 30_000 })
     await expect(allowance.getByText('About $0.60')).toHaveCount(2)
     const changes = allowance.getByRole('list', { name: 'Limit changes' })
-    await expect(changes.getByText(/^Refused: .*cap-cost.*\(the host\)$/)).toBeVisible()
+    await expect(
+      changes.getByText('Refused: The next attempt · Cost cap reached (the host)')
+    ).toBeVisible()
     await expect(
       changes.getByText('raised the cost limit from $0.50 to $5.00 (this app)')
     ).toBeVisible()

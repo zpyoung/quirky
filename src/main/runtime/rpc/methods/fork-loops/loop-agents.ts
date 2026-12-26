@@ -3,9 +3,8 @@ import {
   LoopAgentsParamsSchema,
   LoopDismissFindingParamsSchema
 } from '../../../../../shared/fork-loops/loop-agent-api'
-import { loopCallerOf } from '../../../../fork-loops/loop-caller'
 import { defineMethod } from '../../core'
-import { requireAdaptiveLoopOperation } from './service-binding'
+import { loopCallerFor, requireAdaptiveLoopOperation } from './service-binding'
 
 /** Who works on a loop and why, and what its critic found. */
 export const LOOP_AGENT_METHODS = [
@@ -20,6 +19,9 @@ export const LOOP_AGENT_METHODS = [
     permission: 'workspace',
     params: LoopDismissFindingParamsSchema,
     handler: (params, context) =>
-      requireAdaptiveLoopOperation(context.runtime, 'dismissFinding')(params, loopCallerOf(context))
+      requireAdaptiveLoopOperation(context.runtime, 'dismissFinding')(
+        params,
+        loopCallerFor(context)
+      )
   })
 ]

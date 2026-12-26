@@ -532,6 +532,9 @@ workspace, so its agent runs as a terminal in the floating workspace, started in
 - `model` and `effort` are launch preferences. An agent with no matching option runs with its
   own default.
 - A paired-host `hostId` is refused with `peer_offline`.
+- A start for work that a loop's agent began is refused with `scope_denied` while the loop can't pay for it,
+  such as after it ended. Nothing started, so the same `operationId` can be used again. This also goes for
+  chats and for starts under a lease that the work acquired.
 
 Retrying with the same `operationId` never starts a second agent, also after a restart. A
 call that rejects instead of returning `refused` has an unknown outcome: show it to the user
@@ -2486,6 +2489,9 @@ and no loop waits for your plugin.
   how the loop ended, its attempts, decisions, checkpoints, restores and questions to its owner, with
   cost, time and policy. It holds codes, numbers, hashed IDs, the agent and a plain model name. It
   never holds prompts, output, commands or paths.
+
+The total cost includes agents that the loop's agents started through Quirky. `roles.otherWorkers` is
+true when one of them used another agent or model.
 
 An `id` is hashed for its project, so it isn't the `loopId` that `ctx.sessions.loopStart` returns.
 Keep one record per `id` and replace it when its `revision` differs. Late usage, a withdrawn

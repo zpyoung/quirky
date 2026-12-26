@@ -54,8 +54,8 @@ quirky consult --fresh fable "<brief>"        # end fable's session and start a 
   when it finishes. The cards land in the chat either way.
 
 If it fails, the exit code says why. `not_found` (3) means no peer has that name. `unavailable` (6)
-means the peer's harness isn't installed here or can't be a peer. `incompatible_runtime` means this
-Quirky host predates consults.
+means the peer's harness isn't installed here or can't be a peer, or that the loop this chat works for
+starts no more agents. `incompatible_runtime` means this Quirky host predates consults.
 
 ## After the replies
 

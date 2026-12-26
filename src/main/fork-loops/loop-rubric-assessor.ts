@@ -15,6 +15,7 @@ import type { LoopRecordsDatabase } from './loop-database-write'
 import type { LoopTargets } from './loop-driver-types'
 import {
   createLocalEvaluatorCli,
+  EVALUATOR_READS_PICTURES,
   evaluatorCliForAgent,
   type LoopEvaluatorCli
 } from './loop-evaluator'
@@ -182,7 +183,7 @@ export function createLoopRubricAssessor(deps: LoopRubricAssessorDeps): LoopRubr
           ? loopRubricFeedback(
               rubric,
               assessment,
-              selection.flatMap((artifact) => (artifact.kind === 'text' ? [artifact] : []))
+              selection.flatMap((artifact) => ('path' in artifact ? [artifact] : []))
             )
           : null,
       judgmentId: store.saveJudgment(key, judgmentId, draft)
@@ -198,7 +199,8 @@ export function createLoopRubricAssessor(deps: LoopRubricAssessorDeps): LoopRubr
       config: args.loop.config,
       workspaceKind: args.loop.workspaceKind,
       agent: args.loop.agent,
-      callsAreMetered: args.meter !== UNMETERED_CALLS
+      callsAreMetered: args.meter !== UNMETERED_CALLS,
+      judgeReadsScreenshots: EVALUATOR_READS_PICTURES[evaluatorCliForAgent(args.loop.agent)]
     })
     if (problem) {
       return unjudged(`rubric-unsupported:${problem}`)

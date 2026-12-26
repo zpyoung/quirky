@@ -16,6 +16,7 @@ import type {
 } from '../../shared/fork-loops/loop-agent-report'
 import { redactLoopAttemptText } from '../../shared/fork-loops/loop-attempt'
 import type { LoopFinding } from '../../shared/fork-loops/loop-finding'
+import { loopReasonText, withReasonText } from '../../shared/fork-loops/loop-reason-text'
 import type { LoopStrategySkip } from '../../shared/fork-loops/loop-strategy-decision'
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
 import { memberName, requestedModel } from './agent-name'
@@ -102,8 +103,11 @@ const ROTATION_ENDED_TEXT = {
 
 /** A failed start stores what the launch printed, which can hold anything. */
 function detailText(detail: string | null): string[] {
-  const text = detail === null ? null : (DETAIL_TEXT[detail] ?? redactLoopAttemptText(detail))
-  return text === null ? [] : [text]
+  if (detail !== null && DETAIL_TEXT[detail] !== undefined) {
+    return [DETAIL_TEXT[detail]]
+  }
+  const text = redactLoopAttemptText(detail)
+  return text === null ? [] : [withReasonText(text, loopReasonText)]
 }
 
 function stepText(step: LoopAgentStep, to: string, nameOf: NameOf): string {
@@ -245,7 +249,7 @@ function formatReview({
 }: LoopCriticReviewView): string {
   const because = redactLoopAttemptText(reason)
   return [
-    `  Review ${review} after iteration ${n}: ${textOfCode(REVIEW_TEXT, result)}${because === null ? '' : ` (${because})`}`,
+    `  Review ${review} after iteration ${n}: ${textOfCode(REVIEW_TEXT, result)}${because === null ? '' : ` (${withReasonText(because, loopReasonText)})`}`,
     `by ${critic.agent}, ${critic.model}${critic.reportedModel === null ? ' requested' : ` requested, ${critic.reportedModel} used`}`,
     ...(unsupported.length > 0
       ? [`${plural(unsupported.length, 'objection')} without a real quote, not counted`]

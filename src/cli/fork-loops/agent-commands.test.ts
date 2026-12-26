@@ -113,7 +113,7 @@ const report: LoopAgentsReport = {
       },
       skipped: [{ step: 'rotate', member: 'spare', reason: 'not-installed' }],
       state: 'done',
-      detail: null,
+      detail: 'host-went-to-sleep',
       outcome: 'not-measured',
       afterIteration: 6,
       at: 1,
@@ -216,6 +216,7 @@ it('says who works, who else may, why, and what came of each change', async () =
     '  After iteration 6: claude (main) to codex (fast)  result: not measured'
   )
   expect(lines).toContain('    Because: progress had stalled in attempts 5.0, 6.0')
+  expect(lines).toContain('    host went to sleep')
   expect(lines).toContain("    Passed over gemini (spare): it isn't installed on this host")
   expect(lines).toContain(
     '  Review 2 after iteration 6: no usable answer (the diff is too large to review)  by claude, opus requested'

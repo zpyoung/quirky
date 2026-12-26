@@ -22,6 +22,7 @@ import {
   type AttemptSlot
 } from './loop-budget-requests'
 import { LOOP_ALLOWANCE_ID, type LoopBudgetRead } from './loop-budget-state'
+import { isNestedOperation } from './loop-nested-spending'
 import { raceOperationPrefix } from './loop-race-requests'
 
 const OPERATIONS_REPORTED = 100
@@ -144,6 +145,10 @@ export function usageSources(
       return []
     }
     const isMeasured = !isUnmeasured(record, 'costMicros')
+    if (isNestedOperation(opId)) {
+      // it can work again at any time, and its reader says when nobody follows it any more
+      return [{ opId, sourceKey, isMeasured }]
+    }
     const isOpen = !isMeasured && (record.state === 'uncertain' || record.assumed !== null)
     return isOpen || (isMeasured && newest.includes(record))
       ? [{ opId, sourceKey, isMeasured }]
@@ -166,7 +171,7 @@ function blocksWork(record: BudgetRecord, state: BudgetState): boolean {
 }
 
 export function loopBudgetSummary(loop: StoredLoop, read: LoopBudgetRead): LoopBudgetSummary {
-  const { state, operations } = read
+  const { state, operations, atWork } = read
   const totals = summarizeBudget(state, LOOP_ALLOWANCE_ID)
   const allowance = state.allowances[LOOP_ALLOWANCE_ID]
   if (!totals || !allowance) {
@@ -217,7 +222,7 @@ export function loopBudgetSummary(loop: StoredLoop, read: LoopBudgetRead): LoopB
     unmeasured: operations
       .flatMap(({ opId, n, attempt }) => {
         const record = state.operations[opId]
-        return record && (blocksWork(record, state) || holdsTime(record))
+        return record && !atWork.has(opId) && (blocksWork(record, state) || holdsTime(record))
           ? [{ operationId: opId, kind: record.request.kind, n, attempt }]
           : []
       })

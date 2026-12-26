@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { translate } from '@/i18n/i18n'
@@ -7,15 +7,23 @@ import type {
   LoopBudgetAmount,
   LoopBudgetEventView,
   LoopBudgetReport,
-  LoopBudgetSummary
+  LoopBudgetSummary,
+  LoopNestedReport
 } from '../../../../shared/fork-loops/loop-budget-report'
 import { formatMicros } from '../../../../shared/fork-loops/loop-dollars'
-import type { LoopCaps } from '../../../../shared/fork-loops/loop-types'
+import type { LoopCaps, LoopState } from '../../../../shared/fork-loops/loop-types'
+import { refusedWorkText, type RefusedWork } from '../../../../shared/fork-loops/refused-work'
 import type { LoopHost } from '../loop-host'
 import { formatLoopDuration } from '../loop-duration-text'
 import { SECTION_HEADING } from '../loop-rail-parts'
+import { loopReasonLabel } from './loop-reason-label'
 import { operationCostText } from './loop-money-text'
+import { raceRefusalMessage } from './race-refusal-text'
+import { LoopBudgetScope, nestedAgentText } from './LoopNestedWork'
 import { LoopReadSection } from './LoopReadSection'
+import { useLoopHostRead } from './use-loop-host-read'
+
+const WORKING_POLL_MS = 20_000
 
 type Enforcement = LoopBudgetSummary['enforcement'][number]
 type LoopUnmeasuredOperation = LoopBudgetSummary['unmeasured'][number]
@@ -64,8 +72,27 @@ function kindLabel(kind: string): string {
       return translate('fork.loops.adaptive.budget.kind.retry', 'Retry')
     case 'reset':
       return translate('fork.loops.adaptive.budget.kind.reset', 'Fresh start')
+    case 'nested-run':
+      return translate('fork.loops.adaptive.budget.kind.nested', 'Work in another agent')
     default:
       return translate('fork.loops.adaptive.budget.kind.other', 'Other work')
+  }
+}
+
+function refusedWorkLabel(work: RefusedWork): string {
+  switch (work.kind) {
+    case 'next-attempt':
+      return translate('fork.loops.adaptive.budget.refusedWork.nextAttempt', 'The next attempt')
+    case 'race':
+      return translate(
+        'fork.loops.adaptive.budget.refusedWork.race',
+        'A race of {{workers}} workers',
+        { workers: work.workers }
+      )
+    case 'another-agent':
+      return kindLabel('nested-run')
+    case 'call':
+      return kindLabel(work.call)
   }
 }
 
@@ -130,12 +157,14 @@ function amountOf(text: string): number | null {
 /** The person says what unmeasured work cost; Quirky never fills in a zero. */
 function UnmeasuredOperation({
   operation,
+  startedAgent,
   needsCost,
   needsTime,
   disabled,
   onAccept
 }: {
   operation: LoopUnmeasuredOperation
+  startedAgent: LoopNestedReport['agents'][string] | undefined
   needsCost: boolean
   needsTime: boolean
   disabled: boolean
@@ -145,7 +174,10 @@ function UnmeasuredOperation({
   const [minutes, setMinutes] = useState('')
   const costUsd = amountOf(cost)
   const activeMinutes = amountOf(minutes)
-  const label = operationLabel(operation)
+  const label = [
+    operationLabel(operation),
+    ...(startedAgent ? [nestedAgentText(startedAgent)] : [])
+  ].join(' · ')
   const invalid =
     (cost.trim() === '' ? needsCost : costUsd === null) ||
     (minutes.trim() === '' ? needsTime : activeMinutes === null)
@@ -209,7 +241,7 @@ function callerLabel(by: LoopBudgetEventView['by']): string {
 }
 
 function BudgetHistory({ report }: { report: LoopBudgetReport }): React.JSX.Element {
-  const { operations, omittedOperations, events } = report
+  const { operations, omittedOperations, events, nestedWork } = report
   return (
     <div className="space-y-2 text-xs">
       {operations.length === 0 ? (
@@ -218,17 +250,25 @@ function BudgetHistory({ report }: { report: LoopBudgetReport }): React.JSX.Elem
         </p>
       ) : (
         <ul className="space-y-1">
-          {operations.map((operation) => (
-            <li key={operation.operationId}>
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="min-w-0 truncate">{operationLabel(operation)}</span>
-                <span className="shrink-0 tabular-nums">{operationCostText(operation)}</span>
-              </div>
-              {operation.explanation ? (
-                <p className="break-words text-muted-foreground">{operation.explanation}</p>
-              ) : null}
-            </li>
-          ))}
+          {operations.map((operation) => {
+            const startedAgent = nestedWork?.agents[operation.operationId]
+            return (
+              <li key={operation.operationId}>
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="min-w-0 truncate">{operationLabel(operation)}</span>
+                  <span className="shrink-0 tabular-nums">{operationCostText(operation)}</span>
+                </div>
+                {startedAgent ? (
+                  <p className="break-words text-muted-foreground">
+                    {nestedAgentText(startedAgent)}
+                  </p>
+                ) : null}
+                {operation.explanation ? (
+                  <p className="break-words text-muted-foreground">{operation.explanation}</p>
+                ) : null}
+              </li>
+            )
+          })}
         </ul>
       )}
       {omittedOperations > 0 ? (
@@ -251,7 +291,11 @@ function BudgetHistory({ report }: { report: LoopBudgetReport }): React.JSX.Elem
             <li key={`${at}:${detail}`} className="break-words">
               {kind === 'refused'
                 ? translate('fork.loops.adaptive.budget.refused', 'Refused: {{detail}} ({{by}})', {
-                    detail,
+                    detail: refusedWorkText(detail, {
+                      workOf: refusedWorkLabel,
+                      raceOf: raceRefusalMessage,
+                      reasonOf: loopReasonLabel
+                    }),
                     by: callerLabel(by)
                   })
                 : translate('fork.loops.adaptive.budget.granted', '{{detail}} ({{by}})', {
@@ -269,6 +313,7 @@ function BudgetHistory({ report }: { report: LoopBudgetReport }): React.JSX.Elem
 /** What is left, what is held, and work whose cost nobody measured. Unknown is never a zero. */
 export function LoopBudgetPanel({
   loopId,
+  loopState,
   budget,
   caps,
   host,
@@ -276,6 +321,7 @@ export function LoopBudgetPanel({
   onAccept
 }: {
   loopId: string
+  loopState: LoopState
   budget: LoopBudgetSummary
   caps: LoopCaps
   host: LoopHost
@@ -284,6 +330,25 @@ export function LoopBudgetPanel({
 }): React.JSX.Element {
   const { counts, costMicros, activeMs, externalWaitMs, assumedMicros, resets } = budget
   const title = translate('fork.loops.adaptive.budget.title', 'Allowance')
+  const [round, setRound] = useState(0)
+  const version = [
+    round,
+    loopId,
+    loopState,
+    costMicros.spent,
+    ...Object.values(counts),
+    budget.unmeasured.length
+  ].join(':')
+  const { status, data } = useLoopHostRead(host, version, (api) => api.budget(loopId))
+  const isWorking = (data?.nestedWork?.working ?? 0) > 0
+  useEffect(() => {
+    if (!isWorking) {
+      return
+    }
+    // an agent can end without changing the cost, which nothing here would show
+    const timer = setInterval(() => setRound((last) => last + 1), WORKING_POLL_MS)
+    return () => clearInterval(timer)
+  }, [isWorking])
   return (
     <section aria-label={title} className="space-y-2">
       <h3 className={SECTION_HEADING}>{title}</h3>
@@ -318,12 +383,9 @@ export function LoopBudgetPanel({
           </div>
         ) : null}
       </dl>
-      <p className="text-xs text-muted-foreground">
-        {translate(
-          'fork.loops.adaptive.budget.scope',
-          "Counts the loop's own sessions, checks and model calls, not work an agent starts elsewhere, such as pipelines, other terminals or Codex subagents."
-        )}
-      </p>
+      {data === null && status !== 'failed' ? null : (
+        <LoopBudgetScope nestedWork={data?.nestedWork} />
+      )}
       {activeMs.remainingIsUpperBound ? (
         <p className="text-xs text-status-warning-foreground">
           {translate(
@@ -345,6 +407,7 @@ export function LoopBudgetPanel({
               <UnmeasuredOperation
                 key={operation.operationId}
                 operation={operation}
+                startedAgent={data?.nestedWork?.agents[operation.operationId]}
                 // nobody is asked to guess an amount that the host measured for all work
                 needsCost={caps.maxCostUsd !== undefined && costMicros.remainingIsUpperBound}
                 needsTime={caps.maxActiveMinutes !== undefined && activeMs.remainingIsUpperBound}
@@ -367,7 +430,7 @@ export function LoopBudgetPanel({
       <LoopReadSection
         title={translate('fork.loops.adaptive.budget.history', 'Spending history')}
         host={host}
-        version={`${loopId}:${counts.reported}:${counts.estimated}:${counts.partial}:${counts.unavailable}:${budget.unmeasured.length}`}
+        version={version}
         read={(api) => api.budget(loopId)}
       >
         {(report) => <BudgetHistory report={report} />}

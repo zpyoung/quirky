@@ -18,8 +18,8 @@ function oneLine(text: string): string {
   return text.replace(/\s+/g, ' ').trim()
 }
 
-/** A text file the user chose as evidence. */
-type RubricEvidenceFile = { id: string; path: string }
+/** A file the user chose as evidence. */
+type RubricEvidenceFile = { id: string; kind: 'text' | 'screenshot'; path: string }
 
 function absentEvidence(
   result: CriterionResult | undefined,
@@ -28,9 +28,11 @@ function absentEvidence(
   return (result?.missingEvidence ?? [])
     .filter(({ code }) => code === 'not_found')
     .map(({ kind, artifactId }) => {
-      const wanted = files.filter(({ id }) => artifactId === undefined || artifactId === id)
-      return kind === 'text' && wanted.length > 0
-        ? `${EVIDENCE_NAMES.text} ${wanted.map(({ path }) => oneLine(path)).join(', ')}`
+      const wanted = files.filter(
+        (file) => file.kind === kind && (artifactId === undefined || artifactId === file.id)
+      )
+      return wanted.length > 0
+        ? `${EVIDENCE_NAMES[kind]} ${wanted.map(({ path }) => oneLine(path)).join(', ')}`
         : EVIDENCE_NAMES[kind]
     })
 }

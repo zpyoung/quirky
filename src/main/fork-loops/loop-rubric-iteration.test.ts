@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
 import type { LoopRubric } from '../../shared/fork-loops/loop-rubric'
@@ -10,7 +13,14 @@ import { budgetOf } from './loop-budget.test-support'
 import { createLoopRubricAssessor } from './loop-rubric-assessor'
 import { LoopService } from './loop-service'
 import { resume } from './loop-planned-driver.test-support'
-import { rubricOf, scored, scriptedAssessor, SOURCES } from './loop-rubric.test-support'
+import {
+  OTHER_SCREEN,
+  rubricOf,
+  SCREEN,
+  scored,
+  scriptedAssessor,
+  SOURCES
+} from './loop-rubric.test-support'
 
 afterEach(closeHarnessDatabases)
 
@@ -272,6 +282,112 @@ describe('a rubric that judging cannot settle', () => {
     })
     await h.run()
     expect(h.row()).toMatchObject({ pauseReason: 'cap-iterations', iterationsCompleted: 2 })
+  })
+})
+
+describe('a rubric for an interface', () => {
+  const levels = [
+    { score: 0, observable: 'No chart' },
+    { score: 5, observable: 'A chart without a legend' },
+    { score: 10, observable: 'A chart with a legend' }
+  ]
+  const optional = { ...SOURCES, role: 'scored' as const, evidence: ['test-report' as const] }
+  const rubric: LoopRubric = {
+    rubric: {
+      version: 1,
+      id: 'dashboard',
+      revision: 1,
+      criteria: [
+        {
+          id: 'chart',
+          name: 'The chart can be read',
+          role: 'mandatory',
+          anchors: levels,
+          passAt: 10,
+          evidence: ['screenshot']
+        },
+        { ...optional, id: 'figures', name: 'Figures have sources' },
+        { ...optional, id: 'summary', name: 'There is a summary' },
+        { ...optional, id: 'style', name: 'The style is plain', role: 'preference' }
+      ],
+      minimumScored: 1
+    },
+    artifacts: [
+      { id: 'screen', kind: 'screenshot', path: 'chart.png' },
+      { id: 'checks', kind: 'test-report' }
+    ],
+    maxSamples: 1,
+    pairwise: false
+  }
+  const judging = (chart: number) => ({
+    chart: scored(chart, 'the area under the chart', 'screen'),
+    figures: scored(1, REPORT, 'checks'),
+    summary: scored(0, '', 'checks'),
+    style: scored(0, '', 'checks')
+  })
+  let root = ''
+
+  afterEach(() => rm(root, { recursive: true, force: true }))
+
+  /** The files each iteration leaves are real; only their maker is scripted. */
+  async function startWithScreens(cli: LoopEvaluatorCli, screens: (Buffer | null)[]) {
+    root = await mkdtemp(join(tmpdir(), 'quirky-rubric-screens-'))
+    const started = start(cli, {
+      config: { adaptive: adaptive('loop', rubric), caps: { maxIterations: screens.length } }
+    })
+    const { h } = started
+    const { targets } = h.deps
+    const observe = h.observeIteration.getMockImplementation()
+    h.deps.targets = async (loop) => {
+      const resolved = await targets(loop)
+      return { ...resolved, workspace: { ...resolved.workspace, workspacePath: root } }
+    }
+    h.observeIteration.mockImplementation(async (args) => {
+      const screen = screens.shift()
+      if (screen) {
+        await writeFile(join(root, 'chart.png'), screen)
+      }
+      return observe ? observe(args) : { kind: 'settled', settledAt: h.state.clock }
+    })
+    await h.run()
+    return started
+  }
+
+  it('is met by neither a missing nor a poor screenshot, then by one that shows it', async () => {
+    const cli = scriptedAssessor([judging(5), judging(10)])
+    const { h, assessor } = await startWithScreens(cli, [null, SCREEN, OTHER_SCREEN])
+
+    expect(h.row()).toMatchObject({ state: 'completed', iterationsCompleted: 3 })
+    // the round without a screenshot asked the worker for it, and no model
+    expect(cli.run).toHaveBeenCalledTimes(2)
+    expect(h.prompts[1]?.prompt).toContain('Missing evidence: screenshot chart.png')
+    expect(h.prompts[2]?.prompt).toContain('Met when: A chart with a legend')
+    const judgments = [...assessor.judgments('loop-1').values()].flat()
+    expect(judgments.map(({ outcome }) => outcome)).toEqual(['unknown', 'fail', 'pass'])
+    // one of the two scored criteria is enough, and a preference decides nothing
+    expect(judgments[2]?.criteria.map(({ status }) => status)).toEqual([
+      'pass',
+      'pass',
+      'fail',
+      'fail'
+    ])
+  })
+
+  it('waits for a person when the picture is damaged', async () => {
+    const cli = scriptedAssessor([judging(10)])
+    const { h } = await startWithScreens(cli, [SCREEN.subarray(0, -6), OTHER_SCREEN])
+
+    expect(h.row()).toMatchObject({
+      state: 'paused',
+      pauseReason: 'measurement-unavailable',
+      pauseDetail: expect.stringContaining('evidence_missing:screenshot:unreadable'),
+      iterationsCompleted: 1
+    })
+    expect(h.notifications.at(-1)).toEqual({
+      event: 'paused',
+      detail: expect.stringMatching(/^A screenshot: Quirky couldn't read this evidence\./)
+    })
+    expect(cli.run).not.toHaveBeenCalled()
   })
 })
 

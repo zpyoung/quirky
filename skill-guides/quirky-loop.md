@@ -103,9 +103,18 @@ what happens next. Without it, nothing about a loop changes.
   or another agent.
 
 A rubric names its criteria and the evidence they are judged on. `role` is `mandatory`, `scored` or
-`preference`. An artifact's `kind` is `diff`, `test-report` (output of the checks) or `text` with a
-`path`. A criterion reads every artifact of the kinds in its `evidence`, or only those it lists in
-`artifacts`. `maxSamples` is 1 or 3.
+`preference`, and `minimumScored` is how many `scored` criteria must pass. An artifact's `kind` is
+`diff`, `test-report` (output of the checks), or `text` or `screenshot` with a `path`. A criterion
+reads every artifact of the kinds in its `evidence`, or only those it lists in `artifacts`.
+`maxSamples` is 1 or 3. The app's form can make and edit all of this too.
+
+A screenshot is a PNG, JPEG or WebP file in the workspace that the work leaves there: at most 4 for
+each rubric, 3 MB each, 6 MB together and 8,000 pixels a side. It goes to the reviewer model, so it
+must show no secrets. A large one, such as over 2,000 pixels a side, reaches it smaller, so keep the
+text in it readable. A comparison reads the ones Git keeps, so don't ignore them. A missing
+screenshot counts as not judged, and the agent is told its path. One that is damaged or too large,
+or that the reviewer didn't see, pauses the loop for a person. A screenshot can be old or staged, so
+check what matters with a command as well.
 
 ```json
 {
@@ -371,8 +380,13 @@ pauses after 3 consecutive iterations with no git change and identical check out
 after each iteration. `--ask-before-next` pauses after every iteration until you resume.
 `--resume-at-reset` resumes automatically when a usage limit resets.
 
-The budget counts the loop's own sessions, its checks and its model calls. It doesn't count work that
-an agent starts elsewhere, such as Pipelines, other terminals or Codex subagents.
+The budget of a loop with a goal counts its own sessions, checks and model calls, and the agents that
+its agents start through Quirky, such as pipeline stages, Pi-Bolt chats and workers. A chat counts with
+the specialists and `quirky consult` peers that work for it. Once the loop has ended, is paused or has
+used up its `--max-cost`, no such agent starts. `stop --now` stops them too. A chat that a person starts
+fresh from one of these chats is never refused, and the loop pays for it until the loop has ended. With
+`--max-cost`, the loop waits for them before its next iteration. It doesn't count Codex or Pi subagents,
+or programs an agent starts itself, and `--max-minutes` covers the loop's own turns only.
 
 ### Show the worker what it changed
 

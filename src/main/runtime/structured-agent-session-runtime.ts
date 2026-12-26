@@ -22,6 +22,7 @@ import {
   type InstalledRuntime
 } from './structured-agent-session-runtime-teardown'
 import type { ChatContextResources } from '../native-chat/chat-context/chat-context'
+import type { ChatPayer } from '../native-chat/chat-payer'
 import { chatTurnTraces } from '../trace-observation/chat-turn-trace'
 import type { TraceObservationService } from '../trace-observation/trace-observation-service'
 import { AgentSessionRecoveryCapsule } from './agent-session-recovery-capsule'
@@ -104,6 +105,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   contextResources?: ChatContextResources
   /** This host's Observe, once it started. Absent, chats read as not observed. */
   traceObservation?: () => TraceObservationService | undefined
+  /** See `StructuredAgentSessionHostDeps`. */
+  chatPayer?: ChatPayer
   resolveWorkspaceProject?: StructuredAgentSessionHostDeps['resolveWorkspaceProject']
   knowledgeSources?: StructuredAgentSessionHostDeps['knowledgeSources']
   /** Unsaved text and editor saves in open windows; see `StructuredAgentSessionHostDeps`. */
@@ -426,6 +429,7 @@ async function installOnJournal(
     recoveryCapsule: new AgentSessionRecoveryCapsule(deps.stateDirectory),
     journalDatabase,
     ...(deps.contextResources ? { contextResources: deps.contextResources } : {}),
+    ...(deps.chatPayer ? { chatPayer: deps.chatPayer } : {}),
     ...(deps.traceObservation
       ? {
           chatTurnTrace: chatTurnTraces({

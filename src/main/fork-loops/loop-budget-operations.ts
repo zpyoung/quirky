@@ -9,6 +9,7 @@ import type { LoopBudgetLedger, LoopSessionReader } from './loop-budget-ledger'
 import { LoopStoreError, type StoredLoop } from './loop-database'
 import type { LoopDriverRuntime } from './loop-driver-types'
 import { assertNotOwnAgent } from './loop-limit-guard'
+import type { LoopNestedWork } from './loop-nested-work'
 import type { LoopStore } from './loop-store'
 
 const MS_PER_MINUTE = 60_000
@@ -42,6 +43,7 @@ export function createLoopBudgetOperations(deps: {
   attempts: LoopAttemptRecorder
   readSession: LoopSessionReader
   runtime: LoopDriverRuntime
+  nestedWork?: Pick<LoopNestedWork, 'refresh' | 'report'>
   /** The panes of a loop's race workers, which are its own agents too. */
   raceWorkersOf?(loopId: string): readonly LoopAgentPane[]
 }): Pick<AdaptiveLoopOperations, 'budget' | 'acceptUnmeasured' | 'attempts'> {
@@ -50,11 +52,13 @@ export function createLoopBudgetOperations(deps: {
     requireAdaptiveLoop(deps, loopId, 'Only an adaptive loop keeps a budget and attempts')
   return {
     budget: async (loopId) => {
+      await deps.nestedWork?.refresh(adaptiveLoop(loopId).id, { readsAll: true })
       if (await ledger.readLateUsage(adaptiveLoop(loopId), deps.readSession)) {
         service.refresh(loopId)
       }
       const loop = adaptiveLoop(loopId)
-      return loopBudgetReport(loop, ledger.read(loop), ledger.events(loopId))
+      const report = loopBudgetReport(loop, ledger.read(loop), ledger.events(loopId))
+      return deps.nestedWork ? { ...report, nestedWork: deps.nestedWork.report(loopId) } : report
     },
 
     acceptUnmeasured: async (params, caller) => {

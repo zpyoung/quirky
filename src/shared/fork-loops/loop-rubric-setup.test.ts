@@ -38,6 +38,7 @@ function problem({ rubric, config, setup }: Change) {
     workspaceKind: 'git',
     agent: 'claude',
     callsAreMetered: true,
+    judgeReadsScreenshots: true,
     ...setup,
     config: {
       caps: {},
@@ -65,6 +66,12 @@ const artifacts = (kind: 'diff' | 'screenshot') =>
   kind === 'diff'
     ? [...RUBRIC.artifacts, { id: 'changes', kind }]
     : [...RUBRIC.artifacts, { id: 'shot', kind, path: 'shot.png' }]
+const shots = (count: number) =>
+  Array.from({ length: count }, (_, at) => ({
+    id: `shot-${at}`,
+    kind: 'screenshot' as const,
+    path: `${at}.png`
+  }))
 const FOLDER = { workspaceKind: 'folder' as const }
 
 const IMPROVE: Change['config'] = {
@@ -111,7 +118,14 @@ describe('rubricSetupProblem', () => {
       { config: IMPROVE, setup: { agent: 'codex' } },
       'assessor-agent'
     ],
-    ['a screenshot', { rubric: { artifacts: artifacts('screenshot') } }, 'screenshots'],
+    ['a screenshot', { rubric: { artifacts: artifacts('screenshot') }, setup: FOLDER }, null],
+    [
+      'a screenshot on a host whose judge reads none',
+      { rubric: { artifacts: artifacts('screenshot') }, setup: { judgeReadsScreenshots: false } },
+      'screenshots'
+    ],
+    ['four screenshots', { rubric: { artifacts: shots(4) } }, null],
+    ['five screenshots', { rubric: { artifacts: shots(5) } }, 'too-many-screenshots'],
     ['a charged cost cap', { config: { caps: { maxCostUsd: 1 } } }, null],
     ['a diff in a git workspace', { rubric: { artifacts: artifacts('diff') } }, null],
     ['a text file in a folder', { setup: FOLDER }, null],

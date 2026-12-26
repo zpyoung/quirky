@@ -26,6 +26,7 @@ import { LOOP_HANDOFF_SCHEMA_SQL } from './loop-handoff-schema'
 import { OBSERVATION_ROUNDS_KEPT } from './loop-objective-records'
 import { LoopRefereeRecords } from './loop-referee-records'
 import { LOOP_REFEREE_SCHEMA_SQL } from './loop-referee-schema'
+import { LoopNestedWorkStore } from './loop-nested-work-store'
 import { LOOP_SCHEMA_V2_SQL } from './loop-objective-schema'
 import { LOOP_RESULT_COMPARISON_SCHEMA_SQL } from './loop-result-comparison-schema'
 import { rubricOf } from './loop-rubric.test-support'
@@ -33,6 +34,7 @@ import { LoopRaceStore } from './loop-race-store'
 import { TWO_AGENTS } from './loop-agent-plan.test-support'
 import { LOOP_AGENT_PLAN_SCHEMA_SQL } from './loop-agent-plan-schema'
 import { LOOP_RACE_RECORDS_SCHEMA_SQL, LOOP_RACE_SCHEMA_SQL } from './loop-race-schema'
+import { LOOP_RESET_APPROVAL_SCHEMA_SQL } from './loop-reset-approval-schema'
 import { LoopStore } from './loop-store'
 
 const CONFIG: LoopConfig = {
@@ -740,7 +742,8 @@ describe('adaptive objectives', () => {
         LOOP_REFEREE_SCHEMA_SQL,
         LOOP_AGENT_PLAN_SCHEMA_SQL,
         LOOP_RACE_SCHEMA_SQL,
-        LOOP_RACE_RECORDS_SCHEMA_SQL
+        LOOP_RACE_RECORDS_SCHEMA_SQL,
+        LOOP_RESET_APPROVAL_SCHEMA_SQL
       ]
       steps.slice(0, version).forEach((sql) => old.exec(sql))
       old.pragma(`user_version = ${version}`)
@@ -763,7 +766,7 @@ describe('adaptive objectives', () => {
     }
   }
 
-  it.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])(
+  it.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])(
     'upgrades a version %i database in place and keeps its loops',
     (version) => {
       upgradeFrom(
@@ -810,6 +813,7 @@ describe('adaptive objectives', () => {
             trigger: 'person'
           })
           expect(raced).toMatchObject({ state: 'requested', config: raceOf(2) })
+          expect(new LoopNestedWorkStore(upgraded).openSessions()).toEqual([])
         }
       )
     }

@@ -1,5 +1,4 @@
 import { LOOP_CHECKPOINT_CHANNELS } from '../../../../../shared/fork-loops/loop-checkpoint-api'
-import { loopCallerOf } from '../../../../fork-loops/loop-caller'
 import { defineMethod } from '../../core'
 import {
   LoopApplyRestoreParamsSchema,
@@ -9,7 +8,7 @@ import {
   LoopRecordEffectParamsSchema
 } from './loop-checkpoint-schemas'
 import { LoopTargetParamsSchema } from './loops-schemas'
-import { requireLoopService } from './service-binding'
+import { loopCallerFor, requireLoopService } from './service-binding'
 
 /** Comparing a loop's checkpoints and going back to one, on hosts that keep them. */
 export const LOOP_CHECKPOINT_METHODS = [
@@ -26,7 +25,7 @@ export const LOOP_CHECKPOINT_METHODS = [
     handler: ({ loopId, checkpoint }, context) =>
       requireLoopService(context.runtime)
         .checkpoints()
-        .choose(loopId, checkpoint, loopCallerOf(context))
+        .choose(loopId, checkpoint, loopCallerFor(context))
   }),
   defineMethod({
     name: LOOP_CHECKPOINT_CHANNELS.preview,
@@ -42,7 +41,7 @@ export const LOOP_CHECKPOINT_METHODS = [
     handler: ({ loopId, ...selection }, context) =>
       requireLoopService(context.runtime)
         .checkpoints()
-        .apply(loopId, selection, loopCallerOf(context))
+        .apply(loopId, selection, loopCallerFor(context))
   }),
   defineMethod({
     name: LOOP_CHECKPOINT_CHANNELS.export,
@@ -56,7 +55,7 @@ export const LOOP_CHECKPOINT_METHODS = [
     permission: 'workspace',
     params: LoopTargetParamsSchema,
     handler: ({ loopId }, context) =>
-      requireLoopService(context.runtime).checkpoints().keepCurrent(loopId, loopCallerOf(context))
+      requireLoopService(context.runtime).checkpoints().keepCurrent(loopId, loopCallerFor(context))
   }),
   defineMethod({
     name: LOOP_CHECKPOINT_CHANNELS.recordEffect,
@@ -65,6 +64,6 @@ export const LOOP_CHECKPOINT_METHODS = [
     handler: ({ loopId, description }, context) =>
       requireLoopService(context.runtime)
         .checkpoints()
-        .recordEffect(loopId, description, loopCallerOf(context))
+        .recordEffect(loopId, description, loopCallerFor(context))
   })
 ]
