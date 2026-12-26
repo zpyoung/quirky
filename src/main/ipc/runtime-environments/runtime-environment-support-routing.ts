@@ -116,8 +116,11 @@ export function executeSupportRoutedCall(args: {
     expectedRuntimeId: args.expectedRuntimeId,
     signal: args.signal,
     // Aborting a shared request only drops its local reply; Grab must release the host picker.
+    // A derived checkpoint pair must never ride the shared socket either: its identity caps
+    // do not include the checkpoint capability, so the guard would refuse a call the
+    // transport itself derived here.
     supported:
-      args.method === 'browser.grab.await'
+      args.method === 'browser.grab.await' || args.additionalClientCapabilities !== undefined
         ? sendOneShot
         : (route) =>
             args.expectedRuntimeId !== undefined

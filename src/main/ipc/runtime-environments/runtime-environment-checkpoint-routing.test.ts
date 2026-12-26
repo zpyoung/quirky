@@ -17,28 +17,36 @@ import {
   callRuntimeEnvironment,
   subscribeRuntimeEnvironment
 } from './runtime-environment-transport-routing'
-import { resetSharedControlSupport } from './runtime-environment-shared-control-support'
 import type { RuntimeCapability } from '../../../shared/protocol-version'
 import type * as RemoteRuntimeClient from '../../../shared/remote-runtime-client'
 
 vi.mock('electron', () => ({ BrowserWindow: { getAllWindows: () => [] } }))
 
-const sendOneShot = vi.fn(
-  async (
-    _connection: unknown,
-    _method: string,
-    _params: unknown,
-    _timeoutMs: number,
-    _envelope: unknown,
-    _signal: unknown,
-    _caps: readonly RuntimeCapability[]
-  ) => ({ ok: true, result: { ok: true }, _meta: { runtimeId: 'runtime-1' } })
-)
-const sendCached = vi.fn(async (..._args: unknown[]) => ({
-  ok: true,
-  result: { ok: true },
-  _meta: { runtimeId: 'runtime-1' }
+const spies = vi.hoisted(() => ({
+  sendOneShot: vi.fn(
+    async (
+      _connection: unknown,
+      _method: string,
+      _params: unknown,
+      _timeoutMs: number,
+      _envelope: unknown,
+      _signal: unknown,
+      _caps: readonly RuntimeCapability[]
+    ) => ({ ok: true, result: { ok: true }, _meta: { runtimeId: 'runtime-1' } })
+  ),
+  sendCached: vi.fn(async (..._args: unknown[]) => ({
+    ok: true,
+    result: { ok: true },
+    _meta: { runtimeId: 'runtime-1' }
+  })),
+  subscribeRequest: vi.fn(async (..._args: unknown[]) => ({ close: () => undefined })),
+  probeRuntimeId: 'runtime-1',
+  supported: false,
+  preflightRuntimeId: 'runtime-1',
+  sentRpcs: [] as string[],
+  preflightCaps: [] as readonly RuntimeCapability[]
 }))
+
 vi.mock('./runtime-environment-abortable-requests', () => ({
   sendRemoteRuntimeRequestAbortable: (
     connection: unknown,
@@ -48,16 +56,48 @@ vi.mock('./runtime-environment-abortable-requests', () => ({
     envelope: unknown,
     signal: unknown,
     caps: readonly RuntimeCapability[]
-  ) => sendOneShot(connection, method, params, timeoutMs, envelope, signal, caps),
-  sendRemoteRuntimeConnectionRequestAbortable: (...args: unknown[]) => sendCached(...args)
+  ) => spies.sendOneShot(connection, method, params, timeoutMs, envelope, signal, caps),
+  sendRemoteRuntimeConnectionRequestAbortable: (...args: unknown[]) => spies.sendCached(...args)
 }))
 
-const subscribeRequest = vi.fn(async (..._args: unknown[]) => ({ close: () => undefined }))
+vi.mock('./runtime-environment-shared-control-support', () => ({
+  resetSharedControlSupport: () => undefined,
+  supportsSharedControl: async (
+    _userDataPath: string,
+    environment: { id: string },
+    _connection: unknown,
+    _timeoutMs: number
+  ) => ({
+    kind: spies.supported ? 'supported' : 'unsupported',
+    runtimeId: spies.probeRuntimeId,
+    evidence: {
+      environmentId: environment.id,
+      pairingKey: 'test-pairing',
+      epoch: 0,
+      sequence: 0
+    }
+  })
+}))
+
 vi.mock('../../../shared/remote-runtime-client', async (importOriginal) => {
   const actual = await importOriginal<typeof RemoteRuntimeClient>()
   return {
     ...actual,
-    subscribeRemoteRuntimeRequest: (...args: unknown[]) => subscribeRequest(...args)
+    subscribeRemoteRuntimeRequest: (...args: unknown[]) => spies.subscribeRequest(...args),
+    sendRemoteRuntimeRequestWithStatusPreflight: async (
+      _connection: unknown,
+      method: string,
+      _params: unknown,
+      _timeoutMs: number,
+      validateStatus: (status: unknown) => void,
+      _envelope: unknown,
+      caps: readonly RuntimeCapability[]
+    ) => {
+      spies.preflightCaps = caps
+      validateStatus({ ok: true, result: { runtimeId: spies.preflightRuntimeId } })
+      spies.sentRpcs.push(method)
+      return { ok: true, result: { ok: true }, _meta: { runtimeId: spies.preflightRuntimeId } }
+    }
   }
 })
 
@@ -79,13 +119,17 @@ function seedEnvironment(): string {
 
 beforeEach(() => {
   userDataPath = mkdtempSync(join(tmpdir(), 'quirky-checkpoint-routing-'))
-  sendOneShot.mockClear()
-  sendCached.mockClear()
-  subscribeRequest.mockClear()
+  spies.sendOneShot.mockClear()
+  spies.sendCached.mockClear()
+  spies.subscribeRequest.mockClear()
+  spies.probeRuntimeId = 'runtime-1'
+  spies.supported = false
+  spies.preflightRuntimeId = 'runtime-1'
+  spies.sentRpcs = []
+  spies.preflightCaps = []
 })
 
 afterEach(() => {
-  resetSharedControlSupport()
   rmSync(userDataPath, { recursive: true, force: true })
 })
 
@@ -95,7 +139,7 @@ const PAIR = [
 ] as const
 
 function sentCaps(): readonly RuntimeCapability[] {
-  const call = sendOneShot.mock.calls.at(-1)
+  const call = spies.sendOneShot.mock.calls.at(-1)
   if (!call) {
     throw new Error('no one-shot request was sent')
   }
@@ -131,9 +175,9 @@ describe('checkpoint request negotiation in the main transport', () => {
       1000
     )
     expect(response.ok).toBe(true)
-    expect(sendOneShot).toHaveBeenCalledTimes(1)
+    expect(spies.sendOneShot).toHaveBeenCalledTimes(1)
     expect(sentCaps()).toEqual(PAIR)
-    expect(sendCached).not.toHaveBeenCalled()
+    expect(spies.sendCached).not.toHaveBeenCalled()
   })
 
   it('keeps the released identity list for other remote calls', async () => {
@@ -145,7 +189,7 @@ describe('checkpoint request negotiation in the main transport', () => {
       { sessionId: 'chat-1' },
       1000
     )
-    expect(sendCached).not.toHaveBeenCalled()
+    expect(spies.sendCached).not.toHaveBeenCalled()
     const caps = sentCaps()
     expect(caps).toEqual(ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES)
     expect(caps).toContain('agent-session.structured.kimi-copilot.v1')
@@ -163,10 +207,47 @@ describe('checkpoint request negotiation in the main transport', () => {
       { onEvent: () => undefined, onClose: () => undefined }
     )
     subscription.close()
-    expect(subscribeRequest).toHaveBeenCalledTimes(1)
-    const options = subscribeRequest.mock.calls[0]?.[5] as {
+    expect(spies.subscribeRequest).toHaveBeenCalledTimes(1)
+    const options = spies.subscribeRequest.mock.calls[0]?.[5] as {
       clientCapabilities: readonly RuntimeCapability[]
     }
     expect(options.clientCapabilities).toEqual(PAIR)
+  })
+
+  it('sends a pinned checkpoint call over the one-shot path when the route is supported', async () => {
+    spies.supported = true
+    const environmentId = seedEnvironment()
+    const response = await callRuntimeEnvironment(
+      userDataPath,
+      environmentId,
+      'agentSession.candidateCheckpointRestore',
+      { sessionId: 'chat-1', objectiveRevision: 'rev-1', candidate: 1, previewId: 'preview-1' },
+      1000,
+      undefined,
+      undefined,
+      { expectedEnvironmentRuntimeId: 'runtime-1' }
+    )
+    expect(response.ok).toBe(true)
+    expect(spies.preflightCaps).toEqual(PAIR)
+    expect(spies.sentRpcs).toEqual(['agentSession.candidateCheckpointRestore'])
+  })
+
+  it('refuses a pinned checkpoint call before the RPC when the runtime changed', async () => {
+    spies.supported = true
+    const environmentId = seedEnvironment()
+    spies.preflightRuntimeId = 'runtime-2'
+    const response = await callRuntimeEnvironment(
+      userDataPath,
+      environmentId,
+      'agentSession.candidateCheckpointRestore',
+      { sessionId: 'chat-1', objectiveRevision: 'rev-1', candidate: 1, previewId: 'preview-1' },
+      1000,
+      undefined,
+      undefined,
+      { expectedEnvironmentRuntimeId: 'runtime-1' }
+    )
+    expect(response.ok).toBe(false)
+    expect(spies.preflightCaps).toEqual(PAIR)
+    expect(spies.sentRpcs).toEqual([])
   })
 })
