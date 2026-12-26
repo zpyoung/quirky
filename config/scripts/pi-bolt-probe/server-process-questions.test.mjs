@@ -28,25 +28,27 @@ const startServer = async () => {
   return { child, ...questions }
 }
 
+/** The answer, or why there was none: caught at once, as a late catch is an unhandled rejection. */
+const outcome = (answer) => answer.catch((error) => error.message)
+
 it('answers each question, or fails it with the server’s own error', async () => {
   const { ask, child } = await startServer()
-  const failed = ask({ say: 'fail' })
-  expect(await ask({ say: 'hello' })).toBe('hello')
-  await expect(failed).rejects.toThrow('no such chat')
+  expect(
+    await Promise.all([{ say: 'fail' }, { say: 'hello' }].map((q) => outcome(ask(q))))
+  ).toEqual(['no such chat', 'hello'])
   child.kill('SIGKILL')
 })
 
 it('fails every question a killed server leaves open, whenever it was asked', async () => {
   const { ask, child, exited } = await startServer()
-  const asked = [ask({ say: 'nothing' })]
-  child.once('disconnect', () => asked.push(ask({ say: 'once the channel closed' })))
-  asked.push(ask({ say: 'die' }))
+  const asked = [outcome(ask({ say: 'nothing' }))]
+  child.once('disconnect', () => asked.push(outcome(ask({ say: 'once the channel closed' }))))
+  asked.push(outcome(ask({ say: 'die' })))
 
   expect(await exited).toBe('SIGKILL')
-  asked.push(ask({ say: 'after its exit' }))
+  asked.push(outcome(ask({ say: 'after its exit' })))
 
-  expect(asked).toHaveLength(4)
-  for (const question of asked) {
-    await expect(question).rejects.toThrow('the server ended: SIGKILL\nits last words')
-  }
+  expect(await Promise.all(asked)).toEqual(
+    Array.from({ length: 4 }, () => 'the server ended: SIGKILL\nits last words')
+  )
 })
