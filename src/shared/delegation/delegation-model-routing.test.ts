@@ -8,6 +8,7 @@ import {
   roleForDelegatedTask,
   routeDelegationModel,
   routingRecordOf,
+  sparseDelegationRoutingPreferences,
   type DelegationModelCandidate,
   type DelegationModelRef,
   type DelegationRoutingContext,
@@ -461,6 +462,22 @@ describe('anonymized routing record', () => {
 })
 
 describe('normalizeDelegationRoutingPreferences', () => {
+  it('stays sparse while untouched so defaults are never copied into snapshots', () => {
+    expect(sparseDelegationRoutingPreferences(undefined)).toBeUndefined()
+    expect(
+      sparseDelegationRoutingPreferences({
+        enabled: false,
+        roles: {},
+        fallback: [],
+        budgetMicros: null
+      })
+    ).toBeUndefined()
+    expect(sparseDelegationRoutingPreferences({ enabled: true })?.enabled).toBe(true)
+    expect(sparseDelegationRoutingPreferences({ shadowRetention: true })?.shadowRetention).toBe(
+      true
+    )
+  })
+
   it('salvages unreadable input to the default, with routing off and shadow off', () => {
     expect(normalizeDelegationRoutingPreferences(undefined)).toEqual(
       defaultDelegationRoutingPreferences()

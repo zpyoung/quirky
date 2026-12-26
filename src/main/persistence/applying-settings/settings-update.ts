@@ -13,7 +13,7 @@ import {
   resolveConsultBudgetPerMessage,
   resolveDebateDefaultRounds
 } from '../../../shared/consult/consult-limits'
-import { normalizeDelegationRoutingPreferences } from '../../../shared/delegation/delegation-model-routing'
+import { sparseDelegationRoutingPreferences } from '../../../shared/delegation/delegation-model-routing'
 import {
   normalizeTuiAgentArgsRecord,
   normalizeTuiAgentEnvRecord
@@ -101,7 +101,7 @@ export function updateSettings(
     )
   }
   if ('delegationRouting' in updates) {
-    sanitizedUpdates.delegationRouting = normalizeDelegationRoutingPreferences(
+    sanitizedUpdates.delegationRouting = sparseDelegationRoutingPreferences(
       updates.delegationRouting
     )
   }

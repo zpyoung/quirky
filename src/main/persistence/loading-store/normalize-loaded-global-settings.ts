@@ -31,7 +31,7 @@ import {
   resolveConsultBudgetPerMessage,
   resolveDebateDefaultRounds
 } from '../../../shared/consult/consult-limits'
-import { normalizeDelegationRoutingPreferences } from '../../../shared/delegation/delegation-model-routing'
+import { sparseDelegationRoutingPreferences } from '../../../shared/delegation/delegation-model-routing'
 import type { PreparedLoadedTerminalSettings } from './prepare-loaded-terminal-settings'
 import type { PreparedLoadedProfileSettings } from './prepare-loaded-profile-settings'
 
@@ -159,7 +159,7 @@ export function normalizeLoadedGlobalSettings(
       parsed.settings?.consultBudgetPerMessage
     ),
     debateDefaultRounds: resolveDebateDefaultRounds(parsed.settings?.debateDefaultRounds),
-    delegationRouting: normalizeDelegationRoutingPreferences(parsed.settings?.delegationRouting),
+    delegationRouting: sparseDelegationRoutingPreferences(parsed.settings?.delegationRouting),
     terminalCustomThemes: normalizeTerminalCustomThemes(parsed.settings?.terminalCustomThemes),
     appIcon: normalizeAppIconId(parsed.settings?.appIcon),
     mobilePairingCustomAddress,

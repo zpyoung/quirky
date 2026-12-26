@@ -144,6 +144,28 @@ export function remainingAfterReservations(
   return remainingMicros === null ? null : remainingMicros - reservedMicros
 }
 
+export function isDefaultDelegationRoutingPreferences(
+  preferences: DelegationRoutingPreferences
+): boolean {
+  return (
+    !preferences.enabled &&
+    !preferences.shadowRetention &&
+    preferences.budgetMicros === null &&
+    preferences.fallback.length === 0 &&
+    DELEGATION_ROUTING_ROLES.every((role) => !preferences.roles[role]?.length)
+  )
+}
+
+/** The stored form of the preferences: undefined while they are still the untouched default,
+ *  so an opt-in nobody switched on is never copied into settings snapshots or transfer
+ *  payloads. Readers normalize undefined back to the default. */
+export function sparseDelegationRoutingPreferences(
+  raw: unknown
+): DelegationRoutingPreferences | undefined {
+  const normalized = normalizeDelegationRoutingPreferences(raw)
+  return isDefaultDelegationRoutingPreferences(normalized) ? undefined : normalized
+}
+
 export function sameModelRef(left: DelegationModelRef, right: DelegationModelRef): boolean {
   return left.agent === right.agent && left.model === right.model
 }

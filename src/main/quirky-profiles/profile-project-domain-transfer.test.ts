@@ -64,13 +64,13 @@ function withDatabase<T>(
   }
 }
 
-function seed(id: string, repos: Repo[] = []): void {
+function seed(id: string, repos: Repo[] = [], markerChars = 100_000): void {
   mkdirSync(join(root, 'profiles', id), { recursive: true })
   withDatabase(id, (db) =>
     importProfileStateJson(
       db,
       JSON.stringify({
-        futureOpaque: { z: ['\ud800', null, id], a: 'x'.repeat(100_000) },
+        futureOpaque: { z: ['\ud800', null, id], a: 'x'.repeat(markerChars) },
         ['']: { keep: true },
         ['__proto__']: { inert: true },
         settings: { opencodeSessionCookie: 'enc:v1:sealed-inactive', unknownSetting: [2, 1] },
@@ -358,8 +358,19 @@ describe('profile domain transfers', () => {
 
   it('journals only changed domains and replays target-first with exact revisions', () => {
     const { intent, sourceAfter, targetAfter } = preparedMove()
-    expect(intent.source.replacements.map(({ domain }) => domain)).not.toContain('futureOpaque')
-    expect(JSON.stringify(intent).length).toBeLessThan(40_000)
+    // The invariant behind the old absolute size check: only hash-changed domains are
+    // journaled, and no payload embeds the unrelated opaque marker or a whole snapshot.
+    for (const side of [intent.source, intent.target]) {
+      const beforeByDomain = new Map(side.before.map(({ domain, hash }) => [domain, hash]))
+      for (const { domain, payload } of side.replacements) {
+        expect(domain).not.toBe('futureOpaque')
+        if (payload !== null) {
+          expect(hashProfileStateJson(payload)).not.toBe(beforeByDomain.get(domain))
+          expect(payload).not.toContain('futureOpaque')
+        }
+      }
+    }
+    expect(JSON.stringify(intent)).not.toContain('x'.repeat(10_000))
     persistProfileProjectMoveIntent(root, intent)
     domainState.writeProfileProjectDomainChanges('target', root, intent.target)
     expect(recoverPendingProfileProjectMoves(root)).toBe(1)
@@ -368,6 +379,15 @@ describe('profile domain transfers', () => {
     expect(raw('source').revision).toBe(2)
     expect(raw('target').revision).toBe(2)
     expect(recoverPendingProfileProjectMoves(root)).toBe(0)
+  })
+
+  it('does not grow the intent when an unrelated payload doubles', () => {
+    const first = JSON.stringify(preparedMove().intent).length
+    seed('source', [repo], 200_000)
+    seed('target', [], 200_000)
+    const second = preparedMove().intent
+    expect(JSON.stringify(second)).not.toContain('x'.repeat(10_000))
+    expect(JSON.stringify(second).length).toBe(first)
   })
 
   it.each(['source', 'target'] as const)(
