@@ -43,6 +43,8 @@ export type ResultCheckpoint = {
 export type ResultRules = {
   comparison: ObjectiveComparison
   metrics: TradeoffMetric[]
+  /** Metrics without which a result is not measured at all. */
+  mandatory: TradeoffMetric[]
   constraints: string[]
   order: string[]
   /** The first objective revision whose readings still count. */
@@ -71,23 +73,25 @@ const candidateId = (seq: number): string => `${CANDIDATE_ID}${seq}`
 const readingsNeeded = ({ confirmReadings = DEFAULT_CONFIRM_READINGS }: TradeoffMetric): number =>
   confirmReadings
 
-/** What the results of a loop are compared by; null when its goal has no trade-offs. */
+/** What results are compared by; null when there is no metric to compare them on. */
 export function resultRules(
   adaptive: AdaptiveLoopConfig,
   objective: ObjectiveRevision,
-  environment: string | null
+  environment: string | null,
+  metrics: TradeoffMetric[] = comparedMetrics(adaptive.objective)
 ): ResultRules | null {
   const { objective: goal } = adaptive
-  const metrics = comparedMetrics(goal)
-  if (goal.kind !== 'improve' || metrics.length === 0) {
+  if (metrics.length === 0) {
     return null
   }
   const constraints = (adaptive.constraints ?? []).map(({ id }) => id)
   const since = Math.max(...metrics.map(({ id }) => objective.since[id] ?? objective.revision))
   return {
     metrics,
+    // a trade-off nobody measured leaves a question, but a signal nobody measured proves nothing
+    mandatory: goal.kind === 'complete' ? metrics : metrics.slice(0, 1),
     constraints,
-    order: goal.tradeoffs?.order ?? [],
+    order: goal.kind === 'improve' ? (goal.tradeoffs?.order ?? []) : [],
     since,
     comparison: {
       version: 1,
@@ -113,18 +117,19 @@ export function resultRules(
 
 /** What must be known about any result, whatever its goal. */
 function hostChecks(
-  { metrics }: ResultRules,
+  { mandatory }: ResultRules,
   measures: CheckpointMeasures | null
 ): ComparisonConstraint[] {
   const doubts = new Set(measures?.doubts)
-  const [own] = metrics
-  const taken = measures?.metrics[OBJECTIVE_METRIC_ID]?.readings.length ?? 0
+  const isMeasured = mandatory.every(
+    (metric) => (measures?.metrics[metric.id]?.readings.length ?? 0) >= readingsNeeded(metric)
+  )
   const known = (isKnown: boolean) => (measures && isKnown ? 'passed' : 'unknown')
   const statuses: Record<(typeof HOST_CHECKS)[number], ComparisonConstraint['status']> = {
     workspace: known(!doubts.has('workspace-unknown')),
     'protected-paths': doubts.has('protected-paths') ? 'failed' : known(true),
     attempt: known(!doubts.has('attempt-unfinished')),
-    measured: known(own !== undefined && taken >= readingsNeeded(own))
+    measured: known(isMeasured)
   }
   return HOST_CHECKS.map((name) => ({
     id: `host:${name}`,

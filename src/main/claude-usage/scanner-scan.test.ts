@@ -116,6 +116,48 @@ describe('scanClaudeUsageFiles', () => {
     expect(result.dailyAggregates[2]?.projectLabel).toBe('Repo A')
   })
 
+  it("counts a subagent's own transcript once, in the session that started it", async () => {
+    const root = await makeClaudeProjectsRoot()
+    const projectDir = join(root, '.claude', 'projects', 'project-a')
+    const subagentsDir = join(projectDir, 'session-1', 'subagents')
+    await mkdir(subagentsDir, { recursive: true })
+    const turn = (id: string, inputTokens: number, agent: Record<string, unknown> = {}) =>
+      JSON.stringify({
+        type: 'assistant',
+        sessionId: 'session-1',
+        requestId: `request-${id}`,
+        timestamp: '2026-04-09T10:00:00.000Z',
+        cwd: '/workspace/repo-a',
+        message: {
+          id: `message-${id}`,
+          model: 'claude-sonnet-4-6',
+          usage: { input_tokens: inputTokens, output_tokens: 1 }
+        },
+        ...agent
+      })
+    await writeFile(join(projectDir, 'session-1.jsonl'), turn('parent', 100))
+    await writeFile(
+      join(subagentsDir, 'agent-x.jsonl'),
+      turn('child', 40, { isSidechain: true, agentId: 'x' })
+    )
+
+    vi.resetModules()
+    vi.doMock('os', async () => ({
+      ...(await vi.importActual<typeof Os>('os')),
+      homedir: () => root
+    }))
+    const { scanClaudeUsageFiles } = await import('./scanner')
+    const worktrees = [
+      { repoId: 'repo-1', worktreeId: 'worktree-1', path: '/workspace/repo-a', displayName: 'A' }
+    ]
+    const first = await scanClaudeUsageFiles(worktrees)
+    const again = await scanClaudeUsageFiles(worktrees, first.processedFiles)
+
+    for (const { sessions } of [first, again]) {
+      expect(sessions).toMatchObject([{ sessionId: 'session-1', totalInputTokens: 140 }])
+    }
+  })
+
   it('reuses unchanged transcript projections from the previous scan', async () => {
     const root = await makeClaudeProjectsRoot()
     const projectDir = join(root, '.claude', 'projects', 'project-a')

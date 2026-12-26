@@ -8,7 +8,7 @@ const LOOP_RUBRIC_ARTIFACT_LIMIT = 16
 const LOOP_RUBRIC_MAX_BYTES = 32 * 1024
 
 /** The kind decides the source, so a file a worker wrote can't be selected as a test report. */
-const LoopRubricArtifactSchema = z.discriminatedUnion('kind', [
+export const LoopRubricArtifactSchema = z.discriminatedUnion('kind', [
   z.object({ id: RubricTokenSchema, kind: z.literal('text'), path: snapshotRelativePath }).strict(),
   z
     .object({ id: RubricTokenSchema, kind: z.literal('screenshot'), path: snapshotRelativePath })

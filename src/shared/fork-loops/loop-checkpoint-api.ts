@@ -51,4 +51,6 @@ export type LoopCheckpointApi = {
     loopId: string,
     selection: LoopRestoreSelection
   ): Promise<LoopCheckpointResults['apply']>
+  /** Copies its files into a folder on the loop's host. The workspace doesn't change. */
+  exportCheckpoint(loopId: string, checkpoint: number): Promise<LoopCheckpointResults['export']>
 }

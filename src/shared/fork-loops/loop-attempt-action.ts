@@ -4,6 +4,11 @@ export const LOOP_ATTEMPT_ACTION = {
   itemFinished: 'finished the queue item',
   retried: 'retried after a crash',
   continued: 'started another attempt',
+  wentBack: 'went back to an earlier result',
+  freshSession: 'started a fresh session',
+  newApproach: 'asked for a new approach',
+  agentChanged: 'changed the agent',
+  raced: 'raced several attempts',
   /** Followed by the pause reason. */
   pausedPrefix: 'paused: '
 } as const

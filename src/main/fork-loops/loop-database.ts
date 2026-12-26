@@ -40,6 +40,7 @@ import {
   type LoopAdaptiveFields
 } from './loop-adaptive-columns'
 import { LOOP_ADAPTIVE_SCHEMA_SQL } from './loop-adaptive-schema'
+import { LOOP_AGENT_PLAN_SCHEMA_SQL } from './loop-agent-plan-schema'
 import {
   CHECKPOINT_READ_COLUMNS,
   encodeCheckpointPauseReason,
@@ -55,6 +56,8 @@ import {
   LOOP_SCHEMA_V2_SQL,
   OBJECTIVE_READ_COLUMNS
 } from './loop-objective-schema'
+import { LOOP_RACE_RECORDS_SCHEMA_SQL, LOOP_RACE_SCHEMA_SQL } from './loop-race-schema'
+import { LOOP_RESET_APPROVAL_SCHEMA_SQL } from './loop-reset-approval-schema'
 import { LOOP_RESULT_COMPARISON_SCHEMA_SQL } from './loop-result-comparison-schema'
 
 /** One step per version, in order; an entry's place is its version. */
@@ -66,7 +69,11 @@ const LOOP_MIGRATIONS = [
   LOOP_RESULT_COMPARISON_SCHEMA_SQL,
   LOOP_FLOW_SCHEMA_SQL,
   LOOP_HANDOFF_SCHEMA_SQL,
-  LOOP_REFEREE_SCHEMA_SQL
+  LOOP_REFEREE_SCHEMA_SQL,
+  LOOP_AGENT_PLAN_SCHEMA_SQL,
+  LOOP_RACE_SCHEMA_SQL,
+  LOOP_RACE_RECORDS_SCHEMA_SQL,
+  LOOP_RESET_APPROVAL_SCHEMA_SQL
 ]
 export const LOOP_DATABASE_SCHEMA_VERSION = LOOP_MIGRATIONS.length
 export const LOOP_DATABASE_BUSY_TIMEOUT_MS = 5_000
@@ -179,12 +186,14 @@ export type LoopInsert = Pick<
       | 'reviewedHitsThrough'
       | 'restoreEpoch'
       | 'exploredThrough'
+      | 'criticReviewedThrough'
+      | 'agentPanes'
       | 'flowBaseline'
     >
   >
 
 export type LoopPatch = Partial<
-  Omit<StoredLoop, 'id' | 'createdAt' | 'updatedAt' | 'objective' | 'restoreEpoch'>
+  Omit<StoredLoop, 'id' | 'createdAt' | 'updatedAt' | 'objective' | 'restoreEpoch' | 'agentPanes'>
 >
 
 export type StoredIteration = {
@@ -207,13 +216,17 @@ export type StoredIteration = {
   checkpointCommit: string | null
   error: string | null
   queueClaim: string | null
+  /** The agent session that worked on it; null for a loop without an agent plan. */
+  agentSession: number | null
 }
 
 export type IterationInsert = Pick<StoredIteration, 'n' | 'attempt' | 'promptSent' | 'startedAt'> &
-  Partial<Omit<StoredIteration, 'loopId' | 'n' | 'attempt' | 'promptSent' | 'startedAt'>>
+  Partial<
+    Omit<StoredIteration, 'loopId' | 'n' | 'attempt' | 'promptSent' | 'startedAt' | 'agentSession'>
+  >
 
 export type IterationPatch = Partial<
-  Omit<StoredIteration, 'loopId' | 'n' | 'attempt' | 'startedAt' | 'queueClaim'>
+  Omit<StoredIteration, 'loopId' | 'n' | 'attempt' | 'startedAt' | 'queueClaim' | 'agentSession'>
 >
 
 export type QueueItem = {
@@ -280,9 +293,6 @@ const LoopRowSchema = z.object({
   flow_baseline: z.string().nullable(),
   adaptive_json: z.string().nullable(),
   since_json: z.string().nullable(),
-  checkpoints_json: z.string().nullable(),
-  handoff_json: z.string().nullable(),
-  referee_json: z.string().nullable(),
   restore_epoch: z.number(),
   explored_through: z.number()
 })
@@ -306,7 +316,8 @@ const IterationRowSchema = z.object({
   protected_path_hits_json: z.string().nullable(),
   checkpoint_commit: z.string().nullable(),
   error: z.string().nullable(),
-  queue_claim: z.string().nullable()
+  queue_claim: z.string().nullable(),
+  agent_session: z.number().nullable()
 })
 
 const QueueRowSchema = z.object({
@@ -329,13 +340,13 @@ const SteerNoteRowSchema = z.object({
 export const LOOP_COLUMNS = `id, worktree_id, workspace_kind, execution_host_id, name, slug, agent,
   launch_overrides_json, preset, config_json, state, pause_reason, pause_detail, tab_id, pane_key,
   pty_id, detached, iterations_completed, active_ms, cost_usd, skipped_ticks, next_iteration_at,
-  created_at, updated_at, ended_at, adaptive_pause_reason, checkpoint_pause_reason, checkpoints_json,
-  flow_queries, handoff_pause_reason, handoff_json, referee_json`
+  created_at, updated_at, ended_at, adaptive_pause_reason, checkpoint_pause_reason, flow_queries,
+  handoff_pause_reason`
 export const LOOP_READ_COLUMNS = `${LOOP_COLUMNS}, flow_baseline, ${CHECKPOINT_READ_COLUMNS}, ${OBJECTIVE_READ_COLUMNS}, ${ADAPTIVE_READ_COLUMNS}`
 
 export const ITERATION_COLUMNS = `loop_id, n, attempt, prompt_sent, started_at, ended_at, end_reason,
   check_json, evaluator_json, diff_json, cost_usd, markers_json, output_tail, tree_before, tree_after,
-  protected_path_hits_json, checkpoint_commit, error, queue_claim`
+  protected_path_hits_json, checkpoint_commit, error, queue_claim, agent_session`
 
 export const QUEUE_COLUMNS = 'loop_id, id, position, body, state, claim'
 export const STEER_NOTE_COLUMNS = 'loop_id, id, body, created_at, consumed_by_iteration'
@@ -371,9 +382,6 @@ export function patchAssignments(patch: LoopPatch): [string, Database.BindValue]
   assign(out, 'preset', patch.preset, identity)
   assign(out, 'config_json', patch.config, encodeConfig)
   assign(out, 'flow_queries', patch.config, encodeFlowQueries)
-  assign(out, 'checkpoints_json', patch.config, ({ checkpoints }) => nullableJson(checkpoints))
-  assign(out, 'handoff_json', patch.config, ({ handoff }) => nullableJson(handoff))
-  assign(out, 'referee_json', patch.config, ({ referee }) => nullableJson(referee))
   assign(out, 'state', patch.state, identity)
   assign(out, 'pause_reason', patch.pauseReason, encodePauseReason)
   assign(out, 'adaptive_pause_reason', patch.pauseReason, encodeAdaptivePauseReason)
@@ -487,7 +495,8 @@ export function toStoredIteration(raw: unknown): StoredIteration {
         : parseJson(z.array(z.string()), row.protected_path_hits_json),
     checkpointCommit: row.checkpoint_commit,
     error: row.error,
-    queueClaim: row.queue_claim
+    queueClaim: row.queue_claim,
+    agentSession: row.agent_session
   }
 }
 

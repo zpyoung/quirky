@@ -1,4 +1,9 @@
 import { Text } from 'react-native'
+import {
+  isRaceOpen,
+  isRaceWaiting,
+  RaceStateSchema
+} from '../../../../src/shared/fork-loops/loop-race'
 import type { LoopWorktreeSummary, PauseReason } from '../../../../src/shared/fork-loops/loop-types'
 import { colors } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
@@ -43,11 +48,22 @@ const GOAL_STATUS_TEXT = new Map<string, string>([
   ['verified', 'verified complete']
 ])
 
-function describeLoopState({
-  state,
-  pauseReason,
-  goalStatus
-}: LoopWorktreeSummary['primary']): string {
+/** Null without a race, and for a race state that only a newer host knows. */
+function describeRace({ race }: LoopWorktreeSummary['primary']): string | null {
+  if (!race || !RaceStateSchema.safeParse(race.state).success || !isRaceOpen(race)) {
+    return null
+  }
+  return isRaceWaiting(race)
+    ? 'needs your choice on your computer'
+    : `racing ${race.workers.total} approaches`
+}
+
+function describeLoopState(loop: LoopWorktreeSummary['primary']): string {
+  const { state, pauseReason, goalStatus } = loop
+  const race = goalStatus === 'decision' ? null : describeRace(loop)
+  if (race) {
+    return race
+  }
   const goal = goalStatus && GOAL_STATUS_TEXT.get(goalStatus)
   if (goal) {
     return goal

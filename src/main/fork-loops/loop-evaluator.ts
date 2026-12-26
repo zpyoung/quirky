@@ -46,6 +46,7 @@ export type LoopEvaluationArgs = {
 }
 
 export const EVALUATOR_TIMEOUT_MS = 120_000
+export const DEFAULT_EVALUATOR_MODEL = 'haiku'
 const EVALUATOR_MAX_OUTPUT_BYTES = 256 * 1024
 const EVIDENCE_TAIL_CHARS = 4000
 const REASON_MAX_CHARS = 300
@@ -76,6 +77,8 @@ export function evaluatorArgs(
     outputFormat?: 'text' | 'json'
     maxCostUsd?: number | null
     leavesNoSession?: boolean
+    /** Only Claude's CLI is ever asked for one. */
+    model?: string
   } = {}
 ): string[] {
   return binary === 'codex'
@@ -90,7 +93,7 @@ export function evaluatorArgs(
     : [
         '-p',
         '--model',
-        'haiku',
+        options.model ?? DEFAULT_EVALUATOR_MODEL,
         '--output-format',
         options.outputFormat ?? 'text',
         '--permission-mode',

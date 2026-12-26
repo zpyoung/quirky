@@ -1,13 +1,18 @@
 import { randomUUID } from 'node:crypto'
-import { countedProgress, groupOutcomes } from '../../shared/fork-loops/adaptive-assessment'
-import { decideAdaptive } from '../../shared/fork-loops/adaptive-decision'
+import {
+  countedProgress,
+  groupOutcomes,
+  withClosedFinding
+} from '../../shared/fork-loops/adaptive-assessment'
+import { decideAdaptive, outcomeOf } from '../../shared/fork-loops/adaptive-decision'
 import { decisionBasis } from '../../shared/fork-loops/adaptive-decision-record'
 import {
   collectScopeEvidence,
   evidenceScopeOf,
   latestIterationGroups,
   LOOP_EVIDENCE_SCOPE,
-  settledIterationsOf
+  settledIterationsOf,
+  type FilesReplacedAt
 } from '../../shared/fork-loops/adaptive-evidence-groups'
 import type {
   LoopObservation,
@@ -30,6 +35,10 @@ import { LIMIT_RESET_GRACE_MS } from '../../shared/fork-loops/loop-decision-rule
 import { knownProgress } from '../../shared/fork-loops/loop-known-progress'
 import type { IterationEvidence } from '../../shared/fork-loops/loop-types'
 import { structuralValuesEqual } from '../../shared/structural-value-equality'
+import { CRITIC_SIGNAL_ID } from '../../shared/fork-loops/loop-critic-hold'
+import { filesReplacedAt } from './loop-applied-restores'
+import { workingLoop } from './loop-agent-sessions'
+import { directedStep, racedStep, type LoopStep } from './loop-between-iterations'
 import type { StoredIteration, StoredLoop } from './loop-database'
 import { readHistory } from './loop-decision-input'
 import { measurementEnvironment } from './loop-measurement-environment'
@@ -39,15 +48,13 @@ import {
   type IterationEnd
 } from './loop-checkpoint-recorder'
 import type { IterationContext, LoopDriverDeps, LoopTargets } from './loop-driver-types'
-import { isLoopFile } from './loop-iteration-evidence'
 import { claimQueueItem } from './loop-queue-claim'
-import { readOutputs } from './loop-output-files'
+import type { LoopDecisionProposal } from './loop-owner-decisions'
 import { LoopReferee } from './loop-referee'
+import { LoopRefereeStep, type StepInstead } from './loop-referee-step'
 import { observeSignals } from './loop-signal-observer'
-import { parseWorkspaceInput, workspaceInput } from './loop-workspace-input'
-
-const WORKSPACE_UNREADABLE = 'the workspace state could not be read'
-const CHANGED_FILES_SHOWN = 3
+import { spoiledObservation, type InputIdentity } from './loop-workspace-input'
+import { isAsLeftBy, readWorkspaceInput } from './loop-workspace-reading'
 
 export type Attempt = Pick<StoredIteration, 'n' | 'attempt'>
 export type ObjectiveStatus = {
@@ -56,8 +63,6 @@ export type ObjectiveStatus = {
   restored: string[]
   input: string | null
 }
-
-type InputIdentity = { id: string | null; changedFiles: string[] }
 
 /**
  * The adaptive half of a loop's driver: measures signals on this host, files the observations and
@@ -77,18 +82,28 @@ export class LoopObjectiveRunner {
   private recorded: LoopObservation[] | null = null
   private usageLimit: IterationEvidence['usageLimit'] = null
   private readonly recorder: LoopCheckpointRecorder | null
-  private readonly referee: LoopReferee | null
+  private readonly referee: LoopRefereeStep | null
 
   constructor(
     private readonly loopId: string,
     private readonly deps: LoopDriverDeps,
-    private readonly now: () => number
+    private readonly now: () => number,
+    private readonly driver: {
+      /** Aborts on every pause and stop. */
+      haltSignal(): AbortSignal
+      /** Files the time that passed since the last call. */
+      accrue(): void
+    }
   ) {
     const { checkpoints, referee } = deps
     this.recorder = checkpoints
       ? new LoopCheckpointRecorder(loopId, { ...deps, checkpoints })
       : null
-    this.referee = referee ? new LoopReferee(loopId, { ...deps, referee }, now) : null
+    this.referee = referee
+      ? new LoopRefereeStep(
+          new LoopReferee(loopId, { ...deps, referee }, now, () => driver.accrue())
+        )
+      : null
   }
 
   /**
@@ -101,6 +116,18 @@ export class LoopObjectiveRunner {
     this.lastAssistantMessage = undefined
     this.usageLimit = null
     this.workspaceMayHaveChanged(this.recorder?.restoredAfter(reviewed) ? null : reviewed)
+  }
+
+  /** Another agent works now: the last limit was its predecessor's, and so was the advice. */
+  agentReplaced(): void {
+    this.usageLimit = null
+    this.referee?.agentReplaced()
+  }
+
+  /** A race replaced the loop's files, so nothing measured or advised about the old ones holds. */
+  filesReplaced(): void {
+    this.referee?.forget()
+    this.workspaceMayHaveChanged(null)
   }
 
   async iterationSending(ctx: IterationContext): Promise<void> {
@@ -116,12 +143,13 @@ export class LoopObjectiveRunner {
     end: IterationEnd & { lastAssistantMessage: string | undefined }
   ): Promise<void> {
     this.lastAssistantMessage = end.lastAssistantMessage
+    this.referee?.forget()
     this.workspaceMayHaveChanged({ n: ctx.n, attempt: ctx.attempt })
     await this.recorder?.iterationEnded(ctx, end)
   }
 
   /** Decides, and files and publishes the explanation when it differs from the last one. */
-  async decide(readInput: () => DecideNextInput): Promise<LoopAction> {
+  async decide(readInput: () => DecideNextInput): Promise<LoopStep> {
     if (this.input === undefined) {
       this.input = await this.measureInput()
     }
@@ -133,6 +161,8 @@ export class LoopObjectiveRunner {
     if (!adaptive || !loop.objective) {
       return decideNext(base)
     }
+    const { agents, agentServices } = this.deps
+    const gate = agentServices?.standings.gate(loop, this.input)
     const input = {
       ...base,
       // a watch can act days after its last iteration, when the limit that one ended under is history
@@ -142,10 +172,17 @@ export class LoopObjectiveRunner {
         observations: this.observations(),
         currentInput: this.input,
         attemptsSince: this.attemptsSince,
-        reviewedHitsThrough: loop.reviewedHitsThrough
+        reviewedHitsThrough: loop.reviewedHitsThrough,
+        ...(gate ? { agents: gate } : {})
       }
     }
-    const { action, explanation } = decideAdaptive(input, adaptive)
+    const raceTurns = this.deps.raceTurns?.concerns(loop) ? this.deps.raceTurns : undefined
+    const decided = decideAdaptive(input, adaptive)
+    const isHalted = base.hold.userPaused || base.hold.stopRequested !== null
+    const back = isHalted ? null : (raceTurns?.pauseAfterTakingBack(loop.id) ?? null)
+    const hold = back ?? raceTurns?.holdBefore({ loop, input, action: decided.action })
+    const action = hold ?? decided.action
+    const explanation = hold ? { ...decided.explanation, ...outcomeOf(hold) } : decided.explanation
     const file = (filed: ObjectiveExplanation): void => {
       const previous = store.listDecisions(this.loopId, 1).at(-1)
       if (!previous || !structuralValuesEqual(previous.explanation, filed)) {
@@ -158,13 +195,52 @@ export class LoopObjectiveRunner {
       }
     }
     file(explanation)
+    if (back) {
+      return back
+    }
     const recorder = base.loop.checkpoints ? this.recorder : null
     const referee = base.loop.referee ? this.referee : null
-    if ((!recorder && !referee) || action.kind === 'observe') {
+    // asked also when the plan is gone, because its last agent may still hold the work
+    const director = agents?.working(this.loopId) ? agentServices?.director : undefined
+    const claims = action.kind === 'observe' && action.claim !== undefined
+    const isAsked =
+      action.kind === 'observe'
+        ? claims && director !== undefined
+        : Boolean(recorder || referee || director || raceTurns)
+    if (!isAsked) {
       return action
     }
     const stands = (): boolean =>
-      structuralValuesEqual(readInput().hold, base.hold) && this.row().updatedAt === loop.updatedAt
+      structuralValuesEqual(readInput().hold, base.hold) &&
+      this.row().updatedAt === loop.updatedAt &&
+      !raceTurns?.pauseAfterTakingBack(loop.id)
+    const propose = (proposal: LoopDecisionProposal): void =>
+      this.deps.propose?.(this.loopId, proposal)
+    // a stall that may be raced is raced before the plan's steps
+    const instead: StepInstead = async (due, explained, isCurrent) => {
+      const raced =
+        raceTurns &&
+        (await racedStep(raceTurns, { loop: this.row(), input, action: due }, explained, file))
+      if (raced) {
+        return raced
+      }
+      if (!director) {
+        return null
+      }
+      if (!isCurrent()) {
+        return 'overtaken'
+      }
+      const step = await directedStep(
+        director,
+        { loop: this.row(), action: due, explanation: explained, stands: isCurrent },
+        file,
+        propose
+      )
+      if (step === 'again') {
+        this.deps.attempts?.recordStep(this.loopId, 'newApproach')
+      }
+      return step
+    }
     let checked: CheckpointDecision = (await recorder?.afterDecision({
       loop: this.row(),
       input,
@@ -174,22 +250,42 @@ export class LoopObjectiveRunner {
       workspaceInput: this.input,
       stands
     })) ?? { kind: 'proceed' }
+    if ((director || raceTurns) && checked.kind === 'proceed') {
+      const step = stands() ? await instead(action, explanation, stands) : 'overtaken'
+      if (step) {
+        return step === 'again' || step === 'overtaken' ? this.decide(readInput) : step
+      }
+    }
     if (referee && checked.kind === 'proceed' && stands()) {
-      const advised = await referee.afterDecision({ loop, input, action, explanation, stands })
-      if (advised.kind === 'wait') {
-        return { kind: 'wait', until: advised.until, reason: 'pacing' }
+      const step = await referee.afterDecision({
+        loop,
+        input,
+        action,
+        explanation,
+        stands,
+        halt: this.driver.haltSignal(),
+        gate,
+        acts: { onPlan: director !== undefined, onRaces: raceTurns !== undefined },
+        instead,
+        file,
+        propose,
+        readHold: () => readInput().hold,
+        row: () => this.row()
+      })
+      if (step === 'again') {
+        return this.decide(readInput)
       }
-      if (advised.kind === 'escalate') {
-        const { detail } = advised
-        file({ ...explanation, outcome: 'best-effort', reason: 'no-progress', detail })
-        return { kind: 'pause', reason: 'no-progress', detail }
-      }
-      if (advised.kind === 'backtrack' && this.recorder) {
-        const { checkpoint, why } = advised
-        checked = await this.recorder.goBackOnAdvice(this.row(), checkpoint, why, stands)
+      if (step?.kind === 'backtrack') {
+        if (this.recorder) {
+          const { checkpoint, why } = step
+          checked = await this.recorder.goBackOnAdvice(this.row(), checkpoint, why, stands)
+        }
+      } else if (step) {
+        return step
       }
     }
     if (checked.kind === 'restored') {
+      this.deps.attempts?.recordStep(this.loopId, 'wentBack')
       this.workspaceMayHaveChanged(null)
       this.deps.changed(this.loopId)
       return this.decide(readInput)
@@ -201,7 +297,7 @@ export class LoopObjectiveRunner {
       const reason = 'checkpoint-recovery'
       file({ ...explanation, outcome: 'paused', reason, detail: checked.detail })
       if (checked.proposal) {
-        this.deps.propose?.(this.loopId, checked.proposal)
+        propose(checked.proposal)
       }
       return { kind: 'pause', reason, detail: checked.detail }
     }
@@ -222,12 +318,33 @@ export class LoopObjectiveRunner {
     if (!adaptive || !loop.objective) {
       return
     }
-    const scope = evidenceScopeOf(loop.config, store.listQueue(this.loopId))
+    const scope = this.scopeOf(loop)
     const targets = await this.targets(loop)
     const before = await this.readInput(targets, this.input ?? null)
     if (action.compare && before.id !== this.input) {
       // the metric says nothing about this state yet, so there is no tie for a comparison to break
       this.input = before.id
+      return
+    }
+    const verifies = this.deps.verifies?.(this.loopId)
+    if (action.signals.includes(CRITIC_SIGNAL_ID)) {
+      const reviewed = await this.deps.agentServices?.critic.run({
+        loop,
+        scope,
+        reason: action.reason,
+        input: before.id,
+        ...(verifies === undefined ? {} : { verifies }),
+        targets,
+        signal,
+        readInput: async () => (await this.readInput(targets, before.id)).id
+      })
+      if (reviewed) {
+        this.recorded = null
+        this.input = reviewed.input
+        if (!reviewed.isFiled) {
+          this.workspaceMayHaveChanged(null)
+        }
+      }
       return
     }
     const observations = await observeSignals({
@@ -240,7 +357,12 @@ export class LoopObjectiveRunner {
       iteration: this.lastSettled(scope),
       lastAssistantMessage: this.lastAssistantMessage,
       isAsLeftBy: async (iteration) =>
-        (await this.isAsLeftBy(iteration, before.id, targets)) &&
+        (await isAsLeftBy(tools, {
+          iteration,
+          input: before.id,
+          targets,
+          isUntouched: this.leftBy?.n === iteration.n && this.leftBy.attempt === iteration.attempt
+        })) &&
         // an earlier check of this round may have written files, which would discard the verdict
         (await this.readInput(targets, before.id)).id === before.id,
       input: before.id,
@@ -249,7 +371,11 @@ export class LoopObjectiveRunner {
         : {}),
       targets,
       tools,
-      meter: this.deps.meterFor?.({ loopId: this.loopId, reason: action.reason }),
+      meter: this.deps.meterFor?.({
+        loopId: this.loopId,
+        reason: action.reason,
+        ...(verifies === undefined ? {} : { verifies })
+      }),
       signal,
       now: this.now
     })
@@ -267,7 +393,7 @@ export class LoopObjectiveRunner {
     this.record(
       after.id !== null && after.id === before.id
         ? observations
-        : observations.map((observation) => spoiled(observation, after)),
+        : observations.map((observation) => spoiledObservation(observation, after)),
       loop.restoreEpoch
     )
   }
@@ -280,7 +406,8 @@ export class LoopObjectiveRunner {
 
   /** The same lines apart, with the workspace state the failures were measured on. */
   objectiveStatus(): ObjectiveStatus {
-    const { adaptive } = this.row().config
+    const loop = this.row()
+    const { adaptive } = loop.config
     const last = this.deps.store.listDecisions(this.loopId, 1).at(-1)
     if (!adaptive || !last) {
       return { goal: [], failures: [], restored: [], input: null }
@@ -288,7 +415,10 @@ export class LoopObjectiveRunner {
     const { explanation } = last
     const cited = this.observations().filter(({ seq }) => explanation.evidence.includes(seq))
     return {
-      goal: describeObjectiveGoal(adaptive, explanation, cited),
+      goal: [
+        ...describeObjectiveGoal(adaptive, explanation, cited),
+        ...(this.deps.agentServices?.standings.promptLines(loop) ?? [])
+      ],
       failures: describeObjectiveFailures(adaptive, explanation, cited),
       restored: this.recorder?.workerNote(this.lastAttempt(LOOP_EVIDENCE_SCOPE)) ?? [],
       input: this.input ?? null
@@ -298,6 +428,18 @@ export class LoopObjectiveRunner {
   /** How the last settled attempt did, as the referee reads it; null when nothing was measured. */
   lastProgress(): ProgressVerdict | null {
     const loop = this.row()
+    const scope = this.scopeOf(loop)
+    const last = this.lastSettled(scope)
+    const progress = last && this.progressAfter(last, loop, scope)
+    const closing = this.deps.agentServices?.standings.closingIterations(loop, this.replacedAt())
+    return progress && withClosedFinding(progress, closing?.has(last.n) === true)
+  }
+
+  private progressAfter(
+    last: StoredIteration,
+    loop: StoredLoop,
+    scope: string
+  ): ProgressVerdict | null {
     const { adaptive } = loop.config
     if (!adaptive || !loop.objective) {
       return null
@@ -305,8 +447,12 @@ export class LoopObjectiveRunner {
     const { kind } = adaptive.objective
     if (kind === 'maintain') {
       // a watch judges its samples, never one repair against another
-      const last = this.deps.store.listDecisions(this.loopId, 1).at(-1)?.explanation
-      return last?.progress ? knownProgress(kind, last.progress, last.unmet) : null
+      const decided = this.deps.store.listDecisions(this.loopId, 1).at(-1)?.explanation
+      return decided?.progress ? knownProgress(kind, decided.progress, decided.unmet) : null
+    }
+    const compared = this.deps.checkpoints?.checkpoints.comparedProgress(loop)
+    if (compared) {
+      return compared.after(last)
     }
     const evidence = collectScopeEvidence(
       {
@@ -316,9 +462,9 @@ export class LoopObjectiveRunner {
         attemptsSince: this.attemptsSince
       },
       readHistory(this.deps, this.loopId),
-      evidenceScopeOf(loop.config, this.deps.store.listQueue(this.loopId))
+      scope
     )
-    const [group] = latestIterationGroups(evidence, 1)
+    const [group] = latestIterationGroups(evidence, 1, this.replacedAt())
     const outcome = group && groupOutcomes(adaptive, evidence).get(group)
     if (!outcome) {
       return null
@@ -329,7 +475,7 @@ export class LoopObjectiveRunner {
 
   /** The limit in force at `now`; one that has just reset holds until the grace a wait gives it ends. */
   private usageLimitAt(now: number, loop: StoredLoop): IterationEvidence['usageLimit'] {
-    const read = this.deps.tools.readUsageLimit(loop.agent)
+    const read = this.deps.tools.readUsageLimit(workingLoop(loop, this.deps.agents).agent)
     const resetAt = this.usageLimit?.resetsAt ?? null
     const inGrace =
       loop.config.resumeAtLimitReset &&
@@ -366,6 +512,14 @@ export class LoopObjectiveRunner {
     return this.deps.targets(loop.worktreeId).catch(() => null)
   }
 
+  private replacedAt(): FilesReplacedAt {
+    return filesReplacedAt(this.deps.checkpoints?.store, this.loopId)
+  }
+
+  private scopeOf(loop: StoredLoop): string {
+    return evidenceScopeOf(loop.config, this.deps.store.listQueue(this.loopId))
+  }
+
   private lastAttempt(scope: string): LoopAttempt | null {
     const row = this.lastSettled(scope)
     return row && { n: row.n, attempt: row.attempt }
@@ -386,91 +540,12 @@ export class LoopObjectiveRunner {
     return (await this.readInput(await this.targets(this.row()), known)).id
   }
 
-  /** Identifies the workspace, treating the loop's own notes and log as no change from `known`. */
-  private async readInput(
-    targets: LoopTargets | null,
-    known: string | null
-  ): Promise<InputIdentity> {
-    if (!targets) {
-      return { id: null, changedFiles: [] }
-    }
-    const { workspace } = targets
-    const roots = this.row().config.checkpoints?.outputs
-    const outputs = roots?.length ? await readOutputs(workspace.workspacePath, roots) : null
-    if (workspace.kind !== 'git' || !workspace.runGit) {
-      return { id: workspaceInput({ session: this.folderInput }, outputs), changedFiles: [] }
-    }
-    const tree = await this.deps.tools.snapshotTree(workspace)
-    if (!tree) {
-      return { id: null, changedFiles: [] }
-    }
-    const id = workspaceInput({ tree: tree.treeId }, outputs)
-    const before = known === null ? null : parseWorkspaceInput(known)
-    if (before === null || before.tree === null) {
-      return { id, changedFiles: [] }
-    }
-    if (before.outputs !== parseWorkspaceInput(id).outputs) {
-      return { id, changedFiles: ['a named output'] }
-    }
-    const changedFiles = await this.changedFiles(before.tree, tree.treeId, workspace)
-    return { id: changedFiles?.length === 0 ? known : id, changedFiles: changedFiles ?? [] }
-  }
-
-  /** Whether `input` is the workspace as `iteration` left it, as far as this host can tell. */
-  private async isAsLeftBy(
-    iteration: StoredIteration,
-    input: string | null,
-    targets: LoopTargets | null
-  ): Promise<boolean> {
-    if (!targets || input === null) {
-      return false
-    }
-    const { tree, outputs } = parseWorkspaceInput(input)
-    if (tree === null || outputs !== null) {
-      const { leftBy } = this
-      const untouched = leftBy?.n === iteration.n && leftBy.attempt === iteration.attempt
-      if (tree === null || !untouched) {
-        return untouched
-      }
-    }
-    const changedFiles =
-      iteration.treeAfter === null
-        ? null
-        : await this.changedFiles(iteration.treeAfter, tree, targets.workspace)
-    return changedFiles?.length === 0
-  }
-
-  /** What differs between two trees besides the loop's own notes and log; null when unmeasured. */
-  private async changedFiles(
-    before: string,
-    after: string,
-    workspace: LoopTargets['workspace']
-  ): Promise<string[] | null> {
-    if (before === after) {
-      return []
-    }
-    const diff = await this.deps.tools.diffTrees(
-      { treeId: before, headSha: null },
-      { treeId: after, headSha: null },
-      workspace
-    )
-    return diff && diff.files.filter((file) => !isLoopFile(file))
-  }
-}
-
-/** The files moved under the measurement, so it describes neither the old state nor the new one. */
-function spoiled(observation: NewLoopObservation, after: InputIdentity): NewLoopObservation {
-  const files = after.changedFiles.slice(0, CHANGED_FILES_SHOWN).join(', ')
-  return {
-    ...observation,
-    input: after.id,
-    value: {
-      kind: 'unknown',
-      reason:
-        after.id === null
-          ? WORKSPACE_UNREADABLE
-          : `the workspace changed while it was being checked${files ? `: ${files}` : ''}`
-    },
-    reliability: 'unavailable'
+  private readInput(targets: LoopTargets | null, known: string | null): Promise<InputIdentity> {
+    return readWorkspaceInput(this.deps.tools, {
+      targets,
+      outputRoots: this.row().config.checkpoints?.outputs,
+      folderInput: () => this.folderInput,
+      known
+    })
   }
 }

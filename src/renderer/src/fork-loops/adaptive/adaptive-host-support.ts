@@ -6,10 +6,13 @@ import {
 } from '@/runtime/local-runtime-capabilities'
 import { useAppStore } from '@/store'
 import {
+  LOOPS_AGENT_ROTATION_RUNTIME_CAPABILITY,
+  LOOPS_AGENTS_RUNTIME_CAPABILITY,
   LOOPS_ADAPTIVE_RUNTIME_CAPABILITY,
   LOOPS_BUDGET_RUNTIME_CAPABILITY,
   LOOPS_OBJECTIVE_DRAFT_RUNTIME_CAPABILITY,
   LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
+  LOOPS_RESET_APPROVAL_RUNTIME_CAPABILITY,
   LOOPS_RUBRIC_RUNTIME_CAPABILITY,
   LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
 } from '../../../../shared/fork-loops/capability'
@@ -48,6 +51,13 @@ export type AdaptiveHostSupport = {
   rubric: boolean
   suggestions: boolean
   tradeoffs: boolean
+  /** Going back to an earlier result. */
+  checkpoints: boolean
+  resetApproval: boolean
+  /** Exploration levels and the critic. */
+  agents: boolean
+  /** Handing the work to another agent. */
+  agentRotation: boolean
 }
 
 export function adaptiveHostSupport(capabilities: readonly string[] | null): AdaptiveHostSupport {
@@ -68,7 +78,11 @@ export function adaptiveHostSupport(capabilities: readonly string[] | null): Ada
     budget: has(LOOPS_BUDGET_RUNTIME_CAPABILITY),
     rubric: has(LOOPS_RUBRIC_RUNTIME_CAPABILITY),
     suggestions: has(LOOPS_OBJECTIVE_DRAFT_RUNTIME_CAPABILITY),
-    tradeoffs: has(LOOPS_TRADEOFFS_RUNTIME_CAPABILITY) && has(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY)
+    tradeoffs: has(LOOPS_TRADEOFFS_RUNTIME_CAPABILITY) && has(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY),
+    checkpoints: has(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY),
+    resetApproval: has(LOOPS_RESET_APPROVAL_RUNTIME_CAPABILITY),
+    agents: has(LOOPS_AGENTS_RUNTIME_CAPABILITY),
+    agentRotation: has(LOOPS_AGENT_ROTATION_RUNTIME_CAPABILITY)
   }
 }
 

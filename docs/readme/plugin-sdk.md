@@ -2455,6 +2455,17 @@ When an Improve loop's results trade one number for another, someone can choose 
 `interventions.resultChosen` names the current choice, even if that checkpoint was withdrawn since. It is
 null for a choice that was taken back.
 
+Several agents can work on one loop. `roles.worker` is the one it was started with. When another agent
+or model worked on it, or its settings let one, `roles.otherWorkers` is true and the model is null.
+Compare loops only if `policy.agents`, `policy.race` and `policy.asksBeforeReset` match as well. A host
+that is too old for these settings leaves the fields out. `policy.limits` has a code for each of them,
+and a later host can add more, so keep codes you don't know.
+
+A race lets several agents work on the goal at once. Its cost and working time, added up over its
+workers, are in `total` and in `races`, but in no attempt. `total` also holds checks from before the
+first attempt or a race, so the parts can add up to less. `appliedBy` says whether the race's own rule or a
+person applied its result. That isn't a restore, and a race's files aren't among `checkpoints`.
+
 With a handoff policy, `policy.sessionPolicy` decides nothing. Each attempt's `sessionPolicy` says
 whether it got a new session, and is null when the host no longer knows. `policy.advice` says whether
 progress advice was followed, not what it said. `limits` names every limit that was set and never its
@@ -3076,6 +3087,22 @@ approval.
 unrecorded. `@quirky/plugin-sdk/objective-comparison-fixtures` exports data-only comparison and
 selection cases. Run them in each consumer. The Evaluations plugin
 checks its experiment plans and verdicts with this comparison, but nothing in the app starts one yet.
+
+### Attempts that ran side by side
+
+`@quirky/plugin-sdk/parallel-attempt-fixtures` holds the rules for several workers on one goal as data.
+Each engine keeps its own code and runs these cases against it.
+
+- `PARALLEL_ATTEMPT_FIXTURES`: what the attempts came to. Equal files count once, and the lowest lane is
+  the original. Files that arrive after their wave closed, or from work nobody saw end, never join, but
+  what they cost still counts. No check changes a frozen set. A later wave builds only on a verified
+  result. At most one eligible result is ever applied.
+- `MATCHED_RUN_FIXTURES`: whether parallel or one-at-a-time work did better. The answer is
+  `inconclusive` unless both had the same start, objective, machine, workers and shares, and known costs
+  within a tenth of each other. One pair is one observation, so don't derive a default from it.
+
+The loop rules that run them are `src/shared/fork-loops/loop-race-results.ts` and
+`loop-race-comparison.ts`.
 
 ## Shared budget reservations
 

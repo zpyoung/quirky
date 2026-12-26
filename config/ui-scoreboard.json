@@ -1829,6 +1829,28 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "loop-agents-critics-races",
+      "sourceSha": "84687d3ab188487a089ffcd6696f43b8040d013a",
+      "runId": 51859777129,
+      "specs": [
+        "tests/e2e/loop-adaptive-run.spec.ts",
+        "tests/e2e/loop-adaptive-setup.spec.ts",
+        "tests/e2e/loop-agents.spec.ts",
+        "tests/e2e/loop-competing-approaches.spec.ts",
+        "tests/e2e/loop-goal-kinds.spec.ts",
+        "tests/e2e/loop-handoff-setup.spec.ts",
+        "tests/e2e/loop-older-paired-host.spec.ts",
+        "tests/e2e/loop-owner-decision.spec.ts",
+        "tests/e2e/loop-progress-advice.spec.ts",
+        "tests/e2e/loop-rubric.spec.ts",
+        "tests/e2e/paired-loop-controls.spec.ts",
+        "tests/e2e/source-control-create-pr-intent-switch.spec.ts",
+        "tests/e2e/source-control-pr-generation-switch.spec.ts",
+        "tests/e2e/source-control-pr-linked-issue-ai.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "workstream-paired-close-request",
       "sourceSha": "ea1ae34faad89b3be82fa9010dcc092021c14d61",
       "runId": 51867438655,

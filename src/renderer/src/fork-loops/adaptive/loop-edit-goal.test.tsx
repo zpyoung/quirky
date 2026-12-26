@@ -7,7 +7,8 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import {
   completeObjective,
   improveObjective,
-  makeAdaptiveLoop
+  makeAdaptiveLoop,
+  raceOf
 } from '../../../../shared/fork-loops/adaptive-loop.test-fixture'
 import { tradeoffObjective } from '../../../../shared/fork-loops/loop-result-comparison.test-fixture'
 import { TRADEOFF_CHECKPOINT_POLICY } from '../../../../shared/fork-loops/loop-tradeoff-setup'
@@ -22,6 +23,10 @@ vi.mock('@/store', () => ({
   useAppStore: (selector: (state: { repos: [] }) => unknown) => selector({ repos: [] })
 }))
 
+vi.mock('@/components/agent/AgentLaunchPicker', () => ({
+  default: ({ ariaLabel }: { ariaLabel: string }) => <button type="button" aria-label={ariaLabel} />
+}))
+
 vi.mock('@/runtime/local-runtime-capabilities', () => ({
   readLocalRuntimeCapabilitiesOrUnknown: () => mocks.capabilities,
   subscribeLocalRuntimeCapabilityObservation: () => () => undefined
@@ -29,6 +34,7 @@ vi.mock('@/runtime/local-runtime-capabilities', () => ({
 
 const mocks = vi.hoisted(() => ({
   capabilities: [
+    'loops.races.v1',
     'loops.v1',
     'loops.adaptive.v1',
     'loops.budget.v1',
@@ -345,21 +351,6 @@ describe('editing the goal of a loop', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
   })
 
-  it('does not say a loop that restores files never will', () => {
-    const checkpoints = { version: 1, explorationIterations: 2, recovery: 'automatic' } as const
-    const openAdvanced = (config: Partial<LoopConfig>): void => {
-      renderForm(makeAdaptiveLoop(improveObjective, null, {}, { config }))
-      fireEvent.click(screen.getByRole('button', { name: 'Advanced' }))
-      expect(screen.getByRole('note', { name: 'Agent pool' })).toBeInTheDocument()
-    }
-    const recovery = () => screen.queryByRole('note', { name: 'Go back to an earlier result' })
-    openAdvanced({ checkpoints })
-    expect(recovery()).not.toBeInTheDocument()
-    cleanup()
-    openAdvanced({})
-    expect(recovery()).toBeInTheDocument()
-  })
-
   it('leaves a goal it can not read out of the change', () => {
     const loop = makeAdaptiveLoop(improveObjective, null)
     loop.config.adaptive = JSON.parse(
@@ -369,5 +360,97 @@ describe('editing the goal of a loop', () => {
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Renamed' } })
     save()
     expect(onSave.mock.calls[0][0]).toEqual({ name: 'Renamed' })
+  })
+})
+
+describe('editing competing approaches', () => {
+  const racing = (
+    config: Partial<LoopConfig> = {},
+    overrides: Partial<LoopSnapshot> = {}
+  ): LoopSnapshot =>
+    makeAdaptiveLoop(
+      completeObjective,
+      null,
+      { worktreeId: 'repo::/work', ...overrides },
+      { config: { race: raceOf(2), ...config } }
+    )
+  const turnOn = (): void => {
+    fireEvent.click(screen.getByRole('switch', { name: 'Competing approaches' }))
+  }
+
+  it('turns them on only after the work was confirmed to change files alone', () => {
+    const onSave = renderForm(racing({ race: undefined }))
+    openAdvanced()
+    turnOn()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    fireEvent.click(screen.getByLabelText('This work only changes files'))
+    save()
+    expect(onSave.mock.calls[0][0]).toEqual({
+      race: raceOf(2, { workerMinutes: 30, workerCostUsd: null, wallMinutes: 90, maxRaces: 3 })
+    })
+  })
+
+  it("starts new workers with the loop's own model and effort", () => {
+    const ownAgent = { model: 'opus', effort: 'high' }
+    const onSave = renderForm(racing({ race: undefined }, { ownAgent }))
+    openAdvanced()
+    turnOn()
+    fireEvent.click(screen.getByLabelText('This work only changes files'))
+    fireEvent.click(screen.getByRole('button', { name: 'Add a worker' }))
+    save()
+    const { approaches } = onSave.mock.calls[0][0].race
+    expect(approaches).toHaveLength(3)
+    for (const approach of approaches) {
+      expect(approach).toMatchObject({ agent: 'claude', ...ownAgent })
+    }
+  })
+
+  it('keeps the keyboard in the list when the button someone pressed goes away', () => {
+    renderForm(racing({ race: raceOf(3) }))
+    openAdvanced()
+    const press = (name: string): void => {
+      const button = screen.getByRole('button', { name })
+      button.focus()
+      fireEvent.click(button)
+    }
+    press('Add a worker')
+    expect(screen.queryByRole('button', { name: 'Add a worker' })).toBeNull()
+    expect(screen.getByLabelText('Agent for worker 4')).toHaveFocus()
+    press('Remove worker 2')
+    expect(screen.getByLabelText('Agent for worker 2')).toHaveFocus()
+    press('Remove worker 3')
+    expect(screen.queryByRole('button', { name: /^Remove worker/ })).toBeNull()
+    expect(screen.getByLabelText('Agent for worker 2')).toHaveFocus()
+  })
+
+  it('removes them for good when they are turned off', () => {
+    const onSave = renderForm(racing())
+    openAdvanced()
+    turnOn()
+    save()
+    expect(onSave.mock.calls[0][0]).toEqual({ race: null })
+  })
+
+  it('names what the goal rules out, and saves another change beside it', () => {
+    const unshared = raceOf(2, { workerCostUsd: null })
+    const onSave = renderForm(racing({ caps: { maxCostUsd: 5 }, race: unshared }))
+    openAdvanced()
+    expect(screen.getByRole('alert')).toHaveTextContent('Set the cost per worker.')
+    type('Minutes per worker', '5')
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    type('Minutes per worker', '10')
+    type('Name', 'Another name')
+    save()
+    expect(onSave.mock.calls[0][0]).toEqual({ name: 'Another name' })
+  })
+
+  it('keeps settings from a newer version when something else is saved', () => {
+    const newer = { ...raceOf(2), version: JSON.parse('2') }
+    const onSave = renderForm(racing({ race: newer }))
+    openAdvanced()
+    expect(screen.getByText(/These settings come from a newer Quirky/)).toBeInTheDocument()
+    type('Name', 'Another name')
+    save()
+    expect(onSave.mock.calls[0][0]).toEqual({ name: 'Another name' })
   })
 })

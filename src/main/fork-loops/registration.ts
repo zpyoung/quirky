@@ -28,6 +28,17 @@ import { currentPluginService } from '../runtime/rpc/methods/plugins'
 import { resolveWorktreeHostRouting } from '../runtime/worktree-launch-host-repo'
 import { mainProcessState } from '../startup/main-process-state'
 import { automationUsageClient } from '../usage/usage-service-protocol'
+import { createLoopAgentOperations } from './loop-agent-operations'
+import { createLoopDecisionOperations } from './loop-decision-operations'
+import { createAgentHostSources } from './loop-agent-host-facts'
+import { createLoopAgentServices } from './loop-agent-services'
+import type { LoopCallRound } from './loop-call-meter'
+import { createLoopRaceOperations } from './loop-race-operations'
+import { createRaceTerminals } from './loop-race-terminals'
+import { RaceWorkspaces } from './loop-race-workspaces'
+import { createRaceWorktrees, setupPolicyIn } from './loop-race-worktrees'
+import { LoopRaceTurns } from './loop-race-turn'
+import { LoopRaces } from './loop-races'
 import { createAdaptiveIterationDetails } from './adaptive-iteration-details'
 import { createInputAttribution } from './input-attribution'
 import { createIterationObserver } from './iteration-observer'
@@ -55,9 +66,9 @@ import { createLoopCallMeter } from './loop-budget-call-meter'
 import { LoopBudgetLedger } from './loop-budget-ledger'
 import { createLoopBudgetOperations } from './loop-budget-operations'
 import { LoopBudgetStore } from './loop-budget-store'
-import { assertNotOwnAgent } from './loop-limit-guard'
 import { createObjectiveDrafter } from './loop-objective-draft'
 import { createLoopOwnerDecisions, proposeLoopDecision } from './loop-owner-decisions'
+import { RESET_EXECUTOR } from './loop-reset-approval'
 import { restoreExecutor } from './loop-restore-decision'
 import { createLoopRubricAssessor, type LoopRubricAssessor } from './loop-rubric-assessor'
 import { LoopService } from './loop-service'
@@ -181,7 +192,7 @@ export function startLoops(
   const rubricAssessor = createLoopRubricAssessor({ database })
   const ownerDecisions = createLoopOwnerDecisions({
     database,
-    executors: { restore: restoreExecutor(() => service.checkpoints()) }
+    executors: { restore: restoreExecutor(() => service.checkpoints()), reset: RESET_EXECUTOR }
   })
   const ledger = new LoopBudgetLedger(database, new LoopBudgetStore(database))
   const tools = createEvidenceTools(store, rubricAssessor)
@@ -217,28 +228,83 @@ export function startLoops(
       }
     }
   })
+  const attemptStore = new LoopAttemptStore(database)
   const attempts = new LoopAttemptRecorder({
     store: loopStore,
-    attempts: new LoopAttemptStore(database),
+    attempts: attemptStore,
     ledger,
     restores: checkpoints.store,
+    now: Date.now
+  })
+  const meterFor = (round: LoopCallRound) => createLoopCallMeter(ledger, round, Date.now)
+  const changed = (loopId: string): void => void service.refresh(loopId)
+  const hostSources = createAgentHostSources({
+    runtime,
+    settings: () => store.getSettings(),
+    readUsageLimit: tools.readUsageLimit
+  })
+  const agentServices = createLoopAgentServices({
+    database,
+    loops: loopStore,
+    attempts: attemptStore,
+    recorder: attempts,
+    ledger,
+    sources: hostSources,
+    meterFor,
+    changed
+  })
+  const readResource = createLoopFrozenInputs(
+    currentPluginService,
+    (loopId) => loopStore.getLoop(loopId)?.name
+  )
+  const observer = createIterationObserver({
+    runtime,
+    hookSource: agentHookServer,
+    inputAttribution
+  })
+  const races = new LoopRaces({
+    loops: loopStore,
+    store: checkpoints.races,
+    ledger,
+    tools,
+    checkpoints: checkpoints.checkpoints,
+    checkpointStore: checkpoints.store,
+    restores: checkpoints.restores,
+    artifacts: checkpoints.artifacts,
+    sessions: createRaceTerminals({
+      runtime,
+      observer,
+      inputAttribution,
+      tools,
+      hostSources,
+      now: Date.now
+    }),
+    workspaces: new RaceWorkspaces({
+      store: checkpoints.races,
+      worktrees: createRaceWorktrees(runtime),
+      artifacts: checkpoints.artifacts,
+      tools,
+      targets
+    }),
+    targets,
+    readResource,
+    setupPolicy: (worktreeId) => setupPolicyIn(store, worktreeId),
+    meterFor,
+    changed,
     now: Date.now
   })
   const service: LoopService = new LoopService({
     store: loopStore,
     runtime,
     driverDeps: {
-      observer: createIterationObserver({ runtime, hookSource: agentHookServer, inputAttribution }),
+      observer,
       inputAttribution,
       tools,
       targets,
       handoffs: {
         records: new LoopHandoffRecords(database),
         advice: refereeHandoffAdvice(loopStore, refereeRecords),
-        readResource: createLoopFrozenInputs(
-          currentPluginService,
-          (loopId) => loopStore.getLoop(loopId)?.name
-        )
+        readResource
       },
       referee: { records: refereeRecords },
       flowQueries: createLoopFlowQueries(currentPluginService),
@@ -248,7 +314,12 @@ export function startLoops(
       },
       ledger,
       attempts,
-      meterFor: (round) => createLoopCallMeter(ledger, round, Date.now)
+      agents: agentServices.agents,
+      agentServices,
+      meterFor,
+      raceTurns: new LoopRaceTurns({ races, attempts }),
+      raceWorker: (opId) => races.worker(opId),
+      verifies: (loopId) => races.verifies(loopId)
     },
     notify: (loop, event, detail) => {
       const waitsForDecision = ownerDecisions.view(loop.id)?.pending !== undefined
@@ -260,6 +331,7 @@ export function startLoops(
       notifyLoop(store, { ...loop, waitsForDecision }, event, shown || undefined)
     },
     ownerDecisions,
+    races,
     iterationDetails: createAdaptiveIterationDetails({
       store: loopStore,
       judgments: rubricAssessor.judgments,
@@ -297,18 +369,26 @@ export function startLoops(
       store: loopStore,
       ledger,
       attempts,
-      readSession: sessionReaderOf({ tools, runtime, inputAttribution }),
+      readSession: sessionReaderOf({
+        tools,
+        runtime,
+        inputAttribution,
+        agents: agentServices.agents,
+        raceWorker: (opId) => races.worker(opId)
+      }),
+      raceWorkersOf: (loopId) => races.panesOf(loopId),
       runtime
     }),
-    decide: async (params, caller) => {
-      service.get(params.loopId)
-      const loop = loopStore.getLoop(params.loopId)
-      if (loop) {
-        assertNotOwnAgent({ loop, caller, runtime })
-      }
-      await ownerDecisions.decide(params, caller)
-      return service.refresh(params.loopId)
-    }
+    ...createLoopAgentOperations({ service, store: loopStore, agentServices, races, runtime }),
+    ...createLoopRaceOperations({
+      service,
+      store: loopStore,
+      races,
+      ownerDecisions,
+      wake: (loopId, caller) => service.wake(loopId, caller),
+      runtime
+    }),
+    ...createLoopDecisionOperations({ service, store: loopStore, ownerDecisions, races, runtime })
   })
   service.onChange(createLoopItemResolver(resolveAvatarItem))
   if (!isServeMode) {

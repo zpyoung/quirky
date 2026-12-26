@@ -8,19 +8,29 @@ import {
   decisionReason,
   ownerDecisionKind,
   ownerDecisionState,
+  racePurpose,
+  raceState,
+  raceTrigger,
   restoreState,
   restoreTrigger,
   type LoopRecord
 } from '../../shared/plugins/loop-history'
 import { parseWorkspaceKey } from '../../shared/workspace-scope'
 import { operationDigest } from '../plugins/plugin-workflow-store'
-import { attemptCost } from './loop-budget-accounting'
+import {
+  assumedMicrosOf,
+  attemptCost,
+  raceSpending,
+  type LoopAttemptCost
+} from './loop-budget-accounting'
 import { hasCarriedSpending } from './loop-budget-carry'
 import { loopBudgetTotals, type LoopBudgetRead } from './loop-budget-state'
 import { needsEvaluator } from './loop-config-support'
 import type { StoredLoop } from './loop-database'
 import { evaluatorCliForAgent } from './loop-evaluator'
 import { RESTORE_OUTCOME } from './loop-owner-decision-store'
+
+type Worker = { agent: string; model: string | null }
 
 /** Codes stay plain text here: another build may have written them. */
 export type LoopFacts = {
@@ -40,6 +50,20 @@ export type LoopFacts = {
     withdrawn: number
   }[]
   restores: { seq: number; at: number; checkpoint: number; source: string; state: string }[]
+  raceResults: { candidate_seq: number }[]
+  races: {
+    id: string
+    at: number
+    trigger: string
+    purpose: string
+    state: string
+    workers: number
+    appliedBy: string | null
+  }[]
+  /** The model as it was asked for, which can be any text. */
+  workers: Worker[]
+  /** Newest first, and none without an agent plan. */
+  sessions: { n: number; attempt: number; session: number }[]
   questions: {
     id: string
     kind: string | null
@@ -57,6 +81,7 @@ export type LoopFacts = {
     checkpoints: number
     restores: number
     ownerDecisions: number
+    races: number
     steerNotes: number
   }
 }
@@ -102,22 +127,71 @@ function objectiveOf({ config, objective }: StoredLoop): LoopRecord['objective']
   return { class: adaptive.objective.kind, revision: objective?.revision ?? null, signals }
 }
 
-function modelOf({ launchOverrides }: StoredLoop): string | null {
-  const { model, agentArgs } = launchOverrides ?? {}
+/** Agents that may take over, whether or not the loop has stalled yet. */
+function poolOf({ agents }: StoredLoop['config']): Worker[] {
+  return agents && (agents.exploration === 'other-agents' || agents.rotateEvery !== undefined)
+    ? agents.pool.map(({ agent, model = null }) => ({ agent, model }))
+    : []
+}
+
+/**
+ * Whether anyone but the loop's own agent and model worked on it, or may. The settings count too: only
+ * loops that stall change their agent, so leaving out just those would flatter the setting.
+ */
+function hasOtherWorkers(
+  { agent, launchOverrides, config }: StoredLoop,
+  facts: LoopFacts
+): boolean {
+  const own = launchOverrides?.model ?? null
+  return (
+    poolOf(config).length > 0 ||
+    [...(config.race?.approaches ?? []), ...facts.workers].some(
+      (worker) => worker.agent !== agent || worker.model !== own
+    )
+  )
+}
+
+const plainModel = (model: string | null | undefined): string | null =>
+  model && isPlainIdentifier(model) ? model : null
+
+function rolesOf(loop: StoredLoop, facts: LoopFacts): LoopRecord['roles'] {
+  const otherWorkers = hasOtherWorkers(loop, facts)
   // extra arguments can name another model
-  return model && !agentArgs && isPlainIdentifier(model) ? model : null
+  const isKnown = !otherWorkers && !loop.launchOverrides?.agentArgs
+  return {
+    worker: { agent: loop.agent, model: isKnown ? plainModel(loop.launchOverrides?.model) : null },
+    otherWorkers,
+    judge: needsEvaluator(loop.config) ? evaluatorCliForAgent(loop.agent) : null
+  }
 }
 
 function policyOf({ config, preset, revisions }: StoredLoop): LoopRecord['policy'] {
-  const { caps, budget } = config
+  const { caps, budget, agents, race } = config
+  const critic = agents?.critic
+  const mayChange = agents && (agents.exploration !== 'keep-going' || agents.rotateEvery)
   const limits = {
     cost: caps.maxCostUsd,
     time: caps.maxActiveMinutes,
     iterations: caps.maxIterations,
     resets: budget?.maxResets,
-    concurrency: budget?.maxConcurrency
+    concurrency: budget?.maxConcurrency,
+    // Evaluations 1.5.0 reads no field of these settings, and keeps their loops apart by these
+    'agent-changes': mayChange ? agents.maxChanges : undefined,
+    'critic-reviews': critic?.maxRounds,
+    races: race?.maxRaces,
+    'reset-approval': config.resetApproval
   }
-  const names = ['cost', 'time', 'iterations', 'resets', 'concurrency'] as const
+  const names = [
+    'cost',
+    'time',
+    'iterations',
+    'resets',
+    'concurrency',
+    'agent-changes',
+    'critic-reviews',
+    'races',
+    'reset-approval'
+  ] as const
   return {
     preset,
     sessionPolicy: config.sessionPolicy,
@@ -127,6 +201,17 @@ function policyOf({ config, preset, revisions }: StoredLoop): LoopRecord['policy
     asksBeforeNext: config.askBeforeNext,
     checkpointRecovery: config.checkpoints?.recovery ?? null,
     limits: names.filter((name) => limits[name] !== undefined),
+    agents: agents
+      ? {
+          exploration: agents.exploration,
+          takesTurns: agents.rotateEvery !== undefined,
+          critic: critic ? { agent: critic.agent, model: plainModel(critic.model) } : null
+        }
+      : null,
+    race: race
+      ? { workers: race.approaches.length, waves: race.waves, onStall: race.onStall }
+      : null,
+    asksBeforeReset: config.resetApproval === 'ask',
     edited: revisions.config > 0
   }
 }
@@ -162,6 +247,14 @@ function measuredCost(
   // nothing known of a partial cost is an unknown one, not a zero
   const isUnknown = quality === 'unavailable' || (quality === 'partial' && micros === 0)
   return spentMicros === null || isUnknown ? UNKNOWN_COST : { micros, quality }
+}
+
+/** What some of the loop's operations cost, apart from what its owner typed in for them. */
+function costOf(
+  ledger: LoopBudgetRead | null,
+  { micros, quality, operationIds }: LoopAttemptCost
+): Cost {
+  return measuredCost(micros, ledger ? assumedMicrosOf(ledger.state, operationIds) : 0, quality)
 }
 
 function missingIterations({ loop, facts }: LoopHistorySource): number {
@@ -208,6 +301,19 @@ function totalOf(source: LoopHistorySource): LoopRecord['total'] {
 }
 
 /**
+ * Whether the attempt ran in another session than the one before. False without an agent plan, which
+ * records them, and null when one of the two is no longer kept.
+ */
+function isNewSession({ sessions }: LoopFacts, own: Slot, previous: Slot | null): boolean | null {
+  if (!previous || sessions.length === 0) {
+    return false
+  }
+  const sessionOf = (slot: Slot) => sessions.find((entry) => sameSlot(entry, slot))?.session
+  const [now, before] = [sessionOf(own), sessionOf(previous)]
+  return now === undefined || before === undefined ? null : now !== before
+}
+
+/**
  * What the loop asked for when the attempt began. A decision is filed only when it says something
  * new, so one that doesn't follow the attempt just before may be older than an edit.
  */
@@ -221,6 +327,10 @@ function sessionPolicyOf(
   }
   const own = slots.findIndex((slot) => sameSlot(slot, { n, attempt }))
   const previous = slots[own + 1] ?? null
+  const isNew = isNewSession(facts, { n, attempt }, previous)
+  if (isNew !== false) {
+    return isNew ? 'fresh' : null
+  }
   const decision = decisions.findLast(
     ({ at, explanation, basis }) =>
       explanation.outcome === 'iterating' &&
@@ -253,14 +363,18 @@ function attemptOf(
       ? Number(scope.objectiveRevision)
       : null,
     sessionPolicy: sessionPolicyOf(source, attempt),
-    restored: input.restored,
+    restored:
+      input.restored &&
+      !source.facts.raceResults.some(
+        ({ candidate_seq: seq }) => input.parentCheckpoint === `checkpoint:${seq}`
+      ),
     steered: input.steered,
     disposition,
     startedAt: time.startedAt,
     endedAt: time.endedAt,
     activeMs: isTimeUnknown ? null : time.activeMs,
     waitingMs: isTimeUnknown || disposition === 'interrupted' ? null : time.externalWaitMs,
-    cost: measuredCost(cost.micros, 0, cost.quality),
+    cost: costOf(source.ledger, cost),
     changedPaths: verified.changedPaths,
     checks: {
       passed: having('passed'),
@@ -305,6 +419,23 @@ function questionOf(
   }
 }
 
+function raceOf(
+  { loop, ledger }: LoopHistorySource,
+  { id, at, trigger, purpose, state, workers, appliedBy }: LoopFacts['races'][number]
+): LoopRecord['races'][number] {
+  const spent = ledger && raceSpending(ledger.state, { loopId: loop.id, id })
+  return {
+    at,
+    trigger: raceTrigger.safeParse(trigger).data ?? null,
+    purpose: racePurpose.safeParse(purpose).data ?? null,
+    state: raceState.safeParse(state).data ?? null,
+    workers,
+    appliedBy: restoreTrigger.safeParse(appliedBy).data ?? null,
+    cost: spent ? costOf(ledger, spent) : UNKNOWN_COST,
+    activeMs: spent?.activeMs ?? null
+  }
+}
+
 function limitsLoosened({ grants }: LoopFacts): { personClient: number; other: number } {
   const byPerson = grants.filter(({ by }) => PERSON_CLIENTS.includes(by))
   const sum = (of: LoopFacts['grants']): number => of.reduce((total, { count }) => total + count, 0)
@@ -337,10 +468,7 @@ export function loopRecordOf(source: LoopHistorySource): LoopRecord {
     iterations: loop.iterationsCompleted,
     objective: objectiveOf(loop),
     policy: policyOf(loop),
-    roles: {
-      worker: { agent: loop.agent, model: modelOf(loop) },
-      judge: needsEvaluator(loop.config) ? evaluatorCliForAgent(loop.agent) : null
-    },
+    roles: rolesOf(loop, facts),
     total: totalOf(source),
     interventions: {
       steerNotes: totals.steerNotes,
@@ -370,12 +498,14 @@ export function loopRecordOf(source: LoopHistorySource): LoopRecord {
       }))
       .toReversed(),
     ownerDecisions: facts.questions.map((question) => questionOf(id, question)).toReversed(),
+    races: facts.races.map((race) => raceOf(source, race)).toReversed(),
     omitted: {
       attempts: facts.attempts.count - attempts.length,
       decisions: totals.decisions - decisions.length,
       checkpoints: totals.checkpoints - facts.checkpoints.length,
       restores: totals.restores - facts.restores.length,
       ownerDecisions: totals.ownerDecisions - facts.questions.length,
+      races: totals.races - facts.races.length,
       iterations: missingIterations(source)
     }
   }

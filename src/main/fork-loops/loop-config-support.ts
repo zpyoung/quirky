@@ -1,8 +1,14 @@
+import {
+  agentPlanSetupProblem,
+  agentPlanSetupProblemText
+} from '../../shared/fork-loops/loop-agent-plan-setup'
 import { BUDGET_NEEDS_ADAPTIVE } from '../../shared/fork-loops/loop-budget-config'
 import {
   LOOP_BUDGET_SETUP_PROBLEM_TEXT,
   loopBudgetSetupProblem
 } from '../../shared/fork-loops/loop-budget-setup'
+import { RACE_NEEDS_ADAPTIVE } from '../../shared/fork-loops/loop-race-config'
+import { raceRefusalText, raceSettingsRefusal } from '../../shared/fork-loops/loop-race-eligibility'
 import {
   RUBRIC_SETUP_PROBLEM_TEXT,
   rubricSetupProblem
@@ -17,6 +23,7 @@ import {
   type LoopConfig,
   type LoopCreateInput
 } from '../../shared/fork-loops/loop-types'
+import { structuralValuesEqual } from '../../shared/structural-value-equality'
 import { LoopStoreError, type StoredLoop } from './loop-database'
 import type { LoopDriverDeps, LoopDriverRuntime } from './loop-driver-types'
 import { isLoopEvaluatorAvailable } from './loop-evaluator'
@@ -37,7 +44,10 @@ export function assertLoopSupported(
     driverDeps,
     runtime
   }: {
-    driverDeps: Pick<LoopDriverDeps, 'ledger' | 'meterFor' | 'checkpoints'>
+    driverDeps: Pick<
+      LoopDriverDeps,
+      'ledger' | 'meterFor' | 'checkpoints' | 'agentServices' | 'raceWorker'
+    >
     runtime: Pick<LoopDriverRuntime, 'closeTerminalTab' | 'sendTerminal'>
   },
   stored?: LoopConfig
@@ -47,6 +57,34 @@ export function assertLoopSupported(
   }
   if (config.budget && !config.adaptive) {
     refuse(BUDGET_NEEDS_ADAPTIVE)
+  }
+  // without them nothing reads the plan, so accepting it would promise a critic that never runs
+  if (
+    config.agents &&
+    !driverDeps.agentServices &&
+    !structuralValuesEqual(config.agents, stored?.agents)
+  ) {
+    refuse("This host can't change approach, use other agents or run a critic yet")
+  }
+  const callsAreMetered = driverDeps.meterFor !== undefined
+  const agentProblem = agentPlanSetupProblem({ config, workspaceKind, callsAreMetered })
+  const hadAgentProblem =
+    stored && agentPlanSetupProblem({ config: stored, workspaceKind, callsAreMetered })
+  if (agentProblem && agentProblem.code !== hadAgentProblem?.code) {
+    refuse(agentPlanSetupProblemText(agentProblem))
+  }
+  if (config.race && !config.adaptive) {
+    refuse(RACE_NEEDS_ADAPTIVE)
+  }
+  // a newer build may have saved it, and an edit of anything else must still work
+  if (config.race && !structuralValuesEqual(config.race, stored?.race)) {
+    if (!driverDeps.raceWorker) {
+      refuse("This host can't race approaches yet")
+    }
+    const raceProblem = raceSettingsRefusal(config)
+    if (raceProblem) {
+      refuse(raceRefusalText(raceProblem))
+    }
   }
   if (config.checkpoints && !driverDeps.checkpoints) {
     throw new LoopStoreError(
@@ -58,7 +96,7 @@ export function assertLoopSupported(
     config,
     workspaceKind,
     agent,
-    callsAreMetered: driverDeps.meterFor !== undefined
+    callsAreMetered
   })
   if (problem) {
     refuse(RUBRIC_SETUP_PROBLEM_TEXT[problem])
@@ -96,10 +134,13 @@ export function assertLoopJudgeable(
   if (hasCompetingDoneSignals(config)) {
     throw new LoopStoreError('loop_invalid_transition', COMPETING_DONE_SIGNALS)
   }
-  if (needsEvaluator(config) && !isEvaluatorAvailable(agent)) {
+  const critic = config.agents?.critic?.agent
+  const judges = [...(needsEvaluator(config) ? [agent] : []), ...(critic ? [critic] : [])]
+  const missing = judges.find((judge) => !isEvaluatorAvailable(judge))
+  if (missing) {
     throw new LoopStoreError(
       'loop_evaluator_unavailable',
-      `No evaluator CLI is installed for ${agent}`
+      `No evaluator CLI is installed for ${missing}`
     )
   }
 }

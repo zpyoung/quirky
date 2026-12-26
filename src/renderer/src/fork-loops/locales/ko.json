@@ -106,7 +106,8 @@
           "outcome": "결과",
           "outputTail": "에이전트 출력",
           "removed": "{{value}} 삭제",
-          "title": "반복 {{n}}"
+          "title": "반복 {{n}}",
+          "olderThanHistory": "불러온 기록보다 오래되었습니다."
         },
         "edit": {
           "errorName": "이름을 입력하세요.",
@@ -397,7 +398,14 @@
           "lowValueRetries": "최근 재시도는 결과를 개선하지 못하고 예산만 사용했습니다.",
           "title": "일시 중지된 이유",
           "turnStoppedAtLimit": "에이전트가 중단 요청에 응하지 않아 시간 한도에서 Quirky가 터미널을 닫았습니다.",
-          "turnDidNotStop": "시간 한도에 도달했을 때 에이전트가 아직 작업 중이었고, 중지되었는지 Quirky가 확인할 수 없었습니다. 재개하기 전에 터미널을 확인하세요."
+          "turnDidNotStop": "시간 한도에 도달했을 때 에이전트가 아직 작업 중이었고, 중지되었는지 Quirky가 확인할 수 없었습니다. 재개하기 전에 터미널을 확인하세요.",
+          "approachesTried": "새 세션과 새 접근 방식 모두 도움이 되지 않았습니다. 메모를 추가하거나 수준을 바꾸거나 중지하세요.",
+          "changesUsedUp": "허용된 세션, 접근 방식, 에이전트 변경을 모두 사용했습니다.",
+          "noEligibleAgent": "이어받을 수 있는 다른 에이전트가 없습니다. 이유는 에이전트를 열어 확인하세요.",
+          "agentDidNotStop": "이전 에이전트가 중지되었는지 Quirky가 확인할 수 없었습니다. 탭 고정을 해제하거나 탭을 닫은 뒤 재개하세요. 재개하면 중지되었음을 확인하는 것입니다.",
+          "ownAgentDidNotStart": "루프의 원래 에이전트가 시작되지 않았습니다. 실행할 수 없는 이유를 확인한 뒤 재개하세요.",
+          "criticRoundsUsed": "허용된 마지막 검토 후에도 비평가의 미해결 지적이 남아 있습니다.",
+          "criticUnavailable": "비평가가 쓸 수 있는 답을 주지 못했습니다. 이유는 에이전트를 열어 확인하세요."
         },
         "edit": {
           "unreadable": "이 루프의 목표에는 이 버전의 Quirky가 표시할 수 없는 설정이 있습니다. 최신 버전의 Quirky에서 목표를 편집하세요. 여기서 저장해도 목표는 그대로 유지됩니다.",
@@ -434,7 +442,10 @@
           "aboveZero": "0보다 큰 숫자를 입력하세요.",
           "healthy": "하한, 상한 또는 둘 다 입력하세요.",
           "confirmReadings": "1~10 사이의 정수를 입력하세요.",
-          "recoverySamples": "1~100 사이의 정수를 입력하세요."
+          "recoverySamples": "1~100 사이의 정수를 입력하세요.",
+          "worseIterations": "0~100 사이의 정수를 입력하세요.",
+          "zeroOrMore": "0 이상의 정수를 입력하세요.",
+          "oneOrMore": "1 이상의 정수를 입력하세요."
         },
         "mode": {
           "label": "모드",
@@ -510,7 +521,8 @@
             "costReserveTooLarge": "최종 검사를 위해 남겨 두는 비용은 비용 한도보다 작아야 합니다. 그렇지 않으면 작업을 시작할 수 없습니다",
             "timeReserveTooLarge": "최종 검사를 위해 남겨 두는 시간은 시간 한도보다 작아야 합니다. 그렇지 않으면 작업을 시작할 수 없습니다",
             "timeReserveBelowChecks": "필수 시간 제한을 사용하면 최종 검사를 위해 남겨 두는 시간이 모든 검사의 제한 시간을 포함해야 합니다"
-          }
+          },
+          "scope": "루프 자체의 세션, 검사, 모델 호출만 계산하며, 파이프라인, 다른 터미널, Codex 하위 에이전트처럼 에이전트가 다른 곳에서 시작한 작업은 계산하지 않습니다."
         },
         "measure": {
           "confirmed": "확인됨",
@@ -672,7 +684,12 @@
           "action": {
             "none": "아직 없음",
             "retried": "충돌 후 재시도함",
-            "paused": "일시 중지함. {{reason}}"
+            "paused": "일시 중지함. {{reason}}",
+            "wentBack": "이전 결과로 돌아감",
+            "freshSession": "새 세션을 시작함",
+            "newApproach": "다른 접근 방식을 요청함",
+            "agentChanged": "에이전트를 바꿈",
+            "raced": "접근 방식 경쟁을 시도함"
           },
           "evidence": {
             "output": "에이전트 출력",
@@ -748,7 +765,8 @@
           "none": "없습니다. 이 루프는 끝났습니다.",
           "checkChange": "승인된 변경이 끝났는지 Quirky가 확인할 수 없습니다. 재개하기 전에 파일을 확인하세요.",
           "acceptUsage": "측정되지 않은 사용량을 얼마로 계산할지 입력한 뒤 재개하세요.",
-          "chooseResult": "선호하는 결과를 선택하세요."
+          "chooseResult": "선호하는 결과를 선택하세요.",
+          "answerRace": "경쟁에 답한 뒤 재개하세요."
         },
         "unknownGoal": "이 루프에는 이 버전의 Quirky가 표시할 수 없는 설정이 있습니다. Quirky를 업데이트하세요.",
         "preview": {
@@ -817,9 +835,10 @@
           "keptWork": "현재 작업을 유지했습니다. 준비되면 재개하세요.",
           "keptSession": "이 세션을 유지했습니다. 준비되면 재개하세요.",
           "restored": "파일을 복원했습니다.",
-          "startedFresh": "새 세션을 시작했습니다.",
+          "freshOnResume": "승인했습니다. 재개하면 새 세션이 시작됩니다.",
           "failed": "승인된 변경이 완료되지 않았습니다. 재개하기 전에 파일을 확인하세요.",
-          "superseded": "루프가 변경되어 대기 중이던 결정이 취소되었습니다."
+          "superseded": "루프가 변경되어 대기 중이던 결정이 취소되었습니다.",
+          "resetSuperseded": "루프가 변경되어 새 세션에 대한 질문은 더 이상 적용되지 않습니다."
         },
         "advanced": {
           "finalCheck": "최종 검사를 위해 남겨 두기",
@@ -832,12 +851,11 @@
           "finalMinutes": "분",
           "finalCost": "비용(USD)",
           "budgetHostTooOld": "이 호스트의 Quirky 버전은 한도의 일부를 남겨 둘 수 없습니다. 호스트의 Quirky를 업데이트하세요.",
-          "exploration": "탐색 수준",
-          "explorationReason": "아직 사용할 수 없습니다. 각 반복은 현재 작업에서 이어지며 한 번에 한 가지 방식을 시도합니다.",
-          "agentPool": "에이전트 풀",
-          "agentPoolReason": "아직 사용할 수 없습니다. 루프는 항상 선택한 에이전트를 사용합니다.",
           "recovery": "이전 결과로 돌아가기",
-          "recoveryReason": "아직 사용할 수 없습니다. 여기서는 루프에 이 기능을 켤 수 없습니다."
+          "maxResets": "최대 새로 시작 횟수",
+          "maxResetsHint": "비워 두면 제한이 없습니다.",
+          "maxConcurrency": "최대 동시 작업 수",
+          "maxConcurrencyHint": "비워 두면 1개, 경쟁에서는 모든 접근 방식입니다."
         },
         "suggest": {
           "setting": {
@@ -1010,6 +1028,443 @@
           "outputs": "보관할 파일",
           "outputsHint": "한 줄에 경로 하나. 폴더에는 기록이 없으므로 이 파일만 복원할 수 있습니다.",
           "outputsError": "각 파일을 작업 공간 안의 경로로 지정하세요."
+        },
+        "agents": {
+          "model": {
+            "default": "기본 모델",
+            "requested": "{{model}} 요청됨",
+            "used": "{{model}} 사용됨"
+          },
+          "step": {
+            "reset": "{{agent}} 새 세션 시작",
+            "newApproach": "{{agent}}에 새 접근 방식 요청",
+            "rotate": "{{agent}} 이어받기",
+            "handover": "{{from}}에서 {{to}}(으)로 넘김"
+          },
+          "next": {
+            "pauseChangesUsed": "허용된 변경을 모두 사용해 루프가 일시 중지됩니다",
+            "pauseTried": "더 시도할 것이 없어 루프가 일시 중지됩니다",
+            "pauseNoAgent": "이어받을 다른 에이전트가 없어 루프가 일시 중지됩니다",
+            "now": "다음 반복 전: {{step}}",
+            "after_one": "반복 1회 더 진행한 뒤: {{step}}",
+            "after_other": "반복 {{count}}회 더 진행한 뒤: {{step}}",
+            "stalledNow": "진행이 멈췄습니다: {{step}}",
+            "stalled_one": "다음 반복에서 나아지지 않으면: {{step}}",
+            "stalled_other": "다음 반복 {{count}}회 동안 나아지지 않으면: {{step}}",
+            "rotationChangesUsed": "이 에이전트가 계속합니다. 허용된 변경을 모두 사용해 더는 교대하지 않습니다.",
+            "rotationNoResets": "이 에이전트가 계속합니다. 남은 새로 시작 횟수가 없어 더는 교대하지 않습니다.",
+            "review": "검사를 통과하면 비평가가 작업을 검토합니다.",
+            "label": "다음"
+          },
+          "changing": {
+            "person": "{{agent}}을(를) 시작하려면 해당 탭에서 답해야 합니다.",
+            "oldAgent": "이전 세션이 닫히기를 기다리는 중입니다.",
+            "start": "{{agent}} 시작 중"
+          },
+          "trigger": {
+            "stalled": "진행이 멈춤",
+            "lowValue": "최근 재시도로 나아진 것이 없음",
+            "scheduled": "차례가 됨",
+            "settings": "루프 설정이 변경됨"
+          },
+          "ineligible": {
+            "notInstalled": "이 호스트에 설치되어 있지 않음",
+            "installUnknown": "이 호스트에 설치되어 있는지 Quirky가 알 수 없음",
+            "turnedOff": "설정에서 꺼져 있음",
+            "modelNamed": "{{agent}}에서 {{model}}을(를) 받지 않음",
+            "model": "에이전트가 이 모델을 받지 않음",
+            "effort": "모델이 이 노력 수준을 받지 않음",
+            "morePermissions": "선택한 에이전트보다 권한이 많음",
+            "permissionsUnknown": "Quirky가 선택한 에이전트와 권한을 비교할 수 없음",
+            "costUnmeasured": "비용을 측정할 수 없는데 이 루프에는 비용 한도가 있음",
+            "usageLimit": "사용 한도에 도달함",
+            "failedToStart": "시작되지 않음. 루프를 재개하면 다시 시도함"
+          },
+          "eligible": {
+            "unconfirmed": "이어받을 수 있음. {{model}}은(는) 아직 확인되지 않았으며 처음 시작할 때 알 수 있습니다.",
+            "ready": "이어받을 수 있음"
+          },
+          "skip": {
+            "reset": "새 세션",
+            "newApproach": "새 접근 방식",
+            "rotate": "다른 에이전트",
+            "level": "탐색 수준에 포함되지 않음",
+            "alreadyTried": "이미 시도함",
+            "alwaysFresh": "다음 반복은 이미 새 세션으로 시작함",
+            "resetLimit": "남은 새로 시작 횟수가 없음",
+            "allowance": "효과를 확인하기에는 남은 반복이 너무 적음"
+          },
+          "detail": {
+            "didNotStart": "새 에이전트가 시작되지 않았습니다.",
+            "pauseOrStop": "누군가 루프를 일시 중지하거나 중지하도록 요청했습니다.",
+            "sessionChanged": "그사이 이전 에이전트가 다시 시작되었습니다.",
+            "queueChanged": "대기열이 다른 항목으로 넘어갔습니다.",
+            "goalChanged": "루프의 목표가 변경되었습니다.",
+            "settingsChanged": "루프 설정이 변경되었습니다.",
+            "filesRestored": "이전 결과의 파일이 복원되었습니다.",
+            "resetLimit": "남은 새로 시작 횟수가 없었습니다.",
+            "oldAgentInUse": "누군가 이전 에이전트를 사용 중이었거나 아직 작업 중이었습니다.",
+            "startInterrupted": "새 에이전트가 시작되는 동안 Quirky가 중지되었습니다. 사용하지 않는 탭이 하나 열려 있을 수 있습니다.",
+            "interrupted": "이전 에이전트가 교체되기 전에 Quirky가 중지되었습니다.",
+            "agentDidNotStop": "이전 에이전트가 중지되었는지 Quirky가 확인할 수 없었습니다. 탭 고정을 해제하거나 탭을 닫은 뒤 재개하세요.",
+            "loopStopped": "루프가 중지되었습니다."
+          },
+          "result": {
+            "running": "진행 중",
+            "blocked": "사용자 대기 중",
+            "failed": "실패",
+            "abandoned": "취소됨",
+            "skipped": "건너뜀",
+            "improved": "개선됨",
+            "noneYet": "아직 개선 없음",
+            "noImprovement": "개선 없음",
+            "notMeasured": "측정되지 않음"
+          },
+          "review": {
+            "clear": "미해결 없음",
+            "objected": "돌려보냄",
+            "unknown": "쓸 수 있는 답 없음",
+            "line": "검토 {{review}}, 반복 {{n}}: {{result}}",
+            "unsupported_one": "작업에서 확인되지 않아 이의 1건은 세지 않았습니다.",
+            "unsupported_other": "작업에서 확인되지 않아 이의 {{count}}건은 세지 않았습니다.",
+            "title": "검토"
+          },
+          "level": {
+            "keepGoing": "계속 진행",
+            "keepGoingHint": "한 번에 한 가지 방식을 시도합니다. 진행이 멈추면 루프가 일시 중지됩니다.",
+            "newApproach": "새 접근 방식 시도",
+            "newApproachHint": "진행이 멈추면 루프가 새 세션을 시작한 다음 다른 접근 방식을 요청합니다. 둘 다 도움이 되지 않으면 일시 중지됩니다.",
+            "otherAgents": "다른 에이전트 투입",
+            "otherAgentsHint": "이 단계들 다음에 루프가 아래 목록의 다음 에이전트에게 작업을 넘깁니다. 한 번에 한 에이전트만 작업합니다.",
+            "label": "탐색 수준",
+            "hint": "수준은 한도를 올리거나 검사를 건너뛰거나 추가하지 않은 에이전트를 고르지 않습니다."
+          },
+          "host": {
+            "noExploration": "이 호스트의 Quirky 버전은 스스로 접근 방식을 바꿀 수 없습니다. 호스트의 Quirky를 업데이트하세요.",
+            "noRotation": "이 호스트는 아직 다른 에이전트에게 작업을 넘길 수 없습니다. 루프는 선택한 에이전트를 사용합니다.",
+            "noCritic": "이 호스트의 Quirky 버전은 비평가를 실행할 수 없습니다. 호스트의 Quirky를 업데이트하세요."
+          },
+          "problem": {
+            "needsAdaptive": "탐색, 다른 에이전트, 비평가를 사용하려면 적응형 루프가 필요합니다.",
+            "needsNoProgress": "이 수준은 진행이 멈췄을 때 작동합니다. '{{setting}}'을(를) 켜세요.",
+            "rotationWithLevel": "고정 교대와 진행이 멈췄을 때 작동하는 수준 중 하나만 선택하세요.",
+            "poolEmpty": "다른 에이전트를 하나 이상 추가하세요.",
+            "poolUnused": "이 에이전트들은 사용되지 않습니다. '{{level}}'을(를) 선택하거나 몇 번 반복한 뒤 에이전트를 바꿀지 입력하세요.",
+            "effortNeedsModel": "{{agent}}의 노력 수준을 정하기 전에 모델을 선택하세요.",
+            "criticGoal": "비평가는 끝난 작업을 검토하므로 '완료' 목표나 목표값이 있는 '개선' 목표가 필요합니다.",
+            "criticAgent": "Quirky가 도구 없이 실행할 수 없어 {{agent}}을(를) 비평가로 쓸 수 없습니다.",
+            "criticFolderDiff": "폴더 작업 공간에는 검토할 diff가 없습니다. 비평가가 읽을 파일을 선택하세요.",
+            "criticScreenshot": "비평가는 스크린샷을 읽을 수 없습니다.",
+            "criticProtectedPaths": "폴더 작업 공간에서는 보호된 경로를 확인할 수 없어 비평가와 함께 사용할 수 없습니다.",
+            "criticNoChecks": "비평가가 검사 출력을 읽어야 하지만 이 루프에는 검사가 없습니다. 검사를 추가하거나 다른 것을 선택하세요.",
+            "criticUnmetered": "이 호스트는 비평가 자체의 비용을 루프의 비용 한도에 포함할 수 없습니다."
+          },
+          "critic": {
+            "check": "비평가의 검토",
+            "label": "독립 비평가",
+            "hint": "루프의 검사를 통과하면 작업을 검토합니다. 요구 사항, 여기서 고른 것, 미해결 지적만 보며 에이전트의 대화는 보지 않습니다. 작업을 돌려보낼 수는 있지만 승인할 수는 없습니다.",
+            "model": "{{agent}} 모델",
+            "modelPlaceholder": "모델 선택",
+            "modelError": "작업을 검토할 모델을 선택하세요.",
+            "sameModel": "이 루프의 에이전트가 같은 모델을 사용합니다. 비평가는 그 에이전트의 세션 없이 시작하지만 같은 것을 놓칠 수 있습니다.",
+            "evidence": "비평가가 읽는 것",
+            "files": "파일",
+            "filesFolderHint": "한 줄에 경로 하나. 폴더에는 기록이 없으므로 비평가는 지정한 파일만 봅니다.",
+            "filesHint": "작업 공간 안의 경로를 한 줄에 하나씩 입력하세요.",
+            "evidenceError": "읽을 것을 1~8개 선택하고 파일은 작업 공간 안의 경로로 지정하세요.",
+            "rounds": "최대 검토 횟수",
+            "roundsHint": "이 횟수 뒤에도 미해결 지적이 있으면 루프가 일시 중지됩니다.",
+            "roundsError": "1~10 사이의 정수를 입력하세요."
+          },
+          "pool": {
+            "position": "에이전트 {{n}}",
+            "moveUp": "{{name}} 위로 이동",
+            "remove": "{{name}} 제거",
+            "label": "이 루프가 사용할 수 있는 다른 에이전트",
+            "hint": "이 순서대로, 같은 작업 공간에서 루프의 남은 한도 안에서 사용됩니다. 시작하기 전에 호스트가 이어받을 수 있는지 확인합니다.",
+            "incomplete": "각 행에서 에이전트를 선택하거나 행을 제거하세요.",
+            "add": "에이전트 추가"
+          },
+          "rotation": {
+            "label": "에이전트를 바꾸기 전 반복 횟수",
+            "hint": "선택한 에이전트와 위의 에이전트가 번갈아 작업합니다. 대기열 항목은 끝날 때까지 같은 에이전트가 맡습니다. 진행이 멈추면 루프는 그대로 일시 중지됩니다.",
+            "error": "1~100 사이의 정수를 입력하세요."
+          },
+          "cap": {
+            "label": "세션, 접근 방식, 에이전트의 최대 변경 횟수",
+            "hint": "루프 전체에서 셉니다. 재개해도 늘어나지 않습니다.",
+            "error": "1~50 사이의 정수를 입력하세요."
+          },
+          "attemptUnknown": "에이전트 기록 없음",
+          "change": {
+            "line": "반복 {{n}} 뒤: {{step}}(이유: {{reason}})",
+            "basedOn": "근거: {{attempts}}",
+            "passedOver": "넘어간 선택지",
+            "empty": "아직 변경이 없습니다",
+            "title": "변경"
+          },
+          "finding": {
+            "title": "지적",
+            "dismissed": "기각됨: {{reason}}",
+            "fixed": "검토 {{n}}에서 수정됨으로 판단",
+            "earlierGoal": "이전 목표에 관한 지적",
+            "open": "미해결",
+            "reason": "이 지적이 작업을 막지 않아야 하는 이유",
+            "reasonTooLong": "최대 {{max}}자까지 입력하세요.",
+            "confirm": "지적 기각",
+            "requirement": "요구된 내용: {{text}}",
+            "dismiss": "기각",
+            "count_one": "비평가의 미해결 지적이 1건 있습니다. 미해결 지적이 없어야 루프가 끝납니다.",
+            "count_other": "비평가의 미해결 지적이 {{count}}건 있습니다. 미해결 지적이 없어야 루프가 끝납니다."
+          },
+          "member": {
+            "title": "이 루프가 사용할 수 있는 에이전트",
+            "effort": "노력: {{effort}}"
+          },
+          "now": {
+            "chosen": "선택한 에이전트입니다",
+            "unknown": "기록되지 않음",
+            "change": "{{step}}(이유: {{reason}})",
+            "label": "작업 중인 에이전트",
+            "notStarted": "아직 시작 안 함",
+            "since": "반복 {{n}}부터",
+            "why": "이유",
+            "used": "사용한 변경"
+          },
+          "title": "에이전트",
+          "details": "변경과 지적",
+          "unreadable": "이 버전의 Quirky에서는 이 루프의 에이전트 설정을 표시할 수 없습니다. 최신 Quirky에서 편집하세요. 여기서 저장해도 그대로 유지됩니다."
+        },
+        "races": {
+          "glyph": {
+            "choice": "선택이 필요합니다",
+            "racing": "접근 방식 {{n}}개 경쟁 중"
+          },
+          "refusal": {
+            "notSetUp": "먼저 이 루프의 접근 방식 경쟁을 설정하세요.",
+            "standardLoop": "이 루프에는 호스트가 확인할 수 있는 목표가 없어 결과를 비교할 수 없습니다.",
+            "maintainGoal": "이 목표는 수치를 계속 지켜보며 끝나지 않으므로 비교할 결과가 없습니다.",
+            "goalNeedsWords": "이 목표는 에이전트의 답변으로 판단하므로 결과를 따로 확인할 수 없습니다.",
+            "rubricGoal": "이 목표는 루브릭으로 판단하는데, 아직 루브릭으로는 경쟁하는 접근 방식을 비교할 수 없습니다.",
+            "loopEnded": "이 루프는 끝났습니다.",
+            "tooManySignals": "결과는 필수 신호 {{limit}}개까지만 비교할 수 있습니다. 일부를 선택 사항으로 바꾸세요.",
+            "folderWorkspace": "폴더 작업 공간에서는 Quirky가 작업자를 서로 분리할 수 없습니다.",
+            "remoteHost": "접근 방식 경쟁은 작업 공간이 있는 호스트에서만 실행됩니다.",
+            "noCommit": "이 저장소에는 아직 커밋이 없어 작업자가 시작할 지점이 없습니다.",
+            "nestedFolder": "이 작업 공간은 저장소 안의 폴더라서 Quirky가 작업자를 서로 분리할 수 없습니다.",
+            "submodules": "하위 모듈의 파일은 저장할 수 없어 Quirky가 작업자에게 복사할 수 없습니다: {{files}}",
+            "setupPolicyAsk": "이 저장소는 설정 작업 전에 매번 확인합니다. 먼저 저장소 설정에서 실행 또는 건너뛰기를 선택하세요.",
+            "startNotSaved": "일부 파일을 저장할 수 없어 Quirky가 작업자에게 복사할 수 없습니다: {{reason}}",
+            "outsideEffects": "이 루프는 파일이 아닌 것을 변경했으며, 작업 공간 사본으로는 이를 분리할 수 없습니다.",
+            "concurrency": "이 루프는 한 번에 {{limit}}개까지 허용합니다. 한도를 높이거나 작업자를 줄이세요.",
+            "concurrencyBusy": "이 루프의 다른 작업이 아직 실행 중이거나, 한 번에 허용되는 작업자 수가 더 적습니다.",
+            "shareMissing": "이 루프에는 비용 한도가 있습니다. 작업자당 비용을 설정하세요.",
+            "timeTooShort": "작업자만으로도 {{minutes}}분이 걸릴 수 있습니다. 결과를 확인할 수 있도록 경쟁 전체 시간을 늘리세요.",
+            "noRoom": "루프의 남은 예산으로는 모든 작업자와 최종 검사를 감당할 수 없습니다.",
+            "iterations": "루프의 남은 반복 횟수가 경쟁의 작업자 수보다 적습니다.",
+            "agentNotEligible": "여기에서 시작할 수 없는 에이전트가 있습니다. {{reason}}",
+            "raceOpen": "이 루프의 마지막 경쟁이 아직 끝나지 않았습니다.",
+            "staleRevision": "확인하신 뒤에 루프가 변경되었습니다. 다시 확인하고 시도하세요.",
+            "notComparable": "첫 경쟁 이후 목표나 컴퓨터, 또는 루프에 제공되는 자료가 바뀌어 둘을 비교할 수 없습니다.",
+            "comparisonApplies": "이전 경쟁을 반복하는 경쟁은 예전 파일에서 시작하므로 결과를 적용할 수 없습니다.",
+            "comparisonWaves": "작업자를 똑같이 나눌 수 있고 첫 경쟁에서 쓰지 않은 차수를 선택하세요.",
+            "copyWithdrawn": "모든 작업자에게 같은 자료가 필요하지만 정확한 사본 {{number}}은(는) 더 이상 허용되지 않습니다.",
+            "copyUnconfirmed": "모든 작업자에게 같은 자료가 필요하지만 정확한 사본 {{number}}의 허용 여부를 확인할 수 없습니다.",
+            "copyExpired": "모든 작업자에게 같은 자료가 필요하지만 정확한 사본 {{number}}이(가) 만료되었습니다.",
+            "copyDeleted": "모든 작업자에게 같은 자료가 필요하지만 정확한 사본 {{number}}이(가) 삭제되었습니다.",
+            "copyChanged": "모든 작업자에게 같은 자료가 필요하지만 정확한 사본 {{number}}이(가) 승인된 내용과 일치하지 않습니다.",
+            "copyUnavailable": "모든 작업자에게 같은 자료가 필요하지만 정확한 사본 {{number}}을(를) 사용할 수 없습니다.",
+            "startUnmeasurable": "Quirky가 새 사본에서 목표를 측정하지 못했습니다: {{reason}}"
+          },
+          "apply": {
+            "files_one": "파일 1개 적용",
+            "files_other": "파일 {{count}}개 적용",
+            "title": "작업자 {{n}}의 결과 적용",
+            "description": "적용하기 전에는 아무것도 바뀌지 않습니다. 경쟁이 시작된 뒤 바뀐 파일은 그대로 둡니다."
+          },
+          "checkSaved": "저장된 결과 확인",
+          "keep": "내 파일 유지",
+          "costUnknown": "비용 측정 안 됨",
+          "cost": "비용: {{amount}}",
+          "time": "시간: {{time}}",
+          "passing": "서로 다른 결과 {{distinct}}개 중 {{passing}}개 사용 가능",
+          "overFirst": "최선의 결과와 작업자 1만 쓴 경우의 비교",
+          "keptCopies": "Quirky가 보관한 사본",
+          "keptUnseen": "에이전트가 멈췄는지 확인할 수 없어 Quirky가 이 사본을 보관했습니다.",
+          "comparison": "비교",
+          "race": "경쟁",
+          "afterStall": "정체 후",
+          "exportOnly": "다른 결과는 내보낼 수 있지만 적용할 수는 없습니다.",
+          "stop": "경쟁 중지",
+          "compareAtOnce": "모두 동시에 할 때와 비교",
+          "compareOneAtATime": "하나씩 할 때와 비교",
+          "compareHint": "같은 에이전트를 같은 시작점에서 다시 실행하며 비용이 그만큼 더 들 수 있습니다. 파일은 절대 바꾸지 않습니다.",
+          "hostTooOld": "접근 방식을 경쟁시키려면 이 호스트의 Quirky를 업데이트하세요.",
+          "namedHostTooOld": "접근 방식을 경쟁시키려면 {{host}}의 Quirky를 업데이트하세요.",
+          "change": "{{from}} → {{to}} · {{relation}}",
+          "fromWorker": "작업자 {{n}}의 결과에서 시작",
+          "fromStart": "루프의 파일에서 시작",
+          "held": "{{amount}} 확보됨",
+          "ruledOut": "목표의 한도를 충족하지 않아 사용할 수 없습니다.",
+          "outdone": "다른 결과나 시작 상태가 더 낫습니다.",
+          "ranInstead": "실제 실행: {{agent}}",
+          "badge": {
+            "applied": "적용됨",
+            "best": "최선"
+          },
+          "comparedWithStart": "시작 시점과 비교",
+          "applyResult": "미리 보고 적용",
+          "export": "내보내기",
+          "otherGoal": "이 경쟁 이후 목표가 바뀌어 수치를 표시하지 않습니다.",
+          "exported": "{{path}}(으)로 내보냈습니다",
+          "exportMissing": "함께 저장되지 않은 항목: {{files}}.",
+          "decisionFirst": "먼저 대기 중인 결정에 답하세요.",
+          "start": "접근 방식 경쟁 시도",
+          "title": "접근 방식 경쟁",
+          "none": "아직 경쟁이 없습니다.",
+          "earlier": "이전 경쟁",
+          "holdsTime": "검사를 포함해 {{n}} × {{time}}을(를) 예약합니다. 반복 {{n}}회를 사용합니다.",
+          "holds": "검사를 포함해 {{n}} × {{cost}} 및 {{n}} × {{time}}을(를) 예약합니다. 반복 {{n}}회를 사용합니다. Quirky가 확인하기 전에 에이전트가 비용 몫을 넘을 수 있습니다.",
+          "order": {
+            "independent": "독립적으로",
+            "bestSoFar": "지금까지의 최선에서 이어서",
+            "oneAtATime": "하나씩",
+            "title": "작업 방식",
+            "hint": "나중 작업자는 확인된 최선의 파일에서 시작합니다. 서로의 메시지는 볼 수 없습니다."
+          },
+          "worker": "작업자 {{n}}",
+          "removeWorker": "작업자 {{n}} 제거",
+          "workerAgent": "작업자 {{n}}의 에이전트",
+          "hint": "시도할 접근 방식(선택 사항)",
+          "error": {
+            "minutes": "1분 이상을 입력하세요.",
+            "workers": "작업자를 2~4개 선택하고 각각 에이전트를 지정하세요.",
+            "hint": "각 접근 방식은 400자 미만으로 입력하세요.",
+            "filesOnly": "이를 확인하거나 접근 방식 경쟁을 끄세요."
+          },
+          "description": "여러 에이전트가 각자 작업 공간의 사본에서 같은 목표를 동시에 수행합니다. Quirky가 모든 결과를 직접 확인하고 최대 하나만 적용합니다.",
+          "unreadable": "이 설정은 최신 버전의 Quirky에서 만든 것이라 이 버전에서는 표시할 수 없습니다. 여기서 저장해도 그대로 유지됩니다.",
+          "addWorker": "작업자 추가",
+          "workerMinutes": "작업자당 시간(분)",
+          "wallMinutes": "경쟁 전체 시간(분)",
+          "workerCost": "작업자당 비용(USD)",
+          "onStall": "진전이 멈추면 접근 방식 경쟁 시도",
+          "maxRaces": "정체 시 루프를 일시 중지하기 전 경쟁 횟수",
+          "filesOnly": "이 작업은 파일만 변경합니다",
+          "filesOnlyHint": "사본은 파일만 분리합니다. 배포, 메시지, 공유 서비스 변경은 되돌릴 수 없으므로 그런 작업에는 경쟁을 사용하지 마세요.",
+          "state": {
+            "working_one": "1개 작업 중",
+            "working_other": "{{count}}개 작업 중",
+            "requested": "루프가 다음 단계에 도달하기를 기다리는 중입니다.",
+            "calibrating": "시작 시점 측정 중",
+            "checking": "결과 확인 중",
+            "applying": "결과 적용 중",
+            "choice": "남길 만한 결과가 둘 이상 있습니다. 하나를 고르거나 내 파일을 유지하세요.",
+            "oneResult": "결과 하나가 준비되었습니다. 적용하거나 내 파일을 유지하세요.",
+            "conflict": "경쟁 중에 파일이 바뀌어 아무것도 적용하지 않았습니다.",
+            "interrupted": "경쟁이 중단되었습니다. 적용된 것은 없습니다.",
+            "appliedOne": "결과 하나를 적용했습니다.",
+            "applied": "작업자 {{n}}의 결과를 적용했습니다. 루프가 작업 공간에서 다시 확인합니다.",
+            "kept": "경쟁으로 바뀐 파일은 없습니다.",
+            "compared": "이 비교가 끝났습니다. 바뀐 파일은 없습니다.",
+            "cancelled": "경쟁을 중지했습니다. 적용된 것은 없습니다.",
+            "failed": "경쟁을 끝내지 못했습니다. 적용된 것은 없습니다.",
+            "unknown": "이 버전의 Quirky는 이 상태를 알지 못합니다. 보려면 Quirky를 업데이트하세요.",
+            "preparing": "작업자 준비 중"
+          },
+          "reason": {
+            "restarted": "경쟁 중에 Quirky가 다시 시작되었습니다.",
+            "loopEnded": "경쟁 중에 루프가 끝났습니다.",
+            "keptByPerson": "내 파일을 유지했습니다.",
+            "nothingBetter": "시작 시점보다 나은 결과가 없었습니다.",
+            "nothingChecked": "확인할 수 있는 결과를 남긴 작업자가 없습니다.",
+            "betterNotWritable": "시작 시점보다 나은 결과가 있었지만 Quirky가 그 파일을 작업 공간에 쓸 수 없습니다. 대신 내보내세요.",
+            "someUnchecked": "확인된 결과 중 시작 시점보다 나은 것이 없고, 일부 결과는 확인하지 못했습니다.",
+            "outOfTime": "모든 결과를 확인하기 전에 경쟁 시간이 다 되었습니다.",
+            "noneStarted": "시작할 수 있는 작업자가 없었습니다.",
+            "pausedFirst": "결과를 적용하기 전에 루프가 일시 중지되었습니다.",
+            "uncompared": "내 파일이 확인된 파일과 같은지 알아내기 전에 Quirky가 중지되었습니다.",
+            "loopFinished": "경쟁을 시작하기 전에 루프가 완료되었습니다.",
+            "loopPaused": "경쟁을 시작하기 전에 루프가 일시 중지되었습니다.",
+            "notResumed": "루프를 재개할 수 없어 경쟁을 진행하지 않았습니다."
+          },
+          "uncheckedMix": "내 변경 사항과 이 결과를 합친 상태는 확인되지 않았습니다.",
+          "workerState": {
+            "reserved": "아직 시작 안 함",
+            "creating": "작업 공간 사본 준비 중",
+            "launching": "에이전트 시작 중",
+            "sent": "작업 중",
+            "stopping": "중지하는 중",
+            "stopped": "파일 저장 중",
+            "submitted": "확인 대기 중",
+            "checked": "확인됨",
+            "duplicate": "다른 작업자와 같은 파일",
+            "duplicateOf": "작업자 {{n}}과(와) 같은 파일",
+            "unchanged": "변경 없음",
+            "unverified": "확인할 수 없었음",
+            "failed": "실패",
+            "late": "너무 늦게 끝남",
+            "cancelled": "중지됨",
+            "unknownEnd": "에이전트가 멈췄는지 확인할 수 없음",
+            "unknown": "알 수 없는 상태"
+          },
+          "relation": {
+            "better": "더 나음",
+            "worse": "더 나쁨",
+            "equal": "실질적 변화 없음",
+            "uncertain": "차이가 작아 판단 불가",
+            "unknown": "비교할 수 없음"
+          },
+          "pass": "통과",
+          "fail": "실패",
+          "doubt": {
+            "differentStart": "서로 다른 파일에서 시작했습니다.",
+            "differentGoal": "그사이에 목표가 바뀌었습니다.",
+            "differentMachine": "같은 컴퓨터에서 측정하지 않았습니다.",
+            "differentWorkers": "서로 다른 에이전트를 사용했습니다.",
+            "differentShares": "작업자의 한도가 서로 달랐습니다.",
+            "costUnknown": "비용이 모두 측정되지 않았습니다.",
+            "differentSpending": "한쪽이 다른 쪽보다 10% 넘게 더 썼습니다.",
+            "noResult": "한쪽에는 단 하나의 최선의 결과가 없습니다.",
+            "resultUnmeasured": "결과의 일부가 측정되지 않았습니다.",
+            "readingsOverlap": "측정값이 너무 비슷해 구분할 수 없습니다.",
+            "tradeOff": "각각 더 나은 부분이 있습니다."
+          },
+          "modes": {
+            "raceBetter": "같은 예산에서 이번에는 한꺼번에 더 많이 작업한 쪽이 더 나았습니다.",
+            "sequentialBetter": "같은 예산에서 이번에는 이전 결과를 이어받은 쪽이 더 나았습니다.",
+            "same": "같은 예산에서 이번에는 둘의 결과가 같았습니다.",
+            "inconclusive": "어느 작업 방식이 더 나았는지 판단할 근거가 부족합니다."
+          },
+          "exportedRemote": "루프의 호스트로 내보냈습니다: {{path}}",
+          "answerFirst": "먼저 경쟁에 답하세요.",
+          "pause": "마지막 경쟁에 답이 필요합니다",
+          "workerReason": {
+            "timeUp": "주어진 시간을 모두 사용했습니다.",
+            "noTimeToStart": "시작하기 전에 주어진 시간을 모두 사용했습니다.",
+            "agentEnded": "에이전트가 스스로 종료되었습니다.",
+            "agentEndedEarly": "에이전트가 시작 중에 종료되었습니다.",
+            "waitsForAnswer": "에이전트가 답변을 기다리고 있습니다. 해당 작업 공간을 열어 답해 주세요.",
+            "loopPaused": "프롬프트를 받기 전에 루프가 일시 중지되었습니다.",
+            "raceStopped": "경쟁이 중지되었습니다.",
+            "raceEnded": "경쟁이 먼저 끝났습니다.",
+            "raceMovedOn": "경쟁이 이미 다음으로 넘어갔습니다.",
+            "raceOutOfTime": "경쟁 시간이 다 되었습니다.",
+            "endedLater": "에이전트가 나중에야 종료되어 그 파일은 사용되지 않았습니다.",
+            "quirkyStopped": "작업 중에 Quirky가 중지되었습니다."
+          }
+        },
+        "recovery": {
+          "off": "돌아가지 않음",
+          "ask": "먼저 묻기",
+          "automatic": "묻지 않고 돌아가기",
+          "hint": "반복 결과가 최고 결과보다 나빠졌을 때입니다.",
+          "worseIterations": "연속으로 허용할 나빠진 반복 횟수",
+          "hostTooOld": "이 호스트의 Quirky 버전은 이전 결과로 돌아갈 수 없습니다. 호스트의 Quirky를 업데이트하세요.",
+          "unreadable": "이 버전의 Quirky는 이 루프가 언제 이전 결과로 돌아가는지 표시할 수 없습니다. 최신 Quirky에서 편집하세요. 여기서 저장해도 바뀌지 않습니다.",
+          "askBeforeReset": "새 세션을 시작하기 전에 묻기",
+          "askBeforeResetHint": "막힌 세션을 끝내기 전에 루프가 일시 중지됩니다.",
+          "resetHostTooOld": "이 호스트의 Quirky 버전은 새 세션을 시작하기 전에 물을 수 없습니다. 호스트의 Quirky를 업데이트하세요."
         }
       }
     }

@@ -1,20 +1,23 @@
 /**
  * A loop on a server too old to take the answer to its decision: a paired desktop and the CLI show
  * the result it already has and the same reason, and neither sends anything the server can't take.
- * Once the server is updated, nothing pressed before is sent.
+ * Once the server is updated, nothing pressed before is sent. Settings such a server can't take are
+ * refused with a reason in both places, and change nothing.
  *
  * Run (CI): dispatch e2e.yml with this spec in test_files.
  */
-import { mkdir } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import {
   olderHostExpectation,
   pendingRestore
 } from '../../src/shared/fork-loops/adaptive-loop.test-fixture'
 import type { AdaptiveLoopConfig } from '../../src/shared/fork-loops/adaptive-objective'
 import { ADAPTIVE_LOOP_CHANNELS } from '../../src/shared/fork-loops/adaptive-loop-api'
+import type { LoopRubric } from '../../src/shared/fork-loops/loop-rubric'
 import { toWebTerminalSurfaceTabId } from '../../src/shared/terminal-surface-id'
 import { runCompiledQuirkyCli } from './helpers/compiled-quirky-cli'
 import { createIdleLoopAgent } from './helpers/idle-loop-agent'
+import { captureThemes } from './helpers/loop-setup-dialog'
 import { openTab } from './helpers/paired-desktop-server-terminal-tab'
 import {
   launchPairedElectronClient,
@@ -146,6 +149,105 @@ test('an older server keeps its result, says why, and is never sent what it can 
         id: pendingRestore.id,
         state: 'declined'
       })
+    })
+  } finally {
+    await client?.dispose()
+    await host.dispose()
+  }
+})
+
+const rubric: LoopRubric = {
+  rubric: {
+    version: 1,
+    id: 'readability',
+    revision: 1,
+    criteria: [
+      {
+        id: 'clear',
+        name: 'Clear',
+        role: 'mandatory',
+        anchors: [
+          { score: 0, observable: 'The change is hard to follow.' },
+          { score: 1, observable: 'The change is easy to follow.' }
+        ],
+        passAt: 1,
+        evidence: ['diff']
+      }
+    ],
+    minimumScored: 0
+  },
+  artifacts: [{ id: 'diff-1', kind: 'diff' }],
+  maxSamples: 1,
+  pairwise: true
+}
+
+test('an older server is never given recovery, reset approval or a rubric', async ({
+  testRepoPath
+}, testInfo) => {
+  test.setTimeout(480_000)
+  const rubricFile = testInfo.outputPath('rubric.json')
+  await writeFile(rubricFile, JSON.stringify(rubric))
+  const { host, worktreeId, hostTabId, loopId, readLoop } = await startPairedLoopRun(
+    agent,
+    testRepoPath,
+    {
+      name: 'Older settings',
+      kind: 'git',
+      adaptive,
+      // only a loop that may start over offers to ask before it does
+      config: { agents: { version: 1, exploration: 'new-approach', pool: [], maxChanges: 2 } },
+      extraEnv: { QUIRKY_E2E_OLDER_LOOP_HOST: '1' }
+    }
+  )
+  let client: PairedElectronClient | null = null
+  try {
+    const before = (await readLoop()).config
+    client = await launchPairedElectronClient(host.offer, testInfo, 'loop-older-settings')
+    const { page } = client
+    await openTab(client, worktreeId, toWebTerminalSurfaceTabId(hostTabId))
+    const rail = page.getByRole('complementary', { name: 'Loop', exact: true })
+
+    await test.step('the desktop names each setting with its reason and no control', async () => {
+      await rail.getByRole('button', { name: 'Edit', exact: true }).click({ timeout: 60_000 })
+      await rail.getByRole('button', { name: 'Advanced', exact: true }).click()
+      const reason = (missing: string) =>
+        rail.getByText(`This host's Quirky version ${missing}. Update Quirky on the host.`)
+      for (const missing of [
+        "can't judge a rubric",
+        "can't go back to an earlier result",
+        "can't ask before a fresh session"
+      ]) {
+        await expect(reason(missing)).toHaveCount(1)
+      }
+      await expect(
+        rail.getByRole('combobox', { name: 'Go back to an earlier result' })
+      ).toHaveCount(0)
+      await expect(
+        rail.getByRole('checkbox', { name: 'Ask me before a fresh session' })
+      ).toHaveCount(0)
+      await expect(rail.getByRole('button', { name: 'Add criterion' })).toHaveCount(0)
+      await reason("can't judge a rubric").scrollIntoViewIfNeeded()
+      await captureThemes(page, testInfo, 'loop-older-rubric')
+      await reason("can't ask before a fresh session").scrollIntoViewIfNeeded()
+      await captureThemes(page, testInfo, 'loop-older-settings')
+    })
+
+    await test.step('the CLI refuses the same settings for the same reason', async () => {
+      for (const [flags, reason] of [
+        [['--rubric-file', rubricFile], "can't judge a rubric. Update Quirky on the host"],
+        [['--recovery', 'ask'], "doesn't keep loop checkpoints. Update Quirky on the host"],
+        [['--ask-before-reset'], "can't ask before a fresh session. Update Quirky on the host"]
+      ] as const) {
+        const refused = await runCompiledQuirkyCli(host.userDataDir, [
+          'loop',
+          'edit',
+          loopId,
+          ...flags
+        ])
+        expect(refused.code).not.toBe(0)
+        expect(`${refused.stdout}${refused.stderr}`).toContain(reason)
+      }
+      expect((await readLoop()).config).toEqual(before)
     })
   } finally {
     await client?.dispose()

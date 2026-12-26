@@ -106,6 +106,24 @@ describe('loop status glyph', () => {
     expect(lane()?.textContent).toContain(label)
   })
 
+  const race = (state: 'running' | 'needs-choice' | 'applied', id = 'l1') =>
+    makeLoop({
+      id,
+      state: state === 'needs-choice' ? 'paused' : 'running',
+      race: { id: 'race-1', revision: 1, state, workers: { total: 3, working: 2 } }
+    })
+
+  it.each([
+    ['running', race('running'), 'Loop 3/10 · Racing 3 approaches'],
+    ['needs-you', race('needs-choice'), 'Loop 3/10 · Needs your choice'],
+    ['running', race('applied'), 'Loop 3/10 · Running']
+  ])('shows a race on the loop, as %s', async (stateName, loop, label) => {
+    seed(loop)
+    await renderProbe({ status: 'inactive' })
+    expect(lane()?.getAttribute('data-loop-state')).toBe(stateName)
+    expect(lane()?.textContent).toContain(label)
+  })
+
   it('drops the cap from the label when the loop has none', async () => {
     seed(makeLoop({ id: 'l1', maxIterations: null }))
     await renderProbe({ status: 'inactive' })
