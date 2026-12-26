@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { configurationDigest } from '../evidence/evidence-records'
+import type { EvaluationMetric } from '../evidence/evidence-records'
 import { decideExperiment } from './experiment-verdict'
 import {
+  correctRepair,
   fixtureArm,
   fixtureCases,
   fixtureResult,
   freezeFixture,
   runFixture,
-  scored
+  scored,
+  trialCost
 } from './experiment-fixtures'
 import {
   armPaybackOf,
@@ -230,67 +232,63 @@ describe('paybackEntriesOf', () => {
   })
 
   it('qualifies a launched measured verdict on a corrected ledger, charged once', () => {
-    const frozen = freezeFixture({ nature: 'measured' })
-    const schedule = buildTrialSchedule(frozen)
-    const costOf = (armId: string): number => (armId === 'candidate' ? 150 : 200)
-    const evidenceOf = (quality: 'estimated' | 'reported'): TrialEvidence[] =>
-      schedule.map((trial) => ({
-        trial,
-        result: fixtureResult(frozen, trial, {
-          measurements: { 'hidden-tests-passed': { value: 1, quality: 'reported' as const } }
-        }),
-        reasons: [],
-        usage: { costMicros: costOf(trial.armId), costQuality: quality, elapsedMs: 1_000 }
-      }))
+    // One coherent controlled plan: primary verified-correct, observed cost, and the explicit
+    // hidden-tests-passed definition payback requires for verified successes. The same ledger
+    // reports every metric the plan names; nothing is injected from a second plan afterwards.
+    const hiddenTestsPassed: EvaluationMetric = {
+      id: 'hidden-tests-passed',
+      unit: 'share',
+      direction: 'maximize',
+      tolerance: 0,
+      limit: null,
+      category: 'quality',
+      range: { min: 0, max: 1 }
+    }
+    const frozen = freezeFixture({
+      nature: 'measured',
+      metrics: [
+        { definition: correctRepair, role: 'primary', caseKinds: null, failureValue: 0 },
+        { definition: trialCost, role: 'observed', caseKinds: null, failureValue: null },
+        { definition: hiddenTestsPassed, role: 'observed', caseKinds: null, failureValue: 0 }
+      ]
+    })
+    const measuredScore = (trial: { armId: string; caseId: string }) => {
+      const verified = trial.armId === 'candidate' || trial.caseId === 'defect-1' ? 1 : 0
+      return {
+        measurements: {
+          'verified-correct': { value: verified, quality: 'reported' as const },
+          'hidden-tests-passed': { value: 1, quality: 'reported' as const },
+          cost: {
+            value: trial.armId === 'candidate' ? 150 : 200,
+            quality: 'reported' as const
+          }
+        }
+      }
+    }
+    const ledger = runFixture(frozen, measuredScore, (trial) =>
+      trial.armId === 'candidate' ? 150 : 200
+    )
+    const corrected = trialEvidence(frozen, ledger)
     // While the late reading is only an estimate, nobody can name a per-success cost.
-    expect(
-      armPaybackOf(evidenceOf('estimated'), 'candidate', 'hidden-tests-passed').perSuccessMicros
-    ).toBeNull()
-    const corrected = evidenceOf('reported')
+    const estimated = corrected.map((entry) => ({
+      ...entry,
+      usage: { ...entry.usage, costQuality: 'estimated' as const }
+    }))
+    expect(armPaybackOf(estimated, 'candidate', 'hidden-tests-passed').perSuccessMicros).toBeNull()
     const candidateArm = armPaybackOf(corrected, 'candidate', 'hidden-tests-passed')
     expect(candidateArm.perSuccessMicros).toBe(150)
     // The same correction delivered again changes nothing: charged once, never twice.
     expect(armPaybackOf(corrected, 'candidate', 'hidden-tests-passed')).toEqual(candidateArm)
-    const measurement = (value: number) => ({
-      value,
-      unit: 'usd-micros',
-      uncertainty: { low: value, high: value },
-      samples: 3,
-      reason: null,
-      evidence: []
-    })
-    const share = {
-      value: 1,
-      unit: 'share',
-      uncertainty: { low: 1, high: 1 },
-      samples: 3,
-      reason: null,
-      evidence: []
-    }
-    const armResult = (digest: string, cost: number) => ({
-      configurationDigest: digest,
-      constraints: [{ id: 'permissions', status: 'passed' as const, reason: null }],
-      measurements: { cost: measurement(cost), 'hidden-tests-passed': share }
-    })
     // Genuine launch-bound qualification under a controlled stand-in: the plan is measured
     // and every counted trial proves launched through the trialOrigin seam, so the verdict's
-    // nature and origin come from the decision itself, never from relabelling a simulated one.
-    const [decided] = decideExperiment({
+    // nature, origin, measurements and eligibility come from the decision itself.
+    const [verdict] = decideExperiment({
       frozen,
-      ledger: runFixture(frozen, improves),
+      ledger,
       evaluator: { kind: 'plugin', id: 'evaluator' },
       decidedAt: 10,
       trialOrigin: () => 'launched'
     })
-    const verdict = {
-      ...decided,
-      id: 'verdict-measured',
-      candidate: armResult(
-        configurationDigest(frozen.plan.candidates[0].candidate.configuration),
-        150
-      ),
-      baseline: armResult(configurationDigest(frozen.plan.baseline.candidate.configuration), 200)
-    }
     const [entry] = paybackEntriesOf(frozen, corrected, [verdict], 1_000)
     expect(entry).toMatchObject({
       isEligible: true,
