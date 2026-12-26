@@ -75,8 +75,8 @@ export class TraceReaders {
     await this.deps.traces.status(project)
   }
 
-  /** The collections in `holding` that the reader has to drop. An erased one is acknowledged only
-   *  once the reader no longer names it. */
+  /** The collections in `holding`, of any project, that the reader has to drop. An erased one is
+   *  acknowledged only once the reader no longer names it. */
   settle(store: string, project: string, holding: readonly string[]): string[] {
     const control = this.deps.control()
     const scopes = this.scopes(project)
@@ -90,7 +90,7 @@ export class TraceReaders {
       }
     }
     const kept = new Set(
-      scopes.flatMap(({ id }) => control?.collections(id).map((collection) => collection.id) ?? [])
+      control?.scopes().flatMap((scope) => control.collections(scope.id).map(({ id }) => id))
     )
     return holding.filter((collection) => !kept.has(collection))
   }

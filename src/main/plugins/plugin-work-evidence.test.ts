@@ -181,9 +181,9 @@ function reader(port: WorkEvidencePort) {
     contract.dispatch(plugin, method, { projectKey: ALPHA, ...input }, () => {})
   return {
     contract,
-    list: async (holding: string[] = [], cursor?: string) => {
+    list: async (holding: string[] = [], cursor?: string, projectKey = ALPHA) => {
       const answer = workEvidenceListResult.parse(
-        await call('workEvidence.list', { holding, cursor })
+        await call('workEvidence.list', { projectKey, holding, cursor })
       )
       if (answer.state !== 'ok') {
         throw new Error('The host could not list')
@@ -635,6 +635,7 @@ it('tells the reader to drop an erased trace, and calls the erase done only once
     return scope?.deletions.flatMap(({ stores }) => stores).find(({ id }) => id === READER)
   }
   expect((await list([collection])).drop).toEqual([])
+  expect((await list([collection], undefined, BETA)).drop).toEqual([])
   await traces.erase(ALPHA, 'pi')
   expect(await standing()).toMatchObject({ holds: ['findings', 'cache'], acknowledgedAt: null })
   expect(only(await read('chat:one')).attempts[0]?.trace.state).not.toBe('recorded')
