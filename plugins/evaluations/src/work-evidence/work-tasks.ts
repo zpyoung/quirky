@@ -6,9 +6,10 @@
 import { sumOrNull } from '../evidence/unit-range'
 import type { StoredLoop } from '../loops/loop-store'
 import {
-  chargeCost,
   factsBySubject,
+  humanMinutes,
   isProblem,
+  operationCharges,
   pullRequestOutcome,
   reopenedAt,
   type Charge,
@@ -287,7 +288,6 @@ export function workTasks({
               : newest.verdict
     const starts = [...all, ...loops].flatMap(({ startedAt }) => startedAt ?? [])
     const startedAt = starts.length === 0 ? null : Math.min(...starts)
-    const minutes = issueFacts.flat().filter(({ fact }) => fact === 'human-minutes')
     const verifiedAt = verdict.state === 'verified' ? newest?.verifiedAt : null
     const [benchmark] = group.records.flatMap(({ task }) => task ?? [])
     return {
@@ -305,27 +305,12 @@ export function workTasks({
       attempts: [...all.flatMap(({ attempts }) => attempts), ...loops],
       charges: [
         ...[...all, ...loops].flatMap(({ charges }) => charges),
-        ...ledger.charges
-          .filter(
-            ({ issueKey, kind, operationId }) =>
-              issues.includes(issueKey) &&
-              isLiveCharge(kind) &&
-              !ledger.runChargeIds.has(operationId)
-          )
-          .map((charge) => ({
-            id: `operation:${charge.operationId}`,
-            at: charge.occurredAt,
-            kind: charge.kind,
-            cost: chargeCost(charge)
-          }))
+        ...operationCharges(ledger, issues).filter(({ kind }) => isLiveCharge(kind))
       ],
       interventions:
         loops.length > 0 ? null : sumOrNull(all.map(({ interventions }) => interventions)),
       corrections: sumOrNull(all.map(({ corrections }) => corrections)),
-      minutes:
-        minutes.length === 0
-          ? null
-          : minutes.reduce((total, { value }) => total + Number(value), 0),
+      minutes: humanMinutes(issueFacts.flat()),
       startedAt,
       elapsedMs:
         verdict.state !== 'verified'
