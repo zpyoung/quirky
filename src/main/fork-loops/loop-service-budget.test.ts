@@ -1,13 +1,19 @@
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { raceOf } from '../../shared/fork-loops/adaptive-loop.test-fixture'
 import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
 import { adaptiveLoopView } from '../../shared/fork-loops/adaptive-loop-view'
 import type { LoopEditPatch, LoopErrorCode, LoopSnapshot } from '../../shared/fork-loops/loop-types'
+import { LOOPS_DECISIONS_RUNTIME_CAPABILITY } from '../../shared/fork-loops/capability'
+import { loopActionAvailability } from '../../shared/fork-loops/loop-action-availability'
 import { sessionReaderOf } from './loop-attempt-spending'
 import { createLoopBudgetOperations } from './loop-budget-operations'
 import { adaptiveLoop, scriptTurns, TESTS_PASS } from './loop-budget.test-support'
 import type { LoopCaller } from './loop-caller'
 import { closeHarnessDatabases, createHarness, FAIL, PASS } from './loop-driver.test-support'
+import { LoopDatabase } from './loop-database'
 import { LoopService } from './loop-service'
 
 afterEach(closeHarnessDatabases)
@@ -352,6 +358,95 @@ it('carries one budget from three failed iterations through a cap and a restart 
     'unchanged',
     'advanced'
   ])
+})
+
+it('keeps result and budget readable through an older-host reconnect, with no replay', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'quirky-loop-reconnect-'))
+  mkdirSync(join(folder, 'loops'))
+  try {
+    const first = createService({
+      config: adaptiveLoop({ caps: { maxCostUsd: 3 } }),
+      database: new LoopDatabase(join(folder, 'loops'))
+    })
+    scriptTurns(
+      first.h,
+      Array.from({ length: 3 }, () => ({ ms: 60_000, costUsd: 1 }))
+    )
+    await first.service.resume('loop-1', {}, DESKTOP)
+    await vi.waitFor(() =>
+      expect(first.h.row()).toMatchObject({ state: 'paused', pauseReason: 'cap-cost' })
+    )
+    await first.service.shutdown()
+
+    // reconnect is a new host over a new database on the same folder
+    const { h, service } = createService({
+      config: adaptiveLoop({ caps: { maxCostUsd: 3 } }),
+      database: new LoopDatabase(join(folder, 'loops')),
+      checks: [PASS]
+    })
+    h.state.clock = first.h.state.clock
+    h.state.launches = 10
+    scriptTurns(h, [{ ms: 60_000, costUsd: 0.5 }])
+    const snapshot = service.get('loop-1')
+    if (snapshot === null) {
+      throw new Error('loop-1 not readable after reconnect')
+    }
+    expect(snapshot).toMatchObject({
+      state: 'paused',
+      pauseReason: 'cap-cost',
+      budget: { costMicros: { spent: 3_000_000, remaining: 0 }, iterations: { used: 3 } }
+    })
+
+    // desktop projection (LoopRail builds this context): lost contact and an older
+    // host take no action, and the decision action stays unsupported until the flip
+    const decisions = [LOOPS_DECISIONS_RUNTIME_CAPABILITY]
+    expect(
+      loopActionAvailability('resume', { loop: snapshot, capabilities: decisions, contact: 'lost' })
+    ).toEqual({ available: false, reason: 'host-lost' })
+    expect(
+      loopActionAvailability('resume', { loop: snapshot, capabilities: [], contact: 'live' })
+    ).toEqual({ available: false, reason: 'limit-reached' })
+    expect(
+      loopActionAvailability('approve-decision', {
+        loop: snapshot,
+        capabilities: [],
+        contact: 'live'
+      })
+    ).toEqual({ available: false, reason: 'host-too-old' })
+    expect(
+      loopActionAvailability('approve-decision', {
+        loop: snapshot,
+        capabilities: decisions,
+        contact: 'live'
+      })
+    ).toEqual({ available: true })
+
+    // the CLI gate lives in the CLI project (resume-command); its older-host flip is
+    // covered in src/cli/fork-loops/recovery-and-resume.test.ts
+    expect(h.prompts).toEqual([])
+
+    // one action after reconnect: resume at the cap sends nothing and replays nothing
+    await service.resume('loop-1', {}, DESKTOP)
+    await vi.waitFor(() => expect(h.row().state).toBe('paused'))
+    expect(h.prompts).toEqual([])
+    await service.edit('loop-1', { caps: { maxCostUsd: 5 } }, {}, DESKTOP)
+    const raised = service.get('loop-1')
+    if (raised === null) {
+      throw new Error('loop-1 not readable after raising the limit')
+    }
+    expect(
+      loopActionAvailability('resume', { loop: raised, capabilities: decisions, contact: 'live' })
+    ).toEqual({ available: true })
+    await service.resume('loop-1', {}, DESKTOP)
+    await vi.waitFor(() => expect(h.row().state).toBe('completed'))
+    expect(h.prompts).toHaveLength(1)
+    expect(service.get('loop-1')).toMatchObject({
+      budget: { costMicros: { spent: 3_500_000, held: 0 }, iterations: { used: 4 } }
+    })
+    await service.shutdown()
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
 })
 
 it('keeps secrets an evaluator quoted out of the snapshot and the notification', async () => {
