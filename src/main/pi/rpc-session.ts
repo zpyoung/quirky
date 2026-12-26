@@ -30,6 +30,7 @@ import type { HarnessSession } from './harness-bridge/harness-session'
 import { PiRpcSessionStartup } from './rpc-session-startup'
 import { builtInPiRpcProfile, type PiRpcAgentProfile } from './rpc-agent-profile'
 import { PiRpcAgentData } from './rpc-agent-data'
+import { PiRpcProgressObserver } from './rpc-progress-observer'
 import { PiRpcSubagents } from './rpc-subagents'
 import { PiRpcSubagentTranscripts } from './rpc-subagent-transcripts'
 import type { AgentChildWorkEvidence } from '../../shared/agent-status-child-work-evidence'
@@ -65,6 +66,8 @@ export type PiRpcSessionDeps = {
   profile?: PiRpcAgentProfile
   /** The child work the host holds the chat's process open for. */
   onChildWorkEvidence?: (sessionId: string, evidence: AgentChildWorkEvidence[]) => void
+  /** Opt-in observation-only stall detection (FAB-53). Off by default; it never steers. */
+  progressObservation?: boolean
 }
 
 /** Both repeat messages Pi already streamed, so a long run can push them past the line limit. */
@@ -80,6 +83,7 @@ export class PiRpcSession {
   readonly transcripts: PiRpcSubagentTranscripts
   private readonly data: PiRpcAgentData
   private readonly subagents: PiRpcSubagents
+  readonly progress: PiRpcProgressObserver | null
   readonly selected = new Map<string, string>()
   /** The sends this child holds: each from its handover until its settlement. */
   readonly heldSends = new Set<string>()
@@ -139,6 +143,9 @@ export class PiRpcSession {
       journal: () => sink.journalItems(),
       diagnostic: diagnose
     })
+    this.progress = deps.progressObservation
+      ? new PiRpcProgressObserver(input.identity.sessionId)
+      : null
     this.subagents = new PiRpcSubagents({
       apply: (events) => this.lane.apply(events),
       publish: (evidence) => deps.onChildWorkEvidence?.(input.identity.sessionId, evidence),
@@ -155,6 +162,7 @@ export class PiRpcSession {
       agentName: name,
       data: this.data,
       subagents: this.subagents,
+      ...(this.progress ? { progress: this.progress } : {}),
       dropped: diagnose,
       send: (frame) => this.connection.send(frame),
       request: (command, params, options) => this.connection.request(command, params, options),

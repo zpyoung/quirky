@@ -1,3 +1,4 @@
+import type { ProgressFinding } from '../../packages/plugin-sdk/progress-matcher'
 import type { LoopAttempt } from './loop-attempt'
 import type { LoopAttemptFinding } from './loop-attempt-signals'
 
@@ -11,4 +12,9 @@ export type LoopAttemptReport = {
   omitted: number
   /** Advice about the current scope. The loop never acts on it by itself. */
   findings: LoopAttemptFinding[]
+  /**
+   * Shared-matcher findings over the same attempts (FAB-66). Advisory evidence for the referee
+   * and a reader; recording them never pauses, resets or completes the loop.
+   */
+  progressFindings?: ProgressFinding[]
 }
