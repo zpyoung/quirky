@@ -272,6 +272,7 @@ test('an older server is never given recovery, reset approval or a rubric', asyn
       expect(refused.code).not.toBe(0)
       expect(`${refused.stdout}${refused.stderr}`).toContain(olderHostExpectation.reasonText)
       expect((await readLoop()).state).toBe('paused')
+      await rail.getByText(LOOP_RECOVERY_UNSUPPORTED_TEXT).scrollIntoViewIfNeeded()
       await captureThemes(page, testInfo, 'loop-older-wait')
 
       await rail.getByRole('button', { name: 'Stop', exact: true }).click()

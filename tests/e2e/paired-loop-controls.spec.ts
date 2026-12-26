@@ -14,6 +14,7 @@ import { toWebTerminalSurfaceTabId } from '../../src/shared/terminal-surface-id'
 import { cleanupTestRepository } from './global-teardown'
 import { quirkyCliResult, runCompiledQuirkyCli } from './helpers/compiled-quirky-cli'
 import { createIdleLoopAgent } from './helpers/idle-loop-agent'
+import { captureThemes } from './helpers/loop-setup-dialog'
 import { createMeasuredLoopAgent } from './helpers/measured-loop-agent'
 import {
   hostTabIdOf,
@@ -219,9 +220,8 @@ test('an adaptive loop from the CLI keeps its allowance and one decision across 
       const text = await shownText()
       expect(text).toContain(`Why it paused: ${wait?.text}`)
       expect(text).toContain(`quirky loop resume ${loopId} --revision ${recovery?.revision}`)
-      await page.screenshot({
-        path: testInfo.outputPath('appearance-screenshots', 'paired-loop-why-it-waits.png')
-      })
+      await rail.getByText(wait?.text ?? '', { exact: true }).scrollIntoViewIfNeeded()
+      await captureThemes(page, testInfo, 'paired-loop-why-it-waits')
 
       await rail.getByRole('button', { name: 'Stop', exact: true }).click()
       await rail.getByRole('button', { name: 'Now', exact: true }).click()
