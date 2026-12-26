@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import type {
   ChildRelation,
+  ChildReservation,
   ChildTaskEvent,
   ChildTasksView
 } from '../../../packages/plugin-sdk/child-tasks'
@@ -132,6 +133,29 @@ export class DelegationLedger {
   }
 
   private attachFact(root: LedgerRoot, hostId: string, task: LedgerTask): Fact {
+    const reservation: ChildReservation | null = RELATIONS[task.role].sharesBudget
+      ? {
+          opId: operationOf(task.id),
+          digest: createHash('sha256').update(JSON.stringify(task)).digest('hex'),
+          allowanceId: root.id,
+          kind: task.reviews ? 'reviewer' : 'worker',
+          pool: 'work',
+          round: null,
+          slots: 1,
+          uses: {},
+          ...(task.metered === false
+            ? {
+                metered: false,
+                bound: { costMicros: null, activeMs: null },
+                boundKind: { costMicros: 'none', activeMs: 'none' }
+              }
+            : {
+                metered: true,
+                bound: { costMicros: task.budgetMicros, activeMs: null },
+                boundKind: { costMicros: 'estimate', activeMs: 'none' }
+              })
+        }
+      : null
     return (generation, at) => ({
       type: 'attach',
       generation,
@@ -148,35 +172,7 @@ export class DelegationLedger {
         leaseId: null,
         relation: RELATIONS[task.role]
       },
-      reservation: RELATIONS[task.role].sharesBudget
-        ? task.metered === false
-          ? {
-              opId: operationOf(task.id),
-              digest: createHash('sha256').update(JSON.stringify(task)).digest('hex'),
-              allowanceId: root.id,
-              kind: task.reviews ? 'reviewer' : 'worker',
-              pool: 'work',
-              round: null,
-              slots: 1,
-              uses: {},
-              metered: false,
-              bound: { costMicros: null, activeMs: null },
-              boundKind: { costMicros: 'none', activeMs: 'none' }
-            }
-          : {
-              opId: operationOf(task.id),
-              digest: createHash('sha256').update(JSON.stringify(task)).digest('hex'),
-              allowanceId: root.id,
-              kind: task.reviews ? 'reviewer' : 'worker',
-              pool: 'work',
-              round: null,
-              slots: 1,
-              uses: {},
-              metered: true,
-              bound: { costMicros: task.budgetMicros, activeMs: null },
-              boundKind: { costMicros: 'estimate', activeMs: 'none' }
-            }
-        : null
+      reservation
     })
   }
 

@@ -12,11 +12,12 @@ import {
 import { piDurablePersonMessages } from '../../../src/main/pi-durable/durable-person-messages.ts'
 import { PiDurableSessionAdapter } from '../../../src/main/pi-durable/durable-session-adapter.ts'
 import { piDurableSessionToolDeps } from '../../../src/main/pi-durable/durable-runtime-registration.ts'
-import { openTestJournalHostDatabase } from '../../../src/main/native-chat/agent-session-journal/journal-host-database-test-support.ts'
+import {
+  closeTestJournalHostDatabase,
+  openTestJournalHostDatabase
+} from '../../../src/main/native-chat/agent-session-journal/journal-host-database-test-support.ts'
 import { piDurableChildAuthorizedFor } from '../../../src/main/pi-durable/durable-child-ledger.ts'
 import { PRACTICE_MODEL_ID } from '../../../src/main/pi-durable/durable-model-access.ts'
-import { mkdtemp } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import {
   piDurableHome,
   piDurableSessionStorage
@@ -126,9 +127,8 @@ export async function openApprovedModelHost(stateDirectory, { logs, onToken }) {
   }
   // Real scoped tools and ledger: admission is genuine here, never bypassed, so a
   // child conversation is authorized as a delegate of its parent turn.
-  const journalDatabase = openTestJournalHostDatabase(
-    await mkdtemp(join(tmpdir(), 'quirky-approved-journal-'))
-  )
+  const journalDirectory = join(stateDirectory, 'approved-journal')
+  const journalDatabase = openTestJournalHostDatabase(journalDirectory)
   const tools = piDurableSessionToolDeps(
     {
       deps: {
@@ -269,16 +269,25 @@ export async function openApprovedModelHost(stateDirectory, { logs, onToken }) {
       }
     },
     async close() {
-      await adapter.closeSession(SESSION).catch((error) => {
-        // The program is gone; Quirky only says it did not look at what the program had started.
-        if (error.name !== 'AgentSessionAcquisitionRootExitObservedError') {
-          throw error
-        }
-      })
-      await adapter.drainObservedExits()
-      adapter.acknowledgeSessionRelease(SESSION)
+      try {
+        await adapter.closeSession(SESSION).catch((error) => {
+          // The program is gone; Quirky only says it did not look at what the program had started.
+          if (error.name !== 'AgentSessionAcquisitionRootExitObservedError') {
+            throw error
+          }
+        })
+        await adapter.drainObservedExits()
+        adapter.acknowledgeSessionRelease(SESSION)
+      } finally {
+        closeTestJournalHostDatabase(journalDirectory)
+      }
     }
   }
-  await host.open()
+  try {
+    await host.open()
+  } catch (error) {
+    closeTestJournalHostDatabase(journalDirectory)
+    throw error
+  }
   return host
 }
