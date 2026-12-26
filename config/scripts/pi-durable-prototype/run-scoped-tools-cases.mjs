@@ -76,7 +76,8 @@ async function openHost({ verdicts = [], approve = true } = {}) {
         const allowed =
           verdict.status === 'failed' &&
           typeof verdict.correctionsLeft === 'number' &&
-          verdict.correctionsLeft > 0
+          verdict.correctionsLeft > 0 &&
+          !(frame.correctionsSpent > 0)
         reply = {
           call: frame.call,
           ok: true,
@@ -123,12 +124,22 @@ async function openHost({ verdicts = [], approve = true } = {}) {
   const onFrame = (frame) => {
     void answer(frame).catch((error) => console.error('host answer failed', error))
   }
-  worker = startWorker(sessionDir, { guarded: true, hostTools: true }, undefined, onFrame)
+  worker = startWorker(
+    sessionDir,
+    { guarded: true, hostTools: true, pendingPollMs: 50 },
+    undefined,
+    onFrame
+  )
   await worker.started()
   await worker.request('resume')
   const restart = async () => {
     await worker.kill()
-    worker = startWorker(sessionDir, { guarded: true, hostTools: true }, undefined, onFrame)
+    worker = startWorker(
+      sessionDir,
+      { guarded: true, hostTools: true, pendingPollMs: 50 },
+      undefined,
+      onFrame
+    )
     await worker.started()
     await worker.request('resume')
   }
@@ -315,6 +326,28 @@ async function detachedChildSurvivesParentStop() {
   }
 }
 
+async function pendingEvidenceHoldsTheAnswer() {
+  const host = await openHost({
+    verdicts: [
+      { status: 'pending', failures: [], correctionsLeft: 1 },
+      { status: 'failed', failures: [{ id: 'unit', title: 'unit tests' }], correctionsLeft: 1 },
+      { status: 'passed', failures: [], correctionsLeft: 0 }
+    ]
+  })
+  try {
+    await writeFile(join(host.workspace, 'note.txt'), 'body\n')
+    await host.submit('v-pending', 'plan: readfile:note.txt')
+    const done = await host.worker.until(
+      (state) => state.answers.length >= 2 && host.state.verifyCalls >= 3,
+      'the answer held for pending evidence'
+    )
+    check('pending held, then one correction', done.answers.length === 2, done.answers.length)
+    check('verify waited through pending', host.state.verifyCalls === 3, host.state.verifyCalls)
+  } finally {
+    await closeHost(host)
+  }
+}
+
 await approvedWriteSurvivesKill()
 await symlinkEscapeRefused()
 await deniedWriteNeverRuns()
@@ -322,6 +355,7 @@ await verificationCorrectsOnce()
 await stopAbortsRequiredChild()
 await unknownBudgetNeverCorrects()
 await detachedChildSurvivesParentStop()
+await pendingEvidenceHoldsTheAnswer()
 
 const failed = results.filter((result) => !result.passed)
 if (options.out) {

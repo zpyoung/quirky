@@ -42,6 +42,7 @@ export type PiDurableToolReply =
 export class PiDurableSessionTools {
   readonly approvals: PiDurableToolApprovals
   private readonly executor: PiDurableToolExecutor
+  private readonly receipts: PiDurableToolReceipts
   private readonly pendingCorrections = new Map()
 
   constructor(
@@ -63,6 +64,7 @@ export class PiDurableSessionTools {
   ) {
     const { tools, lane } = deps
     const receipts = new PiDurableToolReceipts(deps.directory)
+    this.receipts = receipts
     this.approvals = new PiDurableToolApprovals(lane, receipts, async (need, allow) => {
       await deps.request('tool-approval', {
         taskId: need.taskId,
@@ -124,7 +126,9 @@ export class PiDurableSessionTools {
       typeof verdict.correctionsLeft !== 'number' ||
       verdict.correctionsLeft <= 0 ||
       !key ||
-      this.pendingCorrections.has(key)
+      this.pendingCorrections.has(key) ||
+      (typeof request.correctionsSpent === 'number' && request.correctionsSpent > 0) ||
+      this.receipts.correctionReservation(key) !== null
     ) {
       return verdict
     }
@@ -145,6 +149,11 @@ export class PiDurableSessionTools {
       return decision ? { ...verdict, correctionsLeft: decision.remaining } : verdict
     }
     this.pendingCorrections.set(key, decision.operationId)
+    try {
+      this.receipts.recordCorrectionReservation(key, decision.operationId)
+    } catch (error) {
+      this.deps.onReceiptFailed?.(error)
+    }
     return {
       ...verdict,
       correctionsLeft: decision.remaining,

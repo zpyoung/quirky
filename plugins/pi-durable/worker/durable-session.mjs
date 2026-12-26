@@ -82,7 +82,9 @@ export async function openDurableSession(directory, options = {}) {
   }
   if (hostTools) {
     registry.install(createScopedApprovalGate({ hostTools }))
-    registry.install(createVerificationExtension({ hostTools }))
+    registry.install(
+      createVerificationExtension({ hostTools, pendingPollMs: options.pendingPollMs })
+    )
   }
   if (approvals) {
     registry.install(ApprovalGate)

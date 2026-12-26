@@ -30,6 +30,7 @@ type ReceiptRow =
     }
   | { row: 'approval-consumed'; taskId: string; digest: string }
   | { row: 'approval-withdrawn'; taskId: string }
+  | { row: 'correction-reserved'; requestKey: string; operationId: string }
 
 export type PiDurableToolApprovalRecord = {
   taskId: string
@@ -49,6 +50,7 @@ export type PiDurableToolApprovalRecord = {
 export class PiDurableToolReceipts {
   private readonly effects = new Map()
   private readonly approvals = new Map()
+  private readonly correctionReservations = new Map()
 
   constructor(private readonly directory: string) {
     this.load()
@@ -113,6 +115,8 @@ export class PiDurableToolReceipts {
           record.withdrawn = true
         }
       }
+    } else if (row.row === 'correction-reserved') {
+      this.correctionReservations.set(row.requestKey, row.operationId)
     }
   }
 
@@ -163,5 +167,14 @@ export class PiDurableToolReceipts {
         this.withdrawApprovals(record.taskId)
       }
     }
+  }
+
+  /** Whether a correction was ever reserved for this request; reserved means never again. */
+  correctionReservation(requestKey: string): string | null {
+    return this.correctionReservations.get(requestKey) ?? null
+  }
+
+  recordCorrectionReservation(requestKey: string, operationId: string): void {
+    this.append({ row: 'correction-reserved', requestKey, operationId })
   }
 }

@@ -570,3 +570,134 @@ describe('correction reservation against the shared budget', () => {
     expect(settled).toEqual(['op-7:not-continued'])
   })
 })
+
+describe('revoked host scope', () => {
+  it('refuses when the workspace grant is withdrawn after approval', async () => {
+    let available = true
+    const receipts = new PiDurableToolReceipts(receiptsDir)
+    const { executor: tools, resolver } = executor({
+      receipts,
+      resolvePath: async () => {
+        if (!available) {
+          throw new Error('workspace revoked')
+        }
+        return root
+      },
+      consumeApproval: (request) => {
+        const record = receipts.approval(request.taskId, request.inputDigest)
+        if (!record?.allow || record.consumed) {
+          throw new PiDurableToolRefusal('approval-required', 'No approval.')
+        }
+        receipts.consumeApproval(request.taskId, request.inputDigest)
+      }
+    })
+    await resolver.resolve()
+    const approved = writeRequest()
+    receipts.recordApproval(approved.taskId, approved.inputDigest, true, Date.now() + 60_000)
+    available = false
+    expect((await refused(tools.writeFile(approved))).code).toBe('scope-unavailable')
+    expect(existsSync(join(root, 'note.txt'))).toBe(false)
+    expect(receipts.approval(approved.taskId, approved.inputDigest)?.consumed).toBe(false)
+  })
+
+  it('refuses when the workspace project grant changes', async () => {
+    let projectKey: string | null = 'project-a'
+    const resolver = new PiDurableToolScopeResolver(
+      {
+        hostId: 'local',
+        resolveWorkspacePath: async () => root,
+        projectKey: async () => projectKey
+      },
+      'folder:chat-workspace'
+    )
+    await resolver.resolve()
+    projectKey = 'project-b'
+    expect((await refused(resolver.resolve())).code).toBe('scope-unavailable')
+    projectKey = null
+    expect((await refused(resolver.resolve())).code).toBe('scope-unavailable')
+  })
+})
+
+describe('no second correction claim across restart', () => {
+  const failingChecklist: VerificationChecklist = {
+    version: 1,
+    revision: 'r1',
+    input: { kind: 'git-worktree', id: null },
+    checkedAt: 1,
+    impact: 'known',
+    requirements: { coverage: 'none', revision: null },
+    items: [
+      { id: 'unit', title: 'unit', kind: 'tests', status: 'failed', reason: null, evidence: [] }
+    ],
+    omitted: 0,
+    openCount: 1
+  }
+
+  it('never reserves twice for one request, in this process or after a restart', async () => {
+    const settled: string[] = []
+    const replies: unknown[] = []
+    let decideCalls = 0
+    const makeTools = () =>
+      new PiDurableSessionTools({
+        tools: {
+          resolveWorkspacePath: async () => root,
+          pinnedPath: () => null,
+          readCheckPlan: () =>
+            ({
+              current: async () => failingChecklist,
+              files: async () => 'rev',
+              decideCorrection: async () => {
+                decideCalls += 1
+                return {
+                  action: 'correct',
+                  operationId: `op-${decideCalls}`,
+                  remaining: 0,
+                  message: 'fix',
+                  budget: { workMs: 1, costMicros: 1 }
+                }
+              },
+              settleCorrection: (operationId: string, state: string) => {
+                settled.push(`${operationId}:${state}`)
+              }
+            }) as never,
+          correctionsLeft: () => 1
+        },
+        hostId: 'local',
+        workspaceId: 'folder:chat-workspace',
+        sessionId: 'session-1',
+        directory: receiptsDir,
+        toolBuild: 'test',
+        // SAFETY: stub lane; verify paths never publish through it.
+        lane: { apply: () => undefined, isRequestRow: () => false } as never,
+        isActive: () => true,
+        request: async (_command, payload) => {
+          replies.push(payload)
+          return null
+        },
+        noteVerification: () => undefined,
+        turnId: () => 'turn-1',
+        stopSignal: () => new AbortController().signal
+      })
+    const verify = (call: string, correctionsSpent: number) => ({
+      type: 'tool-request' as const,
+      call,
+      kind: 'verify' as const,
+      requestKey: 'req-1',
+      correctionsSpent
+    })
+    const first = makeTools()
+    await first.answer(verify('c1', 0))
+    expect(decideCalls).toBe(1)
+    expect(replies.at(-1)).toMatchObject({ result: { correctionAllowed: true } })
+    // Redelivery after the correction: the worker already spent it, and the host reserved it.
+    await first.answer(verify('c2', 1))
+    expect(decideCalls).toBe(1)
+    expect(replies.at(-1)).toMatchObject({ result: { correctionAllowed: false } })
+    expect(settled).toContain('op-1:started')
+    // Restart: a fresh host instance still refuses a second claim for the same request.
+    const restarted = makeTools()
+    await restarted.answer(verify('c3', 0))
+    expect(decideCalls).toBe(1)
+    expect(replies.at(-1)).toMatchObject({ result: { correctionAllowed: false } })
+  })
+})

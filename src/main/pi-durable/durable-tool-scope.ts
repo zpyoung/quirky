@@ -91,6 +91,13 @@ export class PiDurableToolScopeResolver {
           'This chat\u2019s workspace moved since its tools were approved, so no tool ran.'
         )
       }
+      const projectKey = (await this.source.projectKey?.(this.workspaceId)) ?? null
+      if (projectKey !== this.pinned.projectKey) {
+        throw new PiDurableToolRefusal(
+          'scope-unavailable',
+          'This chat\u2019s workspace grant changed since its tools were approved, so no tool ran.'
+        )
+      }
       return this.pinned
     }
     const kind = this.workspaceId.startsWith('worktree:')

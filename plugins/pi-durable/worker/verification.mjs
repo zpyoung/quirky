@@ -17,33 +17,57 @@ export const VerificationBudget = defineDoc({
   checkpointWhen: () => false
 })
 
+const PENDING_POLL_MS = 30_000
+const PENDING_BUDGET_MS = 30 * 60_000
+
 const terminal = (result) => ({
   status: 'terminal',
   outcome: { status: 'completed', result }
 })
 
 /**
- * Holds a proposed answer for the host's verdict on the current files. A failed verdict and a
- * correction still allowed send the agent back once per request; every other outcome lets the
- * answer stand, unverified where the host could not verify it. The host runs the checks and
- * owns their evidence; this task only spends the one continuation.
+ * Holds a proposed answer for the host's verdict on the current files. Pending evidence parks
+ * the task asleep (the answer does not stand and no new turn starts) until the host can judge
+ * or the wait budget runs out. A failed verdict the host reserved one correction for sends the
+ * agent back once per request; every other outcome lets the answer stand, unverified where the
+ * host could not verify it. The host runs the checks and owns their evidence; this task only
+ * spends the one continuation the host reserved.
  */
-export function createVerificationExtension({ hostTools }) {
+export function createVerificationExtension({ hostTools, pendingPollMs = PENDING_POLL_MS }) {
   const verifyAnswer = defineTask({
     name: 'quirky.verify-answer',
     version: 1,
-    initial: (input) => ({ phase: 'ask', requestKey: input.requestKey }),
+    initial: (input) => ({ phase: 'ask', requestKey: input.requestKey, waitedMs: 0 }),
     phases: {
       ask: async (task, runtime, context) => {
-        const verdict = (await hostTools.call('verify', { requestKey: task.state.requestKey }))
-          .result ?? {
+        const budget = await runtime.snapshot(VerificationBudget, context)
+        const spent = budget?.byRequest?.[task.state.requestKey]?.corrections ?? 0
+        const verdict = (
+          await hostTools.call('verify', {
+            requestKey: task.state.requestKey,
+            correctionsSpent: spent
+          })
+        ).result ?? {
           status: 'unavailable',
           failures: [],
           correctionsLeft: null,
           correctionAllowed: false
         }
-        const budget = await runtime.snapshot(VerificationBudget, context)
-        const spent = budget?.byRequest?.[task.state.requestKey]?.corrections ?? 0
+        if (verdict.status === 'pending' && task.state.waitedMs < PENDING_BUDGET_MS) {
+          await runtime.commit(
+            () => ({
+              status: 'sleeping',
+              until: runtime.now() + pendingPollMs,
+              checkpoint: {
+                phase: 'ask',
+                requestKey: task.state.requestKey,
+                waitedMs: task.state.waitedMs + pendingPollMs
+              }
+            }),
+            context
+          )
+          return
+        }
         const failures = verdict.failures ?? []
         // Only an explicit host reservation authorizes another turn; unknown budget never does.
         const mayCorrect =

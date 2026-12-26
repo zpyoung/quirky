@@ -89,7 +89,8 @@ const toolRequestSchema = z.object({
   content: z.string().optional(),
   expectedDigest: z.string().nullable().optional(),
   inputDigest: z.string().optional(),
-  requestKey: z.string().optional()
+  requestKey: z.string().optional(),
+  correctionsSpent: z.number().int().nonnegative().optional()
 })
 export type PiDurableToolRequest = {
   type: 'tool-request'
@@ -102,6 +103,7 @@ export type PiDurableToolRequest = {
   expectedDigest?: string | null
   inputDigest?: string
   requestKey?: string
+  correctionsSpent?: number
 }
 
 /** A write parked for the owner; the host opens its card and answers through `tool-approval`. */
