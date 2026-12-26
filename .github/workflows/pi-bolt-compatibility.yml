@@ -146,6 +146,16 @@ jobs:
           node config/scripts/pi-bolt-probe/run-pi-bolt-probe.mjs --expect \
             --pi-bolt "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" \
             --results-dir "$RUNNER_TEMP/pi-bolt-report" | tee "$RUNNER_TEMP/summary.txt"
+      # Bootstrap evidence only: a first darwin run has no committed baseline, so the
+      # --expect comparison fails before later steps can upload anything. Publish just
+      # this version's sanitized report (saveResults refuses unsafe values) so a human
+      # can review and commit it as the baseline; job outcome is unchanged.
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.platform == 'darwin-arm64' }}
+        with:
+          name: pi-bolt-report-bootstrap-${{ matrix.version }}-darwin-arm64
+          path: ${{ runner.temp }}/pi-bolt-report/${{ matrix.version }}-darwin-arm64.json
+          retention-days: 30
       - name: Take each hook away in turn and check that only the modules that need it are lost
         run: |
           set -o pipefail
