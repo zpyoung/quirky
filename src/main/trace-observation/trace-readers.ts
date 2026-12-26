@@ -7,6 +7,7 @@ import type { TraceControlStore } from './trace-control-store'
 import type { TraceEventStore } from './trace-event-store'
 import { receivedSince } from './trace-history-limits'
 import { TraceObservationError } from './trace-observation-error'
+import { isObserving } from './trace-observation-status'
 import type { TraceObservationService, TraceSessionCaller } from './trace-observation-service'
 
 const READER = 'plugin:'
@@ -197,15 +198,35 @@ export class TraceReaders {
       { record, holdsProof },
       TRAJECTORY_CAPABILITIES
     )
-    const events = this.deps.events()
-    if (!events) {
+    const store = this.deps.events()
+    if (!store) {
       throw new TraceObservationError('storage_unavailable')
     }
-    const { control, grant } = this.openGrant(collection)
-    const held = await collectedTraceEvents(events, collection, {
-      receivedSince: receivedSince(grant, this.deps.now())
+    const before = this.openGrant(collection)
+    const held = await collectedTraceEvents(store, collection, {
+      receivedSince: receivedSince(before.grant, this.deps.now())
     })
-    if (!control.collections(grant.id).some(({ id }) => id === collection)) {
+    // The read yielded: re-resolve the live grant before any row leaves. A closed
+    // collection stays listed with closedAt, so existence alone proves nothing; the
+    // grant must still be the same observing grant on the same active collection,
+    // with the same scope handles its key derives. Rotation, revocation, closure,
+    // scope change and deletion all fail here and no rows are returned.
+    const control = this.deps.control()
+    const current = control?.scope(before.grant.project, before.grant.agent)
+    if (!control || !current || current.id !== before.grant.id || !isObserving(current)) {
+      throw new TraceObservationError('collection_closed')
+    }
+    if (current.collection !== collection) {
+      throw new TraceObservationError('collection_closed')
+    }
+    const active = control.collections(current.id).find(({ id }) => id === collection)
+    if (!active || active.closedAt !== null) {
+      throw new TraceObservationError('collection_closed')
+    }
+    if (
+      this.deps.traces.storedName(collection, current.project) !== scope.project ||
+      this.deps.traces.storedName(collection, record.sessionId) !== scope.session
+    ) {
       throw new TraceObservationError('collection_closed')
     }
     return { events: held, project: scope.project, host: scope.host, sessionHandle: scope.session }
