@@ -17,7 +17,6 @@ export function selectionPage(data, refusal, context) {
   })
   const risk = textField('selection-risk', t('selection.risk'), { value: 'low' })
   const signals = textField('selection-signals', t('selection.signals'))
-  const providers = textField('selection-providers', t('selection.providers'))
   const explicit = textField('selection-explicit', t('selection.explicit'))
   const ask = button('selection-recommend', t('selection.recommend'), () => {
     const parsedSignals = {}
@@ -34,9 +33,7 @@ export function selectionPage(data, refusal, context) {
         risk: risk.querySelector('input').value.trim() || null,
         signals: parsedSignals
       },
-      providersDigest: providers.querySelector('input').value.trim() || null,
-      explicitChoiceDigest: explicit.querySelector('input').value.trim() || null,
-      withdrawnDigests: []
+      explicitChoiceDigest: explicit.querySelector('input').value.trim() || null
     })
   })
   const rec = data.lastRecommendation ?? data.recommendations?.[0] ?? null
@@ -88,7 +85,6 @@ export function selectionPage(data, refusal, context) {
       taskClass,
       risk,
       signals,
-      providers,
       explicit,
       el('div', { class: 'actions' }, ask)
     ),

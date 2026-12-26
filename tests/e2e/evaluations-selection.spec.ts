@@ -96,10 +96,27 @@ test('recommends only, from a stored rule, with the approved default as fallback
 
     await press('Selection')
     await expect(frame.getByText('No rules yet.')).toBeVisible()
+    // A rule approved by somebody else is refused: the file's actor is never trusted.
+    await panel.chooseFile('Add rule file…', {
+      ...rule,
+      approver: {
+        actor: { kind: 'user', id: 'mallory' },
+        decisionId: 'review-e2e',
+        decidedAt: 1,
+        expiresAt: 4_102_444_800_000
+      }
+    })
+    await expect(frame.getByText('The rule’s approver isn’t you.')).toBeVisible()
     await panel.chooseFile('Add rule file…', rule)
     await expect(frame.getByText('Ordinary bug fixes')).toBeVisible()
     await frame.locator('#selection-task-class').fill('bug-fix')
     await frame.locator('#selection-risk').fill('low')
+    // Off until explicitly turned on: recommending while off only falls back.
+    await expect(frame.getByRole('button', { name: 'Turn on recommender' })).toBeVisible()
+    await press('Recommend')
+    await expect(region('Recommendation')).toContainText('The recommender is turned off.')
+    await press('Turn on recommender')
+    await expect(frame.getByRole('button', { name: 'Turn off recommender' })).toBeVisible()
     await press('Recommend')
     const recommendation = region('Recommendation')
     await expect(recommendation).toContainText('Approved default')

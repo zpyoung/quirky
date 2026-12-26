@@ -221,12 +221,20 @@ function optimizerPorts(scripted: ScriptedSearch, reply: Artifact, result: Resul
   const fake = fakeSessions(reply, () => scripted.now)
   const worker = optimizerWorker({
     hosts: fake.hosts,
-    contracts: Object.fromEntries(OPTIMIZER_CONTRACTS.map((name) => [name, 1])),
+    contractsOf: () => Object.fromEntries(OPTIMIZER_CONTRACTS.map((name) => [name, 1])),
     projectKey: PROJECT,
     agent: 'claude',
+    model: 'model-a',
     enforcesLimits: true,
     approvalDigest: 'approval-1',
-    liveApproval: async () => ({ costMicros: 100, activeMs: HOUR, digest: 'approval-1' }),
+    liveApproval: async () => ({
+      costMicros: 100,
+      activeMs: HOUR,
+      digest: 'approval-1',
+      projectKey: PROJECT,
+      agent: 'claude',
+      model: 'model-a'
+    }),
     closeScope: async () => {},
     now: () => scripted.now,
     materialize: async (request) => {

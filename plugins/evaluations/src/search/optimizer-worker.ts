@@ -15,8 +15,15 @@ export type OptimizerHosts = Pick<
 
 export type OptimizerSupport = Awaited<ReturnType<OptimizerHosts['accessSupport']>>
 
-/** The approval caps a live reload still finds, with the digest of the approval they came from. */
-export type LiveApproval = { costMicros: number; activeMs: number; digest: string }
+/** The approval as a live reload still finds it: caps, project, agent and model, with its digest. */
+export type LiveApproval = {
+  costMicros: number
+  activeMs: number
+  digest: string
+  projectKey: string
+  agent: string
+  model: string
+}
 
 /**
  * What the step layer owes the optimizer: a disposable folder for this send, the candidate a
@@ -27,9 +34,12 @@ export type LiveApproval = { costMicros: number; activeMs: number; digest: strin
  */
 export type OptimizerWorkerDeps = {
   hosts: OptimizerHosts
-  contracts: Readonly<Record<string, number>>
+  /** The host contracts as they stand now. Read again at dispatch, never only at wiring time. */
+  contractsOf(): Readonly<Record<string, number>>
   projectKey: string
   agent: string
+  /** The model the approval binds. A request naming any other model never starts. */
+  model: string
   /** True only when the step layer probed a hard cost cap, as for measured trials. */
   enforcesLimits: boolean
   /** Digest of the immutable approval this worker was wired from. */
@@ -160,7 +170,7 @@ type Chat = Extract<Awaited<ReturnType<OptimizerHosts['readChat']>>, { found: tr
 export function optimizerWorker(
   deps: OptimizerWorkerDeps
 ): SearchService<DraftRequest, DeliveredDraft> {
-  const { hosts, contracts, projectKey, agent } = deps
+  const { hosts, projectKey, agent } = deps
   const now = deps.now ?? Date.now
   const note = async (operationId: string, reference: string): Promise<void> => {
     await deps.noteSession(operationId, reference).catch((error: unknown) => {
@@ -172,23 +182,40 @@ export function optimizerWorker(
       console.error('Could not close an optimizer scope', operationId, error)
     })
   }
-  /** The live approval, or the refusal it answers with. Reloaded, never the captured snapshot. */
-  const liveOrRefusal = async (
-    operationId: string
-  ): Promise<{ live: LiveApproval } | { reply: LaunchReply }> => {
-    const live = await deps.liveApproval().catch(() => null)
+  /**
+   * Why a reloaded approval cannot dispatch this request, or null when it still may. The
+   * approval is reloaded at every boundary and checked whole: same digest, project, agent
+   * and bound model, and both caps still covering the request's own limits.
+   */
+  const approvalProblem = (
+    live: LiveApproval | null,
+    request: DraftRequest
+  ): LaunchReply | null => {
+    const { operationId, limits } = request
     if (live === null) {
-      return {
-        reply: refused(decisionReason('optimizer_approval_revoked', operationId), true)
-      }
+      return refused(decisionReason('optimizer_approval_revoked', operationId), true)
     }
-    if (live.digest !== deps.approvalDigest) {
-      return {
-        reply: refused(decisionReason('optimizer_approval_changed', operationId), true)
-      }
+    if (
+      live.digest !== deps.approvalDigest ||
+      live.projectKey !== projectKey ||
+      live.agent !== agent
+    ) {
+      return refused(decisionReason('optimizer_approval_changed', operationId), true)
     }
-    return { live }
+    if (live.model !== request.model || live.model !== deps.model) {
+      return refused(decisionReason('optimizer_model_mismatch', operationId), false)
+    }
+    if (limits.costMicros > live.costMicros) {
+      return refused(decisionReason('optimizer_cost_above_approval', operationId), false)
+    }
+    if (limits.activeMs > live.activeMs) {
+      return refused(decisionReason('optimizer_time_above_approval', operationId), false)
+    }
+    return null
   }
+  const loadLive = async (): Promise<LiveApproval | null> => deps.liveApproval().catch(() => null)
+  const missingContract = (): string | null =>
+    OPTIMIZER_CONTRACTS.find((name) => deps.contractsOf()[name] !== 1) ?? null
   const ended = (chat: Chat, output: DeliveredDraft | null): SearchProgress<DeliveredDraft> => {
     const endedAt = millisecondsOf(chat.endedAt)
     const startedAt = millisecondsOf(chat.startedAt)
@@ -246,15 +273,18 @@ export function optimizerWorker(
     enforcesLimits: deps.enforcesLimits,
     async isAvailable(): Promise<boolean> {
       const support = await hosts.accessSupport({ projectKey, agent }).catch(() => null)
-      return support !== null && optimizerGuaranteeProblems(contracts, support).length === 0
+      return (
+        support !== null && optimizerGuaranteeProblems(deps.contractsOf(), support).length === 0
+      )
     },
     async start(request: DraftRequest, artifact: JsonValue): Promise<LaunchReply> {
       const { operationId } = request
       const { costMicros, activeMs } = request.limits
-      if (now() > request.expiresAt) {
+      // At the deadline itself the send is already expired: equality never launches.
+      if (now() >= request.expiresAt) {
         return refused(decisionReason('optimizer_send_expired', operationId), false)
       }
-      const missing = OPTIMIZER_CONTRACTS.find((name) => contracts[name] !== 1)
+      const missing = missingContract()
       if (missing) {
         return refused(decisionReason('contract_missing', missing), false)
       }
@@ -263,15 +293,12 @@ export function optimizerWorker(
       if (costMicros <= 0) {
         return refused(decisionReason('optimizer_cost_cap_missing', operationId), false)
       }
-      const approval = await liveOrRefusal(operationId)
-      if ('reply' in approval) {
-        return approval.reply
+      if (request.model !== deps.model) {
+        return refused(decisionReason('optimizer_model_mismatch', operationId), false)
       }
-      if (costMicros > approval.live.costMicros) {
-        return refused(decisionReason('optimizer_cost_above_approval', operationId), false)
-      }
-      if (activeMs > approval.live.activeMs) {
-        return refused(decisionReason('optimizer_time_above_approval', operationId), false)
+      const firstProblem = approvalProblem(await loadLive(), request)
+      if (firstProblem) {
+        return firstProblem
       }
       let prompt: string
       try {
@@ -295,21 +322,16 @@ export function optimizerWorker(
         await close(operationId)
         return reply
       }
-      // Materializing can take a while: expiry, the approval and the host guarantees are all
-      // re-verified at dispatch, immediately before the billable call, never only at probe time.
-      if (now() > request.expiresAt) {
+      // Materializing and probing both take time: expiry, the approval and the host guarantees
+      // are re-verified at dispatch, immediately before the billable call, never only earlier.
+      if (now() >= request.expiresAt) {
         return refuseAfterMaterialize(
           refused(decisionReason('optimizer_send_expired', operationId), false)
         )
       }
-      const live = await liveOrRefusal(operationId)
-      if ('reply' in live) {
-        return refuseAfterMaterialize(live.reply)
-      }
-      if (costMicros > live.live.costMicros) {
-        return refuseAfterMaterialize(
-          refused(decisionReason('optimizer_cost_above_approval', operationId), false)
-        )
+      const secondProblem = approvalProblem(await loadLive(), request)
+      if (secondProblem) {
+        return refuseAfterMaterialize(secondProblem)
       }
       const support = await hosts.accessSupport({ projectKey, agent }).catch(() => null)
       if (support === null) {
@@ -317,14 +339,27 @@ export function optimizerWorker(
           refused(decisionReason('optimizer_support_unknown', operationId), true)
         )
       }
-      const problems = optimizerGuaranteeProblems(contracts, support)
+      const problems = optimizerGuaranteeProblems(deps.contractsOf(), support)
       if (problems.length > 0) {
         return refuseAfterMaterialize(refused(problems[0], false))
       }
-      if (now() > request.expiresAt) {
+      // The dispatch boundary proper: after the last await, everything is read once more, so a
+      // disable, a contract change or the deadline landing during the probe still stops the
+      // chat that was about to start. The folder is closed either way.
+      if (now() >= request.expiresAt) {
         return refuseAfterMaterialize(
           refused(decisionReason('optimizer_send_expired', operationId), false)
         )
+      }
+      const boundaryContract = missingContract()
+      if (boundaryContract) {
+        return refuseAfterMaterialize(
+          refused(decisionReason('contract_missing', boundaryContract), false)
+        )
+      }
+      const boundaryProblem = approvalProblem(await loadLive(), request)
+      if (boundaryProblem) {
+        return refuseAfterMaterialize(boundaryProblem)
       }
       const started = await hosts
         .startChat({
@@ -412,7 +447,10 @@ export function optimizerWorker(
         .catch(() => null)
       const chat = await hosts.readChat({ projectKey, sessionId: reference }).catch(() => null)
       const endedChat = chat !== null && chat.found && chat.agentEnded
-      await close(operationId)
+      // Only an ended agent's folder may go: while it may still run, the scope stays pinned.
+      if (endedChat) {
+        await close(operationId)
+      }
       return { ended: endedChat }
     }
   }

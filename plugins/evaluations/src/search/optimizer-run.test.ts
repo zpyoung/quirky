@@ -53,6 +53,7 @@ function fakeProvider() {
     reason: null
   }
   let loseReply = false
+  let refuseDeletes = false
   let replyArtifact: unknown = setup('Read the diff.')
   const chatOf = (sessionId: string): FakeChat => {
     const chat = [...chats.values()].find((item) => item.sessionId === sessionId)
@@ -207,6 +208,9 @@ function fakeProvider() {
       }
     },
     deleteFolder: async (input: { operationId: string; workspaceId: string }) => {
+      if (refuseDeletes) {
+        return { status: 'refused' as const, code: 'scope_denied', reason: 'Not allowed' }
+      }
       deleted.push(input.workspaceId)
       return { status: 'deleted' as const }
     }
@@ -232,6 +236,9 @@ function fakeProvider() {
     },
     setReplyArtifact(next: unknown): void {
       replyArtifact = next
+    },
+    setRefuseDeletes(next: boolean): void {
+      refuseDeletes = next
     },
     endChat(sessionId: string): void {
       const chat = chatOf(sessionId)
@@ -485,4 +492,21 @@ it('resumes manual drafting after disable drains, and drops the binding', async 
       .openStates(fixture.store.projectKey, OPTIMIZER_RUN)
       .some((key) => key.stateId === searchId)
   ).toBe(false)
+})
+
+it('keeps a refused folder deletion outstanding, then reconciles it on a later pass', async () => {
+  const fake = fakeProvider()
+  fake.setRefuseDeletes(true)
+  await openWithOptimizer(fake)
+  const [chat] = [...fake.chats.values()]
+  fake.endChat(chat.sessionId)
+  await advance(fake.context)
+  const outstanding = optimizerRowBySend(fixture.store, chat.operationId)
+  expect(outstanding?.phase).toBe('closing')
+  expect(outstanding?.problem).toBe('cleanup_outstanding')
+  expect(fake.deleted).toEqual([])
+  fake.setRefuseDeletes(false)
+  await advance(fake.context)
+  expect(fake.deleted).toEqual([fake.folders[0].workspaceId])
+  expect(optimizerRowBySend(fixture.store, chat.operationId)?.phase).toBe('done')
 })

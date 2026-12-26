@@ -79,7 +79,7 @@ export const optimizerRowSchema = z.strictObject({
   folderOperationId: tokenSchema,
   hostWorkspaceId: z.string().min(1).max(256).nullable(),
   sessionId: z.string().min(1).max(256).nullable(),
-  phase: z.enum(['opening', 'running', 'done', 'failed']),
+  phase: z.enum(['opening', 'running', 'closing', 'done', 'failed']),
   problem: tokenSchema.nullable(),
   at: epochMsSchema
 })
@@ -281,14 +281,94 @@ export function openOptimizerRows(store: RecordedStore, searchId: string): Optim
 }
 
 const phaseAfterClose = (row: OptimizerRow): OptimizerRow['phase'] =>
-  row.phase === 'running' ? 'done' : row.phase === 'opening' ? 'failed' : row.phase
+  row.phase === 'running' || (row.phase === 'closing' && row.sessionId !== null) ? 'done' : 'failed'
+
+const folderSpec = (projectKey: string, row: OptimizerRow) => ({
+  operationId: row.folderOperationId,
+  projectKey,
+  name: FOLDER_NAME,
+  seedFiles: [
+    { relativePath: 'parent-artifact.json', content: JSON.stringify(row.artifact) },
+    { relativePath: 'brief.json', content: JSON.stringify(row.request.brief) }
+  ]
+})
+
+/**
+ * Closes one send's folder, marking the row closed only on the host's positive proof that
+ * the folder is deleted. Any failure leaves the row `closing` with the cleanup outstanding,
+ * persisted, so a later pass can reconcile it by operation ID after a restart.
+ */
+async function closeRow(
+  store: RecordedStore,
+  context: OptimizerContext,
+  row: OptimizerRow
+): Promise<void> {
+  if (row.phase === 'done' || row.phase === 'failed') {
+    return
+  }
+  const { projectKey } = store
+  let hostWorkspaceId = row.hostWorkspaceId
+  if (hostWorkspaceId === null) {
+    const made = await context.workspaces
+      .createFolder(folderSpec(projectKey, row))
+      .catch(() => null)
+    if (made?.status === 'created') {
+      hostWorkspaceId = made.workspaceId
+    }
+  }
+  if (hostWorkspaceId !== null) {
+    const deleted = await context.workspaces
+      .deleteFolder({
+        operationId: `optimizer-delete-${canonicalDigest('optimizer-delete', row.sendOperationId).slice(0, 40)}`,
+        projectKey,
+        workspaceId: hostWorkspaceId
+      })
+      .catch(() => null)
+    if (deleted?.status === 'deleted') {
+      saveRow(store, {
+        ...row,
+        hostWorkspaceId,
+        phase: phaseAfterClose(row),
+        problem: null,
+        at: Date.now()
+      })
+      return
+    }
+  }
+  saveRow(store, {
+    ...row,
+    hostWorkspaceId,
+    phase: 'closing',
+    problem: 'cleanup_outstanding',
+    at: Date.now()
+  })
+}
+
+/** Retries every outstanding folder cleanup of one search. Safe to call on every pass. */
+export async function reconcileOptimizerScopes(
+  store: RecordedStore,
+  searchId: string,
+  context: OptimizerContext
+): Promise<void> {
+  for (const row of allRows(store)) {
+    if (row.searchId !== searchId || row.phase !== 'closing') {
+      continue
+    }
+    const fresh = optimizerRowBySend(store, row.sendOperationId)
+    if (fresh !== null) {
+      await closeRow(store, context, fresh)
+    }
+  }
+}
 
 type OptimizerContext = Pick<Context, 'sessions' | 'workspaces' | 'contracts'>
 
 /**
- * The optimizer worker for one search, or null when the search may not use one: no enabled
- * approval, an objective the approval does not bind, or a policy frozen for manual drafting
+ * The optimizer worker for one search, or null when the search may not use one: no approval,
+ * an objective the approval does not bind, or a policy frozen for manual drafting
  * (an older host's search, or one created before approval). Null always means manual drafting.
+ * A disabling approval still returns a worker: in-flight drafts settle through it while new
+ * starts refuse on the live reload, until the binding drains away.
  */
 export function optimizerWorkerForSearch(
   store: RecordedStore,
@@ -297,7 +377,7 @@ export function optimizerWorkerForSearch(
   context: OptimizerContext
 ): SearchService<DraftRequest, DeliveredDraft> | null {
   const binding = loadBinding(store, searchId)
-  if (!binding || binding.state !== 'enabled') {
+  if (!binding) {
     return null
   }
   const state = searchState(store, searchId)
@@ -318,50 +398,18 @@ export function optimizerWorkerForSearch(
     return null
   }
   const { projectKey } = store
-  const folderOf = (row: OptimizerRow) => ({
-    operationId: row.folderOperationId,
-    projectKey,
-    name: FOLDER_NAME,
-    seedFiles: [
-      { relativePath: 'parent-artifact.json', content: JSON.stringify(row.artifact) },
-      { relativePath: 'brief.json', content: JSON.stringify(row.request.brief) }
-    ]
-  })
   const closeScope = async (sendOperationId: string): Promise<void> => {
     const row = optimizerRowBySend(store, sendOperationId)
-    if (row === null || row.phase === 'done' || row.phase === 'failed') {
-      return
+    if (row !== null) {
+      await closeRow(store, context, row)
     }
-    let hostWorkspaceId = row.hostWorkspaceId
-    if (hostWorkspaceId === null) {
-      // A lost create reply can leave the folder created but unrecorded: asking again under
-      // the same operation ID answers with it, so it can still be closed.
-      const made = await context.workspaces.createFolder(folderOf(row)).catch(() => null)
-      if (made?.status === 'created') {
-        hostWorkspaceId = made.workspaceId
-      }
-    }
-    if (hostWorkspaceId !== null) {
-      await context.workspaces
-        .deleteFolder({
-          operationId: `optimizer-delete-${canonicalDigest('optimizer-delete', sendOperationId).slice(0, 40)}`,
-          projectKey,
-          workspaceId: hostWorkspaceId
-        })
-        .catch(() => null)
-    }
-    saveRow(store, {
-      ...row,
-      hostWorkspaceId: hostWorkspaceId ?? row.hostWorkspaceId,
-      phase: phaseAfterClose(row),
-      at: Date.now()
-    })
   }
   return optimizerWorker({
     hosts: context.sessions,
-    contracts: context.contracts,
+    contractsOf: () => context.contracts,
     projectKey,
     agent: binding.agent,
+    model: binding.model,
     enforcesLimits: binding.support.hardCostCap,
     approvalDigest: optimizerBindingDigest(binding),
     materialize: async (request, artifact) => {
@@ -387,7 +435,7 @@ export function optimizerWorkerForSearch(
       if (row.hostWorkspaceId !== null) {
         return { hostWorkspaceId: row.hostWorkspaceId }
       }
-      const made = await context.workspaces.createFolder(folderOf(row))
+      const made = await context.workspaces.createFolder(folderSpec(projectKey, row))
       if (made.status === 'refused') {
         throw new DatasetProblem('optimizer_workspace_refused')
       }
@@ -420,7 +468,10 @@ export function optimizerWorkerForSearch(
         ? {
             costMicros: live.costMicros,
             activeMs: live.activeMs,
-            digest: optimizerBindingDigest(live)
+            digest: optimizerBindingDigest(live),
+            projectKey,
+            agent: live.agent,
+            model: live.model
           }
         : null
     }

@@ -11,7 +11,9 @@ import { EvaluatorVault } from '../dataset/evaluator-vault'
 import { canonicalDigest } from '../evidence/canonical-digest'
 import {
   actorSchema,
+  configurationDigest,
   epochMsSchema,
+  isSameActor,
   sha256Schema,
   type DecisionReason
 } from '../evidence/evidence-records'
@@ -21,14 +23,17 @@ import { EXPERIMENT, openRun } from '../experiments/experiment-run'
 import { storedVerdicts } from '../experiments/experiment-results'
 import type { EvaluationRecords } from '../records/evaluation-records'
 import { openRecords } from '../records/sealed-records'
+import { FRONTIER, loadFrontier } from '../search/frontier-store'
 import type { EvaluationsDb } from '../store/evaluations-db'
 import {
   freezeSelectionRule,
   isSelectionRuleIntact,
   selectionRuleFileSchema,
+  selectionTargetSchema,
   type FrozenSelectionRule
 } from './selection-rule'
 import {
+  matchesSelectionRule,
   recommendationSchema,
   recommendSelection,
   selectionTaskSchema,
@@ -47,6 +52,8 @@ const ruleStateSchema = z.strictObject({
 const settingsStateSchema = z.strictObject({
   version: z.literal(1),
   isEnabled: z.boolean(),
+  /** The approved default for tasks no single rule matches. Set only by the owner. */
+  approvedDefault: selectionTargetSchema.nullable(),
   by: actorSchema,
   at: epochMsSchema
 })
@@ -60,13 +67,12 @@ const readInput = z.strictObject({ projectKey, view: z.literal('list') })
 const actInput = z.discriminatedUnion('action', [
   z.strictObject({ projectKey, action: z.literal('add'), uploadId: z.string().min(1).max(64) }),
   z.strictObject({ projectKey, action: z.literal('set-enabled'), isEnabled: z.boolean() }),
+  z.strictObject({ projectKey, action: z.literal('set-default'), target: selectionTargetSchema }),
   z.strictObject({
     projectKey,
     action: z.literal('recommend'),
     task: selectionTaskSchema,
-    providersDigest: sha256Schema.nullable(),
-    explicitChoiceDigest: sha256Schema.nullable().default(null),
-    withdrawnDigests: z.array(sha256Schema).max(64).default([])
+    explicitChoiceDigest: sha256Schema.nullable().default(null)
   })
 ])
 
@@ -104,6 +110,45 @@ function loadSettings(records: EvaluationRecords, project: string): SettingsStat
   } catch {
     return null
   }
+}
+
+function saveSettings(
+  records: EvaluationRecords,
+  project: string,
+  settings: SettingsState,
+  now: number
+): void {
+  const key = { projectKey: project, kind: SELECTION_SETTINGS, stateId: 'settings' }
+  records.transaction(() => {
+    const existing = records.state(key)
+    if (existing !== null) {
+      records.saveState(key, existing.revision, { state: settings, isOpen: true, at: now })
+    } else {
+      records.openState(key, { documentDigest: null, state: settings, at: now })
+    }
+  })
+}
+
+/** Candidate digests withdrawn in any stored frontier of this project. */
+function withdrawnCandidateDigests(records: EvaluationRecords, project: string): string[] {
+  const keys = [
+    ...records.openStates(project, FRONTIER),
+    ...records.closedStates(project, FRONTIER)
+  ]
+  const subjects = new Set<string>()
+  for (const key of keys) {
+    try {
+      const loaded = loadFrontier(records, key)
+      for (const event of loaded?.record.events ?? []) {
+        if (event.kind === 'candidate-withdrawn') {
+          subjects.add(event.subject)
+        }
+      }
+    } catch {
+      // A damaged frontier contributes no withdrawals; its own reads say so.
+    }
+  }
+  return [...subjects]
 }
 
 function loadRecommendations(records: EvaluationRecords, project: string): Recommendation[] {
@@ -153,7 +198,8 @@ export async function readSelection(
         return { counts: { rules: rules.length, recommendations: recommendations.length } }
       }
       return {
-        isEnabled: loadSettings(records, project)?.isEnabled ?? true,
+        // Off until the owner explicitly turns it on: no settings record, no recommendations.
+        isEnabled: loadSettings(records, project)?.isEnabled ?? false,
         rules: rules.map(({ rule, digest }) => ({
           ruleId: rule.ruleId,
           name: rule.name,
@@ -196,6 +242,16 @@ export async function changeSelection(
             return refused(frozen.reasons)
           }
           const { rule, digest } = frozen.frozen
+          // The approver in the file must be the person acting now, never a forged actor.
+          if (!isSameActor(rule.approver.actor, by)) {
+            return refused([
+              {
+                code: 'selection_approver_not_caller',
+                subject: rule.approver.decisionId,
+                evidenceIds: []
+              }
+            ])
+          }
           const key = { projectKey: project, kind: SELECTION_RULE, stateId: rule.ruleId }
           return records.transaction(() => {
             const existing = records.state(key)
@@ -215,34 +271,96 @@ export async function changeSelection(
           })
         }
         case 'set-enabled': {
-          const settings: SettingsState = { version: 1, isEnabled: input.isEnabled, by, at: now }
-          const key = { projectKey: project, kind: SELECTION_SETTINGS, stateId: 'settings' }
-          records.transaction(() => {
-            const existing = records.state(key)
-            if (existing !== null) {
-              records.saveState(key, existing.revision, { state: settings, isOpen: true, at: now })
-            } else {
-              records.openState(key, { documentDigest: null, state: settings, at: now })
-            }
-          })
+          const prior = loadSettings(records, project)
+          saveSettings(
+            records,
+            project,
+            {
+              version: 1,
+              isEnabled: input.isEnabled,
+              approvedDefault: prior?.approvedDefault ?? null,
+              by,
+              at: now
+            },
+            now
+          )
           return { ok: true, isEnabled: input.isEnabled }
+        }
+        case 'set-default': {
+          const prior = loadSettings(records, project)
+          saveSettings(
+            records,
+            project,
+            {
+              version: 1,
+              isEnabled: prior?.isEnabled ?? false,
+              approvedDefault: input.target,
+              by,
+              at: now
+            },
+            now
+          )
+          return { ok: true }
         }
         case 'recommend': {
           const rules = loadRules(records, project)
-          const [first] = rules
-          if (!first) {
+          if (rules.length === 0) {
             return refused([{ code: 'selection_no_rule', subject: project, evidenceIds: [] }])
+          }
+          const settings = loadSettings(records, project)
+          const verdicts = allVerdicts(records, project)
+          // Every input but the task is derived from stored records, never from the request:
+          // providers from the verdicts themselves, withdrawals from frontier events, the
+          // approved default from the one matching rule or the owner's stored default.
+          const providerDigests = [
+            ...new Set(
+              verdicts.flatMap(({ basis }) => (basis.providers === null ? [] : [basis.providers]))
+            )
+          ].sort()
+          const providersDigest =
+            providerDigests.length === 0
+              ? null
+              : providerDigests.length === 1
+                ? providerDigests[0]
+                : canonicalDigest('selection-providers', providerDigests)
+          const approvedDigests = new Set([
+            ...rules.flatMap(({ rule }) => [
+              rule.defaultDigest,
+              ...rule.targets.map((target) => configurationDigest(target.candidate.configuration))
+            ]),
+            ...(settings?.approvedDefault
+              ? [configurationDigest(settings.approvedDefault.candidate.configuration)]
+              : [])
+          ])
+          if (
+            input.explicitChoiceDigest !== null &&
+            !approvedDigests.has(input.explicitChoiceDigest)
+          ) {
+            return refused([
+              {
+                code: 'selection_candidate_unapproved',
+                subject: input.explicitChoiceDigest,
+                evidenceIds: []
+              }
+            ])
+          }
+          const matched = rules.filter(({ rule }) => matchesSelectionRule(rule, input.task))
+          const approvedDefault =
+            matched.length === 1 ? matched[0].rule.default : (settings?.approvedDefault ?? null)
+          if (approvedDefault === null) {
+            return refused([
+              { code: 'selection_no_default', subject: input.task.projectKey, evidenceIds: [] }
+            ])
           }
           const recommendation = recommendSelection({
             rules,
             task: input.task,
-            verdicts: allVerdicts(records, project),
-            providersDigest: input.providersDigest,
-            withdrawnDigests: input.withdrawnDigests,
+            verdicts,
+            providersDigest,
+            withdrawnDigests: withdrawnCandidateDigests(records, project),
             explicitChoiceDigest: input.explicitChoiceDigest,
-            // The project's approved default is the first stored rule's default, in rule order.
-            approvedDefault: first.rule.default,
-            isEnabled: loadSettings(records, project)?.isEnabled ?? true,
+            approvedDefault,
+            isEnabled: settings?.isEnabled ?? false,
             now
           })
           const digest = canonicalDigest('selection-recommendation', recommendation)

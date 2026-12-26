@@ -1,5 +1,8 @@
 {
   "en": {
+    "reason.optimizer_model_mismatch": "This draft names a model other than the approved one.",
+    "reason.selection_approver_not_caller": "The rule’s approver isn’t you, so it can’t be added.",
+    "reason.selection_no_default": "No approved default is stored, so nothing can be recommended.",
     "reason.optimizer_send_expired": "The optimizer send had already expired.",
     "reason.optimizer_prompt_too_large": "The optimizer prompt is too large to answer whole.",
     "reason.optimizer_artifact_unreadable": "The parent artifact can’t be given to the optimizer.",
@@ -312,6 +315,9 @@
     "reason.family_issue_ambiguous": "Several known issues share this ID. Use the full key, such as linear:SHOP-1."
   },
   "es": {
+    "reason.optimizer_model_mismatch": "Este borrador nombra un modelo distinto del aprobado.",
+    "reason.selection_approver_not_caller": "Quien aprueba la regla no eres tú, así que no se puede añadir.",
+    "reason.selection_no_default": "No hay ningún predeterminado aprobado guardado, así que no se puede recomendar nada.",
     "reason.optimizer_send_expired": "El envío del optimizador ya había caducado.",
     "reason.optimizer_prompt_too_large": "El mensaje del optimizador es demasiado grande para responderlo entero.",
     "reason.optimizer_artifact_unreadable": "No se puede entregar el artefacto padre al optimizador.",
@@ -624,6 +630,9 @@
     "reason.family_issue_ambiguous": "Varias issues conocidas comparten este ID. Usa la clave completa, como linear:SHOP-1."
   },
   "fr": {
+    "reason.optimizer_model_mismatch": "Ce brouillon nomme un modèle autre que celui approuvé.",
+    "reason.selection_approver_not_caller": "L’approbateur de la règle n’est pas vous, elle ne peut donc pas être ajoutée.",
+    "reason.selection_no_default": "Aucun défaut approuvé n’est enregistré, rien ne peut donc être recommandé.",
     "reason.optimizer_send_expired": "L’envoi de l’optimiseur avait déjà expiré.",
     "reason.optimizer_prompt_too_large": "Le prompt de l’optimiseur est trop grand pour y répondre en entier.",
     "reason.optimizer_artifact_unreadable": "L’artefact parent ne peut pas être donné à l’optimiseur.",
@@ -936,6 +945,9 @@
     "reason.family_issue_ambiguous": "Plusieurs billets connus partagent cet ID. Utilisez la clé complète, comme linear:SHOP-1."
   },
   "ja": {
+    "reason.optimizer_model_mismatch": "この下書きは承認されたものとは別のモデルを指定しています。",
+    "reason.selection_approver_not_caller": "ルールの承認者はあなたではないため、追加できませんでした。",
+    "reason.selection_no_default": "承認済みデフォルトが保存されていないため、何も推奨できません。",
     "reason.optimizer_send_expired": "オプティマイザの送信はすでに期限切れでした。",
     "reason.optimizer_prompt_too_large": "オプティマイザのプロンプトが大きすぎて全体に答えられません。",
     "reason.optimizer_artifact_unreadable": "親アーティファクトをオプティマイザに渡せません。",
@@ -1248,6 +1260,9 @@
     "reason.family_issue_ambiguous": "このIDを共有する既知の課題が複数あります。linear:SHOP-1のような完全なキーを使用してください。"
   },
   "ko": {
+    "reason.optimizer_model_mismatch": "이 초안은 승인된 것과 다른 모델을 지정합니다.",
+    "reason.selection_approver_not_caller": "규칙 승인자가 당신이 아니므로 추가할 수 없습니다.",
+    "reason.selection_no_default": "저장된 승인 기본값이 없어 아무것도 추천할 수 없습니다.",
     "reason.optimizer_send_expired": "옵티마이저 전송이 이미 만료되었습니다.",
     "reason.optimizer_prompt_too_large": "옵티마이저 프롬프트가 너무 커서 전체로 답할 수 없습니다.",
     "reason.optimizer_artifact_unreadable": "부모 아티팩트를 옵티마이저에게 줄 수 없습니다.",
@@ -1560,6 +1575,9 @@
     "reason.family_issue_ambiguous": "여러 알려진 이슈가 이 ID를 공유합니다. linear:SHOP-1 같은 전체 키를 사용하세요."
   },
   "zh": {
+    "reason.optimizer_model_mismatch": "此草稿指定的模型不是已批准的模型。",
+    "reason.selection_approver_not_caller": "规则批准者不是你，因此无法添加。",
+    "reason.selection_no_default": "未存储已批准的默认路线，因此无法推荐任何路线。",
     "reason.optimizer_send_expired": "优化器发送已过期。",
     "reason.optimizer_prompt_too_large": "优化器提示太长，无法完整回答。",
     "reason.optimizer_artifact_unreadable": "无法将父工件交给优化器。",

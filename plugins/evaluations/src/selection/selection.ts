@@ -80,7 +80,8 @@ export type RecommendSelectionInput = {
 const digestOf = (target: SelectionTarget): string =>
   configurationDigest(target.candidate.configuration)
 
-const matchesTask = (rule: SelectionRule, task: SelectionTask): boolean =>
+/** Whether a rule's cohort and required pre-run signals match this task. Expiry is not checked here. */
+export const matchesSelectionRule = (rule: SelectionRule, task: SelectionTask): boolean =>
   rule.cohort.projectKey === task.projectKey &&
   rule.cohort.taskClass === task.taskClass &&
   rule.cohort.risk === task.risk &&
@@ -364,7 +365,7 @@ export function recommendSelection(input: RecommendSelectionInput): Recommendati
     })
   }
   const intact = rules.filter(isSelectionRuleIntact)
-  const matched = intact.filter(({ rule }) => matchesTask(rule, task))
+  const matched = intact.filter(({ rule }) => matchesSelectionRule(rule, task))
   const active = matched.filter(({ rule }) => now <= rule.approver.expiresAt)
   if (matched.length > 0 && active.length === 0) {
     return fallbackRecommendation(input, {

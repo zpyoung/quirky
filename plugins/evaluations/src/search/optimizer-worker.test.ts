@@ -81,14 +81,22 @@ function fakeHosts(seed: readonly FakeChat[] = []) {
   const stops: string[] = []
   let support = { isolated: true, readOnlyTools: ['Read'] as string[] | null }
   let hardCostCap = true
+  let supportGate: Promise<void> | null = null
+  let releaseSupport: (() => void) | null = null
+  let ignoresStops = false
   const hosts = {
-    accessSupport: async () => ({
-      ...support,
-      filesOutsideWorkspace: 'denied' as const,
-      workspaceWrites: 'confined' as const,
-      hardCostCap,
-      reason: null
-    }),
+    accessSupport: async () => {
+      if (supportGate) {
+        await supportGate
+      }
+      return {
+        ...support,
+        filesOutsideWorkspace: 'denied' as const,
+        workspaceWrites: 'confined' as const,
+        hardCostCap,
+        reason: null
+      }
+    },
     startChat: async (input: Parameters<OptimizerHosts['startChat']>[0]) => {
       const known = chats.get(input.operationId)
       if (known) {
@@ -218,7 +226,7 @@ function fakeHosts(seed: readonly FakeChat[] = []) {
     stop: async ({ operationId, sessionId }: { operationId: string; sessionId: string }) => {
       stops.push(operationId)
       const chat = [...chats.values()].find((item) => item.sessionId === sessionId)
-      if (chat) {
+      if (chat && !ignoresStops) {
         chat.state = 'ended'
         chat.agentEnded = true
       }
@@ -256,6 +264,19 @@ function fakeHosts(seed: readonly FakeChat[] = []) {
     },
     setHardCostCap(next: boolean): void {
       hardCostCap = next
+    },
+    holdSupport(): () => void {
+      supportGate = new Promise<void>((resolve) => {
+        releaseSupport = resolve
+      })
+      return () => {
+        supportGate = null
+        releaseSupport?.()
+        releaseSupport = null
+      }
+    },
+    setIgnoresStops(next: boolean): void {
+      ignoresStops = next
     }
   }
 }
@@ -271,15 +292,19 @@ function setup(
   const noted: string[] = []
   const deps: OptimizerWorkerDeps = {
     hosts: fake.hosts,
-    contracts: CONTRACTS,
+    contractsOf: () => CONTRACTS,
     projectKey: 'project:shop',
     agent: 'claude',
+    model: 'claude-sonnet',
     enforcesLimits: true,
     approvalDigest: 'approval-1',
     liveApproval: async () => ({
       costMicros: 500_000,
       activeMs: 600_000,
-      digest: 'approval-1'
+      digest: 'approval-1',
+      projectKey: 'project:shop',
+      agent: 'claude',
+      model: 'claude-sonnet'
     }),
     closeScope: async (operationId) => {
       closed.push(operationId)
@@ -358,7 +383,7 @@ it('refuses expired, uncontracted and unisolated sends before starting anything'
     reason: { code: 'optimizer_send_expired' },
     isUnavailable: false
   })
-  const uncontracted = setup(fake, new Map(), { contracts: {} })
+  const uncontracted = setup(fake, new Map(), { contractsOf: () => ({}) })
   expect(await uncontracted.worker.start(requestOf(), BASELINE)).toMatchObject({
     status: 'not-started',
     reason: { code: 'contract_missing', subject: 'sessions.chats' }
@@ -438,7 +463,16 @@ it('closes the owned folder when the approval is revoked after materializing', a
   const { worker, closed } = setup(fake, new Map(), {
     liveApproval: async () => {
       calls += 1
-      return calls === 1 ? { costMicros: 500_000, activeMs: 600_000, digest: 'approval-1' } : null
+      return calls === 1
+        ? {
+            costMicros: 500_000,
+            activeMs: 600_000,
+            digest: 'approval-1',
+            projectKey: 'project:shop',
+            agent: 'claude',
+            model: 'claude-sonnet'
+          }
+        : null
     }
   })
   const request = requestOf()
@@ -475,4 +509,115 @@ it('closes the owned folder on terminal cleanup, once observably ended', async (
   fake.endChat('session-1', replyOf(artifact('draft 1')))
   expect(await worker.observe('session-1')).toMatchObject({ status: 'ended' })
   expect(closed).toEqual([request.operationId])
+})
+
+it('refuses at the deadline itself, never only after it', async () => {
+  const fake = fakeHosts()
+  const { worker } = setup(fake)
+  expect(await worker.start(requestOf({ expiresAt: NOW }), BASELINE)).toMatchObject({
+    status: 'not-started',
+    reason: { code: 'optimizer_send_expired' }
+  })
+  expect(fake.starts).toHaveLength(0)
+})
+
+it('rejects a request naming another model than the approval bound', async () => {
+  const fake = fakeHosts()
+  let materialized = false
+  const { worker, closed } = setup(fake, new Map(), {
+    materialize: async (request) => {
+      materialized = true
+      return { hostWorkspaceId: `host-${request.operationId}` }
+    }
+  })
+  expect(await worker.start(requestOf({ model: 'other-model' }), BASELINE)).toMatchObject({
+    status: 'not-started',
+    reason: { code: 'optimizer_model_mismatch' },
+    isUnavailable: false
+  })
+  expect(materialized).toBe(false)
+  expect(closed).toEqual([])
+  expect(fake.starts).toHaveLength(0)
+})
+
+it('stops before starting when the approval is disabled while the probe is outstanding', async () => {
+  const fake = fakeHosts()
+  let materialized = false
+  let live: {
+    costMicros: number
+    activeMs: number
+    digest: string
+    projectKey: string
+    agent: string
+    model: string
+  } | null = {
+    costMicros: 500_000,
+    activeMs: 600_000,
+    digest: 'approval-1',
+    projectKey: 'project:shop',
+    agent: 'claude',
+    model: 'claude-sonnet'
+  }
+  const { worker, closed } = setup(fake, new Map(), {
+    materialize: async (request) => {
+      materialized = true
+      return { hostWorkspaceId: `host-${request.operationId}` }
+    },
+    liveApproval: async () => live
+  })
+  const release = fake.holdSupport()
+  const request = requestOf()
+  const started = worker.start(request, BASELINE)
+  for (let flush = 0; flush < 50 && !materialized; flush += 1) {
+    await Promise.resolve()
+  }
+  expect(materialized).toBe(true)
+  live = null
+  release()
+  expect(await started).toMatchObject({
+    status: 'not-started',
+    reason: { code: 'optimizer_approval_revoked' },
+    isUnavailable: true
+  })
+  expect(closed).toEqual([request.operationId])
+  expect(fake.starts).toHaveLength(0)
+})
+
+it('stops before starting when the contracts vanish while the probe is outstanding', async () => {
+  const fake = fakeHosts()
+  let contractsNow: Readonly<Record<string, number>> = CONTRACTS
+  let materialized = false
+  const { worker, closed } = setup(fake, new Map(), {
+    contractsOf: () => contractsNow,
+    materialize: async (request) => {
+      materialized = true
+      return { hostWorkspaceId: `host-${request.operationId}` }
+    }
+  })
+  const release = fake.holdSupport()
+  const request = requestOf()
+  const started = worker.start(request, BASELINE)
+  for (let flush = 0; flush < 50 && !materialized; flush += 1) {
+    await Promise.resolve()
+  }
+  expect(materialized).toBe(true)
+  contractsNow = {}
+  release()
+  expect(await started).toMatchObject({
+    status: 'not-started',
+    reason: { code: 'contract_missing', subject: 'sessions.chats' }
+  })
+  expect(closed).toEqual([request.operationId])
+  expect(fake.starts).toHaveLength(0)
+})
+
+it('does not close the folder while a stopped chat may still be running', async () => {
+  const fake = fakeHosts()
+  fake.setIgnoresStops(true)
+  const { worker, contexts, closed } = setup(fake)
+  const request = requestOf()
+  await worker.start(request, BASELINE)
+  contexts.set('session-1', { request, artifact: BASELINE })
+  expect(await worker.stop(request.operationId, 'session-1')).toEqual({ ended: false })
+  expect(closed).toEqual([])
 })

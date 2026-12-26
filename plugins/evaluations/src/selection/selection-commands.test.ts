@@ -1,11 +1,14 @@
 import { expect, it, onTestFinished } from 'vitest'
 import { openDatasetFixture } from '../contracts/dataset-fixture'
 import { uploads, type DatasetContext, type WithProjectDb } from '../dataset/dataset-commands'
-import { configurationDigest, type Actor } from '../evidence/evidence-records'
+import { configurationDigest, type Actor, type CandidateRef } from '../evidence/evidence-records'
 import type { EvaluationVerdict } from '../evidence/evaluation-verdict'
 import { fixtureDigest, fixturePlan } from '../experiments/experiment-fixtures'
 import { openExperiment, saveVerdicts } from '../experiments/experiment-runner'
 import { openRecords } from '../records/sealed-records'
+import { frontierEntriesFrom } from '../search/frontier-records'
+import { frontierRulesFrom } from '../search/frontier-publishing'
+import { invalidateFrontiers, publishFrontier } from '../search/frontier-store'
 import { changeSelection, readSelection } from './selection-commands'
 import type { SelectionRuleFile } from './selection-rule'
 
@@ -16,10 +19,19 @@ const baselineCandidate = plan.baseline.candidate
 const priorDigest = configurationDigest(baselineCandidate.configuration)
 const candidate = { ...plan.candidates[0].candidate, parentDigest: priorDigest }
 const candidateDigest = configurationDigest(candidate.configuration)
+const otherCandidate: CandidateRef = {
+  id: 'other-1',
+  configuration: {
+    definition: { id: 'other-def', revision: 1, digest: fixtureDigest('other-def') },
+    contextPolicy: null
+  },
+  parentDigest: candidateDigest,
+  capabilities: []
+}
 const scoring = { id: 'scoring', revision: 1, digest: fixtureDigest('scoring') }
 const providers = fixtureDigest('providers')
 
-const ruleFile = (): SelectionRuleFile => ({
+const ruleFile = (change: Partial<SelectionRuleFile> = {}): SelectionRuleFile => ({
   format: 'quirky.selection-rule',
   version: 1,
   ruleId: 'rule-1',
@@ -43,7 +55,8 @@ const ruleFile = (): SelectionRuleFile => ({
     decisionId: 'review-1',
     decidedAt: 100,
     expiresAt: 4_102_444_800_000
-  }
+  },
+  ...change
 })
 
 function verdictOf(change: Partial<EvaluationVerdict> = {}): EvaluationVerdict {
@@ -130,8 +143,14 @@ async function seedVerdicts(
 }
 
 const task = { projectKey, taskClass: 'bug-fix', risk: 'low', signals: {} }
+const recommend = (change: object = {}) => ({
+  action: 'recommend',
+  task,
+  explicitChoiceDigest: null,
+  ...change
+})
 
-it('adds a frozen rule, recommends only from measured launched evidence, and honours disable', async () => {
+it('stays off until the owner enables it, then recommends only from measured launched evidence', async () => {
   const { act, read, records } = await open()
   uploads.add(`${projectKey}/rule-1`, 0, JSON.stringify(ruleFile()))
   expect(await act({ action: 'add', uploadId: 'rule-1' })).toEqual({ ok: true, ruleId: 'rule-1' })
@@ -139,14 +158,16 @@ it('adds a frozen rule, recommends only from measured launched evidence, and hon
     verdictOf({ id: 'verdict-simulated', nature: 'simulated' }),
     verdictOf({ id: 'verdict-measured' })
   ])
-  const recommended = await act({
-    action: 'recommend',
-    task,
-    providersDigest: providers,
-    explicitChoiceDigest: null,
-    withdrawnDigests: []
+  expect(await read({ view: 'list' })).toMatchObject({ isEnabled: false })
+  expect(await act(recommend())).toMatchObject({
+    ok: true,
+    recommendation: { kind: 'default', configurationDigest: priorDigest }
   })
-  expect(recommended).toMatchObject({
+  expect(await act({ action: 'set-enabled', isEnabled: true })).toMatchObject({
+    ok: true,
+    isEnabled: true
+  })
+  expect(await act(recommend())).toMatchObject({
     ok: true,
     recommendation: {
       kind: 'target',
@@ -158,21 +179,13 @@ it('adds a frozen rule, recommends only from measured launched evidence, and hon
   })
   expect(await read({ view: 'list' })).toMatchObject({
     isEnabled: true,
-    rules: [{ ruleId: 'rule-1', targetCount: 1 }],
-    recommendations: [{ kind: 'target', configurationDigest: candidateDigest }]
+    rules: [{ ruleId: 'rule-1', targetCount: 1 }]
   })
   expect(await act({ action: 'set-enabled', isEnabled: false })).toMatchObject({
     ok: true,
     isEnabled: false
   })
-  const disabled = await act({
-    action: 'recommend',
-    task,
-    providersDigest: providers,
-    explicitChoiceDigest: null,
-    withdrawnDigests: []
-  })
-  expect(disabled).toMatchObject({
+  expect(await act(recommend())).toMatchObject({
     ok: true,
     recommendation: { kind: 'default', configurationDigest: priorDigest }
   })
@@ -181,8 +194,25 @@ it('adds a frozen rule, recommends only from measured launched evidence, and hon
   })
 })
 
-it('never recommends from scripted evidence alone, and refuses a changed rule', async () => {
+it('refuses a forged approver and a changed rule, and never recommends from scripted evidence', async () => {
   const { act, records } = await open()
+  uploads.add(
+    `${projectKey}/forged-1`,
+    0,
+    JSON.stringify(
+      ruleFile({
+        approver: {
+          actor: { kind: 'user', id: 'mallory' },
+          decisionId: 'review-1',
+          decidedAt: 100,
+          expiresAt: 4_102_444_800_000
+        }
+      })
+    )
+  )
+  expect(await act({ action: 'add', uploadId: 'forged-1' })).toMatchObject({
+    reasons: [{ code: 'selection_approver_not_caller', subject: 'review-1' }]
+  })
   uploads.add(`${projectKey}/rule-1`, 0, JSON.stringify(ruleFile()))
   await act({ action: 'add', uploadId: 'rule-1' })
   uploads.add(`${projectKey}/rule-2`, 0, JSON.stringify({ ...ruleFile(), name: 'Changed' }))
@@ -190,18 +220,100 @@ it('never recommends from scripted evidence alone, and refuses a changed rule', 
     reasons: [{ code: 'selection_rule_changed', subject: 'rule-1' }]
   })
   await seedVerdicts(records, [verdictOf({ nature: 'simulated' })])
-  const recommended = await act({
-    action: 'recommend',
-    task,
-    providersDigest: providers,
-    explicitChoiceDigest: null,
-    withdrawnDigests: []
-  })
-  expect(recommended).toMatchObject({
+  await act({ action: 'set-enabled', isEnabled: true })
+  expect(await act(recommend())).toMatchObject({
     ok: true,
-    recommendation: { kind: 'default', configurationDigest: priorDigest }
+    recommendation: {
+      kind: 'default',
+      configurationDigest: priorDigest,
+      reasons: [{ code: 'evidence_simulated' }]
+    }
   })
-  expect(recommended).toMatchObject({
-    recommendation: { reasons: [{ code: 'evidence_simulated' }] }
+})
+
+it('derives the default from the matching rule or the stored default, never from rule order', async () => {
+  const { act, records } = await open()
+  const otherRule = ruleFile({
+    ruleId: 'rule-0',
+    name: 'High-risk work',
+    cohort: { projectKey, taskClass: 'bug-fix', risk: 'high' },
+    default: { candidate, scoring, model: 'model-other' },
+    targets: [{ candidate: otherCandidate, scoring, model: 'model-other-target' }]
+  })
+  uploads.add(`${projectKey}/rule-0`, 0, JSON.stringify(otherRule))
+  expect(await act({ action: 'add', uploadId: 'rule-0' })).toMatchObject({ ok: true })
+  uploads.add(`${projectKey}/rule-1`, 0, JSON.stringify(ruleFile()))
+  expect(await act({ action: 'add', uploadId: 'rule-1' })).toMatchObject({ ok: true })
+  await seedVerdicts(records, [verdictOf()])
+  await act({ action: 'set-enabled', isEnabled: true })
+  // No rule matches medium risk and no default is stored: missing data approves nothing.
+  expect(await act(recommend({ task: { ...task, risk: 'medium' } }))).toMatchObject({
+    reasons: [{ code: 'selection_no_default' }]
+  })
+  // The low-risk task matches rule-1 only: its default is the rollback, not rule-0's.
+  expect(await act(recommend())).toMatchObject({
+    ok: true,
+    recommendation: {
+      kind: 'target',
+      configurationDigest: candidateDigest,
+      rollbackDigest: priorDigest
+    }
+  })
+  // An explicit choice outside the approved targets is refused, never taken on trust.
+  expect(await act(recommend({ explicitChoiceDigest: 'f'.repeat(64) }))).toMatchObject({
+    reasons: [{ code: 'selection_candidate_unapproved' }]
+  })
+})
+
+it('treats mixed provider evidence as drift, and pauses when the default is withdrawn', async () => {
+  const { act, records } = await open()
+  uploads.add(`${projectKey}/rule-1`, 0, JSON.stringify(ruleFile()))
+  await act({ action: 'add', uploadId: 'rule-1' })
+  const base = verdictOf()
+  await seedVerdicts(records, [
+    verdictOf({ id: 'verdict-a' }),
+    verdictOf({
+      id: 'verdict-b',
+      basis: { ...base.basis, providers: fixtureDigest('providers-b') }
+    })
+  ])
+  await act({ action: 'set-enabled', isEnabled: true })
+  expect(await act(recommend())).toMatchObject({
+    ok: true,
+    recommendation: {
+      kind: 'default',
+      reasons: [{ code: 'selection_provider_drift' }]
+    }
+  })
+
+  const withdrawn = await open()
+  uploads.add(`${projectKey}/rule-1`, 0, JSON.stringify(ruleFile()))
+  await withdrawn.act({ action: 'add', uploadId: 'rule-1' })
+  const simulated = verdictOf({ nature: 'simulated' })
+  await seedVerdicts(withdrawn.records, [simulated])
+  const published = publishFrontier(
+    withdrawn.records,
+    projectKey,
+    {
+      rules: frontierRulesFrom(plan, 0),
+      entries: frontierEntriesFrom(simulated, null),
+      baselineDigest: priorDigest
+    },
+    20
+  )
+  if (!published.ok) {
+    throw new Error(JSON.stringify(published.reasons))
+  }
+  invalidateFrontiers(withdrawn.records, projectKey, {
+    kind: 'candidate-withdrawn',
+    subject: priorDigest,
+    at: 30,
+    by: owner,
+    note: 'Withdrawn in test'
+  })
+  await withdrawn.act({ action: 'set-enabled', isEnabled: true })
+  expect(await withdrawn.act(recommend())).toMatchObject({
+    ok: true,
+    recommendation: { kind: 'paused', configurationDigest: null }
   })
 })

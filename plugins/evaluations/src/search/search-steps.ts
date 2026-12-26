@@ -18,7 +18,12 @@ import {
   searchState,
   startedSearch
 } from './manual-search'
-import { loadOptimizerBinding, openOptimizerRows, removeOptimizerBinding } from './optimizer-run'
+import {
+  loadOptimizerBinding,
+  openOptimizerRows,
+  reconcileOptimizerScopes,
+  removeOptimizerBinding
+} from './optimizer-run'
 import { openWithBaseline, searchPorts } from './search-opening'
 import { searchKeyOf } from './search-run'
 import { advanceSearch, cancelSearch, dropShortlist } from './search-runner'
@@ -87,6 +92,9 @@ async function pass(
   // Also after a stop: nobody sees a half-made folder, and it would hold back every hidden test.
   for (const id of new Set(searchFolders(store, searchId).map((folder) => folder.experimentId))) {
     await removeUnfinished(store, id)
+  }
+  if (context) {
+    await reconcileOptimizerScopes(store, searchId, context)
   }
   const { isOpen, value } = loadManualSearch(store, searchId)
   if (!isOpen || value.start === null) {
