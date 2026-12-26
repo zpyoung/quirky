@@ -3,7 +3,12 @@
 
 import { agentSessionFailureFact } from '../../../shared/agent-session-failure'
 import { agentSessionFailureWords } from '../../../shared/agent-session-failure-words'
-import type { AgentJournalMessageItem } from '../../../shared/agent-session-journal-types'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session-journal-types'
+import type {
+  AgentJournalMessageItem,
+  AgentJournalPlainStatusItem
+} from '../../../shared/agent-session-journal-types'
+import type { FreshStartRecords } from './fresh-start-records'
 import type { AgentSessionSlashCommand } from '../../../shared/agent-session-wire'
 import type { AgentSessionDispatchOutcome } from '../agent-session-wire/structured-agent-session-adapter'
 import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
@@ -55,7 +60,7 @@ export function sentFreshStartNeedsRecovery(
  *  explicit fresh-start action must authorize recovery before it is consumed. */
 export function createSentFreshStartRecovery() {
   const sentHere = new Set<string>()
-  const authorized = new Set<string>()
+  const authorized = new Map<string, string>()
   return {
     forget: (sessionId: string) => {
       sentHere.delete(sessionId)
@@ -64,19 +69,26 @@ export function createSentFreshStartRecovery() {
     noteSent: (sessionId: string) => {
       sentHere.add(sessionId)
     },
-    authorize: (sessionId: string) => {
-      authorized.add(sessionId)
+    authorize: (sessionId: string, targetClientMessageId: string) => {
+      authorized.set(sessionId, targetClientMessageId)
     },
     consume: (
       sessionId: string,
       journal: AgentSessionJournal | undefined,
       messageId: string,
       currentClientMessageId: string
-    ): boolean =>
-      authorized.delete(sessionId) &&
-      !sentHere.has(sessionId) &&
-      journal !== undefined &&
-      sentFreshStartNeedsRecovery(journal, messageId, currentClientMessageId)
+    ): boolean => {
+      // Bound to one named continuation: other sends neither consume nor fire it.
+      if (authorized.get(sessionId) !== currentClientMessageId) {
+        return false
+      }
+      authorized.delete(sessionId)
+      return (
+        !sentHere.has(sessionId) &&
+        journal !== undefined &&
+        sentFreshStartNeedsRecovery(journal, messageId, currentClientMessageId)
+      )
+    }
   }
 }
 
@@ -112,4 +124,35 @@ export async function attachFreshStartToSend(
           }
         }
       : { body: withHandoffText(delivered, owed.text), markSent: owed.markSent }
+}
+
+/** Says in the old chat where its request went. One that can't be written is said next time. */
+export async function tellFreshStart(
+  parentId: string,
+  journal: AgentSessionJournal,
+  freshStarts: Pick<FreshStartRecords, 'preparing' | 'untold' | 'markStarted' | 'markTold'>,
+  hasRecord: (sessionId: string) => unknown,
+  fence: number
+): Promise<void> {
+  for (const start of freshStarts.preparing(parentId)) {
+    if (hasRecord(start.successorId)) {
+      freshStarts.markStarted(start.successorId)
+    }
+  }
+  for (const { successorId } of freshStarts.untold(parentId)) {
+    const body: AgentJournalPlainStatusItem = {
+      kind: 'status',
+      text: 'This request goes on in a new chat, started fresh. Nothing here was changed.',
+      startedFreshAs: successorId
+    }
+    await journal.appendItem(
+      { provider: 'quirky', clientMessageId: `fresh-start:${successorId}` },
+      body,
+      {
+        fence,
+        turnScope: AGENT_JOURNAL_THREAD_SCOPE
+      }
+    )
+    freshStarts.markTold(successorId)
+  }
 }

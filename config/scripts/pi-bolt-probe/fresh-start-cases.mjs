@@ -256,6 +256,7 @@ const killedAt = (killAt) => ({
     // The successor's journal opener is this note (never the handoff text, which
     // attach() adds only on the wire), so it can be recognized exactly.
     const NOTE = 'Carry on with the retries.'
+    const CONTINUE_ID = 'recover-continue-1'
     await assert.rejects(async () => {
       const started = await start(chat, previewId, { id, note: NOTE })
       // The handoff is sent, and noted as sent, after the answer.
@@ -276,7 +277,9 @@ const killedAt = (killAt) => ({
     // operation, current preview) on the existing successor. Ordinary sends alone
     // never re-arm it; the Go on below proves the handoff on the wire.
     const reshown = await preview(chat)
-    const reauthorized = await start(chat, reshown.previewId)
+    const reauthorized = await start(chat, reshown.previewId, {
+      recoverForClientMessageId: CONTINUE_ID
+    })
     assert.equal(reauthorized.sessionId, sessionId)
     const inRequests = (text) =>
       chat.requests.slice(before).some(({ body }) => askedText(body).includes(text))
@@ -313,7 +316,7 @@ const killedAt = (killAt) => ({
     const turns = (await chat.turns(sessionId)).length
     await (waiting.length > 0
       ? chat.sendQueued(sessionId, waiting[0])
-      : chat.post(sessionId, 'Go on.'))
+      : chat.post(sessionId, 'Go on.', { id: CONTINUE_ID }))
     await chat.settled(sessionId, turns + 1)
     const sent = chat.requests.slice(before).map(({ body }) => body)
     const handedOver = sent.filter((body) => askedText(body).includes('Fix the retries in'))

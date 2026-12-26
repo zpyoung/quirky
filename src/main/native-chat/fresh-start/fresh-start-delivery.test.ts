@@ -111,7 +111,7 @@ describe('sent fresh-start recovery gate', () => {
       recovered: true
     })
     const gate = createSentFreshStartRecovery()
-    gate.authorize('successor')
+    gate.authorize('successor', 'resume-1')
     expect(gate.consume('successor', restarted, 'first', 'resume-1')).toBe(false)
   })
 
@@ -126,7 +126,8 @@ describe('sent fresh-start recovery gate', () => {
     const restarted = await open()
     const gate = createSentFreshStartRecovery()
     expect(gate.consume('successor', restarted, 'first', 'resume-1')).toBe(false)
-    gate.authorize('successor')
+    gate.authorize('successor', 'resume-1')
+    expect(gate.consume('successor', restarted, 'first', 'resume-0')).toBe(false)
     expect(gate.consume('successor', restarted, 'first', 'resume-1')).toBe(true)
     expect(gate.consume('successor', restarted, 'first', 'resume-2')).toBe(false)
   })
@@ -141,7 +142,7 @@ describe('sent fresh-start recovery gate', () => {
     })
     const gate = createSentFreshStartRecovery()
     gate.noteSent('successor')
-    gate.authorize('successor')
+    gate.authorize('successor', 'resume-1')
     expect(gate.consume('successor', journal, 'first', 'resume-1')).toBe(false)
   })
 
@@ -162,7 +163,7 @@ describe('sent fresh-start recovery gate', () => {
       }
     )
     const gate = createSentFreshStartRecovery()
-    gate.authorize('successor')
+    gate.authorize('successor', 'resume-1')
     expect(gate.consume('successor', journal, 'first', 'resume-1')).toBe(false)
   })
 
@@ -187,7 +188,7 @@ describe('sent fresh-start recovery gate', () => {
       fence: 1
     })
     const gate = createSentFreshStartRecovery()
-    gate.authorize('successor')
+    gate.authorize('successor', 'resume-1')
     expect(gate.consume('successor', journal, 'first', 'resume-1')).toBe(false)
   })
 
@@ -230,12 +231,18 @@ describe('sent fresh-start recovery gate', () => {
     if (!stored) {
       throw new Error('missing stored fresh start')
     }
-    restarted.authorizeSentRecovery(stored, 'press-1', true)
-    expect(restarted.sentBlocks('successor', journal, stored, 'resume-1')).toBe(true)
-    restarted.authorizeSentRecovery(stored, 'press-2', false)
-    expect(restarted.sentBlocks('successor', journal, stored, 'resume-1')).toBe(true)
-    restarted.authorizeSentRecovery(stored, 'press-2', true)
-    expect(restarted.sentBlocks('successor', journal, stored, 'resume-1')).toBe(false)
+    await restarted.authorizeRecovery(stored, 'press-1', true, undefined, async () => ({
+      session: { journal }
+    }))
+    expect(restarted.sentBlocks(stored, () => journal, 'resume-1')).toBe(true)
+    await restarted.authorizeRecovery(stored, 'press-2', false, 'resume-1', async () => ({
+      session: { journal }
+    }))
+    expect(restarted.sentBlocks(stored, () => journal, 'resume-1')).toBe(true)
+    await restarted.authorizeRecovery(stored, 'press-2', true, 'resume-1', async () => ({
+      session: { journal }
+    }))
+    expect(restarted.sentBlocks(stored, () => journal, 'resume-1')).toBe(false)
     expect(restarted.ofSuccessor('successor')?.state).toBe('started')
   })
 })

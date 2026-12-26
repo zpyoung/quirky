@@ -232,30 +232,80 @@ export class FreshStartRecords {
   }
 
   /** Explicit fresh-start action on an existing successor: authorize sent-recovery once. */
-  authorizeSentRecovery(
+  async existingFor(
+    parentId: string,
+    operationId: string,
+    requestId: string,
+    previewCurrent: boolean,
+    targetClientMessageId: string | undefined,
+    openedChat: (
+      sessionId: string
+    ) => Promise<{ session: { journal: AgentSessionJournal } } | string>,
+    hasRecord: (sessionId: string) => unknown
+  ): Promise<StoredFreshStart | null> {
+    const standing = (start: StoredFreshStart | null) =>
+      start && start.state !== 'gone' && hasRecord(start.successorId) ? start : null
+    const existing =
+      standing(this.ofOperation(parentId, operationId)) ??
+      standing(this.ofRequest(parentId, requestId))
+    if (existing) {
+      await this.authorizeRecovery(
+        existing,
+        operationId,
+        previewCurrent,
+        targetClientMessageId,
+        openedChat
+      )
+    }
+    return existing
+  }
+
+  async authorizeRecovery(
     existing: StoredFreshStart,
     operationId: string,
-    previewCurrent: boolean
-  ): void {
-    if (existing.state === 'sent' && operationId !== existing.operationId && previewCurrent) {
-      this.recovery.authorize(existing.successorId)
+    previewCurrent: boolean,
+    targetClientMessageId: string | undefined,
+    openedChat: (
+      sessionId: string
+    ) => Promise<{ session: { journal: AgentSessionJournal } } | string>
+  ): Promise<void> {
+    if (
+      existing.state !== 'sent' ||
+      operationId === existing.operationId ||
+      !previewCurrent ||
+      !targetClientMessageId ||
+      targetClientMessageId === existing.messageId
+    ) {
+      return
     }
+    const opened = await openedChat(existing.successorId)
+    const journal = typeof opened === 'string' ? undefined : opened.session.journal
+    if (!journal || journal.submission(targetClientMessageId)) {
+      return
+    }
+    this.recovery.authorize(existing.successorId, targetClientMessageId)
   }
 
   /** True when a 'sent' start stays spent; otherwise re-owes it (see the delivery seam). */
   sentBlocks(
-    sessionId: string,
-    journal: AgentSessionJournal | undefined,
     owed: StoredFreshStart,
+    journalOf: (sessionId: string) => AgentSessionJournal | undefined,
     currentClientMessageId: string
   ): boolean {
     if (owed.state !== 'sent') {
       return false
     }
-    if (!this.recovery.consume(sessionId, journal, owed.messageId, currentClientMessageId)) {
+    if (
+      !this.recovery.consume(
+        owed.successorId,
+        journalOf(owed.successorId),
+        owed.messageId,
+        currentClientMessageId
+      )
+    ) {
       return true
     }
-    this.oweAgain(sessionId)
+    this.oweAgain(owed.successorId)
     return false
   }
 
