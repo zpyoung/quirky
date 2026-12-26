@@ -15,6 +15,50 @@ export type PiDurableChildFrame = {
 /** Concurrent reservations one session allowance may hold. */
 export const PI_DURABLE_MAX_CHILDREN = 16
 
+/**
+ * What one more child may reserve; null refuses admission. Zero is returned only for the
+ * practice-only authorized value of zero, which the spend accessor vouches for (no chosen
+ * model can spend). A positive remainder too small to slice, an exhausted remainder, and a
+ * full sibling set all refuse rather than admit a child whose spend nothing bounds.
+ */
+export function piDurableChildAllocation(
+  authorizedMicros: number | null,
+  committedMicros: number,
+  liveChildren: number
+): number | null {
+  if (authorizedMicros === null) {
+    return null
+  }
+  if (authorizedMicros === 0) {
+    return 0
+  }
+  if (liveChildren >= PI_DURABLE_MAX_CHILDREN) {
+    return null
+  }
+  const available = authorizedMicros - committedMicros
+  if (available <= 0) {
+    return null
+  }
+  const allocation = Math.floor(available / PI_DURABLE_MAX_CHILDREN)
+  return allocation > 0 ? allocation : null
+}
+
+/**
+ * The authorized remaining budget an admission may draw on. Practice is inferred only when
+ * no model was chosen for the session; an unknown or exhausted paid budget refuses (null),
+ * never a practice zero.
+ */
+export function piDurableChildAuthorized(
+  remainingMicros: readonly number[],
+  hasChosenModel: boolean
+): number | null {
+  if (remainingMicros.length > 0) {
+    const least = Math.min(...remainingMicros)
+    return least > 0 ? least : hasChosenModel ? null : 0
+  }
+  return hasChosenModel ? null : 0
+}
+
 const TERMINAL: Record<string, 'succeeded' | 'failed' | 'cancelled'> = {
   completed: 'succeeded',
   failed: 'failed',
@@ -43,6 +87,10 @@ export class PiDurableChildLedger {
 
   view(): ChildTasksView | null {
     return this.ledger.view(this.root)
+  }
+
+  rootId(): string {
+    return this.root.id
   }
 
   private bound(): number | null {

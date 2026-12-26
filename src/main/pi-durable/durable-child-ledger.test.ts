@@ -5,7 +5,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { openTestJournalHostDatabase } from '../native-chat/agent-session-journal/journal-host-database-test-support'
 import type { JournalHostDatabase } from '../native-chat/agent-session-journal/journal-host-database'
 import { DelegationLedger } from '../native-chat/delegation/delegation-ledger'
-import { PiDurableChildLedger, type PiDurableChildFrame } from './durable-child-ledger'
+import {
+  PiDurableChildLedger,
+  piDurableChildAllocation,
+  piDurableChildAuthorized,
+  type PiDurableChildFrame
+} from './durable-child-ledger'
 
 const ROOT = { id: 'pd-session-1', projectKey: 'project:worktree-1' }
 const LEAD = { sessionId: 'session-1', hostId: 'local' }
@@ -176,5 +181,51 @@ describe('admission correlation across restarts', () => {
     expect(view?.children[0]?.outcome).toBe('succeeded')
     expect(view?.budget?.spentMicros).toBe(0)
     expect(view?.budget?.heldMicros).toBe(0)
+  })
+})
+
+describe('allocation honesty', () => {
+  it('refuses a paid child when the slice would be zero', () => {
+    expect(piDurableChildAllocation(1, 0, 0)).toBeNull()
+    expect(piDurableChildAllocation(8, 0, 0)).toBeNull()
+    expect(piDurableChildAllocation(15, 0, 0)).toBeNull()
+    expect(piDurableChildAllocation(16, 0, 0)).toBe(1)
+    expect(piDurableChildAllocation(160, 0, 0)).toBe(10)
+  })
+
+  it('refuses when exhausted or the sibling set is full', () => {
+    expect(piDurableChildAllocation(100, 100, 0)).toBeNull()
+    expect(piDurableChildAllocation(100, 120, 0)).toBeNull()
+    expect(piDurableChildAllocation(160, 0, 16)).toBeNull()
+    expect(piDurableChildAllocation(160, 150, 0)).toBeNull()
+  })
+
+  it('admits only the vouched practice zero', () => {
+    expect(piDurableChildAllocation(0, 0, 0)).toBe(0)
+    expect(piDurableChildAllocation(null, 0, 0)).toBeNull()
+  })
+
+  it('never infers practice for a chosen model', () => {
+    expect(piDurableChildAuthorized([], true)).toBeNull()
+    expect(piDurableChildAuthorized([0], true)).toBeNull()
+    expect(piDurableChildAuthorized([100, 0], true)).toBeNull()
+    expect(piDurableChildAuthorized([], false)).toBe(0)
+    expect(piDurableChildAuthorized([0], false)).toBe(0)
+    expect(piDurableChildAuthorized([100, 50], true)).toBe(50)
+  })
+
+  it('cancels a cold child before any new frame, from the ledger alone', () => {
+    const first = adapter()
+    first.admit('task-a', false)
+    first.record(frame('child-a', 'task-a', 'running'))
+    const cold = adapter()
+    cold.cancel()
+    expect(
+      cold.view()?.children.find((child) => child.id === 'admitted:task-a')?.cancelRequestedAt
+    ).not.toBeNull()
+    cold.record(frame('child-a', 'task-a', 'cancelled'))
+    cold.deliver()
+    expect(cold.view()?.children[0]?.outcome).toBe('cancelled')
+    expect(cold.view()?.state).toBe('closed')
   })
 })

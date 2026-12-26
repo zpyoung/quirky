@@ -25,7 +25,12 @@ import {
 } from './durable-session-storage'
 import { PiDurableWakeSchedule, type PiDurableWakeChat } from './durable-wake-schedule'
 import { DelegationLedger } from '../native-chat/delegation/delegation-ledger'
-import { PI_DURABLE_MAX_CHILDREN, PiDurableChildLedger } from './durable-child-ledger'
+import {
+  PiDurableChildLedger,
+  piDurableChildAllocation,
+  piDurableChildAuthorized
+} from './durable-child-ledger'
+import type { PiDurableChildRoot } from './durable-tool-receipts'
 import type { PiDurableSessionToolDeps } from './durable-session-tools'
 import {
   PI_DURABLE_TRANSPORT,
@@ -74,7 +79,7 @@ export function piDurableSessionToolDeps(
     () => Date.now()
   )
   const childAdapters = new Map<string, PiDurableChildLedger>()
-  const childChains = new Map<string, Promise<void>>()
+  const childChains = new Map<string, Promise<unknown>>()
   const sessionInfoCache = new Map()
   const sessionInfo = (sessionId: string) => {
     let info = sessionInfoCache.get(sessionId)
@@ -94,24 +99,44 @@ export function piDurableSessionToolDeps(
     return info
   }
   // One root per parent task: a delivered root never blocks the next run, and the
-  // deterministic hashed id rebinds the same root after a host restart with no registry.
+  // deterministic hashed id rebinds the same root after a host restart. The session
+  // receipt store persists each root id; cold adapters rehydrate from those rows,
+  // validated against the recomputed hash and the session project before any use.
+  const knownRoots = new Map<string, Map<string, string>>()
+  const resolvedInfo = new Map<string, { projectKey: string; workspaceId: string }>()
+  const rootIdOf = (sessionId: string, parentTaskId: string): string =>
+    `pd-${createHash('sha256').update(`${sessionId}\n${parentTaskId}`).digest('hex').slice(0, 32)}`
+  const mergeRoots = (sessionId: string, roots: readonly PiDurableChildRoot[]): void => {
+    let known = knownRoots.get(sessionId)
+    if (!known) {
+      known = new Map()
+      knownRoots.set(sessionId, known)
+    }
+    for (const root of roots) {
+      if (root.rootId === rootIdOf(sessionId, root.parentTaskId)) {
+        known.set(root.parentTaskId, root.rootId)
+      }
+    }
+  }
   const boundFor = (sessionId: string, rootId: string): number | null => {
     const authorized = spend?.childBoundMicros(sessionId) ?? null
-    if (authorized === null) {
+    const info = resolvedInfo.get(sessionId)
+    if (authorized === null || !info) {
       return null
     }
     let committed = 0
-    for (const [key, adapter] of childAdapters) {
-      if (!key.startsWith(`${sessionId}\n`)) {
+    let live = 0
+    for (const other of knownRoots.get(sessionId)?.values() ?? []) {
+      const view = childLedger.view({ id: other, projectKey: info.projectKey })
+      if (!view || view.projectKey !== info.projectKey) {
         continue
       }
-      const view = adapter.view()
-      if (view?.rootId === rootId) {
-        continue
+      if (other !== rootId) {
+        committed += (view.budget?.spentMicros ?? 0) + (view.budget?.heldMicros ?? 0)
       }
-      committed += (view?.budget?.spentMicros ?? 0) + (view?.budget?.heldMicros ?? 0)
+      live += view.children.filter((child) => child.endedAt === null).length
     }
-    return Math.floor(Math.max(0, authorized - committed) / PI_DURABLE_MAX_CHILDREN)
+    return piDurableChildAllocation(authorized, committed, live)
   }
   const adapterFor = async (sessionId: string, parentTaskId: string) => {
     const key = `${sessionId}\n${parentTaskId}`
@@ -121,10 +146,14 @@ export function piDurableSessionToolDeps(
       if (!info) {
         return null
       }
-      const rootId = `pd-${createHash('sha256')
-        .update(`${sessionId}\n${parentTaskId}`)
-        .digest('hex')
-        .slice(0, 32)}`
+      resolvedInfo.set(sessionId, info)
+      let known = knownRoots.get(sessionId)
+      if (!known) {
+        known = new Map()
+        knownRoots.set(sessionId, known)
+      }
+      const rootId = known.get(parentTaskId) ?? rootIdOf(sessionId, parentTaskId)
+      known.set(parentTaskId, rootId)
       adapter = new PiDurableChildLedger(
         childLedger,
         { id: rootId, projectKey: info.projectKey },
@@ -136,7 +165,7 @@ export function piDurableSessionToolDeps(
     }
     return adapter
   }
-  const childChain = (sessionId: string, work: () => Promise<void>): Promise<void> => {
+  const childChain = (sessionId: string, work: () => Promise<unknown>): Promise<unknown> => {
     const next = (childChains.get(sessionId) ?? Promise.resolve()).then(work)
     childChains.set(
       sessionId,
@@ -201,36 +230,45 @@ export function piDurableSessionToolDeps(
               ?.acknowledge(PI_DURABLE_PLUGIN_KEY, params.projectKey, params.deliveryIds) ?? 0
         }
       : undefined,
-    recordChild: (sessionId, frame) => {
-      void childChain(sessionId, async () => {
+    recordChild: (sessionId, frame, roots) => {
+      mergeRoots(sessionId, roots)
+      return childChain(sessionId, async () => {
         const adapter = await adapterFor(sessionId, frame.parent)
         adapter?.record(frame)
-      })
+        return adapter?.rootId() ?? null
+      }).then(
+        (rootId) => (typeof rootId === 'string' ? rootId : null),
+        () => null
+      )
     },
-    admitChild: async (sessionId, parentTaskId, detached) => {
+    admitChild: async (sessionId, parentTaskId, detached, roots) => {
+      mergeRoots(sessionId, roots)
+      let rootId = ''
       await childChain(sessionId, async () => {
         const adapter = await adapterFor(sessionId, parentTaskId)
         if (!adapter) {
           throw new Error('child-session-unknown')
         }
         adapter.admit(parentTaskId, detached)
+        rootId = adapter.rootId()
       })
+      return rootId
     },
-    cancelChildren: (sessionId) => {
+    cancelChildren: (sessionId, roots) => {
+      mergeRoots(sessionId, roots)
       void childChain(sessionId, async () => {
-        for (const [key, adapter] of childAdapters) {
-          if (key.startsWith(`${sessionId}\n`)) {
-            adapter.cancel()
-          }
+        for (const parentTaskId of knownRoots.get(sessionId)?.keys() ?? []) {
+          const adapter = await adapterFor(sessionId, parentTaskId)
+          adapter?.cancel()
         }
       })
     },
-    deliverChildren: (sessionId) => {
+    deliverChildren: (sessionId, roots) => {
+      mergeRoots(sessionId, roots)
       void childChain(sessionId, async () => {
-        for (const [key, adapter] of childAdapters) {
-          if (key.startsWith(`${sessionId}\n`)) {
-            adapter.deliver()
-          }
+        for (const parentTaskId of knownRoots.get(sessionId)?.keys() ?? []) {
+          const adapter = await adapterFor(sessionId, parentTaskId)
+          adapter?.deliver()
         }
       })
     }
@@ -286,12 +324,7 @@ export function piDurableRuntimeRegistration(
                   ? []
                   : [Math.max(0, entry.limitMicros - entry.usedMicros)]
               )
-            if (remaining.length > 0) {
-              const least = Math.min(...remaining)
-              // Zero authorized remaining never admits a spendable child.
-              return least > 0 ? least : chosenModel(sessionId) ? null : 0
-            }
-            return chosenModel(sessionId) ? null : 0
+            return piDurableChildAuthorized(remaining, chosenModel(sessionId) !== null)
           }
         }),
         resolveLaunch: composeStructuredLaunch(

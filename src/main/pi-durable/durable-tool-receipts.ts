@@ -35,6 +35,10 @@ type ReceiptRow =
   | { row: 'correction-settled'; requestKey: string; operationId: string; state: string }
   | { row: 'verification-wait'; requestKey: string; revisionDigest: string | null }
   | { row: 'verification-wait-cleared'; requestKey: string }
+  | { row: 'child-root'; parentTaskId: string; rootId: string }
+
+/** One parent task's persisted ledger root, so a cold start rehydrates its children. */
+export type PiDurableChildRoot = { parentTaskId: string; rootId: string }
 
 export type PiDurableToolApprovalRecord = {
   taskId: string
@@ -58,6 +62,7 @@ export class PiDurableToolReceipts {
   private readonly correctionReservations = new Map()
   private readonly correctionSettlements = new Map()
   private readonly verificationWaits = new Map()
+  private readonly childRootsByParent = new Map()
 
   constructor(private readonly directory: string) {
     this.load()
@@ -131,6 +136,8 @@ export class PiDurableToolReceipts {
       this.verificationWaits.set(row.requestKey, row.revisionDigest)
     } else if (row.row === 'verification-wait-cleared') {
       this.verificationWaits.delete(row.requestKey)
+    } else if (row.row === 'child-root') {
+      this.childRootsByParent.set(row.parentTaskId, row.rootId)
     }
   }
 
@@ -229,6 +236,19 @@ export class PiDurableToolReceipts {
     if (this.verificationWaits.has(requestKey)) {
       this.append({ row: 'verification-wait-cleared', requestKey })
     }
+  }
+
+  recordChildRoot(parentTaskId: string, rootId: string): void {
+    if (this.childRootsByParent.get(parentTaskId) !== rootId) {
+      this.append({ row: 'child-root', parentTaskId, rootId })
+    }
+  }
+
+  childRoots(): PiDurableChildRoot[] {
+    return [...this.childRootsByParent.entries()].map(([parentTaskId, rootId]) => ({
+      parentTaskId,
+      rootId
+    }))
   }
 
   openVerificationWaits(): { requestKey: string; revisionDigest: string | null }[] {

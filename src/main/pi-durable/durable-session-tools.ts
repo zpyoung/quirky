@@ -11,7 +11,7 @@ import { JsonlRpcResponseError } from '../jsonl-rpc/peer'
 import type { JsonlRpcTimelineLane } from '../jsonl-rpc/timeline-lane'
 import { PiDurableToolApprovals } from './durable-tool-approvals'
 import { PiDurableToolExecutor } from './durable-tool-executor'
-import { PiDurableToolReceipts } from './durable-tool-receipts'
+import { PiDurableToolReceipts, type PiDurableChildRoot } from './durable-tool-receipts'
 import { watchDurableVerification } from './durable-verification-wakes'
 import type { PiDurableChildFrame } from './durable-child-ledger'
 import {
@@ -54,14 +54,23 @@ export type PiDurableSessionToolDeps = {
   readCheckPlan?: (sessionId: string) => PiDurableCheckPlanReader | null
   correctionsLeft?: (sessionId: string) => number | null
   ownerApprovals?: PiDurableOwnerApprovalsPort
-  /** Records one durable child frame in the host delegation ledger. */
-  recordChild?: (sessionId: string, frame: PiDurableChildFrame) => void
+  /** Records one durable child frame; resolves to its ledger root id for persistence. */
+  recordChild?: (
+    sessionId: string,
+    frame: PiDurableChildFrame,
+    roots: PiDurableChildRoot[]
+  ) => string | null | Promise<string | null>
   /** Cancels a session's required durable children; monitors carry on. */
-  cancelChildren?: (sessionId: string) => void
-  /** Pre-admits one durable child before the worker creates it; throws/refuses to refuse it. */
-  admitChild?: (sessionId: string, parentTaskId: string, detached: boolean) => void
-  /** Closes a session's child root when every child ended; run-end only. */
-  deliverChildren?: (sessionId: string) => void
+  cancelChildren?: (sessionId: string, roots: PiDurableChildRoot[]) => void
+  /** Pre-admits one durable child before the worker creates it; resolves to its ledger root id. */
+  admitChild?: (
+    sessionId: string,
+    parentTaskId: string,
+    detached: boolean,
+    roots: PiDurableChildRoot[]
+  ) => string | Promise<string>
+  /** Closes a session's child roots when every child ended; run-end only. */
+  deliverChildren?: (sessionId: string, roots: PiDurableChildRoot[]) => void
 }
 
 export type PiDurableToolReply =
@@ -339,7 +348,7 @@ export class PiDurableSessionTools {
     this.stopped = true
     this.stopController.abort()
     try {
-      this.deps.tools.cancelChildren?.(this.deps.sessionId)
+      this.deps.tools.cancelChildren?.(this.deps.sessionId, this.receipts.childRoots())
     } catch (error) {
       this.deps.onToolFailure(error)
     }
@@ -364,7 +373,7 @@ export class PiDurableSessionTools {
     this.approvals.ask()
     this.settlePendingCorrections()
     try {
-      this.deps.tools.deliverChildren?.(this.deps.sessionId)
+      this.deps.tools.deliverChildren?.(this.deps.sessionId, this.receipts.childRoots())
     } catch (error) {
       this.deps.onToolFailure(error)
     }
@@ -379,12 +388,23 @@ export class PiDurableSessionTools {
       case 'child-state': {
         this.deps.noteChild(frame.child, frame.state, frame.detached)
         try {
-          this.deps.tools.recordChild?.(this.deps.sessionId, {
-            child: frame.child,
-            parent: frame.parent,
-            state: frame.state,
-            detached: frame.detached
-          })
+          const recorded = this.deps.tools.recordChild?.(
+            this.deps.sessionId,
+            {
+              child: frame.child,
+              parent: frame.parent,
+              state: frame.state,
+              detached: frame.detached
+            },
+            this.receipts.childRoots()
+          )
+          void Promise.resolve(recorded)
+            .then((rootId) => {
+              if (rootId) {
+                this.receipts.recordChildRoot(frame.parent, rootId)
+              }
+            })
+            .catch((error: unknown) => this.deps.onToolFailure(error))
         } catch (error) {
           this.deps.onToolFailure(error)
         }
@@ -432,11 +452,17 @@ export class PiDurableSessionTools {
         }
       }
       try {
-        await this.deps.tools.admitChild?.(
+        const rootId = await this.deps.tools.admitChild(
           this.deps.sessionId,
           request.taskId ?? '',
-          request.detached === true
+          request.detached === true,
+          this.receipts.childRoots()
         )
+        try {
+          this.receipts.recordChildRoot(request.taskId ?? '', rootId)
+        } catch (error) {
+          this.deps.onReceiptFailed?.(error)
+        }
         return { call, ok: true, result: { admitted: true } }
       } catch (error) {
         return {

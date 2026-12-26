@@ -39,6 +39,8 @@ function harness(options: {
   left?: () => number | null
   decide?: (run: unknown) => Promise<unknown>
   admitChild?: (parentTaskId: string, detached: boolean) => void
+  recordChild?: (frame: { parent: string }) => string | null
+  cancelled?: unknown[]
   delivered?: string[]
 }) {
   const settled: string[] = []
@@ -58,7 +60,16 @@ function harness(options: {
       readCheckPlan: () => reader as never,
       correctionsLeft: options.left ?? (() => null),
       admitChild: options.admitChild
-        ? (_sessionId, parentTaskId, detached) => options.admitChild?.(parentTaskId, detached)
+        ? (_sessionId, parentTaskId, detached) => {
+            options.admitChild?.(parentTaskId, detached)
+            return 'pd-test-root'
+          }
+        : undefined,
+      recordChild: options.recordChild
+        ? (_sessionId, frame) => options.recordChild?.(frame) ?? null
+        : undefined,
+      cancelChildren: options.cancelled
+        ? (_sessionId, roots) => options.cancelled?.push(roots)
         : undefined,
       deliverChildren: options.delivered
         ? (sessionId) => options.delivered?.push(sessionId)
@@ -219,5 +230,51 @@ describe('child admission before creation', () => {
     expect(sent.find((entry) => entry.payload.call === 'admit-2')?.payload.ok).toBe(true)
     tools.runEnded()
     expect(delivered).toEqual(['session-1'])
+  })
+})
+
+describe('persisted child roots across a cold restart', () => {
+  it('records the admitted root and passes it to stop before any new frame', async () => {
+    const cancelled: unknown[] = []
+    const admitted: string[] = []
+    const { tools, sent } = harness({
+      status: () => 'passed',
+      cancelled,
+      admitChild: (parentTaskId) => {
+        admitted.push(parentTaskId)
+      }
+    })
+    await tools.answer({
+      type: 'tool-request',
+      call: 'admit-cold',
+      kind: 'admit-child',
+      taskId: 'task-cold',
+      detached: false
+    })
+    expect(sent.find((entry) => entry.payload.call === 'admit-cold')?.payload.ok).toBe(true)
+    expect(new PiDurableToolReceipts(directory).childRoots()).toEqual([
+      { parentTaskId: 'task-cold', rootId: 'pd-test-root' }
+    ])
+    tools.stop()
+    expect(cancelled).toEqual([[{ parentTaskId: 'task-cold', rootId: 'pd-test-root' }]])
+  })
+
+  it('records a frame-first root returned by recordChild', async () => {
+    const { tools } = harness({
+      status: () => 'passed',
+      recordChild: () => 'pd-frame-root'
+    })
+    tools.handle({
+      type: 'child-state',
+      child: 'child-1',
+      parent: 'task-9',
+      state: 'running',
+      detached: false
+    })
+    await vi.waitFor(() =>
+      expect(new PiDurableToolReceipts(directory).childRoots()).toEqual([
+        { parentTaskId: 'task-9', rootId: 'pd-frame-root' }
+      ])
+    )
   })
 })
