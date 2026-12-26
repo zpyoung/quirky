@@ -41,6 +41,7 @@ import {
   TRACE_CATALOG
 } from '../trace-observation/trace-observation-test-fixture'
 import { traceReaderId } from '../trace-observation/trace-readers'
+import type { TraceProjectCatalog } from '../trace-observation/trace-session-scope'
 import { authorizeSource } from './plugin-source-identity'
 import {
   PluginWorkEvidence,
@@ -61,6 +62,7 @@ let records: AgentSessionRecord[]
 let facts: Map<string, ChatWorkFacts>
 let spends: Map<string, AgentSessionSpend>
 let grants: Record<string, string[]>
+let catalog: TraceProjectCatalog
 
 const NO_FACTS: ChatWorkFacts = {
   claims: { kept: 0, isWhole: true, first: null, newest: null },
@@ -168,7 +170,7 @@ function reader(port: WorkEvidencePort) {
   }
   const contract = new PluginWorkEvidence(
     async () => ({
-      ...TRACE_CATALOG,
+      ...catalog,
       groups: [],
       repos: [
         { id: 'repo_alpha', projectGroupId: null },
@@ -271,6 +273,7 @@ beforeEach(async () => {
   facts = new Map()
   spends = new Map()
   grants = { [PLUGIN]: [ALPHA, BETA] }
+  catalog = TRACE_CATALOG
   traces = new TraceObservationService({
     directory: join(root, 'trace-observation'),
     hostId: async () => 'host',
@@ -326,6 +329,26 @@ describe('the grant', () => {
       gone: ['chat:elsewhere', 'chat:never'],
       rest: []
     })
+  })
+
+  it('leaves out what another project did in a worktree that was at the same path', async () => {
+    catalog = {
+      ...TRACE_CATALOG,
+      projects: TRACE_CATALOG.projects.map((project) => ({
+        ...project,
+        sourceRepoIds: ['repo_alpha', 'repo_beta']
+      })),
+      worktrees: [
+        { id: ALPHA_WORKSPACE, repoId: 'repo_alpha', projectId: 'alpha', createdAt: START + 1 },
+        { id: ALPHA_HOLDOUT, repoId: 'repo_alpha', projectId: 'alpha' }
+      ]
+    }
+    chat('before')
+    chat('after').createdAt = START + 2
+    chat('undated', { workspaceId: ALPHA_HOLDOUT })
+    const { list, read } = hostReader()
+    expect((await list()).records.map(({ id }) => id)).toEqual(['chat:after', 'chat:undated'])
+    expect((await read('chat:before')).gone).toEqual(['chat:before'])
   })
 
   it('keeps a holdout out of the list and of a read by its ID, and counts it', async () => {

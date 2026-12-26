@@ -13,6 +13,8 @@ export type ProjectIdentities = Omit<
   worktrees: (PluginProjectCatalog['worktrees'][number] & {
     branch?: string | null
     head?: string | null
+    /** Unknown for a worktree that Quirky didn't make. */
+    createdAt?: number
   })[]
 }
 

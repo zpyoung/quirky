@@ -27,6 +27,8 @@ export type ProjectWorkspaces = {
   workspaceIds: string[]
   /** Repositories that no other project on this host uses. */
   soleRepoIds: string[]
+  /** When Quirky made each worktree, because a new one can have the path of a removed one. */
+  worktreesMadeAt: ReadonlyMap<string, number>
 }
 
 /** Checks, on every call, that a plugin may use one contract that works on a project's source. */
@@ -99,7 +101,12 @@ export class ProjectSourceAccess {
     const scopes = this.requireGrant(plugin, projectKey)
     return {
       workspaceIds: projectWorkspaceIds(approvedCatalog(identities, scopes), projectKey),
-      soleRepoIds: soleRepoIds(identities, projectKey)
+      soleRepoIds: soleRepoIds(identities, projectKey),
+      worktreesMadeAt: new Map(
+        identities.worktrees.flatMap(({ id, createdAt }) =>
+          createdAt === undefined ? [] : [[`worktree:${id}`, createdAt]]
+        )
+      )
     }
   }
 
