@@ -1715,6 +1715,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "pi-progress-settings",
+      "sourceSha": "55a04a5788880a3c3183a86181f0f12c4d0df3f1",
+      "runId": 51978330732,
+      "specs": ["tests/e2e/pi-progress-settings.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "explorer-and-capture-refusals",
       "sourceSha": "73dd32356f47311ba5d11f429d5ee81213ce74c5",
       "runId": 51805684514,
@@ -2029,20 +2036,6 @@
         "tests/e2e/loop-adaptive-rail.spec.ts",
         "tests/e2e/paired-loop-controls.spec.ts"
       ],
-      "artifacts": ["appearance-screenshots"]
-    },
-    {
-      "id": "pi-progress-settings",
-      "sourceSha": "55a04a5788880a3c3183a86181f0f12c4d0df3f1",
-      "runId": 51978330732,
-      "specs": ["tests/e2e/pi-progress-settings.spec.ts"],
-      "artifacts": ["appearance-screenshots"]
-    },
-    {
-      "id": "loop-progress-advice-signals",
-      "sourceSha": "dcebe616ce3b74198f4df7d65ac6b410d367b2a7",
-      "runId": 51977224426,
-      "specs": ["tests/e2e/loop-progress-advice.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     }
   ]
