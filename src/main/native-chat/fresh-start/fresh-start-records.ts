@@ -232,20 +232,27 @@ export class FreshStartRecords {
   }
 
   /** Explicit fresh-start action on an existing successor: authorize sent-recovery once. */
-  authorizeSentRecovery(successorId: string): void {
-    this.recovery.authorize(successorId)
+  authorizeSentRecovery(
+    existing: StoredFreshStart,
+    operationId: string,
+    previewCurrent: boolean
+  ): void {
+    if (existing.state === 'sent' && operationId !== existing.operationId && previewCurrent) {
+      this.recovery.authorize(existing.successorId)
+    }
   }
 
   /** True when a 'sent' start stays spent; otherwise re-owes it (see the delivery seam). */
   sentBlocks(
     sessionId: string,
     journal: AgentSessionJournal | undefined,
-    owed: StoredFreshStart
+    owed: StoredFreshStart,
+    currentClientMessageId: string
   ): boolean {
     if (owed.state !== 'sent') {
       return false
     }
-    if (!this.recovery.consume(sessionId, journal, owed.messageId)) {
+    if (!this.recovery.consume(sessionId, journal, owed.messageId, currentClientMessageId)) {
       return true
     }
     this.oweAgain(sessionId)
@@ -263,6 +270,7 @@ export class FreshStartRecords {
   /** Drops what a purged chat was given. That it was started stays while the old chat is there,
    *  because its request can't have its allowance back. */
   forget(sessionId: string): void {
+    this.recovery.forget(sessionId)
     const database = this.open()
     if (!database) {
       throw new Error('the chat journal database takes no writes')

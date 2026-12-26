@@ -254,9 +254,7 @@ export function createHostFreshStarts({
     const known = freshStarts.ofRequest(sessionId, requestId)
     const existing = standing(freshStarts.ofOperation(sessionId, operationId)) ?? standing(known)
     if (existing) {
-      if (existing.state === 'sent') {
-        freshStarts.authorizeSentRecovery(existing.successorId)
-      }
+      freshStarts.authorizeSentRecovery(existing, operationId, previewId === before.previewId)
       await tell(sessionId, session.journal)
       return answer(existing, true)
     }
@@ -424,12 +422,13 @@ export function createHostFreshStarts({
     return true
   }
 
-  const attach: AttachFreshStart = async (sessionId) => {
+  const attach: AttachFreshStart = async (sessionId, clientMessageId) => {
     const owed = freshStarts.ofSuccessor(sessionId)
+    const journal = host().sessions.get(sessionId)?.journal
     if (
       !owed ||
       owed.state === 'gone' ||
-      freshStarts.sentBlocks(sessionId, host().sessions.get(sessionId)?.journal, owed)
+      freshStarts.sentBlocks(sessionId, journal, owed, clientMessageId)
     ) {
       return null
     }

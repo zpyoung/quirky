@@ -272,6 +272,12 @@ const killedAt = (killAt) => ({
     assert.deepEqual((await chat.chats()).toSorted(), [OLD, retried.sessionId].toSorted())
     assert.deepEqual(await linksOf(chat), [retried.sessionId])
     const { sessionId } = retried
+    // Explicit reauthorization for the ambiguous sent window: a fresh press (new
+    // operation, current preview) on the existing successor. Ordinary sends alone
+    // never re-arm it; the Go on below proves the handoff on the wire.
+    const reshown = await preview(chat)
+    const reauthorized = await start(chat, reshown.previewId)
+    assert.equal(reauthorized.sessionId, sessionId)
     const inRequests = (text) =>
       chat.requests.slice(before).some(({ body }) => askedText(body).includes(text))
     const openerRow = async () =>

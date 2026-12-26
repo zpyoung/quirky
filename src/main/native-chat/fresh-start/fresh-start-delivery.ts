@@ -19,7 +19,10 @@ type FreshStartToSend = {
 }
 
 /** Null when the chat owes no handoff; `held` when the send may not go out without a new approval. */
-export type AttachFreshStart = (sessionId: string) => Promise<FreshStartToSend | 'held' | null>
+export type AttachFreshStart = (
+  sessionId: string,
+  clientMessageId: string
+) => Promise<FreshStartToSend | 'held' | null>
 
 /**
  * Whether a 'sent' fresh start may be owed again, and only on explicit
@@ -31,25 +34,21 @@ export type AttachFreshStart = (sessionId: string) => Promise<FreshStartToSend |
  */
 export function sentFreshStartNeedsRecovery(
   journal: AgentSessionJournal,
-  messageId: string
+  messageId: string,
+  currentClientMessageId: string
 ): boolean {
   const submission = journal.submission(messageId)
-  if (!submission || journal.newestTurn() !== null) {
+  if (!submission || submission.dispatchState !== 'accepted' || journal.newestTurn() !== null) {
     return false
   }
-  const uncertain =
-    submission.dispatchState === 'accepted' ||
-    (submission.dispatchState === 'unknown' && submission.recovered === true)
-  const latest =
-    uncertain &&
-    !journal
-      .submissions()
-      .some(
-        (other) =>
-          other.clientMessageId !== messageId &&
-          (other.dispatchState === 'accepted' || other.dispatchState === 'pending')
-      )
-  return latest
+  return !journal
+    .submissions()
+    .some(
+      (other) =>
+        other.clientMessageId !== messageId &&
+        other.clientMessageId !== currentClientMessageId &&
+        (other.dispatchState === 'accepted' || other.dispatchState === 'pending')
+    )
 }
 
 /** Per-host gate: sends this host marked sent are never recovered here, and an
@@ -58,6 +57,10 @@ export function createSentFreshStartRecovery() {
   const sentHere = new Set<string>()
   const authorized = new Set<string>()
   return {
+    forget: (sessionId: string) => {
+      sentHere.delete(sessionId)
+      authorized.delete(sessionId)
+    },
     noteSent: (sessionId: string) => {
       sentHere.add(sessionId)
     },
@@ -67,12 +70,13 @@ export function createSentFreshStartRecovery() {
     consume: (
       sessionId: string,
       journal: AgentSessionJournal | undefined,
-      messageId: string
+      messageId: string,
+      currentClientMessageId: string
     ): boolean =>
       authorized.delete(sessionId) &&
       !sentHere.has(sessionId) &&
       journal !== undefined &&
-      sentFreshStartNeedsRecovery(journal, messageId)
+      sentFreshStartNeedsRecovery(journal, messageId, currentClientMessageId)
   }
 }
 
@@ -86,6 +90,7 @@ type AttachedFreshStart =
 export async function attachFreshStartToSend(
   hook: AttachFreshStart | undefined,
   sessionId: string,
+  clientMessageId: string,
   commands: readonly AgentSessionSlashCommand[] | undefined,
   sent: AgentJournalMessageItem,
   delivered: AgentJournalMessageItem
@@ -93,7 +98,7 @@ export async function attachFreshStartToSend(
   if (!hook || !isConversationalHandoffSend(sent, commands)) {
     return null
   }
-  const owed = await hook(sessionId).catch(() => 'held' as const)
+  const owed = await hook(sessionId, clientMessageId).catch(() => 'held' as const)
   return owed === null
     ? null
     : owed === 'held'
