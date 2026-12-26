@@ -1,0 +1,393 @@
+import { expect, it } from 'vitest'
+import { z } from 'zod'
+import type { JsonValue } from '../evidence/canonical-digest'
+import {
+  artifact,
+  BASELINE,
+  candidateFor,
+  PROTECTED,
+  type Artifact
+} from './search-scenario.fixture'
+import {
+  optimizerStopOperationId,
+  optimizerWorker,
+  OPTIMIZER_CONTRACTS,
+  type OptimizerHosts,
+  type OptimizerWorkerDeps
+} from './optimizer-worker'
+import type { DraftRequest } from './search-ports'
+
+const NOW = 1_700_000_000_000
+const CONTRACTS: Readonly<Record<string, number>> = Object.fromEntries(
+  OPTIMIZER_CONTRACTS.map((name) => [name, 1])
+)
+const artifactSchema = z.object({
+  stages: z.array(z.object({ id: z.string(), prompt: z.string(), gate: z.string() })),
+  scoring: z.string()
+})
+
+const requestOf = (change: Partial<DraftRequest> = {}): DraftRequest => ({
+  kind: 'draft',
+  operationId: 'search:draft:1',
+  limits: { costMicros: 500_000, activeMs: 600_000 },
+  expiresAt: NOW + 300_000,
+  brief: {
+    version: 1,
+    attemptId: 'attempt_1',
+    seed: 'seed_1',
+    parentDigest: 'a'.repeat(64),
+    targetMetricId: 'hidden-tests-passed',
+    stretchTarget: null,
+    metrics: [
+      {
+        id: 'hidden-tests-passed',
+        unit: 'tests',
+        direction: 'maximize',
+        limit: null,
+        parentValue: 0.5
+      }
+    ],
+    constraints: ['permissions'],
+    allowedChanges: [{ kind: 'prompt', path: '/stages/id=review/prompt' }],
+    protectedPaths: ['/scoring'],
+    earlierOutcomes: [],
+    deadlineAt: NOW + 86_400_000
+  },
+  model: 'claude-sonnet',
+  scratchId: 'scratch_1',
+  ...change
+})
+
+type FakeChat = {
+  operationId: string
+  sessionId: string
+  workspaceId: string
+  agent: string
+  model: string | null
+  prompt: string
+  costMicros: number | undefined
+  activeMs: number | undefined
+  isolation: string | undefined
+  access: string | undefined
+  state: 'working' | 'ended'
+  agentEnded: boolean
+  replyText: string | null
+}
+
+/** One chat per operation ID, reused only for the same specification, as a real host does. */
+function fakeHosts(seed: readonly FakeChat[] = []) {
+  const chats = new Map(seed.map((chat) => [chat.operationId, chat]))
+  const starts: FakeChat[] = []
+  const stops: string[] = []
+  let support = { isolated: true, readOnlyTools: ['Read'] as string[] | null }
+  const hosts = {
+    accessSupport: async () => ({
+      ...support,
+      filesOutsideWorkspace: 'denied' as const,
+      workspaceWrites: 'confined' as const,
+      hardCostCap: true,
+      reason: null
+    }),
+    startChat: async (input: Parameters<OptimizerHosts['startChat']>[0]) => {
+      const known = chats.get(input.operationId)
+      if (known) {
+        const spec = JSON.stringify({
+          workspaceId: known.workspaceId,
+          agent: known.agent,
+          model: known.model,
+          prompt: known.prompt,
+          costMicros: known.costMicros,
+          activeMs: known.activeMs,
+          isolation: known.isolation,
+          access: known.access
+        })
+        const asked = JSON.stringify({
+          workspaceId: input.workspaceId,
+          agent: input.agent,
+          model: input.model ?? null,
+          prompt: input.prompt,
+          costMicros: input.limits?.costMicros,
+          activeMs: input.limits?.activeMs,
+          isolation: input.isolation,
+          access: input.access
+        })
+        return spec === asked
+          ? {
+              status: 'started' as const,
+              sessionId: known.sessionId,
+              agent: known.agent,
+              model: known.model,
+              startedAt: new Date(NOW).toISOString()
+            }
+          : {
+              status: 'refused' as const,
+              code: 'operation_reused' as const,
+              reason: 'This operation already started a session with different settings.'
+            }
+      }
+      const chat: FakeChat = {
+        operationId: input.operationId,
+        sessionId: `session-${chats.size + 1}`,
+        workspaceId: input.workspaceId,
+        agent: input.agent,
+        model: input.model ?? null,
+        prompt: input.prompt,
+        costMicros: input.limits?.costMicros,
+        activeMs: input.limits?.activeMs,
+        isolation: input.isolation,
+        access: input.access,
+        state: 'working',
+        agentEnded: false,
+        replyText: null
+      }
+      chats.set(chat.operationId, chat)
+      starts.push(chat)
+      return {
+        status: 'started' as const,
+        sessionId: chat.sessionId,
+        agent: chat.agent,
+        model: chat.model,
+        startedAt: new Date(NOW).toISOString()
+      }
+    },
+    readChat: async ({ sessionId }: { sessionId: string }) => {
+      const chat = [...chats.values()].find((item) => item.sessionId === sessionId)
+      if (!chat) {
+        return { found: false as const }
+      }
+      return {
+        found: true as const,
+        state: chat.state === 'working' ? ('working' as const) : ('ended' as const),
+        agentEnded: chat.state === 'ended',
+        startedAt: new Date(NOW).toISOString(),
+        endedAt: chat.state === 'ended' ? new Date(NOW + 120_000).toISOString() : null,
+        model: chat.model,
+        permissionMode: 'ask',
+        cost: {
+          micros: 2_000,
+          currency: 'USD' as const,
+          quality: chat.state === 'ended' ? 'reported' : 'partial',
+          isComplete: chat.state === 'ended'
+        },
+        limits: {
+          costMicros: chat.costMicros ?? null,
+          costEnforcement: 'between-replies' as const,
+          deadlineAt: NOW + (chat.activeMs ?? 0),
+          endedBy: null,
+          overrunMicros: null
+        },
+        newestTurn:
+          chat.state === 'working'
+            ? {
+                operationId: chat.operationId,
+                finishedAt: null,
+                model: chat.model,
+                outcome: 'running' as const
+              }
+            : {
+                operationId: chat.operationId,
+                finishedAt: new Date(NOW + 120_000).toISOString(),
+                model: chat.model,
+                outcome: 'completed' as const
+              },
+        undelivered: null,
+        hasOtherMessages: false
+      }
+    },
+    readReply: async ({ sessionId }: { sessionId: string }) => {
+      const chat = [...chats.values()].find((item) => item.sessionId === sessionId)
+      if (!chat) {
+        return { found: false as const }
+      }
+      return {
+        found: true as const,
+        reply:
+          chat.state === 'ended' && chat.replyText !== null
+            ? {
+                operationId: chat.operationId,
+                finishedAt: new Date(NOW + 120_000).toISOString(),
+                model: chat.model,
+                text: chat.replyText,
+                isComplete: true,
+                outcome: 'completed' as const
+              }
+            : null
+      }
+    },
+    stop: async ({ operationId, sessionId }: { operationId: string; sessionId: string }) => {
+      stops.push(operationId)
+      const chat = [...chats.values()].find((item) => item.sessionId === sessionId)
+      if (chat) {
+        chat.state = 'ended'
+        chat.agentEnded = true
+      }
+      return { status: 'stopped' as const }
+    },
+    receipt: async ({ operationId }: { operationId: string }) => {
+      const chat = chats.get(operationId)
+      return chat
+        ? {
+            state: 'started' as const,
+            sessionId: chat.sessionId,
+            surface: 'chat' as const,
+            agent: chat.agent,
+            startedAt: new Date(NOW).toISOString(),
+            prompt: 'sent' as const
+          }
+        : { state: 'missing' as const }
+    }
+  }
+  return {
+    hosts: hosts as unknown as OptimizerHosts,
+    chats,
+    starts,
+    stops,
+    endChat(sessionId: string, replyText: string): void {
+      const chat = [...chats.values()].find((item) => item.sessionId === sessionId)
+      if (!chat) {
+        throw new Error('chat_unknown')
+      }
+      chat.state = 'ended'
+      chat.replyText = replyText
+    },
+    setSupport(next: { isolated: boolean; readOnlyTools: string[] | null }): void {
+      support = next
+    }
+  }
+}
+
+type Contexts = Map<string, { request: DraftRequest; artifact: JsonValue }>
+
+function setup(
+  fake: ReturnType<typeof fakeHosts>,
+  contexts: Contexts = new Map(),
+  change: Partial<OptimizerWorkerDeps> = {}
+) {
+  const noted: string[] = []
+  const deps: OptimizerWorkerDeps = {
+    hosts: fake.hosts,
+    contracts: CONTRACTS,
+    projectKey: 'project:shop',
+    agent: 'claude',
+    enforcesLimits: true,
+    now: () => NOW,
+    materialize: async (request) => ({ hostWorkspaceId: `host-${request.operationId}` }),
+    candidateFor: (content, attemptId) =>
+      candidateFor(artifactSchema.parse(content), `draft-${attemptId}`),
+    protectedInputsOf: () => PROTECTED,
+    contextOf: async (reference) => contexts.get(reference) ?? null,
+    noteSession: async (operationId, reference) => {
+      noted.push(`${operationId}:${reference}`)
+    },
+    ...change
+  }
+  return { worker: optimizerWorker(deps), contexts, noted }
+}
+
+const replyOf = (content: Artifact): string =>
+  JSON.stringify({
+    hypothesis: 'A sharper prompt raises hidden-test passes.',
+    expectedTradeoff: 'Same cost, slightly slower.',
+    artifact: content
+  })
+
+it('starts one isolated read-only chat, and delivers its draft bound to the parent', async () => {
+  const fake = fakeHosts()
+  const { worker, contexts } = setup(fake)
+  const request = requestOf()
+  const started = await worker.start(request, BASELINE)
+  expect(started).toEqual({ status: 'started', reference: 'session-1' })
+  expect(fake.starts).toHaveLength(1)
+  const [chat] = fake.starts
+  expect(chat.isolation).toBe('no-personal-settings')
+  expect(chat.access).toBe('read-only')
+  expect(chat.costMicros).toBe(500_000)
+  expect(chat.activeMs).toBe(600_000)
+  expect(chat.prompt).toContain(JSON.stringify(request.brief))
+  expect(chat.prompt).toContain(JSON.stringify(BASELINE))
+  expect(chat.prompt).not.toContain('holdout')
+  contexts.set('session-1', { request, artifact: BASELINE })
+  expect(await worker.observe('session-1')).toMatchObject({ status: 'running', startedAt: NOW })
+  const changed = artifact('draft 1')
+  fake.endChat('session-1', replyOf(changed))
+  expect(await worker.observe('session-1')).toEqual({
+    status: 'ended',
+    cost: { currency: 'USD', micros: 2_000 },
+    quality: 'reported',
+    activeMs: 120_000,
+    isFinal: true,
+    output: {
+      draft: candidateFor(changed, 'draft-attempt_1'),
+      artifact: changed,
+      protectedInputs: PROTECTED
+    }
+  })
+  expect(await worker.stop(request.operationId, 'session-1')).toEqual({ ended: true })
+  expect(fake.stops).toEqual([optimizerStopOperationId(request.operationId)])
+})
+
+it('ends with no draft when the reply is not one JSON draft answer', async () => {
+  const fake = fakeHosts()
+  const { worker, contexts } = setup(fake)
+  const request = requestOf()
+  await worker.start(request, BASELINE)
+  contexts.set('session-1', { request, artifact: BASELINE })
+  fake.endChat('session-1', 'looks good to me')
+  expect(await worker.observe('session-1')).toMatchObject({ status: 'ended', output: null })
+})
+
+it('refuses expired, uncontracted and unisolated sends before starting anything', async () => {
+  const fake = fakeHosts()
+  const expired = setup(fake)
+  expect(await expired.worker.start(requestOf({ expiresAt: NOW - 1 }), BASELINE)).toMatchObject({
+    status: 'not-started',
+    reason: { code: 'optimizer_send_expired' },
+    isUnavailable: false
+  })
+  const uncontracted = setup(fake, new Map(), { contracts: {} })
+  expect(await uncontracted.worker.start(requestOf(), BASELINE)).toMatchObject({
+    status: 'not-started',
+    reason: { code: 'contract_missing', subject: 'sessions.chats' }
+  })
+  fake.setSupport({ isolated: false, readOnlyTools: ['Read'] })
+  expect(
+    await fake.hosts.accessSupport({ projectKey: 'project:shop', agent: 'claude' })
+  ).toMatchObject({
+    isolated: false
+  })
+  const unisolated = setup(fake)
+  expect(await unisolated.worker.isAvailable()).toBe(false)
+  expect(await unisolated.worker.start(requestOf(), BASELINE)).toMatchObject({
+    status: 'not-started',
+    reason: { code: 'optimizer_not_isolated' }
+  })
+  expect(fake.starts).toHaveLength(0)
+})
+
+it('finds the same chat by receipt after the adapter and host restart, starting nothing new', async () => {
+  const fake = fakeHosts()
+  const first = setup(fake)
+  const request = requestOf()
+  expect(await first.worker.start(request, BASELINE)).toEqual({
+    status: 'started',
+    reference: 'session-1'
+  })
+  first.contexts.set('session-1', { request, artifact: BASELINE })
+  const changed = artifact('draft 1')
+  fake.endChat('session-1', replyOf(changed))
+  // Only what a restarted process could keep survives: saved chats and saved contexts, as JSON.
+  const savedChats: FakeChat[] = JSON.parse(JSON.stringify([...fake.chats.values()]))
+  const savedContexts: Contexts = new Map(JSON.parse(JSON.stringify([...first.contexts])))
+  const revivedFake = fakeHosts(savedChats)
+  const revived = setup(revivedFake, savedContexts)
+  expect(await revived.worker.find(request.operationId)).toEqual({
+    status: 'started',
+    reference: 'session-1'
+  })
+  expect(await revived.worker.observe('session-1')).toMatchObject({
+    status: 'ended',
+    output: { artifact: changed, protectedInputs: PROTECTED }
+  })
+  expect(revivedFake.starts).toHaveLength(0)
+  expect(revived.noted).toEqual([`${request.operationId}:session-1`])
+})
