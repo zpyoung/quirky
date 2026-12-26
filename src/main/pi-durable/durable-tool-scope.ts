@@ -70,18 +70,44 @@ export class PiDurableToolScopeResolver {
     return this.pinned
   }
 
+  private unavailable(): PiDurableToolRefusal {
+    return new PiDurableToolRefusal(
+      'scope-unavailable',
+      'This chat\u2019s workspace cannot be found on this computer, so no tool ran.'
+    )
+  }
+
+  private async grantKey(): Promise<string | null> {
+    try {
+      return (await this.source.projectKey?.(this.workspaceId)) ?? null
+    } catch {
+      throw this.unavailable()
+    }
+  }
+
   async resolve(): Promise<PiDurableToolScope> {
-    const raw = await this.rawPath()
+    let raw: string
+    try {
+      raw = await this.rawPath()
+    } catch (error) {
+      if (error instanceof PiDurableToolRefusal) {
+        throw error
+      }
+      throw this.unavailable()
+    }
     let root: string
     try {
       root = await realpath(raw)
     } catch {
-      throw new PiDurableToolRefusal(
-        'scope-unavailable',
-        'This chat\u2019s workspace cannot be found on this computer, so no tool ran.'
-      )
+      throw this.unavailable()
     }
-    if (!(await stat(root)).isDirectory()) {
+    let isDirectory = false
+    try {
+      isDirectory = (await stat(root)).isDirectory()
+    } catch {
+      throw this.unavailable()
+    }
+    if (!isDirectory) {
       throw new PiDurableToolRefusal(
         'not-a-directory',
         'This chat\u2019s workspace is not a folder, so no tool ran.'
@@ -94,7 +120,7 @@ export class PiDurableToolScopeResolver {
           'This chat\u2019s workspace moved since its tools were approved, so no tool ran.'
         )
       }
-      const projectKey = (await this.source.projectKey?.(this.workspaceId)) ?? null
+      const projectKey = await this.grantKey()
       if (projectKey !== this.pinned.projectKey) {
         throw new PiDurableToolRefusal(
           'scope-unavailable',
@@ -114,7 +140,7 @@ export class PiDurableToolScopeResolver {
         'This chat has no folder or worktree workspace, so no tool ran.'
       )
     }
-    const projectKey = (await this.source.projectKey?.(this.workspaceId)) ?? null
+    const projectKey = await this.grantKey()
     this.pinned = {
       hostId: this.source.hostId,
       workspaceId: this.workspaceId,
@@ -126,7 +152,6 @@ export class PiDurableToolScopeResolver {
     }
     return this.pinned
   }
-
   private async rawPath(): Promise<string> {
     if (isFloatingWorkspaceId(this.workspaceId)) {
       const pinned = this.source.pinnedPath?.() ?? null
