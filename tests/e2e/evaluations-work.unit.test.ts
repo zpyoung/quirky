@@ -2,7 +2,7 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Context } from '@quirky/plugin-sdk'
+import type { Context, WorkEvidenceRecord } from '@quirky/plugin-sdk'
 import { preparePlugin } from '@quirky/plugin-sdk/test'
 import { WORK_EVIDENCE_FIXTURES } from '@quirky/plugin-sdk/work-evidence-fixtures'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -10,7 +10,8 @@ import { RunHistoryFixture } from '../../plugins/evaluations/src/contracts/run-h
 import evaluations from '../../plugins/evaluations/src/worker'
 
 const PROJECT = 'project:shop'
-const { standaloneChat, interruptedAttempt, retriedBenchmark } = WORK_EVIDENCE_FIXTURES
+const { standaloneChat, interruptedAttempt, replacementAttempt, retriedBenchmark } =
+  WORK_EVIDENCE_FIXTURES
 const host = vi.hoisted(() => ({
   invoke: async (_command: string, _input: unknown): Promise<unknown> => null
 }))
@@ -26,8 +27,14 @@ let profile: string
 let provider: RunHistoryFixture
 let asked: string[]
 let holdings: (readonly string[])[]
+let approved: string[]
 /** What the host does before it answers a list. */
 let beforeList: () => Promise<void>
+let beforeRead: () => void
+let listed: string[]
+let records: WorkEvidenceRecord[]
+/** How many records one read has room for. */
+let room: number
 let worker: Awaited<ReturnType<typeof preparePlugin>>
 
 beforeEach(async () => {
@@ -37,7 +44,12 @@ beforeEach(async () => {
   provider = new RunHistoryFixture()
   asked = []
   holdings = []
+  approved = [PROJECT]
   beforeList = async () => {}
+  beforeRead = () => {}
+  listed = []
+  records = [standaloneChat, interruptedAttempt]
+  room = 10
   const manifest: { contributes: { commands: { id: string }[] } } = JSON.parse(
     readFileSync('plugins/evaluations/quirky-plugin.json', 'utf8')
   )
@@ -55,10 +67,10 @@ afterEach(() => {
   rmSync(profile, { recursive: true, force: true })
 })
 
-const records = [standaloneChat, interruptedAttempt]
 const workEvidence: Context['workEvidence'] = {
-  list: async ({ holding }) => {
+  list: async ({ projectKey, holding }) => {
     asked.push('list')
+    listed.push(projectKey)
     holdings.push(holding)
     await beforeList()
     return {
@@ -71,13 +83,14 @@ const workEvidence: Context['workEvidence'] = {
   },
   read: async ({ ids }) => {
     asked.push('read')
+    beforeRead()
     return {
       state: 'ok',
       records: records
-        .filter(({ id }) => ids.includes(id))
+        .filter(({ id }) => ids.slice(0, room).includes(id))
         .map((record) => ({ revision: 'a'.repeat(64), record })),
       gone: [],
-      rest: []
+      rest: ids.slice(room)
     }
   }
 }
@@ -85,11 +98,11 @@ const workEvidence: Context['workEvidence'] = {
 const contextFor = (kind: string) =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these commands use only the host capabilities given here.
   ({
-    invocation: { kind, subject: 'owner', projectKeys: [PROJECT] },
+    invocation: { kind, subject: 'owner', projectKeys: approved },
     profile: { directory: async () => ({ path: profile, generation: 'current' }) },
     projects: {
       catalog: async () => ({
-        approved: [PROJECT],
+        approved,
         projects: [{ id: 'shop', displayName: 'Shop', sourceRepoIds: ['repo-app'] }],
         folders: [],
         worktrees: []
@@ -228,4 +241,23 @@ it('tells the host that nothing is held any more, also when a pass is under way 
   await tick()
   await tick()
   expect(holdings.slice(failed)).toEqual([[]])
+})
+
+it('gives each project a share of the time, so a long import holds up no other one', async () => {
+  approved = [PROJECT, 'project:notes']
+  records = [standaloneChat, interruptedAttempt, replacementAttempt]
+  room = 1
+  beforeRead = () => vi.setSystemTime(Date.now() + 12_000)
+  for (const projectKey of approved) {
+    expect(
+      await worker('workEvidence.act', contextFor('desktop'), {
+        projectKey,
+        action: 'follow',
+        on: true
+      })
+    ).toEqual({ outcome: 'more' })
+  }
+  listed.length = 0
+  await tick()
+  expect(listed).toEqual(approved)
 })

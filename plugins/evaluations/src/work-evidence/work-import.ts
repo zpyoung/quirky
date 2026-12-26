@@ -138,14 +138,16 @@ export function importWork(
 
 export const workImportStep: BackgroundStep = {
   async run(context, projects, withProjectDb, deadline) {
-    for (const projectKey of projects) {
-      if (Date.now() >= deadline) {
+    for (const [index, projectKey] of projects.entries()) {
+      const now = Date.now()
+      if (now >= deadline) {
         return
       }
+      const share = now + (deadline - now) / (projects.length - index)
       try {
         await withProjectDb(projectKey, async (db) => {
           expireTraces(db, Date.now())
-          await importWork(context, db, projectKey, { now: Date.now, deadline })
+          await importWork(context, db, projectKey, { now: Date.now, deadline: share })
         })
       } catch (error) {
         console.error('Could not import work', projectKey, error)
