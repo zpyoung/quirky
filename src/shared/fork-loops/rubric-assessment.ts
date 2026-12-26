@@ -380,6 +380,11 @@ function openCriteria({ criteria, reasons }: RubricAssessment): CriterionResult[
 // the next round measures these again
 const NOT_MEASURED_YET = ['check_not_run', 'changes_unmeasured']
 
+/** Whether the work or the next round of checks still brings evidence that is missing with `code`. */
+export function isEvidenceStillToCome(code: string): boolean {
+  return code === NOT_FOUND || NOT_MEASURED_YET.includes(code)
+}
+
 /**
  * The code of what only a person can settle: evidence that can't be shown to an assessor, or
  * assessors that still disagree. Null while the work or another try could still settle it.
@@ -392,9 +397,7 @@ export function personNeededFor(
     return null
   }
   for (const { reason, missingEvidence } of openCriteria(assessment)) {
-    const lasting = missingEvidence.find(
-      ({ code }) => code !== NOT_FOUND && !NOT_MEASURED_YET.includes(code)
-    )
+    const lasting = missingEvidence.find(({ code }) => !isEvidenceStillToCome(code))
     if (lasting) {
       return `evidence_missing:${lasting.kind}:${lasting.code}`
     }

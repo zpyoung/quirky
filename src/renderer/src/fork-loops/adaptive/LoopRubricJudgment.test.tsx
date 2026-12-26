@@ -119,6 +119,21 @@ it('says why evidence that is there was of no use, and that an answer was droppe
   ).toBeInTheDocument()
 })
 
+it('does not say that evidence is missing for a reason only a newer host knows', () => {
+  const [, unjudged] = judgment.criteria
+  renderJudgment(
+    {},
+    {
+      criteria: [{ ...unjudged, missingEvidence: [{ kind: 'text', code: 'needs_consent' }] }],
+      artifacts: [
+        { id: 'note', kind: 'text', digest: null, unavailable: 'needs_consent', path: 'note.md' }
+      ]
+    }
+  )
+  expect(screen.getByText("Couldn't be used: note.md")).toBeInTheDocument()
+  expect(screen.queryByText(/^Missing/)).not.toBeInTheDocument()
+})
+
 it('does not show a cost under a cent as nothing', () => {
   renderJudgment({ costUsd: 0.0042, unmeasured: 0 })
   expect(screen.getByText(/· 1 model call · \$0\.0042$/)).toBeInTheDocument()
