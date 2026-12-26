@@ -6,7 +6,9 @@ import type {
   PauseReason,
   UsageTotals
 } from '../../shared/fork-loops/loop-types'
+import type { TuiAgent } from '../../shared/tui-agent'
 import { nextIterationSlot } from './loop-agent-session'
+import { workingLoop } from './loop-agent-sessions'
 import type { AttemptSlot } from './loop-budget-requests'
 import type {
   LoopBudgetLedger,
@@ -17,6 +19,8 @@ import type {
 import type { StoredLoop } from './loop-database'
 import type { LoopDriverDeps } from './loop-driver-types'
 import { readAgentActivity } from './loop-pane-activity'
+import { isNestedOperation } from './loop-nested-spending'
+import { raceIdOf } from './loop-race-requests'
 import { sessionCostOf } from './loop-usage'
 import type { ProviderSessionCost } from '../usage/provider-session-cost'
 
@@ -48,26 +52,42 @@ export type TurnEnding = 'over' | 'aborted' | 'unconfirmed' | 'still-running'
 
 export type AttemptTime = { activeMs: number | null; externalWaitMs: number }
 
-function sourceKeyOf(loop: Pick<StoredLoop, 'agent'>, sessionId: string): string {
-  return `${loop.agent}:${sessionId}`
+/** How the ledger names a session, for each agent of the loop and for a race worker alike. */
+export function sourceKeyOf(agent: TuiAgent, sessionId: string): string {
+  return `${agent}:${sessionId}`
 }
 
 /** Reads a session's total by its source key, also once the loop has stopped using it. */
 export function sessionReaderOf(
-  deps: Pick<LoopDriverDeps, 'tools' | 'runtime' | 'inputAttribution'>
+  deps: Pick<LoopDriverDeps, 'tools' | 'runtime' | 'inputAttribution' | 'agents' | 'raceWorker'>
 ): LoopSessionReader {
-  return async ({ sourceKey, loop }) => {
-    const prefix = sourceKeyOf(loop, '')
-    if (!sourceKey.startsWith(prefix) || !deps.tools.readSessionUsage) {
+  return async ({ opId, sourceKey, loop }) => {
+    if (isNestedOperation(opId)) {
+      // whoever follows the agents it started reads those
+      return null
+    }
+    // a race worker ran elsewhere, so the loop's own agents and pane say nothing about it
+    const worker = raceIdOf(opId) === null ? undefined : (deps.raceWorker?.(opId) ?? null)
+    if (worker === null) {
+      return null
+    }
+    const acting = workingLoop(loop, deps.agents).agent
+    const ran = worker
+      ? [worker.agent]
+      : [acting, ...(deps.agents?.sessions(loop.id).map(({ binding }) => binding.agent) ?? [])]
+    const agent = ran.find((candidate) => sourceKey.startsWith(sourceKeyOf(candidate, '')))
+    if (agent === undefined || !deps.tools.readSessionUsage) {
       return null
     }
     const totals = await deps.tools.readSessionUsage(
-      sourceKey.slice(prefix.length),
-      loop.worktreeId,
-      loop.agent
+      sourceKey.slice(sourceKeyOf(agent, '').length),
+      (worker ?? loop).worktreeId,
+      agent
     )
-    // a dialog in the pane holds a turn that is not over
-    const isFinal = readAgentActivity(deps, loop.paneKey) === 'idle'
+    // a replaced agent was seen to end, and a dialog in the pane holds a turn that is not over
+    const isFinal = worker
+      ? worker.isOver
+      : agent !== acting || readAgentActivity(deps, loop.paneKey) === 'idle'
     return totals && { ...sessionCostOf(totals), isFinal }
   }
 }
@@ -132,8 +152,14 @@ export class LoopAttemptSpending {
     }
   }
 
+  /** Call once another session of the loop is over: what it used may only be complete now. */
+  sessionEnded(): void {
+    this.isUsageDue = true
+  }
+
   /** Reads usage that wasn't there when its turn ended, once after each change. */
   async readLateUsage(): Promise<void> {
+    await this.deps.nestedWork?.refresh(this.loopId)
     const loop = this.isUsageDue ? this.deps.store.getLoop(this.loopId) : null
     // a total read while the agent works can't settle its turn
     if (loop && readAgentActivity(this.deps, loop.paneKey) === 'idle') {
@@ -229,7 +255,9 @@ export class LoopAttemptSpending {
     }
     const bind = (): void => {
       const loop = this.deps.store.getLoop(this.loopId)
-      const sessionId = loop?.paneKey && readSession(loop.paneKey, loop.worktreeId, loop.agent)
+      const sessionId =
+        loop?.paneKey &&
+        readSession(loop.paneKey, loop.worktreeId, workingLoop(loop, this.deps.agents).agent)
       if (loop && sessionId && this.current === attempt) {
         this.bindSession(loop, attempt, sessionId)
       }
@@ -351,17 +379,21 @@ export class LoopAttemptSpending {
     isRetry: boolean,
     hasLatest: boolean
   ): LoopWorkRequest {
+    const { attempts, agentServices } = this.deps
+    const start = agentServices?.standings.stallWindowStart(loop) ?? null
     return {
       n: slot.n,
       attempt: slot.attempt,
       isRetry,
-      attempts: this.deps.attempts?.allocationAttempts(loop) ?? [],
+      attempts: attempts?.allocationAttempts(loop) ?? [],
+      attemptsInWindow:
+        start === null ? null : (attempts?.allocationAttemptsAfter(loop, start) ?? null),
       noProgress: loop.config.noProgress && hasLatest
     }
   }
 
   private bindSession(loop: StoredLoop, attempt: OpenAttempt, sessionId: string): void {
-    const sourceKey = sourceKeyOf(loop, sessionId)
+    const sourceKey = sourceKeyOf(workingLoop(loop, this.deps.agents).agent, sessionId)
     if (attempt.sessions.has(sourceKey)) {
       return
     }
@@ -383,7 +415,10 @@ export class LoopAttemptSpending {
     usage: UsageTotals
   ): LoopSessionTotal | null {
     this.bindSession(loop, attempt, usage.providerSessionId)
-    const sourceKey = sourceKeyOf(loop, usage.providerSessionId)
+    const sourceKey = sourceKeyOf(
+      workingLoop(loop, this.deps.agents).agent,
+      usage.providerSessionId
+    )
     const baseline = attempt.sessions.get(sourceKey)?.costUsd ?? null
     const { costUsd, isPartial } = sessionCostOf(usage)
     return costUsd === null || (baseline !== null && costUsd <= baseline)

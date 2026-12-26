@@ -57,6 +57,20 @@ export function isLaunchedChatLive(
   return chat.open || (isChatLaunch(row) && chat.running)
 }
 
+type LaunchLookup = { starting: boolean; launch: FoundLaunch | undefined }
+type FindLaunch = (operationKey: string) => Promise<LaunchLookup>
+
+const finders = new WeakMap<object, FindLaunch>()
+
+/** Lets the host find what became of a plugin's launch, also once its plugin is gone. */
+export function bindLaunchFinder(runtime: object, find: FindLaunch): void {
+  finders.set(runtime, find)
+}
+
+export function launchFinderOf(runtime: object): FindLaunch | undefined {
+  return finders.get(runtime)
+}
+
 /** What it takes to find a session again. A lost launch reply leaves the rest unknown. */
 export type SessionAddress = Omit<StartedSession, 'agent' | 'model'>
 /** A launch whose session may be known only from this host's launch ledger. */

@@ -53,6 +53,9 @@ export type RunMeasures = {
   cost: CostTotal
 }
 
+/** What a charge has when nobody gave its amount. */
+export const NO_COST: ObservedCost = { currency: null, micros: null, quality: 'unavailable' }
+
 /** Currencies are never added together, and a missing charge makes the total partial instead of zero. */
 export function totalCost(costs: readonly ObservedCost[]): CostTotal {
   const totals = new Map<string | null, bigint>()

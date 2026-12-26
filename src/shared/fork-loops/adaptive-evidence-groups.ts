@@ -110,19 +110,32 @@ export function collectScopeEvidence(
   return { groups: [...groups, current], current, settled, attemptsSince: context.attemptsSince }
 }
 
-/** The last evidence of each of the latest `count` settled iterations; null where none was taken. */
+/**
+ * When a checkpoint's or a race's files took the place of what an iteration left; null while they
+ * didn't. What is measured from then on isn't that iteration's result.
+ */
+export type FilesReplacedAt = (
+  iteration: NonNullable<LoopObservation['iteration']>
+) => number | null
+
+/**
+ * The last evidence of each of the latest `count` settled iterations; null where none was taken.
+ * With `replacedAt` it is only about what the iteration itself left.
+ */
 export function latestIterationGroups(
   evidence: ScopeEvidence,
-  count: number
+  count: number,
+  replacedAt: FilesReplacedAt = () => null
 ): (EvidenceGroup | null)[] {
-  return evidence.settled
-    .slice(-count)
-    .map(
-      (record) =>
-        evidence.groups.findLast(
-          (group) => group.observations.length > 0 && sameIteration(group.iteration, record)
-        ) ?? null
+  return evidence.settled.slice(-count).map((record) => {
+    const until = replacedAt(record) ?? Infinity
+    return (
+      evidence.groups.findLast(
+        ({ iteration, observations: [first] }) =>
+          first !== undefined && first.at <= until && sameIteration(iteration, record)
+      ) ?? null
     )
+  })
 }
 
 /** Observations of `signalId` that mean something; without a known input none of them do. */

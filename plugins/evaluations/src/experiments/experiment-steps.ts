@@ -3,6 +3,7 @@ import { openDatasets, type WithProjectDb } from '../dataset/dataset-commands'
 import { decisionReason } from '../evidence/evidence-records'
 import { frontierRulesFrom, publishSettled } from '../search/frontier-publishing'
 import type { BackgroundStep } from '../section-commands'
+import { waitForWork } from '../wait-for-work'
 import { ATTEMPT_FOLDER } from './attempt-folder-record'
 import {
   attemptHostFolders,
@@ -51,15 +52,6 @@ export function storeOpener(
       const hostFolders = attemptHostFolders(path)
       return work(recordedStore(await openDatasets(context, db, projectKey, { hostFolders })))
     })
-}
-
-/** Resolves early when the tests outlast this pass. They go on, and the next pass looks again. */
-export async function waitFor(work: Promise<void>, ms: number): Promise<void> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const waited = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, ms)
-  })
-  await Promise.race([work, waited]).finally(() => clearTimeout(timer))
 }
 
 export type StepClock = { now(): number; deadline: number }
@@ -113,7 +105,7 @@ async function pass(
       await closeFolder(store, workspaceId)
     }
     if (untestedAttempts(store, experimentId).length > 0) {
-      await waitFor(startTests(), Math.max(0, clock.deadline - clock.now()))
+      await waitForWork(startTests(), Math.max(0, clock.deadline - clock.now()))
       if (untestedAttempts(store, experimentId).length > 0) {
         return
       }

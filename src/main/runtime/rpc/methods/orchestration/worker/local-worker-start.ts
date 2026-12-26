@@ -61,6 +61,8 @@ export async function startLocalWorker(args: {
   mode: WorkerStartModeReceipt
   /** Set when a worker starts its own helper; the helper reports to this Dispatch. */
   helperCreator?: DispatchContextRow
+  /** Nothing has any effect before this. */
+  onDispatchCreated?: (dispatchId: string) => void
 }): Promise<unknown> {
   const { runtime, db, coordinator, callerSession, existingTask, orchestrationMutation } = args
   if (existingTask && args.params.retryOf) {
@@ -213,6 +215,7 @@ export async function startLocalWorker(args: {
     runtimeEpoch: runtime.getRuntimeId(),
     mutationReceipt: orchestrationMutation
   })
+  args.onDispatchCreated?.(started.dispatch.id)
   releaseRetriedWorkerTerminal(runtime, db, params)
   const effects: WorkerEffect[] = []
   const task = started.task

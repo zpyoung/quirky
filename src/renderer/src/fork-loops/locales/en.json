@@ -106,7 +106,8 @@
           "outcome": "Outcome",
           "outputTail": "Agent output",
           "removed": "{{value}} removed",
-          "title": "Iteration {{n}}"
+          "title": "Iteration {{n}}",
+          "olderThanHistory": "Older than the loaded history."
         },
         "edit": {
           "errorName": "Enter a name.",
@@ -397,7 +398,45 @@
           "lowValueRetries": "Recent retries used the allowance without improving the result.",
           "title": "Why it paused",
           "turnStoppedAtLimit": "The agent ignored the interrupt, so Quirky closed its terminal at the time limit.",
-          "turnDidNotStop": "The agent was still working at the time limit and Quirky couldn't confirm it stopped. Check its terminal before you resume."
+          "turnDidNotStop": "The agent was still working at the time limit and Quirky couldn't confirm it stopped. Check its terminal before you resume.",
+          "approachesTried": "A new session and a new approach didn't help. Add a note, change the level or stop.",
+          "changesUsedUp": "All allowed changes of session, approach or agent are used.",
+          "noEligibleAgent": "None of the other agents can take over. Open Agents to see why.",
+          "agentDidNotStop": "Quirky couldn't confirm that the old agent stopped. Unpin or close its tab, then resume. Resuming confirms that it stopped.",
+          "ownAgentDidNotStart": "The loop's own agent didn't start. Check why it can't run, then resume.",
+          "criticRoundsUsed": "The critic still has open findings after the last allowed review.",
+          "criticUnavailable": "The critic couldn't give a usable answer. Open Agents to see why."
+        },
+        "personNeeded": {
+          "notChosen": "{{source}}: a criterion needs this evidence, but the rubric doesn't include it. Add it, then resume.",
+          "tooLarge": "{{source}}: this evidence is too large for the judge. Make it smaller or choose other evidence, then resume.",
+          "notPicture": "A screenshot isn't a PNG, JPEG or WebP picture. Replace it, then resume.",
+          "unreadable": "{{source}}: Quirky couldn't read this evidence. Repair it or choose other evidence, then resume.",
+          "notFile": "{{source}}: the path doesn't lead to an ordinary file. Put a file there or change the path, then resume.",
+          "notText": "A file isn't plain text, so the judge can't read it. Replace it or change the path, then resume.",
+          "outsideWorkspace": "{{source}}: the path leads outside the workspace or into its .git folder. Choose a file in the workspace, then resume.",
+          "loopNotes": "{{source}}: this is one of the loop's own notes, which the judge never reads. Choose another file, then resume.",
+          "judgeDisagrees": "The judge gave different answers about the same work. Check the work yourself, then change it or the rubric and resume.",
+          "picturesMissed": "The judge didn't see every screenshot. Use fewer or smaller ones, then resume.",
+          "other": "The rubric can't be judged until you settle this: {{words}}. Then resume."
+        },
+        "reason": {
+          "evidenceAbsent": "{{source}}: the judge needs this evidence, but it isn't there yet.",
+          "evidenceUnusable": "{{source}}: the judge couldn't use this evidence.",
+          "judgeFailed": "The judge didn't answer.",
+          "judgeInterrupted": "The judge was stopped before it answered.",
+          "answerUnreadable": "The judge's answer couldn't be used.",
+          "judgeUnsure": "The judge wasn't sure.",
+          "notJudged": "The judge didn't judge this.",
+          "answerUnsupported": "The evidence doesn't back up the judge's answer.",
+          "taskEmpty": "There is no task to judge the work against.",
+          "versionLost": "Quirky doesn't have the earlier version to compare with.",
+          "workspaceUnreadable": "Quirky couldn't read the workspace.",
+          "judgmentNotSaved": "Quirky couldn't save the judgment.",
+          "limitReached": "A limit of this loop is reached.",
+          "noResetsLeft": "No fresh starts are left.",
+          "otherWorkFirst": "Other work of this loop has to finish first.",
+          "loopPaused": "This loop is paused."
         },
         "edit": {
           "unreadable": "This loop's goal uses settings this version of Quirky can't show. Edit this goal in a newer Quirky. Saving here leaves it as it is.",
@@ -434,7 +473,10 @@
           "aboveZero": "Enter a number above 0.",
           "healthy": "Enter a lower limit, an upper limit or both.",
           "confirmReadings": "Enter a whole number from 1 to 10.",
-          "recoverySamples": "Enter a whole number from 1 to 100."
+          "recoverySamples": "Enter a whole number from 1 to 100.",
+          "worseIterations": "Enter a whole number from 0 to 100.",
+          "zeroOrMore": "Enter a whole number, 0 or more.",
+          "oneOrMore": "Enter a whole number, 1 or more."
         },
         "mode": {
           "label": "Mode",
@@ -464,6 +506,7 @@
             "check": "Running a check",
             "retry": "Retry",
             "reset": "Fresh start",
+            "nested": "Work in another agent",
             "other": "Other work"
           },
           "operation": "{{kind}}, iteration {{n}}",
@@ -494,6 +537,10 @@
           "omitted_other": "{{count}} older entries not shown",
           "changes": "Limit changes",
           "refused": "Refused: {{detail}} ({{by}})",
+          "refusedWork": {
+            "nextAttempt": "The next attempt",
+            "race": "A race of {{workers}} workers"
+          },
           "granted": "{{detail}} ({{by}})",
           "title": "Allowance",
           "waiting": "Waiting, not counted",
@@ -510,6 +557,17 @@
             "costReserveTooLarge": "The cost kept for final checks must be smaller than the cost cap, or no work could start",
             "timeReserveTooLarge": "The time kept for final checks must be smaller than the time cap, or no work could start",
             "timeReserveBelowChecks": "With a required time limit, the time kept for final checks must cover the timeouts of every check"
+          },
+          "scope": "Counts the loop's own sessions, checks and model calls, not work an agent starts elsewhere, such as pipelines, other terminals or Codex subagents.",
+          "nested": {
+            "scope": "Also counts agents that this loop's agents start through Quirky, such as pipeline stages and Pi-Bolt chats. A chat counts with the specialists and peers that work for it, and a chat you start fresh from it counts too. Doesn't count Codex or Pi subagents, or programs an agent starts itself. A time limit covers the loop's own turns only.",
+            "stage": "Pipeline stage, {{agent}}",
+            "chat": "{{agent}} chat",
+            "terminal": "{{agent}} in a terminal",
+            "working_one": "1 agent this loop started is still working. Its cost so far is a minimum.",
+            "working_other": "{{count}} agents this loop started are still working. Their cost so far is a minimum.",
+            "unverified_one": "1 agent this loop started may still be running. Quirky couldn't check.",
+            "unverified_other": "{{count}} agents this loop started may still be running. Quirky couldn't check."
           }
         },
         "measure": {
@@ -542,8 +600,16 @@
           "costAtLeast": "at least {{amount}}",
           "preference": "preference",
           "disagreement": "Repeated calls disagreed.",
+          "missedPictures": "An answer was dropped, because the judge didn't get to see every picture.",
+          "unusable": {
+            "list": "Couldn't be used: {{artifacts}}",
+            "notPicture": "{{name}} (not a PNG, JPEG or WebP picture)",
+            "tooLarge": "{{name}} (too large)",
+            "unreadable": "{{name}} (damaged or unreadable)"
+          },
           "title": "Rubric judgment",
           "by": "Judged by {{assessor}}, rubric version {{revision}}",
+          "byPrompt": "Judged by {{assessor}}, rubric version {{revision}}, judge prompt version {{prompt}}",
           "reason": {
             "mandatoryFailed": "{{name}} failed.",
             "mandatoryUnknown": "{{name}} couldn't be judged.",
@@ -611,7 +677,8 @@
             "folderDiff": "A folder workspace has no diff for a rubric to read.",
             "folderProtectedPaths": "A rubric can't be used with protected paths in a folder workspace, where they can't be checked.",
             "pairwiseNeedsSnapshots": "Two versions can only be compared for an Improve goal in a Git workspace, which keeps the earlier ones.",
-            "screenshots": "This host's assessor can't read screenshots yet."
+            "screenshots": "This host's assessor can't read screenshots yet.",
+            "tooManyScreenshots": "A rubric can use at most 4 screenshots."
           },
           "role": {
             "mandatory": "Must pass",
@@ -621,21 +688,48 @@
           "source": {
             "diff": "The changes",
             "text": "A file",
-            "testReport": "Output of the checks"
+            "testReport": "Output of the checks",
+            "screenshot": "A screenshot"
           },
           "criterion": "Criterion {{n}}",
           "remove": "Remove criterion {{n}}",
           "name": "What is judged",
           "passes": "What a pass looks like",
           "fails": "What a failure looks like",
+          "score": "Score {{score}}",
+          "bestScore": "Score {{score}}, the best",
+          "worstScore": "Score {{score}}, the worst",
+          "removeScore": "Remove score {{score}}",
+          "passesFrom": "Passes from",
           "weight": "Weight",
           "evidence": "Judged from",
           "path": "File path in the workspace",
+          "screenshotHint": "PNG, JPEG or WebP, up to 3 MB. Quirky can't remove secrets from a picture. The judge may get a large one made smaller, which can blur small text.",
+          "more": "More options",
+          "evidenceNumber": "Evidence {{n}}",
+          "removeEvidence": "Remove evidence {{n}}",
+          "needsAll": "A pass needs all of this evidence.",
+          "takesAny": "One of each kind is enough",
+          "takesAnyHint": "Files that other criteria read count here too.",
+          "addLevel": "Add a score",
+          "addEvidence": "Add evidence",
           "hint": "A separate model judges the result by these criteria. It doesn't see what the agent said about its own work.",
-          "stored": "This rubric has settings this form can't show. Change it with quirky loop edit --rubric-file.",
-          "removeStored": "Remove rubric",
           "add": "Add criterion",
+          "minimum": "How many must pass",
+          "minimumHint": "Of the criteria that count toward the result.",
+          "minimumAll": "All of them",
+          "minimumSome": "At least {{n}}",
+          "minimumNone": "None",
+          "moreForAll": "More rubric options",
+          "requirements": "What the work must achieve (optional)",
+          "requirementsHint": "The judge reads this. Empty means the loop's prompt or queue item.",
+          "samples": "Ask up to three times when the answer is unclear",
+          "samplesHint": "Each time is a model call with its own cost.",
+          "extra": "The judge also reads",
+          "removeExtra": "Don't show the judge {{name}}",
           "incomplete": "Complete every criterion, and make at least one of them count.",
+          "tooLarge": "This rubric is too large. It can hold 20 criteria, 16 pieces of evidence and 32 KB of text, with 200 characters for each name and 1,000 for each score.",
+          "pathOutside": "A file path starts at the workspace folder, for example docs/page.png.",
           "compareTitle": "Compare versions (optional)",
           "compareHint": "When the number doesn't change enough, a separate model compares the result with the best earlier version by these criteria. It isn't told which one is newer.",
           "needsConstraint": "To judge the output of the checks, add a constraint.",
@@ -672,7 +766,12 @@
           "action": {
             "none": "Nothing yet",
             "retried": "Retried after a crash",
-            "paused": "Paused. {{reason}}"
+            "paused": "Paused. {{reason}}",
+            "wentBack": "Went back to an earlier result",
+            "freshSession": "Started a fresh session",
+            "newApproach": "Asked for a new approach",
+            "agentChanged": "Changed the agent",
+            "raced": "Tried competing approaches"
           },
           "evidence": {
             "output": "agent output",
@@ -748,7 +847,8 @@
           "none": "Nothing. This loop has ended.",
           "checkChange": "Quirky can't confirm whether the approved change finished. Check the files before you resume.",
           "acceptUsage": "Say what to count for the usage that wasn't measured, then resume.",
-          "chooseResult": "Choose the result you prefer."
+          "chooseResult": "Choose the result you prefer.",
+          "answerRace": "Answer the race, then resume."
         },
         "unknownGoal": "This loop uses settings this version of Quirky can't show. Update Quirky.",
         "preview": {
@@ -817,9 +917,10 @@
           "keptWork": "Kept the current work. Resume when you are ready.",
           "keptSession": "Kept this session. Resume when you are ready.",
           "restored": "Restored the files.",
-          "startedFresh": "Started a fresh session.",
+          "freshOnResume": "Approved. The fresh session starts when you resume.",
           "failed": "The approved change did not go through. Check the files before you resume.",
-          "superseded": "The loop changed, so its pending decision was withdrawn."
+          "superseded": "The loop changed, so its pending decision was withdrawn.",
+          "resetSuperseded": "The loop changed, so its question about a fresh session no longer applies."
         },
         "advanced": {
           "finalCheck": "Keep back for the final check",
@@ -832,12 +933,11 @@
           "finalMinutes": "Minutes",
           "finalCost": "Cost (USD)",
           "budgetHostTooOld": "This host's Quirky version can't keep part of a limit back. Update Quirky on the host.",
-          "exploration": "Exploration level",
-          "explorationReason": "Not available yet. Each iteration continues from the current work, one approach at a time.",
-          "agentPool": "Agent pool",
-          "agentPoolReason": "Not available yet. The loop always uses the agent you chose.",
           "recovery": "Go back to an earlier result",
-          "recoveryReason": "Not available yet. You can't turn this on for a loop here."
+          "maxResets": "Most fresh starts",
+          "maxResetsHint": "Empty is no limit.",
+          "maxConcurrency": "Most work at once",
+          "maxConcurrencyHint": "Empty allows 1, or every competing approach."
         },
         "suggest": {
           "setting": {
@@ -1010,6 +1110,442 @@
           "outputs": "Files to keep",
           "outputsHint": "One path per line. A folder has no history, so only these can be restored.",
           "outputsError": "Name each file by its path inside the workspace."
+        },
+        "agents": {
+          "model": {
+            "default": "default model",
+            "requested": "{{model}} requested",
+            "used": "{{model}} used"
+          },
+          "step": {
+            "reset": "{{agent}} starts a new session",
+            "newApproach": "{{agent}} is asked for a new approach",
+            "rotate": "{{agent}} takes over",
+            "handover": "{{from}} hands over to {{to}}"
+          },
+          "next": {
+            "pauseChangesUsed": "the loop pauses, because every allowed change is used",
+            "pauseTried": "the loop pauses, because nothing is left to try",
+            "pauseNoAgent": "the loop pauses, because no other agent can take over",
+            "now": "Before the next iteration: {{step}}",
+            "after_one": "After 1 more iteration: {{step}}",
+            "after_other": "After {{count}} more iterations: {{step}}",
+            "stalledNow": "Progress has stalled: {{step}}",
+            "stalled_one": "If the next iteration brings no improvement: {{step}}",
+            "stalled_other": "If the next {{count}} iterations bring no improvement: {{step}}",
+            "rotationChangesUsed": "This agent goes on. Agents no longer take turns, because every allowed change is used.",
+            "rotationNoResets": "This agent goes on. Agents no longer take turns, because no fresh starts are left.",
+            "review": "The critic reviews the work once the checks pass.",
+            "label": "Next"
+          },
+          "changing": {
+            "person": "{{agent}} needs an answer in its tab before it can start.",
+            "oldAgent": "Waiting for the old session to close.",
+            "start": "Starting {{agent}}"
+          },
+          "trigger": {
+            "stalled": "progress had stalled",
+            "lowValue": "recent retries gained nothing",
+            "scheduled": "its turn had come",
+            "settings": "the loop's settings were edited"
+          },
+          "ineligible": {
+            "notInstalled": "Not installed on this host",
+            "installUnknown": "Quirky can't tell whether this is installed on this host",
+            "turnedOff": "Turned off in Settings",
+            "modelNamed": "{{agent}} doesn't accept {{model}}",
+            "model": "The agent doesn't accept this model",
+            "effort": "The model doesn't accept this effort",
+            "morePermissions": "Has more permissions than the agent you chose",
+            "permissionsUnknown": "Quirky can't compare its permissions with the agent you chose",
+            "costUnmeasured": "Its cost can't be measured, and this loop has a cost cap",
+            "usageLimit": "At its usage limit",
+            "failedToStart": "Didn't start. Resuming the loop tries it again"
+          },
+          "eligible": {
+            "unconfirmed": "Can take over. {{model}} hasn't been confirmed yet; the first start will show it.",
+            "ready": "Can take over"
+          },
+          "skip": {
+            "reset": "New session",
+            "newApproach": "New approach",
+            "rotate": "Another agent",
+            "level": "Not part of the exploration level",
+            "alreadyTried": "Already tried",
+            "alwaysFresh": "The next iteration already starts a new session",
+            "resetLimit": "No fresh starts are left",
+            "allowance": "Too few iterations are left to show whether it helps"
+          },
+          "detail": {
+            "didNotStart": "The new agent didn't start.",
+            "pauseOrStop": "Someone asked to pause or stop the loop.",
+            "sessionChanged": "The old agent was restarted in the meantime.",
+            "queueChanged": "The queue moved to another item.",
+            "goalChanged": "The loop's goal was edited.",
+            "settingsChanged": "The loop's settings were edited.",
+            "filesRestored": "Files of an earlier result were restored.",
+            "resetLimit": "No fresh starts were left.",
+            "oldAgentInUse": "Someone was using the old agent, or it was still working.",
+            "startInterrupted": "Quirky stopped while the new agent was starting. One unused tab may still be open.",
+            "interrupted": "Quirky stopped before the old agent was replaced.",
+            "agentDidNotStop": "Quirky couldn't confirm that the old agent stopped. Unpin or close its tab, then resume.",
+            "loopStopped": "The loop was stopped."
+          },
+          "result": {
+            "running": "In progress",
+            "blocked": "Waiting for you",
+            "failed": "Failed",
+            "abandoned": "Called off",
+            "skipped": "Skipped",
+            "improved": "Improved",
+            "noneYet": "No improvement yet",
+            "noImprovement": "No improvement",
+            "notMeasured": "Not measured"
+          },
+          "review": {
+            "clear": "Nothing open",
+            "objected": "Sent back",
+            "unknown": "No usable answer",
+            "line": "Review {{review}}, iteration {{n}}: {{result}}",
+            "unsupported_one": "1 objection wasn't counted, because the work doesn't show it.",
+            "unsupported_other": "{{count}} objections weren't counted, because the work doesn't show them.",
+            "title": "Reviews"
+          },
+          "level": {
+            "keepGoing": "Keep going",
+            "keepGoingHint": "One approach at a time. The loop pauses when progress stalls.",
+            "newApproach": "Try a new approach",
+            "newApproachHint": "When progress stalls, the loop starts a new session, then asks for a different approach. It pauses if neither helps.",
+            "otherAgents": "Bring in other agents",
+            "otherAgentsHint": "After those steps, the loop hands the work to the next agent below. Only one agent works at a time.",
+            "label": "Exploration level",
+            "hint": "The level never raises a limit, skips a check or picks an agent you didn't add."
+          },
+          "host": {
+            "noExploration": "This host's Quirky version can't change approach on its own. Update Quirky on the host.",
+            "noRotation": "This host can't hand work to another agent yet. The loop uses the agent you chose.",
+            "noCritic": "This host's Quirky version can't run a critic. Update Quirky on the host."
+          },
+          "problem": {
+            "needsAdaptive": "Exploration, other agents and a critic need an Adaptive loop.",
+            "needsNoProgress": "This level acts when progress stalls. Turn on \"{{setting}}\".",
+            "rotationWithLevel": "Choose either a fixed rotation or a level that acts when progress stalls, not both.",
+            "poolEmpty": "Add at least one other agent.",
+            "poolUnused": "These agents are never used. Choose \"{{level}}\", or say after how many iterations the agent changes.",
+            "effortNeedsModel": "Choose a model for {{agent}} before its effort.",
+            "criticGoal": "A critic reviews finished work, so it needs a Complete goal, or an Improve goal with a target.",
+            "criticAgent": "{{agent}} can't be a critic, because Quirky can't run it without tools.",
+            "criticFolderDiff": "A folder workspace has no diff to review. Choose the files the critic should read.",
+            "criticScreenshot": "A critic can't read screenshots.",
+            "criticProtectedPaths": "Quirky can't check protected paths in a folder workspace, so a critic can't run with them.",
+            "criticNoChecks": "The critic should read the output of the checks, but this loop has none. Add a check or choose something else to read.",
+            "criticUnmetered": "This host can't count the critic's own cost against the loop's cost cap."
+          },
+          "critic": {
+            "check": "The critic's review",
+            "label": "Independent critic",
+            "hint": "Reviews the work once the loop's checks pass. It sees the requirements, what you choose here and open findings, not the agent's chat. It can send work back, but it can't approve anything.",
+            "model": "{{agent}} model",
+            "modelPlaceholder": "Choose a model",
+            "modelError": "Choose the model that reviews the work.",
+            "sameModel": "An agent of this loop uses the same model. The critic starts without that agent's session, but may share its blind spots.",
+            "evidence": "What the critic reads",
+            "files": "Files",
+            "filesFolderHint": "One path per line. A folder has no history, so the critic only sees the files you name.",
+            "filesHint": "One path per line, inside the workspace.",
+            "evidenceError": "Choose 1 to 8 things to read, with each file named by its path inside the workspace.",
+            "rounds": "Most review rounds",
+            "roundsHint": "The loop pauses if the critic still has open findings after these.",
+            "roundsError": "Enter a whole number from 1 to 10."
+          },
+          "pool": {
+            "position": "Agent {{n}}",
+            "moveUp": "Move {{name}} up",
+            "remove": "Remove {{name}}",
+            "label": "Other agents this loop may use",
+            "hint": "Used in this order, in the same workspace and within the loop's remaining limits. The host checks that each one can take over before it starts.",
+            "incomplete": "Choose an agent in each row, or remove the row.",
+            "add": "Add agent"
+          },
+          "rotation": {
+            "label": "Iterations before the agent changes",
+            "hint": "Your agent and the ones above take turns. A queue item stays with its agent until it's done. The loop still pauses when progress stalls.",
+            "error": "Enter a whole number from 1 to 100."
+          },
+          "cap": {
+            "label": "Most changes of session, approach or agent",
+            "hint": "Counted for the whole loop. Resuming doesn't add more.",
+            "error": "Enter a whole number from 1 to 50."
+          },
+          "attemptUnknown": "Agent not recorded",
+          "change": {
+            "line": "After iteration {{n}}: {{step}}, because {{reason}}",
+            "basedOn": "Based on: {{attempts}}",
+            "passedOver": "Passed over",
+            "empty": "No changes yet",
+            "title": "Changes"
+          },
+          "finding": {
+            "title": "Findings",
+            "dismissed": "Dismissed: {{reason}}",
+            "fixed": "Fixed, says review {{n}}",
+            "earlierGoal": "About an earlier goal",
+            "open": "Open",
+            "reason": "Why this should not hold the work back",
+            "reasonTooLong": "Use at most {{max}} characters.",
+            "confirm": "Dismiss finding",
+            "requirement": "Asked for: {{text}}",
+            "dismiss": "Dismiss",
+            "count_one": "The critic has 1 open finding. The loop finishes only without open findings.",
+            "count_other": "The critic has {{count}} open findings. The loop finishes only without open findings."
+          },
+          "member": {
+            "title": "Agents this loop may use",
+            "effort": "{{effort}} effort"
+          },
+          "now": {
+            "chosen": "It is the agent you chose",
+            "unknown": "Not recorded",
+            "change": "{{step}}, because {{reason}}",
+            "label": "Works on it",
+            "notStarted": "not started yet",
+            "since": "since iteration {{n}}",
+            "why": "Why",
+            "used": "Changes used"
+          },
+          "title": "Agents",
+          "details": "Changes and findings",
+          "unreadable": "This version of Quirky can't show this loop's agent settings. Edit them in a newer Quirky. Saving here leaves them as they are."
+        },
+        "races": {
+          "glyph": {
+            "choice": "Needs your choice",
+            "racing": "Racing {{n}} approaches"
+          },
+          "refusal": {
+            "notSetUp": "Set up competing approaches for this loop first.",
+            "standardLoop": "This loop has no goal the host can check, so results can't be compared.",
+            "maintainGoal": "This goal watches a number and never finishes, so there is no result to compare.",
+            "goalNeedsWords": "This goal is judged from the agent's reply, so results can't be checked independently.",
+            "rubricGoal": "This goal is judged by a rubric, which can't compare competing approaches yet.",
+            "loopEnded": "This loop has ended.",
+            "tooManySignals": "Results can be compared on {{limit}} required signals at most. Make some of them optional.",
+            "folderWorkspace": "Quirky can't keep the workers apart in a folder workspace.",
+            "remoteHost": "Competing approaches only run on the host that has the workspace.",
+            "noCommit": "This repository has no commit yet, so workers have nothing to start from.",
+            "nestedFolder": "This workspace is a folder inside a repository, so Quirky can't keep the workers apart.",
+            "submodules": "Files in submodules can't be saved, so Quirky can't copy them to the workers: {{files}}",
+            "setupPolicyAsk": "This repository asks before each setup. Choose run or skip in its settings first.",
+            "startNotSaved": "Some files can't be saved, so Quirky can't copy them to the workers: {{reason}}",
+            "outsideEffects": "This loop has changed something outside its files, and copies of the workspace can't keep that apart.",
+            "concurrency": "The loop allows {{limit}} at a time. Raise that limit or use fewer workers.",
+            "concurrencyBusy": "Other work of this loop is still running, or it allows fewer workers at a time.",
+            "shareMissing": "This loop has a cost cap. Set the cost per worker.",
+            "timeTooShort": "The workers alone may take {{minutes}} minutes. Give the whole race more, so results can be checked.",
+            "noRoom": "What is left of the loop's budget doesn't cover every worker and the final check.",
+            "iterations": "The loop has fewer iterations left than the race has workers.",
+            "agentNotEligible": "An agent can't start here. {{reason}}",
+            "raceOpen": "This loop's last race isn't finished.",
+            "staleRevision": "The loop has changed since you looked. Check it and try again.",
+            "notComparable": "The goal, the machine or the loop's inputs have changed since the first race, so the two can't be compared.",
+            "comparisonApplies": "A race that repeats an earlier one starts from old files, so its result can't be applied.",
+            "comparisonWaves": "Choose a number of waves that splits the workers evenly and that the first race did not use.",
+            "copyWithdrawn": "Every worker needs the same inputs, but exact copy {{number}} is no longer allowed.",
+            "copyUnconfirmed": "Every worker needs the same inputs, but Quirky couldn't confirm that exact copy {{number}} is allowed.",
+            "copyExpired": "Every worker needs the same inputs, but exact copy {{number}} has expired.",
+            "copyDeleted": "Every worker needs the same inputs, but exact copy {{number}} was deleted.",
+            "copyChanged": "Every worker needs the same inputs, but exact copy {{number}} doesn't match what was approved.",
+            "copyUnavailable": "Every worker needs the same inputs, but exact copy {{number}} isn't available.",
+            "startUnmeasurable": "Quirky couldn't measure the goal in a fresh copy: {{reason}}"
+          },
+          "apply": {
+            "files_one": "Apply 1 file",
+            "files_other": "Apply {{count}} files",
+            "title": "Apply the result of worker {{n}}",
+            "description": "Nothing changes until you apply. Files that changed since the race started stay as they are."
+          },
+          "checkSaved": "Check saved results",
+          "keep": "Keep my files",
+          "costUnknown": "Cost not measured",
+          "cost": "Cost: {{amount}}",
+          "time": "Time: {{time}}",
+          "passing": "{{passing}} of {{distinct}} different results usable",
+          "overFirst": "Best result compared with worker 1 alone",
+          "keptCopies": "Copies Quirky kept",
+          "keptUnseen": "Quirky kept this copy because it couldn't confirm that the agent stopped.",
+          "comparison": "Comparison",
+          "race": "Race",
+          "afterStall": "After a stall",
+          "exportOnly": "Other results can be exported, not applied.",
+          "stop": "Stop the race",
+          "compareAtOnce": "Compare with all at once",
+          "compareOneAtATime": "Compare with one at a time",
+          "compareHint": "Runs the same agents again from the same start and may cost as much. It never changes your files.",
+          "hostTooOld": "Update Quirky on this host to race approaches.",
+          "namedHostTooOld": "Update Quirky on {{host}} to race approaches.",
+          "change": "{{from}} → {{to}} · {{relation}}",
+          "fromWorker": "Started from the result of worker {{n}}",
+          "fromStart": "Started from the loop's files",
+          "held": "{{amount}} held",
+          "ruledOut": "It misses a limit of the goal, so it can't be used.",
+          "outdone": "Another result or the start is better.",
+          "ranInstead": "Ran {{agent}}",
+          "badge": {
+            "applied": "Applied",
+            "best": "Best"
+          },
+          "comparedWithStart": "Compared with the start",
+          "applyResult": "Preview and apply",
+          "export": "Export",
+          "otherGoal": "The goal has changed since this race, so its numbers aren't shown.",
+          "exported": "Exported to {{path}}",
+          "exportMissing": "Not saved with it: {{files}}.",
+          "start": "Try competing approaches",
+          "title": "Competing approaches",
+          "none": "No race yet.",
+          "earlier": "Earlier races",
+          "holdsTime": "Holds {{n}} × {{time}}, checks included. Uses {{n}} iterations.",
+          "holds": "Holds {{n}} × {{cost}} and {{n}} × {{time}}, checks included. Uses {{n}} iterations. An agent can go over its cost share before Quirky sees it.",
+          "order": {
+            "independent": "Independent",
+            "bestSoFar": "Build on the best so far",
+            "oneAtATime": "One at a time",
+            "title": "How they work",
+            "hint": "Later workers start from the best checked files. They never see each other's messages."
+          },
+          "worker": "Worker {{n}}",
+          "removeWorker": "Remove worker {{n}}",
+          "workerAgent": "Agent for worker {{n}}",
+          "hint": "Approach to try (optional)",
+          "error": {
+            "minutes": "Enter at least 1 minute.",
+            "workers": "Choose 2 to 4 workers, each with an agent.",
+            "hint": "Keep each approach under 400 characters.",
+            "filesOnly": "Confirm this, or turn competing approaches off."
+          },
+          "description": "Several agents work on the same goal at once, each in its own copy of the workspace. Quirky checks every result itself and applies one at most.",
+          "unreadable": "These settings come from a newer Quirky, which this version can't show. Saving here leaves them as they are.",
+          "addWorker": "Add a worker",
+          "workerMinutes": "Minutes per worker",
+          "wallMinutes": "Minutes for the race",
+          "workerCost": "Cost per worker (USD)",
+          "onStall": "Try competing approaches when progress stalls",
+          "maxRaces": "Races before a stall pauses the loop",
+          "filesOnly": "This work only changes files",
+          "filesOnlyHint": "A copy keeps files apart. It can't undo a deployment, a message or a change to a shared service, so don't race work that does those things.",
+          "state": {
+            "working_one": "1 working",
+            "working_other": "{{count}} working",
+            "requested": "Waiting for the loop to reach its next step.",
+            "calibrating": "Measuring the start",
+            "checking": "Checking results",
+            "applying": "Applying a result",
+            "choice": "Two or more results are worth keeping. Pick one, or keep your files.",
+            "oneResult": "One result is ready. Apply it, or keep your files.",
+            "conflict": "Files changed while the race ran, so nothing was applied.",
+            "interrupted": "The race broke off. Nothing was applied.",
+            "appliedOne": "Applied one result.",
+            "applied": "Applied the result of worker {{n}}. The loop checks it again in your workspace.",
+            "kept": "The race didn't change your files.",
+            "compared": "This comparison is finished. It didn't change your files.",
+            "cancelled": "The race was stopped. Nothing was applied.",
+            "failed": "The race couldn't finish. Nothing was applied.",
+            "unknown": "This version of Quirky doesn't know this state. Update Quirky to see it.",
+            "preparing": "Preparing the workers"
+          },
+          "reason": {
+            "restarted": "Quirky restarted during the race.",
+            "loopEnded": "The loop ended during the race.",
+            "keptByPerson": "You kept your files.",
+            "nothingBetter": "No result was better than the start.",
+            "nothingChecked": "No worker left a result that could be checked.",
+            "betterNotWritable": "A result was better than the start, but Quirky can't write its files into your workspace. Export it instead.",
+            "someUnchecked": "No checked result was better than the start, and some results couldn't be checked.",
+            "outOfTime": "The race ran out of time before every result was checked.",
+            "noneStarted": "No worker could start.",
+            "pausedFirst": "The loop was paused before the result was applied.",
+            "uncompared": "Quirky stopped before it could tell whether your files match the checked ones.",
+            "loopFinished": "The loop finished before the race could start.",
+            "loopPaused": "The loop paused before the race could start.",
+            "notResumed": "The loop couldn't be resumed, so the race didn't run."
+          },
+          "uncheckedMix": "Your changes plus this result haven't been checked together.",
+          "workerState": {
+            "reserved": "Not started yet",
+            "creating": "Preparing its copy of the workspace",
+            "launching": "Starting its agent",
+            "sent": "Working",
+            "stopping": "Stopping",
+            "stopped": "Saving its files",
+            "submitted": "Waiting to be checked",
+            "checked": "Checked",
+            "duplicate": "Same files as another worker",
+            "duplicateOf": "Same files as worker {{n}}",
+            "unchanged": "No changes",
+            "unverified": "Couldn't be checked",
+            "failed": "Failed",
+            "late": "Finished too late",
+            "cancelled": "Stopped",
+            "unknownEnd": "Quirky couldn't confirm that its agent stopped",
+            "unknown": "Unknown state"
+          },
+          "relation": {
+            "better": "Better",
+            "worse": "Worse",
+            "equal": "No real change",
+            "uncertain": "Too close to tell",
+            "unknown": "Can't be compared"
+          },
+          "pass": "Pass",
+          "fail": "Fail",
+          "doubt": {
+            "differentStart": "They started from different files.",
+            "differentGoal": "The goal changed in between.",
+            "differentMachine": "They weren't measured on the same machine.",
+            "differentWorkers": "They used different agents.",
+            "differentShares": "Their workers had different limits.",
+            "costUnknown": "Not all of their cost was measured.",
+            "differentSpending": "One spent over 10% more than the other.",
+            "noResult": "One of them has no single best result.",
+            "resultUnmeasured": "Part of a result wasn't measured.",
+            "readingsOverlap": "Their readings are too close to tell apart.",
+            "tradeOff": "Each did better on something."
+          },
+          "modes": {
+            "raceBetter": "At the same budget, more work at once did better this time.",
+            "sequentialBetter": "At the same budget, building on earlier results did better this time.",
+            "same": "At the same budget, both did equally well this time.",
+            "inconclusive": "There isn't enough evidence to tell which way of working did better."
+          },
+          "exportedRemote": "Exported on the loop's host: {{path}}",
+          "answerFirst": "Answer the race first.",
+          "pause": "The last race needs your answer",
+          "workerReason": {
+            "timeUp": "Its time was used up.",
+            "noTimeToStart": "Its time was used up before it could start.",
+            "agentEnded": "Its agent ended by itself.",
+            "agentEndedEarly": "Its agent ended while starting.",
+            "waitsForAnswer": "Its agent is waiting for your answer. Open its workspace to give it.",
+            "loopPaused": "The loop was paused before it got its prompt.",
+            "raceStopped": "The race was stopped.",
+            "raceEnded": "The race ended first.",
+            "raceMovedOn": "The race had moved on.",
+            "raceOutOfTime": "The race ran out of time.",
+            "endedLater": "Its agent was only ended later, so its files weren't used.",
+            "quirkyStopped": "Quirky stopped while it worked."
+          }
+        },
+        "recovery": {
+          "off": "Never",
+          "ask": "Ask me first",
+          "automatic": "Go back without asking",
+          "hint": "When iterations end worse than the best result.",
+          "worseIterations": "Worse iterations allowed in a row",
+          "hostTooOld": "This host's Quirky version can't go back to an earlier result. Update Quirky on the host.",
+          "unreadable": "This version of Quirky can't show when this loop goes back to an earlier result. Edit that in a newer Quirky. Saving here leaves it as it is.",
+          "askBeforeReset": "Ask me before a fresh session",
+          "askBeforeResetHint": "The loop pauses before it ends a session that is stuck.",
+          "resetHostTooOld": "This host's Quirky version can't ask before a fresh session. Update Quirky on the host."
         }
       }
     }

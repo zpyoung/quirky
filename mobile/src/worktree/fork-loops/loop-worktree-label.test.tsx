@@ -61,6 +61,37 @@ describe('formatLoopWorktreeLabel', () => {
       'Loop 0 · verified complete · choose a result on your computer'
     ],
     [
+      'counts the approaches of a running race',
+      { goalStatus: 'working', race: { state: 'running', workers: { total: 3, working: 2 } } },
+      'Loop 0 · racing 3 approaches'
+    ],
+    [
+      'says where a race is answered, also while the loop is paused',
+      {
+        state: 'paused',
+        pauseReason: 'user',
+        race: { state: 'needs-choice', workers: { total: 2, working: 0 } }
+      },
+      'Loop 0 · needs your choice on your computer'
+    ],
+    [
+      'puts a pending decision before the race',
+      {
+        state: 'paused',
+        goalStatus: 'decision',
+        race: { state: 'conflict', workers: { total: 2, working: 0 } }
+      },
+      'Loop 0 · decision needed on your computer'
+    ],
+    [
+      'keeps the ordinary label for a race state this client does not know',
+      {
+        goalStatus: 'working',
+        race: { state: JSON.parse('"merging"'), workers: { total: 2, working: 0 } }
+      },
+      'Loop 0 · working'
+    ],
+    [
       'keeps the ordinary label for a goal status this client does not know',
       { state: 'running', goalStatus: JSON.parse('"exploring"') },
       'Loop 0 · running'

@@ -12,7 +12,7 @@ export type LoopBudgetSetupProblem =
   | 'time-reserve-below-checks'
 
 export type LoopBudgetSetup = {
-  config: Pick<LoopConfig, 'adaptive' | 'budget' | 'caps'>
+  config: Pick<LoopConfig, 'adaptive' | 'agents' | 'budget' | 'caps'>
   agent: TuiAgent
 }
 

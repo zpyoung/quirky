@@ -106,7 +106,8 @@
           "outcome": "结果",
           "outputTail": "智能体输出",
           "removed": "删除 {{value}}",
-          "title": "第 {{n}} 次迭代"
+          "title": "第 {{n}} 次迭代",
+          "olderThanHistory": "早于已加载的历史记录。"
         },
         "edit": {
           "errorName": "请输入名称。",
@@ -397,7 +398,45 @@
           "lowValueRetries": "最近的重试消耗了预算，但没有改善结果。",
           "title": "暂停原因",
           "turnStoppedAtLimit": "智能体没有响应中断，因此 Quirky 在达到时间上限时关闭了它的终端。",
-          "turnDidNotStop": "达到时间上限时智能体仍在工作，Quirky 无法确认它已停止。继续之前请检查它的终端。"
+          "turnDidNotStop": "达到时间上限时智能体仍在工作，Quirky 无法确认它已停止。继续之前请检查它的终端。",
+          "approachesTried": "新会话和新方法都没有帮助。请您添加备注、更改级别或停止循环。",
+          "changesUsedUp": "允许的会话、方法或智能体更改次数已全部用完。",
+          "noEligibleAgent": "其他智能体都无法接手。请您打开“智能体”查看原因。",
+          "agentDidNotStop": "Quirky 无法确认上一个智能体已停止。请您取消固定或关闭它的标签页，然后继续。继续即表示您确认它已停止。",
+          "ownAgentDidNotStart": "循环原本的智能体未能启动。请您查明它无法运行的原因，然后继续。",
+          "criticRoundsUsed": "在允许的最后一次审查之后，评审者仍有未解决的问题。",
+          "criticUnavailable": "评审者未能给出可用的答复。请您打开“智能体”查看原因。"
+        },
+        "personNeeded": {
+          "notChosen": "{{source}}：有准则需要此依据，但评分标准中没有包含它。请您添加后再继续。",
+          "tooLarge": "{{source}}：此依据过大，评判者无法处理。请您缩小它或选择其他依据，然后继续。",
+          "notPicture": "有屏幕截图不是 PNG、JPEG 或 WebP 图片。请您替换后再继续。",
+          "unreadable": "{{source}}：Quirky 无法读取此依据。请您修复它或选择其他依据，然后继续。",
+          "notFile": "{{source}}：路径指向的不是普通文件。请您在该位置放置文件或更改路径，然后继续。",
+          "notText": "有文件不是纯文本，评判者无法读取。请您替换它或更改路径，然后继续。",
+          "outsideWorkspace": "{{source}}：路径指向工作区之外或其 .git 文件夹。请您选择工作区中的文件，然后继续。",
+          "loopNotes": "{{source}}：这是循环自己的备注，评判者从不读取。请您选择其他文件，然后继续。",
+          "judgeDisagrees": "评判者对同一项工作给出了不同的答案。请您亲自检查这项工作，更改工作或评分标准，然后继续。",
+          "picturesMissed": "评判者没有看到全部屏幕截图。请您减少数量或缩小图片，然后继续。",
+          "other": "在您解决以下问题之前，无法按评分标准评判：{{words}}。解决后请继续。"
+        },
+        "reason": {
+          "evidenceAbsent": "{{source}}：评判者需要此依据，但目前还没有。",
+          "evidenceUnusable": "{{source}}：评判者无法使用此依据。",
+          "judgeFailed": "评判者没有给出回答。",
+          "judgeInterrupted": "评判者在回答之前被停止。",
+          "answerUnreadable": "无法使用评判者的回答。",
+          "judgeUnsure": "评判者无法确定。",
+          "notJudged": "评判者没有对此作出评判。",
+          "answerUnsupported": "依据不能支持评判者的回答。",
+          "taskEmpty": "没有可用来评判工作的任务说明。",
+          "versionLost": "Quirky 没有可供比较的先前版本。",
+          "workspaceUnreadable": "Quirky 无法读取工作区。",
+          "judgmentNotSaved": "Quirky 无法保存评判结果。",
+          "limitReached": "已达到此循环的一项上限。",
+          "noResetsLeft": "重新开始的次数已用完。",
+          "otherWorkFirst": "此循环的其他工作必须先完成。",
+          "loopPaused": "此循环已暂停。"
         },
         "edit": {
           "unreadable": "此循环的目标包含此版本 Quirky 无法显示的设置。请在更新版本的 Quirky 中编辑。在此保存会保持目标不变。",
@@ -434,7 +473,10 @@
           "aboveZero": "请输入大于 0 的数字。",
           "healthy": "请输入下限、上限或两者。",
           "confirmReadings": "请输入 1 到 10 之间的整数。",
-          "recoverySamples": "请输入 1 到 100 之间的整数。"
+          "recoverySamples": "请输入 1 到 100 之间的整数。",
+          "worseIterations": "请输入 0 到 100 之间的整数。",
+          "zeroOrMore": "请输入不小于 0 的整数。",
+          "oneOrMore": "请输入不小于 1 的整数。"
         },
         "mode": {
           "label": "模式",
@@ -464,6 +506,7 @@
             "check": "运行检查",
             "retry": "重试",
             "reset": "重新开始",
+            "nested": "其他智能体中的工作",
             "other": "其他工作"
           },
           "operation": "{{kind}}，第 {{n}} 次迭代",
@@ -494,6 +537,10 @@
           "omitted_other": "未显示 {{count}} 条较早的记录",
           "changes": "上限更改",
           "refused": "已拒绝：{{detail}}（{{by}}）",
+          "refusedWork": {
+            "nextAttempt": "下一次尝试",
+            "race": "{{workers}} 个参与者的竞争"
+          },
           "granted": "{{detail}}（{{by}}）",
           "title": "预算",
           "waiting": "等待时间，不计入",
@@ -510,6 +557,17 @@
             "costReserveTooLarge": "为最终检查预留的费用必须小于费用上限，否则任何工作都无法开始",
             "timeReserveTooLarge": "为最终检查预留的时间必须小于时间上限，否则任何工作都无法开始",
             "timeReserveBelowChecks": "使用强制时间限制时，为最终检查预留的时间必须足以覆盖所有检查的超时时间"
+          },
+          "scope": "只统计循环自身的会话、检查和模型调用，不统计智能体在别处启动的工作，例如流水线、其他终端或 Codex 子智能体。",
+          "nested": {
+            "scope": "还会统计此循环的智能体通过 Quirky 启动的智能体，例如流水线阶段和 Pi-Bolt 聊天。聊天的费用包括为其工作的专员和同伴，您从该聊天重新开始的聊天也会计入。不统计 Codex 或 Pi 的子智能体，也不统计智能体自行启动的程序。时间上限仅适用于循环自身的轮次。",
+            "stage": "流水线阶段，{{agent}}",
+            "chat": "{{agent}} 聊天",
+            "terminal": "终端中的 {{agent}}",
+            "working_one": "此循环启动的 1 个智能体仍在工作。其目前的费用只是最低值。",
+            "working_other": "此循环启动的 {{count}} 个智能体仍在工作。它们目前的费用只是最低值。",
+            "unverified_one": "此循环启动的 1 个智能体可能仍在运行。Quirky 无法确认。",
+            "unverified_other": "此循环启动的 {{count}} 个智能体可能仍在运行。Quirky 无法确认。"
           }
         },
         "measure": {
@@ -542,8 +600,16 @@
           "costAtLeast": "至少 {{amount}}",
           "preference": "偏好",
           "disagreement": "多次调用的结论不一致。",
+          "missedPictures": "由于评判者未能看到所有图片，已舍弃至少一个回答。",
+          "unusable": {
+            "list": "无法使用：{{artifacts}}",
+            "notPicture": "{{name}}(不是 PNG、JPEG 或 WebP 图片)",
+            "tooLarge": "{{name}}(过大)",
+            "unreadable": "{{name}}(已损坏或无法读取)"
+          },
           "title": "评分标准评判",
           "by": "由 {{assessor}} 评判，评分标准版本 {{revision}}",
+          "byPrompt": "由 {{assessor}} 评判，评分标准版本 {{revision}}，评判提示词版本 {{prompt}}",
           "reason": {
             "mandatoryFailed": "{{name}} 未通过。",
             "mandatoryUnknown": "无法评判 {{name}}。",
@@ -611,7 +677,8 @@
             "folderDiff": "文件夹工作区没有可供评分标准读取的 diff。",
             "folderProtectedPaths": "在文件夹工作区中无法检查受保护路径，因此不能同时使用评分标准。",
             "pairwiseNeedsSnapshots": "只有在保留先前版本的 Git 工作区中使用“改进”目标时，才能比较两个版本。",
-            "screenshots": "此主机的评判者暂时无法读取屏幕截图。"
+            "screenshots": "此主机的评判者暂时无法读取屏幕截图。",
+            "tooManyScreenshots": "一个评分标准最多可以使用 4 张屏幕截图。"
           },
           "role": {
             "mandatory": "必须通过",
@@ -621,21 +688,48 @@
           "source": {
             "diff": "改动",
             "text": "文件",
-            "testReport": "检查的输出"
+            "testReport": "检查的输出",
+            "screenshot": "屏幕截图"
           },
           "criterion": "准则 {{n}}",
           "remove": "移除准则 {{n}}",
           "name": "评判内容",
           "passes": "通过的表现",
           "fails": "失败的表现",
+          "score": "得分 {{score}}",
+          "bestScore": "得分 {{score}}(最高)",
+          "worstScore": "得分 {{score}}(最低)",
+          "removeScore": "移除得分 {{score}}",
+          "passesFrom": "通过的最低得分",
           "weight": "权重",
           "evidence": "评判依据",
           "path": "工作区中的文件路径",
+          "screenshotHint": "PNG、JPEG 或 WebP，最大 3 MB。Quirky 无法移除图片中的机密信息，请您留意。较大的图片可能会缩小后再发送给评判者，小字可能会变得模糊。",
+          "more": "更多选项",
+          "evidenceNumber": "依据 {{n}}",
+          "removeEvidence": "移除依据 {{n}}",
+          "needsAll": "必须具备以上全部依据才能通过。",
+          "takesAny": "每种只需一个即可",
+          "takesAnyHint": "其他准则读取的文件在此也算数。",
+          "addLevel": "添加得分",
+          "addEvidence": "添加依据",
           "hint": "由另一个模型按这些准则评判结果。它看不到智能体对自己工作的说法。",
-          "stored": "此评分标准包含此表单无法显示的设置。请使用 quirky loop edit --rubric-file 更改。",
-          "removeStored": "移除评分标准",
           "add": "添加准则",
+          "minimum": "必须通过的数量",
+          "minimumHint": "指计入结果的准则。",
+          "minimumAll": "全部",
+          "minimumSome": "至少 {{n}} 条",
+          "minimumNone": "无",
+          "moreForAll": "更多评分标准选项",
+          "requirements": "工作必须达成的目标(可选)",
+          "requirementsHint": "评判者会阅读此内容。留空则使用循环的提示词或队列项。",
+          "samples": "答案不明确时最多询问三次",
+          "samplesHint": "每次都是一次单独计费的模型调用。",
+          "extra": "评判者还会读取",
+          "removeExtra": "不向评判者展示 {{name}}",
           "incomplete": "请填写每条准则，并让至少一条计入结果。",
+          "tooLarge": "此评分标准过大。最多可包含 20 条准则、16 项依据和 32 KB 文本，每个名称最多 200 个字符，每个得分说明最多 1,000 个字符。",
+          "pathOutside": "请填写从工作区文件夹开始的文件路径，例如 docs/page.png。",
           "compareTitle": "比较版本(可选)",
           "compareHint": "当数值变化不够大时，由另一个模型按这些准则将结果与先前最佳版本进行比较。它不会被告知哪个版本更新。",
           "needsConstraint": "要评判检查的输出，请添加约束。",
@@ -672,7 +766,12 @@
           "action": {
             "none": "暂无",
             "retried": "崩溃后重试",
-            "paused": "已暂停。{{reason}}"
+            "paused": "已暂停。{{reason}}",
+            "wentBack": "已回到之前的结果",
+            "freshSession": "已开始新会话",
+            "newApproach": "已要求换一种方法",
+            "agentChanged": "已更换智能体",
+            "raced": "已尝试多方法竞争"
           },
           "evidence": {
             "output": "智能体输出",
@@ -748,7 +847,8 @@
           "none": "无。此循环已结束。",
           "checkChange": "Quirky 无法确认已批准的更改是否完成。继续之前请检查文件。",
           "acceptUsage": "请说明未测量的用量应计入多少，然后继续。",
-          "chooseResult": "选择您偏好的结果。"
+          "chooseResult": "选择您偏好的结果。",
+          "answerRace": "请先答复竞赛，然后继续。"
         },
         "unknownGoal": "此循环包含此版本 Quirky 无法显示的设置。请更新 Quirky。",
         "preview": {
@@ -817,9 +917,10 @@
           "keptWork": "已保留当前工作。准备好后请继续。",
           "keptSession": "已保留此会话。准备好后请继续。",
           "restored": "已恢复文件。",
-          "startedFresh": "已开始新会话。",
+          "freshOnResume": "已批准。您恢复循环后将开始新会话。",
           "failed": "已批准的更改未能完成。继续之前请检查文件。",
-          "superseded": "循环已更改，因此其待定的决定已撤回。"
+          "superseded": "循环已更改，因此其待定的决定已撤回。",
+          "resetSuperseded": "循环已更改，因此您无需再决定是否开始新会话。"
         },
         "advanced": {
           "finalCheck": "为最终检查预留",
@@ -832,12 +933,11 @@
           "finalMinutes": "分钟",
           "finalCost": "费用(USD)",
           "budgetHostTooOld": "此主机的 Quirky 版本无法预留部分上限。请更新主机上的 Quirky。",
-          "exploration": "探索级别",
-          "explorationReason": "尚不可用。每次迭代都从当前工作继续，一次尝试一种方法。",
-          "agentPool": "智能体池",
-          "agentPoolReason": "尚不可用。循环始终使用您选择的智能体。",
           "recovery": "回到之前的结果",
-          "recoveryReason": "尚不可用。无法在此处为循环开启。"
+          "maxResets": "最多重新开始次数",
+          "maxResetsHint": "留空表示不限。",
+          "maxConcurrency": "最多同时进行的工作",
+          "maxConcurrencyHint": "留空时为 1，竞争时为全部方法。"
         },
         "suggest": {
           "setting": {
@@ -1010,6 +1110,442 @@
           "outputs": "要保留的文件",
           "outputsHint": "每行一个路径。文件夹没有历史记录，因此只能恢复这些文件。",
           "outputsError": "请用工作区内的路径指定每个文件。"
+        },
+        "agents": {
+          "model": {
+            "default": "默认模型",
+            "requested": "请求使用 {{model}}",
+            "used": "使用了 {{model}}"
+          },
+          "step": {
+            "reset": "{{agent}} 开始新会话",
+            "newApproach": "要求 {{agent}} 换一种方法",
+            "rotate": "{{agent}} 接手",
+            "handover": "{{from}} 交接给 {{to}}"
+          },
+          "next": {
+            "pauseChangesUsed": "允许的更改已全部用完，循环会暂停",
+            "pauseTried": "没有可尝试的方法了，循环会暂停",
+            "pauseNoAgent": "没有其他智能体可以接手，循环会暂停",
+            "now": "下一次迭代之前：{{step}}",
+            "after_one": "再迭代 1 次之后：{{step}}",
+            "after_other": "再迭代 {{count}} 次之后：{{step}}",
+            "stalledNow": "进展已停滞：{{step}}",
+            "stalled_one": "如果下一次迭代没有改善：{{step}}",
+            "stalled_other": "如果接下来 {{count}} 次迭代没有改善：{{step}}",
+            "rotationChangesUsed": "由当前智能体继续。允许的更改已全部用完，智能体不再轮换。",
+            "rotationNoResets": "由当前智能体继续。重新开始的次数已用完，智能体不再轮换。",
+            "review": "检查通过后，评审者会审查工作。",
+            "label": "下一步"
+          },
+          "changing": {
+            "person": "{{agent}} 需要您先在它的标签页中作答，然后才能开始。",
+            "oldAgent": "正在等待上一个会话关闭。",
+            "start": "正在启动 {{agent}}"
+          },
+          "trigger": {
+            "stalled": "进展停滞",
+            "lowValue": "最近的重试没有带来改善",
+            "scheduled": "轮到了它",
+            "settings": "循环的设置被修改"
+          },
+          "ineligible": {
+            "notInstalled": "此主机上未安装",
+            "installUnknown": "Quirky 无法判断此主机上是否已安装",
+            "turnedOff": "已在设置中关闭",
+            "modelNamed": "{{agent}} 不接受 {{model}}",
+            "model": "智能体不接受此模型",
+            "effort": "模型不接受此投入程度",
+            "morePermissions": "权限多于您选择的智能体",
+            "permissionsUnknown": "Quirky 无法将其权限与您选择的智能体相比较",
+            "costUnmeasured": "无法测量其费用，而此循环设有费用上限",
+            "usageLimit": "已达到用量上限",
+            "failedToStart": "未能启动。继续循环时会再次尝试"
+          },
+          "eligible": {
+            "unconfirmed": "可以接手。{{model}} 尚未得到确认，首次启动时才能知道。",
+            "ready": "可以接手"
+          },
+          "skip": {
+            "reset": "新会话",
+            "newApproach": "新方法",
+            "rotate": "其他智能体",
+            "level": "不属于当前探索级别",
+            "alreadyTried": "已尝试过",
+            "alwaysFresh": "下一次迭代本来就会开始新会话",
+            "resetLimit": "重新开始的次数已用完",
+            "allowance": "剩余迭代太少，无法看出是否有帮助"
+          },
+          "detail": {
+            "didNotStart": "新的智能体未能启动。",
+            "pauseOrStop": "有人要求暂停或停止循环。",
+            "sessionChanged": "在此期间，上一个智能体被重新启动了。",
+            "queueChanged": "队列已转到另一项。",
+            "goalChanged": "循环的目标被修改了。",
+            "settingsChanged": "循环的设置被修改了。",
+            "filesRestored": "已恢复之前某个结果的文件。",
+            "resetLimit": "重新开始的次数已用完。",
+            "oldAgentInUse": "有人正在使用上一个智能体，或者它仍在工作。",
+            "startInterrupted": "新的智能体启动期间，Quirky 停止了。可能还有一个未使用的标签页开着。",
+            "interrupted": "在替换上一个智能体之前，Quirky 停止了。",
+            "agentDidNotStop": "Quirky 无法确认上一个智能体已停止。请您取消固定或关闭它的标签页，然后继续。",
+            "loopStopped": "循环已停止。"
+          },
+          "result": {
+            "running": "进行中",
+            "blocked": "等待您处理",
+            "failed": "失败",
+            "abandoned": "已取消",
+            "skipped": "已跳过",
+            "improved": "有改善",
+            "noneYet": "尚无改善",
+            "noImprovement": "没有改善",
+            "notMeasured": "未测量"
+          },
+          "review": {
+            "clear": "没有未解决的问题",
+            "objected": "已退回",
+            "unknown": "没有可用的答复",
+            "line": "审查 {{review}}，第 {{n}} 次迭代：{{result}}",
+            "unsupported_one": "有 1 条异议未计入，因为工作中看不到依据。",
+            "unsupported_other": "有 {{count}} 条异议未计入，因为工作中看不到依据。",
+            "title": "审查"
+          },
+          "level": {
+            "keepGoing": "继续当前方法",
+            "keepGoingHint": "一次尝试一种方法。进展停滞时循环会暂停。",
+            "newApproach": "尝试新方法",
+            "newApproachHint": "进展停滞时，循环会先开始新会话，再要求换一种方法。如果都没有帮助，就会暂停。",
+            "otherAgents": "引入其他智能体",
+            "otherAgentsHint": "完成这些步骤之后，循环会把工作交给下方的下一个智能体。同一时间只有一个智能体在工作。",
+            "label": "探索级别",
+            "hint": "级别不会提高上限、跳过检查，也不会选用您没有添加的智能体。"
+          },
+          "host": {
+            "noExploration": "此主机的 Quirky 版本无法自行更换方法。请更新主机上的 Quirky。",
+            "noRotation": "此主机尚无法把工作交给其他智能体。循环会使用您选择的智能体。",
+            "noCritic": "此主机的 Quirky 版本无法运行评审者。请更新主机上的 Quirky。"
+          },
+          "problem": {
+            "needsAdaptive": "探索、其他智能体和评审者需要自适应循环。",
+            "needsNoProgress": "此级别在进展停滞时起作用。请打开“{{setting}}”。",
+            "rotationWithLevel": "请在固定轮换和进展停滞时起作用的级别之间选择一个，不能同时使用。",
+            "poolEmpty": "请至少添加一个其他智能体。",
+            "poolUnused": "这些智能体不会被用到。请选择“{{level}}”，或填写迭代多少次后更换智能体。",
+            "effortNeedsModel": "请先为 {{agent}} 选择模型，再设置投入程度。",
+            "criticGoal": "评审者审查的是已完成的工作，因此需要“完成”目标，或设有目标值的“改进”目标。",
+            "criticAgent": "{{agent}} 不能担任评审者，因为 Quirky 无法在不带工具的情况下运行它。",
+            "criticFolderDiff": "文件夹工作区没有可审查的 diff。请选择评审者要阅读的文件。",
+            "criticScreenshot": "评审者无法读取截图。",
+            "criticProtectedPaths": "Quirky 无法在文件夹工作区中检查受保护的路径，因此不能同时使用评审者。",
+            "criticNoChecks": "评审者需要阅读检查的输出，但此循环没有检查。请添加检查，或选择其他内容。",
+            "criticUnmetered": "此主机无法把评审者自身的费用计入循环的费用上限。"
+          },
+          "critic": {
+            "check": "评审者的审查",
+            "label": "独立评审者",
+            "hint": "在循环的检查通过后审查工作。它能看到要求、您在此处选择的内容和未解决的问题，看不到智能体的对话。它可以退回工作，但不能批准任何内容。",
+            "model": "{{agent}} 模型",
+            "modelPlaceholder": "选择模型",
+            "modelError": "请选择审查工作的模型。",
+            "sameModel": "此循环中有智能体使用相同的模型。评审者不带该智能体的会话启动，但可能有相同的盲点。",
+            "evidence": "评审者阅读的内容",
+            "files": "文件",
+            "filesFolderHint": "每行一个路径。文件夹没有历史记录，因此评审者只能看到您指定的文件。",
+            "filesHint": "每行一个工作区内的路径。",
+            "evidenceError": "请选择 1 到 8 项要阅读的内容，文件请用工作区内的路径指定。",
+            "rounds": "最多审查次数",
+            "roundsHint": "达到此次数后，如果评审者仍有未解决的问题，循环会暂停。",
+            "roundsError": "请输入 1 到 10 之间的整数。"
+          },
+          "pool": {
+            "position": "智能体 {{n}}",
+            "moveUp": "上移 {{name}}",
+            "remove": "移除 {{name}}",
+            "label": "此循环可以使用的其他智能体",
+            "hint": "按此顺序使用，在同一工作区内，并受循环剩余上限的约束。启动每个智能体之前，主机会检查它能否接手。",
+            "incomplete": "请在每一行选择一个智能体，或移除该行。",
+            "add": "添加智能体"
+          },
+          "rotation": {
+            "label": "更换智能体前的迭代次数",
+            "hint": "您选择的智能体和上方的智能体轮流工作。队列项在完成之前由同一个智能体负责。进展停滞时循环仍会暂停。",
+            "error": "请输入 1 到 100 之间的整数。"
+          },
+          "cap": {
+            "label": "会话、方法或智能体的最多更改次数",
+            "hint": "按整个循环计算。继续循环不会增加次数。",
+            "error": "请输入 1 到 50 之间的整数。"
+          },
+          "attemptUnknown": "未记录智能体",
+          "change": {
+            "line": "第 {{n}} 次迭代之后：{{step}}（原因：{{reason}}）",
+            "basedOn": "依据：{{attempts}}",
+            "passedOver": "未采用的选项",
+            "empty": "尚无更改",
+            "title": "更改"
+          },
+          "finding": {
+            "title": "发现的问题",
+            "dismissed": "已忽略：{{reason}}",
+            "fixed": "审查 {{n}} 认为已修复",
+            "earlierGoal": "针对之前的目标",
+            "open": "未解决",
+            "reason": "为什么这不应阻碍工作",
+            "reasonTooLong": "最多输入 {{max}} 个字符。",
+            "confirm": "忽略此问题",
+            "requirement": "要求：{{text}}",
+            "dismiss": "忽略",
+            "count_one": "评审者有 1 个未解决的问题。全部解决后循环才会完成。",
+            "count_other": "评审者有 {{count}} 个未解决的问题。全部解决后循环才会完成。"
+          },
+          "member": {
+            "title": "此循环可以使用的智能体",
+            "effort": "投入程度：{{effort}}"
+          },
+          "now": {
+            "chosen": "这是您选择的智能体",
+            "unknown": "未记录",
+            "change": "{{step}}（原因：{{reason}}）",
+            "label": "负责的智能体",
+            "notStarted": "尚未开始",
+            "since": "自第 {{n}} 次迭代起",
+            "why": "原因",
+            "used": "已用更改次数"
+          },
+          "title": "智能体",
+          "details": "更改与发现的问题",
+          "unreadable": "此版本的 Quirky 无法显示此循环的智能体设置。请在更新版本的 Quirky 中编辑。在此处保存不会更改它们。"
+        },
+        "races": {
+          "glyph": {
+            "choice": "需要您选择",
+            "racing": "{{n}} 种方法竞争中"
+          },
+          "refusal": {
+            "notSetUp": "请先为此循环设置多方法竞争。",
+            "standardLoop": "此循环没有主机可以检查的目标，因此无法比较结果。",
+            "maintainGoal": "此目标持续关注一个数值，不会结束，因此没有可比较的结果。",
+            "goalNeedsWords": "此目标根据智能体的回复来判断，因此无法独立检查结果。",
+            "rubricGoal": "此目标按评分标准评判，而评分标准暂时不能比较相互竞争的方法。",
+            "loopEnded": "此循环已结束。",
+            "tooManySignals": "最多可以按 {{limit}} 个必需信号比较结果。请将其中一些改为可选。",
+            "folderWorkspace": "Quirky 无法在文件夹工作区中将各参与者隔开。",
+            "remoteHost": "多方法竞争只能在工作区所在的主机上运行。",
+            "noCommit": "此仓库还没有提交，因此参与者没有可用的起点。",
+            "nestedFolder": "此工作区是仓库内的文件夹，因此 Quirky 无法将各参与者隔开。",
+            "submodules": "子模块中的文件无法保存，因此 Quirky 无法将其复制给参与者：{{files}}",
+            "setupPolicyAsk": "此仓库在每次初始化前都会询问。请先在其设置中选择运行或跳过。",
+            "startNotSaved": "有些文件无法保存，因此 Quirky 无法将其复制给参与者：{{reason}}",
+            "outsideEffects": "此循环更改了文件之外的内容，工作区副本无法将其隔开。",
+            "concurrency": "此循环最多同时允许 {{limit}} 项工作。请提高此上限或减少参与者。",
+            "concurrencyBusy": "此循环的其他工作仍在运行，或它允许同时工作的参与者较少。",
+            "shareMissing": "此循环设有费用上限。请设置每个参与者的费用。",
+            "timeTooShort": "仅参与者的工作就可能需要 {{minutes}} 分钟。请为整场竞赛留出更多时间，以便检查结果。",
+            "noRoom": "循环的剩余预算不足以覆盖所有参与者和最终检查。",
+            "iterations": "循环剩余的迭代次数少于竞赛的参与者数。",
+            "agentNotEligible": "有智能体无法在此启动。{{reason}}",
+            "raceOpen": "此循环的上一场竞赛尚未结束。",
+            "staleRevision": "您查看之后循环已更改。请检查后重试。",
+            "notComparable": "自第一场竞赛以来，目标、机器或循环所用的材料已更改，因此无法比较两者。",
+            "comparisonApplies": "重复先前竞赛的竞赛从旧文件开始，因此无法应用其结果。",
+            "comparisonWaves": "请选择能平均分配参与者、且第一场竞赛未使用过的批次数。",
+            "copyWithdrawn": "每个参与者都需要相同的材料，但精确副本 {{number}} 已不再获得允许。",
+            "copyUnconfirmed": "每个参与者都需要相同的材料，但 Quirky 无法确认精确副本 {{number}} 是否获得允许。",
+            "copyExpired": "每个参与者都需要相同的材料，但精确副本 {{number}} 已过期。",
+            "copyDeleted": "每个参与者都需要相同的材料，但精确副本 {{number}} 已被删除。",
+            "copyChanged": "每个参与者都需要相同的材料，但精确副本 {{number}} 与批准的内容不一致。",
+            "copyUnavailable": "每个参与者都需要相同的材料，但精确副本 {{number}} 不可用。",
+            "startUnmeasurable": "Quirky 无法在新副本中测量目标：{{reason}}"
+          },
+          "apply": {
+            "files_one": "应用 1 个文件",
+            "files_other": "应用 {{count}} 个文件",
+            "title": "应用参与者 {{n}} 的结果",
+            "description": "在您应用之前不会有任何更改。竞赛开始后更改过的文件保持原样。"
+          },
+          "checkSaved": "检查已保存的结果",
+          "keep": "保留我的文件",
+          "costUnknown": "费用未测量",
+          "cost": "费用：{{amount}}",
+          "time": "时间：{{time}}",
+          "passing": "{{distinct}} 个不同结果中有 {{passing}} 个可用",
+          "overFirst": "最佳结果与仅用参与者 1 的比较",
+          "keptCopies": "Quirky 保留的副本",
+          "keptUnseen": "Quirky 无法确认智能体已停止，因此保留了此副本。",
+          "comparison": "比较",
+          "race": "竞赛",
+          "afterStall": "停滞后",
+          "exportOnly": "其他结果可以导出，但不能应用。",
+          "stop": "停止竞赛",
+          "compareAtOnce": "与同时进行比较",
+          "compareOneAtATime": "与逐个进行比较",
+          "compareHint": "从同一起点再次运行相同的智能体，费用可能与之前相当。绝不会更改您的文件。",
+          "hostTooOld": "请更新此主机上的 Quirky，以便让多种方法竞争。",
+          "namedHostTooOld": "请更新 {{host}} 上的 Quirky，以便让多种方法竞争。",
+          "change": "{{from}} → {{to}} · {{relation}}",
+          "fromWorker": "从参与者 {{n}} 的结果开始",
+          "fromStart": "从循环的文件开始",
+          "held": "已预留 {{amount}}",
+          "ruledOut": "它不符合目标的某项限制，因此不能使用。",
+          "outdone": "其他结果或起点更好。",
+          "ranInstead": "实际运行：{{agent}}",
+          "badge": {
+            "applied": "已应用",
+            "best": "最佳"
+          },
+          "comparedWithStart": "与起点相比",
+          "applyResult": "预览并应用",
+          "export": "导出",
+          "otherGoal": "此竞赛之后目标已更改，因此不显示其数值。",
+          "exported": "已导出到 {{path}}",
+          "exportMissing": "未随之保存：{{files}}。",
+          "start": "尝试多方法竞争",
+          "title": "多方法竞争",
+          "none": "还没有竞赛。",
+          "earlier": "之前的竞赛",
+          "holdsTime": "预留 {{n}} × {{time}}，包含检查。使用 {{n}} 次迭代。",
+          "holds": "预留 {{n}} × {{cost}} 和 {{n}} × {{time}}，包含检查。使用 {{n}} 次迭代。智能体可能在 Quirky 发现之前超出其费用份额。",
+          "order": {
+            "independent": "各自独立",
+            "bestSoFar": "基于当前最佳结果",
+            "oneAtATime": "逐个进行",
+            "title": "工作方式",
+            "hint": "后面的参与者从检查过的最佳文件开始。他们看不到彼此的消息。"
+          },
+          "worker": "参与者 {{n}}",
+          "removeWorker": "移除参与者 {{n}}",
+          "workerAgent": "参与者 {{n}} 的智能体",
+          "hint": "要尝试的方法（可选）",
+          "error": {
+            "minutes": "请输入至少 1 分钟。",
+            "workers": "请选择 2 到 4 个参与者，并为每个指定智能体。",
+            "hint": "每种方法的说明请少于 400 个字符。",
+            "filesOnly": "请确认此项，或关闭多方法竞争。"
+          },
+          "description": "多个智能体同时处理同一目标，各自使用工作区的独立副本。Quirky 会亲自检查每个结果，最多应用其中一个。",
+          "unreadable": "这些设置来自更新版本的 Quirky，此版本无法显示。在此保存不会更改它们。",
+          "addWorker": "添加参与者",
+          "workerMinutes": "每个参与者的分钟数",
+          "wallMinutes": "整场竞赛的分钟数",
+          "workerCost": "每个参与者的费用(USD)",
+          "onStall": "进展停滞时尝试多方法竞争",
+          "maxRaces": "停滞使循环暂停前的竞赛次数",
+          "filesOnly": "此工作只更改文件",
+          "filesOnlyHint": "副本只能隔开文件，无法撤销部署、消息或对共享服务的更改。请勿让会执行这些操作的工作参加竞赛。",
+          "state": {
+            "working_one": "1 个正在工作",
+            "working_other": "{{count}} 个正在工作",
+            "requested": "正在等待循环进入下一步。",
+            "calibrating": "正在测量起点",
+            "checking": "正在检查结果",
+            "applying": "正在应用结果",
+            "choice": "有两个或更多结果值得保留。请选择一个，或保留您的文件。",
+            "oneResult": "有一个结果已就绪。请应用它，或保留您的文件。",
+            "conflict": "竞赛期间文件发生了更改，因此未应用任何内容。",
+            "interrupted": "竞赛已中断。未应用任何内容。",
+            "appliedOne": "已应用一个结果。",
+            "applied": "已应用参与者 {{n}} 的结果。循环会在您的工作区中再次检查。",
+            "kept": "竞赛没有更改您的文件。",
+            "compared": "此比较已完成。它没有更改您的文件。",
+            "cancelled": "竞赛已停止。未应用任何内容。",
+            "failed": "竞赛未能完成。未应用任何内容。",
+            "unknown": "此版本的 Quirky 不认识该状态。请更新 Quirky 以查看。",
+            "preparing": "正在准备参与者"
+          },
+          "reason": {
+            "restarted": "Quirky 在竞赛期间重新启动。",
+            "loopEnded": "循环在竞赛期间结束。",
+            "keptByPerson": "您保留了自己的文件。",
+            "nothingBetter": "没有结果比起点更好。",
+            "nothingChecked": "没有参与者留下可检查的结果。",
+            "betterNotWritable": "有一个结果比起点更好，但 Quirky 无法将其文件写入您的工作区。请改为导出。",
+            "someUnchecked": "已检查的结果都不比起点更好，另有一些结果无法检查。",
+            "outOfTime": "在检查完所有结果之前，竞赛时间已用完。",
+            "noneStarted": "没有参与者能够启动。",
+            "pausedFirst": "在应用结果之前循环已暂停。",
+            "uncompared": "Quirky 在判断您的文件是否与检查过的文件一致之前就已停止。",
+            "loopFinished": "循环在竞赛开始之前就已完成。",
+            "loopPaused": "循环在竞赛开始之前就已暂停。",
+            "notResumed": "循环无法继续，因此竞赛未运行。"
+          },
+          "uncheckedMix": "您的更改与此结果合在一起尚未经过检查。",
+          "workerState": {
+            "reserved": "尚未开始",
+            "creating": "正在准备工作区副本",
+            "launching": "正在启动智能体",
+            "sent": "正在工作",
+            "stopping": "正在停止",
+            "stopped": "正在保存文件",
+            "submitted": "等待检查",
+            "checked": "已检查",
+            "duplicate": "与另一参与者的文件相同",
+            "duplicateOf": "与参与者 {{n}} 的文件相同",
+            "unchanged": "无更改",
+            "unverified": "无法检查",
+            "failed": "失败",
+            "late": "完成得太晚",
+            "cancelled": "已停止",
+            "unknownEnd": "Quirky 无法确认其智能体已停止",
+            "unknown": "未知状态"
+          },
+          "relation": {
+            "better": "更好",
+            "worse": "更差",
+            "equal": "无实质变化",
+            "uncertain": "差距太小，无法判断",
+            "unknown": "无法比较"
+          },
+          "pass": "通过",
+          "fail": "未通过",
+          "doubt": {
+            "differentStart": "它们从不同的文件开始。",
+            "differentGoal": "期间目标发生了更改。",
+            "differentMachine": "它们不是在同一台机器上测量的。",
+            "differentWorkers": "它们使用了不同的智能体。",
+            "differentShares": "它们的参与者限制不同。",
+            "costUnknown": "它们的费用未全部测量。",
+            "differentSpending": "其中一场的花费比另一场多 10% 以上。",
+            "noResult": "其中一场没有唯一的最佳结果。",
+            "resultUnmeasured": "某个结果的一部分未测量。",
+            "readingsOverlap": "它们的读数太接近，无法区分。",
+            "tradeOff": "各有更好的方面。"
+          },
+          "modes": {
+            "raceBetter": "在相同预算下，这次同时进行更多工作的效果更好。",
+            "sequentialBetter": "在相同预算下，这次基于先前结果继续的效果更好。",
+            "same": "在相同预算下，这次两者效果相同。",
+            "inconclusive": "没有足够的证据判断哪种工作方式更好。"
+          },
+          "exportedRemote": "已导出到循环所在的主机：{{path}}",
+          "answerFirst": "请先答复竞赛。",
+          "pause": "上一场竞赛需要您答复",
+          "workerReason": {
+            "timeUp": "其时间已用完。",
+            "noTimeToStart": "在能够开始之前，其时间已用完。",
+            "agentEnded": "其智能体自行结束了。",
+            "agentEndedEarly": "其智能体在启动期间结束了。",
+            "waitsForAnswer": "它的智能体正在等待您的回答。请打开它的工作区作答。",
+            "loopPaused": "循环在它收到提示词之前已暂停。",
+            "raceStopped": "竞赛已停止。",
+            "raceEnded": "竞赛先结束了。",
+            "raceMovedOn": "竞赛已进入下一阶段。",
+            "raceOutOfTime": "竞赛时间已用完。",
+            "endedLater": "它的智能体后来才结束，因此未使用它的文件。",
+            "quirkyStopped": "工作期间 Quirky 停止了。"
+          }
+        },
+        "recovery": {
+          "off": "从不",
+          "ask": "先询问我",
+          "automatic": "直接回退，不询问",
+          "hint": "当迭代结果比最佳结果更差时。",
+          "worseIterations": "允许连续变差的迭代次数",
+          "hostTooOld": "此主机的 Quirky 版本无法回到之前的结果。请更新主机上的 Quirky。",
+          "unreadable": "此版本的 Quirky 无法显示此循环何时回到之前的结果。请您在更新的 Quirky 中编辑。在此处保存不会更改它。",
+          "askBeforeReset": "开始新会话前先询问我",
+          "askBeforeResetHint": "循环会先暂停，再结束陷入停滞的会话。",
+          "resetHostTooOld": "此主机的 Quirky 版本无法在开始新会话前询问。请更新主机上的 Quirky。"
         }
       }
     }

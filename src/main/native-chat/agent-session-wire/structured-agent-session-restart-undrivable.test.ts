@@ -47,6 +47,47 @@ it('does not offer to resume a chat whose agent this build no longer drives, and
   expect(await new AgentSessionRecoveryCapsule(root).list(NOW + 1)).toHaveLength(1)
 })
 
+it('does not offer to resume a specialist, whose task ended with the restart', async () => {
+  const { host, store, acquire } = await interruptedRestart()
+  await store.transitionHandoff(SESSION, (record) => ({
+    ...record,
+    peerOf: {
+      leadSessionId: 'lead',
+      peerKey: 'task:investigate-1',
+      peer: {
+        name: 'Investigate: the limit',
+        agent: 'codex',
+        model: 'standin',
+        effort: null,
+        color: 'peer-1',
+        harnessVersion: null
+      },
+      lastContextItemId: null,
+      retiredAt: null,
+      task: {
+        taskId: 'investigate-1',
+        delegationId: 'delegation-1',
+        kind: 'investigate',
+        title: 'the limit',
+        tools: ['read'],
+        paths: [],
+        directory: null,
+        deadlineAt: NOW,
+        budgetMicros: 1_000_000,
+        background: true,
+        reviews: null
+      }
+    }
+  }))
+
+  expect(await host.restartResume.list()).toEqual([])
+  expect(await host.restartResume.continueAfterRestart(undefined, 'modal')).toMatchObject({
+    resumed: [],
+    continued: []
+  })
+  expect(acquire).not.toHaveBeenCalled()
+})
+
 it('lists a recorded failure of such a chat as not retryable', async () => {
   const { host, root, marker } = await interruptedRestart(
     undefined,

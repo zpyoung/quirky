@@ -75,7 +75,10 @@ export async function rewindPortableStructuredAgentSession(input: {
   }
   const clear = retained.findLastIndex(({ body }) => isAgentSessionContextClear(body))
   const last = retained.findLast(
-    (item, index) => index > clear && isRootAgentJournalItem(item) && item.body.kind === 'message'
+    (item, index) =>
+      index > clear &&
+      isRootAgentJournalItem(item) &&
+      (item.body.kind === 'message' || (item.body.kind === 'fork' && item.body.asked !== undefined))
   )
   const handoff: AgentSessionPendingHandoff | null = last
     ? {

@@ -5,6 +5,7 @@ import {
   type SessionContinueChatResult
 } from '../../shared/plugins/session-continuation'
 import type { SessionLaunchParams } from '../../shared/plugins/session-operations'
+import type { LoopWorkPort } from './plugin-loop-work'
 import type { PluginChildTasks } from './plugin-child-task-owner'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
@@ -13,6 +14,7 @@ import type { RequestScope } from './plugin-requests'
 import { projectWorkspaces, requireSessionGrant } from './plugin-session-project-scope'
 import { sessionWorkspace } from './plugin-session-workspaces'
 import type { ContinueRefusal, SessionsPort } from './plugin-sessions'
+import { chatAddress, type LoopWorkCause, type NestedRun } from '../fork-loops/loop-nested-start'
 
 export type StartScope = {
   plugin: ValidDiscoveredPlugin
@@ -23,6 +25,8 @@ export type StartScope = {
   authorizeSessionLaunch?: RequestScope['authorizeSessionLaunch']
   grants?: ProjectGrantsSource
   childTasks?: Pick<PluginChildTasks, 'launchProblem' | 'continueProblem'>
+  /** Charges the loop that the start belongs to; `host` is null where no loops run. */
+  loopWork?: { host: ReturnType<LoopWorkPort>; cause: LoopWorkCause | undefined }
 }
 
 /** Checks the grant again; answers the project the workspace belongs to. */
@@ -92,30 +96,73 @@ async function startInScope<Result extends StartResult>(
   if (childProblem) {
     return refuse('scope_denied', childProblem)
   }
+  const loops = scope.loopWork?.host ?? null
+  const refusesOtherSettings = Boolean(params.leaseId) || comparesEveryRepeat
   const recorded =
-    params.leaseId || comparesEveryRepeat
+    refusesOtherSettings || loops
       ? await port.recordedLaunch?.(plugin.pluginKey, resolved, params.projectKey)
       : undefined
   check()
-  if (recorded === 'mismatch') {
+  if (refusesOtherSettings && recorded === 'mismatch') {
     return refuse(reusedCode, 'This operation already started a session with different settings.')
   }
-  if (params.leaseId) {
-    const leaseCheck = leases.authorizeWorkerStart(
-      plugin.pluginKey,
-      plugin.generation ?? '',
-      params.projectKey,
-      params.leaseId,
-      params.workspaceId,
-      recorded === 'session'
-    )
-    if (!leaseCheck.ok) {
-      return refuse(leaseCheck.code, leaseCheck.reason)
-    }
+  const { leaseId } = params
+  const leaseProblem = () => {
+    const lease = leaseId
+      ? leases.authorizeWorkerStart(
+          plugin.pluginKey,
+          plugin.generation ?? '',
+          params.projectKey,
+          leaseId,
+          params.workspaceId,
+          recorded === 'session'
+        )
+      : null
+    return lease?.ok === false ? refuse(lease.code, lease.reason) : null
   }
-  const started = await start(resolved)
-  const parsed = result.parse(started.result)
+  const unleased = leaseProblem()
+  if (unleased) {
+    return unleased
+  }
+  // a repeated request finds the agent it already paid for
+  const admission =
+    recorded === undefined || recorded === 'none'
+      ? await loops?.begin({
+          origin: {
+            kind: 'plugin',
+            pluginKey: plugin.pluginKey,
+            projectKey: params.projectKey,
+            operationId: params.operationId,
+            leaseId: params.leaseId ?? null
+          },
+          agent: params.agent,
+          model: params.model ?? null,
+          cause: scope.loopWork?.cause
+        })
+      : undefined
+  if (admission?.status === 'refused') {
+    return refuse('scope_denied', admission.reason)
+  }
+  const paid = admission?.status === 'paid' ? admission.run : null
+  // the lease can end while the loop's other agents are looked at
+  const lost = paid && leaseProblem()
+  if (lost) {
+    paid.notStarted()
+    return lost
+  }
+  const { started, parsed } = await start(resolved)
+    .then((answer) => ({ started: answer, parsed: result.parse(answer.result) }))
+    .catch((error: unknown) => {
+      paid?.lost()
+      throw error
+    })
+  if (parsed.status === 'refused') {
+    paid?.notStarted()
+  }
   try {
+    if (paid && parsed.status === 'started' && !(await paid.started())) {
+      throw new Error('The loop that asked for this agent was stopped.')
+    }
     const confirmed = await authorizeStart(params, scope)
     if (
       confirmed.projectKey !== resolved.projectKey ||
@@ -159,32 +206,69 @@ export async function continueAuthorizedChat(
   const { plugin, port, leases, check, grants, childTasks } = scope
   const { projectKey, sessionId, operationId, leaseId } = params
   requireSessionGrant(plugin, projectKey, check, grants)
-  const admission: { launched: SessionLaunchParams | null } = { launched: null }
+  const admission: { launched: SessionLaunchParams | null; paid: NestedRun | null } = {
+    launched: null,
+    paid: null
+  }
   const admit = async (launched: SessionLaunchParams): Promise<ContinueRefusal | null> => {
     await authorizeStart(launched, scope)
     const childProblem = await childTasks?.continueProblem(launched)
     if (childProblem) {
       return { status: 'refused', code: 'not_ready', reason: childProblem }
     }
-    if (leaseId) {
-      const lease = leases.authorizeWorkerStart(
-        plugin.pluginKey,
-        plugin.generation ?? '',
+    const leaseProblem = (): ContinueRefusal | null => {
+      const lease = leaseId
+        ? leases.authorizeWorkerStart(
+            plugin.pluginKey,
+            plugin.generation ?? '',
+            projectKey,
+            leaseId,
+            launched.workspaceId,
+            leases.isWorkerSession(plugin.pluginKey, leaseId, sessionId)
+          )
+        : null
+      return lease?.ok === false
+        ? { status: 'refused', code: 'lease_denied', reason: lease.reason }
+        : null
+    }
+    const unleased = leaseProblem()
+    if (unleased) {
+      return unleased
+    }
+    const charge = await scope.loopWork?.host?.begin({
+      origin: {
+        kind: 'plugin',
+        pluginKey: plugin.pluginKey,
         projectKey,
-        leaseId,
-        launched.workspaceId,
-        leases.isWorkerSession(plugin.pluginKey, leaseId, sessionId)
-      )
-      if (!lease.ok) {
-        return { status: 'refused', code: 'lease_denied', reason: lease.reason }
-      }
+        operationId,
+        leaseId: leaseId ?? null
+      },
+      agent: launched.agent,
+      model: launched.model ?? null,
+      cause: scope.loopWork.cause,
+      continues: chatAddress(sessionId, launched.workspaceId)
+    })
+    if (charge?.status === 'refused') {
+      return { status: 'refused', code: 'not_ready', reason: charge.reason }
+    }
+    admission.paid = charge?.status === 'paid' ? charge.run : null
+    const lost = admission.paid && leaseProblem()
+    if (lost) {
+      return lost
     }
     admission.launched = launched
     return null
   }
-  const result = sessionContinueChatResult.parse(
-    await port.continueChat(plugin.pluginKey, params, admit)
-  )
+  const result = await port
+    .continueChat(plugin.pluginKey, params, admit)
+    .then((answer) => sessionContinueChatResult.parse(answer))
+    .catch((error: unknown) => {
+      admission.paid?.lost()
+      throw error
+    })
+  if (result.status === 'refused') {
+    admission.paid?.notStarted()
+  }
   const { launched } = admission
   // Without an admission an earlier call sent it, and only its answer was asked for.
   if (result.status === 'refused' || !launched) {
@@ -192,6 +276,12 @@ export async function continueAuthorizedChat(
     return result
   }
   try {
+    if (
+      admission.paid &&
+      !(await admission.paid.started(chatAddress(sessionId, launched.workspaceId)))
+    ) {
+      throw new Error('The loop that asked for this agent was stopped.')
+    }
     await authorizeStart(launched, scope)
     if (await childTasks?.continueProblem(launched)) {
       throw new Error('scope_denied')

@@ -7,22 +7,24 @@ import type {
   IterationSummary,
   LoopCaps,
   LoopSnapshot,
-  LoopState,
-  PauseReason
+  LoopState
 } from '../../../shared/fork-loops/loop-types'
 import {
   adaptiveLoopView,
   costIsPartial,
   hasUnknownGoal
 } from '../../../shared/fork-loops/adaptive-loop-view'
-import { shownPauseDetail } from '../../../shared/fork-loops/adaptive-iteration-detail'
 import type { AdaptiveIterationResult } from '../../../shared/fork-loops/adaptive-iteration-result'
 import { adaptivePauseDetailCode } from '../../../shared/fork-loops/adaptive-loop-text'
+import { wordedPauseDetail } from '../../../shared/fork-loops/pause-detail-text'
 import { formatDollars } from '../../../shared/fork-loops/loop-dollars'
+import { isRaceWaiting } from '../../../shared/fork-loops/loop-race'
 import type { AdaptiveLoopStatus } from '../../../shared/fork-loops/adaptive-loop-status'
 import { adaptiveStatusLabel, iterationResultLabel } from './adaptive/adaptive-status-labels'
 import { partialCostText } from './adaptive/loop-money-text'
+import { loopReasonLabel } from './adaptive/loop-reason-label'
 import { formatLoopDuration } from './loop-duration-text'
+import { pauseDetailLabel, pauseReasonLabel } from './pause-reason-label'
 
 export const PILL_BASE =
   'inline-flex w-fit shrink-0 items-center rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap'
@@ -135,51 +137,6 @@ export function phaseLabel(phase: IterationPhase): string {
   }
 }
 
-export function pauseReasonLabel(reason: PauseReason): string {
-  switch (reason) {
-    case 'user':
-      return translate('fork.loops.rail.pause.user', 'Paused by you')
-    case 'cap-iterations':
-      return translate('fork.loops.rail.pause.capIterations', 'Iteration cap reached')
-    case 'cap-time':
-      return translate('fork.loops.rail.pause.capTime', 'Time cap reached')
-    case 'cap-cost':
-      return translate('fork.loops.rail.pause.capCost', 'Cost cap reached')
-    case 'no-progress':
-      return translate('fork.loops.rail.pause.noProgress', 'No progress in recent iterations')
-    case 'protected-path':
-      return translate('fork.loops.rail.pause.protectedPath', 'Touched a protected path')
-    case 'agent-blocked':
-      return translate('fork.loops.rail.pause.agentBlocked', 'The agent is blocked')
-    case 'agent-decide':
-      return translate('fork.loops.rail.pause.agentDecide', 'The agent needs a decision')
-    case 'crashed':
-      return translate('fork.loops.rail.pause.crashed', 'The agent kept crashing')
-    case 'usage-limit':
-      return translate('fork.loops.rail.pause.usageLimit', 'Agent usage limit reached')
-    case 'interrupted-by-restart':
-      return translate(
-        'fork.loops.rail.pause.interruptedByRestart',
-        'Interrupted by an app restart'
-      )
-    case 'unverifiable':
-      return translate('fork.loops.rail.pause.unverifiable', 'Lost contact with the agent host')
-    case 'ask-before-next':
-      return translate('fork.loops.rail.pause.askBeforeNext', 'Waiting for your go-ahead')
-    case 'queue-exhausted':
-      return translate('fork.loops.rail.pause.queueExhausted', 'The queue is empty')
-    case 'measurement-unavailable':
-      return translate(
-        'fork.loops.rail.pause.measurementUnavailable',
-        'The goal could not be measured'
-      )
-    case 'checkpoint-recovery':
-      return translate('fork.loops.rail.pause.checkpointRecovery', 'An earlier result was better')
-    case 'handoff':
-      return translate('fork.loops.rail.pause.handoff', 'A new session could not take over')
-  }
-}
-
 export function presetSummary(loop: LoopSnapshot): string {
   const { pacing } = loop.config
   const preset =
@@ -190,7 +147,7 @@ export function presetSummary(loop: LoopSnapshot): string {
       : loop.preset === 'queue'
         ? translate('fork.loops.rail.preset.queue', 'Work through a queue')
         : translate('fork.loops.rail.preset.untilDone', 'Until done')
-  return `${preset} · ${loop.agent}`
+  return `${preset} · ${loop.agents?.builder.agent ?? loop.agent}`
 }
 
 function iterationHeadline(loop: LoopSnapshot): string {
@@ -393,42 +350,9 @@ export function IterationRow({
   )
 }
 
-/** An adaptive loop's pause carries a code for its reason, which people shouldn't have to read. */
 function pauseDetailText(loop: LoopSnapshot): string | undefined {
-  switch (adaptivePauseDetailCode(loop)) {
-    case 'usage-unmeasured':
-      return translate(
-        'fork.loops.adaptive.pauseDetail.usageUnmeasured',
-        "Some usage wasn't measured. Say what to count, then resume."
-      )
-    case 'bound-unavailable':
-      return translate(
-        'fork.loops.adaptive.pauseDetail.boundUnavailable',
-        "Quirky can't tell how much the next step could use."
-      )
-    case 'final-check-reserve':
-      return translate(
-        'fork.loops.adaptive.pauseDetail.finalCheckReserve',
-        'What is left is kept back for the final check.'
-      )
-    case 'turn-stopped-at-limit':
-      return translate(
-        'fork.loops.adaptive.pauseDetail.turnStoppedAtLimit',
-        'The agent ignored the interrupt, so Quirky closed its terminal at the time limit.'
-      )
-    case 'turn-did-not-stop':
-      return translate(
-        'fork.loops.adaptive.pauseDetail.turnDidNotStop',
-        "The agent was still working at the time limit and Quirky couldn't confirm it stopped. Check its terminal before you resume."
-      )
-    case 'low-value-retries':
-      return translate(
-        'fork.loops.adaptive.pauseDetail.lowValueRetries',
-        'Recent retries used the allowance without improving the result.'
-      )
-    case null:
-      return shownPauseDetail(loop)
-  }
+  const code = adaptivePauseDetailCode(loop)
+  return code === null ? wordedPauseDetail(loop, loopReasonLabel) : pauseDetailLabel(code)
 }
 
 export function LastCheck({ loop }: { loop: LoopSnapshot }): React.JSX.Element | null {
@@ -436,7 +360,11 @@ export function LastCheck({ loop }: { loop: LoopSnapshot }): React.JSX.Element |
   const last = loop.config.adaptive
     ? undefined
     : loop.recentIterations.findLast((iteration) => iteration.checkPass !== null)
-  const reason = loop.pauseReason ? pauseReasonLabel(loop.pauseReason) : null
+  const reason = !loop.pauseReason
+    ? null
+    : loop.race && isRaceWaiting(loop.race)
+      ? translate('fork.loops.adaptive.races.pause', 'The last race needs your answer')
+      : pauseReasonLabel(loop.pauseReason)
   const detail = pauseDetailText(loop)
   if (!last && !reason && !detail) {
     return null

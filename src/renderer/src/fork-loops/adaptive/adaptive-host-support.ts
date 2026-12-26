@@ -6,11 +6,15 @@ import {
 } from '@/runtime/local-runtime-capabilities'
 import { useAppStore } from '@/store'
 import {
+  LOOPS_AGENT_ROTATION_RUNTIME_CAPABILITY,
+  LOOPS_AGENTS_RUNTIME_CAPABILITY,
   LOOPS_ADAPTIVE_RUNTIME_CAPABILITY,
   LOOPS_BUDGET_RUNTIME_CAPABILITY,
   LOOPS_OBJECTIVE_DRAFT_RUNTIME_CAPABILITY,
   LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
+  LOOPS_RESET_APPROVAL_RUNTIME_CAPABILITY,
   LOOPS_RUBRIC_RUNTIME_CAPABILITY,
+  LOOPS_RUBRIC_SCREENSHOTS_RUNTIME_CAPABILITY,
   LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
 } from '../../../../shared/fork-loops/capability'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
@@ -19,7 +23,6 @@ import {
   runtimeHostContactForEntry
 } from '../../../../shared/runtime-host-contact'
 import type { LoopBudgetSetupProblem } from '../../../../shared/fork-loops/loop-budget-setup'
-import type { RubricSetupProblem } from '../../../../shared/fork-loops/loop-rubric-setup'
 import type { TradeoffSetupProblem } from '../../../../shared/fork-loops/loop-tradeoff-setup'
 
 /** What a loop's host says it supports; null until it has answered. */
@@ -46,8 +49,16 @@ export type AdaptiveHostSupport = {
   blockedReason: string | null
   budget: boolean
   rubric: boolean
+  rubricScreenshots: boolean
   suggestions: boolean
   tradeoffs: boolean
+  /** Going back to an earlier result. */
+  checkpoints: boolean
+  resetApproval: boolean
+  /** Exploration levels and the critic. */
+  agents: boolean
+  /** Handing the work to another agent. */
+  agentRotation: boolean
 }
 
 export function adaptiveHostSupport(capabilities: readonly string[] | null): AdaptiveHostSupport {
@@ -67,8 +78,13 @@ export function adaptiveHostSupport(capabilities: readonly string[] | null): Ada
             ),
     budget: has(LOOPS_BUDGET_RUNTIME_CAPABILITY),
     rubric: has(LOOPS_RUBRIC_RUNTIME_CAPABILITY),
+    rubricScreenshots: has(LOOPS_RUBRIC_SCREENSHOTS_RUNTIME_CAPABILITY),
     suggestions: has(LOOPS_OBJECTIVE_DRAFT_RUNTIME_CAPABILITY),
-    tradeoffs: has(LOOPS_TRADEOFFS_RUNTIME_CAPABILITY) && has(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY)
+    tradeoffs: has(LOOPS_TRADEOFFS_RUNTIME_CAPABILITY) && has(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY),
+    checkpoints: has(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY),
+    resetApproval: has(LOOPS_RESET_APPROVAL_RUNTIME_CAPABILITY),
+    agents: has(LOOPS_AGENTS_RUNTIME_CAPABILITY),
+    agentRotation: has(LOOPS_AGENT_ROTATION_RUNTIME_CAPABILITY)
   }
 }
 
@@ -104,41 +120,6 @@ export function budgetSetupProblemText(problem: LoopBudgetSetupProblem): string 
       return translate(
         'fork.loops.adaptive.budget.problem.timeReserveBelowChecks',
         'With a required time limit, the time kept for final checks must cover the timeouts of every check'
-      )
-  }
-}
-
-export function rubricSetupProblemText(problem: RubricSetupProblem): string {
-  switch (problem) {
-    case 'assessor-agent':
-      return translate(
-        'fork.loops.adaptive.rubric.problem.assessorAgent',
-        "A Codex loop can't use a rubric yet, because its assessor can't be run without tools."
-      )
-    case 'cost-cap-unmetered':
-      return translate(
-        'fork.loops.adaptive.rubric.problem.costCapUnmetered',
-        "This host can't count a rubric's own cost against the loop's cost cap."
-      )
-    case 'folder-diff':
-      return translate(
-        'fork.loops.adaptive.rubric.problem.folderDiff',
-        'A folder workspace has no diff for a rubric to read.'
-      )
-    case 'folder-protected-paths':
-      return translate(
-        'fork.loops.adaptive.rubric.problem.folderProtectedPaths',
-        "A rubric can't be used with protected paths in a folder workspace, where they can't be checked."
-      )
-    case 'pairwise-needs-snapshots':
-      return translate(
-        'fork.loops.adaptive.rubric.problem.pairwiseNeedsSnapshots',
-        'Two versions can only be compared for an Improve goal in a Git workspace, which keeps the earlier ones.'
-      )
-    case 'screenshots':
-      return translate(
-        'fork.loops.adaptive.rubric.problem.screenshots',
-        "This host's assessor can't read screenshots yet."
       )
   }
 }

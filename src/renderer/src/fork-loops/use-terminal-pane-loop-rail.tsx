@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
-import { getAgentLabel } from '@/lib/agent-catalog'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
 import { useAppStore } from '@/store'
 import { makePaneKey } from '../../../shared/stable-pane-id'
 import type { TerminalPaneController } from '../components/terminal-pane/use-terminal-pane-controller'
+import { agentLabel } from './adaptive/loop-agent-names'
 import { formatLoopDuration } from './loop-duration-text'
 import { LoopRail, type LoopRailPlacement } from './LoopRail'
 import { loopOwnerEnvironmentId } from './loop-host'
@@ -65,7 +65,7 @@ export function LoopStatusStrip({
       ? []
       : [translate('fork.loops.rail.state.unverifiable', 'Unverifiable')]),
     ...(outOfDateSince === null ? [] : [translate('fork.loops.host.outOfDate', 'Out of date')]),
-    getAgentLabel(loop.agent),
+    agentLabel(loop.agents?.builder.agent ?? loop.agent),
     ...(loop.config.handoff
       ? []
       : [

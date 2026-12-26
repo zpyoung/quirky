@@ -5,13 +5,18 @@ import type { TuiAgent } from '../tui-agent'
 import { AdaptiveLoopConfigSchema } from './adaptive-objective'
 import { AdaptiveLoopStatusSchema } from './adaptive-loop-status'
 import { ObjectiveExplanationSchema } from './adaptive-observation'
+import { AGENT_PLAN_NEEDS_ADAPTIVE, LoopAgentPlanSchema } from './loop-agent-plan'
+import { LoopAgentsSummarySchema } from './loop-agent-report'
 import { BUDGET_NEEDS_ADAPTIVE, LoopBudgetConfigSchema } from './loop-budget-config'
 import { LoopBudgetSummarySchema } from './loop-budget-report'
 import { LoopOwnerDecisionsSchema, LoopRevisionsSchema } from './loop-owner-decision'
 import { LoopResultQuestionSchema } from './loop-checkpoint'
+import { LoopRaceSummarySchema } from './loop-race'
+import { LoopRaceConfigSchema, RACE_NEEDS_ADAPTIVE } from './loop-race-config'
 import { CHECKPOINTS_NEED_OBJECTIVE, LoopCheckpointPolicySchema } from './loop-checkpoint-policy'
 import { LoopHandoffConfigSchema } from './loop-handoff'
 import { LoopRefereeConfigSchema, REFEREE_NEEDS_OBJECTIVE } from './loop-referee'
+import { LoopResetApprovalSchema, RESET_APPROVAL_NEEDS_OBJECTIVE } from './loop-reset-approval'
 
 export const LOOP_NO_PROGRESS_ITERATIONS = 3
 export const LOOP_RECENT_ITERATIONS_LIMIT = 50
@@ -93,7 +98,13 @@ export const LoopConfigSchema = z
     /** Asks after an iteration whether its approach still pays off. Only on an adaptive loop. */
     referee: LoopRefereeConfigSchema.optional(),
     /** Adds what Code Intelligence cites about the loop's changes to each prompt. Decides nothing. */
-    flowQueries: z.boolean().optional()
+    flowQueries: z.boolean().optional(),
+    /** Adaptive loops only: other approaches, other agents and an independent critic. */
+    agents: LoopAgentPlanSchema.optional(),
+    /** Adaptive loops only. Absent, the loop never races approaches. */
+    race: LoopRaceConfigSchema.optional(),
+    /** Adaptive loops only. Absent, the host starts a fresh session for stuck work without asking. */
+    resetApproval: LoopResetApprovalSchema.optional()
   })
   .strict()
 export type LoopConfig = z.infer<typeof LoopConfigSchema>
@@ -223,7 +234,16 @@ export const LoopSnapshotSchema = z
     budget: LoopBudgetSummarySchema.optional(),
     ownerDecisions: LoopOwnerDecisionsSchema.optional(),
     resultQuestion: LoopResultQuestionSchema.optional(),
-    revisions: LoopRevisionsSchema.optional()
+    revisions: LoopRevisionsSchema.optional(),
+    /** Who works now and what comes next; absent without an agent plan. */
+    agents: LoopAgentsSummarySchema.optional(),
+    /** What a person chose for the loop's own agent; absent on Standard loops and when they didn't. */
+    ownAgent: z
+      .object({ model: z.string().optional(), effort: z.string().optional() })
+      .strict()
+      .optional(),
+    /** The latest race; absent until the loop raced. */
+    race: LoopRaceSummarySchema.optional()
   })
   .strict()
 export type LoopSnapshot = Omit<z.infer<typeof LoopSnapshotSchema>, 'agent'> & { agent: TuiAgent }
@@ -242,7 +262,9 @@ export const LoopWorktreeSummarySchema = z
         /** Absent on Standard loops. */
         goalStatus: AdaptiveLoopStatusSchema.optional(),
         /** The loop's results trade off and a person has to say which one to prefer. */
-        asksForResult: z.literal(true).optional()
+        asksForResult: z.literal(true).optional(),
+        /** The loop's latest race, while it is open. */
+        race: LoopRaceSummarySchema.pick({ state: true, workers: true }).optional()
       })
       .strict()
   })
@@ -290,6 +312,18 @@ export const LoopCreateInputSchema = z
     message: BUDGET_NEEDS_ADAPTIVE,
     path: ['config', 'budget']
   })
+  .refine(({ config }) => !config.agents || config.adaptive !== undefined, {
+    message: AGENT_PLAN_NEEDS_ADAPTIVE,
+    path: ['config', 'agents']
+  })
+  .refine(({ config }) => !config.race || config.adaptive !== undefined, {
+    message: RACE_NEEDS_ADAPTIVE,
+    path: ['config', 'race']
+  })
+  .refine(({ config }) => !config.resetApproval || config.adaptive !== undefined, {
+    message: RESET_APPROVAL_NEEDS_OBJECTIVE,
+    path: ['config', 'resetApproval']
+  })
 export type LoopCreateInput = Omit<z.infer<typeof LoopCreateInputSchema>, 'agent'> & {
   agent: TuiAgent
 }
@@ -308,7 +342,9 @@ export const LoopErrorCodeSchema = z.enum([
   'loop_decision_stale',
   'loop_config_unsupported',
   /** A loop's own agent asked to change its limits or goal. */
-  'loop_limit_refused'
+  'loop_limit_refused',
+  /** A loop won't pay for one more agent, and none was started. The message says why. */
+  'loop_start_refused'
 ])
 export type LoopErrorCode = z.infer<typeof LoopErrorCodeSchema>
 
@@ -455,7 +491,13 @@ export const LoopEditPatchSchema = LoopConfigSchema.partial()
     /** Null returns the loop to `sessionPolicy`. */
     handoff: LoopHandoffConfigSchema.nullable().optional(),
     /** Null stops asking for advice. */
-    referee: LoopRefereeConfigSchema.nullable().optional()
+    referee: LoopRefereeConfigSchema.nullable().optional(),
+    /** Null leaves the loop to its own agent alone. */
+    agents: LoopAgentPlanSchema.nullable().optional(),
+    /** Null stops racing. */
+    race: LoopRaceConfigSchema.nullable().optional(),
+    /** Null lets the host start fresh sessions without asking. */
+    resetApproval: LoopResetApprovalSchema.nullable().optional()
   })
   .strict()
 export type LoopEditPatch = z.infer<typeof LoopEditPatchSchema>

@@ -69,6 +69,13 @@ describe('LoopDecisionCard', () => {
     expect(onAnswer.mock.calls).toEqual([['decline']])
   })
 
+  it('says that a changed loop no longer needs an answer about its session', () => {
+    render(<LoopDecisionResult decision={{ id: 'd', kind: 'reset', state: 'superseded', at: 1 }} />)
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'The loop changed, so its question about a fresh session no longer applies.'
+    )
+  })
+
   it('does not call a reset with an unknown end a restore', () => {
     render(<LoopDecisionResult decision={{ id: 'd', kind: 'reset', state: 'unknown', at: 1 }} />)
     expect(screen.getByRole('status')).toHaveTextContent(

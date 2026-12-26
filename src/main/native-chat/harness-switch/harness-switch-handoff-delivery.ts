@@ -273,6 +273,20 @@ type HandoffSendContext = {
   harnessHandoff?: HarnessHandoffDelivery
 }
 
+/** The `/` list a send is read against: whether it opens with a command or with the person's words. */
+export function commandsForSend(
+  ctx: Pick<HandoffSendContext, 'sessionId' | 'record' | 'adapter' | 'sharedSkills'>
+): AgentSessionSlashCommand[] | undefined {
+  if (ctx.sharedSkills) {
+    return ctx.sharedSkills.commands(ctx.sessionId)
+  }
+  const record = ctx.record()
+  return (
+    ctx.adapter.readCommands?.(ctx.sessionId) ??
+    (record ? ctx.adapter.atRestCommands?.read(record) : undefined)
+  )
+}
+
 /**
  * The handoff to put in front of `delivered`, the body a send hands the adapter after any stopped
  * history it carries; null when the chat owes none or this send is not one that takes it.
@@ -291,10 +305,7 @@ export async function attachHarnessHandoff(
   if (!record || !pending || !harnessHandoff) {
     return null
   }
-  const commands = ctx.sharedSkills
-    ? ctx.sharedSkills.commands(ctx.sessionId)
-    : (ctx.adapter.readCommands?.(ctx.sessionId) ?? ctx.adapter.atRestCommands?.read(record))
-  if (!isConversationalHandoffSend(sent, commands)) {
+  if (!isConversationalHandoffSend(sent, commandsForSend(ctx))) {
     return null
   }
   const target = {

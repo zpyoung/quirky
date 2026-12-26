@@ -4,6 +4,7 @@ import type { LoopRubric } from '../../shared/fork-loops/loop-rubric'
 import {
   assessRubric,
   nextAssessmentStep,
+  personNeededFor,
   type RubricAssessment,
   type RubricDefinition
 } from '../../shared/fork-loops/rubric-assessment'
@@ -15,7 +16,12 @@ import {
 } from './loop-evaluator'
 import type { CollectedRubricArtifact } from './loop-rubric-artifacts'
 import { buildRubricPrompt, parseRubricAnswers, storableRubricAnswers } from './loop-rubric-prompt'
-import { askRubricAssessor, reportNothingSent, RUBRIC_CALL_ABORTED } from './loop-rubric-runner'
+import {
+  askRubricAssessor,
+  reportNothingSent,
+  RUBRIC_CALL_ABORTED,
+  RUBRIC_PICTURES_MISSED
+} from './loop-rubric-runner'
 import type {
   LoopRubricStore,
   RubricCallPurpose,
@@ -43,7 +49,10 @@ export async function askRecorded(
   context: RubricCallContext,
   key: RubricMeasurementKey,
   purpose: RubricCallPurpose,
-  question: Pick<Parameters<typeof askRubricAssessor>[0], 'buildPrompt' | 'readAnswers'>
+  question: Pick<
+    Parameters<typeof askRubricAssessor>[0],
+    'buildPrompt' | 'readAnswers' | 'pictures'
+  >
 ): Promise<RubricCallOutcome> {
   const { store, cli, binary, judgmentId, meter, signal } = context
   const aborted: RubricCallOutcome = { ok: false, stopped: RUBRIC_CALL_ABORTED }
@@ -113,12 +122,22 @@ function shouldAsk(
   )
 }
 
+/** Without a person, a judge that can't see pictures would be paid for again in every round. */
+function missedPictures(calls: readonly StoredRubricCall[]): string | null {
+  return calls.every(({ answers }) => answers === null) &&
+    calls.some(({ failure }) => failure === RUBRIC_PICTURES_MISSED)
+    ? RUBRIC_PICTURES_MISSED
+    : null
+}
+
 type RubricSample = {
   assessment: RubricAssessment
   calls: StoredRubricCall[]
   /** Why judging stopped before it was settled; null when it ran its course. */
   stopped: string | null
   isRefused: boolean
+  /** The code of what only a person can settle. */
+  needsPerson: string | null
 }
 
 /** Judges one version, one call at a time, for as long as an answer could still change the outcome. */
@@ -141,6 +160,7 @@ export async function sampleRubric(
   while (shouldAsk(subject.rubric, assessment, calls)) {
     const asked = await askRecorded(context, key, 'absolute', {
       buildPrompt: (nonce) => buildRubricPrompt({ nonce, requirements, rubric, artifacts }),
+      pictures: artifacts.flatMap(({ picture }) => picture ?? []),
       readAnswers: (reply, nonce) => {
         const answers = parseRubricAnswers(reply, nonce)
         return answers && storableRubricAnswers(answers, rubric, artifacts)
@@ -151,11 +171,23 @@ export async function sampleRubric(
         assessment,
         calls,
         stopped: asked.stopped,
-        isRefused: asked.refusal !== undefined
+        isRefused: asked.refusal !== undefined,
+        needsPerson: null
       }
     }
     calls.push(asked.call)
     assessment = assess()
   }
-  return { assessment, calls, stopped: null, isRefused: false }
+  const spent = {
+    samplesUsed: calls.length,
+    maxSamples: subject.rubric.maxSamples,
+    allowanceLeft: true
+  }
+  return {
+    assessment,
+    calls,
+    stopped: null,
+    isRefused: false,
+    needsPerson: personNeededFor(assessment, spent) ?? missedPictures(calls)
+  }
 }

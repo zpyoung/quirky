@@ -12,7 +12,9 @@ import {
   tradeoffMetrics
 } from './adaptive-objective'
 import {
+  describeUnmet,
   JUDGED_WORKSPACE_CHANGED,
+  PERSON_NEEDED_PREFIX,
   type ObjectiveReading,
   type ProgressVerdict,
   type UnmetItem
@@ -41,7 +43,7 @@ import {
 import type { ObservationReason } from './loop-decision-rules'
 import { knownProgress } from './loop-known-progress'
 import { isNoProgress } from './loop-progress'
-import { LOOP_NO_PROGRESS_ITERATIONS } from './loop-types'
+import { LOOP_NO_PROGRESS_ITERATIONS, type PauseReason } from './loop-types'
 
 /** What the evidence says, before caps, approvals and pacing have their say. */
 export type ObjectiveAssessment = {
@@ -56,6 +58,8 @@ export type ObjectiveAssessment = {
     | { kind: 'watch'; until: number }
     | { kind: 'unmeasurable' }
     | { kind: 'work' }
+    /** A person has to act; `detail` is a code. */
+    | { kind: 'pause'; reason: PauseReason; detail: string }
   detail: string
   progress: ProgressVerdict | null
   /** The last iterations all produced readings and none beat what came before. */
@@ -105,22 +109,25 @@ export function unmetConstraints(group: EvidenceGroup, constraints: readonly Har
   )
 }
 
-export function describeUnmet(unmet: readonly UnmetItem[]): string {
-  return unmet
-    .map(({ id, status, detail }) => `${id} ${status}${detail ? ` (${detail})` : ''}`)
-    .join('; ')
-}
-
 type SignalEvidence = { status: EvidenceStatus; detail?: string }
 
+function needsPerson({ detail }: SignalEvidence): boolean {
+  return detail?.startsWith(PERSON_NEEDED_PREFIX) ?? false
+}
+
 /**
- * Why evidence without a failure settles nothing: it could not be measured, or only an evaluator is
- * missing and another iteration gives it something to judge.
+ * Why evidence without a failure settles nothing: it could not be measured, a judge is missing that
+ * another iteration gives something to judge, or a person has to look.
  */
-function evidenceGap(evidence: readonly SignalEvidence[]): 'unreadable' | 'unjudged' | null {
+function evidenceGap(
+  evidence: readonly SignalEvidence[]
+): 'unreadable' | 'unjudged' | 'person-needed' | null {
   const missing = evidence.filter(({ status }) => status === 'unavailable')
   if (missing.length === 0 || evidence.some(({ status }) => status === 'failed')) {
     return null
+  }
+  if (missing.some(needsPerson)) {
+    return 'person-needed'
   }
   return missing.every(({ detail }) => detail === JUDGED_WORKSPACE_CHANGED)
     ? 'unjudged'
@@ -235,10 +242,15 @@ export function assessComplete(
     ...unmetConstraints(current, constraints)
   ]
   const outcomes = completeOutcomes(evidence.groups, required)
-  const { stalled, unreadable } = recentRun(evidence, outcomes, (group) => [
+  const evidenceIn = (group: EvidenceGroup): SignalEvidence[] => [
     ...required.map(({ id }) => signalEvidence(group, id)),
     ...constraints.map((constraint) => constraintEvidence(group, constraint))
-  ])
+  ]
+  const { stalled, unreadable } = recentRun(evidence, outcomes, evidenceIn)
+  // whoever resumed the loop has seen it, so the work gets another turn first
+  const awaitsPerson =
+    evidenceGap(evidenceIn(current)) === 'person-needed' &&
+    (settled.at(-1)?.endedAt ?? 0) > evidence.attemptsSince
   const passing = required.length - unmetSignals.length
   const summary = `${passing} of ${required.length} required signals pass`
   const pending = [
@@ -254,7 +266,7 @@ export function assessComplete(
           ? { kind: 'observe', signals: pending, reason: 'verify' }
           : unmet.length === 0
             ? { kind: 'accept' }
-            : unreadable
+            : unreadable || awaitsPerson
               ? { kind: 'unmeasurable' }
               : { kind: 'work' },
     detail: unmet.length === 0 ? summary : `${summary}; missing ${describeUnmet(unmet)}`,
@@ -416,6 +428,14 @@ export function groupOutcomes(
 /** What an outcome counts for: a state that looks better but is no new best adds nothing. */
 export function countedProgress({ known, advanced }: GroupOutcome): ProgressVerdict {
   return known === 'progress' && !advanced ? 'no-material-change' : known
+}
+
+/** A critic only reads work that passes every check, so nothing else shows that a finding is fixed. */
+export function withClosedFinding(
+  progress: ProgressVerdict,
+  closedFinding: boolean
+): ProgressVerdict {
+  return closedFinding && progress === 'no-material-change' ? 'progress' : progress
 }
 
 export function assessImprove(

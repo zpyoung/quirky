@@ -22,6 +22,7 @@ import type { TuiAgent } from '../../../shared/tui-agent'
 import { AdaptiveAdvancedFields } from './adaptive/AdaptiveAdvancedFields'
 import type { AdaptiveDraft, AdaptiveFieldError } from './adaptive/adaptive-draft-state'
 import type { AdaptiveHostSupport } from './adaptive/adaptive-host-support'
+import { RaceFields, type RaceFieldsLoop } from './adaptive/RaceFields'
 import { LoopModeField } from './adaptive/LoopModeField'
 import { IntervalFields } from './loop-config-fields'
 import { LoopRefereeField } from './LoopRefereeField'
@@ -161,6 +162,8 @@ export function LoopSetupSettingsSidebar({
   goalErrors,
   support,
   tradeoffProblem,
+  agentPlanProblem,
+  raceLoop,
   onModeChange,
   onAgentChange,
   ...section
@@ -176,6 +179,8 @@ export function LoopSetupSettingsSidebar({
   support: AdaptiveHostSupport
   /** Why the host would refuse to compare results. */
   tradeoffProblem: string | null
+  agentPlanProblem: string | null
+  raceLoop: RaceFieldsLoop
   onModeChange: (adaptive: boolean) => void
   onAgentChange: (agent: TuiAgent, overrides?: AgentLaunchOverrides) => void
 }): React.JSX.Element {
@@ -233,7 +238,30 @@ export function LoopSetupSettingsSidebar({
                 isFolderWorkspace={!showCheckpointCommits}
                 tradeoffProblem={tradeoffProblem}
                 showCost={showCost}
+                recovery={{
+                  hostRestores: support.checkpoints,
+                  hostAsksBeforeReset: support.resetApproval,
+                  adviceCanReset:
+                    section.draft.referee === 'act' && section.draft.handoffPolicy === 'adaptive'
+                }}
+                agentPlan={{
+                  hostExplores: support.agents,
+                  hostRotates: support.agentRotation,
+                  agentTarget: target,
+                  main: { agent, model: section.draft.launchOverrides?.model },
+                  problem: agentPlanProblem
+                }}
               />
+              <div className="pt-4">
+                <RaceFields
+                  draft={goal.race}
+                  errors={goalErrors}
+                  update={(race) => section.update({ adaptive: { ...goal, race } })}
+                  idPrefix="loop-setup"
+                  showCost={showCost}
+                  loop={raceLoop}
+                />
+              </div>
               <div className="pt-4">
                 <LoopRefereeField
                   value={section.draft.referee}

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ADAPTIVE_LOOP_CHANNELS } from '../../../../../shared/fork-loops/adaptive-loop-api'
+import { completeObjective } from '../../../../../shared/fork-loops/adaptive-loop.test-fixture'
 import { LOOPS_CHANNELS } from '../../../../../shared/fork-loops/api'
 import { LOOP_CHECKPOINT_CHANNELS } from '../../../../../shared/fork-loops/loop-checkpoint-api'
 import {
@@ -440,6 +441,46 @@ describe('loops RPC handlers', () => {
       })
     ).rejects.toThrow('Paired clients cannot launch an agent with Full access.')
     expect(create).not.toHaveBeenCalled()
+  })
+
+  it('holds every agent in the pool to the same rule, on create and on edit', async () => {
+    const { service, ctx } = createHarness()
+    const create = vi.spyOn(service, 'create').mockResolvedValue(snapshotOf())
+    const edit = vi.spyOn(service, 'edit').mockResolvedValue(snapshotOf())
+    const paired: RpcContext = { ...ctx, caller: { kind: 'paired-device', deviceId: 'd-1' } }
+    const agents = (permissionMode: string) => ({
+      version: 1,
+      exploration: 'other-agents',
+      pool: [
+        { id: 'a', agent: 'claude', permissionMode: 'plan' },
+        { id: 'b', agent: 'codex', permissionMode }
+      ],
+      maxChanges: 4
+    })
+    const createWith = (mode: string) =>
+      call(
+        LOOPS_CHANNELS.create,
+        {
+          ...CREATE_PARAMS,
+          preset: 'until-done',
+          queueItems: undefined,
+          config: {
+            ...CONFIG,
+            done: {},
+            adaptive: { version: 1, evidenceScope: 'loop', objective: completeObjective },
+            agents: agents(mode)
+          }
+        },
+        paired
+      )
+    const editWith = (mode: string) =>
+      call(LOOPS_CHANNELS.edit, { loopId: 'loop-1', patch: { agents: agents(mode) } }, paired)
+    await expect(createWith('full-access')).rejects.toThrow('Full access')
+    await expect(editWith('full-access')).rejects.toThrow('Full access')
+    expect([create, edit].map((method) => method.mock.calls.length)).toEqual([0, 0])
+    await createWith('ask')
+    await editWith('ask')
+    expect([create, edit].map((method) => method.mock.calls.length)).toEqual([1, 1])
   })
 
   it('offers no way to change the agent or its launch settings on edit', () => {

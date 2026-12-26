@@ -19,6 +19,7 @@ import type { IterationSummary, LoopSnapshot } from '../../../shared/fork-loops/
 import { useLoopHostCapabilities } from './adaptive/adaptive-host-support'
 import { unknownGoalText } from './adaptive/adaptive-status-labels'
 import { AdaptiveGoalPanel } from './adaptive/AdaptiveGoalPanel'
+import { loopNamesAgents } from './adaptive/loop-agent-names'
 import { LoopDecisionCard, LoopDecisionResult } from './adaptive/LoopDecisionCard'
 import { useGoalClock } from './adaptive/use-goal-clock'
 import { useLoopHostRead } from './adaptive/use-loop-host-read'
@@ -119,13 +120,15 @@ function LoopRailPanel({
     loopActionAvailability(action, { loop, capabilities, contact: blocked ? 'lost' : 'live' })
   const skippedTicks = skippedTicksLabel(loop)
   const hint = unverifiableHint(loop)
-  const detailIteration =
+  const recentIteration =
     openIteration === null
       ? undefined
       : loop.recentIterations.find(
           (iteration) =>
             iteration.n === openIteration.n && iteration.attempt === openIteration.attempt
         )
+  // only the attempts of a goal reach further back than the loop's own list
+  const detailIteration = view ? openIteration : recentIteration
   const resume = (addIterations?: number): void =>
     void run((api) =>
       api.resume(
@@ -327,6 +330,8 @@ function LoopRailPanel({
           loopId={loop.id}
           host={host}
           iteration={detailIteration}
+          recent={recentIteration}
+          namesAgents={loopNamesAgents(loop, capabilities)}
           adaptive={view ? adaptive : undefined}
           goalRevision={revision}
           onBack={() => setOpenIteration(null)}

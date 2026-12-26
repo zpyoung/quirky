@@ -26,6 +26,7 @@ import {
 import { printResult } from '../format'
 import { RuntimeClientError } from '../runtime/types'
 import { withoutDoneFlags } from './adaptive-options'
+import { assertAgentsAndRaceFit } from './agent-race-options'
 import { LOOP_BUDGET_HANDLERS } from './budget-commands'
 import { LOOP_DECISION_HANDLERS } from './decision-commands'
 import { formatLoopChange, formatLoopDetail, formatLoopList } from './format'
@@ -33,6 +34,8 @@ import { readGoalSettings, type GoalSettings } from './goal-settings'
 import { readHandoffFlags } from './handoff-flags'
 import { resolveLoopWorktreeId } from './loop-worktree-argument'
 import { readRefereeFlags } from './referee-flags'
+import { LOOP_RESUME_HANDLERS } from './resume-command'
+import { getBooleanFlag } from './switch-flag'
 
 type Flags = Map<string, string | boolean>
 
@@ -51,17 +54,6 @@ async function requireLoopsCapability(context: HandlerContext): Promise<readonly
     )
   }
   return status.result.capabilities
-}
-
-export function getBooleanFlag(flags: Flags, name: string): boolean | undefined {
-  const value = flags.get(name)
-  if (value === undefined || typeof value === 'boolean') {
-    return value
-  }
-  if (value === 'true' || value === 'false') {
-    return value === 'true'
-  }
-  throw invalid(`--${name} is a switch; pass it bare or as --${name}=true|false (got "${value}")`)
 }
 
 function getEnumFlag<T extends string>(
@@ -401,6 +393,8 @@ export const LOOP_HANDLERS: Record<string, CommandHandler> = {
     if (referee) {
       draft.input.config.referee = referee
     }
+    const config = { ...draft.input.config, ...goal }
+    assertAgentsAndRaceFit(goal, config)
     const worktreeId = await resolveLoopWorktreeId(
       context,
       getOptionalStringFlag(context.flags, 'worktree') ?? 'current'
@@ -408,7 +402,7 @@ export const LOOP_HANDLERS: Record<string, CommandHandler> = {
     const created = await context.client.call<LoopSnapshot>(LOOPS_CHANNELS.create, {
       worktreeId,
       ...draft.input,
-      config: { ...draft.input.config, ...goal },
+      config,
       ...(draft.queueItems.length === 0 ? {} : { queueItems: draft.queueItems })
     })
     printResult(created, context.json, (loop) => formatLoopChange('Started', loop))
@@ -438,19 +432,6 @@ export const LOOP_HANDLERS: Record<string, CommandHandler> = {
       LOOPS_CHANNELS.pause,
       { loopId: requireLoopId(context.flags), mode: 'after-iteration' },
       'Pausing'
-    )
-  },
-  'loop resume': async (context) => {
-    await requireLoopsCapability(context)
-    const addIterations = getOptionalPositiveIntegerFlag(context.flags, 'add-iterations')
-    await callLoopMutation(
-      context,
-      LOOPS_CHANNELS.resume,
-      {
-        loopId: requireLoopId(context.flags),
-        ...(addIterations === undefined ? {} : { addIterations })
-      },
-      'Resumed'
     )
   },
   'loop stop': async (context) => {
@@ -504,6 +485,7 @@ export const LOOP_HANDLERS: Record<string, CommandHandler> = {
     if (Object.keys(patch).length === 0) {
       throw invalid('Nothing to edit; pass at least one setting flag')
     }
+    assertAgentsAndRaceFit(goal, { ...config, ...patch })
     const expectedRevision =
       capabilities.includes(LOOPS_DECISIONS_RUNTIME_CAPABILITY) && revisions
         ? { expectedRevision: revisions.config }
@@ -516,5 +498,6 @@ export const LOOP_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   ...LOOP_BUDGET_HANDLERS,
-  ...LOOP_DECISION_HANDLERS
+  ...LOOP_DECISION_HANDLERS,
+  ...LOOP_RESUME_HANDLERS
 }

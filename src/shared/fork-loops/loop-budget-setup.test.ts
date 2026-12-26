@@ -53,6 +53,29 @@ describe('loopBudgetSetupProblem', () => {
     expect(problem({ caps: { maxActiveMinutes: 30 }, budget: { required: ['time'] } })).toBeNull()
   })
 
+  it('counts the time a critic needs toward the time that checks need', () => {
+    const required = {
+      caps: { maxActiveMinutes: 30 },
+      budget: { required: ['time' as const], finalChecks: { activeMinutes: 3 } }
+    }
+    const critic = {
+      agent: 'claude' as const,
+      model: 'opus',
+      artifacts: [{ id: 'diff', kind: 'diff' as const }],
+      maxRounds: 3
+    }
+    const agents = {
+      version: 1 as const,
+      exploration: 'keep-going' as const,
+      pool: [],
+      maxChanges: 1
+    }
+    expect(problem({ ...required, agents })).toBeNull()
+    expect(problem({ ...required, agents: { ...agents, critic } })).toBe(
+      'time-reserve-below-checks'
+    )
+  })
+
   it('counts every reading of a trade-off toward the time that checks need', () => {
     const metric = { command: 'bench', timeoutSeconds: 60, unit: 'ms' }
     const improve = (tradeoffs?: ImproveObjective['tradeoffs']): AdaptiveLoopConfig => ({

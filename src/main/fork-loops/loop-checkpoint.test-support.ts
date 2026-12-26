@@ -19,6 +19,7 @@ import type { LoopEvidenceTools, LoopTargets } from './loop-driver-types'
 import { createHarness, PASS } from './loop-driver.test-support'
 import { createLocalLoopFilesystem } from './loop-notes-file'
 import { createLoopOwnerDecisions, proposeLoopDecision } from './loop-owner-decisions'
+import { RESET_EXECUTOR } from './loop-reset-approval'
 import { restoreExecutor } from './loop-restore-decision'
 import { LoopService } from './loop-service'
 import { createLoopWorkspaceWriters } from './loop-workspace-writers'
@@ -273,7 +274,7 @@ export function createCheckpointHarness(options: {
   const now = (): number => base.state.clock
   const ownerDecisions = createLoopOwnerDecisions({
     database: base.database,
-    executors: { restore: restoreExecutor(() => service.checkpoints()) },
+    executors: { restore: restoreExecutor(() => service.checkpoints()), reset: RESET_EXECUTOR },
     now
   })
   const service: LoopService = new LoopService({
@@ -315,6 +316,7 @@ export function createCheckpointHarness(options: {
     profile,
     agents,
     evidence: tools,
+    targets,
     recording,
     ownerDecisions,
     service,

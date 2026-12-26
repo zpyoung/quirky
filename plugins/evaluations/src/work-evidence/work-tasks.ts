@@ -3,11 +3,13 @@
 // itself opened, the chat that asked for a peer or was started fresh, or the key of a benchmark. Never
 // a time or a title. A chat that another one delegated to is a part of that one, and never on its own.
 
+import { sumOrNull } from '../evidence/unit-range'
 import type { StoredLoop } from '../loops/loop-store'
 import {
-  chargeCost,
   factsBySubject,
+  humanMinutes,
   isProblem,
+  operationCharges,
   pullRequestOutcome,
   reopenedAt,
   type Charge,
@@ -103,11 +105,6 @@ export const pullRequestKeys = ({ pullRequests }: Pick<HeldRecord, 'pullRequests
     ? pullRequests.flatMap(({ url }) => identifyPullRequest(url)?.key ?? [])
     : []
 
-const sum = (values: readonly (number | null)[]): number | null =>
-  values.some((value) => value === null)
-    ? null
-    : values.reduce<number>((total, value) => total + (value ?? 0), 0)
-
 export function workTasks({
   records,
   ledger,
@@ -158,11 +155,12 @@ export function workTasks({
       joined.join(own, `benchmark ${JSON.stringify([set, arm, id, repetition])}`)
     }
   }
-  const liveIds = new Set(liveRuns.map(({ runId }) => runId))
-  for (const { runId, parentRunId } of liveRuns) {
+  for (const run of liveRuns) {
+    const { runId } = run
+    const parent = attribution.parentOf(run)
     joined.root(node.run(runId))
-    if (parentRunId !== null && liveIds.has(parentRunId)) {
-      joined.join(node.run(runId), node.run(parentRunId))
+    if (parent && isLive(parent)) {
+      joined.join(node.run(runId), node.run(parent.runId))
     }
     chatsOfRun(runId)
       .filter((chat) => !apart.has(chat))
@@ -272,12 +270,19 @@ export function workTasks({
           // It never ran, so it can't have been the last word.
           attempts.at(-1)?.end !== 'unavailable'
       )
+    // Once another one took its place, the checks of a closed one say nothing about the work.
+    const closed = prs.filter(({ state }) => state === 'closed').map(({ key }) => key)
+    const replaced = new Set(closed.length < prs.length ? closed : [])
     const ciFailed =
       own.some(
         ({ pullRequests }) =>
           isKnown(pullRequests) &&
-          pullRequests.some(({ checks }) => checks.at(-1)?.verdict === 'failed')
-      ) || prs.some(({ checks }) => checks === 'failure')
+          pullRequests.some(
+            ({ url, checks }) =>
+              checks.at(-1)?.verdict === 'failed' &&
+              !replaced.has(identifyPullRequest(url)?.key ?? url)
+          )
+      ) || prs.some(({ key, checks }) => checks === 'failure' && !replaced.has(key))
     const verdict: { state: WorkState; reason: TaskReason } = !newest
       ? { state: 'unknown', reason: 'claims-unknown' }
       : all.some((unit) => unit.verdict.reason === 'conflict')
@@ -291,7 +296,6 @@ export function workTasks({
               : newest.verdict
     const starts = [...all, ...loops].flatMap(({ startedAt }) => startedAt ?? [])
     const startedAt = starts.length === 0 ? null : Math.min(...starts)
-    const minutes = issueFacts.flat().filter(({ fact }) => fact === 'human-minutes')
     const verifiedAt = verdict.state === 'verified' ? newest?.verifiedAt : null
     const [benchmark] = group.records.flatMap(({ task }) => task ?? [])
     return {
@@ -309,32 +313,18 @@ export function workTasks({
       attempts: [...all.flatMap(({ attempts }) => attempts), ...loops],
       charges: [
         ...[...all, ...loops].flatMap(({ charges }) => charges),
-        ...ledger.charges
-          .filter(
-            ({ issueKey, kind, operationId }) =>
-              issues.includes(issueKey) &&
-              isLiveCharge(kind) &&
-              !ledger.runChargeIds.has(operationId)
-          )
-          .map((charge) => ({
-            id: `operation:${charge.operationId}`,
-            at: charge.occurredAt,
-            kind: charge.kind,
-            cost: chargeCost(charge)
-          }))
+        ...operationCharges(ledger, issues).filter(({ kind }) => isLiveCharge(kind))
       ],
-      interventions: loops.length > 0 ? null : sum(all.map(({ interventions }) => interventions)),
-      corrections: sum(all.map(({ corrections }) => corrections)),
-      minutes:
-        minutes.length === 0
-          ? null
-          : minutes.reduce((total, { value }) => total + Number(value), 0),
+      interventions:
+        loops.length > 0 ? null : sumOrNull(all.map(({ interventions }) => interventions)),
+      corrections: sumOrNull(all.map(({ corrections }) => corrections)),
+      minutes: humanMinutes(issueFacts.flat()),
       startedAt,
       elapsedMs:
         verdict.state !== 'verified'
           ? null
           : benchmark
-            ? sum(all.map(({ elapsedMs }) => elapsedMs))
+            ? sumOrNull(all.map(({ elapsedMs }) => elapsedMs))
             : verifiedAt && startedAt !== null && verifiedAt >= startedAt
               ? verifiedAt - startedAt
               : null,

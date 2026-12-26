@@ -202,6 +202,15 @@ jobs:
             **/appearance-screenshots/*
             ${{ runner.temp }}/frozen/host.sha256
             ${{ runner.temp }}/frozen/source
+      # Playwright keeps a test's trace, screenshot and error context only when it fails.
+      - name: Upload Playwright traces
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-traces-packaged
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore
   removal:
     if: ${{ !inputs.frozen_run && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     runs-on: ubuntu-24.04
@@ -238,3 +247,12 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y openbox xvfb xdotool ripgrep x11-utils zsh
           xvfb-run -a bash .github/scripts/e2e-with-window-manager.sh env SKIP_BUILD=1 pnpm run test:e2e \
             tests/e2e/plugin-workflow.spec.ts tests/e2e/plugin-demo.spec.ts --workers=1
+      # Playwright keeps a test's trace, screenshot and error context only when it fails.
+      - name: Upload Playwright traces
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-traces-removal
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore

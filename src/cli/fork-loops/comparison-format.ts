@@ -10,6 +10,7 @@ import {
   type LoopResultComparison
 } from '../../shared/fork-loops/loop-checkpoint'
 import { formatDollars } from '../../shared/fork-loops/loop-dollars'
+import { loopReasonText, withReasonText } from '../../shared/fork-loops/loop-reason-text'
 import { resultQuestionText, resultReasonText } from '../../shared/fork-loops/loop-result-text'
 
 type NameOf = (metricId: string) => string
@@ -43,7 +44,7 @@ const SELECTED_TEXT: Record<SelectionReason, string> = {
 function formatMeasure(name: string, unit: string, measure: LoopComparedMeasure): string {
   const { value, low, high, readings, needed, reason } = measure
   if (value === null) {
-    return `${name} not measured${reason === null ? '' : `: ${reason}`}`
+    return `${name} not measured${reason === null ? '' : `: ${withReasonText(reason, loopReasonText)}`}`
   }
   const range =
     low === null || high === null || low === high

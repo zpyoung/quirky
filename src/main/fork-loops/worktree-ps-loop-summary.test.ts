@@ -36,6 +36,22 @@ function loop(overrides: Partial<LoopSnapshot> & { id: string }): LoopSnapshot {
 }
 
 describe('summarizeWorktreeLoops', () => {
+  it('tells about a race only while it is open', () => {
+    const racing = (state: 'running' | 'needs-choice' | 'applied') =>
+      summarizeWorktreeLoops(
+        [
+          loop({
+            id: 'a',
+            race: { id: 'race-1', revision: 2, state, workers: { total: 3, working: 2 } }
+          })
+        ],
+        'repo::/wt'
+      )?.primary.race
+    expect(racing('running')).toEqual({ state: 'running', workers: { total: 3, working: 2 } })
+    expect(racing('needs-choice')?.state).toBe('needs-choice')
+    expect(racing('applied')).toBeUndefined()
+  })
+
   it('returns undefined when the worktree has no loops', () => {
     expect(summarizeWorktreeLoops([], 'repo::/wt')).toBeUndefined()
     expect(

@@ -129,7 +129,7 @@ export const LIFECYCLE_STORIES: readonly LifecycleStory[] = [
 async function stateOf(mapping: LifecycleMapping): Promise<LifecycleState | null> {
   const view = await mapping.view()
   const names = (ids: readonly string[]): string[] =>
-    [...new Set(ids.map((id) => mapping.nameOf(id)))].toSorted()
+    [...new Set(ids.map((id) => mapping.nameOf(id)))].sort()
   return (
     view && {
       parent: view.state,

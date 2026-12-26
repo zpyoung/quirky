@@ -7,6 +7,7 @@ import type {
   UsageTotals
 } from '../../shared/fork-loops/loop-types'
 import type { AgentStatusIpcPayload } from '../../shared/agent-status-types'
+import type { RaceBinding } from '../../shared/fork-loops/loop-race'
 import type {
   HandoffChoice,
   HandoffEffect,
@@ -27,6 +28,8 @@ import type { TerminalInputStatusRow } from '../runtime/runtime-hook-agent-row-s
 import type { AgentRelaunchRuntime } from './agent-session-relaunch'
 import type { InputAttribution } from './input-attribution'
 import type { IterationObserver } from './iteration-observer'
+import type { LoopAgentChangeStore } from './loop-agent-change-store'
+import type { LoopAgentServices } from './loop-agent-services'
 import type { AttemptOrigin } from './loop-attempt-input'
 import type { LoopAttemptRecorder } from './loop-attempt-recording'
 import type { LoopBudgetLedger } from './loop-budget-ledger'
@@ -38,15 +41,22 @@ import type { LoopEvaluationArgs } from './loop-evaluator'
 import type { LoopFlowQueries } from './loop-flow-queries'
 import type { LoopHandoffRecords } from './loop-handoff-records'
 import type { LoopWorkspaceTarget } from './loop-notes-file'
+import type { LoopNestedWork } from './loop-nested-work'
 import type { LoopNotifyEvent } from './loop-notify'
 import type { LoopDecisionProposal } from './loop-owner-decisions'
+import type { LoopRaceTurns } from './loop-race-turn'
 import type { LoopRefereeRecords } from './loop-referee-records'
 import type { LoopRubricAssessor } from './loop-rubric-assessor'
 import type { LoopStore } from './loop-store'
 import type { LoopSessionTotals } from './loop-usage'
 
 export type LoopAgentStatusRow = TerminalInputStatusRow &
-  Partial<Pick<AgentStatusIpcPayload, 'receivedAt' | 'providerSessionOnly' | 'restoredUnconfirmed'>>
+  Partial<
+    Pick<
+      AgentStatusIpcPayload,
+      'prompt' | 'receivedAt' | 'providerSessionOnly' | 'restoredUnconfirmed'
+    >
+  >
 
 export type LoopTargets = {
   workspace: LoopWorkspaceTarget
@@ -63,6 +73,8 @@ export type LoopDriverRuntime = AgentRelaunchRuntime & {
       title?: string
       agentArgs?: string | null
       launchPreferences?: AgentLaunchPreferences
+      /** Laid over the environment that the launch itself plans. */
+      accountEnv?: Record<string, string>
     }
   ): Promise<RuntimeTerminalCreate>
   sendTerminalAgentPrompt?(
@@ -138,6 +150,12 @@ export type LoopEvidenceTools = {
   readUsageLimit(agent: TuiAgent): { provider: 'claude' | 'codex'; resetsAt: number | null } | null
 }
 
+/** Where a race worker's session ran. */
+export type LoopRaceWorkerSession = Pick<RaceBinding, 'agent' | 'worktreeId'> & {
+  /** Its process was seen to end, so its total can't rise any more. */
+  isOver: boolean
+}
+
 /** Where a replacement's inputs come from. Without a source, its answers count as unknown. */
 export type LoopHandoffSources = {
   records: LoopHandoffRecords
@@ -172,10 +190,25 @@ export type LoopDriverDeps = {
   ledger?: LoopBudgetLedger
   /** Adaptive loops with a ledger: files what each attempt achieved. */
   attempts?: LoopAttemptRecorder
+  /** Loops with an agent plan: who works now, and who has worked. */
+  agents?: LoopAgentChangeStore
+  /** Acts on agent plans. Without it no loop may have one. */
+  agentServices?: LoopAgentServices
   /** Adaptive loops: pays for the calls of a measuring round. */
   meterFor?(round: LoopCallRound): LoopCallMeter
+  /** Adaptive loops: the agents that the loop's own agents start elsewhere. */
+  nestedWork?: Pick<
+    LoopNestedWork,
+    'start' | 'refresh' | 'mustWaitFor' | 'stopRequested' | 'loopEnded' | 'close'
+  >
   handoffs: LoopHandoffSources
   referee?: LoopRefereeSources
+  /** What a race worker's operation really ran; null when unknown. Without it no loop may race. */
+  raceWorker?(opId: string): LoopRaceWorkerSession | null
+  /** Takes a loop's races at the boundary between two of its iterations. */
+  raceTurns?: LoopRaceTurns
+  /** The race worker whose applied files the loop's own checks measure; undefined for its own work. */
+  verifies?(loopId: string): string | undefined
   targets(worktreeId: string): Promise<LoopTargets>
   /** Evidence for the prompt of a loop with `flowQueries`. It never throws. */
   flowQueries?: LoopFlowQueries

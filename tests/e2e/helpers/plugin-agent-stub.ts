@@ -69,7 +69,8 @@ const quote = (value: string): string => `'${value.replaceAll("'", `'\\''`)}'`
 
 /** `chatView` keeps the plugin's view declared; it then draws nothing until the copy is packed.
  *  `platform` is what the program says it was built for, and `listedModel` what its first model is
- *  called at the provider whose list prices Quirky has. `replyCostUsd` is what each reply costs. */
+ *  called at the provider whose list prices Quirky has. `replyCostUsd` is what Pi says a reply cost;
+ *  without it Pi reports no price. */
 export function createPiBoltStandIn({
   version = '1.5.0',
   platform = 'darwin-arm64',
@@ -111,7 +112,7 @@ export function createPiBoltStandIn({
   // Absolute node and script paths, so the wrapper needs nothing from PATH to run.
   writeFileSync(
     command,
-    `#!/bin/sh\nPI_BOLT_STAND_IN_VERSION=${quote(version)} PI_BOLT_STAND_IN_PLATFORM=${quote(platform)} PI_BOLT_STAND_IN_LISTED_MODEL=${quote(listedModel)} PI_BOLT_STAND_IN_REPLY_COST=${replyCostUsd} exec ${quote(process.execPath)} ${quote(STUB_SCRIPT)} "$@"\n`
+    `#!/bin/sh\nPI_BOLT_STAND_IN_VERSION=${quote(version)} PI_BOLT_STAND_IN_PLATFORM=${quote(platform)} PI_BOLT_STAND_IN_LISTED_MODEL=${quote(listedModel)} PI_BOLT_STAND_IN_REPLY_COST_USD=${quote(String(replyCostUsd))} exec ${quote(process.execPath)} ${quote(STUB_SCRIPT)} "$@"\n`
   )
   chmodSync(command, 0o755)
 

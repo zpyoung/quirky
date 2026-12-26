@@ -7,6 +7,8 @@ import {
   olderHostExpectation,
   olderHostWithResult,
   pendingRestore,
+  rubricExplanation,
+  rubricObjective,
   unlabelledObjective
 } from '../../shared/fork-loops/adaptive-loop.test-fixture'
 import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
@@ -141,6 +143,35 @@ describe('loop show for a loop with a goal', () => {
     expect(text).not.toContain('Detail: usage-unmeasured')
   })
 
+  it('says what a person has to do for a rubric, in the pause and in the reason', () => {
+    const code = 'person_needed:evidence_missing:text:too_large'
+    const detail = `0 of 1 required signals pass; missing tests unavailable (${code})`
+    const paused = {
+      state: 'paused' as const,
+      pauseReason: 'measurement-unavailable' as const,
+      pauseDetail: detail
+    }
+    const text = formatLoopDetail(
+      makeAdaptiveLoop(completeObjective, makeExplanation({ detail }), paused)
+    )
+    expect(text).toContain('Detail: A file: this evidence is too large for the judge.')
+    expect(text).toMatch(/Why: 0 of 1 required signals pass; .*this evidence is too large/)
+    expect(text).not.toContain('person_needed')
+  })
+
+  it('names the pause of a goal in words, and leaves that of a Standard loop as it is', () => {
+    const loop = makeAdaptiveLoop(completeObjective, null, {
+      state: 'paused',
+      pauseReason: 'cap-time',
+      pauseDetail: 'deadline-passed'
+    })
+    expect(formatLoopStatus(loop)).toContain('paused: time cap reached')
+    expect(formatLoopDetail(loop)).not.toContain('deadline-passed')
+    delete loop.config.adaptive
+    expect(formatLoopStatus(loop)).toBe('paused: cap-time')
+    expect(formatLoopDetail(loop)).toContain('Detail: deadline-passed')
+  })
+
   it('lists every protected path that paused a loop', () => {
     const pauseDetail = Array.from({ length: 30 }, (_, n) => `secrets/file-${n}.pem`).join(', ')
     const loop = makeAdaptiveLoop(completeObjective, null, {
@@ -210,6 +241,23 @@ describe('loop iterations', () => {
     expect(text).not.toContain('abcdefghijklmnopqrstuvwxyz')
   })
 
+  it('says why a rubric failed without its code', () => {
+    const value = { kind: 'fail' as const, detail: 'mandatory_failed:criterion-1' }
+    const detail = {
+      observations: [{ ...observed, signalId: 'rubric-1', value }],
+      decision: { at: 2, explanation: { ...rubricExplanation(), outcome: 'best-effort' as const } }
+    }
+    const text = formatLoopIterations(
+      [iterationWith(detail)],
+      { ...completeConfig, objective: rubricObjective },
+      1
+    )
+    expect(text).toMatch(/Measured: Greeting {2}Fail$/m)
+    expect(text).toContain('Why: 0 of 1 required signals pass; missing Greeting: failed')
+    expect(text).not.toContain('mandatory_failed')
+    expect(text).toContain('Did: best effort')
+  })
+
   it('prints what the budget rules advised apart from what the loop did', () => {
     const recommendation = {
       rule: 'B6' as const,
@@ -266,7 +314,10 @@ describe('loop iterations', () => {
           status: 'fail',
           reason: null,
           disagreement: false,
-          missingEvidence: [{ kind: 'test-report', code: 'not_found' }],
+          missingEvidence: [
+            { kind: 'test-report', code: 'not_found' },
+            { kind: 'screenshot', code: 'too_large' }
+          ],
           score: 0,
           rationale: 'Nothing calls the parser with an empty file.',
           evidence: ['report-1']
@@ -285,21 +336,29 @@ describe('loop iterations', () => {
         }
       ],
       artifacts: [
-        { id: 'report-1', kind: 'text', digest: 'a', unavailable: null, path: 'docs/report.md' }
+        { id: 'report-1', kind: 'text', digest: 'a', unavailable: null, path: 'docs/report.md' },
+        { id: 'page', kind: 'screenshot', digest: null, unavailable: 'too_large', path: 'page.png' }
       ],
       assessor: { binary: 'claude', model: null },
+      promptVersion: 3,
+      missedPictures: true,
       calls: { count: 1, costUsd: 0.004, unmeasured: 0 }
     }
     const text = formatLoopIterations(
       [iterationWith({ observations: [], decision: null, judgments: [judgment] })],
       completeConfig
     )
-    expect(text).toContain('Because: Covers the empty file did not pass')
+    expect(text).toContain('Because: Covers the empty file failed.')
     expect(text).toContain('fail  Covers the empty file\n')
     expect(text).toContain('pass  Reads well  score 3')
     expect(text).toContain('Nothing calls the parser with an empty file.')
     expect(text).toContain('Read: docs/report.md')
-    expect(text).toContain('Missing: output of the checks')
+    expect(text).toContain('Missing: output of the checks\n')
+    expect(text).toContain('Could not be used: page.png (too large)')
+    expect(text).toContain('the judge did not get to see every picture')
+    expect(text).toContain(
+      'Judged by claude, rubric version 2, judge prompt version 3: 1 model call'
+    )
     expect(text).toContain('$0.004')
   })
 })

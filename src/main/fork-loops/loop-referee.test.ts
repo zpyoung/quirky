@@ -4,6 +4,10 @@ import { REFEREE_SCENARIOS } from '../../packages/plugin-sdk/referee-fixtures'
 import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
 import type { LoopRefereeConfig } from '../../shared/fork-loops/loop-referee'
 import type { CheckOutcome, LoopConfig } from '../../shared/fork-loops/loop-types'
+import type { NewLoopAgentChange } from './loop-agent-change-store'
+import { replaceAgent, RESET } from './loop-agent-change.test-support'
+import { TWO_AGENTS } from './loop-agent-plan.test-support'
+import { loopBudgetTotals } from './loop-budget-state'
 import {
   createCheckpointHarness,
   createWorkspace,
@@ -41,16 +45,19 @@ function createRefereedLoop(
   {
     extra = 1,
     provider,
+    paid = false,
     ...config
   }: Partial<LoopConfig> & {
     extra?: number
     provider?: RefereeProvider
+    paid?: boolean
   } = {}
 ) {
   const last = attempts.at(-1) ?? { output: '', changed: false }
   const all = [...attempts, ...Array.from({ length: extra }, () => last)]
   let tree = 'tree-start'
   const harness = createHarness({
+    paid,
     tree: () => tree,
     checks: all.map(({ output }): CheckOutcome => ({ ...FAIL, stdoutTail: output })),
     config: {
@@ -82,6 +89,18 @@ function createRefereedLoop(
 }
 
 const stuck = Array.from({ length: 3 }, () => ({ output: 'expected 2 got 3', changed: false }))
+const NEW_APPROACH: NewLoopAgentChange = {
+  step: 'new-approach',
+  toMember: 'main',
+  scope: 'loop',
+  claim: null,
+  trigger: RESET.trigger,
+  skipped: [],
+  objectiveRevision: 1,
+  configRevision: 1,
+  restoreEpoch: 0,
+  afterN: 3
+}
 const adaptiveHandoff = { version: 1, policy: 'adaptive' } as const
 
 function answering(patch: Partial<RefereeRecommendation>): RefereeProvider {
@@ -156,6 +175,36 @@ describe('loop referee', () => {
       policy: { requested: 'adaptive', effective: 'evidence-only' },
       allowance: { attempts: { limit: 4, spent: 3 } }
     })
+  })
+
+  it.each([
+    { what: 'one was started for the same work already', step: 'reset', afterN: 3, resets: 0 },
+    { what: 'one was started an iteration ago', step: 'reset', afterN: 2, resets: 1 },
+    { what: 'only a new approach was asked for', step: 'new-approach', afterN: 3, resets: 1 }
+  ] as const)('gives $resets new sessions when $what', async ({ step, afterN, resets }) => {
+    const provider: RefereeProvider = async (request) => {
+      if (request.input.attempts.length !== 3) {
+        return answering({})(request)
+      }
+      if (step === 'reset') {
+        await replaceAgent(loop, RESET, afterN)
+      } else {
+        loop.deps.agents?.record('loop-1', { ...NEW_APPROACH, afterN }, 'done')
+      }
+      return answering({ action: 'reset' })(request)
+    }
+    const loop = createRefereedLoop(
+      stuck,
+      { mode: 'act' },
+      { handoff: adaptiveHandoff, agents: TWO_AGENTS, provider, paid: true }
+    )
+    await loop.run()
+    expect(loop.records()[2]).toMatchObject(
+      resets === 0
+        ? { veto: { reason: 'unsupported_action' }, effective: null }
+        : { effective: { action: 'reset' } }
+    )
+    expect(loopBudgetTotals(loop.ledger.read(loop.row()).state).resets.used).toBe(resets)
   })
 
   it('starts the next queue item clean, whatever was advised about the one before', async () => {

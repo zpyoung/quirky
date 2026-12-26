@@ -15,6 +15,7 @@ import {
   type NewLoopObservation,
   type ObjectiveExplanation
 } from '../../shared/fork-loops/adaptive-observation'
+import { LoopAgentGateSchema } from '../../shared/fork-loops/loop-agent-gate'
 import { LoopBudgetGateSchema } from '../../shared/fork-loops/loop-budget-gate'
 import type { LoopConfig } from '../../shared/fork-loops/loop-types'
 import { structuralValuesEqualIgnoringUndefined } from '../../shared/structural-value-equality'
@@ -50,6 +51,7 @@ const DecisionRowSchema = z.object({
   explanation_json: z.string(),
   basis_json: z.string(),
   budget_gate_json: z.string().nullable(),
+  agent_gate_json: z.string().nullable(),
   stored_goal: z.string().nullable()
 })
 
@@ -96,7 +98,10 @@ function toDecision(raw: unknown): LoopDecisionRecord {
           }),
       ...(row.budget_gate_json === null
         ? {}
-        : { budget: parseJson(LoopBudgetGateSchema, row.budget_gate_json) })
+        : { budget: parseJson(LoopBudgetGateSchema, row.budget_gate_json) }),
+      ...(row.agent_gate_json === null
+        ? {}
+        : { agents: parseJson(LoopAgentGateSchema, row.agent_gate_json) })
     }
   }
 }
@@ -216,21 +221,24 @@ export function appendDecision(
   loopId: string,
   decision: { at: number; explanation: ObjectiveExplanation; basis: LoopDecisionBasis }
 ): void {
-  const { budget, ...basis } = decision.basis
+  // older builds parse the rest strictly
+  const { budget, agents, ...basis } = decision.basis
   const { adaptive } = basis.loop
   const loop = adaptive ? { ...basis.loop, adaptive: readableByOlderBuilds(adaptive) } : basis.loop
   const seq =
     lastOf(db, 'SELECT MAX(seq) AS last FROM objective_decisions WHERE loop_id = ?', loopId) + 1
   db.prepare(
-    `INSERT INTO objective_decisions (loop_id, seq, at, explanation_json, basis_json, budget_gate_json)
-     VALUES (?, ?, ?, ?, ?, ?)`
+    `INSERT INTO objective_decisions (loop_id, seq, at, explanation_json, basis_json, budget_gate_json,
+       agent_gate_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
   ).run(
     loopId,
     seq,
     decision.at,
     JSON.stringify(decision.explanation),
     JSON.stringify({ ...basis, loop }),
-    budget ? JSON.stringify(budget) : null
+    budget ? JSON.stringify(budget) : null,
+    agents ? JSON.stringify(agents) : null
   )
   db.prepare('DELETE FROM objective_decisions WHERE loop_id = ? AND seq <= ?').run(
     loopId,

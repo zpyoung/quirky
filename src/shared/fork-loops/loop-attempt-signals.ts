@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import type { LoopAttempt, LoopAttemptScope } from './loop-attempt'
 import {
   STAGNATION_WINDOW,
@@ -16,13 +17,15 @@ import {
 const LOOP_ATTEMPT_FINDING_VERSION = 1
 const LOOP_ATTEMPT_SIGNAL_WINDOW = 200
 
-export type LoopAttemptSignal =
-  | 'stagnation'
-  | 'alternation'
-  | 'diminishing-returns'
-  | 'regression'
-  | 'fixation'
-  | 'objective-drift'
+export const LoopAttemptSignalSchema = z.enum([
+  'stagnation',
+  'alternation',
+  'diminishing-returns',
+  'regression',
+  'fixation',
+  'objective-drift'
+])
+export type LoopAttemptSignal = z.infer<typeof LoopAttemptSignalSchema>
 
 export type LoopSignalConfidence = 'high' | 'medium' | 'low'
 type LoopSignalBasis =

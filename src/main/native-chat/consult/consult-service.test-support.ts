@@ -210,11 +210,11 @@ export function createConsultRig(
     /** Answers the oldest peer turn still waiting for `peerSessionId`. */
     answer: (peerSessionId: string, result: PeerTurnResult) => {
       const index = pendingTurns.findIndex((turn) => turn.request.sessionId === peerSessionId)
-      const [turn] = pendingTurns.splice(index, 1)
-      if (!turn) {
+      if (index === -1) {
         throw new Error(`no turn waits for ${peerSessionId}`)
       }
-      turn.resolve(result)
+      const [turn] = pendingTurns.splice(index, 1)
+      turn?.resolve(result)
     },
     cards: () =>
       journal(LEAD)
@@ -250,8 +250,9 @@ export function parkPeerTurn(rig: () => ConsultRig) {
     })
 }
 
+/** Far more steps than any chain of promises here takes; no test depends on their number. */
 export async function flush(): Promise<void> {
-  for (let i = 0; i < 20; i += 1) {
+  for (let i = 0; i < 200; i += 1) {
     await Promise.resolve()
   }
 }

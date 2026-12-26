@@ -11,7 +11,7 @@ type LoopLimitRelaxation =
   | { kind: 'final-reserve'; dimension: BudgetAmount; from: number; to: number }
   | { kind: 'strict'; dimension: BudgetAmount; from: true; to: false }
 
-type LimitSettings = Pick<LoopConfig, 'adaptive' | 'budget' | 'caps'>
+type LimitSettings = Pick<LoopConfig, 'adaptive' | 'agents' | 'budget' | 'caps' | 'race'>
 
 const LIMITS = ['costMicros', 'activeMs', 'iterations', 'resets', 'concurrency'] as const
 const AMOUNTS = ['costMicros', 'activeMs'] as const
@@ -45,6 +45,14 @@ export function loopLimitRelaxations(
     }
   }
   return relaxed
+}
+
+/** Whether it moved a limit that was set. Without one, concurrency follows the workers of a race. */
+export function loosensSetLimit(
+  before: Pick<LimitSettings, 'budget'>,
+  change: LoopLimitRelaxation
+): boolean {
+  return change.dimension !== 'concurrency' || before.budget?.maxConcurrency !== undefined
 }
 
 const LIMIT_NAMES: Record<keyof BudgetLimits, string> = {

@@ -53,6 +53,7 @@ export function bindWorkflows(
       ownerApprovals: options.ownerApprovals,
       ownerApprovalsPort: options.ownerApprovalsPort,
       loopHistory: options.loopHistory,
+      loopWork: options.loopWork,
       sourceSnapshots: options.sourceSnapshots,
       fileReferences: options.fileReferences,
       languageServers: options.languageServers,

@@ -64,7 +64,7 @@ it('counts a specialist as gone only once its program is proven to have ended', 
         journalDatabase: () => database,
         workspaceFolder: async () => folder,
         leadModel: async () => null,
-        sessionCost: async () => 0.25,
+        sessionCost: async () => ({ micros: 250_000, quality: 'partial' }),
         hasExited: async () => hasExited
       },
       ledger,
@@ -77,5 +77,9 @@ it('counts a specialist as gone only once its program is proven to have ended', 
 
   hasExited = true
   expect(await end()).toBe(true)
+  expect(ledger.view(ROOT)).toMatchObject({
+    budget: { spentMicros: 250_000 },
+    children: [{ budgetState: 'uncertain' }]
+  })
   expect(ledger.delivered(ROOT)).toBe(true)
 })

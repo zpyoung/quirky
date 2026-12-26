@@ -62,8 +62,7 @@ const NOT_OWED: DelegationAnswer = {
 
 const ENDED = refused('Quirky ended this delegation while you waited for it.')
 
-const errorText = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error)
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 export class HostDelegations {
   private readonly ledger: DelegationLedger
@@ -191,8 +190,9 @@ export class HostDelegations {
       start: () => (start ??= workspaceTree(workspace))
     }
     const turnScope = await engine.writer.leadTurnScope(leadSessionId)
-    if (signal.aborted) {
-      return refused('This call or its chat was closed before anything started.')
+    const unpaid = await engine.ports.payer?.startRefusal(leadSessionId)
+    if (unpaid || signal.aborted) {
+      return refused(unpaid ?? 'This call or its chat was closed before anything started.')
     }
     try {
       this.ledger.open(
@@ -256,7 +256,7 @@ export class HostDelegations {
         this.ledger.ended(delegation.root, id, {
           outcome: 'cancelled',
           proof: 'not-sent',
-          costMicros: null
+          cost: null
         })
       }
     }

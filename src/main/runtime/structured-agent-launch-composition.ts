@@ -117,6 +117,8 @@ type ComposedLaunchFields = 'cwd' | 'env' | 'envToDelete' | 'commandEnv'
 
 export type StructuredAgentLaunchPart<L> = {
   launch: Omit<L, ComposedLaunchFields>
+  /** Where the child runs instead of `launchDirectory`, such as a delegated task's own copy. */
+  directory?: string
   /** The agent's environment, before the seal names the child. */
   env: Record<string, string>
   /** Inherited keys this agent's child must not keep; required, so an agent states even none. */
@@ -262,7 +264,7 @@ async function composedPart<L>(
     ...(selectedAccountHome ? { selectedAccountHome } : {})
   }
   const composed = await part(basis, identity)
-  return { ...composed, cwd: await basis.launchDirectory() }
+  return { ...composed, cwd: composed.directory ?? (await basis.launchDirectory()) }
 }
 
 export function composeStructuredLaunch<L>(

@@ -73,8 +73,10 @@ export class LoopCheckpointRecorder {
       return
     }
     const before = { tree: ctx.before?.treeId ?? null, outputs: await this.outputsOf(ctx) }
-    if (ctx.loop.paneKey) {
-      this.panes.add(ctx.loop.paneKey)
+    for (const { paneKey } of [ctx.loop, ...ctx.loop.agentPanes]) {
+      if (paneKey) {
+        this.panes.add(paneKey)
+      }
     }
     // asked now as well, because an agent that closes meanwhile is not listed at the end
     const others = await writers.othersSince(ctx.loop, this.panes, ctx.startedAt)
@@ -207,7 +209,7 @@ export class LoopCheckpointRecorder {
       return { kind: 'proceed' }
     }
     return this.goBackTo(loop, best, {
-      worse: `${verdict.worseIterations} iteration(s) ended worse than ${nameOf(best)}`,
+      worse: `${verdict.worseIterations === 1 ? '1 iteration' : `${verdict.worseIterations} iterations`} ended worse than ${nameOf(best)}`,
       // going back by itself could undo the result the owner chose
       askAfter:
         policy.recovery === 'ask' || checkpoints.hasChoice(this.loopId) ? { iteration } : null,

@@ -1,35 +1,14 @@
 import { Text } from 'react-native'
-import type { LoopWorktreeSummary, PauseReason } from '../../../../src/shared/fork-loops/loop-types'
+import {
+  isRaceOpen,
+  isRaceWaiting,
+  RaceStateSchema
+} from '../../../../src/shared/fork-loops/loop-race'
+import type { LoopWorktreeSummary } from '../../../../src/shared/fork-loops/loop-types'
+import { pauseReasonText } from '../../../../src/shared/fork-loops/pause-reason-text'
 import { colors } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
-
-const PAUSE_REASON_TEXT: Record<PauseReason, string> = {
-  user: 'paused by you',
-  'cap-iterations': 'iteration cap reached',
-  'cap-time': 'time cap reached',
-  'cap-cost': 'cost cap reached',
-  'no-progress': 'no progress',
-  'protected-path': 'touched a protected path',
-  'agent-blocked': 'agent blocked',
-  'agent-decide': 'agent needs a decision',
-  crashed: 'agent kept crashing',
-  'usage-limit': 'usage limit reached',
-  'interrupted-by-restart': 'interrupted by restart',
-  unverifiable: 'lost contact with host',
-  'ask-before-next': 'waiting for your OK',
-  'queue-exhausted': 'queue is empty',
-  'measurement-unavailable': 'goal could not be measured',
-  'checkpoint-recovery': 'earlier result was better',
-  handoff: 'handoff needs attention'
-}
-
-const PAUSE_REASON_LOOKUP = new Map<string, string>(Object.entries(PAUSE_REASON_TEXT))
-
-// hosts newer than this client may send reasons it has no text for
-function describePauseReason(reason: string): string {
-  return PAUSE_REASON_LOOKUP.get(reason) ?? reason.replaceAll('-', ' ')
-}
 
 // a status left out here, or one this client doesn't know, keeps the ordinary label
 const GOAL_STATUS_TEXT = new Map<string, string>([
@@ -43,11 +22,22 @@ const GOAL_STATUS_TEXT = new Map<string, string>([
   ['verified', 'verified complete']
 ])
 
-function describeLoopState({
-  state,
-  pauseReason,
-  goalStatus
-}: LoopWorktreeSummary['primary']): string {
+/** Null without a race, and for a race state that only a newer host knows. */
+function describeRace({ race }: LoopWorktreeSummary['primary']): string | null {
+  if (!race || !RaceStateSchema.safeParse(race.state).success || !isRaceOpen(race)) {
+    return null
+  }
+  return isRaceWaiting(race)
+    ? 'needs your choice on your computer'
+    : `racing ${race.workers.total} approaches`
+}
+
+function describeLoopState(loop: LoopWorktreeSummary['primary']): string {
+  const { state, pauseReason, goalStatus } = loop
+  const race = goalStatus === 'decision' ? null : describeRace(loop)
+  if (race) {
+    return race
+  }
   const goal = goalStatus && GOAL_STATUS_TEXT.get(goalStatus)
   if (goal) {
     return goal
@@ -56,7 +46,7 @@ function describeLoopState({
     return 'needs you'
   }
   if (state === 'paused' && pauseReason) {
-    return `paused: ${describePauseReason(pauseReason)}`
+    return `paused: ${pauseReasonText(pauseReason)}`
   }
   return state
 }

@@ -190,9 +190,32 @@ describe('adaptiveLoopView', () => {
     expect(nextOf()).toBe('resume')
   })
 
+  it('does not send the user to a check when it was the critic that gave no answer', () => {
+    const paused = { state: 'paused' as const, pauseReason: 'measurement-unavailable' as const }
+    const nextOf = (pauseDetail?: string) =>
+      adaptiveLoopView(complete({ ...paused, pauseDetail }), NOW)?.next.code
+    expect(nextOf('critic-unavailable')).toBe('resume')
+    expect(nextOf()).toBe('fix-measurement')
+  })
+
   it('says that resuming keeps the files when an earlier result was better', () => {
     const paused = { state: 'paused' as const, pauseReason: 'checkpoint-recovery' as const }
     expect(adaptiveLoopView(complete(paused), NOW)?.next.code).toBe('keep-files')
+  })
+
+  it('asks for an answer to the race before anything else a paused loop waits for', () => {
+    const nextOf = (state: 'needs-choice' | 'interrupted' | 'kept') =>
+      adaptiveLoopView(
+        complete({
+          state: 'paused',
+          pauseReason: 'cap-iterations',
+          race: { id: 'race-1', revision: 1, state, workers: { total: 2, working: 0 } }
+        }),
+        NOW
+      )?.next.code
+    expect(nextOf('needs-choice')).toBe('answer-race')
+    expect(nextOf('interrupted')).toBe('answer-race')
+    expect(nextOf('kept')).toBe('raise-limit')
   })
 
   it('asks for the preferred result only when a loop ended with some to choose from', () => {

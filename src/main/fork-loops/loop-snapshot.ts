@@ -5,13 +5,26 @@ import {
   type AdaptiveIterationDetail
 } from '../../shared/fork-loops/adaptive-iteration-detail'
 import type { IterationDetail } from '../../shared/fork-loops/api'
+import type { LoopAgentsSummary } from '../../shared/fork-loops/loop-agent-report'
+import { MAIN_MEMBER_ID } from '../../shared/fork-loops/loop-agent-plan'
 import type { LoopResultQuestion } from '../../shared/fork-loops/loop-checkpoint'
 import type { LoopBudgetSummary } from '../../shared/fork-loops/loop-budget-report'
+import { iterationSummaryOf } from '../../shared/fork-loops/loop-iteration-summary'
 import type { LoopOwnerDecisionsView } from '../../shared/fork-loops/loop-owner-decision'
+import type { LoopRaceSummary } from '../../shared/fork-loops/loop-race'
 import { LOOP_RECENT_ITERATIONS_LIMIT, type LoopSnapshot } from '../../shared/fork-loops/loop-types'
+import { sessionBindingOf } from './loop-agent-sessions'
 import type { StoredIteration, StoredLoop } from './loop-database'
 import type { LoopDriver } from './loop-driver'
 import type { LoopStore } from './loop-store'
+
+/** Only its model and effort, because its other arguments can hold anything a person typed. */
+function ownAgentOf(loop: StoredLoop): LoopSnapshot['ownAgent'] {
+  const { model, effort } = sessionBindingOf(loop, MAIN_MEMBER_ID, null)
+  return loop.config.adaptive && (model !== null || effort !== null)
+    ? { ...(model === null ? {} : { model }), ...(effort === null ? {} : { effort }) }
+    : undefined
+}
 
 /** What clients see of a loop: its stored row plus what its driver is doing right now. */
 export function loopSnapshotOf(args: {
@@ -22,8 +35,11 @@ export function loopSnapshotOf(args: {
   ownerDecisions?: LoopOwnerDecisionsView
   budget?: LoopBudgetSummary
   resultQuestion?: LoopResultQuestion | undefined
+  agents?: LoopAgentsSummary | undefined
+  race?: LoopRaceSummary | undefined
 }): LoopSnapshot {
-  const { loop, store, driver, warnings, ownerDecisions, budget, resultQuestion } = args
+  const { loop, store, driver, warnings, ownerDecisions, budget, resultQuestion, agents, race } =
+    args
   const iterations = store.listIterations(loop.id, { limit: LOOP_RECENT_ITERATIONS_LIMIT })
   const marker =
     loop.state === 'paused' &&
@@ -35,6 +51,7 @@ export function loopSnapshotOf(args: {
   // once nothing is left to answer, clients must stop asking what that usage cost
   const isAnswered = loop.pauseDetail === 'usage-unmeasured' && budget?.unmeasured.length === 0
   const pauseDetail = isAnswered ? undefined : shownPauseDetail(loop)
+  const ownAgent = ownAgentOf(loop)
   const decision = loop.objective ? store.listDecisions(loop.id, 1).at(-1) : undefined
   return {
     id: loop.id,
@@ -71,18 +88,7 @@ export function loopSnapshotOf(args: {
       body: item.body,
       state: item.state
     })),
-    recentIterations: iterations.map((row) => ({
-      n: row.n,
-      attempt: row.attempt,
-      startedAt: row.startedAt,
-      endedAt: row.endedAt,
-      endReason: row.endReason,
-      checkPass: row.check ? row.check.pass : null,
-      evaluatorVerdict: row.evaluator?.verdict ?? null,
-      added: row.diff?.added ?? null,
-      removed: row.diff?.removed ?? null,
-      costUsd: row.costUsd
-    })),
+    recentIterations: iterations.map(iterationSummaryOf),
     ...(warnings && warnings.length > 0 ? { warnings } : {}),
     ...(loop.objective
       ? {
@@ -102,7 +108,10 @@ export function loopSnapshotOf(args: {
     revisions: loop.revisions,
     ...(ownerDecisions ? { ownerDecisions } : {}),
     ...(budget ? { budget } : {}),
-    ...(resultQuestion ? { resultQuestion } : {})
+    ...(resultQuestion ? { resultQuestion } : {}),
+    ...(agents ? { agents } : {}),
+    ...(ownAgent ? { ownAgent } : {}),
+    ...(race ? { race } : {})
   }
 }
 

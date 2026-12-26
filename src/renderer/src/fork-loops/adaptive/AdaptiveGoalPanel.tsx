@@ -16,8 +16,12 @@ import type { IterationSummary, LoopSnapshot } from '../../../../shared/fork-loo
 import type { LoopHost } from '../loop-host'
 import { AdaptiveNextStep, AdaptiveSummary } from './AdaptiveSummary'
 import { AdaptiveTrend } from './AdaptiveTrend'
+import { LoopAgentsPanel } from './LoopAgentsPanel'
 import { LoopAttemptTimeline } from './LoopAttemptTimeline'
 import { LoopBudgetPanel } from './LoopBudgetPanel'
+import { loopNamesAgents } from './loop-agent-names'
+import { loopReasonLabel } from './loop-reason-label'
+import { LoopRacePanel } from './LoopRacePanel'
 import { LoopResults } from './LoopResults'
 
 export function AdaptiveGoalPanel({
@@ -45,7 +49,9 @@ export function AdaptiveGoalPanel({
   const { objective } = adaptive
   const revision = loop.objective?.revision
   const explanation = view.evidenceIsCurrent ? loop.objective?.decision?.explanation : undefined
-  const reason = explanation ? currentReason(adaptive, redactObjectiveExplanation(explanation)) : ''
+  const reason = explanation
+    ? currentReason(adaptive, redactObjectiveExplanation(explanation), loopReasonLabel)
+    : ''
   return (
     <div className="space-y-3">
       <AdaptiveSummary
@@ -66,6 +72,7 @@ export function AdaptiveGoalPanel({
       {loop.budget ? (
         <LoopBudgetPanel
           loopId={loop.id}
+          loopState={loop.state}
           budget={loop.budget}
           caps={loop.config.caps}
           host={host}
@@ -73,9 +80,18 @@ export function AdaptiveGoalPanel({
           onAccept={onAccept}
         />
       ) : null}
+      {loop.agents ? (
+        <LoopAgentsPanel
+          loop={loop}
+          summary={loop.agents}
+          host={host}
+          capabilities={capabilities}
+        />
+      ) : null}
       {tradeoffMetrics(objective).length > 0 ? (
         <LoopResults loop={loop} adaptive={adaptive} host={host} capabilities={capabilities} />
       ) : null}
+      <LoopRacePanel loop={loop} adaptive={adaptive} host={host} capabilities={capabilities} />
       {capabilities?.includes(LOOPS_ATTEMPTS_RUNTIME_CAPABILITY) ? (
         <LoopAttemptTimeline
           loopId={loop.id}
@@ -84,7 +100,7 @@ export function AdaptiveGoalPanel({
           version={`${loop.id}:${loop.iterationsCompleted}:${loop.recentIterations.length}:${loop.objective?.decision?.at ?? ''}`}
           adaptive={adaptive}
           revision={revision ?? 1}
-          iterations={loop.recentIterations}
+          namesAgents={loopNamesAgents(loop, capabilities)}
           onOpenIteration={onOpenIteration}
         />
       ) : null}

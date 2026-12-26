@@ -53,6 +53,7 @@ const SEEDED_FILES: Record<string, string> = {
 
 export type TurnChangesRepo = {
   path: string
+  /** The file's content, or a line that says it is missing: a revert moves the old file aside first. */
   read(file: string): string
   write(file: string, content: string): void
   exists(file: string): boolean
@@ -76,7 +77,16 @@ export function createTurnChangesRepo(): TurnChangesRepo {
   git('-c', 'user.name=E2E', '-c', 'user.email=e2e@test.local', 'commit', '-m', 'init')
   return {
     path: root,
-    read: (file) => readFileSync(path.join(root, file), 'utf8'),
+    read: (file) => {
+      try {
+        return readFileSync(path.join(root, file), 'utf8')
+      } catch (error) {
+        if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+          return `<${file} is missing>`
+        }
+        throw error
+      }
+    },
     write,
     exists: (file) => existsSync(path.join(root, file)),
     dispose: () => rmSync(root, { recursive: true, force: true })

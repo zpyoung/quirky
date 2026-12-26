@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { eraseRpcMethods, type RpcContext, type RpcMethod } from '../core'
 import type { PluginService } from '../../../plugins/plugin-service'
+import type { LoopNestedWork } from '../../../fork-loops/loop-nested-work'
+import { bindLoopNestedWork } from './fork-loops/service-binding'
 import { PLUGIN_METHODS, setPluginServiceForRpc } from './plugins'
 import { MOBILE_PANEL_CHUNK_CHARS } from '../../../../shared/plugins/mobile-plugin-panel-wire'
 
@@ -39,6 +41,31 @@ it('rejects paired clients on Avatar action routes before starting a plugin', as
       )
     ).rejects.toThrow('scope_denied')
   }
+})
+
+it.each([
+  [
+    'plugins.tools',
+    { pluginKey: 'lab.index', generation: 'one', request: { method: 'call', input: {} } }
+  ],
+  ['plugins.invokeCommand', { pluginKey: 'lab.index', commandId: 'run' }]
+])('%s says which loop its command works for', async (name, params) => {
+  const invokeCommand = vi.fn(async (..._args: unknown[]) => null)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: both methods only look the plugin up and invoke a command.
+  setPluginServiceForRpc({
+    whenReady: async () => {},
+    findValidPlugin: () => ({
+      generation: 'one',
+      manifest: { contributes: { tools: 'tools' } }
+    }),
+    invokeCommand
+  } as unknown as PluginService)
+  const cause = { payer: { loopId: 'loop-1', n: 1, attempt: 0, raceId: null } }
+  const { runtime } = context()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a method only asks which loop its caller works for.
+  bindLoopNestedWork(runtime, { causeOf: () => cause } as unknown as LoopNestedWork)
+  await method(name).handler(params, { ...context(), runtime, caller: { kind: 'local-cli' } })
+  expect(invokeCommand.mock.calls[0]?.at(-1)).toBe(cause)
 })
 
 it('reads a provider for the client that the transport named, never for the Avatar', async () => {

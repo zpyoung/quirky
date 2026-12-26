@@ -46,6 +46,27 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "chat-fresh-start-specialists-and-verified-work",
+      "sourceSha": "b8ae5cebab1dfbc54e06803ef931720d290121a9",
+      "runId": 51868944669,
+      "specs": [
+        "tests/e2e/plugin-agent-fresh-start.spec.ts",
+        "tests/e2e/plugin-agent-delegation.spec.ts",
+        "tests/e2e/plugin-agent-chat.spec.ts",
+        "tests/e2e/native-chat-fork-side.spec.ts",
+        "tests/e2e/native-chat-plugin-limits.spec.ts",
+        "tests/e2e/packaged-evaluations.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "chat-early-workflow-command",
+      "sourceSha": "301f2ca46a243bb479498dc99151850d13242275",
+      "runId": 51878238616,
+      "specs": ["tests/e2e/workflow-early-command.spec.ts", "tests/e2e/plugin-workflow.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "plugin-catalog-recovery",
       "sourceSha": "1e850b9c3b624abc8382f5116419dc0b8d2a3eed",
       "runId": 51497984996,
@@ -1559,6 +1580,43 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "loop-races-files-questions-critics",
+      "sourceSha": "dbcfc7359ceb6afc6f36308a06d3b9d4e5b09f32",
+      "runId": 51874304248,
+      "specs": [
+        "tests/e2e/loop-competing-approaches.spec.ts",
+        "tests/e2e/loop-agents.spec.ts",
+        "tests/e2e/loop-adaptive-run.spec.ts",
+        "tests/e2e/loop-adaptive-setup.spec.ts",
+        "tests/e2e/loop-result-comparison.spec.ts",
+        "tests/e2e/loop-owner-decision.spec.ts",
+        "tests/e2e/loop-older-paired-host.spec.ts",
+        "tests/e2e/paired-loop-controls.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "chat-fresh-start-and-verified-work-fixes",
+      "sourceSha": "2ccfafc1859ba8203fadd4dd28dae35fbd438b3a",
+      "runId": 51879624399,
+      "specs": [
+        "tests/e2e/plugin-agent-fresh-start.spec.ts",
+        "tests/e2e/plugin-agent-delegation.spec.ts",
+        "tests/e2e/plugin-agent-chat.spec.ts",
+        "tests/e2e/native-chat-fork-side.spec.ts",
+        "tests/e2e/native-chat-plugin-limits.spec.ts",
+        "tests/e2e/packaged-evaluations.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "chat-early-workflow-command-remote",
+      "sourceSha": "8c818f41fecfda5f8a8f5c88b809394c4862d4f0",
+      "runId": 51885344566,
+      "specs": ["tests/e2e/workflow-early-command.spec.ts", "tests/e2e/plugin-workflow.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "saved-resource-views",
       "sourceSha": "9e0e39d7989e0b6a689fc2bd8fa64b687c043b53",
       "runId": 51796192381,
@@ -1825,6 +1883,91 @@
         "tests/e2e/evaluations-live-reviews.spec.ts",
         "tests/e2e/evaluations-experiments.spec.ts",
         "tests/e2e/packaged-evaluations-behavior.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "loop-agents-critics-races",
+      "sourceSha": "84687d3ab188487a089ffcd6696f43b8040d013a",
+      "runId": 51859777129,
+      "specs": [
+        "tests/e2e/loop-adaptive-run.spec.ts",
+        "tests/e2e/loop-adaptive-setup.spec.ts",
+        "tests/e2e/loop-agents.spec.ts",
+        "tests/e2e/loop-competing-approaches.spec.ts",
+        "tests/e2e/loop-goal-kinds.spec.ts",
+        "tests/e2e/loop-handoff-setup.spec.ts",
+        "tests/e2e/loop-older-paired-host.spec.ts",
+        "tests/e2e/loop-owner-decision.spec.ts",
+        "tests/e2e/loop-progress-advice.spec.ts",
+        "tests/e2e/loop-rubric.spec.ts",
+        "tests/e2e/paired-loop-controls.spec.ts",
+        "tests/e2e/source-control-create-pr-intent-switch.spec.ts",
+        "tests/e2e/source-control-pr-generation-switch.spec.ts",
+        "tests/e2e/source-control-pr-linked-issue-ai.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "workstream-paired-close-request",
+      "sourceSha": "ea1ae34faad89b3be82fa9010dcc092021c14d61",
+      "runId": 51867438655,
+      "specs": ["tests/e2e/needs-you-workstream-go-to.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "loop-allowance-of-started-agents",
+      "sourceSha": "025f004f6b359e427bbae51ba4bc3a293850fae1",
+      "runId": 51880622570,
+      "specs": [
+        "tests/e2e/evaluations-loops.spec.ts",
+        "tests/e2e/loop-adaptive-run.spec.ts",
+        "tests/e2e/loop-adaptive-setup.spec.ts",
+        "tests/e2e/loop-agents.spec.ts",
+        "tests/e2e/loop-competing-approaches.spec.ts",
+        "tests/e2e/loop-goal-kinds.spec.ts",
+        "tests/e2e/loop-handoff-setup.spec.ts",
+        "tests/e2e/loop-nested-work.spec.ts",
+        "tests/e2e/loop-older-paired-host.spec.ts",
+        "tests/e2e/loop-owner-decision.spec.ts",
+        "tests/e2e/loop-progress-advice.spec.ts",
+        "tests/e2e/loop-result-comparison.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "loop-rubrics-with-screenshots",
+      "sourceSha": "025f004f6b359e427bbae51ba4bc3a293850fae1",
+      "runId": 51880650892,
+      "specs": [
+        "tests/e2e/consult-issue-export.spec.ts",
+        "tests/e2e/loop-adaptive-rail.spec.ts",
+        "tests/e2e/loop-rubric.spec.ts",
+        "tests/e2e/native-chat-plugin-limits.spec.ts",
+        "tests/e2e/paired-loop-controls.spec.ts",
+        "tests/e2e/pipeline-launch.spec.ts",
+        "tests/e2e/plugin-agent-chat.spec.ts",
+        "tests/e2e/plugin-agent-delegation.spec.ts",
+        "tests/e2e/plugin-agent-fresh-start.spec.ts",
+        "tests/e2e/plugin-agent-knowledge.spec.ts",
+        "tests/e2e/plugin-agent-report.spec.ts",
+        "tests/e2e/plugin-agent-turn-changes.spec.ts",
+        "tests/e2e/plugin-chat-view.spec.ts",
+        "tests/e2e/turn-behavior-review.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "loop-started-agent-while-closing",
+      "sourceSha": "9ddd05eec934378fe578dff2acd01d80eeb341c6",
+      "runId": 51884293612,
+      "specs": [
+        "tests/e2e/loop-adaptive-run.spec.ts",
+        "tests/e2e/loop-agents.spec.ts",
+        "tests/e2e/loop-competing-approaches.spec.ts",
+        "tests/e2e/loop-nested-work.spec.ts",
+        "tests/e2e/loop-owner-decision.spec.ts",
+        "tests/e2e/plugin-agent-delegation.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
     }

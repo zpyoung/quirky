@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { LoopRaceSummarySchema } from '../../shared/fork-loops/loop-race'
+import { LoopSnapshotSchema } from '../../shared/fork-loops/loop-types'
 import { adaptiveLoop } from './loop-budget.test-support'
 import { closeHarnessDatabases, createHarness } from './loop-driver.test-support'
 import { finishedIterationOf, loopSnapshotOf } from './loop-snapshot'
@@ -45,9 +47,37 @@ describe("a question in the agent's own words", () => {
   })
 })
 
+it('shows who works and how the race stands only once there is something to show', () => {
+  const h = createHarness({ config: adaptiveLoop() })
+  const base = { loop: h.row(), store: h.store, driver: undefined, warnings: undefined }
+  const race = { id: 'race-1', revision: 1, state: 'running', workers: { total: 2, working: 1 } }
+  const plain = loopSnapshotOf(base)
+  expect([Object.hasOwn(plain, 'agents'), Object.hasOwn(plain, 'race')]).toEqual([false, false])
+  const shown = loopSnapshotOf({ ...base, race: LoopRaceSummarySchema.parse(race) })
+  expect(shown.race).toEqual(race)
+  expect(LoopSnapshotSchema.safeParse(shown).success).toBe(true)
+})
+
+it('shows the model and effort chosen for an adaptive loop, and nothing else of how it starts', () => {
+  const launchOverrides = {
+    model: 'opus',
+    optionValues: { effort: 'high', permissionMode: 'plan' },
+    agentArgs: '--token hunter2'
+  }
+  const shown = (config: Parameters<typeof adaptiveLoop>[0]) => {
+    const h = createHarness({ config, loop: { launchOverrides } })
+    return loopSnapshotOf({ loop: h.row(), store: h.store, driver: undefined, warnings: undefined })
+  }
+  const adaptive = shown(adaptiveLoop())
+  expect(adaptive.ownAgent).toEqual({ model: 'opus', effort: 'high' })
+  expect(JSON.stringify(adaptive)).not.toContain('hunter2')
+  expect(LoopSnapshotSchema.safeParse(adaptive).success).toBe(true)
+  expect(shown({})).not.toHaveProperty('ownAgent')
+})
+
 it('names every file that kept a worse result from being restored', () => {
   const paths = Array.from({ length: 8 }, (_, index) => `src/components/settings/panel-${index}.ts`)
-  const pauseDetail = `1 iteration(s) ended worse than checkpoint 2, but nothing was restored: ${paths
+  const pauseDetail = `1 iteration ended worse than checkpoint 2, but nothing was restored: ${paths
     .map((path) => `${path}: it was also changed outside the loop`)
     .join('; ')}`
   const h = createHarness({

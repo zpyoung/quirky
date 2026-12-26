@@ -13,22 +13,26 @@ import {
   LoopBudgetConfigSchema,
   type LoopBudgetConfig
 } from '../../../../shared/fork-loops/loop-budget-config'
+import type { LoopAgentPlan } from '../../../../shared/fork-loops/loop-agent-plan'
 import type { LoopCheckpointPolicy } from '../../../../shared/fork-loops/loop-checkpoint-policy'
-import { LoopRubricSchema, type LoopRubric } from '../../../../shared/fork-loops/loop-rubric'
+import type { LoopRaceConfig } from '../../../../shared/fork-loops/loop-race-config'
+import type { LoopRubric } from '../../../../shared/fork-loops/loop-rubric'
+import type { LoopConfig } from '../../../../shared/fork-loops/loop-types'
 import {
   canProveQueueItems,
   draftLines,
   isLineCommand,
-  rubricDraftOf,
   type AdaptiveDraft,
-  type AdaptiveFieldError,
-  type RubricCriterionDraft,
-  type RubricDraft
+  type AdaptiveFieldError
 } from './adaptive-draft-state'
-import { checkpointsFrom, tradeoffsFrom } from './tradeoffs-from-draft'
+import { agentPlanFrom } from './agent-plan-draft'
+import { nextFreeId } from './next-free-id'
+import { raceConfigFrom } from './race-draft'
+import { checkpointsFrom } from './recovery-choice'
+import { rubricFromDraft } from './rubric-from-draft'
+import { tradeoffsFrom } from './tradeoffs-from-draft'
 
 const DEFAULT_TIMEOUT_SECONDS = 300
-const RUBRIC_ID = 'loop-rubric'
 
 /** The field that a schema issue is shown beside; any other issue is about the goal as a whole. */
 const FIELD_ERROR_BY_PATH: Record<string, AdaptiveFieldError> = {
@@ -42,6 +46,8 @@ const FIELD_ERROR_BY_PATH: Record<string, AdaptiveFieldError> = {
   'objective.healthy.max': 'healthy',
   'objective.sampleEveryMinutes': 'sampleEveryMinutes',
   'objective.recovery.consecutiveSamples': 'recoverySamples',
+  maxResets: 'maxResets',
+  maxConcurrency: 'maxConcurrency',
   'finalChecks.costUsd': 'finalCheckCostUsd',
   'finalChecks.activeMinutes': 'finalCheckMinutes'
 }
@@ -50,14 +56,19 @@ type StoredGoal = {
   adaptive?: AdaptiveLoopConfig
   budget?: LoopBudgetConfig
   checkpoints?: LoopCheckpointPolicy
+  agents?: LoopAgentPlan
+  race?: LoopRaceConfig
+  resetApproval?: LoopConfig['resetApproval']
 }
 
 export type AdaptiveBuild =
   | {
       adaptive: AdaptiveLoopConfig
       budget?: LoopBudgetConfig
-      /** Only for a goal with trade-offs; any other leaves the loop's own policy as it is. */
       checkpoints?: LoopCheckpointPolicy
+      agents?: LoopAgentPlan
+      race?: LoopRaceConfig
+      resetApproval?: LoopConfig['resetApproval']
     }
   | { errors: ReadonlySet<AdaptiveFieldError> }
 
@@ -76,16 +87,6 @@ function addFieldErrors(
       errors.add(field)
     }
   }
-}
-
-function nextId(prefix: string, taken: Set<string>): string {
-  let index = 1
-  while (taken.has(`${prefix}-${index}`)) {
-    index += 1
-  }
-  const id = `${prefix}-${index}`
-  taken.add(id)
-  return id
 }
 
 function commandProbe(command: string) {
@@ -109,7 +110,7 @@ function carriedSignals(
   return isWanted && !isStored
     ? [
         {
-          id: nextId('check', taken),
+          id: nextFreeId('check', taken),
           required: true,
           runWhen,
           probe: { kind: 'command', command, timeoutSeconds }
@@ -123,80 +124,27 @@ function storedSignals(stored: StoredGoal): AcceptanceSignal[] {
   return objective?.kind === 'complete' ? objective.signals : []
 }
 
-/** Rebuilds the criteria the form shows; a changed rubric is a new revision of the same one. */
-function rubricFromCriteria(
-  criteria: readonly RubricCriterionDraft[],
-  stored: LoopRubric | undefined,
-  comparesVersions: boolean
-): unknown {
-  const kept = rubricDraftOf(stored, comparesVersions)
-  if (kept.kind === 'criteria' && JSON.stringify(kept.criteria) === JSON.stringify(criteria)) {
-    return stored
-  }
-  const taken = new Set<string>()
-  const artifacts = new Map<string, { id: string; kind: string; path?: string }>()
-  const keyOf = ({ source, path }: RubricCriterionDraft): string =>
-    source === 'text' ? `text:${path.trim()}` : source
-  for (const criterion of criteria) {
-    const { source, path } = criterion
-    const key = keyOf(criterion)
-    if (!artifacts.has(key)) {
-      artifacts.set(key, {
-        id: nextId(source, taken),
-        kind: source,
-        ...(source === 'text' ? { path: path.trim() } : {})
-      })
-    }
-  }
-  const files = [...artifacts.values()].filter(({ kind }) => kind === 'text')
-  // one file needs no link: every criterion that asks for a file means that one
-  const linkOf = (criterion: RubricCriterionDraft): { artifacts?: string[] } => {
-    const file = files.length > 1 ? artifacts.get(keyOf(criterion)) : undefined
-    return file?.kind === 'text' ? { artifacts: [file.id] } : {}
-  }
-  return {
-    rubric: {
-      version: 1,
-      id: stored?.rubric.id ?? RUBRIC_ID,
-      revision: (stored?.rubric.revision ?? 0) + 1,
-      criteria: criteria.map((criterion, index) => ({
-        id: `criterion-${index + 1}`,
-        name: criterion.name.trim(),
-        role: criterion.role,
-        anchors: [
-          { score: 0, observable: criterion.fails.trim() },
-          { score: 1, observable: criterion.passes.trim() }
-        ],
-        passAt: 1,
-        evidence: [criterion.source],
-        ...linkOf(criterion)
-      })),
-      minimumScored: criteria.filter(({ role }) => role === 'scored').length
-    },
-    artifacts: [...artifacts.values()],
-    maxSamples: 1,
-    pairwise: comparesVersions
-  }
+/** The rubric the goal had, also when the person just chose another kind of goal for it. */
+function storedRubricOf(stored: StoredGoal): LoopRubric | undefined {
+  const objective = stored.adaptive?.objective
+  return objective?.kind === 'improve'
+    ? objective.comparison
+    : storedSignals(stored).flatMap(({ probe }) =>
+        probe.kind === 'rubric' ? [probe.rubric] : []
+      )[0]
 }
 
 function rubricFrom(
-  draft: RubricDraft,
-  stored: LoopRubric | undefined,
-  comparesVersions: boolean,
+  draft: AdaptiveDraft,
+  stored: StoredGoal,
   errors: Set<AdaptiveFieldError>
 ): LoopRubric | undefined {
-  if (draft.kind === 'none') {
+  const built = rubricFromDraft(draft.rubric, storedRubricOf(stored), draft.goal === 'improve')
+  if ('error' in built) {
+    errors.add(built.error)
     return undefined
   }
-  const parsed = LoopRubricSchema.safeParse(
-    draft.kind === 'stored'
-      ? { ...draft.rubric, pairwise: comparesVersions }
-      : rubricFromCriteria(draft.criteria, stored, comparesVersions)
-  )
-  if (!parsed.success) {
-    errors.add('rubric')
-  }
-  return parsed.data
+  return built.rubric
 }
 
 function signalsFrom(
@@ -218,7 +166,7 @@ function signalsFrom(
     )
     return matches.length > 0
       ? matches.map((match) => ({ ...match, ...timing }))
-      : [{ id: nextId('check', taken), required: true, runWhen, probe: commandProbe(command) }]
+      : [{ id: nextFreeId('check', taken), required: true, runWhen, probe: commandProbe(command) }]
   })
   const scripts = existing
     .filter(({ probe }) => probe.kind === 'command' && !isLineCommand(probe.command))
@@ -232,7 +180,7 @@ function signalsFrom(
       : [
           {
             ...(judged ?? {
-              id: nextId('condition', taken),
+              id: nextFreeId('condition', taken),
               required: true,
               runWhen: 'every-iteration' as const
             }),
@@ -243,15 +191,13 @@ function signalsFrom(
   ]
 
   const [judgedByRubric, ...otherRubrics] = existing.filter(({ probe }) => probe.kind === 'rubric')
-  const storedRubric =
-    judgedByRubric?.probe.kind === 'rubric' ? judgedByRubric.probe.rubric : undefined
-  const rubric = rubricFrom(draft.rubric, storedRubric, false, errors)
+  const rubric = rubricFrom(draft, stored, errors)
   const rubrics: AcceptanceSignal[] = [
     ...(rubric
       ? [
           {
             ...(judgedByRubric ?? {
-              id: nextId('rubric', taken),
+              id: nextFreeId('rubric', taken),
               required: true,
               runWhen: 'every-iteration' as const
             }),
@@ -302,13 +248,8 @@ function objectiveFrom(
     }
     case 'improve': {
       const target = optionalNumber(draft.target)
-      const comparison = rubricFrom(
-        draft.rubric,
-        before?.kind === 'improve' ? before.comparison : undefined,
-        true,
-        errors
-      )
-      const tradeoffs = tradeoffsFrom(draft, before, () => nextId('tradeoff', taken))
+      const comparison = rubricFrom(draft, stored, errors)
+      const tradeoffs = tradeoffsFrom(draft, before, () => nextFreeId('tradeoff', taken))
       if (tradeoffs === null) {
         errors.add('tradeoffs')
       }
@@ -355,7 +296,7 @@ function constraintsFrom(
       )
       return matches.length > 0
         ? matches
-        : [{ id: nextId('constraint', taken), probe: commandProbe(command) }]
+        : [{ id: nextFreeId('constraint', taken), probe: commandProbe(command) }]
     }),
     // the form has no field for a bounded number or a longer script, so each stays as it is
     ...existing.filter(({ probe }) => probe.kind === 'metric' || !isLineCommand(probe.command))
@@ -369,9 +310,18 @@ function budgetFrom(
 ): LoopBudgetConfig | undefined {
   const costUsd = optionalNumber(draft.finalCheckCostUsd)
   const activeMinutes = optionalNumber(draft.finalCheckMinutes)
-  const { finalChecks: _finalChecks, ...kept } = stored ?? {}
+  const maxResets = optionalNumber(draft.maxResets)
+  const maxConcurrency = optionalNumber(draft.maxConcurrency)
+  const {
+    finalChecks: _finalChecks,
+    maxResets: _maxResets,
+    maxConcurrency: _maxConcurrency,
+    ...kept
+  } = stored ?? {}
   const budget: LoopBudgetConfig = {
     ...kept,
+    ...(maxResets === undefined ? {} : { maxResets }),
+    ...(maxConcurrency === undefined ? {} : { maxConcurrency }),
     ...(costUsd === undefined && activeMinutes === undefined
       ? {}
       : {
@@ -411,18 +361,36 @@ export function adaptiveConfigFromDraft(
     ...(constraints.length > 0 ? { constraints } : {})
   }
   const budget = budgetFrom(draft, stored.budget, errors)
-  const checkpoints =
-    tradeoffMetrics(objective).length > 0 ? checkpointsFrom(draft, stored.checkpoints) : undefined
-  if (checkpoints === null) {
-    errors.add('keepOutputs')
+  const kept = checkpointsFrom(
+    draft,
+    stored.checkpoints,
+    draft.goal === 'improve' && draft.tradeoffs.length > 0
+  )
+  if ('errors' in kept) {
+    kept.errors.forEach((error) => errors.add(error))
   }
+  const agentPlan = agentPlanFrom(draft.agents, stored.agents)
   const issues = AdaptiveLoopConfigSchema.safeParse(adaptive).error?.issues ?? []
   addFieldErrors(issues, errors)
   if (issues.length > 0 && errors.size === 0) {
     // only a test report with no command to print it is reported on a rubric's artifacts
     errors.add(issues.every(({ path }) => path.at(-1) === 'artifacts') ? 'rubricChecks' : 'goal')
   }
+  if ('errors' in agentPlan) {
+    agentPlan.errors.forEach((error) => errors.add(error))
+  }
+  const raced = raceConfigFrom(draft.race, stored.race)
+  if ('errors' in raced) {
+    raced.errors.forEach((error) => errors.add(error))
+  }
   return errors.size > 0
     ? { errors }
-    : { adaptive, ...(budget ? { budget } : {}), ...(checkpoints ? { checkpoints } : {}) }
+    : {
+        adaptive,
+        ...(budget ? { budget } : {}),
+        ...('checkpoints' in kept && kept.checkpoints ? { checkpoints: kept.checkpoints } : {}),
+        ...(draft.asksBeforeReset ? { resetApproval: stored.resetApproval ?? 'ask' } : {}),
+        ...('plan' in agentPlan && agentPlan.plan ? { agents: agentPlan.plan } : {}),
+        ...('race' in raced && raced.race ? { race: raced.race } : {})
+      }
 }

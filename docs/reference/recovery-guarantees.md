@@ -115,6 +115,9 @@ of the preview it was shown.
   because a debate may be waiting for that lane. The new chat waits until each of their programs is proven gone. If one
   isn't, nothing is started and the person can try again. Their answers stay on the cards of the old chat. What
   specialists cost counts for the new one, and so do the consults, though that number is kept in memory only.
+- **A chat that a loop pays for.** The new chat is filed with that loop before it is made, so a restart finds it or
+  proves that it never was. The old chat stays counted once. The loop never refuses the person, and one that has
+  ended pays for nothing more. **Test**: [loop-chat-payer.test.ts](../../src/main/fork-loops/loop-chat-payer.test.ts).
 - **Asked twice.** A second press, another device or a retry gets the chat that exists. Corrections, time and
   cost already used stay used, also when the new chat is deleted and the request is started once more.
 - **A chat that a plugin bounded.** A read-only chat stays read-only, without the person's own settings. A limit on
@@ -507,15 +510,37 @@ neither.
   after a pause the owner made, resume it or record an effect. It may resume after a crash, a restart,
   a usage limit or a failed measurement, because that only tries the same step again under the same limits.
   A pause or stop someone asked for is stored first, so it still counts when a restart or a lost send ends the turn.
-  This is not a security boundary. A process that hides which terminal it runs in, calls between
-  iterations, and an agent the loop's agent started in another terminal aren't detected.
+  Agents that its agents started through Quirky count as its own.
+  This is not a security boundary. A process that hides which terminal it runs in and calls between
+  iterations aren't detected.
+- **Started agents**: an adaptive loop pays for the agents that its agents
+  [start through Quirky](../../src/main/fork-loops/loop-nested-work.ts): pipeline stages, plugin chats, workers
+  and launches from the CLI. The payer is saved before the agent starts, and stays the same when the plugin
+  asks later from its own timer. Asking for the same start twice charges it once. A start that a crash lost is
+  looked up by its operation. If nobody can say what became of it, its cost is unknown and it isn't started again.
+- **Limits on started agents**: no new one starts once the loop has ended, is paused, has used up its cost limit,
+  or can't tell what finished work cost. Pi's automatic corrections follow the same rule. Work that is already
+  running can pass the limit. With a cost limit, the loop waits for started agents before it checks its goal or goes
+  on. One that nobody can recognize any more counts as working for another minute. A person's own start from Quirky or a paired device is never refused, and continuing a run after its loop ended
+  is no longer charged to the loop. Their time isn't counted. If Quirky could never read its loops since it
+  started, none of them runs, so agents and pipelines start as if no loop paid for them.
+- **Stopping started agents**: "Stop now" stops them too, "after this iteration" doesn't. A stop asked before a
+  restart is asked once more after it. When nothing proves that an agent ended, the budget says that it may
+  still be running. One that is only found later is stopped then. Usage that arrives later is still charged. Once
+  an agent has rested for a minute after its loop ended, what anyone asks of it next is no longer the loop's.
+- **Not counted**: Codex and Pi subagents, a program or agent that an agent starts itself in a plain terminal, a
+  worker on another computer, and a prompt sent to a terminal that was open already and isn't one of the loop's.
+  Another loop that an agent starts has its own allowance. After a restart the loop is paused, and agents
+  that its interrupted turn starts before the loop is resumed aren't counted.
 
 **Test**: "keeps the open attempt unmeasured and frees its slot", "lets go of the slot on resume" and
 "charges usage read after a stop once, and starts nothing" in
 [loop-budget-restart.test.ts](../../src/main/fork-loops/loop-budget-restart.test.ts), "keeps holding a turn
 whose agent may still be running, and asks about it on resume" in
-[loop-budget-ledger.test.ts](../../src/main/fork-loops/loop-budget-ledger.test.ts), and "gives the last allowance to one of two connections" in
-[loop-budget-store.test.ts](../../src/main/fork-loops/loop-budget-store.test.ts).
+[loop-budget-ledger.test.ts](../../src/main/fork-loops/loop-budget-ledger.test.ts), "gives the last allowance to one of two connections" in
+[loop-budget-store.test.ts](../../src/main/fork-loops/loop-budget-store.test.ts), and "charges a nested pipeline and a Pi
+correction once each after their loop was stopped" in
+[loop-nested-work.test.ts](../../src/main/fork-loops/loop-nested-work.test.ts).
 
 #### Loop checkpoints
 
@@ -594,6 +619,9 @@ someone sets it, and with it off nothing here applies.
   matter. Once a required copy is deleted, expired or withdrawn, no new session gets the task; what an earlier one
   was given stays on record. A required copy that Project Resources can't confirm within 5 seconds pauses the
   loop too.
+  Every worker of a race gets the copies the first one got, or isn't started. A required copy that can't be
+  confirmed keeps the race from starting. If one is lost after a worker began, that worker's result is still
+  checked, nothing else starts, and a person chooses.
   **Fixture**, for loops and pipelines:
   [frozen-input-handoff.unit.test.ts](../../tests/e2e/recovery/frozen-input-handoff.unit.test.ts).
 - **What carries over.** Iterations, active time, cost, approvals and the agent's launch options stay on the loop
@@ -883,6 +911,22 @@ the host tells connected clients when that changes. A plugin that only read past
 `unconfirmed`, which is not shown as a problem. No item, alert or client frame carries the answer's text, and
 the avatar is told only which option you chose. A phone app older than this shows the
 answered row for another 6 seconds when Workstreams picks the answer up.
+
+#### Closing a workstream for a paired agent
+
+When an agent on a paired device asks to close a workstream, you approve it in Needs you and the next
+`job.tick` carries it out. The approval is saved with your answer, so a restart doesn't lose it.
+
+| Lost                                                                  | What happens                                                                                                                                                                                |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The agent's reply, after the question was asked                       | Asking again returns the same question                                                                                                                                                      |
+| Host, after you approve and before the close starts                   | The next `job.tick` checks the checkouts again and closes the workstream once                                                                                                               |
+| Worker or host, after a checkout was deleted and before it is saved   | The next `job.tick` reads the project list. A checkout that is gone counts as deleted, and one that is still there is checked and deleted. It closes once                                   |
+| The project list or a checkout can't be read                          | Nothing more is deleted. It is tried 10 times. Then Needs you says that nothing was closed or, if the close had started, that it was only partly closed, and the workstream is left stopped |
+| The time for one run, with agents to stop or checkouts to delete left | The next `job.tick` goes on with what is left. After 10 runs that got nothing done, it stops as above                                                                                       |
+
+**Fixture**: [workstream-route.unit.test.ts](../../tests/e2e/recovery/workstream-route.unit.test.ts). **Tests**:
+[workstream-close-requests.test.ts](../../plugins/workstreams/src/tests/workstream-close-requests.test.ts).
 
 #### Who answers a question next
 

@@ -156,12 +156,19 @@ it.each<[string, AdaptiveLoopConfig['objective'], Round[], [string, string, stri
     checksPass('a'),
     [{}, { a: FAIL, smoke: FAIL }, { a: FAIL }, {}],
     ['advanced', 'gain', 'making_progress']
+  ],
+  [
+    'does not count a check that only comes back',
+    checksPass('a', 'b'),
+    [{}, { b: FAIL }, { a: FAIL, b: FAIL }, { b: FAIL }, {}],
+    ['unchanged', 'none', 'no_progress']
   ]
 ])(
   '%s, in the history, the advice and the handoff alike',
   async (_name, objective, rounds, expected) => {
     const { history, referee, handoffs } = await runLoop(objective, rounds)
-    expect([history[1], referee?.[1], handoffs[2]]).toEqual(expected)
+    const judged = rounds.length - 3
+    expect([history[judged], referee?.[judged], handoffs[judged + 1]]).toEqual(expected)
   }
 )
 

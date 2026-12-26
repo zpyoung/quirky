@@ -1,5 +1,6 @@
 import { WorkflowButton } from './workflows/WorkflowFields'
 import { WorkflowCard, useMobileWorkflow } from './workflows/WorkflowCard'
+import { useWorkflowCommandHold } from './workflows/use-workflow-command-hold'
 import { recordTerminalInputHistory } from '../terminal/terminal-input-history'
 import { useCallback, useContext, useMemo } from 'react'
 import { nativeChatTaskListPredecessors } from '../../../src/shared/native-chat-task-list-history'
@@ -35,6 +36,7 @@ import {
   mobileNativeChatEmptyState,
   type MobileNativeChatPendingItem
 } from './mobile-native-chat-render-data'
+import { MobileNativeChatClaimContext } from './mobile-native-chat-claim-context'
 import { MobileNativeChatItemSourceContext } from './mobile-native-chat-item-read'
 import { useMobileNativeChatRowKeys } from './mobile-native-chat-row-keys'
 import { useMobileNativeChatPinchGesture } from './use-mobile-native-chat-pinch-gesture'
@@ -308,7 +310,7 @@ export function MobileNativeChatView({
   const tail = useMobileNativeChatTailFollow({ hasItems: data.length > 0, scopeKey: sendSurfaceId })
   const { jumpToTail, recordScrollMetrics, scrollMayLoadEarlier, pageSettled } = tail
 
-  const handleSend = useCallback(
+  const sendNow = useCallback(
     async (text: string, intent?: MobileChatFollowUpIntent): Promise<boolean> => {
       const historyText = text.trim()
       const route =
@@ -357,6 +359,14 @@ export function MobileNativeChatView({
       structuredComposer,
       workflow
     ]
+  )
+
+  // The avatar's chat alone draws claims.
+  const avatarChat = useContext(MobileNativeChatClaimContext) !== null
+  const handleSend = useWorkflowCommandHold(
+    workflow.routesPending && !queueOffline && !avatarChat && !attachments?.length,
+    sendSurfaceId,
+    sendNow
   )
 
   const loadEarlier = useCallback(() => onLoadEarlier?.(pageSettled), [onLoadEarlier, pageSettled])

@@ -61,7 +61,9 @@ const BUDGET: LoopBudgetReport = {
   ],
   omittedOperations: 0,
   events: [
-    { at: 0, kind: 'granted', detail: 'raised the cost limit from $1.00 to $5.00', by: 'desktop' }
+    { at: 0, kind: 'granted', detail: 'raised the cost limit from $1.00 to $5.00', by: 'desktop' },
+    { at: 1, kind: 'refused', detail: 'refused the next attempt: cap-cost', by: 'host' },
+    { at: 2, kind: 'refused', detail: 'refused a race of 3 workers: iterations-limit', by: 'host' }
   ]
 }
 
@@ -85,6 +87,13 @@ const ATTEMPTS: LoopAttemptReport = {
             outcome: 'failed',
             reliability: 'stable',
             summary: null
+          },
+          {
+            id: 'rubric',
+            source: 'evaluator',
+            outcome: 'unknown',
+            reliability: 'noisy',
+            summary: 'person_needed:assessors_disagree'
           }
         ],
         measurement: null,
@@ -144,13 +153,38 @@ describe('quirky loop budget', () => {
     const text = await run('loop budget', [])
     expect(text).toContain('Cost: at least $1.25 of $5.00  held: unknown  remaining: unknown')
     expect(text).toContain('Active time: 10m of 60m  remaining: 50m')
+    expect(text).toContain('  Resets: 0  Running now')
     expect(text).toContain('worker  uncertain  cost unknown  time unknown')
     expect(text).toContain('raised the cost limit from $1.00 to $5.00  (desktop)')
+    expect(text).toContain('refused  the next attempt · Cost cap reached  (host)')
+    expect(text).toContain(
+      'a race of 3 workers · The loop has fewer iterations left than the race has workers.'
+    )
     expect(text).not.toContain('$0.00')
 
     expect(
       JSON.parse(await run('loop budget', [], true)).result.operations[0].costMicros
     ).toBeNull()
+  })
+
+  it('names the agents the loop pays for, and what it does not count', async () => {
+    const operationId = 'loop:loop-1:i2:a0:worker:r0'
+    respond({
+      ...BUDGET,
+      operations: BUDGET.operations.map((operation) => ({ ...operation, kind: 'nested-run' })),
+      nestedWork: {
+        working: 1,
+        unverified: 0,
+        agents: { [operationId]: { agent: 'claude', startedAs: 'pipeline-stage' } }
+      }
+    })
+    const text = await run('loop budget', [])
+    expect(text).toContain('1 agent this loop started is still working')
+    expect(text).toContain("A time limit covers the loop's own turns only.")
+    expect(text).toContain('work in another agent  uncertain  cost unknown  pipeline stage: Claude')
+
+    respond(BUDGET)
+    expect(await run('loop budget', [])).not.toContain('this loop')
   })
 
   it('refuses a host that cannot answer instead of showing nothing', async () => {
@@ -166,6 +200,8 @@ it('shows the evidence of an attempt and what the loop did next', async () => {
   expect(text).toContain('4 older attempts not shown')
   expect(text).toContain('#5.1  unchanged  cost unknown  time unknown')
   expect(text).toContain('Verified: Parser tests failed')
+  expect(text).toContain('gave different answers')
+  expect(text).not.toContain('person_needed')
   expect(text).toContain('Agent says it tried: clear the cache')
   expect(text).toContain('Evidence: check observation:7')
   expect(text).toContain('Then: started another attempt')

@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { attemptActionKey } from '../../packages/plugin-sdk/attempt-history'
 import { toAttemptHistory } from '../../shared/fork-loops/loop-attempt'
+import { TWO_AGENTS } from './loop-agent-plan.test-support'
+import { changeBasisOf } from './loop-agent-standing'
 import { adaptiveLoop, scriptTurns, TESTS_PASS } from './loop-budget.test-support'
 import { improve, tradingOff } from './loop-checkpoint.test-support'
 import { closeHarnessDatabases, createHarness, FAIL, PASS } from './loop-driver.test-support'
@@ -112,6 +114,37 @@ describe('what an adaptive loop files about its attempts', () => {
     })
     expect(stopped.prompts).toHaveLength(3)
     expect((await run(false)).row().pauseReason).toBe('cap-iterations')
+  })
+
+  it('does not hold what came before a step against the attempts after it', async () => {
+    const h = createHarness({
+      paid: true,
+      // the plan takes no step of its own any more, but the one it took still counts
+      config: adaptiveLoop({
+        noProgress: true,
+        agents: { ...TWO_AGENTS, exploration: 'keep-going' },
+        caps: { maxIterations: 6 }
+      }),
+      actsOnPlans: {},
+      tree: () => 'same',
+      checks: Array(6).fill(FAIL)
+    })
+    h.deps.agents?.record(
+      'loop-1',
+      {
+        ...changeBasisOf(h.row(), []),
+        afterN: 1,
+        step: 'new-approach',
+        toMember: 'main',
+        trigger: { kind: 'low-value', attempts: [], signals: [], approaches: [] },
+        skipped: []
+      },
+      'done'
+    )
+    h.steps.push(...Array(6).fill(settled('LOOP_APPROACH: clear the cache')))
+    await h.run()
+    expect(h.row().pauseDetail).toBe('low-value-retries')
+    expect(h.prompts).toHaveLength(4)
   })
 })
 
@@ -258,6 +291,27 @@ describe('a watch judges a repair by the sample that checked it', () => {
       { disposition: 'unchanged', verified: { observations: [{ outcome: 'failed' }] } }
     ])
   })
+})
+
+it("leaves a critic's review out of what an attempt achieved", async () => {
+  const h = createHarness({
+    paid: true,
+    config: adaptiveLoop(),
+    tree: () => 'same',
+    checks: [PASS]
+  })
+  await h.run()
+  const [before] = h.attempts.report(h.row()).attempts
+  const [passed] = h.store.listObservations('loop-1')
+  if (!passed) {
+    throw new Error('no check ran')
+  }
+  h.store.recordObservations('loop-1', [
+    { ...passed, signalId: '#critic', value: { kind: 'fail' }, reliability: 'judged' }
+  ])
+  h.attempts.recordVerification(h.row())
+  expect(before?.disposition).toBe('advanced')
+  expect(h.attempts.report(h.row()).attempts).toEqual([before])
 })
 
 it('verifies an attempt whose host stopped right after measuring it', async () => {

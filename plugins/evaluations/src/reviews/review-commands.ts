@@ -13,6 +13,7 @@ import { DatasetProblem } from '../dataset/case-store'
 import { behaviorSample } from '../seeds/behavior-sample'
 import { sampleComparison } from '../seeds/sample-comparison'
 import type { EvaluationsDb } from '../store/evaluations-db'
+import { waitForWork } from '../wait-for-work'
 import { decideClaim, judgeBehavior } from './claim-judgement'
 import { recordedReviewer } from './recorded-reviewer'
 import { decideFinding, judgeExperiment } from './review-judgement'
@@ -238,15 +239,11 @@ export function readReviews(
 /** Reviews may outlast a command. They go on, and the panel asks again. */
 function answerSoon(work: Promise<unknown>, first: Promise<unknown> = Promise.resolve()) {
   work.catch(() => {})
-  let timer: ReturnType<typeof setTimeout> | undefined
   return answer(async () => {
     await first
-    const waited = new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, PANEL_WAIT_MS)
-    })
-    await Promise.race([work, waited])
+    await waitForWork(work, PANEL_WAIT_MS)
     return { ok: true }
-  }).finally(() => clearTimeout(timer))
+  })
 }
 
 export async function changeReviews(

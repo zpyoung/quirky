@@ -3738,6 +3738,7 @@
             "commandNotFound": "Sa commande est introuvable sur cette machine.",
             "copyPrompt": "Copier le prompt",
             "exitedDuringStart": "Il s'est arrêté pendant le démarrage.",
+            "loopRefused": "Sa boucle a refusé de le démarrer.",
             "notStarted": "L'agent n'a pas pu démarrer.",
             "unconfirmed": "Impossible de confirmer que l'agent a démarré.",
             "workspaceGone": "Son espace de travail n'est plus disponible."
@@ -20282,7 +20283,7 @@
           "agentRunning": "Quirky n’a pas pu confirmer l’arrêt de l’agent de cette discussion et n’en a donc pas lancé un second.",
           "createFailed": "La nouvelle discussion n’a pas pu être créée. Vos fichiers et cette discussion sont inchangés.",
           "unconfirmed": "Aucune réponse n’est arrivée : la nouvelle discussion existe peut-être déjà. Vérifier à nouveau n’en crée jamais une seconde.",
-          "failed": "Quirky n’a pas pu repartir de zéro. Rien n’a été modifié."
+          "failed": "Quirky n’a pas pu repartir de zéro. Aucune nouvelle discussion n’a été créée."
         },
         "hint": "Poursuit cette demande dans une nouvelle discussion, sans l’approche bloquée"
       }

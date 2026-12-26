@@ -68,7 +68,7 @@ function folderCreateRefusalCode(error: FolderWorkspaceCreateRefusedError): stri
 export function launchFailureWithoutEffectsCode(
   error: unknown,
   targetKind: AgentLaunchTarget['kind'],
-  terminalSpawn: TerminalSpawnDispatch
+  terminalSpawn?: TerminalSpawnDispatch
 ): string | null {
   if (error instanceof WorktreeCreateCollisionError) {
     return WORKTREE_CREATE_COLLISION_CODE
@@ -92,7 +92,7 @@ export function launchFailureWithoutEffectsCode(
   if (error instanceof AgentLaunchSessionAlreadyExistsError && targetKind === 'existing') {
     return AGENT_LAUNCH_SESSION_ALREADY_EXISTS_CODE
   }
-  if (terminalSpawn.failedBeforeDispatch(error) && targetKind === 'existing') {
+  if (terminalSpawn?.failedBeforeDispatch(error) && targetKind === 'existing') {
     return agentLaunchFailureCode(error)
   }
   return null

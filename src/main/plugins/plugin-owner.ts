@@ -12,6 +12,7 @@ import { checkRunsOwner } from './plugin-check-runs-owner'
 import { repositoryInspector } from './plugin-repository-owner'
 import { PinnedSourceTrees } from './pinned-source-trees'
 import { loopStartsOwner } from './plugin-loop-starts-owner'
+import { findLoopNestedWork } from '../runtime/rpc/methods/fork-loops/service-binding'
 import { sessionsOwner } from './plugin-sessions-owner'
 import { approvedRequirementsOwner } from './plugin-approved-requirements-owner'
 import { resolveObjectiveWorkspaceTarget } from '../fork-heimdall-objective/workspace-target'
@@ -129,6 +130,7 @@ export function pluginOwnerOptions(
     workspaces: workspacesOwner(store, runtime, profileDirectory),
     sessions: sessionsOwner(store, runtime, profileDirectory),
     loopStarts: loopStartsOwner(runtime),
+    loopWork: () => findLoopNestedWork(runtime),
     publishResourceViewCard: resourceViewChatCards(async () => {
       await runtime.ensureStructuredAgentSessionHost()
       return getStructuredAgentSessionHost()

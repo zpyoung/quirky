@@ -110,6 +110,47 @@ export const chargeCost = ({ currency, micros }: OutcomeCharge): ObservedCost =>
   quality: micros === null ? 'unavailable' : 'reported'
 })
 
+export const hadNoWorker = (facts: readonly OutcomeObservation[]): boolean =>
+  facts.findLast(({ fact }) => fact === 'worker')?.value === 'none'
+
+/** Nothing for a run that no agent ever started in, unless Pipelines gives it a cost all the same. */
+export function runCharge(run: ObservedRun, facts: readonly OutcomeObservation[]): Charge[] {
+  return run.cost.micros === null && hadNoWorker(facts)
+    ? []
+    : [
+        {
+          id: `run:${run.runId}`,
+          at: run.startedMs,
+          kind: 'run',
+          // It may still spend more, so its cost so far is not all of it.
+          cost: run.status === 'running' ? { ...run.cost, quality: 'partial' } : run.cost
+        }
+      ]
+}
+
+/** What was charged to the issues themselves. A charge that is part of a run's own cost is left out. */
+export function operationCharges(
+  { charges, runChargeIds }: Pick<OutcomeRecords, 'charges' | 'runChargeIds'>,
+  issueKeys: readonly string[]
+) {
+  return charges
+    .filter(
+      ({ issueKey, operationId }) => issueKeys.includes(issueKey) && !runChargeIds.has(operationId)
+    )
+    .map((charge) => ({
+      id: `operation:${charge.operationId}`,
+      at: charge.occurredAt,
+      kind: charge.kind,
+      cost: chargeCost(charge)
+    }))
+}
+
+/** Null when nobody recorded any. */
+export function humanMinutes(facts: readonly OutcomeObservation[]): number | null {
+  const recorded = facts.filter(({ fact }) => fact === 'human-minutes')
+  return recorded.length === 0 ? null : recorded.reduce((sum, { value }) => sum + Number(value), 0)
+}
+
 type SubjectFacts = ReadonlyMap<string, readonly OutcomeObservation[]>
 
 export function factsBySubject(observations: readonly OutcomeObservation[]): SubjectFacts {
@@ -389,30 +430,8 @@ export function issueOutcomes(
               .map(({ occurredAt }) => occurredAt)
           )
 
-    const hadNoWorker = ({ runId }: ObservedRun) =>
-      (facts.get(`run\0${runId}`) ?? []).findLast(({ fact }) => fact === 'worker')?.value === 'none'
-    const runCharge = (run: ObservedRun): Charge[] =>
-      run.cost.micros === null && hadNoWorker(run)
-        ? []
-        : [
-            {
-              id: `run:${run.runId}`,
-              at: run.startedMs,
-              kind: 'run',
-              // It may still spend more, so its cost so far is not all of it.
-              cost: run.status === 'running' ? { ...run.cost, quality: 'partial' } : run.cost
-            }
-          ]
-    const extra = records.charges
-      .filter(
-        (charge) => charge.issueKey === issue.key && !records.runChargeIds.has(charge.operationId)
-      )
-      .map((charge) => ({
-        id: `operation:${charge.operationId}`,
-        at: charge.occurredAt,
-        kind: charge.kind,
-        cost: chargeCost(charge)
-      }))
+    const factsOf = ({ runId }: ObservedRun) => facts.get(`run\0${runId}`) ?? []
+    const extra = operationCharges(records, [issue.key])
     const loopCharges = Array.from({ length: loops }, (_, index) => ({
       id: `loop:${issue.key}:${index}`,
       at: null,
@@ -420,12 +439,11 @@ export function issueOutcomes(
       cost: { currency: null, micros: null, quality: 'unavailable' as const }
     }))
     const liveCharges: Charge[] = [
-      ...live.flatMap(runCharge),
+      ...live.flatMap((run) => runCharge(run, factsOf(run))),
       ...loopCharges,
       ...extra.filter((charge) => isLiveCharge(charge.kind))
     ]
     const experimentRuns = all.filter((run) => !isLive(run))
-    const minutes = own.filter(({ fact }) => fact === 'human-minutes')
     const abandonedAt = own.findLast(({ fact }) => fact === 'abandoned')?.occurredAt ?? null
     const closedAt = pullRequests.flatMap(
       ({ key }) =>
@@ -470,8 +488,7 @@ export function issueOutcomes(
         laterRuns: live.length - runs.length,
         laterCharges: liveCharges.filter(({ at }) => !inWindow(at)),
         experimentRuns,
-        runsWithoutWorker: runs.filter((run) => run.cost.micros === null && hadNoWorker(run))
-          .length,
+        runsWithoutWorker: runs.filter((run) => runCharge(run, factsOf(run)).length === 0).length,
         pullRequests,
         charges: liveCharges.filter(({ at }) => inWindow(at)),
         experimentCharges: [
@@ -483,8 +500,7 @@ export function issueOutcomes(
           })),
           ...extra.filter((charge) => !isLiveCharge(charge.kind))
         ],
-        minutes:
-          minutes.length === 0 ? null : minutes.reduce((sum, { value }) => sum + Number(value), 0),
+        minutes: humanMinutes(own),
         taskClass: own.findLast(({ fact }) => fact === 'task-class')?.value ?? null,
         risk: own.findLast(({ fact }) => fact === 'risk')?.value ?? null,
         startedAt: live[0]?.startedMs ?? null

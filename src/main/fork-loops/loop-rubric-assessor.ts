@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import type { ComparisonConstraint } from '../../packages/plugin-sdk/objective-comparison'
-import type { ObservationValue } from '../../shared/fork-loops/adaptive-observation'
+import {
+  PERSON_NEEDED_PREFIX,
+  type ObservationValue
+} from '../../shared/fork-loops/adaptive-observation'
 import type { LoopRubric } from '../../shared/fork-loops/loop-rubric'
 import { loopRubricFeedback } from '../../shared/fork-loops/loop-rubric-feedback'
 import type { LoopRubricJudgmentView } from '../../shared/fork-loops/loop-rubric-judgment'
@@ -12,6 +15,7 @@ import type { LoopRecordsDatabase } from './loop-database-write'
 import type { LoopTargets } from './loop-driver-types'
 import {
   createLocalEvaluatorCli,
+  EVALUATOR_READS_PICTURES,
   evaluatorCliForAgent,
   type LoopEvaluatorCli
 } from './loop-evaluator'
@@ -94,14 +98,21 @@ function unknownCode({ reasons, criteria }: RubricAssessment): string {
   return open?.reason ? `${open.reason}${code ? `:${code}` : ''}` : first
 }
 
-function valueOf(assessment: RubricAssessment): LoopRubricMeasurement['value'] {
+function valueOf(
+  assessment: RubricAssessment,
+  needsPerson: string | null
+): LoopRubricMeasurement['value'] {
   switch (assessment.outcome) {
     case 'pass':
       return { kind: 'pass' }
     case 'fail':
       return { kind: 'fail', detail: assessment.reasons[0] ?? 'rubric_failed' }
     case 'unknown':
-      return { kind: 'unknown', reason: unknownCode(assessment) }
+      return {
+        kind: 'unknown',
+        reason:
+          needsPerson === null ? unknownCode(assessment) : `${PERSON_NEEDED_PREFIX}${needsPerson}`
+      }
   }
 }
 
@@ -152,7 +163,7 @@ export function createLoopRubricAssessor(deps: LoopRubricAssessorDeps): LoopRubr
       })
     }
     const judgmentId = newId()
-    const { assessment, calls, stopped, isRefused } = await sampleRubric(
+    const { assessment, calls, stopped, isRefused, needsPerson } = await sampleRubric(
       { store, cli, binary, judgmentId, meter: args.meter, signal: args.signal },
       key,
       { rubric: args.rubric, requirements, artifacts, constraints }
@@ -165,13 +176,14 @@ export function createLoopRubricAssessor(deps: LoopRubricAssessorDeps): LoopRubr
       missingEvidence.some(({ code }) => code === 'not_found')
     )
     return {
-      value: stopped === null ? valueOf(assessment) : { kind: 'unknown', reason: stopped },
+      value:
+        stopped === null ? valueOf(assessment, needsPerson) : { kind: 'unknown', reason: stopped },
       feedback:
         calls.length > 0 || canSupplyEvidence
           ? loopRubricFeedback(
               rubric,
               assessment,
-              selection.flatMap((artifact) => (artifact.kind === 'text' ? [artifact] : []))
+              selection.flatMap((artifact) => ('path' in artifact ? [artifact] : []))
             )
           : null,
       judgmentId: store.saveJudgment(key, judgmentId, draft)
@@ -187,7 +199,8 @@ export function createLoopRubricAssessor(deps: LoopRubricAssessorDeps): LoopRubr
       config: args.loop.config,
       workspaceKind: args.loop.workspaceKind,
       agent: args.loop.agent,
-      callsAreMetered: args.meter !== UNMETERED_CALLS
+      callsAreMetered: args.meter !== UNMETERED_CALLS,
+      judgeReadsScreenshots: EVALUATOR_READS_PICTURES[evaluatorCliForAgent(args.loop.agent)]
     })
     if (problem) {
       return unjudged(`rubric-unsupported:${problem}`)

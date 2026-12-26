@@ -160,7 +160,7 @@ function chatCheckPlan(
 
 type HostDeps = Pick<
   StructuredAgentSessionHostDeps,
-  'store' | 'resolveWorkspacePath' | 'journalDatabase' | 'logger' | 'chatTurnTrace'
+  'store' | 'resolveWorkspacePath' | 'journalDatabase' | 'logger' | 'chatTurnTrace' | 'chatPayer'
 >
 
 /** What the host can say of a chat's checks to another chat that goes on with its request. */
@@ -206,6 +206,10 @@ export function createHostCheckPlan(
     judge: (sessionId) => service.judge(sessionId),
     directory,
     journal: (sessionId) => observer.journal(sessionId),
+    spending: {
+      read: async (sessionId) => deps().chatPayer?.read(sessionId),
+      refusal: (sessionId) => deps().chatPayer?.refusal(sessionId) ?? null
+    },
     replacedRequest
   })
   const claims: CompletionClaims = new CompletionClaims({

@@ -88,6 +88,20 @@ beforeEach(() => {
 })
 
 describe('lead-started consults', () => {
+  it('starts one consult when the same call is made again while its loop is asked', async () => {
+    rig.ports.payer = { startRefusal: () => flush().then(() => null) }
+    service = createConsultService(rig.ports)
+    const call = {
+      envelope: envelope(),
+      leadSessionId: LEAD,
+      peers: [{ kind: 'name' as const, name: 'neon' }],
+      brief: 'Is it safe?'
+    }
+    const [first, again] = await Promise.all([service.start(call, lead), service.start(call, lead)])
+    expect(first).toMatchObject({ ok: true })
+    expect(again).toEqual(first)
+  })
+
   it('fans out in parallel, one card per peer, replies in finish order (SC-6)', async () => {
     rig.setRunningLeadTurn('lead-turn-item')
     const consultId = await consult(['neon', 'fable'])

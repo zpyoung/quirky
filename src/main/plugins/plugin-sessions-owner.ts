@@ -23,6 +23,7 @@ import {
 } from './plugin-session-inventory'
 import { PluginSessionReceipts } from './plugin-session-receipt'
 import {
+  bindLaunchFinder,
   digest,
   isChatLaunch,
   isLaunchedChatLive,
@@ -271,16 +272,19 @@ export function sessionsOwner(
       profileDirectory
     )
 
+  const findLaunch = async (key: string) => {
+    const isStarting = () => launching.has(key) || chats.isStarting(key)
+    // Asked twice, because a start that begins or settles during the lookup is not a lost one.
+    const wasStarting = isStarting()
+    const row = await launches.get(key)
+    const [launch] = row ? await receipts.found([row]) : []
+    return { starting: wasStarting || isStarting(), launch }
+  }
+  bindLaunchFinder(runtime, findLaunch)
+
   return {
     receipts,
-    children: childSessions(host, evidence, async (key) => {
-      const isStarting = () => launching.has(key) || chats.isStarting(key)
-      // Asked twice, because a start that begins or settles during the lookup is not a lost one.
-      const wasStarting = isStarting()
-      const row = await launches.get(key)
-      const [launch] = row ? await receipts.found([row]) : []
-      return { starting: wasStarting || isStarting(), launch }
-    }),
+    children: childSessions(host, evidence, findLaunch),
 
     async recordedLaunch(pluginKey, params, custodyProjectKey) {
       const row = await launches.get(operationKey(pluginKey, custodyProjectKey, params.operationId))

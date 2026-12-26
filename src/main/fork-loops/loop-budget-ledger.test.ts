@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { raceOf } from '../../shared/fork-loops/adaptive-loop.test-fixture'
 import type { LoopConfig } from '../../shared/fork-loops/loop-types'
 import { createAdaptiveIterationDetails } from './adaptive-iteration-details'
 import { loopBudgetReport } from './loop-budget-accounting'
@@ -254,7 +255,7 @@ describe('a required time limit', () => {
 
 describe('what the budget rules advise', () => {
   it('is stored beside what the loop then did, not instead of it', async () => {
-    const h = paidHarness({ caps: { maxIterations: 2 } }, { checks: [FAIL, PASS] })
+    const h = paidHarness({ caps: { maxIterations: 2 }, race: raceOf(2) }, { checks: [FAIL, PASS] })
     await h.run()
 
     const details = createAdaptiveIterationDetails({ store: h.store, judgments: () => new Map() })
@@ -269,7 +270,7 @@ describe('what the budget rules advise', () => {
     })
     // an older build parses the basis strictly, and one row it can't read hides every loop
     const rows = h.database.connection().prepare('SELECT basis_json FROM objective_decisions').all()
-    expect(JSON.stringify(rows)).not.toContain('allocation')
+    expect(JSON.stringify(rows)).not.toMatch(/allocation|approaches/)
   })
 })
 

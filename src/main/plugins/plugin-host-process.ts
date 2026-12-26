@@ -378,6 +378,7 @@ export async function startPluginWorker(
                   dependency: invocation.dependency,
                   authorizeSessionLaunch: invocation.hostScope?.authorizeSessionLaunch,
                   chat: invocation.hostScope?.chat,
+                  loopWork: invocation.hostScope?.loopWork,
                   check: () => {
                     invocation.hostScope?.check()
                     // admission survives command completion; dependency hops still need a live caller.

@@ -178,6 +178,10 @@ export const delegationCases = [
         .map(({ peerOf }) => peerOf.task)
         .find(({ title }) => title === 'Say zwei')
       assert.deepEqual(zwei.proposal.files, ['src/a.txt'])
+      for (const { system } of taskRequests(chat)) {
+        assert.ok(JSON.stringify(system).includes(`${path.sep}delegated-tasks${path.sep}`))
+        assert.ok(!JSON.stringify(system).includes(chat.project))
+      }
       assert.deepEqual(
         chat.keptFiles().map((file) => path.extname(file)),
         ['.patch', '.patch']

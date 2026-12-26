@@ -92,6 +92,16 @@ export type LoopBudgetEventView = {
   by: 'local-cli' | 'desktop' | 'paired-device' | 'avatar' | 'host' | 'unknown'
 }
 
+/** Agents that the loop's agents started through Quirky, which the loop pays for. */
+export type LoopNestedReport = {
+  /** Still at work, so what they have cost is a minimum. */
+  working: number
+  /** Nobody can say whether these still run. */
+  unverified: number
+  /** By operation ID. */
+  agents: Record<string, { agent: string; startedAs: 'pipeline-stage' | 'chat' | 'terminal' }>
+}
+
 export type LoopBudgetReport = {
   version: 1
   summary: LoopBudgetSummary
@@ -99,4 +109,6 @@ export type LoopBudgetReport = {
   operations: LoopBudgetOperationView[]
   omittedOperations: number
   events: LoopBudgetEventView[]
+  /** Only from a host that counts such agents. */
+  nestedWork?: LoopNestedReport
 }

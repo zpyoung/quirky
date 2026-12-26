@@ -46,6 +46,9 @@ export type NewLoopObservation = Omit<LoopObservation, 'seq' | 'round'>
 export const JUDGED_WORKSPACE_CHANGED =
   'the workspace may have changed since the iteration it judges'
 
+/** Starts the reason of an unknown that only a person can settle. Matched in stored rows. */
+export const PERSON_NEEDED_PREFIX = 'person_needed:'
+
 export const ProgressVerdictSchema = z.enum([
   'progress',
   'no-material-change',
@@ -76,6 +79,12 @@ export const UnmetItemSchema = z
   })
   .strict()
 export type UnmetItem = z.infer<typeof UnmetItemSchema>
+
+export function describeUnmet(unmet: readonly Omit<UnmetItem, 'kind'>[]): string {
+  return unmet
+    .map(({ id, status, detail }) => `${id} ${status}${detail ? ` (${detail})` : ''}`)
+    .join('; ')
+}
 
 export const ObjectiveExplanationSchema = z
   .object({

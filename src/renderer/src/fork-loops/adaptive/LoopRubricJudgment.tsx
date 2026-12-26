@@ -4,13 +4,14 @@ import { cn } from '@/lib/utils'
 import type { AdaptiveLoopConfig } from '../../../../shared/fork-loops/adaptive-objective'
 import { formatDollars } from '../../../../shared/fork-loops/loop-dollars'
 import {
+  judgmentReasonText,
   missingArtifacts,
-  rubricReason,
   type LoopRubricArtifactView,
   type LoopRubricJudgmentView
 } from '../../../../shared/fork-loops/loop-rubric-judgment'
 import type { CriterionStatus } from '../../../../shared/fork-loops/rubric-assessment'
 import { SECTION_HEADING } from '../loop-rail-parts'
+import { loopReasonLabel } from './loop-reason-label'
 import { LoopVersionComparison } from './LoopVersionComparison'
 
 const GLYPH: Record<CriterionStatus, { icon: LucideIcon; tone: string }> = {
@@ -30,6 +31,25 @@ function statusLabel(status: CriterionStatus): string {
   }
 }
 
+function assessorText({
+  assessor,
+  rubricRevision: revision,
+  promptVersion: prompt
+}: LoopRubricJudgmentView): string {
+  const name = assessor.model ?? assessor.binary
+  return prompt === undefined
+    ? translate(
+        'fork.loops.adaptive.judgment.by',
+        'Judged by {{assessor}}, rubric version {{revision}}',
+        { assessor: name, revision }
+      )
+    : translate(
+        'fork.loops.adaptive.judgment.byPrompt',
+        'Judged by {{assessor}}, rubric version {{revision}}, judge prompt version {{prompt}}',
+        { assessor: name, revision, prompt }
+      )
+}
+
 function callsText({ count, costUsd, unmeasured }: LoopRubricJudgmentView['calls']): string {
   const calls =
     count === 1
@@ -43,50 +63,6 @@ function callsText({ count, costUsd, unmeasured }: LoopRubricJudgmentView['calls
         ? translate('fork.loops.adaptive.judgment.costAtLeast', 'at least {{amount}}', { amount })
         : amount
   return `${calls} · ${cost}`
-}
-
-function reasonText(
-  reason: string,
-  judgment: LoopRubricJudgmentView,
-  adaptive: AdaptiveLoopConfig
-): string {
-  const { code, name } = rubricReason(reason, judgment, adaptive)
-  switch (code) {
-    case 'mandatory_failed':
-      return translate('fork.loops.adaptive.judgment.reason.mandatoryFailed', '{{name}} failed.', {
-        name
-      })
-    case 'mandatory_unknown':
-      return translate(
-        'fork.loops.adaptive.judgment.reason.mandatoryUnknown',
-        "{{name}} couldn't be judged.",
-        { name }
-      )
-    case 'constraint_failed':
-      return translate(
-        'fork.loops.adaptive.judgment.reason.constraintFailed',
-        'The constraint {{name}} failed.',
-        { name }
-      )
-    case 'constraint_unknown':
-      return translate(
-        'fork.loops.adaptive.judgment.reason.constraintUnknown',
-        "The constraint {{name}} wasn't measured.",
-        { name }
-      )
-    case 'scored_below_minimum':
-      return translate(
-        'fork.loops.adaptive.judgment.reason.scoredBelowMinimum',
-        'Too few scored criteria passed.'
-      )
-    case 'scored_minimum_unknown':
-      return translate(
-        'fork.loops.adaptive.judgment.reason.scoredMinimumUnknown',
-        'Too few scored criteria could be judged.'
-      )
-    case 'other':
-      return translate('fork.loops.adaptive.judgment.reason.other', "The rubric couldn't be used.")
-  }
 }
 
 function artifactName({ kind, path }: Pick<LoopRubricArtifactView, 'kind' | 'path'>): string {
@@ -105,6 +81,30 @@ function artifactName({ kind, path }: Pick<LoopRubricArtifactView, 'kind' | 'pat
   }
 }
 
+function unusableText(artifact: ReturnType<typeof missingArtifacts>['unusable'][number]): string {
+  const name = artifactName(artifact)
+  switch (artifact.reason) {
+    case 'not-a-picture':
+      return translate(
+        'fork.loops.adaptive.judgment.unusable.notPicture',
+        '{{name}} (not a PNG, JPEG or WebP picture)',
+        { name }
+      )
+    case 'too-large':
+      return translate('fork.loops.adaptive.judgment.unusable.tooLarge', '{{name}} (too large)', {
+        name
+      })
+    case 'unreadable':
+      return translate(
+        'fork.loops.adaptive.judgment.unusable.unreadable',
+        '{{name}} (damaged or unreadable)',
+        { name }
+      )
+    case 'other':
+      return name
+  }
+}
+
 function Criterion({
   criterion,
   artifacts
@@ -114,7 +114,7 @@ function Criterion({
 }): React.JSX.Element {
   const { name, status, role, score, rationale, disagreement, evidence } = criterion
   const read = artifacts.filter(({ id }) => evidence.includes(id)).map(artifactName)
-  const missing = missingArtifacts(criterion, artifacts).map(artifactName)
+  const { absent, unusable } = missingArtifacts(criterion, artifacts)
   const { icon: Glyph, tone } = GLYPH[status]
   return (
     <li className="space-y-0.5 text-xs">
@@ -148,11 +148,20 @@ function Criterion({
           })}
         </p>
       ) : null}
-      {missing.length > 0 ? (
+      {absent.length > 0 ? (
         <p className="pl-5 break-words text-status-warning-foreground">
           {translate('fork.loops.adaptive.judgment.missing', 'Missing: {{artifacts}}', {
-            artifacts: missing.join(', ')
+            artifacts: absent.map(artifactName).join(', ')
           })}
+        </p>
+      ) : null}
+      {unusable.length > 0 ? (
+        <p className="pl-5 break-words text-status-warning-foreground">
+          {translate(
+            'fork.loops.adaptive.judgment.unusable.list',
+            "Couldn't be used: {{artifacts}}",
+            { artifacts: unusable.map(unusableText).join(', ') }
+          )}
         </p>
       ) : null}
     </li>
@@ -167,8 +176,7 @@ export function LoopRubricJudgment({
   judgment: LoopRubricJudgmentView
   adaptive: AdaptiveLoopConfig
 }): React.JSX.Element {
-  const { outcome, reasons, criteria, artifacts, assessor, calls, rubricRevision, comparison } =
-    judgment
+  const { outcome, reasons, criteria, artifacts, calls, comparison, missedPictures } = judgment
   const title = translate('fork.loops.adaptive.judgment.title', 'Rubric judgment')
   return (
     <section aria-label={title} className="mt-3 space-y-2">
@@ -178,7 +186,17 @@ export function LoopRubricJudgment({
       </div>
       {reasons.length > 0 ? (
         <p className="text-xs break-words">
-          {reasons.map((reason) => reasonText(reason, judgment, adaptive)).join(' ')}
+          {reasons
+            .map((reason) => judgmentReasonText(reason, judgment, adaptive, loopReasonLabel))
+            .join(' ')}
+        </p>
+      ) : null}
+      {missedPictures ? (
+        <p className="text-xs break-words text-status-warning-foreground">
+          {translate(
+            'fork.loops.adaptive.judgment.missedPictures',
+            "An answer was dropped, because the judge didn't get to see every picture."
+          )}
         </p>
       ) : null}
       <ul className="space-y-1.5">
@@ -188,12 +206,7 @@ export function LoopRubricJudgment({
       </ul>
       {comparison ? <LoopVersionComparison comparison={comparison} /> : null}
       <p className="text-xs break-words text-muted-foreground">
-        {translate(
-          'fork.loops.adaptive.judgment.by',
-          'Judged by {{assessor}}, rubric version {{revision}}',
-          { assessor: assessor.model ?? assessor.binary, revision: rubricRevision }
-        )}
-        {` · ${callsText(calls)}`}
+        {`${assessorText(judgment)} · ${callsText(calls)}`}
       </p>
     </section>
   )

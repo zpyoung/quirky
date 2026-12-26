@@ -74,6 +74,9 @@ export type AgentJournalForkItem = {
   fromTitle?: string
   /** The chat goes on with that one's request and holds none of its conversation. */
   freshStart?: true
+  /** What the person had asked before a fresh start. Its agent was told in a handoff this journal
+   *  doesn't hold, so whoever takes the chat over next reads it here. */
+  asked?: string[]
 }
 
 /** A view the agent opened. `spec` is bounded; a client that needs it whole reads
@@ -160,7 +163,8 @@ export const V1_CHAT_ITEM_ARMS = [
     fromSessionId: z.string(),
     fromItemId: z.string().optional(),
     fromTitle: z.string().optional(),
-    freshStart: z.literal(true).optional().catch(undefined)
+    freshStart: z.literal(true).optional().catch(undefined),
+    asked: z.array(z.string()).optional().catch(undefined)
   }),
   z.object({
     kind: z.literal('visual'),

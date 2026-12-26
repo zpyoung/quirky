@@ -280,6 +280,7 @@ export function piRpcLaunchPart(
         ...(forkFile ? { forkFile } : {}),
         ...(replacement ? { replacement } : {})
       },
+      directory: cwd,
       env: withNativeChatVisualsEnv(withoutPiCallerEnv(env), visuals),
       inheritedEnvToDelete: visuals
         ? PI_RPC_VISUALS_SESSION_ENV_TO_DELETE

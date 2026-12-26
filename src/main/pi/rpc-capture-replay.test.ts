@@ -47,8 +47,10 @@ afterEach(async () => {
   vi.useRealTimers()
 })
 
-async function replay(name: string) {
-  const frames = capture(name)
+type Captured = ReturnType<typeof capture>
+
+async function replay(name: string, edit: (frames: Captured) => Captured = (frames) => frames) {
+  const frames = edit(capture(name))
   const states = frames.filter(
     ({ dir, frame }) => dir === 'out' && frame.type === 'response' && frame.command === 'get_state'
   )
@@ -98,6 +100,9 @@ async function replay(name: string) {
     if (dir === 'out' && (frame.type !== 'response' || frame.command === 'prompt')) {
       turns.receive(frame)
     }
+    if (frame.type === 'turn_end') {
+      await new Promise<void>((resolve) => setImmediate(resolve))
+    }
   }
   await new Promise<void>((resolve) => setImmediate(resolve))
   lane.flush()
@@ -146,6 +151,34 @@ describe('scrubbed Pi 1.0.4 RPC captures', () => {
         body.kind === 'tool-call' ? [[body.state, body.endedAs]] : []
       )
     ).toEqual([['failed', 'interrupted']])
+  })
+  it('records what Pi says the session cost, its compaction included', async () => {
+    const { turns } = await replay('compaction')
+    expect(turns[0]?.contextUsage?.sessionCost).toMatchObject({
+      usd: 0.018085,
+      quality: 'estimated'
+    })
+  })
+  it('withdraws the total once a message had no price, because Pi leaves that message out', async () => {
+    const { turns } = await replay('compaction', (frames) => {
+      const last = frames.findLastIndex(({ frame }) => frame.type === 'message_end')
+      return frames.map((entry, index) => {
+        return index === last
+          ? {
+              ...entry,
+              frame: {
+                ...entry.frame,
+                message: {
+                  ...z.looseObject({}).parse(entry.frame.message),
+                  usage: { input: 9, output: 3, cacheRead: 0, cacheWrite: 0, cost: { total: 0 } }
+                }
+              }
+            }
+          : entry
+      })
+    })
+    expect(turns).toHaveLength(1)
+    expect(turns[0]?.contextUsage?.sessionCost).toBeUndefined()
   })
   it('settles a handled extension command with no agent events', async () => {
     const result = await replay('command-only')

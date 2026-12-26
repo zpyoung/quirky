@@ -88,6 +88,9 @@ export class PiRpcMessages {
       this.text.set(item, { index, channel })
       events.push({ type: 'text.delta', item: { id: item }, channel, text: update.delta })
     }
+    if (event.type === 'message_end') {
+      this.context.finished(event.usage ?? message?.usage)
+    }
     if (event.type === 'message_end' && message) {
       const content =
         typeof message.content === 'string'

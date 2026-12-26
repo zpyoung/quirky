@@ -80,6 +80,7 @@ describe('asking the owner before going back to a checkpoint', () => {
     expect(h.pending).toMatchObject({
       kind: 'restore',
       title: 'Restore checkpoint 2 (70 ms)?',
+      reason: expect.stringMatching(/^1 iteration ended worse than checkpoint 2/),
       evidenceIteration: { n: 2, attempt: 0 },
       preview: {
         files: [

@@ -7,6 +7,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TerminalPaneController } from '@/components/terminal-pane/use-terminal-pane-controller'
 import { RuntimeRpcCallError } from '@/runtime/runtime-rpc-result'
 import { useAppStore } from '@/store'
+import {
+  completeObjective,
+  makeAdaptiveLoop
+} from '../../../shared/fork-loops/adaptive-loop.test-fixture'
+import type { LoopAgentsReport } from '../../../shared/fork-loops/loop-agent-report'
+import type { LoopFinding } from '../../../shared/fork-loops/loop-finding'
 import type { LoopSnapshot } from '../../../shared/fork-loops/loop-types'
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
 import { loopHostApi } from './loop-host-api'
@@ -134,6 +140,86 @@ describe('loop rail on a paired tab', () => {
     expect(hostB.actions).toEqual([])
     expect(useAppStore.getState().loopsById).toEqual({})
     expect(readPairedLoops('env-b')?.loops).toEqual([elsewhere])
+  })
+
+  it('shows and pauses a loop whose newer host says more than this version knows', async () => {
+    const known = makeAdaptiveLoop(completeObjective, null, {
+      state: 'paused',
+      pauseReason: 'ask-before-next',
+      pauseDetail: 'no-eligible-agent',
+      tab: makePairedLoop().tab
+    })
+    const loop = Object.assign(known, {
+      race: { id: 'race-1', revision: 9, state: 'from-a-newer-host', workers: {} },
+      fromANewerHost: { anything: true }
+    })
+    const host = installHost('env-a', loop)
+    await renderPairedTab()
+
+    expect(
+      screen.getByText('None of the other agents can take over. Open Agents to see why.')
+    ).toBeInTheDocument()
+    fireEvent.click(button('Resume'))
+    await settle()
+    expect(host.actions).toEqual([['loops:resume', { loopId: 'loop-1' }]])
+  })
+
+  it('reads and dismisses a finding of the critic on the host that owns the loop', async () => {
+    const summary = {
+      level: 'keep-going',
+      builder: { member: 'main', agent: 'claude', model: null, isMain: true, sinceIteration: 1 },
+      changesUsed: 0,
+      maxChanges: 4,
+      changing: null,
+      next: null,
+      lastChange: null,
+      openFindings: 1
+    } as const
+    const finding: LoopFinding = {
+      id: 'finding-1',
+      scope: 'loop',
+      objectiveRevision: 1,
+      raised: { review: 1, subject: 'digest', n: 4, attempt: 0, builderSession: 1 },
+      claim: 'The parser drops trailing commas.',
+      requirement: '',
+      artifact: 'work',
+      quote: 'tokens.push(comma)',
+      state: 'open',
+      closed: null
+    }
+    const report: LoopAgentsReport = {
+      plan: { version: 1, exploration: 'keep-going', pool: [], maxChanges: 4 },
+      summary,
+      members: [],
+      sessions: [],
+      changes: [],
+      reviews: [],
+      findings: [finding]
+    }
+    const { tab } = makePairedLoop()
+    const loop = makeAdaptiveLoop(completeObjective, null, { tab, agents: summary })
+    setPairedContact('env-a', 'live', ['loops.v1', 'loops.adaptive.v1', 'loops.agents.v1'])
+    const sent: [string, unknown][] = []
+    hosts.send.set('env-a', (method, params) => {
+      if (method === 'loops:list') {
+        return [loop]
+      }
+      sent.push([method, params])
+      return method === 'loops:get' ? loop : report
+    })
+    await renderPairedTab()
+    fireEvent.click(button('Changes and findings'))
+    await settle()
+    fireEvent.click(button('Dismiss'))
+    fireEvent.change(screen.getByLabelText('Why this should not hold the work back'), {
+      target: { value: 'Out of scope' }
+    })
+    fireEvent.click(button('Dismiss finding'))
+    await settle()
+
+    expect(sent.filter(([method]) => method === 'loops:dismissFinding')).toEqual([
+      ['loops:dismissFinding', { loopId: 'loop-1', findingId: 'finding-1', reason: 'Out of scope' }]
+    ])
   })
 
   it('works for a git worktree owned by the paired host', async () => {

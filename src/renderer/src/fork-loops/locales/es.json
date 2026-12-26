@@ -106,7 +106,8 @@
           "outcome": "Resultado",
           "outputTail": "Salida del agente",
           "removed": "{{value}} eliminadas",
-          "title": "Iteración {{n}}"
+          "title": "Iteración {{n}}",
+          "olderThanHistory": "Es anterior al historial cargado."
         },
         "edit": {
           "errorName": "Introduce un nombre.",
@@ -397,7 +398,45 @@
           "lowValueRetries": "Los reintentos recientes gastaron presupuesto sin mejorar el resultado.",
           "title": "Por qué se pausó",
           "turnStoppedAtLimit": "El agente ignoró la interrupción, así que Quirky cerró su terminal al llegar al límite de tiempo.",
-          "turnDidNotStop": "El agente seguía trabajando al llegar al límite de tiempo y Quirky no pudo confirmar que se detuvo. Revisa su terminal antes de reanudar."
+          "turnDidNotStop": "El agente seguía trabajando al llegar al límite de tiempo y Quirky no pudo confirmar que se detuvo. Revisa su terminal antes de reanudar.",
+          "approachesTried": "Ni una sesión nueva ni un enfoque nuevo ayudaron. Añade una nota, cambia el nivel o detén el bucle.",
+          "changesUsedUp": "Ya se usaron todos los cambios permitidos de sesión, enfoque o agente.",
+          "noEligibleAgent": "Ninguno de los otros agentes puede tomar el relevo. Abre Agentes para ver por qué.",
+          "agentDidNotStop": "Quirky no pudo confirmar que el agente anterior se detuvo. Desfija o cierra su pestaña y luego reanuda. Al reanudar confirmas que se detuvo.",
+          "ownAgentDidNotStart": "El agente propio del bucle no se inició. Averigua por qué no se puede ejecutar y luego reanuda.",
+          "criticRoundsUsed": "El crítico aún tiene hallazgos abiertos tras la última revisión permitida.",
+          "criticUnavailable": "El crítico no pudo dar una respuesta utilizable. Abre Agentes para ver por qué."
+        },
+        "personNeeded": {
+          "notChosen": "{{source}}: un criterio necesita esta evidencia, pero la rúbrica no la incluye. Añádela y luego reanuda.",
+          "tooLarge": "{{source}}: esta evidencia es demasiado grande para el evaluador. Redúcela o elige otra y luego reanuda.",
+          "notPicture": "Una captura de pantalla no es una imagen PNG, JPEG o WebP. Sustitúyela y luego reanuda.",
+          "unreadable": "{{source}}: Quirky no pudo leer esta evidencia. Repárala o elige otra y luego reanuda.",
+          "notFile": "{{source}}: la ruta no lleva a un archivo normal. Pon un archivo ahí o cambia la ruta y luego reanuda.",
+          "notText": "Un archivo no es texto sin formato, así que el evaluador no puede leerlo. Sustitúyelo o cambia la ruta y luego reanuda.",
+          "outsideWorkspace": "{{source}}: la ruta lleva fuera del espacio de trabajo o a su carpeta .git. Elige un archivo del espacio de trabajo y luego reanuda.",
+          "loopNotes": "{{source}}: es una de las notas del propio bucle, que el evaluador nunca lee. Elige otro archivo y luego reanuda.",
+          "judgeDisagrees": "El evaluador dio respuestas distintas sobre el mismo trabajo. Revísalo, cambia el trabajo o la rúbrica y luego reanuda.",
+          "picturesMissed": "El evaluador no vio todas las capturas de pantalla. Usa menos o más pequeñas y luego reanuda.",
+          "other": "No se puede juzgar la rúbrica hasta que resuelvas esto: {{words}}. Luego reanuda."
+        },
+        "reason": {
+          "evidenceAbsent": "{{source}}: el evaluador necesita esta evidencia, pero aún no está.",
+          "evidenceUnusable": "{{source}}: el evaluador no pudo usar esta evidencia.",
+          "judgeFailed": "El evaluador no respondió.",
+          "judgeInterrupted": "El evaluador se detuvo antes de responder.",
+          "answerUnreadable": "No se pudo usar la respuesta del evaluador.",
+          "judgeUnsure": "El evaluador no estaba seguro.",
+          "notJudged": "El evaluador no juzgó esto.",
+          "answerUnsupported": "La evidencia no respalda la respuesta del evaluador.",
+          "taskEmpty": "No hay ninguna tarea con la que juzgar el trabajo.",
+          "versionLost": "Quirky no tiene la versión anterior con la que comparar.",
+          "workspaceUnreadable": "Quirky no pudo leer el espacio de trabajo.",
+          "judgmentNotSaved": "Quirky no pudo guardar la evaluación.",
+          "limitReached": "Se alcanzó un límite de este bucle.",
+          "noResetsLeft": "No quedan reinicios desde cero.",
+          "otherWorkFirst": "Antes debe terminar otro trabajo de este bucle.",
+          "loopPaused": "Este bucle está en pausa."
         },
         "edit": {
           "unreadable": "El objetivo de este bucle usa ajustes que esta versión de Quirky no puede mostrar. Edítalo en una versión más reciente de Quirky. Guardar aquí lo deja como está.",
@@ -434,7 +473,10 @@
           "aboveZero": "Introduce un número mayor que 0.",
           "healthy": "Introduce un límite inferior, un límite superior o ambos.",
           "confirmReadings": "Introduce un número entero del 1 al 10.",
-          "recoverySamples": "Introduce un número entero del 1 al 100."
+          "recoverySamples": "Introduce un número entero del 1 al 100.",
+          "worseIterations": "Introduce un número entero del 0 al 100.",
+          "zeroOrMore": "Introduce un número entero, 0 o más.",
+          "oneOrMore": "Introduce un número entero, 1 o más."
         },
         "mode": {
           "label": "Modo",
@@ -464,6 +506,7 @@
             "check": "Ejecución de una comprobación",
             "retry": "Reintento",
             "reset": "Reinicio desde cero",
+            "nested": "Trabajo en otro agente",
             "other": "Otro trabajo"
           },
           "operation": "{{kind}}, iteración {{n}}",
@@ -494,6 +537,10 @@
           "omitted_other": "{{count}} entradas anteriores no mostradas",
           "changes": "Cambios de límites",
           "refused": "Rechazado: {{detail}} ({{by}})",
+          "refusedWork": {
+            "nextAttempt": "El siguiente intento",
+            "race": "Una competencia entre {{workers}} participantes"
+          },
           "granted": "{{detail}} ({{by}})",
           "title": "Presupuesto",
           "waiting": "Espera, no se cuenta",
@@ -510,6 +557,17 @@
             "costReserveTooLarge": "El coste reservado para las comprobaciones finales debe ser menor que el límite de coste; si no, no podría empezar ningún trabajo",
             "timeReserveTooLarge": "El tiempo reservado para las comprobaciones finales debe ser menor que el límite de tiempo; si no, no podría empezar ningún trabajo",
             "timeReserveBelowChecks": "Con un límite de tiempo obligatorio, el tiempo reservado para las comprobaciones finales debe cubrir el tiempo límite de todas las comprobaciones"
+          },
+          "scope": "Cuenta las sesiones, comprobaciones y llamadas a modelos del propio bucle, no el trabajo que un agente inicia en otro sitio, como pipelines, otras terminales o subagentes de Codex.",
+          "nested": {
+            "scope": "También cuenta los agentes que los agentes de este bucle inician mediante Quirky, como etapas de pipelines y chats de Pi-Bolt. Un chat cuenta junto con los especialistas y pares que trabajan para él, y también cuenta un chat que empieces de cero a partir de él. No cuenta los subagentes de Codex o Pi ni los programas que un agente inicia por su cuenta. Un límite de tiempo solo cubre los turnos del propio bucle.",
+            "stage": "Etapa de pipeline, {{agent}}",
+            "chat": "Chat de {{agent}}",
+            "terminal": "{{agent}} en una terminal",
+            "working_one": "1 agente que inició este bucle sigue trabajando. Su coste hasta ahora es un mínimo.",
+            "working_other": "{{count}} agentes que inició este bucle siguen trabajando. Su coste hasta ahora es un mínimo.",
+            "unverified_one": "Es posible que 1 agente que inició este bucle siga en ejecución. Quirky no pudo comprobarlo.",
+            "unverified_other": "Es posible que {{count}} agentes que inició este bucle sigan en ejecución. Quirky no pudo comprobarlo."
           }
         },
         "measure": {
@@ -542,8 +600,16 @@
           "costAtLeast": "al menos {{amount}}",
           "preference": "preferencia",
           "disagreement": "Las llamadas repetidas no coincidieron.",
+          "missedPictures": "Se descartó una respuesta porque el evaluador no llegó a ver todas las imágenes.",
+          "unusable": {
+            "list": "No se pudo usar: {{artifacts}}",
+            "notPicture": "{{name}} (no es una imagen PNG, JPEG o WebP)",
+            "tooLarge": "{{name}} (demasiado grande)",
+            "unreadable": "{{name}} (dañado o ilegible)"
+          },
           "title": "Juicio de la rúbrica",
           "by": "Juzgado por {{assessor}}, versión {{revision}} de la rúbrica",
+          "byPrompt": "Juzgado por {{assessor}}, versión {{revision}} de la rúbrica, versión {{prompt}} del prompt del evaluador",
           "reason": {
             "mandatoryFailed": "{{name}} no pasó.",
             "mandatoryUnknown": "No se pudo juzgar {{name}}.",
@@ -611,7 +677,8 @@
             "folderDiff": "Un espacio de trabajo de carpeta no tiene un diff que una rúbrica pueda leer.",
             "folderProtectedPaths": "No se puede usar una rúbrica con rutas protegidas en un espacio de trabajo de carpeta, donde no se pueden comprobar.",
             "pairwiseNeedsSnapshots": "Solo se pueden comparar dos versiones con un objetivo Mejorar en un espacio de trabajo de Git, que conserva las anteriores.",
-            "screenshots": "El evaluador de este host aún no puede leer capturas de pantalla."
+            "screenshots": "El evaluador de este host aún no puede leer capturas de pantalla.",
+            "tooManyScreenshots": "Una rúbrica puede usar como máximo 4 capturas de pantalla."
           },
           "role": {
             "mandatory": "Debe pasar",
@@ -621,21 +688,48 @@
           "source": {
             "diff": "Los cambios",
             "text": "Un archivo",
-            "testReport": "Salida de las comprobaciones"
+            "testReport": "Salida de las comprobaciones",
+            "screenshot": "Una captura de pantalla"
           },
           "criterion": "Criterio {{n}}",
           "remove": "Quitar el criterio {{n}}",
           "name": "Qué se juzga",
           "passes": "Cómo es un resultado correcto",
           "fails": "Cómo es un fallo",
+          "score": "Puntuación {{score}}",
+          "bestScore": "Puntuación {{score}}, la mejor",
+          "worstScore": "Puntuación {{score}}, la peor",
+          "removeScore": "Quitar la puntuación {{score}}",
+          "passesFrom": "Se aprueba desde",
           "weight": "Peso",
           "evidence": "Se juzga a partir de",
           "path": "Ruta del archivo en el espacio de trabajo",
+          "screenshotHint": "PNG, JPEG o WebP, de hasta 3 MB. Quirky no puede quitar secretos de una imagen. Si es grande, puede llegar reducida al evaluador y el texto pequeño puede verse borroso.",
+          "more": "Más opciones",
+          "evidenceNumber": "Evidencia {{n}}",
+          "removeEvidence": "Quitar la evidencia {{n}}",
+          "needsAll": "Para aprobar hace falta toda esta evidencia.",
+          "takesAny": "Basta con una de cada tipo",
+          "takesAnyHint": "Los archivos que leen otros criterios también cuentan aquí.",
+          "addLevel": "Añadir una puntuación",
+          "addEvidence": "Añadir evidencia",
           "hint": "Un modelo aparte juzga el resultado según estos criterios. No ve lo que el agente dijo sobre su propio trabajo.",
-          "stored": "Esta rúbrica tiene ajustes que este formulario no puede mostrar. Cámbiala con quirky loop edit --rubric-file.",
-          "removeStored": "Quitar la rúbrica",
           "add": "Añadir criterio",
+          "minimum": "Cuántos deben aprobarse",
+          "minimumHint": "De los criterios que cuentan para el resultado.",
+          "minimumAll": "Todos",
+          "minimumSome": "Al menos {{n}}",
+          "minimumNone": "Ninguno",
+          "moreForAll": "Más opciones de la rúbrica",
+          "requirements": "Qué debe lograr el trabajo (opcional)",
+          "requirementsHint": "El evaluador lee esto. Vacío significa el prompt o el elemento de la cola del bucle.",
+          "samples": "Preguntar hasta tres veces si la respuesta no es clara",
+          "samplesHint": "Cada vez es una llamada al modelo con su propio coste.",
+          "extra": "El evaluador también lee",
+          "removeExtra": "No mostrar {{name}} al evaluador",
           "incomplete": "Completa todos los criterios y haz que al menos uno cuente.",
+          "tooLarge": "Esta rúbrica es demasiado grande. Admite 20 criterios, 16 evidencias y 32 KB de texto, con 200 caracteres por nombre y 1000 por puntuación.",
+          "pathOutside": "La ruta de un archivo empieza en la carpeta del espacio de trabajo, por ejemplo docs/page.png.",
           "compareTitle": "Comparar versiones (opcional)",
           "compareHint": "Cuando el número no cambia lo suficiente, un modelo aparte compara el resultado con la mejor versión anterior según estos criterios. No se le dice cuál es la más nueva.",
           "needsConstraint": "Para juzgar la salida de las comprobaciones, añade una restricción.",
@@ -672,7 +766,12 @@
           "action": {
             "none": "Nada todavía",
             "retried": "Reintentó tras un fallo del agente",
-            "paused": "Se pausó. {{reason}}"
+            "paused": "Se pausó. {{reason}}",
+            "wentBack": "Volvió a un resultado anterior",
+            "freshSession": "Empezó una sesión nueva",
+            "newApproach": "Pidió otro enfoque",
+            "agentChanged": "Cambió de agente",
+            "raced": "Probó enfoques en competencia"
           },
           "evidence": {
             "output": "salida del agente",
@@ -748,7 +847,8 @@
           "none": "Nada. Este bucle ha terminado.",
           "checkChange": "Quirky no puede confirmar si el cambio aprobado se completó. Revisa los archivos antes de reanudar.",
           "acceptUsage": "Indica cuánto contar por el uso que no se midió y luego reanuda.",
-          "chooseResult": "Elige el resultado que prefieras."
+          "chooseResult": "Elige el resultado que prefieras.",
+          "answerRace": "Responde a la carrera y luego reanuda."
         },
         "unknownGoal": "Este bucle usa ajustes que esta versión de Quirky no puede mostrar. Actualiza Quirky.",
         "preview": {
@@ -817,9 +917,10 @@
           "keptWork": "Se conservó el trabajo actual. Reanuda cuando quieras.",
           "keptSession": "Se conservó esta sesión. Reanuda cuando quieras.",
           "restored": "Se restauraron los archivos.",
-          "startedFresh": "Se inició una sesión nueva.",
+          "freshOnResume": "Aprobado. La sesión nueva empieza cuando reanudes.",
           "failed": "El cambio aprobado no se completó. Revisa los archivos antes de reanudar.",
-          "superseded": "El bucle cambió, así que se retiró su decisión pendiente."
+          "superseded": "El bucle cambió, así que se retiró su decisión pendiente.",
+          "resetSuperseded": "El bucle cambió, así que su pregunta sobre una sesión nueva ya no aplica."
         },
         "advanced": {
           "finalCheck": "Reservar para la comprobación final",
@@ -832,12 +933,11 @@
           "finalMinutes": "Minutos",
           "finalCost": "Coste (USD)",
           "budgetHostTooOld": "La versión de Quirky de este host no puede reservar parte de un límite. Actualiza Quirky en el host.",
-          "exploration": "Nivel de exploración",
-          "explorationReason": "Aún no disponible. Cada iteración continúa a partir del trabajo actual, con un enfoque a la vez.",
-          "agentPool": "Grupo de agentes",
-          "agentPoolReason": "Aún no disponible. El bucle siempre usa el agente que elegiste.",
           "recovery": "Volver a un resultado anterior",
-          "recoveryReason": "Aún no disponible. No puedes activarlo aquí para un bucle."
+          "maxResets": "Máximo de reinicios desde cero",
+          "maxResetsHint": "Vacío significa sin límite.",
+          "maxConcurrency": "Máximo de trabajos a la vez",
+          "maxConcurrencyHint": "Vacío permite 1, o todos los enfoques en competencia."
         },
         "suggest": {
           "setting": {
@@ -1010,6 +1110,442 @@
           "outputs": "Archivos que se guardan",
           "outputsHint": "Una ruta por línea. Una carpeta no tiene historial, así que solo se pueden restaurar estos.",
           "outputsError": "Indica cada archivo por su ruta dentro del espacio de trabajo."
+        },
+        "agents": {
+          "model": {
+            "default": "modelo predeterminado",
+            "requested": "{{model}} solicitado",
+            "used": "{{model}} usado"
+          },
+          "step": {
+            "reset": "{{agent}} empieza una sesión nueva",
+            "newApproach": "se le pide a {{agent}} un enfoque nuevo",
+            "rotate": "{{agent}} toma el relevo",
+            "handover": "{{from}} da el relevo a {{to}}"
+          },
+          "next": {
+            "pauseChangesUsed": "el bucle se pausa, porque ya se usaron todos los cambios permitidos",
+            "pauseTried": "el bucle se pausa, porque no queda nada por probar",
+            "pauseNoAgent": "el bucle se pausa, porque ningún otro agente puede tomar el relevo",
+            "now": "Antes de la próxima iteración: {{step}}",
+            "after_one": "Tras 1 iteración más: {{step}}",
+            "after_other": "Tras {{count}} iteraciones más: {{step}}",
+            "stalledNow": "El progreso se ha estancado: {{step}}",
+            "stalled_one": "Si la próxima iteración no mejora el resultado: {{step}}",
+            "stalled_other": "Si las próximas {{count}} iteraciones no mejoran el resultado: {{step}}",
+            "rotationChangesUsed": "Este agente continúa. Los agentes ya no se turnan, porque se usaron todos los cambios permitidos.",
+            "rotationNoResets": "Este agente continúa. Los agentes ya no se turnan, porque no quedan reinicios desde cero.",
+            "review": "El crítico revisa el trabajo cuando pasan las comprobaciones.",
+            "label": "Siguiente"
+          },
+          "changing": {
+            "person": "{{agent}} necesita una respuesta en su pestaña antes de empezar.",
+            "oldAgent": "Esperando a que se cierre la sesión anterior.",
+            "start": "Iniciando {{agent}}"
+          },
+          "trigger": {
+            "stalled": "el progreso se había estancado",
+            "lowValue": "los últimos reintentos no aportaron nada",
+            "scheduled": "había llegado su turno",
+            "settings": "se editaron los ajustes del bucle"
+          },
+          "ineligible": {
+            "notInstalled": "No está instalado en este host",
+            "installUnknown": "Quirky no puede saber si está instalado en este host",
+            "turnedOff": "Desactivado en Ajustes",
+            "modelNamed": "{{agent}} no acepta {{model}}",
+            "model": "El agente no acepta este modelo",
+            "effort": "El modelo no acepta este nivel de esfuerzo",
+            "morePermissions": "Tiene más permisos que el agente que elegiste",
+            "permissionsUnknown": "Quirky no puede comparar sus permisos con los del agente que elegiste",
+            "costUnmeasured": "Su coste no se puede medir y este bucle tiene un límite de coste",
+            "usageLimit": "Ha llegado a su límite de uso",
+            "failedToStart": "No se inició. Al reanudar el bucle se vuelve a intentar"
+          },
+          "eligible": {
+            "unconfirmed": "Puede tomar el relevo. {{model}} aún no se ha confirmado; se sabrá en el primer inicio.",
+            "ready": "Puede tomar el relevo"
+          },
+          "skip": {
+            "reset": "Sesión nueva",
+            "newApproach": "Enfoque nuevo",
+            "rotate": "Otro agente",
+            "level": "No forma parte del nivel de exploración",
+            "alreadyTried": "Ya se probó",
+            "alwaysFresh": "La próxima iteración ya empieza una sesión nueva",
+            "resetLimit": "No quedan reinicios desde cero",
+            "allowance": "Quedan muy pocas iteraciones para ver si ayuda"
+          },
+          "detail": {
+            "didNotStart": "El agente nuevo no se inició.",
+            "pauseOrStop": "Alguien pidió pausar o detener el bucle.",
+            "sessionChanged": "Entretanto se reinició el agente anterior.",
+            "queueChanged": "La cola pasó a otro elemento.",
+            "goalChanged": "Se editó el objetivo del bucle.",
+            "settingsChanged": "Se editaron los ajustes del bucle.",
+            "filesRestored": "Se restauraron los archivos de un resultado anterior.",
+            "resetLimit": "No quedaban reinicios desde cero.",
+            "oldAgentInUse": "Alguien usaba el agente anterior, o este seguía trabajando.",
+            "startInterrupted": "Quirky se cerró mientras se iniciaba el agente nuevo. Puede que quede abierta una pestaña sin usar.",
+            "interrupted": "Quirky se cerró antes de sustituir al agente anterior.",
+            "agentDidNotStop": "Quirky no pudo confirmar que el agente anterior se detuvo. Desfija o cierra su pestaña y luego reanuda.",
+            "loopStopped": "Se detuvo el bucle."
+          },
+          "result": {
+            "running": "En curso",
+            "blocked": "Te espera",
+            "failed": "Falló",
+            "abandoned": "Cancelado",
+            "skipped": "Omitido",
+            "improved": "Mejoró",
+            "noneYet": "Aún sin mejora",
+            "noImprovement": "Sin mejora",
+            "notMeasured": "Sin medir"
+          },
+          "review": {
+            "clear": "Nada pendiente",
+            "objected": "Devuelto",
+            "unknown": "Sin respuesta utilizable",
+            "line": "Revisión {{review}}, iteración {{n}}: {{result}}",
+            "unsupported_one": "1 objeción no se contó, porque el trabajo no la muestra.",
+            "unsupported_other": "{{count}} objeciones no se contaron, porque el trabajo no las muestra.",
+            "title": "Revisiones"
+          },
+          "level": {
+            "keepGoing": "Seguir igual",
+            "keepGoingHint": "Un enfoque a la vez. El bucle se pausa cuando el progreso se estanca.",
+            "newApproach": "Probar un enfoque nuevo",
+            "newApproachHint": "Cuando el progreso se estanca, el bucle empieza una sesión nueva y luego pide otro enfoque. Se pausa si nada de eso ayuda.",
+            "otherAgents": "Recurrir a otros agentes",
+            "otherAgentsHint": "Después de esos pasos, el bucle pasa el trabajo al siguiente agente de la lista. Solo trabaja un agente a la vez.",
+            "label": "Nivel de exploración",
+            "hint": "El nivel nunca sube un límite, omite una comprobación ni elige un agente que no añadiste."
+          },
+          "host": {
+            "noExploration": "La versión de Quirky de este host no puede cambiar de enfoque por sí sola. Actualiza Quirky en el host.",
+            "noRotation": "Este host aún no puede pasar el trabajo a otro agente. El bucle usa el agente que elegiste.",
+            "noCritic": "La versión de Quirky de este host no puede usar un crítico. Actualiza Quirky en el host."
+          },
+          "problem": {
+            "needsAdaptive": "La exploración, otros agentes y un crítico necesitan un bucle adaptativo.",
+            "needsNoProgress": "Este nivel actúa cuando el progreso se estanca. Activa \"{{setting}}\".",
+            "rotationWithLevel": "Elige turnos fijos o un nivel que actúe cuando el progreso se estanca, no ambos.",
+            "poolEmpty": "Añade al menos otro agente.",
+            "poolUnused": "Estos agentes nunca se usan. Elige \"{{level}}\" o indica tras cuántas iteraciones cambia el agente.",
+            "effortNeedsModel": "Elige un modelo para {{agent}} antes de su esfuerzo.",
+            "criticGoal": "Un crítico revisa trabajo terminado, así que necesita un objetivo Completar, o un objetivo Mejorar con una meta.",
+            "criticAgent": "{{agent}} no puede ser crítico, porque Quirky no puede ejecutarlo sin herramientas.",
+            "criticFolderDiff": "Un espacio de trabajo de carpeta no tiene un diff que revisar. Elige los archivos que debe leer el crítico.",
+            "criticScreenshot": "Un crítico no puede leer capturas de pantalla.",
+            "criticProtectedPaths": "Quirky no puede comprobar las rutas protegidas en un espacio de trabajo de carpeta, así que no se puede usar un crítico con ellas.",
+            "criticNoChecks": "El crítico debería leer la salida de las comprobaciones, pero este bucle no tiene ninguna. Añade una comprobación o elige otra cosa.",
+            "criticUnmetered": "Este host no puede contar el coste del propio crítico dentro del límite de coste del bucle."
+          },
+          "critic": {
+            "check": "La revisión del crítico",
+            "label": "Crítico independiente",
+            "hint": "Revisa el trabajo cuando pasan las comprobaciones del bucle. Ve los requisitos, lo que elijas aquí y los hallazgos abiertos, no la conversación del agente. Puede devolver el trabajo, pero no puede aprobar nada.",
+            "model": "Modelo de {{agent}}",
+            "modelPlaceholder": "Elige un modelo",
+            "modelError": "Elige el modelo que revisa el trabajo.",
+            "sameModel": "Un agente de este bucle usa el mismo modelo. El crítico empieza sin la sesión de ese agente, pero puede tener los mismos puntos ciegos.",
+            "evidence": "Lo que lee el crítico",
+            "files": "Archivos",
+            "filesFolderHint": "Una ruta por línea. Una carpeta no tiene historial, así que el crítico solo ve los archivos que indiques.",
+            "filesHint": "Una ruta por línea, dentro del espacio de trabajo.",
+            "evidenceError": "Elige de 1 a 8 cosas que leer e indica cada archivo por su ruta dentro del espacio de trabajo.",
+            "rounds": "Máximo de revisiones",
+            "roundsHint": "El bucle se pausa si el crítico aún tiene hallazgos abiertos tras estas.",
+            "roundsError": "Introduce un número entero del 1 al 10."
+          },
+          "pool": {
+            "position": "Agente {{n}}",
+            "moveUp": "Subir {{name}}",
+            "remove": "Quitar {{name}}",
+            "label": "Otros agentes que puede usar este bucle",
+            "hint": "Se usan en este orden, en el mismo espacio de trabajo y con los límites que le quedan al bucle. El host comprueba que cada uno puede tomar el relevo antes de iniciarlo.",
+            "incomplete": "Elige un agente en cada fila o quita la fila.",
+            "add": "Añadir agente"
+          },
+          "rotation": {
+            "label": "Iteraciones antes de cambiar de agente",
+            "hint": "Tu agente y los de arriba se turnan. Un elemento de la cola se queda con su agente hasta que termina. El bucle se sigue pausando cuando el progreso se estanca.",
+            "error": "Introduce un número entero del 1 al 100."
+          },
+          "cap": {
+            "label": "Máximo de cambios de sesión, enfoque o agente",
+            "hint": "Se cuentan durante todo el bucle. Reanudar no añade más.",
+            "error": "Introduce un número entero del 1 al 50."
+          },
+          "attemptUnknown": "Agente no registrado",
+          "change": {
+            "line": "Tras la iteración {{n}}: {{step}}, porque {{reason}}",
+            "basedOn": "Basado en: {{attempts}}",
+            "passedOver": "Descartados",
+            "empty": "Aún no hay cambios",
+            "title": "Cambios"
+          },
+          "finding": {
+            "title": "Hallazgos",
+            "dismissed": "Descartado: {{reason}}",
+            "fixed": "Corregido, según la revisión {{n}}",
+            "earlierGoal": "Sobre un objetivo anterior",
+            "open": "Abierto",
+            "reason": "Por qué no debería frenar el trabajo",
+            "reasonTooLong": "Usa como máximo {{max}} caracteres.",
+            "confirm": "Descartar hallazgo",
+            "requirement": "Se pedía: {{text}}",
+            "dismiss": "Descartar",
+            "count_one": "El crítico tiene 1 hallazgo abierto. El bucle solo termina sin hallazgos abiertos.",
+            "count_other": "El crítico tiene {{count}} hallazgos abiertos. El bucle solo termina sin hallazgos abiertos."
+          },
+          "member": {
+            "title": "Agentes que puede usar este bucle",
+            "effort": "esfuerzo {{effort}}"
+          },
+          "now": {
+            "chosen": "Es el agente que elegiste",
+            "unknown": "No registrado",
+            "change": "{{step}}, porque {{reason}}",
+            "label": "Trabaja en ello",
+            "notStarted": "aún sin empezar",
+            "since": "desde la iteración {{n}}",
+            "why": "Por qué",
+            "used": "Cambios usados"
+          },
+          "title": "Agentes",
+          "details": "Cambios y hallazgos",
+          "unreadable": "Esta versión de Quirky no puede mostrar los ajustes de agentes de este bucle. Edítalos en un Quirky más reciente. Al guardar aquí se dejan como están."
+        },
+        "races": {
+          "glyph": {
+            "choice": "Necesita tu elección",
+            "racing": "{{n}} enfoques compitiendo"
+          },
+          "refusal": {
+            "notSetUp": "Primero configura los enfoques en competencia para este bucle.",
+            "standardLoop": "Este bucle no tiene un objetivo que el host pueda comprobar, así que no se pueden comparar resultados.",
+            "maintainGoal": "Este objetivo vigila un número y nunca termina, así que no hay resultado que comparar.",
+            "goalNeedsWords": "Este objetivo se juzga por la respuesta del agente, así que los resultados no se pueden comprobar por separado.",
+            "rubricGoal": "Este objetivo se juzga con una rúbrica, que aún no puede comparar enfoques en competencia.",
+            "loopEnded": "Este bucle ha terminado.",
+            "tooManySignals": "Los resultados se pueden comparar con {{limit}} señales obligatorias como máximo. Haz opcionales algunas.",
+            "folderWorkspace": "Quirky no puede mantener separados a los participantes en un espacio de trabajo de carpeta.",
+            "remoteHost": "Los enfoques en competencia solo se ejecutan en el host que tiene el espacio de trabajo.",
+            "noCommit": "Este repositorio aún no tiene ningún commit, así que los participantes no tienen desde dónde empezar.",
+            "nestedFolder": "Este espacio de trabajo es una carpeta dentro de un repositorio, así que Quirky no puede mantener separados a los participantes.",
+            "submodules": "Los archivos de los submódulos no se pueden guardar, así que Quirky no puede copiarlos para los participantes: {{files}}",
+            "setupPolicyAsk": "Este repositorio pregunta antes de cada preparación. Elige primero en sus ajustes si ejecutarla u omitirla.",
+            "startNotSaved": "Algunos archivos no se pueden guardar, así que Quirky no puede copiarlos para los participantes: {{reason}}",
+            "outsideEffects": "Este bucle ha cambiado algo fuera de sus archivos, y las copias del espacio de trabajo no pueden mantener eso separado.",
+            "concurrency": "El bucle permite {{limit}} a la vez. Sube ese límite o usa menos participantes.",
+            "concurrencyBusy": "Aún hay otro trabajo de este bucle en marcha, o el bucle permite menos participantes a la vez.",
+            "shareMissing": "Este bucle tiene un límite de coste. Indica el coste por participante.",
+            "timeTooShort": "Solo los participantes pueden tardar {{minutes}} minutos. Da más tiempo a toda la carrera para poder comprobar los resultados.",
+            "noRoom": "Lo que queda del presupuesto del bucle no alcanza para todos los participantes y la comprobación final.",
+            "iterations": "Al bucle le quedan menos iteraciones que participantes tiene la carrera.",
+            "agentNotEligible": "Un agente no puede iniciarse aquí. {{reason}}",
+            "raceOpen": "La última carrera de este bucle no ha terminado.",
+            "staleRevision": "El bucle ha cambiado desde que lo miraste. Revísalo e inténtalo de nuevo.",
+            "notComparable": "El objetivo, el equipo o el material del bucle han cambiado desde la primera carrera, así que no se pueden comparar.",
+            "comparisonApplies": "Una carrera que repite otra anterior parte de archivos antiguos, así que su resultado no se puede aplicar.",
+            "comparisonWaves": "Elige un número de tandas que reparta por igual a los participantes y que la primera carrera no haya usado.",
+            "copyWithdrawn": "Todos los participantes necesitan el mismo material, pero la copia exacta {{number}} ya no está permitida.",
+            "copyUnconfirmed": "Todos los participantes necesitan el mismo material, pero Quirky no pudo confirmar que la copia exacta {{number}} esté permitida.",
+            "copyExpired": "Todos los participantes necesitan el mismo material, pero la copia exacta {{number}} ha caducado.",
+            "copyDeleted": "Todos los participantes necesitan el mismo material, pero la copia exacta {{number}} se eliminó.",
+            "copyChanged": "Todos los participantes necesitan el mismo material, pero la copia exacta {{number}} no coincide con lo que se aprobó.",
+            "copyUnavailable": "Todos los participantes necesitan el mismo material, pero la copia exacta {{number}} no está disponible.",
+            "startUnmeasurable": "Quirky no pudo medir el objetivo en una copia nueva: {{reason}}"
+          },
+          "apply": {
+            "files_one": "Aplicar 1 archivo",
+            "files_other": "Aplicar {{count}} archivos",
+            "title": "Aplicar el resultado del participante {{n}}",
+            "description": "Nada cambia hasta que apliques. Los archivos que cambiaron desde que empezó la carrera se quedan como están."
+          },
+          "checkSaved": "Comprobar resultados guardados",
+          "keep": "Conservar mis archivos",
+          "costUnknown": "Coste sin medir",
+          "cost": "Coste: {{amount}}",
+          "time": "Tiempo: {{time}}",
+          "passing": "{{passing}} de {{distinct}} resultados distintos se pueden usar",
+          "overFirst": "Mejor resultado comparado con el participante 1 solo",
+          "keptCopies": "Copias que Quirky conservó",
+          "keptUnseen": "Quirky conservó esta copia porque no pudo confirmar que el agente se detuvo.",
+          "comparison": "Comparación",
+          "race": "Carrera",
+          "afterStall": "Tras un estancamiento",
+          "exportOnly": "Los demás resultados se pueden exportar, no aplicar.",
+          "stop": "Detener la carrera",
+          "compareAtOnce": "Comparar con todos a la vez",
+          "compareOneAtATime": "Comparar con uno a uno",
+          "compareHint": "Vuelve a ejecutar los mismos agentes desde el mismo punto de partida y puede costar lo mismo. Nunca cambia tus archivos.",
+          "hostTooOld": "Actualiza Quirky en este host para que compitan los enfoques.",
+          "namedHostTooOld": "Actualiza Quirky en {{host}} para que compitan los enfoques.",
+          "change": "{{from}} → {{to}} · {{relation}}",
+          "fromWorker": "Partió del resultado del participante {{n}}",
+          "fromStart": "Partió de los archivos del bucle",
+          "held": "{{amount}} reservados",
+          "ruledOut": "No cumple un límite del objetivo, así que no se puede usar.",
+          "outdone": "Otro resultado o el punto de partida es mejor.",
+          "ranInstead": "Se ejecutó {{agent}}",
+          "badge": {
+            "applied": "Aplicado",
+            "best": "Mejor"
+          },
+          "comparedWithStart": "En comparación con el punto de partida",
+          "applyResult": "Previsualizar y aplicar",
+          "export": "Exportar",
+          "otherGoal": "El objetivo ha cambiado desde esta carrera, así que no se muestran sus números.",
+          "exported": "Exportado a {{path}}",
+          "exportMissing": "No se guardó con él: {{files}}.",
+          "start": "Probar enfoques en competencia",
+          "title": "Enfoques en competencia",
+          "none": "Aún no hay carreras.",
+          "earlier": "Carreras anteriores",
+          "holdsTime": "Reserva {{n}} × {{time}}, comprobaciones incluidas. Usa {{n}} iteraciones.",
+          "holds": "Reserva {{n}} × {{cost}} y {{n}} × {{time}}, comprobaciones incluidas. Usa {{n}} iteraciones. Un agente puede superar su parte del coste antes de que Quirky lo vea.",
+          "order": {
+            "independent": "Independientes",
+            "bestSoFar": "Partir de lo mejor hasta ahora",
+            "oneAtATime": "Uno a uno",
+            "title": "Cómo trabajan",
+            "hint": "Los siguientes participantes parten de los mejores archivos comprobados. Nunca ven los mensajes de los demás."
+          },
+          "worker": "Participante {{n}}",
+          "removeWorker": "Quitar al participante {{n}}",
+          "workerAgent": "Agente del participante {{n}}",
+          "hint": "Enfoque que probar (opcional)",
+          "error": {
+            "minutes": "Introduce al menos 1 minuto.",
+            "workers": "Elige de 2 a 4 participantes, cada uno con un agente.",
+            "hint": "Cada enfoque debe tener menos de 400 caracteres.",
+            "filesOnly": "Confírmalo o desactiva los enfoques en competencia."
+          },
+          "description": "Varios agentes trabajan a la vez en el mismo objetivo, cada uno en su propia copia del espacio de trabajo. Quirky comprueba cada resultado y aplica uno como máximo.",
+          "unreadable": "Estos ajustes son de una versión más nueva de Quirky y esta versión no puede mostrarlos. Al guardar aquí no cambian.",
+          "addWorker": "Añadir participante",
+          "workerMinutes": "Minutos por participante",
+          "wallMinutes": "Minutos para la carrera",
+          "workerCost": "Coste por participante (USD)",
+          "onStall": "Probar enfoques en competencia cuando no haya avances",
+          "maxRaces": "Carreras antes de que un estancamiento pause el bucle",
+          "filesOnly": "Este trabajo solo cambia archivos",
+          "filesOnlyHint": "Una copia mantiene separados los archivos. No puede deshacer un despliegue, un mensaje ni un cambio en un servicio compartido, así que no uses carreras para trabajos que hagan eso.",
+          "state": {
+            "working_one": "1 trabajando",
+            "working_other": "{{count}} trabajando",
+            "requested": "Esperando a que el bucle llegue a su siguiente paso.",
+            "calibrating": "Midiendo el punto de partida",
+            "checking": "Comprobando resultados",
+            "applying": "Aplicando un resultado",
+            "choice": "Vale la pena conservar dos o más resultados. Elige uno o conserva tus archivos.",
+            "oneResult": "Hay un resultado listo. Aplícalo o conserva tus archivos.",
+            "conflict": "Cambiaron archivos durante la carrera, así que no se aplicó nada.",
+            "interrupted": "La carrera se interrumpió. No se aplicó nada.",
+            "appliedOne": "Se aplicó un resultado.",
+            "applied": "Se aplicó el resultado del participante {{n}}. El bucle lo comprueba de nuevo en tu espacio de trabajo.",
+            "kept": "La carrera no cambió tus archivos.",
+            "compared": "Esta comparación ha terminado. No cambió tus archivos.",
+            "cancelled": "Se detuvo la carrera. No se aplicó nada.",
+            "failed": "La carrera no pudo terminar. No se aplicó nada.",
+            "unknown": "Esta versión de Quirky no conoce este estado. Actualiza Quirky para verlo.",
+            "preparing": "Preparando a los participantes"
+          },
+          "reason": {
+            "restarted": "Quirky se reinició durante la carrera.",
+            "loopEnded": "El bucle terminó durante la carrera.",
+            "keptByPerson": "Conservaste tus archivos.",
+            "nothingBetter": "Ningún resultado fue mejor que el punto de partida.",
+            "nothingChecked": "Ningún participante dejó un resultado que se pudiera comprobar.",
+            "betterNotWritable": "Un resultado fue mejor que el punto de partida, pero Quirky no puede escribir sus archivos en tu espacio de trabajo. Expórtalo en su lugar.",
+            "someUnchecked": "Ningún resultado comprobado fue mejor que el punto de partida, y algunos no se pudieron comprobar.",
+            "outOfTime": "A la carrera se le acabó el tiempo antes de comprobar todos los resultados.",
+            "noneStarted": "Ningún participante pudo empezar.",
+            "pausedFirst": "El bucle se pausó antes de aplicar el resultado.",
+            "uncompared": "Quirky se detuvo antes de saber si tus archivos coinciden con los comprobados.",
+            "loopFinished": "El bucle terminó antes de que la carrera pudiera empezar.",
+            "loopPaused": "El bucle se pausó antes de que la carrera pudiera empezar.",
+            "notResumed": "No se pudo reanudar el bucle, así que la carrera no se hizo."
+          },
+          "uncheckedMix": "Tus cambios junto con este resultado no se han comprobado.",
+          "workerState": {
+            "reserved": "Sin empezar",
+            "creating": "Preparando su copia del espacio de trabajo",
+            "launching": "Iniciando su agente",
+            "sent": "Trabajando",
+            "stopping": "Deteniéndose",
+            "stopped": "Guardando sus archivos",
+            "submitted": "A la espera de comprobación",
+            "checked": "Comprobado",
+            "duplicate": "Los mismos archivos que otro participante",
+            "duplicateOf": "Los mismos archivos que el participante {{n}}",
+            "unchanged": "Sin cambios",
+            "unverified": "No se pudo comprobar",
+            "failed": "Falló",
+            "late": "Terminó demasiado tarde",
+            "cancelled": "Detenido",
+            "unknownEnd": "Quirky no pudo confirmar que su agente se detuvo",
+            "unknown": "Estado desconocido"
+          },
+          "relation": {
+            "better": "Mejor",
+            "worse": "Peor",
+            "equal": "Sin cambio real",
+            "uncertain": "Demasiado parecido para saberlo",
+            "unknown": "No se puede comparar"
+          },
+          "pass": "Pasa",
+          "fail": "No pasa",
+          "doubt": {
+            "differentStart": "Partieron de archivos distintos.",
+            "differentGoal": "El objetivo cambió entre ambas.",
+            "differentMachine": "No se midieron en el mismo equipo.",
+            "differentWorkers": "Usaron agentes distintos.",
+            "differentShares": "Sus participantes tenían límites distintos.",
+            "costUnknown": "No se midió todo su coste.",
+            "differentSpending": "Una gastó más de un 10 % más que la otra.",
+            "noResult": "Una de ellas no tiene un único mejor resultado.",
+            "resultUnmeasured": "No se midió parte de un resultado.",
+            "readingsOverlap": "Sus mediciones son demasiado parecidas para distinguirlas.",
+            "tradeOff": "Cada una fue mejor en algo."
+          },
+          "modes": {
+            "raceBetter": "Con el mismo presupuesto, más trabajo a la vez dio mejor resultado esta vez.",
+            "sequentialBetter": "Con el mismo presupuesto, partir de resultados anteriores funcionó mejor esta vez.",
+            "same": "Con el mismo presupuesto, ambas dieron el mismo resultado esta vez.",
+            "inconclusive": "No hay pruebas suficientes para saber qué forma de trabajar fue mejor."
+          },
+          "exportedRemote": "Exportado en el host del bucle: {{path}}",
+          "answerFirst": "Primero responde a la carrera.",
+          "pause": "La última carrera necesita tu respuesta",
+          "workerReason": {
+            "timeUp": "Se agotó su tiempo.",
+            "noTimeToStart": "Se agotó su tiempo antes de que pudiera empezar.",
+            "agentEnded": "Su agente terminó por sí solo.",
+            "agentEndedEarly": "Su agente terminó mientras se iniciaba.",
+            "waitsForAnswer": "Su agente espera tu respuesta. Abre su espacio de trabajo para dársela.",
+            "loopPaused": "El bucle se pausó antes de que recibiera su prompt.",
+            "raceStopped": "Se detuvo la carrera.",
+            "raceEnded": "La carrera terminó antes.",
+            "raceMovedOn": "La carrera ya había seguido adelante.",
+            "raceOutOfTime": "A la carrera se le acabó el tiempo.",
+            "endedLater": "Su agente se detuvo más tarde, así que no se usaron sus archivos.",
+            "quirkyStopped": "Quirky se cerró mientras trabajaba."
+          }
+        },
+        "recovery": {
+          "off": "Nunca",
+          "ask": "Preguntarme antes",
+          "automatic": "Volver sin preguntar",
+          "hint": "Cuando las iteraciones terminan peor que el mejor resultado.",
+          "worseIterations": "Iteraciones peores permitidas seguidas",
+          "hostTooOld": "La versión de Quirky de este host no puede volver a un resultado anterior. Actualiza Quirky en el host.",
+          "unreadable": "Esta versión de Quirky no puede mostrar cuándo vuelve este bucle a un resultado anterior. Edítalo en un Quirky más reciente. Si guardas aquí, no cambia.",
+          "askBeforeReset": "Preguntarme antes de empezar una sesión nueva",
+          "askBeforeResetHint": "El bucle se pausa antes de cerrar una sesión estancada.",
+          "resetHostTooOld": "La versión de Quirky de este host no puede preguntar antes de empezar una sesión nueva. Actualiza Quirky en el host."
         }
       }
     }

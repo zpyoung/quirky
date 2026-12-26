@@ -5,6 +5,7 @@ import type {
 } from '../../packages/plugin-sdk/objective-comparison'
 
 const RUBRIC_CRITERION_LIMIT = 20
+export const RUBRIC_LEVEL_LIMIT = 6
 export const RUBRIC_QUOTE_MIN_CHARS = 12
 const RATIONALE_MAX_CHARS = 500
 
@@ -24,7 +25,7 @@ function isUnique(values: readonly unknown[]): boolean {
 
 /** `test-report` is only output of a command the host ran, never a file a worker wrote. */
 export const RubricEvidenceKindSchema = z.enum(['text', 'diff', 'test-report', 'screenshot'])
-type RubricEvidenceKind = z.infer<typeof RubricEvidenceKindSchema>
+export type RubricEvidenceKind = z.infer<typeof RubricEvidenceKindSchema>
 
 const RubricCriterionSchema = z
   .object({
@@ -36,7 +37,7 @@ const RubricCriterionSchema = z
     anchors: z
       .array(z.object({ score: z.number().int(), observable: boundedText(1000) }).strict())
       .min(2)
-      .max(6)
+      .max(RUBRIC_LEVEL_LIMIT)
       .refine((anchors) =>
         anchors.every(({ score }, index) => score > (anchors[index - 1]?.score ?? -Infinity))
       ),
@@ -149,6 +150,7 @@ export const AssessorAnswerSchema = z.object({
 
 const ASSESSOR_FAILED = 'assessor_failed'
 const NOT_FOUND = 'not_found'
+const ASSESSORS_DISAGREE = 'assessors_disagree'
 
 function unknownJudgment(reason: string): CriterionJudgment {
   return { status: 'unknown', score: null, reason, evidence: [], rationale: null }
@@ -297,7 +299,7 @@ function settleCriterion(
       ? null
       : (missingReason ??
         (disagreement
-          ? 'assessors_disagree'
+          ? ASSESSORS_DISAGREE
           : ([...votes, ...judgments].find((entry) => entry.reason !== null)?.reason ??
             'not_judged')))
   return {
@@ -366,6 +368,43 @@ export function assessRubric(input: {
   return { ...settleOutcome(rubric, criteria, constraints), criteria }
 }
 
+/** The criteria that keep an unknown judgment open. */
+function openCriteria({ criteria, reasons }: RubricAssessment): CriterionResult[] {
+  return criteria.filter(
+    ({ role, status }) =>
+      status === 'unknown' &&
+      (role === 'mandatory' || (role === 'scored' && reasons.includes(SCORED_MINIMUM_UNKNOWN)))
+  )
+}
+
+// the next round measures these again
+const NOT_MEASURED_YET = ['check_not_run', 'changes_unmeasured']
+
+/**
+ * The code of what only a person can settle: evidence that can't be shown to an assessor, or
+ * assessors that still disagree. Null while the work or another try could still settle it.
+ */
+export function personNeededFor(
+  assessment: RubricAssessment,
+  spent: Parameters<typeof nextAssessmentStep>[1]
+): string | null {
+  if (nextAssessmentStep(assessment, spent) !== 'escalate') {
+    return null
+  }
+  for (const { reason, missingEvidence } of openCriteria(assessment)) {
+    const lasting = missingEvidence.find(
+      ({ code }) => code !== NOT_FOUND && !NOT_MEASURED_YET.includes(code)
+    )
+    if (lasting) {
+      return `evidence_missing:${lasting.kind}:${lasting.code}`
+    }
+    if (reason === ASSESSORS_DISAGREE) {
+      return reason
+    }
+  }
+  return null
+}
+
 type AssessmentStep = 'settled' | 'needs-evidence' | 'reassess' | 'escalate'
 
 /**
@@ -380,13 +419,7 @@ export function nextAssessmentStep(
   if (outcome !== 'unknown') {
     return 'settled'
   }
-  const missing = criteria
-    .filter(
-      ({ role, status }) =>
-        status === 'unknown' &&
-        (role === 'mandatory' || (role === 'scored' && reasons.includes(SCORED_MINIMUM_UNKNOWN)))
-    )
-    .flatMap(({ missingEvidence }) => missingEvidence)
+  const missing = openCriteria(assessment).flatMap(({ missingEvidence }) => missingEvidence)
   // the work can only supply a file that isn't there; an oversized or unreadable one needs the user
   if (missing.some(({ code }) => code !== NOT_FOUND)) {
     return 'escalate'

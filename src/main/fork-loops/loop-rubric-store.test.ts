@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LoopDatabase } from './loop-database'
 import { writeLoopRecords } from './loop-database-write'
 import { closeHarnessDatabases, createHarness } from './loop-driver.test-support'
@@ -11,6 +11,7 @@ import {
   type RubricJudgmentDraft,
   type RubricMeasurementKey
 } from './loop-rubric-store'
+import { RUBRIC_PROMPT_VERSION } from './loop-rubric-prompt'
 import { rubricOf, scored, SOURCES } from './loop-rubric.test-support'
 
 let directory = ''
@@ -106,6 +107,22 @@ describe('LoopRubricStore', () => {
     expect(calls?.costUsd).toBeCloseTo(0.05)
   })
 
+  it('names the prompt version its calls share, and none when a call does not say', () => {
+    const { database, store } = openStore()
+    const versionOf = () => store.judgments('loop-1').get('1.0')?.at(-1)?.promptVersion
+    store.saveJudgment(KEY, 'judgment-1', draft([]))
+    expect(versionOf()).toBeUndefined()
+
+    const ids = [1, 2].map(() => store.startCall(KEY, 'judgment-2', 'claude'))
+    store.saveJudgment(KEY, 'judgment-2', draft(ids))
+    expect(versionOf()).toBe(RUBRIC_PROMPT_VERSION)
+
+    writeLoopRecords(database, (db) =>
+      db.prepare('UPDATE loop_rubric_calls SET request_json = ? WHERE id = ?').run('{', ids[0])
+    )
+    expect(versionOf()).toBeUndefined()
+  })
+
   it('shows the other judgments when one row is damaged', () => {
     const { database, store } = openStore()
     store.saveJudgment(KEY, 'judgment-1', draft([]))
@@ -121,6 +138,31 @@ describe('LoopRubricStore', () => {
 })
 
 describe('rubricBinding', () => {
+  it.each([
+    ['model', './loop-rubric-runner', { RUBRIC_ASSESSOR_MODEL: 'a-newer-model' }],
+    ['version of the prompt', './loop-rubric-prompt', { RUBRIC_PROMPT_VERSION: 9999 }]
+  ])('finds no answer that another %s gave', async (_name, module, constant) => {
+    const { store } = openStore()
+    const key = { ...KEY, binding: rubricBinding(subject) }
+    const id = store.startCall(key, 'judgment-1', 'claude')
+    store.settleCall('loop-1', id, {
+      answers: { sources: scored(1) },
+      failure: null,
+      model: 'judge-1',
+      usage: { costUsd: 0.01, quality: 'reported' }
+    })
+    expect(store.calls({ ...KEY, binding: rubricBinding(subject) })).toHaveLength(1)
+
+    vi.resetModules()
+    vi.doMock(module, async (importOriginal) => ({
+      ...(await importOriginal<object>()),
+      ...constant
+    }))
+    const updated = await import('./loop-rubric-store')
+    vi.doUnmock(module)
+    expect(store.calls({ ...KEY, binding: updated.rubricBinding(subject) })).toEqual([])
+  })
+
   const subject: Parameters<typeof rubricBinding>[0] = {
     rubric: rubricOf(),
     requirements: 'Write a sourced brief',

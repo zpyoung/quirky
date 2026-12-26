@@ -9,6 +9,7 @@ import {
   LoopUserInputDuringSendError,
   sendAgentPrompt
 } from './loop-agent-session'
+import { workingLoop } from './loop-agent-sessions'
 import type { IterationSettlement } from './iteration-observer'
 import type { QueueItem, SteerNote, StoredLoop } from './loop-database'
 import type { IterationContext, LoopDriverDeps, PaneRef } from './loop-driver-types'
@@ -140,7 +141,11 @@ export async function deliverIterationPrompt(args: {
       return { kind: 'aborted' }
     }
     ctx.usageBefore = loop.paneKey
-      ? await deps.tools.readUsage(loop.paneKey, loop.worktreeId, loop.agent)
+      ? await deps.tools.readUsage(
+          loop.paneKey,
+          loop.worktreeId,
+          workingLoop(loop, deps.agents).agent
+        )
       : null
     await handoff?.refresh()
     const idleAt = now()

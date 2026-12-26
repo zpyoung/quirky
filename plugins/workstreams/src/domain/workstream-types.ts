@@ -77,6 +77,36 @@ export type WorkstreamDecision = {
   unsentReason?: UnsentReason
   /** Filed for a domain owner, who alone answers it until it is passed to you. */
   consultation?: { domain: string }
+  /** Asks you to close this workstream for an agent on a paired device. */
+  closeRequest?: WorkstreamCloseRequest
+}
+
+/** One checkout a close request would delete, as it was when you were asked. */
+export type RequestedCheckout = {
+  memberKey: string
+  workspaceId: string
+  label: string
+  branch: string | null
+  headOid: string
+  /** Null when the host couldn't tell. */
+  unpushedCommits: number | null
+}
+
+/** What you were asked to close, and what became of it after you approved. */
+export type WorkstreamCloseRequest = {
+  /** The members and their commits when you were asked. */
+  evidence: string
+  /** The evidence with what would be deleted, so the same request is recognized. */
+  digest: string
+  memberKeys: string[]
+  checkouts: RequestedCheckout[]
+  /** Only an approval from Needs you sets this, and nothing closes without it. */
+  run?: {
+    state: 'approved' | 'closed' | 'partly_closed' | 'not_closed'
+    reason: string | null
+    approvedAt: number
+    tries: number
+  }
 }
 
 export type UnsentReason = 'refused' | 'no_inbox' | 'unreachable'
@@ -147,6 +177,8 @@ export type WorkstreamRecord = {
   workerCap: number
   tracker: TrackerLink | null
   stopReason: string | null
+  /** The close that set `closing`, which only that close may resume. */
+  closingOperationId?: string
   createdResources: { kind: 'folder' | 'worktree'; workspaceId: string; hostId: string }[]
   members: WorkstreamMember[]
   todos: WorkstreamTodo[]
@@ -187,6 +219,7 @@ export type ClosePreviewMemberAssessment = {
   merged: boolean | null
   activeSessions: number
   headOid: string | null
+  branch: string | null
   canRemove: boolean
   preselectedRemove: boolean
   safetyReason: string

@@ -8,6 +8,7 @@ import type {
 } from '../../shared/fork-loops/loop-types'
 import type { IterationSettlement } from './iteration-observer'
 import { interruptAgentTurn, observeUntilSettled } from './loop-agent-session'
+import { isSessionNewSince, workingLoop } from './loop-agent-sessions'
 import { LoopAttemptSpending, type SpentOn, type TurnEnding } from './loop-attempt-spending'
 import { readAttemptOrigin } from './loop-attempt-input'
 import type { AttemptSlot } from './loop-budget-requests'
@@ -151,6 +152,17 @@ export class LoopDriverPayment {
     this.isPaneUnused = true
   }
 
+  /** Call once a change of agent is done and the loop has the new one's pane. */
+  agentReplaced(): void {
+    this.spending?.sessionEnded()
+    this.paneReplaced()
+  }
+
+  /** Call once a race is over: some of its workers' usage may only be complete now. */
+  raceEnded(): void {
+    this.spending?.sessionEnded()
+  }
+
   /** How long a new agent may take to get ready; undefined when no required limit applies. */
   startupTimeMs(): number | undefined {
     this.accrueIfPaying()
@@ -228,8 +240,8 @@ export class LoopDriverPayment {
     ctx: IterationContext,
     evidence: ReturnType<typeof iterationEvidenceOf>
   ): Promise<void> {
-    const { store, tools, attempts, checkpoints } = this.deps
-    const { paneKey, worktreeId, agent } = ctx.loop
+    const { store, tools, attempts, checkpoints, agents } = this.deps
+    const { paneKey, worktreeId, agent } = workingLoop(ctx.loop, agents)
     if (this.spending?.isPaying() && paneKey && ctx.usageAfter === undefined) {
       ctx.usageAfter = await tools.readUsage(paneKey, worktreeId, agent)
     }
@@ -346,9 +358,10 @@ export class LoopDriverPayment {
   }
 
   private hasUnusedPane(): boolean {
-    return (
-      this.isPaneUnused ||
-      !this.deps.store.listIterations(this.loopId).some(({ promptSent }) => promptSent !== '')
-    )
+    const { agents, store } = this.deps
+    const prompted = store
+      .listIterations(this.loopId)
+      .findLast(({ promptSent }) => promptSent !== '')
+    return this.isPaneUnused || !prompted || isSessionNewSince(prompted, this.loopId, agents)
   }
 }

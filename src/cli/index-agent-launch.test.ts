@@ -194,6 +194,21 @@ describe('quirky cli agent launch', () => {
     expect(launchCalls()).toHaveLength(1)
   })
 
+  it('repeats why a loop refused the launch, and never says that the agent may run', async () => {
+    const refusal = {
+      code: 'loop_start_refused',
+      message: 'The loop that this work belongs to is paused, so no other agent starts for it.'
+    }
+    queue(agentLaunchHostFixture())
+    callMock.mockRejectedValueOnce(rpcFailure(refusal))
+
+    const output = await runRefused(launch('--agent codex --json'), 6)
+
+    const { error } = JSON.parse(output)
+    expect(error).toMatchObject({ ...refusal, data: { stableCode: 'unauthorized' } })
+    expect(output).not.toContain('--retry-launch')
+  })
+
   it.each([['--retry-launch'], ['--retry-launch', ' ']])(
     'rejects an invalid retry identity before launching: %j',
     async (...retryArgs) => {

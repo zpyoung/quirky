@@ -3613,6 +3613,7 @@
             "commandNotFound": "在此计算机上找不到其命令。",
             "copyPrompt": "复制提示",
             "exitedDuringStart": "它在启动时退出了。",
+            "loopRefused": "其循环拒绝启动它。",
             "notStarted": "智能体无法启动。",
             "unconfirmed": "无法确认智能体已启动。",
             "workspaceGone": "其工作区已不可用。"
@@ -20148,7 +20149,7 @@
           "agentRunning": "Quirky 无法确认此聊天的智能体已停止，因此没有启动第二个。",
           "createFailed": "无法创建新聊天。你的文件和此聊天保持原样。",
           "unconfirmed": "没有收到回复，新聊天可能已经存在。重新检查绝不会创建第二个。",
-          "failed": "Quirky 无法重新开始。未更改任何内容。"
+          "failed": "Quirky 无法重新开始。未创建新聊天。"
         },
         "hint": "在新聊天中继续此请求，不沿用已停滞的做法"
       }

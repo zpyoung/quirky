@@ -9,6 +9,7 @@ import {
 } from '../../shared/plugins/plugin-workflows'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { PluginWorkerController } from './plugin-worker-controller'
+import type { LoopWorkCause } from '../fork-loops/loop-nested-start'
 
 // Only the host carries this guard. Worker input cannot mint a dependency grant.
 export type RequestDependency = (target: {
@@ -26,6 +27,8 @@ export type RequestScope = {
   /** The chat whose agent runs the command. The plugin never learns it. */
   chat?: AgentChat
   authorizeSessionLaunch?: (params: SessionLaunchParams) => Promise<SessionLaunchParams>
+  /** The loop that pays for what the command starts. The plugin never learns it. */
+  loopWork?: LoopWorkCause
 }
 
 /** Whether a plugin is the one that a request started with, and still has its project. */
