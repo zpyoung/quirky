@@ -71,7 +71,10 @@ test('managed Pi request carries only permitted resource text, across revocation
         testInfo,
         { base, repository },
         {
-          env: { PATH: standIn.binDir + delimiter + (process.env.PATH ?? '') },
+          env: {
+            PATH: standIn.binDir + delimiter + (process.env.PATH ?? ''),
+            PI_CODING_AGENT_DIR: standIn.agentDir
+          },
           plugins: [{ pluginKey: 'quirky.pi-bolt', root: standIn.pluginDir }]
         },
         async function ({ page }) {
@@ -118,7 +121,9 @@ test('managed Pi request carries only permitted resource text, across revocation
           const requests = function () {
             const log = join(standIn.agentDir, 'stand-in-requests.jsonl')
             if (!existsSync(log)) {
-              return []
+              throw new Error(
+                `stand-in request log missing at ${log}; prompts recorded: ${standIn.prompts().length}`
+              )
             }
             return readFileSync(log, 'utf8')
               .trim()
@@ -161,6 +166,8 @@ test('managed Pi request carries only permitted resource text, across revocation
           const chat = await openPiChat()
           await send(page, chat, 'hello from quirky')
           await expectReply(chat, 'Stand-in reply to: hello from quirky')
+          await send(page, chat, 'what did you get')
+          await expectReply(chat, 'Stand-in reply to: what did you get')
           expect(latestRequest()).toContain(REQUIRED_MARKER)
           expect(latestRequest()).toContain('instructionAuthority')
           expect(latestRequest()).not.toContain(ONDEMAND_MARKER)

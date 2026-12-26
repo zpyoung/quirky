@@ -615,11 +615,12 @@ test('two of three slow-CI improvements are one scoped follow-up, in prose and i
     await expect(modulesDialog).toBeHidden()
     await expect(modulesRow(page)).not.toContainText('Allowed')
     await closeSettings(page)
-    await send(page, chat, 'show the coding improvements')
-    await expectReply(
-      chat,
+    const proseText =
       'Three improvements: cache-index (risk: stale reads; impact: 40% faster), split-tests (risk: flaky shards; impact: 25% faster), docs-refresh (risk: none; impact: shorter onboarding).'
-    )
+    const proseBefore = await chat.getByText(proseText).count()
+    await send(page, chat, 'show the coding improvements')
+    await expect(chat.getByText(proseText).nth(proseBefore)).toBeVisible({ timeout: 30_000 })
+    await expect(composerStop(chat)).toBeHidden({ timeout: 30_000 })
     await expect(
       chat.locator('[data-view-card]', { hasText: 'Speed up the slow CI run' })
     ).toHaveCount(1)
