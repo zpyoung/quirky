@@ -30,10 +30,10 @@ const test = claudeTest.extend<{
   standInPlatform: string
 }>({
   standInVersion: ['1.5.0', { option: true }],
-  standInPlatform: ['linux-x64', { option: true }],
+  standInPlatform: ['darwin-arm64', { option: true }],
   standIn: async ({ standInVersion, standInPlatform }, provideFixture) => {
-    // linux-x64 matches the committed Pi-Bolt 1.5.0 probe report that qualifies
-    // extension-tools; darwin-arm64 stays untested until its probe report publishes.
+    // darwin-arm64 matches the committed Pi-Bolt 1.5.0 probe report from compatibility run 51994440704,
+    // which qualifies extension-tools; unreported builds stay off with an explanatory notice.
     // Per-test versions via test.use swap the one stand-in this launch actually runs.
     const standIn = createPiBoltStandIn({
       chatView: true,
@@ -241,7 +241,7 @@ test.describe('pi-bolt trajectory inspector', () => {
       })
       await expect(
         chat.getByText(
-          /Trajectory history is off because Quirky hasn’t tested Pi-Bolt 1\.8\.0 on linux-x64\./
+          /Trajectory history is off because Quirky hasn’t tested Pi-Bolt 1\.8\.0 on darwin-arm64\./
         )
       ).toBeVisible()
     })
