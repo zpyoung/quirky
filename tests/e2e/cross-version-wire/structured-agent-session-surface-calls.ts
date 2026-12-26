@@ -1,5 +1,6 @@
 import { expect } from 'vitest'
 import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from '../../../src/shared/agent-session-current-requests-capability'
+import { AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-runtime-capabilities'
 
 export const SESSION = 'session-alpha'
 export const WORKSPACE = 'workspace-1'
@@ -314,6 +315,99 @@ export const STRUCTURED_CALLS: {
       fence: 1,
       cursor: { epoch: 'epoch-a', sequence: 2 },
       value: { ok: true, files: [{ path: 'src/a.ts', state: 'undone' }] }
+    }
+  },
+  // Pi candidate checkpoints. Guarded by their own capability: a client without it is told the
+  // surface is unsupported and reaches no host method, and an older host answers
+  // `method_not_found` during negotiation rather than by silence.
+  {
+    method: 'agentSession.candidateCheckpoints',
+    hostMethod: 'listCandidateCheckpoints',
+    clientCapability: AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY,
+    result: { candidates: [], restores: [], epoch: 0 }
+  },
+  {
+    method: 'agentSession.candidateCheckpointRecord',
+    hostMethod: 'recordCandidateCheckpoint',
+    clientCapability: AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY,
+    result: {
+      ok: true,
+      candidate: {
+        reference: {
+          version: 1,
+          sessionId: SESSION,
+          workspaceId: WORKSPACE,
+          objectiveRevision: 'rev-1',
+          candidate: 1,
+          input: 'tree-1',
+          epoch: 0
+        },
+        at: 1,
+        roles: ['baseline', 'current'],
+        restoredFrom: null,
+        verification: null,
+        recovery: { state: 'full', reasons: [] }
+      }
+    }
+  },
+  {
+    method: 'agentSession.candidateCheckpointPromote',
+    hostMethod: 'promoteCandidateCheckpoint',
+    clientCapability: AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY,
+    result: {
+      ok: true,
+      candidate: {
+        reference: {
+          version: 1,
+          sessionId: SESSION,
+          workspaceId: WORKSPACE,
+          objectiveRevision: 'rev-1',
+          candidate: 1,
+          input: 'tree-1',
+          epoch: 0
+        },
+        at: 1,
+        roles: ['current', 'best'],
+        restoredFrom: null,
+        verification: { ref: 'check-plan:tree-1', status: 'passed', input: 'tree-1', at: 1 },
+        recovery: { state: 'full', reasons: [] }
+      }
+    }
+  },
+  {
+    method: 'agentSession.candidateCheckpointPreview',
+    hostMethod: 'previewCandidateCheckpoint',
+    clientCapability: AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY,
+    result: {
+      ok: true,
+      previewId: 'preview-1',
+      reference: {
+        version: 1,
+        sessionId: SESSION,
+        workspaceId: WORKSPACE,
+        objectiveRevision: 'rev-1',
+        candidate: 1,
+        input: 'tree-1',
+        epoch: 0
+      },
+      files: [],
+      diff: '',
+      diffTruncated: false,
+      losses: [],
+      outstanding: [],
+      recovery: { state: 'full', reasons: [] }
+    }
+  },
+  {
+    method: 'agentSession.candidateCheckpointRestore',
+    hostMethod: 'restoreCandidateCheckpoint',
+    clientCapability: AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY,
+    result: {
+      ok: true,
+      replayed: false,
+      fence: 1,
+      cursor: { epoch: 'epoch-a', sequence: 2 },
+      value: { ok: true, files: [{ path: 'src/a.ts', state: 'restored' }] }
     }
   },
   { method: 'agentSession.view.open', hostMethod: null, refusal: IN_CHAT_ONLY },

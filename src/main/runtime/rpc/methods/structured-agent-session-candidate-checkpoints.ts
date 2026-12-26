@@ -14,11 +14,26 @@ import {
   AgentSessionCandidateCheckpointRestoreParams,
   AgentSessionCandidateCheckpointsParams
 } from '../../../../shared/rpc-contract/structured-agent-session-candidate-checkpoint-params'
-import { defineMethod } from '../core'
+import { AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY } from '../../../../shared/agent-session-runtime-capabilities'
+import { agentSessionRefusalError } from '../../../../shared/agent-session-wire-refusals'
+import { defineMethod, type RpcContext } from '../core'
 import {
   requireInstalledStructuredHost,
   structuredCallerFor
 } from './structured-agent-session-gate'
+
+/** Guarded surface: a paired client must advertise the candidate-checkpoint capability, so an
+ *  older peer learns the feature is unsupported instead of reaching the restore path. */
+function requireCandidateCheckpointClient(ctx: RpcContext): void {
+  if (
+    ctx.clientKind !== undefined &&
+    ctx.clientCapabilities?.includes(AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY) !== true
+  ) {
+    throw agentSessionRefusalError('structured_agent_session_unsupported', {
+      reason: 'clientCapabilityMissing'
+    })
+  }
+}
 
 export const STRUCTURED_AGENT_SESSION_CANDIDATE_CHECKPOINT_METHODS = [
   defineMethod({
@@ -26,6 +41,7 @@ export const STRUCTURED_AGENT_SESSION_CANDIDATE_CHECKPOINT_METHODS = [
     permission: 'workspace',
     params: AgentSessionCandidateCheckpointsParams,
     handler: async (params, ctx) => {
+      requireCandidateCheckpointClient(ctx)
       const host = await requireInstalledStructuredHost(ctx, params.sessionId)
       return host.candidateCheckpoints.list(params)
     }
@@ -35,6 +51,7 @@ export const STRUCTURED_AGENT_SESSION_CANDIDATE_CHECKPOINT_METHODS = [
     permission: 'workspace',
     params: AgentSessionCandidateCheckpointRecordParams,
     handler: async (params, ctx) => {
+      requireCandidateCheckpointClient(ctx)
       const host = await requireInstalledStructuredHost(ctx, params.sessionId)
       return host.candidateCheckpoints.record(params)
     }
@@ -44,6 +61,7 @@ export const STRUCTURED_AGENT_SESSION_CANDIDATE_CHECKPOINT_METHODS = [
     permission: 'workspace',
     params: AgentSessionCandidateCheckpointPromoteParams,
     handler: async (params, ctx) => {
+      requireCandidateCheckpointClient(ctx)
       const host = await requireInstalledStructuredHost(ctx, params.sessionId)
       return host.candidateCheckpoints.promote(params)
     }
@@ -53,6 +71,7 @@ export const STRUCTURED_AGENT_SESSION_CANDIDATE_CHECKPOINT_METHODS = [
     permission: 'workspace',
     params: AgentSessionCandidateCheckpointPreviewParams,
     handler: async (params, ctx) => {
+      requireCandidateCheckpointClient(ctx)
       const host = await requireInstalledStructuredHost(ctx, params.sessionId)
       return host.candidateCheckpoints.preview(params)
     }
@@ -62,6 +81,7 @@ export const STRUCTURED_AGENT_SESSION_CANDIDATE_CHECKPOINT_METHODS = [
     permission: 'workspace',
     params: AgentSessionCandidateCheckpointRestoreParams,
     handler: async (params, ctx) => {
+      requireCandidateCheckpointClient(ctx)
       const host = await requireInstalledStructuredHost(ctx, params.envelope.sessionId)
       return host.candidateCheckpoints.restore(structuredCallerFor(ctx), params)
     }

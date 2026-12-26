@@ -37,6 +37,7 @@ import {
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
 } from '../../../src/shared/protocol-version'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-create-capabilities'
+import { AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-runtime-capabilities'
 import { resolveBaselineReleaseRef } from './release-checkout'
 import {
   callBuild,
@@ -308,6 +309,11 @@ describe('cross-version structured agent sessions', () => {
         expect(
           build.capabilities.includes(AGENT_SESSION_CONVERSATION_OUTLINE_RUNTIME_CAPABILITY)
         ).toBe(build.methodNames.includes(CONVERSATION_OUTLINE_METHOD))
+        // Candidate checkpoints are guarded by their own capability, so a host advertises it
+        // exactly when it registers the surface an older peer must refuse as unsupported.
+        expect(
+          build.capabilities.includes(AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY)
+        ).toBe(build.methodNames.includes('agentSession.candidateCheckpoints'))
       }
       expectItemDetailNegotiation([current, baseline])
       // Additive surface: bumping the protocol number would strand every paired

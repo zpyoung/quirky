@@ -208,7 +208,14 @@ export function hostStub(): StructuredAgentSessionHost {
       statusFeed().subscribe(subscriber)
     ),
     subscribeTurnCompletions: vi.fn(() => () => undefined),
-    unsubscribe: vi.fn()
+    unsubscribe: vi.fn(),
+    candidateCheckpoints: {
+      list: vi.fn(async () => ({ candidates: [], restores: [], epoch: 0 })),
+      record: vi.fn(async () => ({ ok: false, reason: 'unavailable' })),
+      promote: vi.fn(async () => ({ ok: false, reason: 'unavailable' })),
+      preview: vi.fn(async () => ({ ok: false, reason: 'gone' })),
+      restore: vi.fn(async () => ({ ok: true, files: [] }))
+    }
   })
   const store = { getOperationRow: vi.fn(() => null), getRecord: vi.fn(() => null) }
   // Not a call: the logger the host hands a runtime caller that reports for it.
