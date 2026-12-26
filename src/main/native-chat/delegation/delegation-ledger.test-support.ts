@@ -9,6 +9,7 @@ import { DelegationLedger, type LedgerRoot } from './delegation-ledger'
 
 const ROOT: LedgerRoot = { id: 'delegation-1', projectKey: 'folder:folder-1' }
 const BUDGET_MICROS = 1_000_000
+const COST = { micros: 1, quality: 'reported' } as const
 
 export function ledgerLifecycle(database: JournalHostDatabase): LifecycleMapping {
   let now = 1_800_000_000_000
@@ -45,11 +46,11 @@ export function ledgerLifecycle(database: JournalHostDatabase): LifecycleMapping
     },
     allow: async () => run(),
     async end(child, outcome) {
-      ledger.ended(ROOT, child, { outcome, proof: 'exited', costMicros: 1 })
+      ledger.ended(ROOT, child, { outcome, proof: 'exited', cost: COST })
     },
     async cancel() {
       for (const { childId } of ledger.cancel(ROOT).pendingStops) {
-        ledger.ended(ROOT, childId, { outcome: 'cancelled', proof: 'exited', costMicros: 1 })
+        ledger.ended(ROOT, childId, { outcome: 'cancelled', proof: 'exited', cost: COST })
       }
     },
     deliver: async () => ledger.delivered(ROOT),
