@@ -46,6 +46,12 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   // Take back Pi's own edits in one turn: what that would do, and doing it.
   'agentSession.turnUndoPreview',
   'agentSession.turnUndo',
+  // Pi candidate checkpoints for this chat: list, pin, promote, preview and restore.
+  'agentSession.candidateCheckpoints',
+  'agentSession.candidateCheckpointRecord',
+  'agentSession.candidateCheckpointPromote',
+  'agentSession.candidateCheckpointPreview',
+  'agentSession.candidateCheckpointRestore',
   // Go on with a stalled chat's request in a new chat: what that would carry over, and doing it.
   'agentSession.freshStartPreview',
   'agentSession.freshStart',

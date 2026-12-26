@@ -5,6 +5,7 @@ import { createChatWorkFacts } from '../check-plan/chat-work-facts'
 import { createHostProjectKnowledge } from '../project-knowledge/host-project-knowledge'
 import { FreshStartRecords } from '../fresh-start/fresh-start-records'
 import { FileChangeNotes } from '../turn-review/revert/file-change-notes'
+import { PiCandidateCheckpointRecords } from '../turn-review/candidate-checkpoints/pi-candidate-checkpoint-records'
 import { TurnUndoRecords } from '../turn-review/undo/turn-undo-records'
 import type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
 
@@ -13,6 +14,7 @@ export function createHostChatRecords(deps: () => StructuredAgentSessionHostDeps
   const harnessRecords = new HarnessBridgeRecords(() => deps().journalDatabase)
   const fileChangeNotes = new FileChangeNotes(() => deps().journalDatabase)
   const turnUndos = new TurnUndoRecords(() => deps().journalDatabase)
+  const candidateCheckpoints = new PiCandidateCheckpointRecords(() => deps().journalDatabase)
   const freshStarts = new FreshStartRecords(() => deps().journalDatabase)
   const checkPlan = createHostCheckPlan(deps, (sessionId) => freshStarts.replacedRequest(sessionId))
   const chatContext = createHostChatContext(deps, harnessRecords, (sessionId) =>
@@ -29,6 +31,7 @@ export function createHostChatRecords(deps: () => StructuredAgentSessionHostDeps
     fileChangeNotes,
     editVersions: harnessRecords.editVersions,
     turnUndos,
+    candidateCheckpoints,
     freshStarts,
     chatContext,
     checkPlan,
@@ -45,6 +48,7 @@ export function createHostChatRecords(deps: () => StructuredAgentSessionHostDeps
         fileChangeNotes,
         harnessRecords,
         turnUndos,
+        candidateCheckpoints,
         freshStarts,
         chatContext,
         checkPlan

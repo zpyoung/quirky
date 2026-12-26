@@ -249,6 +249,32 @@ export class EditVersions {
     return bytes && digest(bytes) === name ? bytes : undefined
   }
 
+  /** The newest position any call holds; a candidate pinned now stores it, so edits proven after
+   *  it are the ones that came later. 0 when nothing was ever recorded. */
+  latestPosition(session: string): number {
+    const row = this.open()
+      ?.db.prepare('SELECT MAX(position) AS last FROM journal_edit_versions WHERE session_id=?')
+      .get(session)
+    return Number(row?.last ?? 0)
+  }
+
+  /** Paths Pi's edit tools provably changed in this workspace after `afterPosition`. Expired or
+   *  unproven calls are absent, so their files read as changed by someone unknown. */
+  provenPathsSince(
+    session: string,
+    workspace: EditedWorkspace,
+    afterPosition: number
+  ): ReadonlySet<string> {
+    const rows =
+      this.open()
+        ?.db.prepare(
+          `SELECT DISTINCT path FROM journal_edit_versions
+           WHERE session_id=? AND workspace=? AND root=? AND state='proven' AND position>?`
+        )
+        .all(session, workspace.id, workspace.root, afterPosition) ?? []
+    return new Set(rows.map((row) => String(row.path)))
+  }
+
   forget(session: string): void {
     this.open()?.transaction((db) => {
       db.prepare('DELETE FROM journal_edit_versions WHERE session_id=?').run(session)
