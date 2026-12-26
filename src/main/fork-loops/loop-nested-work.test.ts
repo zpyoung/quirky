@@ -36,6 +36,7 @@ import {
   type ScriptedAgents
 } from './loop-nested-work.test-support'
 import type { LoopWorkCause, NestedOrigin } from './loop-nested-start'
+import type { NestedSeen } from './loop-nested-work-store'
 
 const LIMITED = adaptiveLoop({ caps: { maxCostUsd: 10 } })
 const PROJECT = 'project:a'
@@ -716,15 +717,43 @@ describe('an agent that a loop pays for', () => {
     await h.service.shutdown()
   })
 
-  it('is unknown at once when it was recognized before', async () => {
+  it('is unknown a minute after nobody recognized it any more', async () => {
     const h = createNestedHarness({ config: LIMITED })
     await h.startTurn()
-    h.state.clock = Date.parse(chatAt('any').startedAt)
     await h.start('worker-1')
     await h.work.refresh('loop-1')
     h.agents.set('worker-1', { seen: 'unknown' })
-    await expect(h.start('worker-2')).resolves.toContain("can't tell what earlier work cost")
+    await expect(h.start('worker-2')).resolves.toBe('paid')
+    h.state.clock += 60_000
+    await expect(h.start('worker-3')).resolves.toContain("can't tell what earlier work cost")
     await h.service.shutdown()
+  })
+
+  it("doesn't pause its loop while its terminal closes, before anyone can say what it cost", async () => {
+    const h = createNestedHarness({ config: LIMITED, checks: [FAIL, PASS] })
+    h.tools.readUsage.mockResolvedValue({
+      providerSessionId: 'own-session',
+      costUsd: 0.1,
+      totalTokens: 0
+    })
+    const cost = { costUsd: 2, isPartial: false }
+    const states: NestedSeen[] = ['working', 'unknown', 'unknown', 'exited']
+    h.deps.sleep = async (ms) => {
+      h.state.clock += ms
+      const seen = states.shift()
+      if (seen) {
+        h.agents.set('worker-1', { seen, cost })
+      }
+    }
+    h.steps.push(async () => {
+      await h.start('worker-1')
+      return { kind: 'settled', settledAt: h.state.clock }
+    })
+    await h.service.resume('loop-1')
+    await vi.waitFor(() => expect(['completed', 'paused']).toContain(h.row().state))
+    expect(h.row()).toMatchObject({ state: 'completed' })
+    expect(states).toEqual([])
+    expect(h.spentUsd()).toBe(2.1)
   })
 
   it('is no business of a Standard loop', async () => {

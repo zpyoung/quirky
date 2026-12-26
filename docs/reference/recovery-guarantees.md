@@ -501,7 +501,7 @@ neither.
 - **Limits on started agents**: no new one starts once the loop has ended, is paused, has used up its cost limit,
   or can't tell what finished work cost. Pi's automatic corrections follow the same rule. Work that is already
   running can pass the limit. With a cost limit, the loop waits for started agents before it checks its goal or goes
-  on. A person's own start from Quirky or a paired device is never refused, and continuing a run after its loop ended
+  on. One that nobody can recognize any more counts as working for another minute. A person's own start from Quirky or a paired device is never refused, and continuing a run after its loop ended
   is no longer charged to the loop. Their time isn't counted. If Quirky could never read its loops since it
   started, none of them runs, so agents and pipelines start as if no loop paid for them.
 - **Stopping started agents**: "Stop now" stops them too, "after this iteration" doesn't. A stop asked before a

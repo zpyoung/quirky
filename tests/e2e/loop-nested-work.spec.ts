@@ -272,6 +272,10 @@ test("a pipeline and a chat that a loop's agent starts count in the loop's allow
         .getByText(/^Refused: Work in another agent · (Cost cap reached|This loop is paused\.) \(/)
         .first()
       await expect(refusal).toBeVisible({ timeout: 30_000 })
+      // every cost is known in the end, so nobody may be asked for one
+      await expect
+        .poll(() => shownLoop(page, WORKSPACE), { timeout: 90_000 })
+        .toMatchObject({ state: 'paused', pauseReason: 'cap-cost' })
       await refusal.scrollIntoViewIfNeeded()
       await captureThemes(page, testInfo, 'loop-nested-work-refused')
     })
