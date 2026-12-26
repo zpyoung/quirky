@@ -22,8 +22,9 @@ export type PlannedChange = z.infer<typeof plannedChange>
 
 const stateSchema = z.object({
   changeId: z.string().nullable(),
-  /** Names the workspace's files when the chat began; null when nobody could read them. */
-  startFiles: z.string().nullable(),
+  /** The workspace when the chat began, once somebody looked. Its files have no name when they
+   *  couldn't be read before the agent acted. */
+  start: z.object({ files: z.string().nullable() }).nullable(),
   title: z.string().nullable(),
   planned: z.array(plannedChange),
   asked: z.array(z.object({ domain: z.string(), basis: z.string(), at: z.number() })),
@@ -38,19 +39,22 @@ const stateSchema = z.object({
     })
   ),
   /** Domains a decision was required of when the plugin last answered. */
-  required: z.array(z.object({ domain: z.string(), label: z.string() }))
+  required: z.array(z.object({ domain: z.string(), label: z.string() })),
+  /** Whether any other domain may require one; null until the plugin said. */
+  enforces: z.boolean().nullable()
 })
 type State = z.infer<typeof stateSchema>
 export type ExclusiveDomain = State['exclusive'][number]
 
 const EMPTY: State = {
   changeId: null,
-  startFiles: null,
+  start: null,
   title: null,
   planned: [],
   asked: [],
   exclusive: [],
-  required: []
+  required: [],
+  enforces: null
 }
 
 export class OwnershipState {

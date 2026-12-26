@@ -33,7 +33,9 @@ const answerSchema = z.object({
   domains: z.array(domainSchema),
   overlaps: z.array(z.object({ changeId: z.string(), title: z.string(), paths: words })),
   /** Whether a question starts an owner. If not, it goes to a person. */
-  asksOwners: z.boolean()
+  asksOwners: z.boolean(),
+  /** Whether a decision is required on any domain of the project, touched or not. */
+  enforces: z.boolean()
 })
 const reviewSchema = answerSchema.extend({
   changeId: z.string(),
@@ -42,7 +44,8 @@ const reviewSchema = answerSchema.extend({
   unverified: z.string().nullable(),
   held: z.boolean(),
   /** Only an answer about a change that can be closed says it. */
-  status: z.string().optional()
+  status: z.string().optional(),
+  closedByPerson: z.boolean().optional()
 })
 const targetsSchema = answerSchema.extend({
   /** The workspace's open change, whoever planned it. */

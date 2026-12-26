@@ -33,6 +33,7 @@ export function createHostChatRecords(
     {
       files: (sessionId) => checkPlan.of(sessionId).files(),
       isWorking: checkPlan.isWorking,
+      isUntouched: checkPlan.isUntouched,
       recheck: checkPlan.recheck
     },
     delegationOf

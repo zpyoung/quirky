@@ -16,7 +16,9 @@ import type { HarnessChat } from '../../pi/harness-bridge/chat-capabilities'
 import { pathInWorkspace } from '../../pi/harness-bridge/chat-language-tools'
 import type { HarnessBridgeRecords } from '../../pi/harness-bridge/harness-bridge-records'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/structured-agent-session-logger'
+import { ChatStart } from './chat-start'
 import { ExclusiveDomains, type Specialists } from './exclusive-domains'
+import { decisionItems } from './held-decisions'
 import { OwnerNews } from './owner-news'
 import { OwnershipAccess } from './ownership-access'
 import { OwnershipQuestions } from './ownership-questions'
@@ -29,16 +31,7 @@ import {
 } from './ownership-review'
 import type { OwnershipSource } from './ownership-source'
 import { OwnershipState, type PlannedChange } from './ownership-state'
-import {
-  decisionItem,
-  domainText,
-  failedText,
-  noteText,
-  reviewText,
-  unreadableItem,
-  unreadChangeItem,
-  type ShownDomain
-} from './ownership-words'
+import { domainText, failedText, noteText, reviewText, type ShownDomain } from './ownership-words'
 
 /** A checklist waits this long for the owners of new files, and says so when that isn't enough. */
 const CHECK_WAIT_MS = 2500
@@ -52,8 +45,6 @@ const TARGETS_KEPT = 500
 /** Edits come in groups, and each question can start a paid session. */
 const EDITS_SETTLE_MS = 20_000
 const UNTITLED = 'Work in this chat'
-/** The plugin has nothing to say here, so nothing it required earlier holds either. */
-const NOTHING_MAPPED: ReadonlySet<string> = new Set(['no_map', 'scope_denied'])
 
 export type ChatOwnershipDeps = {
   /** Null while a person has the module off. */
@@ -65,6 +56,8 @@ export type ChatOwnershipDeps = {
   /** Names the exact files of the workspace now; null when they can't be read. */
   files: () => Promise<string | null>
   isWorking: () => boolean
+  /** Whether the agent has used no tool in this chat yet, as far as anybody can tell. */
+  isUntouched: () => boolean
   /** Has the chat's checklist judged again. */
   recheck: () => void
   delegation: () => Specialists | null
@@ -88,6 +81,7 @@ export class ChatOwnership {
   private readonly state: OwnershipState
   private readonly questions: OwnershipQuestions
   private readonly exclusives: ExclusiveDomains
+  private readonly start: ChatStart
   private readonly news = new OwnerNews()
   private review: OwnershipReview | null = null
   private statusAt = 0
@@ -113,6 +107,11 @@ export class ChatOwnership {
       delegation: deps.delegation,
       warn: (message, error) => this.warn(message, error)
     })
+    this.start = new ChatStart(this.state, {
+      files: deps.files,
+      isUntouched: deps.isUntouched,
+      warn: (message, error) => this.warn(message, error)
+    })
     this.activeAt = this.now()
   }
 
@@ -121,10 +120,12 @@ export class ChatOwnership {
     if (!standing || (await this.deps.folder()) === null) {
       return { status: 'unavailable', reason: 'no-workspace' }
     }
+    // Also without the plugin: a person may grant it once the agent has changed something.
+    const noted = this.start.note()
     if (standing.status === 'unavailable') {
       return standing
     }
-    this.noteStart(await this.deps.files())
+    await noted
     return { status: 'ready' }
   }
 
@@ -141,6 +142,7 @@ export class ChatOwnership {
 
   /** What holds the work, or no longer does, for the files as they are now. */
   async held(): Promise<VerificationItem[]> {
+    await this.start.note()
     const ready = await this.access.granted().catch((error: unknown) => {
       this.warn('finding the Ownership plugin failed', error)
       return 'unknown' as const
@@ -152,11 +154,13 @@ export class ChatOwnership {
       return []
     }
     const files = await this.deps.files()
-    this.noteStart(files)
     this.noteRun()
-    if (ready === 'unknown' || !this.hasWork(files)) {
+    if (!this.hasWork(files)) {
       this.watchOn()
-      return ready === 'unknown' ? this.items(false) : []
+      return []
+    }
+    if (ready === 'unknown') {
+      return this.watched(this.items(false))
     }
     if (this.isRead(files)) {
       await within(this.readStatus(), STATUS_WAIT_MS)
@@ -169,8 +173,12 @@ export class ChatOwnership {
     if (!isWorking && this.isRead(files)) {
       void this.enqueue(() => this.askMissing()).catch(() => undefined)
     }
-    this.watchOn()
-    return this.items(this.isRead(files))
+    return this.watched(this.items(this.isRead(files)))
+  }
+
+  private watched(items: VerificationItem[]): VerificationItem[] {
+    this.watchOn(items.length > 0)
+    return items
   }
 
   async plan({ title, changes }: OwnershipPlan): Promise<OwnershipAnswer> {
@@ -190,6 +198,7 @@ export class ChatOwnership {
   }
 
   async status(): Promise<OwnershipAnswer> {
+    await this.start.note()
     const files = await this.deps.files()
     if (!(await this.access.granted())) {
       return refused(await this.access.missing())
@@ -223,19 +232,24 @@ export class ChatOwnership {
       return refused(this.unknownDomain(id))
     }
     const { label, roots } = domain
-    const refusal = this.exclusives.has(id)
-      ? null
-      : await this.exclusives.claim(domain, this.review?.changeId ?? null)
+    const refusal = await this.enqueue(async () => {
+      const reason = this.exclusives.has(id)
+        ? null
+        : await this.exclusives.claim(domain, this.review?.changeId ?? null)
+      if (reason === null) {
+        this.last = null
+      }
+      return reason
+    })
     if (refusal !== null) {
       return refused(
         `Quirky can’t keep other edits out of ${label} here: ${refusal} Nothing changed.`
       )
     }
-    this.last = null
     this.deps.recheck()
     return {
       status: 'ok',
-      text: `From now on, files of ${label} (${roots.join(', ')}) count only when they hold what an edit specialist of yours left there. Give the delegate tool an edit task for them, then put its patch in place as it is. Any other change to them, by you, a shell command or another program, holds this work until it is undone. You can’t turn this off again; a person can make an exception in Ownership.`
+      text: `From now on, files of ${label} (${roots.join(', ')}) count only when they hold what an edit specialist of yours left there. Give the delegate tool an edit task for them, then put its patch in place as it is. Any other change to them, by you, a shell command or another program, holds this work until it is undone. You can’t turn this off again. A person can, with an exception or by closing the change in Ownership.`
     }
   }
 
@@ -246,6 +260,9 @@ export class ChatOwnership {
     if (inside && !this.seenTargets.has(inside)) {
       const answer = await this.access.call('ownership_targets', { paths: [inside] })
       const found = answer.status === 'ok' ? readTargets(answer.value) : null
+      if (found) {
+        this.state.set({ enforces: found.enforces })
+      }
       if (found && this.seenTargets.size < TARGETS_KEPT) {
         this.seenTargets.add(inside)
       }
@@ -342,6 +359,7 @@ export class ChatOwnership {
     }
     const done = this.enqueue(async () => {
       const at = this.now()
+      await this.exclusives.compare()
       const answer = await this.access.call('ownership_check', { consult: false })
       const failure =
         answer.status === 'failed'
@@ -349,7 +367,9 @@ export class ChatOwnership {
           : this.adopt(answer.value)
             ? null
             : 'invalid_answer'
-      await this.exclusives.compare()
+      if (failure === null && this.review) {
+        await this.exclusives.carryOver(this.review.changeId, (ended) => this.closedByPerson(ended))
+      }
       const isSame = (await this.deps.files()) === files
       // Null matches no files that can be named, so those that moved on are read again.
       this.last = { files: isSame ? files : null, at, failure }
@@ -368,16 +388,15 @@ export class ChatOwnership {
     return done
   }
 
-  private noteStart(files: string | null): void {
-    if (this.state.now.startFiles === null) {
-      this.state.set({ startFiles: files })
-    }
+  private async closedByPerson(changeId: string): Promise<boolean | null> {
+    const answer = await this.access.call('ownership_status', { changeId })
+    const ended = answer.status === 'ok' ? readReview(answer.value) : null
+    return ended?.status === 'closed' ? ended.closedByPerson === true : null
   }
 
   /** Whether the chat may have changed anything. One that only reads or plans holds nothing. */
   private hasWork(files: string | null): boolean {
-    const { startFiles, exclusive } = this.state.now
-    return startFiles === null || files !== startFiles || exclusive.length > 0
+    return this.start.isPast(files) || this.state.now.exclusive.length > 0
   }
 
   private isRead(files: string | null): boolean {
@@ -424,7 +443,8 @@ export class ChatOwnership {
       changeId: review.changeId,
       required: review.domains
         .filter(({ enforced }) => enforced)
-        .map(({ domain, label }) => ({ domain, label }))
+        .map(({ domain, label }) => ({ domain, label })),
+      enforces: review.enforces
     })
     this.exclusives.follow(review)
     this.questions.follow(review)
@@ -461,26 +481,12 @@ export class ChatOwnership {
   }
 
   private items(isRead: boolean): VerificationItem[] {
-    const failure = isRead ? this.last?.failure : null
-    return [...this.decisionItems(isRead, failure ?? null), ...this.exclusives.items(isRead)]
-  }
-
-  private decisionItems(isRead: boolean, failure: string | null): VerificationItem[] {
-    const { review } = this
-    if (failure !== null && NOTHING_MAPPED.has(failure)) {
-      return []
-    }
-    if (!isRead || !review || failure !== null) {
-      return this.state.now.required.map((domain) => unreadableItem(domain, !isRead))
-    }
-    const enforced = review.domains.filter((domain) => domain.enforced)
-    return review.unverified === null
-      ? enforced.map(decisionItem)
-      : enforced.length > 0
-        ? enforced.map((domain) => unreadableItem(domain, false))
-        : review.held
-          ? [unreadChangeItem()]
-          : []
+    const failure = isRead ? (this.last?.failure ?? null) : null
+    const isWorking = this.deps.isWorking()
+    return [
+      ...decisionItems(this.state.now, this.review, { isRead, failure, isWorking }),
+      ...this.exclusives.items(isRead)
+    ]
   }
 
   private known(): OwnedDomain[] {
@@ -528,11 +534,10 @@ export class ChatOwnership {
 
   /** Looks again by itself for a while: a program can go on writing after the agent has stopped, and
    *  an owner takes its time. */
-  private watchOn(): void {
+  private watchOn(isHolding = false): void {
     clearTimeout(this.watch)
     const idle = this.now() - this.activeAt
-    const { exclusive, required } = this.state.now
-    const isAffected = this.known().length > 0 || exclusive.length > 0 || required.length > 0
+    const isAffected = isHolding || this.known().length > 0 || this.state.now.required.length > 0
     if (idle < (isAffected ? WATCH_LIMIT_MS : BUSY_MS)) {
       this.watch = setTimeout(this.deps.recheck, idle < BUSY_MS ? WATCH_MS : WATCH_IDLE_MS)
       this.watch.unref()

@@ -12,6 +12,7 @@ import { ChatOwnership } from './chat-ownership'
 type Checks = {
   files: (sessionId: string) => Promise<string | null>
   isWorking: (sessionId: string) => boolean
+  isUntouched: (sessionId: string) => boolean
   recheck: (sessionId: string) => void
 }
 
@@ -51,6 +52,7 @@ export function createHostChangeOwnership(
       folder: async () => (await hostTurnWorkspace(deps(), sessionId))?.directory ?? null,
       files: () => checks.files(sessionId),
       isWorking: () => checks.isWorking(sessionId),
+      isUntouched: () => checks.isUntouched(sessionId),
       recheck: () => checks.recheck(sessionId),
       delegation: () => {
         const { store, adapter } = deps()

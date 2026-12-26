@@ -137,6 +137,8 @@ export function decisionItem(domain: OwnedDomain): VerificationItem {
   )
 }
 
+const BEING_READ = 'Quirky is reading who owns the latest files.'
+
 /** For a domain whose decision nobody can look up now. */
 export const unreadableItem = (
   { domain, label }: { domain: string; label: string },
@@ -148,26 +150,41 @@ export const unreadableItem = (
     isBeingRead ? 'unverified' : 'unavailable',
     isBeingRead ? 'ownership_being_read' : 'ownership_unreadable',
     isBeingRead
-      ? 'Quirky is reading who owns the latest files.'
+      ? BEING_READ
       : 'Quirky couldn’t find out whether its owner agrees, so it still holds this.'
   )
 
-export const unreadChangeItem = (): VerificationItem =>
-  item(
-    '*',
-    'Ownership of this change',
+const UNREAD = {
+  'being read': ['unverified', 'ownership_being_read', BEING_READ],
+  files: [
     'unavailable',
     'ownership_unreadable',
     'Quirky couldn’t read all of the changes, and this project requires decisions on some of its areas.'
-  )
+  ],
+  owners: [
+    'unavailable',
+    'ownership_unreadable',
+    'Quirky couldn’t find out whether an area of this change needs a decision, so it still holds this.'
+  ]
+} as const
+
+/** For a change that may need a decision, while nobody can say on which area. */
+export function unreadChangeItem(unread: keyof typeof UNREAD): VerificationItem {
+  const [status, reason, note] = UNREAD[unread]
+  return item('*', 'Ownership of this change', status, reason, note)
+}
 
 /** `outside` is null when the files couldn't be compared. */
 export function exclusiveItem(
   { domain, label }: { domain: string; label: string },
-  outside: readonly string[] | null
+  outside: readonly string[] | null | 'being read'
 ): VerificationItem {
   const title = `${label}: changed only by its specialists`
   const id = `exclusive:${domain}`
+  if (outside === 'being read') {
+    const note = 'Quirky is comparing its latest files with what the specialists left.'
+    return item(id, title, 'unverified', 'ownership_being_read', note)
+  }
   if (outside === null) {
     const note = 'Quirky couldn’t compare its files with what the specialists left.'
     return item(id, title, 'unavailable', 'ownership_unreadable', note)
