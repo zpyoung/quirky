@@ -140,7 +140,8 @@ it('shows how often a pattern was seen, also when it isn’t known, and claims n
   expect(confirmed?.textContent).toContain('This is a link, not a proven cause.')
   expect(text()).toContain('Observed, not confirmed')
   expect(text()).toContain('Unknown for 52.')
-  expect(text()).toMatch(/Not looked for yet: missing context/)
+  // Every pattern kind is looked for now, so the page no longer lists kinds nobody looks for.
+  expect(text()).not.toContain('Not looked for yet')
   expect(buttons('Draft a change')).toHaveLength(1)
 })
 

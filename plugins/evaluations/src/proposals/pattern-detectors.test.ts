@@ -120,9 +120,176 @@ describe('a person stepping in', () => {
   })
 })
 
+describe('poor context', () => {
+  it('is known when a look fails on one input and the same detector later passes on another', () => {
+    const looks = [
+      look(120, { input: 'work-a' }),
+      look(150, { outcome: 'passed', input: 'work-b' })
+    ]
+    expect(find('poor-context', { looks })).toMatchObject([
+      { presence: 'present', actionableAt: 150 }
+    ])
+  })
+
+  it('never treats a missing input record as evidence, in either direction', () => {
+    const blindThenRecorded = [
+      look(120, { input: null }),
+      look(150, { outcome: 'passed', input: 'work-b' })
+    ]
+    expect(find('poor-context', { looks: blindThenRecorded })).toMatchObject([
+      { presence: 'unknown' }
+    ])
+    const sameInput = [
+      look(120, { input: 'work-a' }),
+      look(150, { outcome: 'passed', input: 'work-a' })
+    ]
+    expect(find('poor-context', { looks: sameInput })).toMatchObject([{ presence: 'absent' }])
+  })
+})
+
+describe('wrong parallelism', () => {
+  it('is known when independent reviewers judge the same input and disagree', () => {
+    const looks = [
+      review(120, { turn: 'shared', input: 'work-a' }),
+      review(130, {
+        turn: 'shared',
+        outcome: 'failed',
+        input: 'work-a',
+        detector: { kind: 'review', id: 'other' }
+      })
+    ]
+    expect(find('wrong-parallelism', { looks })).toMatchObject([
+      { presence: 'present', actionableAt: 130 }
+    ])
+  })
+
+  it('never counts healthy disagreement on different inputs, and stays unknown on missing input', () => {
+    const differentWork = [
+      review(120, { turn: 'shared', input: 'work-a' }),
+      review(130, {
+        turn: 'shared',
+        outcome: 'failed',
+        input: 'work-b',
+        detector: { kind: 'review', id: 'other' }
+      })
+    ]
+    expect(find('wrong-parallelism', { looks: differentWork })).toMatchObject([
+      { presence: 'absent' }
+    ])
+    const unrecorded = [
+      review(120, { turn: 'shared', input: 'work-a' }),
+      review(130, { turn: 'shared', outcome: 'failed', input: null })
+    ]
+    expect(find('wrong-parallelism', { looks: unrecorded })).toMatchObject([
+      { presence: 'unknown' }
+    ])
+    const agreeing = [
+      review(120, { turn: 'shared', input: 'work-a' }),
+      review(130, { turn: 'shared', input: 'work-a' })
+    ]
+    expect(find('wrong-parallelism', { looks: agreeing })).toMatchObject([{ presence: 'absent' }])
+  })
+})
+
+describe('escaped defects', () => {
+  it('is known at a failed delivery look or a problem after delivery', () => {
+    const looks = [look(250, { detector: { kind: 'delivery', id: 'trouble' } })]
+    expect(find('escaped-defects', { looks, deliveredAt: 190 })).toMatchObject([
+      { presence: 'present', actionableAt: 250 }
+    ])
+    expect(find('escaped-defects', { deliveredAt: 190, problemAt: 260 })).toMatchObject([
+      { presence: 'present', actionableAt: 260 }
+    ])
+  })
+
+  it('is absent once settled without one, and unknown while the window is open', () => {
+    expect(find('escaped-defects', { deliveredAt: 190 })).toMatchObject([{ presence: 'absent' }])
+    expect(find('escaped-defects', { deliveredAt: 190, isSettled: false })).toMatchObject([
+      { presence: 'unknown' }
+    ])
+    expect(find('escaped-defects', { deliveredAt: 190, problemAt: 150 })).toMatchObject([
+      { presence: 'absent' }
+    ])
+  })
+})
+
+describe('overridden gates', () => {
+  it('is known at the first override in the run', () => {
+    expect(
+      find('overridden-gates', {
+        overridden: [
+          { runId: 'first', at: 160 },
+          { runId: 'first', at: 150 }
+        ]
+      })
+    ).toMatchObject([{ presence: 'present', actionableAt: 150 }])
+    expect(find('overridden-gates', { overridden: [] })).toMatchObject([{ presence: 'absent' }])
+  })
+})
+
+describe('redundant stages', () => {
+  it('is known at a finished stage no look belonged to', () => {
+    const quiet = { quietStages: [{ runId: 'first', at: 180 }], finishedStageRuns: ['first'] }
+    expect(find('redundant-stages', quiet)).toMatchObject([
+      { presence: 'present', actionableAt: 180 }
+    ])
+    expect(find('redundant-stages', { finishedStageRuns: ['first'] })).toMatchObject([
+      { presence: 'absent' }
+    ])
+    expect(find('redundant-stages', {})).toMatchObject([{ presence: 'unknown' }])
+  })
+})
+
+describe('human rework', () => {
+  const attempts = [attempt('first'), attempt('second', { startedAt: 210, endedAt: 300 })]
+
+  it('is known at the second attempt when recorded human time meets a recorded problem', () => {
+    expect(find('human-rework', { attempts, humanMs: 600_000, problemAt: 260 })).toMatchObject([
+      { presence: 'absent' },
+      { presence: 'present', actionableAt: 210 }
+    ])
+  })
+
+  it('never counts routine human time: success, a single attempt, or an open window', () => {
+    // A settled task with no problem: the human time was routine review, not rework.
+    expect(find('human-rework', { attempts, humanMs: 600_000 })).toMatchObject([
+      { presence: 'absent' },
+      { presence: 'absent' }
+    ])
+    // One attempt: human time inside it cannot be told from ordinary work.
+    expect(find('human-rework', { humanMs: 600_000 })).toMatchObject([{ presence: 'unknown' }])
+    // Restarted, human time recorded, but whether it ended in a problem is not settled yet.
+    expect(find('human-rework', { attempts, humanMs: 600_000, isSettled: false })).toMatchObject([
+      { presence: 'unknown' },
+      { presence: 'unknown' }
+    ])
+  })
+
+  it('is absent with no recorded human time, and unknown when none was recorded at all', () => {
+    expect(find('human-rework', { attempts, humanMs: 0, problemAt: 260 })).toMatchObject([
+      { presence: 'absent' },
+      { presence: 'absent' }
+    ])
+    expect(find('human-rework', { attempts, humanMs: null })).toMatchObject([
+      { presence: 'unknown' },
+      { presence: 'unknown' }
+    ])
+  })
+})
+
 it('never calls a pattern absent in a run that wasn’t read completely', () => {
   const attempts = [attempt('first', { isRead: false })]
-  for (const pattern of ['repeated-failure', 'no-independent-review', 'person-stepped-in']) {
+  for (const pattern of [
+    'repeated-failure',
+    'no-independent-review',
+    'person-stepped-in',
+    'poor-context',
+    'wrong-parallelism',
+    'escaped-defects',
+    'overridden-gates',
+    'redundant-stages',
+    'human-rework'
+  ]) {
     expect(find(pattern, { attempts }), pattern).toMatchObject([{ presence: 'unknown' }])
   }
 })

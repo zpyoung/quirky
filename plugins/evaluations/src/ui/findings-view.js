@@ -73,7 +73,11 @@ function lookSection(data, { t, has, language, values, analyze, setWeekly }) {
           })
         )
       : null,
-    muted(t('improvements.notLookedFor', { kinds: new Intl.ListFormat(language).format(kinds) }))
+    kinds.length > 0
+      ? muted(
+          t('improvements.notLookedFor', { kinds: new Intl.ListFormat(language).format(kinds) })
+        )
+      : null
   ]
 }
 

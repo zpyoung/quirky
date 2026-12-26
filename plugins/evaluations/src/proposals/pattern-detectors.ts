@@ -5,24 +5,29 @@ export const REPEATED_FAILURE: PatternRef = { id: 'repeated-failure', version: 1
 const RESTARTED_WORK: PatternRef = { id: 'restarted-work', version: 1 }
 const NO_INDEPENDENT_REVIEW: PatternRef = { id: 'no-independent-review', version: 1 }
 const PERSON_STEPPED_IN: PatternRef = { id: 'person-stepped-in', version: 1 }
+const POOR_CONTEXT: PatternRef = { id: 'poor-context', version: 1 }
+const WRONG_PARALLELISM: PatternRef = { id: 'wrong-parallelism', version: 1 }
+const ESCAPED_DEFECTS: PatternRef = { id: 'escaped-defects', version: 1 }
+const OVERRIDDEN_GATES: PatternRef = { id: 'overridden-gates', version: 1 }
+const REDUNDANT_STAGES: PatternRef = { id: 'redundant-stages', version: 1 }
+const HUMAN_REWORK: PatternRef = { id: 'human-rework', version: 1 }
 
 /** A rule that changes gets a new version, so old and new findings are never compared as one. */
 export const PATTERNS = [
   REPEATED_FAILURE,
   RESTARTED_WORK,
   NO_INDEPENDENT_REVIEW,
-  PERSON_STEPPED_IN
+  PERSON_STEPPED_IN,
+  POOR_CONTEXT,
+  WRONG_PARALLELISM,
+  ESCAPED_DEFECTS,
+  OVERRIDDEN_GATES,
+  REDUNDANT_STAGES,
+  HUMAN_REWORK
 ] as const
 
-/** Nothing records these yet, so the panel has to say that nobody looked. */
-export const NOT_LOOKED_FOR = [
-  'poor-context',
-  'wrong-parallelism',
-  'escaped-defects',
-  'overridden-gates',
-  'redundant-stages',
-  'human-rework'
-] as const
+/** Every kind is looked for now; kept so the panel's empty state stays explicit. */
+export const NOT_LOOKED_FOR: readonly string[] = []
 
 export type PatternAttempt = {
   runId: string
@@ -43,6 +48,8 @@ type Look = {
   detector: { kind: string; id: string }
   outcome: VisitOutcome
   independent: boolean
+  /** Exactly what this look was given. Null or absent when nobody recorded it: that alone proves nothing. */
+  input?: string | null
 }
 
 /** One issue, or issues that share a run, with every attempt that counts. */
@@ -57,6 +64,19 @@ export type PatternTask = {
   deliveryRunIds: ReadonlySet<string>
   /** It is known what became of the work, so without a delivery there won't be one. */
   isSettled: boolean
+  /** A gate a person settled by overriding the objection, with the run it belonged to. */
+  overridden?: readonly { runId: string; at: number }[]
+  /** The first problem in the outcome window, when one is known. */
+  problemAt?: number | null
+  /** Human minutes recorded for the task. Null when nobody recorded any. */
+  humanMs?: number | null
+  /**
+   * Finished stages that ran no session and that no look belonged to. A stage with sessions but
+   * no look is ordinary work, not a redundant stage, so it never appears here.
+   */
+  quietStages?: readonly { runId: string; at: number }[]
+  /** Runs with at least one finished stage, so a quiet stage's absence can be read. */
+  finishedStageRuns?: readonly string[]
 }
 
 type Found = { presence: 'present'; at: number } | { presence: 'absent' | 'unknown' }
@@ -128,11 +148,159 @@ const noIndependentReview: Rule = (task, { isRead }, index) => {
 const personSteppedIn: Rule = (_task, { decidedAt, isRead }) =>
   present(decidedAt) ?? (isRead ? ABSENT : UNKNOWN)
 
+/**
+ * A look that failed on one recorded input, then the same detector passed on a different recorded
+ * input: the input itself changed between the two. A missing input record proves nothing — that
+ * look stays unknown, never present and never absent.
+ */
+function poorContextTimes(looks: readonly Look[]): { runId: string; at: number }[] {
+  const found: { runId: string; at: number }[] = []
+  for (const look of looks) {
+    if (look.outcome !== 'failed' || look.input === null || look.input === undefined) {
+      continue
+    }
+    const later = looks.find(
+      (other) =>
+        other.runId === look.runId &&
+        other.detector.kind === look.detector.kind &&
+        other.detector.id === look.detector.id &&
+        other.outcome === 'passed' &&
+        other.input !== null &&
+        other.input !== undefined &&
+        other.input !== look.input &&
+        other.at > look.at
+    )
+    if (later) {
+      found.push({ runId: look.runId, at: later.at })
+    }
+  }
+  return found
+}
+
+const poorContext: Rule = ({ looks }, { runId, isRead }) => {
+  const found = present(
+    poorContextTimes(looks)
+      .filter((entry) => entry.runId === runId)
+      .map(({ at }) => at)
+  )
+  if (found) {
+    return found
+  }
+  const unrecorded = looks.some(
+    (look) =>
+      look.runId === runId &&
+      look.outcome === 'failed' &&
+      (look.input === null || look.input === undefined)
+  )
+  return isRead && !unrecorded ? ABSENT : UNKNOWN
+}
+
+/**
+ * Independent reviewers of one turn judging the same recorded input and disagreeing. Healthy
+ * disagreement — different inputs, or one reviewer catching what another missed on different
+ * work — never counts, and a parallel look with no recorded input stays unknown.
+ */
+function parallelDisagreements(looks: readonly Look[]): { runId: string; at: number }[] {
+  const reviews = looks.filter(
+    ({ detector: { kind }, independent }) => kind === 'review' && independent
+  )
+  const found: { runId: string; at: number }[] = []
+  for (const group of Map.groupBy(reviews, ({ runId, turn }) => `${runId}\n${turn}`).values()) {
+    const recorded = group.filter(
+      (look): look is Look & { input: string } => look.input !== null && look.input !== undefined
+    )
+    const byInput = Map.groupBy(recorded, ({ input }) => input)
+    for (const sameInput of byInput.values()) {
+      const outcomes = new Set(
+        sameInput.map(({ outcome }) => outcome).filter((o) => o === 'passed' || o === 'failed')
+      )
+      if (sameInput.length > 1 && outcomes.size > 1) {
+        found.push({ runId: sameInput[0].runId, at: Math.max(...sameInput.map(({ at }) => at)) })
+      }
+    }
+  }
+  return found
+}
+
+const wrongParallelism: Rule = ({ looks }, { runId, isRead }) => {
+  const reviews = looks.filter(
+    (look) => look.runId === runId && look.detector.kind === 'review' && look.independent
+  )
+  const unrecorded = reviews.some(({ input }) => input === null || input === undefined)
+  return (
+    present(
+      parallelDisagreements(looks)
+        .filter((entry) => entry.runId === runId)
+        .map(({ at }) => at)
+    ) ?? (isRead && !unrecorded ? ABSENT : UNKNOWN)
+  )
+}
+
+const escapedDefects: Rule = (task, { runId, isRead }, index) => {
+  const { looks, deliveredAt, problemAt, isSettled, attempts } = task
+  const times = looks
+    .filter(
+      ({ runId: id, detector: { kind }, outcome, at }) =>
+        id === runId &&
+        kind === 'delivery' &&
+        outcome === 'failed' &&
+        deliveredAt !== null &&
+        at > deliveredAt
+    )
+    .map(({ at }) => at)
+  if (
+    index === attempts.length - 1 &&
+    deliveredAt !== null &&
+    problemAt !== null &&
+    problemAt !== undefined &&
+    problemAt > deliveredAt
+  ) {
+    times.push(problemAt)
+  }
+  return present(times) ?? (isRead && isSettled ? ABSENT : UNKNOWN)
+}
+
+const overriddenGates: Rule = (task, { runId, isRead }) =>
+  present((task.overridden ?? []).filter((entry) => entry.runId === runId).map(({ at }) => at)) ??
+  (isRead ? ABSENT : UNKNOWN)
+
+const redundantStages: Rule = (task, { runId, isRead }) =>
+  present((task.quietStages ?? []).filter((entry) => entry.runId === runId).map(({ at }) => at)) ??
+  (isRead && (task.finishedStageRuns ?? []).includes(runId) ? ABSENT : UNKNOWN)
+
+/**
+ * Recorded human time on a restarted task that ended in a recorded problem. Routine human time —
+ * on a task that succeeded, or within a single attempt — is never counted as rework: it stays
+ * absent only when the record shows no problem, and unknown when the record cannot tell.
+ */
+const humanRework: Rule = (task, attempt, index) => {
+  const { humanMs, attempts, problemAt, isSettled } = task
+  if (humanMs === null || humanMs === undefined) {
+    return UNKNOWN
+  }
+  if (humanMs === 0) {
+    return ABSENT
+  }
+  if (attempts.length === 1) {
+    return UNKNOWN
+  }
+  if (problemAt !== null && problemAt !== undefined) {
+    return index === 1 ? { presence: 'present', at: attempt.startedAt } : ABSENT
+  }
+  return isSettled ? ABSENT : UNKNOWN
+}
+
 const RULES: readonly (readonly [PatternRef, Rule])[] = [
   [REPEATED_FAILURE, repeatedFailure],
   [RESTARTED_WORK, restartedWork],
   [NO_INDEPENDENT_REVIEW, noIndependentReview],
-  [PERSON_STEPPED_IN, personSteppedIn]
+  [PERSON_STEPPED_IN, personSteppedIn],
+  [POOR_CONTEXT, poorContext],
+  [WRONG_PARALLELISM, wrongParallelism],
+  [ESCAPED_DEFECTS, escapedDefects],
+  [OVERRIDDEN_GATES, overriddenGates],
+  [REDUNDANT_STAGES, redundantStages],
+  [HUMAN_REWORK, humanRework]
 ]
 
 function toSignal(pattern: PatternRef, attempt: PatternAttempt, found: Found): PatternSignal {

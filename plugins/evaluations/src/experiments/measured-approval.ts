@@ -214,6 +214,34 @@ export function measuredTrialBySession(
   return allMeasuredTrials(store).find((row) => row.sessionId === sessionId) ?? null
 }
 
+/**
+ * Whether a trial was sealed under this binding: a row with this binding's digest, a session,
+ * and no problem. Anything else — recorded by hand, spoiled, or under another binding — never
+ * proves a trial was launched.
+ */
+export function trialWasLaunched(
+  store: RecordedStore,
+  binding: MeasuredBinding,
+  trialOperationId: string
+): boolean {
+  const digest = bindingDigestOf(binding)
+  return measuredTrialsByOperation(store, trialOperationId).some(
+    (row) =>
+      row.bindingDigest === digest &&
+      row.phase === 'sealed' &&
+      row.problem === null &&
+      row.sessionId !== null
+  )
+}
+
+/** Every row of one planned trial, across its sends. */
+export function measuredTrialsByOperation(
+  store: RecordedStore,
+  trialOperationId: string
+): MeasuredTrial[] {
+  return allMeasuredTrials(store).filter((row) => row.trialOperationId === trialOperationId)
+}
+
 /** Trials of one experiment whose row is still open (opening or running). */
 export function openMeasuredTrials(store: RecordedStore, experimentId: string): MeasuredTrial[] {
   return allMeasuredTrials(store).filter(

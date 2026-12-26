@@ -296,6 +296,11 @@ describe('shadow, trial and rollback', () => {
       ok: true,
       isNew: false
     })
+    // Rollback restores the approved prior selection and starts no new spending under the candidate.
+    expect(loadDeployment(records, key)?.state.selectionDigest).toBe(priorDigest)
+    expect(assignUnit(records, key, 'run-after-rollback', reviewer, 535)).toMatchObject({
+      ok: false
+    })
     // A late outcome for an in-flight unit is kept, marked as after the rollback.
     expect(
       recordOutcome(records, key, 'run-trial-2', { kind: 'passed', costMicros: 7 }, reviewer, 540)

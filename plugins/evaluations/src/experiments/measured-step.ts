@@ -34,6 +34,7 @@ import {
   measuredBindingOf,
   measuredTrialBySend,
   measuredTrialBySession,
+  trialWasLaunched,
   newMeasuredWorkspaceId,
   openMeasuredTrials,
   removeMeasuredBinding,
@@ -448,6 +449,8 @@ function measuredPorts(
         measuredInfrastructureResult(approved, trial, problem, row)
     }),
     evaluator: HIDDEN_TESTS,
+    trialOrigin: (trial) =>
+      trialWasLaunched(store, binding, trial.operationId) ? 'launched' : 'recorded',
     onDecided: (verdicts, now) =>
       publishVerdicts(store, approved.run, approved.value, verdicts, now)
   }

@@ -113,7 +113,11 @@ export function experimentsPanel(parts) {
       const only = (action) => () => begin({ action, experimentId })
       return experimentPage(data, {
         ...parts,
+        refusal,
         approve: (shownDigest) => begin({ action: 'approve', experimentId, shownDigest }),
+        approveMeasured: ({ agent, model, effort }) =>
+          begin({ action: 'approve-measured', experimentId, agent, model, effort }),
+        disableMeasured: only('disable-measured'),
         openFolders: folderWork.open,
         showFolders: () => navigate({ inFolders: true }, 'heading'),
         scoreAvailable: only('score-available'),

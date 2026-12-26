@@ -357,3 +357,47 @@ it('judges candidates apart, each with its share of the allowed error', () => {
     verdict.effects['verified-correct'].delta.uncertainty?.low ?? 1
   expect(low(verdicts[0])).toBeLessThan(low(verdictOf(wide(), improves)))
 })
+
+describe('launched origin', () => {
+  const recordedPlan = () => wide({ nature: 'measured', origin: 'recorded' })
+
+  it('reads launched only when every counted trial was launched', () => {
+    const frozen = recordedPlan()
+    const ledger = runFixture(frozen, improves)
+    const launched = decideExperiment({
+      frozen,
+      ledger,
+      evaluator,
+      decidedAt: 10,
+      trialOrigin: () => 'launched'
+    })
+    expect(launched[0].origin).toBe('launched')
+
+    const mixed = decideExperiment({
+      frozen,
+      ledger,
+      evaluator,
+      decidedAt: 10,
+      trialOrigin: (trial) => (trial.armId === 'baseline' ? 'launched' : 'recorded')
+    })
+    expect(mixed[0].origin).toBe('recorded')
+  })
+
+  it('never relabels recorded evidence in the recorded lane or a simulated plan', () => {
+    const frozen = recordedPlan()
+    const ledger = runFixture(frozen, improves)
+    expect(decideAll(frozen, ledger)[0].origin).toBe('recorded')
+
+    const simulated = wide({ origin: 'recorded' })
+    const simulatedLedger = runFixture(simulated, improves)
+    expect(
+      decideExperiment({
+        frozen: simulated,
+        ledger: simulatedLedger,
+        evaluator,
+        decidedAt: 10,
+        trialOrigin: () => 'launched'
+      })[0].origin
+    ).toBe('recorded')
+  })
+})

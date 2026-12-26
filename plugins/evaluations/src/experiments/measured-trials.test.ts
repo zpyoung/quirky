@@ -380,6 +380,53 @@ it('answers a duplicate start with the first chat, and starts nothing new', asyn
   expect(fake.chats.size).toBe(1)
 })
 
+it('restarts the adapter itself and finds the same chat, starting nothing new', async () => {
+  const fake = fakeHosts(QUALIFIED_SUPPORT)
+  const first = launcherWith(fake)
+  const started = await first.launcher.start(SEND)
+  expect(started).toMatchObject({ status: 'started', reference: 'session-1' })
+
+  // A fresh adapter over the same host receipts: no in-memory start state survives the restart.
+  const restarted = launcherWith(fake)
+  expect(await restarted.launcher.find(SEND.operationId)).toMatchObject({
+    status: 'started',
+    reference: 'session-1'
+  })
+  expect(await restarted.launcher.start(SEND)).toEqual(started)
+  expect(fake.chats.size).toBe(1)
+})
+
+it('finds a chat whose reply was lost after the adapter restarts', async () => {
+  const fake = fakeHosts(QUALIFIED_SUPPORT)
+  fake.loseNextReply()
+  const first = launcherWith(fake)
+  expect(await first.launcher.start(SEND)).toMatchObject({ status: 'unknown' })
+
+  const restarted = launcherWith(fake)
+  expect(await restarted.launcher.find(SEND.operationId)).toMatchObject({
+    status: 'started',
+    reference: 'session-1'
+  })
+  expect(fake.chats.size).toBe(1)
+})
+
+it('spends nothing after the binding is disabled, even for a send captured before', async () => {
+  const fake = fakeHosts(QUALIFIED_SUPPORT)
+  let live: MeasuredBinding | null = BINDING
+  const { launcher } = launcherWith(fake, { liveBinding: async () => live })
+  expect(await launcher.start(SEND)).toMatchObject({ status: 'started' })
+  const startsBefore = fake.starts.length
+
+  live = null
+  const refusedReply = await launcher.start({ ...SEND, operationId: 'evaluations:trial_x:2' })
+  expect(refusedReply).toMatchObject({
+    status: 'not-started',
+    reason: { code: 'measured_binding_revoked' }
+  })
+  expect(fake.starts).toHaveLength(startsBefore)
+  expect(fake.chats.size).toBe(1)
+})
+
 it('refuses a changed spend before dispatch, and calls a reused operation unknown', async () => {
   const fake = fakeHosts(QUALIFIED_SUPPORT)
   const { launcher, setPrompt } = launcherWith(fake)

@@ -1242,6 +1242,10 @@ Version 1.9.0 adds tables for recorded issue families the first time it opens th
 for no new permission. An older version then refuses to open it and changes nothing in it. To go
 back, copy the folder before you update.
 
+Version 1.10.0 adds no tables and asks for no new permission. An older version opens the same
+database, but doesn't look for the six newer pattern kinds, shows no payback estimate, and has no
+panel controls for agent-run trials.
+
 Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines or loops, which never call it.
 What a loop did meanwhile is read once Evaluations is back.
 
@@ -1381,9 +1385,10 @@ start — a current host answers `not-confined`, `not-denied` and `hardCostCap` 
 of it is proven on a signed-in Mac yet — and the missing guarantee is the recorded reason.
 The frozen plan keeps its historical `origin: 'recorded'`; nothing relabels it. What proves a
 trial was launched is the binding it started under (each trial row carries that binding's digest)
-and the recording's actor. Verdicts therefore still read as recorded-origin, and measured
-qualification stays unavailable downstream until a launched-origin path exists (FAB-33 must treat
-these as unqualified). `disable-measured` fences new dispatch and drains in-flight trials first;
+and the recording's actor. A verdict reads `launched` only when every counted trial was sealed
+under that binding (matching digest, a session, no problem); recorded or manual evidence keeps
+the frozen plan's `recorded` origin and can never qualify a deployment — only a launched verdict
+can. `disable-measured` fences new dispatch and drains in-flight trials first;
 the recorded lane resumes only once nothing is opening or running.
 
 A paired device still sees only summary counts of an experiment, as for recorded ones.

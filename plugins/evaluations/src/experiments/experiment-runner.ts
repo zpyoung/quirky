@@ -20,7 +20,7 @@ import {
   workerNote,
   type ExperimentRun
 } from './experiment-run'
-import { decideExperiment } from './experiment-verdict'
+import { decideExperiment, type TrialOriginOf } from './experiment-verdict'
 import { nextTrials } from './pair-admission'
 import { trialOperationId } from './trial-budget'
 import {
@@ -42,6 +42,11 @@ export type ExperimentPorts = {
   launcher: TrialLauncher
   scorer: TrialScorer
   evaluator: Actor
+  /**
+   * Proves per trial that its evidence was launched under a binding. Absent in the recorded
+   * lane, whose verdicts therefore keep the frozen plan's recorded origin.
+   */
+  trialOrigin?: TrialOriginOf
   /** Runs in the transaction that saves the verdicts, once. */
   onDecided?: (verdicts: readonly EvaluationVerdict[], now: number) => void
 }
@@ -215,7 +220,11 @@ export function saveVerdicts(
 /** The verdicts are stored once and don't wait for a worker whose trial was left out. */
 function concludeExperiment(
   run: ExperimentRun,
-  { evaluator, onDecided }: Pick<ExperimentPorts, 'evaluator' | 'onDecided'>,
+  {
+    evaluator,
+    onDecided,
+    trialOrigin
+  }: Pick<ExperimentPorts, 'evaluator' | 'onDecided' | 'trialOrigin'>,
   now: number
 ): 'waiting' | 'closed' {
   const { records, key, frozen } = run
@@ -230,7 +239,7 @@ function concludeExperiment(
       return { ledger, result: 'waiting' }
     }
     if (records.document(projectKey, EXPERIMENT_VERDICTS, frozen.digest) === null) {
-      const verdicts = decideExperiment({ frozen, ledger, evaluator, decidedAt: now })
+      const verdicts = decideExperiment({ frozen, ledger, evaluator, decidedAt: now, trialOrigin })
       saveVerdicts(records, projectKey, frozen.digest, verdicts, now)
       onDecided?.(verdicts, now)
     }
