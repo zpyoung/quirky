@@ -288,11 +288,13 @@ export function isAsReviewed(call: Read, payload: StartPayload, look: Look): boo
     catalog: call.catalog,
     projectKey
   }
-  let scope: { taskId: string | null; branch: string | null } = { taskId: null, branch: null }
+  let scope: { taskId: string | null; branch: string | null }
   try {
     scope = trustedScopeOf(manifestCtx, workspace?.id ?? null, payload.taskId ?? null)
   } catch {
-    scope = { taskId: null, branch: null }
+    // Scope that cannot be verified must not silently drop a stricter task or branch
+    // policy: the confirmation is stale, never sent under wider rules.
+    return false
   }
   const manifest =
     present.length === 0

@@ -78,7 +78,12 @@ const plan = () =>
     loads: async (_path, mayLoad) => mayLoad()
   })
 
-async function start(beforeSpawn: () => void = () => {}) {
+async function start(
+  beforeSpawn: () => void = () => {},
+  capabilities: { plugins: null; agentManifest?: () => Promise<{ status: 'unavailable' }> } = {
+    plugins: null
+  }
+) {
   const harness = await plan()
   const database = () => openTestJournalHostDatabase(stateDirectory)
   const chat = await setup({}, undefined, {
@@ -88,7 +93,7 @@ async function start(beforeSpawn: () => void = () => {}) {
       chatContext: new ChatContext(database),
       checkPlan: () => null,
       projectKnowledge: () => null,
-      capabilities: { plugins: null },
+      capabilities,
       reportViews: () => null,
       delegation: () => null,
       delegationTurnedOff,
@@ -254,6 +259,18 @@ it('has the agent answer in text where the chat shows no reports, however it was
   approved = approved && { ...approved, cards: 'automatic' }
   const { settings } = await extensionOf(await start(), ['run-summary'], { settings: true })
   expect(settings).toEqual({ present: { cards: 'text' } })
+})
+
+it('licenses the manifest capability only when a source is wired', async () => {
+  const { settings } = await extensionOf(
+    await start(undefined, {
+      plugins: null,
+      agentManifest: async () => ({ status: 'unavailable' })
+    }),
+    ['run-summary'],
+    { settings: true }
+  )
+  expect(settings).toEqual({ present: { cards: 'text' }, 'pinned-context': { manifest: true } })
 })
 
 it('writes down an update that was never confirmed when Pi exits', async () => {
