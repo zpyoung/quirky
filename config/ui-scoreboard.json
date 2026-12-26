@@ -1970,6 +1970,17 @@
         "tests/e2e/plugin-agent-delegation.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "evaluations-deployments-families-spend",
+      "sourceSha": "f0208554bc06d4ead958f806f552f219914873b6",
+      "runId": 51962440356,
+      "specs": [
+        "tests/e2e/evaluations-experiments.spec.ts",
+        "tests/e2e/evaluations-searches.spec.ts",
+        "tests/e2e/packaged-evaluations.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
