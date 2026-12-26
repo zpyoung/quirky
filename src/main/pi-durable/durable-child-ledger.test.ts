@@ -184,8 +184,28 @@ describe('admission correlation across restarts', () => {
     children.record(frame('child-p', 'task-p', 'completed'))
     const view = children.view()
     expect(view?.children[0]?.outcome).toBe('succeeded')
-    expect(view?.budget?.spentMicros ?? 0).toBe(0)
-    expect(view?.budget?.heldMicros).toBe(0)
+    // Unmetered practice claims no held or spent budget: null, never a masked zero.
+    expect(view?.budget?.heldMicros).toBeNull()
+    expect(view?.budget?.spentMicros).toBeNull()
+    const cold = adapter(() => ({ allocationMicros: 0, authorizedMicros: 0 }))
+    cold.record(frame('child-p', 'task-p', 'completed'))
+    cold.record(frame('child-p', 'task-p', 'running'))
+    expect(cold.view()?.children).toHaveLength(1)
+    expect(cold.view()?.budget?.heldMicros).toBeNull()
+    expect(cold.view()?.budget?.spentMicros).toBeNull()
+    const paid = new PiDurableChildLedger(
+      new DelegationLedger(() => database, Date.now),
+      { id: 'pd-paid-root', projectKey: 'project:worktree-1' },
+      LEAD,
+      'worktree-1',
+      () => ({ allocationMicros: 2_000_000, authorizedMicros: 32_000_000 })
+    )
+    paid.admit('task-paid', false)
+    paid.record(frame('child-paid', 'task-paid', 'running'))
+    paid.record(frame('child-paid', 'task-paid', 'completed'))
+    expect(paid.view()?.budget?.spentMicros).toBe(2_000_000)
+    expect(paid.view()?.budget?.heldMicros).toBe(0)
+    expect(children.view()?.budget?.heldMicros).toBeNull()
   })
 })
 
