@@ -1,11 +1,12 @@
 // The Pi-Bolt follow-up to a late CI result: a chat whose turn ended while its checks were still
 // running goes idle, and this decides whether the result that lands later may wake it. It starts
 // no watcher of its own: the observer's CI read is the only read, and this runs when that read
-// lands; at the moment of waking it reads CI once more to confirm, so a cached failure from an
-// older attempt or an unavailable read never resumes the chat. A correction claimed before a
-// restart is resent only if the fresh evidence is still the very failure it was claimed for:
-// same check, run, check-run, attempt and input. Watching never starts a run, pushes code or
-// opens anything; the one continuation it can start is the correction the chat's allowance holds.
+// lands; at the moment of waking it reads CI once more and accepts only the records that exact
+// read wrote, so a cached failure from an older attempt or an unavailable read never resumes
+// the chat. A correction claimed before a restart is resent only if the fresh evidence is still
+// the very failure it was claimed for: same check, run, check-run, attempt and input. Watching
+// never starts a run, pushes code or opens anything; the one continuation it can start is the
+// correction the chat's own allowance holds.
 
 import type { CheckExpectation } from '../../../packages/plugin-sdk/check-results'
 import type { ChatReviewLink } from '../../../shared/native-chat-review'
@@ -62,9 +63,17 @@ function waitingForPerson(journal: CheckPlanJournal): boolean {
   )
 }
 
-/** Whether this record was written by the confirmation read at `since`, not cached from before. */
-function confirmedAt(record: StoredCheck, since: number): boolean {
-  return Date.parse(record.result.observedAt) >= since - 5_000
+/** Whether this judged record is one the confirmation read just wrote, identity included. */
+function justWritten(record: StoredCheck, written: readonly StoredCheck[]): boolean {
+  return written.some(
+    (seen) =>
+      seen.id === record.id &&
+      seen.result.attempt === record.result.attempt &&
+      seen.result.status === record.result.status &&
+      seen.result.observedAt === record.result.observedAt &&
+      (seen.ciRun?.runId ?? null) === (record.ciRun?.runId ?? null) &&
+      (seen.ciRun?.checkRunId ?? null) === (record.ciRun?.checkRunId ?? null)
+  )
 }
 
 /** The identity a failure was claimed under, as check-corrections keys it. */
@@ -107,7 +116,6 @@ export class CiResume {
     if (!journal) {
       return
     }
-    const since = this.now()
     const ctx = await this.context(sessionId)
     if (!ctx) {
       return
@@ -132,7 +140,7 @@ export class CiResume {
       watch = null
     }
     if (watch?.state === 'delivering') {
-      await this.redeliver(sessionId, watch, request, journal, review, since)
+      await this.redeliver(sessionId, watch, request, journal, review)
       return
     }
     if (request.turn.state !== 'completed') {
@@ -161,7 +169,7 @@ export class CiResume {
       // the recheck their answer triggers judges this again.
       return
     }
-    await this.deps.service.readCi(sessionId, review, watch.commit)
+    const written = await this.deps.service.readCi(sessionId, review, watch.commit)
     watch = this.rebind(sessionId, watch)
     const judged = await this.deps.service.judge(sessionId)
     if (!judged) {
@@ -169,13 +177,14 @@ export class CiResume {
     }
     const failures = this.ciFailures(watch, judged)
     if (failures.length === 0) {
-      if (this.settled(watch, judged) && this.allConfirmed(sessionId, watch, since)) {
+      if (this.settled(watch, judged) && this.allJustWritten(watch, written)) {
         records.saveCiWatch(sessionId, { ...watch, state: 'closed', reason: 'settled' })
       }
       return
     }
-    if (!failures.every((failure) => confirmedAt(failure.recorded, since))) {
-      // The confirmation read could not be made (CI unavailable): a cached failure holds.
+    if (!failures.every((failure) => justWritten(failure.recorded, written))) {
+      // The confirmation read wrote no such failure (CI unavailable or moved on): a cached
+      // failure from before it holds, however recent it looks.
       return
     }
     const decision = await this.deps.corrections.decide(sessionId, {
@@ -215,8 +224,7 @@ export class CiResume {
     watch: CiWatch,
     request: UserRequest,
     journal: CheckPlanJournal,
-    review: ChatReviewLink,
-    since: number
+    review: ChatReviewLink
   ): Promise<void> {
     if (request.turn.state === 'interrupted') {
       this.settleUndelivered(sessionId, watch, 'stopped')
@@ -228,19 +236,19 @@ export class CiResume {
     if (await this.deps.held(sessionId)) {
       return
     }
-    await this.deps.service.readCi(sessionId, review, watch.commit)
+    const written = await this.deps.service.readCi(sessionId, review, watch.commit)
     const judged = await this.deps.service.judge(sessionId)
     if (!judged) {
       return
     }
     const failures = this.ciFailures(watch, judged)
     if (failures.length === 0) {
-      if (this.settled(watch, judged) && this.allConfirmed(sessionId, watch, since)) {
+      if (this.settled(watch, judged) && this.allJustWritten(watch, written)) {
         this.settleUndelivered(sessionId, watch, 'evidence_changed')
       }
       return
     }
-    if (!failures.every((failure) => confirmedAt(failure.recorded, since))) {
+    if (!failures.every((failure) => justWritten(failure.recorded, written))) {
       return
     }
     if (!this.sameAttempt(watch, failures) || !this.sameFailures(sessionId, watch, failures)) {
@@ -252,7 +260,7 @@ export class CiResume {
     await this.deliver(sessionId, watch, journal)
   }
 
-  /** Whether each fresh failure is the bound run, check-run and attempt of its check. */
+  /** Whether each fresh failure carries exactly the bound run, check-run and attempt of its check. */
   private sameAttempt(watch: CiWatch, failures: StandingFailure<StoredCheck>[]): boolean {
     return failures.every((failure) => {
       const bound = watch.checks.find(({ checkId }) => checkId === failure.check.id)
@@ -260,10 +268,9 @@ export class CiResume {
         return false
       }
       const seen = failure.recorded.ciRun
-      if (bound.runId !== null && seen?.runId !== bound.runId) {
-        return false
-      }
-      return bound.checkRunId === null || seen?.checkRunId === bound.checkRunId
+      return (
+        bound.runId === (seen?.runId ?? null) && bound.checkRunId === (seen?.checkRunId ?? null)
+      )
     })
   }
 
@@ -301,12 +308,17 @@ export class CiResume {
     if (!watch.operationId || !watch.message) {
       return
     }
-    const request = latestUserRequest(journal, records.correctionIds(sessionId), this.now())
-    if (!request || request.id !== watch.requestId || request.turn.state !== 'completed') {
-      this.settleUndelivered(sessionId, watch, 'superseded')
-      return
+    const stillOurs = (): boolean => {
+      const request = latestUserRequest(journal, records.correctionIds(sessionId), this.now())
+      return (
+        request !== null &&
+        request.id === watch.requestId &&
+        request.turn.state === 'completed' &&
+        !waitingForPerson(journal)
+      )
     }
-    if (waitingForPerson(journal)) {
+    if (!stillOurs()) {
+      this.settleUndelivered(sessionId, watch, 'superseded')
       return
     }
     const directory = await this.deps.directory(sessionId)
@@ -318,6 +330,12 @@ export class CiResume {
     const read = await readWorkspaceCheckInput(directory)
     if (digestOf(read.input) !== watch.inputDigest) {
       this.settleUndelivered(sessionId, watch, 'input_changed')
+      return
+    }
+    // The file read took time: HEAD, the newest request and any waiting message are judged
+    // again after it, so a same-tree new commit or a message that arrived meanwhile holds.
+    if (!stillOurs() || (await workspaceCommit(directory)) !== watch.commit) {
+      this.settleUndelivered(sessionId, watch, 'superseded')
       return
     }
     const outcome = await this.deps.sendTurn({
@@ -402,12 +420,11 @@ export class CiResume {
     })
   }
 
-  /** Every watched check's record was written by the confirmation read, not cached from before. */
-  private allConfirmed(sessionId: string, watch: CiWatch, since: number): boolean {
-    return watch.checks.every(({ checkId }) => {
-      const record = this.record(sessionId, watch.commit, checkId)
-      return record === undefined || confirmedAt(record, since)
-    })
+  /** Every watched check has a record this exact read wrote; a missing one is not confirmation. */
+  private allJustWritten(watch: CiWatch, written: readonly StoredCheck[]): boolean {
+    return watch.checks.every(({ checkId }) =>
+      written.some((seen) => seen.id === ciRecordId(watch.commit, checkId))
+    )
   }
 
   private record(sessionId: string, commit: string, checkId: string): StoredCheck | undefined {

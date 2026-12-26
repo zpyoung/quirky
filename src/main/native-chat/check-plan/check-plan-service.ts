@@ -219,8 +219,12 @@ export class CheckPlanService {
   }
 
   /** Reads CI for `head`; `null` means the commit the workspace is on. */
-  async readCi(sessionId: string, review: ChatReviewLink, head: string | null): Promise<void> {
-    await readCiChecks(this.ciDeps(), sessionId, review, head)
+  async readCi(
+    sessionId: string,
+    review: ChatReviewLink,
+    head: string | null
+  ): Promise<StoredCheck[]> {
+    return readCiChecks(this.ciDeps(), sessionId, review, head)
   }
 
   private ciDeps(): CiReadDeps {

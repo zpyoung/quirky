@@ -10,7 +10,7 @@ import { getPRChecksViaRestFallback } from '../../github/client/check/get-pr-che
 import { resolveGitHubRepoExecution } from '../../github/github-api-repository'
 import { getCommitPipelineJobs } from '../../gitlab/commit-pipeline-jobs'
 import type { PolicyCheck } from './check-policy'
-import type { CheckPlanRecords } from './check-plan-records'
+import type { CheckPlanRecords, StoredCheck } from './check-plan-records'
 import { checkExpectation, lastAttempt, type CheckBindings } from './check-verdicts'
 import { policyInForce } from './check-policy'
 import { readPolicyText } from './policy-in-force'
@@ -156,25 +156,27 @@ export async function readOpenCiChecks(
   return { read, waiting: commit !== null && statuses().includes('pending') }
 }
 
-/** Reads CI for `head`; `null` means the commit the workspace is on. */
+/** Reads CI for `head`; `null` means the commit the workspace is on. The records this read
+ *  wrote, so a caller can tell fresh evidence from a cached result. */
 export async function readCiChecks(
   deps: CiReadDeps,
   sessionId: string,
   review: ChatReviewLink,
   head: string | null
-): Promise<void> {
+): Promise<StoredCheck[]> {
   const situation = await deps.situation(sessionId)
   const checks = situation?.checks ?? []
   if (!situation || checks.length === 0) {
-    return
+    return []
   }
   const { directory, bindings } = situation
   const commit = head ?? (await workspaceCommit(directory))
   const input = commit && (await commitCheckInput(directory, commit))
   const reported = input && (await deps.readCi(directory, review, commit))
   if (!input || !reported || reported.length === 0) {
-    return
+    return []
   }
+  const written: StoredCheck[] = []
   for (const check of checks) {
     const { status, reason, url, startedAt, runId, checkRunId } = ciOutcome(
       check.ci ?? [],
@@ -196,7 +198,7 @@ export async function readCiChecks(
       }
     )
     const evidence = `ci:${commit.slice(0, 12)}:${check.id}`
-    deps.records.saveResult(sessionId, recordId, {
+    const record = {
       result: {
         ...expected,
         attempt: own?.result.attempt ?? lastAttempt(expected, known) + 1,
@@ -208,6 +210,9 @@ export async function readCiChecks(
       files: [],
       urls: url ? { [evidence]: url } : {},
       ...(runId !== null || checkRunId !== null ? { ciRun: { runId, checkRunId } } : {})
-    })
+    }
+    deps.records.saveResult(sessionId, recordId, record)
+    written.push({ id: recordId, ...record })
   }
+  return written
 }

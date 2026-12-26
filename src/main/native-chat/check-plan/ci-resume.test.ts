@@ -245,3 +245,51 @@ describe('a held chat and a delivering watch', () => {
     expect(chat.records.corrections(CHAT)).toMatchObject([{ state: 'not-continued' }])
   })
 })
+
+describe('a cached failure is not fresh evidence', () => {
+  it('does not wake from a cached failure when the confirmation read finds CI unavailable', async () => {
+    const { chat, ran, notice, turn, sent, setHeld, recheck, idle } = await pushed({
+      held: true
+    })
+    ran(failed)
+    await notice('failed')
+    await turn('turn-1', 'completed')
+    await idle()
+    expect(sent).toEqual([])
+
+    // The failure is cached; CI now cannot be read at all.
+    chat.world.ci = []
+    setHeld(false)
+    recheck()
+    await idle()
+    expect(sent).toEqual([])
+    expect(chat.records.ciWatch(CHAT)).toMatchObject({ state: 'following' })
+
+    ran(failed)
+    await notice('failed')
+    await vi.waitFor(() => expect(sent).toHaveLength(1), 10_000)
+  })
+
+  it('waits out an unavailable confirmation on the delivering path after a restart', async () => {
+    const { chat, ran, notice, turn, sent, restart, idle } = await pushed({
+      failFirstSend: true
+    })
+    ran(failed)
+    await notice('failed')
+    await turn('turn-1', 'completed')
+    await vi.waitFor(() => expect(sent).toHaveLength(1), 10_000)
+    expect(chat.records.ciWatch(CHAT)).toMatchObject({ state: 'delivering' })
+
+    chat.world.ci = []
+    await restart()
+    await idle()
+    expect(sent).toHaveLength(1)
+    expect(chat.records.ciWatch(CHAT)).toMatchObject({ state: 'delivering' })
+
+    ran(failed)
+    await notice('failed')
+    await vi.waitFor(() => expect(sent).toHaveLength(2), 10_000)
+    expect(sent[1]?.failed).toBe(false)
+    expect(chat.records.ciWatch(CHAT)).toMatchObject({ state: 'delivered' })
+  })
+})
