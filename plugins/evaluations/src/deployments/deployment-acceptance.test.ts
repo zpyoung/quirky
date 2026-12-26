@@ -20,7 +20,7 @@ import { changeFrontiers } from '../search/frontier-commands'
 import { frontierEntriesFrom, type FrontierRules } from '../search/frontier-records'
 import { publishFrontier } from '../search/frontier-store'
 import { changeDeployments, readDeployments } from './deployment-commands'
-import { assignUnit, deploymentKey, loadDeployment } from './deployment-store'
+import { assignUnit, deploymentKey } from './deployment-store'
 import type { DeploymentPlanFile } from './deployment-plan'
 
 const projectKey = 'project:shop'
@@ -375,9 +375,9 @@ it('runs one approved candidate from naming to rollback and restart replay, refu
     isCandidateSelected: true
   })
 
-  // Exactly one pinned candidate assignment. A forged digest in the request is ignored: the
-  // command seam resolves the observed providers from the stored qualifying verdict, and that
-  // resolved digest — never the forged one — is what the assignment records.
+  // Exactly one pinned candidate assignment, pinned by the store-level execution owner
+  // holding a genuine current observation. This command path cannot verify today's
+  // providers: a new live assignment there is unavailable and mutates nothing.
   expect(
     await actDeployment({
       action: 'assign',
@@ -385,19 +385,18 @@ it('runs one approved candidate from naming to rollback and restart replay, refu
       unitId: 'unit-1',
       providersDigest: sha('9')
     })
-  ).toEqual({ ok: true, arm: 'candidate' })
-  expect(
-    loadDeployment(records, deploymentKey(projectKey, 'deployment-1'))?.state.assignments[0]
-      .providersDigest
-  ).toBe(providers)
-  expect(
-    await actDeployment({
-      action: 'assign',
-      deploymentId: 'deployment-1',
-      unitId: 'unit-1',
-      providersDigest: providers
-    })
-  ).toEqual({ ok: true, arm: 'candidate' })
+  ).toMatchObject({
+    reasons: [expect.objectContaining({ code: 'deployment_live_assignment_unavailable' })]
+  })
+  expect(await readDeployment({ view: 'deployment', deploymentId: 'deployment-1' })).toMatchObject({
+    assignmentCount: 0
+  })
+  const key1 = deploymentKey(projectKey, 'deployment-1')
+  expect(assignUnit(records, key1, 'unit-1', owner, Date.now(), providers)).toMatchObject({
+    ok: true,
+    assignment: { arm: 'candidate', providersDigest: providers }
+  })
+  // Replay through the command finds the same pinned arm idempotently.
   expect(
     await actDeployment({
       action: 'assign',
@@ -427,30 +426,27 @@ it('runs one approved candidate from naming to rollback and restart replay, refu
     spentKnownMicros: 100
   })
 
-  // A protected failure stops new assignments and restores the prior selection.
-  for (const unitId of ['unit-2', 'unit-3']) {
-    expect(
-      await actDeployment({
-        action: 'assign',
-        deploymentId: 'deployment-1',
-        unitId,
-        providersDigest: providers
-      })
-    ).toEqual({ ok: true, arm: 'candidate' })
-  }
-  expect(
-    await actDeployment({
-      action: 'record-outcome',
-      deploymentId: 'deployment-1',
-      unitId: 'unit-2',
-      kind: 'critical',
-      costMicros: 50
-    })
-  ).toEqual({ ok: true })
+  // Pending live work reserves the active allowance: no second live unit beside unit-2.
+  expect(assignUnit(records, key1, 'unit-2', owner, Date.now(), providers)).toMatchObject({
+    ok: true,
+    assignment: { arm: 'candidate' }
+  })
+  expect(assignUnit(records, key1, 'unit-3', owner, Date.now(), providers)).toMatchObject({
+    ok: false,
+    reasons: [expect.objectContaining({ code: 'deployment_active_time_unknown' })]
+  })
+
+  // Rollback restores the prior selection once; the in-flight unit keeps its arm and its late
+  // critical outcome stays on record after the rollback, charged once.
+  expect(await actDeployment({ action: 'rollback', deploymentId: 'deployment-1' })).toEqual({
+    ok: true
+  })
+  expect(await actDeployment({ action: 'rollback', deploymentId: 'deployment-1' })).toEqual({
+    ok: true
+  })
   expect(await readDeployment({ view: 'deployment', deploymentId: 'deployment-1' })).toMatchObject({
-    phase: 'stopped',
-    isCandidateSelected: false,
-    stopReason: { code: 'deployment_critical_regression' }
+    phase: 'rolled-back',
+    isCandidateSelected: false
   })
   expect(
     await actDeployment({
@@ -460,20 +456,12 @@ it('runs one approved candidate from naming to rollback and restart replay, refu
       providersDigest: providers
     })
   ).toMatchObject({ reasons: [expect.objectContaining({ code: 'deployment_stopped' })] })
-
-  // Rollback restores the prior selection once; a late outcome stays on record, charged once.
-  expect(await actDeployment({ action: 'rollback', deploymentId: 'deployment-1' })).toEqual({
-    ok: true
-  })
-  expect(await actDeployment({ action: 'rollback', deploymentId: 'deployment-1' })).toEqual({
-    ok: true
-  })
   const late = {
     action: 'record-outcome',
     deploymentId: 'deployment-1',
-    unitId: 'unit-3',
-    kind: 'passed',
-    costMicros: 25
+    unitId: 'unit-2',
+    kind: 'critical',
+    costMicros: 50
   }
   expect(await actDeployment(late)).toEqual({ ok: true })
   expect(await actDeployment(late)).toEqual({ ok: true })
@@ -481,7 +469,7 @@ it('runs one approved candidate from naming to rollback and restart replay, refu
     view: 'deployment',
     deploymentId: 'deployment-1'
   })
-  expect(afterRollback).toMatchObject({ phase: 'rolled-back', spentKnownMicros: 175 })
+  expect(afterRollback).toMatchObject({ phase: 'rolled-back', spentKnownMicros: 150 })
   // SAFETY: readDeployments returns the detail shape above; this only retypes that known shape.
   const detail = afterRollback as {
     events: { type: string }[]
@@ -489,10 +477,10 @@ it('runs one approved candidate from naming to rollback and restart replay, refu
   }
   expect(detail.events.filter(({ type }) => type === 'rolled-back')).toHaveLength(1)
   const { assignments } = detail
-  expect(assignments.map(({ arm }) => arm)).toEqual(['candidate', 'candidate', 'candidate'])
-  expect(assignments.find(({ unitId }) => unitId === 'unit-3')?.outcome).toMatchObject({
-    kind: 'passed',
-    costMicros: 25,
+  expect(assignments.map(({ arm }) => arm)).toEqual(['candidate', 'candidate'])
+  expect(assignments.find(({ unitId }) => unitId === 'unit-2')?.outcome).toMatchObject({
+    kind: 'critical',
+    costMicros: 50,
     afterRollback: true
   })
 
@@ -501,14 +489,14 @@ it('runs one approved candidate from naming to rollback and restart replay, refu
   holder.db = new EvaluationsDb(directory)
   expect(await readDeployment({ view: 'deployment', deploymentId: 'deployment-1' })).toMatchObject({
     phase: 'rolled-back',
-    spentKnownMicros: 175,
-    assignmentCount: 3
+    spentKnownMicros: 150,
+    assignmentCount: 2
   })
   expect(
     await actDeployment({
       action: 'assign',
       deploymentId: 'deployment-1',
-      unitId: 'unit-3',
+      unitId: 'unit-2',
       providersDigest: providers
     })
   ).toEqual({ ok: true, arm: 'candidate' })
@@ -522,8 +510,8 @@ it('runs one approved candidate from naming to rollback and restart replay, refu
   ).toMatchObject({ reasons: [expect.objectContaining({ code: 'deployment_stopped' })] })
   expect(await actDeployment(late)).toEqual({ ok: true })
   expect(await readDeployment({ view: 'deployment', deploymentId: 'deployment-1' })).toMatchObject({
-    spentKnownMicros: 175,
-    assignmentCount: 3
+    spentKnownMicros: 150,
+    assignmentCount: 2
   })
 })
 it('refuses a competing rollout while one is active; shadow needs no observation', async () => {

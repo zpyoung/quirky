@@ -8,6 +8,7 @@ import { fixtureDigest, fixturePlan } from '../experiments/experiment-fixtures'
 import { openExperiment, saveVerdicts } from '../experiments/experiment-runner'
 import { openRecords } from '../records/sealed-records'
 import { changeDeployments, readDeployments } from './deployment-commands'
+import { assignUnit, deploymentKey } from './deployment-store'
 import type { DeploymentPlanFile } from './deployment-plan'
 
 const projectKey = 'project:shop'
@@ -136,8 +137,8 @@ it('qualifies only measured launched evidence, then trials and rolls back, throu
     await act({ action: 'qualify', deploymentId: 'deployment-1', verdictId: 'verdict-measured' })
   ).toEqual({ ok: true })
   expect(await act({ action: 'approve-live', deploymentId: 'deployment-1' })).toEqual({ ok: true })
-  // The panel supplies no provider proof: a forged digest in the request is ignored and the
-  // command seam resolves the observed providers from the stored qualifying verdict itself.
+  // This command path cannot verify which provider is available today: a new live assignment
+  // is unavailable here, with no mutation, whatever digest the request forges.
   expect(
     await act({
       action: 'assign',
@@ -145,6 +146,21 @@ it('qualifies only measured launched evidence, then trials and rolls back, throu
       unitId: 'run-1',
       providersDigest: fixtureDigest('forged-providers')
     })
+  ).toMatchObject({ reasons: [{ code: 'deployment_live_assignment_unavailable' }] })
+  expect(await read({ view: 'deployment', deploymentId: 'deployment-1' })).toMatchObject({
+    assignmentCount: 0
+  })
+  // The store-level execution owner, holding a genuine current observation, pins the unit;
+  // replaying it through the command then finds the same arm idempotently.
+  expect(
+    assignUnit(
+      records,
+      deploymentKey(projectKey, 'deployment-1'),
+      'run-1',
+      owner,
+      Date.now(),
+      fixtureDigest('providers')
+    )
   ).toMatchObject({ ok: true })
   expect(
     await act({

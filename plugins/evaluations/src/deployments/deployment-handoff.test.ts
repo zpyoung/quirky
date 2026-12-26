@@ -305,8 +305,7 @@ it('trial and rollback on the genuine pinned input restore the prior selection o
   expect(approveLiveTrial(records, key, owner, 202)).toMatchObject({ ok: true })
   expect(loadDeployment(records, key)?.state.selectionDigest).toBe(candidateDigest)
   const first = assignUnit(records, key, 'unit-1', dispatcher, 210, sha('5'))
-  const second = assignUnit(records, key, 'unit-2', dispatcher, 211, sha('5'))
-  if (!first.ok || !second.ok) {
+  if (!first.ok) {
     throw new Error('assignment_refused')
   }
   expect(
@@ -314,6 +313,10 @@ it('trial and rollback on the genuine pinned input restore the prior selection o
   ).toMatchObject({
     ok: true
   })
+  const second = assignUnit(records, key, 'unit-2', dispatcher, 213, sha('5'))
+  if (!second.ok) {
+    throw new Error('assignment_refused')
+  }
   expect(rollbackDeployment(records, key, owner, 220)).toMatchObject({ ok: true, isNew: true })
   const rolledBack = loadDeployment(records, key)?.state
   expect(rolledBack?.phase).toBe('rolled-back')

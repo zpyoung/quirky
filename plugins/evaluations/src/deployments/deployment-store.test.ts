@@ -287,6 +287,18 @@ describe('shadow, trial and rollback', () => {
       )
       if (assigned.ok) {
         arms.add(assigned.assignment.arm)
+        // One pending live unit at a time: complete each unit (except the two exercised
+        // below for critical and late outcomes) before admitting the next.
+        if (index !== 1 && index !== 39) {
+          recordOutcome(
+            records,
+            key,
+            `run-trial-${index}`,
+            { kind: 'passed', costMicros: 0 },
+            reviewer,
+            400 + index
+          )
+        }
       }
     }
     expect(arms).toEqual(new Set(['candidate', 'baseline']))
@@ -318,12 +330,12 @@ describe('shadow, trial and rollback', () => {
     })
     // A late outcome for an in-flight unit is kept, marked as after the rollback.
     expect(
-      recordOutcome(records, key, 'run-trial-2', { kind: 'passed', costMicros: 7 }, reviewer, 540)
+      recordOutcome(records, key, 'run-trial-39', { kind: 'passed', costMicros: 7 }, reviewer, 540)
     ).toMatchObject({ ok: true })
     const state = loadDeployment(records, key)?.state
     expect(state?.phase).toBe('rolled-back')
     expect(
-      state?.assignments.find(({ unitId }) => unitId === 'run-trial-2')?.outcome
+      state?.assignments.find(({ unitId }) => unitId === 'run-trial-39')?.outcome
     ).toMatchObject({ kind: 'passed', afterRollback: true })
     expect(state?.events.map(({ type }) => type)).toContain('rolled-back')
   })
@@ -490,6 +502,19 @@ describe('shadow, trial and rollback', () => {
     expect(
       assignUnit(records, key, 'run-1', reviewer, 340, fixtureDigest('providers'))
     ).toMatchObject({ ok: true })
+    // Pending live work reserves the allowance: no second live unit beside it.
+    expect(
+      assignUnit(records, key, 'run-2', reviewer, 350, fixtureDigest('providers'))
+    ).toMatchObject({
+      ok: false,
+      reasons: [{ code: 'deployment_active_time_unknown' }]
+    })
+    expect(
+      recordOutcome(records, key, 'run-1', { kind: 'passed', costMicros: 1 }, reviewer, 360)
+    ).toMatchObject({ ok: true })
+    expect(
+      assignUnit(records, key, 'run-2', reviewer, 370, fixtureDigest('providers'))
+    ).toMatchObject({ ok: true })
   })
 
   it('refuses evidence measured under other providers than the pinned ones', () => {
@@ -578,10 +603,46 @@ describe('shadow, trial and rollback', () => {
         220
       )
     ).toMatchObject({ ok: true })
+    // A differing candidate for the same prior selection and scoring is a competing owner too.
+    const otherCandidate = {
+      ...candidateRef,
+      id: 'candidate-2',
+      configuration: { definition: revision('candidate2-def'), contextPolicy: null },
+      parentDigest: priorDigest
+    }
+    expect(
+      openDeployment(
+        records,
+        'folder:/work',
+        frozenPlan({ deploymentId: 'deployment-c', candidate: otherCandidate }),
+        225
+      )
+    ).toMatchObject({ ok: false, reasons: [{ code: 'deployment_competing' }] })
     expect(stopDeployment(records, keyA, reviewer, 230)).toMatchObject({ ok: true })
     expect(
       openDeployment(records, 'folder:/work', frozenPlan({ deploymentId: 'deployment-b' }), 240)
     ).toMatchObject({ ok: true, isNew: true })
+  })
+
+  it('replays the exact original open after qualification; pins stay separate', () => {
+    const frozen = frozenPlan({ deploymentId: 'deployment-original' })
+    const key = deploymentKey('folder:/work', 'deployment-original')
+    expect(openDeployment(records, 'folder:/work', frozen, 200)).toMatchObject({
+      ok: true,
+      isNew: true
+    })
+    expect(qualifyDeployment(records, key, verdictOf(), reviewer, 300)).toMatchObject({ ok: true })
+    // Qualification pinned the verdict providers; the original (null) open pin is unchanged,
+    // so the exact original open replays idempotently and any other pin is refused.
+    expect(loadDeployment(records, key)?.state.providersDigest).toBe(fixtureDigest('providers'))
+    expect(openDeployment(records, 'folder:/work', frozen, 310)).toMatchObject({
+      ok: true,
+      isNew: false
+    })
+    expect(
+      openDeployment(records, 'folder:/work', frozen, 320, fixtureDigest('providers'))
+    ).toMatchObject({ ok: false, reasons: [{ code: 'deployment_provider_drift' }] })
+    expect(loadDeployment(records, key)?.state.providersDigest).toBe(fixtureDigest('providers'))
   })
 
   it('stops when retained evidence exhausts the active-time allowance', () => {

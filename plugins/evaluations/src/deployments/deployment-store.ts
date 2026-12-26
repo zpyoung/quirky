@@ -165,8 +165,11 @@ function canOperate(by: Actor, state: DeploymentState): boolean {
   return isSameActor(by, state.plan.reviewer.actor) || by.kind === 'user'
 }
 
-/** Assignment-to-outcome elapsed sum; null when an outcome predates its assignment (unverifiable). */
-function knownActiveMs(state: DeploymentState): number | null {
+/**
+ * Wall-clock assignment-to-outcome elapsed sum: a conservative bound on active time, never
+ * measured active time itself. Null when an outcome predates its assignment (unverifiable).
+ */
+function elapsedBoundMs(state: DeploymentState): number | null {
   let total = 0
   for (const assignment of state.assignments) {
     if (assignment.outcome === null) {
@@ -183,7 +186,7 @@ function knownActiveMs(state: DeploymentState): number | null {
 
 /** Why the active-time allowance bars a new admission, or null when it still admits. */
 function activeAllowanceProblem(state: DeploymentState, subject: string): DecisionReason | null {
-  const activeMs = knownActiveMs(state)
+  const activeMs = elapsedBoundMs(state)
   if (activeMs === null) {
     return decisionReason('deployment_active_time_unknown', subject)
   }
@@ -220,17 +223,25 @@ export function openDeployment(
           { code: 'deployment_changed', subject: plan.deploymentId, evidenceIds: [] }
         ])
       }
-      // Same plan under a different pinned provider is a different opening, never a replay.
+      // The original open pin is kept separate from the qualification pin (state.providersDigest,
+      // set at qualification): replaying the exact original open stays idempotent after
+      // qualification, and the original pin can never change. An unreadable opening record
+      // (no opened event) does not pass.
       const opened = loadDeployment(records, key)?.state
-      if (opened !== undefined && opened.providersDigest !== providersDigest) {
+      const opening = opened?.events.find(({ type }) => type === 'opened')
+      if (opening === undefined || opening.subject !== providersDigest) {
         return refused([
-          decisionReason('deployment_provider_drift', opened.providersDigest ?? providersDigest)
+          decisionReason(
+            'deployment_provider_drift',
+            opening?.subject ?? providersDigest ?? plan.deploymentId
+          )
         ])
       }
       return { ok: true as const, isNew: false }
     }
-    // One active authority per scoped cohort (candidate, prior, scoring) in shadow or trial;
-    // a damaged record blocks too, never silently overridden.
+    // One active authority per scoped prior selection and scoring, whatever candidate it
+    // targets: differing candidates for the same prior are competing owners too. A damaged
+    // record blocks, never silently overridden.
     for (const otherKey of records.openStates(projectKey, DEPLOYMENT)) {
       let other: DeploymentState | null | undefined
       try {
@@ -242,11 +253,10 @@ export function openDeployment(
         other !== undefined &&
         other !== null &&
         (other.phase === 'shadow' || other.phase === 'trial') &&
-        other.plan.candidateDigest === plan.candidateDigest &&
         other.plan.priorDigest === plan.priorDigest &&
         other.plan.scoring.digest === plan.scoring.digest
       ) {
-        return refused([decisionReason('deployment_competing', plan.candidateDigest)])
+        return refused([decisionReason('deployment_competing', plan.priorDigest)])
       }
     }
     const state: DeploymentState = {
@@ -263,7 +273,9 @@ export function openDeployment(
       spentKnownMicros: 0,
       unknownOutcomes: 0,
       stopReason: null,
-      events: [{ type: 'opened', by: plan.author, at: now, subject: null }]
+      // The opened event subject is the original provider pin, kept apart from the
+      // qualification pin so an exact replay of this opening stays idempotent forever.
+      events: [{ type: 'opened', by: plan.author, at: now, subject: providersDigest }]
     }
     records.openState(key, { documentDigest: digest, state, at: now })
     return { ok: true as const, isNew: true }
@@ -419,6 +431,14 @@ export function assignUnit(
     // stopped) until retried with one. Non-acting shadow assignments stay usable without.
     if (state.phase === 'trial' && providersDigest === null) {
       return rejected(decisionReason('deployment_providers_unknown', state.deploymentId))
+    }
+    // Pending live work reserves the rest of the active allowance: its eventual active time
+    // is unknown, so no second live unit is admitted beside it under the hard limit.
+    if (
+      state.phase === 'trial' &&
+      state.assignments.some((entry) => entry.outcome === null && entry.arm !== 'shadow')
+    ) {
+      return rejected(decisionReason('deployment_active_time_unknown', unitId))
     }
     if (state.providersDigest === null) {
       state.providersDigest = providersDigest
