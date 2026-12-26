@@ -1835,6 +1835,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "project-resources-agent-policies",
+      "sourceSha": "8b16f4b506830cccd1fcfd123eb6ec3a427d1ca4",
+      "runId": 51984494560,
+      "specs": ["tests/e2e/project-resources-agent-policy.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "pipeline-exact-copies",
       "sourceSha": "385f623955f1d6a16b83ee294d15a217af596b7b",
       "runId": 51842972657,
