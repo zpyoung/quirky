@@ -120,7 +120,11 @@ export class HarnessSession {
       scope,
       enabled: plan.enabled,
       // Without a host to show it, a card would only cost the chat a failed call.
-      settings: () => ({ present: { cards: input.views() ? plan.cards() : 'text' } }),
+      settings: () => ({
+        present: { cards: input.views() ? plan.cards() : 'text' },
+        // Unlicensed hosts keep the exact previous settings shape.
+        ...(input.capabilities.agentManifest ? { 'pinned-context': { manifest: true } } : {})
+      }),
       modules: hostHarnessModules(
         trace,
         input.chatContext,

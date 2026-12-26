@@ -165,6 +165,25 @@ export function approvedCatalog(
   }
 }
 
+/** Branch identity, added only for the one plugin authorized to scope by it. The shared
+ *  approved projection stays byte-stable for every other plugin. */
+export function withWorktreeBranches(
+  catalog: PluginProjectCatalog,
+  identities: ProjectIdentities
+): PluginProjectCatalog {
+  const branches = new Map(
+    identities.worktrees.flatMap((tree) =>
+      tree.branch ? [[tree.id, tree.branch.replace(/^refs\/heads\//, '')] as const] : []
+    )
+  )
+  return {
+    ...catalog,
+    worktrees: catalog.worktrees.map((tree) =>
+      branches.has(tree.id) ? { ...tree, branch: branches.get(tree.id) } : tree
+    )
+  }
+}
+
 /** Every workspace that the approved catalog says belongs to this project or folder. */
 export function projectWorkspaceIds(approved: PluginProjectCatalog, projectKey: string): string[] {
   if (projectKey.startsWith('folder:')) {

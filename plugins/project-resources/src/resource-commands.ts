@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { associationCommands } from './association-commands'
+import { agentResourceCommands } from './agent-resource-commands'
 import { captureCommands } from './capture-commands'
 import { collectionCommands } from './collection-commands'
 import { fileCommands } from './file-commands'
@@ -76,6 +77,7 @@ const describeEntry = ({ resources }: Stores, { subjectId }: { subjectId: string
 })
 
 export const resourceCommands: Readonly<Record<string, Command>> = {
+  ...agentResourceCommands,
   ...associationCommands,
   ...captureCommands,
   ...collectionCommands,

@@ -10,6 +10,14 @@ import type {
 } from '../pi/harness-bridge/chat-capabilities'
 import { listAvatarActions, runAvatarAction } from './plugin-avatar-actions'
 import { readableScopes, refusedReason, type HarnessPluginHost } from './plugin-harness-chat-scopes'
+import {
+  agentManifestResult,
+  type AgentManifestResult
+} from '../../shared/harness-bridge/harness-module-contracts'
+import { withTimeout } from '../../shared/promise-timeout-fallback'
+import { folderWorkspaceKey } from '../../shared/workspace-scope'
+import { approvedCatalog, holdsProjectGrant } from './plugin-project-scopes'
+import type { PluginService } from './plugin-service'
 import { pluginImpactProvider } from './plugin-impact-provider'
 import { pluginOwnershipSource } from './plugin-ownership-source'
 import type { PluginServiceOptions } from './plugin-service-options'
@@ -19,14 +27,87 @@ const capabilityId = z.tuple([z.string(), z.string(), z.string()])
 
 /** What a Pi chat gets from this host: the plugins' reads, the language servers that plugins
  *  lease too, which are there whether or not a plugin is on, and whether its activity is collected. */
-export function pluginHarnessSources(
-  host: HarnessPluginHost & {
-    options: Pick<PluginServiceOptions, 'languageServers' | 'sourceSnapshots' | 'chatTraces'>
+const MANIFEST_PROVIDER = 'quirky.project-resources'
+const MANIFEST_TIMEOUT_MS = 5_000
+const unavailable = (): AgentManifestResult => ({ status: 'unavailable' })
+const denied = (): AgentManifestResult => ({ status: 'denied' })
+
+/** The chat's agent-facing manifest from Project Resources, resolved fresh per ask. Every
+ *  failure — plugin off, not granted, workspace unknown, older plugin — is explicit. */
+async function agentManifestOf(
+  host: HarnessPluginHost & Pick<PluginService, 'providers'>,
+  chat: { workspace: string; workspaceKind: string; session: string }
+): Promise<AgentManifestResult> {
+  let projectKey: string | null = null
+  try {
+    await host.whenReady('invocation')
+    const plugin = host.findValidPlugin(MANIFEST_PROVIDER)
+    const identities = await host.options.projectCatalog?.()
+    if (!plugin || !identities || host.activationState(plugin) !== 'approved') {
+      return unavailable()
+    }
+    projectKey =
+      (plugin.projectScopes ?? []).find((key) => {
+        if (!holdsProjectGrant(plugin, key, host.options.projectGrants)) {
+          return false
+        }
+        const { folders, worktrees } = approvedCatalog(identities, [key])
+        return chat.workspaceKind === 'folder'
+          ? folders.some(({ id }) => folderWorkspaceKey(id) === chat.workspace)
+          : worktrees.some(({ id }) => id === chat.workspace)
+      }) ?? null
+    if (!projectKey) {
+      return unavailable()
+    }
+    const answer = await withTimeout(
+      host.providers.read(
+        {
+          pluginKey: MANIFEST_PROVIDER,
+          workspace: chat.workspace,
+          name: 'agentManifest',
+          version: 1,
+          input: { workspaceId: chat.workspace, taskId: chat.session }
+        },
+        { kind: 'desktop', subject: 'pi-bolt' }
+      ),
+      MANIFEST_TIMEOUT_MS,
+      null
+    )
+    if (!answer?.available) {
+      // The provider is licensed, approved and granted for this chat, so a failed
+      // first read is a refusal to verify, never an absence to fall back from.
+      return denied()
+    }
+    const result = answer.result as {
+      manifest?: { unresolved?: { resourceId: string; reason: string }[] }
+      agentManifest?: unknown[]
+      checkedAt?: number
+    }
+    // A governed provider that answered nonsense has not verified anything.
+    if (!Array.isArray(result.agentManifest) || !Array.isArray(result.manifest?.unresolved)) {
+      return denied()
+    }
+    return agentManifestResult.parse({
+      status: 'available',
+      items: result.agentManifest,
+      unresolved: result.manifest.unresolved,
+      checkedAt: result.checkedAt ?? 0
+    })
+  } catch {
+    return projectKey ? denied() : unavailable()
   }
+}
+
+export function pluginHarnessSources(
+  host: HarnessPluginHost &
+    Pick<PluginService, 'providers'> & {
+      options: Pick<PluginServiceOptions, 'languageServers' | 'sourceSnapshots' | 'chatTraces'>
+    }
 ): HarnessCapabilitySources {
   const { languageServers: servers, sourceSnapshots: workspaces, chatTraces: traces } = host.options
   return {
     plugins: pluginHarnessCapabilities(host),
+    agentManifest: (chat) => agentManifestOf(host, chat),
     impact: pluginImpactProvider(host),
     ownership: pluginOwnershipSource(host),
     ...(servers && workspaces ? { languages: { servers, workspaces } } : {}),

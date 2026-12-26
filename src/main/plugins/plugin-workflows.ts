@@ -25,6 +25,7 @@ import { checkAvailability, type RequestScope } from './plugin-requests'
 import {
   approvedCatalog,
   eventProject,
+  withWorktreeBranches,
   profileDataDirectory,
   withdrawalsOf,
   type ProjectIdentities
@@ -376,8 +377,11 @@ export class PluginWorkflows {
           }
           const identities = await this.catalog()
           check()
+          const approved = approvedCatalog(identities, plugin.projectScopes)
           return {
-            ...approvedCatalog(identities, plugin.projectScopes),
+            ...(plugin.pluginKey === 'quirky.project-resources'
+              ? withWorktreeBranches(approved, identities)
+              : approved),
             ...withdrawalsOf(plugin, this.genericHostPorts?.projectWithdrawals)
           }
         }

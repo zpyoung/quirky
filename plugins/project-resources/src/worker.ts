@@ -1,4 +1,5 @@
 import { definePlugin } from '@quirky/plugin-sdk'
+import { agentManifestProvider } from './agent-resource-commands'
 import { associationProvider } from './association-provider'
 import { listApprovedProjects } from './approved-projects'
 import { frozenInputProvider } from './frozen-input-provider'
@@ -22,6 +23,7 @@ export default definePlugin({
     registry.command('home.sidebar', (context) => homeSidebar(context, checkGeneration))
     const commands = {
       ...resourceCommands,
+      ...agentManifestProvider,
       ...associationProvider,
       ...frozenInputProvider,
       ...hostReader

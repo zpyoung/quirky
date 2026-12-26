@@ -28,6 +28,7 @@ import {
 } from './start-draft'
 import { describeStart } from './start-progress'
 import { promptFor, savedTextOf, titleFor } from './start-prompt'
+import { manifestOf, trustedScopeOf } from './agent-manifest'
 import { goalSchema, refuseCredentials } from './user-text'
 
 const MINUTE_MS = 60_000
@@ -53,7 +54,9 @@ const planInput = z
       .min(1)
       .max(MAX_START_RESOURCES),
     /** The step of a preset run that this agent is for. It approves nothing. */
-    preset: z.strictObject({ runId: id, stepId: id }).optional()
+    preset: z.strictObject({ runId: id, stepId: id }).optional(),
+    /** The launching surface's own task identity, when it has one before launch. */
+    taskId: z.string().min(1).max(200).optional()
   })
   .refine(({ target, workspaceId }) => (target === 'workstream') === (workspaceId === undefined))
   .refine(
@@ -150,11 +153,42 @@ async function plan(context: ResourceContext, input: PlanInput, inStore: InStore
     const [scope] = describeScopes(call.catalog, new Set([input.projectKey]))
     const project = scope?.label ?? input.projectKey
     const health = healthOfEach(call, entries, look)
+    const ticked = new Set(input.resources.filter((one) => one.includeText).map((one) => one.id))
+    const manifestCtx = {
+      inputs: call.inputs,
+      agentPolicies: call.agentPolicies,
+      catalog: call.catalog,
+      projectKey: input.projectKey
+    }
+    const taskIdentity =
+      input.preset !== undefined
+        ? `${input.preset.runId}:${input.preset.stepId}`
+        : (input.taskId ?? null)
+    const manifest = manifestOf(manifestCtx, entries, {
+      includeTextIds: ticked,
+      ...trustedScopeOf(manifestCtx, workspace?.id ?? null, taskIdentity)
+    })
+    for (const item of manifest.items) {
+      if (item.policy === 'human-only' || item.disposition === 'excluded') {
+        throw new ReferenceRefusal('people_only')
+      }
+      if (item.disposition === 'unresolved') {
+        throw new ReferenceRefusal('policy_unresolved')
+      }
+    }
+    const manifestById = new Map(manifest.items.map((item) => [item.resourceId, item]))
     const resources = entries.map((entry, index) => {
-      const includeText = input.resources[index]?.includeText ?? false
+      const tickedText = input.resources[index]?.includeText ?? false
       const now = health.get(entry.id)
-      if (!now) {
+      const item = manifestById.get(entry.id)
+      if (!now || !item) {
         throw new ReferenceRefusal('start_changed')
+      }
+      const includeText =
+        tickedText && (item.policy === 'required' || item.basis === 'visibility-agents')
+      const includedText = includeText ? savedTextOf(entry) : null
+      if (includedText !== null && item.disposition !== 'delivered') {
+        throw new ReferenceRefusal('policy_unresolved')
       }
       return {
         source: entry.source,
@@ -163,14 +197,19 @@ async function plan(context: ResourceContext, input: PlanInput, inStore: InStore
           revision: entry.revision,
           bindingRevision: entry.binding.revision,
           title: titleFor(entry, includeText),
-          includedText: includeText ? savedTextOf(entry) : null,
-          health: now
+          includedText,
+          health: now,
+          ...(item.basis === 'visibility-agents'
+            ? {}
+            : { policy: item.policy, ...(item.handle ? { handle: item.handle } : {}) }),
+          ...(item.evidence ? { evidence: item.evidence } : {})
         }
       }
     })
     const title = cutText(firstLineOf(goal), MAX_TITLE)
     const payload: StartPayload = {
       version: 1,
+      taskId: manifest.taskId,
       target,
       goal,
       projectKey: input.projectKey,

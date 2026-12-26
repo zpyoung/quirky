@@ -117,7 +117,7 @@ export type ProjectCatalog = {
   repos: { id: string; projectGroupId: string | null }[]
   groups: { id: string; name: string; parentGroupId: string | null }[]
   folders: { id: string; name: string; projectGroupId: string | null }[]
-  worktrees: { id: string; repoId: string; projectId: string | null }[]
+  worktrees: { id: string; repoId: string; projectId: string | null; branch?: string | null }[]
   detached: string[]
   /**
    * How often the owner took each approved project back from this plugin, with

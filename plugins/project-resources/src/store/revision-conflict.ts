@@ -1,3 +1,4 @@
+import type { AgentSuggestion } from '../agent-suggestion'
 import type { Association } from '../association'
 import type { Collection, Membership } from '../collection'
 import type { HomeNote, PinOrder } from '../project-home'
@@ -5,6 +6,7 @@ import type { ResourceEntry } from '../resource-entry'
 import type { Preset } from '../workspace-preset'
 
 export type Revised =
+  | AgentSuggestion
   | ResourceEntry
   | Collection
   | Membership

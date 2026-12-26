@@ -46,6 +46,10 @@ export type RefusalCode =
   | 'copy_reference_only'
   | 'copy_limit'
   | 'copy_failed'
+  | 'policy_unresolved'
+  | 'suggestion_changed'
+  | 'suggestion_expired'
+  | 'suggestion_closed'
 
 /** Messages never repeat the refused value, because it can hold a secret. */
 const MESSAGES: Record<RefusalCode, string> = {
@@ -95,7 +99,12 @@ const MESSAGES: Record<RefusalCode, string> = {
   copy_remote: 'This file is on another computer, so it cannot be copied exactly yet.',
   copy_reference_only: 'This can only be linked to. No exact copy of it can be kept.',
   copy_limit: 'This project already has 200 exact copies.',
-  copy_failed: 'This could not be copied now.'
+  copy_failed: 'This could not be copied now.',
+  policy_unresolved:
+    'A required resource could not be supplied as reviewed. Resolve it before starting.',
+  suggestion_changed: 'The suggestion or one of its sources changed after it was reviewed.',
+  suggestion_expired: 'This suggestion has expired. Nothing was kept.',
+  suggestion_closed: 'This suggestion was already decided, declined or removed.'
 }
 
 export class ReferenceRefusal extends Error {

@@ -18,7 +18,13 @@ export const projectCatalog = z.strictObject({
     z.strictObject({ id: identity, name: identity, parentGroupId: identity.nullable() })
   ),
   worktrees: z.array(
-    z.strictObject({ id: identity, repoId: identity, projectId: identity.nullable() })
+    z.strictObject({
+      id: identity,
+      repoId: identity,
+      projectId: identity.nullable(),
+      /** The worktree's verified branch, when the host could tell. Older hosts omit it. */
+      branch: identity.nullable().optional()
+    })
   ),
   detached: z.array(projectScope),
   /** How often the owner took each project back. Only for plugins that require sessions.reviewedStart. */

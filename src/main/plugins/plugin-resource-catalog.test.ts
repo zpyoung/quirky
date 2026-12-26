@@ -454,3 +454,69 @@ describe('a task that may use only some resources', () => {
     expect(await catalog.read(read)).toMatchObject({ status: 'read' })
   })
 })
+
+describe('a task policy over the catalog', () => {
+  const { onDemand, frozen, hiddenMarker } = TASK_RESOURCES
+  let policySessions = 0
+
+  beforeEach(() => {
+    host.source.set('bld_release', { title: 'Release', status: 'passed' })
+    host.source.set(`bld_${hiddenMarker}`, { title: hiddenMarker, status: 'running' })
+  })
+
+  it('never offers a human-only resource, not even as a count', async () => {
+    const catalog = catalogOf(board, agent(`policy-${++policySessions}`))
+    const eligible = [{ ...onDemand, policy: 'human-only' as const }, frozen]
+    const page = await catalog.list({ eligible })
+    expect(page).toMatchObject({ total: 1 })
+    expect(page.entries[0]?.key).toBe('bld_release')
+  })
+
+  it('retrieves a reference by relevance with revision provenance, never upfront', async () => {
+    const catalog = catalogOf(board, agent(`policy-${++policySessions}`))
+    const eligible = [{ ...onDemand, policy: 'reference' as const }]
+    const found = await catalog.list({ eligible, query: 'build' })
+    expect(found).toMatchObject({ total: 1 })
+    const [entry] = found.entries
+    const read = await catalog.read({ eligible, handle: entry?.handle })
+    expect(read).toMatchObject({ status: 'read', revision: expect.anything() })
+    if (read.status === 'read') {
+      expect(read.revision).toBeTruthy()
+    }
+  })
+
+  it('passes required and evidence only at an approved frozen revision', async () => {
+    const catalog = catalogOf(board, agent(`policy-${++policySessions}`))
+    // Without an approved frozen revision neither policy is offered at all.
+    expect(
+      await catalog.list({ eligible: [{ ...onDemand, policy: 'required' as const }] })
+    ).toMatchObject({
+      total: 0
+    })
+    expect(
+      await catalog.list({ eligible: [{ ...onDemand, policy: 'evidence' as const }] })
+    ).toMatchObject({
+      total: 0
+    })
+    const evidenceNow = [{ ...frozen, policy: 'evidence' as const }]
+    const page = await catalog.list({ eligible: evidenceNow })
+    expect(page).toMatchObject({ total: 1, entries: [{ freshness: 'frozen' }] })
+    const [entry] = page.entries
+    expect(await catalog.read({ eligible: evidenceNow, handle: entry?.handle })).toMatchObject({
+      status: 'read',
+      revision: frozen.at
+    })
+    host.source.set('bld_release', { title: 'Release', status: 'failed' })
+    expect(await catalog.read({ eligible: evidenceNow, handle: entry?.handle })).toMatchObject({
+      reason: 'revision_changed'
+    })
+  })
+
+  it('invalidates a handle when the policy changes after it was offered', async () => {
+    const catalog = catalogOf(board, agent(`policy-${++policySessions}`))
+    const page = await catalog.list({ eligible: [onDemand] })
+    const [entry] = page.entries
+    const changed = [{ ...onDemand, policy: 'reference' as const }]
+    expect(await catalog.read({ eligible: changed, handle: entry?.handle })).toEqual(STALE)
+  })
+})

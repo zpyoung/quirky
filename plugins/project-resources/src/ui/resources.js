@@ -8,6 +8,7 @@ import {
   registerView
 } from '@quirky/plugin-sdk/panel'
 import { createCaptureReview } from './capture-review.js'
+import { createAgentAccess } from './agent-access.js'
 import { createCollectionNaming } from './collection-naming.js'
 import { createCollectionPicking } from './collection-picking.js'
 import { createFileChoosing } from './file-choosing.js'
@@ -121,6 +122,7 @@ const naming = createCollectionNaming(panel, find('#collection-form'))
 const picking = createCollectionPicking(panel, find('#picker'))
 const home = createProjectHome(panel, main, find('#home'))
 const startWork = createStartWork(panel, main, find('#start'))
+const agentAccess = createAgentAccess(panel, find('#agent-access'))
 panel.startWork = startWork
 panel.editors.push(rows, naming, picking, panel.linkedWork, home, startWork)
 const search = createResourceSearch(panel, main)
@@ -236,6 +238,7 @@ const clearRows = () => Object.assign(state, { collection: null, rows: [], curso
 async function read({ append = false } = {}) {
   const turn = ++reads
   if (state.home) {
+    agentAccess.clear()
     const shown = await home.load()
     if (shown) {
       sayNotice()
@@ -291,6 +294,7 @@ async function read({ append = false } = {}) {
   }
   const refused = [listed, page].find((result) => !result?.ok)
   if (refused !== undefined) {
+    agentAccess.clear()
     if (!append) {
       clearRows()
       Object.assign(state, { collections: [], workstreams: [], attentionCount: 0 })
@@ -311,6 +315,7 @@ async function read({ append = false } = {}) {
     cursor: page.value.cursor
   })
   rows.resume()
+  agentAccess.load(state.key)
   say('')
   render()
   sayIfEmpty()
@@ -340,6 +345,7 @@ async function show(key, collectionId = null, one = null, attention = false, atH
       projectCheck.leave()
     }
     Object.assign(state, { key, collectionId, only: one, attention, home: atHome })
+    agentAccess.clear()
     clearRows()
     rows.checks.forgetAll()
     panel.editors.forEach((editor) => editor.reset())
@@ -422,6 +428,7 @@ function showNothing() {
     attentionCount: 0
   })
   projectCheck.leave()
+  agentAccess.clear()
   clearRows()
   panel.editors.forEach((editor) => editor.reset())
   render()

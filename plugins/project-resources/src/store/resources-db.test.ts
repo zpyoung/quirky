@@ -24,6 +24,7 @@ const V7 = readFileSync(join(import.meta.dirname, '../fixtures/store-v7.sql'), '
 const V8 = readFileSync(join(import.meta.dirname, '../fixtures/store-v8.sql'), 'utf8')
 const V9 = readFileSync(join(import.meta.dirname, '../fixtures/store-v9.sql'), 'utf8')
 const V10 = readFileSync(join(import.meta.dirname, '../fixtures/store-v10.sql'), 'utf8')
+const V11 = readFileSync(join(import.meta.dirname, '../fixtures/store-v11.sql'), 'utf8')
 const GUIDE = 'res_00000000-0000-4000-8000-00000000000a'
 const presetPage = z.object({
   value: z.object({ items: z.array(z.object({ name: z.string() })) })
@@ -47,7 +48,7 @@ it('upgrades a version 1 store and keeps its resources, order and receipts', asy
     { version: 5, id: GUIDE, user: { label: 'Team guide' }, revision: 2, createdAt: 1790000000000 }
   ])
   expect((await list(NOTES)).items).toMatchObject([{ source: { url: PAGE } }])
-  expect(inStore(versionOf)).toBe(11)
+  expect(inStore(versionOf)).toBe(12)
 
   const target = { kind: 'url', url: PAGE }
   const earlierSave = { projectKey: APP, operationId: 'operation-save-1', target, label: 'Guide' }
@@ -118,7 +119,7 @@ it('upgrades a version 3 store and finds what it already had', async () => {
   expect(await find('budget')).toMatchObject({ value: { items: [{ title: 'Budget.numbers' }] } })
   expect(await find('handle')).toMatchObject({ value: { total: 0 } })
   expect((await list(APP)).items).toHaveLength(3)
-  expect(inStore(versionOf)).toBe(11)
+  expect(inStore(versionOf)).toBe(12)
 })
 
 it('upgrades a version 4 store and keeps everything in it with people', async () => {
@@ -131,7 +132,7 @@ it('upgrades a version 4 store and keeps everything in it with people', async ()
   expect(await call('resources.search', { query: 'changing ci' })).toMatchObject({
     value: { items: [{ id: GUIDE }] }
   })
-  expect(inStore(versionOf)).toBe(11)
+  expect(inStore(versionOf)).toBe(12)
 })
 
 it('upgrades a version 5 store and links what was already in it', async () => {
@@ -168,7 +169,7 @@ it('upgrades a version 5 store and links what was already in it', async () => {
       ]
     }
   })
-  expect(inStore(versionOf)).toBe(11)
+  expect(inStore(versionOf)).toBe(12)
 })
 
 it('upgrades a version 6 store and binds each resource to the revision it was saved with', async () => {
@@ -187,7 +188,7 @@ it('upgrades a version 6 store and binds each resource to the revision it was sa
   expect(await call('resources.backlinks', { projectKey: APP, id: GUIDE })).toMatchObject({
     value: { total: 2 }
   })
-  expect(inStore(versionOf)).toBe(11)
+  expect(inStore(versionOf)).toBe(12)
 })
 
 it('upgrades a version 7 store and starts its home with the pins in the order they had', async () => {
@@ -206,7 +207,7 @@ it('upgrades a version 7 store and starts its home with the pins in the order th
       }
     }
   })
-  expect(inStore(versionOf)).toBe(11)
+  expect(inStore(versionOf)).toBe(12)
 })
 
 it('upgrades a version 8 store, which started nothing, and can start work from it', async () => {
@@ -227,7 +228,7 @@ it('upgrades a version 8 store, which started nothing, and can start work from i
       resources: [{ id: GUIDE }]
     })
   ).toMatchObject({ ok: true, value: { state: 'draft', summary: 'Follow the plan' } })
-  expect(inStore(versionOf)).toBe(11)
+  expect(inStore(versionOf)).toBe(12)
 })
 
 it('upgrades a version 9 store, keeps what was started and can save a preset', async () => {
@@ -244,7 +245,7 @@ it('upgrades a version 9 store, keeps what was started and can save a preset', a
   expect(inStore((db) => storesOf(db, APP).presets.list())).toMatchObject([
     { id, name: 'Release review', revision: 1, definition: { steps: [{ title: 'Server' }] } }
   ])
-  expect(inStore(versionOf)).toBe(11)
+  expect(inStore(versionOf)).toBe(12)
 })
 
 it('upgrades a version 10 store, keeps its presets and runs, and can keep an exact copy', async () => {
@@ -262,7 +263,7 @@ it('upgrades a version 10 store, keeps its presets and runs, and can keep an exa
     return [inputs.require(subjectId, 0).state, inputs.textOf(subjectId)]
   })
   expect(copied).toEqual(['kept', 'Run the checks first.'])
-  expect(inStore(versionOf)).toBe(11)
+  expect(inStore(versionOf)).toBe(12)
 })
 
 it('erases copies after their last day the next time it opens, and leaves the rest', async () => {
@@ -316,7 +317,7 @@ it('refuses a store or an entry from a newer plugin and changes nothing', async 
     db.prepare('SELECT * FROM resources').all()
   ]
   const newer = inStore((db) => {
-    db.exec('PRAGMA user_version = 12')
+    db.exec('PRAGMA user_version = 13')
     return snapshot(db)
   })
   expect(await call('resources.list', { projectKey: APP })).toMatchObject(refused)
@@ -329,6 +330,34 @@ it('refuses a store or an entry from a newer plugin and changes nothing', async 
   ).toMatchObject(refused)
   expect(inStore(snapshot)).toEqual(newer)
 
-  inStore((db) => db.exec('PRAGMA user_version = 11; UPDATE resources SET version = 6'))
+  inStore((db) => db.exec('PRAGMA user_version = 12; UPDATE resources SET version = 6'))
   expect(await call('resources.list', { projectKey: APP })).toMatchObject(refused)
+})
+
+it('upgrades a version 11 store and starts policies human-only with no drafts', async () => {
+  inStore((db) => {
+    db.exec(V11)
+    db.exec('PRAGMA user_version = 11')
+  })
+  const before = inStore((db) => Number(db.prepare('SELECT count(*) AS n FROM resources').get()?.n))
+  const rows = await list(APP)
+  expect(rows.items).toHaveLength(before)
+  inStore((db) => {
+    expect(versionOf(db)).toBe(12)
+    const tables = db
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('agent_policy_defaults', 'agent_policy_overrides', 'agent_suggestions')"
+      )
+      .all()
+      .map((row) => (row as { name: string }).name)
+      .sort()
+    expect(tables).toEqual(['agent_policy_defaults', 'agent_policy_overrides', 'agent_suggestions'])
+  })
+  const policies = z
+    .object({
+      ok: z.literal(true),
+      value: z.object({ default: z.null(), overrides: z.array(z.string()) })
+    })
+    .parse(await call('policies.read', { projectKey: APP })).value
+  expect(policies).toMatchObject({ default: null, overrides: [] })
 })

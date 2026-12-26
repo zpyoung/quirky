@@ -417,3 +417,51 @@ it('lets a notebook read branch facts only while the repository remains in the a
     runtime.close()
   }
 })
+
+it('carries the verified branch, normalized, into the plugin catalog', async () => {
+  const { approvedCatalog } = await import('./plugin-project-scopes')
+  const catalog = approvedCatalog(
+    {
+      projects: [{ id: 'app', displayName: 'App', sourceRepoIds: ['repo-app'] }],
+      repos: [{ id: 'repo-app', projectGroupId: null }],
+      folders: [],
+      groups: [],
+      worktrees: [
+        {
+          id: 'repo-app::/work/app',
+          repoId: 'repo-app',
+          projectId: 'app',
+          branch: 'refs/heads/feature/ship'
+        },
+        { id: 'repo-app::/work/other', repoId: 'repo-app', projectId: 'app', branch: null }
+      ]
+    },
+    ['project:app']
+  )
+  // The shared projection never carries branch metadata to unrelated plugins.
+  expect(catalog.worktrees).toEqual([
+    { id: 'repo-app::/work/app', repoId: 'repo-app', projectId: 'app' },
+    { id: 'repo-app::/work/other', repoId: 'repo-app', projectId: 'app' }
+  ])
+  const { withWorktreeBranches } = await import('./plugin-project-scopes')
+  expect(
+    withWorktreeBranches(catalog, {
+      projects: catalog.projects,
+      repos: catalog.repos,
+      folders: catalog.folders,
+      groups: catalog.groups,
+      worktrees: [
+        {
+          id: 'repo-app::/work/app',
+          repoId: 'repo-app',
+          projectId: 'app',
+          branch: 'refs/heads/feature/ship'
+        },
+        { id: 'repo-app::/work/other', repoId: 'repo-app', projectId: 'app', branch: null }
+      ]
+    }).worktrees
+  ).toEqual([
+    { id: 'repo-app::/work/app', repoId: 'repo-app', projectId: 'app', branch: 'feature/ship' },
+    { id: 'repo-app::/work/other', repoId: 'repo-app', projectId: 'app' }
+  ])
+})

@@ -577,7 +577,7 @@ export function harnessExtension(modules) {
                   if (!link.isOn(id)) {
                     return undefined
                   }
-                  const answer = handler(event, runFacts(context))
+                  const answer = handler(event, runFacts(context), context)
                   return await (name === MESSAGE_START ? waitUntil(waitEnd(name), answer) : answer)
                 } catch (error) {
                   console.error('[quirky] a harness module failed:', error)

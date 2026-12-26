@@ -58,9 +58,18 @@ export type HarnessCapabilitySource = {
 }
 
 /** Where a host's capabilities come from. A source that isn't there offers nothing. */
+import type { AgentManifestResult } from '../../../shared/harness-bridge/harness-module-contracts'
+
+export type { AgentManifestResult } from '../../../shared/harness-bridge/harness-module-contracts'
+
+/** Resolves the agent-facing manifest for one chat, fresh on every ask. */
+export type AgentManifestSource = (chat: HarnessChat) => Promise<AgentManifestResult>
+
 export type HarnessCapabilitySources = {
   plugins: HarnessCapabilitySource | null
   resources?: AuthorizedResourceCatalog
+  /** The effective agent manifest for a chat's project. Absent means explicitly unavailable. */
+  agentManifest?: AgentManifestSource
   /** The plugin that knows what depends on a change. */
   impact?: ImpactProviderSource
   /** The plugin that knows who owns what a change touches. */

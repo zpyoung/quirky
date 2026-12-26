@@ -8,6 +8,9 @@ import type { DelegationMessages } from './delegation.js'
 import type { LanguageToolsMessages } from './language-tools.js'
 import type { ProjectKnowledgeMessages } from './project-knowledge.js'
 import type { Known, TrajectoryUnknown } from './trajectory.js'
+import type { AgentManifestResult } from './resource-catalog.js'
+
+export type { AgentManifestItem, AgentManifestResult } from './resource-catalog.js'
 
 export type {
   KnowledgeCheckBar,
@@ -268,8 +271,12 @@ export type HarnessModuleMessages = {
         params: { windowTokens: number | null; conversationTokens: number | null }
         result: { text: string | null; entries: { id: string; revision: string }[] }
       }
+      manifest: {
+        params: Record<never, never>
+        result: AgentManifestResult
+      }
     }
-    events: { 'request-sent': ContextRequestReport }
+    events: { 'request-sent': ContextRequestReport; manifest: AgentManifestResult }
     commands: Record<never, never>
   }
   'tool-selection': {
@@ -358,6 +365,7 @@ export type HarnessModuleMessages = {
  *  or by itself, at most one for each request. */
 export type HarnessModuleSettings = {
   present: { cards: 'text' | 'on-request' | 'automatic' }
+  'pinned-context'?: { manifest: boolean }
 }
 
 /** The Pi events a module may listen to, with the fields it may rely on. */
@@ -561,7 +569,8 @@ export type HarnessModuleBridge<Id extends keyof HarnessModuleMessages> = {
     name: Name,
     handler: (
       event: PiAnsweredHooks[Name]['event'],
-      run: PiRunFacts
+      run: PiRunFacts,
+      context: PiHookContext
     ) => PiAnsweredHooks[Name]['answer'] | void | Promise<PiAnsweredHooks[Name]['answer'] | void>
   ): void
   /** Resolves when Quirky has first answered and the modules are set up, or after three seconds.

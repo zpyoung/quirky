@@ -32,6 +32,7 @@ All steps run in one transaction, so a failed upgrade leaves the older store as 
 | 9       | Work started from resources, and which ones it was started from            |
 | 10      | Workspace presets, what each step holds in a workspace, and their runs     |
 | 11      | Exact copies of resources, and which loops and runs opened them            |
+| 12      | Per-task agent policies, and agent-suggestion drafts awaiting review        |
 
 There is no downgrade. A plugin older than the file answers `unsupported_version` and writes nothing,
 so updating the plugin again brings everything back. To go back for good, restore a copy of the profile
@@ -40,7 +41,7 @@ directory from before the upgrade. [`store-v1.sql`](./src/fixtures/store-v1.sql)
 [`store-v4.sql`](./src/fixtures/store-v4.sql), [`store-v5.sql`](./src/fixtures/store-v5.sql),
 [`store-v6.sql`](./src/fixtures/store-v6.sql), [`store-v7.sql`](./src/fixtures/store-v7.sql),
 [`store-v8.sql`](./src/fixtures/store-v8.sql), [`store-v9.sql`](./src/fixtures/store-v9.sql) and
-[`store-v10.sql`](./src/fixtures/store-v10.sql) are the older files that the upgrade tests
+[`store-v10.sql`](./src/fixtures/store-v10.sql) and [`store-v11.sql`](./src/fixtures/store-v11.sql) are the older files that the upgrade tests
 start from.
 
 ## Entry v5
@@ -518,6 +519,61 @@ random ID and no names. Following one is a search for it, which checks access at
 removed resource and one in a project that isn't shared answer the same. Work that was started from a resource
 has no route.
 
+## Agent policies and suggestions
+
+Each resource has an agent policy: `required`, `on-demand`, `reference`, `evidence` or
+`human-only`. A versioned project default applies first, then explicit overrides by
+resource or task; the most specific scope decides, except that a human-only
+override at any scope, and people-only visibility always, deny. A resource shared before
+policies keeps its old meaning when its text is ticked. Nothing here widens visibility:
+a policy can only narrow what sharing already allowed.
+
+`manifest.read` resolves the policies in force at that moment for a verified workspace —
+its task scope is that place and its branch comes from the host catalog's worktree record,
+never from a caller-supplied name; a task scope is only the identity the launching
+host supplied for that task (a chat session, a preset step), never the workspace place,
+so two tasks in one worktree cannot inherit each other's grants — and a
+context budget, and explains each resource: the policy and the row that decided it, the
+disposition, the revision and binding, provenance, bytes delivered and bytes one later
+read would deliver, and why anything was excluded or left unresolved. Required text is
+counted against the budget and refused whole when it does not fit, and a required resource
+whose text was not ticked in is a blocker rather than a zero-byte delivery; evidence passes only
+a verified exact copy, by reference; on-demand and reference deliver no text. The agent
+projection (`agentManifest`, and the prompt lines of a start) drops human-only resources
+entirely — no title, count or hint — and never presents resource text as an instruction.
+`provide.agentManifest` answers the same fresh resolution to the host, for the chat's
+verified workspace; Pi asks for it at run admission and with every request build, so a fork,
+compaction, handoff or retry re-resolves instead of trusting earlier handles — a denied or
+unresolved-required manifest ends the run before any model request, an older host or plugin
+answers explicitly unavailable rather than empty, and delivered items carry their reviewed
+text with `instructionAuthority: none` into the request exactly once, framed as untrusted
+JSON data lines (never raw prose beside trusted pins) and recorded as sent only when
+actually delivered; persisted manifest reports omit the text. Starting work
+rechecks the policy at confirm, and refuses a chosen human-only resource as people-only
+and an unsatisfiable required or evidence resource before anything is sent. Resolving
+again is always fresh, so a caller that compacts, forks or hands off must ask again;
+Quirky delivery through these paths says nothing about what an external process can read
+from the filesystem on its own. Ordinary chat and Loops keep working with no policy rows,
+and with this plugin disabled they simply have no manifest.
+
+An agent can opt in to proposing that a resource be kept, with `suggestions.propose`
+or from an approved capture with `suggestions.proposeFromCapture`, which confirms the
+capture draft through the host first and records the verified calling principal as the
+author, never a name the agent chose:
+ordered sources with the revisions it saw, a purpose, a suggested collection, a rationale,
+its author and an expiry. The draft is kept apart from the catalog, search, prompts and
+presets until a person accepts, edits, declines or deletes it in the panel. Approval binds
+to the digest of what was shown, to each source revision and the fields the proposing
+agent may be shown, and to the destination collection's revision; accepting rechecks all
+of them — a changed consent, source or destination refuses whole — and retries answer
+from the operation record. Repeats
+coalesce by project, sources, revisions and purpose, and a declined draft stays declined.
+Retaining as a reference adds the sources to the suggested collection, in order, without
+changing who may use them; retaining as guidance writes the purpose as the resource's
+guidance, and changing guidance afterwards needs a new suggestion. Neither promotion
+grants agent access or execution rights, and guidance that should become validated project
+knowledge goes through that workflow separately. Expired drafts keep nothing.
+
 ## Commands
 
 All commands except `resources.search` need a `projectKey` the caller can use. Each call checks the caller and the current grant.
@@ -589,6 +645,18 @@ preset is opened, continued and given its terminals by the `runId` of its previe
 | `inputs.list`           | `resourceId?`, `limit?`, `cursor?`                                                 | `{items, total, usable, nextCursor}`, newest first                         |
 | `inputs.read`           | `id`                                                                               | `{id, state, text}`, desktop only                                          |
 | `inputs.delete`         | `id`                                                                               | `{status, copy}`                                                           |
+| `policies.read`           |                                                                          | `{default, overrides}`                                                     |
+| `policies.setDefault`     | `policy`                                                                   | `{default}`                                                                |
+| `policies.setOverride`    | `scopeKind`, `scopeId`, `policy`, `fields?`                                | `{default, overrides}`                                                     |
+| `policies.clearOverride`  | `scopeKind`, `scopeId`                                                     | `{default, overrides}`                                                     |
+| `manifest.read`           | `workspaceId?`, `taskRevision?`, `budgetBytes?`, `onlyIds?`              | `{manifest, agentManifest, default, overrides}`                            |
+| `suggestions.list`        |                                                                          | `{items}`                                                                  |
+| `suggestions.propose`     | `payload`, `author`, `ttlMs?`                                              | `{suggestion}`                                                             |
+| `suggestions.proposeFromCapture` | `captureId`, `purpose`, `suggestedCollectionId`, `rationale`, `retain`, `fields?`, `ttlMs?` | `{suggestion}`                      |
+| `suggestions.edit`        | `id`, `expectedRevision`, `digest`, `payload`                              | `{suggestion}`                                                             |
+| `suggestions.accept`      | `id`, `expectedRevision`, `digest`, `collectionRevision?`                  | `{suggestion, entries}`                                                    |
+| `suggestions.decline`     | `id`, `expectedRevision`, `digest`                                         | `{suggestion}`                                                             |
+| `suggestions.delete`      | `id`, `expectedRevision`                                                   | `{suggestion}`                                                             |
 
 Results are `{ok: true, value}` or `{ok: false, code, message}`. A stale `expectedRevision` returns
 `revision_conflict` with the `current` record and writes nothing. Repeating an `operationId` applies

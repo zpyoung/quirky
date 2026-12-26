@@ -26,7 +26,9 @@ const eligibleResources = z
       resource: liveResourceTarget,
       fields: resourceFieldPaths.optional(),
       /** Only this revision may be read. */
-      at: resourceCursor.optional()
+      at: resourceCursor.optional(),
+      /** The task policy for this resource. Human-only never reaches the catalog at all. */
+      policy: z.enum(['required', 'on-demand', 'reference', 'evidence', 'human-only']).optional()
     })
   )
   .max(200)
