@@ -232,6 +232,9 @@ export function createHostFreshStarts({
       openedChat,
       recordOf
     )
+    if (!existing && recoverForClientMessageId) {
+      return refused('changed')
+    }
     if (existing) {
       await tellFreshStart(
         sessionId,
@@ -413,13 +416,12 @@ export function createHostFreshStarts({
   }
 
   const attach: AttachFreshStart = async (sessionId, clientMessageId) => {
-    const journalOf = (id: string) => host().sessions.get(id)?.journal
     const owed = freshStarts.ofSuccessor(sessionId)
-    if (
-      !owed ||
-      owed.state === 'gone' ||
-      freshStarts.sentBlocks(owed, journalOf, clientMessageId)
-    ) {
+    if (!owed || owed.state === 'gone') {
+      return null
+    }
+    const recovery = freshStarts.sentRecovery(owed, clientMessageId)
+    if (recovery === 'blocked') {
       return null
     }
     if (owed.state === 'preparing') {
@@ -469,7 +471,7 @@ export function createHostFreshStarts({
             warn('saying what a handoff left out failed', sessionId, error)
           )
         }
-        return async () => freshStarts.oweAgain(sessionId)
+        return recovery === 'recovering' ? undefined : async () => freshStarts.oweAgain(sessionId)
       }
     }
   }

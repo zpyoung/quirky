@@ -56,11 +56,19 @@ export const answers = (rules) => (request) => {
 }
 
 export const preview = (chat, sessionId = OLD, as) => chat.answered(PREVIEW, { sessionId }, as)
-export const start = (chat, previewId, { note, sessionId = OLD, ...options } = {}) =>
+export const start = (
+  chat,
+  previewId,
+  { note, sessionId = OLD, recoverForClientMessageId, ...options } = {}
+) =>
   chat.mutate(
     START,
     sessionId,
-    { previewId, ...(note ? { note } : {}) },
+    {
+      previewId,
+      ...(note ? { note } : {}),
+      ...(recoverForClientMessageId ? { recoverForClientMessageId } : {})
+    },
     { fence: null, ...options }
   )
 export const firstRequestOf = (chat, before) =>
@@ -256,7 +264,7 @@ const killedAt = (killAt) => ({
     // The successor's journal opener is this note (never the handoff text, which
     // attach() adds only on the wire), so it can be recognized exactly.
     const NOTE = 'Carry on with the retries.'
-    const CONTINUE_ID = 'recover-continue-1'
+    const CONTINUE_ID = chat.newOperationId()
     await assert.rejects(async () => {
       const started = await start(chat, previewId, { id, note: NOTE })
       // The handoff is sent, and noted as sent, after the answer.

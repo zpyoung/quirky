@@ -15,18 +15,20 @@ import { FileChangeNotes } from '../turn-review/revert/file-change-notes'
 import { PiCandidateCheckpointRecords } from '../turn-review/candidate-checkpoints/pi-candidate-checkpoint-records'
 import { TurnUndoRecords } from '../turn-review/undo/turn-undo-records'
 import type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
+import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
 
 /** What a host stores about a chat beside its journal, and forgets with it. */
 export function createHostChatRecords(
   deps: () => StructuredAgentSessionHostDeps,
   delegationOf: (sessionId: string) => ChatDelegation | null = () => null,
-  mutations?: () => HostInitiatedSessionMutations
+  mutations?: () => HostInitiatedSessionMutations,
+  journalOf?: (sessionId: string) => AgentSessionJournal | undefined
 ) {
   const harnessRecords = new HarnessBridgeRecords(() => deps().journalDatabase)
   const fileChangeNotes = new FileChangeNotes(() => deps().journalDatabase)
   const turnUndos = new TurnUndoRecords(() => deps().journalDatabase)
   const candidateCheckpoints = new PiCandidateCheckpointRecords(() => deps().journalDatabase)
-  const freshStarts = new FreshStartRecords(() => deps().journalDatabase)
+  const freshStarts = new FreshStartRecords(() => deps().journalDatabase, journalOf)
   // A late CI failure resumes only chats whose person turned check-correction on at their last start.
   const sendCorrection = async (input: {
     sessionId: string

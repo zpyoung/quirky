@@ -225,7 +225,10 @@ describe('sent fresh-start recovery gate', () => {
     first.markStarted('successor')
     first.markSent('successor', MANIFEST)
     // A restarted host is a new records instance over the same database.
-    const restarted = new FreshStartRecords(() => openTestJournalHostDatabase(root))
+    const restarted = new FreshStartRecords(
+      () => openTestJournalHostDatabase(root),
+      () => journal
+    )
     const stored = restarted.ofSuccessor('successor')
     expect(stored?.state).toBe('sent')
     if (!stored) {
@@ -234,15 +237,16 @@ describe('sent fresh-start recovery gate', () => {
     await restarted.authorizeRecovery(stored, 'press-1', true, undefined, async () => ({
       session: { journal }
     }))
-    expect(restarted.sentBlocks(stored, () => journal, 'resume-1')).toBe(true)
+    expect(restarted.sentRecovery(stored, 'resume-1')).toBe('blocked')
     await restarted.authorizeRecovery(stored, 'press-2', false, 'resume-1', async () => ({
       session: { journal }
     }))
-    expect(restarted.sentBlocks(stored, () => journal, 'resume-1')).toBe(true)
+    expect(restarted.sentRecovery(stored, 'resume-1')).toBe('blocked')
     await restarted.authorizeRecovery(stored, 'press-2', true, 'resume-1', async () => ({
       session: { journal }
     }))
-    expect(restarted.sentBlocks(stored, () => journal, 'resume-1')).toBe(false)
-    expect(restarted.ofSuccessor('successor')?.state).toBe('started')
+    expect(restarted.sentRecovery(stored, 'resume-1')).toBe('recovering')
+    expect(restarted.sentRecovery(stored, 'resume-1')).toBe('blocked')
+    expect(restarted.ofSuccessor('successor')?.state).toBe('sent')
   })
 })

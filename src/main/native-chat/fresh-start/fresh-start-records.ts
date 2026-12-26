@@ -114,7 +114,11 @@ export class FreshStartRecords {
   private prepared: Database.Database | null = null
   private readonly recovery = createSentFreshStartRecovery()
 
-  constructor(private readonly database: () => JournalHostDatabase) {}
+  constructor(
+    private readonly database: () => JournalHostDatabase,
+    private readonly journalOf: (sessionId: string) => AgentSessionJournal | undefined = () =>
+      undefined
+  ) {}
 
   private open(): JournalHostDatabase | null {
     const database = this.database()
@@ -287,26 +291,17 @@ export class FreshStartRecords {
   }
 
   /** True when a 'sent' start stays spent; otherwise re-owes it (see the delivery seam). */
-  sentBlocks(
+  sentRecovery(
     owed: StoredFreshStart,
-    journalOf: (sessionId: string) => AgentSessionJournal | undefined,
     currentClientMessageId: string
-  ): boolean {
+  ): 'blocked' | 'recovering' | 'ordinary' {
     if (owed.state !== 'sent') {
-      return false
+      return 'ordinary'
     }
-    if (
-      !this.recovery.consume(
-        owed.successorId,
-        journalOf(owed.successorId),
-        owed.messageId,
-        currentClientMessageId
-      )
-    ) {
-      return true
-    }
-    this.oweAgain(owed.successorId)
-    return false
+    const journal = this.journalOf(owed.successorId)
+    return this.recovery.consume(owed.successorId, journal, owed.messageId, currentClientMessageId)
+      ? 'recovering'
+      : 'blocked'
   }
 
   /** Drops a start that never made its chat. */
