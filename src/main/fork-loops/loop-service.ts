@@ -303,6 +303,7 @@ export class LoopService {
     this.agents.resuming({ loop, caller, raceWorkers }, () =>
       this.applyToLoop(loopId, patch, caller)
     )
+    driverDeps.nestedWork?.resumed(loopId)
     this.driverFor(loopId).resume(reviewed)
     return this.publish(loopId)
   }

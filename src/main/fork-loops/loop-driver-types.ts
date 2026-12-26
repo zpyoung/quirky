@@ -199,7 +199,7 @@ export type LoopDriverDeps = {
   /** Adaptive loops: the agents that the loop's own agents start elsewhere. */
   nestedWork?: Pick<
     LoopNestedWork,
-    'start' | 'refresh' | 'mustWaitFor' | 'stopRequested' | 'loopEnded' | 'close'
+    'start' | 'refresh' | 'mustWaitFor' | 'stopRequested' | 'resumed' | 'loopEnded' | 'close'
   >
   handoffs: LoopHandoffSources
   referee?: LoopRefereeSources

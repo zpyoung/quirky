@@ -272,6 +272,12 @@ export class LoopNestedWork implements NestedWorkHost {
     }
   }
 
+  /** A loop that crashed while it was being stopped goes on. */
+  resumed(loopId: string): void {
+    this.stopping.delete(loopId)
+    this.following.withdrawStops(loopId)
+  }
+
   loopEnded(loopId: string): void {
     this.stopping.delete(loopId)
     this.following.loopEnded(loopId)
