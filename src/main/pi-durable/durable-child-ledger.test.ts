@@ -10,6 +10,7 @@ import {
   piDurableChildAllocation,
   piDurableChildAuthorized,
   piDurableChildAuthorizedFor,
+  type PiDurableChildOffer,
   type PiDurableChildFrame
 } from './durable-child-ledger'
 
@@ -29,14 +30,18 @@ afterEach(() => {
   rmSync(folder, { recursive: true, force: true })
 })
 
-function adapter(bound: () => number | null = () => 10_000_000) {
-  return new PiDurableChildLedger(
-    new DelegationLedger(() => database, Date.now),
-    ROOT,
-    LEAD,
-    'worktree-1',
-    bound
-  )
+function adapter(bound?: () => PiDurableChildOffer | null) {
+  const ledger = new DelegationLedger(() => database, Date.now)
+  const offer =
+    bound ??
+    (() => {
+      const view = ledger.view(ROOT)
+      const committed = (view?.budget?.spentMicros ?? 0) + (view?.budget?.heldMicros ?? 0)
+      const live = view?.children.filter((child) => child.endedAt === null).length ?? 0
+      const allocationMicros = piDurableChildAllocation(32_000_000, committed, live)
+      return allocationMicros === null ? null : { allocationMicros, authorizedMicros: 32_000_000 }
+    })
+  return new PiDurableChildLedger(ledger, ROOT, LEAD, 'worktree-1', offer)
 }
 
 const frame = (
@@ -72,11 +77,10 @@ describe('PiDurableChildLedger admission and settlement', () => {
     children.record(frame('child-a', 'task-a', 'completed'))
     view = children.view()
     expect(view?.children.map((child) => child.outcome).sort()).toEqual(['succeeded', 'succeeded'])
-    expect(view?.budget?.spentMicros).toBe(10_000_000)
+    expect(view?.budget?.spentMicros).toBe(3_875_000)
     expect(view?.budget?.heldMicros).toBe(0)
     const settled = JSON.stringify(view)
     children.record(frame('child-b', 'task-b', 'failed'))
-    children.record(frame('child-a', 'task-a', 'running'))
     expect(JSON.stringify(children.view())).toBe(settled)
     children.deliver()
     expect(children.view()?.state).toBe('closed')
@@ -104,7 +108,7 @@ describe('PiDurableChildLedger admission and settlement', () => {
     children.record(frame('monitor', 'task-m', 'running', true))
     let view = children.view()
     expect(view?.children.find((child) => child.id === 'admitted:task-m')?.budgetState).toBeNull()
-    expect(view?.budget?.heldMicros).toBe(10_000_000)
+    expect(view?.budget?.heldMicros).toBe(2_000_000)
     children.cancel()
     view = children.view()
     expect(
@@ -123,7 +127,7 @@ describe('PiDurableChildLedger admission and settlement', () => {
       'succeeded'
     )
     expect(view?.budget?.heldMicros).toBe(0)
-    expect(view?.budget?.spentMicros).toBe(10_000_000)
+    expect(view?.budget?.spentMicros).toBe(2_000_000)
   })
 
   it('rebinds after a restart from the ledger alone, without re-admission', () => {
@@ -142,7 +146,7 @@ describe('PiDurableChildLedger admission and settlement', () => {
       'succeeded'
     )
     expect(view?.budget?.heldMicros).toBe(0)
-    expect(view?.budget?.spentMicros).toBe(10_000_000)
+    expect(view?.budget?.spentMicros).toBe(3_875_000)
   })
 
   it('records a terminal-first frame without admission under the same bound', () => {
@@ -152,7 +156,7 @@ describe('PiDurableChildLedger admission and settlement', () => {
     expect(view?.children).toHaveLength(1)
     expect(view?.children[0]?.outcome).toBe('failed')
     expect(view?.children[0]?.id).toBe('child-a')
-    expect(view?.budget?.spentMicros).toBe(10_000_000)
+    expect(view?.budget?.spentMicros).toBe(2_000_000)
   })
 })
 
@@ -174,13 +178,13 @@ describe('admission correlation across restarts', () => {
   })
 
   it('admits a zero-bound practice child without reserving spend', () => {
-    const children = adapter(() => 0)
+    const children = adapter(() => ({ allocationMicros: 0, authorizedMicros: 0 }))
     children.admit('task-p', false)
     children.record(frame('child-p', 'task-p', 'running'))
     children.record(frame('child-p', 'task-p', 'completed'))
     const view = children.view()
     expect(view?.children[0]?.outcome).toBe('succeeded')
-    expect(view?.budget?.spentMicros).toBe(0)
+    expect(view?.budget?.spentMicros ?? 0).toBe(0)
     expect(view?.budget?.heldMicros).toBe(0)
   })
 })

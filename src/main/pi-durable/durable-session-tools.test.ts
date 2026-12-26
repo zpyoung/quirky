@@ -107,7 +107,7 @@ type Sent = { command: string; payload: Record<string, unknown> }
 const wakes = (sent: Sent[]) => sent.filter((entry) => entry.command === 'verification-wake')
 
 describe('verification wakes through the shared checklist publish', () => {
-  it('parks pending evidence on a persisted wait and wakes the worker once per publish', async () => {
+  it('parks pending evidence on a persisted wait, reconciles once, then wakes per publish', async () => {
     let status: VerificationStatus = 'pending'
     const { verify, sent } = harness({ status: () => status })
     await verify('req-1')
@@ -115,15 +115,16 @@ describe('verification wakes through the shared checklist publish', () => {
     expect(receipts.openVerificationWaits()).toEqual([
       { requestKey: 'req-1', revisionDigest: 'rev' }
     ])
-    expect(wakes(sent)).toEqual([])
-    wakeDurableVerification('session-1')
+    // First registration reconciles immediately (a publish may have raced the read).
     await vi.waitFor(() => expect(wakes(sent)).toHaveLength(1))
     expect(wakes(sent)[0]?.payload).toEqual({ requestKey: 'req-1' })
+    wakeDurableVerification('session-1')
+    await vi.waitFor(() => expect(wakes(sent)).toHaveLength(2))
     status = 'passed'
     await verify('req-1')
     expect(new PiDurableToolReceipts(directory).openVerificationWaits()).toEqual([])
     wakeDurableVerification('session-1')
-    expect(wakes(sent)).toHaveLength(1)
+    expect(wakes(sent)).toHaveLength(2)
   })
 
   it('rebinds a persisted wait after a restart and reconciles it with one wake', async () => {
@@ -138,10 +139,11 @@ describe('verification wakes through the shared checklist publish', () => {
   it('clears the wait on stop so a later publish wakes nothing', async () => {
     const { tools, verify, sent } = harness({ status: () => 'pending' })
     await verify('req-2')
+    await vi.waitFor(() => expect(wakes(sent)).toHaveLength(1))
     tools.stop()
     expect(new PiDurableToolReceipts(directory).openVerificationWaits()).toEqual([])
     wakeDurableVerification('session-1')
-    expect(wakes(sent)).toEqual([])
+    expect(wakes(sent)).toHaveLength(1)
   })
 })
 

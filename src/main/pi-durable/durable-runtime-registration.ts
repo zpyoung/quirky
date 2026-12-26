@@ -28,7 +28,8 @@ import { DelegationLedger } from '../native-chat/delegation/delegation-ledger'
 import {
   PiDurableChildLedger,
   piDurableChildAllocation,
-  piDurableChildAuthorizedFor
+  piDurableChildAuthorizedFor,
+  type PiDurableChildOffer
 } from './durable-child-ledger'
 import type { PiDurableChildRoot } from './durable-tool-receipts'
 import type { PiDurableSessionToolDeps } from './durable-session-tools'
@@ -118,7 +119,7 @@ export function piDurableSessionToolDeps(
       }
     }
   }
-  const boundFor = (sessionId: string, rootId: string): number | null => {
+  const boundFor = (sessionId: string, rootId: string): PiDurableChildOffer | null => {
     const authorized = spend?.childBoundMicros(sessionId) ?? null
     const info = resolvedInfo.get(sessionId)
     if (authorized === null || !info) {
@@ -136,7 +137,8 @@ export function piDurableSessionToolDeps(
       }
       live += view.children.filter((child) => child.endedAt === null).length
     }
-    return piDurableChildAllocation(authorized, committed, live)
+    const allocationMicros = piDurableChildAllocation(authorized, committed, live)
+    return allocationMicros === null ? null : { allocationMicros, authorizedMicros: authorized }
   }
   const adapterFor = async (sessionId: string, parentTaskId: string) => {
     const key = `${sessionId}\n${parentTaskId}`

@@ -11,6 +11,12 @@ import {
 } from '../../../src/main/pi-durable/durable-model-access.ts'
 import { piDurablePersonMessages } from '../../../src/main/pi-durable/durable-person-messages.ts'
 import { PiDurableSessionAdapter } from '../../../src/main/pi-durable/durable-session-adapter.ts'
+import { piDurableSessionToolDeps } from '../../../src/main/pi-durable/durable-runtime-registration.ts'
+import { openTestJournalHostDatabase } from '../../../src/main/native-chat/agent-session-journal/journal-host-database-test-support.ts'
+import { piDurableChildAuthorizedFor } from '../../../src/main/pi-durable/durable-child-ledger.ts'
+import { PRACTICE_MODEL_ID } from '../../../src/main/pi-durable/durable-model-access.ts'
+import { mkdtemp } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import {
   piDurableHome,
   piDurableSessionStorage
@@ -118,9 +124,45 @@ export async function openApprovedModelHost(stateDirectory, { logs, onToken }) {
       envToDelete: Object.keys(process.env).filter((name) => !Object.hasOwn(env, name))
     }
   }
+  // Real scoped tools and ledger: admission is genuine here, never bypassed, so a
+  // child conversation is authorized as a delegate of its parent turn.
+  const journalDatabase = openTestJournalHostDatabase(
+    await mkdtemp(join(tmpdir(), 'quirky-approved-journal-'))
+  )
+  const tools = piDurableSessionToolDeps(
+    {
+      deps: {
+        resolveWorkspacePath: async () => stateDirectory,
+        resolveWorkspaceProject: async () => ({ key: 'folder:workspace-1' }),
+        hostId: 'local',
+        logger: { warn: log, error: log }
+      },
+      store: {
+        getRecord: () => ({
+          location: { workspaceId: 'workspace-1' },
+          options: { model: 'test/paid-model' }
+        })
+      },
+      host: () => null,
+      journalDatabase
+    },
+    {
+      childBoundMicros: () =>
+        piDurableChildAuthorizedFor(
+          'test/paid-model',
+          PRACTICE_MODEL_ID,
+          access
+            .summary(AGENT, 'Pi Durable')
+            .spending.flatMap((entry) =>
+              entry.limitMicros === null ? [] : [Math.max(0, entry.limitMicros - entry.usedMicros)]
+            )
+        )
+    }
+  )
   const adapter = new PiDurableSessionAdapter({
     profile: { agent: AGENT, displayName: 'Pi Durable', clearProgram: async () => null },
     models: access,
+    tools,
     chosenModel: () => null,
     logger: { debug: log, info: log, warn: log, error: log },
     resolveLaunch,

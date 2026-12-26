@@ -34,6 +34,8 @@ export type LedgerTask = {
   workspaceId: string
   writes: boolean
   budgetMicros: number
+  /** False only for practice work that cannot spend: attaches with no reservation bound. */
+  metered?: boolean
 }
 /** `partial` is a minimum: a turn that was cut short may have cost more. */
 export type TaskCost = { micros: number; quality: 'reported' | 'estimated' | 'partial' }
@@ -147,19 +149,33 @@ export class DelegationLedger {
         relation: RELATIONS[task.role]
       },
       reservation: RELATIONS[task.role].sharesBudget
-        ? {
-            opId: operationOf(task.id),
-            digest: createHash('sha256').update(JSON.stringify(task)).digest('hex'),
-            allowanceId: root.id,
-            kind: task.reviews ? 'reviewer' : 'worker',
-            pool: 'work',
-            round: null,
-            slots: 1,
-            uses: {},
-            metered: true,
-            bound: { costMicros: task.budgetMicros, activeMs: null },
-            boundKind: { costMicros: 'estimate', activeMs: 'none' }
-          }
+        ? task.metered === false
+          ? {
+              opId: operationOf(task.id),
+              digest: createHash('sha256').update(JSON.stringify(task)).digest('hex'),
+              allowanceId: root.id,
+              kind: task.reviews ? 'reviewer' : 'worker',
+              pool: 'work',
+              round: null,
+              slots: 1,
+              uses: {},
+              metered: false,
+              bound: { costMicros: null, activeMs: null },
+              boundKind: { costMicros: 'none', activeMs: 'none' }
+            }
+          : {
+              opId: operationOf(task.id),
+              digest: createHash('sha256').update(JSON.stringify(task)).digest('hex'),
+              allowanceId: root.id,
+              kind: task.reviews ? 'reviewer' : 'worker',
+              pool: 'work',
+              round: null,
+              slots: 1,
+              uses: {},
+              metered: true,
+              bound: { costMicros: task.budgetMicros, activeMs: null },
+              boundKind: { costMicros: 'estimate', activeMs: 'none' }
+            }
         : null
     })
   }

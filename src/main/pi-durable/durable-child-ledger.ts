@@ -95,13 +95,16 @@ const TERMINAL: Record<string, 'succeeded' | 'failed' | 'cancelled'> = {
  * so unknown spend stays conservative; the Mercury ledger remains the measured record.
  * Delivery closes the root only when the run ends, never mid-flight on a terminal frame.
  */
+/** What admission may reserve now, and the authorized total the root allowance opens with. */
+export type PiDurableChildOffer = { allocationMicros: number; authorizedMicros: number }
+
 export class PiDurableChildLedger {
   constructor(
     private readonly ledger: DelegationLedger,
     private readonly root: LedgerRoot,
     private readonly lead: { sessionId: string; hostId: string },
     private readonly workspaceId: string,
-    private readonly boundMicros: () => number | null
+    private readonly boundMicros: () => PiDurableChildOffer | null
   ) {}
 
   view(): ChildTasksView | null {
@@ -112,31 +115,42 @@ export class PiDurableChildLedger {
     return this.root.id
   }
 
-  private bound(): number | null {
-    const authorized = this.boundMicros()
-    if (authorized === null) {
+  /**
+   * The reservation this child may make under its root allowance. Practice (zero
+   * allocation under zero authorized) reserves no bound at all; paid allocation is
+   * capped by what the root allowance still holds.
+   */
+  private offer(): PiDurableChildOffer | null {
+    const offer = this.boundMicros()
+    if (offer === null) {
       return null
     }
+    if (offer.allocationMicros === 0) {
+      return offer
+    }
     const remaining = this.ledger.view(this.root)?.budget?.remainingMicros
-    return remaining === undefined || remaining === null
-      ? authorized
-      : Math.min(authorized, Math.max(0, remaining))
+    if (remaining === undefined || remaining === null) {
+      return offer
+    }
+    const allocationMicros = Math.min(offer.allocationMicros, Math.max(0, remaining))
+    return allocationMicros > 0 ? { ...offer, allocationMicros } : null
   }
 
-  private task(id: string, detached: boolean, bound: number): LedgerTask {
+  private task(id: string, detached: boolean, offer: PiDurableChildOffer): LedgerTask {
     return {
       id,
       role: detached ? 'monitor' : 'required',
       reviews: false,
       workspaceId: this.workspaceId,
       writes: false,
-      budgetMicros: bound
+      budgetMicros: offer.allocationMicros,
+      ...(offer.allocationMicros === 0 && offer.authorizedMicros === 0 ? { metered: false } : {})
     }
   }
 
-  private open(bound: number): void {
+  private open(authorizedMicros: number): void {
     this.ledger.openTree(this.root, this.lead, {
-      costMicros: bound,
+      costMicros: authorizedMicros,
       concurrency: PI_DURABLE_MAX_CHILDREN
     })
   }
@@ -152,14 +166,14 @@ export class PiDurableChildLedger {
       }
       return
     }
-    const bound = this.bound()
-    if (bound === null) {
+    const offer = this.offer()
+    if (offer === null) {
       throw new Error('child-budget-unknown')
     }
     if (!view) {
-      this.open(bound)
+      this.open(offer.authorizedMicros)
     }
-    this.ledger.attach(this.root, this.lead, this.task(childId, detached, bound))
+    this.ledger.attach(this.root, this.lead, this.task(childId, detached, offer))
     this.ledger.dispatch(this.root, childId)
   }
 
@@ -182,14 +196,14 @@ export class PiDurableChildLedger {
     const outcome = TERMINAL[frame.state]
     let knownId: string
     if (!known) {
-      const bound = this.bound()
-      if (bound === null) {
+      const offer = this.offer()
+      if (offer === null) {
         throw new Error('child-budget-unknown')
       }
       if (!view) {
-        this.open(bound)
+        this.open(offer.authorizedMicros)
       }
-      this.ledger.attach(this.root, this.lead, this.task(frame.child, frame.detached, bound))
+      this.ledger.attach(this.root, this.lead, this.task(frame.child, frame.detached, offer))
       this.ledger.dispatch(this.root, frame.child)
       this.ledger.working(this.root, frame.child, frame.child)
       knownId = frame.child
