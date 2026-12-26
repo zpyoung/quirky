@@ -150,10 +150,6 @@ export class PiRpcSession {
         : deps.progressObservation === true
     this.progress = progressOn
       ? new PiRpcProgressObserver(input.identity.sessionId, {
-          summaryGate: () =>
-            typeof deps.progressObservation === 'function'
-              ? deps.progressObservation()
-              : deps.progressObservation === true,
           onEvent: () => this.publishTrajectorySummary(),
           workspacePath: launch.cwd ?? null,
           announce: (text) => this.lane.apply([{ type: 'activity', text }])

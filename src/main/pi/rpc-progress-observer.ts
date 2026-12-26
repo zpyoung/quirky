@@ -101,8 +101,6 @@ function kindOf(toolName: string): ProgressMatchEvent['kind'] {
  * shell-side edits and check outcomes are not, which the matcher reports as coverage gaps.
  */
 export type PiRpcProgressObserverOptions = {
-  /** Live opt-in gate for summaries: while it says off, nothing may be read or published. */
-  summaryGate?: () => boolean
   /** Called after each observed event, so a reader can publish the current summary. Text only. */
   onEvent?: () => void
   /** The session workspace: where a bash call runs when it names no cwd. Null when truly unknown. */
@@ -110,6 +108,11 @@ export type PiRpcProgressObserverOptions = {
   matcher?: ProgressObserver
   /** Says a finding in plain words on the existing activity surface. Text only; it cannot steer. */
   announce?: (text: string) => void
+  /**
+   * Read before every frame: while it says off, nothing is digested or retained, and turning
+   * back on starts from an empty window instead of stale history. Absent means always on.
+   */
+  enabled?: () => boolean
 }
 
 const STALL_TEXT: Record<ProgressFinding['pattern'], string> = {
@@ -133,11 +136,11 @@ export class PiRpcProgressObserver {
   private readonly open = new Map<string, OpenCall>()
   private readonly recent: ProgressMatchEvent[] = []
   private readonly announced = new Set<string>()
-  private readonly summaryGateFn: (() => boolean) | undefined
   private readonly onEvent: (() => void) | undefined
   private readonly matcher: ProgressObserver
   private readonly workspacePath: string | null
   private readonly announce: ((text: string) => void) | undefined
+  private readonly enabledFn: (() => boolean) | undefined
   private ordinal = 0
   private objective = 0
 
@@ -145,11 +148,11 @@ export class PiRpcProgressObserver {
     private readonly sessionId: string,
     options: PiRpcProgressObserverOptions = {}
   ) {
-    this.summaryGateFn = options.summaryGate
     this.onEvent = options.onEvent
     this.matcher = options.matcher ?? createProgressObserver()
     this.workspacePath = options.workspacePath ?? null
     this.announce = options.announce
+    this.enabledFn = options.enabled
   }
 
   private scope(): string {
@@ -365,7 +368,7 @@ export class PiRpcProgressObserver {
   }
   /** Whether summaries may be read now; absent a gate this observer only exists while on. */
   isEnabled(): boolean {
-    return this.summaryGateFn?.() ?? true
+    return this.enabledFn?.() ?? true
   }
 
   result(): ProgressMatchResult {

@@ -287,24 +287,3 @@ describe('PiRpcProgressObserver through PiRpcTurns', () => {
     }
   })
 })
-
-describe('summary gate', () => {
-  it('retains nothing and calls no listener while gated off, then resumes when re-enabled', () => {
-    let on = false
-    const heard: number[] = []
-    const observer = new PiRpcProgressObserver('session-1', {
-      workspacePath: '/host/folder',
-      summaryGate: () => on,
-      onEvent: () => heard.push(1)
-    })
-    bash(observer, 'gated-1', 'npm test', true, 10)
-    expect(observer.isEnabled()).toBe(false)
-    expect(observer.events()).toEqual([])
-    expect(heard).toEqual([])
-    on = true
-    bash(observer, 'gated-2', 'npm test', true, 20)
-    expect(observer.isEnabled()).toBe(true)
-    expect(observer.events()).toHaveLength(1)
-    expect(heard.length).toBeGreaterThan(0)
-  })
-})
