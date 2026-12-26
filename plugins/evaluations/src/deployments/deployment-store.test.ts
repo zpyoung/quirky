@@ -285,11 +285,12 @@ describe('shadow, trial and rollback', () => {
         400 + index,
         fixtureDigest('providers')
       )
+      // Every admission is asserted, and each unit completes before the next is admitted:
+      // pending live work reserves the allowance, so admissions must not outrun outcomes.
+      expect(assigned.ok).toBe(true)
       if (assigned.ok) {
         arms.add(assigned.assignment.arm)
-        // One pending live unit at a time: complete each unit (except the two exercised
-        // below for critical and late outcomes) before admitting the next.
-        if (index !== 1 && index !== 39) {
+        expect(
           recordOutcome(
             records,
             key,
@@ -298,20 +299,38 @@ describe('shadow, trial and rollback', () => {
             reviewer,
             400 + index
           )
-        }
+        ).toMatchObject({ ok: true })
       }
     }
     expect(arms).toEqual(new Set(['candidate', 'baseline']))
     const pinned = assignUnit(records, key, 'run-trial-0', reviewer, 999)
     expect(pinned).toMatchObject({ ok: true, isNew: false })
 
+    // Critical trajectory: a pending live unit blocks the next admission, its critical
+    // outcome stops the deployment and restores the prior selection.
     expect(
-      recordOutcome(records, key, 'run-trial-1', { kind: 'critical', costMicros: 5 }, reviewer, 500)
+      assignUnit(records, key, 'run-critical', reviewer, 450, fixtureDigest('providers'))
+    ).toMatchObject({ ok: true })
+    expect(
+      assignUnit(records, key, 'run-blocked', reviewer, 460, fixtureDigest('providers'))
+    ).toMatchObject({
+      ok: false,
+      reasons: [{ code: 'deployment_active_time_unknown' }]
+    })
+    expect(
+      recordOutcome(
+        records,
+        key,
+        'run-critical',
+        { kind: 'critical', costMicros: 5 },
+        reviewer,
+        500
+      )
     ).toMatchObject({ ok: true })
     expect(loadDeployment(records, key)?.state).toMatchObject({
       phase: 'stopped',
       selectionDigest: priorDigest,
-      stopReason: { code: 'deployment_critical_regression', subject: 'run-trial-1' }
+      stopReason: { code: 'deployment_critical_regression', subject: 'run-critical' }
     })
     expect(assignUnit(records, key, 'run-new', reviewer, 510)).toMatchObject({
       ok: false,
@@ -328,15 +347,37 @@ describe('shadow, trial and rollback', () => {
     expect(assignUnit(records, key, 'run-after-rollback', reviewer, 535)).toMatchObject({
       ok: false
     })
-    // A late outcome for an in-flight unit is kept, marked as after the rollback.
+    // Late trajectory, on its own deployment: a pending admitted unit, explicit rollback,
+    // then its late outcome — kept, marked after the rollback, and charged exactly once.
+    const lateKey = deploymentKey('folder:/work', 'deployment-late')
     expect(
-      recordOutcome(records, key, 'run-trial-39', { kind: 'passed', costMicros: 7 }, reviewer, 540)
+      openDeployment(records, 'folder:/work', frozenPlan({ deploymentId: 'deployment-late' }), 600)
     ).toMatchObject({ ok: true })
-    const state = loadDeployment(records, key)?.state
-    expect(state?.phase).toBe('rolled-back')
+    expect(qualifyDeployment(records, lateKey, verdictOf(), reviewer, 610)).toMatchObject({
+      ok: true
+    })
+    expect(approveLiveTrial(records, lateKey, reviewer, 620)).toMatchObject({ ok: true })
     expect(
-      state?.assignments.find(({ unitId }) => unitId === 'run-trial-39')?.outcome
-    ).toMatchObject({ kind: 'passed', afterRollback: true })
+      assignUnit(records, lateKey, 'run-late', reviewer, 630, fixtureDigest('providers'))
+    ).toMatchObject({ ok: true })
+    expect(rollbackDeployment(records, lateKey, reviewer, 640)).toMatchObject({
+      ok: true,
+      isNew: true
+    })
+    expect(
+      recordOutcome(records, lateKey, 'run-late', { kind: 'passed', costMicros: 7 }, reviewer, 650)
+    ).toMatchObject({ ok: true })
+    expect(
+      recordOutcome(records, lateKey, 'run-late', { kind: 'passed', costMicros: 7 }, reviewer, 660)
+    ).toMatchObject({ ok: true })
+    const state = loadDeployment(records, lateKey)?.state
+    expect(state?.phase).toBe('rolled-back')
+    expect(state?.spentKnownMicros).toBe(7)
+    expect(state?.assignments.find(({ unitId }) => unitId === 'run-late')?.outcome).toMatchObject({
+      kind: 'passed',
+      costMicros: 7,
+      afterRollback: true
+    })
     expect(state?.events.map(({ type }) => type)).toContain('rolled-back')
   })
 
