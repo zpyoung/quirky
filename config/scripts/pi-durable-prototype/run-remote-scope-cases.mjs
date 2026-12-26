@@ -97,6 +97,12 @@ async function startSshPeer(env) {
         }
       }
     })
+    executor.on('exit', () => {
+      for (const stream of streams) {
+        stream.end()
+      }
+      streams.clear()
+    })
   }
   const server = new ssh2.Server({ hostKeys: [hostKey] }, (client) => {
     client.on('authentication', (ctx) => {
@@ -188,14 +194,12 @@ async function startSshPeer(env) {
         stream.end()
       }
       streams.clear()
+      executor?.stdin.end()
       executor?.kill()
       executor = null
       activeClient = null
       activeStream = null
-      await Promise.race([
-        new Promise((resolve) => server.close(resolve)),
-        new Promise((resolve) => setTimeout(resolve, 5000))
-      ])
+      await new Promise((resolve) => server.close(resolve))
     }
   }
 }
@@ -226,42 +230,82 @@ async function openRemote(kind = 'folder') {
   const pending = new Map()
   const silentWaiters = []
   let seq = 0
+  let generation = 0
   let writeLine = () => {}
   let shutdown = async () => {}
   let reconnect = async () => {}
+  const failGeneration = (gen) => {
+    for (const [seqId, entry] of pending) {
+      if (entry.generation === gen) {
+        clearTimeout(entry.timer)
+        entry.resolve({
+          seq: seqId,
+          ok: false,
+          code: 'channel-closed',
+          message: 'SSH channel closed'
+        })
+        pending.delete(seqId)
+      }
+    }
+    for (let index = silentWaiters.length - 1; index >= 0; index -= 1) {
+      if (silentWaiters[index].generation === gen) {
+        silentWaiters[index].resolve({ seq: 0, silentApplied: false, code: 'channel-closed' })
+        silentWaiters.splice(index, 1)
+      }
+    }
+  }
   const onLine = (line) => {
     if (!line.trim()) {
       return
     }
     const reply = JSON.parse(line)
     if (reply.seq === 0) {
-      for (const resolve of silentWaiters.splice(0)) {
-        resolve(reply)
+      for (let index = silentWaiters.length - 1; index >= 0; index -= 1) {
+        if (silentWaiters[index].generation === generation) {
+          silentWaiters[index].resolve(reply)
+          silentWaiters.splice(index, 1)
+        }
       }
       return
     }
-    pending.get(reply.seq)?.(reply)
-    pending.delete(reply.seq)
+    const entry = pending.get(reply.seq)
+    if (entry) {
+      clearTimeout(entry.timer)
+      entry.resolve(reply)
+      pending.delete(reply.seq)
+    }
   }
   if (options.transport === 'ssh') {
     const peer = await startSshPeer(env)
     let client = null
+    let channel = null
     const attach = async () => {
-      client = await peer.connect()
-      const channel = await peer.exec(client)
-      createInterface({ input: channel }).on('line', onLine)
-      writeLine = (line) => channel.write(line)
-      channel.on('close', () => {
-        for (const [seqId, resolve] of pending) {
-          resolve({ seq: seqId, ok: false, code: 'channel-closed', message: 'SSH channel closed' })
+      const deadline = Date.now() + 10_000
+      for (;;) {
+        try {
+          client = await peer.connect()
+          channel = await peer.exec(client)
+          break
+        } catch (error) {
+          client?.end()
+          client = null
+          if (Date.now() >= deadline) {
+            throw error
+          }
+          await new Promise((resolve) => setTimeout(resolve, 100))
         }
-        pending.clear()
-      })
+      }
+      generation += 1
+      const gen = generation
+      createInterface({ input: channel }).on('line', onLine)
+      channel.on('close', () => failGeneration(gen))
+      writeLine = (line) => channel.write(line)
     }
     await attach()
     reconnect = async () => {
+      const oldChannel = channel
       const old = client
-      pending.clear()
+      oldChannel?.end()
       await new Promise((resolve) => {
         const timer = setTimeout(resolve, 2000)
         old.once('close', () => {
@@ -273,6 +317,7 @@ async function openRemote(kind = 'folder') {
       await attach()
     }
     shutdown = async () => {
+      channel?.end()
       client?.end()
       await peer.close()
     }
@@ -292,7 +337,11 @@ async function openRemote(kind = 'folder') {
     seq += 1
     const mine = seq
     return new Promise((resolve) => {
-      pending.set(mine, resolve)
+      const timer = setTimeout(() => {
+        pending.delete(mine)
+        resolve({ seq: mine, ok: false, code: 'call-timeout', message: 'executor call timed out' })
+      }, 10_000)
+      pending.set(mine, { resolve, generation, timer })
       writeLine(`${JSON.stringify({ seq: mine, kind, ...payload })}\n`)
     })
   }
@@ -313,15 +362,18 @@ async function openRemote(kind = 'folder') {
   }
   const silentWrite = async (payload) => {
     const waited = new Promise((resolve) => {
-      silentWaiters.push(resolve)
+      silentWaiters.push({ resolve, generation })
     })
     writeLine(`${JSON.stringify({ seq: 9999, kind: 'write-silent', ...payload })}\n`)
-    return Promise.race([
-      waited,
-      new Promise((resolve, reject) => {
-        setTimeout(() => reject(new Error('silent write marker never arrived')), 10_000)
-      })
-    ])
+    let timer = null
+    const timedOut = new Promise((resolve, reject) => {
+      timer = setTimeout(() => reject(new Error('silent write marker never arrived')), 10_000)
+    })
+    try {
+      return await Promise.race([waited, timedOut])
+    } finally {
+      clearTimeout(timer)
+    }
   }
   return {
     base,
@@ -523,33 +575,33 @@ async function sshPeerRejectsStrangers() {
     REMOTE_PROJECT_KEY: 'folder:ssh-fixture'
   })
   const probe = `${JSON.stringify({ seq: 1, kind: 'resolve' })}\n`
+  const isAuthDenial = (error) => error instanceof Error && error.level === 'client-authentication'
+  const isExecRefusal = (error) => error instanceof Error && error.message === 'Unable to exec'
   let client = null
   try {
-    let wrongAccepted = false
+    let wrongPasswordDenial = false
     try {
       const stranger = await peer.connect({ password: 'not-the-fixture-password' })
-      wrongAccepted = true
       stranger.end()
-    } catch {
-      wrongAccepted = false
+    } catch (error) {
+      wrongPasswordDenial = isAuthDenial(error)
     }
-    check('wrong fixture password rejected', wrongAccepted === false, '')
+    check('wrong fixture password rejected as auth denial', wrongPasswordDenial, '')
     client = await peer.connect()
-    let secondAccepted = false
+    let secondDenial = false
     try {
       const second = await peer.connect()
-      secondAccepted = true
       second.end()
-    } catch {
-      secondAccepted = false
+    } catch (error) {
+      secondDenial = isAuthDenial(error)
     }
-    check('second simultaneous client rejected', secondAccepted === false, '')
+    check('second simultaneous client rejected as auth denial', secondDenial, '')
     let wrongCommandRefused = false
     try {
       const wrongCommand = await peer.exec(client, 'not-the-executor')
       wrongCommand.end()
-    } catch {
-      wrongCommandRefused = true
+    } catch (error) {
+      wrongCommandRefused = isExecRefusal(error)
     }
     check('any other exec command refused', wrongCommandRefused, '')
     const channel = await peer.exec(client)
@@ -557,8 +609,8 @@ async function sshPeerRejectsStrangers() {
     try {
       const secondChannel = await peer.exec(client)
       secondChannel.end()
-    } catch {
-      secondChannelRefused = true
+    } catch (error) {
+      secondChannelRefused = isExecRefusal(error)
     }
     check('second exec channel refused', secondChannelRefused, '')
     const reply = await new Promise((resolve) => {

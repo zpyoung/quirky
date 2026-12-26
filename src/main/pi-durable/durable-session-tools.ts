@@ -224,8 +224,9 @@ export class PiDurableSessionTools {
 
   /** Opens the owner card for a write the worker parked, bound to the scope it was asked under. */
   private async needAsync(frame: PiDurableApprovalNeeded): Promise<void> {
-    const resolveScope = this.resolver.resolve.bind(this.resolver)
-    const scopeKey = await resolveScope()
+    const resolver = this.resolver
+    const scopeKey = await resolver
+      .resolve()
       .then(durableScopeKey)
       .catch(() => '')
     const projectKey =
