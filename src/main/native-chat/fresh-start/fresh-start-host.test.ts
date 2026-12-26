@@ -18,6 +18,7 @@ import {
   envelope,
   hostTestState
 } from '../agent-session-wire/structured-agent-session-host-test-harness'
+import type { HandoffManifest } from '../../../packages/plugin-sdk/handoff'
 import { ALL_SPENT } from '../check-plan/check-plan-records'
 import { filesNamedIn } from './approved-files'
 import { FreshStartRecords } from './fresh-start-records'
@@ -110,6 +111,25 @@ it('gives the agent the handoff with the first message, and with no later one', 
   expect(first.given[0]).toMatch(/Look at the timer first\.$/)
   await vi.waitFor(() => expect(records.ofSuccessor(SESSION)?.state).toBe('sent'))
 
+  expect((await send('Anything else?')).given).toEqual(['Anything else?'])
+})
+
+it('gives the handoff again when sent was recorded but no turn ever landed', async () => {
+  // Kill window: markSent persisted, then the host died before any provider turn.
+  records.markSent(
+    SESSION,
+    // SAFETY: manifest content is not read back on this path; only state matters.
+    {
+      version: 1,
+      id: 'manifest-1',
+      audit: { previousAttempts: [], withheld: [] }
+    } as unknown as HandoffManifest
+  )
+  const first = await send('Go on.')
+  expect(first.state).toBe('accepted')
+  expect(first.given).toHaveLength(1)
+  expect(first.given[0]).toContain(REQUEST)
+  await vi.waitFor(() => expect(records.ofSuccessor(SESSION)?.state).toBe('sent'))
   expect((await send('Anything else?')).given).toEqual(['Anything else?'])
 })
 

@@ -283,16 +283,18 @@ const killedAt = (killAt) => ({
             NOTE
       )
     // Queue first: a journal opener still queued is sent, not skipped. Then wire
-    // delivery, then admission (exact opener row plus a real turn lifecycle).
+    // delivery. Then the committed opener: host recovery re-attaches the handoff
+    // to the next send when no provider turn ever landed, so Go on proves it on
+    // the wire below instead of assuming it here.
     const waiting = await eventually('the queued, delivered or admitted handoff', async () => {
       const queued = await chat.queue(sessionId)
       if (queued.length > 0) {
         return queued
       }
-      if (inRequests('Fix the retries in')) {
+      if (inRequests('Fix the retries in') || (await openerRow())) {
         return []
       }
-      return (await openerRow()) && (await chat.turns(sessionId)).length > 0 ? [] : false
+      return false
     }).catch(async (error) => {
       const queued = await chat.queue(sessionId).catch(() => [])
       const turns = await chat.turns(sessionId).catch(() => [])

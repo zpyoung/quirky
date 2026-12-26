@@ -423,8 +423,17 @@ export function createHostFreshStarts({
 
   const attach: AttachFreshStart = async (sessionId) => {
     const owed = freshStarts.ofSuccessor(sessionId)
-    if (!owed || owed.state === 'sent' || owed.state === 'gone') {
+    if (!owed || owed.state === 'gone') {
       return null
+    }
+    // A crash can land after markSent persisted but before any provider turn
+    // exists; only a successor turn proves the handoff landed, else it is owed again.
+    if (owed.state === 'sent') {
+      const journal = host().sessions.get(sessionId)?.journal
+      if (!journal || journal.newestTurn()) {
+        return null
+      }
+      freshStarts.oweAgain(sessionId)
     }
     if (owed.state === 'preparing') {
       freshStarts.markStarted(sessionId)
