@@ -43,7 +43,7 @@ const idle = { working: false, stopped: false, ended: false, compacting: false }
 
 type Offers = {
   consultAvailable?: boolean
-  checkpointPreview?: (objectiveRevision: string) => Promise<string | null>
+  checkpointPreview?: () => Promise<string | null>
   priorEvidence?: string[]
 }
 
@@ -54,6 +54,7 @@ function setup(mode: PiProgressMode | (() => PiProgressMode), offers: Offers = {
     announce: (text) => observed.push(text)
   })
   let now = 1_000
+  const live = { stopped: false, pending: false }
   const recovery = new PiRpcProgressRecovery({
     observer,
     mode,
@@ -67,6 +68,12 @@ function setup(mode: PiProgressMode | (() => PiProgressMode), offers: Offers = {
     ...(offers.priorEvidence === undefined
       ? {}
       : { priorEvidence: () => offers.priorEvidence ?? [] }),
+    guard: async () => ({
+      stopped: live.stopped,
+      mode: typeof mode === 'function' ? mode() : mode,
+      scope: observer.objectiveScope(),
+      verificationPending: live.pending
+    }),
     now: () => now,
     cooldownMs: 60_000
   })
@@ -75,6 +82,7 @@ function setup(mode: PiProgressMode | (() => PiProgressMode), offers: Offers = {
     recovery,
     observed,
     said,
+    live,
     advance: (ms: number) => {
       now += ms
     }
@@ -213,6 +221,25 @@ describe('PiRpcProgressRecovery suppression', () => {
     expect(said).toEqual([])
   })
 
+  it('suppresses guidance while verification is pending without advancing', async () => {
+    const { observer, recovery, said, live } = setup('advise')
+    failBash(observer, 'c1', 10)
+    failBash(observer, 'c2', 20)
+    failBash(observer, 'c3', 30)
+    live.pending = true
+    expect(await recovery.atBoundary(idle)).toMatchObject({
+      kind: 'suppressed',
+      reason: 'verification_pending'
+    })
+    expect(said).toEqual([])
+    live.pending = false
+    // The same evidence still acts at the first rung: pending did not burn it.
+    expect(await recovery.atBoundary(idle)).toMatchObject({
+      kind: 'displayed',
+      step: 'advice'
+    })
+  })
+
   it('waits out the cooldown when evidence changed too soon', async () => {
     const { observer, recovery, said } = setup('recover')
     failBash(observer, 'c1', 10)
@@ -316,6 +343,77 @@ describe('PiRpcProgressRecovery bounded offers', () => {
     expect(await first).toMatchObject({ kind: 'preview', step: 'restore' })
   })
 
+  it('does not advance when a stop lands during the checkpoint lookup', async () => {
+    let release!: (value: string | null) => void
+    let previewCalls = 0
+    const { observer, recovery, said, advance, live } = setup('recover', {
+      consultAvailable: true,
+      checkpointPreview: () => {
+        previewCalls += 1
+        return previewCalls === 1
+          ? new Promise<string | null>((resolve) => {
+              release = resolve
+            })
+          : Promise.resolve('candidate 2 would change 1 file(s)')
+      }
+    })
+    failBash(observer, 'c1', 10)
+    failBash(observer, 'c2', 20)
+    await climb(observer, recovery, advance, ['c3', 'c4', 'c5', 'c6'])
+    failBash(observer, 'c7', 70)
+    advance(61_000)
+    const first = recovery.atBoundary(idle)
+    await vi.waitFor(() => expect(previewCalls).toBe(1))
+    live.stopped = true
+    release('candidate 2 would change 1 file(s)')
+    expect(await first).toMatchObject({
+      kind: 'suppressed',
+      step: 'restore',
+      reason: 'stale_after_lookup'
+    })
+    expect(said.join('\n')).not.toContain('candidate 2')
+    live.stopped = false
+    // Stale completion did not advance: the same evidence previews at the same rung.
+    expect(await recovery.atBoundary(idle)).toMatchObject({ kind: 'preview', step: 'restore' })
+    expect(said.join('\n')).toContain('candidate 2 would change 1 file(s)')
+  })
+
+  it('does not advance when a new instruction lands during the checkpoint lookup', async () => {
+    let release!: (value: string | null) => void
+    let previewCalls = 0
+    const { observer, recovery, said, advance } = setup('recover', {
+      consultAvailable: true,
+      checkpointPreview: () => {
+        previewCalls += 1
+        return previewCalls === 1
+          ? new Promise<string | null>((resolve) => {
+              release = resolve
+            })
+          : Promise.resolve('candidate 2 would change 1 file(s)')
+      }
+    })
+    failBash(observer, 'c1', 10)
+    failBash(observer, 'c2', 20)
+    await climb(observer, recovery, advance, ['c3', 'c4', 'c5', 'c6'])
+    failBash(observer, 'c7', 70)
+    advance(61_000)
+    const first = recovery.atBoundary(idle)
+    await vi.waitFor(() => expect(previewCalls).toBe(1))
+    observer.newObjective()
+    recovery.newObjective()
+    release('candidate 2 would change 1 file(s)')
+    expect(await first).toMatchObject({
+      kind: 'suppressed',
+      step: 'restore',
+      reason: 'stale_after_lookup'
+    })
+    expect(said.join('\n')).not.toContain('candidate 2')
+    expect(await recovery.atBoundary(idle)).toMatchObject({
+      kind: 'suppressed',
+      reason: 'no_verified_finding'
+    })
+  })
+
   it('does not re-act on identical evidence after a reconnect seeded from session evidence', async () => {
     const first = setup('advise')
     failBash(first.observer, 'c1', 10)
@@ -408,7 +506,10 @@ describe('PiRpcProgressRecovery through PiRpcTurns', () => {
       recovery = new PiRpcProgressRecovery({
         observer,
         mode,
-        announce: (text) => said.push(text)
+        announce: (text) => {
+          said.push(text)
+          lane.apply([{ type: 'activity', text }])
+        }
       })
       try {
         await turns.submit('send-1', 100, { type: 'prompt', message: 'hello' })
@@ -445,6 +546,36 @@ describe('PiRpcProgressRecovery through PiRpcTurns', () => {
         expect(send.mock.calls).toHaveLength(1)
         if (mode === 'advise') {
           expect(said.join('\n')).toContain('Progress guidance:')
+          // Authentic journal reconstruction: the guidance marker above reached the real
+          // session journal as a status item, so a fresh generation seeds its dedupe from
+          // the journal itself and does not re-act on the identical evidence.
+          await lane.flush()
+          const journalTexts: string[] = []
+          rig.sink.journalItems()?.visitItems((_itemId, _sequence, body) => {
+            if (body.kind === 'status') {
+              journalTexts.push(JSON.stringify(body))
+            }
+          })
+          expect(journalTexts.join('\n')).toContain('progress-guidance:')
+          const observer2 = new PiRpcProgressObserver('session-1', {
+            workspacePath: '/host/folder',
+            announce: () => {}
+          })
+          const said2: string[] = []
+          const recovery2 = new PiRpcProgressRecovery({
+            observer: observer2,
+            mode: 'advise',
+            announce: (text) => said2.push(text),
+            priorEvidence: () => journalTexts
+          })
+          failBash(observer2, 'c1', 10)
+          failBash(observer2, 'c2', 20)
+          failBash(observer2, 'c3', 30)
+          expect(await recovery2.atBoundary(idle)).toMatchObject({
+            kind: 'suppressed',
+            reason: 'evidence_unchanged'
+          })
+          expect(said2).toEqual([])
         } else {
           expect(said).toEqual([])
         }

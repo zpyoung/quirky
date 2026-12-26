@@ -189,16 +189,17 @@ describe('referee provider', () => {
 })
 
 describe('referee signals', () => {
+  const SCOPE = 'loop:1:objective:1'
   const finding = (overrides: Partial<ProgressFinding>): ProgressFinding => ({
     version: 1,
     pattern: 'identical-failure-retry',
-    scope: 'scope:1',
+    scope: 'matcher-internal',
     actor: 'agent',
     status: 'open',
     reason: 'identical_failure',
     confidence: 'high',
     evidence: ['e1', 'e2', 'e3'],
-    attempts: ['1', '2', '9'],
+    attempts: ['1', '2'],
     missingEvidence: [],
     count: 3,
     firstIndex: 0,
@@ -207,29 +208,29 @@ describe('referee signals', () => {
     ...overrides
   })
 
-  it('narrows findings to the input attempts with numeric confidence', () => {
+  it('binds findings to the input scope with numeric confidence', () => {
     expect(
       refereeSignals(
         [
           finding({}),
           finding({
             pattern: 'regression',
-            scope: 'scope:2',
+            scope: 'matcher-other',
             status: 'recovered',
             confidence: 'low',
             evidence: ['e9'],
             attempts: ['3'],
             firstIndex: 3
-          }),
-          finding({ attempts: ['9'] })
+          })
         ],
-        ['1', '2', '3']
+        ['1', '2', '3'],
+        SCOPE
       )
     ).toEqual([
       {
         version: 1,
         pattern: 'identical-failure-retry',
-        scope: 'scope:1',
+        scope: SCOPE,
         status: 'open',
         confidence: 0.9,
         evidence: ['e1', 'e2', 'e3'],
@@ -239,7 +240,7 @@ describe('referee signals', () => {
       {
         version: 1,
         pattern: 'regression',
-        scope: 'scope:2',
+        scope: SCOPE,
         status: 'recovered',
         confidence: 0.4,
         evidence: ['e9'],
@@ -249,19 +250,34 @@ describe('referee signals', () => {
     ])
   })
 
+  it('drops findings with foreign, duplicate or empty parts whole instead of trimming them', () => {
+    expect(
+      refereeSignals(
+        [
+          finding({ attempts: ['1', '9'] }),
+          finding({ attempts: ['1', '1'] }),
+          finding({ evidence: [] }),
+          finding({ evidence: ['e1', 'e1'] }),
+          finding({ evidence: ['raw command'] })
+        ],
+        ['1', '2', '3'],
+        SCOPE
+      )
+    ).toEqual([])
+  })
+
   it('never reads error-less evidence as confident', () => {
-    expect(refereeSignals([finding({ missingEvidence: ['error-signature'] })], ['1', '2'])).toEqual(
-      [expect.objectContaining({ confidence: 0.4 })]
-    )
+    expect(
+      refereeSignals([finding({ missingEvidence: ['error-signature'] })], ['1', '2'], SCOPE)
+    ).toEqual([expect.objectContaining({ confidence: 0.4 })])
   })
 
   it('dedupes the same finding repeated', () => {
-    expect(
-      refereeSignals(
-        [finding({ attempts: ['1', '2'] }), finding({ attempts: ['1', '2'] })],
-        ['1', '2']
-      )
-    ).toHaveLength(1)
+    expect(refereeSignals([finding({}), finding({})], ['1', '2'], SCOPE)).toHaveLength(1)
+  })
+
+  it('refuses to bind signals to an unusable scope', () => {
+    expect(refereeSignals([finding({})], ['1', '2'], 'has spaces')).toEqual([])
   })
 })
 
@@ -273,7 +289,7 @@ describe('old strict inputs', () => {
         {
           version: 1 as const,
           pattern: 'identical-failure-retry' as const,
-          scope: 'scope:1',
+          scope: 'example:work:goal:1',
           status: 'open' as const,
           confidence: 0.9,
           evidence: ['e1', 'e2', 'e3'],

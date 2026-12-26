@@ -73,8 +73,10 @@ export type PiRpcSessionDeps = {
   progressMode?: PiProgressMode | (() => PiProgressMode)
   /** Whether an independent consult surface is installed on this host (FAB-56 offers). */
   consultAvailable?: () => boolean
-  /** Real candidate-checkpoint preview text for one objective revision (#1713); null when none. */
-  checkpointPreview?: (sessionId: string, objectiveRevision: string) => Promise<string | null>
+  /** Real candidate-checkpoint preview text under the lane-1 revision (#1713); null when none. */
+  checkpointPreview?: (sessionId: string) => Promise<string | null>
+  /** Whether the check plan shows pending verification for this chat (FAB-52/FAB-49 port). */
+  verificationPending?: (sessionId: string) => Promise<boolean>
 }
 
 /** Both repeat messages Pi already streamed, so a long run can push them past the line limit. */
@@ -239,11 +241,18 @@ export class PiRpcSession {
           ...(deps.consultAvailable ? { consultAvailable: deps.consultAvailable } : {}),
           ...(deps.checkpointPreview
             ? {
-                checkpointPreview: (objectiveRevision: string) =>
-                  deps.checkpointPreview?.(input.identity.sessionId, objectiveRevision) ??
-                  Promise.resolve(null)
+                checkpointPreview: () =>
+                  deps.checkpointPreview?.(input.identity.sessionId) ?? Promise.resolve(null)
               }
             : {}),
+          guard: async () => ({
+            stopped: this.turns.stopSignal.aborted,
+            mode: resolveProgressMode(),
+            scope: this.progress?.objectiveScope() ?? '',
+            verificationPending: deps.verificationPending
+              ? await deps.verificationPending(input.identity.sessionId).catch(() => false)
+              : false
+          }),
           priorEvidence: priorGuidanceTexts
         })
       : null

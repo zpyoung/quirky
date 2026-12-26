@@ -15,6 +15,7 @@ import { HarnessBridgeRecords } from './harness-bridge/harness-bridge-records'
 import { piRpcLaunchPart } from './rpc-launch-resolution'
 import { PiRpcSessionAdapter } from './rpc-session-adapter'
 import { UNAVAILABLE_CONSULT_SERVICE } from '../native-chat/consult/consult-service-contract'
+import { piCandidateObjectiveRevision } from '../../shared/pi-candidate-checkpoint'
 import { PI_RPC_RUNTIME_METADATA, piRpcRuntimeMetadata } from './rpc-runtime-metadata'
 import { sharedPiSessionHistory } from './pi-session-history'
 
@@ -53,11 +54,12 @@ function createPiRpcAdapter(
       const host = context.host()
       return host !== null && host.consults !== UNAVAILABLE_CONSULT_SERVICE
     },
-    checkpointPreview: async (sessionId, objectiveRevision) => {
+    checkpointPreview: async (sessionId) => {
       const host = context.host()
       if (!host) {
         return null
       }
+      const objectiveRevision = piCandidateObjectiveRevision()
       const listed = await host.candidateCheckpoints
         .list({ sessionId, objectiveRevision })
         .catch(() => null)
@@ -76,7 +78,21 @@ function createPiRpcAdapter(
       if (!preview?.ok) {
         return `candidate ${current.reference.candidate} exists; its preview was refused (${preview?.reason ?? 'unavailable'})`
       }
+      if (
+        preview.reference.objectiveRevision !== objectiveRevision ||
+        preview.reference.epoch !== listed.epoch
+      ) {
+        return `candidate ${preview.reference.candidate} is stale; refusing to preview it across revisions`
+      }
       return `candidate ${preview.reference.candidate} would change ${preview.files.length} file(s)${preview.losses.length > 0 ? ` and lose the current content of ${preview.losses.length} file(s)` : ''}${preview.outstanding.length > 0 ? `; ${preview.outstanding.length} file(s) were changed by an unknown owner` : ''}`
+    },
+    verificationPending: async (sessionId) => {
+      const plan = context.host()?.checkPlan.of(sessionId) ?? null
+      if (!plan) {
+        return false
+      }
+      const list = await plan.current().catch(() => null)
+      return list?.items.some((item) => item.status === 'pending') ?? false
     },
     ...(deps.openPiConnection ? { openConnection: deps.openPiConnection } : {}),
     ...(deps.readProcessStartTime ? { readProcessStartTime: deps.readProcessStartTime } : {}),

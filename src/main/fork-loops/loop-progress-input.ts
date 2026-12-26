@@ -239,19 +239,22 @@ export async function loopProgressInput(
     return null
   }
   // Matcher findings name attempts `n:attempt`; this input names them `n.attempt`.
+  const subject = `loop:${loop.id}`
+  const objective = `objective:${loop.objective.revision}`
   const recorded = recorder?.recentWithOmitted(loop.id)
   const signals = refereeSignals(
     (recorded ? loopProgressFindings(recorded.attempts, recorded.omitted) : []).map((finding) => ({
       ...finding,
       attempts: finding.attempts.map((token) => token.replace(':', '.'))
     })),
-    attempts.map(({ attempt }) => attempt)
+    attempts.map(({ attempt }) => attempt),
+    `${subject}:${objective}`
   )
   return {
     version: 1,
     at: input.now,
-    subject: `loop:${loop.id}`,
-    objective: `objective:${loop.objective.revision}`,
+    subject,
+    objective,
     attempts,
     // with approaches on record the rules name courses, which a loop that acts must be able to take
     approaches:

@@ -71,6 +71,7 @@ export type ProgressInput = {
 /**
  * One shared-matcher pattern over the input's attempts, in the wire's own terms: confidence is
  * numeric, `attempts` names attempts in this input, and `evidence` carries event IDs only.
+ * `scope` binds the signal to exactly one input: `${subject}:${objective}`.
  */
 export type RefereeSignal = {
   version: 1
@@ -201,12 +202,14 @@ export declare function refereeInterventions(
   records: readonly RefereeRecord[]
 ): ProgressInput['interventions']
 /**
- * The signals an input may carry for `findings`: open ones only, attempts narrowed to
- * `attempts`, confidence numeric. Recovered findings and unknown matcher versions are dropped.
+ * The signals an input may carry for `findings`, bound to `scope`: a finding with a foreign,
+ * duplicate or out-of-input attempt, or empty or duplicate evidence, is dropped whole.
+ * Recovered findings ride along as history and unknown matcher versions are dropped.
  */
 export declare function refereeSignals(
   findings: readonly ProgressFinding[] | null | undefined,
-  attempts: Iterable<string>
+  attempts: Iterable<string>,
+  scope: string
 ): RefereeSignal[]
 export declare function refereeHandoffChoice(
   record: Pick<RefereeRecord, 'recommendation' | 'effective'>

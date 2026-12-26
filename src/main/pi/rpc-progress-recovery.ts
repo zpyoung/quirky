@@ -30,19 +30,33 @@ export type PiProgressBoundaryContext = {
   compacting: boolean
 }
 
+/** Live eligibility, re-read around every async surface lookup before anything is announced. */
+export type PiProgressGuardState = {
+  stopped: boolean
+  mode: PiProgressMode
+  scope: string
+  verificationPending: boolean
+}
+
 export type PiRpcProgressRecoveryOptions = {
   observer: PiRpcProgressObserver
   /** Read at every boundary, so turning advice off stops the next suggestion at once. */
   mode: PiProgressMode | (() => PiProgressMode)
   /** Says a decision in plain words on the existing activity surface. */
   announce: (text: string) => void
+  /**
+   * Re-reads stop, mode, objective scope and pending verification from the owning session.
+   * Consulted before acting and again after async lookups; a mismatch suppresses the
+   * announcement as stale without advancing the ladder.
+   */
+  guard?: () => Promise<PiProgressGuardState>
   /** Whether an independent consult surface is installed on this host; absent means unknown. */
   consultAvailable?: () => boolean | Promise<boolean>
   /**
-   * Real candidate-checkpoint preview text for one objective revision, from the guarded
-   * candidate surface (#1713); null when no candidate is recorded for that revision.
+   * Real candidate-checkpoint preview text from the guarded candidate surface (#1713), looked
+   * up under the stable lane-1 objective revision; null when no candidate is recorded there.
    */
-  checkpointPreview?: (objectiveRevision: string) => Promise<string | null>
+  checkpointPreview?: () => Promise<string | null>
   /**
    * Prior session evidence lines (journal texts) that may carry `progress-guidance:` markers
    * from an earlier generation of this same session, so reconnects cannot re-act on the
@@ -109,8 +123,11 @@ const CONFIDENCE_RANK = { high: 3, medium: 2, low: 1 } as const
  * The one delivery owner for Pi progress guidance and bounded recovery (FAB-56, FAB-77). It
  * revalidates matcher evidence at each idle turn boundary and shows at most one note per
  * evidence revision: the ladder only advances when the evidence itself changes, never merely
- * because a later boundary arrives. Dedupe survives reconnects through the guidance markers
- * already written into the session journal, and overlapping boundaries cannot double-act.
+ * because a later boundary arrives. Pending verification suppresses guidance outright, and
+ * eligibility is re-read after every async surface lookup so a stop, a mode change, pending
+ * verification, or a new user instruction landing mid-lookup suppresses the announcement as
+ * stale without advancing. Dedupe survives reconnects through the guidance markers already
+ * written into the session journal, and overlapping boundaries cannot double-act.
  */
 export class PiRpcProgressRecovery {
   private readonly actedDigests = new Set<string>()
@@ -122,11 +139,13 @@ export class PiRpcProgressRecovery {
   private lastActionAt: number | null = null
   private busy = false
   private seeded = false
+  private generation = 0
 
   constructor(private readonly options: PiRpcProgressRecoveryOptions) {}
 
   /** A new user request ends the old window: its guidance allowance and cooldown start over. */
   newObjective(): void {
+    this.generation += 1
     this.trackedScope = null
     this.guidanceThisObjective = 0
     this.lastActionAt = null
@@ -225,6 +244,13 @@ export class PiRpcProgressRecovery {
     return `Progress guidance: ${PATTERN_TEXT[finding.pattern]} (${finding.count} times). ${NEXT_STEP[step] ?? NEXT_STEP.advice}${this.marker(short)}`
   }
 
+  private async readGuard(): Promise<PiProgressGuardState | null> {
+    if (this.options.guard === undefined) {
+      return null
+    }
+    return this.options.guard().catch(() => null)
+  }
+
   /**
    * One actionable-boundary pass. Returns the decision taken; every suppression is recorded
    * with its reason, overlapping calls are refused while one is in flight, and nothing here
@@ -245,6 +271,7 @@ export class PiRpcProgressRecovery {
   }
 
   private async decide(context: PiProgressBoundaryContext): Promise<PiProgressDecision> {
+    const generation = this.generation
     const mode = this.mode()
     if (mode === 'off') {
       return this.record('suppressed', 'none', 'mode_off', null, null)
@@ -282,6 +309,18 @@ export class PiRpcProgressRecovery {
       this.lastActedByFinding.set(findingKey, key)
       return this.record('suppressed', step, 'evidence_unchanged', finding, key)
     }
+    // Pending verification (check plan, CI, or an active correction) suppresses guidance
+    // outright; the ladder does not advance while it stands.
+    const guardStart = await this.readGuard()
+    if (guardStart?.verificationPending === true) {
+      return this.record('suppressed', step, 'verification_pending', finding, key)
+    }
+    if (
+      guardStart !== null &&
+      (guardStart.stopped || guardStart.mode !== mode || guardStart.scope !== scope)
+    ) {
+      return this.record('suppressed', step, 'stale_after_lookup', finding, key)
+    }
     const cooldownMs = this.options.cooldownMs ?? DEFAULT_COOLDOWN_MS
     if (this.lastActionAt !== null && this.now() - this.lastActionAt < cooldownMs) {
       return this.record('suppressed', step, 'cooldown', finding, key)
@@ -300,6 +339,33 @@ export class PiRpcProgressRecovery {
       return this.record('suppressed', step, 'guidance_limit', finding, key)
     }
 
+    // Async surface lookups happen before anything is marked acted: stale completion must
+    // not advance the ladder or burn the evidence revision.
+    let consultAvailable = false
+    if (step === 'consult' && this.options.consultAvailable !== undefined) {
+      consultAvailable = await Promise.resolve(this.options.consultAvailable()).catch(() => false)
+    }
+    let preview: string | null | undefined
+    if (step === 'restore') {
+      preview =
+        this.options.checkpointPreview === undefined
+          ? undefined
+          : await this.options.checkpointPreview().catch(() => null)
+    }
+    const guardAfter = await this.readGuard()
+    const stale =
+      this.generation !== generation ||
+      (guardAfter !== null &&
+        (guardAfter.stopped ||
+          guardAfter.mode !== mode ||
+          guardAfter.scope !== scope ||
+          guardAfter.verificationPending))
+    if (stale) {
+      const reason =
+        guardAfter?.verificationPending === true ? 'verification_pending' : 'stale_after_lookup'
+      return this.record('suppressed', step, reason, finding, key)
+    }
+
     this.actedDigests.add(short)
     this.lastActedByFinding.set(findingKey, key)
     this.stepByFinding.set(findingKey, Math.min(stepIndex + 1, LADDER.length - 1))
@@ -311,10 +377,7 @@ export class PiRpcProgressRecovery {
       return this.record('displayed', step, 'shown', finding, key)
     }
     if (step === 'consult') {
-      const available = this.options.consultAvailable
-        ? await Promise.resolve(this.options.consultAvailable()).catch(() => false)
-        : false
-      if (available) {
+      if (consultAvailable) {
         this.options.announce(`${CONSULT_OFFER}${this.marker(short)}`)
         return this.record('offered', step, 'consult_available', finding, key)
       }
@@ -326,11 +389,10 @@ export class PiRpcProgressRecovery {
       return this.record('offered', step, 'fresh_context_available', finding, key)
     }
     // restore: a real preview from the guarded candidate surface, never an execution.
-    if (this.options.checkpointPreview === undefined) {
+    if (preview === undefined) {
       this.options.announce(`${CHECKPOINT_SURFACE_UNAVAILABLE}${this.marker(short)}`)
       return this.record('fallback', step, 'checkpoint_surface_unavailable', finding, key)
     }
-    const preview = await this.options.checkpointPreview(scope).catch(() => null)
     if (preview !== null) {
       this.options.announce(
         `Progress recovery: ${preview}. Restoring needs your explicit decision through the checkpoint surface; nothing was restored.${this.marker(short)}`

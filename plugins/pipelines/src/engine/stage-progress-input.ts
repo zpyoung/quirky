@@ -247,15 +247,17 @@ export function stageProgressInput(
 ): ProgressInput {
   const attempts = progressAttempts(state)
   const subject = `stage:${sha256Hex(JSON.stringify([run.runId, stage.id]))}`
+  const objective = `definition:${run.definitionRevision}`
   const signals = refereeSignals(
     matchProgressEvents(stageSignalEvents(attempts, sha256Hex(subject))).findings,
-    attempts.map(({ attempt }) => attempt)
+    attempts.map(({ attempt }) => attempt),
+    `${subject}:${objective}`
   )
   return {
     version: 1,
     at: nowMs,
     subject,
-    objective: `definition:${run.definitionRevision}`,
+    objective,
     attempts,
     approaches: null,
     ...(signals.length > 0 ? { signals } : {}),

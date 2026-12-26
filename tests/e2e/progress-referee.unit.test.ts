@@ -500,6 +500,9 @@ describe('matcher signals carried to the referee', () => {
         count: 3
       })
     ])
+    expect(inputs.at(-1)?.signals?.[0]?.scope).toBe(
+      `${inputs.at(-1)?.subject}:${inputs.at(-1)?.objective}`
+    )
   })
 
   it('carries the same verified signal from a loop', async () => {
@@ -512,6 +515,9 @@ describe('matcher signals carried to the referee', () => {
         count: 3
       })
     ])
+    expect(inputs.at(-1)?.signals?.[0]?.scope).toBe(
+      `${inputs.at(-1)?.subject}:${inputs.at(-1)?.objective}`
+    )
   })
 
   it('carries no identical-failure signal while failures keep changing', async () => {

@@ -91,7 +91,9 @@ function isSignal(value) {
     isAmount(value.confidence) &&
     value.confidence <= 1 &&
     isListOf(value.evidence, isToken) &&
+    value.evidence.length > 0 &&
     isListOf(value.attempts, isToken) &&
+    new Set(value.attempts).size === value.attempts.length &&
     isCount(value.count)
   )
 }
@@ -154,7 +156,13 @@ export function isProgressInput(value) {
     nullable(value.approaches, (list) =>
       isListOf(list, (entry) => about(entry, 'approach', isToken))
     ) &&
-    (value.signals === undefined || isListOf(value.signals, isSignal)) &&
+    (value.signals === undefined ||
+      (isListOf(value.signals, isSignal) &&
+        value.signals.every(
+          (signal) =>
+            signal.scope === `${value.subject}:${value.objective}` &&
+            signal.attempts.every((attempt) => names.has(attempt))
+        ))) &&
     isListOf(value.interventions, (entry) =>
       about(entry, 'action', (action) => INTERVENTIONS.includes(action))
     ) &&
@@ -305,10 +313,12 @@ function judge(input) {
   // change of course. Older, spanning or duplicated signals are stale, however strong.
   const indexOf = new Map(attempts.map(({ attempt }, index) => [attempt, index]))
   const cursor = Math.max(gainedAt, gainedAt + 1 + changedCourseAt)
+  const expectedScope = `${input.subject}:${input.objective}`
   const verified = [...(input.signals ?? [])]
     .sort((a, b) => b.confidence - a.confidence || b.count - a.count)
     .find(
       (signal) =>
+        signal.scope === expectedScope &&
         signal.status === 'open' &&
         signal.confidence >= VERIFIED_MIN_CONFIDENCE &&
         signal.count >= VERIFIED_MIN_COUNT &&
@@ -316,7 +326,7 @@ function judge(input) {
         signal.attempts.every(
           (attempt) => indexOf.has(attempt) && indexOf.get(attempt) >= cursor
         ) &&
-        signal.attempts.filter((attempt) => indexOf.get(attempt) > cursor).length >= 2
+        new Set(signal.attempts.filter((attempt) => indexOf.get(attempt) > cursor)).size >= 2
     )
   // Tool-level matcher evidence can verify a stall the attempt-level repeat check cannot see.
   if (verified && REPEATS_TO_STALL > repeated.length) {
@@ -579,42 +589,45 @@ function downgradedConfidence(finding) {
   return missing.length > 0 ? Math.min(mapped, 0.4) : mapped
 }
 
-export function refereeSignals(findings, attempts) {
-  if (!Array.isArray(findings)) {
+/**
+ * The signals an input may carry for matcher `findings`, bound to `scope` (the builder's
+ * `${subject}:${objective}`): a finding with a foreign, duplicate or out-of-input attempt,
+ * or with empty, duplicate or non-token evidence, is dropped whole — never trimmed into an
+ * apparently actionable subset. Recovered findings ride along as history; the judge ignores
+ * them.
+ */
+export function refereeSignals(findings, attempts, scope) {
+  if (!Array.isArray(findings) || !isToken(scope)) {
     return []
   }
   const named = new Set(attempts)
   const seen = new Set()
+  const complete = (list, valid) =>
+    Array.isArray(list) &&
+    list.length > 0 &&
+    list.every(valid) &&
+    new Set(list).size === list.length
   return findings
     .filter(
       (finding) =>
         finding?.version === 1 &&
         SIGNAL_PATTERNS.includes(finding.pattern) &&
         (finding.status === 'open' || finding.status === 'recovered') &&
-        isToken(finding.scope)
+        complete(finding.attempts, (attempt) => named.has(attempt)) &&
+        complete(finding.evidence, (id) => isToken(id))
     )
     .map((finding) => ({
       version: 1,
       pattern: finding.pattern,
-      scope: finding.scope,
+      scope,
       status: finding.status,
       confidence: downgradedConfidence(finding),
-      evidence: (Array.isArray(finding.evidence) ? finding.evidence : [])
-        .filter((id) => isToken(id))
-        .slice(0, REFEREE_ATTEMPT_LIMIT),
-      attempts: (Array.isArray(finding.attempts) ? finding.attempts : []).filter((attempt) =>
-        named.has(attempt)
-      ),
+      evidence: finding.evidence.slice(0, REFEREE_ATTEMPT_LIMIT),
+      attempts: [...finding.attempts],
       count: isCount(finding.count) ? finding.count : 0,
       firstIndex: isCount(finding.firstIndex) ? finding.firstIndex : 0
     }))
-    .filter((signal) => signal.attempts.length > 0)
-    .sort(
-      (a, b) =>
-        a.pattern.localeCompare(b.pattern) ||
-        a.firstIndex - b.firstIndex ||
-        a.scope.localeCompare(b.scope)
-    )
+    .sort((a, b) => a.pattern.localeCompare(b.pattern) || a.firstIndex - b.firstIndex)
     .filter((signal) => {
       const key = `${signal.pattern}:${signal.scope}:${signal.attempts.join(',')}`
       if (seen.has(key)) {
