@@ -274,11 +274,23 @@ const killedAt = (killAt) => ({
     const { sessionId } = retried
     const inRequests = (text) =>
       chat.requests.slice(before).some(({ body }) => askedText(body).includes(text))
-    // Both outcomes stay reachable for the whole window: a handoff delivered while
-    // waiting is recognized from the persisted requests on a later poll, and one
-    // still queued is recognized from the queue; neither is posted past unconfirmed.
+    // Third durable state: killed after the turn was admitted to the journal but
+    // before wire submission, so neither requests nor queue carry the handoff.
+    // The handoff text in this chat's own user rows is the evidence it is recorded.
+    const inDurableTurns = async (text) =>
+      (await chat.rows(sessionId)).some(
+        ({ body }) =>
+          body.kind === 'message' &&
+          body.role === 'user' &&
+          body.blocks
+            .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+            .join('\n')
+            .includes(text)
+      )
+    // Every outcome stays reachable for the whole window: delivered on the wire,
+    // admitted durably, or still queued; none is posted past unconfirmed.
     const waiting = await eventually('the queued or delivered handoff', async () => {
-      if (inRequests('Fix the retries in')) {
+      if (inRequests('Fix the retries in') || (await inDurableTurns('Fix the retries in'))) {
         return []
       }
       const queued = await chat.queue(sessionId)
