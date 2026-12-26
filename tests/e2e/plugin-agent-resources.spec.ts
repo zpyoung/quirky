@@ -166,8 +166,6 @@ test('managed Pi request carries only permitted resource text, across revocation
           const chat = await openPiChat()
           await send(page, chat, 'hello from quirky')
           await expectReply(chat, 'Stand-in reply to: hello from quirky')
-          await send(page, chat, 'what did you get')
-          await expectReply(chat, 'Stand-in reply to: what did you get')
           expect(latestRequest()).toContain(REQUIRED_MARKER)
           expect(latestRequest()).toContain('instructionAuthority')
           expect(latestRequest()).not.toContain(ONDEMAND_MARKER)

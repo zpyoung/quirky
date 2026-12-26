@@ -226,7 +226,10 @@ describe('the licensed agent-manifest source', () => {
     const { sources } = manifestHost(
       async () => ({
         available: true,
-        result: { manifest: { unresolved: [] }, agentManifest: [item], checkedAt: 7 }
+        result: {
+          ok: true,
+          value: { manifest: { unresolved: [] }, agentManifest: [item], checkedAt: 7 }
+        }
       }),
       true
     )
