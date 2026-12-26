@@ -2030,6 +2030,17 @@
         "tests/e2e/paired-loop-controls.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "evaluations-measured-payback-governance",
+      "sourceSha": "bd2ab87f7f4824b4f09977ebf509d1b96150c5dd",
+      "runId": 51977391941,
+      "specs": [
+        "tests/e2e/native-chat-plugin-limits.spec.ts",
+        "tests/e2e/packaged-evaluations.spec.ts",
+        "tests/e2e/evaluations-experiments.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
