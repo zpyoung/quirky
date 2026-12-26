@@ -4,9 +4,18 @@
 
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  symlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { EditVersions } from '../../../pi/harness-bridge/edit-versions'
 import {
@@ -192,7 +201,7 @@ it('refuses to delete a foreign folder sitting at the recorded path', async () =
   if (!exported.ok) {
     throw new Error('export refused')
   }
-  const parent = join(exported.export.path, '..')
+  const parent = dirname(exported.export.path)
   await rm(exported.export.path, { recursive: true, force: true })
   await mkdir(exported.export.path)
   await writeFile(join(exported.export.path, 'keep.txt'), 'not the copy\n')
@@ -253,7 +262,7 @@ it('never deletes a sibling sitting beside the copy', async () => {
   if (!exported.ok) {
     throw new Error('export refused')
   }
-  const parent = join(exported.export.path, '..')
+  const parent = dirname(exported.export.path)
   await writeFile(join(parent, 'sibling.txt'), 'beside the copy\n')
   expect(await exportsService.cleanupExport('chat', exported.export.id)).toEqual({
     ok: false,
@@ -313,4 +322,57 @@ it('scopes cleanup joins to the owning session', async () => {
   expect(ownerAgain).toEqual({ ok: true })
   expect(stranger).toEqual({ ok: false, reason: 'gone' })
   expect(existsSync(exported.export.path)).toBe(false)
+})
+
+it('refuses cleanup when the destination is a symlink to another worktree at the same commit', async () => {
+  const { records, candidates, exportsService } = start()
+  await candidates.record('chat', { objectiveRevision: REV })
+  const exported = await exportsService.exportCandidate('chat', {
+    objectiveRevision: REV,
+    candidate: 1
+  })
+  if (!exported.ok) {
+    throw new Error('export refused')
+  }
+  const stored = records.candidateExports.exportById('chat', exported.export.id)
+  if (!stored) {
+    throw new Error('export record missing')
+  }
+  const other = await mkdtemp(join(tmpdir(), 'quirky-candidate-exports-other-'))
+  const otherPath = join(other, 'workspace')
+  execFileSync('git', ['worktree', 'add', '--detach', otherPath, stored.heldCommit], {
+    cwd: folder,
+    encoding: 'utf8'
+  })
+  await rm(exported.export.path, { recursive: true, force: true })
+  await symlink(otherPath, exported.export.path)
+
+  expect(await exportsService.cleanupExport('chat', exported.export.id)).toEqual({
+    ok: false,
+    reason: 'unavailable'
+  })
+  expect(await readFile(join(otherPath, 'a.txt'), 'utf8')).toBe('a start\n')
+  await rm(other, { recursive: true, force: true })
+})
+
+it('refuses cleanup when the recorded parent was redirected', async () => {
+  const { candidates, exportsService } = start()
+  await candidates.record('chat', { objectiveRevision: REV })
+  const exported = await exportsService.exportCandidate('chat', {
+    objectiveRevision: REV,
+    candidate: 1
+  })
+  if (!exported.ok) {
+    throw new Error('export refused')
+  }
+  const parent = dirname(exported.export.path)
+  const moved = `${parent}-moved`
+  await rename(parent, moved)
+  await symlink(moved, parent)
+
+  expect(await exportsService.cleanupExport('chat', exported.export.id)).toEqual({
+    ok: false,
+    reason: 'unavailable'
+  })
+  expect(await readFile(join(moved, 'workspace', 'a.txt'), 'utf8')).toBe('a start\n')
 })

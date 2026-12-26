@@ -26,6 +26,7 @@ import {
   candidateExportIdentity,
   heldCommitOf,
   materializeCandidateExport,
+  treeOfCommit,
   registeredWorktreePaths,
   removeCandidateExport
 } from './pi-candidate-checkpoint-tree'
@@ -50,6 +51,7 @@ async function removeIfEmptyExportParent(parent: string): Promise<boolean> {
   const tmp = await realpath(tmpdir()).catch(() => null)
   if (
     !canonical ||
+    canonical !== parent ||
     !tmp ||
     dirname(canonical) !== tmp ||
     !basename(canonical).startsWith(EXPORT_PARENT_PREFIX)
@@ -74,6 +76,7 @@ async function isCanonicalExportParent(parent: string): Promise<boolean> {
   const tmp = await realpath(tmpdir()).catch(() => null)
   return (
     canonical !== null &&
+    canonical === parent &&
     tmp !== null &&
     dirname(canonical) === tmp &&
     basename(canonical).startsWith(EXPORT_PARENT_PREFIX)
@@ -133,8 +136,11 @@ export class PiCandidateExports {
     this.creating.add(creatingKey)
     try {
       const heldCommit = await heldCommitOf(root, candidate.heldRef)
-      if (!heldCommit) {
-        await removeIfEmptyExportParent(parent)
+      // The checkout is made from this immutable commit, never the mutable ref; the commit
+      // must still hold exactly the candidate's pinned tree before anything is recorded.
+      const heldTree = heldCommit ? await treeOfCommit(root, heldCommit) : null
+      if (!heldCommit || heldTree === null || heldTree !== candidate.input) {
+        await removeIfEmptyExportParent(canonicalParent)
         return refused('unavailable')
       }
       let stored: StoredCandidateExport
@@ -152,14 +158,14 @@ export class PiCandidateExports {
           heldCommit
         })
       } catch {
-        await removeIfEmptyExportParent(parent)
+        await removeIfEmptyExportParent(canonicalParent)
         return refused('unavailable')
       }
       try {
-        await materializeCandidateExport(root, candidate.heldRef, destination)
+        await materializeCandidateExport(root, heldCommit, destination)
       } catch {
         await removeCandidateExport(candidate.gitCommonDir, destination).catch(() => undefined)
-        if (await removeIfEmptyExportParent(parent)) {
+        if (await removeIfEmptyExportParent(canonicalParent)) {
           this.deps.records.candidateExports.markExportCleaned(stored.id)
         }
         return refused('unavailable')

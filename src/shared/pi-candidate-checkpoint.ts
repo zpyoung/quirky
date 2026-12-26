@@ -233,18 +233,6 @@ export const PiCandidateExportCleanupResultSchema: z.ZodType<PiCandidateExportCl
     z.object({ ok: z.literal(false), reason: Refusal }).strict()
   ])
 
-/**
- * The objective revision a client browsing one chat's candidates names. The host keys candidates
- * by session and workspace as well, so one stable token per chat keeps baseline/current/best
- * together across restarts; FAB-47 owns revision-specific verification display and may supersede
- * this derivation, which would strand candidates recorded under it.
- */
-export const PI_CANDIDATE_OBJECTIVE_REVISION = 'pi-objective-v1'
-
-export function piCandidateObjectiveRevision(): string {
-  return PI_CANDIDATE_OBJECTIVE_REVISION
-}
-
 export const PiCandidateRecordResultSchema: z.ZodType<PiCandidateRecordResult> =
   z.discriminatedUnion('ok', [
     z.object({ ok: z.literal(true), candidate: PiCandidateViewSchema }).strict(),
@@ -275,4 +263,14 @@ export function staleCandidateReason(
     return 'the candidate does not match the one that was named'
   }
   return now.epoch === reference.epoch ? null : 'the files were restored since it was named'
+}
+
+/**
+ * The one objective revision plain Pi chats record candidate checkpoints under (the merged
+ * candidate-checkpoint contract desktop and mobile recorders use). Checkpoint lookup for
+ * recovery must use exactly this revision and refuse stale ones: it must never fall back to
+ * another revision, and it is distinct from any chat observer's own objective identity.
+ */
+export function piCandidateObjectiveRevision(): string {
+  return 'pi-objective-v1'
 }

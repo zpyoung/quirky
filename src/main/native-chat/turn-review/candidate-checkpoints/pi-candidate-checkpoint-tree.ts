@@ -191,6 +191,16 @@ export async function heldCommitOf(folder: string, ref: string): Promise<string 
   }
 }
 
+/** The tree `commit` holds, or null when git cannot resolve it. */
+export async function treeOfCommit(folder: string, commit: string): Promise<string | null> {
+  try {
+    const { stdout } = await git(folder, ['rev-parse', '--verify', `${commit}^{tree}`])
+    return stdout.trim() || null
+  } catch {
+    return null
+  }
+}
+
 /**
  * Whether the folder at `destination` is still the worktree this export made, proven against
  * the commit recorded at creation, never the ref re-resolved now: its `.git` file points at a
@@ -209,6 +219,11 @@ export async function candidateExportIdentity(args: {
   const canonicalDestination = await realpath(destination).catch(() => null)
   if (!canonicalDestination) {
     return 'missing'
+  }
+  // The recorded destination is canonical (creation stores it so); any redirect — a symlink
+  // to another worktree at the same commit included — is a different folder than the copy.
+  if (canonicalDestination !== destination) {
+    return 'replaced'
   }
   let dotGit: string
   try {
