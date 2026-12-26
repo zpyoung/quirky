@@ -281,7 +281,11 @@ export function createHostFreshStarts({
       approval: before.approval
     }
     freshStarts.begin(start)
-    if (await restChat(host(), session, sessionId, stopCutsWork(host(), sessionId))) {
+    // A host that ended under the agent left a lease nobody released: only this can prove its end.
+    if (
+      (await host().reconcileLeases(sessionId)) ||
+      (await restChat(host(), session, sessionId, stopCutsWork(host(), sessionId)))
+    ) {
       return refused('agent-running')
     }
     if (specialists()?.isClear(sessionId) === false) {
