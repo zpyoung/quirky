@@ -7,6 +7,7 @@ import { agentSessionFailureWords } from '../../shared/agent-session-failure-wor
 import type { AgentSessionDispatchOutcome } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 import type { JsonlRpcRecord } from '../jsonl-rpc/peer'
 import { piRpcPromptReplySchema } from './rpc-protocol'
+import type { PiRpcProgressRecovery } from './rpc-progress-recovery'
 
 type Submission = {
   id: string
@@ -30,6 +31,12 @@ type DeliveryDeps = {
   failed: (error: Error) => void
   beforeWrite?: () => void
   refused?: () => void
+  /**
+   * Pending guidance consulted at the definitive write point: after the authorization
+   * callback passes, inside the serialized write chain, never before it. Typed through
+   * the recovery owner's consumption signature; a refusal there never blocks the send.
+   */
+  guidance?: PiRpcProgressRecovery['forNextTurn']
 }
 
 /** Idless prompt acknowledgements are FIFO and may wait indefinitely on extension dialogs. */
@@ -57,6 +64,8 @@ export class PiRpcPromptDelivery {
   private readonly pending = new Set<Submission>()
   private heldBytes = 0
   private ended = false
+  /** Serializes definitive writes so a guidance lookup cannot reorder or enter ahead. */
+  private writeTail = Promise.resolve()
   private readonly agentName: string
   constructor(private readonly deps: DeliveryDeps) {
     this.agentName = deps.agentName ?? 'Pi'
@@ -73,7 +82,8 @@ export class PiRpcPromptDelivery {
     id: string,
     at: number,
     frame: JsonlRpcRecord,
-    before?: () => Promise<void>
+    before?: () => Promise<void>,
+    continuation?: boolean
   ): Promise<AgentSessionDispatchOutcome> {
     if (this.ended) {
       throw new Error(`${this.agentName} prompt queue unavailable`)
@@ -90,16 +100,49 @@ export class PiRpcPromptDelivery {
       if (this.ended) {
         throw new Error(`${this.agentName} ended before writing the prompt`)
       }
-      this.deps.beforeWrite?.()
-      this.acknowledgements.push(submission)
-      this.waiting.push(submission)
-      await this.deps.send(frame)
-      return { state: 'admitted' }
     } catch {
       this.remove(submission)
       this.deps.refused?.()
       return { state: 'unknown', reason: `${this.agentName} prompt write did not settle` }
     }
+    // Definitive dispatch boundary: authorization has passed and this write is next in
+    // arrival order. Guidance is consulted only here, inside the chain, so a refused or
+    // displaced send never consumes a reservation and lookups cannot reorder writes.
+    const attempt = this.writeTail.then(async () => {
+      try {
+        if (this.ended) {
+          throw new Error(`${this.agentName} ended before writing the prompt`)
+        }
+        this.deps.beforeWrite?.()
+        const text = await this.deps.guidance?.(frame, continuation === true).catch(() => null)
+        let written = frame
+        if (text && typeof frame.message === 'string') {
+          written = { ...frame, message: `${text}\n\n${frame.message}` }
+        }
+        if (written !== frame) {
+          const guidedBytes = Buffer.byteLength(JSON.stringify(written))
+          this.heldBytes += guidedBytes - submission.bytes
+          submission.bytes = guidedBytes
+          submission.frame = written
+        }
+        this.acknowledgements.push(submission)
+        this.waiting.push(submission)
+        await this.deps.send(written)
+        return { state: 'admitted' as const }
+      } catch {
+        this.remove(submission)
+        this.deps.refused?.()
+        return {
+          state: 'unknown' as const,
+          reason: `${this.agentName} prompt write did not settle`
+        }
+      }
+    })
+    this.writeTail = attempt.then(
+      () => undefined,
+      () => undefined
+    )
+    return attempt
   }
 
   consumeNext(): boolean {

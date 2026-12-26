@@ -43,14 +43,22 @@ describe('labeled controls', () => {
     expect(score.recall).toBe(1)
     expect(score.overhead.events).toBeGreaterThan(0)
   })
-  it('reports the exact measured counts for the labeled controls', () => {
+  it('reports the exact measured event and finding counts for the labeled controls', () => {
+    // The 15 cases are the real labeled fixtures in PROGRESS_MATCHER_CASES; every total
+    // below is measured from them at runtime and cross-checked against the fixtures.
+    // Overhead counts processed events and emitted findings only: it is not elapsed-time
+    // or token overhead, and no such measurement is claimed here.
     const score = scoreProgressMatcher(PROGRESS_MATCHER_CASES, { maxUnverifiedUsd: 2 })
+    expect(score.cases).toBe(PROGRESS_MATCHER_CASES.length)
     expect(score.cases).toBe(15)
     expect(score.truePositives).toBe(7)
     expect(score.falsePositives).toBe(0)
     expect(score.falseNegatives).toBe(0)
     expect(score.precision).toBe(1)
     expect(score.recall).toBe(1)
+    expect(score.overhead.events).toBe(
+      PROGRESS_MATCHER_CASES.reduce((sum, testCase) => sum + testCase.events.length, 0)
+    )
     expect(score.overhead.events).toBe(51)
     expect(score.overhead.findings).toBe(7)
     expect(score.failures).toEqual([])

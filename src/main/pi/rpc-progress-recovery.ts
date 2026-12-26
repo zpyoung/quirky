@@ -3,6 +3,7 @@ import {
   type ProgressFinding
 } from '../../packages/plugin-sdk/progress-matcher'
 import { sha256 } from '../../shared/sha256'
+import type { JsonlRpcRecord } from '../jsonl-rpc/peer'
 import type { PiRpcProgressObserver } from './rpc-progress-observer'
 
 /**
@@ -288,13 +289,17 @@ export class PiRpcProgressRecovery {
     }
   }
   /**
-   * The pending guidance text for the next already-authorized send, consumed exactly once,
-   * or null. Never starts a turn: the caller already holds an authorized send. Fails closed:
+   * The pending guidance text for a caller-established same-objective continuation send,
+   * consumed exactly once, or null. Never starts a turn: the caller already holds an
+   * authorized send and proved continuation; without it this stays display-only. Fails closed:
    * off/observe modes, a changed scope or generation, and a stop drop the reservation;
    * unknown or pending verification keeps it unattached while a live check or correction
    * owns the turn. The budget was charged at display; consuming spends no more.
    */
-  async forNextTurn() {
+  async forNextTurn(frame: JsonlRpcRecord, continuation: boolean) {
+    if (!continuation || frame.type !== 'prompt') {
+      return null
+    }
     const pending = this.pending
     if (pending === null) {
       return null
@@ -352,6 +357,11 @@ export class PiRpcProgressRecovery {
       return null
     }
     if (guard.scope !== pending.scope) {
+      this.pending = null
+      this.record('suppressed', pending.step, 'stale_scope', pending.finding, pending.key)
+      return null
+    }
+    if (this.trackedScope !== pending.scope) {
       this.pending = null
       this.record('suppressed', pending.step, 'stale_scope', pending.finding, pending.key)
       return null

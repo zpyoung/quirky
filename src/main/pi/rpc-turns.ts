@@ -14,6 +14,7 @@ import { piRpcRetryActivity } from './rpc-retry-activity'
 import { isMalformedPiRpcCustomMessage, piRpcMessageSchema } from './rpc-protocol'
 import type { PiRpcAgentData } from './rpc-agent-data'
 import type { PiRpcProgressObserver } from './rpc-progress-observer'
+import type { PiRpcProgressRecovery } from './rpc-progress-recovery'
 import type { PiRpcSubagents } from './rpc-subagents'
 
 export type PiRpcTurnDeps = {
@@ -42,10 +43,11 @@ export type PiRpcTurnDeps = {
   /** A new user request opened a new objective window in the progress observer. */
   objectiveChanged?: () => void
   /**
-   * Pending progress guidance an already-authorized send may carry exactly once (FAB-77).
-   * Recovery never starts a turn: it only hands text to a send somebody else authorized.
+   * Pending progress guidance a caller-established same-objective continuation may carry
+   * exactly once (FAB-77), consulted by delivery at the definitive write point. Typed
+   * through the recovery owner's consumption signature; absent means display-only.
    */
-  turnGuidance?: () => unknown
+  turnGuidance?: PiRpcProgressRecovery['forNextTurn']
 }
 
 /** Whose turn is open: Quirky's send, the agent's own, or not yet told apart. */
@@ -121,6 +123,7 @@ export class PiRpcTurns {
         this.sendUnanswered = this.runSettled
         this.touch()
       },
+      guidance: (frame, continuation) => this.takeGuidance(frame, continuation),
       refused: () => {
         this.sendUnanswered = false
         if (this.active) {
@@ -153,38 +156,35 @@ export class PiRpcTurns {
     id: string,
     at: number,
     frame: JsonlRpcRecord,
-    before?: () => Promise<void>
+    before?: () => Promise<void>,
+    continuation?: boolean
   ): Promise<AgentSessionDispatchOutcome> {
     if (this.ended) {
       throw new Error(`${this.agentName} session ended before dispatch`)
     }
-    return this.delivery.submit(id, at, await this.withGuidance(frame), before)
+    return this.delivery.submit(id, at, frame, before, continuation)
   }
+
   /**
-   * Guidance rides an idle-originated prompt send only: while a turn works, while
-   * compacting, for slash commands, and for non-prompt frames the send goes untouched
-   * and any reservation stays pending. A guidance failure never blocks the send itself.
+   * Live gates rechecked at the definitive write point (delivery calls this after the
+   * authorization callback passes, in write order): guidance only rides a
+   * caller-established same-objective continuation while idle, uncompacted and
+   * unstopped. Arbitrary user instructions, new objectives, slash commands, repairs
+   * and compactions leave the send untouched with any reservation still pending.
    */
-  private async withGuidance(frame: JsonlRpcRecord) {
+  private async takeGuidance(frame: JsonlRpcRecord, continuation: boolean) {
     if (
+      !continuation ||
       this.working ||
       this.compacting ||
+      this.stopped ||
       frame.type !== 'prompt' ||
       typeof frame.message !== 'string' ||
       frame.message.startsWith('/')
     ) {
-      return frame
+      return null
     }
-    let guidance: unknown
-    try {
-      guidance = await this.deps.turnGuidance?.()
-    } catch {
-      return frame
-    }
-    if (typeof guidance !== 'string' || guidance === '') {
-      return frame
-    }
-    return { ...frame, message: `${guidance}\n\n${frame.message}` }
+    return this.deps.turnGuidance?.(frame, continuation) ?? null
   }
 
   receive(frame: JsonlRpcRecord): void {
