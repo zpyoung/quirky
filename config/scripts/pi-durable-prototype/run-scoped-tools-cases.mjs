@@ -346,24 +346,22 @@ async function detachedChildSurvivesParentStop() {
       host.toolNamed(detached, 'subagent')[0].text
     )
     // Capture this child's own wait task, joined to its projected conversation id, before Stop.
-    const arrived = await host.worker.until((state) => {
-      const reported = host.state.childEvents.find((event) => event.detached)
-      return (
-        reported &&
-        state.live.some(
-          (slot) => slot.tool === 'wait' && slot.conversationId === String(reported.child)
-        )
-      )
-    }, 'the detached child to reach its wait')
+    const arrived = await host.worker.until(
+      (state) => state.live.some((slot) => slot.tool === 'wait'),
+      'the detached child to reach its wait'
+    )
     const childEvent = host.state.childEvents.find((event) => event.detached)
     const childSlot = arrived.live.find(
-      (slot) => slot.tool === 'wait' && slot.conversationId === String(childEvent.child)
+      (slot) => slot.tool === 'wait' && slot.conversationId === String(childEvent?.child)
     )
     check(
       'detached child identity captured before stop',
       Boolean(childSlot && childEvent?.child),
-      JSON.stringify({ slot: childSlot, childEvent })
+      JSON.stringify({ slot: childSlot, childEvent, live: arrived.live })
     )
+    if (!childSlot) {
+      throw new Error('detached child identity was not captured')
+    }
     await host.worker.request('stop', { stopId: 'stop-detach' })
     const done = await host.worker.until(
       (state) =>
