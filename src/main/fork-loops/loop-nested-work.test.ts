@@ -354,6 +354,9 @@ describe('loops that nobody can read', () => {
     const h = createNestedHarness({ config: LIMITED })
     const work = h.workOver(new LoopDatabase(folder))
     expect(work.causeOf(LOOP_AGENT)).toEqual(NO_LOOP)
+    work.scopeRequested(PROJECT, 'scope-op', NO_LOOP)
+    work.scopeGranted(PROJECT, 'scope-op', LEASE)
+    work.scopeRefused(PROJECT, 'scope-op')
     await expect(work.begin(leased)).resolves.toEqual({ status: 'free' })
     await expect(work.readChat(CHAT)).resolves.toBeUndefined()
     expect(work.correctionRefusal(CHAT)).toBeNull()
@@ -371,6 +374,8 @@ describe('loops that nobody can read', () => {
     expect(cause.problem).toContain('disk I/O error')
     await expect(h.work.begin(pluginStart(cause))).rejects.toThrow('disk I/O error')
     await expect(h.work.begin(leased)).rejects.toThrow('disk I/O error')
+    // before the scope is granted, or its lease would be held for a run that never starts
+    expect(() => h.work.scopeRequested(PROJECT, 'scope-op', NO_LOOP)).toThrow('disk I/O error')
   })
 
   it('refuse a plugin’s start as definitely as any other, so that it can be asked for again', async () => {
