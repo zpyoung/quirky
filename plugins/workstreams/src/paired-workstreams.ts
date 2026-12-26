@@ -3,7 +3,12 @@ import { forPairedDevice } from '@quirky/plugin-sdk/paired-text'
 import { memberProjectKey } from './domain/member-project'
 import type { WorkstreamProgress } from './domain/workstream-progress'
 import type { CloseCommitResourceResult } from './domain/workstream-close'
-import type { ClosePreviewRecord, WorkstreamRecord } from './domain/workstream-types'
+import { closeRequestState, type CloseRequestState } from './domain/workstream-close-request'
+import type {
+  ClosePreviewRecord,
+  WorkstreamDecision,
+  WorkstreamRecord
+} from './domain/workstream-types'
 
 type Shown = { workstream: WorkstreamRecord | null; progress?: WorkstreamProgress | null }
 
@@ -21,6 +26,11 @@ type WorkstreamAnswers = {
   closing: (before: WorkstreamRecord, result: CloseResult) => unknown
   /** The recorded keys of the members a caller names by the keys it was given. */
   memberKeys: (workstream: WorkstreamRecord, given: string[]) => string[]
+  /** Where a request to close the workstream stands. */
+  closeState: (filed: {
+    workstream: WorkstreamRecord
+    decision: WorkstreamDecision
+  }) => CloseRequestState | null
 }
 
 /** Prepares what a panel or a tool reads. A paired device gets no host paths and no other project's members. */
@@ -32,7 +42,8 @@ export async function workstreamAnswers(context: Context): Promise<WorkstreamAns
       answer: (result) => result,
       merged: (workstream, progress) => (progress ? { ...workstream, progress } : workstream),
       closing: (_before, result) => result,
-      memberKeys: (_workstream, given) => given
+      memberKeys: (_workstream, given) => given,
+      closeState: ({ decision }) => closeRequestState(decision)
     }
   }
   const catalog = await context.projects.catalog()
@@ -47,7 +58,34 @@ export async function workstreamAnswers(context: Context): Promise<WorkstreamAns
       })
     )
 
-  function record(ws: WorkstreamRecord, names = memberNames(ws)): WorkstreamRecord {
+  /** A checkout in a project this device can't read stays unnamed, wherever the request names it. */
+  function decisionView(decision: WorkstreamDecision, names: ReadonlyMap<string | null, string>) {
+    const { closeRequest, ...rest } = decision
+    const state = closeRequestState(decision)
+    if (!closeRequest || !state) {
+      return decision
+    }
+    // a deleted checkout has no place in the list anymore, so its project can't be checked again
+    const checkouts = closeRequest.checkouts.flatMap((checkout) => {
+      const memberKey = names.get(checkout.memberKey)
+      return memberKey ? [{ ...checkout, memberKey, workspaceId: '' }] : []
+    })
+    const allShown = checkouts.length === closeRequest.checkouts.length
+    return {
+      ...rest,
+      question: allShown ? rest.question : rest.question.split('\n', 1)[0],
+      closeRequest: {
+        status: state.status,
+        reason:
+          allShown || state.status === 'declined' || !state.reason
+            ? state.reason
+            : "The details name a checkout that was deleted or that this device can't read.",
+        checkouts
+      }
+    }
+  }
+
+  function record(ws: WorkstreamRecord, names = memberNames(ws)) {
     const tracker = ws.tracker && readable.has(ws.tracker.projectKey) ? ws.tracker : null
     const hiddenIssue = ws.tracker && !tracker ? `Linked issue ${ws.tracker.id}` : null
     return {
@@ -60,6 +98,7 @@ export async function workstreamAnswers(context: Context): Promise<WorkstreamAns
         const memberKey = names.get(member.memberKey)
         return memberKey ? [{ ...member, memberKey, workspaceId: '', repoId: null }] : []
       }),
+      decisions: ws.decisions.map((decision) => decisionView(decision, names)),
       sessions: ws.sessions.flatMap((session) => {
         const memberKey = names.get(session.memberKey) ?? null
         return memberKey || session.memberKey === null ? [{ ...session, memberKey }] : []
@@ -126,6 +165,10 @@ export async function workstreamAnswers(context: Context): Promise<WorkstreamAns
               resources: named(before, result.resources)
             }
       ),
+    closeState: ({ workstream, decision }) => {
+      const view = decisionView(decision, memberNames(workstream)).closeRequest
+      return view && 'status' in view ? { status: view.status, reason: view.reason } : null
+    },
     memberKeys: (workstream, given) => {
       const names = [...memberNames(workstream)]
       return names.flatMap(([key, name]) => (key && given.includes(name) ? [key] : []))

@@ -1863,6 +1863,13 @@
         "tests/e2e/source-control-pr-linked-issue-ai.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "workstream-paired-close-request",
+      "sourceSha": "ea1ae34faad89b3be82fa9010dcc092021c14d61",
+      "runId": 51867438655,
+      "specs": ["tests/e2e/needs-you-workstream-go-to.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }

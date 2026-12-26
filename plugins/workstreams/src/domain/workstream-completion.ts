@@ -26,7 +26,9 @@ export async function reconcileWorkstreamCompletion(
       current.status !== 'active' ||
       current.revision !== ws.revision ||
       db.getActiveLeaseForScope(ws.id, Date.now()) ||
-      hasPendingDecisionDelivery(db, current)
+      hasPendingDecisionDelivery(db, current) ||
+      // archiving first would skip the stops and deletions the owner approved
+      current.decisions.some((decision) => decision.closeRequest?.run?.state === 'approved')
     ) {
       return current ?? ws
     }

@@ -134,6 +134,7 @@ body {
   color: var(--muted-foreground);
 }
 .ws-facts dd,
+.ws-question,
 .ws-session {
   white-space: pre-wrap;
 }
