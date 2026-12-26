@@ -1,16 +1,24 @@
 /**
- * Setting up an adaptive loop with the keyboard: each goal, its preview, the settings this version
- * can't offer, then one started loop whose goal is edited while it runs. A folder workspace explains
+ * Setting up an adaptive loop with the keyboard: each goal, its preview, going back to an earlier
+ * result, then one started loop whose goal is edited while it runs. A folder workspace explains
  * itself.
  *
  * Run (CI): dispatch e2e.yml with this spec in test_files.
  */
-import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
+import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import type { Locator, Page, TestInfo } from '@stablyai/playwright-test'
 import type { ProjectGroup } from '../../src/shared/project-group-types'
 import { createIdleLoopAgent } from './helpers/idle-loop-agent'
+import {
+  captureThemes,
+  choose,
+  enter,
+  openLoopSetup,
+  press,
+  shownLoop,
+  setFakeLoopAgent
+} from './helpers/loop-setup-dialog'
 import { expect, test } from './helpers/quirky-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 
@@ -18,63 +26,14 @@ const agent = createIdleLoopAgent()
 test.use({ quirkyAppExtraEnv: { PATH: agent.searchPath } })
 test.afterAll(() => agent.remove())
 
-async function setTheme(page: Page, theme: 'dark' | 'light'): Promise<void> {
-  await page.evaluate(
-    (value) => window.__store?.getState().updateSettingsOrThrow({ theme: value, uiLanguage: 'en' }),
-    theme
-  )
-  const root = expect(page.locator('html'))
-  await (theme === 'dark' ? root : root.not).toHaveClass(/\bdark\b/)
-}
-
-async function captureThemes(page: Page, testInfo: TestInfo, name: string): Promise<void> {
-  await mkdir(testInfo.outputPath('appearance-screenshots'), { recursive: true })
-  for (const theme of ['dark', 'light'] as const) {
-    await setTheme(page, theme)
-    await page.screenshot({
-      path: testInfo.outputPath('appearance-screenshots', `${name}-${theme}.png`),
-      animations: 'disabled'
-    })
-  }
-}
-
-async function openSetup(page: Page, worktreeId: string): Promise<Locator> {
-  await page.evaluate(
-    (id) => window.__store?.getState().openLoopSetup({ worktreeId: id }),
-    worktreeId
-  )
-  const dialog = page.getByRole('dialog', { name: 'New loop' })
-  await expect(dialog).toBeVisible()
-  return dialog
-}
-
-async function press(control: Locator, key: string): Promise<void> {
-  await control.focus()
-  await control.press(key)
-}
-
-async function enter(dialog: Locator, label: string, text: string): Promise<void> {
-  const field = dialog.getByLabel(label, { exact: true })
-  await field.focus()
-  await field.pressSequentially(text)
-}
-
 test('an adaptive loop is set up with the keyboard and its rail shows the goal', async ({
   quirkyPage: page
 }, testInfo) => {
   test.setTimeout(240_000)
   await waitForSessionReady(page)
   const worktreeId = await waitForActiveWorktree(page)
-  await page.evaluate(
-    (command) =>
-      window.__store?.getState().updateSettingsOrThrow({
-        uiLanguage: 'en',
-        defaultTuiAgent: 'claude',
-        agentCmdOverrides: { claude: command }
-      }),
-    agent.command
-  )
-  const dialog = await openSetup(page, worktreeId)
+  await setFakeLoopAgent(page, agent)
+  const dialog = await openLoopSetup(page, worktreeId)
   const preview = dialog.getByRole('region', { name: 'What Quirky will measure' })
   await expect(preview).toHaveCount(0)
   await press(dialog.getByRole('radio', { name: 'Adaptive' }), 'Space')
@@ -94,11 +53,12 @@ test('an adaptive loop is set up with the keyboard and its rail shows the goal',
     await expect(preview.getByText('Runs false, after each iteration. Must pass.')).toBeVisible()
   })
 
-  await test.step('settings this version can not offer say why', async () => {
+  await test.step('a loop can go back when results get worse', async () => {
     await press(dialog.getByRole('button', { name: 'Advanced' }), 'Enter')
-    for (const name of ['Exploration level', 'Agent pool', 'Go back to an earlier result']) {
-      await expect(dialog.getByRole('note', { name })).toBeVisible()
-    }
+    const recovery = dialog.getByRole('combobox', { name: 'Go back to an earlier result' })
+    await expect(recovery).toHaveText('Never')
+    await choose(dialog, 'Go back to an earlier result', 'Ask me first')
+    await dialog.getByLabel('Worse iterations allowed in a row', { exact: true }).fill('2')
     await captureThemes(page, testInfo, 'loop-adaptive-setup')
   })
 
@@ -136,18 +96,15 @@ test('an adaptive loop is set up with the keyboard and its rail shows the goal',
     await press(rail.getByRole('button', { name: 'Save', exact: true }), 'Enter')
     await expect(checks).toBeHidden({ timeout: 30_000 })
     await expect(goal.getByText('exit 3')).toBeVisible()
-    const loop = await page.evaluate(
-      (id) =>
-        Object.values(window.__store?.getState().loopsById ?? {}).find(
-          ({ worktreeId: owner }) => owner === id
-        ),
-      worktreeId
-    )
-    expect(loop).toMatchObject({ state: 'running', objective: { revision: 2 } })
+    expect(await shownLoop(page, worktreeId)).toMatchObject({
+      state: 'running',
+      objective: { revision: 2 },
+      config: { checkpoints: { recovery: 'ask', explorationIterations: 2 } }
+    })
   })
 })
 
-test('a folder workspace offers no checkpoint commits and explains missing recovery', async ({
+test('a folder workspace offers no checkpoint commits and asks which files to keep', async ({
   quirkyPage: page,
   registerPostElectronShutdownCleanup
 }, testInfo) => {
@@ -179,12 +136,13 @@ test('a folder workspace offers no checkpoint commits and explains missing recov
     store.getState().setActiveFolderWorkspace(folder.id)
     return folder.id
   }, folderPath)
-  const dialog = await openSetup(page, `folder:${folderId}`)
+  const dialog = await openLoopSetup(page, `folder:${folderId}`)
   await press(dialog.getByRole('radio', { name: 'Adaptive' }), 'Space')
   await press(dialog.getByRole('button', { name: 'Advanced' }), 'Enter')
-  await expect(dialog.getByRole('note', { name: 'Go back to an earlier result' })).toContainText(
-    "Not available yet. You can't turn this on for a loop here."
-  )
+  await choose(dialog, 'Go back to an earlier result', 'Ask me first')
+  await expect(dialog.getByText(/^A folder workspace has no history/)).toBeVisible()
+  await enter(dialog, 'Files to keep', 'score.txt')
+  await expect(dialog.getByText(/^A folder workspace has no history/)).toHaveCount(0)
   await expect(dialog.getByText(/checkpoint/i)).toHaveCount(0)
   await captureThemes(page, testInfo, 'loop-adaptive-folder-setup')
 })

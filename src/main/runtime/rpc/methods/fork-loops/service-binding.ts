@@ -53,7 +53,10 @@ export function requireAdaptiveLoopOperation<K extends keyof AdaptiveLoopOperati
 ): AdaptiveLoopOperations[K] {
   const operation = adaptiveLoopOperations.get(runtime)?.[name]
   if (!operation) {
-    throw new LoopStoreError('loop_runtime_unavailable', `This host can't answer loops:${name} yet`)
+    throw new LoopStoreError(
+      'loop_runtime_unavailable',
+      `This host doesn't support loops:${name} yet`
+    )
   }
   return operation
 }

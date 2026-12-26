@@ -92,7 +92,9 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
   }
   let defaultTabs: CreateWorktreeResult['defaultTabs']
   try {
-    const launch = getDefaultTabsLaunch(yamlHooks, repo, effectiveDecision)
+    const launch = request.opensNoTabs
+      ? undefined
+      : getDefaultTabsLaunch(yamlHooks, repo, effectiveDecision)
     // Approving the branch's commands opens the command tabs later.
     defaultTabs = setupTrustMismatch ? defaultTabsWithoutCommands(launch) : launch
   } catch (error) {

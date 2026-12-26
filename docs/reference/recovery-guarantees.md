@@ -574,6 +574,9 @@ someone sets it, and with it off nothing here applies.
   matter. Once a required copy is deleted, expired or withdrawn, no new session gets the task; what an earlier one
   was given stays on record. A required copy that Project Resources can't confirm within 5 seconds pauses the
   loop too.
+  Every worker of a race gets the copies the first one got, or isn't started. A required copy that can't be
+  confirmed keeps the race from starting. If one is lost after a worker began, that worker's result is still
+  checked, nothing else starts, and a person chooses.
   **Fixture**, for loops and pipelines:
   [frozen-input-handoff.unit.test.ts](../../tests/e2e/recovery/frozen-input-handoff.unit.test.ts).
 - **What carries over.** Iterations, active time, cost, approvals and the agent's launch options stay on the loop

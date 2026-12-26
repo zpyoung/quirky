@@ -4,12 +4,19 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { unlabelledObjective } from '../../../../shared/fork-loops/adaptive-loop.test-fixture'
+import type {
+  LoopAgentSessionView,
+  LoopAgentsReport
+} from '../../../../shared/fork-loops/loop-agent-report'
 import type { LoopAttempt } from '../../../../shared/fork-loops/loop-attempt'
+import { LOOP_ATTEMPT_ACTION } from '../../../../shared/fork-loops/loop-attempt-action'
 import type { LoopAttemptReport } from '../../../../shared/fork-loops/loop-attempt-report'
+import type { TuiAgent } from '../../../../shared/tui-agent'
 import { LOCAL_LOOP_HOST } from '../loop-host'
 import { LoopAttemptTimeline } from './LoopAttemptTimeline'
 
 const readAttempts = vi.fn<() => Promise<LoopAttemptReport>>()
+const readAgents = vi.fn<() => Promise<LoopAgentsReport>>()
 const onOpenIteration = vi.fn()
 const scope = { objectiveRevision: '1', queueItemId: null, measureDefinition: null }
 let previousApi: unknown
@@ -43,7 +50,35 @@ function attempt(overrides: Partial<LoopAttempt> = {}): LoopAttempt {
   }
 }
 
-async function openTimeline(report: Partial<LoopAttemptReport>): Promise<void> {
+function endingAt(n: number, endedAt: number): LoopAttempt {
+  return attempt({ n, time: { ...attempt().time, startedAt: endedAt - 10, endedAt } })
+}
+
+function agentSession(
+  seq: number,
+  agent: TuiAgent,
+  startedAt: number,
+  overrides: Partial<LoopAgentSessionView> = {}
+): LoopAgentSessionView {
+  return {
+    seq,
+    member: agent,
+    agent,
+    model: null,
+    effort: null,
+    permission: null,
+    state: 'released',
+    detail: null,
+    startedAt,
+    endedAt: null,
+    ...overrides
+  }
+}
+
+async function openTimeline(
+  report: Partial<LoopAttemptReport>,
+  namesAgents = false
+): Promise<void> {
   readAttempts.mockResolvedValue({ version: 1, attempts: [], omitted: 0, findings: [], ...report })
   render(
     <LoopAttemptTimeline
@@ -52,7 +87,7 @@ async function openTimeline(report: Partial<LoopAttemptReport>): Promise<void> {
       version="1"
       adaptive={{ version: 1, evidenceScope: 'loop', objective: unlabelledObjective }}
       revision={1}
-      iterations={[{ n: 2, attempt: 0 }]}
+      namesAgents={namesAgents}
       onOpenIteration={onOpenIteration}
     />
   )
@@ -63,10 +98,11 @@ async function openTimeline(report: Partial<LoopAttemptReport>): Promise<void> {
 beforeEach(() => {
   previousApi = window.api
   readAttempts.mockReset()
+  readAgents.mockReset()
   onOpenIteration.mockReset()
   Object.defineProperty(window, 'api', {
     configurable: true,
-    value: { loops: { attempts: readAttempts } }
+    value: { loops: { attempts: readAttempts, agents: readAgents } }
   })
 })
 
@@ -112,8 +148,19 @@ describe('LoopAttemptTimeline', () => {
     expect(screen.getByText('Then: Paused. Cost cap reached')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Show the evidence of iteration 2' }))
     expect(onOpenIteration.mock.calls).toEqual([[{ n: 2, attempt: 0 }]])
-    // iteration 1 is too old for this window to show
-    expect(screen.getAllByRole('button', { name: /^Show the evidence/ })).toHaveLength(1)
+  })
+
+  it('words every step the loop can take next, and shows an unknown one as it is', async () => {
+    const steps = [...Object.values(LOOP_ATTEMPT_ACTION), 'did something new']
+    await openTimeline({
+      attempts: steps.map((actionTaken, index) => attempt({ n: index + 1, actionTaken }))
+    })
+    const recorded = screen
+      .getAllByText(/^Then: /)
+      .map(({ textContent }) => textContent?.slice('Then: '.length) ?? '')
+      .filter((text) => steps.includes(text))
+    // the last one is a pause without its reason
+    expect(recorded).toEqual(['did something new', LOOP_ATTEMPT_ACTION.pausedPrefix])
   })
 
   it('shows time and cost nobody measured as unmeasured', async () => {
@@ -168,5 +215,46 @@ describe('LoopAttemptTimeline', () => {
     })
     expect(screen.getByText("Advice from Quirky. It doesn't change the loop.")).toBeInTheDocument()
     expect(screen.getByText('medium confidence · #2, #3')).toBeInTheDocument()
+  })
+
+  it('says which agent and model made each attempt, and when that is not known', async () => {
+    readAgents.mockResolvedValue({
+      plan: { version: 1, exploration: 'new-approach', pool: [], maxChanges: 4 },
+      summary: {
+        level: 'new-approach',
+        builder: { member: 'main', agent: 'codex', model: null, isMain: true, sinceIteration: 3 },
+        changesUsed: 1,
+        maxChanges: 4,
+        changing: null,
+        next: null,
+        lastChange: null,
+        openFindings: 0
+      },
+      members: [],
+      sessions: [
+        agentSession(1, 'claude', 100, { model: 'opus' }),
+        agentSession(2, 'gemini', 200, { state: 'failed' }),
+        agentSession(3, 'codex', 300)
+      ],
+      changes: [],
+      reviews: [],
+      findings: []
+    })
+    await openTimeline({ attempts: [endingAt(1, 50), endingAt(2, 250), endingAt(3, 350)] }, true)
+    const [third, second, first] = screen
+      .getAllByRole('listitem')
+      .map(({ textContent }) => textContent)
+    expect(third).toContain('Codex')
+    expect(second).toContain('Claude · opus requested')
+    expect(second).not.toContain('Gemini')
+    expect(first).toContain('Agent not recorded')
+  })
+
+  it('still shows the attempts when the host can not say who made them', async () => {
+    readAgents.mockRejectedValue(new Error('no answer'))
+    await openTimeline({ attempts: [attempt()] }, true)
+    expect(screen.getByText('No real change')).toBeInTheDocument()
+    expect(screen.queryByText('Agent not recorded')).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })

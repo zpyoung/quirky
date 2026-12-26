@@ -106,6 +106,26 @@ describe('startRuntimeLocalWorktreeTerminals default shell seeding', () => {
     }
   )
 
+  it('opens no shell for a caller that asked for no tabs', async () => {
+    const { ports } = createPorts()
+    const request = { repoSelector: repo.id, name: 'worker', awaitTerminalProvisioning: true }
+    const setup = { runnerScriptPath: '/repo/setup.sh', envVars: {} }
+    await startRuntimeLocalWorktreeTerminals({
+      request: { ...request, opensNoTabs: true },
+      repo,
+      worktree,
+      setup,
+      ports
+    })
+    expect(ports.provision).toHaveBeenLastCalledWith(
+      expect.objectContaining({ callerProvidesSurface: true, setup })
+    )
+    await startRuntimeLocalWorktreeTerminals({ request, repo, worktree, setup, ports })
+    expect(ports.provision).toHaveBeenLastCalledWith(
+      expect.objectContaining({ callerProvidesSurface: false })
+    )
+  })
+
   it.each([false, true])(
     'passes the submitted setup-only choice to the host (%s)',
     async (setupOnly) => {

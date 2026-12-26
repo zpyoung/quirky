@@ -111,6 +111,8 @@ export function nextStepText(code: AdaptiveNextStepCode): string {
       )
     case 'answer-decision':
       return translate('fork.loops.adaptive.next.answerDecision', 'Answer the pending decision.')
+    case 'answer-race':
+      return translate('fork.loops.adaptive.next.answerRace', 'Answer the race, then resume.')
     case 'applying-decision':
       return translate(
         'fork.loops.adaptive.next.applyingDecision',
@@ -249,6 +251,8 @@ export function unavailableActionText(reason: LoopUnavailableReason): string {
         'fork.loops.adaptive.unavailable.decisionRequired',
         'Answer the pending decision first.'
       )
+    case 'race-waiting':
+      return translate('fork.loops.adaptive.races.answerFirst', 'Answer the race first.')
     case 'host-too-old':
       return translate(
         'fork.loops.adaptive.unavailable.hostTooOld',

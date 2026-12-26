@@ -8,6 +8,7 @@ import {
 } from './adaptive-objective'
 import type { LoopObservation, ObjectiveExplanation, UnmetItem } from './adaptive-observation'
 import { redactLoopAttemptText } from './loop-attempt'
+import { CRITIC_SIGNAL_ID } from './loop-critic-hold'
 
 type SignalDefinition = Pick<AcceptanceSignal | HardConstraint, 'id' | 'label' | 'probe'>
 
@@ -62,6 +63,9 @@ export function observedSignalName(
   adaptive: AdaptiveLoopConfig | undefined,
   { signalId, source }: Pick<LoopObservation, 'signalId'> & Partial<Pick<LoopObservation, 'source'>>
 ): string | null {
+  if (signalId === CRITIC_SIGNAL_ID) {
+    return "The critic's review"
+  }
   const current = adaptive && definitionsOf(adaptive).find(({ id }) => id === signalId)
   const isCurrent =
     current !== undefined &&

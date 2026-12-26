@@ -17,7 +17,7 @@ import type { LoopEvaluatorCli, LoopEvaluatorRequest } from './loop-evaluator'
 import { createLocalLoopFilesystem, type LoopGitRunner } from './loop-notes-file'
 import { createLoopRubricAssessor } from './loop-rubric-assessor'
 import type { LoopRubricComparisonArgs } from './loop-rubric-comparison'
-import { rubricOf } from './loop-rubric.test-support'
+import { rubricOf, SOURCES } from './loop-rubric.test-support'
 
 const execFileAsync = promisify(execFile)
 const RUBRIC: LoopRubric = rubricOf(undefined, { pairwise: true })
@@ -113,7 +113,8 @@ const ITERATION: StoredIteration = {
   protectedPathHits: [],
   checkpointCommit: null,
   error: null,
-  queueClaim: null
+  queueClaim: null,
+  agentSession: null
 }
 
 const improving = (comparison: LoopRubric = RUBRIC): Partial<LoopConfig> => ({
@@ -283,6 +284,21 @@ describe('comparing two versions', () => {
       { artifacts: [{ unavailable: 'not_a_regular_file' }], comparison: { result: 'inconclusive' } }
     ])
   })
+})
+
+it('neither prefers nor passes one of two interface versions without its screenshot', async () => {
+  const rubric = rubricOf([{ ...SOURCES, evidence: ['screenshot'] }], {
+    pairwise: true,
+    artifacts: [{ id: 'screen', kind: 'screenshot', path: 'screen.png' }]
+  })
+  const cli = assessorPreferring(clearest)
+  const { args, assessor, measured } = await compare(cli, [PLAIN, CLEAR], { rubric })
+  const { compare: _versions, ...judged } = args
+  expect([
+    measured.value.kind,
+    (await assessor.assess({ ...judged, constraints: [], checks: [] })).value.kind
+  ]).toEqual(['unknown', 'unknown'])
+  expect(cli.run).not.toHaveBeenCalled()
 })
 
 describe('an Improve loop that compares versions', () => {

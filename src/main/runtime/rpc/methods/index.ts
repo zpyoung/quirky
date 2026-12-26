@@ -87,7 +87,9 @@ import { ASK_METHODS } from './fork-ask-question-tool/ask'
 import { HEIMDALL_METHODS } from './fork-heimdall/heimdall'
 import { ADAPTIVE_LOOPS_METHODS } from './fork-loops/adaptive-loops'
 import { LOOPS_METHODS } from './fork-loops/loops'
+import { LOOP_AGENT_METHODS } from './fork-loops/loop-agents'
 import { LOOP_CHECKPOINT_METHODS } from './fork-loops/loop-checkpoints'
+import { LOOP_RACE_METHODS } from './fork-loops/loop-races'
 import { AVATAR_METHODS } from './avatar'
 import { AVATAR_AGENT_METHODS } from './avatar-agent'
 import { AVATAR_INBOX_METHODS } from './avatar-inbox'
@@ -126,6 +128,8 @@ const SESSION_AND_AGENT_METHOD_GROUPS = [
   LOOPS_METHODS,
   ADAPTIVE_LOOPS_METHODS,
   LOOP_CHECKPOINT_METHODS,
+  LOOP_AGENT_METHODS,
+  LOOP_RACE_METHODS,
   AVATAR_METHODS,
   AVATAR_INBOX_METHODS,
   AVATAR_AGENT_METHODS,

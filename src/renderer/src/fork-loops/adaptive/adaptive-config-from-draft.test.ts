@@ -31,7 +31,7 @@ it('reopens a rubric whose criteria read different files in the form that made i
   if ('errors' in built) {
     throw new Error('the draft is complete')
   }
-  expect(adaptiveDraftFrom(built.adaptive, undefined).rubric).toEqual({
+  expect(adaptiveDraftFrom(built.adaptive, {}).rubric).toEqual({
     kind: 'criteria',
     criteria: criteria.map((entry, index) => ({ ...entry, key: `criterion-${index + 1}` }))
   })
@@ -72,7 +72,7 @@ it('keeps, edits and removes the comparison of an Improve goal', () => {
       }
     }
   }
-  const draft = { ...adaptiveDraftFrom(adaptive, undefined), minimumChange: '8' }
+  const draft = { ...adaptiveDraftFrom(adaptive, {}), minimumChange: '8' }
   const objectiveOf = (rubric: AdaptiveDraft['rubric']) => {
     const built = adaptiveConfigFromDraft(
       { ...draft, rubric },

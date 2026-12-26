@@ -18,6 +18,14 @@ function renderFields(hostHasBudget: boolean): void {
       isFolderWorkspace={false}
       tradeoffProblem={null}
       showCost={false}
+      recovery={{ hostRestores: false, hostAsksBeforeReset: false, adviceCanReset: true }}
+      agentPlan={{
+        hostExplores: false,
+        hostRotates: false,
+        agentTarget: { kind: 'local' },
+        main: { agent: 'claude' },
+        problem: null
+      }}
     />
   )
 }
@@ -30,12 +38,14 @@ it('names every setting this version can not offer with its reason and no contro
   expect(notes.map((note) => note.getAttribute('aria-label'))).toEqual([
     'Keep back for the final check',
     'Exploration level',
-    'Agent pool',
-    'Go back to an earlier result'
+    'Other agents this loop may use',
+    'Independent critic',
+    'Go back to an earlier result',
+    'Ask me before a fresh session'
   ])
   for (const note of notes) {
     expect(within(note).queryByRole('textbox')).not.toBeInTheDocument()
-    expect(note).toHaveTextContent(/Not available yet|This host/)
+    expect(note).toHaveTextContent(/This host/)
   }
 })
 

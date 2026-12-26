@@ -31,6 +31,13 @@ function context(
 }
 
 const blocked = { ...pendingRestore, approvalBlocked: 'recovery-unsupported' as const }
+const raced = (state: 'conflict' | 'applied'): LoopActionContext =>
+  context(undefined, {
+    loop: {
+      state: 'paused',
+      race: { id: 'race-1', revision: 1, state, workers: { total: 2, working: 0 } }
+    }
+  })
 const applying = context(undefined, {
   loop: {
     state: 'paused',
@@ -41,6 +48,7 @@ const applying = context(undefined, {
 describe('loopActionAvailability', () => {
   it.each<[string, LoopActionId, LoopActionContext, string]>([
     ['a pending decision holds resume', 'resume', context(pendingRestore), 'decision-required'],
+    ['a race that waits for an answer holds resume', 'resume', raced('conflict'), 'race-waiting'],
     ['a running change holds resume', 'resume', applying, 'decision-running'],
     ['a running change can not be answered', 'approve-decision', applying, 'decision-running'],
     [
@@ -58,6 +66,10 @@ describe('loopActionAvailability', () => {
     ['a lost host takes nothing', 'stop', context(undefined, { contact: 'lost' }), 'host-lost']
   ])('%s', (_name, action, given, reason) => {
     expect(loopActionAvailability(action, given)).toEqual({ available: false, reason })
+  })
+
+  it('resumes a loop whose race has ended', () => {
+    expect(loopActionAvailability('resume', raced('applied'))).toEqual({ available: true })
   })
 
   it('always lets the user decline a change they can not approve', () => {

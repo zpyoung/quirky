@@ -73,8 +73,10 @@ export class LoopCheckpointRecorder {
       return
     }
     const before = { tree: ctx.before?.treeId ?? null, outputs: await this.outputsOf(ctx) }
-    if (ctx.loop.paneKey) {
-      this.panes.add(ctx.loop.paneKey)
+    for (const { paneKey } of [ctx.loop, ...ctx.loop.agentPanes]) {
+      if (paneKey) {
+        this.panes.add(paneKey)
+      }
     }
     // asked now as well, because an agent that closes meanwhile is not listed at the end
     const others = await writers.othersSince(ctx.loop, this.panes, ctx.startedAt)

@@ -19,6 +19,7 @@ import { shownPauseDetail } from '../../../shared/fork-loops/adaptive-iteration-
 import type { AdaptiveIterationResult } from '../../../shared/fork-loops/adaptive-iteration-result'
 import { adaptivePauseDetailCode } from '../../../shared/fork-loops/adaptive-loop-text'
 import { formatDollars } from '../../../shared/fork-loops/loop-dollars'
+import { isRaceWaiting } from '../../../shared/fork-loops/loop-race'
 import type { AdaptiveLoopStatus } from '../../../shared/fork-loops/adaptive-loop-status'
 import { adaptiveStatusLabel, iterationResultLabel } from './adaptive/adaptive-status-labels'
 import { partialCostText } from './adaptive/loop-money-text'
@@ -190,7 +191,7 @@ export function presetSummary(loop: LoopSnapshot): string {
       : loop.preset === 'queue'
         ? translate('fork.loops.rail.preset.queue', 'Work through a queue')
         : translate('fork.loops.rail.preset.untilDone', 'Until done')
-  return `${preset} · ${loop.agent}`
+  return `${preset} · ${loop.agents?.builder.agent ?? loop.agent}`
 }
 
 function iterationHeadline(loop: LoopSnapshot): string {
@@ -393,7 +394,7 @@ export function IterationRow({
   )
 }
 
-/** An adaptive loop's pause carries a code for its reason, which people shouldn't have to read. */
+/** A pause can carry a code for its reason, which people shouldn't have to read. */
 function pauseDetailText(loop: LoopSnapshot): string | undefined {
   switch (adaptivePauseDetailCode(loop)) {
     case 'usage-unmeasured':
@@ -426,6 +427,41 @@ function pauseDetailText(loop: LoopSnapshot): string | undefined {
         'fork.loops.adaptive.pauseDetail.lowValueRetries',
         'Recent retries used the allowance without improving the result.'
       )
+    case 'approaches-tried':
+      return translate(
+        'fork.loops.adaptive.pauseDetail.approachesTried',
+        "A new session and a new approach didn't help. Add a note, change the level or stop."
+      )
+    case 'changes-used-up':
+      return translate(
+        'fork.loops.adaptive.pauseDetail.changesUsedUp',
+        'All allowed changes of session, approach or agent are used.'
+      )
+    case 'no-eligible-agent':
+      return translate(
+        'fork.loops.adaptive.pauseDetail.noEligibleAgent',
+        'None of the other agents can take over. Open Agents to see why.'
+      )
+    case 'agent-did-not-stop':
+      return translate(
+        'fork.loops.adaptive.pauseDetail.agentDidNotStop',
+        "Quirky couldn't confirm that the old agent stopped. Unpin or close its tab, then resume. Resuming confirms that it stopped."
+      )
+    case 'own-agent-did-not-start':
+      return translate(
+        'fork.loops.adaptive.pauseDetail.ownAgentDidNotStart',
+        "The loop's own agent didn't start. Check why it can't run, then resume."
+      )
+    case 'critic-rounds-used':
+      return translate(
+        'fork.loops.adaptive.pauseDetail.criticRoundsUsed',
+        'The critic still has open findings after the last allowed review.'
+      )
+    case 'critic-unavailable':
+      return translate(
+        'fork.loops.adaptive.pauseDetail.criticUnavailable',
+        "The critic couldn't give a usable answer. Open Agents to see why."
+      )
     case null:
       return shownPauseDetail(loop)
   }
@@ -436,7 +472,11 @@ export function LastCheck({ loop }: { loop: LoopSnapshot }): React.JSX.Element |
   const last = loop.config.adaptive
     ? undefined
     : loop.recentIterations.findLast((iteration) => iteration.checkPass !== null)
-  const reason = loop.pauseReason ? pauseReasonLabel(loop.pauseReason) : null
+  const reason = !loop.pauseReason
+    ? null
+    : loop.race && isRaceWaiting(loop.race)
+      ? translate('fork.loops.adaptive.races.pause', 'The last race needs your answer')
+      : pauseReasonLabel(loop.pauseReason)
   const detail = pauseDetailText(loop)
   if (!last && !reason && !detail) {
     return null

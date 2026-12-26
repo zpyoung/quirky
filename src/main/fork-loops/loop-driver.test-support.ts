@@ -8,11 +8,14 @@ import type {
 } from '../../shared/fork-loops/loop-types'
 import type { RuntimeTerminalCreate } from '../../shared/runtime-terminal-contracts'
 import type { PtyLivenessVerdict } from '../../shared/pty-liveness-verdict'
+import { LoopAgentChangeStore } from './loop-agent-change-store'
+import { createLoopAgentServices } from './loop-agent-services'
 import { LoopAttemptRecorder } from './loop-attempt-recording'
 import { LoopAttemptStore } from './loop-attempt-store'
 import { createLoopCallMeter } from './loop-budget-call-meter'
 import { LoopBudgetLedger } from './loop-budget-ledger'
 import { LoopBudgetStore } from './loop-budget-store'
+import type { LoopCallRound } from './loop-call-meter'
 import { LoopCheckpointStore } from './loop-checkpoint-store'
 import { LoopDatabase, type LoopInsert, type StoredLoop } from './loop-database'
 import {
@@ -22,7 +25,7 @@ import {
   type LoopEvidenceTools
 } from './loop-driver'
 import type { IterationSettlement, ObserveIterationArgs } from './iteration-observer'
-import type { LoopEvaluationArgs } from './loop-evaluator'
+import type { LoopEvaluationArgs, LoopEvaluatorCli } from './loop-evaluator'
 import { LoopHandoffRecords } from './loop-handoff-records'
 import { refereeHandoffAdvice } from './loop-referee'
 import { LoopRefereeRecords } from './loop-referee-records'
@@ -90,6 +93,8 @@ export function createHarness(options: {
   flowQueries?: LoopDriverDeps['flowQueries']
   /** Gives the host a budget ledger and attempt history, which only adaptive loops write to. */
   paid?: boolean
+  /** Lets the host act on agent plans; a critic's calls go to `critic`, so no model is started. */
+  actsOnPlans?: { critic?: LoopEvaluatorCli }
 }) {
   const database = options.database ?? new LoopDatabase(':memory:')
   databases.push(database)
@@ -254,17 +259,42 @@ export function createHarness(options: {
   const refereeRecords = new LoopRefereeRecords(database)
   const now = (): number => state.clock
   const ledger = new LoopBudgetLedger(database, new LoopBudgetStore(database, now), now)
+  const attemptStore = new LoopAttemptStore(database)
   const attempts = new LoopAttemptRecorder({
     store,
-    attempts: new LoopAttemptStore(database),
+    attempts: attemptStore,
     ledger,
     restores: new LoopCheckpointStore(database, now),
     now
   })
+  const meterFor = (round: LoopCallRound) => createLoopCallMeter(ledger, round, now)
+  const agentServices =
+    options.actsOnPlans &&
+    createLoopAgentServices({
+      database,
+      loops: store,
+      attempts: attemptStore,
+      recorder: attempts,
+      ledger,
+      sources: {
+        detectInstalled: async () => ['claude', 'codex'],
+        settings: () => ({}),
+        readUsageLimit: () => null,
+        acceptsOpenCodeModel: async () => false
+      },
+      meterFor,
+      cli: options.actsOnPlans.critic ?? {
+        run: () => Promise.reject(new Error('no test starts a model'))
+      },
+      now
+    })
   const deps: LoopDriverDeps = {
-    ...(options.paid
-      ? { ledger, attempts, meterFor: (round) => createLoopCallMeter(ledger, round, now) }
-      : {}),
+    ...(options.paid ? { ledger, attempts, meterFor } : {}),
+    ...(agentServices
+      ? { agents: agentServices.agents, agentServices }
+      : options.config?.agents
+        ? { agents: new LoopAgentChangeStore(database, now) }
+        : {}),
     store,
     runtime,
     observer: { observeIteration },
@@ -331,6 +361,7 @@ export function createHarness(options: {
     database,
     store,
     state,
+    panes,
     runtime,
     tools,
     observeIteration,
