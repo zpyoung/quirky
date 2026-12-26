@@ -16,8 +16,9 @@ import {
   capture,
   closeSettings,
   composerStop,
+  countChatTabs,
   linkPlugin,
-  lookAtPiBolt,
+  lookForModels,
   openNewChat,
   openPluginSettings,
   packPlugin,
@@ -97,24 +98,6 @@ async function configure(page: Page, claudeCommand: string): Promise<void> {
     })
     await window.api.plugins.refresh()
   }, buildFakeAgentCommandOverride(claudeCommand))
-}
-
-async function lookForModels(page: Page, chat: Locator): Promise<void> {
-  const picker = await lookAtPiBolt(page, chat, async (open) => {
-    await expect(open.getByText('Stub Large').first()).toBeVisible()
-  })
-  await page.keyboard.press('Escape')
-  await expect(picker).toBeHidden()
-}
-
-function countChatTabs(page: Page, worktreeId: string): Promise<number> {
-  return page.evaluate(
-    (id) =>
-      (window.__store?.getState().unifiedTabsByWorktree[id] ?? []).filter(
-        (tab) => tab.contentType === 'agent-session'
-      ).length,
-    worktreeId
-  )
 }
 
 /** A new chat focuses its composer once it is ready, which closes a menu opened before that. */

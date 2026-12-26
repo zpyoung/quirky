@@ -11,7 +11,9 @@ import { chatComposer } from './helpers/native-chat-view'
 import {
   capture,
   closeSettings,
+  countChatTabs,
   linkPlugin,
+  lookForModels,
   openNewChat,
   openPluginSettings,
   packPlugin,
@@ -109,14 +111,8 @@ async function openPiBoltView(
   const worktreeId = await page.evaluate(() => window.__store?.getState().activeWorktreeId ?? '')
   const chat = await openNewChat(page)
   // Until the new tab is in, the chat on screen is still the Claude one.
-  await expect
-    .poll(() =>
-      page.evaluate((worktree) => {
-        const tabs = window.__store?.getState().unifiedTabsByWorktree[worktree] ?? []
-        return tabs.filter((tab) => tab.contentType === 'agent-session').length
-      }, worktreeId)
-    )
-    .toBe(2)
+  await expect.poll(() => countChatTabs(page, worktreeId)).toBe(2)
+  await lookForModels(page, chat)
   const slot = page.locator(SLOT)
   const pending = slot.locator('[data-plugin-chat-view-notice="pending"]')
   await expect(pending).toContainText('Pi-Bolt’s view isn’t allowed yet', { timeout: 30_000 })
@@ -129,6 +125,7 @@ async function openPiBoltView(
     .click()
   await allow.click()
   await expect(consent).toBeHidden()
+  await closeSettings(page)
   await expect(slot).toHaveAttribute('data-plugin-chat-view', /\/pi-bolt$/, { timeout: 30_000 })
   await expect(chatComposer(chat)).toBeVisible({ timeout: 30_000 })
   return chat

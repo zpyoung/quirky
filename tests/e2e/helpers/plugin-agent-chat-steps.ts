@@ -315,6 +315,25 @@ export async function send(page: Page, chat: Locator, text: string): Promise<voi
   await page.keyboard.press('Enter')
 }
 
+/** Opens the picker and looks at Pi-Bolt, the proven way to select it in a new chat. */
+export async function lookForModels(page: Page, chat: Locator): Promise<void> {
+  const picker = await lookAtPiBolt(page, chat, async (open) => {
+    await expect(open.getByText('Stub Large').first()).toBeVisible()
+  })
+  await page.keyboard.press('Escape')
+  await expect(picker).toBeHidden()
+}
+
+export function countChatTabs(page: Page, worktreeId: string): Promise<number> {
+  return page.evaluate(
+    (id) =>
+      (window.__store?.getState().unifiedTabsByWorktree[id] ?? []).filter(
+        (tab) => tab.contentType === 'agent-session'
+      ).length,
+    worktreeId
+  )
+}
+
 /** The composer's Stop; each running turn's footer has one too. */
 export const composerStop = (chat: Locator): Locator =>
   chatStopButton(chat.locator('[data-composer-toolbar]'))
