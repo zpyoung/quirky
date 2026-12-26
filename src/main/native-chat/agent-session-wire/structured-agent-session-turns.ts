@@ -15,6 +15,8 @@ import type {
 import type { AgentSessionMessageSource } from '../../../shared/agent-session-message-source'
 import { parseAgentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
 import { latestNativeChatUsageLimitCut } from '../../../shared/native-chat-usage-limit-cut'
+import { isRootAgentJournalItem } from '../../../shared/agent-session-journal-producer'
+import { structuredAgentSessionCommandTurnItemIds } from '../../../shared/structured-agent-session-command-entry'
 import {
   refuse,
   type AgentSessionRefusalReason,
@@ -154,8 +156,10 @@ export async function performSend(
       // Exactly one accepted candidate derives authority; missing or ambiguous rows
       // (none, or steers sharing the turn) derive nothing and the send stays plain.
       const byId = new Map(snapshot.submissions.map((entry) => [entry.clientMessageId, entry]))
+      const cutIndex = snapshot.items.findIndex((item) => item.itemId === cut.turnItemId)
       const candidates: string[] = []
-      for (const item of snapshot.items) {
+      for (let index = 0; cutIndex > 0 && index !== cutIndex; index += 1) {
+        const item = snapshot.items[index]!
         if (item.turnScope?.kind !== 'turn' || item.turnScope.turnItemId !== cut.turnItemId) {
           continue
         }
@@ -173,6 +177,33 @@ export async function performSend(
       }
       if (candidates.length === 1) {
         continuationOf = candidates[0]
+      } else if (candidates.length === 0 && cutIndex > 0) {
+        // Opener rows can stay thread-scoped: fall back to the latest root user request
+        // before the cut turn item. Commands, children, later rows and non-accepted
+        // submissions are skipped; the first accepted root request walking backwards
+        // from the cut is the one named, never a historic row past another request.
+        const commandTurns = structuredAgentSessionCommandTurnItemIds(snapshot.items)
+        for (let index = cutIndex - 1; index >= 0; index -= 1) {
+          const item = snapshot.items[index]!
+          if (
+            !isRootAgentJournalItem(item) ||
+            item.body.kind !== 'message' ||
+            item.body.role !== 'user'
+          ) {
+            continue
+          }
+          if (item.turnScope?.kind === 'turn' && commandTurns.has(item.turnScope.turnItemId)) {
+            continue
+          }
+          const identity = parseAgentJournalItemKey(item.itemId)
+          const clientMessageId =
+            identity && 'clientMessageId' in identity ? identity.clientMessageId : undefined
+          const entry = clientMessageId === undefined ? undefined : byId.get(clientMessageId)
+          if (entry?.dispatchState === 'accepted') {
+            continuationOf = entry.clientMessageId
+            break
+          }
+        }
       }
     }
   }
