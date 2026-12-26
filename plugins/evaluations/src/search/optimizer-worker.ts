@@ -13,11 +13,17 @@ export type OptimizerHosts = Pick<
   'startChat' | 'readChat' | 'readReply' | 'stop' | 'receipt' | 'accessSupport'
 >
 
+export type OptimizerSupport = Awaited<ReturnType<OptimizerHosts['accessSupport']>>
+
+/** The approval caps a live reload still finds, with the digest of the approval they came from. */
+export type LiveApproval = { costMicros: number; activeMs: number; digest: string }
+
 /**
  * What the step layer owes the optimizer: a disposable folder for this send, the candidate a
- * delivered artifact becomes, the protected inputs measured where the draft was made, and the
- * stored request a session reference answers to. Nothing here grants a search the right to run
- * an optimizer: wiring this port in stays the execution owner's, for an approved search only.
+ * delivered artifact becomes, the protected inputs measured where the draft was made, the
+ * stored request a session reference answers to, the approval as it stands at dispatch, and
+ * closing the folder a send owned. Nothing here grants a search the right to run an optimizer:
+ * wiring this port in stays the execution owner's, for an approved search only.
  */
 export type OptimizerWorkerDeps = {
   hosts: OptimizerHosts
@@ -26,6 +32,8 @@ export type OptimizerWorkerDeps = {
   agent: string
   /** True only when the step layer probed a hard cost cap, as for measured trials. */
   enforcesLimits: boolean
+  /** Digest of the immutable approval this worker was wired from. */
+  approvalDigest: string
   now?: () => number
   /** Makes the fresh disposable folder for this send. Idempotent per operation ID. */
   materialize(request: DraftRequest, artifact: JsonValue): Promise<{ hostWorkspaceId: string }>
@@ -37,6 +45,16 @@ export type OptimizerWorkerDeps = {
   contextOf(reference: string): Promise<{ request: DraftRequest; artifact: JsonValue } | null>
   /** Records the session a start or a receipt lookup found, before anything else happens. */
   noteSession(operationId: string, reference: string): Promise<void>
+  /**
+   * Closes the disposable folder this send owned. Called on every refusal after materializing
+   * and on terminal cleanup, never for a start whose outcome is unknown.
+   */
+  closeScope(operationId: string): Promise<void>
+  /**
+   * The approval as it stands at dispatch, reloaded by the step layer. Null when it was
+   * revoked, is draining or is gone: a captured snapshot alone must never start a chat then.
+   */
+  liveApproval(): Promise<LiveApproval | null>
 }
 
 /** Host contracts an optimizer chat needs: isolated, read-only chats it can receipt and limit. */
@@ -47,6 +65,36 @@ export const OPTIMIZER_CONTRACTS = [
   'sessions.readOnly',
   'sessions.reviewedStart'
 ] as const
+
+/**
+ * Why the host as probed cannot run an optimizer chat, one machine-readable reason each. Empty
+ * means it can. Isolation alone is not proof: outside files must be denied, writes confined,
+ * the cost cap hard, and read-only tools named, or billable work could escape the approval.
+ */
+export function optimizerGuaranteeProblems(
+  contracts: Readonly<Record<string, number>>,
+  support: OptimizerSupport
+): DecisionReason[] {
+  const problems = OPTIMIZER_CONTRACTS.filter((name) => contracts[name] !== 1).map((name) =>
+    decisionReason('contract_missing', name)
+  )
+  if (!support.isolated) {
+    problems.push(decisionReason('optimizer_not_isolated', 'sessions.isolated'))
+  }
+  if (support.filesOutsideWorkspace !== 'denied') {
+    problems.push(decisionReason('optimizer_files_outside_workspace', 'filesOutsideWorkspace'))
+  }
+  if (support.workspaceWrites !== 'confined') {
+    problems.push(decisionReason('optimizer_writes_not_confined', 'workspaceWrites'))
+  }
+  if (support.hardCostCap !== true) {
+    problems.push(decisionReason('optimizer_cost_cap_not_hard', 'hardCostCap'))
+  }
+  if (support.readOnlyTools === null || support.readOnlyTools.length === 0) {
+    problems.push(decisionReason('optimizer_readonly_unavailable', 'sessions.readOnly'))
+  }
+  return problems
+}
 
 /** A reply is capped far below this; a prompt past it could never be answered whole. */
 const MAX_PROMPT_CHARS = 900_000
@@ -105,8 +153,9 @@ type Chat = Extract<Awaited<ReturnType<OptimizerHosts['readChat']>>, { found: tr
 
 /**
  * The optimizer role for FAB-315: one fresh, isolated, read-only chat per draft request, held
- * to the request's own limits, found again by the host's receipt after a restart. It proposes
- * drafts only: no scoring, no shortlist, no deployment, and its scores stay development scores.
+ * to the request's own limits under an immutable approval, found again by the host's receipt
+ * after a restart. It proposes drafts only: no scoring, no shortlist, no deployment, and its
+ * scores stay development scores.
  */
 export function optimizerWorker(
   deps: OptimizerWorkerDeps
@@ -117,6 +166,28 @@ export function optimizerWorker(
     await deps.noteSession(operationId, reference).catch((error: unknown) => {
       console.error('Could not record an optimizer session', error)
     })
+  }
+  const close = async (operationId: string): Promise<void> => {
+    await deps.closeScope(operationId).catch((error: unknown) => {
+      console.error('Could not close an optimizer scope', operationId, error)
+    })
+  }
+  /** The live approval, or the refusal it answers with. Reloaded, never the captured snapshot. */
+  const liveOrRefusal = async (
+    operationId: string
+  ): Promise<{ live: LiveApproval } | { reply: LaunchReply }> => {
+    const live = await deps.liveApproval().catch(() => null)
+    if (live === null) {
+      return {
+        reply: refused(decisionReason('optimizer_approval_revoked', operationId), true)
+      }
+    }
+    if (live.digest !== deps.approvalDigest) {
+      return {
+        reply: refused(decisionReason('optimizer_approval_changed', operationId), true)
+      }
+    }
+    return { live }
   }
   const ended = (chat: Chat, output: DeliveredDraft | null): SearchProgress<DeliveredDraft> => {
     const endedAt = millisecondsOf(chat.endedAt)
@@ -175,16 +246,32 @@ export function optimizerWorker(
     enforcesLimits: deps.enforcesLimits,
     async isAvailable(): Promise<boolean> {
       const support = await hosts.accessSupport({ projectKey, agent }).catch(() => null)
-      return support !== null && support.isolated && support.readOnlyTools !== null
+      return support !== null && optimizerGuaranteeProblems(contracts, support).length === 0
     },
     async start(request: DraftRequest, artifact: JsonValue): Promise<LaunchReply> {
       const { operationId } = request
+      const { costMicros, activeMs } = request.limits
       if (now() > request.expiresAt) {
         return refused(decisionReason('optimizer_send_expired', operationId), false)
       }
       const missing = OPTIMIZER_CONTRACTS.find((name) => contracts[name] !== 1)
       if (missing) {
         return refused(decisionReason('contract_missing', missing), false)
+      }
+      // A zero cost limit is no cap at all. Omitting it would launch billable work unbounded,
+      // so a send without a real cap under the approval never starts.
+      if (costMicros <= 0) {
+        return refused(decisionReason('optimizer_cost_cap_missing', operationId), false)
+      }
+      const approval = await liveOrRefusal(operationId)
+      if ('reply' in approval) {
+        return approval.reply
+      }
+      if (costMicros > approval.live.costMicros) {
+        return refused(decisionReason('optimizer_cost_above_approval', operationId), false)
+      }
+      if (activeMs > approval.live.activeMs) {
+        return refused(decisionReason('optimizer_time_above_approval', operationId), false)
       }
       let prompt: string
       try {
@@ -200,27 +287,45 @@ export function optimizerWorker(
         made = await deps.materialize(request, artifact)
       } catch (error) {
         console.error('Could not materialize an optimizer draft', operationId, error)
+        await close(operationId)
         return refused(decisionReason('optimizer_materialize_failed', operationId), true)
       }
-      // Materializing can take a while: expiry and the host's guarantees are re-verified at
-      // dispatch, immediately before the billable call, never only at probe time.
+      // From here the send owns a folder: every refusal closes it before it answers.
+      const refuseAfterMaterialize = async (reply: LaunchReply): Promise<LaunchReply> => {
+        await close(operationId)
+        return reply
+      }
+      // Materializing can take a while: expiry, the approval and the host guarantees are all
+      // re-verified at dispatch, immediately before the billable call, never only at probe time.
       if (now() > request.expiresAt) {
-        return refused(decisionReason('optimizer_send_expired', operationId), false)
+        return refuseAfterMaterialize(
+          refused(decisionReason('optimizer_send_expired', operationId), false)
+        )
+      }
+      const live = await liveOrRefusal(operationId)
+      if ('reply' in live) {
+        return refuseAfterMaterialize(live.reply)
+      }
+      if (costMicros > live.live.costMicros) {
+        return refuseAfterMaterialize(
+          refused(decisionReason('optimizer_cost_above_approval', operationId), false)
+        )
       }
       const support = await hosts.accessSupport({ projectKey, agent }).catch(() => null)
       if (support === null) {
-        return refused(decisionReason('optimizer_support_unknown', operationId), true)
+        return refuseAfterMaterialize(
+          refused(decisionReason('optimizer_support_unknown', operationId), true)
+        )
       }
-      if (!support.isolated) {
-        return refused(decisionReason('optimizer_not_isolated', operationId), false)
-      }
-      if (support.readOnlyTools === null) {
-        return refused(decisionReason('optimizer_readonly_unavailable', operationId), false)
+      const problems = optimizerGuaranteeProblems(contracts, support)
+      if (problems.length > 0) {
+        return refuseAfterMaterialize(refused(problems[0], false))
       }
       if (now() > request.expiresAt) {
-        return refused(decisionReason('optimizer_send_expired', operationId), false)
+        return refuseAfterMaterialize(
+          refused(decisionReason('optimizer_send_expired', operationId), false)
+        )
       }
-      const { costMicros, activeMs } = request.limits
       const started = await hosts
         .startChat({
           operationId,
@@ -230,7 +335,7 @@ export function optimizerWorker(
           model: request.model,
           title: TITLE,
           prompt,
-          limits: { activeMs, ...(costMicros > 0 && { costMicros }) },
+          limits: { costMicros, activeMs },
           isolation: 'no-personal-settings',
           access: 'read-only'
         })
@@ -246,9 +351,8 @@ export function optimizerWorker(
         if (started.code === 'operation_reused') {
           return { status: 'unknown' }
         }
-        return refused(
-          decisionReason(started.code, operationId),
-          !PERMANENT_REFUSALS.has(started.code)
+        return refuseAfterMaterialize(
+          refused(decisionReason(started.code, operationId), !PERMANENT_REFUSALS.has(started.code))
         )
       }
       await note(operationId, started.sessionId)
@@ -295,6 +399,7 @@ export function optimizerWorker(
         }
       }
       const output = await draftFrom(chat, reference, context.request)
+      await close(context.request.operationId)
       return ended(chat, output)
     },
     async stop(operationId: string, reference: string): Promise<{ ended: boolean }> {
@@ -306,7 +411,9 @@ export function optimizerWorker(
         })
         .catch(() => null)
       const chat = await hosts.readChat({ projectKey, sessionId: reference }).catch(() => null)
-      return { ended: chat !== null && chat.found && chat.agentEnded }
+      const endedChat = chat !== null && chat.found && chat.agentEnded
+      await close(operationId)
+      return { ended: endedChat }
     }
   }
 }

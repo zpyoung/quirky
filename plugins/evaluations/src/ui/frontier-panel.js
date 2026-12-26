@@ -20,7 +20,15 @@ export function frontierPanel({ back, openExperiment, ...parts }) {
   const view = { ...start }
   let version = 0
   let visit = 0
-  const { call, complain } = panelRequests({ t, has, state, say })
+  const { call, complain, upload } = panelRequests({ t, has, state, say })
+
+  async function handoffFromFile(file) {
+    say(t('working'))
+    const uploadId = await upload(file)
+    if (uploadId) {
+      await act({ action: 'handoff', uploadId }, 'heading')
+    }
+  }
 
   function reset(opened = {}) {
     version += 1
@@ -105,6 +113,7 @@ export function frontierPanel({ back, openExperiment, ...parts }) {
             explain
           ),
         withdraw: (wanted) => navigate({ withdrawing: wanted }, 'withdrawal-note'),
+        handoff: (file) => void handoffFromFile(file).catch(explain),
         stopWithdrawing: () => navigate({ withdrawing: null }, 'heading'),
         confirmWithdrawal,
         openEntry: (wanted) => navigate({ configuration: wanted, withdrawing: null }, 'heading'),

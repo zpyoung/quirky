@@ -80,12 +80,13 @@ function fakeHosts(seed: readonly FakeChat[] = []) {
   const starts: FakeChat[] = []
   const stops: string[] = []
   let support = { isolated: true, readOnlyTools: ['Read'] as string[] | null }
+  let hardCostCap = true
   const hosts = {
     accessSupport: async () => ({
       ...support,
       filesOutsideWorkspace: 'denied' as const,
       workspaceWrites: 'confined' as const,
-      hardCostCap: true,
+      hardCostCap,
       reason: null
     }),
     startChat: async (input: Parameters<OptimizerHosts['startChat']>[0]) => {
@@ -252,6 +253,9 @@ function fakeHosts(seed: readonly FakeChat[] = []) {
     },
     setSupport(next: { isolated: boolean; readOnlyTools: string[] | null }): void {
       support = next
+    },
+    setHardCostCap(next: boolean): void {
+      hardCostCap = next
     }
   }
 }
@@ -263,6 +267,7 @@ function setup(
   contexts: Contexts = new Map(),
   change: Partial<OptimizerWorkerDeps> = {}
 ) {
+  const closed: string[] = []
   const noted: string[] = []
   const deps: OptimizerWorkerDeps = {
     hosts: fake.hosts,
@@ -270,6 +275,15 @@ function setup(
     projectKey: 'project:shop',
     agent: 'claude',
     enforcesLimits: true,
+    approvalDigest: 'approval-1',
+    liveApproval: async () => ({
+      costMicros: 500_000,
+      activeMs: 600_000,
+      digest: 'approval-1'
+    }),
+    closeScope: async (operationId) => {
+      closed.push(operationId)
+    },
     now: () => NOW,
     materialize: async (request) => ({ hostWorkspaceId: `host-${request.operationId}` }),
     candidateFor: (content, attemptId) =>
@@ -281,7 +295,7 @@ function setup(
     },
     ...change
   }
-  return { worker: optimizerWorker(deps), contexts, noted }
+  return { worker: optimizerWorker(deps), contexts, noted, closed }
 }
 
 const replyOf = (content: Artifact): string =>
@@ -390,4 +404,75 @@ it('finds the same chat by receipt after the adapter and host restart, starting 
   })
   expect(revivedFake.starts).toHaveLength(0)
   expect(revived.noted).toEqual([`${request.operationId}:session-1`])
+})
+
+it('never launches billable work without a real cap under the approval', async () => {
+  const fake = fakeHosts()
+  const { worker, closed } = setup(fake)
+  expect(
+    await worker.start(requestOf({ limits: { costMicros: 0, activeMs: 600_000 } }), BASELINE)
+  ).toMatchObject({
+    status: 'not-started',
+    reason: { code: 'optimizer_cost_cap_missing' },
+    isUnavailable: false
+  })
+  expect(
+    await worker.start(requestOf({ limits: { costMicros: 500_001, activeMs: 600_000 } }), BASELINE)
+  ).toMatchObject({
+    status: 'not-started',
+    reason: { code: 'optimizer_cost_above_approval' }
+  })
+  expect(
+    await worker.start(requestOf({ limits: { costMicros: 500_000, activeMs: 600_001 } }), BASELINE)
+  ).toMatchObject({
+    status: 'not-started',
+    reason: { code: 'optimizer_time_above_approval' }
+  })
+  expect(fake.starts).toHaveLength(0)
+  expect(closed).toEqual([])
+})
+
+it('closes the owned folder when the approval is revoked after materializing', async () => {
+  const fake = fakeHosts()
+  let calls = 0
+  const { worker, closed } = setup(fake, new Map(), {
+    liveApproval: async () => {
+      calls += 1
+      return calls === 1 ? { costMicros: 500_000, activeMs: 600_000, digest: 'approval-1' } : null
+    }
+  })
+  const request = requestOf()
+  expect(await worker.start(request, BASELINE)).toMatchObject({
+    status: 'not-started',
+    reason: { code: 'optimizer_approval_revoked' },
+    isUnavailable: true
+  })
+  expect(closed).toEqual([request.operationId])
+  expect(fake.starts).toHaveLength(0)
+})
+
+it('fails closed and closes the folder when the host no longer proves a hard cost cap', async () => {
+  const fake = fakeHosts()
+  fake.setHardCostCap(false)
+  const { worker, closed } = setup(fake)
+  expect(await worker.isAvailable()).toBe(false)
+  const request = requestOf()
+  expect(await worker.start(request, BASELINE)).toMatchObject({
+    status: 'not-started',
+    reason: { code: 'optimizer_cost_cap_not_hard' },
+    isUnavailable: false
+  })
+  expect(closed).toEqual([request.operationId])
+  expect(fake.starts).toHaveLength(0)
+})
+
+it('closes the owned folder on terminal cleanup, once observably ended', async () => {
+  const fake = fakeHosts()
+  const { worker, contexts, closed } = setup(fake)
+  const request = requestOf()
+  await worker.start(request, BASELINE)
+  contexts.set('session-1', { request, artifact: BASELINE })
+  fake.endChat('session-1', replyOf(artifact('draft 1')))
+  expect(await worker.observe('session-1')).toMatchObject({ status: 'ended' })
+  expect(closed).toEqual([request.operationId])
 })

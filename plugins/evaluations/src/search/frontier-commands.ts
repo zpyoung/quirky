@@ -2,6 +2,7 @@ import { z } from 'zod'
 import {
   answer,
   isEvaluator,
+  uploads,
   type DatasetContext,
   type WithProjectDb
 } from '../dataset/dataset-commands'
@@ -9,6 +10,12 @@ import { DatasetProblem, holdsSealedCases } from '../dataset/case-store'
 import { EvaluatorVault } from '../dataset/evaluator-vault'
 import { sha256Schema, tokenSchema } from '../evidence/evidence-records'
 import { ownerActor } from '../evidence/owner-actor'
+import { handoffToDeployment } from '../deployments/deployment-handoff'
+import { deploymentPlanFileSchema } from '../deployments/deployment-plan'
+import { openDeployment } from '../deployments/deployment-store'
+import type { EvaluationVerdict } from '../evidence/evaluation-verdict'
+import { EXPERIMENT, openRun } from '../experiments/experiment-run'
+import { storedVerdicts } from '../experiments/experiment-results'
 import type { EvaluationsDb } from '../store/evaluations-db'
 import type { EvaluationRecords, StateKey } from '../records/evaluation-records'
 import { openRecords } from '../records/sealed-records'
@@ -52,6 +59,12 @@ const actInput = z.discriminatedUnion('action', [
     /** Of the comparison that the person was looking at. */
     digest: sha256Schema,
     choice: sha256Schema
+  }),
+  z.strictObject({
+    projectKey,
+    action: z.literal('handoff'),
+    frontierId,
+    uploadId: z.string().min(1).max(64)
   }),
   z.strictObject({
     projectKey,
@@ -152,6 +165,18 @@ function isShown({ record }: LoadedFrontier, { kind, subject }: FrontierEvent): 
       )
 }
 
+/** Every stored verdict of the project, wherever its experiment keeps it. */
+function allVerdicts(records: EvaluationRecords, project: string): EvaluationVerdict[] {
+  const keys = [
+    ...records.openStates(project, EXPERIMENT),
+    ...records.closedStates(project, EXPERIMENT)
+  ]
+  return keys.flatMap((key) => {
+    const run = openRun(records, key)?.run
+    return run ? storedVerdicts(records, project, run.frozen.digest) : []
+  })
+}
+
 export async function changeFrontiers(
   context: DatasetContext,
   rawInput: unknown,
@@ -177,6 +202,63 @@ export async function changeFrontiers(
         return named.ok
           ? { ok: true }
           : { reasons: named.reasons.map(({ code, subject }) => ({ code, subject })) }
+      }
+      if (input.action === 'handoff') {
+        const text = String(uploads.take(`${project}/${input.uploadId}`, 'invalid_deployment'))
+        let draft: unknown
+        try {
+          draft = JSON.parse(text)
+        } catch {
+          throw new DatasetProblem('invalid_deployment')
+        }
+        const parsed = deploymentPlanFileSchema.safeParse(draft)
+        if (!parsed.success) {
+          const paths = [...new Set(parsed.error.issues.map(({ path }) => path.join('.')))]
+          return {
+            reasons: paths.map((path) => ({ code: 'plan_malformed', subject: path }))
+          }
+        }
+        if (loaded.intended === null) {
+          return {
+            reasons: [
+              {
+                code: 'handoff_candidate_not_named',
+                subject: input.frontierId
+              }
+            ]
+          }
+        }
+        const file = parsed.data
+        const handed = handoffToDeployment({
+          record: loaded.record,
+          intended: loaded.intended,
+          verdicts: allVerdicts(records, project),
+          deploymentId: file.deploymentId,
+          name: file.name,
+          author: file.author,
+          candidate: file.candidate,
+          prior: file.prior,
+          scoring: file.scoring,
+          shortlistDigest: file.shortlistDigest,
+          reviewer: file.reviewer,
+          budget: file.budget,
+          minimumUnits: file.minimumUnits,
+          observationWindowMs: file.observationWindowMs,
+          liveTrialPercent: file.liveTrialPercent,
+          criticalConstraints: file.criticalConstraints,
+          now: Date.now()
+        })
+        if (!handed.ok) {
+          return {
+            reasons: handed.reasons.map(({ code, subject }) => ({ code, subject }))
+          }
+        }
+        const opened = openDeployment(records, project, handed.frozen, Date.now())
+        return opened.ok
+          ? { ok: true, deploymentId: file.deploymentId }
+          : {
+              reasons: opened.reasons.map(({ code, subject }) => ({ code, subject }))
+            }
       }
       const { kind, subject, note } = input
       const event = { kind, subject, note, by: person, at: Date.now() }

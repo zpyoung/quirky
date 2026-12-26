@@ -11,6 +11,7 @@ import loopTexts from './translations-loops.json'
 import reasonTexts from './translations-reasons.json'
 import outcomeTexts from './translations-outcomes.json'
 import searchTexts from './translations-searches.json'
+import selectionTexts from './translations-selection.json'
 import verificationTexts from './translations-verification.json'
 import workTexts from './translations-work.json'
 import { workPanel } from './work-panel.js'
@@ -36,7 +37,7 @@ export const SECTIONS = [
     id: 'experiments',
     nameKey: 'experiments.tab',
     panel: experimentsPanel,
-    texts: [experimentTexts, searchTexts]
+    texts: [experimentTexts, searchTexts, selectionTexts]
   },
   {
     id: 'improvements',

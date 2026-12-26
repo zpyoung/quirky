@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { configurationDigest } from '../evidence/evidence-records'
 import { decideExperiment } from './experiment-verdict'
 import {
   fixtureArm,
@@ -212,5 +213,98 @@ describe('paybackEntriesOf', () => {
     expect(entry.isEligible).toBe(false)
     expect(entry.paybackCompletions).toBeNull()
     expect(codes(entry)).toContain('arm_mismatch')
+  })
+
+  it('never ranks scripted history as measured, however good its numbers look', () => {
+    const frozen = freezeFixture()
+    const ledger = runFixture(frozen, improves)
+    const verdicts = decideExperiment({
+      frozen,
+      ledger,
+      evaluator: { kind: 'plugin', id: 'evaluator' },
+      decidedAt: 10
+    })
+    const [entry] = paybackEntriesOf(frozen, trialEvidence(frozen, ledger), verdicts, 40_000_000)
+    expect(entry.isEligible).toBe(false)
+    expect(codes(entry)).toContain('evidence_simulated')
+  })
+
+  it('qualifies a launched measured verdict on a corrected ledger, charged once', () => {
+    const frozen = freezeFixture()
+    const schedule = buildTrialSchedule(frozen)
+    const costOf = (armId: string): number => (armId === 'candidate' ? 150 : 200)
+    const evidenceOf = (quality: 'estimated' | 'reported'): TrialEvidence[] =>
+      schedule.map((trial) => ({
+        trial,
+        result: fixtureResult(frozen, trial, {
+          measurements: { 'hidden-tests-passed': { value: 1, quality: 'reported' as const } }
+        }),
+        reasons: [],
+        usage: { costMicros: costOf(trial.armId), costQuality: quality, elapsedMs: 1_000 }
+      }))
+    // While the late reading is only an estimate, nobody can name a per-success cost.
+    expect(
+      armPaybackOf(evidenceOf('estimated'), 'candidate', 'hidden-tests-passed').perSuccessMicros
+    ).toBeNull()
+    const corrected = evidenceOf('reported')
+    const candidateArm = armPaybackOf(corrected, 'candidate', 'hidden-tests-passed')
+    expect(candidateArm.perSuccessMicros).toBe(150)
+    // The same correction delivered again changes nothing: charged once, never twice.
+    expect(armPaybackOf(corrected, 'candidate', 'hidden-tests-passed')).toEqual(candidateArm)
+    const measurement = (value: number) => ({
+      value,
+      unit: 'usd-micros',
+      uncertainty: { low: value, high: value },
+      samples: 3,
+      reason: null,
+      evidence: []
+    })
+    const share = {
+      value: 1,
+      unit: 'share',
+      uncertainty: { low: 1, high: 1 },
+      samples: 3,
+      reason: null,
+      evidence: []
+    }
+    const armResult = (digest: string, cost: number) => ({
+      configurationDigest: digest,
+      constraints: [{ id: 'permissions', status: 'passed' as const, reason: null }],
+      measurements: { cost: measurement(cost), 'hidden-tests-passed': share }
+    })
+    const [decided] = decideExperiment({
+      frozen,
+      ledger: runFixture(frozen, improves),
+      evaluator: { kind: 'plugin', id: 'evaluator' },
+      decidedAt: 10
+    })
+    const verdict = {
+      ...decided,
+      id: 'verdict-measured',
+      nature: 'measured' as const,
+      candidate: armResult(
+        configurationDigest(frozen.plan.candidates[0].candidate.configuration),
+        150
+      ),
+      baseline: armResult(configurationDigest(frozen.plan.baseline.candidate.configuration), 200)
+    }
+    const [entry] = paybackEntriesOf(frozen, corrected, [verdict], 1_000)
+    expect(entry).toMatchObject({
+      isEligible: true,
+      paybackCompletions: 20,
+      projectedNetMicros: 49_000,
+      oneTimeMicros: 1_000
+    })
+    expect(codes(entry)).toEqual([])
+    const [twin] = paybackEntriesOf(
+      frozen,
+      corrected,
+      [{ ...verdict, id: 'verdict-simulated', nature: 'simulated' as const }],
+      1_000
+    )
+    expect(twin.isEligible).toBe(false)
+    expect(codes(twin)).toContain('evidence_simulated')
+    const duplicated = paybackEntriesOf(frozen, corrected, [verdict, verdict], 1_000)
+    expect(duplicated[1]).toEqual(duplicated[0])
   })
 })

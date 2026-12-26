@@ -1,3 +1,4 @@
+import type { Context } from '@quirky/plugin-sdk'
 import { DatasetProblem } from '../dataset/case-store'
 import { canonicalDigest } from '../evidence/canonical-digest'
 import {
@@ -17,6 +18,7 @@ import { attemptsFor, checkId, checkWork } from './check-attempts'
 import { developmentScore } from './development-score'
 import { developmentScorer, finishedCheck } from './development-scorer'
 import { importedDrafts } from './imported-drafts'
+import { loadOptimizerBinding, optimizerWorkerForSearch } from './optimizer-run'
 import {
   addManualSearch,
   loadManualSearch,
@@ -49,9 +51,18 @@ export type SearchPreview = {
   reasons: DecisionReason[]
 }
 
-export function searchPorts(store: RecordedStore, searchId: string, file: SearchFile): SearchPorts {
+export function searchPorts(
+  store: RecordedStore,
+  searchId: string,
+  file: SearchFile,
+  context?: Pick<Context, 'sessions' | 'workspaces' | 'contracts'>
+): SearchPorts {
+  const optimizer =
+    context?.sessions && context.workspaces && context.contracts
+      ? optimizerWorkerForSearch(store, searchId, file, context)
+      : null
   return {
-    worker: importedDrafts(store, searchId),
+    worker: optimizer ?? importedDrafts(store, searchId),
     scorer: developmentScorer(store, searchId),
     digestArtifact: digestArtifactOf(file)
   }
@@ -149,6 +160,19 @@ function perfectScore(
   )
 }
 
+/** The frozen policy of a new search. An enabled optimizer approval pins its model and draft caps. */
+function policyFor(store: RecordedStore, searchId: string, file: SearchFile, attempts: number) {
+  const policy = searchPolicy(file, attempts)
+  const binding = loadOptimizerBinding(store, searchId)
+  return binding?.state === 'enabled'
+    ? {
+        ...policy,
+        models: [binding.model],
+        draftBound: { costMicros: binding.costMicros, activeMs: binding.activeMs }
+      }
+    : policy
+}
+
 const open = (
   store: RecordedStore,
   searchId: string,
@@ -166,7 +190,7 @@ const open = (
       operationId,
       objective,
       baselineArtifact: file.baseline.artifact,
-      policy: searchPolicy(file, attempts),
+      policy: policyFor(store, searchId, file, attempts),
       baselineScore
     },
     now

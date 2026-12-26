@@ -18,6 +18,14 @@ import { pageButtons } from './reviewer-results-view.js'
 
 const MINIMUM_UNITS = 'search:minimum-units'
 
+const textField = (id, text, attributes = {}) =>
+  el(
+    'div',
+    {},
+    el('label', { for: id }, text),
+    el('input', { id, type: 'text', autocomplete: 'off', 'data-focus': id, ...attributes })
+  )
+
 const UNITS = { 'hidden-tests-passed': 'share', cost: 'usd-micros', time: 'ms' }
 
 function stateText({ t }, { state, check }) {
@@ -390,6 +398,102 @@ function shortlistSection({ progress: { shortlist }, proposalId }, context) {
   )
 }
 
+/**
+ * Owner controls for optimizer drafting. Approval is desktop-only work behind `searches.act`;
+ * the refusals say what the host could not prove. Nothing here starts anything on its own.
+ */
+function optimizerSection({ search, start }, context) {
+  const { t, approveOptimizer, disableOptimizer, refusal } = context
+  if (!start) {
+    return null
+  }
+  const title = el('h2', {}, t('searches.optimizer.title'))
+  const reasons = refusal?.length ? reasonList('searches.optimizer.title', refusal, context) : null
+  const { optimizer } = search
+  if (optimizer) {
+    return el(
+      'section',
+      { 'aria-label': t('searches.optimizer.title') },
+      title,
+      el(
+        'p',
+        {},
+        optimizer.state === 'enabled'
+          ? t('searches.optimizer.enabled')
+          : t('searches.optimizer.disabling')
+      ),
+      facts([
+        [
+          t('searches.optimizer.from'),
+          optimizer.isApplied ? t('searches.optimizer.applied') : t('searches.optimizer.notApplied')
+        ],
+        [t('experiments.measured.agent'), optimizer.agent],
+        [t('experiments.measured.model'), optimizer.model],
+        [t('experiments.measured.cap'), amountText(context, 'usd-micros', optimizer.costMicros)],
+        [t('experiments.measured.time'), amountText(context, 'ms', optimizer.activeMs)]
+      ]),
+      muted(t('searches.optimizer.note')),
+      reasons,
+      el(
+        'div',
+        { class: 'actions' },
+        optimizer.state === 'enabled'
+          ? confirmed(
+              'disable-optimizer',
+              t('searches.optimizer.disable'),
+              t('searches.optimizer.disableQuestion'),
+              disableOptimizer,
+              context
+            )
+          : null
+      )
+    )
+  }
+  if (!approveOptimizer) {
+    return reasons
+      ? el('section', { 'aria-label': t('searches.optimizer.title') }, title, reasons)
+      : null
+  }
+  const agent = textField('optimizer-agent', t('experiments.measured.agent'), { value: 'claude' })
+  const model = textField('optimizer-model', t('experiments.measured.model'))
+  const cost = textField('optimizer-cost', t('searches.optimizer.capMicros'), {
+    inputmode: 'decimal'
+  })
+  const time = textField('optimizer-time', t('searches.optimizer.timeMs'), {
+    inputmode: 'decimal'
+  })
+  const bind = button('approve-optimizer', t('searches.optimizer.approve'), () => {
+    const costMicros = Number(cost.querySelector('input').value.trim())
+    const activeMs = Number(time.querySelector('input').value.trim())
+    if (
+      !Number.isInteger(costMicros) ||
+      costMicros <= 0 ||
+      !Number.isInteger(activeMs) ||
+      activeMs <= 0
+    ) {
+      return
+    }
+    approveOptimizer({
+      agent: agent.querySelector('input').value.trim(),
+      model: model.querySelector('input').value.trim(),
+      costMicros,
+      activeMs
+    })
+  })
+  return el(
+    'section',
+    { 'aria-label': t('searches.optimizer.title') },
+    title,
+    muted(t('searches.optimizer.note')),
+    agent,
+    model,
+    cost,
+    time,
+    reasons,
+    el('div', { class: 'actions' }, bind)
+  )
+}
+
 function goalSection({ file, start }, context) {
   const { t, values } = context
   const { target, metrics, limits } = file
@@ -438,6 +542,7 @@ export function searchPage(data, refusal, shared) {
   const { search, file, progress, brief } = data
   const context = {
     ...shared,
+    refusal,
     /** Names what a reason is about. */
     plan: {
       constraints: file.constraints,
@@ -467,6 +572,7 @@ export function searchPage(data, refusal, shared) {
     brief ? briefSection(data, refusal, context) : null,
     progress ? bestSection(data, context) : null,
     progress ? draftsSection(data, context) : null,
+    optimizerSection(data, context),
     goalSection(data, context)
   ].filter(Boolean)
 }
