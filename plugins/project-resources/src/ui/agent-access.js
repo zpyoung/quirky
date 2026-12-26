@@ -291,12 +291,20 @@ export function createAgentAccess(panel, root) {
     root.hidden = false
   }
 
+  /** Privileged state goes at once: suggestions, preview metadata and titles must not
+   *  survive a grant loss, a scope change or a failed read while a reload is pending. */
+  function clear() {
+    turn += 1
+    if (root) {
+      root.replaceChildren()
+      root.hidden = true
+    }
+  }
+
   async function load(key) {
-    const at = ++turn
+    clear()
+    const at = turn
     if (!key || state.home || !root) {
-      if (root) {
-        root.hidden = true
-      }
       return
     }
     const [manifestAnswer, suggestionAnswer, collectionAnswer] = await Promise.all([
@@ -304,7 +312,7 @@ export function createAgentAccess(panel, root) {
       ask('suggestions.list', { projectKey: key }),
       ask('collections.list', { projectKey: key })
     ])
-    if (at !== turn || !manifestAnswer || !suggestionAnswer) {
+    if (at !== turn || key !== state.key || !manifestAnswer || !suggestionAnswer) {
       return
     }
     if (!manifestAnswer.ok || !suggestionAnswer.ok) {
@@ -322,5 +330,5 @@ export function createAgentAccess(panel, root) {
     )
   }
 
-  return { load }
+  return { load, clear }
 }

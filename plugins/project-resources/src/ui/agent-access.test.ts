@@ -135,3 +135,63 @@ it('sets a resource policy from the manifest row', async () => {
     policy: 'required'
   })
 })
+
+it('never lets a delayed earlier read repopulate after revocation or clear', async () => {
+  const { createAgentAccess } = await import('./agent-access.js')
+  const access = createAgentAccess(panel, root)
+  let resolveStale: (value: unknown) => void = () => {}
+  const stale = new Promise<unknown>((resolve) => {
+    resolveStale = resolve
+  })
+  // The first load is still in flight when a revoked refresh answers instead.
+  host.invoke.mockImplementation(async (command: string) => {
+    if (command === 'manifest.read') {
+      return stale
+    }
+    if (command === 'suggestions.list') {
+      return ok({ items: [suggestion] })
+    }
+    return ok({ items: [{ id: 'col_1', name: 'Release', revision: 5 }] })
+  })
+  const pending = access.load('project:one')
+  host.invoke.mockImplementation(async (command: string) =>
+    command === 'manifest.read'
+      ? { ok: false, code: 'scope_denied', message: 'denied' }
+      : command === 'suggestions.list'
+        ? ok({ items: [] })
+        : ok({ items: [] })
+  )
+  await access.load('project:one')
+  expect(root.hidden).toBe(true)
+  expect(root.textContent).not.toContain('Cache note')
+  // The delayed earlier answer arrives last and must not bring privileged state back.
+  resolveStale(ok({ manifest, agentManifest: [], default: null, overrides: [] }))
+  await pending
+  expect(root.hidden).toBe(true)
+  expect(root.textContent).not.toContain('Cache note')
+  expect(root.textContent).not.toContain('Release checklist')
+})
+
+it('clears synchronously when a scope change or error clears it mid-load', async () => {
+  const { createAgentAccess } = await import('./agent-access.js')
+  const access = createAgentAccess(panel, root)
+  let resolveStale: (value: unknown) => void = () => {}
+  const stale = new Promise<unknown>((resolve) => {
+    resolveStale = resolve
+  })
+  host.invoke.mockImplementation(async (command: string) =>
+    command === 'manifest.read'
+      ? stale
+      : command === 'suggestions.list'
+        ? ok({ items: [suggestion] })
+        : ok({ items: [] })
+  )
+  const pending = access.load('project:one')
+  access.clear()
+  expect(root.hidden).toBe(true)
+  expect(root.childNodes).toHaveLength(0)
+  resolveStale(ok({ manifest, agentManifest: [], default: null, overrides: [] }))
+  await pending
+  expect(root.hidden).toBe(true)
+  expect(root.textContent).not.toContain('Cache note')
+})

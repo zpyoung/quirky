@@ -238,6 +238,7 @@ const clearRows = () => Object.assign(state, { collection: null, rows: [], curso
 async function read({ append = false } = {}) {
   const turn = ++reads
   if (state.home) {
+    agentAccess.clear()
     const shown = await home.load()
     if (shown) {
       sayNotice()
@@ -293,6 +294,7 @@ async function read({ append = false } = {}) {
   }
   const refused = [listed, page].find((result) => !result?.ok)
   if (refused !== undefined) {
+    agentAccess.clear()
     if (!append) {
       clearRows()
       Object.assign(state, { collections: [], workstreams: [], attentionCount: 0 })
@@ -313,6 +315,7 @@ async function read({ append = false } = {}) {
     cursor: page.value.cursor
   })
   rows.resume()
+  agentAccess.load(state.key)
   say('')
   render()
   sayIfEmpty()
@@ -342,6 +345,7 @@ async function show(key, collectionId = null, one = null, attention = false, atH
       projectCheck.leave()
     }
     Object.assign(state, { key, collectionId, only: one, attention, home: atHome })
+    agentAccess.clear()
     clearRows()
     rows.checks.forgetAll()
     panel.editors.forEach((editor) => editor.reset())
@@ -351,7 +355,6 @@ async function show(key, collectionId = null, one = null, attention = false, atH
   if (shown) {
     await takeEditorChoice()
     startWork.resume()
-    void agentAccess.load(state.key)
   }
   return shown
 }
@@ -425,6 +428,7 @@ function showNothing() {
     attentionCount: 0
   })
   projectCheck.leave()
+  agentAccess.clear()
   clearRows()
   panel.editors.forEach((editor) => editor.reset())
   render()
