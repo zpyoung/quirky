@@ -90,6 +90,7 @@ A Pi-Bolt chat may call `ownership_lookup`, `ownership_targets`, `ownership_stat
 | `ownership_plan`, `_check` | Yes         | The change's review | With automatic consultation on. `consult: false` doesn't |
 | `ownership_consult`        | No          | The question        | Yes. `domains` names several to ask at once              |
 
+`ownership_status` also says whether a person closed the change in the panel, which an agent's `ownership_close` doesn't count as.
 `ownership_targets` answers from the last plan or check, so it is quick enough to call before an edit.
 
 ## Update from 1.0.0

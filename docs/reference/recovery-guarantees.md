@@ -144,7 +144,9 @@ plugin's `ownership.db` owns the change, questions and answers. The chat's bridg
   question that was sent isn't sent again for the same files, and the limit of 12 a day still counts.
 - **An exit between asking and noting it.** The plugin has the question, and its review says that it is waiting, so nobody is asked
   twice. The daily count can miss it.
-- **When the plugin can't answer.** The areas that needed a decision stay open as unavailable. Nothing passes until it answers.
+- **When the plugin can't answer.** The areas that needed a decision stay open as unavailable. If it never said which those are, the
+  whole change does. Nothing passes until it answers.
+- **When the change was closed meanwhile.** An area left to specialists moves on to the next change, unless a person closed it.
 
 **Test**: the [restart case](../../config/scripts/pi-bolt-probe/issue-restart-cases.mjs) of the Pi-Bolt ownership workflow. It
 loses the reply to an agent start with the packed Issues, Pipelines, Workstreams and Ownership plugins, restarts them and the chat's

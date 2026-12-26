@@ -310,14 +310,19 @@ another agent session, which costs what any session costs.
   the question goes to you. An unanswered one goes to you after 30 minutes.
 - No rule in Pi could keep other programs out of an area, so _only specialists_ doesn't rest on one: specialists work in
   copies, and Quirky compares their patches with your files. It doesn't stop another edit; it shows it and holds the work.
-  Where it can't compare, it refuses and says why. The agent can't take it back; your exception in Ownership does.
+  Where it can't compare, it refuses and says why. The agent can't take it back, not even by closing the change. You can, with an
+  exception or by closing the change in Ownership.
+- A specialist's patch counts for a file only if its copy began with what the area held when it was left to them, or with other
+  specialists' work. Undo another edit first, or their patch hands it back. A program that writes into a specialist's copy while
+  it works passes as that specialist.
 - One chat sends at most 12 questions a day. For advice an area is asked at most twice.
 - An open decision doesn't stop the agent, block a commit or a merge, or start a correction. For a merge, call `ownership_gate`
   from a pipeline check.
 - What holds the work, and why, is in the chat on the computer and on the phone. You answer in Workstreams, also on a phone.
 - In a folder without Git only planned files can be compared, so a required decision always goes to you there. Files that Git ignores aren't seen.
 - On a remote host the plugin has to be on and granted there. When you turn the module, the plugin or its grant off, the chat works as it
-  did before and nothing is held. If the plugin only fails to answer, what it required stays open.
+  did before and nothing is held. If the plugin only fails to answer, what it required stays open, and so does work it hasn't looked at yet,
+  unless it said that nothing in the project needs a decision. Work from before you granted the plugin counts too.
 
 ### Project knowledge
 
