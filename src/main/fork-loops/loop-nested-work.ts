@@ -143,17 +143,22 @@ export class LoopNestedWork implements NestedWorkHost {
     if (problem) {
       throw new Error(problem)
     }
-    if (payer) {
+    // read here, because once it is granted its lease would be held for work that can't start
+    if (this.canRead() && payer) {
       this.deps.store.saveScopeRequest({ projectKey, operationId }, payer, this.deps.now())
     }
   }
 
   scopeGranted(projectKey: string, operationId: string, leaseId: string): void {
-    this.deps.store.linkLease({ projectKey, operationId }, leaseId)
+    if (this.canRead()) {
+      this.deps.store.linkLease({ projectKey, operationId }, leaseId)
+    }
   }
 
   scopeRefused(projectKey: string, operationId: string): void {
-    this.deps.store.dropScopeRequest({ projectKey, operationId })
+    if (this.canRead()) {
+      this.deps.store.dropScopeRequest({ projectKey, operationId })
+    }
   }
 
   /** Files an agent with the loop that pays for it, before it starts. */
