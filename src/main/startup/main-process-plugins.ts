@@ -12,6 +12,7 @@ import {
   followPluginConsentReviews,
   pluginApprovalAttention
 } from '../needs-you/sources/plugin-approval'
+import { bindPluginApprovalAttention } from '../needs-you/plugin-approval-brokers'
 import { installPluginAgentHost } from '../plugins/plugin-agent-host'
 import { openChatsWithSavedWork } from '../pi-durable/durable-saved-work-startup'
 import { getProfileUserDataPath } from '../quirky-profiles/profile-storage-paths'
@@ -152,6 +153,8 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
   const profileDirectory = dirname(store.getDataFile())
   const ownerApprovals = new PluginOwnerApprovalBroker()
   bindNeedsYouPluginApprovals(runtime, ownerApprovals)
+  const ownerApprovalsAttention = pluginApprovalAttention(runtime, ownerApprovals)
+  bindPluginApprovalAttention(runtime, ownerApprovalsAttention)
   const ownerOptions = pluginOwnerOptions(store, runtime, app.getPath('userData'), app.getVersion())
   state.pluginService = new PluginService({
     ...ownerOptions,
@@ -182,7 +185,7 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
     loopStarts: loopStartsOwner(runtime, (target) =>
       sendToPluginWindow('plugins:openLoopDraft', target)
     ),
-    ownerApprovalsPort: pluginApprovalAttention(runtime, ownerApprovals),
+    ownerApprovalsPort: ownerApprovalsAttention,
     workflows: pluginWorkflowPorts(runtime),
     subscribeToPullRequests: (observe) =>
       addPRRefreshOutcomeObserver((candidate, outcome) => {

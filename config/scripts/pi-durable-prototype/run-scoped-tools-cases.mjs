@@ -8,6 +8,7 @@ import {
   PiDurableToolScopeResolver,
   durableScopeKey
 } from '../../../src/main/pi-durable/durable-tool-scope.ts'
+import { PluginOwnerApprovalBroker } from '../../../src/main/plugins/plugin-owner-approvals.ts'
 import { startWorker } from './worker-process.mjs'
 
 const { values: options } = parseArgs({ options: { out: { type: 'string' } } })
@@ -25,7 +26,7 @@ function check(name, condition, detail) {
  * host running the real executor over a temporary workspace. The owner approves every write the
  * worker parks, unless the case says otherwise.
  */
-async function openHost({ verdicts = [], approve = true } = {}) {
+async function openHost({ verdicts = [], approve = true, wakeDelayMs = 10 } = {}) {
   const base = await mkdtemp(join(tmpdir(), 'quirky-scoped-tools-'))
   const workspace = join(base, 'workspace')
   const sessionDir = join(base, 'session')
@@ -37,8 +38,12 @@ async function openHost({ verdicts = [], approve = true } = {}) {
     verifyCalls: 0,
     correctionGrants: 0,
     approvals: [],
-    childEvents: []
+    childEvents: [],
+    wakeDelayMs,
+    holdDelivery: false,
+    lastApproval: null
   }
+  const broker = new PluginOwnerApprovalBroker()
   const resolver = new PiDurableToolScopeResolver(
     {
       hostId: 'local',
@@ -67,15 +72,32 @@ async function openHost({ verdicts = [], approve = true } = {}) {
   let worker
   const answer = async (frame) => {
     if (frame.type === 'approval-needed') {
-      const scopeKey = durableScopeKey(await resolver.resolve())
-      receipts.recordApproval(frame.taskId, frame.digest, approve, frame.expiresAt, scopeKey)
       state.approvals.push(frame)
-      await worker.request('tool-approval', {
-        taskId: frame.taskId,
-        digest: frame.digest,
-        allow: approve,
-        expiresAt: frame.expiresAt
+      state.lastApproval = frame
+      const correlationId = `durable-write-${frame.taskId}-${frame.digest.slice(0, 16)}`
+      const subject = {
+        pluginKey: 'quirky.pi-durable',
+        projectKey: 'folder:drill-workspace',
+        correlationId
+      }
+      await broker.submit('quirky.pi-durable', {
+        operationId: correlationId,
+        projectKey: 'folder:drill-workspace',
+        correlationId,
+        question: 'Apply this edit?',
+        options: [
+          { id: 'approve', label: 'Approve this edit' },
+          { id: 'reject', label: 'Reject' }
+        ]
       })
+      const optionId = approve ? 'approve' : 'reject'
+      const stored = broker.prepareAnswer({ ...subject, optionId, actor: 'phone' })
+      if (stored) {
+        broker.resolve({ ...subject, optionId, actor: 'phone', stored })
+      }
+      if (!state.holdDelivery) {
+        await flushApproval(frame)
+      }
       return
     }
     if (frame.type !== 'tool-request') {
@@ -108,6 +130,8 @@ async function openHost({ verdicts = [], approve = true } = {}) {
             correctionOperationId: allowed ? 'drill-op-1' : null
           }
         }
+      } else if (frame.kind === 'admit-child') {
+        reply = { call: frame.call, ok: true, result: { admitted: true } }
       } else if (frame.kind === 'read') {
         reply = { call: frame.call, ok: true, result: await executor.readFile(frame.path) }
       } else if (frame.kind === 'receipt') {
@@ -139,6 +163,45 @@ async function openHost({ verdicts = [], approve = true } = {}) {
       }
     }
     await worker.request('tool-answer', reply).catch(() => undefined)
+    if (frame.kind === 'verify' && reply.result?.status === 'pending') {
+      // The shared-wait wake: fresh evidence landed, so signal the parked verification.
+      setTimeout(() => {
+        void worker
+          ?.request('verification-wake', { requestKey: frame.requestKey })
+          .catch(() => undefined)
+      }, state.wakeDelayMs)
+    }
+  }
+
+  // Reads the broker answer back, records the receipt, delivers once, then acknowledges.
+  const flushApproval = async (frame) => {
+    const correlationId = `durable-write-${frame.taskId}-${frame.digest.slice(0, 16)}`
+    const changes = broker.changes('quirky.pi-durable', {
+      projectKey: 'folder:drill-workspace',
+      acknowledges: true
+    })
+    const item = changes.items.find((entry) => entry.correlationId === correlationId)
+    if (!item) {
+      return false
+    }
+    const scopeKey = durableScopeKey(await resolver.resolve())
+    receipts.recordApproval(
+      frame.taskId,
+      frame.digest,
+      item.optionId === 'approve',
+      frame.expiresAt,
+      scopeKey
+    )
+    await worker.request('tool-approval', {
+      taskId: frame.taskId,
+      digest: frame.digest,
+      allow: item.optionId === 'approve',
+      expiresAt: frame.expiresAt
+    })
+    if (item.deliveryId) {
+      broker.acknowledge('quirky.pi-durable', 'folder:drill-workspace', [item.deliveryId])
+    }
+    return true
   }
 
   const onFrame = (frame) => {
@@ -147,23 +210,13 @@ async function openHost({ verdicts = [], approve = true } = {}) {
     }
     void answer(frame).catch((error) => console.error('host answer failed', error))
   }
-  worker = startWorker(
-    sessionDir,
-    { guarded: true, hostTools: true, pendingPollMs: 50 },
-    undefined,
-    onFrame
-  )
+  worker = startWorker(sessionDir, { guarded: true, hostTools: true }, undefined, onFrame)
   await worker.started()
   await worker.request('tools-ready')
   await worker.request('resume')
   const restart = async () => {
     await worker.kill()
-    worker = startWorker(
-      sessionDir,
-      { guarded: true, hostTools: true, pendingPollMs: 50 },
-      undefined,
-      onFrame
-    )
+    worker = startWorker(sessionDir, { guarded: true, hostTools: true }, undefined, onFrame)
     await worker.started()
     await worker.request('tools-ready')
     await worker.request('resume')
@@ -178,6 +231,8 @@ async function openHost({ verdicts = [], approve = true } = {}) {
     sessionDir,
     receipts,
     state,
+    broker,
+    flushApproval: () => flushApproval(state.lastApproval),
     get worker() {
       return worker
     },
@@ -406,6 +461,7 @@ async function detachedChildSurvivesParentStop() {
 
 async function pendingEvidenceHoldsTheAnswer() {
   const host = await openHost({
+    wakeDelayMs: 400,
     verdicts: [
       { status: 'pending', failures: [], correctionsLeft: 1 },
       { status: 'failed', failures: [{ id: 'unit', title: 'unit tests' }], correctionsLeft: 1 },
@@ -415,6 +471,13 @@ async function pendingEvidenceHoldsTheAnswer() {
   try {
     await writeFile(join(host.workspace, 'note.txt'), 'body\n')
     await host.submit('v-pending', 'plan: readfile:note.txt')
+    let firstAskWait = 0
+    while (host.state.verifyCalls === 0 && firstAskWait !== 200) {
+      firstAskWait += 1
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    check('no timer re-ask while parked', host.state.verifyCalls === 1, host.state.verifyCalls)
     const deadline = Date.now() + 20_000
     let done = null
     let lastState = null
@@ -450,7 +513,47 @@ await verificationCorrectsOnce()
 await stopAbortsRequiredChild()
 await unknownBudgetNeverCorrects()
 await detachedChildSurvivesParentStop()
+
+async function brokerAnswerSurvivesKill() {
+  const host = await openHost()
+  try {
+    host.state.holdDelivery = true
+    await host.submit('b1', 'plan: write:held.txt=broker held answer')
+    let askedTries = 0
+    while (host.state.approvals.length === 0 && askedTries !== 800) {
+      askedTries += 1
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    }
+    check(
+      'broker answer stored while delivery held',
+      host.state.approvals.length >= 1,
+      host.state.approvals.length
+    )
+    await host.worker.kill()
+    host.state.holdDelivery = false
+    await host.restart()
+    let content = ''
+    let wroteTries = 0
+    while (content === '' && wroteTries !== 400) {
+      wroteTries += 1
+      content = await readFile(join(host.workspace, 'held.txt'), 'utf8').catch(() => '')
+      if (content === '') {
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      }
+    }
+    check('write lands once after broker redelivery', content === 'broker held answer', content)
+    const left = host.broker.changes('quirky.pi-durable', {
+      projectKey: 'folder:drill-workspace',
+      acknowledges: true
+    })
+    check('broker answer acknowledged, not redelivered', left.items.length === 0, left.items.length)
+  } finally {
+    await closeHost(host)
+  }
+}
+
 await pendingEvidenceHoldsTheAnswer()
+await brokerAnswerSurvivesKill()
 
 const failed = results.filter((result) => !result.passed)
 if (options.out) {

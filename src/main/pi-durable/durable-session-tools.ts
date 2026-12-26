@@ -1,11 +1,19 @@
 import type { CorrectionDecision, CorrectionRun } from '../native-chat/check-plan/check-corrections'
 import type { CorrectionProgress } from '../native-chat/check-plan/check-plan-records'
 import type { VerificationChecklist } from '../../shared/verification-checklist'
+import type {
+  OwnerApprovalChangesParams,
+  OwnerApprovalChangesResult,
+  OwnerApprovalSubmitParams,
+  OwnerApprovalWithdrawParams
+} from '../../shared/plugins/owner-approvals'
 import { JsonlRpcResponseError } from '../jsonl-rpc/peer'
 import type { JsonlRpcTimelineLane } from '../jsonl-rpc/timeline-lane'
 import { PiDurableToolApprovals } from './durable-tool-approvals'
 import { PiDurableToolExecutor } from './durable-tool-executor'
-import { PiDurableToolReceipts } from './durable-tool-receipts'
+import { PiDurableToolReceipts, type PiDurableChildRoot } from './durable-tool-receipts'
+import { watchDurableVerification } from './durable-verification-wakes'
+import type { PiDurableChildFrame } from './durable-child-ledger'
 import {
   PiDurableToolRefusal,
   PiDurableToolScopeResolver,
@@ -29,6 +37,15 @@ export type PiDurableCheckPlanReader = {
   settleCorrection?: (operationId: string, state: CorrectionProgress) => void
 }
 
+/** The Needs You broker port a parked write submits through; answers stay recoverable
+ *  until this host acknowledges them. */
+export type PiDurableOwnerApprovalsPort = {
+  submit: (params: OwnerApprovalSubmitParams) => Promise<unknown>
+  withdraw: (params: OwnerApprovalWithdrawParams) => Promise<unknown>
+  changes: (params: OwnerApprovalChangesParams) => OwnerApprovalChangesResult
+  acknowledge: (params: { projectKey: string; deliveryIds: readonly string[] }) => number
+}
+
 /** The host ports scoped tools need; absent, every scoped tool refuses. */
 export type PiDurableSessionToolDeps = {
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
@@ -36,6 +53,24 @@ export type PiDurableSessionToolDeps = {
   projectKey?: (workspaceId: string) => string | null | Promise<string | null>
   readCheckPlan?: (sessionId: string) => PiDurableCheckPlanReader | null
   correctionsLeft?: (sessionId: string) => number | null
+  ownerApprovals?: PiDurableOwnerApprovalsPort
+  /** Records one durable child frame; resolves to its ledger root id for persistence. */
+  recordChild?: (
+    sessionId: string,
+    frame: PiDurableChildFrame,
+    roots: PiDurableChildRoot[]
+  ) => string | null | Promise<string | null>
+  /** Cancels a session's required durable children; monitors carry on. */
+  cancelChildren?: (sessionId: string, roots: PiDurableChildRoot[]) => void
+  /** Pre-admits one durable child before the worker creates it; resolves to its ledger root id. */
+  admitChild?: (
+    sessionId: string,
+    parentTaskId: string,
+    detached: boolean,
+    roots: PiDurableChildRoot[]
+  ) => string | Promise<string>
+  /** Closes a session's child roots when every child ended; run-end only. */
+  deliverChildren?: (sessionId: string, roots: PiDurableChildRoot[]) => void
 }
 
 export type PiDurableToolReply =
@@ -53,7 +88,12 @@ export class PiDurableSessionTools {
   private readonly executor: PiDurableToolExecutor
   private readonly receipts: PiDurableToolReceipts
   private readonly resolver: PiDurableToolScopeResolver
+  private readonly wakeScopeKey = crypto.randomUUID()
   private readonly pendingCorrections = new Map()
+  private readonly verificationWakes = new Map<
+    string,
+    { revisionDigest: string | null; unwatch: () => void }
+  >()
   private stopped = false
   private stopController = new AbortController()
 
@@ -73,19 +113,38 @@ export class PiDurableSessionTools {
       onToolFailure: (error: unknown) => void
       turnId?: () => string | null
       onReceiptFailed?: (error: unknown) => void
+      onDeliveryFailure?: (what: string, error: unknown) => void
+      noteApproval?: (taskId: string, allow: boolean, actor: string | null) => void
     }
   ) {
     const { tools, lane } = deps
     const receipts = new PiDurableToolReceipts(deps.directory)
     this.receipts = receipts
-    this.approvals = new PiDurableToolApprovals(lane, receipts, async (need, allow) => {
-      await deps.request('tool-approval', {
-        taskId: need.taskId,
-        digest: need.digest,
-        allow,
-        expiresAt: need.expiresAt
-      })
-    })
+    const ownerApprovals = tools.ownerApprovals
+    this.approvals = new PiDurableToolApprovals(
+      lane,
+      receipts,
+      async (need, allow) => {
+        await deps.request('tool-approval', {
+          taskId: need.taskId,
+          digest: need.digest,
+          allow,
+          expiresAt: need.expiresAt
+        })
+      },
+      ownerApprovals
+        ? {
+            submit: (params) => ownerApprovals.submit(params),
+            withdraw: (projectKey, correlationId) =>
+              ownerApprovals.withdraw({ projectKey, correlationId }),
+            changes: (projectKey) => ownerApprovals.changes({ projectKey, acknowledges: true }),
+            acknowledge: (projectKey, deliveryIds) =>
+              ownerApprovals.acknowledge({ projectKey, deliveryIds })
+          }
+        : undefined,
+      (error) => deps.onDeliveryFailure?.('Owner approval delivery failed', error),
+      (need, allow, actor) => deps.noteApproval?.(need.taskId, allow, actor)
+    )
     const resolver = new PiDurableToolScopeResolver(
       {
         hostId: deps.hostId,
@@ -105,6 +164,65 @@ export class PiDurableSessionTools {
         this.approvals.consume(request.taskId, request.inputDigest, scopeKey),
       onReceiptFailed: deps.onReceiptFailed
     })
+    // A restart rebinds what the receipt store persisted: open correction reservations and
+    // parked verification waits, reconciling each wait with one wake.
+    for (const open of receipts.openCorrectionReservations()) {
+      this.pendingCorrections.set(open.requestKey, open.operationId)
+    }
+    this.seedVerificationWakes()
+  }
+
+  private wakeScope(): string {
+    return `${this.deps.hostId}:${this.deps.sessionId}:${this.wakeScopeKey}`
+  }
+
+  private seedVerificationWakes(): void {
+    for (const wait of this.receipts.openVerificationWaits()) {
+      this.watchVerification(wait.requestKey, wait.revisionDigest, true)
+    }
+  }
+
+  /**
+   * Parks this request on the shared checklist wake: the wait identity and revision are
+   * persisted before the pending verdict returns, so a crash before registration still
+   * rebinds on the next start and reconciles from the first checklist publish.
+   */
+  private watchVerification(
+    requestKey: string,
+    revisionDigest: string | null,
+    reconcile = false
+  ): void {
+    const existing = this.verificationWakes.get(requestKey)
+    if (existing && existing.revisionDigest === revisionDigest && !reconcile) {
+      return
+    }
+    existing?.unwatch()
+    this.verificationWakes.delete(requestKey)
+    this.receipts.recordVerificationWait(requestKey, revisionDigest)
+    const unwatch = watchDurableVerification(this.deps.sessionId, this.wakeScope(), () =>
+      this.wakeWorker(requestKey)
+    )
+    this.verificationWakes.set(requestKey, { revisionDigest, unwatch })
+    // Reconcile every fresh registration, not just seeded ones: a checklist publish that
+    // raced the verdict read is signalled now, and the worker signal stores it for its park.
+    this.wakeWorker(requestKey)
+  }
+
+  private clearVerificationWake(requestKey: string): void {
+    const existing = this.verificationWakes.get(requestKey)
+    existing?.unwatch()
+    this.verificationWakes.delete(requestKey)
+    this.receipts.clearVerificationWait(requestKey)
+  }
+
+  private wakeWorker(requestKey: string): void {
+    // A failed wake is reported but never silences later publishes: a restarted worker
+    // reconciles from the next one, and publishes are evidence events, not a timer.
+    void this.deps
+      .request('verification-wake', { requestKey })
+      .catch((error: unknown) =>
+        this.deps.onDeliveryFailure?.('Verification wake was not delivered', error)
+      )
   }
 
   /** Opens the owner card for a write the worker parked, bound to the scope it was asked under. */
@@ -117,6 +235,10 @@ export class PiDurableSessionTools {
       .resolve()
       .then(durableScopeKey)
       .catch(() => '')
+    const projectKey =
+      (await Promise.resolve()
+        .then(() => this.deps.tools.projectKey?.(this.deps.workspaceId))
+        .catch(() => null)) ?? ''
     this.approvals.need({
       taskId: frame.taskId,
       tool: 'write_file',
@@ -124,7 +246,8 @@ export class PiDurableSessionTools {
       digest: frame.digest,
       bytes: frame.bytes,
       expiresAt: frame.expiresAt,
-      scopeKey
+      scopeKey,
+      projectKey
     })
   }
 
@@ -142,8 +265,17 @@ export class PiDurableSessionTools {
     const key = request.requestKey ?? ''
     const continued = key ? this.pendingCorrections.get(key) : undefined
     if (continued) {
-      this.settle(continued, 'started')
+      // The worker reports its persisted correction count: taken means spent is positive.
+      const taken = typeof request.correctionsSpent === 'number' && request.correctionsSpent > 0
+      this.settle(key, continued, taken ? 'started' : 'not-continued')
       this.pendingCorrections.delete(key)
+    }
+    if (key) {
+      if (verdict.status === 'pending') {
+        this.watchVerification(key, verdict.revisionDigest)
+      } else {
+        this.clearVerificationWake(key)
+      }
     }
     if (
       verdict.status !== 'failed' ||
@@ -186,10 +318,18 @@ export class PiDurableSessionTools {
     }
   }
 
-  private settle(operationId: string, state: CorrectionProgress): void {
+  private settle(requestKey: string, operationId: string, state: CorrectionProgress): void {
+    if (this.receipts.correctionSettlement(requestKey) !== null) {
+      return
+    }
     try {
       const plan = this.deps.tools.readCheckPlan?.(this.deps.sessionId) ?? null
       plan?.settleCorrection?.(operationId, state)
+    } catch (error) {
+      this.deps.onReceiptFailed?.(error)
+    }
+    try {
+      this.receipts.recordCorrectionSettlement(requestKey, operationId, state)
     } catch (error) {
       this.deps.onReceiptFailed?.(error)
     }
@@ -197,8 +337,8 @@ export class PiDurableSessionTools {
 
   /** Settles a reserved correction the worker never took, so its allowance stays spent honestly. */
   settlePendingCorrections(): void {
-    for (const operationId of this.pendingCorrections.values()) {
-      this.settle(operationId, 'not-continued')
+    for (const [requestKey, operationId] of this.pendingCorrections) {
+      this.settle(requestKey, operationId, 'not-continued')
     }
     this.pendingCorrections.clear()
   }
@@ -207,6 +347,14 @@ export class PiDurableSessionTools {
   stop(): void {
     this.stopped = true
     this.stopController.abort()
+    try {
+      this.deps.tools.cancelChildren?.(this.deps.sessionId, this.receipts.childRoots())
+    } catch (error) {
+      this.deps.onToolFailure(error)
+    }
+    for (const requestKey of this.verificationWakes.keys()) {
+      this.clearVerificationWake(requestKey)
+    }
     this.settlePendingCorrections()
     this.approvals.withdrawAll()
   }
@@ -217,12 +365,18 @@ export class PiDurableSessionTools {
     if (this.stopController.signal.aborted) {
       this.stopController = new AbortController()
     }
+    this.seedVerificationWakes()
   }
 
   /** At run end, dismissed cards are asked again and an untaken correction settles. */
   runEnded(): void {
     this.approvals.ask()
     this.settlePendingCorrections()
+    try {
+      this.deps.tools.deliverChildren?.(this.deps.sessionId, this.receipts.childRoots())
+    } catch (error) {
+      this.deps.onToolFailure(error)
+    }
   }
 
   /** Handles the frames scoped tools own; false for frames the session itself answers. */
@@ -231,9 +385,31 @@ export class PiDurableSessionTools {
       case 'approval-needed':
         this.need(frame)
         return true
-      case 'child-state':
+      case 'child-state': {
         this.deps.noteChild(frame.child, frame.state, frame.detached)
+        try {
+          const recorded = this.deps.tools.recordChild?.(
+            this.deps.sessionId,
+            {
+              child: frame.child,
+              parent: frame.parent,
+              state: frame.state,
+              detached: frame.detached
+            },
+            this.receipts.childRoots()
+          )
+          void Promise.resolve(recorded)
+            .then((rootId) => {
+              if (rootId) {
+                this.receipts.recordChildRoot(frame.parent, rootId)
+              }
+            })
+            .catch((error: unknown) => this.deps.onToolFailure(error))
+        } catch (error) {
+          this.deps.onToolFailure(error)
+        }
         return true
+      }
       case 'tool-request':
         this.answer(frame).catch((error: unknown) => this.deps.onToolFailure(error))
         return true
@@ -265,6 +441,37 @@ export class PiDurableSessionTools {
     const { call, kind } = request
     if (kind === 'verify') {
       return { call, ok: true, result: await this.verified(request) }
+    }
+    if (kind === 'admit-child') {
+      if (!this.deps.tools.admitChild) {
+        return {
+          call,
+          ok: false,
+          code: 'child-refused',
+          message: 'This host cannot admit child work, so no child was started.'
+        }
+      }
+      try {
+        const rootId = await this.deps.tools.admitChild(
+          this.deps.sessionId,
+          request.taskId ?? '',
+          request.detached === true,
+          this.receipts.childRoots()
+        )
+        try {
+          this.receipts.recordChildRoot(request.taskId ?? '', rootId)
+        } catch (error) {
+          this.deps.onReceiptFailed?.(error)
+        }
+        return { call, ok: true, result: { admitted: true } }
+      } catch (error) {
+        return {
+          call,
+          ok: false,
+          code: 'child-refused',
+          message: error instanceof Error ? error.message : String(error)
+        }
+      }
     }
     if (kind === 'read') {
       if (!request.path) {

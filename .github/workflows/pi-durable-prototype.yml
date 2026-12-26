@@ -74,6 +74,11 @@ jobs:
         run: >-
           pnpm exec tsx --conditions=quirky-source "$PROTOTYPE/run-scoped-tools-cases.mjs"
           --out "$RESULTS/scoped-tools.json"
+      - name: Run scoped tools on a separate execution-host process
+        if: ${{ !cancelled() }}
+        run: >-
+          pnpm exec tsx --conditions=quirky-source "$PROTOTYPE/run-remote-scope-cases.mjs"
+          --out "$RESULTS/remote-scope.json"
       - name: Compare ACP with a narrow adapter
         if: ${{ !cancelled() }}
         run: >-

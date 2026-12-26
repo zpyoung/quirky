@@ -223,6 +223,20 @@ export class PiDurableChatTimeline {
     ])
   }
 
+  /** A broker answer landed from Needs You: say so plainly beside the withdrawn card. */
+  noteApproval(taskId: string, allow: boolean, actor: string | null): void {
+    this.deps.lane.apply([
+      {
+        type: 'item.close',
+        item: this.rowItemId(`approval:${taskId}`),
+        body: {
+          kind: 'status',
+          text: `Owner ${allow ? 'approved' : 'rejected'} this edit via ${actor ?? 'Needs You'}.`
+        }
+      }
+    ])
+  }
+
   /** What the host's checks said about the answer being given, when they could not certify it. */
   noteVerification(text: string): void {
     this.deps.lane.apply([

@@ -22,7 +22,7 @@ import { openExternalWorld } from './external-world.mjs'
 import { createHoldPoints } from './hold-point.mjs'
 import { createHostModels } from './host-models.mjs'
 import { createHostTools } from './host-tools.mjs'
-import { createVerificationExtension } from './verification.mjs'
+import { createVerificationExtension, VerificationReady } from './verification.mjs'
 import { claimRequest } from './input-digests.mjs'
 import { acquireOwnerLease } from './owner-lease.mjs'
 import { clearSavedStop, readSavedStop } from './saved-stop.mjs'
@@ -82,9 +82,7 @@ export async function openDurableSession(directory, options = {}) {
   }
   if (hostTools) {
     registry.install(createScopedApprovalGate({ hostTools }))
-    registry.install(
-      createVerificationExtension({ hostTools, pendingPollMs: options.pendingPollMs })
-    )
+    registry.install(createVerificationExtension({ hostTools }))
   }
   if (approvals) {
     registry.install(ApprovalGate)
@@ -276,6 +274,24 @@ export async function openDurableSession(directory, options = {}) {
       return saved
     },
     settleEdit: (taskId, wasApplied) => settleEdit(harness, taskId, wasApplied, context),
+    /**
+     * Signals the verification task for this request whether it is parked or still asking:
+     * the library stores the value, so a signal that lands before the park wakes it at once
+     * instead of leaving it asleep on already-settled evidence.
+     */
+    async verificationWake({ requestKey }) {
+      return addingWork(async () => {
+        const { tasks } = await harness.inspect(context)
+        for (const { record } of tasks) {
+          if (
+            record.kind === 'quirky.verify-answer' &&
+            record.state.checkpoint?.requestKey === requestKey
+          ) {
+            await harness.signal(record.id, VerificationReady, requestKey, { requestKey }, context)
+          }
+        }
+      })
+    },
     /** Delivers the owner's decision to the parked write; the host recorded it first. */
     async deliverApproval({ taskId, digest, allow, expiresAt }) {
       return addingWork(() =>

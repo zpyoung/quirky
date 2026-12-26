@@ -106,21 +106,20 @@ export class PiDurableSession {
     private readonly deps: PiDurableSessionDeps
   ) {
     const { sessionId } = input.identity
-    const { agent, displayName } = deps.profile
-    const owner = { agent, sessionId, fence: input.fence }
+    const owner = { agent: deps.profile.agent, sessionId, fence: input.fence }
     const sink = input.events && providerTimelineSink(input.events)
     if (!sink) {
-      throw new Error(`${displayName} structured chat requires the shared timeline sink`)
+      throw new Error(`${deps.profile.displayName} needs the shared timeline sink`)
     }
     this.sink = sink
     // Read by `open`, which a failed start never reaches.
     this.ready.promise.catch(() => {})
     this.lane = new JsonlRpcTimelineLane({
-      sink,
-      sessionId,
-      agent,
+      sink: this.sink,
+      sessionId: input.identity.sessionId,
+      agent: deps.profile.agent,
       generation: this.generation,
-      namespace: sessionId,
+      namespace: input.identity.sessionId,
       pauseReading: () => this.connection.pauseReading(),
       resumeReading: () => this.connection.resumeReading(),
       onFailed: (reason) => this.fail(new Error(reason)),
@@ -134,7 +133,7 @@ export class PiDurableSession {
           tools: deps.tools,
           hostId: deps.host.hostId,
           workspaceId: input.identity.workspaceId,
-          sessionId,
+          sessionId: input.identity.sessionId,
           directory: launch.storage.directory,
           toolBuild: launch.program.version ?? 'unknown',
           lane: this.lane,
@@ -143,13 +142,15 @@ export class PiDurableSession {
           noteVerification: (text) => this.timeline.noteVerification(text),
           noteChild: (child, state, detached) => this.timeline.noteChild(child, state, detached),
           onToolFailure: (error) => this.warn('A tool request was not answered', error),
-          onReceiptFailed: (error) => this.warn('A tool receipt was not saved', error)
+          onReceiptFailed: (error) => this.warn('A tool receipt was not saved', error),
+          onDeliveryFailure: (what, error) => this.warn(what, error),
+          noteApproval: (task, allow, actor) => this.timeline.noteApproval(task, allow, actor)
         })
       : null
     this.modelRequests = new PiDurableModelRequests({
       access: deps.models,
-      agent,
-      sessionId,
+      agent: deps.profile.agent,
+      sessionId: input.identity.sessionId,
       generation: this.generation,
       directory: launch.storage.directory,
       onAnswered: ({ id, destination, servedModel }) =>
@@ -165,8 +166,8 @@ export class PiDurableSession {
             scope: {
               host: deps.host.hostId,
               workspace: input.launch?.location.workspaceId ?? '',
-              session: sessionId,
-              agent
+              session: input.identity.sessionId,
+              agent: deps.profile.agent
             },
             directory: launch.storage.directory,
             generation: this.generation,
@@ -177,16 +178,16 @@ export class PiDurableSession {
             log: (message, error) => this.warn(message, error)
           })
     this.stopFollowingModels = deps.models.onChanged((change) => {
-      if (change.agent === agent && this.openedLink && !this.connection.closed) {
+      if (change.agent === deps.profile.agent && this.openedLink && !this.connection.closed) {
         this.offerModels().catch((error: unknown) => this.warn('Models were not updated', error))
       }
     })
     this.timeline = new PiDurableChatTimeline({
       lane: this.lane,
-      journal: sink.journalItems,
-      agent,
+      journal: this.sink.journalItems,
+      agent: deps.profile.agent,
       agentName: () => deps.profile.displayName,
-      sessionId,
+      sessionId: input.identity.sessionId,
       conversation: basename(launch.storage.directory),
       generation: this.generation,
       requestedAt: (request) => this.requestedAt.get(request),
@@ -538,5 +539,4 @@ export class PiDurableSession {
   }
 }
 
-const asError = (error: unknown): Error =>
-  error instanceof Error ? error : new Error(String(error))
+const asError = (error: unknown) => (error instanceof Error ? error : new Error(String(error)))

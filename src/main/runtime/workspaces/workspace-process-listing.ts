@@ -1,4 +1,9 @@
 import { loopChatPayer } from '../../fork-loops/loop-chat-payer'
+import {
+  pluginApprovalAttentionFor,
+  pluginApprovalBrokerFor
+} from '../../needs-you/plugin-approval-brokers'
+import { wakeDurableVerification } from '../../pi-durable/durable-verification-wakes'
 import { resolveStructuredCodexAccountKind } from '../structured-agent-account-home'
 import { ensurePortBlockForWorkspaceId } from '../../ports/workspace-port-block-assignment'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/structured-agent-session-registry'
@@ -442,6 +447,11 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
       // Wired only here, so a test runtime never runs a real `claude --version`.
       claudeCliFlags: claudeCliFlagSupport,
       goesOnWithSavedWork: true,
+      ownerApprovals: {
+        broker: () => pluginApprovalBrokerFor(runtime),
+        attention: () => pluginApprovalAttentionFor(runtime)
+      },
+      onChecklistPublished: (sessionId) => wakeDurableVerification(sessionId),
       nativeChatVisuals: {
         isEnabled: () => this.requireStore().getSettings().nativeChatInlineVisuals !== false
       },

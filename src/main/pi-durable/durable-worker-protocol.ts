@@ -74,7 +74,7 @@ export type PiDurableModelRequest = z.infer<typeof modelRequestSchema>
 const toolRequestSchema = z.object({
   type: z.literal('tool-request'),
   call: z.string(),
-  kind: z.enum(['read', 'write', 'receipt', 'verify']),
+  kind: z.enum(['read', 'write', 'receipt', 'verify', 'admit-child']),
   taskId: z.string().optional(),
   operationId: z.string().optional(),
   path: z.string().optional(),
@@ -82,12 +82,13 @@ const toolRequestSchema = z.object({
   expectedDigest: z.string().nullable().optional(),
   inputDigest: z.string().optional(),
   requestKey: z.string().optional(),
-  correctionsSpent: z.number().int().nonnegative().optional()
+  correctionsSpent: z.number().int().nonnegative().optional(),
+  detached: z.boolean().optional()
 })
 export type PiDurableToolRequest = {
   type: 'tool-request'
   call: string
-  kind: 'read' | 'write' | 'receipt' | 'verify'
+  kind: 'read' | 'write' | 'receipt' | 'verify' | 'admit-child'
   taskId?: string
   operationId?: string
   path?: string
@@ -96,6 +97,7 @@ export type PiDurableToolRequest = {
   inputDigest?: string
   requestKey?: string
   correctionsSpent?: number
+  detached?: boolean
 }
 
 /** A write parked for the owner; the host opens its card and answers through `tool-approval`. */

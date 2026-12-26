@@ -180,7 +180,9 @@ export function createHostCheckPlan(
   replacedRequest: (sessionId: string) => string | null = () => null,
   decisions?: CheckPlanServiceDeps['decisions'],
   /** Absent, a late CI result only updates the checklist; it never wakes the chat. */
-  resume?: { send: CiResumeSend; correctionTurnedOn: (sessionId: string) => boolean }
+  resume?: { send: CiResumeSend; correctionTurnedOn: (sessionId: string) => boolean },
+  /** Told on every checklist publish, CI landing included; the shared-wait wake's event. */
+  afterPublish?: (sessionId: string) => void
 ) {
   const records = new CheckPlanRecords(() => deps().journalDatabase)
   const directory = async (sessionId: string) =>
@@ -252,9 +254,10 @@ export function createHostCheckPlan(
     replaced: (sessionId, checklist) => claims.replaced(sessionId, checklist),
     fence: (sessionId) => structuredAgentSessionConversationFence(deps().store, sessionId),
     canWrite: () => !deps().store.readOnly,
-    afterCiRead: ciResume
-      ? (sessionId, review) => (review ? ciResume.observe(sessionId, review) : undefined)
-      : undefined,
+    afterCiRead: (sessionId, review) => {
+      afterPublish?.(sessionId)
+      return ciResume && review ? ciResume.observe(sessionId, review) : undefined
+    },
     get logger() {
       return deps().logger
     }

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { dirname } from 'node:path'
 import { agentSessionAccountHome } from '../../shared/agent-session-account-home'
 import { agentSessionProviderHandleChainHead } from '../../shared/agent-session-provider-handle'
@@ -23,12 +24,23 @@ import {
   piDurableHome
 } from './durable-session-storage'
 import { PiDurableWakeSchedule, type PiDurableWakeChat } from './durable-wake-schedule'
+import { DelegationLedger } from '../native-chat/delegation/delegation-ledger'
+import {
+  PiDurableChildLedger,
+  piDurableChildAllocation,
+  piDurableChildAuthorizedFor,
+  type PiDurableChildOffer
+} from './durable-child-ledger'
+import type { PiDurableChildRoot } from './durable-tool-receipts'
 import type { PiDurableSessionToolDeps } from './durable-session-tools'
 import {
   PI_DURABLE_TRANSPORT,
   piDurableLaunchPart,
   type PiDurableAgentProfile
 } from './durable-worker-launch'
+
+/** The broker subject host-side submissions answer under: this plugin's qualified key. */
+const PI_DURABLE_PLUGIN_KEY = 'quirky.pi-durable'
 
 function piDurableAgentDefinition(agent: string): DirectoryAccountAgentDefinition {
   return {
@@ -60,8 +72,115 @@ function piDurableAgentDefinition(agent: string): DirectoryAccountAgentDefinitio
  * scoped writes fail closed while reads go on.
  */
 export function piDurableSessionToolDeps(
-  context: Pick<StructuredAgentAdapterContext, 'deps' | 'store' | 'host'>
+  context: Pick<StructuredAgentAdapterContext, 'deps' | 'store' | 'host' | 'journalDatabase'>,
+  spend?: { childBoundMicros: (sessionId: string) => number | null }
 ): PiDurableSessionToolDeps {
+  const childLedger = new DelegationLedger(
+    () => context.journalDatabase,
+    () => Date.now()
+  )
+  const childAdapters = new Map<string, PiDurableChildLedger>()
+  const childChains = new Map<string, Promise<unknown>>()
+  const sessionInfoCache = new Map()
+  const sessionInfo = (sessionId: string) => {
+    let info = sessionInfoCache.get(sessionId)
+    if (!info) {
+      info = (async () => {
+        const record = context.store.getRecord(sessionId)
+        if (!record) {
+          return null
+        }
+        const project = await context.deps.resolveWorkspaceProject?.(record.location.workspaceId)
+        return project
+          ? { projectKey: project.key, workspaceId: record.location.workspaceId }
+          : null
+      })()
+      sessionInfoCache.set(sessionId, info)
+    }
+    return info
+  }
+  // One root per parent task: a delivered root never blocks the next run, and the
+  // deterministic hashed id rebinds the same root after a host restart. The session
+  // receipt store persists each root id; cold adapters rehydrate from those rows,
+  // validated against the recomputed hash and the session project before any use.
+  const knownRoots = new Map<string, Map<string, string>>()
+  const resolvedInfo = new Map<string, { projectKey: string; workspaceId: string }>()
+  const rootIdOf = (sessionId: string, parentTaskId: string): string =>
+    `pd-${createHash('sha256').update(`${sessionId}\n${parentTaskId}`).digest('hex').slice(0, 32)}`
+  const mergeRoots = (sessionId: string, roots: readonly PiDurableChildRoot[]): void => {
+    let known = knownRoots.get(sessionId)
+    if (!known) {
+      known = new Map()
+      knownRoots.set(sessionId, known)
+    }
+    for (const root of roots) {
+      if (root.rootId === rootIdOf(sessionId, root.parentTaskId)) {
+        known.set(root.parentTaskId, root.rootId)
+      }
+    }
+  }
+  const boundFor = (sessionId: string, rootId: string): PiDurableChildOffer | null => {
+    const authorized = spend?.childBoundMicros(sessionId) ?? null
+    const info = resolvedInfo.get(sessionId)
+    if (authorized === null || !info) {
+      return null
+    }
+    let committed = 0
+    let live = 0
+    for (const other of knownRoots.get(sessionId)?.values() ?? []) {
+      const view = childLedger.view({ id: other, projectKey: info.projectKey })
+      if (!view || view.projectKey !== info.projectKey) {
+        continue
+      }
+      if (other !== rootId) {
+        committed += (view.budget?.spentMicros ?? 0) + (view.budget?.heldMicros ?? 0)
+      }
+      live += view.children.filter((child) => child.endedAt === null).length
+    }
+    const allocationMicros = piDurableChildAllocation(authorized, committed, live)
+    return allocationMicros === null ? null : { allocationMicros, authorizedMicros: authorized }
+  }
+  const adapterFor = async (sessionId: string, parentTaskId: string) => {
+    const key = `${sessionId}\n${parentTaskId}`
+    let adapter = childAdapters.get(key)
+    if (!adapter) {
+      const info = await sessionInfo(sessionId)
+      if (!info) {
+        return null
+      }
+      resolvedInfo.set(sessionId, info)
+      let known = knownRoots.get(sessionId)
+      if (!known) {
+        known = new Map()
+        knownRoots.set(sessionId, known)
+      }
+      const rootId = known.get(parentTaskId) ?? rootIdOf(sessionId, parentTaskId)
+      known.set(parentTaskId, rootId)
+      adapter = new PiDurableChildLedger(
+        childLedger,
+        { id: rootId, projectKey: info.projectKey },
+        { sessionId, hostId: context.deps.hostId },
+        info.workspaceId,
+        () => boundFor(sessionId, rootId)
+      )
+      childAdapters.set(key, adapter)
+    }
+    return adapter
+  }
+  const childChain = (sessionId: string, work: () => Promise<unknown>): Promise<unknown> => {
+    const next = (childChains.get(sessionId) ?? Promise.resolve()).then(work)
+    childChains.set(
+      sessionId,
+      next.catch((error: unknown) =>
+        context.deps.logger.warn('Pi Durable: a durable child was not recorded', {
+          scope: 'pi-durable',
+          sessionId,
+          error
+        })
+      )
+    )
+    return next
+  }
   return {
     resolveWorkspacePath: context.deps.resolveWorkspacePath,
     pinnedPath: (sessionId) => {
@@ -85,6 +204,75 @@ export function piDurableSessionToolDeps(
       const checkPlan = context.host()?.checkPlan
       const spent = checkPlan?.spent(sessionId)
       return checkPlan && spent ? checkPlan.correctionsLeft(spent) : null
+    },
+    ownerApprovals: context.deps.ownerApprovals
+      ? {
+          submit: (params) => {
+            const broker = context.deps.ownerApprovals?.broker() ?? null
+            if (!broker) {
+              return Promise.reject(new Error('owner-approvals-unavailable'))
+            }
+            return broker.submit(
+              PI_DURABLE_PLUGIN_KEY,
+              params,
+              context.deps.ownerApprovals?.attention()
+            )
+          },
+          withdraw: (params) =>
+            context.deps.ownerApprovals?.broker()?.withdraw(PI_DURABLE_PLUGIN_KEY, params) ??
+            Promise.resolve({ withdrawn: false }),
+          changes: (params) =>
+            context.deps.ownerApprovals?.broker()?.changes(PI_DURABLE_PLUGIN_KEY, params) ?? {
+              items: [],
+              cursor: null
+            },
+          acknowledge: (params) =>
+            context.deps.ownerApprovals
+              ?.broker()
+              ?.acknowledge(PI_DURABLE_PLUGIN_KEY, params.projectKey, params.deliveryIds) ?? 0
+        }
+      : undefined,
+    recordChild: (sessionId, frame, roots) => {
+      mergeRoots(sessionId, roots)
+      return childChain(sessionId, async () => {
+        const adapter = await adapterFor(sessionId, frame.parent)
+        adapter?.record(frame)
+        return adapter?.rootId() ?? null
+      }).then(
+        (rootId) => (typeof rootId === 'string' ? rootId : null),
+        () => null
+      )
+    },
+    admitChild: async (sessionId, parentTaskId, detached, roots) => {
+      mergeRoots(sessionId, roots)
+      let rootId = ''
+      await childChain(sessionId, async () => {
+        const adapter = await adapterFor(sessionId, parentTaskId)
+        if (!adapter) {
+          throw new Error('child-session-unknown')
+        }
+        adapter.admit(parentTaskId, detached)
+        rootId = adapter.rootId()
+      })
+      return rootId
+    },
+    cancelChildren: (sessionId, roots) => {
+      mergeRoots(sessionId, roots)
+      void childChain(sessionId, async () => {
+        for (const parentTaskId of knownRoots.get(sessionId)?.keys() ?? []) {
+          const adapter = await adapterFor(sessionId, parentTaskId)
+          adapter?.cancel()
+        }
+      })
+    },
+    deliverChildren: (sessionId, roots) => {
+      mergeRoots(sessionId, roots)
+      void childChain(sessionId, async () => {
+        for (const parentTaskId of knownRoots.get(sessionId)?.keys() ?? []) {
+          const adapter = await adapterFor(sessionId, parentTaskId)
+          adapter?.deliver()
+        }
+      })
     }
   }
 }
@@ -129,7 +317,22 @@ export function piDurableRuntimeRegistration(
         profile,
         models,
         chosenModel,
-        tools: piDurableSessionToolDeps(context),
+        tools: piDurableSessionToolDeps(context, {
+          childBoundMicros: (sessionId) => {
+            const remaining = models
+              .summary(profile.agent, profile.displayName)
+              .spending.flatMap((entry) =>
+                entry.limitMicros === null
+                  ? []
+                  : [Math.max(0, entry.limitMicros - entry.usedMicros)]
+              )
+            return piDurableChildAuthorizedFor(
+              context.store.getRecord(sessionId)?.options?.model,
+              PRACTICE_MODEL_ID,
+              remaining
+            )
+          }
+        }),
         resolveLaunch: composeStructuredLaunch(
           definition,
           structuredAgentLaunchSources(context),

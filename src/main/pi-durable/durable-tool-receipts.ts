@@ -32,6 +32,13 @@ type ReceiptRow =
   | { row: 'approval-consumed'; taskId: string; digest: string }
   | { row: 'approval-withdrawn'; taskId: string }
   | { row: 'correction-reserved'; requestKey: string; operationId: string }
+  | { row: 'correction-settled'; requestKey: string; operationId: string; state: string }
+  | { row: 'verification-wait'; requestKey: string; revisionDigest: string | null }
+  | { row: 'verification-wait-cleared'; requestKey: string }
+  | { row: 'child-root'; parentTaskId: string; rootId: string }
+
+/** One parent task's persisted ledger root, so a cold start rehydrates its children. */
+export type PiDurableChildRoot = { parentTaskId: string; rootId: string }
 
 export type PiDurableToolApprovalRecord = {
   taskId: string
@@ -53,6 +60,9 @@ export class PiDurableToolReceipts {
   private readonly effects = new Map()
   private readonly approvals = new Map()
   private readonly correctionReservations = new Map()
+  private readonly correctionSettlements = new Map()
+  private readonly verificationWaits = new Map()
+  private readonly childRootsByParent = new Map()
 
   constructor(private readonly directory: string) {
     this.load()
@@ -120,6 +130,14 @@ export class PiDurableToolReceipts {
       }
     } else if (row.row === 'correction-reserved') {
       this.correctionReservations.set(row.requestKey, row.operationId)
+    } else if (row.row === 'correction-settled') {
+      this.correctionSettlements.set(row.requestKey, row.state)
+    } else if (row.row === 'verification-wait') {
+      this.verificationWaits.set(row.requestKey, row.revisionDigest)
+    } else if (row.row === 'verification-wait-cleared') {
+      this.verificationWaits.delete(row.requestKey)
+    } else if (row.row === 'child-root') {
+      this.childRootsByParent.set(row.parentTaskId, row.rootId)
     }
   }
 
@@ -185,5 +203,58 @@ export class PiDurableToolReceipts {
 
   recordCorrectionReservation(requestKey: string, operationId: string): void {
     this.append({ row: 'correction-reserved', requestKey, operationId })
+  }
+
+  /** Reservations no settlement was recorded for, across restarts included. */
+  openCorrectionReservations(): { requestKey: string; operationId: string }[] {
+    return [...this.correctionReservations.entries()]
+      .filter(([requestKey]) => !this.correctionSettlements.has(requestKey))
+      .map(([requestKey, operationId]) => ({ requestKey, operationId }))
+  }
+
+  correctionSettlement(requestKey: string): string | null {
+    return this.correctionSettlements.get(requestKey) ?? null
+  }
+
+  recordCorrectionSettlement(requestKey: string, operationId: string, state: string): void {
+    if (!this.correctionSettlements.has(requestKey)) {
+      this.append({ row: 'correction-settled', requestKey, operationId, state })
+    }
+  }
+
+  /** The durable identity of a parked verification: request plus the revision it waits on. */
+  recordVerificationWait(requestKey: string, revisionDigest: string | null): void {
+    if (
+      !this.verificationWaits.has(requestKey) ||
+      this.verificationWaits.get(requestKey) !== revisionDigest
+    ) {
+      this.append({ row: 'verification-wait', requestKey, revisionDigest })
+    }
+  }
+
+  clearVerificationWait(requestKey: string): void {
+    if (this.verificationWaits.has(requestKey)) {
+      this.append({ row: 'verification-wait-cleared', requestKey })
+    }
+  }
+
+  recordChildRoot(parentTaskId: string, rootId: string): void {
+    if (this.childRootsByParent.get(parentTaskId) !== rootId) {
+      this.append({ row: 'child-root', parentTaskId, rootId })
+    }
+  }
+
+  childRoots(): PiDurableChildRoot[] {
+    return [...this.childRootsByParent.entries()].map(([parentTaskId, rootId]) => ({
+      parentTaskId,
+      rootId
+    }))
+  }
+
+  openVerificationWaits(): { requestKey: string; revisionDigest: string | null }[] {
+    return [...this.verificationWaits.entries()].map(([requestKey, revisionDigest]) => ({
+      requestKey,
+      revisionDigest
+    }))
   }
 }

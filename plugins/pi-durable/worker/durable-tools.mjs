@@ -223,7 +223,7 @@ async function childForTask(runtime, context) {
   return Object.values(doc?.byChild ?? {})
 }
 
-function createSubagentTool({ hold }) {
+function createSubagentTool({ hold, hostTools }) {
   return defineTool({
     name: SUBAGENT,
     description:
@@ -234,6 +234,26 @@ function createSubagentTool({ hold }) {
       const settled = await api.readSignal(SubmissionSettled, 'answered', context)
       if (settled?.kind === 'value') {
         return text(`child ended: ${settled.value.status}`)
+      }
+      // Admission precedes creation: the host reserves spend before this child can spend.
+      // A replay with a recorded child skips it; a host without scoped tools skips it too.
+      if (hostTools) {
+        const recorded = (await api.snapshot(ChildTasks, context).catch(() => null))?.byChild ?? {}
+        const mine = Object.values(recorded).find(
+          (entry) => entry.parentTaskId === String(api.taskId)
+        )
+        if (!mine) {
+          const admission = await hostTools.call('admit-child', {
+            taskId: String(api.taskId),
+            detached: detach === true
+          })
+          if (!admission.ok) {
+            return {
+              output: [{ type: 'text', text: admission.message ?? 'The host refused this child.' }],
+              isError: true
+            }
+          }
+        }
       }
       // An ownerless child starts with an empty agent; give it the parent's model explicitly.
       const parentAgent = await api
