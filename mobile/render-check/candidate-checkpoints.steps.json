@@ -42,26 +42,36 @@
   {
     "tap": "Also restore files Quirky cannot prove Pi changed",
     "scrolls": 4,
-    "expect": ["Restore picked files"]
+    "expect": ["Restore picked files"],
+    "expectScrolls": 4
   },
   {
     "tap": "Restore picked files",
-    "scrolls": 4,
+    "scrolls": 2
+  },
+  {
+    "scrollUp": 6,
     "expect": ["Restored 1 files."],
     "capture": "candidate-checkpoints-phone-restored"
   },
   {
     "scrollUp": 4,
     "tap": "Copy out",
-    "scrolls": 3,
+    "scrolls": 3
+  },
+  {
+    "scrollUp": 4,
     "expect": ["Copy made at /tmp/quirky-pi-candidate-export-scene/workspace."],
     "capture": "candidate-checkpoints-phone-copied"
   },
   {
     "tap": "Clean up copy",
-    "scrolls": 6,
+    "scrolls": 8
+  },
+  {
+    "scrollUp": 8,
     "expect": ["That copy is gone."],
-    "expectScrolls": 3,
+    "expectScrolls": 2,
     "capture": "candidate-checkpoints-phone-cleaned"
   }
 ]
