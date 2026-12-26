@@ -122,6 +122,34 @@ describe('adaptive loops on the host', () => {
     })
   })
 
+  it('improves a metric in a folder workspace, where no tree can be diffed', async () => {
+    const h = createHarness({
+      config: adaptiveConfig(
+        adaptive({
+          kind: 'improve',
+          metric: latency,
+          direction: 'decrease',
+          minimumChange: 5,
+          target: 50
+        })
+      ),
+      workspace: 'folder',
+      checks: [100, 100, 70, 70, 48, 47].map(reading)
+    })
+    await h.run()
+
+    expect(h.row().state).toBe('completed')
+    expect(h.prompts).toHaveLength(2)
+    expect(h.prompts[1]?.prompt).toContain(
+      'Baseline 100 ms, best 70 ms, latest 70 ms, target 50 ms'
+    )
+    expect(decisions(h).at(-1)?.explanation).toMatchObject({
+      outcome: 'succeeded',
+      baseline: { value: 100 },
+      best: { value: 47.5 }
+    })
+  })
+
   it('keeps an item in flight until its own evidence passes, then starts the next unproven', async () => {
     const h = createHarness({
       config: adaptiveConfig(adaptive(complete, { evidenceScope: 'queue-item' }), {
@@ -289,6 +317,36 @@ describe('adaptive loops on the host', () => {
     expect(h.row().state).toBe('stopped')
     const taken = h.store.listObservations('loop-1').map(({ at }) => at)
     expect((taken[1] ?? 0) - (taken[0] ?? 0)).toBe(15 * 60_000)
+  })
+
+  it('samples, repairs and watches again in a folder workspace', async () => {
+    const samples = [80, 81, 150, 151, 85, 84]
+    const h = createHarness({
+      config: adaptiveConfig(
+        adaptive({
+          kind: 'maintain',
+          metric: latency,
+          healthy: { max: 100 },
+          sampleEveryMinutes: 15,
+          recovery: { consecutiveSamples: 2 }
+        })
+      ),
+      workspace: 'folder',
+      checks: samples.map(reading)
+    })
+    const promptsAtSample: number[] = []
+    const measure = h.tools.runCheck.getMockImplementation()
+    h.tools.runCheck.mockImplementation(async (...args) => {
+      promptsAtSample.push(h.prompts.length)
+      if (promptsAtSample.length === samples.length) {
+        h.driver.requestStop('after-iteration')
+      }
+      return measure ? measure(...args) : PASS
+    })
+    await h.run()
+
+    expect(promptsAtSample).toEqual([0, 0, 0, 0, 1, 1])
+    expect(h.row().state).toBe('stopped')
   })
 
   it('checks and continues in the same session once the agent has its permission', async () => {
