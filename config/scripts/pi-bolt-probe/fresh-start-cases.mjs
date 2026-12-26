@@ -274,12 +274,16 @@ const killedAt = (killAt) => ({
     const { sessionId } = retried
     const inRequests = (text) =>
       chat.requests.slice(before).some(({ body }) => askedText(body).includes(text))
-    const waiting = inRequests('Fix the retries in')
-      ? []
-      : await eventually('the queued handoff', async () => {
-          const queued = await chat.queue(sessionId)
-          return queued.length > 0 ? queued : false
-        })
+    // Both outcomes stay reachable for the whole window: a handoff delivered while
+    // waiting is recognized from the persisted requests on a later poll, and one
+    // still queued is recognized from the queue; neither is posted past unconfirmed.
+    const waiting = await eventually('the queued or delivered handoff', async () => {
+      if (inRequests('Fix the retries in')) {
+        return []
+      }
+      const queued = await chat.queue(sessionId)
+      return queued.length > 0 ? queued : false
+    })
     const turns = (await chat.turns(sessionId)).length
     await (waiting.length > 0
       ? chat.sendQueued(sessionId, waiting[0])
