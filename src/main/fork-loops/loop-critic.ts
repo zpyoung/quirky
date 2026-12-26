@@ -168,11 +168,14 @@ export class LoopCriticReviewer {
     }
   }
 
-  /** The state the first attempt of this work started from, so the diff shows all of the work. */
+  /** The state before this work's first prompt, so the diff shows all of the work. */
   private treeBeforeWork(loopId: string, scope: string): string | null {
     const first = this.deps.loops
       .listIterations(loopId)
-      .find(({ queueClaim }) => scope === LOOP_EVIDENCE_SCOPE || queueClaim === scope)
+      .find(
+        ({ queueClaim, promptSent }) =>
+          promptSent !== '' && (scope === LOOP_EVIDENCE_SCOPE || queueClaim === scope)
+      )
     return first?.treeBefore ?? null
   }
 }
