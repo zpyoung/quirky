@@ -1984,6 +1984,17 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "evaluations-deployments-families-spend",
+      "sourceSha": "bee41901cc3186cd7a6ff04fda8eb13636b27acf",
+      "runId": 51964343714,
+      "specs": [
+        "tests/e2e/evaluations-experiments.spec.ts",
+        "tests/e2e/evaluations-searches.spec.ts",
+        "tests/e2e/packaged-evaluations.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "loop-recovery-view",
       "sourceSha": "8a61cf8b4a6e9376b8f33ad3b0005a1eade42951",
       "runId": 51890373216,

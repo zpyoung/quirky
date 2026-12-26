@@ -8,7 +8,12 @@ import {
   freezeFixture,
   trialCost
 } from './experiment-fixtures'
-import { freezeExperimentPlan, reopenFrozenPlan, type ExperimentPlan } from './experiment-plan'
+import {
+  freezeExperimentPlan,
+  reopenFrozenPlan,
+  type ExperimentArm,
+  type ExperimentPlan
+} from './experiment-plan'
 import { buildTrialSchedule } from './trial-schedule'
 
 const refusals = (change: Partial<ExperimentPlan>): string[] => {
@@ -178,6 +183,62 @@ describe('freezing', () => {
     expect(refusals({ candidates: [fixtureArm('baseline')] })).toEqual([
       'arm_repeated:baseline',
       'arm_configuration_repeated:baseline'
+    ])
+  })
+
+  it('binds an adaptive policy and matches every other setting of a repair', () => {
+    const baseline = strategyArm('persistent')
+    const adaptive = (id: string, policy: string | null) => ({
+      ...strategyArm('adaptive'),
+      armId: id,
+      candidate: {
+        ...strategyArm('adaptive').candidate,
+        id,
+        configuration: {
+          definition: { id: 'shared', revision: 1, digest: fixtureDigest('shared') },
+          contextPolicy:
+            policy === null ? null : { id: policy, revision: 1, digest: fixtureDigest(policy) }
+        }
+      }
+    })
+    expect(refusals({ baseline, candidates: [adaptive('adaptive', null)] })).toEqual([
+      'adaptive_policy_unbound:adaptive'
+    ])
+    // Two distinct bound policies stay two arms; the same policy twice is one configuration.
+    expect(
+      refusals({
+        baseline,
+        candidates: [adaptive('first', 'policy-a'), adaptive('second', 'policy-b')]
+      })
+    ).toEqual([])
+    expect(
+      refusals({
+        baseline,
+        candidates: [adaptive('first', 'policy-a'), adaptive('second', 'policy-a')]
+      })
+    ).toEqual(['arm_configuration_repeated:second'])
+    const changed = (change: {
+      candidate?: Partial<ExperimentArm['candidate']>
+      reviewerIds?: string[]
+    }) => ({
+      ...strategyArm('fresh'),
+      ...change,
+      candidate: { ...strategyArm('fresh').candidate, ...change.candidate }
+    })
+    expect(
+      refusals({
+        baseline,
+        candidates: [changed({ candidate: { parentDigest: fixtureDigest('other-parent') } })]
+      })
+    ).toEqual(['repair_parent_changed:fresh'])
+    expect(
+      refusals({
+        baseline,
+        candidates: [changed({ candidate: { capabilities: ['tools:write'] } })]
+      })
+    ).toEqual(['repair_capabilities_changed:fresh'])
+    expect(refusals({ baseline, candidates: [changed({ reviewerIds: ['reviewer-1'] })] })).toEqual([
+      'repair_reviewers_changed:fresh'
     ])
   })
 

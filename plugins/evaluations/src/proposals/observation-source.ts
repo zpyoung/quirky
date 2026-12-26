@@ -11,6 +11,7 @@ import { interventionsIn, type ObservedRun } from '../store/run-observations'
 import { loadVerification } from '../verification/verification-reads'
 import { detectPatterns, type PatternAttempt } from './pattern-detectors'
 import type { AnalysisSnapshot, RunObservation } from './run-observation'
+import { familyGroupingOf, familyMapOf } from './task-families'
 
 /** Runs that Pipelines added since then may be missing. */
 const FRESH_MS = 3_600_000
@@ -141,11 +142,16 @@ function observeTask(
   issues: readonly IssueOutcome[],
   stored: Verification,
   built: Built,
-  isChecked: ReadonlySet<string>
+  isChecked: ReadonlySet<string>,
+  families: ReadonlyMap<string, string>
 ): RunObservation[] {
   const outcome = outcomeOf(issues)
   const minutes = minutesOf(issues)
   const taskId = idOf('issue', issues.map(({ key }) => key).toSorted())
+  // A recorded family counts only when every issue of the task is in it. Anything else may be
+  // related to anything, so the task stays ungrouped and counts with all the others.
+  const recorded = new Set(issues.map(({ key }) => families.get(key) ?? null))
+  const familyId = recorded.size === 1 ? [...recorded][0] : null
   const attempts = attemptsOf(issues).map((entry) => {
     const { run, startedAt } = entry
     const stages = stored.stagesOf(run.runId)
@@ -186,8 +192,7 @@ function observeTask(
       observationId,
       runId: tokenOf('run', run.runId),
       taskId,
-      // Nobody records which issues belong together, so any of them may.
-      familyId: null,
+      familyId,
       attempt,
       cohort: {
         projectKey,
@@ -247,15 +252,26 @@ export function observeProject(
     !feed.list_pending &&
     now - (feed.synced_at ?? 0) <= FRESH_MS &&
     observations.unresolvedRuns(projectKey) === 0
+  const tasks = tasksOf(built.issues)
+  const families = familyMapOf(db, projectKey)
+  const grouping = familyGroupingOf(db, projectKey)
+  const assignedTasks = tasks.filter(
+    (issues) =>
+      issues.every(({ key }) => families.has(key)) &&
+      new Set(issues.map(({ key }) => families.get(key))).size === 1
+  ).length
   return {
     version: 1,
     asOf: now,
-    observations: tasksOf(built.issues).flatMap((issues) =>
-      observeTask(projectKey, issues, stored, built, isChecked)
+    observations: tasks.flatMap((issues) =>
+      observeTask(projectKey, issues, stored, built, isChecked, families)
     ),
     sources: [
       { id: 'pipelines.runs', coverage: isWhole ? 'complete' : 'partial' },
       { id: 'outcomes', coverage: tracking.on ? 'complete' : 'partial' }
-    ]
+    ],
+    ...(grouping
+      ? { familyGrouping: { ...grouping, assignedTasks, totalTasks: tasks.length } }
+      : {})
   }
 }

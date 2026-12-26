@@ -19,6 +19,7 @@ import {
 } from './experiment-fixtures'
 import type { RepairStrategy } from './experiment-plan'
 import { openRun } from './experiment-run'
+import { storedVerdicts } from './experiment-results'
 import { advanceExperiment, openExperiment } from './experiment-runner'
 import { repairStrategyReport, type RepairTrial, type StallLabel } from './repair-report'
 import { ScriptedTrials } from './scripted-trials.fixture'
@@ -280,19 +281,50 @@ it('compares all three strategies in a stored experiment, and counts a failed re
     scorer: workers,
     evaluator: { kind: 'plugin', id: 'evaluator' }
   } as const
+  let key = run.key
   for (let step = 0; step < 100; step += 1) {
     workers.now += 15_000
     if (
-      (await advanceExperiment(records, ports, run.key, {
+      (await advanceExperiment(records, ports, key, {
         now: () => workers.now,
         deadline: Infinity
       })) === 'closed'
     ) {
       break
     }
+    if (step === 2) {
+      // A restart drops every in-memory run object and continues from the stored ledger alone.
+      const reopened = openRun(records, run.key)?.run
+      if (!reopened) {
+        throw new Error('experiment_not_reopened')
+      }
+      key = reopened.key
+    }
   }
   const stored = trialEvidence(run.frozen, trialLedgerSchema.parse(records.state(run.key)?.state))
+  const verdicts = storedVerdicts(records, 'folder:/work', run.frozen.digest)
   db.close()
+
+  // Matched scheduling: one complete block per case, every strategy once, each trial started once.
+  const blocks = [...Map.groupBy(planned, ({ blockId }) => blockId).values()]
+  expect(blocks.map((block) => block.map(({ armId }) => armId).sort())).toEqual(
+    blocks.map(() => [...strategies].sort())
+  )
+  // Starts carry the send's operation ID, which wraps the trial's; the run's own schedule names them.
+  const runSchedule = buildTrialSchedule(run.frozen)
+  expect(
+    workers.starts.map((id) => id.replace(/^evaluations:/, '').replace(/:a\d+$/, '')).sort()
+  ).toEqual(runSchedule.map(({ operationId }) => operationId).sort())
+  // Simulated evidence keeps its label on the verdict, so no later gate may promote it.
+  expect(verdicts).toHaveLength(2)
+  expect(verdicts.every(({ nature }) => nature === 'simulated')).toBe(true)
+  expect(verdicts.every(({ origin }) => origin === 'launched')).toBe(true)
+  expect(
+    verdicts.every(({ reasons }) => reasons.some(({ code }) => code === 'simulated_evidence'))
+  ).toBe(true)
+  expect(verdicts.map(({ coverage }) => coverage.plannedPairs)).toEqual([3, 3])
+  // The adaptive trial whose referee call failed has no known cost, so its pair is left out.
+  expect(verdicts.map(({ coverage }) => coverage.completePairs)).toEqual([3, 2])
 
   const results = stored.map(({ trial: { operationId, armId, caseId }, result }) => {
     const made = madeBy(armId, caseId)

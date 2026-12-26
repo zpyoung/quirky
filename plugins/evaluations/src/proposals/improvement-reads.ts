@@ -19,6 +19,7 @@ import { loadProposal, proposalCatalog, proposalKey } from './proposal-store'
 import { listProposals, proposalDetail } from './proposal-views'
 import { proposedSearch } from './proposed-search'
 import { catalogEntries } from './record-catalog'
+import { familyGroupingOf, taskFamiliesOf } from './task-families'
 import { previewComparison, searchOf } from './shortlist-comparison'
 
 /** A panel message may hold 64 KiB, and one finding can take a few of them. */
@@ -49,6 +50,11 @@ export function readFindings(
   return {
     canManage: true,
     hasRule: new OutcomeLedger(db, projectKey).rules().length > 0,
+    families: taskFamiliesOf(db, projectKey).map(({ familyId, issueKeys }) => ({
+      familyId,
+      issueKeys
+    })),
+    familyRevision: familyGroupingOf(db, projectKey)?.revision ?? 0,
     isWeekly: isScheduleOn(records, projectKey),
     isRunning: analyses.some(({ finishedAt }) => finishedAt === null),
     last: finished ? { window: finished.window, finishedAt: finished.finishedAt } : null,

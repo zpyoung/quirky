@@ -1,0 +1,186 @@
+import { describe, expect, it } from 'vitest'
+import {
+  applyBudget,
+  draftOperationId,
+  finishOperation,
+  openSearchBudget,
+  releaseUnsent,
+  reserveDraft,
+  scoreOperation,
+  scoreOperationId,
+  type BudgetStep
+} from './search-budget'
+import type { SearchPolicy } from './search-policy'
+import { objectiveWith } from './search-scenario.fixture'
+import { searchSpend } from './search-spend'
+import type { SearchAttempt } from './search-state'
+
+const digest = 'a'.repeat(64)
+const policy: SearchPolicy = {
+  workers: 1,
+  lineage: 'independent',
+  justification: null,
+  models: ['model-1'],
+  seed: 'seed-1',
+  stretchTargets: [],
+  leaseMs: 60_000,
+  draftBound: { costMicros: 1_000, activeMs: 60_000 },
+  scoreBound: { costMicros: 500, activeMs: 30_000 },
+  bounds: 'enforced',
+  hardLimits: []
+}
+const attempt = (attemptId: string): SearchAttempt => ({
+  attemptId,
+  laneId: 'lane-1',
+  laneOrdinal: 0,
+  parentAttemptId: null,
+  parentDigest: digest,
+  model: 'model-1',
+  seed: 'seed-1',
+  stretchTarget: null,
+  state: 'reserved',
+  draftTry: 0,
+  scoreTry: 0,
+  worker: null,
+  scratchId: null,
+  leaseExpiresAt: null,
+  draftDigest: null,
+  candidate: null,
+  changes: [],
+  score: null,
+  standing: null,
+  isLate: false,
+  reasons: []
+})
+
+const unwrap = (step: BudgetStep) => {
+  if (!step.ok) {
+    throw new Error(step.refusal)
+  }
+  return step.budget
+}
+
+describe('search spend', () => {
+  it('splits drafting from scoring and links each charge to its attempt', () => {
+    const opened = unwrap(openSearchBudget('search-1', objectiveWith(), policy))
+    const first = attempt('attempt-1')
+    let budget = unwrap(reserveDraft(opened, policy, first, 'search-1', 0))
+    budget = unwrap(
+      applyBudget(budget, [{ type: 'dispatch', opId: draftOperationId(first), now: 1 }])
+    )
+    budget = unwrap(
+      finishOperation(budget, draftOperationId(first), {
+        costMicros: 80,
+        quality: 'reported',
+        activeMs: 1_000,
+        isFinal: true
+      })
+    )
+    budget = unwrap(
+      applyBudget(budget, [
+        { type: 'reserve', operation: scoreOperation(policy, first), now: 2 },
+        { type: 'dispatch', opId: scoreOperationId(first), now: 3 }
+      ])
+    )
+    budget = unwrap(
+      finishOperation(budget, scoreOperationId(first), {
+        costMicros: 40,
+        quality: 'reported',
+        activeMs: 500,
+        isFinal: true
+      })
+    )
+
+    const spend = searchSpend({ budget })
+    expect(spend.byKind).toEqual([
+      { kind: 'draft', knownMicros: 80, unknownOperations: 0 },
+      { kind: 'scoring', knownMicros: 40, unknownOperations: 0 }
+    ])
+    expect(spend.totalMicros).toBe(120)
+    expect(spend.unknownOperations).toBe(0)
+    expect(spend.operations.map(({ operationId, attemptId }) => [operationId, attemptId])).toEqual([
+      [draftOperationId(first), 'attempt-1'],
+      [scoreOperationId(first), 'attempt-1']
+    ])
+    expect(spend.operations.every(({ isFinal }) => isFinal)).toBe(true)
+  })
+
+  it('keeps a partly known kind at its known amount, with the rest unknown', () => {
+    const freePolicy: SearchPolicy = {
+      ...policy,
+      draftBound: { costMicros: 0, activeMs: 60_000 }
+    }
+    const opened = unwrap(openSearchBudget('search-1', objectiveWith(), policy))
+    const known = attempt('attempt-1')
+    let budget = unwrap(reserveDraft(opened, policy, known, 'search-1', 0))
+    budget = unwrap(
+      applyBudget(budget, [{ type: 'dispatch', opId: draftOperationId(known), now: 1 }])
+    )
+    budget = unwrap(
+      finishOperation(budget, draftOperationId(known), {
+        costMicros: 80,
+        quality: 'reported',
+        activeMs: 1_000,
+        isFinal: true
+      })
+    )
+    const imported = attempt('attempt-2')
+    budget = unwrap(reserveDraft(budget, freePolicy, imported, 'search-1', 2))
+    budget = unwrap(
+      applyBudget(budget, [{ type: 'dispatch', opId: draftOperationId(imported), now: 3 }])
+    )
+    budget = unwrap(
+      finishOperation(budget, draftOperationId(imported), {
+        costMicros: null,
+        quality: 'unavailable',
+        activeMs: 1_000,
+        isFinal: false
+      })
+    )
+
+    const spend = searchSpend({ budget })
+    expect(spend.byKind).toEqual([{ kind: 'draft', knownMicros: 80, unknownOperations: 1 }])
+    expect(spend.knownMicros).toBe(80)
+    expect(spend.totalMicros).toBeNull()
+    expect(spend.unknownOperations).toBe(1)
+    expect(spend.unmeteredOperations).toBe(1)
+  })
+
+  it('never counts unmetered or unsent work as free', () => {
+    const freePolicy: SearchPolicy = {
+      ...policy,
+      draftBound: { costMicros: 0, activeMs: 60_000 }
+    }
+    const opened = unwrap(openSearchBudget('search-1', objectiveWith(), freePolicy))
+    const imported = attempt('attempt-1')
+    let budget = unwrap(reserveDraft(opened, freePolicy, imported, 'search-1', 0))
+    budget = unwrap(
+      applyBudget(budget, [{ type: 'dispatch', opId: draftOperationId(imported), now: 1 }])
+    )
+    budget = unwrap(
+      finishOperation(budget, draftOperationId(imported), {
+        costMicros: null,
+        quality: 'unavailable',
+        activeMs: 1_000,
+        isFinal: false
+      })
+    )
+    const unsent = attempt('attempt-2')
+    budget = unwrap(reserveDraft(budget, freePolicy, unsent, 'search-1', 2))
+    budget = releaseUnsent(budget, 'attempt-2')
+
+    const spend = searchSpend({ budget })
+    expect(spend.totalMicros).toBeNull()
+    expect(spend.knownMicros).toBe(0)
+    expect(spend.unknownOperations).toBe(1)
+    expect(spend.unmeteredOperations).toBe(1)
+    expect(spend.byKind).toEqual([{ kind: 'draft', knownMicros: 0, unknownOperations: 1 }])
+    expect(
+      spend.operations.map(({ operationId, state, spentMicros }) => [
+        operationId,
+        state,
+        spentMicros
+      ])
+    ).toContainEqual([draftOperationId(unsent), 'released', null])
+  })
+})

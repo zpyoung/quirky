@@ -220,6 +220,45 @@ function proposalSection({ proposals, ...page }, context) {
   )
 }
 
+function familiesSection(data, { t, recordFamily, withdrawFamily }) {
+  if (!data.families || !recordFamily) {
+    return null
+  }
+  const root = field('family-issues', t('improvements.familyIssues'))
+  const readKeys = () =>
+    root
+      .querySelector('#family-issues')
+      .value.split(/[\s,]+/)
+      .map((key) => key.trim())
+      .filter((key) => key !== '')
+  return el(
+    'section',
+    { 'aria-label': t('improvements.families') },
+    el('h2', {}, t('improvements.families')),
+    muted(t('improvements.familiesNote')),
+    data.families.length === 0
+      ? el('p', {}, t('improvements.familiesNone'))
+      : list(
+          data.families.map(({ familyId, issueKeys }) =>
+            el(
+              'div',
+              { class: 'actions' },
+              el('span', {}, issueKeys.join(', ')),
+              button(`family-withdraw:${familyId}`, t('improvements.withdrawFamily'), () =>
+                withdrawFamily(familyId)
+              )
+            )
+          )
+        ),
+    root,
+    el(
+      'div',
+      { class: 'actions' },
+      button('family-record', t('improvements.recordFamily'), () => recordFamily(readKeys()))
+    )
+  )
+}
+
 export function findingsPage(data, changes, context) {
   const { t } = context
   return [
@@ -239,6 +278,7 @@ export function findingsPage(data, changes, context) {
         : data.findings.map((finding) => findingSection(finding, context)),
       pageButtons('findings', data, context)
     ),
+    familiesSection(data, context),
     proposalSection(changes, context)
   ]
 }

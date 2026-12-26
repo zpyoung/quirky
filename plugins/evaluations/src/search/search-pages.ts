@@ -25,6 +25,7 @@ import { previewSearch } from './search-opening'
 import { BASELINE_ATTEMPT_ID, type DevelopmentScore } from './search-score'
 import type { SearchState } from './search-state'
 import { searchProvenance, shortlistCandidates, shortlistDigest } from './shortlist'
+import { searchSpend } from './search-spend'
 import { workerBrief } from './worker-brief'
 
 // Panel messages are capped at 64 KiB.
@@ -140,6 +141,7 @@ function progressOf(store: RecordedStore, value: ManualSearch, state: SearchStat
     sinceProgress: state.attemptsSinceProgress,
     /** What people entered. Unknown amounts and the drafting aren't in it. */
     spentMicros: summarizeBudget(state.budget, state.searchId)?.spentMicros ?? null,
+    spend: searchSpend(state),
     baseline: shownScore(state.baselineScore),
     offset,
     pageSize: DRAFT_PAGE,

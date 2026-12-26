@@ -230,7 +230,20 @@ const scoreText = (context, score, metric) =>
 
 function bestSection({ search, file, progress }, context) {
   const { t } = context
-  const { best, baseline, sinceProgress, spentMicros } = progress
+  const { best, baseline, sinceProgress, spentMicros, spend } = progress
+  const spendText = (kind) => {
+    const entry = spend?.byKind.find(({ kind: shown }) => shown === kind)
+    // Nothing known at all is unmeasured, never "at least $0". A measured zero still shows.
+    if (!entry || (entry.unknownOperations > 0 && entry.knownMicros === 0)) {
+      return t('searches.notMeasured')
+    }
+    const amount = t('atLeast', {
+      count: amountText(context, 'usd-micros', entry.knownMicros)
+    })
+    return entry.unknownOperations > 0
+      ? `${amount} · ${t('searches.spendUnknownCount', { count: entry.unknownOperations })}`
+      : amount
+  }
   return el(
     'section',
     { 'aria-label': t('searches.best') },
@@ -255,7 +268,8 @@ function bestSection({ search, file, progress }, context) {
           ? t('unavailable')
           : t('atLeast', { count: amountText(context, 'usd-micros', spentMicros) })
       ],
-      [t('searches.drafting'), t('searches.notMeasured')]
+      [t('searches.drafting'), spendText('draft')],
+      [t('searches.spendScoring'), spendText('scoring')]
     ])
   )
 }

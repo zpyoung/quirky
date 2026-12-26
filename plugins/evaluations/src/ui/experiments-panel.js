@@ -1,5 +1,6 @@
 import { attemptFolderWork } from './attempt-folder-work.js'
 import { button } from './datasets-view.js'
+import { deploymentPanel } from './deployment-panel.js'
 import { experimentCounts, experimentList, experimentPage } from './experiment-view.js'
 import { frontierPanel } from './frontier-panel.js'
 import { panelRequests } from './panel-requests.js'
@@ -38,7 +39,8 @@ export function experimentsPanel(parts) {
   /** Each opens from a button beside the list. Its key is also the key of the button's text. */
   const insides = {
     tradeoffs: frontierPanel({ ...parts, back: backFrom('tradeoffs'), openExperiment }),
-    searches: searchPanel({ ...parts, back: backFrom('searches') })
+    searches: searchPanel({ ...parts, back: backFrom('searches') }),
+    deployments: deploymentPanel({ ...parts, back: backFrom('deployments') })
   }
   const folderWork = attemptFolderWork({
     ...parts,
@@ -163,6 +165,7 @@ export function experimentsPanel(parts) {
       Object.assign(view, start, opened, searchId ? { inside: 'searches' } : {})
       insides.tradeoffs.reset()
       insides.searches.reset(searchId ? { searchId } : {})
+      insides.deployments.reset()
       refusal = []
     }
   }

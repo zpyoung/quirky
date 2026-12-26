@@ -194,7 +194,13 @@
     "improvements.canCost": "Can cost up to",
     "improvements.comparisonOpen": "Make the attempts in the comparison. Its result will appear here.",
     "improvements.comparisonEnded": "The comparison ended without a result. You can dismiss this change.",
-    "reason.approval_expired": "Too much time passed after the start. Start it again."
+    "reason.approval_expired": "Too much time passed after the start. Start it again.",
+    "improvements.families": "Issue families",
+    "improvements.familiesNote": "Issues that are retries or repairs of the same problem count once. Until you record which issues belong together, patterns in real work stay unconfirmed.",
+    "improvements.familiesNone": "No families recorded yet.",
+    "improvements.familyIssues": "Issue IDs or keys, together or one per line. A shared ID needs its full key.",
+    "improvements.recordFamily": "Record family",
+    "improvements.withdrawFamily": "Withdraw"
   },
   "es": {
     "improvements.tab": "Mejoras",
@@ -391,7 +397,13 @@
     "improvements.canCost": "Puede costar hasta",
     "improvements.comparisonOpen": "Haz los intentos en la comparación. Su resultado aparecerá aquí.",
     "improvements.comparisonEnded": "La comparación terminó sin resultado. Puedes descartar este cambio.",
-    "reason.approval_expired": "Pasó demasiado tiempo desde el inicio. Inícialo de nuevo."
+    "reason.approval_expired": "Pasó demasiado tiempo desde el inicio. Inícialo de nuevo.",
+    "improvements.families": "Familias de issues",
+    "improvements.familiesNote": "Las issues que son reintentos o reparaciones del mismo problema cuentan una sola vez. Hasta que registres qué issues van juntas, los patrones reales no se confirman.",
+    "improvements.familiesNone": "Aún no hay familias registradas.",
+    "improvements.familyIssues": "IDs o claves de issues, juntas o una por línea. Un ID compartido necesita su clave completa.",
+    "improvements.recordFamily": "Registrar familia",
+    "improvements.withdrawFamily": "Retirar"
   },
   "fr": {
     "improvements.tab": "Améliorations",
@@ -588,7 +600,13 @@
     "improvements.canCost": "Peut coûter jusqu’à",
     "improvements.comparisonOpen": "Faites les tentatives dans la comparaison. Son résultat s’affichera ici.",
     "improvements.comparisonEnded": "La comparaison s’est terminée sans résultat. Vous pouvez écarter ce changement.",
-    "reason.approval_expired": "Trop de temps s’est écoulé depuis le démarrage. Démarrez à nouveau."
+    "reason.approval_expired": "Trop de temps s’est écoulé depuis le démarrage. Démarrez à nouveau.",
+    "improvements.families": "Familles de billets",
+    "improvements.familiesNote": "Les billets qui sont des réessais ou des réparations du même problème ne comptent qu’une fois. Tant que vous n’enregistrez pas quels billets vont ensemble, les schémas réels restent non confirmés.",
+    "improvements.familiesNone": "Aucune famille enregistrée pour le moment.",
+    "improvements.familyIssues": "IDs ou clés de billets, ensemble ou une par ligne. Un ID partagé demande sa clé complète.",
+    "improvements.recordFamily": "Enregistrer la famille",
+    "improvements.withdrawFamily": "Retirer"
   },
   "ja": {
     "improvements.tab": "改善",
@@ -785,7 +803,13 @@
     "improvements.canCost": "費用の上限",
     "improvements.comparisonOpen": "比較の試行を行ってください。結果はここに表示されます。",
     "improvements.comparisonEnded": "比較は結果なしで終了しました。この変更は却下できます。",
-    "reason.approval_expired": "開始から時間がたちすぎました。もう一度開始してください。"
+    "reason.approval_expired": "開始から時間がたちすぎました。もう一度開始してください。",
+    "improvements.families": "課題ファミリー",
+    "improvements.familiesNote": "同じ問題のリトライや修正である課題は1回だけ数えます。どの課題が一緒かを記録するまでは、実際の傾向は未確認のままです。",
+    "improvements.familiesNone": "記録済みファミリーはまだありません。",
+    "improvements.familyIssues": "課題IDまたはキー（カンマ区切りまたは1行に1つ）。共有されるIDには完全なキーが必要です。",
+    "improvements.recordFamily": "ファミリーを記録",
+    "improvements.withdrawFamily": "取り下げ"
   },
   "ko": {
     "improvements.tab": "개선",
@@ -982,7 +1006,13 @@
     "improvements.canCost": "최대 비용",
     "improvements.comparisonOpen": "비교에서 시도를 진행하세요. 결과는 여기에 표시됩니다.",
     "improvements.comparisonEnded": "비교가 결과 없이 끝났습니다. 이 변경은 기각할 수 있습니다.",
-    "reason.approval_expired": "시작한 뒤 시간이 너무 지났습니다. 다시 시작하세요."
+    "reason.approval_expired": "시작한 뒤 시간이 너무 지났습니다. 다시 시작하세요.",
+    "improvements.families": "이슈 패밀리",
+    "improvements.familiesNote": "같은 문제의 재시도나 수정인 이슈는 한 번만 셉니다. 어떤 이슈들이 함께인지 기록하기 전에는 실제 패턴이 확인되지 않은 상태로 남습니다.",
+    "improvements.familiesNone": "아직 기록된 패밀리가 없습니다.",
+    "improvements.familyIssues": "이슈 ID 또는 키 (함께 또는 한 줄에 하나씩). 공유되는 ID는 전체 키가 필요합니다.",
+    "improvements.recordFamily": "패밀리 기록",
+    "improvements.withdrawFamily": "철회"
   },
   "zh": {
     "improvements.tab": "改进",
@@ -1179,6 +1209,12 @@
     "improvements.canCost": "费用最高",
     "improvements.comparisonOpen": "请您在对比中完成各次尝试。结果将显示在此处。",
     "improvements.comparisonEnded": "对比已结束，没有结果。您可以驳回此改动。",
-    "reason.approval_expired": "开始后过去了太长时间。请重新开始。"
+    "reason.approval_expired": "开始后过去了太长时间。请重新开始。",
+    "improvements.families": "议题家族",
+    "improvements.familiesNote": "同一问题的重试或修复只计一次。在您记录哪些议题属于一起之前，真实工作中的模式将保持未确认。",
+    "improvements.familiesNone": "尚无已记录的家族。",
+    "improvements.familyIssues": "议题 ID 或键（一起或每行一个）。共用的 ID 需要完整键。",
+    "improvements.recordFamily": "记录家族",
+    "improvements.withdrawFamily": "撤回"
   }
 }

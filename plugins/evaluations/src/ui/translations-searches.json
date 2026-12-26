@@ -43,7 +43,7 @@
     "searches.best": "Best so far",
     "searches.noBest": "No draft is proven better than the current setup yet.",
     "searches.noProgress": "Drafts in a row without progress: {count}",
-    "searches.spent": "Spent on drafts",
+    "searches.spent": "Spent on attempts",
     "searches.drafting": "Cost of drafting",
     "searches.notMeasured": "Not measured",
     "searches.draftName": "Draft",
@@ -111,7 +111,9 @@
     "reason.draft_change_too_large": "The draft changes too much at once.",
     "reason.result_after_stop": "The search had already stopped.",
     "searches.nextStepOfChange": "The next step is under Improvements: compare the shortlist on validation cases.",
-    "searches.openChange": "Open the change"
+    "searches.openChange": "Open the change",
+    "searches.spendScoring": "Spent on checks",
+    "searches.spendUnknownCount": "{count} without a known amount"
   },
   "es": {
     "searches": "Búsquedas",
@@ -157,7 +159,7 @@
     "searches.best": "Lo mejor hasta ahora",
     "searches.noBest": "Aún no se ha demostrado que un borrador supere la configuración actual.",
     "searches.noProgress": "Borradores seguidos sin avances: {count}",
-    "searches.spent": "Gasto en borradores",
+    "searches.spent": "Gasto en intentos",
     "searches.drafting": "Coste de preparar borradores",
     "searches.notMeasured": "Sin medir",
     "searches.draftName": "Borrador",
@@ -225,7 +227,9 @@
     "reason.draft_change_too_large": "El borrador cambia demasiado a la vez.",
     "reason.result_after_stop": "La búsqueda ya se había detenido.",
     "searches.nextStepOfChange": "El siguiente paso está en Mejoras: comparar la lista corta con casos de validación.",
-    "searches.openChange": "Abrir el cambio"
+    "searches.openChange": "Abrir el cambio",
+    "searches.spendScoring": "Gasto en comprobaciones",
+    "searches.spendUnknownCount": "{count} sin monto conocido"
   },
   "fr": {
     "searches": "Recherches",
@@ -271,7 +275,7 @@
     "searches.best": "Le meilleur jusqu’ici",
     "searches.noBest": "Aucun brouillon ne s’est encore montré meilleur que la configuration actuelle.",
     "searches.noProgress": "Brouillons de suite sans progrès : {count}",
-    "searches.spent": "Dépensé pour les brouillons",
+    "searches.spent": "Dépensé pour les tentatives",
     "searches.drafting": "Coût de la rédaction",
     "searches.notMeasured": "Non mesuré",
     "searches.draftName": "Brouillon",
@@ -339,7 +343,9 @@
     "reason.draft_change_too_large": "Le brouillon change trop de choses à la fois.",
     "reason.result_after_stop": "La recherche était déjà arrêtée.",
     "searches.nextStepOfChange": "L’étape suivante est dans Améliorations : comparer la présélection sur les cas de validation.",
-    "searches.openChange": "Ouvrir le changement"
+    "searches.openChange": "Ouvrir le changement",
+    "searches.spendScoring": "Dépensé pour les vérifications",
+    "searches.spendUnknownCount": "{count} sans montant connu"
   },
   "ja": {
     "searches": "探索",
@@ -385,7 +391,7 @@
     "searches.best": "これまでの最良",
     "searches.noBest": "現在の設定より良いと確認できた下書きはまだありません。",
     "searches.noProgress": "進歩のない下書きの連続数: {count}",
-    "searches.spent": "下書きにかかった費用",
+    "searches.spent": "試行にかかった費用",
     "searches.drafting": "下書き作成の費用",
     "searches.notMeasured": "測定していません",
     "searches.draftName": "下書き",
@@ -453,7 +459,9 @@
     "reason.draft_change_too_large": "下書きの変更が一度に多すぎます。",
     "reason.result_after_stop": "探索はすでに停止していました。",
     "searches.nextStepOfChange": "次は「改善」で、候補リストを検証ケースで比較します。",
-    "searches.openChange": "変更を開く"
+    "searches.openChange": "変更を開く",
+    "searches.spendScoring": "チェックにかかった費用",
+    "searches.spendUnknownCount": "{count} 件は金額不明"
   },
   "ko": {
     "searches": "탐색",
@@ -499,7 +507,7 @@
     "searches.best": "지금까지 가장 좋은 결과",
     "searches.noBest": "아직 현재 설정보다 낫다고 확인된 초안이 없습니다.",
     "searches.noProgress": "연속으로 진전이 없는 초안: {count}",
-    "searches.spent": "초안에 쓴 비용",
+    "searches.spent": "시도에 쓴 비용",
     "searches.drafting": "초안 작성 비용",
     "searches.notMeasured": "측정하지 않음",
     "searches.draftName": "초안",
@@ -567,7 +575,9 @@
     "reason.draft_change_too_large": "초안이 한꺼번에 너무 많이 변경합니다.",
     "reason.result_after_stop": "탐색이 이미 중지된 뒤였습니다.",
     "searches.nextStepOfChange": "다음 단계는 개선에 있습니다. 후보 목록을 검증 사례로 비교하세요.",
-    "searches.openChange": "변경 열기"
+    "searches.openChange": "변경 열기",
+    "searches.spendScoring": "검사에 쓴 비용",
+    "searches.spendUnknownCount": "{count}개는 금액을 알 수 없음"
   },
   "zh": {
     "searches": "搜索",
@@ -613,7 +623,7 @@
     "searches.best": "目前最佳",
     "searches.noBest": "还没有草稿被证实优于当前设置。",
     "searches.noProgress": "连续没有进展的草稿：{count}",
-    "searches.spent": "草稿花费",
+    "searches.spent": "尝试支出",
     "searches.drafting": "撰写草稿的费用",
     "searches.notMeasured": "未测量",
     "searches.draftName": "草稿",
@@ -681,6 +691,8 @@
     "reason.draft_change_too_large": "草稿一次更改的内容过多。",
     "reason.result_after_stop": "当时搜索已停止。",
     "searches.nextStepOfChange": "下一步在“改进”中：在验证用例上对比候选名单。",
-    "searches.openChange": "打开此改动"
+    "searches.openChange": "打开此改动",
+    "searches.spendScoring": "检查支出",
+    "searches.spendUnknownCount": "{count} 项金额未知"
   }
 }

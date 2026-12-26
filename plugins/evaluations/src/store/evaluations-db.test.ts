@@ -63,9 +63,11 @@ it('adds verified work to a version 7 database and remembers the folders of its 
 it('refuses a database from a newer release and leaves it as it was', () => {
   const directory = newDirectory()
   const newer = new EvaluationsDb(directory)
-  newer.db.exec('PRAGMA user_version = 9')
+  newer.db.exec('PRAGMA user_version = 10')
   newer.db.close()
   for (const _attempt of [1, 2]) {
-    expect(() => new EvaluationsDb(directory)).toThrow('Unsupported evaluations database schema v9')
+    expect(() => new EvaluationsDb(directory)).toThrow(
+      'Unsupported evaluations database schema v10'
+    )
   }
 })

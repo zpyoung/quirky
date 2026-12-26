@@ -85,6 +85,14 @@ const progress: Progress = {
   best: null,
   sinceProgress: 0,
   spentMicros: 400_000,
+  spend: {
+    operations: [],
+    byKind: [],
+    totalMicros: null,
+    knownMicros: 0,
+    unknownOperations: 0,
+    unmeteredOperations: 0
+  },
   baseline: score(400_000),
   offset: 0,
   pageSize: 20,
