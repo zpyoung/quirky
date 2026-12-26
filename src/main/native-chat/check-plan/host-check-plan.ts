@@ -242,6 +242,7 @@ export function createHostCheckPlan(
     refresh: (sessionId: string) => observer.refreshed(sessionId),
     recheck: (sessionId: string) => observer.recheck(sessionId),
     isWorking: (sessionId: string) => observer.isWorking(sessionId),
+    isUntouched: (sessionId: string) => observer.isUntouched(sessionId),
     correctionIds: (sessionId: string) => records.correctionIds(sessionId),
     records,
     spent: (sessionId: string) => corrections.spent(sessionId),

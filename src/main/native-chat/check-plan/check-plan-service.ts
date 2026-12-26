@@ -311,16 +311,18 @@ export class CheckPlanService {
     })
   }
 
-  /** What the workspace's present contents still need; null when the chat has nothing to check.
+  /** What the workspace's present contents still need; null when the chat has nothing to check, or an
+   *  empty list for one that `isShown`.
    *  `laterCalls`, asked once the files are read, are calls this judgement isn't about. Their runs
    *  don't count, and neither do files they may have changed. */
   async judge(
     sessionId: string,
-    laterCalls: () => ReadonlySet<string> = () => new Set()
+    laterCalls: () => ReadonlySet<string> = () => new Set(),
+    isShown = false
   ): Promise<JudgedChecks<StoredCheck> | null> {
     await this.settled(sessionId)
     const decisions = (await this.deps.decisions?.(sessionId)) ?? []
-    const situation = await this.situation(sessionId, decisions)
+    const situation = await this.situation(sessionId, decisions, isShown)
     if (!situation) {
       return null
     }
@@ -456,7 +458,8 @@ export class CheckPlanService {
   /** The chat's plan against its files as they are now. */
   private async situation(
     sessionId: string,
-    decisions: VerificationItem[] = []
+    decisions: VerificationItem[] = [],
+    isShown = false
   ): Promise<Situation | null> {
     const directory = await this.deps.directory(sessionId)
     const member = this.deps.member(sessionId)
@@ -474,7 +477,7 @@ export class CheckPlanService {
       changed: policyChanged
     } = policyInForce(stored.baseline.policyText, await readPolicyText(directory))
     const isAsked = requirements.coverage !== 'none' || stored.suggestions.length > 0
-    if (!policy && !isAsked && decisions.length === 0) {
+    if (!policy && !isAsked && decisions.length === 0 && !isShown) {
       return null
     }
     const workspace = await readWorkspaceCheckInput(directory)
