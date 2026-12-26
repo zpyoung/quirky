@@ -19,6 +19,7 @@ import {
   standsFor
 } from '../../shared/fork-loops/loop-result-progress'
 import type { ProgressVerdict } from '../../shared/fork-loops/adaptive-observation'
+import { filesReplacedAt } from './loop-applied-restores'
 import type { LoopCheckpointChoiceStore } from './loop-checkpoint-choice-store'
 import type { LoopCheckpointStore, StoredCheckpoint } from './loop-checkpoint-store'
 import type { StoredLoop } from './loop-database'
@@ -57,7 +58,7 @@ export class LoopComparedResults {
 
   constructor(
     private readonly deps: {
-      store: Pick<LoopCheckpointStore, 'list'>
+      store: Pick<LoopCheckpointStore, 'list' | 'listRestores'>
       choices: Pick<LoopCheckpointChoiceStore, 'get'>
     }
   ) {}
@@ -104,10 +105,12 @@ export class LoopComparedResults {
       return null
     }
     const { results } = comparison
+    const replacedAt = filesReplacedAt(this.deps.store, loop.id)
     return {
       after: ({ n, attempt }) => {
+        const until = replacedAt({ n, attempt }) ?? Infinity
         const row = rows.findLast(
-          ({ iteration }) => iteration?.n === n && iteration.attempt === attempt
+          ({ iteration, at }) => at <= until && iteration?.n === n && iteration.attempt === attempt
         )
         return row ? resultProgress(results, row.seq) : 'unknown'
       },

@@ -12,15 +12,17 @@ import {
   type LoopBudgetReport,
   type LoopBudgetSummary
 } from '../../shared/fork-loops/loop-budget-report'
+import { MICROS_PER_DOLLAR } from '../../shared/fork-loops/loop-budget-terms'
 import type { StoredLoop } from './loop-database'
 import { isFree, isUnmeasured } from './loop-budget-records'
 import {
   holdsRequiredTime,
-  lastSentWorker,
+  lastSentWorkers,
   wasSent,
   type AttemptSlot
 } from './loop-budget-requests'
 import { LOOP_ALLOWANCE_ID, type LoopBudgetRead } from './loop-budget-state'
+import { raceOperationPrefix } from './loop-race-requests'
 
 const OPERATIONS_REPORTED = 100
 const CALL_SOURCE = 'call:'
@@ -41,6 +43,18 @@ function totalsOf(state: BudgetState, records: readonly BudgetRecord[]) {
   )
 }
 
+function costOf(state: BudgetState, records: readonly BudgetRecord[]): LoopAttemptCost {
+  const totals = totalsOf(state, records)
+  const operationIds = records.map(({ request }) => request.opId)
+  if (records.every(isFree)) {
+    return { micros: 0, quality: 'reported', operationIds }
+  }
+  const { spentMicros = null, quality = 'unavailable' } = totals ?? {}
+  return spentMicros === null || quality === 'none' || quality === 'unavailable'
+    ? { micros: null, quality: 'unavailable', operationIds }
+    : { micros: spentMicros, quality, operationIds }
+}
+
 export function attemptCost(
   { state, operations }: Pick<LoopBudgetRead, 'state' | 'operations'>,
   { n, attempt }: AttemptSlot
@@ -51,15 +65,45 @@ export function attemptCost(
       ? [record]
       : []
   })
-  const totals = totalsOf(state, records)
-  const operationIds = records.map(({ request }) => request.opId)
-  if (records.every(isFree)) {
-    return { micros: 0, quality: 'reported', operationIds }
+  return costOf(state, records)
+}
+
+/** The part of `attemptCost` that someone typed in for work nobody measured. */
+export function assumedMicrosOf(state: BudgetState, operationIds: readonly string[]): number {
+  const records = operationIds.flatMap((opId) => state.operations[opId] ?? [])
+  return totalsOf(state, records)?.assumedMicros ?? 0
+}
+
+/** What a race's workers and every check of its results came to. */
+export function raceSpending(
+  state: BudgetState,
+  race: { loopId: string; id: string }
+): LoopAttemptCost & { activeMs: number | null } {
+  const prefix = raceOperationPrefix(race)
+  const records = Object.values(state.operations).filter(
+    (record) => record.request.opId.startsWith(prefix) && wasSent(record)
+  )
+  const time = totalsOf(state, records)?.activeMs
+  return {
+    ...costOf(state, records),
+    activeMs: !time || time.remainingIsUpperBound ? null : (time.spent ?? 0)
   }
-  const { spentMicros = null, quality = 'unavailable' } = totals ?? {}
-  return spentMicros === null || quality === 'none' || quality === 'unavailable'
-    ? { micros: null, quality: 'unavailable', operationIds }
-    : { micros: spentMicros, quality, operationIds }
+}
+
+/** What one operation has cost and still holds. An operation nobody measured has no cost, not zero. */
+export function operationCost(
+  state: BudgetState,
+  opId: string
+): { usd: number | null; heldUsd: number | null; quality: BudgetQuality | 'none' } {
+  const record = state.operations[opId]
+  const totals = record ? totalsOf(state, [record]) : null
+  const toUsd = (micros: number | null | undefined) =>
+    micros === null || micros === undefined ? null : micros / MICROS_PER_DOLLAR
+  return {
+    usd: record && !wasSent(record) ? 0 : toUsd(totals?.spentMicros),
+    heldUsd: toUsd(totals?.heldMicros),
+    quality: totals?.quality ?? 'none'
+  }
 }
 
 /** How long an attempt's agent turn was active; null while nobody has measured it, or ever paid. */
@@ -80,12 +124,13 @@ export function attemptActiveMs(
 
 /**
  * Agent sessions whose total may still rise for the operation that used them last: work whose
- * usage is incomplete, and the newest turn, which a scan may have read before all of it was logged.
+ * usage is incomplete, and the newest turn or race, which a scan may have read before all of it was
+ * logged.
  */
 export function usageSources(
   state: BudgetState
 ): { opId: string; sourceKey: string; isMeasured: boolean }[] {
-  const newest = lastSentWorker(state)
+  const newest = lastSentWorkers(state)
   return Object.entries(state.sources).flatMap(([sourceKey, { opId }]) => {
     const record = state.operations[opId]
     if (!record || sourceKey.startsWith(CALL_SOURCE)) {
@@ -93,7 +138,9 @@ export function usageSources(
     }
     const isMeasured = !isUnmeasured(record, 'costMicros')
     const isOpen = !isMeasured && (record.state === 'uncertain' || record.assumed !== null)
-    return isOpen || (isMeasured && record === newest) ? [{ opId, sourceKey, isMeasured }] : []
+    return isOpen || (isMeasured && newest.includes(record))
+      ? [{ opId, sourceKey, isMeasured }]
+      : []
   })
 }
 

@@ -216,17 +216,25 @@ function settledText({ kind, state }: SettledLoopDecision): string {
     case 'applied':
       return kind === 'restore'
         ? translate('fork.loops.adaptive.decision.restored', 'Restored the files.')
-        : translate('fork.loops.adaptive.decision.startedFresh', 'Started a fresh session.')
+        : translate(
+            'fork.loops.adaptive.decision.freshOnResume',
+            'Approved. The fresh session starts when you resume.'
+          )
     case 'failed':
       return translate(
         'fork.loops.adaptive.decision.failed',
         'The approved change did not go through. Check the files before you resume.'
       )
     case 'superseded':
-      return translate(
-        'fork.loops.adaptive.decision.superseded',
-        'The loop changed, so its pending decision was withdrawn.'
-      )
+      return kind === 'restore'
+        ? translate(
+            'fork.loops.adaptive.decision.superseded',
+            'The loop changed, so its pending decision was withdrawn.'
+          )
+        : translate(
+            'fork.loops.adaptive.decision.resetSuperseded',
+            'The loop changed, so its question about a fresh session no longer applies.'
+          )
     case 'unknown':
       return nextStepText('check-files')
   }

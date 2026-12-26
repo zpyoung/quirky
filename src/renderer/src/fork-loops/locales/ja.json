@@ -106,7 +106,8 @@
           "outcome": "結果",
           "outputTail": "Agent の出力",
           "removed": "{{value}} 削除",
-          "title": "イテレーション {{n}}"
+          "title": "イテレーション {{n}}",
+          "olderThanHistory": "読み込んだ履歴より前のものです。"
         },
         "edit": {
           "errorName": "名前を入力してください。",
@@ -397,7 +398,14 @@
           "lowValueRetries": "直近の再試行は、結果を改善しないまま予算を使いました。",
           "title": "一時停止した理由",
           "turnStoppedAtLimit": "Agent が中断に応じなかったため、時間上限で Quirky がターミナルを閉じました。",
-          "turnDidNotStop": "時間上限になっても Agent が作業中で、停止したことを Quirky が確認できませんでした。再開する前にターミナルを確認してください。"
+          "turnDidNotStop": "時間上限になっても Agent が作業中で、停止したことを Quirky が確認できませんでした。再開する前にターミナルを確認してください。",
+          "approachesTried": "新しいセッションでも新しい方法でも改善しませんでした。メモを追加するか、レベルを変えるか、停止してください。",
+          "changesUsedUp": "セッション、方法、Agent の変更は、許可された回数をすべて使いました。",
+          "noEligibleAgent": "引き継げる Agent がほかにありません。理由は「Agent」を開いて確認してください。",
+          "agentDidNotStop": "前の Agent が停止したことを Quirky が確認できませんでした。タブのピン留めを外すか閉じてから、再開してください。再開すると、停止を確認したことになります。",
+          "ownAgentDidNotStart": "ループ本来の Agent が起動しませんでした。実行できない原因を確認してから再開してください。",
+          "criticRoundsUsed": "許可された最後のレビューのあとも、批評役の未解決の指摘が残っています。",
+          "criticUnavailable": "批評役から使える回答が得られませんでした。理由は「Agent」を開いて確認してください。"
         },
         "edit": {
           "unreadable": "このループの目標には、このバージョンの Quirky では表示できない設定があります。新しいバージョンの Quirky で編集してください。ここで保存しても目標はそのまま残ります。",
@@ -434,7 +442,10 @@
           "aboveZero": "0 より大きい数値を入力してください。",
           "healthy": "下限、上限、またはその両方を入力してください。",
           "confirmReadings": "1〜10 の整数を入力してください。",
-          "recoverySamples": "1〜100 の整数を入力してください。"
+          "recoverySamples": "1〜100 の整数を入力してください。",
+          "worseIterations": "0〜100 の整数を入力してください。",
+          "zeroOrMore": "0 以上の整数を入力してください。",
+          "oneOrMore": "1 以上の整数を入力してください。"
         },
         "mode": {
           "label": "モード",
@@ -510,7 +521,8 @@
             "costReserveTooLarge": "最終チェック用に確保するコストは、コスト上限より小さくしてください。そうでないと作業を開始できません",
             "timeReserveTooLarge": "最終チェック用に確保する時間は、時間上限より小さくしてください。そうでないと作業を開始できません",
             "timeReserveBelowChecks": "時間制限を必須にする場合、最終チェック用に確保する時間は、すべてのチェックのタイムアウトの合計以上にしてください"
-          }
+          },
+          "scope": "ループ自身のセッション、チェック、モデル呼び出しを数えます。パイプライン、ほかのターミナル、Codex のサブ Agent など、Agent がほかの場所で始めた作業は含みません。"
         },
         "measure": {
           "confirmed": "確認済み",
@@ -672,7 +684,12 @@
           "action": {
             "none": "まだありません",
             "retried": "クラッシュ後に再試行しました",
-            "paused": "一時停止しました。{{reason}}"
+            "paused": "一時停止しました。{{reason}}",
+            "wentBack": "以前の結果に戻りました",
+            "freshSession": "新しいセッションを始めました",
+            "newApproach": "別の方法を求めました",
+            "agentChanged": "Agent を変えました",
+            "raced": "複数の方法を競わせました"
           },
           "evidence": {
             "output": "Agent の出力",
@@ -748,7 +765,8 @@
           "none": "ありません。このループは終了しました。",
           "checkChange": "承認された変更が完了したか、Quirky には確認できません。再開する前にファイルを確認してください。",
           "acceptUsage": "計測できなかった使用量について計上する量を入力してから再開してください。",
-          "chooseResult": "希望する結果を選んでください。"
+          "chooseResult": "希望する結果を選んでください。",
+          "answerRace": "レースに答えてから、再開してください。"
         },
         "unknownGoal": "このループには、このバージョンの Quirky では表示できない設定があります。Quirky を更新してください。",
         "preview": {
@@ -817,9 +835,10 @@
           "keptWork": "現在の作業を保持しました。準備ができたら再開してください。",
           "keptSession": "このセッションを保持しました。準備ができたら再開してください。",
           "restored": "ファイルを復元しました。",
-          "startedFresh": "新しいセッションを開始しました。",
+          "freshOnResume": "承認しました。再開すると新しいセッションが始まります。",
           "failed": "承認された変更は完了しませんでした。再開する前にファイルを確認してください。",
-          "superseded": "ループが変更されたため、保留中の判断は取り下げられました。"
+          "superseded": "ループが変更されたため、保留中の判断は取り下げられました。",
+          "resetSuperseded": "ループが変更されたため、新しいセッションについての確認は無効になりました。"
         },
         "advanced": {
           "finalCheck": "最終チェック用に確保",
@@ -832,12 +851,11 @@
           "finalMinutes": "分",
           "finalCost": "コスト(USD)",
           "budgetHostTooOld": "このホストの Quirky のバージョンは、上限の一部を確保できません。ホストの Quirky を更新してください。",
-          "exploration": "探索レベル",
-          "explorationReason": "まだ利用できません。各イテレーションは現在の作業を引き継ぎ、一度に 1 つの方法を試します。",
-          "agentPool": "Agent プール",
-          "agentPoolReason": "まだ利用できません。ループは常に選択した Agent を使います。",
           "recovery": "以前の結果に戻る",
-          "recoveryReason": "まだ利用できません。ここでループに対して有効にすることはできません。"
+          "maxResets": "新規やり直しの上限",
+          "maxResetsHint": "空欄は上限なし。",
+          "maxConcurrency": "同時作業数の上限",
+          "maxConcurrencyHint": "空欄は 1、競争ではすべての方法。"
         },
         "suggest": {
           "setting": {
@@ -1010,6 +1028,443 @@
           "outputs": "保持するファイル",
           "outputsHint": "1 行に 1 つのパス。フォルダーには履歴がないため、復元できるのはこれらだけです。",
           "outputsError": "各ファイルをワークスペース内のパスで指定してください。"
+        },
+        "agents": {
+          "model": {
+            "default": "既定のモデル",
+            "requested": "{{model}} を指定",
+            "used": "{{model}} を使用"
+          },
+          "step": {
+            "reset": "{{agent}} が新しいセッションを始めます",
+            "newApproach": "{{agent}} に別の方法を求めます",
+            "rotate": "{{agent}} が引き継ぎます",
+            "handover": "{{from}} から {{to}} に引き継ぎ"
+          },
+          "next": {
+            "pauseChangesUsed": "許可された変更をすべて使ったため、ループは一時停止します",
+            "pauseTried": "試せる方法が残っていないため、ループは一時停止します",
+            "pauseNoAgent": "引き継げる Agent がほかにないため、ループは一時停止します",
+            "now": "次のイテレーションの前: {{step}}",
+            "after_one": "あと 1 回のイテレーションの後: {{step}}",
+            "after_other": "あと {{count}} 回のイテレーションの後: {{step}}",
+            "stalledNow": "進捗が止まっています: {{step}}",
+            "stalled_one": "次のイテレーションで改善しない場合: {{step}}",
+            "stalled_other": "次の {{count}} 回のイテレーションで改善しない場合: {{step}}",
+            "rotationChangesUsed": "この Agent が続けます。許可された変更をすべて使ったため、交代はもう行われません。",
+            "rotationNoResets": "この Agent が続けます。新規やり直しが残っていないため、交代はもう行われません。",
+            "review": "チェックに合格すると、批評役が作業をレビューします。",
+            "label": "次"
+          },
+          "changing": {
+            "person": "{{agent}} を開始するには、そのタブでの回答が必要です。",
+            "oldAgent": "前のセッションが閉じるのを待っています。",
+            "start": "{{agent}} を起動中"
+          },
+          "trigger": {
+            "stalled": "進捗が止まっていた",
+            "lowValue": "直近の再試行で改善がなかった",
+            "scheduled": "交代の順番が来た",
+            "settings": "ループの設定が変更された"
+          },
+          "ineligible": {
+            "notInstalled": "このホストにインストールされていません",
+            "installUnknown": "このホストにインストールされているか、Quirky には判断できません",
+            "turnedOff": "設定でオフになっています",
+            "modelNamed": "{{agent}} は {{model}} に対応していません",
+            "model": "Agent がこのモデルに対応していません",
+            "effort": "モデルがこの労力レベルに対応していません",
+            "morePermissions": "選択した Agent より多くの権限があります",
+            "permissionsUnknown": "選択した Agent と権限を比べられません",
+            "costUnmeasured": "コストを測定できず、このループにはコスト上限があります",
+            "usageLimit": "使用上限に達しています",
+            "failedToStart": "起動できませんでした。ループを再開すると、もう一度試します"
+          },
+          "eligible": {
+            "unconfirmed": "引き継げます。{{model}} はまだ確認されておらず、最初の起動時に分かります。",
+            "ready": "引き継げます"
+          },
+          "skip": {
+            "reset": "新しいセッション",
+            "newApproach": "別の方法",
+            "rotate": "別の Agent",
+            "level": "探索レベルに含まれていません",
+            "alreadyTried": "試行済み",
+            "alwaysFresh": "次のイテレーションはすでに新しいセッションで始まります",
+            "resetLimit": "新規やり直しが残っていません",
+            "allowance": "効果を確かめるには残りのイテレーションが足りません"
+          },
+          "detail": {
+            "didNotStart": "新しい Agent が起動しませんでした。",
+            "pauseOrStop": "ループの一時停止または停止が求められました。",
+            "sessionChanged": "その間に前の Agent が再起動されました。",
+            "queueChanged": "キューが別の項目に進みました。",
+            "goalChanged": "ループの目標が変更されました。",
+            "settingsChanged": "ループの設定が変更されました。",
+            "filesRestored": "以前の結果のファイルが復元されました。",
+            "resetLimit": "新規やり直しが残っていませんでした。",
+            "oldAgentInUse": "前の Agent が使用中か、まだ作業中でした。",
+            "startInterrupted": "新しい Agent の起動中に Quirky が停止しました。未使用のタブが 1 つ開いたままかもしれません。",
+            "interrupted": "前の Agent が交代する前に Quirky が停止しました。",
+            "agentDidNotStop": "前の Agent が停止したことを Quirky が確認できませんでした。タブのピン留めを外すか閉じてから、再開してください。",
+            "loopStopped": "ループが停止されました。"
+          },
+          "result": {
+            "running": "進行中",
+            "blocked": "あなたの対応待ち",
+            "failed": "失敗",
+            "abandoned": "取りやめ",
+            "skipped": "スキップ",
+            "improved": "改善",
+            "noneYet": "まだ改善なし",
+            "noImprovement": "改善なし",
+            "notMeasured": "未測定"
+          },
+          "review": {
+            "clear": "未解決なし",
+            "objected": "差し戻し",
+            "unknown": "使える回答なし",
+            "line": "レビュー {{review}}、イテレーション {{n}}: {{result}}",
+            "unsupported_one": "作業内容で確認できないため、1 件の異議は数えていません。",
+            "unsupported_other": "作業内容で確認できないため、{{count}} 件の異議は数えていません。",
+            "title": "レビュー"
+          },
+          "level": {
+            "keepGoing": "そのまま続ける",
+            "keepGoingHint": "一度に 1 つの方法を試します。進捗が止まるとループは一時停止します。",
+            "newApproach": "別の方法を試す",
+            "newApproachHint": "進捗が止まると、ループは新しいセッションを始め、次に別の方法を求めます。どちらも効果がなければ一時停止します。",
+            "otherAgents": "他の Agent に任せる",
+            "otherAgentsHint": "これらの手順の後、ループは下のリストの次の Agent に作業を引き継ぎます。同時に作業する Agent は 1 つだけです。",
+            "label": "探索レベル",
+            "hint": "レベルによって上限が上がったり、チェックが省かれたり、追加していない Agent が選ばれたりすることはありません。"
+          },
+          "host": {
+            "noExploration": "このホストの Quirky のバージョンは、自動で方法を変えられません。ホストの Quirky を更新してください。",
+            "noRotation": "このホストは、まだ別の Agent に作業を引き継げません。ループは選択した Agent を使います。",
+            "noCritic": "このホストの Quirky のバージョンは、批評役を使えません。ホストの Quirky を更新してください。"
+          },
+          "problem": {
+            "needsAdaptive": "探索、他の Agent、批評役を使うには、アダプティブループが必要です。",
+            "needsNoProgress": "このレベルは進捗が止まったときに働きます。「{{setting}}」をオンにしてください。",
+            "rotationWithLevel": "一定間隔の交代か、進捗が止まったときに働くレベルか、どちらか一方を選んでください。",
+            "poolEmpty": "他の Agent を 1 つ以上追加してください。",
+            "poolUnused": "これらの Agent は使われません。「{{level}}」を選ぶか、何回のイテレーションで交代するかを入力してください。",
+            "effortNeedsModel": "{{agent}} の労力レベルの前に、モデルを選んでください。",
+            "criticGoal": "批評役は完了した作業をレビューするため、「完了」の目標か、目標値のある「改善」の目標が必要です。",
+            "criticAgent": "Quirky はツールなしで {{agent}} を実行できないため、批評役にはできません。",
+            "criticFolderDiff": "フォルダーのワークスペースにはレビューする差分がありません。批評役が読むファイルを選んでください。",
+            "criticScreenshot": "批評役はスクリーンショットを読めません。",
+            "criticProtectedPaths": "フォルダーのワークスペースでは保護されたパスを確認できないため、批評役と併用できません。",
+            "criticNoChecks": "批評役がチェックの出力を読む設定ですが、このループにはチェックがありません。チェックを追加するか、別のものを選んでください。",
+            "criticUnmetered": "このホストは、批評役のコストをループのコスト上限に含められません。"
+          },
+          "critic": {
+            "check": "批評役のレビュー",
+            "label": "独立した批評役",
+            "hint": "ループのチェックに合格した後に作業をレビューします。要件、ここで選んだもの、未解決の指摘だけを見て、Agent との会話は見ません。作業を差し戻せますが、承認はできません。",
+            "model": "{{agent}} のモデル",
+            "modelPlaceholder": "モデルを選択",
+            "modelError": "作業をレビューするモデルを選んでください。",
+            "sameModel": "このループの Agent も同じモデルを使います。批評役はその Agent のセッションなしで始めますが、同じ見落としをする可能性があります。",
+            "evidence": "批評役が読むもの",
+            "files": "ファイル",
+            "filesFolderHint": "1 行に 1 つのパスを入力します。フォルダーには履歴がないため、批評役が見るのは指定したファイルだけです。",
+            "filesHint": "ワークスペース内のパスを 1 行に 1 つ入力します。",
+            "evidenceError": "読むものを 1〜8 個選び、ファイルはワークスペース内のパスで指定してください。",
+            "rounds": "レビューの最大回数",
+            "roundsHint": "この回数の後も未解決の指摘があると、ループは一時停止します。",
+            "roundsError": "1〜10 の整数を入力してください。"
+          },
+          "pool": {
+            "position": "Agent {{n}}",
+            "moveUp": "{{name}} を上へ移動",
+            "remove": "{{name}} を削除",
+            "label": "このループが使える他の Agent",
+            "hint": "この順序で、同じワークスペース内で、ループの残りの上限の範囲で使われます。引き継げるかどうかは、起動前にホストが確認します。",
+            "incomplete": "各行で Agent を選ぶか、行を削除してください。",
+            "add": "Agent を追加"
+          },
+          "rotation": {
+            "label": "Agent が交代するまでのイテレーション数",
+            "hint": "選択した Agent と上の Agent が交代で作業します。キューの項目は、終わるまで同じ Agent が担当します。進捗が止まると、ループはこれまでどおり一時停止します。",
+            "error": "1〜100 の整数を入力してください。"
+          },
+          "cap": {
+            "label": "セッション、方法、Agent の変更の最大回数",
+            "hint": "ループ全体で数えます。再開しても増えません。",
+            "error": "1〜50 の整数を入力してください。"
+          },
+          "attemptUnknown": "Agent の記録なし",
+          "change": {
+            "line": "イテレーション {{n}} の後: {{step}}(理由: {{reason}})",
+            "basedOn": "根拠: {{attempts}}",
+            "passedOver": "見送った選択肢",
+            "empty": "まだ変更はありません",
+            "title": "変更"
+          },
+          "finding": {
+            "title": "指摘",
+            "dismissed": "却下: {{reason}}",
+            "fixed": "レビュー {{n}} で修正済みと判断",
+            "earlierGoal": "以前の目標についての指摘",
+            "open": "未解決",
+            "reason": "作業を止めるべきでない理由",
+            "reasonTooLong": "{{max}} 文字以内で入力してください。",
+            "confirm": "指摘を却下",
+            "requirement": "求められた内容: {{text}}",
+            "dismiss": "却下",
+            "count_one": "批評役の未解決の指摘が 1 件あります。すべて解決するまでループは完了しません。",
+            "count_other": "批評役の未解決の指摘が {{count}} 件あります。すべて解決するまでループは完了しません。"
+          },
+          "member": {
+            "title": "このループが使える Agent",
+            "effort": "労力: {{effort}}"
+          },
+          "now": {
+            "chosen": "選択した Agent です",
+            "unknown": "記録なし",
+            "change": "{{step}}(理由: {{reason}})",
+            "label": "作業中の Agent",
+            "notStarted": "未開始",
+            "since": "イテレーション {{n}} から",
+            "why": "理由",
+            "used": "使った変更"
+          },
+          "title": "Agent",
+          "details": "変更と指摘",
+          "unreadable": "このバージョンの Quirky では、このループの Agent 設定を表示できません。新しい Quirky で編集してください。ここで保存しても変わりません。"
+        },
+        "races": {
+          "glyph": {
+            "choice": "選択が必要です",
+            "racing": "{{n}} つの方法が競争中"
+          },
+          "refusal": {
+            "notSetUp": "先に、このループで複数の方法を競わせる設定をしてください。",
+            "standardLoop": "このループにはホストが確認できる目標がないため、結果を比較できません。",
+            "maintainGoal": "この目標は数値を見守るもので終わりがないため、比較する結果がありません。",
+            "goalNeedsWords": "この目標は Agent の返答で判定されるため、結果を独立して確認できません。",
+            "rubricGoal": "この目標はルーブリックで判定されます。ルーブリックではまだ競争の結果を比較できません。",
+            "loopEnded": "このループは終了しました。",
+            "tooManySignals": "結果を比較できる必須シグナルは {{limit}} 個までです。一部を任意にしてください。",
+            "folderWorkspace": "フォルダーのワークスペースでは、ワーカーどうしを分離できません。",
+            "remoteHost": "複数の方法を競わせられるのは、ワークスペースがあるホスト上だけです。",
+            "noCommit": "このリポジトリにはまだコミットがないため、ワーカーが作業を始める起点がありません。",
+            "nestedFolder": "このワークスペースはリポジトリ内のフォルダーなので、ワーカーどうしを分離できません。",
+            "submodules": "サブモジュール内のファイルは保存できないため、ワーカーにコピーできません: {{files}}",
+            "setupPolicyAsk": "このリポジトリはセットアップのたびに確認します。先にリポジトリの設定で、実行するかスキップするかを選んでください。",
+            "startNotSaved": "保存できないファイルがあるため、ワーカーにコピーできません: {{reason}}",
+            "outsideEffects": "このループはファイル以外のものを変更しました。ワークスペースのコピーでは、それを分離できません。",
+            "concurrency": "このループで同時に実行できるのは {{limit}} つまでです。この上限を上げるか、ワーカーを減らしてください。",
+            "concurrencyBusy": "このループの別の作業がまだ実行中か、同時に実行できるワーカーの上限を超えています。",
+            "shareMissing": "このループにはコスト上限があります。ワーカーごとのコストを設定してください。",
+            "timeTooShort": "ワーカーだけで {{minutes}} 分かかることがあります。結果を確認できるよう、レース全体の時間を長くしてください。",
+            "noRoom": "ループの残り予算では、すべてのワーカーと最終チェックをまかなえません。",
+            "iterations": "ループの残りイテレーション数が、レースのワーカー数より少なくなっています。",
+            "agentNotEligible": "ここで開始できない Agent があります。{{reason}}",
+            "raceOpen": "このループの前回のレースがまだ終わっていません。",
+            "staleRevision": "表示した後にループが変更されました。確認してもう一度お試しください。",
+            "notComparable": "最初のレースの後に目標、マシン、またはループに渡す資料が変わったため、2 つを比較できません。",
+            "comparisonApplies": "以前のレースを繰り返すレースは古いファイルから始まるため、結果を適用できません。",
+            "comparisonWaves": "ワーカーを均等に分けられ、最初のレースで使っていない回数に分けてください。",
+            "copyWithdrawn": "すべてのワーカーに同じ資料が必要ですが、正確なコピー {{number}} は許可が取り消されています。",
+            "copyUnconfirmed": "すべてのワーカーに同じ資料が必要ですが、正確なコピー {{number}} が許可されていることを確認できませんでした。",
+            "copyExpired": "すべてのワーカーに同じ資料が必要ですが、正確なコピー {{number}} は期限が切れています。",
+            "copyDeleted": "すべてのワーカーに同じ資料が必要ですが、正確なコピー {{number}} は削除されています。",
+            "copyChanged": "すべてのワーカーに同じ資料が必要ですが、正確なコピー {{number}} は承認された内容と一致しません。",
+            "copyUnavailable": "すべてのワーカーに同じ資料が必要ですが、正確なコピー {{number}} は利用できません。",
+            "startUnmeasurable": "新しいコピーで目標を測定できませんでした: {{reason}}"
+          },
+          "apply": {
+            "files_one": "1 個のファイルを適用",
+            "files_other": "{{count}} 個のファイルを適用",
+            "title": "ワーカー {{n}} の結果を適用",
+            "description": "適用するまで何も変わりません。レース開始後に変更されたファイルはそのまま残ります。"
+          },
+          "checkSaved": "保存した結果を確認",
+          "keep": "自分のファイルを残す",
+          "costUnknown": "コスト未測定",
+          "cost": "コスト: {{amount}}",
+          "time": "時間: {{time}}",
+          "passing": "異なる結果 {{distinct}} 件のうち {{passing}} 件が使用可能",
+          "overFirst": "最良の結果とワーカー 1 だけの場合との比較",
+          "keptCopies": "Quirky が残したコピー",
+          "keptUnseen": "Agent の停止を確認できなかったため、Quirky がこのコピーを残しました。",
+          "comparison": "比較",
+          "race": "レース",
+          "afterStall": "停滞後",
+          "exportOnly": "ほかの結果は書き出せますが、適用はできません。",
+          "stop": "レースを停止",
+          "compareAtOnce": "すべて同時の場合と比較",
+          "compareOneAtATime": "1 つずつの場合と比較",
+          "compareHint": "同じ Agent を同じ開始点からもう一度実行します。同じだけコストがかかることがあります。ファイルは変更しません。",
+          "hostTooOld": "複数の方法を競わせるには、このホストの Quirky を更新してください。",
+          "namedHostTooOld": "複数の方法を競わせるには、{{host}} の Quirky を更新してください。",
+          "change": "{{from}} → {{to}} · {{relation}}",
+          "fromWorker": "ワーカー {{n}} の結果から開始",
+          "fromStart": "ループのファイルから開始",
+          "held": "{{amount}} を確保中",
+          "ruledOut": "目標の制限を満たしていないため、使用できません。",
+          "outdone": "ほかの結果または開始時のほうが優れています。",
+          "ranInstead": "実際の実行: {{agent}}",
+          "badge": {
+            "applied": "適用済み",
+            "best": "最良"
+          },
+          "comparedWithStart": "開始時との比較",
+          "applyResult": "プレビューして適用",
+          "export": "書き出す",
+          "otherGoal": "このレースの後に目標が変わったため、数値は表示しません。",
+          "exported": "{{path}} に書き出しました",
+          "exportMissing": "一緒に保存されなかったもの: {{files}}。",
+          "decisionFirst": "先に保留中の判断に答えてください。",
+          "start": "複数の方法を競わせる",
+          "title": "方法の競争",
+          "none": "レースはまだありません。",
+          "earlier": "以前のレース",
+          "holdsTime": "チェックを含めて {{n}} × {{time}} を確保します。{{n}} イテレーションを使います。",
+          "holds": "チェックを含めて {{n}} × {{cost}} と {{n}} × {{time}} を確保します。{{n}} イテレーションを使います。Quirky が把握する前に、Agent がコストの割り当てを超えることがあります。",
+          "order": {
+            "independent": "それぞれ独立",
+            "bestSoFar": "それまでの最良の結果から続ける",
+            "oneAtATime": "1 つずつ",
+            "title": "作業の進め方",
+            "hint": "後のワーカーは、確認済みの最良のファイルから始めます。互いのメッセージは見えません。"
+          },
+          "worker": "ワーカー {{n}}",
+          "removeWorker": "ワーカー {{n}} を削除",
+          "workerAgent": "ワーカー {{n}} の Agent",
+          "hint": "試す方法(任意)",
+          "error": {
+            "minutes": "1 分以上を入力してください。",
+            "workers": "ワーカーを 2～4 つ選び、それぞれに Agent を設定してください。",
+            "hint": "それぞれの方法は 400 文字未満にしてください。",
+            "filesOnly": "確認するか、方法の競争をオフにしてください。"
+          },
+          "description": "複数の Agent が、それぞれワークスペースのコピーで同じ目標に同時に取り組みます。Quirky がすべての結果を確認し、適用するのは多くても 1 つです。",
+          "unreadable": "この設定は新しいバージョンの Quirky で作られたため、表示できません。ここで保存しても変わりません。",
+          "addWorker": "ワーカーを追加",
+          "workerMinutes": "ワーカーごとの時間(分)",
+          "wallMinutes": "レース全体の時間(分)",
+          "workerCost": "ワーカーごとのコスト(USD)",
+          "onStall": "進捗が止まったら複数の方法を競わせる",
+          "maxRaces": "停滞でループを一時停止するまでのレース数",
+          "filesOnly": "この作業で変わるのはファイルだけです",
+          "filesOnlyHint": "コピーで分離できるのはファイルだけです。デプロイ、メッセージ、共有サービスへの変更は取り消せないため、そうした作業ではレースを使わないでください。",
+          "state": {
+            "working_one": "1 つが作業中",
+            "working_other": "{{count}} つが作業中",
+            "requested": "ループが次のステップに進むのを待っています。",
+            "calibrating": "開始時を測定中",
+            "checking": "結果を確認中",
+            "applying": "結果を適用中",
+            "choice": "残す価値のある結果が 2 つ以上あります。1 つ選ぶか、自分のファイルを残してください。",
+            "oneResult": "結果が 1 つあります。適用するか、自分のファイルを残してください。",
+            "conflict": "レース中にファイルが変更されたため、何も適用していません。",
+            "interrupted": "レースが中断しました。何も適用していません。",
+            "appliedOne": "1 つの結果を適用しました。",
+            "applied": "ワーカー {{n}} の結果を適用しました。ループがワークスペースでもう一度確認します。",
+            "kept": "このレースでファイルは変更されていません。",
+            "compared": "この比較は終了しました。ファイルは変更されていません。",
+            "cancelled": "レースを停止しました。何も適用していません。",
+            "failed": "レースを完了できませんでした。何も適用していません。",
+            "unknown": "このバージョンの Quirky はこの状態に対応していません。Quirky を更新すると表示できます。",
+            "preparing": "ワーカーを準備中"
+          },
+          "reason": {
+            "restarted": "レース中に Quirky が再起動しました。",
+            "loopEnded": "レース中にループが終了しました。",
+            "keptByPerson": "自分のファイルを残しました。",
+            "nothingBetter": "開始時より優れた結果はありませんでした。",
+            "nothingChecked": "確認できる結果を残したワーカーはありませんでした。",
+            "betterNotWritable": "開始時より優れた結果がありましたが、Quirky はそのファイルをワークスペースに書き込めません。代わりに書き出してください。",
+            "someUnchecked": "確認できた結果に開始時より優れたものはなく、確認できなかった結果もあります。",
+            "outOfTime": "すべての結果を確認する前にレースの制限時間に達しました。",
+            "noneStarted": "開始できたワーカーはありませんでした。",
+            "pausedFirst": "結果を適用する前にループが一時停止しました。",
+            "uncompared": "ファイルが確認済みのものと一致するかを判断する前に、Quirky が停止しました。",
+            "loopFinished": "レースを開始する前にループが完了しました。",
+            "loopPaused": "レースを開始する前にループが一時停止しました。",
+            "notResumed": "ループを再開できなかったため、レースは実行されませんでした。"
+          },
+          "uncheckedMix": "あなたの変更とこの結果を合わせた状態は、まだ確認されていません。",
+          "workerState": {
+            "reserved": "未開始",
+            "creating": "ワークスペースのコピーを準備中",
+            "launching": "Agent を起動中",
+            "sent": "作業中",
+            "stopping": "停止中",
+            "stopped": "ファイルを保存中",
+            "submitted": "確認待ち",
+            "checked": "確認済み",
+            "duplicate": "ほかのワーカーと同じファイル",
+            "duplicateOf": "ワーカー {{n}} と同じファイル",
+            "unchanged": "変更なし",
+            "unverified": "確認できませんでした",
+            "failed": "失敗",
+            "late": "時間切れ",
+            "cancelled": "停止済み",
+            "unknownEnd": "Agent の停止を確認できませんでした",
+            "unknown": "不明な状態"
+          },
+          "relation": {
+            "better": "改善",
+            "worse": "悪化",
+            "equal": "実質的な変化なし",
+            "uncertain": "差が小さく判断不可",
+            "unknown": "比較不可"
+          },
+          "pass": "合格",
+          "fail": "不合格",
+          "doubt": {
+            "differentStart": "開始時のファイルが違います。",
+            "differentGoal": "途中で目標が変わりました。",
+            "differentMachine": "測定したマシンが違います。",
+            "differentWorkers": "使った Agent が違います。",
+            "differentShares": "ワーカーの上限が違います。",
+            "costUnknown": "一部のコストが測定されていません。",
+            "differentSpending": "一方のコストがもう一方より 10% 以上多くかかりました。",
+            "noResult": "一方には最良の結果が 1 つに決まっていません。",
+            "resultUnmeasured": "結果の一部が測定されていません。",
+            "readingsOverlap": "測定値の差が小さく、区別できません。",
+            "tradeOff": "それぞれに優れた点があります。"
+          },
+          "modes": {
+            "raceBetter": "同じ予算では、今回は同時に多く進めるほうが良い結果でした。",
+            "sequentialBetter": "同じ予算では、今回は前の結果を引き継ぐほうが良い結果でした。",
+            "same": "同じ予算では、今回はどちらも同じ結果でした。",
+            "inconclusive": "どちらの進め方が良かったかを判断するには、根拠が足りません。"
+          },
+          "exportedRemote": "ループのホストに書き出しました: {{path}}",
+          "answerFirst": "先にレースに答えてください。",
+          "pause": "前回のレースへの回答が必要です",
+          "workerReason": {
+            "timeUp": "割り当て時間を使い切りました。",
+            "noTimeToStart": "開始する前に割り当て時間を使い切りました。",
+            "agentEnded": "Agent が自ら終了しました。",
+            "agentEndedEarly": "Agent が起動中に終了しました。",
+            "waitsForAnswer": "Agent が回答を待っています。そのワークスペースを開いて答えてください。",
+            "loopPaused": "プロンプトを受け取る前にループが一時停止されました。",
+            "raceStopped": "レースが停止されました。",
+            "raceEnded": "先にレースが終了しました。",
+            "raceMovedOn": "レースはすでに次に進んでいました。",
+            "raceOutOfTime": "レースの制限時間に達しました。",
+            "endedLater": "Agent は後になって終了したため、そのファイルは使われませんでした。",
+            "quirkyStopped": "作業中に Quirky が停止しました。"
+          }
+        },
+        "recovery": {
+          "off": "戻らない",
+          "ask": "先に確認する",
+          "automatic": "確認せずに戻る",
+          "hint": "反復の結果が最良の結果より悪くなったとき。",
+          "worseIterations": "連続で許容する悪化した反復の回数",
+          "hostTooOld": "このホストの Quirky のバージョンは、以前の結果に戻れません。ホストの Quirky を更新してください。",
+          "unreadable": "このバージョンの Quirky では、このループがいつ以前の結果に戻るかを表示できません。新しいバージョンの Quirky で編集してください。ここで保存しても変わりません。",
+          "askBeforeReset": "新しいセッションを始める前に確認する",
+          "askBeforeResetHint": "行き詰まったセッションを終える前に、ループは一時停止します。",
+          "resetHostTooOld": "このホストの Quirky のバージョンは、新しいセッションの前に確認できません。ホストの Quirky を更新してください。"
         }
       }
     }

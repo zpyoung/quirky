@@ -38,6 +38,7 @@ export function TextField({
   rows,
   placeholder,
   inputMode,
+  autoFocus,
   onChange,
   ...field
 }: FieldProps & {
@@ -46,9 +47,17 @@ export function TextField({
   rows?: number
   placeholder?: string
   inputMode?: 'numeric' | 'decimal'
+  autoFocus?: boolean
   onChange: (value: string) => void
 }): React.JSX.Element {
-  const control = { id, value, placeholder, inputMode, 'aria-invalid': field.error !== undefined }
+  const control = {
+    id,
+    value,
+    placeholder,
+    inputMode,
+    autoFocus,
+    'aria-invalid': field.error !== undefined
+  }
   return (
     <Field htmlFor={id} {...field}>
       {rows ? (

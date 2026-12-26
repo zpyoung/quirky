@@ -9,6 +9,14 @@ import {
 import type { LoopRubric } from '../../../../shared/fork-loops/loop-rubric'
 import type { LoopConfig } from '../../../../shared/fork-loops/loop-types'
 import type { RubricCriterion } from '../../../../shared/fork-loops/rubric-assessment'
+import {
+  agentPlanDraftFrom,
+  createAgentPlanDraft,
+  type AgentPlanDraft,
+  type AgentPlanFieldError
+} from './agent-plan-draft'
+import { createRaceDraft, raceDraftFrom, type RaceDraft, type RaceFieldError } from './race-draft'
+import { recoveryDraftFrom, type RecoveryChoice } from './recovery-choice'
 
 export type AdaptiveGoalKind = LoopObjective['kind']
 export type RubricCriterionRole = RubricCriterion['role']
@@ -65,6 +73,12 @@ export type AdaptiveDraft = {
   resultOrder: string[] | null
   /** Files saved with each result, one per line. */
   keepOutputs: string
+  /** Null for a policy that only a newer Quirky can show, which is left as it is. */
+  recovery: RecoveryChoice | null
+  worseIterations: string
+  asksBeforeReset: boolean
+  maxResets: string
+  maxConcurrency: string
   healthyMin: string
   healthyMax: string
   sampleEveryMinutes: string
@@ -73,9 +87,13 @@ export type AdaptiveDraft = {
   constraints: string
   finalCheckCostUsd: string
   finalCheckMinutes: string
+  /** Null for a plan that only a newer Quirky can show, which is left as it is. */
+  agents: AgentPlanDraft | null
+  race: RaceDraft
 }
 
 export type AdaptiveFieldError =
+  | AgentPlanFieldError
   | 'checks'
   | 'metricCommand'
   | 'metricUnit'
@@ -84,6 +102,9 @@ export type AdaptiveFieldError =
   | 'target'
   | 'tradeoffs'
   | 'keepOutputs'
+  | 'worseIterations'
+  | 'maxResets'
+  | 'maxConcurrency'
   | 'healthy'
   | 'sampleEveryMinutes'
   | 'recoverySamples'
@@ -92,6 +113,7 @@ export type AdaptiveFieldError =
   | 'finalCheckCostUsd'
   | 'finalCheckMinutes'
   | 'goal'
+  | RaceFieldError
 
 export function createAdaptiveDraft(): AdaptiveDraft {
   return {
@@ -112,14 +134,19 @@ export function createAdaptiveDraft(): AdaptiveDraft {
     target: '',
     tradeoffs: [],
     resultOrder: null,
-    keepOutputs: '',
+    ...recoveryDraftFrom(undefined),
+    asksBeforeReset: false,
+    maxResets: '',
+    maxConcurrency: '',
     healthyMin: '',
     healthyMax: '',
     sampleEveryMinutes: '60',
     recoverySamples: '1',
     constraints: '',
     finalCheckCostUsd: '',
-    finalCheckMinutes: ''
+    finalCheckMinutes: '',
+    agents: createAgentPlanDraft(),
+    race: createRaceDraft()
   }
 }
 
@@ -227,14 +254,24 @@ function text(value: number | undefined): string {
 
 export function adaptiveDraftFrom(
   adaptive: AdaptiveLoopConfig | null,
-  budget: LoopConfig['budget'],
-  checkpoints?: LoopConfig['checkpoints']
+  {
+    budget,
+    checkpoints,
+    agents,
+    race,
+    resetApproval
+  }: Pick<LoopConfig, 'budget' | 'checkpoints' | 'agents' | 'race' | 'resetApproval'>
 ): AdaptiveDraft {
   const draft: AdaptiveDraft = {
     ...createAdaptiveDraft(),
-    keepOutputs: (checkpoints?.outputs ?? []).join('\n'),
+    ...recoveryDraftFrom(checkpoints),
+    asksBeforeReset: resetApproval !== undefined,
+    maxResets: text(budget?.maxResets),
+    maxConcurrency: text(budget?.maxConcurrency),
     finalCheckCostUsd: text(budget?.finalChecks?.costUsd),
-    finalCheckMinutes: text(budget?.finalChecks?.activeMinutes)
+    finalCheckMinutes: text(budget?.finalChecks?.activeMinutes),
+    agents: agentPlanDraftFrom(agents),
+    race: raceDraftFrom(race)
   }
   if (!adaptive) {
     return draft

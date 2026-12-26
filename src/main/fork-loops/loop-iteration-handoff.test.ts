@@ -3,6 +3,8 @@ import { HANDOFF_SCENARIO } from '../../packages/plugin-sdk/handoff-fixtures'
 import { asSavedData, type HandoffManifest } from '../../packages/plugin-sdk/handoff'
 import type { LoopHandoffConfig } from '../../shared/fork-loops/loop-handoff'
 import type { LoopConfig } from '../../shared/fork-loops/loop-types'
+import { replaceAgent } from './loop-agent-change.test-support'
+import { TWO_AGENTS } from './loop-agent-plan.test-support'
 import { sha256Of } from './loop-artifact-store'
 import {
   createCheckpointHarness,
@@ -219,6 +221,29 @@ describe('what a replacement worker is given', () => {
       id: 'artifact-0',
       reason: 'binary_not_checked'
     })
+  })
+
+  it('names and reads for the agent that took over, not the one the loop was made with', async () => {
+    const [shared] = HANDOFF_SCENARIO.resources
+    const harness = createHandoffHarness(
+      { policy: 'clean', resources: shared ? [shared.ref] : [] },
+      { config: { caps: { maxIterations: 1 }, agents: TWO_AGENTS } }
+    )
+    const readResource = vi.fn(readScenarioResource)
+    harness.deps.handoffs.readResource = readResource
+    await replaceAgent(harness)
+
+    await harness.run()
+
+    const launch = { model: 'gpt-5.5-codex', optionValues: { permissionMode: 'ask' } }
+    expect(manifests(harness)[0]?.authority.permissions).toEqual([
+      'agent:codex',
+      `launch-options:${sha256Of(JSON.stringify(launch)).slice(0, 16)}`
+    ])
+    expect(readResource).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ agent: 'codex' })
+    )
   })
 
   it('pauses with a reason before opening a session when a required resource is withdrawn', async () => {

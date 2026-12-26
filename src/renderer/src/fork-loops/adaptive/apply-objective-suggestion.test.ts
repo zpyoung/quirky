@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest'
 import { maintainObjective } from '../../../../shared/fork-loops/adaptive-loop.test-fixture'
 import type { LoopSetupDraft } from '../LoopSetupAdvancedFields'
+import { createAgentPlanDraft } from './agent-plan-draft'
 import { createAdaptiveDraft, type AdaptiveDraft } from './adaptive-draft-state'
+import { createRaceDraft, enableRaceDraft } from './race-draft'
 import { applyObjectiveSuggestion, type ObjectiveSuggestion } from './apply-objective-suggestion'
 
 const suggestion: ObjectiveSuggestion = {
@@ -63,4 +65,29 @@ it('keeps a goal type the user chose when the suggestion has another one', () =>
 it('keeps a sampling interval the user chose before asking', () => {
   const { patch } = applyObjectiveSuggestion(setup({ sampleEveryMinutes: '15' }), suggestion, true)
   expect(patch.adaptive?.sampleEveryMinutes).toBe('15')
+})
+
+it('keeps the exploration level, agents and critic the user set up', () => {
+  const agents = { ...createAgentPlanDraft(), exploration: 'new-approach' as const }
+  const { patch } = applyObjectiveSuggestion(setup({ agents }), suggestion, true)
+  expect(patch.adaptive).toMatchObject({ goal: 'maintain', agents })
+})
+
+it('leaves the competing approaches a person set up as they are', () => {
+  const race = enableRaceDraft(createRaceDraft(), { agent: 'claude' })
+  const { patch } = applyObjectiveSuggestion(setup({ race }), suggestion, true)
+  expect(patch.adaptive?.race).toEqual(race)
+})
+
+it('keeps the recovery, reset approval and budget limits a person set up', () => {
+  const chosen = {
+    keepOutputs: 'score.txt',
+    recovery: 'ask',
+    worseIterations: '1',
+    asksBeforeReset: true,
+    maxResets: '2',
+    maxConcurrency: '3'
+  } as const
+  const { patch } = applyObjectiveSuggestion(setup(chosen), suggestion, true)
+  expect(patch.adaptive).toMatchObject({ goal: 'maintain', ...chosen })
 })

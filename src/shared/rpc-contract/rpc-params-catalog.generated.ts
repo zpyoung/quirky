@@ -48,6 +48,15 @@ import {
   LoopDecideParamsSchema,
   LoopDraftObjectiveParamsSchema
 } from '../fork-loops/adaptive-loop-api'
+import {
+  LoopAgentsParamsSchema,
+  LoopDismissFindingParamsSchema
+} from '../fork-loops/loop-agent-api'
+import {
+  LoopAnswerRaceParamsSchema,
+  LoopRacesParamsSchema,
+  LoopStartRaceParamsSchema
+} from '../fork-loops/loop-race-api'
 import { LoopCreateInputSchema } from '../fork-loops/loop-types'
 import { HostAccountLaunchEnvParams } from '../host-account-launch-env'
 import { MercuryChangesListParams, MercuryChangesProposalParams } from '../mercury-changes'
@@ -1669,11 +1678,16 @@ export const RPC_PARAMS_BY_METHOD = {
   'linear.testConnection': WorkspaceSelection,
   'linear.updateIssue': IssueUpdateOfLinearParams,
   'loops:acceptUnmeasured': LoopAcceptUnmeasuredParamsSchema,
+  'loops:agents': LoopAgentsParamsSchema,
+  'loops:answerRace': LoopAnswerRaceParamsSchema,
   'loops:attempts': LoopAttemptsParamsSchema,
   'loops:budget': LoopBudgetParamsSchema,
   'loops:create': LoopCreateInputSchema,
   'loops:decide': LoopDecideParamsSchema,
+  'loops:dismissFinding': LoopDismissFindingParamsSchema,
   'loops:draftObjective': LoopDraftObjectiveParamsSchema,
+  'loops:races': LoopRacesParamsSchema,
+  'loops:startRace': LoopStartRaceParamsSchema,
   'managedRuntime.cancel': ManagedRuntimeCancelParams,
   'managedRuntime.install': ManagedRuntimeAgentParams,
   'managedRuntime.remove': ManagedRuntimeAgentParams,

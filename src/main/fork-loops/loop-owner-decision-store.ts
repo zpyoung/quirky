@@ -126,12 +126,43 @@ export function readLastAnsweredDecision(
   return row === undefined ? null : toDecision(db, row)
 }
 
+/** Newest first. */
+export function readSettledDecisions(
+  db: Database.Database,
+  loopId: string,
+  states: readonly SettledLoopDecision['state'][]
+): StoredLoopDecision[] {
+  return db
+    .prepare(
+      `SELECT * FROM loop_owner_decisions
+       WHERE loop_id = ? AND state IN (SELECT value FROM json_each(?))
+       ORDER BY settled_at DESC, rowid DESC`
+    )
+    .all(loopId, JSON.stringify(states))
+    .map((row) => toDecision(db, row))
+}
+
 /** Withdraws a proposal nobody has answered yet. */
 export function supersedePendingDecision(db: Database.Database, loopId: string, at: number): void {
   db.prepare(
     `UPDATE loop_owner_decisions SET state = 'superseded', settled_at = ?
      WHERE loop_id = ? AND state = 'pending'`
   ).run(at, loopId)
+}
+
+/** Withdraws the last answer when it was a yes to a fresh session that no iteration has run in yet. */
+export function supersedeUnusedReset(db: Database.Database, loopId: string, at: number): void {
+  const last = readLastAnsweredDecision(db, loopId)
+  if (last?.request.kind !== 'reset' || (last.state !== 'applied' && last.state !== 'unknown')) {
+    return
+  }
+  const isUsed = db
+    .prepare('SELECT 1 FROM iterations WHERE loop_id = ? AND started_at > ? LIMIT 1')
+    .get(loopId, last.settledAt)
+  if (isUsed === undefined) {
+    const target = { loopId, id: last.request.id, from: last.state }
+    moveDecision(db, target, { state: 'superseded', at })
+  }
 }
 
 /** Moves one decision on, and does nothing when it is no longer in `from`. */
@@ -170,8 +201,7 @@ export function hasInterruptedDecisions(db: Database.Database): boolean {
 
 /**
  * Ends approved changes nobody saw the end of. A restore files what it will write before it writes,
- * so one that filed nothing changed nothing.
- */
+ * so one that filed nothing changed nothing. */
 export function settleInterruptedDecisions(
   db: Database.Database,
   at: number,

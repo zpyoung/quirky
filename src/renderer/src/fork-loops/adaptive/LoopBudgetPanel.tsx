@@ -6,7 +6,6 @@ import type { LoopAcceptUnmeasuredParams } from '../../../../shared/fork-loops/a
 import type {
   LoopBudgetAmount,
   LoopBudgetEventView,
-  LoopBudgetOperationView,
   LoopBudgetReport,
   LoopBudgetSummary
 } from '../../../../shared/fork-loops/loop-budget-report'
@@ -15,6 +14,7 @@ import type { LoopCaps } from '../../../../shared/fork-loops/loop-types'
 import type { LoopHost } from '../loop-host'
 import { formatLoopDuration } from '../loop-duration-text'
 import { SECTION_HEADING } from '../loop-rail-parts'
+import { operationCostText } from './loop-money-text'
 import { LoopReadSection } from './LoopReadSection'
 
 type Enforcement = LoopBudgetSummary['enforcement'][number]
@@ -191,26 +191,6 @@ function UnmeasuredOperation({
   )
 }
 
-function operationCost({ costMicros, quality }: LoopBudgetOperationView): string {
-  if (costMicros === null) {
-    return translate('fork.loops.adaptive.budget.quality.unavailable', 'Not measured')
-  }
-  switch (quality) {
-    case 'reported':
-      return formatMicros(costMicros)
-    case 'estimated':
-      return translate('fork.loops.adaptive.budget.quality.estimated', 'About {{amount}}', {
-        amount: formatMicros(costMicros)
-      })
-    case 'partial':
-      return translate('fork.loops.adaptive.budget.quality.partial', 'At least {{amount}}', {
-        amount: formatMicros(costMicros)
-      })
-    case 'unavailable':
-      return translate('fork.loops.adaptive.budget.quality.unavailable', 'Not measured')
-  }
-}
-
 function callerLabel(by: LoopBudgetEventView['by']): string {
   switch (by) {
     case 'local-cli':
@@ -242,7 +222,7 @@ function BudgetHistory({ report }: { report: LoopBudgetReport }): React.JSX.Elem
             <li key={operation.operationId}>
               <div className="flex items-baseline justify-between gap-2">
                 <span className="min-w-0 truncate">{operationLabel(operation)}</span>
-                <span className="shrink-0 tabular-nums">{operationCost(operation)}</span>
+                <span className="shrink-0 tabular-nums">{operationCostText(operation)}</span>
               </div>
               {operation.explanation ? (
                 <p className="break-words text-muted-foreground">{operation.explanation}</p>
@@ -338,6 +318,12 @@ export function LoopBudgetPanel({
           </div>
         ) : null}
       </dl>
+      <p className="text-xs text-muted-foreground">
+        {translate(
+          'fork.loops.adaptive.budget.scope',
+          "Counts the loop's own sessions, checks and model calls, not work an agent starts elsewhere, such as pipelines, other terminals or Codex subagents."
+        )}
+      </p>
       {activeMs.remainingIsUpperBound ? (
         <p className="text-xs text-status-warning-foreground">
           {translate(

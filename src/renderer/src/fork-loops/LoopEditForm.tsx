@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import type { AgentDetectionTarget } from '@/hooks/useDetectedAgents'
 import { translate } from '@/i18n/i18n'
 import {
   LoopEditPatchSchema,
@@ -9,10 +10,10 @@ import {
   type LoopEditPatch,
   type LoopSnapshot
 } from '../../../shared/fork-loops/loop-types'
-import type { LoopHandoffConfig } from '../../../shared/fork-loops/loop-handoff'
 import type { LoopRefereeConfig } from '../../../shared/fork-loops/loop-referee'
 import { loopBudgetSetupProblem } from '../../../shared/fork-loops/loop-budget-setup'
 import { hasRubric } from '../../../shared/fork-loops/loop-config-capabilities'
+import { raceSettingsRefusal } from '../../../shared/fork-loops/loop-race-eligibility'
 import { rubricSetupProblem } from '../../../shared/fork-loops/loop-rubric-setup'
 import { tradeoffSetupProblem } from '../../../shared/fork-loops/loop-tradeoff-setup'
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
@@ -24,6 +25,7 @@ import {
   type AdaptiveDraft,
   type AdaptiveFieldError
 } from './adaptive/adaptive-draft-state'
+import { agentPlanProblemText } from './adaptive/agent-plan-text'
 import {
   adaptiveHostSupport,
   budgetSetupProblemText,
@@ -34,6 +36,8 @@ import {
 import { AdaptiveAdvancedFields } from './adaptive/AdaptiveAdvancedFields'
 import { AdaptiveGoalSection } from './adaptive/AdaptiveGoalSection'
 import { LoopModeField } from './adaptive/LoopModeField'
+import { RaceFields } from './adaptive/RaceFields'
+import { useRaceUnavailableReason } from './adaptive/use-race-unavailable-reason'
 import {
   LoopSetupAdvancedFields,
   type FieldError,
@@ -44,11 +48,11 @@ import {
   handoffDraft,
   handoffErrorField,
   handoffFromDraft,
-  pathLines,
-  type LoopHandoffDraft
+  mergeHandoff,
+  pathLines
 } from './LoopHandoffFields'
-import { mergeExactCopies } from './loop-exact-copies'
 import { LoopRefereeField, refereeFromChoice } from './LoopRefereeField'
+import { canonicalJson, mergeUserChanges } from './user-change-merge'
 import {
   IntervalFields,
   MaxIterationsField,
@@ -70,7 +74,7 @@ const DEFAULT_CHECK_TIMEOUT_SECONDS = '300'
 
 const LOCAL_HOST: RuntimeClientTarget = { kind: 'local' }
 
-/** Flow queries aren't shown. A checkpoint policy is saved only when trade-offs need another one. */
+/** Flow queries aren't shown. */
 type EditedKey = Exclude<keyof LoopConfig, 'checkpoints' | 'flowQueries'>
 
 // a setting missing here would be read but never saved, so the type asks for every one
@@ -88,7 +92,10 @@ const EDITED_CONFIG: Record<EditedKey, true> = {
   adaptive: true,
   budget: true,
   handoff: true,
-  referee: true
+  referee: true,
+  agents: true,
+  race: true,
+  resetApproval: true
 }
 
 function isConfigKey(key: string): key is EditedKey {
@@ -136,7 +143,7 @@ function draftFromLoop(loop: LoopSnapshot): EditDraft {
     resumeAtLimitReset: config.resumeAtLimitReset,
     ...handoffDraft(config.handoff),
     referee: config.referee?.mode ?? 'off',
-    adaptive: adaptiveDraftFrom(readableGoal(config.adaptive), config.budget, config.checkpoints)
+    adaptive: adaptiveDraftFrom(readableGoal(config.adaptive), config)
   }
 }
 
@@ -223,77 +230,8 @@ function configFromDraft(draft: EditDraft, source: LoopConfig): LoopConfig {
   }
 }
 
-function canonicalJson(value: unknown): string {
-  return JSON.stringify(value, (_key, nested: unknown) =>
-    typeof nested === 'object' && nested !== null && !Array.isArray(nested)
-      ? Object.fromEntries(Object.entries(nested).sort(([a], [b]) => a.localeCompare(b)))
-      : nested
-  )
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-/** Applies what `changed` added to and removed from `before` to `base`, in the order of `base`. */
-function mergeList<T>(before: readonly T[], changed: readonly T[], base: readonly T[]): T[] {
-  const kept = base.filter((item) => changed.includes(item) || !before.includes(item))
-  return [...new Set([...kept, ...changed.filter((item) => !before.includes(item))])]
-}
-
-/** Lays only what the user changed over the host's current value, so nothing changed elsewhere reverts. */
-function mergeUserChanges(before: unknown, next: unknown, live: unknown): unknown {
-  if (Array.isArray(before) && Array.isArray(next) && Array.isArray(live)) {
-    return mergeList<unknown>(before, next, live)
-  }
-  if (!isRecord(before) || !isRecord(next) || !isRecord(live)) {
-    return next
-  }
-  const merged = { ...live }
-  for (const key of new Set([...Object.keys(before), ...Object.keys(next)])) {
-    if (canonicalJson(before[key]) === canonicalJson(next[key])) {
-      continue
-    }
-    if (next[key] === undefined) {
-      delete merged[key]
-    } else {
-      merged[key] = mergeUserChanges(before[key], next[key], live[key])
-    }
-  }
-  return merged
-}
-
-/** Merges the fields the form shows; everything else in the handoff stays as the host has it. */
-function mergeHandoff(
-  draft: LoopHandoffDraft,
-  opened: LoopHandoffConfig | undefined,
-  live: LoopHandoffConfig | undefined
-): LoopHandoffConfig | undefined {
-  const before = handoffDraft(opened)
-  const current = handoffDraft(live)
-  return handoffFromDraft(
-    {
-      handoffPolicy:
-        draft.handoffPolicy === before.handoffPolicy ? current.handoffPolicy : draft.handoffPolicy,
-      // based on the user's list, so the order they chose survives
-      handoffFiles:
-        draft.handoffFiles === before.handoffFiles
-          ? current.handoffFiles
-          : mergeList(
-              pathLines(before.handoffFiles),
-              pathLines(current.handoffFiles),
-              pathLines(draft.handoffFiles)
-            ).join('\n'),
-      handoffCopies: mergeExactCopies(
-        before.handoffCopies,
-        draft.handoffCopies,
-        current.handoffCopies
-      )
-    },
-    live
-  )
-}
-
+/** What only a goal this form can read may change. */
+const GOAL_KEYS: ReadonlySet<EditedKey> = new Set(['adaptive', 'budget', 'done', 'race'])
 /** Merged field by field, so saving keeps what another client changed next to it. */
 const MERGED_KEYS: readonly (keyof LoopConfig)[] = ['caps', 'done', 'protectedPaths', 'handoff']
 
@@ -338,18 +276,19 @@ function editPatch(draft: EditDraft, baseline: LoopSnapshot, live: LoopConfig): 
   }
   const unreadableGoal = hasUnreadableGoal(baseline.config)
   for (const key of configKeys()) {
-    if (unreadableGoal && (key === 'adaptive' || key === 'budget' || key === 'done')) {
+    if (unreadableGoal && GOAL_KEYS.has(key)) {
       continue
     }
     if (canonicalJson(next[key]) !== canonicalJson(before[key])) {
       Object.assign(patch, { [key]: overLive[key] ?? null })
     }
   }
+  // the host itself drops the policy of a loop that becomes Standard
   if (
-    next.checkpoints &&
+    draft.adaptive.enabled &&
     canonicalJson(next.checkpoints) !== canonicalJson(baseline.config.checkpoints)
   ) {
-    patch.checkpoints = next.checkpoints
+    patch.checkpoints = next.checkpoints ?? null
   }
   return patch
 }
@@ -376,6 +315,15 @@ function invalidFields(
     }
   }
   return errors
+}
+
+function agentTargetOf(
+  target: RuntimeClientTarget | null,
+  worktreeId: string
+): AgentDetectionTarget | undefined {
+  return target?.kind === 'environment'
+    ? { kind: 'runtime', environmentId: target.environmentId, worktreeId }
+    : (target ?? undefined)
 }
 
 /** Edits every setting of a running or paused loop; the queue items and agent stay as created. */
@@ -409,7 +357,9 @@ export function LoopEditForm({
   const showCost = loop.costUsd !== undefined || loop.config.caps.maxCostUsd !== undefined
   const isQueue = baseline.config.promptSource.kind === 'queue'
   const section = { draft, errors, update }
-  const support = adaptiveHostSupport(useLoopHostCapabilities(target))
+  const capabilities = useLoopHostCapabilities(target)
+  const support = adaptiveHostSupport(capabilities)
+  const raceUnavailable = useRaceUnavailableReason(loop.worktreeId, target, capabilities)
   const goal = draft.adaptive
   const updateGoal = (patch: Partial<AdaptiveDraft>): void =>
     update({ adaptive: { ...goal, ...patch } })
@@ -433,8 +383,28 @@ export function LoopEditForm({
     config: next,
     workspaceKind: isFolderWorkspace ? 'folder' : 'git'
   })
+  const planProblemOf = (config: LoopConfig): string | null =>
+    agentPlanProblemText(
+      {
+        config,
+        workspaceKind: isFolderWorkspace ? 'folder' : 'git',
+        callsAreMetered: support.budget
+      },
+      support
+    )
+  const agentPlanProblem = planProblemOf(next)
+  // like the host, which lets other edits through beside a plan that never fitted
+  const agentPlanBlocked =
+    agentPlanProblem !== null &&
+    (Boolean(patch.agents) || agentPlanProblem !== planProblemOf(baseline.config))
+  const builder = loop.agents?.builder
+  const { model: ownModel, effort: ownEffort } = loop.ownAgent ?? {}
+  const mainModel = ownModel ?? (builder?.isMain ? (builder.model ?? undefined) : undefined)
   const replacesNewer = isValid && replacesNewerSetting(patch, baseline, loop)
   const goalChanged = wasAdaptive && isValid && Boolean(patch.adaptive)
+  // like the host, which lets other edits through beside race settings that no longer fit
+  const raceBlocked =
+    Boolean(patch.race) && (raceUnavailable !== null || raceSettingsRefusal(next) !== null)
   const canSave =
     !busy &&
     isValid &&
@@ -442,6 +412,8 @@ export function LoopEditForm({
     rubricProblem === null &&
     budgetProblem === null &&
     tradeoffProblem === null &&
+    !agentPlanBlocked &&
+    !raceBlocked &&
     !(patch.adaptive && support.blockedReason !== null)
 
   return (
@@ -554,18 +526,50 @@ export function LoopEditForm({
             copiesWorkspace={target?.kind === 'local' ? loop.worktreeId : null}
           />
           {goal.enabled ? (
-            <AdaptiveAdvancedFields
-              draft={goal}
-              errors={goalErrors}
-              update={updateGoal}
-              idPrefix={idPrefix}
-              hostHasBudget={support.budget}
-              hostComparesResults={support.tradeoffs}
-              isFolderWorkspace={isFolderWorkspace}
-              tradeoffProblem={tradeoffProblem && tradeoffSetupProblemText(tradeoffProblem)}
-              showCost={showCost}
-              hasCheckpoints={baseline.config.checkpoints !== undefined}
-            />
+            <>
+              <AdaptiveAdvancedFields
+                draft={goal}
+                errors={goalErrors}
+                update={updateGoal}
+                idPrefix={idPrefix}
+                hostHasBudget={support.budget}
+                hostComparesResults={support.tradeoffs}
+                isFolderWorkspace={isFolderWorkspace}
+                tradeoffProblem={tradeoffProblem && tradeoffSetupProblemText(tradeoffProblem)}
+                showCost={showCost}
+                recovery={{
+                  hostRestores: support.checkpoints,
+                  hostAsksBeforeReset: support.resetApproval,
+                  adviceCanReset: draft.referee === 'act' && draft.handoffPolicy === 'adaptive'
+                }}
+                agentPlan={{
+                  hostExplores: support.agents,
+                  hostRotates: support.agentRotation,
+                  agentTarget: agentTargetOf(target, loop.worktreeId),
+                  main: { agent: loop.agent, model: mainModel },
+                  problem: agentPlanProblem
+                }}
+              />
+              <div className="pt-4">
+                <RaceFields
+                  draft={goal.race}
+                  errors={goalErrors}
+                  update={(race) => updateGoal({ race })}
+                  idPrefix={idPrefix}
+                  showCost={showCost}
+                  loop={{
+                    worktreeId: loop.worktreeId,
+                    agent: loop.agent,
+                    overrides: {
+                      model: mainModel,
+                      ...(ownEffort === undefined ? {} : { optionValues: { effort: ownEffort } })
+                    },
+                    unavailable: raceUnavailable,
+                    config: isValid ? next : null
+                  }}
+                />
+              </div>
+            </>
           ) : null}
           {hasGoal(draft, baseline.config) ? (
             <div className="pt-4">

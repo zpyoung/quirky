@@ -8,15 +8,18 @@ import {
   type AdaptiveLoopApi
 } from '../../../shared/fork-loops/adaptive-loop-api'
 import {
+  LOOPS_AGENTS_RUNTIME_CAPABILITY,
   LOOPS_ATTEMPTS_RUNTIME_CAPABILITY,
   LOOPS_BUDGET_RUNTIME_CAPABILITY,
   LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
   LOOPS_DECISIONS_RUNTIME_CAPABILITY,
   LOOPS_HANDOFF_RUNTIME_CAPABILITY,
   LOOPS_OBJECTIVE_DRAFT_RUNTIME_CAPABILITY,
+  LOOPS_RACES_RUNTIME_CAPABILITY,
   LOOPS_REFEREE_RUNTIME_CAPABILITY,
   LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
 } from '../../../shared/fork-loops/capability'
+import { LOOP_AGENT_CHANNELS, type LoopAgentApi } from '../../../shared/fork-loops/loop-agent-api'
 import {
   LOOP_CHECKPOINT_CHANNELS,
   type LoopCheckpointApi
@@ -26,6 +29,7 @@ import {
   missingLoopSettingCapability,
   type LoopSettingsByCapability
 } from '../../../shared/fork-loops/loop-config-capabilities'
+import { LOOP_RACE_CHANNELS, type LoopRaceApi } from '../../../shared/fork-loops/loop-race-api'
 import type { LoopSnapshot } from '../../../shared/fork-loops/loop-types'
 import {
   isRecoverableRemoteRuntimeConnectionError,
@@ -56,7 +60,9 @@ export type LoopHostApi = Pick<
   | 'iterations'
 > &
   AdaptiveLoopApi &
-  LoopCheckpointApi
+  LoopCheckpointApi &
+  LoopAgentApi &
+  LoopRaceApi
 
 // each iteration can carry a 16 KiB output tail
 const PAIRED_ITERATIONS_LIMIT = 50
@@ -159,7 +165,7 @@ function pairedLoopHostApi(environmentId: string): LoopHostApi {
       refreshPairedLoops(environmentId)
     }
   }
-  const actOnCheckpoints = async <TResult>(
+  const actAndRefresh = async <TResult>(
     method: string,
     params: Record<string, unknown>,
     capability: string
@@ -234,7 +240,7 @@ function pairedLoopHostApi(environmentId: string): LoopHostApi {
         supports(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY)
       ),
     chooseCheckpoint: (loopId, checkpoint) =>
-      actOnCheckpoints(
+      actAndRefresh(
         LOOP_CHECKPOINT_CHANNELS.choose,
         { loopId, checkpoint },
         LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
@@ -247,11 +253,38 @@ function pairedLoopHostApi(environmentId: string): LoopHostApi {
         supports(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY)
       ),
     applyRestore: (loopId, selection) =>
-      actOnCheckpoints(
+      actAndRefresh(
         LOOP_CHECKPOINT_CHANNELS.apply,
         { loopId, ...selection },
         LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY
-      )
+      ),
+    exportCheckpoint: (loopId, checkpoint) =>
+      callPairedHost(
+        environmentId,
+        LOOP_CHECKPOINT_CHANNELS.export,
+        { loopId, checkpoint },
+        supports(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY)
+      ),
+    agents: (loopId) =>
+      callPairedHost(
+        environmentId,
+        LOOP_AGENT_CHANNELS.agents,
+        { loopId },
+        supports(LOOPS_AGENTS_RUNTIME_CAPABILITY)
+      ),
+    dismissFinding: (params) =>
+      actAndRefresh(LOOP_AGENT_CHANNELS.dismissFinding, params, LOOPS_AGENTS_RUNTIME_CAPABILITY),
+    races: (loopId, opts) =>
+      callPairedHost(
+        environmentId,
+        LOOP_RACE_CHANNELS.races,
+        { loopId, ...opts },
+        supports(LOOPS_RACES_RUNTIME_CAPABILITY)
+      ),
+    startRace: (params) =>
+      actAndRefresh(LOOP_RACE_CHANNELS.startRace, params, LOOPS_RACES_RUNTIME_CAPABILITY),
+    answerRace: (params) =>
+      actAndRefresh(LOOP_RACE_CHANNELS.answerRace, params, LOOPS_RACES_RUNTIME_CAPABILITY)
   }
 }
 

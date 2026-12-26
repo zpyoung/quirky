@@ -11,7 +11,7 @@ import { sanitizeCrashReportString } from '../crash-report-redaction'
 import { agentUsageQualitySchema } from '../plugins/agent-usage'
 import { sha256 } from '../sha256'
 import { stripUnsafeDisplayCharacters } from '../skill-display-text'
-import { withoutKnownCredentials, withoutNamedCredentials } from './loop-credential-redaction'
+import { withoutCredentials } from './loop-credential-redaction'
 import type { CheckOutcome } from './loop-types'
 
 const LOOP_ATTEMPT_VERSION = 1
@@ -163,7 +163,7 @@ export function redactLoopAttemptText(
   const line = stripUnsafeDisplayCharacters(
     stripAnsiEscapeSequences(value.slice(0, SCANNED_TEXT_CHARS)).replace(/\s+/g, ' ')
   ).trim()
-  const redacted = withoutNamedCredentials(withoutKnownCredentials(line))
+  const redacted = withoutCredentials(line)
   // Shortened last, so a token can't be cut to a length its pattern misses.
   return (
     sanitizeCrashReportString(redacted, Number.POSITIVE_INFINITY)

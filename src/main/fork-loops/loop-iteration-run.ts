@@ -1,5 +1,6 @@
 import { queueClaimKey } from '../../shared/fork-loops/adaptive-evidence-groups'
 import type { IterationPhase, NeedsYouReason } from '../../shared/fork-loops/loop-types'
+import { isSessionNewSince } from './loop-agent-sessions'
 import { nextIterationSlot, resolvePane } from './loop-agent-session'
 import type { QueueItem } from './loop-database'
 import { readHistory } from './loop-decision-input'
@@ -82,6 +83,10 @@ export async function runIteration(
     return
   }
   loop = host.row()
+  const previous = store.listIterations(loopId).at(-1)
+  // a change of agent since the crash has already given the work a new session
+  const hasCrashed =
+    isRetry && (session.used || !previous || !isSessionNewSince(previous, loopId, deps.agents))
   const startedAt = host.now()
   store.insertIteration(loopId, {
     n,
@@ -133,7 +138,7 @@ export async function runIteration(
   const handoff = loop.config.handoff
     ? new LoopIterationHandoff(deps, ctx, loop.config.handoff, item, session, host.objective)
     : null
-  const prepared = await handoff?.prepare(current, isRetry)
+  const prepared = await handoff?.prepare(current, hasCrashed)
   if (host.disposed()) {
     return
   }
@@ -141,13 +146,14 @@ export async function runIteration(
     return hold(prepared)
   }
   // the one place that chooses between the same session and a new one
-  const mustReplace = prepared ? prepared.relaunch : isRetry || (freshSession && session.used)
+  const mustReplace = prepared ? prepared.relaunch : hasCrashed || (freshSession && session.used)
   // a stop that arrives while the handoff is prepared must not open a session
   if (handoff && signal.aborted && (mustReplace || !current)) {
     return end({ kind: 'aborted' })
   }
   const opened = await openIterationPane({
     ctx,
+    agents: deps.agents,
     pane: current,
     mustReplace,
     isStarting: session.starting,

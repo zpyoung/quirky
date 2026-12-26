@@ -9,6 +9,8 @@ import type {
 } from '../../../../shared/fork-loops/loop-attempt'
 import { redactLoopAttemptText } from '../../../../shared/fork-loops/loop-attempt'
 import { LOOP_ATTEMPT_ACTION } from '../../../../shared/fork-loops/loop-attempt-action'
+import { attemptSession } from '../../../../shared/fork-loops/loop-attempt-session'
+import type { LoopAgentSessionView } from '../../../../shared/fork-loops/loop-agent-report'
 import type { LoopAttemptReport } from '../../../../shared/fork-loops/loop-attempt-report'
 import type {
   LoopAttemptFinding,
@@ -20,6 +22,7 @@ import type { LoopHost } from '../loop-host'
 import { formatLoopDuration } from '../loop-duration-text'
 import { pauseReasonLabel } from '../loop-rail-parts'
 import { checkResultLabel } from './adaptive-status-labels'
+import { agentAndModelText } from './loop-agents-text'
 import { observedCheckLabel } from './IterationEvidenceSection'
 import { LoopReadSection } from './LoopReadSection'
 
@@ -142,6 +145,25 @@ function actionText(action: string | null): string {
       return translate('fork.loops.adaptive.attempts.action.retried', 'Retried after a crash')
     case LOOP_ATTEMPT_ACTION.continued:
       return translate('fork.loops.adaptive.evidence.action.iterating', 'Started another iteration')
+    case LOOP_ATTEMPT_ACTION.wentBack:
+      return translate(
+        'fork.loops.adaptive.attempts.action.wentBack',
+        'Went back to an earlier result'
+      )
+    case LOOP_ATTEMPT_ACTION.freshSession:
+      return translate(
+        'fork.loops.adaptive.attempts.action.freshSession',
+        'Started a fresh session'
+      )
+    case LOOP_ATTEMPT_ACTION.newApproach:
+      return translate(
+        'fork.loops.adaptive.attempts.action.newApproach',
+        'Asked for a new approach'
+      )
+    case LOOP_ATTEMPT_ACTION.agentChanged:
+      return translate('fork.loops.adaptive.attempts.action.agentChanged', 'Changed the agent')
+    case LOOP_ATTEMPT_ACTION.raced:
+      return translate('fork.loops.adaptive.attempts.action.raced', 'Tried competing approaches')
   }
   const { pausedPrefix } = LOOP_ATTEMPT_ACTION
   const reason = action.startsWith(pausedPrefix)
@@ -200,25 +222,23 @@ function verifiedText(
 type AttemptGoal = {
   adaptive: AdaptiveLoopConfig
   revision: number
-  /** The iterations this window can still show the evidence of. */
-  iterations: readonly Pick<IterationSummary, 'n' | 'attempt'>[]
+  /** Every session the loop had; null when it only ever had one agent or the host can't say. */
+  sessions: readonly LoopAgentSessionView[] | null
   onOpenIteration: (iteration: Pick<IterationSummary, 'n' | 'attempt'>) => void
 }
 
 function Attempt({
   attempt,
-  goal: { adaptive, revision, iterations, onOpenIteration }
+  goal: { adaptive, revision, sessions, onOpenIteration }
 }: {
   attempt: LoopAttempt
   goal: AttemptGoal
 }): React.JSX.Element {
   const { n, claimed, time, disposition, evidence, actionTaken } = attempt
   const approach = redactLoopAttemptText(claimed.approach)
+  const session = sessions && attemptSession(attempt, sessions)
   const measured = verifiedText(attempt, adaptive, revision)
   const kinds = [...new Set(evidence.map(({ kind }) => evidenceLabel(kind)))]
-  const canOpen = iterations.some(
-    (iteration) => iteration.n === n && iteration.attempt === attempt.attempt
-  )
   return (
     <li className="space-y-0.5 text-xs">
       <div className="flex items-baseline gap-2">
@@ -228,6 +248,13 @@ function Attempt({
           {`${durationText(time)} · ${costText(attempt)}`}
         </span>
       </div>
+      {sessions === null ? null : (
+        <p className="pl-9 break-words text-muted-foreground">
+          {session
+            ? agentAndModelText(session)
+            : translate('fork.loops.adaptive.agents.attemptUnknown', 'Agent not recorded')}
+        </p>
+      )}
       <p className="pl-9 break-words">
         {translate('fork.loops.adaptive.attempts.verified', 'Quirky measured: {{result}}', {
           result: measured ?? translate('fork.loops.adaptive.evidence.notRecorded', 'Not recorded')
@@ -245,31 +272,27 @@ function Attempt({
           action: actionText(actionTaken)
         })}
       </p>
-      {kinds.length > 0 || canOpen ? (
-        <div className="flex items-center gap-2 pl-9 text-muted-foreground">
-          <span className="min-w-0 flex-1 break-words">
-            {kinds.length > 0
-              ? translate('fork.loops.adaptive.attempts.kept', 'Kept: {{evidence}}', {
-                  evidence: kinds.join(', ')
-                })
-              : null}
-          </span>
-          {canOpen ? (
-            <Button
-              variant="ghost"
-              size="xs"
-              aria-label={translate(
-                'fork.loops.adaptive.attempts.openLabel',
-                'Show the evidence of iteration {{n}}',
-                { n }
-              )}
-              onClick={() => onOpenIteration({ n, attempt: attempt.attempt })}
-            >
-              {translate('fork.loops.adaptive.attempts.open', 'Show evidence')}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
+      <div className="flex items-center gap-2 pl-9 text-muted-foreground">
+        <span className="min-w-0 flex-1 break-words">
+          {kinds.length > 0
+            ? translate('fork.loops.adaptive.attempts.kept', 'Kept: {{evidence}}', {
+                evidence: kinds.join(', ')
+              })
+            : null}
+        </span>
+        <Button
+          variant="ghost"
+          size="xs"
+          aria-label={translate(
+            'fork.loops.adaptive.attempts.openLabel',
+            'Show the evidence of iteration {{n}}',
+            { n }
+          )}
+          onClick={() => onOpenIteration({ n, attempt: attempt.attempt })}
+        >
+          {translate('fork.loops.adaptive.attempts.open', 'Show evidence')}
+        </Button>
+      </div>
     </li>
   )
 }
@@ -334,20 +357,30 @@ export function LoopAttemptTimeline({
   loopId,
   host,
   version,
+  namesAgents,
   ...goal
 }: {
   loopId: string
   host: LoopHost
   version: string
-} & AttemptGoal): React.JSX.Element {
+  /** Whether more than one session could have made these, so each says which one did. */
+  namesAgents: boolean
+} & Omit<AttemptGoal, 'sessions'>): React.JSX.Element {
   return (
     <LoopReadSection
       title={translate('fork.loops.adaptive.attempts.title', 'Attempts')}
       host={host}
       version={version}
-      read={(api) => api.attempts(loopId, { limit: SHOWN_ATTEMPTS })}
+      read={async (api) => {
+        const [report, agents] = await Promise.all([
+          api.attempts(loopId, { limit: SHOWN_ATTEMPTS }),
+          // the attempts are worth showing without their agents
+          namesAgents ? api.agents(loopId).catch(() => null) : null
+        ])
+        return { report, sessions: agents?.sessions ?? null }
+      }}
     >
-      {(report) => <AttemptReport report={report} goal={goal} />}
+      {({ report, sessions }) => <AttemptReport report={report} goal={{ ...goal, sessions }} />}
     </LoopReadSection>
   )
 }

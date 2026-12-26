@@ -60,37 +60,41 @@ const RecordSchema: z.ZodType<BudgetRecord> = z.object({
 const SourceSchema = z.object({ opId: z.string(), highWaterMicros: MaybeAmountSchema })
 
 const GrantSubjectFields = {
-  grantId: z.string(),
   allowanceId: z.string(),
   via: z.string(),
   at: z.number()
 }
 
+/** Keys in the SDK's order, because it compares a repeated grant with the stored one as text. */
 const GrantSchema: z.ZodType<BudgetGrantContent & { at: number }> = z.discriminatedUnion('kind', [
   z.object({
-    ...GrantSubjectFields,
+    grantId: z.string(),
     kind: z.literal('limit'),
+    ...GrantSubjectFields,
     dimension: z.enum(['costMicros', 'activeMs', 'iterations', 'resets', 'concurrency']),
     from: MaybeAmountSchema,
     to: MaybeAmountSchema
   }),
   z.object({
-    ...GrantSubjectFields,
+    grantId: z.string(),
     kind: z.literal('final-reserve'),
+    ...GrantSubjectFields,
     dimension: DimensionSchema,
     from: MaybeAmountSchema,
     to: MaybeAmountSchema
   }),
   z.object({
-    ...GrantSubjectFields,
+    grantId: z.string(),
     kind: z.literal('strict'),
+    ...GrantSubjectFields,
     dimension: DimensionSchema,
     from: z.boolean(),
     to: z.boolean()
   }),
   z.object({
-    ...GrantSubjectFields,
+    grantId: z.string(),
     kind: z.literal('accept-unmeasured'),
+    ...GrantSubjectFields,
     opId: z.string(),
     assumedMicros: MaybeAmountSchema,
     assumedActiveMs: MaybeAmountSchema.optional()

@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { raceOf } from '../../shared/fork-loops/adaptive-loop.test-fixture'
 import {
   createHandoff,
   resolveHandoffPolicy,
@@ -21,11 +22,17 @@ import { LOOP_SCHEMA_V3_SQL } from './loop-checkpoint-schema'
 import { LoopDatabase, LoopStoreError, type LoopInsert } from './loop-database'
 import { LOOP_FLOW_SCHEMA_SQL } from './loop-flow-schema'
 import { LoopHandoffRecords } from './loop-handoff-records'
+import { LOOP_HANDOFF_SCHEMA_SQL } from './loop-handoff-schema'
 import { OBSERVATION_ROUNDS_KEPT } from './loop-objective-records'
 import { LoopRefereeRecords } from './loop-referee-records'
-import { LOOP_RESULT_COMPARISON_SCHEMA_SQL } from './loop-result-comparison-schema'
+import { LOOP_REFEREE_SCHEMA_SQL } from './loop-referee-schema'
 import { LOOP_SCHEMA_V2_SQL } from './loop-objective-schema'
+import { LOOP_RESULT_COMPARISON_SCHEMA_SQL } from './loop-result-comparison-schema'
 import { rubricOf } from './loop-rubric.test-support'
+import { LoopRaceStore } from './loop-race-store'
+import { TWO_AGENTS } from './loop-agent-plan.test-support'
+import { LOOP_AGENT_PLAN_SCHEMA_SQL } from './loop-agent-plan-schema'
+import { LOOP_RACE_RECORDS_SCHEMA_SQL, LOOP_RACE_SCHEMA_SQL } from './loop-race-schema'
 import { LoopStore } from './loop-store'
 
 const CONFIG: LoopConfig = {
@@ -658,14 +665,24 @@ describe('adaptive objectives', () => {
     }
   )
 
-  it('keeps a budget and a checkpoint policy out of the config an older build reads', () => {
+  it('keeps a budget, a checkpoint policy and races out of the config an older build reads', () => {
     const budget = { required: ['time' as const], maxResets: 2 }
     const checkpoints = { version: 1, explorationIterations: 2, recovery: 'ask' } as const
-    store.insertLoop(loopInput('a', { config: { ...config, budget, checkpoints } }))
-    expect(store.getLoop('a')?.config).toMatchObject({ budget, checkpoints })
+    const race = raceOf(3)
+    store.insertLoop(
+      loopInput('a', { config: { ...config, budget, checkpoints, race, resetApproval: 'ask' } })
+    )
+    expect(store.getLoop('a')?.config).toMatchObject({
+      budget,
+      checkpoints,
+      race,
+      resetApproval: 'ask'
+    })
     const readRow = () => database.connection().prepare('SELECT config_json FROM loops').get()
-    expect(JSON.stringify(readRow())).not.toMatch(/maxResets|explorationIterations/)
-    expect(store.updateLoop('a', { config }).config.budget).toBeUndefined()
+    expect(JSON.stringify(readRow())).not.toMatch(
+      /maxResets|explorationIterations|approaches|resetApproval/
+    )
+    expect(store.updateLoop('a', { config }).config).toEqual(config)
   })
 
   it('moves a revision only for a change that makes what a person saw out of date', () => {
@@ -718,7 +735,12 @@ describe('adaptive objectives', () => {
         LOOP_SCHEMA_V3_SQL,
         LOOP_ADAPTIVE_SCHEMA_SQL,
         LOOP_RESULT_COMPARISON_SCHEMA_SQL,
-        LOOP_FLOW_SCHEMA_SQL
+        LOOP_FLOW_SCHEMA_SQL,
+        LOOP_HANDOFF_SCHEMA_SQL,
+        LOOP_REFEREE_SCHEMA_SQL,
+        LOOP_AGENT_PLAN_SCHEMA_SQL,
+        LOOP_RACE_SCHEMA_SQL,
+        LOOP_RACE_RECORDS_SCHEMA_SQL
       ]
       steps.slice(0, version).forEach((sql) => old.exec(sql))
       old.pragma(`user_version = ${version}`)
@@ -741,7 +763,7 @@ describe('adaptive objectives', () => {
     }
   }
 
-  it.each([1, 2, 3, 4, 5, 6])(
+  it.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])(
     'upgrades a version %i database in place and keeps its loops',
     (version) => {
       upgradeFrom(
@@ -754,6 +776,8 @@ describe('adaptive objectives', () => {
             iterationsCompleted: 4,
             objective: null,
             exploredThrough: 0,
+            criticReviewedThrough: 0,
+            agentPanes: [],
             flowBaseline: null,
             revisions: { action: 0, config: 0 }
           })
@@ -761,7 +785,10 @@ describe('adaptive objectives', () => {
             budget: { maxResets: 1 },
             handoff: { version: 1, policy: 'handoff' },
             referee: { version: 1, mode: 'advise' },
-            flowQueries: true
+            flowQueries: true,
+            agents: TWO_AGENTS,
+            race: raceOf(2),
+            resetApproval: 'ask'
           } as const
           expect(
             loops.updateLoop('old', { config: { ...config, ...added }, flowBaseline: 'start' })
@@ -775,6 +802,14 @@ describe('adaptive objectives', () => {
           expect(choices.get('old')).toMatchObject({ checkpoint: 2 })
           expect(new LoopHandoffRecords(upgraded).list('old')).toEqual([])
           expect(new LoopRefereeRecords(upgraded).list('old')).toEqual([])
+          const raced = new LoopRaceStore(upgraded).create('old', {
+            id: 'race-1',
+            config: raceOf(2),
+            purpose: 'apply',
+            compareWith: null,
+            trigger: 'person'
+          })
+          expect(raced).toMatchObject({ state: 'requested', config: raceOf(2) })
         }
       )
     }
@@ -810,6 +845,8 @@ describe('adaptive objectives', () => {
         })
         expect(loop?.config).not.toHaveProperty('handoff')
         expect(loop?.config).not.toHaveProperty('referee')
+        expect(loop?.config).not.toHaveProperty('agents')
+        expect(loop?.config).not.toHaveProperty('race')
         const readAll = (table: string) =>
           upgraded.connection().prepare(`SELECT * FROM ${table}`).all()
         expect(readAll('loop_budget_operations')).toMatchObject([

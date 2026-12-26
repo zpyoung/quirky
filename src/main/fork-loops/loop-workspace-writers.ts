@@ -6,6 +6,7 @@ import {
   editorSavesKnownSince,
   editorSavesUnder
 } from '../native-chat/turn-review/unsaved-text/editor-save-record'
+import { AGENT_DID_NOT_STOP } from '../../shared/fork-loops/loop-agent-change-detail'
 import type { StoredLoop } from './loop-database'
 import type { LoopStore } from './loop-store'
 
@@ -21,9 +22,13 @@ type AgentStatusRow = Pick<
   | 'restoredUnconfirmed'
 >
 
-/** The loop could not end its agent's last turn, so the agent may still write, whatever it reports. */
-function mayStillWork({ state, pauseReason, pauseDetail }: StoredLoop): boolean {
-  return state === 'paused' && pauseReason === 'cap-time' && pauseDetail === 'turn-did-not-stop'
+/** The loop could not end one of its agents, so that agent may still write, whatever it reports. */
+export function mayStillWork({ state, pauseReason, pauseDetail }: StoredLoop): boolean {
+  return (
+    state === 'paused' &&
+    ((pauseReason === 'cap-time' && pauseDetail === 'turn-did-not-stop') ||
+      (pauseReason === 'ask-before-next' && pauseDetail === AGENT_DID_NOT_STOP))
+  )
 }
 
 /** Who else has a hand in a loop's workspace. It can only name writers this host can see. */
@@ -88,7 +93,11 @@ export function createLoopWorkspaceWriters(deps: {
       .filter((row) => isWorking(row) && !row.restoredUnconfirmed)
       .map(nameOf),
     ...(mayStillWork(loop)
-      ? ['the agent of this loop, whose last turn did not end; resume or stop the loop first']
+      ? [
+          loop.pauseDetail === AGENT_DID_NOT_STOP
+            ? 'an agent of this loop that could not be stopped; resume or stop the loop first'
+            : 'the agent of this loop, whose last turn did not end; resume or stop the loop first'
+        ]
       : []),
     ...otherLoops(loop, Number.POSITIVE_INFINITY)
   ]

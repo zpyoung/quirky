@@ -45,6 +45,7 @@
     "./paired-text": "./paired-text.js",
     "./panel": "./panel.js",
     "./panel.css": "./panel.css",
+    "./parallel-attempt-fixtures": "./parallel-attempt-fixtures.js",
     "./recovery-state": "./recovery-state.js",
     "./recovery-state-fixtures": "./recovery-state-fixtures.js",
     "./referee": "./referee.js",

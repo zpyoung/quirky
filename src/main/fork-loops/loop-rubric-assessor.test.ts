@@ -44,7 +44,8 @@ const ITERATION: StoredIteration = {
   protectedPathHits: [],
   checkpointCommit: null,
   error: null,
-  queueClaim: null
+  queueClaim: null,
+  agentSession: null
 }
 
 function setup(cli: LoopEvaluatorCli, options: Parameters<typeof createHarness>[0] = {}) {
@@ -248,7 +249,10 @@ describe('missing evidence', () => {
     await writeFile(join(root, 'brief.md'), 'a'.repeat(RUBRIC_ARTIFACT_MAX_BYTES + 1))
     const measured = await assessor.assess(args())
 
-    expect(measured.value).toEqual({ kind: 'unknown', reason: 'evidence_missing:text:too_large' })
+    expect(measured.value).toEqual({
+      kind: 'unknown',
+      reason: 'person_needed:evidence_missing:text:too_large'
+    })
     expect(measured.feedback).toBeNull()
     expect(assessor.judgments('loop-1').get('1.0')?.[0]?.artifacts).toMatchObject([
       { unavailable: 'too_large' }
@@ -296,7 +300,7 @@ describe('samples', () => {
     const first = await assessor.assess(args(thrice))
     const second = await assessor.assess(args(thrice))
 
-    expect(first.value).toEqual({ kind: 'unknown', reason: 'assessors_disagree' })
+    expect(first.value).toEqual({ kind: 'unknown', reason: 'person_needed:assessors_disagree' })
     expect(second).toEqual(first)
     expect(cli.run).toHaveBeenCalledTimes(3)
     expect(assessor.judgments('loop-1').get('1.0')).toHaveLength(1)

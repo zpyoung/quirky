@@ -13,10 +13,10 @@ import {
   staleReferenceReason,
   type LoopAttempt
 } from '../../shared/fork-loops/loop-checkpoint'
-import type { ProgressVerdict } from '../../shared/fork-loops/adaptive-observation'
 import type { LoopHandoffConfig } from '../../shared/fork-loops/loop-handoff'
 import { loopHandoffRule } from '../../shared/fork-loops/loop-handoff-rule'
 import { errorMessage, resolvePane } from './loop-agent-session'
+import { isSessionNewSince, workingLoop } from './loop-agent-sessions'
 import { loopAllowance } from './loop-allowance'
 import { sha256Of } from './loop-artifact-store'
 import type { QueueItem, SteerNote, StoredIteration } from './loop-database'
@@ -100,7 +100,8 @@ export class LoopIterationHandoff {
   /** Decides on the session before one is started. `held` means none may be. */
   async prepare(
     pane: PaneRef | null,
-    isRetry: boolean
+    /** The last attempt crashed in the session that `pane` still shows. */
+    hasCrashed: boolean
   ): Promise<{ relaunch: boolean } | HandoffHeld> {
     const { deps, ctx, config, prompted } = this
     const open = await this.closeReplacedSession()
@@ -110,7 +111,7 @@ export class LoopIterationHandoff {
     const last = prompted.at(-1)
     const { runtime } = deps
     const live = pane !== null && runtime.getPtyLivenessVerdict?.(pane.ptyId)?.status !== 'exited'
-    const failed = isRetry || this.failedToStart()
+    const failed = hasCrashed || this.failedToStart()
     const unused = live && !failed && this.isUnused(last)
     this.resolution = resolveHandoffPolicy({
       requested: config.policy,
@@ -129,7 +130,8 @@ export class LoopIterationHandoff {
         queueClaim:
           deps.store.listIterations(ctx.loop.id).find((row) => isSameAttempt(row, ctx))
             ?.queueClaim ?? null,
-        progress: last ? this.progressAfter(last) : null
+        progress: last ? this.objective.lastProgress() : null,
+        asksBeforeReset: ctx.loop.config.resetApproval === 'ask'
       }),
       recommendation: deps.handoffs.advice?.(ctx.loop.id) ?? null
     })
@@ -194,7 +196,7 @@ export class LoopIterationHandoff {
         (await deps.handoffs.readResource?.(ref, {
           loopId: ctx.loop.id,
           worktreeId: ctx.loop.worktreeId,
-          agent: ctx.loop.agent
+          agent: workingLoop(ctx.loop, deps.agents).agent
         })) ?? null
     })
   }
@@ -248,11 +250,6 @@ export class LoopIterationHandoff {
       throw new Error('This handoff was not prepared')
     }
     this.save({ ...this.record, ...patch })
-  }
-
-  private progressAfter(last: StoredIteration): ProgressVerdict | null {
-    const compared = this.deps.checkpoints?.checkpoints.comparedProgress(this.ctx.loop)
-    return compared ? compared.after(last) : this.objective.lastProgress()
   }
 
   /** Earlier attempts at this iteration never settled, so a new session still needs their notes. */
@@ -309,7 +306,10 @@ export class LoopIterationHandoff {
   private isUnused(last: StoredIteration | undefined): boolean {
     return (
       !this.session.used &&
-      (this.session.untouched || !last || this.paneRecord()?.state === 'launched')
+      (this.session.untouched ||
+        !last ||
+        this.paneRecord()?.state === 'launched' ||
+        isSessionNewSince(last, this.ctx.loop.id, this.deps.agents))
     )
   }
 
@@ -344,6 +344,7 @@ export class LoopIterationHandoff {
   private create(notes: readonly SteerNote[], codePaths?: string) {
     const { ctx, prompted, resolution } = this
     const { loop } = ctx
+    const working = workingLoop(loop, this.deps.agents)
     const effective = resolution.status === 'ready' ? resolution.effective : null
     const continues = effective === 'continue'
     const previousAttempts = prompted.slice(-ATTEMPTS_NAMED).map(attemptName)
@@ -366,8 +367,8 @@ export class LoopIterationHandoff {
       ],
       authority: {
         permissions: [
-          `agent:${loop.agent}`,
-          `launch-options:${sha256Of(JSON.stringify(loop.launchOverrides)).slice(0, 16)}`
+          `agent:${working.agent}`,
+          `launch-options:${sha256Of(JSON.stringify(working.launchOverrides)).slice(0, 16)}`
         ],
         approvals: loop.objective ? [`objective:${loop.objective.revision}`] : [],
         authors: previousAttempts

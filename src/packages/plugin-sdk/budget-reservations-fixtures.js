@@ -404,6 +404,25 @@ export const BUDGET_FIXTURES = [
     { heldMicros: 90, iterations: { used: 1, limit: 1 } }
   ),
   fixture(
+    'of three siblings, a restart returns the unsent and the last share is granted once',
+    [
+      open({ costMicros: 100, iterations: 3, concurrency: 3 }, reserveOf(10)),
+      reserve('a', { cost: 30, uses: { iterations: 1 } }),
+      reserve('b', { cost: 30, uses: { iterations: 1 } }),
+      reserve('c', { cost: 30, uses: { iterations: 1 } }),
+      dispatch('a'),
+      bind('a', 's'),
+      recover,
+      dispatch('b', no('not-reserved', { opState: 'released' })),
+      reserve('d', { cost: 60, uses: { iterations: 1 } }),
+      reserve('e', { cost: 30, uses: { iterations: 1 } }, refusedAt('limit-reached', COST)),
+      observe('s', 5, charged(5)),
+      reserve('e', { cost: 25, uses: { iterations: 1 } }),
+      reserve('f', { cost: 1 }, refusedAt('final-check-reserve', COST))
+    ],
+    { spentMicros: 5, heldMicros: 85, iterations: { used: 3, limit: 3 } }
+  ),
+  fixture(
     'a release after the send needs proof, and an ID is not reusable',
     [
       open({ costMicros: 100 }),
