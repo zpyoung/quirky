@@ -21,6 +21,14 @@ type LiveFinding = {
   confidence: string
   reason: string
   evidence: string[]
+  evidenceEvents: {
+    id: string
+    actor: string
+    kind: string
+    outcome: string
+    at: number | null
+  }[]
+  evidenceTotal: number
   count: number
 }
 
@@ -92,6 +100,8 @@ function readSummary(value: unknown): LiveSummary | null {
             confidence: typeof item.confidence === 'string' ? item.confidence : 'low',
             reason: typeof item.reason === 'string' ? item.reason : '',
             evidence: stringList(item.evidence),
+            evidenceEvents: evidenceEventsOf(item.evidenceEvents),
+            evidenceTotal: countOf(item.evidenceTotal),
             count: countOf(item.count)
           }
         ]
@@ -123,6 +133,26 @@ function readSummary(value: unknown): LiveSummary | null {
 }
 
 const amount = (value: number | null): string => (value === null ? 'unknown' : String(value))
+
+function evidenceEventsOf(value: unknown): LiveFinding['evidenceEvents'] {
+  if (!Array.isArray(value)) {
+    return []
+  }
+  return value.flatMap((entry) => {
+    if (!isRecord(entry)) {
+      return []
+    }
+    return [
+      {
+        id: typeof entry.id === 'string' ? entry.id : '',
+        actor: typeof entry.actor === 'string' ? entry.actor : 'unknown',
+        kind: typeof entry.kind === 'string' ? entry.kind : 'event',
+        outcome: typeof entry.outcome === 'string' ? entry.outcome : 'unknown',
+        at: numberOrNull(entry.at)
+      }
+    ]
+  })
+}
 
 /** Compact summary and collapsible evidence for the host-published live trajectory summary. */
 export function TrajectoryInspector() {
@@ -200,6 +230,20 @@ export function TrajectoryInspector() {
                         ) : (
                           <span>none recorded</span>
                         )}
+                        {finding.evidenceEvents.length > 0 ? (
+                          <span className="pi-bolt-view-trajectory-events">
+                            {finding.evidenceEvents.map((entry) => (
+                              <span key={entry.id}>
+                                {entry.actor} · {entry.kind} · {entry.outcome}
+                                {entry.at === null ? '' : ` · at ${entry.at}`}
+                              </span>
+                            ))}
+                            <span>
+                              Showing {finding.evidenceEvents.length} of {finding.evidenceTotal}{' '}
+                              evidence events.
+                            </span>
+                          </span>
+                        ) : null}
                       </span>
                     ) : null}
                   </li>

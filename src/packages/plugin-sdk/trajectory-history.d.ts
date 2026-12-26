@@ -21,6 +21,14 @@ export type TrajectoryLiveSummaryView = {
     confidence: 'high' | 'medium' | 'low'
     reason: string
     evidence: string[]
+    evidenceEvents: {
+      id: string
+      actor: string
+      kind: string
+      outcome: string
+      at: number | null
+    }[]
+    evidenceTotal: number
     attempts: string[]
     count: number
   }[]
@@ -117,7 +125,39 @@ export type TrajectoryHistoryMessages = {
     similar: { params: TrajectorySimilarParams; result: TrajectorySimilarResultView }
     recoveries: { params: TrajectorySimilarParams; result: TrajectorySimilarResultView }
     compare: { params: TrajectoryCompareParams; result: TrajectoryCompareResultView }
+    timeline: { params: { limit?: number; cursor?: string }; result: TrajectoryTimelineResultView }
+    cohort: {
+      params: { groupBy: 'tool' | 'attemptOutcome' | 'model' | 'actor' | 'stepType' }
+      result: TrajectoryCohortResultView
+    }
   }
   events: Record<never, never>
   commands: Record<never, never>
 }
+
+export type TrajectoryTimelineResultView =
+  | {
+      kind: 'ok'
+      attempts: {
+        ref: { project: string; host: string; run: string; attempt: string }
+        outcome: string | null
+        steps: number
+        startedAt: string | null
+        spend: TrajectorySpendGroupView[]
+      }[]
+      totalAttempts: number
+      cursor: string | null
+      more: boolean
+      coverageGaps: string[]
+    }
+  | TrajectoryUnavailableView
+
+export type TrajectoryCohortResultView =
+  | {
+      kind: 'ok'
+      groupBy: string
+      groups: { key: string | null; attempts: number; calls: number; failures: number }[]
+      totalAttempts: number
+      totalCalls: number
+    }
+  | TrajectoryUnavailableView

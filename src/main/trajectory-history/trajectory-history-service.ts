@@ -37,11 +37,17 @@ import type {
   TraceSessionCaller
 } from '../trace-observation/trace-observation-service'
 export type TrajectoryHistoryCaller =
-  | { kind: 'session'; sessionId: string }
+  | { kind: 'session'; sessionId: string; bridgeProved: boolean }
   | { kind: 'person'; project: string; agent: string }
 
 export type TrajectoryCollectResult =
-  | { status: 'ok'; events: TrajectoryEvent[] }
+  | {
+      status: 'ok'
+      events: TrajectoryEvent[]
+      project: string
+      host: string
+      sessionHandle: string | null
+    }
   | { status: 'unavailable'; reason: TrajectoryUnavailableReason; detail: string }
 
 export type TrajectoryHistorySource = (
@@ -52,8 +58,6 @@ export type TrajectoryHistorySource = (
 export type TrajectoryHistoryServiceDeps = {
   collect: TrajectoryHistorySource
   timeoutMs?: number
-  /** The stored name of the caller's own session, excluded from similar-attempt results. */
-  sessionHandleOf?: (caller: TrajectoryHistoryCaller) => Promise<string | null>
 }
 
 export type TrajectoryHistoryCost =
@@ -102,16 +106,34 @@ export function observeHistorySource(
   return async (caller) => {
     try {
       if (caller.kind === 'session') {
+        // The bridge proved this caller: HarnessBridge refuses any frame whose scope is not
+        // this chat own (host, workspace, session, generation) and any hello naming another
+        // session file, so holdsProof here maps that proof and is never named by parameters.
+        if (!caller.bridgeProved) {
+          return refused('revoked', 'Only the session own bridge can read its history.')
+        }
         const record = recordOf(caller.sessionId)
         if (!record) {
           return refused('revoked', 'This session could not be proved on this host.')
         }
-        // The harness bridge is bound to this chat's own process; the record is derived, never named.
-        const collected = await service.collectedAsSession({ record, holdsProof: true })
-        return { status: 'ok', events: collected.events }
+        const snapshot = await service.readers.snapshot(record, true)
+        return {
+          status: 'ok',
+          events: snapshot.events,
+          project: snapshot.project,
+          host: snapshot.host,
+          sessionHandle: snapshot.sessionHandle
+        }
       }
       const collected = await service.collectedAsPerson(caller.project, caller.agent)
-      return { status: 'ok', events: collected.events }
+      const first = collected.events[0]
+      return {
+        status: 'ok',
+        events: collected.events,
+        project: first?.scope.project ?? '',
+        host: first?.scope.host ?? '',
+        sessionHandle: null
+      }
     } catch (error) {
       return basisOf(error)
     }
@@ -154,18 +176,11 @@ export function trajectoryStoreHistorySource(
           break
         }
       }
-      return { status: 'ok', events }
+      return { status: 'ok', events, project, host, sessionHandle: null }
     } catch {
       return refused('storage_unavailable', 'The trajectory store could not be read.')
     }
   }
-}
-
-function scopeOf(events: readonly TrajectoryEvent[]): TrajectoryHistoryScope {
-  const first = events[0]
-  return first
-    ? { project: first.scope.project, host: first.scope.host }
-    : { project: '', host: '' }
 }
 
 export class TrajectoryHistoryService {
@@ -175,9 +190,17 @@ export class TrajectoryHistoryService {
     caller: TrajectoryHistoryCaller,
     signal?: AbortSignal
   ): Promise<
-    | { status: 'ok'; events: TrajectoryEvent[]; scope: TrajectoryHistoryScope }
+    | {
+        status: 'ok'
+        events: TrajectoryEvent[]
+        scope: TrajectoryHistoryScope
+        sessionHandle: string | null
+      }
     | { status: 'unavailable'; reason: TrajectoryUnavailableReason; detail: string }
   > {
+    if (signal?.aborted) {
+      return refused('cancelled', 'The caller cancelled this query.')
+    }
     const timeoutMs = this.deps.timeoutMs ?? DEFAULT_TIMEOUT_MS
     const controller = new AbortController()
     let timedOut = false
@@ -209,7 +232,12 @@ export class TrajectoryHistoryService {
       if (collected.events.length > MAX_COLLECTED_EVENTS) {
         return refused('too_large', 'This scope holds more events than one query may scan.')
       }
-      return { status: 'ok', events: collected.events, scope: scopeOf(collected.events) }
+      return {
+        status: 'ok',
+        events: collected.events,
+        scope: { project: collected.project, host: collected.host },
+        sessionHandle: collected.sessionHandle
+      }
     } catch {
       return refused('storage_unavailable', 'History could not be read on this host.')
     } finally {
@@ -292,18 +320,16 @@ export class TrajectoryHistoryService {
     if (collected.status === 'unavailable') {
       return collected
     }
+    if (caller.kind === 'session' && !collected.sessionHandle) {
+      return refused('revoked', 'This session could not be proved on this host.')
+    }
     return {
       status: 'ok',
-      spend: traceCostReport(collected.events, null).total,
+      spend: traceCostReport(
+        collected.events,
+        caller.kind === 'session' ? collected.sessionHandle : null
+      ).total,
       eventsScanned: collected.events.length
-    }
-  }
-
-  async sessionHandle(caller: TrajectoryHistoryCaller): Promise<string | null> {
-    try {
-      return (await this.deps.sessionHandleOf?.(caller)) ?? null
-    } catch {
-      return null
     }
   }
 
@@ -315,7 +341,14 @@ export class TrajectoryHistoryService {
     if (collected.status === 'unavailable') {
       return collected
     }
-    return findSimilarAttempts(collected.events, collected.scope, query)
+    if (caller.kind === 'session' && !collected.sessionHandle) {
+      return refused('revoked', 'This session could not be proved on this host.')
+    }
+    const excludeSessions = [
+      ...(query.excludeSessions ?? []),
+      ...(collected.sessionHandle ? [collected.sessionHandle] : [])
+    ]
+    return findSimilarAttempts(collected.events, collected.scope, { ...query, excludeSessions })
   }
 
   async recoveries(

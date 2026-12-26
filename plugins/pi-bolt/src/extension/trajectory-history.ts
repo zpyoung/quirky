@@ -13,6 +13,8 @@ import {
 import type {
   TrajectoryCompareResultView,
   TrajectoryCostResult,
+  TrajectoryCohortResultView,
+  TrajectoryTimelineResultView,
   TrajectoryProgressResult,
   TrajectorySimilarParams,
   TrajectorySimilarResultView
@@ -136,6 +138,44 @@ function renderCompare(result: TrajectoryCompareResultView): HarnessToolResult {
   return answer(lines.join('\n'), result)
 }
 
+function renderTimeline(result: TrajectoryTimelineResultView): HarnessToolResult {
+  if (result.kind === 'unavailable') {
+    return answer(`History timeline is unavailable (${result.reason}).`, result, true)
+  }
+  const lines = [
+    HISTORY_HEADER,
+    `${result.totalAttempts} attempts in this project${result.more ? ', page shown; ask again with the cursor for more' : ''}.`
+  ]
+  for (const attempt of result.attempts) {
+    lines.push(
+      `Run ${attempt.ref.run} attempt ${attempt.ref.attempt}: ${attempt.outcome ?? 'outcome unknown'}, ${attempt.steps} steps, started ${attempt.startedAt ?? 'unknown'}. Spend: ${spendText(attempt.spend)}.`
+    )
+  }
+  if (result.cursor) {
+    lines.push(`Next page cursor: ${result.cursor}`)
+  }
+  if (result.coverageGaps.length > 0) {
+    lines.push(`Coverage gaps: ${result.coverageGaps.join(', ')}.`)
+  }
+  return answer(lines.join('\n'), result)
+}
+
+function renderCohort(result: TrajectoryCohortResultView): HarnessToolResult {
+  if (result.kind === 'unavailable') {
+    return answer(`Cohort counts are unavailable (${result.reason}).`, result, true)
+  }
+  const lines = [
+    HISTORY_HEADER,
+    `By ${result.groupBy} over ${result.totalAttempts} attempts (${result.totalCalls} calls). Unknown stays its own group, never zero.`
+  ]
+  for (const group of result.groups) {
+    lines.push(
+      `${group.key ?? 'unknown'}: ${group.attempts} attempts, ${group.calls} calls, ${group.failures} failures.`
+    )
+  }
+  return answer(lines.join('\n'), result)
+}
+
 function failed(error: unknown, signal?: AbortSignal): HarnessToolResult {
   signal?.throwIfAborted()
   const code = error instanceof HarnessBridgeError ? error.code : 'failed'
@@ -154,6 +194,10 @@ function similarParams(params: unknown): TrajectorySimilarParams {
     ...(limit !== undefined ? { limit: Math.min(Math.max(Math.trunc(limit), 1), 50) } : {})
   }
 }
+
+type CohortGroupBy = 'tool' | 'attemptOutcome' | 'model' | 'actor' | 'stepType'
+const isCohortGroupBy = (value: string | undefined): value is CohortGroupBy =>
+  value !== undefined && ['tool', 'attemptOutcome', 'model', 'actor', 'stepType'].includes(value)
 
 const similarSchema = {
   type: 'object',
@@ -297,6 +341,82 @@ function historyTools(bridge: Bridge): HarnessTool[] {
               },
               { timeoutMs: REQUEST_TIMEOUT_MS, signal }
             )
+          )
+        } catch (error) {
+          return failed(error, signal)
+        }
+      }
+    },
+    {
+      name: 'inspect_timeline',
+      label: 'Inspect history timeline',
+      description:
+        'Reads one bounded page of past attempts in this project: outcomes, step counts, spend and coverage gaps. Pass the cursor from an earlier answer for the next page.',
+      promptSnippet: 'Browse past attempts page by page',
+      parameters: {
+        type: 'object',
+        properties: {
+          limit: { type: 'integer', minimum: 1, maximum: 50, description: 'Attempts on this page' },
+          cursor: {
+            type: 'string',
+            description: 'Page cursor from an earlier inspect_timeline answer'
+          }
+        },
+        additionalProperties: false
+      },
+      onNameTaken: taken('inspect_timeline'),
+      execute: async (params, { signal }) => {
+        const limitValue = amount(member(params, 'limit'))
+        const cursor = text(member(params, 'cursor'))
+        try {
+          return renderTimeline(
+            await bridge.request(
+              'timeline',
+              {
+                ...(limitValue !== undefined
+                  ? { limit: Math.min(Math.max(Math.trunc(limitValue), 1), 50) }
+                  : {}),
+                ...(cursor ? { cursor } : {})
+              },
+              { timeoutMs: REQUEST_TIMEOUT_MS, signal }
+            )
+          )
+        } catch (error) {
+          return failed(error, signal)
+        }
+      }
+    },
+    {
+      name: 'inspect_cohort',
+      label: 'Inspect cohort counts',
+      description:
+        'Counts past attempts grouped by tool, outcome, model, actor or step type, with denominators. Unknowns stay visible as their own group.',
+      promptSnippet: 'Count past attempts by tool or outcome',
+      parameters: {
+        type: 'object',
+        properties: {
+          groupBy: {
+            type: 'string',
+            enum: ['tool', 'attemptOutcome', 'model', 'actor', 'stepType'],
+            description: 'Dimension to group attempts by'
+          }
+        },
+        required: ['groupBy'],
+        additionalProperties: false
+      },
+      onNameTaken: taken('inspect_cohort'),
+      execute: async (params, { signal }) => {
+        const groupBy = text(member(params, 'groupBy'))
+        if (!isCohortGroupBy(groupBy)) {
+          return answer(
+            'inspect_cohort needs groupBy: tool, attemptOutcome, model, actor or stepType.',
+            { state: 'invalid' },
+            true
+          )
+        }
+        try {
+          return renderCohort(
+            await bridge.request('cohort', { groupBy }, { timeoutMs: REQUEST_TIMEOUT_MS, signal })
           )
         } catch (error) {
           return failed(error, signal)

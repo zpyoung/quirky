@@ -60,6 +60,18 @@ const liveSummary = z.object({
         confidence: z.enum(['high', 'medium', 'low']),
         reason: shortText,
         evidence: textList,
+        evidenceEvents: z
+          .array(
+            z.object({
+              id: z.string().max(128),
+              actor: z.string().max(32),
+              kind: z.string().max(32),
+              outcome: z.string().max(32),
+              at: amount
+            })
+          )
+          .max(6),
+        evidenceTotal: count,
         attempts: textList,
         count
       })
@@ -161,6 +173,48 @@ const compareResult = z.discriminatedUnion('kind', [
   unavailable
 ])
 
+const timelineResult = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('ok'),
+    attempts: z
+      .array(
+        z.object({
+          ref: attemptRef,
+          outcome: z.string().max(32).nullable(),
+          steps: count,
+          startedAt: z.string().max(64).nullable(),
+          spend: z.array(spendGroup).max(8)
+        })
+      )
+      .max(50),
+    totalAttempts: count,
+    cursor: z.string().max(512).nullable(),
+    more: z.boolean(),
+    coverageGaps: z.array(shortText).max(32)
+  }),
+  unavailable
+])
+
+const cohortResult = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('ok'),
+    groupBy: z.enum(['tool', 'attemptOutcome', 'model', 'actor', 'stepType']),
+    groups: z
+      .array(
+        z.object({
+          key: z.string().max(128).nullable(),
+          attempts: count,
+          calls: count,
+          failures: count
+        })
+      )
+      .max(50),
+    totalAttempts: count,
+    totalCalls: count
+  }),
+  unavailable
+])
+
 const similarParams = z.strictObject({
   failureTool: token.optional(),
   component: opaque.optional(),
@@ -196,6 +250,19 @@ export const TRAJECTORY_HISTORY_CONTRACT = {
     compare: {
       params: z.strictObject({ left: runAttempt, right: runAttempt }),
       result: compareResult
+    },
+    timeline: {
+      params: z.strictObject({
+        limit: z.number().int().min(1).max(50).optional(),
+        cursor: z.string().min(1).max(512).optional()
+      }),
+      result: timelineResult
+    },
+    cohort: {
+      params: z.strictObject({
+        groupBy: z.enum(['tool', 'attemptOutcome', 'model', 'actor', 'stepType'])
+      }),
+      result: cohortResult
     }
   },
   events: {},

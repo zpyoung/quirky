@@ -66,6 +66,9 @@ describe('summarizeProgress', () => {
       status: 'recovered'
     })
     expect(summary.attempts[0]?.lastMeaningfulChangeAt).toBe(40)
+    expect(summary.findings[0]?.evidenceEvents).toHaveLength(3)
+    expect(summary.findings[0]?.evidenceEvents[0]).toMatchObject({ id: 'e1', outcome: 'failed' })
+    expect(summary.findings[0]?.evidenceTotal).toBe(3)
     // No pricing is unknown, never zero.
     expect(summary.spend.usd).toBeNull()
     expect(summary.spend.unpricedMessages).toBe(true)

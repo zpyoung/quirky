@@ -184,6 +184,33 @@ export class TraceReaders {
     }
   }
 
+  /**
+   * One admission, one read: the collection's events with the scope handles and this
+   * session's own stored name, all from the same grant. Opening a collection never creates
+   * one; a grant lost or rotated during the read takes the snapshot back.
+   */
+  async snapshot(
+    record: ChatRecord,
+    holdsProof: boolean
+  ): Promise<{ events: TrajectoryEvent[]; project: string; host: string; sessionHandle: string }> {
+    const { collection, scope } = await this.deps.traces.openCollection(
+      { record, holdsProof },
+      TRAJECTORY_CAPABILITIES
+    )
+    const events = this.deps.events()
+    if (!events) {
+      throw new TraceObservationError('storage_unavailable')
+    }
+    const { control, grant } = this.openGrant(collection)
+    const held = await collectedTraceEvents(events, collection, {
+      receivedSince: receivedSince(grant, this.deps.now())
+    })
+    if (!control.collections(grant.id).some(({ id }) => id === collection)) {
+      throw new TraceObservationError('collection_closed')
+    }
+    return { events: held, project: scope.project, host: scope.host, sessionHandle: scope.session }
+  }
+
   private lostEvents(collection: string): number {
     const events = this.deps.events()
     return events ? events.tally(collection).refused + events.sequences.missing(collection) : 0

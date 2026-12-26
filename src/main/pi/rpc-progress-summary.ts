@@ -16,7 +16,9 @@ export const TRAJECTORY_INSPECTION_TOOLS: Readonly<Record<string, true>> = {
   inspect_cost: true,
   find_similar_runs: true,
   find_recoveries: true,
-  compare_runs: true
+  compare_runs: true,
+  inspect_timeline: true,
+  inspect_cohort: true
 }
 
 export type TrajectoryLiveContext = {
@@ -43,6 +45,14 @@ export type TrajectoryLiveAttempt = {
   lastMeaningfulChangeAt: number | null
 }
 
+export type TrajectoryLiveEvidenceEvent = {
+  id: string
+  actor: string
+  kind: string
+  outcome: string
+  at: number | null
+}
+
 export type TrajectoryLiveFinding = {
   pattern: ProgressFinding['pattern']
   status: ProgressFinding['status']
@@ -51,6 +61,8 @@ export type TrajectoryLiveFinding = {
   evidence: string[]
   attempts: string[]
   count: number
+  evidenceEvents: TrajectoryLiveEvidenceEvent[]
+  evidenceTotal: number
 }
 
 export type TrajectoryLiveSummary = {
@@ -77,6 +89,8 @@ export type TrajectoryLiveInput = {
 const MAX_FINDINGS = 16
 const MAX_EVIDENCE = 8
 const MAX_ATTEMPTS = 16
+const MAX_EVIDENCE_EVENTS = 6
+const MAX_FINDINGS_WITH_EVENTS = 6
 
 /** One derivation for panel and tools: counts by objective window, findings bounded for the wire. */
 export function summarizeProgress(input: TrajectoryLiveInput): TrajectoryLiveSummary {
@@ -122,12 +136,31 @@ export function summarizeProgress(input: TrajectoryLiveInput): TrajectoryLiveSum
     lastAt: attempt.lastAt,
     lastMeaningfulChangeAt: attempt.lastMeaningfulChangeAt
   }))
-  const findings = input.result.findings.slice(0, MAX_FINDINGS).map((finding) => ({
+  const eventsById = new Map(input.events.map((event) => [event.id, event]))
+  const findings = input.result.findings.slice(0, MAX_FINDINGS).map((finding, index) => ({
     pattern: finding.pattern,
     status: finding.status,
     confidence: finding.confidence,
     reason: finding.reason,
     evidence: finding.evidence.slice(0, MAX_EVIDENCE),
+    evidenceEvents:
+      index < MAX_FINDINGS_WITH_EVENTS
+        ? finding.evidence.slice(0, MAX_EVIDENCE_EVENTS).flatMap((id) => {
+            const event = eventsById.get(id)
+            return event
+              ? [
+                  {
+                    id: event.id,
+                    actor: event.actor,
+                    kind: event.kind,
+                    outcome: event.outcome,
+                    at: event.at
+                  }
+                ]
+              : []
+          })
+        : [],
+    evidenceTotal: finding.evidence.length,
     attempts: finding.attempts.slice(0, MAX_EVIDENCE),
     count: finding.count
   }))

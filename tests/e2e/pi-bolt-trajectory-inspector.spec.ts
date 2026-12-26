@@ -46,6 +46,21 @@ const test = claudeTest.extend<{ standIn: PiBoltStandIn }>({
 })
 
 const SLOT = '[data-chat-view-surface="tab"]:visible'
+const PLUGIN_SLOT = '[data-chat-view-surface="tab"][data-plugin-chat-view]:visible'
+
+async function chooseView(page: Page, name: string): Promise<void> {
+  const menu = page.getByRole('menu')
+  await expect(async () => {
+    if (!(await menu.isVisible())) {
+      await page
+        .locator(SLOT)
+        .getByRole('button', { name: /^View:/ })
+        .click({ timeout: 3_000 })
+    }
+    await expect(menu).toBeVisible({ timeout: 3_000 })
+  }).toPass({ timeout: 30_000 })
+  await menu.getByRole('menuitemradio', { name, exact: true }).click({ timeout: 30_000 })
+}
 
 async function configure(
   page: Page,
@@ -135,6 +150,12 @@ test.describe('pi-bolt trajectory inspector', () => {
     await closeSettings(page)
     await send(page, chat, 'inspect the progress')
     await expect(chat.getByText(/Live progress \(read-only\)/)).toBeVisible({ timeout: 30_000 })
+    await chooseView(page, 'Built-in, for this chat')
+    await expect(page.locator(PLUGIN_SLOT)).toHaveCount(0)
+    await expect(chat.getByText('Inspected.')).toBeVisible()
+    await chooseView(page, 'Pi-Bolt')
+    await expect(page.locator(PLUGIN_SLOT)).toHaveCount(1, { timeout: 30_000 })
+    await expect(region).toContainText('3 failed', { timeout: 30_000 })
   })
 
   test('chats on without the inspector when observation is off', async ({

@@ -18,7 +18,6 @@ import {
 } from '../trajectory-history/trajectory-history-service'
 import { piRpcLaunchPart } from './rpc-launch-resolution'
 import { PiRpcSessionAdapter } from './rpc-session-adapter'
-import { TRAJECTORY_CAPABILITIES } from '../../packages/plugin-sdk/trajectory'
 import { PI_RPC_RUNTIME_METADATA, piRpcRuntimeMetadata } from './rpc-runtime-metadata'
 import { sharedPiSessionHistory } from './pi-session-history'
 
@@ -48,21 +47,7 @@ function createPiRpcAdapter(
         return record
           ? { sessionId: record.sessionId, provider: record.provider, location: record.location }
           : null
-      }),
-      sessionHandleOf: async (caller) => {
-        if (caller.kind !== 'session') {
-          return null
-        }
-        const record = context.store.getRecord(caller.sessionId)
-        if (!record) {
-          return null
-        }
-        const opening = await observed.openCollection(
-          { record, holdsProof: true },
-          TRAJECTORY_CAPABILITIES
-        )
-        return opening.scope.session
-      }
+      })
     })
   }
   return new PiRpcSessionAdapter({

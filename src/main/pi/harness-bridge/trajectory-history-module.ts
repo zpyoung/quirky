@@ -4,6 +4,7 @@
 // lost grant answers unavailable on the next call. Repeated use is bounded per chat.
 
 import { TRAJECTORY_HISTORY_CONTRACT } from '../../../shared/harness-bridge/trajectory-history-contract'
+import { isTrajectoryUnknown } from '../../../packages/plugin-sdk/trajectory'
 import type {
   TrajectoryHistoryCaller,
   TrajectoryHistoryService
@@ -38,7 +39,8 @@ export function trajectoryHistoryModule(deps: TrajectoryHostDeps): HostHarnessMo
   }
   const callerOf = (sessionId: string): TrajectoryHistoryCaller => ({
     kind: 'session',
-    sessionId
+    sessionId,
+    bridgeProved: true
   })
   return defineHostModule(TRAJECTORY_HISTORY_CONTRACT, {
     requests: {
@@ -106,10 +108,8 @@ export function trajectoryHistoryModule(deps: TrajectoryHostDeps): HostHarnessMo
           return unavailable('history_disabled')
         }
         const caller = callerOf(call.scope.session)
-        const handle = await history.sessionHandle(caller)
         const result = await history.similar(caller, {
           ...params,
-          excludeSessions: handle ? [handle] : [],
           signal: call.signal
         })
         if (result.status === 'unavailable') {
@@ -126,10 +126,8 @@ export function trajectoryHistoryModule(deps: TrajectoryHostDeps): HostHarnessMo
           return unavailable('history_disabled')
         }
         const caller = callerOf(call.scope.session)
-        const handle = await history.sessionHandle(caller)
         const result = await history.recoveries(caller, {
           ...params,
-          excludeSessions: handle ? [handle] : [],
           signal: call.signal
         })
         if (result.status === 'unavailable') {
@@ -163,6 +161,66 @@ export function trajectoryHistoryModule(deps: TrajectoryHostDeps): HostHarnessMo
             leftGaps: coverage.leftGaps,
             rightGaps: coverage.rightGaps
           }
+        }
+      }),
+      timeline: hostRequest(requests.timeline, async (params, call) => {
+        if (!admitted('timeline')) {
+          return unavailable('rate_limited')
+        }
+        const history = deps.history()
+        if (!history) {
+          return unavailable('history_disabled')
+        }
+        const result = await history.timeline(callerOf(call.scope.session), {
+          limit: params.limit,
+          cursor: params.cursor,
+          signal: call.signal
+        })
+        if (result.status === 'unavailable') {
+          return unavailable(result.reason)
+        }
+        return {
+          kind: 'ok' as const,
+          attempts: result.value.attempts.map((attempt) => ({
+            ref: attempt.ref,
+            outcome: isTrajectoryUnknown(attempt.outcome) ? null : attempt.outcome,
+            steps: attempt.stepsTotal,
+            startedAt: isTrajectoryUnknown(attempt.startedAt) ? null : attempt.startedAt,
+            spend: attempt.spend
+          })),
+          totalAttempts: result.value.totalAttempts,
+          cursor: result.value.cursor,
+          more: result.value.more,
+          coverageGaps: result.value.coverage.gaps
+        }
+      }),
+      cohort: hostRequest(requests.cohort, async (params, call) => {
+        if (!admitted('cohort')) {
+          return unavailable('rate_limited')
+        }
+        const history = deps.history()
+        if (!history) {
+          return unavailable('history_disabled')
+        }
+        const result = await history.cohort(
+          callerOf(call.scope.session),
+          params.groupBy,
+          call.signal
+        )
+        if (result.status === 'unavailable') {
+          return unavailable(result.reason)
+        }
+        return {
+          kind: 'ok' as const,
+          groupBy: result.value.groupBy,
+          groups: result.value.groups.map((group) => ({
+            key: isTrajectoryUnknown(group.key) ? null : group.key,
+            attempts: group.attempts,
+            calls: group.calls,
+            failures: group.failures
+          })),
+          totalAttempts: result.value.totalAttempts,
+          totalCalls: result.value.totalCalls
         }
       })
     },

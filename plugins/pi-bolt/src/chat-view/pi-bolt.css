@@ -148,3 +148,10 @@
   margin-right: 6px;
   font-size: 11px;
 }
+
+.pi-bolt-view-trajectory-events {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 4px;
+}
