@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -32,17 +33,17 @@ import { pairMobileClient, type PairedMobileClient } from './helpers/paired-mobi
 import { expect } from './helpers/quirky-app'
 import { test } from './helpers/structured-claude-stub'
 
-const operationId = () => createStructuredAgentSessionOperationId(crypto.randomUUID)
+const operationId = () => createStructuredAgentSessionOperationId(randomUUID)
 
 async function chatOnPhone(phone: PairedMobileClient, workspace: string) {
-  const sessionId = createStructuredAgentSessionId('claude', crypto.randomUUID)
+  const sessionId = createStructuredAgentSessionId('claude', randomUUID)
   const created = await phone.call(
     'agentSession.create',
     structuredAgentSessionCreateParams({
       sessionId,
       worktree: `path:${workspace}`,
       agent: 'claude',
-      randomUuid: crypto.randomUUID
+      randomUuid: randomUUID
     })
   )
   expect(created).toMatchObject({ ok: true })

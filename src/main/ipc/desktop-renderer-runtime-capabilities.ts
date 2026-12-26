@@ -34,6 +34,10 @@ import { AGENT_SESSION_MENTION_ITEM_CAPABILITY } from '../../shared/agent-sessio
 import { AGENT_SESSION_REVIEW_CARDS_CAPABILITY } from '../../shared/native-chat-review'
 import { AGENT_SESSION_CONSULT_ITEMS_CAPABILITY } from '../../shared/consult/consult-capability'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../shared/agent-session-create-capabilities'
+import {
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_RUNTIME_CAPABILITY,
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY
+} from '../../shared/agent-session-runtime-capabilities'
 import { AGENT_SESSION_OPTIONAL_MODEL_CLIENT_CAPABILITY } from '../../shared/agent-session-optional-model-capability'
 import {
   AGENT_LAUNCH_PROMPT_UNCONFIRMED_RUNTIME_CAPABILITY,
@@ -116,5 +120,8 @@ export const DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES: readonly RuntimeCapab
   // The renderer reads the values an agent publishes beside its chat.
   AGENT_SESSION_AGENT_DATA_CLIENT_CAPABILITY,
   // The renderer draws a decision card's buttons and fields, so it reads the card itself.
-  AGENT_SESSION_VIEW_CONTROLS_CLIENT_CAPABILITY
+  AGENT_SESSION_VIEW_CONTROLS_CLIENT_CAPABILITY,
+  // The renderer browses a chat's candidate checkpoints and restores them on this host.
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY,
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_RUNTIME_CAPABILITY
 ] as const

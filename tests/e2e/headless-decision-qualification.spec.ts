@@ -159,7 +159,11 @@ test('FAB-83: two of three improvements answered once, readable paired, prose wi
   test.setTimeout(300_000)
   const beside = dirname(claudeStub.launchLog)
   await writeFile(join(beside, 'visual-cli'), resolve('out/cli/index.js'))
-  await writeFile(join(beside, 'decision-form.json'), JSON.stringify(THREE_IMPROVEMENTS))
+  // Inline, not the stub default pane: this headless host has no pane surface to open in.
+  await writeFile(
+    join(beside, 'decision-form.json'),
+    JSON.stringify({ ...THREE_IMPROVEMENTS, placement: 'inline' })
+  )
   const folder = await mkdtemp(join(tmpdir(), 'quirky-e2e-qualification-folder-'))
   const host = await launchHeadlessPairedRuntimeHost({
     pairingScope: 'mobile',

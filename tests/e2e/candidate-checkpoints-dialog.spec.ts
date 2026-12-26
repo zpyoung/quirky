@@ -61,7 +61,8 @@ test('record, preview the loss, confirm, and clean up a copy from the dialog', a
     await writeFile(join(repo, 'a.txt'), 'a changed\n')
     await dialog.getByRole('button', { name: 'Preview restore' }).click()
     await expect(dialog.getByText(/would lose their current contents/)).toBeVisible()
-    await expect(dialog.getByText(/-a start/)).toBeVisible()
+    await expect(dialog.getByText(/-a changed/)).toBeVisible()
+    await expect(dialog.getByText(/\+a start/)).toBeVisible()
     await capture(page, testInfo, 'candidates-preview-loss')
 
     const confirm = dialog.getByRole('button', { name: 'Restore picked files' })
