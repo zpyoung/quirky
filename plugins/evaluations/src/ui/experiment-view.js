@@ -13,8 +13,8 @@ const stateText = ({ t }, { state, attempts, done, tested }) =>
       ? t('experiments.testing', { done: tested, total: done })
       : t(`experiments.state.${state}`)
 
-export function experimentList({ experiments, folders }, reasons, context) {
-  const { t, values, addPlan, addSample, open, links } = context
+export function experimentList({ experiments, folders, paybackRanking }, reasons, context) {
+  const { t, values, addPlan, addSample, open, links, setAssumptions } = context
   return [
     el(
       'section',
@@ -63,8 +63,87 @@ export function experimentList({ experiments, folders }, reasons, context) {
               values.time(item.createdAt)
             ])
           )
-    )
+    ),
+    paybackRanking?.length
+      ? paybackRankingSection(paybackRanking, experiments, context, open, setAssumptions)
+      : null
   ]
+}
+
+/**
+ * The payback ranking over settled experiments. Only eligible entries recommend anything:
+ * the rest show their blocking reasons, never a positive projection. Opening an entry leads
+ * to the comparison behind it. The volume and horizon are assumptions a reader can edit;
+ * changing them authorizes nothing and changes no selection.
+ */
+function paybackRankingSection(ranking, experiments, context, open, setAssumptions) {
+  const { t } = context
+  const nameOf = (experimentId) =>
+    experiments.find((item) => item.experimentId === experimentId)?.name ?? experimentId
+  const lines = ranking.map((entry) => {
+    const candidate = `${nameOf(entry.experimentId)} · ${entry.armId ?? entry.candidateDigest}`
+    const head = entry.isEligible
+      ? t('experiments.payback.paysBack', {
+          candidate,
+          completions: String(entry.paybackCompletions),
+          volume: String(entry.volume),
+          net: amountText(context, 'usd-micros', entry.projectedNetMicros)
+        })
+      : candidate
+    return el(
+      'div',
+      {},
+      el('p', {}, head),
+      entry.reasons.length > 0
+        ? reasonList('experiments.payback.rankingTitle', entry.reasons, context)
+        : null,
+      button(
+        `payback:${entry.experimentId}`,
+        t('experiments.payback.open'),
+        () => open(entry.experimentId),
+        'link'
+      )
+    )
+  })
+  const volume = textField('payback-volume', t('experiments.payback.volume'), {
+    value: String(ranking[0].volume),
+    inputmode: 'numeric'
+  })
+  const horizon = textField('payback-horizon', t('experiments.payback.horizon'), {
+    value: String(ranking[0].horizonMonths),
+    inputmode: 'numeric'
+  })
+  const whole = (field) => {
+    const value = Number(field.querySelector('input').value.trim())
+    return Number.isInteger(value) && value > 0 ? value : null
+  }
+  return el(
+    'section',
+    { 'aria-label': t('experiments.payback.rankingTitle') },
+    el('h2', {}, t('experiments.payback.rankingTitle')),
+    muted(
+      t('experiments.payback.volumeNote', {
+        volume: String(ranking[0].volume),
+        horizon: String(ranking[0].horizonMonths)
+      })
+    ),
+    volume,
+    horizon,
+    el(
+      'div',
+      { class: 'actions' },
+      button('payback-apply', t('experiments.payback.apply'), () => {
+        const assumedVolume = whole(volume)
+        const assumedHorizon = whole(horizon)
+        if (assumedVolume === null || assumedHorizon === null || !setAssumptions) {
+          context.say?.(t('experiments.payback.assumptionsWrong'))
+          return
+        }
+        setAssumptions({ volume: assumedVolume, horizonMonths: assumedHorizon })
+      })
+    ),
+    lines
+  )
 }
 
 /** What someone who may not see plans, tasks or folders gets, such as a paired phone. */
@@ -546,27 +625,37 @@ function paybackSection(data, context) {
   if (payback.length === 0) {
     return null
   }
-  const armIdAt = (index) => data.results?.candidates?.[index]?.armId
-  const lines = payback.map((entry, index) => {
-    const candidate = armName(plan, armIdAt(index) ?? entry.candidateDigest)
-    const head =
-      entry.paybackCompletions !== null && entry.projectedNetMicros !== null
-        ? t('experiments.payback.paysBack', {
-            candidate,
-            completions: String(entry.paybackCompletions),
-            volume: String(entry.volume),
-            net: amountText(context, 'usd-micros', entry.projectedNetMicros)
-          })
-        : entry.unitSavingsMicros !== null
-          ? t('experiments.payback.saves', {
-              candidate,
-              amount: amountText(context, 'usd-micros', entry.unitSavingsMicros)
+  const lines = payback.map((entry) => {
+    const candidate = armName(plan, entry.armId ?? entry.candidateDigest)
+    // Only an eligible entry may recommend anything. Blocked entries show their reasons and
+    // no projection at all, however the raw savings arithmetic looks.
+    const head = entry.isEligible
+      ? t('experiments.payback.paysBack', {
+          candidate,
+          completions: String(entry.paybackCompletions),
+          volume: String(entry.volume),
+          net: amountText(context, 'usd-micros', entry.projectedNetMicros)
+        })
+      : candidate
+    const range =
+      entry.isEligible &&
+      entry.unitSavingsLowMicros !== null &&
+      entry.unitSavingsHighMicros !== null &&
+      entry.unitSavingsLowMicros !== entry.unitSavingsHighMicros
+        ? el(
+            'p',
+            {},
+            t('experiments.payback.range', {
+              low: amountText(context, 'usd-micros', entry.unitSavingsLowMicros),
+              high: amountText(context, 'usd-micros', entry.unitSavingsHighMicros)
             })
-          : candidate
+          )
+        : null
     return el(
       'div',
       {},
       el('p', {}, head),
+      range,
       entry.reasons.length > 0
         ? reasonList('experiments.payback.title', entry.reasons, context)
         : null
@@ -576,7 +665,12 @@ function paybackSection(data, context) {
     'section',
     { 'aria-label': t('experiments.payback.title') },
     el('h2', {}, t('experiments.payback.title')),
-    muted(t('experiments.payback.volumeNote', { volume: String(payback[0].volume) })),
+    muted(
+      t('experiments.payback.volumeNote', {
+        volume: String(payback[0].volume),
+        horizon: String(payback[0].horizonMonths)
+      })
+    ),
     lines
   )
 }

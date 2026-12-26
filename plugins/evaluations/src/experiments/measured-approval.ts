@@ -12,6 +12,7 @@ import {
 import { canonicalDigest } from '../evidence/canonical-digest'
 import type { StateKey } from '../records/evaluation-records'
 import type { RecordedStore } from './attempt-recording'
+import { trialOperationId } from './trial-budget'
 import {
   TRIAL_CONTRACTS,
   trialGuaranteeProblems,
@@ -215,31 +216,28 @@ export function measuredTrialBySession(
 }
 
 /**
- * Whether a trial was sealed under this binding: a row with this binding's digest, a session,
- * and no problem. Anything else — recorded by hand, spoiled, or under another binding — never
- * proves a trial was launched.
+ * Whether this exact send was sealed under this binding: its own row, with this binding's
+ * digest, a session, and no problem. A seal from an earlier send of the same trial never
+ * proves a later attempt, and anything else — recorded by hand, spoiled, or under another
+ * binding — never proves a trial was launched.
  */
 export function trialWasLaunched(
   store: RecordedStore,
   binding: MeasuredBinding,
-  trialOperationId: string
+  trialOperationIdValue: string,
+  attempt: number
 ): boolean {
-  const digest = bindingDigestOf(binding)
-  return measuredTrialsByOperation(store, trialOperationId).some(
-    (row) =>
-      row.bindingDigest === digest &&
-      row.phase === 'sealed' &&
-      row.problem === null &&
-      row.sessionId !== null
+  const row = measuredTrialBySend(
+    store,
+    `evaluations:${trialOperationId(trialOperationIdValue, attempt)}`
   )
-}
-
-/** Every row of one planned trial, across its sends. */
-export function measuredTrialsByOperation(
-  store: RecordedStore,
-  trialOperationId: string
-): MeasuredTrial[] {
-  return allMeasuredTrials(store).filter((row) => row.trialOperationId === trialOperationId)
+  return (
+    row !== null &&
+    row.bindingDigest === bindingDigestOf(binding) &&
+    row.phase === 'sealed' &&
+    row.problem === null &&
+    row.sessionId !== null
+  )
 }
 
 /** Trials of one experiment whose row is still open (opening or running). */

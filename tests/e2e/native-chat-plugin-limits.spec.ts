@@ -196,6 +196,105 @@ test('says that a read-only chat was closed for the tools its agent came with', 
   await captureThemes(page, testInfo, 'read-only-chat-closed-for-tools', closed)
 })
 
+test('runs an isolated participant chat in its copy under caps, with nothing outside it offered', async ({
+  quirkyPage: page,
+  claudeStub
+}) => {
+  test.setTimeout(300_000)
+  await saveForStub(claudeStub, 'turn-cost.json', { inputTokens: 100, outputTokens: 10, usd: 0.2 })
+  await prepareHost(page, claudeStub)
+  const input = {
+    operationId: 'participant',
+    model: 'claude-opus-4-5',
+    isolation: 'no-personal-settings',
+    limits: { costMicros: 100_000, activeMs: 60_000 }
+  }
+  const sessionId = await startChat(page, input)
+  // A late duplicate of the same start answers the same chat and starts nothing new.
+  await expect(startChat(page, input)).resolves.toBe(sessionId)
+  // The stub spends past the reserved cap mid-response and ends; the host reads the cost end.
+  await expect
+    .poll(() => call(page, 'read', { sessionId }), { timeout: 60_000 })
+    .toMatchObject({ state: 'ended', agentEnded: true, limits: { endedBy: 'cost' } })
+
+  const launches = (await readFile(claudeStub.launchLog, 'utf8'))
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line) as { args: string[] })
+  const launched = launches.find((entry) =>
+    entry.args.some((arg) => arg.startsWith('--max-budget-usd'))
+  )
+  expect(launched, 'a launch carrying the reserved budget').toBeTruthy()
+  const args = launched?.args ?? []
+  const joined = args.join(' ')
+  // Delivery and outside tools are not offered to an isolated participant at all.
+  for (const tool of ['WebFetch', 'WebSearch', 'PushNotification', 'RemoteTrigger']) {
+    expect(joined).toContain(tool)
+  }
+  const settingsAt = args.findIndex((arg) => arg === '--settings' || arg.startsWith('--settings='))
+  expect(settingsAt).toBeGreaterThanOrEqual(0)
+  const settingsText =
+    args[settingsAt] === '--settings'
+      ? args[settingsAt + 1]
+      : args[settingsAt].slice('--settings='.length)
+  const settings = JSON.parse(settingsText ?? '{}') as {
+    sandbox?: {
+      allowUnsandboxedCommands?: boolean
+      filesystem?: { allowWrite?: string[]; denyRead?: string[] }
+    }
+    claudeMdExcludes?: string[]
+  }
+  expect(settings.sandbox?.allowUnsandboxedCommands).toBe(false)
+  expect(settings.sandbox?.filesystem?.allowWrite?.length).toBeGreaterThan(0)
+  expect(settings.sandbox?.filesystem?.allowWrite?.join(' ')).toContain('archive')
+  expect(settings.sandbox?.filesystem?.denyRead?.length).toBeGreaterThan(0)
+  // Personal instructions above the copy are excluded by path, never read by the peer.
+  expect(settings.claudeMdExcludes?.length).toBeGreaterThan(0)
+  expect(settings.claudeMdExcludes?.some((entry) => entry.endsWith('/CLAUDE.md'))).toBe(true)
+
+  // The time cap ends a chat that is still within its cost cap.
+  await saveForStub(claudeStub, 'turn-cost.json', { inputTokens: 10, outputTokens: 1, usd: 0.01 })
+  const timed = await startChat(page, {
+    operationId: 'participant-deadline',
+    model: 'claude-opus-4-5',
+    isolation: 'no-personal-settings',
+    limits: { activeMs: 10_000 }
+  })
+  // The deadline watcher ends the idle chat for good instead of leaving it reusable.
+  await expect
+    .poll(() => call(page, 'read', { sessionId: timed }), { timeout: 90_000 })
+    .toMatchObject({ state: 'ended', agentEnded: true })
+
+  // Grant loss: with the plugin disabled, no new chat starts through it.
+  const launchesBefore = (await readFile(claudeStub.launchLog, 'utf8')).trim().split('\n').length
+  await page.evaluate(
+    (key) => window.api.plugins.setEnabled({ pluginKey: key, enabled: false }),
+    pluginKey
+  )
+  const refused = await page.evaluate(
+    async ({ key, projectKey }) => {
+      try {
+        return await window.api.plugins.invokeCommand({
+          pluginKey: key,
+          commandId: 'start',
+          args: {
+            projectKey,
+            operationId: 'after-grant-loss',
+            prompt: 'Look at this folder',
+            isolation: 'no-personal-settings'
+          }
+        })
+      } catch (error) {
+        return { error: String(error) }
+      }
+    },
+    { key: pluginKey, projectKey }
+  )
+  expect(JSON.stringify(refused).toLowerCase()).toMatch(/disabled|denied|error|problem/)
+  const launchesAfter = (await readFile(claudeStub.launchLog, 'utf8')).trim().split('\n').length
+  expect(launchesAfter).toBe(launchesBefore)
+})
+
 test("says that a chat without the person's settings can't start here", async ({
   quirkyPage: page,
   electronApp,

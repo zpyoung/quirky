@@ -115,7 +115,8 @@ type FakeChat = {
 }
 
 /** A controlled host: one chat per operation ID, reused only for the same specification. */
-function fakeHosts(support: TrialAccessSupport) {
+function fakeHosts(initialSupport: TrialAccessSupport) {
+  let support = initialSupport
   const chats = new Map<string, FakeChat>()
   const starts: ChatSpec[] = []
   const stops: string[] = []
@@ -273,6 +274,9 @@ function fakeHosts(support: TrialAccessSupport) {
     },
     nameModels: (model: string | null) => {
       namedModel = model
+    },
+    setSupport: (next: TrialAccessSupport) => {
+      support = next
     }
   }
 }
@@ -394,6 +398,33 @@ it('restarts the adapter itself and finds the same chat, starting nothing new', 
   })
   expect(await restarted.launcher.start(SEND)).toEqual(started)
   expect(fake.chats.size).toBe(1)
+})
+
+it('re-probes the host after a restart and refuses when its guarantees fell away', async () => {
+  const fake = fakeHosts(QUALIFIED_SUPPORT)
+  const first = launcherWith(fake)
+  expect(await first.launcher.start(SEND)).toMatchObject({
+    status: 'started',
+    reference: 'session-1'
+  })
+
+  // The restarted adapter holds no captured probe: the host now answers unconfined, so the
+  // next send is refused before dispatch and the first chat is untouched.
+  fake.setSupport(CURRENT_SUPPORT)
+  const restarted = launcherWith(fake)
+  const reply = await restarted.launcher.start({
+    ...SEND,
+    operationId: 'evaluations:trial_x:2'
+  })
+  expect(reply).toMatchObject({
+    status: 'not-started',
+    reason: { code: 'writes_not_confined' }
+  })
+  expect(fake.chats.size).toBe(1)
+  expect(await restarted.launcher.find(SEND.operationId)).toMatchObject({
+    status: 'started',
+    reference: 'session-1'
+  })
 })
 
 it('finds a chat whose reply was lost after the adapter restarts', async () => {

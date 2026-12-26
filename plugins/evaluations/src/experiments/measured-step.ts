@@ -449,8 +449,8 @@ function measuredPorts(
         measuredInfrastructureResult(approved, trial, problem, row)
     }),
     evaluator: HIDDEN_TESTS,
-    trialOrigin: (trial) =>
-      trialWasLaunched(store, binding, trial.operationId) ? 'launched' : 'recorded',
+    trialOrigin: (trial, attempt) =>
+      trialWasLaunched(store, binding, trial.operationId, attempt) ? 'launched' : 'recorded',
     onDecided: (verdicts, now) =>
       publishVerdicts(store, approved.run, approved.value, verdicts, now)
   }
@@ -495,9 +495,7 @@ async function measuredPass(
     closeRecordedExperiment(store, experimentId)
   }
   if (binding.state === 'disabling' && drainComplete(openMeasuredTrials(store, experimentId))) {
-    // Drained on positive evidence only: every trial row reached a terminal phase. Elapsed time
-    // proves nothing about a session whose outcome never arrived, so an unknown row keeps the
-    // binding (and the recorded lane gated) until its receipt resolves it.
+    // Drained only on positive evidence: an unknown row keeps the binding until its receipt resolves.
     removeMeasuredBinding(store, experimentId)
   }
 }

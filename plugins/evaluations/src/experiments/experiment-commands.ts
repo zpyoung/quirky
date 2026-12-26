@@ -60,7 +60,13 @@ const workspaceId = z.string().min(1).max(128)
 export const spentInFolder = z.number().int().nonnegative().nullable().default(null)
 
 const readInput = z.discriminatedUnion('view', [
-  z.strictObject({ projectKey, view: z.literal('list') }),
+  z.strictObject({
+    projectKey,
+    view: z.literal('list'),
+    /** Editable projection assumptions. They authorize nothing. */
+    volume: z.number().int().positive().max(1_000_000).optional(),
+    horizonMonths: z.number().int().positive().max(600).optional()
+  }),
   z.strictObject({ projectKey, view: z.enum(['experiment', 'folders']), experimentId }),
   z.strictObject({
     projectKey,
@@ -192,7 +198,7 @@ function searchOneTimeMicros(store: RecordedStore, shortlistDigest: string | nul
 }
 
 /** What each settled candidate would take to earn back, at the stated volume and no more. */
-function paybackOf(store: RecordedStore, wanted: string) {
+function paybackOf(store: RecordedStore, wanted: string, volume?: number, horizonMonths?: number) {
   const plan = attemptPlan(store, wanted)
   if (!plan) {
     return []
@@ -204,7 +210,9 @@ function paybackOf(store: RecordedStore, wanted: string) {
         plan.run.frozen,
         trialEvidence(plan.run.frozen, plan.ledger),
         verdicts,
-        searchOneTimeMicros(store, plan.run.frozen.plan.shortlistDigest)
+        searchOneTimeMicros(store, plan.run.frozen.plan.shortlistDigest),
+        volume,
+        horizonMonths
       )
 }
 
@@ -309,7 +317,9 @@ export async function readExperiments(
             // Eligible first, then the rest by ID. Ordering grants nothing: no selection,
             // access or routing changes with it.
             paybackRanking: rankPayback(
-              shown.flatMap(({ stateId }) => paybackOf(store, stateId))
+              shown.flatMap(({ stateId }) =>
+                paybackOf(store, stateId, input.volume, input.horizonMonths)
+              )
             ).slice(0, 12)
           }
         }

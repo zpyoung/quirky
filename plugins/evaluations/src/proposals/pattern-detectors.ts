@@ -236,6 +236,7 @@ const wrongParallelism: Rule = ({ looks }, { runId, isRead }) => {
   )
 }
 
+/** A failed delivery look, or a recorded problem after delivery. Direct records, still only a candidate association until support is assessed. */
 const escapedDefects: Rule = (task, { runId, isRead }, index) => {
   const { looks, deliveredAt, problemAt, isSettled, attempts } = task
   const times = looks
@@ -264,6 +265,7 @@ const overriddenGates: Rule = (task, { runId, isRead }) =>
   present((task.overridden ?? []).filter((entry) => entry.runId === runId).map(({ at }) => at)) ??
   (isRead ? ABSENT : UNKNOWN)
 
+/** A finished stage that ran no session and no look belonged to. It may be intentional: a candidate association, never proved waste. */
 const redundantStages: Rule = (task, { runId, isRead }) =>
   present((task.quietStages ?? []).filter((entry) => entry.runId === runId).map(({ at }) => at)) ??
   (isRead && (task.finishedStageRuns ?? []).includes(runId) ? ABSENT : UNKNOWN)

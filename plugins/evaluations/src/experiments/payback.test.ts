@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { decideExperiment } from './experiment-verdict'
-import { freezeFixture, runFixture, scored } from './experiment-fixtures'
 import {
+  fixtureArm,
+  fixtureCases,
+  fixtureResult,
+  freezeFixture,
+  runFixture,
+  scored
+} from './experiment-fixtures'
+import {
+  armPaybackOf,
   computePayback,
   paybackEntriesOf,
   rankPayback,
@@ -9,6 +17,8 @@ import {
   type PaybackInput
 } from './payback'
 import { trialEvidence } from './trial-ledger'
+import type { TrialEvidence } from './trial-result'
+import { buildTrialSchedule } from './trial-schedule'
 
 const arm = (perSuccessMicros: number | null, successes: number | null = 10) => ({
   perSuccessMicros,
@@ -20,6 +30,7 @@ const base: PaybackInput = {
   experimentId: 'exp-1',
   verdictId: 'verdict_1',
   candidateDigest: 'a'.repeat(64),
+  armId: 'candidate',
   oneTimeMicros: 40_000_000,
   baseline: arm(3_200_000),
   candidate: arm(2_400_000),
@@ -80,8 +91,86 @@ describe('computePayback', () => {
 
 const improves = (trial: { armId: string }) => scored(trial.armId === 'candidate' ? 1 : 0)
 
+describe('uncertainty', () => {
+  it('never recommends on a range that crosses zero or cannot be read', () => {
+    const crossing = computePayback({
+      ...base,
+      baseline: {
+        ...arm(3_200_000),
+        perSuccessLowMicros: 2_000_000,
+        perSuccessHighMicros: 4_000_000
+      },
+      candidate: {
+        ...arm(2_400_000),
+        perSuccessLowMicros: 2_300_000,
+        perSuccessHighMicros: 5_000_000
+      }
+    })
+    expect(crossing.isEligible).toBe(false)
+    expect(crossing.paybackCompletions).toBeNull()
+    expect(codes(crossing)).toContain('effect_uncertain')
+
+    const unreadable = computePayback({
+      ...base,
+      candidate: { ...arm(2_400_000), perSuccessLowMicros: null, perSuccessHighMicros: null }
+    })
+    expect(unreadable.isEligible).toBe(false)
+    expect(codes(unreadable)).toContain('effect_uncertain')
+  })
+
+  it('pays back on the conservative bound when the whole range saves', () => {
+    const entry = computePayback({
+      ...base,
+      baseline: {
+        ...arm(3_200_000),
+        perSuccessLowMicros: 3_000_000,
+        perSuccessHighMicros: 3_400_000
+      },
+      candidate: {
+        ...arm(2_400_000),
+        perSuccessLowMicros: 2_200_000,
+        perSuccessHighMicros: 2_600_000
+      }
+    })
+    expect(entry.isEligible).toBe(true)
+    expect(entry.unitSavingsLowMicros).toBe(400_000)
+    expect(entry.paybackCompletions).toBe(100)
+    expect(entry.projectedNetMicros).toBe(360_000_000)
+  })
+
+  it('reads the same after a late duplicate delivery of the same input', () => {
+    expect(computePayback(base)).toEqual(computePayback(base))
+  })
+})
+
+describe('armPaybackOf', () => {
+  it('charges zero-duration work and counts only hidden-tests passes as verified', () => {
+    const frozen = freezeFixture()
+    const schedule = buildTrialSchedule(frozen).filter(({ armId }) => armId === 'candidate')
+    const evidence: TrialEvidence[] = schedule.map((trial) => ({
+      trial,
+      result: fixtureResult(frozen, trial, {
+        measurements: { 'hidden-tests-passed': { value: 1, quality: 'reported' as const } }
+      }),
+      reasons: [],
+      usage: { costMicros: 100, costQuality: 'reported' as const, elapsedMs: 0 }
+    }))
+    // A charged trial with no result and no recorded duration still spent money.
+    evidence.push({
+      trial: schedule[0],
+      result: null,
+      reasons: [],
+      usage: { costMicros: 50, costQuality: 'reported' as const, elapsedMs: 0 }
+    })
+    const arm = armPaybackOf(evidence, 'candidate', 'hidden-tests-passed')
+    expect(arm.successes).toBe(schedule.length)
+    expect(arm.perSuccessMicros).toBe(Math.ceil((schedule.length * 100 + 50) / schedule.length))
+    expect(armPaybackOf(evidence, 'candidate', null).successes).toBeNull()
+  })
+})
+
 describe('paybackEntriesOf', () => {
-  it('reads arms from paired evidence and stays unranked while the one-time cost is unknown', () => {
+  it('stays unranked while the one-time cost is unknown or the plan has no verified metric', () => {
     const frozen = freezeFixture()
     const ledger = runFixture(frozen, improves)
     const verdicts = decideExperiment({
@@ -92,8 +181,36 @@ describe('paybackEntriesOf', () => {
     })
     const entries = paybackEntriesOf(frozen, trialEvidence(frozen, ledger), verdicts, null)
     expect(entries).toHaveLength(1)
-    expect(entries[0].candidate.successes).toBeGreaterThan(0)
+    expect(entries[0].candidate.successes).toBeNull()
     expect(codes(entries[0])).toContain('one_time_unknown')
+    expect(codes(entries[0])).toContain('successes_unknown')
     expect(entries[0].isEligible).toBe(false)
+  })
+
+  it('joins verdicts to arms by digest, in any order, and fails closed on a mismatch', () => {
+    const frozen = freezeFixture({
+      candidates: [fixtureArm('candidate'), fixtureArm('other')],
+      cases: fixtureCases(3)
+    })
+    const ledger = runFixture(frozen, improves)
+    const verdicts = decideExperiment({
+      frozen,
+      ledger,
+      evaluator: { kind: 'plugin', id: 'evaluator' },
+      decidedAt: 10
+    })
+    const evidence = trialEvidence(frozen, ledger)
+    const reversed = paybackEntriesOf(frozen, evidence, verdicts.toReversed(), 40_000_000)
+    expect(reversed.map(({ armId }) => armId)).toEqual(['other', 'candidate'])
+
+    const mismatched = {
+      ...verdicts[0],
+      candidate: { ...verdicts[0].candidate, configurationDigest: 'f'.repeat(64) }
+    }
+    const [entry] = paybackEntriesOf(frozen, evidence, [mismatched], 40_000_000)
+    expect(entry.armId).toBeNull()
+    expect(entry.isEligible).toBe(false)
+    expect(entry.paybackCompletions).toBeNull()
+    expect(codes(entry)).toContain('arm_mismatch')
   })
 })

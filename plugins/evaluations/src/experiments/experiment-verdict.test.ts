@@ -383,6 +383,37 @@ describe('launched origin', () => {
     expect(mixed[0].origin).toBe('recorded')
   })
 
+  it('never lets a frozen launched origin stand without exact-attempt proof on the measured path', () => {
+    const frozen = wide({ nature: 'measured', origin: 'launched' })
+    const ledger = runFixture(frozen, improves)
+    // No proof mechanism at all: the measured path reads recorded, not the frozen origin.
+    expect(decideAll(frozen, ledger)[0].origin).toBe('recorded')
+    // Contradictory proof (every trial recorded) also reads recorded.
+    expect(
+      decideExperiment({
+        frozen,
+        ledger,
+        evaluator,
+        decidedAt: 10,
+        trialOrigin: () => 'recorded'
+      })[0].origin
+    ).toBe('recorded')
+    // Proof is per exact attempt: the ledger's attempt reaches the resolver.
+    const attempts: number[] = []
+    const verdicts = decideExperiment({
+      frozen,
+      ledger,
+      evaluator,
+      decidedAt: 10,
+      trialOrigin: (_trial, attempt) => {
+        attempts.push(attempt)
+        return attempt === 1 ? 'launched' : 'recorded'
+      }
+    })
+    expect(verdicts[0].origin).toBe('launched')
+    expect(new Set(attempts)).toEqual(new Set([1]))
+  })
+
   it('never relabels recorded evidence in the recorded lane or a simulated plan', () => {
     const frozen = recordedPlan()
     const ledger = runFixture(frozen, improves)

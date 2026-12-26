@@ -227,13 +227,13 @@ const TEMPLATES: Record<string, Template> = {
     parts: ['prompt', 'skill']
   },
   'poor-context': {
-    title: 'Give each look the context it needs',
+    title: 'Check what each look is given',
     statement: 'Clearer instructions solve more cases when detectors see the work they judge.',
     parts: ['prompt', 'skill']
   },
   'wrong-parallelism': {
-    title: 'Split the looking without overlap or gaps',
-    statement: 'A better reviewer split solves more cases when parallel looks stop disagreeing.',
+    title: 'Check how the looking is split',
+    statement: 'A better reviewer split solves more cases when parallel looks judge the same work.',
     parts: ['reviewer']
   },
   'escaped-defects': {
@@ -247,13 +247,13 @@ const TEMPLATES: Record<string, Template> = {
     parts: ['reviewer']
   },
   'redundant-stages': {
-    title: 'Drop steps that add nothing',
-    statement: 'Clearer instructions solve more cases when stages without a look are gone.',
+    title: 'Check stages that ran nothing',
+    statement: 'Clearer instructions solve more cases when stages with no session are checked.',
     parts: ['prompt']
   },
   'human-rework': {
-    title: 'Leave less work for people to redo',
-    statement: 'Clearer instructions solve more cases with less human rework along the way.',
+    title: 'Check where people are redoing failed work',
+    statement: 'Clearer instructions solve more cases with less time people spend on failed tasks.',
     parts: ['prompt', 'skill']
   }
 }

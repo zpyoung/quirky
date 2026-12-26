@@ -1,15 +1,27 @@
 import { isCompleteQuality } from '@quirky/plugin-sdk/budget-reservations'
-import { decisionReason, type DecisionReason } from '../evidence/evidence-records'
+import {
+  configurationDigest,
+  decisionReason,
+  type DecisionReason
+} from '../evidence/evidence-records'
 import type { EvaluationVerdict } from '../evidence/evaluation-verdict'
 import type { FrozenPlan } from './experiment-plan'
 import type { TrialEvidence } from './trial-result'
 
 /** Completions a projection assumes when the reader states none. It grants no authority. */
 export const PAYBACK_VOLUME = 1_000
+/** Months the assumed volume is spread over, when the reader states none. */
+export const PAYBACK_HORIZON_MONTHS = 12
 
-/** One arm's exact cost per verified completion. Null amounts are unknown, never zero. */
+/**
+ * One arm's exact cost per verified completion, plus the range the verdict's own measurement
+ * uncertainty allows. A null bound means the range could not be read: never treat it as exact.
+ * Null amounts are unknown, never zero.
+ */
 export type PaybackArm = {
   perSuccessMicros: number | null
+  perSuccessLowMicros?: number | null
+  perSuccessHighMicros?: number | null
   successes: number | null
   trials: number
 }
@@ -18,6 +30,8 @@ export type PaybackInput = {
   experimentId: string
   verdictId: string
   candidateDigest: string
+  /** The candidate arm this verdict belongs to, joined by digest. Null when no arm matches. */
+  armId: string | null
   /** Development spend that produced the candidate. Null while any part of it is unknown. */
   oneTimeMicros: number | null
   baseline: PaybackArm
@@ -26,11 +40,15 @@ export type PaybackInput = {
   blockers: readonly string[]
   currency: string
   volume?: number
+  horizonMonths?: number
 }
 
 export type PaybackEntry = PaybackInput & {
   volume: number
+  horizonMonths: number
   unitSavingsMicros: number | null
+  unitSavingsLowMicros: number | null
+  unitSavingsHighMicros: number | null
   paybackCompletions: number | null
   projectedNetMicros: number | null
   isEligible: boolean
@@ -46,6 +64,7 @@ export type PaybackEntry = PaybackInput & {
  */
 export function computePayback(input: PaybackInput): PaybackEntry {
   const volume = input.volume ?? PAYBACK_VOLUME
+  const horizonMonths = input.horizonMonths ?? PAYBACK_HORIZON_MONTHS
   const reasons: DecisionReason[] = []
   const block = (code: string): void => {
     reasons.push(decisionReason(code, input.experimentId))
@@ -77,19 +96,47 @@ export function computePayback(input: PaybackInput): PaybackEntry {
   if (unitSavingsMicros !== null && !(unitSavingsMicros > 0)) {
     block('no_positive_savings')
   }
+  // Conservative savings use the worst bound each side's uncertainty allows. A range that was
+  // attempted but unreadable, or one crossing zero, can never support a positive recommendation.
+  const boundOf = (arm: PaybackArm, side: 'perSuccessLowMicros' | 'perSuccessHighMicros') =>
+    arm[side] === undefined ? arm.perSuccessMicros : arm[side]
+  const baselineLow = boundOf(input.baseline, 'perSuccessLowMicros')
+  const baselineHigh = boundOf(input.baseline, 'perSuccessHighMicros')
+  const candidateLow = boundOf(input.candidate, 'perSuccessLowMicros')
+  const candidateHigh = boundOf(input.candidate, 'perSuccessHighMicros')
+  const isRangeUnreadable =
+    input.baseline.perSuccessLowMicros === null ||
+    input.baseline.perSuccessHighMicros === null ||
+    input.candidate.perSuccessLowMicros === null ||
+    input.candidate.perSuccessHighMicros === null
+  const unitSavingsLowMicros =
+    baselineLow !== null && candidateHigh !== null ? baselineLow - candidateHigh : null
+  const unitSavingsHighMicros =
+    baselineHigh !== null && candidateLow !== null ? baselineHigh - candidateLow : null
+  if (
+    unitSavingsMicros !== null &&
+    unitSavingsMicros > 0 &&
+    (isRangeUnreadable || unitSavingsLowMicros === null || !(unitSavingsLowMicros > 0))
+  ) {
+    block('effect_uncertain')
+  }
+  const conservativeSavings = isRangeUnreadable ? null : unitSavingsLowMicros
   const isEligible = reasons.length === 0
   const paybackCompletions =
-    unitSavingsMicros !== null && unitSavingsMicros > 0 && input.oneTimeMicros !== null
-      ? Math.ceil(input.oneTimeMicros / unitSavingsMicros)
+    conservativeSavings !== null && conservativeSavings > 0 && input.oneTimeMicros !== null
+      ? Math.ceil(input.oneTimeMicros / conservativeSavings)
       : null
   const projectedNetMicros =
-    unitSavingsMicros !== null && input.oneTimeMicros !== null
-      ? volume * unitSavingsMicros - input.oneTimeMicros
+    conservativeSavings !== null && input.oneTimeMicros !== null
+      ? volume * conservativeSavings - input.oneTimeMicros
       : null
   return {
     ...input,
     volume,
+    horizonMonths,
     unitSavingsMicros,
+    unitSavingsLowMicros,
+    unitSavingsHighMicros,
     paybackCompletions,
     projectedNetMicros,
     isEligible,
@@ -122,13 +169,24 @@ export function rankPayback(entries: readonly PaybackEntry[]): PaybackEntry[] {
   })
 }
 
-function armOf(
+/**
+ * One arm's exact cost per verified completion. A trial counts as sent when it has a result or
+ * was charged anything, even with zero recorded duration: excluding charged work would flatter
+ * the arm. Verified successes are completed trials whose hidden-tests measurement is a pass;
+ * without that metric in the plan, nobody can say how many verified completions there were.
+ */
+export function armPaybackOf(
   evidence: readonly TrialEvidence[],
   armId: string,
   successMetricId: string | null
 ): PaybackArm {
   const ofArm = evidence.filter(({ trial }) => trial.armId === armId)
-  const sent = ofArm.filter(({ result, usage }) => result !== null || usage.elapsedMs !== 0)
+  const sent = ofArm.filter(
+    ({ result, usage }) =>
+      result !== null ||
+      usage.costMicros !== null ||
+      (usage.elapsedMs !== null && usage.elapsedMs !== 0)
+  )
   const counted = ofArm.filter(({ result, reasons }) => result !== null && reasons.length === 0)
   const successes =
     successMetricId === null
@@ -149,27 +207,77 @@ function armOf(
   }
 }
 
+/** The range a verdict's cost and pass-share uncertainties allow for cost per verified completion. */
+function perSuccessRangeOf(
+  side: EvaluationVerdict['candidate'],
+  costMetricId: string | null
+): { low: number | null; high: number | null } {
+  const cost = costMetricId === null ? undefined : side.measurements[costMetricId]
+  const share = side.measurements['hidden-tests-passed']
+  if (!cost || !share || cost.value === null || share.value === null) {
+    return { low: null, high: null }
+  }
+  const bound = (measurement: typeof cost, edge: 'low' | 'high'): number | null =>
+    measurement.uncertainty === null || measurement.uncertainty === undefined
+      ? measurement.value
+      : measurement.uncertainty[edge]
+  const costLow = bound(cost, 'low')
+  const costHigh = bound(cost, 'high')
+  const shareLow = bound(share, 'low')
+  const shareHigh = bound(share, 'high')
+  if (
+    costLow === null ||
+    costHigh === null ||
+    shareLow === null ||
+    shareHigh === null ||
+    !(shareLow > 0) ||
+    !(shareHigh > 0)
+  ) {
+    return { low: null, high: null }
+  }
+  return { low: Math.ceil(costLow / shareHigh), high: Math.ceil(costHigh / shareLow) }
+}
+
 /**
- * One payback entry per verdict candidate, from the paired evidence and the search spend that
- * produced the candidate. Late receipts settle once in the budget fold, so a duplicate receipt
- * never changes the one-time cost; a search with any unknown operation has none.
+ * One payback entry per verdict, joined to its candidate arm by configuration digest, never by
+ * position. A missing or duplicated digest fails closed as `arm_mismatch`. Late receipts settle
+ * once in the budget fold, so a duplicate receipt never changes the one-time cost; a search with
+ * any unknown operation has none. Manual or simulated evidence, baseline drift and failed
+ * constraints block any positive recommendation.
  */
 export function paybackEntriesOf(
   frozen: FrozenPlan,
   evidence: readonly TrialEvidence[],
   verdicts: readonly EvaluationVerdict[],
   oneTimeMicros: number | null,
-  volume: number = PAYBACK_VOLUME
+  volume: number = PAYBACK_VOLUME,
+  horizonMonths: number = PAYBACK_HORIZON_MONTHS
 ): PaybackEntry[] {
   const { plan } = frozen
-  const successMetric = plan.metrics.find(
-    ({ definition, role }) => role === 'primary' && definition.category === 'quality'
+  const successMetricId = plan.metrics.some(
+    ({ definition }) => definition.id === 'hidden-tests-passed'
   )
-  const successMetricId = successMetric?.definition.id ?? null
-  const baseline = armOf(evidence, plan.baseline.armId, successMetricId)
-  return verdicts.map((verdict, index) => {
-    const arm = plan.candidates[index]
+    ? 'hidden-tests-passed'
+    : null
+  const costMetricId =
+    plan.metrics.find(({ definition }) => definition.category === 'cost')?.definition.id ?? null
+  const byDigest = new Map(
+    plan.candidates.map((arm) => [configurationDigest(arm.candidate.configuration), arm])
+  )
+  const isAmbiguous = (digest: string): boolean =>
+    plan.candidates.filter((arm) => configurationDigest(arm.candidate.configuration) === digest)
+      .length !== 1
+  const exactBaseline = armPaybackOf(evidence, plan.baseline.armId, successMetricId)
+  return verdicts.map((verdict) => {
+    const arm = byDigest.get(verdict.candidate.configurationDigest)
+    const isMatched = arm !== undefined && !isAmbiguous(verdict.candidate.configurationDigest)
+    const baselineRange = perSuccessRangeOf(verdict.baseline, costMetricId)
+    const candidateRange = perSuccessRangeOf(verdict.candidate, costMetricId)
     const blockers = [
+      ...(isMatched ? [] : ['arm_mismatch']),
+      ...(verdict.origin !== 'launched' ? ['evidence_recorded'] : []),
+      ...(verdict.nature !== 'measured' ? ['evidence_simulated'] : []),
+      ...(verdict.reasons.some(({ code }) => code === 'runtime_drift') ? ['runtime_drift'] : []),
       ...(verdict.candidate.constraints.some(({ status }) => status !== 'passed') ||
       verdict.reasons.some(({ code }) =>
         ['constraint_failed', 'limit_failed', 'metric_worse'].includes(code)
@@ -183,12 +291,24 @@ export function paybackEntriesOf(
       experimentId: plan.experimentId,
       verdictId: verdict.id,
       candidateDigest: verdict.candidate.configurationDigest,
+      armId: isMatched ? arm.armId : null,
       oneTimeMicros,
-      baseline,
-      candidate: armOf(evidence, arm.armId, successMetricId),
+      baseline: {
+        ...exactBaseline,
+        perSuccessLowMicros: baselineRange.low,
+        perSuccessHighMicros: baselineRange.high
+      },
+      candidate: {
+        ...(isMatched
+          ? armPaybackOf(evidence, arm.armId, successMetricId)
+          : { perSuccessMicros: null, successes: null, trials: 0 }),
+        perSuccessLowMicros: candidateRange.low,
+        perSuccessHighMicros: candidateRange.high
+      },
       blockers,
       currency: plan.limits.currency,
-      volume
+      volume,
+      horizonMonths
     })
   })
 }

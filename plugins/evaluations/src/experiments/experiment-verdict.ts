@@ -224,8 +224,12 @@ function costNotes({ metrics }: ExperimentPlan, report: PairedReport): DecisionR
     : []
 }
 
-/** Where a trial's evidence came from, when the lane that ran it can prove it per trial. */
-export type TrialOriginOf = (trial: PlannedTrial) => 'launched' | 'recorded'
+/**
+ * Where one trial attempt's evidence came from, when the lane that ran it can prove it for that
+ * exact attempt and its receipt. A historical seal for the same operation never proves a later
+ * attempt, and a frozen plan's origin never substitutes for this proof on the measured path.
+ */
+export type TrialOriginOf = (trial: PlannedTrial, attempt: number) => 'launched' | 'recorded'
 
 function decideArm(
   frozen: FrozenPlan,
@@ -361,13 +365,21 @@ export function decideExperiment({
   }
   const evidence = trialEvidence(frozen, ledger)
   const counted = evidence.filter(({ result }) => result !== null)
-  const origin: EvaluationVerdict['origin'] =
+  const isProvenLaunched =
     frozen.plan.nature === 'measured' &&
     trialOrigin !== undefined &&
     counted.length > 0 &&
-    counted.every(({ trial }) => trialOrigin(trial) === 'launched')
-      ? 'launched'
-      : frozen.plan.origin
+    counted.every(
+      ({ trial }) => trialOrigin(trial, ledger.trials[trial.operationId].attempt) === 'launched'
+    )
+  // On the measured path, absent or contradictory proof reads recorded, whatever the frozen
+  // plan says. Only lanes with no proof mechanism at all (scripted/simulated) keep plan origin,
+  // and those can never qualify a deployment, which also requires measured nature.
+  const origin: EvaluationVerdict['origin'] = isProvenLaunched
+    ? 'launched'
+    : trialOrigin === undefined && frozen.plan.nature !== 'measured'
+      ? frozen.plan.origin
+      : 'recorded'
   return frozen.plan.candidates.map((arm) =>
     decideArm(frozen, ledger, evidence, arm, evaluator, decidedAt, origin)
   )
