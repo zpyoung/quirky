@@ -13,8 +13,8 @@ const stateText = ({ t }, { state, attempts, done, tested }) =>
       ? t('experiments.testing', { done: tested, total: done })
       : t(`experiments.state.${state}`)
 
-export function experimentList({ experiments, folders }, reasons, context) {
-  const { t, values, addPlan, addSample, open, links } = context
+export function experimentList({ experiments, folders, paybackRanking }, reasons, context) {
+  const { t, values, addPlan, addSample, open, links, setAssumptions } = context
   return [
     el(
       'section',
@@ -63,8 +63,87 @@ export function experimentList({ experiments, folders }, reasons, context) {
               values.time(item.createdAt)
             ])
           )
-    )
+    ),
+    paybackRanking?.length
+      ? paybackRankingSection(paybackRanking, experiments, context, open, setAssumptions)
+      : null
   ]
+}
+
+/**
+ * The payback ranking over settled experiments. Only eligible entries recommend anything:
+ * the rest show their blocking reasons, never a positive projection. Opening an entry leads
+ * to the comparison behind it. The volume and horizon are assumptions a reader can edit;
+ * changing them authorizes nothing and changes no selection.
+ */
+function paybackRankingSection(ranking, experiments, context, open, setAssumptions) {
+  const { t } = context
+  const nameOf = (experimentId) =>
+    experiments.find((item) => item.experimentId === experimentId)?.name ?? experimentId
+  const lines = ranking.map((entry) => {
+    const candidate = `${nameOf(entry.experimentId)} · ${entry.armId ?? entry.candidateDigest}`
+    const head = entry.isEligible
+      ? t('experiments.payback.paysBack', {
+          candidate,
+          completions: String(entry.paybackCompletions),
+          volume: String(entry.volume),
+          net: amountText(context, 'usd-micros', entry.projectedNetMicros)
+        })
+      : candidate
+    return el(
+      'div',
+      {},
+      el('p', {}, head),
+      entry.reasons.length > 0
+        ? reasonList('experiments.payback.rankingTitle', entry.reasons, context)
+        : null,
+      button(
+        `payback:${entry.experimentId}`,
+        t('experiments.payback.open'),
+        () => open(entry.experimentId),
+        'link'
+      )
+    )
+  })
+  const volume = textField('payback-volume', t('experiments.payback.volume'), {
+    value: String(ranking[0].volume),
+    inputmode: 'numeric'
+  })
+  const horizon = textField('payback-horizon', t('experiments.payback.horizon'), {
+    value: String(ranking[0].horizonMonths),
+    inputmode: 'numeric'
+  })
+  const whole = (field) => {
+    const value = Number(field.querySelector('input').value.trim())
+    return Number.isInteger(value) && value > 0 ? value : null
+  }
+  return el(
+    'section',
+    { 'aria-label': t('experiments.payback.rankingTitle') },
+    el('h2', {}, t('experiments.payback.rankingTitle')),
+    muted(
+      t('experiments.payback.volumeNote', {
+        volume: String(ranking[0].volume),
+        horizon: String(ranking[0].horizonMonths)
+      })
+    ),
+    volume,
+    horizon,
+    el(
+      'div',
+      { class: 'actions' },
+      button('payback-apply', t('experiments.payback.apply'), () => {
+        const assumedVolume = whole(volume)
+        const assumedHorizon = whole(horizon)
+        if (assumedVolume === null || assumedHorizon === null || !setAssumptions) {
+          context.say?.(t('experiments.payback.assumptionsWrong'))
+          return
+        }
+        setAssumptions({ volume: assumedVolume, horizonMonths: assumedHorizon })
+      })
+    ),
+    lines
+  )
 }
 
 /** What someone who may not see plans, tasks or folders gets, such as a paired phone. */
@@ -451,6 +530,151 @@ function planSection({ approval }, context) {
   )
 }
 
+const textField = (id, text, attributes = {}) =>
+  el(
+    'div',
+    {},
+    el('label', { for: id }, text),
+    el('input', { id, type: 'text', autocomplete: 'off', 'data-focus': id, ...attributes })
+  )
+
+/**
+ * Owner controls for agent-run trials. Binding is desktop-only work behind `experiments.act`;
+ * the refusals say what the host could not prove. Nothing here starts anything on its own:
+ * approval binds, and trials dispatch only through the measured lane's own checks.
+ */
+function measuredSection(data, context) {
+  const { t, values, approveMeasured, disableMeasured, refusal } = context
+  const { measured, approval, experiment } = data
+  if (!measured) {
+    return null
+  }
+  const title = el('h2', {}, t('experiments.measured.title'))
+  const reasons = refusal?.length
+    ? reasonList('experiments.measured.title', refusal, context)
+    : null
+  if (measured.state === 'measured') {
+    return el(
+      'section',
+      { 'aria-label': t('experiments.measured.title') },
+      title,
+      el(
+        'p',
+        {},
+        measured.phase === 'disabling'
+          ? t('experiments.measured.disabling')
+          : t('experiments.measured.enabled')
+      ),
+      facts([
+        [t('experiments.measured.agent'), measured.agent],
+        [t('experiments.measured.model'), measured.model ?? t('unavailable')],
+        [t('experiments.measured.effort'), measured.effort ?? t('unavailable')],
+        [t('experiments.measured.cap'), amountText(context, 'usd-micros', measured.costMicros)],
+        [t('experiments.measured.time'), amountText(context, 'ms', measured.activeMs)],
+        [t('experiments.measured.expires'), values.time(measured.expiresAt)]
+      ]),
+      muted(t('experiments.measured.provenance')),
+      reasons,
+      el(
+        'div',
+        { class: 'actions' },
+        measured.phase === 'enabled'
+          ? confirmed(
+              'disable-measured',
+              t('experiments.measured.disable'),
+              t('experiments.measured.disableQuestion'),
+              disableMeasured,
+              context
+            )
+          : null
+      )
+    )
+  }
+  if (!approval || experiment.isSample || !approveMeasured) {
+    return reasons
+      ? el('section', { 'aria-label': t('experiments.measured.title') }, title, reasons)
+      : null
+  }
+  const agent = textField('measured-agent', t('experiments.measured.agent'), { value: 'claude' })
+  const model = textField('measured-model', t('experiments.measured.model'))
+  const effort = textField('measured-effort', t('experiments.measured.effort'))
+  const bind = button('approve-measured', t('experiments.measured.approve'), () =>
+    approveMeasured({
+      agent: agent.querySelector('input').value.trim(),
+      model: model.querySelector('input').value.trim() || null,
+      effort: effort.querySelector('input').value.trim() || null
+    })
+  )
+  return el(
+    'section',
+    { 'aria-label': t('experiments.measured.title') },
+    title,
+    muted(t('experiments.measured.note')),
+    agent,
+    model,
+    effort,
+    reasons,
+    el('div', { class: 'actions' }, bind)
+  )
+}
+
+/** What a settled candidate would take to earn back. A projection, never a go-ahead. */
+function paybackSection(data, context) {
+  const { t, plan } = context
+  const payback = data.payback ?? []
+  if (payback.length === 0) {
+    return null
+  }
+  const lines = payback.map((entry) => {
+    const candidate = armName(plan, entry.armId ?? entry.candidateDigest)
+    // Only an eligible entry may recommend anything. Blocked entries show their reasons and
+    // no projection at all, however the raw savings arithmetic looks.
+    const head = entry.isEligible
+      ? t('experiments.payback.paysBack', {
+          candidate,
+          completions: String(entry.paybackCompletions),
+          volume: String(entry.volume),
+          net: amountText(context, 'usd-micros', entry.projectedNetMicros)
+        })
+      : candidate
+    const range =
+      entry.isEligible &&
+      entry.unitSavingsLowMicros !== null &&
+      entry.unitSavingsHighMicros !== null &&
+      entry.unitSavingsLowMicros !== entry.unitSavingsHighMicros
+        ? el(
+            'p',
+            {},
+            t('experiments.payback.range', {
+              low: amountText(context, 'usd-micros', entry.unitSavingsLowMicros),
+              high: amountText(context, 'usd-micros', entry.unitSavingsHighMicros)
+            })
+          )
+        : null
+    return el(
+      'div',
+      {},
+      el('p', {}, head),
+      range,
+      entry.reasons.length > 0
+        ? reasonList('experiments.payback.title', entry.reasons, context)
+        : null
+    )
+  })
+  return el(
+    'section',
+    { 'aria-label': t('experiments.payback.title') },
+    el('h2', {}, t('experiments.payback.title')),
+    muted(
+      t('experiments.payback.volumeNote', {
+        volume: String(payback[0].volume),
+        horizon: String(payback[0].horizonMonths)
+      })
+    ),
+    lines
+  )
+}
+
 export function experimentPage(data, shared) {
   const { experiment, plan, results } = data
   const context = { ...shared, plan }
@@ -465,6 +689,8 @@ export function experimentPage(data, shared) {
         ? null
         : progressSection(data, context),
     results ? resultsSection(data, context) : null,
+    measuredSection(data, context),
+    paybackSection(data, context),
     planSection(data, context)
   ].filter(Boolean)
 }

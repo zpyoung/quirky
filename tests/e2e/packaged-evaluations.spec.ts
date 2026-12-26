@@ -280,6 +280,31 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
     expect(
       await call(pipelines, 'stage_advance', { runId: later, stageId: 'discovery' })
     ).toMatchObject({ value: { outcome: 'needs-approval' } })
+    // While Evaluations is disabled it spends nothing: even a measured bind is refused.
+    const whileDisabled = await page.evaluate(
+      async ({ pluginKey, projectKey }) => {
+        try {
+          return await window.api.plugins.invokeCommand({
+            pluginKey,
+            commandId: 'experiments.act',
+            args: {
+              projectKey,
+              action: 'approve-measured',
+              experimentId: 'none',
+              agent: 'claude',
+              model: null,
+              effort: null
+            }
+          })
+        } catch (error) {
+          return { error: String(error) }
+        }
+      },
+      { pluginKey: evaluations, projectKey }
+    )
+    expect(JSON.stringify(whileDisabled).toLowerCase()).toMatch(
+      /disabled|denied|error|problem|not.?enabled/
+    )
 
     // A private case whose key this computer doesn't have.
     const userData = await electronApp.evaluate(({ app }) => app.getPath('userData'))
@@ -299,6 +324,10 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
     await setEnabled(true)
     await panel.open()
     await expect(frame.getByText('Following Pipelines.')).toBeVisible({ timeout: 30000 })
+    // Re-enabling restores the same stored surface: experiments read back as they were.
+    await press('Experiments')
+    await expect(frame.getByRole('heading', { name: 'Experiments' })).toBeVisible()
+    await press('Overview')
     const lostKey = frame.getByRole('region', { name: 'Private cases can’t be read' })
     await captureThemes('evaluations-lost-key', async () => {
       await press('Datasets')

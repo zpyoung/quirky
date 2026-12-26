@@ -225,6 +225,36 @@ const TEMPLATES: Record<string, Template> = {
     title: 'Need fewer decisions during the work',
     statement: 'Clearer instructions solve more cases with fewer decisions along the way.',
     parts: ['prompt', 'skill']
+  },
+  'poor-context': {
+    title: 'Check what each look is given',
+    statement: 'Clearer instructions solve more cases when detectors see the work they judge.',
+    parts: ['prompt', 'skill']
+  },
+  'wrong-parallelism': {
+    title: 'Check how the looking is split',
+    statement: 'A better reviewer split solves more cases when parallel looks judge the same work.',
+    parts: ['reviewer']
+  },
+  'escaped-defects': {
+    title: 'Find defects before delivery, not after',
+    statement: 'A better reviewer solves more cases when defects no longer escape delivery.',
+    parts: ['reviewer']
+  },
+  'overridden-gates': {
+    title: 'Fix what gates object to instead of overriding them',
+    statement: 'Clearer instructions solve more cases when gates are not overridden.',
+    parts: ['reviewer']
+  },
+  'redundant-stages': {
+    title: 'Check stages that ran nothing',
+    statement: 'Clearer instructions solve more cases when stages with no session are checked.',
+    parts: ['prompt']
+  },
+  'human-rework': {
+    title: 'Check where people are redoing failed work',
+    statement: 'Clearer instructions solve more cases with less time people spend on failed tasks.',
+    parts: ['prompt', 'skill']
   }
 }
 

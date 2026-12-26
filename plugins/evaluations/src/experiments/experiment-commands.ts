@@ -5,7 +5,10 @@ import { DatasetProblem } from '../dataset/case-store'
 import { answer, isEvaluator, uploads, type WithProjectDb } from '../dataset/dataset-commands'
 import { decisionReason } from '../evidence/evidence-records'
 import { ownerActor } from '../evidence/owner-actor'
+import { shortlistFreezeDigest } from '../evidence/search-objective'
 import { frontierIdOf } from '../search/frontier-publishing'
+import { searchStateSchema } from '../search/search-state'
+import { searchSpend } from '../search/search-spend'
 import type { StateKey } from '../records/evaluation-records'
 import { addSampleExperiment } from '../seeds/recorded-attempts-sample'
 import {
@@ -34,7 +37,7 @@ import {
   type RecordedStore
 } from './attempt-recording'
 import { addPlan, approvePlan, previewPlan } from './experiment-approval'
-import { experimentResults, repairResults } from './experiment-results'
+import { experimentResults, repairResults, storedVerdicts } from './experiment-results'
 import { EXPERIMENT, openRun } from './experiment-run'
 import { cancelExperiment } from './experiment-runner'
 import { advanceRecorded, storeOpener } from './experiment-steps'
@@ -42,6 +45,8 @@ import { loadMeasuredBinding } from './measured-approval'
 import { approveMeasuredRun, disableMeasuredRun } from './measured-step'
 import { untestedAttempts } from './hidden-test-scorer'
 import { parseRecordedPlan, recordedArms } from './recorded-plan'
+import { paybackEntriesOf, rankPayback } from './payback'
+import { trialEvidence } from './trial-ledger'
 import { buildTrialSchedule } from './trial-schedule'
 
 const LIST_LIMIT = 50
@@ -55,7 +60,13 @@ const workspaceId = z.string().min(1).max(128)
 export const spentInFolder = z.number().int().nonnegative().nullable().default(null)
 
 const readInput = z.discriminatedUnion('view', [
-  z.strictObject({ projectKey, view: z.literal('list') }),
+  z.strictObject({
+    projectKey,
+    view: z.literal('list'),
+    /** Editable projection assumptions. They authorize nothing. */
+    volume: z.number().int().positive().max(1_000_000).optional(),
+    horizonMonths: z.number().int().positive().max(600).optional()
+  }),
   z.strictObject({ projectKey, view: z.enum(['experiment', 'folders']), experimentId }),
   z.strictObject({
     projectKey,
@@ -164,6 +175,47 @@ function resultsOf(store: RecordedStore, wanted: string) {
   )
 }
 
+/** Search spend whose frozen shortlist this plan compares, or null while any part is unknown. */
+function searchOneTimeMicros(store: RecordedStore, shortlistDigest: string | null): number | null {
+  if (shortlistDigest === null) {
+    return null
+  }
+  const keys = [
+    ...store.records.openStates(store.projectKey, 'search'),
+    ...store.records.closedStates(store.projectKey, 'search')
+  ]
+  for (const key of keys) {
+    const parsed = searchStateSchema.safeParse(store.records.state(key)?.state)
+    if (
+      parsed.success &&
+      parsed.data.shortlist !== null &&
+      shortlistFreezeDigest(parsed.data.shortlist) === shortlistDigest
+    ) {
+      return searchSpend(parsed.data).totalMicros
+    }
+  }
+  return null
+}
+
+/** What each settled candidate would take to earn back, at the stated volume and no more. */
+function paybackOf(store: RecordedStore, wanted: string, volume?: number, horizonMonths?: number) {
+  const plan = attemptPlan(store, wanted)
+  if (!plan) {
+    return []
+  }
+  const verdicts = storedVerdicts(store.records, store.projectKey, plan.run.frozen.digest)
+  return verdicts.length === 0
+    ? []
+    : paybackEntriesOf(
+        plan.run.frozen,
+        trialEvidence(plan.run.frozen, plan.ledger),
+        verdicts,
+        searchOneTimeMicros(store, plan.run.frozen.plan.shortlistDigest),
+        volume,
+        horizonMonths
+      )
+}
+
 /** What measured mode has bound for this experiment, or that the recorded lane drives it. */
 function measuredSummary(store: RecordedStore, wanted: string) {
   const binding = loadMeasuredBinding(store, wanted)
@@ -179,10 +231,11 @@ function measuredSummary(store: RecordedStore, wanted: string) {
         expiresAt: binding.expiresAt,
         phase: binding.state,
         // The frozen plan keeps origin 'recorded' (immutable history); launched provenance is
-        // this binding and each trial row's digest, and downstream qualification stays unavailable
-        // until a launched-origin path exists (FAB-33).
+        // this binding and each trial row's digest. Verdicts read 'launched' only when every
+        // counted trial was sealed under this binding, so recorded or manual evidence can never
+        // qualify downstream — only a launched verdict can (FAB-33).
         provenance: 'launched',
-        qualification: 'unavailable',
+        qualification: 'launched-only',
         by: binding.by.id,
         at: binding.at
       }
@@ -205,6 +258,7 @@ async function readExperiment(store: RecordedStore, wanted: string) {
     results: resultsOf(store, wanted),
     scoresWhatIsThere: value.scoresWhatIsThere,
     measured: measuredSummary(store, wanted),
+    payback: paybackOf(store, wanted),
     foldersElsewhere: all - experiment.folders,
     spentWithoutResult: spentWithoutResult(store, wanted)
   }
@@ -255,10 +309,18 @@ export async function readExperiments(
             ...records.openStates(input.projectKey, RECORDED_EXPERIMENT).toReversed(),
             ...records.closedStates(input.projectKey, RECORDED_EXPERIMENT)
           ].toSorted((left, right) => rank(left) - rank(right))
+          const shown = all.slice(0, LIST_LIMIT)
           return {
             counts: counts(store),
             folders: openFolderCount(store),
-            experiments: all.slice(0, LIST_LIMIT).map(({ stateId }) => describe(store, stateId))
+            experiments: shown.map(({ stateId }) => describe(store, stateId)),
+            // Eligible first, then the rest by ID. Ordering grants nothing: no selection,
+            // access or routing changes with it.
+            paybackRanking: rankPayback(
+              shown.flatMap(({ stateId }) =>
+                paybackOf(store, stateId, input.volume, input.horizonMonths)
+              )
+            ).slice(0, 12)
           }
         }
         case 'experiment':

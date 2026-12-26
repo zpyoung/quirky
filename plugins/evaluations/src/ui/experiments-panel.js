@@ -19,6 +19,8 @@ export function experimentsPanel(parts) {
   let version = 0
   /** @type {{ code: string, subject: string | null }[]} */
   let refusal = []
+  /** Editable payback projection assumptions, sent with every list read once set. */
+  let assumed = {}
   const requests = panelRequests(parts)
   const { call, complain, upload } = requests
   const follow = workFollower(requests)
@@ -98,7 +100,7 @@ export function experimentsPanel(parts) {
     const { experimentId, inFolders } = view
     return experimentId
       ? { view: inFolders ? 'folders' : 'experiment', experimentId }
-      : { view: 'list' }
+      : { view: 'list', ...assumed }
   }
 
   function results(data) {
@@ -113,7 +115,11 @@ export function experimentsPanel(parts) {
       const only = (action) => () => begin({ action, experimentId })
       return experimentPage(data, {
         ...parts,
+        refusal,
         approve: (shownDigest) => begin({ action: 'approve', experimentId, shownDigest }),
+        approveMeasured: ({ agent, model, effort }) =>
+          begin({ action: 'approve-measured', experimentId, agent, model, effort }),
+        disableMeasured: only('disable-measured'),
         openFolders: folderWork.open,
         showFolders: () => navigate({ inFolders: true }, 'heading'),
         scoreAvailable: only('score-available'),
@@ -127,6 +133,10 @@ export function experimentsPanel(parts) {
     return data.experiments
       ? experimentList(data, refusal, {
           ...parts,
+          setAssumptions: (next) => {
+            assumed = next
+            void show('payback-volume')
+          },
           addSample: () => begin({ action: 'add-sample' }),
           addPlan: (file) => void addFromFile(file).catch(explain),
           open: openExperiment,

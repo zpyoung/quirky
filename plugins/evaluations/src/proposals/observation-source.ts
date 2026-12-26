@@ -173,11 +173,41 @@ function observeTask(
     return { ...entry, stages, durationMs, pattern }
   })
   const runs = new Set(attempts.map(({ run }) => run.runId))
+  const visits = built.attribution.visits.filter(({ runId }) => runs.has(runId))
+  const lookedStages = new Set(visits.map(({ runId, stageId }) => `${runId}\n${stageId}`))
+  const quietStages = attempts.flatMap(({ run, stages }) =>
+    stages.flatMap((stage) => {
+      const at = stage.finishedAt === null ? null : Date.parse(stage.finishedAt)
+      return at !== null &&
+        !Number.isNaN(at) &&
+        stage.sessions.length === 0 &&
+        !lookedStages.has(`${run.runId}\n${stage.stageId}`)
+        ? [{ runId: run.runId, at }]
+        : []
+    })
+  )
   const signals = detectPatterns({
     attempts: attempts.map(({ pattern }) => pattern),
-    looks: built.attribution.visits.filter(({ runId }) => runs.has(runId)),
+    looks: visits.map((visit) => ({ ...visit, input: visit.input })),
     ...deliveryOf(issues, stored),
-    isSettled: outcome.status === 'succeeded' || outcome.status === 'failed'
+    isSettled: outcome.status === 'succeeded' || outcome.status === 'failed',
+    overridden: built.attribution.objections.flatMap((objection) => {
+      if (
+        objection.dismissed !== 'overridden' ||
+        objection.runId === null ||
+        !runs.has(objection.runId)
+      ) {
+        return []
+      }
+      const at = earliest(objection.reports.map(({ at }) => at))
+      return at === null ? [] : [{ runId: objection.runId, at }]
+    }),
+    problemAt: earliest(issues.flatMap(({ problemAt }) => problemAt ?? [])),
+    humanMs: minutes === null ? null : minutes * MINUTE_MS,
+    quietStages,
+    finishedStageRuns: attempts
+      .filter(({ stages }) => stages.some(({ finishedAt }) => finishedAt !== null))
+      .map(({ run }) => run.runId)
   })
   return attempts.map(({ run, attempt, startedAt, stages, durationMs, pattern }, index) => {
     const isLast = index === attempts.length - 1

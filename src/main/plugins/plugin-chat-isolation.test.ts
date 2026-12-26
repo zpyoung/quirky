@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { sessionAccessSupportResult } from '../../shared/plugins/session-access'
 import { AgentSessionPreSpawnError } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 import {
+  budgets,
   dispatch,
   read,
   rest,
@@ -49,6 +50,49 @@ describe('an isolated chat', () => {
       isIsolated: true,
       activeMs: 60_000
     })
+  })
+
+  it('holds an isolated chat to its cost and time limits from the first process', async () => {
+    const sessionId = await running({ costMicros: 1_000_000, activeMs: 60_000 }, { isolation })
+    expect(rig.store.getRecord(sessionId)?.launchBounds).toMatchObject({
+      isIsolated: true,
+      costMicros: 1_000_000,
+      activeMs: 60_000
+    })
+    expect(budgets()).toEqual([1])
+  })
+
+  it.each([
+    {
+      name: 'an unnamed model',
+      chat: { model: undefined },
+      code: 'model_unpriced'
+    },
+    {
+      name: 'a model without a price',
+      chat: { model: 'claude-future-99' },
+      code: 'model_unpriced'
+    },
+    {
+      name: 'an agent whose cost cannot be limited',
+      chat: { agent: 'codex', model: 'gpt-5' },
+      code: 'limit_unsupported'
+    }
+  ])('refuses isolation with a cost limit for $name and starts nothing', async ({ chat, code }) => {
+    expect(await start({ ...chat, isolation, limits: { costMicros: 1_000_000 } })).toMatchObject({
+      status: 'refused',
+      code
+    })
+    expect(rig.store.listRecords()).toEqual([])
+    expect(rig.adapter.acquire).not.toHaveBeenCalled()
+  })
+
+  it('refuses isolation for an agent that cannot be isolated, limits or not', async () => {
+    expect(await start({ agent: 'omp', isolation, limits: { activeMs: 60_000 } })).toMatchObject({
+      status: 'refused',
+      code: 'access_unsupported'
+    })
+    expect(rig.store.listRecords()).toEqual([])
   })
 
   it.each([

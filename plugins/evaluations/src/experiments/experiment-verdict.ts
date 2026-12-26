@@ -27,6 +27,7 @@ import { pairedEffects, type PairedReport } from './paired-effects'
 import { runtimeDrift } from './runtime-drift'
 import { trialEvidence, type TrialLedger } from './trial-ledger'
 import type { TrialEvidence, TrialResult } from './trial-result'
+import type { PlannedTrial } from './trial-schedule'
 
 type ConstraintFinding = { row: ArmResult['constraints'][number]; evidenceIds: string[] }
 
@@ -223,13 +224,21 @@ function costNotes({ metrics }: ExperimentPlan, report: PairedReport): DecisionR
     : []
 }
 
+/**
+ * Where one trial attempt's evidence came from, when the lane that ran it can prove it for that
+ * exact attempt and its receipt. A historical seal for the same operation never proves a later
+ * attempt, and a frozen plan's origin never substitutes for this proof on the measured path.
+ */
+export type TrialOriginOf = (trial: PlannedTrial, attempt: number) => 'launched' | 'recorded'
+
 function decideArm(
   frozen: FrozenPlan,
   ledger: TrialLedger,
   all: readonly TrialEvidence[],
   arm: ExperimentArm,
   evaluator: Actor,
-  decidedAt: number
+  decidedAt: number,
+  origin: EvaluationVerdict['origin']
 ): EvaluationVerdict {
   const { plan, digest } = frozen
   const ofArm = (armId: string): TrialEvidence[] => all.filter(({ trial }) => trial.armId === armId)
@@ -247,7 +256,7 @@ function decideArm(
     shortlistDigest: plan.shortlistDigest,
     basis: plan.basis,
     nature: plan.nature,
-    origin: plan.origin,
+    origin,
     outcome: 'inconclusive',
     candidate: armResult(plan, arm, report, 'candidate', constraints),
     baseline: armResult(plan, plan.baseline, report, 'baseline', baselineConstraints),
@@ -333,23 +342,45 @@ function decideArm(
   }
 }
 
-/** One verdict per candidate. It approves nothing and changes no selection. */
+/**
+ * One verdict per candidate. It approves nothing and changes no selection. The frozen plan keeps
+ * its historical origin; a verdict reads `launched` only when a measured lane proves every
+ * counted trial launched under its binding, so recorded or manual evidence never relabels.
+ */
 export function decideExperiment({
   frozen,
   ledger,
   evaluator,
-  decidedAt
+  decidedAt,
+  trialOrigin
 }: {
   frozen: FrozenPlan
   ledger: TrialLedger
   evaluator: Actor
   decidedAt: number
+  trialOrigin?: TrialOriginOf
 }): EvaluationVerdict[] {
   if (ledger.planDigest !== frozen.digest) {
     throw new Error('experiment_ledger_belongs_to_another_plan')
   }
   const evidence = trialEvidence(frozen, ledger)
+  const counted = evidence.filter(({ result }) => result !== null)
+  const isProvenLaunched =
+    frozen.plan.nature === 'measured' &&
+    trialOrigin !== undefined &&
+    counted.length > 0 &&
+    counted.every(
+      ({ trial }) => trialOrigin(trial, ledger.trials[trial.operationId].attempt) === 'launched'
+    )
+  // On the measured path, absent or contradictory proof reads recorded, whatever the frozen
+  // plan says. Only lanes with no proof mechanism at all (scripted/simulated) keep plan origin,
+  // and those can never qualify a deployment, which also requires measured nature.
+  const origin: EvaluationVerdict['origin'] = isProvenLaunched
+    ? 'launched'
+    : trialOrigin === undefined && frozen.plan.nature !== 'measured'
+      ? frozen.plan.origin
+      : 'recorded'
   return frozen.plan.candidates.map((arm) =>
-    decideArm(frozen, ledger, evidence, arm, evaluator, decidedAt)
+    decideArm(frozen, ledger, evidence, arm, evaluator, decidedAt, origin)
   )
 }

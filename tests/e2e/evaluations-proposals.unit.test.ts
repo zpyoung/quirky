@@ -140,7 +140,8 @@ it('shows how often a pattern was seen, also when it isn’t known, and claims n
   expect(confirmed?.textContent).toContain('This is a link, not a proven cause.')
   expect(text()).toContain('Observed, not confirmed')
   expect(text()).toContain('Unknown for 52.')
-  expect(text()).toMatch(/Not looked for yet: missing context/)
+  // Every pattern kind is looked for now, so the page no longer lists kinds nobody looks for.
+  expect(text()).not.toContain('Not looked for yet')
   expect(buttons('Draft a change')).toHaveLength(1)
 })
 
@@ -276,11 +277,42 @@ it('looks every week only while a person wants it, and once for each week', asyn
 it('gives a paired device numbers only, and lets it decide nothing', async () => {
   await open()
   const device = { kind: 'paired-device' as const }
-  expect(await scene.run('proposals.read', { view: 'findings' }, device)).toEqual({
+  // The paired numbers say exactly what the owner-visible reads say, counted page by page
+  // here: no catalogue text, no identities, and no total the owner cannot also see.
+  const ownerPages = async (view: 'findings' | 'list', keep: (item: object) => boolean) => {
+    let kept = 0
+    let cursor: string | null = null
+    do {
+      const page = await scene.run('proposals.read', { view, cursor })
+      const items = page[view === 'findings' ? 'findings' : 'proposals']
+      if (!Array.isArray(items)) {
+        throw new Error('owner_page_without_items')
+      }
+      for (const item of items) {
+        if (typeof item === 'object') {
+          if (item !== null) {
+            if (keep(item)) {
+              kept += 1
+            }
+          }
+        }
+      }
+      const next = page.nextCursor
+      cursor = typeof next === 'string' ? next : null
+    } while (cursor !== null)
+    return kept
+  }
+  const paired = await scene.run('proposals.read', { view: 'findings' }, device)
+  expect(Object.keys(paired).sort()).toEqual(['canManage', 'confirmed', 'findings', 'proposals'])
+  expect(paired).toEqual({
     canManage: false,
-    findings: 4,
-    confirmed: 1,
-    proposals: 0
+    findings: await ownerPages('findings', () => true),
+    confirmed: await ownerPages('findings', (item) =>
+      'isConfirmed' in item ? item.isConfirmed === true : false
+    ),
+    proposals: await ownerPages('list', (item) =>
+      'status' in item ? (item.status !== 'dismissed' ? item.status !== 'stale' : false) : true
+    )
   })
   for (const [command, input] of [
     ['proposals.read', { view: 'list' }],
