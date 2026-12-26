@@ -772,12 +772,17 @@ it('refuses a dispatch whose binding was revoked after it was captured', async (
   expect(abandoned).toEqual([SEND.operationId])
 })
 
-it('dispatches under the live binding, not the captured one', async () => {
+it('refuses a dispatch whose live binding changed since capture, without starting', async () => {
   const fake = fakeHosts(QUALIFIED_SUPPORT)
   const live = { ...BINDING, agent: 'omp', model: null, effort: null }
-  const { launcher } = launcherWith(fake, { liveBinding: async () => live })
-  expect(await launcher.start(SEND)).toMatchObject({ status: 'started' })
-  expect(fake.starts[0]).toMatchObject({ agent: 'omp', model: null, effort: null })
+  const { launcher, abandoned } = launcherWith(fake, { liveBinding: async () => live })
+  expect(await launcher.start(SEND)).toMatchObject({
+    status: 'not-started',
+    isUnavailable: true,
+    reason: { code: 'measured_binding_changed' }
+  })
+  expect(fake.starts).toEqual([])
+  expect(abandoned).toEqual([SEND.operationId])
 })
 
 it('refuses when the binding is revoked while the access probe is blocked', async () => {
@@ -838,6 +843,7 @@ it('binds a trial to the immutable approval fields only', () => {
 it('names a drifted capability and an unusable timeout in the binding', () => {
   const probe = { contracts: CONTRACTS, support: { ...QUALIFIED_SUPPORT, hardCostCap: false } }
   expect(bindingProblems(BINDING, probe, SEND, NOW).map(({ code }) => code)).toEqual([
+    'cost_cap_not_hard',
     'measured_capability_changed'
   ])
   expect(
