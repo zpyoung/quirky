@@ -105,21 +105,24 @@ export class TraceReaders {
   revisions(store: string, project: string): (record: ChatRecord) => string {
     const scopes = this.scopes(project).map((scope) => ({
       ...scope,
-      bounds: scope.collection === null ? null : this.runBounds(scope.collection)
+      bounds: scope.collection === null ? null : this.runBounds(scope.collection),
+      hasLost: scope.collection !== null && this.lostEvents(scope.collection) > 0
     }))
     return ({ provider, sessionId }) => {
       const scope = scopes.find(({ agent }) => agent === provider)
       if (!scope?.collection || !scope.exportTo.includes(store)) {
         return scope?.collection ? 'not-shared' : 'off'
       }
-      const { collection, workspaces, branches, limits, bounds } = scope
+      const { collection, workspaces, branches, limits, bounds, hasLost } = scope
       const run = this.runName(collection, this.deps.traces.storedName(collection, sessionId))
       return JSON.stringify([
         collection,
         workspaces,
         branches,
         limits.maxAgeDays,
-        bounds?.get(run) ?? null
+        bounds?.get(run) ?? null,
+        // Another chat's gap makes this one's trace partial, and closing it makes it whole again.
+        hasLost
       ])
     }
   }
@@ -156,8 +159,7 @@ export class TraceReaders {
     if (held.length > 0) {
       control.expose(collection, store)
     }
-    const { refused } = events.tally(collection)
-    const lost = refused + events.sequences.missing(collection)
+    const lost = this.lostEvents(collection)
     const captureKey = this.deps.traces.captureKey(collection)
     return {
       collection,
@@ -172,6 +174,11 @@ export class TraceReaders {
       attemptName: (attempt) =>
         this.deps.traces.storedName(collection, traceToken(captureKey, attempt))
     }
+  }
+
+  private lostEvents(collection: string): number {
+    const events = this.deps.events()
+    return events ? events.tally(collection).refused + events.sequences.missing(collection) : 0
   }
 
   /** Counting them reads the whole collection, and a pass asks once for each record. */

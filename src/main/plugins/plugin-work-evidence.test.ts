@@ -540,6 +540,26 @@ describe('the record', () => {
     expect(await traceNow()).toMatchObject({ spend: { prices: [{ micros: 2_000_000 }] } })
   })
 
+  it('is news once an event of another chat goes missing, and once that arrives after all', async () => {
+    chat('one', { chain: [link('native-one', { observedAt: now })] })
+    chat('two')
+    await enable([READER])
+    const { list, read } = hostReader()
+    const seen = async () => ({
+      revision: (await list()).records.find(({ id }) => id === 'chat:one')?.revision,
+      state: only(await read('chat:one')).attempts[0]?.trace.state
+    })
+    await spend('one', 'native-one', '1000000')
+    const whole = await seen()
+    expect(whole.state).toBe('recorded')
+    await spend('two', 'native-two', '1000000', 3)
+    const gap = await seen()
+    expect(gap.state).toBe('partial')
+    expect(gap.revision).not.toBe(whole.revision)
+    await spend('two', 'native-two', '1000000', 2)
+    expect(await seen()).toEqual(whole)
+  })
+
   it('says what a specialist cost by its agent’s count, only where its lead’s trace is shared', async () => {
     chat('lead')
     await enable([])
