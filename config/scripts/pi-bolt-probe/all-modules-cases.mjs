@@ -22,6 +22,7 @@ export const ALL_MODULES = [
   'edit-versions',
   'change-impact',
   'delegation',
+  'ownership',
   'project-knowledge'
 ]
 export const RECALL = 'quirky_recall_output'
@@ -127,7 +128,8 @@ const LINES = {
   'check-plan': 'Checks: ',
   trajectory: 'Activity trace: Quirky isn’t collecting',
   'tool-selection': 'Tools for: explore',
-  // This host has no plugin that could answer, so its tools are never there.
+  // This host has no plugin that could answer, so its tools are never there. It has no owners either:
+  // run-ownership-checks.mjs runs every module beside them.
   'change-impact': 'Change impact is off: it needs the Code Intelligence plugin',
   'project-knowledge': 'Knowledge: 1 waiting for your review'
 }

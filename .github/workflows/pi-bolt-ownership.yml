@@ -1,0 +1,75 @@
+name: Pi-Bolt ownership
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - '.github/workflows/pi-bolt-ownership.yml'
+      - 'config/scripts/pi-bolt-probe/**'
+      - 'plugins/issues/src/import/**'
+      - 'plugins/issues/src/workflows/**'
+      - 'plugins/ownership/quirky-plugin.json'
+      - 'plugins/ownership/src/**'
+      - 'plugins/pi-bolt/quirky-plugin.json'
+      - 'plugins/pi-bolt/src/extension/**'
+      - 'plugins/pipelines/src/one-off/**'
+      - 'plugins/pipelines/src/worker-run-recovery.ts'
+      - 'plugins/workstreams/src/providers/**'
+      - 'src/cli/plugin-build.ts'
+      - 'src/main/native-chat/agent-session-wire/structured-agent-session-chat-records.ts'
+      - 'src/main/native-chat/change-ownership/**'
+      - 'src/main/native-chat/check-plan/**'
+      - 'src/main/native-chat/delegation/**'
+      - 'src/main/pi/harness-bridge/**'
+      - 'src/main/pi/rpc-*.ts'
+      - 'src/main/plugins/**'
+      - 'src/packages/plugin-sdk/change-ownership.d.ts'
+      - 'src/packages/plugin-sdk/harness-bridge.*'
+      - 'src/packages/plugin-sdk/ownership*'
+      - 'src/shared/harness-bridge/**'
+      - 'src/shared/pi-bolt-harness-compatibility.ts'
+      - 'src/shared/verification-checklist.ts'
+      - 'tests/e2e/helpers/ownership-map-fixture.ts'
+      - '!plugins/**/*.test.ts'
+      - '!plugins/ownership/src/ui/**'
+      - '!src/main/**/*.test.ts'
+      - '!src/shared/**/*.test.ts'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # the closed-PR cleanup finds a run only by <file name>-<PR number>
+  group: pi-bolt-ownership-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  owners:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    name: Change owners with Pi-Bolt ${{ matrix.version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # the same versions as pi-bolt-compatibility.yml
+        version: ['1.5.0', '1.6.0', '1.7.2']
+    env:
+      VERSION: ${{ matrix.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Download the pinned release and check its signature and checksum
+        run: node config/scripts/pi-bolt-probe/download-pi-bolt-release.mjs "$VERSION" linux-x64 "$RUNNER_TEMP/pi-bolt"
+      - name: Ask the owners of a change, hold what they did not agree to, and restart a lost launch
+        run: |
+          set -o pipefail
+          node config/scripts/pi-bolt-probe/run-ownership-checks.mjs \
+            "$RUNNER_TEMP/pi-bolt/pi-bolt-linux-x64/pi" | tee "$RUNNER_TEMP/summary.txt"
+      - name: Show the result of every check
+        if: ${{ !cancelled() }}
+        run: |
+          { echo '```'; cat "$RUNNER_TEMP/summary.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
