@@ -54,16 +54,13 @@ export function createVerificationExtension({ hostTools, pendingPollMs = PENDING
           correctionAllowed: false
         }
         if (verdict.status === 'pending' && task.state.waitedMs < PENDING_BUDGET_MS) {
-          await runtime.commit(
-            () => ({
-              status: 'sleeping',
-              until: runtime.now() + pendingPollMs,
-              checkpoint: {
-                phase: 'ask',
-                requestKey: task.state.requestKey,
-                waitedMs: task.state.waitedMs + pendingPollMs
-              }
-            }),
+          await runtime.sleepUntil(
+            runtime.now() + pendingPollMs,
+            {
+              phase: 'ask',
+              requestKey: task.state.requestKey,
+              waitedMs: task.state.waitedMs + pendingPollMs
+            },
             context
           )
           return

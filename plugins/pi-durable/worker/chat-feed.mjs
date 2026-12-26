@@ -168,13 +168,30 @@ export function createChatFeed(session, send, fail) {
       const live = tasks.filter(
         ({ record: task }) => String(task.conversationId) === record.childId
       )
+      // No live task proves nothing on its own: the submission record says whether the child
+      // finished, failed, or has not started yet.
+      const submission = live.length
+        ? null
+        : await harness
+            .commit(
+              async (tx) =>
+                (await tx.submissionByRequest(record.childId, `child:${record.parentTaskId}`))
+                  ?.status ?? null,
+              context
+            )
+            .catch(() => null)
       const state = record.cancelled
         ? 'cancelled'
         : live.some(({ state: taskState }) => taskState.kind === 'sleeping')
           ? 'waiting'
-          : live.length > 0
+          : live.length > 0 ||
+              submission === null ||
+              submission === 'queued' ||
+              submission === 'placed'
             ? 'running'
-            : 'completed'
+            : submission === 'done'
+              ? 'completed'
+              : 'failed'
       const key = JSON.stringify([state, record.detached])
       if (sentChildren.get(record.childId) !== key) {
         sentChildren.set(record.childId, key)

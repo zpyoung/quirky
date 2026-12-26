@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import {
+  AgentDoc,
   configure,
   defineDoc,
   defineExtension,
@@ -234,6 +235,10 @@ function createSubagentTool({ hold }) {
       if (settled?.kind === 'value') {
         return text(`child ended: ${settled.value.status}`)
       }
+      // An ownerless child starts with an empty agent; give it the parent's model explicitly.
+      const parentAgent = await api
+        .snapshot(AgentDoc, api.conversationId, context)
+        .catch(() => null)
       const childId = await api.commit(async (tx) => {
         const doc = await tx.doc(ChildTasks)
         const recorded = Object.values(doc.byChild).find(
@@ -255,7 +260,13 @@ function createSubagentTool({ hold }) {
         const child = await tx.createConversation({
           ownership: detach === true ? { kind: 'ownerless' } : { kind: 'task', taskId: api.taskId }
         })
-        await configure(tx, child.id, {})
+        await configure(
+          tx,
+          child.id,
+          parentAgent?.model
+            ? { model: parentAgent.model, thinkingLevel: parentAgent.thinkingLevel }
+            : {}
+        )
         doc.byChild[String(child.id)] = {
           childId: String(child.id),
           parentTaskId: String(api.taskId),
