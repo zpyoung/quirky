@@ -175,7 +175,16 @@ describe('starting a race', () => {
     [
       'a decision is open',
       loopWith({ ownerDecisions: { pending: pendingRestore } }),
-      'Answer the open decision first.'
+      'Answer the pending decision first.'
+    ],
+    [
+      'an approved change is being applied',
+      loopWith({
+        ownerDecisions: {
+          last: { id: 'decision-1', kind: 'restore', state: 'approved', at: 2_000 }
+        }
+      }),
+      'An approved change is being applied.'
     ],
     [
       'the workers have no cost of their own',
