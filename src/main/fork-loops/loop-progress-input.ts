@@ -2,7 +2,6 @@ import {
   comparableFailure,
   REFEREE_ATTEMPT_LIMIT,
   refereeInterventions,
-  refereeSignalScope,
   refereeSignals,
   type ProgressInput,
   type RefereeAttempt,
@@ -14,6 +13,7 @@ import {
   withClosedFinding
 } from '../../shared/fork-loops/adaptive-assessment'
 import {
+  LOOP_EVIDENCE_SCOPE,
   collectScopeEvidence,
   constraintEvidence,
   latestIterationGroups,
@@ -29,7 +29,10 @@ import type {
   ProgressVerdict
 } from '../../shared/fork-loops/adaptive-observation'
 import { attemptName } from '../../shared/fork-loops/loop-checkpoint'
-import { loopProgressFindings } from '../../shared/fork-loops/loop-progress-matcher'
+import {
+  loopMatcherScope,
+  loopProgressFindings
+} from '../../shared/fork-loops/loop-progress-matcher'
 import { checkpointRoles } from '../../shared/fork-loops/loop-checkpoint-judgement'
 import type { DecideNextInput, LoopAction } from '../../shared/fork-loops/loop-decision-rules'
 import type { IterationRecord } from '../../shared/fork-loops/loop-types'
@@ -249,7 +252,12 @@ export async function loopProgressInput(
       attempts: finding.attempts.map((token) => token.replace(':', '.'))
     })),
     attempts.map(({ attempt }) => attempt),
-    refereeSignalScope(subject, objective)
+    loopMatcherScope(
+      loop.id,
+      String(loop.objective.revision),
+      scope === LOOP_EVIDENCE_SCOPE ? null : scope
+    ),
+    { subject, objective }
   )
   return {
     version: 1,

@@ -20,9 +20,24 @@ const CHECK_DELTA = {
   regressed: 'worse'
 } as const
 
+/**
+ * The matcher scope one loop objective/queue window is judged under. Producers pass this
+ * derivation to `refereeSignals` as the expected source scope; it is never taken from a
+ * finding.
+ */
+export function loopMatcherScope(
+  loopId: string,
+  objectiveRevision: string,
+  queueItemId: string | null
+): string {
+  return digest(JSON.stringify([loopId, objectiveRevision, queueItemId]))
+}
+
 function scopeOf(attempt: LoopAttempt): string {
-  return digest(
-    JSON.stringify([attempt.loopId, attempt.scope.objectiveRevision, attempt.scope.queueItemId])
+  return loopMatcherScope(
+    attempt.loopId,
+    attempt.scope.objectiveRevision,
+    attempt.scope.queueItemId
   )
 }
 

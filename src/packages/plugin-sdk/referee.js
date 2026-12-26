@@ -47,119 +47,6 @@ const SIGNAL_REASONS = {
 const VERIFIED_MIN_CONFIDENCE = 0.6
 const VERIFIED_MIN_COUNT = 3
 
-/** SHA-256 round constants derived from the roots of the first primes, so no table is trusted. */
-function primeList(count) {
-  const primes = []
-  for (let candidate = 2; primes.length < count; candidate += 1) {
-    if (primes.every((prime) => prime * prime > candidate || candidate % prime !== 0)) {
-      primes.push(candidate)
-    }
-  }
-  return primes
-}
-
-function integerSquareRoot(value) {
-  let root = value
-  let next = (root + value / root) / 2n
-  while (next < root) {
-    root = next
-    next = (root + value / root) / 2n
-  }
-  return root
-}
-
-function integerCubeRoot(value) {
-  let root = value
-  let next = (2n * root + value / (root * root)) / 3n
-  while (next < root) {
-    root = next
-    next = (2n * root + value / (root * root)) / 3n
-  }
-  return root
-}
-
-let sha256Constants = null
-function sha256ConstantsOf() {
-  if (sha256Constants === null) {
-    const primes = primeList(64)
-    sha256Constants = {
-      initial: primes
-        .slice(0, 8)
-        .map((prime) => Number(integerSquareRoot(BigInt(prime) << 64n) & 0xffffffffn)),
-      round: primes.map((prime) => Number(integerCubeRoot(BigInt(prime) << 96n) & 0xffffffffn))
-    }
-  }
-  return sha256Constants
-}
-
-const rotateRight = (value, bits) => (value >>> bits) | (value << (32 - bits))
-
-/** SHA-256 of `text` as hex, computed locally so the SDK needs no platform crypto. */
-function sha256Hex(text) {
-  const { initial, round } = sha256ConstantsOf()
-  const bytes = new TextEncoder().encode(text)
-  const paddedLength = Math.ceil((bytes.length + 9) / 64) * 64
-  const message = new Uint8Array(paddedLength)
-  message.set(bytes)
-  message[bytes.length] = 0x80
-  const view = new DataView(message.buffer)
-  view.setUint32(paddedLength - 4, (bytes.length * 8) >>> 0)
-  view.setUint32(paddedLength - 8, Math.floor(bytes.length / 2 ** 29))
-  const state = [...initial]
-  const words = new Uint32Array(64)
-  for (let offset = 0; offset < paddedLength; offset += 64) {
-    for (let index = 0; index < 16; index += 1) {
-      words[index] = view.getUint32(offset + index * 4)
-    }
-    for (let index = 16; index < 64; index += 1) {
-      const s0 =
-        rotateRight(words[index - 15], 7) ^
-        rotateRight(words[index - 15], 18) ^
-        (words[index - 15] >>> 3)
-      const s1 =
-        rotateRight(words[index - 2], 17) ^
-        rotateRight(words[index - 2], 19) ^
-        (words[index - 2] >>> 10)
-      words[index] = (words[index - 16] + s0 + words[index - 7] + s1) >>> 0
-    }
-    let [a, b, c, d, e, f, g, h] = state
-    for (let index = 0; index < 64; index += 1) {
-      const sum1 = rotateRight(e, 6) ^ rotateRight(e, 11) ^ rotateRight(e, 25)
-      const choice = (e & f) ^ (~e & g)
-      const temp1 = (h + sum1 + choice + round[index] + words[index]) >>> 0
-      const sum0 = rotateRight(a, 2) ^ rotateRight(a, 13) ^ rotateRight(a, 22)
-      const majority = (a & b) ^ (a & c) ^ (b & c)
-      const temp2 = (sum0 + majority) >>> 0
-      h = g
-      g = f
-      f = e
-      e = (d + temp1) >>> 0
-      d = c
-      c = b
-      b = a
-      a = (temp1 + temp2) >>> 0
-    }
-    state[0] = (state[0] + a) >>> 0
-    state[1] = (state[1] + b) >>> 0
-    state[2] = (state[2] + c) >>> 0
-    state[3] = (state[3] + d) >>> 0
-    state[4] = (state[4] + e) >>> 0
-    state[5] = (state[5] + f) >>> 0
-    state[6] = (state[6] + g) >>> 0
-    state[7] = (state[7] + h) >>> 0
-  }
-  return state.map((word) => word.toString(16).padStart(8, '0')).join('')
-}
-
-/**
- * The one scope a signal may carry for an input: a bounded digest of the length-prefixed
- * subject/objective tuple, so separator characters cannot confuse identities and
- * production-length subjects and objectives still fit the wire token.
- */
-export function refereeSignalScope(subject, objective) {
-  return sha256Hex(`${subject.length}:${subject}:${objective.length}:${objective}`)
-}
-
 const isToken = (value) => matches(value, TOKEN)
 const isCount = (value) => Number.isInteger(value) && value >= 0
 const isAmount = (value) => Number.isFinite(value) && value >= 0
@@ -190,7 +77,8 @@ function isSignal(value) {
     hasExactKeys(value, [
       'version',
       'pattern',
-      'scope',
+      'subject',
+      'objective',
       'status',
       'confidence',
       'evidence',
@@ -199,7 +87,8 @@ function isSignal(value) {
     ]) &&
     value.version === 1 &&
     SIGNAL_PATTERNS.includes(value.pattern) &&
-    isToken(value.scope) &&
+    isToken(value.subject) &&
+    isToken(value.objective) &&
     (value.status === 'open' || value.status === 'recovered') &&
     isAmount(value.confidence) &&
     value.confidence <= 1 &&
@@ -263,10 +152,6 @@ export function isProgressInput(value) {
     return false
   }
   const names = new Set(value.attempts.map(({ attempt }) => attempt))
-  const boundScope =
-    isToken(value.subject) && isToken(value.objective)
-      ? refereeSignalScope(value.subject, value.objective)
-      : null
   const about = (entry, key, valid) =>
     hasExactKeys(entry, ['attempt', key]) && isToken(entry.attempt) && valid(entry[key])
   return (
@@ -278,7 +163,9 @@ export function isProgressInput(value) {
       (isListOf(value.signals, isSignal) &&
         value.signals.every(
           (signal) =>
-            signal.scope === boundScope && signal.attempts.every((attempt) => names.has(attempt))
+            signal.subject === value.subject &&
+            signal.objective === value.objective &&
+            signal.attempts.every((attempt) => names.has(attempt))
         ))) &&
     isListOf(value.interventions, (entry) =>
       about(entry, 'action', (action) => INTERVENTIONS.includes(action))
@@ -430,12 +317,12 @@ function judge(input) {
   // change of course. Older, spanning or duplicated signals are stale, however strong.
   const indexOf = new Map(attempts.map(({ attempt }, index) => [attempt, index]))
   const cursor = Math.max(gainedAt, gainedAt + 1 + changedCourseAt)
-  const expectedScope = refereeSignalScope(input.subject, input.objective)
   const verified = [...(input.signals ?? [])]
     .sort((a, b) => b.confidence - a.confidence || b.count - a.count)
     .find(
       (signal) =>
-        signal.scope === expectedScope &&
+        signal.subject === input.subject &&
+        signal.objective === input.objective &&
         signal.status === 'open' &&
         signal.confidence >= VERIFIED_MIN_CONFIDENCE &&
         signal.count >= VERIFIED_MIN_COUNT &&
@@ -707,14 +594,20 @@ function downgradedConfidence(finding) {
 }
 
 /**
- * The signals an input may carry for matcher `findings`, bound to `scope` (the builder's
- * `${subject}:${objective}`): a finding with a foreign, duplicate or out-of-input attempt,
- * or with empty, duplicate or non-token evidence, is dropped whole — never trimmed into an
- * apparently actionable subset. Recovered findings ride along as history; the judge ignores
- * them.
+ * The signals an input may carry for matcher `findings`. `sourceScope` is the matcher scope
+ * the producer itself derived for this subject/objective/queue — never a value taken from a
+ * finding — and a finding whose scope differs is dropped whole, however valid its attempts
+ * and evidence look. Findings with foreign, duplicate or out-of-input attempts, or with
+ * empty or duplicate evidence, are likewise dropped whole. Kept signals carry the checked
+ * `identity` fields exactly; the judge ignores recovered ones.
  */
-export function refereeSignals(findings, attempts, scope) {
-  if (!Array.isArray(findings) || !isToken(scope)) {
+export function refereeSignals(findings, attempts, sourceScope, identity) {
+  if (
+    !Array.isArray(findings) ||
+    !isToken(sourceScope) ||
+    !isToken(identity?.subject) ||
+    !isToken(identity?.objective)
+  ) {
     return []
   }
   const named = new Set(attempts)
@@ -730,13 +623,15 @@ export function refereeSignals(findings, attempts, scope) {
         finding?.version === 1 &&
         SIGNAL_PATTERNS.includes(finding.pattern) &&
         (finding.status === 'open' || finding.status === 'recovered') &&
+        finding.scope === sourceScope &&
         complete(finding.attempts, (attempt) => named.has(attempt)) &&
         complete(finding.evidence, (id) => isToken(id))
     )
     .map((finding) => ({
       version: 1,
       pattern: finding.pattern,
-      scope,
+      subject: identity.subject,
+      objective: identity.objective,
       status: finding.status,
       confidence: downgradedConfidence(finding),
       evidence: finding.evidence.slice(0, REFEREE_ATTEMPT_LIMIT),
@@ -746,7 +641,7 @@ export function refereeSignals(findings, attempts, scope) {
     }))
     .sort((a, b) => a.pattern.localeCompare(b.pattern) || a.firstIndex - b.firstIndex)
     .filter((signal) => {
-      const key = `${signal.pattern}:${signal.scope}:${signal.attempts.join(',')}`
+      const key = `${signal.pattern}:${signal.subject}:${signal.objective}:${signal.attempts.join(',')}`
       if (seen.has(key)) {
         return false
       }

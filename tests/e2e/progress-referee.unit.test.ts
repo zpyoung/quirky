@@ -1,6 +1,5 @@
 import {
   assessProgress,
-  refereeSignalScope,
   type ProgressInput,
   type RefereeProvider,
   type RefereeRecord
@@ -501,9 +500,8 @@ describe('matcher signals carried to the referee', () => {
         count: 3
       })
     ])
-    expect(inputs.at(-1)?.signals?.[0]?.scope).toBe(
-      refereeSignalScope(inputs.at(-1)?.subject ?? '', inputs.at(-1)?.objective ?? '')
-    )
+    expect(inputs.at(-1)?.signals?.[0]?.subject).toBe(inputs.at(-1)?.subject)
+    expect(inputs.at(-1)?.signals?.[0]?.objective).toBe(inputs.at(-1)?.objective)
   })
 
   it('carries the same verified signal from a loop', async () => {
@@ -516,9 +514,8 @@ describe('matcher signals carried to the referee', () => {
         count: 3
       })
     ])
-    expect(inputs.at(-1)?.signals?.[0]?.scope).toBe(
-      refereeSignalScope(inputs.at(-1)?.subject ?? '', inputs.at(-1)?.objective ?? '')
-    )
+    expect(inputs.at(-1)?.signals?.[0]?.subject).toBe(inputs.at(-1)?.subject)
+    expect(inputs.at(-1)?.signals?.[0]?.objective).toBe(inputs.at(-1)?.objective)
   })
 
   it('carries no identical-failure signal while failures keep changing', async () => {

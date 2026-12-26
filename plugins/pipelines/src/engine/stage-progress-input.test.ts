@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { HandoffAllowance } from '@quirky/plugin-sdk/handoff'
-import { assessProgress, isProgressInput, refereeSignalScope } from '@quirky/plugin-sdk/referee'
+import { assessProgress, isProgressInput } from '@quirky/plugin-sdk/referee'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import type { PipelineRunRecord, StageRunState } from './run-state'
 import { stageProgressInput } from './stage-progress-input'
@@ -64,8 +64,10 @@ describe('stageProgressInput matcher signals', () => {
         count: 3
       })
     ])
-    expect(input.signals?.[0]?.scope).toBe(refereeSignalScope(input.subject, input.objective))
-    expect(input.signals?.[0]?.scope.length).toBeLessThanOrEqual(128)
+    expect(input.signals?.[0]?.subject).toBe(input.subject)
+    expect(input.signals?.[0]?.objective).toBe(input.objective)
+    expect(input.signals?.[0]?.subject?.length).toBeLessThanOrEqual(128)
+    expect(input.signals?.[0]?.objective?.length).toBeLessThanOrEqual(128)
     expect(isProgressInput(input)).toBe(true)
     expect(assessProgress(input)).toMatchObject({ action: 'reset', reason: 'approach_repeated' })
   })

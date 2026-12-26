@@ -6,7 +6,6 @@ import {
   decideReferee,
   isProgressInput,
   refereeHandoffChoice,
-  refereeSignalScope,
   refereeSignals,
   settleRefereeOutcome,
   type RefereeProvider
@@ -190,11 +189,12 @@ describe('referee provider', () => {
 })
 
 describe('referee signals', () => {
-  const SCOPE = refereeSignalScope('loop:1', 'objective:1')
+  const SOURCE = 'matcher-internal'
+  const IDENTITY = { subject: 'loop:1', objective: 'objective:1' }
   const finding = (overrides: Partial<ProgressFinding>): ProgressFinding => ({
     version: 1,
     pattern: 'identical-failure-retry',
-    scope: 'matcher-internal',
+    scope: SOURCE,
     actor: 'agent',
     status: 'open',
     reason: 'identical_failure',
@@ -209,14 +209,13 @@ describe('referee signals', () => {
     ...overrides
   })
 
-  it('binds findings to the input scope with numeric confidence', () => {
+  it('binds findings from the producer source scope to the checked identity', () => {
     expect(
       refereeSignals(
         [
           finding({}),
           finding({
             pattern: 'regression',
-            scope: 'matcher-other',
             status: 'recovered',
             confidence: 'low',
             evidence: ['e9'],
@@ -225,13 +224,15 @@ describe('referee signals', () => {
           })
         ],
         ['1', '2', '3'],
-        SCOPE
+        SOURCE,
+        IDENTITY
       )
     ).toEqual([
       {
         version: 1,
         pattern: 'identical-failure-retry',
-        scope: SCOPE,
+        subject: 'loop:1',
+        objective: 'objective:1',
         status: 'open',
         confidence: 0.9,
         evidence: ['e1', 'e2', 'e3'],
@@ -241,13 +242,23 @@ describe('referee signals', () => {
       {
         version: 1,
         pattern: 'regression',
-        scope: SCOPE,
+        subject: 'loop:1',
+        objective: 'objective:1',
         status: 'recovered',
         confidence: 0.4,
         evidence: ['e9'],
         attempts: ['3'],
         count: 3
       }
+    ])
+  })
+
+  it('drops a finding whose source scope differs, however identical its ids and evidence', () => {
+    const matching = finding({})
+    const foreign = finding({ scope: 'matcher-other' })
+    expect(refereeSignals([foreign], ['1', '2'], SOURCE, IDENTITY)).toEqual([])
+    expect(refereeSignals([matching, foreign], ['1', '2'], SOURCE, IDENTITY)).toEqual([
+      expect.objectContaining({ pattern: 'identical-failure-retry', attempts: ['1', '2'] })
     ])
   })
 
@@ -262,23 +273,35 @@ describe('referee signals', () => {
           finding({ evidence: ['raw command'] })
         ],
         ['1', '2', '3'],
-        SCOPE
+        SOURCE,
+        IDENTITY
       )
     ).toEqual([])
   })
 
   it('never reads error-less evidence as confident', () => {
     expect(
-      refereeSignals([finding({ missingEvidence: ['error-signature'] })], ['1', '2'], SCOPE)
+      refereeSignals(
+        [finding({ missingEvidence: ['error-signature'] })],
+        ['1', '2'],
+        SOURCE,
+        IDENTITY
+      )
     ).toEqual([expect.objectContaining({ confidence: 0.4 })])
   })
 
   it('dedupes the same finding repeated', () => {
-    expect(refereeSignals([finding({}), finding({})], ['1', '2'], SCOPE)).toHaveLength(1)
+    expect(refereeSignals([finding({}), finding({})], ['1', '2'], SOURCE, IDENTITY)).toHaveLength(1)
   })
 
-  it('refuses to bind signals to an unusable scope', () => {
-    expect(refereeSignals([finding({})], ['1', '2'], 'has spaces')).toEqual([])
+  it('refuses an unusable source scope or identity', () => {
+    expect(refereeSignals([finding({})], ['1', '2'], 'has spaces', IDENTITY)).toEqual([])
+    expect(
+      refereeSignals([finding({})], ['1', '2'], SOURCE, {
+        subject: 'has spaces',
+        objective: 'objective:1'
+      })
+    ).toEqual([])
   })
 })
 
@@ -290,7 +313,8 @@ describe('old strict inputs', () => {
         {
           version: 1 as const,
           pattern: 'identical-failure-retry' as const,
-          scope: refereeSignalScope('example:work', 'goal:1'),
+          subject: 'example:work',
+          objective: 'goal:1',
           status: 'open' as const,
           confidence: 0.9,
           evidence: ['e1', 'e2', 'e3'],

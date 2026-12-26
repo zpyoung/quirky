@@ -71,7 +71,8 @@ export type ProgressInput = {
 /**
  * One shared-matcher pattern over the input's attempts, in the wire's own terms: confidence is
  * numeric, `attempts` names attempts in this input, and `evidence` carries event IDs only.
- * `scope` binds the signal to exactly one input: `refereeSignalScope(subject, objective)`.
+ * `subject` and `objective` bind the signal to exactly one input, each checked as its own
+ * bounded token and compared exactly against the input's fields.
  */
 export type RefereeSignal = {
   version: 1
@@ -82,7 +83,8 @@ export type RefereeSignal = {
     | 'spend-without-gain'
     | 'overlapping-delegation'
     | 'regression'
-  scope: string
+  subject: string
+  objective: string
   status: 'open' | 'recovered'
   confidence: number
   evidence: string[]
@@ -178,11 +180,6 @@ export type RefereeRecord = {
   outcome: { attempt: string; progress: RefereeProgress } | null
 }
 
-/**
- * The bounded scope a signal carries for one input: a digest of the length-prefixed
- * subject/objective tuple, shared by validators and producers.
- */
-export declare function refereeSignalScope(subject: string, objective: string): string
 export declare function isProgressInput(value: unknown): value is ProgressInput
 export declare function isRefereeRecommendation(value: unknown): value is RefereeRecommendation
 export declare function comparableFailure(output: string): string
@@ -207,14 +204,16 @@ export declare function refereeInterventions(
   records: readonly RefereeRecord[]
 ): ProgressInput['interventions']
 /**
- * The signals an input may carry for `findings`, bound to `scope`: a finding with a foreign,
- * duplicate or out-of-input attempt, or empty or duplicate evidence, is dropped whole.
- * Recovered findings ride along as history and unknown matcher versions are dropped.
+ * The signals an input may carry for `findings`: `sourceScope` is the matcher scope the
+ * producer derived for this subject/objective/queue (never taken from a finding), and a
+ * finding whose scope differs, or with foreign, duplicate or out-of-input attempts, or
+ * empty or duplicate evidence, is dropped whole. Kept signals carry `identity` exactly.
  */
 export declare function refereeSignals(
   findings: readonly ProgressFinding[] | null | undefined,
   attempts: Iterable<string>,
-  scope: string
+  sourceScope: string,
+  identity: { subject: string; objective: string }
 ): RefereeSignal[]
 export declare function refereeHandoffChoice(
   record: Pick<RefereeRecord, 'recommendation' | 'effective'>

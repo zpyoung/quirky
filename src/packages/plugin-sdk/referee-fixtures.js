@@ -1,5 +1,3 @@
-import { refereeSignalScope } from './referee.js'
-
 const AT = 1_700_000_000_000
 const FAILURE = {
   build: 'b0'.repeat(32),
@@ -54,7 +52,8 @@ const named = (list) => list.map(({ attempt, approach }) => ({ attempt, approach
 const signal = (overrides = {}) => ({
   version: 1,
   pattern: 'identical-failure-retry',
-  scope: refereeSignalScope('example:work', 'goal:1'),
+  subject: 'example:work',
+  objective: 'goal:1',
   status: 'open',
   confidence: 0.9,
   evidence: ['e1', 'e2', 'e3'],
@@ -385,7 +384,8 @@ export const REFEREE_FIXTURES = [
       objective: `definition:${'b'.repeat(64)}`,
       signals: [
         signal({
-          scope: refereeSignalScope(`stage:${'a'.repeat(64)}`, `definition:${'b'.repeat(64)}`)
+          subject: `stage:${'a'.repeat(64)}`,
+          objective: `definition:${'b'.repeat(64)}`
         })
       ]
     }),
@@ -428,7 +428,7 @@ export const REFEREE_REFUSED_INPUTS = [
   },
   {
     name: 'a matcher signal bound to another subject',
-    input: input(repeatedFailures, { signals: [signal({ scope: 'example:other:goal:1' })] })
+    input: input(repeatedFailures, { signals: [signal({ subject: 'example:other' })] })
   },
   {
     name: 'a matcher signal repeating one attempt',
