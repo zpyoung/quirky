@@ -6,6 +6,7 @@ import { mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { DelegatedProposal } from '../../../shared/delegation/delegated-task'
 import { exportTree, patchBetweenTrees } from '../../fork-loops/loop-checkpoint-tree'
+import { gitExecFileAsync } from '../../git/runner'
 import { listTreeChanges, snapshotWorkspaceTree } from '../../git/turn-tree-snapshot'
 import {
   buildCheckpointEnv,
@@ -14,6 +15,8 @@ import {
 } from '../checkpoints/git-checkpoint-env'
 
 const CAPTURE_TIMEOUT_MS = 120_000
+const DIFF_MAX_BUFFER = 64 * 1024 * 1024
+const RAW_CHANGE = /^:\d+ (\d+) [0-9a-f]+ ([0-9a-f]+) /
 /** As long as Git keeps the objects of a proposal that nothing refers to. */
 const PATCH_KEPT_MS = 14 * 86_400_000
 
@@ -40,6 +43,26 @@ export async function copyTree(workspace: string, tree: string, folder: string):
 export async function changedPaths(workspace: string, from: string, to: string): Promise<string[]> {
   const changes = await listTreeChanges(workspace, from, to)
   return changes.flatMap(({ path, oldPath }) => (oldPath ? [oldPath, path] : [path])).toSorted()
+}
+
+/** What `to` holds in each file that differs from `from`. */
+export async function changedContents(
+  workspace: string,
+  from: string,
+  to: string
+): Promise<Map<string, string>> {
+  const { stdout } = await gitExecFileAsync(['diff-tree', '-r', '-z', '--no-renames', from, to], {
+    cwd: workspace,
+    maxBuffer: DIFF_MAX_BUFFER
+  })
+  const fields = stdout.split('\0')
+  return new Map(
+    fields.flatMap((field, at): [string, string][] => {
+      const [, mode, blob] = RAW_CHANGE.exec(field) ?? []
+      const path = fields[at + 1]
+      return at % 2 === 0 && mode && blob && path ? [[path, `${mode} ${blob}`]] : []
+    })
+  )
 }
 
 /** What an edit task changed in its copy. Files Git ignores are left out, as in a commit. */

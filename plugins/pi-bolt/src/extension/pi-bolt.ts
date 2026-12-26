@@ -1,5 +1,6 @@
 import { harnessExtension } from '@quirky/plugin-sdk/harness-bridge'
 import { changeImpact } from './change-impact'
+import { changeOwners } from './change-owners'
 import { checkCorrection } from './check-correction'
 import { checkPlan } from './check-plan'
 import { delegation } from './delegation'
@@ -28,5 +29,6 @@ export default harnessExtension([
   editVersions,
   changeImpact,
   delegation,
+  changeOwners,
   projectKnowledge
 ])

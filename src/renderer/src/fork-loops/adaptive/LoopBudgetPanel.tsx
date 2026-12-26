@@ -318,7 +318,8 @@ export function LoopBudgetPanel({
   caps,
   host,
   busy,
-  onAccept
+  onAccept,
+  saysUnverifiedAgents
 }: {
   loopId: string
   loopState: LoopState
@@ -327,6 +328,8 @@ export function LoopBudgetPanel({
   host: LoopHost
   busy: boolean
   onAccept: (params: LoopAcceptUnmeasuredParams) => void
+  /** False when the card above says it. */
+  saysUnverifiedAgents?: boolean
 }): React.JSX.Element {
   const { counts, costMicros, activeMs, externalWaitMs, assumedMicros, resets } = budget
   const title = translate('fork.loops.adaptive.budget.title', 'Allowance')
@@ -384,7 +387,7 @@ export function LoopBudgetPanel({
         ) : null}
       </dl>
       {data === null && status !== 'failed' ? null : (
-        <LoopBudgetScope nestedWork={data?.nestedWork} />
+        <LoopBudgetScope nestedWork={data?.nestedWork} saysUnverified={saysUnverifiedAgents} />
       )}
       {activeMs.remainingIsUpperBound ? (
         <p className="text-xs text-status-warning-foreground">

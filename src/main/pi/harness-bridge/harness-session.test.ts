@@ -91,7 +91,8 @@ async function start(beforeSpawn: () => void = () => {}) {
       capabilities: { plugins: null },
       reportViews: () => null,
       delegation: () => null,
-      delegationTurnedOff
+      delegationTurnedOff,
+      changeOwnership: () => null
     },
     resolveLaunch: async () => ({
       command: '/host/bin/pi',
@@ -288,6 +289,7 @@ async function openedAfter(earlier: string) {
     checks: () => null,
     knowledge: () => null,
     delegation: () => null,
+    ownership: () => null,
     workspaceKind: 'folder',
     folder: stateDirectory,
     views: () => null,
@@ -339,6 +341,7 @@ it('takes back what an earlier process said once every module is off', async () 
       'edit-versions',
       'change-impact',
       'delegation',
+      'ownership',
       'project-knowledge'
     ]
   })

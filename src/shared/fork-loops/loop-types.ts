@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { RecoveryState } from '../../packages/plugin-sdk/recovery-state'
 import { isTuiAgent } from '../tui-agent-config'
 import type { RuntimeTerminalWait } from '../runtime-terminal-contracts'
 import type { TuiAgent } from '../tui-agent'
@@ -243,7 +244,9 @@ export const LoopSnapshotSchema = z
       .strict()
       .optional(),
     /** The latest race; absent until the loop raced. */
-    race: LoopRaceSummarySchema.optional()
+    race: LoopRaceSummarySchema.optional(),
+    /** Why an adaptive loop waits and what is uncertain. An older host sends none. */
+    recovery: z.custom<RecoveryState>().optional()
   })
   .strict()
 export type LoopSnapshot = Omit<z.infer<typeof LoopSnapshotSchema>, 'agent'> & { agent: TuiAgent }

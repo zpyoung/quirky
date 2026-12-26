@@ -163,3 +163,79 @@ describe('resuming a chat from a late CI result', () => {
     expect(chat.records.ciWatch(CHAT)).toMatchObject({ host: 'local' })
   })
 })
+
+describe('a held chat and a delivering watch', () => {
+  it('stays held until the owner decision lands, then resumes once', async () => {
+    const { ran, notice, turn, sent, setHeld, recheck, idle } = await pushed({ held: true })
+    ran(failed)
+    await notice('failed')
+    await turn('turn-1', 'completed')
+    await idle()
+    expect(sent).toEqual([])
+
+    setHeld(false)
+    recheck()
+    await vi.waitFor(() => expect(sent).toHaveLength(1), 10_000)
+    expect(sent).toHaveLength(1)
+  })
+
+  it('only the current attempt continues after a rerun overtakes a held failure', async () => {
+    const { chat, ran, notice, turn, sent, setHeld, recheck, idle } = await pushed({
+      held: true
+    })
+    ran([{ workflowRunId: 99, checkRunId: 7, conclusion: 'failure' }])
+    await notice('failed')
+    await turn('turn-1', 'completed')
+    await idle()
+    expect(sent).toEqual([])
+
+    ran([{ workflowRunId: 100, checkRunId: 8, status: 'in_progress', conclusion: null }])
+    setHeld(false)
+    recheck()
+    await idle()
+    expect(sent).toEqual([])
+
+    ran([{ workflowRunId: 100, checkRunId: 8, conclusion: 'failure' }])
+    await notice('failed')
+    await vi.waitFor(() => expect(sent).toHaveLength(1), 10_000)
+    expect(chat.records.ciWatch(CHAT)?.checks).toMatchObject([
+      { checkId: 'ui', runId: '100', checkRunId: '8' }
+    ])
+  })
+
+  it('does not resend a claimed correction after the files were edited', async () => {
+    const { chat, ran, notice, turn, sent, restart, idle } = await pushed({
+      failFirstSend: true
+    })
+    ran(failed)
+    await notice('failed')
+    await turn('turn-1', 'completed')
+    await vi.waitFor(() => expect(sent).toHaveLength(1), 10_000)
+    expect(chat.records.ciWatch(CHAT)).toMatchObject({ state: 'delivering' })
+
+    chat.write('src/retry.ts', 'edited after the claim\n')
+    await restart()
+    await idle()
+    expect(sent).toHaveLength(1)
+    expect(chat.records.corrections(CHAT)).toMatchObject([{ state: 'claimed' }])
+  })
+
+  it('supersedes the saved message when the same commit was rerun', async () => {
+    const { chat, ran, notice, turn, sent, restart } = await pushed({ failFirstSend: true })
+    ran([{ workflowRunId: 99, checkRunId: 7, conclusion: 'failure' }])
+    await notice('failed')
+    await turn('turn-1', 'completed')
+    await vi.waitFor(() => expect(sent).toHaveLength(1), 10_000)
+
+    ran([{ workflowRunId: 100, checkRunId: 8, conclusion: 'failure' }])
+    await restart()
+    await vi.waitFor(() =>
+      expect(chat.records.ciWatch(CHAT)).toMatchObject({
+        state: 'delivered',
+        reason: 'attempt_superseded'
+      })
+    , 10_000)
+    expect(sent).toHaveLength(1)
+    expect(chat.records.corrections(CHAT)).toMatchObject([{ state: 'not-continued' }])
+  })
+})

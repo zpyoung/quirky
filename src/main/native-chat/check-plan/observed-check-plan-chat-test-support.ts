@@ -32,7 +32,7 @@ export async function openObservedChat(
   /** Set to also follow what the agent claims, with what Observe answers of a turn. */
   claimsWith?: { trace?: ReadChatTurnTrace },
   /** Set to also resume the chat from a late CI failure; turnedOn is the module's switch. */
-  resumeWith?: { turnedOn?: boolean; failFirstSend?: boolean }
+  resumeWith?: { turnedOn?: boolean; failFirstSend?: boolean; held?: boolean }
 ) {
   const chat = openCheckPlanChat(kind)
   const rig = await openProviderTimelineRig()
@@ -43,6 +43,7 @@ export async function openObservedChat(
   /** Every correction message the host tried to send into the chat, successful or not. */
   const sent: { sessionId: string; text: string; clientOperationId: string; failed: boolean }[] = []
   let sendAttempts = 0
+  let heldNow = resumeWith?.held === true
   const watch = () => {
     corrections = new CheckCorrections({
       records: chat.records,
@@ -67,6 +68,10 @@ export async function openObservedChat(
             return 'sent'
           },
           correctionTurnedOn: () => resumeWith.turnedOn !== false,
+          directory: async () => chat.directory,
+          member: () => ({ key: 'workspace:one', host: 'local' }),
+          held: async () => heldNow,
+          now: () => chat.world.now,
           recheck: (sessionId) => observer.recheck(sessionId),
           logger: LOGGER
         })
@@ -164,6 +169,10 @@ export async function openObservedChat(
     chat,
     append,
     sent,
+    setHeld: (held: boolean) => {
+      heldNow = held
+    },
+    recheck: () => observer.recheck(CHAT),
     idle: () => observer.idle(),
     turnEnded: () => observer.turnEnded(CHAT, 60_000),
     turn,

@@ -15,10 +15,12 @@ import { ProviderAcquisitionStarts } from '../provider-process/provider-acquisit
 import type { ChatCheckPlan } from '../native-chat/check-plan/host-check-plan'
 import type { ChatContext } from '../native-chat/chat-context/chat-context'
 import { DELEGATION_CONTRACT } from '../../shared/harness-bridge/delegation-contract'
+import { OWNERSHIP_CONTRACT } from '../../shared/harness-bridge/ownership-contract'
 import {
   PINNED_CONTEXT_CONTRACT,
   PRESENT_CONTRACT
 } from '../../shared/harness-bridge/harness-module-contracts'
+import type { ChatOwnership } from '../native-chat/change-ownership/chat-ownership'
 import type { ChatDelegation } from '../native-chat/delegation/chat-delegation'
 import type { ChatKnowledge } from '../native-chat/project-knowledge/host-project-knowledge'
 import type { HarnessCapabilitySources } from './harness-bridge/chat-capabilities'
@@ -52,6 +54,8 @@ export type PiRpcSessionAdapterDeps = PiRpcSessionDeps & {
     reportViews: (sessionId: string) => ChatReports | null
     /** What a chat may hand to specialists; null while no host can. */
     delegation: (sessionId: string) => ChatDelegation | null
+    /** The owners of what a chat changes; null while no host can tell. */
+    changeOwnership: (sessionId: string) => ChatOwnership | null
     /** The person turned delegation off, for chats whose program is gone too. */
     delegationTurnedOff: (agent: string) => void
   }
@@ -205,6 +209,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
       capabilities: harness.capabilities,
       views: () => harness.reportViews(session),
       delegation: () => harness.delegation(session),
+      ownership: () => harness.changeOwnership(session),
       logger
     })
   }
@@ -231,6 +236,11 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
     const extension = this.deps.profile?.harnessExtension
     return extension ? (extension.approved()?.modules.includes(PRESENT_CONTRACT.id) ?? false) : null
   }
+
+  changeOwners: NonNullable<StructuredAgentSessionAdapter['changeOwners']> = () =>
+    this.deps.profile?.harnessExtension?.approved()?.modules.includes(OWNERSHIP_CONTRACT.id)
+      ? (this.deps.harness?.capabilities.ownership ?? null)
+      : null
 
   open: NonNullable<StructuredAgentSessionAdapter['open']> = async (input) => {
     const session = this.sessions.get(input.sessionId)

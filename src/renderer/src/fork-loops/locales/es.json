@@ -1546,6 +1546,15 @@
           "askBeforeReset": "Preguntarme antes de empezar una sesión nueva",
           "askBeforeResetHint": "El bucle se pausa antes de cerrar una sesión estancada.",
           "resetHostTooOld": "La versión de Quirky de este host no puede preguntar antes de empezar una sesión nueva. Actualiza Quirky en el host."
+        },
+        "wait": {
+          "title": "Requiere atención",
+          "hostTooOld": "La versión de Quirky de este host no puede indicar por qué espera este bucle ni qué es incierto. Actualiza Quirky en el host.",
+          "turnUnconfirmed": "Quirky no puede confirmar qué hizo el agente con su último prompt. Revisa primero su pestaña, porque al reanudar puede enviarse el mismo prompt otra vez.",
+          "agentWaiting": "El agente te espera en su pestaña.",
+          "raceWorkerUnverified": "Quirky no puede saber si un agente de la última carrera sigue en ejecución.",
+          "startedAgentUnverified": "Quirky no puede saber si un agente que inició este bucle sigue en ejecución.",
+          "startedAgentNotStopped": "Se pidió a un agente que inició este bucle que se detuviera, y Quirky no puede confirmar que lo hiciera."
         }
       }
     }

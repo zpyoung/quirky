@@ -121,6 +121,21 @@ export class CheckPlanObserver {
     return this.states.get(sessionId)?.journalRef.deref() ?? null
   }
 
+  /** Whether the chat's agent is in a turn, as far as its journal says. */
+  isWorking(sessionId: string): boolean {
+    return this.states.get(sessionId)?.running ?? false
+  }
+
+  /** Whether its journal is open here and has no tool call yet. */
+  isUntouched(sessionId: string): boolean {
+    const journal = this.journal(sessionId)
+    let called = journal === null
+    journal?.visitItemsWithLinkage((_itemId, _sequence, body) => {
+      called ||= body.kind === 'tool-call'
+    })
+    return !called
+  }
+
   /** Judges the chat again, for news that no journal commit carries. */
   recheck(sessionId: string): void {
     const state = this.states.get(sessionId)
@@ -255,15 +270,9 @@ export class CheckPlanObserver {
   }
 
   private begin(sessionId: string, state: SessionState): void {
-    const untouched = (): boolean => {
-      const journal = state.journalRef.deref()
-      let called = journal === undefined
-      journal?.visitItemsWithLinkage((_itemId, _sequence, body) => {
-        called ||= body.kind === 'tool-call'
-      })
-      return !called
-    }
-    this.enqueue(sessionId, state, () => this.deps.service.begin(sessionId, untouched))
+    this.enqueue(sessionId, state, () =>
+      this.deps.service.begin(sessionId, () => this.isUntouched(sessionId))
+    )
   }
 
   private remember(sessionId: string, state: SessionState): void {
@@ -327,7 +336,7 @@ export class CheckPlanObserver {
       const journal = state.journalRef.deref()
       return journal ? callsAfterTurn(journal, turn.itemId) : new Set()
     }
-    const judge = () => this.deps.service.judge(sessionId, laterCalls)
+    const judge = () => this.judge(sessionId, state, laterCalls)
     // Once the whole commit is scanned, which can hold the end of the turn's last run.
     const early = Promise.resolve()
       .then(judge)
@@ -466,15 +475,24 @@ export class CheckPlanObserver {
       if (state.lastRefresh === own) {
         state.lastRefresh = null
       }
-      const judged = isOver() ? null : await this.deps.service.judge(sessionId)
+      const judged = isOver() ? null : await this.judge(sessionId, state)
       if (!isOver()) {
         await this.show(sessionId, state, turn, judged)
+        if (state.review) {
+          await this.deps.afterCiRead?.(sessionId, state.review)
+        }
       } else if (!state.row) {
         // The end of a turn is judged by itself, and so is a new one where a row can change.
         this.refresh(sessionId, state)
       }
     })
     state.lastRefresh = own
+  }
+
+  /** A row that says something is brought up to date even when there is nothing left to say. */
+  private judge(sessionId: string, state: SessionState, laterCalls?: () => ReadonlySet<string>) {
+    const isShown = (state.row?.checklist.items.length ?? 0) > 0
+    return this.deps.service.judge(sessionId, laterCalls, isShown)
   }
 
   private async show(

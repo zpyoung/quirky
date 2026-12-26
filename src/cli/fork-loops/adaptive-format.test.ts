@@ -13,7 +13,10 @@ import {
 } from '../../shared/fork-loops/adaptive-loop.test-fixture'
 import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
 import type { IterationDetail } from '../../shared/fork-loops/api'
-import { LOOPS_DECISIONS_RUNTIME_CAPABILITY } from '../../shared/fork-loops/capability'
+import {
+  LOOPS_BUDGET_RUNTIME_CAPABILITY,
+  LOOPS_DECISIONS_RUNTIME_CAPABILITY
+} from '../../shared/fork-loops/capability'
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
 import type { LoopRubricJudgmentView } from '../../shared/fork-loops/loop-rubric-judgment'
 import type { HandlerContext } from '../dispatch'
@@ -135,7 +138,8 @@ describe('loop show for a loop with a goal', () => {
         state: 'paused',
         pauseReason: 'ask-before-next',
         pauseDetail: 'usage-unmeasured'
-      })
+      }),
+      [LOOPS_BUDGET_RUNTIME_CAPABILITY]
     )
     expect(text).toContain("Next: Say what to count for the usage that wasn't measured")
     expect(text).toContain('quirky loop accept-usage loop-1 --operation <operationId>')

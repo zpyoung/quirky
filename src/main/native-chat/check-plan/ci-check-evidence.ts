@@ -9,6 +9,11 @@ import { classifyCheckOutcome } from '../../../shared/provider-check-summary'
 import { getPRChecksViaRestFallback } from '../../github/client/check/get-pr-checks'
 import { resolveGitHubRepoExecution } from '../../github/github-api-repository'
 import { getCommitPipelineJobs } from '../../gitlab/commit-pipeline-jobs'
+import type { PolicyCheck } from './check-policy'
+import type { CheckPlanRecords } from './check-plan-records'
+import { checkExpectation, lastAttempt, type CheckBindings } from './check-verdicts'
+import { policyInForce, readPolicyText } from './policy-in-force'
+import { commitCheckInput, workspaceCommit } from './workspace-check-input'
 
 export type ReadCiChecks = (
   directory: string,
@@ -102,4 +107,106 @@ export function ciOutcome(
     }
   }
   return { status: worst ?? 'unavailable', reason: null, url, startedAt, runId, checkRunId }
+}
+
+/** What a CI read needs of the chat's situation, without the service that owns it. */
+export type CiSituation = {
+  directory: string
+  checks: PolicyCheck[]
+  bindings: CheckBindings
+  requirementsSince: number | null
+}
+
+export type CiReadDeps = {
+  records: CheckPlanRecords
+  directory: (sessionId: string) => Promise<string | null>
+  situation: (sessionId: string) => Promise<CiSituation | null>
+  readCi: ReadCiChecks
+  time: () => string
+}
+
+/** Reads CI again for the commit the workspace is on, unless every check passed there or it is
+ *  `justRead`. */
+export async function readOpenCiChecks(
+  deps: CiReadDeps,
+  sessionId: string,
+  review: ChatReviewLink,
+  justRead: string | null
+): Promise<{ read: boolean; waiting: boolean }> {
+  const directory = await deps.directory(sessionId)
+  const stored = deps.records.plan(sessionId)
+  if (directory === null || !stored) {
+    return { read: false, waiting: false }
+  }
+  const { policy } = policyInForce(stored.baseline.policyText, await readPolicyText(directory))
+  const checks = (policy?.checks ?? []).filter(({ ci }) => ci)
+  const commit = checks.length > 0 ? await workspaceCommit(directory) : null
+  const statuses = () => {
+    const records = deps.records.results(sessionId)
+    return checks.map(
+      (check) => records.find(({ id }) => id === `ci:${commit}:${check.id}`)?.result.status
+    )
+  }
+  const read =
+    commit !== null && commit !== justRead && statuses().some((status) => status !== 'passed')
+  if (read) {
+    await readCiChecks(deps, sessionId, review, commit)
+  }
+  return { read, waiting: commit !== null && statuses().includes('pending') }
+}
+
+/** Reads CI for `head`; `null` means the commit the workspace is on. */
+export async function readCiChecks(
+  deps: CiReadDeps,
+  sessionId: string,
+  review: ChatReviewLink,
+  head: string | null
+): Promise<void> {
+  const situation = await deps.situation(sessionId)
+  const checks = situation?.checks ?? []
+  if (!situation || checks.length === 0) {
+    return
+  }
+  const { directory, bindings } = situation
+  const commit = head ?? (await workspaceCommit(directory))
+  const input = commit && (await commitCheckInput(directory, commit))
+  const reported = input && (await deps.readCi(directory, review, commit))
+  if (!input || !reported || reported.length === 0) {
+    return
+  }
+  for (const check of checks) {
+    const { status, reason, url, startedAt, runId, checkRunId } = ciOutcome(
+      check.ci ?? [],
+      reported
+    )
+    const recordId = `ci:${commit}:${check.id}`
+    const known = deps.records.results(sessionId)
+    const own = known.find(({ id }) => id === recordId)
+    // A run from before this scope was approved can't speak for it.
+    const inScope =
+      situation.requirementsSince === null ||
+      (startedAt !== null && startedAt >= situation.requirementsSince)
+    const expected = checkExpectation(
+      { check, files: [] },
+      {
+        ...bindings,
+        input,
+        requirementRevision: inScope ? bindings.requirementRevision : null
+      }
+    )
+    const evidence = `ci:${commit.slice(0, 12)}:${check.id}`
+    deps.records.saveResult(sessionId, recordId, {
+      result: {
+        ...expected,
+        attempt: own?.result.attempt ?? lastAttempt(expected, known) + 1,
+        status,
+        reason,
+        observedAt: deps.time(),
+        evidence: [{ id: evidence, digest: null }]
+      },
+      files: [],
+      urls: url ? { [evidence]: url } : {},
+      ...(runId !== null || checkRunId !== null ? { ciRun: { runId, checkRunId } } : {})
+    })
+  }
 }

@@ -98,6 +98,7 @@ export class StructuredAgentSessionHost {
   )
   readonly chatRecords = createHostChatRecords(
     () => this.deps,
+    (sessionId) => this.consultLifecycle?.delegationOf?.(sessionId) ?? null,
     () => hostInitiatedSessionMutations(() => this.mutationContext())
   )
   /** What `agentSession.context` reads and changes. */
@@ -106,6 +107,7 @@ export class StructuredAgentSessionHost {
   readonly projectKnowledge = this.chatRecords.projectKnowledge
   /** What each chat's changes still need checked. */
   readonly checkPlan = this.chatRecords.checkPlan
+  readonly changeOwnership = this.chatRecords.changeOwnership
   /** What `agentSession.turnRevert` calls. */
   readonly turnRevert = createHostTurnRevert({
     context: () => this.mutationContext(),

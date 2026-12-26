@@ -12,6 +12,10 @@ import {
 import { LOOPS_ATTEMPTS_RUNTIME_CAPABILITY } from '../../../../shared/fork-loops/capability'
 import { currentReason } from '../../../../shared/fork-loops/adaptive-signal-name'
 import type { IterationDetail } from '../../../../shared/fork-loops/api'
+import {
+  loopRecoveryOf,
+  waitsNameStartedAgents
+} from '../../../../shared/fork-loops/loop-recovery-text'
 import type { IterationSummary, LoopSnapshot } from '../../../../shared/fork-loops/loop-types'
 import type { LoopHost } from '../loop-host'
 import { AdaptiveNextStep, AdaptiveSummary } from './AdaptiveSummary'
@@ -78,6 +82,7 @@ export function AdaptiveGoalPanel({
           host={host}
           busy={busy}
           onAccept={onAccept}
+          saysUnverifiedAgents={!waitsNameStartedAgents(loopRecoveryOf(loop, capabilities))}
         />
       ) : null}
       {loop.agents ? (

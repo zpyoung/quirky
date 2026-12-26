@@ -2,9 +2,10 @@
 // running goes idle, and this decides whether the result that lands later may wake it. It starts
 // no watcher of its own: the observer's CI read is the only read, and this runs when that read
 // lands; at the moment of waking it reads CI once more to confirm, so a cached failure from an
-// older attempt or an unavailable read never resumes the chat. Watching never starts a run,
-// pushes code or opens anything; the one continuation it can start is the correction the chat's
-// own allowance still holds.
+// older attempt or an unavailable read never resumes the chat. A correction claimed before a
+// restart is resent only if the fresh evidence is still the very failure it was claimed for:
+// same check, run, check-run, attempt and input. Watching never starts a run, pushes code or
+// opens anything; the one continuation it can start is the correction the chat's allowance holds.
 
 import type { CheckExpectation } from '../../../packages/plugin-sdk/check-results'
 import type { ChatReviewLink } from '../../../shared/native-chat-review'
@@ -12,11 +13,15 @@ import type { StructuredAgentSessionLogger } from '../agent-session-wire/structu
 import type { CheckCorrections, CheckPlanJournal } from './check-corrections'
 import type { CiWatch, CheckPlanRecords, StoredCheck } from './check-plan-records'
 import type { CheckPlanService } from './check-plan-service'
-import type { JudgedChecks } from './check-verdicts'
+import type { JudgedChecks, StandingFailure } from './check-verdicts'
 import { digestOf } from './check-policy'
 import { latestUserRequest, type UserRequest } from './correction-request'
 import { policyInForce, readPolicyText } from './policy-in-force'
-import { commitCheckInput, workspaceCommit } from './workspace-check-input'
+import {
+  commitCheckInput,
+  readWorkspaceCheckInput,
+  workspaceCommit
+} from './workspace-check-input'
 
 export type CiResumeOutcome = 'sent' | 'queued' | 'refused'
 
@@ -64,6 +69,11 @@ function waitingForPerson(journal: CheckPlanJournal): boolean {
 /** Whether this record was written by the confirmation read at `since`, not cached from before. */
 function confirmedAt(record: StoredCheck, since: number): boolean {
   return Date.parse(record.result.observedAt) >= since - 5_000
+}
+
+/** The identity a failure was claimed under, as check-corrections keys it. */
+function failureKey(failure: StandingFailure<StoredCheck>): string {
+  return digestOf([failure.check.id, failure.recorded.result.input])
 }
 
 export class CiResume {
@@ -203,7 +213,7 @@ export class CiResume {
     await this.deliver(sessionId, watch, journal)
   }
 
-  /** A correction claimed before a restart: send it only if everything it was claimed for still holds. */
+  /** A correction claimed before a restart: send it only if the fresh evidence is still the failure it was claimed for. */
   private async redeliver(
     sessionId: string,
     watch: CiWatch,
@@ -223,7 +233,6 @@ export class CiResume {
       return
     }
     await this.deps.service.readCi(sessionId, review, watch.commit)
-    watch = this.rebind(sessionId, watch)
     const judged = await this.deps.service.judge(sessionId)
     if (!judged) {
       return
@@ -238,7 +247,42 @@ export class CiResume {
     if (!failures.every((failure) => confirmedAt(failure.recorded, since))) {
       return
     }
+    if (!this.sameAttempt(watch, failures) || !this.sameFailures(sessionId, watch, failures)) {
+      // A rerun on the same commit, or a different failure: the saved message was written for
+      // the attempt it was claimed on, and must not be sent for this one.
+      this.settleUndelivered(sessionId, watch, 'attempt_superseded')
+      return
+    }
     await this.deliver(sessionId, watch, journal)
+  }
+
+  /** Whether each fresh failure is the bound run, check-run and attempt of its check. */
+  private sameAttempt(watch: CiWatch, failures: StandingFailure<StoredCheck>[]): boolean {
+    return failures.every((failure) => {
+      const bound = watch.checks.find(({ checkId }) => checkId === failure.check.id)
+      if (!bound || bound.attempt !== failure.recorded.result.attempt) {
+        return false
+      }
+      const seen = failure.recorded.ciRun
+      if (bound.runId !== null && seen?.runId !== bound.runId) {
+        return false
+      }
+      return bound.checkRunId === null || seen?.checkRunId === bound.checkRunId
+    })
+  }
+
+  /** Whether every fresh failure was among the failures the saved correction was claimed for. */
+  private sameFailures(
+    sessionId: string,
+    watch: CiWatch,
+    failures: StandingFailure<StoredCheck>[]
+  ): boolean {
+    const claimed = this.deps.records
+      .corrections(sessionId)
+      .find(({ operationId }) => operationId === watch.operationId)
+    return (
+      claimed !== undefined && failures.every((failure) => claimed.failures.includes(failureKey(failure)))
+    )
   }
 
   /** The claimed correction will not be sent; settle it spent so nothing asks twice. */
@@ -250,7 +294,7 @@ export class CiResume {
     this.deps.recheck?.(sessionId)
   }
 
-  /** Sends the claimed correction after a last look at the chat, then settles what became of it. */
+  /** Sends the claimed correction after a last look at the chat and its files, then settles what became of it. */
   private async deliver(
     sessionId: string,
     watch: CiWatch,
@@ -266,6 +310,17 @@ export class CiResume {
       return
     }
     if (waitingForPerson(journal)) {
+      return
+    }
+    const directory = await this.deps.directory(sessionId)
+    if (directory === null) {
+      return
+    }
+    // Files edited since the evidence was judged (including during the confirmation read)
+    // are not the files CI failed on.
+    const read = await readWorkspaceCheckInput(directory)
+    if (digestOf(read.input) !== watch.inputDigest) {
+      this.settleUndelivered(sessionId, watch, 'input_changed')
       return
     }
     const outcome = await this.deps.sendTurn({
@@ -313,7 +368,7 @@ export class CiResume {
     }
   }
 
-  /** Latest evidence rebinds the watch: a rerun is the current attempt, and only it may continue. */
+  /** Latest evidence rebinds a following watch: a rerun is the current attempt, and only it may be claimed for. */
   private rebind(sessionId: string, watch: CiWatch): CiWatch {
     const checks = watch.checks.map((bound) => ({
       ...bound,

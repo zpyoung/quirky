@@ -11,6 +11,7 @@ import type {
 import { listAvatarActions, runAvatarAction } from './plugin-avatar-actions'
 import { readableScopes, refusedReason, type HarnessPluginHost } from './plugin-harness-chat-scopes'
 import { pluginImpactProvider } from './plugin-impact-provider'
+import { pluginOwnershipSource } from './plugin-ownership-source'
 import type { PluginServiceOptions } from './plugin-service-options'
 
 /** Names an action and the version of the plugin that listed it. The project isn't in it. */
@@ -27,6 +28,7 @@ export function pluginHarnessSources(
   return {
     plugins: pluginHarnessCapabilities(host),
     impact: pluginImpactProvider(host),
+    ownership: pluginOwnershipSource(host),
     ...(servers && workspaces ? { languages: { servers, workspaces } } : {}),
     ...(traces ? { traces } : {})
   }

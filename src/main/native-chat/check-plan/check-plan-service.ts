@@ -7,6 +7,7 @@ import type { CheckExpectation, CheckResult } from '../../../packages/plugin-sdk
 import { isSameCheckInput } from '../../../packages/plugin-sdk/check-results'
 import type { AgentJournalToolCallItem } from '../../../shared/agent-session-journal-types'
 import type { ChatReviewLink } from '../../../shared/native-chat-review'
+import type { VerificationItem } from '../../../shared/verification-checklist'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/structured-agent-session-logger'
 import { coveredFiles, planChecks, type CheckPlan } from './check-plan'
 import {
@@ -32,17 +33,21 @@ import {
   type CheckBindings,
   type JudgedChecks
 } from './check-verdicts'
-import { ciOutcome, type ReadCiChecks } from './ci-check-evidence'
+import {
+  readCiChecks,
+  readOpenCiChecks,
+  type CiReadDeps,
+  type CiSituation,
+  type ReadCiChecks
+} from './ci-check-evidence'
 import { permittedRun } from './command-words'
 import { evidenceId } from './evidence-id'
 import { endOf } from './finished-check-run'
 import { readPolicyText } from './policy-in-force'
 import {
   changedSince,
-  commitCheckInput,
   MOVED_ON,
   readWorkspaceCheckInput,
-  workspaceCommit,
   type WorkspaceCheckInput
 } from './workspace-check-input'
 
@@ -54,6 +59,8 @@ export type CheckPlanServiceDeps = {
   readCi: ReadCiChecks
   /** What a person approved for this chat; null while the source can't answer. Absent: no source. */
   requirements?: (sessionId: string) => Promise<ApprovedRequirements | null>
+  /** Decisions of others that the files need, whether or not the repository lists checks. */
+  decisions?: (sessionId: string) => Promise<VerificationItem[]>
   logger: StructuredAgentSessionLogger
   now?: () => number
 }
@@ -208,76 +215,35 @@ export class CheckPlanService {
     review: ChatReviewLink,
     justRead: string | null
   ): Promise<{ read: boolean; waiting: boolean }> {
-    const directory = await this.deps.directory(sessionId)
-    const stored = this.deps.records.plan(sessionId)
-    if (directory === null || !stored) {
-      return { read: false, waiting: false }
-    }
-    const { policy } = policyInForce(stored.baseline.policyText, await readPolicyText(directory))
-    const checks = (policy?.checks ?? []).filter(({ ci }) => ci)
-    const commit = checks.length > 0 ? await workspaceCommit(directory) : null
-    const statuses = () => {
-      const records = this.deps.records.results(sessionId)
-      return checks.map(
-        (check) => records.find(({ id }) => id === `ci:${commit}:${check.id}`)?.result.status
-      )
-    }
-    const read =
-      commit !== null && commit !== justRead && statuses().some((status) => status !== 'passed')
-    if (read) {
-      await this.readCi(sessionId, review, commit)
-    }
-    return { read, waiting: commit !== null && statuses().includes('pending') }
+    return readOpenCiChecks(this.ciDeps(), sessionId, review, justRead)
   }
 
   /** Reads CI for `head`; `null` means the commit the workspace is on. */
   async readCi(sessionId: string, review: ChatReviewLink, head: string | null): Promise<void> {
+    await readCiChecks(this.ciDeps(), sessionId, review, head)
+  }
+
+  private ciDeps(): CiReadDeps {
+    return {
+      records: this.deps.records,
+      directory: this.deps.directory,
+      situation: (sessionId) => this.ciSituation(sessionId),
+      readCi: this.deps.readCi,
+      time: () => this.time()
+    }
+  }
+
+  private async ciSituation(sessionId: string): Promise<CiSituation | null> {
     const situation = await this.situation(sessionId)
-    const checks = situation?.policy?.checks.filter(({ ci }) => ci) ?? []
-    if (!situation || checks.length === 0) {
-      return
+    if (!situation) {
+      return null
     }
-    const { directory, bindings } = situation
-    const commit = head ?? (await workspaceCommit(directory))
-    const input = commit && (await commitCheckInput(directory, commit))
-    const reported = input && (await this.deps.readCi(directory, review, commit))
-    if (!input || !reported || reported.length === 0) {
-      return
-    }
-    for (const check of checks) {
-      const { status, reason, url, startedAt, runId, checkRunId } = ciOutcome(
-        check.ci ?? [],
-        reported
-      )
-      const recordId = `ci:${commit}:${check.id}`
-      const known = this.deps.records.results(sessionId)
-      const own = known.find(({ id }) => id === recordId)
-      // A run from before this scope was approved can't speak for it.
-      const inScope =
-        situation.requirementsSince === null ||
-        (startedAt !== null && startedAt >= situation.requirementsSince)
-      const expected = checkExpectation(
-        { check, files: [] },
-        {
-          ...bindings,
-          input,
-          requirementRevision: inScope ? bindings.requirementRevision : null
-        }
-      )
-      const evidence = `ci:${commit.slice(0, 12)}:${check.id}`
-      this.deps.records.saveResult(sessionId, recordId, {
-        result: {
-          ...expected,
-          attempt: own?.result.attempt ?? lastAttempt(expected, known) + 1,
-          status,
-          reason,
-          observedAt: this.time(),
-          evidence: [{ id: evidence, digest: null }]
-        },
-        files: [],
-        urls: url ? { [evidence]: url } : {},
-        ...(runId !== null || checkRunId !== null ? { ciRun: { runId, checkRunId } } : {})
-      })
+    const checks = (situation.policy?.checks ?? []).filter(({ ci }) => ci)
+    return {
+      directory: situation.directory,
+      checks,
+      bindings: situation.bindings,
+      requirementsSince: situation.requirementsSince
     }
   }
 
@@ -312,16 +278,19 @@ export class CheckPlanService {
     })
   }
 
-  /** What the workspace's present contents still need; null when the chat has nothing to check.
+  /** What the workspace's present contents still need; null when the chat has nothing to check, or an
+   *  empty list for one that `isShown`.
    *  `laterCalls`, asked once the files are read, are calls this judgement isn't about. Their runs
    *  don't count, and neither do files they may have changed. */
   async judge(
     sessionId: string,
-    laterCalls: () => ReadonlySet<string> = () => new Set()
+    laterCalls: () => ReadonlySet<string> = () => new Set(),
+    isShown = false
   ): Promise<JudgedChecks<StoredCheck> | null> {
     await this.settled(sessionId)
-    const situation = await this.situation(sessionId)
-    if (!situation || (!situation.policy && !this.hasProposals(sessionId, situation))) {
+    const decisions = (await this.deps.decisions?.(sessionId)) ?? []
+    const situation = await this.situation(sessionId, decisions, isShown)
+    if (!situation) {
       return null
     }
     const later = laterCalls()
@@ -359,13 +328,6 @@ export class CheckPlanService {
       .results(sessionId)
       .flatMap(({ result }) => (result.checkId === checkId ? [result] : []))
     return { expected, results: results.slice(-16) }
-  }
-
-  private hasProposals(sessionId: string, { requirements }: Situation): boolean {
-    return (
-      requirements.coverage !== 'none' ||
-      (this.deps.records.plan(sessionId)?.suggestions.length ?? 0) > 0
-    )
   }
 
   private async startRun(
@@ -461,7 +423,11 @@ export class CheckPlanService {
   }
 
   /** The chat's plan against its files as they are now. */
-  private async situation(sessionId: string): Promise<Situation | null> {
+  private async situation(
+    sessionId: string,
+    decisions: VerificationItem[] = [],
+    isShown = false
+  ): Promise<Situation | null> {
     const directory = await this.deps.directory(sessionId)
     const member = this.deps.member(sessionId)
     if (directory === null || !member || !this.deps.records.plan(sessionId)) {
@@ -477,8 +443,8 @@ export class CheckPlanService {
       current,
       changed: policyChanged
     } = policyInForce(stored.baseline.policyText, await readPolicyText(directory))
-    const wanted = policy || requirements.coverage !== 'none' || stored.suggestions.length > 0
-    if (!wanted) {
+    const isAsked = requirements.coverage !== 'none' || stored.suggestions.length > 0
+    if (!policy && !isAsked && decisions.length === 0 && !isShown) {
       return null
     }
     const workspace = await readWorkspaceCheckInput(directory)
@@ -495,7 +461,7 @@ export class CheckPlanService {
     return {
       directory,
       policy,
-      plan,
+      plan: { ...plan, gaps: [...decisions, ...plan.gaps] },
       workspace,
       requirements,
       requirementsSince: stored.requirementsSince,

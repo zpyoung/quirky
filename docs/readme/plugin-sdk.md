@@ -1187,6 +1187,19 @@ An engine that runs children by other means shows that it behaves the same with 
 [lifecycle stories](../../src/shared/delegation/delegation-lifecycle-stories.ts): a required reviewer, a detached monitor, a
 wait for permission and a cancelled parent. Give `playLifecycleStory` a mapping that acts the steps out and reads the record back.
 
+#### Owners of a change
+
+`ownership` carries words between the agent and the `quirky.ownership` plugin. No other plugin can answer, because an answer
+can hold a chat's work. Quirky takes the workspace from the chat and reads its files itself, so nothing the
+extension sends counts as a decision, and leaving a message out hides nothing.
+
+- **`available`** says whether the plugin is on, granted and at least 1.1.0, or the `reason` why not.
+- **`plan`**, **`status`**, **`ask`** and **`exclusive`** answer the tool with a `text` for the agent. `refused` did nothing.
+- **`target`** names a file before the agent edits it. **`news`** asks what changed. Both answer the lines the agent hasn't
+  read yet with a `revision`, which the next question sends back as `told` once the agent has them.
+
+`src/packages/plugin-sdk/change-ownership.d.ts` holds the types.
+
 #### Output a request leaves out
 
 `shorter-output` shortens tool output in `before_provider_request`, after it asked Quirky to `keep` the
@@ -2989,6 +3002,8 @@ do?". The engine that owns the run builds it, and every surface shows the same o
 - `judgeRecoveryAction(state, { itemId, version, action })` refuses an action read from an item that
   has since changed or gone. Judge again right before the effect, with nothing awaited between.
 - `recoveryItemsFromChildren(view)` turns a [child tree](#child-work) into items.
+- `cause` is an open set. An engine with causes of its own sends their English as `text`. Pipelines
+  and Adaptive loops both answer with this state.
 
 Task progress, files and the conversation are separate answers, because each can be lost alone. A
 value nobody could read is `unknown`, and one the engine doesn't keep is `not-tracked`. Neither is
