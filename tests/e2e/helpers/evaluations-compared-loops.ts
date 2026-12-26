@@ -4,7 +4,7 @@ import {
 } from '../../../plugins/evaluations/src/contracts/delivery-outcome-fixture'
 import { LOOP_MINIMUM } from '../../../plugins/evaluations/src/loops/loop-cohorts'
 import { loopRecordSchema } from '../../../plugins/evaluations/src/loops/loop-record'
-import { hostLoop } from '../../../plugins/evaluations/src/loops/loop-scenario.fixture'
+import { hostLoop, LOOP_START } from '../../../plugins/evaluations/src/loops/loop-scenario.fixture'
 import { StoredLoops } from '../../../plugins/evaluations/src/loops/loop-store'
 
 /** The project that `DeliveryOutcomeFixture` stores. */
@@ -25,8 +25,12 @@ export function storeComparedLoops(directory: string): void {
     const loops = new StoredLoops(db, SHOP)
     const deliveredAt = delivery.clock
     // one loop with other workers, a critic, an applied race and a usage-limit wait;
-    // unlinked, so it counts as unknown and changes no comparison
+    // unlinked, so it counts as unknown and changes no comparison. Its started time is an
+    // hour after every other loop's, so its row title is unique when a screenshot reopens it
+    // by name after a theme switch; newest first keeps it on the first page.
     const attributed = hostLoop('attributed', {
+      startedAt: LOOP_START + 3_600_000,
+      endedAt: LOOP_START + 7_200_000,
       roles: { worker: { agent: 'codex', model: null }, otherWorkers: true, judge: 'claude' },
       races: [
         {
