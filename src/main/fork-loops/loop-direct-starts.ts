@@ -7,7 +7,7 @@ import { findLoopNestedWork } from '../runtime/rpc/methods/fork-loops/service-bi
 import { resolveStructuredWorkerIdentity } from '../runtime/structured-worker-authority'
 import { nestedCallerOf } from './loop-nested-work'
 import type { NestedAddress, NestedRun } from './loop-nested-start'
-import { loopStartRefused, LoopStartUnknownError } from './loop-start-refusals'
+import { admitStart, loopStartRefused } from './loop-start-refusals'
 
 type DirectStart = {
   /** Repeating a request with the same ID never charges a second agent. */
@@ -46,23 +46,13 @@ export async function chargeDirectStart(
     return null
   }
   const cause = loops.causeOf(nestedCallerOf(context))
-  if (cause.problem) {
-    throw loopStartRefused(cause.problem)
-  }
-  const admission = await loops
-    .begin({
-      origin: { kind: 'direct', launchId },
-      agent,
-      model,
-      cause: reuses ? { ...cause, payer: null } : cause,
-      ...(reuses ? { continues: terminalAddress(context.runtime, reuses, '') } : {})
-    })
-    .catch((error: unknown) => {
-      const detail = error instanceof Error ? error.message : String(error)
-      throw error instanceof LoopStartUnknownError
-        ? error
-        : loopStartRefused(`Loops can't record this start: ${detail}`)
-    })
+  const admission = await admitStart(loops, {
+    origin: { kind: 'direct', launchId },
+    agent,
+    model,
+    cause: reuses ? { ...cause, payer: null } : cause,
+    ...(reuses ? { continues: terminalAddress(context.runtime, reuses, '') } : {})
+  })
   if (admission.status === 'refused') {
     throw loopStartRefused(admission.reason)
   }
