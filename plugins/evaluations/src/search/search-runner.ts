@@ -390,18 +390,11 @@ async function startNext(
       away.push(kind)
     }
   }
-  const attempted = new Set<string>()
   while (clock.now() < clock.deadline) {
     const prepared = takeNextRequest(run, ports, away, clock.now())
     if (prepared === null) {
       break
     }
-    // A send that neither started nor settled would be prepared again at once, spinning
-    // this pass until the deadline. Leave it for a later pass instead: no repeat start.
-    if (attempted.has(prepared.request.operationId)) {
-      break
-    }
-    attempted.add(prepared.request.operationId)
     await sendRequest(run, ports, prepared, clock)
   }
 }
