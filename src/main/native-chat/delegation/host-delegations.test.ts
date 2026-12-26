@@ -132,3 +132,104 @@ it('defers a delegation when routing finds the shared budget exhausted, starting
   expect(rig.created).toEqual([])
   expect(journalDatabase).not.toHaveBeenCalled()
 })
+
+/** One HostDelegations on routing with exactly one task budget of shared funds left, whose
+ *  ledger cannot be written, so a start past routing and payment fails at recording. */
+function routingDelegation(
+  rig: ReturnType<typeof createConsultRig>,
+  startRefusal: (leadSessionId: string) => Promise<string | null>
+) {
+  rig.ports.payer = { startRefusal }
+  const service = createConsultService(rig.ports)
+  return new HostDelegations({
+    engine: service.engine,
+    journalDatabase: vi.fn(() => {
+      throw new Error('Nothing may be recorded')
+    }),
+    workspaceFolder: async () => '/workspace',
+    leadModel: async () => 'standin',
+    sessionCost: async () => null,
+    hasExited: async () => true,
+    modelRouting: async () => ({
+      preferences: { ...defaultDelegationRoutingPreferences(), enabled: true },
+      leadRef: { agent: 'standin-agent', model: 'standin' },
+      candidates: [
+        {
+          ref: { agent: 'standin-agent', model: 'standin' },
+          available: true,
+          contextWindowTokens: null,
+          privacy: null,
+          price: null,
+          flat: false
+        }
+      ],
+      budgetRemainingMicros: 1_000_000,
+      catalogKnown: true
+    })
+  })
+    .lifecycle(createConsultSessionLifecycle(service))
+    .delegationOf?.(LEAD)
+}
+
+function askRead(
+  delegationOf: ReturnType<typeof routingDelegation>,
+  signal: AbortSignal,
+  callId: string
+) {
+  return delegationOf?.start(
+    {
+      callId,
+      background: false,
+      leadTools: ['read'],
+      tasks: [
+        {
+          kind: 'investigate',
+          title: 'Read',
+          question: 'What does it do?',
+          deliverable: 'one line',
+          paths: [],
+          minutes: 10,
+          budgetUsd: 1
+        }
+      ]
+    },
+    signal
+  )
+}
+
+it('releases the shared-budget hold when the payer refuses a launch', async () => {
+  const rig = createConsultRig()
+  const startRefusal = vi
+    .fn(async (): Promise<string | null> => 'The loop is paused.')
+    .mockResolvedValueOnce('The loop is paused.')
+    .mockResolvedValue(null)
+  const delegationOf = routingDelegation(rig, startRefusal)
+  const refused = await askRead(delegationOf, new AbortController().signal, 'call-payer-1')
+  expect(refused).toMatchObject({
+    status: 'refused',
+    text: expect.stringContaining('The loop is paused.')
+  })
+  // If the first hold had leaked, this start would defer on the exhausted budget instead of
+  // reaching the recording failure.
+  const second = await askRead(delegationOf, new AbortController().signal, 'call-payer-2')
+  expect(second).toMatchObject({
+    status: 'refused',
+    text: expect.stringContaining('couldn’t record')
+  })
+})
+
+it('releases the shared-budget hold when the caller aborts before launch', async () => {
+  const rig = createConsultRig()
+  const startRefusal = vi.fn(async (): Promise<string | null> => null)
+  const delegationOf = routingDelegation(rig, startRefusal)
+  const aborted = await askRead(delegationOf, AbortSignal.abort(), 'call-abort-1')
+  expect(aborted).toMatchObject({
+    status: 'refused',
+    text: expect.stringContaining('closed before anything started')
+  })
+  const second = await askRead(delegationOf, new AbortController().signal, 'call-abort-2')
+  expect(second).toMatchObject({
+    status: 'refused',
+    text: expect.stringContaining('couldn’t record')
+  })
+})

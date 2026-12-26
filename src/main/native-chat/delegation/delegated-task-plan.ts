@@ -11,6 +11,8 @@ import {
 } from '../../../shared/delegation/delegated-task'
 import { peerColorForKey, type ResolvedPeer } from '../../../shared/consult/consult-saved-peer'
 import { delegatedTaskName } from './delegation-results'
+import { workspaceTree } from './delegated-copies'
+import type { DelegationLedger, LedgerRoot } from './delegation-ledger'
 import {
   remainingAfterReservations,
   reservationMicrosFor,
@@ -24,9 +26,11 @@ import type { ConsultEngine } from '../consult/consult-runs'
 import { pathOutside } from './delegated-task-guard'
 import {
   budgetMicros,
+  type DelegatedTaskContext,
   type DelegatedTaskPlan,
   type DelegationHostPorts
 } from './delegated-task-run'
+import type { AgentSessionExecutionLocation } from '../../../shared/agent-session-record'
 
 /** What a task will run with, or why it can't. */
 export async function planDelegatedTask(
@@ -262,9 +266,106 @@ export async function resolveDelegationPeers(
   return { peers, reservedMicros: resolution.reservedMicros }
 }
 
+export type ReservationHold = { leadSessionId: string; micros: number }
+
+/**
+ * Shared-budget holds for one host: micros admitted before routing resolves, adjusted to what
+ * routing reserved, and rebuilt from the ledger's owed trees after a restart. Admission writes
+ * the map synchronously, so a parallel dispatch cannot be promised the same micros.
+ */
+export class ReservationLedger {
+  private readonly held = new Map<string, number>()
+  private readonly rootHolds = new Map<string, ReservationHold>()
+
+  reservedFor(leadSessionId: string): number {
+    return this.held.get(leadSessionId) ?? 0
+  }
+
+  /** Holds `boundMicros` now and reports what was already held. `release` gives it back once. */
+  admit(
+    leadSessionId: string,
+    boundMicros: number
+  ): { alreadyReserved: number; release: () => void; adjustTo: (actualMicros: number) => void } {
+    const alreadyReserved = this.reservedFor(leadSessionId)
+    this.held.set(leadSessionId, alreadyReserved + boundMicros)
+    let admitted = boundMicros
+    const release = (): void => {
+      if (admitted === 0) {
+        return
+      }
+      const left = this.reservedFor(leadSessionId) - admitted
+      admitted = 0
+      if (left > 0) {
+        this.held.set(leadSessionId, left)
+      } else {
+        this.held.delete(leadSessionId)
+      }
+    }
+    const adjustTo = (actualMicros: number): void => {
+      if (actualMicros === admitted) {
+        return
+      }
+      const adjusted = this.reservedFor(leadSessionId) + actualMicros - admitted
+      admitted = actualMicros
+      if (adjusted > 0) {
+        this.held.set(leadSessionId, adjusted)
+      } else {
+        this.held.delete(leadSessionId)
+      }
+    }
+    return { alreadyReserved, release, adjustTo }
+  }
+
+  /** Routes one delegation's peers against this ledger's holds. See routePeersOrRefusal. */
+  route(
+    ports: Pick<DelegationHostPorts, 'modelRouting'>,
+    plans: readonly DelegatedTaskPlan[],
+    leadSessionId: string,
+    leadAgent: string,
+    leadModel: string | null
+  ): Promise<{ peers: ResolvedPeer[]; release: () => void } | string> {
+    return routePeersOrRefusal(ports, plans, leadSessionId, leadAgent, leadModel, this)
+  }
+
+  /** Rebuilds holds for trees a previous start left open, at their held bounds. Once per root. */
+  rehydrate(
+    owed: readonly (LedgerRoot & { leadSessionId: string })[],
+    heldMicrosOf: (root: LedgerRoot) => number
+  ): void {
+    for (const root of owed) {
+      if (this.rootHolds.has(root.id)) {
+        continue
+      }
+      const micros = heldMicrosOf(root)
+      if (micros <= 0) {
+        continue
+      }
+      this.rootHolds.set(root.id, { leadSessionId: root.leadSessionId, micros })
+      this.held.set(root.leadSessionId, this.reservedFor(root.leadSessionId) + micros)
+    }
+  }
+
+  /** Gives back the hold rebuilt for one delivered tree, if it has one. */
+  releaseRoot(rootId: string): void {
+    const hold = this.rootHolds.get(rootId)
+    if (!hold) {
+      return
+    }
+    this.rootHolds.delete(rootId)
+    const left = this.reservedFor(hold.leadSessionId) - hold.micros
+    if (left > 0) {
+      this.held.set(hold.leadSessionId, left)
+    } else {
+      this.held.delete(hold.leadSessionId)
+    }
+  }
+}
+
 /**
  * Routes a delegation's peers and holds its shared-budget reservation in the host's map until the
  * returned release runs. A refusal sentence when routing defers a task (nothing is held then).
+ * Admission is atomic: the bound is read and written with no await between, so a parallel
+ * dispatch for this lead cannot be promised the same micros while resolution is in flight.
  */
 export async function routePeersOrRefusal(
   ports: Pick<DelegationHostPorts, 'modelRouting'>,
@@ -272,32 +373,69 @@ export async function routePeersOrRefusal(
   leadSessionId: string,
   leadAgent: string,
   leadModel: string | null,
-  reservations: Map<string, number>
+  ledger: ReservationLedger
 ): Promise<{ peers: ResolvedPeer[]; release: () => void } | string> {
-  const resolved = await resolveDelegationPeers(
-    ports,
-    plans,
-    leadSessionId,
-    leadAgent,
-    leadModel,
-    reservations.get(leadSessionId) ?? 0
-  )
+  const boundMicros = plans.reduce((sum, plan) => sum + budgetMicros(plan.request), 0)
+  const { alreadyReserved, release, adjustTo } = ledger.admit(leadSessionId, boundMicros)
+  let resolved: Awaited<ReturnType<typeof resolveDelegationPeers>>
+  try {
+    resolved = await resolveDelegationPeers(
+      ports,
+      plans,
+      leadSessionId,
+      leadAgent,
+      leadModel,
+      alreadyReserved
+    )
+  } catch (error) {
+    release()
+    throw error
+  }
   if (typeof resolved === 'string') {
+    release()
     return resolved
   }
-  const { peers, reservedMicros } = resolved
-  if (reservedMicros > 0) {
-    reservations.set(leadSessionId, (reservations.get(leadSessionId) ?? 0) + reservedMicros)
+  // Adjust the admission bound down to what routing actually reserved.
+  adjustTo(resolved.reservedMicros)
+  return { peers: resolved.peers, release }
+}
+
+/** What a task run starts from: the delegation root and the lead's workspace tree, read once. */
+export function delegationStartContext(
+  ports: DelegationHostPorts,
+  ledger: DelegationLedger,
+  randomId: () => string,
+  location: AgentSessionExecutionLocation,
+  workspace: string,
+  background: boolean
+): { root: LedgerRoot; context: DelegatedTaskContext } {
+  const root: LedgerRoot = {
+    id: randomId(),
+    projectKey: `${location.workspaceKind === 'folder' ? 'folder' : 'project'}:${location.workspaceId}`
   }
+  let start: ReturnType<typeof workspaceTree> | null = null
   return {
-    peers,
-    release: () => {
-      const left = (reservations.get(leadSessionId) ?? 0) - reservedMicros
-      if (left > 0) {
-        reservations.set(leadSessionId, left)
-      } else {
-        reservations.delete(leadSessionId)
-      }
+    root,
+    context: {
+      ports,
+      ledger,
+      root,
+      workspace,
+      background,
+      start: () => (start ??= workspaceTree(workspace))
     }
+  }
+}
+
+/** Runs `run`, giving the hold back when it fails before anything was sent. */
+export async function releasingOnFailure<T>(
+  release: () => void,
+  run: () => Promise<T>
+): Promise<T> {
+  try {
+    return await run()
+  } catch (error) {
+    release()
+    throw error
   }
 }

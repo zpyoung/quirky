@@ -104,10 +104,14 @@ export function delegationHostPorts(
         preferences,
         leadRef,
         candidates,
+        // A configured cap with unmeasured spend reserves everything: unknown spend is
+        // never unlimited, so nothing more may start until the spend can be measured.
         budgetRemainingMicros:
-          preferences.budgetMicros === null || spent === null
+          preferences.budgetMicros === null
             ? null
-            : Math.max(0, preferences.budgetMicros - spent),
+            : spent === null
+              ? 0
+              : Math.max(0, preferences.budgetMicros - spent),
         catalogKnown
       }
     }

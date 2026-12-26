@@ -62,7 +62,7 @@ export type DelegatedTaskPlan = {
   routing?: DelegationRoutingRecord
 }
 
-type DelegatedTaskContext = {
+export type DelegatedTaskContext = {
   ports: DelegationHostPorts
   ledger: DelegationLedger
   root: LedgerRoot

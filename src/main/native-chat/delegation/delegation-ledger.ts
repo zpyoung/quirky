@@ -229,6 +229,13 @@ export class DelegationLedger {
     ).children
   }
 
+  /** Micros still held for this tree's unsettled work: held bounds, or the whole allowance
+   *  limit when nobody can say how much of it is settled. Unknown spend stays reserved. */
+  heldMicros(root: LedgerRoot): number {
+    const budget = this.view(root)?.budget
+    return budget?.heldMicros ?? budget?.limitMicros ?? 0
+  }
+
   /** Every delegation whose results nobody has yet, oldest first, with the chat that asked. */
   owed(): (LedgerRoot & { leadSessionId: string })[] {
     return this.db()

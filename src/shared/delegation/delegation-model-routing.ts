@@ -308,7 +308,7 @@ export function routeDelegationModel(
   if (context.budgetRemainingMicros !== null && context.budgetRemainingMicros <= 0) {
     return deferred(
       ['budget_exhausted'],
-      'the shared delegation budget is exhausted, so no model may be picked.'
+      'the shared delegation budget is exhausted or its spend is unmeasured, so no model may be picked.'
     )
   }
   const role = roleForDelegatedTask(task.kind, task.role)

@@ -84,3 +84,39 @@ describe('DelegationLedger', () => {
     expect(ledger().owed()).toEqual([])
   })
 })
+
+describe('heldMicros across a restart', () => {
+  it('holds unsettled bounds, drops them as children settle, and reads the same after restart', () => {
+    const WRITER: LedgerTask = { ...READER, id: 'writer', budgetMicros: 2_000_000 }
+    const before = ledger()
+    before.open(ROOT, LEAD, [READER, WRITER])
+    before.dispatch(ROOT, READER.id)
+    before.working(ROOT, READER.id, 'session-1')
+    before.dispatch(ROOT, WRITER.id)
+    before.working(ROOT, WRITER.id, 'session-2')
+    const heldAtStart = before.heldMicros(ROOT)
+    expect(heldAtStart).toBeGreaterThan(0)
+
+    // A fresh ledger over the same record reads the same hold: this is the restart rehydrate.
+    expect(ledger().heldMicros(ROOT)).toBe(heldAtStart)
+    expect(ledger().owed()).toEqual([{ ...ROOT, leadSessionId: 'lead' }])
+
+    before.ended(ROOT, READER.id, {
+      outcome: 'succeeded',
+      proof: 'exited',
+      cost: { micros: 500_000, quality: 'reported' }
+    })
+    const heldAfterOne = before.heldMicros(ROOT)
+    expect(heldAfterOne).toBeLessThan(heldAtStart)
+    expect(ledger().heldMicros(ROOT)).toBe(heldAfterOne)
+
+    before.ended(ROOT, WRITER.id, {
+      outcome: 'succeeded',
+      proof: 'exited',
+      cost: { micros: 100, quality: 'reported' }
+    })
+    expect(before.delivered(ROOT)).toBe(true)
+    expect(before.heldMicros(ROOT)).toBe(0)
+    expect(before.owed()).toEqual([])
+  })
+})

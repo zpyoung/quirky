@@ -165,6 +165,24 @@ export type TraceCostReport = {
   replays: number
   /** What the history lacks, so the sums can be too low. */
   coverage: { refused: number; removed: number; missing: number }
+  /** Shadow retention advice after compaction, only when the person opted in. Never applied
+   *  to live model inputs; absent or null when shadow mode is off. */
+  retention?: TraceRetentionAdvice | null
+}
+
+/** What compaction should retain, from trajectory evidence. Shadow only: shown, never applied. */
+export type TraceRetentionAdvice = {
+  suggestion: 'keep_reference' | 'summarize' | 'defer_eviction' | 'fresh_handoff' | 'none'
+  reasons: string[]
+  missing: string[]
+  evidenceIds: string[]
+  projectedTokens: Known<number>
+  /** Millionths of the projection's currency; null when no price could be derived. */
+  projectedMicros: number | null
+  /** How the actual post-compaction history compares with the advice. */
+  comparison: { verdict: 'supported' | 'contradicted' | 'unknown'; notes: string[] } | null
+  compactions: number
+  windowEvents: number
 }
 
 /** Such a request isn't unpriced, because the sums have its price. */
