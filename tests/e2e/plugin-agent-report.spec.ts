@@ -381,3 +381,110 @@ test('a choice from a coding report is one follow-up, in the built-in view and i
     standIn.dispose()
   }
 })
+
+/**
+ * The slow-CI scenario of FAB-83 through the managed extension in the built-in view: two of
+ * three concrete follow-ups chosen once, the scope and permission guards the host adds beside
+ * a choice, a synchronous Pi question still working beside it, the same choice in prose with
+ * reports off, and the answered card read in Pi-Bolt's own view. The presentation comparison
+ * behind automatic staying a choice is docs/reference/cards-and-prose.md, with its results in
+ * config/scripts/pi-bolt-probe/card-comparison-results (a scripted agent; no paid run).
+ */
+// oxlint-disable-next-line no-empty-pattern -- This computer has no Claude stand-in fixture.
+test('two of three slow-CI improvements are one scoped follow-up, in prose and in both views', async function ({}, testInfo) {
+  test.setTimeout(300_000)
+  const standIn = createPiBoltStandIn({ platform: 'linux-x64', chatView: true })
+  let quirky: Quirky | undefined
+  try {
+    await packPlugin(standIn)
+    quirky = await startQuirky(testInfo, standIn)
+    const { page } = quirky
+    await linkPlugin(page, standIn.pluginDir)
+    await allowAgent(page, standIn)
+    await turnModuleOn(page, /^Reports/)
+    await closeSettings(page)
+
+    let chat = await openNewChat(page)
+    await send(page, chat, 'let me choose from the coding improvements')
+    await expectAnswered(chat, 'Waiting for your choice from the improvements.')
+    const card = chat.locator('[data-view-card]', { hasText: 'Speed up the slow CI run' })
+    await expect(card.getByRole('checkbox')).toHaveCount(3)
+    await expect(card.getByRole('checkbox', { checked: true })).toHaveCount(0)
+    await card
+      .getByRole('checkbox', {
+        name: 'cache-index · Cache the index (risk: stale reads; impact: 40% faster)'
+      })
+      .click()
+    await card
+      .getByRole('checkbox', {
+        name: 'docs-refresh · Docs pass (risk: none; impact: shorter onboarding)'
+      })
+      .click()
+    const submit = card.getByRole('button', { name: 'Send this choice' })
+    await submit.scrollIntoViewIfNeeded()
+    await capture(page, testInfo, 'choice-improvements-open-built-in-view')
+    await submit.dblclick()
+    await expectAnswered(chat, 'Chosen: cache-index, docs-refresh. Not chosen: split-tests.')
+    await expect(
+      chat.getByText('Do only what they chose, as one piece of work.').first()
+    ).toBeVisible()
+    await expect(
+      chat.getByText('This choice passes no check and answers no permission request.').first()
+    ).toBeVisible()
+    const sent = answerRows(chat).filter({ hasText: 'My answer to "Speed up the slow CI run"' })
+    await expect(sent).toHaveCount(1)
+    expect(
+      standIn.prompts().filter(function (prompt) {
+        return prompt.includes('My answer to "')
+      })
+    ).toHaveLength(1)
+    await expect(card.locator('[data-view-answer="answered"]')).toBeVisible()
+    await expect(card).toContainText('split-tests')
+    await expect(card.locator('[data-view-control]')).toHaveCount(0)
+    await card.locator('[data-view-answer="answered"]').scrollIntoViewIfNeeded()
+    await capture(page, testInfo, 'choice-improvements-answered-built-in-view')
+
+    await send(page, chat, 'ask me which color')
+    const question = chat.getByRole('group', { name: 'Which color should the button be?' })
+    await question.getByRole('button', { name: /Green/ }).click({ timeout: 30_000 })
+    await expectReply(chat, 'You chose Green.')
+
+    await chooseTextOnly(page, testInfo)
+    await send(page, chat, 'offer three improvements in ordinary text, no card')
+    await expectReply(
+      chat,
+      'Three improvements: cache-index (risk: stale reads; impact: 40% faster), split-tests (risk: flaky shards; impact: 25% faster), docs-refresh (risk: none; impact: shorter onboarding).'
+    )
+    await send(page, chat, 'I choose cache-index and docs-refresh. Skip split-tests.')
+    await expectReply(
+      chat,
+      'Stand-in reply to: I choose cache-index and docs-refresh. Skip split-tests.'
+    )
+    await expect(
+      chat.locator('[data-view-card]', { hasText: 'Speed up the slow CI run' })
+    ).toHaveCount(1)
+    await expect(sent).toHaveCount(1)
+
+    await openPluginSettings(page)
+    await allowView(page)
+    await closeSettings(page)
+    const slot = page.locator('[data-chat-view-surface="tab"]:visible')
+    await expect(slot).toHaveAttribute('data-plugin-chat-view', /\/pi-bolt$/, { timeout: 30_000 })
+    chat = visibleChat(page)
+    const ownCard = chat.locator('[data-view-card]', { hasText: 'Speed up the slow CI run' })
+    await expect(ownCard).toHaveCount(1, { timeout: 30_000 })
+    await expect(ownCard.locator('[data-view-answer="answered"]')).toBeVisible()
+    await expect(ownCard).toContainText('split-tests')
+    await expect(ownCard.locator('[data-view-control]')).toHaveCount(0)
+    await ownCard.locator('[data-view-answer="answered"]').scrollIntoViewIfNeeded()
+    await capture(page, testInfo, 'choice-improvements-pi-bolt-view')
+    expect(
+      standIn.prompts().filter(function (prompt) {
+        return prompt.includes('My answer to "')
+      })
+    ).toHaveLength(1)
+  } finally {
+    await quirky?.dispose()
+    standIn.dispose()
+  }
+})

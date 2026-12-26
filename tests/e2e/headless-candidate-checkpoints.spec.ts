@@ -75,11 +75,12 @@ async function chatOnPhone(phone: PairedMobileClient, workspace: string) {
 }
 
 const REV = piCandidateObjectiveRevision()
+const OTHER_REV = 'rev-other'
 
 test('a paired phone records, previews, restores, exports and cleans up candidates', async ({
   claudeStub
 }) => {
-  test.setTimeout(300_000)
+  test.setTimeout(420_000)
   const folder = await mkdtemp(join(tmpdir(), 'quirky-e2e-candidates-folder-'))
   const repo = await mkdtemp(join(tmpdir(), 'quirky-e2e-candidates-repo-'))
   const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' })
@@ -91,6 +92,7 @@ test('a paired phone records, previews, restores, exports and cleans up candidat
   git('commit', '-q', '-m', 'start')
   const host = await launchHeadlessPairedRuntimeHost({
     pairingScope: 'mobile',
+    pinnedServePort: true,
     initialSettings: {
       agentCmdOverrides: { claude: buildFakeAgentCommandOverride(claudeStub.command) }
     }
@@ -129,6 +131,7 @@ test('a paired phone records, previews, restores, exports and cleans up candidat
         expect.objectContaining({ path: 'a.txt', owner: 'unknown', state: 'needs-consent' })
       )
       expect(preview.losses).toContain('a.txt')
+      let sentOperationId = ''
 
       const restore = async (previewId: string, extra: Record<string, unknown> = {}) =>
         phone.call(
@@ -136,7 +139,7 @@ test('a paired phone records, previews, restores, exports and cleans up candidat
           {
             envelope: {
               sessionId: chat.sessionId,
-              clientOperationId: operationId(),
+              clientOperationId: sentOperationId || operationId(),
               expectedRuntimeFence: (await chat.read()).fence,
               payloadFingerprint: structuredAgentSessionPayloadFingerprint({
                 method: 'agentSession.candidateCheckpointRestore',
@@ -179,9 +182,12 @@ test('a paired phone records, previews, restores, exports and cleans up candidat
       )
       expect(fresh.ok).toBe(true)
       const before = await chat.read()
-      expect(
-        restoreValue(await restore(fresh.previewId as string, { includeNotOwned: true }))
-      ).toMatchObject({ ok: true, files: [{ path: 'a.txt', state: 'restored' }] })
+      sentOperationId = operationId()
+      const firstValue = restoreValue(
+        await restore(fresh.previewId as string, { includeNotOwned: true })
+      )
+      expect(firstValue).toMatchObject({ ok: true, files: [{ path: 'a.txt', state: 'restored' }] })
+      const successfulOperationId = sentOperationId
       expect(await readFile(join(repo, 'a.txt'), 'utf8')).toBe('a start\n')
       const after = await chat.read()
       const spoken = (items: Awaited<ReturnType<typeof chat.read>>['items']) =>
@@ -190,6 +196,106 @@ test('a paired phone records, previews, restores, exports and cleans up candidat
             body.kind === 'message' && (body.role === 'user' || body.role === 'assistant')
         ).length
       expect(spoken(after.items)).toBe(spoken(before.items))
+      // Another objective revision or candidate cannot take this preview's restore.
+      const firstFields = {
+        objectiveRevision: REV,
+        candidate: seq,
+        previewId: fresh.previewId as string,
+        paths: ['a.txt'],
+        includeNotOwned: true
+      }
+      const restoreAs = async (
+        fields: { objectiveRevision: string; candidate: number },
+        operation: string
+      ) =>
+        phone.call(
+          'agentSession.candidateCheckpointRestore',
+          {
+            envelope: {
+              sessionId: chat.sessionId,
+              clientOperationId: operation,
+              expectedRuntimeFence: (await chat.read()).fence,
+              payloadFingerprint: structuredAgentSessionPayloadFingerprint({
+                method: 'agentSession.candidateCheckpointRestore',
+                sessionId: chat.sessionId,
+                fields: { ...firstFields, ...fields }
+              })
+            },
+            ...firstFields,
+            ...fields
+          },
+          60_000
+        )
+      expect(
+        await phone.call(
+          'agentSession.candidateCheckpointPreview',
+          { sessionId: chat.sessionId, objectiveRevision: OTHER_REV, candidate: seq },
+          60_000
+        )
+      ).toMatchObject({ ok: false, reason: 'gone' })
+      expect(
+        restoreValue(
+          await restoreAs({ objectiveRevision: OTHER_REV, candidate: seq ?? 1 }, operationId())
+        )
+      ).toMatchObject({ ok: false, reason: 'changed' })
+      expect(
+        restoreValue(
+          await restoreAs({ objectiveRevision: REV, candidate: (seq ?? 1) + 1 }, operationId())
+        )
+      ).toMatchObject({ ok: false, reason: 'changed' })
+      expect(
+        await restoreAs(
+          { objectiveRevision: OTHER_REV, candidate: seq ?? 1 },
+          successfulOperationId
+        )
+      ).toMatchObject({ ok: false })
+      expect(await readFile(join(repo, 'a.txt'), 'utf8')).toBe('a start\n')
+      // After a host restart, the same request replays on phone and desktop without writing again.
+      await writeFile(join(repo, 'a.txt'), 'a newer work\n')
+      await host.restartServeProcess()
+      expect(
+        await phone.call(
+          'agentSession.candidateCheckpoints',
+          { sessionId: chat.sessionId, objectiveRevision: REV },
+          60_000
+        )
+      ).toMatchObject({
+        candidates: expect.arrayContaining([
+          expect.objectContaining({
+            reference: expect.objectContaining({ candidate: seq })
+          })
+        ]),
+        restores: expect.any(Array)
+      })
+      const beforeReplay = await chat.read()
+      const replayed = await restoreAs(
+        { objectiveRevision: REV, candidate: seq ?? 1 },
+        successfulOperationId
+      )
+      expect(replayed).toMatchObject({ ok: true, replayed: true })
+      expect(restoreValue(replayed)).toEqual(firstValue)
+      expect(await readFile(join(repo, 'a.txt'), 'utf8')).toBe('a newer work\n')
+      expect(spoken((await chat.read()).items)).toBe(spoken(beforeReplay.items))
+      const desktop = await host.client.call(
+        'agentSession.candidateCheckpointRestore',
+        {
+          envelope: {
+            sessionId: chat.sessionId,
+            clientOperationId: successfulOperationId,
+            expectedRuntimeFence: (await chat.read()).fence,
+            payloadFingerprint: structuredAgentSessionPayloadFingerprint({
+              method: 'agentSession.candidateCheckpointRestore',
+              sessionId: chat.sessionId,
+              fields: firstFields
+            })
+          },
+          ...firstFields
+        },
+        { timeoutMs: 60_000 }
+      )
+      expect(desktop.result).toMatchObject({ ok: true })
+      expect(restoreValue(desktop.result)).toEqual(firstValue)
+      expect(await readFile(join(repo, 'a.txt'), 'utf8')).toBe('a newer work\n')
     })
     await test.step('a stale preview is refused, and a disposable copy cleans up safely', async () => {
       const chat2 = await chatOnPhone(phone, repo)

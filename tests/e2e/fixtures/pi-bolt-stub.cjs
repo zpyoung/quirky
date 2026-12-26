@@ -56,6 +56,23 @@ function bump(file, name, ...numbers) {
 const writing = (file, content) => ({ name: 'write', args: { path: file, content } })
 const running = (command) => ({ name: 'bash', args: { command } })
 
+// The slow-CI improvements of FAB-83 as a plan: three steps a person can choose two of.
+const IMPROVEMENTS = {
+  template: 'plan.v1',
+  title: 'Speed up the slow CI run',
+  data: {
+    items: [
+      { id: 'cache-index', label: 'Cache the index (risk: stale reads; impact: 40% faster)' },
+      {
+        id: 'split-tests',
+        label: 'Split the test suite (risk: flaky shards; impact: 25% faster)'
+      },
+      { id: 'docs-refresh', label: 'Docs pass (risk: none; impact: shorter onboarding)' }
+    ],
+    excluded: ['Replacing the CI provider'],
+    risks: ['Cache keys could reuse stale results']
+  }
+}
 // What a chat started fresh is sent, after everything of the earlier one that it takes along.
 const FRESH_START = 'Start fresh on this request.'
 
@@ -75,6 +92,15 @@ const FILE_WORK = {
       }
     ])
   ),
+  'let me choose from the coding improvements': {
+    reply: 'Waiting for your choice from the improvements.',
+    calls: [{ name: 'present', args: { ...IMPROVEMENTS, ask: true } }]
+  },
+  'offer three improvements in ordinary text': {
+    reply:
+      'Three improvements: cache-index (risk: stale reads; impact: 40% faster), split-tests (risk: flaky shards; impact: 25% faster), docs-refresh (risk: none; impact: shorter onboarding).',
+    calls: []
+  },
   'make a small change': {
     reply: 'Made a small change.',
     calls: [bump('src/retry.ts', 'retry', 3), bump('src/retry.test.ts', 'expected', 3)]
@@ -545,12 +571,20 @@ function serve() {
     await new Promise(() => {})
   }
 
-  /** What the extension says about the choice in the newest message, or nothing for any other. */
+  /** What the extension says about the choice in the newest message: its rows and its guards. */
   async function chosenRows() {
     const extension = await extensionLoaded
     const last = (await extension.messagesFor(session.messages)).at(-1)
     const added = session.messages.includes(last) ? '' : last.content[0].text
-    return added.match(/^- (Chosen|Not chosen): .*$/gm) ?? []
+    const rows = added.match(/^- (Chosen|Not chosen): .*$/gm) ?? []
+    const guards =
+      added.match(/^(Do only what they chose.*|This choice passes no check.*)$/gm) ?? []
+    if (rows[0]) {
+      if (guards[0]) {
+        rows[rows.length - 1] += `. ${guards.join(' ')}`
+      }
+    }
+    return rows
   }
 
   async function respondTo(current, text) {
