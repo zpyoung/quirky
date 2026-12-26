@@ -406,6 +406,9 @@ export class PiDurableSession {
     await this.sink.written?.()
     if (!this.failure && !this.connection.closed) {
       await this.offerModels()
+      if (this.sessionTools) {
+        await this.connection.request('tools-ready', {})
+      }
       await this.connection.request('resume')
     }
   }

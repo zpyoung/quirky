@@ -32,7 +32,7 @@ async function openHost({ verdicts = [], approve = true } = {}) {
   await mkdir(workspace, { recursive: true })
   await mkdir(sessionDir, { recursive: true })
   const receipts = new PiDurableToolReceipts(sessionDir)
-  const state = { active: true, verifyCalls: 0, approvals: [] }
+  const state = { active: true, verifyCalls: 0, correctionGrants: 0, approvals: [] }
   const resolver = new PiDurableToolScopeResolver(
     {
       hostId: 'local',
@@ -89,6 +89,9 @@ async function openHost({ verdicts = [], approve = true } = {}) {
           typeof verdict.correctionsLeft === 'number' &&
           verdict.correctionsLeft > 0 &&
           !(frame.correctionsSpent > 0)
+        if (allowed) {
+          state.correctionGrants += 1
+        }
         reply = {
           call: frame.call,
           ok: true,
@@ -143,6 +146,7 @@ async function openHost({ verdicts = [], approve = true } = {}) {
   )
   await worker.started()
   await worker.request('resume')
+  await worker.request('tools-ready')
   const restart = async () => {
     await worker.kill()
     worker = startWorker(
@@ -153,6 +157,7 @@ async function openHost({ verdicts = [], approve = true } = {}) {
     )
     await worker.started()
     await worker.request('resume')
+    await worker.request('tools-ready')
   }
   const submit = (requestId, text) => worker.request('submit', { requestId, text })
   const stateOf = () => worker.request('state').then((reply) => reply.result)
@@ -187,7 +192,11 @@ async function approvedWriteSurvivesKill() {
       (state) => host.toolNamed(state, 'write_file').some((tool) => !tool.isError),
       'the approved write'
     )
-    check('approved write lands in the workspace', done.toolNamed?.length >= 0)
+    check(
+      'approved write lands in the workspace',
+      host.toolNamed(done, 'write_file').length >= 1,
+      JSON.stringify(host.toolNamed(done, 'write_file'))
+    )
     const content = await readFile(join(host.workspace, 'note.txt'), 'utf8')
     check('approved write content', content === 'hello from a drill', content)
     await host.restart()
@@ -259,10 +268,11 @@ async function verificationCorrectsOnce() {
     await writeFile(join(host.workspace, 'note.txt'), 'body\n')
     await host.submit('v1', 'plan: readfile:note.txt')
     const done = await host.worker.until(
-      (state) => state.answers.length >= 2 && host.state.verifyCalls >= 2,
+      (state) => state.answers.length >= 3 && host.state.verifyCalls >= 2,
       'the corrected answer'
     )
-    check('one correction continuation', done.answers.length === 2, done.answers.length)
+    check('one correction granted', host.state.correctionGrants === 1, host.state.correctionGrants)
+    check('draft, correction and settled answers', done.answers.length === 3, done.answers.length)
     check(
       'verify asked twice, corrected once',
       host.state.verifyCalls === 2,
@@ -299,10 +309,14 @@ async function unknownBudgetNeverCorrects() {
     await writeFile(join(host.workspace, 'note.txt'), 'body\n')
     await host.submit('v-null', 'plan: readfile:note.txt')
     const done = await host.worker.until(
-      (state) => state.answers.length >= 1 && host.state.verifyCalls >= 1,
+      (state) => state.answers.length >= 2 && host.state.verifyCalls >= 1,
       'the unverified answer'
     )
-    check('unknown budget spends no paid turn', done.answers.length === 1, done.answers.length)
+    check(
+      'unknown budget spends no paid turn',
+      host.state.correctionGrants === 0 && done.answers.length === 2,
+      `${host.state.correctionGrants}/${done.answers.length}`
+    )
     check('unknown budget verified once', host.state.verifyCalls === 1, host.state.verifyCalls)
   } finally {
     await closeHost(host)
@@ -321,6 +335,10 @@ async function detachedChildSurvivesParentStop() {
       'detached child reported running',
       host.toolNamed(detached, 'subagent')[0].text.includes('detached'),
       host.toolNamed(detached, 'subagent')[0].text
+    )
+    await host.worker.until(
+      (state) => state.live.some((slot) => slot.tool === 'wait'),
+      'the detached child to reach its wait'
     )
     await host.worker.request('stop', { stopId: 'stop-detach' })
     const done = await host.worker.until(
@@ -349,10 +367,14 @@ async function pendingEvidenceHoldsTheAnswer() {
     await writeFile(join(host.workspace, 'note.txt'), 'body\n')
     await host.submit('v-pending', 'plan: readfile:note.txt')
     const done = await host.worker.until(
-      (state) => state.answers.length >= 2 && host.state.verifyCalls >= 3,
+      (state) => state.answers.length >= 3 && host.state.verifyCalls >= 3,
       'the answer held for pending evidence'
     )
-    check('pending held, then one correction', done.answers.length === 2, done.answers.length)
+    check(
+      'pending held, then one correction',
+      host.state.correctionGrants === 1 && done.answers.length === 3,
+      `${host.state.correctionGrants}/${done.answers.length}`
+    )
     check('verify waited through pending', host.state.verifyCalls === 3, host.state.verifyCalls)
   } finally {
     await closeHost(host)

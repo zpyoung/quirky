@@ -32,6 +32,7 @@ const sessionCommands = (session, feed, exit) => ({
   'use-models': (update) => session.hostModels.use(update),
   'model-answer': (reply) => session.hostModels.answer(reply),
   'tool-answer': (reply) => session.hostTools?.answer(reply),
+  'tools-ready': () => session.hostTools?.ready(),
   'tool-approval': (decision) => session.deliverApproval(decision),
   resume: async () => {
     session.resume()

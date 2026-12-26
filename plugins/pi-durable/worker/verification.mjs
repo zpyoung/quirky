@@ -101,6 +101,10 @@ export function createVerificationExtension({ hostTools, pendingPollMs = PENDING
     hooks: [
       hook(GenerationTask, {
         onYield: async (_answer, api, context) => {
+          // A host that never declared scoped tools gets no verification exchange at all.
+          if (!hostTools.available) {
+            return undefined
+          }
           const live = await api.snapshot(LiveDoc, api.conversationId, context)
           const inputs = (live?.run?.inputs ?? []).join(':')
           const requestKey = inputs || `yield:${live?.run?.yield?.answer ?? 'unknown'}`
