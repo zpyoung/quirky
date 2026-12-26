@@ -4,7 +4,6 @@ import {
   draftOperationId,
   finishOperation,
   openSearchBudget,
-  recordUsage,
   releaseUnsent,
   reserveDraft,
   scoreOperation,
@@ -70,7 +69,7 @@ describe('search spend', () => {
       applyBudget(budget, [{ type: 'dispatch', opId: draftOperationId(first), now: 1 }])
     )
     budget = unwrap(
-      recordUsage(budget, draftOperationId(first), {
+      finishOperation(budget, draftOperationId(first), {
         costMicros: 80,
         quality: 'reported',
         activeMs: 1_000,
@@ -84,7 +83,7 @@ describe('search spend', () => {
       ])
     )
     budget = unwrap(
-      recordUsage(budget, scoreOperationId(first), {
+      finishOperation(budget, scoreOperationId(first), {
         costMicros: 40,
         quality: 'reported',
         activeMs: 500,

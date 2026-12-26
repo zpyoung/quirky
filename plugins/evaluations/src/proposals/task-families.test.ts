@@ -147,6 +147,7 @@ describe('observing with recorded families', () => {
 
   it('keeps a shared task ungrouped until every issue in it is recorded', async () => {
     fixture.commit('SHOP-1', { runId: 'run-1' })
+    fixture.commit('SHOP-2', { runId: 'run-2' })
     await fixture.sync()
     fixture.ledger.write(() =>
       fixture.ledger.link({
