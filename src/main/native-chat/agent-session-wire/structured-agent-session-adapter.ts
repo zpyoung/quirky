@@ -59,6 +59,7 @@ import type {
   StructuredAgentSessionAcquisitionReceipt
 } from './structured-agent-session-startup-attempt-contract'
 import type { AgentSessionCreatePhaseRecorder } from '../../observability/agent-session-instrumentation'
+import type { OwnershipSource } from '../change-ownership/ownership-source'
 import type { AgentModelCatalogLiveListing } from '../agent-model-catalog/agent-model-catalog-entry'
 import type {
   StructuredAgentSessionProviderOpen,
@@ -449,6 +450,9 @@ export type StructuredAgentSessionAdapter = StructuredAgentSessionAdapterStop & 
   /** Whether the person lets the chat's agent show reports, live or at rest, routed as
    *  `contextStanding` is. Null where nobody can tell. */
   showsReports?(sessionId: string, agent?: string): boolean | null
+  /** Where the chat's agent can learn who owns what it changes, routed as `contextStanding` is. Null
+   *  while the person has that off. */
+  changeOwners?(sessionId: string, agent?: string): OwnershipSource | null
   /** Whether `agent`'s chats can copy their conversation through `copyConversation`. Answered by a
    *  router over several agents; an adapter for one agent shows it by having `copyConversation`. */
   copiesConversation?(agent: string): boolean

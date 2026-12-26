@@ -119,6 +119,11 @@ export class CheckPlanObserver {
     return this.states.get(sessionId)?.journalRef.deref() ?? null
   }
 
+  /** Whether the chat's agent is in a turn, as far as its journal says. */
+  isWorking(sessionId: string): boolean {
+    return this.states.get(sessionId)?.running ?? false
+  }
+
   /** Judges the chat again, for news that no journal commit carries. */
   recheck(sessionId: string): void {
     const state = this.states.get(sessionId)

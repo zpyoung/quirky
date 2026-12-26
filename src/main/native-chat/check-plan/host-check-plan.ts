@@ -176,7 +176,8 @@ export type CheckEvidenceNow = {
 
 export function createHostCheckPlan(
   deps: () => HostDeps,
-  replacedRequest: (sessionId: string) => string | null = () => null
+  replacedRequest: (sessionId: string) => string | null = () => null,
+  decisions?: CheckPlanServiceDeps['decisions']
 ) {
   const records = new CheckPlanRecords(() => deps().journalDatabase)
   const directory = async (sessionId: string) =>
@@ -195,6 +196,7 @@ export function createHostCheckPlan(
         : null
     },
     readCi: readProviderChecks,
+    ...(decisions ? { decisions } : {}),
     get logger() {
       return deps().logger
     }
@@ -238,6 +240,8 @@ export function createHostCheckPlan(
     forget: (sessionId: string) => service.forget(sessionId),
     /** Settles once the checklist row in the chat says what holds now. */
     refresh: (sessionId: string) => observer.refreshed(sessionId),
+    recheck: (sessionId: string) => observer.recheck(sessionId),
+    isWorking: (sessionId: string) => observer.isWorking(sessionId),
     correctionIds: (sessionId: string) => records.correctionIds(sessionId),
     records,
     spent: (sessionId: string) => corrections.spent(sessionId),

@@ -13792,6 +13792,7 @@
           "moduleTrajectory": "Follows tool calls, model requests and subagents for an activity trace. Quirky keeps one only for projects you allow with quirky observe, and works out what a chat cost from it.",
           "moduleChangeImpact": "Lets the agent find the code, tests and checks that depend on a change. It needs the Code Intelligence plugin in the chat’s project.",
           "moduleDelegation": "Lets the agent hand bounded questions, reviews and edits to specialists in sessions of their own, and shows what each one does and costs. They never get a tool the agent doesn’t have, but rules of your other Pi extensions don’t hold for them.",
+          "moduleOwnership": "Shows the agent who owns what it changes, and has them asked. Work in an area that needs a decision stays open until the real files have one. It needs the Ownership plugin in the chat’s project, and each question it sends an owner can start a paid session.",
           "moduleProjectKnowledge": "Lets the agent propose what later chats should know, and sends the approved entries that fit the work with your pins. It needs pinned context."
         },
         "PluginStopChatsDialog": {

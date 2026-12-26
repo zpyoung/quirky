@@ -7,6 +7,7 @@ import type { CheckExpectation, CheckResult } from '../../../packages/plugin-sdk
 import { isSameCheckInput } from '../../../packages/plugin-sdk/check-results'
 import type { AgentJournalToolCallItem } from '../../../shared/agent-session-journal-types'
 import type { ChatReviewLink } from '../../../shared/native-chat-review'
+import type { VerificationItem } from '../../../shared/verification-checklist'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/structured-agent-session-logger'
 import { coveredFiles, planChecks, type CheckPlan } from './check-plan'
 import {
@@ -54,6 +55,8 @@ export type CheckPlanServiceDeps = {
   readCi: ReadCiChecks
   /** What a person approved for this chat; null while the source can't answer. Absent: no source. */
   requirements?: (sessionId: string) => Promise<ApprovedRequirements | null>
+  /** Decisions of others that the files need, whether or not the repository lists checks. */
+  decisions?: (sessionId: string) => Promise<VerificationItem[]>
   logger: StructuredAgentSessionLogger
   now?: () => number
 }
@@ -316,8 +319,9 @@ export class CheckPlanService {
     laterCalls: () => ReadonlySet<string> = () => new Set()
   ): Promise<JudgedChecks<StoredCheck> | null> {
     await this.settled(sessionId)
-    const situation = await this.situation(sessionId)
-    if (!situation || (!situation.policy && !this.hasProposals(sessionId, situation))) {
+    const decisions = (await this.deps.decisions?.(sessionId)) ?? []
+    const situation = await this.situation(sessionId, decisions)
+    if (!situation) {
       return null
     }
     const later = laterCalls()
@@ -355,13 +359,6 @@ export class CheckPlanService {
       .results(sessionId)
       .flatMap(({ result }) => (result.checkId === checkId ? [result] : []))
     return { expected, results: results.slice(-16) }
-  }
-
-  private hasProposals(sessionId: string, { requirements }: Situation): boolean {
-    return (
-      requirements.coverage !== 'none' ||
-      (this.deps.records.plan(sessionId)?.suggestions.length ?? 0) > 0
-    )
   }
 
   private async startRun(
@@ -457,7 +454,10 @@ export class CheckPlanService {
   }
 
   /** The chat's plan against its files as they are now. */
-  private async situation(sessionId: string): Promise<Situation | null> {
+  private async situation(
+    sessionId: string,
+    decisions: VerificationItem[] = []
+  ): Promise<Situation | null> {
     const directory = await this.deps.directory(sessionId)
     const member = this.deps.member(sessionId)
     if (directory === null || !member || !this.deps.records.plan(sessionId)) {
@@ -473,8 +473,8 @@ export class CheckPlanService {
       current,
       changed: policyChanged
     } = policyInForce(stored.baseline.policyText, await readPolicyText(directory))
-    const wanted = policy || requirements.coverage !== 'none' || stored.suggestions.length > 0
-    if (!wanted) {
+    const isAsked = requirements.coverage !== 'none' || stored.suggestions.length > 0
+    if (!policy && !isAsked && decisions.length === 0) {
       return null
     }
     const workspace = await readWorkspaceCheckInput(directory)
@@ -491,7 +491,7 @@ export class CheckPlanService {
     return {
       directory,
       policy,
-      plan,
+      plan: { ...plan, gaps: [...decisions, ...plan.gaps] },
       workspace,
       requirements,
       requirementsSince: stored.requirementsSince,

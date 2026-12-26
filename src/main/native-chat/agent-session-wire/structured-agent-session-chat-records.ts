@@ -1,4 +1,9 @@
 import { HarnessBridgeRecords } from '../../pi/harness-bridge/harness-bridge-records'
+import {
+  createHostChangeOwnership,
+  type HostChangeOwnership
+} from '../change-ownership/host-change-ownership'
+import type { ChatDelegation } from '../delegation/chat-delegation'
 import { createHostChatContext } from '../chat-context/host-chat-context'
 import { createHostCheckPlan } from '../check-plan/host-check-plan'
 import { createChatWorkFacts } from '../check-plan/chat-work-facts'
@@ -9,12 +14,29 @@ import { TurnUndoRecords } from '../turn-review/undo/turn-undo-records'
 import type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
 
 /** What a host stores about a chat beside its journal, and forgets with it. */
-export function createHostChatRecords(deps: () => StructuredAgentSessionHostDeps) {
+export function createHostChatRecords(
+  deps: () => StructuredAgentSessionHostDeps,
+  delegationOf: (sessionId: string) => ChatDelegation | null = () => null
+) {
   const harnessRecords = new HarnessBridgeRecords(() => deps().journalDatabase)
   const fileChangeNotes = new FileChangeNotes(() => deps().journalDatabase)
   const turnUndos = new TurnUndoRecords(() => deps().journalDatabase)
   const freshStarts = new FreshStartRecords(() => deps().journalDatabase)
-  const checkPlan = createHostCheckPlan(deps, (sessionId) => freshStarts.replacedRequest(sessionId))
+  const checkPlan = createHostCheckPlan(
+    deps,
+    (sessionId) => freshStarts.replacedRequest(sessionId),
+    (sessionId) => changeOwnership.held(sessionId)
+  )
+  const changeOwnership: HostChangeOwnership = createHostChangeOwnership(
+    deps,
+    harnessRecords,
+    {
+      files: (sessionId) => checkPlan.of(sessionId).files(),
+      isWorking: checkPlan.isWorking,
+      recheck: checkPlan.recheck
+    },
+    delegationOf
+  )
   const chatContext = createHostChatContext(deps, harnessRecords, (sessionId) =>
     projectKnowledge.next(sessionId)
   )
@@ -32,6 +54,7 @@ export function createHostChatRecords(deps: () => StructuredAgentSessionHostDeps
     freshStarts,
     chatContext,
     checkPlan,
+    changeOwnership,
     projectKnowledge,
     workFacts: createChatWorkFacts(
       () => deps().journalDatabase,
@@ -47,7 +70,8 @@ export function createHostChatRecords(deps: () => StructuredAgentSessionHostDeps
         turnUndos,
         freshStarts,
         chatContext,
-        checkPlan
+        checkPlan,
+        changeOwnership
       ]) {
         records.forget(sessionId)
       }

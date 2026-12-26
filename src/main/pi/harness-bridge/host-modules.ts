@@ -5,6 +5,7 @@ import {
   RUN_SUMMARY_CONTRACT
 } from '../../../shared/harness-bridge/harness-module-contracts'
 import type { ChatContext } from '../../native-chat/chat-context/chat-context'
+import type { ChatOwnership } from '../../native-chat/change-ownership/chat-ownership'
 import type { ChatDelegation } from '../../native-chat/delegation/chat-delegation'
 import type { TraceRecorder } from '../../trajectory-capture/trace-recorder'
 import { worktreeWorkspaceKey } from '../../../shared/workspace-scope'
@@ -27,6 +28,7 @@ import { present } from './present-module'
 import type { HarnessBridgeRecords } from './harness-bridge-records'
 import type { HarnessExtensionPlan } from './harness-extension-plan'
 import { shorterOutputModule } from './shorter-output-module'
+import { ownershipModule } from './ownership-module'
 import { projectKnowledge } from './project-knowledge-module'
 import { toolSelection } from './tool-selection-host'
 import { trajectoryModule } from './trajectory-module'
@@ -100,7 +102,11 @@ export function hostHarnessModules(
   records: HarnessBridgeRecords,
   qualifies: HarnessExtensionPlan['qualifies'],
   { languages, impact }: Pick<HarnessCapabilitySources, 'languages' | 'impact'>,
-  chat: HarnessChat & { folder: string; delegation: () => ChatDelegation | null }
+  chat: HarnessChat & {
+    folder: string
+    delegation: () => ChatDelegation | null
+    ownership: () => ChatOwnership | null
+  }
 ): readonly HostHarnessModule[] {
   const { workspace, workspaceKind } = chat
   const workspaceId = workspaceKind === 'folder' ? workspace : worktreeWorkspaceKey(workspace)
@@ -120,6 +126,7 @@ export function hostHarnessModules(
     editVersionsModule(records.editVersions, chat, reads),
     changeImpactModule(impact ?? null, chat, workspaceId, tools),
     delegationModule(chat.delegation),
+    ownershipModule(chat.ownership),
     projectKnowledge
   ]
 }

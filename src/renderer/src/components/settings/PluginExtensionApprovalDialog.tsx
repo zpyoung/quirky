@@ -81,6 +81,11 @@ function modulePurpose(id: string): string | null {
         'auto.components.settings.PluginApproval.moduleDelegation',
         'Lets the agent hand bounded questions, reviews and edits to specialists in sessions of their own, and shows what each one does and costs. They never get a tool the agent doesn’t have, but rules of your other Pi extensions don’t hold for them.'
       )
+    case 'ownership':
+      return translate(
+        'auto.components.settings.PluginApproval.moduleOwnership',
+        'Shows the agent who owns what it changes, and has them asked. Work in an area that needs a decision stays open until the real files have one. It needs the Ownership plugin in the chat’s project, and each question it sends an owner can start a paid session.'
+      )
     case 'project-knowledge':
       return translate(
         'auto.components.settings.PluginApproval.moduleProjectKnowledge',

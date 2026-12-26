@@ -5,6 +5,7 @@ import {
   delegatedTools,
   readDelegatedTaskGrant,
   type DelegatedTaskGrant,
+  type DelegatedProposal,
   type DelegatedTaskRequest
 } from '../../../shared/delegation/delegated-task'
 import { gitWorkspaceRoot } from '../../fork-loops/loop-checkpoint-tree'
@@ -67,6 +68,13 @@ export function delegatedGrants(
 ): Map<string, DelegatedTaskGrant> {
   return new Map(delegatedSessions(engine, leadSessionId).map(({ grant }) => [grant.taskId, grant]))
 }
+
+/** What the finished edit tasks of a lead left. */
+export const delegatedProposals = (
+  engine: ConsultEngine,
+  leadSessionId: string
+): DelegatedProposal[] =>
+  delegatedSessions(engine, leadSessionId).flatMap(({ grant }) => grant.proposal ?? [])
 
 /** The sessions that ran a lead's tasks, of one delegation or of all. */
 export function delegatedSessions(
