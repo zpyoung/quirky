@@ -701,6 +701,35 @@ describe('LoopRail', () => {
     expect(api.resume).toHaveBeenCalledWith('loop-1', { addIterations: 8 })
   })
 
+  it('offers no plain Resume at an exhausted cost cap, only the way to raise it', async () => {
+    const api = installApi()
+    seed(
+      makeAdaptiveLoop(
+        completeObjective,
+        null,
+        {
+          state: 'paused',
+          pauseReason: 'cap-cost',
+          costUsd: 5,
+          currentIteration: undefined,
+          worktreeId: 'wt-1',
+          tab: { tabId: 'tab-1', paneKey: PANE_KEY }
+        },
+        { config: { caps: { maxIterations: 10, maxCostUsd: 5 } } }
+      )
+    )
+
+    render(<LoopRail paneKey={PANE_KEY} />)
+    const resume = screen.getByRole('button', { name: 'Resume' })
+    expect(resume).toBeDisabled()
+    expect(screen.getByText('Raise the limit to continue, or stop the loop.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeEnabled()
+    await act(async () => {
+      fireEvent.click(resume)
+    })
+    expect(api.resume).not.toHaveBeenCalled()
+  })
+
   it('keeps a plain Resume for other pause reasons', async () => {
     const api = installApi()
     seed(makeLoop({ state: 'paused', pauseReason: 'user', currentIteration: undefined }))

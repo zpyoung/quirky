@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { raceOf } from '../../shared/fork-loops/adaptive-loop.test-fixture'
+import { raceOf, rubricObjective } from '../../shared/fork-loops/adaptive-loop.test-fixture'
 import { adaptiveLoopStatus } from '../../shared/fork-loops/adaptive-loop-view'
 import type { LoopConfig } from '../../shared/fork-loops/loop-types'
 import type { LoopRecord } from '../../shared/plugins/loop-history'
@@ -906,8 +906,14 @@ describe('reading many loops', () => {
 
     const second = list(first.cursor ?? '')
     expect(second.items).toHaveLength(2)
-    expect(second.cursor).toBeNull()
-    const [unreadable, added] = second.items
+    expect(second.cursor).toBe(second.items[1]?.id)
+    const [unreadable, overSsh] = second.items
+    const third = list(second.cursor ?? '')
+    expect(third.items).toHaveLength(1)
+    expect(third.cursor).toBeNull()
+    const [added] = third.items
+    const read2 = (id = '') => history.read({ projectKey: PROJECT, id }, owns)
+    expect(read2(overSsh?.id)).toMatchObject({ state: 'open' })
     const read = (id = '') => history.read({ projectKey: PROJECT, id }, owns)
     expect(() => read(unreadable?.id)).toThrow('loop_unreadable')
     expect(read(added?.id)).toMatchObject({ state: 'open' })
@@ -916,6 +922,24 @@ describe('reading many loops', () => {
     expect(() =>
       history.read({ projectKey: 'project:p2', id: added?.id ?? '' }, everything)
     ).toThrow('loop_not_found')
+  })
+})
+
+describe('who judged a loop', () => {
+  it('records the verified judge for a Codex loop with a rubric', () => {
+    const h = createHarness({})
+    const config: LoopConfig = {
+      ...h.row().config,
+      adaptive: { version: 1, evidenceScope: 'loop', objective: rubricObjective },
+      done: {}
+    }
+    h.store.insertLoop({ ...h.row(), id: 'codex-rubric', agent: 'codex', config })
+    const history = historyOf(h.database)
+    const found = history
+      .list({ projectKey: PROJECT, limit: 50 }, everything)
+      .items.map(({ id }) => history.read({ projectKey: PROJECT, id }, everything))
+      .find((record) => record.roles.worker.agent === 'codex')
+    expect(found?.roles.judge).toBe('claude')
   })
 })
 

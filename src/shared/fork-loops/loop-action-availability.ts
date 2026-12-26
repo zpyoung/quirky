@@ -1,6 +1,7 @@
 import { LOOPS_DECISIONS_RUNTIME_CAPABILITY } from './capability'
 import type { PendingLoopDecision } from './loop-owner-decision'
 import { isRaceWaiting } from './loop-race'
+import { isStillAtLimit } from './loop-reached-limit'
 import type { LoopSnapshot } from './loop-types'
 
 export type LoopActionId =
@@ -21,6 +22,7 @@ export type LoopUnavailableReason =
   | 'decision-running'
   | 'decision-required'
   | 'race-waiting'
+  | 'limit-reached'
   | 'host-too-old'
   | NonNullable<PendingLoopDecision['approvalBlocked']>
 
@@ -34,6 +36,7 @@ export const LOOP_UNAVAILABLE_ACTION_TEXT: Record<LoopUnavailableReason, string>
   'decision-running': 'An approved change is being applied.',
   'decision-required': 'Answer the pending decision first.',
   'race-waiting': 'Answer the race first.',
+  'limit-reached': 'Raise the limit to continue, or stop the loop.',
   'host-too-old':
     "This host's Quirky version doesn't support this action. Update Quirky on the host.",
   'snapshot-missing': 'The saved files for this checkpoint are no longer available.',
@@ -46,7 +49,13 @@ export type LoopActionAvailability =
   | { available: false; reason: LoopUnavailableReason }
 
 export type LoopActionContext = {
-  loop: Pick<LoopSnapshot, 'state' | 'ownerDecisions' | 'race'>
+  loop: Pick<LoopSnapshot, 'state' | 'ownerDecisions' | 'race'> &
+    Partial<
+      Pick<
+        LoopSnapshot,
+        'config' | 'budget' | 'pauseReason' | 'iterationsCompleted' | 'activeMs' | 'costUsd'
+      >
+    >
   /** Null until the host has said what it supports. */
   capabilities: readonly string[] | null
   contact: 'live' | 'lost'
@@ -54,7 +63,17 @@ export type LoopActionContext = {
 
 function transitionBlock(
   action: LoopActionId,
-  { state, ownerDecisions, race }: LoopActionContext['loop']
+  {
+    state,
+    ownerDecisions,
+    race,
+    config,
+    budget,
+    pauseReason,
+    iterationsCompleted,
+    activeMs,
+    costUsd
+  }: LoopActionContext['loop']
 ): LoopUnavailableReason | null {
   const pending = ownerDecisions?.pending !== undefined
   const running = ownerDecisions?.last?.state === 'approved'
@@ -68,7 +87,27 @@ function transitionBlock(
       if (running || pending) {
         return running ? 'decision-running' : 'decision-required'
       }
-      return race && isRaceWaiting(race) ? 'race-waiting' : null
+      if (race && isRaceWaiting(race)) {
+        return 'race-waiting'
+      }
+      // an exhausted cost or time limit would pause it again at once; the iteration cap
+      // is raised by resuming with more iterations, so it keeps its plain resume
+      if (
+        config !== undefined &&
+        pauseReason !== undefined &&
+        pauseReason !== 'cap-iterations' &&
+        isStillAtLimit({
+          config,
+          budget,
+          pauseReason,
+          iterationsCompleted: iterationsCompleted ?? 0,
+          activeMs: activeMs ?? 0,
+          costUsd
+        })
+      ) {
+        return 'limit-reached'
+      }
+      return null
     case 'approve-decision':
     case 'decline-decision':
       return running ? 'decision-running' : null

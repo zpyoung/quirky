@@ -26,6 +26,7 @@ import {
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
 import { loopBudgetSetupProblem } from '../../../shared/fork-loops/loop-budget-setup'
 import { raceSettingsRefusal } from '../../../shared/fork-loops/loop-race-eligibility'
+import { rubricJudgeSupport } from '../../../shared/fork-loops/loop-judge-support'
 import { rubricSetupProblem } from '../../../shared/fork-loops/loop-rubric-setup'
 import { tradeoffSetupProblem } from '../../../shared/fork-loops/loop-tradeoff-setup'
 import { adaptiveConfigFromDraft, type AdaptiveBuild } from './adaptive/adaptive-config-from-draft'
@@ -337,7 +338,7 @@ function LoopSetupForm({
           workspaceKind: isFolderWorkspace ? 'folder' : 'git',
           agent,
           callsAreMetered: support.budget,
-          judgeReadsScreenshots: support.rubricScreenshots
+          judgeReadsScreenshots: support.rubricScreenshots && rubricJudgeSupport().readsPictures
         })
       : null
   const budgetProblem =

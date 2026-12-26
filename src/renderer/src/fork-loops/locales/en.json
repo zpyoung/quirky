@@ -672,7 +672,7 @@
           "title": "Rubric",
           "hostTooOld": "This host's Quirky version can't judge a rubric. Update Quirky on the host.",
           "problem": {
-            "assessorAgent": "A Codex loop can't use a rubric yet, because its assessor can't be run without tools.",
+            "assessorAgent": "This loop's assessor can't be run without tools, so it can't judge a rubric.",
             "costCapUnmetered": "This host can't count a rubric's own cost against the loop's cost cap.",
             "folderDiff": "A folder workspace has no diff for a rubric to read.",
             "folderProtectedPaths": "A rubric can't be used with protected paths in a folder workspace, where they can't be checked.",
@@ -813,6 +813,7 @@
           "alreadyPaused": "The loop is already paused.",
           "decisionRunning": "An approved change is being applied.",
           "decisionRequired": "Answer the pending decision first.",
+          "limitReached": "Raise the limit to continue, or stop the loop.",
           "hostTooOld": "This host's Quirky version doesn't support this action. Update Quirky on the host.",
           "snapshotMissing": "The saved files for this checkpoint are no longer available.",
           "folderNoRecovery": "This folder workspace has no file history to restore from.",

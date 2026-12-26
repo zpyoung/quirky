@@ -24,6 +24,37 @@ export function storeComparedLoops(directory: string): void {
     const { db, ledger } = delivery
     const loops = new StoredLoops(db, SHOP)
     const deliveredAt = delivery.clock
+    // one loop with other workers, a critic, an applied race and a usage-limit wait;
+    // unlinked, so it counts as unknown and changes no comparison
+    const attributed = hostLoop('attributed', {
+      roles: { worker: { agent: 'codex', model: null }, otherWorkers: true, judge: 'claude' },
+      races: [
+        {
+          at: deliveredAt,
+          trigger: 'stall',
+          purpose: 'apply',
+          state: 'applied',
+          workers: 2,
+          appliedBy: 'automatic',
+          cost: { micros: 100, quality: 'reported' },
+          activeMs: 1000
+        }
+      ],
+      decisions: [{ outcome: 'waiting', reason: 'usage-limit' }]
+    })
+    const attributedSummary = loopRecordSchema.parse({
+      ...attributed,
+      policy: {
+        ...attributed.policy,
+        agents: {
+          exploration: 'other-agents',
+          takesTurns: false,
+          critic: { agent: 'claude', model: 'opus' }
+        },
+        race: { workers: 2, waves: 1, onStall: true }
+      }
+    })
+    loops.saveRead('attributed', attributedSummary.revision, attributedSummary, Date.now())
     for (const sessionPolicy of ['fresh', 'continue']) {
       for (let index = 0; index < LOOP_MINIMUM.loops; index += 1) {
         const id = `${sessionPolicy}-${index}`

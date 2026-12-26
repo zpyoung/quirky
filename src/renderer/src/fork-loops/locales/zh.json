@@ -672,7 +672,7 @@
           "title": "评分标准",
           "hostTooOld": "此主机的 Quirky 版本无法按评分标准评判。请更新主机上的 Quirky。",
           "problem": {
-            "assessorAgent": "Codex 循环暂时不能使用评分标准，因为其评判者无法在没有工具的情况下运行。",
+            "assessorAgent": "此循环的评判者无法在没有工具的情况下运行，因此无法评判评分标准。",
             "costCapUnmetered": "此主机无法将评分标准自身的费用计入循环的费用上限。",
             "folderDiff": "文件夹工作区没有可供评分标准读取的 diff。",
             "folderProtectedPaths": "在文件夹工作区中无法检查受保护路径，因此不能同时使用评分标准。",
@@ -813,6 +813,7 @@
           "alreadyPaused": "循环已暂停。",
           "decisionRunning": "正在应用已批准的更改。",
           "decisionRequired": "请先处理待定的决定。",
+          "limitReached": "提高上限以继续，或停止循环。",
           "hostTooOld": "此主机的 Quirky 版本不支持此操作。请更新主机上的 Quirky。",
           "snapshotMissing": "此检查点保存的文件已不可用。",
           "folderNoRecovery": "此文件夹工作区没有可用于恢复的文件历史。",

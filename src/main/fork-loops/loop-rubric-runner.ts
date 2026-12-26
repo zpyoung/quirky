@@ -76,7 +76,9 @@ export async function askRubricAssessor(args: {
   signal: AbortSignal
   model?: string
 }): Promise<RubricCallResult> {
-  const { cli, binary, grant, signal, pictures = [], model = RUBRIC_ASSESSOR_MODEL } = args
+  const { cli, binary, grant, signal, pictures = [] } = args
+  // the default alias is Claude's; a Codex judge without a named model uses its configured default
+  const model = args.model ?? (binary === 'claude' ? RUBRIC_ASSESSOR_MODEL : undefined)
   if (signal.aborted) {
     reportNothingSent(grant)
     return { answers: null, failure: RUBRIC_CALL_ABORTED, usage: NOTHING_SENT, model: null }
@@ -94,7 +96,7 @@ export async function askRubricAssessor(args: {
         leavesNoSession: true,
         ...(control ? { sendsPictures: true } : {}),
         model,
-        permissionMode: assessorPermissionMode(model)
+        permissionMode: assessorPermissionMode(model ?? RUBRIC_ASSESSOR_MODEL)
       }),
       input: control
         ? pictureMessage([...pictures, control.picture], `${prompt}\n\n${CONTROL_PICTURE_QUESTION}`)

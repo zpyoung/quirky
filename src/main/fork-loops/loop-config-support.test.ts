@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { rubricObjective } from '../../shared/fork-loops/adaptive-loop.test-fixture'
 import type { LoopAgentPlan } from '../../shared/fork-loops/loop-agent-plan'
 import type { LoopConfig } from '../../shared/fork-loops/loop-types'
 import { removeChangeWorlds } from './loop-agent-change.test-support'
@@ -84,5 +85,21 @@ describe('an agent plan', () => {
     expect(judge(false, withCritic)).toThrow('No evaluator CLI is installed for claude')
     expect(judge(true, withCritic)).not.toThrow()
     expect(judge(false, config)).not.toThrow()
+  })
+
+  it('needs the verified judge CLI for a rubric, whatever the loop agent is', () => {
+    const config: LoopConfig = {
+      ...checking().config,
+      adaptive: { version: 1, evidenceScope: 'loop', objective: rubricObjective },
+      agents: undefined,
+      done: {}
+    }
+    const installed = (names: string[]) => (agent: string) => names.includes(agent)
+    expect(() =>
+      assertLoopJudgeable({ agent: 'codex', config }, installed(['claude'] as string[]))
+    ).not.toThrow()
+    expect(() =>
+      assertLoopJudgeable({ agent: 'codex', config }, installed(['codex'] as string[]))
+    ).toThrow('No evaluator CLI is installed for claude')
   })
 })

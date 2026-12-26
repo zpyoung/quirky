@@ -14,6 +14,7 @@ import type { LoopRefereeConfig } from '../../../shared/fork-loops/loop-referee'
 import { loopBudgetSetupProblem } from '../../../shared/fork-loops/loop-budget-setup'
 import { hasRubric } from '../../../shared/fork-loops/loop-config-capabilities'
 import { raceSettingsRefusal } from '../../../shared/fork-loops/loop-race-eligibility'
+import { rubricJudgeSupport } from '../../../shared/fork-loops/loop-judge-support'
 import { rubricSetupProblem } from '../../../shared/fork-loops/loop-rubric-setup'
 import { tradeoffSetupProblem } from '../../../shared/fork-loops/loop-tradeoff-setup'
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
@@ -373,7 +374,7 @@ export function LoopEditForm({
           workspaceKind: isFolderWorkspace ? 'folder' : 'git',
           agent: loop.agent,
           callsAreMetered: support.budget,
-          judgeReadsScreenshots: support.rubricScreenshots
+          judgeReadsScreenshots: support.rubricScreenshots && rubricJudgeSupport().readsPictures
         })
       : null
   const budgetProblem =

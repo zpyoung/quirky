@@ -121,6 +121,73 @@ test.describe('a rubric from the form', () => {
   })
 })
 
+test.describe('a rubric on a Codex loop', () => {
+  const agent = createMeasuredLoopAgent(
+    [{ 'greeting.txt': PLAIN_TEXT }, { 'greeting.txt': GREETING_TEXT }],
+    {},
+    {
+      codex: true,
+      answers: {
+        rubric: [
+          {
+            'criterion-1': {
+              score: 0,
+              rationale: 'The text does not address the reader.',
+              ...cited(PLAIN_TEXT)
+            }
+          },
+          {
+            'criterion-1': {
+              score: 1,
+              rationale: 'The text opens with a greeting.',
+              ...cited(GREETING_TEXT)
+            }
+          }
+        ]
+      }
+    }
+  )
+  test.use({
+    quirkyAppExtraEnv: { PATH: agent.searchPath },
+    seededRepoPath: provideOwnTestRepository
+  })
+  test.afterAll(() => agent.remove())
+
+  test('is judged by the tool-free judge and finishes once it passes', async ({
+    quirkyPage: page
+  }, testInfo) => {
+    test.setTimeout(480_000)
+    await waitForSessionReady(page)
+    const worktreeId = await waitForActiveWorktree(page)
+    await setFakeLoopAgent(page, agent)
+    await page.evaluate(() =>
+      window.__store?.getState().updateSettingsOrThrow({ defaultTuiAgent: 'codex' })
+    )
+    const dialog = await openLoopSetup(page, worktreeId)
+    await press(dialog.getByRole('radio', { name: 'Adaptive' }), 'Space')
+    await enterPrompt(dialog, 'Greet the reader')
+    const rubric = dialog.getByRole('region', { name: 'Rubric', exact: true })
+    await press(rubric.getByRole('button', { name: 'Add criterion' }), 'Enter')
+    const criterion = rubric.getByRole('group', { name: 'Criterion 1' })
+    await criterion.getByLabel('What is judged', { exact: true }).fill('Greeting')
+    await criterion.getByLabel('What a pass looks like').fill('The file greets the reader.')
+    await criterion.getByLabel('What a failure looks like').fill('The file has no greeting.')
+    await choose(criterion, 'Judged from', 'A file')
+    await criterion.getByLabel('File path in the workspace').fill('greeting.txt')
+    await captureThemes(page, testInfo, 'loop-rubric-codex-setup')
+    await startLoopFromSetup(page, dialog, worktreeId)
+    const rail = await railOnceLoopIs(page, worktreeId, 'completed')
+    await expect(rail.getByText('Verified complete').first()).toBeVisible()
+    // the judge answers came through the Claude CLI stand-in, not the Codex worker's own CLI
+    expect(agent.answered()).toEqual(['rubric', 'rubric'])
+    expect(await shownLoop(page, worktreeId)).toMatchObject({
+      agent: 'codex',
+      state: 'completed',
+      iterationsCompleted: 2
+    })
+  })
+})
+
 test.describe('a rubric with several scores', () => {
   const judged = (score: number, rationale: string, quote: string) => ({
     score,

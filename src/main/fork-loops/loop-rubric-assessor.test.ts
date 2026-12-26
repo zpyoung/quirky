@@ -90,6 +90,18 @@ function setup(cli: LoopEvaluatorCli, options: Parameters<typeof createHarness>[
 const REFUSING: LoopCallMeter = { run: async () => ({ ok: false, refusal: 'limit-reached' }) }
 
 describe('judging a rubric', () => {
+  it('judges a Codex loop with the tool-free judge, never its own CLI', async () => {
+    const cli = scriptedAssessor([{ sources: scored(1) }])
+    const { assessor, args, h } = setup(cli)
+    const measured = await assessor.assess(args({ loop: { ...h.row(), agent: 'codex' } }))
+    expect(measured).toMatchObject({ value: { kind: 'pass' } })
+    const request = vi.mocked(cli.run).mock.calls[0]![0]
+    expect(request.binary).toBe('claude')
+    expect(request.args[request.args.indexOf('--tools') + 1]).toBe('')
+    expect(request.args).toContain('--strict-mcp-config')
+    expect(request.args).not.toContain('-m')
+  })
+
   it('passes supported work and files who judged it, why and at what cost', async () => {
     const { assessor, args } = setup(scriptedAssessor([{ sources: scored(1) }]))
     const measured = await assessor.assess(args())
@@ -473,12 +485,6 @@ describe('limits', () => {
 
   it.each<[string, Parameters<typeof createHarness>[0], Partial<LoopRubricAssessmentArgs>, string]>(
     [
-      [
-        'an assessor that has tools',
-        { loop: { agent: 'codex' } },
-        {},
-        'rubric-unsupported:assessor-agent'
-      ],
       [
         'a cost cap it would escape',
         { config: { caps: { maxCostUsd: 5 } } },

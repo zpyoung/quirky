@@ -243,6 +243,15 @@ test.describe('with enough loops', () => {
       )
       await expect(compared).toContainText('That doesn’t prove that it is the reason.')
       await expect(compared.locator('tbody tr')).toHaveCount(2)
+      // the loop other agents also worked on opens with its critic, race and waits
+      await rows.locator('tr', { hasText: 'codex' }).getByRole('button').first().click()
+      const detail = panel.region('Loop')
+      await expect(detail).toContainText('Other agents also worked')
+      await expect(detail).toContainText('Critic')
+      await expect(detail).toContainText('claude · opus')
+      await expect(detail).toContainText('1 applied')
+      await expect(detail).toContainText('Waits for usage limits')
+      await expect(detail).toContainText('without a known answer time')
       await panel.captureThemes('loops-compared', compared, LOOPS)
     } finally {
       await panel.close()

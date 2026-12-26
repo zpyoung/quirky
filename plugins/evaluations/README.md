@@ -334,7 +334,7 @@ success rule. It is unknown without a link, when a run, another loop or a chat i
 before the loop started. An issue that only loops worked
 on has a page where a person records what became of it, but it isn't part of the project's report.
 
-Loops that run over SSH aren't listed, and neither are those of a repository in several projects.
+Loops that run over SSH are listed like local ones. Those of a repository in several projects aren't.
 
 - **Reading.** The plugin's job lists the loops every 5 minutes and reads those that changed, an open
   one at most every 5 minutes. A loop is deleted here only when a complete list no longer has it. Its
@@ -355,7 +355,7 @@ Loops that run over SSH aren't listed, and neither are those of a repository in 
   model, task or risk isn't known. If the setup of such a loop is known, it still counts there as an
   unknown outcome, so leaving out failures can't make a setup look better. An unknown or partial
   cost, or one that somebody typed in, isn't part of the typical cost.
-- **Not recorded anywhere.** The time people spent and how long a loop waited for a usage limit.
+- **Waits, as far as they are recorded.** How long a person took to answer a loop's question, and how often a loop waited for a usage limit, when the host recorded them; answers and waits without a known time stay unknown and are counted as such. A loop's total waiting time mixes planned pauses, usage limits and people.
 
 A paired device sees only counts, and whether some history is missing.
 

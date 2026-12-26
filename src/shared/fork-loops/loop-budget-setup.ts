@@ -31,6 +31,7 @@ function setupProblems({ config, agent }: LoopBudgetSetup): LoopBudgetSetupProbl
     problems.push('required-time-needs-limit')
   }
   const { objective } = adaptive
+  // only the simple evaluator is the loop agent's own CLI; a rubric's judge can bound its cost
   const evaluates =
     objective.kind === 'complete' &&
     objective.signals.some(({ probe }) => probe.kind === 'evaluator')

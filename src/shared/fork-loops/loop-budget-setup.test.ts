@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { rubricObjective } from './adaptive-loop.test-fixture'
 import type { AcceptanceSignal, AdaptiveLoopConfig, ImproveObjective } from './adaptive-objective'
 import { loopBudgetSetupProblem, type LoopBudgetSetup } from './loop-budget-setup'
 
@@ -102,6 +103,11 @@ describe('loopBudgetSetupProblem', () => {
     expect(problem({ adaptive, caps: { maxCostUsd: 5 } }, 'codex')).toBe('codex-evaluator-cost')
     expect(problem({ adaptive }, 'codex')).toBeNull()
     expect(problem({ adaptive, caps: { maxCostUsd: 5 } })).toBeNull()
+  })
+
+  it('does not refuse a Codex rubric over judge cost, which the verified judge bounds', () => {
+    const probe = rubricObjective.signals[0].probe
+    expect(problem({ adaptive: complete(probe), caps: { maxCostUsd: 5 } }, 'codex')).toBeNull()
   })
 
   it('names only the problems that stored settings did not have yet', () => {

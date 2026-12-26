@@ -276,6 +276,14 @@ function detailFacts({ details, answers }, context) {
         : policyText(context, policy)
     ],
     [t('loops.agent'), `${roles.worker.agent} · ${roles.worker.model ?? t('loops.modelUnknown')}`],
+    roles.otherWorkers !== false && [
+      t('loops.otherAgents'),
+      roles.otherWorkers === null ? t('unknown') : t('loops.yes')
+    ],
+    policy.agents?.critic && [
+      t('loops.critic'),
+      `${policy.agents.critic.agent}${policy.agents.critic.model ? ` · ${policy.agents.critic.model}` : ''}`
+    ],
     roles.judge && [t('loops.judge'), roles.judge],
     [t('loops.iterations'), String(details.iterations)],
     ...Object.entries(attempts).map(([name, count]) => [
@@ -291,6 +299,18 @@ function detailFacts({ details, answers }, context) {
     [t('loops.active'), values.duration(total.activeMs)],
     [t('loops.waiting'), values.duration(total.waitingMs)],
     [t('loops.restores'), countOf(details.restores, context)],
+    details.races.total !== null &&
+      details.races.total > 0 && [
+        t('loops.races'),
+        details.races.applied === null
+          ? String(details.races.total)
+          : `${details.races.total} · ${t('loops.racesApplied', { count: details.races.applied })}`
+      ],
+    details.decisions.usageLimitWaits !== null &&
+      details.decisions.usageLimitWaits > 0 && [
+        t('loops.usageWaits'),
+        String(details.decisions.usageLimitWaits)
+      ],
     resultChosen && [
       t('loops.resultChosen'),
       t('loops.checkpoint', { checkpoint: resultChosen.checkpoint })
@@ -298,8 +318,8 @@ function detailFacts({ details, answers }, context) {
     [
       t('loops.questions'),
       answers.median === null
-        ? String(details.questions)
-        : `${details.questions} · ${t('loops.answered', { time: values.duration(answers.median) })}`
+        ? `${details.questions}${answers.unknown > 0 ? ` · ${t('loops.answersUnknown', { count: answers.unknown })}` : ''}`
+        : `${details.questions} · ${t('loops.answered', { time: values.duration(answers.median) })}${answers.unknown > 0 ? ` · ${t('loops.answersUnknown', { count: answers.unknown })}` : ''}`
     ],
     [t('loops.notes'), String(interventions.steerNotes)],
     [

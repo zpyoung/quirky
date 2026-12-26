@@ -6,7 +6,7 @@ export function rubricSetupProblemText(problem: RubricSetupProblem): string {
     case 'assessor-agent':
       return translate(
         'fork.loops.adaptive.rubric.problem.assessorAgent',
-        "A Codex loop can't use a rubric yet, because its assessor can't be run without tools."
+        "This loop's assessor can't be run without tools, so it can't judge a rubric."
       )
     case 'cost-cap-unmetered':
       return translate(

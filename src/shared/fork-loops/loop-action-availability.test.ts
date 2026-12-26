@@ -68,6 +68,55 @@ describe('loopActionAvailability', () => {
     expect(loopActionAvailability(action, given)).toEqual({ available: false, reason })
   })
 
+  it('holds resume at an exhausted cost or time cap, like the CLI', () => {
+    const atCost = makeAdaptiveLoop(
+      completeObjective,
+      null,
+      { state: 'paused', pauseReason: 'cap-cost', costUsd: 5 },
+      { config: { caps: { maxIterations: 10, maxCostUsd: 5 } } }
+    )
+    expect(
+      loopActionAvailability('resume', { loop: atCost, capabilities: [], contact: 'live' })
+    ).toEqual({
+      available: false,
+      reason: 'limit-reached'
+    })
+    const atTime = makeAdaptiveLoop(
+      completeObjective,
+      null,
+      { state: 'paused', pauseReason: 'cap-time' },
+      { config: { caps: { maxIterations: 10, maxActiveMinutes: 2 } } }
+    )
+    expect(
+      loopActionAvailability('resume', { loop: atTime, capabilities: [], contact: 'live' })
+    ).toEqual({
+      available: false,
+      reason: 'limit-reached'
+    })
+  })
+
+  it('resumes under a cap, and at the iteration cap with more iterations to add', () => {
+    const under = makeAdaptiveLoop(
+      completeObjective,
+      null,
+      { state: 'paused', pauseReason: 'cap-cost', costUsd: 1 },
+      { config: { caps: { maxIterations: 10, maxCostUsd: 5 } } }
+    )
+    expect(
+      loopActionAvailability('resume', { loop: under, capabilities: [], contact: 'live' })
+    ).toEqual({
+      available: true
+    })
+    const atIterations = makeAdaptiveLoop(completeObjective, null, {
+      state: 'paused',
+      pauseReason: 'cap-iterations',
+      iterationsCompleted: 10
+    })
+    expect(
+      loopActionAvailability('resume', { loop: atIterations, capabilities: [], contact: 'live' })
+    ).toEqual({ available: true })
+  })
+
   it('resumes a loop whose race has ended', () => {
     expect(loopActionAvailability('resume', raced('applied'))).toEqual({ available: true })
   })

@@ -7,18 +7,14 @@ import {
 import type { LoopRubric } from '../../shared/fork-loops/loop-rubric'
 import { loopRubricFeedback } from '../../shared/fork-loops/loop-rubric-feedback'
 import type { LoopRubricJudgmentView } from '../../shared/fork-loops/loop-rubric-judgment'
+import { RUBRIC_JUDGE_BINARY, rubricJudgeSupport } from '../../shared/fork-loops/loop-judge-support'
 import { rubricSetupProblem } from '../../shared/fork-loops/loop-rubric-setup'
 import type { RubricAssessment } from '../../shared/fork-loops/rubric-assessment'
 import { UNMETERED_CALLS, type LoopCallMeter } from './loop-call-meter'
 import type { StoredIteration, StoredLoop } from './loop-database'
 import type { LoopRecordsDatabase } from './loop-database-write'
 import type { LoopTargets } from './loop-driver-types'
-import {
-  createLocalEvaluatorCli,
-  EVALUATOR_READS_PICTURES,
-  evaluatorCliForAgent,
-  type LoopEvaluatorCli
-} from './loop-evaluator'
+import { createLocalEvaluatorCli, type LoopEvaluatorCli } from './loop-evaluator'
 import {
   collectRubricArtifacts,
   rubricPromptText,
@@ -131,7 +127,8 @@ export function createLoopRubricAssessor(deps: LoopRubricAssessorDeps): LoopRubr
   ): Promise<LoopRubricMeasurement> => {
     const { loop, signalId, iteration, constraints } = args
     const { rubric, artifacts: selection } = args.rubric
-    const binary = evaluatorCliForAgent(loop.agent)
+    // the verified tool-free judge, whatever agent wrote the work
+    const binary = RUBRIC_JUDGE_BINARY
     const requirements = rubricPromptText(requirementsOf(args.rubric, args, database))
     if (requirements.trim() === '') {
       return unjudged('requirements-missing')
@@ -200,7 +197,7 @@ export function createLoopRubricAssessor(deps: LoopRubricAssessorDeps): LoopRubr
       workspaceKind: args.loop.workspaceKind,
       agent: args.loop.agent,
       callsAreMetered: args.meter !== UNMETERED_CALLS,
-      judgeReadsScreenshots: EVALUATOR_READS_PICTURES[evaluatorCliForAgent(args.loop.agent)]
+      judgeReadsScreenshots: rubricJudgeSupport().readsPictures
     })
     if (problem) {
       return unjudged(`rubric-unsupported:${problem}`)

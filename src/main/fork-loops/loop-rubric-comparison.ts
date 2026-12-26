@@ -4,7 +4,7 @@ import type { LoopVersionComparisonView } from '../../shared/fork-loops/loop-rub
 import { assessRubric } from '../../shared/fork-loops/rubric-assessment'
 import { resolvePairwise, type PairwiseResult } from '../../shared/fork-loops/rubric-pairwise'
 import type { LoopDatabase } from './loop-database'
-import { evaluatorCliForAgent } from './loop-evaluator'
+import { RUBRIC_JUDGE_BINARY } from '../../shared/fork-loops/loop-judge-support'
 import {
   collectRubricArtifacts,
   rubricPromptText,
@@ -90,7 +90,7 @@ export async function compareVersions(
   const { loop, signalId, iteration, compare, objectiveRevision, scope } = args
   const { workspace } = args.targets
   const { rubric, artifacts: selection } = args.rubric
-  const binary = evaluatorCliForAgent(loop.agent)
+  const binary = RUBRIC_JUDGE_BINARY
   const context: RubricCallContext = { ...calls, binary, meter: args.meter, signal: args.signal }
   const requirements = rubricPromptText(requirementsOf(args.rubric, args, database))
   if (requirements.trim() === '') {

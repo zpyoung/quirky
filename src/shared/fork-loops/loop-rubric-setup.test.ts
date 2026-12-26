@@ -90,7 +90,12 @@ const IMPROVE: Change['config'] = {
 
 describe('rubricSetupProblem', () => {
   it.each<[string, Change, ReturnType<typeof rubricSetupProblem>]>([
-    ['a Codex loop', { setup: { agent: 'codex' } }, 'assessor-agent'],
+    ['a Codex loop, judged by the tool-free judge', { setup: { agent: 'codex' } }, null],
+    [
+      'a Codex loop with a charged cost cap',
+      { config: { caps: { maxCostUsd: 1 } }, setup: { agent: 'codex' } },
+      null
+    ],
     [
       'a cost cap the host would not charge',
       { config: { caps: { maxCostUsd: 1 } }, setup: { callsAreMetered: false } },
@@ -114,9 +119,9 @@ describe('rubricSetupProblem', () => {
       'pairwise-needs-snapshots'
     ],
     [
-      'versions compared by a Codex loop',
+      'versions compared by a Codex loop, judged by the tool-free judge',
       { config: IMPROVE, setup: { agent: 'codex' } },
-      'assessor-agent'
+      null
     ],
     ['a screenshot', { rubric: { artifacts: artifacts('screenshot') }, setup: FOLDER }, null],
     [

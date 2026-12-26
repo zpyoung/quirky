@@ -169,6 +169,16 @@ async function createReviews(
 }
 
 describe('what a critic reads', () => {
+  it('refuses a critic its CLI cannot run without tools, before any call', async () => {
+    const world = await createReviews([{ objections: [] }])
+    await world.work({ 'mean.ts': `${BUG}\n` })
+    const reply = await world.ask({ critic: { ...CRITIC, agent: 'codex' } })
+    expect(reply?.outcome).toMatchObject({
+      failure: 'a critic that runs without tools is not available for this agent'
+    })
+    expect(world.cli.run).not.toHaveBeenCalled()
+  })
+
   it('is the task and all of the work, and nothing its author said', async () => {
     const world = await createReviews([{ objections: [] }])
     await world.work({ 'mean.ts': `${BUG}\n` })

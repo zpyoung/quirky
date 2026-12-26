@@ -1,6 +1,7 @@
 import { canonicalAgentSessionDigest } from '../../shared/agent-session-mutation-envelope'
 import { LOOP_EVIDENCE_SCOPE } from '../../shared/fork-loops/adaptive-evidence-groups'
 import type { LoopCritic } from '../../shared/fork-loops/loop-agent-plan'
+import { judgeSupportForAgent } from '../../shared/fork-loops/loop-judge-support'
 import { CRITIC_SIGNAL_ID } from '../../shared/fork-loops/loop-critic-hold'
 import { openFindingsOf } from '../../shared/fork-loops/loop-finding'
 import type { LoopCallMeter } from './loop-call-meter'
@@ -109,6 +110,10 @@ export class LoopCriticReviewer {
       critic: { ...requested, reportedModel: null },
       outcome: { failure, isUnreadable }
     })
+    // a critic that cannot run without tools would see more than the chosen artifacts
+    if (!judgeSupportForAgent(critic.agent).judgesWithoutTools) {
+      return unanswered('a critic that runs without tools is not available for this agent')
+    }
     if (!targets || input === null) {
       return unanswered('the workspace could not be read')
     }

@@ -12,7 +12,6 @@ import {
   type LoopHistoryReadQuery,
   type LoopRecord
 } from '../../shared/plugins/loop-history'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import {
   IterationEndReasonSchema,
   LOOP_RECENT_ITERATIONS_LIMIT
@@ -314,12 +313,12 @@ export class LoopHistory {
     )
   }
 
-  /** The project's loops on this host, oldest first. */
+  /** The project's loops in this store, local and SSH alike, oldest first. */
   private loopsOf(projectKey: string, owns: OwnsWorkspace): { id: string; loopId: string }[] {
     return this.database
       .connection()
-      .prepare('SELECT id, worktree_id FROM loops WHERE execution_host_id = ? ORDER BY rowid')
-      .all(LOCAL_EXECUTION_HOST_ID)
+      .prepare('SELECT id, worktree_id FROM loops ORDER BY rowid')
+      .all()
       .map((row) => LoopIdentitySchema.parse(row))
       .filter((loop) => owns(loop.worktree_id))
       .map((loop) => ({ id: operationDigest([projectKey, loop.id]), loopId: loop.id }))
