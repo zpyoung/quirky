@@ -20148,7 +20148,7 @@
           "agentRunning": "Quirky no pudo confirmar que el agente de este chat se detuvo, así que no inició un segundo.",
           "createFailed": "No se pudo crear el chat nuevo. Tus archivos y este chat siguen como estaban.",
           "unconfirmed": "No llegó respuesta, así que el chat nuevo quizá ya exista. Comprobarlo de nuevo nunca crea un segundo.",
-          "failed": "Quirky no pudo empezar de cero. No se cambió nada."
+          "failed": "Quirky no pudo empezar de cero. No se creó ningún chat nuevo."
         },
         "hint": "Sigue con esta petición en un chat nuevo, sin el enfoque que se atascó"
       }

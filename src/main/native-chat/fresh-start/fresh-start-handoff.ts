@@ -11,6 +11,7 @@ import {
   type Handoff,
   type HandoffItem
 } from '../../../packages/plugin-sdk/handoff'
+import { MICROS_PER_USD } from '../../../shared/agent-session-spend'
 import type { ChatContextInspection } from '../../../shared/chat-context/chat-context'
 import type { FreshStartItem, FreshStartItemStanding } from '../../../shared/fresh-start'
 import {
@@ -374,7 +375,7 @@ export function freshStartHandoff({
       activeMs: { limit: null, spent: spent.workedMs },
       costUsd: {
         limit: null,
-        spent: spent.costMicros === null ? null : spent.costMicros / 1_000_000
+        spent: spent.costMicros === null ? null : spent.costMicros / MICROS_PER_USD
       }
     },
     effects: []

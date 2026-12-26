@@ -138,7 +138,7 @@ export function mobileFreshStartStop(reason: FreshStartStop, t: Translate): stri
     case 'failed':
       return t(
         'session.freshStart.stop.failed',
-        'Quirky couldn’t start fresh. Nothing was changed.'
+        'Quirky couldn’t start fresh. No new chat was made.'
       )
   }
 }
