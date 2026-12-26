@@ -31,6 +31,7 @@ import { canRenderWorkflowPanels, WorkflowCardSurface } from './WorkflowCardSurf
 
 type ActiveSnapshot = Extract<WorkflowSnapshot, { suspended: false }>
 type LocalDraft = { client: RpcClient; key: string; values: ChatValues }
+const NO_ROUTES: WorkflowRoute[] = []
 
 export function useMobileWorkflow(
   source: { client: RpcClient; sessionId: string } | null,
@@ -41,7 +42,9 @@ export function useMobileWorkflow(
   const language = useMobileUiLocale()
   const client = source?.client
   const sessionId = source?.sessionId
-  const [routes, catalog] = useState<WorkflowRoute[]>([])
+  /** Null until the host has first answered on this connection. */
+  const [answer, catalog] = useState<WorkflowRoute[] | null>(null)
+  const routes = answer ?? NO_ROUTES
   const [includePanel] = useState(canRenderWorkflowPanels)
   const [loaded, set] = useState<{ client: RpcClient; sessionId: string; data: WorkflowSnapshot }>()
   const snapshot =
@@ -53,31 +56,34 @@ export function useMobileWorkflow(
   const [updated, reload] = useState(0)
   useEffect(() => {
     let live = true
-    catalog([])
+    catalog(null)
     if (!client) {
       return
     }
     let latest = 0
+    const settle = (request: number, rows: WorkflowRoute[]) => {
+      if (live && request === latest) {
+        catalog(rows)
+      }
+    }
     const refresh = () => {
       const request = ++latest
       void callAgentSession<WorkflowRoute[]>(client, 'plugins.workflowCatalog', {})
-        .then((rows) => {
-          if (live && request === latest && Array.isArray(rows)) {
-            catalog(rows.map((route) => localizedWorkflowRoute(route, language)))
-          }
-        })
-        .catch(() => {
-          if (live && request === latest) {
-            catalog([])
-          }
-        })
+        .then((rows) =>
+          settle(
+            request,
+            rows.map((route) => localizedWorkflowRoute(route, language))
+          )
+        )
+        // A request lost with the connection is no answer; the next connection asks again.
+        .catch(() => client.getState() === 'connected' && settle(request, NO_ROUTES))
     }
     refresh()
     const stop = watchWorkflows(client, (connected) => {
       if (!connected) {
         latest++
         readRequest.current++
-        catalog([])
+        catalog(null)
         set(undefined)
         return
       }
@@ -291,6 +297,7 @@ export function useMobileWorkflow(
   return {
     snapshot,
     routes,
+    routesPending: client !== undefined && answer === null,
     error,
     busy,
     values,

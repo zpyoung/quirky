@@ -60,6 +60,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "chat-early-workflow-command",
+      "sourceSha": "301f2ca46a243bb479498dc99151850d13242275",
+      "runId": 51878238616,
+      "specs": ["tests/e2e/workflow-early-command.spec.ts", "tests/e2e/plugin-workflow.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "plugin-catalog-recovery",
       "sourceSha": "1e850b9c3b624abc8382f5116419dc0b8d2a3eed",
       "runId": 51497984996,

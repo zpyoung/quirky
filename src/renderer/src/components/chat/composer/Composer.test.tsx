@@ -271,6 +271,14 @@ it('sends once after every attachment settles, in attachment order rather than c
   ])
 })
 
+it('shows that a command waits for its chat, and lets the person stop it', () => {
+  const cancelHeldCommand = vi.fn()
+  setup({ cancelHeldCommand }, '/check-in Export a table')
+  expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel send' }))
+  expect(cancelHeldCommand).toHaveBeenCalledOnce()
+})
+
 it('does not submit a held draft after a failed upload and retry', async () => {
   const onSubmit = vi.fn()
   const retry = vi.fn()

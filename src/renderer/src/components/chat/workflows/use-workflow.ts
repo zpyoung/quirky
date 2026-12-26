@@ -1,4 +1,4 @@
-import { useEffect, useCallback, useState, useRef, useMemo } from 'react'
+import { useEffect, useCallback, useState, useRef, useMemo, useSyncExternalStore } from 'react'
 import { subscribeRuntimeRpc } from '@/runtime/runtime-rpc-subscribe'
 import { toast } from 'sonner'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
@@ -19,15 +19,37 @@ import {
   type WorkflowDraftQueue
 } from '../../../../../shared/plugins/workflow-draft-queue'
 import { callStructuredAgentSession } from '@/runtime/structured-agent-session-client'
-import { useStructuredAgentSessionHostCapability } from '@/runtime/structured-agent-session-host-capability'
+import {
+  readLocalRuntimeCapabilityObservation,
+  subscribeLocalRuntimeCapabilityObservation
+} from '@/runtime/local-runtime-capabilities'
+import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/structured-agent-session-host-capability'
+import { useRuntimeHostContact } from '@/runtime/use-runtime-host-contact'
 import { callStructuredAgentSessionOwnerMethod } from '../../native-chat/structured-agent-session-owner-call'
 
 const empty: WorkflowRoute[] = []
-export function useWorkflowCatalog(target: RuntimeClientTarget) {
-  const served = useStructuredAgentSessionHostCapability(target, CHAT_WORKFLOW_CAPABILITY)
+export function useWorkflowCatalog(target: RuntimeClientTarget): WorkflowRoute[] {
+  return useWorkflowCatalogAnswer(target).routes
+}
+
+/** `pending` until the chat's computer has said, since it was last reached, which workflows it
+ *  offers, or failed to. */
+function useWorkflowCatalogAnswer(target: RuntimeClientTarget): {
+  served: boolean
+  routes: WorkflowRoute[]
+  pending: boolean
+} {
+  const capability = useStructuredAgentSessionHostCapabilityState(target, CHAT_WORKFLOW_CAPABILITY)
+  const probe = useSyncExternalStore(
+    subscribeLocalRuntimeCapabilityObservation,
+    readLocalRuntimeCapabilityObservation,
+    readLocalRuntimeCapabilityObservation
+  )
+  const served = capability === 'supported'
   const language = getIntlLocale()
   const key = JSON.stringify(target)
-  const [catalog, set] = useState<{ key: string; rows: WorkflowRoute[] }>()
+  const contact = useRuntimeHostContact(target)
+  const [catalog, set] = useState<{ key: string; contact: number; rows: WorkflowRoute[] }>()
   useEffect(() => {
     if (!served) {
       return
@@ -40,6 +62,7 @@ export function useWorkflowCatalog(target: RuntimeClientTarget) {
           if (request === counter) {
             set({
               key,
+              contact,
               rows: Array.isArray(rows)
                 ? rows.map((route) => localizedWorkflowRoute(route, language))
                 : []
@@ -48,7 +71,7 @@ export function useWorkflowCatalog(target: RuntimeClientTarget) {
         })
         .catch(() => {
           if (request === counter) {
-            set(undefined)
+            set({ key, contact, rows: empty })
           }
         })
     }
@@ -62,7 +85,7 @@ export function useWorkflowCatalog(target: RuntimeClientTarget) {
       const clear = () => {
         if (live) {
           counter++
-          set(undefined)
+          set({ key, contact, rows: empty })
         }
       }
       void subscribeRuntimeRpc(
@@ -95,8 +118,14 @@ export function useWorkflowCatalog(target: RuntimeClientTarget) {
       stop?.()
       window.removeEventListener('focus', refresh)
     }
-  }, [key, served, language])
-  return served && catalog?.key === key ? catalog.rows : empty
+  }, [key, contact, served, language])
+  const known = served && catalog?.key === key ? catalog : undefined
+  const probeFailed = target.kind === 'local' && probe.state === 'unavailable'
+  return {
+    served,
+    routes: known?.rows ?? empty,
+    pending: known?.contact !== contact && (served || (capability === 'unknown' && !probeFailed))
+  }
 }
 
 export function useWorkflow({
@@ -110,8 +139,7 @@ export function useWorkflow({
   fence: number | null
   latestWorkflow: StructuredAgentLatestWorkflow | undefined
 }) {
-  const routes = useWorkflowCatalog(target)
-  const served = useStructuredAgentSessionHostCapability(target, CHAT_WORKFLOW_CAPABILITY)
+  const { served, routes, pending: catalogPending } = useWorkflowCatalogAnswer(target)
   const commands = useMemo(
     () => routes.map(({ workflow: { title, slashCommand } }) => ({ title, slashCommand })),
     [routes]
@@ -238,7 +266,9 @@ export function useWorkflow({
     )
   }
   return {
+    served,
     routes,
+    catalogPending,
     commands,
     state,
     snapshot,

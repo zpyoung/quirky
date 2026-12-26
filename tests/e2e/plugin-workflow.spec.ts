@@ -8,10 +8,9 @@ import { registerAsk } from './helpers/register-ask'
 import { waitForActivePaneHookDescriptor, waitForActiveTerminalManager } from './helpers/terminal'
 import { ensureTerminalVisible, waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
-import { chatComposer, chatView } from './helpers/native-chat-view'
 import { createDesktopMobilePairingOffer } from './helpers/paired-electron-client'
-import { pairMobileClient, type PairedMobileClient } from './helpers/paired-mobile-client'
-import { test, type ClaudeStub } from './helpers/structured-claude-stub'
+import { pairMobileClient } from './helpers/paired-mobile-client'
+import { test } from './helpers/structured-claude-stub'
 import {
   createStructuredAgentSessionId,
   structuredAgentSessionCreateParams
@@ -30,6 +29,7 @@ import { CHAT_WORKFLOW_CAPABILITY, type ChatEvent } from '../../src/shared/plugi
 
 import { expectInactiveTracker } from './helpers/inactive-tracker'
 import { linkWorkflow, linkWorkflowPanel } from './helpers/workflow-delivery'
+import { approveWorkflow, configureWorkflowStub, openWorkflowChat } from './helpers/workflow-chat'
 
 const workflowAct = 'agentSession.workflow.act'
 type LiveWorkflow = Extract<WorkflowSnapshot, { suspended: false }>
@@ -143,78 +143,6 @@ async function checkPanelRadio(page: Page, radio: Locator) {
       })
   )
   await radio.check()
-}
-
-async function configureWorkflowStub(page: Page, stub: ClaudeStub, scenario: object) {
-  await writeFile(
-    join(dirname(stub.launchLog), 'workflow.json'),
-    JSON.stringify({ ...scenario, cli: resolve('out/cli/index.js') })
-  )
-  await page.evaluate(
-    (command) =>
-      window.__store?.getState().updateSettings({ agentCmdOverrides: { claude: command } }),
-    buildFakeAgentCommandOverride(stub.command)
-  )
-}
-
-async function approveWorkflow(page: Page, pluginKey: string) {
-  await expect
-    .poll(
-      () =>
-        page.evaluate(
-          async (key) =>
-            (await window.api.plugins.list()).find((p) => p.pluginKey === key)?.consentFingerprint,
-          pluginKey
-        ),
-      { timeout: 30000 }
-    )
-    .toBeTruthy()
-  await page.evaluate(async (key) => {
-    const row = (await window.api.plugins.list()).find((p) => p.pluginKey === key)
-    if (!row?.consentFingerprint) {
-      throw new Error(`Missing approval for ${key}`)
-    }
-    await window.api.plugins.consent({
-      pluginKey: key,
-      reviewedFingerprint: row.consentFingerprint,
-      decision: 'approve'
-    })
-  }, pluginKey)
-}
-
-async function openWorkflowChat(
-  page: Page,
-  phone: PairedMobileClient,
-  route: WorkflowRoute,
-  worktreeId: string,
-  sessionId: string
-) {
-  expect(
-    await phone.request(
-      'agentSession.create',
-      structuredAgentSessionCreateParams({
-        sessionId,
-        worktree: `id:${worktreeId}`,
-        agent: 'claude',
-        randomUuid: randomUUID
-      })
-    )
-  ).toMatchObject({ ok: true, result: { ok: true } })
-  const readTab = () =>
-    page.evaluate(
-      ({ sessionId, worktreeId }) =>
-        window.__store
-          ?.getState()
-          .unifiedTabsByWorktree[worktreeId]?.find((t) => t.entityId === sessionId)?.id,
-      { sessionId, worktreeId }
-    )
-  await expect.poll(readTab, { timeout: 30000 }).toBeTruthy()
-  await page.locator(`[data-testid="sortable-tab"][data-tab-id="${await readTab()}"]`).click()
-  const chat = chatView(page)
-  await chatComposer(chat).first().click()
-  await page.keyboard.type(`/${route.workflow.slashCommand} Export a table`)
-  await page.keyboard.press('Enter')
-  return chat
 }
 
 let profileDir: string
