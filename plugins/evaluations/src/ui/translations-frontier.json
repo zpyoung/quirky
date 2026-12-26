@@ -1,5 +1,6 @@
 {
   "en": {
+    "tradeoffs.handoff": "Hand off as deployment plan…",
     "tradeoffs": "Trade-offs",
     "tradeoffs.intro": "Compares candidates that were tested on the same cases under the same conditions. Nothing here changes what your pipelines use.",
     "tradeoffs.none": "No trade-offs yet. They appear once an experiment with your own attempts has a result.",
@@ -98,6 +99,7 @@
     "panel.perRoundNote": "Averages per round cover only rounds that everyone completed. A rare expensive review can still fall outside the range."
   },
   "es": {
+    "tradeoffs.handoff": "Entregar como plan de despliegue…",
     "tradeoffs": "Compensaciones",
     "tradeoffs.intro": "Compara candidatos probados con los mismos casos y en las mismas condiciones. Nada de esto cambia lo que usan tus pipelines.",
     "tradeoffs.none": "Aún no hay compensaciones. Aparecen cuando un experimento con tus propios intentos tiene un resultado.",
@@ -196,6 +198,7 @@
     "panel.perRoundNote": "Los promedios por ronda solo incluyen rondas que todos completaron. Una revisión cara poco frecuente puede quedar fuera del intervalo."
   },
   "fr": {
+    "tradeoffs.handoff": "Transmettre comme plan de déploiement…",
     "tradeoffs": "Compromis",
     "tradeoffs.intro": "Compare des candidats testés sur les mêmes cas et dans les mêmes conditions. Rien ici ne change ce qu’utilisent vos pipelines.",
     "tradeoffs.none": "Aucun compromis pour l’instant. Ils apparaissent dès qu’une expérience avec vos propres tentatives a un résultat.",
@@ -294,6 +297,7 @@
     "panel.perRoundNote": "Les moyennes par tour ne couvrent que les tours terminés par tous. Une relecture rare et coûteuse peut sortir de l’intervalle."
   },
   "ja": {
+    "tradeoffs.handoff": "デプロイメントプランとして引き継ぐ…",
     "tradeoffs": "トレードオフ",
     "tradeoffs.intro": "同じケース、同じ条件でテストした候補を比較します。ここでの操作でパイプラインの設定は変わりません。",
     "tradeoffs.none": "トレードオフはまだありません。自分の試行による実験の結果が出ると表示されます。",
@@ -392,6 +396,7 @@
     "panel.perRoundNote": "1回あたりの平均は、全員が完了した回だけが対象です。まれな高額のレビューは範囲から外れることがあります。"
   },
   "ko": {
+    "tradeoffs.handoff": "배포 계획으로 인계…",
     "tradeoffs": "절충안",
     "tradeoffs.intro": "같은 사례와 같은 조건에서 시험한 후보를 비교합니다. 여기서는 파이프라인이 사용하는 설정이 바뀌지 않습니다.",
     "tradeoffs.none": "아직 절충안이 없습니다. 직접 한 시도로 진행한 실험의 결과가 나오면 표시됩니다.",
@@ -490,6 +495,7 @@
     "panel.perRoundNote": "회차당 평균은 모두가 완료한 회차만 포함합니다. 드물게 비싼 리뷰는 구간을 벗어날 수 있습니다."
   },
   "zh": {
+    "tradeoffs.handoff": "作为部署计划移交…",
     "tradeoffs": "权衡",
     "tradeoffs.intro": "对比在相同用例和相同条件下测试的候选。此处的操作不会改变您的流水线所用的设置。",
     "tradeoffs.none": "还没有权衡。使用您自己的尝试的实验得出结果后会显示在这里。",

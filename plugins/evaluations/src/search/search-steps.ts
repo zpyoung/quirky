@@ -1,3 +1,4 @@
+import type { Context } from '@quirky/plugin-sdk'
 import { decisionReason } from '../evidence/evidence-records'
 import { closeFolder, openFolders, removeUnfinished } from '../experiments/attempt-folders'
 import type { RecordedStore } from '../experiments/attempt-recording'
@@ -17,6 +18,12 @@ import {
   searchState,
   startedSearch
 } from './manual-search'
+import {
+  loadOptimizerBinding,
+  openOptimizerRows,
+  reconcileOptimizerScopes,
+  removeOptimizerBinding
+} from './optimizer-run'
 import { openWithBaseline, searchPorts } from './search-opening'
 import { searchKeyOf } from './search-run'
 import { advanceSearch, cancelSearch, dropShortlist } from './search-runner'
@@ -71,17 +78,23 @@ async function settleCheck(
   return checkProgress(store, id)?.isTested === true
 }
 
+type HostContext = Pick<Context, 'sessions' | 'workspaces' | 'contracts'>
+
 async function pass(
   store: RecordedStore,
   searchId: string,
   startTests: (id: string) => Promise<void>,
-  clock: StepClock
+  clock: StepClock,
+  context?: HostContext
 ): Promise<void> {
   const { datasets, records, projectKey } = store
   await datasets.workspaces.closeEndedAttempts()
   // Also after a stop: nobody sees a half-made folder, and it would hold back every hidden test.
   for (const id of new Set(searchFolders(store, searchId).map((folder) => folder.experimentId))) {
     await removeUnfinished(store, id)
+  }
+  if (context) {
+    await reconcileOptimizerScopes(store, searchId, context)
   }
   const { isOpen, value } = loadManualSearch(store, searchId)
   if (!isOpen || value.start === null) {
@@ -105,13 +118,18 @@ async function pass(
     return
   }
   const key = searchKeyOf(projectKey, searchId)
-  const ports = searchPorts(store, searchId, value.file)
+  const ports = searchPorts(store, searchId, value.file, context)
   if ((await advanceSearch(records, ports, key, clock)) === 'closed') {
     records.transaction(() => {
       if (loadManualSearch(store, searchId).isOpen) {
         saveManualSearch(store, searchId, (current) => current, false)
       }
     })
+  }
+  // A disabling approval goes away once its drafts have drained: manual drafting resumes.
+  const binding = loadOptimizerBinding(store, searchId)
+  if (binding?.state === 'disabling' && openOptimizerRows(store, searchId).length === 0) {
+    removeOptimizerBinding(store, searchId)
   }
 }
 
@@ -120,7 +138,8 @@ export function advanceManualSearch(
   openStore: OpenStore,
   projectKey: string,
   searchId: string,
-  clock: StepClock
+  clock: StepClock,
+  context?: HostContext
 ): Promise<void> {
   const key = JSON.stringify([projectKey, searchId])
   const known = advancing.get(key)
@@ -128,11 +147,13 @@ export function advanceManualSearch(
     return known
   }
   const startTests = (id: string) => runHiddenTestsOf(openStore, projectKey, id, untestedChecks)
-  const work = openStore((store) => pass(store, searchId, startTests, clock)).finally(() => {
-    if (advancing.get(key) === work) {
-      advancing.delete(key)
+  const work = openStore((store) => pass(store, searchId, startTests, clock, context)).finally(
+    () => {
+      if (advancing.get(key) === work) {
+        advancing.delete(key)
+      }
     }
-  })
+  )
   advancing.set(key, work)
   return work
 }

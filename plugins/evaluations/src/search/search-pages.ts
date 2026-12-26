@@ -20,6 +20,7 @@ import {
   searchState,
   type ManualSearch
 } from './manual-search'
+import { loadOptimizerBinding } from './optimizer-run'
 import { DRAFT_TEMPLATE } from './search-file'
 import { previewSearch } from './search-opening'
 import { BASELINE_ATTEMPT_ID, type DevelopmentScore } from './search-score'
@@ -59,6 +60,28 @@ function phaseOf(
   return drafting && !Object.hasOwn(value.drafts, drafting.attemptId) ? 'draft' : 'testing'
 }
 
+function optimizerStatus(store: RecordedStore, searchId: string) {
+  const binding = loadOptimizerBinding(store, searchId)
+  if (binding === null) {
+    return null
+  }
+  const { policy } = searchState(store, searchId) ?? { policy: null }
+  const isApplied =
+    policy !== null &&
+    policy.models.length === 1 &&
+    policy.models[0] === binding.model &&
+    policy.draftBound.costMicros === binding.costMicros &&
+    policy.draftBound.activeMs === binding.activeMs
+  return {
+    state: binding.state,
+    agent: binding.agent,
+    model: binding.model,
+    costMicros: binding.costMicros,
+    activeMs: binding.activeMs,
+    isApplied
+  }
+}
+
 export function describeSearch(store: RecordedStore, searchId: string) {
   const loaded = loadManualSearch(store, searchId)
   const { value, createdAt } = loaded
@@ -69,6 +92,7 @@ export function describeSearch(store: RecordedStore, searchId: string) {
     name: value.file.name,
     createdAt,
     drafts: Object.keys(value.drafts).length,
+    optimizer: optimizerStatus(store, searchId),
     folders: searchFolders(store, searchId).length,
     state: phaseOf(store, searchId, loaded, progress !== null && !progress.isReadyForTests),
     check:

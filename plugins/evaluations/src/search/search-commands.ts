@@ -3,6 +3,7 @@ import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { DatasetProblem } from '../dataset/case-store'
 import { answer, isEvaluator, uploads, type WithProjectDb } from '../dataset/dataset-commands'
+import { decisionReason } from '../evidence/evidence-records'
 import { ownerActor } from '../evidence/owner-actor'
 import {
   attemptResultsSchema,
@@ -29,6 +30,7 @@ import {
   removeManualSearch,
   saveManualSearch
 } from './manual-search'
+import { approveOptimizerRun, disableOptimizerRun } from './optimizer-run'
 import { digestArtifactOf, parseDraftFile, parseSearchFile } from './search-file'
 import { startSearch } from './search-opening'
 import {
@@ -81,6 +83,16 @@ const actInput = z.discriminatedUnion('action', [
     action: z.enum(['remove', 'open-folders', 'score-available', 'stop', 'continue']),
     searchId
   }),
+  z.strictObject({
+    projectKey,
+    action: z.literal('approve-optimizer'),
+    searchId,
+    agent: z.string().trim().min(1).max(64),
+    model: z.string().trim().min(1).max(128),
+    costMicros: z.number().int().positive(),
+    activeMs: z.number().int().positive()
+  }),
+  z.strictObject({ projectKey, action: z.literal('disable-optimizer'), searchId }),
   z.strictObject({
     projectKey,
     action: z.literal('take-results'),
@@ -189,7 +201,7 @@ export async function changeSearches(
   const deadline = Date.now() + COMMAND_MS
   /** So that the page can show what follows from it. The background step would do the same. */
   const goOn = async (wanted: string) => {
-    await advanceManualSearch(openStore, project, wanted, { now: Date.now, deadline })
+    await advanceManualSearch(openStore, project, wanted, { now: Date.now, deadline }, context)
     return { searchId: wanted }
   }
   return answer(async (): Promise<object> => {
@@ -218,6 +230,42 @@ export async function changeSearches(
         )
         return goOn(input.searchId)
       }
+      case 'approve-optimizer': {
+        const reasons = await openStore(async (store) => {
+          const support = context.sessions
+            ? await context.sessions
+                .accessSupport({ projectKey: project, agent: input.agent })
+                .catch(() => null)
+            : null
+          if (support === null) {
+            return [decisionReason('optimizer_support_unknown', input.searchId)]
+          }
+          return approveOptimizerRun(
+            store,
+            input.searchId,
+            { contracts: context.contracts ?? {}, support },
+            {
+              agent: input.agent,
+              model: input.model,
+              costMicros: input.costMicros,
+              activeMs: input.activeMs
+            },
+            by,
+            Date.now()
+          )
+        })
+        return reasons.length > 0
+          ? {
+              searchId: input.searchId,
+              reasons: reasons.map(({ code, subject }) => ({ code, subject }))
+            }
+          : goOn(input.searchId)
+      }
+      case 'disable-optimizer':
+        await openStore(async (store) => {
+          disableOptimizerRun(store, input.searchId, Date.now())
+        })
+        return goOn(input.searchId)
       case 'stop':
         await openStore(async (store) => {
           if (!loadManualSearch(store, input.searchId).isOpen) {

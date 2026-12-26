@@ -1246,6 +1246,14 @@ Version 1.10.0 adds no tables and asks for no new permission. An older version o
 database, but doesn't look for the six newer pattern kinds, shows no payback estimate, and has no
 panel controls for agent-run trials.
 
+Version 1.11.0 adds no tables and asks for no new permission. An older version opens the same
+database, but has no optimizer draft port, no recommendation-only task-type selection and no
+frontier-to-deployment handoff. None of the three starts work or changes a live selection.
+
+Version 1.12.0 adds no tables. It asks for no new permission, and opens the same database.
+An older version ignores the optimizer approval, selection rule and recommendation records,
+keeps drafting by hand, and shows no optimizer settings or Selection page.
+
 Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines or loops, which never call it.
 What a loop did meanwhile is read once Evaluations is back.
 
@@ -1325,7 +1333,19 @@ for attempts that a person makes. Tests use a scripted launcher.
 - `src/deployments/` holds shadow deployments: `deployment-plan.ts` freezes a plan,
   `qualification.ts` decides what evidence may qualify it, and `deployment-store.ts` pins
   assignments and rollbacks. They start no agent and change no live selection; the measured
-  launcher and scorer stay behind `trial-ports.ts`.
+  launcher and scorer stay behind `trial-ports.ts`. `deployment-handoff.ts` hands a frontier's
+  intended candidate to a frozen deployment plan, and refuses simulated or recorded evidence.
+- `src/search/optimizer-worker.ts` is the optimizer draft port: one fresh isolated read-only
+  chat per request, found again by host receipt after a restart. `optimizer-run.ts` holds the
+  scoped immutable approval binding, the per-send rows, disposable folder materialization and
+  the ports factory `searchPorts` uses only when a search was approved before it opened and
+  the host still proves isolation, outside-file denial, confinement, read-only tools and a
+  hard cost cap at dispatch. Without an enabled approval, on an older host, or while disabling,
+  drafting stays manual.
+- `src/selection/` recommends routes by task type and risk. `selection-rule.ts` freezes an
+  approved rule per cohort, `selection.ts` recommends from measured, launched evidence only,
+  and `selection-commands.ts` stores rules, the on/off setting and every recommendation.
+  It applies nothing, starts no search and changes no live selection.
 - `openExperiment` takes an operation ID. A repeat of the same request gets the same experiment, and a
   new ID always opens another one.
 - `advanceExperiment` takes one step: it asks about sent trials, starts what may start, and stores

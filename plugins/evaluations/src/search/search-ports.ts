@@ -22,7 +22,7 @@ const requestFields = {
   expiresAt: epochMsSchema
 }
 
-const draftRequestSchema = z.strictObject({
+export const draftRequestSchema = z.strictObject({
   kind: z.literal('draft'),
   ...requestFields,
   /** The only part that the worker itself may see, next to the artifact. */

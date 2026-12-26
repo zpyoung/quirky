@@ -1,4 +1,4 @@
-import { button } from './datasets-view.js'
+import { button, fileButton } from './datasets-view.js'
 import { el, facts, table } from './element.js'
 import { amountText, conditionText, heading } from './experiment-view.js'
 import { pageButtons } from './reviewer-results-view.js'
@@ -205,6 +205,9 @@ function choiceSection(context, data) {
           el('strong', {}, t('tradeoffs.chosen', { name: candidate.name })),
           ` ${candidate.namedBy} · ${values.time(candidate.frozenAt)}`
         )
+      : null,
+    candidate && context.handoff
+      ? fileButton('handoff', t('tradeoffs.handoff'), context.handoff)
       : null,
     isChoiceOutdated ? el('p', {}, t('tradeoffs.chooseAgain')) : null,
     candidate || rows.some(({ canChoose }) => canChoose)

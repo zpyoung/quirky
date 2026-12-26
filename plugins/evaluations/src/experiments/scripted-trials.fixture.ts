@@ -1,12 +1,18 @@
-import { decisionReason, type DecisionReason } from '../evidence/evidence-records'
+import { z } from 'zod'
+import {
+  decisionReason,
+  decisionReasonSchema,
+  type DecisionReason
+} from '../evidence/evidence-records'
 import { fixtureResult } from './experiment-fixtures'
 import type { FrozenPlan } from './experiment-plan'
-import type {
-  LaunchReply,
-  TrialLauncher,
-  TrialProgress,
-  TrialScorer,
-  TrialSend
+import {
+  trialSendSchema,
+  type LaunchReply,
+  type TrialLauncher,
+  type TrialProgress,
+  type TrialScorer,
+  type TrialSend
 } from './trial-ports'
 import type { TrialResult } from './trial-result'
 import type { PlannedTrial } from './trial-schedule'
@@ -37,6 +43,47 @@ type TrialScript = {
 
 const hangs = <T>(): Promise<T> => new Promise(() => {})
 
+const launchReplySchema = z.discriminatedUnion('status', [
+  z.strictObject({ status: z.literal('started'), reference: z.string() }),
+  z.strictObject({
+    status: z.literal('not-started'),
+    reason: decisionReasonSchema,
+    isUnavailable: z.boolean()
+  }),
+  z.strictObject({ status: z.literal('unknown') })
+])
+
+const snapshotSchema = z.strictObject({
+  version: z.literal(1),
+  now: z.number(),
+  starts: z.array(z.string()),
+  stops: z.array(z.string()),
+  mostAtOnce: z.number(),
+  receipts: z.array(z.tuple([z.string(), launchReplySchema])),
+  runs: z.array(
+    z.tuple([
+      z.string(),
+      z.strictObject({
+        reference: z.string(),
+        trial: trialSendSchema.shape.trial,
+        startedAt: z.number(),
+        endsAt: z.number(),
+        isStopped: z.boolean()
+      })
+    ])
+  )
+})
+
+export type ScriptedTrialsSnapshot = {
+  version: 1
+  now: number
+  starts: string[]
+  stops: string[]
+  mostAtOnce: number
+  receipts: [string, LaunchReply][]
+  runs: [string, Run][]
+}
+
 /** Runs trials on a clock that only the test moves. Every result is simulated. */
 export class ScriptedTrials implements TrialLauncher, TrialScorer {
   readonly nature = 'simulated'
@@ -61,6 +108,44 @@ export class ScriptedTrials implements TrialLauncher, TrialScorer {
   private readonly receipts = new Map<string, LaunchReply>()
 
   constructor(readonly frozen: FrozenPlan) {}
+
+  /** The provider's saved receipts and runs, as plain JSON a restarted process could keep. */
+  snapshot(): ScriptedTrialsSnapshot {
+    const receipts: ScriptedTrialsSnapshot['receipts'] = []
+    for (const [operationId, reply] of this.receipts) {
+      receipts.push([operationId, structuredClone(reply)])
+    }
+    const runs: ScriptedTrialsSnapshot['runs'] = []
+    for (const [operationId, run] of this.runs) {
+      runs.push([operationId, structuredClone(run)])
+    }
+    return {
+      version: 1,
+      now: this.now,
+      starts: [...this.starts],
+      stops: [...this.stops],
+      mostAtOnce: this.mostAtOnce,
+      receipts,
+      runs
+    }
+  }
+
+  /** A fresh instance over a provider's saved receipts: nothing survives but what was saved. */
+  static afterRestart(frozen: FrozenPlan, saved: unknown): ScriptedTrials {
+    const snapshot = snapshotSchema.parse(saved)
+    const trials = new ScriptedTrials(frozen)
+    trials.now = snapshot.now
+    trials.starts.push(...snapshot.starts)
+    trials.stops.push(...snapshot.stops)
+    trials.mostAtOnce = snapshot.mostAtOnce
+    for (const [operationId, reply] of snapshot.receipts) {
+      trials.receipts.set(operationId, reply)
+    }
+    for (const [operationId, run] of snapshot.runs) {
+      trials.runs.set(operationId, run)
+    }
+    return trials
+  }
 
   private async call<T>(name: string, work: () => T): Promise<T> {
     this.calls += 1

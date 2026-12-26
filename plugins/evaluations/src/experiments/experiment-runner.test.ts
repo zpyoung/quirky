@@ -226,6 +226,35 @@ describe('a crash at any point', () => {
     expectSound(experiment)
   })
 
+  it('finds its receipt after the provider restarts from its saved receipts', async () => {
+    const experiment = start({ cases: fixtureCases(1), limits: limits(1, 1) })
+    failOnce(experiment, 'start', 'hang-after')
+    await untilDeadOrDone(experiment.advance())
+    const saved: unknown = JSON.parse(JSON.stringify(experiment.trials.snapshot()))
+    const revived = ScriptedTrials.afterRestart(experiment.frozen, saved)
+    const [send] = experiment.sends()
+    expect(await revived.find(send.operationId)).toEqual({
+      status: 'started',
+      reference: 'run-1'
+    })
+    let result = 'waiting'
+    for (let steps = 0; result !== 'closed'; steps += 1) {
+      if (steps > 2000) {
+        throw new Error('experiment_still_waiting')
+      }
+      revived.now += POLL_MS
+      result = await advanceExperiment(
+        records,
+        { launcher: revived, scorer: revived, evaluator },
+        experiment.key,
+        { now: () => revived.now, deadline: Infinity }
+      )
+    }
+    expect(revived.starts).toHaveLength(2)
+    expect(revived.runs.size).toBe(2)
+    expect(experiment.verdicts()).toHaveLength(1)
+  })
+
   it('starts each trial once when two callers advance the same experiment', async () => {
     const experiment = start()
     const { trials, advance } = experiment

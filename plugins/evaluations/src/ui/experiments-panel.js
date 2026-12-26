@@ -5,6 +5,7 @@ import { experimentCounts, experimentList, experimentPage } from './experiment-v
 import { frontierPanel } from './frontier-panel.js'
 import { panelRequests } from './panel-requests.js'
 import { searchPanel } from './search-panel.js'
+import { selectionPanel } from './selection-panel.js'
 import { workFollower } from './work-follower.js'
 
 /**
@@ -42,7 +43,8 @@ export function experimentsPanel(parts) {
   const insides = {
     tradeoffs: frontierPanel({ ...parts, back: backFrom('tradeoffs'), openExperiment }),
     searches: searchPanel({ ...parts, back: backFrom('searches') }),
-    deployments: deploymentPanel({ ...parts, back: backFrom('deployments') })
+    deployments: deploymentPanel({ ...parts, back: backFrom('deployments') }),
+    selection: selectionPanel({ ...parts, back: backFrom('selection') })
   }
   const folderWork = attemptFolderWork({
     ...parts,
@@ -176,6 +178,7 @@ export function experimentsPanel(parts) {
       insides.tradeoffs.reset()
       insides.searches.reset(searchId ? { searchId } : {})
       insides.deployments.reset()
+      insides.selection.reset()
       refusal = []
     }
   }

@@ -160,6 +160,8 @@ test('compares two changes by hand, from a plan file to the trade-offs', async (
     await expect(candidates).toHaveCount(3)
     await expect(candidates.filter({ hasText: 'Cheaper model' })).toContainText('Ruled out: ')
     await expect(region('Trade-offs')).toContainText('Development cases can’t choose a candidate.')
+    // Development evidence can never name a candidate, so no handoff is offered on this detail.
+    await expect(frame.getByRole('button', { name: 'Hand off as deployment plan…' })).toHaveCount(0)
     // The list of all trade-offs has a region of the same name.
     const comparedHere = region('Trade-offs').filter({ hasText: 'Short prompt' })
     await captureThemes('trade-off', comparedHere, ['Trade-offs', WORK])

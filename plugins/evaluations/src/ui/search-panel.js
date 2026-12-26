@@ -148,6 +148,8 @@ export function searchPanel({ back, ...parts }) {
         scoreAvailable: only('score-available'),
         stop: only('stop'),
         freeze: (shownDigest) => begin({ action: 'freeze-shortlist', searchId, shownDigest }),
+        approveOptimizer: (choice) => begin({ action: 'approve-optimizer', searchId, ...choice }),
+        disableOptimizer: only('disable-optimizer'),
         copyBrief: () => beginCopy({ view: 'brief' }),
         copyShortlist: () => beginCopy({ view: 'shortlist' }),
         copySetup: (attemptId) => beginCopy({ view: 'setup', attemptId }),

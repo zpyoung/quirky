@@ -11,6 +11,7 @@ import { changeSearches, readSearches } from './search/search-commands'
 import { searchSteps } from './search/search-steps'
 import type { EvaluationsDb } from './store/evaluations-db'
 import { changeDeployments, readDeployments } from './deployments/deployment-commands'
+import { changeSelection, readSelection } from './selection/selection-commands'
 import { changeWorkEvidence, readWorkEvidence } from './work-evidence/work-evidence-commands'
 import { deleteWorkEvidence } from './work-evidence/work-evidence-store'
 import { workImportStep } from './work-evidence/work-import'
@@ -59,6 +60,7 @@ const WORKER_SECTIONS: readonly WorkerSection[] = [
   },
   { commands: { 'frontiers.read': readFrontiers, 'frontiers.act': changeFrontiers } },
   { commands: { 'deployments.read': readDeployments, 'deployments.act': changeDeployments } },
+  { commands: { 'selection.read': readSelection, 'selection.act': changeSelection } },
   improvementSection(),
   {
     commands: { 'workEvidence.read': readWorkEvidence, 'workEvidence.act': changeWorkEvidence },

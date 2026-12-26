@@ -68,6 +68,7 @@ const search: Page['search'] = {
   drafts: 0,
   folders: 0,
   state: 'planned',
+  optimizer: null,
   check: null
 }
 const check: Page['search']['check'] = {
@@ -396,4 +397,59 @@ it('gives a paired device the number of searches', async () => {
   press('Searches')
   await vi.waitFor(() => expect(text()).toContain('Not finished2Ended1'))
   expect(text()).toContain('only in the desktop app')
+})
+
+it('approves an optimizer from the started search page', async () => {
+  page = pageWith({
+    start,
+    search: { ...search, state: 'searching', optimizer: null }
+  })
+  await openSearch()
+  expect(text()).toContain('Optimizer drafting')
+  const setValue = (id: string, value: string): void => {
+    const input = document.querySelector<HTMLInputElement>(`#${id}`)
+    if (!input) {
+      throw new Error(`No ${id} in: ${text()}`)
+    }
+    input.value = value
+  }
+  setValue('optimizer-agent', 'claude')
+  setValue('optimizer-model', 'model-a')
+  setValue('optimizer-cost', '1000000')
+  setValue('optimizer-time', '600000')
+  press('Approve optimizer')
+  await vi.waitFor(() =>
+    expect(acts).toMatchObject([
+      {
+        action: 'approve-optimizer',
+        searchId: 'one',
+        agent: 'claude',
+        model: 'model-a',
+        costMicros: 1_000_000,
+        activeMs: 600_000
+      }
+    ])
+  )
+})
+
+it('shows an enabled optimizer and offers to turn it off', async () => {
+  page = pageWith({
+    start,
+    search: {
+      ...search,
+      state: 'searching',
+      optimizer: {
+        state: 'enabled',
+        agent: 'claude',
+        model: 'model-a',
+        costMicros: 1_000_000,
+        activeMs: 600_000,
+        isApplied: true
+      }
+    }
+  })
+  await openSearch()
+  expect(text()).toContain('An optimizer drafts this search’s drafts')
+  expect(text()).toContain('Approved before this search started')
+  expect(buttons('Turn off optimizer')).toHaveLength(1)
 })
