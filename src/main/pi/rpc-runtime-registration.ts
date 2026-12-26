@@ -43,6 +43,7 @@ function createPiRpcAdapter(
       reportViews: (sessionId) => context.host()?.views.reports(sessionId) ?? null,
       delegation: (sessionId) =>
         context.host()?.consultLifecycle?.delegationOf?.(sessionId) ?? null,
+      changeOwnership: (sessionId) => context.host()?.changeOwnership.of(sessionId) ?? null,
       delegationTurnedOff: (agent) => context.host()?.consultLifecycle?.delegationTurnedOff?.(agent)
     },
     ...(profile ? { profile } : {}),

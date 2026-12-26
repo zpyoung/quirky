@@ -47,7 +47,11 @@ export type LoopsApi = {
     loopId: string,
     opts?: { addIterations?: number; expectedRevision?: number }
   ) => Promise<LoopSnapshot>
-  stop: (loopId: string, mode: 'after-iteration' | 'now') => Promise<LoopSnapshot>
+  stop: (
+    loopId: string,
+    mode: 'after-iteration' | 'now',
+    opts?: { expectedRevision?: number }
+  ) => Promise<LoopSnapshot>
   steer: (loopId: string, text: string) => Promise<LoopSnapshot>
   edit: (
     loopId: string,

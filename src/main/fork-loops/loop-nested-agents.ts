@@ -11,12 +11,13 @@ import { pluginSessionRuntime, requireChatHost } from '../plugins/plugin-session
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { readStructuredAgentSessionRecord } from '../runtime/structured-worker-authority'
 import type { ProviderSessionCost } from '../usage/provider-session-cost'
+import { sourceKeyOf } from './loop-attempt-spending'
 import type { LoopEvidenceTools } from './loop-driver-types'
 import { isAtWork, type NestedSeen } from './loop-nested-work-store'
 import { sessionCostOf, usageProviderFor } from './loop-usage'
 import {
   chatAddress,
-  replacingChatOf,
+  namedChatOf,
   type NestedAddress,
   type NestedOrigin
 } from './loop-nested-start'
@@ -191,13 +192,13 @@ export function createNestedAgents(deps: {
       readStructuredAgentSessionRecord(sessionId)?.peerOf?.leadSessionId ?? sessionId,
 
     async find(origin) {
-      const replacing = replacingChatOf(origin)
-      if (replacing !== null) {
+      const named = namedChatOf(origin)
+      if (named !== null) {
         const { store } = (await requireChatHost(runtime)).deps
-        const record = store.isSessionUnreadable(replacing) ? null : store.getRecord(replacing)
+        const record = store.isSessionUnreadable(named) ? null : store.getRecord(named)
         return record
-          ? { address: chatAddress(replacing, record.location.workspaceId) }
-          : store.isSessionUnreadable(replacing)
+          ? { address: chatAddress(named, record.location.workspaceId) }
+          : store.isSessionUnreadable(named)
             ? 'unknown'
             : 'missing'
       }
@@ -234,7 +235,7 @@ export function createNestedAgents(deps: {
         address.paneKey && usageProviderFor(agent) ? deps.paneSession(address.paneKey) : null
       return session
         ? {
-            sourceKey: `${agent}:${session.sessionId}`,
+            sourceKey: sourceKeyOf(agent, session.sessionId),
             // the hooks name the workspace as the usage scan does, which a plugin need not
             workspaceId: session.worktreeId ?? address.workspaceId
           }
@@ -245,11 +246,11 @@ export function createNestedAgents(deps: {
       if (sourceKey.startsWith(CHAT_SOURCE)) {
         return costOfChat(sourceKey.slice(CHAT_SOURCE.length))
       }
-      if (!isTuiAgent(agent) || !sourceKey.startsWith(`${agent}:`)) {
+      if (!isTuiAgent(agent) || !sourceKey.startsWith(sourceKeyOf(agent, ''))) {
         return null
       }
       const totals = await tools.readSessionUsage?.(
-        sourceKey.slice(agent.length + 1),
+        sourceKey.slice(sourceKeyOf(agent, '').length),
         address.workspaceId,
         agent
       )

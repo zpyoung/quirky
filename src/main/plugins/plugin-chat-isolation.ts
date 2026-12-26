@@ -43,6 +43,11 @@ export async function chatAccessSupport(
     isolated: notIsolated === null,
     readOnlyTools: notReadOnly === null ? [...CLAUDE_READ_ONLY_TOOLS] : null,
     filesOutsideWorkspace: 'not-denied',
+    // The tool hooks hold file tools to the workspace, but that claim must cover every tool the
+    // agent may use: shell containment is unproven above, and the cost limit ends chats between
+    // replies, so neither is advertised as a hard guarantee a measured trial could rely on.
+    workspaceWrites: 'not-confined',
+    hardCostCap: false,
     reason: problems.join(' ') || CLAUDE_ISOLATION_UNPROVEN
   }
 }

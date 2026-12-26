@@ -225,6 +225,9 @@ export class StructuredAgentSessionAdapterRouter implements StructuredAgentSessi
   showsReports: NonNullable<StructuredAgentSessionAdapter['showsReports']> = (id, agent) =>
     this.capabilityOwner(id, agent)?.adapter.showsReports?.(id) ?? null
 
+  changeOwners: NonNullable<StructuredAgentSessionAdapter['changeOwners']> = (id, agent) =>
+    this.capabilityOwner(id, agent)?.adapter.changeOwners?.(id) ?? null
+
   copiesConversation = (agent: string): boolean =>
     this.agents.registration(agent)?.adapter.copyConversation !== undefined
 

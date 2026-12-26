@@ -14,6 +14,7 @@ import {
   type LoopOperationNote
 } from './loop-budget-state'
 import type { StoredLoop } from './loop-database'
+import { isNestedOperation } from './loop-nested-spending'
 
 const IterationSlotSchema = z.object({ n: z.number(), attempt: z.number() })
 
@@ -65,7 +66,9 @@ function unmeasuredIterations(
   loop: StoredLoop,
   operations: LoopBudgetRead['operations']
 ): { n: number; attempt: number }[] {
-  const paid = new Set(operations.map(({ n, attempt }) => `${n}.${attempt}`))
+  // an agent that the iteration started is paid for apart from the iteration itself
+  const own = operations.filter(({ opId }) => !isNestedOperation(opId))
+  const paid = new Set(own.map(({ n, attempt }) => `${n}.${attempt}`))
   return db
     .prepare(
       `SELECT n, attempt FROM iterations

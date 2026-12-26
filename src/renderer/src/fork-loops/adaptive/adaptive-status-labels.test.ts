@@ -15,6 +15,11 @@ import { LOOP_CHANGE_DETAIL_TEXT } from '../../../../shared/fork-loops/loop-agen
 import { AGENT_PLAN_SETUP_PROBLEM_TEXT } from '../../../../shared/fork-loops/loop-agent-plan-setup'
 import { LOOP_BUDGET_SETUP_PROBLEM_TEXT } from '../../../../shared/fork-loops/loop-budget-setup'
 import { loopReasonText, withReasonText } from '../../../../shared/fork-loops/loop-reason-text'
+import {
+  LOOP_RECOVERY_UNSUPPORTED_TEXT,
+  LOOP_WAIT_TEXT
+} from '../../../../shared/fork-loops/loop-recovery-text'
+import { PAUSE_LABEL_TEXT } from '../../../../shared/fork-loops/pause-reason-text'
 import { loopReasonLabel } from './loop-reason-label'
 import en from '../locales/en.json'
 
@@ -96,6 +101,8 @@ describe('adaptive loop strings', () => {
     ['limit problem', LOOP_BUDGET_SETUP_PROBLEM_TEXT],
     ['agent plan problem', AGENT_PLAN_SETUP_PROBLEM_TEXT],
     ['agent change detail', LOOP_CHANGE_DETAIL_TEXT],
+    ['pause reason', PAUSE_LABEL_TEXT],
+    ['wait', { ...LOOP_WAIT_TEXT, text: LOOP_RECOVERY_UNSUPPORTED_TEXT }],
     ['unknown goal', { text: ADAPTIVE_UNKNOWN_GOAL_TEXT }]
   ])('says the same %s on the desktop as in the CLI', (_name, texts) => {
     expect(strings(texts).filter((text) => !desktop.has(text))).toEqual([])

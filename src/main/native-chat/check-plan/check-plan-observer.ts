@@ -42,6 +42,8 @@ export type CheckPlanObserverDeps = {
   replaced?: (sessionId: string, checklist: VerificationChecklist) => VerificationChecklist
   /** Tests drive this; production takes the default. */
   ciPollMs?: number
+  /** A CI read landed for this chat; the host may resume it from that result. */
+  afterCiRead?: (sessionId: string, review: ChatReviewLink | null) => Promise<void> | void
 }
 
 // weak so an idle-released journal is not kept alive by the observer
@@ -117,6 +119,21 @@ export class CheckPlanObserver {
   /** The chat's journal, while this host has it open. */
   journal(sessionId: string): CheckPlanJournal | null {
     return this.states.get(sessionId)?.journalRef.deref() ?? null
+  }
+
+  /** Whether the chat's agent is in a turn, as far as its journal says. */
+  isWorking(sessionId: string): boolean {
+    return this.states.get(sessionId)?.running ?? false
+  }
+
+  /** Whether its journal is open here and has no tool call yet. */
+  isUntouched(sessionId: string): boolean {
+    const journal = this.journal(sessionId)
+    let called = journal === null
+    journal?.visitItemsWithLinkage((_itemId, _sequence, body) => {
+      called ||= body.kind === 'tool-call'
+    })
+    return !called
   }
 
   /** Judges the chat again, for news that no journal commit carries. */
@@ -253,15 +270,9 @@ export class CheckPlanObserver {
   }
 
   private begin(sessionId: string, state: SessionState): void {
-    const untouched = (): boolean => {
-      const journal = state.journalRef.deref()
-      let called = journal === undefined
-      journal?.visitItemsWithLinkage((_itemId, _sequence, body) => {
-        called ||= body.kind === 'tool-call'
-      })
-      return !called
-    }
-    this.enqueue(sessionId, state, () => this.deps.service.begin(sessionId, untouched))
+    this.enqueue(sessionId, state, () =>
+      this.deps.service.begin(sessionId, () => this.isUntouched(sessionId))
+    )
   }
 
   private remember(sessionId: string, state: SessionState): void {
@@ -325,7 +336,7 @@ export class CheckPlanObserver {
       const journal = state.journalRef.deref()
       return journal ? callsAfterTurn(journal, turn.itemId) : new Set()
     }
-    const judge = () => this.deps.service.judge(sessionId, laterCalls)
+    const judge = () => this.judge(sessionId, state, laterCalls)
     // Once the whole commit is scanned, which can hold the end of the turn's last run.
     const early = Promise.resolve()
       .then(judge)
@@ -463,7 +474,7 @@ export class CheckPlanObserver {
       if (state.lastRefresh === own) {
         state.lastRefresh = null
       }
-      const judged = isOver() ? null : await this.deps.service.judge(sessionId)
+      const judged = isOver() ? null : await this.judge(sessionId, state)
       if (!isOver()) {
         await this.show(sessionId, state, turn, judged)
       } else if (!state.row) {
@@ -472,6 +483,12 @@ export class CheckPlanObserver {
       }
     })
     state.lastRefresh = own
+  }
+
+  /** A row that says something is brought up to date even when there is nothing left to say. */
+  private judge(sessionId: string, state: SessionState, laterCalls?: () => ReadonlySet<string>) {
+    const isShown = (state.row?.checklist.items.length ?? 0) > 0
+    return this.deps.service.judge(sessionId, laterCalls, isShown)
   }
 
   private async show(
@@ -488,6 +505,7 @@ export class CheckPlanObserver {
     const shown = (await this.deps.withOutcome?.(sessionId, checklist, moment)) ?? checklist
     await this.updateLeft(sessionId, state)
     await this.publish(sessionId, state, turn, shown)
+    await this.deps.afterCiRead?.(sessionId, state.review)
   }
 
   private async updateLeft(sessionId: string, state: SessionState): Promise<void> {

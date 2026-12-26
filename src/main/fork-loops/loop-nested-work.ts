@@ -19,7 +19,7 @@ import {
 } from './loop-nested-spending'
 import { isAtWork, type LoopNestedWorkStore, type NestedSession } from './loop-nested-work-store'
 import { LoopStartUnknownError } from './loop-start-refusals'
-import type { LoopStore } from './loop-store'
+import { isEnded, type LoopStore } from './loop-store'
 import type {
   LoopPayer,
   LoopWorkCause,
@@ -59,10 +59,6 @@ export type LoopNestedWorkDeps = {
   runtime: Pick<LoopDriverRuntime, 'getTerminalPtyIdForHandle' | 'getTerminalHandleForPaneKey'>
   changed(loopId: string): void
   now(): number
-}
-
-function isOver({ state }: Pick<StoredLoop, 'state'>): boolean {
-  return state === 'completed' || state === 'stopped'
 }
 
 /**
@@ -120,13 +116,17 @@ export class LoopNestedWork implements NestedWorkHost {
       const worker = raceWorkers(loop.id).find((pane) =>
         isLoopsOwnAgent(caller, { ...pane, agentPanes: [] }, runtime)
       )
-      if (worker || isLoopsOwnAgent(caller, loop, runtime)) {
+      if (worker) {
+        // a race is no part of the attempt before it, so its cost isn't either
+        return { loopId: loop.id, n: null, attempt: null, raceId: worker.raceId }
+      }
+      if (isLoopsOwnAgent(caller, loop, runtime)) {
         const newest = loops.listIterations(loop.id, { limit: 1 }).at(-1)
         return {
           loopId: loop.id,
           n: newest?.n ?? null,
           attempt: newest?.attempt ?? null,
-          raceId: worker?.raceId ?? null
+          raceId: null
         }
       }
     }
@@ -143,17 +143,22 @@ export class LoopNestedWork implements NestedWorkHost {
     if (problem) {
       throw new Error(problem)
     }
-    if (payer) {
+    // read here, because once it is granted its lease would be held for work that can't start
+    if (this.canRead() && payer) {
       this.deps.store.saveScopeRequest({ projectKey, operationId }, payer, this.deps.now())
     }
   }
 
   scopeGranted(projectKey: string, operationId: string, leaseId: string): void {
-    this.deps.store.linkLease({ projectKey, operationId }, leaseId)
+    if (this.canRead()) {
+      this.deps.store.linkLease({ projectKey, operationId }, leaseId)
+    }
   }
 
   scopeRefused(projectKey: string, operationId: string): void {
-    this.deps.store.dropScopeRequest({ projectKey, operationId })
+    if (this.canRead()) {
+      this.deps.store.dropScopeRequest({ projectKey, operationId })
+    }
   }
 
   /** Files an agent with the loop that pays for it, before it starts. */
@@ -162,11 +167,15 @@ export class LoopNestedWork implements NestedWorkHost {
     if (cause?.problem) {
       throw new Error(cause.problem)
     }
+    const leaseId = origin.kind === 'plugin' ? origin.leaseId : null
+    // no loop can pay for it, so loops that can't be read don't hold it up
+    if (!cause?.payer && !leaseId && !continues) {
+      return { status: 'free' }
+    }
     if (!this.canRead()) {
       return { status: 'free' }
     }
     const { store, loops, budget } = this.deps
-    const leaseId = origin.kind === 'plugin' ? origin.leaseId : null
     const leased =
       origin.kind === 'plugin' && leaseId ? store.leasePayer(origin.projectKey, leaseId) : null
     const linked = continues ? this.linkTo(callerAt(continues)) : null
@@ -178,7 +187,7 @@ export class LoopNestedWork implements NestedWorkHost {
     const isPerson = cause?.isPerson ?? false
     // a loop that is being stopped can't take on a new agent of theirs either
     const isEnding = !continues && this.stopping.has(loop.id)
-    if (isPerson && (isOver(loop) || isEnding)) {
+    if (isPerson && (isEnded(loop.state) || isEnding)) {
       // from here on the run is theirs, or its next stage would be refused again
       if (origin.kind === 'plugin' && leaseId) {
         store.releaseLease(origin.projectKey, leaseId)
@@ -270,6 +279,12 @@ export class LoopNestedWork implements NestedWorkHost {
         this.deps.store.updateSession(session, { stop: 'requested' })
       }
     }
+  }
+
+  /** A loop that crashed while it was being stopped goes on. */
+  resumed(loopId: string): void {
+    this.stopping.delete(loopId)
+    this.following.withdrawStops(loopId)
   }
 
   loopEnded(loopId: string): void {
@@ -469,7 +484,7 @@ export class LoopNestedWork implements NestedWorkHost {
               finalSeenAt: null,
               stop
             })
-            return stop !== null || isOver(transaction.loop)
+            return stop !== null || isEnded(transaction.loop.state)
           })
         } finally {
           // otherwise nobody would look it up again, and its loop would wait for good

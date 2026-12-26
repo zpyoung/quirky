@@ -25,12 +25,14 @@ import type { LoopOwnerDecisions } from './loop-owner-decisions'
 import { recoverGoneWork } from './loop-paid-iteration'
 import { finishedIterationsOf } from './loop-finished-iterations'
 import type { LoopRaces } from './loop-races'
+import { assertExpectedRevision } from './loop-revision-check'
 import { LoopServiceAgents } from './loop-service-agents'
 import { LoopServiceRaces } from './loop-service-races'
 import { LoopServiceTabs } from './loop-service-tabs'
 import { loopSnapshotOf } from './loop-snapshot'
 import type { LoopCreateStart } from './loop-start-drafts'
-import type { LoopStore } from './loop-store'
+import { isEnded, type LoopStore } from './loop-store'
+import type { UnconfirmedAgent } from './loop-unconfirmed-agents'
 
 export type LoopServiceRuntime = LoopDriverRuntime & {
   focusTerminal?(
@@ -48,6 +50,8 @@ export type LoopServiceDeps = {
   races?: LoopRaces
   /** Adaptive details of a loop's iterations by `n.attempt`. */
   iterationDetails?(loop: StoredLoop): ReadonlyMap<string, AdaptiveIterationDetail>
+  /** The agents a loop started that nothing shows to have ended; null when they can't be read. */
+  unconfirmedAgents?: (loopId: string) => UnconfirmedAgent[] | null
   closeDatabase?(): void
   isEvaluatorAvailable?(agent: LoopCreateInput['agent']): boolean
   now?(): number
@@ -58,16 +62,6 @@ type LoopListener = (snapshot: LoopSnapshot) => void
 
 function fail(code: LoopErrorCode, message: string): never {
   throw new LoopStoreError(code, message)
-}
-
-function isEnded(loop: StoredLoop): boolean {
-  return loop.state === 'completed' || loop.state === 'stopped'
-}
-
-function assertExpectedRevision(current: number, expected: number | undefined): void {
-  if (expected !== undefined && expected !== current) {
-    fail('loop_changed', 'The loop changed since you looked at it. Check it, then try again.')
-  }
 }
 
 /**
@@ -254,7 +248,7 @@ export class LoopService {
 
   async pause(loopId: string, _mode: 'after-iteration'): Promise<LoopSnapshot> {
     const loop = this.getOrThrow(loopId)
-    if (isEnded(loop)) {
+    if (isEnded(loop.state)) {
       fail('loop_invalid_transition', `Loop ${loopId} has already ended`)
     }
     if (loop.state === 'paused') {
@@ -284,7 +278,8 @@ export class LoopService {
     this.deps.ownerDecisions?.assertMayResume(loopId)
     this.races.assertMayResume(loopId)
     const raceWorkers = this.races.panesOf(loopId)
-    assertMayResumeLoop({ loop, caller, raceWorkers, runtime: this.deps.runtime })
+    const last = this.deps.store.listIterations(loopId, { limit: 1 }).at(-1)
+    assertMayResumeLoop({ loop, caller, raceWorkers, runtime: this.deps.runtime, last })
     const reviewed = reviewedAttempt(this.deps.store, loop)
     const patch = resumePatch(reviewed)
     if (loop.pauseReason === 'checkpoint-recovery') {
@@ -303,21 +298,24 @@ export class LoopService {
     this.agents.resuming({ loop, caller, raceWorkers }, () =>
       this.applyToLoop(loopId, patch, caller)
     )
+    driverDeps.nestedWork?.resumed(loopId)
     this.driverFor(loopId).resume(reviewed)
     return this.publish(loopId)
   }
 
-  async stop(loopId: string, mode: 'after-iteration' | 'now'): Promise<LoopSnapshot> {
-    let loop = this.getOrThrow(loopId)
-    if (isEnded(loop)) {
-      fail('loop_invalid_transition', `Loop ${loopId} has already ended`)
-    }
+  async stop(
+    loopId: string,
+    mode: 'after-iteration' | 'now',
+    opts: { expectedRevision?: number } = {}
+  ): Promise<LoopSnapshot> {
+    let loop = this.getOpenOrThrow(loopId)
+    assertExpectedRevision(loop.revisions.action, opts.expectedRevision)
     this.deps.ownerDecisions?.supersede(loopId)
     if (loop.state === 'paused' && this.agents.hasOpenChange(loopId)) {
       // first, so an exit part-way leaves a paused loop to stop again and no agent nobody ends
       await this.agents.dropOpenChange(this.driverFor(loopId))
       loop = this.getOrThrow(loopId)
-      if (isEnded(loop)) {
+      if (isEnded(loop.state)) {
         return this.snapshot(loop)
       }
     }
@@ -442,7 +440,7 @@ export class LoopService {
 
   private getOpenOrThrow(loopId: string): StoredLoop {
     const loop = this.getOrThrow(loopId)
-    return isEnded(loop)
+    return isEnded(loop.state)
       ? fail('loop_invalid_transition', `Loop ${loopId} has already ended`)
       : loop
   }
@@ -518,7 +516,7 @@ export class LoopService {
   private publish(loopId: string, warnings?: string[]): LoopSnapshot {
     const loop = this.getOrThrow(loopId)
     const snapshot = this.snapshot(loop, warnings)
-    if (isEnded(loop)) {
+    if (isEnded(loop.state)) {
       this.drivers.delete(loopId)
       if (!this.pruned.has(loopId)) {
         this.pruned.add(loopId)
@@ -549,7 +547,9 @@ export class LoopService {
       ...(budget ? { budget } : {}),
       agents: this.agents.summary(loop),
       race: this.races.summary(loop),
-      resultQuestion: this.deps.driverDeps.checkpoints?.checkpoints.openChoice(loop)
+      resultQuestion: this.deps.driverDeps.checkpoints?.checkpoints.openChoice(loop),
+      unconfirmedAgents: this.deps.unconfirmedAgents,
+      now: this.now()
     })
   }
 }

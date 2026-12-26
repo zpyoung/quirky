@@ -16,6 +16,8 @@ export type DomainReview = {
   domain: string
   label: string
   enforced: boolean
+  /** Path prefixes ending in `/`, or exact files. */
+  roots: string[]
   requirement: Requirement
   coverage: Coverage
   constraints: string[]
@@ -48,6 +50,10 @@ export type ChangeReview = {
   held: boolean
   /** What enforcing every domain would have held. */
   wouldHold: { domain: string; reasons: string[] }[]
+  /** Whether a question starts an owner. If not, it goes to a person. */
+  asksOwners: boolean
+  /** Whether any domain here has enforcement on, touched or not. */
+  enforces: boolean
 }
 
 export function otherWork(
@@ -105,15 +111,19 @@ export function summarize(
         domain: domain.id,
         label: domain.label,
         enforced: domain.enforced,
+        roots: domain.roots,
         requirement,
         coverage: coverageOf(requirement, change, rules, consultations, current),
         constraints: [
+          // What was agreed for this change comes first, since a reader may cut the list short.
           ...new Set([
+            ...asked
+              .toReversed()
+              .flatMap((entry) => finalConsultation(entry, consultations).constraints),
             ...[...named].flatMap((id) => mechanisms.get(id)?.constraints ?? []),
             ...domainNotes(ledger, domain.id, member.memberKey)
               .filter((note) => note.kind === 'invariant' && !note.stale)
-              .map(({ text }) => text),
-            ...asked.flatMap((entry) => finalConsultation(entry, consultations).constraints)
+              .map(({ text }) => text)
           ])
         ],
         consultation: consultation && {
@@ -174,7 +184,9 @@ export function summarize(
     held:
       (change.unverified !== null && domains.some(({ enforced }) => enforced)) ||
       reviews.some(({ enforced, coverage }) => enforced && !coverage.covered),
-    wouldHold
+    wouldHold,
+    asksOwners: ledger.settings().automaticConsultation,
+    enforces: domains.some(({ enforced }) => enforced)
   }
 }
 

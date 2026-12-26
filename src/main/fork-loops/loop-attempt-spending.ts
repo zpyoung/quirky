@@ -6,7 +6,6 @@ import type {
   PauseReason,
   UsageTotals
 } from '../../shared/fork-loops/loop-types'
-import type { TuiAgent } from '../../shared/tui-agent'
 import { nextIterationSlot } from './loop-agent-session'
 import { workingLoop } from './loop-agent-sessions'
 import type { AttemptSlot } from './loop-budget-requests'
@@ -52,8 +51,8 @@ export type TurnEnding = 'over' | 'aborted' | 'unconfirmed' | 'still-running'
 
 export type AttemptTime = { activeMs: number | null; externalWaitMs: number }
 
-/** How the ledger names a session, for each agent of the loop and for a race worker alike. */
-export function sourceKeyOf(agent: TuiAgent, sessionId: string): string {
+/** How the ledger names a session, for any agent that the loop pays for. */
+export function sourceKeyOf(agent: string, sessionId: string): string {
   return `${agent}:${sessionId}`
 }
 

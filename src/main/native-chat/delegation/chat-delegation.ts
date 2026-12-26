@@ -1,6 +1,9 @@
 // What a lead's chat may ask of the host that runs its specialists.
 
-import type { DelegatedTaskRequest } from '../../../shared/delegation/delegated-task'
+import type {
+  DelegatedProposal,
+  DelegatedTaskRequest
+} from '../../../shared/delegation/delegated-task'
 
 export type DelegationStart = {
   /** Names the request, so a repeated one starts nothing. */
@@ -31,6 +34,11 @@ export type ChatDelegation = {
     taskId: string | null
     callId: string
   }): Promise<DelegationAnswer>
+  /** The workspace now, for files that only edit tasks may change from here on, or why this chat
+   *  can't have any. */
+  isolated(): Promise<{ tree: string } | { refusal: string }>
+  /** What the chat's finished edit tasks left. */
+  proposals(): DelegatedProposal[]
   toolEnded(callId: string, isError: boolean): void
   /** The lead's program is gone, with every call it had open. */
   leadStopped(): void

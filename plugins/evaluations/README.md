@@ -1341,3 +1341,49 @@ for attempts that a person makes. Tests use a scripted launcher.
 - A cost or time that stays unknown keeps its limit held. A completed trial with one may have broken
   that limit, so its pair is left out. An agent that never reports its cost can't win.
 - A plan has at most 800 trials, because each step saves the whole experiment.
+- A plan has at most 800 trials, because each step saves the whole experiment.
+
+#### Measured trials with agents
+
+An approved recorded plan can be bound to agents instead of a person: the desktop-only
+`approve-measured` action records a binding (`measured-approval.ts`) to the frozen plan digest, the
+provider, model and effort, the dataset scope, the per-trial spend and timeout from the plan, and
+the host capability versions and guarantees probed at that moment. `disable-measured` fences it: no new
+trial starts, in-flight trials drain, and only then does the recorded lane drive it again. While a binding stands, the
+recorded lane does not advance the experiment and no attempt folder opens for it.
+
+For each trial the production adapter (`measured-launcher.ts`, `measured-step.ts`) materializes
+only the participant inputs in a fresh disposable host folder, registers the trial before dispatch,
+and starts one isolated chat there (`isolation: 'no-personal-settings'`, never read-only: a
+participant must write) with the plan's cost and time limits. The setup of its arm and the
+participant's task are the prompt, as a person in its folder sees them. Every start re-verifies the
+binding against a fresh `accessSupport` probe and the send's digest, spend and timeout at
+dispatch — after materializing, when the send and the approval can both have expired — and
+refuses before dispatch with a machine-readable reason when anything has drifted, when the host
+cannot prove containment, or when the send has expired. Duplicate starts answer the first chat;
+a lost reply is found by receipt under the same operation ID. When the agent has ended for good,
+the adapter stops it, saves the change as the trial's recording, closes the folder, and the
+recorded lane's hidden tests score that sealed change. A chat the host closed for its tools, one
+that ran on another model, or one whose prompt never arrived is scored infrastructure-failed and
+its change is never tested. Late usage is kept waiting by the runner as for recorded attempts.
+
+Measured mode is disabled until a provider is independently qualified, and approval refuses while
+any guarantee is missing. Qualifying one is an opt-in procedure on the owner's Mac only, never in
+CI and never as a paid trial by the plugin: pick a harmless case and a small spend cap, bind it,
+and check with fixtures that a file write outside the disposable copy is denied for file tools and
+for shell commands, that a sibling folder is unexposed, that the person's own instructions and
+settings are excluded, that no delivery tool is reachable, and that spend stops the chat at its cap, mid-reply, and time at its deadline.
+Keep the redacted evidence with the approval: date, Quirky and agent versions, provider and model,
+and each check's result. Only that evidence may turn the host's answers to `workspaceWrites:
+'confined'` (every tool, shell included) and `filesOutsideWorkspace: 'denied'` for the agent, and
+its cost limit into a hard cap; until a host proves all three, the measured adapter refuses every
+start — a current host answers `not-confined`, `not-denied` and `hardCostCap` false, because none
+of it is proven on a signed-in Mac yet — and the missing guarantee is the recorded reason.
+The frozen plan keeps its historical `origin: 'recorded'`; nothing relabels it. What proves a
+trial was launched is the binding it started under (each trial row carries that binding's digest)
+and the recording's actor. Verdicts therefore still read as recorded-origin, and measured
+qualification stays unavailable downstream until a launched-origin path exists (FAB-33 must treat
+these as unqualified). `disable-measured` fences new dispatch and drains in-flight trials first;
+the recorded lane resumes only once nothing is opening or running.
+
+A paired device still sees only summary counts of an experiment, as for recorded ones.

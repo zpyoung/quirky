@@ -135,6 +135,26 @@ of the preview it was shown.
 its [cases with specialists](../../config/scripts/pi-bolt-probe/fresh-start-delegation-cases.mjs),
 run it on the real programs with a stand-in model, and kill the host around each write.
 
+#### Asking the owners of a change
+
+With Pi-Bolt's `ownership` module on, the chat's host asks the Ownership plugin about the chat's files. The
+plugin's `ownership.db` owns the change, questions and answers. The chat's bridge records keep only the
+[state](../../src/main/native-chat/change-ownership/ownership-state.ts) that leads back to them.
+
+- **What is kept.** The ID of the change, what the files were when the chat began, the plan, which question was sent for which files, the
+  areas that need a decision and those left to specialists.
+- **After an exit.** The review is read again by the ID of the change, and what needed a decision holds the work until then. A
+  question that was sent isn't sent again for the same files, and the limit of 12 a day still counts.
+- **An exit between asking and noting it.** The plugin has the question, and its review says that it is waiting, so nobody is asked
+  twice. The daily count can miss it.
+- **When the plugin can't answer.** The areas that needed a decision stay open as unavailable. If it never said which those are, the
+  whole change does. Nothing passes until it answers.
+- **When the change was closed meanwhile.** An area left to specialists moves on to the next change, unless a person closed it.
+
+**Test**: the [restart case](../../config/scripts/pi-bolt-probe/issue-restart-cases.mjs) of the Pi-Bolt ownership workflow. It
+loses the reply to an agent start with the packed Issues, Pipelines, Workstreams and Ownership plugins, restarts them and the chat's
+host, and counts the runs, the starts and the owners asked. It stops the workers and replaces the host's objects; the app itself doesn't run.
+
 ### Pi Durable chats
 
 A [Pi Durable](pi-durable-decision.md#who-owns-a-session-and-what-wakes-it) chat has a second database, the worker's own.
@@ -489,13 +509,14 @@ neither.
   decision, restore a checkpoint, choose between results, keep a worse result over one, or, while the loop waits for a person, such as
   after a pause the owner made, resume it or record an effect. It may resume after a crash, a restart,
   a usage limit or a failed measurement, because that only tries the same step again under the same limits.
+  It can't when nobody knows what came of the last prompt, because that prompt could be sent twice.
   A pause or stop someone asked for is stored first, so it still counts when a restart or a lost send ends the turn.
   Agents that its agents started through Quirky count as its own.
   This is not a security boundary. A process that hides which terminal it runs in and calls between
   iterations aren't detected.
 - **Started agents**: an adaptive loop pays for the agents that its agents
   [start through Quirky](../../src/main/fork-loops/loop-nested-work.ts): pipeline stages, plugin chats, workers
-  and launches from the CLI. The payer is saved before the agent starts, and stays the same when the plugin
+  and their follow-ups, and launches and new chats from the CLI. The payer is saved before the agent starts, and stays the same when the plugin
   asks later from its own timer. Asking for the same start twice charges it once. A start that a crash lost is
   looked up by its operation. If nobody can say what became of it, its cost is unknown and it isn't started again.
 - **Limits on started agents**: no new one starts once the loop has ended, is paused, has used up its cost limit,
@@ -508,12 +529,21 @@ neither.
   restart is asked once more after it. When nothing proves that an agent ended, the budget says that it may
   still be running. One that is only found later is stopped then. Usage that arrives later is still charged. Once
   an agent has rested for a minute after its loop ended, what anyone asks of it next is no longer the loop's.
+- **Why it waits**: the host describes it from what it stored
+  ([recovery state](../../src/main/fork-loops/loop-recovery-state.ts)). A prompt that reached the agent, or may
+  have, before a restart, a lost connection or a failure of the host is uncertain until a person resumes. One that
+  was never sent isn't. An agent that the loop or its last race started and nobody can see is counted, and `unknown`
+  when its records can't be read. When it was lost isn't stored, so no time is given. A resume that would only
+  pause the loop again isn't offered: at a limit that is used up, or while a race result is applied.
 - **Not counted**: Codex and Pi subagents, a program or agent that an agent starts itself in a plain terminal, a
-  worker on another computer, and a prompt sent to a terminal that was open already and isn't one of the loop's.
+  worker on another computer, the agents of an automation that an agent makes or runs, and a prompt or message sent
+  to a terminal or chat that was open already and isn't one of the loop's.
   Another loop that an agent starts has its own allowance. After a restart the loop is paused, and agents
   that its interrupted turn starts before the loop is resumed aren't counted.
 
-**Test**: "keeps the open attempt unmeasured and frees its slot", "lets go of the slot on resume" and
+**Test**: "claims nothing about a prompt that was never sent" and "keeps agents nobody can see apart from none and
+from unreadable" in [loop-recovery-state.test.ts](../../src/main/fork-loops/loop-recovery-state.test.ts),
+"keeps the open attempt unmeasured and frees its slot", "lets go of the slot on resume" and
 "charges usage read after a stop once, and starts nothing" in
 [loop-budget-restart.test.ts](../../src/main/fork-loops/loop-budget-restart.test.ts), "keeps holding a turn
 whose agent may still be running, and asks about it on resume" in
@@ -782,6 +812,27 @@ when Quirky looks again, and what can be done:
 - **A panel that can't reach its host keeps what it last read, says how old it is and offers nothing.** A device
   that loses access to the project stops showing the run. **Test**:
   [pipeline-run-recovery-panel.unit.test.ts](../../tests/e2e/pipeline-run-recovery-panel.unit.test.ts).
+
+An adaptive loop says why it waits in its loop panel, on the desktop and a paired desktop, and in
+`quirky loop show`. Its snapshot carries the same state as `recovery`. A Standard loop has none.
+
+| Action                        | What it does                                                  | Names what was read | Desktop and paired desktop | Command line        |
+| ----------------------------- | ------------------------------------------------------------- | ------------------- | -------------------------- | ------------------- |
+| Answer the open decision      | Applies or declines the change, and leaves the loop paused    | The decision's ID   | Yes                        | `loop decide`       |
+| Say what unmeasured work used | Counts the amount against the limit                           | The operation's ID  | Yes                        | `loop accept-usage` |
+| Resume                        | Goes on, and may send a prompt again whose outcome is unknown | The loop's revision | Yes                        | `loop resume`       |
+| Stop                          | Ends the loop for good                                        | The loop's revision | Yes                        | `loop stop`         |
+
+- **An action read before the loop changed is refused.** A setting, a pause or an answer to a decision, a race or
+  unmeasured usage counts as a change. Resume and stop fail with `loop_changed`, start and end
+  nothing, and the reader gets the current state. Without `--revision`, `loop stop` ends the loop as it is now.
+  An ended loop can't be resumed. **Test**: "refuses an action read before the host restarted, and starts or ends
+  nothing" and "refuses a stop read before another device sent" in [loop-recovery-state.test.ts](../../src/main/fork-loops/loop-recovery-state.test.ts).
+- **An outage changes neither the decision nor the budget.** Nothing pressed while the host was away is sent
+  later. **Test**: [paired-loop-controls.spec.ts](../../tests/e2e/paired-loop-controls.spec.ts).
+- **An older host keeps its result.** The panel and the command line say in the same words that it can't explain
+  the wait, and send it no revision that it would refuse. **Test**:
+  [loop-older-paired-host.spec.ts](../../tests/e2e/loop-older-paired-host.spec.ts).
 
 ## Exit-point matrix
 

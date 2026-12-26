@@ -12,6 +12,7 @@ import {
   LOOPS_ATTEMPTS_RUNTIME_CAPABILITY,
   LOOPS_BUDGET_RUNTIME_CAPABILITY
 } from '../../shared/fork-loops/capability'
+import { LOOP_UNAVAILABLE_ACTION_TEXT } from '../../shared/fork-loops/loop-action-availability'
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
 import { GLOBAL_FLAGS, type CommandSpec } from '../args'
 import type { CommandHandler, HandlerContext } from '../dispatch'
@@ -54,7 +55,7 @@ export const LOOP_BUDGET_HANDLERS: Record<string, CommandHandler> = {
     await requireLoopCapability(
       context,
       LOOPS_BUDGET_RUNTIME_CAPABILITY,
-      unsupported('loop budgets')
+      LOOP_UNAVAILABLE_ACTION_TEXT['host-too-old']
     )
     const assumedCostUsd = optionalAmount(context, 'assume-cost')
     const assumedActiveMinutes = optionalAmount(context, 'assume-minutes')

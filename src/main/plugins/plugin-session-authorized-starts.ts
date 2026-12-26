@@ -15,6 +15,7 @@ import { projectWorkspaces, requireSessionGrant } from './plugin-session-project
 import { sessionWorkspace } from './plugin-session-workspaces'
 import type { ContinueRefusal, SessionsPort } from './plugin-sessions'
 import { chatAddress, type LoopWorkCause, type NestedRun } from '../fork-loops/loop-nested-start'
+import { admitStart } from '../fork-loops/loop-start-refusals'
 
 export type StartScope = {
   plugin: ValidDiscoveredPlugin
@@ -126,8 +127,8 @@ async function startInScope<Result extends StartResult>(
   }
   // a repeated request finds the agent it already paid for
   const admission =
-    recorded === undefined || recorded === 'none'
-      ? await loops?.begin({
+    loops && (recorded === undefined || recorded === 'none')
+      ? await admitStart(loops, {
           origin: {
             kind: 'plugin',
             pluginKey: plugin.pluginKey,
@@ -235,19 +236,22 @@ export async function continueAuthorizedChat(
     if (unleased) {
       return unleased
     }
-    const charge = await scope.loopWork?.host?.begin({
-      origin: {
-        kind: 'plugin',
-        pluginKey: plugin.pluginKey,
-        projectKey,
-        operationId,
-        leaseId: leaseId ?? null
-      },
-      agent: launched.agent,
-      model: launched.model ?? null,
-      cause: scope.loopWork.cause,
-      continues: chatAddress(sessionId, launched.workspaceId)
-    })
+    const loops = scope.loopWork?.host
+    const charge =
+      loops &&
+      (await admitStart(loops, {
+        origin: {
+          kind: 'plugin',
+          pluginKey: plugin.pluginKey,
+          projectKey,
+          operationId,
+          leaseId: leaseId ?? null
+        },
+        agent: launched.agent,
+        model: launched.model ?? null,
+        cause: scope.loopWork?.cause,
+        continues: chatAddress(sessionId, launched.workspaceId)
+      }))
     if (charge?.status === 'refused') {
       return { status: 'refused', code: 'not_ready', reason: charge.reason }
     }

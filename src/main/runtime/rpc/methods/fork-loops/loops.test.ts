@@ -551,6 +551,7 @@ describe('loops RPC handlers', () => {
     await call(LOOPS_CHANNELS.resume, { loopId: 'a', addIterations: 4 }, ctx)
     await call(LOOPS_CHANNELS.resume, { loopId: 'b' }, ctx)
     await call(LOOPS_CHANNELS.stop, { loopId: 'a', mode: 'now' }, ctx)
+    await call(LOOPS_CHANNELS.stop, { loopId: 'b', mode: 'now', expectedRevision: 3 }, ctx)
     await call(LOOPS_CHANNELS.steer, { loopId: 'a', text: 'hello' }, ctx)
     await call(LOOPS_CHANNELS.edit, { loopId: 'a', patch: { name: 'New' } }, ctx)
     await call(LOOPS_CHANNELS.queue, { loopId: 'a', op: { op: 'remove', id: 'q1' } }, ctx)
@@ -563,7 +564,10 @@ describe('loops RPC handlers', () => {
       ['a', { addIterations: 4 }, UNNAMED_CALLER],
       ['b', {}, UNNAMED_CALLER]
     ])
-    expect(spies.stop).toHaveBeenCalledWith('a', 'now')
+    expect(spies.stop.mock.calls).toEqual([
+      ['a', 'now'],
+      ['b', 'now', { expectedRevision: 3 }]
+    ])
     expect(spies.steer).toHaveBeenCalledWith('a', 'hello')
     expect(spies.edit).toHaveBeenCalledWith('a', { name: 'New' }, {}, UNNAMED_CALLER)
     expect(spies.queue).toHaveBeenCalledWith('a', { op: 'remove', id: 'q1' }, UNNAMED_CALLER)

@@ -3,7 +3,8 @@
  * shows beside the server's terminal in a folder workspace, an edit made there reaches the server,
  * and while the server is down the rail keeps its last state with every action off. Once the server
  * answers again nothing the user pressed before is sent. An adaptive loop made and edited with the
- * CLI keeps its allowance and its one pending decision across the same outage.
+ * CLI keeps its allowance and its one pending decision across the same outage, says the same in the
+ * rail and the CLI about why it waits, and refuses what was read before the outage.
  *
  * Run (CI): dispatch e2e.yml with this spec in test_files.
  */
@@ -11,8 +12,9 @@ import type { LoopBudgetReport } from '../../src/shared/fork-loops/loop-budget-r
 import type { LoopSnapshot } from '../../src/shared/fork-loops/loop-types'
 import { toWebTerminalSurfaceTabId } from '../../src/shared/terminal-surface-id'
 import { cleanupTestRepository } from './global-teardown'
-import { quirkyCliResult } from './helpers/compiled-quirky-cli'
+import { quirkyCliResult, runCompiledQuirkyCli } from './helpers/compiled-quirky-cli'
 import { createIdleLoopAgent } from './helpers/idle-loop-agent'
+import { captureThemes } from './helpers/loop-setup-dialog'
 import { createMeasuredLoopAgent } from './helpers/measured-loop-agent'
 import {
   hostTabIdOf,
@@ -129,6 +131,8 @@ test('an adaptive loop from the CLI keeps its allowance and one decision across 
       ...Object.entries(settings).flatMap(([flag, value]) => [`--${flag}`, value])
     )
     const show = (): Promise<LoopSnapshot> => cli<LoopSnapshot>('show', loopId)
+    const shownText = async (): Promise<string> =>
+      (await runCompiledQuirkyCli(host.userDataDir, ['loop', 'show', loopId])).stdout
 
     await test.step('the CLI edits the loop and reads the change back', async () => {
       // an iteration may be running, when a CLI outside Quirky can only make a limit stricter
@@ -144,6 +148,8 @@ test('an adaptive loop from the CLI keeps its allowance and one decision across 
       .poll(async () => (await show()).ownerDecisions?.pending?.kind, { timeout: 240_000 })
       .toBe('restore')
     const asked = await show()
+    const decisionId = asked.ownerDecisions?.pending?.id ?? ''
+    expect(asked.recovery?.items).toMatchObject([{ cause: 'loop_decision_open', decisionId }])
     const spent = await cli<LoopBudgetReport>('budget', loopId)
     expect(spent.summary.activeMs.limit).toBe(60 * 60_000)
     expect(spent.summary.activeMs.spent).toBeGreaterThan(0)
@@ -168,29 +174,61 @@ test('an adaptive loop from the CLI keeps its allowance and one decision across 
       expect(summary).toEqual(spent.summary)
       const loop = await show()
       expect(loop.ownerDecisions).toEqual(asked.ownerDecisions)
+      expect(loop.recovery?.items).toEqual(asked.recovery?.items)
+      const text = await shownText()
+      expect(text.split('Decision needed: ')).toHaveLength(2)
+      // nothing else is offered before the answer
+      expect(text).not.toContain('quirky loop resume')
       expect(loop.iterationsCompleted).toBe(asked.iterationsCompleted)
     })
 
-    await test.step('a resume from before the last edit is refused', async () => {
-      await cli(
-        'decide',
-        loopId,
-        '--decision',
-        asked.ownerDecisions?.pending?.id ?? '',
-        '--decline'
-      )
+    await test.step('what was read before the outage can neither resume nor stop the loop', async () => {
+      await cli('decide', loopId, '--decision', decisionId, '--decline')
       await expect(card).toBeHidden({ timeout: 30_000 })
-      const stale = (await show()).revisions?.action
+      // the answer alone makes it stale
+      const stale = asked.recovery?.revision
       expect(stale).toBeDefined()
-      await cli('edit', loopId, '--max-iterations', '25')
-      await expect(
-        host.client.call('loops:resume', { loopId, expectedRevision: stale })
-      ).rejects.toMatchObject({ code: 'loop_changed' })
+      for (const [method, params] of [
+        ['loops:resume', {}],
+        ['loops:stop', { mode: 'now' }]
+      ] as const) {
+        await expect(
+          host.client.call(method, { loopId, ...params, expectedRevision: stale })
+        ).rejects.toMatchObject({ code: 'loop_changed' })
+      }
+      const refused = await runCompiledQuirkyCli(host.userDataDir, [
+        'loop',
+        'stop',
+        loopId,
+        '--revision',
+        `${stale}`
+      ])
+      expect(refused.code).not.toBe(0)
+      expect(`${refused.stdout}${refused.stderr}`).toContain(`quirky loop show ${loopId}`)
       expect(await show()).toMatchObject({
         state: 'paused',
         iterationsCompleted: asked.iterationsCompleted,
         ownerDecisions: { last: { state: 'declined' } }
       })
+    })
+
+    await test.step('the rail and the CLI give the same reason, and an ended loop stays ended', async () => {
+      const { recovery } = await show()
+      const [wait] = recovery?.items ?? []
+      expect(wait).toMatchObject({ cause: 'loop_paused' })
+      await expect(rail.getByText(wait?.text ?? '', { exact: true })).toHaveCount(1)
+      const text = await shownText()
+      expect(text).toContain(`Why it paused: ${wait?.text}`)
+      expect(text).toContain(`quirky loop resume ${loopId} --revision ${recovery?.revision}`)
+      await rail.getByText(wait?.text ?? '', { exact: true }).scrollIntoViewIfNeeded()
+      await captureThemes(page, testInfo, 'paired-loop-why-it-waits')
+
+      await rail.getByRole('button', { name: 'Stop', exact: true }).click()
+      await rail.getByRole('button', { name: 'Now', exact: true }).click()
+      await expect.poll(async () => (await show()).state, { timeout: 30_000 }).toBe('stopped')
+      await expect(
+        host.client.call('loops:resume', { loopId, expectedRevision: recovery?.revision })
+      ).rejects.toMatchObject({ code: 'loop_invalid_transition' })
     })
   } finally {
     await client?.dispose()

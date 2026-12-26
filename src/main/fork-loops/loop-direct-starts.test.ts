@@ -166,11 +166,15 @@ describe('an agent that a loop agent launches with a command', () => {
       code: 'loop_start_refused',
       message: "Loops can't be read: disk I/O error"
     })
-    vi.spyOn(h.work, 'causeOf').mockReturnValue({ payer: null, isPerson: true, problem: null })
+    const payer = { loopId: 'loop-1', n: 1, attempt: 0, raceId: null }
+    const causeOf = vi.spyOn(h.work, 'causeOf')
+    causeOf.mockReturnValueOnce({ payer, isPerson: false, problem: null })
     await expect(refusalOf(() => launch(2))).resolves.toMatchObject({
       code: 'loop_start_refused',
       message: "Loops can't record this start: disk I/O error"
     })
+    causeOf.mockReturnValueOnce({ payer: null, isPerson: true, problem: null })
+    await expect(refusalOf(() => launch(3))).resolves.toBeNull()
   })
 
   it('leaves nothing with the loop when it provably never started, and an unknown when it may have', async () => {
@@ -238,6 +242,41 @@ describe('an agent that a loop agent launches with a command', () => {
       message: expect.stringContaining('used up its cost limit')
     })
     expect(calls).toHaveLength(before)
+    await h.service.shutdown()
+  })
+
+  it('asks the loop again before its worker gets a follow-up', async () => {
+    const h = await runningLoop()
+    workers.setup()
+    bindLoopNestedWork(workers.runtime, h.work)
+    const payer = { loopId: 'loop-1', n: 1, attempt: 0, raceId: null }
+    vi.spyOn(h.work, 'causeOf').mockReturnValue({ payer, isPerson: false, problem: null })
+    const worker = await workers.startSettledWorker()
+    await workers.call('orchestration.workerKeepOpen', {
+      paneKey: workers.workerPaneKey,
+      keep: true
+    })
+    h.agents.set('term_worker', { seen: 'idle', cost: { costUsd: 5, isPartial: false } })
+    await h.work.refresh('loop-1', { readsAll: true })
+    const followUp = {
+      from: 'term_coord',
+      to: `dispatch:${worker.dispatchId}`,
+      subject: 'One more thing',
+      body: 'Also run the tests.'
+    }
+    await expect(
+      refusalOf(() => workers.call('orchestration.send', followUp))
+    ).resolves.toMatchObject({
+      code: 'loop_start_refused',
+      message: expect.stringContaining('used up its cost limit')
+    })
+    expect(h.nested.sessionsOf('loop-1')).toMatchObject([{ lastSeen: 'idle' }])
+
+    h.service.edit('loop-1', { caps: { maxCostUsd: 50 } }, {}, DESKTOP)
+    await expect(workers.call('orchestration.send', followUp)).resolves.toHaveProperty(
+      'followUpDispatchId'
+    )
+    expect(h.nested.sessionsOf('loop-1')).toMatchObject([{ lastSeen: 'working' }])
     await h.service.shutdown()
   })
 })
