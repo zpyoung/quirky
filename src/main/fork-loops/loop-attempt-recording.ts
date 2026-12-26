@@ -20,6 +20,7 @@ import {
   comparableClaim,
   findLoopAttemptSignals
 } from '../../shared/fork-loops/loop-attempt-signals'
+import { loopProgressFindings } from '../../shared/fork-loops/loop-progress-matcher'
 import {
   measureDefinitionOf,
   verifyLoopAttempt
@@ -309,7 +310,8 @@ export class LoopAttemptRecorder {
         return cost.operationIds.length === 0 ? attempt : amendLoopAttempt(attempt, { cost })
       }),
       omitted: omitted + attempts.length - shown.length,
-      findings: findLoopAttemptSignals({ attempts, droppedAttempts: omitted })
+      findings: findLoopAttemptSignals({ attempts, droppedAttempts: omitted }),
+      progressFindings: loopProgressFindings(attempts, omitted)
     }
   }
 

@@ -156,6 +156,7 @@ export function buildDefaultSettings(args: {
     nativeChatQueueFollowUps: true,
     avatar: { ...DEFAULT_AVATAR_SETTINGS, engine: { ...DEFAULT_AVATAR_SETTINGS.engine } },
     nativeChatInlineVisuals: true,
+    piBoltProgressObservation: false,
     nativeChatViewReplies: true,
     nativeChatInheritShellEnvironment: true,
     nativeChatShellEnvironmentVariables: [],
