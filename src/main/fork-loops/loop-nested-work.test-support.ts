@@ -83,7 +83,8 @@ export function createNestedHarness(
 /** The same with agents that a test brings along. */
 export function nestedHarnessWith(
   options: Parameters<typeof createHarness>[0],
-  agents: NestedAgents
+  agents: NestedAgents,
+  raceWorkers: LoopNestedWorkDeps['raceWorkers'] = () => []
 ) {
   const h = createHarness({
     paid: true,
@@ -99,7 +100,7 @@ export function nestedHarnessWith(
       ...parts,
       ledger: h.ledger,
       agents,
-      raceWorkers: () => [],
+      raceWorkers,
       runtime: h.runtime,
       changed: () => {},
       now

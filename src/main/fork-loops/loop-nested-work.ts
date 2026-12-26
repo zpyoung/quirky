@@ -120,13 +120,17 @@ export class LoopNestedWork implements NestedWorkHost {
       const worker = raceWorkers(loop.id).find((pane) =>
         isLoopsOwnAgent(caller, { ...pane, agentPanes: [] }, runtime)
       )
-      if (worker || isLoopsOwnAgent(caller, loop, runtime)) {
+      if (worker) {
+        // a race is no part of the attempt before it, so its cost isn't either
+        return { loopId: loop.id, n: null, attempt: null, raceId: worker.raceId }
+      }
+      if (isLoopsOwnAgent(caller, loop, runtime)) {
         const newest = loops.listIterations(loop.id, { limit: 1 }).at(-1)
         return {
           loopId: loop.id,
           n: newest?.n ?? null,
           attempt: newest?.attempt ?? null,
-          raceId: worker?.raceId ?? null
+          raceId: null
         }
       }
     }

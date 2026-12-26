@@ -22,6 +22,7 @@ import { dispatchScopedSessionOperation } from '../plugins/plugin-sessions'
 import { sessionsOwner } from '../plugins/plugin-sessions-owner'
 import { operationKey } from '../plugins/plugin-operation-file'
 import { catalog, plugin, WORKTREE } from '../plugins/plugin-chat-test-rig'
+import { raceSpending } from './loop-budget-accounting'
 import { adaptiveLoop } from './loop-budget.test-support'
 import type { LoopCaller } from './loop-caller'
 import { LoopDatabase } from './loop-database'
@@ -33,7 +34,8 @@ import {
   createNestedHarness,
   DESKTOP,
   LOOP_AGENT,
-  type ScriptedAgents
+  nestedHarnessWith,
+  ScriptedAgents
 } from './loop-nested-work.test-support'
 import type { LoopWorkCause, NestedOrigin } from './loop-nested-start'
 import type { NestedSeen } from './loop-nested-work-store'
@@ -517,6 +519,24 @@ describe('an agent that a loop pays for', () => {
     await h.startTurn()
     await expect(h.start('worker-2')).resolves.toBe('paid')
     expect(h.nested.openSessions('loop-1').map(({ stop }) => stop)).toEqual([null, null])
+    await h.service.shutdown()
+  })
+
+  it('belongs to the race of the worker that started it, not to the attempt before', async () => {
+    const worker = { paneKey: 'tab-9:leaf-9', ptyId: null, raceId: 'race-1' }
+    const agents = new ScriptedAgents(async () => 'unknown')
+    const h = nestedHarnessWith({ config: LIMITED }, agents, () => [worker])
+    await h.startTurn()
+    await h.start('worker-1', { ...LOOP_AGENT, paneKey: worker.paneKey })
+    agents.set('worker-1', { seen: 'idle', cost: { costUsd: 3, isPartial: false } })
+    await h.work.refresh('loop-1', { readsAll: true })
+
+    const { state } = h.ledger.read(h.row())
+    const race = raceSpending(state, { loopId: 'loop-1', id: 'race-1' })
+    expect(race).toMatchObject({ micros: 3_000_000 })
+    const attempt = h.ledger.attemptCost(h.row(), { n: 1, attempt: 0 })
+    expect(attempt.operationIds).toHaveLength(1)
+    expect(attempt.operationIds).not.toContain(race.operationIds[0])
     await h.service.shutdown()
   })
 
