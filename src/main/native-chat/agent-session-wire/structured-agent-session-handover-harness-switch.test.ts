@@ -258,7 +258,11 @@ async function switchedChat(
   async function queue(
     text: string,
     pickedSkill = false,
-    attribution?: { origin?: 'client' | 'host'; source?: { kind: 'user' | 'agent' } }
+    attribution?: {
+      origin?: 'client' | 'host'
+      source?: { kind: 'user' | 'agent' }
+      continuationOf?: string
+    }
   ) {
     sends += 1
     const clientMessageId = `send-${sends}`
@@ -270,7 +274,8 @@ async function switchedChat(
         : message(text),
       fence: 1,
       ...(attribution?.origin ? { origin: attribution.origin } : {}),
-      ...(attribution?.source ? { source: attribution.source } : {})
+      ...(attribution?.source ? { source: attribution.source } : {}),
+      ...(attribution?.continuationOf ? { continuationOf: attribution.continuationOf } : {})
     })
     return clientMessageId
   }
@@ -588,33 +593,54 @@ describe('the handoff and a picked skill', () => {
     expect(store.getRecord(SESSION)?.pendingHandoff).toEqual(PENDING)
   })
 
-  it('marks objective continuation only for host agent-sourced submissions', async () => {
+  it('marks objective continuation only for verified host continuation-of submissions', async () => {
     const cases = [
       {
-        label: 'host agent-sourced',
-        attribution: { origin: 'host', source: { kind: 'agent' } },
+        label: 'host continuation of the seeded request',
+        attribution: (seeded: string) => ({ origin: 'host', continuationOf: seeded }),
         expected: true
       },
       {
-        label: 'client person',
-        attribution: { origin: 'client', source: { kind: 'user' } },
+        label: 'agent mention is a separate instruction',
+        attribution: () => ({ origin: 'host', source: { kind: 'agent' } }),
         expected: undefined
       },
       {
         label: 'host person queued card',
-        attribution: { origin: 'host', source: { kind: 'user' } },
+        attribution: (seeded: string) => ({
+          origin: 'host',
+          source: { kind: 'user' },
+          continuationOf: seeded
+        }),
+        expected: undefined
+      },
+      {
+        label: 'client continuation claim',
+        attribution: (seeded: string) => ({ origin: 'client', continuationOf: seeded }),
+        expected: undefined
+      },
+      {
+        label: 'host continuation of itself',
+        attribution: () => ({ origin: 'host', continuationOf: 'send-2' }),
+        expected: undefined
+      },
+      {
+        label: 'host continuation of a missing submission',
+        attribution: () => ({ origin: 'host', continuationOf: 'missing' }),
         expected: undefined
       },
       {
         label: 'host source-less correction',
-        attribution: { origin: 'host' },
+        attribution: () => ({ origin: 'host' }),
         expected: undefined
       },
-      { label: 'legacy absent origin', attribution: {}, expected: undefined }
+      { label: 'legacy absent origin', attribution: () => ({}), expected: undefined }
     ] as const
     for (const testCase of cases) {
       const h = await switchedChat()
-      const clientMessageId = await h.queue(WORDS, false, testCase.attribution)
+      const seeded = await h.queue(WORDS)
+      await h.deliver(seeded)
+      const clientMessageId = await h.queue(WORDS, false, testCase.attribution(seeded))
       await h.deliver(clientMessageId)
       const input = h.dispatch.mock.calls.at(-1)?.[0]
       expect(input?.objectiveContinuation, testCase.label).toBe(testCase.expected)

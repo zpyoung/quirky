@@ -12,8 +12,8 @@ import type { PiRpcProgressObserver } from './rpc-progress-observer'
  * a turn boundary, and `recover` climbs a bounded ladder past advice. No mode starts a turn,
  * spends on a model call, or restores anything by itself: every rung is shown on the existing
  * activity surface for the person in the chat to act on, dismiss, or switch off. Guidance
- * shown at a boundary is also held as the single pending reservation `forNextTurn` may
- * attach to the next already-authorized send; recovery still never sends on its own.
+ * shown at a boundary is also held as the single pending reservation `prepareGuidance`
+ * may reserve for the next established continuation send; recovery never sends on its own.
  */
 export type PiProgressMode = 'off' | 'observe' | 'advise' | 'recover'
 
@@ -24,6 +24,18 @@ export type PiProgressDecision = {
   pattern: string | null
   key: string | null
   at: number
+}
+export type PreparedProgressGuidance = {
+  /** The guidance text to prepend to the continuation frame. */
+  text: string
+  /** Reservation identity: commit and release only apply to the current reservation. */
+  token: string
+}
+
+export type PiProgressGuidanceControl = {
+  prepareGuidance: PiRpcProgressRecovery['prepareGuidance']
+  commitGuidance: PiRpcProgressRecovery['commitGuidance']
+  releaseGuidance: PiRpcProgressRecovery['releaseGuidance']
 }
 
 export type PiProgressBoundaryContext = {
@@ -150,7 +162,9 @@ export class PiRpcProgressRecovery {
     scope: string
     generation: number
     finding: ProgressFinding
+    reservedToken: string | null
   } | null = null
+  private reservationCounter = 0
   private trackedScope: string | null = null
   private guidanceThisObjective = 0
   private lastActionAt: number | null = null
@@ -293,19 +307,25 @@ export class PiRpcProgressRecovery {
     }
   }
   /**
-   * The pending guidance text for a caller-established same-objective continuation send,
-   * consumed exactly once, or null. Never starts a turn: the caller already holds an
-   * authorized send and proved continuation; without it this stays display-only. Fails closed:
-   * off/observe modes, a changed scope or generation, and a stop drop the reservation;
-   * unknown or pending verification keeps it unattached while a live check or correction
-   * owns the turn. The budget was charged at display; consuming spends no more.
+   * Reserves the pending guidance for a caller-established same-objective continuation
+   * send, or null. Never starts a turn: the caller already holds an authorized send and
+   * proved continuation; without it this stays display-only. Preparing claims the single
+   * reservation so a raced second send cannot take it; delivery commits only when it
+   * actually attaches the text and releases otherwise. Fails closed: off/observe modes,
+   * a changed scope or generation, and a stop drop the reservation; unknown or pending
+   * verification keeps it unreserved while a live check or correction owns the turn.
+   * The budget was charged at display; committing spends no more.
    */
-  async forNextTurn(frame: JsonlRpcRecord, continuation: boolean, guidanceByteBudget: number) {
+  async prepareGuidance(frame: JsonlRpcRecord, continuation: boolean, guidanceByteBudget: number) {
     if (!continuation || frame.type !== 'prompt') {
       return null
     }
     const pending = this.pending
     if (pending === null) {
+      return null
+    }
+    if (pending.reservedToken !== null) {
+      this.record('suppressed', pending.step, 'already_reserved', pending.finding, pending.key)
       return null
     }
     if (this.busy) {
@@ -404,9 +424,26 @@ export class PiRpcProgressRecovery {
       this.record('suppressed', pending.step, 'guidance_too_large', pending.finding, pending.key)
       return null
     }
+    this.reservationCounter += 1
+    pending.reservedToken = `${pending.key}:${this.reservationCounter}`
+    return { text: pending.text, token: pending.reservedToken }
+  }
+
+  /** Commits a prepared reservation delivery actually attached; stale tokens no-op. */
+  commitGuidance(prepared: PreparedProgressGuidance): void {
+    if (this.pending === null || this.pending.reservedToken !== prepared.token) {
+      return
+    }
+    const pending = this.pending
     this.pending = null
     this.record('consumed', pending.step, 'consumed_for_next_turn', pending.finding, pending.key)
-    return pending.text
+  }
+
+  /** Releases a prepared reservation delivery did not attach; it stays available. */
+  releaseGuidance(prepared: PreparedProgressGuidance): void {
+    if (this.pending?.reservedToken === prepared.token) {
+      this.pending.reservedToken = null
+    }
   }
 
   private async decide(context: PiProgressBoundaryContext): Promise<PiProgressDecision> {
@@ -523,7 +560,15 @@ export class PiRpcProgressRecovery {
       this.options.announce(text)
       // The one reservation: a later already-authorized send may carry this text once.
       // Newer displayed guidance supersedes it; offers and previews never reserve.
-      this.pending = { text, step, key, scope, generation, finding: { ...finding } }
+      this.pending = {
+        text,
+        step,
+        key,
+        scope,
+        generation,
+        finding: { ...finding },
+        reservedToken: null
+      }
       this.guidanceThisObjective += 1
       return this.record('displayed', step, 'shown', finding, key)
     }

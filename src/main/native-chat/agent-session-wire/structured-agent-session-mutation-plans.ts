@@ -143,6 +143,9 @@ export function sendPlan(
     beforeRun?: () => void
     /** Host-local: the message is shown and taken in place, never handed to the agent. */
     recordedInPlace?: () => boolean
+    /** Host-local: clientMessageId of the request this host send continues, asserted by
+     *  the sending controller; never set from client input. */
+    continuationOf?: string
   }
 ): MutationPlan<AgentSessionSendResult> {
   // The operation id IS the client message id: one send, one durable row, one
@@ -167,6 +170,7 @@ export function sendPlan(
         ...(params.recordedInPlace?.() ? { inPlace: true as const } : {}),
         origin: params.userSend ? 'client' : 'host',
         ...(source ? { source } : {}),
+        ...(params.continuationOf !== undefined ? { continuationOf: params.continuationOf } : {}),
         clientMessageId,
         ...(params.options ? { options: params.options } : {}),
         // Body-only, so the reducer's echo aliasing never sees control fields or the sender.

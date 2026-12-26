@@ -7,7 +7,7 @@ import { agentSessionFailureWords } from '../../shared/agent-session-failure-wor
 import type { AgentSessionDispatchOutcome } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 import type { JsonlRpcRecord } from '../jsonl-rpc/peer'
 import { piRpcPromptReplySchema } from './rpc-protocol'
-import type { PiRpcProgressRecovery } from './rpc-progress-recovery'
+import type { PiRpcProgressRecovery, PreparedProgressGuidance } from './rpc-progress-recovery'
 
 type Submission = {
   id: string
@@ -32,11 +32,15 @@ type DeliveryDeps = {
   beforeWrite?: () => void
   refused?: () => void
   /**
-   * Pending guidance consulted at the definitive write point: after the authorization
-   * callback passes, inside the serialized write chain, never before it. Typed through
-   * the recovery owner's consumption signature; a refusal there never blocks the send.
+   * Pending guidance prepared at the definitive write point: after the authorization
+   * callback passes, inside the serialized write chain, never before it, and only for a
+   * caller-established continuation. Typed through the recovery owner's prepare/commit
+   * contract: commit only when the prepared text is actually attached and written,
+   * release otherwise; a refusal there never blocks the send.
    */
-  guidance?: PiRpcProgressRecovery['forNextTurn']
+  guidance?: PiRpcProgressRecovery['prepareGuidance']
+  guidanceCommit?: PiRpcProgressRecovery['commitGuidance']
+  guidanceRelease?: PiRpcProgressRecovery['releaseGuidance']
 }
 
 /** Idless prompt acknowledgements are FIFO and may wait indefinitely on extension dialogs. */
@@ -101,38 +105,54 @@ export class PiRpcPromptDelivery {
     // a slow first authorization cannot reorder a second send, a refused send never
     // consumes a guidance reservation, and close landing during either await cannot write.
     const attempt = this.writeTail.then(async () => {
+      let prepared: PreparedProgressGuidance | null = null
       try {
+        if (this.ended) {
+          throw new Error(`${this.agentName} ended before writing the prompt`)
+        }
         await before?.()
         if (this.ended) {
           throw new Error(`${this.agentName} ended before writing the prompt`)
         }
         this.deps.beforeWrite?.()
-        const budget = Math.max(0, MAX_HELD_BYTES - this.heldBytes)
-        const text = await this.deps
-          .guidance?.(frame, continuation === true, budget)
-          .catch(() => null)
+        if (continuation === true) {
+          const budget = Math.max(0, MAX_HELD_BYTES - this.heldBytes)
+          prepared = (await this.deps.guidance?.(frame, true, budget).catch(() => null)) ?? null
+        }
         if (this.ended) {
           throw new Error(`${this.agentName} ended before writing the prompt`)
         }
         let written = frame
-        if (text && typeof frame.message === 'string') {
-          const guided = { ...frame, message: `${text}\n\n${frame.message}` }
+        let attached = false
+        if (prepared && typeof frame.message === 'string') {
+          const guided = { ...frame, message: `${prepared.text}\n\n${frame.message}` }
           const guidedBytes = Buffer.byteLength(JSON.stringify(guided))
-          if (this.heldBytes + (guidedBytes - submission.bytes) > MAX_HELD_BYTES) {
-            // Exact cap backstop: the byte budget already declined oversize text without
-            // consuming; anything escaping past it goes out unguided, never over cap.
-          } else {
+          // Exact cap backstop: oversize guidance is released after the send and the
+          // frame goes out unguided, never over cap and never charged.
+          const overCap = this.heldBytes + (guidedBytes - submission.bytes) > MAX_HELD_BYTES
+          if (!overCap) {
             written = guided
             this.heldBytes += guidedBytes - submission.bytes
             submission.bytes = guidedBytes
             submission.frame = written
+            attached = true
           }
         }
         this.acknowledgements.push(submission)
         this.waiting.push(submission)
         await this.deps.send(written)
+        if (prepared) {
+          if (attached) {
+            this.deps.guidanceCommit?.(prepared)
+          } else {
+            this.deps.guidanceRelease?.(prepared)
+          }
+        }
         return { state: 'admitted' as const }
       } catch {
+        if (prepared) {
+          this.deps.guidanceRelease?.(prepared)
+        }
         this.remove(submission)
         this.deps.refused?.()
         return {

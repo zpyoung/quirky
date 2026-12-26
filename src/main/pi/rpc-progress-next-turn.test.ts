@@ -168,8 +168,7 @@ describe('PiRpcProgressRecovery next-turn consumption', () => {
         })
       },
       objectiveChanged: () => recovery.newObjective(),
-      turnGuidance: (frame, continuation, budget) =>
-        recovery.forNextTurn(frame, continuation, budget)
+      turnGuidance: () => recovery
     })
     async function send(id: string, message: string, continuation: boolean = false) {
       await turns.submit(id, 100, { type: 'prompt', message }, undefined, continuation)
@@ -401,7 +400,7 @@ describe('PiRpcProgressRecovery next-turn consumption', () => {
       reason: 'evidence_unchanged'
     })
     expect(
-      await second.recovery.forNextTurn(
+      await second.recovery.prepareGuidance(
         frame({ type: 'prompt', message: 'continue' }),
         true,
         1_073_741_824
@@ -485,7 +484,7 @@ describe('PiRpcProgressRecovery next-turn consumption', () => {
     open = true
     expect(await recovery.atBoundary(idle)).toMatchObject({ kind: 'displayed' })
     open = false
-    const consuming = recovery.forNextTurn(
+    const consuming = recovery.prepareGuidance(
       frame({ type: 'prompt', message: 'continue' }),
       true,
       1_073_741_824
@@ -521,7 +520,7 @@ describe('PiRpcProgressRecovery next-turn consumption', () => {
     open = true
     expect(await recovery.atBoundary(idle)).toMatchObject({ kind: 'displayed' })
     open = false
-    const consuming = recovery.forNextTurn(
+    const consuming = recovery.prepareGuidance(
       frame({ type: 'prompt', message: 'continue' }),
       true,
       1_073_741_824
@@ -532,7 +531,7 @@ describe('PiRpcProgressRecovery next-turn consumption', () => {
     expect(await consuming).toBeNull()
     expect(recovery.decisions().some((decision) => decision.kind === 'consumed')).toBe(false)
     expect(
-      await recovery.forNextTurn(
+      await recovery.prepareGuidance(
         frame({ type: 'prompt', message: 'continue' }),
         true,
         1_073_741_824
@@ -593,13 +592,27 @@ describe('PiRpcProgressRecovery next-turn consumption', () => {
     failBash(observer, 'c3', 30)
     expect(await recovery.atBoundary(idle)).toMatchObject({ kind: 'displayed' })
     const prompt = frame({ type: 'prompt', message: 'continue' })
-    expect(await recovery.forNextTurn(prompt, true, 1)).toBeNull()
+    expect(await recovery.prepareGuidance(prompt, true, 1)).toBeNull()
     expect(recovery.decisions().at(-1)).toMatchObject({
       kind: 'suppressed',
       reason: 'guidance_too_large'
     })
     expect(recovery.decisions().some((decision) => decision.kind === 'consumed')).toBe(false)
-    expect(await recovery.forNextTurn(prompt, true, 1_073_741_824)).toContain('Progress guidance:')
+    const prepared = await recovery.prepareGuidance(prompt, true, 1_073_741_824)
+    expect(prepared?.text).toContain('Progress guidance:')
+    expect(await recovery.prepareGuidance(prompt, true, 1_073_741_824)).toBeNull()
+    expect(recovery.decisions().at(-1)).toMatchObject({ reason: 'already_reserved' })
+    if (prepared) {
+      recovery.releaseGuidance(prepared)
+    }
+    const reprepared = await recovery.prepareGuidance(prompt, true, 1_073_741_824)
+    expect(reprepared?.text).toContain('Progress guidance:')
+    if (reprepared) {
+      recovery.commitGuidance(reprepared)
+    }
+    if (prepared) {
+      recovery.commitGuidance(prepared)
+    }
     expect(recovery.decisions().filter((decision) => decision.kind === 'consumed')).toHaveLength(1)
   })
 
@@ -627,7 +640,7 @@ describe('PiRpcProgressRecovery next-turn consumption', () => {
     open = true
     expect(await recovery.atBoundary(idle)).toMatchObject({ kind: 'displayed' })
     open = false
-    const consuming = recovery.forNextTurn(
+    const consuming = recovery.prepareGuidance(
       frame({ type: 'prompt', message: 'continue' }),
       true,
       1_073_741_824
@@ -641,7 +654,7 @@ describe('PiRpcProgressRecovery next-turn consumption', () => {
     })
     expect(recovery.decisions().some((decision) => decision.kind === 'consumed')).toBe(false)
     expect(
-      await recovery.forNextTurn(
+      await recovery.prepareGuidance(
         frame({ type: 'prompt', message: 'continue' }),
         true,
         1_073_741_824

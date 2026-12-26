@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { JsonlRpcRecord } from '../jsonl-rpc/peer'
 import { PiRpcPromptDelivery } from './rpc-prompt-delivery'
-import type { PiRpcProgressRecovery } from './rpc-progress-recovery'
+import type { PiRpcProgressRecovery, PreparedProgressGuidance } from './rpc-progress-recovery'
 
 const deliveries: PiRpcPromptDelivery[] = []
 afterEach(() => {
@@ -10,8 +10,10 @@ afterEach(() => {
   }
   vi.useRealTimers()
 })
-function rig(guidance?: PiRpcProgressRecovery['forNextTurn']) {
+function rig(guidance?: PiRpcProgressRecovery['prepareGuidance']) {
   const sentFrames: JsonlRpcRecord[] = []
+  const committed: PreparedProgressGuidance[] = []
+  const released: PreparedProgressGuidance[] = []
   const send = vi.fn(async (frame: JsonlRpcRecord) => {
       sentFrames.push(frame)
     }),
@@ -26,10 +28,20 @@ function rig(guidance?: PiRpcProgressRecovery['forNextTurn']) {
     commandOnly: vi.fn(),
     rejectedAfterAcceptance: vi.fn(),
     failed: vi.fn(),
-    ...(guidance ? { guidance } : {})
+    ...(guidance
+      ? {
+          guidance,
+          guidanceCommit: (prepared: PreparedProgressGuidance) => {
+            committed.push(prepared)
+          },
+          guidanceRelease: (prepared: PreparedProgressGuidance) => {
+            released.push(prepared)
+          }
+        }
+      : {})
   })
   deliveries.push(delivery)
-  return { delivery, send, accepted, settled, beforeWrite, sentFrames }
+  return { delivery, send, accepted, settled, beforeWrite, sentFrames, committed, released }
 }
 const queued = {
   type: 'response',
@@ -209,7 +221,7 @@ describe('Pi pending prompt delivery guidance boundary', () => {
   })
 
   it('never consults guidance for a send refused before dispatch', async () => {
-    const guidance = vi.fn(async () => 'should not be used')
+    const guidance = vi.fn(async () => ({ text: 'should not be used', token: 't0' }))
     const h = rig(guidance)
     await expect(
       h.delivery.submit(
@@ -230,7 +242,7 @@ describe('Pi pending prompt delivery guidance boundary', () => {
     let open = false
     const guidance = vi.fn(async () => {
       await vi.waitFor(() => expect(open).toBe(true))
-      return 'guidance text'
+      return { text: 'guidance text', token: 't0' }
     })
     const h = rig(guidance)
     const submitted = h.delivery.submit(
@@ -245,6 +257,8 @@ describe('Pi pending prompt delivery guidance boundary', () => {
     await expect(submitted).resolves.toMatchObject({ state: 'unknown' })
     expect(h.sentFrames).toEqual([])
     expect(guidance).toHaveBeenCalledTimes(1)
+    expect(h.committed).toEqual([])
+    expect(h.released).toEqual([{ text: 'guidance text', token: 't0' }])
   })
 
   it('passes the remaining byte budget and never writes past the cap guided', async () => {
@@ -254,7 +268,7 @@ describe('Pi pending prompt delivery guidance boundary', () => {
       async (_frame: JsonlRpcRecord, continuation: boolean, budget: number) => {
         budgets.push(budget)
         continuations.push(continuation)
-        return continuation ? 'g'.repeat(4096) : null
+        return continuation ? { text: 'g'.repeat(4096), token: `t${budgets.length}` } : null
       }
     )
     const h = rig(guidance)
@@ -267,5 +281,78 @@ describe('Pi pending prompt delivery guidance boundary', () => {
     expect(budgets.at(-1)).toBeLessThan(4096)
     expect(h.sentFrames).toHaveLength(4)
     expect(h.sentFrames.at(-1)?.message).toBe(big)
+    expect(h.committed).toEqual([])
+    expect(h.released).toHaveLength(1)
+  })
+
+  it('does not run authorization when delivery already ended while queued', async () => {
+    const guidance = vi.fn(async () => null)
+    const h = rig(guidance)
+    const before = vi.fn(async () => {})
+    const submitted = h.delivery.submit(
+      'queued',
+      1,
+      { type: 'prompt', message: 'hello' },
+      before,
+      true
+    )
+    h.delivery.end()
+    await expect(submitted).resolves.toMatchObject({ state: 'unknown' })
+    expect(before).not.toHaveBeenCalled()
+    expect(guidance).not.toHaveBeenCalled()
+    expect(h.sentFrames).toEqual([])
+    expect(h.committed).toEqual([])
+  })
+
+  it('commits only the prepared guidance it actually attaches', async () => {
+    const prepared = { text: 'GUIDE', token: 't1' }
+    const guidance = vi.fn(async () => prepared)
+    const h = rig(guidance)
+    await h.delivery.submit('one', 1, { type: 'prompt', message: 'hello' }, undefined, true)
+    expect(h.sentFrames[0]?.message).toBe('GUIDE\n\nhello')
+    expect(h.committed).toEqual([prepared])
+    expect(h.released).toEqual([])
+  })
+
+  it('commits the first concurrent guidance and releases the arrival that no longer fits', async () => {
+    let preparedCount = 0
+    const guidance = vi.fn(async (_frame: JsonlRpcRecord, continuation: boolean) => {
+      if (!continuation) {
+        return null
+      }
+      preparedCount += 1
+      return { text: 'g'.repeat(6 * 1024 * 1024), token: `t${preparedCount}` }
+    })
+    const h = rig(guidance)
+    const frameText = 'x'.repeat(4 * 1024 * 1024 - 128)
+    for (let i = 0; i !== 5; i++) {
+      await h.delivery.submit(
+        `fill:${i}`,
+        i,
+        { type: 'prompt', message: frameText },
+        undefined,
+        false
+      )
+    }
+    const sixth = h.delivery.submit(
+      'sixth',
+      5,
+      { type: 'prompt', message: frameText },
+      undefined,
+      true
+    )
+    const seventh = h.delivery.submit(
+      'seventh',
+      6,
+      { type: 'prompt', message: frameText },
+      undefined,
+      true
+    )
+    await Promise.all([sixth, seventh])
+    expect(h.sentFrames).toHaveLength(7)
+    expect(String(h.sentFrames[5]?.message).startsWith('gggg')).toBe(true)
+    expect(h.sentFrames[6]?.message).toBe(frameText)
+    expect(h.committed).toHaveLength(1)
+    expect(h.released).toHaveLength(1)
   })
 })

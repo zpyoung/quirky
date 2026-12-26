@@ -261,7 +261,7 @@ export async function beginSubmissionHandover(
                     requestedAt,
                     submission.options,
                     attempt?.signal,
-                    objectiveContinuationOf(submission)
+                    objectiveContinuationOf(ctx.journal, submission)
                   )
         }
       } finally {
@@ -390,13 +390,27 @@ async function resolveHandover(
  *  replayed. Only a child that proved its start is handed anything, so a start that fails leaves its
  *  messages unsent instead (the delivery loop's barrier); an adapter that knows a write never
  *  happened answers `rejected`. */
-/** Trusted same-objective continuation: only a host-origin, agent-sourced submission
- *  row qualifies — never a person's send (client origin or user source, queued cards
- *  included), never a command, and never a source-less host send such as a check
- *  correction, whose own controller owns its turn. Both fields are set server-side at
- *  admission, so no client or provider text can forge them. */
-function objectiveContinuationOf(submission: AgentJournalSubmission): boolean {
-  return submission.origin === 'host' && submission.source?.kind === 'agent'
+/** Trusted same-objective continuation: only a host-origin submission whose
+ *  controller-asserted `continuationOf` names another submission in this journal
+ *  qualifies. Sender identity alone (agent mentions, peer consults) is a separate
+ *  instruction and never qualifies, nor do client sends, queued person cards,
+ *  commands, or source-less host sends such as check corrections. `continuationOf`
+ *  is a host-local admission field no client or provider text can forge; currency
+ *  of the objective itself is rechecked by the receiving controller at write time. */
+function objectiveContinuationOf(
+  journal: { submissions(): readonly AgentJournalSubmission[] },
+  submission: AgentJournalSubmission
+): boolean {
+  const target = submission.continuationOf
+  if (
+    !target ||
+    target === submission.clientMessageId ||
+    submission.origin !== 'host' ||
+    submission.source?.kind === 'user'
+  ) {
+    return false
+  }
+  return journal.submissions().some((entry) => entry.clientMessageId === target)
 }
 
 async function dispatchSafely(

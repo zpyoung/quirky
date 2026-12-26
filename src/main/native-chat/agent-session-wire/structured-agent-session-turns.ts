@@ -113,6 +113,8 @@ export async function performSend(
     origin?: 'client' | 'host'
     /** Who it is from; the submission keeps the kind only. */
     source?: AgentSessionMessageSource
+    /** Host-controller assertion: clientMessageId of the request this send continues. */
+    continuationOf?: string
     /** The send's `options` record, read once here into the choices the message keeps. */
     options?: Readonly<Record<string, string>>
     /** Accepted as it is recorded, with no hand-over: the chat shows it and its agent never gets it. */

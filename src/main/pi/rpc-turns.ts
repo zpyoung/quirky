@@ -14,7 +14,7 @@ import { piRpcRetryActivity } from './rpc-retry-activity'
 import { isMalformedPiRpcCustomMessage, piRpcMessageSchema } from './rpc-protocol'
 import type { PiRpcAgentData } from './rpc-agent-data'
 import type { PiRpcProgressObserver } from './rpc-progress-observer'
-import type { PiRpcProgressRecovery } from './rpc-progress-recovery'
+import type { PiProgressGuidanceControl } from './rpc-progress-recovery'
 import type { PiRpcSubagents } from './rpc-subagents'
 
 export type PiRpcTurnDeps = {
@@ -47,7 +47,7 @@ export type PiRpcTurnDeps = {
    * exactly once (FAB-77), consulted by delivery at the definitive write point. Typed
    * through the recovery owner's consumption signature; absent means display-only.
    */
-  turnGuidance?: PiRpcProgressRecovery['forNextTurn']
+  turnGuidance?: () => PiProgressGuidanceControl | null
 }
 
 /** Whose turn is open: Quirky's send, the agent's own, or not yet told apart. */
@@ -124,6 +124,8 @@ export class PiRpcTurns {
         this.touch()
       },
       guidance: (frame, continuation, budget) => this.takeGuidance(frame, continuation, budget),
+      guidanceCommit: (prepared) => this.deps.turnGuidance?.()?.commitGuidance(prepared),
+      guidanceRelease: (prepared) => this.deps.turnGuidance?.()?.releaseGuidance(prepared),
       refused: () => {
         this.sendUnanswered = false
         if (this.active) {
@@ -185,7 +187,7 @@ export class PiRpcTurns {
     ) {
       return null
     }
-    return this.deps.turnGuidance?.(frame, continuation, budget) ?? null
+    return this.deps.turnGuidance?.()?.prepareGuidance(frame, continuation, budget) ?? null
   }
 
   receive(frame: JsonlRpcRecord): void {

@@ -133,6 +133,8 @@ export type JournalSubmissionInput = {
   origin?: 'client' | 'host'
   /** Who it is from (`JournalSubmissionRow.source`); the row keeps the kind only. */
   source?: Pick<AgentSessionMessageSource, 'kind'>
+  /** Host-controller assertion: clientMessageId of the request this send continues. */
+  continuationOf?: string
   /** The choices it runs on (`JournalSubmissionRow.options`). */
   options?: AgentSessionExecutionOptions
 }

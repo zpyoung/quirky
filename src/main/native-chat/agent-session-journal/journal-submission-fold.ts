@@ -34,6 +34,9 @@ export function applyJournalSubmission(
       ? { queuedMessageId: row.queuedMessageId }
       : {}),
     ...(row.origin === 'client' || row.origin === 'host' ? { origin: row.origin } : {}),
+    ...(typeof row.continuationOf === 'string' && row.continuationOf.length > 0
+      ? { continuationOf: row.continuationOf }
+      : {}),
     // Kept as written, a newer build's kind too; an undecodable one as an empty kind, so neither
     // reads as a row without one.
     ...(row.source !== undefined ? { source: { kind: storedSourceKind(row.source) } } : {}),

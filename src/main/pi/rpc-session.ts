@@ -222,8 +222,7 @@ export class PiRpcSession {
         })
       },
       objectiveChanged: () => this.recovery?.newObjective(),
-      turnGuidance: (frame, continuation, budget) =>
-        this.recovery?.forNextTurn(frame, continuation, budget) ?? Promise.resolve(null),
+      turnGuidance: () => this.recovery,
       dropped: diagnose,
       send: (frame) => this.connection.send(frame),
       request: (command, params, options) => this.connection.request(command, params, options),
