@@ -3,6 +3,7 @@
 // itself opened, the chat that asked for a peer or was started fresh, or the key of a benchmark. Never
 // a time or a title. A chat that another one delegated to is a part of that one, and never on its own.
 
+import { sumOrNull } from '../evidence/unit-range'
 import type { StoredLoop } from '../loops/loop-store'
 import {
   chargeCost,
@@ -102,11 +103,6 @@ export const pullRequestKeys = ({ pullRequests }: Pick<HeldRecord, 'pullRequests
   isKnown(pullRequests)
     ? pullRequests.flatMap(({ url }) => identifyPullRequest(url)?.key ?? [])
     : []
-
-const sum = (values: readonly (number | null)[]): number | null =>
-  values.some((value) => value === null)
-    ? null
-    : values.reduce<number>((total, value) => total + (value ?? 0), 0)
 
 export function workTasks({
   records,
@@ -323,8 +319,9 @@ export function workTasks({
             cost: chargeCost(charge)
           }))
       ],
-      interventions: loops.length > 0 ? null : sum(all.map(({ interventions }) => interventions)),
-      corrections: sum(all.map(({ corrections }) => corrections)),
+      interventions:
+        loops.length > 0 ? null : sumOrNull(all.map(({ interventions }) => interventions)),
+      corrections: sumOrNull(all.map(({ corrections }) => corrections)),
       minutes:
         minutes.length === 0
           ? null
@@ -334,7 +331,7 @@ export function workTasks({
         verdict.state !== 'verified'
           ? null
           : benchmark
-            ? sum(all.map(({ elapsedMs }) => elapsedMs))
+            ? sumOrNull(all.map(({ elapsedMs }) => elapsedMs))
             : verifiedAt && startedAt !== null && verifiedAt >= startedAt
               ? verifiedAt - startedAt
               : null,

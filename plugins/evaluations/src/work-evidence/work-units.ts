@@ -2,6 +2,7 @@
 // one try at a benchmark task. It repeats what its source recorded and decides nothing about delivery.
 
 import type { WorkClaim } from '@quirky/plugin-sdk'
+import { sumOrNull } from '../evidence/unit-range'
 import type { Charge } from '../outcomes/issue-outcomes'
 import type { OutcomeObservation } from '../outcomes/outcome-rows'
 import type { StoredLoop } from '../loops/loop-store'
@@ -164,10 +165,6 @@ function attemptCharges(recordId: string, attempt: HeldAttempt): Charge[] {
   return isMissing ? [...priced, charge('unpriced', NO_COST)] : priced
 }
 
-function sumKnown(values: readonly (number | null)[]): number | null {
-  return values.includes(null) ? null : values.reduce<number>((sum, value) => sum + (value ?? 0), 0)
-}
-
 /** What a specialist cost, on the attempt of its lead that was at work when it was asked. */
 function withSpecialists(
   attempts: readonly UnitAttempt[],
@@ -238,7 +235,7 @@ export function recordUnit(record: HeldRecord, specialists: readonly HeldRecord[
       ? record.interventions
       : record.attempts.length === 0
         ? null
-        : sumKnown(
+        : sumOrNull(
             record.attempts.map(({ trace }) =>
               'collection' in trace && isKnown(trace.interventions) ? trace.interventions : null
             )
