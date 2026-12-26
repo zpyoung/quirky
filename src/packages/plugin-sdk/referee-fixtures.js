@@ -49,6 +49,24 @@ const lexer = { approach: 'lexer' }
 const repeatedFailures = attempts(parser, parser, parser)
 const alternating = attempts(parser, lexer, parser, lexer)
 const named = (list) => list.map(({ attempt, approach }) => ({ attempt, approach }))
+const signal = (overrides = {}) => ({
+  version: 1,
+  pattern: 'identical-failure-retry',
+  scope: 'scope:1',
+  status: 'open',
+  confidence: 0.9,
+  evidence: ['e1', 'e2', 'e3'],
+  attempts: ['1', '2', '3'],
+  count: 3,
+  ...overrides
+})
+const changingFailures = input(
+  attempts(
+    { approach: 'parser', failure: FAILURE.build },
+    { approach: 'parser', failure: FAILURE.lexer },
+    { approach: 'parser', failure: FAILURE.score }
+  )
+)
 const worse = { progress: 'worse', failure: FAILURE.score, checks: null }
 
 export const REFEREE_FIXTURES = [
@@ -256,6 +274,107 @@ export const REFEREE_FIXTURES = [
       confidence: 0.5,
       evidence: ['2']
     }
+  },
+  {
+    name: 'acts on a verified matcher signal when the attempts look different',
+    input: { ...changingFailures, signals: [signal()] },
+    expected: {
+      action: 'reset',
+      reason: 'approach_repeated',
+      confidence: 0.9,
+      evidence: ['1', '2', '3']
+    }
+  },
+  {
+    name: 'ignores a matcher signal below the verified bar',
+    input: { ...changingFailures, signals: [signal({ count: 2 })] },
+    expected: { action: 'continue', reason: 'results_changing', confidence: 0.7, evidence: ['3'] }
+  },
+  {
+    name: 'ignores a recovered matcher signal',
+    input: { ...changingFailures, signals: [signal({ status: 'recovered' })] },
+    expected: { action: 'continue', reason: 'results_changing', confidence: 0.7, evidence: ['3'] }
+  },
+  {
+    name: 'lets a gain override a matcher signal',
+    input: input(attempts(parser, parser, { ...parser, progress: 'gain', failure: null }), {
+      signals: [signal()]
+    }),
+    expected: { action: 'continue', reason: 'making_gains', confidence: 0.9, evidence: ['3'] }
+  },
+  {
+    name: 'waits on external work however strong the matcher signal',
+    input: input(repeatedFailures, {
+      waiting: { on: 'ci', until: AT + 60_000 },
+      signals: [signal()]
+    }),
+    expected: { action: 'wait', reason: 'external_wait', confidence: 1, evidence: ['3'] }
+  },
+  {
+    name: 'restores the checkpoint on a verified regression signal',
+    input: input(
+      attempts(
+        { progress: 'gain', failure: null, checks: { passed: 1, total: 1 }, checkpoint: '1' },
+        { progress: 'worse', failure: FAILURE.score, approach: 'parser' },
+        { progress: 'worse', failure: FAILURE.score, approach: 'parser' }
+      ),
+      { restorable: '1', signals: [signal({ pattern: 'regression' })] }
+    ),
+    expected: {
+      action: 'backtrack',
+      reason: 'worse_than_checkpoint',
+      confidence: 0.9,
+      evidence: ['1', '2', '3']
+    }
+  },
+  {
+    name: 'ignores a matcher signal from before the latest gain',
+    input: input(
+      attempts(
+        parser,
+        parser,
+        { ...parser, progress: 'gain', failure: null },
+        { approach: 'parser', failure: FAILURE.score }
+      ),
+      { signals: [signal({ attempts: ['1', '2'] })] }
+    ),
+    expected: { action: 'continue', reason: 'novel_work', confidence: 0.7, evidence: ['4'] }
+  },
+  {
+    name: 'ignores a matcher signal that spans an intervention',
+    input: input(attempts(parser, parser, parser, parser, parser), {
+      interventions: [{ attempt: '3', action: 'reset' }],
+      signals: [signal({ attempts: ['1', '2', '3', '4', '5'], count: 5 })]
+    }),
+    expected: {
+      action: 'escalate',
+      reason: 'no_gain_after_reset',
+      confidence: 0.9,
+      evidence: ['1', '2', '3', '4', '5']
+    }
+  },
+  {
+    name: 'counts a duplicated matcher signal once',
+    input: { ...changingFailures, signals: [signal(), signal()] },
+    expected: {
+      action: 'reset',
+      reason: 'approach_repeated',
+      confidence: 0.9,
+      evidence: ['1', '2', '3']
+    }
+  },
+  {
+    name: 'ignores error-less matcher evidence at low confidence',
+    input: { ...changingFailures, signals: [signal({ confidence: 0.4 })] },
+    expected: { action: 'continue', reason: 'results_changing', confidence: 0.7, evidence: ['3'] }
+  },
+  {
+    name: 'ends spent work however strong the matcher signal',
+    input: input(repeatedFailures, {
+      signals: [signal()],
+      allowance: { attempts: limit(3, 3), activeMs: limit(null, null), costUsd: limit(null, null) }
+    }),
+    expected: { action: 'terminate', reason: 'allowance_spent', confidence: 1, evidence: ['3'] }
   }
 ]
 
@@ -274,7 +393,19 @@ export const REFEREE_REFUSED_INPUTS = [
     name: 'text in place of a digest',
     input: input(attempts({ ...parser, failure: 'expected MARKER-ANSWER' }))
   },
-  { name: 'another version', input: { ...input(repeatedFailures), version: 2 } }
+  { name: 'another version', input: { ...input(repeatedFailures), version: 2 } },
+  {
+    name: 'a matcher signal past certainty',
+    input: input(repeatedFailures, { signals: [signal({ confidence: 1.5 })] })
+  },
+  {
+    name: 'an invented matcher pattern',
+    input: input(repeatedFailures, { signals: [signal({ pattern: 'made-up' })] })
+  },
+  {
+    name: 'a raw command as matcher evidence',
+    input: input(repeatedFailures, { signals: [signal({ evidence: ['pnpm test'] })] })
+  }
 ]
 
 const POLICY = { mode: 'act', minConfidence: 0.6, cooldown: 2 }

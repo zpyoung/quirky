@@ -276,6 +276,10 @@ export type GlobalSettings = GlobalSettingsBase & {
   nativeChatInlineVisuals?: boolean
   /** Pi-Bolt only: digest tool calls locally and announce possible stalls (observation only, never steers). Absent means off. */
   piBoltProgressObservation?: boolean
+  /** Pi-Bolt only: after repeated nonproductive attempts, send one reversible guidance prompt at a turn boundary. Absent means off; needs observation. */
+  piBoltProgressAdvice?: boolean
+  /** Pi-Bolt only: bounded recovery escalation past advice, still with approval before any destructive step. Absent means off; needs advice. */
+  piBoltProgressRecovery?: boolean
   /** Take answers from decision cards; absent means on. Off, cards stay readable and past answers stay. */
   nativeChatViewReplies?: boolean
   /** Structured chat only: Codex/Claude children inherit the whole login-shell environment.

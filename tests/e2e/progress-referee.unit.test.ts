@@ -1,4 +1,9 @@
-import type { ProgressInput, RefereeProvider, RefereeRecord } from '@quirky/plugin-sdk/referee'
+import {
+  assessProgress,
+  type ProgressInput,
+  type RefereeProvider,
+  type RefereeRecord
+} from '@quirky/plugin-sdk/referee'
 import { REFEREE_SCENARIOS } from '@quirky/plugin-sdk/referee-fixtures'
 import { afterEach, describe, expect, it } from 'vitest'
 import { syncScopeEvents } from '../../plugins/pipelines/src/worker-scope-events'
@@ -432,4 +437,99 @@ describe('pipeline referee', () => {
       expect(records(run).at(-1)).toMatchObject({ veto: null, effective: { action: 'escalate' } })
     }
   )
+})
+
+/** The loop inputs a provider saw, for the same settled attempts `adviceInLoop` drives. */
+async function captureLoopInputs(attempts: Scenario['attempts']) {
+  let tree = 'start'
+  const inputs: ProgressInput[] = []
+  const loop = createHarness({
+    tree: () => tree,
+    checks: attempts.map(({ output }) => ({ ...FAIL, stdoutTail: output })),
+    config: {
+      done: {},
+      caps: { maxIterations: attempts.length + 1 },
+      referee: { version: 1, mode: 'advise' },
+      adaptive: {
+        version: 1,
+        evidenceScope: 'loop',
+        objective: {
+          kind: 'complete',
+          signals: [
+            {
+              id: 'tests',
+              required: true,
+              runWhen: 'every-iteration',
+              probe: { kind: 'command', command: 'pnpm test', timeoutSeconds: 60 }
+            }
+          ]
+        }
+      }
+    }
+  })
+  loop.steps.push(
+    ...[...attempts, { changed: false }].map(({ changed }, index) => () => {
+      tree = changed ? `after-${index}` : tree
+      return { kind: 'settled' as const, settledAt: loop.state.clock }
+    })
+  )
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a diff that could not be taken is null in the interface; the mock's type is narrower.
+  loop.tools.diffTrees.mockResolvedValue(null as never)
+  if (loop.deps.referee) {
+    loop.deps.referee.provider = async ({ input }) => {
+      inputs.push(input)
+      return { recommendation: assessProgress(input), costUsd: 0 }
+    }
+  }
+  await loop.run()
+  return inputs
+}
+
+describe('matcher signals carried to the referee', () => {
+  it('carries a verified identical-failure signal from a pipeline stage', async () => {
+    const inputs: ProgressInput[] = []
+    await failStage(stuck, { referee: { mode: 'advise' } }, async ({ input }) => {
+      inputs.push(input)
+      return { recommendation: assessProgress(input), costUsd: 0 }
+    })
+    expect(inputs.at(-1)?.signals).toEqual([
+      expect.objectContaining({
+        pattern: 'identical-failure-retry',
+        status: 'open',
+        attempts: ['1', '2', '3'],
+        count: 3
+      })
+    ])
+  })
+
+  it('carries the same verified signal from a loop', async () => {
+    const inputs = await captureLoopInputs(stuck)
+    expect(inputs.at(-1)?.signals).toEqual([
+      expect.objectContaining({
+        pattern: 'identical-failure-retry',
+        status: 'open',
+        attempts: ['1.0', '2.0', '3.0'],
+        count: 3
+      })
+    ])
+  })
+
+  it('carries no identical-failure signal while failures keep changing', async () => {
+    const inputs: ProgressInput[] = []
+    await failStage(
+      [
+        { output: '4 failed: lexer, parser', changed: true },
+        { output: '3 failed: parser, cli', changed: true },
+        { output: '5 failed: cli, types', changed: true }
+      ],
+      { referee: { mode: 'advise' } },
+      async ({ input }) => {
+        inputs.push(input)
+        return { recommendation: assessProgress(input), costUsd: 0 }
+      }
+    )
+    expect((inputs.at(-1)?.signals ?? []).map(({ pattern }) => pattern)).not.toContain(
+      'identical-failure-retry'
+    )
+  })
 })

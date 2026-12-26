@@ -35,6 +35,9 @@ export function ChatBehaviorSetting({
     ...(settings.nativeChatPermissionMode !== undefined ? [getChatPermissionSearchEntry()] : []),
     entries.resumeOnRestart,
     ...(hostQueuesMessages ? [entries.queueFollowUps] : []),
+    entries.progressObservation,
+    entries.progressAdvice,
+    entries.progressRecovery,
     entries.shellEnvironment
   ]
   if (!forceVisible && !matchesSettingsSearch(query, rows)) {
@@ -42,6 +45,9 @@ export function ChatBehaviorSetting({
   }
   const resumeOnRestartEnabled = settings.nativeChatResumeWorkOnRestart === true
   const queueFollowUpsEnabled = settings.nativeChatQueueFollowUps !== false
+  const progressObserveEnabled = settings.piBoltProgressObservation === true
+  const progressAdviceEnabled = settings.piBoltProgressAdvice === true
+  const progressRecoveryEnabled = settings.piBoltProgressRecovery === true
   return (
     <section id="chat-behavior" className="space-y-3">
       <SettingsSubsectionHeader title={getChatBehaviorTitle()} />
@@ -93,6 +99,83 @@ export function ChatBehaviorSetting({
                 />
               </SearchableSetting>
             ) : null}
+            <SearchableSetting
+              {...entries.progressObservation}
+              id={entries.progressObservation.targetSectionId}
+              forceVisible={forceVisible}
+              className="max-w-none"
+            >
+              <SettingsSwitchRow
+                label={entries.progressObservation.title}
+                description={entries.progressObservation.description}
+                checked={progressObserveEnabled}
+                ariaLabel={translate(
+                  'components.settings.nativeChat.progressObservationToggleLabel',
+                  'Toggle Pi-Bolt progress observation'
+                )}
+                onChange={() =>
+                  progressObserveEnabled
+                    ? updateSettings({
+                        piBoltProgressObservation: false,
+                        piBoltProgressAdvice: false,
+                        piBoltProgressRecovery: false
+                      })
+                    : updateSettings({ piBoltProgressObservation: true })
+                }
+              />
+            </SearchableSetting>
+            <SearchableSetting
+              {...entries.progressAdvice}
+              id={entries.progressAdvice.targetSectionId}
+              forceVisible={forceVisible}
+              className="max-w-none"
+            >
+              <SettingsSwitchRow
+                label={entries.progressAdvice.title}
+                description={entries.progressAdvice.description}
+                checked={progressAdviceEnabled}
+                ariaLabel={translate(
+                  'components.settings.nativeChat.progressAdviceToggleLabel',
+                  'Toggle Pi-Bolt progress advice'
+                )}
+                onChange={() =>
+                  progressAdviceEnabled
+                    ? updateSettings({
+                        piBoltProgressAdvice: false,
+                        piBoltProgressRecovery: false
+                      })
+                    : updateSettings({
+                        piBoltProgressObservation: true,
+                        piBoltProgressAdvice: true
+                      })
+                }
+              />
+            </SearchableSetting>
+            <SearchableSetting
+              {...entries.progressRecovery}
+              id={entries.progressRecovery.targetSectionId}
+              forceVisible={forceVisible}
+              className="max-w-none"
+            >
+              <SettingsSwitchRow
+                label={entries.progressRecovery.title}
+                description={entries.progressRecovery.description}
+                checked={progressRecoveryEnabled}
+                ariaLabel={translate(
+                  'components.settings.nativeChat.progressRecoveryToggleLabel',
+                  'Toggle Pi-Bolt bounded recovery escalation'
+                )}
+                onChange={() =>
+                  progressRecoveryEnabled
+                    ? updateSettings({ piBoltProgressRecovery: false })
+                    : updateSettings({
+                        piBoltProgressObservation: true,
+                        piBoltProgressAdvice: true,
+                        piBoltProgressRecovery: true
+                      })
+                }
+              />
+            </SearchableSetting>
             <SearchableSetting
               {...entries.shellEnvironment}
               id={entries.shellEnvironment.targetSectionId}

@@ -4,10 +4,12 @@ import {
   comparableFailure,
   REFEREE_ATTEMPT_LIMIT,
   refereeInterventions,
+  refereeSignals,
   type ProgressInput,
   type RefereeAttempt,
   type RefereeProgress
 } from '@quirky/plugin-sdk/referee'
+import { matchProgressEvents, type ProgressMatchEvent } from '@quirky/plugin-sdk/progress-matcher'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import type { RunDetail } from '../history/run-history'
 import { sha256Hex } from '../store/pipelines-db'
@@ -195,6 +197,43 @@ function progressAttempts(state: StageRunState): RefereeAttempt[] {
   }).slice(-REFEREE_ATTEMPT_LIMIT)
 }
 
+/** A stage's attempts as matcher events, so the shared matcher judges the same sanitized sequence live and in replay. */
+function stageSignalEvents(
+  attempts: readonly RefereeAttempt[],
+  scope: string
+): ProgressMatchEvent[] {
+  return attempts.map((attempt) => ({
+    id: `stage-${attempt.attempt}`,
+    kind: 'check',
+    scope,
+    actor: 'agent',
+    at: null,
+    attempt: attempt.attempt,
+    input: attempt.input,
+    command: attempt.failure,
+    approach: attempt.approach,
+    outcome:
+      attempt.progress === 'gain' || attempt.progress === 'small-gain'
+        ? 'succeeded'
+        : attempt.progress === 'unknown'
+          ? 'unknown'
+          : 'failed',
+    errorSignature: attempt.failure,
+    materialChange: attempt.changed,
+    checkDelta:
+      attempt.progress === 'worse'
+        ? 'worse'
+        : attempt.progress === 'gain'
+          ? 'improved'
+          : attempt.progress === 'unknown'
+            ? 'unknown'
+            : 'unchanged',
+    costUsd: null,
+    intent: null,
+    phase: null
+  }))
+}
+
 /**
  * What a stage's failed attempts have shown, in the form every referee reads. It names checks,
  * findings and output by digest only, so nothing written for people or evaluators travels with it.
@@ -207,13 +246,19 @@ export function stageProgressInput(
   nowMs: number
 ): ProgressInput {
   const attempts = progressAttempts(state)
+  const subject = `stage:${sha256Hex(JSON.stringify([run.runId, stage.id]))}`
+  const signals = refereeSignals(
+    matchProgressEvents(stageSignalEvents(attempts, sha256Hex(subject))).findings,
+    attempts.map(({ attempt }) => attempt)
+  )
   return {
     version: 1,
     at: nowMs,
-    subject: `stage:${sha256Hex(JSON.stringify([run.runId, stage.id]))}`,
+    subject,
     objective: `definition:${run.definitionRevision}`,
     attempts,
     approaches: null,
+    ...(signals.length > 0 ? { signals } : {}),
     interventions: refereeInterventions(state.referee ?? []),
     restorable: null,
     waiting: null,

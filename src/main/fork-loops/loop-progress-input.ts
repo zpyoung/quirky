@@ -2,6 +2,7 @@ import {
   comparableFailure,
   REFEREE_ATTEMPT_LIMIT,
   refereeInterventions,
+  refereeSignals,
   type ProgressInput,
   type RefereeAttempt,
   type RefereeProgress
@@ -27,6 +28,7 @@ import type {
   ProgressVerdict
 } from '../../shared/fork-loops/adaptive-observation'
 import { attemptName } from '../../shared/fork-loops/loop-checkpoint'
+import { loopProgressFindings } from '../../shared/fork-loops/loop-progress-matcher'
 import { checkpointRoles } from '../../shared/fork-loops/loop-checkpoint-judgement'
 import type { DecideNextInput, LoopAction } from '../../shared/fork-loops/loop-decision-rules'
 import type { IterationRecord } from '../../shared/fork-loops/loop-types'
@@ -236,6 +238,15 @@ export async function loopProgressInput(
   if (attempts.length === 0) {
     return null
   }
+  // Matcher findings name attempts `n:attempt`; this input names them `n.attempt`.
+  const recorded = recorder?.recentWithOmitted(loop.id)
+  const signals = refereeSignals(
+    (recorded ? loopProgressFindings(recorded.attempts, recorded.omitted) : []).map((finding) => ({
+      ...finding,
+      attempts: finding.attempts.map((token) => token.replace(':', '.'))
+    })),
+    attempts.map(({ attempt }) => attempt)
+  )
   return {
     version: 1,
     at: input.now,
@@ -247,6 +258,7 @@ export async function loopProgressInput(
       (loop.config.referee?.mode === 'advise' || decided.mayChangeCourse) && recorder
         ? approachHistory(attempts, recorder.recent(loop.id))
         : null,
+    ...(signals.length > 0 ? { signals } : {}),
     interventions: [
       ...replacements(loop.id, recording?.store),
       ...refereeInterventions(earlier.map(({ record }) => record))

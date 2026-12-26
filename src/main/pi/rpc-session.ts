@@ -31,6 +31,8 @@ import { PiRpcSessionStartup } from './rpc-session-startup'
 import { builtInPiRpcProfile, type PiRpcAgentProfile } from './rpc-agent-profile'
 import { PiRpcAgentData } from './rpc-agent-data'
 import { PiRpcProgressObserver } from './rpc-progress-observer'
+import { PiRpcProgressRecovery, type PiProgressMode } from './rpc-progress-recovery'
+import { sha256 } from '../../shared/sha256'
 import { PiRpcSubagents } from './rpc-subagents'
 import { PiRpcSubagentTranscripts } from './rpc-subagent-transcripts'
 import type { AgentChildWorkEvidence } from '../../shared/agent-status-child-work-evidence'
@@ -68,6 +70,14 @@ export type PiRpcSessionDeps = {
   onChildWorkEvidence?: (sessionId: string, evidence: AgentChildWorkEvidence[]) => void
   /** Opt-in observation-only stall detection (FAB-53), read per chat. Off by default; never steers. */
   progressObservation?: boolean | (() => boolean)
+  /** Opt-in progress mode (FAB-53, FAB-56, FAB-77); wins over progressObservation and is read again at each turn boundary. */
+  progressMode?: PiProgressMode | (() => PiProgressMode)
+}
+
+function digestHex(value: string): string {
+  return Array.from(sha256(new TextEncoder().encode(value)), (byte) =>
+    byte.toString(16).padStart(2, '0')
+  ).join('')
 }
 
 /** Both repeat messages Pi already streamed, so a long run can push them past the line limit. */
@@ -84,6 +94,7 @@ export class PiRpcSession {
   private readonly data: PiRpcAgentData
   private readonly subagents: PiRpcSubagents
   readonly progress: PiRpcProgressObserver | null
+  readonly recovery: PiRpcProgressRecovery | null
   readonly selected = new Map<string, string>()
   /** The sends this child holds: each from its handover until its settlement. */
   readonly heldSends = new Set<string>()
@@ -143,14 +154,27 @@ export class PiRpcSession {
       journal: () => sink.journalItems(),
       diagnostic: diagnose
     })
-    const progressOn =
-      typeof deps.progressObservation === 'function'
-        ? deps.progressObservation()
-        : deps.progressObservation === true
+    const resolveProgressMode = (): PiProgressMode => {
+      if (typeof deps.progressMode === 'function') {
+        return deps.progressMode()
+      }
+      if (deps.progressMode !== undefined) {
+        return deps.progressMode
+      }
+      if (typeof deps.progressObservation === 'function') {
+        return deps.progressObservation() ? 'observe' : 'off'
+      }
+      return deps.progressObservation === true ? 'observe' : 'off'
+    }
+    const progressOn = typeof deps.progressMode === 'function' || resolveProgressMode() !== 'off'
     this.progress = progressOn
       ? new PiRpcProgressObserver(input.identity.sessionId, {
           workspacePath: launch.cwd ?? null,
-          announce: (text) => this.lane.apply([{ type: 'activity', text }])
+          announce: (text) => {
+            if (resolveProgressMode() !== 'off') {
+              this.lane.apply([{ type: 'activity', text }])
+            }
+          }
         })
       : null
     this.subagents = new PiRpcSubagents({
@@ -170,6 +194,14 @@ export class PiRpcSession {
       data: this.data,
       subagents: this.subagents,
       ...(this.progress ? { progress: this.progress } : {}),
+      boundary: () => {
+        void this.recovery?.atBoundary({
+          working: this.turns.working,
+          stopped: this.turns.stopSignal.aborted,
+          ended: this.turns.hasEnded()
+        })
+      },
+      objectiveChanged: () => this.recovery?.newObjective(),
       dropped: diagnose,
       send: (frame) => this.connection.send(frame),
       request: (command, params, options) => this.connection.request(command, params, options),
@@ -183,6 +215,18 @@ export class PiRpcSession {
           error
         })
     })
+    this.recovery = this.progress
+      ? new PiRpcProgressRecovery({
+          observer: this.progress,
+          mode: resolveProgressMode,
+          announce: (text) => {
+            if (resolveProgressMode() !== 'off') {
+              this.lane.apply([{ type: 'activity', text }])
+            }
+          },
+          deliver: (text, key) => this.submitGuidance(text, key)
+        })
+      : null
     this.dialogs = new PiRpcDialogCallbacks(
       this.lane,
       (frame) => this.connection.send(frame),
@@ -241,6 +285,16 @@ export class PiRpcSession {
       },
       () => this.failedCause
     )
+  }
+
+  /** Sends one reversible progress-guidance prompt through the chat's own dispatch path. */
+  private async submitGuidance(text: string, key: string): Promise<boolean> {
+    const outcome = await this.turns.submit(
+      `progress-guidance:${digestHex(key).slice(0, 16)}`,
+      Date.now(),
+      { type: 'prompt', message: text }
+    )
+    return outcome.state === 'admitted' || outcome.state === 'accepted'
   }
 
   async submit(...args: Parameters<PiRpcTurns['submit']>): ReturnType<PiRpcTurns['submit']> {

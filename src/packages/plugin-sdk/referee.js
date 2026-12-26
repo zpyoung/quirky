@@ -26,6 +26,26 @@ const EXPERIMENT_ACTIONS = ['continue', 'reset']
 const PROGRESS = ['gain', 'small-gain', 'none', 'worse', 'unknown']
 const ATTEMPTS_TO_EXPLORE = 3
 const REPEATS_TO_STALL = 2
+const SIGNAL_PATTERNS = [
+  'identical-failure-retry',
+  'unchanged-read',
+  'alternation',
+  'spend-without-gain',
+  'overlapping-delegation',
+  'regression'
+]
+const SIGNAL_CONFIDENCE = { high: 0.9, medium: 0.7, low: 0.4 }
+const SIGNAL_REASONS = {
+  'identical-failure-retry': 'approach_repeated',
+  'unchanged-read': 'approach_repeated',
+  alternation: 'alternating_approaches',
+  'spend-without-gain': 'gains_too_small',
+  'overlapping-delegation': 'approach_repeated',
+  regression: 'approach_repeated'
+}
+/** A matcher signal counts as verified evidence only past every one of these bars. */
+const VERIFIED_MIN_CONFIDENCE = 0.6
+const VERIFIED_MIN_COUNT = 3
 
 const isToken = (value) => matches(value, TOKEN)
 const isCount = (value) => Number.isInteger(value) && value >= 0
@@ -49,6 +69,30 @@ function isTally(value) {
     isCount(value.passed) &&
     isCount(value.total) &&
     value.passed <= value.total
+  )
+}
+
+function isSignal(value) {
+  return (
+    hasExactKeys(value, [
+      'version',
+      'pattern',
+      'scope',
+      'status',
+      'confidence',
+      'evidence',
+      'attempts',
+      'count'
+    ]) &&
+    value.version === 1 &&
+    SIGNAL_PATTERNS.includes(value.pattern) &&
+    isToken(value.scope) &&
+    (value.status === 'open' || value.status === 'recovered') &&
+    isAmount(value.confidence) &&
+    value.confidence <= 1 &&
+    isListOf(value.evidence, isToken) &&
+    isListOf(value.attempts, isToken) &&
+    isCount(value.count)
   )
 }
 
@@ -76,22 +120,24 @@ function isAttempt(value) {
 }
 
 /** Every key is named here, so a transcript, a hidden answer or a label can't travel with one. */
+const INPUT_KEYS = [
+  'version',
+  'at',
+  'subject',
+  'objective',
+  'attempts',
+  'approaches',
+  'interventions',
+  'restorable',
+  'waiting',
+  'remaining',
+  'elapsedMs',
+  'allowance'
+]
+
 export function isProgressInput(value) {
   if (
-    !hasExactKeys(value, [
-      'version',
-      'at',
-      'subject',
-      'objective',
-      'attempts',
-      'approaches',
-      'interventions',
-      'restorable',
-      'waiting',
-      'remaining',
-      'elapsedMs',
-      'allowance'
-    ]) ||
+    (!hasExactKeys(value, INPUT_KEYS) && !hasExactKeys(value, [...INPUT_KEYS, 'signals'])) ||
     value.version !== REFEREE_VERSION ||
     !isAmount(value.at) ||
     !isToken(value.subject) ||
@@ -108,6 +154,7 @@ export function isProgressInput(value) {
     nullable(value.approaches, (list) =>
       isListOf(list, (entry) => about(entry, 'approach', isToken))
     ) &&
+    (value.signals === undefined || isListOf(value.signals, isSignal)) &&
     isListOf(value.interventions, (entry) =>
       about(entry, 'action', (action) => INTERVENTIONS.includes(action))
     ) &&
@@ -254,6 +301,41 @@ function judge(input) {
   if (gainedAt === -1 && explored.length < ATTEMPTS_TO_EXPLORE) {
     return advise('continue', 'still_exploring', explored, 0.5)
   }
+  // Only evidence from the current window counts: from the latest gain on and after the last
+  // change of course. Older, spanning or duplicated signals are stale, however strong.
+  const indexOf = new Map(attempts.map(({ attempt }, index) => [attempt, index]))
+  const cursor = Math.max(gainedAt, gainedAt + 1 + changedCourseAt)
+  const verified = [...(input.signals ?? [])]
+    .sort((a, b) => b.confidence - a.confidence || b.count - a.count)
+    .find(
+      (signal) =>
+        signal.status === 'open' &&
+        signal.confidence >= VERIFIED_MIN_CONFIDENCE &&
+        signal.count >= VERIFIED_MIN_COUNT &&
+        signal.attempts.length >= 2 &&
+        signal.attempts.every(
+          (attempt) => indexOf.has(attempt) && indexOf.get(attempt) >= cursor
+        ) &&
+        signal.attempts.filter((attempt) => indexOf.get(attempt) > cursor).length >= 2
+    )
+  // Tool-level matcher evidence can verify a stall the attempt-level repeat check cannot see.
+  if (verified && REPEATS_TO_STALL > repeated.length) {
+    const cited = attempts.filter(({ attempt }) => verified.attempts.includes(attempt))
+    const confidence = Math.min(1, Math.max(verified.confidence, VERIFIED_MIN_CONFIDENCE))
+    if (verified.pattern === 'regression' && input.restorable && last.progress === 'worse') {
+      return advise('backtrack', 'worse_than_checkpoint', cited, confidence, {
+        checkpoint: input.restorable
+      })
+    }
+    const reason = SIGNAL_REASONS[verified.pattern] ?? 'approach_repeated'
+    const courses = input.approaches
+      ? [...(verified.pattern === 'alternation' ? ['explore'] : []), 'reset', 'pivot', 'rotate']
+      : ['reset']
+    const next = courses.find((course) => !tried.some(({ action }) => action === course))
+    return next
+      ? advise(next, reason, cited, confidence)
+      : advise('escalate', reason, cited, confidence)
+  }
   if (repeated.length < REPEATS_TO_STALL) {
     if (repeated.length > 0) {
       return advise('continue', 'repeated_once', latest, 0.5)
@@ -270,7 +352,11 @@ function judge(input) {
   const confidence = repeated.every(({ proven }) => proven) ? 0.9 : 0.6
   const approaches = new Set(repeated.flatMap(({ entry }) => approachOf(entry) ?? []))
   const alternating = approaches.size > 1
-  if (input.restorable && repeated.every(({ entry }) => entry.progress === 'worse')) {
+  if (
+    input.restorable &&
+    (repeated.every(({ entry }) => entry.progress === 'worse') ||
+      (verified?.pattern === 'regression' && last.progress === 'worse'))
+  ) {
     return advise('backtrack', 'worse_than_checkpoint', cited, confidence, {
       checkpoint: input.restorable
     })
@@ -479,6 +565,66 @@ export function refereeInterventions(records) {
         : []
     )
     .slice(-REFEREE_ATTEMPT_LIMIT)
+}
+
+/**
+ * The signals an input may carry for matcher `findings`: versions this referee reads, open ones
+ * included as they are and recovered ones kept only as history, attempts narrowed to the input's
+ * own. Anything else is dropped, never approximated.
+ */
+/** Error-less matcher evidence never reads as confident, however often it repeats. */
+function downgradedConfidence(finding) {
+  const mapped = SIGNAL_CONFIDENCE[finding.confidence] ?? 0
+  const missing = Array.isArray(finding.missingEvidence) ? finding.missingEvidence : []
+  return missing.length > 0 ? Math.min(mapped, 0.4) : mapped
+}
+
+export function refereeSignals(findings, attempts) {
+  if (!Array.isArray(findings)) {
+    return []
+  }
+  const named = new Set(attempts)
+  const seen = new Set()
+  return findings
+    .filter(
+      (finding) =>
+        finding?.version === 1 &&
+        SIGNAL_PATTERNS.includes(finding.pattern) &&
+        (finding.status === 'open' || finding.status === 'recovered') &&
+        isToken(finding.scope)
+    )
+    .map((finding) => ({
+      version: 1,
+      pattern: finding.pattern,
+      scope: finding.scope,
+      status: finding.status,
+      confidence: downgradedConfidence(finding),
+      evidence: (Array.isArray(finding.evidence) ? finding.evidence : [])
+        .filter((id) => isToken(id))
+        .slice(0, REFEREE_ATTEMPT_LIMIT),
+      attempts: (Array.isArray(finding.attempts) ? finding.attempts : []).filter((attempt) =>
+        named.has(attempt)
+      ),
+      count: isCount(finding.count) ? finding.count : 0,
+      firstIndex: isCount(finding.firstIndex) ? finding.firstIndex : 0
+    }))
+    .filter((signal) => signal.attempts.length > 0)
+    .sort(
+      (a, b) =>
+        a.pattern.localeCompare(b.pattern) ||
+        a.firstIndex - b.firstIndex ||
+        a.scope.localeCompare(b.scope)
+    )
+    .filter((signal) => {
+      const key = `${signal.pattern}:${signal.scope}:${signal.attempts.join(',')}`
+      if (seen.has(key)) {
+        return false
+      }
+      seen.add(key)
+      return true
+    })
+    .map(({ firstIndex: _firstIndex, ...signal }) => signal)
+    .slice(0, REFEREE_ATTEMPT_LIMIT)
 }
 
 /** The session an adaptive handoff gives the next attempt, or null when no advice may decide it. */

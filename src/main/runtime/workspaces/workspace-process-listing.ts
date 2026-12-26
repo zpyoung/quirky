@@ -445,8 +445,16 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
       nativeChatVisuals: {
         isEnabled: () => this.requireStore().getSettings().nativeChatInlineVisuals !== false
       },
-      piProgressObservation: () =>
-        this.requireStore().getSettings().piBoltProgressObservation === true,
+      piProgressMode: () => {
+        const settings = this.requireStore().getSettings()
+        return settings.piBoltProgressRecovery === true
+          ? 'recover'
+          : settings.piBoltProgressAdvice === true
+            ? 'advise'
+            : settings.piBoltProgressObservation === true
+              ? 'observe'
+              : 'off'
+      },
       takesViewAnswers: () => this.requireStore().getSettings().nativeChatViewReplies !== false,
       nativeChatSharedSkills: {
         unsharedSkillPaths: () => this.requireStore().getSettings().nativeChatUnsharedSkills ?? [],

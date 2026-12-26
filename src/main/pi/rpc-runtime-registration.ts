@@ -47,7 +47,7 @@ function createPiRpcAdapter(
       delegationTurnedOff: (agent) => context.host()?.consultLifecycle?.delegationTurnedOff?.(agent)
     },
     ...(profile ? { profile } : {}),
-    progressObservation: () => deps.piProgressObservation?.() ?? false,
+    progressMode: () => deps.piProgressMode?.() ?? 'off',
     ...(deps.openPiConnection ? { openConnection: deps.openPiConnection } : {}),
     ...(deps.readProcessStartTime ? { readProcessStartTime: deps.readProcessStartTime } : {}),
     onLifecycle: context.deliverLifecycle,

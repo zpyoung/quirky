@@ -5,9 +5,11 @@ import {
   consultReferee,
   decideReferee,
   refereeHandoffChoice,
+  refereeSignals,
   settleRefereeOutcome,
   type RefereeProvider
 } from '../packages/plugin-sdk/referee'
+import type { ProgressFinding } from '../packages/plugin-sdk/progress-matcher'
 import {
   REFEREE_DECISION_FIXTURES,
   REFEREE_FIXTURES,
@@ -182,5 +184,82 @@ describe('referee provider', () => {
     expect(provider).not.toHaveBeenCalled()
     await consult(provider, withCost(4.75))
     expect(provider.mock.calls[0]?.[0].maxUsd).toBeCloseTo(0.25)
+  })
+})
+
+describe('referee signals', () => {
+  const finding = (overrides: Partial<ProgressFinding>): ProgressFinding => ({
+    version: 1,
+    pattern: 'identical-failure-retry',
+    scope: 'scope:1',
+    actor: 'agent',
+    status: 'open',
+    reason: 'identical_failure',
+    confidence: 'high',
+    evidence: ['e1', 'e2', 'e3'],
+    attempts: ['1', '2', '9'],
+    missingEvidence: [],
+    count: 3,
+    firstIndex: 0,
+    lastIndex: 2,
+    resolution: null,
+    ...overrides
+  })
+
+  it('narrows findings to the input attempts with numeric confidence', () => {
+    expect(
+      refereeSignals(
+        [
+          finding({}),
+          finding({
+            pattern: 'regression',
+            scope: 'scope:2',
+            status: 'recovered',
+            confidence: 'low',
+            evidence: ['e9'],
+            attempts: ['3'],
+            firstIndex: 3
+          }),
+          finding({ attempts: ['9'] })
+        ],
+        ['1', '2', '3']
+      )
+    ).toEqual([
+      {
+        version: 1,
+        pattern: 'identical-failure-retry',
+        scope: 'scope:1',
+        status: 'open',
+        confidence: 0.9,
+        evidence: ['e1', 'e2', 'e3'],
+        attempts: ['1', '2'],
+        count: 3
+      },
+      {
+        version: 1,
+        pattern: 'regression',
+        scope: 'scope:2',
+        status: 'recovered',
+        confidence: 0.4,
+        evidence: ['e9'],
+        attempts: ['3'],
+        count: 3
+      }
+    ])
+  })
+
+  it('never reads error-less evidence as confident', () => {
+    expect(refereeSignals([finding({ missingEvidence: ['error-signature'] })], ['1', '2'])).toEqual(
+      [expect.objectContaining({ confidence: 0.4 })]
+    )
+  })
+
+  it('dedupes the same finding repeated', () => {
+    expect(
+      refereeSignals(
+        [finding({ attempts: ['1', '2'] }), finding({ attempts: ['1', '2'] })],
+        ['1', '2']
+      )
+    ).toHaveLength(1)
   })
 })
