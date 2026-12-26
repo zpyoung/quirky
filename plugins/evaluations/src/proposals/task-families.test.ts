@@ -87,7 +87,13 @@ describe('observing with recorded families', () => {
     fixture.commit('SHOP-2', { runId: 'run-2' })
     fixture.commit('SHOP-3', { runId: 'run-3' })
     await fixture.sync()
-    recordTaskFamily(fixture.db, fixture.project, ['SHOP-1', 'SHOP-2'], owner, fixture.clock)
+    recordTaskFamily(
+      fixture.db,
+      fixture.project,
+      ['linear:SHOP-1', 'linear:SHOP-2'],
+      owner,
+      fixture.clock
+    )
 
     const snapshot = observe()
     const byRun = new Map(snapshot.observations.map((entry) => [entry.runId, entry]))
@@ -131,7 +137,7 @@ describe('observing with recorded families', () => {
         at: fixture.clock
       })
     )
-    recordTaskFamily(fixture.db, fixture.project, ['SHOP-1'], owner, fixture.clock)
+    recordTaskFamily(fixture.db, fixture.project, ['linear:SHOP-1'], owner, fixture.clock)
     expect(observe().observations.every(({ familyId }) => familyId === null)).toBe(true)
 
     recordTaskFamily(fixture.db, fixture.project, ['linear:SHOP-2'], owner, fixture.clock + 1)

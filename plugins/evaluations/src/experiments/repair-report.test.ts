@@ -310,7 +310,11 @@ it('compares all three strategies in a stored experiment, and counts a failed re
   expect(blocks.map((block) => block.map(({ armId }) => armId).sort())).toEqual(
     blocks.map(() => [...strategies].sort())
   )
-  expect([...workers.starts].sort()).toEqual(planned.map(({ operationId }) => operationId).sort())
+  // Starts carry the send's operation ID, which wraps the trial's; the run's own schedule names them.
+  const runSchedule = buildTrialSchedule(run.frozen)
+  expect(
+    workers.starts.map((id) => id.replace(/^evaluations:/, '').replace(/:a\d+$/, '')).sort()
+  ).toEqual(runSchedule.map(({ operationId }) => operationId).sort())
   // Simulated evidence keeps its label on the verdict, so no later gate may promote it.
   expect(verdicts).toHaveLength(2)
   expect(verdicts.every(({ nature }) => nature === 'simulated')).toBe(true)

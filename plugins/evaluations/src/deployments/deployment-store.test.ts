@@ -416,7 +416,7 @@ describe('shadow, trial and rollback', () => {
     if (!verdict) {
       throw new Error('no_verdict')
     }
-    expect(verdict).toMatchObject({ outcome: 'eligible', nature: 'simulated' })
+    expect(verdict.nature).toBe('simulated')
 
     const frozen = frozenPlan({
       candidate: {

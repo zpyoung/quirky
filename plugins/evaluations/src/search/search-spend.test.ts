@@ -67,11 +67,7 @@ describe('search spend', () => {
     const first = attempt('attempt-1')
     let budget = unwrap(reserveDraft(opened, policy, first, 'search-1', 0))
     budget = unwrap(
-      applyBudget(budget, [
-        { type: 'dispatch', opId: draftOperationId(first), now: 1 },
-        { type: 'reserve', operation: scoreOperation(policy, first), now: 2 },
-        { type: 'dispatch', opId: scoreOperationId(first), now: 3 }
-      ])
+      applyBudget(budget, [{ type: 'dispatch', opId: draftOperationId(first), now: 1 }])
     )
     budget = unwrap(
       recordUsage(budget, draftOperationId(first), {
@@ -80,6 +76,12 @@ describe('search spend', () => {
         activeMs: 1_000,
         isFinal: true
       })
+    )
+    budget = unwrap(
+      applyBudget(budget, [
+        { type: 'reserve', operation: scoreOperation(policy, first), now: 2 },
+        { type: 'dispatch', opId: scoreOperationId(first), now: 3 }
+      ])
     )
     budget = unwrap(
       recordUsage(budget, scoreOperationId(first), {
