@@ -309,7 +309,13 @@ export const REFEREE_FIXTURES = [
       waiting: { on: 'ci', until: AT + 60_000 },
       signals: [signal()]
     }),
-    expected: { action: 'wait', reason: 'external_wait', confidence: 1, evidence: ['3'] }
+    expected: {
+      action: 'wait',
+      reason: 'external_wait',
+      confidence: 1,
+      evidence: ['3'],
+      wake: { on: 'ci', at: AT + 60_000 }
+    }
   },
   {
     name: 'restores the checkpoint on a verified regression signal',
@@ -325,7 +331,8 @@ export const REFEREE_FIXTURES = [
       action: 'backtrack',
       reason: 'worse_than_checkpoint',
       confidence: 0.9,
-      evidence: ['1', '2', '3']
+      evidence: ['1', '2', '3'],
+      checkpoint: '1'
     }
   },
   {
