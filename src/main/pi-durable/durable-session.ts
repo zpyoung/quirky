@@ -27,7 +27,11 @@ import type { StructuredAgentSessionLogger } from '../native-chat/agent-session-
 import type { StructuredAgentSessionProviderOpenResult } from '../native-chat/agent-session-wire/structured-agent-session-provider-open-contract'
 import { PiDurableChatTimeline } from './durable-chat-timeline'
 import { PiDurableEditCards } from './durable-edit-cards'
-import { PiDurableSessionTools, type PiDurableSessionToolDeps } from './durable-session-tools'
+import {
+  PiDurableSessionTools,
+  declarePiDurableTools,
+  type PiDurableSessionToolDeps
+} from './durable-session-tools'
 import type { PiDurableModelAccess } from './durable-model-access'
 import type { PiDurableApprovedModel } from './durable-model-approvals'
 import { WORKER_TOO_OLD } from './durable-model-outcome'
@@ -95,10 +99,7 @@ export class PiDurableSession {
   readonly connection: JsonlRpcAgentConnection
   readonly lane: JsonlRpcTimelineLane
   readonly cards: PiDurableEditCards
-  /** Scoped tools and owner decisions for this chat; null when this host offers none. */
   readonly sessionTools: PiDurableSessionTools | null
-  private toolsStopped = false
-  private toolStop = new AbortController()
   /** The sends this child was handed and has not answered. */
   readonly heldSends = new Set<string>()
   openedLink: AgentSessionProviderHandleLink | null = null
@@ -156,11 +157,10 @@ export class PiDurableSession {
           directory: launch.storage.directory,
           toolBuild: launch.program.version ?? 'unknown',
           lane: this.lane,
-          isActive: () => !this.toolsStopped && !this.wasClosed && !this.connection.closed,
+          isActive: () => !this.wasClosed && !this.connection.closed,
           request: (command, payload) => this.connection.request(command, payload),
           noteVerification: (text) => this.timeline.noteVerification(text),
           turnId: () => this.lane.openTurnId,
-          stopSignal: () => this.toolStop.signal,
           onReceiptFailed: (error) => this.warn('A tool receipt was not saved', error)
         })
       : null
@@ -191,8 +191,7 @@ export class PiDurableSession {
       modelFailure: () => this.modelRequests.failure()?.message ?? null,
       onRunEnded: () => {
         this.cards.ask()
-        this.sessionTools?.approvals.ask()
-        this.sessionTools?.settlePendingCorrections()
+        this.sessionTools?.runEnded()
       }
     })
     this.connection = new JsonlRpcAgentConnection(
@@ -227,8 +226,7 @@ export class PiDurableSession {
 
   async submit(send: PiDurableDispatch): Promise<AgentSessionDispatchOutcome> {
     const { clientMessageId, text, requestedAt, choice } = send
-    this.toolsStopped = false
-    this.toolStop = this.toolStop.signal.aborted ? new AbortController() : this.toolStop
+    this.sessionTools?.revive()
     if (choice && !(await this.offerModels())) {
       return this.rejection(WORKER_TOO_OLD.message)
     }
@@ -280,10 +278,7 @@ export class PiDurableSession {
   async stop(): Promise<void> {
     const stopId = randomUUID()
     const turn = this.lane.openTurnId
-    this.toolsStopped = true
-    this.toolStop.abort()
-    this.sessionTools?.settlePendingCorrections()
-    this.sessionTools?.approvals.withdrawAll()
+    this.sessionTools?.stop()
     await savePiDurableStop(this.launch.storage, stopId)
     await this.connection.request('stop', { stopId }, { timeoutMs: STOP_TIMEOUT_MS })
     if (turn) {
@@ -406,9 +401,9 @@ export class PiDurableSession {
     await this.sink.written?.()
     if (!this.failure && !this.connection.closed) {
       await this.offerModels()
-      if (this.sessionTools) {
-        await this.connection.request('tools-ready', {})
-      }
+      await declarePiDurableTools(
+        this.sessionTools ? (c, p) => this.connection.request(c, p) : null
+      )
       await this.connection.request('resume')
     }
   }

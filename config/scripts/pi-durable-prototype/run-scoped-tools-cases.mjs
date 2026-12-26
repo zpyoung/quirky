@@ -145,8 +145,8 @@ async function openHost({ verdicts = [], approve = true } = {}) {
     onFrame
   )
   await worker.started()
-  await worker.request('resume')
   await worker.request('tools-ready')
+  await worker.request('resume')
   const restart = async () => {
     await worker.kill()
     worker = startWorker(
@@ -156,8 +156,8 @@ async function openHost({ verdicts = [], approve = true } = {}) {
       onFrame
     )
     await worker.started()
-    await worker.request('resume')
     await worker.request('tools-ready')
+    await worker.request('resume')
   }
   const submit = (requestId, text) => worker.request('submit', { requestId, text })
   const stateOf = () => worker.request('state').then((reply) => reply.result)

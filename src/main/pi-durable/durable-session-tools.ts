@@ -1,6 +1,7 @@
 import type { CorrectionDecision, CorrectionRun } from '../native-chat/check-plan/check-corrections'
 import type { CorrectionProgress } from '../native-chat/check-plan/check-plan-records'
 import type { VerificationChecklist } from '../../shared/verification-checklist'
+import { JsonlRpcResponseError } from '../jsonl-rpc/peer'
 import type { JsonlRpcTimelineLane } from '../jsonl-rpc/timeline-lane'
 import { PiDurableToolApprovals } from './durable-tool-approvals'
 import { PiDurableToolExecutor } from './durable-tool-executor'
@@ -49,6 +50,8 @@ export class PiDurableSessionTools {
   private readonly receipts: PiDurableToolReceipts
   private readonly resolver: PiDurableToolScopeResolver
   private readonly pendingCorrections = new Map()
+  private stopped = false
+  private stopController = new AbortController()
 
   constructor(
     private readonly deps: {
@@ -63,7 +66,6 @@ export class PiDurableSessionTools {
       request: (command: string, payload: Record<string, unknown>) => Promise<unknown>
       noteVerification: (text: string) => void
       turnId: () => string | null
-      stopSignal: () => AbortSignal
       onReceiptFailed?: (error: unknown) => void
     }
   ) {
@@ -91,7 +93,7 @@ export class PiDurableSessionTools {
     this.executor = new PiDurableToolExecutor({
       resolveScope: () => resolver.resolve(),
       receipts,
-      isActive: deps.isActive,
+      isActive: () => !this.stopped && deps.isActive(),
       toolBuild: deps.toolBuild,
       consumeApproval: (request, scopeKey) =>
         this.approvals.consume(request.taskId, request.inputDigest, scopeKey),
@@ -153,7 +155,7 @@ export class PiDurableSessionTools {
       source: 'pi-durable-onYield',
       turnId: this.deps.turnId(),
       calls: [],
-      stop: this.deps.stopSignal(),
+      stop: this.stopController.signal,
       messageTakenAt: null,
       messageWaiting: () => false
     }
@@ -193,6 +195,28 @@ export class PiDurableSessionTools {
       this.settle(operationId, 'not-continued')
     }
     this.pendingCorrections.clear()
+  }
+
+  /** A stopped chat withdraws its pending decisions and settles its reserved correction. */
+  stop(): void {
+    this.stopped = true
+    this.stopController.abort()
+    this.settlePendingCorrections()
+    this.approvals.withdrawAll()
+  }
+
+  /** A new dispatch after a Stop re-arms tools and their correction stop signal. */
+  revive(): void {
+    this.stopped = false
+    if (this.stopController.signal.aborted) {
+      this.stopController = new AbortController()
+    }
+  }
+
+  /** At run end, dismissed cards are asked again and an untaken correction settles. */
+  runEnded(): void {
+    this.approvals.ask()
+    this.settlePendingCorrections()
   }
 
   async answer(request: PiDurableToolRequest): Promise<void> {
@@ -281,4 +305,26 @@ async function runVerification(deps: {
     deps.note('No check has verified the current files.')
   }
   return verdict
+}
+
+/**
+ * Declares scoped tools to the worker, the way `use-models` is offered: a worker too old to
+ * know the command answers with a protocol error and stays dormant, while any other failure
+ * still fails the start. Resume proceeds either way.
+ */
+export async function declarePiDurableTools(
+  request: ((command: string, payload: Record<string, unknown>) => Promise<unknown>) | null
+): Promise<boolean> {
+  if (!request) {
+    return false
+  }
+  try {
+    await request('tools-ready', {})
+    return true
+  } catch (error) {
+    if (error instanceof JsonlRpcResponseError) {
+      return false
+    }
+    throw error
+  }
 }

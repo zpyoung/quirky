@@ -535,8 +535,7 @@ describe('correction reservation against the shared budget', () => {
         return null
       },
       noteVerification: () => undefined,
-      turnId: () => 'turn-1',
-      stopSignal: () => new AbortController().signal
+      turnId: () => 'turn-1'
     })
   }
 
@@ -713,8 +712,7 @@ describe('no second correction claim across restart', () => {
           return null
         },
         noteVerification: () => undefined,
-        turnId: () => 'turn-1',
-        stopSignal: () => new AbortController().signal
+        turnId: () => 'turn-1'
       })
     const verify = (call: string, correctionsSpent: number) => ({
       type: 'tool-request' as const,
@@ -814,5 +812,27 @@ describe('production tool deps wiring', () => {
     // SAFETY: only the fields piDurableSessionToolDeps reads are stubbed.
     const deps = piDurableSessionToolDeps(context as never)
     expect(await deps.projectKey?.('folder:chat-workspace')).toBeNull()
+  })
+})
+
+describe('tools declaration against older workers', () => {
+  it('stays dormant on the unknown-command answer and still declares on a new worker', async () => {
+    const { declarePiDurableTools } = await import('./durable-session-tools')
+    const { JsonlRpcResponseError } = await import('../jsonl-rpc/peer')
+    await expect(
+      declarePiDurableTools(async () => {
+        throw new JsonlRpcResponseError('tools-ready', 'Unknown command: tools-ready')
+      })
+    ).resolves.toBe(false)
+    await expect(declarePiDurableTools(async () => ({}))).resolves.toBe(true)
+  })
+
+  it('never swallows a real start failure', async () => {
+    const { declarePiDurableTools } = await import('./durable-session-tools')
+    await expect(
+      declarePiDurableTools(async () => {
+        throw new Error('worker pipe broke')
+      })
+    ).rejects.toThrow('worker pipe broke')
   })
 })
