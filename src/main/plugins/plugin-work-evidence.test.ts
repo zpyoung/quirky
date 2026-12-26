@@ -601,12 +601,20 @@ describe('the record', () => {
   })
 
   it('lets a trace expire, and calls it expired rather than free', async () => {
-    chat('one')
+    chat('one', { chain: [link('native-one', { observedAt: now })] })
     await enable([READER], { maxAgeDays: 1 })
     await spend('one', 'native-one', '1000000')
     const { read } = hostReader()
     const trace = only(await read('chat:one')).attempts[0]?.trace
-    expect(trace).toMatchObject({ retainUntil: now + 24 * 60 * 60_000 })
+    expect(trace).toMatchObject({ state: 'recorded', retainUntil: now + 24 * 60 * 60_000 })
+    now += 12 * 60 * 60_000
+    await spend('one', 'native-one', '1000000', 2)
+    // The first request is past the limit now, and nothing has removed it yet.
+    now += 13 * 60 * 60_000
+    expect(only(await read('chat:one')).attempts[0]?.trace).toMatchObject({
+      state: 'partial',
+      events: 1
+    })
     now += 2 * 24 * 60 * 60_000
     expect(only(await read('chat:one')).attempts[0]?.trace).toEqual({ state: 'expired' })
   })

@@ -167,7 +167,7 @@ export class TraceReaders {
       lost,
       retainUntil: (first?.receivedAt ?? this.deps.now()) + grant.limits.maxAgeDays * DAY_MS,
       isWholeSince: (since) =>
-        lost === 0 && openedAt <= since && events.keptSince(collection, since),
+        lost === 0 && openedAt <= since && oldest <= since && events.keptSince(collection, since),
       isPast: (at) => at < oldest,
       attemptName: (attempt) =>
         this.deps.traces.storedName(collection, traceToken(captureKey, attempt))
