@@ -162,11 +162,15 @@ export class LoopNestedWork implements NestedWorkHost {
     if (cause?.problem) {
       throw new Error(cause.problem)
     }
+    const leaseId = origin.kind === 'plugin' ? origin.leaseId : null
+    // no loop can pay for it, so loops that can't be read don't hold it up
+    if (!cause?.payer && !leaseId && !continues) {
+      return { status: 'free' }
+    }
     if (!this.canRead()) {
       return { status: 'free' }
     }
     const { store, loops, budget } = this.deps
-    const leaseId = origin.kind === 'plugin' ? origin.leaseId : null
     const leased =
       origin.kind === 'plugin' && leaseId ? store.leasePayer(origin.projectKey, leaseId) : null
     const linked = continues ? this.linkTo(callerAt(continues)) : null
