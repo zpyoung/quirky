@@ -285,7 +285,7 @@ describe('a newer instruction races a delayed verification wake', () => {
     files = 'rev-b'
     status = 'passed'
     await verify('req-stale')
-    const answer = sent.find((entry) => entry.payload.call === 'c-req-stale')
+    const answer = sent.findLast((entry) => entry.payload.call === 'c-req-stale')
     const result = answer?.payload.result as { status: string; revisionDigest: string }
     expect(result).toMatchObject({ status: 'passed', revisionDigest: 'rev-b' })
     expect(new PiDurableToolReceipts(directory).openVerificationWaits()).toEqual([])

@@ -99,35 +99,38 @@ async function startSshPeer(env) {
     })
   }
   const server = new ssh2.Server({ hostKeys: [hostKey] }, (client) => {
-    if (activeClient) {
-      client.end()
-      return
-    }
-    activeClient = client
-    client.on('close', () => {
-      if (activeClient === client) {
-        activeClient = null
-      }
-    })
     client.on('authentication', (ctx) => {
       if (
         ctx.method === 'password' &&
         ctx.username === SSH_FIXTURE_USER &&
-        ctx.password === fixturePassword
+        ctx.password === fixturePassword &&
+        !activeClient
       ) {
         ctx.accept()
       } else {
         ctx.reject()
       }
     })
+    client.on('ready', () => {
+      if (activeClient) {
+        client.end()
+        return
+      }
+      activeClient = client
+      client.on('close', () => {
+        if (activeClient === client) {
+          activeClient = null
+        }
+      })
+    })
     client.on('session', (accept) => {
       const session = accept()
-      session.on('exec', (acceptExec, _rejectExec, info) => {
-        const stream = acceptExec()
+      session.on('exec', (acceptExec, rejectExec, info) => {
         if (info?.command !== SSH_EXEC_COMMAND || activeStream) {
-          stream.end()
+          rejectExec()
           return
         }
+        const stream = acceptExec()
         if (!executor) {
           spawnExecutor()
         }
@@ -150,6 +153,7 @@ async function startSshPeer(env) {
       const client = new ssh2.Client()
       client.on('ready', () => resolve(client))
       client.on('error', reject)
+      client.on('close', () => reject(new Error('SSH fixture closed before ready')))
       client.connect({
         host: '127.0.0.1',
         port,
@@ -161,7 +165,19 @@ async function startSshPeer(env) {
     })
   const exec = (client, command = SSH_EXEC_COMMAND) =>
     new Promise((resolve, reject) => {
-      client.exec(command, (error, stream) => (error ? reject(error) : resolve(stream)))
+      const timer = setTimeout(() => reject(new Error('SSH fixture exec timed out')), 10_000)
+      client.once('close', () => {
+        clearTimeout(timer)
+        reject(new Error('SSH fixture client closed during exec'))
+      })
+      client.exec(command, (error, stream) => {
+        clearTimeout(timer)
+        if (error) {
+          reject(error)
+        } else {
+          resolve(stream)
+        }
+      })
     })
   return {
     connect,
@@ -176,7 +192,10 @@ async function startSshPeer(env) {
       executor = null
       activeClient = null
       activeStream = null
-      await new Promise((resolve) => server.close(resolve))
+      await Promise.race([
+        new Promise((resolve) => server.close(resolve)),
+        new Promise((resolve) => setTimeout(resolve, 5000))
+      ])
     }
   }
 }
@@ -503,16 +522,6 @@ async function sshPeerRejectsStrangers() {
     REMOTE_WORKSPACE_ID: 'folder:ssh-fixture',
     REMOTE_PROJECT_KEY: 'folder:ssh-fixture'
   })
-  const heard = (stream, probe) =>
-    new Promise((resolve) => {
-      let data = ''
-      stream.on('data', (chunk) => {
-        data += chunk
-      })
-      stream.on('close', () => resolve(data))
-      stream.write(probe)
-      setTimeout(() => resolve(data), 1000)
-    })
   const probe = `${JSON.stringify({ seq: 1, kind: 'resolve' })}\n`
   let client = null
   try {
@@ -535,11 +544,23 @@ async function sshPeerRejectsStrangers() {
       secondAccepted = false
     }
     check('second simultaneous client rejected', secondAccepted === false, '')
-    const wrongCommand = await peer.exec(client, 'not-the-executor')
-    check('any other exec command refused', (await heard(wrongCommand, probe)) === '', '')
+    let wrongCommandRefused = false
+    try {
+      const wrongCommand = await peer.exec(client, 'not-the-executor')
+      wrongCommand.end()
+    } catch {
+      wrongCommandRefused = true
+    }
+    check('any other exec command refused', wrongCommandRefused, '')
     const channel = await peer.exec(client)
-    const secondChannel = await peer.exec(client)
-    check('second exec channel refused', (await heard(secondChannel, probe)) === '', '')
+    let secondChannelRefused = false
+    try {
+      const secondChannel = await peer.exec(client)
+      secondChannel.end()
+    } catch {
+      secondChannelRefused = true
+    }
+    check('second exec channel refused', secondChannelRefused, '')
     const reply = await new Promise((resolve) => {
       let data = ''
       channel.on('data', (chunk) => {

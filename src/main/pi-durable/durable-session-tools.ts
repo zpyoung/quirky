@@ -122,12 +122,11 @@ export class PiDurableSessionTools {
     }
   ) {
     const { tools, lane } = deps
-    const receipts = new PiDurableToolReceipts(deps.directory)
-    this.receipts = receipts
+    this.receipts = new PiDurableToolReceipts(deps.directory)
     const ownerApprovals = tools.ownerApprovals
     this.approvals = new PiDurableToolApprovals(
       lane,
-      receipts,
+      this.receipts,
       async (need, allow) => {
         await deps.request('tool-approval', {
           taskId: need.taskId,
@@ -161,7 +160,7 @@ export class PiDurableSessionTools {
     this.resolver = resolver
     this.executor = new PiDurableToolExecutor({
       resolveScope: () => resolver.resolve(),
-      receipts,
+      receipts: this.receipts,
       isActive: () => !this.stopped && deps.isActive(),
       toolBuild: deps.toolBuild,
       consumeApproval: (request, scopeKey) =>
@@ -170,7 +169,7 @@ export class PiDurableSessionTools {
     })
     // A restart rebinds what the receipt store persisted: open correction reservations and
     // parked verification waits, reconciling each wait with one wake.
-    for (const open of receipts.openCorrectionReservations()) {
+    for (const open of this.receipts.openCorrectionReservations()) {
       this.pendingCorrections.set(open.requestKey, open.operationId)
     }
     this.seedVerificationWakes()
@@ -225,8 +224,8 @@ export class PiDurableSessionTools {
 
   /** Opens the owner card for a write the worker parked, bound to the scope it was asked under. */
   private async needAsync(frame: PiDurableApprovalNeeded): Promise<void> {
-    const scopeKey = await this.resolver
-      .resolve()
+    const resolveScope = this.resolver.resolve.bind(this.resolver)
+    const scopeKey = await resolveScope()
       .then(durableScopeKey)
       .catch(() => '')
     const projectKey =
@@ -331,9 +330,9 @@ export class PiDurableSessionTools {
     if (this.receipts.correctionSettlement(requestKey) !== null) {
       return
     }
+    const tools = this.deps.tools
     try {
-      const plan = this.deps.tools.readCheckPlan?.(this.deps.sessionId) ?? null
-      plan?.settleCorrection?.(operationId, state)
+      tools.readCheckPlan?.(this.deps.sessionId)?.settleCorrection?.(operationId, state)
     } catch (error) {
       this.deps.onReceiptFailed?.(error)
     }
@@ -356,9 +355,11 @@ export class PiDurableSessionTools {
   stop(): void {
     this.stopped = true
     this.stopController.abort()
-    void Promise.resolve()
-      .then(() => this.deps.tools.cancelChildren?.(this.deps.sessionId, this.receipts.childRoots()))
-      .catch((error: unknown) => this.deps.onToolFailure(error))
+    try {
+      this.deps.tools.cancelChildren?.(this.deps.sessionId, this.receipts.childRoots())
+    } catch (error) {
+      this.deps.onToolFailure(error)
+    }
     this.verificationWakes.keys().forEach((requestKey) => this.clearVerificationWake(requestKey))
     this.settlePendingCorrections()
     this.approvals.withdrawAll()
@@ -377,11 +378,11 @@ export class PiDurableSessionTools {
   runEnded(): void {
     this.approvals.ask()
     this.settlePendingCorrections()
-    void Promise.resolve()
-      .then(() =>
-        this.deps.tools.deliverChildren?.(this.deps.sessionId, this.receipts.childRoots())
-      )
-      .catch((error: unknown) => this.deps.onToolFailure(error))
+    try {
+      this.deps.tools.deliverChildren?.(this.deps.sessionId, this.receipts.childRoots())
+    } catch (error) {
+      this.deps.onToolFailure(error)
+    }
   }
 
   /** Handles the frames scoped tools own; false for frames the session itself answers. */
@@ -393,14 +394,10 @@ export class PiDurableSessionTools {
       case 'child-state': {
         this.deps.noteChild(frame.child, frame.state, frame.detached)
         try {
+          const { child, parent, state, detached } = frame
           const recorded = this.deps.tools.recordChild?.(
             this.deps.sessionId,
-            {
-              child: frame.child,
-              parent: frame.parent,
-              state: frame.state,
-              detached: frame.detached
-            },
+            { child, parent, state, detached },
             this.receipts.childRoots()
           )
           void Promise.resolve(recorded)
