@@ -3,7 +3,7 @@ import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { findLoopNestedWork } from '../runtime/rpc/methods/fork-loops/service-binding'
 import { noteStarted } from './loop-direct-starts'
 import { nestedRefusalText } from './loop-nested-admission'
-import { chatAddress, replacingChatOrigin } from './loop-nested-start'
+import { chatAddress, namedChatOrigin } from './loop-nested-start'
 
 /** What chats on this host ask of the loop that pays for them. */
 export function loopChatPayer(runtime: QuirkyRuntimeService): ChatPayer {
@@ -31,7 +31,7 @@ export function loopChatPayer(runtime: QuirkyRuntimeService): ChatPayer {
         terminalHandle: null,
         chatSessionId: sessionId
       })
-      const origin = replacingChatOrigin(successorId)
+      const origin = namedChatOrigin(successorId)
       const model = options?.model ?? null
       const admission = cause && (await work?.begin({ origin, agent, model, cause }))
       if (admission?.status !== 'paid') {

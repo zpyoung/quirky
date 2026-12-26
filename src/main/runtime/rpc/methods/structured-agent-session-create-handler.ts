@@ -22,6 +22,7 @@ import {
   structuredAgentSessionCreateIntentFingerprint
 } from './structured-agent-session-create'
 import { resolveUncommittedStructuredCreate } from './structured-agent-session-precommit-refusal'
+import { chargeStructuredAgentSessionCreate } from './structured-agent-session-create-loop-charge'
 import { notePiDurableMessageWriter } from './pi-durable-person-message'
 import {
   structuredAgentSessionClosedBeforeCreate,
@@ -118,14 +119,17 @@ export async function handleStructuredAgentSessionCreate(
   if (structuredAgentSessionClosedBeforeCreate(params.envelope.sessionId)) {
     return { ok: false, refusal: structuredAgentSessionClosedBeforeCreateRefusal() }
   }
+  const charged = await chargeStructuredAgentSessionCreate(ctx, prepared)
   if ('worktree' in params && params.firstMessage) {
     const { envelope, firstMessage } = params
     notePiDurableMessageWriter(ctx, envelope.sessionId, firstMessage.clientMessageId)
   }
-  return commitStructuredAgentSessionCreate({
-    runtime: ctx.runtime,
-    caller: callerFor(ctx),
-    prepared,
-    activate: true
-  })
+  return charged(() =>
+    commitStructuredAgentSessionCreate({
+      runtime: ctx.runtime,
+      caller: callerFor(ctx),
+      prepared,
+      activate: true
+    })
+  )
 }

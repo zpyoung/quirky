@@ -17,7 +17,7 @@ import { isAtWork, type NestedSeen } from './loop-nested-work-store'
 import { sessionCostOf, usageProviderFor } from './loop-usage'
 import {
   chatAddress,
-  replacingChatOf,
+  namedChatOf,
   type NestedAddress,
   type NestedOrigin
 } from './loop-nested-start'
@@ -192,13 +192,13 @@ export function createNestedAgents(deps: {
       readStructuredAgentSessionRecord(sessionId)?.peerOf?.leadSessionId ?? sessionId,
 
     async find(origin) {
-      const replacing = replacingChatOf(origin)
-      if (replacing !== null) {
+      const named = namedChatOf(origin)
+      if (named !== null) {
         const { store } = (await requireChatHost(runtime)).deps
-        const record = store.isSessionUnreadable(replacing) ? null : store.getRecord(replacing)
+        const record = store.isSessionUnreadable(named) ? null : store.getRecord(named)
         return record
-          ? { address: chatAddress(replacing, record.location.workspaceId) }
-          : store.isSessionUnreadable(replacing)
+          ? { address: chatAddress(named, record.location.workspaceId) }
+          : store.isSessionUnreadable(named)
             ? 'unknown'
             : 'missing'
       }
