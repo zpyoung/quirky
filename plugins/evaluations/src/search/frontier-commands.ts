@@ -204,13 +204,7 @@ export async function changeFrontiers(
           : { reasons: named.reasons.map(({ code, subject }) => ({ code, subject })) }
       }
       if (input.action === 'handoff') {
-        const text = String(uploads.take(`${project}/${input.uploadId}`, 'invalid_deployment'))
-        let draft: unknown
-        try {
-          draft = JSON.parse(text)
-        } catch {
-          throw new DatasetProblem('invalid_deployment')
-        }
+        const draft = uploads.take(`${project}/${input.uploadId}`, 'invalid_deployment')
         const parsed = deploymentPlanFileSchema.safeParse(draft)
         if (!parsed.success) {
           const paths = [...new Set(parsed.error.issues.map(({ path }) => path.join('.')))]

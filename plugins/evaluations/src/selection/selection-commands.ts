@@ -240,15 +240,7 @@ export async function changeSelection(
       const now = Date.now()
       switch (input.action) {
         case 'add': {
-          const text = String(
-            uploads.take(`${project}/${input.uploadId}`, 'invalid_selection_rule')
-          )
-          let draft: unknown
-          try {
-            draft = JSON.parse(text)
-          } catch {
-            throw new DatasetProblem('invalid_selection_rule')
-          }
+          const draft = uploads.take(`${project}/${input.uploadId}`, 'invalid_selection_rule')
           const frozen = freezeSelectionRule(draft)
           if (!frozen.ok) {
             return refused(frozen.reasons)

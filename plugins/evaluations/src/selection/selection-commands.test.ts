@@ -150,6 +150,14 @@ const recommend = (change: object = {}) => ({
   ...change
 })
 
+it('refuses a rule file that is not JSON, through the real upload store', async () => {
+  const { act } = await open()
+  uploads.add(`${projectKey}/rule-bad`, 0, '{"format":')
+  await expect(act({ action: 'add', uploadId: 'rule-bad' })).rejects.toMatchObject({
+    reason: 'invalid_selection_rule'
+  })
+})
+
 it('stays off until the owner enables it, then recommends only from measured launched evidence', async () => {
   const { act, read, records } = await open()
   uploads.add(`${projectKey}/rule-1`, 0, JSON.stringify(ruleFile()))

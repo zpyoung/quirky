@@ -115,7 +115,9 @@ test('recommends only, from a stored rule, with the approved default as fallback
         expiresAt: Date.now() + 86_400_000
       }
     })
-    await expect(frame.getByText('The rule’s approver isn’t you.')).toBeVisible()
+    await expect(
+      frame.getByText('The rule’s approver isn’t you, so it can’t be added.')
+    ).toBeVisible()
     await panel.chooseFile('Add rule file…', rule)
     await expect(frame.getByText('Ordinary bug fixes')).toBeVisible()
     await frame.locator('#selection-task-class').fill('bug-fix')
@@ -134,7 +136,7 @@ test('recommends only, from a stored rule, with the approved default as fallback
         'Recommending never applies anything: live dispatch keeps its current selection.'
       )
     ).toBeVisible()
-    await captureThemes('selection-recommendation', recommendation, ['Selection'])
+    await captureThemes('selection-recommendation', recommendation, ['Selection', 'Recommend'])
 
     await press('Turn off recommender')
     await expect(frame.getByRole('button', { name: 'Turn on recommender' })).toBeVisible()
