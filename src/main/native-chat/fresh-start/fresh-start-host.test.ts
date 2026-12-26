@@ -20,6 +20,7 @@ import {
   attachParams,
   CALLER,
   envelope,
+  ensureParams,
   hostTestState,
   replaceHostTestState
 } from '../agent-session-wire/structured-agent-session-host-test-harness'
@@ -116,10 +117,24 @@ async function sendAs(target: StructuredAgentSessionHost, text: string, operatio
 }
 
 const restartedHost = async () => {
+  const held = host.deps.store.getRecord(SESSION)?.lease.runtimeFence ?? 0
   const store = await openTestAgentSessionRecordStore(rootDir)
-  const restarted = new StructuredAgentSessionHost({ ...host.deps, store })
+  const restarted = new StructuredAgentSessionHost({
+    ...host.deps,
+    store,
+    journalDatabase: openTestJournalHostDatabase(rootDir),
+    mintSpawnToken: () => 'spawn-b',
+    probeOwner: async () => ({ outcome: 'pid-absent' })
+  })
   replaceHostTestState({ store, host: restarted })
-  expect(await restarted.attach(CALLER, attachParams({ location }))).toMatchObject({
+  const refused = await restarted.attach(CALLER, ensureParams(held))
+  if (refused.ok) {
+    throw new Error('a fence from the previous host generation was accepted')
+  }
+  expect(refused.refusal.code).toBe('agent_session_checkpoint_stale')
+  const current = refused.refusal.currentFence ?? 0
+  expect(current).toBeGreaterThan(held)
+  expect(await restarted.attach(CALLER, ensureParams(current))).toMatchObject({
     ok: true
   })
   return restarted
