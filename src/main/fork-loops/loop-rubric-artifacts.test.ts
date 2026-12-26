@@ -29,16 +29,16 @@ afterEach(async () => {
   await rm(outside, { recursive: true, force: true })
 })
 
-function workspace(kind: 'git' | 'folder' = 'folder'): LoopWorkspaceTarget {
+function workspace(kind: 'git' | 'folder' = 'folder', cwd = root): LoopWorkspaceTarget {
   return {
     kind,
-    workspacePath: root,
+    workspacePath: cwd,
     fs: createLocalLoopFilesystem(),
     runGit:
       kind === 'git'
         ? (args, options) =>
             execFileAsync('git', args, {
-              cwd: root,
+              cwd,
               env: {
                 PATH: process.env.PATH,
                 HOME: outside,
@@ -50,7 +50,7 @@ function workspace(kind: 'git' | 'folder' = 'folder'): LoopWorkspaceTarget {
     ...(kind === 'git'
       ? {
           runGitBytes: async (args: string[]) =>
-            (await execFileAsync('git', args, { cwd: root, encoding: 'buffer' })).stdout
+            (await execFileAsync('git', args, { cwd, encoding: 'buffer' })).stdout
         }
       : {})
   }
@@ -299,6 +299,30 @@ describe('screenshots', () => {
     expect(
       await collectRubricArtifacts(selection, { ...sources, workspace: textOnly })
     ).toMatchObject([{ unavailable: 'unreadable', digest: null }])
+  })
+
+  it('reads what a tree kept of a folder inside a repository from that folder', async () => {
+    const app = join(root, 'app')
+    const target = workspace('git', app)
+    await mkdir(app)
+    await target.runGit?.(['init', '-q', root])
+    await writeFile(join(root, 'screen.png'), OTHER_SCREEN)
+    await writeFile(join(app, 'screen.png'), SCREEN)
+    await writeFile(join(app, 'brief.md'), 'The brief.')
+    const kept = await snapshotWorkingTree(target)
+
+    expect(
+      await collectRubricArtifacts(
+        [
+          { id: 'screen', kind: 'screenshot', path: 'screen.png' },
+          { id: 'brief', kind: 'text', path: 'brief.md' }
+        ],
+        { workspace: target, trees: NO_TREES, checks: [], fileTree: kept?.treeId ?? '' }
+      )
+    ).toMatchObject([
+      { unavailable: null, picture: { data: SCREEN.toString('base64') } },
+      { unavailable: null, text: 'The brief.' }
+    ])
   })
 })
 

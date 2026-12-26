@@ -1,6 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import type { AdaptivePauseDetailCode } from '../../../shared/fork-loops/adaptive-loop-text'
 import type { PauseReason } from '../../../shared/fork-loops/loop-types'
+import { pauseReasonSentence } from '../../../shared/fork-loops/pause-reason-text'
 
 export function pauseReasonLabel(reason: PauseReason): string {
   switch (reason) {
@@ -44,6 +45,9 @@ export function pauseReasonLabel(reason: PauseReason): string {
       return translate('fork.loops.rail.pause.checkpointRecovery', 'An earlier result was better')
     case 'handoff':
       return translate('fork.loops.rail.pause.handoff', 'A new session could not take over')
+    default:
+      // only a newer host has it
+      return pauseReasonSentence(reason)
   }
 }
 

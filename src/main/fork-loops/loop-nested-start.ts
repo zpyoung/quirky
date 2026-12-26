@@ -44,18 +44,33 @@ export function chatAddress(sessionId: string, workspaceId: string): NestedAddre
   }
 }
 
+const NAMED_CHAT = 'chat:'
 const REPLACING_CHAT = 'replacing-chat:'
 
-/** A chat that goes on with the request of one that a loop pays for. */
+/** A chat whose session is named before it is made, so a lost start can be looked up. */
+export function namedChatOrigin(sessionId: string): Extract<NestedOrigin, { kind: 'direct' }> {
+  return { kind: 'direct', launchId: `${NAMED_CHAT}${sessionId}` }
+}
+
+/**
+ * A chat that goes on with the request of one that a loop pays for. Rows saved before the
+ * `chat:` name existed carry this one in their origin, so it stays the name for replacements.
+ */
 export function replacingChatOrigin(sessionId: string): NestedOrigin {
   return { kind: 'direct', launchId: `${REPLACING_CHAT}${sessionId}` }
 }
 
-/** Its session, which was named before it was made; null for any other origin. */
-export function replacingChatOf(origin: NestedOrigin): string | null {
-  return origin.kind === 'direct' && origin.launchId.startsWith(REPLACING_CHAT)
-    ? origin.launchId.slice(REPLACING_CHAT.length)
-    : null
+/** The session of such a chat; null for any other origin. Rows saved before the upgrade carry either name. */
+export function namedChatOf(origin: NestedOrigin): string | null {
+  if (origin.kind !== 'direct') {
+    return null
+  }
+  for (const prefix of [NAMED_CHAT, REPLACING_CHAT]) {
+    if (origin.launchId.startsWith(prefix)) {
+      return origin.launchId.slice(prefix.length)
+    }
+  }
+  return null
 }
 
 /** For whom a command works. Only the host knows: a plugin never gets this. */

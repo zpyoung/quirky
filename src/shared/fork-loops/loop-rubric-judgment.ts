@@ -1,7 +1,12 @@
 import type { AdaptiveLoopConfig } from './adaptive-objective'
 import { rubricNames } from './adaptive-signal-name'
 import { withReasonText, type ReasonTextOf } from './loop-reason-text'
-import type { CriterionResult, CriterionStatus, RubricAssessment } from './rubric-assessment'
+import {
+  isEvidenceStillToCome,
+  type CriterionResult,
+  type CriterionStatus,
+  type RubricAssessment
+} from './rubric-assessment'
 import type { PairwisePreference, PairwiseResult } from './rubric-pairwise'
 
 /** One artifact the assessor was given. Its text stays on the host. */
@@ -94,11 +99,13 @@ export type UnusableReason = 'not-a-picture' | 'other' | 'too-large' | 'unreadab
 const UNUSABLE_REASONS: Record<string, UnusableReason> = {
   not_a_picture: 'not-a-picture',
   too_large: 'too-large',
-  unreadable: 'unreadable',
-  not_a_regular_file: 'other',
-  not_text: 'other',
-  outside_workspace: 'other',
-  worker_notes: 'other'
+  unreadable: 'unreadable'
+}
+
+function isAbsent({ unavailable }: MissingArtifact): boolean {
+  return (
+    unavailable === null || unavailable === 'not_selected' || isEvidenceStillToCome(unavailable)
+  )
 }
 
 /** What a criterion needed and the assessor never got: not there, or there but of no use. */
@@ -113,13 +120,12 @@ export function missingArtifacts(
     )
     return selected.length > 0 ? selected : [{ kind, unavailable: code }]
   })
-  const reasonOf = ({ unavailable }: MissingArtifact): UnusableReason | undefined =>
-    UNUSABLE_REASONS[unavailable ?? '']
   return {
-    absent: missing.filter((artifact) => reasonOf(artifact) === undefined),
-    unusable: missing.flatMap((artifact) => {
-      const reason = reasonOf(artifact)
-      return reason ? [{ ...artifact, reason }] : []
-    })
+    absent: missing.filter(isAbsent),
+    unusable: missing.flatMap((artifact) =>
+      isAbsent(artifact)
+        ? []
+        : [{ ...artifact, reason: UNUSABLE_REASONS[artifact.unavailable ?? ''] ?? 'other' }]
+    )
   }
 }

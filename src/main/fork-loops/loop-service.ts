@@ -31,7 +31,7 @@ import { LoopServiceRaces } from './loop-service-races'
 import { LoopServiceTabs } from './loop-service-tabs'
 import { loopSnapshotOf } from './loop-snapshot'
 import type { LoopCreateStart } from './loop-start-drafts'
-import type { LoopStore } from './loop-store'
+import { isEnded, type LoopStore } from './loop-store'
 import type { UnconfirmedAgent } from './loop-unconfirmed-agents'
 
 export type LoopServiceRuntime = LoopDriverRuntime & {
@@ -62,10 +62,6 @@ type LoopListener = (snapshot: LoopSnapshot) => void
 
 function fail(code: LoopErrorCode, message: string): never {
   throw new LoopStoreError(code, message)
-}
-
-function isEnded(loop: StoredLoop): boolean {
-  return loop.state === 'completed' || loop.state === 'stopped'
 }
 
 /**
@@ -252,7 +248,7 @@ export class LoopService {
 
   async pause(loopId: string, _mode: 'after-iteration'): Promise<LoopSnapshot> {
     const loop = this.getOrThrow(loopId)
-    if (isEnded(loop)) {
+    if (isEnded(loop.state)) {
       fail('loop_invalid_transition', `Loop ${loopId} has already ended`)
     }
     if (loop.state === 'paused') {
@@ -302,6 +298,7 @@ export class LoopService {
     this.agents.resuming({ loop, caller, raceWorkers }, () =>
       this.applyToLoop(loopId, patch, caller)
     )
+    driverDeps.nestedWork?.resumed(loopId)
     this.driverFor(loopId).resume(reviewed)
     return this.publish(loopId)
   }
@@ -318,7 +315,7 @@ export class LoopService {
       // first, so an exit part-way leaves a paused loop to stop again and no agent nobody ends
       await this.agents.dropOpenChange(this.driverFor(loopId))
       loop = this.getOrThrow(loopId)
-      if (isEnded(loop)) {
+      if (isEnded(loop.state)) {
         return this.snapshot(loop)
       }
     }
@@ -443,7 +440,7 @@ export class LoopService {
 
   private getOpenOrThrow(loopId: string): StoredLoop {
     const loop = this.getOrThrow(loopId)
-    return isEnded(loop)
+    return isEnded(loop.state)
       ? fail('loop_invalid_transition', `Loop ${loopId} has already ended`)
       : loop
   }
@@ -519,7 +516,7 @@ export class LoopService {
   private publish(loopId: string, warnings?: string[]): LoopSnapshot {
     const loop = this.getOrThrow(loopId)
     const snapshot = this.snapshot(loop, warnings)
-    if (isEnded(loop)) {
+    if (isEnded(loop.state)) {
       this.drivers.delete(loopId)
       if (!this.pruned.has(loopId)) {
         this.pruned.add(loopId)

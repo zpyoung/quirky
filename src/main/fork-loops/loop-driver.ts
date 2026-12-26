@@ -463,7 +463,8 @@ export class LoopDriver {
       { state: 'paused', pauseReason: reason, pauseDetail: detail ?? null, nextIterationAt: null },
       null
     )
-    const notice = pauseNotice(row, reason)
+    const decision = this.deps.store.listDecisions(this.loopId, 1).at(-1)
+    const notice = pauseNotice(row, reason, decision)
     if (notice) {
       this.deps.notify(row, notice.event, notice.detail)
     }
