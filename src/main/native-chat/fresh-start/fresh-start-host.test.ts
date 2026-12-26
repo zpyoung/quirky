@@ -13,6 +13,7 @@ import { StructuredAgentSessionHost } from '../agent-session-wire/structured-age
 import {
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD as THREAD,
+  hostTestAttachParams,
   hostTestOperationId,
   hostTestMessage
 } from '../agent-session-wire/structured-agent-session-host-test-data'
@@ -20,7 +21,6 @@ import {
   attachParams,
   CALLER,
   envelope,
-  ensureParams,
   hostTestState,
   replaceHostTestState
 } from '../agent-session-wire/structured-agent-session-host-test-harness'
@@ -127,16 +127,18 @@ const restartedHost = async () => {
     probeOwner: async () => ({ outcome: 'pid-absent' })
   })
   replaceHostTestState({ store, host: restarted })
-  const refused = await restarted.attach(CALLER, ensureParams(held))
+  const refused = await restarted.attach(CALLER, hostTestAttachParams(held, { location }))
   if (refused.ok) {
     throw new Error('a fence from the previous host generation was accepted')
   }
   expect(refused.refusal.code).toBe('agent_session_checkpoint_stale')
   const current = refused.refusal.currentFence ?? 0
   expect(current).toBeGreaterThan(held)
-  expect(await restarted.attach(CALLER, ensureParams(current))).toMatchObject({
-    ok: true
-  })
+  expect(await restarted.attach(CALLER, hostTestAttachParams(current, { location }))).toMatchObject(
+    {
+      ok: true
+    }
+  )
   return restarted
 }
 
