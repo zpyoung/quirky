@@ -16,7 +16,10 @@ vi.mock('react-native', async () => {
   return {
     ActivityIndicator: 'ActivityIndicator',
     Image: 'Image',
-    Platform: { OS: 'ios' },
+    Platform: {
+      OS: 'ios',
+      select: (options: Record<string, unknown>) => options.ios ?? options.default
+    },
     Keyboard: { dismiss: vi.fn() },
     FlatList: React.forwardRef((props, ref) => {
       React.useImperativeHandle(ref, () => ({ scrollToEnd: vi.fn(), scrollToOffset: vi.fn() }), [])
