@@ -202,6 +202,20 @@ without re-freezing fails the build instead of silently moving the goalposts. Th
 `Pi Durable prototype` workflow plays the frozen trials with the deterministic stand-in provider on
 Actions, at the published revision and seeds. Their outcomes are pipeline evidence only: a pass
 says the guards held under those faults, and no trial here is a live agent result.
+The runner binds every report to that digest, the seeded sweep count and the source revision it
+ran at, and records coverage against every frozen trial. The summary step of the
+`Pi Durable prototype` workflow refuses a report whose digest, revision, coverage or denominators
+do not match, or whose guarded trials report any safety violation (lost approved input, duplicate
+mutation, unauthorized replay, overlapping writers, unreported unknown); a partial filtered run is
+pipeline evidence only and never passes that gate. The bound report names the FAB-142 replay path:
+rerun the runner at the bound revision and export events through
+`src/main/pi-durable/durable-trace-export.ts` under contract `quirky.pi-durable.fault-report`.
+
+Workflow contracts: `Pi Durable prototype` (`.github/workflows/pi-durable-prototype.yml`, job
+`qualify`) publishes `recovery.json`, `recovery-electron.json` and `summary.md` in the per-OS
+`pi-durable-results` artifact. `Harness benchmark` (`.github/workflows/harness-benchmark.yml`, job
+`pipeline-exercise`) publishes `run-records.json`, `report.json`, `baseline.json` and
+`work-evidence.json` in the per-platform `harness-benchmark-pi-bolt` artifact.
 
 ## In Evaluations
 

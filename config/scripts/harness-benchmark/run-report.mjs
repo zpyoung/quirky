@@ -80,6 +80,9 @@ const isSameModel = (chosen, served) =>
 /** Whether a difference between two arms can be put down to their harness. */
 function cohortOf(left, right, recordsOf) {
   const [first, second] = [left, right].map(({ configuration }) => configuration)
+  if (left.armId === right.armId || left.configurationDigest === right.configurationDigest) {
+    return { cohort: 'not-comparable', why: 'same-configuration' }
+  }
   if (first.evidence !== second.evidence) {
     return { cohort: 'not-comparable', why: 'different-evidence' }
   }
@@ -262,14 +265,18 @@ export function formatReport(report) {
       report.arms.map((arm) => [arm.armId, countsText(arm.statuses), countsText(arm.reasons)])
     ),
     '',
-    ...table(
-      ['Task', ...report.arms.map(({ armId }) => armId)],
-      report.arms[0].tasks.map(({ taskId }, index) => [
-        taskId,
-        ...report.arms.map(({ tasks }) => shareText(tasks[index].verifiedCompletion))
-      ])
-    ),
-    '',
+    ...(report.arms.length > 0
+      ? [
+          ...table(
+            ['Task', ...report.arms.map(({ armId }) => armId)],
+            report.arms[0].tasks.map(({ taskId }, index) => [
+              taskId,
+              ...report.arms.map(({ tasks }) => shareText(tasks[index].verifiedCompletion))
+            ])
+          ),
+          ''
+        ]
+      : ['No arm has a complete copy to report.', '']),
     ...(report.comparisons.length > 0
       ? table(
           ['Comparison', 'Cohort', 'Both', 'Control only', 'Comparator only', 'Neither', 'Pairs'],

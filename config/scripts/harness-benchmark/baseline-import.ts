@@ -34,15 +34,18 @@ export function importBaseline(
 ): BaselineImport {
   const armIdentities = [...arms, ...withheld.arms]
     .map(({ armId, role, configurationDigest }) => ({ armId, role, configurationDigest }))
-    .sort((left, right) =>
-      left.armId === right.armId
-        ? left.configurationDigest > right.configurationDigest
-          ? 1
-          : -1
-        : left.armId > right.armId
-          ? 1
-          : -1
-    )
+    .sort((left, right) => {
+      if (left.armId !== right.armId) {
+        return left.armId > right.armId ? 1 : -1
+      }
+      if (left.configurationDigest !== right.configurationDigest) {
+        return left.configurationDigest > right.configurationDigest ? 1 : -1
+      }
+      if (left.role !== right.role) {
+        return left.role > right.role ? 1 : -1
+      }
+      return 0
+    })
   const runDigest = digestOf({ corpus, run, arms: armIdentities })
   if ((held.runs.get(run.runId) ?? runDigest) !== runDigest) {
     return {

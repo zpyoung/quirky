@@ -82,6 +82,10 @@ jobs:
             --out harness-benchmark-run/baseline.json
           node "$BENCHMARK/read-harness-baseline.mjs" harness-benchmark-run/baseline.json \
             --expect harness-benchmark-run/report.json
+      - name: Export work evidence for Evaluations, the same baseline twice
+        run: |
+          node "$BENCHMARK/export-work-evidence.mjs" harness-benchmark-run/baseline.json \
+            harness-benchmark-run/baseline.json --out harness-benchmark-run/work-evidence.json
       # The stored run is from Linux, and another platform is another configuration
       - name: Check that this run and the stored one give equal baselines
         if: runner.os == 'Linux'

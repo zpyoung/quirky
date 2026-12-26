@@ -67,10 +67,13 @@ function configurationOf({ configurationDigest, configuration }) {
 }
 
 /** One planned attempt as work evidence, from the baseline that holds its fullest copy. */
-function workRecord(attempt, { corpus }, known) {
+function workRecord(attempt, baseline) {
+  const { corpus, arms } = baseline
   const set = `${corpus.corpusId}@${corpus.corpusVersion} ${corpus.corpusDigest.slice(0, 8)}`
   const { recordId, armId, configurationDigest, taskId, snapshotDigest, repetition } = attempt
-  const arm = known.get(configurationDigest)
+  // Only this baseline may disclose its arm: a digest seen disclosed in another run must not
+  // fill in an attempt this baseline withheld.
+  const arm = arms.find(({ configurationDigest: digest }) => digest === configurationDigest)
   const missing = isWithheld(attempt) ? unknown('withheld') : null
   const startedAt = missing ? null : attempt.observation.startedAt
   const began = startedAt === null ? unknown('not_recorded') : Date.parse(startedAt)
@@ -136,13 +139,7 @@ export function workEvidenceFile(baselines) {
   // The same baseline twice, or a withheld attempt later exported in full, is one attempt here too.
   let held = NOTHING_IMPORTED
   const contextOf = new Map()
-  const known = new Map()
   for (const baseline of readings) {
-    for (const arm of baseline.arms) {
-      if (!known.has(arm.configurationDigest)) {
-        known.set(arm.configurationDigest, arm)
-      }
-    }
     const result = importBaseline(held, baseline)
     if (!result.ok) {
       throw new Error(`This baseline cannot be imported:\n${result.problems.join('\n')}`)
@@ -158,7 +155,7 @@ export function workEvidenceFile(baselines) {
     format: 'quirky-work-evidence',
     version: 1,
     records: [...held.attempts.values()].map((attempt) =>
-      workRecord(attempt, contextOf.get(attempt.recordId), known)
+      workRecord(attempt, contextOf.get(attempt.recordId))
     )
   }
 }

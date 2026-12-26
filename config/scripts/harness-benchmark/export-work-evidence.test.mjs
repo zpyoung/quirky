@@ -1,3 +1,4 @@
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { workEvidenceFile as readableFile } from '../../../plugins/evaluations/src/work-evidence/work-record'
 import { workEvidenceRecord } from '../../../src/shared/plugins/work-evidence'
@@ -12,7 +13,9 @@ import {
 } from './assembled-run-records.mjs'
 import { readBaselineExport, sealBaseline } from './baseline-export-v1.ts'
 import { workEvidenceFile } from './export-work-evidence.mjs'
+import { readJson } from './json-file.mjs'
 import { withoutContent } from './redacted-baseline.mjs'
+import { recordDigestFor, recordIdFor } from './run-records-v1.ts'
 
 const repaired = verified({
   firstPass: verdict({ acceptance: 0 }),
@@ -107,5 +110,87 @@ describe('the attempts of a baseline as work evidence', () => {
     const other = sealBaseline({ corpus, run, arms, records, withheld: { arms: [], records: [] } })
     expect(readBaselineExport(other)).toMatchObject({ ok: true })
     expect(() => workEvidenceFile([baseline(), other])).toThrow('cannot be imported')
+  })
+  const storedBaseline = () =>
+    readJson(path.join(import.meta.dirname, 'fixtures', 'pipeline-exercise', 'baseline.json'))
+
+  it('keeps an attempt withheld in its own run withheld even when another run disclosed its configuration', () => {
+    const retargeted = (base, runId) => {
+      const value = JSON.parse(JSON.stringify(base))
+      const records = value.records.map((record) => {
+        const recordId = recordIdFor(runId, record)
+        return { ...record, recordId, recordDigest: recordDigestFor({ ...record, recordId }) }
+      })
+      return sealBaseline({
+        corpus: value.corpus,
+        run: { ...value.run, runId },
+        arms: value.arms,
+        records,
+        withheld: { arms: [], records: [] }
+      })
+    }
+    const rerun = retargeted(baseline(), 'assembled-again')
+    const stock = rerun.arms.find(({ armId }) => armId === 'stock')
+    const stockRecords = rerun.records.filter(({ armId }) => armId === 'stock')
+    const first = stockRecords[0]
+    const withheldRerun = sealBaseline({
+      corpus: rerun.corpus,
+      run: rerun.run,
+      arms: rerun.arms.filter(({ armId }) => armId !== 'stock'),
+      records: rerun.records.filter(({ armId }) => armId !== 'stock'),
+      withheld: {
+        arms: [
+          {
+            armId: 'stock',
+            role: 'control',
+            configurationDigest: stock.configurationDigest,
+            withheldBecause: 'field-not-portable'
+          }
+        ],
+        records: stockRecords.map((record) => withoutContent(record, 'configuration-withheld'))
+      }
+    })
+    expect(readBaselineExport(withheldRerun)).toMatchObject({ ok: true })
+    const file = workEvidenceFile([baseline(), withheldRerun])
+    const withheld = file.records.find(({ id }) => id === `benchmark:${first.recordId}`)
+    expect(withheld.configurations).toEqual([])
+    expect(withheld.task.arm).toContain('withheld')
+    expect(withheld.attempts[0].configuration).toEqual({ unknown: 'withheld' })
+    expect(withheld.attempts[0].spend).toEqual({ unknown: 'withheld' })
+  })
+
+  it('imports the stored real redacted baseline into Evaluations records, twice counting once', async () => {
+    const stored = await storedBaseline()
+    const file = workEvidenceFile([stored, stored])
+    expect(readableFile.parse(file)).toEqual(file)
+    const planned = stored.coverage.arms.reduce((sum, { planned: count }) => sum + count, 0)
+    expect(planned).toBe(60)
+    expect(file.records).toHaveLength(planned)
+    expect(new Set(file.records.map(({ id }) => id)).size).toBe(planned)
+    for (const record of file.records) {
+      workEvidenceRecord.parse(record)
+    }
+    expect(file.records.some(({ task }) => task.arm.includes('synthetic'))).toBe(true)
+    expect(file.records.some(({ task }) => task.arm.includes('live'))).toBe(true)
+  })
+
+  it('refuses a variant of the stored baseline that changes a result', async () => {
+    const stored = await storedBaseline()
+    const conflicting = JSON.parse(JSON.stringify(stored))
+    const record = conflicting.records.find(
+      ({ armId, status }) => armId === 'pi-bolt-scripted' && status === 'completed'
+    )
+    record.final = { ...record.final, verified: false, acceptancePassed: 0 }
+    record.reason = 'acceptance-failed'
+    record.recordDigest = recordDigestFor(record)
+    const resealed = sealBaseline({
+      corpus: conflicting.corpus,
+      run: conflicting.run,
+      arms: conflicting.arms,
+      records: conflicting.records,
+      withheld: conflicting.withheld
+    })
+    expect(readBaselineExport(resealed)).toMatchObject({ ok: true })
+    expect(() => workEvidenceFile([stored, resealed])).toThrow('cannot be imported')
   })
 })

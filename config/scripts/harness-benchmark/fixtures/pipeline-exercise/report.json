@@ -347,12 +347,12 @@
     {
       "armId": "pi-durable",
       "role": "comparator",
-      "evidence": "live",
+      "evidence": "synthetic",
       "harness": "pi-durable",
       "harnessVersion": null,
       "model": null,
       "effort": null,
-      "configurationDigest": "b11c75bb8d8cf2c08d84b091088007848170a503c3b319f1f09e17ef22273152",
+      "configurationDigest": "c8c0e1eef4a4d6ca8ec116774834aa7ba8a1c0923c1852dc38d54417aefbfe4b",
       "planned": 15,
       "scored": 0,
       "statuses": {
@@ -473,7 +473,7 @@
       "control": "pi-bolt-scripted",
       "comparator": "pi-durable",
       "cohort": "not-comparable",
-      "why": "different-evidence",
+      "why": "no-scored-attempts",
       "pairs": null
     }
   ]

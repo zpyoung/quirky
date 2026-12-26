@@ -58,6 +58,32 @@ describe('denominators', () => {
     expect(text).toContain('none of 0')
     expect(text).not.toMatch(/NaN|Infinity|undefined/)
   })
+  it('never compares an arm with itself or its equal configuration', () => {
+    const value = assembleRunRecords([control(), comparator()])
+    value.arms[1] = {
+      ...value.arms[1],
+      configuration: value.arms[0].configuration,
+      configurationDigest: value.arms[0].configurationDigest
+    }
+    expect(buildReport(value).comparisons).toEqual([
+      expect.objectContaining({ cohort: 'not-comparable', why: 'same-configuration', pairs: null })
+    ])
+  })
+
+  it('formats a report with no complete arm instead of failing', () => {
+    const value = assembleRunRecords([control()])
+    const text = formatReport(
+      buildReport({
+        corpus: value.corpus,
+        run: value.run,
+        arms: value.arms,
+        records: [],
+        withheld: { arms: [], records: value.records.map(({ armId }) => ({ armId })) }
+      })
+    )
+    expect(text).toContain('No arm has a complete copy')
+    expect(text).not.toMatch(/NaN|Infinity|undefined/)
+  })
 })
 
 describe('results', () => {
