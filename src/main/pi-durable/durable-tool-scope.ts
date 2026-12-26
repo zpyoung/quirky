@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { realpath, stat } from 'node:fs/promises'
 import { isFloatingWorkspaceId } from '../../shared/floating-workspace-worktree'
 
@@ -121,7 +122,7 @@ export class PiDurableToolScopeResolver {
       root,
       projectKey,
       // A grant source that cannot name the workspace's project cannot authorize writes.
-      grantEstablished: typeof this.source.projectKey !== 'function' || projectKey !== null
+      grantEstablished: projectKey !== null
     }
     return this.pinned
   }
@@ -139,4 +140,11 @@ export class PiDurableToolScopeResolver {
     }
     return this.source.resolveWorkspacePath(this.workspaceId)
   }
+}
+
+/** Binds an owner approval to the exact host, workspace, root and grant it was given under. */
+export function durableScopeKey(scope: PiDurableToolScope): string {
+  return createHash('sha256')
+    .update(JSON.stringify([scope.hostId, scope.workspaceId, scope.root, scope.projectKey]))
+    .digest('hex')
 }

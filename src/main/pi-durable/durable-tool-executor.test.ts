@@ -1,5 +1,13 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -16,13 +24,29 @@ import {
   type PiDurableWriteRequest
 } from './durable-tool-executor'
 import { PiDurableToolReceipts } from './durable-tool-receipts'
-import { PiDurableToolRefusal, PiDurableToolScopeResolver } from './durable-tool-scope'
+import {
+  PiDurableToolRefusal,
+  PiDurableToolScopeResolver,
+  durableScopeKey
+} from './durable-tool-scope'
 import { PiDurableSessionTools } from './durable-session-tools'
 import { durableVerificationVerdict } from './durable-verification'
 
 let root: string
 let state: string
 let receiptsDir: string
+
+/** The scope key the test executor's resolver pins for `root` under its test grant. */
+function scopeKeyForRoot(): string {
+  return durableScopeKey({
+    hostId: 'local',
+    workspaceId: 'folder:chat-workspace',
+    kind: 'folder',
+    root: realpathSync(root),
+    projectKey: 'project:test',
+    grantEstablished: true
+  })
+}
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'pi-durable-tools-root-'))
   state = mkdtempSync(join(tmpdir(), 'pi-durable-tools-state-'))
@@ -39,14 +63,15 @@ function executor(
     active?: () => boolean
     resolvePath?: (workspaceId: string) => Promise<string>
     receipts?: PiDurableToolReceipts
-    consumeApproval?: (request: PiDurableWriteRequest) => void
+    consumeApproval?: (request: PiDurableWriteRequest, scopeKey: string) => void
     onReceiptFailed?: (error: unknown) => void
   } = {}
 ) {
   const resolver = new PiDurableToolScopeResolver(
     {
       hostId: 'local',
-      resolveWorkspacePath: options.resolvePath ?? (async () => root)
+      resolveWorkspacePath: options.resolvePath ?? (async () => root),
+      projectKey: async () => 'project:test'
     },
     'folder:chat-workspace'
   )
@@ -235,25 +260,26 @@ describe('owner approval consumption', () => {
     const receipts = new PiDurableToolReceipts(receiptsDir)
     const approvals = approvalsWith(receipts)
     const digest = writeInputDigest({ path: 'note.txt', content: 'hello\n', expectedDigest: null })
-    receipts.recordApproval('task-1', digest, true, Date.now() + 60_000)
-    approvals.consume('task-1', digest)
-    expect(() => approvals.consume('task-1', digest)).toThrow(PiDurableToolRefusal)
+    receipts.recordApproval('task-1', digest, true, Date.now() + 60_000, 'scope-a')
+    expect(() => approvals.consume('task-1', digest, 'scope-b')).toThrow(/another workspace/)
+    approvals.consume('task-1', digest, 'scope-a')
+    expect(() => approvals.consume('task-1', digest, 'scope-a')).toThrow(PiDurableToolRefusal)
     const reloaded = approvalsWith(new PiDurableToolReceipts(receiptsDir))
-    expect(() => reloaded.consume('task-1', digest)).toThrow(PiDurableToolRefusal)
+    expect(() => reloaded.consume('task-1', digest, 'scope-a')).toThrow(PiDurableToolRefusal)
   })
 
   it('refuses denied, expired, withdrawn and missing approvals', () => {
     const receipts = new PiDurableToolReceipts(receiptsDir)
     const approvals = approvalsWith(receipts)
     const digest = 'd'.repeat(64)
-    expect(() => approvals.consume('task-1', digest)).toThrow(PiDurableToolRefusal)
-    receipts.recordApproval('task-1', digest, false, Date.now() + 60_000)
-    expect(() => approvals.consume('task-1', digest)).toThrow(/refused/)
-    receipts.recordApproval('task-2', digest, true, Date.now() - 1)
-    expect(() => approvals.consume('task-2', digest)).toThrow(/expired/)
-    receipts.recordApproval('task-3', digest, true, Date.now() + 60_000)
+    expect(() => approvals.consume('task-1', digest, 'scope-a')).toThrow(PiDurableToolRefusal)
+    receipts.recordApproval('task-1', digest, false, Date.now() + 60_000, 'scope-a')
+    expect(() => approvals.consume('task-1', digest, 'scope-a')).toThrow(/refused/)
+    receipts.recordApproval('task-2', digest, true, Date.now() - 1, 'scope-a')
+    expect(() => approvals.consume('task-2', digest, 'scope-a')).toThrow(/expired/)
+    receipts.recordApproval('task-3', digest, true, Date.now() + 60_000, 'scope-a')
     receipts.withdrawApprovals('task-3')
-    expect(() => approvals.consume('task-3', digest)).toThrow(/stopped/)
+    expect(() => approvals.consume('task-3', digest, 'scope-a')).toThrow(/stopped/)
   })
 })
 
@@ -317,9 +343,9 @@ describe('approval-bound writes under race and revocation', () => {
     return executor({
       receipts,
       resolvePath: options.resolvePath,
-      consumeApproval: (request) => {
+      consumeApproval: (request, scopeKey) => {
         const record = receipts.approval(request.taskId, request.inputDigest)
-        if (!record?.allow || record.consumed || record.withdrawn) {
+        if (!record?.allow || record.scopeKey !== scopeKey || record.consumed || record.withdrawn) {
           throw new PiDurableToolRefusal(
             'approval-required',
             'This edit has no owner approval, so it did not run.'
@@ -335,7 +361,13 @@ describe('approval-bound writes under race and revocation', () => {
     request: PiDurableWriteRequest,
     allow = true
   ): void {
-    receipts.recordApproval(request.taskId, request.inputDigest, allow, Date.now() + 60_000)
+    receipts.recordApproval(
+      request.taskId,
+      request.inputDigest,
+      allow,
+      Date.now() + 60_000,
+      scopeKeyForRoot()
+    )
   }
 
   it('refuses arguments changed after approval, and an approval for other arguments', async () => {
@@ -583,9 +615,9 @@ describe('revoked host scope', () => {
         }
         return root
       },
-      consumeApproval: (request) => {
+      consumeApproval: (request, scopeKey) => {
         const record = receipts.approval(request.taskId, request.inputDigest)
-        if (!record?.allow || record.consumed) {
+        if (!record?.allow || record.scopeKey !== scopeKey || record.consumed) {
           throw new PiDurableToolRefusal('approval-required', 'No approval.')
         }
         receipts.consumeApproval(request.taskId, request.inputDigest)
@@ -593,7 +625,13 @@ describe('revoked host scope', () => {
     })
     await resolver.resolve()
     const approved = writeRequest()
-    receipts.recordApproval(approved.taskId, approved.inputDigest, true, Date.now() + 60_000)
+    receipts.recordApproval(
+      approved.taskId,
+      approved.inputDigest,
+      true,
+      Date.now() + 60_000,
+      scopeKeyForRoot()
+    )
     available = false
     expect((await refused(tools.writeFile(approved))).code).toBe('scope-unavailable')
     expect(existsSync(join(root, 'note.txt'))).toBe(false)
@@ -726,6 +764,22 @@ describe('unestablished grant fails writes closed', () => {
       'scope-unavailable'
     )
     expect(readFileSync(join(root, 'note.txt'), 'utf8')).toBe('body\n')
+  })
+
+  it('denies writes when the host supplies no grant callback at all', async () => {
+    const resolver = new PiDurableToolScopeResolver(
+      { hostId: 'local', resolveWorkspacePath: async () => root },
+      'folder:chat-workspace'
+    )
+    expect((await resolver.resolve()).grantEstablished).toBe(false)
+    const tools = new PiDurableToolExecutor({
+      resolveScope: () => resolver.resolve(),
+      receipts: new PiDurableToolReceipts(receiptsDir),
+      isActive: () => true,
+      toolBuild: 'test'
+    })
+    expect((await refused(tools.writeFile(writeRequest()))).code).toBe('scope-unavailable')
+    expect(existsSync(join(root, 'note.txt'))).toBe(false)
   })
 })
 

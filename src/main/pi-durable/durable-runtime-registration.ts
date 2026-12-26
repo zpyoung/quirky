@@ -16,13 +16,13 @@ import type {
 import { agentSessionPinnedLaunchDirectory } from '../runtime/agent-session-record-launch-directory'
 import { piDurableModelAccess, PRACTICE_MODEL_ID } from './durable-model-access'
 import { PiDurableSessionAdapter } from './durable-session-adapter'
-import type { PiDurableSessionToolDeps } from './durable-session-tools'
 import {
   isPiDurableStopSaved,
   PI_DURABLE_HOME_VARIABLE,
   piDurableHome
 } from './durable-session-storage'
 import { PiDurableWakeSchedule, type PiDurableWakeChat } from './durable-wake-schedule'
+import type { PiDurableSessionToolDeps } from './durable-session-tools'
 import {
   PI_DURABLE_TRANSPORT,
   piDurableLaunchPart,

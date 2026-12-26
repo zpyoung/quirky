@@ -12,6 +12,7 @@ export type PiDurableApprovalNeed = {
   digest: string
   bytes: number
   expiresAt: number
+  scopeKey: string
 }
 
 const requestKey = (taskId: string): string => `tool-approval:${taskId}`
@@ -75,12 +76,18 @@ export class PiDurableToolApprovals {
   }
 
   /** Consumes the decision bound to this write digest. Throws unless the person approved it. */
-  consume(taskId: string, digest: string): void {
+  consume(taskId: string, digest: string, scopeKey: string): void {
     const record = this.receipts.approval(taskId, digest)
     if (!record) {
       throw new PiDurableToolRefusal(
         'approval-required',
         'This edit has no owner approval, so it did not run.'
+      )
+    }
+    if (record.scopeKey !== scopeKey) {
+      throw new PiDurableToolRefusal(
+        'approval-required',
+        'This approval was given for another workspace or grant, so no edit ran.'
       )
     }
     if (record.withdrawn) {
@@ -121,7 +128,13 @@ export class PiDurableToolApprovals {
     try {
       await commit()
       if (answer) {
-        this.receipts.recordApproval(need.taskId, need.digest, answer === 'approve', need.expiresAt)
+        this.receipts.recordApproval(
+          need.taskId,
+          need.digest,
+          answer === 'approve',
+          need.expiresAt,
+          need.scopeKey
+        )
         this.needs.delete(need.taskId)
         await this.deliver(need, answer === 'approve')
       }

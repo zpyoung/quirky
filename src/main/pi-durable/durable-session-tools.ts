@@ -5,7 +5,11 @@ import type { JsonlRpcTimelineLane } from '../jsonl-rpc/timeline-lane'
 import { PiDurableToolApprovals } from './durable-tool-approvals'
 import { PiDurableToolExecutor } from './durable-tool-executor'
 import { PiDurableToolReceipts } from './durable-tool-receipts'
-import { PiDurableToolRefusal, PiDurableToolScopeResolver } from './durable-tool-scope'
+import {
+  PiDurableToolRefusal,
+  PiDurableToolScopeResolver,
+  durableScopeKey
+} from './durable-tool-scope'
 import {
   durableVerificationVerdict,
   type PiDurableVerificationVerdict
@@ -43,6 +47,7 @@ export class PiDurableSessionTools {
   readonly approvals: PiDurableToolApprovals
   private readonly executor: PiDurableToolExecutor
   private readonly receipts: PiDurableToolReceipts
+  private readonly resolver: PiDurableToolScopeResolver
   private readonly pendingCorrections = new Map()
 
   constructor(
@@ -82,25 +87,36 @@ export class PiDurableSessionTools {
       },
       deps.workspaceId
     )
+    this.resolver = resolver
     this.executor = new PiDurableToolExecutor({
       resolveScope: () => resolver.resolve(),
       receipts,
       isActive: deps.isActive,
       toolBuild: deps.toolBuild,
-      consumeApproval: (request) => this.approvals.consume(request.taskId, request.inputDigest),
+      consumeApproval: (request, scopeKey) =>
+        this.approvals.consume(request.taskId, request.inputDigest, scopeKey),
       onReceiptFailed: deps.onReceiptFailed
     })
   }
 
-  /** Opens the owner card for a write the worker parked. */
+  /** Opens the owner card for a write the worker parked, bound to the scope it was asked under. */
   need(frame: PiDurableApprovalNeeded): void {
+    void this.needAsync(frame).catch(() => undefined)
+  }
+
+  private async needAsync(frame: PiDurableApprovalNeeded): Promise<void> {
+    const scopeKey = await this.resolver
+      .resolve()
+      .then(durableScopeKey)
+      .catch(() => '')
     this.approvals.need({
       taskId: frame.taskId,
       tool: 'write_file',
       path: frame.path,
       digest: frame.digest,
       bytes: frame.bytes,
-      expiresAt: frame.expiresAt
+      expiresAt: frame.expiresAt,
+      scopeKey
     })
   }
 

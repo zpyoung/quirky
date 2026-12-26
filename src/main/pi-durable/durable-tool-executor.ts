@@ -9,7 +9,11 @@ import {
   type EffectObservation
 } from '../../packages/plugin-sdk/effect-receipts'
 import { writePluginFileAtomically } from '../plugins/plugin-atomic-file-write'
-import { PiDurableToolRefusal, type PiDurableToolScope } from './durable-tool-scope'
+import {
+  PiDurableToolRefusal,
+  durableScopeKey,
+  type PiDurableToolScope
+} from './durable-tool-scope'
 import type { PiDurableToolReceipts } from './durable-tool-receipts'
 
 export const MAX_TOOL_FILE_BYTES = 256 * 1024
@@ -154,7 +158,7 @@ export type PiDurableToolExecutorDeps = {
   /** The pinned worker build; a write planned under another build cannot replay. */
   toolBuild: string
   /** Consumes the owner approval for this exact write digest; throws a refusal when none holds. */
-  consumeApproval?: (request: PiDurableWriteRequest) => void
+  consumeApproval?: (request: PiDurableWriteRequest, scopeKey: string) => void
   onReceiptFailed?: (error: unknown) => void
 }
 
@@ -380,7 +384,7 @@ export class PiDurableToolExecutor {
       )
     }
     this.requireActive()
-    this.deps.consumeApproval?.(request)
+    this.deps.consumeApproval?.(request, durableScopeKey(scope))
     if (!this.deps.receipts.stored(request.operationId)) {
       this.deps.receipts.recordIntent(identity, {
         path: request.path,

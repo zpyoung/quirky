@@ -27,6 +27,7 @@ type ReceiptRow =
       allow: boolean
       expiresAt: number
       consumed?: boolean
+      scopeKey?: string
     }
   | { row: 'approval-consumed'; taskId: string; digest: string }
   | { row: 'approval-withdrawn'; taskId: string }
@@ -39,6 +40,7 @@ export type PiDurableToolApprovalRecord = {
   expiresAt: number
   consumed: boolean
   withdrawn: boolean
+  scopeKey: string
 }
 
 /**
@@ -102,7 +104,8 @@ export class PiDurableToolReceipts {
         allow: row.allow,
         expiresAt: row.expiresAt,
         consumed: row.consumed ?? false,
-        withdrawn: false
+        withdrawn: false,
+        scopeKey: row.scopeKey ?? ''
       })
     } else if (row.row === 'approval-consumed') {
       const record = this.approvals.get(`${row.taskId}::${row.digest}`)
@@ -149,8 +152,14 @@ export class PiDurableToolReceipts {
     return this.approvals.get(`${taskId}::${digest}`) ?? null
   }
 
-  recordApproval(taskId: string, digest: string, allow: boolean, expiresAt: number): void {
-    this.append({ row: 'approval', taskId, digest, allow, expiresAt })
+  recordApproval(
+    taskId: string,
+    digest: string,
+    allow: boolean,
+    expiresAt: number,
+    scopeKey: string
+  ): void {
+    this.append({ row: 'approval', taskId, digest, allow, expiresAt, scopeKey })
   }
 
   consumeApproval(taskId: string, digest: string): void {

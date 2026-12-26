@@ -4,7 +4,10 @@ import { dirname, join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { PiDurableToolExecutor } from '../../../src/main/pi-durable/durable-tool-executor.ts'
 import { PiDurableToolReceipts } from '../../../src/main/pi-durable/durable-tool-receipts.ts'
-import { PiDurableToolScopeResolver } from '../../../src/main/pi-durable/durable-tool-scope.ts'
+import {
+  PiDurableToolScopeResolver,
+  durableScopeKey
+} from '../../../src/main/pi-durable/durable-tool-scope.ts'
 import { startWorker } from './worker-process.mjs'
 
 const { values: options } = parseArgs({ options: { out: { type: 'string' } } })
@@ -31,7 +34,11 @@ async function openHost({ verdicts = [], approve = true } = {}) {
   const receipts = new PiDurableToolReceipts(sessionDir)
   const state = { active: true, verifyCalls: 0, approvals: [] }
   const resolver = new PiDurableToolScopeResolver(
-    { hostId: 'local', resolveWorkspacePath: async () => workspace },
+    {
+      hostId: 'local',
+      resolveWorkspacePath: async () => workspace,
+      projectKey: async () => 'folder:drill-workspace'
+    },
     'folder:drill-workspace'
   )
   const executor = new PiDurableToolExecutor({
@@ -39,8 +46,11 @@ async function openHost({ verdicts = [], approve = true } = {}) {
     receipts,
     isActive: () => state.active,
     toolBuild: 'drill',
-    consumeApproval: (request) => {
+    consumeApproval: (request, scopeKey) => {
       const record = receipts.approval(request.taskId, request.inputDigest)
+      if (record && record.scopeKey !== scopeKey) {
+        throw new Error('approval-required')
+      }
       if (!record?.allow || record.consumed || record.withdrawn || record.expiresAt <= Date.now()) {
         throw new Error('approval-required')
       }
@@ -51,7 +61,8 @@ async function openHost({ verdicts = [], approve = true } = {}) {
   let worker
   const answer = async (frame) => {
     if (frame.type === 'approval-needed') {
-      receipts.recordApproval(frame.taskId, frame.digest, approve, frame.expiresAt)
+      const scopeKey = durableScopeKey(await resolver.resolve())
+      receipts.recordApproval(frame.taskId, frame.digest, approve, frame.expiresAt, scopeKey)
       state.approvals.push(frame)
       await worker.request('tool-approval', {
         taskId: frame.taskId,
