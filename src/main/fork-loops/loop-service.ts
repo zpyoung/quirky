@@ -282,7 +282,8 @@ export class LoopService {
     this.deps.ownerDecisions?.assertMayResume(loopId)
     this.races.assertMayResume(loopId)
     const raceWorkers = this.races.panesOf(loopId)
-    assertMayResumeLoop({ loop, caller, raceWorkers, runtime: this.deps.runtime })
+    const last = this.deps.store.listIterations(loopId, { limit: 1 }).at(-1)
+    assertMayResumeLoop({ loop, caller, raceWorkers, runtime: this.deps.runtime, last })
     const reviewed = reviewedAttempt(this.deps.store, loop)
     const patch = resumePatch(reviewed)
     if (loop.pauseReason === 'checkpoint-recovery') {

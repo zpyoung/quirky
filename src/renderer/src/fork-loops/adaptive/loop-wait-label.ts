@@ -13,6 +13,11 @@ export function loopWaitLabel(
       return pauseReason ? pauseReasonLabel(pauseReason) : text
     case 'loop_race_waiting':
       return translate('fork.loops.adaptive.races.pause', 'The last race needs your answer')
+    case 'loop_race_worker_unverified':
+      return translate(
+        'fork.loops.adaptive.wait.raceWorkerUnverified',
+        "Quirky can't tell whether an agent from the last race is still running."
+      )
     case 'loop_usage_unmeasured':
       return pauseDetailLabel('usage-unmeasured')
     case 'loop_turn_unconfirmed':

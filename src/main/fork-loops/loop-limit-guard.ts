@@ -4,8 +4,9 @@ import { loopLimitRelaxations } from '../../shared/fork-loops/loop-budget-change
 import type { LoopConfig, PauseReason } from '../../shared/fork-loops/loop-types'
 import type { LoopAgentPane } from './loop-adaptive-columns'
 import { isLoopsOwnAgent, type LoopCaller } from './loop-caller'
-import { LoopStoreError, type StoredLoop } from './loop-database'
+import { LoopStoreError, type StoredIteration, type StoredLoop } from './loop-database'
 import type { LoopDriverRuntime } from './loop-driver-types'
+import { isTurnUnconfirmed } from './loop-unconfirmed-turn'
 
 const OWN_AGENT_REFUSED =
   "A loop's own agent can't change its limits or approve anything for it. Ask the person who runs the loop."
@@ -53,12 +54,16 @@ const WAITS_FOR_PERSON: ReadonlySet<PauseReason> = new Set([
   'handoff'
 ])
 
-export function assertMayResumeLoop(args: LoopLimitGuardArgs): void {
+/** `last` is the newest iteration, for a caller that would send its prompt again. */
+export function assertMayResumeLoop(
+  args: LoopLimitGuardArgs & { last?: StoredIteration | undefined }
+): void {
   const { config, pauseReason, pauseDetail, pauseRequested } = args.loop
   const needsPerson =
     pauseReason === 'measurement-unavailable'
       ? pauseDetail?.includes(PERSON_NEEDED_PREFIX)
-      : pauseReason && WAITS_FOR_PERSON.has(pauseReason)
+      : (pauseReason && WAITS_FOR_PERSON.has(pauseReason)) ||
+        isTurnUnconfirmed(args.loop, args.last)
   if (config.adaptive && (pauseRequested || needsPerson)) {
     assertNotOwnAgent(args)
   }

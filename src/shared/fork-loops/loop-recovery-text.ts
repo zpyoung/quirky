@@ -10,6 +10,8 @@ export const LOOP_WAIT_TEXT = {
   loop_decision_unconfirmed: ADAPTIVE_NEXT_STEP_TEXT['check-files'],
   loop_host_unreachable: 'The agent host is unreachable, so the loop is not advancing.',
   loop_race_waiting: 'The last race needs your answer',
+  loop_race_worker_unverified:
+    "Quirky can't tell whether an agent from the last race is still running.",
   loop_usage_unmeasured: ADAPTIVE_PAUSE_DETAIL_TEXT['usage-unmeasured'],
   loop_turn_unconfirmed:
     "Quirky can't confirm what the agent did with its last prompt. Check its tab first, because resuming may send the same prompt again.",
@@ -51,6 +53,28 @@ export function shownLoopWaits({ items }: Pick<RecoveryState, 'items'>): Recover
   return items.filter(
     ({ cause }, index) =>
       !SHOWN_ELSEWHERE.has(cause) && items.findIndex((item) => item.cause === cause) === index
+  )
+}
+
+/** Whether a shown wait already says what the pause detail says. The CLI and the panel both ask. */
+export function waitsCoverPauseDetail(
+  waits: readonly Pick<RecoveryItem, 'cause'>[],
+  { pauseReason }: Pick<LoopSnapshot, 'pauseReason'>
+): boolean {
+  return (
+    pauseReason === 'unverifiable' && waits.some(({ cause }) => cause === 'loop_turn_unconfirmed')
+  )
+}
+
+/** Whether the shown waits already name an agent the loop started that may still run. */
+export function waitsNameStartedAgents(
+  recovery: Pick<RecoveryState, 'items'> | undefined
+): boolean {
+  return Boolean(
+    recovery?.items.some(
+      ({ cause }) =>
+        cause === 'loop_started_agent_unverified' || cause === 'loop_started_agent_not_stopped'
+    )
   )
 }
 

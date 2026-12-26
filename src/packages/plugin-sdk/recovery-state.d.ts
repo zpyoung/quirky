@@ -62,6 +62,7 @@ export type RecoveryBlock =
   | 'answer-loop-decision'
   | 'answer-loop-race'
   | 'answer-loop-usage'
+  | 'raise-loop-limit'
   /** The action works, through that tool. */
   | 'use-runs-stop'
   | 'use-loop-resume'

@@ -76,7 +76,8 @@ const REASON_TEXT = {
   'use-loop-stop': 'Use quirky loop stop with this revision, or open the loop.',
   'answer-loop-decision': 'Answer the pending decision first.',
   'answer-loop-race': 'Answer the race first.',
-  'answer-loop-usage': 'Say what to count for the unmeasured usage first.'
+  'answer-loop-usage': 'Say what to count for the unmeasured usage first.',
+  'raise-loop-limit': 'The loop reached a limit. Raise that limit first.'
 }
 
 const DONE_ELSEWHERE = ['use-runs-stop', 'use-loop-resume', 'use-loop-stop']

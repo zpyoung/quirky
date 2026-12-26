@@ -55,7 +55,8 @@ export type LoopOwnerDecisionsView = z.infer<typeof LoopOwnerDecisionsSchema>
 
 /**
  * Counters a client sends back so the host can refuse a request made against an older loop.
- * `config` moves when a setting changes; `action` also moves when the loop pauses, resumes or ends.
+ * `config` moves when a setting changes; `action` also moves when the loop pauses, resumes or ends,
+ * and when someone answers what a paused loop waits for.
  */
 export const LoopRevisionsSchema = z.object({ action: CountSchema, config: CountSchema }).strict()
 export type LoopRevisions = z.infer<typeof LoopRevisionsSchema>

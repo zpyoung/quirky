@@ -1553,6 +1553,7 @@
           "hostTooOld": "このホストの Quirky のバージョンでは、このループが待っている理由や不確かな点を表示できません。ホストの Quirky を更新してください。",
           "turnUnconfirmed": "Agent が最後のプロンプトをどう処理したか、Quirky には確認できません。再開すると同じプロンプトがもう一度送信されることがあるため、先にタブを確認してください。",
           "agentWaiting": "Agent がタブであなたの対応を待っています。",
+          "raceWorkerUnverified": "前回のレースの Agent がまだ実行中か、Quirky には判断できません。",
           "startedAgentUnverified": "このループが開始した Agent がまだ実行中か、Quirky には判断できません。",
           "startedAgentNotStopped": "このループが開始した Agent に停止を求めましたが、停止したか Quirky には確認できません。"
         }

@@ -1,12 +1,14 @@
 import { z } from 'zod'
 import {
   isRaceOpen,
+  isRaceWaiting,
   type RacePurpose,
   type RaceState,
   type RaceWorkerState
 } from '../../shared/fork-loops/loop-race'
 import type { LoopRaceConfig, RaceApproach } from '../../shared/fork-loops/loop-race-config'
 import type Database from '../sqlite/sync-database'
+import { moveActionRevision } from './loop-action-revision'
 import { LoopStoreError, type LoopDatabase } from './loop-database'
 import { nullableJson } from './loop-json-columns'
 import { writeLoopRecords } from './loop-database-write'
@@ -181,7 +183,7 @@ export class LoopRaceStore {
         throw new LoopStoreError('loop_invalid_transition', "This loop's last race isn't finished.")
       }
       // a request made against what the person saw before this race must not start another one
-      db.prepare('UPDATE loops SET action_revision = action_revision + 1 WHERE id = ?').run(loopId)
+      moveActionRevision(db, loopId)
       db.prepare(
         `INSERT INTO loop_races (id, loop_id, revision, state, purpose, source, compare_with,
            config_json, wave, created_at) VALUES (?, ?, 0, 'requested', ?, ?, ?, ?, 1, ?)`
@@ -236,6 +238,9 @@ export class LoopRaceStore {
         .run(...valuesOf(pairs), state, ended, race.id, race.state, race.revision)
       if (changes !== 1) {
         throw new LoopRaceMovedOnError(race.id)
+      }
+      if (isRaceWaiting(race)) {
+        moveActionRevision(db, race.loopId)
       }
       return this.require(race.id)
     })

@@ -22,7 +22,8 @@ import { isRaceWaiting } from '../../../shared/fork-loops/loop-race'
 import {
   lacksLoopRecovery,
   loopRecoveryOf,
-  shownLoopWaits
+  shownLoopWaits,
+  waitsCoverPauseDetail
 } from '../../../shared/fork-loops/loop-recovery-text'
 import type { AdaptiveLoopStatus } from '../../../shared/fork-loops/adaptive-loop-status'
 import { adaptiveStatusLabel, iterationResultLabel } from './adaptive/adaptive-status-labels'
@@ -378,12 +379,13 @@ export function LastCheck({
       ? translate('fork.loops.adaptive.races.pause', 'The last race needs your answer')
       : pauseReasonLabel(loop.pauseReason)
   const recovery = loopRecoveryOf(loop, capabilities)
+  const waits = recovery ? shownLoopWaits(recovery) : []
   const reasons = recovery
-    ? shownLoopWaits(recovery).map((wait) => loopWaitLabel(wait, loop))
+    ? waits.map((wait) => loopWaitLabel(wait, loop))
     : reason === null
       ? []
       : [reason]
-  const detail = pauseDetailText(loop)
+  const detail = waitsCoverPauseDetail(waits, loop) ? undefined : pauseDetailText(loop)
   const isUnexplained = lacksLoopRecovery(loop, capabilities)
   if (!last && reasons.length === 0 && !detail && !isUnexplained) {
     return null

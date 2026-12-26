@@ -25,12 +25,13 @@ import type {
   LoopAgentsSummary,
   LoopAgentSessionView
 } from '../../shared/fork-loops/loop-agent-report'
+import { UNCONFIRMED_PROMPT_DETAIL } from '../../shared/fork-loops/loop-decision-rules'
 import type { LoopCheckpointPolicy } from '../../shared/fork-loops/loop-checkpoint-policy'
 import {
   LOOP_RECOVERY_UNSUPPORTED_TEXT,
   LOOP_WAIT_TEXT
 } from '../../shared/fork-loops/loop-recovery-text'
-import type { LoopConfig, LoopSnapshot } from '../../shared/fork-loops/loop-types'
+import type { LoopConfig, LoopSnapshot, PauseReason } from '../../shared/fork-loops/loop-types'
 import type { HandlerContext } from '../dispatch'
 import { RuntimeClientError } from '../runtime/types'
 import { LOOP_HANDLERS } from './handlers'
@@ -167,6 +168,58 @@ describe('why a loop waits', () => {
     expect(shown()).toContain('quirky loop resume loop-1 --revision 9')
     expect(shown()).toContain('quirky loop stop loop-1 --revision 9')
     expect(shown()).not.toContain(LOOP_RECOVERY_UNSUPPORTED_TEXT)
+  })
+
+  it('gives the warning about a lost connection once', async () => {
+    const lost = loop(
+      {},
+      {
+        state: 'paused',
+        pauseReason: 'unverifiable',
+        pauseDetail: UNCONFIRMED_PROMPT_DETAIL,
+        recovery: makeRecovery('loop_turn_unconfirmed')
+      }
+    )
+    const answered = { [LOOPS_CHANNELS.get]: lost }
+    await run('loop show', LOOP, { capabilities: NEW_HOST, answers: answered })
+    expect(shown()).toContain(`Why it paused: ${LOOP_WAIT_TEXT.loop_turn_unconfirmed}`)
+    expect(shown()).not.toContain(UNCONFIRMED_PROMPT_DETAIL)
+
+    log.mockReset()
+    await run('loop show', LOOP, { capabilities: OLD_HOST, answers: answered })
+    expect(shown()).toContain(`Detail: ${UNCONFIRMED_PROMPT_DETAIL}`)
+  })
+
+  it.each<[PauseReason, string]>([
+    ['cap-iterations', 'quirky loop resume loop-1 --add-iterations <n> --revision 9'],
+    ['cap-cost', 'quirky loop edit loop-1 --max-cost <usd>'],
+    ['cap-time', 'quirky loop edit loop-1 --max-minutes <n>']
+  ])('names the command that gets a loop past its %s', async (pauseReason, command) => {
+    const recovery = makeRecovery('loop_agent_waiting')
+    const capped = loop(
+      {},
+      {
+        state: 'paused',
+        pauseReason,
+        recovery: {
+          ...recovery,
+          items: recovery.items.map((item) => ({
+            ...item,
+            cause: 'loop_paused',
+            actions: [
+              { action: 'retry', available: false, reason: 'raise-loop-limit' },
+              { action: 'cancel', available: true, reason: 'use-loop-stop' }
+            ]
+          }))
+        }
+      }
+    )
+    await run('loop show', LOOP, {
+      capabilities: NEW_HOST,
+      answers: { [LOOPS_CHANNELS.get]: capped }
+    })
+    expect(shown()).toContain(command)
+    expect(shown()).not.toContain('quirky loop resume loop-1 --revision')
   })
 
   it('names one pending decision and offers no resume before its answer', async () => {

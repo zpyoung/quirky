@@ -242,7 +242,8 @@ describe("a loop's own agent", () => {
     ['a pause', 'pause'],
     ['a stop', 'stop'],
     ['neither', null]
-  ] as const)('after a restart during a turn, with %s asked for', async (_name, asked) => {
+  ] as const)('can not resume after a restart in a turn, with %s asked for', async (...given) => {
+    const [, asked] = given
     const first = createService({ config: adaptiveLoop({ caps }) })
     first.h.steps.push(
       ({ signal }) =>
@@ -259,13 +260,10 @@ describe("a loop's own agent", () => {
 
     const { h, service } = createService({ database: first.h.database })
     expect(service.get('loop-1')?.pauseReason).toBe('interrupted-by-restart')
-    const resumed = service.resume('loop-1', {}, OWN_AGENT)
-    await (asked
-      ? expect(resumed).rejects.toEqual(refusedWith('loop_limit_refused'))
-      : expect(resumed).resolves.toMatchObject({ state: 'running' }))
-    if (asked) {
-      await service.resume('loop-1', {}, DESKTOP)
-    }
+    await expect(service.resume('loop-1', {}, OWN_AGENT)).rejects.toEqual(
+      refusedWith('loop_limit_refused')
+    )
+    await service.resume('loop-1', {}, DESKTOP)
     expect(h.row().pauseRequested).toBe(false)
     await service.shutdown()
   })

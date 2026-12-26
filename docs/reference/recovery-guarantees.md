@@ -486,6 +486,7 @@ neither.
   decision, restore a checkpoint, choose between results, keep a worse result over one, or, while the loop waits for a person, such as
   after a pause the owner made, resume it or record an effect. It may resume after a crash, a restart,
   a usage limit or a failed measurement, because that only tries the same step again under the same limits.
+  It can't when nobody knows what came of the last prompt, because that prompt could be sent twice.
   A pause or stop someone asked for is stored first, so it still counts when a restart or a lost send ends the turn.
   Agents that its agents started through Quirky count as its own.
   This is not a security boundary. A process that hides which terminal it runs in and calls between
@@ -507,8 +508,10 @@ neither.
   an agent has rested for a minute after its loop ended, what anyone asks of it next is no longer the loop's.
 - **Why it waits**: the host describes it from what it stored
   ([recovery state](../../src/main/fork-loops/loop-recovery-state.ts)). A prompt that reached the agent, or may
-  have, before a restart or a lost connection is uncertain until a person resumes. One that was never sent isn't.
-  An agent that the loop started and nobody can see is counted, and `unknown` when its records can't be read.
+  have, before a restart, a lost connection or a failure of the host is uncertain until a person resumes. One that
+  was never sent isn't. An agent that the loop or its last race started and nobody can see is counted, and `unknown`
+  when its records can't be read. When it was lost isn't stored, so no time is given. A resume that would only
+  pause the loop again isn't offered: at a limit that is used up, or while a race result is applied.
 - **Not counted**: Codex and Pi subagents, a program or agent that an agent starts itself in a plain terminal, a
   worker on another computer, and a prompt sent to a terminal that was open already and isn't one of the loop's.
   Another loop that an agent starts has its own allowance. After a restart the loop is paused, and agents
@@ -796,10 +799,11 @@ An adaptive loop says why it waits in its loop panel, on the desktop and a paire
 | Resume                        | Goes on, and may send a prompt again whose outcome is unknown | The loop's revision | Yes                        | `loop resume`       |
 | Stop                          | Ends the loop for good                                        | The loop's revision | Yes                        | `loop stop`         |
 
-- **An action read before the loop changed is refused.** Resume and stop fail with `loop_changed`, start and end
+- **An action read before the loop changed is refused.** A setting, a pause or an answer to a decision, a race or
+  unmeasured usage counts as a change. Resume and stop fail with `loop_changed`, start and end
   nothing, and the reader gets the current state. Without `--revision`, `loop stop` ends the loop as it is now.
   An ended loop can't be resumed. **Test**: "refuses an action read before the host restarted, and starts or ends
-  nothing" in [loop-recovery-state.test.ts](../../src/main/fork-loops/loop-recovery-state.test.ts).
+  nothing" and "refuses a stop read before another device sent" in [loop-recovery-state.test.ts](../../src/main/fork-loops/loop-recovery-state.test.ts).
 - **An outage changes neither the decision nor the budget.** Nothing pressed while the host was away is sent
   later. **Test**: [paired-loop-controls.spec.ts](../../tests/e2e/paired-loop-controls.spec.ts).
 - **An older host keeps its result.** The panel and the command line say in the same words that it can't explain

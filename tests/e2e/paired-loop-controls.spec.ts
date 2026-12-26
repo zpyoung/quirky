@@ -184,7 +184,7 @@ test('an adaptive loop from the CLI keeps its allowance and one decision across 
     await test.step('what was read before the outage can neither resume nor stop the loop', async () => {
       await cli('decide', loopId, '--decision', decisionId, '--decline')
       await expect(card).toBeHidden({ timeout: 30_000 })
-      await cli('edit', loopId, '--max-iterations', '25')
+      // the answer alone makes it stale
       const stale = asked.recovery?.revision
       expect(stale).toBeDefined()
       for (const [method, params] of [

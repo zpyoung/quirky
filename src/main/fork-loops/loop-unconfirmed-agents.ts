@@ -5,7 +5,6 @@ export type UnconfirmedAgent = {
   opId: string
   n: number | null
   attempt: number | null
-  startedAt: number
   wasAskedToStop: boolean
 }
 
@@ -21,11 +20,10 @@ export function unconfirmedAgentsIn(
           ({ lastSeen, stop }) =>
             lastSeen === 'unknown' || (stop === 'unproven' && lastSeen !== 'exited')
         )
-        .map(({ opId, n, attempt, createdAt, stop }) => ({
+        .map(({ opId, n, attempt, stop }) => ({
           opId,
           n,
           attempt,
-          startedAt: createdAt,
           wasAskedToStop: stop === 'unproven'
         }))
     } catch (error) {

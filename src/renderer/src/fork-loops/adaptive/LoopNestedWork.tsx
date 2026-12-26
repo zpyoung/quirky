@@ -21,9 +21,11 @@ export function nestedAgentText({ agent, startedAs }: LoopNestedReport['agents']
 
 /** What the allowance counts. A host that says nothing about started agents doesn't count them. */
 export function LoopBudgetScope({
-  nestedWork
+  nestedWork,
+  saysUnverified = true
 }: {
   nestedWork: LoopNestedReport | undefined
+  saysUnverified?: boolean
 }): React.JSX.Element {
   if (!nestedWork) {
     return (
@@ -52,7 +54,7 @@ export function LoopBudgetScope({
               )}
         </p>
       ) : null}
-      {unverified > 0 ? (
+      {saysUnverified && unverified > 0 ? (
         <p role="status" className="text-status-warning-foreground">
           {unverified === 1
             ? translate(

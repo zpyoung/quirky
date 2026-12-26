@@ -423,7 +423,7 @@ QUIRKY loop attempts <loopId> [--limit <n>] [--json]
   iteration, `budget` what was spent and what is held, and `attempts` what was tried. When the loop
   can use more than one agent, `iterations` and `attempts` name who did the work.
 - `Why it paused` and `Needs attention` are the reasons the loop panel shows, followed by the
-  commands that work now. With `--json`, `recovery.items` holds the same reasons with their ids,
+  commands that work now. At a limit that is used up, that is the command that raises it. With `--json`, `recovery.items` holds the same reasons with their ids,
   versions and `uncertainty`, and `recovery.revision` is what `--revision` takes. `unknown` and
   `not-tracked` never mean zero. An older host sends no `recovery`, and `show` says so.
 
@@ -520,7 +520,8 @@ QUIRKY loop effect <loopId> <description> [--json]
   same and continues.
 - `effect` records something a restore cannot undo, such as a deployment.
 - The own terminal of a loop with a goal cannot use `restore --apply`, `choose` or `keep`. It cannot
-  use `resume` or `effect` while the loop waits for a person.
+  use `resume` or `effect` while the loop waits for a person, or `resume` when Quirky can't confirm
+  what came of the last prompt.
 
 ## Things to avoid
 

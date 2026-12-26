@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RECOVERY_LIMITS, type RecoveryState } from '../../packages/plugin-sdk/recovery-state'
 import { LOOP_WAIT_TEXT } from '../../shared/fork-loops/loop-recovery-text'
+import type { LoopRaceSummary } from '../../shared/fork-loops/loop-race'
 import type { LoopErrorCode, LoopSnapshot } from '../../shared/fork-loops/loop-types'
-import { adaptiveLoop } from './loop-budget.test-support'
+import { adaptiveLoop, scriptTurns } from './loop-budget.test-support'
+import type { LoopCaller } from './loop-caller'
 import {
   closeHarnessDatabases,
   createHarness,
@@ -12,6 +14,7 @@ import {
 import { LoopDatabase } from './loop-database'
 import { createLoopOwnerDecisions, proposeLoopDecision } from './loop-owner-decisions'
 import { LoopService, type LoopServiceDeps } from './loop-service'
+import { loopSnapshotOf } from './loop-snapshot'
 import { unconfirmedAgentsIn } from './loop-unconfirmed-agents'
 
 afterEach(() => {
@@ -20,6 +23,7 @@ afterEach(() => {
 })
 
 const PROMPT = 'fix the failing tests'
+const DESKTOP: LoopCaller = { kind: 'desktop', paneKey: null, terminalHandle: null }
 const refusedWith = (code: LoopErrorCode) => expect.objectContaining({ code })
 
 /** The loop's host after a restart, on the same database. */
@@ -45,6 +49,18 @@ function recoveryOf(loop: LoopSnapshot | null): RecoveryState {
 
 const actionOf = (state: RecoveryState, action: string, item = 0) =>
   state.items[item]?.actions.find((offered) => offered.action === action)
+
+/** What the host says of a loop whose latest race stands like this. */
+const raced = (h: Harness, state: LoopRaceSummary['state'], working: number): RecoveryState =>
+  recoveryOf(
+    loopSnapshotOf({
+      loop: h.row(),
+      store: h.store,
+      driver: undefined,
+      warnings: undefined,
+      race: { id: 'race-1', revision: 1, state, workers: { total: 2, working } }
+    })
+  )
 
 async function interruptedTurn(config: Parameters<typeof adaptiveLoop>[0] = {}): Promise<Harness> {
   const h = createHarness({
@@ -128,6 +144,29 @@ describe('why a loop waits', () => {
     expect(causes()).toEqual(['loop_turn_unconfirmed'])
   })
 
+  it('says the same of a prompt that this host lost sight of by failing', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const h = createHarness({ paid: true, config: adaptiveLoop() })
+    h.observeIteration.mockRejectedValueOnce(new Error('database is busy'))
+    h.driver.start()
+    await vi.waitFor(() => expect(h.row().pauseReason).toBe('crashed'))
+    const recovery = recoveryOf(restarted(h).get('loop-1'))
+    expect(recovery.items).toMatchObject([
+      { cause: 'loop_turn_unconfirmed', uncertainty: 'outcome-unknown' }
+    ])
+    expect(recovery.counters.unknownEffects).toEqual({ state: 'counted', value: 1 })
+  })
+
+  it('asks about unmeasured usage only when the loop paused for it', async () => {
+    const h = await interruptedTurn({ caps: { maxCostUsd: 5 } })
+    const loop = restarted(h).get('loop-1')
+    expect(loop?.budget?.unmeasured).toHaveLength(1)
+    const recovery = recoveryOf(loop)
+    expect(recovery.items.map(({ cause }) => cause)).toEqual(['loop_turn_unconfirmed'])
+    expect(actionOf(recovery, 'retry')).toMatchObject({ available: true })
+  })
+
   it('names the operation whose time nobody knows until a person says what to count', async () => {
     const h = await interruptedTurn({
       caps: { maxActiveMinutes: 60 },
@@ -147,6 +186,20 @@ describe('why a loop waits', () => {
       reason: 'answer-loop-usage'
     })
 
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const read = vi.spyOn(h.ledger, 'read').mockImplementation(() => {
+      throw new Error('database is busy')
+    })
+    const unread = recoveryOf(service.get('loop-1'))
+    expect(unread.items).toMatchObject([
+      { cause: 'loop_usage_unmeasured', uncertainty: 'unreadable' }
+    ])
+    expect(unread.counters.unknownEffects).toEqual({ state: 'unknown' })
+    expect(actionOf(unread, 'retry')).toMatchObject({ reason: 'answer-loop-usage' })
+    expect(actionOf(unread, 'cancel')).toMatchObject({ available: true })
+    read.mockRestore()
+    warn.mockRestore()
+
     h.ledger.acceptUnmeasured('loop-1', {
       opId: operation?.operationId ?? '',
       assumedMicros: null,
@@ -156,6 +209,9 @@ describe('why a loop waits', () => {
     const answered = recoveryOf(service.get('loop-1'))
     expect(answered.items).toMatchObject([{ cause: 'loop_paused' }])
     expect(actionOf(answered, 'retry')).toMatchObject({ available: true })
+    await expect(
+      service.stop('loop-1', 'now', { expectedRevision: waiting.revision })
+    ).rejects.toEqual(refusedWith('loop_changed'))
   })
 
   it('shows one open decision, the same before and after a restart', async () => {
@@ -194,6 +250,61 @@ describe('why a loop waits', () => {
     expect(h.prompts).toEqual([])
   })
 
+  it.each<['cap-iterations' | 'cap-cost' | 'cap-time', object, object]>([
+    ['cap-iterations', { maxIterations: 1 }, { maxIterations: 2 }],
+    ['cap-cost', { maxCostUsd: 1 }, { maxCostUsd: 2 }],
+    ['cap-time', { maxActiveMinutes: 1 }, { maxActiveMinutes: 5 }]
+  ])('offers no resume at a %s that would only pause it again', async (reason, caps, raised) => {
+    const h = createHarness({
+      paid: true,
+      config: adaptiveLoop({ caps }),
+      tree: () => 'same',
+      checks: Array(6).fill(FAIL)
+    })
+    scriptTurns(h, [{ ms: 60_000, costUsd: 1 }])
+    h.driver.start()
+    await vi.waitFor(() => expect(h.row()).toMatchObject({ state: 'paused', pauseReason: reason }))
+    const service = restarted(h)
+    expect(actionOf(recoveryOf(service.get('loop-1')), 'retry')).toMatchObject({
+      available: false,
+      reason: 'raise-loop-limit'
+    })
+    const edited = await service.edit('loop-1', { caps: raised }, {}, DESKTOP)
+    expect(actionOf(recoveryOf(edited), 'retry')).toMatchObject({ available: true })
+  })
+
+  it('offers no resume while a result of a race is being applied', () => {
+    const h = createHarness({
+      config: adaptiveLoop(),
+      loop: { state: 'paused', pauseReason: 'user' }
+    })
+    expect(actionOf(raced(h, 'applying', 0), 'retry')).toMatchObject({
+      available: false,
+      reason: 'in-progress'
+    })
+    expect(actionOf(raced(h, 'applied', 0), 'retry')).toMatchObject({ available: true })
+  })
+
+  it('counts the workers of a race that nobody saw end, also once the loop has ended', () => {
+    const h = createHarness({
+      config: adaptiveLoop(),
+      loop: { state: 'paused', pauseReason: 'user' }
+    })
+    const worker = {
+      cause: 'loop_race_worker_unverified',
+      subject: { kind: 'loop-race', id: 'race-1' },
+      uncertainty: 'outcome-unknown'
+    }
+    const paused = raced(h, 'failed', 2)
+    expect(paused.items).toMatchObject([{ cause: 'loop_paused' }, worker])
+    expect(paused.counters.unknownEffects).toEqual({ state: 'counted', value: 2 })
+    expect(actionOf(paused, 'retry', 1)).toMatchObject({ reason: 'needs-proof' })
+
+    h.store.updateLoop('loop-1', { state: 'stopped', pauseReason: null })
+    expect(raced(h, 'cancelled', 1).items).toMatchObject([worker])
+    expect(raced(h, 'cancelled', 0).items).toEqual([])
+  })
+
   it('keeps agents nobody can see apart from none and from unreadable', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const h = createHarness({
@@ -204,7 +315,6 @@ describe('why a loop waits', () => {
       opId: `op-${index}`,
       n: 1,
       attempt: 0,
-      startedAt: index,
       wasAskedToStop: false
     })
     const counted = recoveryOf(
@@ -216,6 +326,8 @@ describe('why a loop waits', () => {
     expect(counted.items).toHaveLength(RECOVERY_LIMITS.items)
     expect(counted.omitted).toBe(31 - RECOVERY_LIMITS.items)
     expect(actionOf(counted, 'retry', 1)).toMatchObject({ reason: 'needs-proof' })
+    // when each was lost isn't stored, and its start would claim a longer wait
+    expect(counted.items.every(({ since }) => since === null)).toBe(true)
 
     const unreadable = unconfirmedAgentsIn({
       openSessions: () => {
@@ -259,3 +371,35 @@ it('refuses an action read before the host restarted, and starts or ends nothing
     refusedWith('loop_invalid_transition')
   )
 })
+
+it.each(['approve', 'decline'] as const)(
+  'refuses a stop read before another device sent %s',
+  async (answer) => {
+    const database = new LoopDatabase(':memory:')
+    const h = createHarness({ database, config: adaptiveLoop() })
+    const ownerDecisions = createLoopOwnerDecisions({
+      database,
+      executors: { reset: { execute: async () => 'applied' } }
+    })
+    const { id } = proposeLoopDecision({ database, store: h.store }, 'loop-1', {
+      kind: 'reset',
+      objectiveRevision: 1,
+      title: 'Start a fresh session',
+      reason: 'The files got worse',
+      evidenceIteration: null,
+      preview: { files: [], keeps: [], cannotUndo: [] }
+    })
+    const service = restarted(h, { ownerDecisions })
+    const { revision } = recoveryOf(service.get('loop-1'))
+    await ownerDecisions.decide({ loopId: 'loop-1', decisionId: id, answer }, DESKTOP)
+
+    const stale = { expectedRevision: revision }
+    await expect(service.stop('loop-1', 'after-iteration', stale)).rejects.toEqual(
+      refusedWith('loop_changed')
+    )
+    expect(h.row().state).toBe('paused')
+    const current = recoveryOf(service.get('loop-1')).revision
+    const stopped = await service.stop('loop-1', 'now', { expectedRevision: current })
+    expect(stopped.state).toBe('stopped')
+  }
+)

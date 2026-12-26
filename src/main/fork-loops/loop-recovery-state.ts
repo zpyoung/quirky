@@ -11,12 +11,14 @@ import {
   loopActionAvailability,
   type LoopUnavailableReason
 } from '../../shared/fork-loops/loop-action-availability'
-import { isRaceWaiting } from '../../shared/fork-loops/loop-race'
+import { isRaceOpen, isRaceWaiting } from '../../shared/fork-loops/loop-race'
 import { LOOP_WAIT_TEXT, type LoopWaitCause } from '../../shared/fork-loops/loop-recovery-text'
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
 import { PAUSE_LABEL_TEXT } from '../../shared/fork-loops/pause-reason-text'
 import type { StoredIteration, StoredLoop } from './loop-database'
+import { isStillAtLimit } from './loop-reached-limit'
 import type { UnconfirmedAgent } from './loop-unconfirmed-agents'
+import { isTurnUnconfirmed } from './loop-unconfirmed-turn'
 
 export type LoopRecoveryFacts = {
   loop: StoredLoop
@@ -39,7 +41,7 @@ const RESUME_BLOCKS: Partial<Record<LoopUnavailableReason, RecoveryBlock>> = {
   'loop-ended': 'run-ended'
 }
 
-/** The checks that `LoopService.resume` makes, as far as a snapshot can tell. */
+/** What would refuse a resume or pause the loop again at once, as far as a snapshot can tell. */
 function resumeBlock(snapshot: LoopSnapshot): RecoveryBlock {
   const resume = loopActionAvailability('resume', {
     loop: snapshot,
@@ -49,24 +51,29 @@ function resumeBlock(snapshot: LoopSnapshot): RecoveryBlock {
   if (!resume.available) {
     return RESUME_BLOCKS[resume.reason] ?? 'not-offered'
   }
-  return snapshot.budget?.unmeasured.length ? 'answer-loop-usage' : 'use-loop-resume'
+  if (snapshot.race?.state === 'applying') {
+    return 'in-progress'
+  }
+  if (snapshot.pauseDetail === 'usage-unmeasured') {
+    return 'answer-loop-usage'
+  }
+  return isStillAtLimit(snapshot) ? 'raise-loop-limit' : 'use-loop-resume'
+}
+
+/** Workers of the latest race that no race watches any more and nobody saw end. */
+function strayRaceWorkers(snapshot: LoopSnapshot): number {
+  const { race, state } = snapshot
+  const isUnwatched =
+    race && (state === 'paused' || isEnded(snapshot) || isRaceWaiting(race) || !isRaceOpen(race))
+  return isUnwatched ? race.workers.working : 0
 }
 
 type Wait = Pick<RecoveryItemDraft, 'subject' | 'evidence'> &
   Partial<RecoveryItemDraft> & { cause: string; since: string | null }
 
-/** Its prompt reached the agent, or may have, and nothing says what came of it. */
-function unconfirmedTurn({ loop, iterations }: LoopRecoveryFacts): StoredIteration | undefined {
-  const last = iterations.at(-1)
-  const isLost =
-    (loop.pauseReason === 'unverifiable' && last?.endReason !== 'settled') ||
-    (loop.pauseReason === 'interrupted-by-restart' && last?.endReason === 'interrupted')
-  return loop.state === 'paused' && isLost && last && last.promptSent !== '' ? last : undefined
-}
-
 function waitsOf(facts: LoopRecoveryFacts): Wait[] {
-  const { loop, snapshot, unconfirmedAgents } = facts
-  const { state, pauseReason, unverifiableSince } = snapshot
+  const { loop, snapshot, iterations, unconfirmedAgents } = facts
+  const { state, pauseReason, unverifiableSince, race } = snapshot
   const waits: Wait[] = []
   const add = (cause: LoopWaitCause, wait: Omit<Wait, 'cause'>): void => {
     waits.push({ cause, text: LOOP_WAIT_TEXT[cause], ...wait })
@@ -92,7 +99,6 @@ function waitsOf(facts: LoopRecoveryFacts): Wait[] {
         evidence: [{ kind: 'loop-decision', id: last.id, state: 'available' }]
       })
     }
-    const { race } = snapshot
     if (race && isRaceWaiting(race)) {
       add('loop_race_waiting', {
         subject: { kind: 'loop-race', id: race.id },
@@ -101,8 +107,8 @@ function waitsOf(facts: LoopRecoveryFacts): Wait[] {
         evidence: [{ kind: 'race', id: race.id, state: 'available' }]
       })
     }
-    const turn = unconfirmedTurn(facts)
-    if (turn) {
+    const turn = iterations.at(-1)
+    if (turn && isTurnUnconfirmed(loop, turn)) {
       const id = `${turn.n}.${turn.attempt}`
       add('loop_turn_unconfirmed', {
         subject: { kind: 'loop-turn', id },
@@ -113,8 +119,8 @@ function waitsOf(facts: LoopRecoveryFacts): Wait[] {
       })
     }
     const subject = { kind: 'loop' as const, id: loop.id }
-    // usage explains a pause only when the loop paused for it
-    if (pauseReason && waits.length === 0 && snapshot.pauseDetail !== 'usage-unmeasured') {
+    const waitsForUsage = snapshot.pauseDetail === 'usage-unmeasured'
+    if (pauseReason && waits.length === 0 && !waitsForUsage) {
       const detail = adaptivePauseDetailCode(snapshot)
       const mayStillRun = detail === 'turn-did-not-stop' || detail === 'agent-did-not-stop'
       waits.push({
@@ -139,8 +145,17 @@ function waitsOf(facts: LoopRecoveryFacts): Wait[] {
     if (state === 'needs-you') {
       add('loop_agent_waiting', { subject, since: null, evidence: [] })
     }
-    // a running loop asks for it only once it can't go on
-    for (const { operationId, attempt } of pauseReason ? (snapshot.budget?.unmeasured ?? []) : []) {
+    // any other pause goes on without that answer
+    if (waitsForUsage && !snapshot.budget) {
+      add('loop_usage_unmeasured', {
+        subject,
+        since: null,
+        uncertainty: 'unreadable',
+        evidence: [{ kind: 'budget', id: loop.id, state: 'inaccessible' }]
+      })
+    }
+    const unmeasured = waitsForUsage ? (snapshot.budget?.unmeasured ?? []) : []
+    for (const { operationId, attempt } of unmeasured) {
       add('loop_usage_unmeasured', {
         subject: { kind: 'loop-usage', id: operationId },
         attempt,
@@ -152,11 +167,23 @@ function waitsOf(facts: LoopRecoveryFacts): Wait[] {
   if (!isEnded(snapshot)) {
     addOpen()
   }
-  for (const { opId, attempt, startedAt, wasAskedToStop } of unconfirmedAgents ?? []) {
+  if (race && strayRaceWorkers(snapshot) > 0) {
+    add('loop_race_worker_unverified', {
+      subject: { kind: 'loop-race', id: race.id },
+      version: `${race.revision}`,
+      since: null,
+      uncertainty: 'outcome-unknown',
+      nextWake: { kind: 'unknown' },
+      retryPolicy: 'after-proof',
+      evidence: [{ kind: 'race', id: race.id, state: 'inaccessible' }]
+    })
+  }
+  for (const { opId, attempt, wasAskedToStop } of unconfirmedAgents ?? []) {
     add(wasAskedToStop ? 'loop_started_agent_not_stopped' : 'loop_started_agent_unverified', {
       subject: { kind: 'child-task', id: opId },
       attempt,
-      since: isoTime(startedAt),
+      // when it was last seen isn't stored
+      since: null,
       uncertainty: 'outcome-unknown',
       nextWake: { kind: 'unknown' },
       retryPolicy: 'after-proof',
@@ -198,6 +225,12 @@ export function loopRecoveryStateOf(facts: LoopRecoveryFacts): RecoveryState {
   const since = waits.map((wait) => wait.since)
   const known = since.filter((at) => at !== null)
   const last = iterations.at(-1)
+  const unknownEffects = waits.filter(
+    ({ cause, uncertainty }) =>
+      uncertainty === 'outcome-unknown' && cause !== 'loop_race_worker_unverified'
+  ).length
+  const isUnreadable =
+    unconfirmedAgents === null || waits.some(({ uncertainty }) => uncertainty === 'unreadable')
   return describeRecoveryState({
     owner: { engine: 'loops', projectKey: loop.worktreeId, runId: loop.id },
     workHostId: loop.executionHostId,
@@ -226,13 +259,9 @@ export function loopRecoveryStateOf(facts: LoopRecoveryFacts): RecoveryState {
           : unconfirmedAgents === null
             ? { state: 'unknown' }
             : { state: 'counted', value: unconfirmedAgents.length },
-      unknownEffects:
-        unconfirmedAgents === null
-          ? { state: 'unknown' }
-          : {
-              state: 'counted',
-              value: waits.filter(({ uncertainty }) => uncertainty === 'outcome-unknown').length
-            },
+      unknownEffects: isUnreadable
+        ? { state: 'unknown' }
+        : { state: 'counted', value: unknownEffects + strayRaceWorkers(snapshot) },
       duplicateSignals: { state: 'not-tracked' }
     },
     items: waits.map((wait) => ({
@@ -247,7 +276,7 @@ export function loopRecoveryStateOf(facts: LoopRecoveryFacts): RecoveryState {
       blocked: {
         reconcile: 'not-offered',
         cancel: isEnded(snapshot) ? 'run-ended' : 'use-loop-stop',
-        retry: wait.subject.kind === 'child-task' ? 'needs-proof' : resume
+        retry: wait.retryPolicy === 'after-proof' ? 'needs-proof' : resume
       },
       ...wait,
       version: [loop.revisions.action, wait.version ?? wait.uncertainty ?? 'none'].join(':')
