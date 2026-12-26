@@ -8,6 +8,17 @@ import type { DelegationMessages } from './delegation.js'
 import type { LanguageToolsMessages } from './language-tools.js'
 import type { ProjectKnowledgeMessages } from './project-knowledge.js'
 import type { TrajectoryHistoryMessages } from './trajectory-history.js'
+
+export type {
+  TrajectoryCompareParams,
+  TrajectoryCompareResultView,
+  TrajectoryCohortResultView,
+  TrajectoryCostResult,
+  TrajectoryProgressResult,
+  TrajectorySimilarParams,
+  TrajectorySimilarResultView,
+  TrajectoryTimelineResultView
+} from './trajectory-history.js'
 import type { Known, TrajectoryUnknown } from './trajectory.js'
 
 export type {

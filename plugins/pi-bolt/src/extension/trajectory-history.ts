@@ -8,17 +8,15 @@ import {
   HarnessBridgeError,
   type HarnessModule,
   type HarnessTool,
-  type HarnessToolResult
+  type HarnessToolResult,
+  type TrajectoryCompareResultView,
+  type TrajectoryCostResult,
+  type TrajectoryCohortResultView,
+  type TrajectoryTimelineResultView,
+  type TrajectoryProgressResult,
+  type TrajectorySimilarParams,
+  type TrajectorySimilarResultView
 } from '@quirky/plugin-sdk/harness-bridge'
-import type {
-  TrajectoryCompareResultView,
-  TrajectoryCostResult,
-  TrajectoryCohortResultView,
-  TrajectoryTimelineResultView,
-  TrajectoryProgressResult,
-  TrajectorySimilarParams,
-  TrajectorySimilarResultView
-} from '@quirky/plugin-sdk/trajectory-history'
 import { amount, member, text } from './pi-event-values'
 
 type Bridge = Parameters<HarnessModule<'trajectory-history'>['start']>[0]
