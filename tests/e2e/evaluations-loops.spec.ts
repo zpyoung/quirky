@@ -245,7 +245,9 @@ test.describe('with enough loops', () => {
       await expect(compared.locator('tbody tr')).toHaveCount(2)
       await panel.captureThemes('loops-compared', compared, LOOPS)
       // the loop other agents also worked on opens with its critic, race and waits
-      await rows.filter({ hasText: 'codex' }).getByRole('button').first().click()
+      const attributedRow = rows.filter({ hasText: 'codex' })
+      const attributedStarted = await attributedRow.getByRole('button').innerText()
+      await attributedRow.getByRole('button').first().click()
       const detail = panel.region('Loop')
       await expect(detail).toContainText('Other agents also worked')
       await expect(detail).toContainText('Critic')
@@ -253,7 +255,7 @@ test.describe('with enough loops', () => {
       await expect(detail).toContainText('1 applied')
       await expect(detail).toContainText('Waits for usage limits')
       await expect(detail).toContainText('without a known answer time')
-      await panel.captureThemes('loop-attributed', detail, [...LOOPS, 'codex'])
+      await panel.captureThemes('loop-attributed', detail, [...LOOPS, attributedStarted])
     } finally {
       await panel.close()
     }
