@@ -5,6 +5,9 @@
 
 import { z } from 'zod'
 import {
+  PiCandidateExportCleanupResultSchema,
+  PiCandidateExportResultSchema,
+  PiCandidateExportsSchema,
   PiCandidateListSchema,
   PiCandidatePreviewSchema,
   PiCandidateRecordResultSchema,
@@ -23,6 +26,12 @@ export const AGENT_SESSION_CANDIDATE_CHECKPOINT_PREVIEW_METHOD =
   'agentSession.candidateCheckpointPreview' as const
 export const AGENT_SESSION_CANDIDATE_CHECKPOINT_RESTORE_METHOD =
   'agentSession.candidateCheckpointRestore' as const
+export const AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_METHOD =
+  'agentSession.candidateCheckpointExport' as const
+export const AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORTS_METHOD =
+  'agentSession.candidateCheckpointExports' as const
+export const AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_CLEANUP_METHOD =
+  'agentSession.candidateCheckpointExportCleanup' as const
 
 const ObjectiveRevision = Identifier('Invalid objective revision')
 const CandidateSeq = z.number().int().min(1)
@@ -86,7 +95,38 @@ export type AgentSessionCandidateCheckpointRestoreParams = z.infer<
   typeof AgentSessionCandidateCheckpointRestoreParams
 >
 
+export const AgentSessionCandidateCheckpointExportParams = z
+  .object({
+    sessionId: Identifier('Invalid session id'),
+    objectiveRevision: ObjectiveRevision,
+    candidate: CandidateSeq
+  })
+  .strict()
+export type AgentSessionCandidateCheckpointExportParams = z.infer<
+  typeof AgentSessionCandidateCheckpointExportParams
+>
+
+export const AgentSessionCandidateCheckpointExportsParams = z
+  .object({ sessionId: Identifier('Invalid session id'), objectiveRevision: ObjectiveRevision })
+  .strict()
+export type AgentSessionCandidateCheckpointExportsParams = z.infer<
+  typeof AgentSessionCandidateCheckpointExportsParams
+>
+
+export const AgentSessionCandidateCheckpointExportCleanupParams = z
+  .object({
+    sessionId: Identifier('Invalid session id'),
+    exportId: Identifier('Invalid export id')
+  })
+  .strict()
+export type AgentSessionCandidateCheckpointExportCleanupParams = z.infer<
+  typeof AgentSessionCandidateCheckpointExportCleanupParams
+>
+
 export {
+  PiCandidateExportCleanupResultSchema,
+  PiCandidateExportResultSchema,
+  PiCandidateExportsSchema,
   PiCandidateListSchema,
   PiCandidatePreviewSchema,
   PiCandidateRecordResultSchema,

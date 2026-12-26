@@ -194,6 +194,57 @@ export type PiCandidateRecordResult =
   | { ok: true; candidate: PiCandidateView }
   | { ok: false; reason: PiCandidateRefusal }
 
+/** One disposable copy of a candidate's files, made by the host outside the workspace. The
+ *  workspace itself is never touched to make one, and cleaning it up changes nothing either. */
+export const PiCandidateExportViewSchema = z
+  .object({
+    id: z.string().min(1),
+    candidate: SeqSchema,
+    /** Where the copy sits on the host that owns the files. */
+    path: z.string().min(1),
+    at: TimestampMsSchema,
+    cleanedAt: TimestampMsSchema.nullable()
+  })
+  .strict()
+export type PiCandidateExportView = z.infer<typeof PiCandidateExportViewSchema>
+
+export type PiCandidateExportResult =
+  | { ok: true; export: PiCandidateExportView }
+  | { ok: false; reason: PiCandidateRefusal }
+
+export const PiCandidateExportResultSchema: z.ZodType<PiCandidateExportResult> =
+  z.discriminatedUnion('ok', [
+    z.object({ ok: z.literal(true), export: PiCandidateExportViewSchema }).strict(),
+    z.object({ ok: z.literal(false), reason: Refusal }).strict()
+  ])
+
+export const PiCandidateExportsSchema = z
+  .object({ exports: z.array(PiCandidateExportViewSchema) })
+  .strict()
+export type PiCandidateExports = z.infer<typeof PiCandidateExportsSchema>
+
+export type PiCandidateExportCleanupResult =
+  | { ok: true }
+  | { ok: false; reason: PiCandidateRefusal }
+
+export const PiCandidateExportCleanupResultSchema: z.ZodType<PiCandidateExportCleanupResult> =
+  z.discriminatedUnion('ok', [
+    z.object({ ok: z.literal(true) }).strict(),
+    z.object({ ok: z.literal(false), reason: Refusal }).strict()
+  ])
+
+/**
+ * The objective revision a client browsing one chat's candidates names. The host keys candidates
+ * by session and workspace as well, so one stable token per chat keeps baseline/current/best
+ * together across restarts; FAB-47 owns revision-specific verification display and may supersede
+ * this derivation, which would strand candidates recorded under it.
+ */
+export const PI_CANDIDATE_OBJECTIVE_REVISION = 'pi-objective-v1'
+
+export function piCandidateObjectiveRevision(): string {
+  return PI_CANDIDATE_OBJECTIVE_REVISION
+}
+
 export const PiCandidateRecordResultSchema: z.ZodType<PiCandidateRecordResult> =
   z.discriminatedUnion('ok', [
     z.object({ ok: z.literal(true), candidate: PiCandidateViewSchema }).strict(),

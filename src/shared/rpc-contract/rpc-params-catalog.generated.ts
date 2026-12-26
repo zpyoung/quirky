@@ -839,6 +839,9 @@ import {
   SshTargetUpdate
 } from './ssh-params'
 import {
+  AgentSessionCandidateCheckpointExportCleanupParams,
+  AgentSessionCandidateCheckpointExportParams,
+  AgentSessionCandidateCheckpointExportsParams,
   AgentSessionCandidateCheckpointPreviewParams,
   AgentSessionCandidateCheckpointPromoteParams,
   AgentSessionCandidateCheckpointRecordParams,
@@ -1079,6 +1082,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.acknowledgeAttention': AcknowledgeAttentionParams,
   'agentSession.agents': AgentsParams,
   'agentSession.cancel': CancelParams,
+  'agentSession.candidateCheckpointExport': AgentSessionCandidateCheckpointExportParams,
+  'agentSession.candidateCheckpointExportCleanup':
+    AgentSessionCandidateCheckpointExportCleanupParams,
+  'agentSession.candidateCheckpointExports': AgentSessionCandidateCheckpointExportsParams,
   'agentSession.candidateCheckpointPreview': AgentSessionCandidateCheckpointPreviewParams,
   'agentSession.candidateCheckpointPromote': AgentSessionCandidateCheckpointPromoteParams,
   'agentSession.candidateCheckpointRecord': AgentSessionCandidateCheckpointRecordParams,

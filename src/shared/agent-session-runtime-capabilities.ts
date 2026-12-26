@@ -196,6 +196,13 @@ export const AGENT_SESSION_TURN_UNDO_RUNTIME_CAPABILITY = 'agent-session.turn-un
 export const AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY =
   'agent-session.candidate-checkpoint.v1' as const
 
+// Why: a host advertising this serves `agentSession.candidateCheckpointExport*`, to desktops and
+// phones; clients offer exporting a disposable copy and cleaning it up only then. Separate from
+// the checkpoint capability above: a host may serve checkpoints from before disposable export
+// existed, and its clients must not be offered an export it would refuse as unknown.
+export const AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_RUNTIME_CAPABILITY =
+  'agent-session.candidate-checkpoint-export.v1' as const
+
 // Why: a host advertising this serves `agentSession.freshStartPreview` and `freshStart`, to desktops
 // and phones; clients offer to start a chat fresh only then.
 export const AGENT_SESSION_FRESH_START_RUNTIME_CAPABILITY = 'agent-session.fresh-start.v1' as const
@@ -267,6 +274,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = [
   AGENT_SESSION_TURN_REVERT_RUNTIME_CAPABILITY,
   AGENT_SESSION_TURN_UNDO_RUNTIME_CAPABILITY,
   AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY,
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_RUNTIME_CAPABILITY,
   AGENT_SESSION_FRESH_START_RUNTIME_CAPABILITY,
   AGENT_SESSION_TURN_BEHAVIOR_RUNTIME_CAPABILITY,
   AGENT_SESSION_CONTEXT_RUNTIME_CAPABILITY,

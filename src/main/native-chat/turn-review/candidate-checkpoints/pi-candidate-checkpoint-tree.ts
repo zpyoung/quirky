@@ -3,6 +3,8 @@
 // its repository root, has no tree to pin and its candidates stay view-only.
 
 import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import { join, sep } from 'node:path'
 import {
   listTreeChanges,
   snapshotWorkspaceTree as snapshotTurnTree
@@ -129,6 +131,95 @@ export async function changedPathsBetweenTrees(
   try {
     const files = await listTreeChanges(root, before, after)
     return files.flatMap(({ path, oldPath }) => (oldPath === undefined ? [path] : [path, oldPath]))
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Checks out one held candidate at `destination`, outside the workspace, through a detached
+ * worktree on the ref that keeps its tree. The workspace is only read. Repository hooks stay off:
+ * an export is a copy to look at, never a reason to run the repository's own code.
+ */
+export async function materializeCandidateExport(
+  folder: string,
+  ref: string,
+  destination: string
+): Promise<void> {
+  await git(folder, [
+    '-c',
+    'core.hooksPath=/dev/null',
+    'worktree',
+    'add',
+    '--detach',
+    destination,
+    ref
+  ])
+}
+
+/** Removes one exported worktree and prunes its registration, leaving the repository as it was. */
+export async function removeCandidateExport(
+  gitCommonDir: string,
+  destination: string
+): Promise<void> {
+  await git(gitCommonDir, ['worktree', 'remove', '--', destination])
+}
+
+/** The paths git currently registers as worktrees of this repository. */
+export async function registeredWorktreePaths(gitCommonDir: string): Promise<string[] | null> {
+  try {
+    const { stdout } = await git(gitCommonDir, ['worktree', 'list', '--porcelain'])
+    return stdout
+      .split('\n')
+      .filter((line) => line.startsWith('worktree '))
+      .map((line) => line.slice('worktree '.length))
+  } catch {
+    return null
+  }
+}
+
+export type CandidateExportIdentity = 'intact' | 'missing' | 'replaced'
+
+/**
+ * Whether the folder at `destination` is still the worktree this export made: its `.git` file
+ * points at a registration under the recorded common dir, that registration points back, and
+ * HEAD is still the held commit. Anything else is a replaced path, which must never be deleted.
+ */
+export async function candidateExportIdentity(args: {
+  destination: string
+  gitCommonDir: string
+  heldRef: string
+}): Promise<CandidateExportIdentity> {
+  const { destination, gitCommonDir, heldRef } = args
+  let dotGit: string
+  try {
+    dotGit = await readFile(join(destination, '.git'), 'utf8')
+  } catch {
+    return 'missing'
+  }
+  const match = /^gitdir:\s*(.+?)\s*$/m.exec(dotGit)
+  const registration = match?.[1]
+  if (!registration || !registration.startsWith(join(gitCommonDir, 'worktrees') + sep)) {
+    return 'replaced'
+  }
+  try {
+    const back = await readFile(join(registration, 'gitdir'), 'utf8')
+    const head = await git(destination, ['rev-parse', 'HEAD'])
+    const held = await git(gitCommonDir, ['rev-parse', heldRef])
+    if (back.trim() !== join(destination, '.git') || head.stdout.trim() !== held.stdout.trim()) {
+      return 'replaced'
+    }
+  } catch {
+    return 'replaced'
+  }
+  return 'intact'
+}
+
+/** Whether the export holds work beyond its candidate; null when git cannot say. */
+export async function candidateExportDirty(destination: string): Promise<boolean | null> {
+  try {
+    const { stdout } = await git(destination, ['status', '--porcelain', '--ignored'])
+    return stdout.trim() !== ''
   } catch {
     return null
   }

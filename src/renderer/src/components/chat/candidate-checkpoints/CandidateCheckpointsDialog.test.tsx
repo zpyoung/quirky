@@ -1,0 +1,277 @@
+// @vitest-environment happy-dom
+
+import '@testing-library/jest-dom/vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fakeHost } from '@/components/native-chat/use-structured-agent-session-fake-host.test-support'
+import type * as StructuredClient from '@/runtime/structured-agent-session-client'
+import {
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_RUNTIME_CAPABILITY,
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY
+} from '../../../../../shared/agent-session-runtime-capabilities'
+import type {
+  PiCandidateExportView,
+  PiCandidateList,
+  PiCandidatePreview,
+  PiCandidateView
+} from '../../../../../shared/pi-candidate-checkpoint'
+import { CandidateCheckpointsDialog } from './CandidateCheckpointsDialog'
+
+vi.mock('@/runtime/structured-agent-session-client', async (importOriginal) => {
+  const actual = await importOriginal<typeof StructuredClient>()
+  const fake =
+    await import('@/components/native-chat/use-structured-agent-session-fake-host.test-support')
+  return { ...actual, ...fake.fakeStructuredSessionClient() }
+})
+
+type Answer = (method: string, params: Record<string, unknown>) => unknown
+
+function candidateView(seq: number, overrides: Partial<PiCandidateView> = {}): PiCandidateView {
+  return {
+    reference: {
+      version: 1,
+      sessionId: 'session-1',
+      workspaceId: 'workspace-1',
+      objectiveRevision: 'pi-objective-v1',
+      candidate: seq,
+      input: 'tree-1',
+      epoch: 0
+    },
+    at: 1_700_000_000_000 + seq,
+    roles: [],
+    restoredFrom: null,
+    verification: null,
+    recovery: { state: 'full', reasons: [] },
+    ...overrides
+  }
+}
+
+const PREVIEW: PiCandidatePreview = {
+  ok: true,
+  previewId: 'preview-1',
+  reference: candidateView(2).reference,
+  files: [
+    {
+      path: 'a.txt',
+      change: 'replace',
+      owner: 'pi',
+      state: 'ready',
+      reason: null,
+      beforeDigest: 'before-a',
+      afterDigest: 'after-a'
+    },
+    {
+      path: 'b.txt',
+      change: 'replace',
+      owner: 'unknown',
+      state: 'needs-consent',
+      reason: null,
+      beforeDigest: 'before-b',
+      afterDigest: 'after-b'
+    },
+    {
+      path: 'c.txt',
+      change: 'remove',
+      owner: 'pi',
+      state: 'blocked',
+      reason: 'A newer write stands there.',
+      beforeDigest: 'before-c',
+      afterDigest: null
+    }
+  ],
+  diff: '-old\n+new\n',
+  diffTruncated: false,
+  losses: ['a.txt', 'b.txt'],
+  outstanding: ['b.txt'],
+  recovery: { state: 'full', reasons: [] }
+}
+
+const EXPORT_VIEW: PiCandidateExportView = {
+  id: 'export-1',
+  candidate: 2,
+  path: '/tmp/quirky-pi-candidate-export-x/workspace',
+  at: 1_700_000_000_100,
+  cleanedAt: null
+}
+
+function listOf(candidates: PiCandidateView[]): PiCandidateList {
+  return { candidates, restores: [], epoch: 0 }
+}
+
+function show(
+  options: {
+    candidates?: PiCandidateView[]
+    exports?: PiCandidateExportView[]
+    answer?: Answer
+    capabilities?: readonly string[]
+  } = {}
+): ReturnType<typeof render> {
+  const candidates = options.candidates ?? [candidateView(1, { roles: ['baseline'] })]
+  fakeHost.start({
+    capabilities: options.capabilities ?? [
+      AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY,
+      AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_RUNTIME_CAPABILITY
+    ],
+    answer: (method, params) => {
+      const answered = options.answer?.(method, params)
+      if (answered !== undefined) {
+        return answered
+      }
+      if (method === 'agentSession.candidateCheckpoints') {
+        return listOf(candidates)
+      }
+      if (method === 'agentSession.candidateCheckpointExports') {
+        return { exports: options.exports ?? [] }
+      }
+      return undefined
+    }
+  })
+  return render(
+    <CandidateCheckpointsDialog
+      target={{ kind: 'local' }}
+      sessionId="session-1"
+      supportsExport={true}
+      onClose={() => undefined}
+      returnFocus={() => undefined}
+    />
+  )
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+})
+
+afterEach(() => {
+  cleanup()
+})
+
+describe('candidate list', () => {
+  it('shows baseline, current and best apart, with verification and view-only reasons', async () => {
+    show({
+      candidates: [
+        candidateView(1, { roles: ['baseline'] }),
+        candidateView(2, { roles: ['current'] }),
+        candidateView(3, {
+          roles: ['best'],
+          verification: { ref: 'check-9', status: 'passed', input: 'tree-1', at: 5 }
+        }),
+        candidateView(4, {
+          recovery: { state: 'none', reasons: ['A plain folder has no pinned tree.'] }
+        })
+      ]
+    })
+    expect(await screen.findByText('Candidate 1')).toBeVisible()
+    expect(screen.getByText('Baseline')).toBeVisible()
+    expect(screen.getByText('Current')).toBeVisible()
+    expect(screen.getByText('Best verified')).toBeVisible()
+    expect(screen.getByText('Verified: check-9 (passed)')).toBeVisible()
+    expect(screen.getByText(/A plain folder has no pinned tree/)).toBeVisible()
+    expect(screen.getAllByRole('button', { name: 'Preview restore' })).toHaveLength(3)
+  })
+
+  it('records only when asked, naming the chat objective revision', async () => {
+    show({
+      answer: (method) =>
+        method === 'agentSession.candidateCheckpointRecord'
+          ? { ok: true, candidate: candidateView(2, { roles: ['current'] }) }
+          : undefined
+    })
+    expect(await screen.findByText('Candidate 1')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Record candidate now' }))
+    await waitFor(() => expect(screen.getByText(/Recorded as candidate 2/)).toBeVisible())
+    expect(fakeHost.calls('agentSession.candidateCheckpointRecord')).toEqual([
+      expect.objectContaining({ sessionId: 'session-1', objectiveRevision: 'pi-objective-v1' })
+    ])
+  })
+})
+
+describe('preview and restore', () => {
+  it('picks ready files first, gates unowned files behind the say-so, and confirms explicitly', async () => {
+    show({
+      candidates: [candidateView(2, { roles: ['current'] })],
+      answer: (method) => {
+        if (method === 'agentSession.candidateCheckpointPreview') {
+          return PREVIEW
+        }
+        if (method === 'agentSession.candidateCheckpointRestore') {
+          return {
+            ok: true,
+            files: [
+              { path: 'a.txt', state: 'restored' },
+              { path: 'b.txt', state: 'restored' }
+            ]
+          }
+        }
+        return undefined
+      }
+    })
+    expect(await screen.findByText('Candidate 2')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Preview restore' }))
+    expect(await screen.findByText(/would lose their current contents/)).toBeVisible()
+    expect(screen.getByText(/-old/)).toBeVisible()
+    const confirm = screen.getByRole('button', { name: 'Restore picked files' })
+    // Picking an unowned file is not enough: the say-so must be switched on too.
+    fireEvent.click(screen.getByLabelText('b.txt'))
+    expect(confirm).toBeDisabled()
+    fireEvent.click(screen.getByLabelText(/Also restore files Quirky cannot prove Pi changed/))
+    expect(confirm).not.toBeDisabled()
+    fireEvent.click(confirm)
+    await waitFor(() => expect(screen.getByText(/Restored 2 files/)).toBeVisible())
+    const calls = fakeHost.calls('agentSession.candidateCheckpointRestore')
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toMatchObject({
+      objectiveRevision: 'pi-objective-v1',
+      candidate: 2,
+      previewId: 'preview-1',
+      paths: ['a.txt', 'b.txt'],
+      includeNotOwned: true,
+      envelope: { sessionId: 'session-1' }
+    })
+  })
+
+  it('shows the host refusal when the files changed since the preview', async () => {
+    show({
+      candidates: [candidateView(2)],
+      answer: (method) => {
+        if (method === 'agentSession.candidateCheckpointPreview') {
+          return PREVIEW
+        }
+        if (method === 'agentSession.candidateCheckpointRestore') {
+          return { ok: false, reason: 'changed' }
+        }
+        return undefined
+      }
+    })
+    expect(await screen.findByText('Candidate 2')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Preview restore' }))
+    expect(await screen.findByText(/would lose their current contents/)).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Restore picked files' }))
+    await waitFor(() => expect(screen.getByText(/changed since the preview/)).toBeVisible())
+  })
+})
+
+describe('disposable copies', () => {
+  it('retains a dirty copy until the person removes their files, then settles on retry', async () => {
+    let cleanups = 0
+    show({
+      exports: [EXPORT_VIEW],
+      answer: (method) => {
+        if (method === 'agentSession.candidateCheckpointExportCleanup') {
+          cleanups++
+          return cleanups === 1 ? { ok: false, reason: 'changed' } : { ok: true }
+        }
+        return undefined
+      }
+    })
+    expect(await screen.findByText(/quirky-pi-candidate-export-x/)).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Clean up copy' }))
+    expect(await screen.findByText(/so it stays/)).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Remove it anyway' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Clean up copy' }))
+    await waitFor(() => expect(screen.getByText(/That copy is gone/)).toBeVisible())
+    expect(cleanups).toBe(2)
+    const calls = fakeHost.calls('agentSession.candidateCheckpointExportCleanup')
+    expect(calls[0]).toEqual({ sessionId: 'session-1', exportId: 'export-1' })
+    expect(calls[1]).toEqual({ sessionId: 'session-1', exportId: 'export-1' })
+  })
+})

@@ -27,6 +27,7 @@ import { useMobileNativeChatVisualRenderer } from './MobileNativeChatVisual'
 import { MobileNativeChatVisualContext } from './mobile-native-chat-visual-context'
 import { MobileNativeChatItemSourceContext } from './mobile-native-chat-item-read'
 import { MobileNativeChatProjectKnowledge } from './MobileNativeChatProjectKnowledge'
+import { MobileNativeChatCandidates } from './MobileNativeChatCandidates'
 import { MobileNativeChatUndoRewind } from './MobileNativeChatUndoRewind'
 import { MobileNativeChatSkillFileSheet } from './MobileNativeChatSkillFileSheet'
 import {
@@ -263,6 +264,7 @@ export function MobileNativeChatOverlay({
   const snapshotLabelStyle = controller.nativeChatSavedAt == null ? undefined : snapshotStyles.label
   const undoSource = controller.nativeChatRewindUndoSource
   const knowledgeSource = transcriptHidden ? undefined : controller.nativeChatKnowledgeSource
+  const candidateSource = transcriptHidden ? undefined : controller.nativeChatCandidateSource
   const interruptedContinue = controller.nativeChatInterruptedContinue
   const turnItems = controller.nativeChatTurnJournal?.items
   const canQuote =
@@ -285,6 +287,7 @@ export function MobileNativeChatOverlay({
       interruptedContinue ||
       turnItems ||
       knowledgeSource ||
+      candidateSource ||
       undoSource
         ? {
             ...composerTray,
@@ -339,6 +342,13 @@ export function MobileNativeChatOverlay({
                 {controller.nativeChatOutbox ? (
                   <MobileChatOutbox outbox={controller.nativeChatOutbox} />
                 ) : null}
+                {candidateSource ? (
+                  <MobileNativeChatCandidates
+                    key={`candidates:${candidateSource.sessionId}`}
+                    source={candidateSource}
+                    busy={controller.nativeChatAgentWorking}
+                  />
+                ) : null}
                 {knowledgeSource ? (
                   <MobileNativeChatProjectKnowledge
                     key={`knowledge:${knowledgeSource.sessionId}`}
@@ -375,6 +385,7 @@ export function MobileNativeChatOverlay({
       inputLockReason,
       interruptedContinue,
       knowledgeSource,
+      candidateSource,
       snapshotLabelStyle,
       onOpenFile,
       sendSurfaceId,

@@ -18,6 +18,8 @@ import { AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY } from '../../../src/
 import {
   AGENT_SESSION_ATTACHMENT_RANGES_CAPABILITY,
   AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY,
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_RUNTIME_CAPABILITY,
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY,
   AGENT_SESSION_INTERACTION_MODE_RUNTIME_CAPABILITY,
   AGENT_SESSION_KNOWLEDGE_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUE_SEND_ALL_RUNTIME_CAPABILITY,
@@ -84,6 +86,10 @@ export type StructuredAgentSessionHostSupport = {
   turnBehavior?: true
   /** The host takes the answer to a decision card; without it a decision is only shown. */
   viewReplies?: true
+  /** The host serves a chat's Pi candidate checkpoints: list, pin, preview and restore. */
+  candidateCheckpoints?: true
+  /** The host also copies candidates out to disposable folders and cleans them up. */
+  candidateExports?: true
 }
 
 export function structuredAgentSessionHostSupport(
@@ -129,6 +135,12 @@ export function structuredAgentSessionHostSupport(
       ? { turnBehavior: true }
       : {}),
     ...(viewInteractionSupport(capabilities) === 'reply' ? { viewReplies: true } : {}),
+    ...(capabilities.includes(AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY)
+      ? { candidateCheckpoints: true as const }
+      : {}),
+    ...(capabilities.includes(AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_RUNTIME_CAPABILITY)
+      ? { candidateExports: true as const }
+      : {}),
     sendSkills: capabilities.includes(AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY),
     sharedSkills: capabilities.includes(AGENT_SESSION_SHARED_SKILLS_HOST_CAPABILITY),
     consult: capabilities.includes(AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY)
@@ -141,6 +153,8 @@ export function relayedAgentSessionHostSupport(
     phoneConversationControl,
     projectKnowledge,
     turnBehavior,
+    candidateCheckpoints,
+    candidateExports,
     viewReplies,
     ...support
   }: StructuredAgentSessionHostSupport,
@@ -156,6 +170,8 @@ export function relayedAgentSessionHostSupport(
       : {}),
     ...(projectKnowledge && desktop.projectKnowledge ? { projectKnowledge } : {}),
     ...(turnBehavior && desktop.turnBehavior ? { turnBehavior } : {}),
+    ...(candidateCheckpoints && desktop.candidateCheckpoints ? { candidateCheckpoints } : {}),
+    ...(candidateExports && desktop.candidateExports ? { candidateExports } : {}),
     ...(viewReplies && relaysAnswers ? { viewReplies } : {})
   }
 }
