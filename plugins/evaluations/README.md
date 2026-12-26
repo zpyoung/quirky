@@ -274,8 +274,10 @@ shared, erased and expired with the trace of the chat that asked. If the model h
 isn't shared or has gaps, the cost is a missing charge.
 
 Every task is in the denominator. An attempt whose cost isn't known counts as a missing charge, never as
-zero. A task with more than one attempt didn't pass the first time. Attempts are also counted on their own,
-and both tables count a charge once. When Pipelines has the cost of a run, that of its chats isn't added.
+zero. A task with more than one attempt didn't pass the first time. Two kinds of attempt don't count for that:
+the sessions of a run's stages, unless a stage was retried, and a chat that was only asked for its opinion.
+Attempts are also counted on their own, and both tables count a charge once. When Pipelines has the cost of
+a run, that of its chats isn't added.
 Benchmark tasks are never counted with real work, and neither is a chat known to belong to one of this
 plugin's own experiments.
 
@@ -1126,10 +1128,12 @@ settings of each loop, the issue linked to it and who linked it. With delivery o
 holds issue IDs, pull request addresses, titles and branches, review verdicts, the names, commits
 and times of checks and findings, and what people recorded, with their names. The text of a finding is
 read from Pipelines when someone opens it and is not stored. With [verified work](#verified-work) on, it
-holds chat IDs, the names and results of checks, how attempts ended and what they cost. The text of a pull request is searched for issue IDs and not kept. Run
-history holds no transcripts, briefs or credentials. A case made from a run holds that run's brief,
-criteria and diff, as Pipelines redacted them. Nothing expires on its own, and runs stay after
-Pipelines deletes them.
+holds chat and workspace IDs, and the ID of a worktree contains its path. It also holds the names and
+results of checks, the agents with their versions and modules, how attempts ended, what they cost, and the
+addresses and checked commits of the pull requests a chat opened. The text of a pull request is searched
+for issue IDs and not kept. Run history holds no transcripts, briefs or credentials. A case made from a run
+holds that run's brief, criteria and diff, as Pipelines redacted them. Nothing but the
+[traces of chats](#what-goes-away) expires on its own, and runs stay after Pipelines deletes them.
 
 The key for private cases belongs to the installed plugin. If you install Evaluations from another
 source, choose **Delete plugin data** in Settings or lose the system's key store, private cases can't
@@ -1156,7 +1160,7 @@ key store can't be read, such as when it is locked, nothing is offered or delete
 again, **Delete plugin data** removes the key first.
 
 - **Pause observation** stops all requests for a project and keeps its data. Only Verified work still asks
-  what was deleted, while it holds something.
+  what was deleted, until the host has heard that it holds nothing.
 - **Stop following outcomes** stops collecting them and keeps what is there.
 - **Delete what was read** under Verified work removes what it read or imported and stops it.
 - **Delete stored runs** removes one project's runs, loops, success rules, delivery outcomes, verified work
