@@ -7,9 +7,9 @@
 // hostile payload carries are never shown. The host publishes `trajectory:summary`
 // through agent-data; that row is the only input mocked here.
 
-import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
-import { TrajectoryInspector } from '../../../plugins/pi-bolt/src/chat-view/trajectory-inspector'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { TrajectoryInspector } from '../../../../../plugins/pi-bolt/src/chat-view/trajectory-inspector'
 
 type Row = {
   key: string
@@ -83,6 +83,8 @@ function findingButton(index: number): HTMLElement {
 }
 
 describe('TrajectoryInspector', () => {
+  afterEach(cleanup)
+
   it('opens the selected warning on its own call when findings share pattern and first evidence', () => {
     publish(
       summaryWith([
