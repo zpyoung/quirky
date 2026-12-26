@@ -805,6 +805,21 @@ describe('an agent that a loop pays for', () => {
     await h.service.shutdown()
   })
 
+  it('leaves the cost of its iteration unknown when that began before the loop had a budget', async () => {
+    const h = createNestedHarness({ checks: [PASS] })
+    const { adaptive, done } = adaptiveLoop()
+    h.steps.push(async () => {
+      await h.service.edit('loop-1', { adaptive, done }, {}, DESKTOP)
+      await expect(h.start('worker-1')).resolves.toBe('paid')
+      return { kind: 'settled', settledAt: h.state.clock }
+    })
+    await h.service.resume('loop-1')
+    await vi.waitFor(() => expect(h.row().state).toBe('completed'))
+    h.agents.set('worker-1', { seen: 'exited', cost: { costUsd: 1, isPartial: false } })
+    await h.work.refresh('loop-1', { readsAll: true })
+    expect(h.budget().counts).toMatchObject({ unavailable: 1 })
+  })
+
   it('is refused nothing by a loop that a person turned into a Standard one', async () => {
     const h = createNestedHarness({ config: LIMITED })
     await h.startTurn()
