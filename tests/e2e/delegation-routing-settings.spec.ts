@@ -35,10 +35,12 @@ test('peers settings route delegated tasks by role and opt into shadow retention
   await waitForSessionReady(quirkyPage)
   await openSettings(quirkyPage)
 
+  await quirkyPage.getByPlaceholder('Search settings').fill('routing')
   const peers = quirkyPage.locator('[data-settings-section="peers"]')
-  // Search by keyword cannot reach this pane (its pane entry carries no keywords), so
-  // activate the section through its real nav button, as a person would.
-  await quirkyPage.getByRole('button', { name: /^Peers/ }).click()
+  // The routing terms surface through the pane's own search entry; activate it for real.
+  const routingOption = quirkyPage.getByRole('option', { name: /Delegated model routing/ })
+  await expect(routingOption).toBeVisible({ timeout: 15_000 })
+  await routingOption.click()
   await expect(peers.getByText('Delegated model routing')).toBeVisible({ timeout: 15_000 })
   await expect(peers.getByText('Independent review')).toBeVisible()
   await expect(peers.getByText('Fallback model')).toBeVisible()
