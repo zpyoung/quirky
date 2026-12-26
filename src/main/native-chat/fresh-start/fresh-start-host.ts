@@ -35,7 +35,7 @@ import { quotedFileName } from '../turn-review/revert/file-change-notes'
 import { hostTurnWorkspace } from '../turn-review/snapshots/host-turn-workspace'
 import { canStartFresh } from './can-start-fresh'
 import { endingLimitsOf } from './ending-limits'
-import { sentFreshStartNeedsRecovery, type AttachFreshStart } from './fresh-start-delivery'
+import type { AttachFreshStart } from './fresh-start-delivery'
 import { freshStartHandoff, freshStartKept, freshStartPreviewId } from './fresh-start-handoff'
 import { freshStartMaterial, type FreshStartMaterial } from './fresh-start-material'
 import type { FreshStartApproval, FreshStartRecords, StoredFreshStart } from './fresh-start-records'
@@ -254,6 +254,9 @@ export function createHostFreshStarts({
     const known = freshStarts.ofRequest(sessionId, requestId)
     const existing = standing(freshStarts.ofOperation(sessionId, operationId)) ?? standing(known)
     if (existing) {
+      if (existing.state === 'sent') {
+        freshStarts.authorizeSentRecovery(existing.successorId)
+      }
       await tell(sessionId, session.journal)
       return answer(existing, true)
     }
@@ -423,15 +426,12 @@ export function createHostFreshStarts({
 
   const attach: AttachFreshStart = async (sessionId) => {
     const owed = freshStarts.ofSuccessor(sessionId)
-    if (!owed || owed.state === 'gone') {
+    if (
+      !owed ||
+      owed.state === 'gone' ||
+      freshStarts.sentBlocks(sessionId, host().sessions.get(sessionId)?.journal, owed)
+    ) {
       return null
-    }
-    if (owed.state === 'sent') {
-      const journal = host().sessions.get(sessionId)?.journal
-      if (!journal || !sentFreshStartNeedsRecovery(journal, owed.messageId)) {
-        return null
-      }
-      freshStarts.oweAgain(sessionId)
     }
     if (owed.state === 'preparing') {
       freshStarts.markStarted(sessionId)

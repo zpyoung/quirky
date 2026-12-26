@@ -117,20 +117,14 @@ it('gives the agent the handoff with the first message, and with no later one', 
   expect((await send('Anything else?')).given).toEqual(['Anything else?'])
 })
 
-it('gives the handoff again after a restart when sent was recorded but no turn landed', async () => {
-  // The opener goes out through the real attach path and is marked sent, but the
-  // provider double never lands a turn: the after-markSent kill window.
+it('never re-arms on ordinary sends after a restart without explicit reauthorization', async () => {
+  // Same kill window, but no explicit fresh-start action on the restarted host:
+  // ordinary sends must never duplicate, whatever the opener submission says.
   const opener = await send('Start fresh on this request.')
   expect(opener.given[0]).toContain(REQUEST)
   await vi.waitFor(() => expect(records.ofSuccessor(SESSION)?.state).toBe('sent'))
   const restarted = new StructuredAgentSessionHost({ ...host.deps })
-  const first = await sendAs(restarted, 'Go on.')
-  expect(first.state).toBe('accepted')
-  expect(first.given).toHaveLength(1)
-  expect(first.given[0]).toContain(REQUEST)
-  expect(first.given[0]).toMatch(/Go on\.$/)
-  await vi.waitFor(() => expect(records.ofSuccessor(SESSION)?.state).toBe('sent'))
-  expect((await sendAs(restarted, 'Anything else?')).given).toEqual(['Anything else?'])
+  expect((await sendAs(restarted, 'Go on.')).given).toEqual(['Go on.'])
 })
 
 it('leaves the handoff spent after a restart when the provider turn did land', async () => {

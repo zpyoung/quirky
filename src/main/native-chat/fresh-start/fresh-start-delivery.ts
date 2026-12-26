@@ -22,24 +22,58 @@ type FreshStartToSend = {
 export type AttachFreshStart = (sessionId: string) => Promise<FreshStartToSend | 'held' | null>
 
 /**
- * Whether a `sent` fresh start must be owed again after a host restart. Only the
- * exact persisted opener submission reconciled as recovered by a prior host
- * (its writer died mid-dispatch), with still no provider turn in the successor
- * journal, proves the send never landed; a live host's own sends carry no such
- * marker, so a quick second send is never re-armed here.
+ * Whether a 'sent' fresh start may be owed again, and only on explicit
+ * reauthorization. Delivery stays ambiguous by design (doubt is never proof of
+ * non-delivery): recovery requires the exact persisted opener submission to be
+ * the latest send, still without any provider turn, and never fires for a send
+ * this host itself marked sent. Authorization is consumed by the decision, so
+ * recovery can happen at most once and ordinary sends never re-arm it.
  */
 export function sentFreshStartNeedsRecovery(
   journal: AgentSessionJournal,
   messageId: string
 ): boolean {
-  return (
-    journal.newestTurn() === null &&
-    journal
-      .snapshot()
-      .submissions.some(
-        (submission) => submission.clientMessageId === messageId && submission.recovered === true
+  const submission = journal.submission(messageId)
+  if (!submission || journal.newestTurn() !== null) {
+    return false
+  }
+  const uncertain =
+    submission.dispatchState === 'accepted' ||
+    (submission.dispatchState === 'unknown' && submission.recovered === true)
+  const latest =
+    uncertain &&
+    !journal
+      .submissions()
+      .some(
+        (other) =>
+          other.clientMessageId !== messageId &&
+          (other.dispatchState === 'accepted' || other.dispatchState === 'pending')
       )
-  )
+  return latest
+}
+
+/** Per-host gate: sends this host marked sent are never recovered here, and an
+ *  explicit fresh-start action must authorize recovery before it is consumed. */
+export function createSentFreshStartRecovery() {
+  const sentHere = new Set<string>()
+  const authorized = new Set<string>()
+  return {
+    noteSent: (sessionId: string) => {
+      sentHere.add(sessionId)
+    },
+    authorize: (sessionId: string) => {
+      authorized.add(sessionId)
+    },
+    consume: (
+      sessionId: string,
+      journal: AgentSessionJournal | undefined,
+      messageId: string
+    ): boolean =>
+      authorized.delete(sessionId) &&
+      !sentHere.has(sessionId) &&
+      journal !== undefined &&
+      sentFreshStartNeedsRecovery(journal, messageId)
+  }
 }
 
 type AttachedFreshStart =

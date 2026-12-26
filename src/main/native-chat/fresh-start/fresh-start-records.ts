@@ -6,6 +6,8 @@ import { z } from 'zod'
 import type { HandoffManifest } from '../../../packages/plugin-sdk/handoff'
 import type Database from '../../sqlite/sync-database'
 import type { JournalHostDatabase } from '../agent-session-journal/journal-host-database'
+import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
+import { createSentFreshStartRecovery } from './fresh-start-delivery'
 import { spentAllowanceSchema } from '../check-plan/check-plan-records'
 
 const SCHEMA = `
@@ -110,6 +112,7 @@ function storedStart(value: unknown): StoredFreshStart {
 
 export class FreshStartRecords {
   private prepared: Database.Database | null = null
+  private readonly recovery = createSentFreshStartRecovery()
 
   constructor(private readonly database: () => JournalHostDatabase) {}
 
@@ -212,6 +215,7 @@ export class FreshStartRecords {
   }
 
   markSent(successorId: string, manifest: HandoffManifest): void {
+    this.recovery.noteSent(successorId)
     this.write(
       "UPDATE journal_fresh_starts SET state='sent', sent=? WHERE successor_id=? AND state='started'",
       JSON.stringify(manifest),
@@ -225,6 +229,27 @@ export class FreshStartRecords {
       "UPDATE journal_fresh_starts SET state='started', sent=NULL WHERE successor_id=? AND state='sent'",
       successorId
     )
+  }
+
+  /** Explicit fresh-start action on an existing successor: authorize sent-recovery once. */
+  authorizeSentRecovery(successorId: string): void {
+    this.recovery.authorize(successorId)
+  }
+
+  /** True when a 'sent' start stays spent; otherwise re-owes it (see the delivery seam). */
+  sentBlocks(
+    sessionId: string,
+    journal: AgentSessionJournal | undefined,
+    owed: StoredFreshStart
+  ): boolean {
+    if (owed.state !== 'sent') {
+      return false
+    }
+    if (!this.recovery.consume(sessionId, journal, owed.messageId)) {
+      return true
+    }
+    this.oweAgain(sessionId)
+    return false
   }
 
   /** Drops a start that never made its chat. */
