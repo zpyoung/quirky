@@ -12,6 +12,10 @@ import { piRpcAgentDefinition, PI_RPC_AGENT } from './rpc-agent-definition'
 import { ChatContext } from '../native-chat/chat-context/chat-context'
 import type { HarnessCapabilitySources } from './harness-bridge/chat-capabilities'
 import { HarnessBridgeRecords } from './harness-bridge/harness-bridge-records'
+import {
+  observeHistorySource,
+  TrajectoryHistoryService
+} from '../trajectory-history/trajectory-history-service'
 import { piRpcLaunchPart } from './rpc-launch-resolution'
 import { PiRpcSessionAdapter } from './rpc-session-adapter'
 import { UNAVAILABLE_CONSULT_SERVICE } from '../native-chat/consult/consult-service-contract'
@@ -34,6 +38,20 @@ function createPiRpcAdapter(
         stateDirectory: deps.stateDirectory
       })
     )
+  const history = (): TrajectoryHistoryService | null => {
+    const observed = deps.traceObservation?.()
+    if (!observed) {
+      return null
+    }
+    return new TrajectoryHistoryService({
+      collect: observeHistorySource(observed, (sessionId) => {
+        const record = context.store.getRecord(sessionId)
+        return record
+          ? { sessionId: record.sessionId, provider: record.provider, location: record.location }
+          : null
+      })
+    })
+  }
   return new PiRpcSessionAdapter({
     resolveLaunch: (profile ? undefined : deps.resolvePiLaunch) ?? compose(),
     harness: {
@@ -46,7 +64,9 @@ function createPiRpcAdapter(
       delegation: (sessionId) =>
         context.host()?.consultLifecycle?.delegationOf?.(sessionId) ?? null,
       changeOwnership: (sessionId) => context.host()?.changeOwnership.of(sessionId) ?? null,
-      delegationTurnedOff: (agent) => context.host()?.consultLifecycle?.delegationTurnedOff?.(agent)
+      delegationTurnedOff: (agent) =>
+        context.host()?.consultLifecycle?.delegationTurnedOff?.(agent),
+      trajectory: { historyService: history }
     },
     ...(profile ? { profile } : {}),
     progressMode: () => deps.piProgressMode?.() ?? 'off',

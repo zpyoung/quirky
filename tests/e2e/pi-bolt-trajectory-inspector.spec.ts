@@ -1,0 +1,244 @@
+/**
+ * The live trajectory inspector in Pi-Bolt's chat view, end to end: repeated failures surface
+ * in the inspector with their evidence, the composer keeps its draft, the read-only tools
+ * answer, and with observation off the chat simply goes on without the inspector.
+ */
+
+import path from 'node:path'
+import type { Locator, Page } from '@stablyai/playwright-test'
+import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
+import { chatComposer, chatSendButton } from './helpers/native-chat-view'
+import {
+  allowAgent,
+  capture,
+  closeSettings,
+  countChatTabs,
+  chooseFromViewMenu,
+  linkPlugin,
+  lookForModels,
+  openNewChat,
+  openModelPicker,
+  packPlugin,
+  send,
+  turnModuleOn
+} from './helpers/plugin-agent-chat-steps'
+import { createPiBoltStandIn, type PiBoltStandIn } from './helpers/plugin-agent-stub'
+import { expect } from './helpers/quirky-app'
+import { waitForSessionReady } from './helpers/store'
+import { test as claudeTest } from './helpers/structured-claude-stub'
+
+const test = claudeTest.extend<{
+  standIn: PiBoltStandIn
+  standInVersion: string
+  standInPlatform: string
+}>({
+  standInVersion: ['1.5.0', { option: true }],
+  standInPlatform: ['darwin-arm64', { option: true }],
+  standIn: async ({ standInVersion, standInPlatform }, provideFixture) => {
+    // darwin-arm64 matches the committed Pi-Bolt 1.5.0 probe report from compatibility run 51994440704,
+    // which qualifies extension-tools; unreported builds stay off with an explanatory notice.
+    // Per-test versions via test.use swap the one stand-in this launch actually runs.
+    const standIn = createPiBoltStandIn({
+      chatView: true,
+      platform: standInPlatform,
+      version: standInVersion
+    })
+    await provideFixture(standIn)
+    standIn.dispose()
+  },
+  launchEnv: async ({ claudeStub, standIn }, provideFixture) => {
+    await provideFixture({
+      PATH: [
+        standIn.binDir,
+        path.dirname(claudeStub.command),
+        '/usr/bin',
+        '/bin',
+        '/usr/sbin',
+        '/sbin'
+      ].join(path.delimiter),
+      PI_CODING_AGENT_DIR: standIn.agentDir
+    })
+  }
+})
+
+const SLOT = '[data-chat-view-surface="tab"]:visible'
+const PLUGIN_SLOT = '[data-chat-view-surface="tab"][data-plugin-chat-view]:visible'
+
+async function configure(
+  page: Page,
+  claudeCommand: string,
+  progressObservation: boolean
+): Promise<void> {
+  await waitForSessionReady(page)
+  await page.evaluate(
+    async ({ claude, progress }) => {
+      await window.__store?.getState().updateSettings({
+        pluginSystemEnabled: true,
+        defaultTuiAgent: 'claude',
+        newChatEngine: { agent: 'claude' },
+        agentCmdOverrides: { claude },
+        nativeChatQueueFollowUps: false,
+        piBoltProgressObservation: progress
+      })
+      await window.api.plugins.refresh()
+    },
+    { claude: buildFakeAgentCommandOverride(claudeCommand), progress: progressObservation }
+  )
+}
+
+/** Allows Pi-Bolt and its view, then opens a Pi-Bolt chat in the plugin view. */
+async function openPiBoltView(
+  page: Page,
+  standIn: PiBoltStandIn,
+  claudeCommand: string,
+  progressObservation: boolean
+): Promise<Locator> {
+  await packPlugin(standIn)
+  await configure(page, claudeCommand, progressObservation)
+  // Sent, so the next new chat can't reuse it and it stays on Claude.
+  const claude = await openNewChat(page)
+  await send(page, claude, 'hello')
+  await expect(claude.getByText('Stub reply.')).toBeVisible({ timeout: 30_000 })
+  const approval = await linkPlugin(page, standIn.pluginDir)
+  await approval.getByRole('button', { name: 'Review Agent: Pi-Bolt' }).click()
+  const agentDialog = page.getByRole('dialog', { name: 'Allow Pi-Bolt to run an agent?' })
+  await agentDialog.getByRole('button', { name: 'Allow agent' }).click()
+  const consent = page.getByRole('dialog', { name: 'Let Pi-Bolt draw its own chats?' })
+  await expect(consent).toBeVisible()
+  await consent.getByRole('button', { name: 'Close' }).click()
+  await expect(consent).toBeHidden()
+  if (progressObservation) {
+    await turnModuleOn(page, /^Trajectory history/)
+  }
+  await closeSettings(page)
+  const worktreeId = await page.evaluate(() => window.__store?.getState().activeWorktreeId ?? '')
+  const chat = await openNewChat(page)
+  // Until the new tab is in, the chat on screen is still the Claude one.
+  await expect.poll(() => countChatTabs(page, worktreeId)).toBe(2)
+  await lookForModels(page, chat)
+  const slot = page.locator(SLOT)
+  const pending = slot.locator('[data-plugin-chat-view-notice="pending"]')
+  await expect(pending).toContainText('Pi-Bolt’s view isn’t allowed yet', { timeout: 30_000 })
+  await pending.getByRole('button', { name: 'Review' }).click()
+  await expect(consent).toContainText('This code runs as part of the Quirky app.')
+  const allow = consent.getByRole('button', { name: 'Allow view' })
+  await expect(allow).toBeDisabled()
+  await consent
+    .getByRole('checkbox', { name: 'I trust this plugin to run as Quirky app code' })
+    .click()
+  await allow.click()
+  await expect(consent).toBeHidden()
+  await closeSettings(page)
+  await expect(slot).toHaveAttribute('data-plugin-chat-view', /\/pi-bolt$/, { timeout: 30_000 })
+  await expect(chatComposer(chat)).toBeVisible({ timeout: 30_000 })
+  return chat
+}
+
+test.describe('pi-bolt trajectory inspector', () => {
+  test('shows live failures with evidence, preserves the draft, and answers tools', async ({
+    claudeStub,
+    standIn,
+    quirkyPage: page
+  }, testInfo) => {
+    test.setTimeout(300_000)
+    const chat = await openPiBoltView(page, standIn, claudeStub.command, true)
+    await send(page, chat, 'repeat the failing command')
+    await expect(chat.getByText('Repeated it.')).toBeVisible({ timeout: 30_000 })
+    const region = chat.getByRole('region', { name: 'Trajectory' })
+    await expect(region).toContainText('3 failed', { timeout: 30_000 })
+    const composer = chatComposer(chat)
+    await composer.click()
+    await page.keyboard.type('draft survives')
+    await region.getByRole('button').first().click()
+    const finding = chat.getByRole('button', { name: /identical-failure-retry/ })
+    await expect(finding).toBeVisible()
+    await finding.click()
+    await expect(region.getByText('Evidence:')).toBeVisible()
+    await expect(chat.getByText('draft survives')).toBeVisible()
+    await capture(page, testInfo, 'trajectory-inspector-open')
+    await composer.click()
+    await page.keyboard.press('ControlOrMeta+A')
+    await page.keyboard.press('Backspace')
+    await expect(chat.locator('.cm-placeholder')).toBeVisible()
+    await expect(chatSendButton(chat)).toBeDisabled()
+    await send(page, chat, 'inspect the progress')
+    await expect(chat.getByText('inspect the progress', { exact: true })).toBeVisible({
+      timeout: 30_000
+    })
+    await expect(chat.getByText('Inspected.')).toBeVisible({ timeout: 30_000 })
+    const activity = chat.getByRole('group', { name: 'Tool activity' })
+    const outerOpen = await activity.evaluate((el) => el instanceof HTMLDetailsElement && el.open)
+    if (!outerOpen) {
+      await activity.getByText(/Used 1 other tool/).click()
+    }
+    await activity.locator('summary', { hasText: 'inspect_progress' }).click()
+    const result = activity.locator('pre', { hasText: 'Live progress (read-only)' })
+    await expect(result).toBeVisible({ timeout: 30_000 })
+    await expect(result).toContainText('identical-failure-retry')
+    await chooseFromViewMenu(page, 'menuitemradio', 'Built-in, for this chat')
+    await expect(page.locator(PLUGIN_SLOT)).toHaveCount(0)
+    await expect(chat.getByText('Inspected.')).toBeVisible()
+    await chooseFromViewMenu(page, 'menuitemradio', 'Pi-Bolt')
+    await expect(page.locator(PLUGIN_SLOT)).toHaveCount(1, { timeout: 30_000 })
+    await expect(region).toContainText('3 failed', { timeout: 30_000 })
+  })
+
+  test('chats on without the inspector when observation is off', async ({
+    claudeStub,
+    standIn,
+    quirkyPage: page
+  }) => {
+    test.setTimeout(300_000)
+    const chat = await openPiBoltView(page, standIn, claudeStub.command, false)
+    await expect(chat.getByRole('region', { name: 'Trajectory' })).toHaveCount(0)
+    await send(page, chat, 'run a command here')
+    await expect(chat.getByText('Ran a command here.')).toBeVisible({ timeout: 30_000 })
+  })
+  test.describe('unsupported older peer', () => {
+    test.use({ standInVersion: '1.4.0' })
+
+    test('refuses the unsupported Pi-Bolt build in the picker and keeps the selected agent', async ({
+      claudeStub,
+      standIn,
+      quirkyPage: page
+    }) => {
+      test.setTimeout(300_000)
+      await packPlugin(standIn)
+      await configure(page, claudeStub.command, true)
+      await linkPlugin(page, standIn.pluginDir)
+      await allowAgent(page, standIn)
+      await closeSettings(page)
+      const chat = await openNewChat(page)
+      const picker = await openModelPicker(page, chat)
+      const refused = picker.getByRole('radio', {
+        name: /Pi-Bolt plugin version 1\.4\.0 isn’t supported/
+      })
+      await expect(refused).toBeVisible()
+      await expect(refused).toBeDisabled()
+      await page.keyboard.press('Escape')
+      await expect(picker).toBeHidden()
+      await send(page, chat, 'hello there')
+      await expect(chat.getByText('Stub reply.')).toBeVisible({ timeout: 30_000 })
+      await expect(chat.getByText(/Live progress \(read-only\)/)).toHaveCount(0)
+      await expect(chat.getByRole('region', { name: 'Trajectory' })).toHaveCount(0)
+    })
+  })
+
+  test.describe('supported but unqualified build', () => {
+    test.use({ standInVersion: '1.8.0' })
+
+    test('shows the untested notice', async ({ claudeStub, standIn, quirkyPage: page }) => {
+      test.setTimeout(300_000)
+      const chat = await openPiBoltView(page, standIn, claudeStub.command, true)
+      await send(page, chat, 'hello there')
+      await expect(chat.getByText('Stand-in reply to: hello there')).toBeVisible({
+        timeout: 30_000
+      })
+      await expect(
+        chat.getByText(
+          /Trajectory history is off because Quirky hasn’t tested Pi-Bolt 1\.8\.0 on darwin-arm64\./
+        )
+      ).toBeVisible()
+    })
+  })
+})

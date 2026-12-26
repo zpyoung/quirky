@@ -73,8 +73,20 @@ describe('whether a module runs', () => {
     expect(stand()).toMatchObject([{ id: 'run-summary', runs: 'tested' }])
   })
 
+  it('runs trajectory-history on the reported darwin-arm64 build', () => {
+    expect(
+      stand({
+        enabled: ['trajectory-history'],
+        build: { version: '1.5.0', piVersion: tested.piVersion, platform: 'darwin-arm64' }
+      })
+    ).toMatchObject([{ id: 'trajectory-history', runs: 'tested' }])
+  })
+
   it.each([
-    ['another platform', { ...build, platform: 'darwin-arm64' }],
+    [
+      'an unreported build on darwin-arm64',
+      { ...build, version: '99.0.0', platform: 'darwin-arm64' }
+    ],
     ['another version', { ...build, version: '99.0.0' }],
     ['another Pi inside the same version', { ...build, piVersion: '99.0.0' }],
     ['a program that names no build', null]

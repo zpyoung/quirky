@@ -13,6 +13,7 @@ import { runSummary } from './run-summary'
 import { shorterOutput } from './shorter-output'
 import { toolSelection } from './tool-selection'
 import { trajectory } from './trajectory'
+import { trajectoryHistory } from './trajectory-history'
 
 export default harnessExtension([
   runSummary,
@@ -23,6 +24,7 @@ export default harnessExtension([
   pinnedContext,
   // After those two, so it sees each request as they leave it.
   trajectory,
+  trajectoryHistory,
   toolSelection,
   present,
   languageTools,

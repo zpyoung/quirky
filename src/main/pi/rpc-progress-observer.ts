@@ -7,11 +7,13 @@ import {
   createProgressObserver,
   type ProgressFinding,
   type ProgressMatchEvent,
+  type ProgressMatchResult,
   type ProgressObserver
 } from '../../packages/plugin-sdk/progress-matcher'
 import { sha256 } from '../../shared/sha256'
 import type { JsonlRpcRecord } from '../jsonl-rpc/peer'
 import { piRpcToolEventSchema, type PiRpcToolEvent } from './rpc-protocol'
+import { TRAJECTORY_INSPECTION_TOOLS } from './rpc-progress-summary'
 
 const OPEN_LIMIT = 1024
 const EVENT_LIMIT = 512
@@ -42,6 +44,7 @@ function stable(value: unknown): string {
   if (value === null || typeof value !== 'object') {
     return JSON.stringify(value) ?? ''
   }
+
   if (Array.isArray(value)) {
     return `[${value.map((entry) => stable(entry)).join(',')}]`
   }
@@ -99,6 +102,8 @@ function kindOf(toolName: string): ProgressMatchEvent['kind'] {
  * shell-side edits and check outcomes are not, which the matcher reports as coverage gaps.
  */
 export type PiRpcProgressObserverOptions = {
+  /** Called after each observed event, so a reader can publish the current summary. Text only. */
+  onEvent?: () => void
   /** The session workspace: where a bash call runs when it names no cwd. Null when truly unknown. */
   workspacePath?: string | null
   matcher?: ProgressObserver
@@ -132,6 +137,7 @@ export class PiRpcProgressObserver {
   private readonly open = new Map<string, OpenCall>()
   private readonly recent: ProgressMatchEvent[] = []
   private readonly announced = new Set<string>()
+  private readonly onEvent: (() => void) | undefined
   private readonly matcher: ProgressObserver
   private readonly workspacePath: string | null
   private readonly announce: ((text: string) => void) | undefined
@@ -144,6 +150,7 @@ export class PiRpcProgressObserver {
     private readonly sessionId: string,
     options: PiRpcProgressObserverOptions = {}
   ) {
+    this.onEvent = options.onEvent
     this.matcher = options.matcher ?? createProgressObserver()
     this.workspacePath = options.workspacePath ?? null
     this.announce = options.announce
@@ -208,6 +215,10 @@ export class PiRpcProgressObserver {
       if (!parsed.success) {
         return
       }
+      // Self-inspection is read-only and charged like any call; it must not feed retry detectors.
+      if (Object.hasOwn(TRAJECTORY_INSPECTION_TOOLS, parsed.data.toolName)) {
+        return
+      }
 
       if (parsed.data.type === 'tool_execution_start') {
         this.started(parsed.data, at)
@@ -227,6 +238,7 @@ export class PiRpcProgressObserver {
     for (const finding of this.matcher.observe(event)) {
       this.announceFinding(finding)
     }
+    this.onEvent?.()
   }
 
   private announceFinding(finding: ProgressFinding): void {
@@ -386,5 +398,17 @@ export class PiRpcProgressObserver {
       return
     }
     this.emit({ ...base, materialChange: failed ? false : null })
+  }
+  /** Whether summaries may be read now; absent a gate this observer only exists while on. */
+  isEnabled(): boolean {
+    return this.syncEnabled()
+  }
+
+  result(): ProgressMatchResult {
+    return this.matcher.result('running')
+  }
+
+  objectiveIndex(): number {
+    return this.objective
   }
 }

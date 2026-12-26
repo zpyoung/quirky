@@ -9,6 +9,7 @@ import {
   FINDER,
   DELEGATE,
   KNOWLEDGE,
+  INSPECT_TOOLS,
   LOGGED_FILES,
   PI_TOOLS,
   playsSteps,
@@ -147,7 +148,7 @@ export const allModulesRequestCases = [
         // The task chosen before the reload still holds back what it did.
         assert.deepEqual(
           lastTools(chat),
-          ['read', 'grep', 'find', RECALL, FINDER, DELEGATE, KNOWLEDGE].toSorted()
+          ['read', 'grep', 'find', ...INSPECT_TOOLS, RECALL, FINDER, DELEGATE, KNOWLEDGE].toSorted()
         )
         await helperIs(chat, 'another', 'working')
         const third = await cardSays(chat, 'Third', '1 running')
@@ -177,7 +178,11 @@ export const allModulesRequestCases = [
       let notes = 0
       const modulesAre = async (standings, shown) => {
         await does(chat, [call('write', { path: 'notes.txt', content: `${++notes} noted\n` })])
-        assert.deepEqual(lastTools(chat), PI_TOOLS.toSorted())
+        const historyOn = standings[ALL_MODULES.indexOf('trajectory-history')] === 'on'
+        assert.deepEqual(
+          lastTools(chat),
+          [...PI_TOOLS, ...(historyOn ? INSPECT_TOOLS : [])].toSorted()
+        )
         const isOn = standings[ALL_MODULES.indexOf('edit-versions')] === 'on'
         assert.deepEqual(standing(await kept(chat)), isOn ? { 'notes.txt': 'proven' } : {})
         await eventually(`only ${shown.join(' and ')} in the strip`, async () => {

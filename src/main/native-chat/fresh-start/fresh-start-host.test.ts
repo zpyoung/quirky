@@ -5,18 +5,24 @@ import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { beforeEach, expect, it, vi, type Mock } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session-journal-types'
+import { openTestAgentSessionRecordStore } from '../../runtime/agent-session-record-store-test-harness'
+import type { AgentSessionExecutionLocation } from '../../../shared/agent-session-record'
 import { openTestJournalHostDatabase } from '../agent-session-journal/journal-host-database-test-support'
 import type { StructuredAgentSessionAdapter } from '../agent-session-wire/structured-agent-session-adapter'
-import type { StructuredAgentSessionHost } from '../agent-session-wire/structured-agent-session-host'
+import { StructuredAgentSessionHost } from '../agent-session-wire/structured-agent-session-host'
 import {
   HOST_TEST_SESSION as SESSION,
+  HOST_TEST_THREAD as THREAD,
+  hostTestAttachParams,
+  hostTestOperationId,
   hostTestMessage
 } from '../agent-session-wire/structured-agent-session-host-test-data'
 import {
   attachParams,
   CALLER,
   envelope,
-  hostTestState
+  hostTestState,
+  replaceHostTestState
 } from '../agent-session-wire/structured-agent-session-host-test-harness'
 import { ALL_SPENT } from '../check-plan/check-plan-records'
 import { filesNamedIn } from './approved-files'
@@ -26,14 +32,20 @@ const REQUEST = 'Fix the timeout in `src/retry.ts` as @docs/plan.md says.'
 
 let host: StructuredAgentSessionHost
 let dispatch: Mock<StructuredAgentSessionAdapter['dispatch']>
+let acquire: Mock<StructuredAgentSessionAdapter['acquire']>
 let workspace: string
 let plan: string
 let code: string
 let records: FreshStartRecords
+let openerId: string
+let rootDir: string
+let location: AgentSessionExecutionLocation
 
 beforeEach(async () => {
   const state = hostTestState()
-  ;({ host, dispatch } = state)
+  ;({ host, dispatch, acquire } = state)
+  rootDir = state.root
+  openerId = hostTestOperationId()
   workspace = join(state.root, 'workspace')
   plan = join(workspace, 'docs/plan.md')
   code = join(workspace, 'src/retry.ts')
@@ -43,19 +55,19 @@ beforeEach(async () => {
   await writeFile(code, 'retry\n')
   host.deps.resolveWorkspacePath = async () => workspace
   records = new FreshStartRecords(() => openTestJournalHostDatabase(state.root))
-  const location = {
+  location = {
     executionHostId: 'local',
     wslDistro: null,
     workspaceId: 'folder-1',
     workspaceKind: 'folder'
-  } as const
+  }
   expect(await host.attach(CALLER, attachParams({ location }))).toMatchObject({ ok: true })
   records.begin({
     parentId: 'parent',
     requestId: 'request',
     operationId: 'press',
     successorId: SESSION,
-    messageId: 'first',
+    messageId: openerId,
     approval: {
       words: [{ id: 'request', kind: 'request', text: REQUEST }],
       olderMessages: 0,
@@ -74,13 +86,20 @@ beforeEach(async () => {
 })
 
 /** Sends as a client does, and gives what became of it and what the agent was given. */
-async function send(text: string) {
+async function sendAs(target: StructuredAgentSessionHost, text: string, operationId?: string) {
   const body = hostTestMessage(text)
-  const params = { envelope: envelope('agentSession.send', { body }), body }
+  const params = {
+    envelope: envelope(
+      'agentSession.send',
+      { body },
+      operationId ? { clientOperationId: operationId } : {}
+    ),
+    body
+  }
   const before = dispatch.mock.calls.length
-  expect(await host.send(CALLER, params)).toMatchObject({ ok: true })
+  expect(await target.send(CALLER, params)).toMatchObject({ ok: true })
   const state = await vi.waitFor(async () => {
-    const { submissions } = await host.journalSnapshot(SESSION)
+    const { submissions } = await target.journalSnapshot(SESSION)
     const sent = submissions.find(
       ({ clientMessageId }) => clientMessageId === params.envelope.clientOperationId
     )
@@ -97,6 +116,34 @@ async function send(text: string) {
   }
 }
 
+const restartedHost = async () => {
+  const held = host.deps.store.getRecord(SESSION)?.lease.runtimeFence ?? 0
+  const store = await openTestAgentSessionRecordStore(rootDir)
+  const restarted = new StructuredAgentSessionHost({
+    ...host.deps,
+    store,
+    journalDatabase: openTestJournalHostDatabase(rootDir),
+    mintSpawnToken: () => 'spawn-b',
+    probeOwner: async () => ({ outcome: 'pid-absent' })
+  })
+  replaceHostTestState({ store, host: restarted })
+  const refused = await restarted.attach(CALLER, hostTestAttachParams(held, { location }))
+  if (refused.ok) {
+    throw new Error('a fence from the previous host generation was accepted')
+  }
+  expect(refused.refusal.code).toBe('agent_session_checkpoint_stale')
+  const current = refused.refusal.currentFence ?? 0
+  expect(current).toBeGreaterThan(held)
+  expect(await restarted.attach(CALLER, hostTestAttachParams(current, { location }))).toMatchObject(
+    {
+      ok: true
+    }
+  )
+  return restarted
+}
+
+const send = (text: string) => sendAs(host, text)
+
 const whyHeld = async (): Promise<string[]> =>
   (await host.journalSnapshot(SESSION)).items.flatMap(({ body }) =>
     body.kind === 'status' && body.text?.startsWith('Quirky didn’t send') ? [body.text] : []
@@ -111,6 +158,40 @@ it('gives the agent the handoff with the first message, and with no later one', 
   await vi.waitFor(() => expect(records.ofSuccessor(SESSION)?.state).toBe('sent'))
 
   expect((await send('Anything else?')).given).toEqual(['Anything else?'])
+})
+
+it('never re-arms on ordinary sends after a restart without explicit reauthorization', async () => {
+  // Same kill window, but no explicit fresh-start action on the restarted host:
+  // ordinary sends must never duplicate, whatever the opener submission says.
+  const opener = await sendAs(host, 'Start fresh on this request.', openerId)
+  expect(opener.given[0]).toContain(REQUEST)
+  await vi.waitFor(() => expect(records.ofSuccessor(SESSION)?.state).toBe('sent'))
+  const restarted = await restartedHost()
+  const first = await sendAs(restarted, 'Go on.')
+  expect(first.state).toBe('accepted')
+  expect(first.given).toEqual(['Go on.'])
+})
+
+it('leaves the handoff spent after a restart when the provider turn did land', async () => {
+  await sendAs(host, 'Start fresh on this request.', openerId)
+  await vi.waitFor(() => expect(records.ofSuccessor(SESSION)?.state).toBe('sent'))
+  expect(
+    (await host.journalSnapshot(SESSION)).submissions.some(
+      (s) => s.clientMessageId === openerId && s.dispatchState === 'accepted'
+    )
+  ).toBe(true)
+  const events = acquire.mock.calls.at(-1)?.[0].events
+  expect(events).toBeDefined()
+  events?.appendItem(
+    { provider: 'codex', threadId: THREAD, turnId: 'turn-1', ordinal: 99 },
+    { kind: 'turn', turnId: 'turn-1', state: 'completed' },
+    { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  await host.flushStreamedEvents(SESSION)
+  const restarted = await restartedHost()
+  const first = await sendAs(restarted, 'Go on.')
+  expect(first.state).toBe('accepted')
+  expect(first.given).toEqual(['Go on.'])
 })
 
 it('goes ahead of words that open with a path, and lets a command run alone', async () => {

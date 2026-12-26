@@ -100,7 +100,8 @@ export class StructuredAgentSessionHost {
   readonly chatRecords = createHostChatRecords(
     () => this.deps,
     (sessionId) => this.consultLifecycle?.delegationOf?.(sessionId) ?? null,
-    () => hostInitiatedSessionMutations(() => this.mutationContext())
+    () => hostInitiatedSessionMutations(() => this.mutationContext()),
+    (sessionId) => this.sessions.get(sessionId)?.journal
   )
   /** What `agentSession.context` reads and changes. */
   readonly chatContext = this.chatRecords.chatContext

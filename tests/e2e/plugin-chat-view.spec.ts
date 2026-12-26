@@ -5,7 +5,7 @@
 
 import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import type { ElectronApplication, Locator, Page } from '@stablyai/playwright-test'
+import type { ElectronApplication, Page } from '@stablyai/playwright-test'
 import { quotePosixShell } from '../../src/shared/shell-argument-quoting'
 import { composerText, expectDecisionTurnDone, RELEASE_FORM } from './helpers/decision-card-chat'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
@@ -16,9 +16,12 @@ import {
   capture,
   closeSettings,
   composerStop,
+  countChatTabs,
   linkPlugin,
-  lookAtPiBolt,
+  lookForModels,
+  chooseFromViewMenu,
   openNewChat,
+  openViewMenu,
   openPluginSettings,
   packPlugin,
   readChatTab,
@@ -97,50 +100,6 @@ async function configure(page: Page, claudeCommand: string): Promise<void> {
     })
     await window.api.plugins.refresh()
   }, buildFakeAgentCommandOverride(claudeCommand))
-}
-
-async function lookForModels(page: Page, chat: Locator): Promise<void> {
-  const picker = await lookAtPiBolt(page, chat, async (open) => {
-    await expect(open.getByText('Stub Large').first()).toBeVisible()
-  })
-  await page.keyboard.press('Escape')
-  await expect(picker).toBeHidden()
-}
-
-function countChatTabs(page: Page, worktreeId: string): Promise<number> {
-  return page.evaluate(
-    (id) =>
-      (window.__store?.getState().unifiedTabsByWorktree[id] ?? []).filter(
-        (tab) => tab.contentType === 'agent-session'
-      ).length,
-    worktreeId
-  )
-}
-
-/** A new chat focuses its composer once it is ready, which closes a menu opened before that. */
-async function openViewMenu(page: Page): Promise<Locator> {
-  const menu = page.getByRole('menu')
-  await expect(async () => {
-    if (!(await menu.isVisible())) {
-      await page
-        .locator(SLOT)
-        .getByRole('button', { name: /^View:/ })
-        .click({ timeout: 3_000 })
-    }
-    await expect(menu).toBeVisible({ timeout: 3_000 })
-  }).toPass({ timeout: 30_000 })
-  return menu
-}
-
-async function chooseFromViewMenu(
-  page: Page,
-  role: 'menuitem' | 'menuitemradio',
-  name: string
-): Promise<void> {
-  await expect(async () => {
-    const menu = await openViewMenu(page)
-    await menu.getByRole(role, { name, exact: true }).click({ timeout: 3_000 })
-  }).toPass({ timeout: 30_000 })
 }
 
 async function chooseInSettings(page: Page, option: string): Promise<void> {

@@ -240,6 +240,7 @@ export async function beginSubmissionHandover(
             : await attachFreshStartToSend(
                 ctx.attachFreshStart,
                 ctx.sessionId,
+                clientMessageId,
                 commandsForSend(ctx),
                 translated.body,
                 handoff?.body ?? prefixed

@@ -169,7 +169,7 @@ export const languageToolsCases = [
       const [, , checked] = await told(
         chat,
         edit('export const', 'export const more = 1\nexport const'),
-        call('bash', { command: "sed -i 's/return 1 }/return true }/' src/lib.ts" }),
+        call('bash', { command: "perl -pi -e 's/return 1 }/return true }/' src/lib.ts" }),
         diagnose('src/lib.ts')
       )
       assert.match(checked, /as far as Quirky can tell\. A shell command .* some:\n {2}3:/)

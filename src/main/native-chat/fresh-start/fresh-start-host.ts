@@ -9,15 +9,11 @@ import {
   type FreshStartRefusal,
   type FreshStartResult
 } from '../../../shared/fresh-start'
-import {
-  AGENT_JOURNAL_THREAD_SCOPE,
-  type AgentJournalPlainStatusItem
-} from '../../../shared/agent-session-journal-types'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session-journal-types'
 import type { AgentSessionRecord } from '../../../shared/agent-session-record'
 import { CHECK_CORRECTION_CONTRACT } from '../../../shared/harness-bridge/harness-module-contracts'
 import type { AgentSessionFreshStartParams } from '../../../shared/rpc-contract/structured-agent-session-fresh-start-params'
 import { createStructuredAgentSessionOperationId } from '../../../shared/structured-agent-session-mutation'
-import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
 import type { StructuredAgentSessionHostSession } from '../agent-session-wire/structured-agent-session-host-types'
 import { structuredAgentSessionConversationFence } from '../agent-session-wire/structured-agent-session-provider-child'
 import type { PaidChat } from '../chat-payer'
@@ -35,7 +31,7 @@ import { quotedFileName } from '../turn-review/revert/file-change-notes'
 import { hostTurnWorkspace } from '../turn-review/snapshots/host-turn-workspace'
 import { canStartFresh } from './can-start-fresh'
 import { endingLimitsOf } from './ending-limits'
-import type { AttachFreshStart } from './fresh-start-delivery'
+import { tellFreshStart, type AttachFreshStart } from './fresh-start-delivery'
 import { freshStartHandoff, freshStartKept, freshStartPreviewId } from './fresh-start-handoff'
 import { freshStartMaterial, type FreshStartMaterial } from './fresh-start-material'
 import type { FreshStartApproval, FreshStartRecords, StoredFreshStart } from './fresh-start-records'
@@ -190,31 +186,6 @@ export function createHostFreshStarts({
     return canStartFresh(deps(), record) ? { record, session } : 'unsupported'
   }
 
-  /** Says in the old chat where its request went. One that can't be written is said next time. */
-  const tell = async (parentId: string, journal: AgentSessionJournal): Promise<void> => {
-    for (const start of freshStarts.preparing(parentId)) {
-      if (recordOf(start.successorId)) {
-        freshStarts.markStarted(start.successorId)
-      }
-    }
-    for (const { successorId } of freshStarts.untold(parentId)) {
-      const body: AgentJournalPlainStatusItem = {
-        kind: 'status',
-        text: 'This request goes on in a new chat, started fresh. Nothing here was changed.',
-        startedFreshAs: successorId
-      }
-      await journal.appendItem(
-        { provider: 'quirky', clientMessageId: `fresh-start:${successorId}` },
-        body,
-        {
-          fence: structuredAgentSessionConversationFence(deps().store, parentId),
-          turnScope: AGENT_JOURNAL_THREAD_SCOPE
-        }
-      )
-      freshStarts.markTold(successorId)
-    }
-  }
-
   /** Drops a start of an earlier request that never made its chat. */
   const dropAbandoned = (parentId: string, requestId: string): void => {
     for (const start of freshStarts.preparing(parentId)) {
@@ -237,7 +208,7 @@ export function createHostFreshStarts({
   })
 
   const run = async (
-    { envelope, previewId, note }: AgentSessionFreshStartParams,
+    { envelope, previewId, note, recoverForClientMessageId }: AgentSessionFreshStartParams,
     ports: FreshStartPorts
   ): Promise<FreshStartResult | 'specialists-left'> => {
     const { sessionId, clientOperationId: operationId } = envelope
@@ -252,9 +223,26 @@ export function createHostFreshStarts({
     }
     const { requestId } = before.material
     const known = freshStarts.ofRequest(sessionId, requestId)
-    const existing = standing(freshStarts.ofOperation(sessionId, operationId)) ?? standing(known)
+    const existing = await freshStarts.existingFor(
+      sessionId,
+      operationId,
+      requestId,
+      previewId === before.previewId,
+      recoverForClientMessageId,
+      openedChat,
+      recordOf
+    )
+    if (!existing && recoverForClientMessageId) {
+      return refused('changed')
+    }
     if (existing) {
-      await tell(sessionId, session.journal)
+      await tellFreshStart(
+        sessionId,
+        session.journal,
+        freshStarts,
+        recordOf,
+        structuredAgentSessionConversationFence(deps().store, sessionId)
+      )
       return answer(existing, true)
     }
     if (before.previewId !== previewId) {
@@ -329,7 +317,13 @@ export function createHostFreshStarts({
     }
     paid?.started()
     freshStarts.markStarted(successorId)
-    await tell(sessionId, rested.session.journal).catch((error: unknown) =>
+    await tellFreshStart(
+      sessionId,
+      rested.session.journal,
+      freshStarts,
+      recordOf,
+      structuredAgentSessionConversationFence(deps().store, sessionId)
+    ).catch((error: unknown) =>
       warn('showing a fresh start in the old chat failed', sessionId, error)
     )
     return answer(start, false)
@@ -421,9 +415,13 @@ export function createHostFreshStarts({
     return true
   }
 
-  const attach: AttachFreshStart = async (sessionId) => {
+  const attach: AttachFreshStart = async (sessionId, clientMessageId) => {
     const owed = freshStarts.ofSuccessor(sessionId)
-    if (!owed || owed.state === 'sent' || owed.state === 'gone') {
+    if (!owed || owed.state === 'gone') {
+      return null
+    }
+    const recovery = freshStarts.sentRecovery(owed, clientMessageId)
+    if (recovery === 'blocked') {
       return null
     }
     if (owed.state === 'preparing') {
@@ -473,7 +471,7 @@ export function createHostFreshStarts({
             warn('saying what a handoff left out failed', sessionId, error)
           )
         }
-        return async () => freshStarts.oweAgain(sessionId)
+        return recovery === 'recovering' ? undefined : async () => freshStarts.oweAgain(sessionId)
       }
     }
   }
@@ -535,7 +533,13 @@ export function createHostFreshStarts({
       if (!journal || deps().store.readOnly) {
         return
       }
-      await tell(sessionId, journal).catch((error: unknown) =>
+      await tellFreshStart(
+        sessionId,
+        journal,
+        freshStarts,
+        recordOf,
+        structuredAgentSessionConversationFence(deps().store, sessionId)
+      ).catch((error: unknown) =>
         warn('showing a fresh start in the old chat failed', sessionId, error)
       )
     }

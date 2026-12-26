@@ -6,6 +6,8 @@ import { z } from 'zod'
 import type { HandoffManifest } from '../../../packages/plugin-sdk/handoff'
 import type Database from '../../sqlite/sync-database'
 import type { JournalHostDatabase } from '../agent-session-journal/journal-host-database'
+import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
+import { createSentFreshStartRecovery } from './fresh-start-delivery'
 import { spentAllowanceSchema } from '../check-plan/check-plan-records'
 
 const SCHEMA = `
@@ -110,8 +112,13 @@ function storedStart(value: unknown): StoredFreshStart {
 
 export class FreshStartRecords {
   private prepared: Database.Database | null = null
+  private readonly recovery = createSentFreshStartRecovery()
 
-  constructor(private readonly database: () => JournalHostDatabase) {}
+  constructor(
+    private readonly database: () => JournalHostDatabase,
+    private readonly journalOf: (sessionId: string) => AgentSessionJournal | undefined = () =>
+      undefined
+  ) {}
 
   private open(): JournalHostDatabase | null {
     const database = this.database()
@@ -212,6 +219,7 @@ export class FreshStartRecords {
   }
 
   markSent(successorId: string, manifest: HandoffManifest): void {
+    this.recovery.noteSent(successorId)
     this.write(
       "UPDATE journal_fresh_starts SET state='sent', sent=? WHERE successor_id=? AND state='started'",
       JSON.stringify(manifest),
@@ -227,6 +235,75 @@ export class FreshStartRecords {
     )
   }
 
+  /** Explicit fresh-start action on an existing successor: authorize sent-recovery once. */
+  async existingFor(
+    parentId: string,
+    operationId: string,
+    requestId: string,
+    previewCurrent: boolean,
+    targetClientMessageId: string | undefined,
+    openedChat: (
+      sessionId: string
+    ) => Promise<{ session: { journal: AgentSessionJournal } } | string>,
+    hasRecord: (sessionId: string) => unknown
+  ): Promise<StoredFreshStart | null> {
+    const standing = (start: StoredFreshStart | null) =>
+      start && start.state !== 'gone' && hasRecord(start.successorId) ? start : null
+    const existing =
+      standing(this.ofOperation(parentId, operationId)) ??
+      standing(this.ofRequest(parentId, requestId))
+    if (existing) {
+      await this.authorizeRecovery(
+        existing,
+        operationId,
+        previewCurrent,
+        targetClientMessageId,
+        openedChat
+      )
+    }
+    return existing
+  }
+
+  async authorizeRecovery(
+    existing: StoredFreshStart,
+    operationId: string,
+    previewCurrent: boolean,
+    targetClientMessageId: string | undefined,
+    openedChat: (
+      sessionId: string
+    ) => Promise<{ session: { journal: AgentSessionJournal } } | string>
+  ): Promise<void> {
+    if (
+      existing.state !== 'sent' ||
+      operationId === existing.operationId ||
+      !previewCurrent ||
+      !targetClientMessageId ||
+      targetClientMessageId === existing.messageId
+    ) {
+      return
+    }
+    const opened = await openedChat(existing.successorId)
+    const journal = typeof opened === 'string' ? undefined : opened.session.journal
+    if (!journal || journal.submission(targetClientMessageId)) {
+      return
+    }
+    this.recovery.authorize(existing.successorId, targetClientMessageId)
+  }
+
+  /** True when a 'sent' start stays spent; otherwise re-owes it (see the delivery seam). */
+  sentRecovery(
+    owed: StoredFreshStart,
+    currentClientMessageId: string
+  ): 'blocked' | 'recovering' | 'ordinary' {
+    if (owed.state !== 'sent') {
+      return 'ordinary'
+    }
+    const journal = this.journalOf(owed.successorId)
+    return this.recovery.consume(owed.successorId, journal, owed.messageId, currentClientMessageId)
+      ? 'recovering'
+      : 'blocked'
+  }
+
   /** Drops a start that never made its chat. */
   drop(successorId: string): void {
     this.write(
@@ -238,6 +315,7 @@ export class FreshStartRecords {
   /** Drops what a purged chat was given. That it was started stays while the old chat is there,
    *  because its request can't have its allowance back. */
   forget(sessionId: string): void {
+    this.recovery.forget(sessionId)
     const database = this.open()
     if (!database) {
       throw new Error('the chat journal database takes no writes')

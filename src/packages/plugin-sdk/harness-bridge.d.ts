@@ -7,6 +7,18 @@ import type { OwnershipMessages } from './change-ownership.js'
 import type { DelegationMessages } from './delegation.js'
 import type { LanguageToolsMessages } from './language-tools.js'
 import type { ProjectKnowledgeMessages } from './project-knowledge.js'
+import type { TrajectoryHistoryMessages } from './trajectory-history.js'
+
+export type {
+  TrajectoryCompareParams,
+  TrajectoryCompareResultView,
+  TrajectoryCohortResultView,
+  TrajectoryCostResult,
+  TrajectoryProgressResult,
+  TrajectorySimilarParams,
+  TrajectorySimilarResultView,
+  TrajectoryTimelineResultView
+} from './trajectory-history.js'
 import type { Known, TrajectoryUnknown } from './trajectory.js'
 import type { AgentManifestResult } from './resource-catalog.js'
 
@@ -359,6 +371,7 @@ export type HarnessModuleMessages = {
   delegation: DelegationMessages
   ownership: OwnershipMessages
   'project-knowledge': ProjectKnowledgeMessages
+  'trajectory-history': TrajectoryHistoryMessages
 }
 
 /** How a person set a module. `cards` says when the agent may show one: never, when the person asks,

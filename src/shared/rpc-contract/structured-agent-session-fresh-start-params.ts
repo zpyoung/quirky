@@ -20,7 +20,9 @@ export const AgentSessionFreshStartParams = z
     envelope: MutationEnvelope,
     previewId: Identifier('Invalid preview id'),
     /** The person's own first words in the new chat. */
-    note: z.string().trim().min(1).max(FRESH_START_NOTE_LIMIT).optional()
+    note: z.string().trim().min(1).max(FRESH_START_NOTE_LIMIT).optional(),
+    /** Explicit opt-in: re-send the handoff only with this exact next user message. */
+    recoverForClientMessageId: Identifier('Invalid recovery message id').optional()
   })
   .strict()
 export type AgentSessionFreshStartParams = z.infer<typeof AgentSessionFreshStartParams>

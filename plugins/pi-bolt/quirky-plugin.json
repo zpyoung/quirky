@@ -38,6 +38,7 @@
             "shorter-output",
             "pinned-context",
             "trajectory",
+            "trajectory-history",
             "tool-selection",
             "present",
             "language-tools",

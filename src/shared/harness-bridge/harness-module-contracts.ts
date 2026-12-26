@@ -17,6 +17,7 @@ import { OWNERSHIP_CONTRACT } from './ownership-contract'
 import { PROJECT_KNOWLEDGE_CONTRACT } from './project-knowledge-contract'
 import { TOOL_SELECTION_CONTRACT } from './tool-selection-contract'
 import { TRAJECTORY_CONTRACT } from './trajectory-module-contract'
+import { TRAJECTORY_HISTORY_CONTRACT } from './trajectory-history-contract'
 
 type ProbedModuleId = (typeof PI_BOLT_HARNESS_MODULES)[number]['id']
 
@@ -274,6 +275,7 @@ export const HARNESS_MODULE_CONTRACTS: readonly HarnessModuleContract[] = [
   SHORTER_OUTPUT_CONTRACT,
   PINNED_CONTEXT_CONTRACT,
   TRAJECTORY_CONTRACT,
+  TRAJECTORY_HISTORY_CONTRACT,
   TOOL_SELECTION_CONTRACT,
   PRESENT_CONTRACT,
   LANGUAGE_TOOLS_CONTRACT,

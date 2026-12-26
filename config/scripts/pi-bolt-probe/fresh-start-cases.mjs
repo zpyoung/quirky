@@ -56,11 +56,19 @@ export const answers = (rules) => (request) => {
 }
 
 export const preview = (chat, sessionId = OLD, as) => chat.answered(PREVIEW, { sessionId }, as)
-export const start = (chat, previewId, { note, sessionId = OLD, ...options } = {}) =>
+export const start = (
+  chat,
+  previewId,
+  { note, sessionId = OLD, recoverForClientMessageId, ...options } = {}
+) =>
   chat.mutate(
     START,
     sessionId,
-    { previewId, ...(note ? { note } : {}) },
+    {
+      previewId,
+      ...(note ? { note } : {}),
+      ...(recoverForClientMessageId ? { recoverForClientMessageId } : {})
+    },
     { fence: null, ...options }
   )
 export const firstRequestOf = (chat, before) =>
@@ -253,8 +261,12 @@ const killedAt = (killAt) => ({
     await chat.start({ killAt })
     const id = chat.newOperationId()
     const before = chat.requests.length
+    // The successor's journal opener is this note (never the handoff text, which
+    // attach() adds only on the wire), so it can be recognized exactly.
+    const NOTE = 'Carry on with the retries.'
+    const CONTINUE_ID = chat.newOperationId()
     await assert.rejects(async () => {
-      const started = await start(chat, previewId, { id })
+      const started = await start(chat, previewId, { id, note: NOTE })
       // The handoff is sent, and noted as sent, after the answer.
       assert.equal(started.ok, true, JSON.stringify(started))
       await chat.settled(started.sessionId, 1)
@@ -262,19 +274,57 @@ const killedAt = (killAt) => ({
     await chat.start()
 
     const shown = await preview(chat)
-    const retried = await start(chat, shown.previewId, { id })
+    const retried = await start(chat, shown.previewId, { id, note: NOTE })
     assert.equal(retried.ok, true, JSON.stringify(retried))
     const again = await start(chat, shown.previewId)
     assert.deepEqual([again.sessionId, again.existing], [retried.sessionId, true])
     assert.deepEqual((await chat.chats()).toSorted(), [OLD, retried.sessionId].toSorted())
     assert.deepEqual(await linksOf(chat), [retried.sessionId])
-    // What a stopped server hadn't sent waits for the person, as any message does.
     const { sessionId } = retried
-    const waiting = await chat.queue(sessionId)
+    // Explicit reauthorization for the ambiguous sent window: a fresh press (new
+    // operation, current preview) on the existing successor. Ordinary sends alone
+    // never re-arm it; the Go on below proves the handoff on the wire.
+    const reshown = await preview(chat)
+    const reauthorized = await start(chat, reshown.previewId, {
+      recoverForClientMessageId: CONTINUE_ID
+    })
+    assert.equal(reauthorized.sessionId, sessionId)
+    const inRequests = (text) =>
+      chat.requests.slice(before).some(({ body }) => askedText(body).includes(text))
+    const openerRow = async () =>
+      (await chat.rows(sessionId)).some(
+        ({ body }) =>
+          body.kind === 'message' &&
+          body.role === 'user' &&
+          body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n') ===
+            NOTE
+      )
+    // Queue first: a journal opener still queued is sent, not skipped. Then wire
+    // delivery. Then the committed opener: host recovery re-attaches the handoff
+    // to the next send when no provider turn ever landed, so Go on proves it on
+    // the wire below instead of assuming it here.
+    const waiting = await eventually('the queued, delivered or admitted handoff', async () => {
+      const queued = await chat.queue(sessionId)
+      if (queued.length > 0) {
+        return queued
+      }
+      if (inRequests('Fix the retries in') || (await openerRow())) {
+        return []
+      }
+      return false
+    }).catch(async (error) => {
+      const queued = await chat.queue(sessionId).catch(() => [])
+      const turns = await chat.turns(sessionId).catch(() => [])
+      throw new Error(
+        `${error.message}; sources at timeout: queue=${queued.length} ` +
+          `wireHandoff=${inRequests('Fix the retries in')} ` +
+          `openerRow=${await openerRow().catch(() => false)} turns=${turns.length}`
+      )
+    })
     const turns = (await chat.turns(sessionId)).length
     await (waiting.length > 0
       ? chat.sendQueued(sessionId, waiting[0])
-      : chat.post(sessionId, 'Go on.'))
+      : chat.post(sessionId, 'Go on.', { id: CONTINUE_ID }))
     await chat.settled(sessionId, turns + 1)
     const sent = chat.requests.slice(before).map(({ body }) => body)
     const handedOver = sent.filter((body) => askedText(body).includes('Fix the retries in'))

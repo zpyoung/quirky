@@ -22,6 +22,11 @@ import { readPiRpcRunBoundary } from './rpc-run-boundary'
 import { PiRpcTurns } from './rpc-turns'
 import { PiRpcDialogCallbacks } from './rpc-dialog-callbacks'
 import { readPiRpcSessionOptions } from './rpc-options'
+import {
+  liveTrajectorySummary,
+  publishTrajectoryLiveSummary,
+  type TrajectoryLiveSummary
+} from './rpc-progress-summary'
 import { withLiveCatalogListing } from '../native-chat/agent-model-catalog/agent-model-catalog-entry'
 import type { PiRpcResolvedLaunch } from './rpc-launch-resolution'
 import type { StructuredAgentSessionProviderOpenResult } from '../native-chat/agent-session-wire/structured-agent-session-provider-open-contract'
@@ -181,6 +186,7 @@ export class PiRpcSession {
     const progressOn = typeof deps.progressMode === 'function' || resolveProgressMode() !== 'off'
     this.progress = progressOn
       ? new PiRpcProgressObserver(input.identity.sessionId, {
+          onEvent: () => this.publishTrajectorySummary(),
           workspacePath: launch.cwd ?? null,
           enabled: () => resolveProgressMode() !== 'off',
           announce: (text) => {
@@ -329,6 +335,16 @@ export class PiRpcSession {
         this.lane.apply(this.turns.context.setModel(state.model ?? undefined, Date.now()))
       },
       () => this.failedCause
+    )
+  }
+
+  progressSummary(): TrajectoryLiveSummary | null {
+    return liveTrajectorySummary(this.progress, this.turns.context.snapshot(), Date.now())
+  }
+
+  private publishTrajectorySummary(): void {
+    publishTrajectoryLiveSummary(this.progress, this.turns.context.snapshot(), Date.now(), (s) =>
+      this.data.hostJson('trajectory:summary', s)
     )
   }
 
@@ -504,6 +520,7 @@ export class PiRpcSession {
   }
 
   private settle(clientMessageId: string, outcome: AgentSessionDispatchOutcome): void {
+    this.publishTrajectorySummary()
     this.heldSends.delete(clientMessageId)
     this.deps.onSettled({
       sessionId: this.input.identity.sessionId,
