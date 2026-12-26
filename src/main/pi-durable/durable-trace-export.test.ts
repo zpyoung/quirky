@@ -1,7 +1,7 @@
 // The read side of Pi Durable continuations: committed frames in, sanitized trajectory events
 // out, through the same Observe service a live chat uses.
 
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -75,7 +75,12 @@ function gate(): TraceCollectionGate {
   return observedChatCollection({ service: () => service, record: () => record })
 }
 
-function exporter(gateToUse: TraceCollectionGate, retryDelayMs = 250, maxAttempts = 6) {
+function exporter(
+  gateToUse: TraceCollectionGate,
+  retryDelayMs = 250,
+  maxAttempts = 6,
+  callTimeoutMs = 5000
+) {
   generation += 1
   return new DurableTraceExport({
     gate: gateToUse,
@@ -88,7 +93,8 @@ function exporter(gateToUse: TraceCollectionGate, retryDelayMs = 250, maxAttempt
     attempt: 'conversation-1',
     log: () => {},
     retryDelayMs,
-    maxAttempts
+    maxAttempts,
+    callTimeoutMs
   })
 }
 
@@ -273,6 +279,7 @@ it('stores an uncertain call with no cost until the ledger settles it', async ()
   expect(usage[0]?.revision).toBe(1)
   expect(usage[0]?.cost).toEqual({ unknown: 'cost_not_reported' })
   expect(usage[0]?.tokens.output).toEqual({ unknown: 'tokens_not_reported' })
+  expect(usage[0]?.coverage.missing).toContain('cost_not_reported')
   adapter.close()
 })
 
@@ -368,6 +375,62 @@ it('marks a turn that only ever showed uncommitted activity', async () => {
   expect(events.filter((event) => event.type === 'tool')).toHaveLength(0)
   const settlement = events.find((event) => event.type === 'settlement')
   expect(settlement?.coverage.missing).toContain('uncommitted_activity')
+  adapter.close()
+})
+
+it('settles a frame whose gate never answers, and a late completion keeps one copy', async () => {
+  await enable()
+  const held = hangingGate()
+  const adapter = exporter(held.wrapped, 1, 2, 20)
+  adapter.observe(frame(1, [...runEvents(5, 'req-1'), toolDone(12, 'read')]))
+  await adapter.settledThrough(1)
+  expect(await stored()).toEqual([])
+  adapter.observe(frame(2, [{ kind: 'run-ended', run: 5, reason: null }]))
+  await adapter.settledThrough(2)
+  held.release()
+  await vi.waitFor(async () => {
+    expect((await stored()).filter((event) => event.type === 'tool')).toHaveLength(1)
+  })
+  const cursor: { cursor?: unknown; gap?: unknown } = JSON.parse(
+    readFileSync(join(sessionDir, 'trace-export-cursor.json'), 'utf8')
+  )
+  expect(cursor.cursor).toBe(2)
+  expect((await stored()).filter((event) => event.type === 'settlement')).toHaveLength(1)
+  adapter.close()
+})
+
+it('marks a durable gap when Observe refuses a batch', async () => {
+  await enable()
+  let refusing = true
+  const base = gate()
+  const gateToUse: TraceCollectionGate = async (scope) => {
+    const grant = await base(scope)
+    if (grant === null) {
+      return null
+    }
+    return {
+      ...grant,
+      accept: async (events) => {
+        if (refusing) {
+          return [{ status: 'rejected', id: 'held', reason: 'malformed_event' }]
+        }
+        return grant.accept(events)
+      }
+    }
+  }
+  const adapter = exporter(gateToUse)
+  adapter.observe(frame(1, [...runEvents(5, 'req-1'), toolDone(12, 'read')]))
+  await adapter.settledThrough(1)
+  refusing = false
+  adapter.observe(frame(2, [toolDone(13, 'read'), { kind: 'run-ended', run: 5, reason: null }]))
+  await adapter.settledThrough(2)
+  const events = await stored()
+  expect(events.filter((event) => event.type === 'tool')).toHaveLength(1)
+  expect(events[0]?.coverage.missing).toContain('queue_dropped')
+  const cursor: { cursor?: unknown; gap?: unknown } = JSON.parse(
+    readFileSync(join(sessionDir, 'trace-export-cursor.json'), 'utf8')
+  )
+  expect(cursor).toEqual({ cursor: 2, gap: 0 })
   adapter.close()
 })
 

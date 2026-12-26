@@ -439,12 +439,16 @@ export class PiDurableModelRequests {
 
   private scheduleRecheck(attempt: string): void {
     const info = this.issued.get(attempt)
-    if (!info || info.checks >= 3) {
+    if (!info || info.checks >= 4) {
       this.issued.delete(attempt)
       return
     }
+    const factor = [1, 5, 30, 120][info.checks] ?? 120
     info.checks += 1
-    const timer = setTimeout(() => this.recheck(attempt), this.deps.recheckDelayMs ?? 1000)
+    const timer = setTimeout(
+      () => this.recheck(attempt),
+      (this.deps.recheckDelayMs ?? 1000) * factor
+    )
     timer.unref()
     this.timers.push(timer)
   }

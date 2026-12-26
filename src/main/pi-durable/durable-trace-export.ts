@@ -17,6 +17,8 @@ import { failureName } from '../trace-observation/trace-failure-name'
 import type { PiDurableModelCallFact } from './durable-model-requests'
 import type { PiDurableChatEvent, PiDurableChatFrame } from './durable-worker-protocol'
 import {
+  boundedAccept,
+  boundedGate,
   launchFact,
   modelCallFacts,
   settlementFact,
@@ -58,6 +60,7 @@ export type DurableTraceExportDeps = {
   now?: () => number
   retryDelayMs?: number
   maxAttempts?: number
+  callTimeoutMs?: number
 }
 
 function readCursorState(directory: string): CursorState {
@@ -87,6 +90,7 @@ export class DurableTraceExport {
   private readonly now: () => number
   private readonly retryDelayMs: number
   private readonly maxAttempts: number
+  private readonly callTimeoutMs: number
   private readonly queue: TraceJob[] = []
   private readonly waiters: { cursor: number; resolve: (value?: unknown) => void }[] = []
   // oxlint-disable-next-line typescript/consistent-indexed-object-style
@@ -117,6 +121,7 @@ export class DurableTraceExport {
     this.now = deps.now ?? Date.now
     this.retryDelayMs = deps.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS
     this.maxAttempts = deps.maxAttempts ?? DEFAULT_MAX_ATTEMPTS
+    this.callTimeoutMs = deps.callTimeoutMs ?? 5000
     const state = readCursorState(deps.directory)
     this.settledCursor = state.cursor
     this.sealedCursor = state.cursor
@@ -326,7 +331,7 @@ export class DurableTraceExport {
             continue
           }
           if (job.facts.length > 0 || !this.launchKept) {
-            const grant = await this.deps.gate(this.deps.scope)
+            const grant = await boundedGate(this.deps.gate, this.deps.scope, this.callTimeoutMs)
             if (grant === null) {
               if (job.hasLaunch) {
                 this.launchKept = false
@@ -393,20 +398,37 @@ export class DurableTraceExport {
     if (unreadable > 0) {
       this.deps.log(`Trace export could not seal ${unreadable} fact(s)`)
     }
+    let launchAccepted = false
     for (let from = 0; events.length > from; from += TRAJECTORY_BATCH_LIMIT) {
-      const receipts = await grant.accept(events.slice(from, from + TRAJECTORY_BATCH_LIMIT))
+      const receipts = await boundedAccept(
+        grant,
+        events.slice(from, from + TRAJECTORY_BATCH_LIMIT),
+        this.callTimeoutMs
+      )
       if (receipts === null) {
         return 'ended'
+      }
+      if (from === 0 && job.hasLaunch) {
+        const first = receipts[0]
+        launchAccepted =
+          first !== undefined &&
+          first.status !== 'rejected' &&
+          first.status !== 'dropped' &&
+          first.status !== 'skipped'
       }
       const refused = receipts.filter(
         (receipt) => receipt.status === 'rejected' || receipt.status === 'dropped'
       ).length
       if (refused > 0) {
         this.deps.log(`Trace export refused ${refused} fact(s)`)
+        this.gapPending = true
+        if (job.cursor !== null && job.cursor > this.droppedThrough) {
+          this.droppedThrough = job.cursor
+        }
       }
     }
     if (job.hasLaunch) {
-      this.launchKept = true
+      this.launchKept = launchAccepted
     }
     return 'delivered'
   }
