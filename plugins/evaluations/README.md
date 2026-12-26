@@ -256,7 +256,8 @@ and the interrupted attempt stays unknown.
   regression after it was delivered. Verified work after that repairs it. The defect still counts as escaped,
   and the delivery stays **reverted** until something else is merged or accepted.
 - **Unknown** is everything else: no claim, a check without a result, an interrupted attempt, an agent that
-  failed to start, two records that disagree. It is never counted as a success or left out.
+  failed to start, two records that disagree, or a pull request whose own checks failed. Those of one
+  that was closed don't count once another took its place. It is never counted as a success or left out.
 
 A chat that goes on with another agent has an attempt for each, and is unknown until the newest one claims
 its work. An attempt that a rewind took out of the chat stays here, if it was read before that. A chat that

@@ -270,12 +270,19 @@ export function workTasks({
           // It never ran, so it can't have been the last word.
           attempts.at(-1)?.end !== 'unavailable'
       )
+    // Once another one took its place, the checks of a closed one say nothing about the work.
+    const closed = prs.filter(({ state }) => state === 'closed').map(({ key }) => key)
+    const replaced = new Set(closed.length < prs.length ? closed : [])
     const ciFailed =
       own.some(
         ({ pullRequests }) =>
           isKnown(pullRequests) &&
-          pullRequests.some(({ checks }) => checks.at(-1)?.verdict === 'failed')
-      ) || prs.some(({ checks }) => checks === 'failure')
+          pullRequests.some(
+            ({ url, checks }) =>
+              checks.at(-1)?.verdict === 'failed' &&
+              !replaced.has(identifyPullRequest(url)?.key ?? url)
+          )
+      ) || prs.some(({ key, checks }) => checks === 'failure' && !replaced.has(key))
     const verdict: { state: WorkState; reason: TaskReason } = !newest
       ? { state: 'unknown', reason: 'claims-unknown' }
       : all.some((unit) => unit.verdict.reason === 'conflict')
