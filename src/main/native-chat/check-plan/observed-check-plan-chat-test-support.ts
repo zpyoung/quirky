@@ -32,7 +32,7 @@ export async function openObservedChat(
   /** Set to also follow what the agent claims, with what Observe answers of a turn. */
   claimsWith?: { trace?: ReadChatTurnTrace },
   /** Set to also resume the chat from a late CI failure; turnedOn is the module's switch. */
-  resumeWith?: { turnedOn?: boolean; failFirstSend?: boolean; held?: boolean }
+  resumeWith?: { turnedOn?: boolean; crashUntilRestart?: boolean; held?: boolean }
 ) {
   const chat = openCheckPlanChat(kind)
   const rig = await openProviderTimelineRig()
@@ -40,9 +40,11 @@ export async function openObservedChat(
   let observer: CheckPlanObserver
   let corrections: CheckCorrections
   let hostGone = false
-  /** Every correction message the host tried to send into the chat, successful or not. */
-  const sent: { sessionId: string; text: string; clientOperationId: string; failed: boolean }[] = []
-  let sendAttempts = 0
+  /** Every correction message the host succeeded in sending into the chat. */
+  const sent: { sessionId: string; text: string; clientOperationId: string }[] = []
+  /** Every send attempted, including ones the armed crash below refused. */
+  const attempts: { sessionId: string; text: string; clientOperationId: string }[] = []
+  let crashArmed = resumeWith?.crashUntilRestart === true
   let heldNow = resumeWith?.held === true
   const watch = () => {
     corrections = new CheckCorrections({
@@ -59,12 +61,11 @@ export async function openObservedChat(
           corrections,
           journal: () => journal,
           sendTurn: async ({ sessionId, text, clientOperationId }) => {
-            sendAttempts += 1
-            const failed = resumeWith.failFirstSend === true && sendAttempts === 1
-            sent.push({ sessionId, text, clientOperationId, failed })
-            if (failed) {
+            attempts.push({ sessionId, text, clientOperationId })
+            if (crashArmed) {
               throw new Error('the host went away mid-send')
             }
+            sent.push({ sessionId, text, clientOperationId })
             return 'sent'
           },
           correctionTurnedOn: () => resumeWith.turnedOn !== false,
@@ -169,6 +170,7 @@ export async function openObservedChat(
     chat,
     append,
     sent,
+    attempts,
     setHeld: (held: boolean) => {
       heldNow = held
     },
@@ -207,6 +209,7 @@ export async function openObservedChat(
       observer.observe(CHAT, journal)
     },
     restart: async () => {
+      crashArmed = false
       hostGone = false
       journal = await rig.reopenJournal()
       chat.restart()
