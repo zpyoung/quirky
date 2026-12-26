@@ -273,7 +273,8 @@ let fixture: RecordedFixture
 let searchId: string
 let file: SearchFile
 
-beforeEach(async () => {
+async function seedSearch(limits?: SearchFile['limits']): Promise<void> {
+  fixture?.db.close()
   fixture = await openRecordedFixture(FAMILIES)
   // Test-only admission for the trimmed cohort: four families cannot meet the shared fixture's
   // minimumUnits of 8, and at confidence 0.8 a perfect score over four family units bounds at
@@ -283,9 +284,14 @@ beforeEach(async () => {
     metrics: [
       { id: 'hidden-tests-passed', tolerance: 0, limit: 0.5 },
       { id: 'cost', tolerance: 0, limit: null }
-    ]
+    ],
+    ...(limits ? { limits } : {})
   })
   searchId = addManualSearch(fixture.store, { operationId: 'search-1', file, by: personActor })
+}
+
+beforeEach(async () => {
+  await seedSearch()
 })
 
 afterEach(() => fixture.db.close())
@@ -444,6 +450,9 @@ it('keeps manual drafting on an old host without sessions, approval or not', asy
 })
 
 it('drafts through the real search route, seeds only the parent inputs and closes the folder', async () => {
+  // Exactly one draft granted up front (consistent stop/budget schema): after that draft
+  // settles and its folder closes, the exhausted search must not launch a replacement.
+  await seedSearch({ costMicros: 100_000_000, attemptCostMicros: 500_000, drafts: 1, days: 30 })
   const fake = fakeProvider()
   await openWithOptimizer(fake)
   const objectiveBefore = loadManualSearch(fixture.store, searchId).value.start?.objective
@@ -468,6 +477,8 @@ it('drafts through the real search route, seeds only the parent inputs and close
   expect(fake.deleted).toEqual([folder.workspaceId])
   expect(openOptimizerRows(fixture.store, searchId)).toEqual([])
   expect(optimizerRowBySend(fixture.store, [...fake.chats.keys()][0])?.phase).toBe('done')
+  expect(fake.starts).toHaveLength(1)
+  expect(fake.chats.size).toBe(1)
 })
 
 it('discards a draft that changes a protected input, and still closes its folder', async () => {
