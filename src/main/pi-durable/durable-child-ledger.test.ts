@@ -160,6 +160,48 @@ describe('PiDurableChildLedger admission and settlement', () => {
   })
 })
 
+describe('a required child awaiting its owner, a monitor, a parent stop and a restart', () => {
+  it('holds completion, cancels only the required child and counts its spend once', () => {
+    const first = adapter()
+    first.admit('task-w', false)
+    first.admit('task-m', true)
+    first.record(frame('worker', 'task-w', 'running'))
+    first.record(frame('monitor', 'task-m', 'running', true))
+    const restarted = adapter()
+    restarted.record(frame('worker', 'task-w', 'awaiting-owner'))
+    let view = restarted.view()
+    expect(view?.state).toBe('open')
+    expect(view?.children).toHaveLength(2)
+    expect(view?.children.find((child) => child.id === 'admitted:task-w')?.endedAt).toBeNull()
+    expect(view?.budget?.heldMicros).toBe(2_000_000)
+    restarted.cancel()
+    view = restarted.view()
+    expect(
+      view?.children.find((child) => child.id === 'admitted:task-w')?.cancelRequestedAt
+    ).not.toBeNull()
+    expect(
+      view?.children.find((child) => child.id === 'admitted:task-m')?.cancelRequestedAt
+    ).toBeNull()
+    restarted.record(frame('monitor', 'task-m', 'completed', true))
+    restarted.deliver()
+    expect(restarted.view()?.state).toBe('open')
+    restarted.record(frame('worker', 'task-w', 'cancelled'))
+    restarted.record(frame('worker', 'task-w', 'completed'))
+    restarted.record(frame('monitor', 'task-m', 'failed', true))
+    view = restarted.view()
+    expect(view?.children).toHaveLength(2)
+    expect(view?.children.find((child) => child.id === 'admitted:task-w')?.outcome).toBe(
+      'cancelled'
+    )
+    expect(view?.children.find((child) => child.id === 'admitted:task-m')?.outcome).toBe(
+      'succeeded'
+    )
+    expect(view?.budget?.heldMicros).toBe(0)
+    expect(view?.budget?.spentMicros).toBe(2_000_000)
+    restarted.deliver()
+    expect(restarted.view()?.state).toBe('closed')
+  })
+})
 describe('admission correlation across restarts', () => {
   it('dedupes a duplicate terminal frame after restart via the persisted binding', () => {
     const first = adapter()

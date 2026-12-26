@@ -3,6 +3,7 @@ import { dirname } from 'node:path'
 import { agentSessionAccountHome } from '../../shared/agent-session-account-home'
 import { agentSessionProviderHandleChainHead } from '../../shared/agent-session-provider-handle'
 import { submissionQueuedCardIds } from '../native-chat/agent-session-journal/submission-queued-cards'
+import { waitingForPerson } from '../native-chat/check-plan/ci-resume'
 import type { DirectoryAccountAgentDefinition } from '../native-chat/agent-session-wire/structured-agent-definition'
 import { supportsSupervisedProviderChildLocation } from '../provider-process/supervised-provider-child-location'
 import {
@@ -204,6 +205,10 @@ export function piDurableSessionToolDeps(
       const checkPlan = context.host()?.checkPlan
       const spent = checkPlan?.spent(sessionId)
       return checkPlan && spent ? checkPlan.correctionsLeft(spent) : null
+    },
+    personMessageWaiting: async (sessionId) => {
+      const journal = await context.host()?.conversationJournal(sessionId)
+      return journal ? waitingForPerson(journal) : false
     },
     ownerApprovals: context.deps.ownerApprovals
       ? {

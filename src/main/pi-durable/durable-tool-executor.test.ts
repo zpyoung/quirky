@@ -62,6 +62,7 @@ afterEach(() => {
 function executor(
   options: {
     build?: string
+    workspaceId?: string
     active?: () => boolean
     resolvePath?: (workspaceId: string) => Promise<string>
     receipts?: PiDurableToolReceipts
@@ -75,7 +76,7 @@ function executor(
       resolveWorkspacePath: options.resolvePath ?? (async () => root),
       projectKey: async () => 'project:test'
     },
-    'folder:chat-workspace'
+    options.workspaceId ?? 'folder:chat-workspace'
   )
   const receipts = options.receipts ?? new PiDurableToolReceipts(receiptsDir)
   const toolExecutor = new PiDurableToolExecutor({
@@ -136,6 +137,36 @@ describe('scoped tool scope', () => {
     current = other
     const refusalError = await refused(resolver.resolve())
     expect(refusalError.code).toBe('moved-root')
+    rmSync(other, { recursive: true, force: true })
+  })
+
+  it('resolves a git worktree workspace and pins its root across operations', async () => {
+    const { resolver } = executor({ workspaceId: 'worktree:chat-worktree' })
+    const scope = await resolver.resolve()
+    expect(scope).toMatchObject({
+      hostId: 'local',
+      workspaceId: 'worktree:chat-worktree',
+      kind: 'worktree'
+    })
+    expect(await resolver.resolve()).toBe(scope)
+  })
+
+  it('writes inside a worktree scope and refuses the moved root there too', async () => {
+    const other = mkdtempSync(join(tmpdir(), 'pi-durable-tools-wt-other-'))
+    let current = root
+    const { executor: tools } = executor({
+      workspaceId: 'worktree:chat-worktree',
+      resolvePath: async () => current
+    })
+    const written = await tools.writeFile(writeRequest())
+    expect(written.status).toBe('applied')
+    expect(readFileSync(join(root, 'note.txt'), 'utf8')).toBe('hello\n')
+    current = other
+    const refusalError = await refused(
+      tools.writeFile(writeRequest({ operationId: 'op-2', taskId: 'task-2', path: 'second.txt' }))
+    )
+    expect(refusalError.code).toBe('moved-root')
+    expect(existsSync(join(other, 'second.txt'))).toBe(false)
     rmSync(other, { recursive: true, force: true })
   })
 })

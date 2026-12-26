@@ -42,12 +42,16 @@ function harness(options: {
   recordChild?: (frame: { parent: string }) => string | null
   cancelled?: unknown[]
   delivered?: string[]
+  waiting?: () => boolean
+  disconnect?: () => boolean
+  deliveryFailures?: string[]
+  files?: () => string
 }) {
   const settled: string[] = []
   const sent: Sent[] = []
   const reader = {
     current: async () => checklistWith(options.status()),
-    files: async () => 'rev',
+    files: async () => options.files?.() ?? 'rev',
     decideCorrection: options.decide,
     settleCorrection: (operationId: string, state: string) => {
       settled.push(`${operationId}:${state}`)
@@ -59,6 +63,7 @@ function harness(options: {
       pinnedPath: () => null,
       readCheckPlan: () => reader as never,
       correctionsLeft: options.left ?? (() => null),
+      personMessageWaiting: options.waiting,
       admitChild: options.admitChild
         ? (_sessionId, parentTaskId, detached) => {
             options.admitChild?.(parentTaskId, detached)
@@ -85,9 +90,13 @@ function harness(options: {
     isActive: () => true,
     request: async (command: string, payload: Record<string, unknown>) => {
       sent.push({ command, payload })
+      if (options.disconnect?.()) {
+        throw new Error('host disconnected')
+      }
       return null
     },
     noteVerification: () => undefined,
+    onDeliveryFailure: (what: string) => options.deliveryFailures?.push(what),
     noteChild: () => undefined,
     onToolFailure: () => undefined,
     turnId: () => 'turn-1'
@@ -191,6 +200,83 @@ describe('correction reservation settlement across restarts', () => {
   })
 })
 
+describe('a newer instruction races a delayed verification wake', () => {
+  it('spends no correction while the instruction waits, even across a disconnect, then exactly one', async () => {
+    const state = { waiting: false, disconnected: false }
+    let status: VerificationStatus = 'pending'
+    const failures: string[] = []
+    const runs: unknown[] = []
+    const decisions = [
+      { action: 'finish', reason: 'message-waiting', remaining: 1, operationId: null },
+      {
+        action: 'correct',
+        operationId: 'op-race',
+        remaining: 0,
+        message: 'fix',
+        budget: { workMs: 1, costMicros: 1 }
+      }
+    ]
+    const decide = async (run: unknown) => {
+      runs.push(run)
+      return decisions[Math.min(runs.length - 1, decisions.length - 1)]
+    }
+    const options = {
+      status: () => status,
+      left: () => 1,
+      decide,
+      waiting: () => state.waiting,
+      disconnect: () => state.disconnected,
+      deliveryFailures: failures
+    }
+    const first = harness(options)
+    await first.verify('req-race')
+    expect(new PiDurableToolReceipts(directory).openVerificationWaits()).toEqual([
+      { requestKey: 'req-race', revisionDigest: 'rev' }
+    ])
+    await vi.waitFor(() => expect(wakes(first.sent)).toHaveLength(1))
+    state.waiting = true
+    status = 'failed'
+    state.disconnected = true
+    wakeDurableVerification('session-1')
+    await vi.waitFor(() => expect(failures).toHaveLength(1))
+    expect(runs).toEqual([])
+    state.disconnected = false
+    const second = harness(options)
+    await vi.waitFor(() => expect(wakes(second.sent)).toHaveLength(1))
+    await second.verify('req-race')
+    expect(runs).toHaveLength(1)
+    const firstRun = runs[0] as { messageWaiting: () => boolean }
+    expect(firstRun.messageWaiting()).toBe(true)
+    expect(second.settled).toEqual([])
+    expect(new PiDurableToolReceipts(directory).openVerificationWaits()).toEqual([])
+    const answer = second.sent.find((entry) => entry.payload.call === 'c-req-race')
+    const result = answer?.payload.result as { correctionAllowed?: boolean }
+    expect(result.correctionAllowed).not.toBe(true)
+    state.waiting = false
+    await second.verify('req-race')
+    await second.verify('req-race', 1)
+    await second.verify('req-race', 1)
+    expect(runs).toHaveLength(2)
+    expect(second.settled).toEqual(['op-race:started'])
+  })
+
+  it('judges a delayed wake on the current files, not the parked revision', async () => {
+    let status: VerificationStatus = 'pending'
+    let files = 'rev-a'
+    const { verify, sent } = harness({ status: () => status, files: () => files })
+    await verify('req-stale')
+    expect(new PiDurableToolReceipts(directory).openVerificationWaits()).toEqual([
+      { requestKey: 'req-stale', revisionDigest: 'rev-a' }
+    ])
+    files = 'rev-b'
+    status = 'passed'
+    await verify('req-stale')
+    const answer = sent.find((entry) => entry.payload.call === 'c-req-stale')
+    const result = answer?.payload.result as { status: string; revisionDigest: string }
+    expect(result).toMatchObject({ status: 'passed', revisionDigest: 'rev-b' })
+    expect(new PiDurableToolReceipts(directory).openVerificationWaits()).toEqual([])
+  })
+})
 describe('child admission before creation', () => {
   it('refuses the child when admission refuses', async () => {
     const { tools, sent } = harness({

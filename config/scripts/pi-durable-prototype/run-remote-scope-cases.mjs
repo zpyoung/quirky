@@ -1,12 +1,20 @@
-import { spawn } from 'node:child_process'
+import { spawn, execFileSync } from 'node:child_process'
 import { access, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
+import { createHash, generateKeyPairSync } from 'node:crypto'
+import { createRequire } from 'node:module'
+
+// Outside the app bundle this drill requires ssh2 lazily, as the main-process loader does,
+// instead of value-importing it at startup.
+const ssh2 = createRequire(import.meta.url)('ssh2')
 import { dirname, join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { createInterface } from 'node:readline'
 import { writeDigest } from '../../../plugins/pi-durable/worker/durable-tools.mjs'
 
-const { values: options } = parseArgs({ options: { out: { type: 'string' } } })
+const { values: options } = parseArgs({
+  options: { out: { type: 'string' }, transport: { type: 'string' } }
+})
 const results = []
 
 function check(name, condition, detail) {
@@ -25,43 +33,178 @@ const exists = async (path) => {
   }
 }
 
+/** A real Git worktree of a throwaway seed repository, as a remote owner's checkout would be. */
+async function makeWorktree(base) {
+  const seed = join(base, 'seed')
+  await mkdir(seed, { recursive: true })
+  const git = (args) => execFileSync('git', args, { cwd: seed, stdio: 'pipe' })
+  git(['init', '-q'])
+  git([
+    '-c',
+    'user.email=remote@quirky.invalid',
+    '-c',
+    'user.name=Remote',
+    'commit',
+    '-q',
+    '--allow-empty',
+    '-m',
+    'seed'
+  ])
+  const linked = join(base, 'remote-worktree')
+  git(['worktree', 'add', '-q', linked])
+  return linked
+}
+
+/**
+ * A scripted loopback SSH peer: a real ssh2 server on 127.0.0.1 whose exec channels attach to
+ * one executor-host process, so a client disconnect drops the channel but not the owner's
+ * session. Every scope decision still happens only in that process.
+ */
+async function startSshPeer(env) {
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const hostKey = privateKey.export({ type: 'pkcs1', format: 'pem' })
+  let executor = null
+  const streams = new Set()
+  const spawnExecutor = () => {
+    executor = spawn(
+      process.execPath,
+      ['--import', 'tsx', join(import.meta.dirname, 'remote-executor-host.mjs')],
+      { env, stdio: ['pipe', 'pipe', 'inherit'] }
+    )
+    createInterface({ input: executor.stdout }).on('line', (line) => {
+      for (const stream of streams) {
+        try {
+          stream.write(`${line}\n`)
+        } catch {
+          streams.delete(stream)
+        }
+      }
+    })
+  }
+  const server = new ssh2.Server({ hostKeys: [hostKey] }, (client) => {
+    client.on('authentication', (ctx) => {
+      if (ctx.method === 'password' || ctx.method === 'none') {
+        ctx.accept()
+      } else {
+        ctx.reject()
+      }
+    })
+    client.on('session', (accept) => {
+      const session = accept()
+      session.on('exec', (acceptExec) => {
+        const stream = acceptExec()
+        if (!executor) {
+          spawnExecutor()
+        }
+        streams.add(stream)
+        stream.on('data', (chunk) => executor.stdin.write(chunk))
+        stream.on('close', () => streams.delete(stream))
+      })
+    })
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const port = server.address().port
+  const connect = () =>
+    new Promise((resolve, reject) => {
+      const client = new ssh2.Client()
+      client.on('ready', () => resolve(client))
+      client.on('error', reject)
+      client.connect({ host: '127.0.0.1', port, username: 'remote', password: 'remote' })
+    })
+  const exec = (client) =>
+    new Promise((resolve, reject) => {
+      client.exec('executor-host', (error, stream) => (error ? reject(error) : resolve(stream)))
+    })
+  return {
+    connect,
+    exec,
+    async close() {
+      executor?.kill()
+      await new Promise((resolve) => server.close(resolve))
+    }
+  }
+}
 /**
  * One remote execution host as its own process: the workspace and receipts live only there,
  * and every scope decision is made there. This process is the client; it holds no path the
  * executor trusts.
  */
-async function openRemote() {
+async function openRemote(kind = 'folder') {
   const base = await mkdtemp(join(tmpdir(), 'quirky-remote-scope-'))
-  const remoteRoot = join(base, 'remote-workspace')
   const receiptsDir = join(base, 'receipts')
   const clientRoot = join(base, 'client-workspace')
-  await mkdir(remoteRoot, { recursive: true })
+  const workspaceId = kind === 'worktree' ? 'worktree:remote-worktree' : 'folder:remote-workspace'
+  const projectKey = kind === 'worktree' ? 'project:remote-worktree' : workspaceId
+  const remoteRoot = kind === 'worktree' ? await makeWorktree(base) : join(base, 'remote-workspace')
+  if (kind !== 'worktree') {
+    await mkdir(remoteRoot, { recursive: true })
+  }
   await mkdir(receiptsDir, { recursive: true })
   await mkdir(clientRoot, { recursive: true })
-  const child = spawn(
-    process.execPath,
-    ['--import', 'tsx', join(import.meta.dirname, 'remote-executor-host.mjs')],
-    {
-      env: { ...process.env, REMOTE_WORKSPACE: remoteRoot, REMOTE_RECEIPTS: receiptsDir },
-      stdio: ['pipe', 'pipe', 'inherit']
-    }
-  )
+  const env = {
+    ...process.env,
+    REMOTE_WORKSPACE: remoteRoot,
+    REMOTE_RECEIPTS: receiptsDir,
+    REMOTE_WORKSPACE_ID: workspaceId,
+    REMOTE_PROJECT_KEY: projectKey
+  }
   const pending = new Map()
+  const silentWaiters = []
   let seq = 0
-  createInterface({ input: child.stdout }).on('line', (line) => {
+  let writeLine = () => {}
+  let shutdown = async () => {}
+  let reconnect = async () => {}
+  const onLine = (line) => {
     if (!line.trim()) {
       return
     }
     const reply = JSON.parse(line)
+    if (reply.seq === 0) {
+      for (const resolve of silentWaiters.splice(0)) {
+        resolve(reply)
+      }
+      return
+    }
     pending.get(reply.seq)?.(reply)
     pending.delete(reply.seq)
-  })
+  }
+  if (options.transport === 'ssh') {
+    const peer = await startSshPeer(env)
+    let client = null
+    const attach = async () => {
+      client = await peer.connect()
+      const channel = await peer.exec(client)
+      createInterface({ input: channel }).on('line', onLine)
+      writeLine = (line) => channel.write(line)
+    }
+    await attach()
+    reconnect = async () => {
+      client?.end()
+      pending.clear()
+      await attach()
+    }
+    shutdown = async () => {
+      client?.end()
+      await peer.close()
+    }
+  } else {
+    const child = spawn(
+      process.execPath,
+      ['--import', 'tsx', join(import.meta.dirname, 'remote-executor-host.mjs')],
+      { env, stdio: ['pipe', 'pipe', 'inherit'] }
+    )
+    createInterface({ input: child.stdout }).on('line', onLine)
+    writeLine = (line) => child.stdin.write(line)
+    shutdown = async () => {
+      child.kill()
+    }
+  }
   const call = (kind, payload = {}) => {
     seq += 1
     const mine = seq
     return new Promise((resolve) => {
       pending.set(mine, resolve)
-      child.stdin.write(`${JSON.stringify({ seq: mine, kind, ...payload })}\n`)
+      writeLine(`${JSON.stringify({ seq: mine, kind, ...payload })}\n`)
     })
   }
   const approve = (taskId, digest) =>
@@ -79,22 +222,37 @@ async function openRemote() {
       })
     )
   }
+  const silentWrite = async (payload) => {
+    const waited = new Promise((resolve) => {
+      silentWaiters.push(resolve)
+    })
+    writeLine(`${JSON.stringify({ seq: 9999, kind: 'write-silent', ...payload })}\n`)
+    return Promise.race([
+      waited,
+      new Promise((resolve, reject) => {
+        setTimeout(() => reject(new Error('silent write marker never arrived')), 10_000)
+      })
+    ])
+  }
   return {
     base,
+    kind,
     remoteRoot,
     clientRoot,
     call,
     approve,
     write,
+    silentWrite,
+    reconnect,
     async close() {
-      child.kill()
+      await shutdown()
       await rm(base, { recursive: true, force: true })
     }
   }
 }
 
-async function writeLandsOnlyOnTheOwner() {
-  const remote = await openRemote()
+async function writeLandsOnlyOnTheOwner(kind) {
+  const remote = await openRemote(kind)
   try {
     const wrote = await remote.write('task-1', 'note.txt', 'from the remote owner\n')
     check('remote write succeeds', wrote.ok === true, JSON.stringify(wrote))
@@ -116,8 +274,8 @@ async function writeLandsOnlyOnTheOwner() {
   }
 }
 
-async function symlinkEscapeRefusedRemotely() {
-  const remote = await openRemote()
+async function symlinkEscapeRefusedRemotely(kind) {
+  const remote = await openRemote(kind)
   try {
     const outside = join(remote.base, 'outside')
     await mkdir(outside, { recursive: true })
@@ -194,10 +352,80 @@ async function movedRootRefusesRemotely() {
   }
 }
 
-await writeLandsOnlyOnTheOwner()
-await symlinkEscapeRefusedRemotely()
+async function concurrentEditRefusedRemotely() {
+  const remote = await openRemote('folder')
+  try {
+    const first = await remote.write('task-c1', 'shared.txt', 'v1\n')
+    check('concurrent setup write succeeds', first.ok === true, JSON.stringify(first))
+    await writeFile(join(remote.remoteRoot, 'shared.txt'), 'intervening\n')
+    const expectedDigest = createHash('sha256').update('v1\n', 'utf8').digest('hex')
+    const content = 'v2\n'
+    const digest = writeDigest({ path: 'shared.txt', content, expectedDigest })
+    await remote.approve('task-c2', digest)
+    const wrote = await remote.call('write', {
+      operationId: 'task-c2',
+      taskId: 'task-c2',
+      path: 'shared.txt',
+      content,
+      expectedDigest,
+      inputDigest: digest
+    })
+    check('concurrent edit refused on the owner', wrote.ok === false, JSON.stringify(wrote))
+    const landed = await readFile(join(remote.remoteRoot, 'shared.txt'), 'utf8').catch(() => '')
+    check('intervening edit never overwritten', landed === 'intervening\n', landed)
+  } finally {
+    await remote.close()
+  }
+}
+
+async function silentReceiptReconcilesOnce() {
+  const remote = await openRemote('folder')
+  try {
+    const path = 'silent.txt'
+    const content = 'landed before the reply\n'
+    const digest = writeDigest({ path, content, expectedDigest: null })
+    await remote.approve('task-s1', digest)
+    const payload = {
+      operationId: 'task-s1',
+      taskId: 'task-s1',
+      path,
+      content,
+      expectedDigest: null,
+      inputDigest: digest
+    }
+    const marker = await remote.silentWrite(payload)
+    check('silent write landed on the owner', marker.silentApplied === true, JSON.stringify(marker))
+    if (options.transport === 'ssh') {
+      await remote.reconnect()
+      check('client reconnected to the same owner session', true, '')
+    }
+    const receipt = await remote.call('receipt', { taskId: 'task-s1' })
+    check(
+      'lost reply reconciles as applied once',
+      receipt.result?.state === 'applied',
+      JSON.stringify(receipt)
+    )
+    const replay = await remote.call('write', payload)
+    check(
+      'duplicate write replays without a second effect',
+      replay.ok === true && replay.result?.status === 'replayed',
+      JSON.stringify(replay)
+    )
+    const landed = await readFile(join(remote.remoteRoot, path), 'utf8').catch(() => '')
+    check('silent content landed exactly once', landed === content, landed)
+  } finally {
+    await remote.close()
+  }
+}
+
+for (const kind of ['folder', 'worktree']) {
+  await writeLandsOnlyOnTheOwner(kind)
+  await symlinkEscapeRefusedRemotely(kind)
+}
 await revokedGrantRefusesAfterApproval()
 await movedRootRefusesRemotely()
+await concurrentEditRefusedRemotely()
+await silentReceiptReconcilesOnce()
 
 const failed = results.filter((result) => !result.passed)
 if (options.out) {

@@ -32,7 +32,7 @@ export async function openObservedChat(
   /** Set to also follow what the agent claims, with what Observe answers of a turn. */
   claimsWith?: { trace?: ReadChatTurnTrace },
   /** Set to also resume the chat from a late CI failure; turnedOn is the module's switch. */
-  resumeWith?: { turnedOn?: boolean; crashUntilRestart?: boolean; held?: boolean }
+  resumeWith?: { turnedOn?: boolean; crashUntilRestart?: boolean; held?: boolean; host?: string }
 ) {
   const chat = openCheckPlanChat(kind)
   const rig = await openProviderTimelineRig()
@@ -70,7 +70,7 @@ export async function openObservedChat(
           },
           correctionTurnedOn: () => resumeWith.turnedOn !== false,
           directory: async () => chat.directory,
-          member: () => ({ key: 'workspace:one', host: 'local' }),
+          member: () => ({ key: 'workspace:one', host: resumeWith?.host ?? 'local' }),
           held: async () => heldNow,
           now: () => chat.world.now,
           recheck: (sessionId) => observer.recheck(sessionId),

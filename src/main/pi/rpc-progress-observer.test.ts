@@ -6,6 +6,7 @@ import {
 } from '../native-chat/agent-session-timeline/provider-timeline-assembler-test-support'
 import type { JsonlRpcRecord } from '../jsonl-rpc/peer'
 import { PiRpcProgressObserver } from './rpc-progress-observer'
+import { matchProgressEvents } from '../../packages/plugin-sdk/progress-matcher'
 import { PiRpcTurns } from './rpc-turns'
 
 const SECRET = 'sk-secret-token-value'
@@ -139,6 +140,45 @@ describe('PiRpcProgressObserver', () => {
     observer.newObjective()
     bash(observer, 'c3', 'pnpm test', true, 20)
     expect(observer.findings()).toEqual([])
+  })
+
+  it('replays captured events to the same findings, with an incomplete suffix named', () => {
+    const observer = new PiRpcProgressObserver('session-1', { workspacePath: '/host/folder' })
+    bash(observer, 'c1', 'pnpm test src/retry.ts', true, 1)
+    bash(observer, 'c2', 'pnpm test src/retry.ts', true, 10)
+    bash(observer, 'c3', 'pnpm test src/retry.ts', true, 20)
+    observer.tool(
+      frame({
+        type: 'tool_execution_start',
+        toolCallId: 'd1',
+        toolName: 'Agent',
+        args: { description: 'review the retry', subagent_type: 'reviewer' }
+      }),
+      25
+    )
+    observer.tool(
+      frame({
+        type: 'tool_execution_end',
+        toolCallId: 'd1',
+        toolName: 'Agent',
+        isError: false,
+        result: { content: [{ type: 'text', text: 'reviewed' }] }
+      }),
+      26
+    )
+    observer.tool(frame({ type: 'tool_execution_start' }), 28)
+    bash(observer, 'c4', 'pnpm test src/retry.ts', true, 30)
+    const live = observer.findings()
+    expect(live.map(({ pattern }) => pattern)).toEqual(['identical-failure-retry'])
+    const captured = observer.events()
+    expect(JSON.stringify(captured)).not.toContain('pnpm test src/retry.ts')
+    const replayed = matchProgressEvents(captured, { ending: 'running' })
+    expect(
+      replayed.findings.map(({ pattern, status, evidence }) => ({ pattern, status, evidence }))
+    ).toEqual(live.map(({ pattern, status, evidence }) => ({ pattern, status, evidence })))
+    const incomplete = matchProgressEvents(captured.slice(0, -1), { ending: 'incomplete' })
+    expect(incomplete.coverage.complete).toBe(false)
+    expect(incomplete.coverage.gaps).toContain('incomplete-suffix')
   })
 
   it('ignores malformed frames without throwing', () => {

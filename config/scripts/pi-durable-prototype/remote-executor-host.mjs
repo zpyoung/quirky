@@ -16,6 +16,8 @@ const receipts = new PiDurableToolReceipts(process.env.REMOTE_RECEIPTS)
 let revoked = false
 let moved = false
 
+const workspaceId = process.env.REMOTE_WORKSPACE_ID ?? 'folder:remote-workspace'
+const projectKeyValue = process.env.REMOTE_PROJECT_KEY ?? workspaceId
 const resolver = new PiDurableToolScopeResolver(
   {
     hostId: 'remote-owner',
@@ -25,9 +27,9 @@ const resolver = new PiDurableToolScopeResolver(
       }
       return moved ? `${root}-moved` : root
     },
-    projectKey: async () => 'folder:remote-workspace'
+    projectKey: async () => projectKeyValue
   },
-  'folder:remote-workspace'
+  workspaceId
 )
 
 const executor = new PiDurableToolExecutor({
@@ -77,6 +79,20 @@ async function handle(request) {
   if (request.kind === 'read') {
     return await executor.readFile(request.path)
   }
+  if (request.kind === 'receipt') {
+    return { state: await executor.receiptState(request.taskId) }
+  }
+  if (request.kind === 'write-silent') {
+    const result = await executor.writeFile({
+      operationId: request.operationId,
+      taskId: request.taskId,
+      path: request.path,
+      content: request.content,
+      expectedDigest: request.expectedDigest ?? null,
+      inputDigest: request.inputDigest
+    })
+    return { silent: true, result }
+  }
   return await executor.writeFile({
     operationId: request.operationId,
     taskId: request.taskId,
@@ -95,7 +111,13 @@ for await (const line of lines) {
   const request = JSON.parse(line)
   try {
     const result = await handle(request)
-    process.stdout.write(`${JSON.stringify({ seq: request.seq, ok: true, result })}\n`)
+    if (result?.silent) {
+      process.stdout.write(
+        `${JSON.stringify({ seq: 0, silentApplied: true, result: result.result })}\n`
+      )
+    } else {
+      process.stdout.write(`${JSON.stringify({ seq: request.seq, ok: true, result })}\n`)
+    }
   } catch (error) {
     process.stdout.write(
       `${JSON.stringify({ seq: request.seq, ok: false, code: error.code ?? 'failed', message: error.message })}\n`

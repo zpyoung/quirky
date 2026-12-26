@@ -53,6 +53,7 @@ export type PiDurableSessionToolDeps = {
   projectKey?: (workspaceId: string) => string | null | Promise<string | null>
   readCheckPlan?: (sessionId: string) => PiDurableCheckPlanReader | null
   correctionsLeft?: (sessionId: string) => number | null
+  personMessageWaiting?: (sessionId: string) => unknown // fail-closed: unknown reads as waiting
   ownerApprovals?: PiDurableOwnerApprovalsPort
   /** Records one durable child frame; resolves to its ledger root id for persistence. */
   recordChild?: (
@@ -289,13 +290,17 @@ export class PiDurableSessionTools {
       return verdict
     }
     const plan = this.deps.tools.readCheckPlan?.(this.deps.sessionId) ?? null
+    const waiting = await Promise.resolve()
+      .then(() => this.deps.tools.personMessageWaiting?.(this.deps.sessionId))
+      .catch(() => true)
+      .then((answered) => this.deps.tools.personMessageWaiting !== undefined && answered !== false)
     const run: CorrectionRun = {
       source: 'pi-durable-onYield',
       turnId: this.deps.turnId?.() ?? this.deps.lane.openTurnId,
       calls: [],
       stop: this.stopController.signal,
       messageTakenAt: null,
-      messageWaiting: () => false
+      messageWaiting: () => waiting
     }
     if (!plan?.decideCorrection) {
       return verdict
