@@ -297,7 +297,7 @@ async function everyModuleWorks(chat, refuseOnce, options) {
   await stripShows('a line for each module that has one', {
     ...LINES,
     'check-plan': 'Checks: 0 of 2 passed',
-    'run-summary': '2 runs · 4 tool calls'
+    'run-summary': summary()['run-summary']
   })
   assert.deepEqual(await reports(), ['Retries'])
   await keeps('start', 'one')

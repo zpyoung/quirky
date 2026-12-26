@@ -269,11 +269,17 @@ const killedAt = (killAt) => ({
     assert.deepEqual((await chat.chats()).toSorted(), [OLD, retried.sessionId].toSorted())
     assert.deepEqual(await linksOf(chat), [retried.sessionId])
     // What a stopped server hadn't sent waits for the person, as any message does.
+    // A handoff the restarted server already sent is in its persisted requests instead:
+    // reconcile from there and never wait for a queue entry that will not come.
     const { sessionId } = retried
-    const waiting = await eventually('the queued handoff', async () => {
-      const queued = await chat.queue(sessionId)
-      return queued.length > 0 ? queued : false
-    })
+    const inRequests = (text) =>
+      chat.requests.slice(before).some(({ body }) => askedText(body).includes(text))
+    const waiting = inRequests('Fix the retries in')
+      ? []
+      : await eventually('the queued handoff', async () => {
+          const queued = await chat.queue(sessionId)
+          return queued.length > 0 ? queued : false
+        })
     const turns = (await chat.turns(sessionId)).length
     await (waiting.length > 0
       ? chat.sendQueued(sessionId, waiting[0])
