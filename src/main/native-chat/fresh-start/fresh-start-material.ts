@@ -132,8 +132,11 @@ function howItEnded({ turns }: RequestTurns): string {
   return last.outcome === 'failure' ? 'ended with an error' : 'ended its last turn by itself'
 }
 
+const counted = (count: number, one: string, more: string): string =>
+  `${count} ${count === 1 ? one : more}`
+
 /** Null when the start or end of a turn was not recorded. */
-function minutes({ turns }: RequestTurns, now: number): number | null {
+function timeWorked({ turns }: RequestTurns, now: number): string | null {
   let worked = 0
   for (const { turn } of turns) {
     const end = turn.completedAt ?? (turn.state === 'running' ? now : undefined)
@@ -142,11 +145,10 @@ function minutes({ turns }: RequestTurns, now: number): number | null {
     }
     worked += Math.max(0, end - turn.startedAt)
   }
-  return Math.round(worked / 60_000)
+  return worked < 60_000
+    ? 'less than a minute'
+    : `about ${counted(Math.round(worked / 60_000), 'minute', 'minutes')}`
 }
-
-const counted = (count: number, one: string, more: string): string =>
-  `${count} ${count === 1 ? one : more}`
 
 function changedPaths(body: AgentJournalItemBody): string[] {
   return body.kind === 'turn-changes'
@@ -245,7 +247,7 @@ export function freshStartMaterial(
   const { kept, leftOut } = bounded(words)
   const olderMessages = leftOut + (goesOn ? begun.approval.olderMessages : 0)
   const paths = [...new Set(changed)].slice(-CHANGED_FILES_MAX)
-  const worked = minutes(request, now)
+  const worked = timeWorked(request, now)
   // Another request of this chat has had no attempt elsewhere.
   const earlier = isSameRequest
     ? begun.approval
@@ -266,7 +268,7 @@ export function freshStartMaterial(
     changed: paths,
     facts: [
       ...earlier.facts,
-      `Attempt ${earlier.attempts.length + 1} took ${counted(request.turns.length, 'turn', 'turns')}${worked === null ? '' : ` and about ${counted(worked, 'minute', 'minutes')}`}, and ${howItEnded(request)}.`,
+      `Attempt ${earlier.attempts.length + 1} took ${counted(request.turns.length, 'turn', 'turns')}${worked === null ? '' : ` and ${worked}`}, and ${howItEnded(request)}.`,
       ...(paths.length > 0 ? [`It changed ${counted(paths.length, 'file', 'files')}.`] : []),
       ...(count.unfinished > 0
         ? [
