@@ -10,6 +10,7 @@ import {
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
 } from '../../../../shared/protocol-version'
 import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../../shared/agent-launch-runtime-capability'
+import { AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY } from '../../../../shared/agent-session-runtime-capabilities'
 import {
   CLEANUP_METHODS,
   WORK_METHODS
@@ -38,7 +39,8 @@ const MODE_CHOOSING_CLIENT = {
   ...STRUCTURED_CLIENT,
   clientCapabilities: [
     ...STRUCTURED_CLIENT.clientCapabilities,
-    STRUCTURED_AGENT_SESSION_CLIENT_LAUNCH_MODE_CAPABILITY
+    STRUCTURED_AGENT_SESSION_CLIENT_LAUNCH_MODE_CAPABILITY,
+    AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY
   ]
 }
 // Phones released before `agent.launch` picked their mode by asking createSupport.

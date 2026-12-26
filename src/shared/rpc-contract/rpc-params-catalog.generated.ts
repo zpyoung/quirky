@@ -839,6 +839,13 @@ import {
   SshTargetUpdate
 } from './ssh-params'
 import {
+  AgentSessionCandidateCheckpointPreviewParams,
+  AgentSessionCandidateCheckpointPromoteParams,
+  AgentSessionCandidateCheckpointRecordParams,
+  AgentSessionCandidateCheckpointRestoreParams,
+  AgentSessionCandidateCheckpointsParams
+} from './structured-agent-session-candidate-checkpoint-params'
+import {
   AgentSessionContextChangeParams,
   AgentSessionContextParams
 } from './structured-agent-session-context-params'
@@ -1072,6 +1079,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.acknowledgeAttention': AcknowledgeAttentionParams,
   'agentSession.agents': AgentsParams,
   'agentSession.cancel': CancelParams,
+  'agentSession.candidateCheckpointPreview': AgentSessionCandidateCheckpointPreviewParams,
+  'agentSession.candidateCheckpointPromote': AgentSessionCandidateCheckpointPromoteParams,
+  'agentSession.candidateCheckpointRecord': AgentSessionCandidateCheckpointRecordParams,
+  'agentSession.candidateCheckpointRestore': AgentSessionCandidateCheckpointRestoreParams,
+  'agentSession.candidateCheckpoints': AgentSessionCandidateCheckpointsParams,
   'agentSession.close': OptionsParams,
   'agentSession.commands': OptionsParams,
   'agentSession.consult.continueToLead': AgentSessionConsultContinueToLeadParams,

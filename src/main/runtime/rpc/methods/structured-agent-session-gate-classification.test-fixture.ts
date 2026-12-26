@@ -251,6 +251,35 @@ export const WORK_METHODS = [
     method: 'agentSession.turnUndo',
     params: { envelope: envelope(), turnId: 'turn-1', previewId: 'preview-1' }
   },
+  {
+    method: 'agentSession.candidateCheckpoints',
+    params: { sessionId: SESSION, objectiveRevision: 'rev-1' }
+  },
+  {
+    method: 'agentSession.candidateCheckpointRecord',
+    params: { sessionId: SESSION, objectiveRevision: 'rev-1' }
+  },
+  {
+    method: 'agentSession.candidateCheckpointPromote',
+    params: {
+      sessionId: SESSION,
+      objectiveRevision: 'rev-1',
+      candidate: 1
+    }
+  },
+  {
+    method: 'agentSession.candidateCheckpointPreview',
+    params: { sessionId: SESSION, objectiveRevision: 'rev-1', candidate: 1 }
+  },
+  {
+    method: 'agentSession.candidateCheckpointRestore',
+    params: {
+      envelope: envelope(),
+      objectiveRevision: 'rev-1',
+      candidate: 1,
+      previewId: 'preview-1'
+    }
+  },
   { method: 'agentSession.context', params: { sessionId: SESSION } },
   {
     method: 'agentSession.contextChange',

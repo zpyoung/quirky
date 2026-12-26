@@ -12,6 +12,7 @@ import { createChatWorkFacts } from '../check-plan/chat-work-facts'
 import { createHostProjectKnowledge } from '../project-knowledge/host-project-knowledge'
 import { FreshStartRecords } from '../fresh-start/fresh-start-records'
 import { FileChangeNotes } from '../turn-review/revert/file-change-notes'
+import { PiCandidateCheckpointRecords } from '../turn-review/candidate-checkpoints/pi-candidate-checkpoint-records'
 import { TurnUndoRecords } from '../turn-review/undo/turn-undo-records'
 import type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
 
@@ -24,6 +25,7 @@ export function createHostChatRecords(
   const harnessRecords = new HarnessBridgeRecords(() => deps().journalDatabase)
   const fileChangeNotes = new FileChangeNotes(() => deps().journalDatabase)
   const turnUndos = new TurnUndoRecords(() => deps().journalDatabase)
+  const candidateCheckpoints = new PiCandidateCheckpointRecords(() => deps().journalDatabase)
   const freshStarts = new FreshStartRecords(() => deps().journalDatabase)
   // A late CI failure resumes only chats whose person turned check-correction on at their last start.
   const sendCorrection = async (input: {
@@ -79,6 +81,7 @@ export function createHostChatRecords(
     fileChangeNotes,
     editVersions: harnessRecords.editVersions,
     turnUndos,
+    candidateCheckpoints,
     freshStarts,
     chatContext,
     checkPlan,
@@ -96,6 +99,7 @@ export function createHostChatRecords(
         fileChangeNotes,
         harnessRecords,
         turnUndos,
+        candidateCheckpoints,
         freshStarts,
         chatContext,
         checkPlan,

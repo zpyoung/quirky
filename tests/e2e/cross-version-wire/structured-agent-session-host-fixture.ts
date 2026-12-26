@@ -137,6 +137,73 @@ export function structuredHostStub(
       cursor: { epoch: 'epoch-a', sequence: 2 },
       value: { ok: true, files: [{ path: 'src/a.ts', state: 'undone' }] }
     })),
+    // Pi candidate checkpoints: guarded by their own capability, so a client without it is
+    // refused before any of these run; the declared answers are what the manifest pins.
+    listCandidateCheckpoints: vi.fn(async () => ({ candidates: [], restores: [], epoch: 0 })),
+    recordCandidateCheckpoint: vi.fn(async () => ({
+      ok: true,
+      candidate: {
+        reference: {
+          version: 1,
+          sessionId,
+          workspaceId,
+          objectiveRevision: 'rev-1',
+          candidate: 1,
+          input: 'tree-1',
+          epoch: 0
+        },
+        at: 1,
+        roles: ['baseline', 'current'],
+        restoredFrom: null,
+        verification: null,
+        recovery: { state: 'full', reasons: [] }
+      }
+    })),
+    promoteCandidateCheckpoint: vi.fn(async () => ({
+      ok: true,
+      candidate: {
+        reference: {
+          version: 1,
+          sessionId,
+          workspaceId,
+          objectiveRevision: 'rev-1',
+          candidate: 1,
+          input: 'tree-1',
+          epoch: 0
+        },
+        at: 1,
+        roles: ['current', 'best'],
+        restoredFrom: null,
+        verification: { ref: 'check-plan:tree-1', status: 'passed', input: 'tree-1', at: 1 },
+        recovery: { state: 'full', reasons: [] }
+      }
+    })),
+    previewCandidateCheckpoint: vi.fn(async () => ({
+      ok: true,
+      previewId: 'preview-1',
+      reference: {
+        version: 1,
+        sessionId,
+        workspaceId,
+        objectiveRevision: 'rev-1',
+        candidate: 1,
+        input: 'tree-1',
+        epoch: 0
+      },
+      files: [],
+      diff: '',
+      diffTruncated: false,
+      losses: [],
+      outstanding: [],
+      recovery: { state: 'full', reasons: [] }
+    })),
+    restoreCandidateCheckpoint: vi.fn(async () => ({
+      ok: true,
+      replayed: false,
+      fence: 1,
+      cursor: { epoch: 'epoch-a', sequence: 2 },
+      value: { ok: true, files: [{ path: 'src/a.ts', state: 'restored' }] }
+    })),
     readContext: vi.fn(() => ({ standing: { state: 'unsupported' }, entries: [] })),
     changeContext: vi.fn(() => ({ ok: false, reason: 'changed' })),
     readSharedSkillLaunch: vi.fn(() => ({ view: { entries: [] } })),
@@ -178,6 +245,13 @@ export function installableHost(
     },
     freshStarts: { preview: hostCalls.previewFreshStart, start: hostCalls.startFresh },
     turnUndo: { preview: hostCalls.previewTurnUndo, undo: hostCalls.undoTurn },
+    candidateCheckpoints: {
+      list: hostCalls.listCandidateCheckpoints,
+      record: hostCalls.recordCandidateCheckpoint,
+      promote: hostCalls.promoteCandidateCheckpoint,
+      preview: hostCalls.previewCandidateCheckpoint,
+      restore: hostCalls.restoreCandidateCheckpoint
+    },
     chatContext: { read: hostCalls.readContext, change: hostCalls.changeContext },
     rewindCheckpoints: {
       checkRewindCheckpoint: hostCalls.checkRewindCheckpoint,

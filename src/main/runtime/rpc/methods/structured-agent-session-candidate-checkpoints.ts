@@ -1,0 +1,89 @@
+// `agentSession.candidateCheckpoints`, `candidateCheckpointRecord`, `candidateCheckpointPromote`,
+// `candidateCheckpointPreview` and `candidateCheckpointRestore`: keep and compare recoverable
+// workspace checkpoints for a Pi-Bolt task, on the host that owns the files.
+
+import {
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_PREVIEW_METHOD,
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_PROMOTE_METHOD,
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_RECORD_METHOD,
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_RESTORE_METHOD,
+  AGENT_SESSION_CANDIDATE_CHECKPOINTS_METHOD,
+  AgentSessionCandidateCheckpointPreviewParams,
+  AgentSessionCandidateCheckpointPromoteParams,
+  AgentSessionCandidateCheckpointRecordParams,
+  AgentSessionCandidateCheckpointRestoreParams,
+  AgentSessionCandidateCheckpointsParams
+} from '../../../../shared/rpc-contract/structured-agent-session-candidate-checkpoint-params'
+import { AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY } from '../../../../shared/agent-session-runtime-capabilities'
+import { agentSessionRefusalError } from '../../../../shared/agent-session-wire-refusals'
+import { defineMethod, type RpcContext } from '../core'
+import {
+  requireInstalledStructuredHost,
+  structuredCallerFor
+} from './structured-agent-session-gate'
+
+/** Guarded surface: a paired client must advertise the candidate-checkpoint capability, so an
+ *  older peer learns the feature is unsupported instead of reaching the restore path. */
+function requireCandidateCheckpointClient(ctx: RpcContext): void {
+  if (
+    ctx.clientKind !== undefined &&
+    ctx.clientCapabilities?.includes(AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY) !== true
+  ) {
+    throw agentSessionRefusalError('structured_agent_session_unsupported', {
+      reason: 'clientCapabilityMissing'
+    })
+  }
+}
+
+export const STRUCTURED_AGENT_SESSION_CANDIDATE_CHECKPOINT_METHODS = [
+  defineMethod({
+    name: AGENT_SESSION_CANDIDATE_CHECKPOINTS_METHOD,
+    permission: 'workspace',
+    params: AgentSessionCandidateCheckpointsParams,
+    handler: async (params, ctx) => {
+      requireCandidateCheckpointClient(ctx)
+      const host = await requireInstalledStructuredHost(ctx, params.sessionId)
+      return host.candidateCheckpoints.list(params)
+    }
+  }),
+  defineMethod({
+    name: AGENT_SESSION_CANDIDATE_CHECKPOINT_RECORD_METHOD,
+    permission: 'workspace',
+    params: AgentSessionCandidateCheckpointRecordParams,
+    handler: async (params, ctx) => {
+      requireCandidateCheckpointClient(ctx)
+      const host = await requireInstalledStructuredHost(ctx, params.sessionId)
+      return host.candidateCheckpoints.record(params)
+    }
+  }),
+  defineMethod({
+    name: AGENT_SESSION_CANDIDATE_CHECKPOINT_PROMOTE_METHOD,
+    permission: 'workspace',
+    params: AgentSessionCandidateCheckpointPromoteParams,
+    handler: async (params, ctx) => {
+      requireCandidateCheckpointClient(ctx)
+      const host = await requireInstalledStructuredHost(ctx, params.sessionId)
+      return host.candidateCheckpoints.promote(params)
+    }
+  }),
+  defineMethod({
+    name: AGENT_SESSION_CANDIDATE_CHECKPOINT_PREVIEW_METHOD,
+    permission: 'workspace',
+    params: AgentSessionCandidateCheckpointPreviewParams,
+    handler: async (params, ctx) => {
+      requireCandidateCheckpointClient(ctx)
+      const host = await requireInstalledStructuredHost(ctx, params.sessionId)
+      return host.candidateCheckpoints.preview(params)
+    }
+  }),
+  defineMethod({
+    name: AGENT_SESSION_CANDIDATE_CHECKPOINT_RESTORE_METHOD,
+    permission: 'workspace',
+    params: AgentSessionCandidateCheckpointRestoreParams,
+    handler: async (params, ctx) => {
+      requireCandidateCheckpointClient(ctx)
+      const host = await requireInstalledStructuredHost(ctx, params.envelope.sessionId)
+      return host.candidateCheckpoints.restore(structuredCallerFor(ctx), params)
+    }
+  })
+]

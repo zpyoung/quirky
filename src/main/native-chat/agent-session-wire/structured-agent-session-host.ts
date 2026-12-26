@@ -54,6 +54,7 @@ import { createHostTurnObserver } from './host-turn-observer'
 import { createHostTurnReview } from '../turn-review/snapshots/host-turn-review'
 import { createHostChatRecords } from './structured-agent-session-chat-records'
 import { createHostTurnRevert } from '../turn-review/revert/turn-revert-host'
+import { createHostCandidateCheckpoints } from '../turn-review/candidate-checkpoints/pi-candidate-checkpoint-host'
 import { createHostTurnUndo } from '../turn-review/undo/turn-undo-host'
 import {
   createHostPlanObserver,
@@ -123,6 +124,13 @@ export class StructuredAgentSessionHost {
     records: this.chatRecords,
     checkPlan: this.checkPlan
   })
+  /** What `agentSession.candidateCheckpoints` and kin call. */
+  readonly candidateCheckpoints = createHostCandidateCheckpoints({
+    context: () => this.mutationContext(),
+    checkpoints: () => this.rewindCheckpoints,
+    records: this.chatRecords,
+    checkPlan: this.checkPlan
+  })
   /** What `agentSession.freshStartPreview` and `agentSession.freshStart` call. */
   readonly freshStarts = createHostFreshStarts({
     host: () => this.harnessSwitchHost(),
@@ -167,6 +175,7 @@ export class StructuredAgentSessionHost {
       this.queued.onOpened(sessionId)
       void this.turnReview.settleExpiredCards(sessionId)
       void this.turnUndo.onOpened(sessionId)
+      void this.candidateCheckpoints.onOpened(sessionId)
       void this.freshStarts.onOpened(sessionId)
       this.checkPlan.observe(sessionId, this.sessions.get(sessionId)?.journal)
       this.views.observe(sessionId, this.sessions.get(sessionId)?.journal)
