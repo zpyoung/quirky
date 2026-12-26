@@ -679,6 +679,23 @@ describe('an agent that a loop pays for', () => {
     await h.service.shutdown()
   })
 
+  it('counts as one that worked on it once it started, also before anyone recognized it', async () => {
+    const h = createNestedHarness({
+      config: LIMITED,
+      loop: { launchOverrides: { model: 'opus' } }
+    })
+    await h.startTurn()
+    h.state.clock = Date.parse(chatAt('any').startedAt)
+    h.agents.set('worker-1', { seen: 'unknown' })
+    const admission = await h.work.begin(pluginStart(h.work.causeOf(LOOP_AGENT)))
+    expect(recordOf(h).roles).toMatchObject({ worker: { model: 'opus' }, otherWorkers: false })
+    if (admission.status === 'paid') {
+      await admission.run.started(chatAt('worker-1'))
+    }
+    expect(recordOf(h).roles).toMatchObject({ worker: { model: null }, otherWorkers: true })
+    await h.service.shutdown()
+  })
+
   it('is unknown at once when it was recognized before', async () => {
     const h = createNestedHarness({ config: LIMITED })
     await h.startTurn()
