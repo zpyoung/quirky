@@ -162,6 +162,9 @@ export class PiDurableSessionTools {
       resolveScope: () => resolver.resolve(),
       receipts: this.receipts,
       isActive: () => !this.stopped && deps.isActive(),
+      // The stop controller is the epoch: revive after a stop replaces it, so writes admitted
+      // under the stopped controller stay refused even once the chat is active again.
+      activityToken: () => this.stopController,
       toolBuild: deps.toolBuild,
       consumeApproval: (request, scopeKey) =>
         this.approvals.consume(request.taskId, request.inputDigest, scopeKey),

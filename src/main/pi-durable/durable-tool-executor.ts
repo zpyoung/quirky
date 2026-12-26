@@ -155,6 +155,13 @@ export type PiDurableToolExecutorDeps = {
   receipts: PiDurableToolReceipts
   /** False once the chat was stopped, replaced or closed; checked before every effect. */
   isActive: () => boolean
+  /**
+   * Identity of the activity epoch a call is admitted under, captured when the call arrives
+   * (before any lock queue or filesystem await) and rechecked at every effect gate. A stop
+   * followed by the revive that re-arms a later dispatch replaces it, so a call admitted
+   * under the stopped epoch can never land merely because the chat is active again.
+   */
+  activityToken?: () => unknown
   /** The pinned worker build; a write planned under another build cannot replay. */
   toolBuild: string
   /** Consumes the owner approval for this exact write digest; throws a refusal when none holds. */
@@ -173,10 +180,11 @@ export class PiDurableToolExecutor {
   constructor(private readonly deps: PiDurableToolExecutorDeps) {}
 
   async readFile(path: string): Promise<PiDurableReadOutcome> {
+    const token = this.deps.activityToken?.()
     const scope = await this.deps.resolveScope()
-    this.requireActive()
+    this.requireActive(token)
     const { text, digest, bytes } = await readContainedText(scope, path)
-    this.requireActive()
+    this.requireActive(token)
     return { path, content: text, digest, bytes }
   }
 
@@ -207,7 +215,8 @@ export class PiDurableToolExecutor {
   }
 
   async writeFile(request: PiDurableWriteRequest): Promise<PiDurableWriteOutcome> {
-    return this.locked(request.path, () => this.writeLocked(request))
+    const token = this.deps.activityToken?.()
+    return this.locked(request.path, () => this.writeLocked(request, token))
   }
 
   private async locked<T>(key: string, run: () => Promise<T>): Promise<T> {
@@ -223,8 +232,22 @@ export class PiDurableToolExecutor {
     }
   }
 
-  private requireActive(): void {
-    if (!this.deps.isActive()) {
+  /** Re-resolves the scope after an awaited phase and refuses unless the grant and exact scope key still hold. */
+  private async revalidateScope(scope: PiDurableToolScope, token?: unknown): Promise<void> {
+    const fresh = await this.deps.resolveScope()
+    this.requireActive(token)
+    if (!fresh.grantEstablished || durableScopeKey(fresh) !== durableScopeKey(scope)) {
+      throw refusal(
+        'scope-unavailable',
+        'This host no longer has an approved workspace grant for this chat, so no edit ran.'
+      )
+    }
+  }
+
+  private requireActive(token?: unknown): void {
+    const admitted =
+      this.deps.isActive() && (token === undefined || this.deps.activityToken?.() === token)
+    if (!admitted) {
       throw refusal('stopped', 'This chat was stopped, so no tool ran.')
     }
   }
@@ -270,7 +293,10 @@ export class PiDurableToolExecutor {
     return digest === meta.preimageDigest ? 'not-applied' : 'unknown'
   }
 
-  private async writeLocked(request: PiDurableWriteRequest): Promise<PiDurableWriteOutcome> {
+  private async writeLocked(
+    request: PiDurableWriteRequest,
+    token?: unknown
+  ): Promise<PiDurableWriteOutcome> {
     const contentBytes = Buffer.byteLength(request.content, 'utf8')
     if (contentBytes > MAX_TOOL_FILE_BYTES) {
       throw refusal('file-too-large', 'That edit is too large for a tool to write.')
@@ -292,7 +318,7 @@ export class PiDurableToolExecutor {
       )
     }
     const scope = await this.deps.resolveScope()
-    this.requireActive()
+    this.requireActive(token)
     if (!scope.grantEstablished) {
       throw refusal(
         'scope-unavailable',
@@ -383,7 +409,7 @@ export class PiDurableToolExecutor {
         'That file changed since the first attempt, so the edit was not retried.'
       )
     }
-    this.requireActive()
+    await this.revalidateScope(scope, token)
     this.deps.consumeApproval?.(request, durableScopeKey(scope))
     if (!this.deps.receipts.stored(request.operationId)) {
       this.deps.receipts.recordIntent(identity, {
@@ -392,17 +418,18 @@ export class PiDurableToolExecutor {
         postimageDigest
       })
     }
-    this.requireActive()
+    this.requireActive(token)
     try {
       await writePluginFileAtomically(absolute, request.content, {
         mode: existingMode,
+        beforeRenameAsync: async () => {
+          await this.revalidateScope(scope, token)
+        },
         beforeRename: () => {
           // The rename is the effect: authority, root, containment and the preimage are all
           // rechecked synchronously against it, so an editor racing the write wins instead
           // of being overwritten.
-          if (!this.deps.isActive()) {
-            throw refusal('stopped', 'This chat was stopped while the edit was written.')
-          }
+          this.requireActive(token)
           if (realpathSync(scope.root) !== scope.root) {
             throw refusal('moved-root', 'This chat\u2019s workspace moved during the edit.')
           }

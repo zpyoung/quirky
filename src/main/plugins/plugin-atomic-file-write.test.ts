@@ -69,6 +69,36 @@ describe('writePluginFileAtomically', () => {
     expect(await readdir(dir)).toEqual([])
   })
 
+  it('denied staging preflight cleans the temp file and never lands', async () => {
+    const target = join(dir, 'current')
+    await writePluginFileAtomically(target, 'before')
+    await expect(
+      writePluginFileAtomically(target, 'after', {
+        beforeRenameAsync: async () => {
+          throw new Error('refused at staging')
+        }
+      })
+    ).rejects.toThrow('refused at staging')
+    expect(await readFile(target, 'utf8')).toBe('before')
+    expect(await readdir(dir)).toEqual(['current'])
+  })
+
+  it('allowed staging preflight still lands through the synchronous guard', async () => {
+    const target = join(dir, 'current')
+    const order: string[] = []
+    await writePluginFileAtomically(target, 'landed', {
+      beforeRenameAsync: async () => {
+        order.push('preflight')
+      },
+      beforeRename: () => {
+        order.push('guard')
+      }
+    })
+    expect(order).toEqual(['preflight', 'guard'])
+    expect(await readFile(target, 'utf8')).toBe('landed')
+    expect(await readdir(dir)).toEqual(['current'])
+  })
+
   it('runs concurrent writers to one target without leaking temp files', async () => {
     const target = join(dir, 'sources.json')
     await Promise.all(
