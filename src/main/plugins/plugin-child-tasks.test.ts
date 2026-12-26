@@ -506,6 +506,69 @@ describe('sessions.children@1', () => {
     expect(outcome).toMatchObject({ ok: true })
   })
 
+  it('keeps the single writer claimed through observer loss, owner wait, a refused stop and a restart until exit is proven', async () => {
+    const host = startHost()
+    const before = host()
+    await before.acquire('lease-1')
+    await before.record(open)
+    await before.start('writer', { writes: true, leaseId: 'lease-1' }, { leaseId: 'lease-1' })
+    await before.start('watch', { relation: OBSERVER })
+    const chat = agents.chat('agent-1')
+    chat.state = 'waiting'
+    expect((await before.read()).completion.blockers).toEqual([blocker('writer', 'waiting')])
+    chat.observed = false
+    expect((await before.read()).completion.blockers).toEqual([blocker('writer', 'unverifiable')])
+    agents.refusesToStop.add('agent-1')
+    const stopped = await before.record(cancel)
+    expect(stopped.children?.pendingStops).toEqual([blocker('writer', 'not-stopped')])
+    expect(stopped.children?.heldWorkspaces).toEqual([
+      { workspaceId: `worktree:${WORKTREE}`, childId: 'writer' }
+    ])
+
+    const run = host()
+    const other = host(plugin('other', false))
+    await run.record({ type: 'resume', generation: 2 })
+    const held = await run.read()
+    expect(held.completion).toMatchObject({
+      status: 'settling',
+      blockers: [blocker('writer', 'not-stopped')]
+    })
+    expect(held.heldWorkspaces).toEqual([
+      { workspaceId: `worktree:${WORKTREE}`, childId: 'writer' }
+    ])
+    const writerView = held.children.find((child) => child.id === 'writer')
+    expect(writerView?.endedAt).toBeNull()
+    expect(writerView?.proof).toBeNull()
+    expect(writerView?.outcome).toBeNull()
+    expect(await other.acquire('lease-2')).toMatchObject({
+      status: 'refused',
+      code: 'workspace_claimed'
+    })
+    expect(await run.release('lease-1')).toEqual({ released: false })
+    expect(
+      await run.record({
+        type: 'end',
+        childId: 'writer',
+        attempt: 1,
+        outcome: 'succeeded',
+        proof: 'exited'
+      })
+    ).toMatchObject(refused('proof-denied'))
+    expect(await run.launch('writer', { leaseId: 'lease-1' })).toMatchObject({
+      status: 'refused',
+      code: 'scope_denied'
+    })
+    expect(agents.chatsById.size).toBe(2)
+    expect(agents.chat('agent-2').open).toBe(true)
+    expect(agents.stopped).not.toContain('agent-2')
+
+    agents.refusesToStop.clear()
+    const done = await run.record({ type: 'cancel', generation: 2 })
+    expect(done.children?.completion).toMatchObject({ status: 'complete', result: 'cancelled' })
+    expect(done.children?.heldWorkspaces).toEqual([])
+    expect(await other.acquire('lease-2')).toMatchObject({ status: 'acquired' })
+  })
+
   it('hands a workspace to another lease only after the lost one has no writer left', async () => {
     const before = startHost()()
     await before.acquire('lease-1')

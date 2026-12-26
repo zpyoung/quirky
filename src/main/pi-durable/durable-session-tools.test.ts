@@ -1,9 +1,11 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { VerificationChecklist, VerificationStatus } from '../../shared/verification-checklist'
 import { PiDurableSessionTools } from './durable-session-tools'
+import { writeInputDigest } from './durable-tool-executor'
+import { durableScopeKey } from './durable-tool-scope'
 import { PiDurableToolReceipts } from './durable-tool-receipts'
 import { wakeDurableVerification } from './durable-verification-wakes'
 
@@ -47,6 +49,8 @@ function harness(options: {
   disconnect?: () => boolean
   deliveryFailures?: string[]
   files?: () => string
+  projectKey?: () => string | null
+  resolveWorkspacePath?: () => Promise<string>
 }) {
   const settled: string[] = []
   const sent: Sent[] = []
@@ -60,8 +64,9 @@ function harness(options: {
   }
   const tools = new PiDurableSessionTools({
     tools: {
-      resolveWorkspacePath: async () => workspace,
+      resolveWorkspacePath: options.resolveWorkspacePath ?? (async () => workspace),
       pinnedPath: () => null,
+      projectKey: options.projectKey ? async () => options.projectKey?.() ?? null : undefined,
       readCheckPlan: () => reader as never,
       correctionsLeft: options.left ?? (() => null),
       personMessageWaiting: options.waitingUnknown
@@ -519,5 +524,69 @@ describe('persisted child roots across a cold restart', () => {
         { parentTaskId: 'task-9', rootId: 'pd-frame-root' }
       ])
     )
+  })
+})
+
+describe('a write awaiting admission across stop and revive', () => {
+  it('does not land a write admitted before stop when a new dispatch revives the chat', async () => {
+    const gate = Promise.withResolvers<void>()
+    const entered = Promise.withResolvers<void>()
+    let calls = 0
+    const receipts = new PiDurableToolReceipts(directory)
+    const scopeKey = durableScopeKey({
+      hostId: 'local',
+      workspaceId: 'folder:chat-workspace',
+      kind: 'folder',
+      root: realpathSync(workspace),
+      projectKey: 'project:test',
+      grantEstablished: true
+    })
+    const digestOf = (content: string) =>
+      writeInputDigest({ path: 'note.txt', content, expectedDigest: null })
+    receipts.recordApproval('task-1', digestOf('stale\n'), true, Date.now() + 60_000, scopeKey)
+    receipts.recordApproval('task-2', digestOf('fresh\n'), true, Date.now() + 60_000, scopeKey)
+    const { tools, sent } = harness({
+      status: () => 'passed',
+      projectKey: () => 'project:test',
+      resolveWorkspacePath: async () => {
+        calls += 1
+        if (calls === 1) {
+          entered.resolve()
+          await gate.promise
+        }
+        return workspace
+      }
+    })
+    const write = (call: string, operationId: string, taskId: string, content: string) => {
+      const inputDigest = digestOf(content)
+      return tools.answer({
+        type: 'tool-request',
+        call,
+        kind: 'write',
+        taskId,
+        operationId,
+        path: 'note.txt',
+        content,
+        expectedDigest: null,
+        inputDigest
+      })
+    }
+    const pending = write('w1', 'op-1', 'task-1', 'stale\n')
+    await entered.promise
+    tools.stop()
+    tools.revive()
+    gate.resolve()
+    await pending
+    expect(sent.find((entry) => entry.payload.call === 'w1')?.payload).toMatchObject({
+      ok: false,
+      code: 'stopped'
+    })
+    expect(existsSync(join(workspace, 'note.txt'))).toBe(false)
+    expect(
+      new PiDurableToolReceipts(directory).approval('task-1', digestOf('stale\n'))?.consumed
+    ).toBe(false)
+    await write('w2', 'op-2', 'task-2', 'fresh\n')
+    expect(sent.find((entry) => entry.payload.call === 'w2')?.payload).toMatchObject({ ok: true })
+    expect(readFileSync(join(workspace, 'note.txt'), 'utf8')).toBe('fresh\n')
   })
 })

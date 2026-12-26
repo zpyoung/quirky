@@ -161,7 +161,9 @@ export class PiDurableChildLedger {
     const view = this.ledger.view(this.root)
     const known = view?.children.find((child) => child.id === childId)
     if (known) {
-      if (known.endedAt === null) {
+      // A known admission replays without reserving again; only one the crash left merely
+      // reserved still needs its dispatch.
+      if (known.endedAt === null && known.state === 'reserved') {
         this.ledger.dispatch(this.root, childId)
       }
       return

@@ -824,6 +824,138 @@ describe('unestablished grant fails writes closed', () => {
   })
 })
 
+describe('stop and lost lease while a write awaits filesystem admission', () => {
+  function gatedExecutor(live: { active: boolean; token: object; project: string }) {
+    const receipts = new PiDurableToolReceipts(receiptsDir)
+    const resolver = new PiDurableToolScopeResolver(
+      {
+        hostId: 'local',
+        resolveWorkspacePath: async () => root,
+        projectKey: async () => live.project
+      },
+      'folder:chat-workspace'
+    )
+    const gate = Promise.withResolvers<void>()
+    const entered = Promise.withResolvers<void>()
+    let calls = 0
+    const tools = new PiDurableToolExecutor({
+      resolveScope: async () => {
+        calls += 1
+        if (calls === 1) {
+          entered.resolve()
+          await gate.promise
+        }
+        return resolver.resolve()
+      },
+      receipts,
+      isActive: () => live.active,
+      activityToken: () => live.token,
+      toolBuild: 'test',
+      consumeApproval: (request, scopeKey) => {
+        const record = receipts.approval(request.taskId, request.inputDigest)
+        if (!record?.allow || record.scopeKey !== scopeKey || record.consumed || record.withdrawn) {
+          throw new PiDurableToolRefusal('approval-required', 'No approval.')
+        }
+        receipts.consumeApproval(request.taskId, request.inputDigest)
+      }
+    })
+    return { receipts, resolver, tools, gate, entered }
+  }
+
+  function approve(receipts: PiDurableToolReceipts, request: PiDurableWriteRequest): void {
+    receipts.recordApproval(
+      request.taskId,
+      request.inputDigest,
+      true,
+      Date.now() + 60_000,
+      scopeKeyForRoot()
+    )
+  }
+
+  it('lands neither write when stop and revive happen while both await admission', async () => {
+    writeFileSync(join(root, 'note.txt'), 'v1\n')
+    const live = { active: true, token: {}, project: 'project:test' }
+    const gated = gatedExecutor(live)
+    await gated.resolver.resolve()
+    const first = writeRequest({
+      operationId: 'op-1',
+      taskId: 'task-1',
+      content: 'tool v2\n',
+      expectedDigest: digestOfText('v1\n')
+    })
+    const second = writeRequest({
+      operationId: 'op-2',
+      taskId: 'task-2',
+      content: 'tool v3\n',
+      expectedDigest: digestOfText('tool v2\n')
+    })
+    approve(gated.receipts, first)
+    approve(gated.receipts, second)
+    const firstWrite = gated.tools.writeFile(first)
+    await gated.entered.promise
+    const secondWrite = gated.tools.writeFile(second)
+    live.active = false
+    live.token = {}
+    live.active = true
+    live.token = {}
+    gated.gate.resolve()
+    expect((await refused(firstWrite)).code).toBe('stopped')
+    expect((await refused(secondWrite)).code).toBe('stopped')
+    expect(readFileSync(join(root, 'note.txt'), 'utf8')).toBe('v1\n')
+    expect(gated.receipts.stored('op-1')).toBeNull()
+    expect(gated.receipts.stored('op-2')).toBeNull()
+    expect(gated.receipts.approval(first.taskId, first.inputDigest)?.consumed).toBe(false)
+    expect(gated.receipts.approval(second.taskId, second.inputDigest)?.consumed).toBe(false)
+    const fresh = writeRequest({
+      operationId: 'op-3',
+      taskId: 'task-3',
+      content: 'tool v4\n',
+      expectedDigest: digestOfText('v1\n')
+    })
+    approve(gated.receipts, fresh)
+    await gated.tools.writeFile(fresh)
+    expect(readFileSync(join(root, 'note.txt'), 'utf8')).toBe('tool v4\n')
+  })
+
+  it('lands neither write when the grant is lost while both await admission', async () => {
+    writeFileSync(join(root, 'note.txt'), 'v1\n')
+    const live = { active: true, token: {}, project: 'project:test' }
+    const gated = gatedExecutor(live)
+    await gated.resolver.resolve()
+    const first = writeRequest({
+      operationId: 'op-1',
+      taskId: 'task-1',
+      content: 'tool v2\n',
+      expectedDigest: digestOfText('v1\n')
+    })
+    const second = writeRequest({
+      operationId: 'op-2',
+      taskId: 'task-2',
+      content: 'tool v3\n',
+      expectedDigest: digestOfText('tool v2\n')
+    })
+    approve(gated.receipts, first)
+    approve(gated.receipts, second)
+    const firstWrite = gated.tools.writeFile(first)
+    await gated.entered.promise
+    const secondWrite = gated.tools.writeFile(second)
+    live.project = 'project:other'
+    writeFileSync(join(root, 'note.txt'), 'editor intervened\n')
+    gated.gate.resolve()
+    expect((await refused(firstWrite)).code).toBe('scope-unavailable')
+    expect((await refused(secondWrite)).code).toBe('scope-unavailable')
+    expect(readFileSync(join(root, 'note.txt'), 'utf8')).toBe('editor intervened\n')
+    expect(gated.receipts.stored('op-1')).toBeNull()
+    expect(gated.receipts.stored('op-2')).toBeNull()
+    expect(gated.receipts.approval(first.taskId, first.inputDigest)?.consumed).toBe(false)
+    live.project = 'project:test'
+    writeFileSync(join(root, 'note.txt'), 'v1\n')
+    await gated.tools.writeFile(first)
+    expect(readFileSync(join(root, 'note.txt'), 'utf8')).toBe('tool v2\n')
+    expect(gated.receipts.approval(first.taskId, first.inputDigest)?.consumed).toBe(true)
+  })
+})
+
 describe('production tool deps wiring', () => {
   it('reads the owning host project identity and reports revocation as null', async () => {
     const { piDurableSessionToolDeps } = await import('./durable-runtime-registration')
