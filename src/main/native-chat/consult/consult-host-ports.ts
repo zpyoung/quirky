@@ -26,6 +26,7 @@ export type ConsultHostPorts = {
     consultPeers?: unknown
     consultBudgetPerMessage?: unknown
     debateDefaultRounds?: unknown
+    delegationRouting?: unknown
   }
   /** This host's health verdict for a harness; null before the first check finished. */
   availability: (agent: StructuredAgentId) => AgentSessionAgentAvailability | null

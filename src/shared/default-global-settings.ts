@@ -22,6 +22,7 @@ import {
   CONSULT_BUDGET_PER_MESSAGE_DEFAULT,
   DEBATE_DEFAULT_ROUNDS_DEFAULT
 } from './consult/consult-limits'
+import { defaultDelegationRoutingPreferences } from './delegation/delegation-model-routing'
 import {
   DEFAULT_TERMINAL_THEME_DARK,
   DEFAULT_TERMINAL_THEME_LIGHT
@@ -183,6 +184,7 @@ export function buildDefaultSettings(args: {
     consultPeers: [],
     consultBudgetPerMessage: CONSULT_BUDGET_PER_MESSAGE_DEFAULT,
     debateDefaultRounds: DEBATE_DEFAULT_ROUNDS_DEFAULT,
+    delegationRouting: defaultDelegationRoutingPreferences(),
     showSkillsButton: false,
     showMobileButton: true,
     showPinnedWorktreesInGroups: false,

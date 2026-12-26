@@ -10,6 +10,11 @@ import {
   type DelegatedTaskRequest,
   type DelegatedTool
 } from '../../../shared/delegation/delegated-task'
+import type {
+  DelegationModelRef,
+  DelegationRoutingContext,
+  DelegationRoutingRecord
+} from '../../../shared/delegation/delegation-model-routing'
 import { MICROS_PER_USD } from '../../../shared/agent-session-spend'
 import { patchBetweenTrees } from '../../fork-loops/loop-checkpoint-tree'
 import type { JournalHostDatabase } from '../agent-session-journal/journal-host-database'
@@ -32,6 +37,13 @@ export type DelegationHostPorts = {
   sessionCost: (sessionId: string) => Promise<TaskCost | null>
   /** Whether the program of a session that was ended is proven gone. */
   hasExited: (sessionId: string) => Promise<boolean>
+  /** The routing context for a lead's delegations: preferences, permitted models, shared budget.
+   *  Null (or absent) keeps the plain pin-or-lead pick, exactly as before routing existed. */
+  modelRouting?: (
+    leadSessionId: string,
+    leadAgent: string,
+    leadModel: string | null
+  ) => Promise<DelegationRoutingContext | null>
 }
 
 export type DelegatedTaskPlan = {
@@ -39,7 +51,15 @@ export type DelegatedTaskPlan = {
   request: DelegatedTaskRequest
   tools: DelegatedTool[]
   /** The edit task a review assesses; null for the workspace. */
-  subject: { id: string; title: string; proposal: DelegatedProposal } | null
+  subject: {
+    id: string
+    title: string
+    proposal: DelegatedProposal
+    /** The model that wrote the subject edit, when known: a reviewer may not be that model. */
+    modelRef: DelegationModelRef | null
+  } | null
+  /** How this task's model was chosen, once routing has run. */
+  routing?: DelegationRoutingRecord
 }
 
 type DelegatedTaskContext = {
@@ -113,7 +133,8 @@ export class DelegatedTaskRun implements DelegatedRun {
       deadlineAt: this.now() + this.timeoutMs,
       budgetMicros: budgetMicros(plan.request),
       background: context.background,
-      reviews: plan.subject?.id ?? null
+      reviews: plan.subject?.id ?? null,
+      ...(plan.routing ? { routing: plan.routing } : {})
     }
   }
 

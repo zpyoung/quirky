@@ -118,6 +118,7 @@ export type RuntimeStore = {
     consultPeers?: GlobalSettings['consultPeers']
     consultBudgetPerMessage?: GlobalSettings['consultBudgetPerMessage']
     debateDefaultRounds?: GlobalSettings['debateDefaultRounds']
+    delegationRouting?: GlobalSettings['delegationRouting']
     workspaceDir: string
     nestWorkspaces: boolean
     workspaceDirHistory?: GlobalSettings['workspaceDirHistory']

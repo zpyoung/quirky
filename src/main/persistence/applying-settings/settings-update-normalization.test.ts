@@ -160,11 +160,30 @@ describe('updateSettings consult settings', () => {
     const written = updateSettings(operations, {
       consultPeers: [neon, { ...neon, id: 'p-bad', name: 'Bad' }],
       consultBudgetPerMessage: 50,
-      debateDefaultRounds: 2.5
+      debateDefaultRounds: 2.5,
+      delegationRouting: {
+        enabled: false,
+        shadowRetention: true,
+        roles: {
+          exploration: [
+            { agent: 'claude', model: 'cheap' },
+            { agent: '', model: 'bad' }
+          ]
+        },
+        fallback: [],
+        budgetMicros: -1
+      }
     })
 
     expect(written.consultPeers).toEqual([neon])
     expect(written.consultBudgetPerMessage).toBe(20)
     expect(written.debateDefaultRounds).toBe(3)
+    expect(written.delegationRouting).toEqual({
+      enabled: false,
+      shadowRetention: true,
+      roles: { exploration: [{ agent: 'claude', model: 'cheap' }] },
+      fallback: [],
+      budgetMicros: null
+    })
   })
 })

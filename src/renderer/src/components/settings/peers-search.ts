@@ -14,6 +14,10 @@ export const getPeersPaneSearchEntries = catalog('components.settings.peers.', [
       keywordModel: 'model',
       keywordHarness: 'harness',
       keywordRounds: 'rounds',
+      keywordRouting: 'routing',
+      keywordDelegation: 'delegation',
+      keywordShadow: 'shadow',
+      keywordFallback: 'fallback',
       keywordSecondOpinion: 'second opinion'
     }
   }

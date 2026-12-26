@@ -3,6 +3,7 @@ import type { AgentSessionLaunchBounds } from '../../../shared/agent-session-lau
 import { createConsultService } from '../consult/consult-service'
 import { createConsultRig, LEAD } from '../consult/consult-service.test-support'
 import { createConsultSessionLifecycle } from '../consult/consult-session-lifecycle-hooks'
+import { defaultDelegationRoutingPreferences } from '../../../shared/delegation/delegation-model-routing'
 import { HostDelegations } from './host-delegations'
 
 const NEWER = { v: 2 }
@@ -72,4 +73,62 @@ it('starts no specialist for a chat whose loop pays for no more, and says why', 
     text: expect.stringContaining('The loop is paused.')
   })
   expect(startRefusal).toHaveBeenCalledWith(LEAD)
+})
+
+it('defers a delegation when routing finds the shared budget exhausted, starting nothing', async () => {
+  const rig = createConsultRig()
+  const service = createConsultService(rig.ports)
+  const journalDatabase = vi.fn(() => {
+    throw new Error('Nothing may be recorded')
+  })
+  const { delegationOf } = new HostDelegations({
+    engine: service.engine,
+    journalDatabase,
+    workspaceFolder: async () => '/workspace',
+    leadModel: async () => 'standin',
+    sessionCost: async () => null,
+    hasExited: async () => true,
+    modelRouting: async () => ({
+      preferences: { ...defaultDelegationRoutingPreferences(), enabled: true },
+      leadRef: { agent: 'standin-agent', model: 'standin' },
+      candidates: [
+        {
+          ref: { agent: 'standin-agent', model: 'standin' },
+          available: true,
+          contextWindowTokens: null,
+          privacy: null,
+          price: null,
+          flat: false
+        }
+      ],
+      budgetRemainingMicros: 0,
+      catalogKnown: true
+    })
+  }).lifecycle(createConsultSessionLifecycle(service))
+
+  const answer = await delegationOf?.(LEAD)?.start(
+    {
+      callId: 'call-routing',
+      background: false,
+      leadTools: ['read'],
+      tasks: [
+        {
+          kind: 'investigate',
+          title: 'Read',
+          question: 'What does it do?',
+          deliverable: 'one line',
+          paths: [],
+          minutes: 10,
+          budgetUsd: 1
+        }
+      ]
+    },
+    new AbortController().signal
+  )
+  expect(answer).toMatchObject({
+    status: 'refused',
+    text: expect.stringContaining('budget is exhausted')
+  })
+  expect(rig.created).toEqual([])
+  expect(journalDatabase).not.toHaveBeenCalled()
 })

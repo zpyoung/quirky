@@ -16,6 +16,7 @@ import {
   resolveConsultBudgetPerMessage,
   resolveDebateDefaultRounds
 } from '../../shared/consult/consult-limits'
+import { normalizeDelegationRoutingPreferences } from '../../shared/delegation/delegation-model-routing'
 import { applyNativeChatSessionOptionSettingsMutation } from '../../shared/native-chat-session-option-defaults'
 import type { NativeChatSessionOptionSettingsMutation } from '../../shared/native-chat-session-options'
 import { getHostDisplayLabelOverrides } from '../../shared/host-setting-overrides'
@@ -140,6 +141,7 @@ export class RuntimeClientSettingsController {
       consultPeers: settings.consultPeers ?? [],
       consultBudgetPerMessage: resolveConsultBudgetPerMessage(settings.consultBudgetPerMessage),
       debateDefaultRounds: resolveDebateDefaultRounds(settings.debateDefaultRounds),
+      delegationRouting: normalizeDelegationRoutingPreferences(settings.delegationRouting),
       // Why projected: a paired client's AI buttons start these actions' agents, and must honour
       // the agent saved for each one as the desktop does. Absent on older hosts.
       sourceControlAi: projectSourceControlLaunchRecipes(settings),

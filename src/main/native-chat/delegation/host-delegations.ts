@@ -3,7 +3,6 @@
 // results. The lead decides what to use: nothing here changes its workspace.
 
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session-record'
-import { peerColorForKey, type ResolvedPeer } from '../../../shared/consult/consult-saved-peer'
 import { delegatedPeerKey, DELEGATION_LIMITS } from '../../../shared/delegation/delegated-task'
 import { runKeyedSerializedOperation } from '../../cli/keyed-promise-queue'
 import { budgetQuestionItemId } from '../consult/consult-budget'
@@ -17,7 +16,12 @@ import type { ChatDelegation, DelegationAnswer, DelegationStart } from './chat-d
 import { removeLeftoverCopies, workspaceTree } from './delegated-copies'
 import { endDelegatedPrograms } from './delegated-programs'
 import { delegatedTasksFolder } from './delegated-task-guard'
-import { delegatedProposals, delegatedSessions, planDelegatedTask } from './delegated-task-plan'
+import {
+  delegatedProposals,
+  delegatedSessions,
+  planDelegatedTask,
+  routePeersOrRefusal
+} from './delegated-task-plan'
 import {
   budgetMicros,
   DelegatedTaskRun,
@@ -27,7 +31,7 @@ import {
 import { DelegationLedger, type LedgerRoot } from './delegation-ledger'
 import { DelegationReports } from './delegation-reports'
 import { isolatedStart, leadWorkspace } from './lead-workspace'
-import { ALONE_WITHOUT_REVIEW, delegatedTaskName, delegationStatusText } from './delegation-results'
+import { ALONE_WITHOUT_REVIEW, delegationStatusText } from './delegation-results'
 
 type Delegation = {
   root: LedgerRoot
@@ -72,6 +76,9 @@ export class HostDelegations {
   private readonly starting = new Map<string, Promise<void>>()
   /** Aborted when a chat is closed or rewound: what its agent asked for before that never starts. */
   private readonly asking = new Map<string, AbortController>()
+  /** Shared-budget micros held by this lead's unsettled delegations. In memory only: a restart
+   *  drops it, and the persisted ledger allowance plus journal spend bound spend from then on. */
+  private readonly reservations = new Map<string, number>()
 
   constructor(private readonly ports: DelegationHostPorts) {
     this.ledger = new DelegationLedger(ports.journalDatabase, () => ports.engine.ports.now())
@@ -162,23 +169,18 @@ export class HostDelegations {
       plans.push(plan)
     }
     const leadModel = await this.ports.leadModel(leadSessionId).catch(() => null)
-    const peers: ResolvedPeer[] = []
-    for (const { id, request: task } of plans) {
-      const key = delegatedPeerKey(id)
-      const model = task.model ?? leadModel
-      if (!model) {
-        return refused(`Quirky doesn’t know your model yet. Name one for “${task.title}”.`)
-      }
-      peers.push({
-        key,
-        name: delegatedTaskName(task.kind, task.title),
-        agent: lead.provider,
-        model,
-        effort: null,
-        color: peerColorForKey(key),
-        saved: false
-      })
+    const routed = await routePeersOrRefusal(
+      this.ports,
+      plans,
+      leadSessionId,
+      lead.provider,
+      leadModel,
+      this.reservations
+    )
+    if (typeof routed === 'string') {
+      return refused(routed)
     }
+    const { peers, release } = routed
     const root = { id: engine.ports.randomId(), projectKey: projectKeyOf(lead.location) }
     let start: ReturnType<typeof workspaceTree> | null = null
     const context = {
@@ -241,6 +243,7 @@ export class HostDelegations {
     delegation.over = this.follow(delegation, consult).catch((error: unknown) =>
       this.warn('a delegation could not be settled', root.id, error)
     )
+    delegation.over = delegation.over.finally(release)
     return this.status(delegation)
   }
 
