@@ -372,6 +372,31 @@ describe('loops that nobody can read', () => {
     await expect(h.work.begin(pluginStart(cause))).rejects.toThrow('disk I/O error')
     await expect(h.work.begin(leased)).rejects.toThrow('disk I/O error')
   })
+
+  it('refuse a plugin’s start as definitely as any other, so that it can be asked for again', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'quirky-nested-work-'))
+    folders.push(folder)
+    const plugins = pluginHost(folder, ['stage-1', 'chat-1'])
+    const h = createNestedHarness({ config: LIMITED }, plugins.find)
+    h.work.causeOf(LOOP_AGENT)
+    const broken = vi.spyOn(h.nested, 'openSessions').mockImplementation(() => {
+      throw new Error('disk I/O error')
+    })
+    const refused = {
+      status: 'refused',
+      code: 'scope_denied',
+      reason: expect.stringContaining('disk I/O error')
+    }
+    const cause = h.work.causeOf(LOOP_AGENT)
+    await expect(plugins.launch('chat-op', h.work, { cause })).resolves.toEqual(refused)
+    const lease = { leaseId: LEASE }
+    await expect(plugins.launch('stage-op', h.work, lease)).resolves.toEqual(refused)
+    expect(plugins.launched).toEqual([])
+    broken.mockRestore()
+    await expect(plugins.launch('stage-op', h.work, lease)).resolves.toMatchObject({
+      status: 'started'
+    })
+  })
 })
 
 describe('an agent that a loop pays for', () => {
