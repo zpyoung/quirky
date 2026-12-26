@@ -14,8 +14,13 @@ const RAW = JSON.parse(
   readFileSync(new URL('../../../plugins/ownership/quirky-plugin.json', import.meta.url), 'utf8')
 )
 
+/** As 1.0.0 declared itself, before chats could ask it. */
+const closedToChats = (declared: Record<string, unknown>) =>
+  Object.fromEntries(Object.entries(declared).filter(([name]) => !name.startsWith('avatar')))
+
 /** A host with the shipped manifest, whose plugin refuses every call with the call's name. */
-function setup({ id = 'ownership', contributes = {} } = {}) {
+function setup({ id = 'ownership', isOpenToChats = true } = {}) {
+  const declared = isOpenToChats ? (part: Record<string, unknown>) => part : closedToChats
   const plugin = {
     pluginKey: `quirky.${id}`,
     rootDir: '/ownership',
@@ -23,7 +28,8 @@ function setup({ id = 'ownership', contributes = {} } = {}) {
       ...RAW,
       id,
       engines: { quirky: '>=2.0.0' },
-      contributes: { ...RAW.contributes, ...contributes }
+      requires: declared(RAW.requires),
+      contributes: declared(RAW.contributes)
     }),
     consentFingerprint: 'approved',
     contentHash: null,
@@ -68,9 +74,7 @@ it('lets no other plugin decide what holds a chat, whatever it declares', async 
 })
 
 it('asks for an update of a version that no chat could ask yet', async () => {
-  const { source } = setup({
-    contributes: { avatarActions: undefined, avatarReadActions: undefined }
-  })
+  const { source } = setup({ isOpenToChats: false })
   await expect(source.standing(CHAT)).resolves.toEqual({
     status: 'unavailable',
     reason: 'outdated'
