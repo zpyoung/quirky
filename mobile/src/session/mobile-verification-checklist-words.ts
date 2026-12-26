@@ -112,6 +112,11 @@ function withheldWords(reason: string | null, t: Translate): string {
         'session.checks.withheldForCost',
         'Quirky started no automatic correction, because this request reached the cost limit for one.'
       )
+    case 'cost-unknown':
+      return t(
+        'session.checks.withheldForUnknownCost',
+        'Quirky started no automatic correction, because it can’t tell what the earlier chat spent on this request.'
+      )
     default:
       return t('session.checks.withheld', 'Quirky started no automatic correction.')
   }

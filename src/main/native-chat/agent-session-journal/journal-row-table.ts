@@ -12,6 +12,9 @@ import { fenceJournalQueueEpoch } from './journal-queue-storage'
 export type JournalStoredRow = { epoch: string; seq: number; ts: number; rowJson: string }
 
 const SELECT_EPOCH = 'SELECT epoch FROM journal_sessions WHERE session_id = ?'
+const SELECT_POSITION = `SELECT epoch, (
+  SELECT MAX(seq) FROM journal_rows WHERE session_id = live.session_id AND epoch = live.epoch
+) AS seq FROM journal_sessions AS live WHERE session_id = ?`
 const PUBLISH_SESSION_EPOCH = `INSERT INTO journal_sessions (session_id, workspace_id, epoch)
 VALUES (?, ?, ?)
 ON CONFLICT(session_id) DO UPDATE SET
@@ -26,6 +29,12 @@ const DELETE_EPOCH = 'DELETE FROM journal_rows WHERE session_id = ? AND epoch = 
 export function readJournalSessionEpoch(db: Database.Database, sessionId: string): string | null {
   const epoch = db.prepare(SELECT_EPOCH).get(sessionId)?.epoch
   return typeof epoch === 'string' ? epoch : null
+}
+
+/** Changes with every row the chat writes, and when it starts over. */
+export function readJournalSessionPosition(db: Database.Database, sessionId: string): string {
+  const row = db.prepare(SELECT_POSITION).get(sessionId)
+  return JSON.stringify([row?.epoch ?? null, row?.seq ?? null])
 }
 
 /** Points the chat at `epoch`. Only an epoch change writes this row. */

@@ -695,8 +695,8 @@ matter: it never reads them. Beyond that:
   `continueChat` is refused with `access_unsupported`. Repeating `startChat` still gives you the
   chat. A Claude without `Grep` or `Glob` goes on with what it has.
 - A person can write in the chat, and so can your plugin with `continueChat`. It stays read-only,
-  also after a restart. A fork of it is read-only too, but has none of its limits. It can't be
-  opened in a terminal, where its agent would have every tool.
+  also after a restart. A fork or a fresh start of it is read-only too, but has none of its limits.
+  It can't be opened in a terminal, where its agent would have every tool.
 - It takes `limits` and a `leaseId` like any other chat. A repeat must ask for the same `access`.
 - It runs on this Mac only. In a workspace on a remote host the start is refused with
   `peer_offline`. An older Quirky doesn't have `sessions.readOnly` in `context.contracts`: don't
@@ -1170,6 +1170,22 @@ A plugin's other `provides` that chats may read, such as `compare_behavior`, are
 lists only what this module needs for chats, so it offers no other. A tool
 that already asks a plugin's tool lists its name in `covers` of `offerTool`, so `tool-selection` doesn't add that one
 too; `coveringTool(name)` says which tool that is.
+
+#### Work for other sessions
+
+`delegation` passes on what its tool is asked. Quirky checks each task, runs it in a session of its own with a grant
+that the session can't change, and keeps the parent and its children in the
+[child task record](../../src/packages/plugin-sdk/child-tasks.d.ts).
+
+- **`start`** takes one to four tasks and `leadTools`, the tools the agent may use at that moment. No task gets a tool those
+  don't cover. The same `callId` starts once.
+- **`results`** waits up to 20 seconds and answers `running` until every task is over. Results count as delivered when
+  Pi reports that the tool call with this `callId` ended well; otherwise they come with the next message.
+- **`stop`** ends one task or all of them.
+
+An engine that runs children by other means shows that it behaves the same with the
+[lifecycle stories](../../src/shared/delegation/delegation-lifecycle-stories.ts): a required reviewer, a detached monitor, a
+wait for permission and a cancelled parent. Give `playLifecycleStory` a mapping that acts the steps out and reads the record back.
 
 #### Output a request leaves out
 
@@ -2292,6 +2308,44 @@ the reviewer's setup and the machine. The answer never holds the reviewer's word
 open those in Heimdall with the `evidenceId`. The call changes nothing, starts no review and asks for no
 correction.
 
+### Work evidence
+
+`workEvidence@1` lets an API 2 worker import what the host recorded of the work in a project's chats: which
+checks each claim of being done passed, how attempts ended, what they cost and which pull requests they
+opened. Declare `workEvidence@1`, `projects@1` and `invocation@1` with `workEvidence:read` and
+`projects:read`. Both calls only read. A record holds no message, prompt, command, file name or title.
+
+- `ctx.workEvidence.list({ projectKey, holding, cursor })` returns up to 200 heads, each an `id` and a
+  `revision` that changes with the record. `holding` names every trace `collection` the plugin still has.
+  Delete what `drop` names at once. An erase in Observe counts as done for your plugin only when a later
+  `list` no longer names the collection, so always send all of them. `withheld` counts the holdouts.
+- `ctx.workEvidence.read({ projectKey, ids })` returns up to 10 records. Ask again for those in `rest`. An
+  ID in `gone` was deleted, never started an agent, or isn't this project's any more.
+
+A chat can go on with another agent, so each attempt names its own `agent`. The `attempts` are in the order
+they took over. They are empty when a chat's program failed before it had a conversation: count that chat as
+work whose cost and outcome aren't known. A rewind can take an attempt out of a later record. It was still made.
+
+Compare the revisions with those you stored, read what changed, and delete a chat that a whole pass over the
+pages didn't name. `{ state: 'unavailable' }` means that this host can't say, so change nothing.
+
+`run` names the other chats that a chat's work belongs with. `askedBy` is the chat that asked it for an
+opinion. `delegatedBy` is the chat that handed it a part of its own work: count what it cost there, and not
+its work a second time. `startedFreshFrom` is the chat whose request a person started over in this one, so
+this is another attempt. If that chat was deleted, this names the newest one before it that is left, or
+still the deleted one. A `delegatedBy` chat has no events in Observe: `events` is
+0, and `spend` is what its agent reported, only while the trace of the chat that delegated is shared and whole.
+
+A `Known<T>` is a value or `{ unknown: reason }`. Never read a missing value as zero or as a pass. A claim's
+`updates` come after it: one counts for the claim only when its `input` is the claim's own. An attempt's
+`trace` is there only when a person shares it with `quirky observe enable --export-to plugin:<plugin key>`,
+which this host accepts once your plugin has listed. Delete a trace at its `retainUntil`. Delivery is never
+in a record. Join it through a session ID or a pull request's address, never by time or title.
+
+The grant is checked at each call, and again before the answer leaves. The host answers for its own chats
+only, those in folder workspaces included. `@quirky/plugin-sdk/work-evidence-fixtures` has records to test
+against, which the host's own tests read too.
+
 ### Workspace tabs
 
 `workspaceTabs@1` lets an API 2 worker find and open files and web pages, and start an empty terminal, in a
@@ -2414,8 +2468,8 @@ A sample's `micros` is the session's running total, not what the turn added. A t
 before it means that the agent started counting again, so neither the newest nor the highest total is
 what a session cost. `addedCosts(samples)` from `@quirky/plugin-sdk/agent-usage` says what each sample
 added. See the [types](../../src/packages/plugin-sdk/agent-usage.d.ts). `quality` is `estimated` when the agent calls
-its amount an estimate, as Claude does. A chat whose agent gives no cost has no samples, and neither
-does a Claude chat that continues a conversation from before it, because its total counts that too.
+its amount an estimate or works it out from its own prices, as Claude and Pi do. A chat whose agent
+gives no cost has no samples, and neither does a Claude chat that continues a conversation from before it, because its total counts that too.
 
 Usage calls name a session by a digest, not by the `sessionId` that `sessions@1` returns. In samples
 and in `session()`, `sessionId` is the lowercase hex SHA-256 of

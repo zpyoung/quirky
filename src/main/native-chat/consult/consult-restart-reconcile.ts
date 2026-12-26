@@ -5,6 +5,7 @@
 import type { AgentJournalRenderItem } from '../../../shared/agent-session-journal-types'
 import { agentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
 import { debateRoundIdentity } from '../../../shared/consult/consult-journal-items'
+import { isDelegatedPeerKey } from '../../../shared/delegation/delegated-task'
 import { budgetQuestionConsultId } from './consult-budget'
 import type { ConsultEngine } from './consult-runs'
 
@@ -71,8 +72,11 @@ async function settleItem(
     body.state === 'running' &&
     !engine.consults.has(body.consultId)
   ) {
+    const { peerKey, ...card } = body
     await engine.writer.revise(leadSessionId, itemId, {
-      ...body,
+      ...card,
+      // a delegated task is never run again, so its card names nothing to retry
+      ...(peerKey === undefined || isDelegatedPeerKey(peerKey) ? {} : { peerKey }),
       state: 'failed',
       activity: null,
       failure: { reason: 'crashed', detail: RESTARTED_DETAIL, resetsAt: null },

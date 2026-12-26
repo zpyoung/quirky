@@ -5,11 +5,12 @@
 
 const { pathToFileURL } = require('node:url')
 
-/** The extension in `file`, or one that does nothing when there is none. */
-async function runPiExtension(file, { sessionFile, entries, setStatus }) {
+/** The extension in `file`, or one that does nothing when there is none. `ownTools` names the tools
+ *  the program itself starts with. */
+async function runPiExtension(file, { sessionFile, entries, setStatus, ownTools }) {
   const listeners = new Map()
   const tools = new Map()
-  let active = new Set()
+  let active = new Set(ownTools)
   const context = {
     sessionManager: {
       getSessionFile: () => sessionFile,
@@ -54,7 +55,7 @@ async function runPiExtension(file, { sessionFile, entries, setStatus }) {
       }
       return current
     },
-    has: (name) => active.has(name),
+    has: (name) => tools.has(name) && active.has(name),
     call: (name, toolCallId, args) =>
       tools.get(name).execute(toolCallId, args, undefined, undefined, context)
   }

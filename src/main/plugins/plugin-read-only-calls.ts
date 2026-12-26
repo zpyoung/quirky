@@ -32,6 +32,8 @@ export const READ_ONLY_HOST_CALLS: readonly string[] = [
   'approvedRequirements.list',
   'approvedRequirements.read',
   'approvedRequirements.verdicts',
+  'workEvidence.list',
+  'workEvidence.read',
   'workspaceTabs.find',
   ...LIVE_RESOURCE_READS,
   'resourceCatalog.list',

@@ -101,7 +101,7 @@ const reviewDetail = z.object({
   independent: z.boolean()
 })
 
-const isProblem = (fact: string): fact is ProblemFact =>
+export const isProblem = (fact: string): fact is ProblemFact =>
   PROBLEM_FACTS.some((problem) => problem === fact)
 const earliest = (times: number[]): number | null => (times.length > 0 ? Math.min(...times) : null)
 export const chargeCost = ({ currency, micros }: OutcomeCharge): ObservedCost => ({
@@ -284,7 +284,7 @@ const REOPENED_STATUSES = new Set(['triage', 'backlog', 'todo', 'in_progress'])
  * When the tracker showed the issue open again after it had been done. A late check counts from when
  * it was due, but not from before someone looked and found the issue in order.
  */
-function reopenedAt(facts: readonly OutcomeObservation[]): number[] {
+export function reopenedAt(facts: readonly OutcomeObservation[]): number[] {
   let done = false
   const times: number[] = []
   const looks = facts.filter(({ fact }) => fact === 'follow-up-clear')
@@ -308,7 +308,7 @@ export function issueOutcomes(
   rule: OutcomeRule,
   now: number,
   /** Linked loops by issue. An issue in here has an outcome even without a run. */
-  loopsByIssue: ReadonlyMap<string, number> = new Map()
+  loopsByIssue: ReadonlyMap<string, readonly unknown[]> = new Map()
 ): IssueOutcome[] {
   const facts = factsBySubject(records.observations)
   const knownPullRequests = new Map(records.pullRequests.map((pr) => [pr.key, pr]))
@@ -322,7 +322,7 @@ export function issueOutcomes(
     if (live.length === 0 && !loopsByIssue.has(issue.key)) {
       return []
     }
-    const loops = loopsByIssue.get(issue.key) ?? 0
+    const loops = loopsByIssue.get(issue.key)?.length ?? 0
     const own = facts.get(`issue\0${issue.key}`) ?? []
     const pullRequests = [...issuesOfPullRequest]
       .filter(([, issues]) => issues.has(issue.key))

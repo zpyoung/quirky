@@ -21,11 +21,13 @@ export const ALL_MODULES = [
   'language-tools',
   'edit-versions',
   'change-impact',
+  'delegation',
   'project-knowledge'
 ]
 export const RECALL = 'quirky_recall_output'
 export const FINDER = 'quirky_find_tools'
 export const KNOWLEDGE = 'project_knowledge'
+export const DELEGATE = 'delegate'
 export const PI_TOOLS = ['read', 'bash', 'edit', 'write', 'grep', 'find']
 const NARROWED = ['read', 'grep', 'find', FINDER]
 /** What is left of the language tools for exploring. */
@@ -263,7 +265,7 @@ async function everyModuleWorks(chat, refuseOnce, options) {
     }
   })
   assert.equal(added.ok, true)
-  await sends([...PI_TOOLS, 'present', RECALL, ...LANGUAGE_TOOLS, KNOWLEDGE], 1)
+  await sends([...PI_TOOLS, 'present', RECALL, ...LANGUAGE_TOOLS, DELEGATE, KNOWLEDGE], 1)
   await chooses(
     'explore',
     /Tools for: explore\. Held back: bash, edit, write, quirky_diagnostics, present\./
@@ -280,7 +282,7 @@ async function everyModuleWorks(chat, refuseOnce, options) {
   })
   assert.deepEqual(await reports(), ['Retries'])
   await keeps('start', 'one')
-  const own = [...NARROWED, RECALL, ...NAVIGATION, KNOWLEDGE]
+  const own = [...NARROWED, RECALL, ...NAVIGATION, DELEGATE, KNOWLEDGE]
   await sends(own, 1)
   await does([call(FINDER, { query: 'edit a file' })])
   await sends([...own, 'edit'], 1)
@@ -367,6 +369,7 @@ async function everyModuleWorks(chat, refuseOnce, options) {
         ...(has('tool-selection') ? NARROWED : [...PI_TOOLS, 'present']),
         ...(has('shorter-output') ? [RECALL] : []),
         ...(has('language-tools') ? (has('tool-selection') ? NAVIGATION : LANGUAGE_TOOLS) : []),
+        ...(has('delegation') ? [DELEGATE] : []),
         ...(has('project-knowledge') ? [KNOWLEDGE] : [])
       ],
       has('pinned-context') ? 1 : 0,
@@ -411,12 +414,14 @@ async function everyModuleWorks(chat, refuseOnce, options) {
   assert.equal(known[waiting].status, 'provisional')
   if (options) {
     const sentAgain = new Set(chat.readAgentFile('sent-again').trim().split(' '))
-    assert.deepEqual([...sentAgain].toSorted(), ALL_MODULES.toSorted())
+    // Delegation says nothing until its tool runs; its own checks double that.
+    const speaking = ALL_MODULES.filter((id) => id !== 'delegation')
+    assert.deepEqual([...sentAgain].toSorted(), speaking.toSorted())
   }
 }
 
 /** What a lost answer leads to: the same message at once, and again after Quirky answered it. */
-const SENDS_AGAIN = `
+export const SENDS_AGAIN = `
 import { appendFileSync } from 'node:fs'
 import { Socket } from 'node:net'
 import extension from './pi-bolt'

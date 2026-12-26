@@ -7,13 +7,31 @@ import type {
 import type { AgentJournalPeerCardItem } from '../../../shared/consult/consult-journal-items'
 import type { ResolvedPeer } from '../../../shared/consult/consult-saved-peer'
 import type { ConsultRefusalReason } from '../../../shared/rpc-contract/consult-params'
+import type { DelegatedTaskGrant } from '../../../shared/delegation/delegated-task'
 import type { ConsultBudgetCharge } from './consult-budget'
+import type { PeerTurnResult } from './peer-turn-result'
 
 export type ConsultPeerCard = AgentJournalPeerCardItem & { peerKey: string }
+
+/** What a delegated task adds to a peer's run. */
+export type DelegatedRun = {
+  /** What the lead asked, as the card shows it. */
+  question: string
+  timeoutMs: number
+  /** All its session is sent. Asked for once its session is there. */
+  brief(): Promise<string>
+  /** The grant its session is founded with, once what it needs is in place. */
+  prepare(): Promise<DelegatedTaskGrant>
+  started(sessionId: string): void
+  /** Ends its program and takes what it left, before the card says that it is over. */
+  finished(sessionId: string | null, result: PeerTurnResult): Promise<PeerTurnResult>
+}
 
 /** One peer of one consult. */
 export type PeerRun = {
   peer: ResolvedPeer
+  /** Never run twice: a second try is a task of its own. */
+  task: DelegatedRun | null
   sessionId: string | null
   card: ConsultPeerCard | null
   /** Present while the peer works; aborting it stops the peer. */

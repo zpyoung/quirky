@@ -241,6 +241,11 @@ export const WORK_METHODS = [
       targets: [{ kind: 'delete-created', path: 'src/a.ts' }]
     }
   },
+  { method: 'agentSession.freshStartPreview', params: { sessionId: SESSION } },
+  {
+    method: 'agentSession.freshStart',
+    params: { envelope: envelope(), previewId: 'preview-1' }
+  },
   { method: 'agentSession.turnUndoPreview', params: { sessionId: SESSION, turnId: 'turn-1' } },
   {
     method: 'agentSession.turnUndo',

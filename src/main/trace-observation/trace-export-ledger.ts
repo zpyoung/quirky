@@ -2,6 +2,7 @@ import type { TrajectoryEvent } from '../../packages/plugin-sdk/trajectory'
 import { withReentrantImmediateTransaction } from '../fork-heimdall/transaction-scope'
 import type Database from '../sqlite/sync-database'
 import { heldTraceEvent, integer } from './trace-event-row'
+import { isTraceReader } from './trace-readers'
 import type { HeldTraceEvent } from './trace-store-adapter'
 
 // Added to databases that older builds made and may open again, so only what they can ignore.
@@ -67,6 +68,10 @@ export class TraceExportLedger {
 
   /** Call before the first delivery, so that what the limits remove before it is counted. */
   begin(store: string, collection: string): void {
+    // Nothing waits in a queue for a store that asks.
+    if (isTraceReader(store)) {
+      return
+    }
     for (const table of ['export_position', 'export_tally']) {
       const [columns, values] =
         table === 'export_position'

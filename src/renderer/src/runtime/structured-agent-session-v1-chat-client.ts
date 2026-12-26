@@ -5,6 +5,7 @@ import type {
   AgentSessionTurnDiffResult
 } from '../../../shared/rpc-contract/structured-agent-session-params'
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
+import { freshStartCaller, type FreshStartCaller } from '../../../shared/fresh-start-caller'
 import {
   createStructuredAgentSessionOperationId,
   structuredAgentSessionPayloadFingerprint
@@ -190,6 +191,19 @@ export const structuredAgentSessionTurnUndoCaller = (
     {
       call: (method, params) => callStructuredAgentSession<unknown>(target, method, params),
       readFence: () => readRuntimeFence(target, sessionId),
+      newOperationId: () => createStructuredAgentSessionOperationId(createBrowserUuid)
+    },
+    sessionId
+  )
+
+/** Starts this chat fresh on the host that owns it. */
+export const structuredAgentSessionFreshStartCaller = (
+  target: RuntimeClientTarget,
+  sessionId: string
+): FreshStartCaller =>
+  freshStartCaller(
+    {
+      call: (method, params) => callStructuredAgentSession<unknown>(target, method, params),
       newOperationId: () => createStructuredAgentSessionOperationId(createBrowserUuid)
     },
     sessionId

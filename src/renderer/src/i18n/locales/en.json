@@ -12630,6 +12630,7 @@
             "chatViewAppCode": "Add a chat view that runs as Quirky app code with full access, once you allow it",
             "loopHistoryRead": "Read what loops did, how they ended, which agent and model they used and what they cost in approved projects, including loops that ran earlier",
             "approvedRequirementsRead": "Read the requirements you approved for objectives in approved projects. They can contain the whole brief or plan you gave. It also sees what independent reviews said about them, but not their evidence. It never sees a proposal you haven’t approved, and can’t change or approve anything",
+            "workEvidenceRead": "Read what became of the work in every chat of approved projects: which checks passed, the pull requests, how each attempt ended and, where you allow it in Observe, cost and activity. It gets no messages, prompts, commands or file names",
             "workspaceTabsOpen": "Find and open files and pages, and start blank terminals, in the workspaces of approved projects when you ask. It can’t close tabs or run commands"
           },
           "decisionFailed": "Could not save the permission decision. Try again.",
@@ -13790,6 +13791,7 @@
           "moduleCheckCorrection": "Sends the agent back once when a check it ran for your message failed. That uses more of your model budget.",
           "moduleTrajectory": "Follows tool calls, model requests and subagents for an activity trace. Quirky keeps one only for projects you allow with quirky observe, and works out what a chat cost from it.",
           "moduleChangeImpact": "Lets the agent find the code, tests and checks that depend on a change. It needs the Code Intelligence plugin in the chat’s project.",
+          "moduleDelegation": "Lets the agent hand bounded questions, reviews and edits to specialists in sessions of their own, and shows what each one does and costs. They never get a tool the agent doesn’t have, but rules of your other Pi extensions don’t hold for them.",
           "moduleProjectKnowledge": "Lets the agent propose what later chats should know, and sends the approved entries that fit the work with your pins. It needs pinned context."
         },
         "PluginStopChatsDialog": {
@@ -22039,7 +22041,9 @@
         "replyFrom": "Reply from @@{{handle}}",
         "peerWaiting": "{{agent}} is waiting for 1 peer",
         "peersWaiting": "{{agent}} is waiting for {{n}} peers",
-        "continuedOnItsOwn": "{{agent}} continued on its own"
+        "continuedOnItsOwn": "{{agent}} continued on its own",
+        "startedFreshFrom": "Started fresh from {{title}}",
+        "startedFreshFromAnother": "Started fresh from another chat"
       },
       "session": {
         "switchBackgroundSubagent": "Subagent",
@@ -22061,6 +22065,8 @@
       "consult": {
         "peerSessionNotice": "Read-only peer session. To ask {{peer}} something, use @@{{peer}} in the main chat. Closing this tab hides it and keeps the session.",
         "peerSessionEnded": "{{peer}}'s session ended. The next consult to {{peer}} starts a fresh session.",
+        "taskSessionNotice": "Read-only: a specialist works here on one task of the main chat. You can stop it on its card there.",
+        "taskSessionEnded": "This specialist’s session ended. What it answered is on its card in the main chat.",
         "startFresh": "Start fresh",
         "exportTitle": "Title",
         "exportContext": "Context",
@@ -22324,7 +22330,8 @@
         "withheldUnchanged": "Quirky started no automatic correction, because the same checks already failed on the same files.",
         "withheldForTime": "Quirky started no automatic correction, because this request reached the time limit for one.",
         "withheldForCost": "Quirky started no automatic correction, because this request reached the cost limit for one.",
-        "withheld": "Quirky started no automatic correction."
+        "withheld": "Quirky started no automatic correction.",
+        "withheldForUnknownCost": "Quirky started no automatic correction, because it can’t tell what the earlier chat spent on this request."
       },
       "turnUndo": {
         "alreadyGone": "Pi's edits are no longer in the file.",
@@ -22379,6 +22386,67 @@
         "workspaceChanged": "The workspace folder is no longer the one Pi edited.",
         "writeFailed": "Quirky couldn't write a file, so it put the others back.",
         "writeFailedFile": "Quirky couldn't write {{file}}, so it put the others back."
+      },
+      "freshStart": {
+        "description": "A new chat goes on with your request. Its agent gets what is listed here and nothing this chat’s agent wrote. Your files and this chat stay as they are.",
+        "working": "Work is still going on in this chat. Starting fresh stops all of it.",
+        "kept": "Carried over",
+        "left": "Left behind in this chat",
+        "costUnknown": "Quirky can’t tell what this request has cost, so the new chat gets no automatic correction.",
+        "corrections": "Automatic corrections left for this request: {{count}}. A new chat adds none.",
+        "stoppedTitle": "No new chat yet",
+        "startedTitle": "Already started fresh",
+        "title": "Start this request fresh?",
+        "started": "This request goes on in another chat.",
+        "note": "Note for the new agent (optional)",
+        "close": "Close",
+        "cancel": "Cancel",
+        "again": "Check again",
+        "openChat": "Open that chat",
+        "goesOn": "This request goes on in a new chat, started fresh. Nothing here was changed.",
+        "openNew": "Open",
+        "button": "Start fresh",
+        "request": "Your request",
+        "message": "You said earlier",
+        "steering": "You added while it worked",
+        "goal": "Goal",
+        "pin": "Pinned by you",
+        "workspace": "Workspace",
+        "check": "Check",
+        "changedFile": "File changed before",
+        "namedFile": "File you named",
+        "attempt": "Earlier attempt",
+        "claim": "The agent said this passed",
+        "verified": "Passed, checked by Quirky",
+        "failed": "Failed",
+        "missing": "Missing",
+        "unverified": "Not verified",
+        "agentMessages": "Agent messages: {{count}}",
+        "toolCalls": "Tool calls with output: {{count}}",
+        "unsent": "Messages not sent yet: {{count}}",
+        "older": "Your older messages: {{count}}",
+        "cut": "Characters cut from your long messages: {{count}}",
+        "showMore": "Show more",
+        "showLess": "Show less",
+        "suggested": "Pins the agent suggested: {{count}}",
+        "unfinished": "Unfinished tool calls: {{count}}",
+        "specialistAnswers": "Answers of specialists: {{count}}",
+        "ends": {
+          "time": "This chat’s time limit ends with it. The new chat has none.",
+          "cost": "This chat’s cost limit ends with it. The new chat has none.",
+          "isolation": "This chat works without your own settings. The new chat uses them."
+        },
+        "stop": {
+          "changed": "The chat or a file you named changed since this was shown. Check it again.",
+          "nothingAsked": "This chat has no request to go on with.",
+          "unsupported": "This chat can’t be started fresh.",
+          "personOnly": "Only a person can start a chat fresh.",
+          "agentRunning": "Quirky couldn’t confirm that this chat’s agent stopped, so it started no second one.",
+          "createFailed": "The new chat could not be made. Your files and this chat are as they were.",
+          "unconfirmed": "No answer came back, so the new chat may be there already. Checking again never makes a second one.",
+          "failed": "Quirky couldn’t start fresh. Nothing was changed."
+        },
+        "hint": "Go on with this request in a new chat, without the approach that stalled"
       }
     },
     "tab-bar": {

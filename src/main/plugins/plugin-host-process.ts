@@ -282,7 +282,7 @@ export async function startPluginWorker(
             return
           }
           const tiedToCommand =
-            /^(?:sourceSnapshots|fileReferences|captures|projectActivity|languageNavigation|reviewNotes|approvedRequirements|workspaceTabs|resourceCatalog|resourceViews)\./.test(
+            /^(?:sourceSnapshots|fileReferences|captures|projectActivity|languageNavigation|reviewNotes|approvedRequirements|workEvidence|workspaceTabs|resourceCatalog|resourceViews)\./.test(
               message.method
             ) ||
             message.method === 'sessions.draftLoop' ||

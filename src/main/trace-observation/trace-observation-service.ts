@@ -46,6 +46,7 @@ import {
 import { rawWorkspaceId } from '../plugins/plugin-session-workspaces'
 import type { TraceStoreAdapter } from './trace-store-adapter'
 import { TraceStoreDispatch } from './trace-store-dispatch'
+import { TraceReaders } from './trace-readers'
 import { TraceHistoryPurge } from './trace-history-purge'
 import { forgetEmptyCollections, receivedSince, removePastLimits } from './trace-history-limits'
 import { TraceObservationError } from './trace-observation-error'
@@ -89,6 +90,7 @@ type Admission = { grant: TraceScopeRecord & { collection: string }; place: Trac
 export class TraceObservationService {
   private readonly now: () => number
   private readonly dispatch: TraceStoreDispatch
+  readonly readers: TraceReaders
   private readonly hostPurge: TraceHistoryPurge
   private control: TraceControlStore | null = null
   private events: TraceEventStore | null = null
@@ -104,8 +106,10 @@ export class TraceObservationService {
       now: this.now
     }
     this.hostPurge = new TraceHistoryPurge(stores)
+    this.readers = new TraceReaders({ ...stores, traces: this })
     this.dispatch = new TraceStoreDispatch({
       ...stores,
+      readers: this.readers,
       callTimeoutMs: deps.callTimeoutMs
     })
   }

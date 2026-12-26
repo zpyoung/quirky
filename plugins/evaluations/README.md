@@ -8,7 +8,8 @@ an issue.
 
 **Execution** says whether the stages finished, how long they took, who had to step in and what the
 agents cost. A completed run is not proof that the change was correct, merged or kept.
-[Delivery outcomes](#delivery-outcomes) is about that, and is off until you turn it on.
+[Delivery outcomes](#delivery-outcomes) is about that, and [Verified work](#verified-work) joins it to
+the work in chats. Both are off until you turn them on.
 
 ## Build and package
 
@@ -222,6 +223,101 @@ issue's status aren't findings. Record one as **Reopened** to judge it.
 These figures describe what happened. They don't show what would have happened without a check, and
 they change no pipeline, gate or run.
 
+## Verified work
+
+**Verified work** joins what an agent did in a chat to the checks it passed, what it cost and what became
+of it. It answers which work was verified and what each verified task cost, with the failed and
+interrupted attempts paid for. Turn it on for a project with **Start reading work from chats**. Until then the
+host is asked for nothing. Version 1.8.0 asks for one new permission, **workEvidence:read**.
+
+Evaluations reads what the host exports through [`workEvidence@1`](../../docs/readme/plugin-sdk.md#work-evidence)
+and never writes to it. Each fact keeps its owner:
+
+| Fact                                                        | Owner                                                                                                                                  |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Checks of a claim, and later results for the same contents  | The chat's check plan                                                                                                                  |
+| Attempts, how they ended, and the setup they ran with       | The chat's own records                                                                                                                 |
+| Requests, cost and interventions of an attempt              | [Observe](../../docs/reference/trace-observation.md), when its grant has `--export-to plugin:quirky.evaluations`                       |
+| Verification, cost and sessions of a run                    | Pipelines                                                                                                                              |
+| Merges, reverts, reopened issues and what a person recorded | The ledger of [Delivery outcomes](#delivery-outcomes). While it is off, delivery stays unknown                                         |
+| Tries at a benchmark task                                   | A file from the [harness benchmark](../../docs/reference/harness-benchmark.md#in-evaluations), added with **Import benchmark results** |
+
+### What counts as one task
+
+Two records are one task only when one names the other: a pipeline's stage names its chat, a run its
+issue or parent run, a chat the pull request it opened or the chat that asked for it, and a benchmark try
+its task. A chat that a person [started fresh](../../docs/reference/recovery-guarantees.md#starting-a-stalled-chat-fresh) names the one it
+goes on from. A time or a title never joins anything. Without such a link a replacement is a task of its own,
+and the interrupted attempt stays unknown.
+
+- **Verified** means that every check passed on the contents the newest claim was made on, and that no
+  problem has been found since. A result for other contents changes nothing.
+- **Failed** means that a check failed, or that the work was reverted, reopened, corrected or caused a
+  regression after it was delivered. Verified work after that repairs it. The defect still counts as escaped,
+  and the delivery stays **reverted** until something else is merged or accepted.
+- **Unknown** is everything else: no claim, a check without a result, an interrupted attempt, an agent that
+  failed to start, two records that disagree. It is never counted as a success or left out.
+
+A chat that goes on with another agent has an attempt for each, and is unknown until the newest one claims
+its work. An attempt that a rewind took out of the chat stays here, if it was read before that. A chat that
+never started an agent is no task.
+
+A chat started fresh is a second attempt at the same task, so the task didn't pass the first time. That stays
+so when an earlier chat is deleted, but what it cost then goes with it. If the first chat had other requests
+before, they are part of this task too, because a chat is never split up.
+
+A specialist that a chat delegated to is a part of that chat. It is no task or attempt of its own, and
+decides nothing. Its cost is added once, to the attempt that asked for it, also when Pipelines gives the cost
+of the run. A specialist sends Observe nothing, so its cost is what its agent reported for each turn. It is
+shared, erased and expired with the trace of the chat that asked. If the model has no price, or that trace
+isn't shared or has gaps, the cost is a missing charge.
+
+Every task is in the denominator. An attempt whose cost isn't known counts as a missing charge, never as
+zero. A task with more than one attempt didn't pass the first time. Attempts are also counted on their own,
+and both tables count a charge once. When Pipelines has the cost of a run, that of its chats isn't added.
+Benchmark tasks are never counted with real work, and neither is a chat known to belong to one of this
+plugin's own experiments.
+
+Escaped defects have a denominator of their own: the tasks where one was found, and those merged, accepted or
+reverted while [Delivery outcomes](#delivery-outcomes) follows the project. Nobody could have seen a defect in
+the others, so they are shown as unknown.
+
+- A chat belongs to an experiment if it ran in a folder that was made for a review or an
+  [attempt](#testing-a-change), also after that comparison was deleted or if the folder is open in another
+  project. A version before 1.8.0 didn't keep which folder Quirky had made for a review. So if one deleted the
+  comparison, a chat that is still in that folder counts as real work.
+- The ID of a folder workspace doesn't name its path. So a chat in an attempt folder that you added to Quirky
+  as a plain folder can't be told from other work, and counts as such.
+- The result and cost of an attempt are what the person who made it recorded. They are never filled in from
+  here.
+- [Loops](#loops) run in terminals, not in chats, and don't say which chat or pull request was theirs. Only a
+  person's link to an issue does. A loop with such a link is another attempt at the task of that issue, with
+  its cost, so the task didn't pass the first time. The cost is a missing charge if the loop was deleted or
+  can't be read. A loop never decides the result, and an issue that only loops worked on is no task here. A
+  loop gets no credit for an issue whose pull request a chat opened.
+
+**Observed together** shows how tasks with one setup, or with a correction, turned out. Nobody assigned
+those at random, so it is not the result of an experiment. [Testing a change](#testing-a-change) is for that.
+
+### What goes away
+
+- **Pause observation** on the overview stops reading new work here too. While something is held, the host is
+  still asked what was deleted, so that it goes here as well. That isn't a read: **Last read completely**
+  keeps its time.
+- A trace expires here on the date the host gave it. An erase in Observe reaches this plugin at its next
+  read, within a minute while the plugin runs, and Observe shows it as pending until then. What was verified
+  stays, and its cost becomes missing.
+- A deleted chat is deleted here after the next complete read.
+- Workspaces that Observe holds out are never named, only counted.
+- Only a person at the desktop or a paired device can read this section, because an agent could learn from
+  it how its work is judged. No tool, job or CLI call gets an answer.
+
+On a phone or another computer everything can be read. Turning it on, importing and deleting need the
+desktop app. Each host answers for its own chats, also for those in folder workspaces.
+
+An older Quirky refuses this release and keeps the one you have, because it requires `workEvidence@1`.
+Chats never need the plugin: turning it off or removing it changes nothing in them.
+
 ## Loops
 
 **Outcomes › Show loops** lists the loops of a project, also those of a folder workspace. It needs a
@@ -230,8 +326,9 @@ older Quirky refuses this release and keeps the one you have.
 
 A loop can end as **finished and checked**, but those are its own checks. They never count as a
 success. The outcome comes only from the issue that a person links to the loop, under the project's
-success rule. It is unknown without a link, when a run or another loop also worked on that issue, and
-when the issue was delivered or had failed before the loop started. An issue that only loops worked
+success rule. It is unknown without a link, when a run, another loop or a chat in
+[Verified work](#verified-work) also worked on that issue, and when the issue was delivered or had failed
+before the loop started. An issue that only loops worked
 on has a page where a person records what became of it, but it isn't part of the project's report.
 
 Loops that run over SSH aren't listed, and neither are those of a repository in several projects.
@@ -1027,7 +1124,8 @@ summaries, stage details (including redacted check diagnostics), event IDs and p
 settings of each loop, the issue linked to it and who linked it. With delivery outcomes on, it also
 holds issue IDs, pull request addresses, titles and branches, review verdicts, the names, commits
 and times of checks and findings, and what people recorded, with their names. The text of a finding is
-read from Pipelines when someone opens it and is not stored. The text of a pull request is searched for issue IDs and not kept. Run
+read from Pipelines when someone opens it and is not stored. With [verified work](#verified-work) on, it
+holds chat IDs, the names and results of checks, how attempts ended and what they cost. The text of a pull request is searched for issue IDs and not kept. Run
 history holds no transcripts, briefs or credentials. A case made from a run holds that run's brief,
 criteria and diff, as Pipelines redacted them. Nothing expires on its own, and runs stay after
 Pipelines deletes them.
@@ -1056,10 +1154,12 @@ Public cases, run history and delivery outcomes stay. The next private case make
 key store can't be read, such as when it is locked, nothing is offered or deleted. If it never opens
 again, **Delete plugin data** removes the key first.
 
-- **Pause observation** stops all requests for a project and keeps its data.
+- **Pause observation** stops all requests for a project and keeps its data. Only Verified work still asks
+  what was deleted, while it holds something.
 - **Stop following outcomes** stops collecting them and keeps what is there.
-- **Delete stored runs** removes one project's runs, loops, success rules, delivery outcomes and the
-  patterns found in them, including what people recorded, and leaves it paused. Datasets, comparisons,
+- **Delete what was read** under Verified work removes what it read or imported and stops it.
+- **Delete stored runs** removes one project's runs, loops, success rules, delivery outcomes, verified work
+  and the patterns found in them, including what people recorded, and leaves it paused. Datasets, comparisons,
   experiments and proposed changes stay, with the IDs and results of the runs that a proposed change
   cites. Do this before you revoke a project's access, because the panel can't reach its data
   afterwards.
@@ -1069,7 +1169,7 @@ again, **Delete plugin data** removes the key first.
 Plans, results and requests of experiments are encrypted once any private case is stored, with the
 key described under [datasets](#datasets). Their kinds, IDs, digests, status and times are not.
 
-Versions 1.3.0 and 1.6.0 add tables to the database the first time they open it. An older version then refuses to
+Versions 1.3.0, 1.6.0 and 1.8.0 add tables to the database the first time they open it. An older version then refuses to
 open it and changes nothing in it. To go back, copy the folder before you update.
 
 Version 1.4.0 adds no tables. It asks for approval again, because it brings tools for agents and wants to
@@ -1085,6 +1185,9 @@ Quirky that shares their history. Version 1.4.0 opens the same database, but doe
 Version 1.7.0 adds no tables. It asks for approval again, to manage agent sessions and workspaces. Once a
 [real reviewer](#real-reviewers) has run, an older version opens the same database but can't open
 **Reviewers** in that project at all. To go back, copy the folder before you update.
+
+Version 1.8.0 asks for approval again, because it wants to read work evidence, and it needs a Quirky that
+shares it. Version 1.7.0 can't open its database.
 
 Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines or loops, which never call it.
 What a loop did meanwhile is read once Evaluations is back.
@@ -1110,6 +1213,10 @@ What a loop did meanwhile is read once Evaluations is back.
 - `src/contracts/delivery-outcome-fixture.ts` runs collection, storage and report over
   `DeliveryRecord`s. Its four records are made up. When Pipelines publishes a fixture of real release
   records, map them to `DeliveryRecord` and pass them to `seed`.
+- `src/work-evidence/` is Verified work. `work-import.ts` reads the host, `work-evidence-store.ts` keeps a
+  copy, `work-units.ts` and `work-tasks.ts` join and judge, and `work-report.ts` counts. The last
+  three are pure. Test against the records of `@quirky/plugin-sdk/work-evidence-fixtures`, which the host's
+  tests read too.
 - Append to `MIGRATIONS` in `src/store/evaluations-migrations.ts` for new tables. Never edit a shipped entry.
 - Each panel view is a function in `src/ui/` that returns elements for the data it is given.
 - A new tab is an entry in `src/ui/section-registry.js`. A page inside Experiments is an entry in

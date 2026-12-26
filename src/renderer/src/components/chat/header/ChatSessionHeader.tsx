@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react'
 import { useAppStore } from '@/store'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
+import { ChatFreshStartAction } from '../fresh-start/ChatFreshStartAction'
 import { ChatContextAction } from '../context/ChatContextAction'
 import { ChatHandleField } from './ChatHandleField'
 import { ChatHeader } from './ChatHeader'
@@ -9,7 +10,7 @@ import { useChatHeaderFork } from './use-chat-header-fork'
 
 type Drawn = Omit<
   ComponentProps<typeof ChatHeader>,
-  'handle' | 'cacheTtlMs' | 'context' | 'undoRewind' | 'fork' | 'trailing'
+  'handle' | 'cacheTtlMs' | 'context' | 'undoRewind' | 'freshStart' | 'fork' | 'trailing'
 >
 
 /** How long the person's prompt cache lasts, or 0 while its timer is off. */
@@ -25,6 +26,7 @@ export function ChatSessionHeader({
   sessionId,
   journalEpoch,
   forkAvailable,
+  canStartFresh,
   onForked,
   ...drawn
 }: Drawn & {
@@ -33,6 +35,7 @@ export function ChatSessionHeader({
   journalEpoch?: string | null
   /** The host advertises `agentSession.fork`. */
   forkAvailable: boolean
+  canStartFresh: boolean
   onForked: ((sessionId: string, agent?: string) => void) | undefined
 }): React.JSX.Element {
   const fork = useChatHeaderFork({ target, sessionId, available: forkAvailable, onForked })
@@ -58,6 +61,16 @@ export function ChatSessionHeader({
             sessionId={sessionId}
             epoch={journalEpoch}
             busy={turnBusy}
+          />
+        ) : null
+      }
+      freshStart={
+        canStartFresh ? (
+          <ChatFreshStartAction
+            target={target}
+            sessionId={sessionId}
+            agent={drawn.sessionAgent}
+            onStarted={onForked}
           />
         ) : null
       }

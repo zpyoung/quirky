@@ -42,6 +42,7 @@ import type { StructuredAgentSessionSharedSkillsDeps } from './structured-agent-
 
 import type { HarnessSwitchPorts } from '../harness-switch/harness-switch-operation'
 import type { StructuredChatAccountSelection } from './structured-chat-account-selection'
+import type { AttachFreshStart } from '../fresh-start/fresh-start-delivery'
 import type { AttachFileChangeNote } from '../turn-review/snapshots/file-change-note'
 import type { EditorSavesDuring } from '../turn-review/snapshots/turn-review-recorder'
 
@@ -194,6 +195,8 @@ export type StructuredAgentSessionHostDeps = {
   editorSavesDuring?: EditorSavesDuring
   /** The note about reverted files a chat's next send carries; the host keeps its own. */
   attachFileChangeNote?: AttachFileChangeNote
+  /** The handoff a chat that was started fresh owes its first send; the host keeps its own. */
+  attachFreshStart?: AttachFreshStart
   /** Unsaved editor text in open windows; absent, this host reverts nothing. */
   unsavedText?: Pick<UnsavedTextGateway, 'collect'>
   now?: () => number

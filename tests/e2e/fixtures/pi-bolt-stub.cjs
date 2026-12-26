@@ -11,7 +11,8 @@
 // "show the progress" call the `present` tool of the extension it was started with, and "show the
 // coding <name>" calls it with that report of the shared coding fixtures. "let me choose from the
 // coding <name>" also asks for the choice, and the message that brings it is answered with what the
-// extension added to the request about it.
+// extension added to the request about it. "hand out two checks" calls the `delegate` tool, which
+// starts this program once for each check.
 //
 // The extension also hears of each model request and message as Pi's hooks tell it. With
 // PI_BOLT_STAND_IN_LISTED_MODEL the first model has that name at the provider whose list prices
@@ -54,6 +55,9 @@ function bump(file, name, ...numbers) {
 }
 const writing = (file, content) => ({ name: 'write', args: { path: file, content } })
 const running = (command) => ({ name: 'bash', args: { command } })
+
+// What a chat started fresh is sent, after everything of the earlier one that it takes along.
+const FRESH_START = 'Start fresh on this request.'
 
 const FILE_WORK = {
   ...Object.fromEntries(
@@ -106,6 +110,37 @@ const FILE_WORK = {
   'run a command here': {
     reply: 'Ran a command here.',
     calls: [writing('notes.md', 'Built.\n'), running("printf 'built\\n' > build.log")]
+  },
+  'hand out two checks': {
+    reply: 'Both checks are back.',
+    calls: [
+      {
+        name: 'delegate',
+        args: {
+          action: 'start',
+          tasks: [
+            {
+              kind: 'investigate',
+              title: 'The retry limit',
+              question: 'Please look for the retry limit.',
+              deliverable: 'The limit, with its file and line.',
+              paths: ['src/reconnect.ts']
+            },
+            {
+              kind: 'investigate',
+              title: 'The import queue',
+              question: 'Is the import queue too slow?',
+              deliverable: 'What holds the queue up.',
+              paths: ['src/queue.ts']
+            }
+          ]
+        }
+      }
+    ]
+  },
+  'look for the retry limit': {
+    reply: 'It stops after 3 attempts: src/reconnect.ts, line 1.',
+    calls: [{ name: 'read', args: { path: 'src/reconnect.ts' } }]
   },
   'show the progress': {
     reply: 'The progress is above.',
@@ -162,6 +197,7 @@ const FILE_WORK = {
 
 /** What each of Pi's tools does in the working directory, and the text it answers with. */
 const TOOLS = {
+  read: ({ path: file }) => fs.readFileSync(file, 'utf8'),
   edit({ path: file, edits }) {
     let text = fs.readFileSync(file, 'utf8')
     for (const { oldText, newText } of edits) {
@@ -310,7 +346,8 @@ function serve() {
   const extensionLoaded = runPiExtension(flag('-e'), {
     sessionFile: session.file,
     entries: () => session.entries,
-    setStatus: status
+    setStatus: status,
+    ownTools: argv.includes('--no-builtin-tools') ? [] : Object.keys(TOOLS)
   })
 
   /** Reports a message to Quirky, and to the extension as Pi's hooks do. */
@@ -517,7 +554,9 @@ function serve() {
     }
     const work = Object.entries(FILE_WORK).find(([phrase]) => text.includes(phrase))?.[1]
     const checkIn = /check in (\w+)/.exec(text)
-    if (/\bcrash\b/i.test(text)) {
+    if (text.includes(FRESH_START)) {
+      await answer(current, 'Took the request up again.')
+    } else if (/\bcrash\b/i.test(text)) {
       await crash(current)
     } else if (/\bslow\b/i.test(text)) {
       await streamUntilStopped(current)

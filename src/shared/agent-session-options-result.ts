@@ -32,8 +32,15 @@ export type AgentSessionOptionsResult = {
   /** Session/account/transport support. Absent means unknown, never unsupported. */
   fastModeSupport?: AgentSessionFastModeSupport
   /** Set when this session is or was another chat's peer; `retired` once Start fresh, a rewind or
-   *  a fork ended it. Absent from an older host, which reads as not a peer. */
-  peer?: { leadSessionId: string; name: string; peerKey: string; retired: boolean } | null
+   *  a fork ended it, `delegated` when it works on one task of that chat and takes no consults.
+   *  Absent from an older host, which reads as not a peer. */
+  peer?: {
+    leadSessionId: string
+    name: string
+    peerKey: string
+    retired: boolean
+    delegated?: boolean
+  } | null
   current: {
     model?: string
     effort?: string

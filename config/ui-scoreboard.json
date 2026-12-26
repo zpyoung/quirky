@@ -46,6 +46,20 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "chat-fresh-start-specialists-and-verified-work",
+      "sourceSha": "b8ae5cebab1dfbc54e06803ef931720d290121a9",
+      "runId": 51868944669,
+      "specs": [
+        "tests/e2e/plugin-agent-fresh-start.spec.ts",
+        "tests/e2e/plugin-agent-delegation.spec.ts",
+        "tests/e2e/plugin-agent-chat.spec.ts",
+        "tests/e2e/native-chat-fork-side.spec.ts",
+        "tests/e2e/native-chat-plugin-limits.spec.ts",
+        "tests/e2e/packaged-evaluations.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "plugin-catalog-recovery",
       "sourceSha": "1e850b9c3b624abc8382f5116419dc0b8d2a3eed",
       "runId": 51497984996,

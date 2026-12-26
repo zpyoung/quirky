@@ -69,6 +69,8 @@ export type ChatViewProps = {
   onOpenVisual?(viewId: string): void
   /** A fork made a new chat; `agent` is the harness it runs on when that is not the chat's own. */
   onForked?(sessionId: string, agent?: string): void
+  /** Known to be nobody's peer: what a peer goes on with is up to the chat it works for. */
+  canStartFresh?: boolean
   fork?: ChatForkActions
   onReply?: (reply: ChatReplyTarget) => void
   /** The workspace folder and image reader inline visuals use for their workspace images. */
@@ -128,6 +130,7 @@ export function ChatView({
   onOpenPlan,
   onOpenVisual,
   onForked,
+  canStartFresh = false,
   fork,
   onReply,
   workspaceRoot,
@@ -249,6 +252,7 @@ export function ChatView({
                     target={target}
                     sessionId={sessionId}
                     forkAvailable={env.hostServesV1ChatMethods}
+                    canStartFresh={canStartFresh}
                     onRename={
                       tabId !== undefined && tabTitle !== undefined && workflowState === null
                         ? (title) => setTabCustomTitle(tabId, title)

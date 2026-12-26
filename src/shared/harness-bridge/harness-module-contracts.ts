@@ -9,6 +9,7 @@ import type { PI_BOLT_HARNESS_MODULES } from '../pi-bolt-harness-compatibility'
 import { REPORT_TEMPLATE_IDS } from './present-report'
 import type { DecisionDescriptor } from './report-templates/coding-template'
 import { CHANGE_IMPACT_CONTRACT } from './change-impact-contract'
+import { DELEGATION_CONTRACT } from './delegation-contract'
 import { EDIT_VERSIONS_CONTRACT } from './edit-versions-contract'
 import { LANGUAGE_TOOLS_CONTRACT } from './language-tools-contract'
 import { SHORTER_OUTPUT_CONTRACT } from './shorter-output-contract'
@@ -238,6 +239,7 @@ export const HARNESS_MODULE_CONTRACTS: readonly HarnessModuleContract[] = [
   LANGUAGE_TOOLS_CONTRACT,
   EDIT_VERSIONS_CONTRACT,
   CHANGE_IMPACT_CONTRACT,
+  DELEGATION_CONTRACT,
   PROJECT_KNOWLEDGE_CONTRACT
 ]
 

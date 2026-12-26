@@ -55,6 +55,7 @@ import type { StructuredAgentSessionRanRecorder } from './structured-agent-sessi
 import type { HarnessHandoffDelivery } from '../harness-switch/harness-switch-handoff-delivery'
 import { sameProviderChild } from './structured-agent-session-provider-child'
 import type { StructuredAgentSessionAcquireAborts } from './structured-agent-session-acquire-aborts'
+import type { AttachFreshStart } from '../fresh-start/fresh-start-delivery'
 import type { AttachFileChangeNote } from '../turn-review/snapshots/file-change-note'
 import type { TurnReviewRecorder } from '../turn-review/snapshots/turn-review-recorder'
 
@@ -109,6 +110,7 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   /** Takes the tree a reviewable chat's turn may be reverted to, before its send is dispatched. */
   turnReview?: Pick<TurnReviewRecorder, 'captureStart'>
   attachFileChangeNote?: AttachFileChangeNote
+  attachFreshStart?: AttachFreshStart
 }
 
 type Prepared =
@@ -377,7 +379,8 @@ export class StructuredAgentSessionDeliveryLoop {
           : {}),
         ...(this.deps.attachFileChangeNote
           ? { attachFileChangeNote: this.deps.attachFileChangeNote }
-          : {})
+          : {}),
+        ...(this.deps.attachFreshStart ? { attachFreshStart: this.deps.attachFreshStart } : {})
       },
       next,
       // Re-read right before the provider call, which runs outside the serialize.

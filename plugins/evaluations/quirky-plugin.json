@@ -4,8 +4,8 @@
   "publisher": "quirky",
   "id": "evaluations",
   "name": "Evaluations",
-  "version": "1.7.0",
-  "description": "Overview of pipeline runs and what became of the issues that runs and loops worked on, reviewed evaluation cases with separate participant and evaluator material, comparisons of reviewers on them, experiments that compare whole setups and show their trade-offs, searches for a better setup, and changes proposed from problems that keep coming back.",
+  "version": "1.8.0",
+  "description": "Overview of pipeline runs and what became of the issues that runs and loops worked on, what became of the work in chats, reviewed evaluation cases with separate participant and evaluator material, comparisons of reviewers on them, experiments that compare whole setups and show their trade-offs, searches for a better setup, and changes proposed from problems that keep coming back.",
   "engines": {
     "quirky": ">=__FIRST_V2_HOST__"
   },
@@ -28,6 +28,7 @@
     "sessions": 1,
     "tools": 1,
     "toolSource": 1,
+    "workEvidence": 1,
     "workspaces": 1
   },
   "capabilities": [
@@ -66,6 +67,9 @@
     },
     {
       "kind": "toolSource:read"
+    },
+    {
+      "kind": "workEvidence:read"
     },
     {
       "kind": "workspaces:manage"
@@ -190,6 +194,16 @@
         "internal": true
       },
       {
+        "id": "workEvidence.read",
+        "title": "Read verified work",
+        "internal": true
+      },
+      {
+        "id": "workEvidence.act",
+        "title": "Follow or import work",
+        "internal": true
+      },
+      {
         "id": "drift.read",
         "title": "Compare recorded runs with reviews",
         "internal": true
@@ -295,6 +309,14 @@
       },
       {
         "id": "frontiers.act",
+        "access": "project"
+      },
+      {
+        "id": "workEvidence.read",
+        "access": "project"
+      },
+      {
+        "id": "workEvidence.act",
         "access": "project"
       },
       {

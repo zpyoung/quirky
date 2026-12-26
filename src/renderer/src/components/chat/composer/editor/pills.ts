@@ -11,6 +11,11 @@ import {
 import { translate } from '@/i18n/i18n'
 import { normalizeAgentMentionHandle } from '../../../../../../shared/agent-mention-handle'
 import {
+  FILE_MENTION,
+  fileMentionText,
+  mentionedPath
+} from '../../../../../../shared/file-mention-text'
+import {
   PEER_TOKEN,
   visualPillLabel,
   visualRefText,
@@ -20,8 +25,6 @@ import {
 } from './types'
 
 const basename = (path: string) => path.slice(path.lastIndexOf('/') + 1) || path
-
-const needsQuotes = (path: string) => /\s/.test(path) || path.startsWith('"')
 
 const agentHandles = new Set<string>()
 
@@ -44,9 +47,7 @@ const agentHandleIn = (token: string): string | null => {
  */
 export const pillText = (pill: Pill): string =>
   pill.kind === 'file'
-    ? needsQuotes(pill.path)
-      ? `@"${pill.path.replace(/[\\"]/g, '\\$&')}" `
-      : `@${pill.path} `
+    ? `${fileMentionText(pill.path)} `
     : pill.kind === 'command' || pill.kind === 'skill' || pill.kind === 'side-chat'
       ? `/${pill.name} `
       : pill.kind === 'peer'
@@ -120,7 +121,7 @@ const decorate = (pill: Pill, from: number, to: number) =>
 
 // the peer and visual branches come before @path, which would otherwise take `@@neon` and `@view:` as files
 const PILL = new RegExp(
-  `(?<=^|\\s)(?:\\/([^\\s/]+)|@@(${PEER_TOKEN})|${VISUAL_REF}|@"((?:[^"\\\\]|\\\\.)+)"|@(\\S+)) `,
+  `(?<=^|\\s)(?:\\/([^\\s/]+)|@@(${PEER_TOKEN})|${VISUAL_REF}|${FILE_MENTION}) `,
   'g'
 )
 
@@ -138,7 +139,7 @@ export function parsePills(
     const from = match.index
     const to = from + match[0].length
     const [, command, peer, viewId, version, element, quoted, bare] = match
-    const path = quoted === undefined ? bare : quoted.replace(/\\(.)/g, '$1')
+    const path = mentionedPath(quoted, bare)
     if (command !== undefined) {
       const skillPath = skills?.get(command)
       return [

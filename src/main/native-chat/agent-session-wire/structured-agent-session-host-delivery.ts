@@ -215,6 +215,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     ...(input.captureTurnBaseline ? { captureTurnBaseline: input.captureTurnBaseline } : {}),
     ...(input.turnReview ? { turnReview: input.turnReview } : {}),
     ...(deps.attachFileChangeNote ? { attachFileChangeNote: deps.attachFileChangeNote } : {}),
+    ...(deps.attachFreshStart ? { attachFreshStart: deps.attachFreshStart } : {}),
     harnessHandoff: {
       stateDirectory: getProfileUserDataPath,
       handoffSentReceipt: (sessionId, switchItemId) =>

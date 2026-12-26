@@ -93,6 +93,45 @@ owns the files previews and applies it, and a client sends back only the id of t
 The [undo cases](../../config/scripts/pi-bolt-probe/turn-undo-cases.mjs) of the Pi-Bolt compatibility workflow run it
 on edits of the real programs, and kill it between any two writes.
 
+#### Starting a stalled chat fresh
+
+"Start fresh" makes a new Pi-Bolt chat for the request a stalled one is on. It is a new session, never a
+branch, so none of the old conversation is in it. The host that runs the chat owns the
+[start](../../src/main/native-chat/fresh-start/fresh-start-records.ts), and a client sends back only the id
+of the preview it was shown.
+
+- **Write order.** Compare the preview → save the start as `preparing`, with the ids of the new chat and its first
+  message → stop the old agent with proof that it ended → compare again → carry the goal, pins, checks and what
+  corrections have used → create the chat and its first message together → `started` → tell the old chat.
+- **What the new agent gets.** One [handoff](../../src/packages/plugin-sdk/handoff.js) ahead of the first
+  message, made from the files as they are when it goes out. A check result for other files is left out. Claims
+  nobody verified are labelled, and what the old agent wrote is never quoted.
+- **How much of it.** 48,000 characters of the request, 32,000 of what the person added to it and 24,000 of their
+  earlier messages, with the newest kept. A longer message loses its middle, with a mark there. The preview counts
+  what is cut and what is left out. Pins and the goal keep the limits they have in every chat.
+- **When it holds.** A file the person named has changed, is missing or can't be read: nothing is sent, the chat
+  names the file, and sending again accepts the files as they are. A missing file is looked for again each time.
+- **Who else worked for it.** Specialists, consults and a debate of the old chat are stopped too, outside its lane,
+  because a debate may be waiting for that lane. The new chat waits until each of their programs is proven gone. If one
+  isn't, nothing is started and the person can try again. Their answers stay on the cards of the old chat. What
+  specialists cost counts for the new one, and so do the consults, though that number is kept in memory only.
+- **Asked twice.** A second press, another device or a retry gets the chat that exists. Corrections, time and
+  cost already used stay used, also when the new chat is deleted and the request is started once more.
+- **A chat that a plugin bounded.** A read-only chat stays read-only, without the person's own settings. A limit on
+  time or cost ends with the old chat, as it does for a fork, because only a person can start fresh, and the preview
+  says so. A chat with bounds from a newer Quirky, which this one can't read, is neither started fresh nor forked.
+- **After an exit.** Before the chat was created, the next press goes on with the same ids. After it, a first
+  message that never went out is a queued card, and whichever message goes first takes the handoff. An exit between
+  Pi taking the handoff and the host noting it can give the agent the handoff twice.
+- **Afterwards.** The old chat and the files stay as they are. An answer that arrives late for its stopped agent
+  changes neither chat.
+
+**Test**: [fresh-start](../../src/main/native-chat/fresh-start) and
+[check-corrections.test.ts](../../src/main/native-chat/check-plan/check-corrections.test.ts). The
+[fresh start cases](../../config/scripts/pi-bolt-probe/fresh-start-cases.mjs) of the Pi-Bolt compatibility workflow, and
+its [cases with specialists](../../config/scripts/pi-bolt-probe/fresh-start-delegation-cases.mjs),
+run it on the real programs with a stand-in model, and kill the host around each write.
+
 ### Pi Durable chats
 
 A [Pi Durable](pi-durable-decision.md#who-owns-a-session-and-what-wakes-it) chat has a second database, the worker's own.

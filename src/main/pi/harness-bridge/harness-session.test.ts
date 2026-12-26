@@ -13,6 +13,7 @@ import {
   closeTestJournalHostDatabase,
   openTestJournalHostDatabase
 } from '../../native-chat/agent-session-journal/journal-host-database-test-support'
+import { builtInPiRpcProfile } from '../rpc-agent-profile'
 import {
   closePiRpcAdapterFixtures,
   file,
@@ -22,13 +23,14 @@ import {
 import { ChatContext } from '../../native-chat/chat-context/chat-context'
 import { extensionDigest } from './approved-extension-copy'
 import { HarnessBridgeRecords } from './harness-bridge-records'
-import { planHarnessExtension } from './harness-extension-plan'
+import { planHarnessExtension, type HarnessExtensionSource } from './harness-extension-plan'
 import { HarnessSession } from './harness-session'
 
 const CODE = Buffer.from('export default () => {}\n')
 
 let stateDirectory: string
 let approved: ApprovedAgentExtension | null
+const delegationTurnedOff = vi.fn()
 const followers = new Set<() => void>()
 const sockets: Socket[] = []
 
@@ -59,16 +61,18 @@ function decide(next: Partial<ApprovedAgentExtension> | null): void {
   }
 }
 
+const source: HarnessExtensionSource = {
+  approved: () => approved,
+  read: async () => CODE,
+  onChanged: (listener) => {
+    followers.add(listener)
+    return () => followers.delete(listener)
+  }
+}
+
 const plan = () =>
   planHarnessExtension({
-    source: {
-      approved: () => approved,
-      read: async () => CODE,
-      onChanged: (listener) => {
-        followers.add(listener)
-        return () => followers.delete(listener)
-      }
-    },
+    source,
     versionOutput: 'Pi-Bolt 99.0.0, Pi 1.0.0, linux-x64',
     stateDirectory,
     loads: async (_path, mayLoad) => mayLoad()
@@ -78,13 +82,16 @@ async function start(beforeSpawn: () => void = () => {}) {
   const harness = await plan()
   const database = () => openTestJournalHostDatabase(stateDirectory)
   const chat = await setup({}, undefined, {
+    profile: { ...builtInPiRpcProfile(), harnessExtension: source },
     harness: {
       records: new HarnessBridgeRecords(database),
       chatContext: new ChatContext(database),
       checkPlan: () => null,
       projectKnowledge: () => null,
       capabilities: { plugins: null },
-      reportViews: () => null
+      reportViews: () => null,
+      delegation: () => null,
+      delegationTurnedOff
     },
     resolveLaunch: async () => ({
       command: '/host/bin/pi',
@@ -214,6 +221,21 @@ it('follows a person turning a module off and on again in a running chat', async
   ])
 })
 
+it('says when delegation is turned off, for a chat whose program is gone too', async () => {
+  approved = approved && { ...approved, modules: ['delegation', 'run-summary'] }
+  const chat = await start()
+  delegationTurnedOff.mockClear()
+  decide({ modules: ['delegation'] })
+  chat.connection.exit()
+  expect(delegationTurnedOff).not.toHaveBeenCalled()
+
+  decide({ modules: ['run-summary'] })
+  expect(delegationTurnedOff.mock.calls).toEqual([['pi']])
+  await chat.adapter.closeAll()
+  decide(null)
+  expect(delegationTurnedOff).toHaveBeenCalledOnce()
+})
+
 it('stops an untested module in a running chat once untested versions are not allowed', async () => {
   const chat = await start()
   const { next } = await extensionOf(chat)
@@ -265,6 +287,7 @@ async function openedAfter(earlier: string) {
     lineage: { previous: null },
     checks: () => null,
     knowledge: () => null,
+    delegation: () => null,
     workspaceKind: 'folder',
     folder: stateDirectory,
     views: () => null,
@@ -315,6 +338,7 @@ it('takes back what an earlier process said once every module is off', async () 
       'language-tools',
       'edit-versions',
       'change-impact',
+      'delegation',
       'project-knowledge'
     ]
   })

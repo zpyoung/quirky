@@ -51,6 +51,7 @@ import { pickedSkillUseItems, type SkillUseLedger } from './structured-agent-ses
 import { isWorkspaceRestoreWaitTimeoutError } from '../checkpoints/rewind-checkpoint-workspace-scope'
 import { botReviewHandoverFence, isAvatarSession } from '../../avatar/avatar-launch-binding'
 import { withAvatarQueuedReplyContext } from '../../avatar/avatar-queued-reply-context'
+import { attachFreshStartToSend, type AttachFreshStart } from '../fresh-start/fresh-start-delivery'
 import {
   attachFileChangeNoteToSend,
   type AttachedFileChangeNote,
@@ -90,6 +91,7 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
    *  be dispatched, with a call that drops the tree should the send never reach the agent. */
   captureTurnStart?: (clientMessageId: string, signal?: AbortSignal) => Promise<() => void> | null
   attachFileChangeNote?: AttachFileChangeNote
+  attachFreshStart?: AttachFreshStart
 }
 
 /** A handover whose pending row and abort handle are committed: the provider call runs outside the
@@ -176,6 +178,7 @@ export async function beginSubmissionHandover(
       let handoff: AttachedHarnessHandoff | null = null
       let consult: AttachedConsultContext | null = null
       let note: AttachedFileChangeNote | null = null
+      let freshStart: Awaited<ReturnType<typeof attachFreshStartToSend>> = null
       let pickedSkills: SharedSkillUse[] = []
       let releaseBaseline: (() => void) | undefined
       let discardTurnStart: (() => void) | undefined
@@ -231,23 +234,31 @@ export async function beginSubmissionHandover(
                 translated.body,
                 prefixed
               ).catch(() => null)
+          freshStart = translated.runsAsSlashCommand
+            ? null
+            : await attachFreshStartToSend(
+                ctx.attachFreshStart,
+                ctx.sessionId,
+                translated.body,
+                handoff?.body ?? prefixed
+              )
+          const composed =
+            freshStart && 'body' in freshStart ? freshStart.body : (handoff?.body ?? prefixed)
           outcome =
-            reviewIsCurrent?.() === false
+            reviewIsCurrent?.() === false || attempt?.signal.aborted
               ? cancelledDispatch()
-              : await dispatchSafely(
-                  ctx,
-                  clientMessageId,
-                  !translated.runsAsSlashCommand && isAvatarSession(ctx.sessionId)
-                    ? withAvatarQueuedReplyContext(
-                        ctx.journal,
-                        submission,
-                        handoff?.body ?? prefixed
-                      )
-                    : (handoff?.body ?? prefixed),
-                  requestedAt,
-                  submission.options,
-                  attempt?.signal
-                )
+              : freshStart && 'rejected' in freshStart
+                ? freshStart.rejected
+                : await dispatchSafely(
+                    ctx,
+                    clientMessageId,
+                    !translated.runsAsSlashCommand && isAvatarSession(ctx.sessionId)
+                      ? withAvatarQueuedReplyContext(ctx.journal, submission, composed)
+                      : composed,
+                    requestedAt,
+                    submission.options,
+                    attempt?.signal
+                  )
         }
       } finally {
         attempt?.end()
@@ -268,6 +279,7 @@ export async function beginSubmissionHandover(
         if (outcome?.state === 'accepted' || outcome?.state === 'admitted') {
           const fileNote = note
           await spendCarriedContext(ctx.journal, clientMessageId, [
+            ...(freshStart && 'markSent' in freshStart ? [freshStart] : []),
             ...(handoff ? [handoff] : []),
             ...(consult ? [consult] : []),
             ...(fileNote ? [{ markSent: () => fileNote.markSent().catch(() => undefined) }] : [])

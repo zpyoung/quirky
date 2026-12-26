@@ -1,4 +1,5 @@
 import type { SessionChatsContext } from '@quirky/plugin-sdk'
+import { isCompleteQuality } from '@quirky/plugin-sdk/budget-reservations'
 import type { Spend } from './review-plan'
 import { MAX_REPORT_BYTES } from './review-report'
 
@@ -170,7 +171,7 @@ export function spendFromChat(chat: ChatReading): Spend {
   const { micros, currency, quality, isComplete } = chat.cost
   const isKnown =
     isComplete &&
-    (quality === 'reported' || quality === 'estimated') &&
+    isCompleteQuality(quality) &&
     currency === 'USD' &&
     micros !== null &&
     Number.isSafeInteger(micros) &&

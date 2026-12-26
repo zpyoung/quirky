@@ -20,6 +20,13 @@ const OTHER = pluginAgentId('lab.other', 'other')
 const chats = [
   { id: 'running', agent: BOLT, status: 'working', conversationName: 'Fix the parser' },
   { id: 'asking', agent: HELPER, status: 'attention', conversationName: undefined },
+  {
+    id: 'specialist',
+    agent: BOLT,
+    status: 'working',
+    conversationName: undefined,
+    peerName: 'Investigate: Read a file'
+  },
   { id: 'resting', agent: BOLT, status: 'idle', conversationName: 'Done' },
   { id: 'elsewhere', agent: OTHER, status: 'working', conversationName: 'Theirs' },
   { id: 'built-in', agent: 'claude', status: 'working', conversationName: 'Claude’s' }
@@ -39,8 +46,16 @@ beforeAll(() => {
 
 function hostChats(): void {
   const chat = (sessionId: string) => chats.find((entry) => entry.id === sessionId)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these three members.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only these four members.
   setStructuredAgentSessionHost({
+    deps: {
+      store: {
+        getRecord: (sessionId: string) => {
+          const name = chat(sessionId)?.peerName
+          return name ? { peerOf: { peer: { name } } } : null
+        }
+      }
+    },
     loadedSessionIds: () => chats.map((entry) => entry.id),
     sessionAgent: (sessionId: string) => chat(sessionId)?.agent ?? null,
     readStatusSummary: (sessionId: string) => ({
@@ -65,12 +80,14 @@ describe('the chats a plugin change would cut off', () => {
 
     expect(runningPluginAgentChats({ pluginKey: 'acme.bolt' })).toEqual([
       { sessionId: 'running', agentName: 'Pi-Bolt', title: 'Fix the parser' },
-      { sessionId: 'asking', agentName: 'Helper', title: 'Explain this' }
+      { sessionId: 'asking', agentName: 'Helper', title: 'Explain this' },
+      { sessionId: 'specialist', agentName: 'Pi-Bolt', title: 'Investigate: Read a file' }
     ])
     expect(runningPluginAgentChats({ pluginKey: 'acme.bolt', agentId: 'helper' })).toHaveLength(1)
     expect(runningPluginAgentChats({}).map(({ sessionId }) => sessionId)).toEqual([
       'running',
       'asking',
+      'specialist',
       'elsewhere'
     ])
     expect(() => refuseWhilePluginAgentRuns({ pluginKey: 'acme.bolt' })).toThrow(

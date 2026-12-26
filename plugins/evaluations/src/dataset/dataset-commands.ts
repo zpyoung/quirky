@@ -8,6 +8,7 @@ import {
 import { BEHAVIOR_CASES } from '../seeds/behavior-cases'
 import { SEED_CASES } from '../seeds/seed-cases'
 import type { EvaluationsDb } from '../store/evaluations-db'
+import { waitForWork } from '../wait-for-work'
 import { caseDocuments } from './case-documents'
 import { areNearDuplicates, caseFingerprint } from './case-similarity'
 import { CaseStore, DatasetProblem, holdsSealedCases, type StoredCase } from './case-store'
@@ -399,13 +400,7 @@ export async function changeDatasets(
     verifying.set(id, work)
     // Tests may outlast this call. They go on, and the panel asks again.
     work.catch(() => {})
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const waited = new Promise<{ running: true }>((resolve) => {
-      timer = setTimeout(() => resolve({ running: true }), VERIFY_WAIT_MS)
-    })
-    return answer(() => Promise.race([work.then(() => ({ running: false })), waited])).finally(() =>
-      clearTimeout(timer)
-    )
+    return answer(async () => ({ running: !(await waitForWork(work, VERIFY_WAIT_MS)) }))
   }
   return withProjectDb(project, (db) =>
     answer(async () => {

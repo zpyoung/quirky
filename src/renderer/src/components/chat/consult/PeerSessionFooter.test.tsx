@@ -38,4 +38,22 @@ describe('PeerSessionFooter', () => {
     expect(screen.getByText(/fable's session ended/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Start fresh' })).not.toBeInTheDocument()
   })
+
+  it.each([
+    [false, /a specialist works here on one task/],
+    [true, /This specialist’s session ended/]
+  ])('names no way to ask a specialist more, retired %s', (retired, words) => {
+    render(
+      <PeerSessionFooter
+        notices={[]}
+        peerName="Investigate: the limit"
+        retired={retired}
+        delegated
+        onStartFresh={undefined}
+      />
+    )
+
+    expect(screen.getByText(words)).toBeInTheDocument()
+    expect(screen.queryByText(/@@|next consult/)).not.toBeInTheDocument()
+  })
 })

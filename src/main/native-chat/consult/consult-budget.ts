@@ -1,6 +1,7 @@
 // How many peers the lead may consult per owner message before Quirky asks the owner. A consult is
 // charged to the owner message that was newest when it started, so one finishing after the next
-// owner message never charges that message. A failed peer is refunded; a Retry is free.
+// owner message never charges that message. A failed peer is refunded, unless it ran a
+// delegated task and so may have spent; a Retry is free.
 
 import {
   agentJournalItemKey,

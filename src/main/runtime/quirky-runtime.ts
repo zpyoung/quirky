@@ -90,7 +90,7 @@ const QuirkyRuntimeSidebarBase: typeof QuirkyRuntimeWithAgentTransitions =
 class QuirkyRuntimeService extends QuirkyRuntimeSidebarBase {
   override async ensureStructuredAgentSessionHost(): Promise<void> {
     await super.ensureStructuredAgentSessionHost()
-    installHostConsults(this)
+    void installHostConsults(this)
   }
 
   override async reconcileLegacyWorkerTerminals(

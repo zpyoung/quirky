@@ -76,6 +76,11 @@ function modulePurpose(id: string): string | null {
         'auto.components.settings.PluginApproval.moduleChangeImpact',
         'Lets the agent find the code, tests and checks that depend on a change. It needs the Code Intelligence plugin in the chat’s project.'
       )
+    case 'delegation':
+      return translate(
+        'auto.components.settings.PluginApproval.moduleDelegation',
+        'Lets the agent hand bounded questions, reviews and edits to specialists in sessions of their own, and shows what each one does and costs. They never get a tool the agent doesn’t have, but rules of your other Pi extensions don’t hold for them.'
+      )
     case 'project-knowledge':
       return translate(
         'auto.components.settings.PluginApproval.moduleProjectKnowledge',

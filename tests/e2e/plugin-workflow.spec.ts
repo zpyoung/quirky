@@ -133,6 +133,18 @@ async function clickPanelAction(page: Page, button: Locator, dir: string, name: 
   await button.click()
 }
 
+async function checkPanelRadio(page: Page, radio: Locator) {
+  await radio.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+  // A hidden window sends clicks to the page around a panel until it draws the scrolled position.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      })
+  )
+  await radio.check()
+}
+
 async function configureWorkflowStub(page: Page, stub: ClaudeStub, scenario: object) {
   await writeFile(
     join(dirname(stub.launchLog), 'workflow.json'),
@@ -407,7 +419,7 @@ for (const name of projects) {
           : phone.request(workflowAct, params)
       }
       if (hasPanel) {
-        await card.getByRole('radio', { name: 'All columns', exact: true }).check()
+        await checkPanelRadio(page, card.getByRole('radio', { name: 'All columns', exact: true }))
       } else {
         expect(await act({ kind: 'draft', values: spec.draft }, snapshot)).toMatchObject({
           ok: true
@@ -766,7 +778,7 @@ for (const name of projects) {
       ).toBeVisible()
       await expect(chat.locator('[data-qmd-data="mermaid"] svg')).toBeVisible({ timeout: 20000 })
 
-      await card.getByRole('radio', { name: 'All columns', exact: true }).check()
+      await checkPanelRadio(page, card.getByRole('radio', { name: 'All columns', exact: true }))
       await expect.poll(read).toMatchObject({ draft: spec.draft })
       const before = await read()
       if (!before || before.suspended) {

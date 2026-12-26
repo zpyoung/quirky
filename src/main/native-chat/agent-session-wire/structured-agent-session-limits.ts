@@ -4,6 +4,7 @@
 import {
   isLimitedAgentSession,
   readAgentSessionLaunchBounds,
+  UNREADABLE_LAUNCH_BOUNDS,
   type AgentSessionLaunchBounds,
   type AgentSessionLimitEnd
 } from '../../../shared/agent-session-launch-bounds'
@@ -130,7 +131,7 @@ export async function admitLimitedAgentSessionStart(
     return undefined
   }
   if (bounds === 'unreadable') {
-    throw limitReached('This chat has limits this version of Quirky cannot read.')
+    throw limitReached(UNREADABLE_LAUNCH_BOUNDS)
   }
   const allowance = limitedAgentSessionAllowance(bounds, await openJournal())
   if ('problem' in allowance) {

@@ -11599,6 +11599,7 @@
             "chatViewAppCode": "Ajouter une vue de chat qui s’exécute comme du code de l’application Quirky avec un accès complet, une fois que vous l’autorisez",
             "loopHistoryRead": "Lire ce que les boucles ont fait, comment elles se sont terminées, l’agent et le modèle utilisés et leur coût dans les projets approuvés, y compris les boucles déjà exécutées",
             "approvedRequirementsRead": "Lire les exigences que vous avez approuvées pour les objectifs des projets approuvés. Elles peuvent contenir l’intégralité du brief ou du plan que vous avez fourni. Il voit aussi ce que les revues indépendantes en ont dit, mais pas leurs preuves. Il ne voit jamais une proposition que vous n’avez pas approuvée et ne peut rien modifier ni approuver",
+            "workEvidenceRead": "Lire ce qu’est devenu le travail de chaque chat des projets approuvés : les vérifications réussies, les demandes de fusion, la fin de chaque tentative et, là où vous l’autorisez dans Observe, le coût et l’activité. Il ne reçoit ni messages, ni instructions, ni commandes, ni noms de fichiers",
             "workspaceTabsOpen": "Trouver et ouvrir des fichiers et des pages, et démarrer des terminaux vides, dans les espaces de travail des projets approuvés lorsque vous le demandez. Il ne peut ni fermer d’onglets ni exécuter de commandes"
           },
           "decisionFailed": "Impossible d'enregistrer la décision d'autorisation. Réessayez."
@@ -12682,6 +12683,7 @@
           "moduleCheckCorrection": "Renvoie l’agent au travail une fois lorsqu’une vérification lancée pour votre message échoue. Cela consomme davantage de votre budget de modèle.",
           "moduleTrajectory": "Suit les appels d’outils, les requêtes au modèle et les sous-agents pour une trace d’activité. Quirky n’en conserve que pour les projets que vous autorisez avec quirky observe, et s’en sert pour calculer le coût d’un chat.",
           "moduleChangeImpact": "Permet à l’agent de trouver le code, les tests et les vérifications qui dépendent d’une modification. Il faut le plugin Code Intelligence dans le projet du chat.",
+          "moduleDelegation": "Permet à l’agent de confier des questions, des revues et des modifications délimitées à des spécialistes dans leurs propres sessions, et montre ce que chacun fait et coûte. Ils n’ont jamais un outil que l’agent n’a pas, mais les règles de vos autres extensions Pi ne s’appliquent pas à eux.",
           "moduleProjectKnowledge": "Permet à l’agent de proposer ce que les prochains chats doivent savoir, et envoie avec vos épingles les entrées approuvées qui conviennent au travail. Le contexte épinglé est nécessaire."
         },
         "PluginStopChatsDialog": {
@@ -19972,6 +19974,8 @@
       "consult": {
         "peerSessionNotice": "Session de pair en lecture seule. Pour interroger {{peer}}, utilisez @@{{peer}} dans le chat principal. Fermer cet onglet le masque et conserve la session.",
         "peerSessionEnded": "La session de {{peer}} est terminée. La prochaine consultation de {{peer}} démarre une nouvelle session.",
+        "taskSessionNotice": "Lecture seule : un spécialiste travaille ici sur une tâche du chat principal. Vous pouvez l’arrêter depuis sa carte dans ce chat.",
+        "taskSessionEnded": "La session de ce spécialiste est terminée. Sa réponse se trouve sur sa carte dans le chat principal.",
         "startFresh": "Repartir de zéro",
         "exportTitle": "Titre",
         "exportContext": "Contexte",
@@ -20043,7 +20047,9 @@
       "turn": {
         "peerWaiting": "{{agent}} attend 1 pair",
         "peersWaiting": "{{agent}} attend {{n}} pairs",
-        "continuedOnItsOwn": "{{agent}} a poursuivi de lui-même"
+        "continuedOnItsOwn": "{{agent}} a poursuivi de lui-même",
+        "startedFreshFrom": "Reparti de zéro depuis {{title}}",
+        "startedFreshFromAnother": "Reparti de zéro depuis une autre discussion"
       },
       "pluginAgent": {
         "approval": "{{agent}} doit être autorisé par vous sur {{host}} avant de pouvoir s’exécuter.",
@@ -20161,7 +20167,8 @@
         "withheldUnchanged": "Quirky n’a lancé aucune correction automatique, car les mêmes vérifications avaient déjà échoué sur les mêmes fichiers.",
         "withheldForTime": "Quirky n’a lancé aucune correction automatique, car cette demande a atteint la limite de temps prévue.",
         "withheldForCost": "Quirky n’a lancé aucune correction automatique, car cette demande a atteint la limite de coût prévue.",
-        "withheld": "Quirky n’a lancé aucune correction automatique."
+        "withheld": "Quirky n’a lancé aucune correction automatique.",
+        "withheldForUnknownCost": "Quirky n’a lancé aucune correction automatique, car il ne peut pas déterminer ce que la discussion précédente a dépensé pour cette demande."
       },
       "turnUndo": {
         "alreadyGone": "Les modifications de Pi ne sont plus dans le fichier.",
@@ -20216,6 +20223,67 @@
         "workspaceChanged": "Le dossier de l’espace de travail n’est plus celui que Pi a modifié.",
         "writeFailed": "Quirky n’a pas pu écrire un fichier et a donc remis les autres en place.",
         "writeFailedFile": "Quirky n’a pas pu écrire {{file}} et a donc remis les autres en place."
+      },
+      "freshStart": {
+        "description": "Une nouvelle discussion poursuit votre demande. Son agent reçoit ce qui figure ici et rien de ce que l’agent de cette discussion a écrit. Vos fichiers et cette discussion restent tels quels.",
+        "working": "Du travail est encore en cours dans cette discussion. Repartir de zéro arrête tout.",
+        "kept": "Repris",
+        "left": "Laissé dans cette discussion",
+        "costUnknown": "Quirky ne peut pas déterminer le coût de cette demande : la nouvelle discussion n’a donc aucune correction automatique.",
+        "corrections": "Corrections automatiques restantes pour cette demande : {{count}}. Une nouvelle discussion n’en ajoute aucune.",
+        "stoppedTitle": "Pas encore de nouvelle discussion",
+        "startedTitle": "Déjà reparti de zéro",
+        "title": "Repartir de zéro pour cette demande ?",
+        "started": "Cette demande se poursuit dans une autre discussion.",
+        "note": "Note pour le nouvel agent (facultatif)",
+        "close": "Fermer",
+        "cancel": "Annuler",
+        "again": "Vérifier à nouveau",
+        "openChat": "Ouvrir cette discussion",
+        "goesOn": "Cette demande se poursuit dans une nouvelle discussion, repartie de zéro. Rien n’a été modifié ici.",
+        "openNew": "Ouvrir",
+        "button": "Repartir de zéro",
+        "request": "Votre demande",
+        "message": "Vous avez dit plus tôt",
+        "steering": "Ajouté pendant son travail",
+        "goal": "Objectif",
+        "pin": "Épinglé par vous",
+        "workspace": "Espace de travail",
+        "check": "Vérification",
+        "changedFile": "Fichier modifié auparavant",
+        "namedFile": "Fichier que vous avez cité",
+        "attempt": "Tentative précédente",
+        "claim": "L’agent a dit que ceci réussissait",
+        "verified": "Réussie, vérifiée par Quirky",
+        "failed": "Échec",
+        "missing": "Absent",
+        "unverified": "Non vérifié",
+        "agentMessages": "Messages de l’agent : {{count}}",
+        "toolCalls": "Appels d’outils avec leur sortie : {{count}}",
+        "unsent": "Messages pas encore envoyés : {{count}}",
+        "older": "Vos messages plus anciens : {{count}}",
+        "cut": "Caractères coupés dans vos longs messages : {{count}}",
+        "showMore": "Afficher plus",
+        "showLess": "Afficher moins",
+        "suggested": "Épingles proposées par l’agent : {{count}}",
+        "unfinished": "Appels d’outils inachevés : {{count}}",
+        "specialistAnswers": "Réponses de spécialistes : {{count}}",
+        "ends": {
+          "time": "La limite de temps de cette discussion s’arrête avec elle. La nouvelle discussion n’en a pas.",
+          "cost": "La limite de coût de cette discussion s’arrête avec elle. La nouvelle discussion n’en a pas.",
+          "isolation": "Cette discussion fonctionne sans vos propres réglages. La nouvelle discussion les utilise."
+        },
+        "stop": {
+          "changed": "La discussion ou un fichier que vous avez cité a changé depuis cet affichage. Vérifiez à nouveau.",
+          "nothingAsked": "Cette discussion n’a aucune demande à poursuivre.",
+          "unsupported": "Cette discussion ne peut pas repartir de zéro.",
+          "personOnly": "Seule une personne peut faire repartir une discussion de zéro.",
+          "agentRunning": "Quirky n’a pas pu confirmer l’arrêt de l’agent de cette discussion et n’en a donc pas lancé un second.",
+          "createFailed": "La nouvelle discussion n’a pas pu être créée. Vos fichiers et cette discussion sont inchangés.",
+          "unconfirmed": "Aucune réponse n’est arrivée : la nouvelle discussion existe peut-être déjà. Vérifier à nouveau n’en crée jamais une seconde.",
+          "failed": "Quirky n’a pas pu repartir de zéro. Rien n’a été modifié."
+        },
+        "hint": "Poursuit cette demande dans une nouvelle discussion, sans l’approche bloquée"
       }
     },
     "terminalPaneHeader": {

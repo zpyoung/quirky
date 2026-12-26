@@ -56,6 +56,7 @@ until you turn them on, and the agent works the same without them:
 | `language-tools`    | Gives the agent [definitions, uses, types and new compiler errors](#ask-about-code) in TypeScript and JavaScript.                                                                                                                                                                  | Makes changes |
 | `edit-versions`     | [Saves what a file held](#versions-of-edited-files) before and after each edit by the agent.                                                                                                                                                                                       | Reads         |
 | `change-impact`     | Lets the agent find [the code, tests and checks that depend on a change](#see-what-a-change-affects). Needs the Code Intelligence plugin.                                                                                                                                          | Makes changes |
+| `delegation`        | Lets the agent [hand bounded tasks to specialists](#delegate-bounded-tasks): investigations, independent reviews, and edits in a copy.                                                                                                                                             | Makes changes |
 | `project-knowledge` | [Remembers what chats on a project established](#project-knowledge) and sends the few approved entries that fit the work.                                                                                                                                                          | Makes changes |
 
 The checklist itself is a row Quirky writes in every chat whose repository lists
@@ -66,7 +67,8 @@ off or the chat uses another agent.
 [when it shows a report](#when-to-show-reports). If another of your extensions has a tool named `present` when the
 agent starts on a message, that one stays and this one isn't added. Pi doesn't tell Quirky about a
 tool that is added later: it stays hidden until you turn `present` off and the chat starts again.
-`project-knowledge` adds a tool named `project_knowledge` under the same rules.
+`project-knowledge` adds a tool named `project_knowledge` and `delegation` one named `delegate` under the
+same rules.
 
 Choose **Review** on **Modules inside Pi-Bolt** in Settings → Plugins. On a server with no window,
 run this there:
@@ -160,7 +162,8 @@ of an undo with your next message.
 - Quirky reads the files itself, on the computer that runs the chat, with or without Git. It keeps the versions
   only when the call accounts for the whole change. If you or a program saved the file in the same moment,
   the change can only be reviewed.
-- What a shell command writes isn't saved. If a command or you change a file between two edits, both edits
+- What a shell command writes isn't saved. That includes a specialist's patch, which the agent applies with
+  `git apply`. If a command or you change a file between two edits, both edits
   are still kept apart from that.
 - A row in the chat says `Not captured` when there is no version: a file over 5 MB, one that isn't UTF-8 text,
   one outside the workspace, one that may hold secrets such as `.env` or anything in `.git`, or an edit Pi
@@ -238,6 +241,48 @@ version 1.1.0 and granted to the chat's project or folder. The plugin owns the i
   back counts for the tools after the agent's next answer, and for each question at once: it then says what is
   missing and lists the direct uses the language server knows.
 - With [`tool-selection`](#choose-tools-for-a-task) on, the plugin's own tools of the same name aren't added a second time.
+
+### Delegate bounded tasks
+
+With `delegation` on, the agent gets a tool named `delegate`. It hands one to four tasks to specialists, and
+stays responsible for what it does with their answers.
+
+| Kind          | What the specialist does                                                                                                      |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `investigate` | Answers a question. It only reads.                                                                                            |
+| `review`      | Judges a finished edit task, or the uncommitted changes in the workspace, and ends with accept or change. It only reads.      |
+| `edit`        | Changes files in its own copy of the workspace, uncommitted work included. The result is a patch. Nothing applies it for you. |
+
+Each specialist is a new session of the same Pi-Bolt, with a card in the chat on the computer and on the phone. The
+card shows its state, model and cost, opens what it did, and stops it. Quirky holds it to its task, whatever
+its model does:
+
+- It gets the files and tools the agent named, and never a tool the agent doesn't have at that moment. A link never
+  leads it out of the workspace or its copy. There is no shell, no way to delegate further, and no extension, skill or MCP server.
+- It stops at its deadline (10 minutes unless the agent names another, at most 15) and at its budget (1 dollar, at most 5).
+  The reply that goes over the budget is the last one it pays for. A model without a price stops only at the deadline.
+- Each task counts as a consult, also when it stops at its budget or fails later on. When one of your messages leads to
+  more than **Settings → Peers → Consults per message** allows, the chat asks you first.
+- A review never runs in a session that wrote what it reviews. If it used the same model, the answer says so.
+- Before the answers, the agent reads which reviews contradict each other, which patches don't fit together, and which
+  no longer fit the workspace.
+- A chat that a plugin started with a limit, or without your own settings, gets no specialists, because its bounds
+  would not hold them.
+- When a review is missing, the agent is told to go on alone and to name it to you. That also holds when delegation
+  can't work here.
+
+If you stop the agent, what it waits for stops too, and closing the chat stops all of its specialists. So does
+**Start fresh**: the new chat starts once their programs are proven gone, and it is told how many answered but nothing they
+wrote. What they cost and the consults they used still count. Turning the module off, or declining the extension, stops
+the specialists of every chat too, and the agent gets nothing they hadn't answered it with. Results of background tasks come with your next message. If
+Quirky quits, it ends the programs that are left when it starts again and tells the agent once what is
+missing; edits that weren't finished are lost.
+
+**Your other Pi extensions don't watch the specialists.** If one of them blocks files or commands, a specialist
+isn't held to that. It doesn't know models that an extension adds either.
+
+Edits need a workspace that is the top folder of a Git checkout. In any other folder the agent can delegate only
+investigations and reviews.
 
 ### Project knowledge
 
@@ -329,8 +374,8 @@ call, so a tool found earlier stops working when you take the grant back. A pinn
 when you grant it again. If a plugin doesn't answer, the chat keeps the tools it had from it.
 
 **This isn't a permission.** A tool that is held back still runs if the model calls it by name.
-Tools you or another extension turned on are never held back, nor are `project_knowledge` and
-`quirky_recall_output`, and none is replaced: if a name is already taken, the chat says so.
+Tools you or another extension turned on are never held back, nor are `delegate`, `project_knowledge`
+and `quirky_recall_output`, and none is replaced: if a name is already taken, the chat says so.
 
 Pick a task before you start, not in the middle. Measured on the requests themselves, with a local
 stand-in for the model, exploring, verifying and reviewing sent about 28% fewer bytes and editing

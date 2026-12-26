@@ -1,4 +1,5 @@
 import { RECORDS_SCHEMA } from '../records/records-schema'
+import { WORK_EVIDENCE_SCHEMA } from '../work-evidence/work-evidence-schema'
 
 /** One entry per schema version. Append entries; never edit one that has shipped. */
 export const MIGRATIONS = [
@@ -441,5 +442,6 @@ CREATE TABLE reviewer_records (
   record TEXT NOT NULL,
   PRIMARY KEY (project_key, review_id, ordinal)
 ) STRICT;
-`
+`,
+  WORK_EVIDENCE_SCHEMA
 ]

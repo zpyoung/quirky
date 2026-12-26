@@ -1,5 +1,5 @@
 import { addedCosts } from '../packages/plugin-sdk/agent-usage'
-import type { AgentJournalSnapshot } from './agent-session-journal-types'
+import type { AgentJournalRenderItem } from './agent-session-journal-types'
 import { isRootAgentJournalItem } from './agent-session-journal-producer'
 import { readAgentJournalTurn } from './agent-session-turn-record'
 
@@ -15,7 +15,9 @@ export type AgentSessionSpend = {
 }
 
 /** Each turn records the chat's total so far, which `addedCosts` reads. */
-export function agentSessionSpend(items: AgentJournalSnapshot['items']): AgentSessionSpend {
+export function agentSessionSpend(
+  items: readonly Pick<AgentJournalRenderItem, 'agentId' | 'body'>[]
+): AgentSessionSpend {
   const turns = items
     .filter(isRootAgentJournalItem)
     .flatMap(({ body }) => readAgentJournalTurn(body) ?? [])

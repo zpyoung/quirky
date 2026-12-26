@@ -2,18 +2,26 @@
 
 import { createHash } from 'node:crypto'
 import { relative, resolve } from 'node:path'
-import type { VerificationChecklist } from '../../../shared/verification-checklist'
+import type {
+  VerificationChecklist,
+  VerificationItem
+} from '../../../shared/verification-checklist'
 import type { StructuredAgentSessionHostDeps } from '../agent-session-wire/structured-agent-session-host-types'
 import { structuredAgentSessionConversationFence } from '../agent-session-wire/structured-agent-session-provider-child'
 import { hostTurnWorkspace } from '../turn-review/snapshots/host-turn-workspace'
 import {
   CheckCorrections,
+  recordedOutput,
   type CheckPlanJournal,
   type CorrectionDecision,
   type CorrectionRun
 } from './check-corrections'
 import { CheckPlanObserver } from './check-plan-observer'
-import { CheckPlanRecords, type CorrectionProgress } from './check-plan-records'
+import {
+  CheckPlanRecords,
+  type CorrectionProgress,
+  type SpentAllowance
+} from './check-plan-records'
 import {
   CheckPlanService,
   type CheckEvidence,
@@ -24,6 +32,7 @@ import { digestOf } from './check-policy'
 import { lastCheckEnd, type LastCheckEnd } from './check-verdicts'
 import { readProviderChecks } from './ci-check-evidence'
 import { CompletionClaims } from './completion-claims'
+import { failureText } from './correction-request'
 import { checksCovering } from './policy-in-force'
 
 // Within the time a module gives its request.
@@ -159,7 +168,21 @@ type HostDeps = Pick<
   | 'correctionSpending'
 >
 
-export function createHostCheckPlan(deps: () => HostDeps) {
+/** What the host can say of a chat's checks to another chat that goes on with its request. */
+export type CheckEvidenceNow = {
+  items: VerificationItem[]
+  /** By check, as the host saw it. */
+  failures: Record<string, { recordId: string; text: string }>
+  /** Names the files they were judged on; null when those can't be read. */
+  input: string | null
+  /** What the agent said passed and the host has no pass of. */
+  claimed: string[]
+}
+
+export function createHostCheckPlan(
+  deps: () => HostDeps,
+  replacedRequest: (sessionId: string) => string | null = () => null
+) {
   const records = new CheckPlanRecords(() => deps().journalDatabase)
   const directory = async (sessionId: string) =>
     (await hostTurnWorkspace(deps(), sessionId))?.directory ?? null
@@ -189,7 +212,8 @@ export function createHostCheckPlan(deps: () => HostDeps) {
     spending: {
       read: async (sessionId) => deps().correctionSpending?.read(sessionId),
       refusal: (sessionId) => deps().correctionSpending?.refusal(sessionId) ?? null
-    }
+    },
+    replacedRequest
   })
   const claims: CompletionClaims = new CompletionClaims({
     records,
@@ -224,6 +248,39 @@ export function createHostCheckPlan(deps: () => HostDeps) {
     /** Settles once the checklist row in the chat says what holds now. */
     refresh: (sessionId: string) => observer.refreshed(sessionId),
     correctionIds: (sessionId: string) => records.correctionIds(sessionId),
+    records,
+    spent: (sessionId: string) => corrections.spent(sessionId),
+    correctionsLeft: (spent: SpentAllowance) => corrections.left(spent),
+    /** Call it before `to` can run. */
+    carry: (from: string, to: string, spent: SpentAllowance) => records.carry(from, to, spent),
+    async evidenceNow(sessionId: string): Promise<CheckEvidenceNow> {
+      const root = await directory(sessionId)
+      const [judged, read] = await Promise.all([
+        service.judge(sessionId),
+        root === null ? null : readWorkspaceCheckInput(root)
+      ])
+      const input = read && read.input.kind !== 'unavailable' ? digestOf(read.input) : null
+      const items = judged?.checklist.items ?? []
+      const journal = observer.journal(sessionId)
+      const outputOf = (recordId: string) =>
+        journal ? recordedOutput(journal, recordId) : undefined
+      const passed = new Set(items.filter(({ status }) => status === 'passed').map(({ id }) => id))
+      const claimed = judged && (await claims.read(sessionId, judged.checklist))
+      const reported = claimed?.claim?.reported ?? []
+      return {
+        items,
+        failures: Object.fromEntries(
+          (judged?.failures ?? []).map((failure) => [
+            `check:${failure.check.id}`,
+            { recordId: failure.recorded.id, text: failureText(failure, outputOf, root) }
+          ])
+        ),
+        input,
+        claimed: reported
+          .filter(({ item, said }) => said === 'passed' && !passed.has(item))
+          .map(({ item }) => items.find(({ id }) => id === item)?.title ?? item)
+      }
+    },
     of: (sessionId: string): ChatCheckPlan =>
       chatCheckPlan(
         { service, records, directory, logger: deps().logger, observer, corrections, claims },

@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { StructuredAgentSessionHost } from './structured-agent-session-host'
 import type { StructuredAgentSessionAdapter } from './structured-agent-session-adapter'
 import { newestOwnerMessageId } from '../consult/consult-budget'
+import { NOTHING_WORKS } from '../consult/lead-replacement.test-support'
 import {
   attach,
   CALLER,
@@ -26,6 +27,7 @@ beforeEach(() => {
   host.consultLifecycle = {
     beforeRewind: vi.fn(),
     leadClosed: vi.fn(),
+    replacement: NOTHING_WORKS,
     debateRunning: (sessionId) => debateRunning && sessionId === SESSION
   }
 })

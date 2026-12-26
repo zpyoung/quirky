@@ -14,6 +14,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../shared/constants'
+import type { AgentSessionPeerOf } from '../../shared/consult/consult-peer-record'
+import type { DelegatedTaskGrant } from '../../shared/delegation/delegated-task'
 import type { AgentSessionJournalIdentity } from '../../shared/agent-session-journal-types'
 import type { AgentSessionProviderHandleLink } from '../../shared/agent-session-provider-handle'
 import { agentSessionProviderHandleKey } from '../../shared/agent-session-provider-handle'
@@ -433,6 +435,75 @@ describe('Pi launch skills and visuals', () => {
   it('passes no --skill when the chat has nothing to load', async () => {
     const launch = await (await resolverWith({ visuals: false }))(identity)
     expect(launch).not.toHaveProperty('extraArgs')
+  })
+})
+
+describe('the launch of a delegated task', () => {
+  const task: DelegatedTaskGrant = {
+    taskId: 'edit-1',
+    delegationId: 'delegation-1',
+    kind: 'edit',
+    title: 'Retry',
+    tools: ['read', 'edit'],
+    paths: [],
+    directory: '/state/delegated-tasks/delegation-1/edit-1/files',
+    deadlineAt: 1_800_000_600_000,
+    budgetMicros: 1_000_000,
+    background: false,
+    reviews: null
+  }
+
+  async function launchAs(over: Partial<AgentSessionPeerOf>, stateDirectory?: string) {
+    const h = await setup()
+    vi.spyOn(h.store, 'getRecord').mockReturnValue({
+      ...h.record,
+      peerOf: {
+        leadSessionId: 'lead',
+        peerKey: 'task:edit-1',
+        peer: {
+          name: 'Edit: Retry',
+          agent: 'pi',
+          model: 'model-a',
+          effort: null,
+          color: 'peer-1',
+          harnessVersion: null
+        },
+        lastContextItemId: null,
+        retiredAt: null,
+        task,
+        ...over
+      }
+    })
+    return createPiRpcLaunchResolver({
+      store: h.store,
+      resolveWorkspacePath: async () => h.workspace,
+      resolveEnvironment: async () => ({ PATH: '/host/bin', HOME: '/host/home' }),
+      resolveCommand: () => '/host/bin/pi',
+      probeVersion,
+      ...(stateDirectory ? { stateDirectory } : {})
+    })(identity)
+  }
+
+  it('runs in the task’s copy with nothing loaded but the guard', async () => {
+    const launch = await launchAs({}, '/state')
+    expect(launch.cwd).toBe(task.directory)
+    expect(launch.extraArgs).toEqual([
+      '--no-extensions',
+      '--no-mcp',
+      '--no-skills',
+      '--no-prompt-templates',
+      '--no-builtin-tools',
+      '-e',
+      '/state/delegated-tasks/delegation-1/edit-1/guard.mjs'
+    ])
+  })
+
+  it.each([
+    ['is over', { retiredAt: 1 }, '/state'],
+    ['has a grant this build can’t read', { task: { ...task, budgetMicros: -1 } }, '/state'],
+    ['has no folder for its guard', {}, undefined]
+  ])('never starts a task that %s as an ordinary chat', async (_name, over, stateDirectory) => {
+    await expect(launchAs(over, stateDirectory)).rejects.toThrow('This delegated task is over.')
   })
 })
 
