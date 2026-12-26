@@ -127,21 +127,36 @@ describe('TraceReaders.snapshot revalidation', () => {
   it('returns nothing when collection is disabled during a paused read', async () => {
     await collectThreeEvents()
     const { reading, release } = await pausedSnapshot()
-    await service.stopCollecting(ALPHA, 'pi')
-    release()
+    try {
+      await service.stopCollecting(ALPHA, 'pi')
+    } finally {
+      release()
+    }
     expect(await refusalOf(reading)).toBe('collection_closed')
   })
 
   it('returns nothing when a replacement collection opens during a paused read', async () => {
     await collectThreeEvents()
     const { reading, release } = await pausedSnapshot()
-    // Changed settings close the old collection (retained, closedAt set) and open its replacement.
-    await enable(TRACE_LIMITS.maxAgeDays.default + 1)
-    const status = await service.status(ALPHA)
-    const collections = status.scopes[0]?.collections ?? []
-    expect(collections.some((entry) => entry.closedAt !== null)).toBe(true)
-    expect(collections.some((entry) => entry.closedAt === null)).toBe(true)
-    release()
+    try {
+      // Retention-only changes keep the same collection (enable compares scope
+      // settings minus limits), so replace for real: stop, then re-enable.
+      await service.stopCollecting(ALPHA, 'pi')
+      await enable()
+      const status = await service.status(ALPHA)
+      const collections = status.scopes[0]?.collections ?? []
+      const closed = collections.find((entry) => entry.closedAt !== null)
+      const open = collections.find((entry) => entry.closedAt === null)
+      expect(closed).toBeDefined()
+      expect(open).toBeDefined()
+      expect(open?.id).not.toBe(closed?.id)
+      expect(status.scopes[0]?.state).toBe('observing')
+    } finally {
+      release()
+    }
+    // The paused read was admitted under the old collection: refused despite re-enable.
     expect(await refusalOf(reading)).toBe('collection_closed')
+    // The replacement grant itself is active for new reads.
+    await expect(service.readers.snapshot(session().record, true)).resolves.toBeDefined()
   })
 })

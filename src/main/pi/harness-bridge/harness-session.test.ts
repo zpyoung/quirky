@@ -335,6 +335,7 @@ it('takes back what an earlier process said once every module is off', async () 
       'shorter-output',
       'pinned-context',
       'trajectory',
+      'trajectory-history',
       'tool-selection',
       'present',
       'language-tools',
