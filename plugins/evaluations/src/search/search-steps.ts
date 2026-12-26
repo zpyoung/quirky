@@ -1,9 +1,10 @@
 import { decisionReason } from '../evidence/evidence-records'
 import { closeFolder, openFolders, removeUnfinished } from '../experiments/attempt-folders'
 import type { RecordedStore } from '../experiments/attempt-recording'
-import { stepOver, waitFor, type StepClock } from '../experiments/experiment-steps'
+import { stepOver, type StepClock } from '../experiments/experiment-steps'
 import { runHiddenTestsOf, type OpenStore } from '../experiments/hidden-test-scorer'
 import type { BackgroundStep } from '../section-commands'
+import { waitForWork } from '../wait-for-work'
 import { checkId, checkProgress, searchFolders, untestedChecks } from './check-attempts'
 import { lookNow } from './imported-drafts'
 import {
@@ -65,7 +66,7 @@ async function settleCheck(
     await closeFolder(store, workspaceId)
   }
   if (!checkProgress(store, id)?.isTested) {
-    await waitFor(startTests(id), Math.max(0, clock.deadline - clock.now()))
+    await waitForWork(startTests(id), Math.max(0, clock.deadline - clock.now()))
   }
   return checkProgress(store, id)?.isTested === true
 }

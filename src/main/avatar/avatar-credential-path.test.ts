@@ -21,6 +21,9 @@ describe('namesCredentialFile', () => {
     '~/.[s]sh/id_rsa',
     '$TARGET',
     '${TARGET}/config',
+    'infra/terraform.tfstate',
+    'client_secret.json',
+    'deploy/credentials',
     '*a*a*a*a*a*a*a*a*a*a*a*b',
     `*${'a'.repeat(64_000)}`
   ])('counts %j', (word) => {
@@ -55,6 +58,7 @@ describe('namesCredentialFile', () => {
 it('takes a tool path literally', () => {
   expect(namesCredentialFile('/work/[env]/$id', false)).toBe(false)
   expect(namesCredentialFile('/work/.env', false)).toBe(true)
+  expect(namesCredentialFile('credentials', false)).toBe(true)
 })
 
 describe('isAccountRoot', () => {

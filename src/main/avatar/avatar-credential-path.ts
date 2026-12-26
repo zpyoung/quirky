@@ -1,21 +1,9 @@
-const CREDENTIAL_NAMES: readonly RegExp[] = [
-  /^\.(ssh|aws|gnupg|kube|azure|password-store)$/i,
-  /^[._]netrc$/i,
-  /^\.(git-credentials|npmrc|pypirc|pgpass|my\.cnf|envrc|vault-token|terraformrc)$/i,
-  /^\.env(\.(?!(example|sample|template|defaults|dist)$).+)?$/i,
-  /^(?!!|(.*\.)?(process|meta)\.env$).+\.env$/i,
-  /^id_(rsa|dsa|ecdsa|ed25519)(?!.*\.pub$)/i,
-  /\.(pem|key|p12|pfx|ppk|jks|keystore|kdbx)$/i,
-  /^(\.?credentials|secrets|application_default_credentials)\.(json|ya?ml|toml|ini|tfrc\.json)$/i
-]
+import { isCredentialFile, isCredentialFolder } from '../credential-file-path'
 
-const CREDENTIAL_PATHS: readonly RegExp[] = [
-  /(^|\/)library\/keychains(\/|$)/i,
-  /(^|\/)\.config\/(gh|gcloud|op)(\/|$)/i,
-  /(^|\/)\.docker\/config\.json$/i,
-  /(^|\/)\.codex\/auth\.json$/i,
-  /(^|\/)\.(cargo|gem)\/credentials/i
-]
+/** Public keys and env defaults, which can be shown though their names resemble the others. */
+const HARMLESS_NAME = /(^|\/)(id_[^/]*\.pub|\.env\.defaults)$/i
+/** Command words that are code, a glob that leaves files out, or a plain noun. */
+const HARMLESS_WORD = /^((![^/]*|([^/]*\.)?(process|meta))\.env|credentials)$/i
 
 /** What a wildcard is tried against; `credentials.json` is left out so `*.json` doesn't count. */
 const FILE_SAMPLES: readonly string[] = [
@@ -95,15 +83,9 @@ function expansionMayNameCredential(segment: string): boolean {
   return samples.some((sample) => pattern.test(sample))
 }
 
-function segmentNamesCredential(segment: string, expands: boolean): boolean {
-  return (
-    CREDENTIAL_NAMES.some((name) => name.test(segment)) ||
-    // the shell never expands quoted whitespace into one of these names
-    (expands &&
-      !/\s/.test(segment) &&
-      EXPANSION.test(segment) &&
-      expansionMayNameCredential(segment))
-  )
+function pathNamesCredential(path: string, expands: boolean): boolean {
+  const isHarmless = HARMLESS_NAME.test(path) || (expands && HARMLESS_WORD.test(path))
+  return isCredentialFolder(path) || (!isHarmless && isCredentialFile(path))
 }
 
 /**
@@ -118,8 +100,13 @@ export function namesCredentialFile(word: string, expands: boolean): boolean {
     text.split(/[:=]/).some((part) => {
       const segments = part.split('/').filter((segment) => segment !== '' && segment !== '.')
       return (
-        segments.some((segment) => segmentNamesCredential(segment, expands)) ||
-        CREDENTIAL_PATHS.some((location) => location.test(segments.join('/')))
+        pathNamesCredential(segments.join('/'), expands) ||
+        // the shell never expands quoted whitespace into one of these names
+        (expands &&
+          segments.some(
+            (segment) =>
+              !/\s/.test(segment) && EXPANSION.test(segment) && expansionMayNameCredential(segment)
+          ))
       )
     })
   )
