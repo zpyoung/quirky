@@ -258,7 +258,7 @@ it('replays after a restart mid-export without counting twice', async () => {
   second.close()
 })
 
-it('replays committed fault-drill frames once across duplicate delivery and restart (FAB-144)', async () => {
+it('replays committed frames once across duplicate delivery and a restart', async () => {
   await enable()
   const committed = frame(4, [
     ...runEvents(7, 'req-1'),

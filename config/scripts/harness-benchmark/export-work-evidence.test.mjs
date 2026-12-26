@@ -2,6 +2,9 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { workEvidenceFile as readableFile } from '../../../plugins/evaluations/src/work-evidence/work-record'
 import { workEvidenceRecord } from '../../../src/shared/plugins/work-evidence'
+import { DeliveryOutcomeFixture } from '../../../plugins/evaluations/src/contracts/delivery-outcome-fixture'
+import { WorkEvidenceHostFixture } from '../../../plugins/evaluations/src/contracts/work-evidence-host-fixture'
+import { canonicalDigest } from '../../../plugins/evaluations/src/evidence/canonical-digest'
 import {
   TASKS,
   assembleArm,
@@ -192,5 +195,43 @@ describe('the attempts of a baseline as work evidence', () => {
     })
     expect(readBaselineExport(resealed)).toMatchObject({ ok: true })
     expect(() => workEvidenceFile([stored, resealed])).toThrow('cannot be imported')
+  })
+  it('ingests the stored baseline through the Evaluations store, twice and conflicting', async () => {
+    const outcomes = new DeliveryOutcomeFixture()
+    try {
+      const host = new WorkEvidenceHostFixture(outcomes.db, outcomes.project)
+      const stored = await storedBaseline()
+      const file = readableFile.parse(workEvidenceFile([stored, stored]))
+      expect(file.records).toHaveLength(60)
+      const saveAll = () =>
+        file.records.map((record) =>
+          host.store.save(record, canonicalDigest('work-record', record), host.now)
+        )
+      expect(saveAll()).toEqual(Array.from({ length: 60 }, () => 'saved'))
+      expect(saveAll()).toEqual(Array.from({ length: 60 }, () => 'duplicate'))
+      const conflicting = structuredClone(file.records[0])
+      conflicting.elapsedMs = 999_999
+      expect(
+        host.store.save(conflicting, canonicalDigest('work-record', conflicting), host.now)
+      ).toBe('conflict')
+      const held = host.store.records().find(({ id }) => id === conflicting.id)
+      expect(held?.elapsedMs).toEqual({ unknown: 'not_recorded' })
+      const benchmarks = host.work().report.benchmarks
+      expect(benchmarks).toHaveLength(4)
+      expect(benchmarks.reduce((sum, { attempts }) => sum + attempts.total, 0)).toBe(60)
+      const byArm = (part) => benchmarks.find(({ arm }) => arm?.startsWith(part))
+      expect(byArm('pi-bolt-scripted')).toMatchObject({
+        tasks: 15,
+        states: { verified: 10, failed: 5, unknown: 0 }
+      })
+      expect(byArm('pi-bolt-scripted')?.arm).toContain('synthetic')
+      expect(byArm('claude-code')).toMatchObject({ tasks: 15, states: { unknown: 15 } })
+      expect(byArm('claude-code')?.arm).toContain('live')
+      expect(byArm('codex')).toMatchObject({ tasks: 15, states: { unknown: 15 } })
+      expect(byArm('pi-durable')).toMatchObject({ tasks: 15, states: { unknown: 15 } })
+      expect(byArm('pi-durable')?.arm).toContain('synthetic')
+    } finally {
+      outcomes.close()
+    }
   })
 })
