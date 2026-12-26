@@ -16,7 +16,10 @@ export type ImportOutcome = 'complete' | 'more' | 'unavailable' | 'paused' | 'no
 
 class Unavailable extends Error {}
 
-/** The host's list also says what to erase, so this asks while anything is held, even when paused. */
+/**
+ * The host's list also says what to erase, so this asks while anything is held, even when paused, and
+ * until the host has heard that nothing is.
+ */
 async function pass(
   host: Host,
   store: WorkEvidenceStore,
@@ -29,15 +32,16 @@ async function pass(
     isReading() ? 'more' : store.importState().following ? 'paused' : 'nothing'
   const reading = isReading()
   const held = store.revisions('chat')
-  if (!reading && held.size === 0 && store.importState().state !== 'unchecked') {
+  if (!reading && held.size === 0 && ['never', 'ok'].includes(store.importState().state)) {
     return outcomeUnread()
   }
   const named = new Set<string>()
   const wanted: WorkEvidenceHead[] = []
   let withheld = 0
+  let holding: string[]
   let cursor: string | undefined
   do {
-    const holding = store.collections()
+    holding = store.collections()
     // The host takes a collection that isn't named as deleted, so what can't be named has to go.
     store.dropCollections(holding.splice(HOLDING_LIMIT))
     const page = await host.workEvidence.list({ projectKey, holding, cursor })
@@ -59,7 +63,7 @@ async function pass(
   let unreadable = 0
   while (queue.length > 0) {
     if (now() >= deadline) {
-      store.noteCheck('ok', now())
+      store.noteHeard(holding, now())
       return 'more'
     }
     const ids = queue.splice(0, READ_LIMIT)
@@ -85,8 +89,21 @@ async function pass(
     }
     queue.unshift(...answer.rest)
   }
-  store.completePass(named, { withheld, unreadable: reading ? unreadable : null, at: now() })
-  return reading ? 'complete' : outcomeUnread()
+  // Someone can have deleted everything during the list too.
+  const isWhole = reading && isReading()
+  store.completePass(named, {
+    told: holding,
+    withheld,
+    unreadable: isWhole ? unreadable : null,
+    at: now()
+  })
+  if (isWhole) {
+    return 'complete'
+  }
+  const isUnheard = store.importState().state === 'unchecked'
+  return isUnheard && store.revisions('chat').size === 0
+    ? pass(host, store, projectKey, isObserving, { now, deadline })
+    : outcomeUnread()
 }
 
 const passes = new Map<string, Promise<ImportOutcome>>()

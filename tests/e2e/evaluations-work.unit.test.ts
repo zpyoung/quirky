@@ -25,6 +25,9 @@ vi.mock('@quirky/plugin-sdk/panel', async () => ({
 let profile: string
 let provider: RunHistoryFixture
 let asked: string[]
+let holdings: (readonly string[])[]
+/** What the host does before it answers a list. */
+let beforeList: () => Promise<void>
 let worker: Awaited<ReturnType<typeof preparePlugin>>
 
 beforeEach(async () => {
@@ -33,6 +36,8 @@ beforeEach(async () => {
   profile = mkdtempSync(join(tmpdir(), 'evaluations-work-'))
   provider = new RunHistoryFixture()
   asked = []
+  holdings = []
+  beforeList = async () => {}
   const manifest: { contributes: { commands: { id: string }[] } } = JSON.parse(
     readFileSync('plugins/evaluations/quirky-plugin.json', 'utf8')
   )
@@ -52,8 +57,10 @@ afterEach(() => {
 
 const records = [standaloneChat, interruptedAttempt]
 const workEvidence: Context['workEvidence'] = {
-  list: async () => {
+  list: async ({ holding }) => {
     asked.push('list')
+    holdings.push(holding)
+    await beforeList()
     return {
       state: 'ok',
       records: records.map(({ id }) => ({ id, revision: 'a'.repeat(64) })),
@@ -190,4 +197,35 @@ it('imports tries of a benchmark from a file, and refuses one that says what a c
     expect(document.body.textContent).toContain('never counted with real work')
   )
   expect(asked).toEqual([])
+})
+
+it('tells the host that nothing is held any more, also when a pass is under way or fails', async () => {
+  const send = (command: string, input: object) =>
+    worker(command, contextFor('desktop'), { projectKey: PROJECT, ...input })
+  const report = () => send('workEvidence.read', { view: 'report' })
+  const forget = () => send('workEvidence.act', { action: 'forget', source: 'all' })
+  await send('workEvidence.act', { action: 'follow', on: true })
+  await tick()
+  expect(holdings.at(-1)).toEqual(['collection-1'])
+
+  const answered = Promise.withResolvers<void>()
+  beforeList = () => answered.promise
+  const pass = tick()
+  await vi.waitFor(() => expect(holdings).toHaveLength(3))
+  const forgotten = forget()
+  await vi.waitFor(async () => expect(await report()).toMatchObject({ tasks: [] }))
+  answered.resolve()
+  await Promise.all([pass, forgotten])
+  await tick()
+  expect(holdings.at(-1)).toEqual([])
+  expect(await report()).toMatchObject({ source: { following: false, completedAt: null } })
+
+  await send('workEvidence.act', { action: 'follow', on: true })
+  beforeList = () => Promise.reject(new Error('The host stopped'))
+  expect(await forget()).toEqual({ outcome: 'failed' })
+  beforeList = async () => {}
+  const failed = holdings.length
+  await tick()
+  await tick()
+  expect(holdings.slice(failed)).toEqual([[]])
 })

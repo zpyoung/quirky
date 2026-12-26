@@ -100,6 +100,12 @@ export class WorkEvidenceStore {
       .run(state, at, this.project)
   }
 
+  /** `told` is what the host heard is held here. It hears again once some of that is gone. */
+  noteHeard(told: readonly string[], at: number): void {
+    const held = new Set(this.collections())
+    this.noteCheck(told.every((collection) => held.has(collection)) ? 'ok' : 'unchecked', at)
+  }
+
   /** What a person imported from a file, or everything. */
   forget(source: 'benchmark' | 'all'): void {
     this.store.erase(() => {
@@ -117,21 +123,30 @@ export class WorkEvidenceStore {
    */
   completePass(
     named: ReadonlySet<string>,
-    { withheld, unreadable, at }: { withheld: number; unreadable: number | null; at: number }
+    {
+      told,
+      withheld,
+      unreadable,
+      at
+    }: { told: readonly string[]; withheld: number; unreadable: number | null; at: number }
   ): void {
     const gone = [...this.revisions('chat').keys()].filter((id) => !named.has(id))
-    if (gone.length > 0) {
-      this.store.erase(() => gone.forEach((id) => this.remove(id)))
-    }
-    this.store.transaction(() => {
+    const complete = () => {
+      gone.forEach((id) => this.remove(id))
       this.store.db
         .prepare(
-          `UPDATE work_imports SET state = 'ok', checked_at = ?1, withheld = ?2,
+          `UPDATE work_imports SET withheld = ?2,
              completed_at = CASE WHEN ?3 IS NULL THEN completed_at ELSE ?1 END,
              unreadable = COALESCE(?3, unreadable), removed = removed + ?4 WHERE project_key = ?5`
         )
         .run(at, withheld, unreadable, gone.length, this.project)
-    })
+      this.noteHeard(told, at)
+    }
+    if (gone.length > 0) {
+      this.store.erase(complete)
+    } else {
+      this.store.transaction(complete)
+    }
   }
 
   revisions(source: WorkEvidenceRecord['source']): Map<string, string> {
