@@ -17,7 +17,9 @@ import {
   attachParams,
   CALLER,
   envelope,
-  hostTestState
+  attach,
+  hostTestState,
+  replaceHostTestState
 } from '../agent-session-wire/structured-agent-session-host-test-harness'
 import { ALL_SPENT } from '../check-plan/check-plan-records'
 import { filesNamedIn } from './approved-files'
@@ -76,9 +78,13 @@ beforeEach(async () => {
 })
 
 /** Sends as a client does, and gives what became of it and what the agent was given. */
-async function sendAs(target: StructuredAgentSessionHost, text: string) {
+async function sendAs(target: StructuredAgentSessionHost, text: string, operationId?: string) {
   const body = hostTestMessage(text)
-  const params = { envelope: envelope('agentSession.send', { body }), body }
+  const base = envelope('agentSession.send', { body })
+  const params = {
+    envelope: operationId ? { ...base, clientOperationId: operationId } : base,
+    body
+  }
   const before = dispatch.mock.calls.length
   expect(await target.send(CALLER, params)).toMatchObject({ ok: true })
   const state = await vi.waitFor(async () => {
@@ -97,6 +103,13 @@ async function sendAs(target: StructuredAgentSessionHost, text: string) {
         input.body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
       )
   }
+}
+
+const restartedHost = async () => {
+  const restarted = new StructuredAgentSessionHost({ ...host.deps })
+  replaceHostTestState({ store: host.deps.store, host: restarted })
+  await attach()
+  return restarted
 }
 
 const send = (text: string) => sendAs(host, text)
@@ -120,16 +133,23 @@ it('gives the agent the handoff with the first message, and with no later one', 
 it('never re-arms on ordinary sends after a restart without explicit reauthorization', async () => {
   // Same kill window, but no explicit fresh-start action on the restarted host:
   // ordinary sends must never duplicate, whatever the opener submission says.
-  const opener = await send('Start fresh on this request.')
+  const opener = await sendAs(host, 'Start fresh on this request.', 'first')
   expect(opener.given[0]).toContain(REQUEST)
   await vi.waitFor(() => expect(records.ofSuccessor(SESSION)?.state).toBe('sent'))
-  const restarted = new StructuredAgentSessionHost({ ...host.deps })
-  expect((await sendAs(restarted, 'Go on.')).given).toEqual(['Go on.'])
+  const restarted = await restartedHost()
+  const first = await sendAs(restarted, 'Go on.')
+  expect(first.state).toBe('accepted')
+  expect(first.given).toEqual(['Go on.'])
 })
 
 it('leaves the handoff spent after a restart when the provider turn did land', async () => {
-  await send('Start fresh on this request.')
+  await sendAs(host, 'Start fresh on this request.', 'first')
   await vi.waitFor(() => expect(records.ofSuccessor(SESSION)?.state).toBe('sent'))
+  expect(
+    (await host.journalSnapshot(SESSION)).submissions.some(
+      (s) => s.clientMessageId === 'first' && s.dispatchState === 'accepted'
+    )
+  ).toBe(true)
   const events = acquire.mock.calls.at(-1)?.[0].events
   expect(events).toBeDefined()
   events?.appendItem(
@@ -138,8 +158,10 @@ it('leaves the handoff spent after a restart when the provider turn did land', a
     { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
   )
   await host.flushStreamedEvents(SESSION)
-  const restarted = new StructuredAgentSessionHost({ ...host.deps })
-  expect((await sendAs(restarted, 'Go on.')).given).toEqual(['Go on.'])
+  const restarted = await restartedHost()
+  const first = await sendAs(restarted, 'Go on.')
+  expect(first.state).toBe('accepted')
+  expect(first.given).toEqual(['Go on.'])
 })
 
 it('goes ahead of words that open with a path, and lets a command run alone', async () => {
