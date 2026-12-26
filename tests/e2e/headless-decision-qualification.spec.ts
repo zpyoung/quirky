@@ -68,7 +68,7 @@ const THREE_IMPROVEMENTS: Omit<ViewSpec, 'title'> = {
             options: [
               { value: 'cache-index', label: 'Cache the index' },
               { value: 'split-tests', label: 'Split the test suite' },
-              { value: 'docs-pass', label: 'Docs pass' }
+              { value: 'docs-refresh', label: 'Docs pass' }
             ]
           }
         }
@@ -184,14 +184,14 @@ test('FAB-83: two of three improvements answered once, readable paired, prose wi
       await expect.poll(async () => (await chat.card())?.version, { timeout: 60_000 }).toBe(2)
 
       const operation = operationId()
-      const chosen = { improvements: ['cache-index', 'docs-pass'] }
+      const chosen = { improvements: ['cache-index', 'docs-refresh'] }
       const answered = await reply(phone, await chat.replyParams(operation, chosen))
       expect(answered.ok).toBe(true)
       if (answered.ok) {
         expect(answered.reply.fields).toEqual([
           expect.objectContaining({
             id: 'improvements',
-            value: ['cache-index', 'docs-pass'],
+            value: ['cache-index', 'docs-refresh'],
             optionLabels: ['Cache the index', 'Docs pass']
           })
         ])
@@ -224,7 +224,7 @@ test('FAB-83: two of three improvements answered once, readable paired, prose wi
       expect(second).toMatchObject({ ok: false, reason: 'answered' })
       if (!second.ok && second.reason === 'answered' && second.reply) {
         expect(second.reply.fields).toEqual([
-          expect.objectContaining({ id: 'improvements', value: ['cache-index', 'docs-pass'] })
+          expect.objectContaining({ id: 'improvements', value: ['cache-index', 'docs-refresh'] })
         ])
       }
       expect((await chat.answers()).length).toBe(1)
@@ -244,7 +244,7 @@ test('FAB-83: two of three improvements answered once, readable paired, prose wi
           { timeout: 90_000 }
         )
         .toBe(true)
-      await chat.send('I choose cache-index and docs-pass. Skip split-tests.')
+      await chat.send('I choose cache-index and docs-refresh. Skip split-tests.')
       await expect
         .poll(
           async () =>
@@ -252,7 +252,7 @@ test('FAB-83: two of three improvements answered once, readable paired, prose wi
               ({ body }) =>
                 body.kind === 'message' &&
                 body.role === 'user' &&
-                JSON.stringify(body.blocks).includes('I choose cache-index and docs-pass')
+                JSON.stringify(body.blocks).includes('I choose cache-index and docs-refresh')
             ),
           { timeout: 30_000 }
         )

@@ -205,7 +205,7 @@ async function publishDecisionCard() {
   const open = ['open', '--spec', spec('First plan'), '--placement', placement]
   const opened = await runVisualCli(open)
   if (opened.code !== 0) {
-    return
+    return false
   }
   const { viewId, operationId } = JSON.parse(opened.stdout).result
   const gate = join(dirname(launchLog), 'revise-decision-card')
@@ -217,6 +217,7 @@ async function publishDecisionCard() {
   await update('Latest plan')
   await update('Delayed plan')
   await runVisualCli([...open, '--operation-id', operationId])
+  return true
 }
 
 async function startTurn(frame) {
@@ -265,8 +266,8 @@ async function startTurn(frame) {
     return
   }
   if (prompt.includes('Publish a decision card')) {
-    await publishDecisionCard()
-    finishTurn('The decision card is ready.')
+    const published = await publishDecisionCard()
+    finishTurn(published ? 'The decision card is ready.' : 'Visual refused.')
     return
   }
   const guideExample = requestedGuideExample(prompt)

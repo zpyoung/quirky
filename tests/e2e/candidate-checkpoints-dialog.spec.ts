@@ -55,7 +55,7 @@ test('record, preview the loss, confirm, and clean up a copy from the dialog', a
 
     await dialog.getByRole('button', { name: 'Record candidate now' }).click()
     await expect(dialog.getByText(/Recorded as candidate 1/)).toBeVisible()
-    await expect(dialog.getByText('Candidate 1')).toBeVisible()
+    await expect(dialog.getByText('Candidate 1', { exact: true })).toBeVisible()
     await capture(page, testInfo, 'candidates-recorded')
 
     await writeFile(join(repo, 'a.txt'), 'a changed\n')
