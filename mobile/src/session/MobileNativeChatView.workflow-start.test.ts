@@ -101,3 +101,54 @@ describe('MobileNativeChatView: starting a workflow from the composer', () => {
     expect(drafts.state.composerText).toBe('And add a CSV option')
   })
 })
+
+describe('MobileNativeChatView: a command sent before the chat knows its workflows', () => {
+  installChatViewHooks()
+
+  async function sendEarly() {
+    const catalog = deferredPromise<RpcResponse>()
+    const client = rpcTestClient((method) =>
+      method === 'plugins.workflowCatalog'
+        ? catalog.promise
+        : method === 'agentSession.history'
+          ? rpcOk({ ok: true, page: { fence: 1 } })
+          : rpcOk(null)
+    )
+    const onSend = vi.fn(async () => true)
+    await render({ itemSource: { client, sessionId: 'session-a' }, composerText: COMMAND, onSend })
+    let sent!: Promise<boolean>
+    await act(async () => {
+      sent = composer().props.onSend(COMMAND)
+    })
+    expect(onSend).not.toHaveBeenCalled()
+    return {
+      onSend,
+      client,
+      answer: async (response: RpcResponse) => {
+        await act(async () => catalog.resolve(response))
+        await act(async () => expect(await sent).toBe(true))
+      }
+    }
+  }
+
+  it('starts the workflow once the host lists it', async () => {
+    const { onSend, client, answer } = await sendEarly()
+
+    await answer(rpcOk([ROUTE]))
+
+    expect(client.sendRequest).toHaveBeenCalledWith(
+      'agentSession.workflow.act',
+      expect.objectContaining({ event: { kind: 'start', text: 'Redesign the export page' } }),
+      expect.anything()
+    )
+    expect(onSend).not.toHaveBeenCalled()
+  })
+
+  it('sends it as text when the host lists none', async () => {
+    const { onSend, answer } = await sendEarly()
+
+    await answer(rpcFail('method_not_found'))
+
+    expect(onSend).toHaveBeenCalledWith(COMMAND)
+  })
+})

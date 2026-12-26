@@ -36,6 +36,10 @@ import type { ComposerMentions, ComposerSubmit } from '../composer/composer-type
 import { sendConsultRoute } from '../consult/consult-route-send'
 import type { ConsultController } from '../consult/use-consult'
 import type { ChatReplyTarget } from '../turn/ChatReply'
+import {
+  useHeldWorkflowCommands,
+  type WorkflowCommandHold
+} from '../workflows/use-workflow-command-hold'
 import { useAgentMentionDirectory } from './use-agent-mention-directory'
 
 type Controller = ReturnType<typeof useStructuredAgentSession>
@@ -73,6 +77,7 @@ export type ChatComposerSubmitInput = {
   workflow?: {
     pendingCommand?: string
     commands: { title: string; slashCommand: string }[]
+    hold?: WorkflowCommandHold
     start: (idea: string) => Promise<boolean>
   }
   consult?: ConsultController
@@ -174,7 +179,7 @@ export function useChatComposerSubmit(input: ChatComposerSubmitInput): {
     return outcome.ok
   }
 
-  const sendToChat: ComposerSubmit = (text, attachments, options) => {
+  const routeToChat: ComposerSubmit = (text, attachments, options) => {
     if (sendBlockedReason !== null) {
       onError(sendBlockedReason)
       return false
@@ -260,6 +265,8 @@ export function useChatComposerSubmit(input: ChatComposerSubmitInput): {
     }
     return result
   }
+  const sendOrHold = useHeldWorkflowCommands(workflow?.hold, routeToChat)
+  const sendToChat = sendBlockedReason === null ? sendOrHold : routeToChat
   const onSubmit: ComposerSubmit = (text, attachments, options) => {
     if (noEngine) {
       onError(noChatEngineMessage())

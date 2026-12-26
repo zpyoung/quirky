@@ -12,6 +12,7 @@ import { WorkflowPanel } from '../workflows/WorkflowControls'
 import { useWorkflowPending } from '../workflows/workflow-pending-launches'
 import { useWorkflow } from '../workflows/use-workflow'
 import { useChatWorkflowStart } from '../workflows/use-chat-workflow-start'
+import { useWorkflowCommandHold } from '../workflows/use-workflow-command-hold'
 import { PlanPanel } from '../panels/PlanPanel'
 import { VisualPanel } from '../panels/VisualPanel'
 import { ChatErrorActionsProvider } from '../turn/chat-error-actions'
@@ -180,6 +181,15 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
     launch: provisionalLaunch,
     start: workflow.start
   })
+  // A chat that has no runtime yet drops a start.
+  const workflowHold = useWorkflowCommandHold(
+    workflow.catalogPending ||
+      (target.kind === 'local' &&
+        workflow.commands.length > 0 &&
+        provisionalLaunch.transportEnabled &&
+        controller.fence === null),
+    sessionId
+  )
   const workflowKey = workflow.snapshot?.instanceId ?? (workflowAwaitsIdea ? 'pending' : null)
   const [panelOpenedFor, setPanelOpenedFor] = useState<string | null>(null)
   if (workflowKey !== null && panelOpenedFor !== workflowKey) {
@@ -295,6 +305,7 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
                         workflow: {
                           pendingCommand,
                           commands: workflow.commands,
+                          hold: workflowHold,
                           start: startWorkflow
                         },
                         consult

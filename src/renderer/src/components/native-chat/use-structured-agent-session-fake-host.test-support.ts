@@ -86,7 +86,7 @@ const state: FakeHostState = {
   answer: () => undefined
 }
 
-function historyPage(
+export function historyPage(
   sessionId: string,
   items: AgentJournalRenderItem[],
   hasOlder: boolean
