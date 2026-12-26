@@ -395,3 +395,70 @@ it('previews historical tasks without applying any of them', () => {
   expect(preview.every(({ isRecommendationOnly }) => isRecommendationOnly)).toBe(true)
   expect(preview.every(({ rollbackDigest }) => rollbackDigest === defaultDigest)).toBe(true)
 })
+
+const withUncertainty = (
+  verdict: EvaluationVerdict,
+  metricId: string,
+  uncertainty: { low: number | null; high: number | null } | null
+): EvaluationVerdict => ({
+  ...verdict,
+  candidate: {
+    ...verdict.candidate,
+    measurements: {
+      ...verdict.candidate.measurements,
+      [metricId]: { ...verdict.candidate.measurements[metricId], uncertainty }
+    }
+  }
+})
+
+it('prefers by the conservative bound, not the point value', () => {
+  const fastWide = withUncertainty(verdictOf(fastDigest, [0.85, 100_000, 60_000]), 'cost', {
+    low: 90_000,
+    high: 500_000
+  })
+  const picked = recommendSelection(
+    inputOf({
+      verdicts: [fastWide, verdictOf(recallDigest, [0.97, 200_000, 300_000])]
+    })
+  )
+  expect(picked).toMatchObject({ kind: 'target', configurationDigest: recallDigest })
+  expect(standingOf(picked, fastDigest)).toMatchObject({ standing: 'eligible' })
+})
+
+it('excludes a target whose preference metric has no readable range', () => {
+  const fastUnknown = withUncertainty(verdictOf(fastDigest, [0.85, 100_000, 60_000]), 'cost', null)
+  const picked = recommendSelection(inputOf({ verdicts: [fastUnknown] }))
+  expect(picked).toMatchObject({ kind: 'default', configurationDigest: defaultDigest })
+  expect(standingOf(picked, fastDigest).codes).toContain('selection_cost_unknown')
+})
+
+it('reads a quality floor on the conservative bound', () => {
+  const fastThin = withUncertainty(verdictOf(fastDigest, [0.85, 100_000, 60_000]), 'recall', {
+    low: 0.7,
+    high: 0.9
+  })
+  const picked = recommendSelection(inputOf({ verdicts: [fastThin] }))
+  expect(picked).toMatchObject({ kind: 'default', configurationDigest: defaultDigest })
+  expect(standingOf(picked, fastDigest).codes).toContain('selection_floor_failed')
+})
+
+it('falls back when an explicit choice was withdrawn, and pauses when the default was too', () => {
+  const fast = [verdictOf(fastDigest, [0.85, 100_000, 60_000])]
+  const fallenBack = recommendSelection(
+    inputOf({
+      explicitChoiceDigest: recallDigest,
+      withdrawnDigests: [recallDigest],
+      verdicts: fast
+    })
+  )
+  expect(fallenBack).toMatchObject({ kind: 'default', configurationDigest: defaultDigest })
+  expect(codesOf(fallenBack.reasons)).toContain('selection_candidate_withdrawn')
+  const paused = recommendSelection(
+    inputOf({
+      explicitChoiceDigest: recallDigest,
+      withdrawnDigests: [recallDigest, defaultDigest],
+      verdicts: fast
+    })
+  )
+  expect(paused).toMatchObject({ kind: 'paused', configurationDigest: null })
+})

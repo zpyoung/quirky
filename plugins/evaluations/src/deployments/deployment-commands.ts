@@ -8,7 +8,12 @@ import {
 } from '../dataset/dataset-commands'
 import { DatasetProblem, holdsSealedCases } from '../dataset/case-store'
 import { EvaluatorVault } from '../dataset/evaluator-vault'
-import { sha256Schema, tokenSchema, type DecisionReason } from '../evidence/evidence-records'
+import {
+  isSameActor,
+  sha256Schema,
+  tokenSchema,
+  type DecisionReason
+} from '../evidence/evidence-records'
 import { ownerActor } from '../evidence/owner-actor'
 import { EXPERIMENT, openRun } from '../experiments/experiment-run'
 import { storedVerdicts } from '../experiments/experiment-results'
@@ -66,6 +71,7 @@ const actInput = z.discriminatedUnion('action', [
     action: z.literal('assign'),
     deploymentId,
     unitId: tokenSchema,
+    // Accepted only so an older panel keeps working; the value is never trusted as an observation.
     providersDigest: sha256Schema.nullable().default(null)
   }),
   z.strictObject({
@@ -148,6 +154,7 @@ function describe(
     isCandidateSelected: state.selectionDigest === state.plan.candidateDigest,
     candidateDigest: state.plan.candidateDigest,
     priorDigest: state.plan.priorDigest,
+    providersDigest: state.providersDigest,
     scoringDigest: state.plan.scoring.digest,
     shortlistDigest: state.plan.shortlistDigest,
     budget: state.plan.budget,
@@ -270,6 +277,17 @@ export async function changeDeployments(
           if (!frozen.ok) {
             return refused(frozen.reasons)
           }
+          // The reviewer in the file must be the person acting now, never a forged actor:
+          // only that reviewer can qualify or approve this deployment live later.
+          if (!isSameActor(frozen.frozen.plan.reviewer.actor, by)) {
+            return refused([
+              {
+                code: 'deployment_reviewer_not_caller',
+                subject: frozen.frozen.plan.reviewer.decisionId,
+                evidenceIds: []
+              }
+            ])
+          }
           const opened = openDeployment(records, project, frozen.frozen, now)
           return opened.ok
             ? { ok: true, deploymentId: frozen.frozen.plan.deploymentId }
@@ -299,13 +317,31 @@ export async function changeDeployments(
           return done.ok ? { ok: true } : refused(done.reasons)
         }
         case 'assign': {
+          // This command path cannot observe which provider is available today: a historical
+          // verdict digest proves nothing about the present. New live assignments are therefore
+          // unavailable here (no mutation, no provider call); only the store-level execution
+          // owner, holding a genuine current observation, may pin them. Replays of an already
+          // pinned unit and non-acting shadow assignments keep working. Any providersDigest in
+          // the request is legacy panel input and is ignored.
+          const state =
+            loadDeployment(records, deploymentKey(project, input.deploymentId))?.state ?? null
+          const isPinned = state?.assignments.some((entry) => entry.unitId === input.unitId)
+          if (state?.phase === 'trial' && isPinned !== true) {
+            return refused([
+              {
+                code: 'deployment_live_assignment_unavailable',
+                subject: input.deploymentId,
+                evidenceIds: []
+              }
+            ])
+          }
           const done = assignUnit(
             records,
             deploymentKey(project, input.deploymentId),
             input.unitId,
             by,
             now,
-            input.providersDigest
+            null
           )
           return done.ok ? { ok: true, arm: done.assignment.arm } : refused(done.reasons)
         }

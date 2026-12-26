@@ -338,3 +338,38 @@ it('refuses the handoff for recorded evidence and for a simulated verdict', asyn
     })
   ).toMatchObject({ reasons: [{ code: 'evidence_simulated' }] })
 })
+
+it('refuses a handoff whose reviewer is not the person handing it over', async () => {
+  const { act, records } = await open()
+  const { rules, verdicts } = await scenario('launched')
+  await seedVerdicts(records, verdicts)
+  const published = publishFrontier(
+    records,
+    projectKey,
+    {
+      rules,
+      entries: verdicts.flatMap((verdict) => frontierEntriesFrom(verdict, null)),
+      baselineDigest: priorDigest
+    },
+    20
+  )
+  if (!published.ok) {
+    throw new Error(JSON.stringify(published.reasons))
+  }
+  await act({
+    action: 'name-candidate',
+    frontierId: published.key.stateId,
+    digest: published.digest,
+    choice: candidateDigest
+  })
+  const forged = planFile()
+  forged.reviewer = { ...forged.reviewer, actor: { kind: 'user', id: 'somebody-else' } }
+  uploads.add(`${projectKey}/handoff-forged`, 0, JSON.stringify(forged))
+  expect(
+    await act({
+      action: 'handoff',
+      frontierId: published.key.stateId,
+      uploadId: 'handoff-forged'
+    })
+  ).toMatchObject({ reasons: [{ code: 'deployment_reviewer_not_caller' }] })
+})

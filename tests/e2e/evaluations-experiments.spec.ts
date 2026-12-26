@@ -195,7 +195,7 @@ test('compares two changes by hand, from a plan file to the trade-offs', async (
     }
     await press('Deployments')
     await expect(frame.getByText('No deployments yet.')).toBeVisible()
-    await panel.chooseFile('New deployment plan', {
+    const deploymentPlan = {
       format: 'quirky.deployment-plan',
       version: 1,
       deploymentId: 'deployment-e2e',
@@ -214,7 +214,7 @@ test('compares two changes by hand, from a plan file to the trade-offs', async (
       scoring: { id: 'hidden-tests', revision: 1, digest: digest('scoring') },
       shortlistDigest: null,
       reviewer: {
-        actor: { kind: 'user', id: 'owner' },
+        actor: { kind: 'user', id: 'trusted-local:desktop' },
         decisionId: 'review-e2e',
         decidedAt: 1,
         expiresAt: 4_102_444_800_000
@@ -224,7 +224,19 @@ test('compares two changes by hand, from a plan file to the trade-offs', async (
       observationWindowMs: 86_400_000,
       liveTrialPercent: 25,
       criticalConstraints: ['clean-controls-pass']
+    }
+    // A plan naming somebody else as reviewer is refused: the file's actor is never trusted.
+    await panel.chooseFile('New deployment plan', {
+      ...deploymentPlan,
+      reviewer: {
+        ...deploymentPlan.reviewer,
+        actor: { kind: 'user', id: 'mallory' }
+      }
     })
+    await expect(
+      frame.getByText("Only the plan's reviewer can open this deployment.")
+    ).toBeVisible()
+    await panel.chooseFile('New deployment plan', deploymentPlan)
     await expect(frame.getByText('Shorter prompt rollout')).toBeVisible()
     await press('Shorter prompt rollout')
     await expect(frame.getByText('No verdict has qualified this candidate yet.')).toBeVisible()
