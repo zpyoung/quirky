@@ -335,6 +335,7 @@ const ComposerBody = forwardRef<ComposerHandle, ComposerBodyProps>(
           draftScopeKey={structuredAgentSessionDraftScopeKey(sessionId)}
           disabled={unavailableHint !== undefined || noEngine || engineUnresolved}
           acceptsImages={acceptsImages}
+          {...(workflow?.hold?.cancel ? { cancelHeldCommand: workflow.hold.cancel } : {})}
           commands={commands}
           onRunCommand={onRunCommand}
           {...(fork ? { fork } : {})}

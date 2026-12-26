@@ -12,11 +12,13 @@ import { WorkflowPanel } from '../workflows/WorkflowControls'
 import { useWorkflowPending } from '../workflows/workflow-pending-launches'
 import { useWorkflow } from '../workflows/use-workflow'
 import { useChatWorkflowStart } from '../workflows/use-chat-workflow-start'
+import { useWorkflowCommandHold } from '../workflows/use-workflow-command-hold'
 import { PlanPanel } from '../panels/PlanPanel'
 import { VisualPanel } from '../panels/VisualPanel'
 import { ChatErrorActionsProvider } from '../turn/chat-error-actions'
 import { ChatDeliveryNoticesContext } from '../turn/chat-delivery-error'
 import { useChatMarkdownWiring } from '../turn/use-chat-markdown-wiring'
+import { workflowRequest } from '../composer/composer-commands'
 import type { ComposerHandle } from '../composer/composer-types'
 import { BackgroundTasksPanel } from './BackgroundTasksPanel'
 import { ChatFindBar } from './ChatFindBar'
@@ -180,6 +182,15 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
     launch: provisionalLaunch,
     start: workflow.start
   })
+  // A chat that has no runtime yet drops a start.
+  const dropsStart =
+    target.kind === 'local' && provisionalLaunch.transportEnabled && controller.fence === null
+  const workflowHold = useWorkflowCommandHold(
+    (text) =>
+      workflow.catalogPending ||
+      (dropsStart && workflowRequest(text, workflow.commands, pendingCommand) !== null),
+    sessionId
+  )
   const workflowKey = workflow.snapshot?.instanceId ?? (workflowAwaitsIdea ? 'pending' : null)
   const [panelOpenedFor, setPanelOpenedFor] = useState<string | null>(null)
   if (workflowKey !== null && panelOpenedFor !== workflowKey) {
@@ -295,6 +306,7 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
                         workflow: {
                           pendingCommand,
                           commands: workflow.commands,
+                          hold: workflowHold,
                           start: startWorkflow
                         },
                         consult

@@ -36,6 +36,10 @@ import type { ComposerMentions, ComposerSubmit } from '../composer/composer-type
 import { sendConsultRoute } from '../consult/consult-route-send'
 import type { ConsultController } from '../consult/use-consult'
 import type { ChatReplyTarget } from '../turn/ChatReply'
+import {
+  useHeldWorkflowCommands,
+  type WorkflowCommandHold
+} from '../workflows/use-workflow-command-hold'
 import { useAgentMentionDirectory } from './use-agent-mention-directory'
 
 type Controller = ReturnType<typeof useStructuredAgentSession>
@@ -73,6 +77,7 @@ export type ChatComposerSubmitInput = {
   workflow?: {
     pendingCommand?: string
     commands: { title: string; slashCommand: string }[]
+    hold?: WorkflowCommandHold
     start: (idea: string) => Promise<boolean>
   }
   consult?: ConsultController
@@ -174,7 +179,10 @@ export function useChatComposerSubmit(input: ChatComposerSubmitInput): {
     return outcome.ok
   }
 
-  const sendToChat: ComposerSubmit = (text, attachments, options) => {
+  const routeToChat = (
+    late: boolean,
+    ...[text, attachments, options]: Parameters<ComposerSubmit>
+  ): ReturnType<ComposerSubmit> => {
     if (sendBlockedReason !== null) {
       onError(sendBlockedReason)
       return false
@@ -186,6 +194,15 @@ export function useChatComposerSubmit(input: ChatComposerSubmitInput): {
         ? workflowRequest(text, workflow.commands, workflow.pendingCommand)
         : null
     if (workflow && idea !== null) {
+      if (late) {
+        onError(
+          translate(
+            'components.chat.composer.commandNotReady',
+            'The chat is still loading. Send the command again in a moment.'
+          )
+        )
+        return false
+      }
       return workflow.start(idea)
     }
     const route = consult?.served ? consultSendRoute(text, attachments.length > 0) : null
@@ -260,6 +277,11 @@ export function useChatComposerSubmit(input: ChatComposerSubmitInput): {
     }
     return result
   }
+  const sendNow: ComposerSubmit = (...message) => routeToChat(false, ...message)
+  const sendOrHold = useHeldWorkflowCommands(workflow?.hold, sendNow, (...message) =>
+    routeToChat(true, ...message)
+  )
+  const sendToChat = sendBlockedReason === null ? sendOrHold : sendNow
   const onSubmit: ComposerSubmit = (text, attachments, options) => {
     if (noEngine) {
       onError(noChatEngineMessage())
