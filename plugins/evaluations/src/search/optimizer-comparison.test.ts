@@ -58,10 +58,12 @@ beforeEach(() => {
 })
 afterEach(() => db.close())
 
-/** An unbilled provider: every chat ends at once with the same scripted reply. */
-function fakeSessions(reply: Artifact, now: () => number) {
+/** An unbilled provider: every chat ends at once with the next scripted reply in sequence. */
+function fakeSessions(replies: readonly Artifact[], now: () => number) {
   const contexts = new Map<string, { request: DraftRequest; artifact: JsonValue }>()
   const requests = new Map<string, DraftRequest>()
+  const replyOfSession = new Map<string, Artifact>()
+  let started = 0
   const hosts = {
     accessSupport: async () => ({
       isolated: true,
@@ -72,9 +74,14 @@ function fakeSessions(reply: Artifact, now: () => number) {
       reason: null
     }),
     startChat: async (input: { operationId: string; model?: string | null }) => {
+      const sessionId = `session-${input.operationId}`
+      if (!replyOfSession.has(sessionId)) {
+        replyOfSession.set(sessionId, replies[Math.min(started, replies.length - 1)])
+        started += 1
+      }
       return {
         status: 'started' as const,
-        sessionId: `session-${input.operationId}`,
+        sessionId,
         agent: 'claude',
         model: input.model ?? null,
         startedAt: new Date(now()).toISOString()
@@ -113,7 +120,7 @@ function fakeSessions(reply: Artifact, now: () => number) {
         text: JSON.stringify({
           hypothesis: 'A sharper prompt passes the same tests for less.',
           expectedTradeoff: 'Same time, less cost.',
-          artifact: reply
+          artifact: replyOfSession.get(sessionId) ?? replies.at(-1)
         }),
         isComplete: true,
         outcome: 'completed' as const
@@ -206,7 +213,11 @@ async function runSearch(
   }
 }
 
-function optimizerPorts(scripted: ScriptedSearch, reply: Artifact, result: Result): SearchPorts {
+function optimizerPorts(
+  scripted: ScriptedSearch,
+  reply: Artifact | readonly Artifact[],
+  result: Result
+): SearchPorts {
   scripted.scorer.nature = 'measured'
   scripted.scorer.scriptOf = (request) => ({
     costMicros: 40,
@@ -218,7 +229,7 @@ function optimizerPorts(scripted: ScriptedSearch, reply: Artifact, result: Resul
       ) as JsonValue
     }
   })
-  const fake = fakeSessions(reply, () => scripted.now)
+  const fake = fakeSessions(Array.isArray(reply) ? reply : [reply], () => scripted.now)
   const worker = optimizerWorker({
     hosts: fake.hosts,
     contractsOf: () => Object.fromEntries(OPTIMIZER_CONTRACTS.map((name) => [name, 1])),
@@ -260,23 +271,25 @@ function optimizerPorts(scripted: ScriptedSearch, reply: Artifact, result: Resul
 }
 
 it('reports a neutral result when plain drafting and the optimizer propose the same draft', async () => {
-  const artifacts = [artifact('draft 1')]
-  const manualPorts = new ScriptedSearch([GOOD])
+  // Three attempts, no target: both arms draft and score the same three artifacts at the
+  // same per-draft and per-score costs, so standings, spend and shortlist must match exactly.
+  const artifacts = [artifact('draft 1'), artifact('draft 2'), artifact('draft 3')]
+  const manualPorts = new ScriptedSearch([GOOD, GOOD, GOOD])
   const manual = await runSearch(manualPorts, manualPorts, simulated(BASELINE_SCORE), artifacts)
-  const scripted = new ScriptedSearch([GOOD])
+  const scripted = new ScriptedSearch([GOOD, GOOD, GOOD])
   const optimizer = await runSearch(
-    optimizerPorts(scripted, artifact('draft 1'), GOOD),
+    optimizerPorts(scripted, artifacts, GOOD),
     scripted,
     BASELINE_SCORE,
     artifacts
   )
   expect(optimizer.shortlistPrompts).toEqual(manual.shortlistPrompts)
-  expect(optimizer.shortlistPrompts).toEqual([0])
+  expect(optimizer.shortlistPrompts).toEqual([0, 1, 2])
   expect(optimizer.standings).toEqual(manual.standings)
   expect(optimizer.spend).toBe(manual.spend)
   // Provenance stays labelled: the scripted lane never reports measured, and vice versa.
-  expect(manual.natures).toEqual(['simulated'])
-  expect(optimizer.natures).toEqual(['measured'])
+  expect(manual.natures).toEqual(['simulated', 'simulated', 'simulated'])
+  expect(optimizer.natures).toEqual(['measured', 'measured', 'measured'])
 })
 
 it('reports a negative result when the optimizer proposes no change, and keeps the spend', async () => {
