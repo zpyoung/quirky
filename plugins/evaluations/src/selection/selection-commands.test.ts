@@ -265,7 +265,7 @@ it('derives the default from the matching rule or the stored default, never from
   })
 })
 
-it('treats mixed provider evidence as drift, and pauses when the default is withdrawn', async () => {
+it('refuses mixed provider evidence outright, and pauses when the default is withdrawn', async () => {
   const { act, records } = await open()
   uploads.add(`${projectKey}/rule-1`, 0, JSON.stringify(ruleFile()))
   await act({ action: 'add', uploadId: 'rule-1' })
@@ -279,11 +279,7 @@ it('treats mixed provider evidence as drift, and pauses when the default is with
   ])
   await act({ action: 'set-enabled', isEnabled: true })
   expect(await act(recommend())).toMatchObject({
-    ok: true,
-    recommendation: {
-      kind: 'default',
-      reasons: [{ code: 'selection_provider_drift' }]
-    }
+    reasons: [{ code: 'selection_providers_mixed' }]
   })
 
   const withdrawn = await open()
@@ -315,5 +311,81 @@ it('treats mixed provider evidence as drift, and pauses when the default is with
   expect(await withdrawn.act(recommend())).toMatchObject({
     ok: true,
     recommendation: { kind: 'paused', configurationDigest: null }
+  })
+})
+
+it('fails closed when a stored frontier is damaged instead of treating it as no withdrawals', async () => {
+  const { act, records } = await open()
+  uploads.add(`${projectKey}/rule-1`, 0, JSON.stringify(ruleFile()))
+  await act({ action: 'add', uploadId: 'rule-1' })
+  const verdict = verdictOf()
+  await seedVerdicts(records, [verdict])
+  const published = publishFrontier(
+    records,
+    projectKey,
+    {
+      rules: frontierRulesFrom(plan, 0),
+      entries: frontierEntriesFrom(verdict, null),
+      baselineDigest: priorDigest
+    },
+    20
+  )
+  if (!published.ok) {
+    throw new Error(JSON.stringify(published.reasons))
+  }
+  const key = published.key
+  const stored = records.state(key)
+  if (stored === null) {
+    throw new Error('frontier_missing')
+  }
+  records.saveState(key, stored.revision, { state: { bogus: true }, isOpen: true, at: 30 })
+  await act({ action: 'set-enabled', isEnabled: true })
+  expect(await act(recommend())).toMatchObject({ problem: 'frontier_changed_in_store' })
+})
+
+it('fails closed when a stored rule is damaged, and refuses an expired matched default', async () => {
+  const damaged = await open()
+  uploads.add(`${projectKey}/rule-1`, 0, JSON.stringify(ruleFile()))
+  await damaged.act({ action: 'add', uploadId: 'rule-1' })
+  const ruleKey = {
+    projectKey,
+    kind: 'selection-rule',
+    stateId: 'rule-1'
+  }
+  const storedRule = damaged.records.state(ruleKey)
+  if (storedRule === null) {
+    throw new Error('rule_missing')
+  }
+  damaged.records.saveState(ruleKey, storedRule.revision, {
+    state: { bogus: true },
+    isOpen: true,
+    at: 30
+  })
+  expect(await damaged.read({ view: 'list' })).toMatchObject({
+    problem: 'selection_records_damaged'
+  })
+
+  const expired = await open()
+  uploads.add(
+    `${projectKey}/rule-expired`,
+    0,
+    JSON.stringify(
+      ruleFile({
+        approver: {
+          actor: owner,
+          decisionId: 'review-1',
+          decidedAt: 100,
+          expiresAt: 2_000
+        }
+      })
+    )
+  )
+  expect(await expired.act({ action: 'add', uploadId: 'rule-expired' })).toMatchObject({
+    ok: true,
+    ruleId: 'rule-1'
+  })
+  await expired.act({ action: 'set-enabled', isEnabled: true })
+  expect(await expired.act(recommend())).toMatchObject({
+    reasons: [{ code: 'selection_no_default' }]
   })
 })

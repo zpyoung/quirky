@@ -86,12 +86,18 @@ function loadRules(records: EvaluationRecords, project: string): FrozenSelection
     if (stored === null) {
       return []
     }
+    // A rule that can't be read or no longer matches its digest is not skipped: selection
+    // fails closed rather than deriving a route from the rules that happen to survive.
+    let parsed: { rule: FrozenSelectionRule['rule']; digest: string }
     try {
-      const parsed = ruleStateSchema.parse(stored.state)
-      return isSelectionRuleIntact(parsed) ? [parsed] : []
+      parsed = ruleStateSchema.parse(stored.state)
     } catch {
-      return []
+      throw new DatasetProblem('selection_records_damaged')
     }
+    if (!isSelectionRuleIntact(parsed)) {
+      throw new DatasetProblem('selection_records_damaged')
+    }
+    return [parsed]
   })
   return rules.sort((left, right) => (left.rule.ruleId < right.rule.ruleId ? -1 : 1))
 }
@@ -108,7 +114,7 @@ function loadSettings(records: EvaluationRecords, project: string): SettingsStat
   try {
     return settingsStateSchema.parse(stored.state)
   } catch {
-    return null
+    throw new DatasetProblem('selection_records_damaged')
   }
 }
 
@@ -137,15 +143,21 @@ function withdrawnCandidateDigests(records: EvaluationRecords, project: string):
   ]
   const subjects = new Set<string>()
   for (const key of keys) {
+    // A frontier that can't be read is never treated as "no withdrawals": that could
+    // recommend exactly the configuration its withdrawal retired. Fail closed instead.
+    let loaded: ReturnType<typeof loadFrontier>
     try {
-      const loaded = loadFrontier(records, key)
-      for (const event of loaded?.record.events ?? []) {
-        if (event.kind === 'candidate-withdrawn') {
-          subjects.add(event.subject)
-        }
-      }
+      loaded = loadFrontier(records, key)
     } catch {
-      // A damaged frontier contributes no withdrawals; its own reads say so.
+      throw new DatasetProblem('frontier_changed_in_store')
+    }
+    if (loaded === null) {
+      throw new DatasetProblem('frontier_changed_in_store')
+    }
+    for (const event of loaded.record.events) {
+      if (event.kind === 'candidate-withdrawn') {
+        subjects.add(event.subject)
+      }
     }
   }
   return [...subjects]
@@ -317,12 +329,16 @@ export async function changeSelection(
               verdicts.flatMap(({ basis }) => (basis.providers === null ? [] : [basis.providers]))
             )
           ].sort()
-          const providersDigest =
-            providerDigests.length === 0
-              ? null
-              : providerDigests.length === 1
-                ? providerDigests[0]
-                : canonicalDigest('selection-providers', providerDigests)
+          if (providerDigests.length > 1) {
+            return refused([
+              {
+                code: 'selection_providers_mixed',
+                subject: providerDigests.join(':'),
+                evidenceIds: []
+              }
+            ])
+          }
+          const providersDigest = providerDigests[0] ?? null
           const approvedDigests = new Set([
             ...rules.flatMap(({ rule }) => [
               rule.defaultDigest,
@@ -345,8 +361,11 @@ export async function changeSelection(
             ])
           }
           const matched = rules.filter(({ rule }) => matchesSelectionRule(rule, input.task))
+          const matchedActive = matched.filter(({ rule }) => now <= rule.approver.expiresAt)
           const approvedDefault =
-            matched.length === 1 ? matched[0].rule.default : (settings?.approvedDefault ?? null)
+            matchedActive.length === 1
+              ? matchedActive[0].rule.default
+              : (settings?.approvedDefault ?? null)
           if (approvedDefault === null) {
             return refused([
               { code: 'selection_no_default', subject: input.task.projectKey, evidenceIds: [] }

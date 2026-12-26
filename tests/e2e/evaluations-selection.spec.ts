@@ -51,17 +51,17 @@ const rule = {
   eligibility: {
     minimumUnits: 1,
     followUpMs: 1,
-    expiresAt: 4_102_444_800_000,
+    expiresAt: Date.now() + 86_400_000,
     requiredConstraints: [],
     floors: []
   },
   preference: 'lowest-cost',
   qualityMetricId: null,
   approver: {
-    actor: { kind: 'user', id: 'owner' },
+    actor: { kind: 'user', id: 'trusted-local:desktop' },
     decisionId: 'review-e2e',
-    decidedAt: 1,
-    expiresAt: 4_102_444_800_000
+    decidedAt: Date.now() - 60_000,
+    expiresAt: Date.now() + 86_400_000
   }
 }
 
@@ -102,8 +102,8 @@ test('recommends only, from a stored rule, with the approved default as fallback
       approver: {
         actor: { kind: 'user', id: 'mallory' },
         decisionId: 'review-e2e',
-        decidedAt: 1,
-        expiresAt: 4_102_444_800_000
+        decidedAt: Date.now() - 60_000,
+        expiresAt: Date.now() + 86_400_000
       }
     })
     await expect(frame.getByText('The rule’s approver isn’t you.')).toBeVisible()
