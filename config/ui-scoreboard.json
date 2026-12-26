@@ -2030,6 +2030,13 @@
         "tests/e2e/paired-loop-controls.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "delegation-routing-settings",
+      "sourceSha": "487ac4a09a14e997977129f3a5aac018059eaf00",
+      "runId": 51978405526,
+      "specs": ["tests/e2e/delegation-routing-settings.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
