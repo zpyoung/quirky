@@ -1,6 +1,7 @@
 import type { LoopRaceView, RaceState } from '../../shared/fork-loops/loop-race'
-import type { BudgetState } from '../../packages/plugin-sdk/budget-reservations'
-import { operationCost } from './loop-budget-accounting'
+import { isCompleteQuality, type BudgetState } from '../../packages/plugin-sdk/budget-reservations'
+import { MICROS_PER_DOLLAR } from '../../shared/fork-loops/loop-budget-terms'
+import { operationCost, raceSpending } from './loop-budget-accounting'
 import { gainOf, raceModesOf } from './loop-race-judgement'
 import type { StoredRace, StoredRaceWorker, StoredRaceWorkspace } from './loop-race-records'
 
@@ -11,13 +12,10 @@ type RaceRows = {
   saved: number[]
 }
 
-/** What the race's workers cost together; null as soon as nobody knows all of it for one of them. */
-function spentUsd(budget: BudgetState, workers: readonly StoredRaceWorker[]): number | null {
-  return workers.reduce<number | null>((sum, { opId }) => {
-    const { usd, quality } = operationCost(budget, opId)
-    const isWhole = usd !== null && quality !== 'partial' && quality !== 'unavailable'
-    return sum === null || !isWhole ? null : sum + usd
-  }, 0)
+/** Null while the cost of any of the race's work is unknown. */
+function spentUsd(budget: BudgetState, race: StoredRace): number | null {
+  const { micros, quality } = raceSpending(budget, race)
+  return micros !== null && isCompleteQuality(quality) ? micros / MICROS_PER_DOLLAR : null
 }
 
 const UNUSED: ReadonlySet<RaceState> = new Set(['kept', 'cancelled', 'failed'])
@@ -32,7 +30,7 @@ export function raceView(
 ): LoopRaceView {
   const { start, report } = race
   const selected = UNUSED.has(race.state) ? null : race.selected
-  const spent = spentUsd(budget, rows.workers)
+  const spent = spentUsd(budget, race)
   const workers = rows.workers.map((worker) => ({
     lane: worker.lane,
     wave: worker.wave,
@@ -77,7 +75,7 @@ export function raceView(
     modes:
       first &&
       raceModesOf(
-        { ...first, spentUsd: spentUsd(budget, first.workers) },
+        { ...first, spentUsd: spentUsd(budget, first.race) },
         { race, workers: rows.workers, spentUsd: spent }
       ),
     createdAt: race.createdAt,
