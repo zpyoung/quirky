@@ -136,7 +136,8 @@ async function evaluate(
   scope: ReviewScope,
   mapped: MappedWorkspace,
   change: Change,
-  observation: Observation
+  observation: Observation,
+  consult: boolean
 ): Promise<ChangeReview> {
   const { ledger, ports } = scope
   const started = ports.now()
@@ -150,7 +151,7 @@ async function evaluate(
   })
   retireOutdated(ledger, saved)
   const before = summarize(ledger, mapped, saved, assessed)
-  if (ledger.settings().automaticConsultation && !saved.unverified) {
+  if (consult && ledger.settings().automaticConsultation && !saved.unverified) {
     for (const { requirement, coverage, consultation } of before.domains) {
       const outcome = consultation?.outcome ?? null
       const agreed = outcome === 'approve' || outcome === 'constrain'
@@ -215,7 +216,7 @@ function withImplementer(scope: ReviewScope, change: Change): Change {
 
 export async function planChange(
   scope: ReviewScope,
-  input: { workspaceId: string; title: string; changes: PlannedChange[] }
+  input: { workspaceId: string; title: string; changes: PlannedChange[]; consult: boolean }
 ): Promise<ChangeReview> {
   const { ledger, context } = scope
   const mapped = mappedMember(scope, input.workspaceId)
@@ -233,7 +234,55 @@ export async function planChange(
     phase: 'plan' as const,
     candidate: null
   }
-  return evaluate(scope, mapped, withImplementer(scope, change), observation)
+  return evaluate(scope, mapped, withImplementer(scope, change), observation, input.consult)
+}
+
+/** What ownership says about files someone is about to edit. Uses what was read before: it reads no
+ *  file, saves nothing and asks nobody. */
+export function reviewTargets(
+  scope: ReviewScope,
+  { workspaceId, paths }: { workspaceId: string; paths: string[] }
+): Pick<ChangeReview, 'domains' | 'overlaps' | 'unconfigured' | 'asksOwners'> & {
+  /** The workspace's open change, whoever planned it. */
+  change: Pick<ChangeReview, 'changeId' | 'title' | 'phase'> | null
+} {
+  const { ledger } = scope
+  const mapped = mappedMember(scope, workspaceId)
+  const { member, adopted } = mapped
+  const baseline = ledger.latestBaseline(member.memberKey)
+  const evidence =
+    baseline && ledger.evidence(member.memberKey, baseline, ownershipEvidencePaths(adopted.map))
+  const open = ledger.openChange(member.workspaceId)
+  const change: Change = {
+    ...(open ?? newChange(scope, member, UNPLANNED_TITLE)),
+    planned: [{ id: 'targets', behavior: null, paths, contracts: [], newMechanism: null }],
+    phase: 'plan',
+    candidate: null
+  }
+  const assessed = assess(
+    mapped,
+    change,
+    baseline && evidence
+      ? {
+          state: 'observed',
+          change: { baseline, evidence, candidate: null, plannedFiles: [] }
+        }
+      : { state: 'unreadable', reason: 'baseline_unread' },
+    ledger
+  )
+  const { domains, overlaps, unconfigured, asksOwners } = summarize(
+    ledger,
+    mapped,
+    { ...change, requirements: assessed.requirements },
+    assessed
+  )
+  return {
+    domains,
+    overlaps,
+    unconfigured,
+    asksOwners,
+    change: open && { changeId: open.id, title: open.title, phase: open.phase }
+  }
 }
 
 function saveEvidence(
@@ -249,7 +298,7 @@ function saveEvidence(
 
 export async function checkChange(
   scope: ReviewScope,
-  target: { changeId?: string | undefined; workspaceId?: string | undefined }
+  target: { changeId?: string | undefined; workspaceId?: string | undefined; consult?: boolean }
 ): Promise<ChangeReview> {
   const { ledger, context, ports, caller } = scope
   const known = target.changeId ? ledger.changes.get(target.changeId) : null
@@ -288,14 +337,20 @@ export async function checkChange(
         milliseconds: change.checks.milliseconds + Math.max(0, ports.now() - started)
       }
     },
-    observation
+    observation,
+    target.consult ?? true
   )
 }
 
 /** Asks about whatever is still open. With consultation off, or an objection, a person decides. */
 export async function consultOn(
   scope: ReviewScope,
-  input: { changeId: string; domain?: string | undefined; context?: string | undefined }
+  input: {
+    changeId: string
+    /** Without any, every domain that still needs a decision. */
+    domains?: string[] | undefined
+    context?: string | undefined
+  }
 ): Promise<ReturnType<typeof consultationSummary>[]> {
   const { ledger, ports } = scope
   const change = ledger.changes.get(input.changeId)
@@ -306,7 +361,7 @@ export async function consultOn(
   const mine = () => ledger.consultations.where('changeId', change.id)
   const current = currentGuidance(mapped.adopted.map)
   for (const requirement of change.requirements) {
-    if (input.domain && requirement.domain !== input.domain) {
+    if (input.domains && !input.domains.includes(requirement.domain)) {
       continue
     }
     const consultations = mine()

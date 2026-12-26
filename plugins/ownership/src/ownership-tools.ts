@@ -10,9 +10,10 @@ import {
   checkChange,
   consultationSummary,
   consultOn,
-  planChange
+  planChange,
+  reviewTargets
 } from './coordination/change-review'
-import type { ChangeReview } from './coordination/change-summary'
+import { storedReview, type ChangeReview } from './coordination/change-summary'
 import { OwnershipRefusal, type ReviewScope } from './coordination/review-scope'
 import { guidanceOf } from './coordination/mapped-guidance'
 import { closeChange, proposeMap, proposeRule } from './coordination/ownership-administration'
@@ -33,6 +34,10 @@ const SHOWN_PATHS = 40
 const text = z.string().trim().min(1)
 const workspaceId = z.string().min(1).max(512).optional()
 const changes = z.array(plannedChangeSchema).min(1).max(64)
+const consult = z
+  .boolean()
+  .default(true)
+  .describe('false asks nobody, even with automatic consultation on')
 
 /** Carries the whole review, so a held caller can see what to do about it. */
 export class OwnershipHeld extends OwnershipRefusal {
@@ -62,7 +67,7 @@ function configured(ledger: ProjectLedger, id: string): Domain {
 }
 
 /** Keeps a reply small enough for an agent. The counts still say how many files there are. */
-function shorten(review: ChangeReview) {
+function shorten<Review extends Pick<ChangeReview, 'domains'>>(review: Review) {
   return {
     ...review,
     domains: review.domains.map(({ requirement, ...rest }) => ({
@@ -153,15 +158,35 @@ export const OWNERSHIP_TOOLS = [
   tool(
     'ownership_plan',
     'Record what you are about to change, before you edit. Returns the affected owners, their constraints, open work on the same files in other worktrees, and anything a decision is needed on. Name each behavior by its ID or alias. Repeat it when the plan changes.',
-    z.strictObject({ title: text.max(200), workspaceId, changes }),
+    z.strictObject({ title: text.max(200), workspaceId, changes, consult }),
     async (scope, input) =>
       shorten(await planChange(scope, { ...input, workspaceId: target(scope, input.workspaceId) }))
   ),
   tool(
     'ownership_check',
     'Compare the real changes in a workspace, committed or not, with the plan. Finds owners the plan missed. Nothing is blocked. Run it before you ask for a review.',
-    z.strictObject({ changeId: text.optional(), workspaceId }),
+    z.strictObject({ changeId: text.optional(), workspaceId, consult }),
     async (scope, input) => shorten(await checkChange(scope, input))
+  ),
+  tool(
+    'ownership_targets',
+    'Before you edit: who owns these files, and the rules, constraints and open work that apply to them. Answers from the last plan or check. Reads no file, saves nothing and asks nobody.',
+    z.strictObject({ workspaceId, paths: z.array(text.max(4096)).min(1).max(64) }),
+    (scope, { workspaceId: workspace, paths }) =>
+      shorten(reviewTargets(scope, { workspaceId: target(scope, workspace), paths }))
+  ),
+  tool(
+    'ownership_status',
+    'The last known review of a change, with the answers that came in since. Reads no file and asks nobody.',
+    z.strictObject({ changeId: text }),
+    ({ ledger, catalog }, { changeId }) => {
+      const change = ledger.changes.get(changeId)
+      const review = change && storedReview(ledger, catalog, change)
+      if (!change || !review) {
+        throw new OwnershipRefusal('not_found', 'No change with that ID can be read here.')
+      }
+      return { ...shorten(review), status: change.status }
+    }
   ),
   tool(
     'ownership_gate',
@@ -183,13 +208,19 @@ export const OWNERSHIP_TOOLS = [
   ),
   tool(
     'ownership_consult',
-    'Ask for the decisions a change still needs. Questions go to a person unless automatic consultation is on. Also use it to take an objection to a person. The workspace has to be in a Workstream.',
+    'Ask for the decisions a change still needs. Questions go to a person unless automatic consultation is on. Also use it to take an objection to a person. domains asks only those, all at once. The workspace has to be in a Workstream.',
     z.strictObject({
       changeId: text,
       domain: text.optional(),
+      domains: z.array(text).min(1).max(64).optional(),
       context: text.max(2000).optional()
     }),
-    async (scope, input) => ({ consultations: await consultOn(scope, input) })
+    async (scope, { domain, domains, ...input }) => ({
+      consultations: await consultOn(scope, {
+        ...input,
+        domains: domain ? [...(domains ?? []), domain] : domains
+      })
+    })
   ),
   tool(
     'ownership_resume',

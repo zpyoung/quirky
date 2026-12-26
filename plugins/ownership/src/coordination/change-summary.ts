@@ -16,6 +16,8 @@ export type DomainReview = {
   domain: string
   label: string
   enforced: boolean
+  /** Path prefixes ending in `/`, or exact files. */
+  roots: string[]
   requirement: Requirement
   coverage: Coverage
   constraints: string[]
@@ -48,6 +50,8 @@ export type ChangeReview = {
   held: boolean
   /** What enforcing every domain would have held. */
   wouldHold: { domain: string; reasons: string[] }[]
+  /** Whether a question starts an owner. If not, it goes to a person. */
+  asksOwners: boolean
 }
 
 export function otherWork(
@@ -105,6 +109,7 @@ export function summarize(
         domain: domain.id,
         label: domain.label,
         enforced: domain.enforced,
+        roots: domain.roots,
         requirement,
         coverage: coverageOf(requirement, change, rules, consultations, current),
         constraints: [
@@ -174,7 +179,8 @@ export function summarize(
     held:
       (change.unverified !== null && domains.some(({ enforced }) => enforced)) ||
       reviews.some(({ enforced, coverage }) => enforced && !coverage.covered),
-    wouldHold
+    wouldHold,
+    asksOwners: ledger.settings().automaticConsultation
   }
 }
 
