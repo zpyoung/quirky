@@ -137,7 +137,7 @@ async function closeFixture() {
     const { decisions } = z
       .object({
         value: z.object({
-          decisions: z.array(z.object({ id: z.string(), closeRequest: z.unknown() }))
+          decisions: z.array(z.object({ id: z.string(), closeRequest: z.unknown().optional() }))
         })
       })
       .parse(shown).value
