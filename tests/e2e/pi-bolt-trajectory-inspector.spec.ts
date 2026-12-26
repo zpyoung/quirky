@@ -15,7 +15,6 @@ import {
   linkPlugin,
   lookForModels,
   openNewChat,
-  openPluginSettings,
   packPlugin,
   send,
   turnModuleOn
@@ -107,6 +106,9 @@ async function openPiBoltView(
   await expect(consent).toBeVisible()
   await consent.getByRole('button', { name: 'Close' }).click()
   await expect(consent).toBeHidden()
+  if (progressObservation) {
+    await turnModuleOn(page, /^Trajectory history/)
+  }
   await closeSettings(page)
   const worktreeId = await page.evaluate(() => window.__store?.getState().activeWorktreeId ?? '')
   const chat = await openNewChat(page)
@@ -153,10 +155,21 @@ test.describe('pi-bolt trajectory inspector', () => {
     await expect(region.getByText('Evidence:')).toBeVisible()
     await expect(chat.getByText('draft survives')).toBeVisible()
     await capture(page, testInfo, 'trajectory-inspector-open')
-    await openPluginSettings(page)
-    await turnModuleOn(page, /^Trajectory history/)
-    await closeSettings(page)
+    await composer.click()
+    await page.keyboard.press('ControlOrMeta+A')
+    await page.keyboard.press('Backspace')
+    await expect
+      .poll(() =>
+        composer.evaluate((el) =>
+          el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement
+            ? el.value === ''
+            : (el.textContent ?? '') === ''
+        )
+      )
+      .toBe(true)
     await send(page, chat, 'inspect the progress')
+    await expect(chat.getByText('Inspected.')).toBeVisible({ timeout: 30_000 })
+    await chat.getByText(/Used 1 other tool/).click()
     await expect(chat.getByText(/Live progress \(read-only\)/)).toBeVisible({ timeout: 30_000 })
     await chooseView(page, 'Built-in, for this chat')
     await expect(page.locator(PLUGIN_SLOT)).toHaveCount(0)
