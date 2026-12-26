@@ -1,4 +1,4 @@
-import type { HarnessChat } from '../../pi/harness-bridge/chat-capabilities'
+import type { HarnessChat } from '../../pi/harness-bridge/harness-chat'
 import type { OwnershipAction, OwnershipPlugin, OwnershipSource } from './ownership-source'
 import { failedText, missingText } from './ownership-words'
 

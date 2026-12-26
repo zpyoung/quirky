@@ -12,7 +12,7 @@ import type {
   OwnershipPlan
 } from '../../../shared/harness-bridge/ownership-contract'
 import type { VerificationItem } from '../../../shared/verification-checklist'
-import type { HarnessChat } from '../../pi/harness-bridge/chat-capabilities'
+import type { HarnessChat } from '../../pi/harness-bridge/harness-chat'
 import { pathInWorkspace } from '../../pi/harness-bridge/chat-language-tools'
 import type { HarnessBridgeRecords } from '../../pi/harness-bridge/harness-bridge-records'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/structured-agent-session-logger'

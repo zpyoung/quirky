@@ -1,7 +1,7 @@
 // The Ownership plugin as a chat sees it: granted right now, or the reason it isn't. The plugin keeps
 // the owners, their rules and their decisions; nothing here decides about any of them.
 
-import type { HarnessChat } from '../../pi/harness-bridge/chat-capabilities'
+import type { HarnessChat } from '../../pi/harness-bridge/harness-chat'
 import type {
   ChatPluginAnswer,
   MissingChatPlugin

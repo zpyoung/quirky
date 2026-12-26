@@ -2,7 +2,6 @@
 // that moment: nothing here is remembered, so nothing here can outlive a grant.
 
 import { createHash } from 'node:crypto'
-import type { AgentSessionWorkspaceKind } from '../../../shared/agent-session-record'
 import {
   GRANTED_READ_PREFIX,
   TOOL_SELECTION_LIMITS,
@@ -17,19 +16,14 @@ import type { OwnershipSource } from '../../native-chat/change-ownership/ownersh
 import type { TraceCollectionGate } from '../../trajectory-capture/trace-collection-gate'
 import { authorizedResourceSource, type AuthorizedResourceCatalog } from './authorized-resources'
 import { rankByWords } from './capability-search-rank'
+import type { HarnessChat } from './harness-chat'
 import type { ImpactProviderSource } from './impact-provider'
+
+export type { HarnessChat } from './harness-chat'
 
 const CAPABILITY_BYTES = 8 * 1024
 const NAME_LENGTH = 64
 const SHORT_DESCRIPTION = 160
-
-/** The chat that asks, as the host knows it; the extension has no say in it. */
-export type HarnessChat = {
-  host: string
-  workspace: string
-  workspaceKind: AgentSessionWorkspaceKind
-  session: string
-}
 
 export type GrantedCapability = {
   /** Names it within its source, and nothing more: a source checks the grant again on every read. */

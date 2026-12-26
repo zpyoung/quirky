@@ -1,7 +1,7 @@
 // The plugin that answers what depends on a change, as a chat sees it: one it is granted right now, or
 // the reason there is none. Whoever holds a provider must be ready for the next call to refuse it.
 
-import type { HarnessChat } from './chat-capabilities'
+import type { HarnessChat } from './harness-chat'
 import type { ChatPluginAnswer, MissingChatPlugin } from './chat-plugin-answer'
 
 export const IMPACT_QUESTIONS = ['trace_flow', 'change_impact'] as const
