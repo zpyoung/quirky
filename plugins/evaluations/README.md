@@ -1294,8 +1294,8 @@ for attempts that a person makes. Tests use a scripted launcher.
 An approved recorded plan can be bound to agents instead of a person: the desktop-only
 `approve-measured` action records a binding (`measured-approval.ts`) to the frozen plan digest, the
 provider, model and effort, the dataset scope, the per-trial spend and timeout from the plan, and
-the host capability versions and guarantees probed at that moment. `disable-measured` takes the
-binding back, and the recorded lane drives the experiment again. While a binding stands, the
+the host capability versions and guarantees probed at that moment. `disable-measured` fences it: no new
+trial starts, in-flight trials drain, and only then does the recorded lane drive it again. While a binding stands, the
 recorded lane does not advance the experiment and no attempt folder opens for it.
 
 For each trial the production adapter (`measured-launcher.ts`, `measured-step.ts`) materializes
@@ -1325,4 +1325,11 @@ and each check's result. Only that evidence may turn the host's answers to `work
 its cost limit into a hard cap; until a host proves all three, the measured adapter refuses every
 start — a current host answers `not-confined`, `not-denied` and `hardCostCap` false, because none
 of it is proven on a signed-in Mac yet — and the missing guarantee is the recorded reason.
+The frozen plan keeps its historical `origin: 'recorded'`; nothing relabels it. What proves a
+trial was launched is the binding it started under (each trial row carries that binding's digest)
+and the recording's actor. Verdicts therefore still read as recorded-origin, and measured
+qualification stays unavailable downstream until a launched-origin path exists (FAB-33 must treat
+these as unqualified). `disable-measured` fences new dispatch and drains in-flight trials first;
+the recorded lane resumes only once nothing is opening or running.
+
 A paired device still sees only summary counts of an experiment, as for recorded ones.

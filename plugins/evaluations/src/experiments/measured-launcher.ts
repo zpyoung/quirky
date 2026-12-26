@@ -19,6 +19,11 @@ export type MeasuredLauncherDeps = {
   contracts: Readonly<Record<string, number>>
   projectKey: string
   binding: MeasuredBinding
+  /**
+   * The binding as it stands at dispatch, reloaded by the step layer. Null when it was revoked
+   * or is draining: a captured snapshot alone must never start a chat after disable.
+   */
+  liveBinding(): Promise<MeasuredBinding | null>
   now?: () => number
   /** Materializes only the participant inputs, in a fresh host folder for this send. Idempotent. */
   materialize(
@@ -97,9 +102,11 @@ export function measuredLauncher(deps: MeasuredLauncherDeps): TrialLauncher {
       if (now() > send.expiresAt) {
         return refused(decisionReason('measured_send_expired', operationId), false)
       }
-      const support = await hosts
-        .accessSupport({ projectKey, agent: binding.agent })
-        .catch(() => null)
+      const live = await deps.liveBinding().catch(() => null)
+      if (!live) {
+        return refused(decisionReason('measured_binding_revoked', operationId), true)
+      }
+      const support = await hosts.accessSupport({ projectKey, agent: live.agent }).catch(() => null)
       if (support === null) {
         return refused(decisionReason('measured_support_unknown', operationId), true)
       }
@@ -107,7 +114,7 @@ export function measuredLauncher(deps: MeasuredLauncherDeps): TrialLauncher {
       if (now() > send.expiresAt) {
         return refused(decisionReason('measured_send_expired', operationId), false)
       }
-      const problems = bindingProblems(binding, { contracts, support }, send, now())
+      const problems = bindingProblems(live, { contracts, support }, send, now())
       if (problems.length > 0) {
         return refused(problems[0], false)
       }
@@ -116,11 +123,11 @@ export function measuredLauncher(deps: MeasuredLauncherDeps): TrialLauncher {
           operationId,
           projectKey,
           workspaceId: made.hostWorkspaceId,
-          agent: binding.agent,
-          model: binding.model,
-          effort: binding.effort,
+          agent: live.agent,
+          model: live.model,
+          effort: live.effort,
           prompt: made.prompt,
-          limits: { costMicros: binding.costMicros, activeMs: binding.activeMs },
+          limits: { costMicros: live.costMicros, activeMs: live.activeMs },
           isolation: 'no-personal-settings'
         })
         .catch((error: unknown) => {
@@ -142,7 +149,7 @@ export function measuredLauncher(deps: MeasuredLauncherDeps): TrialLauncher {
       }
       const { sessionId, model, promptDelivered } = started
       const problem =
-        model !== null && binding.model !== null && !isSameModel(binding.model, model)
+        model !== null && live.model !== null && !isSameModel(live.model, model)
           ? 'model_differs'
           : promptDelivered === false
             ? 'prompt_not_delivered'

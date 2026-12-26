@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { MeasuredBinding, MeasuredTrial } from './measured-approval'
-import { bindingProblems } from './measured-approval'
+import { bindingDigestOf, bindingProblems } from './measured-approval'
 import {
   GUARANTEE_SCENARIOS,
   TRIAL_CONTRACTS,
@@ -60,7 +60,9 @@ const BINDING: MeasuredBinding = {
   },
   by: { kind: 'user', id: 'owner' },
   at: NOW,
-  expiresAt: NOW + 86_400_000
+  expiresAt: NOW + 86_400_000,
+  state: 'enabled',
+  disabledAt: null
 }
 
 const TRIAL: PlannedTrial = {
@@ -286,6 +288,7 @@ function launcherWith(
     contracts: CONTRACTS,
     projectKey: 'project:shop',
     binding: BINDING,
+    liveBinding: async () => BINDING,
     now: () => NOW,
     materialize: async (trial) => {
       materialized.push(trial)
@@ -511,6 +514,7 @@ const ROW: MeasuredTrial = {
   armId: 'arm_a',
   repeat: 1,
   workspaceId: 'workspace-1',
+  bindingDigest: 'd'.repeat(64),
   hostWorkspaceId: 'host-0',
   sessionId: 'session-1',
   model: 'claude-sonnet',
@@ -747,6 +751,31 @@ it('refuses at dispatch when the access probe itself took the send past its expi
     reason: { code: 'measured_send_expired' }
   })
   expect(fake.starts).toEqual([])
+})
+
+it('refuses a dispatch whose binding was revoked after it was captured', async () => {
+  const fake = fakeHosts(QUALIFIED_SUPPORT)
+  const { launcher } = launcherWith(fake, { liveBinding: async () => null })
+  expect(await launcher.start(SEND)).toMatchObject({
+    status: 'not-started',
+    isUnavailable: true,
+    reason: { code: 'measured_binding_revoked' }
+  })
+  expect(fake.starts).toEqual([])
+})
+
+it('dispatches under the live binding, not the captured one', async () => {
+  const fake = fakeHosts(QUALIFIED_SUPPORT)
+  const live = { ...BINDING, agent: 'omp', model: null, effort: null }
+  const { launcher } = launcherWith(fake, { liveBinding: async () => live })
+  expect(await launcher.start(SEND)).toMatchObject({ status: 'started' })
+  expect(fake.starts[0]).toMatchObject({ agent: 'omp', model: null, effort: null })
+})
+
+it('binds a trial to the immutable approval fields only', () => {
+  const digest = bindingDigestOf(BINDING)
+  expect(bindingDigestOf({ ...BINDING, state: 'disabling', disabledAt: NOW })).toBe(digest)
+  expect(bindingDigestOf({ ...BINDING, agent: 'omp' })).not.toBe(digest)
 })
 
 it('names a drifted capability and an unusable timeout in the binding', () => {

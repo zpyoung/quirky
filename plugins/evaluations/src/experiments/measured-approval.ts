@@ -9,6 +9,7 @@ import {
   type Actor,
   type DecisionReason
 } from '../evidence/evidence-records'
+import { canonicalDigest } from '../evidence/canonical-digest'
 import type { StateKey } from '../records/evaluation-records'
 import type { RecordedStore } from './attempt-recording'
 import {
@@ -56,7 +57,10 @@ export const measuredBindingSchema = z.strictObject({
   by: actorSchema,
   at: epochMsSchema,
   /** No trial starts after this. A resumed run re-verifies it at dispatch, not only at approval. */
-  expiresAt: epochMsSchema
+  expiresAt: epochMsSchema,
+  /** `disabling` drains in-flight trials before the binding goes away and the recorded lane resumes. */
+  state: z.enum(['enabled', 'disabling']),
+  disabledAt: epochMsSchema.nullable()
 })
 
 export type MeasuredBinding = z.infer<typeof measuredBindingSchema>
@@ -72,6 +76,8 @@ export const measuredTrialSchema = z.strictObject({
   armId: tokenSchema,
   repeat: z.number().int().positive(),
   workspaceId: tokenSchema,
+  /** Digest of the immutable binding fields this trial was launched under. */
+  bindingDigest: sha256Schema,
   hostWorkspaceId: z.string().min(1).max(256).nullable(),
   sessionId: z.string().min(1).max(256).nullable(),
   model: z.string().min(1).max(128).nullable(),
@@ -127,6 +133,30 @@ export function saveMeasuredBinding(
   } else {
     store.records.openState(key, { documentDigest: null, state: binding, at: binding.at })
   }
+}
+
+/** Digest of the fields approval binds and re-approval cannot quietly change under a trial. */
+export function bindingDigestOf(binding: MeasuredBinding): string {
+  const { state: _state, disabledAt: _disabledAt, ...immutable } = binding
+  return canonicalDigest('measured-binding', immutable)
+}
+
+/** Marks the binding disabling: no new dispatch, in-flight trials drain, then it is removed. */
+export function disableMeasuredBinding(
+  store: RecordedStore,
+  experimentId: string,
+  now: number
+): void {
+  store.records.transaction(() => {
+    const binding = loadMeasuredBinding(store, experimentId)
+    if (binding?.state === 'enabled') {
+      saveMeasuredBinding(store, experimentId, {
+        ...binding,
+        state: 'disabling',
+        disabledAt: now
+      })
+    }
+  })
 }
 
 /** Takes the binding back, so the recorded lane drives the experiment again. */
@@ -271,6 +301,8 @@ export function measuredBindingOf(input: {
     },
     by: input.by,
     at: input.at,
-    expiresAt: input.expiresAt
+    expiresAt: input.expiresAt,
+    state: 'enabled',
+    disabledAt: null
   }
 }

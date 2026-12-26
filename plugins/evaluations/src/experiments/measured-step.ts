@@ -26,7 +26,9 @@ import {
   type OpenStore
 } from './hidden-test-scorer'
 import {
+  bindingDigestOf,
   bindingProblems,
+  disableMeasuredBinding,
   loadMeasuredBinding,
   MEASURED_APPROVAL_MS,
   measuredBindingOf,
@@ -34,6 +36,7 @@ import {
   measuredTrialBySession,
   newMeasuredWorkspaceId,
   openMeasuredTrials,
+  removeMeasuredBinding,
   saveMeasuredBinding,
   saveMeasuredTrial,
   type MeasuredBinding,
@@ -198,6 +201,7 @@ export async function materializeMeasuredTrial(
       armId: trial.armId,
       repeat: trial.repeat,
       workspaceId: newMeasuredWorkspaceId(),
+      bindingDigest: bindingDigestOf(binding),
       hostWorkspaceId: null,
       sessionId: null,
       model: null,
@@ -259,6 +263,11 @@ export async function materializeMeasuredTrial(
   return { hostWorkspaceId: opened.hostWorkspaceId, prompt }
 }
 
+/** Fences measured dispatch and drains in-flight trials; the recorded lane resumes only after. */
+export function disableMeasuredRun(store: RecordedStore, experimentId: string, now: number): void {
+  disableMeasuredBinding(store, experimentId, now)
+}
+
 /**
  * Binds an approved, still-running plan to measured runs, if the host as probed qualifies and
  * nothing has been recorded or opened by hand yet. The reasons say what is missing; an empty
@@ -283,6 +292,9 @@ export function approveMeasuredRun(
   }
   if (openFolders(store, experimentId).length > 0) {
     return [decisionReason('measured_folders_open', experimentId)]
+  }
+  if (openMeasuredTrials(store, experimentId).length > 0) {
+    return [decisionReason('measured_in_flight', experimentId)]
   }
   const { plan, digest } = approved.run.frozen
   const binding = measuredBindingOf({
@@ -352,6 +364,10 @@ function measuredPorts(
     now: Date.now
   }
   const launcher = measuredLauncher({
+    liveBinding: async () => {
+      const live = loadMeasuredBinding(store, experimentId)
+      return live?.state === 'enabled' ? live : null
+    },
     hosts,
     contracts,
     projectKey: store.projectKey,
@@ -435,6 +451,17 @@ async function measuredPass(
   )
   if ((await advanceExperiment(store.records, ports, approved.run.key, clock)) === 'closed') {
     closeRecordedExperiment(store, experimentId)
+  }
+  if (binding.state === 'disabling') {
+    // Drained: no trial row is still opening or running, so the recorded lane may resume. The
+    // grace bound covers a row whose session outcome never arrives; host deadlines have ended
+    // its agent by then, and its row stays as history.
+    const isDrained =
+      openMeasuredTrials(store, experimentId).length === 0 ||
+      clock.now() - (binding.disabledAt ?? clock.now()) > 87_000_000
+    if (isDrained) {
+      removeMeasuredBinding(store, experimentId)
+    }
   }
 }
 

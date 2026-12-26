@@ -38,8 +38,8 @@ import { experimentResults, repairResults } from './experiment-results'
 import { EXPERIMENT, openRun } from './experiment-run'
 import { cancelExperiment } from './experiment-runner'
 import { advanceRecorded, storeOpener } from './experiment-steps'
-import { loadMeasuredBinding, removeMeasuredBinding } from './measured-approval'
-import { approveMeasuredRun } from './measured-step'
+import { loadMeasuredBinding } from './measured-approval'
+import { approveMeasuredRun, disableMeasuredRun } from './measured-step'
 import { untestedAttempts } from './hidden-test-scorer'
 import { parseRecordedPlan, recordedArms } from './recorded-plan'
 import { buildTrialSchedule } from './trial-schedule'
@@ -177,6 +177,12 @@ function measuredSummary(store: RecordedStore, wanted: string) {
         activeMs: binding.activeMs,
         hardCostCap: binding.support.hardCostCap,
         expiresAt: binding.expiresAt,
+        phase: binding.state,
+        // The frozen plan keeps origin 'recorded' (immutable history); launched provenance is
+        // this binding and each trial row's digest, and downstream qualification stays unavailable
+        // until a launched-origin path exists (FAB-33).
+        provenance: 'launched',
+        qualification: 'unavailable',
         by: binding.by.id,
         at: binding.at
       }
@@ -371,7 +377,7 @@ export async function changeExperiments(
           await closeFolder(store, input.workspaceId, input.spentMicros)
           return { experimentId: folderOf(store, input.workspaceId).experimentId }
         case 'disable-measured':
-          removeMeasuredBinding(store, input.experimentId)
+          disableMeasuredRun(store, input.experimentId, Date.now())
           return { experimentId: input.experimentId }
         case 'score-available':
           scoreAvailable(store, input.experimentId)
