@@ -1573,6 +1573,22 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "loop-races-files-questions-critics",
+      "sourceSha": "dbcfc7359ceb6afc6f36308a06d3b9d4e5b09f32",
+      "runId": 51874304248,
+      "specs": [
+        "tests/e2e/loop-competing-approaches.spec.ts",
+        "tests/e2e/loop-agents.spec.ts",
+        "tests/e2e/loop-adaptive-run.spec.ts",
+        "tests/e2e/loop-adaptive-setup.spec.ts",
+        "tests/e2e/loop-result-comparison.spec.ts",
+        "tests/e2e/loop-owner-decision.spec.ts",
+        "tests/e2e/loop-older-paired-host.spec.ts",
+        "tests/e2e/paired-loop-controls.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "saved-resource-views",
       "sourceSha": "9e0e39d7989e0b6a689fc2bd8fa64b687c043b53",
       "runId": 51796192381,
@@ -1862,6 +1878,13 @@
         "tests/e2e/source-control-pr-generation-switch.spec.ts",
         "tests/e2e/source-control-pr-linked-issue-ai.spec.ts"
       ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "workstream-paired-close-request",
+      "sourceSha": "ea1ae34faad89b3be82fa9010dcc092021c14d61",
+      "runId": 51867438655,
+      "specs": ["tests/e2e/needs-you-workstream-go-to.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     }
   ]
