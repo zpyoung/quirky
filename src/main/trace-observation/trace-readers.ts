@@ -89,6 +89,14 @@ export class TraceReaders {
         }
       }
     }
+    // What it names now is what a later erase has to wait for: once it holds nothing, it stops asking.
+    for (const { id } of scopes.flatMap((scope) => control?.collections(scope.id) ?? [])) {
+      if (held.has(id)) {
+        control?.expose(id, store)
+      } else {
+        control?.withdraw(id, store)
+      }
+    }
     const kept = new Set(
       control?.scopes().flatMap((scope) => control.collections(scope.id).map(({ id }) => id))
     )

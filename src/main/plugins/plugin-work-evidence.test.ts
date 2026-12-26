@@ -690,3 +690,32 @@ it('tells the reader to drop an erased trace, and calls the erase done only once
   expect((await list()).drop).toEqual([])
   expect((await standing())?.acknowledgedAt).toEqual(expect.any(String))
 })
+
+it('waits with an erase only for a reader that still holds something', async () => {
+  chat('one')
+  await enable([READER])
+  const { list, read } = hostReader()
+  const eraseStores = async () => {
+    await traces.erase(ALPHA, 'pi')
+    const [scope] = (await traces.status(ALPHA)).scopes
+    return scope?.deletions[0]?.stores.map(({ id }) => id)
+  }
+  const readTrace = async (sequence: number) => {
+    await spend('one', 'native-one', '1000000', sequence)
+    const trace = only(await read('chat:one')).attempts[0]?.trace
+    if (!trace || !('collection' in trace)) {
+      throw new Error('Expected a trace')
+    }
+    return trace.collection
+  }
+  const held = await readTrace(1)
+  await list()
+  await list([held])
+  expect(await eraseStores()).toContain(READER)
+
+  // Observe takes nothing again that it erased, nor anything from before that.
+  now += 1000
+  await readTrace(2)
+  await list()
+  expect(await eraseStores()).not.toContain(READER)
+})
