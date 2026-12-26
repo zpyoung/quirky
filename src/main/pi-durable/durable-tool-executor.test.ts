@@ -701,3 +701,64 @@ describe('no second correction claim across restart', () => {
     expect(replies.at(-1)).toMatchObject({ result: { correctionAllowed: false } })
   })
 })
+
+describe('unestablished grant fails writes closed', () => {
+  it('reads locally but refuses writes when no project grant can be established', async () => {
+    writeFileSync(join(root, 'note.txt'), 'body\n')
+    const resolver = new PiDurableToolScopeResolver(
+      {
+        hostId: 'local',
+        resolveWorkspacePath: async () => root,
+        projectKey: async () => null
+      },
+      'folder:chat-workspace'
+    )
+    const receipts = new PiDurableToolReceipts(receiptsDir)
+    const tools = new PiDurableToolExecutor({
+      resolveScope: () => resolver.resolve(),
+      receipts,
+      isActive: () => true,
+      toolBuild: 'test'
+    })
+    expect((await resolver.resolve()).grantEstablished).toBe(false)
+    expect((await tools.readFile('note.txt')).content).toBe('body\n')
+    expect((await refused(tools.writeFile(writeRequest({ content: 'new\n' })))).code).toBe(
+      'scope-unavailable'
+    )
+    expect(readFileSync(join(root, 'note.txt'), 'utf8')).toBe('body\n')
+  })
+})
+
+describe('production tool deps wiring', () => {
+  it('reads the owning host project identity and reports revocation as null', async () => {
+    const { piDurableSessionToolDeps } = await import('./durable-runtime-registration')
+    let project: { key: string } | null = { key: 'project:alpha' }
+    const context = {
+      deps: {
+        resolveWorkspacePath: async () => root,
+        resolveWorkspaceProject: async () => project
+      },
+      store: { getRecord: () => null },
+      host: () => null
+    }
+    // SAFETY: only the fields piDurableSessionToolDeps reads are stubbed.
+    const deps = piDurableSessionToolDeps(context as never)
+    expect(await deps.projectKey?.('folder:chat-workspace')).toBe('project:alpha')
+    project = null
+    expect(await deps.projectKey?.('folder:chat-workspace')).toBeNull()
+    project = { key: 'project:beta' }
+    expect(await deps.projectKey?.('folder:chat-workspace')).toBe('project:beta')
+  })
+
+  it('fails closed when the host supplies no project resolver', async () => {
+    const { piDurableSessionToolDeps } = await import('./durable-runtime-registration')
+    const context = {
+      deps: { resolveWorkspacePath: async () => root },
+      store: { getRecord: () => null },
+      host: () => null
+    }
+    // SAFETY: only the fields piDurableSessionToolDeps reads are stubbed.
+    const deps = piDurableSessionToolDeps(context as never)
+    expect(await deps.projectKey?.('folder:chat-workspace')).toBeNull()
+  })
+})

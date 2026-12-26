@@ -289,6 +289,12 @@ export class PiDurableToolExecutor {
     }
     const scope = await this.deps.resolveScope()
     this.requireActive()
+    if (!scope.grantEstablished) {
+      throw refusal(
+        'scope-unavailable',
+        'This host has no approved workspace grant for this chat, so no edit ran.'
+      )
+    }
     const postimageDigest = digestOfText(request.content)
     const identity = this.identity(request, scope)
     const stored = this.deps.receipts.stored(request.operationId)

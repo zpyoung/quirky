@@ -37,6 +37,8 @@ export type PiDurableToolScope = {
   /** The workspace root, resolved through links on this host. */
   root: string
   projectKey: string | null
+  /** False when this host could establish no approved project grant for the workspace. */
+  grantEstablished: boolean
 }
 
 export type PiDurableToolScopeSource = {
@@ -111,12 +113,15 @@ export class PiDurableToolScopeResolver {
         'This chat has no folder or worktree workspace, so no tool ran.'
       )
     }
+    const projectKey = (await this.source.projectKey?.(this.workspaceId)) ?? null
     this.pinned = {
       hostId: this.source.hostId,
       workspaceId: this.workspaceId,
       kind,
       root,
-      projectKey: (await this.source.projectKey?.(this.workspaceId)) ?? null
+      projectKey,
+      // A grant source that cannot name the workspace's project cannot authorize writes.
+      grantEstablished: typeof this.source.projectKey !== 'function' || projectKey !== null
     }
     return this.pinned
   }
