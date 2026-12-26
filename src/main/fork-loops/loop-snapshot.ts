@@ -15,7 +15,9 @@ import { LOOP_RECENT_ITERATIONS_LIMIT, type LoopSnapshot } from '../../shared/fo
 import { sessionBindingOf } from './loop-agent-sessions'
 import type { StoredIteration, StoredLoop } from './loop-database'
 import type { LoopDriver } from './loop-driver'
+import { loopRecoveryStateOf } from './loop-recovery-state'
 import type { LoopStore } from './loop-store'
+import type { UnconfirmedAgent } from './loop-unconfirmed-agents'
 
 /** Only its model and effort, because its other arguments can hold anything a person typed. */
 function ownAgentOf(loop: StoredLoop): LoopSnapshot['ownAgent'] {
@@ -36,6 +38,8 @@ export function loopSnapshotOf(args: {
   resultQuestion?: LoopResultQuestion | undefined
   agents?: LoopAgentsSummary | undefined
   race?: LoopRaceSummary | undefined
+  unconfirmedAgents?: ((loopId: string) => UnconfirmedAgent[] | null) | undefined
+  now?: number
 }): LoopSnapshot {
   const { loop, store, driver, warnings, ownerDecisions, budget, resultQuestion, agents, race } =
     args
@@ -52,7 +56,7 @@ export function loopSnapshotOf(args: {
   const pauseDetail = isAnswered ? undefined : shownPauseDetail(loop)
   const ownAgent = ownAgentOf(loop)
   const decision = loop.objective ? store.listDecisions(loop.id, 1).at(-1) : undefined
-  return {
+  const snapshot: LoopSnapshot = {
     id: loop.id,
     worktreeId: loop.worktreeId,
     name: loop.name,
@@ -123,6 +127,18 @@ export function loopSnapshotOf(args: {
     ...(ownAgent ? { ownAgent } : {}),
     ...(race ? { race } : {})
   }
+  return loop.config.adaptive
+    ? {
+        ...snapshot,
+        recovery: loopRecoveryStateOf({
+          loop,
+          snapshot,
+          iterations,
+          unconfirmedAgents: args.unconfirmedAgents?.(loop.id),
+          now: args.now ?? Date.now()
+        })
+      }
+    : snapshot
 }
 
 /** What clients see of an iteration; null while it runs. */

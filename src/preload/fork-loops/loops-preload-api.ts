@@ -24,7 +24,7 @@ export function buildForkLoopsApi(): LoopsApi &
     get: (loopId) => call(LOOPS_CHANNELS.get, { loopId }),
     pause: (loopId, mode) => call(LOOPS_CHANNELS.pause, { loopId, mode }),
     resume: (loopId, opts) => call(LOOPS_CHANNELS.resume, { loopId, ...opts }),
-    stop: (loopId, mode) => call(LOOPS_CHANNELS.stop, { loopId, mode }),
+    stop: (loopId, mode, opts) => call(LOOPS_CHANNELS.stop, { loopId, mode, ...opts }),
     steer: (loopId, text) => call(LOOPS_CHANNELS.steer, { loopId, text }),
     edit: (loopId, patch, opts) => call(LOOPS_CHANNELS.edit, { loopId, patch, ...opts }),
     queue: (loopId, op) => call(LOOPS_CHANNELS.queue, { loopId, op }),

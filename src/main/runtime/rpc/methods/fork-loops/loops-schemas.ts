@@ -29,7 +29,11 @@ export const LoopResumeParamsSchema = z
   .strict()
 
 export const LoopStopParamsSchema = z
-  .object({ loopId: LoopIdSchema, mode: z.enum(['after-iteration', 'now']) })
+  .object({
+    loopId: LoopIdSchema,
+    mode: z.enum(['after-iteration', 'now']),
+    expectedRevision: ExpectedRevisionSchema
+  })
   .strict()
 
 export const LoopSteerParamsSchema = z

@@ -71,8 +71,15 @@ const REASON_TEXT = {
   'owner-computer-only': 'Stop this run from the computer it runs on.',
   'person-only': 'Only a person can try this again. Open the run in Pipelines.',
   'read-only': 'This run can only be read from here.',
-  'use-runs-stop': 'Use runs_stop to stop this run.'
+  'use-runs-stop': 'Use runs_stop to stop this run.',
+  'use-loop-resume': 'Use quirky loop resume with this revision, or open the loop.',
+  'use-loop-stop': 'Use quirky loop stop with this revision, or open the loop.',
+  'answer-loop-decision': 'Answer the pending decision first.',
+  'answer-loop-race': 'Answer the race first.',
+  'answer-loop-usage': 'Say what to count for the unmeasured usage first.'
 }
+
+const DONE_ELSEWHERE = ['use-runs-stop', 'use-loop-resume', 'use-loop-stop']
 
 const CHANGED = 'This has already changed. Showing the current state.'
 const REFUSAL_TEXT = {
@@ -113,7 +120,7 @@ function describeAction(action, reason) {
   if (action === 'inspect' || reason === null) {
     return { action, available: true }
   }
-  return { action, available: reason === 'use-runs-stop', reason, text: REASON_TEXT[reason] }
+  return { action, available: DONE_ELSEWHERE.includes(reason), reason, text: REASON_TEXT[reason] }
 }
 
 function describeItem({ blocked, text, ...item }) {
