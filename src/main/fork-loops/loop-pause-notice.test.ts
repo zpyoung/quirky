@@ -1,8 +1,10 @@
 import { expect, it } from 'vitest'
 import {
+  makeExplanation,
   rubricExplanation,
   rubricObjective
 } from '../../shared/fork-loops/adaptive-loop.test-fixture'
+import { describeUnmet } from '../../shared/fork-loops/adaptive-observation'
 import type { PauseReason } from '../../shared/fork-loops/loop-types'
 import { createHarness } from './loop-driver.test-support'
 import { pauseNotice } from './loop-pause-notice'
@@ -36,6 +38,37 @@ it.each<[PauseReason, string | null, string]>([
   ['protected-path', 'my_notes, secrets.pem', 'Touched a protected path: my_notes, secrets.pem']
 ])('says why a loop with a goal paused, in words: %s', (reason, detail, text) => {
   expect(noticeOf(reason, detail)).toBe(text)
+})
+
+it.each([
+  [
+    'person_needed:evidence_missing:screenshot:not_a_picture',
+    "A screenshot isn't a PNG, JPEG or WebP picture. Replace it, then resume."
+  ],
+  ['mandatory_unknown:criterion-1', expect.stringMatching(/; Greeting: couldn't be measured$/)]
+])('reads the last reason whole in a detail too long to show: %s', (detail, text) => {
+  const unmet = ['requirement-1', 'requirement-2', 'rubric-1'].map((id) => ({
+    kind: 'signal' as const,
+    id,
+    status: 'unavailable' as const,
+    detail
+  }))
+  const explanation = makeExplanation({
+    detail: `0 of 1 required signals pass; missing ${describeUnmet(unmet)}`,
+    unmet
+  })
+  const h = createHarness({
+    config: { adaptive: { version: 1, evidenceScope: 'loop', objective: rubricObjective } },
+    loop: {
+      state: 'paused',
+      pauseReason: 'measurement-unavailable',
+      pauseDetail: explanation.detail
+    }
+  })
+  const notice = pauseNotice(h.row(), 'measurement-unavailable', { at: 1, explanation })
+
+  expect(explanation.detail.length).toBeGreaterThan(200)
+  expect(notice?.detail).toEqual(text)
 })
 
 it('leaves the notification of a Standard loop as it is', () => {
