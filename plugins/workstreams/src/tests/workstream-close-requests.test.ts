@@ -38,11 +38,20 @@ async function closeFixture() {
     ['worktree:shop-repo::/work/web', checkout('ws/web', null)]
   ])
   const repos = [{ id: 'shop-repo', projectGroupId: null }]
+  const projects = [{ id: 'shop', displayName: 'Shop', sourceRepoIds: ['shop-repo'] }]
+  const approved = [SHOP]
+  const worktreeProject = { id: 'shop' }
   const openAgents: Awaited<ReturnType<Context['sessions']['list']>>['sessions'] = []
-  const removeWorktree = vi.fn(async ({ workspaceId }: { workspaceId: string }) => {
-    checkouts.delete(workspaceId)
-    return { status: 'removed' }
-  })
+  const removeWorktree = vi.fn(
+    async ({
+      workspaceId
+    }: {
+      workspaceId: string
+    }): Promise<{ status: string; reason?: string }> => {
+      checkouts.delete(workspaceId)
+      return { status: 'removed' }
+    }
+  )
   const readCheckout = async ({ workspaceId }: { workspaceId: string }) => {
     const found = checkouts.get(workspaceId)
     if (!found) {
@@ -66,15 +75,15 @@ async function closeFixture() {
     },
     projects: {
       catalog: async () => ({
-        approved: [SHOP],
-        projects: [{ id: 'shop', displayName: 'Shop', sourceRepoIds: ['shop-repo'] }],
+        approved,
+        projects,
         repos,
         groups: [],
         folders: [],
         worktrees: [...checkouts.keys()].map((id) => ({
           id: id.replace('worktree:', ''),
           repoId: 'shop-repo',
-          projectId: 'shop'
+          projectId: worktreeProject.id
         })),
         detached: []
       })
@@ -140,6 +149,9 @@ async function closeFixture() {
     submit,
     checkouts,
     repos,
+    worktreeProject,
+    projects,
+    approved,
     openAgents,
     readCheckout,
     inspect,
@@ -361,6 +373,20 @@ it('withdraws the question when the owner closes the workstream, without asking 
   expect(await f.commitClose([])).toMatchObject({ ok: false, code: 'not_active' })
 })
 
+it('says so when another close stopped the workstream without finishing', async () => {
+  const f = await closeFixture()
+  const { decisionId } = await f.ask(0)
+  f.as('desktop')
+  f.removeWorktree.mockResolvedValueOnce({ status: 'refused', reason: 'The checkout is locked.' })
+  await f.commitClose(['repo:shop-repo:0'])
+  expect(f.record().status).toBe('stopped')
+  f.as('paired-device')
+  expect(await f.outcome(decisionId)).toMatchObject({
+    status: 'withdrawn',
+    reason: "Another close stopped the workstream but couldn't finish."
+  })
+})
+
 it('withdraws the question when the workstream is reopened', async () => {
   const f = await closeFixture()
   f.edit((ws) => {
@@ -438,6 +464,53 @@ it('leaves the rest of a close to a later run when time runs out or an agent is 
   await f.tick()
   expect(f.record().status).toBe('archived')
   expect(f.removeWorktree).toHaveBeenCalledTimes(2)
+})
+
+it('finishes when a deleted checkout no longer shows its project', async () => {
+  const f = await closeFixture()
+  const { decisionId } = await f.ask(0, 1)
+  f.broker.answer(SHOP, decisionId, 'close', 'desktop')
+  f.removeWorktree.mockImplementationOnce(async ({ workspaceId }) => {
+    f.checkouts.delete(workspaceId)
+    vi.setSystemTime(Date.now() + 25_000)
+    return { status: 'removed' }
+  })
+  await f.tick()
+  expect(f.record().status).toBe('closing')
+
+  // only the live checkout still names its project, and the repo has two
+  f.projects.splice(
+    0,
+    1,
+    { id: 'store', displayName: 'Store', sourceRepoIds: ['shop-repo'] },
+    { id: 'till', displayName: 'Till', sourceRepoIds: ['shop-repo'] }
+  )
+  f.approved.push('project:store', 'project:till')
+  f.worktreeProject.id = 'store'
+  await f.tick()
+  expect(f.record().status).toBe('archived')
+  expect(f.removeWorktree).toHaveBeenCalledTimes(2)
+})
+
+it('stops trying when every run is too slow to get anything done', async () => {
+  const f = await closeFixture()
+  const { decisionId } = await f.ask(0)
+  f.broker.answer(SHOP, decisionId, 'close', 'desktop')
+  Object.assign(f.context.sessions, {
+    list: async () => {
+      vi.setSystemTime(Date.now() + 25_000)
+      return { sessions: [] }
+    }
+  })
+  await f.tick()
+  expect(f.record().status).toBe('closing')
+  for (let tries = 1; tries <= 10; tries += 1) {
+    await f.tick()
+  }
+  expect(f.record().status).toBe('stopped')
+  expect(f.stop).not.toHaveBeenCalled()
+  expect(f.removeWorktree).not.toHaveBeenCalled()
+  expect(await f.outcome(decisionId)).toMatchObject({ status: 'partly_closed' })
 })
 
 it('stops trying when it can never tell whether a checkout was deleted, and can start again', async () => {

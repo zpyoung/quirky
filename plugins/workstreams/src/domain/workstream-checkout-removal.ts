@@ -5,6 +5,11 @@ import type { WorkstreamCloseRequest, WorkstreamMember } from './workstream-type
 
 type RemovalPorts = Pick<ClosePorts, 'workspaces' | 'projects'>
 
+/** The receipt that says a close deleted this checkout. */
+export function removalReceiptId(closeOperationId: string, memberKey: string): string {
+  return `${closeOperationId}:rm:${memberKey}`
+}
+
 /**
  * Deletes one checkout once. For an approved request it is compared with what the owner approved
  * first. Throws when a later try may still succeed.

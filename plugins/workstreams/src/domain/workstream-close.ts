@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@quirky/plugin-sdk'
 import { isCoordinatorStarting } from './coordinator-launch'
-import { removeCheckout } from './workstream-checkout-removal'
+import { removalReceiptId, removeCheckout } from './workstream-checkout-removal'
 import { assessCloseMember, checkApprovedCheckout } from './workstream-close-assessment'
 import { withdrawDecisionGenerations } from './workstream-decision-dispatch'
 import { retireCloseRequests } from './workstream-decision-withdrawal'
@@ -73,7 +73,14 @@ type CloseInput = CloseTarget & {
 }
 
 /** The close ran out of time and stays at `closing`, for `resume` to go on with. */
-export class ClosePaused extends Error {}
+export class ClosePaused extends Error {
+  constructor(
+    /** False when nothing was withdrawn, stopped or deleted before time ran out. */
+    readonly progressed: boolean
+  ) {
+    super('Quirky ran out of time before it could go on.')
+  }
+}
 
 const closesInFlight = new Set<string>()
 
@@ -290,7 +297,7 @@ export class WorkstreamClose {
     }
     const removed = new Set(
       input.removeMemberKeys.filter((key) =>
-        this.db.getReceipt(ws.projectKey, `${input.operationId}:rm:${key}`)
+        this.db.getReceipt(ws.projectKey, removalReceiptId(input.operationId, key))
       )
     )
     this.db.transaction(() => this.saveStopped(input, ws, removed, reason))
@@ -323,9 +330,10 @@ export class WorkstreamClose {
   ): Promise<CloseCommitOutcome> {
     const now = this.nowMs()
     const removeSet = new Set(input.removeMemberKeys)
+    let progressed = false
     const pauseAfterDeadline = () => {
       if (input.deadline !== undefined && this.nowMs() >= input.deadline) {
-        throw new ClosePaused('Quirky ran out of time and goes on shortly.')
+        throw new ClosePaused(progressed)
       }
     }
 
@@ -346,6 +354,7 @@ export class WorkstreamClose {
             saved.withdrawnByCloseAt ??= now
           }
         })
+        progressed ||= dec.withdrawnByCloseAt === undefined
       }
     }
     for (const sess of ws.sessions) {
@@ -362,6 +371,7 @@ export class WorkstreamClose {
             saved.stoppedAt ??= new Date(now).toISOString()
           }
         })
+        progressed = true
       }
     }
 
@@ -378,13 +388,16 @@ export class WorkstreamClose {
         continue
       }
       pauseAfterDeadline()
+      const receiptId = removalReceiptId(input.operationId, member.memberKey)
+      const removedBefore = this.db.getReceipt(ws.projectKey, receiptId) !== null
       const removal = await removeCheckout(this.db, this.ports, this.nowMs, {
-        receiptId: `${input.operationId}:rm:${member.memberKey}`,
+        receiptId,
         projectKey: ws.projectKey,
         member,
         checkedHeadOid: checked.get(member.memberKey)?.headOid,
         approved: input.approved?.request
       })
+      progressed ||= !removedBefore
       if (removal.status === 'removed') {
         removedKeys.add(member.memberKey)
         resources.push({
@@ -511,7 +524,9 @@ export class WorkstreamClose {
     retireCloseRequests(
       latest,
       this.nowMs(),
-      'The workstream was closed another way first.',
+      state === 'closed'
+        ? 'The workstream was closed another way first.'
+        : "Another close stopped the workstream but couldn't finish.",
       decisionId
     )
     const run = latest.decisions.find((entry) => entry.id === decisionId)?.closeRequest?.run

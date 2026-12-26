@@ -1,6 +1,7 @@
 import type { Context } from '@quirky/plugin-sdk'
 import type { WorkstreamsDb } from '../store/workstreams-db'
 import { openChatProblem } from './open-checkout-chats'
+import { removalReceiptId } from './workstream-checkout-removal'
 import { ClosePaused, isCloseInFlight, type WorkstreamClose } from './workstream-close'
 import { CLOSE_ANSWER_STANDS_MS } from './workstream-close-request'
 import type {
@@ -92,7 +93,12 @@ async function runApprovedClose(
     return
   }
   try {
-    const chat = await openChatProblem(context, ws, request.checkouts)
+    // a deleted checkout may no longer show which project it belonged to
+    const remaining = request.checkouts.filter(
+      ({ memberKey }) =>
+        !db.getReceipt(ws.projectKey, removalReceiptId(close.operationId, memberKey))
+    )
+    const chat = await openChatProblem(context, ws, remaining)
     if (chat) {
       // a close that has begun waits for that agent to end
       editRun(db, target, { reason: chat, ...(begun ? {} : { state: 'not_closed' }) })
@@ -113,8 +119,8 @@ async function runApprovedClose(
       })
     }
   } catch (error) {
-    if (error instanceof ClosePaused) {
-      // each run gets something done, so running out of time is no failed try
+    if (error instanceof ClosePaused && error.progressed) {
+      // running out of time is no failed try when the run got something done
       editRun(db, target, { tries: run.tries })
       return
     }
