@@ -162,6 +162,8 @@ export type ComposerProps = {
   disabled?: boolean
   /** False hides image chips; absent counts as true until the agent says otherwise. */
   acceptsImages?: boolean
+  /** Chat only: present while the draft's own command waits for the chat to load before it goes. */
+  cancelHeldCommand?: () => void
   /** The `/` list; host commands appear only when `onRunCommand` is given. */
   commands?: readonly ComposerCommand[]
   onRunCommand?: (command: ComposerCommand) => void

@@ -205,15 +205,16 @@ export function ComposerAttachmentTray({
   )
 }
 
-export function ComposerUploadWait({ cancel }: { cancel: () => void }): React.JSX.Element {
+export function ComposerSendWait({
+  reason,
+  cancel
+}: {
+  reason: string
+  cancel: () => void
+}): React.JSX.Element {
   return (
     <div className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
-      <span role="status">
-        {translate(
-          'auto.components.chat.composer.ComposerAttachmentTray.621251ce75',
-          'Waiting for attachments before sending…'
-        )}
-      </span>
+      <span role="status">{reason}</span>
       <button
         type="button"
         className="underline focus-visible:ring-2 focus-visible:ring-ring"

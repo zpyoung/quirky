@@ -48,7 +48,7 @@ import {
 } from './SuggestionList'
 import { composerSuggestionActions } from './composer-suggestion-actions'
 import { useComposerAttachments } from './use-composer-attachments'
-import { ComposerAttachmentTray, ComposerUploadWait } from './ComposerAttachmentTray'
+import { ComposerAttachmentTray, ComposerSendWait } from './ComposerAttachmentTray'
 import { useChatAnnotationDestination } from './use-chat-annotation-destination'
 import { useComposerForkCommand } from './use-composer-fork-command'
 import { usePeerSuggestions } from './use-peer-suggestions'
@@ -83,6 +83,7 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
     onUnsentTextEdit,
     disabled = false,
     acceptsImages,
+    cancelHeldCommand,
     commands = NO_COMMANDS,
     onRunCommand,
     fork,
@@ -487,7 +488,23 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
               ))}
             </div>
           ) : null}
-          {waiting ? <ComposerUploadWait cancel={cancelWaiting} /> : null}
+          {cancelHeldCommand ? (
+            <ComposerSendWait
+              cancel={cancelHeldCommand}
+              reason={translate(
+                'components.chat.composer.commandWaiting',
+                'Waiting for the chat to load before sending…'
+              )}
+            />
+          ) : waiting ? (
+            <ComposerSendWait
+              cancel={cancelWaiting}
+              reason={translate(
+                'auto.components.chat.composer.ComposerAttachmentTray.621251ce75',
+                'Waiting for attachments before sending…'
+              )}
+            />
+          ) : null}
           <div className="min-w-0 px-1">
             <ComposerEditor
               ref={editor}
@@ -557,7 +574,13 @@ const ComposerPane = forwardRef<ComposerHandle, ComposerProps>(function Composer
             {dictation.button}
             {chat && working && canStop ? <StopButton onStop={stop} /> : null}
             <SendButton
-              disabled={sendHeld || waiting || openingFork || (!canSend && !dictation.isDictating)}
+              disabled={
+                sendHeld ||
+                waiting ||
+                cancelHeldCommand !== undefined ||
+                openingFork ||
+                (!canSend && !dictation.isDictating)
+              }
               pending={openingFork}
               title={
                 quarantined

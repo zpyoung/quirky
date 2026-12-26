@@ -101,3 +101,81 @@ describe('MobileNativeChatView: starting a workflow from the composer', () => {
     expect(drafts.state.composerText).toBe('And add a CSV option')
   })
 })
+
+describe('MobileNativeChatView: a command sent before the chat knows its workflows', () => {
+  installChatViewHooks()
+
+  async function openChat(catalog: () => RpcResponse | Promise<RpcResponse>) {
+    const client = rpcTestClient((method) =>
+      method === 'plugins.workflowCatalog'
+        ? catalog()
+        : method === 'agentSession.history'
+          ? rpcOk({ ok: true, page: { fence: 1 } })
+          : rpcOk(null)
+    )
+    const onSend = vi.fn(async () => true)
+    await render({ itemSource: { client, sessionId: 'session-a' }, composerText: COMMAND, onSend })
+    const send = async () => {
+      let sent!: Promise<boolean>
+      await act(async () => {
+        sent = composer().props.onSend(COMMAND)
+      })
+      expect(onSend).not.toHaveBeenCalled()
+      return { sent }
+    }
+    return { client, onSend, send }
+  }
+
+  async function sendEarly() {
+    const catalog = deferredPromise<RpcResponse>()
+    const { client, onSend, send } = await openChat(() => catalog.promise)
+    const { sent } = await send()
+    return {
+      onSend,
+      client,
+      answer: async (response: RpcResponse) => {
+        await act(async () => catalog.resolve(response))
+        await act(async () => expect(await sent).toBe(true))
+      }
+    }
+  }
+
+  it('starts the workflow once the host lists it', async () => {
+    const { onSend, client, answer } = await sendEarly()
+
+    await answer(rpcOk([ROUTE]))
+
+    expect(client.sendRequest).toHaveBeenCalledWith(
+      'agentSession.workflow.act',
+      expect.objectContaining({ event: { kind: 'start', text: 'Redesign the export page' } }),
+      expect.anything()
+    )
+    expect(onSend).not.toHaveBeenCalled()
+  })
+
+  it('starts the workflow when the phone has only just reconnected', async () => {
+    const { client, onSend, send } = await openChat(() => rpcOk([ROUTE]))
+    const connection = client.onStateChange.mock.calls[0]![0]
+    await act(async () => connection('reconnecting'))
+    await act(async () => connection('connected'))
+    const { sent } = await send()
+
+    await act(async () => client.subscribe.mock.calls.at(-1)![2]({ type: 'ready' }))
+
+    await act(async () => expect(await sent).toBe(true))
+    expect(client.sendRequest).toHaveBeenCalledWith(
+      'agentSession.workflow.act',
+      expect.objectContaining({ event: { kind: 'start', text: 'Redesign the export page' } }),
+      expect.anything()
+    )
+    expect(onSend).not.toHaveBeenCalled()
+  })
+
+  it('sends it as text when the host lists none', async () => {
+    const { onSend, answer } = await sendEarly()
+
+    await answer(rpcFail('method_not_found'))
+
+    expect(onSend).toHaveBeenCalledWith(COMMAND)
+  })
+})

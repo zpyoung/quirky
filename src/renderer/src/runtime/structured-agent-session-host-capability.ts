@@ -11,7 +11,8 @@ import {
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
 import {
   ensureLocalRuntimeCapabilities,
-  readLocalRuntimeCapabilitiesOrUnknown
+  readLocalRuntimeCapabilitiesOrUnknown,
+  subscribeLocalRuntimeCapabilitiesKnown
 } from './local-runtime-capabilities'
 import { runtimeEnvironmentSupportsCapability } from './runtime-rpc-client'
 import { useRuntimeHostContact } from './use-runtime-host-contact'
@@ -24,8 +25,8 @@ export function structuredAgentSessionHostKey(target: RuntimeClientTarget): stri
  *  evidence about the host. */
 export type StructuredAgentSessionHostCapabilityState = 'unknown' | 'supported' | 'unsupported'
 
-/** Whether the session's host advertises `capability`. A failed probe stays `unknown` and a remote
- *  host is asked again each time this client regains contact with it. */
+/** Whether the session's host advertises `capability`. A failed probe stays `unknown` until this
+ *  computer answers any later one, or this client regains contact with a remote host. */
 export function useStructuredAgentSessionHostCapabilityState(
   target: RuntimeClientTarget | null,
   capability: RuntimeCapability
@@ -45,23 +46,27 @@ export function useStructuredAgentSessionHostCapabilityState(
       return
     }
     let cancelled = false
+    const settle = (state: StructuredAgentSessionHostCapabilityState): void => {
+      if (!cancelled) {
+        setAnswer((current) =>
+          current.key === key && current.state === state ? current : { key, state }
+        )
+      }
+    }
+    const stop =
+      environmentId === null
+        ? subscribeLocalRuntimeCapabilitiesKnown(() => settle(localCapabilityState(capability)))
+        : undefined
     const probe: Promise<StructuredAgentSessionHostCapabilityState> =
       environmentId === null
         ? ensureLocalRuntimeCapabilities().then(() => localCapabilityState(capability))
         : runtimeEnvironmentSupportsCapability(environmentId, capability).then((supported) =>
             supported ? 'supported' : 'unsupported'
           )
-    void probe
-      .catch((): StructuredAgentSessionHostCapabilityState => 'unknown')
-      .then((state) => {
-        if (!cancelled) {
-          setAnswer((current) =>
-            current.key === key && current.state === state ? current : { key, state }
-          )
-        }
-      })
+    void probe.catch((): StructuredAgentSessionHostCapabilityState => 'unknown').then(settle)
     return () => {
       cancelled = true
+      stop?.()
     }
   }, [capability, contact, environmentId, key])
   return answer.key === key ? answer.state : 'unknown'
