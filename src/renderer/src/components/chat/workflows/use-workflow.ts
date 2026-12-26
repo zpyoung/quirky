@@ -42,6 +42,7 @@ function useWorkflowCatalogAnswer(target: RuntimeClientTarget): {
   const capability = useStructuredAgentSessionHostCapabilityState(target, CHAT_WORKFLOW_CAPABILITY)
   const probe = useSyncExternalStore(
     subscribeLocalRuntimeCapabilityObservation,
+    readLocalRuntimeCapabilityObservation,
     readLocalRuntimeCapabilityObservation
   )
   const served = capability === 'supported'
