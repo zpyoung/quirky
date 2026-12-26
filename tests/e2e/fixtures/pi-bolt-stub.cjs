@@ -568,6 +568,7 @@ function serve() {
     current.last = request
     send({ type: 'turn_end', message: request, toolResults: [result] })
     send({ type: 'turn_start' })
+    return { details, isError }
   }
 
   async function askColor(current) {
@@ -641,26 +642,28 @@ function serve() {
       await answer(current, 'Started a background edit.')
       current.ownRun = finishedEdit
     } else if (work) {
-      const extension = await extensionLoaded
-      const wantsPresent = work.calls.some(function (call) {
-        return call.name === 'present'
-      })
-      const fallback = wantsPresent
-        ? text.includes('improvements')
-          ? !extension.has('present')
-          : false
-        : false
-      if (fallback) {
-        await answer(
-          current,
-          'Three improvements: cache-index (risk: stale reads; impact: 40% faster), split-tests (risk: flaky shards; impact: 25% faster), docs-refresh (risk: none; impact: shorter onboarding).'
-        )
-      } else {
-        for (const call of work.calls) {
-          await callTool(current, call)
+      let proseFallback = false
+      for (const call of work.calls) {
+        const outcome = await callTool(current, call)
+        if (call.name === 'present') {
+          if (outcome) {
+            if (outcome.isError) {
+              proseFallback = text.includes('improvements')
+            } else if (outcome.details) {
+              proseFallback =
+                outcome.details.status === 'unavailable'
+                  ? text.includes('improvements')
+                  : proseFallback
+            }
+          }
         }
-        await answer(current, work.reply)
       }
+      await answer(
+        current,
+        proseFallback
+          ? 'Three improvements: cache-index (risk: stale reads; impact: 40% faster), split-tests (risk: flaky shards; impact: 25% faster), docs-refresh (risk: none; impact: shorter onboarding).'
+          : work.reply
+      )
     } else if (checkIn) {
       // Not an echo: the prompt may carry Quirky's note ahead of the words.
       await answer(current, `Checked in: ${checkIn[1]}`)

@@ -468,16 +468,19 @@ test('two of three slow-CI improvements are one scoped follow-up, in prose and i
         direction: 'tail',
         limit: 50
       })
-      return z
+      const parsed = z
         .object({
           page: z.looseObject({
-            fence: z.number().nullable(),
-            items: z.array(z.unknown())
+            fence: z.number(),
+            items: z.array(z.looseObject({ body: z.unknown() }))
           })
         })
         .parse(raw)
+      return parsed.page
     }
-    const visualSchema = z.looseObject({
+    const history = await historyOf(phone)
+    const visualBody = z.looseObject({
+      kind: z.literal('visual'),
       viewId: z.string(),
       version: z.number(),
       spec: z.unknown(),
@@ -491,44 +494,44 @@ test('two of three slow-CI improvements are one scoped follow-up, in prose and i
         })
         .optional()
     })
-    const findCard = function (items: readonly unknown[]) {
-      let found: {
-        viewId: string
-        version: number
-        spec: unknown
-        interaction?: { reply?: { fields: { id: string; value: unknown }[] } }
-      } | null = null
-      for (const item of items) {
-        const body = z.looseObject({ body: z.unknown() }).parse(item).body
-        const visual = visualSchema.safeParse(body)
-        if (visual.success) {
-          found = visual.data
-        }
-      }
-      return found
-    }
-    const history = await historyOf(phone)
-    const cardData = findCard(history.page.items)
+    const visuals = history.items.flatMap(function (item) {
+      const visual = visualBody.safeParse(item.body)
+      return visual.success ? [visual.data] : []
+    })
+    const cardData = visuals.at(-1)
     if (!cardData) {
       throw new Error('no card in paired history')
     }
-    expect(cardData.interaction?.reply?.fields).toEqual([
-      expect.objectContaining({ id: 'choice', value: ['cache-index', 'docs-refresh'] })
-    ])
+    const choiceField = cardData.interaction?.reply?.fields.find(function (field) {
+      return field.id === 'choice'
+    })
+    expect(choiceField?.value).toEqual(['cache-index', 'docs-refresh'])
     expect(JSON.stringify(cardData.spec)).toContain('split-tests')
-    const answerTexts = history.page.items.map(function (item) {
-      return JSON.stringify(item)
+    const messageBody = z.looseObject({
+      kind: z.literal('message'),
+      role: z.string(),
+      blocks: z.array(z.looseObject({ type: z.string(), text: z.string().optional() }))
     })
-    const answersInHistory = answerTexts.filter(function (text) {
-      if (!text.includes('My answer to')) {
-        return false
+    const answerTexts = history.items.flatMap(function (item) {
+      const message = messageBody.safeParse(item.body)
+      if (!message.success) {
+        return []
       }
-      return text.includes('Speed up the slow CI run')
+      if (message.data.role !== 'user') {
+        return []
+      }
+      const text = message.data.blocks
+        .map(function (block) {
+          return block.text ?? ''
+        })
+        .join('')
+      return text.includes('My answer to') ? [text] : []
     })
-    expect(answersInHistory).toHaveLength(1)
-    expect(answersInHistory[0]).toContain('Cache the index')
-    expect(answersInHistory[0]).toContain('Docs pass')
-    expect(answersInHistory[0]).not.toContain('Split the test suite')
+    expect(answerTexts).toHaveLength(1)
+    expect(answerTexts[0]).toContain('Speed up the slow CI run')
+    expect(answerTexts[0]).toContain('Cache the index')
+    expect(answerTexts[0]).toContain('Docs pass')
+    expect(answerTexts[0]).not.toContain('Split the test suite')
     const replyFields = {
       viewId: cardData.viewId,
       expectedVersion: cardData.version,
@@ -541,7 +544,7 @@ test('two of three slow-CI improvements are one scoped follow-up, in prose and i
         envelope: {
           sessionId,
           clientOperationId: createStructuredAgentSessionOperationId(randomUUID),
-          expectedRuntimeFence: history.page.fence,
+          expectedRuntimeFence: history.fence,
           payloadFingerprint: structuredAgentSessionPayloadFingerprint({
             method: 'agentSession.view.reply',
             sessionId,
@@ -554,9 +557,10 @@ test('two of three slow-CI improvements are one scoped follow-up, in prose and i
     if (!reply.ok) {
       if (reply.reason === 'answered') {
         if (reply.reply) {
-          expect(reply.reply.fields).toEqual([
-            expect.objectContaining({ id: 'choice', value: ['cache-index', 'docs-refresh'] })
-          ])
+          const answeredChoice = reply.reply.fields.find(function (field) {
+            return field.id === 'choice'
+          })
+          expect(answeredChoice?.value).toEqual(['cache-index', 'docs-refresh'])
         }
       }
     }
@@ -602,6 +606,25 @@ test('two of three slow-CI improvements are one scoped follow-up, in prose and i
     await expect(ownCard.locator('[data-view-control]')).toHaveCount(0)
     await ownCard.locator('[data-view-answer="answered"]').scrollIntoViewIfNeeded()
     await capture(page, testInfo, 'choice-improvements-pi-bolt-view')
+    // Reports themselves off, distinct from Text only above: with the module off the
+    // present tool is not registered at all, and the same request still falls back to
+    // prose in this view with no new card.
+    await openPluginSettings(page)
+    const modulesDialog = await reviewModules(page)
+    await modulesDialog.getByRole('checkbox', { name: /^Reports/ }).click()
+    await modulesDialog.getByRole('button', { name: 'Allow modules' }).click()
+    await expect(modulesDialog).toBeHidden()
+    await expect(modulesRow(page)).not.toContainText('Allowed')
+    await closeSettings(page)
+    await send(page, chat, 'show the coding improvements')
+    await expectReply(
+      chat,
+      'Three improvements: cache-index (risk: stale reads; impact: 40% faster), split-tests (risk: flaky shards; impact: 25% faster), docs-refresh (risk: none; impact: shorter onboarding).'
+    )
+    await expect(
+      chat.locator('[data-view-card]', { hasText: 'Speed up the slow CI run' })
+    ).toHaveCount(1)
+    await capture(page, testInfo, 'choice-improvements-prose-reports-off')
     expect(
       standIn.prompts().filter(function (prompt) {
         return prompt.includes('My answer to "')

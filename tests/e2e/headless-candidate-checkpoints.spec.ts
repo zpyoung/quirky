@@ -10,6 +10,8 @@ import {
   AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY
 } from '../../src/shared/agent-session-runtime-capabilities'
 import {
+  PiCandidatePreviewSchema,
+  PiCandidateRecordResultSchema,
   PiCandidateRestoreResultSchema,
   piCandidateObjectiveRevision,
   type PiCandidateRestoreResult
@@ -114,9 +116,11 @@ test('a paired phone records, previews, restores, exports and cleans up candidat
       expect(recorded.ok).toBe(true)
       const seq = recorded.candidate?.reference.candidate
       expect(seq).toBe(1)
-      const objective = (
-        recorded.candidate?.reference as { objectiveRevision?: string } | undefined
-      )?.objectiveRevision
+      const recordedResult = PiCandidateRecordResultSchema.parse(recorded)
+      if (!recordedResult.ok) {
+        throw new Error('candidate record was refused')
+      }
+      const objective = recordedResult.candidate.reference.objectiveRevision
       expect(objective).toBe(REV)
 
       await writeFile(join(repo, 'a.txt'), 'a changed\n')
@@ -202,7 +206,7 @@ test('a paired phone records, previews, restores, exports and cleans up candidat
       expect(spoken(after.items)).toBe(spoken(before.items))
       // Another objective revision or candidate cannot take this preview's restore.
       const firstFields = {
-        objectiveRevision: objective ?? REV,
+        objectiveRevision: objective,
         candidate: seq,
         previewId: fresh.previewId as string,
         paths: ['a.txt'],
@@ -255,23 +259,31 @@ test('a paired phone records, previews, restores, exports and cleans up candidat
       ).toMatchObject({ ok: false })
       expect(await readFile(join(repo, 'a.txt'), 'utf8')).toBe('a start\n')
       // The objective then changes: the new objective's preview cannot be restored as the old one.
-      expect(
+      const changedRecord = PiCandidateRecordResultSchema.parse(
         await phone.call(
           'agentSession.candidateCheckpointRecord',
           { sessionId: chat.sessionId, objectiveRevision: OTHER_REV },
           60_000
         )
-      ).toMatchObject({ ok: true })
-      const changedPreview = (await phone.call(
-        'agentSession.candidateCheckpointPreview',
-        { sessionId: chat.sessionId, objectiveRevision: OTHER_REV, candidate: 1 },
-        60_000
-      )) as { ok: boolean; previewId?: string }
-      expect(changedPreview.ok).toBe(true)
+      )
+      if (!changedRecord.ok) {
+        throw new Error('changed objective record was refused')
+      }
+      expect(changedRecord.candidate.reference.objectiveRevision).toBe(OTHER_REV)
+      const changedPreview = PiCandidatePreviewSchema.parse(
+        await phone.call(
+          'agentSession.candidateCheckpointPreview',
+          { sessionId: chat.sessionId, objectiveRevision: OTHER_REV, candidate: 1 },
+          60_000
+        )
+      )
+      if (!changedPreview.ok) {
+        throw new Error('changed objective preview was refused')
+      }
       const staleFields = {
-        objectiveRevision: objective ?? REV,
+        objectiveRevision: objective,
         candidate: 1,
-        previewId: changedPreview.previewId as string,
+        previewId: changedPreview.previewId,
         paths: ['a.txt'],
         includeNotOwned: true
       }
@@ -300,7 +312,7 @@ test('a paired phone records, previews, restores, exports and cleans up candidat
       expect(
         await phone.call(
           'agentSession.candidateCheckpoints',
-          { sessionId: chat.sessionId, objectiveRevision: objective ?? REV },
+          { sessionId: chat.sessionId, objectiveRevision: objective },
           60_000
         )
       ).toMatchObject({
