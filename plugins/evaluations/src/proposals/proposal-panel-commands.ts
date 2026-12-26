@@ -27,6 +27,7 @@ import type { ProposalWork } from './proposal-work-ports'
 import { sendProposalWork } from './proposal-work-settlement'
 import { proposedSearch } from './proposed-search'
 import { startComparison } from './shortlist-comparison'
+import { recordTaskFamily, withdrawTaskFamily } from './task-families'
 
 /** The host ends a command after 30 seconds. The job goes on with what is left. */
 const ANALYSIS_MS = 15_000
@@ -70,6 +71,12 @@ const decisionInput = [
 const actInput = z.discriminatedUnion('action', [
   z.strictObject({ projectKey, action: z.literal('analyze'), from: epochMs, to: epochMs }),
   z.strictObject({ projectKey, action: z.literal('schedule'), on: z.boolean() }),
+  z.strictObject({
+    projectKey,
+    action: z.literal('record-family'),
+    issueKeys: z.array(z.string().trim().min(1).max(256)).min(1).max(50)
+  }),
+  z.strictObject({ projectKey, action: z.literal('withdraw-family'), familyId: tokenSchema }),
   z.strictObject({
     projectKey,
     action: z.literal('draft'),
@@ -251,6 +258,14 @@ export const changeImprovements =
           case 'schedule':
             setSchedule(store.records, project, { on: input.on, by }, Date.now())
             return { ok: true }
+          case 'record-family': {
+            const recorded = recordTaskFamily(db, project, input.issueKeys, by, Date.now())
+            return recorded.ok ? { ok: true } : refused(recorded.reasons)
+          }
+          case 'withdraw-family': {
+            const withdrawn = withdrawTaskFamily(db, project, input.familyId, by, Date.now())
+            return withdrawn.ok ? { ok: true } : refused(withdrawn.reasons)
+          }
           case 'draft':
             return draft(context, db, store, input)
           case 'authorize':

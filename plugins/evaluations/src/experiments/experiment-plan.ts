@@ -300,12 +300,18 @@ function metricProblems(plan: ExperimentPlan) {
   ]
 }
 
+const sameTokens = (left: readonly string[], right: readonly string[]): boolean => {
+  const sorted = (values: readonly string[]): string[] => [...values].sort()
+  return JSON.stringify(sorted(left)) === JSON.stringify(sorted(right))
+}
+
 function armProblems(plan: ExperimentPlan): DecisionReason[] {
   const arms = experimentArms(plan)
   const digests = arms.map(({ candidate }) => configurationDigest(candidate.configuration))
   const isRepair = arms.some(({ strategy }) => strategy !== null)
   const { baseline, metrics } = plan
   const primary = metrics.find(({ role }) => role === 'primary')
+  const baseDefinition = baseline.candidate.configuration.definition
   return [
     ...each('arm_repeated', repeated(arms.map(({ armId }) => armId))),
     ...each(
@@ -319,14 +325,46 @@ function armProblems(plan: ExperimentPlan): DecisionReason[] {
             arms.filter(({ strategy }) => strategy === null).map(({ armId }) => armId)
           ),
           ...when(baseline.strategy !== 'persistent', 'baseline_not_persistent', baseline.armId),
+          // An adaptive arm without a bound policy would inherit whatever the engine defaults to.
+          ...each(
+            'adaptive_policy_unbound',
+            arms
+              .filter(
+                ({ strategy, candidate }) =>
+                  strategy === 'adaptive' && candidate.configuration.contextPolicy === null
+              )
+              .map(({ armId }) => armId)
+          ),
           ...each(
             'repair_changes_more_than_context',
             arms
               .filter(
                 ({ candidate }) =>
-                  candidate.configuration.definition.digest !==
-                  baseline.candidate.configuration.definition.digest
+                  candidate.configuration.definition.id !== baseDefinition.id ||
+                  candidate.configuration.definition.revision !== baseDefinition.revision ||
+                  candidate.configuration.definition.digest !== baseDefinition.digest
               )
+              .map(({ armId }) => armId)
+          ),
+          ...each(
+            'repair_parent_changed',
+            arms
+              .filter(({ candidate }) => candidate.parentDigest !== baseline.candidate.parentDigest)
+              .map(({ armId }) => armId)
+          ),
+          ...each(
+            'repair_capabilities_changed',
+            arms
+              .filter(
+                ({ candidate }) =>
+                  !sameTokens(candidate.capabilities, baseline.candidate.capabilities)
+              )
+              .map(({ armId }) => armId)
+          ),
+          ...each(
+            'repair_reviewers_changed',
+            arms
+              .filter(({ reviewerIds }) => !sameTokens(reviewerIds, baseline.reviewerIds))
               .map(({ armId }) => armId)
           ),
           ...when(

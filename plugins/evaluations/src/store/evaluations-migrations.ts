@@ -443,5 +443,29 @@ CREATE TABLE reviewer_records (
   PRIMARY KEY (project_key, review_id, ordinal)
 ) STRICT;
 `,
-  WORK_EVIDENCE_SCHEMA
+  WORK_EVIDENCE_SCHEMA,
+  // Issue families a maintainer recorded, so retries of one issue cannot fake a pattern.
+  `
+CREATE TABLE task_family_state (
+  project_key TEXT PRIMARY KEY,
+  revision INTEGER NOT NULL,
+  updated_by TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE task_family_groups (
+  project_key TEXT NOT NULL,
+  family_id TEXT NOT NULL,
+  recorded_by TEXT NOT NULL,
+  recorded_at INTEGER NOT NULL,
+  withdrawn_by TEXT,
+  withdrawn_at INTEGER,
+  PRIMARY KEY (project_key, family_id)
+) STRICT;
+CREATE TABLE task_family_members (
+  project_key TEXT NOT NULL,
+  issue_key TEXT NOT NULL,
+  family_id TEXT NOT NULL,
+  PRIMARY KEY (project_key, issue_key)
+) STRICT;
+`
 ]

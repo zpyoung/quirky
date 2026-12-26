@@ -46,7 +46,9 @@ export function improvementsPanel(parts) {
   async function act(input, { focus = 'heading', done = () => {} } = {}) {
     const current = visit
     say(t('working'))
-    const isRepeatable = ['analyze', 'schedule'].includes(input.action)
+    const isRepeatable = ['analyze', 'schedule', 'record-family', 'withdraw-family'].includes(
+      input.action
+    )
     const result = await call(
       'proposals.act',
       isRepeatable ? input : { ...input, operationId: operationFor(input) }
@@ -110,6 +112,10 @@ export function improvementsPanel(parts) {
           run({ action: 'analyze', from: to - weeks * WEEK_MS, to }, { focus: 'analyze' })
         },
         setWeekly: (on) => run({ action: 'schedule', on }, { focus: 'improvement-weekly' }),
+        recordFamily: (issueKeys) =>
+          run({ action: 'record-family', issueKeys }, { focus: 'family-issues' }),
+        withdrawFamily: (familyId) =>
+          run({ action: 'withdraw-family', familyId }, { focus: 'heading' }),
         startDrafting: (id) => navigate({ drafting: id }, 'draft-environment'),
         stopDrafting: () => navigate({ drafting: null }, `draft:${view.drafting}`),
         open: (proposalId) => navigate({ proposalId, drafting: null }, 'heading')

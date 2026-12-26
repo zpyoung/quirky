@@ -67,7 +67,19 @@ export const analysisSnapshotSchema = z.strictObject({
   asOf: epochMsSchema,
   observations: z.array(runObservationSchema),
   /** The feeds that were read. A truncated or unread feed is `partial`. */
-  sources: z.array(z.strictObject({ id: tokenSchema, coverage: z.enum(['complete', 'partial']) }))
+  sources: z.array(z.strictObject({ id: tokenSchema, coverage: z.enum(['complete', 'partial']) })),
+  /**
+   * The recorded issue families the observations were grouped by. Absent in snapshots stored
+   * before families could be recorded; their digests stay as they were.
+   */
+  familyGrouping: z
+    .strictObject({
+      revision: z.number().int().positive(),
+      digest: sha256Schema,
+      assignedTasks: amount,
+      totalTasks: amount
+    })
+    .optional()
 })
 
 /** What a cited run was pinned to, so a later snapshot can show that it changed. */
@@ -197,7 +209,9 @@ export function snapshotDigest(snapshot: AnalysisSnapshot): string {
     .sort()
   return canonicalDigest('analysis-snapshot', {
     observations: [...new Set(observations)],
-    sources: snapshot.sources.map(canonicalJson).sort()
+    sources: snapshot.sources.map(canonicalJson).sort(),
+    // Only when recorded, so snapshots stored before families existed keep their digest.
+    ...(snapshot.familyGrouping ? { familyGrouping: snapshot.familyGrouping } : {})
   })
 }
 

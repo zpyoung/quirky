@@ -2,7 +2,7 @@
 
 Shows how pipeline runs went, across pipelines and definition revisions, what became of the issues
 they worked on, keeps reviewed [datasets](#datasets) for testing reviewers and agents, and
-[compares reviewers](#comparing-reviewers) and [whole setups](#testing-a-change) on them. It reads the run history that
+[compares reviewers](#comparing-reviewers), [whole setups](#testing-a-change) and [deployments](#deployments) on them. It reads the run history that
 [Pipelines](../pipelines/README.md) publishes and never changes a run, a workspace, a pull request or
 an issue.
 
@@ -962,9 +962,48 @@ development cases it started with, because results on different cases can't be c
   draft. Don't add one while a shortlist from the same cases is being compared.
 - An attempt without a cost or time leaves the result open, and so does one that didn't run in the
   environment and with the model that the file names. It never counts as a pass or a failure.
-- Nobody measures what drafting costs, so it is shown as not measured. The money limit covers the
-  costs that people enter for the attempts on drafts, also for folders closed without a result. If
-  one of them is unknown, that draft counts at the most it could have cost.
+- Drafting and checking are shown apart, each as at least the amounts that are known, with how many
+  operations have no known amount. Work nobody metered is shown as unknown, never as free. The
+  money limit covers the costs that people enter for the attempts on drafts, also for folders
+  closed without a result. If one of them is unknown, that draft counts at the most it could have
+  cost.
+
+A paired phone or another computer sees only how many there are.
+
+### Deployments
+
+**Deployments**, in Experiments, watches one approved candidate beside the selection in use
+before any of it runs live.
+
+1. **Add a plan file** (`quirky.deployment-plan`): the candidate and the prior selection, the exact
+   scoring rule, the reviewer's decision and when it expires, the budget, the smallest qualifying
+   sample, the observation window, the share of new work a trial may take and the constraints
+   whose failure stops everything. The author cannot also be the reviewer, the candidate must come
+   from the prior selection and may not ask for capabilities it does not have.
+2. **Shadow.** Each assigned unit is pinned first. The candidate only observes: its outcome can
+   disagree, but it cannot block, steer or change the real work. Disagreements and their cost are
+   recorded for later reading.
+3. **Qualify.** Only a measured verdict from a trial Quirky launched, on the pinned candidate,
+   parent and scoring rule, with enough independent units and an evaluator who is neither the
+   author nor the reviewer, can qualify it. Simulated and recorded results never do, however good
+   they look. A candidate from a search needs its frozen shortlist and a verdict on the untouched
+   holdout; validation alone is not enough. Every required constraint needs a passing entry — a
+   missing one is unknown, not a pass.
+4. **Approve a limited trial**, at the desktop app, by the plan's reviewer. New units then follow
+   the candidate for the plan's share and the rest stay on the prior selection, so a comparable
+   baseline cohort remains. Assignments are pinned before dispatch and never move afterwards.
+
+New assignments stop — and the prior selection is restored for future work — on a critical
+regression, when the budget is used up, when the approval expires, when the observation window
+closes, or when the providers change. **Roll back** does the same by hand. Units already assigned
+keep their arm, and outcomes that arrive late stay on record, marked as after the rollback.
+Rollback changes future assignments only; nothing delivered is undone, and no live pipeline
+selection changes here. Windows that end without a critical failure keep the prior selection
+until a person records a promotion elsewhere.
+
+Assigning units and recording outcomes here are the manual and scripted route. Running them with
+real agents needs the isolated, metered launcher, which is separate work; until it exists, a
+deployment can be qualified only by evidence that route has already produced.
 
 A paired phone or another computer sees only how many there are.
 
@@ -1080,8 +1119,13 @@ It needs a success rule under Outcomes.
 
 A pattern is **confirmed** only when issues with it failed more often than others by more than chance,
 with at least 10 independent issues on each side and the same kind of task, risk and pipeline version.
-What nobody recorded counts as unknown. Nothing records yet which issues are related, so they count as
-one, and **patterns in real runs stay "Observed, not confirmed"**. A pattern is a link, not a cause.
+What nobody recorded counts as unknown. Issues that are retries or repairs of the same problem must be
+recorded as one **family** under Issue families: only a person at the desktop app can say so, from
+the issue keys, and nothing is inferred from IDs, titles or branches. Until an issue is in a recorded
+family it counts together with every other unrecorded issue, so patterns in real runs stay
+"Observed, not confirmed" until enough families are recorded. Correcting or withdrawing a family
+moves the grouping revision that every later analysis pins, and drafts built on the old grouping go
+stale. A pattern is a link, not a cause.
 
 - **Look for patterns** reads what is stored and costs nothing. **Look every week** is off until you
   turn it on, and looks once at each week, over the last 12.
@@ -1174,7 +1218,7 @@ again, **Delete plugin data** removes the key first.
 Plans, results and requests of experiments are encrypted once any private case is stored, with the
 key described under [datasets](#datasets). Their kinds, IDs, digests, status and times are not.
 
-Versions 1.3.0, 1.6.0 and 1.8.0 add tables to the database the first time they open it. An older version then refuses to
+Versions 1.3.0, 1.6.0, 1.8.0 and 1.9.0 add tables to the database the first time they open it. An older version then refuses to
 open it and changes nothing in it. To go back, copy the folder before you update.
 
 Version 1.4.0 adds no tables. It asks for approval again, because it brings tools for agents and wants to
@@ -1193,6 +1237,10 @@ Version 1.7.0 adds no tables. It asks for approval again, to manage agent sessio
 
 Version 1.8.0 asks for approval again, because it wants to read work evidence, and it needs a Quirky that
 shares it. Version 1.7.0 can't open its database.
+
+Version 1.9.0 adds tables for recorded issue families the first time it opens the database, and asks
+for no new permission. An older version then refuses to open it and changes nothing in it. To go
+back, copy the folder before you update.
 
 Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines or loops, which never call it.
 What a loop did meanwhile is read once Evaluations is back.
@@ -1268,6 +1316,12 @@ for attempts that a person makes. Tests use a scripted launcher.
   person brings those are `imported-drafts.ts` and `development-scorer.ts`, and `search-steps.ts` goes
   on with them. `createSearch` refuses services whose `nature` isn't the one of the baseline's score.
   Only `searchFeedback` may tell a drafter how attempts went.
+- `src/search/search-spend.ts` reads the search budget back as drafting and checking charges, each
+  operation linked to its attempt, with unknown and unmetered work kept unknown.
+- `src/deployments/` holds shadow deployments: `deployment-plan.ts` freezes a plan,
+  `qualification.ts` decides what evidence may qualify it, and `deployment-store.ts` pins
+  assignments and rollbacks. They start no agent and change no live selection; the measured
+  launcher and scorer stay behind `trial-ports.ts`.
 - `openExperiment` takes an operation ID. A repeat of the same request gets the same experiment, and a
   new ID always opens another one.
 - `advanceExperiment` takes one step: it asks about sent trials, starts what may start, and stores

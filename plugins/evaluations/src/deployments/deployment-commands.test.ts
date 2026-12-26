@@ -1,0 +1,163 @@
+import { expect, it, onTestFinished } from 'vitest'
+import { openDatasetFixture } from '../contracts/dataset-fixture'
+import type { DatasetContext, WithProjectDb } from '../dataset/dataset-commands'
+import { uploads } from '../dataset/dataset-commands'
+import { configurationDigest, type Actor } from '../evidence/evidence-records'
+import type { EvaluationVerdict } from '../evidence/evaluation-verdict'
+import { fixtureDigest, fixturePlan } from '../experiments/experiment-fixtures'
+import { openExperiment, saveVerdicts } from '../experiments/experiment-runner'
+import { openRecords } from '../records/sealed-records'
+import { changeDeployments, readDeployments } from './deployment-commands'
+import type { DeploymentPlanFile } from './deployment-plan'
+
+const projectKey = 'project:shop'
+type Caller = Pick<NonNullable<DatasetContext['invocation']>, 'kind' | 'source'>
+const callerOf = (caller: Caller) =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these commands use only the caller and the secret store, and public cases need no secrets.
+  ({
+    invocation: { ...caller, subject: 'owner', projectKeys: [projectKey] }
+  }) as unknown as DatasetContext
+
+const owner: Actor = { kind: 'user', id: 'owner' }
+const plan = fixturePlan()
+const candidateDigest = configurationDigest(plan.candidates[0].candidate.configuration)
+const priorDigest = configurationDigest(plan.baseline.candidate.configuration)
+
+const deploymentFile = (): DeploymentPlanFile => ({
+  format: 'quirky.deployment-plan',
+  version: 1,
+  deploymentId: 'deployment-1',
+  name: 'Candidate rollout',
+  author: { kind: 'agent', id: 'proposer' },
+  candidate: {
+    id: plan.candidates[0].armId,
+    configuration: plan.candidates[0].candidate.configuration,
+    parentDigest: priorDigest,
+    capabilities: []
+  },
+  prior: {
+    id: plan.baseline.armId,
+    configuration: plan.baseline.candidate.configuration,
+    parentDigest: plan.baseline.candidate.parentDigest,
+    capabilities: []
+  },
+  scoring: { id: 'scoring', revision: 1, digest: fixtureDigest('scoring') },
+  shortlistDigest: null,
+  reviewer: { actor: owner, decisionId: 'review-1', decidedAt: 100, expiresAt: 4_102_444_800_000 },
+  budget: { currency: 'USD', costMicros: 100_000, activeMs: 3_600_000 },
+  minimumUnits: 1,
+  observationWindowMs: 86_400_000,
+  liveTrialPercent: 50,
+  criticalConstraints: []
+})
+
+function verdictOf(change: Partial<EvaluationVerdict> = {}): EvaluationVerdict {
+  return {
+    version: 1,
+    id: 'verdict-1',
+    experimentId: 'experiment-1',
+    planDigest: fixtureDigest('plan'),
+    shortlistDigest: null,
+    basis: {
+      ...plan.basis,
+      cohort: { ...plan.basis.cohort, projectKey }
+    },
+    nature: 'measured',
+    origin: 'launched',
+    outcome: 'eligible',
+    candidate: { configurationDigest: candidateDigest, constraints: [], measurements: {} },
+    baseline: { configurationDigest: priorDigest, constraints: [], measurements: {} },
+    effects: {},
+    coverage: { units: 10, plannedPairs: 10, completePairs: 10, omittedPairs: 0 },
+    reasons: [],
+    evidenceIds: ['evidence-1'],
+    evaluator: { kind: 'plugin', id: 'evaluator' },
+    startedAt: 50,
+    decidedAt: 60,
+    ...change
+  }
+}
+
+async function open() {
+  const datasets = await openDatasetFixture()
+  const { db, vault } = datasets
+  onTestFinished(() => db.close())
+  const records = openRecords(db, vault)
+  const withProjectDb: WithProjectDb = async (_projectKey, work) => work(db)
+  return {
+    ...datasets,
+    records,
+    read: (input: object, caller: Caller = { kind: 'desktop' }) =>
+      readDeployments(callerOf(caller), { projectKey, ...input }, withProjectDb),
+    act: (input: object, caller: Caller = { kind: 'desktop' }) =>
+      changeDeployments(callerOf(caller), { projectKey, ...input }, withProjectDb)
+  }
+}
+
+it('qualifies only measured launched evidence, then trials and rolls back, through the plugin', async () => {
+  const { act, read, records } = await open()
+  uploads.add(`${projectKey}/upload-1`, 0, JSON.stringify(deploymentFile()))
+  expect(await act({ action: 'add', uploadId: 'upload-1' })).toEqual({
+    ok: true,
+    deploymentId: 'deployment-1'
+  })
+  expect(await read({ view: 'list' })).toMatchObject({
+    count: 1,
+    deployments: [{ deploymentId: 'deployment-1', phase: 'shadow' }]
+  })
+
+  // An experiment run exists, so its stored verdicts are reachable by ID.
+  const opened = openExperiment(
+    records,
+    { nature: 'simulated', enforcesLimits: true },
+    { projectKey, operationId: 'seed-run', draft: plan },
+    1
+  )
+  if (!opened.ok) {
+    throw new Error('experiment_not_opened')
+  }
+  const simulated = verdictOf({
+    id: 'verdict-simulated',
+    nature: 'simulated',
+    planDigest: opened.digest
+  })
+  const measured = verdictOf({ id: 'verdict-measured', planDigest: opened.digest })
+  saveVerdicts(records, projectKey, opened.digest, [simulated, measured], 10)
+
+  expect(
+    await act({ action: 'qualify', deploymentId: 'deployment-1', verdictId: 'verdict-simulated' })
+  ).toMatchObject({ reasons: [{ code: 'evidence_simulated' }] })
+  expect(await read({ view: 'deployment', deploymentId: 'deployment-1' })).toMatchObject({
+    phase: 'shadow',
+    qualified: null
+  })
+
+  expect(
+    await act({ action: 'qualify', deploymentId: 'deployment-1', verdictId: 'verdict-measured' })
+  ).toEqual({ ok: true })
+  expect(await act({ action: 'approve-live', deploymentId: 'deployment-1' })).toEqual({ ok: true })
+  expect(
+    await act({
+      action: 'assign',
+      deploymentId: 'deployment-1',
+      unitId: 'run-1',
+      providersDigest: null
+    })
+  ).toMatchObject({ ok: true })
+  expect(
+    await act({
+      action: 'record-outcome',
+      deploymentId: 'deployment-1',
+      unitId: 'run-1',
+      kind: 'passed',
+      costMicros: 10
+    })
+  ).toEqual({ ok: true })
+  expect(await act({ action: 'rollback', deploymentId: 'deployment-1' })).toEqual({ ok: true })
+  expect(await read({ view: 'deployment', deploymentId: 'deployment-1' })).toMatchObject({
+    phase: 'rolled-back',
+    isCandidateSelected: false,
+    spentKnownMicros: 10
+  })
+  expect(await read({ view: 'list' }, { kind: 'paired-device' })).toMatchObject({ count: 1 })
+})
