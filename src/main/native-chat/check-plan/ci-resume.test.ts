@@ -81,20 +81,19 @@ describe('resuming a chat from a late CI result', () => {
   })
 
   it('CI being unavailable holds the watch; the later failure still resumes', async () => {
-    const { chat, ran, notice, turn, sent, idle } = await pushed()
-    ran(pending)
+    const { chat, ran, notice, turn, sent, idle, recheck } = await pushed()
+    chat.world.ci = []
     await notice('failed')
     await turn('turn-1', 'completed')
     await vi.waitFor(
       () => expect(chat.records.ciWatch(CHAT)).toMatchObject({ state: 'following' }),
       10_000
     )
-
-    chat.world.ci = []
     await idle()
     expect(sent).toEqual([])
 
     ran(failed)
+    recheck()
     await vi.waitFor(() => expect(sent).toHaveLength(1), 10_000)
   })
 
@@ -118,14 +117,33 @@ describe('resuming a chat from a late CI result', () => {
   })
 
   it('ignores a failure for a superseded commit after a force push', async () => {
-    const { chat, ran, notice, turn, sent, recheck } = await pushed()
+    const {
+      chat,
+      ran,
+      notice,
+      turn,
+      sent,
+      recheck,
+      setHeld,
+      idle,
+      ui,
+      head: oldHead
+    } = await pushed({ held: true })
     ran(pending)
     await notice('failed')
     await turn('turn-1', 'completed')
+    await idle()
     expect(sent).toEqual([])
+
+    // The old commit fails on CI while the resume is held: still nothing is sent.
+    ran(failed)
+    await vi.waitFor(() => expect(ui()).toMatchObject({ status: 'failed' }), 10_000)
+    expect(sent).toEqual([])
+    expect(chat.records.ciWatch(CHAT)).toMatchObject({ commit: oldHead })
 
     chat.write('src/retry.ts', 'pushed again\n')
     const head = chat.commit()
+    setHeld(false)
     recheck()
     await vi.waitFor(() => expect(sent).toHaveLength(1), 10_000)
     expect(chat.records.ciWatch(CHAT)).toMatchObject({ commit: head, state: 'delivered' })
