@@ -116,7 +116,8 @@ describe('a worktree of a race on this host', () => {
     const runtime = runtimeOf()
     runtime.removeManagedWorktree = async () => ({ preservedBranch: { branchName, head: 'def' } })
     const deleted = vi.spyOn(runtime, 'forceDeletePreservedBranch')
-    expect(await createRaceWorktrees(runtime).remove('repo::/worktrees/w1')).toBe('removed')
+    const { remove } = createRaceWorktrees(runtime)
+    expect(await remove('repo::/worktrees/w1', async () => undefined)).toBe('removed')
     expect(deleted).toHaveBeenCalledTimes(times)
   })
 

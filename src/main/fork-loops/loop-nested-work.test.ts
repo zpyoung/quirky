@@ -390,6 +390,26 @@ describe('an agent that a loop pays for', () => {
     await h.service.shutdown()
   })
 
+  it('counts at once what it costs in later work, and is measured again when it rests', async () => {
+    const h = createNestedHarness({ config: LIMITED })
+    await h.startTurn()
+    await h.start('worker-1')
+    const readAt = async (seen: 'idle' | 'working', costUsd: number) => {
+      h.agents.set('worker-1', { seen, cost: { costUsd, isPartial: seen === 'working' } })
+      await h.work.refresh('loop-1', { readsAll: true })
+    }
+    await readAt('idle', 1)
+    await readAt('working', 1)
+    await expect(h.start('worker-2')).resolves.toBe('paid')
+    await readAt('working', 10)
+    await expect(h.start('worker-3')).resolves.toContain('used up its cost limit')
+    expect(h.work.correctionRefusal('worker-1')).toBe('cost-limit')
+    await readAt('idle', 10)
+    expect(h.spentUsd()).toBe(10)
+    expect(h.budget().counts).toMatchObject({ estimated: 1, partial: 0 })
+    await h.service.shutdown()
+  })
+
   it('may start beside a judge call of unknown cost, which counts as the most it could cost', async () => {
     const h = createNestedHarness({ config: LIMITED })
     const round = { loopId: 'loop-1', reason: 'confirm' } as const
@@ -651,10 +671,60 @@ describe('an agent that a loop pays for', () => {
     }
     await h.service.stop('loop-1', 'now')
     await vi.waitFor(() => expect(h.row().state).toBe('stopped'))
-    await expect(h.work.begin(pluginStart(cause))).rejects.toThrow('may already run')
+    await expect(h.work.begin(pluginStart(cause))).rejects.toMatchObject({
+      code: 'agent_session_operation_unknown',
+      message: expect.stringContaining('may already run')
+    })
     await expect(h.work.begin(pluginStart(cause, 'other'))).resolves.toMatchObject({
       status: 'refused'
     })
+  })
+
+  it('is still starting for a minute after it did, across a restart, unless it was recognized', async () => {
+    const h = createNestedHarness({ config: LIMITED })
+    await h.startTurn()
+    h.state.clock = Date.parse(chatAt('any').startedAt)
+    h.agents.set('worker-1', { seen: 'unknown' })
+    await h.start('worker-1')
+    await h.work.refresh('loop-1')
+    const restarted = h.workOver(h.database)
+    h.state.clock += 59_000
+    await restarted.refresh('loop-1')
+    expect(restarted.report('loop-1')).toMatchObject({ working: 1, unverified: 0 })
+    await expect(h.start('worker-2')).resolves.toBe('paid')
+    h.state.clock += 1000
+    await restarted.refresh('loop-1')
+    expect(restarted.report('loop-1')).toMatchObject({ working: 1, unverified: 1 })
+    await expect(h.start('worker-3')).resolves.toContain("can't tell what earlier work cost")
+    await h.service.shutdown()
+  })
+
+  it('counts as one that worked on it once it started, also before anyone recognized it', async () => {
+    const h = createNestedHarness({
+      config: LIMITED,
+      loop: { launchOverrides: { model: 'opus' } }
+    })
+    await h.startTurn()
+    h.state.clock = Date.parse(chatAt('any').startedAt)
+    h.agents.set('worker-1', { seen: 'unknown' })
+    const admission = await h.work.begin(pluginStart(h.work.causeOf(LOOP_AGENT)))
+    expect(recordOf(h).roles).toMatchObject({ worker: { model: 'opus' }, otherWorkers: false })
+    if (admission.status === 'paid') {
+      await admission.run.started(chatAt('worker-1'))
+    }
+    expect(recordOf(h).roles).toMatchObject({ worker: { model: null }, otherWorkers: true })
+    await h.service.shutdown()
+  })
+
+  it('is unknown at once when it was recognized before', async () => {
+    const h = createNestedHarness({ config: LIMITED })
+    await h.startTurn()
+    h.state.clock = Date.parse(chatAt('any').startedAt)
+    await h.start('worker-1')
+    await h.work.refresh('loop-1')
+    h.agents.set('worker-1', { seen: 'unknown' })
+    await expect(h.start('worker-2')).resolves.toContain("can't tell what earlier work cost")
+    await h.service.shutdown()
   })
 
   it('is no business of a Standard loop', async () => {
@@ -662,6 +732,17 @@ describe('an agent that a loop pays for', () => {
     await h.startTurn()
     expect(h.work.payerOf(LOOP_AGENT)).toBeNull()
     await expect(h.start('worker-1')).resolves.toBe('free')
+    await h.service.shutdown()
+  })
+
+  it('is refused nothing by a loop that a person turned into a Standard one', async () => {
+    const h = createNestedHarness({ config: LIMITED })
+    await h.startTurn()
+    await h.start('worker-1')
+    h.store.updateLoop('loop-1', { state: 'paused', pauseReason: 'user' })
+    expect(h.work.chatRefusal('worker-1')).toBe('paused')
+    await h.service.edit('loop-1', { adaptive: null }, {}, DESKTOP)
+    expect(h.work.chatRefusal('worker-1')).toBeNull()
     await h.service.shutdown()
   })
 

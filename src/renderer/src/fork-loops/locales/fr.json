@@ -560,7 +560,7 @@
           },
           "scope": "Compte les sessions, les vérifications et les appels de modèle de la boucle, pas le travail qu’un agent lance ailleurs, comme des pipelines, d’autres terminaux ou des sous-agents Codex.",
           "nested": {
-            "scope": "Compte aussi les agents que les agents de cette boucle lancent via Quirky, comme les étapes de pipelines et les chats Pi-Bolt. Ne compte pas les sous-agents Codex ou Pi, ni les programmes qu’un agent lance lui-même. Une limite de temps ne couvre que les tours de la boucle elle-même.",
+            "scope": "Compte aussi les agents que les agents de cette boucle lancent via Quirky, comme les étapes de pipelines et les chats Pi-Bolt. Un chat est compté avec les spécialistes et les pairs qui travaillent pour lui, et un chat que vous relancez de zéro à partir de lui compte aussi. Ne compte pas les sous-agents Codex ou Pi, ni les programmes qu’un agent lance lui-même. Une limite de temps ne couvre que les tours de la boucle elle-même.",
             "stage": "Étape de pipeline, {{agent}}",
             "chat": "Chat {{agent}}",
             "terminal": "{{agent}} dans un terminal",
@@ -1400,7 +1400,6 @@
           "otherGoal": "L’objectif a changé depuis cette course, donc ses chiffres ne sont pas affichés.",
           "exported": "Exporté vers {{path}}",
           "exportMissing": "Non enregistré avec lui : {{files}}.",
-          "decisionFirst": "Répondez d’abord à la décision en attente.",
           "start": "Essayer des approches en concurrence",
           "title": "Approches en concurrence",
           "none": "Aucune course pour l’instant.",

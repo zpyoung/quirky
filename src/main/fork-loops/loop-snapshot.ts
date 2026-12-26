@@ -9,6 +9,7 @@ import type { LoopAgentsSummary } from '../../shared/fork-loops/loop-agent-repor
 import { MAIN_MEMBER_ID } from '../../shared/fork-loops/loop-agent-plan'
 import type { LoopResultQuestion } from '../../shared/fork-loops/loop-checkpoint'
 import type { LoopBudgetSummary } from '../../shared/fork-loops/loop-budget-report'
+import { iterationSummaryOf } from '../../shared/fork-loops/loop-iteration-summary'
 import type { LoopOwnerDecisionsView } from '../../shared/fork-loops/loop-owner-decision'
 import type { LoopRaceSummary } from '../../shared/fork-loops/loop-race'
 import { LOOP_RECENT_ITERATIONS_LIMIT, type LoopSnapshot } from '../../shared/fork-loops/loop-types'
@@ -91,18 +92,7 @@ export function loopSnapshotOf(args: {
       body: item.body,
       state: item.state
     })),
-    recentIterations: iterations.map((row) => ({
-      n: row.n,
-      attempt: row.attempt,
-      startedAt: row.startedAt,
-      endedAt: row.endedAt,
-      endReason: row.endReason,
-      checkPass: row.check ? row.check.pass : null,
-      evaluatorVerdict: row.evaluator?.verdict ?? null,
-      added: row.diff?.added ?? null,
-      removed: row.diff?.removed ?? null,
-      costUsd: row.costUsd
-    })),
+    recentIterations: iterations.map(iterationSummaryOf),
     ...(warnings && warnings.length > 0 ? { warnings } : {}),
     ...(loop.objective
       ? {

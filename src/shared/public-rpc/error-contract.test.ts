@@ -35,6 +35,7 @@ describe('normalizeErrorCode', () => {
     ['plugin_approval_stale', 'conflict', 'plugin_approval_stale'],
     ['plugin_approval_unavailable', 'unavailable', 'plugin_approval_unavailable'],
     ['scope_denied', 'unauthorized', 'scope_denied'],
+    ['loop_start_refused', 'unauthorized', 'loop_start_refused'],
     ['mention_handle_invalid', 'invalid_argument', 'mention_handle_invalid'],
     ['mention_handle_reserved', 'invalid_argument', 'mention_handle_reserved'],
     ['mention_self', 'invalid_argument', 'mention_self'],

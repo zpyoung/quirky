@@ -109,6 +109,16 @@ export function createConsultService(ports: ConsultHostPorts): HostConsultServic
       if (!peers.ok) {
         return peers
       }
+      const turnScope = await engine.writer.leadTurnScope(params.leadSessionId)
+      const unpaid = await ports.payer?.startRefusal(params.leadSessionId)
+      if (unpaid) {
+        return refusal('unavailable', unpaid)
+      }
+      // the same call may have been made again while this one waited
+      const begun = engine.replayed(params.leadSessionId, params.envelope.clientOperationId)
+      if (begun) {
+        return { ok: true, consultId: begun }
+      }
       const consult = engine.begin({
         leadSessionId: params.leadSessionId,
         operationId: params.envelope.clientOperationId,
@@ -117,7 +127,7 @@ export function createConsultService(ports: ConsultHostPorts): HostConsultServic
         peers: peers.peers,
         fresh: params.fresh === true,
         effort: params.effort ?? null,
-        turnScope: await engine.writer.leadTurnScope(params.leadSessionId)
+        turnScope
       })
       await engine.startLeadConsult(consult)
       return { ok: true, consultId: consult.consultId }

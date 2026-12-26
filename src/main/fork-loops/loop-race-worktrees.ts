@@ -32,8 +32,11 @@ export type RaceWorktrees = {
   }): Promise<CreatedRaceWorktree>
   /** Every worktree beside the loop's own workspace. */
   list(parentWorktreeId: string): Promise<ListedRaceWorktree[]>
-  /** `pending` while the host still deletes it. */
-  remove(worktreeId: string): Promise<'removed' | 'pending' | { kept: string }>
+  /** `pending` while the host still deletes it. `confirm` throws to refuse, right before the delete. */
+  remove(
+    worktreeId: string,
+    confirm: () => Promise<void>
+  ): Promise<'removed' | 'pending' | { kept: string }>
 }
 
 type CreatedWorktree = Pick<
@@ -175,14 +178,15 @@ export function createRaceWorktrees(runtime: RaceWorktreeRuntime): RaceWorktrees
         marker: markerIn(comment)
       }))
     },
-    remove: async (worktreeId) => {
+    remove: async (worktreeId, confirm) => {
       try {
         // forced because its files are saved by now, and without the owner's archive script
         const { removing, preservedBranch } = await runtime.removeManagedWorktree(
           `id:${worktreeId}`,
           {
             force: true,
-            waitForBackgroundRemoval: true
+            waitForBackgroundRemoval: true,
+            confirmBeforeTeardown: confirm
           }
         )
         if (removing) {

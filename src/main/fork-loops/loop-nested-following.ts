@@ -4,11 +4,12 @@ import type { LoopBudgetStore } from './loop-budget-store'
 import type { StoredLoop } from './loop-database'
 import type { FoundStart, NestedAgents } from './loop-nested-agents'
 import { bindNestedSource, dropNestedRun, reopenNestedRun } from './loop-nested-spending'
-import type {
-  LoopNestedWorkStore,
-  NestedSeen,
-  NestedSession,
-  NestedSessionPatch
+import {
+  isAtWork,
+  type LoopNestedWorkStore,
+  type NestedSeen,
+  type NestedSession,
+  type NestedSessionPatch
 } from './loop-nested-work-store'
 import type { LoopStore } from './loop-store'
 import type { ProviderSessionCost } from '../usage/provider-session-cost'
@@ -20,6 +21,8 @@ const POLL_MS = 60_000
 /** A terminal's agent names its session within seconds, and nothing can be read before. */
 const NAMING_POLL_MS = 1000
 const NAMING_MS = 2 * 60_000
+/** A shell runs before its agent can be recognized in it. Later, not being able to tell counts. */
+const RECOGNIZING_MS = 60_000
 /** What an agent used is often written a moment after it comes to rest. */
 const SETTLING_MS = 10_000
 const CLOSE_AFTER_MS = 60_000
@@ -44,10 +47,6 @@ function isPlaced(session: NestedSession): session is Placed {
 
 function isResting(seen: NestedSeen): boolean {
   return seen === 'idle' || seen === 'exited'
-}
-
-function isAtWork(seen: NestedSeen): boolean {
-  return seen === 'starting' || seen === 'working' || seen === 'waiting'
 }
 
 /**
@@ -177,9 +176,10 @@ export class LoopNestedFollowing {
         .filter(isPlaced)
         .map(async (session) => {
           const now = await agents.look(session).catch((): NestedSeen => 'unknown')
-          // a closed terminal is forgotten after a while, which doesn't bring its agent back
-          const isGone = now === 'unknown' && session.lastSeen === 'exited'
-          seen.set(session.opId, { session, seen: isGone ? 'exited' : now })
+          seen.set(session.opId, {
+            session,
+            seen: now === 'unknown' ? this.unrecognizedState(session) : now
+          })
         })
     )
     if (this.isClosed) {
@@ -189,6 +189,9 @@ export class LoopNestedFollowing {
       if (isAtWork(now) && isLetGo(session, this.deps.now())) {
         store.updateSession(session, { closedAt: this.deps.now() })
         seen.delete(opId)
+      } else if (isAtWork(now) && !this.inStart.has(opId)) {
+        // before its cost rises, or that would read as work nobody can measure
+        store.updateSession(session, { lastSeen: now })
       }
     }
     seen.forEach(({ session }) => {
@@ -248,6 +251,16 @@ export class LoopNestedFollowing {
     }
   }
 
+  private unrecognizedState({ lastSeen, address }: Placed): NestedSeen {
+    if (lastSeen === 'exited') {
+      // a closed terminal is forgotten after a while, which doesn't bring its agent back
+      return 'exited'
+    }
+    // both are saved, so a restart gives it no more time
+    const age = Math.abs(this.deps.now() - Date.parse(address.startedAt))
+    return lastSeen === 'starting' && age < RECOGNIZING_MS ? 'starting' : 'unknown'
+  }
+
   /** Keeps an agent at work for a moment after it came to rest, until its usage is there. */
   private settledState(session: NestedSession, seen: NestedSeen, isMeasured: boolean): NestedSeen {
     const { opId, lastSeen } = session
@@ -303,7 +316,7 @@ export class LoopNestedFollowing {
       })
       return
     }
-    store.updateSession(session, { address: found.address, lastSeen: 'working' })
+    store.updateSession(session, { address: found.address, lastSeen: 'starting' })
     if (session.stop === 'requested' && isOver(loops.getLoop(session.loopId))) {
       this.loopEnded(session.loopId)
     }

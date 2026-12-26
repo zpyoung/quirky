@@ -49,6 +49,8 @@ export class ScriptedAgents implements NestedAgents {
     return this.agents.get(sessionId) ?? { seen: 'working', cost: null, stops: true }
   }
 
+  leadOf: NestedAgents['leadOf'] = (chatSessionId) => chatSessionId
+
   look: NestedAgents['look'] = async ({ address }) => this.of(address.sessionId).seen
 
   sourceOf: NestedAgents['sourceOf'] = ({ address }) => ({
@@ -71,8 +73,17 @@ export class ScriptedAgents implements NestedAgents {
 /** A real driver, service, ledger and database, whose loop pays for scripted agents. */
 export function createNestedHarness(
   options: Parameters<typeof createHarness>[0],
-  find: (origin: NestedOrigin) => Promise<FoundStart> = async () => 'unknown',
-  agents = new ScriptedAgents(find)
+  find?: (origin: NestedOrigin) => Promise<FoundStart>,
+  scripted?: ScriptedAgents
+) {
+  const agents = scripted ?? new ScriptedAgents(find ?? (async () => 'unknown'))
+  return { ...nestedHarnessWith(options, agents), agents }
+}
+
+/** The same with agents that a test brings along. */
+export function nestedHarnessWith(
+  options: Parameters<typeof createHarness>[0],
+  agents: NestedAgents
 ) {
   const h = createHarness({
     paid: true,
@@ -104,7 +115,6 @@ export function createNestedHarness(
   })
   return {
     ...h,
-    agents,
     work,
     /** The same host, whose loops are kept in another database. */
     workOver: (database: LoopDatabase) =>

@@ -48,6 +48,7 @@ import {
   type LoopRaceRequest,
   type LoopRaceReservation
 } from './loop-race-requests'
+import { isNestedOperation, reopenNestedRun } from './loop-nested-spending'
 import { recordFreshStart, recordReset, recordSharedTime } from './loop-shared-charges'
 import type { ProviderSessionCost } from '../usage/provider-session-cost'
 
@@ -424,7 +425,10 @@ export class LoopBudgetLedger {
       }))
     )
     const read = totals.flatMap(({ opId, sourceKey, isMeasured, total }) =>
-      total && total.costUsd !== null && (total.isFinal || !isMeasured)
+      total &&
+      total.costUsd !== null &&
+      // a started agent works on after it was measured, and each rise counts at once
+      (total.isFinal || !isMeasured || isNestedOperation(opId))
         ? [
             {
               opId,
@@ -461,6 +465,9 @@ export class LoopBudgetLedger {
               final: isComplete
             })
           )
+          if (isMeasured && !isComplete && isNestedOperation(opId)) {
+            reopenNestedRun(transaction, opId, sourceKey)
+          }
         }
       }
       return transaction.state !== before

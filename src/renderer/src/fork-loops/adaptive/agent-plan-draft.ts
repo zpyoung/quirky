@@ -7,6 +7,7 @@ import {
 } from '../../../../shared/fork-loops/loop-agent-plan'
 import type { LoopConfig } from '../../../../shared/fork-loops/loop-types'
 import type { TuiAgent } from '../../../../shared/tui-agent'
+import { draftLines } from './adaptive-draft-state'
 
 export type AgentMemberDraft = {
   key: string
@@ -135,21 +136,13 @@ function criticFrom(draft: CriticDraft, stored: LoopCritic | undefined) {
   const taken = new Set(kept.map(({ id }) => id))
   const idOf = (kind: 'diff' | 'test-report'): string =>
     kept.find((artifact) => artifact.kind === kind)?.id ?? firstFree(kind, taken)
-  const paths = [
-    ...new Set(
-      draft.files
-        .split('\n')
-        .map((path) => path.trim())
-        .filter((path) => path !== '')
-    )
-  ]
   return {
     agent: draft.agent,
     model: draft.model.trim(),
     artifacts: [
       ...(draft.readsChanges ? [{ id: idOf('diff'), kind: 'diff' }] : []),
       ...(draft.readsCheckOutput ? [{ id: idOf('test-report'), kind: 'test-report' }] : []),
-      ...paths.map(
+      ...draftLines(draft.files).map(
         (path) =>
           kept.find((artifact) => artifact.kind === 'text' && artifact.path === path) ?? {
             id: firstFree('file', taken),

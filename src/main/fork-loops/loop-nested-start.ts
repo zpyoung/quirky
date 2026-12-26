@@ -33,6 +33,31 @@ export const NestedAddressSchema = z.object({
 })
 export type NestedAddress = z.infer<typeof NestedAddressSchema>
 
+export function chatAddress(sessionId: string, workspaceId: string): NestedAddress {
+  return {
+    surface: 'chat',
+    sessionId,
+    handle: sessionId,
+    paneKey: null,
+    workspaceId,
+    startedAt: new Date().toISOString()
+  }
+}
+
+const REPLACING_CHAT = 'replacing-chat:'
+
+/** A chat that goes on with the request of one that a loop pays for. */
+export function replacingChatOrigin(sessionId: string): NestedOrigin {
+  return { kind: 'direct', launchId: `${REPLACING_CHAT}${sessionId}` }
+}
+
+/** Its session, which was named before it was made; null for any other origin. */
+export function replacingChatOf(origin: NestedOrigin): string | null {
+  return origin.kind === 'direct' && origin.launchId.startsWith(REPLACING_CHAT)
+    ? origin.launchId.slice(REPLACING_CHAT.length)
+    : null
+}
+
 /** For whom a command works. Only the host knows: a plugin never gets this. */
 export type LoopWorkCause = {
   payer: LoopPayer | null

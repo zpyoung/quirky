@@ -1,4 +1,7 @@
-import { applyAgentLaunchPermissionArgs } from '../../shared/agent-launch-picker-permissions'
+import {
+  applyAgentLaunchPermissionArgs,
+  launchSetupBypassesPermissions
+} from '../../shared/agent-launch-picker-permissions'
 import {
   resolveAgentStartupPlanInputs,
   type AgentStartupSettings
@@ -13,6 +16,7 @@ import {
   type AgentHostFacts
 } from '../../shared/fork-loops/loop-agent-eligibility'
 import {
+  FULL_ACCESS,
   launchedPermission,
   memberLaunchOverrides
 } from '../../shared/fork-loops/loop-agent-permission'
@@ -115,6 +119,9 @@ function permissionOf(
   const detached = launchArguments(agent, overrides, settings, true)
   if (attached === null || detached === null) {
     return null
+  }
+  if (launchSetupBypassesPermissions(agent, settings)) {
+    return FULL_ACCESS
   }
   // a chosen mode replaces what the other arguments say, which can hide it from a reader of them
   const chosen = overrides?.optionValues?.permissionMode

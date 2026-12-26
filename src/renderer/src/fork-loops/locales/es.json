@@ -560,7 +560,7 @@
           },
           "scope": "Cuenta las sesiones, comprobaciones y llamadas a modelos del propio bucle, no el trabajo que un agente inicia en otro sitio, como pipelines, otras terminales o subagentes de Codex.",
           "nested": {
-            "scope": "También cuenta los agentes que los agentes de este bucle inician mediante Quirky, como etapas de pipelines y chats de Pi-Bolt. No cuenta los subagentes de Codex o Pi ni los programas que un agente inicia por su cuenta. Un límite de tiempo solo cubre los turnos del propio bucle.",
+            "scope": "También cuenta los agentes que los agentes de este bucle inician mediante Quirky, como etapas de pipelines y chats de Pi-Bolt. Un chat cuenta junto con los especialistas y pares que trabajan para él, y también cuenta un chat que empieces de cero a partir de él. No cuenta los subagentes de Codex o Pi ni los programas que un agente inicia por su cuenta. Un límite de tiempo solo cubre los turnos del propio bucle.",
             "stage": "Etapa de pipeline, {{agent}}",
             "chat": "Chat de {{agent}}",
             "terminal": "{{agent}} en una terminal",
@@ -1400,7 +1400,6 @@
           "otherGoal": "El objetivo ha cambiado desde esta carrera, así que no se muestran sus números.",
           "exported": "Exportado a {{path}}",
           "exportMissing": "No se guardó con él: {{files}}.",
-          "decisionFirst": "Primero responde a la decisión pendiente.",
           "start": "Probar enfoques en competencia",
           "title": "Enfoques en competencia",
           "none": "Aún no hay carreras.",

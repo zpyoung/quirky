@@ -115,6 +115,9 @@ of the preview it was shown.
   because a debate may be waiting for that lane. The new chat waits until each of their programs is proven gone. If one
   isn't, nothing is started and the person can try again. Their answers stay on the cards of the old chat. What
   specialists cost counts for the new one, and so do the consults, though that number is kept in memory only.
+- **A chat that a loop pays for.** The new chat is filed with that loop before it is made, so a restart finds it or
+  proves that it never was. The old chat stays counted once. The loop never refuses the person, and one that has
+  ended pays for nothing more. **Test**: [loop-chat-payer.test.ts](../../src/main/fork-loops/loop-chat-payer.test.ts).
 - **Asked twice.** A second press, another device or a retry gets the chat that exists. Corrections, time and
   cost already used stay used, also when the new chat is deleted and the request is started once more.
 - **A chat that a plugin bounded.** A read-only chat stays read-only, without the person's own settings. A limit on

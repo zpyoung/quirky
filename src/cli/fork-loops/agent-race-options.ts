@@ -2,6 +2,7 @@ import {
   DEFAULT_MAX_AGENT_CHANGES,
   LoopAgentPlanSchema,
   LoopExplorationSchema,
+  usesPool,
   type LoopAgentPlan
 } from '../../shared/fork-loops/loop-agent-plan'
 import {
@@ -54,9 +55,9 @@ export async function readAgentPlanOption(
     const plan = fromFile ?? { version: 1, pool: [], maxChanges: DEFAULT_MAX_AGENT_CHANGES }
     return { ...plan, exploration }
   }
-  const usesPool = exploration === 'other-agents' || stored.rotateEvery !== undefined
+  const plan = { ...stored, exploration }
   // a lower level is how a person stops the other agents, so it must not fail over their list
-  return { ...stored, exploration, pool: usesPool ? stored.pool : [] }
+  return usesPool(plan) ? plan : { ...plan, pool: [] }
 }
 
 /** The race settings to set, null to remove them, or undefined when neither was asked for. */

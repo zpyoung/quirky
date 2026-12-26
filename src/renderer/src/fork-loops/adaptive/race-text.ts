@@ -1,6 +1,7 @@
 import type { MeasurementRelation } from '../../../../packages/plugin-sdk/objective-comparison'
 import { translate } from '@/i18n/i18n'
 import {
+  mayRunAgent,
   offeredResults,
   type LoopRaceView,
   type RaceWorkerView
@@ -32,10 +33,6 @@ function workingText(count: number): string {
     : translate('fork.loops.adaptive.races.state.working_other', '{{count}} working', { count })
 }
 
-export function isWorking({ state }: Pick<RaceWorkerView, 'state'>): boolean {
-  return state === 'sent' || state === 'stopping' || state === 'unknown-end'
-}
-
 /** What the race does now, or how it ended. */
 export function raceStateText(race: LoopRaceView): string {
   const { selected, state, workers } = race
@@ -48,7 +45,7 @@ export function raceStateText(race: LoopRaceView): string {
     case 'calibrating':
       return translate('fork.loops.adaptive.races.state.calibrating', 'Measuring the start')
     case 'running':
-      return workingText(workers.filter(isWorking).length)
+      return workingText(workers.filter(mayRunAgent).length)
     case 'checking':
       return translate('fork.loops.adaptive.races.state.checking', 'Checking results')
     case 'selected':

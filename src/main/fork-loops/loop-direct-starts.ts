@@ -1,11 +1,11 @@
 import type { AgentLaunchResult } from '../../shared/agent-launch-intent'
 import { chatAssigneeSessionId } from '../runtime/orchestration/chat-assignee'
-import { OrchestrationError } from '../runtime/orchestration/orchestration-error'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import type { RpcContext } from '../runtime/rpc/core'
 import { findLoopNestedWork } from '../runtime/rpc/methods/fork-loops/service-binding'
 import { nestedCallerOf } from './loop-nested-work'
 import type { NestedAddress, NestedRun } from './loop-nested-start'
+import { loopStartRefused, LoopStartUnknownError } from './loop-start-refusals'
 
 type DirectStart = {
   /** Repeating a request with the same ID never charges a second agent. */
@@ -42,15 +42,25 @@ export async function chargeDirectStart(
     return null
   }
   const cause = loops.causeOf(nestedCallerOf(context))
-  const admission = await loops.begin({
-    origin: { kind: 'direct', launchId },
-    agent,
-    model,
-    cause: reuses ? { ...cause, payer: null } : cause,
-    ...(reuses ? { continues: terminalAddress(context.runtime, reuses, '') } : {})
-  })
+  if (cause.problem) {
+    throw loopStartRefused(cause.problem)
+  }
+  const admission = await loops
+    .begin({
+      origin: { kind: 'direct', launchId },
+      agent,
+      model,
+      cause: reuses ? { ...cause, payer: null } : cause,
+      ...(reuses ? { continues: terminalAddress(context.runtime, reuses, '') } : {})
+    })
+    .catch((error: unknown) => {
+      const detail = error instanceof Error ? error.message : String(error)
+      throw error instanceof LoopStartUnknownError
+        ? error
+        : loopStartRefused(`Loops can't record this start: ${detail}`)
+    })
   if (admission.status === 'refused') {
-    throw new OrchestrationError('loop_start_refused', admission.reason, { effectsApplied: false })
+    throw loopStartRefused(admission.reason)
   }
   return admission.status === 'paid' ? admission.run : null
 }

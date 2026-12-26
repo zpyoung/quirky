@@ -5,7 +5,10 @@ import type { AgentDetectionTarget } from '@/hooks/useDetectedAgents'
 import { translate } from '@/i18n/i18n'
 import { getAgentLabel } from '@/lib/agent-catalog'
 import { createBrowserUuid } from '@/lib/browser-uuid'
-import { LoopExplorationSchema } from '../../../../shared/fork-loops/loop-agent-plan'
+import {
+  AGENT_POOL_MAX,
+  LoopExplorationSchema
+} from '../../../../shared/fork-loops/loop-agent-plan'
 import { isTuiAgent } from '../../../../shared/tui-agent-config'
 import { SelectField, TextField } from '../LoopLabeledFields'
 import {
@@ -20,8 +23,6 @@ import { explorationText, explorationTooOldText, rotationTooOldText } from './ag
 import { CriticFields } from './CriticFields'
 import { UnavailableSettingRow } from './UnavailableSettingRow'
 import { LIST_ADD_FOCUS, LIST_ROW_FOCUS, useListFocus } from './use-list-focus'
-
-const POOL_LIMIT = 5
 
 /** What the fields need to know about the loop's host and its own agent. */
 export type AgentPlanContext = {
@@ -200,7 +201,7 @@ function PoolFields({
           )}
         </p>
       ) : null}
-      {members.length < POOL_LIMIT ? (
+      {members.length < AGENT_POOL_MAX ? (
         <Button
           type="button"
           variant="outline"

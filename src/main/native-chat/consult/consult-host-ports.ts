@@ -4,6 +4,7 @@
 import type { PluginConsultRegistry } from '../../plugins/plugin-consult-registry'
 import type { AgentSessionAgentAvailability } from '../../../shared/agent-session-agent-availability'
 import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
+import type { ChatPayer } from '../chat-payer'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/structured-agent-session-logger'
 import type { ConsultJournal } from './consult-journal-writer'
 import type { PeerTurnHost } from './peer-turn-runner'
@@ -32,6 +33,8 @@ export type ConsultHostPorts = {
   harnessVersion?: (agent: StructuredAgentId) => string | null
   createPeer: PeerSessionCreate
   closePeerChild: (sessionId: string) => Promise<void>
+  /** Whoever pays for the chats here when it isn't their person; absent, nobody does. */
+  payer?: Pick<ChatPayer, 'startRefusal'>
   consultExports: () => Pick<PluginConsultRegistry, 'list' | 'save'> | undefined
   /** Where a chat's scratch folder lives on this host. */
   stateDirectory: () => string

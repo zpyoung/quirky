@@ -1,6 +1,6 @@
 import type { TuiAgent } from '../tui-agent'
 import { TUI_AGENT_DISPLAY_NAMES } from '../tui-agent-display-names'
-import { AGENT_PLAN_NEEDS_ADAPTIVE, type LoopCritic } from './loop-agent-plan'
+import { AGENT_PLAN_NEEDS_ADAPTIVE, usesPool, type LoopCritic } from './loop-agent-plan'
 import { judgedArtifactsProblem, type JudgedArtifactsProblem } from './loop-rubric-setup'
 import type { LoopConfig } from './loop-types'
 
@@ -98,9 +98,9 @@ export function agentPlanSetupProblem(setup: AgentPlanSetup): AgentPlanSetupProb
   if (exploration !== 'keep-going' && rotateEvery !== undefined) {
     return { code: 'rotation-with-level' }
   }
-  const usesPool = exploration === 'other-agents' || rotateEvery !== undefined
-  if (usesPool !== pool.length > 0) {
-    return { code: usesPool ? 'pool-empty' : 'pool-unused' }
+  const needsPool = usesPool(plan)
+  if (needsPool !== pool.length > 0) {
+    return { code: needsPool ? 'pool-empty' : 'pool-unused' }
   }
   const unpinned = pool.find(({ model, effort }) => effort !== undefined && model === undefined)
   if (unpinned) {
