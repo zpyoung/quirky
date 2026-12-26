@@ -3608,6 +3608,7 @@
             "commandNotFound": "Su comando no se encontró en este equipo.",
             "copyPrompt": "Copiar prompt",
             "exitedDuringStart": "Se cerró mientras se iniciaba.",
+            "loopRefused": "Su bucle no permitió iniciarlo.",
             "notStarted": "El agente no pudo iniciarse.",
             "unconfirmed": "No se pudo confirmar que el agente se iniciara.",
             "workspaceGone": "Su espacio de trabajo ya no está disponible."

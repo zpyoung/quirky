@@ -18,6 +18,7 @@ import {
   recordNestedRun
 } from './loop-nested-spending'
 import type { LoopNestedWorkStore, NestedSession } from './loop-nested-work-store'
+import { LoopStartUnknownError } from './loop-start-refusals'
 import type { LoopStore } from './loop-store'
 import type {
   LoopPayer,
@@ -210,7 +211,7 @@ export class LoopNestedWork implements NestedWorkHost {
     if (refusal) {
       this.filed.add(opId)
       if (earlier && !linked && earlier.lastSeen !== 'exited') {
-        throw new Error('Launch outcome unknown: this agent may already run.')
+        throw new LoopStartUnknownError()
       }
       return { status: 'refused', reason: nestedRefusalText(refusal, leaseId !== null) }
     }
@@ -447,7 +448,7 @@ export class LoopNestedWork implements NestedWorkHost {
               : null
             store.updateSession(run, {
               ...(address && !isLinked ? { address } : {}),
-              lastSeen: address ? 'working' : 'unknown',
+              lastSeen: !address ? 'unknown' : isLinked || joining ? 'working' : 'starting',
               finalMicros: null,
               finalSeenAt: null,
               stop

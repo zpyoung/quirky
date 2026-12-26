@@ -651,10 +651,43 @@ describe('an agent that a loop pays for', () => {
     }
     await h.service.stop('loop-1', 'now')
     await vi.waitFor(() => expect(h.row().state).toBe('stopped'))
-    await expect(h.work.begin(pluginStart(cause))).rejects.toThrow('may already run')
+    await expect(h.work.begin(pluginStart(cause))).rejects.toMatchObject({
+      code: 'agent_session_operation_unknown',
+      message: expect.stringContaining('may already run')
+    })
     await expect(h.work.begin(pluginStart(cause, 'other'))).resolves.toMatchObject({
       status: 'refused'
     })
+  })
+
+  it('is still starting for a minute after it did, across a restart, unless it was recognized', async () => {
+    const h = createNestedHarness({ config: LIMITED })
+    await h.startTurn()
+    h.state.clock = Date.parse(chatAt('any').startedAt)
+    h.agents.set('worker-1', { seen: 'unknown' })
+    await h.start('worker-1')
+    await h.work.refresh('loop-1')
+    const restarted = h.workOver(h.database)
+    h.state.clock += 59_000
+    await restarted.refresh('loop-1')
+    expect(restarted.report('loop-1')).toMatchObject({ working: 1, unverified: 0 })
+    await expect(h.start('worker-2')).resolves.toBe('paid')
+    h.state.clock += 1000
+    await restarted.refresh('loop-1')
+    expect(restarted.report('loop-1')).toMatchObject({ working: 1, unverified: 1 })
+    await expect(h.start('worker-3')).resolves.toContain("can't tell what earlier work cost")
+    await h.service.shutdown()
+  })
+
+  it('is unknown at once when it was recognized before', async () => {
+    const h = createNestedHarness({ config: LIMITED })
+    await h.startTurn()
+    h.state.clock = Date.parse(chatAt('any').startedAt)
+    await h.start('worker-1')
+    await h.work.refresh('loop-1')
+    h.agents.set('worker-1', { seen: 'unknown' })
+    await expect(h.start('worker-2')).resolves.toContain("can't tell what earlier work cost")
+    await h.service.shutdown()
   })
 
   it('is no business of a Standard loop', async () => {

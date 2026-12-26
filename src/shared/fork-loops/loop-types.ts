@@ -342,7 +342,9 @@ export const LoopErrorCodeSchema = z.enum([
   'loop_decision_stale',
   'loop_config_unsupported',
   /** A loop's own agent asked to change its limits or goal. */
-  'loop_limit_refused'
+  'loop_limit_refused',
+  /** A loop won't pay for one more agent, and none was started. The message says why. */
+  'loop_start_refused'
 ])
 export type LoopErrorCode = z.infer<typeof LoopErrorCodeSchema>
 
