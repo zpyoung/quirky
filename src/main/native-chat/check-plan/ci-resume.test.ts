@@ -14,7 +14,11 @@ afterEach(async () => {
 
 type Jobs = Parameters<typeof ciCheck>[1][]
 
-async function pushed(resumeWith?: { turnedOn?: boolean; failFirstSend?: boolean }) {
+async function pushed(resumeWith?: {
+  turnedOn?: boolean
+  failFirstSend?: boolean
+  held?: boolean
+}) {
   const observed = await openObservedChat('git', undefined, resumeWith ?? {})
   const { chat, append, turn } = observed
   await turn('turn-1', 'running')
@@ -229,12 +233,14 @@ describe('a held chat and a delivering watch', () => {
 
     ran([{ workflowRunId: 100, checkRunId: 8, conclusion: 'failure' }])
     await restart()
-    await vi.waitFor(() =>
-      expect(chat.records.ciWatch(CHAT)).toMatchObject({
-        state: 'delivered',
-        reason: 'attempt_superseded'
-      })
-    , 10_000)
+    await vi.waitFor(
+      () =>
+        expect(chat.records.ciWatch(CHAT)).toMatchObject({
+          state: 'delivered',
+          reason: 'attempt_superseded'
+        }),
+      10_000
+    )
     expect(sent).toHaveLength(1)
     expect(chat.records.corrections(CHAT)).toMatchObject([{ state: 'not-continued' }])
   })

@@ -43,7 +43,7 @@ export type CheckPlanObserverDeps = {
   /** Tests drive this; production takes the default. */
   ciPollMs?: number
   /** A CI read landed for this chat; the host may resume it from that result. */
-  afterCiRead?: (sessionId: string, review: ChatReviewLink) => Promise<void> | void
+  afterCiRead?: (sessionId: string, review: ChatReviewLink | null) => Promise<void> | void
 }
 
 // weak so an idle-released journal is not kept alive by the observer
@@ -437,7 +437,6 @@ export class CheckPlanObserver {
     if (head || read) {
       this.refresh(sessionId, state)
     }
-    await this.deps.afterCiRead?.(sessionId, review)
     clearTimeout(state.ciPoll)
     if (waiting && Date.now() < state.ciPollUntil) {
       // The refresh above comes first, or slow ones would pile up behind the polls.
@@ -478,9 +477,6 @@ export class CheckPlanObserver {
       const judged = isOver() ? null : await this.judge(sessionId, state)
       if (!isOver()) {
         await this.show(sessionId, state, turn, judged)
-        if (state.review) {
-          await this.deps.afterCiRead?.(sessionId, state.review)
-        }
       } else if (!state.row) {
         // The end of a turn is judged by itself, and so is a new one where a row can change.
         this.refresh(sessionId, state)
@@ -509,6 +505,7 @@ export class CheckPlanObserver {
     const shown = (await this.deps.withOutcome?.(sessionId, checklist, moment)) ?? checklist
     await this.updateLeft(sessionId, state)
     await this.publish(sessionId, state, turn, shown)
+    await this.deps.afterCiRead?.(sessionId, state.review)
   }
 
   private async updateLeft(sessionId: string, state: SessionState): Promise<void> {

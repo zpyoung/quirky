@@ -252,7 +252,9 @@ export function createHostCheckPlan(
     replaced: (sessionId, checklist) => claims.replaced(sessionId, checklist),
     fence: (sessionId) => structuredAgentSessionConversationFence(deps().store, sessionId),
     canWrite: () => !deps().store.readOnly,
-    afterCiRead: ciResume ? (sessionId, review) => ciResume.observe(sessionId, review) : undefined,
+    afterCiRead: ciResume
+      ? (sessionId, review) => (review ? ciResume.observe(sessionId, review) : undefined)
+      : undefined,
     get logger() {
       return deps().logger
     }

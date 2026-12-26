@@ -14,14 +14,10 @@ import type { CheckCorrections, CheckPlanJournal } from './check-corrections'
 import type { CiWatch, CheckPlanRecords, StoredCheck } from './check-plan-records'
 import type { CheckPlanService } from './check-plan-service'
 import type { JudgedChecks, StandingFailure } from './check-verdicts'
-import { digestOf } from './check-policy'
+import { digestOf, policyInForce } from './check-policy'
 import { latestUserRequest, type UserRequest } from './correction-request'
-import { policyInForce, readPolicyText } from './policy-in-force'
-import {
-  commitCheckInput,
-  readWorkspaceCheckInput,
-  workspaceCommit
-} from './workspace-check-input'
+import { readPolicyText } from './policy-in-force'
+import { commitCheckInput, readWorkspaceCheckInput, workspaceCommit } from './workspace-check-input'
 
 export type CiResumeOutcome = 'sent' | 'queued' | 'refused'
 
@@ -281,7 +277,8 @@ export class CiResume {
       .corrections(sessionId)
       .find(({ operationId }) => operationId === watch.operationId)
     return (
-      claimed !== undefined && failures.every((failure) => claimed.failures.includes(failureKey(failure)))
+      claimed !== undefined &&
+      failures.every((failure) => claimed.failures.includes(failureKey(failure)))
     )
   }
 
@@ -414,9 +411,7 @@ export class CiResume {
   }
 
   private record(sessionId: string, commit: string, checkId: string): StoredCheck | undefined {
-    return this.deps.records
-      .results(sessionId)
-      .find(({ id }) => id === ciRecordId(commit, checkId))
+    return this.deps.records.results(sessionId).find(({ id }) => id === ciRecordId(commit, checkId))
   }
 
   private now(): number {

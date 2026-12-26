@@ -12,7 +12,8 @@ import { getCommitPipelineJobs } from '../../gitlab/commit-pipeline-jobs'
 import type { PolicyCheck } from './check-policy'
 import type { CheckPlanRecords } from './check-plan-records'
 import { checkExpectation, lastAttempt, type CheckBindings } from './check-verdicts'
-import { policyInForce, readPolicyText } from './policy-in-force'
+import { policyInForce } from './check-policy'
+import { readPolicyText } from './policy-in-force'
 import { commitCheckInput, workspaceCommit } from './workspace-check-input'
 
 export type ReadCiChecks = (

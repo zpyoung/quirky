@@ -156,7 +156,7 @@ export type CiWatch = {
   openedAt: number
 }
 
-const ciWatchSchema: z.ZodType = z.strictObject({
+const ciWatchSchema: z.ZodType<CiWatch> = z.strictObject({
   commit: z.string(),
   host: z.string(),
   review: z.strictObject({ provider: z.enum(['github', 'gitlab']), url: z.string() }),

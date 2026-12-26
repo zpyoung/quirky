@@ -95,7 +95,7 @@ export async function openObservedChat(
       fence: () => 1,
       logger: LOGGER,
       afterCiRead: ciResume
-        ? (sessionId, review) => ciResume.observe(sessionId, review)
+        ? (sessionId, review) => (review ? ciResume.observe(sessionId, review) : undefined)
         : undefined,
       ciPollMs: 20
     })
