@@ -329,7 +329,8 @@ async function runVerification(deps: {
     )
   } else if (verdict.status === 'pending') {
     deps.note('Checks are still running on the current files.')
-  } else if (verdict.status === 'unavailable') {
+  } else if (verdict.status === 'unavailable' && checklist) {
+    // No checklist at all is an ordinary chat: its answer stands without a status row.
     deps.note('No check has verified the current files.')
   }
   return verdict
