@@ -23,6 +23,8 @@ const NAMING_POLL_MS = 1000
 const NAMING_MS = 2 * 60_000
 /** A shell runs before its agent can be recognized in it. Later, not being able to tell counts. */
 const RECOGNIZING_MS = 60_000
+/** A terminal outlives its agent for a moment, and what the agent did is only known once it closed. */
+const LOST_SIGHT_MS = 60_000
 /** What an agent used is often written a moment after it comes to rest. */
 const SETTLING_MS = 10_000
 const CLOSE_AFTER_MS = 60_000
@@ -66,6 +68,7 @@ export class LoopNestedFollowing {
   /** Being started by this process, so nobody else may look for them yet. */
   private readonly inStart = new Set<string>()
   private readonly restingSince = new Map<string, number>()
+  private readonly lostSince = new Map<string, number>()
   private readonly readAt = new Map<string, number>()
   private readonly rounds = new Map<string, Promise<void>>()
   private timer: ReturnType<typeof setTimeout> | null = null
@@ -176,6 +179,9 @@ export class LoopNestedFollowing {
         .filter(isPlaced)
         .map(async (session) => {
           const now = await agents.look(session).catch((): NestedSeen => 'unknown')
+          if (now !== 'unknown') {
+            this.lostSince.delete(session.opId)
+          }
           seen.set(session.opId, {
             session,
             seen: now === 'unknown' ? this.unrecognizedState(session) : now
@@ -251,14 +257,19 @@ export class LoopNestedFollowing {
     }
   }
 
-  private unrecognizedState({ lastSeen, address }: Placed): NestedSeen {
+  private unrecognizedState({ opId, lastSeen, address }: Placed): NestedSeen {
     if (lastSeen === 'exited') {
       // a closed terminal is forgotten after a while, which doesn't bring its agent back
       return 'exited'
     }
-    // both are saved, so a restart gives it no more time
-    const age = Math.abs(this.deps.now() - Date.parse(address.startedAt))
-    return lastSeen === 'starting' && age < RECOGNIZING_MS ? 'starting' : 'unknown'
+    const now = this.deps.now()
+    if (lastSeen === 'starting') {
+      // both are saved, so a restart gives it no more time
+      return Math.abs(now - Date.parse(address.startedAt)) < RECOGNIZING_MS ? 'starting' : 'unknown'
+    }
+    const since = this.lostSince.get(opId) ?? now
+    this.lostSince.set(opId, since)
+    return isAtWork(lastSeen) && now - since < LOST_SIGHT_MS ? lastSeen : 'unknown'
   }
 
   /** Keeps an agent at work for a moment after it came to rest, until its usage is there. */
