@@ -194,17 +194,18 @@ const SHIP_DECISION = {
 }
 
 /** Opens a decision, then, once the spec allows it, revises it twice from version 1 and retries.
- *  A `decision-form.json` beside the launch log takes the place of the ship decision, in the panel. */
+ *  A `decision-form.json` beside the launch log takes the place of the ship decision, in the panel,
+ *  unless it names placement inline: a headless host has no pane surface to open it in. */
 async function publishDecisionCard() {
   const form = join(dirname(launchLog), 'decision-form.json')
-  const [decision, placement] = fs.existsSync(form)
-    ? [JSON.parse(fs.readFileSync(form, 'utf8')), 'pane']
-    : [SHIP_DECISION, 'inline']
+  const parsed = fs.existsSync(form) ? JSON.parse(fs.readFileSync(form, 'utf8')) : null
+  const decision = parsed ? { interaction: parsed.interaction, root: parsed.root } : SHIP_DECISION
+  const placement = parsed?.placement === 'inline' ? 'inline' : parsed ? 'pane' : 'inline'
   const spec = (title) => JSON.stringify({ title, ...decision })
   const open = ['open', '--spec', spec('First plan'), '--placement', placement]
   const opened = await runVisualCli(open)
   if (opened.code !== 0) {
-    return
+    return false
   }
   const { viewId, operationId } = JSON.parse(opened.stdout).result
   const gate = join(dirname(launchLog), 'revise-decision-card')
@@ -216,6 +217,7 @@ async function publishDecisionCard() {
   await update('Latest plan')
   await update('Delayed plan')
   await runVisualCli([...open, '--operation-id', operationId])
+  return true
 }
 
 async function startTurn(frame) {
@@ -264,8 +266,8 @@ async function startTurn(frame) {
     return
   }
   if (prompt.includes('Publish a decision card')) {
-    await publishDecisionCard()
-    finishTurn('The decision card is ready.')
+    const published = await publishDecisionCard()
+    finishTurn(published ? 'The decision card is ready.' : 'Visual refused.')
     return
   }
   const guideExample = requestedGuideExample(prompt)

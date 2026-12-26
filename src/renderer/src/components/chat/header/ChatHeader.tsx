@@ -135,6 +135,7 @@ export function ChatHeader({
   context,
   undoRewind,
   freshStart,
+  candidates,
   fork,
   trailing
 }: {
@@ -161,6 +162,8 @@ export function ChatHeader({
   undoRewind?: ReactNode
   /** Goes on with the request in a new chat, drawn before Fork. */
   freshStart?: ReactNode
+  /** Opens the chat's candidate checkpoints, drawn before Fork. */
+  candidates?: ReactNode
   fork?: ChatHeaderFork
   /** Drawn at the end of the row. */
   trailing?: ReactNode
@@ -241,6 +244,7 @@ export function ChatHeader({
       {context}
       {undoRewind}
       {freshStart}
+      {candidates}
       {fork && (
         <Button
           type="button"

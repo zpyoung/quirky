@@ -1,0 +1,91 @@
+/**
+ * The candidate checkpoints dialog as a person sees it: header button, explicit record,
+ * preview with diff and losses, the not-owned say-so, explicit confirm, and a disposable
+ * copy made and cleaned up. Screenshots are attached per step (capture()).
+ */
+
+import { execFileSync } from 'node:child_process'
+import { readFile, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { Locator } from '@stablyai/playwright-test'
+import { createPiBoltStandIn } from './helpers/plugin-agent-stub'
+import {
+  capture,
+  expectIdle,
+  openNewChat,
+  send,
+  startQuirky,
+  type Quirky
+} from './helpers/plugin-agent-chat-steps'
+import { expect } from './helpers/quirky-app'
+import { test } from './helpers/structured-claude-stub'
+
+async function openCandidates(chat: Locator): Promise<Locator> {
+  await chat.getByRole('button', { name: 'Candidates' }).click()
+  const dialog = chat.page().getByRole('dialog', { name: 'Candidate checkpoints' })
+  await expect(dialog).toBeVisible({ timeout: 30_000 })
+  return dialog
+}
+
+test('record, preview the loss, confirm, and clean up a copy from the dialog', async ({
+  claudeStub
+}, testInfo) => {
+  test.setTimeout(300_000)
+  const repo = await mkdtemp(join(tmpdir(), 'quirky-e2e-candidates-dialog-'))
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' })
+  git('init', '-q', '-b', 'main')
+  git('config', 'user.name', 'Test')
+  git('config', 'user.email', 'test@example.com')
+  await writeFile(join(repo, 'a.txt'), 'a start\n')
+  git('add', '-A')
+  git('commit', '-q', '-m', 'start')
+  const standIn = createPiBoltStandIn()
+  let quirky: Quirky | undefined
+  try {
+    quirky = await startQuirky(testInfo, standIn, claudeStub.command, repo)
+    const { page } = quirky
+    const chat = await openNewChat(page)
+    await send(page, chat, 'hello')
+    await expectIdle(chat)
+
+    const dialog = await openCandidates(chat)
+    await expect(dialog.getByText(/No candidates yet/)).toBeVisible()
+    await capture(page, testInfo, 'candidates-empty')
+
+    await dialog.getByRole('button', { name: 'Record candidate now' }).click()
+    await expect(dialog.getByText(/Recorded as candidate 1/)).toBeVisible()
+    await expect(dialog.getByText('Candidate 1', { exact: true })).toBeVisible()
+    await capture(page, testInfo, 'candidates-recorded')
+
+    await writeFile(join(repo, 'a.txt'), 'a changed\n')
+    await dialog.getByRole('button', { name: 'Preview restore' }).click()
+    await expect(dialog.getByText(/would lose their current contents/)).toBeVisible()
+    await expect(dialog.getByText(/-a changed/)).toBeVisible()
+    await expect(dialog.getByText(/\+a start/)).toBeVisible()
+    await capture(page, testInfo, 'candidates-preview-loss')
+
+    const confirm = dialog.getByRole('button', { name: 'Restore picked files' })
+    await expect(confirm).toBeDisabled()
+    await dialog.getByLabel('a.txt', { exact: true }).check()
+    await expect(confirm).toBeDisabled()
+    await dialog.getByLabel(/Also restore files Quirky cannot prove Pi changed/).check()
+    await expect(confirm).toBeEnabled()
+    await capture(page, testInfo, 'candidates-confirm-ready')
+    await confirm.click()
+    await expect(dialog.getByText(/Restored 1 files/)).toBeVisible()
+    await capture(page, testInfo, 'candidates-restored')
+    expect(await readFile(join(repo, 'a.txt'), 'utf8')).toBe('a start\n')
+
+    await dialog.getByRole('button', { name: 'Copy out' }).click()
+    await expect(dialog.getByText(/Copy made at/)).toBeVisible()
+    await capture(page, testInfo, 'candidates-copy-made')
+    await dialog.getByRole('button', { name: 'Clean up copy' }).click()
+    await expect(dialog.getByText(/That copy is gone/)).toBeVisible()
+    await capture(page, testInfo, 'candidates-copy-cleaned')
+  } finally {
+    await quirky?.dispose()
+    standIn.dispose()
+    await rm(repo, { recursive: true, force: true })
+  }
+})

@@ -6,6 +6,9 @@
 import type { AgentSessionMutationResult } from '../../../../shared/agent-session-wire'
 import {
   AGENT_SESSION_CANDIDATE_CHECKPOINT_RESTORE_METHOD,
+  type AgentSessionCandidateCheckpointExportCleanupParams,
+  type AgentSessionCandidateCheckpointExportParams,
+  type AgentSessionCandidateCheckpointExportsParams,
   type AgentSessionCandidateCheckpointPreviewParams,
   type AgentSessionCandidateCheckpointPromoteParams,
   type AgentSessionCandidateCheckpointRecordParams,
@@ -31,6 +34,7 @@ import type { FileChangeNotes } from '../revert/file-change-notes'
 import { hostTurnWorkspace } from '../snapshots/host-turn-workspace'
 import type { PiCandidateCheckpointRecords } from './pi-candidate-checkpoint-records'
 import { PiCandidateCheckpoints } from './pi-candidate-checkpoints'
+import { PiCandidateExports } from './pi-candidate-exports'
 
 type HostCandidateDeps = {
   context: () => StructuredAgentSessionMutationContext
@@ -75,6 +79,11 @@ export function createHostCandidateCheckpoints(host: HostCandidateDeps) {
     proofFor: async (sessionId, input) => hostProof(host.checkPlan, sessionId, input)
   })
 
+  const candidateExports = new PiCandidateExports({
+    records,
+    workspace,
+    logger: { warn: (message, fields) => deps().logger.warn(message, fields) }
+  })
   const working = (sessionId: string): boolean => {
     const { store } = deps()
     const { sessions } = host.context()
@@ -136,6 +145,23 @@ export function createHostCandidateCheckpoints(host: HostCandidateDeps) {
         return { ok: false, reason: 'busy' }
       }
       return candidates.preview(sessionId, { objectiveRevision, candidate })
+    },
+
+    // Exporting only reads a pinned tree into a new folder, so a working chat does not block it;
+    // the copy is disposable and cleaning it up writes nothing in the workspace.
+    async exportCandidate(params: AgentSessionCandidateCheckpointExportParams) {
+      return candidateExports.exportCandidate(params.sessionId, {
+        objectiveRevision: params.objectiveRevision,
+        candidate: params.candidate
+      })
+    },
+
+    async exports(params: AgentSessionCandidateCheckpointExportsParams) {
+      return candidateExports.exportsOf(params.sessionId, params.objectiveRevision)
+    },
+
+    async cleanupExport(params: AgentSessionCandidateCheckpointExportCleanupParams) {
+      return candidateExports.cleanupExport(params.sessionId, params.exportId)
     },
 
     restore(

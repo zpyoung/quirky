@@ -280,6 +280,18 @@ export const WORK_METHODS = [
       previewId: 'preview-1'
     }
   },
+  {
+    method: 'agentSession.candidateCheckpointExport',
+    params: { sessionId: SESSION, objectiveRevision: 'rev-1', candidate: 1 }
+  },
+  {
+    method: 'agentSession.candidateCheckpointExports',
+    params: { sessionId: SESSION, objectiveRevision: 'rev-1' }
+  },
+  {
+    method: 'agentSession.candidateCheckpointExportCleanup',
+    params: { sessionId: SESSION, exportId: 'export-1' }
+  },
   { method: 'agentSession.context', params: { sessionId: SESSION } },
   {
     method: 'agentSession.contextChange',

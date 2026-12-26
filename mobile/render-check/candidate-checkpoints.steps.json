@@ -1,0 +1,66 @@
+[
+  {
+    "expect": ["Candidate checkpoints"],
+    "capture": "candidate-checkpoints-phone-row"
+  },
+  {
+    "tap": "Candidate checkpoints",
+    "expect": [
+      "Candidate 2 · Current · Best verified",
+      "Verified: check-plan:abc (passed)",
+      "Preview restore",
+      "Record candidate now"
+    ],
+    "expectScrolls": 2,
+    "capture": "candidate-checkpoints-phone-list"
+  },
+  {
+    "tap": "Record candidate now",
+    "scrolls": 2,
+    "expect": ["Recorded as candidate 3."],
+    "capture": "candidate-checkpoints-phone-recorded"
+  },
+  {
+    "tap": "Preview restore",
+    "scrolls": 3,
+    "expect": [
+      "Restoring candidate 2",
+      "1 files would lose their current contents. A rescue copy of each is kept on the host first.",
+      "1 files changed by someone Quirky cannot name since this candidate.",
+      "a.txt",
+      "Restore picked files"
+    ],
+    "expectScrolls": 4,
+    "capture": "candidate-checkpoints-phone-preview"
+  },
+  {
+    "tap": "a.txt",
+    "scrolls": 4,
+    "expect": ["Also restore files Quirky cannot prove Pi changed"],
+    "expectScrolls": 2
+  },
+  {
+    "tap": "Also restore files Quirky cannot prove Pi changed",
+    "scrolls": 4,
+    "expect": ["Restore picked files"],
+    "expectScrolls": 4
+  },
+  {
+    "tap": "Restore picked files",
+    "scrolls": 2,
+    "expect": ["Restored 1 files."],
+    "capture": "candidate-checkpoints-phone-restored"
+  },
+  {
+    "tap": "Copy out",
+    "scrolls": 3,
+    "expect": ["Copy made at /tmp/quirky-pi-candidate-export-scene/workspace."],
+    "capture": "candidate-checkpoints-phone-copied"
+  },
+  {
+    "tap": "Clean up copy",
+    "scrolls": 8,
+    "expect": ["That copy is gone."],
+    "capture": "candidate-checkpoints-phone-cleaned"
+  }
+]

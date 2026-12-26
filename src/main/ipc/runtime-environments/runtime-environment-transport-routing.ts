@@ -1,5 +1,6 @@
 import { getRuntimeEnvironmentStatus } from './runtime-environment-status-probe'
 import { getPreferredPairedRuntimeConnection } from '../../../shared/runtime-environments'
+import { candidateCheckpointRequestCapabilities } from '../../../shared/rpc-contract/structured-agent-session-candidate-checkpoint-params'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/electron-remote-runtime-client-capabilities'
 import { resolveEnvironment } from '../../../shared/runtime-environment-store'
 import { resolveManagedRuntimeEnvironment } from './runtime-environment-managed-tunnel'
@@ -87,6 +88,7 @@ export async function callRuntimeEnvironment(
         endpoint = pairedConnection.endpoint
         const effectiveTimeoutMs = timeoutMs ?? DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS
         const sharedControlEnvelope = shouldUseSharedControlEnvelope(method, params, envelope)
+        const additionalClientCapabilities = candidateCheckpointRequestCapabilities(method)
         if (envelope && !sharedControlEnvelope) {
           const response = await sendRemoteRuntimeRequestAbortable(
             pairedConnection,
@@ -95,7 +97,7 @@ export async function callRuntimeEnvironment(
             effectiveTimeoutMs,
             envelope,
             options?.signal,
-            ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
+            additionalClientCapabilities ?? ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
           )
           markEnvironmentUsedFromResponse(userDataPath, currentEnvironment.id, response)
           return response
@@ -112,7 +114,11 @@ export async function callRuntimeEnvironment(
           markEnvironmentUsedFromResponse(userDataPath, currentEnvironment.id, response)
           return response
         }
-        if (shouldRouteCallBySupport(method, currentEnvironment.id)) {
+        if (
+          shouldRouteCallBySupport(method, currentEnvironment.id) &&
+          (additionalClientCapabilities === undefined ||
+            options?.expectedEnvironmentRuntimeId !== undefined)
+        ) {
           return executeSupportRoutedCall({
             userDataPath,
             environment: currentEnvironment,
@@ -122,7 +128,8 @@ export async function callRuntimeEnvironment(
             expectedPairingRevision: expectedEnvironmentPairingRevision,
             expectedRuntimeId: options?.expectedEnvironmentRuntimeId,
             envelope: sharedControlEnvelope,
-            signal: options?.signal
+            signal: options?.signal,
+            additionalClientCapabilities
           })
         }
         // Why: startup/control-plane RPCs use the proven one-shot path so repo
@@ -134,7 +141,7 @@ export async function callRuntimeEnvironment(
           effectiveTimeoutMs,
           sharedControlEnvelope,
           options?.signal,
-          ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
+          additionalClientCapabilities ?? ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
         )
         markEnvironmentUsedFromResponse(userDataPath, currentEnvironment.id, response)
         return response
@@ -206,7 +213,8 @@ export async function subscribeRuntimeEnvironment(
   // Why: an initial-connect failure rejects (mid-stream drops go through
   // onError above), so the hint is applied to the thrown error here too.
   try {
-    if (shouldRouteSubscriptionBySupport(method)) {
+    const additionalClientCapabilities = candidateCheckpointRequestCapabilities(method)
+    if (shouldRouteSubscriptionBySupport(method) && additionalClientCapabilities === undefined) {
       return await subscribeSupportRoutedRuntimeEnvironment({
         userDataPath,
         environment,
@@ -224,7 +232,11 @@ export async function subscribeRuntimeEnvironment(
       params,
       effectiveTimeoutMs,
       callbacksWithMarkUsed,
-      { clientCapabilities: ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES, signal }
+      {
+        clientCapabilities:
+          additionalClientCapabilities ?? ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
+        signal
+      }
     )
   } catch (error) {
     if (error instanceof Error) {

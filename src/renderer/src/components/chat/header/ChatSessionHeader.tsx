@@ -2,6 +2,7 @@ import type { ComponentProps } from 'react'
 import { useAppStore } from '@/store'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import { ChatFreshStartAction } from '../fresh-start/ChatFreshStartAction'
+import { ChatCandidateCheckpointsAction } from '../candidate-checkpoints/ChatCandidateCheckpointsAction'
 import { ChatContextAction } from '../context/ChatContextAction'
 import { ChatHandleField } from './ChatHandleField'
 import { ChatHeader } from './ChatHeader'
@@ -10,7 +11,14 @@ import { useChatHeaderFork } from './use-chat-header-fork'
 
 type Drawn = Omit<
   ComponentProps<typeof ChatHeader>,
-  'handle' | 'cacheTtlMs' | 'context' | 'undoRewind' | 'freshStart' | 'fork' | 'trailing'
+  | 'handle'
+  | 'cacheTtlMs'
+  | 'context'
+  | 'undoRewind'
+  | 'freshStart'
+  | 'candidates'
+  | 'fork'
+  | 'trailing'
 >
 
 /** How long the person's prompt cache lasts, or 0 while its timer is off. */
@@ -74,6 +82,7 @@ export function ChatSessionHeader({
           />
         ) : null
       }
+      candidates={<ChatCandidateCheckpointsAction target={target} sessionId={sessionId} />}
       {...(fork ? { fork } : {})}
     />
   )

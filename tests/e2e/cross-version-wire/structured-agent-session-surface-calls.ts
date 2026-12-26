@@ -410,6 +410,35 @@ export const STRUCTURED_CALLS: {
       value: { ok: true, files: [{ path: 'src/a.ts', state: 'restored' }] }
     }
   },
+  // Disposable copies negotiate on the checkpoint capability (export support is host-advertised only): a host that
+  // predates export answers these unsupported, and an older host answers method_not_found.
+  {
+    method: 'agentSession.candidateCheckpointExport',
+    hostMethod: 'exportCandidateCheckpoint',
+    clientCapability: AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY,
+    result: {
+      ok: true,
+      export: {
+        id: 'export-1',
+        candidate: 1,
+        path: '/tmp/quirky-pi-candidate-export-a/workspace',
+        at: 1,
+        cleanedAt: null
+      }
+    }
+  },
+  {
+    method: 'agentSession.candidateCheckpointExports',
+    hostMethod: 'listCandidateExports',
+    clientCapability: AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY,
+    result: { exports: [] }
+  },
+  {
+    method: 'agentSession.candidateCheckpointExportCleanup',
+    hostMethod: 'cleanupCandidateExport',
+    clientCapability: AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY,
+    result: { ok: true }
+  },
   { method: 'agentSession.view.open', hostMethod: null, refusal: IN_CHAT_ONLY },
   { method: 'agentSession.view.update', hostMethod: null, refusal: IN_CHAT_ONLY },
   { method: 'agentSession.view.patch', hostMethod: null, refusal: IN_CHAT_ONLY },

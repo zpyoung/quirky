@@ -204,6 +204,18 @@ export function structuredHostStub(
       cursor: { epoch: 'epoch-a', sequence: 2 },
       value: { ok: true, files: [{ path: 'src/a.ts', state: 'restored' }] }
     })),
+    exportCandidateCheckpoint: vi.fn(async () => ({
+      ok: true,
+      export: {
+        id: 'export-1',
+        candidate: 1,
+        path: '/tmp/quirky-pi-candidate-export-a/workspace',
+        at: 1,
+        cleanedAt: null
+      }
+    })),
+    listCandidateExports: vi.fn(async () => ({ exports: [] })),
+    cleanupCandidateExport: vi.fn(async () => ({ ok: true })),
     readContext: vi.fn(() => ({ standing: { state: 'unsupported' }, entries: [] })),
     changeContext: vi.fn(() => ({ ok: false, reason: 'changed' })),
     readSharedSkillLaunch: vi.fn(() => ({ view: { entries: [] } })),
@@ -250,7 +262,10 @@ export function installableHost(
       record: hostCalls.recordCandidateCheckpoint,
       promote: hostCalls.promoteCandidateCheckpoint,
       preview: hostCalls.previewCandidateCheckpoint,
-      restore: hostCalls.restoreCandidateCheckpoint
+      restore: hostCalls.restoreCandidateCheckpoint,
+      exportCandidate: hostCalls.exportCandidateCheckpoint,
+      exports: hostCalls.listCandidateExports,
+      cleanupExport: hostCalls.cleanupCandidateExport
     },
     chatContext: { read: hostCalls.readContext, change: hostCalls.changeContext },
     rewindCheckpoints: {

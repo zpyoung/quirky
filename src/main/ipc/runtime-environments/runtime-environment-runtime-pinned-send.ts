@@ -1,3 +1,4 @@
+import type { RuntimeCapability } from '../../../shared/protocol-version'
 import type { PairedRuntimeConnection } from '../../../shared/paired-runtime-connection'
 import { sendRemoteRuntimeRequestWithStatusPreflight } from '../../../shared/remote-runtime-client'
 import type {
@@ -15,6 +16,7 @@ type PinnedCall = {
   timeoutMs: number
   envelope?: RuntimeOrchestrationEnvelope
   signal?: AbortSignal
+  additionalClientCapabilities?: readonly RuntimeCapability[]
 }
 
 /** A one-shot socket that sends only after its own `status.get` names `expectedRuntimeId`; null otherwise. */
@@ -37,7 +39,7 @@ async function sendOneShotRequestOnRuntime(
         }
       },
       call.envelope,
-      ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
+      call.additionalClientCapabilities ?? ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
       call.signal
     )
   } catch (error) {

@@ -52,6 +52,10 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSession.candidateCheckpointPromote',
   'agentSession.candidateCheckpointPreview',
   'agentSession.candidateCheckpointRestore',
+  // Disposable copies of a candidate, and removing them.
+  'agentSession.candidateCheckpointExport',
+  'agentSession.candidateCheckpointExports',
+  'agentSession.candidateCheckpointExportCleanup',
   // Go on with a stalled chat's request in a new chat: what that would carry over, and doing it.
   'agentSession.freshStartPreview',
   'agentSession.freshStart',

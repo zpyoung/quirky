@@ -3,11 +3,17 @@
 // workspace checkpoints for a Pi-Bolt task, on the host that owns the files.
 
 import {
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_CLEANUP_METHOD,
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_METHOD,
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORTS_METHOD,
   AGENT_SESSION_CANDIDATE_CHECKPOINT_PREVIEW_METHOD,
   AGENT_SESSION_CANDIDATE_CHECKPOINT_PROMOTE_METHOD,
   AGENT_SESSION_CANDIDATE_CHECKPOINT_RECORD_METHOD,
   AGENT_SESSION_CANDIDATE_CHECKPOINT_RESTORE_METHOD,
   AGENT_SESSION_CANDIDATE_CHECKPOINTS_METHOD,
+  AgentSessionCandidateCheckpointExportCleanupParams,
+  AgentSessionCandidateCheckpointExportParams,
+  AgentSessionCandidateCheckpointExportsParams,
   AgentSessionCandidateCheckpointPreviewParams,
   AgentSessionCandidateCheckpointPromoteParams,
   AgentSessionCandidateCheckpointRecordParams,
@@ -23,7 +29,9 @@ import {
 } from './structured-agent-session-gate'
 
 /** Guarded surface: a paired client must advertise the candidate-checkpoint capability, so an
- *  older peer learns the feature is unsupported instead of reaching the restore path. */
+ *  older peer learns the feature is unsupported instead of reaching the restore path. Disposable
+ *  export negotiates on this same client capability; export support itself is host-advertised
+ *  only, so no second client payload spends a slot in the legacy-capped client lists. */
 function requireCandidateCheckpointClient(ctx: RpcContext): void {
   if (
     ctx.clientKind !== undefined &&
@@ -84,6 +92,36 @@ export const STRUCTURED_AGENT_SESSION_CANDIDATE_CHECKPOINT_METHODS = [
       requireCandidateCheckpointClient(ctx)
       const host = await requireInstalledStructuredHost(ctx, params.envelope.sessionId)
       return host.candidateCheckpoints.restore(structuredCallerFor(ctx), params)
+    }
+  }),
+  defineMethod({
+    name: AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_METHOD,
+    permission: 'workspace',
+    params: AgentSessionCandidateCheckpointExportParams,
+    handler: async (params, ctx) => {
+      requireCandidateCheckpointClient(ctx)
+      const host = await requireInstalledStructuredHost(ctx, params.sessionId)
+      return host.candidateCheckpoints.exportCandidate(params)
+    }
+  }),
+  defineMethod({
+    name: AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORTS_METHOD,
+    permission: 'workspace',
+    params: AgentSessionCandidateCheckpointExportsParams,
+    handler: async (params, ctx) => {
+      requireCandidateCheckpointClient(ctx)
+      const host = await requireInstalledStructuredHost(ctx, params.sessionId)
+      return host.candidateCheckpoints.exports(params)
+    }
+  }),
+  defineMethod({
+    name: AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_CLEANUP_METHOD,
+    permission: 'workspace',
+    params: AgentSessionCandidateCheckpointExportCleanupParams,
+    handler: async (params, ctx) => {
+      requireCandidateCheckpointClient(ctx)
+      const host = await requireInstalledStructuredHost(ctx, params.sessionId)
+      return host.candidateCheckpoints.cleanupExport(params)
     }
   })
 ]

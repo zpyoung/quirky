@@ -1,3 +1,4 @@
+import type { RuntimeCapability } from '../../../shared/protocol-version'
 import { isOrchestrationMutation } from '../../../shared/orchestration-rpc-contract'
 import { waitForPromiseWithSignal } from '../../../shared/abort-signal-reason'
 import type { PairedRuntimeConnection } from '../../../shared/paired-runtime-connection'
@@ -91,6 +92,7 @@ export function executeSupportRoutedCall(args: {
   expectedRuntimeId?: string
   envelope?: RuntimeOrchestrationEnvelope
   signal?: AbortSignal
+  additionalClientCapabilities?: readonly RuntimeCapability[]
 }): Promise<RuntimeRpcResponse<unknown>> {
   const sendOneShot = (route: SupportRoute): Promise<RuntimeRpcResponse<unknown>> =>
     args.expectedRuntimeId !== undefined
@@ -102,7 +104,7 @@ export function executeSupportRoutedCall(args: {
           args.timeoutMs,
           args.envelope,
           args.signal,
-          ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
+          args.additionalClientCapabilities ?? ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
         )
 
   return routeRuntimeEnvironmentCallBySupport({
@@ -114,8 +116,11 @@ export function executeSupportRoutedCall(args: {
     expectedRuntimeId: args.expectedRuntimeId,
     signal: args.signal,
     // Aborting a shared request only drops its local reply; Grab must release the host picker.
+    // A derived checkpoint pair must never ride the shared socket either: its identity caps
+    // do not include the checkpoint capability, so the guard would refuse a call the
+    // transport itself derived here.
     supported:
-      args.method === 'browser.grab.await'
+      args.method === 'browser.grab.await' || args.additionalClientCapabilities !== undefined
         ? sendOneShot
         : (route) =>
             args.expectedRuntimeId !== undefined

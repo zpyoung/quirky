@@ -46,6 +46,7 @@ import {
   KIMI_COPILOT_CHAT_CAPABILITY,
   MERCURY_SUPERVISOR_CHAT_CAPABILITY
 } from '../../../shared/structured-agent-session-surface-capabilities'
+import { AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY } from '../../../shared/agent-session-runtime-capabilities'
 
 /** What the browser client advertises in its handshake with the host it is paired to. */
 export const WEB_RUNTIME_CLIENT_CAPABILITIES = [
@@ -94,5 +95,7 @@ export const WEB_RUNTIME_CLIENT_CAPABILITIES = [
   // Same renderer as the desktop: a restored, unconfirmed agent row shows as identity only.
   AGENT_STATUS_RESTORED_UNCONFIRMED_RUNTIME_CAPABILITY,
   // Same renderer as the desktop: it draws a decision card's buttons and fields itself.
-  AGENT_SESSION_VIEW_CONTROLS_CLIENT_CAPABILITY
+  AGENT_SESSION_VIEW_CONTROLS_CLIENT_CAPABILITY,
+  // Same renderer as the desktop: it browses candidate checkpoints and restores them itself.
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY
 ] as const

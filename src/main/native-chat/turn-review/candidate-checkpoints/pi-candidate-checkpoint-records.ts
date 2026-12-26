@@ -14,6 +14,7 @@ import {
 } from '../../../../shared/pi-candidate-checkpoint'
 import type Database from '../../../sqlite/sync-database'
 import type { JournalHostDatabase } from '../../agent-session-journal/journal-host-database'
+import { PiCandidateCheckpointExports } from './pi-candidate-export-records'
 import { sha256OfBackup, type BackedUpChange, type ReadBackup } from '../revert/backed-up-changes'
 
 const SCHEMA = `
@@ -244,11 +245,16 @@ export function resultOfRestore({
 export class PiCandidateCheckpointRecords {
   private prepared: Database.Database | null = null
 
+  /** Disposable copies of this chat's candidates, on the same database. */
+  readonly candidateExports: PiCandidateCheckpointExports
+
   constructor(
     private readonly database: () => JournalHostDatabase,
     private readonly now: () => number = Date.now,
     private readonly bounds = BOUNDS
-  ) {}
+  ) {
+    this.candidateExports = new PiCandidateCheckpointExports(database, now)
+  }
 
   private open(): JournalHostDatabase | null {
     const database = this.database()
@@ -503,6 +509,7 @@ export class PiCandidateCheckpointRecords {
       db.prepare('DELETE FROM journal_pi_candidate_restores WHERE session_id=?').run(sessionId)
       db.prepare('DELETE FROM journal_pi_candidates WHERE session_id=?').run(sessionId)
     })
+    this.candidateExports.forget(sessionId)
   }
 
   private change([sql, ...values]: [sql: string, ...values: (string | number)[]]): void {

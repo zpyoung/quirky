@@ -32,7 +32,7 @@ const TURN_DIFF_FAILED: AgentSessionTurnDiffResult = { ok: false, reason: 'faile
  *  `unconfirmed`: the request left and nothing says how it ended, so files may have changed. */
 export type StructuredAgentSessionTurnRevertReply = TurnRevertResult | UnansweredTurnReply
 
-async function readRuntimeFence(
+export async function readRuntimeFence(
   target: RuntimeClientTarget,
   sessionId: string
 ): Promise<number | null> {

@@ -57,10 +57,10 @@ export const ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES = [
   AGENT_SESSION_QUEUED_IMAGE_CARDS_CLIENT_CAPABILITY,
   // Same renderer: it reads each host's `agentSession.agents` and renders any agent listed there.
   STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY,
-  PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY,
   KIMI_COPILOT_CHAT_CAPABILITY,
   CURSOR_HERMES_CHAT_CAPABILITY,
   MERCURY_SUPERVISOR_CHAT_CAPABILITY,
+  PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY,
   // The desktop picks each launch's mode from its own settings before asking the host.
   STRUCTURED_AGENT_SESSION_CLIENT_LAUNCH_MODE_CAPABILITY,
   // The renderer shows a chat row as Chat with its engine as detail.
@@ -82,6 +82,9 @@ export const ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES = [
   AVATAR_VERIFIED_HOLD_CAPABILITY,
   AVATAR_REVIEWED_CHANGE_CAPABILITY,
   // The renderer draws a plugin agent's icon and says why it can't start.
+  CURSOR_HERMES_CHAT_CAPABILITY,
+  KIMI_COPILOT_CHAT_CAPABILITY,
+  MERCURY_SUPERVISOR_CHAT_CAPABILITY,
   PLUGIN_AGENTS_CLIENT_CAPABILITY,
   // The renderer opens API 2 panels and searches the plugins that answer the palette.
   PLUGIN_CATALOG_V2_CAPABILITY,

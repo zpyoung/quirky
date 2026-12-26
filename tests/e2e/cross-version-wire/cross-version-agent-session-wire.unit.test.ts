@@ -37,7 +37,10 @@ import {
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
 } from '../../../src/shared/protocol-version'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-create-capabilities'
-import { AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-runtime-capabilities'
+import {
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_RUNTIME_CAPABILITY,
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY
+} from '../../../src/shared/agent-session-runtime-capabilities'
 import { resolveBaselineReleaseRef } from './release-checkout'
 import {
   callBuild,
@@ -314,6 +317,15 @@ describe('cross-version structured agent sessions', () => {
         expect(
           build.capabilities.includes(AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY)
         ).toBe(build.methodNames.includes('agentSession.candidateCheckpoints'))
+        // Disposable candidate copies ride their own capability for the same reason: a host
+        // serving checkpoints from before export existed must not advertise export it lacks.
+        expect(
+          build.capabilities.includes(AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_RUNTIME_CAPABILITY)
+        ).toBe(
+          build.methodNames.includes('agentSession.candidateCheckpointExport') &&
+            build.methodNames.includes('agentSession.candidateCheckpointExports') &&
+            build.methodNames.includes('agentSession.candidateCheckpointExportCleanup')
+        )
       }
       expectItemDetailNegotiation([current, baseline])
       // Additive surface: bumping the protocol number would strand every paired
