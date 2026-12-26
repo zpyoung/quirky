@@ -150,3 +150,110 @@ describe('coverage', () => {
     ).toEqual(['spend-without-gain'])
   })
 })
+
+describe('attempt provenance', () => {
+  it('names every attempt in an identical-failure run, not only the last', () => {
+    const result = matchProgressEvents([
+      ev({ attempt: '1' }),
+      ev({ attempt: '2' }),
+      ev({ attempt: '3' })
+    ])
+    expect(result.findings).toEqual([
+      expect.objectContaining({
+        pattern: 'identical-failure-retry',
+        attempts: ['1', '2', '3'],
+        count: 3
+      })
+    ])
+    expect(result.findings[0]?.evidence).toHaveLength(3)
+  })
+
+  it('keeps repeated calls inside one attempt as that one attempt', () => {
+    const result = matchProgressEvents([
+      ev({ attempt: '1' }),
+      ev({ attempt: '1' }),
+      ev({ attempt: '1' })
+    ])
+    expect(result.findings[0]?.attempts).toEqual(['1'])
+    expect(result.findings[0]?.count).toBe(3)
+  })
+
+  it('starts a fresh run after the input or the failure changes', () => {
+    const changedInput = matchProgressEvents([
+      ev({ attempt: '1' }),
+      ev({ attempt: '2' }),
+      ev({ attempt: '3', input: digest('z') }),
+      ev({ attempt: '4', input: digest('z') }),
+      ev({ attempt: '5', input: digest('z') })
+    ])
+    expect(changedInput.findings[0]?.attempts).toEqual(['3', '4', '5'])
+    const changedFailure = matchProgressEvents([
+      ev({ attempt: '1' }),
+      ev({ attempt: '2' }),
+      ev({ attempt: '3', errorSignature: digest('9') }),
+      ev({ attempt: '4', errorSignature: digest('9') }),
+      ev({ attempt: '5', errorSignature: digest('9') })
+    ])
+    expect(changedFailure.findings[0]?.attempts).toEqual(['3', '4', '5'])
+  })
+
+  it('names the attempts behind unchanged reads and a regression', () => {
+    const reads = matchProgressEvents([
+      ev({ kind: 'read', attempt: '1', outcome: 'succeeded', errorSignature: null }),
+      ev({ kind: 'read', attempt: '2', outcome: 'succeeded', errorSignature: null }),
+      ev({ kind: 'read', attempt: '3', outcome: 'succeeded', errorSignature: null })
+    ])
+    expect(reads.findings).toEqual([
+      expect.objectContaining({ pattern: 'unchanged-read', attempts: ['1', '2', '3'] })
+    ])
+    const regression = matchProgressEvents([
+      ev({ attempt: '1', outcome: 'succeeded', errorSignature: null, checkDelta: 'improved' }),
+      ev({ attempt: '2', checkDelta: 'worse' }),
+      ev({ attempt: '3', checkDelta: 'worse' })
+    ])
+    expect(regression.findings).toEqual([
+      expect.objectContaining({ pattern: 'regression', attempts: ['1', '2', '3'] })
+    ])
+  })
+
+  it('names the attempts behind alternation, spend and overlapping delegates', () => {
+    const edit = (approach: string, attempt: string) =>
+      ev({
+        kind: 'edit',
+        approach: digest(approach),
+        attempt,
+        outcome: 'succeeded',
+        errorSignature: null,
+        materialChange: true,
+        checkDelta: 'unknown',
+        command: digest('d')
+      })
+    expect(matchProgressEvents([edit('a', '1'), edit('b', '2'), edit('a', '3')]).findings).toEqual([
+      expect.objectContaining({ pattern: 'alternation', attempts: ['1', '2', '3'] })
+    ])
+    const spend = matchProgressEvents(
+      [
+        ev({ attempt: '1', command: digest('1'), errorSignature: digest('a'), costUsd: 5 }),
+        ev({ attempt: '2', command: digest('2'), errorSignature: digest('b'), costUsd: 5 }),
+        ev({ attempt: '3', command: digest('3'), errorSignature: digest('c'), costUsd: 5 })
+      ],
+      { maxUnverifiedUsd: 10 }
+    )
+    expect(spend.findings).toEqual([
+      expect.objectContaining({ pattern: 'spend-without-gain', attempts: ['1', '2', '3'] })
+    ])
+    const delegate = (command: string, attempt: string) =>
+      ev({
+        kind: 'delegate',
+        attempt,
+        command: digest(command),
+        intent: 'implementation',
+        phase: 'start',
+        outcome: 'unknown',
+        errorSignature: null
+      })
+    expect(matchProgressEvents([delegate('1', '1'), delegate('2', '2')]).findings).toEqual([
+      expect.objectContaining({ pattern: 'overlapping-delegation', attempts: ['1', '2'] })
+    ])
+  })
+})
