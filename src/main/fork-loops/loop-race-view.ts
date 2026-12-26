@@ -12,9 +12,9 @@ type RaceRows = {
   saved: number[]
 }
 
-/** Null while the cost of any of the race's work is unknown. */
+/** What racing cost; null while the cost of any of it is unknown. */
 function spentUsd(budget: BudgetState, race: StoredRace): number | null {
-  const { micros, quality } = raceSpending(budget, race)
+  const { micros, quality } = raceSpending(budget, race, { hasReviews: false })
   return micros !== null && isCompleteQuality(quality) ? micros / MICROS_PER_DOLLAR : null
 }
 

@@ -67,6 +67,24 @@ describe('the record of a loop that raced', () => {
     expect(record.attempts.map(({ cost }) => cost)).toEqual(before.attempts.map(({ cost }) => cost))
   })
 
+  it("counts a critic's look at the result, which says nothing about how the race worked", async () => {
+    const h = connect(worldOf([scores(60), scores(80)]))
+    await h.race()
+    const worker = h.races.views(LOOP, 1)[0]?.workers[0]
+    const critic = h.deps.meterFor?.({
+      loopId: LOOP,
+      reason: 'verify',
+      verifies: worker?.opId ?? ''
+    })
+    const review = await critic?.run(
+      { kind: 'reviewer', signalId: 'critic', timeoutMs: 1_000, agent: 'claude' },
+      async ({ report }) => report({ costUsd: 0.25, quality: 'reported' })
+    )
+    expect(review?.ok).toBe(true)
+    expect(recordOf(h).races).toMatchObject([{ cost: { micros: 750_000 } }])
+    expect(h.races.views(LOOP, 1)[0]?.gain?.spentUsd).toBe(0.5)
+  })
+
   it('says that a person picked the result, and starts no attempt from an earlier one', async () => {
     const world = worldOf([scores(60), scores(80)])
     const h = connect(world)
