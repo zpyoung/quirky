@@ -113,12 +113,15 @@ export function summarize(
         requirement,
         coverage: coverageOf(requirement, change, rules, consultations, current),
         constraints: [
+          // What was agreed for this change comes first, since a reader may cut the list short.
           ...new Set([
+            ...asked
+              .toReversed()
+              .flatMap((entry) => finalConsultation(entry, consultations).constraints),
             ...[...named].flatMap((id) => mechanisms.get(id)?.constraints ?? []),
             ...domainNotes(ledger, domain.id, member.memberKey)
               .filter((note) => note.kind === 'invariant' && !note.stale)
-              .map(({ text }) => text),
-            ...asked.flatMap((entry) => finalConsultation(entry, consultations).constraints)
+              .map(({ text }) => text)
           ])
         ],
         consultation: consultation && {
