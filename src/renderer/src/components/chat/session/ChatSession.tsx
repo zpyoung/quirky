@@ -18,6 +18,7 @@ import { VisualPanel } from '../panels/VisualPanel'
 import { ChatErrorActionsProvider } from '../turn/chat-error-actions'
 import { ChatDeliveryNoticesContext } from '../turn/chat-delivery-error'
 import { useChatMarkdownWiring } from '../turn/use-chat-markdown-wiring'
+import { workflowRequest } from '../composer/composer-commands'
 import type { ComposerHandle } from '../composer/composer-types'
 import { BackgroundTasksPanel } from './BackgroundTasksPanel'
 import { ChatFindBar } from './ChatFindBar'
@@ -182,12 +183,12 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
     start: workflow.start
   })
   // A chat that has no runtime yet drops a start.
+  const dropsStart =
+    target.kind === 'local' && provisionalLaunch.transportEnabled && controller.fence === null
   const workflowHold = useWorkflowCommandHold(
-    workflow.catalogPending ||
-      (target.kind === 'local' &&
-        workflow.commands.length > 0 &&
-        provisionalLaunch.transportEnabled &&
-        controller.fence === null),
+    (text) =>
+      workflow.catalogPending ||
+      (dropsStart && workflowRequest(text, workflow.commands, pendingCommand) !== null),
     sessionId
   )
   const workflowKey = workflow.snapshot?.instanceId ?? (workflowAwaitsIdea ? 'pending' : null)

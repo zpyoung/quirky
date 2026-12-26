@@ -21698,6 +21698,7 @@
         "plan": "Plan",
         "build": "Build",
         "commandStop": "Stop the running turn",
+        "commandWaiting": "Waiting for the chat to load before sending…",
         "attachFiles": "Attach files",
         "attachFilesOrImages": "Attach files or images",
         "stop": "Stop",

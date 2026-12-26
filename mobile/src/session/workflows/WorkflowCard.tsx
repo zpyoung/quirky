@@ -61,18 +61,13 @@ export function useMobileWorkflow(
       return
     }
     let latest = 0
-    let answered = false
     const settle = (request: number, rows: WorkflowRoute[]) => {
       if (live && request === latest) {
-        answered = true
         catalog(rows)
       }
     }
     const refresh = () => {
       const request = ++latest
-      if (!answered) {
-        catalog(null)
-      }
       void callAgentSession<WorkflowRoute[]>(client, 'plugins.workflowCatalog', {})
         .then((rows) =>
           settle(
@@ -80,15 +75,15 @@ export function useMobileWorkflow(
             rows.map((route) => localizedWorkflowRoute(route, language))
           )
         )
-        .catch(() => settle(request, NO_ROUTES))
+        // A request lost with the connection is no answer; the next connection asks again.
+        .catch(() => client.getState() === 'connected' && settle(request, NO_ROUTES))
     }
     refresh()
     const stop = watchWorkflows(client, (connected) => {
       if (!connected) {
         latest++
         readRequest.current++
-        answered = false
-        catalog(NO_ROUTES)
+        catalog(null)
         set(undefined)
         return
       }

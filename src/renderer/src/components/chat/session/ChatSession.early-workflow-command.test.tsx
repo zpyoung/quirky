@@ -4,7 +4,14 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type * as StructuredClient from '@/runtime/structured-agent-session-client'
-import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/local-runtime-capabilities'
+import {
+  refreshLocalRuntimeCapabilities,
+  setLocalRuntimeCapabilitiesForTests
+} from '@/runtime/local-runtime-capabilities'
+import {
+  structuredAgentSessionDraftScopeKey,
+  updateNativeChatComposerDraft
+} from '@/components/native-chat/native-chat-composer-draft-store'
 import { CHAT_WORKFLOW_CAPABILITY } from '../../../../../shared/plugins/chat-workflow'
 import { WORKFLOW_COMMAND_HOLD_MS } from '../../../../../shared/plugins/workflow-command-hold'
 import type { WorkflowRoute } from '../../../../../shared/rpc-contract/agent-session-workflow-params'
@@ -68,6 +75,8 @@ function chat(sessionId: string) {
   )
 }
 
+const getStatus = vi.fn()
+
 /** An open chat whose host has yet to answer `withheld`. */
 async function openChat(withheld = 'plugins.workflowCatalog') {
   const { promise, resolve, reject } = Promise.withResolvers<unknown>()
@@ -85,8 +94,9 @@ async function openChat(withheld = 'plugins.workflowCatalog') {
   })
   if (withheld === 'status.get') {
     setLocalRuntimeCapabilitiesForTests(null)
+    getStatus.mockReturnValue(promise)
     const { api } = window
-    const runtime = { ...api.runtime, getStatus: () => promise }
+    const runtime = { ...api.runtime, getStatus }
     Object.defineProperty(window, 'api', {
       configurable: true,
       value: new Proxy(api, {
@@ -153,6 +163,51 @@ describe('a command sent before the chat knows its workflows', () => {
     expect(sends()).toHaveLength(0)
   })
 
+  it('starts the workflow at once when a later answer follows a failed one', async () => {
+    const { reject } = await openChat('status.get')
+    await act(async () => reject(new Error('starting')))
+    getStatus.mockResolvedValue({ capabilities: CAPABILITIES })
+    await act(async () => void (await refreshLocalRuntimeCapabilities()))
+    await waitFor(() => expect(composer.current?.commands).toHaveLength(1))
+
+    const settled = await submit(COMMAND)
+
+    await waitFor(() => expect(settled).toHaveBeenCalledWith(true))
+    expect(starts()).toHaveLength(1)
+  })
+
+  it.each([
+    [
+      'replaces it',
+      (sessionId: string) =>
+        updateNativeChatComposerDraft(
+          structuredAgentSessionDraftScopeKey(sessionId),
+          { text: 'forget it, just say hi' },
+          'immediate'
+        )
+    ],
+    ['cancels it', () => composer.current?.cancelHeldCommand?.()]
+  ])('never starts once the person %s', async (_what, change) => {
+    const { sessionId, resolve } = await openChat()
+    const settled = await submit(COMMAND)
+
+    await act(async () => change(sessionId))
+    expect(settled).toHaveBeenCalledWith(false)
+    await submit('forget it, just say hi')
+    await act(async () => resolve([ROUTE]))
+
+    expect(starts()).toHaveLength(0)
+    expect(JSON.stringify(sends())).not.toContain(COMMAND)
+    expect(composer.current?.cancelHeldCommand).toBeUndefined()
+  })
+
+  it('leaves another command alone while the chat has no runtime', async () => {
+    await openChat('agentSession.history')
+    await waitFor(() => expect(composer.current?.commands).toHaveLength(1))
+
+    expect(await submit('/review the diff')).toHaveBeenCalledWith(true)
+  })
+
   it('goes out as text when it names none of them', async () => {
     const { resolve } = await openChat()
     await submit(COMMAND)
@@ -170,16 +225,21 @@ describe('a command sent before the chat knows its workflows', () => {
     await waitFor(() => expect(sends()).toHaveLength(1))
   })
 
-  it('goes out as text when the host takes too long', async () => {
-    await openChat()
+  it.each([
+    ['list them', 'plugins.workflowCatalog', 0],
+    ['load the chat', 'agentSession.history', 1]
+  ])('goes out as text when the host takes too long to %s', async (_what, withheld, known) => {
+    await openChat(withheld)
+    await waitFor(() => expect(composer.current?.commands).toHaveLength(known))
     vi.useFakeTimers()
-    await submit(COMMAND)
+    const settled = await submit(COMMAND)
     await act(() => vi.advanceTimersByTimeAsync(WORKFLOW_COMMAND_HOLD_MS - 1))
-    expect(sends()).toHaveLength(0)
+    expect(settled).not.toHaveBeenCalled()
 
     await act(() => vi.advanceTimersByTimeAsync(1))
 
-    expect(sends()).toHaveLength(1)
+    expect(settled).toHaveBeenCalledWith(true)
+    expect(starts()).toHaveLength(0)
   })
 
   it('stays in its own chat’s draft when another chat takes the pane', async () => {

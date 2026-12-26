@@ -179,7 +179,10 @@ export function useChatComposerSubmit(input: ChatComposerSubmitInput): {
     return outcome.ok
   }
 
-  const routeToChat: ComposerSubmit = (text, attachments, options) => {
+  const routeToChat = (
+    asText: boolean,
+    ...[text, attachments, options]: Parameters<ComposerSubmit>
+  ): ReturnType<ComposerSubmit> => {
     if (sendBlockedReason !== null) {
       onError(sendBlockedReason)
       return false
@@ -187,7 +190,7 @@ export function useChatComposerSubmit(input: ChatComposerSubmitInput): {
     onError(null)
     const onAdmitted = options?.dictated ? trackDictated : undefined
     const idea =
-      workflow && hostServesWorkflow && attachments.length === 0
+      workflow && !asText && hostServesWorkflow && attachments.length === 0
         ? workflowRequest(text, workflow.commands, workflow.pendingCommand)
         : null
     if (workflow && idea !== null) {
@@ -265,8 +268,11 @@ export function useChatComposerSubmit(input: ChatComposerSubmitInput): {
     }
     return result
   }
-  const sendOrHold = useHeldWorkflowCommands(workflow?.hold, routeToChat)
-  const sendToChat = sendBlockedReason === null ? sendOrHold : routeToChat
+  const sendNow: ComposerSubmit = (...message) => routeToChat(false, ...message)
+  const sendOrHold = useHeldWorkflowCommands(workflow?.hold, sendNow, (...message) =>
+    routeToChat(true, ...message)
+  )
+  const sendToChat = sendBlockedReason === null ? sendOrHold : sendNow
   const onSubmit: ComposerSubmit = (text, attachments, options) => {
     if (noEngine) {
       onError(noChatEngineMessage())
