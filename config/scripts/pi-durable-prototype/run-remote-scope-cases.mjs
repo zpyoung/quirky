@@ -82,6 +82,15 @@ async function startSshPeer(env) {
   let activeClient = null
   let activeStream = null
   const streams = new Set()
+  let releaseWaiters = []
+  const releaseAdmission = () => {
+    if (activeClient || activeStream) {
+      return
+    }
+    for (const resolve of releaseWaiters.splice(0)) {
+      resolve()
+    }
+  }
   const spawnExecutor = () => {
     executor = spawn(
       process.execPath,
@@ -127,6 +136,7 @@ async function startSshPeer(env) {
         if (activeClient === client) {
           activeClient = null
         }
+        releaseAdmission()
       })
     })
     client.on('session', (accept) => {
@@ -148,6 +158,7 @@ async function startSshPeer(env) {
           if (activeStream === stream) {
             activeStream = null
           }
+          releaseAdmission()
         })
       })
     })
@@ -157,9 +168,13 @@ async function startSshPeer(env) {
   const connect = (overrides = {}) =>
     new Promise((resolve, reject) => {
       const client = new ssh2.Client()
+      const fail = (error) => {
+        client.end()
+        reject(error)
+      }
       client.on('ready', () => resolve(client))
-      client.on('error', reject)
-      client.on('close', () => reject(new Error('SSH fixture closed before ready')))
+      client.on('error', fail)
+      client.on('close', () => fail(new Error('SSH fixture closed before ready')))
       client.connect({
         host: '127.0.0.1',
         port,
@@ -188,6 +203,22 @@ async function startSshPeer(env) {
   return {
     connect,
     exec,
+    waitForRelease: () =>
+      new Promise((resolve, reject) => {
+        if (!activeClient && !activeStream) {
+          resolve()
+          return
+        }
+        const timer = setTimeout(() => {
+          releaseWaiters = releaseWaiters.filter((waiter) => waiter !== onRelease)
+          reject(new Error('SSH fixture admission not released'))
+        }, 10_000)
+        const onRelease = () => {
+          clearTimeout(timer)
+          resolve()
+        }
+        releaseWaiters.push(onRelease)
+      }),
     async close() {
       activeClient?.end()
       for (const stream of streams) {
@@ -199,7 +230,16 @@ async function startSshPeer(env) {
       executor = null
       activeClient = null
       activeStream = null
-      await new Promise((resolve) => server.close(resolve))
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(
+          () => reject(new Error('SSH fixture server close timed out')),
+          10_000
+        )
+        server.close(() => {
+          clearTimeout(timer)
+          resolve()
+        })
+      })
     }
   }
 }
@@ -234,34 +274,34 @@ async function openRemote(kind = 'folder') {
   let writeLine = () => {}
   let shutdown = async () => {}
   let reconnect = async () => {}
+  const transportError = (code, message) => {
+    const error = new Error(message)
+    error.code = code
+    return error
+  }
   const failGeneration = (gen) => {
     for (const [seqId, entry] of pending) {
       if (entry.generation === gen) {
         clearTimeout(entry.timer)
-        entry.resolve({
-          seq: seqId,
-          ok: false,
-          code: 'channel-closed',
-          message: 'SSH channel closed'
-        })
+        entry.reject(transportError('channel-closed', 'SSH channel closed'))
         pending.delete(seqId)
       }
     }
     for (let index = silentWaiters.length - 1; index >= 0; index -= 1) {
       if (silentWaiters[index].generation === gen) {
-        silentWaiters[index].resolve({ seq: 0, silentApplied: false, code: 'channel-closed' })
+        silentWaiters[index].reject(transportError('channel-closed', 'SSH channel closed'))
         silentWaiters.splice(index, 1)
       }
     }
   }
-  const onLine = (line) => {
+  const makeOnLine = (gen) => (line) => {
     if (!line.trim()) {
       return
     }
     const reply = JSON.parse(line)
     if (reply.seq === 0) {
       for (let index = silentWaiters.length - 1; index >= 0; index -= 1) {
-        if (silentWaiters[index].generation === generation) {
+        if (silentWaiters[index].generation === gen) {
           silentWaiters[index].resolve(reply)
           silentWaiters.splice(index, 1)
         }
@@ -280,28 +320,27 @@ async function openRemote(kind = 'folder') {
     let client = null
     let channel = null
     const attach = async () => {
-      const deadline = Date.now() + 10_000
-      for (;;) {
-        try {
-          client = await peer.connect()
-          channel = await peer.exec(client)
-          break
-        } catch (error) {
-          client?.end()
-          client = null
-          if (Date.now() >= deadline) {
-            throw error
-          }
-          await new Promise((resolve) => setTimeout(resolve, 100))
-        }
+      try {
+        client = await peer.connect()
+        channel = await peer.exec(client)
+      } catch (error) {
+        client?.end()
+        client = null
+        channel = null
+        throw error
       }
       generation += 1
       const gen = generation
-      createInterface({ input: channel }).on('line', onLine)
+      createInterface({ input: channel }).on('line', makeOnLine(gen))
       channel.on('close', () => failGeneration(gen))
       writeLine = (line) => channel.write(line)
     }
-    await attach()
+    try {
+      await attach()
+    } catch (error) {
+      await peer.close().catch(() => {})
+      throw error
+    }
     reconnect = async () => {
       const oldChannel = channel
       const old = client
@@ -314,6 +353,7 @@ async function openRemote(kind = 'folder') {
         })
         old.end()
       })
+      await peer.waitForRelease()
       await attach()
     }
     shutdown = async () => {
@@ -327,7 +367,7 @@ async function openRemote(kind = 'folder') {
       ['--import', 'tsx', join(import.meta.dirname, 'remote-executor-host.mjs')],
       { env, stdio: ['pipe', 'pipe', 'inherit'] }
     )
-    createInterface({ input: child.stdout }).on('line', onLine)
+    createInterface({ input: child.stdout }).on('line', makeOnLine(0))
     writeLine = (line) => child.stdin.write(line)
     shutdown = async () => {
       child.kill()
@@ -336,12 +376,12 @@ async function openRemote(kind = 'folder') {
   const call = (kind, payload = {}) => {
     seq += 1
     const mine = seq
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         pending.delete(mine)
-        resolve({ seq: mine, ok: false, code: 'call-timeout', message: 'executor call timed out' })
+        reject(transportError('call-timeout', 'executor call timed out'))
       }, 10_000)
-      pending.set(mine, { resolve, generation, timer })
+      pending.set(mine, { resolve, reject, generation, timer })
       writeLine(`${JSON.stringify({ seq: mine, kind, ...payload })}\n`)
     })
   }
@@ -361,8 +401,8 @@ async function openRemote(kind = 'folder') {
     )
   }
   const silentWrite = async (payload) => {
-    const waited = new Promise((resolve) => {
-      silentWaiters.push({ resolve, generation })
+    const waited = new Promise((resolve, reject) => {
+      silentWaiters.push({ resolve, reject, generation })
     })
     writeLine(`${JSON.stringify({ seq: 9999, kind: 'write-silent', ...payload })}\n`)
     let timer = null
@@ -422,7 +462,11 @@ async function symlinkEscapeRefusedRemotely(kind) {
     await mkdir(outside, { recursive: true })
     await symlink(outside, join(remote.remoteRoot, 'evil'), 'dir')
     const wrote = await remote.write('task-2', 'evil/pwned.txt', 'escaped\n')
-    check('symlink escape refused on the owner', wrote.ok === false, JSON.stringify(wrote))
+    check(
+      'symlink escape refused on the owner',
+      wrote.ok === false && wrote.code === 'symlink',
+      JSON.stringify(wrote)
+    )
     check(
       'outside file never created',
       (await exists(join(outside, 'pwned.txt'))) === false,
@@ -449,7 +493,11 @@ async function revokedGrantRefusesAfterApproval() {
       expectedDigest: null,
       inputDigest: digest
     })
-    check('write after revocation refused', wrote.ok === false, JSON.stringify(wrote))
+    check(
+      'write after revocation refused',
+      wrote.ok === false && wrote.message === 'approval-required',
+      JSON.stringify(wrote)
+    )
     const state = await remote.call('approvalState', { taskId: 'task-3', digest })
     check(
       'approval not consumed after revocation',
@@ -482,7 +530,11 @@ async function movedRootRefusesRemotely() {
       expectedDigest: null,
       inputDigest: digest
     })
-    check('write after the root moved refused', wrote.ok === false, JSON.stringify(wrote))
+    check(
+      'write after the root moved refused',
+      wrote.ok === false && wrote.code === 'moved-root',
+      JSON.stringify(wrote)
+    )
     check(
       'moved-root write never landed',
       (await exists(join(remote.remoteRoot, path))) === false,
@@ -511,7 +563,11 @@ async function concurrentEditRefusedRemotely() {
       expectedDigest,
       inputDigest: digest
     })
-    check('concurrent edit refused on the owner', wrote.ok === false, JSON.stringify(wrote))
+    check(
+      'concurrent edit refused on the owner',
+      wrote.ok === false && wrote.code === 'preimage-mismatch',
+      JSON.stringify(wrote)
+    )
     const landed = await readFile(join(remote.remoteRoot, 'shared.txt'), 'utf8').catch(() => '')
     check('intervening edit never overwritten', landed === 'intervening\n', landed)
   } finally {
@@ -538,7 +594,6 @@ async function silentReceiptReconcilesOnce() {
     check('silent write landed on the owner', marker.silentApplied === true, JSON.stringify(marker))
     if (options.transport === 'ssh') {
       await remote.reconnect()
-      check('client reconnected to the same owner session', true, '')
     }
     const receipt = await remote.call('receipt', { taskId: 'task-s1' })
     check(
