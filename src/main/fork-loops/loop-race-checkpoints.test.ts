@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { raceOf } from '../../shared/fork-loops/adaptive-loop.test-fixture'
 import {
   createCheckpointHarness,
@@ -16,12 +16,16 @@ afterEach(() => {
 })
 
 /** A loop that measured each of `scores`, then saved `rows` results of a race that has ended. */
-async function loopWithRace(scores: readonly number[], rows: number, hasEnded = true) {
+async function loopWithRace(
+  scores: readonly number[],
+  rows: number,
+  { hasEnded = true, outputs = [] }: { hasEnded?: boolean; outputs?: string[] } = {}
+) {
   const workspace = createWorkspace('git', { 'score.txt': '100\n', 'valid.txt': 'yes\n' })
   const h = createCheckpointHarness({
     workspace,
     work: scores.map((score) => () => workspace.write('score.txt', `${score}\n`)),
-    policy: { explorationIterations: 100 },
+    policy: { explorationIterations: 100, ...(outputs.length > 0 ? { outputs } : {}) },
     config: { noProgress: false }
   })
   await h.run()
@@ -66,9 +70,36 @@ describe('the checkpoints of a loop that raced', () => {
   })
 
   it('keeps what a running race filed, even before the race has named it', async () => {
-    const { h, saved } = await loopWithRace([90], 2, false)
+    const { h, saved } = await loopWithRace([90], 2, { hasEnded: false })
     const kept = saved.map((seq) => h.recording.store.get(LOOP, seq)?.releasedAt)
     expect(kept).toEqual([null, null])
+  })
+
+  it('loses nothing it is just saving while an ended race is let go of', async () => {
+    const outputs = ['score.txt']
+    const { h, workspace } = await loopWithRace([90], 1, { hasEnded: false, outputs })
+    const { artifacts, checkpoints, races, store } = h.recording
+    const save = artifacts.save.bind(artifacts)
+    let releasing: Promise<void> | undefined
+    vi.spyOn(artifacts, 'save').mockImplementation(async (...args) => {
+      const saved = await save(...args)
+      if (!releasing) {
+        races.move(races.require('race-1'), 'kept')
+        releasing = checkpoints.releaseUnwanted(LOOP)
+        await Promise.race([releasing, new Promise((resolve) => setTimeout(resolve, 500))])
+      }
+      return saved
+    })
+    h.steps.push(() => {
+      workspace.write('score.txt', '70\n')
+      return { kind: 'settled', settledAt: h.state.clock }
+    })
+    await h.service.edit(LOOP, { caps: { maxIterations: 2 } })
+    await h.run()
+    await releasing
+    expect(store.list(LOOP).filter(({ releasedAt }) => releasedAt !== null)).toHaveLength(1)
+    const { checkpoints: rows } = await h.checkpoints.list(LOOP)
+    expect(rows.map(({ recovery }) => recovery.state)).toEqual(rows.map(() => 'full'))
   })
 
   it('goes on from its own last result, and never applies a race result the ordinary way', async () => {

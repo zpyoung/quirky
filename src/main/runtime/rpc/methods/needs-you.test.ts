@@ -738,7 +738,9 @@ describe('needsYou.* methods', () => {
     expect(stores.log.list()).toEqual(
       expect.arrayContaining([expect.objectContaining({ kind: 'user-acted' })])
     )
-    expect(JSON.stringify([won, lost, recent, heard, stores.log.list()])).not.toContain('4471')
+    expect(JSON.stringify([won, lost, recent, heard, stores.log.list()])).not.toContain(
+      'vault code'
+    )
     expect(resolutions()).toMatchObject([{ text: reply.text }])
   })
 

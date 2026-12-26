@@ -74,14 +74,21 @@ export function assumedMicrosOf(state: BudgetState, operationIds: readonly strin
   return totalsOf(state, records)?.assumedMicros ?? 0
 }
 
-/** What a race's workers and every check of its results came to. */
+/**
+ * What a race's workers and every check of its results came to. A critic only sees a result that the
+ * loop took over, so leave its reviews out to compare one race with another.
+ */
 export function raceSpending(
   state: BudgetState,
-  race: { loopId: string; id: string }
+  race: { loopId: string; id: string },
+  { hasReviews = true }: { hasReviews?: boolean } = {}
 ): LoopAttemptCost & { activeMs: number | null } {
   const prefix = raceOperationPrefix(race)
   const records = Object.values(state.operations).filter(
-    (record) => record.request.opId.startsWith(prefix) && wasSent(record)
+    (record) =>
+      record.request.opId.startsWith(prefix) &&
+      wasSent(record) &&
+      (hasReviews || record.request.kind !== 'reviewer')
   )
   const time = totalsOf(state, records)?.activeMs
   return {

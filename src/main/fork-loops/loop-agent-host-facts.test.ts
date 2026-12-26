@@ -119,11 +119,10 @@ describe('who may work on a loop', () => {
 })
 
 describe('what an agent may do compared with the one the person chose', () => {
-  const claude = (permissionMode?: string) => ({
-    pool: [
-      { id: 'second', agent: 'claude' as const, ...(permissionMode ? { permissionMode } : {}) }
-    ]
+  const withMode = (agent: 'claude' | 'codex', permissionMode?: string) => ({
+    pool: [{ id: 'second', agent, ...(permissionMode ? { permissionMode } : {}) }]
   })
+  const claude = (permissionMode?: string) => withMode('claude', permissionMode)
 
   it('counts the arguments this host adds to every start', async () => {
     const world = createChangeWorld({ loop: { launchOverrides: ASK_CLAUDE } })
@@ -158,6 +157,30 @@ describe('what an agent may do compared with the one the person chose', () => {
       }
     }
   )
+
+  it("counts what this host's own command allows, which no chosen mode takes back", async () => {
+    const world = createChangeWorld({ loop: { launchOverrides: ASK_CLAUDE } })
+    const codex = 'codex --dangerously-bypass-approvals-and-sandbox'
+    const settings = () => ({ agentCmdOverrides: { codex } })
+    expect(await secondOf(world, { settings }, withMode('codex', 'ask'))).toEqual({
+      eligible: false,
+      reasons: ['more-permissions']
+    })
+  })
+
+  it('lets an agent stand in for itself when its own command has full access', async () => {
+    const world = createChangeWorld({ loop: { launchOverrides: ASK_CLAUDE } })
+    const claudeCommand = 'claude --permission-mode bypassPermissions'
+    const settings = () => ({ agentCmdOverrides: { claude: claudeCommand } })
+    expect(await secondOf(world, { settings }, claude('ask'))).toMatchObject({ eligible: true })
+  })
+
+  it('reads the mode of an agent that takes it from its environment', async () => {
+    const goose = createChangeWorld({ loop: { agent: 'goose', launchOverrides: null } })
+    const [main] = await membersOf(goose)
+    expect(main?.permission).toBe('full-access')
+    expect(await secondOf(goose, {}, withMode('codex', 'ask'))).toMatchObject({ eligible: true })
+  })
 
   it('counts the lower of the two ways the chosen agent can be started', async () => {
     // in the background its own arguments replace the ones with full access

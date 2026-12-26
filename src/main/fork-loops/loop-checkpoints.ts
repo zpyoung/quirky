@@ -130,10 +130,17 @@ export class LoopCheckpoints {
 
   /** Files a workspace state and what is known about it, or a later judgement of the same state. */
   async record(loop: StoredLoop, state: RecordedState): Promise<void> {
+    if (await this.whileSaving(loop.id, () => this.recordOwnFiles(loop, state))) {
+      await this.releaseUnwanted(loop.id)
+    }
+  }
+
+  /** Whether that added a checkpoint. */
+  private async recordOwnFiles(loop: StoredLoop, state: RecordedState): Promise<boolean> {
     const { store } = this.deps
     const { adaptive } = loop.config
     if (!adaptive || !loop.objective) {
-      return
+      return false
     }
     const all = store.list(loop.id)
     const peers = this.peers(loop, state.scope)
@@ -178,19 +185,17 @@ export class LoopCheckpoints {
     }
     if (known) {
       store.rejudge(loop.id, known.seq, checkpoint)
-      this.results.forget(loop.id)
-      return
+    } else {
+      store.add(loop.id, checkpoint)
     }
-    store.add(loop.id, checkpoint)
     this.results.forget(loop.id)
-    await this.releaseUnwanted(loop.id)
+    return known === undefined
   }
 
   /** Saves a race's files under its own scope. They are compared by the race, never by the loop. */
   recordRaceFiles(loop: StoredLoop, files: RaceFiles): Promise<StoredCheckpoint> {
     const { store, artifacts } = this.deps
-    // a release that ran between saving the files and naming them would delete them
-    return this.retention.run(loop.id, async () => {
+    return this.whileSaving(loop.id, async () => {
       const saved = await saveWorkspaceFiles(artifacts, loop, files.workspace, files.input)
       const all = store.list(loop.id)
       const reasons = [files.incomplete, saved.unsavedReason].flatMap((reason) => reason ?? [])
@@ -219,6 +224,11 @@ export class LoopCheckpoints {
         cost: costOf(loop)
       })
     })
+  }
+
+  /** Runs `save` while nothing is released: a release deletes files that no row names yet. */
+  whileSaving<T>(loopId: string, save: () => Promise<T>): Promise<T> {
+    return this.retention.run(loopId, save)
   }
 
   /** Lets go of files nobody can still want. A failure is tried again next time. */

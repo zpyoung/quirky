@@ -1318,7 +1318,6 @@
           "otherGoal": "L’objectif a changé depuis cette course, donc ses chiffres ne sont pas affichés.",
           "exported": "Exporté vers {{path}}",
           "exportMissing": "Non enregistré avec lui : {{files}}.",
-          "decisionFirst": "Répondez d’abord à la décision en attente.",
           "start": "Essayer des approches en concurrence",
           "title": "Approches en concurrence",
           "none": "Aucune course pour l’instant.",

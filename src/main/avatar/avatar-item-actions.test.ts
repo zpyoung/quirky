@@ -130,6 +130,18 @@ describe('runItemAction for a paused loop', () => {
       resumed: true
     })
   })
+
+  it.each(['agent-did-not-stop', 'critic-rounds-used', 'critic-unavailable'])(
+    'leaves a loop to a person when resuming gives their word on %s',
+    async (pauseDetail) => {
+      const loop = { pauseReason: 'no-progress', pauseDetail }
+      expect(await answer(loop, 'settle')).toMatchObject({
+        failure: { reason: 'kind-is-yours' },
+        resumed: false
+      })
+      expect(await answer(loop, 'user')).toEqual({ failure: null, resumed: true })
+    }
+  )
 })
 
 describe('runItemAction for a loop paused for unmeasured usage', () => {

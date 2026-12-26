@@ -79,7 +79,8 @@ export const LOOP_RACE_HANDLERS: Record<string, CommandHandler> = {
     if ((compareWith === undefined) !== (waves === undefined)) {
       throw invalid('--compare <raceId> and --waves <n> go together')
     }
-    const { revisions } = (await client.call<LoopSnapshot>(LOOPS_CHANNELS.get, { loopId })).result
+    const loop = (await client.call<LoopSnapshot>(LOOPS_CHANNELS.get, { loopId })).result
+    const { revisions } = loop
     if (!revisions) {
       throw new RuntimeClientError(
         'incompatible_runtime',
@@ -93,7 +94,7 @@ export const LOOP_RACE_HANDLERS: Record<string, CommandHandler> = {
         ? { purpose: 'apply' as const }
         : { purpose: 'compare' as const, compareWith, waves })
     })
-    printResult(response, json, formatRaceStart)
+    printResult(response, json, (race) => formatRaceStart(race, loop))
   },
   'loop races': async (context) => {
     const { client, flags, json } = context

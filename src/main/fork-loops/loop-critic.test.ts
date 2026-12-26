@@ -190,6 +190,21 @@ describe('what a critic reads', () => {
     expect(world.verdict()).toEqual({ kind: 'clear' })
   })
 
+  it('starts where the first attempt that got its prompt did', async () => {
+    const world = await createReviews([{ objections: [] }])
+    world.h.store.insertIteration('loop-1', {
+      n: 0,
+      attempt: 0,
+      promptSent: '',
+      startedAt: 0,
+      endedAt: 0,
+      endReason: 'interrupted'
+    })
+    await world.work({ 'mean.ts': BUG })
+    await world.review()
+    expect(world.verdict()).toEqual({ kind: 'clear' })
+  })
+
   it('is only the work on the queue item it reviews', async () => {
     const critic = { ...CRITIC, artifacts: [{ id: 'diff', kind: 'diff' as const }] }
     const world = await createReviews([{ objections: [] }], { critic })

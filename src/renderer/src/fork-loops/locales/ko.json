@@ -1318,7 +1318,6 @@
           "otherGoal": "이 경쟁 이후 목표가 바뀌어 수치를 표시하지 않습니다.",
           "exported": "{{path}}(으)로 내보냈습니다",
           "exportMissing": "함께 저장되지 않은 항목: {{files}}.",
-          "decisionFirst": "먼저 대기 중인 결정에 답하세요.",
           "start": "접근 방식 경쟁 시도",
           "title": "접근 방식 경쟁",
           "none": "아직 경쟁이 없습니다.",

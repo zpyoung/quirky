@@ -1,3 +1,4 @@
+import { usesPool } from '../../shared/fork-loops/loop-agent-plan'
 import { isPlainIdentifier, type LoopAttempt } from '../../shared/fork-loops/loop-attempt'
 import type { LoopDecisionRecord } from '../../shared/fork-loops/adaptive-decision-record'
 import { isGoalVerified, type GoalEvidence } from '../../shared/fork-loops/adaptive-loop-view'
@@ -129,7 +130,7 @@ function objectiveOf({ config, objective }: StoredLoop): LoopRecord['objective']
 
 /** Agents that may take over, whether or not the loop has stalled yet. */
 function poolOf({ agents }: StoredLoop['config']): Worker[] {
-  return agents && (agents.exploration === 'other-agents' || agents.rotateEvery !== undefined)
+  return agents && usesPool(agents)
     ? agents.pool.map(({ agent, model = null }) => ({ agent, model }))
     : []
 }
