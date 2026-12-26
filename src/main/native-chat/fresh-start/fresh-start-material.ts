@@ -132,14 +132,18 @@ function howItEnded({ turns }: RequestTurns): string {
   return last.outcome === 'failure' ? 'ended with an error' : 'ended its last turn by itself'
 }
 
-const minutes = ({ turns }: RequestTurns, now: number): number =>
-  Math.round(
-    turns.reduce(
-      (total, { turn: { startedAt = now, completedAt = now } }) =>
-        total + Math.max(0, completedAt - startedAt),
-      0
-    ) / 60_000
-  )
+/** Null when the start or end of a turn was not recorded. */
+function minutes({ turns }: RequestTurns, now: number): number | null {
+  let worked = 0
+  for (const { turn } of turns) {
+    const end = turn.completedAt ?? (turn.state === 'running' ? now : undefined)
+    if (turn.startedAt === undefined || end === undefined) {
+      return null
+    }
+    worked += Math.max(0, end - turn.startedAt)
+  }
+  return Math.round(worked / 60_000)
+}
 
 const counted = (count: number, one: string, more: string): string =>
   `${count} ${count === 1 ? one : more}`
@@ -262,7 +266,7 @@ export function freshStartMaterial(
     changed: paths,
     facts: [
       ...earlier.facts,
-      `Attempt ${earlier.attempts.length + 1} took ${counted(request.turns.length, 'turn', 'turns')} and about ${counted(worked, 'minute', 'minutes')}, and ${howItEnded(request)}.`,
+      `Attempt ${earlier.attempts.length + 1} took ${counted(request.turns.length, 'turn', 'turns')}${worked === null ? '' : ` and about ${counted(worked, 'minute', 'minutes')}`}, and ${howItEnded(request)}.`,
       ...(paths.length > 0 ? [`It changed ${counted(paths.length, 'file', 'files')}.`] : []),
       ...(count.unfinished > 0
         ? [

@@ -43,8 +43,8 @@ async function openChat() {
         turnId: id,
         state: 'completed',
         userItemId: agentJournalSubmissionKey(messageId),
-        startedAt: 0,
-        completedAt: 120_000
+        startedAt: 60_000,
+        completedAt: 180_000
       })
     )
   return {
