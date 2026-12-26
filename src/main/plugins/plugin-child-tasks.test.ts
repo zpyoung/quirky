@@ -507,8 +507,7 @@ describe('sessions.children@1', () => {
   })
 
   it('keeps the single writer claimed through observer loss, owner wait, a refused stop and a restart until exit is proven', async () => {
-    const host = startHost()
-    const before = host()
+    const before = startHost()()
     await before.acquire('lease-1')
     await before.record(open)
     await before.start('writer', { writes: true, leaseId: 'lease-1' }, { leaseId: 'lease-1' })
@@ -525,6 +524,7 @@ describe('sessions.children@1', () => {
       { workspaceId: `worktree:${WORKTREE}`, childId: 'writer', attempt: 1 }
     ])
 
+    const host = startHost()
     const run = host()
     const other = host(plugin('other', false))
     await run.record({ type: 'resume', generation: 2 })
