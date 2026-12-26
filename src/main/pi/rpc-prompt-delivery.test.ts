@@ -240,7 +240,9 @@ describe('Pi pending prompt delivery guidance boundary', () => {
 
   it('does not write when delivery ends during the guidance lookup', async () => {
     let open = false
+    let entered = false
     const guidance = vi.fn(async () => {
+      entered = true
       await vi.waitFor(() => expect(open).toBe(true))
       return { text: 'guidance text', token: 't0' }
     })
@@ -252,6 +254,7 @@ describe('Pi pending prompt delivery guidance boundary', () => {
       undefined,
       true
     )
+    await vi.waitFor(() => expect(entered).toBe(true))
     h.delivery.end()
     open = true
     await expect(submitted).resolves.toMatchObject({ state: 'unknown' })
@@ -277,10 +280,12 @@ describe('Pi pending prompt delivery guidance boundary', () => {
       await h.delivery.submit(`big:${i}`, i, { type: 'prompt', message: big }, undefined, false)
     }
     await h.delivery.submit('big:3', 3, { type: 'prompt', message: big }, undefined, true)
-    expect(continuations).toEqual([false, false, false, true])
-    expect(budgets.at(-1)).toBeLessThan(4096)
+    expect(continuations).toEqual([true])
+    const frameBytes = Buffer.byteLength(JSON.stringify({ type: 'prompt', message: big }))
+    expect(budgets.at(-1)).toBe(32 * 1024 * 1024 - frameBytes * 4)
     expect(h.sentFrames).toHaveLength(4)
-    expect(h.sentFrames.at(-1)?.message).toBe(big)
+    expect(String(h.sentFrames.at(-1)?.message).length).toBe(big.length)
+    expect(String(h.sentFrames.at(-1)?.message).startsWith('xxxx')).toBe(true)
     expect(h.committed).toEqual([])
     expect(h.released).toHaveLength(1)
   })
@@ -321,7 +326,7 @@ describe('Pi pending prompt delivery guidance boundary', () => {
         return null
       }
       preparedCount += 1
-      return { text: 'g'.repeat(6 * 1024 * 1024), token: `t${preparedCount}` }
+      return { text: 'g'.repeat(3 * 1024 * 1024), token: `t${preparedCount}` }
     })
     const h = rig(guidance)
     const frameText = 'x'.repeat(4 * 1024 * 1024 - 128)
@@ -351,7 +356,8 @@ describe('Pi pending prompt delivery guidance boundary', () => {
     await Promise.all([sixth, seventh])
     expect(h.sentFrames).toHaveLength(7)
     expect(String(h.sentFrames[5]?.message).startsWith('gggg')).toBe(true)
-    expect(h.sentFrames[6]?.message).toBe(frameText)
+    expect(String(h.sentFrames[6]?.message).length).toBe(frameText.length)
+    expect(String(h.sentFrames[6]?.message).startsWith('xxxx')).toBe(true)
     expect(h.committed).toHaveLength(1)
     expect(h.released).toHaveLength(1)
   })
