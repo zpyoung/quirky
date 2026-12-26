@@ -37,6 +37,10 @@ test('peers settings route delegated tasks by role and opt into shadow retention
 
   await quirkyPage.getByPlaceholder('Search settings').fill('routing')
   const peers = quirkyPage.locator('[data-settings-section="peers"]')
+  // Search alone does not mount a non-active section: activate its result for real.
+  const peersOption = quirkyPage.getByRole('option', { name: /Peers/ })
+  await expect(peersOption).toBeVisible({ timeout: 15_000 })
+  await peersOption.click()
   await expect(peers.getByText('Delegated model routing')).toBeVisible({ timeout: 15_000 })
   await expect(peers.getByText('Independent review')).toBeVisible()
   await expect(peers.getByText('Fallback model')).toBeVisible()
