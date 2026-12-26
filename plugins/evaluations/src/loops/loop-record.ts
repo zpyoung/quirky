@@ -28,6 +28,7 @@ const headSchema = z.object({
     advice: z.string().nullable(),
     pacing: z.string(),
     asksBeforeNext: z.boolean(),
+    // agents null is unknown (an older host sent no plan); critic null inside it is explicitly no critic
     agents: z
       .object({
         exploration: z.string(),

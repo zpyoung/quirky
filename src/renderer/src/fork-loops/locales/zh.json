@@ -672,7 +672,7 @@
           "title": "评分标准",
           "hostTooOld": "此主机的 Quirky 版本无法按评分标准评判。请更新主机上的 Quirky。",
           "assessor": "独立评判者",
-          "assessorHint": "此循环的代理无法在无工具模式下评判，因此在您在此选择之前，不会向其他提供商发送任何内容。",
+          "assessorHint": "此循环的智能体无法在无工具模式下评判，因此在您在此选择之前，不会向其他提供商发送任何内容。",
           "assessorPlaceholder": "选择独立评判者",
           "assessorClaude": "Claude — 无工具运行",
           "assessorHostTooOld": "此主机的 Quirky 版本无法接受独立评判者。请更新主机上的 Quirky。",

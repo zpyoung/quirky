@@ -672,7 +672,7 @@
           "title": "ルーブリック",
           "hostTooOld": "このホストの Quirky のバージョンはルーブリックで判定できません。ホストの Quirky を更新してください。",
           "assessor": "別の判定役",
-          "assessorHint": "このループのエージェントはツールなしで判定できないため、ここで選ぶまで別のプロバイダーに何も送信されません。",
+          "assessorHint": "このループの Agent はツールなしで判定できないため、ここで選ぶまで別のプロバイダーに何も送信されません。",
           "assessorPlaceholder": "別の判定役を選ぶ",
           "assessorClaude": "Claude — ツールなしで実行",
           "assessorHostTooOld": "このホストの Quirky のバージョンは別の判定役を受け付けません。ホストの Quirky を更新してください。",

@@ -44,11 +44,17 @@ it('keeps loops with a critic apart from those without', () => {
       critic: { agent: 'claude', model: 'opus' }
     }
   })
-  const group = only([...many(20, 'plain'), ...many(20, 'critic', {}, critic)])
+  // explicitly no critic: agents is known and critic is null, unlike an older record's unknown
+  const plain = withPolicy({
+    agents: { exploration: 'keep-going', takesTurns: false, critic: null }
+  })
+  const group = only([...many(20, 'plain', {}, plain), ...many(20, 'critic', {}, critic)])
   expect(group.policies).toHaveLength(2)
-  expect(group.policies.map(({ policy }) => policy.agents?.critic?.agent)).toEqual(
+  expect(group.policies.every(({ policy }) => policy.agents !== null)).toBe(true)
+  expect(group.policies.map(({ policy }) => policy.agents?.critic?.agent ?? null)).toEqual(
     expect.arrayContaining(['claude', null])
   )
+  expect(judgedLoop('legacy').summary?.policy.agents).toBeNull()
   expect(group.state).toBe('no-clear-difference')
 })
 
