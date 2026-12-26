@@ -30,7 +30,9 @@ import { searchKeyOf } from './search-run'
 import { advanceManualSearch, endSearch } from './search-steps'
 import type { SearchFile } from './search-file'
 
-const FAMILIES = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta', 'theta']
+// Three independent families exercise the same baseline/drafted check paths with a third of
+// the folder IO of the full recorded corpus.
+const FAMILIES = ['alpha', 'beta', 'gamma']
 const personActor = person
 
 type FakeChat = {
@@ -284,36 +286,41 @@ function startPlanned(): void {
   startSearch(store, searchId, { shownDigest: digest, by: personActor }, Date.now())
 }
 
-async function makeAttempts(): Promise<void> {
+async function makeAttempts(context: ReturnType<typeof fakeProvider>['context']): Promise<void> {
   const { store } = fixture
-  const target = FAMILIES.length * 2
   let advances = 0
+  let lastDone = -1
   for (;;) {
     const awaited = awaitedCheck(store, searchId)
-    const id = checkId(searchId, awaited ?? '')
-    const done = checkProgress(store, id)?.done ?? 0
-    if (done >= target) {
+    const progress = awaited === null ? null : checkProgress(store, checkId(searchId, awaited))
+    if (progress?.isReadyForTests) {
       return
     }
-    await openAttemptFolders(store, id, Date.now() + 60_000, awaitedWork)
-    const folders = openFolders(store, id)
-    if (folders.length > 0) {
-      for (const folder of folders) {
+    let progressed = false
+    if (awaited !== null && progress !== null && progress.attempts > 0) {
+      const id = checkId(searchId, awaited)
+      await openAttemptFolders(store, id, Date.now() + 60_000, awaitedWork)
+      for (const folder of openFolders(store, id)) {
         await fixture.solve(folder, 1)
         await takeResult(store, folder.workspaceId, statement(), personActor, awaitedWork)
       }
+      const done = checkProgress(store, id)?.done ?? 0
+      progressed = done > lastDone
+      lastDone = Math.max(lastDone, done)
+    }
+    if (progressed) {
       continue
     }
-    // No folders yet is a state only a search pass can leave (the awaited check or its
-    // attempts are not planned yet); advancing is the only progress available, bounded so
-    // an impossible state fails with the actual counts instead of spinning to the timeout.
+    // No awaited check, no planned attempts, or folders persisted without a recorded
+    // result: only a search pass can move the state (settle the draft, plan the check,
+    // expire the lease). Bounded, and the failure names the actual progress state.
     advances += 1
     if (advances > 64) {
       throw new Error(
-        `makeAttempts made no progress: check=${awaited ?? 'none'} done=${done}/${target} advances=${advances}`
+        `makeAttempts made no progress: check=${awaited ?? 'none'} progress=${JSON.stringify(progress)} advances=${advances}`
       )
     }
-    await advance()
+    await advance(context)
   }
 }
 
@@ -344,7 +351,7 @@ async function openWithOptimizer(fake: ReturnType<typeof fakeProvider>): Promise
   if (approved.length > 0) {
     throw new Error(JSON.stringify(approved))
   }
-  await makeAttempts()
+  await makeAttempts(fake.context)
   await advance(fake.context)
 }
 
@@ -404,7 +411,7 @@ it('keeps manual drafting on an old host without sessions, approval or not', asy
     Date.now()
   )
   expect(approved).toEqual([])
-  await makeAttempts()
+  await makeAttempts(fake.context)
   await advance()
   expect(fake.starts).toHaveLength(0)
   const state = searchState(fixture.store, searchId)
@@ -437,7 +444,7 @@ it('drafts through the real search route, seeds only the parent inputs and close
   const [chat] = [...fake.chats.values()]
   fake.endChat(chat.sessionId)
   await advance(fake.context)
-  await makeAttempts()
+  await makeAttempts(fake.context)
   await advance(fake.context)
   await advance(fake.context)
   const state = searchState(fixture.store, searchId)
@@ -504,7 +511,7 @@ it('resumes manual drafting after disable drains, and drops the binding', async 
   fake.endChat(chat.sessionId)
   await advance(fake.context)
   disableOptimizerRun(fixture.store, searchId, Date.now())
-  await makeAttempts()
+  await makeAttempts(fake.context)
   await advance(fake.context)
   await advance(fake.context)
   expect(loadOptimizerBinding(fixture.store, searchId)).toBeNull()

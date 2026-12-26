@@ -231,10 +231,13 @@ describe('paybackEntriesOf', () => {
     expect(codes(entry)).toContain('evidence_simulated')
   })
 
-  it('qualifies a launched measured verdict on a corrected ledger, charged once', () => {
-    // One coherent controlled plan: primary verified-correct, observed cost, and the explicit
-    // hidden-tests-passed definition payback requires for verified successes. The same ledger
-    // reports every metric the plan names; nothing is injected from a second plan afterwards.
+  /**
+   * One coherent controlled plan evaluated by one ledger: measured nature, primary
+   * verified-correct, observed cost and the explicit hidden-tests-passed definition payback
+   * requires. The verdict comes from decideExperiment itself (trialOrigin proving launched
+   * trials); corrected evidence is trialEvidence of that same ledger.
+   */
+  function measuredPaybackFixture(cases = fixtureCases(3)) {
     const hiddenTestsPassed: EvaluationMetric = {
       id: 'hidden-tests-passed',
       unit: 'share',
@@ -246,6 +249,7 @@ describe('paybackEntriesOf', () => {
     }
     const frozen = freezeFixture({
       nature: 'measured',
+      cases,
       metrics: [
         { definition: correctRepair, role: 'primary', caseKinds: null, failureValue: 0 },
         { definition: trialCost, role: 'observed', caseKinds: null, failureValue: null },
@@ -268,7 +272,19 @@ describe('paybackEntriesOf', () => {
     const ledger = runFixture(frozen, measuredScore, (trial) =>
       trial.armId === 'candidate' ? 150 : 200
     )
-    const corrected = trialEvidence(frozen, ledger)
+    const [verdict] = decideExperiment({
+      frozen,
+      ledger,
+      evaluator: { kind: 'plugin', id: 'evaluator' },
+      decidedAt: 10,
+      trialOrigin: () => 'launched'
+    })
+    return { frozen, verdict, corrected: trialEvidence(frozen, ledger) }
+  }
+  it('qualifies a launched measured verdict on a corrected ledger, charged once', () => {
+    // Forty independent units: at three units the betting intervals are too wide to separate
+    // even constant 150/200 costs, so genuine qualification needs a cohort of this size.
+    const { frozen, verdict, corrected } = measuredPaybackFixture(fixtureCases(40))
     // While the late reading is only an estimate, nobody can name a per-success cost.
     const estimated = corrected.map((entry) => ({
       ...entry,
@@ -279,24 +295,18 @@ describe('paybackEntriesOf', () => {
     expect(candidateArm.perSuccessMicros).toBe(150)
     // The same correction delivered again changes nothing: charged once, never twice.
     expect(armPaybackOf(corrected, 'candidate', 'hidden-tests-passed')).toEqual(candidateArm)
-    // Genuine launch-bound qualification under a controlled stand-in: the plan is measured
-    // and every counted trial proves launched through the trialOrigin seam, so the verdict's
-    // nature, origin, measurements and eligibility come from the decision itself.
-    const [verdict] = decideExperiment({
-      frozen,
-      ledger,
-      evaluator: { kind: 'plugin', id: 'evaluator' },
-      decidedAt: 10,
-      trialOrigin: () => 'launched'
-    })
     const [entry] = paybackEntriesOf(frozen, corrected, [verdict], 1_000)
-    expect(entry).toMatchObject({
-      isEligible: true,
-      paybackCompletions: 20,
-      projectedNetMicros: 49_000,
-      oneTimeMicros: 1_000
-    })
+    expect(entry.isEligible).toBe(true)
     expect(codes(entry)).toEqual([])
+    // Conservative bounds, not nominal point arithmetic: payback and projection must be
+    // recomputed from the entry's own worst-case saving (baseline low minus candidate high).
+    expect(entry.unitSavingsLowMicros ?? 0).toBeGreaterThan(0)
+    expect(entry.paybackCompletions).toBe(
+      Math.ceil((entry.oneTimeMicros ?? 0) / (entry.unitSavingsLowMicros ?? 1))
+    )
+    expect(entry.projectedNetMicros).toBe(
+      entry.volume * (entry.unitSavingsLowMicros ?? 0) - (entry.oneTimeMicros ?? 0)
+    )
     const [twin] = paybackEntriesOf(
       frozen,
       corrected,
@@ -307,5 +317,13 @@ describe('paybackEntriesOf', () => {
     expect(codes(twin)).toContain('evidence_simulated')
     const duplicated = paybackEntriesOf(frozen, corrected, [verdict, verdict], 1_000)
     expect(duplicated[1]).toEqual(duplicated[0])
+  })
+
+  it('refuses a measured verdict whose three-unit sample cannot separate the costs', () => {
+    const { frozen, verdict, corrected } = measuredPaybackFixture()
+    const [entry] = paybackEntriesOf(frozen, corrected, [verdict], 1_000)
+    expect(entry.isEligible).toBe(false)
+    expect(codes(entry)).toContain('effect_uncertain')
+    expect(entry.paybackCompletions).toBeNull()
   })
 })
