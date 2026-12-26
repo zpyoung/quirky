@@ -69,6 +69,11 @@ jobs:
         run: >-
           pnpm exec tsx --conditions=quirky-source "$PROTOTYPE/run-approved-model-cases.mjs"
           --out "$RESULTS/approved-models.json"
+      - name: Run scoped tools in a real workspace through the host executor
+        if: ${{ !cancelled() }}
+        run: >-
+          pnpm exec tsx --conditions=quirky-source "$PROTOTYPE/run-scoped-tools-cases.mjs"
+          --out "$RESULTS/scoped-tools.json"
       - name: Compare ACP with a narrow adapter
         if: ${{ !cancelled() }}
         run: >-

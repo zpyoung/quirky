@@ -13,6 +13,7 @@ import type {
   StructuredAgentAdapterContext,
   StructuredAgentRuntimeRegistration
 } from '../runtime/structured-agent-runtime-registration-types'
+import { agentSessionPinnedLaunchDirectory } from '../runtime/agent-session-record-launch-directory'
 import { piDurableModelAccess, PRACTICE_MODEL_ID } from './durable-model-access'
 import { PiDurableSessionAdapter } from './durable-session-adapter'
 import { observedChatCollection } from '../trace-observation/observed-chat-collection'
@@ -22,6 +23,7 @@ import {
   piDurableHome
 } from './durable-session-storage'
 import { PiDurableWakeSchedule, type PiDurableWakeChat } from './durable-wake-schedule'
+import type { PiDurableSessionToolDeps } from './durable-session-tools'
 import {
   PI_DURABLE_TRANSPORT,
   piDurableLaunchPart,
@@ -47,6 +49,42 @@ function piDurableAgentDefinition(agent: string): DirectoryAccountAgentDefinitio
         piDurableModelAccess().approvals.isConfigured(agent),
       fallbackModels: () => null,
       effortDefaultsToModel: false
+    }
+  }
+}
+
+/**
+ * The host ports for scoped tools, wired from the owning host's own resolvers. The project
+ * grant is the host's project-of-workspace identity (`project:<id>` / `folder:<id>`, the keys
+ * plugins are granted by); where the host cannot resolve it, the callback returns null and
+ * scoped writes fail closed while reads go on.
+ */
+export function piDurableSessionToolDeps(
+  context: Pick<StructuredAgentAdapterContext, 'deps' | 'store' | 'host'>
+): PiDurableSessionToolDeps {
+  return {
+    resolveWorkspacePath: context.deps.resolveWorkspacePath,
+    pinnedPath: (sessionId) => {
+      const record = context.store.getRecord(sessionId)
+      return record ? (agentSessionPinnedLaunchDirectory(record) ?? null) : null
+    },
+    projectKey: async (workspaceId) =>
+      (await context.deps.resolveWorkspaceProject?.(workspaceId))?.key ?? null,
+    readCheckPlan: (sessionId) => {
+      const plan = context.host()?.checkPlan.of(sessionId)
+      return plan
+        ? {
+            current: () => plan.current(),
+            files: () => plan.files(),
+            decideCorrection: (run) => plan.decideCorrection(run),
+            settleCorrection: (operationId, state) => plan.settleCorrection(operationId, state)
+          }
+        : null
+    },
+    correctionsLeft: (sessionId) => {
+      const checkPlan = context.host()?.checkPlan
+      const spent = checkPlan?.spent(sessionId)
+      return checkPlan && spent ? checkPlan.correctionsLeft(spent) : null
     }
   }
 }
@@ -91,6 +129,7 @@ export function piDurableRuntimeRegistration(
         profile,
         models,
         chosenModel,
+        tools: piDurableSessionToolDeps(context),
         resolveLaunch: composeStructuredLaunch(
           definition,
           structuredAgentLaunchSources(context),

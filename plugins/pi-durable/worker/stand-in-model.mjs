@@ -28,6 +28,14 @@ function toolCallFor(step) {
       return fauxToolCall('run_ci', { ref: value })
     case 'delegate':
       return fauxToolCall('subagent', { task: `${PLAN} ${value}` })
+    case 'detach':
+      return fauxToolCall('subagent', { task: `${PLAN} ${value}`, detach: true })
+    case 'write': {
+      const [path, ...rest] = value.split('=')
+      return fauxToolCall('write_file', { path, content: rest.join('=') })
+    }
+    case 'readfile':
+      return fauxToolCall('read_file', { path: value })
     default:
       throw new Error(`Unknown plan step: ${step}`)
   }

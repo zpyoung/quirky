@@ -26,14 +26,11 @@ import { providerSpawnedProcessIdentity } from '../provider-process/provider-spa
 import { supportsSupervisedProviderChildLocation } from '../provider-process/supervised-provider-child-location'
 import type { StructuredAgentLaunchResolver } from '../runtime/structured-agent-launch-composition'
 import type { StructuredAgentRuntimeAdapter } from '../runtime/structured-agent-runtime-registration-types'
+import type { PiDurableApprovedModel } from './durable-model-approvals'
 import { PRACTICE_MODEL_ID } from './durable-model-access'
 import type { PiDurableModelOutcome } from './durable-model-outcome'
 import { piDurablePersonMessages } from './durable-person-messages'
-import {
-  PiDurableSession,
-  type PiDurableModelChoice,
-  type PiDurableSessionDeps
-} from './durable-session'
+import { PiDurableSession, type PiDurableSessionDeps } from './durable-session'
 import { piDurableOwnerEnvironment, piDurableRefusal } from './durable-session-owner'
 import {
   createPiDurableSessionFolder,
@@ -69,6 +66,23 @@ export type PiDurableSessionAdapterDeps = Omit<
   /** The queued cards a message was made from; none for one sent directly. */
   queuedCards: (sessionId: string, clientMessageId: string) => Promise<readonly string[]>
   readProcessStartTime?: (pid: number) => Promise<number | null>
+}
+
+/** An approved model and the effort it runs at, as this host resolved them. */
+export type PiDurableModelChoice = {
+  id: string
+  approved: PiDurableApprovedModel
+  effort: string | null
+}
+
+export type PiDurableDispatch = {
+  clientMessageId: string
+  /** Null for the practice model. */
+  choice: PiDurableModelChoice | null
+  isPersons: boolean
+  text: string
+  requestedAt: number
+  beforeWrite?: () => Promise<void>
 }
 
 /**
@@ -192,15 +206,26 @@ export class PiDurableSessionAdapter implements StructuredAgentRuntimeAdapter {
   routePromptCancel(): { kind: 'dismiss' } {
     return { kind: 'dismiss' }
   }
-  dismissPrompt: NonNullable<StructuredAgentSessionAdapter['dismissPrompt']> = (input) =>
-    this.live(input.sessionId, input.fence).cards.respond(input.itemId, null, input.commit)
-  answerPrompt: StructuredAgentSessionAdapter['answerPrompt'] = (input) =>
-    this.live(input.sessionId, input.fence).cards.respond(
-      input.itemId,
-      input.response,
-      input.commit
-    )
-
+  dismissPrompt: NonNullable<StructuredAgentSessionAdapter['dismissPrompt']> = async (input) => {
+    const session = this.live(input.sessionId, input.fence)
+    if (
+      session.sessionTools?.approvals &&
+      (await session.sessionTools?.approvals.respond(input.itemId, null, input.commit))
+    ) {
+      return
+    }
+    await session.cards.respond(input.itemId, null, input.commit)
+  }
+  answerPrompt: StructuredAgentSessionAdapter['answerPrompt'] = async (input) => {
+    const session = this.live(input.sessionId, input.fence)
+    if (
+      session.sessionTools?.approvals &&
+      (await session.sessionTools?.approvals.respond(input.itemId, input.response, input.commit))
+    ) {
+      return
+    }
+    await session.cards.respond(input.itemId, input.response, input.commit)
+  }
   /** Kept by the host and sent with the next message, so nothing changes under a running one. */
   setOption: StructuredAgentSessionAdapter['setOption'] = async ({ key, value }) => {
     const { models, profile } = this.deps

@@ -1,6 +1,7 @@
 import { InboxDoc, LiveDoc, ToolResultEntry } from '@earendil-works/pi-durable'
 import {
   Approval,
+  ChildTasks,
   approvalKey,
   approvedOperation,
   CI_KEY,
@@ -29,7 +30,13 @@ export function inspectSession({
     for (const { record, state } of tasks) {
       const document = await harness.snapshot(LiveDoc, record.conversationId, context)
       const slot = document?.tools?.find((tool) => tool.taskId === record.id)
-      live.push({ taskId: record.id, kind: record.kind, state: state.kind, tool: slot?.name })
+      live.push({
+        taskId: record.id,
+        kind: record.kind,
+        state: state.kind,
+        tool: slot?.name,
+        conversationId: String(record.conversationId)
+      })
     }
     return live
   }
@@ -76,7 +83,9 @@ export function inspectSession({
     const inbox = await harness.snapshot(InboxDoc, root.id, context)
     const live = await harness.snapshot(LiveDoc, root.id, context)
     const intents = await harness.snapshot(EditIntents, context)
+    const children = await harness.snapshot(ChildTasks, context)
     return {
+      children: Object.values(children?.byChild ?? {}),
       userTexts: page.items.flatMap((entry) =>
         (entry.model ?? []).filter((message) => message.role === 'user').map(messageText)
       ),

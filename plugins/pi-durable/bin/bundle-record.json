@@ -2,8 +2,8 @@
   "worker": "0.1.2",
   "library": "1.11.0",
   "esbuild": "0.28.2",
-  "bytes": 1144490,
-  "sha256": "c33497e3d0be6cc3421b1d1a7171f49d892e44b69bb0708bab0c405da14a0e1e",
+  "bytes": 1153074,
+  "sha256": "a53504bf41bdc7e51b50ff7099ec68300cdfb7ceabfbb356d15cf492196f54f0",
   "importsOutsideNode": [],
   "packages": [
     "@anthropic-ai/sdk@0.129.0 (MIT)",

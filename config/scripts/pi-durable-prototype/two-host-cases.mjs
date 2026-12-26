@@ -19,7 +19,7 @@ import { startWorker } from './worker-process.mjs'
 
 const A = 'plan: edit:a'
 const B = 'plan: edit:b'
-const FAILED_EDIT = 'apply_edit failed'
+const EDIT_NOT_MADE = (text) => text === 'apply_edit failed' || text === 'apply_edit interrupted'
 
 /** The most workers that were alive at once, looked at every few milliseconds until `end`. */
 function watchWorkers(profile) {
@@ -100,6 +100,7 @@ const takeover = ({
       (chat) =>
         isSettled(chat) &&
         statesOf(chat).length === states.length &&
+        ((!fails && !asks) || texts(chat, 'tool').some(EDIT_NOT_MADE)) &&
         said(chat, states.filter((state) => state === 'accepted').length),
       'both messages to settle'
     )
@@ -107,7 +108,20 @@ const takeover = ({
     check('the worker of the first host was ended', profile.isRunning(replaced), false)
     check('the first host still runs', profile.isRunning(first.pid), true)
     check('a person is asked about an unproven edit', has(settled, 'Was this edit'), asks)
-    check('an edit that never began is shown as failed', has(settled, FAILED_EDIT), fails || asks)
+    if (at === 'after the first edit') {
+      // The edit was made and receipted: its row may read interrupted, but never failed.
+      check(
+        'a made edit is not shown as failed',
+        texts(settled, 'tool').includes('apply_edit failed'),
+        false
+      )
+    } else {
+      check(
+        'an edit that never began is shown as failed',
+        texts(settled, 'tool').some(EDIT_NOT_MADE),
+        fails || asks
+      )
+    }
     const { fence } = settled
     check('the second host has a later fence', fence > runtimeFence, true)
     const { pid } = await profile.workerProcess()
@@ -208,7 +222,7 @@ const race = (name, isRested) => ({
       made.filter((edit) => !wanted.includes(edit)),
       []
     )
-    const failed = texts(chat, 'tool').filter((text) => text === FAILED_EDIT).length
+    const failed = texts(chat, 'tool').filter(EDIT_NOT_MADE).length
     check(
       'the chat shows every edit that was not made as failed',
       failed >= wanted.length - made.length,
