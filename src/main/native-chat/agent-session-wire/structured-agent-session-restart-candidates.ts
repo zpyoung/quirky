@@ -42,7 +42,10 @@ export function createStructuredAgentSessionRestartCandidateReader(deps: {
       markers,
       getRecord: deps.getRecord,
       supportsRecord: (record) =>
-        hostCanStartRecord(deps, record) && !isLimitedAgentSession(record),
+        hostCanStartRecord(deps, record) &&
+        !isLimitedAgentSession(record) &&
+        // nothing holds a specialist to its deadline once the host that started it has quit
+        record.peerOf?.task === undefined,
       movedOn: deps.movedOn,
       savedByNewerQuirky: deps.savedByNewerQuirky,
       latestPrompt: (sessionId) =>
