@@ -29,7 +29,13 @@ export function inspectSession({
     for (const { record, state } of tasks) {
       const document = await harness.snapshot(LiveDoc, record.conversationId, context)
       const slot = document?.tools?.find((tool) => tool.taskId === record.id)
-      live.push({ taskId: record.id, kind: record.kind, state: state.kind, tool: slot?.name })
+      live.push({
+        taskId: record.id,
+        kind: record.kind,
+        state: state.kind,
+        tool: slot?.name,
+        conversationId: String(record.conversationId)
+      })
     }
     return live
   }

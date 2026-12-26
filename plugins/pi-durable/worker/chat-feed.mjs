@@ -179,7 +179,7 @@ export function createChatFeed(session, send, fail) {
       if (sentChildren.get(record.childId) !== key) {
         sentChildren.set(record.childId, key)
         events.push({
-          kind: 'child',
+          type: 'child-state',
           child: record.childId,
           parent: record.parentTaskId,
           state,
@@ -208,11 +208,15 @@ export function createChatFeed(session, send, fail) {
     const events = [
       ...entriesAsEvents(items),
       ...(isWhole ? liveEvents(live) : []),
-      ...(isWhole ? await readChildEvents() : []),
       ...withdrawn.splice(0)
     ]
     if (events.length > 0) {
       send({ type: 'chat', cursor, events, ...(isWhole ? {} : { more: true }) })
+    }
+    if (isWhole) {
+      for (const frame of await readChildEvents()) {
+        send(frame)
+      }
     }
     if (!isWhole) {
       isStale = true

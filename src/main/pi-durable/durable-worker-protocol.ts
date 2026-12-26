@@ -34,15 +34,7 @@ const chatEventSchema = z.discriminatedUnion('kind', [
     detail: z.string().optional()
   }),
   /** A Stop took this message back before any run reached it. */
-  z.object({ kind: z.literal('withdrawn'), request: z.string() }),
-  /** A child conversation a tool started, projected for work no chat tab is open for. */
-  z.object({
-    kind: z.literal('child'),
-    child: z.string(),
-    parent: z.string(),
-    state: z.enum(['running', 'waiting', 'completed', 'failed', 'cancelled']),
-    detached: z.boolean()
-  })
+  z.object({ kind: z.literal('withdrawn'), request: z.string() })
 ])
 
 export type PiDurableChatEvent = z.infer<typeof chatEventSchema>
@@ -124,6 +116,25 @@ export type PiDurableApprovalNeeded = {
   expiresAt: number
 }
 
+/**
+ * A child conversation a tool started, as its own frame: derived projection stays outside the
+ * committed chat events, so an older host drops this frame whole instead of rejecting the chat.
+ */
+const childStateSchema = z.object({
+  type: z.literal('child-state'),
+  child: z.string(),
+  parent: z.string(),
+  state: z.enum(['running', 'waiting', 'completed', 'failed', 'cancelled']),
+  detached: z.boolean()
+})
+export type PiDurableChildState = {
+  type: 'child-state'
+  child: string
+  parent: string
+  state: 'running' | 'waiting' | 'completed' | 'failed' | 'cancelled'
+  detached: boolean
+}
+
 const errorSchema = z.object({
   name: z.string(),
   message: z.string(),
@@ -153,7 +164,8 @@ const frameSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('unproven-edits'), edits: z.array(unprovenEditSchema) }),
   modelRequestSchema,
   toolRequestSchema,
-  approvalNeededSchema
+  approvalNeededSchema,
+  childStateSchema
 ])
 export type PiDurableFrame = z.infer<typeof frameSchema>
 
@@ -166,7 +178,8 @@ const KNOWN_FRAMES = new Set([
   'unproven-edits',
   'model-request',
   'tool-request',
-  'approval-needed'
+  'approval-needed',
+  'child-state'
 ])
 
 /** Null for a kind of frame this host does not know; throws on a known one it can't read. */

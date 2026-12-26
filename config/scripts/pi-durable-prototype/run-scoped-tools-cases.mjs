@@ -142,8 +142,8 @@ async function openHost({ verdicts = [], approve = true } = {}) {
   }
 
   const onFrame = (frame) => {
-    if (frame.type === 'chat') {
-      state.childEvents.push(...(frame.events ?? []).filter((event) => event.kind === 'child'))
+    if (frame.type === 'child-state') {
+      state.childEvents.push(frame)
     }
     void answer(frame).catch((error) => console.error('host answer failed', error))
   }
@@ -345,16 +345,20 @@ async function detachedChildSurvivesParentStop() {
       host.toolNamed(detached, 'subagent')[0].text.includes('detached'),
       host.toolNamed(detached, 'subagent')[0].text
     )
-    // Capture this child's own live task and its projected identity before touching the parent.
-    const settled = await host.worker.until(
-      (state) => state.answers.length >= 2 && state.live.length >= 1,
-      'the parent to settle with the child still live'
-    )
-    const childSlot =
-      settled.live.find((slot) => slot.tool === 'wait') ??
-      settled.live.find((slot) => slot.kind === 'tool') ??
-      settled.live[0]
+    // Capture this child's own wait task, joined to its projected conversation id, before Stop.
+    const arrived = await host.worker.until((state) => {
+      const reported = host.state.childEvents.find((event) => event.detached)
+      return (
+        reported &&
+        state.live.some(
+          (slot) => slot.tool === 'wait' && slot.conversationId === String(reported.child)
+        )
+      )
+    }, 'the detached child to reach its wait')
     const childEvent = host.state.childEvents.find((event) => event.detached)
+    const childSlot = arrived.live.find(
+      (slot) => slot.tool === 'wait' && slot.conversationId === String(childEvent.child)
+    )
     check(
       'detached child identity captured before stop',
       Boolean(childSlot && childEvent?.child),
@@ -362,12 +366,19 @@ async function detachedChildSurvivesParentStop() {
     )
     await host.worker.request('stop', { stopId: 'stop-detach' })
     const done = await host.worker.until(
-      (state) => state.live.some((slot) => slot.taskId === childSlot.taskId),
+      (state) =>
+        state.live.some(
+          (slot) =>
+            slot.taskId === childSlot.taskId && slot.conversationId === childSlot.conversationId
+        ),
       'the same detached child task to keep running'
     )
     check(
       'the same detached child task survives the parent stop',
-      done.live.some((slot) => slot.taskId === childSlot.taskId),
+      done.live.some(
+        (slot) =>
+          slot.taskId === childSlot.taskId && slot.conversationId === childSlot.conversationId
+      ),
       JSON.stringify(done.live)
     )
   } finally {

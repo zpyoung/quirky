@@ -206,9 +206,6 @@ export class PiDurableChatTimeline {
           kind: 'status',
           text: 'A message that was waiting its turn was taken back by Stop. It was not answered.'
         })
-        return
-      case 'child':
-        this.noteChild(event.child, event.state, event.detached)
     }
   }
 

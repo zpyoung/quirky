@@ -387,6 +387,9 @@ export class PiDurableSession {
       case 'approval-needed':
         this.sessionTools?.need(frame)
         return
+      case 'child-state':
+        this.timeline.noteChild(frame.child, frame.state, frame.detached)
+        return
       case 'tool-request':
         ;(this.sessionTools?.answer(frame) ?? Promise.resolve()).catch((error: unknown) => {
           if (!this.connection.closed) {
