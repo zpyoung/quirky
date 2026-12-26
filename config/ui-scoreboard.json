@@ -1970,6 +1970,31 @@
         "tests/e2e/plugin-agent-delegation.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "loop-recovery-view",
+      "sourceSha": "8a61cf8b4a6e9376b8f33ad3b0005a1eade42951",
+      "runId": 51890373216,
+      "specs": [
+        "tests/e2e/paired-loop-controls.spec.ts",
+        "tests/e2e/loop-older-paired-host.spec.ts",
+        "tests/e2e/loop-nested-work.spec.ts",
+        "tests/e2e/loop-owner-decision.spec.ts",
+        "tests/e2e/loop-competing-approaches.spec.ts",
+        "tests/e2e/loop-adaptive-rail.spec.ts",
+        "tests/e2e/loop-agents.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "loop-recovery-view-reasons",
+      "sourceSha": "0e57d588b0234dd042bc6b4867a97e9e7ddcf939",
+      "runId": 51893014805,
+      "specs": [
+        "tests/e2e/paired-loop-controls.spec.ts",
+        "tests/e2e/loop-older-paired-host.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }

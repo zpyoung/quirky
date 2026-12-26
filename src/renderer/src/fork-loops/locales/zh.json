@@ -1546,6 +1546,15 @@
           "askBeforeReset": "开始新会话前先询问我",
           "askBeforeResetHint": "循环会先暂停，再结束陷入停滞的会话。",
           "resetHostTooOld": "此主机的 Quirky 版本无法在开始新会话前询问。请更新主机上的 Quirky。"
+        },
+        "wait": {
+          "title": "需要注意",
+          "hostTooOld": "此主机的 Quirky 版本无法说明此循环为何等待，也无法说明哪些情况不确定。请更新主机上的 Quirky。",
+          "turnUnconfirmed": "Quirky 无法确认智能体如何处理了上一条提示词。继续后可能会再次发送同一条提示词，请您先检查其标签页。",
+          "agentWaiting": "智能体正在其标签页中等待您处理。",
+          "raceWorkerUnverified": "Quirky 无法判断上一场竞赛的某个智能体是否仍在运行。",
+          "startedAgentUnverified": "Quirky 无法判断此循环启动的某个智能体是否仍在运行。",
+          "startedAgentNotStopped": "已要求此循环启动的某个智能体停止，但 Quirky 无法确认它是否已停止。"
         }
       }
     }

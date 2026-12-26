@@ -2989,6 +2989,8 @@ do?". The engine that owns the run builds it, and every surface shows the same o
 - `judgeRecoveryAction(state, { itemId, version, action })` refuses an action read from an item that
   has since changed or gone. Judge again right before the effect, with nothing awaited between.
 - `recoveryItemsFromChildren(view)` turns a [child tree](#child-work) into items.
+- `cause` is an open set. An engine with causes of its own sends their English as `text`. Pipelines
+  and Adaptive loops both answer with this state.
 
 Task progress, files and the conversation are separate answers, because each can be lost alone. A
 value nobody could read is `unknown`, and one the engine doesn't keep is `not-tracked`. Neither is
