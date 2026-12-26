@@ -13,7 +13,8 @@ async function findBlob(
   if (isLoopFile(path.toLowerCase())) {
     return { unavailable: 'worker_notes' }
   }
-  const { stdout: entry } = await runGit(['ls-tree', '-z', '--full-tree', tree, '--', path])
+  // a workspace can be a folder inside the repository, so the path isn't one from the tree's root
+  const { stdout: entry } = await runGit(['ls-tree', '-z', tree, '--', path])
   if (entry === '') {
     return { unavailable: 'not_found' }
   }
