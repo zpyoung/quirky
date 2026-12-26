@@ -347,12 +347,19 @@ describe('PiRpcProgressRecovery bounded offers', () => {
 
   it('refuses overlapping boundaries while one is in flight', async () => {
     let release!: (value: string | null) => void
+    let markPreviewStarted!: () => void
+    const previewStarted = new Promise<void>((resolve) => {
+      markPreviewStarted = resolve
+    })
     const { observer, recovery, advance } = setup('recover', {
       consultAvailable: true,
-      checkpointPreview: () =>
-        new Promise<string | null>((resolve) => {
+      checkpointPreview: () => {
+        const pending = new Promise<string | null>((resolve) => {
           release = resolve
         })
+        markPreviewStarted()
+        return pending
+      }
     })
     failBash(observer, 'c1', 10)
     failBash(observer, 'c2', 20)
@@ -360,6 +367,9 @@ describe('PiRpcProgressRecovery bounded offers', () => {
     failBash(observer, 'c7', 70)
     advance(61_000)
     const first = recovery.atBoundary(idle)
+    // The first boundary awaits the guard before previewing; wait until the preview has
+    // actually started (its deferred is assigned) before competing or releasing it.
+    await previewStarted
     expect(await recovery.atBoundary(idle)).toMatchObject({
       kind: 'suppressed',
       reason: 'boundary_in_progress'
