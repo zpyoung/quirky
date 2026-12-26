@@ -217,6 +217,73 @@ describe('independent review lineage', () => {
   })
 })
 
+describe('contradictory review role via the planner', () => {
+  it('excludes the subject author even when the review names planning', async () => {
+    const subject = {
+      id: 'edit-1',
+      title: 'Edit',
+      proposal: { base: 'a'.repeat(40), tree: 'b'.repeat(40), files: ['src/x.ts'], patch: 'p' },
+      modelRef: CHEAP
+    }
+    const ports: Pick<DelegationHostPorts, 'modelRouting'> = {
+      modelRouting: async () =>
+        context({
+          preferences: {
+            ...defaultDelegationRoutingPreferences(),
+            enabled: true,
+            roles: { planning: [CHEAP] },
+            fallback: [OTHER]
+          }
+        })
+    }
+    const review = { ...plan('review-1', { kind: 'review', role: 'planning' }), subject }
+    const resolved = await resolveDelegationRefs(ports, [review], 'lead', LEAD.agent, LEAD.model)
+    if (typeof resolved === 'string') {
+      throw new Error(`review refused: ${resolved}`)
+    }
+    expect(resolved.refs.get('review-1')).toEqual(OTHER)
+  })
+})
+
+describe('local-only on the legacy path', () => {
+  it('refuses without a routing port, even with a named pin', async () => {
+    const resolved = await resolveDelegationRefs(
+      {},
+      [plan('task-a', { localOnly: true, model: 'named-model' })],
+      'lead',
+      LEAD.agent,
+      LEAD.model
+    )
+    expect(resolved).toContain('must not run remotely')
+  })
+
+  it('refuses when the routing port answers disabled (null)', async () => {
+    const resolved = await resolveDelegationRefs(
+      { modelRouting: async () => null },
+      [plan('task-a', { localOnly: true })],
+      'lead',
+      LEAD.agent,
+      LEAD.model
+    )
+    expect(resolved).toContain('must not run remotely')
+  })
+
+  it('refuses when the routing port is unavailable (throws)', async () => {
+    const resolved = await resolveDelegationRefs(
+      {
+        modelRouting: async () => {
+          throw new Error('catalog exploded')
+        }
+      },
+      [plan('task-a', { localOnly: true })],
+      'lead',
+      LEAD.agent,
+      LEAD.model
+    )
+    expect(resolved).toContain('couldn’t check the approved models')
+  })
+})
+
 describe('reservation rehydration after a restart', () => {
   it('holds each owed tree once, and releases it exactly', () => {
     const ledger = new ReservationLedger()

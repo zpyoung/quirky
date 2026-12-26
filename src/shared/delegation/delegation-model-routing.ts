@@ -274,6 +274,13 @@ export function routeDelegationModel(
     : null
   const legacyRef = pinRef ?? leadRef
   if (!preferences.enabled) {
+    if (task.localOnly === true) {
+      // No probing while off, so no local model can be proven: fail closed.
+      return deferred(
+        ['privacy_local_only'],
+        'this task must not run remotely, and routing is off, so no local model can be proven.'
+      )
+    }
     return legacyRef
       ? {
           outcome: 'selected',
@@ -309,7 +316,10 @@ export function routeDelegationModel(
     )
   }
   const role = roleForDelegatedTask(task.kind, task.role)
-  if (role === 'independent_review' && task.subjectPresent === true && !task.subjectModelRef) {
+  // Independence follows the work itself, never the named role: a review renamed to another
+  // role is still a review of its subject, so a renamed review cannot pass by renaming.
+  const isReview = task.kind === 'review'
+  if (isReview && task.subjectPresent === true && !task.subjectModelRef) {
     return deferred(
       ['subject_author_unknown'],
       'the author model of the review subject is unknown, so reviewer independence cannot be proven.'
@@ -345,11 +355,7 @@ export function routeDelegationModel(
       note(source === 'pin' ? 'pin_unavailable' : 'candidate_unavailable')
       continue
     }
-    if (
-      role === 'independent_review' &&
-      task.subjectModelRef &&
-      sameModelRef(candidate.ref, task.subjectModelRef)
-    ) {
+    if (isReview && task.subjectModelRef && sameModelRef(candidate.ref, task.subjectModelRef)) {
       note('reviewer_is_subject_author')
       continue
     }

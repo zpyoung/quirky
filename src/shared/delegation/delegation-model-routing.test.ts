@@ -227,6 +227,19 @@ describe('shared budget', () => {
   })
 })
 
+describe('local-only while routing is off', () => {
+  it('fails closed instead of taking the legacy pick', () => {
+    const decision = routeDelegationModel(
+      task({ localOnly: true, pinModel: LEAD.model }),
+      context({ preferences: prefs({ enabled: false }), candidates: [] })
+    )
+    expect(decision).toMatchObject({
+      outcome: 'deferred',
+      reasons: ['privacy_local_only']
+    })
+  })
+})
+
 describe('privacy and context', () => {
   it('never sends a local-only task to a remote or unknown-privacy model', () => {
     const decision = routeDelegationModel(
@@ -340,6 +353,50 @@ describe('reviewer independence', () => {
       })
     )
     expect(decision.outcome).toBe('deferred')
+  })
+})
+
+describe('renamed review', () => {
+  it('still excludes the subject author when a review names another role', () => {
+    const decision = routeDelegationModel(
+      task({
+        kind: 'review',
+        role: 'planning',
+        subjectPresent: true,
+        subjectModelRef: LEAD,
+        pinModel: LEAD.model
+      }),
+      context()
+    )
+    expect(decision).toMatchObject({
+      outcome: 'deferred',
+      reasons: ['reviewer_is_subject_author']
+    })
+  })
+
+  it('still defers on an unknown subject author when a review names another role', () => {
+    const decision = routeDelegationModel(
+      task({ kind: 'review', role: 'planning', subjectPresent: true, subjectModelRef: null }),
+      context()
+    )
+    expect(decision).toMatchObject({
+      outcome: 'deferred',
+      reasons: ['subject_author_unknown']
+    })
+  })
+
+  it('does not treat a non-review task named independent_review as a review', () => {
+    const decision = routeDelegationModel(
+      task({
+        kind: 'edit',
+        role: 'independent_review',
+        subjectPresent: true,
+        subjectModelRef: LEAD,
+        pinModel: LEAD.model
+      }),
+      context()
+    )
+    expect(decision).toMatchObject({ outcome: 'selected', ref: LEAD, source: 'pin' })
   })
 })
 

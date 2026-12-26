@@ -160,6 +160,11 @@ function legacyRefs(
 ): Map<string, DelegationModelRef> | string {
   const refs = new Map<string, DelegationModelRef>()
   for (const plan of plans) {
+    if (plan.request.localOnly === true) {
+      // Privacy is unproven on the legacy path and nothing may be probed while routing is
+      // off, so an explicit local-only task fails closed here instead of running remotely.
+      return `\u201c${plan.request.title}\u201d can\u2019t be delegated: this task must not run remotely, and routing is off, so no local model can be proven.`
+    }
     const legacy = legacyModelRef(plan.request.model, leadAgent, leadModel)
     if (legacy === null) {
       return unknownModelText(plan.request.title)
