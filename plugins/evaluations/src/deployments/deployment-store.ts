@@ -160,12 +160,31 @@ function stopNow(
   recordEvent(state, type, by, now, reason.subject)
 }
 
-/** Opens a deployment in shadow. Opening changes no selection and starts nothing. */
+/** Who may stop or roll a deployment back: the plan's reviewer, or the user at the machine who is not its author. */
+function canOperate(by: Actor, state: DeploymentState): boolean {
+  return (
+    isSameActor(by, state.plan.reviewer.actor) ||
+    (by.kind === 'user' && !isSameActor(by, state.plan.author))
+  )
+}
+
+const notOperator = (by: Actor): DecisionReason => ({
+  code: 'deployment_not_reviewer',
+  subject: by.id,
+  evidenceIds: []
+})
+
+/**
+ * Opens a deployment in shadow. Opening changes no selection and starts nothing. When the
+ * providers the evidence was measured under are known (`providersDigest`), they are pinned:
+ * assignments under any other providers are drift, and assignments that record none are refused.
+ */
 export function openDeployment(
   records: EvaluationRecords,
   projectKey: string,
   frozen: FrozenDeployment,
-  now: number
+  now: number,
+  providersDigest: string | null = null
 ): DeploymentResult<{ isNew: boolean }> {
   const { plan, digest } = frozen
   const key = deploymentKey(projectKey, plan.deploymentId)
@@ -185,7 +204,7 @@ export function openDeployment(
       selectionDigest: plan.priorDigest,
       qualified: null,
       liveApproved: null,
-      providersDigest: null,
+      providersDigest,
       assignments: [],
       spentKnownMicros: 0,
       unknownOutcomes: 0,
@@ -216,9 +235,25 @@ export function qualifyDeployment(
         ? accepted
         : rejected(decisionReason('deployment_already_qualified', state.qualified.verdictId))
     }
+    if (state.phase !== 'shadow') {
+      return rejected(decisionReason('deployment_stopped', state.deploymentId))
+    }
     const blockers = qualificationBlockers(state.plan, verdict, now)
     if (blockers.length > 0) {
       return { reasons: blockers, persist: false }
+    }
+    // The verdict's providers become the deployment's pin. Evidence measured under other
+    // providers than the ones already pinned does not qualify this deployment.
+    const { providers } = verdict.basis
+    if (
+      state.providersDigest !== null &&
+      providers !== null &&
+      providers !== state.providersDigest
+    ) {
+      return rejected(decisionReason('deployment_provider_drift', providers))
+    }
+    if (providers !== null) {
+      state.providersDigest = providers
     }
     state.qualified = { verdictId: verdict.id, verdictDigest: digest, by, at: now }
     recordEvent(state, 'qualified', by, now, verdict.id)
@@ -320,6 +355,11 @@ export function assignUnit(
       stopNow(state, by, now, reason, 'stopped')
       return rejectedPersisted(reason)
     }
+    // Once providers are pinned, an assignment that records none proves nothing about drift:
+    // refuse it without stopping the deployment, so it can be retried with the digest.
+    if (state.providersDigest !== null && providersDigest === null) {
+      return rejected(decisionReason('deployment_providers_unknown', state.deploymentId))
+    }
     if (state.providersDigest === null) {
       state.providersDigest = providersDigest
     }
@@ -412,8 +452,8 @@ export function rollbackDeployment(
 ): DeploymentResult<{ isNew: boolean }> {
   let isNew = true
   const done = transact(records, key, now, (state) => {
-    if (by.kind !== 'user' && !isSameActor(by, state.plan.reviewer.actor)) {
-      return rejected({ code: 'deployment_not_reviewer', subject: by.id, evidenceIds: [] })
+    if (!canOperate(by, state)) {
+      return rejected(notOperator(by))
     }
     if (state.phase === 'rolled-back') {
       isNew = false
@@ -436,6 +476,9 @@ export function stopDeployment(
 ): DeploymentResult<{ isNew: boolean }> {
   let isNew = true
   const done = transact(records, key, now, (state) => {
+    if (!canOperate(by, state)) {
+      return rejected(notOperator(by))
+    }
     if (state.phase === 'rolled-back') {
       isNew = false
       return accepted

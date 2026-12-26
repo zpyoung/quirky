@@ -251,6 +251,36 @@ it('refuses a changed candidate, a replaced frontier, recorded evidence and a si
   )
 })
 
+it('refuses a scoring rule other than the frontier’s', () => {
+  const base = scenario()
+  expect(
+    codesOf(handoffToDeployment(inputOf(base, { scoring: rev('other-scoring', 'f') })))
+  ).toContain('deployment_scoring_changed')
+})
+
+it('qualifies a shortlisted candidate only on its untouched-holdout verdict', () => {
+  const base = scenario()
+  const shortlist = sha('7')
+  const holdout: EvaluationVerdict = {
+    ...base.verdicts[0],
+    id: 'verdict-holdout',
+    shortlistDigest: shortlist,
+    basis: { ...base.verdicts[0].basis, partition: 'holdout' }
+  }
+  // The validation verdict alone cannot carry a search candidate live.
+  expect(codesOf(handoffToDeployment(inputOf(base, { shortlistDigest: shortlist })))).toContain(
+    'deployment_shortlist_changed'
+  )
+  // The frozen shortlist’s holdout verdict, saved outside the frontier’s own evidence, can.
+  const handed = handoffToDeployment(
+    inputOf(base, { shortlistDigest: shortlist, verdicts: [...base.verdicts, holdout] })
+  )
+  expect(handed.ok).toBe(true)
+  if (handed.ok) {
+    expect(handed.frozen.plan.shortlistDigest).toBe(shortlist)
+  }
+})
+
 let db: EvaluationsDb
 let records: EvaluationRecords
 beforeEach(() => {
@@ -274,8 +304,8 @@ it('trial and rollback on the genuine pinned input restore the prior selection o
   })
   expect(approveLiveTrial(records, key, owner, 202)).toMatchObject({ ok: true })
   expect(loadDeployment(records, key)?.state.selectionDigest).toBe(candidateDigest)
-  const first = assignUnit(records, key, 'unit-1', dispatcher, 210)
-  const second = assignUnit(records, key, 'unit-2', dispatcher, 211)
+  const first = assignUnit(records, key, 'unit-1', dispatcher, 210, sha('5'))
+  const second = assignUnit(records, key, 'unit-2', dispatcher, 211, sha('5'))
   if (!first.ok || !second.ok) {
     throw new Error('assignment_refused')
   }

@@ -136,12 +136,22 @@ it('qualifies only measured launched evidence, then trials and rolls back, throu
     await act({ action: 'qualify', deploymentId: 'deployment-1', verdictId: 'verdict-measured' })
   ).toEqual({ ok: true })
   expect(await act({ action: 'approve-live', deploymentId: 'deployment-1' })).toEqual({ ok: true })
+  // Providers were pinned by the qualifying verdict: an assignment recording none is refused,
+  // and the same assignment with the pinned digest is pinned.
   expect(
     await act({
       action: 'assign',
       deploymentId: 'deployment-1',
       unitId: 'run-1',
       providersDigest: null
+    })
+  ).toMatchObject({ reasons: [{ code: 'deployment_providers_unknown' }] })
+  expect(
+    await act({
+      action: 'assign',
+      deploymentId: 'deployment-1',
+      unitId: 'run-1',
+      providersDigest: fixtureDigest('providers')
     })
   ).toMatchObject({ ok: true })
   expect(
@@ -160,4 +170,18 @@ it('qualifies only measured launched evidence, then trials and rolls back, throu
     spentKnownMicros: 10
   })
   expect(await read({ view: 'list' }, { kind: 'paired-device' })).toMatchObject({ count: 1 })
+})
+
+it('refuses a plan file whose reviewer is not the person adding it', async () => {
+  const { act, read } = await open()
+  const forged = deploymentFile()
+  forged.reviewer = {
+    ...forged.reviewer,
+    actor: { kind: 'user', id: 'somebody-else' }
+  }
+  uploads.add(`${projectKey}/upload-forged`, 0, JSON.stringify(forged))
+  expect(await act({ action: 'add', uploadId: 'upload-forged' })).toMatchObject({
+    reasons: [{ code: 'deployment_reviewer_not_caller' }]
+  })
+  expect(await read({ view: 'list' })).toMatchObject({ count: 0 })
 })

@@ -8,7 +8,12 @@ import {
 } from '../dataset/dataset-commands'
 import { DatasetProblem, holdsSealedCases } from '../dataset/case-store'
 import { EvaluatorVault } from '../dataset/evaluator-vault'
-import { sha256Schema, tokenSchema, type DecisionReason } from '../evidence/evidence-records'
+import {
+  isSameActor,
+  sha256Schema,
+  tokenSchema,
+  type DecisionReason
+} from '../evidence/evidence-records'
 import { ownerActor } from '../evidence/owner-actor'
 import { EXPERIMENT, openRun } from '../experiments/experiment-run'
 import { storedVerdicts } from '../experiments/experiment-results'
@@ -148,6 +153,7 @@ function describe(
     isCandidateSelected: state.selectionDigest === state.plan.candidateDigest,
     candidateDigest: state.plan.candidateDigest,
     priorDigest: state.plan.priorDigest,
+    providersDigest: state.providersDigest,
     scoringDigest: state.plan.scoring.digest,
     shortlistDigest: state.plan.shortlistDigest,
     budget: state.plan.budget,
@@ -269,6 +275,17 @@ export async function changeDeployments(
           const frozen = freezeDeploymentPlan(file)
           if (!frozen.ok) {
             return refused(frozen.reasons)
+          }
+          // The reviewer in the file must be the person acting now, never a forged actor:
+          // only that reviewer can qualify or approve this deployment live later.
+          if (!isSameActor(frozen.frozen.plan.reviewer.actor, by)) {
+            return refused([
+              {
+                code: 'deployment_reviewer_not_caller',
+                subject: frozen.frozen.plan.reviewer.decisionId,
+                evidenceIds: []
+              }
+            ])
           }
           const opened = openDeployment(records, project, frozen.frozen, now)
           return opened.ok

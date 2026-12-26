@@ -993,9 +993,17 @@ before any of it runs live.
    the candidate for the plan's share and the rest stay on the prior selection, so a comparable
    baseline cohort remains. Assignments are pinned before dispatch and never move afterwards.
 
+The plan's reviewer is the person who adds it (or hands it over from the trade-offs): a file
+naming somebody else is refused, so the reviewer who later qualifies and approves the trial is
+never a forged actor. The providers the qualifying evidence was measured under are pinned —
+from the frontier's comparison on a handoff, or from the verdict at qualification — and only
+the reviewer (or the user at the machine, unless they wrote the plan) may stop or roll a
+deployment back; its author may not.
+
 New assignments stop — and the prior selection is restored for future work — on a critical
 regression, when the budget is used up, when the approval expires, when the observation window
-closes, or when the providers change. **Roll back** does the same by hand. Units already assigned
+closes, or when the providers change. An assignment that records no providers at all is refused
+while providers are pinned, without stopping the deployment. **Roll back** does the same by hand. Units already assigned
 keep their arm, and outcomes that arrive late stay on record, marked as after the rollback.
 Rollback changes future assignments only; nothing delivered is undone, and no live pipeline
 selection changes here. Windows that end without a critical failure keep the prior selection
@@ -1249,6 +1257,13 @@ panel controls for agent-run trials.
 Version 1.11.0 adds no tables and asks for no new permission. An older version opens the same
 database, but has no optimizer draft port, no recommendation-only task-type selection and no
 frontier-to-deployment handoff. None of the three starts work or changes a live selection.
+
+Version 1.13.0 adds no tables and asks for no new permission. A deployment plan opened through
+the panel must name its reviewer as the person adding it, and the providers a verdict was
+measured under are pinned when a deployment is qualified: assignments that record other
+providers stop it, and assignments that record none are refused. Selection reads preference
+and floor metrics on their conservative uncertainty bound. An older version opens the same
+database and ignores these gates.
 
 Version 1.12.0 adds no tables. It asks for no new permission, and opens the same database.
 An older version ignores the optimizer approval, selection rule and recommendation records,
