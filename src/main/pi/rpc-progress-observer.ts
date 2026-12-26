@@ -98,16 +98,49 @@ function kindOf(toolName: string): ProgressMatchEvent['kind'] {
  * in; identical retries, unchanged rereads and overlapping delegation are visible here, while
  * shell-side edits and check outcomes are not, which the matcher reports as coverage gaps.
  */
+export type PiRpcProgressObserverOptions = {
+  /** The session workspace: where a bash call runs when it names no cwd. Null when truly unknown. */
+  workspacePath?: string | null
+  matcher?: ProgressObserver
+  /** Says a finding in plain words on the existing activity surface. Text only; it cannot steer. */
+  announce?: (text: string) => void
+}
+
+const STALL_TEXT: Record<ProgressFinding['pattern'], string> = {
+  'identical-failure-retry':
+    'Observation: the same command keeps failing the same way. No action taken.',
+  'unchanged-read':
+    'Observation: the same content was read again without changes. No action taken.',
+  alternation:
+    'Observation: work keeps switching back and forth between approaches. No action taken.',
+  'spend-without-gain': 'Observation: spend is growing without a verified gain. No action taken.',
+  'overlapping-delegation':
+    'Observation: overlapping delegations are running on the same input. No action taken.',
+  regression: 'Observation: the result got worse after a gain. No action taken.'
+}
+
+function normalizeDir(dir: string): string {
+  return dir.length > 1 ? dir.replace(/\/+$/, '') : dir
+}
+
 export class PiRpcProgressObserver {
   private readonly open = new Map<string, OpenCall>()
   private readonly recent: ProgressMatchEvent[] = []
+  private readonly announced = new Set<string>()
+  private readonly matcher: ProgressObserver
+  private readonly workspacePath: string | null
+  private readonly announce: ((text: string) => void) | undefined
   private ordinal = 0
   private objective = 0
 
   constructor(
     private readonly sessionId: string,
-    private readonly matcher: ProgressObserver = createProgressObserver()
-  ) {}
+    options: PiRpcProgressObserverOptions = {}
+  ) {
+    this.matcher = options.matcher ?? createProgressObserver()
+    this.workspacePath = options.workspacePath ?? null
+    this.announce = options.announce
+  }
 
   private scope(): string {
     return digest(`pi-progress:${this.sessionId}:${this.objective}`)
@@ -149,8 +182,30 @@ export class PiRpcProgressObserver {
     if (this.recent.length > EVENT_LIMIT) {
       this.recent.shift()
     }
+    for (const finding of this.matcher.observe(event)) {
+      this.announceFinding(finding)
+    }
+  }
 
-    this.matcher.observe(event)
+  private announceFinding(finding: ProgressFinding): void {
+    if (this.announce === undefined) {
+      return
+    }
+    const key = `${finding.pattern}:${finding.scope}:${finding.firstIndex}`
+    if (finding.status === 'recovered') {
+      if (this.announced.delete(key)) {
+        this.announce(`Observation: progress recovered (${finding.pattern}). No action taken.`)
+      }
+      return
+    }
+    if (this.announced.has(key)) {
+      return
+    }
+    if (this.announced.size >= 512) {
+      this.announced.clear()
+    }
+    this.announced.add(key)
+    this.announce(STALL_TEXT[finding.pattern])
   }
 
   private gap(at: number): void {
@@ -188,8 +243,9 @@ export class PiRpcProgressObserver {
         command = digest(normalizeAttemptCommand(shell))
       }
 
-      const cwd = textOf(args, 'cwd')
-      input = cwd === null ? null : digest(cwd)
+      // No cwd means the session workspace, a known default; null is only truly unknown.
+      const dir = textOf(args, 'cwd') ?? this.workspacePath
+      input = dir === null ? null : digest(normalizeDir(dir))
     }
     if (kind === 'read') {
       command = digest(stable([event.toolName, path, args.offset ?? null, args.limit ?? null]))

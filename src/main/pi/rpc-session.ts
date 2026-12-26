@@ -66,8 +66,8 @@ export type PiRpcSessionDeps = {
   profile?: PiRpcAgentProfile
   /** The child work the host holds the chat's process open for. */
   onChildWorkEvidence?: (sessionId: string, evidence: AgentChildWorkEvidence[]) => void
-  /** Opt-in observation-only stall detection (FAB-53). Off by default; it never steers. */
-  progressObservation?: boolean
+  /** Opt-in observation-only stall detection (FAB-53), read per chat. Off by default; never steers. */
+  progressObservation?: boolean | (() => boolean)
 }
 
 /** Both repeat messages Pi already streamed, so a long run can push them past the line limit. */
@@ -143,8 +143,15 @@ export class PiRpcSession {
       journal: () => sink.journalItems(),
       diagnostic: diagnose
     })
-    this.progress = deps.progressObservation
-      ? new PiRpcProgressObserver(input.identity.sessionId)
+    const progressOn =
+      typeof deps.progressObservation === 'function'
+        ? deps.progressObservation()
+        : deps.progressObservation === true
+    this.progress = progressOn
+      ? new PiRpcProgressObserver(input.identity.sessionId, {
+          workspacePath: launch.cwd ?? null,
+          announce: (text) => this.lane.apply([{ type: 'activity', text }])
+        })
       : null
     this.subagents = new PiRpcSubagents({
       apply: (events) => this.lane.apply(events),

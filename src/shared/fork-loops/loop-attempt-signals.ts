@@ -1,5 +1,7 @@
 import { z } from 'zod'
+import type { ProgressFinding } from '../../packages/plugin-sdk/progress-matcher'
 import type { LoopAttempt, LoopAttemptScope } from './loop-attempt'
+import { loopProgressFindings } from './loop-progress-matcher'
 import {
   STAGNATION_WINDOW,
   firstPasses,
@@ -377,6 +379,79 @@ function progressWithin(progress: Progress, keep: (attempt: LoopAttempt) => bool
   return { ...progress, tried: progress.tried.filter(keep), flat: progress.flat.filter(keep) }
 }
 
+const MATCHER_SIGNAL: Record<
+  ProgressFinding['pattern'],
+  { signal: LoopAttemptSignal; basis: LoopSignalBasis }
+> = {
+  'identical-failure-retry': { signal: 'fixation', basis: 'failure-signature' },
+  'unchanged-read': { signal: 'stagnation', basis: 'tree' },
+  alternation: { signal: 'alternation', basis: 'tree' },
+  'spend-without-gain': { signal: 'stagnation', basis: 'measurement' },
+  'overlapping-delegation': { signal: 'fixation', basis: 'claimed-approach' },
+  regression: { signal: 'regression', basis: 'check-outcome' }
+}
+
+const MATCHER_GAP: Record<string, LoopSignalGap> = {
+  'input-missing': 'input-identity',
+  'approach-missing': 'claimed-approach',
+  'change-missing': 'changed-paths'
+}
+
+function attemptRefOf(token: string): LoopAttemptRef | null {
+  const [n, attempt] = token.split(':').map(Number)
+  return Number.isSafeInteger(n) && Number.isSafeInteger(attempt) ? { n, attempt } : null
+}
+
+/**
+ * Shared-matcher findings the signals above did not already explain, in signal form so the
+ * timeline and other signal readers see them. Same evidence is never reported twice, and the
+ * matcher stays advisory: the referee and loop policy still decide.
+ */
+function matcherSignalFindings(
+  attempts: readonly LoopAttempt[],
+  droppedAttempts: number,
+  own: readonly LoopAttemptFinding[]
+): LoopAttemptFinding[] {
+  const explained = new Set(
+    own.flatMap((finding) => finding.evidence.attempts.map(({ n, attempt }) => `${n}:${attempt}`))
+  )
+  const latest = attempts.at(-1)
+  if (!latest) {
+    return []
+  }
+  const olderAttemptsDropped =
+    droppedAttempts + Math.max(0, attempts.length - LOOP_ATTEMPT_SIGNAL_WINDOW)
+  const mapped: LoopAttemptFinding[] = []
+  for (const finding of loopProgressFindings(attempts, droppedAttempts)) {
+    const refs = finding.attempts.flatMap((token) => {
+      const ref = attemptRefOf(token)
+      return ref === null ? [] : [ref]
+    })
+    if (refs.length === 0 || refs.some(({ n, attempt }) => explained.has(`${n}:${attempt}`))) {
+      continue
+    }
+    for (const ref of refs) {
+      explained.add(`${ref.n}:${ref.attempt}`)
+    }
+    const { signal, basis } = MATCHER_SIGNAL[finding.pattern]
+    mapped.push({
+      version: LOOP_ATTEMPT_FINDING_VERSION,
+      signal,
+      scope: latest.scope,
+      confidence: finding.confidence,
+      evidence: { basis, attempts: refs, reference: null, latest: null },
+      minimumWindow: Math.max(1, refs.length - 1),
+      missingEvidence: finding.missingEvidence.flatMap((token) => {
+        const gap = MATCHER_GAP[token]
+        return gap === undefined ? [] : [gap]
+      }),
+      clearedBy: CLEARED_BY[signal],
+      olderAttemptsDropped
+    })
+  }
+  return mapped
+}
+
 /**
  * Looks for signs that a loop is stuck, in the latest run of attempts on one objective and queue
  * item. Pure and advisory: the caller's policy decides what to do.
@@ -432,7 +507,7 @@ export function findLoopAttemptSignals(history: {
     ['fixation', findFixation(progress)],
     ['objective-drift', findDrift(run)]
   ]
-  return found.flatMap(([signal, result]) => {
+  const own: LoopAttemptFinding[] = found.flatMap(([signal, result]) => {
     if (!result) {
       return []
     }
@@ -465,4 +540,5 @@ export function findLoopAttemptSignals(history: {
       }
     ]
   })
+  return [...own, ...matcherSignalFindings(ordered, history.droppedAttempts, own)]
 }

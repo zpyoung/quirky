@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AttemptHistory } from '../../packages/plugin-sdk/attempt-history'
 import { matchProgressEvents } from '../../packages/plugin-sdk/progress-matcher'
 import { createLoopAttempt, type LoopAttempt } from './loop-attempt'
+import { findLoopAttemptSignals } from './loop-attempt-signals'
 import {
   loopProgressEvents,
   loopProgressFindings,
@@ -130,5 +131,52 @@ describe('loop progress matcher adapter', () => {
     const events = loopProgressEvents(replay([failed()]), 0)
     expect(events).toHaveLength(1)
     expect(JSON.stringify(events)).not.toContain('hypothesis')
+  })
+})
+
+describe('interrupted and healthy windows', () => {
+  it('does not count interrupted attempts as identical failures', () => {
+    const attempts = replay([
+      failed(),
+      failed({ disposition: 'interrupted' }),
+      failed(),
+      failed({ disposition: 'crashed' })
+    ])
+    expect(patternsOf(attempts)).toEqual([])
+  })
+
+  it('does not span a healthy sample', () => {
+    const attempts = replay([
+      failed(),
+      failed(),
+      failed({ activity: 'healthy', check: 'passed', failure: undefined }),
+      failed()
+    ])
+    expect(patternsOf(attempts)).toEqual([])
+    const events = loopProgressEvents(attempts, 0)
+    expect(events.map(({ kind }) => kind)).toEqual(['check', 'check', 'wait', 'check'])
+  })
+})
+
+describe('matcher findings in loop signals', () => {
+  it('surfaces an identical retry the outcome signals cannot see without a failure signature', () => {
+    const attempts = replay([{ check: 'failed' }, { check: 'failed' }, { check: 'failed' }])
+    expect(patternsOf(attempts)).toEqual(['identical-failure-retry'])
+    const findings = findLoopAttemptSignals({ attempts, droppedAttempts: 0 })
+    expect(findings.map(({ signal }) => signal)).toEqual(['fixation'])
+    expect(findings[0]?.evidence.attempts).toEqual([
+      { n: 1, attempt: 1 },
+      { n: 2, attempt: 1 },
+      { n: 3, attempt: 1 }
+    ])
+    expect(findings[0]?.missingEvidence).not.toContain('input-identity')
+  })
+
+  it('does not report the same evidence twice when signals already explain it', () => {
+    const attempts = replay([failed(), failed(), failed()])
+    const findings = findLoopAttemptSignals({ attempts, droppedAttempts: 0 })
+    const fixation = findings.filter(({ signal }) => signal === 'fixation')
+    expect(fixation.length).toBeLessThanOrEqual(1)
+    expect(findings.map(({ signal }) => signal)).toContain('stagnation')
   })
 })

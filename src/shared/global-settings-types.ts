@@ -274,6 +274,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   nativeChatQueueFollowUps?: boolean
   /** Teach newly started native chats to create inline visuals; absent means on. */
   nativeChatInlineVisuals?: boolean
+  /** Pi-Bolt only: digest tool calls locally and announce possible stalls (observation only, never steers). Absent means off. */
+  piBoltProgressObservation?: boolean
   /** Take answers from decision cards; absent means on. Off, cards stay readable and past answers stay. */
   nativeChatViewReplies?: boolean
   /** Structured chat only: Codex/Claude children inherit the whole login-shell environment.

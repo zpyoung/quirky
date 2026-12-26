@@ -59,7 +59,9 @@ function gapEvent(id: string): ProgressMatchEvent {
 }
 
 function baseOf(attempt: LoopAttempt): ProgressMatchEvent {
-  const outcome = outcomeOf(attempt)
+  // Interrupted, crashed, stopped and unverified attempts were never judged, as in the signals.
+  const judged = ['advanced', 'unchanged', 'regressed'].includes(attempt.disposition)
+  const outcome = judged ? outcomeOf(attempt) : null
   return {
     id: `a${attempt.n}-${attempt.attempt}`,
     kind: 'check',
@@ -87,9 +89,10 @@ function baseOf(attempt: LoopAttempt): ProgressMatchEvent {
 
 /**
  * Loop attempts as matcher events. Diagnosis is investigation and waiting is a wait, neither of
- * which counts as a failed retry; a healthy sample is omitted, as the signals start a new problem
- * after one. A steer or restore clears earlier runs, like a gap: repeats can't be claimed across
- * a change of course. Digests only; claimed words never leave as text.
+ * which counts as a failed retry; a healthy sample also waits, because the signals start a new
+ * problem after one and repeats must not span it. A steer or restore clears earlier runs, like a
+ * gap: repeats can't be claimed across a change of course. Digests only; claimed words never
+ * leave as text.
  */
 export function loopProgressEvents(
   attempts: readonly LoopAttempt[],
@@ -98,6 +101,15 @@ export function loopProgressEvents(
   const events: ProgressMatchEvent[] = droppedAttempts > 0 ? [gapEvent('dropped')] : []
   for (const attempt of attempts) {
     if (attempt.activity === 'healthy') {
+      // A healthy sample starts a new problem, so earlier repeats must not span it.
+      events.push({
+        ...baseOf(attempt),
+        kind: 'wait',
+        outcome: 'unknown',
+        errorSignature: null,
+        costUsd: null,
+        approach: null
+      })
       continue
     }
     if (attempt.input.steered || attempt.input.restored) {
