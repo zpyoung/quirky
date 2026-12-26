@@ -2096,6 +2096,16 @@
         "tests/e2e/evaluations-experiments.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "evaluations-deployments-owner-gate",
+      "sourceSha": "d34f834ce0b578cbadbb1f97e143680f0074310f",
+      "runId": 52022061058,
+      "specs": [
+        "tests/e2e/evaluations-experiments.spec.ts",
+        "tests/e2e/evaluations-selection.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
