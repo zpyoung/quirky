@@ -5,6 +5,7 @@ import type {
   TrajectoryContext,
   TrajectoryEvent
 } from '../../packages/plugin-sdk/trajectory'
+import { requestContext } from './trace-cost-test-fixture'
 import { retentionAdvice } from './trace-retention-advice'
 
 const EMPTY_EVIDENCE = { pinnedOutputs: new Set<string>(), deniedOutputs: new Set<string>() }
@@ -14,7 +15,6 @@ function event(
   body: TrajectoryBody,
   patch: { branch?: string; session?: string; context?: Known<TrajectoryContext> } = {}
 ): TrajectoryEvent {
-  // SAFETY: envelope and body are disjoint by construction; only their intersection typechecks.
   return {
     version: 1,
     id,
@@ -34,12 +34,12 @@ function event(
     actor: { kind: 'agent', id: null },
     span: `span:${id}`,
     parentSpan: null,
-    provenance: { producer: 'test', producerVersion: null, basis: 'observed' },
+    provenance: { producer: 'test', producerVersion: '1', basis: 'observed' },
     snapshot: null,
     coverage: { status: 'complete', missing: [] },
     ...(patch.context ? { context: patch.context } : {}),
     ...body
-  } as unknown as TrajectoryEvent
+  }
 }
 
 function resultEvent(
@@ -55,7 +55,7 @@ function resultEvent(
       phase: 'ended',
       outcome: 'success',
       durationMs: 1
-    } as unknown as TrajectoryBody,
+    },
     {
       branch: patch.branch,
       session: patch.session,
@@ -74,17 +74,9 @@ function resultEvent(
 }
 
 function requestEvent(id: string, session?: string): TrajectoryEvent {
-  return event(id, usageBody() as unknown as TrajectoryBody, {
+  return event(id, usageBody(), {
     session,
-    context: {
-      version: 1,
-      request: {
-        segments: [],
-        messages: 3,
-        shared: { unknown: 'not_reported' },
-        evicted: ['diag-out']
-      }
-    }
+    context: requestContext({ said: ['hello'] }, undefined, ['diag-out']).context
   })
 }
 
@@ -109,7 +101,7 @@ function compactionEvent(id: string, branch?: string): TrajectoryEvent {
       tokensBefore: 50_000,
       tokensAfter: 10_000,
       outcome: 'success'
-    } as unknown as TrajectoryBody,
+    },
     { branch }
   )
 }
@@ -119,7 +111,7 @@ function settlementEvent(id: string): TrajectoryEvent {
     type: 'settlement',
     target: 'turn',
     outcome: 'success'
-  } as unknown as TrajectoryBody)
+  })
 }
 
 /** A diagnostic evicted and recalled twice before compaction, then re-fetched after it. */
@@ -130,7 +122,7 @@ function history(): TrajectoryEvent[] {
     resultEvent('e3', { kind: 'recall' }),
     requestEvent('e4'),
     resultEvent('e5', { kind: 'recall' }),
-    event('e6', usageBody() as unknown as TrajectoryBody),
+    event('e6', usageBody()),
     compactionEvent('e7'),
     resultEvent('e8', { kind: 'recall' }),
     settlementEvent('e9')
@@ -246,6 +238,19 @@ describe('retentionAdvice', async () => {
     expect(advice.evidenceIds).toEqual([])
     expect(advice.projectedTokens).toBe(0)
     expect(advice.shadowReplay).not.toBeNull()
+  })
+
+  it('refuses the replay when the compaction itself is undated', async () => {
+    const events = history().map((entry) =>
+      entry.id === 'e7' ? { ...entry, observedAt: { unknown: 'not_reported' } as const } : entry
+    )
+    const advice = await retentionAdvice({
+      events,
+      session: 'session-1',
+      pinEvidence: EMPTY_EVIDENCE,
+      coverageMissing: 0
+    })
+    expect(advice.shadowReplay).toMatchObject({ proposed: null, reason: 'no_dated_compaction' })
   })
 
   it('reads a whole project when no session is named', async () => {

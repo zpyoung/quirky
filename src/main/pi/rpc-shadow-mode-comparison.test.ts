@@ -21,6 +21,7 @@ import {
   usage
 } from '../../shared/adaptive-shadow/shadow-recording.test-fixture'
 import { PiRpcProgressObserver } from './rpc-progress-observer'
+import { requestContext } from '../trace-observation/trace-cost-test-fixture'
 import {
   PiRpcProgressRecovery,
   type PiProgressDecision,
@@ -171,19 +172,19 @@ describe('shadow against Observe and Advise on the same run', () => {
 
 function retentionEvent(
   id: string,
+  position: number,
   body: TrajectoryBody,
   patch: { branch?: string; context?: Known<TrajectoryContext> } = {}
 ): TrajectoryEvent {
-  // SAFETY: envelope and body are disjoint by construction; only their intersection typechecks.
   return {
     version: 1,
     id,
     revision: 1,
-    source: { id: 'log-1', epoch: 'epoch-1', sequence: 1 },
-    observedAt: '2026-12-26T00:00:00.000Z',
+    source: { id: 'log-1', epoch: 'epoch-1', sequence: position },
+    observedAt: timeOf(position),
     scope: {
       project: 'project-1',
-      host: 'host-1',
+      host: 'local',
       objectiveRevision: null,
       session: 'session-1',
       run: 'run-1',
@@ -194,21 +195,23 @@ function retentionEvent(
     actor: { kind: 'agent', id: null },
     span: `span:${id}`,
     parentSpan: null,
-    provenance: { producer: 'test', producerVersion: null, basis: 'observed' },
+    provenance: { producer: 'test', producerVersion: '1', basis: 'observed' },
     snapshot: null,
     coverage: { status: 'complete', missing: [] },
     ...(patch.context ? { context: patch.context } : {}),
     ...body
-  } as unknown as TrajectoryEvent
+  }
 }
 
 function resultEvent(
   id: string,
+  position: number,
   output: string,
   patch: { kind?: 'read' | 'recall'; branch?: string } = {}
 ): TrajectoryEvent {
   return retentionEvent(
     id,
+    position,
     {
       type: 'tool',
       call: `call:${id}`,
@@ -216,7 +219,7 @@ function resultEvent(
       phase: 'ended',
       outcome: 'success',
       durationMs: 1
-    } as unknown as TrajectoryBody,
+    },
     {
       branch: patch.branch ?? 'main',
       context: {
@@ -233,9 +236,15 @@ function resultEvent(
   )
 }
 
-function requestEvent(id: string, evicted: string[], branch = 'main'): TrajectoryEvent {
+function requestEvent(
+  id: string,
+  position: number,
+  evicted: string[],
+  branch = 'main'
+): TrajectoryEvent {
   return retentionEvent(
     id,
+    position,
     {
       type: 'usage',
       inference: 'inf-1',
@@ -244,13 +253,10 @@ function requestEvent(id: string, evicted: string[], branch = 'main'): Trajector
       charge: 'new',
       tokens: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0, reasoning: 0 },
       cost: { currency: 'USD', micros: '100', quality: 'estimated' }
-    } as unknown as TrajectoryBody,
+    },
     {
       branch,
-      context: {
-        version: 1,
-        request: { segments: [], messages: 3, shared: { unknown: 'not_reported' }, evicted }
-      }
+      context: requestContext({ said: ['hello'] }, undefined, evicted).context
     }
   )
 }
@@ -265,27 +271,34 @@ describe('frozen compaction fixtures', () => {
     { action: 'independent_review', until: timeOf(30) },
     { action: 'change_approach', until: timeOf(30) }
   ]
-  const proposeWith = (retention: unknown) =>
+  const proposeWith = (retentionEvents: TrajectoryEvent[], retention: unknown) =>
     proposeShadowAction(
       freezeAt(
-        recordingOf(deliveries, {
-          findings: [{ finding: ALTERNATION, events: ['unit-1'] }],
-          cooldowns,
-          retention
-        })
+        recordingOf(
+          [
+            ...deliveries,
+            ...retentionEvents.map((event, index) => ({ position: 4 + index, event }))
+          ],
+          {
+            findings: [{ finding: ALTERNATION, events: ['unit-1'] }],
+            cooldowns,
+            retention
+          }
+        )
       ),
       { withheld: new Set() }
     )
 
   it('cites a fresh-handoff retention recommendation when shadow would reset', () => {
-    const recommendation = recommendRetention([
-      resultEvent('e1', 'diag-out'),
-      requestEvent('e2', ['diag-out'], 'feature-a'),
-      resultEvent('e3', 'diag-out', { kind: 'recall', branch: 'feature-b' })
-    ])
+    const retentionEvents = [
+      resultEvent('e1', 4, 'diag-out'),
+      requestEvent('e2', 5, ['diag-out'], 'feature-a'),
+      resultEvent('e3', 6, 'diag-out', { kind: 'recall', branch: 'feature-b' })
+    ]
+    const recommendation = recommendRetention(retentionEvents)
     expect(recommendation.suggestion).toBe('fresh_handoff')
     const value = retentionShadowValue(recommendation)
-    const shadow = proposeWith(value)
+    const shadow = proposeWith(retentionEvents, value)
     expect(shadow.status).toBe('proposed')
     if (shadow.status !== 'proposed') {
       throw new Error('shadow_refused')
@@ -295,12 +308,15 @@ describe('frozen compaction fixtures', () => {
   })
 
   it('does not cite retention shadow advice for keep-in-place suggestions', () => {
-    const recommendation = recommendRetention(
-      [resultEvent('p1', 'pinned-out'), requestEvent('p2', ['pinned-out'])],
-      { pinnedOutputs: new Set(['pinned-out']) }
-    )
+    const retentionEvents = [
+      resultEvent('p1', 4, 'pinned-out'),
+      requestEvent('p2', 5, ['pinned-out'])
+    ]
+    const recommendation = recommendRetention(retentionEvents, {
+      pinnedOutputs: new Set(['pinned-out'])
+    })
     expect(recommendation.suggestion).toBe('defer_eviction')
-    const shadow = proposeWith(retentionShadowValue(recommendation))
+    const shadow = proposeWith(retentionEvents, retentionShadowValue(recommendation))
     expect(shadow.status).toBe('proposed')
     if (shadow.status !== 'proposed') {
       throw new Error('shadow_refused')
