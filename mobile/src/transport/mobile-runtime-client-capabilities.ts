@@ -24,10 +24,7 @@ import {
 import { CHAT_WORKFLOW_CAPABILITY } from '../../../src/shared/plugins/chat-workflow'
 import { AGENT_SESSION_CONSULT_ITEMS_CAPABILITY } from '../../../src/shared/consult/consult-capability'
 import { AGENT_SESSION_OPTIONAL_MODEL_CLIENT_CAPABILITY } from '../../../src/shared/agent-session-optional-model-capability'
-import {
-  AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_RUNTIME_CAPABILITY,
-  AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY
-} from '../../../src/shared/agent-session-runtime-capabilities'
+import { AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-runtime-capabilities'
 import {
   ASK_SURFACE_CLIENT_CAPABILITY,
   ASK_WORKTREE_SURFACE_CLIENT_CAPABILITY
@@ -106,8 +103,7 @@ export const MOBILE_RUNTIME_CLIENT_CAPABILITIES = remoteRuntimeClientCapabilitie
   // Draws a decision card's buttons and fields, so it reads the card itself.
   AGENT_SESSION_VIEW_CONTROLS_CLIENT_CAPABILITY,
   // Browses a chat's candidate checkpoints and restores them on the owning host.
-  AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY,
-  AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_RUNTIME_CAPABILITY
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY
 ])
 
 export const MOBILE_RUNTIME_CLIENT_CAPABILITY_UPDATE_METHOD =

@@ -133,7 +133,7 @@ function callerRendersLaunchedChat(
     context.clientKind === undefined ||
     agent === 'claude' ||
     agent === 'codex' ||
-    clientRendersStructuredAgent(context.clientCapabilities, agent)
+    clientRendersStructuredAgent(context.clientCapabilities, agent, context.clientKind !== 'mobile')
   )
 }
 

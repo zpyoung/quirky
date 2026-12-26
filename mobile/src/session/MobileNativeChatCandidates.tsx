@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, ScrollView, Text, View } from 'react-native'
 import type {
   PiCandidateExportView,
   PiCandidatePreviewFile,
@@ -177,7 +177,7 @@ export function MobileNativeChatCandidates({
         </Text>
       </Pressable>
       <BottomDrawer visible={open} onClose={() => setOpen(false)}>
-        <View style={styles.sheet}>
+        <ScrollView style={styles.detail} contentContainerStyle={styles.sheet}>
           <Text accessibilityRole="header" style={styles.title}>
             {translate('components.chat.candidates.title', 'Candidate checkpoints')}
           </Text>
@@ -313,7 +313,7 @@ export function MobileNativeChatCandidates({
               ))}
             </View>
           ) : null}
-        </View>
+        </ScrollView>
       </BottomDrawer>
     </>
   )
@@ -362,6 +362,7 @@ const styles = themedStyleSheet(() => ({
     paddingHorizontal: spacing.sm
   },
   label: { fontSize: typography.metaSize, color: colors.textPrimary },
+  detail: { flexGrow: 0 },
   sheet: { gap: spacing.md },
   title: { fontSize: typography.bodySize, fontWeight: '700', color: colors.textPrimary },
   muted: { fontSize: typography.metaSize, color: colors.textMuted },
