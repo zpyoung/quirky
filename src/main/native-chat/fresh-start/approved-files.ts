@@ -40,6 +40,18 @@ export async function fileNow(directory: string, path: string): Promise<FileNow>
   }
 }
 
+/** What each path holds now. */
+export async function filesAt(
+  directory: string,
+  paths: readonly string[]
+): Promise<Map<string, FileNow>> {
+  return new Map(
+    await Promise.all(
+      [...new Set(paths)].map(async (path) => [path, await fileNow(directory, path)] as const)
+    )
+  )
+}
+
 type NamedPath = {
   path: string
   /** It can only be a file, so one that isn't there is missing. */
