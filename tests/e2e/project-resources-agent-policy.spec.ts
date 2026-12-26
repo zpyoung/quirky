@@ -1,0 +1,103 @@
+import { existsSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { z } from 'zod'
+import { withPresetApp } from './helpers/preset-workspaces'
+import {
+  openResources,
+  project,
+  resources,
+  runResources,
+  showScope,
+  tracker,
+  withRepository
+} from './helpers/project-resources-profile'
+import { expect, test } from './helpers/quirky-app'
+
+const present = [resources, tracker].every((key) =>
+  existsSync(resolve('plugins', key.slice('quirky.'.length), 'quirky-plugin.json'))
+)
+test.skip(!present, 'Requires both first-party plugin packages')
+
+const savedSchema = z.object({
+  ok: z.literal(true),
+  value: z.looseObject({ entry: z.looseObject({ id: z.string() }) })
+})
+const suggestionSchema = z.object({
+  ok: z.literal(true),
+  value: z.looseObject({ suggestion: z.looseObject({ id: z.string(), state: z.string() }) })
+})
+
+let operations = 0
+const operation = () => `agent-policy-${Date.now()}-${++operations}`
+
+test('reviews an agent suggestion in the panel and explains a human-only exclusion', async () => {
+  test.setTimeout(300_000)
+  await withRepository(async (base, repository) => {
+    await withPresetApp(test.info(), { base, repository }, {}, async ({ page }) => {
+      const saved = savedSchema.parse(
+        await runResources(page, 'resources.save', {
+          projectKey: project,
+          operationId: operation(),
+          target: { kind: 'snippet', text: 'Ship on Tuesday after the review.' },
+          label: 'Release note'
+        })
+      ).value.entry
+      const listed = z
+        .object({
+          ok: z.literal(true),
+          value: z.object({
+            items: z.array(
+              z.looseObject({
+                id: z.string(),
+                revision: z.number(),
+                binding: z.looseObject({ revision: z.number() })
+              })
+            )
+          })
+        })
+        .parse(await runResources(page, 'resources.list', { projectKey: project, only: saved.id }))
+      const entry = listed.value.items[0]
+      const proposed = suggestionSchema.parse(
+        await runResources(page, 'suggestions.propose', {
+          projectKey: project,
+          operationId: operation(),
+          payload: {
+            sources: [
+              {
+                resourceId: entry.id,
+                revision: entry.revision,
+                bindingRevision: entry.binding.revision
+              }
+            ],
+            purpose: 'Release note for Tuesday',
+            suggestedCollectionId: null,
+            rationale: 'This decides the ship day.',
+            retain: 'reference'
+          },
+          author: { kind: 'agent', name: 'Pi' }
+        })
+      ).value.suggestion
+      expect(proposed.state).toBe('pending')
+
+      const frame = await openResources(page)
+      await showScope(frame, project)
+      const access = frame.locator('#agent-access')
+      await expect(access).toContainText('Release note for Tuesday', { timeout: 30_000 })
+      await expect(access).toContainText('Release note')
+      await access.locator('button[data-control="accept-suggestion"]').click()
+      await expect(access).toContainText('Decided', { timeout: 30_000 })
+      await expect(access).toContainText('accepted')
+
+      await runResources(page, 'policies.setOverride', {
+        projectKey: project,
+        operationId: operation(),
+        scopeKind: 'resource',
+        scopeId: entry.id,
+        policy: 'human-only'
+      })
+      await frame.getByRole('button', { name: 'Refresh' }).click()
+      await expect(access).toContainText('human-only', { timeout: 30_000 })
+      await expect(access).toContainText('excluded')
+    })
+  })
+})

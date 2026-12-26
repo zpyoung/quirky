@@ -454,3 +454,59 @@ describe('a task that may use only some resources', () => {
     expect(await catalog.read(read)).toMatchObject({ status: 'read' })
   })
 })
+
+describe('a task policy over the catalog', () => {
+  const { onDemand, frozen } = TASK_RESOURCES
+
+  beforeEach(() => {
+    host.source.set('bld_release', { title: 'Release', status: 'passed' })
+  })
+
+  it('never offers a human-only resource, not even as a count', async () => {
+    const catalog = catalogOf(board)
+    const eligible = [{ ...onDemand, policy: 'human-only' as const }, frozen]
+    const page = await catalog.list({ eligible })
+    expect(page).toMatchObject({ total: 1 })
+    expect(page.entries[0]?.key).toBe('bld_release')
+  })
+
+  it('lists a reference but refuses to deliver its records', async () => {
+    const catalog = catalogOf(board)
+    const eligible = [{ ...onDemand, policy: 'reference' as const }]
+    const page = await catalog.list({ eligible })
+    expect(page).toMatchObject({ total: 1 })
+    const [entry] = page.entries
+    const calls = host.calls.length
+    expect(await catalog.read({ eligible, handle: entry?.handle })).toEqual({
+      status: 'unavailable',
+      reason: 'policy_denied'
+    })
+    expect(host.calls).toHaveLength(calls)
+  })
+
+  it('passes required and evidence only at an approved frozen revision', async () => {
+    const catalog = catalogOf(board)
+    const requiredNow = [{ ...onDemand, policy: 'required' as const }]
+    expect(await catalog.list({ eligible: requiredNow })).toMatchObject({ total: 0 })
+    const evidenceNow = [{ ...frozen, policy: 'evidence' as const }]
+    const page = await catalog.list({ eligible: evidenceNow })
+    expect(page).toMatchObject({ total: 1 })
+    const [entry] = page.entries
+    expect(await catalog.read({ eligible: evidenceNow, handle: entry?.handle })).toMatchObject({
+      status: 'read',
+      revision: frozen.at
+    })
+    host.source.set('bld_release', { title: 'Release', status: 'failed' })
+    expect(await catalog.read({ eligible: evidenceNow, handle: entry?.handle })).toMatchObject({
+      reason: 'revision_changed'
+    })
+  })
+
+  it('invalidates a handle when the policy changes after it was offered', async () => {
+    const catalog = catalogOf(board)
+    const page = await catalog.list({ eligible: [onDemand] })
+    const [entry] = page.entries
+    const changed = [{ ...onDemand, policy: 'reference' as const }]
+    expect(await catalog.read({ eligible: changed, handle: entry?.handle })).toEqual(STALE)
+  })
+})

@@ -58,15 +58,19 @@ export function promptFor({ target, goal, project, resources }: PromptParts): st
     ...(target === 'investigation' ? ['', READ_ONLY] : []),
     '',
     PREFACE,
-    ...resources.map(({ source, frozen: { id, title, revision, includedText } }) =>
-      JSON.stringify({
-        id,
-        title,
-        kind: source.kind,
-        ...placeOf(source, project),
-        revision,
-        ...(includedText === null ? {} : { text: includedText })
-      })
+    ...resources.map(
+      ({ source, frozen: { id, title, revision, includedText, policy, handle, evidence } }) =>
+        JSON.stringify({
+          id,
+          title,
+          kind: source.kind,
+          ...placeOf(source, project),
+          revision,
+          ...(policy ? { policy, instructionAuthority: 'none' } : {}),
+          ...(handle ? { handle } : {}),
+          ...(evidence ? { evidence } : {}),
+          ...(includedText === null ? {} : { text: includedText })
+        })
     )
   ].join('\n')
   if (prompt.length > MAX_PROMPT_CHARACTERS) {

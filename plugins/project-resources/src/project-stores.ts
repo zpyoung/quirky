@@ -2,6 +2,8 @@ import type { ProjectCatalog } from '@quirky/plugin-sdk'
 import type { DatabaseSync } from 'node:sqlite'
 import type { ResourceContext } from './approved-projects'
 import { AssociationStore } from './store/association-store'
+import { AgentPolicyStore } from './store/agent-policy-store'
+import { AgentSuggestionStore } from './store/agent-suggestion-store'
 import { BindingStore } from './store/binding-store'
 import { CollectionStore } from './store/collection-store'
 import { FrozenInputStore } from './store/frozen-input-store'
@@ -31,6 +33,8 @@ export type Stores = {
   presetRuns: PresetRunStore
   home: HomeStore
   inputs: FrozenInputStore
+  agentPolicies: AgentPolicyStore
+  agentSuggestions: AgentSuggestionStore
 }
 
 /** `permit` answers which projects can be read, or throws before the store is opened. */
@@ -78,6 +82,8 @@ export function storesOf(db: DatabaseSync, projectKey: string) {
     presetRuns: new PresetRunStore(scope),
     home: new HomeStore(scope),
     inputs: new FrozenInputStore(scope),
+    agentPolicies: new AgentPolicyStore(scope),
+    agentSuggestions: new AgentSuggestionStore(scope),
     receipts: new OperationReceipts(scope)
   }
 }

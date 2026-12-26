@@ -143,6 +143,12 @@
         "consumers": ["quirky.host", "quirky.pipelines"]
       },
       {
+        "name": "agentManifest",
+        "version": 1,
+        "handler": "provide.agentManifest",
+        "consumers": ["quirky.host"]
+      },
+      {
         "name": "inputs.list",
         "version": 1,
         "handler": "provide.inputs.list",
@@ -313,7 +319,22 @@
       { "id": "inputs.freeze", "title": "Save an exact copy of a resource", "internal": true },
       { "id": "inputs.list", "title": "List exact copies", "internal": true },
       { "id": "inputs.read", "title": "Read an exact copy", "internal": true },
-      { "id": "inputs.delete", "title": "Delete an exact copy", "internal": true }
+      { "id": "inputs.delete", "title": "Delete an exact copy", "internal": true },
+      { "id": "policies.read", "title": "Read agent policies", "internal": true },
+      { "id": "policies.setDefault", "title": "Set the default agent policy", "internal": true },
+      { "id": "policies.setOverride", "title": "Set an agent policy override", "internal": true },
+      {
+        "id": "policies.clearOverride",
+        "title": "Clear an agent policy override",
+        "internal": true
+      },
+      { "id": "manifest.read", "title": "Read the effective agent inputs", "internal": true },
+      { "id": "suggestions.list", "title": "List agent suggestions", "internal": true },
+      { "id": "suggestions.propose", "title": "Propose retaining a resource", "internal": true },
+      { "id": "suggestions.edit", "title": "Edit an agent suggestion", "internal": true },
+      { "id": "suggestions.accept", "title": "Accept an agent suggestion", "internal": true },
+      { "id": "suggestions.decline", "title": "Decline an agent suggestion", "internal": true },
+      { "id": "suggestions.delete", "title": "Delete an agent suggestion", "internal": true }
     ],
     "panelCommands": [
       { "id": "panel.projects", "access": "projects" },
@@ -379,7 +400,18 @@
       { "id": "inputs.freeze", "access": "project" },
       { "id": "inputs.list", "access": "project" },
       { "id": "inputs.read", "access": "project" },
-      { "id": "inputs.delete", "access": "project" }
+      { "id": "inputs.delete", "access": "project" },
+      { "id": "policies.read", "access": "project" },
+      { "id": "policies.setDefault", "access": "project" },
+      { "id": "policies.setOverride", "access": "project" },
+      { "id": "policies.clearOverride", "access": "project" },
+      { "id": "manifest.read", "access": "project" },
+      { "id": "suggestions.list", "access": "project" },
+      { "id": "suggestions.propose", "access": "project" },
+      { "id": "suggestions.edit", "access": "project" },
+      { "id": "suggestions.accept", "access": "project" },
+      { "id": "suggestions.decline", "access": "project" },
+      { "id": "suggestions.delete", "access": "project" }
     ]
   }
 }

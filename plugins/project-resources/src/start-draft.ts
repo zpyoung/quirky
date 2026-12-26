@@ -37,7 +37,17 @@ const frozenResourceSchema = z.strictObject({
   bindingRevision: z.int().positive(),
   title: z.string().min(1),
   includedText: z.string().min(1).nullable(),
-  health: frozenHealthSchema
+  health: frozenHealthSchema,
+  /** Absent on drafts planned before policies. Present ones are rechecked at confirm. */
+  policy: z.enum(['required', 'on-demand', 'reference', 'evidence', 'human-only']).optional(),
+  handle: z.string().min(1).optional(),
+  evidence: z
+    .strictObject({
+      id: z.string().min(1),
+      revision: z.string().min(1),
+      digest: z.string().min(1)
+    })
+    .optional()
 })
 export type FrozenResource = z.infer<typeof frozenResourceSchema>
 

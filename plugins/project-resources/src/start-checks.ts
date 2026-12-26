@@ -2,6 +2,7 @@ import type { Invocation, ProjectCatalog } from '@quirky/plugin-sdk'
 import type { ResourceContext } from './approved-projects'
 import { placesIn } from './association-target'
 import { isFile, referenceTo } from './file-reference-state'
+import { manifestOf } from './agent-manifest'
 import { INVESTIGATOR } from './investigation-agent'
 import type { Stores } from './project-stores'
 import { isScopeDenied } from './record-provider'
@@ -11,7 +12,10 @@ import { assumedHealth, fileHealth, type Health } from './source-health'
 import { WORKSTREAM_ROUTES } from './start-dispatch'
 import type { FrozenHealth, SessionStart, StartPayload, StartTarget } from './start-draft'
 
-type Read = Pick<Stores, 'resources' | 'health'> & { catalog: ProjectCatalog; caller: Invocation }
+type Read = Pick<Stores, 'resources' | 'health' | 'inputs' | 'agentPolicies'> & {
+  catalog: ProjectCatalog
+  caller: Invocation
+}
 /** Opens the store for a moment, after checking the grant again. */
 export type ReadStore = <R>(work: (call: Read) => R) => Promise<R>
 
@@ -225,6 +229,43 @@ export async function lookAgain(
 export const withdrawalsOf = ({ withdrawals }: ProjectCatalog, projectKey: string): number =>
   withdrawals?.[projectKey] ?? 0
 
+/** Policy as reviewed must still be policy as resolved, evidence copy included. A draft from
+ * before policies applies only while nothing but the old sharing decides, so making a
+ * resource human-only afterwards ends it instead of sending what was previewed. */
+function policyStillReviewed(
+  reviewed: StartPayload['resources'][number],
+  item:
+    | {
+        policy: string
+        basis: string
+        handle: string | null
+        disposition: string
+        evidence: { id: string; revision: string; digest: string } | null
+      }
+    | undefined
+): boolean {
+  if (!item || item.disposition === 'excluded' || item.disposition === 'unresolved') {
+    return false
+  }
+  if (reviewed.policy === undefined) {
+    return (
+      item.basis === 'visibility-agents' &&
+      (reviewed.includedText === null || item.disposition === 'delivered')
+    )
+  }
+  if (item.policy !== reviewed.policy || item.handle !== reviewed.handle) {
+    return false
+  }
+  if (!reviewed.evidence) {
+    return true
+  }
+  return (
+    item.evidence?.id === reviewed.evidence.id &&
+    item.evidence?.revision === reviewed.evidence.revision &&
+    item.evidence?.digest === reviewed.evidence.digest
+  )
+}
+
 /** Compares what is saved now with what was reviewed. */
 export function isAsReviewed(call: Read, payload: StartPayload, look: Look): boolean {
   const { target, projectKey, workspace, resources } = payload
@@ -241,6 +282,25 @@ export function isAsReviewed(call: Read, payload: StartPayload, look: Look): boo
   const entries = resources.map(({ id }) => call.resources.find(id))
   const present = entries.filter((entry) => entry !== null)
   const health = healthOfEach(call, present, look)
+  const manifest =
+    present.length === 0
+      ? null
+      : manifestOf(
+          {
+            inputs: call.inputs,
+            agentPolicies: call.agentPolicies,
+            catalog: call.catalog,
+            projectKey
+          },
+          present,
+          {
+            includeTextIds: new Set(
+              resources.filter((one) => one.includedText !== null).map((one) => one.id)
+            ),
+            branch: null
+          }
+        )
+  const manifestById = new Map((manifest?.items ?? []).map((item) => [item.resourceId, item]))
   return resources.every((reviewed, index) => {
     const entry = entries[index]
     const now = health.get(reviewed.id)
@@ -251,6 +311,7 @@ export function isAsReviewed(call: Read, payload: StartPayload, look: Look): boo
       entry.revision === reviewed.revision &&
       entry.binding.revision === reviewed.bindingRevision &&
       refusalFor(entry, target, workspace?.id ?? null) === null &&
+      policyStillReviewed(reviewed, manifestById.get(reviewed.id)) &&
       now.state === reviewed.health.state &&
       now.reason === reviewed.health.reason &&
       now.observedRevision === reviewed.health.observedRevision

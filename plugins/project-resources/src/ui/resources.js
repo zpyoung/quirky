@@ -8,6 +8,7 @@ import {
   registerView
 } from '@quirky/plugin-sdk/panel'
 import { createCaptureReview } from './capture-review.js'
+import { createAgentAccess } from './agent-access.js'
 import { createCollectionNaming } from './collection-naming.js'
 import { createCollectionPicking } from './collection-picking.js'
 import { createFileChoosing } from './file-choosing.js'
@@ -121,6 +122,7 @@ const naming = createCollectionNaming(panel, find('#collection-form'))
 const picking = createCollectionPicking(panel, find('#picker'))
 const home = createProjectHome(panel, main, find('#home'))
 const startWork = createStartWork(panel, main, find('#start'))
+const agentAccess = createAgentAccess(panel, find('#agent-access'))
 panel.startWork = startWork
 panel.editors.push(rows, naming, picking, panel.linkedWork, home, startWork)
 const search = createResourceSearch(panel, main)
@@ -349,6 +351,7 @@ async function show(key, collectionId = null, one = null, attention = false, atH
   if (shown) {
     await takeEditorChoice()
     startWork.resume()
+    void agentAccess.load(state.key)
   }
   return shown
 }

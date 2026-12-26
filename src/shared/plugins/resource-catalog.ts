@@ -26,7 +26,9 @@ const eligibleResources = z
       resource: liveResourceTarget,
       fields: resourceFieldPaths.optional(),
       /** Only this revision may be read. */
-      at: resourceCursor.optional()
+      at: resourceCursor.optional(),
+      /** The task policy for this resource. Human-only never reaches the catalog at all. */
+      policy: z.enum(['required', 'on-demand', 'reference', 'evidence', 'human-only']).optional()
     })
   )
   .max(200)
@@ -68,7 +70,8 @@ const catalogRefusal = z.strictObject({
     'unknown_field',
     'unknown_record',
     'revision_changed',
-    'rate_limited'
+    'rate_limited',
+    'policy_denied'
   ]),
   retryAfterMs: z.number().int().positive().optional()
 })

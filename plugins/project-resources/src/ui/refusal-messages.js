@@ -38,6 +38,12 @@ const MESSAGES = {
     'The goal and the saved text are too long to send together. Shorten the goal or include less.',
   start_unresolved: "It isn't known whether this started. Check it before you cancel it.",
   preset_changed: 'Something changed after you reviewed this. Preview it again.',
+  policy_unresolved:
+    'A required resource could not be supplied as reviewed. Resolve its policy or budget, then preview again.',
+  suggestion_changed:
+    'This suggestion or one of its sources changed since it was shown. Read it again.',
+  suggestion_expired: 'This suggestion has expired, so nothing was kept.',
+  suggestion_closed: 'This suggestion was already accepted, declined or removed.',
   preset_blocked:
     "A required entry isn't available now, so nothing was opened. Preview the preset again.",
   workspace_not_opened: 'Open this workspace once first, so its setup and default tabs come first.',

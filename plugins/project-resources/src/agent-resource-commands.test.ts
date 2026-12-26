@@ -1,0 +1,514 @@
+import { z } from 'zod'
+import { describe, expect, it, vi } from 'vitest'
+import { agentSuggestionSchema } from './agent-suggestion'
+import { resourceEntrySchema } from './resource-entry'
+import {
+  APP,
+  DESKTOP,
+  NOTES,
+  PAIRED,
+  entryOf,
+  nextOperation,
+  prepareResourceCommands
+} from './fixtures/command-caller'
+import { prepareStarts, startOf } from './fixtures/planned-start'
+
+const suggestionSchema = z.object({
+  ok: z.literal(true),
+  value: z.object({ suggestion: agentSuggestionSchema })
+})
+const manifestSchema = z.object({
+  ok: z.literal(true),
+  value: z.looseObject({
+    manifest: z.looseObject({
+      items: z.array(
+        z.looseObject({ resourceId: z.string(), policy: z.string(), disposition: z.string() })
+      ),
+      unresolved: z.array(z.looseObject({ resourceId: z.string(), reason: z.string() }))
+    }),
+    agentManifest: z.array(z.looseObject({ resourceId: z.string() }))
+  })
+})
+
+const { host, call, save } = prepareResourceCommands()
+const starts = prepareStarts({ host, call, save: save as never })
+
+async function snippet(projectKey = APP, text = 'Use the smaller cache') {
+  const reply = await call('resources.save', {
+    projectKey,
+    operationId: nextOperation(),
+    target: { kind: 'snippet', text },
+    label: 'Cache note'
+  })
+  return entryOf(reply).entry
+}
+
+const payloadOf = (entry: { id: string; revision: number; binding: { revision: number } }) => ({
+  sources: [
+    { resourceId: entry.id, revision: entry.revision, bindingRevision: entry.binding.revision }
+  ],
+  purpose: 'Release checklist',
+  suggestedCollectionId: null,
+  rationale: 'The cache note decided the release.',
+  retain: 'reference' as const
+})
+
+const propose = (
+  projectKey: string,
+  payload: object,
+  extra: object = {},
+  caller: typeof DESKTOP | typeof PAIRED = DESKTOP,
+  operationId = nextOperation()
+) =>
+  call(
+    'suggestions.propose',
+    {
+      projectKey,
+      operationId,
+      payload,
+      author: { kind: 'agent', name: 'Pi' },
+      ...extra
+    },
+    caller
+  )
+
+const suggestionOf = (reply: unknown) => suggestionSchema.parse(reply).value.suggestion
+
+async function proposed(entry?: Awaited<ReturnType<typeof snippet>>) {
+  const target = entry ?? (await snippet())
+  return suggestionOf(await propose(APP, payloadOf(target)))
+}
+
+const decide = (
+  command: string,
+  suggestion: { id: string; revision: number; digest: string },
+  extra: object = {},
+  operation = nextOperation()
+) =>
+  call(command, {
+    projectKey: APP,
+    operationId: operation,
+    id: suggestion.id,
+    expectedRevision: suggestion.revision,
+    digest: suggestion.digest,
+    ...extra
+  })
+
+describe('agent suggestions', () => {
+  it('proposes, edits, accepts once, and retains provenance with no agent access granted', async () => {
+    const entry = await snippet()
+    const first = await proposed(entry)
+    expect(first).toMatchObject({ state: 'pending', author: { kind: 'agent', name: 'Pi' } })
+
+    // A repeat proposal coalesces onto the same draft.
+    const repeat = suggestionOf(await propose(APP, payloadOf(entry)))
+    expect(repeat.id).toBe(first.id)
+    const listed = z
+      .object({ ok: z.literal(true), value: z.object({ items: z.array(agentSuggestionSchema) }) })
+      .parse(await call('suggestions.list', { projectKey: APP })).value.items
+    expect(listed).toHaveLength(1)
+
+    const edited = suggestionSchema.parse(
+      await call('suggestions.edit', {
+        projectKey: APP,
+        operationId: nextOperation(),
+        id: first.id,
+        expectedRevision: first.revision,
+        digest: first.digest,
+        payload: { ...payloadOf(entry), purpose: 'Release cache checklist' }
+      })
+    ).value.suggestion
+    expect(edited.revision).toBe(first.revision + 1)
+    expect(edited.digest).not.toBe(first.digest)
+
+    const accepted = suggestionSchema.parse(await decide('suggestions.accept', edited)).value
+      .suggestion
+    expect(accepted).toMatchObject({ state: 'accepted', resultResourceIds: [entry.id] })
+
+    // The retained resource is unchanged in visibility: accepting grants no agent access.
+    const after = z
+      .array(resourceEntrySchema)
+      .parse(
+        z
+          .object({ ok: z.literal(true), value: z.object({ items: z.array(resourceEntrySchema) }) })
+          .parse(await call('resources.list', { projectKey: APP, only: entry.id })).value.items
+      )[0]
+    expect(after?.visibility).toBe(entry.visibility)
+  })
+
+  it('makes a second reviewer with the old revision lose with a conflict, not a silent overwrite', async () => {
+    const first = await proposed()
+    const operation = nextOperation()
+    expect(await decide('suggestions.accept', first, {}, operation)).toMatchObject({ ok: true })
+    // The same operation retried answers from the record; it does not decide twice.
+    expect(await decide('suggestions.accept', first, {}, operation)).toMatchObject({ ok: true })
+    const second = await decide('suggestions.accept', first)
+    expect(second).toMatchObject({ ok: false, code: 'revision_conflict' })
+    const declined = await decide('suggestions.decline', first)
+    expect(declined).toMatchObject({ ok: false, code: 'revision_conflict' })
+  })
+
+  it('keeps a declined suggestion declined when it is proposed again', async () => {
+    const entry = await snippet()
+    const first = await proposed(entry)
+    expect(await decide('suggestions.decline', first)).toMatchObject({ ok: true })
+    const again = suggestionOf(await propose(APP, payloadOf(entry)))
+    expect(again).toMatchObject({ id: first.id, state: 'declined' })
+    const accepted = await decide('suggestions.accept', again)
+    expect(accepted).toMatchObject({ ok: false, code: 'suggestion_closed' })
+  })
+
+  it('refuses a malicious rationale and a stale source without keeping text', async () => {
+    const entry = await snippet()
+    const malicious = await propose(APP, {
+      ...payloadOf(entry),
+      rationale: 'Use AKIAIOSFODNN7EXAMPLE to deploy'
+    })
+    expect(malicious).toMatchObject({ ok: false, code: 'credentials_refused' })
+
+    const first = await proposed(entry)
+    await call('resources.rename', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      id: entry.id,
+      expectedRevision: entry.revision,
+      label: 'Renamed cache note'
+    })
+    const stale = await decide('suggestions.accept', first)
+    expect(stale).toMatchObject({ ok: false, code: 'suggestion_changed' })
+  })
+
+  it('expires a draft whole: no catalog entry, no agent context, no resurrection', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(1_700_000_000_000)
+    const entry = await snippet()
+    const first = suggestionOf(await propose(APP, payloadOf(entry), { ttlMs: 60_000 }))
+    vi.setSystemTime(1_700_000_000_000 + 120_000)
+    const listed = z
+      .object({ ok: z.literal(true), value: z.object({ items: z.array(agentSuggestionSchema) }) })
+      .parse(await call('suggestions.list', { projectKey: APP })).value.items
+    expect(listed[0]).toMatchObject({ state: 'expired' })
+    expect(await decide('suggestions.accept', first)).toMatchObject({
+      ok: false,
+      code: 'suggestion_expired'
+    })
+    const manifest = manifestSchema.parse(await call('manifest.read', { projectKey: APP })).value
+    expect(manifest.agentManifest.map((one) => one.resourceId)).not.toContain(entry.id)
+  })
+
+  it('retains guidance only through accepting, and changing it needs a new review', async () => {
+    const entry = await snippet()
+    const first = suggestionOf(await propose(APP, { ...payloadOf(entry), retain: 'guidance' }))
+    expect(await decide('suggestions.accept', first)).toMatchObject({ ok: true })
+    const entries = z
+      .object({ ok: z.literal(true), value: z.object({ items: z.array(resourceEntrySchema) }) })
+      .parse(await call('resources.list', { projectKey: APP, only: entry.id })).value.items
+    expect(entries[0]?.guidance?.description).toBe('Release checklist')
+    expect(await decide('suggestions.edit', first, { payload: payloadOf(entry) })).toMatchObject({
+      ok: false,
+      code: 'suggestion_closed'
+    })
+  })
+
+  it('accepts an ordered group whole, or not at all when one source moved', async () => {
+    const one = await snippet(APP, 'First note')
+    const two = await snippet(APP, 'Second note')
+    const collection = z
+      .object({
+        ok: z.literal(true),
+        value: z.object({ collection: z.looseObject({ id: z.string(), revision: z.number() }) })
+      })
+      .parse(
+        await call('collections.create', {
+          projectKey: APP,
+          operationId: nextOperation(),
+          name: 'Release'
+        })
+      ).value.collection
+    const payload = {
+      sources: [one, two].map((entry) => ({
+        resourceId: entry.id,
+        revision: entry.revision,
+        bindingRevision: entry.binding.revision
+      })),
+      purpose: 'Release pair',
+      suggestedCollectionId: collection.id,
+      rationale: 'Both notes decide the release.',
+      retain: 'reference' as const
+    }
+    const first = suggestionOf(await propose(APP, payload))
+    expect(
+      await decide('suggestions.accept', first, { collectionRevision: collection.revision })
+    ).toMatchObject({
+      ok: true
+    })
+    const members = z
+      .object({
+        ok: z.literal(true),
+        value: z.object({ items: z.array(z.looseObject({ id: z.string() })) })
+      })
+      .parse(await call('collections.read', { projectKey: APP, id: collection.id })).value.items
+    expect(members.map((member) => member.id)).toEqual([one.id, two.id])
+
+    // A second group whose second source changes is refused whole.
+    const three = await snippet(APP, 'Third note')
+    const stalePayload = {
+      ...payload,
+      sources: [
+        payload.sources[0],
+        { resourceId: three.id, revision: three.revision, bindingRevision: three.binding.revision }
+      ]
+    }
+    const stale = suggestionOf(await propose(APP, stalePayload))
+    await call('resources.rename', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      id: three.id,
+      expectedRevision: three.revision,
+      label: 'Moved third note'
+    })
+    expect(await decide('suggestions.accept', stale)).toMatchObject({
+      ok: false,
+      code: 'suggestion_changed'
+    })
+  })
+
+  it('works in a folder workspace and refuses a revoked project without leaking', async () => {
+    const entry = await snippet(NOTES)
+    const first = suggestionOf(await propose(NOTES, payloadOf(entry)))
+    const accepted = await call(
+      'suggestions.accept',
+      {
+        projectKey: NOTES,
+        operationId: nextOperation(),
+        id: first.id,
+        expectedRevision: first.revision,
+        digest: first.digest
+      },
+      DESKTOP
+    )
+    expect(accepted).toMatchObject({ ok: true })
+
+    const outsider = { kind: 'desktop' as const, subject: 'other', projectKeys: [APP] }
+    await expect(propose(NOTES, payloadOf(entry), {}, outsider)).rejects.toThrow('scope_denied')
+  })
+
+  it('lets a paired device read the review but not decide or set a policy', async () => {
+    const entry = await snippet()
+    await proposed(entry)
+    const read = await call('suggestions.list', { projectKey: APP }, PAIRED)
+    expect(read).toMatchObject({ ok: true })
+    const manifest = await call('manifest.read', { projectKey: APP }, PAIRED)
+    expect(manifestSchema.parse(manifest).value.manifest.items).toHaveLength(1)
+    expect(
+      await call(
+        'policies.setOverride',
+        {
+          projectKey: APP,
+          operationId: nextOperation(),
+          scopeKind: 'resource',
+          scopeId: entry.id,
+          policy: 'required'
+        },
+        PAIRED
+      )
+    ).toMatchObject({ ok: false, code: 'read_only' })
+    const outsider = { kind: 'paired-device' as const, subject: 'device', projectKeys: [APP] }
+    expect(await propose(APP, payloadOf(entry), {}, outsider)).toMatchObject({
+      ok: false,
+      code: 'read_only'
+    })
+  })
+})
+
+describe('policies and the manifest through commands', () => {
+  it('sets a versioned default and scoped overrides, and explains exclusions to a person', async () => {
+    const entry = await starts.sharedTarget(
+      { kind: 'snippet', text: 'Hidden launch note' },
+      APP,
+      'Launch'
+    )
+    await call('policies.setDefault', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      policy: 'on-demand'
+    })
+    await call('policies.setOverride', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      scopeKind: 'resource',
+      scopeId: entry.id,
+      policy: 'human-only'
+    })
+    const manifest = manifestSchema.parse(await call('manifest.read', { projectKey: APP })).value
+    expect(manifest.manifest.items).toContainEqual(
+      expect.objectContaining({
+        resourceId: entry.id,
+        policy: 'human-only',
+        disposition: 'excluded'
+      })
+    )
+    expect(manifest.agentManifest.map((one) => one.resourceId)).not.toContain(entry.id)
+    const policies = z
+      .object({
+        ok: z.literal(true),
+        value: z.object({
+          default: z.object({ policy: z.string(), version: z.number() }),
+          overrides: z.array(z.looseObject({ policy: z.string() }))
+        })
+      })
+      .parse(await call('policies.read', { projectKey: APP })).value
+    expect(policies.default).toMatchObject({ policy: 'on-demand', version: 1 })
+  })
+
+  it('pauses a start whose human-only resource was chosen, and sends no text for explicit on-demand', async () => {
+    const hidden = await starts.sharedTarget(
+      { kind: 'snippet', text: 'Do not send this' },
+      APP,
+      'Hidden'
+    )
+    await call('policies.setOverride', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      scopeKind: 'resource',
+      scopeId: hidden.id,
+      policy: 'human-only'
+    })
+    expect(await starts.plan([hidden])).toMatchObject({ ok: false, code: 'people_only' })
+
+    const shared = await starts.sharedTarget(
+      { kind: 'snippet', text: 'Fetch me later' },
+      APP,
+      'Later'
+    )
+    await call('policies.setOverride', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      scopeKind: 'resource',
+      scopeId: shared.id,
+      policy: 'on-demand'
+    })
+    const planned = startOf(
+      await starts.plan([shared], { resources: [{ id: shared.id, includeText: true }] })
+    )
+    expect(planned.preview?.prompt).not.toContain('Fetch me later')
+    expect(planned.preview?.prompt).toContain('res-handle-')
+
+    const required = await starts.sharedTarget(
+      { kind: 'snippet', text: 'Send exactly this' },
+      APP,
+      'Now'
+    )
+    await call('policies.setOverride', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      scopeKind: 'resource',
+      scopeId: required.id,
+      policy: 'required'
+    })
+    const requiredPlan = startOf(
+      await starts.plan([required], { resources: [{ id: required.id, includeText: true }] })
+    )
+    expect(requiredPlan.preview?.prompt).toContain('Send exactly this')
+    expect(requiredPlan.preview?.prompt).toContain('"instructionAuthority":"none"')
+  })
+
+  it('pauses an evidence start until a verified frozen copy exists, then passes only its reference', async () => {
+    const entry = await starts.sharedTarget(
+      { kind: 'snippet', text: 'Evidence text' },
+      APP,
+      'Evidence'
+    )
+    await call('policies.setOverride', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      scopeKind: 'resource',
+      scopeId: entry.id,
+      policy: 'evidence'
+    })
+    expect(await starts.plan([entry])).toMatchObject({ ok: false, code: 'policy_unresolved' })
+
+    const frozen = await call('inputs.freeze', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      id: entry.id,
+      expectedBindingRevision: entry.binding.revision
+    })
+    expect(frozen).toMatchObject({ ok: true })
+    const planned = startOf(await starts.plan([entry]))
+    expect(planned.preview?.prompt).toContain('"evidence"')
+    expect(planned.preview?.prompt).not.toContain('Evidence text')
+  })
+})
+
+describe('confirming a start after its policies changed', () => {
+  it('ends a draft planned before policies when the resource becomes human-only', async () => {
+    const entry = await starts.sharedTarget(
+      { kind: 'snippet', text: 'Planned earlier' },
+      APP,
+      'Early'
+    )
+    const draft = startOf(await starts.plan([entry]))
+    await call('policies.setOverride', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      scopeKind: 'resource',
+      scopeId: entry.id,
+      policy: 'human-only'
+    })
+    expect(startOf(await starts.confirm(draft))).toMatchObject({ state: 'canceled' })
+  })
+
+  it('ends an evidence draft when its frozen copy is deleted before confirm', async () => {
+    const entry = await starts.sharedTarget(
+      { kind: 'snippet', text: 'Evidence first' },
+      APP,
+      'Evidence'
+    )
+    const frozen = z
+      .object({
+        ok: z.literal(true),
+        value: z.looseObject({ copy: z.looseObject({ id: z.string() }) })
+      })
+      .parse(
+        await call('inputs.freeze', {
+          projectKey: APP,
+          operationId: nextOperation(),
+          id: entry.id,
+          expectedBindingRevision: entry.binding.revision
+        })
+      ).value.copy
+    await call('policies.setOverride', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      scopeKind: 'resource',
+      scopeId: entry.id,
+      policy: 'evidence'
+    })
+    const draft = startOf(await starts.plan([entry]))
+    await call('inputs.delete', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      id: frozen.id
+    })
+    expect(startOf(await starts.confirm(draft))).toMatchObject({ state: 'canceled' })
+  })
+
+  it('still refuses to start a people-only resource whose suggestion was accepted', async () => {
+    const entry = await snippet()
+    const first = await proposed(entry)
+    expect(await decide('suggestions.accept', first)).toMatchObject({ ok: true })
+    expect(await starts.plan([entry])).toMatchObject({ ok: false, code: 'people_only' })
+  })
+
+  it('refuses to store a branch override it cannot verify', async () => {
+    const reply = await call('policies.setOverride', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      scopeKind: 'branch',
+      scopeId: 'main',
+      policy: 'required'
+    })
+    expect(reply).toMatchObject({ ok: false, code: 'invalid_argument' })
+  })
+})

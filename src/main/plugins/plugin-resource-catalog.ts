@@ -250,6 +250,10 @@ export class PluginResourceCatalog {
     params: ResourceCatalogReadParams,
     call: Call
   ): Promise<ResourceCatalogReadResult> {
+    // Reference permits discovery and provenance, never delivery of the record itself.
+    if (offer.chosen?.policy === 'reference') {
+      return refusal('policy_denied')
+    }
     const { chosen, text } = offer
     const key = chosen?.key ?? params.key
     const isOtherKey = chosen && params.key !== undefined && params.key !== chosen.key

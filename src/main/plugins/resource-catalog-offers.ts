@@ -23,7 +23,12 @@ export type ResourceOffer = {
   grant: LiveResourceGrant
   text: CatalogText
   /** Null for a type. */
-  chosen: { key: string; at: ResourceCursor | null; selection: string[] | null } | null
+  chosen: {
+    key: string
+    at: ResourceCursor | null
+    selection: string[] | null
+    policy: 'required' | 'on-demand' | 'reference' | 'evidence' | 'human-only' | null
+  } | null
   fields: string[]
 }
 
@@ -101,9 +106,22 @@ export function resourceOffers(view: CatalogView): ResourceOffer[] {
       offerOf(view, permittedResource(view, { provider, type, key: ANY_KEY }), null)
     )
   }
-  const offers = eligible.flatMap(({ resource, fields, at }) => {
+  const offers = eligible.flatMap(({ resource, fields, at, policy }) => {
+    // A narrower denial wins before anything is counted, ranked or named.
+    if (policy === 'human-only') {
+      return []
+    }
+    // Required and evidence pass only an approved frozen revision.
+    if ((policy === 'required' || policy === 'evidence') && !at) {
+      return []
+    }
     const grant = permittedResource(view, resource, at?.schema)
-    const chosen = { key: grant?.address.key ?? '', at: at ?? null, selection: fields ?? null }
+    const chosen = {
+      key: grant?.address.key ?? '',
+      at: at ?? null,
+      selection: fields ?? null,
+      policy: policy ?? null
+    }
     return offerOf(view, grant, chosen)
   })
   return [...new Map(offers.map((offer) => [offer.handle, offer])).values()]

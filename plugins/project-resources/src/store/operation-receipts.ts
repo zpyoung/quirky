@@ -25,7 +25,14 @@ const receiptSchema = z.object({
     'added',
     'updated',
     'moved',
-    'removed'
+    'removed',
+    'proposed',
+    'accepted',
+    'declined',
+    'deleted_suggestion',
+    'policy_set',
+    'default_set',
+    'policy_cleared'
   ])
 })
 
