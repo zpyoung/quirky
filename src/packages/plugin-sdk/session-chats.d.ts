@@ -200,8 +200,8 @@ export type SessionChatsContext = {
     /** `not-denied` until a signed-in Mac has shown that both the shell and the file tools obey. */
     filesOutsideWorkspace: 'denied' | 'not-denied'
     /**
-     * File tools of an isolated chat, edits included, are held to its workspace (control files such
-     * as `.git` writes denied). Shell containment is `filesOutsideWorkspace`. Absent on older hosts.
+     * Every tool the agent may use is held to its workspace, shell commands included. A host that
+     * holds only its file tools there must still answer `not-confined`. Absent on older hosts.
      */
     workspaceWrites?: 'confined' | 'not-confined'
     /**

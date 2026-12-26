@@ -37,7 +37,7 @@ const QUALIFIED_SUPPORT: TrialAccessSupport = {
 /** What a current host answers: shell containment is not proven there yet. */
 const CURRENT_SUPPORT: TrialAccessSupport = {
   isolated: true,
-  workspaceWrites: 'confined',
+  workspaceWrites: 'not-confined',
   filesOutsideWorkspace: 'not-denied',
   hardCostCap: false
 }
@@ -59,7 +59,8 @@ const BINDING: MeasuredBinding = {
     hardCostCap: true
   },
   by: { kind: 'user', id: 'owner' },
-  at: NOW
+  at: NOW,
+  expiresAt: NOW + 86_400_000
 }
 
 const TRIAL: PlannedTrial = {
@@ -317,7 +318,9 @@ it('reads every conformance scenario the same way', () => {
     ).toEqual(scenario.codes)
   }
   expect(trialGuaranteeProblems(CONTRACTS, CURRENT_SUPPORT).map(({ code }) => code)).toEqual([
-    'files_outside_not_denied'
+    'writes_not_confined',
+    'files_outside_not_denied',
+    'cost_cap_not_hard'
   ])
   expect(trialEnforcesLimits(QUALIFIED_SUPPORT)).toBe(true)
   expect(trialEnforcesLimits(CURRENT_SUPPORT)).toBe(false)
@@ -330,10 +333,10 @@ it('refuses before any dispatch while the host cannot prove containment', async 
   expect(reply).toMatchObject({
     status: 'not-started',
     isUnavailable: false,
-    reason: { code: 'files_outside_not_denied' }
+    reason: { code: 'writes_not_confined' }
   })
   expect(fake.starts).toEqual([])
-  expect(materialized).toEqual([])
+  expect(materialized).toHaveLength(1)
 })
 
 it('starts one isolated chat in the disposable workspace, held to the binding', async () => {
@@ -667,9 +670,27 @@ it('scores a sealed trial with the base scorer and spoils without one', async ()
   })
 })
 
+it('refuses at dispatch when materializing took the send past its expiry', async () => {
+  const fake = fakeHosts(QUALIFIED_SUPPORT)
+  let clock = NOW
+  const { launcher } = launcherWith(fake, {
+    now: () => clock,
+    materialize: async (trial) => {
+      clock = NOW + 400_000
+      return { hostWorkspaceId: `host-${trial.ordinal}`, prompt: 'late' }
+    }
+  })
+  expect(await launcher.start(SEND)).toMatchObject({
+    status: 'not-started',
+    isUnavailable: false,
+    reason: { code: 'measured_send_expired' }
+  })
+  expect(fake.starts).toEqual([])
+})
+
 it('names a drifted capability and an unusable timeout in the binding', () => {
   const probe = { contracts: CONTRACTS, support: { ...QUALIFIED_SUPPORT, hardCostCap: false } }
-  expect(bindingProblems(BINDING, probe, SEND).map(({ code }) => code)).toEqual([
+  expect(bindingProblems(BINDING, probe, SEND, NOW).map(({ code }) => code)).toEqual([
     'measured_capability_changed'
   ])
   const short = { ...BINDING, activeMs: 5_000 }

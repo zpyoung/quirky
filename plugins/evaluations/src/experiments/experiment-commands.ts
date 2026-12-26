@@ -176,6 +176,7 @@ function measuredSummary(store: RecordedStore, wanted: string) {
         costMicros: binding.costMicros,
         activeMs: binding.activeMs,
         hardCostCap: binding.support.hardCostCap,
+        expiresAt: binding.expiresAt,
         by: binding.by.id,
         at: binding.at
       }

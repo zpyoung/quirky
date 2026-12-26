@@ -23,7 +23,9 @@ export const TRIAL_CONTRACTS = [
 
 /**
  * Why the host as probed cannot run a measured trial, one machine-readable reason each. Empty
- * means it can. A missing field is a missing guarantee: older hosts get no benefit of the doubt.
+ * means it can. A measured trial needs a provable spend maximum before billable work, so a
+ * between-replies cost limit does not qualify. A missing field is a missing guarantee: older
+ * hosts get no benefit of the doubt.
  */
 export function trialGuaranteeProblems(
   contracts: Readonly<Record<string, number>>,
@@ -40,6 +42,9 @@ export function trialGuaranteeProblems(
   }
   if (support.filesOutsideWorkspace !== 'denied') {
     problems.push(decisionReason('files_outside_not_denied', 'filesOutsideWorkspace'))
+  }
+  if (support.hardCostCap !== true) {
+    problems.push(decisionReason('cost_cap_not_hard', 'hardCostCap'))
   }
   return problems
 }
@@ -72,8 +77,9 @@ const QUALIFIED: TrialAccessSupport = {
 
 /**
  * Conformance fixtures for the lanes that consume measured trials (FAB-21, FAB-26): the same host
- * answers must be read the same way everywhere. The last scenario is a current host: confined
- * writes, but shell containment unproven, so measured mode stays disabled there.
+ * answers must be read the same way everywhere. The `current-host` scenario is what a host answers
+ * today: file tools held by hooks, but no every-tool or shell containment claim and no hard cost
+ * cap, so measured mode stays disabled there until each answer is proven on a signed-in Mac.
  */
 export const GUARANTEE_SCENARIOS: readonly GuaranteeScenario[] = [
   { name: 'qualified', contracts: ALL_CONTRACTS, support: QUALIFIED, codes: [] },
@@ -86,7 +92,8 @@ export const GUARANTEE_SCENARIOS: readonly GuaranteeScenario[] = [
       'contract_missing',
       'contract_missing',
       'writes_not_confined',
-      'files_outside_not_denied'
+      'files_outside_not_denied',
+      'cost_cap_not_hard'
     ]
   },
   {
@@ -102,15 +109,20 @@ export const GUARANTEE_SCENARIOS: readonly GuaranteeScenario[] = [
     codes: ['writes_not_confined']
   },
   {
-    name: 'shell-unproven',
+    name: 'current-host',
     contracts: ALL_CONTRACTS,
-    support: { ...QUALIFIED, filesOutsideWorkspace: 'not-denied', hardCostCap: false },
-    codes: ['files_outside_not_denied']
+    support: {
+      isolated: true,
+      workspaceWrites: 'not-confined',
+      filesOutsideWorkspace: 'not-denied',
+      hardCostCap: false
+    },
+    codes: ['writes_not_confined', 'files_outside_not_denied', 'cost_cap_not_hard']
   },
   {
     name: 'between-replies-cost',
     contracts: ALL_CONTRACTS,
     support: { ...QUALIFIED, hardCostCap: false },
-    codes: []
+    codes: ['cost_cap_not_hard']
   }
 ]

@@ -28,6 +28,7 @@ import {
 import {
   bindingProblems,
   loadMeasuredBinding,
+  MEASURED_APPROVAL_MS,
   measuredBindingOf,
   measuredTrialBySend,
   measuredTrialBySession,
@@ -294,7 +295,8 @@ export function approveMeasuredRun(
     activeMs: plan.limits.perTrial.activeMs,
     probe,
     by,
-    at: Date.now()
+    at: Date.now(),
+    expiresAt: plan.limits.deadlineAt ?? Date.now() + MEASURED_APPROVAL_MS
   })
   const problems = bindingProblems(binding, probe, {
     planDigest: digest,

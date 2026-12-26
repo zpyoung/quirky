@@ -26,6 +26,9 @@ export const MEASURED_TRIAL = 'measured-trial'
 /** The smallest active time a host chat limit accepts (`sessionLimitsSchema`). */
 export const LEAST_ACTIVE_MS = 10_000
 
+/** How long an approval lasts when the plan itself has no deadline. */
+export const MEASURED_APPROVAL_MS = 30 * 86_400_000
+
 const agentName = z.string().min(1).max(64)
 
 /**
@@ -51,7 +54,9 @@ export const measuredBindingSchema = z.strictObject({
     hardCostCap: z.boolean()
   }),
   by: actorSchema,
-  at: epochMsSchema
+  at: epochMsSchema,
+  /** No trial starts after this. A resumed run re-verifies it at dispatch, not only at approval. */
+  expiresAt: epochMsSchema
 })
 
 export type MeasuredBinding = z.infer<typeof measuredBindingSchema>
@@ -198,9 +203,13 @@ export function openMeasuredTrials(store: RecordedStore, experimentId: string): 
 export function bindingProblems(
   binding: MeasuredBinding,
   probe: MeasuredProbe,
-  send: Pick<TrialSend, 'planDigest' | 'limits'>
+  send: Pick<TrialSend, 'planDigest' | 'limits'>,
+  now: number = Date.now()
 ): DecisionReason[] {
   const problems: DecisionReason[] = []
+  if (now > binding.expiresAt) {
+    problems.push(decisionReason('measured_approval_expired', 'expiresAt'))
+  }
   if (binding.planDigest !== send.planDigest) {
     problems.push(decisionReason('measured_plan_changed', binding.planDigest))
   }
@@ -237,6 +246,7 @@ export function measuredBindingOf(input: {
   probe: MeasuredProbe
   by: Actor
   at: number
+  expiresAt: number
 }): MeasuredBinding {
   const { probe } = input
   return {
@@ -260,6 +270,7 @@ export function measuredBindingOf(input: {
       hardCostCap: probe.support.hardCostCap === true
     },
     by: input.by,
-    at: input.at
+    at: input.at,
+    expiresAt: input.expiresAt
   }
 }

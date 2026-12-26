@@ -65,7 +65,7 @@ const refused = (reason: DecisionReason, isUnavailable: boolean): LaunchReply =>
 /**
  * The production trial launcher: one isolated chat per send, in a disposable copy of the case,
  * held to the binding's spend and time by the host's own limits. It starts nothing while the
- * probed guarantees or the binding do not hold, and it never retries an unrestricted session:
+ * probed guarantees or the binding do not hold at dispatch, and it never retries an unrestricted session:
  * `isolation` is part of every start, and a host that will not isolate refuses before dispatch.
  */
 export function measuredLauncher(deps: MeasuredLauncherDeps): TrialLauncher {
@@ -79,16 +79,6 @@ export function measuredLauncher(deps: MeasuredLauncherDeps): TrialLauncher {
       if (now() > send.expiresAt) {
         return refused(decisionReason('measured_send_expired', operationId), false)
       }
-      const support = await hosts
-        .accessSupport({ projectKey, agent: binding.agent })
-        .catch(() => null)
-      if (support === null) {
-        return refused(decisionReason('measured_support_unknown', operationId), true)
-      }
-      const problems = bindingProblems(binding, { contracts, support }, send)
-      if (problems.length > 0) {
-        return refused(problems[0], false)
-      }
       let made: Awaited<ReturnType<MeasuredLauncherDeps['materialize']>>
       try {
         made = await deps.materialize(trial, operationId)
@@ -101,6 +91,21 @@ export function measuredLauncher(deps: MeasuredLauncherDeps): TrialLauncher {
         return code
           ? refused(decisionReason(code, operationId), false)
           : refused(decisionReason('measured_materialize_failed', operationId), true)
+      }
+      // Materializing can take a while: the send, the approval and the host guarantees are all
+      // re-verified at dispatch, immediately before the billable call, never only at probe time.
+      if (now() > send.expiresAt) {
+        return refused(decisionReason('measured_send_expired', operationId), false)
+      }
+      const support = await hosts
+        .accessSupport({ projectKey, agent: binding.agent })
+        .catch(() => null)
+      if (support === null) {
+        return refused(decisionReason('measured_support_unknown', operationId), true)
+      }
+      const problems = bindingProblems(binding, { contracts, support }, send, now())
+      if (problems.length > 0) {
+        return refused(problems[0], false)
       }
       const started = await hosts
         .startChat({

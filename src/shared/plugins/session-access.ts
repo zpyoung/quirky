@@ -19,8 +19,8 @@ export const sessionAccessSupportResult = z.strictObject({
   /** `denied` only once that was seen to hold for shell commands and file tools. */
   filesOutsideWorkspace: z.enum(['denied', 'not-denied']),
   /**
-   * File tools of an isolated chat, edits included, are held to its workspace (control files such as
-   * `.git` writes denied). Shell containment is `filesOutsideWorkspace`. Absent on older hosts.
+   * Every tool the agent may use is held to its workspace, shell commands included. A host that
+   * holds only its file tools there must still answer `not-confined`. Absent on older hosts.
    */
   workspaceWrites: z.enum(['confined', 'not-confined']).optional(),
   /**
