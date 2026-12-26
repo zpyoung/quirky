@@ -10,20 +10,26 @@ import {
   type AgentJournalItemBody
 } from '../../../shared/agent-session-journal-types'
 import { agentJournalTurnBody } from '../../../shared/agent-session-turn-record'
+import type { AgentChildWorkView } from '../../../shared/agent-status-child-work-view'
 import type { StructuredAgentSessionHost } from '../agent-session-wire/structured-agent-session-host'
 import { HOST_TEST_SESSION as SESSION } from '../agent-session-wire/structured-agent-session-host-test-data'
 import {
   attachParams,
   CALLER,
   envelope,
-  hostTestState
+  hostTestState,
+  serveHostTestChildWork
 } from '../agent-session-wire/structured-agent-session-host-test-harness'
+import { childRecord } from '../agent-session-wire/structured-agent-session-restart-resume-test-harness'
 
 let host: StructuredAgentSessionHost
+let children: AgentChildWorkView[]
 
 beforeEach(async () => {
   const state = hostTestState()
   ;({ host } = state)
+  children = []
+  serveHostTestChildWork(() => children)
   const workspace = join(state.root, 'workspace')
   await mkdir(workspace)
   host.deps.resolveWorkspacePath = async () => workspace
@@ -96,4 +102,14 @@ it('makes no new chat before everyone who works for the old one is proven gone',
   expect(create).toHaveBeenCalledTimes(1)
   const { sessionId, messageId } = create.mock.calls[0]?.[0] ?? {}
   expect(carried).toEqual([[SESSION, { sessionId, messageId }]])
+})
+
+it('says that what the agent left running in the background is stopped too', async () => {
+  expect(await host.freshStarts.preview(SESSION, { person: true })).toMatchObject({
+    isWorking: false
+  })
+  children = [childRecord({ id: 'left-running', kind: 'unknown' })]
+  expect(await host.freshStarts.preview(SESSION, { person: true })).toMatchObject({
+    isWorking: true
+  })
 })
