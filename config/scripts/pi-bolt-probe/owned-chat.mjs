@@ -150,15 +150,17 @@ export async function ownedChat(
   return talkingTo(chat, plugins, { workspaceId, project: grant, workstreamId })
 }
 
+const byArea = (items) =>
+  Object.fromEntries(
+    items.flatMap(({ id, status, reason }) =>
+      id.startsWith('ownership:') ? [[id.slice('ownership:'.length), reason ?? status]] : []
+    )
+  )
+
 function talkingTo(chat, plugins, { workspaceId, project, workstreamId }) {
   let turns = 0
   const checklist = async () => (await currentRow(chat))?.checklist ?? null
-  const items = async () =>
-    Object.fromEntries(
-      ((await checklist())?.items ?? []).flatMap(({ id, status, reason }) =>
-        id.startsWith('ownership:') ? [[id.slice('ownership:'.length), reason ?? status]] : []
-      )
-    )
+  const items = async () => byArea((await checklist())?.items ?? [])
   const results = () => toolResults(chat.requests().at(-1))
   return Object.assign(chat, {
     /** The agent makes these calls, one after another, and stops. */
@@ -174,6 +176,12 @@ function talkingTo(chat, plugins, { workspaceId, project, workstreamId }) {
       (await chat.rows()).findLast(({ body }) => body.key === 'status:quirky:ownership')?.body
         .payload?.head,
     items,
+    /** What the host itself says of the present files, once it has read them. */
+    heldNow: () =>
+      eventually('the owners of the latest files to be read', async () => {
+        const held = await chat.sessions.changeOwnership.held(chat.sessionId)
+        return held.every(({ reason }) => reason !== 'ownership_being_read') && byArea(held)
+      }),
     /** Waits until what holds the work, by area, is exactly this. */
     holds: (expected, limitMs) =>
       eventually(
@@ -231,3 +239,4 @@ export const plans = (title, ...changes) => uses(OWNERS, { action: 'plan', title
 export const status = uses(OWNERS, { action: 'status' })
 export const edits = (file, content = 'changed\n') => uses('write', { path: file, content })
 export const runs = (command) => uses('bash', { command })
+export const append = (file) => runs(`echo more >> ${file}`)

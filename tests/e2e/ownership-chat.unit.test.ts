@@ -27,7 +27,7 @@ const DOMAINS = ['issues', 'pipelines', 'workstreams', 'notes']
 let host: OwnershipHost
 let tree: Tree
 let records: HarnessBridgeRecords
-let plugin: 'granted' | 'taken away' | 'broken'
+let plugin: 'granted' | 'taken away' | 'broken' | 'fails to check'
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 24, 9) })
@@ -70,7 +70,7 @@ function openChat(deps: Partial<ChatOwnershipDeps> = {}): ChatOwnership {
         if (plugin === 'broken') {
           throw new Error('The plugins could not be read')
         }
-        return plugin === 'granted'
+        return plugin !== 'taken away'
           ? {
               status: 'ready',
               plugin: { pluginKey: 'quirky.ownership', generation: 'current', projectKey: PROJECT }
@@ -78,6 +78,9 @@ function openChat(deps: Partial<ChatOwnershipDeps> = {}): ChatOwnership {
           : { status: 'unavailable', reason: 'not-granted' }
       },
       call: async (_chat, _plugin, action, input) => {
+        if (plugin === 'fails to check' && action === 'ownership_check') {
+          return { status: 'failed', code: 'plugin_failed' }
+        }
         const answer = await host.call(action, input, { agent: 'chat', session, workspace })
         return answer.ok
           ? { status: 'ok', value: answer.value }
@@ -89,6 +92,7 @@ function openChat(deps: Partial<ChatOwnershipDeps> = {}): ChatOwnership {
     folder: async () => tree.path,
     files: async () => (await workspaceTree(tree.path)).tree,
     isWorking: () => false,
+    isUntouched: () => true,
     recheck: () => {},
     delegation: () => null,
     records,
@@ -189,6 +193,27 @@ it('holds nothing once a person takes the plugin away, but does while the plugin
   chat.stop()
 })
 
+it('holds work of unknown owners until the plugin says that nothing here needs a decision', async () => {
+  const chat = openChat()
+  await chat.available()
+  change(RECONCILE)
+  plugin = 'fails to check'
+  expect(await holds(chat)).toEqual({ 'ownership:*': 'ownership_unreadable' })
+
+  await host.act({ action: 'domain.enforce', domain: 'issues', enforced: false })
+  await chat.target(RECONCILE, null)
+  expect(await holds(chat)).toEqual({})
+  chat.stop()
+})
+
+it('holds what the agent may have changed before anybody could look', async () => {
+  change(RECONCILE)
+  const chat = openChat({ isUntouched: () => false })
+  await chat.available()
+  expect(await holds(chat)).toEqual({ 'ownership:issues': 'ownership_waiting' })
+  chat.stop()
+})
+
 it('sends no more questions in a day than a chat may', async () => {
   const chat = openChat()
   await chat.available()
@@ -227,7 +252,19 @@ it('leaves an area to specialists only where they work in copies, and counts onl
   expect(await holds(chat)).toMatchObject({
     'ownership:exclusive:issues': 'ownership_outside_delegation'
   })
+  // A specialist's copy starts with that change in it, and so does what it hands back.
+  left.base = (await workspaceTree(tree.path)).tree
+  change(RECONCILE)
   left.tree = (await workspaceTree(tree.path)).tree
+  expect(await holds(chat)).toMatchObject({
+    'ownership:exclusive:issues': 'ownership_outside_delegation'
+  })
+  plugin = 'broken'
+  expect(await chat.held()).toContainEqual(
+    expect.objectContaining({ id: 'ownership:exclusive:issues', reason: 'ownership_being_read' })
+  )
+  plugin = 'granted'
+  left.base = start.tree
   later(1)
   change(NOTES)
   expect(await holds(chat)).toMatchObject({ 'ownership:exclusive:issues': 'passed' })

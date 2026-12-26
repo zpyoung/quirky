@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
-import { change, edits, FILES, ownedChat, plans, runs, status } from './owned-chat.mjs'
+import { append, change, edits, FILES, ownedChat, plans, runs, status } from './owned-chat.mjs'
+import { OWNERSHIP } from './running-ownership.mjs'
+import { PLUGIN_WORKSPACES } from './running-plugin-service.mjs'
 
-const append = (file) => runs(`echo more >> ${file}`)
 const enforced = ['pipelines']
 
 const revisionCase = {
@@ -123,10 +124,76 @@ const backgroundCase = {
   }
 }
 
+const unreadCase = {
+  title:
+    'work whose owners were never looked up is held while that takes long, when it fails, and then for its owner',
+  async run(rig) {
+    const { service } = rig.plugins
+    const chat = await ownedChat(rig, { enforced })
+    const { invokeCommand } = service
+    const answer = Promise.withResolvers()
+    service.invokeCommand = (...call) =>
+      call[2]?.name === 'ownership_check' ? answer.promise : invokeCommand(...call)
+    await chat.does(append(FILES.pipelines))
+    await chat.holds({ '*': 'ownership_being_read' })
+    answer.reject(new Error('The worker stopped'))
+    await chat.holds({ '*': 'ownership_unreadable' })
+    service.invokeCommand = invokeCommand
+    await chat.holds({ pipelines: 'ownership_waiting' }, 90_000)
+    await chat.asksOnly('Pipelines')
+  }
+}
+
+const releasedCase = {
+  title:
+    'nothing stays held in the chat after the edit is undone, the grant is taken back or the module is off',
+  async run(rig) {
+    const { plugins } = rig
+    const chat = await ownedChat(rig, { enforced })
+    const isReleased = async (limitMs) => {
+      await chat.holds({}, limitMs)
+      assert.deepEqual((await chat.checklist()).items, [])
+    }
+    await chat.does(append(FILES.pipelines))
+    await chat.holds({ pipelines: 'ownership_waiting' })
+    await chat.does(runs(`git checkout -q -- ${FILES.pipelines}`))
+    await isReleased()
+
+    await chat.does(append(FILES.pipelines))
+    await chat.holds({ pipelines: 'ownership_waiting' })
+    await plugins.setGrants(OWNERSHIP, [])
+    await chat.does(runs('true'))
+    await isReleased()
+    await plugins.setGrants(OWNERSHIP, [PLUGIN_WORKSPACES['git-worktree'].grant])
+    await chat.does(runs('true'))
+    await chat.holds({ pipelines: 'ownership_waiting' })
+
+    // Nobody writes to this chat again.
+    await chat.decide('extension', { modules: ['check-plan'], allowUntested: true })
+    await isReleased(90_000)
+  }
+}
+
+const grantedLaterCase = {
+  title: 'work from before the plugin was granted needs its decision too',
+  async run(rig) {
+    const chat = await ownedChat(rig, { enforced, grants: [] })
+    await chat.does(edits(FILES.pipelines))
+    assert.deepEqual(await chat.items(), {})
+    await rig.plugins.setGrants(OWNERSHIP, [PLUGIN_WORKSPACES['git-worktree'].grant])
+    await chat.does(runs('true'))
+    await chat.holds({ pipelines: 'ownership_waiting' })
+    await chat.asksOnly('Pipelines')
+  }
+}
+
 export const ownershipDecisionCases = [
   revisionCase,
   silenceCase,
   objectionCase,
   selfReviewCase,
-  backgroundCase
+  backgroundCase,
+  unreadCase,
+  releasedCase,
+  grantedLaterCase
 ]
