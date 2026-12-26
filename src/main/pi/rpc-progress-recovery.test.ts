@@ -565,7 +565,6 @@ describe('PiRpcProgressRecovery through PiRpcTurns', () => {
   afterEach(async () => {
     await closeProviderTimelineRigs()
   })
-
   it.each(['observe', 'advise'] as const)(
     'shows guidance at the idle boundary in %s mode without starting a turn',
     async (mode) => {
