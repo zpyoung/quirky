@@ -65,7 +65,8 @@ export async function runningCard(chat, title) {
 export async function nothingRuns(chat, pids) {
   assert.ok(pids.length > 0)
   await eventually('the programs to end', () => !pids.some(isAlive))
-  assert.deepEqual(chat.taskPids(), [])
+  // The host hears of an end a moment after it.
+  await eventually('the records to name no program', () => chat.taskPids().length === 0)
 }
 
 export const delegationCases = [
