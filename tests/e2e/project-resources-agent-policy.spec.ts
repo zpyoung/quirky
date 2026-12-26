@@ -91,6 +91,7 @@ test('reviews an agent suggestion in the panel and explains a human-only exclusi
       await capturePanel(page, frame, 'agent-suggestion-accepted')
       await expect(access).toContainText('accepted')
 
+      const item = access.locator('.agent-manifest-item', { hasText: 'Release note' })
       await runResources(page, 'policies.setOverride', {
         projectKey: project,
         operationId: operation(),
@@ -99,8 +100,8 @@ test('reviews an agent suggestion in the panel and explains a human-only exclusi
         policy: 'human-only'
       })
       await frame.getByRole('button', { name: 'Refresh' }).click()
-      await expect(access).toContainText('human-only', { timeout: 30_000 })
-      await expect(access).toContainText('excluded')
+      await expect(item).toContainText('human-only', { timeout: 30_000 })
+      await expect(item).toContainText('excluded')
 
       const refused = z.object({ ok: z.literal(false), code: z.string() }).parse(
         await runResources(page, 'policies.setOverride', {
@@ -113,6 +114,8 @@ test('reviews an agent suggestion in the panel and explains a human-only exclusi
       )
       expect(refused.code).toBe('invalid_argument')
 
+      // A private (people-only) source stays excluded even under a permissive override:
+      // no policy widens what visibility denies.
       await runResources(page, 'policies.setOverride', {
         projectKey: project,
         operationId: operation(),
@@ -121,8 +124,31 @@ test('reviews an agent suggestion in the panel and explains a human-only exclusi
         policy: 'reference'
       })
       await frame.getByRole('button', { name: 'Refresh' }).click()
-      await expect(access).toContainText('reference', { timeout: 30_000 })
-      await expect(access).toContainText('reference-only')
+      await expect(item).toContainText('human-only', { timeout: 30_000 })
+      await expect(item).toContainText('excluded')
+
+      // Sharing to agents is the user's own normal command; assert it landed before
+      // relying on the override, instead of assuming visibility from the save.
+      const shared = z
+        .object({
+          ok: z.literal(true),
+          value: z.looseObject({
+            entry: z.looseObject({ id: z.string(), visibility: z.literal('agents') })
+          })
+        })
+        .parse(
+          await runResources(page, 'resources.share', {
+            projectKey: project,
+            operationId: operation(),
+            id: entry.id,
+            expectedRevision: entry.revision,
+            visibility: 'agents'
+          })
+        ).value.entry
+      expect(shared.id).toBe(entry.id)
+
+      await frame.getByRole('button', { name: 'Refresh' }).click()
+      await expect(item).toContainText('reference-only', { timeout: 30_000 })
       await capturePanel(page, frame, 'agent-manifest-panel')
     })
   })
