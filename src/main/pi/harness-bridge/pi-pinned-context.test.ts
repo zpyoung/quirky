@@ -156,18 +156,21 @@ describe('pinned-context hook enforcement', () => {
     expect(JSON.stringify(retry).match(/REQUIRED-MARKER-42/g)).toHaveLength(1)
     expect(bridge.requests.filter((name) => name === 'manifest')).toHaveLength(2)
 
-    await providerOf(bridge)(
-      { payload: { messages: [{ role: 'user', content: 'PINNED-TEXT REQUIRED-MARKER-42 orig' }] } },
-      run
-    )
+    // The provider payload is the hook's real output, not fabricated text.
+    await providerOf(bridge)({ payload: { messages: retry?.messages } }, run)
     const sent = bridge.reports.filter(([name]) => name === 'request-sent')
     expect(sent).toHaveLength(1)
-    expect(sent[0]?.[1]).toMatchObject({
-      entries: expect.arrayContaining([{ id: 'pin_1' }, { id: 'res_req' }])
-    })
-    const sentFrame = sent[0] as [string, { entries: { id: string }[] }]
-    const sentEntries = sentFrame[1].entries
-    expect(sentEntries.map((entry) => entry.id)).not.toContain('res_handle')
+    const sentFrame = sent[0] as [
+      string,
+      { copies: number; entries: { id: string; revision: string; count: number }[] }
+    ]
+    expect(sentFrame[1].copies).toBe(1)
+    expect(sentFrame[1].entries).toContainEqual(
+      expect.objectContaining({ id: 'res_req', revision: '2', count: 1 })
+    )
+    expect(sentFrame[1].entries.map((entry) => entry.id)).toContain('pin_1')
+    expect(sentFrame[1].entries.map((entry) => entry.id)).not.toContain('res_handle')
+    expect(sentFrame[1].entries.map((entry) => entry.id)).not.toContain('res_hidden')
     // Persisted manifest reports never echo approved text back.
     const manifestReports = bridge.reports.filter(([name]) => name === 'manifest')
     expect(JSON.stringify(manifestReports)).not.toContain('REQUIRED-MARKER-42')
@@ -219,9 +222,7 @@ describe('pinned-context hook enforcement', () => {
   it('keeps pins flowing and the run alive when the manifest is unavailable', async () => {
     const bridge = fakeBridge({
       effective,
-      manifest: async () => {
-        throw new Error('no such request')
-      }
+      manifest: async () => ({ status: 'unavailable' as const })
     })
     const abort = vi.fn()
     const started = bridge.listeners.get('agent_start') as (

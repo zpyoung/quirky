@@ -81,7 +81,9 @@ async function readRequest(
     entries: entries.map(({ id, revision }) => ({
       id,
       revision,
-      count: occurrences(texts, `<quirky-entry id="${id}" revision="${revision}"`)
+      count:
+        occurrences(texts, `<quirky-entry id="${id}" revision="${revision}"`) +
+        occurrences(texts, `"resourceId":"${id}"`)
     })),
     parts: {
       system: estimatedPart(system),

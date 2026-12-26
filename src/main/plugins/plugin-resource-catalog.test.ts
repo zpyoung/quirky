@@ -456,11 +456,12 @@ describe('a task that may use only some resources', () => {
 })
 
 describe('a task policy over the catalog', () => {
-  const { onDemand, frozen } = TASK_RESOURCES
+  const { onDemand, frozen, hiddenMarker } = TASK_RESOURCES
   let policySessions = 0
 
   beforeEach(() => {
     host.source.set('bld_release', { title: 'Release', status: 'passed' })
+    host.source.set(`bld_${hiddenMarker}`, { title: hiddenMarker, status: 'running' })
   })
 
   it('never offers a human-only resource, not even as a count', async () => {
