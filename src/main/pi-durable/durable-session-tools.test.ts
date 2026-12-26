@@ -43,6 +43,7 @@ function harness(options: {
   cancelled?: unknown[]
   delivered?: string[]
   waiting?: () => boolean
+  waitingUnknown?: boolean
   disconnect?: () => boolean
   deliveryFailures?: string[]
   files?: () => string
@@ -63,7 +64,11 @@ function harness(options: {
       pinnedPath: () => null,
       readCheckPlan: () => reader as never,
       correctionsLeft: options.left ?? (() => null),
-      personMessageWaiting: options.waiting,
+      personMessageWaiting: options.waitingUnknown
+        ? async () => null
+        : options.waiting
+          ? async () => () => options.waiting?.() ?? false
+          : undefined,
       admitChild: options.admitChild
         ? (_sessionId, parentTaskId, detached) => {
             options.admitChild?.(parentTaskId, detached)
@@ -201,6 +206,16 @@ describe('correction reservation settlement across restarts', () => {
 })
 
 describe('a newer instruction races a delayed verification wake', () => {
+  function waitingOf(run: unknown): () => boolean {
+    if (run && typeof run === 'object' && 'messageWaiting' in run) {
+      const waiting = run.messageWaiting
+      if (typeof waiting === 'function') {
+        // SAFETY: narrowed to a function above; the harness only ever passes CorrectionRuns.
+        return waiting as () => boolean
+      }
+    }
+    throw new Error('decision run without a messageWaiting predicate')
+  }
   it('spends no correction while the instruction waits, even across a disconnect, then exactly one', async () => {
     const state = { waiting: false, disconnected: false }
     let status: VerificationStatus = 'pending'
@@ -245,8 +260,7 @@ describe('a newer instruction races a delayed verification wake', () => {
     await vi.waitFor(() => expect(wakes(second.sent)).toHaveLength(1))
     await second.verify('req-race')
     expect(runs).toHaveLength(1)
-    const firstRun = runs[0] as { messageWaiting: () => boolean }
-    expect(firstRun.messageWaiting()).toBe(true)
+    expect(waitingOf(runs[0])()).toBe(true)
     expect(second.settled).toEqual([])
     expect(new PiDurableToolReceipts(directory).openVerificationWaits()).toEqual([])
     const answer = second.sent.find((entry) => entry.payload.call === 'c-req-race')
@@ -276,7 +290,80 @@ describe('a newer instruction races a delayed verification wake', () => {
     expect(result).toMatchObject({ status: 'passed', revisionDigest: 'rev-b' })
     expect(new PiDurableToolReceipts(directory).openVerificationWaits()).toEqual([])
   })
+
+  it('suppresses a reserved correction when an instruction lands during the decision', async () => {
+    let waitingNow = false
+    let atAdmission: boolean | null = null
+    const runs: unknown[] = []
+    const decide = async (run: unknown) => {
+      runs.push(run)
+      atAdmission = waitingOf(run)()
+      waitingNow = true
+      return {
+        action: 'correct',
+        operationId: 'op-late',
+        remaining: 0,
+        message: 'fix',
+        budget: { workMs: 1, costMicros: 1 }
+      }
+    }
+    const { verify, settled, sent } = harness({
+      status: () => 'failed',
+      left: () => 1,
+      decide,
+      waiting: () => waitingNow
+    })
+    await verify('req-late')
+    expect(atAdmission).toBe(false)
+    expect(settled).toEqual(['op-late:not-continued'])
+    expect(new PiDurableToolReceipts(directory).correctionReservation('req-late')).not.toBeNull()
+    const answer = sent.find((entry) => entry.payload.call === 'c-req-late')
+    const result = answer?.payload.result as { correctionAllowed?: boolean }
+    expect(result.correctionAllowed).not.toBe(true)
+    waitingNow = false
+    await verify('req-late')
+    await verify('req-late', 1)
+    expect(runs).toHaveLength(1)
+    expect(settled).toEqual(['op-late:not-continued'])
+  })
+
+  it('fails closed when the journal cannot be read on a real host', async () => {
+    let waitingAtDecide: boolean | null = null
+    const decide = async (run: unknown) => {
+      waitingAtDecide = waitingOf(run)()
+      return { action: 'finish', reason: 'message-waiting', remaining: 1, operationId: null }
+    }
+    const { verify, settled } = harness({
+      status: () => 'failed',
+      left: () => 1,
+      decide,
+      waitingUnknown: true
+    })
+    await verify('req-unknown')
+    expect(waitingAtDecide).toBe(true)
+    expect(settled).toEqual([])
+  })
+
+  it('keeps the legacy no-service path when no waiting provider is wired', async () => {
+    let waitingAtDecide: boolean | null = null
+    const decide = async (run: unknown) => {
+      waitingAtDecide = waitingOf(run)()
+      return {
+        action: 'correct',
+        operationId: 'op-legacy',
+        remaining: 0,
+        message: 'fix',
+        budget: { workMs: 1, costMicros: 1 }
+      }
+    }
+    const { verify, settled } = harness({ status: () => 'failed', left: () => 1, decide })
+    await verify('req-legacy')
+    expect(waitingAtDecide).toBe(false)
+    await verify('req-legacy', 1)
+    expect(settled).toEqual(['op-legacy:started'])
+  })
 })
+
 describe('child admission before creation', () => {
   it('refuses the child when admission refuses', async () => {
     const { tools, sent } = harness({

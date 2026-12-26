@@ -20,6 +20,7 @@ import {
   durableScopeKey
 } from './durable-tool-scope'
 import {
+  durablePersonWaiting,
   durableVerificationVerdict,
   type PiDurableVerificationVerdict
 } from './durable-verification'
@@ -53,7 +54,7 @@ export type PiDurableSessionToolDeps = {
   projectKey?: (workspaceId: string) => string | null | Promise<string | null>
   readCheckPlan?: (sessionId: string) => PiDurableCheckPlanReader | null
   correctionsLeft?: (sessionId: string) => number | null
-  personMessageWaiting?: (sessionId: string) => unknown // fail-closed: unknown reads as waiting
+  personMessageWaiting?: (sessionId: string) => unknown // resolves to a live sync predicate, or null when the journal cannot be read (fail-closed); absent is the legacy no-service path
   ownerApprovals?: PiDurableOwnerApprovalsPort
   /** Records one durable child frame; resolves to its ledger root id for persistence. */
   recordChild?: (
@@ -167,20 +168,16 @@ export class PiDurableSessionTools {
     })
     // A restart rebinds what the receipt store persisted: open correction reservations and
     // parked verification waits, reconciling each wait with one wake.
-    for (const open of receipts.openCorrectionReservations()) {
-      this.pendingCorrections.set(open.requestKey, open.operationId)
-    }
+    const pending = this.pendingCorrections
+    receipts
+      .openCorrectionReservations()
+      .forEach((open) => pending.set(open.requestKey, open.operationId))
     this.seedVerificationWakes()
   }
 
-  private wakeScope(): string {
-    return `${this.deps.hostId}:${this.deps.sessionId}:${this.wakeScopeKey}`
-  }
-
   private seedVerificationWakes(): void {
-    for (const wait of this.receipts.openVerificationWaits()) {
-      this.watchVerification(wait.requestKey, wait.revisionDigest, true)
-    }
+    const waits = this.receipts.openVerificationWaits()
+    waits.forEach((wait) => this.watchVerification(wait.requestKey, wait.revisionDigest, true))
   }
 
   /**
@@ -200,7 +197,8 @@ export class PiDurableSessionTools {
     existing?.unwatch()
     this.verificationWakes.delete(requestKey)
     this.receipts.recordVerificationWait(requestKey, revisionDigest)
-    const unwatch = watchDurableVerification(this.deps.sessionId, this.wakeScope(), () =>
+    const scope = `${this.deps.hostId}:${this.deps.sessionId}:${this.wakeScopeKey}`
+    const unwatch = watchDurableVerification(this.deps.sessionId, scope, () =>
       this.wakeWorker(requestKey)
     )
     this.verificationWakes.set(requestKey, { revisionDigest, unwatch })
@@ -219,18 +217,12 @@ export class PiDurableSessionTools {
   private wakeWorker(requestKey: string): void {
     // A failed wake is reported but never silences later publishes: a restarted worker
     // reconciles from the next one, and publishes are evidence events, not a timer.
-    void this.deps
-      .request('verification-wake', { requestKey })
-      .catch((error: unknown) =>
-        this.deps.onDeliveryFailure?.('Verification wake was not delivered', error)
-      )
+    void this.deps.request('verification-wake', { requestKey }).catch((error: unknown) => {
+      this.deps.onDeliveryFailure?.('Verification wake was not delivered', error)
+    })
   }
 
   /** Opens the owner card for a write the worker parked, bound to the scope it was asked under. */
-  need(frame: PiDurableApprovalNeeded): void {
-    void this.needAsync(frame).catch(() => undefined)
-  }
-
   private async needAsync(frame: PiDurableApprovalNeeded): Promise<void> {
     const scopeKey = await this.resolver
       .resolve()
@@ -290,17 +282,17 @@ export class PiDurableSessionTools {
       return verdict
     }
     const plan = this.deps.tools.readCheckPlan?.(this.deps.sessionId) ?? null
-    const waiting = await Promise.resolve()
-      .then(() => this.deps.tools.personMessageWaiting?.(this.deps.sessionId))
-      .catch(() => true)
-      .then((answered) => this.deps.tools.personMessageWaiting !== undefined && answered !== false)
+    const messageWaiting = await durablePersonWaiting(
+      this.deps.tools.personMessageWaiting,
+      this.deps.sessionId
+    )
     const run: CorrectionRun = {
       source: 'pi-durable-onYield',
       turnId: this.deps.turnId?.() ?? this.deps.lane.openTurnId,
       calls: [],
       stop: this.stopController.signal,
       messageTakenAt: null,
-      messageWaiting: () => waiting
+      messageWaiting
     }
     if (!plan?.decideCorrection) {
       return verdict
@@ -314,6 +306,11 @@ export class PiDurableSessionTools {
       this.receipts.recordCorrectionReservation(key, decision.operationId)
     } catch (error) {
       this.deps.onReceiptFailed?.(error)
+    }
+    if (messageWaiting()) {
+      this.settle(key, decision.operationId, 'not-continued')
+      this.pendingCorrections.delete(key)
+      return { ...verdict, correctionsLeft: decision.remaining }
     }
     return {
       ...verdict,
@@ -388,7 +385,7 @@ export class PiDurableSessionTools {
   handle(frame: PiDurableFrame): boolean {
     switch (frame.type) {
       case 'approval-needed':
-        this.need(frame)
+        void this.needAsync(frame).catch(() => undefined)
         return true
       case 'child-state': {
         this.deps.noteChild(frame.child, frame.state, frame.detached)

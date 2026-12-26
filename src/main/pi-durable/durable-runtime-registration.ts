@@ -208,7 +208,7 @@ export function piDurableSessionToolDeps(
     },
     personMessageWaiting: async (sessionId) => {
       const journal = await context.host()?.conversationJournal(sessionId)
-      return journal ? waitingForPerson(journal) : false
+      return journal ? () => waitingForPerson(journal) : null
     },
     ownerApprovals: context.deps.ownerApprovals
       ? {

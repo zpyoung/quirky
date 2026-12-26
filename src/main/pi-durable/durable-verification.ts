@@ -92,3 +92,25 @@ export function durableVerificationVerdict(
   }
   return base('passed', revisionDigest, correctionsLeft, failures, pending, null)
 }
+
+/**
+ * Resolves the live person-waiting predicate for one correction decision. An absent read is
+ * the legacy no-service path and never waits; a read that fails or yields no predicate fails
+ * closed, so a delayed wake cannot spend ahead of an instruction nobody could read.
+ */
+export async function durablePersonWaiting(
+  read: ((sessionId: string) => unknown) | undefined,
+  sessionId: string
+) {
+  if (read === undefined) {
+    return () => false
+  }
+  const live = await Promise.resolve()
+    .then(() => read(sessionId))
+    .catch(() => null)
+  if (typeof live === 'function') {
+    // SAFETY: registration wires live waitingForPerson predicates; harnesses wire boolean ones.
+    return live as () => boolean
+  }
+  return () => true
+}

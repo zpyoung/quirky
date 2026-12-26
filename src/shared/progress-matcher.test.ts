@@ -44,6 +44,30 @@ describe('labeled controls', () => {
     expect(score.overhead.events).toBeGreaterThan(0)
   })
 
+  it('reports clean and stalled overhead with zero false counts, storage absent', () => {
+    const options = { maxUnverifiedUsd: 2 }
+    const score = scoreProgressMatcher(PROGRESS_MATCHER_CASES, options)
+    expect(score.falsePositives).toBe(0)
+    expect(score.falseNegatives).toBe(0)
+    expect(score.truePositives).toBeGreaterThan(0)
+    expect(score.overhead.findings).toBeGreaterThan(0)
+    const totalEvents = PROGRESS_MATCHER_CASES.reduce(
+      (sum, testCase) => sum + testCase.events.length,
+      0
+    )
+    expect(score.overhead.events).toBe(totalEvents)
+    for (const testCase of PROGRESS_MATCHER_CASES) {
+      const result = matchProgressEvents(testCase.events, {
+        ...options,
+        ending: testCase.ending
+      })
+      const predicted = [...new Set(result.findings.map(({ pattern }) => pattern))].sort()
+      const expected = [...new Set(testCase.expect ?? [])].sort()
+      expect(predicted).toEqual(expected)
+    }
+    expect(scoreProgressMatcher(PROGRESS_MATCHER_CASES, options)).toEqual(score)
+  })
+
   it('gives identical live and replay results for every fixture case', () => {
     for (const testCase of PROGRESS_MATCHER_CASES) {
       const options = { maxUnverifiedUsd: 2, ending: 'running' as const }

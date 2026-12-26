@@ -1,7 +1,7 @@
 import { spawn, execFileSync } from 'node:child_process'
 import { access, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { createHash, generateKeyPairSync } from 'node:crypto'
+import { createHash, createPublicKey, generateKeyPairSync } from 'node:crypto'
 import { createRequire } from 'node:module'
 
 // Outside the app bundle this drill requires ssh2 lazily, as the main-process loader does,
@@ -56,14 +56,51 @@ async function makeWorktree(base) {
 }
 
 /**
- * A scripted loopback SSH peer: a real ssh2 server on 127.0.0.1 whose exec channels attach to
- * one executor-host process, so a client disconnect drops the channel but not the owner's
- * session. Every scope decision still happens only in that process.
+ * A scripted loopback SSH peer: a real ssh2 server bound to 127.0.0.1 whose single exec channel
+ * attaches to one executor-host process, so a client disconnect drops the channel but not the
+ * owner's session. Fixture-only — one authenticated client using the fixture credential, the
+ * server's generated host key pinned by its clients, and only the executor command accepted.
+ * Every scope decision still happens only in that process.
  */
+const SSH_FIXTURE_USER = 'remote'
+const SSH_FIXTURE_PASSWORD = 'remote-scope-fixture'
+const SSH_EXEC_COMMAND = 'executor-host'
+
+/** The generated host key in every representation an ssh2 client may present it: PEM bodies
+ *  (SPKI and PKCS#1) and the OpenSSH wire blob for RSA. */
+function pinnedHostKeys(privateKey) {
+  const body = (pem) => pem.replace(/-----(BEGIN|END) [^-]+-----/g, '').replace(/\s+/g, '')
+  const publicKey = createPublicKey(privateKey)
+  const candidates = [
+    body(publicKey.export({ type: 'spki', format: 'pem' })),
+    body(publicKey.export({ type: 'pkcs1', format: 'pem' }))
+  ]
+  const jwk = privateKey.export({ format: 'jwk' })
+  const part = (bytes) => {
+    const length = Buffer.alloc(4)
+    length.writeUInt32BE(bytes.length)
+    return Buffer.concat([length, bytes])
+  }
+  const mpint = (base64url) => {
+    let bytes = Buffer.from(base64url, 'base64url')
+    if ((bytes[0] & 0x80) !== 0) {
+      bytes = Buffer.concat([Buffer.from([0]), bytes])
+    }
+    return part(bytes)
+  }
+  candidates.push(
+    Buffer.concat([part(Buffer.from('ssh-rsa')), mpint(jwk.e), mpint(jwk.n)]).toString('base64')
+  )
+  return candidates
+}
+
 async function startSshPeer(env) {
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
   const hostKey = privateKey.export({ type: 'pkcs1', format: 'pem' })
+  const pinned = pinnedHostKeys(privateKey)
   let executor = null
+  let activeClient = null
+  let activeStream = null
   const streams = new Set()
   const spawnExecutor = () => {
     executor = spawn(
@@ -82,8 +119,22 @@ async function startSshPeer(env) {
     })
   }
   const server = new ssh2.Server({ hostKeys: [hostKey] }, (client) => {
+    if (activeClient) {
+      client.end()
+      return
+    }
+    activeClient = client
+    client.on('close', () => {
+      if (activeClient === client) {
+        activeClient = null
+      }
+    })
     client.on('authentication', (ctx) => {
-      if (ctx.method === 'password' || ctx.method === 'none') {
+      if (
+        ctx.method === 'password' &&
+        ctx.username === SSH_FIXTURE_USER &&
+        ctx.password === SSH_FIXTURE_PASSWORD
+      ) {
         ctx.accept()
       } else {
         ctx.reject()
@@ -91,35 +142,67 @@ async function startSshPeer(env) {
     })
     client.on('session', (accept) => {
       const session = accept()
-      session.on('exec', (acceptExec) => {
+      session.on('exec', (acceptExec, _rejectExec, info) => {
         const stream = acceptExec()
+        if (info?.command !== SSH_EXEC_COMMAND || activeStream) {
+          stream.end()
+          return
+        }
         if (!executor) {
           spawnExecutor()
         }
+        activeStream = stream
         streams.add(stream)
         stream.on('data', (chunk) => executor.stdin.write(chunk))
-        stream.on('close', () => streams.delete(stream))
+        stream.on('close', () => {
+          streams.delete(stream)
+          if (activeStream === stream) {
+            activeStream = null
+          }
+        })
       })
     })
   })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   const port = server.address().port
-  const connect = () =>
+  const connect = (overrides = {}) =>
     new Promise((resolve, reject) => {
       const client = new ssh2.Client()
       client.on('ready', () => resolve(client))
       client.on('error', reject)
-      client.connect({ host: '127.0.0.1', port, username: 'remote', password: 'remote' })
+      client.connect({
+        host: '127.0.0.1',
+        port,
+        username: overrides.username ?? SSH_FIXTURE_USER,
+        password: overrides.password ?? SSH_FIXTURE_PASSWORD,
+        readyTimeout: 5000,
+        hostVerifier: (key, callback) => {
+          const presented = String(key).replace(/\s+/g, '')
+          const ok = pinned.some((candidate) => presented.includes(candidate))
+          if (typeof callback === 'function') {
+            callback(null, ok)
+          }
+          return ok
+        }
+      })
     })
-  const exec = (client) =>
+  const exec = (client, command = SSH_EXEC_COMMAND) =>
     new Promise((resolve, reject) => {
-      client.exec('executor-host', (error, stream) => (error ? reject(error) : resolve(stream)))
+      client.exec(command, (error, stream) => (error ? reject(error) : resolve(stream)))
     })
   return {
     connect,
     exec,
     async close() {
+      activeClient?.end()
+      for (const stream of streams) {
+        stream.end()
+      }
+      streams.clear()
       executor?.kill()
+      executor = null
+      activeClient = null
+      activeStream = null
       await new Promise((resolve) => server.close(resolve))
     }
   }
@@ -179,8 +262,16 @@ async function openRemote(kind = 'folder') {
     }
     await attach()
     reconnect = async () => {
-      client?.end()
+      const old = client
       pending.clear()
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, 2000)
+        old.once('close', () => {
+          clearTimeout(timer)
+          resolve()
+        })
+        old.end()
+      })
       await attach()
     }
     shutdown = async () => {
@@ -418,6 +509,77 @@ async function silentReceiptReconcilesOnce() {
   }
 }
 
+/** The loopback peer refuses strangers: wrong credential, a second client, a second channel,
+ *  and any command but the executor's. Uses its own peer so the main drill client is untouched. */
+async function sshPeerRejectsStrangers() {
+  const base = await mkdtemp(join(tmpdir(), 'quirky-ssh-fixture-'))
+  const workspace = join(base, 'workspace')
+  const receiptsDir = join(base, 'receipts')
+  await mkdir(workspace, { recursive: true })
+  await mkdir(receiptsDir, { recursive: true })
+  const peer = await startSshPeer({
+    ...process.env,
+    REMOTE_WORKSPACE: workspace,
+    REMOTE_RECEIPTS: receiptsDir,
+    REMOTE_WORKSPACE_ID: 'folder:ssh-fixture',
+    REMOTE_PROJECT_KEY: 'folder:ssh-fixture'
+  })
+  const heard = (stream, probe) =>
+    new Promise((resolve) => {
+      let data = ''
+      stream.on('data', (chunk) => {
+        data += chunk
+      })
+      stream.on('close', () => resolve(data))
+      stream.write(probe)
+      setTimeout(() => resolve(data), 1000)
+    })
+  const probe = `${JSON.stringify({ seq: 1, kind: 'resolve' })}\n`
+  let client = null
+  try {
+    let wrongAccepted = false
+    try {
+      const stranger = await peer.connect({ password: 'not-the-fixture-password' })
+      wrongAccepted = true
+      stranger.end()
+    } catch {
+      wrongAccepted = false
+    }
+    check('wrong fixture password rejected', wrongAccepted === false, '')
+    client = await peer.connect()
+    let secondAccepted = false
+    try {
+      const second = await peer.connect()
+      secondAccepted = true
+      second.end()
+    } catch {
+      secondAccepted = false
+    }
+    check('second simultaneous client rejected', secondAccepted === false, '')
+    const wrongCommand = await peer.exec(client, 'not-the-executor')
+    check('any other exec command refused', (await heard(wrongCommand, probe)) === '', '')
+    const channel = await peer.exec(client)
+    const secondChannel = await peer.exec(client)
+    check('second exec channel refused', (await heard(secondChannel, probe)) === '', '')
+    const reply = await new Promise((resolve) => {
+      let data = ''
+      channel.on('data', (chunk) => {
+        data += chunk
+        if (data.includes('\n')) {
+          resolve(data)
+        }
+      })
+      channel.write(probe)
+      setTimeout(() => resolve(data), 2000)
+    })
+    check('the one fixture channel reaches the executor', reply.includes('"ok":true'), reply)
+    channel.end()
+  } finally {
+    client?.end()
+    await peer.close()
+    await rm(base, { recursive: true, force: true })
+  }
+}
 for (const kind of ['folder', 'worktree']) {
   await writeLandsOnlyOnTheOwner(kind)
   await symlinkEscapeRefusedRemotely(kind)
@@ -426,6 +588,9 @@ await revokedGrantRefusesAfterApproval()
 await movedRootRefusesRemotely()
 await concurrentEditRefusedRemotely()
 await silentReceiptReconcilesOnce()
+if (options.transport === 'ssh') {
+  await sshPeerRejectsStrangers()
+}
 
 const failed = results.filter((result) => !result.passed)
 if (options.out) {
