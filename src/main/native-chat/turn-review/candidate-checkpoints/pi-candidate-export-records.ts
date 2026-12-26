@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS journal_pi_candidate_exports (
   export_path TEXT NOT NULL,
   git_common_dir TEXT NOT NULL,
   held_ref TEXT NOT NULL,
+  held_commit TEXT NOT NULL,
   at INTEGER NOT NULL,
   cleaned_at INTEGER
 );
@@ -33,6 +34,7 @@ export type StoredCandidateExport = {
   path: string
   gitCommonDir: string
   heldRef: string
+  heldCommit: string
   at: number
   cleanedAt: number | null
 }
@@ -49,6 +51,7 @@ const ExportRowSchema = z.object({
   export_path: z.string(),
   git_common_dir: z.string(),
   held_ref: z.string(),
+  held_commit: z.string(),
   at: z.number(),
   cleaned_at: z.number().nullable()
 })
@@ -65,6 +68,7 @@ function storedExport(value: unknown): StoredCandidateExport {
     path: row.export_path,
     gitCommonDir: row.git_common_dir,
     heldRef: row.held_ref,
+    heldCommit: row.held_commit,
     at: row.at,
     cleanedAt: row.cleaned_at
   }
@@ -101,8 +105,8 @@ export class PiCandidateCheckpointExports {
       db.prepare(
         `INSERT INTO journal_pi_candidate_exports
          (id, session_id, workspace_id, objective_revision, candidate_seq, folder, export_path,
-          git_common_dir, held_ref, at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          git_common_dir, held_ref, held_commit, at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         candidateExport.id,
         candidateExport.sessionId,
@@ -113,6 +117,7 @@ export class PiCandidateCheckpointExports {
         candidateExport.path,
         candidateExport.gitCommonDir,
         candidateExport.heldRef,
+        candidateExport.heldCommit,
         at
       )
     })

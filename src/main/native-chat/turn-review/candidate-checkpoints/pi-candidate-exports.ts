@@ -4,7 +4,7 @@
 // person's own work is retained, never force-removed. The workspace is never touched.
 
 import { randomUUID } from 'node:crypto'
-import { mkdtemp, readdir, realpath, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, realpath, rmdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import type {
@@ -24,6 +24,7 @@ import type { StoredCandidateExport } from './pi-candidate-export-records'
 import {
   candidateExportDirty,
   candidateExportIdentity,
+  heldCommitOf,
   materializeCandidateExport,
   registeredWorktreePaths,
   removeCandidateExport
@@ -60,7 +61,7 @@ async function removeIfEmptyExportParent(parent: string): Promise<boolean> {
     return false
   }
   try {
-    await rm(canonical, { recursive: false })
+    await rmdir(canonical)
     return true
   } catch {
     return false
@@ -125,10 +126,17 @@ export class PiCandidateExports {
     if (!parent) {
       return refused('unavailable')
     }
-    const destination = join(parent, 'workspace')
+    const canonicalParent = await realpath(parent).catch(() => parent)
+    const destination = join(canonicalParent, 'workspace')
     const id = randomUUID()
-    this.creating.add(id)
+    const creatingKey = `${sessionId}:${id}`
+    this.creating.add(creatingKey)
     try {
+      const heldCommit = await heldCommitOf(root, candidate.heldRef)
+      if (!heldCommit) {
+        await removeIfEmptyExportParent(parent)
+        return refused('unavailable')
+      }
       let stored: StoredCandidateExport
       try {
         stored = this.deps.records.candidateExports.addExport({
@@ -140,7 +148,8 @@ export class PiCandidateExports {
           folder: candidate.folder,
           path: destination,
           gitCommonDir: candidate.gitCommonDir,
-          heldRef: candidate.heldRef
+          heldRef: candidate.heldRef,
+          heldCommit
         })
       } catch {
         await removeIfEmptyExportParent(parent)
@@ -157,7 +166,7 @@ export class PiCandidateExports {
       }
       return { ok: true, export: exportViewOf(stored) }
     } finally {
-      this.creating.delete(id)
+      this.creating.delete(creatingKey)
     }
   }
 
@@ -180,14 +189,15 @@ export class PiCandidateExports {
     sessionId: string,
     exportId: string
   ): Promise<PiCandidateExportCleanupResult> {
-    const running = this.cleanups.get(exportId)
+    const key = `${sessionId}:${exportId}`
+    const running = this.cleanups.get(key)
     if (running) {
       return running
     }
     const promise = this.cleanupExportOnce(sessionId, exportId).finally(() => {
-      this.cleanups.delete(exportId)
+      this.cleanups.delete(key)
     })
-    this.cleanups.set(exportId, promise)
+    this.cleanups.set(key, promise)
     return promise
   }
 
@@ -210,7 +220,7 @@ export class PiCandidateExports {
     if (stored.cleanedAt !== null) {
       return { ok: true }
     }
-    if (this.creating.has(exportId)) {
+    if (this.creating.has(`${sessionId}:${exportId}`)) {
       return refused('busy')
     }
     const parent = dirname(stored.path)
@@ -220,13 +230,15 @@ export class PiCandidateExports {
     const identity = await candidateExportIdentity({
       destination: stored.path,
       gitCommonDir: stored.gitCommonDir,
-      heldRef: stored.heldRef
+      expectedCommit: stored.heldCommit
     })
     if (identity === 'replaced') {
       return refused('unavailable')
     }
     if (identity === 'missing') {
       const registered = await registeredWorktreePaths(stored.gitCommonDir)
+      // Unreadable registrations cannot prove the copy is unregistered; a still-registered
+      // path keeps its stale registration for its owner, never pruned from here.
       if (registered === null || registered.includes(stored.path)) {
         return refused('unavailable')
       }

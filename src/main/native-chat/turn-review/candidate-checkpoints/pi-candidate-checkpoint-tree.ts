@@ -3,8 +3,8 @@
 // its repository root, has no tree to pin and its candidates stay view-only.
 
 import { createHash } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
-import { join, sep } from 'node:path'
+import { readFile, realpath } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import {
   listTreeChanges,
   snapshotWorkspaceTree as snapshotTurnTree
@@ -180,33 +180,63 @@ export async function registeredWorktreePaths(gitCommonDir: string): Promise<str
 
 export type CandidateExportIdentity = 'intact' | 'missing' | 'replaced'
 
+/** The commit `ref` names right now, or null when git cannot resolve it. Resolved once at
+ *  export creation so cleanup proof survives the ref expiring or being re-created. */
+export async function heldCommitOf(folder: string, ref: string): Promise<string | null> {
+  try {
+    const { stdout } = await git(folder, ['rev-parse', '--verify', `${ref}^{commit}`])
+    return stdout.trim() || null
+  } catch {
+    return null
+  }
+}
+
 /**
- * Whether the folder at `destination` is still the worktree this export made: its `.git` file
- * points at a registration under the recorded common dir, that registration points back, and
- * HEAD is still the held commit. Anything else is a replaced path, which must never be deleted.
+ * Whether the folder at `destination` is still the worktree this export made, proven against
+ * the commit recorded at creation, never the ref re-resolved now: its `.git` file points at a
+ * registration exactly one level under the recorded common dir's `worktrees` folder, that
+ * registration points back at the canonical destination, and HEAD is that recorded commit.
+ * `missing` means the destination itself is gone; a destination that is present but unreadable
+ * or foreign is `replaced`, and must never be deleted. All paths compare canonicalized, so a
+ * `/var` recorded path and a `/private/var` registration still name the same folder.
  */
 export async function candidateExportIdentity(args: {
   destination: string
   gitCommonDir: string
-  heldRef: string
+  expectedCommit: string
 }): Promise<CandidateExportIdentity> {
-  const { destination, gitCommonDir, heldRef } = args
+  const { destination, gitCommonDir, expectedCommit } = args
+  const canonicalDestination = await realpath(destination).catch(() => null)
+  if (!canonicalDestination) {
+    return 'missing'
+  }
   let dotGit: string
   try {
-    dotGit = await readFile(join(destination, '.git'), 'utf8')
+    dotGit = await readFile(join(canonicalDestination, '.git'), 'utf8')
   } catch {
-    return 'missing'
+    return 'replaced'
   }
   const match = /^gitdir:\s*(.+?)\s*$/m.exec(dotGit)
   const registration = match?.[1]
-  if (!registration || !registration.startsWith(join(gitCommonDir, 'worktrees') + sep)) {
+  if (!registration) {
+    return 'replaced'
+  }
+  const canonicalRegistration = await realpath(registration).catch(() => null)
+  const worktreesRoot = await realpath(join(gitCommonDir, 'worktrees')).catch(() => null)
+  if (
+    !canonicalRegistration ||
+    !worktreesRoot ||
+    dirname(canonicalRegistration) !== worktreesRoot
+  ) {
     return 'replaced'
   }
   try {
-    const back = await readFile(join(registration, 'gitdir'), 'utf8')
-    const head = await git(destination, ['rev-parse', 'HEAD'])
-    const held = await git(gitCommonDir, ['rev-parse', heldRef])
-    if (back.trim() !== join(destination, '.git') || head.stdout.trim() !== held.stdout.trim()) {
+    const back = await readFile(join(canonicalRegistration, 'gitdir'), 'utf8')
+    const head = await git(canonicalDestination, ['rev-parse', 'HEAD'])
+    if (
+      back.trim() !== join(canonicalDestination, '.git') ||
+      head.stdout.trim() !== expectedCommit
+    ) {
       return 'replaced'
     }
   } catch {

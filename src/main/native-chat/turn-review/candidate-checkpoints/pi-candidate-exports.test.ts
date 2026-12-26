@@ -205,3 +205,112 @@ it('refuses to delete a foreign folder sitting at the recorded path', async () =
   expect(await readFile(join(exported.export.path, 'keep.txt'), 'utf8')).toBe('not the copy\n')
   expect(await readFile(join(parent, 'sibling.txt'), 'utf8')).toBe('also not ours to delete\n')
 })
+
+it('settles a clean copy after a restart, from the recorded proof alone', async () => {
+  const { candidates, exportsService } = start()
+  await candidates.record('chat', { objectiveRevision: REV })
+  const exported = await exportsService.exportCandidate('chat', {
+    objectiveRevision: REV,
+    candidate: 1
+  })
+  if (!exported.ok) {
+    throw new Error('export refused')
+  }
+  const restarted = start().exportsService
+  expect(await restarted.cleanupExport('chat', exported.export.id)).toEqual({ ok: true })
+  expect(existsSync(exported.export.path)).toBe(false)
+})
+
+it('retains a copy holding only ignored files', async () => {
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: folder, encoding: 'utf8' })
+  await writeFile(join(folder, '.gitignore'), 'ignored.txt\n')
+  git('add', '-A')
+  git('commit', '-q', '-m', 'ignore')
+  const { candidates, exportsService } = start()
+  await candidates.record('chat', { objectiveRevision: REV })
+  const exported = await exportsService.exportCandidate('chat', {
+    objectiveRevision: REV,
+    candidate: 1
+  })
+  if (!exported.ok) {
+    throw new Error('export refused')
+  }
+  await writeFile(join(exported.export.path, 'ignored.txt'), 'generated, still mine\n')
+  expect(await exportsService.cleanupExport('chat', exported.export.id)).toEqual({
+    ok: false,
+    reason: 'changed'
+  })
+  expect(existsSync(join(exported.export.path, 'ignored.txt'))).toBe(true)
+})
+
+it('never deletes a sibling sitting beside the copy', async () => {
+  const { candidates, exportsService } = start()
+  await candidates.record('chat', { objectiveRevision: REV })
+  const exported = await exportsService.exportCandidate('chat', {
+    objectiveRevision: REV,
+    candidate: 1
+  })
+  if (!exported.ok) {
+    throw new Error('export refused')
+  }
+  const parent = join(exported.export.path, '..')
+  await writeFile(join(parent, 'sibling.txt'), 'beside the copy\n')
+  expect(await exportsService.cleanupExport('chat', exported.export.id)).toEqual({
+    ok: false,
+    reason: 'unavailable'
+  })
+  expect(await readFile(join(parent, 'sibling.txt'), 'utf8')).toBe('beside the copy\n')
+  const listed = await exportsService.exportsOf('chat', REV)
+  expect(listed.exports[0]?.cleanedAt).toBeNull()
+  await rm(join(parent, 'sibling.txt'))
+  expect(await exportsService.cleanupExport('chat', exported.export.id)).toEqual({ ok: true })
+  expect(existsSync(parent)).toBe(false)
+})
+
+it('settles a copy after its candidate ref expired', async () => {
+  const { records, candidates, exportsService } = start()
+  await candidates.record('chat', { objectiveRevision: REV })
+  const exported = await exportsService.exportCandidate('chat', {
+    objectiveRevision: REV,
+    candidate: 1
+  })
+  if (!exported.ok) {
+    throw new Error('export refused')
+  }
+  const stored = records.getCandidate(
+    { sessionId: 'chat', workspaceId: 'workspace', objectiveRevision: REV },
+    1
+  )
+  expect(stored?.heldRef).toBeTruthy()
+  execFileSync('git', ['update-ref', '-d', stored?.heldRef as string], {
+    cwd: folder,
+    encoding: 'utf8'
+  })
+  expect(await exportsService.cleanupExport('chat', exported.export.id)).toEqual({ ok: true })
+  expect(existsSync(exported.export.path)).toBe(false)
+})
+
+it('scopes cleanup joins to the owning session', async () => {
+  const { candidates, exportsService } = start()
+  await candidates.record('chat', { objectiveRevision: REV })
+  const exported = await exportsService.exportCandidate('chat', {
+    objectiveRevision: REV,
+    candidate: 1
+  })
+  if (!exported.ok) {
+    throw new Error('export refused')
+  }
+  expect(await exportsService.cleanupExport('other-chat', exported.export.id)).toEqual({
+    ok: false,
+    reason: 'gone'
+  })
+  const [owner, stranger, ownerAgain] = await Promise.all([
+    exportsService.cleanupExport('chat', exported.export.id),
+    exportsService.cleanupExport('other-chat', exported.export.id),
+    exportsService.cleanupExport('chat', exported.export.id)
+  ])
+  expect(owner).toEqual({ ok: true })
+  expect(ownerAgain).toEqual({ ok: true })
+  expect(stranger).toEqual({ ok: false, reason: 'gone' })
+  expect(existsSync(exported.export.path)).toBe(false)
+})
