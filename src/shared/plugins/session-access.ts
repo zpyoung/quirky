@@ -18,6 +18,16 @@ export const sessionAccessSupportResult = z.strictObject({
   readOnlyTools: z.array(z.string()).nullable(),
   /** `denied` only once that was seen to hold for shell commands and file tools. */
   filesOutsideWorkspace: z.enum(['denied', 'not-denied']),
+  /**
+   * File tools of an isolated chat, edits included, are held to its workspace (control files such as
+   * `.git` writes denied). Shell containment is `filesOutsideWorkspace`. Absent on older hosts.
+   */
+  workspaceWrites: z.enum(['confined', 'not-confined']).optional(),
+  /**
+   * The host ends the reply in progress at the cost limit, so the limit is a hard cap on spend.
+   * False while enforcement is between replies. Absent on older hosts.
+   */
+  hardCostCap: z.boolean().optional(),
   /** Why the agent can't be isolated or held to reading, or what about it isn't proven yet. */
   reason: z.string().min(1).max(1000).nullable()
 })

@@ -1,7 +1,7 @@
 import type { Context } from '@quirky/plugin-sdk'
 import { openDatasets, type WithProjectDb } from '../dataset/dataset-commands'
 import { decisionReason } from '../evidence/evidence-records'
-import { frontierRulesFrom, publishSettled } from '../search/frontier-publishing'
+import { sessionFolders } from '../reviews/session-reviewer'
 import type { BackgroundStep } from '../section-commands'
 import { waitForWork } from '../wait-for-work'
 import { ATTEMPT_FOLDER } from './attempt-folder-record'
@@ -44,12 +44,16 @@ const advancing = new Map<string, Promise<void>>()
 export function storeOpener(
   context: Context,
   projectKey: string,
-  withProjectDb: WithProjectDb
+  withProjectDb: WithProjectDb,
+  folders: 'attempt' | 'host' = 'attempt'
 ): OpenStore {
   return (work) =>
     withProjectDb(projectKey, async (db) => {
       const { path } = await context.profile.directory()
-      const hostFolders = attemptHostFolders(path)
+      // Measured trials run in host folders an agent can start in; manual attempts stay in the
+      // profile folders a person opens by hand.
+      const hostFolders =
+        folders === 'host' ? sessionFolders(context, projectKey) : attemptHostFolders(path)
       return work(recordedStore(await openDatasets(context, db, projectKey, { hostFolders })))
     })
 }
@@ -66,7 +70,7 @@ async function pass(
   startTests: () => Promise<void>,
   clock: StepClock
 ): Promise<void> {
-  const { datasets, records, projectKey } = store
+  const { datasets, records } = store
   await datasets.workspaces.closeEndedAttempts()
   await removeUnfinished(store, experimentId)
   // A crash could leave it half made, and only an experiment that is still open gets another pass.
@@ -75,6 +79,10 @@ async function pass(
   }
   const approved = attemptPlan(store, experimentId)
   if (!approved) {
+    return
+  }
+  // A measured binding drives this experiment instead; the two lanes must never race a trial.
+  if (loadMeasuredBinding(store, experimentId)) {
     return
   }
   const { run, ledger, value, stored } = approved
@@ -140,21 +148,7 @@ async function pass(
     launcher: recordedLauncher(find),
     scorer: hiddenTestScorer(store, approved, find, startTests),
     evaluator: HIDDEN_TESTS,
-    onDecided: (verdicts, now) => {
-      const rules = frontierRulesFrom(run.frozen.plan, value.approval?.at ?? now)
-      for (const verdict of verdicts) {
-        // Without one complete pair it says nothing, and as the newest it would hide older results.
-        if (verdict.coverage.completePairs === 0 && verdict.outcome === 'inconclusive') {
-          continue
-        }
-        const published = publishSettled(records, projectKey, verdict, rules, now)
-        if (!published.ok) {
-          // The verdict stays, because a comparison that can't take it must not undo it.
-          const codes = published.reasons.map(({ code }) => code).join(' ')
-          console.error('Could not add a verdict to the trade-offs', experimentId, codes)
-        }
-      }
-    }
+    onDecided: (verdicts, now) => publishVerdicts(store, run, value, verdicts, now)
   }
   if ((await advanceExperiment(records, ports, run.key, clock)) === 'closed') {
     close()
@@ -185,10 +179,19 @@ export function advanceRecorded(
 }
 
 /** Goes on with every open state of one kind, one after another. */
+type AdvanceStep = (
+  openStore: OpenStore,
+  projectKey: string,
+  subject: string,
+  clock: StepClock,
+  context: Context
+) => Promise<void>
+
 export function stepOver(
   kind: string,
-  advance: typeof advanceRecorded,
-  subject: string
+  advance: AdvanceStep,
+  subject: string,
+  folders: 'attempt' | 'host' = 'attempt'
 ): BackgroundStep['run'] {
   return async (context, projects, withProjectDb, deadline) => {
     for (const projectKey of projects) {
@@ -204,7 +207,7 @@ export function stepOver(
       if (!hasWork) {
         continue
       }
-      const openStore = storeOpener(context, projectKey, withProjectDb)
+      const openStore = storeOpener(context, projectKey, withProjectDb, folders)
       const waiting = await openStore(async ({ records }) =>
         records.openStates(projectKey, kind).map(({ stateId }) => stateId)
       )
@@ -212,7 +215,7 @@ export function stepOver(
         if (Date.now() >= deadline) {
           return
         }
-        await advance(openStore, projectKey, stateId, { now: Date.now, deadline }).catch(
+        await advance(openStore, projectKey, stateId, { now: Date.now, deadline }, context).catch(
           (error: unknown) => {
             // One that can't go on, such as without the key, must not hold up the others.
             console.error(`Could not go on with ${subject}`, stateId, error)
@@ -230,15 +233,23 @@ const removeHalfMadeFolders = stepOver(
   'a folder'
 )
 const advanceExperiments = stepOver(RECORDED_EXPERIMENT, advanceRecorded, 'an experiment')
+const advanceMeasuredExperiments = stepOver(
+  RECORDED_EXPERIMENT,
+  advanceMeasured,
+  'a measured experiment',
+  'host'
+)
 
 export const experimentSteps: BackgroundStep = {
   async run(...input) {
     await removeHalfMadeFolders(...input)
     await advanceExperiments(...input)
+    await advanceMeasuredExperiments(...input)
   },
   reset() {
     advancing.clear()
     forgetTestPasses()
     forgetOpeningFolders()
+    forgetMeasuredPasses()
   }
 }
