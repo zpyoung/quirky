@@ -522,7 +522,7 @@ describe('sessions.children@1', () => {
     const stopped = await before.record(cancel)
     expect(stopped.children?.pendingStops).toEqual([blocker('writer', 'not-stopped')])
     expect(stopped.children?.heldWorkspaces).toEqual([
-      { workspaceId: `worktree:${WORKTREE}`, childId: 'writer' }
+      { workspaceId: `worktree:${WORKTREE}`, childId: 'writer', attempt: 1 }
     ])
 
     const run = host()
@@ -534,7 +534,7 @@ describe('sessions.children@1', () => {
       blockers: [blocker('writer', 'not-stopped')]
     })
     expect(held.heldWorkspaces).toEqual([
-      { workspaceId: `worktree:${WORKTREE}`, childId: 'writer' }
+      { workspaceId: `worktree:${WORKTREE}`, childId: 'writer', attempt: 1 }
     ])
     const writerView = held.children.find((child) => child.id === 'writer')
     expect(writerView?.endedAt).toBeNull()
@@ -566,6 +566,10 @@ describe('sessions.children@1', () => {
     const done = await run.record({ type: 'cancel', generation: 2 })
     expect(done.children?.completion).toMatchObject({ status: 'complete', result: 'cancelled' })
     expect(done.children?.heldWorkspaces).toEqual([])
+    const proven = done.children?.children.find((child) => child.id === 'writer')
+    expect(proven?.proof).toBe('exited')
+    expect(proven?.endedAt).not.toBeNull()
+    expect(done.children?.children.find((child) => child.id === 'watch')?.endedAt).toBeNull()
     expect(await other.acquire('lease-2')).toMatchObject({ status: 'acquired' })
   })
 
