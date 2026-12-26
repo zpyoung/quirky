@@ -85,20 +85,22 @@ test('recommends only, from a stored rule, with the approved default as fallback
     await press('Experiments')
     await press('Try the sample')
     await expect(frame.getByText('Simulated sample. Not evidence.')).toBeVisible()
-
-    // From the sample's own page its trade-offs open the frontier detail, where the
-    // simulated evidence and its reason are shown and no candidate can be named.
-    await press('Trade-offs')
-    const tradeoffs = region('Trade-offs')
-    await expect(tradeoffs).toBeVisible()
-    await expect(tradeoffs).toContainText('Simulated. Not evidence.')
-    await expect(tradeoffs).toContainText('Development cases can’t choose a candidate.')
+    // The sample is simulated, so nothing here can be handed off or selected.
     await expect(frame.getByRole('button', { name: 'Hand off as deployment plan…' })).toHaveCount(0)
-    await panel.captureThemes('selection-sample-tradeoffs', tradeoffs, [
-      'Trade-offs',
-      'Review · Risk: High'
-    ])
-    await press('All trade-offs')
+    await press('Back to Experiments')
+    await press('Trade-offs')
+    await expect(
+      frame.getByText(
+        'No trade-offs yet. They appear once an experiment with your own attempts has a result.'
+      )
+    ).toBeVisible()
+    await captureThemes(
+      'selection-sample-tradeoffs',
+      frame.getByText(
+        'No trade-offs yet. They appear once an experiment with your own attempts has a result.'
+      ),
+      ['Trade-offs']
+    )
     await press('Back to experiments')
 
     await press('Selection')
