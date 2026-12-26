@@ -5,6 +5,12 @@ import {
   approvedRequirementsReadResult
 } from './approved-requirements'
 import {
+  workEvidenceListParams,
+  workEvidenceListResult,
+  workEvidenceReadParams,
+  workEvidenceReadResult
+} from './work-evidence'
+import {
   captureConfirmParams,
   captureConfirmResult,
   captureOpenParams,
@@ -233,6 +239,20 @@ export const workspaceSourceMethods = [
     false,
     requirementVerdictsParams,
     requirementVerdictsResult
+  ),
+  hostMethod(
+    'workEvidence.list',
+    'workEvidence:read',
+    false,
+    workEvidenceListParams,
+    workEvidenceListResult
+  ),
+  hostMethod(
+    'workEvidence.read',
+    'workEvidence:read',
+    false,
+    workEvidenceReadParams,
+    workEvidenceReadResult
   ),
   hostMethod(
     'workspaceTabs.find',

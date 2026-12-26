@@ -1,0 +1,143 @@
+// What a chat that owes a fresh start sends, through the real host, store, journal and files. Only
+// the agent is a double.
+
+import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { beforeEach, expect, it, vi, type Mock } from 'vitest'
+import { openTestJournalHostDatabase } from '../agent-session-journal/journal-host-database-test-support'
+import type { StructuredAgentSessionAdapter } from '../agent-session-wire/structured-agent-session-adapter'
+import type { StructuredAgentSessionHost } from '../agent-session-wire/structured-agent-session-host'
+import {
+  HOST_TEST_SESSION as SESSION,
+  hostTestMessage
+} from '../agent-session-wire/structured-agent-session-host-test-data'
+import {
+  attachParams,
+  CALLER,
+  envelope,
+  hostTestState
+} from '../agent-session-wire/structured-agent-session-host-test-harness'
+import { ALL_SPENT } from '../check-plan/check-plan-records'
+import { filesNamedIn } from './approved-files'
+import { FreshStartRecords } from './fresh-start-records'
+
+const REQUEST = 'Fix the timeout in `src/retry.ts` as @docs/plan.md says.'
+
+let host: StructuredAgentSessionHost
+let dispatch: Mock<StructuredAgentSessionAdapter['dispatch']>
+let workspace: string
+let plan: string
+let code: string
+let records: FreshStartRecords
+
+beforeEach(async () => {
+  const state = hostTestState()
+  ;({ host, dispatch } = state)
+  workspace = join(state.root, 'workspace')
+  plan = join(workspace, 'docs/plan.md')
+  code = join(workspace, 'src/retry.ts')
+  await mkdir(join(workspace, 'docs'), { recursive: true })
+  await mkdir(join(workspace, 'src'))
+  await writeFile(plan, 'Retry twice.\n')
+  await writeFile(code, 'retry\n')
+  host.deps.resolveWorkspacePath = async () => workspace
+  records = new FreshStartRecords(() => openTestJournalHostDatabase(state.root))
+  const location = {
+    executionHostId: 'local',
+    wslDistro: null,
+    workspaceId: 'folder-1',
+    workspaceKind: 'folder'
+  } as const
+  expect(await host.attach(CALLER, attachParams({ location }))).toMatchObject({ ok: true })
+  records.begin({
+    parentId: 'parent',
+    requestId: 'request',
+    operationId: 'press',
+    successorId: SESSION,
+    messageId: 'first',
+    approval: {
+      words: [{ id: 'request', kind: 'request', text: REQUEST }],
+      olderMessages: 0,
+      ...(await filesNamedIn([REQUEST], [], workspace)),
+      changed: [],
+      facts: [],
+      claimed: [],
+      passed: [],
+      failures: {},
+      input: null,
+      spent: ALL_SPENT,
+      attempts: ['parent']
+    }
+  })
+  records.markStarted(SESSION)
+})
+
+/** Sends as a client does, and gives what became of it and what the agent was given. */
+async function send(text: string) {
+  const body = hostTestMessage(text)
+  const params = { envelope: envelope('agentSession.send', { body }), body }
+  const before = dispatch.mock.calls.length
+  expect(await host.send(CALLER, params)).toMatchObject({ ok: true })
+  const state = await vi.waitFor(async () => {
+    const { submissions } = await host.journalSnapshot(SESSION)
+    const sent = submissions.find(
+      ({ clientMessageId }) => clientMessageId === params.envelope.clientOperationId
+    )
+    expect(sent?.dispatchState).toMatch(/accepted|rejected/)
+    return sent?.dispatchState
+  })
+  return {
+    state,
+    given: dispatch.mock.calls
+      .slice(before)
+      .map(([input]) =>
+        input.body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
+      )
+  }
+}
+
+const whyHeld = async (): Promise<string[]> =>
+  (await host.journalSnapshot(SESSION)).items.flatMap(({ body }) =>
+    body.kind === 'status' && body.text?.startsWith('Quirky didn’t send') ? [body.text] : []
+  )
+
+it('gives the agent the handoff with the first message, and with no later one', async () => {
+  const first = await send('Look at the timer first.')
+  expect(first.state).toBe('accepted')
+  expect(first.given).toHaveLength(1)
+  expect(first.given[0]).toContain(REQUEST)
+  expect(first.given[0]).toMatch(/Look at the timer first\.$/)
+  await vi.waitFor(() => expect(records.ofSuccessor(SESSION)?.state).toBe('sent'))
+
+  expect((await send('Anything else?')).given).toEqual(['Anything else?'])
+})
+
+it('sends nothing while a named file isn’t what the person approved, and says why', async () => {
+  await writeFile(plan, 'Retry forever.\n')
+  expect(await send('Go on.')).toEqual({ state: 'rejected', given: [] })
+  expect((await whyHeld()).join('\n')).toContain('Changed: "docs/plan.md".')
+
+  const again = await send('Go on with it as it is.')
+  expect(again.state).toBe('accepted')
+  expect(again.given[0]).toContain(REQUEST)
+})
+
+it('looks for a missing file again, and holds for a change to it once it is back', async () => {
+  await rm(plan)
+  expect(await send('Go on.')).toEqual({ state: 'rejected', given: [] })
+  expect((await whyHeld()).join('\n')).toContain('Missing or unreadable: "docs/plan.md".')
+
+  await writeFile(plan, 'Retry twice.\n')
+  await writeFile(code, 'edited\n')
+  expect(await send('It is back.')).toEqual({ state: 'rejected', given: [] })
+  await writeFile(plan, 'Retry forever.\n')
+  expect(await send('Go on now.')).toEqual({ state: 'rejected', given: [] })
+  expect((await whyHeld()).slice(1)).toEqual([
+    expect.stringContaining('Changed: "src/retry.ts". Send'),
+    expect.stringContaining('Changed: "docs/plan.md". Send')
+  ])
+
+  const { given } = await send('Go on with them as they are.')
+  expect(given[0]).toContain('Named by the user: open docs/plan.md')
+  expect(given[0]).not.toContain('can’t find or read')
+})

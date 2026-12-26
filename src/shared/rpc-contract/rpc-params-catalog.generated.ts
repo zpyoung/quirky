@@ -844,6 +844,10 @@ import {
 } from './structured-agent-session-context-params'
 import { ContinueInterruptedParams } from './structured-agent-session-continue-params'
 import {
+  AgentSessionFreshStartParams,
+  AgentSessionFreshStartPreviewParams
+} from './structured-agent-session-fresh-start-params'
+import {
   AgentSessionKnowledgeChangeParams,
   AgentSessionKnowledgeParams
 } from './structured-agent-session-knowledge-params'
@@ -1095,6 +1099,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.currentRequests': CurrentRequestsParams,
   'agentSession.ensure': AttachParams,
   'agentSession.fork': AgentSessionForkParams,
+  'agentSession.freshStart': AgentSessionFreshStartParams,
+  'agentSession.freshStartPreview': AgentSessionFreshStartPreviewParams,
   'agentSession.handoffStatus': HandoffStatusParams,
   'agentSession.history': HistoryParams,
   'agentSession.hold': HoldParams,

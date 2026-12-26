@@ -107,7 +107,8 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
               leadSessionId: peerOf.leadSessionId,
               name: peerOf.peer.name,
               peerKey: peerOf.peerKey,
-              retired: !isLivePeer(peerOf)
+              retired: !isLivePeer(peerOf),
+              ...(peerOf.task ? { delegated: true } : {})
             }
           : null
       }

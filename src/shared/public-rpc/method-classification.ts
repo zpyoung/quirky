@@ -59,6 +59,8 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
   'git.updatePausedOperation': destructive('file-overwrite-delete'),
 
   'agentSession.rewind': destructive('chat-discard-rewind'),
+  // It ends the old chat's agent, and only a person may decide that its approach is over.
+  'agentSession.freshStart': destructive('chat-discard-rewind'),
   'agentSession.turnRevert': destructive('file-overwrite-delete'),
   'agentSession.turnUndo': destructive('file-overwrite-delete'),
   'agentSession.respondToApproval': destructive('permission-answers'),

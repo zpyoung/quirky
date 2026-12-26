@@ -1,0 +1,291 @@
+// One specialist from its reservation to its final card: what it needs before it starts, the limits it
+// is held to while it runs, and what is taken from it once its program is gone.
+
+import { mkdir, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import {
+  delegatedPeerKey,
+  type DelegatedProposal,
+  type DelegatedTaskGrant,
+  type DelegatedTaskRequest,
+  type DelegatedTool
+} from '../../../shared/delegation/delegated-task'
+import { patchBetweenTrees } from '../../fork-loops/loop-checkpoint-tree'
+import type { JournalHostDatabase } from '../agent-session-journal/journal-host-database'
+import type { DelegatedRun } from '../consult/consult-model'
+import type { ConsultEngine } from '../consult/consult-runs'
+import type { PeerTurnResult } from '../consult/peer-turn-result'
+import { changedPaths, copyTree, takeProposal } from './delegated-copies'
+import { delegatedTaskBrief, type ReviewSubject } from './delegated-task-brief'
+import { delegatedTaskFolder, pathOutside, writeDelegatedTaskGuard } from './delegated-task-guard'
+import type { DelegationLedger, LedgerRoot } from './delegation-ledger'
+
+export type DelegationHostPorts = {
+  engine: ConsultEngine
+  journalDatabase: () => JournalHostDatabase
+  /** The folder a chat's agent runs in; null when this host has none. */
+  workspaceFolder: (sessionId: string) => Promise<string | null>
+  /** The model a chat's agent runs now. */
+  leadModel: (sessionId: string) => Promise<string | null>
+  /** What a session has cost so far, in dollars; null when nobody measured it. */
+  sessionCost: (sessionId: string) => Promise<number | null>
+  /** Whether the program of a session that was ended is proven gone. */
+  hasExited: (sessionId: string) => Promise<boolean>
+}
+
+export type DelegatedTaskPlan = {
+  id: string
+  request: DelegatedTaskRequest
+  tools: DelegatedTool[]
+  /** The edit task a review assesses; null for the workspace. */
+  subject: { id: string; title: string; proposal: DelegatedProposal } | null
+}
+
+type DelegatedTaskContext = {
+  ports: DelegationHostPorts
+  ledger: DelegationLedger
+  root: LedgerRoot
+  workspace: string
+  background: boolean
+  /** The workspace as every task of the delegation starts from it, read once. */
+  start: () => Promise<{ tree: string; head?: string }>
+}
+
+const COST_INTERVAL_MS = 2_000
+/** How long a program may ignore a stop before it is ended. */
+const IGNORED_STOP_MS = 15_000
+
+export function budgetMicros({ budgetUsd }: Pick<DelegatedTaskRequest, 'budgetUsd'>): number {
+  return Math.ceil(budgetUsd * 1_000_000)
+}
+
+export class DelegatedTaskRun implements DelegatedRun {
+  readonly question: string
+  readonly timeoutMs: number
+  private readonly peerKey: string
+  private readonly folder: string
+  private base: string | null = null
+  private copy: string | null = null
+  private overBudget = false
+  private timers: ReturnType<typeof setTimeout>[] = []
+
+  constructor(
+    private readonly context: DelegatedTaskContext,
+    private readonly plan: DelegatedTaskPlan
+  ) {
+    this.question = plan.request.question
+    this.timeoutMs = plan.request.minutes * 60_000
+    this.peerKey = delegatedPeerKey(plan.id)
+    this.folder = delegatedTaskFolder(context.ports.engine.ports.stateDirectory(), {
+      delegationId: context.root.id,
+      taskId: plan.id
+    })
+  }
+
+  async prepare(): Promise<DelegatedTaskGrant> {
+    const { context, plan } = this
+    const { kind, title, paths } = plan.request
+    await mkdir(this.folder, { recursive: true, mode: 0o700 })
+    if (kind === 'edit' || plan.subject) {
+      this.base = plan.subject?.proposal.tree ?? (await context.start()).tree
+      this.copy = await copyTree(context.workspace, this.base, this.folder)
+      const outside = await pathOutside(this.copy, paths)
+      if (outside !== undefined) {
+        throw new Error(`${outside} leads out of the copy it works in.`)
+      }
+    }
+    await writeDelegatedTaskGuard(this.folder, {
+      root: this.copy ?? context.workspace,
+      paths,
+      tools: plan.tools,
+      budgetMicros: budgetMicros(plan.request)
+    })
+    context.ledger.dispatch(context.root, plan.id)
+    return {
+      taskId: plan.id,
+      delegationId: context.root.id,
+      kind,
+      title,
+      tools: plan.tools,
+      paths,
+      directory: this.copy,
+      deadlineAt: this.now() + this.timeoutMs,
+      budgetMicros: budgetMicros(plan.request),
+      background: context.background,
+      reviews: plan.subject?.id ?? null
+    }
+  }
+
+  async brief(): Promise<string> {
+    const { request, tools } = this.plan
+    return delegatedTaskBrief(request, {
+      tools,
+      subject: request.kind === 'review' ? await this.reviewSubject() : null
+    })
+  }
+
+  private async reviewSubject(): Promise<ReviewSubject | null> {
+    const { context, plan } = this
+    const { subject } = plan
+    const start = subject
+      ? { tree: subject.proposal.tree, head: subject.proposal.base }
+      : // a folder without Git has no changes to show; the reviewer still reads its files
+        await context.start().catch(() => null)
+    if (!start?.head) {
+      return null
+    }
+    const files = await changedPaths(context.workspace, start.head, start.tree)
+    return {
+      title: subject?.title ?? null,
+      files,
+      patch: await patchBetweenTrees(context.workspace, start.head, start.tree, files)
+    }
+  }
+
+  started(sessionId: string): void {
+    const { context, plan } = this
+    this.safely('recorded as running', () =>
+      context.ledger.working(context.root, plan.id, sessionId)
+    )
+    const run = context.ports.engine.consults.get(context.root.id)?.runs.get(this.peerKey)
+    const endLater = (ms: number): void => {
+      this.timers.push(setTimeout(() => void this.endProgram(sessionId), ms))
+    }
+    endLater(this.timeoutMs + IGNORED_STOP_MS)
+    run?.stop?.signal.addEventListener('abort', () => endLater(IGNORED_STOP_MS), { once: true })
+    const limit = budgetMicros(plan.request)
+    const watchCost = (): void => {
+      this.timers.push(
+        setTimeout(() => {
+          void this.costMicros(sessionId).then((spent) => {
+            if (this.timers.length === 0) {
+              return
+            }
+            if (spent !== null && spent > limit) {
+              this.overBudget = true
+              run?.stop?.abort()
+              return
+            }
+            watchCost()
+          })
+        }, COST_INTERVAL_MS)
+      )
+    }
+    watchCost()
+  }
+
+  async finished(sessionId: string | null, reported: PeerTurnResult): Promise<PeerTurnResult> {
+    const { context, plan } = this
+    this.timers.forEach(clearTimeout)
+    this.timers = []
+    const costMicros = sessionId === null ? null : await this.costMicros(sessionId)
+    const exited = sessionId === null ? null : await this.endProgram(sessionId)
+    const proposal =
+      sessionId === null || !exited
+        ? null
+        : await this.takeChanges(sessionId).catch((error: unknown) => {
+            this.warn('the changes of a delegated edit could not be taken', error)
+            return null
+          })
+    if (exited !== false) {
+      await this.removeWork()
+    }
+    this.safely('settled', () =>
+      context.ledger.ended(context.root, plan.id, {
+        outcome:
+          reported.state === 'replied'
+            ? 'succeeded'
+            : reported.failure.reason === 'stopped'
+              ? 'cancelled'
+              : 'failed',
+        proof: sessionId === null ? 'not-sent' : exited ? 'exited' : null,
+        costMicros
+      })
+    )
+    return this.told(reported, costMicros, proposal)
+  }
+
+  /** The result as its card says it: what the host saw, not only what the agent claims. */
+  private told(
+    result: PeerTurnResult,
+    costMicros: number | null,
+    proposal: DelegatedProposal | null
+  ): PeerTurnResult {
+    const spent = costMicros === null ? result.usage?.costUsd : Math.max(costMicros / 1_000_000, 0)
+    const usage = result.usage ? { ...result.usage, costUsd: spent ?? null } : null
+    const evidence = !proposal
+      ? ''
+      : proposal.patch === null
+        ? '\n\nQuirky found no changed files.'
+        : `\n\nQuirky took these changes: ${proposal.files.join(', ')}\nPatch: ${proposal.patch}`
+    if (result.state === 'replied') {
+      return { ...result, usage, reply: `${result.reply}${evidence}` }
+    }
+    const failure = this.overBudget
+      ? {
+          ...result.failure,
+          detail: `Stopped at its budget of $${this.plan.request.budgetUsd}.`
+        }
+      : result.failure
+    return result.state === 'incomplete'
+      ? { ...result, usage, failure, reply: `${result.reply}${evidence}` }
+      : { ...result, usage, failure }
+  }
+
+  private async takeChanges(sessionId: string): Promise<DelegatedProposal | null> {
+    const { context, plan, base, copy } = this
+    if (plan.request.kind !== 'edit' || base === null || copy === null) {
+      return null
+    }
+    const proposal = await takeProposal(context.workspace, {
+      base,
+      copy,
+      patchFile: `${this.folder}.patch`
+    })
+    await context.ports.engine.ports.store.updatePeerOf(sessionId, (peerOf) =>
+      peerOf.task ? { ...peerOf, task: { ...peerOf.task, proposal } } : peerOf
+    )
+    return proposal
+  }
+
+  /** The copy and the guard; the patch stays for the lead. */
+  private async removeWork(): Promise<void> {
+    await rm(join(this.folder), { recursive: true, force: true }).catch((error: unknown) =>
+      this.warn('the copy of a delegated task could not be removed', error)
+    )
+  }
+
+  private async endProgram(sessionId: string): Promise<boolean> {
+    const { engine, hasExited } = this.context.ports
+    await engine.registry
+      .retire(sessionId)
+      .catch((error: unknown) => this.warn('a delegated task could not be ended', error))
+    return hasExited(sessionId)
+  }
+
+  private async costMicros(sessionId: string): Promise<number | null> {
+    const usd = await this.context.ports.sessionCost(sessionId).catch(() => null)
+    return usd === null ? null : Math.round(usd * 1_000_000)
+  }
+
+  private now(): number {
+    return this.context.ports.engine.ports.now()
+  }
+
+  private safely(what: string, write: () => void): void {
+    try {
+      write()
+    } catch (error) {
+      this.warn(`a delegated task could not be ${what}`, error)
+    }
+  }
+
+  private warn(message: string, error: unknown): void {
+    this.context.ports.engine.ports.logger.warn(message, {
+      scope: 'delegation',
+      consultId: this.context.root.id,
+      peerKey: this.peerKey,
+      error
+    })
+  }
+}

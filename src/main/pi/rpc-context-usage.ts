@@ -3,6 +3,7 @@ import type { ProviderTimelineEvent } from '../native-chat/agent-session-timelin
 import { piRpcUsageSchema, type PiRpcModel } from './rpc-protocol'
 
 const statsSchema = z.object({
+  cost: z.number().optional(),
   contextUsage: z
     .object({
       tokens: z.number().nonnegative().nullable().optional(),
@@ -69,11 +70,22 @@ export class PiRpcContextUsage {
 
   stats(value: unknown, at: number): ProviderTimelineEvent[] {
     const parsed = statsSchema.safeParse(value)
-    const context = parsed.success ? parsed.data.contextUsage : undefined
+    const { contextUsage: context, cost = 0 } = parsed.data ?? {}
+    // Pi works from its own prices, and counts a model it has none for as 0, which would read as free
+    const spent: ProviderTimelineEvent[] =
+      cost > 0
+        ? [
+            {
+              type: 'context.usage',
+              usage: { sessionCost: { usd: cost, capturedAt: at, quality: 'estimated' } }
+            }
+          ]
+        : []
     if (!context) {
-      return []
+      return spent
     }
     return [
+      ...spent,
       {
         type: 'context.usage',
         usage: {

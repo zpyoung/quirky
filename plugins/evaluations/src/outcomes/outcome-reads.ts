@@ -150,7 +150,7 @@ function readIssue(db: EvaluationsDb, project: string, issueKey: string, canMana
         built.attribution,
         rules[0].rule,
         now,
-        new Map([[issueKey, loopsByIssue.get(issueKey) ?? 0]])
+        new Map([[issueKey, loopsByIssue.get(issueKey) ?? []]])
       ).find(isWanted))
   if (!known || !issue) {
     return { canManage, issue: null }

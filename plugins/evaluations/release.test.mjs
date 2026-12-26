@@ -40,6 +40,7 @@ test('the packed plugin reads runs from a Pipelines with only version 1, proves 
     'secrets',
     'sessions:manage',
     'toolSource:read',
+    'workEvidence:read',
     'workspaces:manage'
   ])
 

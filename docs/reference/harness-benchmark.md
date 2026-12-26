@@ -189,3 +189,14 @@ corpus, run, arms and records are the ones described above, unchanged. The expor
 
 To add an arm, write an adapter like the ones in `arms/` and add it to `arms/arm-registry.mjs`. Add its
 settings to `portable-baseline-fields.ts` once you know that they may be shared.
+
+## In Evaluations
+
+```sh
+node config/scripts/harness-benchmark/export-work-evidence.mjs <baseline.json> [more baselines] --out <work-evidence.json>
+```
+
+It writes the attempts of one or more baselines for **Import benchmark results** under
+[Verified work](../../plugins/evaluations/README.md#verified-work) in Evaluations. Attempts at one task with
+the same configuration and repetition are tries of it, also when they come from several runs. Withheld
+attempts keep their place with everything about them unknown.

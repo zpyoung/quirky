@@ -76,6 +76,9 @@ export { chatReviewLink, chatReviewNoticeBody } from './src/shared/native-chat-r
 export { observedChatCollection } from './src/main/trace-observation/observed-chat-collection'
 export { TraceObservationService } from './src/main/trace-observation/trace-observation-service'
 export { traceCostReport } from './src/main/trace-observation/trace-cost-report'
+export { workEvidenceOwner } from './src/main/plugins/plugin-work-evidence-owner'
+export { PluginWorkEvidence } from './src/main/plugins/plugin-work-evidence'
+export { authorizeSource } from './src/main/plugins/plugin-source-identity'
 export { trajectdbTraceExport } from './src/main/trajectory-store/trajectdb-trace-export'
 export { createTrajectoryStoreOwner } from './src/main/trajectory-store/trajectory-store-owner'
 export { apiKeyFile, ensureApiKey } from './src/main/trajectory-store/trajectory-store-settings'
@@ -95,6 +98,13 @@ export { createStructuredAgentSessionLifecycleDelivery } from './src/main/runtim
 export { createStructuredAgentSessionOwnerProbe } from './src/main/runtime/structured-agent-session-owner-probe'
 export { createStructuredAgentSessionRosterHost } from './src/main/runtime/structured-agent-session-roster-host'
 export { hostTestAttachParams } from './src/main/native-chat/agent-session-wire/structured-agent-session-host-test-data'
+export { LIFECYCLE_STORIES, playLifecycleStory } from './src/shared/delegation/delegation-lifecycle-stories'
+export { ledgerLifecycle } from './src/main/native-chat/delegation/delegation-ledger.test-support'
+export { DelegationLedger } from './src/main/native-chat/delegation/delegation-ledger'
+export { installHostConsults } from './src/main/native-chat/consult/consult-runtime-wiring'
+export { initQuirkyProfilePaths } from './src/main/quirky-profiles/profile-storage-paths'
+export { setAppEnvironment } from './src/shared/app-environment'
+export { setStructuredAgentSessionHost } from './src/main/native-chat/agent-session-wire/structured-agent-session-registry'
 export { readAgentJournalTurn } from './src/shared/agent-session-turn-record'
 export { createStructuredAgentSessionOperationId, structuredAgentSessionPayloadFingerprint } from './src/shared/structured-agent-session-mutation'
 `
@@ -301,6 +311,7 @@ export async function branchBack(chat, reply = 0) {
  * chat then talks to that provider, and nothing here writes to the folder.
  * `openWith` opens the chat instead, over the same program, plugin, store and records.
  * `chatTurnTrace` is what the host's Observe says of a turn.
+ * `earlierRoot` is the `root` of a host whose process died, to start again over what it stored.
  */
 export async function openHost(
   host,
@@ -328,10 +339,11 @@ export async function openHost(
     contextWindow = 200_000,
     model: modelTraits,
     signIn,
-    openWith
+    openWith,
+    earlierRoot
   }
 ) {
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'quirky-bridge-')))
+  const root = earlierRoot ?? realpathSync(mkdtempSync(path.join(tmpdir(), 'quirky-bridge-')))
   const folder = (name) => {
     mkdirSync(path.join(root, name), { recursive: true })
     return path.join(root, name)
@@ -481,8 +493,8 @@ export async function openHost(
   harnessRecords.unconfirmedCommands('')
   // Notes each command as the host stores it, which is before it is sent.
   journalDatabase.db.exec(`
-    CREATE TABLE proof_commands (params TEXT NOT NULL);
-    CREATE TRIGGER proof_command AFTER INSERT ON journal_harness_commands
+    CREATE TABLE IF NOT EXISTS proof_commands (params TEXT NOT NULL);
+    CREATE TRIGGER IF NOT EXISTS proof_command AFTER INSERT ON journal_harness_commands
       BEGIN INSERT INTO proof_commands VALUES (NEW.params); END;`)
   const chats = []
   let workspace = project
@@ -814,9 +826,12 @@ export async function openHost(
               .split('\n')
               .filter((line) => line.includes('--mode rpc') && !line.includes('--no-session'))
           : [],
+      /** What the modules reported, without what the host notes of each start itself. */
       storedEvents: () =>
         journalDatabase.db
-          .prepare('SELECT turn_id, payload FROM journal_harness_events ORDER BY rowid')
+          .prepare(
+            "SELECT turn_id, payload FROM journal_harness_events WHERE module <> 'quirky.harness' ORDER BY rowid"
+          )
           .all(),
       commandsIssued: () => journalDatabase.db.prepare('SELECT params FROM proof_commands').all(),
       /** What the host saved of the chat's edits. */
@@ -860,6 +875,7 @@ export async function openHost(
         log,
         decide,
         requests: () => standin.requests.map(({ body }) => body),
+        root,
         async release() {
           installed.dispose()
           await standin.stop()

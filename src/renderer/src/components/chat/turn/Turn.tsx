@@ -40,6 +40,7 @@ import { useChatTurnEnv } from './chat-turn-env'
 import type { ChatTurnRows } from './chat-turn-rows'
 import { useChatExecutionHostId } from './use-chat-execution-host-id'
 import { ErrorRow } from './ErrorRow'
+import { StartedFreshRow } from '../fresh-start/StartedFreshRow'
 import { ForkRow } from './ForkRow'
 import { DebateRoundRow } from './DebateRoundRow'
 import { turnMessageAttribution } from './turn-message-attribution'
@@ -311,6 +312,9 @@ function BlockView({
         return <VerificationChecklistCard checklist={block.item.body.checklist} />
       }
       const body = block.item.body
+      if (body.kind === 'status' && body.startedFreshAs) {
+        return <StartedFreshRow sessionId={body.startedFreshAs} />
+      }
       const marker =
         body.kind === 'status'
           ? body

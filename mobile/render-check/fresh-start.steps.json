@@ -1,0 +1,49 @@
+[
+  {
+    "expect": ["Start fresh"],
+    "capture": "fresh-start-phone-button"
+  },
+  {
+    "tap": "Start fresh",
+    "expect": [
+      "Start this request fresh?",
+      "Work is still going on in this chat. Starting fresh stops all of it.",
+      "Your request",
+      "Show more"
+    ],
+    "capture": "fresh-start-phone-sheet"
+  },
+  {
+    "tap": "Show more",
+    "expect": ["Show less"],
+    "capture": "fresh-start-phone-long-item"
+  },
+  {
+    "expect": ["Left behind in this chat", "Agent messages: 4", "Answers of specialists: 1"],
+    "expectScrolls": 4,
+    "capture": "fresh-start-phone-left"
+  },
+  {
+    "tap": "Start fresh",
+    "scrolls": 4,
+    "expect": [
+      "No new chat yet",
+      "The chat or a file you named changed since this was shown. Check it again.",
+      "Check again",
+      "Close"
+    ],
+    "capture": "fresh-start-phone-changed"
+  },
+  {
+    "tap": "Check again",
+    "expect": ["Start this request fresh?"],
+    "absent": ["No new chat yet"]
+  },
+  {
+    "tap": "Start fresh",
+    "scrolls": 4,
+    "expect": ["Started fresh. Open the new chat from the tab list when it appears."],
+    "absent": ["Start this request fresh?"],
+    "capture": "fresh-start-phone-started"
+  }
+]

@@ -291,6 +291,16 @@ export const STRUCTURED_CALLS: {
     }
   },
   {
+    method: 'agentSession.freshStartPreview',
+    hostMethod: 'previewFreshStart',
+    result: { ok: true, previewId: 'preview-1', isWorking: false, kept: [], left: [] }
+  },
+  {
+    method: 'agentSession.freshStart',
+    hostMethod: 'startFresh',
+    result: { ok: true, sessionId: 'pi_fresh', agent: 'pi' }
+  },
+  {
     method: 'agentSession.turnUndoPreview',
     hostMethod: 'previewTurnUndo',
     result: { ok: true, previewId: 'preview-1', files: [], otherWriters: [] }

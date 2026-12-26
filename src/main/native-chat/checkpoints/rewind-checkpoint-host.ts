@@ -172,7 +172,8 @@ export function createStructuredAgentSessionRewindCheckpoints(
         continue
       }
       const otherRecord = deps.store.getRecord(otherId)
-      if (!otherRecord) {
+      // A delegated task only reads the workspace, or writes to its own copy.
+      if (!otherRecord || otherRecord.peerOf?.task) {
         continue
       }
       // Filter directory overlap BEFORE querying journal current work so unrelated chats pay zero reads.

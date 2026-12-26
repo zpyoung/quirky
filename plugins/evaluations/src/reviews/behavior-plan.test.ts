@@ -17,6 +17,7 @@ import {
 } from '../contracts/reviewer-comparison-fixture'
 import { contentDigest } from '../dataset/evaluation-case'
 import { sampleComparison } from '../seeds/sample-comparison'
+import { withoutWorkEvidence } from '../store/earlier-database.fixture'
 import { EvaluationsDb } from '../store/evaluations-db'
 import type { BehaviorPlan } from './behavior-plan'
 import { armSubject, parseReviewPlan, planDigest, type ReviewPlan } from './review-plan'
@@ -201,6 +202,7 @@ it('opens a database of version 6 with its reviews as they were, and adds record
   await fixture.runs.advance(reviewId, () => true)
   const stored = (store: ReviewStore) => [store.get(reviewId), store.reviews(reviewId)]
   const before = stored(fixture.store)
+  withoutWorkEvidence(fixture.db)
   fixture.db.db.exec(`DROP TABLE reviewer_records;
     ALTER TABLE reviewer_reviews DROP COLUMN tokens_json;
     ALTER TABLE reviewer_reviews DROP COLUMN ended_at; PRAGMA user_version = 6;`)

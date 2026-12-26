@@ -238,7 +238,10 @@ export function isConversationalHandoffSend(
 }
 
 /** The body with `handoff` ahead of its words, one blank line between; other blocks stay. */
-function withHandoffText(body: AgentJournalMessageItem, handoff: string): AgentJournalMessageItem {
+export function withHandoffText(
+  body: AgentJournalMessageItem,
+  handoff: string
+): AgentJournalMessageItem {
   const words = wordsOf(body)
   return {
     ...body,

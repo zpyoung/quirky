@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import type {
   AgentSessionSwitchHarnessParams,
   AgentSessionSwitchHarnessResult
@@ -59,7 +58,6 @@ import {
   createHostPlanObserver,
   observePlanPermissionOption
 } from './structured-agent-session-plan-observer'
-import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../shared/agent-chat-permission-mode'
 import { sleepStructuredAgentSessionWorkspace } from './structured-agent-session-workspace-sleep'
 import {
   WORKFLOW_CALLER_KEY,
@@ -77,11 +75,9 @@ import {
 } from '../consult/consult-session-lifecycle-hooks'
 import type { StructuredAgentSessionStatusSubscriber } from './structured-agent-session-status-feed-deps'
 import { installWorkflowReadOnlyGateSource } from '../workflows/workflow-read-only-gate'
+import { createHostFreshStarts } from '../fresh-start/fresh-start-host'
 import { installReadOnlySessionSource } from '../read-only-session-gate'
-import {
-  createStructuredAgentSessionOperationId,
-  structuredAgentSessionPayloadFingerprint
-} from '../../../shared/structured-agent-session-mutation'
+import { setWorkflowPermissionMode } from './structured-agent-session-workflow-permission-mode'
 import { createHostViews } from './structured-agent-session-view-publishing'
 export type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
 
@@ -99,7 +95,7 @@ export class StructuredAgentSessionHost {
       forgetNotes: (sessionId) => this.chatRecords.forget(sessionId)
     }
   )
-  private readonly chatRecords = createHostChatRecords(() => this.deps)
+  readonly chatRecords = createHostChatRecords(() => this.deps)
   /** What `agentSession.context` reads and changes. */
   readonly chatContext = this.chatRecords.chatContext
   /** What `agentSession.knowledge` reads and changes. */
@@ -121,6 +117,13 @@ export class StructuredAgentSessionHost {
     records: this.chatRecords,
     checkPlan: this.checkPlan
   })
+  /** What `agentSession.freshStartPreview` and `agentSession.freshStart` call. */
+  readonly freshStarts = createHostFreshStarts({
+    host: () => this.harnessSwitchHost(),
+    dismissResume: (sessionId) => this.restartResume.dismiss([sessionId]),
+    specialists: () => this.consultLifecycle?.replacement ?? null,
+    records: this.chatRecords
+  })
   private readonly turnObserver = createHostTurnObserver(
     () => this.deps,
     this.turnReview,
@@ -134,7 +137,7 @@ export class StructuredAgentSessionHost {
     turnHost: this,
     journal: async (sessionId) => (await this.lifetime.conversation(sessionId)).journal,
     serialize: (sessionId, task) => this.serialize(sessionId, task),
-    setPermissionMode: (sessionId, mode) => this.setWorkflowPermissionMode(sessionId, mode),
+    setPermissionMode: (id, mode) => setWorkflowPermissionMode(this, id, mode, this.now()),
     restartAgent: async (sessionId) => {
       await this.restartResume.continueAfterRestart([sessionId], WORKFLOW_CALLER_KEY)
     }
@@ -158,6 +161,7 @@ export class StructuredAgentSessionHost {
       this.queued.onOpened(sessionId)
       void this.turnReview.settleExpiredCards(sessionId)
       void this.turnUndo.onOpened(sessionId)
+      void this.freshStarts.onOpened(sessionId)
       this.checkPlan.observe(sessionId, this.sessions.get(sessionId)?.journal)
       this.views.observe(sessionId, this.sessions.get(sessionId)?.journal)
     },
@@ -209,6 +213,7 @@ export class StructuredAgentSessionHost {
     // Every collaborator reads this copy, so a logger that throws cannot fail what it reports.
     this.deps = deps = {
       attachFileChangeNote: this.chatRecords.fileChangeNotes.attach,
+      attachFreshStart: this.freshStarts.attach,
       ...sessionLogger.withNeverThrowingLogger(deps)
     }
     this.clientDelivery.watchAtRestCommands(deps.adapter)
@@ -306,30 +311,6 @@ export class StructuredAgentSessionHost {
     installWorkflowReadOnlyGateSource((sessionId) => this.workflows.readOnlyGate(sessionId))
     installReadOnlySessionSource((sessionId) => deps.store.getRecord(sessionId))
     subscribeWorkflowTurnSettlements(this.clientDelivery, this.workflows, deps.logger)
-  }
-
-  // Send admission replaces a child in the wrong mode after checking the owner's fence.
-  private async setWorkflowPermissionMode(sessionId: string, mode: string): Promise<void> {
-    const fields = { key: AGENT_CHAT_PERMISSION_MODE_OPTION_ID, value: mode }
-    const result = await this.setOption(
-      { callerKey: WORKFLOW_CALLER_KEY },
-      {
-        envelope: {
-          sessionId,
-          clientOperationId: createStructuredAgentSessionOperationId(randomUUID, this.now()),
-          expectedRuntimeFence: this.deps.store.getRecord(sessionId)?.lease.runtimeFence ?? 1,
-          payloadFingerprint: structuredAgentSessionPayloadFingerprint({
-            method: 'agentSession.setOption',
-            sessionId,
-            fields
-          })
-        },
-        ...fields
-      }
-    )
-    if (!result.ok) {
-      throw new Error(`The chat permission mode could not be set: ${result.refusal.message}`)
-    }
   }
 
   private now = (): number => this.deps.now?.() ?? Date.now()

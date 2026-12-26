@@ -116,8 +116,9 @@ function TitleField({
 /**
  * The row above the transcript: the chat's title (click to rename when a setter is wired), its
  * ping handle, the harness and model it runs, its status, the context window in use, Claude's cache
- * timer, its pinned context, and Fork. It draws what it is given; `handle`, `context`, `undoRewind`
- * and `fork` are absent where a chat offers none.
+ * timer, its pinned context, Start fresh, and Fork. In a narrow pane its actions are icons, and the
+ * narrowest leaves out the context window. It draws what it is given; `handle`, `context`,
+ * `undoRewind`, `freshStart` and `fork` are absent where a chat offers none.
  */
 export function ChatHeader({
   title,
@@ -133,6 +134,7 @@ export function ChatHeader({
   cacheTtlMs,
   context,
   undoRewind,
+  freshStart,
   fork,
   trailing
 }: {
@@ -157,6 +159,8 @@ export function ChatHeader({
   context?: ReactNode
   /** Undo of the last rewind, drawn before Fork. */
   undoRewind?: ReactNode
+  /** Goes on with the request in a new chat, drawn before Fork. */
+  freshStart?: ReactNode
   fork?: ChatHeaderFork
   /** Drawn at the end of the row. */
   trailing?: ReactNode
@@ -168,15 +172,16 @@ export function ChatHeader({
   useEffect(() => {
     setCacheWarm(cacheTicking)
   }, [cacheTicking])
+  const running = modelLabel ? `${agentLabel} · ${modelLabel}` : agentLabel
   const turnBusy = status.kind === 'working' || status.kind === 'waiting'
   return (
-    <header className="flex min-h-10 min-w-0 items-center gap-3 border-b border-border px-3 text-xs text-muted-foreground">
-      <h2 className="min-w-0 flex-1 text-sm font-semibold text-foreground">
+    <header className="@container/header flex min-h-10 min-w-0 items-center gap-3 border-b border-border px-3 text-xs text-muted-foreground">
+      <h2 className="min-w-24 flex-1 text-sm font-semibold text-foreground">
         <TitleField title={title || agentLabel} onRename={onRename} />
       </h2>
       {handle}
-      <span className="shrink-0" data-chat-header-agent="" title={agentLabel}>
-        {modelLabel ? `${agentLabel} · ${modelLabel}` : agentLabel}
+      <span className="min-w-0 truncate" data-chat-header-agent="" title={running}>
+        {running}
       </span>
       <span className="flex shrink-0 items-center gap-1.5" role="status">
         <span
@@ -193,7 +198,7 @@ export function ChatHeader({
       {workflowChip}
       {contextUsage && (
         <span
-          className="shrink-0"
+          className="hidden shrink-0 @xl/header:inline"
           title={
             contextUsage.estimated
               ? translate(
@@ -235,6 +240,7 @@ export function ChatHeader({
       )}
       {context}
       {undoRewind}
+      {freshStart}
       {fork && (
         <Button
           type="button"
@@ -249,7 +255,9 @@ export function ChatHeader({
           onClick={fork.run}
         >
           <GitFork aria-hidden="true" />
-          {translate('components.chat.header.fork', 'Fork')}
+          <span className="sr-only @4xl/header:not-sr-only">
+            {translate('components.chat.header.fork', 'Fork')}
+          </span>
         </Button>
       )}
       {trailing}

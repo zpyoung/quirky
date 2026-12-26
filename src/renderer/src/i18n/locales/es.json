@@ -11478,6 +11478,7 @@
             "chatViewAppCode": "Añadir una vista de chat que se ejecuta como código de la app Quirky con acceso total, cuando la permitas",
             "loopHistoryRead": "Leer qué hicieron los bucles, cómo terminaron, qué agente y modelo usaron y cuánto costaron en los proyectos aprobados, incluidos los que se ejecutaron antes",
             "approvedRequirementsRead": "Leer los requisitos que aprobaste para los objetivos de los proyectos aprobados. Pueden contener todo el resumen o plan que proporcionaste. También ve lo que dijeron de ellos las revisiones independientes, pero no sus pruebas. Nunca ve una propuesta que no hayas aprobado y no puede cambiar ni aprobar nada",
+            "workEvidenceRead": "Leer en qué quedó el trabajo de cada chat de los proyectos aprobados: qué comprobaciones pasaron, las solicitudes de incorporación, cómo terminó cada intento y, donde lo permitas en Observe, el coste y la actividad. No recibe mensajes, instrucciones, comandos ni nombres de archivo",
             "workspaceTabsOpen": "Buscar y abrir archivos y páginas, e iniciar terminales en blanco, en los espacios de trabajo de los proyectos aprobados cuando lo pidas. No puede cerrar pestañas ni ejecutar comandos"
           },
           "decisionFailed": "No se pudo guardar la decisión sobre los permisos. Inténtalo de nuevo."
@@ -12552,6 +12553,7 @@
           "moduleCheckCorrection": "Devuelve la tarea al agente una vez cuando falla una comprobación que ejecutó para tu mensaje. Eso consume más de tu presupuesto del modelo.",
           "moduleTrajectory": "Sigue las llamadas a herramientas, las solicitudes al modelo y los subagentes para un registro de actividad. Quirky solo lo guarda para los proyectos que permitas con quirky observe, y con él calcula cuánto ha costado un chat.",
           "moduleChangeImpact": "Permite que el agente encuentre el código, las pruebas y las comprobaciones que dependen de un cambio. Necesita el plugin Code Intelligence en el proyecto del chat.",
+          "moduleDelegation": "Permite que el agente encargue preguntas, revisiones y ediciones acotadas a especialistas en sesiones propias, y muestra qué hace y cuánto cuesta cada uno. Nunca reciben una herramienta que el agente no tenga, pero las reglas de tus otras extensiones de Pi no se les aplican.",
           "moduleProjectKnowledge": "Permite que el agente proponga lo que deben saber los próximos chats y envía con lo que fijas las entradas aprobadas que encajan con el trabajo. Necesita el contexto fijado."
         },
         "PluginStopChatsDialog": {
@@ -19839,6 +19841,8 @@
       "consult": {
         "peerSessionNotice": "Sesión de par de solo lectura. Para preguntarle algo a {{peer}}, usa @@{{peer}} en el chat principal. Cerrar esta pestaña la oculta y conserva la sesión.",
         "peerSessionEnded": "La sesión de {{peer}} terminó. La próxima consulta a {{peer}} inicia una sesión nueva.",
+        "taskSessionNotice": "Solo lectura: un especialista trabaja aquí en una tarea del chat principal. Puedes detenerlo en su tarjeta de ese chat.",
+        "taskSessionEnded": "La sesión de este especialista terminó. Lo que respondió está en su tarjeta del chat principal.",
         "startFresh": "Empezar de nuevo",
         "exportTitle": "Título",
         "exportContext": "Contexto",
@@ -19910,7 +19914,9 @@
       "turn": {
         "peerWaiting": "{{agent}} está esperando a 1 par",
         "peersWaiting": "{{agent}} está esperando a {{n}} pares",
-        "continuedOnItsOwn": "{{agent}} continuó por su cuenta"
+        "continuedOnItsOwn": "{{agent}} continuó por su cuenta",
+        "startedFreshFrom": "Empezado de cero desde {{title}}",
+        "startedFreshFromAnother": "Empezado de cero desde otro chat"
       },
       "pluginAgent": {
         "approval": "{{agent}} necesita tu aprobación en {{host}} para poder ejecutarse.",
@@ -20028,7 +20034,8 @@
         "withheldUnchanged": "Quirky no inició ninguna corrección automática, porque las mismas comprobaciones ya habían fallado con los mismos archivos.",
         "withheldForTime": "Quirky no inició ninguna corrección automática, porque esta solicitud alcanzó el límite de tiempo para hacerla.",
         "withheldForCost": "Quirky no inició ninguna corrección automática, porque esta solicitud alcanzó el límite de coste para hacerla.",
-        "withheld": "Quirky no inició ninguna corrección automática."
+        "withheld": "Quirky no inició ninguna corrección automática.",
+        "withheldForUnknownCost": "Quirky no inició ninguna corrección automática porque no puede saber cuánto gastó el chat anterior en esta petición."
       },
       "turnUndo": {
         "alreadyGone": "Los cambios de Pi ya no están en el archivo.",
@@ -20083,6 +20090,67 @@
         "workspaceChanged": "La carpeta del espacio de trabajo ya no es la que editó Pi.",
         "writeFailed": "Quirky no pudo escribir un archivo, así que devolvió los demás a como estaban.",
         "writeFailedFile": "Quirky no pudo escribir {{file}}, así que devolvió los demás a como estaban."
+      },
+      "freshStart": {
+        "description": "Un chat nuevo sigue con tu petición. Su agente recibe lo que aparece aquí y nada de lo que escribió el agente de este chat. Tus archivos y este chat quedan como están.",
+        "working": "Aún hay trabajo en curso en este chat. Empezar de cero lo detiene todo.",
+        "kept": "Se lleva al chat nuevo",
+        "left": "Se queda en este chat",
+        "costUnknown": "Quirky no puede saber cuánto ha costado esta petición, así que el chat nuevo no tiene ninguna corrección automática.",
+        "corrections": "Correcciones automáticas que quedan para esta petición: {{count}}. Un chat nuevo no añade ninguna.",
+        "stoppedTitle": "Aún no hay chat nuevo",
+        "startedTitle": "Ya se empezó de cero",
+        "title": "¿Empezar esta petición de cero?",
+        "started": "Esta petición sigue en otro chat.",
+        "note": "Nota para el agente nuevo (opcional)",
+        "close": "Cerrar",
+        "cancel": "Cancelar",
+        "again": "Comprobar de nuevo",
+        "openChat": "Abrir ese chat",
+        "goesOn": "Esta petición sigue en un chat nuevo, empezado de cero. Aquí no se cambió nada.",
+        "openNew": "Abrir",
+        "button": "Empezar de cero",
+        "request": "Tu petición",
+        "message": "Dijiste antes",
+        "steering": "Añadiste mientras trabajaba",
+        "goal": "Objetivo",
+        "pin": "Fijado por ti",
+        "workspace": "Espacio de trabajo",
+        "check": "Comprobación",
+        "changedFile": "Archivo cambiado antes",
+        "namedFile": "Archivo que nombraste",
+        "attempt": "Intento anterior",
+        "claim": "El agente dijo que esto pasó",
+        "verified": "Superada, comprobada por Quirky",
+        "failed": "Falló",
+        "missing": "No está",
+        "unverified": "Sin verificar",
+        "agentMessages": "Mensajes del agente: {{count}}",
+        "toolCalls": "Llamadas a herramientas con su salida: {{count}}",
+        "unsent": "Mensajes aún sin enviar: {{count}}",
+        "older": "Tus mensajes más antiguos: {{count}}",
+        "cut": "Caracteres recortados de tus mensajes largos: {{count}}",
+        "showMore": "Mostrar más",
+        "showLess": "Mostrar menos",
+        "suggested": "Fijaciones sugeridas por el agente: {{count}}",
+        "unfinished": "Llamadas a herramientas sin terminar: {{count}}",
+        "specialistAnswers": "Respuestas de especialistas: {{count}}",
+        "ends": {
+          "time": "El límite de tiempo de este chat termina con él. El chat nuevo no tiene ninguno.",
+          "cost": "El límite de coste de este chat termina con él. El chat nuevo no tiene ninguno.",
+          "isolation": "Este chat funciona sin tus propios ajustes. El chat nuevo los usa."
+        },
+        "stop": {
+          "changed": "El chat o un archivo que nombraste cambió desde que se mostró esto. Compruébalo de nuevo.",
+          "nothingAsked": "Este chat no tiene ninguna petición con la que seguir.",
+          "unsupported": "Este chat no se puede empezar de cero.",
+          "personOnly": "Solo una persona puede empezar un chat de cero.",
+          "agentRunning": "Quirky no pudo confirmar que el agente de este chat se detuvo, así que no inició un segundo.",
+          "createFailed": "No se pudo crear el chat nuevo. Tus archivos y este chat siguen como estaban.",
+          "unconfirmed": "No llegó respuesta, así que el chat nuevo quizá ya exista. Comprobarlo de nuevo nunca crea un segundo.",
+          "failed": "Quirky no pudo empezar de cero. No se cambió nada."
+        },
+        "hint": "Sigue con esta petición en un chat nuevo, sin el enfoque que se atascó"
       }
     },
     "terminalPaneHeader": {

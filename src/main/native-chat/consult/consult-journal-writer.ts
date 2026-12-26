@@ -58,13 +58,15 @@ export class ConsultJournalWriter {
 
   writePeerCard(
     leadSessionId: string,
-    card: AgentJournalPeerCardItem & { peerKey: string },
-    turnScope: AgentJournalTurnScope
+    { peerKey, ...card }: AgentJournalPeerCardItem & { peerKey: string },
+    turnScope: AgentJournalTurnScope,
+    /** Over for good: without its key a card offers neither Retry nor Start fresh. */
+    { isOver = false }: { isOver?: boolean } = {}
   ): Promise<string> {
     return this.write(
       leadSessionId,
-      peerCardIdentity(card.consultId, card.peerKey),
-      card,
+      peerCardIdentity(card.consultId, peerKey),
+      isOver ? card : { ...card, peerKey },
       turnScope
     )
   }

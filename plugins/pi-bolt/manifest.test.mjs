@@ -32,6 +32,7 @@ test('the manifest declares the Pi-Bolt agent, its extension and its view, and n
           'language-tools',
           'edit-versions',
           'change-impact',
+          'delegation',
           'project-knowledge'
         ]
       }

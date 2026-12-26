@@ -354,6 +354,16 @@ describe('MobileNativeChatPeerSessionBanner', () => {
     expect(text(root)).toContain('This fable session ended')
     expect(labels(root)).toEqual([])
   })
+
+  it('offers a specialist no Start fresh and no way to ask it more', async () => {
+    const { root } = await mount(
+      createElement(MobileNativeChatPeerSessionBanner, { peer: { ...peer, delegated: true } })
+    )
+
+    expect(text(root)).toContain('a specialist works here on one task')
+    expect(text(root)).not.toContain('@@')
+    expect(labels(root)).toEqual([])
+  })
 })
 
 function texts(root: ReactTestInstance): string[] {

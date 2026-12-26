@@ -17,6 +17,8 @@ import { userRequests } from './user-requests'
 
 export type UserRequest = {
   id: string
+  /** Nothing was asked in this chat before it. */
+  isFirst: boolean
   askedAt: number
   /** Since when every model call belongs to it. The agent can answer before its turn's start is
    *  recorded, so that start would leave its first calls out. */
@@ -32,7 +34,8 @@ export function latestUserRequest(
   operationIds: readonly string[],
   now: number
 ): UserRequest | null {
-  const asked = userRequests(journal, operationIds).at(-1)
+  const requests = userRequests(journal, operationIds)
+  const asked = requests.at(-1)
   const own = (asked?.turns ?? []).map(({ turn }) => turn)
   const [first] = own
   const turn = own.at(-1)
@@ -42,6 +45,7 @@ export function latestUserRequest(
   const askedAt = first.requestedAt ?? first.startedAt ?? now
   return {
     id: asked.id,
+    isFirst: requests.length === 1,
     askedAt,
     // A call that ended in the very millisecond the turn before did was that turn's last.
     callsSince: Math.max(askedAt, (asked.before?.completedAt ?? 0) + 1),
@@ -79,7 +83,8 @@ function expectedOutcome({ check, files }: StandingFailure): string {
   return `\`${command.length <= COMMAND_CHARS ? command : check.run}\` exits with code 0 on the final files.`
 }
 
-function failureText(
+/** One failure as the host saw it: the part of the output that says why, and what would pass. */
+export function failureText(
   failure: StandingFailure<StoredCheck>,
   outputOf: (recordId: string) => string | undefined,
   directory: string | null

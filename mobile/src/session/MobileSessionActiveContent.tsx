@@ -6,6 +6,9 @@ import { TerminalPaneView } from './TerminalPaneView'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { MobileNativeChatOverlay } from './MobileNativeChatOverlay'
 import { MobileChatHostMcp } from './MobileChatHostMcp'
+import { MobileChatFreshStart } from './fresh-start/MobileChatFreshStart'
+import { mobilePluginAgentDriver } from './mobile-host-agent-directory'
+import { AGENT_SESSION_FRESH_START_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-runtime-capabilities'
 import { mobileChatAgentHasMcp } from './mobile-chat-host-mcp-offer'
 import { useMobileAgentHostId, useMobileHostAgentsVersion } from './use-mobile-plugin-agent'
 import { CHAT_HOST_MCP_RUNTIME_CAPABILITY } from '../../../src/shared/mcp-servers/mcp-servers-capability'
@@ -132,6 +135,25 @@ export function MobileSessionActiveContent({
         {...(mcpRequest && mcpRequest.sessionId === chatSessionId
           ? { openRequest: mcpRequest }
           : {})}
+      />
+    ) : null
+  const freshStart =
+    client &&
+    chatSessionId &&
+    activeTab?.type === 'agent-session' &&
+    mobilePluginAgentDriver(activeTab.agent, agentHostId) === 'pi-rpc' &&
+    !nativeChatController.nativeChatConsult?.peerSession &&
+    controller.hostCapabilities.includes(AGENT_SESSION_FRESH_START_RUNTIME_CAPABILITY) ? (
+      <MobileChatFreshStart
+        key={`fresh-start:${chatSessionId}`}
+        client={client}
+        sessionId={chatSessionId}
+        connected={connState === 'connected'}
+        getGeneration={controller.getSendCompletionGeneration}
+        fetchTabs={fetchSessionTabs}
+        getTabs={() => sessionTabsRef.current}
+        switchTab={switchSessionTab}
+        reportError={nativeChatSendError.show}
       />
     ) : null
   // This route opens the paired host's Accounts, not the server behind a relayed workspace.
@@ -383,8 +405,9 @@ export function MobileSessionActiveContent({
         {...(activeTab?.type === 'agent-session' && chatSessionId ? { fork: chatFork } : {})}
         {...(hostCommands ? { hostCommands } : {})}
         composerAccessory={
-          chatMcp || usageLimitContinuation ? (
+          freshStart || chatMcp || usageLimitContinuation ? (
             <>
+              {freshStart}
               {chatMcp}
               {usageLimitContinuation ? (
                 <MobileChatUsageLimitActions

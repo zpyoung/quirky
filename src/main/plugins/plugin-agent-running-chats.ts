@@ -46,7 +46,8 @@ export function runningPluginAgentChats(target: PluginAgentChatTarget): RunningP
       return []
     }
     const prompt = summary.latestPrompt.trim().split('\n')[0] ?? ''
-    const title = (summary.conversationName ?? prompt).slice(0, TITLE_LENGTH)
+    const peerName = host.deps.store.getRecord(sessionId)?.peerOf?.peer.name
+    const title = (summary.conversationName ?? peerName ?? prompt).slice(0, TITLE_LENGTH)
     return [{ sessionId, agentName, title }]
   })
 }

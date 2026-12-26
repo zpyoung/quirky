@@ -5,11 +5,13 @@ import {
   RUN_SUMMARY_CONTRACT
 } from '../../../shared/harness-bridge/harness-module-contracts'
 import type { ChatContext } from '../../native-chat/chat-context/chat-context'
+import type { ChatDelegation } from '../../native-chat/delegation/chat-delegation'
 import type { TraceRecorder } from '../../trajectory-capture/trace-recorder'
 import { worktreeWorkspaceKey } from '../../../shared/workspace-scope'
 import { changeImpactModule } from './change-impact-module'
 import type { HarnessCapabilitySources, HarnessChat } from './chat-capabilities'
 import { ChatLanguageTools } from './chat-language-tools'
+import { delegationModule } from './delegation-module'
 import { editVersionsModule } from './edit-versions-module'
 import { EditedFileReads } from './edited-file-read'
 import {
@@ -98,7 +100,7 @@ export function hostHarnessModules(
   records: HarnessBridgeRecords,
   qualifies: HarnessExtensionPlan['qualifies'],
   { languages, impact }: Pick<HarnessCapabilitySources, 'languages' | 'impact'>,
-  chat: HarnessChat & { folder: string }
+  chat: HarnessChat & { folder: string; delegation: () => ChatDelegation | null }
 ): readonly HostHarnessModule[] {
   const { workspace, workspaceKind } = chat
   const workspaceId = workspaceKind === 'folder' ? workspace : worktreeWorkspaceKey(workspace)
@@ -117,6 +119,7 @@ export function hostHarnessModules(
     languageToolsModule(tools),
     editVersionsModule(records.editVersions, chat, reads),
     changeImpactModule(impact ?? null, chat, workspaceId, tools),
+    delegationModule(chat.delegation),
     projectKnowledge
   ]
 }

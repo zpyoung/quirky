@@ -17,7 +17,7 @@ import {
   removeCheckPlanChats,
   review
 } from './check-plan-chat-test-support'
-import type { CorrectionProgress } from './check-plan-records'
+import { ALL_SPENT, type CorrectionProgress, type SpentAllowance } from './check-plan-records'
 
 afterEach(async () => {
   await closeProviderTimelineRigs()
@@ -37,12 +37,14 @@ type Rig = Awaited<ReturnType<typeof openProviderTimelineRig>>
 async function openCorrectedChat(kind: 'git' | 'folder' = 'folder') {
   const chat = openCheckPlanChat(kind)
   const { journal }: Rig = await openProviderTimelineRig()
+  const replaced: { request: string | null } = { request: null }
   const open = () =>
     new CheckCorrections({
       records: chat.records,
       judge: (sessionId) => chat.service.judge(sessionId),
       directory: async () => chat.directory,
       journal: () => journal,
+      replacedRequest: () => replaced.request,
       now: () => chat.world.now
     })
   let corrections = open()
@@ -89,8 +91,10 @@ async function openCorrectedChat(kind: 'git' | 'folder' = 'folder') {
       chat.write('src/retry.ts', content)
       await chat.run(RUN_UNIT, { state: 'failed' })
     },
-    atRunEnd: (turnId: string, more?: Partial<CorrectionRun>) =>
-      corrections.decide(CHAT, run(turnId, more)),
+    atRunEnd: (turnId: string, more?: Partial<CorrectionRun>, sessionId = CHAT) =>
+      corrections.decide(sessionId, run(turnId, more)),
+    spent: () => corrections.spent(CHAT)!,
+    replaced,
     lateReport: () => corrections.decide(CHAT, run(null)),
     settle: (operationId: string, state: CorrectionProgress) =>
       corrections.settle(CHAT, operationId, state),
@@ -437,5 +441,68 @@ describe('once the turn has ended, says that the correction', () => {
     chat.world.ci = [ciCheck('ui chat', { conclusion: 'failure' })]
     await chat.service.readCi(CHAT, review(), chat.commit())
     await expect(outcome()).resolves.toMatchObject({ outcome: 'failed' })
+  })
+})
+
+describe('a request another chat goes on with', () => {
+  const NEXT = 'chat-2'
+  const UNUSED: SpentAllowance = { corrections: 0, workedMs: 0, costMicros: 0, failures: [] }
+
+  it.each<[string, Partial<SpentAllowance>, object]>([
+    ['a correction', { corrections: 1 }, { action: 'finish', reason: 'spent', remaining: 0 }],
+    ['money', { costMicros: 4_000_000 }, { action: 'correct', budget: { costMicros: 1_000_000 } }],
+    ['an unknown amount', { costMicros: null }, { action: 'finish', reason: 'cost-unknown' }],
+    ['all its time', { workedMs: 30 * 60_000 }, { action: 'finish', reason: 'time-limit' }]
+  ])('has no more left than before after it used %s', async (_used, used, expected) => {
+    const { chat, ask, fail, atRunEnd } = await openCorrectedChat()
+    const { turnId } = await ask('message-1')
+    await fail()
+    chat.records.carry(CHAT, NEXT, { ...UNUSED, ...used })
+    await expect(atRunEnd(turnId, {}, NEXT)).resolves.toMatchObject(expected)
+  })
+
+  it('takes along what it really used, and is not corrected for the same failure twice', async () => {
+    const { chat, ask, fail, atRunEnd, spent } = await openCorrectedChat()
+    const { turnId } = await ask('message-1')
+    await fail()
+    const calls = [{ at: chat.world.now, costMicros: 1_000_000 }]
+    await atRunEnd(turnId, { calls })
+    const used = spent()
+    expect(used).toMatchObject({ corrections: 1, costMicros: 1_000_000 })
+    chat.records.carry(CHAT, NEXT, { ...used, corrections: 0 })
+    await expect(atRunEnd(turnId, {}, NEXT)).resolves.toMatchObject({ reason: 'unchanged' })
+  })
+
+  it('has an unknown cost while a turn has not ended', async () => {
+    const { ask, atRunEnd, spent } = await openCorrectedChat()
+    const first = await ask('message-1')
+    await atRunEnd(first.turnId)
+    await first.end()
+    expect(spent().costMicros).toBe(0)
+    await ask('message-1', { startedBy: 'agent' })
+    expect(spent().costMicros).toBeNull()
+  })
+
+  it('leaves the next request of the new chat its own allowance, after a restart too', async () => {
+    const { chat, ask, fail, atRunEnd, restart } = await openCorrectedChat()
+    const first = await ask('message-1')
+    await fail()
+    chat.records.carry(CHAT, NEXT, ALL_SPENT)
+    restart()
+    await expect(atRunEnd(first.turnId, {}, NEXT)).resolves.toMatchObject({ action: 'finish' })
+    await first.end()
+    const second = await ask('message-2')
+    await fail('worse\n')
+    // Said again it gives the same allowance, so the new failure reaches the new chat.
+    chat.records.carry(CHAT, NEXT, ALL_SPENT)
+    await expect(atRunEnd(second.turnId, {}, NEXT)).resolves.toMatchObject({ action: 'correct' })
+  })
+
+  it('gets no correction in the chat it left', async () => {
+    const { ask, fail, atRunEnd, replaced } = await openCorrectedChat()
+    const { turnId } = await ask('message-1')
+    await fail()
+    replaced.request = agentJournalSubmissionKey('message-1')
+    await expect(atRunEnd(turnId)).resolves.toMatchObject({ action: 'finish', reason: 'stopped' })
   })
 })

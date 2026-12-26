@@ -122,6 +122,14 @@ export function structuredHostStub(
       files: [],
       otherWriters: []
     })),
+    previewFreshStart: vi.fn(async () => ({
+      ok: true,
+      previewId: 'preview-1',
+      isWorking: false,
+      kept: [],
+      left: []
+    })),
+    startFresh: vi.fn(async () => ({ ok: true, sessionId: 'pi_fresh', agent: 'pi' })),
     undoTurn: vi.fn(async () => ({
       ok: true,
       replayed: false,
@@ -168,6 +176,7 @@ export function installableHost(
       modelCatalog: { read: hostCalls.modelCatalog },
       store: { getRecord: hostCalls.getRecord, getOperationRow: () => null }
     },
+    freshStarts: { preview: hostCalls.previewFreshStart, start: hostCalls.startFresh },
     turnUndo: { preview: hostCalls.previewTurnUndo, undo: hostCalls.undoTurn },
     chatContext: { read: hostCalls.readContext, change: hostCalls.changeContext },
     rewindCheckpoints: {

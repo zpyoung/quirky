@@ -12,6 +12,7 @@ import { sessionIdFromFileName } from '../../ai-vault/session-scanner-accumulato
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/structured-agent-session-logger'
 import type { ChatReports } from '../../native-chat/agent-session-wire/structured-agent-session-view-publishing'
 import type { ChatCheckPlan } from '../../native-chat/check-plan/host-check-plan'
+import type { ChatDelegation } from '../../native-chat/delegation/chat-delegation'
 import type { ChatKnowledge } from '../../native-chat/project-knowledge/host-project-knowledge'
 import { PROJECT_KNOWLEDGE_CONTRACT } from '../../../shared/harness-bridge/harness-module-contracts'
 import { TraceRecorder } from '../../trajectory-capture/trace-recorder'
@@ -29,6 +30,7 @@ import {
   type HarnessChatNotesDeps
 } from './harness-chat-notes'
 import type { HarnessExtensionPlan } from './harness-extension-plan'
+import { rememberHarnessStart } from './harness-start-record'
 import { describePiBoltBuild } from './harness-module-standing'
 import type { PiToolReport, RunBoundary } from './host-module'
 import { hostHarnessModules } from './host-modules'
@@ -55,6 +57,7 @@ type HarnessSessionInput = {
   folder: string
   capabilities: HarnessCapabilitySources
   views: () => ChatReports | null
+  delegation: () => ChatDelegation | null
   logger: StructuredAgentSessionLogger
 }
 
@@ -122,7 +125,7 @@ export class HarnessSession {
         input.records,
         plan.qualifies,
         input.capabilities,
-        { ...chat, folder: input.folder }
+        { ...chat, folder: input.folder, delegation: input.delegation }
       ),
       records: input.records,
       checks: input.checks,
@@ -196,8 +199,11 @@ export class HarnessSession {
       for (const owed of this.owed.splice(0)) {
         owed(notes)
       }
+      const attempt = sessionIdFromFileName(sessionFile)
+      const { records, scope, plan } = this.input
+      rememberHarnessStart(records, scope.session, attempt, plan, this.loaded)
       this.trace.opened({
-        attempt: sessionIdFromFileName(sessionFile),
+        attempt,
         origin: piTraceOrigin(this.input.lineage),
         toolCalls: () => journaledToolCalls(deps.visitItems),
         turns: () => journaledTurns(deps.visitItems)

@@ -239,6 +239,7 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
             onOpenPlan={onOpenPlan}
             onOpenVisual={onOpenVisual}
             onForked={onForked}
+            canStartFresh={peer === null}
             {...(avatar ? {} : { fork })}
             {...(composerReady && !avatar && !workflowAwaitsIdea ? { onReply: startReply } : {})}
             workspaceRoot={imageRuntimeContext?.worktreePath ?? null}

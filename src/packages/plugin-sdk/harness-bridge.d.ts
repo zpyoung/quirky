@@ -3,6 +3,7 @@
 
 import type { ChangeImpactMessages } from './change-impact.js'
 import type { CheckExpectation, CheckResult, VerificationChecklist } from './check-results.js'
+import type { DelegationMessages } from './delegation.js'
 import type { LanguageToolsMessages } from './language-tools.js'
 import type { ProjectKnowledgeMessages } from './project-knowledge.js'
 import type { Known, TrajectoryUnknown } from './trajectory.js'
@@ -13,6 +14,8 @@ export type {
   KnowledgeProposal,
   KnowledgeRefusal
 } from './project-knowledge.js'
+
+export type { DelegatedTaskRequest } from './delegation.js'
 
 export type RunTotals = { runs: number; toolCalls: number; toolFailures: number }
 
@@ -344,6 +347,7 @@ export type HarnessModuleMessages = {
     commands: Record<never, never>
   }
   'change-impact': ChangeImpactMessages
+  delegation: DelegationMessages
   'project-knowledge': ProjectKnowledgeMessages
 }
 

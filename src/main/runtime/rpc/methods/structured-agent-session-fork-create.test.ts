@@ -162,6 +162,17 @@ describe('agentSession.fork through the real create', () => {
     expect(rig.store.getRecord(copy)?.launchBounds).toEqual(held)
   })
 
+  it('makes no fork of a chat with bounds it can’t read, which would have none', async () => {
+    await attachSource()
+    await rig.store.transitionHandoff(SESSION, (record) => ({
+      ...record,
+      launchBounds: { v: 1, access: 'read-only' }
+    }))
+
+    expect(await fork()).toMatchObject({ result: { ok: false } })
+    expect(rig.store.listRecords().map(({ sessionId }) => sessionId)).toEqual([SESSION])
+  })
+
   it('copies decisions as history: neither copy takes an answer, and the original still does', async () => {
     await attachSource()
     const decision = INTERACTIVE_VIEW_EXAMPLES.action

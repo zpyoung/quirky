@@ -18,6 +18,8 @@ import { openPointIdentity } from '../../../../shared/consult/consult-journal-it
 import type { StructuredAgentId } from '../../../../shared/agent-session-provider-handle'
 import {
   isReadOnlyChat,
+  readAgentSessionLaunchBounds,
+  UNREADABLE_LAUNCH_BOUNDS,
   type AgentSessionLaunchBounds
 } from '../../../../shared/agent-session-launch-bounds'
 import type { AgentSessionRecord } from '../../../../shared/agent-session-record'
@@ -36,25 +38,31 @@ import { cardSettledForFork } from '../../../native-chat/evidence-cards/forked-c
 
 export const FORK_ITEM_IDENTITY = { provider: 'quirky', clientMessageId: 'fork' } as const
 
-/** A fork of a read-only chat is one too: whatever its agent read stays with tools that only read. */
+/** A fork of a read-only chat is one too: whatever its agent read stays with tools that only read.
+ *  Throws for bounds of a newer build, because nobody can say what they hold the chat to. */
 export function heldForkSeed(
   source: AgentSessionRecord,
   accountHome: AgentSessionFoundingSeed['accountHome'],
   seed: AgentSessionFoundingSeed | undefined
 ): AgentSessionFoundingSeed | undefined {
+  if (readAgentSessionLaunchBounds(source) === 'unreadable') {
+    throw new Error(UNREADABLE_LAUNCH_BOUNDS)
+  }
   const launchBounds: AgentSessionLaunchBounds = { v: 1, isIsolated: true, access: 'read-only' }
   return isReadOnlyChat(source) ? { accountHome, ...seed, launchBounds } : seed
 }
 
 export function forkOpeningItem(
   record: AgentSessionRecord,
-  fromItemId: string | undefined
+  fromItemId: string | undefined,
+  freshStart?: true
 ): JournalReplacementItem {
   const body: AgentJournalForkItem = {
     kind: 'fork',
     fromSessionId: record.sessionId,
     ...(fromItemId ? { fromItemId } : {}),
-    ...(record.conversationName ? { fromTitle: record.conversationName } : {})
+    ...(record.conversationName ? { fromTitle: record.conversationName } : {}),
+    ...(freshStart ? { freshStart } : {})
   }
   return {
     identity: FORK_ITEM_IDENTITY,

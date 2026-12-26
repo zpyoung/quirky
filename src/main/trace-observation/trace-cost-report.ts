@@ -18,7 +18,7 @@ import {
 } from '../../shared/trace-cost'
 import { endsPartlyCollectedTurn } from './collected-trace-events'
 import { cacheReuse } from './trace-cache-reuse'
-import { requestLedger, type LedgerRequest } from './trace-request-ledger'
+import { attemptKey, requestLedger, type LedgerRequest } from './trace-request-ledger'
 import { repeatedReads } from './trace-repeated-reads'
 
 const NOT_PUBLIC = 'fp:'
@@ -28,8 +28,10 @@ function sumOf(values: readonly Known<number>[]): number | null {
   return known.length > 0 ? known.reduce((sum, value) => sum + value, 0) : null
 }
 
+type SpentRequest = Pick<TraceRequest, 'tokens' | 'isFinished' | 'purpose' | 'price'>
+
 /** The share of input that `requests` read from the cache, over those that reported all of both. */
-function cacheReadRatio(requests: readonly TraceRequest[]): Known<number> {
+function cacheReadRatio(requests: readonly SpentRequest[]): Known<number> {
   let [input, read, counted] = [0, 0, 0]
   for (const { tokens, isFinished, purpose } of requests) {
     // What a total adds to a child's requests can hold the cache reads of one and the input of another.
@@ -47,7 +49,7 @@ function cacheReadRatio(requests: readonly TraceRequest[]): Known<number> {
 
 const basisKey = ({ currency, basis }: TracePrice): string => JSON.stringify([currency, basis])
 
-function spendOf(requests: readonly TraceRequest[]): TraceSpend {
+function spendOf(requests: readonly SpentRequest[]): TraceSpend {
   const tokens = (kind: TraceTokenKind): TraceTokenSum => ({
     tokens: sumOf(requests.map((request) => request.tokens[kind])),
     unknownRequests: requests.filter(
@@ -55,7 +57,7 @@ function spendOf(requests: readonly TraceRequest[]): TraceSpend {
     ).length
   })
   const prices = new Map<string, TraceSpend['prices'][number]>()
-  const unpriced: TraceRequest[] = []
+  const unpriced: SpentRequest[] = []
   for (const request of requests) {
     const { price } = request
     if (isTrajectoryUnknown(price)) {
@@ -89,11 +91,11 @@ function spendOf(requests: readonly TraceRequest[]): TraceSpend {
   }
 }
 
-function groupedSpend<Name>(
-  requests: readonly TraceRequest[],
-  nameOf: (request: TraceRequest) => Name
+function groupedSpend<Name, Request extends SpentRequest>(
+  requests: readonly Request[],
+  nameOf: (request: Request) => Name
 ): { name: Name; spend: TraceSpend }[] {
-  const groups = new Map<string, { name: Name; requests: TraceRequest[] }>()
+  const groups = new Map<string, { name: Name; requests: Request[] }>()
   for (const request of requests) {
     const name = nameOf(request)
     const key = JSON.stringify(name)
@@ -105,6 +107,37 @@ function groupedSpend<Name>(
     name: group.name,
     spend: spendOf(group.requests)
   }))
+}
+
+/** The spend of each attempt of a chat with that of its children, by the attempt's name. */
+export function attemptSpend(
+  events: readonly TrajectoryEvent[],
+  session: string
+): Map<string, TraceSpend> {
+  const { requests, parents } = requestLedger(events, session)
+  const names = new Map(
+    events
+      .filter(({ scope }) => scope.session === session)
+      .map(({ scope }) => [attemptKey(scope), scope.attempt])
+  )
+  const root = (attempt: string): string => {
+    const seen = new Set([attempt])
+    let current = attempt
+    for (;;) {
+      const parent = parents.get(current)
+      if (parent === undefined || seen.has(parent)) {
+        return names.get(current) ?? current
+      }
+      seen.add(parent)
+      current = parent
+    }
+  }
+  return new Map(
+    groupedSpend(
+      requests.map((request) => ({ ...request, tokens: request.event.tokens })),
+      ({ attempt }) => root(attempt)
+    ).map(({ name, spend }) => [name, spend])
+  )
 }
 
 function operationsIn(events: readonly TrajectoryEvent[]): TraceOperation[] {

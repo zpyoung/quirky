@@ -349,9 +349,10 @@ export class EvaluationWorkspaces {
       const made = await this.hostFolders.create(id)
       this.store.db
         .prepare(
-          'UPDATE dataset_workspaces SET path = ? WHERE project_key = ? AND workspace_id = ?'
+          `UPDATE dataset_workspaces SET path = ?, host_workspace_id = ?
+           WHERE project_key = ? AND workspace_id = ?`
         )
-        .run(made.path, this.projectKey, id)
+        .run(made.path, made.hostWorkspaceId, this.projectKey, id)
       return { id, ...made }
     }
     await mkdir(path, { mode: 0o700 })

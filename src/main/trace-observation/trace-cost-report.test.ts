@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { readTrajectoryEvent, type TrajectoryEvent } from '../../packages/plugin-sdk/trajectory'
 import { collectedTraceEvents } from './collected-trace-events'
-import { traceCostReport } from './trace-cost-report'
+import { attemptSpend, traceCostReport } from './trace-cost-report'
 import {
   CHAT,
   costEvent,
@@ -48,6 +48,43 @@ const CHILD = { host: CHAT.host, session: 'child', run: 'child', attempt: 'child
 const childPlace = { session: 'child', attempt: 'child-attempt', turn: 'child-turn' }
 
 describe('the ledger', () => {
+  it('gives an attempt what its children spent, and another attempt only its own', () => {
+    const charge = (micros: string) => ({
+      cost: { currency: 'USD', micros, quality: 'reported' as const }
+    })
+    const spends = attemptSpend(
+      [
+        costEvent(1, usageBody(1, [100, 10, 0, 0], charge('1000'))),
+        costEvent(2, { type: 'child', phase: 'started', child: CHILD }, {}, { span: 'child-span' }),
+        costEvent(
+          10,
+          {
+            type: 'launch',
+            agent: 'pi-bolt',
+            model: LISTED_MODEL,
+            origin: {
+              kind: 'child',
+              parent: { ...parentOfChild, attempt: 'attempt' },
+              at: { unknown: 'not_reported' }
+            }
+          },
+          childPlace
+        ),
+        costEvent(11, usageBody(11, [500, 50, 0, 0], charge('777')), childPlace),
+        costEvent(12, usageBody(12, [100, 10, 0, 0], charge('20')), { attempt: 'retry' })
+      ],
+      CHAT.session
+    )
+    const sums = [...spends].map(([attempt, { prices }]) => [
+      attempt,
+      prices.reduce((sum, { micros }) => sum + micros, 0)
+    ])
+    expect(sums).toEqual([
+      ['attempt', 1777],
+      ['retry', 20]
+    ])
+  })
+
   it('counts a parent, its child and a model switch once, however often their totals came', async () => {
     const childTotal = costEvent(
       4,
