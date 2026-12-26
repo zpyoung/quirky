@@ -570,6 +570,49 @@ describe('an agent that a loop pays for', () => {
     await h.service.shutdown()
   })
 
+  it('charges a race worker’s start to its race only, once, through a stop and a restart', async () => {
+    const worker = { paneKey: 'tab-9:leaf-9', ptyId: null, raceId: 'race-1' }
+    const agents = new ScriptedAgents(async () => 'unknown')
+    const h = nestedHarnessWith({ config: LIMITED }, agents, () => [worker])
+    await h.startTurn()
+    const raceCaller = { ...LOOP_AGENT, paneKey: worker.paneKey }
+    expect(await h.start('race-worker', raceCaller)).toBe('paid')
+    const cause = h.work.causeOf(raceCaller)
+    agents.set('race-worker', { seen: 'idle', cost: { costUsd: 2, isPartial: false } })
+    for (const _ of [1, 2, 3]) {
+      await h.work.refresh('loop-1', { readsAll: true })
+    }
+    const race = () =>
+      raceSpending(h.ledger.read(h.row()).state, { loopId: 'loop-1', id: 'race-1' })
+    expect(race()).toMatchObject({ micros: 2_000_000 })
+    const attempt = h.ledger.attemptCost(h.row(), { n: 1, attempt: 0 })
+    expect(attempt.operationIds).not.toContain(race().operationIds[0])
+
+    await h.service.stop('loop-1', 'now')
+    await vi.waitFor(() => expect(h.row().state).toBe('stopped'))
+    await vi.waitFor(() => expect(agents.stopped).toContain('race-worker'))
+    for (const _ of [1, 2]) {
+      await h.work.refresh('loop-1', { readsAll: true })
+    }
+    expect(race()).toMatchObject({ micros: 2_000_000 })
+
+    const later = h.workOver(h.database)
+    await later.refresh('loop-1', { readsAll: true })
+    expect(race()).toMatchObject({ micros: 2_000_000 })
+    await expect(
+      later.begin({
+        origin: { kind: 'direct', launchId: 'launch-race-replacement' },
+        agent: 'claude',
+        model: null,
+        cause
+      })
+    ).resolves.toMatchObject({
+      status: 'refused',
+      reason: expect.stringContaining('has ended')
+    })
+    await h.service.shutdown()
+  })
+
   it('may not loosen the limits of the loop that pays for it', async () => {
     const h = createNestedHarness({ config: LIMITED })
     await h.startTurn()
