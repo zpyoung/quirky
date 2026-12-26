@@ -6,6 +6,7 @@ import {
   APP,
   DESKTOP,
   NOTES,
+  PAGE,
   PAIRED,
   entryOf,
   nextOperation,
@@ -98,7 +99,8 @@ describe('agent suggestions', () => {
   it('proposes, edits, accepts once, and retains provenance with no agent access granted', async () => {
     const entry = await snippet()
     const first = await proposed(entry)
-    expect(first).toMatchObject({ state: 'pending', author: { kind: 'agent', name: 'Pi' } })
+    // The recorded principal is the verified caller subject, never the claimed name.
+    expect(first).toMatchObject({ state: 'pending', author: { kind: 'agent', name: 'owner' } })
 
     // A repeat proposal coalesces onto the same draft.
     const repeat = suggestionOf(await propose(APP, payloadOf(entry)))
@@ -721,5 +723,123 @@ describe('suggestion field consent and destination revision', () => {
     expect(
       await decide('suggestions.accept', first, { collectionRevision: collection.revision })
     ).toMatchObject({ ok: true })
+  })
+})
+
+describe('task identity and capture-path proposals', () => {
+  it('does not let two tasks in one workspace share grants with each other', async () => {
+    const entry = await starts.sharedTarget({ kind: 'snippet', text: 'Task scoped' }, APP, 'Tasky')
+    await call('policies.setOverride', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      scopeKind: 'task',
+      scopeId: 'task-a',
+      policy: 'human-only'
+    })
+    expect(await starts.plan([entry], { taskId: 'task-a' })).toMatchObject({
+      ok: false,
+      code: 'people_only'
+    })
+    const other = startOf(await starts.plan([entry], { taskId: 'task-b' }))
+    expect(other.preview?.prompt).toContain('Task scoped')
+  })
+
+  it('proposes from an approved capture with the verified principal', async () => {
+    const saved = (await save(APP, PAGE, 'Guide')).entry
+    host.captures.confirm.mockResolvedValue({
+      status: 'ready',
+      draft: {
+        version: 1,
+        captureId: '00000000-0000-4000-8000-000000000001',
+        projectKey: APP,
+        suggestedProjectKey: APP,
+        title: 'Guide',
+        source: { kind: 'page', url: PAGE },
+        excerpt: null
+      },
+      handle: null
+    })
+    const reply = await call('suggestions.proposeFromCapture', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      captureId: '00000000-0000-4000-8000-000000000001',
+      purpose: 'Release guide',
+      suggestedCollectionId: null,
+      rationale: 'Decides the release.',
+      retain: 'reference'
+    })
+    const suggestion = suggestionSchema.parse(reply).value.suggestion
+    expect(suggestion).toMatchObject({
+      state: 'pending',
+      author: { kind: 'agent', name: 'owner' },
+      resultResourceIds: []
+    })
+    expect(suggestion.payload.sources).toEqual([expect.objectContaining({ resourceId: saved.id })])
+
+    host.captures.confirm.mockResolvedValue({ status: 'gone' })
+    expect(
+      await call('suggestions.proposeFromCapture', {
+        projectKey: APP,
+        operationId: nextOperation(),
+        captureId: '00000000-0000-4000-8000-000000000001',
+        purpose: 'Release guide',
+        suggestedCollectionId: null,
+        rationale: 'Decides the release.',
+        retain: 'reference'
+      })
+    ).toMatchObject({ ok: false, code: 'capture_gone' })
+  })
+
+  it('consents summary separately for a collection destination', async () => {
+    const entry = await snippet()
+    const collection = z
+      .object({
+        ok: z.literal(true),
+        value: z.object({ collection: z.looseObject({ id: z.string(), revision: z.number() }) })
+      })
+      .parse(
+        await call('collections.create', {
+          projectKey: APP,
+          operationId: nextOperation(),
+          name: 'Consented'
+        })
+      ).value.collection
+    const narrow = suggestionOf(
+      await propose(APP, {
+        ...payloadOf(entry),
+        suggestedCollectionId: collection.id,
+        sources: [{ ...payloadOf(entry).sources[0], fields: ['title'] }]
+      })
+    )
+    expect(
+      await decide('suggestions.accept', narrow, { collectionRevision: collection.revision })
+    ).toMatchObject({ ok: false, code: 'suggestion_changed' })
+
+    const consented = suggestionOf(
+      await propose(APP, {
+        ...payloadOf(entry),
+        purpose: 'Consented purpose',
+        suggestedCollectionId: collection.id,
+        sources: [{ ...payloadOf(entry).sources[0], fields: ['title', 'summary'] }]
+      })
+    )
+    expect(
+      await decide('suggestions.accept', consented, { collectionRevision: collection.revision })
+    ).toMatchObject({ ok: true })
+  })
+
+  it('accepts the bare worktree id manifest scope renders the same branch', async () => {
+    const entry = await starts.sharedTarget({ kind: 'snippet', text: 'Bare id' }, APP, 'Bare')
+    await call('policies.setOverride', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      scopeKind: 'branch',
+      scopeId: 'main',
+      policy: 'human-only'
+    })
+    const manifest = manifestSchema.parse(
+      await call('manifest.read', { projectKey: APP, workspaceId: 'repo-app::/work/app' })
+    ).value
+    expect(manifest.agentManifest.map((one) => one.resourceId)).not.toContain(entry.id)
   })
 })

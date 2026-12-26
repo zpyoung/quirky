@@ -1,5 +1,6 @@
 import {
   defineHarnessModule,
+  type AgentManifestResult,
   type ContextRequestReport,
   type PiRunFacts
 } from '@quirky/plugin-sdk/harness-bridge'
@@ -98,10 +99,13 @@ export const pinnedContext = defineHarnessModule({
     let files: ProjectFile[] = []
     /** What the request being built was given; null for one this module had no part in. */
     let building: { effective: Effective; stale: boolean } | null = null
+    /** Set once this build was answered, so a repeat signal cannot inject twice. */
+    let answered = false
 
     bridge.onTurnedOff(() => {
       latest = null
       building = null
+      answered = false
     })
 
     const ask = async (run: PiRunFacts): Promise<void> => {
@@ -121,29 +125,43 @@ export const pinnedContext = defineHarnessModule({
     })
 
     bridge.hook('context', async ({ messages }, run) => {
+      if (answered) {
+        return undefined
+      }
+      answered = true
       let stale = false
       try {
         await ask(run)
       } catch {
+        // A failed ask drops the previous pins instead of sending them stale.
         stale = true
+        latest = null
       }
       // Asked with every request build, so a fork, a compaction or a handoff re-resolves the
       // manifest instead of trusting handles from before. An older Quirky that cannot answer
-      // is reported unavailable, never as an empty manifest.
+      // at all is unavailable and leaves ordinary chats pins-only; a plugin that was asked
+      // and refused, or a required input that cannot be supplied, blocks this request.
+      let manifest: AgentManifestResult = { status: 'unavailable' }
       try {
-        const manifest = await bridge.request('manifest', {}, { timeoutMs: ANSWER_MS })
-        bridge.report('manifest', manifest)
+        manifest = await bridge.request('manifest', {}, { timeoutMs: ANSWER_MS })
       } catch {
-        bridge.report('manifest', { status: 'unavailable' })
+        manifest = { status: 'unavailable' }
       }
-      bridge.showStatus(
-        stale
-          ? latest
-            ? 'Pinned context may be out of date'
-            : 'Pinned context wasn’t added: Quirky couldn’t be reached'
-          : null
-      )
-      building = latest && { effective: latest, stale }
+      bridge.report('manifest', manifest)
+      const blocked =
+        manifest.status === 'denied'
+          ? 'Agent resources were revoked or could not be verified by Quirky. Resolve this in Project Resources, then try again.'
+          : manifest.status === 'available' && manifest.unresolved.length > 0
+            ? `Required agent resources are unresolved (${manifest.unresolved.map((one) => one.reason).join(', ')}). Resolve them in Project Resources, then try again.`
+            : null
+      if (blocked) {
+        bridge.showStatus(blocked)
+        return {
+          messages: [{ role: 'user', content: [{ type: 'text', text: blocked }], timestamp: 0 }]
+        }
+      }
+      bridge.showStatus(stale ? 'Pinned context wasn’t added: Quirky couldn’t be reached' : null)
+      building = latest && { effective: latest, stale: false }
       return latest?.text
         ? {
             messages: [
@@ -157,6 +175,7 @@ export const pinnedContext = defineHarnessModule({
     bridge.hook('before_provider_request', async ({ payload }, run) => {
       const given = building
       building = null
+      answered = false
       if (given) {
         bridge.report('request-sent', await readRequest(payload, { ...given, files, run }))
       }

@@ -54,7 +54,9 @@ const planInput = z
       .min(1)
       .max(MAX_START_RESOURCES),
     /** The step of a preset run that this agent is for. It approves nothing. */
-    preset: z.strictObject({ runId: id, stepId: id }).optional()
+    preset: z.strictObject({ runId: id, stepId: id }).optional(),
+    /** The launching surface's own task identity, when it has one before launch. */
+    taskId: z.string().min(1).max(200).optional()
   })
   .refine(({ target, workspaceId }) => (target === 'workstream') === (workspaceId === undefined))
   .refine(
@@ -158,9 +160,13 @@ async function plan(context: ResourceContext, input: PlanInput, inStore: InStore
       catalog: call.catalog,
       projectKey: input.projectKey
     }
+    const taskIdentity =
+      input.preset !== undefined
+        ? `${input.preset.runId}:${input.preset.stepId}`
+        : (input.taskId ?? null)
     const manifest = manifestOf(manifestCtx, entries, {
       includeTextIds: ticked,
-      ...trustedScopeOf(manifestCtx, workspace?.id ?? null)
+      ...trustedScopeOf(manifestCtx, workspace?.id ?? null, taskIdentity)
     })
     for (const item of manifest.items) {
       if (item.policy === 'human-only' || item.disposition === 'excluded') {
@@ -202,6 +208,7 @@ async function plan(context: ResourceContext, input: PlanInput, inStore: InStore
     const title = cutText(firstLineOf(goal), MAX_TITLE)
     const payload: StartPayload = {
       version: 1,
+      taskId: manifest.taskId,
       target,
       goal,
       projectKey: input.projectKey,

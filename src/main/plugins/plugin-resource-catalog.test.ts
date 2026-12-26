@@ -470,18 +470,17 @@ describe('a task policy over the catalog', () => {
     expect(page.entries[0]?.key).toBe('bld_release')
   })
 
-  it('lists a reference but refuses to deliver its records', async () => {
+  it('retrieves a reference by relevance with revision provenance, never upfront', async () => {
     const catalog = catalogOf(board)
     const eligible = [{ ...onDemand, policy: 'reference' as const }]
-    const page = await catalog.list({ eligible })
-    expect(page).toMatchObject({ total: 1 })
-    const [entry] = page.entries
-    const calls = host.calls.length
-    expect(await catalog.read({ eligible, handle: entry?.handle })).toEqual({
-      status: 'unavailable',
-      reason: 'policy_denied'
-    })
-    expect(host.calls).toHaveLength(calls)
+    const found = await catalog.list({ eligible, query: 'build' })
+    expect(found).toMatchObject({ total: 1 })
+    const [entry] = found.entries
+    const read = await catalog.read({ eligible, handle: entry?.handle })
+    expect(read).toMatchObject({ status: 'read', revision: expect.anything() })
+    if (read.status === 'read') {
+      expect(read.revision).toBeTruthy()
+    }
   })
 
   it('passes required and evidence only at an approved frozen revision', async () => {

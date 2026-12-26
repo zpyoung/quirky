@@ -122,10 +122,11 @@ export const normalizeBranch = (branch: string): string => branch.replace(/^refs
  */
 export function trustedScopeOf(
   ctx: ManifestContext,
-  workspaceId?: string | null
+  workspaceId?: string | null,
+  taskId?: string | null
 ): { taskId: string | null; branch: string | null } {
   if (!workspaceId) {
-    return { taskId: null, branch: null }
+    return { taskId: taskId ?? null, branch: null }
   }
   const places = placesIn(ctx.catalog, ctx.projectKey)
   const place =
@@ -135,7 +136,9 @@ export function trustedScopeOf(
     throw new ReferenceRefusal('unknown_workspace')
   }
   const tree = ctx.catalog.worktrees.find((one) => `worktree:${one.id}` === place.id)
-  return { taskId: place.id, branch: tree?.branch ? normalizeBranch(tree.branch) : null }
+  // The place is never the task: two tasks in one workspace must not inherit each
+  // other's grants. Only a launcher-supplied task identity scopes as a task.
+  return { taskId: taskId ?? null, branch: tree?.branch ? normalizeBranch(tree.branch) : null }
 }
 
 /** The branches the host catalog verified for this project. Anything else may not be scoped. */

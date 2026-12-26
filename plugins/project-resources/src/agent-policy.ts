@@ -26,7 +26,7 @@ export const agentPolicyScopeKindSchema = z.enum(['resource', 'task', 'branch'])
 export type AgentPolicyScopeKind = z.infer<typeof agentPolicyScopeKindSchema>
 
 /** Fields an on-demand or reference handle may name. Excerpt text is never a field here. */
-export const agentVisibleFieldSchema = z.enum(['title', 'guidance'])
+export const agentVisibleFieldSchema = z.enum(['title', 'guidance', 'summary', 'question'])
 export type AgentVisibleField = z.infer<typeof agentVisibleFieldSchema>
 
 export const agentPolicyOverrideSchema = z.strictObject({
@@ -376,7 +376,12 @@ export type AgentManifestItem = {
  */
 export function agentManifestOf(manifest: EffectiveManifest): AgentManifestItem[] {
   return manifest.items.flatMap((item) => {
-    if (item.disposition === 'excluded' || item.disposition === 'unresolved') {
+    // Reference resources are found by relevance through the catalog, never offered upfront.
+    if (
+      item.disposition === 'excluded' ||
+      item.disposition === 'unresolved' ||
+      item.disposition === 'reference-only'
+    ) {
       return []
     }
     const fields = item.fields

@@ -54,6 +54,8 @@ export type FrozenResource = z.infer<typeof frozenResourceSchema>
 /** Everything that was reviewed. What a target doesn't use is null. */
 export const startPayloadSchema = z.strictObject({
   version: z.literal(1),
+  /** The launcher's task identity this draft was planned under, when it supplied one. */
+  taskId: z.string().min(1).max(200).nullable().optional(),
   target: startTargetSchema,
   goal: z.string().min(1),
   projectKey: z.string().min(1),

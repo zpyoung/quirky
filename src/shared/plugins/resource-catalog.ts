@@ -70,8 +70,7 @@ const catalogRefusal = z.strictObject({
     'unknown_field',
     'unknown_record',
     'revision_changed',
-    'rate_limited',
-    'policy_denied'
+    'rate_limited'
   ]),
   retryAfterMs: z.number().int().positive().optional()
 })

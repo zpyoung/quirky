@@ -47,7 +47,8 @@ describe('pinned-context manifest request', () => {
     const failing = pinnedContextModule(chatContext(), async () => {
       throw new Error('plugin off')
     })
-    expect(await failing.requests.manifest?.({}, call)).toEqual({ status: 'unavailable' })
+    // Asked and unverifiable is a refusal, distinct from absent.
+    expect(await failing.requests.manifest?.({}, call)).toEqual({ status: 'denied' })
   })
 
   it('notes only permitted items, never an exclusion count', async () => {

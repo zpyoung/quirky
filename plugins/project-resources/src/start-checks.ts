@@ -290,7 +290,7 @@ export function isAsReviewed(call: Read, payload: StartPayload, look: Look): boo
   }
   let scope: { taskId: string | null; branch: string | null } = { taskId: null, branch: null }
   try {
-    scope = trustedScopeOf(manifestCtx, workspace?.id ?? null)
+    scope = trustedScopeOf(manifestCtx, workspace?.id ?? null, payload.taskId ?? null)
   } catch {
     scope = { taskId: null, branch: null }
   }

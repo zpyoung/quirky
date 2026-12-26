@@ -94,7 +94,16 @@ export function createAgentAccess(panel, root) {
     const children = [
       head,
       element('p', { class: 'agent-suggestion-rationale' }, payload.rationale),
-      meta
+      meta,
+      ...(payload.retain === 'guidance'
+        ? [
+            element(
+              'p',
+              { class: 'hint agent-knowledge-handoff' },
+              t('Validated knowledge is reviewed in Pi-Bolt chats.')
+            )
+          ]
+        : [])
     ]
     if (!canEdit) {
       return element('li', { class: 'agent-suggestion' }, ...children)

@@ -7,8 +7,12 @@ import {
   digestOfSuggestionPayload,
   suggestionAuthorSchema,
   suggestionPayloadSchema,
-  type AgentSuggestion
+  suggestionRetainSchema,
+  type AgentSuggestion,
+  type SuggestionAuthor,
+  type SuggestionPayload
 } from './agent-suggestion'
+import { capturedSource, confirmCapture } from './captured-source'
 import {
   agentManifestOf,
   agentPolicySchema,
@@ -33,13 +37,15 @@ import {
   id,
   operationId,
   projectKey,
+  preparedWriteCommand,
   readCommand,
   writeCommand,
   type Command
 } from './scoped-command'
 import type { Stores } from './project-stores'
 import { RevisionConflict } from './store/revision-conflict'
-import { refuseCredentials } from './user-text'
+import type { Receipt } from './store/operation-receipts'
+import { descriptionSchema, purposeSchema, refuseCredentials } from './user-text'
 const overrideInput = z.strictObject({
   projectKey,
   operationId,
@@ -105,6 +111,35 @@ function reviewable(
     throw new ReferenceRefusal('suggestion_changed')
   }
   return suggestion
+}
+
+/** The proposing principal is the verified caller, never a free-text name an agent chose. */
+function principalAuthor(subject: string, author: SuggestionAuthor): SuggestionAuthor {
+  return author.kind === 'agent' ? { kind: 'agent', name: subject } : author
+}
+
+/** Coalesces onto an open or declined draft, or creates the one draft for this proposal. */
+function applyProposal(
+  call: Stores,
+  projectKey: string,
+  payload: SuggestionPayload,
+  author: SuggestionAuthor,
+  ttlMs?: number
+): Receipt {
+  checkSources(call, payload)
+  const key = coalesceKeyOf(projectKey, payload)
+  const existing = call.agentSuggestions.coalesced(key)
+  if (existing) {
+    return { subjectId: existing.id, outcome: 'proposed' }
+  }
+  const created = call.agentSuggestions.create({
+    payload,
+    digest: digestOfSuggestionPayload(payload),
+    coalesceKey: key,
+    author,
+    expiresAt: Date.now() + (ttlMs ?? DEFAULT_SUGGESTION_TTL_MS)
+  })
+  return { subjectId: created.id, outcome: 'proposed' }
 }
 
 const digestField = z.string().regex(/^[a-f0-9]{64}$/)
@@ -202,22 +237,67 @@ export const agentResourceCommands: Readonly<Record<string, Command>> = {
       /** Milliseconds from now. Absent uses the default. Never over the maximum. */
       ttlMs: z.int().positive().max(MAX_SUGGESTION_TTL_MS).optional()
     }),
+    (call) =>
+      applyProposal(
+        call,
+        call.input.projectKey,
+        call.input.payload,
+        principalAuthor(call.caller.subject, call.input.author),
+        call.input.ttlMs
+      ),
+    describeSuggestion
+  ),
+  'suggestions.proposeFromCapture': preparedWriteCommand(
+    'suggestion-capture',
+    z.strictObject({
+      projectKey,
+      operationId,
+      captureId: z.uuid(),
+      purpose: purposeSchema,
+      suggestedCollectionId: id.nullable(),
+      rationale: descriptionSchema,
+      retain: suggestionRetainSchema,
+      fields: z.array(agentVisibleFieldSchema).max(4).optional(),
+      ttlMs: z.int().positive().max(MAX_SUGGESTION_TTL_MS).optional()
+    }),
+    confirmCapture,
     (call) => {
-      const { input, agentSuggestions } = call
-      checkSources(call, input.payload)
-      const key = coalesceKeyOf(input.projectKey, input.payload)
-      const existing = agentSuggestions.coalesced(key)
-      if (existing) {
-        return { subjectId: existing.id, outcome: 'proposed' as const }
+      const { input, prepared, resources, caller } = call
+      if (prepared instanceof ReferenceRefusal) {
+        throw prepared
       }
-      const created = agentSuggestions.create({
-        payload: input.payload,
-        digest: digestOfSuggestionPayload(input.payload),
-        coalesceKey: key,
-        author: input.author,
-        expiresAt: Date.now() + (input.ttlMs ?? DEFAULT_SUGGESTION_TTL_MS)
-      })
-      return { subjectId: created.id, outcome: 'proposed' as const }
+      refuseCredentials(input.purpose, input.rationale)
+      const { source } = capturedSource(
+        prepared,
+        { title: prepared.draft.title, keepText: false },
+        call.catalog,
+        input.projectKey
+      )
+      const existingId = resources.idOf(source)
+      if (!existingId) {
+        throw new ReferenceRefusal('not_found')
+      }
+      const entry = resources.require(existingId)
+      return applyProposal(
+        call,
+        input.projectKey,
+        {
+          sources: [
+            {
+              resourceId: entry.id,
+              revision: entry.revision,
+              bindingRevision: entry.binding.revision,
+              ...(input.fields ? { fields: input.fields } : {})
+            }
+          ],
+          purpose: input.purpose,
+          suggestedCollectionId: input.suggestedCollectionId,
+          rationale: input.rationale,
+          retain: input.retain
+        },
+        { kind: 'agent', name: caller.subject },
+        input.ttlMs
+      )
     },
     describeSuggestion
   ),
@@ -262,10 +342,24 @@ export const agentResourceCommands: Readonly<Record<string, Command>> = {
           overrides,
           resourceId: entry.id
         })
-        const allowed = resolved.fields ?? ALL_AGENT_FIELDS
-        const sameFields =
-          consented.length === allowed.length && consented.every((field) => allowed.includes(field))
-        if (!sameFields || (payload.retain === 'guidance' && !consented.includes('guidance'))) {
+        // Consent declared by a policy must still match exactly. Summary (the collection
+        // purpose) and question (the guidance note) are consented separately from the
+        // source fields, and only an explicit proposal field list can narrow them.
+        if (
+          resolved.fields &&
+          (consented.length !== resolved.fields.length ||
+            !consented.every((field) => resolved.fields?.includes(field)))
+        ) {
+          throw new ReferenceRefusal('suggestion_changed')
+        }
+        if (payload.retain === 'guidance' && source.fields && !source.fields.includes('guidance')) {
+          throw new ReferenceRefusal('suggestion_changed')
+        }
+        if (
+          payload.suggestedCollectionId !== null &&
+          source.fields &&
+          !source.fields.includes('summary')
+        ) {
           throw new ReferenceRefusal('suggestion_changed')
         }
       }
@@ -360,8 +454,10 @@ export const agentResourceCommands: Readonly<Record<string, Command>> = {
 }
 
 const provideManifestInput = z.strictObject({
-  /** The chat's verified workspace place. Branch and task scope resolve from the catalog. */
-  workspaceId: z.string().min(1).max(4110).optional()
+  /** The chat's verified workspace place. Branch resolves from the catalog. */
+  workspaceId: z.string().min(1).max(4110).optional(),
+  /** The launcher's own task identity for this chat. Never a workspace. */
+  taskId: z.string().min(1).max(200).optional()
 })
 
 /** The owning engine's input record and the human inspector, from one fresh resolution. */
@@ -376,7 +472,7 @@ export const agentManifestProvider: Readonly<Record<string, Command>> = {
         catalog: call.catalog,
         projectKey
       }
-      const scope = trustedScopeOf(ctx, input.workspaceId)
+      const scope = trustedScopeOf(ctx, input.workspaceId, input.taskId)
       const manifest = manifestWithRequiredText(ctx, allEntriesOf(call.resources), scope)
       void db
       return {

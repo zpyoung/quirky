@@ -30,12 +30,13 @@ const capabilityId = z.tuple([z.string(), z.string(), z.string()])
 const MANIFEST_PROVIDER = 'quirky.project-resources'
 const MANIFEST_TIMEOUT_MS = 5_000
 const unavailable = (): AgentManifestResult => ({ status: 'unavailable' })
+const denied = (): AgentManifestResult => ({ status: 'denied' })
 
 /** The chat's agent-facing manifest from Project Resources, resolved fresh per ask. Every
  *  failure — plugin off, not granted, workspace unknown, older plugin — is explicit. */
 async function agentManifestOf(
   host: HarnessPluginHost & Pick<PluginService, 'providers'>,
-  chat: { workspace: string; workspaceKind: string }
+  chat: { workspace: string; workspaceKind: string; session: string }
 ): Promise<AgentManifestResult> {
   try {
     await host.whenReady('invocation')
@@ -63,7 +64,7 @@ async function agentManifestOf(
           workspace: chat.workspace,
           name: 'agentManifest',
           version: 1,
-          input: { workspaceId: chat.workspace }
+          input: { workspaceId: chat.workspace, taskId: chat.session }
         },
         { kind: 'desktop', subject: 'pi-bolt' }
       ),
@@ -71,7 +72,7 @@ async function agentManifestOf(
       null
     )
     if (!answer?.available) {
-      return unavailable()
+      return denied()
     }
     const result = answer.result as {
       manifest?: { unresolved?: { resourceId: string; reason: string }[] }
@@ -85,7 +86,8 @@ async function agentManifestOf(
       checkedAt: result.checkedAt ?? 0
     })
   } catch {
-    return unavailable()
+    // The plugin was asked and could not be verified: a refusal, not an absence.
+    return denied()
   }
 }
 

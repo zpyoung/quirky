@@ -530,7 +530,9 @@ a policy can only narrow what sharing already allowed.
 
 `manifest.read` resolves the policies in force at that moment for a verified workspace —
 its task scope is that place and its branch comes from the host catalog's worktree record,
-never from a caller-supplied name — and a
+never from a caller-supplied name; a task scope is only the identity the launching
+host supplied for that task (a chat session, a preset step), never the workspace place,
+so two tasks in one worktree cannot inherit each other's grants — and a
 context budget, and explains each resource: the policy and the row that decided it, the
 disposition, the revision and binding, provenance, bytes delivered and bytes one later
 read would deliver, and why anything was excluded or left unresolved. Required text is
@@ -549,7 +551,10 @@ Quirky delivery through these paths says nothing about what an external process 
 from the filesystem on its own. Ordinary chat and Loops keep working with no policy rows,
 and with this plugin disabled they simply have no manifest.
 
-An agent can opt in to proposing that a resource be kept, with `suggestions.propose`:
+An agent can opt in to proposing that a resource be kept, with `suggestions.propose`
+or from an approved capture with `suggestions.proposeFromCapture`, which confirms the
+capture draft through the host first and records the verified calling principal as the
+author, never a name the agent chose:
 ordered sources with the revisions it saw, a purpose, a suggested collection, a rationale,
 its author and an expiry. The draft is kept apart from the catalog, search, prompts and
 presets until a person accepts, edits, declines or deletes it in the panel. Approval binds
@@ -642,6 +647,7 @@ preset is opened, continued and given its terminals by the `runId` of its previe
 | `manifest.read`           | `workspaceId?`, `taskRevision?`, `budgetBytes?`, `onlyIds?`              | `{manifest, agentManifest, default, overrides}`                            |
 | `suggestions.list`        |                                                                          | `{items}`                                                                  |
 | `suggestions.propose`     | `payload`, `author`, `ttlMs?`                                              | `{suggestion}`                                                             |
+| `suggestions.proposeFromCapture` | `captureId`, `purpose`, `suggestedCollectionId`, `rationale`, `retain`, `fields?`, `ttlMs?` | `{suggestion}`                      |
 | `suggestions.edit`        | `id`, `expectedRevision`, `digest`, `payload`                              | `{suggestion}`                                                             |
 | `suggestions.accept`      | `id`, `expectedRevision`, `digest`, `collectionRevision?`                  | `{suggestion, entries}`                                                    |
 | `suggestions.decline`     | `id`, `expectedRevision`, `digest`                                         | `{suggestion}`                                                             |

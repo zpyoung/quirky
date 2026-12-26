@@ -72,13 +72,7 @@ export type ContextRequestReport = {
   projectFiles: { name: string; tokens: number; sent: boolean }[]
 }
 
-export type AgentManifestItem = {
-  resourceId: string; kind: string
-  policy: 'required' | 'on-demand' | 'reference' | 'evidence' | 'human-only'
-  disposition: 'delivered' | 'handle-offered' | 'reference-only' | 'evidence'
-  revision: number; bindingRevision: number; deliveredBytes: number; readCostBytes: number
-  title?: string; handle?: string; evidence?: { id: string; revision: string; digest: string }
-}
+export type AgentManifestItem = { resourceId: string; kind: string; policy: 'required' | 'on-demand' | 'reference' | 'evidence' | 'human-only'; disposition: 'delivered' | 'handle-offered' | 'reference-only' | 'evidence'; revision: number; bindingRevision: number; deliveredBytes: number; readCostBytes: number; title?: string; handle?: string; evidence?: { id: string; revision: string; digest: string } }
 
 /** What Project Resources resolved for this chat now. Unavailable is explicit, never empty. */
 export type AgentManifestResult =
@@ -88,7 +82,7 @@ export type AgentManifestResult =
       unresolved: { resourceId: string; reason: string }[]
       checkedAt: number
     }
-  | { status: 'unavailable' }
+  | { status: 'unavailable' | 'denied' }
 
 export type ToolSelectionTask = 'explore' | 'edit' | 'verify' | 'review'
 /** No task means every tool the chat started with. Pinned tools stay whatever the task. */

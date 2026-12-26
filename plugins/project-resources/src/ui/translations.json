@@ -765,7 +765,8 @@
     "declined": "rechazado",
     "expired": "caducado",
     "deleted": "eliminado",
-    "pending": "pendiente"
+    "pending": "pendiente",
+    "Validated knowledge is reviewed in Pi-Bolt chats.": "El conocimiento validado se revisa en los chats de Pi-Bolt."
   },
   "fr": {
     "Project Resources": "Ressources du projet",
@@ -1533,7 +1534,8 @@
     "declined": "refusé",
     "expired": "expiré",
     "deleted": "supprimé",
-    "pending": "en attente"
+    "pending": "en attente",
+    "Validated knowledge is reviewed in Pi-Bolt chats.": "Les connaissances validées sont examinées dans les chats Pi-Bolt."
   },
   "ja": {
     "Project Resources": "プロジェクトのリソース",
@@ -2301,7 +2303,8 @@
     "declined": "却下済み",
     "expired": "期限切れ",
     "deleted": "削除済み",
-    "pending": "保留中"
+    "pending": "保留中",
+    "Validated knowledge is reviewed in Pi-Bolt chats.": "検証済みの知識はPi-Boltチャットでレビューされます。"
   },
   "ko": {
     "Project Resources": "프로젝트 리소스",
@@ -3069,7 +3072,8 @@
     "declined": "거부됨",
     "expired": "만료됨",
     "deleted": "삭제됨",
-    "pending": "대기 중"
+    "pending": "대기 중",
+    "Validated knowledge is reviewed in Pi-Bolt chats.": "검증된 지식은 Pi-Bolt 채팅에서 검토됩니다."
   },
   "zh": {
     "Project Resources": "项目资源",
@@ -3837,6 +3841,7 @@
     "declined": "已拒绝",
     "expired": "已过期",
     "deleted": "已删除",
-    "pending": "待处理"
+    "pending": "待处理",
+    "Validated knowledge is reviewed in Pi-Bolt chats.": "经验证的知识在 Pi-Bolt 聊天中审阅。"
   }
 }

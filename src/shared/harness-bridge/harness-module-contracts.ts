@@ -154,7 +154,9 @@ export const agentManifestResult = z.discriminatedUnion('status', [
     unresolved: z.array(z.strictObject({ resourceId: z.string(), reason: z.string() })).max(200),
     checkedAt: z.number()
   }),
-  z.strictObject({ status: z.literal('unavailable') })
+  z.strictObject({ status: z.literal('unavailable') }),
+  // The plugin is there and was asked, but refused or could not be verified. Fail closed.
+  z.strictObject({ status: z.literal('denied') })
 ])
 export type AgentManifestResult = z.infer<typeof agentManifestResult>
 

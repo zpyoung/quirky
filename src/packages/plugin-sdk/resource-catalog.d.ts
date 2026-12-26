@@ -14,7 +14,8 @@ export type EligibleResource = {
   fields?: string[]
   /** Allows only this revision. Once the resource changed, a read says `revision_changed`. */
   at?: ResourceCursor
-  /** The task policy. `human-only` is never offered; `reference` lists but reads are refused. */
+  /** The task policy. `human-only` is never offered; `reference` resources are found by
+   *  relevance and read with their revision provenance, never delivered upfront. */
   policy?: 'required' | 'on-demand' | 'reference' | 'evidence' | 'human-only'
 }
 
@@ -42,7 +43,6 @@ export type ResourceCatalogRefusal = {
     | 'unknown_record'
     | 'revision_changed'
     | 'rate_limited'
-    | 'policy_denied'
   retryAfterMs?: number
 }
 

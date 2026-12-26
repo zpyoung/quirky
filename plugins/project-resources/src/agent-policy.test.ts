@@ -215,5 +215,7 @@ describe('building the effective manifest', () => {
       readCostBytes: 21,
       provenance: { savedFrom: 'desktop', capturedFrom: 'chat' }
     })
+    // Reference is discovered by relevance through the catalog, never offered upfront.
+    expect(agentManifestOf(manifest)).toEqual([])
   })
 })

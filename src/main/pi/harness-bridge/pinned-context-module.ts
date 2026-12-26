@@ -67,7 +67,7 @@ export function pinnedContextModule(
         try {
           return await manifestSource(call)
         } catch {
-          return { status: 'unavailable' as const }
+          return { status: 'denied' as const }
         }
       }),
       effective: hostRequest(requests.effective, async (room, call) => {
