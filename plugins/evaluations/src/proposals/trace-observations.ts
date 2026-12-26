@@ -56,7 +56,7 @@ function tokenOrDigest(kind: string, value: string): string {
     : `${kind}_${canonicalDigest(kind, value).slice(0, 40)}`
 }
 
-function signalsOf(facts: TraceAttemptFacts): PatternSignal[] {
+function signalsOf(facts: Pick<TraceAttemptFacts, 'signals'>): PatternSignal[] {
   return facts.signals.map((signal) => ({
     pattern: { id: signal.pattern.id, version: signal.pattern.version },
     presence: signal.presence,

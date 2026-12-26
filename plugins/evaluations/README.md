@@ -1254,6 +1254,10 @@ Version 1.12.0 adds no tables. It asks for no new permission, and opens the same
 An older version ignores the optimizer approval, selection rule and recommendation records,
 keeps drafting by hand, and shows no optimizer settings or Selection page.
 
+Version 1.13.0 adds no tables and asks for no new permission. The host may add recurring
+trace-pattern facts to work records it already imports; an older version opens the same
+database, ignores those facts, and looks only for the pipeline patterns it already knows.
+
 Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines or loops, which never call it.
 What a loop did meanwhile is read once Evaluations is back.
 

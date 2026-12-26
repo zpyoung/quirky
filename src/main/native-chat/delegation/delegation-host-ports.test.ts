@@ -84,7 +84,12 @@ describe('delegationHostPorts modelRouting', () => {
 
   it('carries catalog context limits and keeps absent ones unknown', async () => {
     const { ports } = rig({
-      models: [{ id: 'lead-model', contextWindowTokens: 200_000 }, { id: 'bare-model' }]
+      models: [
+        { id: 'lead-model', contextWindowTokens: 200_000 },
+        { id: 'bare-model' },
+        { id: 'neg-model', contextWindowTokens: -5 },
+        { id: 'frac-model', contextWindowTokens: 1.5 }
+      ]
     })
     const context = await ports.modelRouting?.('lead-1', 'claude', 'lead-model')
     expect(context?.candidates).toEqual(
@@ -98,6 +103,14 @@ describe('delegationHostPorts modelRouting', () => {
           ref: { agent: 'claude', model: 'bare-model' },
           contextWindowTokens: null,
           privacy: null
+        }),
+        expect.objectContaining({
+          ref: { agent: 'claude', model: 'neg-model' },
+          contextWindowTokens: null
+        }),
+        expect.objectContaining({
+          ref: { agent: 'claude', model: 'frac-model' },
+          contextWindowTokens: null
         })
       ])
     )

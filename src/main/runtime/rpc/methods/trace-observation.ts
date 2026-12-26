@@ -126,7 +126,12 @@ async function costAnswer(
       ...traceCostReport(events, session),
       coverage,
       retention: shadow
-        ? await retentionAdvice({ events, session, coverageMissing: coverage.missing })
+        ? await retentionAdvice({
+            events,
+            session,
+            coverageMissing: coverage.missing,
+            pinEvidence: null
+          })
         : null
     }
   }

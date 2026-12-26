@@ -32,6 +32,11 @@ function costOf({
     : { micros, quality: isMissing ? 'partial' : isEstimated ? 'estimated' : 'reported' }
 }
 
+/** Only a safe positive integer from a trusted listing counts; anything else stays unknown. */
+function safeContextWindow(value: number | null): number | null {
+  return value !== null && Number.isSafeInteger(value) && value > 0 ? value : null
+}
+
 export function delegationHostPorts(
   host: StructuredAgentSessionHost,
   engine: ConsultEngine,
@@ -78,6 +83,9 @@ export function delegationHostPorts(
         namedRefs.push(...(preferences.roles[role] ?? []))
       }
       const agents = [leadAgent, ...new Set(namedRefs.map(({ agent }) => agent))]
+      // Locality is not observable from any trusted host-owned listing today: no producer states
+      // endpoint locality, and inferring it from a name or URL would be fabrication. Privacy
+      // therefore stays null, which fails closed for local-only tasks downstream.
       const candidates: DelegationModelCandidate[] = []
       let catalogKnown = false
       for (const agent of agents) {
@@ -93,7 +101,7 @@ export function delegationHostPorts(
             ref: { agent, model: model.id },
             available: proven,
             ...(proven ? {} : { problem: 'availability-not-proven' }),
-            contextWindowTokens: model.contextWindowTokens,
+            contextWindowTokens: safeContextWindow(model.contextWindowTokens),
             privacy: null,
             price: priceOf(model.id),
             flat: false

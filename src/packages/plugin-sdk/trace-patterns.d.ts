@@ -31,6 +31,11 @@ export type TraceAttemptFacts = {
   isComplete: boolean
 }
 
+/** Facts as they may leave the host: internal failure event ids stay behind. */
+export type TraceAttemptFactsWire = Omit<TraceAttemptFacts, 'failureIds'>
+
+export declare function traceAttemptFactsWire(facts: TraceAttemptFacts): TraceAttemptFactsWire
+
 /** Null when the attempt has no dated event, so nothing about it can be claimed. */
 export declare function deriveTraceAttemptFacts(
   events: readonly TrajectoryEvent[],

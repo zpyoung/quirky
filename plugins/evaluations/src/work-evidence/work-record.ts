@@ -80,7 +80,6 @@ export const workTrace: z.ZodType<WorkTrace> = z.union([
             intervention: text.nullable()
           })
         ),
-        failureIds: z.array(text),
         outcome: z.object({
           status: z.enum(['succeeded', 'failed', 'unknown']),
           at: time.nullable()

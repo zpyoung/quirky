@@ -289,3 +289,29 @@ export function deriveTraceAttemptFacts(events, attempt, run) {
     isComplete
   }
 }
+
+/** The wire form of attempt facts: internal failure event ids never leave the host. */
+export function traceAttemptFactsWire(facts) {
+  const {
+    signals,
+    outcome,
+    startedAt,
+    endedAt,
+    durationMs,
+    model,
+    modelAmbiguous,
+    cost,
+    isComplete
+  } = facts
+  return {
+    signals,
+    outcome,
+    startedAt,
+    endedAt,
+    durationMs,
+    model,
+    modelAmbiguous,
+    cost,
+    isComplete
+  }
+}

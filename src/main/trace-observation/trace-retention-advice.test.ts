@@ -7,6 +7,8 @@ import type {
 } from '../../packages/plugin-sdk/trajectory'
 import { retentionAdvice } from './trace-retention-advice'
 
+const EMPTY_EVIDENCE = { pinnedOutputs: new Set<string>(), deniedOutputs: new Set<string>() }
+
 function event(
   id: string,
   body: TrajectoryBody,
@@ -140,6 +142,7 @@ describe('retentionAdvice', async () => {
     const advice = await retentionAdvice({
       events: history(),
       session: 'session-1',
+      pinEvidence: EMPTY_EVIDENCE,
       coverageMissing: 0
     })
     expect(advice.suggestion).toBe('defer_eviction')
@@ -155,6 +158,7 @@ describe('retentionAdvice', async () => {
     const advice = await retentionAdvice({
       events: [resultEvent('e1'), requestEvent('e2')],
       session: 'session-1',
+      pinEvidence: EMPTY_EVIDENCE,
       coverageMissing: 0
     })
     expect(advice).toMatchObject({
@@ -175,7 +179,12 @@ describe('retentionAdvice', async () => {
       resultEvent('e3', { kind: 'recall' }),
       compactionEvent('e4')
     ]
-    const advice = await retentionAdvice({ events, session: 'session-1', coverageMissing: 0 })
+    const advice = await retentionAdvice({
+      events,
+      session: 'session-1',
+      pinEvidence: EMPTY_EVIDENCE,
+      coverageMissing: 0
+    })
     // Scoped history recovered only once, below the retention threshold.
     expect(advice.suggestion).toBe('none')
     expect(advice.missing).toContain('foreign_scope_excluded')
@@ -187,7 +196,12 @@ describe('retentionAdvice', async () => {
       ...history().slice(0, 7),
       resultEvent('e8', { kind: 'recall', branch: 'feature' })
     ]
-    const advice = await retentionAdvice({ events, session: 'session-1', coverageMissing: 0 })
+    const advice = await retentionAdvice({
+      events,
+      session: 'session-1',
+      pinEvidence: EMPTY_EVIDENCE,
+      coverageMissing: 0
+    })
     expect(advice.comparison?.verdict).toBe('unknown')
     expect(advice.comparison?.notes).toContain('branch_changed_since_compaction')
   })
@@ -196,6 +210,7 @@ describe('retentionAdvice', async () => {
     const advice = await retentionAdvice({
       events: history(),
       session: 'session-1',
+      pinEvidence: EMPTY_EVIDENCE,
       coverageMissing: 3
     })
     expect(advice.missing).toContain('collection_incomplete')
@@ -205,10 +220,9 @@ describe('retentionAdvice', async () => {
     const advice = await retentionAdvice({
       events: history(),
       session: 'session-1',
+      pinEvidence: EMPTY_EVIDENCE,
       coverageMissing: 0
     })
-    expect(advice.missing).toContain('pin_evidence_unavailable')
-    expect(advice.missing).toContain('denial_evidence_unavailable')
     expect(advice.shadowReplay).toMatchObject({
       proposed: 'abstain',
       reason: 'inadequate_evidence',
@@ -218,8 +232,29 @@ describe('retentionAdvice', async () => {
     })
   })
 
+  it('makes no retention recommendation without pin or denial evidence', async () => {
+    const advice = await retentionAdvice({
+      events: history(),
+      session: 'session-1',
+      pinEvidence: null,
+      coverageMissing: 0
+    })
+    expect(advice.suggestion).toBe('none')
+    expect(advice.reasons).toContain('pin_or_denial_evidence_unavailable')
+    expect(advice.missing).toContain('pin_evidence_unavailable')
+    expect(advice.missing).toContain('denial_evidence_unavailable')
+    expect(advice.evidenceIds).toEqual([])
+    expect(advice.projectedTokens).toBe(0)
+    expect(advice.shadowReplay).not.toBeNull()
+  })
+
   it('reads a whole project when no session is named', async () => {
-    const advice = await retentionAdvice({ events: history(), session: null, coverageMissing: 0 })
+    const advice = await retentionAdvice({
+      events: history(),
+      session: null,
+      pinEvidence: EMPTY_EVIDENCE,
+      coverageMissing: 0
+    })
     expect(advice.suggestion).toBe('defer_eviction')
   })
 })

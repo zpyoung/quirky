@@ -67,6 +67,12 @@ function parseModel(value: unknown): AgentSessionModelOption | null {
     : undefined
   const description = text(row.description)
   const defaultEffort = text(row.defaultEffort)
+  const contextWindowTokens =
+    typeof row.contextWindowTokens === 'number' &&
+    Number.isSafeInteger(row.contextWindowTokens) &&
+    row.contextWindowTokens > 0
+      ? row.contextWindowTokens
+      : undefined
   return {
     id,
     label,
@@ -81,6 +87,7 @@ function parseModel(value: unknown): AgentSessionModelOption | null {
     ...(typeof row.supportsAutoMode === 'boolean'
       ? { supportsAutoMode: row.supportsAutoMode }
       : {}),
+    ...(contextWindowTokens !== undefined ? { contextWindowTokens } : {}),
     ...(serviceTiers ? { serviceTiers } : {})
   }
 }
