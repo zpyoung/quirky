@@ -76,11 +76,17 @@ export type LoopAgentPlan = z.infer<typeof LoopAgentPlanSchema>
 export const AGENT_PLAN_NEEDS_ADAPTIVE =
   'Exploration, other agents and a critic need an Adaptive loop.'
 
+/** Whether the plan ever hands the work to its pool: once progress stalls, or by turns. */
+export function usesPool({
+  exploration,
+  rotateEvery
+}: Pick<LoopAgentPlan, 'exploration' | 'rotateEvery'>): boolean {
+  return exploration === 'other-agents' || rotateEvery !== undefined
+}
+
 /** Whether the plan can hand the work to an agent the person didn't start the loop with. */
 export function rotatesAgents(
   plan: Pick<LoopAgentPlan, 'exploration' | 'pool' | 'rotateEvery'>
 ): boolean {
-  return (
-    plan.exploration === 'other-agents' || plan.rotateEvery !== undefined || plan.pool.length > 0
-  )
+  return usesPool(plan) || plan.pool.length > 0
 }
