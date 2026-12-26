@@ -4,7 +4,7 @@ import type {
   AgentSessionCommandsResult,
   AgentSessionOptionsResult
 } from '../../shared/agent-session-wire'
-import { piRpcModelSchema, piRpcStateSchema } from './rpc-protocol'
+import { piRpcModelSchema, piRpcStateSchema, type PiRpcState } from './rpc-protocol'
 import { PI_THINKING_LEVELS as THINKING_LEVELS } from '../../shared/agent-session-option-catalog-pi'
 
 export type PiRpcRequester = {
@@ -54,13 +54,25 @@ export function parsePiModelOptionId(value: string): { provider: string; modelId
   return { provider: value.slice(0, slash), modelId: value.slice(slash + 1) }
 }
 
+/** What Pi says it runs. It names a thinking level even for a model that cannot reason: no choice. */
+export function piRunningOptions({
+  model,
+  thinkingLevel
+}: Pick<PiRpcState, 'model' | 'thinkingLevel'>): AgentSessionOptionsResult['current'] {
+  const modelId = model ? piModelOptionId(model.provider, model.id) : ''
+  const effort = model?.reasoning === false ? undefined : thinkingLevel
+  return {
+    model: modelId,
+    ...(effort ? { effort } : {}),
+    confirmed: [...(modelId ? ['model'] : []), ...(effort ? ['effort'] : [])]
+  }
+}
+
 export async function readPiRpcSessionOptions(
   rpc: PiRpcRequester
 ): Promise<AgentSessionOptionsResult> {
   const models = modelsSchema.parse(await rpc.request('get_available_models')).models
   const state = stateSchema.parse(await rpc.request('get_state'))
-  const currentModel = state.model
-  const currentId = currentModel ? piModelOptionId(currentModel.provider, currentModel.id) : ''
   const listed = models.map((model) => {
     const id = piModelOptionId(model.provider, model.id)
     const efforts =
@@ -79,14 +91,7 @@ export async function readPiRpcSessionOptions(
       efforts
     }
   })
-  return {
-    models: listed,
-    current: {
-      model: currentId,
-      ...(state.thinkingLevel ? { effort: state.thinkingLevel } : {}),
-      confirmed: [...(currentId ? ['model'] : []), ...(state.thinkingLevel ? ['effort'] : [])]
-    }
-  }
+  return { models: listed, current: piRunningOptions(state) }
 }
 
 export type PiRpcOptionProof = {
