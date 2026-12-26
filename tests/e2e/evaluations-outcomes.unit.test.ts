@@ -416,8 +416,8 @@ it('gives a run with a parent to the same issue in the outcomes and in the verif
   expect(await send('workEvidence.read', { view: 'report' })).toMatchObject({
     matching: 2,
     tasks: expect.arrayContaining([
-      expect.objectContaining({ issues: ['quirky.issues:uid-1'], cost: dollars(4) }),
-      expect.objectContaining({ issues: ['quirky.issues:uid-2'], cost: dollars(5) })
+      expect.objectContaining({ issues: ['SHOP-1'], cost: dollars(4) }),
+      expect.objectContaining({ issues: ['SHOP-2'], cost: dollars(5) })
     ])
   })
 })
