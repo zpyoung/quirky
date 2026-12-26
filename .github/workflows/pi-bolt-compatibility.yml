@@ -199,8 +199,10 @@ jobs:
         if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.platform == 'darwin-arm64' }}
         run: |
           set -o pipefail
-          node config/scripts/pi-bolt-probe/run-trajectory-checks.mjs \
-            "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" --write-gaps | tee -a "$RUNNER_TEMP/summary.txt"
+          if [ ! -f "config/scripts/pi-bolt-probe/trajectory-gaps/$VERSION-darwin-arm64.json" ]; then
+            node config/scripts/pi-bolt-probe/run-trajectory-checks.mjs \
+              "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" --write-gaps | tee -a "$RUNNER_TEMP/summary.txt"
+          fi
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.platform == 'darwin-arm64' }}
         with:
