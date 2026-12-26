@@ -96,7 +96,6 @@ export class PiDurableSession {
   readonly connection: JsonlRpcAgentConnection
   readonly lane: JsonlRpcTimelineLane
   readonly cards: PiDurableEditCards
-  private readonly traceExport: DurableTraceExport | null
   /** The sends this child was handed and has not answered. */
   readonly heldSends = new Set<string>()
   openedLink: AgentSessionProviderHandleLink | null = null
@@ -105,6 +104,7 @@ export class PiDurableSession {
   private readonly sink: ProviderTimelineSink
   private readonly timeline: PiDurableChatTimeline
   private readonly modelRequests: PiDurableModelRequests
+  private readonly traceExport: DurableTraceExport | null
   private readonly stopFollowingModels: () => void
   private readonly requestedAt = new Map<string, number>()
   private readonly unknownSends = new Set<string>()
@@ -145,6 +145,17 @@ export class PiDurableSession {
     this.cards = new PiDurableEditCards(this.lane, (edit) =>
       this.connection.request('settle-edit', edit)
     )
+    this.modelRequests = new PiDurableModelRequests({
+      access: deps.models,
+      agent,
+      sessionId,
+      generation: this.generation,
+      directory: launch.storage.directory,
+      onAnswered: ({ id, destination, servedModel }) =>
+        this.timeline.noteModelUsed(id, destination, servedModel),
+      onRecordFailed: (error) => this.warn('A model request could not be recorded', error),
+      onModelCall: (fact) => this.traceExport?.modelCall(fact)
+    })
     this.traceExport =
       deps.traces === undefined
         ? null
@@ -164,17 +175,6 @@ export class PiDurableSession {
             attempt: launch.storage.conversation,
             log: (message, error) => this.warn(message, error)
           })
-    this.modelRequests = new PiDurableModelRequests({
-      access: deps.models,
-      agent,
-      sessionId,
-      generation: this.generation,
-      directory: launch.storage.directory,
-      onAnswered: ({ id, destination, servedModel }) =>
-        this.timeline.noteModelUsed(id, destination, servedModel),
-      onRecordFailed: (error) => this.warn('A model request could not be recorded', error),
-      onModelCall: (fact) => this.traceExport?.modelCall(fact)
-    })
     this.stopFollowingModels = deps.models.onChanged((change) => {
       if (change.agent === agent && this.openedLink && !this.connection.closed) {
         this.offerModels().catch((error: unknown) => this.warn('Models were not updated', error))
