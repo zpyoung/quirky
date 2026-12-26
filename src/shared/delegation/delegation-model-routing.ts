@@ -252,7 +252,6 @@ type Permitted = {
   costMicros: number | null
   knownContext: boolean
 }
-
 const SOURCE_REASONS: Record<Permitted['source'], RoutingReasonCode> = {
   pin: 'explicit_pin',
   role: 'role_preference',
