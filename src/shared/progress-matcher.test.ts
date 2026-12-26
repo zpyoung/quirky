@@ -43,6 +43,18 @@ describe('labeled controls', () => {
     expect(score.recall).toBe(1)
     expect(score.overhead.events).toBeGreaterThan(0)
   })
+  it('reports the exact measured counts for the labeled controls', () => {
+    const score = scoreProgressMatcher(PROGRESS_MATCHER_CASES, { maxUnverifiedUsd: 2 })
+    expect(score.cases).toBe(15)
+    expect(score.truePositives).toBe(7)
+    expect(score.falsePositives).toBe(0)
+    expect(score.falseNegatives).toBe(0)
+    expect(score.precision).toBe(1)
+    expect(score.recall).toBe(1)
+    expect(score.overhead.events).toBe(51)
+    expect(score.overhead.findings).toBe(7)
+    expect(score.failures).toEqual([])
+  })
 
   it('reports clean and stalled overhead with zero false counts, storage absent', () => {
     const options = { maxUnverifiedUsd: 2 }

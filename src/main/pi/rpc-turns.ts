@@ -41,6 +41,11 @@ export type PiRpcTurnDeps = {
   boundary?: () => void
   /** A new user request opened a new objective window in the progress observer. */
   objectiveChanged?: () => void
+  /**
+   * Pending progress guidance an already-authorized send may carry exactly once (FAB-77).
+   * Recovery never starts a turn: it only hands text to a send somebody else authorized.
+   */
+  turnGuidance?: () => unknown
 }
 
 /** Whose turn is open: Quirky's send, the agent's own, or not yet told apart. */
@@ -153,7 +158,33 @@ export class PiRpcTurns {
     if (this.ended) {
       throw new Error(`${this.agentName} session ended before dispatch`)
     }
-    return this.delivery.submit(id, at, frame, before)
+    return this.delivery.submit(id, at, await this.withGuidance(frame), before)
+  }
+  /**
+   * Guidance rides an idle-originated prompt send only: while a turn works, while
+   * compacting, for slash commands, and for non-prompt frames the send goes untouched
+   * and any reservation stays pending. A guidance failure never blocks the send itself.
+   */
+  private async withGuidance(frame: JsonlRpcRecord) {
+    if (
+      this.working ||
+      this.compacting ||
+      frame.type !== 'prompt' ||
+      typeof frame.message !== 'string' ||
+      frame.message.startsWith('/')
+    ) {
+      return frame
+    }
+    let guidance: unknown
+    try {
+      guidance = await this.deps.turnGuidance?.()
+    } catch {
+      return frame
+    }
+    if (typeof guidance !== 'string' || guidance === '') {
+      return frame
+    }
+    return { ...frame, message: `${guidance}\n\n${frame.message}` }
   }
 
   receive(frame: JsonlRpcRecord): void {

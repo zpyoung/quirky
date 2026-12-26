@@ -10,12 +10,14 @@ import type { PiRpcProgressObserver } from './rpc-progress-observer'
  * only announces stalls, `advise` shows one reversible guidance note per evidence revision at
  * a turn boundary, and `recover` climbs a bounded ladder past advice. No mode starts a turn,
  * spends on a model call, or restores anything by itself: every rung is shown on the existing
- * activity surface for the person in the chat to act on, dismiss, or switch off.
+ * activity surface for the person in the chat to act on, dismiss, or switch off. Guidance
+ * shown at a boundary is also held as the single pending reservation `forNextTurn` may
+ * attach to the next already-authorized send; recovery still never sends on its own.
  */
 export type PiProgressMode = 'off' | 'observe' | 'advise' | 'recover'
 
 export type PiProgressDecision = {
-  kind: 'displayed' | 'offered' | 'preview' | 'fallback' | 'suppressed'
+  kind: 'displayed' | 'offered' | 'preview' | 'fallback' | 'suppressed' | 'consumed'
   step: string
   reason: string
   pattern: string | null
@@ -135,6 +137,15 @@ export class PiRpcProgressRecovery {
   private readonly lastActedByFinding = new Map<string, string>()
   private readonly stepByFinding = new Map<string, number>()
   private readonly decisionsList: PiProgressDecision[] = []
+  /** The one guidance reservation a later already-authorized send may consume. */
+  private pending: {
+    text: string
+    step: string
+    key: string
+    scope: string
+    generation: number
+    finding: ProgressFinding
+  } | null = null
   private trackedScope: string | null = null
   private guidanceThisObjective = 0
   private lastActionAt: number | null = null
@@ -147,6 +158,7 @@ export class PiRpcProgressRecovery {
   /** A new user request ends the old window: its guidance allowance and cooldown start over. */
   newObjective(): void {
     this.generation += 1
+    this.pending = null
     this.trackedScope = null
     this.guidanceThisObjective = 0
     this.lastActionAt = null
@@ -275,6 +287,93 @@ export class PiRpcProgressRecovery {
       this.busy = false
     }
   }
+  /**
+   * The pending guidance text for the next already-authorized send, consumed exactly once,
+   * or null. Never starts a turn: the caller already holds an authorized send. Fails closed:
+   * off/observe modes, a changed scope or generation, and a stop drop the reservation;
+   * unknown or pending verification keeps it unattached while a live check or correction
+   * owns the turn. The budget was charged at display; consuming spends no more.
+   */
+  async forNextTurn() {
+    const pending = this.pending
+    if (pending === null) {
+      return null
+    }
+    if (this.busy) {
+      this.record('suppressed', pending.step, 'boundary_in_progress', pending.finding, pending.key)
+      return null
+    }
+    const mode = this.mode()
+    if (mode === 'off' || mode === 'observe') {
+      this.pending = null
+      this.record(
+        'suppressed',
+        pending.step,
+        mode === 'off' ? 'mode_off' : 'observe_mode',
+        pending.finding,
+        pending.key
+      )
+      return null
+    }
+    if (
+      this.generation !== pending.generation ||
+      this.options.observer.objectiveScope() !== pending.scope
+    ) {
+      this.pending = null
+      this.record('suppressed', pending.step, 'stale_scope', pending.finding, pending.key)
+      return null
+    }
+    if (this.options.guard === undefined) {
+      this.pending = null
+      this.record(
+        'suppressed',
+        pending.step,
+        'verification_unavailable',
+        pending.finding,
+        pending.key
+      )
+      return null
+    }
+    const guard = await this.readGuard()
+    if (guard === null) {
+      return null
+    }
+    if (this.pending !== pending) {
+      return null
+    }
+    if (guard.stopped) {
+      this.pending = null
+      this.record('suppressed', pending.step, 'stop_requested', pending.finding, pending.key)
+      return null
+    }
+    if (guard.mode !== mode) {
+      this.pending = null
+      this.record('suppressed', pending.step, 'stale_after_lookup', pending.finding, pending.key)
+      return null
+    }
+    if (guard.scope !== pending.scope) {
+      this.pending = null
+      this.record('suppressed', pending.step, 'stale_scope', pending.finding, pending.key)
+      return null
+    }
+    if (guard.verificationPending === true) {
+      this.record('suppressed', pending.step, 'verification_pending', pending.finding, pending.key)
+      return null
+    }
+    if (guard.verificationPending === null) {
+      this.record(
+        'suppressed',
+        pending.step,
+        'verification_unavailable',
+        pending.finding,
+        pending.key
+      )
+      return null
+    }
+    this.pending = null
+    this.record('consumed', pending.step, 'consumed_for_next_turn', pending.finding, pending.key)
+    return pending.text
+  }
 
   private async decide(context: PiProgressBoundaryContext): Promise<PiProgressDecision> {
     const generation = this.generation
@@ -386,7 +485,11 @@ export class PiRpcProgressRecovery {
     this.lastActionAt = this.now()
 
     if (GUIDANCE_STEPS[step] === true) {
-      this.options.announce(this.guidanceText(step, finding, short))
+      const text = this.guidanceText(step, finding, short)
+      this.options.announce(text)
+      // The one reservation: a later already-authorized send may carry this text once.
+      // Newer displayed guidance supersedes it; offers and previews never reserve.
+      this.pending = { text, step, key, scope, generation, finding: { ...finding } }
       this.guidanceThisObjective += 1
       return this.record('displayed', step, 'shown', finding, key)
     }
