@@ -6,6 +6,7 @@ import {
   mapSchema,
   noteSchema,
   ownerSessionSchema,
+  personalCloseSchema,
   ruleSchema,
   settingsSchema,
   type AdoptedMap,
@@ -33,6 +34,8 @@ export function projectLedger(db: OwnershipDb, projectKey: string) {
     changes,
     consultations,
     ownerSessions: set('owner-session', ownerSessionSchema),
+    /** The changes a person closed, not an agent or this plugin. */
+    personalCloses: set('personal-close', personalCloseSchema),
     settings: (): Settings =>
       settings.get(SETTINGS) ?? {
         domains: [],

@@ -52,6 +52,8 @@ export type ChangeReview = {
   wouldHold: { domain: string; reasons: string[] }[]
   /** Whether a question starts an owner. If not, it goes to a person. */
   asksOwners: boolean
+  /** Whether any domain here has enforcement on, touched or not. */
+  enforces: boolean
 }
 
 export function otherWork(
@@ -183,7 +185,8 @@ export function summarize(
       (change.unverified !== null && domains.some(({ enforced }) => enforced)) ||
       reviews.some(({ enforced, coverage }) => enforced && !coverage.covered),
     wouldHold,
-    asksOwners: ledger.settings().automaticConsultation
+    asksOwners: ledger.settings().automaticConsultation,
+    enforces: domains.some(({ enforced }) => enforced)
   }
 }
 

@@ -242,7 +242,7 @@ export async function planChange(
 export function reviewTargets(
   scope: ReviewScope,
   { workspaceId, paths }: { workspaceId: string; paths: string[] }
-): Pick<ChangeReview, 'domains' | 'overlaps' | 'unconfigured' | 'asksOwners'> & {
+): Pick<ChangeReview, 'domains' | 'overlaps' | 'unconfigured' | 'asksOwners' | 'enforces'> & {
   /** The workspace's open change, whoever planned it. */
   change: Pick<ChangeReview, 'changeId' | 'title' | 'phase'> | null
 } {
@@ -270,7 +270,7 @@ export function reviewTargets(
       : { state: 'unreadable', reason: 'baseline_unread' },
     ledger
   )
-  const { domains, overlaps, unconfigured, asksOwners } = summarize(
+  const { domains, overlaps, unconfigured, asksOwners, enforces } = summarize(
     ledger,
     mapped,
     { ...change, requirements: assessed.requirements },
@@ -281,6 +281,7 @@ export function reviewTargets(
     overlaps,
     unconfigured,
     asksOwners,
+    enforces,
     change: open && { changeId: open.id, title: open.title, phase: open.phase }
   }
 }

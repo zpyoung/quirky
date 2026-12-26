@@ -185,7 +185,11 @@ export const OWNERSHIP_TOOLS = [
       if (!change || !review) {
         throw new OwnershipRefusal('not_found', 'No change with that ID can be read here.')
       }
-      return { ...shorten(review), status: change.status }
+      return {
+        ...shorten(review),
+        status: change.status,
+        closedByPerson: ledger.personalCloses.get(changeId) !== null
+      }
     }
   ),
   tool(
