@@ -245,8 +245,8 @@ and never writes to it. Each fact keeps its owner:
 ### What counts as one task
 
 Two records are one task only when one names the other: a pipeline's stage names its chat, a run its
-issue or parent run, a chat the pull request it opened or the chat that asked for it, and a benchmark try
-its task. A chat that a person [started fresh](../../docs/reference/recovery-guarantees.md#starting-a-stalled-chat-fresh) names the one it
+issue, or its parent run if it has no issue of its own, a chat the pull request it opened or the chat
+that asked for it, and a benchmark try its task. A chat that a person [started fresh](../../docs/reference/recovery-guarantees.md#starting-a-stalled-chat-fresh) names the one it
 goes on from. A time or a title never joins anything. Without such a link a replacement is a task of its own,
 and the interrupted attempt stays unknown.
 

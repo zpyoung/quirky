@@ -155,11 +155,12 @@ export function workTasks({
       joined.join(own, `benchmark ${JSON.stringify([set, arm, id, repetition])}`)
     }
   }
-  const liveIds = new Set(liveRuns.map(({ runId }) => runId))
-  for (const { runId, parentRunId } of liveRuns) {
+  for (const run of liveRuns) {
+    const { runId } = run
+    const parent = attribution.parentOf(run)
     joined.root(node.run(runId))
-    if (parentRunId !== null && liveIds.has(parentRunId)) {
-      joined.join(node.run(runId), node.run(parentRunId))
+    if (parent && isLive(parent)) {
+      joined.join(node.run(runId), node.run(parent.runId))
     }
     chatsOfRun(runId)
       .filter((chat) => !apart.has(chat))

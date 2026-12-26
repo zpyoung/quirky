@@ -395,3 +395,29 @@ it('gives older runs their turn when the evidence of the newest never fits in th
   await click('Outcomes')
   await vi.waitFor(() => expect(text('Issues')).toContain('SHOP-1'))
 })
+
+it('gives a run with a parent to the same issue in the outcomes and in the verified work', async () => {
+  commit('run-first', 3, '1')
+  commit('run-retry', 1, null, { parentRunId: 'run-first' })
+  commit('run-of-another-issue', 5, '2', { parentRunId: 'run-first' })
+  await startWorker()
+  const send = (command: string, input: object) =>
+    worker(command, contextFor('desktop'), { projectKey: PROJECT, ...input })
+  await send('outcomes.act', { action: 'rule', rule: OUTCOME_RULE, after: 0 })
+  await tick()
+  expect(await send('outcomes.read', { view: 'report' })).toMatchObject({
+    issues: expect.arrayContaining([
+      expect.objectContaining({ id: 'SHOP-1', attempts: 2 }),
+      expect.objectContaining({ id: 'SHOP-2', attempts: 1 })
+    ])
+  })
+  const dollars = (count: number) =>
+    expect.objectContaining({ totals: [{ currency: 'USD', micros: `${count}000000` }] })
+  expect(await send('workEvidence.read', { view: 'report' })).toMatchObject({
+    matching: 2,
+    tasks: expect.arrayContaining([
+      expect.objectContaining({ issues: ['quirky.issues:uid-1'], cost: dollars(4) }),
+      expect.objectContaining({ issues: ['quirky.issues:uid-2'], cost: dollars(5) })
+    ])
+  })
+})
