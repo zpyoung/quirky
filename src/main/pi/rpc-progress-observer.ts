@@ -187,6 +187,16 @@ export class PiRpcProgressObserver {
     }
   }
 
+  /** The current objective window's scope; findings from earlier windows stay listed but stale. */
+  objectiveScope(): string {
+    return this.scope()
+  }
+
+  /** Tool calls started but not ended; recovery must wait while any are still running. */
+  openCalls(): number {
+    return this.syncEnabled() ? this.open.size : 0
+  }
+
   findings(): ProgressFinding[] {
     return this.syncEnabled() ? this.matcher.findings() : []
   }
