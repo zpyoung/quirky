@@ -415,14 +415,27 @@ async function pendingEvidenceHoldsTheAnswer() {
   try {
     await writeFile(join(host.workspace, 'note.txt'), 'body\n')
     await host.submit('v-pending', 'plan: readfile:note.txt')
-    const done = await host.worker.until(
-      (state) => state.answers.length >= 3 && host.state.verifyCalls >= 3,
-      'the answer held for pending evidence'
-    )
+    const deadline = Date.now() + 20_000
+    let done = null
+    let lastState = null
+    while (Date.now() < deadline && !done) {
+      const state = await host.stateOf()
+      lastState = state
+      if (state.answers.length >= 3 && host.state.verifyCalls >= 3) {
+        done = state
+      } else {
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      }
+    }
     check(
       'pending held, then one correction',
-      host.state.correctionGrants === 1 && done.answers.length === 3,
-      `${host.state.correctionGrants}/${done.answers.length}`
+      Boolean(done) && host.state.correctionGrants === 1 && done.answers.length === 3,
+      JSON.stringify({
+        grants: host.state.correctionGrants,
+        verifyCalls: host.state.verifyCalls,
+        answers: done?.answers?.length,
+        live: lastState?.live
+      })
     )
     check('verify waited through pending', host.state.verifyCalls === 3, host.state.verifyCalls)
   } finally {
