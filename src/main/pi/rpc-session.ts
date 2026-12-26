@@ -233,9 +233,19 @@ export class PiRpcSession {
       ? new PiRpcProgressRecovery({
           observer: this.progress,
           mode: resolveProgressMode,
+          // Boundary guidance lands after the turn ends, where activity events are
+          // dropped; a conversation status item is journaled either way.
           announce: (text) => {
             if (resolveProgressMode() !== 'off') {
-              this.lane.apply([{ type: 'activity', text }])
+              const short = /progress-guidance:([0-9a-f]{16})/.exec(text)?.[1] ?? 'note'
+              this.lane.apply([
+                {
+                  type: 'item.update',
+                  item: `progress-guidance:${short}`,
+                  scope: 'conversation',
+                  body: { kind: 'status', text }
+                }
+              ])
             }
           },
           ...(deps.consultAvailable ? { consultAvailable: deps.consultAvailable } : {}),

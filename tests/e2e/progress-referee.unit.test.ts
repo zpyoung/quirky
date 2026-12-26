@@ -444,6 +444,7 @@ async function captureLoopInputs(attempts: Scenario['attempts']) {
   let tree = 'start'
   const inputs: ProgressInput[] = []
   const loop = createHarness({
+    paid: true,
     tree: () => tree,
     checks: attempts.map(({ output }) => ({ ...FAIL, stdoutTail: output })),
     config: {

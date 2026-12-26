@@ -53,6 +53,7 @@ function setup(mode: PiProgressMode | (() => PiProgressMode), offers: Offers = {
   const observed: string[] = []
   const said: string[] = []
   const observer = new PiRpcProgressObserver('session-1', {
+    workspacePath: '/host/folder',
     announce: (text) => observed.push(text)
   })
   let now = 1_000
@@ -511,8 +512,8 @@ describe('PiRpcProgressRecovery bounded offers', () => {
   })
 
   it('replays the same sanitized sequence to the same findings', () => {
-    const first = new PiRpcProgressObserver('session-1')
-    const second = new PiRpcProgressObserver('session-1')
+    const first = new PiRpcProgressObserver('session-1', { workspacePath: '/host/folder' })
+    const second = new PiRpcProgressObserver('session-1', { workspacePath: '/host/folder' })
     for (const observer of [first, second]) {
       failBash(observer, 'c1', 10)
       failBash(observer, 'c2', 20)
@@ -586,7 +587,14 @@ describe('PiRpcProgressRecovery through PiRpcTurns', () => {
         mode,
         announce: (text) => {
           said.push(text)
-          lane.apply([{ type: 'activity', text }])
+          lane.apply([
+            {
+              type: 'item.update',
+              item: `progress-guidance:${said.length}`,
+              scope: 'conversation',
+              body: { kind: 'status', text }
+            }
+          ])
         }
       })
       try {
