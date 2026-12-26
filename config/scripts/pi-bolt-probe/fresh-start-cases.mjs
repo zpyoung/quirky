@@ -270,7 +270,10 @@ const killedAt = (killAt) => ({
     assert.deepEqual(await linksOf(chat), [retried.sessionId])
     // What a stopped server hadn't sent waits for the person, as any message does.
     const { sessionId } = retried
-    const waiting = await chat.queue(sessionId)
+    const waiting = await eventually('the queued handoff', async () => {
+      const queued = await chat.queue(sessionId)
+      return queued.length > 0 ? queued : false
+    })
     const turns = (await chat.turns(sessionId)).length
     await (waiting.length > 0
       ? chat.sendQueued(sessionId, waiting[0])

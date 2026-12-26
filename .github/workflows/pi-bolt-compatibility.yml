@@ -191,6 +191,22 @@ jobs:
           set -o pipefail
           node config/scripts/pi-bolt-probe/run-trajectory-checks.mjs \
             "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" | tee -a "$RUNNER_TEMP/summary.txt"
+      # Bootstrap evidence only: a first darwin run has no committed trajectory-gaps
+      # record, so the comparison above fails before anything can be reviewed. Re-run
+      # the genuine probe writing its gaps file, then publish just that JSON for review
+      # before anyone commits it as the baseline; job outcome is unchanged.
+      - name: Capture trajectory gaps for a missing darwin baseline
+        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.platform == 'darwin-arm64' }}
+        run: |
+          set -o pipefail
+          node config/scripts/pi-bolt-probe/run-trajectory-checks.mjs \
+            "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" --write-gaps | tee -a "$RUNNER_TEMP/summary.txt"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.platform == 'darwin-arm64' }}
+        with:
+          name: pi-bolt-trajectory-gaps-bootstrap-${{ matrix.version }}-darwin-arm64
+          path: ${{ github.workspace }}/config/scripts/pi-bolt-probe/trajectory-gaps/${{ matrix.version }}-darwin-arm64.json
+          retention-days: 30
       - name: Act out the stories every trajectory adapter is checked with
         if: ${{ !cancelled() }}
         run: |

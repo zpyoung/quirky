@@ -29,6 +29,15 @@ export const ALL_MODULES = [
 export const RECALL = 'quirky_recall_output'
 export const FINDER = 'quirky_find_tools'
 export const KNOWLEDGE = 'project_knowledge'
+export const INSPECT_TOOLS = [
+  'compare_runs',
+  'find_recoveries',
+  'find_similar_runs',
+  'inspect_cohort',
+  'inspect_cost',
+  'inspect_progress',
+  'inspect_timeline'
+]
 export const DELEGATE = 'delegate'
 export const PI_TOOLS = ['read', 'bash', 'edit', 'write', 'grep', 'find']
 const NARROWED = ['read', 'grep', 'find', FINDER]
@@ -268,7 +277,10 @@ async function everyModuleWorks(chat, refuseOnce, options) {
     }
   })
   assert.equal(added.ok, true)
-  await sends([...PI_TOOLS, 'present', RECALL, ...LANGUAGE_TOOLS, DELEGATE, KNOWLEDGE], 1)
+  await sends(
+    [...PI_TOOLS, 'present', RECALL, ...LANGUAGE_TOOLS, DELEGATE, KNOWLEDGE, ...INSPECT_TOOLS],
+    1
+  )
   await does([call('inspect_progress', {}), call('inspect_cost', {})])
   const inspected = resultsIn(last()).join('\n')
   assert.match(inspected, /Live progress \(read-only\)|Progress is unavailable/)
@@ -289,7 +301,7 @@ async function everyModuleWorks(chat, refuseOnce, options) {
   })
   assert.deepEqual(await reports(), ['Retries'])
   await keeps('start', 'one')
-  const own = [...NARROWED, RECALL, ...NAVIGATION, DELEGATE, KNOWLEDGE]
+  const own = [...NARROWED, RECALL, ...NAVIGATION, DELEGATE, KNOWLEDGE, ...INSPECT_TOOLS]
   await sends(own, 1)
   await does([call(FINDER, { query: 'edit a file' })])
   await sends([...own, 'edit'], 1)
@@ -377,7 +389,8 @@ async function everyModuleWorks(chat, refuseOnce, options) {
         ...(has('shorter-output') ? [RECALL] : []),
         ...(has('language-tools') ? (has('tool-selection') ? NAVIGATION : LANGUAGE_TOOLS) : []),
         ...(has('delegation') ? [DELEGATE] : []),
-        ...(has('project-knowledge') ? [KNOWLEDGE] : [])
+        ...(has('project-knowledge') ? [KNOWLEDGE] : []),
+        ...(has('trajectory-history') ? INSPECT_TOOLS : [])
       ],
       has('pinned-context') ? 1 : 0,
       has('pinned-context') && has('project-knowledge') ? learned : []
