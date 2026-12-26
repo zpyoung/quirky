@@ -105,7 +105,8 @@ const REASONS = new Set([
   'tool_not_registered',
   'tool_start',
   'turn_not_known',
-  'unverifiable'
+  'unverifiable',
+  'uncommitted_activity'
 ])
 
 const CURRENCIES = new Set(['AUD', 'CAD', 'CHF', 'CNY', 'EUR', 'GBP', 'INR', 'JPY', 'KRW', 'USD'])

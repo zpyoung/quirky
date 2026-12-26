@@ -44,6 +44,11 @@ type IssuedAttempt = {
   kind: PiDurableModelRequest['kind']
   requests: readonly string[]
   claimed: boolean
+  reported: boolean
+  checks: number
+  end: MercuryRouteCall['end'] | null
+  servedModel: string | null
+  snapshot: string
 }
 
 /** What one finished call spent, as the ledger now stands. Names and counts only. */
@@ -83,6 +88,7 @@ export class PiDurableModelRequests {
   private readonly grants = new Map<string, Grant>()
   private readonly issued = new Map<string, IssuedAttempt>()
   private provider: PiDurableModelProvider | null = null
+  private readonly timers: NodeJS.Timeout[] = []
   private last: { attempt: string; outcome: PiDurableModelOutcome | null } | null = null
   private isClosed = false
 
@@ -97,6 +103,7 @@ export class PiDurableModelRequests {
       onRecordFailed: (error: unknown) => void
       /** Observes a finished call; absent where nothing reads the record. Never throws into the relay. */
       onModelCall?: (fact: PiDurableModelCallFact) => void
+      recheckDelayMs?: number
     }
   ) {}
 
@@ -168,7 +175,12 @@ export class PiDurableModelRequests {
         model: request.model,
         kind: request.kind,
         requests: request.requests,
-        claimed: false
+        claimed: false,
+        reported: false,
+        checks: 0,
+        end: null,
+        servedModel: null,
+        snapshot: ''
       })
       const headers = this.headers(attribution, approved, route)
       return { allowed: { url: route.baseUrl, headers } }
@@ -181,6 +193,9 @@ export class PiDurableModelRequests {
   async close(): Promise<void> {
     this.isClosed = true
     this.issued.clear()
+    for (const timer of this.timers.splice(0)) {
+      clearTimeout(timer)
+    }
     const routes = await Promise.allSettled(this.routes.values())
     routes.forEach((route) => route.status === 'fulfilled' && route.value.revoke())
     this.routes.clear()
@@ -378,33 +393,85 @@ export class PiDurableModelRequests {
       outcome: outcome?.kind ?? null
     })
     const issuedInfo = this.issued.get(attempt)
-    this.issued.delete(attempt)
-    if (issuedInfo && this.deps.onModelCall) {
-      try {
-        this.deps.onModelCall({
-          attempt,
-          provider: issuedInfo.provider,
-          model: issuedInfo.model,
-          kind: issuedInfo.kind,
-          requests: issuedInfo.requests,
-          end: call.end,
-          servedModel: call.servedModel,
-          spendRefused: call.spendRefusal !== null,
-          spent: spent
-            ? {
-                state: spent.state,
-                settledMicros: spent.settledMicros,
-                costKind: spent.costKind,
-                usage: spent.usage
-              }
-            : null
-        })
-      } catch (error) {
-        this.deps.onRecordFailed(error)
+    if (issuedInfo) {
+      issuedInfo.end = call.end
+      issuedInfo.servedModel = call.servedModel
+      issuedInfo.reported = true
+      const factSpent = factSpentOf(spent)
+      issuedInfo.snapshot = snapshotOf(factSpent)
+      this.reportCall(attempt, issuedInfo, factSpent, call.spendRefusal !== null)
+      if (factSpent && factSpent.state !== 'settled' && this.deps.onModelCall) {
+        this.scheduleRecheck(attempt)
+      } else {
+        this.issued.delete(attempt)
       }
     }
     if (call.end === 'answered' && call.destination) {
       this.deps.onAnswered({ id, destination: call.destination, servedModel: call.servedModel })
+    }
+  }
+
+  private reportCall(
+    attempt: string,
+    info: IssuedAttempt,
+    spent: PiDurableModelCallFact['spent'],
+    spendRefused: boolean
+  ): void {
+    if (!this.deps.onModelCall) {
+      return
+    }
+    try {
+      this.deps.onModelCall({
+        attempt,
+        provider: info.provider,
+        model: info.model,
+        kind: info.kind,
+        requests: info.requests,
+        end: info.end ?? 'cut',
+        servedModel: info.servedModel,
+        spendRefused,
+        spent
+      })
+    } catch (error) {
+      this.deps.onRecordFailed(error)
+    }
+  }
+
+  private scheduleRecheck(attempt: string): void {
+    const info = this.issued.get(attempt)
+    if (!info || info.checks >= 3) {
+      this.issued.delete(attempt)
+      return
+    }
+    info.checks += 1
+    const timer = setTimeout(() => this.recheck(attempt), this.deps.recheckDelayMs ?? 1000)
+    timer.unref()
+    this.timers.push(timer)
+  }
+
+  private recheck(attempt: string): void {
+    if (this.isClosed) {
+      return
+    }
+    const info = this.issued.get(attempt)
+    if (!info || !info.reported) {
+      return
+    }
+    const spent = factSpentOf(this.spent(attempt))
+    if (spent === null) {
+      this.issued.delete(attempt)
+      return
+    }
+    if (snapshotOf(spent) === info.snapshot) {
+      this.scheduleRecheck(attempt)
+      return
+    }
+    info.snapshot = snapshotOf(spent)
+    this.reportCall(attempt, info, spent, false)
+    if (spent.state === 'settled') {
+      this.issued.delete(attempt)
+    } else {
+      this.scheduleRecheck(attempt)
     }
   }
 
@@ -420,4 +487,19 @@ export class PiDurableModelRequests {
       this.deps.onRecordFailed(error)
     }
   }
+}
+
+function factSpentOf(spent: MercuryAttemptRecord | null): PiDurableModelCallFact['spent'] {
+  return spent === null
+    ? null
+    : {
+        state: spent.state,
+        settledMicros: spent.settledMicros,
+        costKind: spent.costKind,
+        usage: spent.usage
+      }
+}
+
+function snapshotOf(spent: PiDurableModelCallFact['spent']): string {
+  return JSON.stringify(spent)
 }

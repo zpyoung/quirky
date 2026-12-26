@@ -13,6 +13,7 @@ import { MERCURY_SPEND_HOLDER_STALE_MS } from '../mercury/mercury-spend-ledger'
 import Database from '../sqlite/sync-database'
 import { PiDurableModelAccess, piDurableSpendKey } from './durable-model-access'
 import { PiDurableModelRequests } from './durable-model-requests'
+import type { PiDurableModelCallFact } from './durable-model-requests'
 
 const AGENT = 'plugin:quirky.pi-durable/pi-durable'
 const ANSWER_MICROS = 1_000 * 2 + 200 * 10
@@ -213,4 +214,50 @@ it('keeps its spending and that of Mercury going after the computer slept', asyn
   expect(reserved).toMatchObject({ ok: true })
   mercury.release()
   await expect(post(await ask())).resolves.toBe(200)
+})
+
+it('reports a call again when its spending settles late in the ledger', async () => {
+  provider.answer = () => ({ status: 500, message: 'boom' })
+  const calls: PiDurableModelCallFact[] = []
+  const local = new PiDurableModelRequests({
+    access,
+    agent: AGENT,
+    sessionId: 'session',
+    generation: 'one',
+    directory,
+    onAnswered: () => {},
+    onRecordFailed: (error) => onRecordFailed(error),
+    onModelCall: (fact) => calls.push(fact),
+    recheckDelayMs: 10
+  })
+  local.notePersonMessage('first')
+  const answer = await local.answer({
+    type: 'model-request',
+    call: 'call',
+    provider: 'custom',
+    model: 'stand-in-model',
+    effort: 'low',
+    kind: 'turn',
+    requests: ['first']
+  })
+  if ('refused' in answer) {
+    throw new Error(answer.refused)
+  }
+  const attemptId = answer.allowed.headers[MERCURY_SPEND_HEADERS.attempt]
+  await expect(post(answer.allowed)).resolves.toBe(500)
+  await vi.waitFor(() => expect(calls).toHaveLength(1))
+  expect(calls[0]?.spent?.state).toBe('uncertain')
+  const opened = access.openProvider()
+  opened.ledger.settle(attemptId, {
+    inputTokens: 1000,
+    outputTokens: 200,
+    cacheReadTokens: null,
+    cacheWriteTokens: null
+  })
+  await access.closeProvider(opened)
+  await vi.waitFor(() => expect(calls).toHaveLength(2))
+  expect(calls[1]?.attempt).toBe(calls[0]?.attempt)
+  expect(calls[1]?.spent?.state).toBe('settled')
+  expect(calls[1]?.spent?.settledMicros).toBe(ANSWER_MICROS)
+  await local.close()
 })

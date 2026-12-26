@@ -75,7 +75,7 @@ function gate(): TraceCollectionGate {
   return observedChatCollection({ service: () => service, record: () => record })
 }
 
-function exporter(gateToUse: TraceCollectionGate) {
+function exporter(gateToUse: TraceCollectionGate, retryDelayMs = 250, maxAttempts = 6) {
   generation += 1
   return new DurableTraceExport({
     gate: gateToUse,
@@ -86,7 +86,9 @@ function exporter(gateToUse: TraceCollectionGate) {
     producerVersion: '0.1.2',
     origin: generation === 1 ? 'new' : 'resume',
     attempt: 'conversation-1',
-    log: () => {}
+    log: () => {},
+    retryDelayMs,
+    maxAttempts
   })
 }
 
@@ -234,6 +236,8 @@ it('replays after a restart mid-export without counting twice', async () => {
   await tick()
   const events = await stored()
   expect(events.filter((event) => event.type === 'tool')).toHaveLength(1)
+  expect(events.filter((event) => event.type === 'settlement')).toHaveLength(1)
+  expect(events.filter((event) => event.type === 'usage')).toHaveLength(0)
   expect(
     projectTrajectory(events).attempts[0]?.nodes.filter((node) => node.type === 'tool')
   ).toHaveLength(1)
@@ -256,24 +260,114 @@ it('marks a turn whose start it never saw and leaves a missing terminal open', a
   expect(graph.attempts[0]?.nodes.filter((node) => node.type === 'tool')).toHaveLength(1)
 })
 
-it('counts a late cost correction once', async () => {
+it('stores an uncertain call with no cost until the ledger settles it', async () => {
   await enable()
   const adapter = exporter(gate())
   adapter.observe(frame(1, runEvents(5, 'req-1')))
   adapter.modelCall(turnCall('attempt-1', null, true))
-  adapter.modelCall(turnCall('attempt-1', 4200, false))
   adapter.observe(frame(2, [{ kind: 'run-ended', run: 5, reason: null }]))
   await adapter.settledThrough(2)
   const events = await stored()
   const usage = events.flatMap((event) => (event.type === 'usage' ? [event] : []))
   expect(usage).toHaveLength(1)
-  expect(usage[0]?.revision).toBe(2)
-  expect(usage[0]?.cost).toEqual({ currency: 'USD', micros: '4200', quality: 'estimated' })
-  const total = usage.reduce(
-    (sum, event) => sum + ('micros' in event.cost ? Number(event.cost.micros) : 0),
-    0
+  expect(usage[0]?.revision).toBe(1)
+  expect(usage[0]?.cost).toEqual({ unknown: 'cost_not_reported' })
+  expect(usage[0]?.tokens.output).toEqual({ unknown: 'tokens_not_reported' })
+  adapter.close()
+})
+
+it('coalesces a saturated queue and still settles the newest frame', async () => {
+  await enable()
+  const held = hangingGate()
+  const adapter = exporter(held.wrapped)
+  for (let at = 1; 7 > at; at += 1) {
+    adapter.observe(frame(at, [...runEvents(5, 'req-1'), toolDone(10 + at, 'read')]))
+  }
+  await held.entered
+  held.release()
+  await adapter.settledThrough(6)
+  const events = await stored()
+  expect(events.filter((event) => event.type === 'tool')).toHaveLength(3)
+  expect(events.some((event) => event.coverage.missing.includes('queue_dropped'))).toBe(true)
+  adapter.close()
+})
+
+it('retries a throwing gate on the last frame instead of hanging', async () => {
+  await enable()
+  let failures = 2
+  const base = gate()
+  const flaky: TraceCollectionGate = async (scope) => {
+    const grant = await base(scope)
+    if (grant === null) {
+      return null
+    }
+    return {
+      ...grant,
+      accept: async (events) => {
+        if (failures > 0) {
+          failures -= 1
+          throw new Error('storage down')
+        }
+        return grant.accept(events)
+      }
+    }
+  }
+  const adapter = exporter(flaky, 5, 5)
+  adapter.observe(frame(1, [...runEvents(5, 'req-1'), toolDone(12, 'read')]))
+  await adapter.settledThrough(1)
+  expect(await stored()).toHaveLength(2)
+  adapter.close()
+})
+
+it('settles a frame as an explicit gap when the gate keeps failing', async () => {
+  await enable()
+  let failing = true
+  const base = gate()
+  const gateToUse: TraceCollectionGate = async (scope) => {
+    const grant = await base(scope)
+    if (grant === null) {
+      return null
+    }
+    return {
+      ...grant,
+      accept: async (events) => {
+        if (failing) {
+          throw new Error('storage down')
+        }
+        return grant.accept(events)
+      }
+    }
+  }
+  const adapter = exporter(gateToUse, 1, 3)
+  adapter.observe(frame(1, [...runEvents(5, 'req-1'), toolDone(12, 'read')]))
+  await adapter.settledThrough(1)
+  expect(await stored()).toEqual([])
+  failing = false
+  adapter.observe(frame(2, [toolDone(13, 'read'), { kind: 'run-ended', run: 5, reason: null }]))
+  await adapter.settledThrough(2)
+  const events = await stored()
+  expect(events.filter((event) => event.type === 'tool')).toHaveLength(1)
+  expect(events[0]?.coverage.missing).toContain('queue_dropped')
+  adapter.close()
+})
+
+it('marks a turn that only ever showed uncommitted activity', async () => {
+  await enable()
+  const adapter = exporter(gate())
+  adapter.observe(
+    frame(1, [
+      ...runEvents(5, 'req-1'),
+      { kind: 'tool', tool: 12, name: 'read', input: null, state: 'running' },
+      { kind: 'answer', answer: 41, text: 'partial', done: false },
+      { kind: 'retry', attempt: 2 }
+    ])
   )
-  expect(total).toBe(4200)
+  adapter.observe(frame(2, [{ kind: 'run-ended', run: 5, reason: null }]))
+  await adapter.settledThrough(2)
+  const events = await stored()
+  expect(events.filter((event) => event.type === 'tool')).toHaveLength(0)
+  const settlement = events.find((event) => event.type === 'settlement')
+  expect(settlement?.coverage.missing).toContain('uncommitted_activity')
   adapter.close()
 })
 

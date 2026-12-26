@@ -141,3 +141,89 @@ export function modelCallFacts(
   }
   return facts
 }
+
+export type CommittedTool = {
+  tool: number
+  name: string
+  state: 'running' | 'completed' | 'failed'
+}
+
+export function toolFact(event: CommittedTool, run: number | null): TraceFactInput {
+  const missing = ['tool_start']
+  if (run === null) {
+    missing.push('turn_not_known')
+  }
+  return {
+    name: `tool:${event.tool}`,
+    revision: 1,
+    body: {
+      type: 'tool',
+      phase: 'ended',
+      call: `tool:${event.tool}`,
+      name: plainToken(event.name) === null ? { unknown: 'unreadable_name' } : event.name,
+      outcome: event.state === 'failed' ? 'failure' : 'success',
+      durationMs: { unknown: 'duration_not_reported' }
+    },
+    turn: run === null ? TURN_NOT_KNOWN : `run:${run}`,
+    span: `tool:${event.tool}`,
+    parentSpan: run === null ? TURN_NOT_KNOWN : `turn:${run}`,
+    missing,
+    actor: 'agent'
+  }
+}
+
+export function settlementFact(
+  run: number,
+  reason: string | null,
+  missing: string[]
+): TraceFactInput {
+  return {
+    name: `settled-turn:${run}`,
+    revision: 1,
+    body: {
+      type: 'settlement',
+      target: 'turn',
+      outcome: reason === null ? 'success' : reason === 'aborted' ? 'cancellation' : 'failure'
+    },
+    turn: `run:${run}`,
+    span: `settled:${run}`,
+    parentSpan: null,
+    missing,
+    actor: 'host'
+  }
+}
+
+export function withdrawnFact(request: string): TraceFactInput {
+  return {
+    name: `withdrawn:${request}`,
+    revision: 1,
+    body: { type: 'intervention', action: 'stop' },
+    turn: TURN_NOT_KNOWN,
+    span: `withdrawn:${request}`,
+    parentSpan: null,
+    missing: ['turn_not_known'],
+    actor: 'host'
+  }
+}
+
+export function launchFact(
+  generation: string,
+  origin: 'new' | 'resume',
+  producer: string
+): TraceFactInput {
+  return {
+    name: `launch:${generation}`,
+    revision: 1,
+    body: {
+      type: 'launch',
+      agent: producer,
+      model: { unknown: 'reported_per_request' },
+      origin: { kind: origin }
+    },
+    turn: null,
+    span: `launch:${generation}`,
+    parentSpan: null,
+    missing: [],
+    actor: 'host'
+  }
+}
