@@ -1,5 +1,19 @@
+import { execFileSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { checkFaultReport, faultReportSummary } from './fault-manifest.mjs'
+
+/** The checkout this summary runs in, independently of what a report claims. */
+function expectedRevisionOf() {
+  if (/^[0-9a-f]{40}$/.test(process.env.GITHUB_SHA ?? '')) {
+    return process.env.GITHUB_SHA
+  }
+  try {
+    return execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+  } catch {
+    return null
+  }
+}
 
 const directory = process.argv[2]
 if (!directory) {
@@ -25,6 +39,13 @@ const found = (violations) =>
     .join(', ') || 'none'
 
 function recoverySection(report, title) {
+  const expectedRevision = expectedRevisionOf()
+  const problems = checkFaultReport(report, undefined, expectedRevision)
+  if (problems.length > 0) {
+    throw new Error(
+      `fault report refused (${title}): ${problems.slice(0, 5).join('; ')}${problems.length > 5 ? `, and ${problems.length - 5} more` : ''}`
+    )
+  }
   const groups = new Map()
   for (const result of report.results) {
     const name = result.name.replace(/^kill-anywhere-\d+$/, 'kill-anywhere')
@@ -58,6 +79,7 @@ function recoverySection(report, title) {
   const total = ({ runs, ...counts }) => [runs, ...Object.values(counts)]
   return [
     `## ${title}`,
+    faultReportSummary(report, undefined, expectedRevision),
     `pi-durable ${report.library}, ${report.runtime}, ${report.platform}. ${report.interruption}`,
     `Result: ${report.passed ? 'every case behaved as recorded' : 'FAILED'}. Random rounds that went wrong without the guards: ${report.controlRoundsThatWentWrong}. Of ${report.randomKills.total} random kills with the guards, ${report.randomKills.whileReopening} hit a worker that was still reopening after an earlier kill, and a person pressed Stop in ${report.randomKills.roundsWithStop} rounds.`,
     table(

@@ -152,6 +152,14 @@ describe('importing', () => {
       problems: [expect.stringContaining('imported before with other tasks or settings')]
     })
   })
+  it('refuses a run it knows once an arm configuration has changed', () => {
+    const second = exported(mixedRun({ settings: { contextFiles: false } }))
+    expect(problemsOf(second)).toEqual([])
+    expect(importBaseline(imported(exported()), second)).toEqual({
+      ok: false,
+      problems: [expect.stringContaining('imported before with other tasks or settings')]
+    })
+  })
 
   it('takes a withheld attempt and its full copy for one, and keeps the full copy', () => {
     const partial = withFirstWithheld(exported())

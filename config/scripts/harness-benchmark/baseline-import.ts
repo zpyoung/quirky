@@ -25,13 +25,28 @@ const hasSameResult = (known: BaselineAttempt, attempt: BaselineAttempt): boolea
 /**
  * Adds the attempts of a baseline that `readBaselineExport` accepted. One that is already there
  * counts once, and its content is kept if either baseline holds it. The whole baseline is refused if
- * one is there with another result, or if the run is there with other tasks or settings.
+ * one is there with another result, or if the run is there with other tasks or settings, arms
+ * included: the same run id with another arm configuration is another run, never more attempts.
  */
 export function importBaseline(
   held: ImportedBaselines,
-  { corpus, run, records, withheld }: BaselineExport
+  { corpus, run, arms, records, withheld }: BaselineExport
 ): BaselineImport {
-  const runDigest = digestOf({ corpus, run })
+  const armIdentities = [...arms, ...withheld.arms]
+    .map(({ armId, role, configurationDigest }) => ({ armId, role, configurationDigest }))
+    .sort((left, right) => {
+      if (left.armId !== right.armId) {
+        return left.armId > right.armId ? 1 : -1
+      }
+      if (left.configurationDigest !== right.configurationDigest) {
+        return left.configurationDigest > right.configurationDigest ? 1 : -1
+      }
+      if (left.role !== right.role) {
+        return left.role > right.role ? 1 : -1
+      }
+      return 0
+    })
+  const runDigest = digestOf({ corpus, run, arms: armIdentities })
   if ((held.runs.get(run.runId) ?? runDigest) !== runDigest) {
     return {
       ok: false,

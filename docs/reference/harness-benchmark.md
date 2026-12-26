@@ -140,6 +140,8 @@ the export. It holds no prompts, output, paths or names. An importer can rely on
 - `snapshotDigest` names the files a worker started from. `configurationDigest` names everything
   that decides how an arm behaves.
 - `recordDigest` covers everything except `observation`, which holds the times.
+- A scored attempt on a live-evidence arm only exists in a live run; the reader refuses it
+  otherwise. An arm with no adapter is recorded as synthetic, never live.
 
 ## Baseline export
 
@@ -177,8 +179,8 @@ corpus, run, arms and records are the ones described above, unchanged. The expor
 - The reader refuses a changed baseline and any version but its own. The version is the major version,
   and every change of shape gets a new one. The digests show changes. They are not signatures.
 - `importBaseline` in `baseline-import.ts` goes by `recordId`, so a second import adds nothing. It
-  refuses the whole baseline if a known attempt has another result, or if a known run has other tasks
-  or settings.
+  refuses the whole baseline if a known attempt has another result, or if a known run has other tasks,
+  settings or arm configurations.
 - A withheld attempt and a full copy of it count once, and the full copy is kept. So a run can be
   exported again after a setting is allowed. Only their arm and status can be compared.
 - Secrets are recognized by the formats in `crash-report-redaction.ts`. One without a known format,
@@ -190,6 +192,35 @@ corpus, run, arms and records are the ones described above, unchanged. The expor
 To add an arm, write an adapter like the ones in `arms/` and add it to `arms/arm-registry.mjs`. Add its
 settings to `portable-baseline-fields.ts` once you know that they may be shared.
 
+## Fault trials for the native harness
+
+[`config/scripts/pi-durable-prototype/fault-trials.json`](../../config/scripts/pi-durable-prototype/fault-trials.json)
+freezes the deterministic fault cases (generation, external write, CI wait, approval, child, stop,
+input, owners and the seeded kill sweep) with a digest of the whole manifest. A unit test
+recomputes it from the case modules; changing a case, its options or an expected library violation
+without re-freezing fails the build instead of silently moving the goalposts. The
+`Pi Durable prototype` workflow plays the frozen trials with the deterministic stand-in provider on
+Actions, at the published revision and seeds. Their outcomes are pipeline evidence only: a pass
+says the guards held under those faults, and no trial here is a live agent result.
+The runner binds every report to that digest, the seeded sweep count and the source revision it
+ran at, and records coverage against every frozen trial. The summary step of the
+`Pi Durable prototype` workflow refuses a report whose digest, revision, coverage or denominators
+do not match, or whose guarded trials report any safety violation (lost approved input, duplicate
+mutation, unauthorized replay, overlapping writers, unreported unknown); a partial filtered run is
+pipeline evidence only and never passes that gate, and the checker recomputes every denominator
+from the recorded trials instead of trusting the report. Trace replay through the FAB-142 exporter
+(`DurableTraceExport` in `src/main/pi-durable/durable-trace-export.ts`) is explicitly unsupported
+by these trials and counted as a gap in every report: the prototype worker emits no host chat
+frames, and feeding the exporter from final views would reconstruct history that was never
+committed. Committed-events replay is instead exercised at the exporter seam in
+`src/main/pi-durable/durable-trace-export.test.ts`.
+
+Workflow contracts: `Pi Durable prototype` (`.github/workflows/pi-durable-prototype.yml`, job
+`qualify`) publishes `recovery.json`, `recovery-electron.json` and `summary.md` in the per-OS
+`pi-durable-results` artifact. `Harness benchmark` (`.github/workflows/harness-benchmark.yml`, job
+`pipeline-exercise`) publishes `run-records.json`, `report.json`, `baseline.json` and
+`work-evidence.json` in the per-platform `harness-benchmark-pi-bolt` artifact.
+
 ## In Evaluations
 
 ```sh
@@ -200,3 +231,5 @@ It writes the attempts of one or more baselines for **Import benchmark results**
 [Verified work](../../plugins/evaluations/README.md#verified-work) in Evaluations. Attempts at one task with
 the same configuration and repetition are tries of it, also when they come from several runs. Withheld
 attempts keep their place with everything about them unknown.
+A baseline given twice counts once, and one that gives a known attempt another result is refused
+whole.

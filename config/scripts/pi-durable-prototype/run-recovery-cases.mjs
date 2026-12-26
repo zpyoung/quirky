@@ -1,7 +1,15 @@
+import { execFileSync } from 'node:child_process'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { parseArgs } from 'node:util'
 import { findDifferences } from './expected-outcomes.mjs'
+import {
+  FAULT_SWEEP_ROUNDS,
+  TRACE_EXPORT_SUPPORT,
+  faultTrialDigest,
+  faultTrialJobs,
+  faultTrialManifest
+} from './fault-manifest.mjs'
 import { createKillSweep } from './kill-sweep.mjs'
 import { OWNER_CASES } from './owner-cases.mjs'
 import { RECOVERY_CASES } from './recovery-cases.mjs'
@@ -11,7 +19,7 @@ const { values: options } = parseArgs({
   options: {
     out: { type: 'string' },
     only: { type: 'string', default: '' },
-    sweep: { type: 'string', default: '24' },
+    sweep: { type: 'string', default: String(FAULT_SWEEP_ROUNDS) },
     parallel: { type: 'string', default: '2' }
   }
 })
@@ -36,6 +44,7 @@ async function runCase(recoveryCase, profile, round) {
     name: recoveryCase.name,
     ...(round === undefined ? {} : { round }),
     profile,
+    category: categoryByName.get(recoveryCase.name) ?? 'other',
     interrupts: recoveryCase.interrupts,
     exitPoint: recoveryCase.exitPoint
   }
@@ -66,6 +75,9 @@ async function runCase(recoveryCase, profile, round) {
   }
 }
 
+const manifest = faultTrialManifest()
+const faultDigest = faultTrialDigest(manifest)
+const categoryByName = new Map(manifest.cases.map(({ name, category }) => [name, category]))
 const jobs = [...RECOVERY_CASES, ...OWNER_CASES, ...createKillSweep(Number(options.sweep))]
   .filter(({ name }) => name.includes(options.only))
   .flatMap((recoveryCase) =>
@@ -96,6 +108,16 @@ await Promise.all(
 const lock = JSON.parse(
   await readFile(new URL('../../../plugins/pi-durable/package-lock.json', import.meta.url), 'utf8')
 )
+const revisionOf = () => {
+  if (/^[0-9a-f]{40}$/.test(process.env.GITHUB_SHA ?? '')) {
+    return process.env.GITHUB_SHA
+  }
+  try {
+    return execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+  } catch {
+    return null
+  }
+}
 const controls = results.filter((result) => result.profile === CONTROL)
 const controlsCaught = controls.filter(({ violations }) =>
   Object.values(violations ?? {}).some((count) => count > 0)
@@ -118,7 +140,38 @@ const totals = (profile) =>
       },
       { runs: results.filter((result) => result.profile === profile).length, ...NO_VIOLATIONS }
     )
+const trialKey = ({ name, profile, round }) => `${name}|${profile}|${round ?? ''}`
+const expectedKeys = new Set(faultTrialJobs(manifest).map(trialKey))
+const recordedKeys = new Set(results.map(trialKey))
+const coverage = {
+  expected: expectedKeys.size,
+  recorded: results.length,
+  complete:
+    results.length === expectedKeys.size && [...expectedKeys].every((key) => recordedKeys.has(key))
+}
+const outcomesOf = (profile) => {
+  const own = results.filter((result) => result.profile === profile)
+  return {
+    runs: own.length,
+    passed: own.filter(({ passed }) => passed).length,
+    failed: own.filter(({ passed }) => !passed).length
+  }
+}
+const partial = options.only !== '' || Number(options.sweep) !== FAULT_SWEEP_ROUNDS
 const report = {
+  faultDigest,
+  faultVersion: manifest.version,
+  sweepRounds: Number(options.sweep),
+  frozenSweepRounds: FAULT_SWEEP_ROUNDS,
+  revision: revisionOf(),
+  partial,
+  traceReplay: { ...TRACE_EXPORT_SUPPORT, trials: results.length },
+  coverage,
+  outcomes: {
+    library: outcomesOf('library'),
+    guarded: outcomesOf('guarded'),
+    [CONTROL]: outcomesOf(CONTROL)
+  },
   library: lock.packages['node_modules/@earendil-works/pi-durable'].version,
   runtime: process.versions.electron
     ? `Electron ${process.versions.electron} as Node ${process.versions.node}`
@@ -130,7 +183,8 @@ const report = {
   passed:
     jobs.length > 0 &&
     results.every((result) => result.passed) &&
-    (controls.length === 0 || controlsCaught > 0),
+    (controls.length === 0 || controlsCaught > 0) &&
+    (partial || coverage.complete),
   randomKills: {
     whileReopening: kills.filter(({ life, index }) => index > 0 && life.during === 'reopen').length,
     total: kills.length,
@@ -144,5 +198,13 @@ if (options.out) {
   await mkdir(dirname(options.out), { recursive: true })
   await writeFile(options.out, `${JSON.stringify(report, null, 2)}\n`)
 }
-console.log(JSON.stringify({ totals: report.totals, randomKills: report.randomKills }))
+console.log(
+  JSON.stringify({
+    totals: report.totals,
+    randomKills: report.randomKills,
+    faultDigest: faultDigest.slice(0, 12),
+    coverage: report.coverage,
+    partial: report.partial
+  })
+)
 process.exitCode = report.passed ? 0 : 1

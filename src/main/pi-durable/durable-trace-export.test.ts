@@ -258,6 +258,31 @@ it('replays after a restart mid-export without counting twice', async () => {
   second.close()
 })
 
+it('replays committed frames once across duplicate delivery and a restart', async () => {
+  await enable()
+  const committed = frame(4, [
+    ...runEvents(7, 'req-1'),
+    toolDone(21, 'edit'),
+    { kind: 'run-ended', run: 7, reason: null }
+  ])
+  const first = exporter(gate())
+  first.observe(committed)
+  first.observe(committed)
+  await first.settledThrough(4)
+  first.close()
+  const second = exporter(gate())
+  second.observe(committed)
+  await second.settledThrough(4)
+  const events = await stored()
+  expect(events.filter((event) => event.type === 'tool')).toHaveLength(1)
+  expect(events.filter((event) => event.type === 'settlement')).toHaveLength(1)
+  expect(JSON.stringify(events)).not.toContain(SECRET)
+  expect(
+    projectTrajectory(events).attempts[0]?.nodes.filter((node) => node.type === 'tool')
+  ).toHaveLength(1)
+  second.close()
+})
+
 it('marks a turn whose start it never saw and leaves a missing terminal open', async () => {
   await enable()
   const adapter = exporter(gate())

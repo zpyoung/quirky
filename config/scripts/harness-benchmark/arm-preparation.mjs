@@ -107,7 +107,8 @@ export async function prepareArm(arm, options) {
     costSource: 'none'
   }
   const configuration = {
-    evidence: adapter?.evidence ?? 'live',
+    // No adapter has shown nothing at all, so its arm can never count as live evidence.
+    evidence: adapter?.evidence ?? 'synthetic',
     harness: arm.harness,
     adapterVersion: adapter?.adapterVersion ?? 0,
     harnessVersion: found.harnessVersion ?? null,

@@ -1,5 +1,6 @@
 import { realpathSync } from 'node:fs'
 import { parseArgs } from 'node:util'
+import { NOTHING_IMPORTED, importBaseline } from './baseline-import.ts'
 import { isWithheld, readBaselineExport } from './baseline-export-v1.ts'
 import { readJson, saveJson } from './json-file.mjs'
 
@@ -65,82 +66,97 @@ function configurationOf({ configurationDigest, configuration }) {
   }
 }
 
-/** Every planned attempt of a baseline. One whose content was withheld has only its name and end. */
-function workRecords({ corpus, arms, records, withheld }) {
-  const known = new Map(arms.map((arm) => [arm.configurationDigest, arm]))
+/** One planned attempt as work evidence, from the baseline that holds its fullest copy. */
+function workRecord(attempt, baseline) {
+  const { corpus, arms } = baseline
   const set = `${corpus.corpusId}@${corpus.corpusVersion} ${corpus.corpusDigest.slice(0, 8)}`
-  return [...records, ...withheld.records].map((attempt) => {
-    const { recordId, armId, configurationDigest, taskId, snapshotDigest, repetition } = attempt
-    const arm = known.get(configurationDigest)
-    const missing = isWithheld(attempt) ? unknown('withheld') : null
-    const startedAt = missing ? null : attempt.observation.startedAt
-    const began = startedAt === null ? unknown('not_recorded') : Date.parse(startedAt)
-    return {
-      version: 1,
-      id: `benchmark:${recordId}`,
-      source: 'benchmark',
-      run: {
-        sessionId: null,
-        workspaceId: null,
-        workspaceKind: null,
-        createdAt: began,
-        continues: null,
-        askedBy: null,
-        delegatedBy: null,
-        startedFreshFrom: null
-      },
-      task: {
-        set,
-        arm: [
-          armId,
-          configurationDigest.slice(0, 8),
-          arm?.configuration.evidence ?? 'withheld'
-        ].join(' '),
-        id: `${taskId} ${snapshotDigest.slice(0, 8)}`,
-        repetition
-      },
-      rules: { 'run-records': '1' },
-      configurations: arm ? [configurationOf(arm)] : [],
-      attempts: [
-        {
-          id: recordId,
-          agent: arm?.configuration.harness ?? armId,
-          startedAt: began,
-          origin: 'new',
-          parent: null,
-          end: attempt.status,
-          configuration: arm ? configurationDigest : unknown('withheld'),
-          trace: { state: 'off' },
-          spend: missing ?? spendOf(attempt.cost)
-        }
-      ],
-      claims: missing
-        ? { count: missing, first: missing, newest: missing }
-        : {
-            count: attempt.final ? 1 : 0,
-            first: claimOf(attempt, attempt.firstPass, 'first'),
-            newest: claimOf(attempt, attempt.final, 'final')
-          },
-      corrections: missing ?? [],
-      interventions:
-        missing ?? attempt.interventions.followUps + attempt.interventions.humanRequests,
-      elapsedMs: missing ?? attempt.observation.elapsedMs ?? unknown('not_recorded'),
-      pullRequests: []
-    }
-  })
+  const { recordId, armId, configurationDigest, taskId, snapshotDigest, repetition } = attempt
+  // Only this baseline may disclose its arm: a digest seen disclosed in another run must not
+  // fill in an attempt this baseline withheld.
+  const arm = arms.find(({ configurationDigest: digest }) => digest === configurationDigest)
+  const missing = isWithheld(attempt) ? unknown('withheld') : null
+  const startedAt = missing ? null : attempt.observation.startedAt
+  const began = startedAt === null ? unknown('not_recorded') : Date.parse(startedAt)
+  return {
+    version: 1,
+    id: `benchmark:${recordId}`,
+    source: 'benchmark',
+    run: {
+      sessionId: null,
+      workspaceId: null,
+      workspaceKind: null,
+      createdAt: began,
+      continues: null,
+      askedBy: null,
+      delegatedBy: null,
+      startedFreshFrom: null
+    },
+    task: {
+      set,
+      arm: [armId, configurationDigest.slice(0, 8), arm?.configuration.evidence ?? 'withheld'].join(
+        ' '
+      ),
+      id: `${taskId} ${snapshotDigest.slice(0, 8)}`,
+      repetition
+    },
+    rules: { 'run-records': '1' },
+    configurations: arm ? [configurationOf(arm)] : [],
+    attempts: [
+      {
+        id: recordId,
+        agent: arm?.configuration.harness ?? armId,
+        startedAt: began,
+        origin: 'new',
+        parent: null,
+        end: attempt.status,
+        configuration: arm ? configurationDigest : unknown('withheld'),
+        trace: { state: 'off' },
+        spend: missing ?? spendOf(attempt.cost)
+      }
+    ],
+    claims: missing
+      ? { count: missing, first: missing, newest: missing }
+      : {
+          count: attempt.final ? 1 : 0,
+          first: claimOf(attempt, attempt.firstPass, 'first'),
+          newest: claimOf(attempt, attempt.final, 'final')
+        },
+    corrections: missing ?? [],
+    interventions: missing ?? attempt.interventions.followUps + attempt.interventions.humanRequests,
+    elapsedMs: missing ?? attempt.observation.elapsedMs ?? unknown('not_recorded'),
+    pullRequests: []
+  }
 }
 
 export function workEvidenceFile(baselines) {
+  const readings = baselines.map((value) => {
+    const reading = readBaselineExport(value)
+    if (!reading.ok) {
+      throw new Error(`This baseline cannot be used:\n${reading.problems.join('\n')}`)
+    }
+    return reading.baseline
+  })
+  // The same baseline twice, or a withheld attempt later exported in full, is one attempt here too.
+  let held = NOTHING_IMPORTED
+  const contextOf = new Map()
+  for (const baseline of readings) {
+    const result = importBaseline(held, baseline)
+    if (!result.ok) {
+      throw new Error(`This baseline cannot be imported:\n${result.problems.join('\n')}`)
+    }
+    for (const attempt of [...baseline.records, ...baseline.withheld.records]) {
+      if (result.imported.attempts.get(attempt.recordId) === attempt) {
+        contextOf.set(attempt.recordId, baseline)
+      }
+    }
+    held = result.imported
+  }
   return {
     format: 'quirky-work-evidence',
     version: 1,
-    records: baselines.flatMap((value) => {
-      const reading = readBaselineExport(value)
-      if (!reading.ok) {
-        throw new Error(`This baseline cannot be used:\n${reading.problems.join('\n')}`)
-      }
-      return workRecords(reading.baseline)
-    })
+    records: [...held.attempts.values()].map((attempt) =>
+      workRecord(attempt, contextOf.get(attempt.recordId))
+    )
   }
 }
 
