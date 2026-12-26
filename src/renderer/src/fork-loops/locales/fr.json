@@ -1547,6 +1547,14 @@
           "askBeforeReset": "Me demander avant une nouvelle session",
           "askBeforeResetHint": "La boucle se met en pause avant de fermer une session bloquée.",
           "resetHostTooOld": "La version de Quirky de cet hôte ne peut pas demander avant une nouvelle session. Mettez Quirky à jour sur l’hôte."
+        },
+        "wait": {
+          "title": "Demande votre attention",
+          "hostTooOld": "La version de Quirky de cet hôte ne peut pas dire pourquoi cette boucle attend ni ce qui est incertain. Mettez Quirky à jour sur l’hôte.",
+          "turnUnconfirmed": "Quirky ne peut pas confirmer ce que l’agent a fait de son dernier prompt. Vérifiez d’abord son onglet, car la reprise peut envoyer de nouveau le même prompt.",
+          "agentWaiting": "L’agent vous attend dans son onglet.",
+          "startedAgentUnverified": "Quirky ne peut pas savoir si un agent lancé par cette boucle est encore en cours d’exécution.",
+          "startedAgentNotStopped": "Un agent lancé par cette boucle a reçu une demande d’arrêt, et Quirky ne peut pas confirmer qu’il s’est arrêté."
         }
       }
     }

@@ -505,12 +505,18 @@ neither.
   restart is asked once more after it. When nothing proves that an agent ended, the budget says that it may
   still be running. One that is only found later is stopped then. Usage that arrives later is still charged. Once
   an agent has rested for a minute after its loop ended, what anyone asks of it next is no longer the loop's.
+- **Why it waits**: the host describes it from what it stored
+  ([recovery state](../../src/main/fork-loops/loop-recovery-state.ts)). A prompt that reached the agent, or may
+  have, before a restart or a lost connection is uncertain until a person resumes. One that was never sent isn't.
+  An agent that the loop started and nobody can see is counted, and `unknown` when its records can't be read.
 - **Not counted**: Codex and Pi subagents, a program or agent that an agent starts itself in a plain terminal, a
   worker on another computer, and a prompt sent to a terminal that was open already and isn't one of the loop's.
   Another loop that an agent starts has its own allowance. After a restart the loop is paused, and agents
   that its interrupted turn starts before the loop is resumed aren't counted.
 
-**Test**: "keeps the open attempt unmeasured and frees its slot", "lets go of the slot on resume" and
+**Test**: "claims nothing about a prompt that was never sent" and "keeps agents nobody can see apart from none and
+from unreadable" in [loop-recovery-state.test.ts](../../src/main/fork-loops/loop-recovery-state.test.ts),
+"keeps the open attempt unmeasured and frees its slot", "lets go of the slot on resume" and
 "charges usage read after a stop once, and starts nothing" in
 [loop-budget-restart.test.ts](../../src/main/fork-loops/loop-budget-restart.test.ts), "keeps holding a turn
 whose agent may still be running, and asks about it on resume" in
@@ -779,6 +785,26 @@ when Quirky looks again, and what can be done:
 - **A panel that can't reach its host keeps what it last read, says how old it is and offers nothing.** A device
   that loses access to the project stops showing the run. **Test**:
   [pipeline-run-recovery-panel.unit.test.ts](../../tests/e2e/pipeline-run-recovery-panel.unit.test.ts).
+
+An adaptive loop says why it waits in its loop panel, on the desktop and a paired desktop, and in
+`quirky loop show`. Its snapshot carries the same state as `recovery`. A Standard loop has none.
+
+| Action                        | What it does                                                  | Names what was read | Desktop and paired desktop | Command line        |
+| ----------------------------- | ------------------------------------------------------------- | ------------------- | -------------------------- | ------------------- |
+| Answer the open decision      | Applies or declines the change, and leaves the loop paused    | The decision's ID   | Yes                        | `loop decide`       |
+| Say what unmeasured work used | Counts the amount against the limit                           | The operation's ID  | Yes                        | `loop accept-usage` |
+| Resume                        | Goes on, and may send a prompt again whose outcome is unknown | The loop's revision | Yes                        | `loop resume`       |
+| Stop                          | Ends the loop for good                                        | The loop's revision | Yes                        | `loop stop`         |
+
+- **An action read before the loop changed is refused.** Resume and stop fail with `loop_changed`, start and end
+  nothing, and the reader gets the current state. Without `--revision`, `loop stop` ends the loop as it is now.
+  An ended loop can't be resumed. **Test**: "refuses an action read before the host restarted, and starts or ends
+  nothing" in [loop-recovery-state.test.ts](../../src/main/fork-loops/loop-recovery-state.test.ts).
+- **An outage changes neither the decision nor the budget.** Nothing pressed while the host was away is sent
+  later. **Test**: [paired-loop-controls.spec.ts](../../tests/e2e/paired-loop-controls.spec.ts).
+- **An older host keeps its result.** The panel and the command line say in the same words that it can't explain
+  the wait, and send it no revision that it would refuse. **Test**:
+  [loop-older-paired-host.spec.ts](../../tests/e2e/loop-older-paired-host.spec.ts).
 
 ## Exit-point matrix
 

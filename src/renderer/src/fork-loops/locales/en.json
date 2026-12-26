@@ -1547,6 +1547,14 @@
           "askBeforeReset": "Ask me before a fresh session",
           "askBeforeResetHint": "The loop pauses before it ends a session that is stuck.",
           "resetHostTooOld": "This host's Quirky version can't ask before a fresh session. Update Quirky on the host."
+        },
+        "wait": {
+          "title": "Needs attention",
+          "hostTooOld": "This host's Quirky version can't say why this loop waits or what is uncertain. Update Quirky on the host.",
+          "turnUnconfirmed": "Quirky can't confirm what the agent did with its last prompt. Check its tab first, because resuming may send the same prompt again.",
+          "agentWaiting": "The agent is waiting for you in its tab.",
+          "startedAgentUnverified": "Quirky can't tell whether an agent that this loop started is still running.",
+          "startedAgentNotStopped": "An agent that this loop started was asked to stop, and Quirky can't confirm that it did."
         }
       }
     }
