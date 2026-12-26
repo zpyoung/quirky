@@ -9,6 +9,7 @@ import {
 } from '../../../shared/delegation/delegation-model-routing'
 import { isStructuredAgentId } from '../../../shared/agent-session-provider-handle-encoding'
 import { MERCURY_PRICE_BOOK, mercuryModelPrice } from '../../mercury/mercury-spend-prices'
+import { DelegationLedger } from './delegation-ledger'
 import { observeStructuredSession } from '../../runtime/structured-worker-authority'
 import { resolveStructuredSessionRecovery } from '../agent-session-wire/structured-agent-session-recovery-resolution'
 import type { StructuredAgentSessionHost } from '../agent-session-wire/structured-agent-session-host'
@@ -66,6 +67,11 @@ export function delegationHostPorts(
     },
     modelRouting: async (leadSessionId, leadAgent, leadModel) => {
       const preferences = normalizeDelegationRoutingPreferences(settings?.().delegationRouting)
+      if (!preferences.enabled) {
+        // Off: no catalog probes, no spend reads. Null is the only legacy path, and it is
+        // reached only from this proven-off branch, never from a failed enabled check.
+        return null
+      }
       const leadRef = leadModel ? { agent: leadAgent, model: leadModel } : null
       const namedRefs: DelegationModelRef[] = [...preferences.fallback]
       for (const role of DELEGATION_ROUTING_ROLES) {
@@ -96,24 +102,37 @@ export function delegationHostPorts(
           })
         }
       }
-      const spent =
-        preferences.budgetMicros === null
-          ? null
-          : await costOfSession(host, leadSessionId).catch(() => null)
-      return {
-        preferences,
-        leadRef,
-        candidates,
-        // A configured cap with unmeasured spend reserves everything: unknown spend is
-        // never unlimited, so nothing more may start until the spend can be measured.
-        budgetRemainingMicros:
-          preferences.budgetMicros === null
-            ? null
-            : spent === null
-              ? 0
-              : Math.max(0, preferences.budgetMicros - spent),
-        catalogKnown
+      // The lead's own model is proven approved and available by the running chat itself,
+      // even when no catalog listing names it. Every other model needs the listing above.
+      if (
+        leadRef !== null &&
+        !candidates.some(
+          (each) => each.ref.agent === leadRef.agent && each.ref.model === leadRef.model
+        )
+      ) {
+        candidates.push({
+          ref: leadRef,
+          available: true,
+          contextWindowTokens: null,
+          privacy: null,
+          price: priceOf(leadRef.model),
+          flat: false
+        })
       }
+      const cap = preferences.budgetMicros
+      let budgetRemainingMicros: number | null = null
+      if (cap !== null) {
+        const leadSpend = await costOfSession(host, leadSessionId).catch(() => null)
+        const settledSpend = settledDelegateSpendOf(host, leadSessionId)
+        // A configured cap with unmeasured spend reserves everything: unknown spend is
+        // never unlimited. Settled delegate spend counts even though it never reached
+        // the lead's journal.
+        budgetRemainingMicros =
+          leadSpend === null || settledSpend === null
+            ? 0
+            : Math.max(0, cap - leadSpend - settledSpend)
+      }
+      return { preferences, leadRef, candidates, budgetRemainingMicros, catalogKnown }
     }
   }
 }
@@ -152,4 +171,17 @@ function priceOf(model: string): DelegationModelCandidate['price'] {
   const price =
     mercuryModelPrice(MERCURY_PRICE_BOOK, model) ?? mercuryModelPrice(MERCURY_PRICE_BOOK, bare)
   return price ? { inputPerMillionUsd: price.input, outputPerMillionUsd: price.output } : null
+}
+
+function settledDelegateSpendOf(
+  host: StructuredAgentSessionHost,
+  leadSessionId: string
+): number | null {
+  try {
+    return new DelegationLedger(() => host.deps.journalDatabase, Date.now).spentMicrosForLead(
+      leadSessionId
+    )
+  } catch {
+    return null
+  }
 }

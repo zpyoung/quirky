@@ -168,9 +168,14 @@ describe('disabled routing and missing catalog abstain to the legacy pick', () =
     })
   })
 
-  it('no catalog keeps the legacy pick instead of deferring everything', () => {
+  it('enabled routing with no catalog defers instead of bypassing every gate', () => {
     const decision = routeDelegationModel(task(), context({ catalogKnown: false }))
-    expect(decision).toMatchObject({ outcome: 'selected', ref: LEAD, source: 'legacy' })
+    expect(decision).toMatchObject({ outcome: 'deferred', reasons: ['no_catalog'] })
+  })
+
+  it('does not invent the lead as a candidate when the catalog does not list it', () => {
+    const decision = routeDelegationModel(task(), context({ candidates: [candidate(CHEAP)] }))
+    expect(decision).toMatchObject({ outcome: 'deferred', reasons: ['candidate_unavailable'] })
   })
 })
 
@@ -180,41 +185,44 @@ describe('shared budget', () => {
     expect(decision).toMatchObject({ outcome: 'deferred', reasons: ['budget_exhausted'] })
   })
 
-  it('skips a model whose expected cost busts the shared budget for a cheaper fallback', () => {
-    const pricey = candidate(OTHER, {
-      price: { inputPerMillionUsd: 500, outputPerMillionUsd: 500 }
-    })
+  it('defers when the enforced task budget exceeds what the shared budget has left', () => {
     const decision = routeDelegationModel(
       task(),
       context({
-        preferences: prefs({ roles: { exploration: [OTHER] }, fallback: [CHEAP] }),
-        candidates: [
-          candidate(LEAD),
-          candidate(CHEAP, { price: { inputPerMillionUsd: 1, outputPerMillionUsd: 2 } }),
-          pricey
-        ],
+        preferences: prefs({ roles: { exploration: [CHEAP] } }),
         budgetRemainingMicros: 100_000
       })
     )
     expect(decision).toMatchObject({
-      outcome: 'selected',
-      ref: CHEAP,
-      source: 'fallback',
-      expectedCostMicros: 10_000 + 8_192
+      outcome: 'deferred',
+      reasons: ['cost_over_shared_budget']
     })
-    if (decision.outcome === 'selected') {
-      expect(decision.reasons).toContain('cost_over_shared_budget')
-    }
   })
 
-  it('defers when every permitted model costs more than the task budget', () => {
+  it('never selects an unpriced task on a one-micro remainder', () => {
+    const decision = routeDelegationModel(
+      task({ pinModel: CHEAP.model }),
+      context({
+        budgetRemainingMicros: 1,
+        candidates: [candidate(LEAD), candidate(CHEAP)]
+      })
+    )
+    expect(decision).toMatchObject({
+      outcome: 'deferred',
+      reasons: ['cost_over_shared_budget']
+    })
+  })
+
+  it('selects the pin at its enforced task budget even when the estimate is higher', () => {
     const decision = routeDelegationModel(
       task({ pinModel: CHEAP.model, taskBudgetMicros: 1 }),
       context()
     )
     expect(decision).toMatchObject({
-      outcome: 'deferred',
-      reasons: ['cost_over_task_budget']
+      outcome: 'selected',
+      ref: CHEAP,
+      source: 'pin',
+      expectedCostMicros: 18_192
     })
   })
 })
@@ -335,6 +343,27 @@ describe('reviewer independence', () => {
   })
 })
 
+describe('unknown subject author', () => {
+  it('defers a review whose subject author model is unknown', () => {
+    const decision = routeDelegationModel(
+      task({ kind: 'review', subjectPresent: true, subjectModelRef: null }),
+      context()
+    )
+    expect(decision).toMatchObject({
+      outcome: 'deferred',
+      reasons: ['subject_author_unknown']
+    })
+  })
+
+  it('allows a workspace review with no subject', () => {
+    const decision = routeDelegationModel(
+      task({ kind: 'review', subjectPresent: false, subjectModelRef: null }),
+      context()
+    )
+    expect(decision.outcome).toBe('selected')
+  })
+})
+
 describe('expected cost', () => {
   it('prices input and output tokens, and treats flat models as no marginal cost', () => {
     expect(
@@ -404,8 +433,8 @@ describe('normalizeDelegationRoutingPreferences', () => {
 })
 
 describe('shared-budget reservations', () => {
-  it('holds back the expected cost when priced, and the whole task budget when unpriced', () => {
-    expect(reservationMicrosFor(500, 1_000_000)).toBe(500)
+  it('holds back the whole enforced task budget, priced or not', () => {
+    expect(reservationMicrosFor(500, 1_000_000)).toBe(1_000_000)
     expect(reservationMicrosFor(null, 1_000_000)).toBe(1_000_000)
     expect(remainingAfterReservations(1_000_000, 300_000)).toBe(700_000)
     expect(remainingAfterReservations(null, 300_000)).toBeNull()

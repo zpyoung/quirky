@@ -233,3 +233,22 @@ it('releases the shared-budget hold when the caller aborts before launch', async
     text: expect.stringContaining('couldn’t record')
   })
 })
+
+it('releases the shared-budget hold when the payer check itself throws', async () => {
+  const rig = createConsultRig()
+  const startRefusal = vi
+    .fn(async (): Promise<string | null> => {
+      throw new Error('payer down')
+    })
+    .mockRejectedValueOnce(new Error('payer down'))
+    .mockResolvedValue(null)
+  const delegationOf = routingDelegation(rig, startRefusal)
+  await expect(askRead(delegationOf, new AbortController().signal, 'call-throw-1')).rejects.toThrow(
+    'payer down'
+  )
+  const second = await askRead(delegationOf, new AbortController().signal, 'call-throw-2')
+  expect(second).toMatchObject({
+    status: 'refused',
+    text: expect.stringContaining('couldn’t record')
+  })
+})

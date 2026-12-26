@@ -21,7 +21,7 @@ import {
   delegatedSessions,
   planDelegatedTask,
   ReservationLedger,
-  releasingOnFailure
+  turnScopeAndPayer
 } from './delegated-task-plan'
 import {
   budgetMicros,
@@ -188,10 +188,7 @@ export class HostDelegations {
       workspace,
       request.background
     )
-    const turnScope = await releasingOnFailure(release, () =>
-      engine.writer.leadTurnScope(leadSessionId)
-    )
-    const unpaid = await engine.ports.payer?.startRefusal(leadSessionId)
+    const { turnScope, unpaid } = await turnScopeAndPayer(release, engine, leadSessionId)
     if (unpaid || signal.aborted) {
       release()
       return refused(unpaid ?? 'This call or its chat was closed before anything started.')
@@ -539,7 +536,6 @@ export class HostDelegations {
         this.warn('a delegation could not be settled after a restart', root.id, error)
       }
     }
-    // Trees still owed keep held bounds reserved until delivered: no double-spending after restart.
     this.budget.rehydrate(this.ledger.owed(), (root) => this.ledger.heldMicros(root))
     await removeLeftoverCopies(delegatedTasksFolder(engine.ports.stateDirectory()), {
       kept: new Set(owed.map(({ id }) => id)),

@@ -126,13 +126,14 @@ export function normalizeDelegationRoutingPreferences(raw: unknown): DelegationR
   return preferences
 }
 
-/** What one routed task holds back from the shared budget while it runs: its expected cost when
- *  priced, otherwise its whole task budget, the most it is allowed to spend. */
+/** What one routed task holds back from the shared budget while it runs: its enforced bound.
+ *  The ledger reserves the whole task budget for a child, so that bound — never a price
+ *  estimate — is what admission may promise. Estimates are for display only. */
 export function reservationMicrosFor(
-  expectedCostMicros: number | null,
+  _expectedCostMicros: number | null,
   taskBudgetMicros: number
 ): number {
-  return expectedCostMicros ?? taskBudgetMicros
+  return taskBudgetMicros
 }
 
 /** Shared budget left once unsettled delegations' reservations are held back. */
@@ -179,6 +180,8 @@ export type DelegationRoutingTask = {
   taskBudgetMicros: number
   /** For a review: the model that wrote the edit it assesses, when known. */
   subjectModelRef?: DelegationModelRef | null
+  /** A review has a subject edit, so independence must be provable, not assumed. */
+  subjectPresent?: boolean
 }
 
 export type DelegationRoutingContext = {
@@ -207,6 +210,7 @@ export const ROUTING_REASON_CODES = [
   'privacy_local_only',
   'insufficient_context',
   'reviewer_is_subject_author',
+  'subject_author_unknown',
   'candidate_unavailable',
   'unknown_price',
   'no_permitted_model'
@@ -249,17 +253,6 @@ type Permitted = {
   knownContext: boolean
 }
 
-function syntheticCandidate(ref: DelegationModelRef): DelegationModelCandidate {
-  return {
-    ref,
-    available: true,
-    contextWindowTokens: null,
-    privacy: null,
-    price: null,
-    flat: false
-  }
-}
-
 const SOURCE_REASONS: Record<Permitted['source'], RoutingReasonCode> = {
   pin: 'explicit_pin',
   role: 'role_preference',
@@ -294,16 +287,12 @@ export function routeDelegationModel(
       : deferred(['routing_disabled'], 'Quirky does not know a model for this task.')
   }
   if (!context.catalogKnown) {
-    return legacyRef
-      ? {
-          outcome: 'selected',
-          ref: legacyRef,
-          source: 'legacy',
-          reasons: pinRef ? ['no_catalog', 'explicit_pin'] : ['no_catalog'],
-          fallbackRef: null,
-          expectedCostMicros: null
-        }
-      : deferred(['no_catalog'], 'Quirky does not know a model for this task.')
+    // Enabled routing with no catalog must not fall through to the legacy pick: that would
+    // bypass the budget, privacy and independence gates below. Defer instead.
+    return deferred(
+      ['no_catalog'],
+      'Quirky has no approved-model catalog for this host yet, so no model may be picked.'
+    )
   }
   if (context.budgetRemainingMicros !== null && context.budgetRemainingMicros <= 0) {
     return deferred(
@@ -311,7 +300,22 @@ export function routeDelegationModel(
       'the shared delegation budget is exhausted or its spend is unmeasured, so no model may be picked.'
     )
   }
+  if (
+    context.budgetRemainingMicros !== null &&
+    task.taskBudgetMicros > context.budgetRemainingMicros
+  ) {
+    return deferred(
+      ['cost_over_shared_budget'],
+      'the enforced task budget exceeds what the shared delegation budget has left.'
+    )
+  }
   const role = roleForDelegatedTask(task.kind, task.role)
+  if (role === 'independent_review' && task.subjectPresent === true && !task.subjectModelRef) {
+    return deferred(
+      ['subject_author_unknown'],
+      'the author model of the review subject is unknown, so reviewer independence cannot be proven.'
+    )
+  }
   const ordered: { ref: DelegationModelRef; source: Permitted['source'] }[] = pinRef
     ? [{ ref: pinRef, source: 'pin' }]
     : [
@@ -333,9 +337,7 @@ export function routeDelegationModel(
     if (permitted.some((seen) => sameModelRef(seen.ref, ref))) {
       continue
     }
-    const candidate =
-      context.candidates.find((each) => sameModelRef(each.ref, ref)) ??
-      (source === 'lead' ? syntheticCandidate(ref) : null)
+    const candidate = context.candidates.find((each) => sameModelRef(each.ref, ref)) ?? null
     if (candidate === null) {
       note(source === 'pin' ? 'pin_not_approved' : 'candidate_unavailable')
       continue
@@ -357,18 +359,6 @@ export function routeDelegationModel(
       continue
     }
     const costMicros = expectedCostMicros(candidate, task)
-    if (
-      costMicros !== null &&
-      context.budgetRemainingMicros !== null &&
-      costMicros > context.budgetRemainingMicros
-    ) {
-      note('cost_over_shared_budget')
-      continue
-    }
-    if (costMicros !== null && costMicros > task.taskBudgetMicros) {
-      note('cost_over_task_budget')
-      continue
-    }
     if (
       candidate.contextWindowTokens !== null &&
       candidate.contextWindowTokens < task.estimatedInputTokens

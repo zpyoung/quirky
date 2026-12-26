@@ -120,3 +120,31 @@ describe('heldMicros across a restart', () => {
     expect(before.owed()).toEqual([])
   })
 })
+
+describe('settled delegate spend', () => {
+  it('charges settled spend to the lead across closed trees, and nobody else', () => {
+    const WRITER: LedgerTask = { ...READER, id: 'writer', budgetMicros: 2_000_000 }
+    const before = ledger()
+    before.open(ROOT, LEAD, [READER, WRITER])
+    before.dispatch(ROOT, READER.id)
+    before.working(ROOT, READER.id, 'session-1')
+    before.dispatch(ROOT, WRITER.id)
+    before.working(ROOT, WRITER.id, 'session-2')
+    before.ended(ROOT, READER.id, {
+      outcome: 'succeeded',
+      proof: 'exited',
+      cost: { micros: 400_000, quality: 'reported' }
+    })
+    expect(before.spentMicrosForLead('lead')).toBe(400_000)
+    expect(before.spentMicrosForLead('someone-else')).toBe(0)
+
+    before.ended(ROOT, WRITER.id, {
+      outcome: 'succeeded',
+      proof: 'exited',
+      cost: { micros: 100_000, quality: 'reported' }
+    })
+    expect(before.delivered(ROOT)).toBe(true)
+    // Closed trees still count: the spend already happened against the shared cap.
+    expect(ledger().spentMicrosForLead('lead')).toBe(500_000)
+  })
+})

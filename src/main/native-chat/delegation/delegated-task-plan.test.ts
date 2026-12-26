@@ -122,7 +122,7 @@ describe('routePeersOrRefusal admission', () => {
     expect(ledger.reservedFor('lead')).toBe(0)
   })
 
-  it('falls back to the legacy pick and releases the admission when the routing port fails', async () => {
+  it('defers and releases the admission when the routing port fails, never falling back', async () => {
     const ledger = new ReservationLedger()
     const routed = await routePeersOrRefusal(
       {
@@ -136,11 +136,37 @@ describe('routePeersOrRefusal admission', () => {
       LEAD.model,
       ledger
     )
-    if (typeof routed === 'string') {
-      throw new Error(`refused: ${routed}`)
-    }
-    expect(routed.peers[0]?.model).toBe(LEAD.model)
+    expect(routed).toContain('couldn’t check the approved models')
     expect(ledger.reservedFor('lead')).toBe(0)
+  })
+
+  it('serializes two paid delegates against one shared cap within a delegation', async () => {
+    const resolved = await resolveDelegationRefs(
+      { modelRouting: async () => context({ budgetRemainingMicros: 1_000_000 }) },
+      [plan('task-a'), plan('task-b')],
+      'lead',
+      LEAD.agent,
+      LEAD.model
+    )
+    expect(resolved).toContain('budget is exhausted')
+  })
+
+  it('defers a review whose subject author model is unknown', async () => {
+    const subject = {
+      id: 'edit-1',
+      title: 'Edit',
+      proposal: { base: 'a'.repeat(40), tree: 'b'.repeat(40), files: ['src/x.ts'], patch: 'p' },
+      modelRef: null
+    }
+    const review = { ...plan('review-1', { kind: 'review' }), subject }
+    const resolved = await resolveDelegationRefs(
+      { modelRouting: async () => context() },
+      [review],
+      'lead',
+      LEAD.agent,
+      LEAD.model
+    )
+    expect(resolved).toContain('author model of the review subject is unknown')
   })
 })
 

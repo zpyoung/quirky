@@ -15,6 +15,7 @@ import { workspaceTree } from './delegated-copies'
 import type { DelegationLedger, LedgerRoot } from './delegation-ledger'
 import {
   remainingAfterReservations,
+  type DelegationRoutingContext,
   reservationMicrosFor,
   routeDelegationModel,
   routingRecordOf,
@@ -141,7 +142,8 @@ export function routingTaskOf(plan: DelegatedTaskPlan, leadAgent: string): Deleg
     estimatedInputTokens: 2048 + Math.ceil(request.question.length / 4),
     estimatedOutputTokens: 4096,
     taskBudgetMicros: budgetMicros(request),
-    subjectModelRef: plan.subject?.modelRef ?? null
+    subjectModelRef: plan.subject?.modelRef ?? null,
+    subjectPresent: plan.subject !== null
   }
 }
 
@@ -185,7 +187,16 @@ export async function resolveDelegationRefs(
     const refs = legacyRefs(plans, leadAgent, leadModel)
     return typeof refs === 'string' ? refs : { refs, reservedMicros: 0 }
   }
-  const rawContext = await ports.modelRouting(leadSessionId, leadAgent, leadModel).catch(() => null)
+  let rawContext: DelegationRoutingContext | null
+  try {
+    rawContext = await ports.modelRouting(leadSessionId, leadAgent, leadModel)
+  } catch (error) {
+    // Enabled routing whose check failed defers: falling through to the legacy pick would
+    // bypass the budget, privacy and independence gates the check exists to apply.
+    const title = plans[0]?.request.title ?? 'this delegation'
+    const detail = error instanceof Error ? error.message : String(error)
+    return `\u201c${title}\u201d can\u2019t be delegated: Quirky couldn\u2019t check the approved models: ${detail}`
+  }
   if (rawContext === null) {
     const refs = legacyRefs(plans, leadAgent, leadModel)
     return typeof refs === 'string' ? refs : { refs, reservedMicros: 0 }
@@ -438,4 +449,19 @@ export async function releasingOnFailure<T>(
     release()
     throw error
   }
+}
+
+/** The lead turn scope and payer verdict a start needs, either failure giving the hold back. */
+export async function turnScopeAndPayer(
+  release: () => void,
+  engine: ConsultEngine,
+  leadSessionId: string
+) {
+  const turnScope = await releasingOnFailure(release, () =>
+    engine.writer.leadTurnScope(leadSessionId)
+  )
+  const unpaid = await releasingOnFailure(release, async () =>
+    engine.ports.payer?.startRefusal(leadSessionId)
+  )
+  return { turnScope, unpaid }
 }
