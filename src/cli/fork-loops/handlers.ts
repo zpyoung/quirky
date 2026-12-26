@@ -1,6 +1,7 @@
 import { LOOPS_CHANNELS } from '../../shared/fork-loops/api'
 import {
   LOOPS_DECISIONS_RUNTIME_CAPABILITY,
+  LOOPS_RECOVERY_RUNTIME_CAPABILITY,
   LOOPS_RUNTIME_CAPABILITY
 } from '../../shared/fork-loops/capability'
 import { REFEREE_NEEDS_OBJECTIVE } from '../../shared/fork-loops/loop-referee'
@@ -35,6 +36,7 @@ import { readHandoffFlags } from './handoff-flags'
 import { resolveLoopWorktreeId } from './loop-worktree-argument'
 import { readRefereeFlags } from './referee-flags'
 import { LOOP_RESUME_HANDLERS } from './resume-command'
+import { loopChangedError, readRevisionFlag } from './revision-flag'
 
 type Flags = Map<string, string | boolean>
 
@@ -445,16 +447,22 @@ export const LOOP_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'loop stop': async (context) => {
-    await requireLoopsCapability(context)
+    const { flags } = context
+    const capabilities = await requireLoopsCapability(context)
+    const loopId = requireLoopId(flags)
+    const revision = readRevisionFlag(flags, capabilities, LOOPS_RECOVERY_RUNTIME_CAPABILITY)
     await callLoopMutation(
       context,
       LOOPS_CHANNELS.stop,
       {
-        loopId: requireLoopId(context.flags),
-        mode: getBooleanFlag(context.flags, 'now') === true ? 'now' : 'after-iteration'
+        loopId,
+        mode: getBooleanFlag(flags, 'now') === true ? 'now' : 'after-iteration',
+        ...(revision === undefined ? {} : { expectedRevision: revision })
       },
       'Stopping'
-    )
+    ).catch((error: unknown) => {
+      throw loopChangedError(error, loopId, 'stopped')
+    })
   },
   'loop steer': async (context) => {
     await requireLoopsCapability(context)

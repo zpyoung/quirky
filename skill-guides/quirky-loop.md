@@ -419,9 +419,13 @@ QUIRKY loop attempts <loopId> [--limit <n>] [--json]
 - `show` adds the pause reason and detail, the current iteration phase, the next scheduled
   iteration, the agent's `LOOP_BLOCKED: <reason>` or `LOOP_DECIDE: <question>` message, warnings, and the latest iterations.
 - For an Adaptive loop, `show` also prints the goal, its readings, what each signal said, what the
-  loop does next, and any decision a person must make. `iterations` prints the evidence behind each
+  loop does next, why it waits, and any decision a person must make. `iterations` prints the evidence behind each
   iteration, `budget` what was spent and what is held, and `attempts` what was tried. When the loop
   can use more than one agent, `iterations` and `attempts` name who did the work.
+- `Why it paused` and `Needs attention` are the reasons the loop panel shows, followed by the
+  commands that work now. With `--json`, `recovery.items` holds the same reasons with their ids,
+  versions and `uncertainty`, and `recovery.revision` is what `--revision` takes. `unknown` and
+  `not-tracked` never mean zero. An older host sends no `recovery`, and `show` says so.
 
 Read the result, not the state: only `Verified complete` means the goal is proven. `Best effort`
 means the loop ended without proof. `No reading` and `unknown` are never a pass or a zero.
@@ -436,8 +440,8 @@ pause means the host connection dropped; that is not evidence the agent exited.
 
 ```text
 QUIRKY loop pause <loopId> [--json]
-QUIRKY loop resume <loopId> [--add-iterations <n>] [--json]
-QUIRKY loop stop <loopId> [--now] [--json]
+QUIRKY loop resume <loopId> [--add-iterations <n>] [--revision <n>] [--json]
+QUIRKY loop stop <loopId> [--now] [--revision <n>] [--json]
 QUIRKY loop steer <loopId> <text> [--json]
 QUIRKY loop edit <loopId> [setting flags] [--json]
 QUIRKY loop decide <loopId> --decision <decisionId> (--approve | --decline) [--json]
@@ -449,6 +453,8 @@ QUIRKY loop accept-usage <loopId> --operation <operationId> [--assume-cost <usd>
   raises the cap by N. Read the pause reason with `show` first: resuming without changing what
   caused it can pause the loop again. If the loop changes while you resume it, the command fails with
   `loop_changed` and resumes nothing: look at it again before you retry.
+- `--revision <n>` on `resume` and `stop` names the state you read with `show`. A loop that changed
+  since then fails with `loop_changed` and stays as it is. Read it again instead of retrying.
 - `stop` ends the loop after the current iteration. `--now` aborts the iteration in flight. A
   stopped loop cannot be resumed, so prefer `pause` when you may continue.
 - `steer` adds a note to the next iteration's prompt. It is delivered once.

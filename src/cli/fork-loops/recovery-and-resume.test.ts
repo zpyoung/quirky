@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   completeObjective,
   improveObjective,
-  makeAdaptiveLoop
+  makeAdaptiveLoop,
+  makeRecovery,
+  pendingRestore
 } from '../../shared/fork-loops/adaptive-loop.test-fixture'
 import { ADAPTIVE_LOOP_CHANNELS } from '../../shared/fork-loops/adaptive-loop-api'
 import { LOOPS_CHANNELS } from '../../shared/fork-loops/api'
@@ -12,9 +14,11 @@ import {
   LOOPS_ATTEMPTS_RUNTIME_CAPABILITY,
   LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
   LOOPS_DECISIONS_RUNTIME_CAPABILITY,
+  LOOPS_RECOVERY_RUNTIME_CAPABILITY,
   LOOPS_RESET_APPROVAL_RUNTIME_CAPABILITY,
   LOOPS_RUNTIME_CAPABILITY
 } from '../../shared/fork-loops/capability'
+import { LOOP_UNAVAILABLE_ACTION_TEXT } from '../../shared/fork-loops/loop-action-availability'
 import { LOOP_AGENT_CHANNELS } from '../../shared/fork-loops/loop-agent-api'
 import type {
   LoopAgentsReport,
@@ -22,6 +26,10 @@ import type {
   LoopAgentSessionView
 } from '../../shared/fork-loops/loop-agent-report'
 import type { LoopCheckpointPolicy } from '../../shared/fork-loops/loop-checkpoint-policy'
+import {
+  LOOP_RECOVERY_UNSUPPORTED_TEXT,
+  LOOP_WAIT_TEXT
+} from '../../shared/fork-loops/loop-recovery-text'
 import type { LoopConfig, LoopSnapshot } from '../../shared/fork-loops/loop-types'
 import type { HandlerContext } from '../dispatch'
 import { RuntimeClientError } from '../runtime/types'
@@ -136,6 +144,82 @@ describe('quirky loop resume', () => {
   it('asks an older host what it always asked', async () => {
     expect(await run('loop resume', RESUME, { capabilities: OLD_HOST })).toEqual([
       [LOOPS_CHANNELS.resume, { loopId: 'loop-1' }]
+    ])
+  })
+})
+
+describe('why a loop waits', () => {
+  const LOOP: FlagEntries = [['loop-id', 'loop-1']]
+  const NEW_HOST = [...HOST, LOOPS_RECOVERY_RUNTIME_CAPABILITY]
+  const waiting = loop(
+    {},
+    {
+      state: 'paused',
+      pauseReason: 'interrupted-by-restart',
+      recovery: makeRecovery('loop_turn_unconfirmed')
+    }
+  )
+  const answers = { [LOOPS_CHANNELS.get]: waiting }
+
+  it('says what is uncertain, with commands for the state it read', async () => {
+    await run('loop show', LOOP, { capabilities: NEW_HOST, answers })
+    expect(shown()).toContain(`Why it paused: ${LOOP_WAIT_TEXT.loop_turn_unconfirmed}`)
+    expect(shown()).toContain('quirky loop resume loop-1 --revision 9')
+    expect(shown()).toContain('quirky loop stop loop-1 --revision 9')
+    expect(shown()).not.toContain(LOOP_RECOVERY_UNSUPPORTED_TEXT)
+  })
+
+  it('names one pending decision and offers no resume before its answer', async () => {
+    const asks = loop(
+      {},
+      {
+        state: 'paused',
+        pauseReason: 'no-progress',
+        ownerDecisions: { pending: pendingRestore },
+        recovery: makeRecovery('loop_decision_open')
+      }
+    )
+    await run('loop show', LOOP, {
+      capabilities: NEW_HOST,
+      answers: { [LOOPS_CHANNELS.get]: asks }
+    })
+    expect(shown().split(`Decision needed: ${pendingRestore.title}`)).toHaveLength(2)
+    expect(shown()).not.toContain('Why it paused')
+    expect(shown()).not.toContain('quirky loop resume')
+  })
+
+  it.each([
+    ['resume', LOOPS_CHANNELS.resume, { loopId: 'loop-1', expectedRevision: 7 }],
+    [
+      'stop',
+      LOOPS_CHANNELS.stop,
+      { loopId: 'loop-1', mode: 'after-iteration', expectedRevision: 7 }
+    ]
+  ])('sends %s once for the state the person read, and says when it is stale', async (...given) => {
+    const [verb, channel, params] = given
+    const stale = run(`loop ${verb}`, [...LOOP, ['revision', '7']], {
+      capabilities: NEW_HOST,
+      answers: { [channel]: new RuntimeClientError('loop_changed', 'The loop changed') }
+    })
+    await expect(stale).rejects.toMatchObject({
+      code: 'loop_changed',
+      message: expect.stringContaining('quirky loop show loop-1')
+    })
+    expect(asked()).toEqual([[channel, params]])
+  })
+
+  it('says in one sentence that an older host can not explain it, and asks it nothing it would refuse', async () => {
+    await run('loop show', LOOP, { capabilities: OLD_HOST, answers })
+    expect(shown().split(LOOP_RECOVERY_UNSUPPORTED_TEXT)).toHaveLength(2)
+    expect(shown()).not.toContain('--revision')
+    for (const verb of ['resume', 'stop']) {
+      await expect(
+        run(`loop ${verb}`, [...LOOP, ['revision', '9']], { capabilities: OLD_HOST, answers })
+      ).rejects.toMatchObject({ message: LOOP_UNAVAILABLE_ACTION_TEXT['host-too-old'] })
+      expect(asked()).toEqual([])
+    }
+    expect(await run('loop stop', LOOP, { capabilities: OLD_HOST })).toEqual([
+      [LOOPS_CHANNELS.stop, { loopId: 'loop-1', mode: 'after-iteration' }]
     ])
   })
 })
