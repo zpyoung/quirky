@@ -9,7 +9,6 @@ import type {
   RuntimeTerminalDriverState
 } from '../../shared/runtime-types'
 import type { RuntimeRpcResponse } from '../../shared/runtime-rpc-envelope'
-import type { RuntimeCapability } from '../../shared/protocol-version'
 import type { ClientHostedBrowserRowsEvent } from '../../shared/client-hosted-browser-rows'
 import type { SidebarInputsChangedEvent } from '../../shared/sidebar-list/sidebar-inputs-feed-contract'
 import type { PublicKnownRuntimeEnvironment } from '../../shared/runtime-environments'
@@ -143,7 +142,6 @@ export type RuntimeApi = {
       timeoutMs?: number
       expectedEnvironmentPairingRevision?: number
       expectedEnvironmentRuntimeId?: string
-      additionalClientCapabilities?: readonly RuntimeCapability[]
     }) => Promise<RuntimeRpcResponse<unknown>>
     cancelSubscription: (args: { subscriptionId: string }) => Promise<void>
     subscribe: (
@@ -155,7 +153,6 @@ export type RuntimeApi = {
         timeoutMs?: number
         expectedEnvironmentPairingRevision?: number
         expectedEnvironmentRuntimeId?: string
-        additionalClientCapabilities?: readonly RuntimeCapability[]
       },
       callbacks: {
         onResponse: (response: RuntimeRpcResponse<unknown>) => void

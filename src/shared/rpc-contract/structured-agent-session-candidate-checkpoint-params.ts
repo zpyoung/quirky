@@ -14,6 +14,11 @@ import {
   PiCandidateRestoreResultSchema
 } from '../pi-candidate-checkpoint'
 import { TURN_REVERT_MAX_PATH_LENGTH, TURN_REVERT_MAX_TARGETS } from '../turn-changes-review'
+import {
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY,
+  STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
+} from '../agent-session-runtime-capabilities'
+import type { RuntimeCapability } from '../protocol-version'
 import { Identifier, MutationEnvelope } from './structured-agent-session-params'
 
 export const AGENT_SESSION_CANDIDATE_CHECKPOINTS_METHOD =
@@ -32,6 +37,35 @@ export const AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORTS_METHOD =
   'agentSession.candidateCheckpointExports' as const
 export const AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_CLEANUP_METHOD =
   'agentSession.candidateCheckpointExportCleanup' as const
+
+/** The exact checkpoint RPC names whose transport may negotiate the checkpoint capability. */
+export const CANDIDATE_CHECKPOINT_REQUEST_METHODS = [
+  AGENT_SESSION_CANDIDATE_CHECKPOINTS_METHOD,
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_RECORD_METHOD,
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_PROMOTE_METHOD,
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_PREVIEW_METHOD,
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_RESTORE_METHOD,
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_METHOD,
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORTS_METHOD,
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_CLEANUP_METHOD
+] as const
+
+/**
+ * The client capabilities a checkpoint request declares, derived in the trusted main
+ * transport from the exact method name alone: the structured family the surface gate needs
+ * plus the checkpoint capability its own guard needs. Every other method declares the
+ * released identity list, so no renderer or IPC caller can assert these caps for other work.
+ */
+export function candidateCheckpointRequestCapabilities(
+  method: string
+): readonly RuntimeCapability[] | undefined {
+  return (CANDIDATE_CHECKPOINT_REQUEST_METHODS as readonly string[]).includes(method)
+    ? [
+        STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
+        AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY
+      ]
+    : undefined
+}
 
 const ObjectiveRevision = Identifier('Invalid objective revision')
 const CandidateSeq = z.number().int().min(1)

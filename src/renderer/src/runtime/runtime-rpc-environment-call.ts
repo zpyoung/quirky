@@ -1,4 +1,3 @@
-import type { RuntimeCapability } from '../../../shared/protocol-version'
 import { callAbortableRuntimeEnvironment } from './abortable-runtime-environment-call'
 import { observePairingRefusal } from './runtime-environment-pairing-refresh'
 
@@ -16,7 +15,6 @@ async function callRuntimeEnvironmentOnce(args: {
   signal?: AbortSignal
   expectedEnvironmentPairingRevision?: number
   expectedEnvironmentRuntimeId?: string
-  additionalClientCapabilities?: readonly RuntimeCapability[]
 }): Promise<unknown> {
   if (args.signal) {
     return callAbortableRuntimeEnvironment(
@@ -26,8 +24,7 @@ async function callRuntimeEnvironmentOnce(args: {
       args.timeoutMs,
       args.signal,
       args.expectedEnvironmentPairingRevision,
-      args.expectedEnvironmentRuntimeId,
-      args.additionalClientCapabilities
+      args.expectedEnvironmentRuntimeId
     )
   }
   return window.api.runtimeEnvironments.call({
@@ -36,7 +33,6 @@ async function callRuntimeEnvironmentOnce(args: {
     params: args.params,
     timeoutMs: args.timeoutMs,
     expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision,
-    expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId,
-    additionalClientCapabilities: args.additionalClientCapabilities
+    expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId
   })
 }

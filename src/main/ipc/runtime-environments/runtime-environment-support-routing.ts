@@ -1,3 +1,4 @@
+import type { RuntimeCapability } from '../../../shared/protocol-version'
 import { isOrchestrationMutation } from '../../../shared/orchestration-rpc-contract'
 import { waitForPromiseWithSignal } from '../../../shared/abort-signal-reason'
 import type { PairedRuntimeConnection } from '../../../shared/paired-runtime-connection'
@@ -91,6 +92,7 @@ export function executeSupportRoutedCall(args: {
   expectedRuntimeId?: string
   envelope?: RuntimeOrchestrationEnvelope
   signal?: AbortSignal
+  additionalClientCapabilities?: readonly RuntimeCapability[]
 }): Promise<RuntimeRpcResponse<unknown>> {
   const sendOneShot = (route: SupportRoute): Promise<RuntimeRpcResponse<unknown>> =>
     args.expectedRuntimeId !== undefined
@@ -102,7 +104,7 @@ export function executeSupportRoutedCall(args: {
           args.timeoutMs,
           args.envelope,
           args.signal,
-          ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
+          args.additionalClientCapabilities ?? ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
         )
 
   return routeRuntimeEnvironmentCallBySupport({

@@ -37,36 +37,11 @@ import {
 } from '../../../shared/structured-agent-session-mutation'
 import { readTurnReply, type UnansweredTurnReply } from '../../../shared/turn-undo-caller'
 import { createBrowserUuid } from '@/lib/browser-uuid'
-import {
-  STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
-  type RuntimeCapability
-} from '../../../shared/protocol-version'
-import { AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY } from '../../../shared/agent-session-runtime-capabilities'
 import { callStructuredAgentSession } from './structured-agent-session-client'
 import { readRuntimeFence } from './structured-agent-session-v1-chat-client'
 
 /** The objective revision every candidate call for a chat names. */
 export const candidateObjectiveRevision = piCandidateObjectiveRevision
-
-/**
- * Checkpoint calls declare their capabilities per request, never in the identity list: the
- * paired-desktop identity surface is already at the legacy parser maximum, and this pair
- * (structured family + checkpoint) is all the host guard for these methods needs.
- */
-const CHECKPOINT_REQUEST_CAPABILITIES: readonly RuntimeCapability[] = [
-  STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
-  AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY
-]
-
-function callCandidate(
-  target: RuntimeClientTarget,
-  method: string,
-  params: unknown
-): Promise<unknown> {
-  return callStructuredAgentSession<unknown>(target, method, params, {
-    additionalClientCapabilities: CHECKPOINT_REQUEST_CAPABILITIES
-  })
-}
 
 const UNAVAILABLE_RECORD: PiCandidateRecordResult = { ok: false, reason: 'unavailable' }
 const UNAVAILABLE_EXPORT: PiCandidateExportResult = { ok: false, reason: 'unavailable' }
@@ -84,10 +59,11 @@ export async function listCandidateCheckpoints(
   sessionId: string
 ): Promise<PiCandidateList | null> {
   try {
-    const reply = await callCandidate(target, AGENT_SESSION_CANDIDATE_CHECKPOINTS_METHOD, {
-      sessionId,
-      objectiveRevision: candidateObjectiveRevision()
-    })
+    const reply = await callStructuredAgentSession<unknown>(
+      target,
+      AGENT_SESSION_CANDIDATE_CHECKPOINTS_METHOD,
+      { sessionId, objectiveRevision: candidateObjectiveRevision() }
+    )
     const parsed = PiCandidateListSchema.safeParse(reply)
     return parsed.success ? parsed.data : null
   } catch {
@@ -102,10 +78,11 @@ export async function recordCandidateCheckpoint(
   sessionId: string
 ): Promise<PiCandidateRecordResult> {
   try {
-    const reply = await callCandidate(target, AGENT_SESSION_CANDIDATE_CHECKPOINT_RECORD_METHOD, {
-      sessionId,
-      objectiveRevision: candidateObjectiveRevision()
-    })
+    const reply = await callStructuredAgentSession<unknown>(
+      target,
+      AGENT_SESSION_CANDIDATE_CHECKPOINT_RECORD_METHOD,
+      { sessionId, objectiveRevision: candidateObjectiveRevision() }
+    )
     const parsed = PiCandidateRecordResultSchema.safeParse(reply)
     return parsed.success ? parsed.data : UNAVAILABLE_RECORD
   } catch {
@@ -128,11 +105,11 @@ async function promoteCandidate(
   candidate: number
 ): Promise<PiCandidateRecordResult> {
   try {
-    const reply = await callCandidate(target, AGENT_SESSION_CANDIDATE_CHECKPOINT_PROMOTE_METHOD, {
-      sessionId,
-      objectiveRevision: candidateObjectiveRevision(),
-      candidate
-    })
+    const reply = await callStructuredAgentSession<unknown>(
+      target,
+      AGENT_SESSION_CANDIDATE_CHECKPOINT_PROMOTE_METHOD,
+      { sessionId, objectiveRevision: candidateObjectiveRevision(), candidate }
+    )
     const parsed = PiCandidateRecordResultSchema.safeParse(reply)
     return parsed.success ? parsed.data : UNAVAILABLE_RECORD
   } catch {
@@ -147,11 +124,11 @@ export async function previewCandidateCheckpoint(
   candidate: number
 ): Promise<PiCandidatePreview> {
   try {
-    const reply = await callCandidate(target, AGENT_SESSION_CANDIDATE_CHECKPOINT_PREVIEW_METHOD, {
-      sessionId,
-      objectiveRevision: candidateObjectiveRevision(),
-      candidate
-    })
+    const reply = await callStructuredAgentSession<unknown>(
+      target,
+      AGENT_SESSION_CANDIDATE_CHECKPOINT_PREVIEW_METHOD,
+      { sessionId, objectiveRevision: candidateObjectiveRevision(), candidate }
+    )
     const parsed = PiCandidatePreviewSchema.safeParse(reply)
     return parsed.success ? parsed.data : { ok: false, reason: 'unavailable' }
   } catch {
@@ -198,10 +175,11 @@ export async function restoreCandidateCheckpoint(
     }
     submitted = true
     return readTurnReply(
-      await callCandidate(target, AGENT_SESSION_CANDIDATE_CHECKPOINT_RESTORE_METHOD, {
-        envelope,
-        ...fields
-      }),
+      await callStructuredAgentSession<unknown>(
+        target,
+        AGENT_SESSION_CANDIDATE_CHECKPOINT_RESTORE_METHOD,
+        { envelope, ...fields }
+      ),
       PiCandidateRestoreResultSchema
     )
   } catch {
@@ -216,11 +194,11 @@ export async function exportCandidateCheckpoint(
   candidate: number
 ): Promise<PiCandidateExportResult> {
   try {
-    const reply = await callCandidate(target, AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_METHOD, {
-      sessionId,
-      objectiveRevision: candidateObjectiveRevision(),
-      candidate
-    })
+    const reply = await callStructuredAgentSession<unknown>(
+      target,
+      AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_METHOD,
+      { sessionId, objectiveRevision: candidateObjectiveRevision(), candidate }
+    )
     const parsed = PiCandidateExportResultSchema.safeParse(reply)
     return parsed.success ? parsed.data : UNAVAILABLE_EXPORT
   } catch {
@@ -234,10 +212,11 @@ export async function listCandidateExports(
   sessionId: string
 ): Promise<PiCandidateExports | null> {
   try {
-    const reply = await callCandidate(target, AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORTS_METHOD, {
-      sessionId,
-      objectiveRevision: candidateObjectiveRevision()
-    })
+    const reply = await callStructuredAgentSession<unknown>(
+      target,
+      AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORTS_METHOD,
+      { sessionId, objectiveRevision: candidateObjectiveRevision() }
+    )
     const parsed = PiCandidateExportsSchema.safeParse(reply)
     return parsed.success ? parsed.data : null
   } catch {
@@ -252,7 +231,7 @@ export async function cleanupCandidateExport(
   exportId: string
 ): Promise<PiCandidateExportCleanupResult> {
   try {
-    const reply = await callCandidate(
+    const reply = await callStructuredAgentSession<unknown>(
       target,
       AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_CLEANUP_METHOD,
       { sessionId, exportId }

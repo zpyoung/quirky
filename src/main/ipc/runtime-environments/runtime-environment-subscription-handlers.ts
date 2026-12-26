@@ -4,7 +4,6 @@ import { abortWhenRendererGone } from '../renderer-lifetime-abort'
 import { resolveEnvironment } from '../../../shared/runtime-environment-store'
 import type { RemoteRuntimeSubscription } from '../../../shared/remote-runtime-client'
 import type { RuntimeRpcResponse } from '../../../shared/runtime-rpc-envelope'
-import type { RuntimeCapability } from '../../../shared/protocol-version'
 import { isRuntimeEnvironmentManuallyDisconnected } from './runtime-environment-connectivity-handlers'
 import { getRuntimeEnvironmentTransportGeneration } from './runtime-environment-transport-generation'
 import { subscribeRuntimeEnvironment } from './runtime-environment-transport-routing'
@@ -46,7 +45,6 @@ export function registerRuntimeEnvironmentSubscriptionHandlers(args: {
         subscriptionId?: string
         expectedEnvironmentPairingRevision?: number
         expectedEnvironmentRuntimeId?: string
-        additionalClientCapabilities?: readonly RuntimeCapability[]
       }
     ): Promise<{ subscriptionId: string; requestId: string }> => {
       const subscriptionId =
@@ -175,8 +173,7 @@ export function registerRuntimeEnvironmentSubscriptionHandlers(args: {
             }
           },
           () => transportIsCurrent() && !setupController.signal.aborted,
-          setupController.signal,
-          args.additionalClientCapabilities
+          setupController.signal
         )
       } catch (error) {
         if (pendingSubscriptions.get(subscriptionId) === pending) {

@@ -1,5 +1,4 @@
 import { createBrowserUuid } from '@/lib/browser-uuid'
-import type { RuntimeCapability } from '../../../shared/protocol-version'
 import type { RuntimeRpcResponse } from '../../../shared/runtime-rpc-envelope'
 
 export function createRuntimeRpcAbortError(): Error {
@@ -22,8 +21,7 @@ export async function callAbortableRuntimeEnvironment(
   timeoutMs: number | undefined,
   signal: AbortSignal,
   expectedEnvironmentPairingRevision?: number,
-  expectedEnvironmentRuntimeId?: string,
-  additionalClientCapabilities?: readonly RuntimeCapability[]
+  expectedEnvironmentRuntimeId?: string
 ): Promise<RuntimeRpcResponse<unknown>> {
   if (signal.aborted) {
     throw createRuntimeRpcAbortError()
@@ -71,8 +69,7 @@ export async function callAbortableRuntimeEnvironment(
           params,
           timeoutMs,
           expectedEnvironmentPairingRevision,
-          expectedEnvironmentRuntimeId,
-          additionalClientCapabilities
+          expectedEnvironmentRuntimeId
         },
         {
           onResponse: (response) => finish(() => resolve(response)),
