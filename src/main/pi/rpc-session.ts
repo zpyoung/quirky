@@ -22,6 +22,7 @@ import { readPiRpcRunBoundary } from './rpc-run-boundary'
 import { PiRpcTurns } from './rpc-turns'
 import { PiRpcDialogCallbacks } from './rpc-dialog-callbacks'
 import { readPiRpcSessionOptions } from './rpc-options'
+import { summarizeProgress, type TrajectoryLiveSummary } from './rpc-progress-summary'
 import { withLiveCatalogListing } from '../native-chat/agent-model-catalog/agent-model-catalog-entry'
 import type { PiRpcResolvedLaunch } from './rpc-launch-resolution'
 import type { StructuredAgentSessionProviderOpenResult } from '../native-chat/agent-session-wire/structured-agent-session-provider-open-contract'
@@ -31,7 +32,6 @@ import { PiRpcSessionStartup } from './rpc-session-startup'
 import { builtInPiRpcProfile, type PiRpcAgentProfile } from './rpc-agent-profile'
 import { PiRpcAgentData } from './rpc-agent-data'
 import { PiRpcProgressObserver } from './rpc-progress-observer'
-import { summarizeProgress, type TrajectoryLiveSummary } from './rpc-progress-summary'
 import { PiRpcSubagents } from './rpc-subagents'
 import { PiRpcSubagentTranscripts } from './rpc-subagent-transcripts'
 import type { AgentChildWorkEvidence } from '../../shared/agent-status-child-work-evidence'
@@ -150,8 +150,12 @@ export class PiRpcSession {
         : deps.progressObservation === true
     this.progress = progressOn
       ? new PiRpcProgressObserver(input.identity.sessionId, {
-          workspacePath: launch.cwd ?? null,
+          summaryGate: () =>
+            typeof deps.progressObservation === 'function'
+              ? deps.progressObservation()
+              : deps.progressObservation === true,
           onEvent: () => this.publishTrajectorySummary(),
+          workspacePath: launch.cwd ?? null,
           announce: (text) => this.lane.apply([{ type: 'activity', text }])
         })
       : null
@@ -246,7 +250,7 @@ export class PiRpcSession {
   }
 
   progressSummary(): TrajectoryLiveSummary | null {
-    if (!this.progress) {
+    if (!this.progress || !this.progress.isEnabled()) {
       return null
     }
     const snapshot = this.turns.context.snapshot()
@@ -262,9 +266,7 @@ export class PiRpcSession {
 
   private publishTrajectorySummary(): void {
     const summary = this.progressSummary()
-    if (summary) {
-      this.data.hostJson('trajectory:summary', summary)
-    }
+    this.data.hostJson('trajectory:summary', summary)
   }
 
   async submit(...args: Parameters<PiRpcTurns['submit']>): ReturnType<PiRpcTurns['submit']> {
@@ -439,6 +441,7 @@ export class PiRpcSession {
   }
 
   private settle(clientMessageId: string, outcome: AgentSessionDispatchOutcome): void {
+    this.publishTrajectorySummary()
     this.heldSends.delete(clientMessageId)
     this.deps.onSettled({
       sessionId: this.input.identity.sessionId,
