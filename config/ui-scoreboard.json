@@ -2007,6 +2007,18 @@
         "tests/e2e/loop-older-paired-host.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "loop-recovered-budget-rubric-fixes",
+      "sourceSha": "7e45f6f4f11a9be348b5da1e11a4398339fa6683",
+      "runId": 51952871945,
+      "specs": [
+        "tests/e2e/loop-nested-work.spec.ts",
+        "tests/e2e/loop-rubric.spec.ts",
+        "tests/e2e/loop-adaptive-rail.spec.ts",
+        "tests/e2e/paired-loop-controls.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
