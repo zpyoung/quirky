@@ -292,10 +292,17 @@ export function consistencyProblems(
       problems.push(`record ${recordId} is outside the planned repetitions`)
     }
   }
+  const evidenceByArm = new Map(
+    value.arms.map(({ armId, configuration }) => [armId, configuration.evidence])
+  )
   for (const record of value.records) {
     const { recordId } = record
     if (recordDigestFor(record) !== record.recordDigest) {
       problems.push(`record ${recordId} does not match its digest`)
+    }
+    // Scripted evidence may be scored in any run; live evidence only in one that was allowed to spend.
+    if (isScored(record) && evidenceByArm.get(record.armId) === 'live' && !value.run.live) {
+      problems.push(`record ${recordId} is scored as live evidence in a run that was not live`)
     }
     const problem = statusProblem(record)
     if (problem) {

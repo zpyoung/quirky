@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { parseArgs } from 'node:util'
 import { findDifferences } from './expected-outcomes.mjs'
+import { FAULT_SWEEP_ROUNDS } from './fault-manifest.mjs'
 import { createKillSweep } from './kill-sweep.mjs'
 import { OWNER_CASES } from './owner-cases.mjs'
 import { RECOVERY_CASES } from './recovery-cases.mjs'
@@ -11,7 +12,7 @@ const { values: options } = parseArgs({
   options: {
     out: { type: 'string' },
     only: { type: 'string', default: '' },
-    sweep: { type: 'string', default: '24' },
+    sweep: { type: 'string', default: String(FAULT_SWEEP_ROUNDS) },
     parallel: { type: 'string', default: '2' }
   }
 })

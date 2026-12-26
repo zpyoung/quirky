@@ -38,6 +38,10 @@ describe('live arms', () => {
     expect(reasonsOf(result, 'stock')).toEqual(['binary-missing'])
     expect(reasonsOf(result, 'durable')).toEqual(['adapter-missing'])
     expect(reasonsOf(result, 'other')).toEqual(['model-not-chosen'])
+    // An arm with no adapter has shown nothing, so it is never live evidence.
+    expect(result.arms.find(({ armId }) => armId === 'durable').configuration.evidence).toBe(
+      'synthetic'
+    )
     expect(buildReport(result).arms.map(({ planned, scored }) => [planned, scored])).toEqual([
       [10, 0],
       [10, 0],

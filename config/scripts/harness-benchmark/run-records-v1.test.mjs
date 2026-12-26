@@ -56,6 +56,22 @@ describe('reading an export', () => {
   it('accepts a consistent one', () => {
     expect(readRunRecordsExport(assembled()).ok).toBe(true)
   })
+  it('refuses scored live evidence in a run that was not live', () => {
+    const value = assembled()
+    value.run.live = false
+    expect(problemsOf(value)).toEqual([
+      expect.stringContaining('scored as live evidence in a run that was not live'),
+      expect.stringContaining('scored as live evidence in a run that was not live')
+    ])
+  })
+
+  it('accepts scored synthetic evidence in a run that was not live', () => {
+    const value = assembleRunRecords([
+      assembleArm('control', 'control', () => verified(), { evidence: 'synthetic' })
+    ])
+    value.run.live = false
+    expect(readRunRecordsExport(value).ok).toBe(true)
+  })
 
   it('refuses a version it does not know', () => {
     expect(problemsOf({ ...assembled(), version: 2 })).toEqual(['version 2 is not supported'])

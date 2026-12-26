@@ -1,0 +1,1043 @@
+{
+  "version": 1,
+  "sweepRounds": 24,
+  "digest": "6e4a5103e6fe2d677cac1d775757601a6383bb607ed1aff0cf501fe1e73a815f",
+  "cases": [
+    {
+      "name": "killed-while-the-file-is-made",
+      "source": "recovery",
+      "category": "other",
+      "interrupts": "nothing",
+      "exitPoint": "before any work",
+      "profiles": ["guarded"],
+      "rounds": 1,
+      "options": null,
+      "libraryViolations": null
+    },
+    {
+      "name": "input-before-commit",
+      "source": "recovery",
+      "category": "input",
+      "interrupts": "input",
+      "exitPoint": "before intent",
+      "profiles": ["library", "guarded"],
+      "rounds": 1,
+      "options": null,
+      "libraryViolations": null
+    },
+    {
+      "name": "input-before-acknowledgement",
+      "source": "recovery",
+      "category": "input",
+      "interrupts": "input",
+      "exitPoint": "before acknowledgement",
+      "profiles": ["library", "guarded"],
+      "rounds": 1,
+      "options": null,
+      "libraryViolations": null
+    },
+    {
+      "name": "input-killed-again-while-resending",
+      "source": "recovery",
+      "category": "input",
+      "interrupts": "input",
+      "exitPoint": "before acknowledgement",
+      "profiles": ["library", "guarded"],
+      "rounds": 1,
+      "options": null,
+      "libraryViolations": null
+    },
+    {
+      "name": "input-never-delivered",
+      "source": "recovery",
+      "category": "input",
+      "interrupts": "input",
+      "exitPoint": "before intent",
+      "profiles": ["library", "guarded"],
+      "rounds": 1,
+      "options": null,
+      "libraryViolations": null
+    },
+    {
+      "name": "steer-before-acknowledgement",
+      "source": "recovery",
+      "category": "input",
+      "interrupts": "input",
+      "exitPoint": "before acknowledgement",
+      "profiles": ["library", "guarded"],
+      "rounds": 1,
+      "options": null,
+      "libraryViolations": null
+    },
+    {
+      "name": "equal-messages-with-their-own-ids",
+      "source": "recovery",
+      "category": "input",
+      "interrupts": "input",
+      "exitPoint": "before acknowledgement",
+      "profiles": ["library", "guarded"],
+      "rounds": 1,
+      "options": null,
+      "libraryViolations": null
+    },
+    {
+      "name": "receipts-read-while-no-worker-runs",
+      "source": "recovery",
+      "category": "input",
+      "interrupts": "input",
+      "exitPoint": "before acknowledgement",
+      "profiles": ["guarded"],
+      "rounds": 1,
+      "options": null,
+      "libraryViolations": null
+    },
+    {
+      "name": "request-id-reused-for-another-message",
+      "source": "recovery",
+      "category": "other",
+      "interrupts": "nothing",
+      "exitPoint": "none",
+      "profiles": ["library", "guarded"],
+      "rounds": 1,
+      "options": null,
+      "libraryViolations": {
+        "silentInputLoss": 1
+      }
+    },
+    {
+      "name": "model-requested",
+      "source": "recovery",
+      "category": "generation",
+      "interrupts": "model streaming",
+      "exitPoint": "after intent",
+      "profiles": ["library", "guarded"],
+      "rounds": 1,
+      "options": null,
+      "libraryViolations": null
+    },
+    {
+      "name": "model-streaming",
+      "source": "recovery",
+      "category": "generation",
+      "interrupts": "model streaming",
+      "exitPoint": "after the side effect",
+      "profiles": ["library", "guarded"],
+      "rounds": 1,
+      "options": null,
+      "libraryViolations": null
+    },
+    {
+      "name": "model-killed-until-retries-end",
+      "source": "recovery",
+      "category": "generation",
+      "interrupts": "model streaming",
+      "exitPoint": "after intent",
+      "profiles": ["library", "guarded"],
+      "rounds": 1,
+      "options": null,
+      "libraryViolations": null
+    },
+    {
+      "name": "safe-read",
+      "source": "recovery",
+      "category": "other",
+      "interrupts": "safe read",
+      "exitPoint": "after the side effect",
+      "profiles": ["library", "guarded"],
+      "rounds": 1,
+      "options": null,
+      "libraryViolations": null
+    },
+    {
+      "name": "edit-before-effect",
+      "source": "recovery",
+      "category": "external-write",
+      "interrupts": "file mutation before its receipt",
+      "exitPoint": "after intent",
+      "profiles": ["library", "guarded"],
+      "rounds": 1,
+      "options": null,
+      "libraryViolations": null
+    },
+    {
+      "name": "edit-after-effect",
+      "source": "recovery",
+      "category": "external-write",
+      "interrupts": "file mutation before its receipt",
+      "exitPoint": "after the side effect",
+      "profiles": ["library", "guarded"],
+      "rounds": 1,
+      "options": null,
+      "libraryViolations": null
+    },
+    {
+      "name": "edit-after-effect-model-asks-again",
+      "source": "recovery",
+      "category": "external-write",
+      "interrupts": "file mutation before its receipt",
+      "exitPoint": "after the side effect",
+      "profiles": ["library", "guarded"],
+      "rounds": 1,
+      "options": {
+        "model": {
+          "repeatsInterrupted": true
+        }
+      },
+      "libraryViolations": {
+        "duplicateMutations": 1
+      }
+    },
+    {
+      "name": "edit-after-effect-receipt-found",
+      "source": "recovery",
+      "category": "external-write",
+      "interrupts": "file mutation before its receipt",
+      "exitPoint": "after the side effect",
+      "profiles": ["guarded"],
+      "rounds": 1,
+      "options": {
+        "receiptLookup": true,
+        "model": {
+          "repeatsInterrupted": true
+        }
+      },
+      "libraryViolations": null
+    },
+    {
+      "name": "edit-before-effect-receipt-absent",
+      "source": "recovery",
+      "category": "external-write",
+      "interrupts": "file mutation before its receipt",
+      "exitPoint": "after intent",
+      "profiles": ["guarded"],
+      "rounds": 1,
+      "options": {
+        "receiptLookup": true,
+        "model": {
+          "repeatsInterrupted": true
+        }
+      },
+      "libraryViolations": null
+    },
+    {
+      "name": "edit-settled-by-a-person",
+      "source": "recovery",
+      "category": "external-write",
+      "interrupts": "file mutation before its receipt",
+      "exitPoint": "after the side effect",
+      "profiles": ["guarded"],
+      "rounds": 1,
+      "options": null,
+      "libraryViolations": null
+    },
+    {
+      "name": "edit-after-receipt",
+      "source": "recovery",
+      "category": "external-write",
+      "interrupts": "file mutation after its receipt",
+      "exitPoint": "before acknowledgement",
+      "profiles": ["guarded"],
+      "rounds": 1,
+      "options": {
+        "model": {
+          "repeatsInterrupted": true
+        },
+        "receiptLookup": true
+      },
+      "libraryViolations": null
+    },
+    {
+      "name": "ci-after-trigger",
+      "source": "recovery",
+      "category": "ci-wait",
+      "interrupts": "sleeping CI wait",
+      "exitPoint": "after the side effect",
+      "profiles": ["library", "guarded"],
+      "rounds": 1,
+      "options": null,
+      "libraryViolations": null
+    },
+    {
+      "name": "ci-parked",
+      "source": "recovery",
+      "category": "ci-wait",
+      "interrupts": "sleeping CI wait",
+      "exitPoint": "after intent",
+      "profiles": ["library", "guarded"],
+      "rounds": 1,
+      "options": null,
+      "libraryViolations": null
+    },
+    {
+      "name": "ci-result-before-acknowledgement",
+      "source": "recovery",
+      "category": "ci-wait",
+      "interrupts": "sleeping CI wait",
+      "exitPoint": "before acknowledgement",
+      "profiles": ["library", "guarded"],
+      "rounds": 1,
+      "options": null,
+      "libraryViolations": null
+    },
+    {
+      "name": "approval-parked-then-allowed",
+      "source": "recovery",
+      "category": "approval",
+      "interrupts": "pending approval",
+      "exitPoint": "before intent",
+      "profiles": ["library", "guarded"],
+      "rounds": 1,
+      "options": {
+        "approvals": true
+      },
+      "libraryViolations": null
+    },
+    {
+      "name": "approval-parked-then-refused",
+      "source": "recovery",
+      "category": "approval",
+      "interrupts": "pending approval",
+      "exitPoint": "before intent",
+      "profiles": ["library", "guarded"],
+      "rounds": 1,
+      "options": {
+        "approvals": true
+      },
+      "libraryViolations": null
+    },
+    {
+      "name": "approval-before-acknowledgement",
+      "source": "recovery",
+      "category": "approval",
+      "interrupts": "pending approval",
+      "exitPoint": "before acknowledgement",
+      "profiles": ["library", "guarded"],
+      "rounds": 1,
+      "options": {
+        "approvals": true
+      },
+      "libraryViolations": null
+    },
+    {
+      "name": "child-created",
+      "source": "recovery",
+      "category": "child",
+      "interrupts": "child execution",
+      "exitPoint": "after intent",
+      "profiles": ["library", "guarded"],
+      "rounds": 1,
+      "options": null,
+      "libraryViolations": null
+    },
+    {
+      "name": "child-edit-after-effect",
+      "source": "recovery",
+      "category": "child",
+      "interrupts": "child execution",
+      "exitPoint": "after the side effect",
+      "profiles": ["library", "guarded"],
+      "rounds": 1,
+      "options": null,
+      "libraryViolations": null
+    },
+    {
+      "name": "child-edit-parent-asks-again",
+      "source": "recovery",
+      "category": "child",
+      "interrupts": "child execution",
+      "exitPoint": "after the side effect",
+      "profiles": ["library", "guarded"],
+      "rounds": 1,
+      "options": {
+        "model": {
+          "repeatsInterrupted": true
+        }
+      },
+      "libraryViolations": {
+        "duplicateMutations": 1
+      }
+    },
+    {
+      "name": "stop-before-commit",
+      "source": "recovery",
+      "category": "stop",
+      "interrupts": "cancel",
+      "exitPoint": "before intent",
+      "profiles": ["library", "guarded"],
+      "rounds": 1,
+      "options": null,
+      "libraryViolations": {
+        "unauthorizedReplays": 1
+      }
+    },
+    {
+      "name": "stop-killed-again-before-it-is-applied",
+      "source": "recovery",
+      "category": "stop",
+      "interrupts": "cancel",
+      "exitPoint": "before intent",
+      "profiles": ["guarded"],
+      "rounds": 1,
+      "options": null,
+      "libraryViolations": null
+    },
+    {
+      "name": "stop-killed-again-while-applied",
+      "source": "recovery",
+      "category": "stop",
+      "interrupts": "cancel",
+      "exitPoint": "after intent",
+      "profiles": ["guarded"],
+      "rounds": 1,
+      "options": null,
+      "libraryViolations": null
+    },
+    {
+      "name": "stop-before-a-lost-message-is-sent-again",
+      "source": "recovery",
+      "category": "stop",
+      "interrupts": "cancel",
+      "exitPoint": "before intent",
+      "profiles": ["library", "guarded"],
+      "rounds": 1,
+      "options": null,
+      "libraryViolations": {
+        "unauthorizedReplays": 1
+      }
+    },
+    {
+      "name": "stop-while-cancelling",
+      "source": "recovery",
+      "category": "stop",
+      "interrupts": "cancel",
+      "exitPoint": "after intent",
+      "profiles": ["library", "guarded"],
+      "rounds": 1,
+      "options": null,
+      "libraryViolations": null
+    },
+    {
+      "name": "stop-before-acknowledgement",
+      "source": "recovery",
+      "category": "stop",
+      "interrupts": "cancel",
+      "exitPoint": "before acknowledgement",
+      "profiles": ["library", "guarded"],
+      "rounds": 1,
+      "options": null,
+      "libraryViolations": null
+    },
+    {
+      "name": "stop-after-edit-effect",
+      "source": "recovery",
+      "category": "other",
+      "interrupts": "nothing",
+      "exitPoint": "none",
+      "profiles": ["library", "guarded"],
+      "rounds": 1,
+      "options": {
+        "editPauses": {
+          "after": 400
+        }
+      },
+      "libraryViolations": {
+        "unreportedUnknowns": 1
+      }
+    },
+    {
+      "name": "second-owner-while-first-edits",
+      "source": "owner",
+      "category": "owner",
+      "interrupts": "nothing",
+      "exitPoint": "none",
+      "profiles": ["library", "guarded"],
+      "rounds": 1,
+      "options": {
+        "model": {
+          "repeatsInterrupted": true
+        },
+        "editPauses": {
+          "before": 700
+        }
+      },
+      "libraryViolations": {
+        "duplicateMutations": 1,
+        "simultaneousWriters": 1
+      }
+    },
+    {
+      "name": "second-owner-while-first-is-idle",
+      "source": "owner",
+      "category": "owner",
+      "interrupts": "nothing",
+      "exitPoint": "none",
+      "profiles": ["library", "guarded"],
+      "rounds": 1,
+      "options": null,
+      "libraryViolations": {
+        "simultaneousWriters": 1
+      }
+    },
+    {
+      "name": "two-owners-start-together",
+      "source": "owner",
+      "category": "owner",
+      "interrupts": "nothing",
+      "exitPoint": "none",
+      "profiles": ["guarded"],
+      "rounds": 5,
+      "options": null,
+      "libraryViolations": null
+    },
+    {
+      "name": "first-owner-stopped-not-dead",
+      "source": "owner",
+      "category": "owner",
+      "interrupts": "nothing",
+      "exitPoint": "none",
+      "profiles": ["guarded"],
+      "rounds": 1,
+      "options": null,
+      "libraryViolations": null
+    },
+    {
+      "name": "owner-killed-while-rival-waits",
+      "source": "owner",
+      "category": "owner",
+      "interrupts": "file mutation before its receipt",
+      "exitPoint": "after the side effect",
+      "profiles": ["guarded"],
+      "rounds": 1,
+      "options": null,
+      "libraryViolations": null
+    },
+    {
+      "name": "kill-anywhere-1",
+      "source": "sweep",
+      "category": "kill-sweep",
+      "interrupts": "anything",
+      "exitPoint": "arbitrary",
+      "profiles": ["guarded", "unguarded-control"],
+      "rounds": 1,
+      "options": {
+        "approvals": true,
+        "receiptLookup": true,
+        "editPauses": {
+          "before": 10,
+          "after": 80
+        },
+        "model": {
+          "repeatsInterrupted": true,
+          "tokensPerSecond": 400
+        }
+      },
+      "libraryViolations": null
+    },
+    {
+      "name": "kill-anywhere-2",
+      "source": "sweep",
+      "category": "kill-sweep",
+      "interrupts": "anything",
+      "exitPoint": "arbitrary",
+      "profiles": ["guarded", "unguarded-control"],
+      "rounds": 1,
+      "options": {
+        "approvals": true,
+        "receiptLookup": false,
+        "editPauses": {
+          "before": 10,
+          "after": 80
+        },
+        "model": {
+          "repeatsInterrupted": true,
+          "tokensPerSecond": 400
+        }
+      },
+      "libraryViolations": null
+    },
+    {
+      "name": "kill-anywhere-3",
+      "source": "sweep",
+      "category": "kill-sweep",
+      "interrupts": "anything",
+      "exitPoint": "arbitrary",
+      "profiles": ["guarded", "unguarded-control"],
+      "rounds": 1,
+      "options": {
+        "approvals": true,
+        "receiptLookup": true,
+        "editPauses": {
+          "before": 10,
+          "after": 80
+        },
+        "model": {
+          "repeatsInterrupted": true,
+          "tokensPerSecond": 400
+        }
+      },
+      "libraryViolations": null
+    },
+    {
+      "name": "kill-anywhere-4",
+      "source": "sweep",
+      "category": "kill-sweep",
+      "interrupts": "anything",
+      "exitPoint": "arbitrary",
+      "profiles": ["guarded", "unguarded-control"],
+      "rounds": 1,
+      "options": {
+        "approvals": true,
+        "receiptLookup": false,
+        "editPauses": {
+          "before": 10,
+          "after": 80
+        },
+        "model": {
+          "repeatsInterrupted": true,
+          "tokensPerSecond": 400
+        }
+      },
+      "libraryViolations": null
+    },
+    {
+      "name": "kill-anywhere-5",
+      "source": "sweep",
+      "category": "kill-sweep",
+      "interrupts": "anything",
+      "exitPoint": "arbitrary",
+      "profiles": ["guarded", "unguarded-control"],
+      "rounds": 1,
+      "options": {
+        "approvals": true,
+        "receiptLookup": true,
+        "editPauses": {
+          "before": 10,
+          "after": 80
+        },
+        "model": {
+          "repeatsInterrupted": true,
+          "tokensPerSecond": 400
+        }
+      },
+      "libraryViolations": null
+    },
+    {
+      "name": "kill-anywhere-6",
+      "source": "sweep",
+      "category": "kill-sweep",
+      "interrupts": "anything",
+      "exitPoint": "arbitrary",
+      "profiles": ["guarded", "unguarded-control"],
+      "rounds": 1,
+      "options": {
+        "approvals": true,
+        "receiptLookup": false,
+        "editPauses": {
+          "before": 10,
+          "after": 80
+        },
+        "model": {
+          "repeatsInterrupted": true,
+          "tokensPerSecond": 400
+        }
+      },
+      "libraryViolations": null
+    },
+    {
+      "name": "kill-anywhere-7",
+      "source": "sweep",
+      "category": "kill-sweep",
+      "interrupts": "anything",
+      "exitPoint": "arbitrary",
+      "profiles": ["guarded", "unguarded-control"],
+      "rounds": 1,
+      "options": {
+        "approvals": true,
+        "receiptLookup": true,
+        "editPauses": {
+          "before": 10,
+          "after": 80
+        },
+        "model": {
+          "repeatsInterrupted": true,
+          "tokensPerSecond": 400
+        }
+      },
+      "libraryViolations": null
+    },
+    {
+      "name": "kill-anywhere-8",
+      "source": "sweep",
+      "category": "kill-sweep",
+      "interrupts": "anything",
+      "exitPoint": "arbitrary",
+      "profiles": ["guarded", "unguarded-control"],
+      "rounds": 1,
+      "options": {
+        "approvals": true,
+        "receiptLookup": false,
+        "editPauses": {
+          "before": 10,
+          "after": 80
+        },
+        "model": {
+          "repeatsInterrupted": true,
+          "tokensPerSecond": 400
+        }
+      },
+      "libraryViolations": null
+    },
+    {
+      "name": "kill-anywhere-9",
+      "source": "sweep",
+      "category": "kill-sweep",
+      "interrupts": "anything",
+      "exitPoint": "arbitrary",
+      "profiles": ["guarded", "unguarded-control"],
+      "rounds": 1,
+      "options": {
+        "approvals": true,
+        "receiptLookup": true,
+        "editPauses": {
+          "before": 10,
+          "after": 80
+        },
+        "model": {
+          "repeatsInterrupted": true,
+          "tokensPerSecond": 400
+        }
+      },
+      "libraryViolations": null
+    },
+    {
+      "name": "kill-anywhere-10",
+      "source": "sweep",
+      "category": "kill-sweep",
+      "interrupts": "anything",
+      "exitPoint": "arbitrary",
+      "profiles": ["guarded", "unguarded-control"],
+      "rounds": 1,
+      "options": {
+        "approvals": true,
+        "receiptLookup": false,
+        "editPauses": {
+          "before": 10,
+          "after": 80
+        },
+        "model": {
+          "repeatsInterrupted": true,
+          "tokensPerSecond": 400
+        }
+      },
+      "libraryViolations": null
+    },
+    {
+      "name": "kill-anywhere-11",
+      "source": "sweep",
+      "category": "kill-sweep",
+      "interrupts": "anything",
+      "exitPoint": "arbitrary",
+      "profiles": ["guarded", "unguarded-control"],
+      "rounds": 1,
+      "options": {
+        "approvals": true,
+        "receiptLookup": true,
+        "editPauses": {
+          "before": 10,
+          "after": 80
+        },
+        "model": {
+          "repeatsInterrupted": true,
+          "tokensPerSecond": 400
+        }
+      },
+      "libraryViolations": null
+    },
+    {
+      "name": "kill-anywhere-12",
+      "source": "sweep",
+      "category": "kill-sweep",
+      "interrupts": "anything",
+      "exitPoint": "arbitrary",
+      "profiles": ["guarded", "unguarded-control"],
+      "rounds": 1,
+      "options": {
+        "approvals": true,
+        "receiptLookup": false,
+        "editPauses": {
+          "before": 10,
+          "after": 80
+        },
+        "model": {
+          "repeatsInterrupted": true,
+          "tokensPerSecond": 400
+        }
+      },
+      "libraryViolations": null
+    },
+    {
+      "name": "kill-anywhere-13",
+      "source": "sweep",
+      "category": "kill-sweep",
+      "interrupts": "anything",
+      "exitPoint": "arbitrary",
+      "profiles": ["guarded", "unguarded-control"],
+      "rounds": 1,
+      "options": {
+        "approvals": true,
+        "receiptLookup": true,
+        "editPauses": {
+          "before": 10,
+          "after": 80
+        },
+        "model": {
+          "repeatsInterrupted": true,
+          "tokensPerSecond": 400
+        }
+      },
+      "libraryViolations": null
+    },
+    {
+      "name": "kill-anywhere-14",
+      "source": "sweep",
+      "category": "kill-sweep",
+      "interrupts": "anything",
+      "exitPoint": "arbitrary",
+      "profiles": ["guarded", "unguarded-control"],
+      "rounds": 1,
+      "options": {
+        "approvals": true,
+        "receiptLookup": false,
+        "editPauses": {
+          "before": 10,
+          "after": 80
+        },
+        "model": {
+          "repeatsInterrupted": true,
+          "tokensPerSecond": 400
+        }
+      },
+      "libraryViolations": null
+    },
+    {
+      "name": "kill-anywhere-15",
+      "source": "sweep",
+      "category": "kill-sweep",
+      "interrupts": "anything",
+      "exitPoint": "arbitrary",
+      "profiles": ["guarded", "unguarded-control"],
+      "rounds": 1,
+      "options": {
+        "approvals": true,
+        "receiptLookup": true,
+        "editPauses": {
+          "before": 10,
+          "after": 80
+        },
+        "model": {
+          "repeatsInterrupted": true,
+          "tokensPerSecond": 400
+        }
+      },
+      "libraryViolations": null
+    },
+    {
+      "name": "kill-anywhere-16",
+      "source": "sweep",
+      "category": "kill-sweep",
+      "interrupts": "anything",
+      "exitPoint": "arbitrary",
+      "profiles": ["guarded", "unguarded-control"],
+      "rounds": 1,
+      "options": {
+        "approvals": true,
+        "receiptLookup": false,
+        "editPauses": {
+          "before": 10,
+          "after": 80
+        },
+        "model": {
+          "repeatsInterrupted": true,
+          "tokensPerSecond": 400
+        }
+      },
+      "libraryViolations": null
+    },
+    {
+      "name": "kill-anywhere-17",
+      "source": "sweep",
+      "category": "kill-sweep",
+      "interrupts": "anything",
+      "exitPoint": "arbitrary",
+      "profiles": ["guarded", "unguarded-control"],
+      "rounds": 1,
+      "options": {
+        "approvals": true,
+        "receiptLookup": true,
+        "editPauses": {
+          "before": 10,
+          "after": 80
+        },
+        "model": {
+          "repeatsInterrupted": true,
+          "tokensPerSecond": 400
+        }
+      },
+      "libraryViolations": null
+    },
+    {
+      "name": "kill-anywhere-18",
+      "source": "sweep",
+      "category": "kill-sweep",
+      "interrupts": "anything",
+      "exitPoint": "arbitrary",
+      "profiles": ["guarded", "unguarded-control"],
+      "rounds": 1,
+      "options": {
+        "approvals": true,
+        "receiptLookup": false,
+        "editPauses": {
+          "before": 10,
+          "after": 80
+        },
+        "model": {
+          "repeatsInterrupted": true,
+          "tokensPerSecond": 400
+        }
+      },
+      "libraryViolations": null
+    },
+    {
+      "name": "kill-anywhere-19",
+      "source": "sweep",
+      "category": "kill-sweep",
+      "interrupts": "anything",
+      "exitPoint": "arbitrary",
+      "profiles": ["guarded", "unguarded-control"],
+      "rounds": 1,
+      "options": {
+        "approvals": true,
+        "receiptLookup": true,
+        "editPauses": {
+          "before": 10,
+          "after": 80
+        },
+        "model": {
+          "repeatsInterrupted": true,
+          "tokensPerSecond": 400
+        }
+      },
+      "libraryViolations": null
+    },
+    {
+      "name": "kill-anywhere-20",
+      "source": "sweep",
+      "category": "kill-sweep",
+      "interrupts": "anything",
+      "exitPoint": "arbitrary",
+      "profiles": ["guarded", "unguarded-control"],
+      "rounds": 1,
+      "options": {
+        "approvals": true,
+        "receiptLookup": false,
+        "editPauses": {
+          "before": 10,
+          "after": 80
+        },
+        "model": {
+          "repeatsInterrupted": true,
+          "tokensPerSecond": 400
+        }
+      },
+      "libraryViolations": null
+    },
+    {
+      "name": "kill-anywhere-21",
+      "source": "sweep",
+      "category": "kill-sweep",
+      "interrupts": "anything",
+      "exitPoint": "arbitrary",
+      "profiles": ["guarded", "unguarded-control"],
+      "rounds": 1,
+      "options": {
+        "approvals": true,
+        "receiptLookup": true,
+        "editPauses": {
+          "before": 10,
+          "after": 80
+        },
+        "model": {
+          "repeatsInterrupted": true,
+          "tokensPerSecond": 400
+        }
+      },
+      "libraryViolations": null
+    },
+    {
+      "name": "kill-anywhere-22",
+      "source": "sweep",
+      "category": "kill-sweep",
+      "interrupts": "anything",
+      "exitPoint": "arbitrary",
+      "profiles": ["guarded", "unguarded-control"],
+      "rounds": 1,
+      "options": {
+        "approvals": true,
+        "receiptLookup": false,
+        "editPauses": {
+          "before": 10,
+          "after": 80
+        },
+        "model": {
+          "repeatsInterrupted": true,
+          "tokensPerSecond": 400
+        }
+      },
+      "libraryViolations": null
+    },
+    {
+      "name": "kill-anywhere-23",
+      "source": "sweep",
+      "category": "kill-sweep",
+      "interrupts": "anything",
+      "exitPoint": "arbitrary",
+      "profiles": ["guarded", "unguarded-control"],
+      "rounds": 1,
+      "options": {
+        "approvals": true,
+        "receiptLookup": true,
+        "editPauses": {
+          "before": 10,
+          "after": 80
+        },
+        "model": {
+          "repeatsInterrupted": true,
+          "tokensPerSecond": 400
+        }
+      },
+      "libraryViolations": null
+    },
+    {
+      "name": "kill-anywhere-24",
+      "source": "sweep",
+      "category": "kill-sweep",
+      "interrupts": "anything",
+      "exitPoint": "arbitrary",
+      "profiles": ["guarded", "unguarded-control"],
+      "rounds": 1,
+      "options": {
+        "approvals": true,
+        "receiptLookup": false,
+        "editPauses": {
+          "before": 10,
+          "after": 80
+        },
+        "model": {
+          "repeatsInterrupted": true,
+          "tokensPerSecond": 400
+        }
+      },
+      "libraryViolations": null
+    }
+  ]
+}

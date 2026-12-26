@@ -85,4 +85,27 @@ describe('the attempts of a baseline as work evidence', () => {
     changed.records[0].cost.micros = '1'
     expect(() => workEvidenceFile([changed])).toThrow('cannot be used')
   })
+  it('counts a baseline given twice once', () => {
+    const file = workEvidenceFile([baseline(), baseline()])
+    expect(file.records).toHaveLength(4)
+    expect(new Set(file.records.map(({ id }) => id)).size).toBe(4)
+  })
+
+  it('keeps the full copy of an attempt first given withheld', () => {
+    const file = workEvidenceFile([baseline({ withholdsFirst: true }), baseline()])
+    expect(file.records).toHaveLength(4)
+    expect(file.records.every(({ attempts }) => attempts[0].spend.unknown !== 'withheld')).toBe(
+      true
+    )
+  })
+
+  it('refuses two baselines that give one attempt another result', () => {
+    const { corpus, run, arms, records } = assembleRunRecords([
+      assembleArm('stock', 'control', (taskId) => (taskId === 'first' ? verified() : timedOut)),
+      assembleArm('missing', 'comparator', () => notRun('unavailable', 'binary-missing'))
+    ])
+    const other = sealBaseline({ corpus, run, arms, records, withheld: { arms: [], records: [] } })
+    expect(readBaselineExport(other)).toMatchObject({ ok: true })
+    expect(() => workEvidenceFile([baseline(), other])).toThrow('cannot be imported')
+  })
 })
