@@ -4,8 +4,16 @@ Observe lets the host keep [trajectory events](../readme/plugin-sdk.md#agent-tra
 agent in one project. It is off until a person turns it on. Until then the host creates no file and
 refuses every event.
 
-One agent sends events: Pi-Bolt, from the chats on the host that runs them. Its **Activity trace**
-module must be on, and Observe must be on for the project. Either one alone collects nothing.
+Two agents send events: Pi-Bolt, from the chats on the host that runs them, and Pi Durable, read
+back on the host from what its worker committed. Pi-Bolt's **Activity trace** module must be on;
+Pi Durable needs nothing extra switched on in the chat. Observe must be on for the project.
+Either setting alone collects nothing.
+
+A Pi Durable chat's trace is historical only from committed entries: text still streaming and a
+tool still running are shown in the chat but never exported. The host holds the worker's
+acknowledgement until the committed entries are stored, so a crash replays them and Observe
+keeps one copy. A turn whose start predates collection is marked as partly collected, and a
+turn with no ending on record stays open in the trace instead of being closed by guesswork.
 
 ## Commands
 
@@ -278,7 +286,7 @@ node config/scripts/pi-bolt-probe/run-trace-export-checks.mjs <pi-bolt program> 
 
 ## For producers
 
-A Pi-Bolt chat reaches Observe inside the host, through `observed-chat-collection.ts`. It opens the
+A Pi-Bolt or Pi Durable chat reaches Observe inside the host, through `observed-chat-collection.ts`. It opens the
 same collection and gets the same checks and receipts as below, again for every delivery. The chat's
 own process gets a key derived from the collection's, so it can't make Observe's fingerprints. An
 agent that calls in from outside does this:
