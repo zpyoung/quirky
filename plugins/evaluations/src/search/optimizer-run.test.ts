@@ -11,7 +11,11 @@ import { awaitedWork, checkId, checkProgress } from './check-attempts'
 import { draftingAttempt } from './imported-drafts'
 import { searchFile, setup } from './manual-search.fixture'
 import { addManualSearch, awaitedCheck, loadManualSearch, searchState } from './manual-search'
-import { OPTIMIZER_CONTRACTS, optimizerStopOperationId } from './optimizer-worker'
+import {
+  OPTIMIZER_CONTRACTS,
+  optimizerStopOperationId,
+  type OptimizerSupport
+} from './optimizer-worker'
 import {
   approveOptimizerRun,
   disableOptimizerRun,
@@ -27,7 +31,6 @@ import { advanceManualSearch, endSearch } from './search-steps'
 import type { SearchFile } from './search-file'
 
 const FAMILIES = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta', 'theta']
-const NOW0 = 1_700_000_000_000
 const personActor = person
 
 type FakeChat = {
@@ -36,6 +39,7 @@ type FakeChat = {
   workspaceId: string
   state: 'working' | 'ended'
   replyText: string | null
+  startedAtMs: number
 }
 
 function fakeProvider() {
@@ -73,7 +77,7 @@ function fakeProvider() {
           sessionId: known.sessionId,
           agent: 'claude',
           model: 'claude-sonnet',
-          startedAt: new Date(NOW0).toISOString()
+          startedAt: new Date(known.startedAtMs).toISOString()
         }
       }
       const chat: FakeChat = {
@@ -81,7 +85,8 @@ function fakeProvider() {
         sessionId: `session-${chats.size + 1}`,
         workspaceId: input.workspaceId,
         state: 'working',
-        replyText: null
+        replyText: null,
+        startedAtMs: Date.now()
       }
       chats.set(chat.operationId, chat)
       if (loseReply) {
@@ -93,7 +98,7 @@ function fakeProvider() {
         sessionId: chat.sessionId,
         agent: 'claude',
         model: 'claude-sonnet',
-        startedAt: new Date(NOW0).toISOString()
+        startedAt: new Date(chat.startedAtMs).toISOString()
       }
     },
     readChat: async ({ sessionId }: { sessionId: string }) => {
@@ -105,8 +110,8 @@ function fakeProvider() {
         found: true as const,
         state: chat.state === 'working' ? ('working' as const) : ('ended' as const),
         agentEnded: chat.state === 'ended',
-        startedAt: new Date(NOW0).toISOString(),
-        endedAt: chat.state === 'ended' ? new Date(NOW0 + 60_000).toISOString() : null,
+        startedAt: new Date(chat.startedAtMs).toISOString(),
+        endedAt: chat.state === 'ended' ? new Date(chat.startedAtMs + 60_000).toISOString() : null,
         model: 'claude-sonnet',
         permissionMode: 'ask',
         cost: {
@@ -126,7 +131,7 @@ function fakeProvider() {
               }
             : {
                 operationId: chat.operationId,
-                finishedAt: new Date(NOW0 + 60_000).toISOString(),
+                finishedAt: new Date(chat.startedAtMs + 60_000).toISOString(),
                 model: 'claude-sonnet',
                 outcome: 'completed' as const
               },
@@ -145,7 +150,7 @@ function fakeProvider() {
           chat.state === 'ended' && chat.replyText !== null
             ? {
                 operationId: chat.operationId,
-                finishedAt: new Date(NOW0 + 60_000).toISOString(),
+                finishedAt: new Date(chat.startedAtMs + 60_000).toISOString(),
                 model: 'claude-sonnet',
                 text: chat.replyText,
                 isComplete: true,
@@ -170,7 +175,7 @@ function fakeProvider() {
             sessionId: chat.sessionId,
             surface: 'chat' as const,
             agent: 'claude',
-            startedAt: new Date(NOW0).toISOString(),
+            startedAt: new Date(chat.startedAtMs).toISOString(),
             prompt: 'sent' as const
           }
         : { state: 'missing' as const }
@@ -228,6 +233,8 @@ function fakeProvider() {
     stops,
     folders,
     deleted,
+    // SAFETY: the fake support record carries the host shape; setSupport widens it on purpose.
+    probeSupport: () => support as unknown as OptimizerSupport,
     setSupport(next: Record<string, unknown>): void {
       support = { ...support, ...next }
     },
@@ -252,16 +259,9 @@ function fakeProvider() {
   }
 }
 
-const probeOf = (_fake: ReturnType<typeof fakeProvider>) => ({
+const probeOf = (fake: ReturnType<typeof fakeProvider>) => ({
   contracts: Object.fromEntries(OPTIMIZER_CONTRACTS.map((name) => [name, 1])),
-  support: {
-    isolated: true,
-    readOnlyTools: ['Read', 'Grep', 'Glob'],
-    filesOutsideWorkspace: 'denied' as const,
-    workspaceWrites: 'confined' as const,
-    hardCostCap: true,
-    reason: null
-  }
+  support: fake.probeSupport()
 })
 
 const choice = { agent: 'claude', model: 'claude-sonnet', costMicros: 1_000_000, activeMs: 600_000 }

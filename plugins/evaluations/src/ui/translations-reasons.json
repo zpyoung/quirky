@@ -2,6 +2,7 @@
   "en": {
     "reason.selection_providers_mixed": "The stored results come from more than one set of providers.",
     "reason.optimizer_model_mismatch": "This draft names a model other than the approved one.",
+    "reason.cleanup_outstanding": "The optimizer folder cleanup is still outstanding.",
     "reason.selection_approver_not_caller": "The rule’s approver isn’t you, so it can’t be added.",
     "reason.selection_no_default": "No approved default is stored, so nothing can be recommended.",
     "reason.optimizer_send_expired": "The optimizer send had already expired.",
@@ -318,6 +319,7 @@
   "es": {
     "reason.selection_providers_mixed": "Los resultados guardados vienen de más de un conjunto de proveedores.",
     "reason.optimizer_model_mismatch": "Este borrador nombra un modelo distinto del aprobado.",
+    "reason.cleanup_outstanding": "La limpieza de la carpeta del optimizador sigue pendiente.",
     "reason.selection_approver_not_caller": "Quien aprueba la regla no eres tú, así que no se puede añadir.",
     "reason.selection_no_default": "No hay ningún predeterminado aprobado guardado, así que no se puede recomendar nada.",
     "reason.optimizer_send_expired": "El envío del optimizador ya había caducado.",
@@ -634,6 +636,7 @@
   "fr": {
     "reason.selection_providers_mixed": "Les résultats enregistrés viennent de plus d’un ensemble de fournisseurs.",
     "reason.optimizer_model_mismatch": "Ce brouillon nomme un modèle autre que celui approuvé.",
+    "reason.cleanup_outstanding": "Le nettoyage du dossier de l’optimiseur est toujours en attente.",
     "reason.selection_approver_not_caller": "L’approbateur de la règle n’est pas vous, elle ne peut donc pas être ajoutée.",
     "reason.selection_no_default": "Aucun défaut approuvé n’est enregistré, rien ne peut donc être recommandé.",
     "reason.optimizer_send_expired": "L’envoi de l’optimiseur avait déjà expiré.",
@@ -950,6 +953,7 @@
   "ja": {
     "reason.selection_providers_mixed": "保存された結果は複数のプロバイダーセットから来ています。",
     "reason.optimizer_model_mismatch": "この下書きは承認されたものとは別のモデルを指定しています。",
+    "reason.cleanup_outstanding": "オプティマイザのフォルダのクリーンアップがまだ残っています。",
     "reason.selection_approver_not_caller": "ルールの承認者はあなたではないため、追加できませんでした。",
     "reason.selection_no_default": "承認済みデフォルトが保存されていないため、何も推奨できません。",
     "reason.optimizer_send_expired": "オプティマイザの送信はすでに期限切れでした。",
@@ -1266,6 +1270,7 @@
   "ko": {
     "reason.selection_providers_mixed": "저장된 결과가 둘 이상의 제공자 집합에서 왔습니다.",
     "reason.optimizer_model_mismatch": "이 초안은 승인된 것과 다른 모델을 지정합니다.",
+    "reason.cleanup_outstanding": "최적화 프로그램 폴더 정리가 아직 남아 있습니다.",
     "reason.selection_approver_not_caller": "규칙 승인자가 당신이 아니므로 추가할 수 없습니다.",
     "reason.selection_no_default": "저장된 승인 기본값이 없어 아무것도 추천할 수 없습니다.",
     "reason.optimizer_send_expired": "옵티마이저 전송이 이미 만료되었습니다.",
@@ -1582,6 +1587,7 @@
   "zh": {
     "reason.selection_providers_mixed": "已存储的结果来自不止一组提供方。",
     "reason.optimizer_model_mismatch": "此草稿指定的模型不是已批准的模型。",
+    "reason.cleanup_outstanding": "优化器文件夹的清理仍未完成。",
     "reason.selection_approver_not_caller": "规则批准者不是你，因此无法添加。",
     "reason.selection_no_default": "未存储已批准的默认路线，因此无法推荐任何路线。",
     "reason.optimizer_send_expired": "优化器发送已过期。",

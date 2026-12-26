@@ -136,6 +136,7 @@ it('shows rules and the last recommendation, recommends, and toggles off', async
       }
     ])
   )
+  acts.length = 0
   press('Turn off recommender')
   await vi.waitFor(() => expect(acts).toMatchObject([{ action: 'set-enabled', isEnabled: false }]))
 })

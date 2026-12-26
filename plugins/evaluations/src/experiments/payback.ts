@@ -1,4 +1,3 @@
-import { isCompleteQuality } from '@quirky/plugin-sdk/budget-reservations'
 import {
   configurationDigest,
   decisionReason,
@@ -195,8 +194,10 @@ export function armPaybackOf(
           ({ result }) =>
             result?.status === 'completed' && result.measurements[successMetricId]?.value === 1
         ).length
+  // An estimated reading is complete but still an estimate: only a reported cost can name an
+  // exact per-success cost, however complete the ledger around it is.
   const isCostKnown =
-    sent.every(({ usage }) => usage.costMicros !== null && isCompleteQuality(usage.costQuality)) &&
+    sent.every(({ usage }) => usage.costMicros !== null && usage.costQuality === 'reported') &&
     successes !== null &&
     successes > 0
   const totalMicros = sent.reduce((sum, { usage }) => sum + (usage.costMicros ?? 0), 0)

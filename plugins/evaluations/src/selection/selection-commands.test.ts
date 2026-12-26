@@ -14,7 +14,8 @@ import type { SelectionRuleFile } from './selection-rule'
 
 const projectKey = 'project:shop'
 const owner: Actor = { kind: 'user', id: 'owner' }
-const plan = fixturePlan()
+const resourceLimits = fixtureDigest('resource-limits')
+const plan = { ...fixturePlan(), basis: { ...fixturePlan().basis, resourceLimits } }
 const baselineCandidate = plan.baseline.candidate
 const priorDigest = configurationDigest(baselineCandidate.configuration)
 const candidate = { ...plan.candidates[0].candidate, parentDigest: priorDigest }
@@ -73,7 +74,7 @@ function verdictOf(change: Partial<EvaluationVerdict> = {}): EvaluationVerdict {
       scoring,
       environment: fixtureDigest('environment'),
       providers,
-      resourceLimits: null
+      resourceLimits
     },
     nature: 'measured',
     origin: 'launched',
@@ -153,8 +154,9 @@ const recommend = (change: object = {}) => ({
 it('refuses a rule file that is not JSON, through the real upload store', async () => {
   const { act } = await open()
   uploads.add(`${projectKey}/rule-bad`, 0, '{"format":')
-  await expect(act({ action: 'add', uploadId: 'rule-bad' })).rejects.toMatchObject({
-    reason: 'invalid_selection_rule'
+  await expect(act({ action: 'add', uploadId: 'rule-bad' })).resolves.toMatchObject({
+    problem: 'invalid_selection_rule',
+    detail: 'JSON'
   })
 })
 
