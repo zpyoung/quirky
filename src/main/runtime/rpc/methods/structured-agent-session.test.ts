@@ -14,6 +14,7 @@ import {
   STRUCTURED_AGENT_SESSION_REVEAL_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
 } from '../../../../shared/protocol-version'
+import { AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY } from '../../../../shared/agent-session-runtime-capabilities'
 import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../../../native-chat/agent-session-wire/structured-agent-session-send-settlement'
 import { computeAgentSessionPayloadFingerprint } from '../../../../shared/agent-session-mutation-envelope'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
@@ -163,6 +164,9 @@ describe('capability gating', () => {
     // surface and not this stream, and a decoder drops an unknown stream opcode in silence — a
     // client that subscribed without probing would wait forever and report nothing wrong.
     expect(RUNTIME_CAPABILITIES).toContain(AGENT_SESSION_TURN_COMPLETION_RUNTIME_CAPABILITY)
+    // Pi candidate checkpoints are guarded by their own capability, like the turn-completion
+    // stream: a host serves them only when it advertises this beside the structured capability.
+    expect(RUNTIME_CAPABILITIES).toContain(AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY)
     // Additive methods do not break an old client; bumping would strand every
     // paired device that has not updated.
     expect(RUNTIME_PROTOCOL_VERSION).toBe(3)
@@ -175,7 +179,7 @@ describe('capability gating', () => {
     }
     // Bump deliberately: the whole agentSession.* surface is behind the structured capability,
     // so an additive method is invisible to old clients and needs no protocol bump.
-    expect(STRUCTURED_AGENT_SESSION_METHODS).toHaveLength(84)
+    expect(STRUCTURED_AGENT_SESSION_METHODS).toHaveLength(89)
   })
 
   it('hides the surface from a declared client that did not advertise it', async () => {
