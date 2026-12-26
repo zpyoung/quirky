@@ -1,0 +1,337 @@
+// The read side of Pi Durable continuations: committed frames in, sanitized trajectory events
+// out, through the same Observe service a live chat uses.
+
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { projectTrajectory } from '../../packages/plugin-sdk/trajectory'
+import type { TraceCollectionGate } from '../trajectory-capture/trace-collection-gate'
+import { observedChatCollection } from '../trace-observation/observed-chat-collection'
+import type { TraceSessionCaller } from '../trace-observation/trace-observation-service'
+import { TraceObservationService } from '../trace-observation/trace-observation-service'
+import {
+  ALPHA,
+  ALPHA_WORKSPACE,
+  FakeExporter,
+  TRACE_CATALOG
+} from '../trace-observation/trace-observation-test-fixture'
+import { DurableTraceExport } from './durable-trace-export'
+import type { PiDurableModelCallFact } from './durable-model-requests'
+import type { PiDurableChatEvent, PiDurableChatFrame } from './durable-worker-protocol'
+
+const AGENT = 'durable-test-agent'
+const SECRET = 'marker-secret-value'
+let root: string
+let service: TraceObservationService
+let sessionDir: string
+let generation: number
+
+const record: TraceSessionCaller['record'] = {
+  sessionId: 'session-raw-id',
+  provider: AGENT,
+  location: {
+    executionHostId: 'local',
+    wslDistro: null,
+    workspaceId: ALPHA_WORKSPACE,
+    workspaceKind: 'git-worktree'
+  }
+}
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 25) })
+  generation = 0
+  root = mkdtempSync(join(tmpdir(), 'quirky-durable-trace-'))
+  sessionDir = join(root, 'session')
+  mkdirSync(sessionDir, { recursive: true })
+  service = new TraceObservationService({
+    directory: join(root, 'observe'),
+    hostId: async () => 'host-raw-id',
+    consentHost: async () => 'host-raw-id',
+    catalog: async () => TRACE_CATALOG
+  })
+  await service.start()
+})
+
+afterEach(() => {
+  service.stop()
+  vi.useRealTimers()
+  rmSync(root, { recursive: true, force: true })
+})
+
+async function enable(exportTo: string[] = []) {
+  await service.enable({
+    project: ALPHA,
+    agent: AGENT,
+    workspaces: null,
+    branches: null,
+    holdouts: [],
+    exportTo,
+    limits: { maxAgeDays: 14, maxBytes: 1024 * 1024 }
+  })
+}
+
+function gate(): TraceCollectionGate {
+  return observedChatCollection({ service: () => service, record: () => record })
+}
+
+function exporter(gateToUse: TraceCollectionGate) {
+  generation += 1
+  return new DurableTraceExport({
+    gate: gateToUse,
+    scope: { host: 'local', workspace: ALPHA_WORKSPACE, session: 'session-raw-id', agent: AGENT },
+    directory: sessionDir,
+    generation: `generation-${generation}`,
+    producer: 'pi-durable',
+    producerVersion: '0.1.2',
+    origin: generation === 1 ? 'new' : 'resume',
+    attempt: 'conversation-1',
+    log: () => {}
+  })
+}
+
+function frame(cursor: number, events: PiDurableChatEvent[]): PiDurableChatFrame {
+  return { type: 'chat', cursor, events }
+}
+
+function runEvents(run: number, request: string): PiDurableChatEvent[] {
+  return [
+    { kind: 'run', run, requests: [request] },
+    { kind: 'answer', answer: 41, text: `answer mentioning ${SECRET}`, done: true }
+  ]
+}
+
+function toolDone(tool: number, name: string, failed = false): PiDurableChatEvent {
+  return {
+    kind: 'tool',
+    tool,
+    name,
+    input: { command: SECRET },
+    state: failed ? 'failed' : 'completed',
+    output: SECRET
+  }
+}
+
+async function tick() {
+  for (let at = 0; 10 > at; at += 1) {
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+}
+
+async function stored() {
+  const page = await service.readAsPerson(ALPHA, AGENT, { limit: 256 })
+  return page.status === 'page' ? page.events : []
+}
+
+function turnCall(
+  attempt: string,
+  micros: number | null,
+  uncertain: boolean
+): PiDurableModelCallFact {
+  return {
+    attempt,
+    provider: 'anthropic',
+    model: 'claude-opus',
+    kind: 'turn',
+    requests: ['req-1'],
+    end: 'answered',
+    servedModel: 'claude-opus',
+    spendRefused: false,
+    spent: {
+      state: uncertain ? 'uncertain' : 'settled',
+      settledMicros: micros,
+      costKind: 'priced',
+      usage: { inputTokens: 100, outputTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0 }
+    }
+  }
+}
+
+function hangingGate() {
+  let releaseNow: () => void = () => {}
+  let enteredNow: () => void = () => {}
+  const hang = new Promise((resolve) => {
+    releaseNow = () => resolve(undefined)
+  })
+  const entered = new Promise((resolve) => {
+    enteredNow = () => resolve(undefined)
+  })
+  const base = gate()
+  const wrapped: TraceCollectionGate = async (scope) => {
+    const grant = await base(scope)
+    if (grant === null) {
+      return null
+    }
+    return {
+      ...grant,
+      accept: async (events) => {
+        enteredNow()
+        await hang
+        return grant.accept(events)
+      }
+    }
+  }
+  return { wrapped, entered, release: () => releaseNow() }
+}
+
+it('exports committed runs, tools and settlements, and nothing sensitive', async () => {
+  await enable()
+  const adapter = exporter(gate())
+  const first = frame(3, [
+    ...runEvents(5, 'req-1'),
+    { kind: 'tool', tool: 12, name: 'read', input: null, state: 'running' },
+    toolDone(12, 'read'),
+    toolDone(13, 'bash', true)
+  ])
+  adapter.observe(first)
+  adapter.observe(first)
+  adapter.observe(
+    frame(4, [
+      { kind: 'answer', answer: 41, text: 'partial live text', done: false },
+      { kind: 'run-ended', run: 5, reason: null }
+    ])
+  )
+  await adapter.settledThrough(4)
+  const events = await stored()
+  expect(events.map((event) => event.type)).toEqual(['launch', 'tool', 'tool', 'settlement'])
+  expect(events[1]).toMatchObject({ outcome: 'success', coverage: { missing: ['tool_start'] } })
+  expect(events[2]).toMatchObject({ outcome: 'failure' })
+  expect(events[3]).toMatchObject({ target: 'turn', outcome: 'success' })
+  const text = JSON.stringify(events)
+  expect(text).not.toContain(SECRET)
+  expect(text).not.toContain('session-raw-id')
+  expect(text).not.toContain('req-1')
+  expect(text).not.toContain('partial live text')
+  const graph = projectTrajectory(events)
+  expect(graph.attempts).toHaveLength(1)
+  expect(graph.attempts[0]?.outcome).toEqual({ unknown: 'missing_settlement' })
+  expect(graph.attempts[0]?.nodes.filter((node) => node.type === 'tool')).toHaveLength(2)
+  expect(graph.attempts[0]?.nodes.find((node) => node.type === 'settlement')?.outcome).toBe(
+    'success'
+  )
+  adapter.close()
+})
+
+it('settles without storing when collection is off', async () => {
+  const adapter = exporter(gate())
+  adapter.observe(frame(3, [...runEvents(5, 'req-1'), toolDone(12, 'read')]))
+  await adapter.settledThrough(3)
+  expect(existsSync(join(root, 'observe'))).toBe(false)
+  adapter.close()
+})
+
+it('replays after a restart mid-export without counting twice', async () => {
+  await enable()
+  const held = hangingGate()
+  const first = exporter(held.wrapped)
+  const committed = frame(3, [...runEvents(5, 'req-1'), toolDone(12, 'read')])
+  first.observe(committed)
+  await held.entered
+  first.close()
+  const second = exporter(gate())
+  second.observe(committed)
+  await second.settledThrough(3)
+  held.release()
+  await tick()
+  const events = await stored()
+  expect(events.filter((event) => event.type === 'tool')).toHaveLength(1)
+  expect(
+    projectTrajectory(events).attempts[0]?.nodes.filter((node) => node.type === 'tool')
+  ).toHaveLength(1)
+  second.close()
+})
+
+it('marks a turn whose start it never saw and leaves a missing terminal open', async () => {
+  await enable()
+  const adapter = exporter(gate())
+  adapter.observe(frame(1, [{ kind: 'run-ended', run: 9, reason: null }]))
+  adapter.observe(frame(2, [...runEvents(10, 'req-2'), toolDone(12, 'read')]))
+  await adapter.settledThrough(2)
+  adapter.close()
+  const events = await stored()
+  const settlements = events.filter((event) => event.type === 'settlement')
+  expect(settlements).toHaveLength(1)
+  expect(settlements[0]?.coverage.missing).toContain('capture_started_late')
+  const graph = projectTrajectory(events)
+  expect(graph.attempts[0]?.outcome).toEqual({ unknown: 'missing_settlement' })
+  expect(graph.attempts[0]?.nodes.filter((node) => node.type === 'tool')).toHaveLength(1)
+})
+
+it('counts a late cost correction once', async () => {
+  await enable()
+  const adapter = exporter(gate())
+  adapter.observe(frame(1, runEvents(5, 'req-1')))
+  adapter.modelCall(turnCall('attempt-1', null, true))
+  adapter.modelCall(turnCall('attempt-1', 4200, false))
+  adapter.observe(frame(2, [{ kind: 'run-ended', run: 5, reason: null }]))
+  await adapter.settledThrough(2)
+  const events = await stored()
+  const usage = events.flatMap((event) => (event.type === 'usage' ? [event] : []))
+  expect(usage).toHaveLength(1)
+  expect(usage[0]?.revision).toBe(2)
+  expect(usage[0]?.cost).toEqual({ currency: 'USD', micros: '4200', quality: 'estimated' })
+  const total = usage.reduce(
+    (sum, event) => sum + ('micros' in event.cost ? Number(event.cost.micros) : 0),
+    0
+  )
+  expect(total).toBe(4200)
+  adapter.close()
+})
+
+it('keeps a child that ends before its parent turn settles', async () => {
+  await enable()
+  const adapter = exporter(gate())
+  adapter.observe(frame(1, [...runEvents(5, 'req-1'), ...runEvents(6, 'req-2')]))
+  adapter.modelCall({
+    ...turnCall('child-1', 700, false),
+    kind: 'delegate',
+    requests: ['req-2']
+  })
+  adapter.observe(
+    frame(2, [
+      { kind: 'run-ended', run: 5, reason: null },
+      { kind: 'run-ended', run: 6, reason: null }
+    ])
+  )
+  await adapter.settledThrough(2)
+  const events = await stored()
+  expect(events.filter((event) => event.type === 'child')).toHaveLength(2)
+  expect(events.filter((event) => event.type === 'usage')).toHaveLength(1)
+  expect(events.filter((event) => event.type === 'settlement')).toHaveLength(2)
+  const graph = projectTrajectory(events)
+  expect(graph.attempts[0]?.nodes.find((node) => node.type === 'child')?.outcome).toBe('success')
+  adapter.close()
+})
+
+it('keeps the approved local trace while an exporter is down', async () => {
+  const store = new FakeExporter(join(root, 'exporter.json'))
+  service.connectStore(store)
+  await enable(['fake.exporter'])
+  store.offline = true
+  const adapter = exporter(gate())
+  adapter.observe(frame(1, [...runEvents(5, 'req-1'), toolDone(12, 'read')]))
+  await adapter.settledThrough(1)
+  expect(await stored()).toHaveLength(2)
+  expect(store.read().exported).toEqual([])
+  adapter.close()
+})
+
+it('does not restore erased history from a delivery that was in flight', async () => {
+  await enable()
+  const held = hangingGate()
+  const adapter = exporter(held.wrapped)
+  adapter.observe(frame(1, [...runEvents(5, 'req-1'), toolDone(12, 'read')]))
+  await held.entered
+  await service.erase(ALPHA, AGENT)
+  held.release()
+  await adapter.settledThrough(1)
+  expect(await stored()).toEqual([])
+  adapter.close()
+  vi.setSystemTime(new Date(Date.UTC(2026, 11, 25, 0, 5)))
+  const again = exporter(gate())
+  again.observe(frame(50, [...runEvents(7, 'req-7'), toolDone(21, 'read')]))
+  await again.settledThrough(50)
+  const events = await stored()
+  expect(events.map((event) => event.type)).toEqual(['launch', 'tool'])
+  expect(JSON.stringify(events)).not.toContain(SECRET)
+  again.close()
+})
