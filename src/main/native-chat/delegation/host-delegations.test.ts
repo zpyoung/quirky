@@ -7,15 +7,16 @@ import { HostDelegations } from './host-delegations'
 
 const NEWER = { v: 2 }
 
-it.each<[string, AgentSessionLaunchBounds | typeof NEWER]>([
+const LIMITS: [string, AgentSessionLaunchBounds | typeof NEWER][] = [
   ['a time limit', { v: 1, activeMs: 60_000 }],
   ['a cost limit', { v: 1, costMicros: 1_000_000 }],
   ['no settings of the person', { v: 1, isIsolated: true }],
   ['read-only tools', { v: 1, isIsolated: true, access: 'read-only' }],
   ['bounds of a newer build', NEWER]
-])('starts no specialist for a chat with %s', async (_name, launchBounds) => {
-  const rig = createConsultRig()
-  Object.assign(rig.records.get(LEAD) ?? {}, { launchBounds })
+]
+
+/** What the lead hears when it hands out one task, for which nothing may be recorded or made. */
+async function refusedStart(rig: ReturnType<typeof createConsultRig>) {
   const service = createConsultService(rig.ports)
   const journalDatabase = vi.fn(() => {
     throw new Error('Nothing may be recorded')
@@ -48,11 +49,27 @@ it.each<[string, AgentSessionLaunchBounds | typeof NEWER]>([
     },
     new AbortController().signal
   )
+  expect(rig.created).toEqual([])
+  expect(journalDatabase).not.toHaveBeenCalled()
+  return answer
+}
 
-  expect(answer).toMatchObject({
+it.each(LIMITS)('starts no specialist for a chat with %s', async (_name, launchBounds) => {
+  const rig = createConsultRig()
+  Object.assign(rig.records.get(LEAD) ?? {}, { launchBounds })
+  expect(await refusedStart(rig)).toMatchObject({
     status: 'refused',
     text: expect.stringContaining('started with limits')
   })
-  expect(rig.created).toEqual([])
-  expect(journalDatabase).not.toHaveBeenCalled()
+})
+
+it('starts no specialist for a chat whose loop pays for no more, and says why', async () => {
+  const rig = createConsultRig()
+  const startRefusal = vi.fn(async () => 'The loop is paused.')
+  rig.ports.payer = { startRefusal }
+  expect(await refusedStart(rig)).toMatchObject({
+    status: 'refused',
+    text: expect.stringContaining('The loop is paused.')
+  })
+  expect(startRefusal).toHaveBeenCalledWith(LEAD)
 })

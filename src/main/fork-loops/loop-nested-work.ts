@@ -17,7 +17,7 @@ import {
   nestedOperationId,
   recordNestedRun
 } from './loop-nested-spending'
-import type { LoopNestedWorkStore, NestedSession } from './loop-nested-work-store'
+import { isAtWork, type LoopNestedWorkStore, type NestedSession } from './loop-nested-work-store'
 import type { LoopStore } from './loop-store'
 import type {
   LoopPayer,
@@ -175,7 +175,9 @@ export class LoopNestedWork implements NestedWorkHost {
       return { status: 'free' }
     }
     const isPerson = cause?.isPerson ?? false
-    if (isPerson && isOver(loop)) {
+    // a loop that is being stopped can't take on a new agent of theirs either
+    const isEnding = !continues && this.stopping.has(loop.id)
+    if (isPerson && (isOver(loop) || isEnding)) {
       // from here on the run is theirs, or its next stage would be refused again
       if (origin.kind === 'plugin' && leaseId) {
         store.releaseLease(origin.projectKey, leaseId)
@@ -185,7 +187,10 @@ export class LoopNestedWork implements NestedWorkHost {
       }
       return { status: 'free' }
     }
-    await this.following.refresh(loop.id)
+    // nothing refuses a person, whose chat may be held shut while it is replaced
+    if (!isPerson) {
+      await this.following.refresh(loop.id)
+    }
     const joining =
       continues && !linked
         ? { ...continues, before: await this.costBefore(continues, start.agent) }
@@ -220,10 +225,16 @@ export class LoopNestedWork implements NestedWorkHost {
     return { status: 'paid', run: this.runOf(run, origin, joining, known) }
   }
 
-  /** Why the agent of this chat may not go on by itself; null for a chat no loop pays for. */
-  correctionRefusal(chatSessionId: string): 'stopped' | 'cost-limit' | null {
+  /** Why the agent of this chat may use no more; null for a chat no loop pays for. */
+  chatRefusal(chatSessionId: string): NestedRefusal | null {
     const linked = this.canRead() ? this.linkTo({ ...NOBODY, chatSessionId }) : null
-    const refusal = linked && this.refusalOf(linked.loopId, linked.opId)
+    // only a person starts one again that ended with its loop
+    const isTheirs = linked?.stop === 'proven' && isAtWork(linked.lastSeen)
+    return linked && !isTheirs ? this.refusalOf(linked.loopId, linked.opId) : null
+  }
+
+  correctionRefusal(chatSessionId: string): 'stopped' | 'cost-limit' | null {
+    const refusal = this.chatRefusal(chatSessionId)
     return refusal && (refusal === 'ended' || refusal === 'paused' ? 'stopped' : 'cost-limit')
   }
 
@@ -340,6 +351,7 @@ export class LoopNestedWork implements NestedWorkHost {
   }
 
   private linkTo(caller: NestedCaller): NestedSession | null {
+    const chat = caller.chatSessionId && this.deps.agents.leadOf(caller.chatSessionId)
     return (
       this.deps.store.openSessions().find((session) => {
         const { address } = session
@@ -348,7 +360,7 @@ export class LoopNestedWork implements NestedWorkHost {
         }
         const { surface, sessionId, handle, paneKey } = address
         return surface === 'chat'
-          ? sessionId === caller.chatSessionId
+          ? sessionId === chat
           : (handle === caller.terminalHandle && caller.terminalHandle !== null) ||
               isLoopsOwnAgent(caller, { paneKey, ptyId: null, agentPanes: [] }, this.deps.runtime)
       }) ?? null

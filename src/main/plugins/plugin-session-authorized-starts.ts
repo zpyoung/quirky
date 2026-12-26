@@ -14,7 +14,7 @@ import type { RequestScope } from './plugin-requests'
 import { projectWorkspaces, requireSessionGrant } from './plugin-session-project-scope'
 import { sessionWorkspace } from './plugin-session-workspaces'
 import type { ContinueRefusal, SessionsPort } from './plugin-sessions'
-import type { LoopWorkCause, NestedAddress, NestedRun } from '../fork-loops/loop-nested-start'
+import { chatAddress, type LoopWorkCause, type NestedRun } from '../fork-loops/loop-nested-start'
 
 export type StartScope = {
   plugin: ValidDiscoveredPlugin
@@ -196,17 +196,6 @@ async function startInScope<Result extends StartResult>(
     leases.trackWorkerSession(plugin.pluginKey, params.leaseId, parsed.sessionId)
   }
   return parsed
-}
-
-function chatAddress(sessionId: string, workspaceId: string): NestedAddress {
-  return {
-    surface: 'chat',
-    sessionId,
-    handle: sessionId,
-    paneKey: null,
-    workspaceId,
-    startedAt: new Date().toISOString()
-  }
 }
 
 /** One more message in a chat, under the grant, lease and child checks its start had. */

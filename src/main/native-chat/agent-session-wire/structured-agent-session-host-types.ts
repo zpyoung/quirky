@@ -1,4 +1,4 @@
-import type { CorrectionSpending } from '../check-plan/check-corrections'
+import type { ChatPayer } from '../chat-payer'
 import type { StructuredAgentSessionLimitEndings } from './structured-agent-session-limits'
 import type { StructuredAgentSessionStatusObserverOptions } from './structured-agent-session-status-observation'
 import type { SubmissionRejectionFact } from '../../../shared/agent-session-failure'
@@ -160,7 +160,7 @@ export type StructuredAgentSessionHostDeps = {
   /** What Observe holds of a chat's turn; absent, nothing is collected. */
   chatTurnTrace?: ReadChatTurnTrace
   /** Loops on this host that pay for a chat; absent, no chat has one. */
-  correctionSpending?: CorrectionSpending
+  chatPayer?: ChatPayer
   /** Which project's knowledge a workspace shares; absent, its chats have none. */
   resolveWorkspaceProject?: (
     workspaceId: string

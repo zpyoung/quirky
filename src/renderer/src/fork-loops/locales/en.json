@@ -560,7 +560,7 @@
           },
           "scope": "Counts the loop's own sessions, checks and model calls, not work an agent starts elsewhere, such as pipelines, other terminals or Codex subagents.",
           "nested": {
-            "scope": "Also counts agents that this loop's agents start through Quirky, such as pipeline stages and Pi-Bolt chats. Doesn't count Codex or Pi subagents, or programs an agent starts itself. A time limit covers the loop's own turns only.",
+            "scope": "Also counts agents that this loop's agents start through Quirky, such as pipeline stages and Pi-Bolt chats. A chat counts with the specialists and peers that work for it, and a chat you start fresh from it counts too. Doesn't count Codex or Pi subagents, or programs an agent starts itself. A time limit covers the loop's own turns only.",
             "stage": "Pipeline stage, {{agent}}",
             "chat": "{{agent}} chat",
             "terminal": "{{agent}} in a terminal",

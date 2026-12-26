@@ -4,11 +4,12 @@ import type { LoopBudgetStore } from './loop-budget-store'
 import type { StoredLoop } from './loop-database'
 import type { FoundStart, NestedAgents } from './loop-nested-agents'
 import { bindNestedSource, dropNestedRun, reopenNestedRun } from './loop-nested-spending'
-import type {
-  LoopNestedWorkStore,
-  NestedSeen,
-  NestedSession,
-  NestedSessionPatch
+import {
+  isAtWork,
+  type LoopNestedWorkStore,
+  type NestedSeen,
+  type NestedSession,
+  type NestedSessionPatch
 } from './loop-nested-work-store'
 import type { LoopStore } from './loop-store'
 import type { ProviderSessionCost } from '../usage/provider-session-cost'
@@ -44,10 +45,6 @@ function isPlaced(session: NestedSession): session is Placed {
 
 function isResting(seen: NestedSeen): boolean {
   return seen === 'idle' || seen === 'exited'
-}
-
-function isAtWork(seen: NestedSeen): boolean {
-  return seen === 'starting' || seen === 'working' || seen === 'waiting'
 }
 
 /**

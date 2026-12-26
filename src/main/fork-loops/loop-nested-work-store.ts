@@ -10,6 +10,10 @@ import {
 const SeenSchema = z.enum(['starting', 'working', 'waiting', 'idle', 'exited', 'unknown'])
 export type NestedSeen = z.infer<typeof SeenSchema>
 
+export function isAtWork(seen: NestedSeen): boolean {
+  return seen === 'starting' || seen === 'working' || seen === 'waiting'
+}
+
 /** How the loop's stop went for one agent. An `unproven` one may still run. */
 const StopSchema = z.enum(['requested', 'proven', 'unproven'])
 
