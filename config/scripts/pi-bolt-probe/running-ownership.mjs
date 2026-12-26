@@ -58,9 +58,9 @@ const refusesOtherCalls = (port, calls) =>
 /**
  * `use` gets the running plugins with what a person and an owner's agent do to them. `launches` are
  * the agents that were started to ask an owner something, with when each start began and ended, and
- * `workers` those that other plugins started. `options` are those of `withPluginService`.
+ * `workers` those that other plugins started.
  */
-export async function withOwnership(host, { releases, clock }, use, options) {
+export async function withOwnership(host, { releases, clock }, use) {
   const launches = []
   const workers = []
   let losesReply = null
@@ -162,93 +162,87 @@ export async function withOwnership(host, { releases, clock }, use, options) {
       }
     }
   }
-  await withPluginService(
-    host,
-    releases,
-    portsOf,
-    async (running) => {
-      const { service } = running
-      const project = PLUGIN_WORKSPACES['git-worktree'].grant
-      const invoke = (command, input, caller, ...agent) =>
-        service.invokeCommand(OWNERSHIP, command, input, caller, ...agent)
-      /** A tool call from a terminal; `as` is the agent that Quirky found running there. */
-      const callAs = (as, name, input, projectKey = project) =>
-        invoke('tools.dispatch', { method: 'call', projectKey, name, input }, CLI, () => as)
-      const call = async (name, input, projectKey) => {
-        const answer = await callAs(null, name, input, projectKey)
-        assert.ok(answer.ok, JSON.stringify(answer))
-        return answer.value
-      }
-      const act = async (change, projectKey = project) => {
-        const done = await invoke('panel.action', { projectKey, change }, DESKTOP)
-        assert.ok(done.ok, JSON.stringify(done))
-        return done.value
-      }
-      const inWorkstreams = async (name, input, projectKey = project) => {
+  await withPluginService(host, releases, portsOf, async (running) => {
+    const { service } = running
+    const project = PLUGIN_WORKSPACES['git-worktree'].grant
+    const invoke = (command, input, caller, ...agent) =>
+      service.invokeCommand(OWNERSHIP, command, input, caller, ...agent)
+    /** A tool call from a terminal; `as` is the agent that Quirky found running there. */
+    const callAs = (as, name, input, projectKey = project) =>
+      invoke('tools.dispatch', { method: 'call', projectKey, name, input }, CLI, () => as)
+    const call = async (name, input, projectKey) => {
+      const answer = await callAs(null, name, input, projectKey)
+      assert.ok(answer.ok, JSON.stringify(answer))
+      return answer.value
+    }
+    const act = async (change, projectKey = project) => {
+      const done = await invoke('panel.action', { projectKey, change }, DESKTOP)
+      assert.ok(done.ok, JSON.stringify(done))
+      return done.value
+    }
+    const inWorkstreams = async (name, input, projectKey = project) => {
+      const done = await service.invokeCommand(
+        WORKSTREAMS,
+        'tools.dispatch',
+        { method: 'call', projectKey, name, input },
+        CLI
+      )
+      assert.ok(done.ok, JSON.stringify(done))
+      return done.value
+    }
+    /** The agent that was started to answer for a domain. */
+    const ownerOf = (domain, worktreeId) => ({
+      agent: 'claude',
+      worktreeId,
+      terminalHandle: `terminal-${domain}`,
+      processIncarnation: `${domain}-1`,
+      sessionId: `owner-of-${domain}`
+    })
+    await use({
+      ...running,
+      launches,
+      workers,
+      /** From now on an owner's start ends once `count` have begun, which this answers. Owners started
+       *  one after another never meet. */
+      ownersMeet(count) {
+        meeting = { ...Promise.withResolvers(), count, there: 0 }
+        setTimeout(meeting.resolve, MEET_MS, false).unref()
+        return meeting.promise
+      },
+      /** The next worker starts, and whoever asked never hears of it. Resolves once it has started. */
+      loseNextReply() {
+        losesReply = Promise.withResolvers()
+        return losesReply.promise
+      },
+      /** What a person does in a plugin's panel. */
+      inPanel: (pluginKey, command, input) =>
+        service.invokeCommand(pluginKey, command, input, DESKTOP),
+      /** The titles say whose agent was started. */
+      asked: () => launches.map(({ title }) => title),
+      call,
+      callAs,
+      act,
+      ownerOf,
+      inWorkstreams,
+      /** The person's answer in Workstreams, the only place they are asked. */
+      async answerAsPerson(workstreamId, decisionId, answer) {
         const done = await service.invokeCommand(
           WORKSTREAMS,
-          'tools.dispatch',
-          { method: 'call', projectKey, name, input },
-          CLI
+          'panel.action',
+          {
+            projectKey: project,
+            action: 'decision.answer',
+            payload: { workstreamId, decisionId, text: null, ...answer }
+          },
+          DESKTOP
         )
         assert.ok(done.ok, JSON.stringify(done))
-        return done.value
-      }
-      /** The agent that was started to answer for a domain. */
-      const ownerOf = (domain, worktreeId) => ({
-        agent: 'claude',
-        worktreeId,
-        terminalHandle: `terminal-${domain}`,
-        processIncarnation: `${domain}-1`,
-        sessionId: `owner-of-${domain}`
-      })
-      await use({
-        ...running,
-        launches,
-        workers,
-        /** From now on an owner's start ends once `count` have begun, which this answers. Owners started
-         *  one after another never meet. */
-        ownersMeet(count) {
-          meeting = { ...Promise.withResolvers(), count, there: 0 }
-          setTimeout(meeting.resolve, MEET_MS, false).unref()
-          return meeting.promise
-        },
-        /** The next worker starts, and whoever asked never hears of it. Resolves once it has started. */
-        loseNextReply() {
-          losesReply = Promise.withResolvers()
-          return losesReply.promise
-        },
-        /** What a person does in a plugin's panel. */
-        inPanel: (pluginKey, command, input) =>
-          service.invokeCommand(pluginKey, command, input, DESKTOP),
-        /** The titles say whose agent was started. */
-        asked: () => launches.map(({ title }) => title),
-        call,
-        callAs,
-        act,
-        ownerOf,
-        inWorkstreams,
-        /** The person's answer in Workstreams, the only place they are asked. */
-        async answerAsPerson(workstreamId, decisionId, answer) {
-          const done = await service.invokeCommand(
-            WORKSTREAMS,
-            'panel.action',
-            {
-              projectKey: project,
-              action: 'decision.answer',
-              payload: { workstreamId, decisionId, text: null, ...answer }
-            },
-            DESKTOP
-          )
-          assert.ok(done.ok, JSON.stringify(done))
-        },
-        panel: (projectKey = project) => invoke('panel.read', { projectKey }, DESKTOP),
-        /** The plugins' clock from now on, in minutes ahead of ours. */
-        setAhead: (minutes) => writeFileSync(clock, String(minutes * 60_000)),
-        /** What the plugin's own job does each minute, which waits for our clock. */
-        follow: (changeId) => call('ownership_consult', { changeId, domains: ['notes'] })
-      })
-    },
-    options
-  )
+      },
+      panel: (projectKey = project) => invoke('panel.read', { projectKey }, DESKTOP),
+      /** The plugins' clock from now on, in minutes ahead of ours. */
+      setAhead: (minutes) => writeFileSync(clock, String(minutes * 60_000)),
+      /** What the plugin's own job does each minute, which waits for our clock. */
+      follow: (changeId) => call('ownership_consult', { changeId, domains: ['notes'] })
+    })
+  })
 }

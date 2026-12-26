@@ -2,7 +2,6 @@
 // change turns out to touch a contract nobody planned. The four plugins run as they are released.
 
 import assert from 'node:assert/strict'
-import { setup } from '../../../plugins/issues/src/import/setup.mjs'
 import { change, FILES, ownedChat, plans, runs, status } from './owned-chat.mjs'
 import { withOwnership } from './running-ownership.mjs'
 import { PLUGIN_WORKSPACES } from './running-plugin-service.mjs'
@@ -120,8 +119,7 @@ const restartCase = {
       assert.equal(plugins.workers.length, 1)
       assert.equal((await pipelines(plugins, 'runs_list', {})).runs.length, 1)
     }
-    const prepare = (profile) => setup({ profile, action: 'empty', approval: undefined })
-    await withOwnership(host, await rig.packAll(PLUGINS), use, { prepare })
+    await withOwnership(host, await rig.packAll(PLUGINS), use)
   }
 }
 

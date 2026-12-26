@@ -23,7 +23,7 @@ export const PLUGIN_WORKSPACES = {
  * worker process. The catalog of projects and where each workspace is are given, and `portsOf` adds
  * what else the plugins may use of the host.
  */
-export async function withPluginService(host, releases, portsOf, run, { prepare } = {}) {
+export async function withPluginService(host, releases, portsOf, run) {
   const root = mkdtempSync(path.join(tmpdir(), 'quirky-plugin-service-'))
   const hostEntryPath = path.join(root, 'plugin-host-entry.cjs')
   await build({
@@ -35,7 +35,6 @@ export async function withPluginService(host, releases, portsOf, run, { prepare 
     format: 'cjs',
     logLevel: 'error'
   })
-  await prepare?.(root)
   const keys = Object.keys(releases)
   for (const sourcePath of Object.values(releases)) {
     const installed = await host.installPluginFromLocalPath({
