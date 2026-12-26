@@ -175,7 +175,8 @@ describe('matcher findings in loop signals', () => {
   it('does not report the same evidence twice when signals already explain it', () => {
     const attempts = replay([failed(), failed(), failed(), failed()])
     const findings = findLoopAttemptSignals({ attempts, droppedAttempts: 0 })
-    expect(findings.map(({ signal }) => signal)).toEqual(['stagnation', 'fixation'])
+    // Stagnation already explains these attempts; the matcher finding must not duplicate it.
+    expect(findings.map(({ signal }) => signal)).toEqual(['stagnation'])
   })
 
   it('keeps two repeats below the fixation window', () => {
