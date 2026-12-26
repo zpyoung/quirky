@@ -13,6 +13,7 @@ import type {
   StructuredAgentAdapterContext,
   StructuredAgentRuntimeRegistration
 } from '../runtime/structured-agent-runtime-registration-types'
+import { agentSessionPinnedLaunchDirectory } from '../runtime/agent-session-record-launch-directory'
 import { piDurableModelAccess, PRACTICE_MODEL_ID } from './durable-model-access'
 import { PiDurableSessionAdapter } from './durable-session-adapter'
 import {
@@ -90,6 +91,30 @@ export function piDurableRuntimeRegistration(
         profile,
         models,
         chosenModel,
+        tools: {
+          resolveWorkspacePath: context.deps.resolveWorkspacePath,
+          pinnedPath: (sessionId) => {
+            const record = context.store.getRecord(sessionId)
+            return record ? (agentSessionPinnedLaunchDirectory(record) ?? null) : null
+          },
+          readCheckPlan: (sessionId) => {
+            const plan = context.host()?.checkPlan.of(sessionId)
+            return plan
+              ? {
+                  current: () => plan.current(),
+                  files: () => plan.files(),
+                  decideCorrection: (run) => plan.decideCorrection(run),
+                  settleCorrection: (operationId, state) =>
+                    plan.settleCorrection(operationId, state)
+                }
+              : null
+          },
+          correctionsLeft: (sessionId) => {
+            const checkPlan = context.host()?.checkPlan
+            const spent = checkPlan?.spent(sessionId)
+            return checkPlan && spent ? checkPlan.correctionsLeft(spent) : null
+          }
+        },
         resolveLaunch: composeStructuredLaunch(
           definition,
           structuredAgentLaunchSources(context),

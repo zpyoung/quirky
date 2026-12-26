@@ -3,7 +3,10 @@
 A separate, experimental agent for trying work that survives a killed worker, a crash or a restart.
 
 **It calls no AI model unless you approve one.** Until then its answers are fixed practice text and it asks
-for no sign-in. Its edits only touch a file in its own session folder. Every chat says which it is in its first
+for no sign-in. Its practice edits only touch a file in its own session folder. With an approved model it can
+also read and write files in the chat's workspace, but only through this computer: each write waits for your
+approval of that exact edit, never overwrites a file that changed since it was read, and is refused when the
+workspace moved or the chat was stopped. Every chat says which it is in its first
 line. Use it to try the recovery, not to get work done. As for any other chat, Quirky itself can ask the agent you chose
 under Settings to name a chat from its first message. Turn off automatic chat names to stop that.
 
@@ -106,6 +109,9 @@ answered, its limits, price source and amount. It has no message text and no key
 - **Add images, compact the chat when you ask, or show token use.** With an approved model it compacts a long chat
   itself.
 - **Go on without its saved session.** If the file is gone, the chat says so and stays readable.
+- **Run shell commands or load extensions.** Its only workspace tools are reading and writing one text file at a
+  time, through this computer. There is no shell to escape the workspace boundary or to redo a write nobody
+  can prove happened.
 
 ## Files
 

@@ -34,7 +34,15 @@ const chatEventSchema = z.discriminatedUnion('kind', [
     detail: z.string().optional()
   }),
   /** A Stop took this message back before any run reached it. */
-  z.object({ kind: z.literal('withdrawn'), request: z.string() })
+  z.object({ kind: z.literal('withdrawn'), request: z.string() }),
+  /** A child conversation a tool started, projected for work no chat tab is open for. */
+  z.object({
+    kind: z.literal('child'),
+    child: z.string(),
+    parent: z.string(),
+    state: z.enum(['running', 'waiting', 'completed', 'failed', 'cancelled']),
+    detached: z.boolean()
+  })
 ])
 
 export type PiDurableChatEvent = z.infer<typeof chatEventSchema>
@@ -70,6 +78,50 @@ const modelRequestSchema = z.object({
 })
 export type PiDurableModelRequest = z.infer<typeof modelRequestSchema>
 
+/** A scoped tool the worker asks this host to run in the chat's workspace; answered by `tool-answer`. */
+const toolRequestSchema = z.object({
+  type: z.literal('tool-request'),
+  call: z.string(),
+  kind: z.enum(['read', 'write', 'receipt', 'verify']),
+  taskId: z.string().optional(),
+  operationId: z.string().optional(),
+  path: z.string().optional(),
+  content: z.string().optional(),
+  expectedDigest: z.string().nullable().optional(),
+  inputDigest: z.string().optional(),
+  requestKey: z.string().optional()
+})
+export type PiDurableToolRequest = {
+  type: 'tool-request'
+  call: string
+  kind: 'read' | 'write' | 'receipt' | 'verify'
+  taskId?: string
+  operationId?: string
+  path?: string
+  content?: string
+  expectedDigest?: string | null
+  inputDigest?: string
+  requestKey?: string
+}
+
+/** A write parked for the owner; the host opens its card and answers through `tool-approval`. */
+const approvalNeededSchema = z.object({
+  type: z.literal('approval-needed'),
+  taskId: z.string(),
+  path: z.string(),
+  digest: z.string(),
+  bytes: z.number().int().nonnegative(),
+  expiresAt: z.number().int().nonnegative()
+})
+export type PiDurableApprovalNeeded = {
+  type: 'approval-needed'
+  taskId: string
+  path: string
+  digest: string
+  bytes: number
+  expiresAt: number
+}
+
 const errorSchema = z.object({
   name: z.string(),
   message: z.string(),
@@ -97,7 +149,9 @@ const frameSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('failed'), error: errorSchema }),
   chatFrameSchema,
   z.object({ type: z.literal('unproven-edits'), edits: z.array(unprovenEditSchema) }),
-  modelRequestSchema
+  modelRequestSchema,
+  toolRequestSchema,
+  approvalNeededSchema
 ])
 export type PiDurableFrame = z.infer<typeof frameSchema>
 
@@ -108,7 +162,9 @@ const KNOWN_FRAMES = new Set([
   'failed',
   'chat',
   'unproven-edits',
-  'model-request'
+  'model-request',
+  'tool-request',
+  'approval-needed'
 ])
 
 /** Null for a kind of frame this host does not know; throws on a known one it can't read. */

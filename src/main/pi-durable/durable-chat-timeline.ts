@@ -31,7 +31,7 @@ type OpenRun = {
 export const PRACTICE_MODEL_NOTICE =
   'Practice agent. It calls no AI model: its answers are fixed text, and its edits only touch a file in its own session folder.'
 const approvedModelNotice = (model: string): string =>
-  `Practice agent with an approved AI model, ${model}. Its answers come from that model and its edits still only touch a file in its own session folder.`
+  `Practice agent with an approved AI model, ${model}. Its answers come from that model. Its practice edits touch only a file in its own session folder; workspace writes go through this computer and need your approval for each exact edit.`
 /** What providers add to a model's name to say which snapshot of it answered. */
 const SNAPSHOT_DATE = /^(?:[-@:]\d{4}-?\d{2}-?\d{2})?$/
 /** With its zone, because the person who reads it may be far from the host. */
@@ -206,7 +206,35 @@ export class PiDurableChatTimeline {
           kind: 'status',
           text: 'A message that was waiting its turn was taken back by Stop. It was not answered.'
         })
+        return
+      case 'child':
+        this.noteChild(event.child, event.state, event.detached)
     }
+  }
+
+  /** A child task's latest state, visible even when no chat tab is open. */
+  noteChild(child: string, state: string, detached: boolean): void {
+    this.deps.lane.apply([
+      {
+        type: 'item.close',
+        item: this.rowItemId(`child:${child}`),
+        body: {
+          kind: 'status',
+          text: `Child task ${state}${detached ? ' (detached)' : ''}.`
+        }
+      }
+    ])
+  }
+
+  /** What the host's checks said about the answer being given, when they could not certify it. */
+  noteVerification(text: string): void {
+    this.deps.lane.apply([
+      {
+        type: 'item.close',
+        item: this.rowItemId(`verification:${this.open?.turn ?? 'idle'}`),
+        body: { kind: 'status', text, tone: 'warning' }
+      }
+    ])
   }
 
   private run(run: number, requests: string[]): void {

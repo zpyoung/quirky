@@ -12,10 +12,21 @@ export const EditIntents = defineDoc({
   checkpointWhen: () => false
 })
 
-export function recordIntent(api, operation, context) {
+export function recordIntent(api, operation, context, meta) {
   return api.commit(async (tx) => {
     const intents = await tx.doc(EditIntents)
-    intents.byTask[api.taskId] = { operation, state: 'intended' }
+    intents.byTask[api.taskId] = { operation, state: 'intended', ...meta }
+  }, context)
+}
+
+/** The host refused before any effect, so the intent is closed as not applied. */
+export function recordRefused(api, context) {
+  return api.commit(async (tx) => {
+    const intents = await tx.doc(EditIntents)
+    const intent = intents.byTask[api.taskId]
+    if (intent?.state === 'intended') {
+      intent.state = 'not-applied'
+    }
   }, context)
 }
 
@@ -57,10 +68,13 @@ export const editsSettledByPerson = (intents) =>
     .map(([taskId, { operation, state }]) => ({ taskId, operation, outcome: state }))
 
 const WITHOUT_AN_ANSWER = new Set(['interrupted', 'aborted'])
+const WRITE_TOOLS = new Set(['apply_edit', 'write_file'])
 
 /**
  * Settles what the library can only call interrupted: a recorded or receipted edit is reported as
  * applied, and while one stays unproven every further edit is refused, whatever the model asks.
+ * `receiptLookup` is the practice world's boolean in a drill, or an async function the host's
+ * receipts answer for a scoped write.
  */
 export function createUnprovenEditGate({ world, receiptLookup }) {
   const receiptState = (taskId) => {
@@ -69,18 +83,30 @@ export function createUnprovenEditGate({ world, receiptLookup }) {
     }
     return world.hasReceipt(taskId) ? 'applied' : 'not-applied'
   }
+  const resolveReceipt = async (taskId, intent) => {
+    if (typeof receiptLookup === 'function') {
+      return receiptLookup(taskId, intent)
+    }
+    return receiptState(taskId)
+  }
   const gate = defineExtension({
     name: 'unproven-edit-gate',
     hooks: [
       hook(ToolTask, {
         beforeTool: async (call, api, context) => {
-          if (call.name !== 'apply_edit') {
+          if (!WRITE_TOOLS.has(call.name)) {
             return undefined
           }
-          const unproven = unprovenEdits(await api.snapshot(EditIntents, context), receiptState)
-          return unproven.some((edit) => edit.outcome === 'unknown')
-            ? { block: 'An earlier edit may have run. A person has to check it first.' }
-            : undefined
+          const intents = await api.snapshot(EditIntents, context)
+          for (const [taskId, intent] of Object.entries(intents?.byTask ?? {})) {
+            if (intent.state !== 'intended') {
+              continue
+            }
+            if ((await resolveReceipt(taskId, intent)) === 'unknown') {
+              return { block: 'An earlier edit may have run. A person has to check it first.' }
+            }
+          }
+          return undefined
         },
         afterTool: async (_call, result, api, context) => {
           const codes = (result.diagnostics ?? []).map((diagnostic) => diagnostic.code)
@@ -88,7 +114,8 @@ export function createUnprovenEditGate({ world, receiptLookup }) {
           if (!intent || !codes.some((code) => WITHOUT_AN_ANSWER.has(code))) {
             return undefined
           }
-          const applied = intent.state === 'applied' || receiptState(api.taskId) === 'applied'
+          const applied =
+            intent.state === 'applied' || (await resolveReceipt(api.taskId, intent)) === 'applied'
           return applied
             ? {
                 output: [
@@ -101,5 +128,5 @@ export function createUnprovenEditGate({ world, receiptLookup }) {
       })
     ]
   })
-  return { gate, receiptState }
+  return { gate, receiptState, resolveReceipt }
 }

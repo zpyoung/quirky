@@ -1,6 +1,7 @@
 import { defineDoc, LiveDoc, ToolResultEntry } from '@earendil-works/pi-durable'
 import { createChatRuns } from './chat-runs.mjs'
-import { EditIntents, unprovenEdits } from './edit-intents.mjs'
+import { ChildTasks } from './durable-tools.mjs'
+import { EditIntents } from './edit-intents.mjs'
 import { messageText } from './message-text.mjs'
 
 /** The last entry the host's chat has saved, so a reopen sends only what it may have missed. */
@@ -21,9 +22,10 @@ const CUT_SHORT = new Set(['aborted', 'error'])
  * Everything is read back from the database, never from memory, so a replay says the same thing.
  */
 export function createChatFeed(session, send, fail) {
-  const { harness, root, context, receiptState } = session
+  const { harness, root, context, receiptState, resolveReceipt } = session
   const runs = createChatRuns()
   const sentTools = new Map()
+  const sentChildren = new Map()
   const callArguments = new Map()
   /** Messages a Stop took back before any run reached them. */
   const withdrawn = []
@@ -136,14 +138,56 @@ export function createChatFeed(session, send, fail) {
 
   /** An edit still running has no outcome yet; only one whose call is over is in doubt. */
   const readUnproven = async (intents) => {
-    const waiting = unprovenEdits(intents, receiptState).filter(
-      ({ outcome }) => outcome === 'unknown'
+    const entries = Object.entries(intents?.byTask ?? {}).filter(
+      ([, intent]) => intent.state === 'intended'
     )
+    const waiting = []
+    for (const [taskId, intent] of entries) {
+      const outcome = resolveReceipt ? await resolveReceipt(taskId, intent) : receiptState(taskId)
+      if (outcome === 'unknown') {
+        waiting.push({ taskId, operation: intent.operation, outcome })
+      }
+    }
     const { tasks } = waiting.length > 0 ? await harness.inspect(context) : { tasks: [] }
     const live = new Set(tasks.map(({ record }) => String(record.id)))
     return waiting.flatMap(({ taskId, operation }) =>
       live.has(taskId) ? [] : [{ taskId, operation }]
     )
+  }
+
+  /** Child conversations a tool started, projected so a settled child is not read as a lost one. */
+  const readChildEvents = async () => {
+    const doc = await harness.snapshot(ChildTasks, context)
+    const records = Object.values(doc?.byChild ?? {})
+    if (records.length === 0) {
+      return []
+    }
+    const { tasks } = await harness.inspect(context)
+    const events = []
+    for (const record of records) {
+      const live = tasks.filter(
+        ({ record: task }) => String(task.conversationId) === record.childId
+      )
+      const state = record.cancelled
+        ? 'cancelled'
+        : live.some(({ state: taskState }) => taskState.kind === 'sleeping')
+          ? 'waiting'
+          : live.length > 0
+            ? 'running'
+            : 'completed'
+      const key = JSON.stringify([state, record.detached])
+      if (sentChildren.get(record.childId) !== key) {
+        sentChildren.set(record.childId, key)
+        events.push({
+          kind: 'child',
+          child: record.childId,
+          parent: record.parentTaskId,
+          state,
+          detached: record.detached === true
+        })
+      }
+    }
+    return events
   }
 
   /** One transaction, so the live state is never older or newer than the entries beside it. */
@@ -164,6 +208,7 @@ export function createChatFeed(session, send, fail) {
     const events = [
       ...entriesAsEvents(items),
       ...(isWhole ? liveEvents(live) : []),
+      ...(isWhole ? await readChildEvents() : []),
       ...withdrawn.splice(0)
     ]
     if (events.length > 0) {

@@ -34,7 +34,7 @@ export async function readReceipts(directory) {
 }
 
 /** Starts one real worker process; `kill()` sends SIGKILL and waits for the exit. */
-export function startWorker(directory, { guarded, ...drill } = {}, entry) {
+export function startWorker(directory, { guarded, ...drill } = {}, entry, onEvent) {
   const worker = entry ?? (guarded ? SHIPPED_WORKER : LIBRARY_WORKER)
   const child = spawn(
     process.execPath,
@@ -73,6 +73,7 @@ export function startWorker(directory, { guarded, ...drill } = {}, entry) {
       return
     }
     events.push(message)
+    onEvent?.(message)
     for (const waiter of waiting) {
       if (waiter.matches(message)) {
         waiting.delete(waiter)

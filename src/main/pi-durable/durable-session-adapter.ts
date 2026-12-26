@@ -192,15 +192,26 @@ export class PiDurableSessionAdapter implements StructuredAgentRuntimeAdapter {
   routePromptCancel(): { kind: 'dismiss' } {
     return { kind: 'dismiss' }
   }
-  dismissPrompt: NonNullable<StructuredAgentSessionAdapter['dismissPrompt']> = (input) =>
-    this.live(input.sessionId, input.fence).cards.respond(input.itemId, null, input.commit)
-  answerPrompt: StructuredAgentSessionAdapter['answerPrompt'] = (input) =>
-    this.live(input.sessionId, input.fence).cards.respond(
-      input.itemId,
-      input.response,
-      input.commit
-    )
-
+  dismissPrompt: NonNullable<StructuredAgentSessionAdapter['dismissPrompt']> = async (input) => {
+    const session = this.live(input.sessionId, input.fence)
+    if (
+      session.sessionTools?.approvals &&
+      (await session.sessionTools?.approvals.respond(input.itemId, null, input.commit))
+    ) {
+      return
+    }
+    await session.cards.respond(input.itemId, null, input.commit)
+  }
+  answerPrompt: StructuredAgentSessionAdapter['answerPrompt'] = async (input) => {
+    const session = this.live(input.sessionId, input.fence)
+    if (
+      session.sessionTools?.approvals &&
+      (await session.sessionTools?.approvals.respond(input.itemId, input.response, input.commit))
+    ) {
+      return
+    }
+    await session.cards.respond(input.itemId, input.response, input.commit)
+  }
   /** Kept by the host and sent with the next message, so nothing changes under a running one. */
   setOption: StructuredAgentSessionAdapter['setOption'] = async ({ key, value }) => {
     const { models, profile } = this.deps

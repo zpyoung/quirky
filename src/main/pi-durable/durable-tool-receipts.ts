@@ -1,0 +1,167 @@
+import { appendFileSync, existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { EffectIdentity, EffectState } from '../../packages/plugin-sdk/effect-receipts'
+
+export type PiDurableToolEffectMeta = {
+  path: string
+  preimageDigest: string | null
+  postimageDigest: string
+}
+
+export type PiDurableToolEffect = {
+  identity: EffectIdentity
+  state: EffectState
+  meta: PiDurableToolEffectMeta
+  postimageDigest?: string
+  failure?: string
+}
+
+type ReceiptRow =
+  | { row: 'intent'; identity: EffectIdentity; meta: PiDurableToolEffectMeta }
+  | { row: 'applied'; operationId: string; postimageDigest: string }
+  | { row: 'failed'; operationId: string; reason: string }
+  | {
+      row: 'approval'
+      taskId: string
+      digest: string
+      allow: boolean
+      expiresAt: number
+      consumed?: boolean
+    }
+  | { row: 'approval-consumed'; taskId: string; digest: string }
+  | { row: 'approval-withdrawn'; taskId: string }
+
+export type PiDurableToolApprovalRecord = {
+  taskId: string
+  digest: string
+  allow: boolean
+  expiresAt: number
+  consumed: boolean
+  withdrawn: boolean
+}
+
+/**
+ * The host's receipt for every scoped write, beside the session it belongs to. An intent is
+ * saved and synced before the effect, its outcome after, so a crash between the two leaves an
+ * open intent that reconciliation can prove or hold — never a silent repeat. Approvals a person
+ * gave are rows too, so consuming one survives the host restarting.
+ */
+export class PiDurableToolReceipts {
+  private readonly effects = new Map()
+  private readonly approvals = new Map()
+
+  constructor(private readonly directory: string) {
+    this.load()
+  }
+
+  private get file(): string {
+    return join(this.directory, 'tool-effects.jsonl')
+  }
+
+  private load(): void {
+    if (!existsSync(this.file)) {
+      return
+    }
+    for (const line of readFileSync(this.file, 'utf8').split('\n')) {
+      if (!line.trim()) {
+        continue
+      }
+      try {
+        this.apply(JSON.parse(line) as ReceiptRow)
+      } catch {
+        // A crash mid-append can leave one torn last line; it proves nothing either way.
+      }
+    }
+  }
+
+  private apply(row: ReceiptRow): void {
+    if (row.row === 'intent') {
+      this.effects.set(row.identity.operationId, {
+        identity: row.identity,
+        state: 'executing',
+        meta: row.meta
+      })
+    } else if (row.row === 'applied') {
+      const effect = this.effects.get(row.operationId)
+      if (effect) {
+        effect.state = 'succeeded'
+        effect.postimageDigest = row.postimageDigest
+      }
+    } else if (row.row === 'failed') {
+      const effect = this.effects.get(row.operationId)
+      if (effect && effect.state === 'executing') {
+        effect.state = 'failed'
+        effect.failure = row.reason
+      }
+    } else if (row.row === 'approval') {
+      this.approvals.set(`${row.taskId}::${row.digest}`, {
+        taskId: row.taskId,
+        digest: row.digest,
+        allow: row.allow,
+        expiresAt: row.expiresAt,
+        consumed: row.consumed ?? false,
+        withdrawn: false
+      })
+    } else if (row.row === 'approval-consumed') {
+      const record = this.approvals.get(`${row.taskId}::${row.digest}`)
+      if (record) {
+        record.consumed = true
+      }
+    } else if (row.row === 'approval-withdrawn') {
+      for (const record of this.approvals.values()) {
+        if (record.taskId === row.taskId && !record.consumed) {
+          record.withdrawn = true
+        }
+      }
+    }
+  }
+
+  private append(row: ReceiptRow): void {
+    appendFileSync(this.file, `${JSON.stringify(row)}\n`)
+    this.apply(row)
+  }
+
+  stored(operationId: string): PiDurableToolEffect | null {
+    return this.effects.get(operationId) ?? null
+  }
+
+  byTask(taskId: string): PiDurableToolEffect[] {
+    return [...this.effects.values()].filter((effect) => effect.identity.taskId === taskId)
+  }
+
+  recordIntent(identity: EffectIdentity, meta: PiDurableToolEffectMeta): void {
+    this.append({ row: 'intent', identity, meta })
+  }
+
+  recordApplied(operationId: string, postimageDigest: string): void {
+    this.append({ row: 'applied', operationId, postimageDigest })
+  }
+
+  recordFailed(operationId: string, reason: string): void {
+    this.append({ row: 'failed', operationId, reason })
+  }
+
+  approval(taskId: string, digest: string): PiDurableToolApprovalRecord | null {
+    return this.approvals.get(`${taskId}::${digest}`) ?? null
+  }
+
+  recordApproval(taskId: string, digest: string, allow: boolean, expiresAt: number): void {
+    this.append({ row: 'approval', taskId, digest, allow, expiresAt })
+  }
+
+  consumeApproval(taskId: string, digest: string): void {
+    this.append({ row: 'approval-consumed', taskId, digest })
+  }
+
+  withdrawApprovals(taskId: string): void {
+    this.append({ row: 'approval-withdrawn', taskId })
+  }
+
+  withdrawAllApprovals(): void {
+    for (const record of this.approvals.values()) {
+      if (!record.consumed && !record.withdrawn) {
+        this.withdrawApprovals(record.taskId)
+      }
+    }
+  }
+}

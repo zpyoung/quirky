@@ -10,11 +10,19 @@ import {
 } from '@earendil-works/pi-durable'
 import { SqliteStorage } from '@earendil-works/pi-durable/storage/sqlite'
 import { openNodeSqliteDatabase } from '@earendil-works/pi-durable/storage/sqlite/node'
-import { ApprovalGate, createToolExtension } from './durable-tools.mjs'
+import {
+  ApprovalGate,
+  ChildTasks,
+  createScopedApprovalGate,
+  createToolExtension,
+  ToolApproval
+} from './durable-tools.mjs'
 import { createUnprovenEditGate, settleEdit } from './edit-intents.mjs'
 import { openExternalWorld } from './external-world.mjs'
 import { createHoldPoints } from './hold-point.mjs'
 import { createHostModels } from './host-models.mjs'
+import { createHostTools } from './host-tools.mjs'
+import { createVerificationExtension } from './verification.mjs'
 import { claimRequest } from './input-digests.mjs'
 import { acquireOwnerLease } from './owner-lease.mjs'
 import { clearSavedStop, readSavedStop } from './saved-stop.mjs'
@@ -41,12 +49,29 @@ export async function openDurableSession(directory, options = {}) {
   const lease = guarded ? acquireOwnerLease(directory) : null
   const standIn = createStandInModels({ world, hold, ...options.model })
   const hostModels = createHostModels(standIn)
-  const { gate, receiptState } = createUnprovenEditGate({ world, receiptLookup })
+  const hostTools = options.hostTools ? createHostTools(options.askHost) : null
+  const { gate, receiptState, resolveReceipt } = createUnprovenEditGate({
+    world,
+    receiptLookup: hostTools
+      ? async (taskId, intent) => {
+          if (intent?.tool !== 'write_file') {
+            return receiptLookup && typeof receiptLookup !== 'function'
+              ? world.hasReceipt(taskId)
+                ? 'applied'
+                : 'not-applied'
+              : 'unknown'
+          }
+          const reply = await hostTools.call('receipt', { taskId })
+          return reply.ok ? reply.result.state : 'unknown'
+        }
+      : receiptLookup
+  })
   const registry = createRegistry()
   registry.install(
     createToolExtension({
       world,
       hold,
+      hostTools,
       recordsIntents: guarded,
       ciWaits: options.ciWaits === true,
       editPauses: options.editPauses
@@ -54,6 +79,10 @@ export async function openDurableSession(directory, options = {}) {
   )
   if (guarded) {
     registry.install(gate)
+  }
+  if (hostTools) {
+    registry.install(createScopedApprovalGate({ hostTools }))
+    registry.install(createVerificationExtension({ hostTools }))
   }
   if (approvals) {
     registry.install(ApprovalGate)
@@ -182,8 +211,28 @@ export async function openDurableSession(directory, options = {}) {
     return { outcome: 'saved', ...(await lookup(requestId)) }
   }
 
+  /** Required children stop with the parent; a detached child has its own owner and goes on. */
+  const abortRequiredChildren = async () => {
+    const doc = await harness.snapshot(ChildTasks, context)
+    for (const record of Object.values(doc?.byChild ?? {})) {
+      if (record.detached || record.cancelled) {
+        continue
+      }
+      const child = await harness.conversation(Number(record.childId), context)
+      await child?.abort(context)
+      await harness.commit(async (tx) => {
+        const children = await tx.doc(ChildTasks)
+        const current = children.byChild[record.childId]
+        if (current) {
+          current.cancelled = true
+        }
+      }, context)
+    }
+  }
+
   const stop = async (stopId) => {
     hold('stop:before-commit')
+    await abortRequiredChildren()
     const { withdrawn } = await root.abort(context)
     hold('stop:before-acknowledgement')
     clearSavedStop(directory, stopId)
@@ -207,6 +256,8 @@ export async function openDurableSession(directory, options = {}) {
     reports,
     generation,
     receiptState,
+    resolveReceipt,
+    hostTools,
     addingWork,
     submit,
     lookup,
@@ -223,6 +274,18 @@ export async function openDurableSession(directory, options = {}) {
       return saved
     },
     settleEdit: (taskId, wasApplied) => settleEdit(harness, taskId, wasApplied, context),
+    /** Delivers the owner's decision to the parked write; the host recorded it first. */
+    async deliverApproval({ taskId, digest, allow, expiresAt }) {
+      return addingWork(() =>
+        harness.signal(
+          Number(taskId),
+          ToolApproval,
+          `write:${digest}`,
+          { allow, digest, expiresAt },
+          context
+        )
+      )
+    },
     submissions
   }
 }

@@ -31,6 +31,8 @@ const sessionCommands = (session, feed, exit) => ({
     session.submit(requestId, text, whenBusy, model),
   'use-models': (update) => session.hostModels.use(update),
   'model-answer': (reply) => session.hostModels.answer(reply),
+  'tool-answer': (reply) => session.hostTools?.answer(reply),
+  'tool-approval': (decision) => session.deliverApproval(decision),
   resume: async () => {
     session.resume()
     await feed.start()
@@ -134,7 +136,11 @@ export async function runWorkerCommand([command, directory, ...rest], { guarded 
     const claim = guarded ? readOwnerClaim() : null
     await (command === 'receipts'
       ? send({ type: 'receipts', ...(await readReceipts(directory, { claim, isDrill })) })
-      : runSession(directory, { ...(drill ? options : { guarded }), claim }, isDrill))
+      : runSession(
+          directory,
+          { ...(drill ? options : { guarded, hostTools: true }), claim },
+          isDrill
+        ))
   } catch (error) {
     const isRefusal = error instanceof OwnerLeaseHeldError || error instanceof SessionRefusedError
     const { name, message } = error
