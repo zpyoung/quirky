@@ -145,6 +145,7 @@ test('managed Pi request carries only permitted resource text, across revocation
           }
 
           await allowAgent(page, standIn)
+          await openPluginSettings(page)
           const dialog = await reviewModules(page)
           await dialog.getByRole('checkbox', { name: /^Pinned context/ }).click()
           await dialog.getByRole('checkbox', { name: /^Project knowledge/ }).click()

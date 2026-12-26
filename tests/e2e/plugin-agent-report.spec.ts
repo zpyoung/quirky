@@ -611,8 +611,7 @@ test('two of three slow-CI improvements are one scoped follow-up, in prose and i
     // prose in this view with no new card.
     await openPluginSettings(page)
     const modulesDialog = await reviewModules(page)
-    await modulesDialog.getByRole('checkbox', { name: /^Reports/ }).click()
-    await modulesDialog.getByRole('button', { name: 'Allow modules' }).click()
+    await modulesDialog.getByRole('button', { name: 'Turn all off' }).click()
     await expect(modulesDialog).toBeHidden()
     await expect(modulesRow(page)).not.toContainText('Allowed')
     await closeSettings(page)
