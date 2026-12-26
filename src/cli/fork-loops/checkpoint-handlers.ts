@@ -25,9 +25,9 @@ import {
   formatRestoreRecord
 } from './checkpoint-format'
 import { formatChoice, formatResultComparison } from './comparison-format'
-import { getBooleanFlag } from './handlers'
 import { requireLoopCapability } from './loop-host-capability'
 import { pathsOnlyTheLoopChanged } from './restore-paths'
+import { getBooleanFlag } from './switch-flag'
 
 function invalid(message: string): RuntimeClientError {
   return new RuntimeClientError('invalid_argument', message)

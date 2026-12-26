@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { AGENT_DID_NOT_STOP } from '../../shared/fork-loops/loop-agent-change-detail'
+import { CRITIC_ROUNDS_USED, CRITIC_UNAVAILABLE } from '../../shared/fork-loops/loop-critic-hold'
 import { AvatarItemActionError, type AvatarItemActionRunner } from './avatar-item-action-errors'
 
 /** What decides whether a paused loop may go on; other hosts may send less. */
@@ -8,6 +10,15 @@ const PAUSED_LOOP = z.looseObject({
   ownerDecisions: z.looseObject({ pending: z.unknown().optional() }).optional(),
   budget: z.looseObject({ unmeasured: z.array(z.unknown()) }).optional()
 })
+
+const MORE_REVIEWS = "Only you decide to go on after a loop's reviews ran out or failed."
+
+/** Pauses whose resume a loop takes as a person's word. A paired host can't tell who gave it. */
+const ONLY_YOU_RESUME: ReadonlyMap<string | undefined, string> = new Map([
+  [AGENT_DID_NOT_STOP, "Only you can say that the loop's old agent has stopped."],
+  [CRITIC_ROUNDS_USED, MORE_REVIEWS],
+  [CRITIC_UNAVAILABLE, MORE_REVIEWS]
+])
 
 /** Resuming can't answer a question about the loop's files, and may accept a worse result. */
 export async function assertMayResumeLoop(
@@ -38,5 +49,9 @@ export async function assertMayResumeLoop(
       'kind-is-yours',
       'Only you decide to keep a result that is worse than an earlier one.'
     )
+  }
+  const onlyYou = ONLY_YOU_RESUME.get(loop.data.pauseDetail)
+  if (mode === 'settle' && onlyYou !== undefined) {
+    throw new AvatarItemActionError('kind-is-yours', onlyYou)
   }
 }

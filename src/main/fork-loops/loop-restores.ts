@@ -149,18 +149,20 @@ export class LoopRestores {
         if (request.trigger === 'automatic' && !request.stands()) {
           return notNow('the loop was paused, stopped or edited meanwhile', diff)
         }
-        const outcome = await applyRestore(this.deps, {
-          loopId,
-          workspaceId: loop.worktreeId,
-          root: workspace.workspacePath,
-          checkpoint: checkpoint.seq,
-          trigger: request.trigger,
-          iteration,
-          changes: chosen.changes,
-          now: plan.now,
-          readState: () => readWorkspaceState(workspace, tools, checkpoint.outputs?.roots),
-          exploredThrough: iteration?.n ?? 0
-        })
+        const outcome = await this.checkpoints.whileSaving(loopId, () =>
+          applyRestore(this.deps, {
+            loopId,
+            workspaceId: loop.worktreeId,
+            root: workspace.workspacePath,
+            checkpoint: checkpoint.seq,
+            trigger: request.trigger,
+            iteration,
+            changes: chosen.changes,
+            now: plan.now,
+            readState: () => readWorkspaceState(workspace, tools, checkpoint.outputs?.roots),
+            exploredThrough: iteration?.n ?? 0
+          })
+        )
         if (outcome.state === 'conflict') {
           return refuse(outcome.reason, diff)
         }

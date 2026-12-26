@@ -114,6 +114,18 @@ export const RaceWorkerStateSchema = z.enum([
 ])
 export type RaceWorkerState = z.infer<typeof RaceWorkerStateSchema>
 
+const MAY_RUN_AGENT: ReadonlySet<RaceWorkerState> = new Set([
+  'launching',
+  'sent',
+  'stopping',
+  'unknown-end'
+])
+
+/** Its agent runs, or nothing showed that it stopped. */
+export function mayRunAgent({ state }: { state: RaceWorkerState }): boolean {
+  return MAY_RUN_AGENT.has(state)
+}
+
 /** What really ran, never what was asked for. */
 export const RaceBindingSchema = z.object({
   agent: z.custom<TuiAgent>(isTuiAgent),

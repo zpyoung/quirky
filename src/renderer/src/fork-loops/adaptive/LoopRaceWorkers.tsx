@@ -5,6 +5,7 @@ import { translate } from '@/i18n/i18n'
 import type { AdaptiveLoopConfig } from '../../../../shared/fork-loops/adaptive-objective'
 import { MICROS_PER_DOLLAR } from '../../../../shared/fork-loops/loop-budget-terms'
 import {
+  mayRunAgent,
   offeredResults,
   type LoopRaceView,
   type RaceWorkerView
@@ -15,7 +16,6 @@ import { operationCostText } from './loop-money-text'
 import { reasonText } from './loop-result-text'
 import { brokenRules, isOfGoal, raceChanges, type RaceMetricChange } from './race-measurements'
 import {
-  isWorking,
   raceValueText,
   relationText,
   workerName,
@@ -113,7 +113,7 @@ function usedText(worker: RaceWorkerView): string[] {
           })
         ]),
     ...(spent === null ? [] : [spent]),
-    ...(isWorking(worker) && cost.heldUsd
+    ...(mayRunAgent(worker) && cost.heldUsd
       ? [
           translate('fork.loops.adaptive.races.held', '{{amount}} held', {
             amount: formatDollars(cost.heldUsd)

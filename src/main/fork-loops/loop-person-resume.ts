@@ -38,6 +38,10 @@ export function settleByResuming(
     return
   }
   stores.agents.clearFailedStarts(loop.id)
+  // the avatar acts under a rule, which says nothing about this pause
+  if (caller.kind === 'avatar') {
+    return
+  }
   if (loop.pauseDetail === AGENT_DID_NOT_STOP) {
     stores.agents.confirmStopped(loop.id)
   }

@@ -122,6 +122,19 @@ function commandLineBypassesPermissions(agent: TuiAgent, commandLine: string): b
   )
 }
 
+/** Whether a launch gets full access in any mode: that replaces its flags, not an override or variable. */
+export function launchSetupBypassesPermissions(
+  agent: TuiAgent,
+  settings: TerminalPermissionSettings
+): boolean {
+  const agentEnv = resolveTuiAgentLaunchEnv(agent, settings.agentDefaultEnv)
+  const bypassEnv = Object.entries(YOLO_TUI_AGENT_ENV[agent] ?? {})
+  return (
+    commandLineBypassesPermissions(agent, settings.agentCmdOverrides?.[agent] ?? '') ||
+    (bypassEnv.length > 0 && bypassEnv.every(([name, value]) => agentEnv[name] === value))
+  )
+}
+
 /**
  * What a terminal launch with these settings may really do. `own-settings` when they don't say,
  * where `terminalLaunchPermissionMode` would guess that the agent asks.
@@ -133,11 +146,9 @@ export function effectiveTerminalPermission(
   const agentArgs = resolveTuiAgentLaunchArgs(agent, settings.agentDefaultArgs)
   const agentEnv = resolveTuiAgentLaunchEnv(agent, settings.agentDefaultEnv)
   const override = settings.agentCmdOverrides?.[agent]?.trim() ?? ''
-  const bypassEnv = Object.entries(YOLO_TUI_AGENT_ENV[agent] ?? {})
   if (
     commandLineBypassesPermissions(agent, agentArgs) ||
-    commandLineBypassesPermissions(agent, override) ||
-    (bypassEnv.length > 0 && bypassEnv.every(([name, value]) => agentEnv[name] === value))
+    launchSetupBypassesPermissions(agent, settings)
   ) {
     return 'full-access'
   }
@@ -164,8 +175,7 @@ export function canPlanInTerminal(agent: TuiAgent, settings: TerminalPermissionS
     launchPermissionChoices(agent, false, true).some(({ value }) => value === 'plan') &&
     tokenizeStartupCommand(resolveTuiAgentLaunchArgs(agent, settings.agentDefaultArgs)).ok &&
     tokenizeStartupCommand(override).ok &&
-    // The launch replaces its own flags, never those of a command override.
-    !commandLineBypassesPermissions(agent, override)
+    !launchSetupBypassesPermissions(agent, settings)
   )
 }
 

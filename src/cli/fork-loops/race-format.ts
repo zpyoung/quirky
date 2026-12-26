@@ -1,9 +1,11 @@
+import { isCompleteQuality } from '../../packages/plugin-sdk/budget-reservations'
 import type { CandidateStanding } from '../../packages/plugin-sdk/objective-comparison'
 import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
 import type { LoopObservation } from '../../shared/fork-loops/adaptive-observation'
 import { ADAPTIVE_CHECK_TEXT } from '../../shared/fork-loops/adaptive-loop-text'
 import { observedSignalName } from '../../shared/fork-loops/adaptive-signal-name'
 import { redactLoopAttemptText } from '../../shared/fork-loops/loop-attempt'
+import { raceWorkerShare } from '../../shared/fork-loops/loop-budget-terms'
 import { formatDollars } from '../../shared/fork-loops/loop-dollars'
 import {
   hasSavedResults,
@@ -157,7 +159,7 @@ function formatDelta(
 
 /** An amount nobody measured in full is never shown as the whole cost, and never as zero. */
 function formatCost({ usd, heldUsd, quality }: RaceWorkerView['cost']): string {
-  const isPart = quality === 'partial' || quality === 'unavailable'
+  const isPart = quality !== 'none' && !isCompleteQuality(quality)
   const spent =
     usd === null || (isPart && usd === 0)
       ? 'cost not measured'
@@ -298,12 +300,13 @@ export function formatRaceChange(race: LoopRaceView): string {
 }
 
 /** What a race will hold until each worker is done, so nobody buys more than they meant to. */
-export function formatRaceStart(race: LoopRaceView): string {
-  const { approaches, waves, workerMinutes, workerCostUsd } = race.config
+export function formatRaceStart(race: LoopRaceView, loop: Pick<LoopSnapshot, 'config'>): string {
+  const { approaches, waves, workerCostUsd } = race.config
+  const { activeMs } = raceWorkerShare(loop.config, race.config)
   const cost = workerCostUsd === null ? '' : ` and ${formatDollars(workerCostUsd)}`
   return [
     formatRaceChange(race),
-    `Holds ${workerMinutes} minutes${cost} for each of ${approaches.length} workers, in ${plural(waves, 'wave')}. An agent can go over its cost before Quirky sees it.`
+    `Holds ${formatMinutes(activeMs)}${cost}, checks included, for each of ${approaches.length} workers, in ${plural(waves, 'wave')}. An agent can go over its cost before Quirky sees it.`
   ].join('\n')
 }
 
