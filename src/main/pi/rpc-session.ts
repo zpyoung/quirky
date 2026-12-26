@@ -22,7 +22,11 @@ import { readPiRpcRunBoundary } from './rpc-run-boundary'
 import { PiRpcTurns } from './rpc-turns'
 import { PiRpcDialogCallbacks } from './rpc-dialog-callbacks'
 import { readPiRpcSessionOptions } from './rpc-options'
-import { summarizeProgress, type TrajectoryLiveSummary } from './rpc-progress-summary'
+import {
+  liveTrajectorySummary,
+  publishTrajectoryLiveSummary,
+  type TrajectoryLiveSummary
+} from './rpc-progress-summary'
 import { withLiveCatalogListing } from '../native-chat/agent-model-catalog/agent-model-catalog-entry'
 import type { PiRpcResolvedLaunch } from './rpc-launch-resolution'
 import type { StructuredAgentSessionProviderOpenResult } from '../native-chat/agent-session-wire/structured-agent-session-provider-open-contract'
@@ -246,23 +250,13 @@ export class PiRpcSession {
   }
 
   progressSummary(): TrajectoryLiveSummary | null {
-    if (!this.progress || !this.progress.isEnabled()) {
-      return null
-    }
-    const snapshot = this.turns.context.snapshot()
-    return summarizeProgress({
-      events: this.progress.events(),
-      result: this.progress.result(),
-      objective: this.progress.objectiveIndex(),
-      context: snapshot.context,
-      spend: snapshot.spend,
-      capturedAt: Date.now()
-    })
+    return liveTrajectorySummary(this.progress, this.turns.context.snapshot(), Date.now())
   }
 
   private publishTrajectorySummary(): void {
-    const summary = this.progressSummary()
-    this.data.hostJson('trajectory:summary', summary)
+    publishTrajectoryLiveSummary(this.progress, this.turns.context.snapshot(), Date.now(), (s) =>
+      this.data.hostJson('trajectory:summary', s)
+    )
   }
 
   async submit(...args: Parameters<PiRpcTurns['submit']>): ReturnType<PiRpcTurns['submit']> {

@@ -192,3 +192,41 @@ export function summarizeProgress(input: TrajectoryLiveInput): TrajectoryLiveSum
     spend: { ...input.spend }
   }
 }
+export type TrajectoryLiveSource = {
+  isEnabled(): boolean
+  events(): readonly ProgressMatchEvent[]
+  result(): ProgressMatchResult
+  objectiveIndex(): number
+}
+
+export type TrajectoryLiveSnapshot = {
+  context: TrajectoryLiveContext
+  spend: TrajectoryLiveSpend
+}
+
+export function liveTrajectorySummary(
+  source: TrajectoryLiveSource | null | undefined,
+  snapshot: TrajectoryLiveSnapshot | null | undefined,
+  capturedAt: number
+): TrajectoryLiveSummary | null {
+  if (!source || !snapshot || !source.isEnabled()) {
+    return null
+  }
+  return summarizeProgress({
+    events: source.events(),
+    result: source.result(),
+    objective: source.objectiveIndex(),
+    context: snapshot.context,
+    spend: snapshot.spend,
+    capturedAt
+  })
+}
+
+export function publishTrajectoryLiveSummary(
+  source: TrajectoryLiveSource | null | undefined,
+  snapshot: TrajectoryLiveSnapshot | null | undefined,
+  capturedAt: number,
+  publish: (summary: TrajectoryLiveSummary | null) => void
+): void {
+  publish(liveTrajectorySummary(source, snapshot, capturedAt))
+}
