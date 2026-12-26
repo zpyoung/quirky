@@ -839,7 +839,7 @@ When an agent on a paired device asks to close a workstream, you approve it in N
 | Host, after you approve and before the close starts                   | The next `job.tick` checks the checkouts again and closes the workstream once                                                                                                               |
 | Worker or host, after a checkout was deleted and before it is saved   | The next `job.tick` reads the project list. A checkout that is gone counts as deleted, and one that is still there is checked and deleted. It closes once                                   |
 | The project list or a checkout can't be read                          | Nothing more is deleted. It is tried 10 times. Then Needs you says that nothing was closed or, if the close had started, that it was only partly closed, and the workstream is left stopped |
-| The time for one run, with agents to stop or checkouts to delete left | The next `job.tick` goes on with what is left                                                                                                                                               |
+| The time for one run, with agents to stop or checkouts to delete left | The next `job.tick` goes on with what is left. After 10 runs that got nothing done, it stops as above                                                                                       |
 
 **Fixture**: [workstream-route.unit.test.ts](../../tests/e2e/recovery/workstream-route.unit.test.ts). **Tests**:
 [workstream-close-requests.test.ts](../../plugins/workstreams/src/tests/workstream-close-requests.test.ts).
