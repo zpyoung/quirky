@@ -140,7 +140,6 @@ export class PiRpcProgressObserver {
   private readonly matcher: ProgressObserver
   private readonly workspacePath: string | null
   private readonly announce: ((text: string) => void) | undefined
-  private readonly enabledFn: (() => boolean) | undefined
   private ordinal = 0
   private objective = 0
 
@@ -149,11 +148,13 @@ export class PiRpcProgressObserver {
     options: PiRpcProgressObserverOptions = {}
   ) {
     this.onEvent = options.onEvent
+    this.enabledFn = options.enabled
     this.matcher = options.matcher ?? createProgressObserver()
     this.workspacePath = options.workspacePath ?? null
     this.announce = options.announce
-    this.enabledFn = options.enabled
   }
+
+  private readonly enabledFn: (() => boolean) | undefined
 
   private scope(): string {
     return digest(`pi-progress:${this.sessionId}:${this.objective}`)
