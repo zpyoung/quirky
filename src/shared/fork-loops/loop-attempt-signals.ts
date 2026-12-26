@@ -410,7 +410,8 @@ function attemptRefOf(token: string): LoopAttemptRef | null {
 function matcherSignalFindings(
   attempts: readonly LoopAttempt[],
   droppedAttempts: number,
-  own: readonly LoopAttemptFinding[]
+  own: readonly LoopAttemptFinding[],
+  gained: ReadonlySet<LoopAttempt>
 ): LoopAttemptFinding[] {
   const explained = new Set(
     own.flatMap((finding) => finding.evidence.attempts.map(({ n, attempt }) => `${n}:${attempt}`))
@@ -421,19 +422,35 @@ function matcherSignalFindings(
   }
   const olderAttemptsDropped =
     droppedAttempts + Math.max(0, attempts.length - LOOP_ATTEMPT_SIGNAL_WINDOW)
+  const byRef = new Map(
+    attempts.map((attempt) => [`${attempt.n}:${attempt.attempt}`, attempt] as const)
+  )
   const mapped: LoopAttemptFinding[] = []
   for (const finding of loopProgressFindings(attempts, droppedAttempts)) {
     const refs = finding.attempts.flatMap((token) => {
       const ref = attemptRefOf(token)
       return ref === null ? [] : [ref]
     })
-    if (refs.length === 0 || refs.some(({ n, attempt }) => explained.has(`${n}:${attempt}`))) {
+    const { signal, basis } = MATCHER_SIGNAL[finding.pattern]
+    const gainedInside = refs.some(({ n, attempt }) => {
+      const found = byRef.get(`${n}:${attempt}`)
+      return found !== undefined && gained.has(found)
+    })
+    // The signals' own bars still govern: fixation needs its full window, a proven identical
+    // failure, and no check that started to pass inside the evidence.
+    const blocked =
+      refs.length === 0 ||
+      refs.some(({ n, attempt }) => explained.has(`${n}:${attempt}`)) ||
+      (signal === 'fixation' &&
+        (refs.length < FIXATION_WINDOW ||
+          finding.missingEvidence.includes('error-signature') ||
+          gainedInside))
+    if (blocked) {
       continue
     }
     for (const ref of refs) {
       explained.add(`${ref.n}:${ref.attempt}`)
     }
-    const { signal, basis } = MATCHER_SIGNAL[finding.pattern]
     mapped.push({
       version: LOOP_ATTEMPT_FINDING_VERSION,
       signal,
@@ -540,5 +557,5 @@ export function findLoopAttemptSignals(history: {
       }
     ]
   })
-  return [...own, ...matcherSignalFindings(ordered, history.droppedAttempts, own)]
+  return [...own, ...matcherSignalFindings(ordered, history.droppedAttempts, own, newPasses)]
 }

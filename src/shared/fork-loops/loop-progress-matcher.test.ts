@@ -159,24 +159,27 @@ describe('interrupted and healthy windows', () => {
 })
 
 describe('matcher findings in loop signals', () => {
-  it('surfaces an identical retry the outcome signals cannot see without a failure signature', () => {
-    const attempts = replay([{ check: 'failed' }, { check: 'failed' }, { check: 'failed' }])
-    expect(patternsOf(attempts)).toEqual(['identical-failure-retry'])
-    const findings = findLoopAttemptSignals({ attempts, droppedAttempts: 0 })
-    expect(findings.map(({ signal }) => signal)).toEqual(['fixation'])
-    expect(findings[0]?.evidence.attempts).toEqual([
-      { n: 1, attempt: 1 },
-      { n: 2, attempt: 1 },
-      { n: 3, attempt: 1 }
+  it('keeps signature-less retries out of the signals, as the signals always have', () => {
+    const attempts = replay([
+      { check: 'failed' },
+      { check: 'failed' },
+      { check: 'failed' },
+      { check: 'failed' }
     ])
-    expect(findings[0]?.missingEvidence).not.toContain('input-identity')
+    // The raw matcher still sees repeated commands, but without a proven identical failure
+    // the signals raise nothing, exactly as before this merge existed.
+    expect(patternsOf(attempts)).toEqual(['identical-failure-retry'])
+    expect(findLoopAttemptSignals({ attempts, droppedAttempts: 0 })).toEqual([])
   })
 
   it('does not report the same evidence twice when signals already explain it', () => {
-    const attempts = replay([failed(), failed(), failed()])
+    const attempts = replay([failed(), failed(), failed(), failed()])
     const findings = findLoopAttemptSignals({ attempts, droppedAttempts: 0 })
-    const fixation = findings.filter(({ signal }) => signal === 'fixation')
-    expect(fixation.length).toBeLessThanOrEqual(1)
-    expect(findings.map(({ signal }) => signal)).toContain('stagnation')
+    expect(findings.map(({ signal }) => signal)).toEqual(['stagnation', 'fixation'])
+  })
+
+  it('keeps two repeats below the fixation window', () => {
+    const attempts = replay([failed(), failed(), failed()])
+    expect(findLoopAttemptSignals({ attempts, droppedAttempts: 0 })).toEqual([])
   })
 })

@@ -497,7 +497,7 @@ export function createProgressObserver(options) {
       state.finding = null
       return
     }
-    if (state.gainId === null) {
+    if (event.checkDelta !== 'worse' || state.gainId === null) {
       return
     }
 
