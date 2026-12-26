@@ -4,7 +4,10 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { generateKeyPair, publicKeyToBase64 } from '../../../shared/e2ee-crypto'
 import { encodePairingOffer, type PairingOffer } from '../../../shared/pairing'
-import { addEnvironmentFromPairingCode } from '../../../shared/runtime-environment-store'
+import {
+  addEnvironmentFromPairingCode,
+  updateEnvironmentFromPairingCode
+} from '../../../shared/runtime-environment-store'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/electron-remote-runtime-client-capabilities'
 import {
   AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY,
@@ -103,7 +106,7 @@ vi.mock('../../../shared/remote-runtime-client', async (importOriginal) => {
 
 let userDataPath: string
 
-function seedEnvironment(): string {
+function seedEnvironment(runtimeId?: string): string {
   const keyPair = generateKeyPair()
   const offer: PairingOffer = {
     v: 2,
@@ -111,9 +114,19 @@ function seedEnvironment(): string {
     deviceToken: 'a'.repeat(48),
     publicKeyB64: publicKeyToBase64(keyPair.publicKey)
   }
-  return addEnvironmentFromPairingCode(userDataPath, {
+  const code = encodePairingOffer(offer)
+  const added = addEnvironmentFromPairingCode(userDataPath, {
     name: 'checkpoint-host',
-    pairingCode: encodePairingOffer(offer)
+    pairingCode: code
+  })
+  if (!runtimeId) {
+    return added.id
+  }
+  // A real identity record: a pinned call is refused by the revision guard until the
+  // environment record itself carries the runtime it expects.
+  return updateEnvironmentFromPairingCode(userDataPath, added.id, {
+    pairingCode: code,
+    runtimeId
   }).id
 }
 
@@ -216,7 +229,7 @@ describe('checkpoint request negotiation in the main transport', () => {
 
   it('sends a pinned checkpoint call over the one-shot path when the route is supported', async () => {
     spies.supported = true
-    const environmentId = seedEnvironment()
+    const environmentId = seedEnvironment('runtime-1')
     const response = await callRuntimeEnvironment(
       userDataPath,
       environmentId,
@@ -234,7 +247,7 @@ describe('checkpoint request negotiation in the main transport', () => {
 
   it('refuses a pinned checkpoint call before the RPC when the runtime changed', async () => {
     spies.supported = true
-    const environmentId = seedEnvironment()
+    const environmentId = seedEnvironment('runtime-1')
     spies.preflightRuntimeId = 'runtime-2'
     const response = await callRuntimeEnvironment(
       userDataPath,

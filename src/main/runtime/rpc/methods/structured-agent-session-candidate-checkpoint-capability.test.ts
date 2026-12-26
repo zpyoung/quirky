@@ -7,7 +7,8 @@ import { WORKSPACE_UNREAD_HOST_RAISES_CAPABILITY } from '../../../../shared/work
 import { parseRuntimeClientCapabilities } from '../runtime-client-capabilities'
 import {
   AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_RUNTIME_CAPABILITY,
-  AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY,
+  STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
 } from '../../../../shared/agent-session-runtime-capabilities'
 import {
   call,
@@ -21,11 +22,15 @@ const DESKTOP_CLIENT = {
   clientKind: 'runtime' as const,
   clientCapabilities: [...DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES]
 }
-// Export negotiates on the checkpoint capability alone (its support is host-advertised), so a
-// client declaring only that reaches the export trio and spends no second client slot on it.
+// Export negotiates on the checkpoint capability (its support is host-advertised), and the
+// transport derives exactly this pair per checkpoint request: the structured family the
+// surface gate needs plus the checkpoint capability its own guard needs. No export client cap.
 const CHECKPOINT_ONLY_CLIENT = {
   clientKind: 'runtime' as const,
-  clientCapabilities: [AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY]
+  clientCapabilities: [
+    STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
+    AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY
+  ]
 }
 const UNSUPPORTED = { message: expect.stringContaining('structured_agent_session_unsupported') }
 const LIST_PARAMS = { sessionId: SESSION, objectiveRevision: 'rev-1' }
