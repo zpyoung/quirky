@@ -33,7 +33,15 @@ const DOMAINS = ['issues', 'pipelines', 'workstreams', 'notes'].map((id) => ({
 export const git = (folder, ...args) =>
   execFileSync(
     'git',
-    ['-c', 'user.name=Quirky Test', '-c', 'user.email=quirky@example.test', ...args],
+    [
+      '-c',
+      'user.name=Quirky Test',
+      '-c',
+      'user.email=quirky@example.test',
+      '-c',
+      'maintenance.auto=false',
+      ...args
+    ],
     { cwd: folder, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }
   ).trim()
 

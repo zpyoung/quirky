@@ -70,10 +70,14 @@ export async function changed(chat, change) {
 /** A second worktree of the chat's repository on a branch of its own, and a chat in it. */
 async function besideOn(chat, branch) {
   const directory = path.join(path.dirname(chat.project), branch)
-  execFileSync('git', ['worktree', 'add', '--quiet', '-b', branch, directory], {
-    cwd: chat.project,
-    stdio: 'ignore'
-  })
+  execFileSync(
+    'git',
+    ['-c', 'maintenance.auto=false', 'worktree', 'add', '--quiet', '-b', branch, directory],
+    {
+      cwd: chat.project,
+      stdio: 'ignore'
+    }
+  )
   return {
     directory,
     chat: await chat.openIn(`chat-on-${branch}`, `repo-1::/${branch}`, directory)

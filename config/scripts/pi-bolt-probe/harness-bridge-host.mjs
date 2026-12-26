@@ -253,10 +253,13 @@ function readTree(folder) {
 /** Commits every file in `folder`; `init` makes it a repository first. */
 export function commitAll(folder, init) {
   const as = ['-c', 'user.name=Quirky Test', '-c', 'user.email=quirky@example.test']
+  // No background maintenance on probe-owned repos: its transient lock files
+  // would race the tree reads and assertions below.
+  const calm = ['-c', 'maintenance.auto=false']
   for (const args of [
-    ...(init ? [['init', '--quiet']] : []),
-    ['add', '--all'],
-    [...as, 'commit', '--quiet', '--message', 'change']
+    ...(init ? [[...calm, 'init', '--quiet']] : []),
+    [...calm, 'add', '--all'],
+    [...calm, ...as, 'commit', '--quiet', '--message', 'change']
   ]) {
     execFileSync('git', args, { cwd: folder })
   }
@@ -269,7 +272,7 @@ function addWorktree(root) {
   mkdirSync(repository)
   writeFileSync(path.join(repository, 'README.md'), 'a repository\n')
   commitAll(repository, 'init')
-  execFileSync('git', ['worktree', 'add', '--quiet', worktree], {
+  execFileSync('git', ['-c', 'maintenance.auto=false', 'worktree', 'add', '--quiet', worktree], {
     cwd: repository,
     stdio: 'ignore'
   })
