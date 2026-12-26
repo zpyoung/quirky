@@ -178,9 +178,12 @@ test.describe('pi-bolt trajectory inspector', () => {
     })
     await expect(chat.getByText('Inspected.')).toBeVisible({ timeout: 30_000 })
     const activity = chat.getByRole('group', { name: 'Tool activity' })
-    await activity.getByText(/Used 1 other tool/).click()
+    const outerOpen = await activity.evaluate((el) => el instanceof HTMLDetailsElement && el.open)
+    if (!outerOpen) {
+      await activity.getByText(/Used 1 other tool/).click()
+    }
+    await activity.locator('summary', { hasText: 'inspect_progress' }).click()
     const result = activity.locator('pre', { hasText: 'Live progress (read-only)' })
-    await result.click()
     await expect(result).toBeVisible({ timeout: 30_000 })
     await expect(result).toContainText('identical-failure-retry')
     await chooseView(page, 'Built-in, for this chat')
