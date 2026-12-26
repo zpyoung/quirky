@@ -7,8 +7,7 @@ import { agentSessionFailureFact } from '../../../shared/agent-session-failure'
 import { agentSessionFailureWords } from '../../../shared/agent-session-failure-words'
 import {
   agentJournalItemKey,
-  agentJournalSubmissionKey,
-  parseAgentJournalItemKey
+  agentJournalSubmissionKey
 } from '../../../shared/agent-session-journal-item-key'
 import { computeAgentSessionPayloadFingerprint } from '../../../shared/agent-session-mutation-envelope'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../shared/native-chat-usage-limit-cut'
@@ -18,6 +17,7 @@ import {
   foundRestTestChat,
   REST_TEST_CALLER as CALLER,
   REST_TEST_SESSION as SESSION,
+  REST_TEST_THREAD,
   restTestSend,
   type RestTestRig
 } from './structured-agent-session-rest-test-rig'
@@ -231,6 +231,25 @@ describe('a saved account moves the existing chat on the next send', () => {
     const session = rig.host.collaboratorsForTests().sessions.get(SESSION)!
     const record = rig.store.getRecord(SESSION)!
     const fence = record.lease.runtimeFence
+    // The typed provider turn the lane would journal for this opening, present before
+    // handover so current work names it and scopes the submission item into it.
+    const turnIdentity = {
+      provider: 'codex' as const,
+      threadId: REST_TEST_THREAD,
+      turnId: 'turn-positive',
+      ordinal: 1
+    }
+    const turnItemId = agentJournalItemKey(turnIdentity)
+    await session.journal.appendItem(
+      turnIdentity,
+      {
+        kind: 'turn',
+        turnId: 'turn-positive',
+        state: 'running',
+        startedAt: rig.clock.now
+      },
+      { fence, turnScope: { kind: 'thread' } }
+    )
     const opening = restTestSend('do the work', fence)
     const openingId = opening.envelope.clientOperationId
     expect((await rig.host.send(CALLER, opening)).ok).toBe(true)
@@ -238,22 +257,15 @@ describe('a saved account moves the existing chat on the next send', () => {
     await vi.waitFor(() =>
       expect(session.journal.submission(openingId)?.dispatchState).toBe('accepted')
     )
-    // The mock dispatch emits no provider frames, so no turn item exists yet; the
-    // submission's own journal scope is the real correlation handover recorded.
     const scopedItem = session.journal
       .snapshot()
       .items.find((item) => item.itemId === agentJournalSubmissionKey(openingId))
-    const turnScope = scopedItem?.turnScope
-    if (turnScope?.kind !== 'turn') {
-      throw new Error('opening submission was not scoped to a turn')
-    }
-    const turnItemId = turnScope.turnItemId
-    const turnIdentity = parseAgentJournalItemKey(turnItemId)!
+    expect(scopedItem?.turnScope).toEqual({ kind: 'turn', turnItemId })
     await session.journal.appendItem(
       turnIdentity,
       {
         kind: 'turn',
-        turnId: 'turnId' in turnIdentity ? turnIdentity.turnId : '',
+        turnId: 'turn-positive',
         state: 'completed',
         outcome: 'failure',
         startedAt: rig.clock.now,
