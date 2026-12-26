@@ -149,7 +149,9 @@ function turnCall(
       state: uncertain ? 'uncertain' : 'settled',
       settledMicros: micros,
       costKind: 'priced',
-      usage: { inputTokens: 100, outputTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0 }
+      usage: uncertain
+        ? { inputTokens: null, outputTokens: null, cacheReadTokens: null, cacheWriteTokens: null }
+        : { inputTokens: 100, outputTokens: 10, cacheReadTokens: 0, cacheWriteTokens: 0 }
     }
   }
 }
@@ -231,7 +233,11 @@ it('replays after a restart mid-export without counting twice', async () => {
   await enable()
   const held = hangingGate()
   const first = exporter(held.wrapped)
-  const committed = frame(3, [...runEvents(5, 'req-1'), toolDone(12, 'read')])
+  const committed = frame(3, [
+    ...runEvents(5, 'req-1'),
+    toolDone(12, 'read'),
+    { kind: 'run-ended', run: 5, reason: null }
+  ])
   first.observe(committed)
   await held.entered
   first.close()
