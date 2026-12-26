@@ -3,6 +3,7 @@
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import type * as RuntimeRpcClient from '@/runtime/runtime-rpc-client'
 import type * as StructuredClient from '@/runtime/structured-agent-session-client'
 import {
   refreshLocalRuntimeCapabilities,
@@ -12,6 +13,9 @@ import {
   structuredAgentSessionDraftScopeKey,
   updateNativeChatComposerDraft
 } from '@/components/native-chat/native-chat-composer-draft-store'
+import { useAppStore } from '@/store'
+import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
+import { AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session-permission-modes-capability'
 import { CHAT_WORKFLOW_CAPABILITY } from '../../../../../shared/plugins/chat-workflow'
 import { WORKFLOW_COMMAND_HOLD_MS } from '../../../../../shared/plugins/workflow-command-hold'
 import type { WorkflowRoute } from '../../../../../shared/rpc-contract/agent-session-workflow-params'
@@ -32,6 +36,25 @@ vi.mock('@/runtime/structured-agent-session-client', async (importOriginal) => {
   const fake = await import('../../native-chat/use-structured-agent-session-fake-host.test-support')
   return { ...actual, ...fake.fakeStructuredSessionClient() }
 })
+vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof RuntimeRpcClient>()),
+  runtimeEnvironmentSupportsCapability: async (_environmentId: string, capability: string) =>
+    [CHAT_WORKFLOW_CAPABILITY, AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY].includes(
+      capability
+    )
+}))
+const remoteStream = vi.hoisted((): { end: () => void } => ({ end: () => {} }))
+vi.mock('@/runtime/runtime-rpc-subscribe', () => ({
+  subscribeRuntimeRpc: async (
+    _target: RuntimeClientTarget,
+    _method: string,
+    _params: unknown,
+    { onClose }: { onClose: () => void }
+  ) => {
+    remoteStream.end = onClose
+    return { unsubscribe: () => {} }
+  }
+}))
 vi.mock('../composer/Composer', () => ({
   Composer: (props: ComposerProps) => {
     composer.current = props
@@ -60,13 +83,15 @@ const HISTORY = [userRow('u1', 1, 'go')]
 
 let sessions = 0
 
-function chat(sessionId: string) {
+const REMOTE: RuntimeClientTarget = { kind: 'environment', environmentId: 'far' }
+
+function chat(sessionId: string, target: RuntimeClientTarget = { kind: 'local' }) {
   return (
     <TooltipProvider>
       <ChatSession
         tabId="tab-1"
         sessionId={sessionId}
-        target={{ kind: 'local' }}
+        target={target}
         agent="codex"
         isVisible
         isFocusedGroup
@@ -77,8 +102,17 @@ function chat(sessionId: string) {
 
 const getStatus = vi.fn()
 
+const reachRemote = (hostContactEpoch: number) =>
+  act(async () =>
+    useAppStore.setState({
+      runtimeStatusByEnvironmentId: new Map([
+        ['far', { status: null, checkedAt: hostContactEpoch, hostContactEpoch }]
+      ])
+    })
+  )
+
 /** An open chat whose host has yet to answer `withheld`. */
-async function openChat(withheld = 'plugins.workflowCatalog') {
+async function openChat(withheld = 'plugins.workflowCatalog', target?: RuntimeClientTarget) {
   const { promise, resolve, reject } = Promise.withResolvers<unknown>()
   fakeHost.start({
     items: HISTORY,
@@ -107,7 +141,7 @@ async function openChat(withheld = 'plugins.workflowCatalog') {
   }
   sessions += 1
   const sessionId = `early-${sessions}`
-  const view = render(chat(sessionId))
+  const view = render(chat(sessionId, target))
   if (withheld !== 'agentSession.history') {
     await screen.findByText('go')
   }
@@ -134,10 +168,11 @@ describe('a command sent before the chat knows its workflows', () => {
   })
 
   it.each([
-    ['its workflows', 'plugins.workflowCatalog', [ROUTE]],
-    ['what the host can do', 'status.get', { capabilities: CAPABILITIES }]
-  ])('starts the workflow once the chat learns %s', async (_what, withheld, answer) => {
-    const { resolve } = await openChat(withheld)
+    ['its workflows', 'plugins.workflowCatalog', [ROUTE], undefined],
+    ['what the host can do', 'status.get', { capabilities: CAPABILITIES }, undefined],
+    ['the workflows of another computer', 'plugins.workflowCatalog', [ROUTE], REMOTE]
+  ])('starts the workflow once the chat learns %s', async (_what, withheld, answer, target) => {
+    const { resolve } = await openChat(withheld, target)
     const settled = await submit(COMMAND)
     expect(settled).not.toHaveBeenCalled()
 
@@ -148,20 +183,51 @@ describe('a command sent before the chat knows its workflows', () => {
     expect(sends()).toHaveLength(0)
   })
 
-  it('starts the workflow once the chat has a runtime, and only once', async () => {
-    const { sessionId, resolve } = await openChat('agentSession.history')
+  it('asks a computer again once it is back, and a command waits for that answer too', async () => {
+    await reachRemote(1)
+    await openChat('none', REMOTE)
     await waitFor(() => expect(composer.current?.commands).toHaveLength(1))
-    const settled = await submit(COMMAND)
-    const again = await submit(COMMAND)
-    expect(again).toHaveBeenCalledWith(false)
+    act(() => remoteStream.end())
+    expect(composer.current?.commands).toHaveLength(0)
 
-    // The loaded history mounts the composer again.
-    await act(async () => resolve({ ok: true, page: historyPage(sessionId, HISTORY, false) }))
+    const { promise, resolve } = Promise.withResolvers<unknown>()
+    fakeHost.answer((method) =>
+      method === 'plugins.workflowCatalog'
+        ? promise
+        : method === 'agentSession.workflow.act'
+          ? {}
+          : undefined
+    )
+    await reachRemote(2)
+    const settled = await submit(COMMAND)
+    expect(settled).not.toHaveBeenCalled()
+    await act(async () => resolve([ROUTE]))
 
     await waitFor(() => expect(settled).toHaveBeenCalledWith(true))
     expect(starts()).toHaveLength(1)
     expect(sends()).toHaveLength(0)
   })
+
+  it.each([
+    ['this computer', undefined],
+    ['another computer', REMOTE]
+  ])(
+    'starts the workflow once the chat on %s has a runtime, and only once',
+    async (_on, target) => {
+      const { sessionId, resolve } = await openChat('agentSession.history', target)
+      await waitFor(() => expect(composer.current?.commands).toHaveLength(1))
+      const settled = await submit(COMMAND)
+      const again = await submit(COMMAND)
+      expect(again).toHaveBeenCalledWith(false)
+
+      // The loaded history mounts the composer again.
+      await act(async () => resolve({ ok: true, page: historyPage(sessionId, HISTORY, false) }))
+
+      await waitFor(() => expect(settled).toHaveBeenCalledWith(true))
+      expect(starts()).toHaveLength(1)
+      expect(sends()).toHaveLength(0)
+    }
+  )
 
   it('starts the workflow at once when a later answer follows a failed one', async () => {
     const { reject } = await openChat('status.get')

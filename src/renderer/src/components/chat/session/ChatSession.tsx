@@ -183,8 +183,7 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
     start: workflow.start
   })
   // A chat that has no runtime yet drops a start.
-  const dropsStart =
-    target.kind === 'local' && provisionalLaunch.transportEnabled && controller.fence === null
+  const dropsStart = provisionalLaunch.transportEnabled && controller.fence === null
   const workflowHold = useWorkflowCommandHold(
     (text) =>
       workflow.catalogPending ||
@@ -304,6 +303,7 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
                     : {
                         fork,
                         workflow: {
+                          served: workflow.served,
                           pendingCommand,
                           commands: workflow.commands,
                           hold: workflowHold,
