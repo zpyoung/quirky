@@ -125,7 +125,7 @@ describe('budget', () => {
     expect(ended.phase).toBe('exhausted')
   })
 
-  it('keeps one charge for a trial measured twice across a restart, and pays for its pair', () => {
+  it('keeps one charge for a trial measured twice after its stored ledger is read back, and pays for its pair', () => {
     const frozen = freezeFixture({
       limits: limits({ experiment: group(2_900), perArm: group(2_900) })
     })
@@ -133,7 +133,7 @@ describe('budget', () => {
     const sent = sendTrial(frozen, openTrialLedger(frozen), first)
     const measured = applyOrThrow(frozen, sent, spend(first, 100, { final: false }))
 
-    // a cold restart loses everything but the stored ledger
+    // resumed as experiment-run does: only the stored state, parsed by its schema
     const restored = trialLedgerSchema.parse(JSON.parse(JSON.stringify(measured)))
     expect(restored).toStrictEqual(measured)
     const duplicate = foldTrialLedger(frozen, restored, spend(first, 100, { final: false }))
