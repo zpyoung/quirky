@@ -103,6 +103,10 @@ export function measuredLauncher(deps: MeasuredLauncherDeps): TrialLauncher {
       if (support === null) {
         return refused(decisionReason('measured_support_unknown', operationId), true)
       }
+      // The probe itself is an async host call: the send can expire during it, too.
+      if (now() > send.expiresAt) {
+        return refused(decisionReason('measured_send_expired', operationId), false)
+      }
       const problems = bindingProblems(binding, { contracts, support }, send, now())
       if (problems.length > 0) {
         return refused(problems[0], false)

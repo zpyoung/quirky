@@ -72,26 +72,33 @@ export async function sealMeasuredTrial(
 ): Promise<SealOutcome> {
   const row = deps.loadRow(reference)
   if (!row) {
-    return 'failed'
-  }
-  if (row.phase === 'sealed' || row.phase === 'spoiled' || row.phase === 'failed') {
-    await deps.closeWorkspace(row.workspaceId).catch(() => {})
-    return row.phase === 'sealed' ? 'sealed' : row.phase
+    // No row names this session (yet): unknown, never a failure a cleanup could act on.
+    return 'pending'
   }
   const read = (): Promise<FoundChat | null> =>
     deps.hosts
       .readChat({ projectKey: deps.projectKey, sessionId: reference })
       .then((chat) => (chat.found ? chat : null))
       .catch(() => null)
+  if (row.phase === 'sealed' || row.phase === 'spoiled') {
+    // Termination was confirmed before either phase was saved, so closing now is safe.
+    await deps.closeWorkspace(row.workspaceId).catch(() => {})
+    return row.phase
+  }
+  if (row.phase === 'failed') {
+    // A failed row is cleaned up only once its agent is proven gone; until then the folder
+    // stays, and the ended-attempts sweep closes it once a later read confirms termination.
+    const chat = await read()
+    if (chat?.agentEnded) {
+      await deps.closeWorkspace(row.workspaceId).catch(() => {})
+    }
+    return 'failed'
+  }
   let chat = await read()
   if (!chat) {
-    deps.saveRow({
-      ...row,
-      phase: 'failed',
-      problem: row.problem ?? 'session_lost',
-      at: deps.now()
-    })
-    return 'failed'
+    // Unreadable is not lost: a restart or a transient host failure looks exactly like this.
+    // Keep the row (and its reservation) untouched and let a later pass read it again.
+    return 'pending'
   }
   if (!(chat.state === 'ended' && chat.agentEnded)) {
     await deps.hosts

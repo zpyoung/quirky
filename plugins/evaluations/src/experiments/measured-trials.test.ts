@@ -552,9 +552,16 @@ function sealFixture(chatChanges: Record<string, unknown> = {}) {
     hasOtherMessages: false,
     ...chatChanges
   }
+  let readFailures = 0
   const deps: MeasuredSealDeps = {
     hosts: {
-      readChat: async () => chat,
+      readChat: async () => {
+        if (readFailures > 0) {
+          readFailures -= 1
+          throw new Error('host unreadable')
+        }
+        return chat
+      },
       stop: async () => ({ status: 'stopped' as const })
     } as unknown as MeasuredSealDeps['hosts'],
     projectKey: 'project:shop',
@@ -581,7 +588,17 @@ function sealFixture(chatChanges: Record<string, unknown> = {}) {
     },
     now: () => NOW + 200_000
   }
-  return { deps, row, saved, closed, collects: () => collects }
+  return {
+    deps,
+    row,
+    saved,
+    closed,
+    chat,
+    collects: () => collects,
+    failReads: (count: number) => {
+      readFailures = count
+    }
+  }
 }
 
 it('seals an ended chat once: recording first, then the workspace closes', async () => {
@@ -617,6 +634,29 @@ it('spoils a sealed chat the host closed for its tools, and keeps its spend', as
     spendMicros: 2500
   })
   expect(fixture.saved).toEqual([])
+  expect(fixture.closed).toEqual(['workspace-1'])
+})
+
+it('keeps a trial pending through transient read loss, then seals it when reads return', async () => {
+  const fixture = sealFixture()
+  fixture.failReads(1)
+  expect(await sealMeasuredTrial(fixture.deps, 'session-1')).toBe('pending')
+  // Nothing was decided: the row, its reservation and its workspace are exactly as they were.
+  expect(fixture.row.current).toMatchObject({ phase: 'running', problem: null })
+  expect(fixture.saved).toEqual([])
+  expect(fixture.closed).toEqual([])
+  expect(await sealMeasuredTrial(fixture.deps, 'session-1')).toBe('sealed')
+  expect(fixture.row.current.phase).toBe('sealed')
+  expect(fixture.closed).toEqual(['workspace-1'])
+})
+
+it('never closes a failed trial workspace until its agent is proven gone', async () => {
+  const fixture = sealFixture({ agentEnded: false })
+  fixture.row.current = { ...fixture.row.current, phase: 'failed', problem: 'session_lost' }
+  expect(await sealMeasuredTrial(fixture.deps, 'session-1')).toBe('failed')
+  expect(fixture.closed).toEqual([])
+  fixture.chat.agentEnded = true
+  expect(await sealMeasuredTrial(fixture.deps, 'session-1')).toBe('failed')
   expect(fixture.closed).toEqual(['workspace-1'])
 })
 
@@ -678,6 +718,27 @@ it('refuses at dispatch when materializing took the send past its expiry', async
     materialize: async (trial) => {
       clock = NOW + 400_000
       return { hostWorkspaceId: `host-${trial.ordinal}`, prompt: 'late' }
+    }
+  })
+  expect(await launcher.start(SEND)).toMatchObject({
+    status: 'not-started',
+    isUnavailable: false,
+    reason: { code: 'measured_send_expired' }
+  })
+  expect(fake.starts).toEqual([])
+})
+
+it('refuses at dispatch when the access probe itself took the send past its expiry', async () => {
+  const fake = fakeHosts(QUALIFIED_SUPPORT)
+  let clock = NOW
+  const { launcher } = launcherWith(fake, {
+    now: () => clock,
+    hosts: {
+      ...fake.hosts,
+      accessSupport: async () => {
+        clock = NOW + 400_000
+        return { ...QUALIFIED_SUPPORT, readOnlyTools: ['Read', 'Grep', 'Glob'], reason: null }
+      }
     }
   })
   expect(await launcher.start(SEND)).toMatchObject({
