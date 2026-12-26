@@ -19,7 +19,7 @@ import {
 } from './loop-nested-spending'
 import { isAtWork, type LoopNestedWorkStore, type NestedSession } from './loop-nested-work-store'
 import { LoopStartUnknownError } from './loop-start-refusals'
-import type { LoopStore } from './loop-store'
+import { isEnded, type LoopStore } from './loop-store'
 import type {
   LoopPayer,
   LoopWorkCause,
@@ -59,10 +59,6 @@ export type LoopNestedWorkDeps = {
   runtime: Pick<LoopDriverRuntime, 'getTerminalPtyIdForHandle' | 'getTerminalHandleForPaneKey'>
   changed(loopId: string): void
   now(): number
-}
-
-function isOver({ state }: Pick<StoredLoop, 'state'>): boolean {
-  return state === 'completed' || state === 'stopped'
 }
 
 /**
@@ -182,7 +178,7 @@ export class LoopNestedWork implements NestedWorkHost {
     const isPerson = cause?.isPerson ?? false
     // a loop that is being stopped can't take on a new agent of theirs either
     const isEnding = !continues && this.stopping.has(loop.id)
-    if (isPerson && (isOver(loop) || isEnding)) {
+    if (isPerson && (isEnded(loop.state) || isEnding)) {
       // from here on the run is theirs, or its next stage would be refused again
       if (origin.kind === 'plugin' && leaseId) {
         store.releaseLease(origin.projectKey, leaseId)
@@ -479,7 +475,7 @@ export class LoopNestedWork implements NestedWorkHost {
               finalSeenAt: null,
               stop
             })
-            return stop !== null || isOver(transaction.loop)
+            return stop !== null || isEnded(transaction.loop.state)
           })
         } finally {
           // otherwise nobody would look it up again, and its loop would wait for good

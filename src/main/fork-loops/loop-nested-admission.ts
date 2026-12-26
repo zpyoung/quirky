@@ -1,6 +1,7 @@
 import { LOOP_ALLOWANCE_ID, loopBudgetTotals, type LoopBudgetRead } from './loop-budget-state'
 import { isUnmeasured } from './loop-budget-records'
 import type { StoredLoop } from './loop-database'
+import { isEnded } from './loop-store'
 
 export type NestedRefusal = 'ended' | 'paused' | 'cost-limit' | 'unmeasured'
 
@@ -40,8 +41,7 @@ export function nestedRefusal({
   isStopping: boolean
 } & Pick<LoopBudgetRead, 'state' | 'atWork'>): NestedRefusal | null {
   const allowance = state.allowances[LOOP_ALLOWANCE_ID]
-  const isEnded = loop.state === 'completed' || loop.state === 'stopped'
-  if (isEnded || isStopping || allowance?.state !== 'open') {
+  if (isEnded(loop.state) || isStopping || allowance?.state !== 'open') {
     return 'ended'
   }
   if (loop.state === 'paused') {

@@ -11,7 +11,7 @@ import {
   type NestedSession,
   type NestedSessionPatch
 } from './loop-nested-work-store'
-import type { LoopStore } from './loop-store'
+import { isEnded, type LoopStore } from './loop-store'
 import type { ProviderSessionCost } from '../usage/provider-session-cost'
 import type { NestedAddress } from './loop-nested-start'
 
@@ -60,7 +60,7 @@ export function isLetGo({ lastSeen, finalSeenAt }: NestedSession, now: number): 
 }
 
 function isOver(loop: StoredLoop | null): boolean {
-  return loop === null || loop.state === 'completed' || loop.state === 'stopped'
+  return loop === null || isEnded(loop.state)
 }
 
 /** Follows the started agents of every loop until nothing they do is charged to it any more. */
