@@ -24,6 +24,7 @@ import {
 import { pauseReasonText } from '../../shared/fork-loops/pause-reason-text'
 import { formatRefusedWork } from '../../shared/fork-loops/refused-work'
 import { formatAttemptAgent } from './attempt-agents'
+import { textOfCode } from './newer-host-code'
 
 const MS_PER_MINUTE = 60_000
 
@@ -155,7 +156,7 @@ function formatOperation(
   return [
     `  ${at}  ${nameOfWork(operation.kind)}  ${operation.state}  ${cost}`,
     ...(startedAgent
-      ? [`${STARTED_AS[startedAgent.startedAs]}: ${nameOfAgent(startedAgent.agent)}`]
+      ? [`${textOfCode(STARTED_AS, startedAgent.startedAs)}: ${nameOfAgent(startedAgent.agent)}`]
       : []),
     ...(heldMicros ? [`held ${formatMicros(heldMicros)}`] : []),
     activeMs === null ? 'time unknown' : formatMinutes(activeMs),
