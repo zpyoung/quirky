@@ -1318,7 +1318,6 @@
           "otherGoal": "此竞赛之后目标已更改，因此不显示其数值。",
           "exported": "已导出到 {{path}}",
           "exportMissing": "未随之保存：{{files}}。",
-          "decisionFirst": "请先答复待定的决定。",
           "start": "尝试多方法竞争",
           "title": "多方法竞争",
           "none": "还没有竞赛。",

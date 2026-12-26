@@ -467,10 +467,14 @@ describe('answering a race', () => {
       raceView({
         state: 'running',
         alternatives: [],
-        workers: [raceWorker(1, { state: 'sent' }), raceWorker(2)]
+        workers: [
+          raceWorker(1, { state: 'sent' }),
+          raceWorker(2, { state: 'launching' }),
+          raceWorker(3)
+        ]
       })
     )
-    expect(screen.getByRole('status')).toHaveTextContent('1 working')
+    expect(screen.getByRole('status')).toHaveTextContent('2 working')
     expect(screen.queryByRole('button', { name: 'Preview and apply' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Try competing approaches' })).toBeNull()
     fireEvent.click(button('Stop the race'))
