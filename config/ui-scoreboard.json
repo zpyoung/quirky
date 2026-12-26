@@ -60,6 +60,16 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "candidate-checkpoints",
+      "sourceSha": "5a5f12a25de50f8b6696e22360a4862e41fe514c",
+      "runId": 51984495500,
+      "specs": [
+        "tests/e2e/candidate-checkpoints-dialog.spec.ts",
+        "tests/e2e/headless-decision-qualification.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "chat-early-workflow-command",
       "sourceSha": "301f2ca46a243bb479498dc99151850d13242275",
       "runId": 51878238616,
