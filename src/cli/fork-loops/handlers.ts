@@ -35,6 +35,7 @@ import { readHandoffFlags } from './handoff-flags'
 import { resolveLoopWorktreeId } from './loop-worktree-argument'
 import { readRefereeFlags } from './referee-flags'
 import { LOOP_RESUME_HANDLERS } from './resume-command'
+import { getBooleanFlag } from './switch-flag'
 
 type Flags = Map<string, string | boolean>
 
@@ -53,17 +54,6 @@ async function requireLoopsCapability(context: HandlerContext): Promise<readonly
     )
   }
   return status.result.capabilities
-}
-
-export function getBooleanFlag(flags: Flags, name: string): boolean | undefined {
-  const value = flags.get(name)
-  if (value === undefined || typeof value === 'boolean') {
-    return value
-  }
-  if (value === 'true' || value === 'false') {
-    return value === 'true'
-  }
-  throw invalid(`--${name} is a switch; pass it bare or as --${name}=true|false (got "${value}")`)
 }
 
 function getEnumFlag<T extends string>(
