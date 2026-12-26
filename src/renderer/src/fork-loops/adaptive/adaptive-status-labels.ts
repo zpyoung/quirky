@@ -251,6 +251,11 @@ export function unavailableActionText(reason: LoopUnavailableReason): string {
         'fork.loops.adaptive.unavailable.decisionRequired',
         'Answer the pending decision first.'
       )
+    case 'limit-reached':
+      return translate(
+        'fork.loops.adaptive.unavailable.limitReached',
+        'Raise the limit to continue, or stop the loop.'
+      )
     case 'race-waiting':
       return translate('fork.loops.adaptive.races.answerFirst', 'Answer the race first.')
     case 'host-too-old':

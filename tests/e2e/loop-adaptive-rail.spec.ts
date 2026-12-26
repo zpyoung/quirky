@@ -153,6 +153,24 @@ const cases: { name: string; loop: LoopSnapshot; shows: string[] }[] = [
     ]
   },
   {
+    name: 'cost-cap-spent',
+    loop: makeAdaptiveLoop(
+      completeObjective,
+      makeExplanation(),
+      {
+        state: 'paused',
+        pauseReason: 'cap-cost',
+        costUsd: 5,
+        budget: {
+          ...partlyMeasured,
+          costMicros: { ...partlyMeasured.costMicros, spent: 5_000_000, remaining: 0 }
+        }
+      },
+      { config: { caps: { maxIterations: 10, maxCostUsd: 5 } } }
+    ),
+    shows: ['Raise the limit to continue, or stop the loop.']
+  },
+  {
     name: 'decision',
     loop: makeAdaptiveLoop(completeObjective, makeExplanation(), {
       state: 'paused',
@@ -204,6 +222,12 @@ test('the rail tells each result apart and never overstates one', async ({
     const unmeasured = allowance.getByRole('form', { name: 'Agent work, iteration 4' })
     await expect(unmeasured.getByRole('button', { name: 'Count it' })).toBeDisabled()
     await expect(rail.getByText('$0.00')).toHaveCount(0)
+  })
+
+  await test.step('a spent cost cap offers no plain resume, only the way to raise it', async () => {
+    await apply(cases.find(({ name }) => name === 'cost-cap-spent')!.loop)
+    await expect(rail.getByRole('button', { name: 'Resume' })).toBeDisabled()
+    await expect(rail.getByRole('button', { name: 'Edit' })).toBeEnabled()
   })
 
   await test.step('an iteration shows its evidence, the advice and the action apart', async () => {

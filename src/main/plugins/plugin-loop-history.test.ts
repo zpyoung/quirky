@@ -120,6 +120,8 @@ async function audit(
   const call = workflows.bind(plugin)
   return {
     workflows,
+    h,
+    history,
     call,
     list: async (projectKey: string) =>
       page.parse(await call('loopHistory.list', { projectKey })).items.map(({ id }) => id)
@@ -143,6 +145,51 @@ describe('loopHistory@1', () => {
         'loop_not_found'
       )
     }
+  })
+
+  it('shows SSH loops only to their own project, and loses them when the row goes', async () => {
+    const { call, list, h } = await audit()
+    const beforeP1 = await list('project:p1')
+    const beforeP2 = await list('project:p2')
+    h.store.insertLoop({
+      ...h.row(),
+      id: 'ssh-p1',
+      worktreeId: 'r1::/one',
+      executionHostId: 'ssh:box'
+    })
+    h.store.insertLoop({
+      ...h.row(),
+      id: 'ssh-p2',
+      worktreeId: 'r2::/three',
+      executionHostId: 'ssh:box'
+    })
+    const afterP1 = await list('project:p1')
+    const afterP2 = await list('project:p2')
+    const sshP1 = afterP1.find((id) => !beforeP1.includes(id))
+    const sshP2 = afterP2.find((id) => !beforeP2.includes(id))
+    expect(sshP1).toBeDefined()
+    expect(sshP2).toBeDefined()
+    expect(afterP1).not.toContain(sshP2)
+    expect(afterP2).not.toContain(sshP1)
+    // an older row, written before any assessor selection existed, still reads
+    expect(
+      record.parse(await call('loopHistory.read', { projectKey: 'project:p2', id: sshP2 })).roles
+        .judge
+    ).toBeNull()
+    for (const projectKey of ['project:p1', 'project:p3', 'folder:notes']) {
+      await expect(call('loopHistory.read', { projectKey, id: sshP2 })).rejects.toThrow(
+        'loop_not_found'
+      )
+    }
+    await expect(call('loopHistory.read', { projectKey: 'project:p2', id: sshP1 })).rejects.toThrow(
+      'loop_not_found'
+    )
+
+    h.database.connection().prepare("DELETE FROM loops WHERE id = 'ssh-p1'").run()
+    expect(await list('project:p1')).not.toContain(sshP1)
+    await expect(call('loopHistory.read', { projectKey: 'project:p1', id: sshP1 })).rejects.toThrow(
+      'loop_not_found'
+    )
   })
 
   it('says why it cannot answer, and never answers with an empty list', async () => {

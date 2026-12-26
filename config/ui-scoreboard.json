@@ -2051,6 +2051,20 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "finish-7-loops-assessor-parity",
+      "sourceSha": "211e161a4702a2418dc4ac7db1325efbb7c16392",
+      "runId": 51984627498,
+      "specs": ["tests/e2e/evaluations-loops.spec.ts", "tests/e2e/loop-rubric.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "finish-7-loops-rail-overlay",
+      "sourceSha": "3d7975574695e4344dfb03f5a54db90c2614ec91",
+      "runId": 51994931579,
+      "specs": ["tests/e2e/loop-adaptive-rail.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "loop-recovered-budget-rubric-fixes",
       "sourceSha": "7e45f6f4f11a9be348b5da1e11a4398339fa6683",
       "runId": 51952871945,

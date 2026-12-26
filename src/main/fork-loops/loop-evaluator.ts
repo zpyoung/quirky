@@ -1,6 +1,11 @@
 import { randomBytes } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { runProcess } from '@quirky/process-host'
+import {
+  LOOP_JUDGE_SUPPORT,
+  judgeBinaryForAgent,
+  type LoopJudgeBinary
+} from '../../shared/fork-loops/loop-judge-support'
 import type { CheckOutcome, EvaluatorVerdict } from '../../shared/fork-loops/loop-types'
 import {
   resolveExecutableCommand,
@@ -11,12 +16,12 @@ import type { LoopCallGrant, LoopCallUsage } from './loop-call-meter'
 import { parseClaudeResult } from './loop-claude-result'
 import { evidenceBlock } from './loop-evidence-block'
 
-export type LoopEvaluatorBinary = 'claude' | 'codex'
+export type LoopEvaluatorBinary = LoopJudgeBinary
 
-/** Codex's CLI only takes pictures as files, and it has no proven mode without tools. */
+/** Whether each judge CLI can be given pictures; see the shared judge support table. */
 export const EVALUATOR_READS_PICTURES: Record<LoopEvaluatorBinary, boolean> = {
-  claude: true,
-  codex: false
+  claude: LOOP_JUDGE_SUPPORT.claude.readsPictures,
+  codex: LOOP_JUDGE_SUPPORT.codex.readsPictures
 }
 
 export type LoopEvaluatorRequest = {
@@ -67,7 +72,7 @@ const EVALUATOR_FAILED = 'evaluator-failed'
 const EVALUATOR_UNPARSEABLE = 'evaluator-unparseable'
 
 export function evaluatorCliForAgent(agent: TuiAgent): LoopEvaluatorBinary {
-  return agent === 'codex' ? 'codex' : 'claude'
+  return judgeBinaryForAgent(agent)
 }
 
 /** Whether the evaluator CLI the loop would use is installed; `create` fails when it is not. */
@@ -91,7 +96,7 @@ export function evaluatorArgs(
     leavesNoSession?: boolean
     /** Reads one streamed user message from stdin, the only way to give the CLI a picture. */
     sendsPictures?: boolean
-    /** Only Claude's CLI is ever asked for one. */
+    /** The model to ask for; each CLI takes it as its own flag, and none means its configured default. */
     model?: string
     /** Neither lets it act, because every tool is off as well. */
     permissionMode?: 'plan' | 'dontAsk'
@@ -100,6 +105,7 @@ export function evaluatorArgs(
   return binary === 'codex'
     ? [
         'exec',
+        ...(options.model ? ['-m', options.model] : []),
         ...(options.leavesNoSession ? ['--ephemeral'] : []),
         '--sandbox',
         'read-only',

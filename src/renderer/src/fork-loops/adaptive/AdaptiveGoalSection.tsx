@@ -1,7 +1,9 @@
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { translate } from '@/i18n/i18n'
 import type { AdaptiveLoopConfig } from '../../../../shared/fork-loops/adaptive-objective'
+import { rubricAssessorBinary } from '../../../../shared/fork-loops/loop-judge-support'
 import type { LoopConfig } from '../../../../shared/fork-loops/loop-types'
+import type { TuiAgent } from '../../../../shared/tui-agent'
 import { SelectField, TextField } from '../LoopLabeledFields'
 import {
   canProveQueueItems,
@@ -27,6 +29,10 @@ type AdaptiveGoalSectionProps = {
   adaptive: AdaptiveLoopConfig | null
   caps: LoopConfig['caps']
   hostJudgesRubrics: boolean
+  /** The loop's agent; a rubric needs an explicit separate judge when its own judge is not tool-free. */
+  agent: TuiAgent | null
+  /** Whether the host accepts an explicitly selected separate rubric judge. */
+  assessorSupported: boolean
   rubricProblem: string | null
   /** Why the host would refuse these limits. */
   budgetProblem?: string | null
@@ -39,12 +45,16 @@ export function AdaptiveGoalSection({
   adaptive,
   caps,
   hostJudgesRubrics,
+  agent,
+  assessorSupported,
   rubricProblem,
   budgetProblem = null,
   suggestion,
   ...fields
 }: AdaptiveGoalSectionProps): React.JSX.Element {
   const { draft, errors, update, idPrefix } = fields
+  const separateJudgeNeeded = agent !== null && rubricAssessorBinary(agent, undefined) === null
+  const assessorProps = { separateJudgeNeeded, assessorSupported }
   const title = translate('fork.loops.adaptive.goal.title', 'Goal')
   return (
     <section aria-label={title} className="space-y-4">
@@ -94,12 +104,14 @@ export function AdaptiveGoalSection({
         <CompleteGoalFields
           {...fields}
           hostJudgesRubrics={hostJudgesRubrics}
+          {...assessorProps}
           rubricProblem={rubricProblem}
         />
       ) : draft.goal === 'improve' ? (
         <ImproveGoalFields
           {...fields}
           hostJudgesRubrics={hostJudgesRubrics}
+          {...assessorProps}
           rubricProblem={rubricProblem}
         />
       ) : (

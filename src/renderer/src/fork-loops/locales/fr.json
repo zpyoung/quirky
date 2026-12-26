@@ -671,8 +671,13 @@
         "rubric": {
           "title": "Grille d’évaluation",
           "hostTooOld": "La version de Quirky de cet hôte ne peut pas appliquer de grille d’évaluation. Mettez Quirky à jour sur l’hôte.",
+          "assessor": "Juge séparé",
+          "assessorHint": "L’agent de cette boucle ne peut pas juger sans outils : rien n’est envoyé à un autre fournisseur tant que vous n’en avez pas choisi un ici.",
+          "assessorPlaceholder": "Choisissez un juge séparé",
+          "assessorClaude": "Claude — fonctionne sans outils",
+          "assessorHostTooOld": "La version de Quirky de cet hôte ne prend pas en charge de juge séparé. Mettez Quirky à jour sur l’hôte.",
           "problem": {
-            "assessorAgent": "Une boucle Codex ne peut pas encore utiliser de grille d’évaluation, car son évaluateur ne peut pas s’exécuter sans outils.",
+            "assessorAgent": "Aucun juge sans outils n’est sélectionné pour cette grille. Choisissez Claude comme évaluateur, ou retirez la grille.",
             "costCapUnmetered": "Cet hôte ne peut pas compter le coût propre d’une grille d’évaluation dans le plafond de coût de la boucle.",
             "folderDiff": "Un espace de travail de type dossier n’a pas de diff à lire pour une grille d’évaluation.",
             "folderProtectedPaths": "Une grille d’évaluation ne peut pas être utilisée avec des chemins protégés dans un espace de travail de type dossier, où ils ne peuvent pas être vérifiés.",
@@ -813,6 +818,7 @@
           "alreadyPaused": "La boucle est déjà en pause.",
           "decisionRunning": "Une modification approuvée est en cours d’application.",
           "decisionRequired": "Répondez d’abord à la décision en attente.",
+          "limitReached": "Relevez la limite pour continuer, ou arrêtez la boucle.",
           "hostTooOld": "La version de Quirky de cet hôte ne prend pas en charge cette action. Mettez Quirky à jour sur l’hôte.",
           "snapshotMissing": "Les fichiers enregistrés pour ce point de contrôle ne sont plus disponibles.",
           "folderNoRecovery": "Cet espace de travail de type dossier n’a pas d’historique de fichiers à restaurer.",

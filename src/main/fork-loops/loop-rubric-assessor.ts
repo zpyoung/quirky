@@ -7,18 +7,17 @@ import {
 import type { LoopRubric } from '../../shared/fork-loops/loop-rubric'
 import { loopRubricFeedback } from '../../shared/fork-loops/loop-rubric-feedback'
 import type { LoopRubricJudgmentView } from '../../shared/fork-loops/loop-rubric-judgment'
+import {
+  LOOP_JUDGE_SUPPORT,
+  rubricAssessorBinary
+} from '../../shared/fork-loops/loop-judge-support'
 import { rubricSetupProblem } from '../../shared/fork-loops/loop-rubric-setup'
 import type { RubricAssessment } from '../../shared/fork-loops/rubric-assessment'
 import { UNMETERED_CALLS, type LoopCallMeter } from './loop-call-meter'
 import type { StoredIteration, StoredLoop } from './loop-database'
 import type { LoopRecordsDatabase } from './loop-database-write'
 import type { LoopTargets } from './loop-driver-types'
-import {
-  createLocalEvaluatorCli,
-  EVALUATOR_READS_PICTURES,
-  evaluatorCliForAgent,
-  type LoopEvaluatorCli
-} from './loop-evaluator'
+import { createLocalEvaluatorCli, type LoopEvaluatorCli } from './loop-evaluator'
 import {
   collectRubricArtifacts,
   rubricPromptText,
@@ -131,7 +130,10 @@ export function createLoopRubricAssessor(deps: LoopRubricAssessorDeps): LoopRubr
   ): Promise<LoopRubricMeasurement> => {
     const { loop, signalId, iteration, constraints } = args
     const { rubric, artifacts: selection } = args.rubric
-    const binary = evaluatorCliForAgent(loop.agent)
+    const binary = rubricAssessorBinary(loop.agent, loop.config.adaptive?.assessor)
+    if (binary === null) {
+      return unjudged('rubric-unsupported:assessor-agent')
+    }
     const requirements = rubricPromptText(requirementsOf(args.rubric, args, database))
     if (requirements.trim() === '') {
       return unjudged('requirements-missing')
@@ -195,12 +197,13 @@ export function createLoopRubricAssessor(deps: LoopRubricAssessorDeps): LoopRubr
     args: T,
     measure: (args: T, input: string) => Promise<LoopRubricMeasurement>
   ): Promise<LoopRubricMeasurement> => {
+    const assessor = rubricAssessorBinary(args.loop.agent, args.loop.config.adaptive?.assessor)
     const problem = rubricSetupProblem({
       config: args.loop.config,
       workspaceKind: args.loop.workspaceKind,
       agent: args.loop.agent,
       callsAreMetered: args.meter !== UNMETERED_CALLS,
-      judgeReadsScreenshots: EVALUATOR_READS_PICTURES[evaluatorCliForAgent(args.loop.agent)]
+      judgeReadsScreenshots: assessor === null ? false : LOOP_JUDGE_SUPPORT[assessor].readsPictures
     })
     if (problem) {
       return unjudged(`rubric-unsupported:${problem}`)

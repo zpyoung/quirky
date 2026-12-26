@@ -18,6 +18,9 @@ function rowOf({ loopId, summary, outcome, issueId, isUnreadable }: JudgedLoop) 
     state: summary?.state ?? null,
     ended: summary?.outcome ?? null,
     agent: summary?.roles.worker.agent ?? null,
+    otherWorkers: summary?.roles.otherWorkers ?? null,
+    criticAgent: summary?.policy.agents?.critic?.agent ?? null,
+    races: summary?.races.total ?? null,
     cost: summary?.total.cost ?? null
   }
 }
@@ -88,6 +91,17 @@ export function describeLoop(loop: JudgedLoop, { hasRule }: { hasRule: boolean }
     risk,
     links,
     details: summary,
-    answers: { median: median(waits), count: waits.length }
+    answers: {
+      median: median(waits),
+      count: waits.length,
+      unknown: Math.max(0, (summary?.questions ?? waits.length) - waits.length),
+      totalMs:
+        summary !== null &&
+        summary !== undefined &&
+        summary.questions === waits.length &&
+        summary.omitted.ownerDecisions === 0
+          ? waits.reduce((sum, value) => sum + value, 0)
+          : null
+    }
   }
 }

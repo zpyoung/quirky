@@ -68,6 +68,94 @@ it('reads a folder’s loops once, and again only when they changed', async () =
   expect(host.reads).toEqual(['a', 'b', 'a', 'b'])
 })
 
+it('keeps who else worked, the critic, races and usage-limit waits', async () => {
+  host.add('a', {
+    roles: { worker: { agent: 'codex', model: null }, otherWorkers: true, judge: 'claude' },
+    policy: {
+      preset: 'until-done',
+      sessionPolicy: 'fresh',
+      handoff: null,
+      advice: null,
+      pacing: 'on-idle',
+      asksBeforeNext: false,
+      checkpointRecovery: null,
+      limits: ['iterations', 'critic-reviews', 'races'],
+      agents: {
+        exploration: 'other-agents',
+        takesTurns: false,
+        critic: { agent: 'claude', model: 'opus' }
+      },
+      race: { workers: 2, waves: 1, onStall: true },
+      asksBeforeReset: false,
+      edited: false
+    },
+    races: [
+      {
+        at: 0,
+        trigger: 'stall',
+        purpose: 'apply',
+        state: 'applied',
+        workers: 2,
+        appliedBy: 'automatic',
+        cost: { micros: 100, quality: 'reported' },
+        activeMs: 1000
+      },
+      {
+        at: 0,
+        trigger: 'person',
+        purpose: 'compare',
+        state: 'failed',
+        workers: 1,
+        appliedBy: null,
+        cost: { micros: null, quality: 'unavailable' },
+        activeMs: null
+      }
+    ],
+    decisions: [
+      { outcome: 'waiting', reason: 'usage-limit' },
+      { outcome: 'iterating', reason: null }
+    ]
+  })
+  await sync()
+  expect(loops.get('a')?.summary).toMatchObject({
+    roles: { worker: { agent: 'codex', model: null }, otherWorkers: true, judge: 'claude' },
+    policy: { agents: { critic: { agent: 'claude', model: 'opus' } }, race: { workers: 2 } },
+    races: { total: 2, applied: 1, workersStarted: 3 },
+    decisions: { usageLimitWaits: 1 },
+    // the fixture attempts kept no waiting time, which stays unknown, never a zero
+    attemptWaitingMs: { total: null, unknown: 3 }
+  })
+})
+
+it('reads a record from an older host without the newer fields, as unknowns', async () => {
+  host.add('a', {
+    roles: { worker: { agent: 'claude', model: 'model-a' }, judge: null },
+    policy: {
+      preset: 'until-done',
+      sessionPolicy: 'fresh',
+      handoff: null,
+      advice: null,
+      pacing: 'on-idle',
+      asksBeforeNext: false,
+      checkpointRecovery: null,
+      limits: ['iterations'],
+      asksBeforeReset: false,
+      edited: false
+    },
+    races: undefined,
+    decisions: undefined,
+    checkpoints: undefined
+  })
+  await sync()
+  expect(loops.get('a')?.summary).toMatchObject({
+    roles: { otherWorkers: null },
+    policy: { agents: null, race: null },
+    races: { total: null, applied: null, workersStarted: null },
+    decisions: { usageLimitWaits: null },
+    checkpointsKept: null
+  })
+})
+
 it('reads every loop that changed when a person asks, also an open one', async () => {
   host.add('a')
   host.add('b', { state: 'open', outcome: null })

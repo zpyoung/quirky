@@ -671,8 +671,13 @@
         "rubric": {
           "title": "Rubric",
           "hostTooOld": "This host's Quirky version can't judge a rubric. Update Quirky on the host.",
+          "assessor": "Separate judge",
+          "assessorHint": "This loop's agent can't judge without tools, so nothing is sent to another provider until you choose one here.",
+          "assessorPlaceholder": "Choose a separate judge",
+          "assessorClaude": "Claude — runs without tools",
+          "assessorHostTooOld": "This host's Quirky version can't take a separate judge. Update Quirky on the host.",
           "problem": {
-            "assessorAgent": "A Codex loop can't use a rubric yet, because its assessor can't be run without tools.",
+            "assessorAgent": "No judge that runs without tools is selected for this rubric. Choose Claude as its assessor, or remove the rubric.",
             "costCapUnmetered": "This host can't count a rubric's own cost against the loop's cost cap.",
             "folderDiff": "A folder workspace has no diff for a rubric to read.",
             "folderProtectedPaths": "A rubric can't be used with protected paths in a folder workspace, where they can't be checked.",
@@ -813,6 +818,7 @@
           "alreadyPaused": "The loop is already paused.",
           "decisionRunning": "An approved change is being applied.",
           "decisionRequired": "Answer the pending decision first.",
+          "limitReached": "Raise the limit to continue, or stop the loop.",
           "hostTooOld": "This host's Quirky version doesn't support this action. Update Quirky on the host.",
           "snapshotMissing": "The saved files for this checkpoint are no longer available.",
           "folderNoRecovery": "This folder workspace has no file history to restore from.",

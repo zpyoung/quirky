@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   createLocalEvaluatorCli,
   evaluateIteration,
+  evaluatorArgs,
   evaluatorCliForAgent,
   isLoopEvaluatorAvailable,
   type LoopEvaluatorCli
@@ -27,6 +28,28 @@ describe('evaluatorCliForAgent', () => {
     expect(evaluatorCliForAgent('codex')).toBe('codex')
     expect(evaluatorCliForAgent('gemini')).toBe('claude')
     expect(evaluatorCliForAgent('opencode')).toBe('claude')
+  })
+})
+
+describe('evaluatorArgs', () => {
+  it('asks codex for the named model, read-only and without a saved session', () => {
+    const args = evaluatorArgs('codex', { model: 'gpt-judge', leavesNoSession: true })
+    expect(args).toEqual(
+      expect.arrayContaining(['exec', '-m', 'gpt-judge', '--ephemeral', '--sandbox', 'read-only'])
+    )
+    expect(args).not.toContain('workspace-write')
+    expect(args).not.toContain('danger-full-access')
+  })
+
+  it('asks codex for no model when none was named', () => {
+    expect(evaluatorArgs('codex', { leavesNoSession: true })).not.toContain('-m')
+  })
+
+  it('disables every tool for claude', () => {
+    const args = evaluatorArgs('claude', { leavesNoSession: true })
+    expect(args[args.indexOf('--tools') + 1]).toBe('')
+    expect(args).toContain('--strict-mcp-config')
+    expect(args).toContain('--no-session-persistence')
   })
 })
 

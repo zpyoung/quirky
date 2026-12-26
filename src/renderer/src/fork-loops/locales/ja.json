@@ -671,8 +671,13 @@
         "rubric": {
           "title": "ルーブリック",
           "hostTooOld": "このホストの Quirky のバージョンはルーブリックで判定できません。ホストの Quirky を更新してください。",
+          "assessor": "別の判定役",
+          "assessorHint": "このループの Agent はツールなしで判定できないため、ここで選ぶまで別のプロバイダーに何も送信されません。",
+          "assessorPlaceholder": "別の判定役を選ぶ",
+          "assessorClaude": "Claude — ツールなしで実行",
+          "assessorHostTooOld": "このホストの Quirky のバージョンは別の判定役を受け付けません。ホストの Quirky を更新してください。",
           "problem": {
-            "assessorAgent": "Codex のループではまだルーブリックを使えません。判定役をツールなしで実行できないためです。",
+            "assessorAgent": "ツールなしで実行できる判定役がこのルーブリックに選ばれていません。Claude を判定役に選ぶか、ルーブリックを削除してください。",
             "costCapUnmetered": "このホストは、ルーブリック自体のコストをループのコスト上限に計上できません。",
             "folderDiff": "フォルダーのワークスペースには、ルーブリックが読み取る差分がありません。",
             "folderProtectedPaths": "フォルダーのワークスペースでは保護するパスを確認できないため、ルーブリックと併用できません。",
@@ -813,6 +818,7 @@
           "alreadyPaused": "ループはすでに一時停止中です。",
           "decisionRunning": "承認された変更を適用しています。",
           "decisionRequired": "先に保留中の判断に回答してください。",
+          "limitReached": "上限を引き上げて続行するか、ループを停止してください。",
           "hostTooOld": "このホストの Quirky のバージョンはこの操作に対応していません。ホストの Quirky を更新してください。",
           "snapshotMissing": "このチェックポイントで保存したファイルは、もう利用できません。",
           "folderNoRecovery": "このフォルダーのワークスペースには、復元できるファイル履歴がありません。",

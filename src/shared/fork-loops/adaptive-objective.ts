@@ -331,7 +331,12 @@ export const AdaptiveLoopConfigSchema = z
     version: z.literal(ADAPTIVE_LOOP_VERSION),
     evidenceScope: z.enum(['loop', 'queue-item']),
     objective: LoopObjectiveSchema,
-    constraints: z.array(HardConstraintSchema).optional()
+    constraints: z.array(HardConstraintSchema).optional(),
+    /**
+     * The separate judge a rubric runs on, chosen explicitly. Absent, the loop agent's own judge
+     * decides, which fails closed when that judge cannot run without tools.
+     */
+    assessor: z.enum(['claude', 'codex']).optional()
   })
   .strict()
   .superRefine((config, ctx) => {

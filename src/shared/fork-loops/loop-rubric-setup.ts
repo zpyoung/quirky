@@ -1,4 +1,5 @@
 import type { TuiAgent } from '../tui-agent'
+import { LOOP_JUDGE_SUPPORT, rubricAssessorBinary } from './loop-judge-support'
 import type { LoopRubricArtifact } from './loop-rubric'
 import type { LoopConfig } from './loop-types'
 
@@ -64,11 +65,12 @@ export function rubricSetupProblem(setup: RubricSetup): RubricSetupProblem | nul
   if (probes.length === 0) {
     return null
   }
-  // Codex judges its own loops, and its CLI has no proven mode without tools
-  if (agent === 'codex') {
+  const binary = rubricAssessorBinary(agent, config.adaptive?.assessor)
+  if (binary === null) {
     return 'assessor-agent'
   }
-  if (config.caps.maxCostUsd !== undefined && !callsAreMetered) {
+  const support = LOOP_JUDGE_SUPPORT[binary]
+  if (config.caps.maxCostUsd !== undefined && (!callsAreMetered || !support.boundsCost)) {
     return 'cost-cap-unmetered'
   }
   const unreadable = judgedArtifactsProblem({
@@ -94,7 +96,7 @@ export function rubricSetupProblem(setup: RubricSetup): RubricSetupProblem | nul
 /** For the CLI and the host's errors; the UI translates the code. */
 export const RUBRIC_SETUP_PROBLEM_TEXT: Record<RubricSetupProblem, string> = {
   'assessor-agent':
-    "A Codex loop can't use a rubric yet, because its assessor can't be run without tools",
+    'No judge that runs without tools is selected for this rubric. Choose Claude as its assessor, or remove the rubric',
   'cost-cap-unmetered': "This host can't count a rubric's own cost against the loop's cost cap",
   'folder-diff': 'A folder workspace has no diff for a rubric to read',
   'folder-protected-paths':

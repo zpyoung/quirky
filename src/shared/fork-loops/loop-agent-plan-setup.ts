@@ -1,6 +1,7 @@
 import type { TuiAgent } from '../tui-agent'
 import { TUI_AGENT_DISPLAY_NAMES } from '../tui-agent-display-names'
 import { AGENT_PLAN_NEEDS_ADAPTIVE, usesPool, type LoopCritic } from './loop-agent-plan'
+import { judgeSupportForAgent } from './loop-judge-support'
 import { judgedArtifactsProblem, type JudgedArtifactsProblem } from './loop-rubric-setup'
 import type { LoopConfig } from './loop-types'
 
@@ -59,7 +60,8 @@ function criticProblem(
   if (!canFinish) {
     return { code: 'critic-goal' }
   }
-  if (agent !== 'claude') {
+  const support = judgeSupportForAgent(agent)
+  if (!support.judgesWithoutTools) {
     return { code: 'critic-agent', agent }
   }
   const unreadable = judgedArtifactsProblem({
@@ -79,7 +81,9 @@ function criticProblem(
   if (!hasChecks && artifacts.some(({ kind }) => kind === 'test-report')) {
     return { code: 'critic-no-checks' }
   }
-  return caps.maxCostUsd !== undefined && !callsAreMetered ? { code: 'critic-unmetered' } : null
+  return caps.maxCostUsd !== undefined && (!callsAreMetered || !support.boundsCost)
+    ? { code: 'critic-unmetered' }
+    : null
 }
 
 /** Why a loop's agent plan can't work as it's set up, or null. */

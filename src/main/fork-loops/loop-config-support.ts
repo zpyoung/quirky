@@ -7,6 +7,10 @@ import {
   LOOP_BUDGET_SETUP_PROBLEM_TEXT,
   loopBudgetSetupProblem
 } from '../../shared/fork-loops/loop-budget-setup'
+import {
+  LOOP_JUDGE_SUPPORT,
+  rubricAssessorBinary
+} from '../../shared/fork-loops/loop-judge-support'
 import { RACE_NEEDS_ADAPTIVE } from '../../shared/fork-loops/loop-race-config'
 import { raceRefusalText, raceSettingsRefusal } from '../../shared/fork-loops/loop-race-eligibility'
 import {
@@ -26,11 +30,7 @@ import {
 import { structuralValuesEqual } from '../../shared/structural-value-equality'
 import { LoopStoreError, type StoredLoop } from './loop-database'
 import type { LoopDriverDeps, LoopDriverRuntime } from './loop-driver-types'
-import {
-  EVALUATOR_READS_PICTURES,
-  evaluatorCliForAgent,
-  isLoopEvaluatorAvailable
-} from './loop-evaluator'
+import { isLoopEvaluatorAvailable } from './loop-evaluator'
 
 type LoopSetup = {
   agent: LoopCreateInput['agent']
@@ -96,12 +96,13 @@ export function assertLoopSupported(
       'This host does not keep loop checkpoints'
     )
   }
+  const assessor = rubricAssessorBinary(agent, config.adaptive?.assessor)
   const problem = rubricSetupProblem({
     config,
     workspaceKind,
     agent,
     callsAreMetered,
-    judgeReadsScreenshots: EVALUATOR_READS_PICTURES[evaluatorCliForAgent(agent)]
+    judgeReadsScreenshots: assessor === null ? false : LOOP_JUDGE_SUPPORT[assessor].readsPictures
   })
   if (problem) {
     refuse(RUBRIC_SETUP_PROBLEM_TEXT[problem])
@@ -131,6 +132,16 @@ export function needsEvaluator({ adaptive, done }: LoopConfig): boolean {
   )
 }
 
+/** Whether a rubric or a version comparison judges part of the goal. */
+export function needsRubricJudge({ adaptive }: LoopConfig): boolean {
+  const objective = adaptive?.objective
+  return (
+    (objective?.kind === 'complete' &&
+      objective.signals.some((signal) => signal.probe.kind === 'rubric')) ||
+    (objective?.kind === 'improve' && objective.comparison !== undefined)
+  )
+}
+
 /** Refuses a goal nothing here can judge. */
 export function assertLoopJudgeable(
   { agent, config }: Pick<LoopSetup, 'agent' | 'config'>,
@@ -140,7 +151,24 @@ export function assertLoopJudgeable(
     throw new LoopStoreError('loop_invalid_transition', COMPETING_DONE_SIGNALS)
   }
   const critic = config.agents?.critic?.agent
-  const judges = [...(needsEvaluator(config) ? [agent] : []), ...(critic ? [critic] : [])]
+  // a rubric is judged by the verified tool-free judge; the simple evaluator by the loop's own CLI
+  const objective = config.adaptive?.objective
+  const simpleJudged =
+    config.done.evaluator !== undefined ||
+    (objective?.kind === 'complete' &&
+      objective.signals.some((signal) => signal.probe.kind === 'evaluator'))
+  const resolved = rubricAssessorBinary(agent, config.adaptive?.assessor)
+  if (needsRubricJudge(config) && resolved === null) {
+    throw new LoopStoreError(
+      'loop_evaluator_unavailable',
+      'No judge that runs without tools is selected for this rubric. Choose Claude as its assessor, or remove the rubric'
+    )
+  }
+  const judges = [
+    ...(simpleJudged ? [agent] : []),
+    ...(needsRubricJudge(config) && resolved !== null ? [resolved] : []),
+    ...(critic ? [critic] : [])
+  ]
   const missing = judges.find((judge) => !isEvaluatorAvailable(judge))
   if (missing) {
     throw new LoopStoreError(

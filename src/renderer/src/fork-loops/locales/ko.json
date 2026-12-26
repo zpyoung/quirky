@@ -671,8 +671,13 @@
         "rubric": {
           "title": "루브릭",
           "hostTooOld": "이 호스트의 Quirky 버전은 루브릭으로 판단할 수 없습니다. 호스트의 Quirky를 업데이트하세요.",
+          "assessor": "별도 평가자",
+          "assessorHint": "이 루프의 에이전트는 도구 없이 판단할 수 없으므로 여기서 선택하기 전에는 다른 제공자에게 아무것도 전송되지 않습니다.",
+          "assessorPlaceholder": "별도 평가자 선택",
+          "assessorClaude": "Claude — 도구 없이 실행",
+          "assessorHostTooOld": "이 호스트의 Quirky 버전은 별도 평가자를 받을 수 없습니다. 호스트의 Quirky를 업데이트하세요.",
           "problem": {
-            "assessorAgent": "평가기를 도구 없이 실행할 수 없으므로 Codex 루프는 아직 루브릭을 사용할 수 없습니다.",
+            "assessorAgent": "도구 없이 실행할 수 있는 평가자가 이 루브릭에 선택되지 않았습니다. Claude를 평가자로 선택하거나 루브릭을 제거하세요.",
             "costCapUnmetered": "이 호스트는 루브릭 자체의 비용을 루프의 비용 한도에 포함할 수 없습니다.",
             "folderDiff": "폴더 작업 공간에는 루브릭이 읽을 diff가 없습니다.",
             "folderProtectedPaths": "폴더 작업 공간에서는 보호할 경로를 확인할 수 없으므로 루브릭과 함께 사용할 수 없습니다.",
@@ -813,6 +818,7 @@
           "alreadyPaused": "루프가 이미 일시 중지되어 있습니다.",
           "decisionRunning": "승인된 변경을 적용하는 중입니다.",
           "decisionRequired": "먼저 대기 중인 결정에 답하세요.",
+          "limitReached": "한도를 올려 계속하거나 루프를 중지하세요.",
           "hostTooOld": "이 호스트의 Quirky 버전은 이 작업을 지원하지 않습니다. 호스트의 Quirky를 업데이트하세요.",
           "snapshotMissing": "이 체크포인트에 저장된 파일을 더 이상 사용할 수 없습니다.",
           "folderNoRecovery": "이 폴더 작업 공간에는 복원할 파일 기록이 없습니다.",

@@ -38,6 +38,7 @@ const RESUME_BLOCKS: Partial<Record<LoopUnavailableReason, RecoveryBlock>> = {
   'decision-required': 'answer-loop-decision',
   'decision-running': 'in-progress',
   'race-waiting': 'answer-loop-race',
+  'limit-reached': 'raise-loop-limit',
   'loop-ended': 'run-ended'
 }
 

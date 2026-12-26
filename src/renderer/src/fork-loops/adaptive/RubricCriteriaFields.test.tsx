@@ -11,8 +11,17 @@ import { RubricCriteriaFields } from './RubricCriteriaFields'
 
 const built = vi.fn<(rubric: LoopRubric | null) => void>()
 
-function Form({ stored }: { stored?: LoopRubric }): React.JSX.Element {
+function Form({
+  stored,
+  separateJudgeNeeded = false,
+  assessorSupported = false
+}: {
+  stored?: LoopRubric
+  separateJudgeNeeded?: boolean
+  assessorSupported?: boolean
+}): React.JSX.Element {
   const [rubric, setRubric] = useState<RubricDraft>(() => rubricDraftOf(stored))
+  const [rubricAssessor, setRubricAssessor] = useState('')
   const result = rubricFromDraft(rubric, stored, false)
   built('error' in result ? null : (result.rubric ?? null))
   return (
@@ -20,6 +29,10 @@ function Form({ stored }: { stored?: LoopRubric }): React.JSX.Element {
       rubric={rubric}
       comparesVersions={false}
       hostJudgesRubrics
+      separateJudgeNeeded={separateJudgeNeeded}
+      assessorSupported={assessorSupported}
+      rubricAssessor={rubricAssessor}
+      onAssessorChange={setRubricAssessor}
       errors={new Set('error' in result ? [result.error] : [])}
       problem={null}
       idPrefix="goal"
@@ -68,6 +81,25 @@ it('asks for no more than a pass and a failure until someone wants more', () => 
   for (const name of ['More options', 'More rubric options']) {
     expect(screen.getByRole('button', { name })).toHaveAttribute('aria-expanded', 'false')
   }
+})
+
+it('offers a separate judge only once a criterion exists, and keeps the choice', () => {
+  const { container } = render(<Form separateJudgeNeeded assessorSupported />)
+  expect(screen.queryByRole('combobox', { name: 'Separate judge' })).not.toBeInTheDocument()
+  press(container, 'Add criterion')
+  choose(container, 'Separate judge', 'Claude — runs without tools')
+  expect(screen.getByRole('combobox', { name: 'Separate judge' })).toHaveTextContent('Claude')
+})
+
+it('says when the host cannot take a separate judge', () => {
+  const { container } = render(<Form separateJudgeNeeded />)
+  press(container, 'Add criterion')
+  expect(
+    screen.getByText(
+      "This host's Quirky version can't take a separate judge. Update Quirky on the host."
+    )
+  ).toBeInTheDocument()
+  expect(screen.queryByRole('combobox', { name: 'Separate judge' })).not.toBeInTheDocument()
 })
 
 it('builds three scores, a lower pass, two files and one of two that must pass', () => {

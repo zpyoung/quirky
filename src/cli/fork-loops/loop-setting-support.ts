@@ -9,6 +9,7 @@ import {
   LOOPS_RACES_RUNTIME_CAPABILITY,
   LOOPS_REFEREE_RUNTIME_CAPABILITY,
   LOOPS_RESET_APPROVAL_RUNTIME_CAPABILITY,
+  LOOPS_RUBRIC_ASSESSOR_RUNTIME_CAPABILITY,
   LOOPS_RUBRIC_RUNTIME_CAPABILITY,
   LOOPS_RUBRIC_SCREENSHOTS_RUNTIME_CAPABILITY,
   LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
@@ -25,6 +26,8 @@ const MISSING_SETTING_TEXT: Record<LoopSettingCapability, string> = {
     "The running Quirky runtime doesn't support Adaptive loops. Update Quirky on the host, or retry without --objective.",
   [LOOPS_BUDGET_RUNTIME_CAPABILITY]:
     "The running Quirky runtime doesn't support loop budgets. Update Quirky on the host, or retry without the budget flags.",
+  [LOOPS_RUBRIC_ASSESSOR_RUNTIME_CAPABILITY]:
+    "The running Quirky runtime can't take a separate rubric judge. Update Quirky on the host, or retry without --rubric-assessor.",
   [LOOPS_RUBRIC_RUNTIME_CAPABILITY]:
     "The running Quirky runtime can't judge a rubric. Update Quirky on the host, or retry without --rubric-file.",
   [LOOPS_RUBRIC_SCREENSHOTS_RUNTIME_CAPABILITY]:

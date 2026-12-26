@@ -85,6 +85,12 @@ what happens next. Without it, nothing about a loop changes.
   must pass it. With `improve` it is optional: when the metric doesn't change enough, the model
   compares the result with the best earlier version in a Git workspace. It never replaces the metric,
   the target or a constraint.
+- `--rubric-assessor claude|codex` selects the separate judge a rubric runs on, explicitly.
+  A judge must run without tools, seeing only the evidence the rubric names, and Claude is the only
+  one that does today. A Codex loop needs `--rubric-assessor claude`: without it the host refuses
+  the rubric rather than send its evidence to another provider unasked, and `--rubric-assessor codex`
+  is refused for the same reason. The app's form asks for the same choice. An older host that cannot
+  take the selection refuses the loop instead of dropping it.
 - `--tradeoffs-file <path>` is JSON that names other numbers an `improve` goal measures. See
   [Compare results on several numbers](#compare-results-on-several-numbers).
 - `--keep-output <path>` is repeatable. It names a file or folder to save with each kept result when

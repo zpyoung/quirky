@@ -59,6 +59,8 @@ export function LoopSetupGoal({
       adaptive={adaptive}
       caps={caps}
       hostJudgesRubrics={support.rubric}
+      agent={agent}
+      assessorSupported={support.rubricAssessor}
       rubricProblem={rubricProblem}
       budgetProblem={budgetProblem}
       suggestion={

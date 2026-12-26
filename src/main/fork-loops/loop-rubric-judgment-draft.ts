@@ -1,6 +1,9 @@
 import { redactLoopAttemptText } from '../../shared/fork-loops/loop-attempt'
 import type { RubricAssessment } from '../../shared/fork-loops/rubric-assessment'
-import { evaluatorCliForAgent } from './loop-evaluator'
+import {
+  judgeBinaryForAgent,
+  rubricAssessorBinary
+} from '../../shared/fork-loops/loop-judge-support'
 import type { CollectedRubricArtifact } from './loop-rubric-artifacts'
 import type { LoopRubricMeasurementArgs } from './loop-rubric-assessor'
 import type { RubricJudgmentDraft, StoredRubricCall } from './loop-rubric-store'
@@ -45,7 +48,9 @@ export function judgmentDraft(
       path: pathOf(id)
     })),
     assessor: {
-      binary: evaluatorCliForAgent(args.loop.agent),
+      binary:
+        rubricAssessorBinary(args.loop.agent, args.loop.config.adaptive?.assessor) ??
+        judgeBinaryForAgent(args.loop.agent),
       model: calls.findLast(({ model }) => model !== null)?.model ?? null
     },
     callIds: calls.map(({ id }) => id)

@@ -30,6 +30,8 @@ function GoalForm({ hostJudgesRubrics }: { hostJudgesRubrics: boolean }): React.
         adaptive={adaptive}
         caps={{ maxIterations: 10 }}
         hostJudgesRubrics={hostJudgesRubrics}
+        agent="claude"
+        assessorSupported
         rubricProblem={null}
       />
     </TooltipProvider>

@@ -13,6 +13,7 @@ import {
   LOOPS_OBJECTIVE_DRAFT_RUNTIME_CAPABILITY,
   LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
   LOOPS_RESET_APPROVAL_RUNTIME_CAPABILITY,
+  LOOPS_RUBRIC_ASSESSOR_RUNTIME_CAPABILITY,
   LOOPS_RUBRIC_RUNTIME_CAPABILITY,
   LOOPS_RUBRIC_SCREENSHOTS_RUNTIME_CAPABILITY,
   LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
@@ -50,6 +51,8 @@ export type AdaptiveHostSupport = {
   budget: boolean
   rubric: boolean
   rubricScreenshots: boolean
+  /** Accepts an explicitly selected separate rubric judge. */
+  rubricAssessor: boolean
   suggestions: boolean
   tradeoffs: boolean
   /** Going back to an earlier result. */
@@ -79,6 +82,7 @@ export function adaptiveHostSupport(capabilities: readonly string[] | null): Ada
     budget: has(LOOPS_BUDGET_RUNTIME_CAPABILITY),
     rubric: has(LOOPS_RUBRIC_RUNTIME_CAPABILITY),
     rubricScreenshots: has(LOOPS_RUBRIC_SCREENSHOTS_RUNTIME_CAPABILITY),
+    rubricAssessor: has(LOOPS_RUBRIC_ASSESSOR_RUNTIME_CAPABILITY),
     suggestions: has(LOOPS_OBJECTIVE_DRAFT_RUNTIME_CAPABILITY),
     tradeoffs: has(LOOPS_TRADEOFFS_RUNTIME_CAPABILITY) && has(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY),
     checkpoints: has(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY),

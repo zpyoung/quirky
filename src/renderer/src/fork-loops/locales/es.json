@@ -671,8 +671,13 @@
         "rubric": {
           "title": "Rúbrica",
           "hostTooOld": "La versión de Quirky de este host no puede juzgar una rúbrica. Actualiza Quirky en el host.",
+          "assessor": "Juez separado",
+          "assessorHint": "El agente de este bucle no puede juzgar sin herramientas, así que no se envía nada a otro proveedor hasta que elijas uno aquí.",
+          "assessorPlaceholder": "Elige un juez separado",
+          "assessorClaude": "Claude — se ejecuta sin herramientas",
+          "assessorHostTooOld": "La versión de Quirky de este host no acepta un juez separado. Actualiza Quirky en el host.",
           "problem": {
-            "assessorAgent": "Un bucle de Codex aún no puede usar una rúbrica, porque su evaluador no se puede ejecutar sin herramientas.",
+            "assessorAgent": "No hay un juez seleccionado que pueda ejecutarse sin herramientas para esta rúbrica. Elige a Claude como evaluador o elimina la rúbrica.",
             "costCapUnmetered": "Este host no puede contar el coste propio de una rúbrica dentro del límite de coste del bucle.",
             "folderDiff": "Un espacio de trabajo de carpeta no tiene un diff que una rúbrica pueda leer.",
             "folderProtectedPaths": "No se puede usar una rúbrica con rutas protegidas en un espacio de trabajo de carpeta, donde no se pueden comprobar.",
@@ -813,6 +818,7 @@
           "alreadyPaused": "El bucle ya está en pausa.",
           "decisionRunning": "Se está aplicando un cambio aprobado.",
           "decisionRequired": "Responde primero a la decisión pendiente.",
+          "limitReached": "Sube el límite para continuar o detén el bucle.",
           "hostTooOld": "La versión de Quirky de este host no admite esta acción. Actualiza Quirky en el host.",
           "snapshotMissing": "Los archivos guardados de este punto de control ya no están disponibles.",
           "folderNoRecovery": "Este espacio de trabajo de carpeta no tiene un historial de archivos desde el que restaurar.",
