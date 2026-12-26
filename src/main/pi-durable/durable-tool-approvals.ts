@@ -71,7 +71,12 @@ export class PiDurableToolApprovals {
     private readonly receipts: PiDurableToolReceipts,
     private readonly deliver: (need: PiDurableApprovalNeed, allow: boolean) => Promise<void>,
     private readonly broker?: PiDurableApprovalBroker,
-    private readonly onBrokerFailure?: (error: unknown) => void
+    private readonly onBrokerFailure?: (error: unknown) => void,
+    private readonly onBrokerSettled?: (
+      need: PiDurableApprovalNeed,
+      allow: boolean,
+      actor: string | null
+    ) => void
   ) {}
 
   /** Opens the card for a parked write; asking again for the same write keeps the one card. */
@@ -179,6 +184,7 @@ export class PiDurableToolApprovals {
         this.delivered.add(key)
       }
       this.needs.delete(need.taskId)
+      this.onBrokerSettled?.(need, effective, item.actor)
       this.lane.apply([{ type: 'request.withdrawn', request: requestKey(need.taskId) }])
       if (item.deliveryId) {
         this.broker.acknowledge(need.projectKey, [item.deliveryId])

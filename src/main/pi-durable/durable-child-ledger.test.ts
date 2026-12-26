@@ -149,3 +149,32 @@ describe('PiDurableChildLedger admission and settlement', () => {
     expect(view?.budget?.spentMicros).toBe(10_000_000)
   })
 })
+
+describe('admission correlation across restarts', () => {
+  it('dedupes a duplicate terminal frame after restart via the persisted binding', () => {
+    const first = adapter()
+    first.admit('task-a', false)
+    first.record(frame('child-a', 'task-a', 'running'))
+    first.record(frame('child-a', 'task-a', 'completed'))
+    const settledSpent = first.view()?.budget?.spentMicros
+    const second = adapter()
+    second.record(frame('child-a', 'task-a', 'completed'))
+    second.record(frame('child-a', 'task-a', 'running'))
+    const view = second.view()
+    expect(view?.children).toHaveLength(1)
+    expect(view?.children[0]?.id).toBe('admitted:task-a')
+    expect(view?.budget?.spentMicros).toBe(settledSpent)
+    expect(view?.budget?.heldMicros).toBe(0)
+  })
+
+  it('admits a zero-bound practice child without reserving spend', () => {
+    const children = adapter(() => 0)
+    children.admit('task-p', false)
+    children.record(frame('child-p', 'task-p', 'running'))
+    children.record(frame('child-p', 'task-p', 'completed'))
+    const view = children.view()
+    expect(view?.children[0]?.outcome).toBe('succeeded')
+    expect(view?.budget?.spentMicros).toBe(0)
+    expect(view?.budget?.heldMicros).toBe(0)
+  })
+})

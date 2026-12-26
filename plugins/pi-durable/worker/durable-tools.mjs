@@ -237,7 +237,7 @@ function createSubagentTool({ hold, hostTools }) {
       }
       // Admission precedes creation: the host reserves spend before this child can spend.
       // A replay with a recorded child skips it; a host without scoped tools skips it too.
-      if (hostTools?.available) {
+      if (hostTools) {
         const recorded = (await api.snapshot(ChildTasks, context).catch(() => null))?.byChild ?? {}
         const mine = Object.values(recorded).find(
           (entry) => entry.parentTaskId === String(api.taskId)

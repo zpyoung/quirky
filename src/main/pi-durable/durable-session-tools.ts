@@ -105,6 +105,7 @@ export class PiDurableSessionTools {
       turnId?: () => string | null
       onReceiptFailed?: (error: unknown) => void
       onDeliveryFailure?: (what: string, error: unknown) => void
+      noteApproval?: (taskId: string, allow: boolean, actor: string | null) => void
     }
   ) {
     const { tools, lane } = deps
@@ -132,7 +133,8 @@ export class PiDurableSessionTools {
               ownerApprovals.acknowledge({ projectKey, deliveryIds })
           }
         : undefined,
-      (error) => deps.onDeliveryFailure?.('Owner approval delivery failed', error)
+      (error) => deps.onDeliveryFailure?.('Owner approval delivery failed', error),
+      (need, allow, actor) => deps.noteApproval?.(need.taskId, allow, actor)
     )
     const resolver = new PiDurableToolScopeResolver(
       {
@@ -187,36 +189,31 @@ export class PiDurableSessionTools {
     }
     existing?.unwatch()
     this.verificationWakes.delete(requestKey)
-    this.wakeFailures.delete(requestKey)
     this.receipts.recordVerificationWait(requestKey, revisionDigest)
     const unwatch = watchDurableVerification(this.deps.sessionId, this.wakeScope(), () =>
       this.wakeWorker(requestKey)
     )
     this.verificationWakes.set(requestKey, { revisionDigest, unwatch })
-    if (reconcile) {
-      this.wakeWorker(requestKey)
-    }
+    // Reconcile every fresh registration, not just seeded ones: a checklist publish that
+    // raced the verdict read is signalled now, and the worker signal stores it for its park.
+    this.wakeWorker(requestKey)
   }
 
   private clearVerificationWake(requestKey: string): void {
-    this.wakeFailures.delete(requestKey)
     const existing = this.verificationWakes.get(requestKey)
     existing?.unwatch()
     this.verificationWakes.delete(requestKey)
     this.receipts.clearVerificationWait(requestKey)
   }
 
-  private readonly wakeFailures = new Set<string>()
-
   private wakeWorker(requestKey: string): void {
-    // An older worker never parks on this signal; wake it once, then leave its own path be.
-    if (this.wakeFailures.has(requestKey)) {
-      return
-    }
-    void this.deps.request('verification-wake', { requestKey }).catch((error: unknown) => {
-      this.wakeFailures.add(requestKey)
-      this.deps.onDeliveryFailure?.('Verification wake was not delivered', error)
-    })
+    // A failed wake is reported but never silences later publishes: a restarted worker
+    // reconciles from the next one, and publishes are evidence events, not a timer.
+    void this.deps
+      .request('verification-wake', { requestKey })
+      .catch((error: unknown) =>
+        this.deps.onDeliveryFailure?.('Verification wake was not delivered', error)
+      )
   }
 
   /** Opens the owner card for a write the worker parked, bound to the scope it was asked under. */
@@ -426,6 +423,14 @@ export class PiDurableSessionTools {
       return { call, ok: true, result: await this.verified(request) }
     }
     if (kind === 'admit-child') {
+      if (!this.deps.tools.admitChild) {
+        return {
+          call,
+          ok: false,
+          code: 'child-refused',
+          message: 'This host cannot admit child work, so no child was started.'
+        }
+      }
       try {
         await this.deps.tools.admitChild?.(
           this.deps.sessionId,

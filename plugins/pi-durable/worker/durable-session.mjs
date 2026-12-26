@@ -274,15 +274,19 @@ export async function openDurableSession(directory, options = {}) {
       return saved
     },
     settleEdit: (taskId, wasApplied) => settleEdit(harness, taskId, wasApplied, context),
-    /** Wakes a verification parked on this request; a signal before the park is kept by the library. */
+    /**
+     * Signals the verification task for this request whether it is parked or still asking:
+     * the library stores the value, so a signal that lands before the park wakes it at once
+     * instead of leaving it asleep on already-settled evidence.
+     */
     async verificationWake({ requestKey }) {
       return addingWork(async () => {
         const { tasks } = await harness.inspect(context)
         for (const { record } of tasks) {
-          const parked = (record.state.signals ?? []).some(
-            (signal) => signal.signal === VerificationReady.name && signal.key === requestKey
-          )
-          if (parked) {
+          if (
+            record.kind === 'quirky.verify-answer' &&
+            record.state.checkpoint?.requestKey === requestKey
+          ) {
             await harness.signal(record.id, VerificationReady, requestKey, { requestKey }, context)
           }
         }

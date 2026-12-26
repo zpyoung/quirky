@@ -13,7 +13,7 @@ export type PiDurableChildFrame = {
 }
 
 /** Concurrent reservations one session allowance may hold. */
-const MAX_CONCURRENT_CHILDREN = 16
+export const PI_DURABLE_MAX_CHILDREN = 16
 
 const TERMINAL: Record<string, 'succeeded' | 'failed' | 'cancelled'> = {
   completed: 'succeeded',
@@ -22,7 +22,7 @@ const TERMINAL: Record<string, 'succeeded' | 'failed' | 'cancelled'> = {
 }
 
 /**
- * One durable session's children in the host delegation ledger, under one root per session.
+ * One durable parent task's child in the host delegation ledger, under its own root.
  * Admission happens before the worker creates a child: attach reserves against the session
  * allowance (bounded by what the host's spending record still authorizes), and only then may
  * the child spend. Frames bind the real child conversation to its admission; a frame with no
@@ -70,7 +70,7 @@ export class PiDurableChildLedger {
   private open(bound: number): void {
     this.ledger.openTree(this.root, this.lead, {
       costMicros: bound,
-      concurrency: MAX_CONCURRENT_CHILDREN
+      concurrency: PI_DURABLE_MAX_CHILDREN
     })
   }
 
@@ -99,10 +99,16 @@ export class PiDurableChildLedger {
   record(frame: PiDurableChildFrame): void {
     const view = this.ledger.view(this.root)
     const direct = view?.children.find((child) => child.id === frame.child)
+    // The binding persisted by working() correlates a replayed frame to its admission long
+    // after it ended; an open, unbound admission matches only before its first frame.
+    const bound = view?.children.find((child) => child.sessionId === frame.child)
     const admitted = view?.children.find(
-      (child) => child.id === `admitted:${frame.parent}` && child.endedAt === null
+      (child) =>
+        child.id === `admitted:${frame.parent}` &&
+        child.endedAt === null &&
+        child.sessionId === null
     )
-    const known = direct ?? admitted
+    const known = direct ?? bound ?? admitted
     if (known && known.endedAt !== null) {
       return
     }

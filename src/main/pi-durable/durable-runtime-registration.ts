@@ -25,7 +25,7 @@ import {
 } from './durable-session-storage'
 import { PiDurableWakeSchedule, type PiDurableWakeChat } from './durable-wake-schedule'
 import { DelegationLedger } from '../native-chat/delegation/delegation-ledger'
-import { PiDurableChildLedger } from './durable-child-ledger'
+import { PI_DURABLE_MAX_CHILDREN, PiDurableChildLedger } from './durable-child-ledger'
 import type { PiDurableSessionToolDeps } from './durable-session-tools'
 import {
   PI_DURABLE_TRANSPORT,
@@ -93,24 +93,46 @@ export function piDurableSessionToolDeps(
     }
     return info
   }
-  const adapterFor = async (sessionId: string) => {
-    let adapter = childAdapters.get(sessionId)
+  // One root per parent task: a delivered root never blocks the next run, and the
+  // deterministic hashed id rebinds the same root after a host restart with no registry.
+  const boundFor = (sessionId: string, rootId: string): number | null => {
+    const authorized = spend?.childBoundMicros(sessionId) ?? null
+    if (authorized === null) {
+      return null
+    }
+    let committed = 0
+    for (const [key, adapter] of childAdapters) {
+      if (!key.startsWith(`${sessionId}\n`)) {
+        continue
+      }
+      const view = adapter.view()
+      if (view?.rootId === rootId) {
+        continue
+      }
+      committed += (view?.budget?.spentMicros ?? 0) + (view?.budget?.heldMicros ?? 0)
+    }
+    return Math.floor(Math.max(0, authorized - committed) / PI_DURABLE_MAX_CHILDREN)
+  }
+  const adapterFor = async (sessionId: string, parentTaskId: string) => {
+    const key = `${sessionId}\n${parentTaskId}`
+    let adapter = childAdapters.get(key)
     if (!adapter) {
       const info = await sessionInfo(sessionId)
       if (!info) {
         return null
       }
+      const rootId = `pd-${createHash('sha256')
+        .update(`${sessionId}\n${parentTaskId}`)
+        .digest('hex')
+        .slice(0, 32)}`
       adapter = new PiDurableChildLedger(
         childLedger,
-        {
-          id: `pd-${createHash('sha256').update(sessionId).digest('hex').slice(0, 32)}`,
-          projectKey: info.projectKey
-        },
+        { id: rootId, projectKey: info.projectKey },
         { sessionId, hostId: context.deps.hostId },
         info.workspaceId,
-        () => spend?.childBoundMicros(sessionId) ?? null
+        () => boundFor(sessionId, rootId)
       )
-      childAdapters.set(sessionId, adapter)
+      childAdapters.set(key, adapter)
     }
     return adapter
   }
@@ -181,13 +203,13 @@ export function piDurableSessionToolDeps(
       : undefined,
     recordChild: (sessionId, frame) => {
       void childChain(sessionId, async () => {
-        const adapter = await adapterFor(sessionId)
+        const adapter = await adapterFor(sessionId, frame.parent)
         adapter?.record(frame)
       })
     },
     admitChild: async (sessionId, parentTaskId, detached) => {
       await childChain(sessionId, async () => {
-        const adapter = await adapterFor(sessionId)
+        const adapter = await adapterFor(sessionId, parentTaskId)
         if (!adapter) {
           throw new Error('child-session-unknown')
         }
@@ -196,14 +218,20 @@ export function piDurableSessionToolDeps(
     },
     cancelChildren: (sessionId) => {
       void childChain(sessionId, async () => {
-        const adapter = await adapterFor(sessionId)
-        adapter?.cancel()
+        for (const [key, adapter] of childAdapters) {
+          if (key.startsWith(`${sessionId}\n`)) {
+            adapter.cancel()
+          }
+        }
       })
     },
     deliverChildren: (sessionId) => {
       void childChain(sessionId, async () => {
-        const adapter = await adapterFor(sessionId)
-        adapter?.deliver()
+        for (const [key, adapter] of childAdapters) {
+          if (key.startsWith(`${sessionId}\n`)) {
+            adapter.deliver()
+          }
+        }
       })
     }
   }
@@ -259,7 +287,9 @@ export function piDurableRuntimeRegistration(
                   : [Math.max(0, entry.limitMicros - entry.usedMicros)]
               )
             if (remaining.length > 0) {
-              return Math.max(0, Math.min(...remaining))
+              const least = Math.min(...remaining)
+              // Zero authorized remaining never admits a spendable child.
+              return least > 0 ? least : chosenModel(sessionId) ? null : 0
             }
             return chosenModel(sessionId) ? null : 0
           }
