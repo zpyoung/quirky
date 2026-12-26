@@ -199,6 +199,8 @@ export type ManifestItem = {
   instructionAuthority: 'none'
   /** Bytes put into the request for this resource. */
   deliveredBytes: number
+  /** The reviewed text being delivered, when this item carries text. */
+  text?: string
   /** Bytes one later read would deliver, for handles and evidence. */
   readCostBytes: number
   handle: string | null
@@ -305,7 +307,8 @@ export function buildEffectiveManifest(
               : 'reference-only',
         reason: resource.available === false ? 'unavailable' : null,
         deliveredBytes: legacyCost,
-        handle
+        handle,
+        ...(legacyText === null ? {} : { text: legacyText })
       })
       continue
     }
@@ -336,7 +339,13 @@ export function buildEffectiveManifest(
       items.push({ ...base, disposition: 'unresolved', reason: 'unavailable' })
     } else {
       deliveredBytes += cost
-      items.push({ ...base, disposition: 'delivered', deliveredBytes: cost, handle })
+      items.push({
+        ...base,
+        disposition: 'delivered',
+        deliveredBytes: cost,
+        handle,
+        ...(text === null ? {} : { text })
+      })
     }
   }
   return {
@@ -368,6 +377,7 @@ export type AgentManifestItem = {
   title?: string
   handle?: string
   evidence?: { id: string; revision: string; digest: string }
+  text?: string
 }
 
 /**
@@ -398,7 +408,8 @@ export function agentManifestOf(manifest: EffectiveManifest): AgentManifestItem[
         readCostBytes: item.readCostBytes,
         ...(fields === undefined || fields.includes('title') ? { title: item.title } : {}),
         ...(item.handle ? { handle: item.handle } : {}),
-        ...(item.evidence ? { evidence: item.evidence } : {})
+        ...(item.evidence ? { evidence: item.evidence } : {}),
+        ...(item.text ? { text: item.text } : {})
       }
     ]
   })

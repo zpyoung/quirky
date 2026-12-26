@@ -99,13 +99,10 @@ export const pinnedContext = defineHarnessModule({
     let files: ProjectFile[] = []
     /** What the request being built was given; null for one this module had no part in. */
     let building: { effective: Effective; stale: boolean } | null = null
-    /** Set once this build was answered, so a repeat signal cannot inject twice. */
-    let answered = false
 
     bridge.onTurnedOff(() => {
       latest = null
       building = null
-      answered = false
     })
 
     const ask = async (run: PiRunFacts): Promise<void> => {
@@ -117,6 +114,40 @@ export const pinnedContext = defineHarnessModule({
       )
     }
 
+    /** Fresh every ask: a fork, compaction, handoff or retry re-resolves instead of trusting
+     *  handles from before. An older Quirky that cannot answer is unavailable, which leaves
+     *  ordinary chats pins-only; denied and unresolved-required are never treated as empty. */
+    const askManifest = async (): Promise<AgentManifestResult> => {
+      let manifest: AgentManifestResult = { status: 'unavailable' }
+      try {
+        manifest = await bridge.request('manifest', {}, { timeoutMs: ANSWER_MS })
+      } catch {
+        manifest = { status: 'unavailable' }
+      }
+      bridge.report('manifest', manifest)
+      return manifest
+    }
+
+    const blockedReason = (manifest: AgentManifestResult): string | null =>
+      manifest.status === 'denied'
+        ? 'Agent resources were revoked or could not be verified by Quirky. Resolve this in Project Resources, then try again.'
+        : manifest.status === 'available' && manifest.unresolved.length > 0
+          ? `Required agent resources are unresolved (${manifest.unresolved.map((one) => one.reason).join(', ')}). Resolve them in Project Resources, then try again.`
+          : null
+
+    // Admission points a listener can actually stop: an answered hook that throws or
+    // answers nothing lets Pi go on without it, so the run is ended here instead. Nothing
+    // is replaced with a synthetic prompt and no model request starts for blocked input.
+    const admit = async (abort: (() => void) | undefined): Promise<void> => {
+      const blocked = blockedReason(await askManifest())
+      if (blocked) {
+        bridge.showStatus(blocked)
+        abort?.()
+      }
+    }
+    bridge.on('agent_start', (_event, context) => admit(context.abort))
+    bridge.on('turn_end', (_event, context) => admit(context.abort))
+
     bridge.hook('before_agent_start', ({ systemPromptOptions }, run) => {
       files = (systemPromptOptions?.contextFiles ?? []).map(({ path, content }) => ({
         name: projectFileName(path, run.workspace),
@@ -125,47 +156,52 @@ export const pinnedContext = defineHarnessModule({
     })
 
     bridge.hook('context', async ({ messages }, run) => {
-      if (answered) {
-        return undefined
-      }
-      answered = true
+      // Re-asked on every build signal: a retry before the provider request is refused
+      // exactly like the first attempt, never waved through by an earlier answer.
       let stale = false
       try {
         await ask(run)
       } catch {
-        // A failed ask drops the previous pins instead of sending them stale.
         stale = true
         latest = null
       }
-      // Asked with every request build, so a fork, a compaction or a handoff re-resolves the
-      // manifest instead of trusting handles from before. An older Quirky that cannot answer
-      // at all is unavailable and leaves ordinary chats pins-only; a plugin that was asked
-      // and refused, or a required input that cannot be supplied, blocks this request.
-      let manifest: AgentManifestResult = { status: 'unavailable' }
-      try {
-        manifest = await bridge.request('manifest', {}, { timeoutMs: ANSWER_MS })
-      } catch {
-        manifest = { status: 'unavailable' }
-      }
-      bridge.report('manifest', manifest)
-      const blocked =
-        manifest.status === 'denied'
-          ? 'Agent resources were revoked or could not be verified by Quirky. Resolve this in Project Resources, then try again.'
-          : manifest.status === 'available' && manifest.unresolved.length > 0
-            ? `Required agent resources are unresolved (${manifest.unresolved.map((one) => one.reason).join(', ')}). Resolve them in Project Resources, then try again.`
-            : null
+      const manifest = await askManifest()
+      const blocked = blockedReason(manifest)
       if (blocked) {
         bridge.showStatus(blocked)
-        return {
-          messages: [{ role: 'user', content: [{ type: 'text', text: blocked }], timestamp: 0 }]
-        }
+        building = null
+        return undefined
       }
       bridge.showStatus(stale ? 'Pinned context wasn’t added: Quirky couldn’t be reached' : null)
-      building = latest && { effective: latest, stale: false }
-      return latest?.text
+      const delivered =
+        manifest.status === 'available'
+          ? manifest.items.flatMap((item) => (item.text ? [item.text] : []))
+          : []
+      const parts = [latest?.text, ...delivered].filter(
+        (part): part is string => part !== null && part !== ''
+      )
+      building =
+        latest || delivered.length > 0
+          ? {
+              effective: {
+                text: parts.join('\n\n') || null,
+                entries: [
+                  ...(latest?.entries ?? []),
+                  ...(manifest.status === 'available'
+                    ? manifest.items.map((item) => ({
+                        id: item.resourceId,
+                        revision: String(item.revision)
+                      }))
+                    : [])
+                ]
+              },
+              stale: false
+            }
+          : null
+      return parts.length > 0
         ? {
             messages: [
-              { role: 'user', content: [{ type: 'text', text: latest.text }], timestamp: 0 },
+              { role: 'user', content: [{ type: 'text', text: parts.join('\n\n') }], timestamp: 0 },
               ...messages
             ]
           }
@@ -175,7 +211,6 @@ export const pinnedContext = defineHarnessModule({
     bridge.hook('before_provider_request', async ({ payload }, run) => {
       const given = building
       building = null
-      answered = false
       if (given) {
         bridge.report('request-sent', await readRequest(payload, { ...given, files, run }))
       }

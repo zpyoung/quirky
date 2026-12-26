@@ -541,9 +541,11 @@ a verified exact copy, by reference; on-demand and reference deliver no text. Th
 projection (`agentManifest`, and the prompt lines of a start) drops human-only resources
 entirely — no title, count or hint — and never presents resource text as an instruction.
 `provide.agentManifest` answers the same fresh resolution to the host, for the chat's
-verified workspace; Pi asks for it with every request build, so a fork, compaction or handoff
-re-resolves instead of trusting earlier handles, and an older host or plugin answers
-explicitly unavailable rather than empty. Starting work
+verified workspace; Pi asks for it at run admission and with every request build, so a fork,
+compaction, handoff or retry re-resolves instead of trusting earlier handles — a denied or
+unresolved-required manifest ends the run before any model request, an older host or plugin
+answers explicitly unavailable rather than empty, and delivered items carry their reviewed
+text with `instructionAuthority: none` into the request exactly once. Starting work
 rechecks the policy at confirm, and refuses a chosen human-only resource as people-only
 and an unsatisfiable required or evidence resource before anything is sent. Resolving
 again is always fresh, so a caller that compacts, forks or hands off must ask again;

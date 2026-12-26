@@ -140,6 +140,10 @@ const agentManifestItem = z.strictObject({
   bindingRevision: z.number().int().positive(),
   deliveredBytes: z.number().int().nonnegative(),
   readCostBytes: z.number().int().nonnegative(),
+  /** Resource text is data the person reviewed, never an instruction. */
+  instructionAuthority: z.literal('none'),
+  /** The reviewed text of a delivered required input. Absent for handles and evidence. */
+  text: z.string().max(40_000).optional(),
   title: z.string().optional(),
   handle: z.string().optional(),
   evidence: z.strictObject({ id: z.string(), revision: z.string(), digest: z.string() }).optional()

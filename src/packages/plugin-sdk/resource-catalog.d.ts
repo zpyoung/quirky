@@ -146,3 +146,32 @@ export function runResourceTool(
   | { ok: false; code: string; message: string; details?: { retryAfterMs: number } }
   | null
 >
+
+/** One delivered or offered resource in an agent-facing effective manifest. */
+export type AgentManifestItem = {
+  resourceId: string
+  kind: string
+  policy: 'required' | 'on-demand' | 'reference' | 'evidence' | 'human-only'
+  disposition: 'delivered' | 'handle-offered' | 'reference-only' | 'evidence'
+  revision: number
+  bindingRevision: number
+  deliveredBytes: number
+  readCostBytes: number
+  title?: string
+  handle?: string
+  evidence?: { id: string; revision: string; digest: string }
+  instructionAuthority: 'none'
+  /** The reviewed text of a delivered required input. Absent for handles and evidence. */
+  text?: string
+}
+
+/** What Project Resources resolved for a chat now. Unavailable is explicit, never empty;
+ *  denied means the plugin was asked and refused or could not be verified. */
+export type AgentManifestResult =
+  | {
+      status: 'available'
+      items: AgentManifestItem[]
+      unresolved: { resourceId: string; reason: string }[]
+      checkedAt: number
+    }
+  | { status: 'unavailable' | 'denied' }

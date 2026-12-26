@@ -8,6 +8,9 @@ import type { DelegationMessages } from './delegation.js'
 import type { LanguageToolsMessages } from './language-tools.js'
 import type { ProjectKnowledgeMessages } from './project-knowledge.js'
 import type { Known, TrajectoryUnknown } from './trajectory.js'
+import type { AgentManifestResult } from './resource-catalog.js'
+
+export type { AgentManifestItem, AgentManifestResult } from './resource-catalog.js'
 
 export type {
   KnowledgeCheckBar,
@@ -71,18 +74,6 @@ export type ContextRequestReport = {
   tools: number | null
   projectFiles: { name: string; tokens: number; sent: boolean }[]
 }
-
-export type AgentManifestItem = { resourceId: string; kind: string; policy: 'required' | 'on-demand' | 'reference' | 'evidence' | 'human-only'; disposition: 'delivered' | 'handle-offered' | 'reference-only' | 'evidence'; revision: number; bindingRevision: number; deliveredBytes: number; readCostBytes: number; title?: string; handle?: string; evidence?: { id: string; revision: string; digest: string } }
-
-/** What Project Resources resolved for this chat now. Unavailable is explicit, never empty. */
-export type AgentManifestResult =
-  | {
-      status: 'available'
-      items: AgentManifestItem[]
-      unresolved: { resourceId: string; reason: string }[]
-      checkedAt: number
-    }
-  | { status: 'unavailable' | 'denied' }
 
 export type ToolSelectionTask = 'explore' | 'edit' | 'verify' | 'review'
 /** No task means every tool the chat started with. Pinned tools stay whatever the task. */

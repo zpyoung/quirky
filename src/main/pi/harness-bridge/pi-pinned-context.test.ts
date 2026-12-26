@@ -1,5 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { pinnedContext } from '../../../../plugins/pi-bolt/src/extension/pinned-context'
+import {
+  agentManifestOf,
+  buildEffectiveManifest,
+  type ManifestInput
+} from '../../../../plugins/project-resources/src/agent-policy'
+import { agentManifestResult } from '../../../shared/harness-bridge/harness-module-contracts'
 
 const run = {
   workspace: '/work/app',
@@ -7,24 +13,68 @@ const run = {
   conversationTokens: 100,
   messageWaiting: () => false
 }
-const pinMessage = { role: 'user', content: [{ type: 'text', text: 'PINNED-TEXT' }], timestamp: 0 }
+
+const entry = (partial: Partial<ManifestInput>): ManifestInput => ({
+  id: 'res_req',
+  title: 'Required note',
+  kind: 'snippet',
+  visibility: 'agents',
+  revision: 2,
+  bindingRevision: 1,
+  includedText: 'REQUIRED-MARKER-42',
+  provenance: { savedFrom: 'desktop' },
+  ...partial
+})
+
+/** The production projection, parsed by the production host schema. */
+function realManifest() {
+  const manifest = buildEffectiveManifest(
+    [
+      entry({}),
+      entry({ id: 'res_hidden', title: 'HIDDEN-TITLE-7', includedText: 'HIDDEN-TEXT-7' }),
+      entry({ id: 'res_handle', title: 'Handle note', includedText: 'HANDLE-TEXT-7' })
+    ],
+    {
+      defaultPolicy: null,
+      overrides: [
+        { scopeKind: 'resource', scopeId: 'res_req', policy: 'required', revision: 1 },
+        { scopeKind: 'resource', scopeId: 'res_hidden', policy: 'human-only', revision: 1 },
+        { scopeKind: 'resource', scopeId: 'res_handle', policy: 'on-demand', revision: 1 }
+      ]
+    }
+  )
+  return agentManifestResult.parse({
+    status: 'available',
+    items: agentManifestOf(manifest),
+    unresolved: manifest.unresolved,
+    checkedAt: 1
+  })
+}
 
 function fakeBridge(answers: {
   effective: () => Promise<unknown>
   manifest: () => Promise<unknown>
 }) {
-  const hooks = new Map<string, (event: never, facts: never) => Promise<unknown>>()
+  const hooks = new Map()
+  const listeners = new Map()
   const bridge = {
     hooks,
+    listeners,
     reports: [] as [string, unknown][],
     statuses: [] as (string | null)[],
     tools: [] as string[],
+    requests: [] as string[],
     onTurnedOff: () => {},
+    on: (name: string, listener: (event: never, context: never) => Promise<void>) => {
+      listeners.set(name, listener)
+    },
     hook: (name: string, handler: (event: never, facts: never) => Promise<unknown>) => {
       hooks.set(name, handler)
     },
-    request: async (name: string) =>
-      name === 'effective' ? answers.effective() : answers.manifest(),
+    request: async (name: string) => {
+      bridge.requests.push(name)
+      return name === 'effective' ? answers.effective() : answers.manifest()
+    },
     report: (name: string, payload: unknown) => {
       bridge.reports.push([name, payload])
     },
@@ -40,13 +90,14 @@ function fakeBridge(answers: {
   return bridge
 }
 
-const contextOf = (bridge: ReturnType<typeof fakeBridge>) =>
-  bridge.hooks.get('context') as unknown as (
+type Bridge = ReturnType<typeof fakeBridge>
+const contextOf = (bridge: Bridge) =>
+  bridge.hooks.get('context') as (
     event: { messages: unknown[] },
     facts: typeof run
   ) => Promise<{ messages: unknown[] } | undefined>
-const providerOf = (bridge: ReturnType<typeof fakeBridge>) =>
-  bridge.hooks.get('before_provider_request') as unknown as (
+const providerOf = (bridge: Bridge) =>
+  bridge.hooks.get('before_provider_request') as (
     event: { payload: unknown },
     facts: typeof run
   ) => Promise<void>
@@ -55,24 +106,71 @@ const effective = async () => ({
   text: 'PINNED-TEXT',
   entries: [{ id: 'pin_1', revision: '1' }]
 })
-const available = async () => ({ status: 'available', items: [], unresolved: [], checkedAt: 1 })
 
 describe('pinned-context hook enforcement', () => {
-  it('injects the reviewed pins exactly once and reports what the provider payload held', async () => {
-    const bridge = fakeBridge({ effective, manifest: available })
+  it('injects pins and reviewed required text exactly once, with no unapproved marker', async () => {
+    const manifest = realManifest()
+    expect(manifest.status).toBe('available')
+    if (manifest.status !== 'available') {
+      throw new Error('unreachable')
+    }
+    expect(manifest.items.map((item) => item.resourceId)).toEqual(['res_req', 'res_handle'])
+    expect(manifest.items[0]).toMatchObject({
+      instructionAuthority: 'none',
+      text: 'REQUIRED-MARKER-42'
+    })
+
+    const bridge = fakeBridge({ effective, manifest: async () => manifest })
     const context = contextOf(bridge)
     const first = await context({ messages: ['orig'] }, run)
-    expect(first?.messages).toEqual([pinMessage, 'orig'])
-    // A repeat build signal before the provider request injects nothing again.
-    expect(await context({ messages: ['orig'] }, run)).toBeUndefined()
+    const text = JSON.stringify(first)
+    expect(first?.messages).toHaveLength(2)
+    expect(text.match(/PINNED-TEXT/g)).toHaveLength(1)
+    expect(text.match(/REQUIRED-MARKER-42/g)).toHaveLength(1)
+    expect(text).not.toContain('HIDDEN-TEXT-7')
+    expect(text).not.toContain('HIDDEN-TITLE-7')
+    expect(text).not.toContain('res_hidden')
+    expect(text).not.toContain('HANDLE-TEXT-7')
+
+    // A retry before the provider request re-asks and injects from the originals again:
+    // enforcement is not bypassed by an earlier answer, and nothing doubles.
+    const retry = await context({ messages: ['orig'] }, run)
+    expect(JSON.stringify(retry).match(/REQUIRED-MARKER-42/g)).toHaveLength(1)
+    expect(bridge.requests.filter((name) => name === 'manifest')).toHaveLength(2)
+
     await providerOf(bridge)(
-      { payload: { messages: [{ role: 'user', content: 'PINNED-TEXT and orig' }] } },
+      { payload: { messages: [{ role: 'user', content: 'PINNED-TEXT REQUIRED-MARKER-42 orig' }] } },
       run
     )
     const sent = bridge.reports.filter(([name]) => name === 'request-sent')
     expect(sent).toHaveLength(1)
-    expect(sent[0]?.[1]).toMatchObject({ copies: 1, entries: [{ id: 'pin_1' }] })
+    expect(sent[0]?.[1]).toMatchObject({
+      entries: expect.arrayContaining([{ id: 'pin_1' }, { id: 'res_req' }])
+    })
     expect(bridge.tools).toEqual([])
+  })
+
+  it('aborts the run before any provider request when access is denied or required is unresolved', async () => {
+    for (const manifest of [
+      async () => ({ status: 'denied' as const }),
+      async () => ({
+        status: 'available' as const,
+        items: [],
+        unresolved: [{ resourceId: 'res_req', reason: 'over_budget' }],
+        checkedAt: 1
+      })
+    ]) {
+      const bridge = fakeBridge({ effective, manifest })
+      const abort = vi.fn()
+      const started = bridge.listeners.get('agent_start') as (
+        event: object,
+        context: { abort: () => void }
+      ) => Promise<void>
+      await started({}, { abort })
+      expect(abort).toHaveBeenCalledOnce()
+      expect(bridge.reports.filter(([name]) => name === 'request-sent')).toEqual([])
+      expect(bridge.tools).toEqual([])
+    }
   })
 
   it('drops previous pins when the ask fails instead of sending them stale', async () => {
@@ -84,51 +182,32 @@ describe('pinned-context hook enforcement', () => {
         }
         return effective()
       },
-      manifest: available
+      manifest: async () => ({ status: 'unavailable' as const })
     })
     const context = contextOf(bridge)
-    expect((await context({ messages: ['orig'] }, run))?.messages).toEqual([pinMessage, 'orig'])
+    expect(JSON.stringify(await context({ messages: ['orig'] }, run))).toContain('PINNED-TEXT')
     await providerOf(bridge)({ payload: { messages: [] } }, run)
     fail = true
     expect(await context({ messages: ['orig'] }, run)).toBeUndefined()
     expect(bridge.statuses.at(-1)).toContain('wasn’t added')
   })
 
-  it('blocks the request when a required input is unresolved or access is denied', async () => {
-    const unresolved = fakeBridge({
-      effective,
-      manifest: async () => ({
-        status: 'available',
-        items: [],
-        unresolved: [{ resourceId: 'res_1', reason: 'over_budget' }],
-        checkedAt: 1
-      })
-    })
-    const blocked = await contextOf(unresolved)({ messages: ['orig'] }, run)
-    expect(blocked?.messages).toHaveLength(1)
-    expect(JSON.stringify(blocked)).not.toContain('orig')
-    expect(JSON.stringify(blocked)).not.toContain('PINNED-TEXT')
-    expect(JSON.stringify(blocked)).toContain('over_budget')
-
-    const denied = fakeBridge({
-      effective,
-      manifest: async () => ({ status: 'denied' })
-    })
-    const refused = await contextOf(denied)({ messages: ['orig'] }, run)
-    expect(refused?.messages).toHaveLength(1)
-    expect(JSON.stringify(refused)).toContain('revoked')
-    expect(JSON.stringify(refused)).not.toContain('orig')
-  })
-
-  it('keeps pins flowing when the manifest is unavailable, as older Quirky answered', async () => {
+  it('keeps pins flowing and the run alive when the manifest is unavailable', async () => {
     const bridge = fakeBridge({
       effective,
       manifest: async () => {
         throw new Error('no such request')
       }
     })
+    const abort = vi.fn()
+    const started = bridge.listeners.get('agent_start') as (
+      event: object,
+      context: { abort: () => void }
+    ) => Promise<void>
+    await started({}, { abort })
+    expect(abort).not.toHaveBeenCalled()
     const result = await contextOf(bridge)({ messages: ['orig'] }, run)
-    expect(result?.messages).toEqual([pinMessage, 'orig'])
+    expect(JSON.stringify(result)).toContain('PINNED-TEXT')
     expect(bridge.reports).toContainEqual(['manifest', { status: 'unavailable' }])
   })
 })

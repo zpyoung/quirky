@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { z } from 'zod'
 import { withPresetApp } from './helpers/preset-workspaces'
 import {
+  capturePanel,
   openResources,
   project,
   resources,
@@ -84,8 +85,10 @@ test('reviews an agent suggestion in the panel and explains a human-only exclusi
       const access = frame.locator('#agent-access')
       await expect(access).toContainText('Release note for Tuesday', { timeout: 30_000 })
       await expect(access).toContainText('Release note')
+      await capturePanel(page, frame, 'agent-suggestion-review')
       await access.locator('button[data-control="accept-suggestion"]').click()
       await expect(access).toContainText('Decided', { timeout: 30_000 })
+      await capturePanel(page, frame, 'agent-suggestion-accepted')
       await expect(access).toContainText('accepted')
 
       await runResources(page, 'policies.setOverride', {
@@ -120,6 +123,7 @@ test('reviews an agent suggestion in the panel and explains a human-only exclusi
       await frame.getByRole('button', { name: 'Refresh' }).click()
       await expect(access).toContainText('reference', { timeout: 30_000 })
       await expect(access).toContainText('reference-only')
+      await capturePanel(page, frame, 'agent-manifest-panel')
     })
   })
 })

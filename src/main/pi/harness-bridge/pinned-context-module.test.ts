@@ -20,6 +20,7 @@ const available = {
       bindingRevision: 1,
       deliveredBytes: 0,
       readCostBytes: 10,
+      instructionAuthority: 'none' as const,
       handle: 'res-handle-abc'
     }
   ],
