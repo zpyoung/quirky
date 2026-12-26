@@ -16,6 +16,7 @@ export const ALL_MODULES = [
   'shorter-output',
   'pinned-context',
   'trajectory',
+  'trajectory-history',
   'tool-selection',
   'present',
   'language-tools',
@@ -268,6 +269,10 @@ async function everyModuleWorks(chat, refuseOnce, options) {
   })
   assert.equal(added.ok, true)
   await sends([...PI_TOOLS, 'present', RECALL, ...LANGUAGE_TOOLS, DELEGATE, KNOWLEDGE], 1)
+  await does([call('inspect_progress', {}), call('inspect_cost', {})])
+  const inspected = resultsIn(last()).join('\n')
+  assert.match(inspected, /Live progress \(read-only\)|Progress is unavailable/)
+  assert.match(inspected, /Estimated spend|Cost is unavailable/)
   await chooses(
     'explore',
     /Tools for: explore\. Held back: bash, edit, write, quirky_diagnostics, present\./

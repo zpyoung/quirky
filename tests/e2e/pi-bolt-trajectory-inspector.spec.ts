@@ -7,6 +7,7 @@
 import path from 'node:path'
 import type { Locator, Page } from '@stablyai/playwright-test'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
+import { composerText } from './helpers/decision-card-chat'
 import { chatComposer } from './helpers/native-chat-view'
 import {
   capture,
@@ -27,7 +28,9 @@ import { test as claudeTest } from './helpers/structured-claude-stub'
 const test = claudeTest.extend<{ standIn: PiBoltStandIn }>({
   // oxlint-disable-next-line no-empty-pattern -- Playwright fixture callbacks require object destructuring here.
   standIn: async ({}, provideFixture) => {
-    const standIn = createPiBoltStandIn({ chatView: true })
+    // linux-x64 matches the committed Pi-Bolt 1.5.0 probe report that qualifies
+    // extension-tools; darwin-arm64 stays untested until its probe report publishes.
+    const standIn = createPiBoltStandIn({ chatView: true, platform: 'linux-x64' })
     await provideFixture(standIn)
     standIn.dispose()
   },
@@ -158,15 +161,7 @@ test.describe('pi-bolt trajectory inspector', () => {
     await composer.click()
     await page.keyboard.press('ControlOrMeta+A')
     await page.keyboard.press('Backspace')
-    await expect
-      .poll(() =>
-        composer.evaluate((el) =>
-          el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement
-            ? el.value === ''
-            : (el.textContent ?? '') === ''
-        )
-      )
-      .toBe(true)
+    await expect.poll(async () => ((await composerText(chat).textContent()) ?? '').trim()).toBe('')
     await send(page, chat, 'inspect the progress')
     await expect(chat.getByText('Inspected.')).toBeVisible({ timeout: 30_000 })
     await chat.getByText(/Used 1 other tool/).click()
@@ -189,5 +184,25 @@ test.describe('pi-bolt trajectory inspector', () => {
     await expect(chat.getByRole('region', { name: 'Trajectory' })).toHaveCount(0)
     await send(page, chat, 'run a command here')
     await expect(chat.getByText('Ran a command here.')).toBeVisible({ timeout: 30_000 })
+  })
+
+  test('falls back concisely on an unsupported older Pi-Bolt peer', async ({
+    claudeStub,
+    quirkyPage: page
+  }) => {
+    test.setTimeout(300_000)
+    const older = createPiBoltStandIn({ chatView: true, platform: 'linux-x64', version: '1.4.0' })
+    try {
+      const chat = await openPiBoltView(page, older, claudeStub.command, true)
+      await send(page, chat, 'hello there')
+      await expect(chat.getByText('Stub reply.')).toBeVisible({ timeout: 30_000 })
+      await expect(
+        chat.getByText(
+          /Trajectory history is off because Quirky hasn’t tested Pi-Bolt 1\.4\.0 on linux-x64\./
+        )
+      ).toBeVisible()
+    } finally {
+      older.dispose()
+    }
   })
 })
