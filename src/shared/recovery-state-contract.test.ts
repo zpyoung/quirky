@@ -11,7 +11,8 @@ import {
   judgeRecoveryAction,
   RECOVERY_LIMITS,
   RECOVERY_REFUSALS,
-  recoveryItemsFromChildren
+  recoveryItemsFromChildren,
+  type RecoveryItemDraft
 } from '../packages/plugin-sdk/recovery-state'
 import {
   RECOVERY_JUDGEMENT_FIXTURES,
@@ -36,6 +37,22 @@ it('uses the sender’s words for a cause it does not know', () => {
   const texts = RECOVERY_STATE_FIXTURES.waiting.items.map(({ text }) => text)
   expect(texts).toContain('A check is waiting for its provider.')
   expect(texts).toContain('This work is waiting.')
+})
+
+it('takes only an action that another tool carries out as available', () => {
+  const [item] = RECOVERY_STATE_DRAFTS.waiting.items
+  const actionsOf = (blocked: RecoveryItemDraft['blocked']) =>
+    describeRecoveryState({
+      ...RECOVERY_STATE_DRAFTS.waiting,
+      items: [{ ...item!, blocked }]
+    }).items[0]!.actions.flatMap(({ action, available }) => (available ? [action] : []))
+
+  expect(
+    actionsOf({ reconcile: 'not-offered', cancel: 'use-loop-stop', retry: 'use-loop-resume' })
+  ).toEqual(['inspect', 'cancel', 'retry'])
+  expect(
+    actionsOf({ reconcile: 'not-offered', cancel: 'run-ended', retry: 'answer-loop-decision' })
+  ).toEqual(['inspect'])
 })
 
 it('stays within its limits and says how many items it left out', () => {

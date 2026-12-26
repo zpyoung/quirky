@@ -1,3 +1,4 @@
+import { describeRecoveryState, type RecoveryState } from '../../packages/plugin-sdk/recovery-state'
 import type {
   AdaptiveLoopConfig,
   CompleteObjective,
@@ -10,6 +11,7 @@ import { LOOPS_ADAPTIVE_RUNTIME_CAPABILITY, LOOPS_RUNTIME_CAPABILITY } from './c
 import type { LoopActionId, LoopUnavailableReason } from './loop-action-availability'
 import type { PendingLoopDecision } from './loop-owner-decision'
 import type { LoopRaceConfig } from './loop-race-config'
+import { LOOP_WAIT_TEXT, type LoopWaitCause } from './loop-recovery-text'
 import type { LoopConfig, LoopSnapshot } from './loop-types'
 
 export const completeObjective: CompleteObjective = {
@@ -238,4 +240,53 @@ export const olderHostExpectation: {
   reason: 'host-too-old',
   reasonText: "This host's Quirky version doesn't support this action. Update Quirky on the host.",
   resultText: ['180 ms', '140 ms', '120 ms']
+}
+
+/** What a host sends for a paused loop that waits for `causes`; revision 9 is the one it was read at. */
+export function makeRecovery(...causes: LoopWaitCause[]): RecoveryState {
+  return describeRecoveryState({
+    owner: { engine: 'loops', projectKey: 'wt-1', runId: 'loop-1' },
+    workHostId: 'local',
+    status: 'paused',
+    revision: 9,
+    asOf: '2026-01-01T00:00:00.000Z',
+    taskProgress: {
+      stageId: null,
+      status: 'interrupted',
+      attempt: 0,
+      round: 1,
+      savedAt: '2026-01-01T00:00:00.000Z',
+      revision: 9
+    },
+    fileRecovery: { state: 'not-recorded', commits: [] },
+    conversation: { state: 'not-tracked', sessionId: null },
+    requiredChildren: { state: 'not-tracked' },
+    counters: {
+      blockedSince: { state: 'unknown' },
+      orphanedChildren: { state: 'unknown' },
+      unknownEffects: { state: 'unknown' },
+      duplicateSignals: { state: 'not-tracked' }
+    },
+    items: causes.map((cause, index) => ({
+      id: `${cause}:${index}`,
+      version: `9:${index}`,
+      cause,
+      text: LOOP_WAIT_TEXT[cause],
+      subject: { kind: 'loop', id: 'loop-1' },
+      attempt: null,
+      since: null,
+      uncertainty: 'none',
+      nextWake: { kind: 'none' },
+      scope: { workspaceIds: ['wt-1'], held: false },
+      retryPolicy: 'person',
+      tries: null,
+      evidence: [],
+      decisionId: null,
+      blocked: {
+        reconcile: 'not-offered',
+        cancel: 'use-loop-stop',
+        retry: cause === 'loop_decision_open' ? 'answer-loop-decision' : 'use-loop-resume'
+      }
+    }))
+  })
 }

@@ -59,8 +59,14 @@ export type RecoveryBlock =
   | 'owner-computer-only'
   | 'person-only'
   | 'read-only'
+  | 'answer-loop-decision'
+  | 'answer-loop-race'
+  | 'answer-loop-usage'
+  | 'raise-loop-limit'
   /** The action works, through that tool. */
   | 'use-runs-stop'
+  | 'use-loop-resume'
+  | 'use-loop-stop'
 
 /** Names from the blocked-operation contract mean the same here. */
 export type RecoveryRefusal =
@@ -104,6 +110,11 @@ export type RecoveryItem = {
       | 'child-task'
       | 'check-wait'
       | 'handoff'
+      | 'loop'
+      | 'loop-decision'
+      | 'loop-race'
+      | 'loop-turn'
+      | 'loop-usage'
     id: string
   }
   attempt: number | null
@@ -117,7 +128,7 @@ export type RecoveryItem = {
   tries: { used: number; limit: number } | null
   /** References only: never what a prompt, answer, command or diagnostic says. */
   evidence: { kind: string; id: string | null; state: 'available' | 'inaccessible' | 'missing' }[]
-  /** The question's own card in Needs You. */
+  /** The question's own card in Needs You, or the loop decision that `loops:decide` answers. */
   decisionId: string | null
   actions: { action: RecoveryAction; available: boolean; reason?: RecoveryBlock; text?: string }[]
   /** English, for a reader that has no words of its own for `cause`. */

@@ -189,7 +189,7 @@ function pairedLoopHostApi(environmentId: string): LoopHostApi {
     get: (loopId) => callPairedHost<LoopSnapshot>(environmentId, LOOPS_CHANNELS.get, { loopId }),
     pause: (loopId, mode) => act(LOOPS_CHANNELS.pause, { loopId, mode }),
     resume: (loopId, opts) => act(LOOPS_CHANNELS.resume, { loopId, ...opts }),
-    stop: (loopId, mode) => act(LOOPS_CHANNELS.stop, { loopId, mode }),
+    stop: (loopId, mode, opts) => act(LOOPS_CHANNELS.stop, { loopId, mode, ...opts }),
     steer: (loopId, text) => act(LOOPS_CHANNELS.steer, { loopId, text }),
     edit: (loopId, patch, opts) =>
       act(LOOPS_CHANNELS.edit, { loopId, patch, ...opts }, acceptsSettings(patch)),
@@ -296,11 +296,11 @@ export function withRevision(
   revisions: LoopRevisions | undefined,
   counter: keyof LoopRevisions,
   capabilities: readonly string[] | null,
-  options?: { addIterations: number }
+  options?: { addIterations: number },
+  /** What a host that checks the revision of this call publishes. */
+  capability: string = LOOPS_DECISIONS_RUNTIME_CAPABILITY
 ): [] | [{ addIterations?: number; expectedRevision?: number }] {
-  const revision = capabilities?.includes(LOOPS_DECISIONS_RUNTIME_CAPABILITY)
-    ? revisions?.[counter]
-    : undefined
+  const revision = capabilities?.includes(capability) ? revisions?.[counter] : undefined
   if (revision === undefined) {
     return options ? [options] : []
   }

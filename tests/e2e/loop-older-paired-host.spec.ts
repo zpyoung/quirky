@@ -2,7 +2,7 @@
  * A loop on a server too old to take the answer to its decision: a paired desktop and the CLI show
  * the result it already has and the same reason, and neither sends anything the server can't take.
  * Once the server is updated, nothing pressed before is sent. Settings such a server can't take are
- * refused with a reason in both places, and change nothing.
+ * refused with a reason in both places, and change nothing. It says once why it can't explain a wait.
  *
  * Run (CI): dispatch e2e.yml with this spec in test_files.
  */
@@ -13,6 +13,7 @@ import {
 } from '../../src/shared/fork-loops/adaptive-loop.test-fixture'
 import type { AdaptiveLoopConfig } from '../../src/shared/fork-loops/adaptive-objective'
 import { ADAPTIVE_LOOP_CHANNELS } from '../../src/shared/fork-loops/adaptive-loop-api'
+import { LOOP_RECOVERY_UNSUPPORTED_TEXT } from '../../src/shared/fork-loops/loop-recovery-text'
 import type { LoopRubric } from '../../src/shared/fork-loops/loop-rubric'
 import { toWebTerminalSurfaceTabId } from '../../src/shared/terminal-surface-id'
 import { runCompiledQuirkyCli } from './helpers/compiled-quirky-cli'
@@ -43,6 +44,13 @@ const adaptive: AdaptiveLoopConfig = {
   }
 }
 const NEWER_METHODS = new Set<string>(Object.values(ADAPTIVE_LOOP_CHANNELS))
+type HostCalls = Awaited<ReturnType<Awaited<ReturnType<typeof recordPairedHostCalls>>>>
+const unsupportedIn = (calls: HostCalls): HostCalls =>
+  calls.filter(
+    ({ method, params }) =>
+      NEWER_METHODS.has(method) ||
+      (method.startsWith('loops:') && JSON.stringify(params ?? {}).includes('expectedRevision'))
+  )
 
 test('an older server keeps its result, says why, and is never sent what it can not take', async ({
   testRepoPath
@@ -72,12 +80,6 @@ test('an older server keeps its result, says why, and is never sent what it can 
     client = await launchPairedElectronClient(host.offer, testInfo, 'loop-older-paired-host')
     const { page } = client
     const readCalls = await recordPairedHostCalls(client.app)
-    const unsupportedCalls = async (): Promise<unknown[]> =>
-      (await readCalls()).filter(
-        ({ method, params }) =>
-          NEWER_METHODS.has(method) ||
-          (method.startsWith('loops:') && JSON.stringify(params ?? {}).includes('expectedRevision'))
-      )
     await openTab(client, worktreeId, toWebTerminalSurfaceTabId(hostTabId))
     const rail = page.getByRole('complementary', { name: 'Loop', exact: true })
     const card = rail.getByRole('region', { name: 'Decision needed' })
@@ -89,6 +91,7 @@ test('an older server keeps its result, says why, and is never sent what it can 
       await expect(card).toBeVisible({ timeout: 60_000 })
       await expect(result).toBeVisible()
       await expect(card.getByText(olderHostExpectation.reasonText)).toHaveCount(1)
+      await expect(rail.getByText(LOOP_RECOVERY_UNSUPPORTED_TEXT)).toHaveCount(0)
       for (const button of [keep, restore]) {
         await expect(button).toBeDisabled()
         await button.dispatchEvent('click')
@@ -97,7 +100,7 @@ test('an older server keeps its result, says why, and is never sent what it can 
         path: testInfo.outputPath('appearance-screenshots', 'loop-older-host.png')
       })
       expect((await readCalls()).some(({ method }) => method.startsWith('loops:'))).toBe(true)
-      expect(await unsupportedCalls()).toEqual([])
+      expect(unsupportedIn(await readCalls())).toEqual([])
     })
 
     await test.step('the CLI shows the same result and reason, and sends no answer', async () => {
@@ -204,6 +207,7 @@ test('an older server is never given recovery, reset approval or a rubric', asyn
     const before = (await readLoop()).config
     client = await launchPairedElectronClient(host.offer, testInfo, 'loop-older-settings')
     const { page } = client
+    const readCalls = await recordPairedHostCalls(client.app)
     await openTab(client, worktreeId, toWebTerminalSurfaceTabId(hostTabId))
     const rail = page.getByRole('complementary', { name: 'Loop', exact: true })
 
@@ -248,6 +252,33 @@ test('an older server is never given recovery, reset approval or a rubric', asyn
         expect(`${refused.stdout}${refused.stderr}`).toContain(reason)
       }
       expect((await readLoop()).config).toEqual(before)
+    })
+
+    await test.step('both say once that it can not explain the wait, and only ask what it knows', async () => {
+      await host.restartServeProcess()
+      await expect(rail.getByText(LOOP_RECOVERY_UNSUPPORTED_TEXT)).toHaveCount(1, {
+        timeout: 120_000
+      })
+      const shown = await runCompiledQuirkyCli(host.userDataDir, ['loop', 'show', loopId])
+      expect(shown.stdout.split(LOOP_RECOVERY_UNSUPPORTED_TEXT)).toHaveLength(2)
+      expect(shown.stdout).not.toContain('--revision')
+      const refused = await runCompiledQuirkyCli(host.userDataDir, [
+        'loop',
+        'stop',
+        loopId,
+        '--revision',
+        '1'
+      ])
+      expect(refused.code).not.toBe(0)
+      expect(`${refused.stdout}${refused.stderr}`).toContain(olderHostExpectation.reasonText)
+      expect((await readLoop()).state).toBe('paused')
+      await rail.getByText(LOOP_RECOVERY_UNSUPPORTED_TEXT).scrollIntoViewIfNeeded()
+      await captureThemes(page, testInfo, 'loop-older-wait')
+
+      await rail.getByRole('button', { name: 'Stop', exact: true }).click()
+      await rail.getByRole('button', { name: 'Now', exact: true }).click()
+      await expect.poll(async () => (await readLoop()).state, { timeout: 30_000 }).toBe('stopped')
+      expect(unsupportedIn(await readCalls())).toEqual([])
     })
   } finally {
     await client?.dispose()

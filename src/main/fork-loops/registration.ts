@@ -65,6 +65,7 @@ import { resolveAvatarItem } from '../avatar/avatar-offer'
 import { createNestedAgents } from './loop-nested-agents'
 import { LoopNestedWork } from './loop-nested-work'
 import { LoopNestedWorkStore } from './loop-nested-work-store'
+import { unconfirmedAgentsIn } from './loop-unconfirmed-agents'
 import { createLoopItemResolver, notifyLoop } from './loop-notify'
 import { sessionReaderOf } from './loop-attempt-spending'
 import { LoopAttemptRecorder } from './loop-attempt-recording'
@@ -307,10 +308,11 @@ export function startLoops(
     changed,
     now: Date.now
   })
+  const nestedWorkStore = new LoopNestedWorkStore(database)
   const nestedWork = new LoopNestedWork({
     ensureStarted: () => service.start(),
     loops: loopStore,
-    store: new LoopNestedWorkStore(database),
+    store: nestedWorkStore,
     budget: budgetStore,
     ledger,
     agents: createNestedAgents({
@@ -368,6 +370,7 @@ export function startLoops(
     },
     ownerDecisions,
     races,
+    unconfirmedAgents: unconfirmedAgentsIn(nestedWorkStore),
     iterationDetails: createAdaptiveIterationDetails({
       store: loopStore,
       judgments: rubricAssessor.judgments,

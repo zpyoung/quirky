@@ -100,7 +100,12 @@ export const LOOPS_METHODS = [
     name: LOOPS_CHANNELS.stop,
     permission: 'workspace',
     params: LoopStopParamsSchema,
-    handler: ({ loopId, mode }, { runtime }) => requireLoopService(runtime).stop(loopId, mode)
+    handler: ({ loopId, mode, expectedRevision }, { runtime }) =>
+      requireLoopService(runtime).stop(
+        loopId,
+        mode,
+        ...(expectedRevision === undefined ? [] : [{ expectedRevision }])
+      )
   }),
   defineMethod({
     name: LOOPS_CHANNELS.steer,

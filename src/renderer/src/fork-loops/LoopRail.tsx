@@ -11,6 +11,7 @@ import {
   currentDecisionResult,
   hasUnknownGoal
 } from '../../../shared/fork-loops/adaptive-loop-view'
+import { LOOPS_RECOVERY_RUNTIME_CAPABILITY } from '../../../shared/fork-loops/capability'
 import {
   loopActionAvailability,
   type LoopActionId
@@ -141,6 +142,20 @@ function LoopRailPanel({
         )
       )
     )
+  const stop = (when: 'after-iteration' | 'now'): void =>
+    void run((api) =>
+      api.stop(
+        loop.id,
+        when,
+        ...withRevision(
+          adaptive && loop.revisions,
+          'action',
+          capabilities,
+          undefined,
+          LOOPS_RECOVERY_RUNTIME_CAPABILITY
+        )
+      )
+    )
   const pending = loop.ownerDecisions?.pending
   const last = currentDecisionResult(loop)
   const decision = pending ? (
@@ -224,6 +239,8 @@ function LoopRailPanel({
         </section>
       ) : null}
 
+      {adaptive ? <LastCheck loop={loop} capabilities={capabilities} /> : null}
+
       {ended ? null : (
         <LoopRailActions
           loop={loop}
@@ -246,16 +263,11 @@ function LoopRailPanel({
               variant="outline"
               size="sm"
               disabled={busy}
-              onClick={() => void run((api) => api.stop(loop.id, 'after-iteration'))}
+              onClick={() => stop('after-iteration')}
             >
               {translate('fork.loops.rail.stop.afterIteration', 'After this iteration')}
             </Button>
-            <Button
-              variant="destructive"
-              size="sm"
-              disabled={busy}
-              onClick={() => void run((api) => api.stop(loop.id, 'now'))}
-            >
+            <Button variant="destructive" size="sm" disabled={busy} onClick={() => stop('now')}>
               {translate('fork.loops.rail.stop.now', 'Now')}
             </Button>
             <Button variant="ghost" size="sm" onClick={() => setMode(null)}>
@@ -370,7 +382,7 @@ function LoopRailPanel({
         </section>
       )}
 
-      <LastCheck loop={loop} />
+      {adaptive ? null : <LastCheck loop={loop} capabilities={capabilities} />}
     </aside>
   )
 }

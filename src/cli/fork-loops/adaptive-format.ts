@@ -29,6 +29,7 @@ import {
 } from '../../shared/fork-loops/adaptive-signal-name'
 import { VERSION_COMPARISON_TEXT } from '../../shared/fork-loops/adaptive-version-comparison'
 import type { IterationDetail } from '../../shared/fork-loops/api'
+import { LOOPS_BUDGET_RUNTIME_CAPABILITY } from '../../shared/fork-loops/capability'
 import {
   LOOP_UNAVAILABLE_ACTION_TEXT,
   loopActionAvailability
@@ -105,7 +106,13 @@ function formatDecision(loop: LoopSnapshot, capabilities: readonly string[]): st
 }
 
 /** The command that answers for usage nobody measured. The loop's budget lines name every operation. */
-function formatAcceptUsage({ id, budget, config }: LoopSnapshot): string {
+function formatAcceptUsage(
+  { id, budget, config }: LoopSnapshot,
+  capabilities: readonly string[]
+): string {
+  if (!capabilities.includes(LOOPS_BUDGET_RUNTIME_CAPABILITY)) {
+    return `  ${LOOP_UNAVAILABLE_ACTION_TEXT['host-too-old']}`
+  }
   const { maxCostUsd, maxActiveMinutes } = config.caps
   return [
     `  quirky loop accept-usage ${id}`,
@@ -148,7 +155,7 @@ export function formatAdaptiveLines(
       : [`Since the last result: ${ADAPTIVE_PROGRESS_TEXT[view.progress]}`]),
     ...(why === '' ? [] : [`Why: ${why}`]),
     `Next: ${ADAPTIVE_NEXT_STEP_TEXT[next.code]}${next.at === undefined ? '' : ` (${new Date(next.at).toISOString()})`}`,
-    ...(next.code === 'accept-usage' ? [formatAcceptUsage(loop)] : []),
+    ...(next.code === 'accept-usage' ? [formatAcceptUsage(loop, capabilities)] : []),
     ...(loop.resultQuestion
       ? [
           resultQuestionText(loop.resultQuestion),

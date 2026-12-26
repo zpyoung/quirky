@@ -1,5 +1,6 @@
 import { shownAgentQuestion } from '../../shared/fork-loops/adaptive-iteration-detail'
 import { adaptiveStatusText, SEE_WHY_IN_AGENTS } from '../../shared/fork-loops/adaptive-loop-text'
+import { loopRecoveryOf, waitsCoverPauseDetail } from '../../shared/fork-loops/loop-recovery-text'
 import { pauseDetailText } from '../../shared/fork-loops/pause-detail-text'
 import { pauseReasonText } from '../../shared/fork-loops/pause-reason-text'
 import { adaptiveLoopView, hasUnknownGoal } from '../../shared/fork-loops/adaptive-loop-view'
@@ -8,6 +9,7 @@ import { formatAdaptiveLines } from './adaptive-format'
 import { formatWorkingAgent } from './agent-format'
 import { formatLoopBudgetLines } from './budget-format'
 import { formatLatestRace, racingText } from './race-format'
+import { formatLoopWaits } from './recovery-format'
 
 function formatDuration(ms: number): string {
   const totalMinutes = Math.floor(ms / 60_000)
@@ -87,8 +89,14 @@ export function formatLoopDetail(loop: LoopSnapshot, capabilities: readonly stri
   } else if (loop.costUsd !== undefined) {
     lines.push(`Cost: $${loop.costUsd.toFixed(2)}`)
   }
+  const waits = formatLoopWaits(loop, capabilities)
+  lines.push(...waits)
   const pauseDetail = pauseDetailText(loop)
-  if (pauseDetail !== undefined) {
+  const isSaid =
+    pauseDetail === undefined ||
+    waits.some((line) => line.includes(pauseDetail)) ||
+    waitsCoverPauseDetail(loopRecoveryOf(loop, capabilities)?.items ?? [], loop)
+  if (!isSaid) {
     lines.push(
       `Detail: ${pauseDetail.replace(SEE_WHY_IN_AGENTS, `See why with: quirky loop agents ${loop.id}`)}`
     )

@@ -306,6 +306,18 @@ describe('a race that is paused, stopped or closed half-way', () => {
     expect(h.applied()).toHaveLength(1)
   })
 
+  it('refuses a stop that was read before another device answered the race', async () => {
+    const { h, race } = await pausedMidRace()
+    const stale = { expectedRevision: h.row().revisions.action }
+    const answer = { kind: 'keep-current' } as const
+    await h.operations.answerRace(
+      { loopId: LOOP, raceId: race.id, revision: race.revision, answer },
+      PERSON
+    )
+    expect(await codeOf(h.service.stop(LOOP, 'now', stale))).toBe('loop_changed')
+    expect(h.row().state).toBe('paused')
+  })
+
   it('asks nobody any more once the loop was stopped while an answer was at work', async () => {
     const { h, world, race } = await pausedMidRace()
     const checkpoint = race.selected ?? 0
