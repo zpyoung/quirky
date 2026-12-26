@@ -996,14 +996,19 @@ before any of it runs live.
 The plan's reviewer is the person who adds it (or hands it over from the trade-offs): a file
 naming somebody else is refused, so the reviewer who later qualifies and approves the trial is
 never a forged actor. The providers the qualifying evidence was measured under are pinned —
-from the frontier's comparison on a handoff, or from the verdict at qualification — and only
-the reviewer (or the user at the machine, unless they wrote the plan) may stop or roll a
-deployment back; its author may not.
+from the frontier's comparison on a handoff, or from the verdict at qualification, which must
+itself record providers — and reopening the same plan under a different pin is refused. Only
+one deployment per candidate, prior selection and scoring may be active at once. The reviewer
+or the user at the machine may stop or roll a deployment back, including a plan they wrote;
+agents may not. Assignments never take provider identity from the panel: the command resolves
+the observation from the deployment's stored qualifying verdict, shadow assignments need no
+observation, and live assignments without one are refused.
 
 New assignments stop — and the prior selection is restored for future work — on a critical
 regression, when the budget is used up, when the approval expires, when the observation window
-closes, or when the providers change. An assignment that records no providers at all is refused
-while providers are pinned, without stopping the deployment. **Roll back** does the same by hand. Units already assigned
+closes, when the providers change, or when the active-time allowance is used up or cannot be
+verified from assignment-to-outcome evidence. A live assignment with no authoritative provider
+observation is refused without stopping the deployment. **Roll back** does the same by hand. Units already assigned
 keep their arm, and outcomes that arrive late stay on record, marked as after the rollback.
 Rollback changes future assignments only; nothing delivered is undone, and no live pipeline
 selection changes here. Windows that end without a critical failure keep the prior selection
@@ -1257,6 +1262,12 @@ panel controls for agent-run trials.
 Version 1.11.0 adds no tables and asks for no new permission. An older version opens the same
 database, but has no optimizer draft port, no recommendation-only task-type selection and no
 frontier-to-deployment handoff. None of the three starts work or changes a live selection.
+
+Version 1.14.0 adds no tables and asks for no new permission. The panel no longer supplies
+provider identity: the deployment command resolves it from the stored qualifying verdict, live
+assignments without that observation are refused, a competing deployment for the same candidate
+cannot open while one is active, and the active-time budget is read from assignment-to-outcome
+evidence. An older version opens the same database and ignores these gates.
 
 Version 1.13.0 adds no tables and asks for no new permission. A deployment plan opened through
 the panel must name its reviewer as the person adding it, and the providers a verdict was

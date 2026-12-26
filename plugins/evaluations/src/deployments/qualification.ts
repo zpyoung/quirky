@@ -48,6 +48,8 @@ export function qualificationBlockers(
   block(!isQualifiedPartition, 'deployment_partition_not_qualified', verdict.basis.partition)
   block(verdict.nature !== 'measured', 'evidence_simulated', verdict.id)
   block(verdict.origin !== 'launched', 'evidence_recorded', verdict.id)
+  // Evidence that never recorded its providers cannot pin a deployment: missing is not a match.
+  block(verdict.basis.providers === null, 'deployment_providers_unknown', verdict.id)
   block(verdict.outcome !== 'eligible', 'verdict_not_eligible', verdict.outcome)
   block(
     verdict.coverage.units < plan.minimumUnits,

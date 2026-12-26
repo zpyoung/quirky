@@ -153,6 +153,13 @@ describe('qualification', () => {
     expect(codesOf(verdictOf())).toEqual([])
     expect(codesOf(verdictOf({ nature: 'simulated' }))).toEqual(['evidence_simulated'])
     expect(codesOf(verdictOf({ origin: 'recorded' }))).toEqual(['evidence_recorded'])
+    expect(
+      codesOf(
+        verdictOf({
+          basis: { ...verdictOf().basis, providers: null }
+        })
+      )
+    ).toEqual(['deployment_providers_unknown'])
     expect(codesOf(verdictOf({ outcome: 'inconclusive' }))).toEqual(['verdict_not_eligible'])
     expect(
       codesOf(
@@ -462,24 +469,27 @@ describe('shadow, trial and rollback', () => {
     )
   })
 
-  it('pins providers at qualification and refuses assigns that record none', () => {
+  it('pins providers at qualification; shadow needs none, live assigns need the observation', () => {
     const key = deploymentKey('folder:/work', 'deployment-pinned')
     openDeployment(records, 'folder:/work', frozenPlan({ deploymentId: 'deployment-pinned' }), 200)
     expect(qualifyDeployment(records, key, verdictOf(), reviewer, 300)).toMatchObject({ ok: true })
     expect(loadDeployment(records, key)?.state.providersDigest).toBe(fixtureDigest('providers'))
-    // No digest recorded: refused, but the deployment is not stopped; retrying with the
-    // pinned digest pins the assignment.
-    expect(assignUnit(records, key, 'run-1', reviewer, 310)).toMatchObject({
+    // Shadow is non-acting: it stays usable with no observation recorded.
+    expect(assignUnit(records, key, 'run-shadow', reviewer, 310)).toMatchObject({
+      ok: true,
+      assignment: { arm: 'shadow', providersDigest: null }
+    })
+    expect(approveLiveTrial(records, key, reviewer, 320)).toMatchObject({ ok: true })
+    // A live assignment without an authoritative observation is refused, but the deployment
+    // is not stopped; retrying with the observed digest pins it.
+    expect(assignUnit(records, key, 'run-1', reviewer, 330)).toMatchObject({
       ok: false,
       reasons: [{ code: 'deployment_providers_unknown' }]
     })
-    expect(loadDeployment(records, key)?.state.phase).toBe('shadow')
+    expect(loadDeployment(records, key)?.state.phase).toBe('trial')
     expect(
-      assignUnit(records, key, 'run-1', reviewer, 320, fixtureDigest('providers'))
-    ).toMatchObject({
-      ok: true,
-      assignment: { arm: 'shadow' }
-    })
+      assignUnit(records, key, 'run-1', reviewer, 340, fixtureDigest('providers'))
+    ).toMatchObject({ ok: true })
   })
 
   it('refuses evidence measured under other providers than the pinned ones', () => {
@@ -500,31 +510,119 @@ describe('shadow, trial and rollback', () => {
     expect(loadDeployment(records, key)?.state.qualified).toBeNull()
   })
 
-  it('refuses qualification after stop, and stop or rollback by the author', () => {
+  it('refuses qualification after stop; agents cannot stop, the author as user can', () => {
     const key = deploymentKey('folder:/work', 'deployment-stopped-first')
+    const stranger: Actor = { kind: 'agent', id: 'stranger' }
     openDeployment(
       records,
       'folder:/work',
       frozenPlan({ deploymentId: 'deployment-stopped-first' }),
       200
     )
-    expect(stopDeployment(records, key, author, 300)).toMatchObject({
+    expect(stopDeployment(records, key, stranger, 300)).toMatchObject({
       ok: false,
       reasons: [{ code: 'deployment_not_reviewer' }]
     })
-    expect(rollbackDeployment(records, key, author, 310)).toMatchObject({
+    expect(rollbackDeployment(records, key, stranger, 310)).toMatchObject({
       ok: false,
       reasons: [{ code: 'deployment_not_reviewer' }]
     })
-    expect(stopDeployment(records, key, reviewer, 320)).toMatchObject({ ok: true, isNew: true })
+    // The author acting as the user at the machine is the project owner here: stopping
+    // runaway work must never be blocked for them.
+    expect(stopDeployment(records, key, author, 320)).toMatchObject({ ok: true, isNew: true })
     expect(qualifyDeployment(records, key, verdictOf(), reviewer, 330)).toMatchObject({
       ok: false,
       reasons: [{ code: 'deployment_stopped' }]
     })
-    expect(rollbackDeployment(records, key, reviewer, 340)).toMatchObject({ ok: true, isNew: true })
+    expect(rollbackDeployment(records, key, author, 340)).toMatchObject({ ok: true, isNew: true })
     expect(rollbackDeployment(records, key, reviewer, 350)).toMatchObject({
       ok: true,
       isNew: false
     })
+  })
+
+  it('refuses to reopen the same plan under a different pinned provider', () => {
+    const frozen = frozenPlan({ deploymentId: 'deployment-reopen' })
+    const providersA = fixtureDigest('providers-a')
+    const providersB = fixtureDigest('providers-b')
+    expect(openDeployment(records, 'folder:/work', frozen, 200, providersA)).toMatchObject({
+      ok: true,
+      isNew: true
+    })
+    expect(openDeployment(records, 'folder:/work', frozen, 210, providersA)).toMatchObject({
+      ok: true,
+      isNew: false
+    })
+    expect(openDeployment(records, 'folder:/work', frozen, 220, providersB)).toMatchObject({
+      ok: false,
+      reasons: [{ code: 'deployment_provider_drift' }]
+    })
+    expect(openDeployment(records, 'folder:/work', frozen, 230)).toMatchObject({
+      ok: false,
+      reasons: [{ code: 'deployment_provider_drift' }]
+    })
+  })
+
+  it('admits one active authority per scoped cohort', () => {
+    const keyA = deploymentKey('folder:/work', 'deployment-a')
+    openDeployment(records, 'folder:/work', frozenPlan({ deploymentId: 'deployment-a' }), 200)
+    expect(
+      openDeployment(records, 'folder:/work', frozenPlan({ deploymentId: 'deployment-b' }), 210)
+    ).toMatchObject({ ok: false, reasons: [{ code: 'deployment_competing' }] })
+    // A different project is a different scope.
+    expect(
+      openDeployment(
+        records,
+        'folder:/elsewhere',
+        frozenPlan({ deploymentId: 'deployment-b' }),
+        220
+      )
+    ).toMatchObject({ ok: true })
+    expect(stopDeployment(records, keyA, reviewer, 230)).toMatchObject({ ok: true })
+    expect(
+      openDeployment(records, 'folder:/work', frozenPlan({ deploymentId: 'deployment-b' }), 240)
+    ).toMatchObject({ ok: true, isNew: true })
+  })
+
+  it('stops when retained evidence exhausts the active-time allowance', () => {
+    const key = deploymentKey('folder:/work', 'deployment-active')
+    openDeployment(
+      records,
+      'folder:/work',
+      frozenPlan({
+        deploymentId: 'deployment-active',
+        budget: { currency: 'USD', costMicros: 1_000_000, activeMs: 100 }
+      }),
+      200
+    )
+    expect(assignUnit(records, key, 'run-1', reviewer, 1_000)).toMatchObject({ ok: true })
+    expect(
+      recordOutcome(records, key, 'run-1', { kind: 'passed', costMicros: 1 }, reviewer, 1_150)
+    ).toMatchObject({ ok: true })
+    const state = loadDeployment(records, key)?.state
+    expect(state).toMatchObject({
+      phase: 'stopped',
+      stopReason: { code: 'deployment_budget_exceeded', subject: '150' }
+    })
+    expect(state?.assignments[0].outcome).toMatchObject({ kind: 'passed', costMicros: 1 })
+    expect(assignUnit(records, key, 'run-2', reviewer, 1_160)).toMatchObject({
+      ok: false,
+      reasons: [{ code: 'deployment_stopped' }]
+    })
+  })
+
+  it('retains evidence but stops when active time cannot be verified', () => {
+    const key = deploymentKey('folder:/work', 'deployment-skewed')
+    openDeployment(records, 'folder:/work', frozenPlan({ deploymentId: 'deployment-skewed' }), 200)
+    expect(assignUnit(records, key, 'run-1', reviewer, 1_000)).toMatchObject({ ok: true })
+    expect(
+      recordOutcome(records, key, 'run-1', { kind: 'passed', costMicros: 1 }, reviewer, 900)
+    ).toMatchObject({ ok: true })
+    const state = loadDeployment(records, key)?.state
+    expect(state).toMatchObject({
+      phase: 'stopped',
+      stopReason: { code: 'deployment_active_time_unknown' }
+    })
+    expect(state?.assignments[0].outcome).toMatchObject({ kind: 'passed', costMicros: 1 })
   })
 })

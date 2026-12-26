@@ -136,22 +136,22 @@ it('qualifies only measured launched evidence, then trials and rolls back, throu
     await act({ action: 'qualify', deploymentId: 'deployment-1', verdictId: 'verdict-measured' })
   ).toEqual({ ok: true })
   expect(await act({ action: 'approve-live', deploymentId: 'deployment-1' })).toEqual({ ok: true })
-  // Providers were pinned by the qualifying verdict: an assignment recording none is refused,
-  // and the same assignment with the pinned digest is pinned.
+  // The panel supplies no provider proof: a forged digest in the request is ignored and the
+  // command seam resolves the observed providers from the stored qualifying verdict itself.
+  expect(
+    await act({
+      action: 'assign',
+      deploymentId: 'deployment-1',
+      unitId: 'run-1',
+      providersDigest: fixtureDigest('forged-providers')
+    })
+  ).toMatchObject({ ok: true })
   expect(
     await act({
       action: 'assign',
       deploymentId: 'deployment-1',
       unitId: 'run-1',
       providersDigest: null
-    })
-  ).toMatchObject({ reasons: [{ code: 'deployment_providers_unknown' }] })
-  expect(
-    await act({
-      action: 'assign',
-      deploymentId: 'deployment-1',
-      unitId: 'run-1',
-      providersDigest: fixtureDigest('providers')
     })
   ).toMatchObject({ ok: true })
   expect(
@@ -184,4 +184,21 @@ it('refuses a plan file whose reviewer is not the person adding it', async () =>
     reasons: [{ code: 'deployment_reviewer_not_caller' }]
   })
   expect(await read({ view: 'list' })).toMatchObject({ count: 0 })
+})
+
+it('refuses acting calls that are not the trusted local desktop owner', async () => {
+  const { act } = await open()
+  const agentSourced: Caller = {
+    kind: 'desktop',
+    source: { agent: 'a', session: 's', workspace: 'w' }
+  }
+  await expect(
+    act({ action: 'rollback', deploymentId: 'deployment-1' }, agentSourced)
+  ).rejects.toThrow('scope_denied')
+  await expect(
+    act({ action: 'stop', deploymentId: 'deployment-1' }, { kind: 'paired-device' })
+  ).rejects.toThrow('scope_denied')
+  await expect(
+    act({ action: 'assign', deploymentId: 'deployment-1', unitId: 'run-1' }, agentSourced)
+  ).rejects.toThrow('scope_denied')
 })

@@ -15,6 +15,7 @@ import {
   type DecisionReason
 } from '../evidence/evidence-records'
 import { ownerActor } from '../evidence/owner-actor'
+import { evaluationVerdictDigest } from '../evidence/evaluation-verdict'
 import { EXPERIMENT, openRun } from '../experiments/experiment-run'
 import { storedVerdicts } from '../experiments/experiment-results'
 import type { EvaluationRecords } from '../records/evaluation-records'
@@ -71,6 +72,7 @@ const actInput = z.discriminatedUnion('action', [
     action: z.literal('assign'),
     deploymentId,
     unitId: tokenSchema,
+    // Accepted only so an older panel keeps working; the value is never trusted as an observation.
     providersDigest: sha256Schema.nullable().default(null)
   }),
   z.strictObject({
@@ -92,6 +94,28 @@ async function openedRecords({ secrets }: DatasetContext, db: EvaluationsDb) {
 const refused = (reasons: readonly DecisionReason[]) => ({
   reasons: reasons.map(({ code, subject }) => ({ code, subject }))
 })
+
+/**
+ * The providers observed for a live assignment, resolved here in the trusted command seam from
+ * the deployment's own qualified verdict as stored — digest-checked against what qualification
+ * recorded — never from anything the panel sent. Null when no authoritative observation stands:
+ * not qualified, the verdict can no longer be found, its digest no longer matches, or it
+ * recorded no providers. Shadow assignments need no observation; trial assignments refuse.
+ */
+function observedProviders(
+  records: EvaluationRecords,
+  project: string,
+  state: DeploymentState
+): string | null {
+  if (state.qualified === null) {
+    return null
+  }
+  const verdict = findVerdict(records, project, state.qualified.verdictId)
+  if (verdict === null || evaluationVerdictDigest(verdict) !== state.qualified.verdictDigest) {
+    return null
+  }
+  return verdict.basis.providers
+}
 
 /** Every stored verdict of the project, wherever its experiment keeps it. */
 export function findVerdict(records: EvaluationRecords, project: string, verdictId: string) {
@@ -316,13 +340,17 @@ export async function changeDeployments(
           return done.ok ? { ok: true } : refused(done.reasons)
         }
         case 'assign': {
+          // Any providersDigest in the request is legacy panel input and is never trusted as
+          // an observation: the seam resolves the current observation itself.
+          const state =
+            loadDeployment(records, deploymentKey(project, input.deploymentId))?.state ?? null
           const done = assignUnit(
             records,
             deploymentKey(project, input.deploymentId),
             input.unitId,
             by,
             now,
-            input.providersDigest
+            state === null ? null : observedProviders(records, project, state)
           )
           return done.ok ? { ok: true, arm: done.assignment.arm } : refused(done.reasons)
         }

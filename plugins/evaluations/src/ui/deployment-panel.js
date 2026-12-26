@@ -88,11 +88,7 @@ export function deploymentPanel({ back, ...parts }) {
         approveLive: () => void act({ action: 'approve-live' }, 'heading').catch(explain),
         rollback: () => void act({ action: 'rollback' }, 'heading').catch(explain),
         stop: () => void act({ action: 'stop' }, 'heading').catch(explain),
-        assign: (unitId) =>
-          void act(
-            { action: 'assign', unitId, providersDigest: data.providersDigest ?? null },
-            'heading'
-          ).catch(explain),
+        assign: (unitId) => void act({ action: 'assign', unitId }, 'heading').catch(explain),
         recordOutcome: ({ unitId, kind, costMicros }) => {
           if (kind === null) {
             say(t('deployments.outcomeNeeded'), true)

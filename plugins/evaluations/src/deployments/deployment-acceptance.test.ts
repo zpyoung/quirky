@@ -20,6 +20,7 @@ import { changeFrontiers } from '../search/frontier-commands'
 import { frontierEntriesFrom, type FrontierRules } from '../search/frontier-records'
 import { publishFrontier } from '../search/frontier-store'
 import { changeDeployments, readDeployments } from './deployment-commands'
+import { assignUnit, deploymentKey, loadDeployment } from './deployment-store'
 import type { DeploymentPlanFile } from './deployment-plan'
 
 const projectKey = 'project:shop'
@@ -374,15 +375,21 @@ it('runs one approved candidate from naming to rollback and restart replay, refu
     isCandidateSelected: true
   })
 
-  // Exactly one pinned candidate assignment: no digest, no assignment; replay finds the same arm.
+  // Exactly one pinned candidate assignment. A forged digest in the request is ignored: the
+  // command seam resolves the observed providers from the stored qualifying verdict, and that
+  // resolved digest — never the forged one — is what the assignment records.
   expect(
     await actDeployment({
       action: 'assign',
       deploymentId: 'deployment-1',
       unitId: 'unit-1',
-      providersDigest: null
+      providersDigest: sha('9')
     })
-  ).toMatchObject({ reasons: [expect.objectContaining({ code: 'deployment_providers_unknown' })] })
+  ).toEqual({ ok: true, arm: 'candidate' })
+  expect(
+    loadDeployment(records, deploymentKey(projectKey, 'deployment-1'))?.state.assignments[0]
+      .providersDigest
+  ).toBe(providers)
   expect(
     await actDeployment({
       action: 'assign',
@@ -519,7 +526,7 @@ it('runs one approved candidate from naming to rollback and restart replay, refu
     assignmentCount: 3
   })
 })
-it('stops persistently on provider drift after a handoff, keeping pinned units', async () => {
+it('refuses a competing rollout while one is active; shadow needs no observation', async () => {
   const { records, actFrontier, actDeployment, readDeployment } = await openInMemory()
   await seedVerdicts(records, [verdictCand(), verdictOther()])
   const published = await publishWith(records, [verdictCand(), verdictOther()])
@@ -540,43 +547,40 @@ it('stops persistently on provider drift after a handoff, keeping pinned units',
   expect(
     await actFrontier({ action: 'handoff', frontierId, uploadId: 'acc-handoff-drift' })
   ).toEqual({ ok: true, deploymentId: 'deployment-drift' })
+  // Shadow is non-acting: a forged panel digest is ignored and no observation is required.
   expect(
     await actDeployment({
       action: 'assign',
       deploymentId: 'deployment-drift',
       unitId: 'unit-a',
-      providersDigest: providers
-    })
-  ).toEqual({ ok: true, arm: 'shadow' })
-  expect(
-    await actDeployment({
-      action: 'assign',
-      deploymentId: 'deployment-drift',
-      unitId: 'unit-b',
       providersDigest: sha('9')
     })
-  ).toMatchObject({
-    reasons: [expect.objectContaining({ code: 'deployment_provider_drift' })]
-  })
-  expect(
-    await readDeployment({ view: 'deployment', deploymentId: 'deployment-drift' })
-  ).toMatchObject({
-    phase: 'stopped',
-    isCandidateSelected: false,
-    providersDigest: providers,
-    stopReason: { code: 'deployment_provider_drift' }
-  })
-  expect(
-    await actDeployment({
-      action: 'assign',
-      deploymentId: 'deployment-drift',
-      unitId: 'unit-a',
-      providersDigest: providers
-    })
   ).toEqual({ ok: true, arm: 'shadow' })
+  // The same scoped cohort already has an active authority: a competing rollout is refused.
+  uploads.add(
+    `${projectKey}/acc-competing`,
+    0,
+    JSON.stringify(planFile({ deploymentId: 'deployment-2' }))
+  )
+  expect(await actDeployment({ action: 'add', uploadId: 'acc-competing' })).toMatchObject({
+    reasons: [expect.objectContaining({ code: 'deployment_competing' })]
+  })
   expect(
     await readDeployment({ view: 'deployment', deploymentId: 'deployment-drift' })
-  ).toMatchObject({ assignmentCount: 1 })
+  ).toMatchObject({ phase: 'shadow', assignmentCount: 1 })
+  // Once the first authority stops, the competing plan may open as the single authority.
+  expect(await actDeployment({ action: 'stop', deploymentId: 'deployment-drift' })).toEqual({
+    ok: true
+  })
+  uploads.add(
+    `${projectKey}/acc-competing-2`,
+    0,
+    JSON.stringify(planFile({ deploymentId: 'deployment-2' }))
+  )
+  expect(await actDeployment({ action: 'add', uploadId: 'acc-competing-2' })).toEqual({
+    ok: true,
+    deploymentId: 'deployment-2'
+  })
 })
 
 it('refuses qualification under providers other than the pinned ones', async () => {
@@ -591,14 +595,17 @@ it('refuses qualification under providers other than the pinned ones', async () 
     ok: true,
     deploymentId: 'deployment-direct'
   })
+  // The pin is seeded through the store-level execution seam, the only path that records one.
   expect(
-    await actDeployment({
-      action: 'assign',
-      deploymentId: 'deployment-direct',
-      unitId: 'unit-p',
-      providersDigest: sha('9')
-    })
-  ).toEqual({ ok: true, arm: 'shadow' })
+    assignUnit(
+      records,
+      deploymentKey(projectKey, 'deployment-direct'),
+      'unit-p',
+      owner,
+      Date.now(),
+      sha('9')
+    )
+  ).toMatchObject({ ok: true, assignment: { arm: 'shadow' } })
   expect(
     await actDeployment({
       action: 'qualify',
