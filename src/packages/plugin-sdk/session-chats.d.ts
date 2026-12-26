@@ -199,6 +199,16 @@ export type SessionChatsContext = {
     readOnlyTools: string[] | null
     /** `not-denied` until a signed-in Mac has shown that both the shell and the file tools obey. */
     filesOutsideWorkspace: 'denied' | 'not-denied'
+    /**
+     * Every tool the agent may use is held to its workspace, shell commands included. A host that
+     * holds only its file tools there must still answer `not-confined`. Absent on older hosts.
+     */
+    workspaceWrites?: 'confined' | 'not-confined'
+    /**
+     * The host ends the reply in progress at the cost limit, so a cost limit caps spend outright.
+     * False while enforcement is `between-replies`. Absent on older hosts.
+     */
+    hardCostCap?: boolean
     /** Why the agent can't be isolated or held to reading, or what about it isn't proven yet. */
     reason: string | null
   }>

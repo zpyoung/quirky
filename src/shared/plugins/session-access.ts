@@ -18,6 +18,16 @@ export const sessionAccessSupportResult = z.strictObject({
   readOnlyTools: z.array(z.string()).nullable(),
   /** `denied` only once that was seen to hold for shell commands and file tools. */
   filesOutsideWorkspace: z.enum(['denied', 'not-denied']),
+  /**
+   * Every tool the agent may use is held to its workspace, shell commands included. A host that
+   * holds only its file tools there must still answer `not-confined`. Absent on older hosts.
+   */
+  workspaceWrites: z.enum(['confined', 'not-confined']).optional(),
+  /**
+   * The host ends the reply in progress at the cost limit, so the limit is a hard cap on spend.
+   * False while enforcement is between replies. Absent on older hosts.
+   */
+  hardCostCap: z.boolean().optional(),
   /** Why the agent can't be isolated or held to reading, or what about it isn't proven yet. */
   reason: z.string().min(1).max(1000).nullable()
 })
