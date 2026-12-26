@@ -13,7 +13,7 @@ import type {
   AgentJournalSubmission
 } from '../../../shared/agent-session-journal-types'
 import type { AgentSessionMessageSource } from '../../../shared/agent-session-message-source'
-import { agentJournalSubmissionKey } from '../../../shared/agent-session-journal-item-key'
+import { parseAgentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
 import { latestNativeChatUsageLimitCut } from '../../../shared/native-chat-usage-limit-cut'
 import {
   refuse,
@@ -150,14 +150,29 @@ export async function performSend(
     const snapshot = ctx.journal.snapshot()
     const cut = latestNativeChatUsageLimitCut(snapshot.items, snapshot.submissions)
     if (cut?.turnItemId === usageLimitContinuationOfTurnItemId) {
-      for (const entry of snapshot.submissions) {
-        const item = snapshot.items.find(
-          (candidate) => candidate.itemId === agentJournalSubmissionKey(entry.clientMessageId)
-        )
-        if (item?.turnScope?.kind === 'turn' && item.turnScope.turnItemId === cut.turnItemId) {
-          continuationOf = entry.clientMessageId
-          break
+      // One pass by correlated identity: the submission items scoped to the cut turn.
+      // Exactly one accepted candidate derives authority; missing or ambiguous rows
+      // (none, or steers sharing the turn) derive nothing and the send stays plain.
+      const byId = new Map(snapshot.submissions.map((entry) => [entry.clientMessageId, entry]))
+      const candidates: string[] = []
+      for (const item of snapshot.items) {
+        if (item.turnScope?.kind !== 'turn' || item.turnScope.turnItemId !== cut.turnItemId) {
+          continue
         }
+        const identity = parseAgentJournalItemKey(item.itemId)
+        const clientMessageId =
+          identity && 'clientMessageId' in identity ? identity.clientMessageId : undefined
+        const entry = clientMessageId === undefined ? undefined : byId.get(clientMessageId)
+        if (
+          clientMessageId !== undefined &&
+          entry?.dispatchState === 'accepted' &&
+          !candidates.includes(clientMessageId)
+        ) {
+          candidates.push(clientMessageId)
+        }
+      }
+      if (candidates.length === 1) {
+        continuationOf = candidates[0]
       }
     }
   }

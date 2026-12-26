@@ -5,7 +5,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { agentSessionFailureFact } from '../../../shared/agent-session-failure'
 import { agentSessionFailureWords } from '../../../shared/agent-session-failure-words'
-import { agentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
+import {
+  agentJournalItemKey,
+  parseAgentJournalItemKey
+} from '../../../shared/agent-session-journal-item-key'
 import { computeAgentSessionPayloadFingerprint } from '../../../shared/agent-session-mutation-envelope'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../shared/native-chat-usage-limit-cut'
 import {
@@ -221,6 +224,63 @@ describe('a saved account moves the existing chat on the next send', () => {
     expect(rig.store.getRecord(SESSION)?.launchedAccount?.home).toEqual(next)
     // No submission opened that cut turn in this journal, so no continuation is derived.
     expect(rig.adapter.dispatch.mock.calls.at(-1)?.[0].objectiveContinuation).toBeUndefined()
+  })
+
+  it('derives continuation from the real opening submission when Continue is chosen', async () => {
+    const session = rig.host.collaboratorsForTests().sessions.get(SESSION)!
+    const record = rig.store.getRecord(SESSION)!
+    const fence = record.lease.runtimeFence
+    const opening = restTestSend('do the work', fence)
+    const openingId = opening.envelope.clientOperationId
+    expect((await rig.host.send(CALLER, opening)).ok).toBe(true)
+    await vi.waitFor(() => expect(rig.adapter.dispatch).toHaveBeenCalledTimes(2))
+    const snapshot = session.journal.snapshot()
+    const turnItem = snapshot.items.toReversed().find((item) => item.body.kind === 'turn')!
+    if (turnItem.body.kind !== 'turn') {
+      throw new Error('opening send produced no turn item')
+    }
+    const turnItemId = turnItem.itemId
+    const turnIdentity = parseAgentJournalItemKey(turnItemId)!
+    await session.journal.appendItem(
+      turnIdentity,
+      { ...turnItem.body, state: 'completed', outcome: 'failure', completedAt: rig.clock.now },
+      { fence, turnScope: { kind: 'thread' } }
+    )
+    await session.journal.appendItem(
+      { provider: 'quirky' as const, clientMessageId: 'quota-positive' },
+      {
+        kind: 'status',
+        ...agentSessionFailureWords(
+          agentSessionFailureFact('usageLimitReached', {
+            usageLimit: { resetsAt: rig.clock.now - 1000 }
+          }),
+          { surface: 'row' }
+        )
+      },
+      { fence, turnScope: { kind: 'turn', turnItemId } }
+    )
+    const cont = restTestSend(NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE, fence)
+    const fields = { body: cont.body, usageLimitContinuationOfTurnItemId: turnItemId }
+    expect(
+      (
+        await rig.host.send(CALLER, {
+          ...fields,
+          envelope: {
+            ...cont.envelope,
+            payloadFingerprint: computeAgentSessionPayloadFingerprint({
+              method: 'agentSession.send',
+              sessionId: SESSION,
+              fields
+            })
+          }
+        })
+      ).ok
+    ).toBe(true)
+    await vi.waitFor(() => expect(rig.adapter.dispatch).toHaveBeenCalledTimes(3))
+    expect(session.journal.submission(cont.envelope.clientOperationId)?.continuationOf).toBe(
+      openingId
+    )
+    expect(rig.adapter.dispatch.mock.calls.at(-1)?.[0].objectiveContinuation).toBe(true)
   })
 
   it('does not retire or answer a pending prompt on a live turn', async () => {
