@@ -232,6 +232,18 @@ export class PiDurableToolExecutor {
     }
   }
 
+  /** Re-resolves the scope after an awaited phase and refuses unless the grant and exact scope key still hold. */
+  private async revalidateScope(scope: PiDurableToolScope, token?: unknown): Promise<void> {
+    const fresh = await this.deps.resolveScope()
+    this.requireActive(token)
+    if (!fresh.grantEstablished || durableScopeKey(fresh) !== durableScopeKey(scope)) {
+      throw refusal(
+        'scope-unavailable',
+        'This host no longer has an approved workspace grant for this chat, so no edit ran.'
+      )
+    }
+  }
+
   private requireActive(token?: unknown): void {
     const admitted =
       this.deps.isActive() && (token === undefined || this.deps.activityToken?.() === token)
@@ -397,7 +409,7 @@ export class PiDurableToolExecutor {
         'That file changed since the first attempt, so the edit was not retried.'
       )
     }
-    this.requireActive(token)
+    await this.revalidateScope(scope, token)
     this.deps.consumeApproval?.(request, durableScopeKey(scope))
     if (!this.deps.receipts.stored(request.operationId)) {
       this.deps.receipts.recordIntent(identity, {
@@ -410,6 +422,9 @@ export class PiDurableToolExecutor {
     try {
       await writePluginFileAtomically(absolute, request.content, {
         mode: existingMode,
+        beforeRenameAsync: async () => {
+          await this.revalidateScope(scope, token)
+        },
         beforeRename: () => {
           // The rename is the effect: authority, root, containment and the preimage are all
           // rechecked synchronously against it, so an editor racing the write wins instead

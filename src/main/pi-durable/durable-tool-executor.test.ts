@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -825,7 +826,8 @@ describe('unestablished grant fails writes closed', () => {
 })
 
 describe('stop and lost lease while a write awaits filesystem admission', () => {
-  function gatedExecutor(live: { active: boolean; token: object; project: string }) {
+  type Live = { active: boolean; token: object; project: string }
+  function gatedExecutor(live: Live, onCall?: (call: number) => void) {
     const receipts = new PiDurableToolReceipts(receiptsDir)
     const resolver = new PiDurableToolScopeResolver(
       {
@@ -841,6 +843,7 @@ describe('stop and lost lease while a write awaits filesystem admission', () => 
     const tools = new PiDurableToolExecutor({
       resolveScope: async () => {
         calls += 1
+        onCall?.(calls)
         if (calls === 1) {
           entered.resolve()
           await gate.promise
@@ -853,8 +856,9 @@ describe('stop and lost lease while a write awaits filesystem admission', () => 
       toolBuild: 'test',
       consumeApproval: (request, scopeKey) => {
         const record = receipts.approval(request.taskId, request.inputDigest)
-        if (!record?.allow || record.scopeKey !== scopeKey || record.consumed || record.withdrawn) {
-          throw new PiDurableToolRefusal('approval-required', 'No approval.')
+        const code = record?.consumed ? 'approval-consumed' : 'approval-required'
+        if (!record?.allow || record.scopeKey !== scopeKey || record.withdrawn || record.consumed) {
+          throw new PiDurableToolRefusal(code, 'No usable approval.')
         }
         receipts.consumeApproval(request.taskId, request.inputDigest)
       }
@@ -953,6 +957,53 @@ describe('stop and lost lease while a write awaits filesystem admission', () => 
     await gated.tools.writeFile(first)
     expect(readFileSync(join(root, 'note.txt'), 'utf8')).toBe('tool v2\n')
     expect(gated.receipts.approval(first.taskId, first.inputDigest)?.consumed).toBe(true)
+  })
+  async function flipWrite(call: number, flip: (live: Live) => void) {
+    writeFileSync(join(root, 'note.txt'), 'v1\n')
+    const live: Live = { active: true, token: {}, project: 'project:test' }
+    const gated = gatedExecutor(live, (entry) => (entry === call ? flip(live) : undefined))
+    await gated.resolver.resolve()
+    const request = writeRequest({ content: 'tool v2\n', expectedDigest: digestOfText('v1\n') })
+    approve(gated.receipts, request)
+    const pending = gated.tools.writeFile(request)
+    await gated.entered.promise
+    gated.gate.resolve()
+    return { gated, live, request, pending }
+  }
+
+  it('refuses before consuming approval when the grant flips during the post-read recheck', async () => {
+    const { gated, request, pending } = await flipWrite(
+      2,
+      (live) => (live.project = 'project:other')
+    )
+    expect((await refused(pending)).code).toBe('scope-unavailable')
+    expect(readFileSync(join(root, 'note.txt'), 'utf8')).toBe('v1\n')
+    expect(gated.receipts.approval(request.taskId, request.inputDigest)?.consumed).toBe(false)
+    expect(gated.receipts.stored(request.operationId)).toBeNull()
+  })
+
+  it('refuses at the staging preflight when the grant flips during staging, settles failed and never replays', async () => {
+    const { gated, live, request, pending } = await flipWrite(
+      3,
+      (live) => (live.project = 'project:other')
+    )
+    expect((await refused(pending)).code).toBe('scope-unavailable')
+    expect(readFileSync(join(root, 'note.txt'), 'utf8')).toBe('v1\n')
+    expect(readdirSync(root).filter((entry) => entry.endsWith('.tmp'))).toEqual([])
+    expect(gated.receipts.approval(request.taskId, request.inputDigest)?.consumed).toBe(true)
+    expect(gated.receipts.stored(request.operationId)?.state).toBe('failed')
+    live.project = 'project:test'
+    expect((await refused(gated.tools.writeFile(request))).code).toBe('approval-consumed')
+    expect(readFileSync(join(root, 'note.txt'), 'utf8')).toBe('v1\n')
+  })
+
+  it('refuses at the staging preflight when the activity epoch flips during staging', async () => {
+    const { gated, request, pending } = await flipWrite(3, (live) => (live.token = {}))
+    expect((await refused(pending)).code).toBe('stopped')
+    expect(readFileSync(join(root, 'note.txt'), 'utf8')).toBe('v1\n')
+    expect(readdirSync(root).filter((entry) => entry.endsWith('.tmp'))).toEqual([])
+    expect(gated.receipts.approval(request.taskId, request.inputDigest)?.consumed).toBe(true)
+    expect(gated.receipts.stored(request.operationId)?.state).toBe('failed')
   })
 })
 

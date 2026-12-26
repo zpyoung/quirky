@@ -161,9 +161,14 @@ export class PiDurableChildLedger {
     const view = this.ledger.view(this.root)
     const known = view?.children.find((child) => child.id === childId)
     if (known) {
-      // A known admission replays without reserving again; only one the crash left merely
-      // reserved still needs its dispatch.
-      if (known.endedAt === null && known.state === 'reserved') {
+      // A known admission replays only as itself: changed required/detached ownership, a
+      // terminal child, or a tree already cancelling all refuse instead of dispatching work
+      // the ledger never reserved anew.
+      const knownDetached = !known.relation.blocksCompletion && !known.relation.cancelWithParent
+      if (known.endedAt !== null || knownDetached !== detached || view?.state !== 'open') {
+        throw new Error('child-admission-conflict')
+      }
+      if (known.state === 'reserved') {
         this.ledger.dispatch(this.root, childId)
       }
       return
