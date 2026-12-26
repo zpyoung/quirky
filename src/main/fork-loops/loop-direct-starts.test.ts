@@ -166,11 +166,15 @@ describe('an agent that a loop agent launches with a command', () => {
       code: 'loop_start_refused',
       message: "Loops can't be read: disk I/O error"
     })
-    vi.spyOn(h.work, 'causeOf').mockReturnValue({ payer: null, isPerson: true, problem: null })
+    const payer = { loopId: 'loop-1', n: 1, attempt: 0, raceId: null }
+    const causeOf = vi.spyOn(h.work, 'causeOf')
+    causeOf.mockReturnValueOnce({ payer, isPerson: false, problem: null })
     await expect(refusalOf(() => launch(2))).resolves.toMatchObject({
       code: 'loop_start_refused',
       message: "Loops can't record this start: disk I/O error"
     })
+    causeOf.mockReturnValueOnce({ payer: null, isPerson: true, problem: null })
+    await expect(refusalOf(() => launch(3))).resolves.toBeNull()
   })
 
   it('leaves nothing with the loop when it provably never started, and an unknown when it may have', async () => {
