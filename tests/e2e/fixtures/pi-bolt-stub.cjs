@@ -92,6 +92,24 @@ const FILE_WORK = {
       }
     ])
   ),
+  'show the coding improvements': {
+    reply: 'The coding improvements are above.',
+    calls: [{ name: 'present', args: IMPROVEMENTS }]
+  },
+  'propose that imports take their limit': {
+    reply: 'Proposed.',
+    calls: [
+      {
+        name: 'project_knowledge',
+        args: {
+          action: 'propose',
+          kind: 'guidance',
+          text: 'Imports take their limit from the settings.',
+          confidence: 'high'
+        }
+      }
+    ]
+  },
   'let me choose from the coding improvements': {
     reply: 'Waiting for your choice from the improvements.',
     calls: [{ name: 'present', args: { ...IMPROVEMENTS, ask: true } }]
@@ -399,6 +417,14 @@ function serve() {
     const extension = await extensionLoaded
     const messages = await extension.messagesFor(session.messages)
     const payload = { system: 'You are a stand-in.', messages }
+    const lines = []
+    for (const entry of messages) {
+      lines.push(JSON.stringify(entry))
+    }
+    fs.appendFileSync(
+      path.join(agentDir, 'stand-in-requests.jsonl'),
+      `${JSON.stringify({ messages: lines })}\n`
+    )
     await extension.emit('before_provider_request', { payload })
   }
   const userMessage = (text) =>
@@ -595,6 +621,10 @@ function serve() {
       return
     }
     const work = Object.entries(FILE_WORK).find(([phrase]) => text.includes(phrase))?.[1]
+    if (text.includes('I choose cache-index and docs-refresh')) {
+      await answer(current, 'Chosen: cache-index, docs-refresh. Not chosen: split-tests.')
+      return
+    }
     const checkIn = /check in (\w+)/.exec(text)
     if (text.includes(FRESH_START)) {
       await answer(current, 'Took the request up again.')
@@ -611,10 +641,26 @@ function serve() {
       await answer(current, 'Started a background edit.')
       current.ownRun = finishedEdit
     } else if (work) {
-      for (const call of work.calls) {
-        await callTool(current, call)
+      const extension = await extensionLoaded
+      const wantsPresent = work.calls.some(function (call) {
+        return call.name === 'present'
+      })
+      const fallback = wantsPresent
+        ? text.includes('improvements')
+          ? !extension.has('present')
+          : false
+        : false
+      if (fallback) {
+        await answer(
+          current,
+          'Three improvements: cache-index (risk: stale reads; impact: 40% faster), split-tests (risk: flaky shards; impact: 25% faster), docs-refresh (risk: none; impact: shorter onboarding).'
+        )
+      } else {
+        for (const call of work.calls) {
+          await callTool(current, call)
+        }
+        await answer(current, work.reply)
       }
-      await answer(current, work.reply)
     } else if (checkIn) {
       // Not an echo: the prompt may carry Quirky's note ahead of the words.
       await answer(current, `Checked in: ${checkIn[1]}`)

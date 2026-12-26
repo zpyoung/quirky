@@ -4,7 +4,16 @@
  * packed; the program that loads it is a stand-in.
  */
 
+import { randomUUID } from 'node:crypto'
 import type { Locator, Page, TestInfo } from '@stablyai/playwright-test'
+import { z } from 'zod'
+import {
+  createStructuredAgentSessionOperationId,
+  structuredAgentSessionPayloadFingerprint
+} from '../../src/shared/structured-agent-session-mutation'
+import { ViewReplyResultSchema } from '../../src/shared/view-spec/view-interaction-record'
+import { createDesktopMobilePairingOffer } from './helpers/paired-electron-client'
+import { pairMobileClient, type PairedMobileClient } from './helpers/paired-mobile-client'
 import { answerRows } from './helpers/decision-card-chat'
 import {
   allowAgent,
@@ -386,7 +395,8 @@ test('a choice from a coding report is one follow-up, in the built-in view and i
  * The slow-CI scenario of FAB-83 through the managed extension in the built-in view: two of
  * three concrete follow-ups chosen once, the scope and permission guards the host adds beside
  * a choice, a synchronous Pi question still working beside it, the same choice in prose with
- * reports off, and the answered card read in Pi-Bolt's own view. The presentation comparison
+ * reports off, a real paired phone reading the persisted answer, and the answered card read
+ * again in Pi-Bolt's own view. The presentation comparison
  * behind automatic staying a choice is docs/reference/cards-and-prose.md, with its results in
  * config/scripts/pi-bolt-probe/card-comparison-results (a scripted agent; no paid run).
  */
@@ -395,10 +405,12 @@ test('two of three slow-CI improvements are one scoped follow-up, in prose and i
   test.setTimeout(300_000)
   const standIn = createPiBoltStandIn({ platform: 'linux-x64', chatView: true })
   let quirky: Quirky | undefined
+  let phone: PairedMobileClient | undefined
+  let otherPhone: PairedMobileClient | undefined
   try {
     await packPlugin(standIn)
     quirky = await startQuirky(testInfo, standIn)
-    const { page } = quirky
+    const { page, worktreeId } = quirky
     await linkPlugin(page, standIn.pluginDir)
     await allowAgent(page, standIn)
     await turnModuleOn(page, /^Reports/)
@@ -443,6 +455,111 @@ test('two of three slow-CI improvements are one scoped follow-up, in prose and i
     await expect(card.locator('[data-view-control]')).toHaveCount(0)
     await card.locator('[data-view-answer="answered"]').scrollIntoViewIfNeeded()
     await capture(page, testInfo, 'choice-improvements-answered-built-in-view')
+    // A real second paired session reads the same persisted answer and cannot answer again.
+    const sessionId = (await readChatTab(page, worktreeId))?.entityId
+    if (!sessionId) {
+      throw new Error('the improvements chat has no session id')
+    }
+    phone = pairMobileClient(await createDesktopMobilePairingOffer(page))
+    otherPhone = pairMobileClient(await createDesktopMobilePairingOffer(page))
+    const historyOf = async function (client: PairedMobileClient) {
+      const raw = await client.call('agentSession.history', {
+        sessionId,
+        direction: 'tail',
+        limit: 50
+      })
+      return z
+        .object({
+          page: z.looseObject({
+            fence: z.number().nullable(),
+            items: z.array(z.unknown())
+          })
+        })
+        .parse(raw)
+    }
+    const visualSchema = z.looseObject({
+      viewId: z.string(),
+      version: z.number(),
+      spec: z.unknown(),
+      interaction: z
+        .looseObject({
+          reply: z
+            .looseObject({
+              fields: z.array(z.looseObject({ id: z.string(), value: z.unknown() }))
+            })
+            .optional()
+        })
+        .optional()
+    })
+    const findCard = function (items: readonly unknown[]) {
+      let found: {
+        viewId: string
+        version: number
+        spec: unknown
+        interaction?: { reply?: { fields: { id: string; value: unknown }[] } }
+      } | null = null
+      for (const item of items) {
+        const body = z.looseObject({ body: z.unknown() }).parse(item).body
+        const visual = visualSchema.safeParse(body)
+        if (visual.success) {
+          found = visual.data
+        }
+      }
+      return found
+    }
+    const history = await historyOf(phone)
+    const cardData = findCard(history.page.items)
+    if (!cardData) {
+      throw new Error('no card in paired history')
+    }
+    expect(cardData.interaction?.reply?.fields).toEqual([
+      expect.objectContaining({ id: 'choice', value: ['cache-index', 'docs-refresh'] })
+    ])
+    expect(JSON.stringify(cardData.spec)).toContain('split-tests')
+    const answerTexts = history.page.items.map(function (item) {
+      return JSON.stringify(item)
+    })
+    const answersInHistory = answerTexts.filter(function (text) {
+      if (!text.includes('My answer to')) {
+        return false
+      }
+      return text.includes('Speed up the slow CI run')
+    })
+    expect(answersInHistory).toHaveLength(1)
+    expect(answersInHistory[0]).toContain('Cache the index')
+    expect(answersInHistory[0]).toContain('Docs pass')
+    expect(answersInHistory[0]).not.toContain('Split the test suite')
+    const replyFields = {
+      viewId: cardData.viewId,
+      expectedVersion: cardData.version,
+      actionId: 'submit',
+      values: { choice: ['split-tests'] }
+    }
+    const reply = ViewReplyResultSchema.parse(
+      await otherPhone.call('agentSession.view.reply', {
+        ...replyFields,
+        envelope: {
+          sessionId,
+          clientOperationId: createStructuredAgentSessionOperationId(randomUUID),
+          expectedRuntimeFence: history.page.fence,
+          payloadFingerprint: structuredAgentSessionPayloadFingerprint({
+            method: 'agentSession.view.reply',
+            sessionId,
+            fields: replyFields
+          })
+        }
+      })
+    )
+    expect(reply).toMatchObject({ ok: false, reason: 'answered' })
+    if (!reply.ok) {
+      if (reply.reason === 'answered') {
+        if (reply.reply) {
+          expect(reply.reply.fields).toEqual([
+            expect.objectContaining({ id: 'choice', value: ['cache-index', 'docs-refresh'] })
+          ])
+        }
+      }
+    }
 
     await send(page, chat, 'ask me which color')
     const question = chat.getByRole('group', { name: 'Which color should the button be?' })
@@ -450,16 +567,23 @@ test('two of three slow-CI improvements are one scoped follow-up, in prose and i
     await expectReply(chat, 'You chose Green.')
 
     await chooseTextOnly(page, testInfo)
+    // Reports are off, not merely styled as prose: present is not offered, so the same
+    // request is answered in text and no new card appears.
+    await send(page, chat, 'show the coding improvements')
+    await expectReply(
+      chat,
+      'Three improvements: cache-index (risk: stale reads; impact: 40% faster), split-tests (risk: flaky shards; impact: 25% faster), docs-refresh (risk: none; impact: shorter onboarding).'
+    )
+    await expect(
+      chat.locator('[data-view-card]', { hasText: 'Speed up the slow CI run' })
+    ).toHaveCount(1)
     await send(page, chat, 'offer three improvements in ordinary text, no card')
     await expectReply(
       chat,
       'Three improvements: cache-index (risk: stale reads; impact: 40% faster), split-tests (risk: flaky shards; impact: 25% faster), docs-refresh (risk: none; impact: shorter onboarding).'
     )
     await send(page, chat, 'I choose cache-index and docs-refresh. Skip split-tests.')
-    await expectReply(
-      chat,
-      'Stand-in reply to: I choose cache-index and docs-refresh. Skip split-tests.'
-    )
+    await expectReply(chat, 'Chosen: cache-index, docs-refresh. Not chosen: split-tests.')
     await expect(
       chat.locator('[data-view-card]', { hasText: 'Speed up the slow CI run' })
     ).toHaveCount(1)
@@ -484,6 +608,8 @@ test('two of three slow-CI improvements are one scoped follow-up, in prose and i
       })
     ).toHaveLength(1)
   } finally {
+    phone?.dispose()
+    otherPhone?.dispose()
     await quirky?.dispose()
     standIn.dispose()
   }

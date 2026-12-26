@@ -114,6 +114,10 @@ test('a paired phone records, previews, restores, exports and cleans up candidat
       expect(recorded.ok).toBe(true)
       const seq = recorded.candidate?.reference.candidate
       expect(seq).toBe(1)
+      const objective = (
+        recorded.candidate?.reference as { objectiveRevision?: string } | undefined
+      )?.objectiveRevision
+      expect(objective).toBe(REV)
 
       await writeFile(join(repo, 'a.txt'), 'a changed\n')
       const preview = await phone.call<{
@@ -198,7 +202,7 @@ test('a paired phone records, previews, restores, exports and cleans up candidat
       expect(spoken(after.items)).toBe(spoken(before.items))
       // Another objective revision or candidate cannot take this preview's restore.
       const firstFields = {
-        objectiveRevision: REV,
+        objectiveRevision: objective ?? REV,
         candidate: seq,
         previewId: fresh.previewId as string,
         paths: ['a.txt'],
@@ -250,13 +254,53 @@ test('a paired phone records, previews, restores, exports and cleans up candidat
         )
       ).toMatchObject({ ok: false })
       expect(await readFile(join(repo, 'a.txt'), 'utf8')).toBe('a start\n')
+      // The objective then changes: the new objective's preview cannot be restored as the old one.
+      expect(
+        await phone.call(
+          'agentSession.candidateCheckpointRecord',
+          { sessionId: chat.sessionId, objectiveRevision: OTHER_REV },
+          60_000
+        )
+      ).toMatchObject({ ok: true })
+      const changedPreview = (await phone.call(
+        'agentSession.candidateCheckpointPreview',
+        { sessionId: chat.sessionId, objectiveRevision: OTHER_REV, candidate: 1 },
+        60_000
+      )) as { ok: boolean; previewId?: string }
+      expect(changedPreview.ok).toBe(true)
+      const staleFields = {
+        objectiveRevision: objective ?? REV,
+        candidate: 1,
+        previewId: changedPreview.previewId as string,
+        paths: ['a.txt'],
+        includeNotOwned: true
+      }
+      const staleReply = await phone.call(
+        'agentSession.candidateCheckpointRestore',
+        {
+          envelope: {
+            sessionId: chat.sessionId,
+            clientOperationId: operationId(),
+            expectedRuntimeFence: (await chat.read()).fence,
+            payloadFingerprint: structuredAgentSessionPayloadFingerprint({
+              method: 'agentSession.candidateCheckpointRestore',
+              sessionId: chat.sessionId,
+              fields: staleFields
+            })
+          },
+          ...staleFields
+        },
+        60_000
+      )
+      expect(restoreValue(staleReply)).toMatchObject({ ok: false, reason: 'changed' })
+      expect(await readFile(join(repo, 'a.txt'), 'utf8')).toBe('a start\n')
       // After a host restart, the same request replays on phone and desktop without writing again.
       await writeFile(join(repo, 'a.txt'), 'a newer work\n')
       await host.restartServeProcess()
       expect(
         await phone.call(
           'agentSession.candidateCheckpoints',
-          { sessionId: chat.sessionId, objectiveRevision: REV },
+          { sessionId: chat.sessionId, objectiveRevision: objective ?? REV },
           60_000
         )
       ).toMatchObject({
