@@ -256,22 +256,21 @@ describe('paybackEntriesOf', () => {
         { definition: hiddenTestsPassed, role: 'observed', caseKinds: null, failureValue: 0 }
       ]
     })
+    // One cost source for both the reported cost measurement and the usage event, so the two
+    // can never drift: candidate 150 against baseline 900 under the 1000 cap leaves a wide
+    // realistic margin that survives the betting intervals at forty units.
+    const costOf = (trial: { armId: string }): number => (trial.armId === 'candidate' ? 150 : 900)
     const measuredScore = (trial: { armId: string; caseId: string }) => {
       const verified = trial.armId === 'candidate' || trial.caseId === 'defect-1' ? 1 : 0
       return {
         measurements: {
           'verified-correct': { value: verified, quality: 'reported' as const },
           'hidden-tests-passed': { value: 1, quality: 'reported' as const },
-          cost: {
-            value: trial.armId === 'candidate' ? 150 : 200,
-            quality: 'reported' as const
-          }
+          cost: { value: costOf(trial), quality: 'reported' as const }
         }
       }
     }
-    const ledger = runFixture(frozen, measuredScore, (trial) =>
-      trial.armId === 'candidate' ? 150 : 200
-    )
+    const ledger = runFixture(frozen, measuredScore, costOf)
     const [verdict] = decideExperiment({
       frozen,
       ledger,
@@ -298,9 +297,18 @@ describe('paybackEntriesOf', () => {
     const [entry] = paybackEntriesOf(frozen, corrected, [verdict], 1_000)
     expect(entry.isEligible).toBe(true)
     expect(codes(entry)).toEqual([])
-    // Conservative bounds, not nominal point arithmetic: payback and projection must be
-    // recomputed from the entry's own worst-case saving (baseline low minus candidate high).
+    // Independent expectations, not echoes of entry fields: the point saving is exactly the
+    // 900-vs-150 margin, the conservative saving is positive but strictly below it, payback
+    // needs at least the nominal completion count, and the projection lands strictly below
+    // the nominal point net. Consistency with the entry's own fields is asserted last.
+    expect(entry.unitSavingsMicros).toBe(750)
+    expect(entry.unitSavingsLowMicros).not.toBeNull()
     expect(entry.unitSavingsLowMicros ?? 0).toBeGreaterThan(0)
+    expect(entry.unitSavingsLowMicros ?? 750).toBeLessThan(750)
+    expect(entry.paybackCompletions).not.toBeNull()
+    expect(Number.isFinite(entry.paybackCompletions)).toBe(true)
+    expect(entry.paybackCompletions ?? 0).toBeGreaterThanOrEqual(Math.ceil(1_000 / 750))
+    expect(entry.projectedNetMicros ?? 749_000).toBeLessThan(749_000)
     expect(entry.paybackCompletions).toBe(
       Math.ceil((entry.oneTimeMicros ?? 0) / (entry.unitSavingsLowMicros ?? 1))
     )
