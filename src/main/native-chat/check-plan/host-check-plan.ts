@@ -31,6 +31,7 @@ import { readWorkspaceCheckInput } from './workspace-check-input'
 import { digestOf } from './check-policy'
 import { lastCheckEnd, type LastCheckEnd } from './check-verdicts'
 import { readProviderChecks } from './ci-check-evidence'
+import { CiResume, type CiResumeSend } from './ci-resume'
 import { CompletionClaims } from './completion-claims'
 import { failureText } from './correction-request'
 import { checksCovering } from './policy-in-force'
@@ -176,25 +177,30 @@ export type CheckEvidenceNow = {
 
 export function createHostCheckPlan(
   deps: () => HostDeps,
-  replacedRequest: (sessionId: string) => string | null = () => null
+  replacedRequest: (sessionId: string) => string | null = () => null,
+  decisions?: CheckPlanServiceDeps['decisions'],
+  /** Absent, a late CI result only updates the checklist; it never wakes the chat. */
+  resume?: { send: CiResumeSend; correctionTurnedOn: (sessionId: string) => boolean }
 ) {
   const records = new CheckPlanRecords(() => deps().journalDatabase)
   const directory = async (sessionId: string) =>
     (await hostTurnWorkspace(deps(), sessionId))?.directory ?? null
+  const member = (sessionId: string) => {
+    const location = deps().store.getRecord(sessionId)?.location
+    // A workspace id can hold a path, which has no place in a result other tools read.
+    return location
+      ? {
+          key: `workspace:${createHash('sha256').update(location.workspaceId).digest('hex').slice(0, 24)}`,
+          host: location.executionHostId
+        }
+      : null
+  }
   const service = new CheckPlanService({
     records,
     directory,
-    member: (sessionId) => {
-      const location = deps().store.getRecord(sessionId)?.location
-      // A workspace id can hold a path, which has no place in a result other tools read.
-      return location
-        ? {
-            key: `workspace:${createHash('sha256').update(location.workspaceId).digest('hex').slice(0, 24)}`,
-            host: location.executionHostId
-          }
-        : null
-    },
+    member,
     readCi: readProviderChecks,
+    ...(decisions ? { decisions } : {}),
     get logger() {
       return deps().logger
     }
@@ -210,6 +216,23 @@ export function createHostCheckPlan(
     },
     replacedRequest
   })
+  const ciResume = resume
+    ? new CiResume({
+        records,
+        service,
+        directory,
+        member,
+        corrections,
+        journal: (sessionId) => observer.journal(sessionId),
+        sendTurn: resume.send,
+        correctionTurnedOn: resume.correctionTurnedOn,
+        held: async (sessionId) => ((await decisions?.(sessionId)) ?? []).length > 0,
+        recheck: (sessionId) => observer.recheck(sessionId),
+        get logger() {
+          return deps().logger
+        }
+      })
+    : null
   const claims: CompletionClaims = new CompletionClaims({
     records,
     journal: (sessionId) => observer.journal(sessionId),
@@ -229,6 +252,9 @@ export function createHostCheckPlan(
     replaced: (sessionId, checklist) => claims.replaced(sessionId, checklist),
     fence: (sessionId) => structuredAgentSessionConversationFence(deps().store, sessionId),
     canWrite: () => !deps().store.readOnly,
+    afterCiRead: ciResume
+      ? (sessionId, review) => (review ? ciResume.observe(sessionId, review) : undefined)
+      : undefined,
     get logger() {
       return deps().logger
     }
@@ -242,6 +268,9 @@ export function createHostCheckPlan(
     forget: (sessionId: string) => service.forget(sessionId),
     /** Settles once the checklist row in the chat says what holds now. */
     refresh: (sessionId: string) => observer.refreshed(sessionId),
+    recheck: (sessionId: string) => observer.recheck(sessionId),
+    isWorking: (sessionId: string) => observer.isWorking(sessionId),
+    isUntouched: (sessionId: string) => observer.isUntouched(sessionId),
     correctionIds: (sessionId: string) => records.correctionIds(sessionId),
     records,
     spent: (sessionId: string) => corrections.spent(sessionId),

@@ -77,6 +77,7 @@ const REASONS = new Set([
   'peer_unsupported',
   'process_exited',
   'quota_exhausted',
+  'queue_dropped',
   'receipt_pending',
   'redacted',
   'timeout',
@@ -104,7 +105,8 @@ const REASONS = new Set([
   'tool_not_registered',
   'tool_start',
   'turn_not_known',
-  'unverifiable'
+  'unverifiable',
+  'uncommitted_activity'
 ])
 
 const CURRENCIES = new Set(['AUD', 'CAD', 'CHF', 'CNY', 'EUR', 'GBP', 'INR', 'JPY', 'KRW', 'USD'])

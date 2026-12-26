@@ -346,7 +346,9 @@ export type HostInitiatedSessionMutations = {
   ): Promise<AgentSessionMutationResult<AgentSessionCancelResult>>
   sendTurn(
     sessionId: string,
-    text: string
+    text: string,
+    /** A stable operation id replays instead of resending; the caller names whose send it is. */
+    options?: { clientOperationId?: string; callerKey?: string }
   ): Promise<AgentSessionMutationResult<AgentSessionSendResult>>
 }
 
@@ -376,7 +378,7 @@ export function hostInitiatedSessionMutations(
         ...(turnId !== undefined ? { turnId } : {})
       })
     },
-    sendTurn: (sessionId, text) => {
+    sendTurn: (sessionId, text, options) => {
       const ctx = resolveContext()
       const body: AgentJournalMessageItem = {
         kind: 'message',
@@ -385,11 +387,16 @@ export function hostInitiatedSessionMutations(
       }
       const mutation = structuredAgentSessionMessageSendMutation({
         sessionId,
-        clientOperationId: createStructuredAgentSessionOperationId(randomUUID, ctx.now()),
+        clientOperationId:
+          options?.clientOperationId ??
+          createStructuredAgentSessionOperationId(randomUUID, ctx.now()),
         expectedRuntimeFence: ctx.deps.store.getRecord(sessionId)?.lease.runtimeFence ?? 1,
         body
       })
-      return sendStructuredAgentSessionTurn(ctx, HOST_WORKSTREAM_PIPELINES_CALLER, mutation)
+      const caller = options?.callerKey
+        ? { callerKey: options.callerKey }
+        : HOST_WORKSTREAM_PIPELINES_CALLER
+      return sendStructuredAgentSessionTurn(ctx, caller, mutation)
     }
   }
 }

@@ -13,6 +13,7 @@ import { PiRpcIdleCheck } from './rpc-idle-check'
 import { piRpcRetryActivity } from './rpc-retry-activity'
 import { isMalformedPiRpcCustomMessage, piRpcMessageSchema } from './rpc-protocol'
 import type { PiRpcAgentData } from './rpc-agent-data'
+import type { PiRpcProgressObserver } from './rpc-progress-observer'
 import type { PiRpcSubagents } from './rpc-subagents'
 
 export type PiRpcTurnDeps = {
@@ -34,6 +35,8 @@ export type PiRpcTurnDeps = {
   agentName?: string
   data?: PiRpcAgentData
   subagents?: PiRpcSubagents
+  /** Observation-only stall detection; absent unless the session opted in. It cannot steer. */
+  progress?: PiRpcProgressObserver
 }
 
 /** Whose turn is open: Quirky's send, the agent's own, or not yet told apart. */
@@ -184,6 +187,7 @@ export class PiRpcTurns {
         const message = piRpcMessageSchema.safeParse(frame.message)
         if (message.success && frame.type === 'message_end') {
           if (message.data.role === 'user') {
+            this.deps.progress?.newObjective()
             this.userMessage(at)
           } else if (message.data.role === 'custom') {
             this.customMessage(frame.message, at)
@@ -205,6 +209,7 @@ export class PiRpcTurns {
         this.deps.lane.apply(this.messages.tool(frame, this.stopped))
         this.deps.data?.tool(frame)
         this.deps.subagents?.tool(frame, this.active, at)
+        this.deps.progress?.tool(frame, at)
         return
       case 'turn_end':
         this.refreshUsage()

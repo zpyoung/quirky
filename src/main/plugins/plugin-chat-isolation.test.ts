@@ -112,6 +112,8 @@ describe('what an isolated chat can be promised', () => {
       isolated: true,
       readOnlyTools: ['Read', 'Grep', 'Glob'],
       filesOutsideWorkspace: 'not-denied',
+      workspaceWrites: 'not-confined',
+      hardCostCap: false,
       reason: expect.stringContaining('Not proven yet on a Mac where Claude is signed in')
     })
   })

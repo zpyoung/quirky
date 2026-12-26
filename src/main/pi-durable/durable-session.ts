@@ -26,6 +26,8 @@ import {
 import type { StructuredAgentSessionLogger } from '../native-chat/agent-session-wire/structured-agent-session-logger'
 import type { StructuredAgentSessionProviderOpenResult } from '../native-chat/agent-session-wire/structured-agent-session-provider-open-contract'
 import { PiDurableChatTimeline } from './durable-chat-timeline'
+import { DurableTraceExport } from './durable-trace-export'
+import type { TraceCollectionGate } from '../trajectory-capture/trace-collection-gate'
 import { PiDurableEditCards } from './durable-edit-cards'
 import {
   PiDurableSessionTools,
@@ -64,6 +66,7 @@ export type PiDurableSessionDeps = {
   tools?: PiDurableSessionToolDeps
   chosenModel: (sessionId: string) => string | null
   logger: StructuredAgentSessionLogger
+  traces?: TraceCollectionGate
   onLifecycle: (event: StructuredAgentSessionLifecycleEvent) => void
   /** The saved work has nothing to run now, or cannot go on until a person looks. */
   onAtRest: (session: PiDurableSession) => void
@@ -108,6 +111,7 @@ export class PiDurableSession {
   private readonly sink: ProviderTimelineSink
   private readonly timeline: PiDurableChatTimeline
   private readonly modelRequests: PiDurableModelRequests
+  private readonly traceExport: DurableTraceExport | null
   private readonly stopFollowingModels: () => void
   private readonly requestedAt = new Map<string, number>()
   private readonly unknownSends = new Set<string>()
@@ -172,8 +176,28 @@ export class PiDurableSession {
       directory: launch.storage.directory,
       onAnswered: ({ id, destination, servedModel }) =>
         this.timeline.noteModelUsed(id, destination, servedModel),
-      onRecordFailed: (error) => this.warn('A model request could not be recorded', error)
+      onRecordFailed: (error) => this.warn('A model request could not be recorded', error),
+      onModelCall: (fact) => this.traceExport?.modelCall(fact)
     })
+    this.traceExport =
+      deps.traces === undefined
+        ? null
+        : new DurableTraceExport({
+            gate: deps.traces,
+            scope: {
+              host: deps.host.hostId,
+              workspace: input.launch?.location.workspaceId ?? '',
+              session: sessionId,
+              agent
+            },
+            directory: launch.storage.directory,
+            generation: this.generation,
+            producer: 'pi-durable',
+            producerVersion: launch.program.version,
+            origin: launch.previous ? 'resume' : 'new',
+            attempt: launch.storage.conversation,
+            log: (message, error) => this.warn(message, error)
+          })
     this.stopFollowingModels = deps.models.onChanged((change) => {
       if (change.agent === agent && this.openedLink && !this.connection.closed) {
         this.offerModels().catch((error: unknown) => this.warn('Models were not updated', error))
@@ -332,6 +356,7 @@ export class PiDurableSession {
     await this.exited.promise
     await this.lane.drained()
     this.lane.dispose()
+    this.traceExport?.close()
   }
 
   private receive(record: Parameters<typeof readPiDurableFrame>[0]): void {
@@ -365,6 +390,7 @@ export class PiDurableSession {
       }
       case 'chat':
         this.timeline.apply(frame)
+        this.traceExport?.observe(frame)
         this.cursor.reached = Math.max(this.cursor.reached, frame.cursor)
         this.saveCursor().catch((error: unknown) => {
           // A chat closed first repeats what was not acknowledged when it opens again.
@@ -457,6 +483,7 @@ export class PiDurableSession {
         if (this.failure || !written?.ok) {
           return
         }
+        await this.traceExport?.settledThrough(reached)
         await this.connection.request('acknowledge', { cursor: reached })
         this.cursor.saved = reached
       }

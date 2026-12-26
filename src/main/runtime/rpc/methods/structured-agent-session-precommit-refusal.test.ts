@@ -57,7 +57,7 @@ function hostStub(): StructuredAgentSessionHost {
     attach,
     deps: {
       logger: recordingStructuredAgentSessionLogger().logger,
-      store: { getOperationRow: vi.fn(() => null) }
+      store: { getOperationRow: vi.fn(() => null), getRecord: vi.fn(() => null) }
     }
   } as unknown as StructuredAgentSessionHost
 }

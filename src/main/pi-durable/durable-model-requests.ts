@@ -36,7 +36,43 @@ type PiDurableModelAnswer =
   | { refused: string }
 
 /** One attempt the worker was given and has not used yet. */
-type IssuedAttempt = { attribution: MercuryAttribution; effort: string | null }
+type IssuedAttempt = {
+  attribution: MercuryAttribution
+  effort: string | null
+  provider: string
+  model: string
+  kind: PiDurableModelRequest['kind']
+  requests: readonly string[]
+  claimed: boolean
+  reported: boolean
+  checks: number
+  end: MercuryRouteCall['end'] | null
+  servedModel: string | null
+  snapshot: string
+}
+
+/** What one finished call spent, as the ledger now stands. Names and counts only. */
+export type PiDurableModelCallFact = {
+  attempt: string
+  provider: string
+  model: string
+  kind: PiDurableModelRequest['kind']
+  requests: readonly string[]
+  end: MercuryRouteCall['end']
+  servedModel: string | null
+  spendRefused: boolean
+  spent: {
+    state: 'reserved' | 'uncertain' | 'settled'
+    settledMicros: number | null
+    costKind: 'priced' | 'flat' | 'unknown'
+    usage: {
+      inputTokens: number | null
+      outputTokens: number | null
+      cacheReadTokens: number | null
+      cacheWriteTokens: number | null
+    }
+  } | null
+}
 
 /** The spend of one message's requests to one model. */
 type Grant = { token: string; admission: string; lastTurnCall: string | null }
@@ -52,6 +88,7 @@ export class PiDurableModelRequests {
   private readonly grants = new Map<string, Grant>()
   private readonly issued = new Map<string, IssuedAttempt>()
   private provider: PiDurableModelProvider | null = null
+  private readonly timers: NodeJS.Timeout[] = []
   private last: { attempt: string; outcome: PiDurableModelOutcome | null } | null = null
   private isClosed = false
 
@@ -64,6 +101,9 @@ export class PiDurableModelRequests {
       directory: string
       onAnswered: (used: { id: string; destination: string; servedModel: string | null }) => void
       onRecordFailed: (error: unknown) => void
+      /** Observes a finished call; absent where nothing reads the record. Never throws into the relay. */
+      onModelCall?: (fact: PiDurableModelCallFact) => void
+      recheckDelayMs?: number
     }
   ) {}
 
@@ -128,7 +168,20 @@ export class PiDurableModelRequests {
             .map(({ period, limitMicros }) => ({ period, limitMicros }))
         }
       })
-      this.issued.set(attempt, { attribution, effort: request.effort ?? null })
+      this.issued.set(attempt, {
+        attribution,
+        effort: request.effort ?? null,
+        provider: request.provider,
+        model: request.model,
+        kind: request.kind,
+        requests: request.requests,
+        claimed: false,
+        reported: false,
+        checks: 0,
+        end: null,
+        servedModel: null,
+        snapshot: ''
+      })
       const headers = this.headers(attribution, approved, route)
       return { allowed: { url: route.baseUrl, headers } }
     } catch (error) {
@@ -140,6 +193,9 @@ export class PiDurableModelRequests {
   async close(): Promise<void> {
     this.isClosed = true
     this.issued.clear()
+    for (const timer of this.timers.splice(0)) {
+      clearTimeout(timer)
+    }
     const routes = await Promise.allSettled(this.routes.values())
     routes.forEach((route) => route.status === 'fulfilled' && route.value.revoke())
     this.routes.clear()
@@ -223,10 +279,10 @@ export class PiDurableModelRequests {
 
   private claim(used: MercuryAttribution, effort: string | null): MercurySpendRefusal | null {
     const issued = this.issued.get(used.attemptId)
-    this.issued.delete(used.attemptId)
-    if (!issued) {
+    if (!issued || issued.claimed) {
       return 'attempt-reused'
     }
+    issued.claimed = true
     // A provider that takes no effort is sent none, which is what `actual` then records.
     const isEffortAsAsked = effort === null || effort === NO_REASONING || effort === issued.effort
     return isEffortAsAsked && isDeepStrictEqual(used, issued.attribution)
@@ -336,8 +392,90 @@ export class PiDurableModelRequests {
         : {}),
       outcome: outcome?.kind ?? null
     })
+    const issuedInfo = this.issued.get(attempt)
+    if (issuedInfo) {
+      issuedInfo.end = call.end
+      issuedInfo.servedModel = call.servedModel
+      issuedInfo.reported = true
+      const factSpent = factSpentOf(spent)
+      issuedInfo.snapshot = snapshotOf(factSpent)
+      this.reportCall(attempt, issuedInfo, factSpent, call.spendRefusal !== null)
+      if (factSpent && factSpent.state !== 'settled' && this.deps.onModelCall) {
+        this.scheduleRecheck(attempt)
+      } else {
+        this.issued.delete(attempt)
+      }
+    }
     if (call.end === 'answered' && call.destination) {
       this.deps.onAnswered({ id, destination: call.destination, servedModel: call.servedModel })
+    }
+  }
+
+  private reportCall(
+    attempt: string,
+    info: IssuedAttempt,
+    spent: PiDurableModelCallFact['spent'],
+    spendRefused: boolean
+  ): void {
+    if (!this.deps.onModelCall) {
+      return
+    }
+    try {
+      this.deps.onModelCall({
+        attempt,
+        provider: info.provider,
+        model: info.model,
+        kind: info.kind,
+        requests: info.requests,
+        end: info.end ?? 'cut',
+        servedModel: info.servedModel,
+        spendRefused,
+        spent
+      })
+    } catch (error) {
+      this.deps.onRecordFailed(error)
+    }
+  }
+
+  private scheduleRecheck(attempt: string): void {
+    const info = this.issued.get(attempt)
+    if (!info || info.checks >= 4) {
+      this.issued.delete(attempt)
+      return
+    }
+    const factor = [1, 5, 30, 120][info.checks] ?? 120
+    info.checks += 1
+    const timer = setTimeout(
+      () => this.recheck(attempt),
+      (this.deps.recheckDelayMs ?? 1000) * factor
+    )
+    timer.unref()
+    this.timers.push(timer)
+  }
+
+  private recheck(attempt: string): void {
+    if (this.isClosed) {
+      return
+    }
+    const info = this.issued.get(attempt)
+    if (!info || !info.reported) {
+      return
+    }
+    const spent = factSpentOf(this.spent(attempt))
+    if (spent === null) {
+      this.issued.delete(attempt)
+      return
+    }
+    if (snapshotOf(spent) === info.snapshot) {
+      this.scheduleRecheck(attempt)
+      return
+    }
+    info.snapshot = snapshotOf(spent)
+    this.reportCall(attempt, info, spent, false)
+    if (spent.state === 'settled') {
+      this.issued.delete(attempt)
+    } else {
+      this.scheduleRecheck(attempt)
     }
   }
 
@@ -353,4 +491,19 @@ export class PiDurableModelRequests {
       this.deps.onRecordFailed(error)
     }
   }
+}
+
+function factSpentOf(spent: MercuryAttemptRecord | null): PiDurableModelCallFact['spent'] {
+  return spent === null
+    ? null
+    : {
+        state: spent.state,
+        settledMicros: spent.settledMicros,
+        costKind: spent.costKind,
+        usage: spent.usage
+      }
+}
+
+function snapshotOf(spent: PiDurableModelCallFact['spent']): string {
+  return JSON.stringify(spent)
 }

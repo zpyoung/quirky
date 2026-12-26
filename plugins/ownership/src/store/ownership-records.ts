@@ -248,6 +248,8 @@ export const consultationSchema = z.strictObject({
 })
 
 export const ownerSessionSchema = z.strictObject({ domain: token, at: time })
+/** By change. Kept beside it, since earlier versions can't read a change with one more field. */
+export const personalCloseSchema = z.strictObject({ actor: z.string(), at: time })
 
 export type DomainPaths = z.infer<typeof domainPathsSchema>
 export type Domain = z.infer<typeof domainSchema>

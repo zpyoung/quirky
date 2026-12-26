@@ -22,6 +22,7 @@ import { dispatchScopedSessionOperation } from '../plugins/plugin-sessions'
 import { sessionsOwner } from '../plugins/plugin-sessions-owner'
 import { operationKey } from '../plugins/plugin-operation-file'
 import { catalog, plugin, WORKTREE } from '../plugins/plugin-chat-test-rig'
+import { raceSpending } from './loop-budget-accounting'
 import { adaptiveLoop } from './loop-budget.test-support'
 import type { LoopCaller } from './loop-caller'
 import { LoopDatabase } from './loop-database'
@@ -33,7 +34,8 @@ import {
   createNestedHarness,
   DESKTOP,
   LOOP_AGENT,
-  type ScriptedAgents
+  nestedHarnessWith,
+  ScriptedAgents
 } from './loop-nested-work.test-support'
 import type { LoopWorkCause, NestedOrigin } from './loop-nested-start'
 import type { NestedSeen } from './loop-nested-work-store'
@@ -352,6 +354,9 @@ describe('loops that nobody can read', () => {
     const h = createNestedHarness({ config: LIMITED })
     const work = h.workOver(new LoopDatabase(folder))
     expect(work.causeOf(LOOP_AGENT)).toEqual(NO_LOOP)
+    work.scopeRequested(PROJECT, 'scope-op', NO_LOOP)
+    work.scopeGranted(PROJECT, 'scope-op', LEASE)
+    work.scopeRefused(PROJECT, 'scope-op')
     await expect(work.begin(leased)).resolves.toEqual({ status: 'free' })
     await expect(work.readChat(CHAT)).resolves.toBeUndefined()
     expect(work.correctionRefusal(CHAT)).toBeNull()
@@ -369,6 +374,33 @@ describe('loops that nobody can read', () => {
     expect(cause.problem).toContain('disk I/O error')
     await expect(h.work.begin(pluginStart(cause))).rejects.toThrow('disk I/O error')
     await expect(h.work.begin(leased)).rejects.toThrow('disk I/O error')
+    // before the scope is granted, or its lease would be held for a run that never starts
+    expect(() => h.work.scopeRequested(PROJECT, 'scope-op', NO_LOOP)).toThrow('disk I/O error')
+  })
+
+  it('refuse a plugin’s start as definitely as any other, so that it can be asked for again', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'quirky-nested-work-'))
+    folders.push(folder)
+    const plugins = pluginHost(folder, ['stage-1', 'chat-1'])
+    const h = createNestedHarness({ config: LIMITED }, plugins.find)
+    h.work.causeOf(LOOP_AGENT)
+    const broken = vi.spyOn(h.nested, 'openSessions').mockImplementation(() => {
+      throw new Error('disk I/O error')
+    })
+    const refused = {
+      status: 'refused',
+      code: 'scope_denied',
+      reason: expect.stringContaining('disk I/O error')
+    }
+    const cause = h.work.causeOf(LOOP_AGENT)
+    await expect(plugins.launch('chat-op', h.work, { cause })).resolves.toEqual(refused)
+    const lease = { leaseId: LEASE }
+    await expect(plugins.launch('stage-op', h.work, lease)).resolves.toEqual(refused)
+    expect(plugins.launched).toEqual([])
+    broken.mockRestore()
+    await expect(plugins.launch('stage-op', h.work, lease)).resolves.toMatchObject({
+      status: 'started'
+    })
   })
 })
 
@@ -497,6 +529,45 @@ describe('an agent that a loop pays for', () => {
     await vi.waitFor(() =>
       expect(h.work.report('loop-1')).toMatchObject({ working: 0, unverified: 1 })
     )
+  })
+
+  it('starts and goes on again with a loop that crashed while it was being stopped', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const h = createNestedHarness({ config: adaptiveLoop() })
+    await h.startTurn()
+    await h.start('worker-1')
+    const settle = vi.spyOn(h.ledger, 'settleWorker').mockImplementation(() => {
+      throw new Error('database is busy')
+    })
+    await h.service.stop('loop-1', 'now')
+    await vi.waitFor(() => expect(h.row()).toMatchObject({ pauseReason: 'crashed' }))
+    settle.mockRestore()
+    warn.mockRestore()
+
+    h.observeIteration.mockClear()
+    h.agents.set('worker-1', { seen: 'idle', cost: { costUsd: 1, isPartial: false } })
+    await h.startTurn()
+    await expect(h.start('worker-2')).resolves.toBe('paid')
+    expect(h.nested.openSessions('loop-1').map(({ stop }) => stop)).toEqual([null, null])
+    await h.service.shutdown()
+  })
+
+  it('belongs to the race of the worker that started it, not to the attempt before', async () => {
+    const worker = { paneKey: 'tab-9:leaf-9', ptyId: null, raceId: 'race-1' }
+    const agents = new ScriptedAgents(async () => 'unknown')
+    const h = nestedHarnessWith({ config: LIMITED }, agents, () => [worker])
+    await h.startTurn()
+    await h.start('worker-1', { ...LOOP_AGENT, paneKey: worker.paneKey })
+    agents.set('worker-1', { seen: 'idle', cost: { costUsd: 3, isPartial: false } })
+    await h.work.refresh('loop-1', { readsAll: true })
+
+    const { state } = h.ledger.read(h.row())
+    const race = raceSpending(state, { loopId: 'loop-1', id: 'race-1' })
+    expect(race).toMatchObject({ micros: 3_000_000 })
+    const attempt = h.ledger.attemptCost(h.row(), { n: 1, attempt: 0 })
+    expect(attempt.operationIds).toHaveLength(1)
+    expect(attempt.operationIds).not.toContain(race.operationIds[0])
+    await h.service.shutdown()
   })
 
   it('may not loosen the limits of the loop that pays for it', async () => {
@@ -762,6 +833,21 @@ describe('an agent that a loop pays for', () => {
     expect(h.work.payerOf(LOOP_AGENT)).toBeNull()
     await expect(h.start('worker-1')).resolves.toBe('free')
     await h.service.shutdown()
+  })
+
+  it('leaves the cost of its iteration unknown when that began before the loop had a budget', async () => {
+    const h = createNestedHarness({ checks: [PASS] })
+    const { adaptive, done } = adaptiveLoop()
+    h.steps.push(async () => {
+      await h.service.edit('loop-1', { adaptive, done }, {}, DESKTOP)
+      await expect(h.start('worker-1')).resolves.toBe('paid')
+      return { kind: 'settled', settledAt: h.state.clock }
+    })
+    await h.service.resume('loop-1')
+    await vi.waitFor(() => expect(h.row().state).toBe('completed'))
+    h.agents.set('worker-1', { seen: 'exited', cost: { costUsd: 1, isPartial: false } })
+    await h.work.refresh('loop-1', { readsAll: true })
+    expect(h.budget().counts).toMatchObject({ unavailable: 1 })
   })
 
   it('is refused nothing by a loop that a person turned into a Standard one', async () => {

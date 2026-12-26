@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { ATTEMPT_FOLDER } from '../experiments/attempt-folder-record'
+import { MEASURED_TRIAL } from '../experiments/measured-approval'
 import type { EvaluationsDb } from '../store/evaluations-db'
 import { DatasetProblem } from './case-store'
 import type { CaseChange, ParticipantInputs } from './evaluation-case'
@@ -201,6 +202,23 @@ export class EvaluationWorkspaces {
     return found?.isFile() && found.size <= maxBytes ? readFile(path, 'utf8') : null
   }
 
+  /** The host folder an open participant workspace lives in, for starting an agent there after a restart. */
+  hostWorkspace(id: string): { path: string; hostWorkspaceId: string | null } | null {
+    const row = this.store.db
+      .prepare(
+        `SELECT path, host_workspace_id FROM dataset_workspaces
+         WHERE project_key = ? AND workspace_id = ? AND removed_at IS NULL`
+      )
+      .get(this.projectKey, id)
+    if (row === undefined) {
+      return null
+    }
+    const parsed = z
+      .object({ path: z.string(), host_workspace_id: z.string().nullable() })
+      .parse(row)
+    return { path: parsed.path, hostWorkspaceId: parsed.host_workspace_id }
+  }
+
   /** Where an open participant's workspace is, or null once it is closed or gone. */
   directory(id: string): string | null {
     const row = this.open('participant').find((item) => item.workspace_id === id)
@@ -293,11 +311,13 @@ export class EvaluationWorkspaces {
   }
 
   private isAttempt(id: string, isOpen: boolean): boolean {
-    return (
+    // A measured trial's folder is held the same way: an open one keeps hidden tests waiting, a
+    // sealed one's folder is deleted like a taken attempt's.
+    const held = (kind: string): boolean =>
       this.store.db
         .prepare('SELECT 1 FROM evaluation_states WHERE kind = ? AND state_id = ? AND is_open = ?')
-        .get(ATTEMPT_FOLDER, id, isOpen ? 1 : 0) !== undefined
-    )
+        .get(kind, id, isOpen ? 1 : 0) !== undefined
+    return held(ATTEMPT_FOLDER) || held(MEASURED_TRIAL)
   }
 
   /**

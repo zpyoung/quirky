@@ -16,6 +16,7 @@ import type {
 import { agentSessionPinnedLaunchDirectory } from '../runtime/agent-session-record-launch-directory'
 import { piDurableModelAccess, PRACTICE_MODEL_ID } from './durable-model-access'
 import { PiDurableSessionAdapter } from './durable-session-adapter'
+import { observedChatCollection } from '../trace-observation/observed-chat-collection'
 import {
   isPiDurableStopSaved,
   PI_DURABLE_HOME_VARIABLE,
@@ -177,6 +178,14 @@ export function piDurableRuntimeRegistration(
             : []
         },
         onLifecycle: context.deliverLifecycle,
+        ...(context.deps.traceObservation
+          ? {
+              traces: observedChatCollection({
+                service: () => context.deps.traceObservation?.(),
+                record: (sessionId) => context.store.getRecord(sessionId) ?? null
+              })
+            }
+          : {}),
         onSettledLate: context.followUps.onDispatchSettledLate,
         logger: context.deps.logger
       })

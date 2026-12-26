@@ -1546,6 +1546,15 @@
           "askBeforeReset": "새 세션을 시작하기 전에 묻기",
           "askBeforeResetHint": "막힌 세션을 끝내기 전에 루프가 일시 중지됩니다.",
           "resetHostTooOld": "이 호스트의 Quirky 버전은 새 세션을 시작하기 전에 물을 수 없습니다. 호스트의 Quirky를 업데이트하세요."
+        },
+        "wait": {
+          "title": "확인 필요",
+          "hostTooOld": "이 호스트의 Quirky 버전은 이 루프가 기다리는 이유나 불확실한 점을 알려 줄 수 없습니다. 호스트의 Quirky를 업데이트하세요.",
+          "turnUnconfirmed": "에이전트가 마지막 프롬프트를 어떻게 처리했는지 Quirky가 확인할 수 없습니다. 재개하면 같은 프롬프트가 다시 전송될 수 있으니 먼저 탭을 확인하세요.",
+          "agentWaiting": "에이전트가 탭에서 응답을 기다리고 있습니다.",
+          "raceWorkerUnverified": "마지막 경쟁의 에이전트가 아직 실행 중인지 Quirky가 알 수 없습니다.",
+          "startedAgentUnverified": "이 루프가 시작한 에이전트가 아직 실행 중인지 Quirky가 알 수 없습니다.",
+          "startedAgentNotStopped": "이 루프가 시작한 에이전트에 중지를 요청했지만, 중지되었는지 Quirky가 확인할 수 없습니다."
         }
       }
     }

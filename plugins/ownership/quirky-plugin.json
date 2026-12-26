@@ -4,7 +4,7 @@
   "publisher": "quirky",
   "id": "ownership",
   "name": "Ownership",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Finds who owns the code a change touches, records what they decided and can hold uncovered changes.",
   "engines": {
     "quirky": ">=__FIRST_V2_HOST__"
@@ -20,6 +20,8 @@
     "jobs": 1,
     "schedules": 1,
     "tools": 1,
+    "avatarActions": 1,
+    "avatarReadActions": 1,
     "panels.project": 1,
     "ui.slots": 1,
     "executionSnapshots": 1,
@@ -43,6 +45,15 @@
   ],
   "contributes": {
     "tools": "tools.dispatch",
+    "avatarActions": [
+      "ownership_lookup",
+      "ownership_targets",
+      "ownership_status",
+      "ownership_plan",
+      "ownership_check",
+      "ownership_consult"
+    ],
+    "avatarReadActions": ["ownership_lookup", "ownership_targets", "ownership_status"],
     "panels": [
       {
         "id": "ownership",

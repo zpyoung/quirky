@@ -16,14 +16,19 @@ export function nestedAgentText({ agent, startedAs }: LoopNestedReport['agents']
       return translate('fork.loops.adaptive.budget.nested.terminal', '{{agent}} in a terminal', {
         agent: name
       })
+    default:
+      // only a newer host has it
+      return name
   }
 }
 
 /** What the allowance counts. A host that says nothing about started agents doesn't count them. */
 export function LoopBudgetScope({
-  nestedWork
+  nestedWork,
+  saysUnverified = true
 }: {
   nestedWork: LoopNestedReport | undefined
+  saysUnverified?: boolean
 }): React.JSX.Element {
   if (!nestedWork) {
     return (
@@ -52,7 +57,7 @@ export function LoopBudgetScope({
               )}
         </p>
       ) : null}
-      {unverified > 0 ? (
+      {saysUnverified && unverified > 0 ? (
         <p role="status" className="text-status-warning-foreground">
           {unverified === 1
             ? translate(

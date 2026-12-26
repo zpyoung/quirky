@@ -1,0 +1,289 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { JsonlRpcTimelineLane } from '../jsonl-rpc/timeline-lane'
+import {
+  closeProviderTimelineRigs,
+  openProviderTimelineRig
+} from '../native-chat/agent-session-timeline/provider-timeline-assembler-test-support'
+import type { JsonlRpcRecord } from '../jsonl-rpc/peer'
+import { PiRpcProgressObserver } from './rpc-progress-observer'
+import { PiRpcTurns } from './rpc-turns'
+
+const SECRET = 'sk-secret-token-value'
+
+function frame(partial: Record<string, unknown>): JsonlRpcRecord {
+  return partial as JsonlRpcRecord
+}
+
+function bash(
+  observer: PiRpcProgressObserver,
+  id: string,
+  command: string,
+  failed: boolean,
+  at: number
+) {
+  observer.tool(
+    frame({ type: 'tool_execution_start', toolCallId: id, toolName: 'bash', args: { command } }),
+    at
+  )
+  observer.tool(
+    frame({
+      type: 'tool_execution_end',
+      toolCallId: id,
+      toolName: 'bash',
+      isError: failed,
+      result: { content: [{ type: 'text', text: failed ? '2 failing tests' : 'ok' }] }
+    }),
+    at + 1
+  )
+}
+
+describe('PiRpcProgressObserver', () => {
+  it('flags identical failing commands and never keeps the command text', () => {
+    const observer = new PiRpcProgressObserver('session-1', { workspacePath: '/host/folder' })
+    bash(observer, 'c1', `pnpm test ${SECRET}`, true, 1)
+    bash(observer, 'c2', `pnpm test ${SECRET}`, true, 10)
+    bash(observer, 'c3', `pnpm test ${SECRET}`, true, 20)
+    expect(observer.findings().map(({ pattern }) => pattern)).toEqual(['identical-failure-retry'])
+    expect(JSON.stringify(observer.events())).not.toContain(SECRET)
+    expect(JSON.stringify(observer.findings())).not.toContain(SECRET)
+  })
+
+  it('does not flag a retry after an edit changed the source', () => {
+    const observer = new PiRpcProgressObserver('session-1', { workspacePath: '/host/folder' })
+    bash(observer, 'c1', 'pnpm test', true, 1)
+    bash(observer, 'c2', 'pnpm test', true, 10)
+    observer.tool(
+      frame({
+        type: 'tool_execution_start',
+        toolCallId: 'e1',
+        toolName: 'edit',
+        args: { path: 'src/a.ts', edits: [{ oldText: 'x', newText: 'y' }] }
+      }),
+      20
+    )
+    observer.tool(
+      frame({
+        type: 'tool_execution_end',
+        toolCallId: 'e1',
+        toolName: 'edit',
+        isError: false,
+        result: {
+          content: [{ type: 'text', text: 'Successfully replaced 1 block(s) in src/a.ts.' }]
+        }
+      }),
+      21
+    )
+    bash(observer, 'c3', 'pnpm test', true, 30)
+    expect(observer.findings()).toEqual([])
+  })
+
+  it('flags unchanged rereads but not a reread after the file changed', () => {
+    const observer = new PiRpcProgressObserver('session-1', { workspacePath: '/host/folder' })
+    const read = (id: string, text: string, at: number) => {
+      observer.tool(
+        frame({
+          type: 'tool_execution_start',
+          toolCallId: id,
+          toolName: 'read',
+          args: { path: 'src/a.ts' }
+        }),
+        at
+      )
+      observer.tool(
+        frame({
+          type: 'tool_execution_end',
+          toolCallId: id,
+          toolName: 'read',
+          isError: false,
+          result: { content: [{ type: 'text', text }] }
+        }),
+        at + 1
+      )
+    }
+    read('r1', 'line one', 1)
+    read('r2', 'line one', 10)
+    read('r3', 'line one', 20)
+    expect(observer.findings().map(({ pattern }) => pattern)).toEqual(['unchanged-read'])
+    const changed = new PiRpcProgressObserver('session-1', { workspacePath: '/host/folder' })
+    const readChanged = (id: string, text: string, at: number) => {
+      changed.tool(
+        frame({
+          type: 'tool_execution_start',
+          toolCallId: id,
+          toolName: 'read',
+          args: { path: 'src/a.ts' }
+        }),
+        at
+      )
+      changed.tool(
+        frame({
+          type: 'tool_execution_end',
+          toolCallId: id,
+          toolName: 'read',
+          isError: false,
+          result: { content: [{ type: 'text', text }] }
+        }),
+        at + 1
+      )
+    }
+    readChanged('r1', 'line one', 1)
+    readChanged('r2', 'line one', 10)
+    readChanged('r3', 'line two', 20)
+    expect(changed.findings()).toEqual([])
+  })
+
+  it('starts a fresh window on a new user request', () => {
+    const observer = new PiRpcProgressObserver('session-1', { workspacePath: '/host/folder' })
+    bash(observer, 'c1', 'pnpm test', true, 1)
+    bash(observer, 'c2', 'pnpm test', true, 10)
+    observer.newObjective()
+    bash(observer, 'c3', 'pnpm test', true, 20)
+    expect(observer.findings()).toEqual([])
+  })
+
+  it('ignores malformed frames without throwing', () => {
+    const observer = new PiRpcProgressObserver('session-1', { workspacePath: '/host/folder' })
+    expect(() => observer.tool(frame({ type: 'tool_execution_start' }), 1)).not.toThrow()
+    expect(observer.findings()).toEqual([])
+  })
+})
+
+describe('PiRpcProgressObserver workspace and announcements', () => {
+  it('treats a missing cwd as the known session workspace, and only null as unknown', () => {
+    const observer = new PiRpcProgressObserver('session-1', { workspacePath: '/host/folder/' })
+    bash(observer, 'c1', 'pnpm test', true, 1)
+    observer.tool(
+      frame({
+        type: 'tool_execution_start',
+        toolCallId: 'c2',
+        toolName: 'bash',
+        args: { command: 'pnpm test', cwd: '/host/folder' }
+      }),
+      10
+    )
+    observer.tool(
+      frame({
+        type: 'tool_execution_end',
+        toolCallId: 'c2',
+        toolName: 'bash',
+        isError: true,
+        result: { content: [{ type: 'text', text: '2 failing tests' }] }
+      }),
+      11
+    )
+    bash(observer, 'c3', 'pnpm test', true, 20)
+    expect(observer.findings().map(({ pattern }) => pattern)).toEqual(['identical-failure-retry'])
+
+    const unknown = new PiRpcProgressObserver('session-1')
+    bash(unknown, 'c1', 'pnpm test', true, 1)
+    bash(unknown, 'c2', 'pnpm test', true, 10)
+    bash(unknown, 'c3', 'pnpm test', true, 20)
+    expect(unknown.findings()).toEqual([])
+    expect(unknown.events().every((event) => event.input === null)).toBe(true)
+  })
+
+  it('announces a stall and its relevant recovery, and nothing else', () => {
+    const texts: string[] = []
+    const observer = new PiRpcProgressObserver('session-1', {
+      workspacePath: '/host/folder',
+      announce: (text) => texts.push(text)
+    })
+    bash(observer, 'c1', 'pnpm test', true, 1)
+    bash(observer, 'c2', 'pnpm test', true, 10)
+    expect(texts).toEqual([])
+    bash(observer, 'c3', 'pnpm test', true, 20)
+    bash(observer, 'c4', 'pnpm test', true, 30)
+    expect(texts).toEqual([
+      'Observation: the same command keeps failing the same way. No action taken.'
+    ])
+    bash(observer, 'c5', 'pnpm test', false, 40)
+    expect(texts).toEqual([
+      'Observation: the same command keeps failing the same way. No action taken.',
+      'Observation: progress recovered (identical-failure-retry). No action taken.'
+    ])
+    expect(observer.findings()[0]?.status).toBe('recovered')
+  })
+})
+
+describe('PiRpcProgressObserver through PiRpcTurns', () => {
+  afterEach(async () => {
+    await closeProviderTimelineRigs()
+  })
+
+  it('sees tool frames on the host path and steers nothing', async () => {
+    const rig = await openProviderTimelineRig({ agent: 'pi', sessionId: 'session-timeline' })
+    const texts: string[] = []
+    const observer = new PiRpcProgressObserver('session-1', {
+      workspacePath: '/host/folder',
+      announce: (text) => texts.push(text)
+    })
+    const lane = new JsonlRpcTimelineLane({
+      sink: rig.sink,
+      sessionId: 'session-timeline',
+      agent: 'pi',
+      generation: 'generation-1',
+      namespace: 'session-timeline',
+      pauseReading: vi.fn(),
+      resumeReading: vi.fn(),
+      onInputAccepted: vi.fn(),
+      onFailed: vi.fn()
+    })
+    const send = vi.fn(async (_frame: Record<string, unknown>) => {})
+    const request = vi.fn(async (_command: string): Promise<unknown> => ({
+      sessionFile: '/host/session.jsonl',
+      isStreaming: false,
+      isCompacting: false,
+      pendingMessageCount: 0
+    }))
+    const turns = new PiRpcTurns({
+      lane,
+      generation: 'generation-1',
+      send,
+      request,
+      settled: vi.fn(),
+      failed: vi.fn(),
+      idle: vi.fn(),
+      progress: observer
+    })
+    try {
+      await turns.submit('send-1', 100, { type: 'prompt', message: 'hello' })
+      turns.receive({ type: 'response', command: 'prompt', success: true })
+      turns.receive({ type: 'agent_start' })
+      const sendsAfterStart = send.mock.calls.length
+      const requestsAfterStart = request.mock.calls.length
+      for (const [id, at] of [
+        ['c1', 1],
+        ['c2', 10],
+        ['c3', 20]
+      ] as const) {
+        turns.receive(
+          frame({
+            type: 'tool_execution_start',
+            toolCallId: id,
+            toolName: 'bash',
+            args: { command: 'pnpm test' }
+          })
+        )
+        turns.receive(
+          frame({
+            type: 'tool_execution_end',
+            toolCallId: id,
+            toolName: 'bash',
+            isError: true,
+            result: { content: [{ type: 'text', text: '2 failing tests' }] }
+          })
+        )
+        void at
+      }
+      expect(observer.findings().map(({ pattern }) => pattern)).toEqual(['identical-failure-retry'])
+      expect(texts).toEqual([
+        'Observation: the same command keeps failing the same way. No action taken.'
+      ])
+      expect(send.mock.calls.length).toBe(sendsAfterStart)
+      expect(request.mock.calls.length).toBe(requestsAfterStart)
+    } finally {
+      turns.end()
+      lane.dispose()
+    }
+  })
+})

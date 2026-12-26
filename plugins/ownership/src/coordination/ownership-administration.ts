@@ -330,6 +330,7 @@ export function administer(
       return
     }
     case 'change.close':
-      return closeChange(ledger, input.changeId, now)
+      closeChange(ledger, input.changeId, now)
+      ledger.personalCloses.put(input.changeId, { actor, at: now })
   }
 }

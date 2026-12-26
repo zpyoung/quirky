@@ -191,6 +191,7 @@ export type RuntimeStore = {
     agentNativeChatPermissionModes?: GlobalSettings['agentNativeChatPermissionModes']
     nativeChatViewReplies?: GlobalSettings['nativeChatViewReplies']
     nativeChatInlineVisuals?: GlobalSettings['nativeChatInlineVisuals']
+    piBoltProgressObservation?: GlobalSettings['piBoltProgressObservation']
     nativeChatInheritShellEnvironment?: GlobalSettings['nativeChatInheritShellEnvironment']
     nativeChatShellEnvironmentVariables?: GlobalSettings['nativeChatShellEnvironmentVariables']
     aiVaultSearch?: GlobalSettings['aiVaultSearch']

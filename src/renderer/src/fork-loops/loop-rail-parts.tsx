@@ -19,10 +19,17 @@ import { adaptivePauseDetailCode } from '../../../shared/fork-loops/adaptive-loo
 import { wordedPauseDetail } from '../../../shared/fork-loops/pause-detail-text'
 import { formatDollars } from '../../../shared/fork-loops/loop-dollars'
 import { isRaceWaiting } from '../../../shared/fork-loops/loop-race'
+import {
+  lacksLoopRecovery,
+  loopRecoveryOf,
+  shownLoopWaits,
+  waitsCoverPauseDetail
+} from '../../../shared/fork-loops/loop-recovery-text'
 import type { AdaptiveLoopStatus } from '../../../shared/fork-loops/adaptive-loop-status'
 import { adaptiveStatusLabel, iterationResultLabel } from './adaptive/adaptive-status-labels'
 import { partialCostText } from './adaptive/loop-money-text'
 import { loopReasonLabel } from './adaptive/loop-reason-label'
+import { loopWaitLabel } from './adaptive/loop-wait-label'
 import { formatLoopDuration } from './loop-duration-text'
 import { pauseDetailLabel, pauseReasonLabel } from './pause-reason-label'
 
@@ -355,7 +362,13 @@ function pauseDetailText(loop: LoopSnapshot): string | undefined {
   return code === null ? wordedPauseDetail(loop, loopReasonLabel) : pauseDetailLabel(code)
 }
 
-export function LastCheck({ loop }: { loop: LoopSnapshot }): React.JSX.Element | null {
+export function LastCheck({
+  loop,
+  capabilities
+}: {
+  loop: LoopSnapshot
+  capabilities: readonly string[] | null
+}): React.JSX.Element | null {
   // a done check from before the loop had a goal says nothing about why it paused
   const last = loop.config.adaptive
     ? undefined
@@ -365,16 +378,26 @@ export function LastCheck({ loop }: { loop: LoopSnapshot }): React.JSX.Element |
     : loop.race && isRaceWaiting(loop.race)
       ? translate('fork.loops.adaptive.races.pause', 'The last race needs your answer')
       : pauseReasonLabel(loop.pauseReason)
-  const detail = pauseDetailText(loop)
-  if (!last && !reason && !detail) {
+  const recovery = loopRecoveryOf(loop, capabilities)
+  const waits = recovery ? shownLoopWaits(recovery) : []
+  const reasons = recovery
+    ? waits.map((wait) => loopWaitLabel(wait, loop))
+    : reason === null
+      ? []
+      : [reason]
+  const detail = waitsCoverPauseDetail(waits, loop) ? undefined : pauseDetailText(loop)
+  const isUnexplained = lacksLoopRecovery(loop, capabilities)
+  if (!last && reasons.length === 0 && !detail && !isUnexplained) {
     return null
   }
   return (
     <section className="space-y-1 rounded-md border border-border bg-card p-2 text-xs text-card-foreground">
       <h3 className={SECTION_HEADING}>
-        {loop.config.adaptive
-          ? translate('fork.loops.adaptive.pauseDetail.title', 'Why it paused')
-          : translate('fork.loops.rail.lastCheck.title', 'Last check')}
+        {!loop.config.adaptive
+          ? translate('fork.loops.rail.lastCheck.title', 'Last check')
+          : loop.pauseReason
+            ? translate('fork.loops.adaptive.pauseDetail.title', 'Why it paused')
+            : translate('fork.loops.adaptive.wait.title', 'Needs attention')}
       </h3>
       {last ? (
         <p>
@@ -387,8 +410,20 @@ export function LastCheck({ loop }: { loop: LoopSnapshot }): React.JSX.Element |
               })}
         </p>
       ) : null}
-      {reason ? <p className="text-muted-foreground">{reason}</p> : null}
-      {detail ? <p className="break-words">{detail}</p> : null}
+      {reasons.map((text) => (
+        <p key={text} className="break-words text-muted-foreground">
+          {text}
+        </p>
+      ))}
+      {detail && !reasons.includes(detail) ? <p className="break-words">{detail}</p> : null}
+      {isUnexplained ? (
+        <p className="break-words text-muted-foreground">
+          {translate(
+            'fork.loops.adaptive.wait.hostTooOld',
+            "This host's Quirky version can't say why this loop waits or what is uncertain. Update Quirky on the host."
+          )}
+        </p>
+      ) : null}
     </section>
   )
 }

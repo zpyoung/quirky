@@ -144,23 +144,27 @@ export const LOOP_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['loop', 'resume'],
     summary: 'Resume a paused loop, optionally granting more iterations',
-    usage: 'quirky loop resume <loopId> [--add-iterations <n>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'loop-id', 'add-iterations'],
+    usage: 'quirky loop resume <loopId> [--add-iterations <n>] [--revision <n>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'loop-id', 'add-iterations', 'revision'],
     positionalArgs: ['loop-id'],
     notes: [
       '--add-iterations raises the iteration cap by n so a loop paused at its cap can continue.',
-      'If the loop changes while it is being resumed, nothing is resumed and you are asked to look again.'
+      'If the loop changes while it is being resumed, nothing is resumed and you are asked to look again.',
+      '--revision names the state you read with `quirky loop show`. A loop that changed since is not resumed.'
     ],
     examples: ['quirky loop resume loop_01J000000000000000000000 --add-iterations 5']
   },
   {
     path: ['loop', 'stop'],
     summary: 'Stop a loop after the current iteration, or immediately with --now',
-    usage: 'quirky loop stop <loopId> [--now] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'loop-id', 'now'],
+    usage: 'quirky loop stop <loopId> [--now] [--revision <n>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'loop-id', 'now', 'revision'],
     positionalArgs: ['loop-id'],
     destructive: true,
-    notes: ['A stopped loop cannot be resumed. --now aborts the iteration in flight.'],
+    notes: [
+      'A stopped loop cannot be resumed. --now aborts the iteration in flight.',
+      '--revision names the state you read with `quirky loop show`. A loop that changed since is not stopped.'
+    ],
     examples: [
       'quirky loop stop loop_01J000000000000000000000',
       'quirky loop stop loop_01J000000000000000000000 --now'

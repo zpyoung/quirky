@@ -242,11 +242,11 @@ export function holdWait(hold: HoldSignals): LoopAction | null {
   return null
 }
 
+export const UNCONFIRMED_PROMPT_DETAIL =
+  'The prompt may already have reached the agent. Check its tab, then resume to send it again, or stop.'
+
 function unconfirmedPause(): LoopAction {
-  return pause(
-    'unverifiable',
-    'The prompt may already have reached the agent. Check its tab, then resume to send it again, or stop.'
-  )
+  return pause('unverifiable', UNCONFIRMED_PROMPT_DETAIL)
 }
 
 function settlementOutcome(latest: IterationEvidence, input: DecideNextInput): LoopAction | null {

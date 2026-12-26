@@ -38,6 +38,8 @@ import { experimentResults, repairResults } from './experiment-results'
 import { EXPERIMENT, openRun } from './experiment-run'
 import { cancelExperiment } from './experiment-runner'
 import { advanceRecorded, storeOpener } from './experiment-steps'
+import { loadMeasuredBinding } from './measured-approval'
+import { approveMeasuredRun, disableMeasuredRun } from './measured-step'
 import { untestedAttempts } from './hidden-test-scorer'
 import { parseRecordedPlan, recordedArms } from './recorded-plan'
 import { buildTrialSchedule } from './trial-schedule'
@@ -77,6 +79,15 @@ const actInput = z.discriminatedUnion('action', [
     action: z.enum(['open-folders', 'score-available', 'cancel', 'remove', 'continue']),
     experimentId
   }),
+  z.strictObject({
+    projectKey,
+    action: z.literal('approve-measured'),
+    experimentId,
+    agent: z.string().min(1).max(64),
+    model: z.string().min(1).max(128).nullable().default(null),
+    effort: z.string().min(1).max(64).nullable().default(null)
+  }),
+  z.strictObject({ projectKey, action: z.literal('disable-measured'), experimentId }),
   z.strictObject({
     projectKey,
     action: z.literal('take-results'),
@@ -153,6 +164,31 @@ function resultsOf(store: RecordedStore, wanted: string) {
   )
 }
 
+/** What measured mode has bound for this experiment, or that the recorded lane drives it. */
+function measuredSummary(store: RecordedStore, wanted: string) {
+  const binding = loadMeasuredBinding(store, wanted)
+  return binding
+    ? {
+        state: 'measured' as const,
+        agent: binding.agent,
+        model: binding.model,
+        effort: binding.effort,
+        costMicros: binding.costMicros,
+        activeMs: binding.activeMs,
+        hardCostCap: binding.support.hardCostCap,
+        expiresAt: binding.expiresAt,
+        phase: binding.state,
+        // The frozen plan keeps origin 'recorded' (immutable history); launched provenance is
+        // this binding and each trial row's digest, and downstream qualification stays unavailable
+        // until a launched-origin path exists (FAB-33).
+        provenance: 'launched',
+        qualification: 'unavailable',
+        by: binding.by.id,
+        at: binding.at
+      }
+    : { state: 'recorded' as const }
+}
+
 async function readExperiment(store: RecordedStore, wanted: string) {
   const { value } = loadRecorded(store, wanted)
   const experiment = describe(store, wanted)
@@ -168,6 +204,7 @@ async function readExperiment(store: RecordedStore, wanted: string) {
         : null,
     results: resultsOf(store, wanted),
     scoresWhatIsThere: value.scoresWhatIsThere,
+    measured: measuredSummary(store, wanted),
     foldersElsewhere: all - experiment.folders,
     spentWithoutResult: spentWithoutResult(store, wanted)
   }
@@ -289,6 +326,23 @@ export async function changeExperiments(
       await advanceRecorded(openStore, project, input.experimentId, { now: Date.now, deadline })
       return { experimentId: input.experimentId }
     }
+    if (input.action === 'approve-measured') {
+      const support = await context.sessions
+        .accessSupport({ projectKey: project, agent: input.agent })
+        .catch(() => null)
+      if (!support) {
+        return { reasons: [decisionReason('measured_support_unknown', input.experimentId)] }
+      }
+      return openStore(async (store): Promise<object> => ({
+        reasons: approveMeasuredRun(
+          store,
+          input.experimentId,
+          { contracts: context.contracts, support },
+          { agent: input.agent, model: input.model, effort: input.effort },
+          by
+        )
+      }))
+    }
     return openStore(async (store): Promise<object> => {
       switch (input.action) {
         case 'add': {
@@ -307,6 +361,9 @@ export async function changeExperiments(
           approvePlan(store, input.experimentId, { shownDigest: input.shownDigest, by }, Date.now())
           return { experimentId: input.experimentId }
         case 'open-folders':
+          if (loadMeasuredBinding(store, input.experimentId)) {
+            throw new DatasetProblem('measured_mode')
+          }
           return {
             experimentId: input.experimentId,
             opened: await openAttemptFolders(store, input.experimentId, deadline)
@@ -319,6 +376,9 @@ export async function changeExperiments(
         case 'close-folder':
           await closeFolder(store, input.workspaceId, input.spentMicros)
           return { experimentId: folderOf(store, input.workspaceId).experimentId }
+        case 'disable-measured':
+          disableMeasuredRun(store, input.experimentId, Date.now())
+          return { experimentId: input.experimentId }
         case 'score-available':
           scoreAvailable(store, input.experimentId)
           return { experimentId: input.experimentId }

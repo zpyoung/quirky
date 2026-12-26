@@ -11,6 +11,7 @@ import {
 } from '../../shared/fork-loops/loop-owner-decision'
 import type { PauseReason } from '../../shared/fork-loops/loop-types'
 import { stripUnsafeDisplayCharacters } from '../../shared/skill-display-text'
+import { moveActionRevision } from './loop-action-revision'
 import type { LoopCaller } from './loop-caller'
 import { LoopStoreError, type StoredLoop } from './loop-database'
 import { writeLoopRecords, type LoopRecordsDatabase } from './loop-database-write'
@@ -234,7 +235,10 @@ export function createLoopOwnerDecisions({
       if (open?.state === 'pending' && open.request.kind === 'restore') {
         const target = { loopId, id: open.request.id, from: 'pending' as const }
         const answer = { state: 'declined' as const, at: now(), answeredBy: caller?.kind }
-        writeLoopRecords(database, (db) => moveDecision(db, target, answer))
+        writeLoopRecords(database, (db) => {
+          moveDecision(db, target, answer)
+          moveActionRevision(db, loopId)
+        })
       }
     },
 
@@ -273,10 +277,12 @@ export function createLoopOwnerDecisions({
         const answered = { at: now(), answeredBy: caller.kind }
         if (answer === 'decline') {
           moveDecision(db, { ...target, from: 'pending' }, { state: 'declined', ...answered })
+          moveActionRevision(db, loopId)
           return null
         }
         executors[request.kind]?.assertReady?.(loopId)
         approveDecision(db, target, answered)
+        moveActionRevision(db, loopId)
         return decision
       })
       const executor = approved && executors[approved.request.kind]

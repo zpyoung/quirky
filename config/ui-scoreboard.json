@@ -67,6 +67,18 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "pi-bolt-ownership-module",
+      "sourceSha": "07b6c73bc81796bb943d77b6e011e93828483e2b",
+      "runId": 51891890830,
+      "specs": [
+        "tests/e2e/plugin-agent-chat.spec.ts",
+        "tests/e2e/plugin-agent-knowledge.spec.ts",
+        "tests/e2e/native-chat-checklist.spec.ts",
+        "tests/e2e/plugin-agent-delegation.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "plugin-catalog-recovery",
       "sourceSha": "1e850b9c3b624abc8382f5116419dc0b8d2a3eed",
       "runId": 51497984996,
@@ -1968,6 +1980,43 @@
         "tests/e2e/loop-nested-work.spec.ts",
         "tests/e2e/loop-owner-decision.spec.ts",
         "tests/e2e/plugin-agent-delegation.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "loop-recovery-view",
+      "sourceSha": "8a61cf8b4a6e9376b8f33ad3b0005a1eade42951",
+      "runId": 51890373216,
+      "specs": [
+        "tests/e2e/paired-loop-controls.spec.ts",
+        "tests/e2e/loop-older-paired-host.spec.ts",
+        "tests/e2e/loop-nested-work.spec.ts",
+        "tests/e2e/loop-owner-decision.spec.ts",
+        "tests/e2e/loop-competing-approaches.spec.ts",
+        "tests/e2e/loop-adaptive-rail.spec.ts",
+        "tests/e2e/loop-agents.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "loop-recovery-view-reasons",
+      "sourceSha": "0e57d588b0234dd042bc6b4867a97e9e7ddcf939",
+      "runId": 51893014805,
+      "specs": [
+        "tests/e2e/paired-loop-controls.spec.ts",
+        "tests/e2e/loop-older-paired-host.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "loop-recovered-budget-rubric-fixes",
+      "sourceSha": "7e45f6f4f11a9be348b5da1e11a4398339fa6683",
+      "runId": 51952871945,
+      "specs": [
+        "tests/e2e/loop-nested-work.spec.ts",
+        "tests/e2e/loop-rubric.spec.ts",
+        "tests/e2e/loop-adaptive-rail.spec.ts",
+        "tests/e2e/paired-loop-controls.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
     }

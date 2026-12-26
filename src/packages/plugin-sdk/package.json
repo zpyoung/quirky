@@ -48,6 +48,8 @@
     "./parallel-attempt-fixtures": "./parallel-attempt-fixtures.js",
     "./recovery-state": "./recovery-state.js",
     "./recovery-state-fixtures": "./recovery-state-fixtures.js",
+    "./progress-matcher": "./progress-matcher.js",
+    "./progress-matcher-fixtures": "./progress-matcher-fixtures.js",
     "./referee": "./referee.js",
     "./referee-fixtures": "./referee-fixtures.js",
     "./resource-catalog": "./resource-catalog.js",
