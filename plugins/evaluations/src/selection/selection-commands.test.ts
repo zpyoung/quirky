@@ -99,7 +99,7 @@ function verdictOf(change: Partial<EvaluationVerdict> = {}): EvaluationVerdict {
         cost: {
           value: 100_000,
           unit: 'usd-micros',
-          uncertainty: null,
+          uncertainty: { low: 100_000, high: 100_000 },
           samples: 20,
           reason: null,
           evidence: []

@@ -160,21 +160,104 @@ function stopNow(
   recordEvent(state, type, by, now, reason.subject)
 }
 
-/** Opens a deployment in shadow. Opening changes no selection and starts nothing. */
+/** Stop/rollback operators: the reviewer, or any user actor (the command layer's user is the desktop owner). */
+function canOperate(by: Actor, state: DeploymentState): boolean {
+  return isSameActor(by, state.plan.reviewer.actor) || by.kind === 'user'
+}
+
+/**
+ * Wall-clock assignment-to-outcome elapsed sum: a conservative bound on active time, never
+ * measured active time itself. Null when an outcome predates its assignment (unverifiable).
+ */
+function elapsedBoundMs(state: DeploymentState): number | null {
+  let total = 0
+  for (const assignment of state.assignments) {
+    if (assignment.outcome === null) {
+      continue
+    }
+    const elapsed = assignment.outcome.at - assignment.at
+    if (Math.sign(elapsed) === -1) {
+      return null
+    }
+    total += elapsed
+  }
+  return total
+}
+
+/** Why the active-time allowance bars a new admission, or null when it still admits. */
+function activeAllowanceProblem(state: DeploymentState, subject: string): DecisionReason | null {
+  const activeMs = elapsedBoundMs(state)
+  if (activeMs === null) {
+    return decisionReason('deployment_active_time_unknown', subject)
+  }
+  return activeMs >= state.plan.budget.activeMs
+    ? decisionReason('deployment_budget_exceeded', String(activeMs))
+    : null
+}
+
+const notOperator = (by: Actor): DecisionReason => ({
+  code: 'deployment_not_reviewer',
+  subject: by.id,
+  evidenceIds: []
+})
+
+/**
+ * Opens a deployment in shadow. Opening changes no selection and starts nothing. When the
+ * providers the evidence was measured under are known (`providersDigest`), they are pinned:
+ * assignments under any other providers are drift, and assignments that record none are refused.
+ */
 export function openDeployment(
   records: EvaluationRecords,
   projectKey: string,
   frozen: FrozenDeployment,
-  now: number
+  now: number,
+  providersDigest: string | null = null
 ): DeploymentResult<{ isNew: boolean }> {
   const { plan, digest } = frozen
   const key = deploymentKey(projectKey, plan.deploymentId)
   return records.transaction(() => {
     const existing = records.state(key)
     if (existing !== null) {
-      return existing.documentDigest === digest
-        ? { ok: true as const, isNew: false }
-        : refused([{ code: 'deployment_changed', subject: plan.deploymentId, evidenceIds: [] }])
+      if (existing.documentDigest !== digest) {
+        return refused([
+          { code: 'deployment_changed', subject: plan.deploymentId, evidenceIds: [] }
+        ])
+      }
+      // The original open pin is kept separate from the qualification pin (state.providersDigest,
+      // set at qualification): replaying the exact original open stays idempotent after
+      // qualification, and the original pin can never change. An unreadable opening record
+      // (no opened event) does not pass.
+      const opened = loadDeployment(records, key)?.state
+      const opening = opened?.events.find(({ type }) => type === 'opened')
+      if (opening === undefined || opening.subject !== providersDigest) {
+        return refused([
+          decisionReason(
+            'deployment_provider_drift',
+            opening?.subject ?? providersDigest ?? plan.deploymentId
+          )
+        ])
+      }
+      return { ok: true as const, isNew: false }
+    }
+    // One active authority per scoped prior selection and scoring, whatever candidate it
+    // targets: differing candidates for the same prior are competing owners too. A damaged
+    // record blocks, never silently overridden.
+    for (const otherKey of records.openStates(projectKey, DEPLOYMENT)) {
+      let other: DeploymentState | null | undefined
+      try {
+        other = loadDeployment(records, otherKey)?.state
+      } catch {
+        return refused([decisionReason('deployment_competing', otherKey.stateId)])
+      }
+      if (
+        other !== undefined &&
+        other !== null &&
+        (other.phase === 'shadow' || other.phase === 'trial') &&
+        other.plan.priorDigest === plan.priorDigest &&
+        other.plan.scoring.digest === plan.scoring.digest
+      ) {
+        return refused([decisionReason('deployment_competing', plan.priorDigest)])
+      }
     }
     const state: DeploymentState = {
       version: 1,
@@ -185,12 +268,14 @@ export function openDeployment(
       selectionDigest: plan.priorDigest,
       qualified: null,
       liveApproved: null,
-      providersDigest: null,
+      providersDigest,
       assignments: [],
       spentKnownMicros: 0,
       unknownOutcomes: 0,
       stopReason: null,
-      events: [{ type: 'opened', by: plan.author, at: now, subject: null }]
+      // The opened event subject is the original provider pin, kept apart from the
+      // qualification pin so an exact replay of this opening stays idempotent forever.
+      events: [{ type: 'opened', by: plan.author, at: now, subject: providersDigest }]
     }
     records.openState(key, { documentDigest: digest, state, at: now })
     return { ok: true as const, isNew: true }
@@ -216,9 +301,25 @@ export function qualifyDeployment(
         ? accepted
         : rejected(decisionReason('deployment_already_qualified', state.qualified.verdictId))
     }
+    if (state.phase !== 'shadow') {
+      return rejected(decisionReason('deployment_stopped', state.deploymentId))
+    }
     const blockers = qualificationBlockers(state.plan, verdict, now)
     if (blockers.length > 0) {
       return { reasons: blockers, persist: false }
+    }
+    // The verdict's providers become the deployment's pin. Evidence measured under other
+    // providers than the ones already pinned does not qualify this deployment.
+    const { providers } = verdict.basis
+    if (
+      state.providersDigest !== null &&
+      providers !== null &&
+      providers !== state.providersDigest
+    ) {
+      return rejected(decisionReason('deployment_provider_drift', providers))
+    }
+    if (providers !== null) {
+      state.providersDigest = providers
     }
     state.qualified = { verdictId: verdict.id, verdictDigest: digest, by, at: now }
     recordEvent(state, 'qualified', by, now, verdict.id)
@@ -302,6 +403,12 @@ export function assignUnit(
       stopNow(state, by, now, reason, 'stopped')
       return rejectedPersisted(reason)
     }
+    // Active-time allowance from retained elapsed evidence; unverifiable means no admission.
+    const activeProblem = activeAllowanceProblem(state, state.deploymentId)
+    if (activeProblem !== null) {
+      stopNow(state, by, now, activeProblem, 'stopped')
+      return rejectedPersisted(activeProblem)
+    }
     if (
       state.phase === 'trial' &&
       state.liveApproved !== null &&
@@ -319,6 +426,19 @@ export function assignUnit(
       const reason = decisionReason('deployment_provider_drift', providersDigest)
       stopNow(state, by, now, reason, 'stopped')
       return rejectedPersisted(reason)
+    }
+    // Live (trial) assignments need an authoritative provider observation; refused (not
+    // stopped) until retried with one. Non-acting shadow assignments stay usable without.
+    if (state.phase === 'trial' && providersDigest === null) {
+      return rejected(decisionReason('deployment_providers_unknown', state.deploymentId))
+    }
+    // Pending live work reserves the rest of the active allowance: its eventual active time
+    // is unknown, so no second live unit is admitted beside it under the hard limit.
+    if (
+      state.phase === 'trial' &&
+      state.assignments.some((entry) => entry.outcome === null && entry.arm !== 'shadow')
+    ) {
+      return rejected(decisionReason('deployment_active_time_unknown', unitId))
     }
     if (state.providersDigest === null) {
       state.providersDigest = providersDigest
@@ -393,6 +513,12 @@ export function recordOutcome(
           decisionReason('deployment_budget_exceeded', String(state.spentKnownMicros)),
           'stopped'
         )
+      } else {
+        // Outcome stays on record; unverifiable or exhausted active time stops admissions.
+        const activeProblem = activeAllowanceProblem(state, unitId)
+        if (activeProblem !== null) {
+          stopNow(state, by, now, activeProblem, 'stopped')
+        }
       }
     }
     return accepted
@@ -412,8 +538,8 @@ export function rollbackDeployment(
 ): DeploymentResult<{ isNew: boolean }> {
   let isNew = true
   const done = transact(records, key, now, (state) => {
-    if (by.kind !== 'user' && !isSameActor(by, state.plan.reviewer.actor)) {
-      return rejected({ code: 'deployment_not_reviewer', subject: by.id, evidenceIds: [] })
+    if (!canOperate(by, state)) {
+      return rejected(notOperator(by))
     }
     if (state.phase === 'rolled-back') {
       isNew = false
@@ -436,6 +562,9 @@ export function stopDeployment(
 ): DeploymentResult<{ isNew: boolean }> {
   let isNew = true
   const done = transact(records, key, now, (state) => {
+    if (!canOperate(by, state)) {
+      return rejected(notOperator(by))
+    }
     if (state.phase === 'rolled-back') {
       isNew = false
       return accepted

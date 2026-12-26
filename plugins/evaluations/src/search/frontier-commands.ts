@@ -8,7 +8,7 @@ import {
 } from '../dataset/dataset-commands'
 import { DatasetProblem, holdsSealedCases } from '../dataset/case-store'
 import { EvaluatorVault } from '../dataset/evaluator-vault'
-import { sha256Schema, tokenSchema } from '../evidence/evidence-records'
+import { isSameActor, sha256Schema, tokenSchema } from '../evidence/evidence-records'
 import { ownerActor } from '../evidence/owner-actor'
 import { handoffToDeployment } from '../deployments/deployment-handoff'
 import { deploymentPlanFileSchema } from '../deployments/deployment-plan'
@@ -223,6 +223,17 @@ export async function changeFrontiers(
           }
         }
         const file = parsed.data
+        // The reviewer in the file must be the person handing it over now, never a forged actor.
+        if (!isSameActor(file.reviewer.actor, person)) {
+          return {
+            reasons: [
+              {
+                code: 'deployment_reviewer_not_caller',
+                subject: file.reviewer.decisionId
+              }
+            ]
+          }
+        }
         const handed = handoffToDeployment({
           record: loaded.record,
           intended: loaded.intended,
@@ -247,7 +258,13 @@ export async function changeFrontiers(
             reasons: handed.reasons.map(({ code, subject }) => ({ code, subject }))
           }
         }
-        const opened = openDeployment(records, project, handed.frozen, Date.now())
+        const opened = openDeployment(
+          records,
+          project,
+          handed.frozen,
+          Date.now(),
+          loaded.record.rules.basis.providers
+        )
         return opened.ok
           ? { ok: true, deploymentId: file.deploymentId }
           : {

@@ -8,6 +8,7 @@ import { fixtureDigest, fixturePlan } from '../experiments/experiment-fixtures'
 import { openExperiment, saveVerdicts } from '../experiments/experiment-runner'
 import { openRecords } from '../records/sealed-records'
 import { changeDeployments, readDeployments } from './deployment-commands'
+import { assignUnit, deploymentKey } from './deployment-store'
 import type { DeploymentPlanFile } from './deployment-plan'
 
 const projectKey = 'project:shop'
@@ -136,6 +137,31 @@ it('qualifies only measured launched evidence, then trials and rolls back, throu
     await act({ action: 'qualify', deploymentId: 'deployment-1', verdictId: 'verdict-measured' })
   ).toEqual({ ok: true })
   expect(await act({ action: 'approve-live', deploymentId: 'deployment-1' })).toEqual({ ok: true })
+  // This command path cannot verify which provider is available today: a new live assignment
+  // is unavailable here, with no mutation, whatever digest the request forges.
+  expect(
+    await act({
+      action: 'assign',
+      deploymentId: 'deployment-1',
+      unitId: 'run-1',
+      providersDigest: fixtureDigest('forged-providers')
+    })
+  ).toMatchObject({ reasons: [{ code: 'deployment_live_assignment_unavailable' }] })
+  expect(await read({ view: 'deployment', deploymentId: 'deployment-1' })).toMatchObject({
+    assignmentCount: 0
+  })
+  // The store-level execution owner, holding a genuine current observation, pins the unit;
+  // replaying it through the command then finds the same arm idempotently.
+  expect(
+    assignUnit(
+      records,
+      deploymentKey(projectKey, 'deployment-1'),
+      'run-1',
+      owner,
+      Date.now(),
+      fixtureDigest('providers')
+    )
+  ).toMatchObject({ ok: true })
   expect(
     await act({
       action: 'assign',
@@ -160,4 +186,35 @@ it('qualifies only measured launched evidence, then trials and rolls back, throu
     spentKnownMicros: 10
   })
   expect(await read({ view: 'list' }, { kind: 'paired-device' })).toMatchObject({ count: 1 })
+})
+
+it('refuses a plan file whose reviewer is not the person adding it', async () => {
+  const { act, read } = await open()
+  const forged = deploymentFile()
+  forged.reviewer = {
+    ...forged.reviewer,
+    actor: { kind: 'user', id: 'somebody-else' }
+  }
+  uploads.add(`${projectKey}/upload-forged`, 0, JSON.stringify(forged))
+  expect(await act({ action: 'add', uploadId: 'upload-forged' })).toMatchObject({
+    reasons: [{ code: 'deployment_reviewer_not_caller' }]
+  })
+  expect(await read({ view: 'list' })).toMatchObject({ count: 0 })
+})
+
+it('refuses acting calls that are not the trusted local desktop owner', async () => {
+  const { act } = await open()
+  const agentSourced: Caller = {
+    kind: 'desktop',
+    source: { agent: 'a', session: 's', workspace: 'w' }
+  }
+  await expect(
+    act({ action: 'rollback', deploymentId: 'deployment-1' }, agentSourced)
+  ).rejects.toThrow('scope_denied')
+  await expect(
+    act({ action: 'stop', deploymentId: 'deployment-1' }, { kind: 'paired-device' })
+  ).rejects.toThrow('scope_denied')
+  await expect(
+    act({ action: 'assign', deploymentId: 'deployment-1', unitId: 'run-1' }, agentSourced)
+  ).rejects.toThrow('scope_denied')
 })
