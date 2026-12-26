@@ -54,7 +54,8 @@ export function createHostChatRecords(
     deps,
     (sessionId) => freshStarts.replacedRequest(sessionId),
     (sessionId) => changeOwnership.held(sessionId),
-    mutations ? { send: sendCorrection, correctionTurnedOn } : undefined
+    mutations ? { send: sendCorrection, correctionTurnedOn } : undefined,
+    (sessionId) => deps().onChecklistPublished?.(sessionId)
   )
   const changeOwnership: HostChangeOwnership = createHostChangeOwnership(
     deps,

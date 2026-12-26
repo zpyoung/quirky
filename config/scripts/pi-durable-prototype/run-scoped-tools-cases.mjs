@@ -25,7 +25,7 @@ function check(name, condition, detail) {
  * host running the real executor over a temporary workspace. The owner approves every write the
  * worker parks, unless the case says otherwise.
  */
-async function openHost({ verdicts = [], approve = true } = {}) {
+async function openHost({ verdicts = [], approve = true, wakeDelayMs = 10 } = {}) {
   const base = await mkdtemp(join(tmpdir(), 'quirky-scoped-tools-'))
   const workspace = join(base, 'workspace')
   const sessionDir = join(base, 'session')
@@ -37,7 +37,8 @@ async function openHost({ verdicts = [], approve = true } = {}) {
     verifyCalls: 0,
     correctionGrants: 0,
     approvals: [],
-    childEvents: []
+    childEvents: [],
+    wakeDelayMs
   }
   const resolver = new PiDurableToolScopeResolver(
     {
@@ -108,6 +109,8 @@ async function openHost({ verdicts = [], approve = true } = {}) {
             correctionOperationId: allowed ? 'drill-op-1' : null
           }
         }
+      } else if (frame.kind === 'admit-child') {
+        reply = { call: frame.call, ok: true, result: { admitted: true } }
       } else if (frame.kind === 'read') {
         reply = { call: frame.call, ok: true, result: await executor.readFile(frame.path) }
       } else if (frame.kind === 'receipt') {
@@ -139,6 +142,14 @@ async function openHost({ verdicts = [], approve = true } = {}) {
       }
     }
     await worker.request('tool-answer', reply).catch(() => undefined)
+    if (frame.kind === 'verify' && reply.result?.status === 'pending') {
+      // The shared-wait wake: fresh evidence landed, so signal the parked verification.
+      setTimeout(() => {
+        void worker
+          ?.request('verification-wake', { requestKey: frame.requestKey })
+          .catch(() => undefined)
+      }, state.wakeDelayMs)
+    }
   }
 
   const onFrame = (frame) => {
@@ -147,23 +158,13 @@ async function openHost({ verdicts = [], approve = true } = {}) {
     }
     void answer(frame).catch((error) => console.error('host answer failed', error))
   }
-  worker = startWorker(
-    sessionDir,
-    { guarded: true, hostTools: true, pendingPollMs: 50 },
-    undefined,
-    onFrame
-  )
+  worker = startWorker(sessionDir, { guarded: true, hostTools: true }, undefined, onFrame)
   await worker.started()
   await worker.request('tools-ready')
   await worker.request('resume')
   const restart = async () => {
     await worker.kill()
-    worker = startWorker(
-      sessionDir,
-      { guarded: true, hostTools: true, pendingPollMs: 50 },
-      undefined,
-      onFrame
-    )
+    worker = startWorker(sessionDir, { guarded: true, hostTools: true }, undefined, onFrame)
     await worker.started()
     await worker.request('tools-ready')
     await worker.request('resume')
@@ -406,6 +407,7 @@ async function detachedChildSurvivesParentStop() {
 
 async function pendingEvidenceHoldsTheAnswer() {
   const host = await openHost({
+    wakeDelayMs: 400,
     verdicts: [
       { status: 'pending', failures: [], correctionsLeft: 1 },
       { status: 'failed', failures: [{ id: 'unit', title: 'unit tests' }], correctionsLeft: 1 },
@@ -415,6 +417,13 @@ async function pendingEvidenceHoldsTheAnswer() {
   try {
     await writeFile(join(host.workspace, 'note.txt'), 'body\n')
     await host.submit('v-pending', 'plan: readfile:note.txt')
+    let firstAskWait = 0
+    while (host.state.verifyCalls === 0 && firstAskWait !== 200) {
+      firstAskWait += 1
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    check('no timer re-ask while parked', host.state.verifyCalls === 1, host.state.verifyCalls)
     const deadline = Date.now() + 20_000
     let done = null
     let lastState = null

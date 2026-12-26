@@ -22,7 +22,7 @@ import { openExternalWorld } from './external-world.mjs'
 import { createHoldPoints } from './hold-point.mjs'
 import { createHostModels } from './host-models.mjs'
 import { createHostTools } from './host-tools.mjs'
-import { createVerificationExtension } from './verification.mjs'
+import { createVerificationExtension, VerificationReady } from './verification.mjs'
 import { claimRequest } from './input-digests.mjs'
 import { acquireOwnerLease } from './owner-lease.mjs'
 import { clearSavedStop, readSavedStop } from './saved-stop.mjs'
@@ -82,9 +82,7 @@ export async function openDurableSession(directory, options = {}) {
   }
   if (hostTools) {
     registry.install(createScopedApprovalGate({ hostTools }))
-    registry.install(
-      createVerificationExtension({ hostTools, pendingPollMs: options.pendingPollMs })
-    )
+    registry.install(createVerificationExtension({ hostTools }))
   }
   if (approvals) {
     registry.install(ApprovalGate)
@@ -276,6 +274,20 @@ export async function openDurableSession(directory, options = {}) {
       return saved
     },
     settleEdit: (taskId, wasApplied) => settleEdit(harness, taskId, wasApplied, context),
+    /** Wakes a verification parked on this request; a signal before the park is kept by the library. */
+    async verificationWake({ requestKey }) {
+      return addingWork(async () => {
+        const { tasks } = await harness.inspect(context)
+        for (const { record } of tasks) {
+          const parked = (record.state.signals ?? []).some(
+            (signal) => signal.signal === VerificationReady.name && signal.key === requestKey
+          )
+          if (parked) {
+            await harness.signal(record.id, VerificationReady, requestKey, { requestKey }, context)
+          }
+        }
+      })
+    },
     /** Delivers the owner's decision to the parked write; the host recorded it first. */
     async deliverApproval({ taskId, digest, allow, expiresAt }) {
       return addingWork(() =>

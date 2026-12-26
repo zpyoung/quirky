@@ -209,6 +209,9 @@ export type StructuredAgentSessionHostDeps = {
   hasOpenDispatch?: (record: AgentSessionRecord) => boolean
   /** A chat tab left the screen: closed, or its workspace removed. Advisory; a throw is logged. */
   onSessionTabHidden?: (sessionId: string) => void
+  /** A chat's checklist was republished (checks ran, CI landed, a turn ended). Host-side waiters
+   *  such as a parked Pi Durable verification wake from this, never from a timer of their own. */
+  onChecklistPublished?: (sessionId: string) => void
   /** Where every failure the host carries on past is reported. Required: a host without one would
    *  drop exactly the failures nobody sees in the UI. */
   logger: StructuredAgentSessionLogger

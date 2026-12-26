@@ -143,7 +143,8 @@ export class PiDurableSession {
           noteVerification: (text) => this.timeline.noteVerification(text),
           noteChild: (child, state, detached) => this.timeline.noteChild(child, state, detached),
           onToolFailure: (error) => this.warn('A tool request was not answered', error),
-          onReceiptFailed: (error) => this.warn('A tool receipt was not saved', error)
+          onReceiptFailed: (error) => this.warn('A tool receipt was not saved', error),
+          onDeliveryFailure: (what, error) => this.warn(what, error)
         })
       : null
     this.modelRequests = new PiDurableModelRequests({
@@ -538,5 +539,4 @@ export class PiDurableSession {
   }
 }
 
-const asError = (error: unknown): Error =>
-  error instanceof Error ? error : new Error(String(error))
+const asError = (error: unknown) => (error instanceof Error ? error : new Error(String(error)))

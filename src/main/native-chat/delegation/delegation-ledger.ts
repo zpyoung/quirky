@@ -125,41 +125,81 @@ export class DelegationLedger {
           }
         }
       }),
-      ...tasks.map((task): Fact => (generation, at) => ({
-        type: 'attach',
-        generation,
-        attempt: FIRST_ATTEMPT,
-        opId: operationOf(task.id),
-        at,
-        child: {
-          id: task.id,
-          parentId: root.id,
-          projectKey: root.projectKey,
-          hostId,
-          workspaceId: task.workspaceId,
-          writes: task.writes,
-          leaseId: null,
-          relation: RELATIONS[task.role]
-        },
-        reservation: RELATIONS[task.role].sharesBudget
-          ? {
-              opId: operationOf(task.id),
-              digest: createHash('sha256').update(JSON.stringify(task)).digest('hex'),
-              allowanceId: root.id,
-              kind: task.reviews ? 'reviewer' : 'worker',
-              pool: 'work',
-              round: null,
-              slots: 1,
-              uses: {},
-              metered: true,
-              bound: { costMicros: task.budgetMicros, activeMs: null },
-              boundKind: { costMicros: 'estimate', activeMs: 'none' }
-            }
-          : null
-      }))
+      ...tasks.map((task) => this.attachFact(root, hostId, task))
     ])
   }
 
+  private attachFact(root: LedgerRoot, hostId: string, task: LedgerTask): Fact {
+    return (generation, at) => ({
+      type: 'attach',
+      generation,
+      attempt: FIRST_ATTEMPT,
+      opId: operationOf(task.id),
+      at,
+      child: {
+        id: task.id,
+        parentId: root.id,
+        projectKey: root.projectKey,
+        hostId,
+        workspaceId: task.workspaceId,
+        writes: task.writes,
+        leaseId: null,
+        relation: RELATIONS[task.role]
+      },
+      reservation: RELATIONS[task.role].sharesBudget
+        ? {
+            opId: operationOf(task.id),
+            digest: createHash('sha256').update(JSON.stringify(task)).digest('hex'),
+            allowanceId: root.id,
+            kind: task.reviews ? 'reviewer' : 'worker',
+            pool: 'work',
+            round: null,
+            slots: 1,
+            uses: {},
+            metered: true,
+            bound: { costMicros: task.budgetMicros, activeMs: null },
+            boundKind: { costMicros: 'estimate', activeMs: 'none' }
+          }
+        : null
+    })
+  }
+
+  /**
+   * Opens a tree whose children attach as they appear (Pi Durable), with the aggregate
+   * limits later reservations draw on. Replayed opens keep the first limits, as in open.
+   */
+  openTree(
+    root: LedgerRoot,
+    lead: { sessionId: string; hostId: string },
+    limits: { costMicros: number; concurrency: number }
+  ): ChildTasksView {
+    return this.apply(root, [
+      (generation) => ({
+        type: 'open',
+        rootId: root.id,
+        projectKey: root.projectKey,
+        hostId: lead.hostId,
+        sessionId: lead.sessionId,
+        generation,
+        policy: 'all-settled',
+        allowance: {
+          id: root.id,
+          parentId: null,
+          state: 'open',
+          limits: { costMicros: limits.costMicros, concurrency: limits.concurrency }
+        }
+      })
+    ])
+  }
+
+  /** Attaches one later-appearing task to an open tree; the fold replays a duplicate attach. */
+  attach(
+    root: LedgerRoot,
+    lead: { sessionId: string; hostId: string },
+    task: LedgerTask
+  ): ChildTasksView {
+    return this.apply(root, [this.attachFact(root, lead.hostId, task)])
+  }
   /** Right before a task's session is made. */
   dispatch(root: LedgerRoot, childId: string): ChildTasksView {
     return this.apply(root, [
@@ -200,6 +240,25 @@ export class DelegationLedger {
     return this.apply(root, [(generation, at) => ({ type: 'cancel', generation, at })])
   }
 
+  /** The reservation bound held for one child attempt; null when it never reserved. */
+  reservedMicros(root: LedgerRoot, childId: string): number | null {
+    try {
+      const row = this.db()
+        .prepare('SELECT tree FROM child_trees WHERE owner=? AND project=? AND root=?')
+        .get(OWNER, root.projectKey, root.id) as { tree: string } | undefined
+      if (!row) {
+        return null
+      }
+      const tree = JSON.parse(row.tree) as {
+        budget?: {
+          operations?: Record<string, { request?: { bound?: { costMicros?: number | null } } }>
+        }
+      }
+      return tree.budget?.operations?.[operationOf(childId)]?.request?.bound?.costMicros ?? null
+    } catch {
+      return null
+    }
+  }
   /** This start of Quirky has seen nothing of the delegation yet. */
   resume(root: LedgerRoot): ChildTasksView {
     return this.apply(root, [

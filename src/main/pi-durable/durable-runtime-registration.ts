@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { dirname } from 'node:path'
 import { agentSessionAccountHome } from '../../shared/agent-session-account-home'
 import { agentSessionProviderHandleChainHead } from '../../shared/agent-session-provider-handle'
@@ -23,12 +24,17 @@ import {
   piDurableHome
 } from './durable-session-storage'
 import { PiDurableWakeSchedule, type PiDurableWakeChat } from './durable-wake-schedule'
+import { DelegationLedger } from '../native-chat/delegation/delegation-ledger'
+import { PiDurableChildLedger } from './durable-child-ledger'
 import type { PiDurableSessionToolDeps } from './durable-session-tools'
 import {
   PI_DURABLE_TRANSPORT,
   piDurableLaunchPart,
   type PiDurableAgentProfile
 } from './durable-worker-launch'
+
+/** The broker subject host-side submissions answer under: this plugin's qualified key. */
+const PI_DURABLE_PLUGIN_KEY = 'quirky.pi-durable'
 
 function piDurableAgentDefinition(agent: string): DirectoryAccountAgentDefinition {
   return {
@@ -60,8 +66,68 @@ function piDurableAgentDefinition(agent: string): DirectoryAccountAgentDefinitio
  * scoped writes fail closed while reads go on.
  */
 export function piDurableSessionToolDeps(
-  context: Pick<StructuredAgentAdapterContext, 'deps' | 'store' | 'host'>
+  context: Pick<StructuredAgentAdapterContext, 'deps' | 'store' | 'host' | 'journalDatabase'>,
+  spend?: { childBoundMicros: (sessionId: string) => number | null }
 ): PiDurableSessionToolDeps {
+  const childLedger = new DelegationLedger(
+    () => context.journalDatabase,
+    () => Date.now()
+  )
+  const childAdapters = new Map<string, PiDurableChildLedger>()
+  const childChains = new Map<string, Promise<void>>()
+  const sessionInfoCache = new Map()
+  const sessionInfo = (sessionId: string) => {
+    let info = sessionInfoCache.get(sessionId)
+    if (!info) {
+      info = (async () => {
+        const record = context.store.getRecord(sessionId)
+        if (!record) {
+          return null
+        }
+        const project = await context.deps.resolveWorkspaceProject?.(record.location.workspaceId)
+        return project
+          ? { projectKey: project.key, workspaceId: record.location.workspaceId }
+          : null
+      })()
+      sessionInfoCache.set(sessionId, info)
+    }
+    return info
+  }
+  const adapterFor = async (sessionId: string) => {
+    let adapter = childAdapters.get(sessionId)
+    if (!adapter) {
+      const info = await sessionInfo(sessionId)
+      if (!info) {
+        return null
+      }
+      adapter = new PiDurableChildLedger(
+        childLedger,
+        {
+          id: `pd-${createHash('sha256').update(sessionId).digest('hex').slice(0, 32)}`,
+          projectKey: info.projectKey
+        },
+        { sessionId, hostId: context.deps.hostId },
+        info.workspaceId,
+        () => spend?.childBoundMicros(sessionId) ?? null
+      )
+      childAdapters.set(sessionId, adapter)
+    }
+    return adapter
+  }
+  const childChain = (sessionId: string, work: () => Promise<void>): Promise<void> => {
+    const next = (childChains.get(sessionId) ?? Promise.resolve()).then(work)
+    childChains.set(
+      sessionId,
+      next.catch((error: unknown) =>
+        context.deps.logger.warn('Pi Durable: a durable child was not recorded', {
+          scope: 'pi-durable',
+          sessionId,
+          error
+        })
+      )
+    )
+    return next
+  }
   return {
     resolveWorkspacePath: context.deps.resolveWorkspacePath,
     pinnedPath: (sessionId) => {
@@ -85,6 +151,60 @@ export function piDurableSessionToolDeps(
       const checkPlan = context.host()?.checkPlan
       const spent = checkPlan?.spent(sessionId)
       return checkPlan && spent ? checkPlan.correctionsLeft(spent) : null
+    },
+    ownerApprovals: context.deps.ownerApprovals
+      ? {
+          submit: (params) => {
+            const broker = context.deps.ownerApprovals?.broker() ?? null
+            if (!broker) {
+              return Promise.reject(new Error('owner-approvals-unavailable'))
+            }
+            return broker.submit(
+              PI_DURABLE_PLUGIN_KEY,
+              params,
+              context.deps.ownerApprovals?.attention()
+            )
+          },
+          withdraw: (params) =>
+            context.deps.ownerApprovals?.broker()?.withdraw(PI_DURABLE_PLUGIN_KEY, params) ??
+            Promise.resolve({ withdrawn: false }),
+          changes: (params) =>
+            context.deps.ownerApprovals?.broker()?.changes(PI_DURABLE_PLUGIN_KEY, params) ?? {
+              items: [],
+              cursor: null
+            },
+          acknowledge: (params) =>
+            context.deps.ownerApprovals
+              ?.broker()
+              ?.acknowledge(PI_DURABLE_PLUGIN_KEY, params.projectKey, params.deliveryIds) ?? 0
+        }
+      : undefined,
+    recordChild: (sessionId, frame) => {
+      void childChain(sessionId, async () => {
+        const adapter = await adapterFor(sessionId)
+        adapter?.record(frame)
+      })
+    },
+    admitChild: async (sessionId, parentTaskId, detached) => {
+      await childChain(sessionId, async () => {
+        const adapter = await adapterFor(sessionId)
+        if (!adapter) {
+          throw new Error('child-session-unknown')
+        }
+        adapter.admit(parentTaskId, detached)
+      })
+    },
+    cancelChildren: (sessionId) => {
+      void childChain(sessionId, async () => {
+        const adapter = await adapterFor(sessionId)
+        adapter?.cancel()
+      })
+    },
+    deliverChildren: (sessionId) => {
+      void childChain(sessionId, async () => {
+        const adapter = await adapterFor(sessionId)
+        adapter?.deliver()
+      })
     }
   }
 }
@@ -129,7 +249,21 @@ export function piDurableRuntimeRegistration(
         profile,
         models,
         chosenModel,
-        tools: piDurableSessionToolDeps(context),
+        tools: piDurableSessionToolDeps(context, {
+          childBoundMicros: (sessionId) => {
+            const remaining = models
+              .summary(profile.agent, profile.displayName)
+              .spending.flatMap((entry) =>
+                entry.limitMicros === null
+                  ? []
+                  : [Math.max(0, entry.limitMicros - entry.usedMicros)]
+              )
+            if (remaining.length > 0) {
+              return Math.max(0, Math.min(...remaining))
+            }
+            return chosenModel(sessionId) ? null : 0
+          }
+        }),
         resolveLaunch: composeStructuredLaunch(
           definition,
           structuredAgentLaunchSources(context),

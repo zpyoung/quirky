@@ -23,6 +23,10 @@ import {
 } from './structured-agent-session-runtime-teardown'
 import type { ChatContextResources } from '../native-chat/chat-context/chat-context'
 import type { ChatPayer } from '../native-chat/chat-payer'
+import type {
+  OwnerApprovalsPort,
+  PluginOwnerApprovalBroker
+} from '../plugins/plugin-owner-approvals'
 import { chatTurnTraces } from '../trace-observation/chat-turn-trace'
 import type { TraceObservationService } from '../trace-observation/trace-observation-service'
 import { AgentSessionRecoveryCapsule } from './agent-session-recovery-capsule'
@@ -139,6 +143,14 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   /** Starts an agent whose own saved work is due with no client and no message. Wired by the real
    *  hosts only, so a test runtime starts nothing it did not ask for. */
   goesOnWithSavedWork?: true
+  /** The owner-approval broker and its Needs You surface, for host-side submissions (Pi Durable
+   *  writes). Late-bound: the broker is bound after this runtime exists. */
+  ownerApprovals?: {
+    broker: () => PluginOwnerApprovalBroker | null
+    attention: () => OwnerApprovalsPort | undefined
+  }
+  /** See `StructuredAgentSessionHostDeps.onChecklistPublished`. */
+  onChecklistPublished?: StructuredAgentSessionHostDeps['onChecklistPublished']
   /** Required, and asserted at install time — saved Arguments must never be silently omitted. */
   resolveLaunchArgs: (provider: AgentSessionRecord['provider']) => Promise<string[]> | string[]
   /** Required, and asserted at install time — an absent policy must not degrade to a guess. */
@@ -470,6 +482,7 @@ async function installOnJournal(
     ...(deps.hasOpenDispatch ? { hasOpenDispatch: deps.hasOpenDispatch } : {}),
     ...(deps.startupLimits ? { startupLimits: deps.startupLimits } : {}),
     ...(deps.onSessionTabHidden ? { onSessionTabHidden: deps.onSessionTabHidden } : {}),
+    ...(deps.onChecklistPublished ? { onChecklistPublished: deps.onChecklistPublished } : {}),
     ...hostExtras
   })
   if (deps.attentionDelivery) {

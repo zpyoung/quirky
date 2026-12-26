@@ -582,7 +582,13 @@ describe('correction reservation against the shared budget', () => {
     })
     status = 'passed'
     left = 0
-    await tools.answer({ type: 'tool-request', call: 'c3', kind: 'verify', requestKey: 'req-1' })
+    await tools.answer({
+      type: 'tool-request',
+      call: 'c3',
+      kind: 'verify',
+      requestKey: 'req-1',
+      correctionsSpent: 1
+    })
     expect(settled).toContain('op-9:started')
   })
 

@@ -34,6 +34,7 @@ const sessionCommands = (session, feed, exit) => ({
   'tool-answer': (reply) => session.hostTools?.answer(reply),
   'tools-ready': () => session.hostTools?.ready(),
   'tool-approval': (decision) => session.deliverApproval(decision),
+  'verification-wake': (wake) => session.verificationWake(wake),
   resume: async () => {
     session.resume()
     await feed.start()
