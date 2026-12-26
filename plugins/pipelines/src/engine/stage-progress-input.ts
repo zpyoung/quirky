@@ -4,6 +4,7 @@ import {
   comparableFailure,
   REFEREE_ATTEMPT_LIMIT,
   refereeInterventions,
+  refereeSignalScope,
   refereeSignals,
   type ProgressInput,
   type RefereeAttempt,
@@ -251,7 +252,7 @@ export function stageProgressInput(
   const signals = refereeSignals(
     matchProgressEvents(stageSignalEvents(attempts, sha256Hex(subject))).findings,
     attempts.map(({ attempt }) => attempt),
-    `${subject}:${objective}`
+    refereeSignalScope(subject, objective)
   )
   return {
     version: 1,

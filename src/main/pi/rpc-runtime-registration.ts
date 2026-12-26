@@ -87,11 +87,16 @@ function createPiRpcAdapter(
       return `candidate ${preview.reference.candidate} would change ${preview.files.length} file(s)${preview.losses.length > 0 ? ` and lose the current content of ${preview.losses.length} file(s)` : ''}${preview.outstanding.length > 0 ? `; ${preview.outstanding.length} file(s) were changed by an unknown owner` : ''}`
     },
     verificationPending: async (sessionId) => {
-      const plan = context.host()?.checkPlan.of(sessionId) ?? null
-      if (!plan) {
-        return false
+      const host = context.host()
+      if (!host) {
+        return null
       }
-      const list = await plan.current().catch(() => null)
+      let list
+      try {
+        list = await host.checkPlan.of(sessionId).current()
+      } catch {
+        return null
+      }
       return list?.items.some((item) => item.status === 'pending') ?? false
     },
     ...(deps.openPiConnection ? { openConnection: deps.openPiConnection } : {}),

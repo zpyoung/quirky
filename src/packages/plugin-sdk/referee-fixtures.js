@@ -1,3 +1,5 @@
+import { refereeSignalScope } from './referee.js'
+
 const AT = 1_700_000_000_000
 const FAILURE = {
   build: 'b0'.repeat(32),
@@ -52,7 +54,7 @@ const named = (list) => list.map(({ attempt, approach }) => ({ attempt, approach
 const signal = (overrides = {}) => ({
   version: 1,
   pattern: 'identical-failure-retry',
-  scope: 'example:work:goal:1',
+  scope: refereeSignalScope('example:work', 'goal:1'),
   status: 'open',
   confidence: 0.9,
   evidence: ['e1', 'e2', 'e3'],
@@ -375,6 +377,24 @@ export const REFEREE_FIXTURES = [
       allowance: { attempts: limit(3, 3), activeMs: limit(null, null), costUsd: limit(null, null) }
     }),
     expected: { action: 'terminate', reason: 'allowance_spent', confidence: 1, evidence: ['3'] }
+  },
+  {
+    name: 'carries a verified signal at production length',
+    input: input(repeatedFailures, {
+      subject: `stage:${'a'.repeat(64)}`,
+      objective: `definition:${'b'.repeat(64)}`,
+      signals: [
+        signal({
+          scope: refereeSignalScope(`stage:${'a'.repeat(64)}`, `definition:${'b'.repeat(64)}`)
+        })
+      ]
+    }),
+    expected: {
+      action: 'reset',
+      reason: 'approach_repeated',
+      confidence: 0.9,
+      evidence: ['1', '2', '3']
+    }
   }
 ]
 
@@ -413,6 +433,10 @@ export const REFEREE_REFUSED_INPUTS = [
   {
     name: 'a matcher signal repeating one attempt',
     input: input(repeatedFailures, { signals: [signal({ attempts: ['1', '1', '1'] })] })
+  },
+  {
+    name: 'a matcher signal repeating evidence',
+    input: input(repeatedFailures, { signals: [signal({ evidence: ['e1', 'e1'] })] })
   },
   {
     name: 'a matcher signal without evidence',

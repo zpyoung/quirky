@@ -1,5 +1,6 @@
 import {
   assessProgress,
+  refereeSignalScope,
   type ProgressInput,
   type RefereeProvider,
   type RefereeRecord
@@ -501,7 +502,7 @@ describe('matcher signals carried to the referee', () => {
       })
     ])
     expect(inputs.at(-1)?.signals?.[0]?.scope).toBe(
-      `${inputs.at(-1)?.subject}:${inputs.at(-1)?.objective}`
+      refereeSignalScope(inputs.at(-1)?.subject ?? '', inputs.at(-1)?.objective ?? '')
     )
   })
 
@@ -516,7 +517,7 @@ describe('matcher signals carried to the referee', () => {
       })
     ])
     expect(inputs.at(-1)?.signals?.[0]?.scope).toBe(
-      `${inputs.at(-1)?.subject}:${inputs.at(-1)?.objective}`
+      refereeSignalScope(inputs.at(-1)?.subject ?? '', inputs.at(-1)?.objective ?? '')
     )
   })
 

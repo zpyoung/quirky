@@ -2,6 +2,7 @@ import {
   comparableFailure,
   REFEREE_ATTEMPT_LIMIT,
   refereeInterventions,
+  refereeSignalScope,
   refereeSignals,
   type ProgressInput,
   type RefereeAttempt,
@@ -248,7 +249,7 @@ export async function loopProgressInput(
       attempts: finding.attempts.map((token) => token.replace(':', '.'))
     })),
     attempts.map(({ attempt }) => attempt),
-    `${subject}:${objective}`
+    refereeSignalScope(subject, objective)
   )
   return {
     version: 1,

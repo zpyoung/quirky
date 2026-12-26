@@ -9,6 +9,7 @@ import { PiRpcProgressObserver } from './rpc-progress-observer'
 import {
   PiRpcProgressRecovery,
   type PiProgressDecision,
+  type PiProgressGuardState,
   type PiProgressMode
 } from './rpc-progress-recovery'
 import { PiRpcTurns } from './rpc-turns'
@@ -42,6 +43,7 @@ function failBash(observer: PiRpcProgressObserver, id: string, at: number): void
 const idle = { working: false, stopped: false, ended: false, compacting: false }
 
 type Offers = {
+  guard?: () => Promise<PiProgressGuardState>
   consultAvailable?: boolean
   checkpointPreview?: () => Promise<string | null>
   priorEvidence?: string[]
@@ -54,7 +56,7 @@ function setup(mode: PiProgressMode | (() => PiProgressMode), offers: Offers = {
     announce: (text) => observed.push(text)
   })
   let now = 1_000
-  const live = { stopped: false, pending: false }
+  const live: { stopped: boolean; pending: boolean | null } = { stopped: false, pending: false }
   const recovery = new PiRpcProgressRecovery({
     observer,
     mode,
@@ -68,12 +70,16 @@ function setup(mode: PiProgressMode | (() => PiProgressMode), offers: Offers = {
     ...(offers.priorEvidence === undefined
       ? {}
       : { priorEvidence: () => offers.priorEvidence ?? [] }),
-    guard: async () => ({
-      stopped: live.stopped,
-      mode: typeof mode === 'function' ? mode() : mode,
-      scope: observer.objectiveScope(),
-      verificationPending: live.pending
-    }),
+    ...(offers.guard === undefined
+      ? {
+          guard: async () => ({
+            stopped: live.stopped,
+            mode: typeof mode === 'function' ? mode() : mode,
+            scope: observer.objectiveScope(),
+            verificationPending: live.pending
+          })
+        }
+      : { guard: offers.guard }),
     now: () => now,
     cooldownMs: 60_000
   })
@@ -234,6 +240,24 @@ describe('PiRpcProgressRecovery suppression', () => {
     expect(said).toEqual([])
     live.pending = false
     // The same evidence still acts at the first rung: pending did not burn it.
+    expect(await recovery.atBoundary(idle)).toMatchObject({
+      kind: 'displayed',
+      step: 'advice'
+    })
+  })
+
+  it('suppresses guidance when verification state is unknown', async () => {
+    const { observer, recovery, said, live } = setup('advise')
+    failBash(observer, 'c1', 10)
+    failBash(observer, 'c2', 20)
+    failBash(observer, 'c3', 30)
+    live.pending = null
+    expect(await recovery.atBoundary(idle)).toMatchObject({
+      kind: 'suppressed',
+      reason: 'verification_unavailable'
+    })
+    expect(said).toEqual([])
+    live.pending = false
     expect(await recovery.atBoundary(idle)).toMatchObject({
       kind: 'displayed',
       step: 'advice'
@@ -412,6 +436,60 @@ describe('PiRpcProgressRecovery bounded offers', () => {
       kind: 'suppressed',
       reason: 'no_verified_finding'
     })
+  })
+
+  it('does not advance when a stop lands during the final guard read', async () => {
+    let release!: (value: string | null) => void
+    let previewCalls = 0
+    let previewStarted = false
+    const holder: {
+      observer?: PiRpcProgressObserver
+      live?: { stopped: boolean; pending: boolean | null }
+    } = {}
+    const { observer, recovery, said, advance, live } = setup('recover', {
+      consultAvailable: true,
+      checkpointPreview: () => {
+        previewCalls += 1
+        previewStarted = previewCalls === 1
+        return previewCalls === 1
+          ? new Promise<string | null>((resolve) => {
+              release = resolve
+            })
+          : Promise.resolve('candidate 2 would change 1 file(s)')
+      },
+      guard: async () => {
+        await Promise.resolve()
+        if (previewStarted && holder.live) {
+          holder.live.stopped = true
+        }
+        return {
+          stopped: holder.live?.stopped ?? false,
+          mode: 'recover',
+          scope: holder.observer?.objectiveScope() ?? '',
+          verificationPending: holder.live?.pending ?? false
+        }
+      }
+    })
+    holder.observer = observer
+    holder.live = live
+    failBash(observer, 'c1', 10)
+    failBash(observer, 'c2', 20)
+    await climb(observer, recovery, advance, ['c3', 'c4', 'c5', 'c6'])
+    failBash(observer, 'c7', 70)
+    advance(61_000)
+    const first = recovery.atBoundary(idle)
+    await vi.waitFor(() => expect(previewCalls).toBe(1))
+    release('candidate 2 would change 1 file(s)')
+    expect(await first).toMatchObject({
+      kind: 'suppressed',
+      step: 'restore',
+      reason: 'stale_after_lookup'
+    })
+    expect(said.join('\n')).not.toContain('candidate 2')
+    previewStarted = false
+    live.stopped = false
+    expect(await recovery.atBoundary(idle)).toMatchObject({ kind: 'preview', step: 'restore' })
+    expect(said.join('\n')).toContain('candidate 2 would change 1 file(s)')
   })
 
   it('does not re-act on identical evidence after a reconnect seeded from session evidence', async () => {

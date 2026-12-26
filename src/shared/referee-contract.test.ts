@@ -6,6 +6,7 @@ import {
   decideReferee,
   isProgressInput,
   refereeHandoffChoice,
+  refereeSignalScope,
   refereeSignals,
   settleRefereeOutcome,
   type RefereeProvider
@@ -189,7 +190,7 @@ describe('referee provider', () => {
 })
 
 describe('referee signals', () => {
-  const SCOPE = 'loop:1:objective:1'
+  const SCOPE = refereeSignalScope('loop:1', 'objective:1')
   const finding = (overrides: Partial<ProgressFinding>): ProgressFinding => ({
     version: 1,
     pattern: 'identical-failure-retry',
@@ -289,7 +290,7 @@ describe('old strict inputs', () => {
         {
           version: 1 as const,
           pattern: 'identical-failure-retry' as const,
-          scope: 'example:work:goal:1',
+          scope: refereeSignalScope('example:work', 'goal:1'),
           status: 'open' as const,
           confidence: 0.9,
           evidence: ['e1', 'e2', 'e3'],

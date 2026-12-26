@@ -71,7 +71,7 @@ export type ProgressInput = {
 /**
  * One shared-matcher pattern over the input's attempts, in the wire's own terms: confidence is
  * numeric, `attempts` names attempts in this input, and `evidence` carries event IDs only.
- * `scope` binds the signal to exactly one input: `${subject}:${objective}`.
+ * `scope` binds the signal to exactly one input: `refereeSignalScope(subject, objective)`.
  */
 export type RefereeSignal = {
   version: 1
@@ -178,6 +178,11 @@ export type RefereeRecord = {
   outcome: { attempt: string; progress: RefereeProgress } | null
 }
 
+/**
+ * The bounded scope a signal carries for one input: a digest of the length-prefixed
+ * subject/objective tuple, shared by validators and producers.
+ */
+export declare function refereeSignalScope(subject: string, objective: string): string
 export declare function isProgressInput(value: unknown): value is ProgressInput
 export declare function isRefereeRecommendation(value: unknown): value is RefereeRecommendation
 export declare function comparableFailure(output: string): string

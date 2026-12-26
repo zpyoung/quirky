@@ -35,7 +35,8 @@ export type PiProgressGuardState = {
   stopped: boolean
   mode: PiProgressMode
   scope: string
-  verificationPending: boolean
+  /** Null when verification state is unavailable or transiently unreadable: suppress. */
+  verificationPending: boolean | null
 }
 
 export type PiRpcProgressRecoveryOptions = {
@@ -54,7 +55,7 @@ export type PiRpcProgressRecoveryOptions = {
   consultAvailable?: () => boolean | Promise<boolean>
   /**
    * Real candidate-checkpoint preview text from the guarded candidate surface (#1713), looked
-   * up under the stable lane-1 objective revision; null when no candidate is recorded there.
+   * up under the stable objective revision; null when no candidate is recorded there.
    */
   checkpointPreview?: () => Promise<string | null>
   /**
@@ -248,7 +249,12 @@ export class PiRpcProgressRecovery {
     if (this.options.guard === undefined) {
       return null
     }
-    return this.options.guard().catch(() => null)
+    return this.options.guard().catch(() => ({
+      stopped: false,
+      mode: 'off' as PiProgressMode,
+      scope: '',
+      verificationPending: null
+    }))
   }
 
   /**
@@ -312,6 +318,9 @@ export class PiRpcProgressRecovery {
     // Pending verification (check plan, CI, or an active correction) suppresses guidance
     // outright; the ladder does not advance while it stands.
     const guardStart = await this.readGuard()
+    if (guardStart?.verificationPending === null) {
+      return this.record('suppressed', step, 'verification_unavailable', finding, key)
+    }
     if (guardStart?.verificationPending === true) {
       return this.record('suppressed', step, 'verification_pending', finding, key)
     }
@@ -353,17 +362,22 @@ export class PiRpcProgressRecovery {
           : await this.options.checkpointPreview().catch(() => null)
     }
     const guardAfter = await this.readGuard()
-    const stale =
-      this.generation !== generation ||
-      (guardAfter !== null &&
-        (guardAfter.stopped ||
-          guardAfter.mode !== mode ||
-          guardAfter.scope !== scope ||
-          guardAfter.verificationPending))
-    if (stale) {
-      const reason =
-        guardAfter?.verificationPending === true ? 'verification_pending' : 'stale_after_lookup'
-      return this.record('suppressed', step, reason, finding, key)
+    let staleReason: string | null = null
+    if (guardAfter?.verificationPending === true) {
+      staleReason = 'verification_pending'
+    } else if (guardAfter?.verificationPending === null) {
+      staleReason = 'verification_unavailable'
+    } else if (
+      guardAfter !== null &&
+      (guardAfter.stopped || guardAfter.mode !== mode || guardAfter.scope !== scope)
+    ) {
+      staleReason = 'stale_after_lookup'
+    }
+    if (this.generation !== generation) {
+      staleReason ??= 'stale_after_lookup'
+    }
+    if (staleReason !== null) {
+      return this.record('suppressed', step, staleReason, finding, key)
     }
 
     this.actedDigests.add(short)

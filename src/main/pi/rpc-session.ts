@@ -73,10 +73,10 @@ export type PiRpcSessionDeps = {
   progressMode?: PiProgressMode | (() => PiProgressMode)
   /** Whether an independent consult surface is installed on this host (FAB-56 offers). */
   consultAvailable?: () => boolean
-  /** Real candidate-checkpoint preview text under the lane-1 revision (#1713); null when none. */
+  /** Real candidate-checkpoint preview text under the stable objective revision (#1713); null when none. */
   checkpointPreview?: (sessionId: string) => Promise<string | null>
-  /** Whether the check plan shows pending verification for this chat (FAB-52/FAB-49 port). */
-  verificationPending?: (sessionId: string) => Promise<boolean>
+  /** Whether the check plan shows pending verification for this chat; null when unknown. */
+  verificationPending?: (sessionId: string) => Promise<boolean | null>
 }
 
 /** Both repeat messages Pi already streamed, so a long run can push them past the line limit. */
@@ -245,14 +245,20 @@ export class PiRpcSession {
                   deps.checkpointPreview?.(input.identity.sessionId) ?? Promise.resolve(null)
               }
             : {}),
-          guard: async () => ({
-            stopped: this.turns.stopSignal.aborted,
-            mode: resolveProgressMode(),
-            scope: this.progress?.objectiveScope() ?? '',
-            verificationPending: deps.verificationPending
-              ? await deps.verificationPending(input.identity.sessionId).catch(() => false)
-              : false
-          }),
+          guard: async () => {
+            // Read stop, mode and scope only after the verification await settles, so a
+            // stop landing during that read is never captured in a stale snapshot; unknown
+            // verification (null) suppresses guidance rather than reading as safe.
+            const verificationPending = deps.verificationPending
+              ? await deps.verificationPending(input.identity.sessionId).catch(() => null)
+              : null
+            return {
+              stopped: this.turns.stopSignal.aborted,
+              mode: resolveProgressMode(),
+              scope: this.progress?.objectiveScope() ?? '',
+              verificationPending
+            }
+          },
           priorEvidence: priorGuidanceTexts
         })
       : null
