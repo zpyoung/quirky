@@ -108,11 +108,20 @@ const takeover = ({
     check('the worker of the first host was ended', profile.isRunning(replaced), false)
     check('the first host still runs', profile.isRunning(first.pid), true)
     check('a person is asked about an unproven edit', has(settled, 'Was this edit'), asks)
-    check(
-      'an edit that never began is shown as failed',
-      texts(settled, 'tool').some(EDIT_NOT_MADE),
-      fails || asks
-    )
+    if (at === 'after the first edit') {
+      // The edit was made and receipted: its row may read interrupted, but never failed.
+      check(
+        'a made edit is not shown as failed',
+        texts(settled, 'tool').includes('apply_edit failed'),
+        false
+      )
+    } else {
+      check(
+        'an edit that never began is shown as failed',
+        texts(settled, 'tool').some(EDIT_NOT_MADE),
+        fails || asks
+      )
+    }
     const { fence } = settled
     check('the second host has a later fence', fence > runtimeFence, true)
     const { pid } = await profile.workerProcess()

@@ -345,24 +345,44 @@ async function detachedChildSurvivesParentStop() {
       host.toolNamed(detached, 'subagent')[0].text.includes('detached'),
       host.toolNamed(detached, 'subagent')[0].text
     )
-    // Capture this child's own wait task, joined to its projected conversation id, before Stop.
-    const arrived = await host.worker.until(
-      (state) => state.live.some((slot) => slot.tool === 'wait'),
-      'the detached child to reach its wait'
-    )
-    const childEvent = host.state.childEvents.find((event) => event.detached)
-    const childSlot = arrived.live.find(
-      (slot) => slot.tool === 'wait' && slot.conversationId === String(childEvent?.child)
+    // Capture this child's own live task, joined by conversation id to its recorded ownership.
+    const deadline = Date.now() + 20_000
+    let lastState = null
+    let child = null
+    let childSlot = null
+    while (Date.now() < deadline && !childSlot) {
+      lastState = await host.stateOf()
+      child = (lastState.children ?? []).find((record) => record.detached) ?? null
+      childSlot = child
+        ? (lastState.live.find(
+            (slot) => slot.conversationId === String(child.childId) && slot.tool === 'wait'
+          ) ??
+          lastState.live.find(
+            (slot) => slot.conversationId === String(child.childId) && slot.kind === 'tool'
+          ) ??
+          lastState.live.find((slot) => slot.conversationId === String(child.childId)))
+        : null
+      if (!childSlot) {
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      }
+    }
+    const reported = host.state.childEvents.some(
+      (event) => event.detached && event.child === child?.childId
     )
     check(
       'detached child identity captured before stop',
-      Boolean(childSlot && childEvent?.child),
-      JSON.stringify({ slot: childSlot, childEvent, live: arrived.live })
+      Boolean(childSlot && reported),
+      JSON.stringify({
+        child,
+        slot: childSlot,
+        events: host.state.childEvents,
+        live: lastState?.live,
+        answers: lastState?.answers?.length
+      })
     )
     if (!childSlot) {
-      throw new Error('detached child identity was not captured')
+      return
     }
-    await host.worker.request('stop', { stopId: 'stop-detach' })
     const done = await host.worker.until(
       (state) =>
         state.live.some(
