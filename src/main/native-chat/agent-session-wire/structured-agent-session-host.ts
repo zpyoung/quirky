@@ -31,6 +31,7 @@ import * as lifetime from './structured-agent-session-conversation-lifetime'
 import type { StructuredAgentSessionAttachContext } from './structured-agent-session-attach-context'
 import { createStructuredAgentSessionTabSurface as createTabs } from './structured-agent-session-host-tabs'
 import {
+  hostInitiatedSessionMutations,
   structuredAgentSessionMutationDelegates as createMutations,
   type StructuredAgentSessionMutationContext
 } from './structured-agent-session-host-mutations'
@@ -97,7 +98,8 @@ export class StructuredAgentSessionHost {
   )
   readonly chatRecords = createHostChatRecords(
     () => this.deps,
-    (sessionId) => this.consultLifecycle?.delegationOf?.(sessionId) ?? null
+    (sessionId) => this.consultLifecycle?.delegationOf?.(sessionId) ?? null,
+    () => hostInitiatedSessionMutations(() => this.mutationContext())
   )
   /** What `agentSession.context` reads and changes. */
   readonly chatContext = this.chatRecords.chatContext

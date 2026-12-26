@@ -1,4 +1,6 @@
 import { HarnessBridgeRecords } from '../../pi/harness-bridge/harness-bridge-records'
+import { harnessStarts } from '../../pi/harness-bridge/harness-start-record'
+import type { HostInitiatedSessionMutations } from './structured-agent-session-host-mutations'
 import {
   createHostChangeOwnership,
   type HostChangeOwnership
@@ -16,16 +18,41 @@ import type { StructuredAgentSessionHostDeps } from './structured-agent-session-
 /** What a host stores about a chat beside its journal, and forgets with it. */
 export function createHostChatRecords(
   deps: () => StructuredAgentSessionHostDeps,
-  delegationOf: (sessionId: string) => ChatDelegation | null = () => null
+  delegationOf: (sessionId: string) => ChatDelegation | null = () => null,
+  mutations?: () => HostInitiatedSessionMutations
 ) {
   const harnessRecords = new HarnessBridgeRecords(() => deps().journalDatabase)
   const fileChangeNotes = new FileChangeNotes(() => deps().journalDatabase)
   const turnUndos = new TurnUndoRecords(() => deps().journalDatabase)
   const freshStarts = new FreshStartRecords(() => deps().journalDatabase)
+  // A late CI failure resumes only chats whose person turned check-correction on at their last start.
+  const sendCorrection = async (input: {
+    sessionId: string
+    text: string
+    clientOperationId: string
+  }) => {
+    const hostMutations = mutations?.()
+    if (!hostMutations) {
+      return 'refused' as const
+    }
+    const result = await hostMutations.sendTurn(input.sessionId, input.text, {
+      clientOperationId: input.clientOperationId,
+      callerKey: 'host:ci-resume'
+    })
+    if (!result.ok) {
+      return 'refused' as const
+    }
+    return 'queued' in result.value ? ('queued' as const) : ('sent' as const)
+  }
+  const correctionTurnedOn = (sessionId: string): boolean =>
+    harnessStarts(harnessRecords, sessionId)
+      .at(-1)
+      ?.configuration.modules.includes('check-correction') ?? false
   const checkPlan = createHostCheckPlan(
     deps,
     (sessionId) => freshStarts.replacedRequest(sessionId),
-    (sessionId) => changeOwnership.held(sessionId)
+    (sessionId) => changeOwnership.held(sessionId),
+    mutations ? { send: sendCorrection, correctionTurnedOn } : undefined
   )
   const changeOwnership: HostChangeOwnership = createHostChangeOwnership(
     deps,

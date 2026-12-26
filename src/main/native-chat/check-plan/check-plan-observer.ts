@@ -42,6 +42,8 @@ export type CheckPlanObserverDeps = {
   replaced?: (sessionId: string, checklist: VerificationChecklist) => VerificationChecklist
   /** Tests drive this; production takes the default. */
   ciPollMs?: number
+  /** A CI read landed for this chat; the host may resume it from that result. */
+  afterCiRead?: (sessionId: string, review: ChatReviewLink | null) => Promise<void> | void
 }
 
 // weak so an idle-released journal is not kept alive by the observer
@@ -503,6 +505,7 @@ export class CheckPlanObserver {
     const shown = (await this.deps.withOutcome?.(sessionId, checklist, moment)) ?? checklist
     await this.updateLeft(sessionId, state)
     await this.publish(sessionId, state, turn, shown)
+    await this.deps.afterCiRead?.(sessionId, state.review)
   }
 
   private async updateLeft(sessionId: string, state: SessionState): Promise<void> {

@@ -33,17 +33,21 @@ import {
   type CheckBindings,
   type JudgedChecks
 } from './check-verdicts'
-import { ciOutcome, type ReadCiChecks } from './ci-check-evidence'
+import {
+  readCiChecks,
+  readOpenCiChecks,
+  type CiReadDeps,
+  type CiSituation,
+  type ReadCiChecks
+} from './ci-check-evidence'
 import { permittedRun } from './command-words'
 import { evidenceId } from './evidence-id'
 import { endOf } from './finished-check-run'
 import { readPolicyText } from './policy-in-force'
 import {
   changedSince,
-  commitCheckInput,
   MOVED_ON,
   readWorkspaceCheckInput,
-  workspaceCommit,
   type WorkspaceCheckInput
 } from './workspace-check-input'
 
@@ -211,72 +215,39 @@ export class CheckPlanService {
     review: ChatReviewLink,
     justRead: string | null
   ): Promise<{ read: boolean; waiting: boolean }> {
-    const directory = await this.deps.directory(sessionId)
-    const stored = this.deps.records.plan(sessionId)
-    if (directory === null || !stored) {
-      return { read: false, waiting: false }
-    }
-    const { policy } = policyInForce(stored.baseline.policyText, await readPolicyText(directory))
-    const checks = (policy?.checks ?? []).filter(({ ci }) => ci)
-    const commit = checks.length > 0 ? await workspaceCommit(directory) : null
-    const statuses = () => {
-      const records = this.deps.records.results(sessionId)
-      return checks.map(
-        (check) => records.find(({ id }) => id === `ci:${commit}:${check.id}`)?.result.status
-      )
-    }
-    const read =
-      commit !== null && commit !== justRead && statuses().some((status) => status !== 'passed')
-    if (read) {
-      await this.readCi(sessionId, review, commit)
-    }
-    return { read, waiting: commit !== null && statuses().includes('pending') }
+    return readOpenCiChecks(this.ciDeps(), sessionId, review, justRead)
   }
 
   /** Reads CI for `head`; `null` means the commit the workspace is on. */
-  async readCi(sessionId: string, review: ChatReviewLink, head: string | null): Promise<void> {
+  async readCi(
+    sessionId: string,
+    review: ChatReviewLink,
+    head: string | null
+  ): Promise<StoredCheck[]> {
+    return readCiChecks(this.ciDeps(), sessionId, review, head)
+  }
+
+  private ciDeps(): CiReadDeps {
+    return {
+      records: this.deps.records,
+      directory: this.deps.directory,
+      situation: (sessionId) => this.ciSituation(sessionId),
+      readCi: this.deps.readCi,
+      time: () => this.time()
+    }
+  }
+
+  private async ciSituation(sessionId: string): Promise<CiSituation | null> {
     const situation = await this.situation(sessionId)
-    const checks = situation?.policy?.checks.filter(({ ci }) => ci) ?? []
-    if (!situation || checks.length === 0) {
-      return
+    if (!situation) {
+      return null
     }
-    const { directory, bindings } = situation
-    const commit = head ?? (await workspaceCommit(directory))
-    const input = commit && (await commitCheckInput(directory, commit))
-    const reported = input && (await this.deps.readCi(directory, review, commit))
-    if (!input || !reported || reported.length === 0) {
-      return
-    }
-    for (const check of checks) {
-      const { status, reason, url, startedAt } = ciOutcome(check.ci ?? [], reported)
-      const recordId = `ci:${commit}:${check.id}`
-      const known = this.deps.records.results(sessionId)
-      const own = known.find(({ id }) => id === recordId)
-      // A run from before this scope was approved can't speak for it.
-      const inScope =
-        situation.requirementsSince === null ||
-        (startedAt !== null && startedAt >= situation.requirementsSince)
-      const expected = checkExpectation(
-        { check, files: [] },
-        {
-          ...bindings,
-          input,
-          requirementRevision: inScope ? bindings.requirementRevision : null
-        }
-      )
-      const evidence = `ci:${commit.slice(0, 12)}:${check.id}`
-      this.deps.records.saveResult(sessionId, recordId, {
-        result: {
-          ...expected,
-          attempt: own?.result.attempt ?? lastAttempt(expected, known) + 1,
-          status,
-          reason,
-          observedAt: this.time(),
-          evidence: [{ id: evidence, digest: null }]
-        },
-        files: [],
-        urls: url ? { [evidence]: url } : {}
-      })
+    const checks = (situation.policy?.checks ?? []).filter(({ ci }) => ci)
+    return {
+      directory: situation.directory,
+      checks,
+      bindings: situation.bindings,
+      requirementsSince: situation.requirementsSince
     }
   }
 

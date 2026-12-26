@@ -29,6 +29,8 @@ export type RecordedCheck = {
   urls: Record<string, string>
   /** When the record first said this: CI's answer is read again and again. */
   since?: string
+  /** The provider run this CI result came from, when CI named one; the attempt binding of a watch. */
+  ciRun?: { runId: string | null; checkRunId: string | null }
 }
 
 /** A check that fails on the workspace's present contents, with the result that says so. */
