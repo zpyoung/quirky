@@ -8,7 +8,8 @@ import { ownerActor } from '../evidence/owner-actor'
 import { shortlistFreezeDigest } from '../evidence/search-objective'
 import { frontierIdOf } from '../search/frontier-publishing'
 import { searchStateSchema } from '../search/search-state'
-import { finalSearchSpendTotal } from '../search/search-spend'
+import { finalOneTimeTotal } from '../search/search-spend'
+import type { FrozenPlan } from './experiment-plan'
 import type { StateKey } from '../records/evaluation-records'
 import { addSampleExperiment } from '../seeds/recorded-attempts-sample'
 import {
@@ -56,7 +57,7 @@ import {
   revisionKey,
   type DeliverySnapshot
 } from './payback-delivery'
-import { trialEvidence } from './trial-ledger'
+import { trialEvidence, type TrialLedger } from './trial-ledger'
 import { buildTrialSchedule } from './trial-schedule'
 
 const LIST_LIMIT = 50
@@ -189,16 +190,21 @@ function resultsOf(store: RecordedStore, wanted: string) {
 }
 
 /**
- * Search spend whose frozen shortlist this plan compares, joined by receipt identity, or
- * null while any part is unknown or in another currency. Equal totals never fold distinct
- * searches together: each search's operations are summed unless the same receipt repeats.
+ * One-time development spend joined by receipt identity: the search spend behind this
+ * plan's frozen shortlist plus this plan's own trial and qualification operations,
+ * shared charges counted once. Null while any attributable part is unknown, still
+ * running, or in another currency; equal totals never fold distinct searches together.
  */
-function searchOneTimeMicros(
+function oneTimeMicrosOf(
   store: RecordedStore,
-  shortlistDigest: string | null,
-  currency: string
+  frozen: FrozenPlan,
+  ledger: TrialLedger
 ): number | null {
-  if (shortlistDigest === null || `${currency.toLowerCase()}-micros` !== COST_UNIT) {
+  const { shortlistDigest, limits } = frozen.plan
+  if (shortlistDigest === null || `${limits.currency.toLowerCase()}-micros` !== COST_UNIT) {
+    return null
+  }
+  if (ledger.phase === 'running' || ledger.awaitedUsage.length > 0) {
     return null
   }
   const keys = [
@@ -219,7 +225,7 @@ function searchOneTimeMicros(
   ) {
     return null
   }
-  return finalSearchSpendTotal(matching)
+  return finalOneTimeTotal(matching, ledger.budget)
 }
 
 /** One read's delivery outcomes, under the rule in force. Late corrections land in the next read. */
@@ -259,7 +265,7 @@ function paybackOf(
     frozen,
     trialEvidence(frozen, plan.ledger),
     verdicts,
-    searchOneTimeMicros(store, frozen.plan.shortlistDigest, frozen.plan.limits.currency),
+    oneTimeMicrosOf(store, frozen, plan.ledger),
     volume,
     horizonMonths,
     (arm) =>

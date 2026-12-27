@@ -12,7 +12,13 @@ import {
 } from './search-budget'
 import type { SearchPolicy } from './search-policy'
 import { objectiveWith } from './search-scenario.fixture'
-import { combinedSearchSpend, finalSearchSpendTotal, searchSpend } from './search-spend'
+import {
+  combinedSearchSpend,
+  finalOneTimeTotal,
+  finalOperationSpends,
+  finalSearchSpendTotal,
+  searchSpend
+} from './search-spend'
 import type { SearchAttempt } from './search-state'
 
 const digest = 'a'.repeat(64)
@@ -275,5 +281,19 @@ describe('search spend', () => {
     let released = unwrap(reserveDraft(opened, policy, unsent, 'search-1', 0))
     released = releaseUnsent(released, unsent.attemptId)
     expect(finalSearchSpendTotal([{ searchId: 'search-1', budget: released }])).toBe(0)
+  })
+
+  it('joins search and qualification charges, counting a shared receipt once', () => {
+    const search35 = [{ searchId: 'search-1', budget: spentBudget('search-1', 'attempt-1', 35) }]
+    const trial5 = spentBudget('search-9', 'attempt-2', 5)
+    expect(finalOneTimeTotal(search35, trial5)).toBe(40)
+    const search40 = [{ searchId: 'search-1', budget: spentBudget('search-1', 'attempt-1', 40) }]
+    expect(finalOneTimeTotal(search40, trial5)).toBe(45)
+    const shared5 = spentBudget('search-1', 'attempt-1', 5)
+    expect(finalOneTimeTotal([{ searchId: 'search-1', budget: shared5 }], shared5)).toBe(5)
+    const shared7 = spentBudget('search-1', 'attempt-1', 7)
+    expect(finalOneTimeTotal([{ searchId: 'search-1', budget: shared5 }], shared7)).toBeNull()
+    expect(finalOperationSpends(trial5)?.map(({ spentMicros }) => spentMicros)).toEqual([5])
+    expect(finalOperationSpends(spentBudget('search-9', 'attempt-2', 5, false))).toBeNull()
   })
 })

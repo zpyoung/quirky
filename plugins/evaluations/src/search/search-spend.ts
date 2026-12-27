@@ -150,3 +150,66 @@ export function finalSearchSpendTotal(
     ? combined.totalMicros
     : null
 }
+
+/**
+ * The final charge of every operation that ran in one budget, or null while any ran
+ * operation is interim, assumed or unsafe to add. Released operations never ran and
+ * carry no amount; a budget with no check operation simply has no check charges here,
+ * which is not the same as a check whose cost is unknown.
+ */
+export function finalOperationSpends(budget: SearchState['budget']): OperationSpend[] | null {
+  const summary = searchSpend({ budget })
+  const ran = summary.operations.filter(({ state }) => state !== 'released')
+  if (summary.totalMicros === null || !ran.every(({ isFinal }) => isFinal)) {
+    return null
+  }
+  return ran.every(({ spentMicros }) => spentMicros !== null && Number.isSafeInteger(spentMicros))
+    ? ran
+    : null
+}
+
+/**
+ * One-time development spend joined across ledgers: search receipts plus the linked
+ * plan's own trial and qualification operations. A charge recorded under the same
+ * operation identity in both is counted once at its agreed final amount; disagreement
+ * or ambiguity leaves the total unknown rather than guessed.
+ */
+export function finalOneTimeTotal(
+  searches: readonly { searchId: string; budget: SearchState['budget'] }[],
+  trialBudget: SearchState['budget']
+): number | null {
+  const combined = combinedSearchSpend(searches)
+  const ran = combined.operations.filter(({ state }) => state !== 'released')
+  if (combined.totalMicros === null || !ran.every(({ isFinal }) => isFinal)) {
+    return null
+  }
+  const trial = finalOperationSpends(trialBudget)
+  if (trial === null) {
+    return null
+  }
+  let trialTotal = 0
+  for (const { spentMicros } of trial) {
+    trialTotal += spentMicros ?? 0
+    if (!Number.isSafeInteger(trialTotal)) {
+      return null
+    }
+  }
+  let overlap = 0
+  for (const op of trial) {
+    const matches = ran.filter(({ operationId }) => operationId === op.operationId)
+    if (matches.length > 1) {
+      return null
+    }
+    if (matches.length === 1) {
+      if (matches[0].spentMicros !== op.spentMicros) {
+        return null
+      }
+      overlap += op.spentMicros ?? 0
+      if (!Number.isSafeInteger(overlap)) {
+        return null
+      }
+    }
+  }
+  const total = combined.totalMicros + trialTotal - overlap
+  return Number.isSafeInteger(total) ? total : null
+}

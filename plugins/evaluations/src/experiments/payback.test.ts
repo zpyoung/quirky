@@ -19,7 +19,8 @@ import {
   type PaybackEntry,
   type PaybackInput
 } from './payback'
-import { trialEvidence } from './trial-ledger'
+import { foldTrialLedger, trialEvidence } from './trial-ledger'
+import { finalOperationSpends } from '../search/search-spend'
 import type { DeliveryArm, DeliveryJoin } from './payback-delivery'
 import type { TrialEvidence } from './trial-result'
 import { buildTrialSchedule } from './trial-schedule'
@@ -336,6 +337,22 @@ describe('armPaybackOf', () => {
     expect(arm.successes).toBe(schedule.length)
     expect(arm.perSuccessMicros).toBe(Math.ceil((schedule.length * 100 + 50) / schedule.length))
     expect(armPaybackOf(evidence, 'candidate', null).successes).toBeNull()
+  })
+
+  it('reads no check charge as known and an unsettled check charge as unknown', () => {
+    const frozen = freezeFixture()
+    const ledger = runFixture(frozen, improves)
+    expect(finalOperationSpends(ledger.budget)).not.toBeNull()
+    const [trial] = buildTrialSchedule(frozen)
+    const checked = foldTrialLedger(frozen, ledger, {
+      type: 'reserve-check',
+      checkId: 'check-1',
+      operationId: trial.operationId,
+      bound: { costMicros: 1, activeMs: 50 },
+      now: 2
+    })
+    expect(checked.outcome.ok).toBe(true)
+    expect(finalOperationSpends(checked.ledger.budget)).toBeNull()
   })
 })
 

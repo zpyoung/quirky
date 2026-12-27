@@ -495,7 +495,12 @@ it('ranks two eligible experiments by the conservative figure the panel shows, a
   const deliveredAt = start + day
   // Synthetic test fixture only: seeds a shortlist approval the recorded path cannot
   // produce. Production approval and provider authority are untouched by this bypass.
-  const seedEligible = (setup: string, candidateCost: number, searchId: string) => {
+  const seedEligible = (
+    setup: string,
+    candidateCost: number,
+    searchId: string,
+    searchMicros: number
+  ) => {
     const experimentId = add({
       candidates: [{ id: 'shorter', name: 'Shorter setup', setup }]
     })
@@ -544,7 +549,7 @@ it('ranks two eligible experiments by the conservative figure the panel shows, a
       ...new Set(schedule.filter(({ armId }) => armId === 'current').map(({ caseId }) => caseId))
     ].sort()
     const costOf = (trial: { armId: string }) =>
-      trial.armId === 'shorter' ? candidateCost : 1_600_000
+      trial.armId === 'shorter' ? candidateCost : 1_500_000
     const ledger = runFixture(
       frozen,
       (trial) => ({
@@ -623,7 +628,7 @@ it('ranks two eligible experiments by the conservative figure the panel shows, a
       order: [],
       bestAttemptId: null,
       attemptsSinceProgress: 0,
-      budget: spentSearchBudget(searchId, 40_000_000),
+      budget: spentSearchBudget(searchId, searchMicros),
       shortlist,
       stopReason: null,
       openedAt: now,
@@ -635,8 +640,8 @@ it('ranks two eligible experiments by the conservative figure the panel shows, a
     )
     return { experimentId, frozen }
   }
-  const first = seedEligible('Alpha setup.', 2_400_000, 'search-a')
-  const second = seedEligible('Beta setup.', 3_000_000, 'search-b')
+  const first = seedEligible('Alpha setup.', 1_000_000, 'search-a', 35_000_000)
+  const second = seedEligible('Beta setup.', 2_000_000, 'search-b', 40_000_000)
   const outcomes = new OutcomeLedger(db, store.projectKey)
   const say = (issueKey: string, fact: string, value: string, at: number) => ({
     id: observationId(issueKey, fact, value, at),
@@ -716,6 +721,7 @@ it('ranks two eligible experiments by the conservative figure the panel shows, a
       z.object({
         experimentId: z.string(),
         isEligible: z.boolean(),
+        oneTimeMicros: z.number().nullable(),
         projectedNetMicros: z.number().nullable(),
         conservativeProjectedNetMicros: z.number().nullable(),
         realizedUnitSavingsMicros: z.number().nullable(),
@@ -732,10 +738,12 @@ it('ranks two eligible experiments by the conservative figure the panel shows, a
   }
   expect(alpha.reasons.map(({ code }) => code)).toEqual([])
   expect(beta.reasons.map(({ code }) => code)).toEqual([])
-  expect(alpha.projectedNetMicros).toBe(760_000_000)
-  expect(beta.projectedNetMicros).toBe(160_000_000)
+  expect(alpha.oneTimeMicros).toBe(40_000_000)
+  expect(beta.oneTimeMicros).toBe(47_000_000)
+  expect(alpha.projectedNetMicros).toBe(1_960_000_000)
+  expect(beta.projectedNetMicros).toBe(953_000_000)
   expect(alpha.conservativeProjectedNetMicros).toBe(60_000_000)
-  expect(beta.conservativeProjectedNetMicros).toBe(160_000_000)
+  expect(beta.conservativeProjectedNetMicros).toBe(753_000_000)
   expect(alpha.realizedUnitSavingsMicros).toBe(100_000)
   expect(beta.realizedUnitSavingsMicros).toBe(800_000)
   expect(parsed.paybackRanking.slice(0, 2).map(({ experimentId }) => experimentId)).toEqual([
