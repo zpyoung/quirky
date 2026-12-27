@@ -89,7 +89,13 @@ export const CALLERS = {
     caller: { kind: 'paired-device', deviceId: 'phone-1' }
   },
   /** The command line on the server's own computer. */
-  commandLine: { clientKind: 'runtime', caller: { kind: 'local-cli' } }
+  commandLine: { clientKind: 'runtime', caller: { kind: 'local-cli' } },
+  /**
+   * The local-owner transport, as the CLI sends it: a local-cli caller with no clientKind.
+   * Only this shape passes requireLocalOwner for project grants, and only it reads the
+   * plugin list unfiltered (consent fingerprints included). Disposable checks only.
+   */
+  localOwner: { caller: { kind: 'local-cli' } }
 }
 
 /** A Pi-Bolt chat server with its workspace, a stand-in model and the plugin as it ships.

@@ -307,9 +307,9 @@ async function runCombinedResourceChecks(command, only, print = console.log) {
       await chat.answered(
         'plugins.grantProjects',
         { pluginKey: RESOURCES, projectKeys: [projectKey] },
-        CALLERS.desktop
+        CALLERS.localOwner
       )
-      const listPlugins = () => chat.answered('plugins.list', undefined, CALLERS.desktop)
+      const listPlugins = () => chat.answered('plugins.list', undefined, CALLERS.localOwner)
       const entryOf = async () =>
         (await listPlugins()).find(({ pluginKey: key }) => key === RESOURCES)
       const fingerprint = await eventually('Project Resources consent fingerprint', async () => {
