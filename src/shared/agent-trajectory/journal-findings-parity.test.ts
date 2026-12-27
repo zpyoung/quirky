@@ -95,6 +95,13 @@ function findingsOf(events: readonly TrajectoryEvent[]) {
     ({ origin }) => isTrajectoryUnknown(origin) || !('parent' in origin)
   )
   return {
+    turnOutcomes: events
+      .filter(
+        (event): event is Extract<TrajectoryEvent, { type: 'settlement' }> =>
+          event.type === 'settlement' && event.target === 'turn'
+      )
+      .map((event) => outcomeText(event.outcome))
+      .sort(),
     graphOutcomes: graph.attempts.map(({ outcome }) => outcomeText(outcome)).sort(),
     summaryOutcomes: summaries.map(({ outcome }) => outcomeText(outcome)).sort(),
     parentOutcomes: topLevel.map(({ outcome }) => outcomeText(outcome)).sort(),
@@ -130,7 +137,11 @@ describe('summarizer and matcher findings parity across agents', () => {
     for (const agent of JOURNAL_TRAJECTORY_AGENTS) {
       const held = await readBack(storyEvents(agent, 'success'))
       const found = findingsOf(held)
-      expect(found.parentOutcomes).toEqual(['success'])
+      // Real turn outcomes are proved by the turn settlement records themselves. The
+      // graph attempt outcome stays honestly missing: journal capture settles turns,
+      // never attempts, and no attempt ending is fabricated from them.
+      expect(found.turnOutcomes).toEqual(['success'])
+      expect(found.parentOutcomes).toEqual(['unknown'])
       // The child attempt's turns no journal records, so its ending stays honestly unknown.
       expect(found.childOutcomes).toEqual(['unknown'])
     }
@@ -155,6 +166,8 @@ describe('summarizer and matcher findings parity across agents', () => {
     expect(found[1].findings.failedTools).toBe(3)
     expect(found[0].findings.summaryOutcomes).toEqual(found[1].findings.summaryOutcomes)
     expect(found[0].findings.summaryOutcomes).not.toContain('success')
+    expect(found[0].findings.turnOutcomes).toEqual(['failure'])
+    expect(found[1].findings.turnOutcomes).toEqual(['failure'])
     expect(found[1].findings.patterns).toEqual(found[0].findings.patterns)
   })
 })
@@ -219,8 +232,38 @@ describe('a synthetic Pi-shaped peer on the same repeated-failure story', () => 
     expect(peer.patterns).toEqual(['identical-failure-retry'])
 
     const journal = findingsOf(storyEvents('codex', 'repeated-failure'))
-    expect(journal.summaryOutcomes).toEqual(peer.summaryOutcomes)
+    // Same recognised failure, distinct settlement kinds: the journal proves it at turn
+    // scope only, the peer at attempt scope. Neither is upgraded into the other.
+    expect(journal.turnOutcomes).toEqual(['failure'])
+    expect(journal.summaryOutcomes).toEqual(['unknown'])
+    expect(peer.summaryOutcomes).toEqual(['failure'])
     expect(journal.failedTools).toBe(peer.failedTools)
+  })
+})
+
+describe('a settled turn followed by open work', () => {
+  it('never lets the earlier turn success close the attempt on either agent', () => {
+    for (const agent of JOURNAL_TRAJECTORY_AGENTS) {
+      const journal = new FixtureJournal(agent)
+      const settled = journal.turn('turn-settled', {
+        state: 'running',
+        startedAt: Date.UTC(2026, 11, 24, 10)
+      })
+      journal.prompt('prompt-settled', settled)
+      journal.command('done-1', settled, 'success')
+      journal.turn('turn-settled', { state: 'completed', outcome: 'success' })
+      const open = journal.turn('turn-open', {
+        state: 'running',
+        startedAt: Date.UTC(2026, 11, 24, 10, 1)
+      })
+      journal.prompt('prompt-open', open)
+      journal.command('done-2', open, 'success')
+      const found = findingsOf(eventsOf(agent, journal.items))
+      expect(found.turnOutcomes).toEqual(['success'])
+      expect(found.parentOutcomes.length).toBeGreaterThan(0)
+      expect(found.parentOutcomes.every((outcome) => outcome === 'unknown')).toBe(true)
+      expect(found.summaryOutcomes).not.toContain('success')
+    }
   })
 })
 

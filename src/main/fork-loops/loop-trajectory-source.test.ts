@@ -134,14 +134,14 @@ function harness(
   ]
   // SAFETY: fakes carry only the fields the provider reads; the real services type the rest.
   const record = makeRecord('sess-1', 'folder:folder-1')
-  // Checked shape compatible with the revoked flag once CollectedTrace declares it:
-  // the fixture builds a real trace (real coverage counts) and adds the flag only when asked.
-  const collected: CollectedTrace & { revoked?: boolean } = {
+  // A real trace with a genuine revoked flag, compatible with the declared field:
+  // every fixture trace answers the revocation question explicitly.
+  const collected: CollectedTrace & { revoked: boolean } = {
     collection: 'collection-1',
     events,
     session: 'handle-1',
     coverage: { refused: 0, removed: 0, missing: 0 },
-    ...(over.revoked === undefined ? {} : { revoked: over.revoked })
+    revoked: over.revoked ?? false
   }
   const service = {
     status: async () => ({

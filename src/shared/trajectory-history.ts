@@ -5,8 +5,7 @@ import {
   projectTrajectory,
   type Known,
   type TrajectoryAttempt as GraphAttempt,
-  type TrajectoryEvent,
-  type TrajectoryOutcome
+  type TrajectoryEvent
 } from '../packages/plugin-sdk/trajectory'
 import {
   TRAJECTORY_HISTORY_LIMITS,
@@ -185,28 +184,6 @@ function stepsOf(
   })
 }
 
-/**
- * The attempt's ending. Turn-based harnesses (journal capture, Pi host settlement) settle
- * turns and never attempts, so the graph's attempt outcome stays missing there; the last
- * turn settlement in delivery order is that attempt's ending. No settlement of either
- * kind means no ending is known, and nothing is invented.
- */
-function attemptOutcome(
-  attempt: GraphAttempt,
-  steps: readonly TrajectoryHistoryStep[]
-): Known<TrajectoryOutcome> {
-  if (!isTrajectoryUnknown(attempt.outcome)) {
-    return attempt.outcome
-  }
-  for (let index = steps.length - 1; index >= 0; index -= 1) {
-    const step = steps[index]
-    if (step.type === 'settlement' && step.outcome !== null && !isTrajectoryUnknown(step.outcome)) {
-      return step.outcome
-    }
-  }
-  return attempt.outcome
-}
-
 function summarizeAttempt(
   attempt: GraphAttempt,
   eventsById: ReadonlyMap<string, TrajectoryEvent>
@@ -230,7 +207,7 @@ function summarizeAttempt(
     },
     sessions: [...attempt.sessions].sort(),
     origin: attempt.origin,
-    outcome: attemptOutcome(attempt, allSteps),
+    outcome: attempt.outcome,
     steps: allSteps.slice(0, cap),
     stepsTotal: allSteps.length,
     stepsTruncated: allSteps.length > cap,

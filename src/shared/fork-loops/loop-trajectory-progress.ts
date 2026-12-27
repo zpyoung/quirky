@@ -256,9 +256,21 @@ function keptEvents(events: readonly TrajectoryEvent[], binding: TrajectoryProgr
       held.set(key, event)
     }
   }
-  // The summarizer's authoritative order: source sequence first, then observed time, then
-  // id. Timestamps alone would let a skewed clock move a steer across the failures it resets.
-  const kept = [...held.values()].sort((left, right) => {
+  // Order is proved only inside one source and epoch: counters restart per source, so
+  // raw sequences from different sources or epochs claim no relation. Each partition is
+  // ordered by the summarizer's rank (sequence, then observed time, then id); the caller
+  // inserts a gap between partitions so no run is ever joined across an unproved boundary.
+  const partitions = new Map<string, TrajectoryEvent[]>()
+  for (const event of held.values()) {
+    const boundary = JSON.stringify([event.source.id, event.source.epoch])
+    const partition = partitions.get(boundary)
+    if (partition) {
+      partition.push(event)
+    } else {
+      partitions.set(boundary, [event])
+    }
+  }
+  const byRank = (left: TrajectoryEvent, right: TrajectoryEvent): number => {
     const leftSeq = isTrajectoryUnknown(left.source.sequence)
       ? Number.MAX_SAFE_INTEGER
       : left.source.sequence
@@ -274,8 +286,19 @@ function keptEvents(events: readonly TrajectoryEvent[], binding: TrajectoryProgr
       return leftAt < rightAt ? -1 : 1
     }
     return left.id < right.id ? -1 : left.id > right.id ? 1 : 0
-  })
-  return { kept, excluded }
+  }
+  const ordered = [...partitions.entries()]
+    .map(([boundary, events]) => ({ boundary, events: events.sort(byRank) }))
+    .sort((left, right) => {
+      const leftAt = left.events[0] ? atOf(left.events[0]) : null
+      const rightAt = right.events[0] ? atOf(right.events[0]) : null
+      if (leftAt !== rightAt) {
+        return (leftAt ?? Infinity) - (rightAt ?? Infinity)
+      }
+      return left.boundary < right.boundary ? -1 : left.boundary > right.boundary ? 1 : 0
+    })
+    .map(({ events }) => events)
+  return { partitions: ordered, excluded }
 }
 
 /**
@@ -288,27 +311,37 @@ export function trajectoryProgressEvents(
   events: readonly TrajectoryEvent[],
   binding: TrajectoryProgressBinding
 ): ProgressMatchEvent[] {
-  const { kept, excluded } = keptEvents(events, binding)
+  const { partitions, excluded } = keptEvents(events, binding)
   const mapped: ProgressMatchEvent[] = []
   if (excluded > 0) {
     mapped.push(gapEvent('trajectory-excluded'))
   }
   let gappedAttempt: string | null = null
-  for (const event of kept) {
-    if (isCourseChange(event)) {
-      mapped.push(gapEvent(digest(`course:${event.id}`)))
+  let firstPartition = true
+  for (const partition of partitions) {
+    if (!firstPartition) {
+      mapped.push(
+        gapEvent(digest(`boundary:${partition[0].source.id}:${partition[0].source.epoch}`))
+      )
       gappedAttempt = null
-      continue
     }
-    const attempt = attemptToken(event, binding)
-    const incomplete = event.coverage.status !== 'complete' || event.coverage.missing.length > 0
-    if (incomplete && gappedAttempt !== attempt) {
-      mapped.push(gapEvent(digest(`incomplete:${event.id}`)))
-      gappedAttempt = attempt
-    }
-    const step = mappedEvent(event, binding)
-    if (step) {
-      mapped.push(step)
+    firstPartition = false
+    for (const event of partition) {
+      if (isCourseChange(event)) {
+        mapped.push(gapEvent(digest(`course:${event.id}`)))
+        gappedAttempt = null
+        continue
+      }
+      const attempt = attemptToken(event, binding)
+      const incomplete = event.coverage.status !== 'complete' || event.coverage.missing.length > 0
+      if (incomplete && gappedAttempt !== attempt) {
+        mapped.push(gapEvent(digest(`incomplete:${event.id}`)))
+        gappedAttempt = attempt
+      }
+      const step = mappedEvent(event, binding)
+      if (step) {
+        mapped.push(step)
+      }
     }
   }
   return mapped

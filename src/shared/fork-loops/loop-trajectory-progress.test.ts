@@ -22,6 +22,9 @@ function event(
     snapshot?: TrajectoryEvent['snapshot']
     coverage?: TrajectoryEvent['coverage']
     revision?: number
+    sourceId?: string
+    epoch?: string
+    sequence?: number
   } = {}
 ): TrajectoryEvent {
   sequence += 1
@@ -29,7 +32,11 @@ function event(
     version: 1,
     id,
     revision: over.revision ?? 1,
-    source: { id: 'journal', epoch: 'epoch-1', sequence },
+    source: {
+      id: over.sourceId ?? 'journal',
+      epoch: over.epoch ?? 'epoch-1',
+      sequence: over.sequence ?? sequence
+    },
     observedAt: at(sequence),
     scope: {
       project: 'project-1',
@@ -172,6 +179,18 @@ describe('trajectory progress bridge', () => {
     expect(
       patternsOf([failedTool('f1'), failedTool('f2'), incomplete('f3'), failedTool('f4')])
     ).not.toContain('identical-failure-retry')
+  })
+
+  it('never joins identical failures across source or epoch boundaries', () => {
+    const fromA = failedTool('a1', { sourceId: 'source-a', sequence: 1 })
+    const fromA2 = failedTool('a2', { sourceId: 'source-a', sequence: 2 })
+    const fromB = failedTool('b1', { sourceId: 'source-b', sequence: 1 })
+    expect(patternsOf([fromA, fromA2, fromB])).toEqual([])
+    const restarted = failedTool('a3', { sourceId: 'source-a', epoch: 'epoch-2', sequence: 1 })
+    expect(patternsOf([fromA, fromA2, restarted])).toEqual([])
+    expect(
+      patternsOf([fromA, fromA2, failedTool('a3', { sourceId: 'source-a', sequence: 3 })])
+    ).toEqual(['identical-failure-retry'])
   })
 
   it('flags alternating edits with no proven gain', () => {
