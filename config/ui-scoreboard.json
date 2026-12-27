@@ -1816,10 +1816,7 @@
       "id": "finish-20-as-of-evidence",
       "sourceSha": "b7bf6328b568fd5f82bea0c4c3bdab9f712b222e",
       "runId": 52033146117,
-      "specs": [
-        "tests/e2e/evaluations-searches.spec.ts",
-        "tests/e2e/pi-progress-settings.spec.ts"
-      ],
+      "specs": ["tests/e2e/evaluations-searches.spec.ts", "tests/e2e/pi-progress-settings.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     },
     {
@@ -2210,6 +2207,13 @@
       "sourceSha": "6228c9ed8f8947d03f79c5f3df44efee89e5402f",
       "runId": 52043965092,
       "specs": ["tests/e2e/project-resources-agent-policy.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "evaluations-loops-paired-shadow",
+      "sourceSha": "04a92140e85aed3c72ad4c49743bf44a4b06d27e",
+      "runId": 52129259044,
+      "specs": ["tests/e2e/evaluations-loops.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     }
   ]

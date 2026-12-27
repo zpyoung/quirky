@@ -9,6 +9,17 @@ import {
   type LoopConditions,
   type LoopRecommendation
 } from './loop-recommendation'
+import {
+  loopPolicyCandidateDigest,
+  loopPolicyCandidateSchema,
+  type LoopPolicyCandidate
+} from './loop-policy-candidate'
+import {
+  loopPairedComparisonSchema,
+  loopPairedRunSchema,
+  type LoopPairedComparison,
+  type LoopPairedRun
+} from './loop-paired-run'
 import { loopSummarySchema } from './loop-record'
 
 const LOOP = 'loop'
@@ -16,6 +27,9 @@ const LOOP_SYNC = 'loop-sync'
 const LOOP_RECOMMENDATION = 'loop-recommendation'
 const LOOP_POLICY_WITHDRAWAL = 'loop-policy-withdrawal'
 const LOOP_POLICY_CHOICE = 'loop-policy-choice'
+const LOOP_POLICY_CANDIDATE = 'loop-policy-candidate'
+const LOOP_PAIRED_RUN = 'loop-paired-run'
+const LOOP_PAIRED_COMPARISON = 'loop-paired-comparison'
 
 const time = z.number()
 const linkSchema = z.object({
@@ -216,6 +230,81 @@ export class StoredLoops {
     )
   }
 
+  /** A pinned native candidate. Storing it executes and promotes nothing. */
+  saveCandidate(candidate: LoopPolicyCandidate, at: number): void {
+    this.whileObserving(() =>
+      this.put(
+        this.key(loopPolicyCandidateDigest(candidate), LOOP_POLICY_CANDIDATE),
+        candidate,
+        true,
+        at
+      )
+    )
+  }
+
+  candidates(): LoopPolicyCandidate[] {
+    const { projectKey, records } = this
+    return [
+      ...records.openStates(projectKey, LOOP_POLICY_CANDIDATE),
+      ...records.closedStates(projectKey, LOOP_POLICY_CANDIDATE)
+    ].flatMap((key) => {
+      const stored = records.state(key)
+      if (!stored) {
+        return []
+      }
+      const parsed = loopPolicyCandidateSchema.safeParse(stored.state)
+      return parsed.success ? [parsed.data] : []
+    })
+  }
+
+  /** A frozen paired run. Storing it starts no trial by itself. */
+  savePairedRun(run: LoopPairedRun, at: number): void {
+    this.whileObserving(() => this.put(this.key(run.runId, LOOP_PAIRED_RUN), run, true, at))
+  }
+
+  pairedRuns(): LoopPairedRun[] {
+    const { projectKey, records } = this
+    return [
+      ...records.openStates(projectKey, LOOP_PAIRED_RUN),
+      ...records.closedStates(projectKey, LOOP_PAIRED_RUN)
+    ].flatMap((key) => {
+      const stored = records.state(key)
+      if (!stored) {
+        return []
+      }
+      const parsed = loopPairedRunSchema.safeParse(stored.state)
+      return parsed.success ? [parsed.data] : []
+    })
+  }
+
+  /**
+   * The nonacting comparison derived from one run's recorded pairs. Immutable:
+   * the first derivation for a run is kept, later saves for that run are ignored.
+   */
+  saveComparison(comparison: LoopPairedComparison, at: number): void {
+    this.whileObserving(() => {
+      if (this.records.state(this.key(comparison.runId, LOOP_PAIRED_COMPARISON)) !== null) {
+        return
+      }
+      this.put(this.key(comparison.runId, LOOP_PAIRED_COMPARISON), comparison, true, at)
+    })
+  }
+
+  comparisons(): LoopPairedComparison[] {
+    const { projectKey, records } = this
+    return [
+      ...records.openStates(projectKey, LOOP_PAIRED_COMPARISON),
+      ...records.closedStates(projectKey, LOOP_PAIRED_COMPARISON)
+    ].flatMap((key) => {
+      const stored = records.state(key)
+      if (!stored) {
+        return []
+      }
+      const parsed = loopPairedComparisonSchema.safeParse(stored.state)
+      return parsed.success ? [parsed.data] : []
+    })
+  }
+
   recommendations(): LoopRecommendation[] {
     const { projectKey, records } = this
     return [
@@ -304,12 +393,17 @@ export class StoredLoops {
 
 /** Reads nothing, and joins the transaction that deletes the stored runs. */
 export function deleteLoops({ db }: Pick<EvaluationsDb, 'db'>, projectKey: string): void {
-  db.prepare('DELETE FROM evaluation_states WHERE project_key = ? AND kind IN (?, ?, ?, ?, ?)').run(
+  db.prepare(
+    'DELETE FROM evaluation_states WHERE project_key = ? AND kind IN (?, ?, ?, ?, ?, ?, ?, ?)'
+  ).run(
     projectKey,
     LOOP,
     LOOP_SYNC,
     LOOP_RECOMMENDATION,
     LOOP_POLICY_WITHDRAWAL,
-    LOOP_POLICY_CHOICE
+    LOOP_POLICY_CHOICE,
+    LOOP_POLICY_CANDIDATE,
+    LOOP_PAIRED_RUN,
+    LOOP_PAIRED_COMPARISON
   )
 }

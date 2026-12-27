@@ -1,9 +1,9 @@
 import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
-import { answer, isEvaluator, type WithProjectDb } from '../dataset/dataset-commands'
+import { answer, isEvaluator, openDatasets, type WithProjectDb } from '../dataset/dataset-commands'
 import { DatasetProblem } from '../dataset/case-store'
-import { canonicalDigest } from '../evidence/canonical-digest'
-import { sha256Schema } from '../evidence/evidence-records'
+import { epochMsSchema, sha256Schema, tokenSchema } from '../evidence/evidence-records'
+import { trialLimitsSchema } from '../experiments/experiment-plan'
 import { ownerActor } from '../evidence/owner-actor'
 import { issueNamed } from '../outcomes/outcome-commands'
 import { OutcomeLedger } from '../outcomes/outcome-ledger'
@@ -19,6 +19,15 @@ import {
   recommendLoopPolicy,
   type LoopConditions
 } from './loop-recommendation'
+import { buildLoopPolicyCandidate, loopPolicyCandidateDigest } from './loop-policy-candidate'
+import { openFolders } from '../experiments/attempt-folders'
+import {
+  handleLoopPairedAction,
+  isGrantedNow,
+  outcomeRuleDigest,
+  recordedStoreFor
+} from './loop-paired-commands'
+import { scheduleOf, type LoopOpenFolder } from './loop-paired-run'
 import { countLoops, describeLoop, describeLoops, isLoopHistoryComplete } from './loop-report'
 import { StoredLoops } from './loop-store'
 import { syncLoops } from './loop-sync'
@@ -28,7 +37,6 @@ const PANEL_BUDGET_MS = 10_000
 const projectKey = z.string().min(1)
 const loopId = z.string().min(1).max(128)
 
-/** The success rule in force, by digest. Null when the project has none. */
 /**
  * A policy ID counts only when it names a setup this cohort actually ran, or a
  * stored hypothesis for this exact cohort and setup. Foreign IDs are never acted on.
@@ -56,11 +64,6 @@ function isSourcedPolicy(
       own !== null && loopConditionsKey(own) === key && loopPolicyDigestOf(loop) === policyDigest
     )
   })
-}
-
-function outcomeRuleDigest(db: EvaluationsDb, project: string): string | null {
-  const [current] = new OutcomeLedger(db, project).rules()
-  return current === undefined ? null : canonicalDigest('outcome-rule', current.rule)
 }
 
 const readInput = z.discriminatedUnion('view', [
@@ -92,6 +95,22 @@ const actInput = z.discriminatedUnion('action', [
     policyDigest: sha256Schema,
     conditions: loopConditionsSchema
   }),
+  /**
+   * Pins one standing hypothesis to its baseline, the newest dataset freeze and one
+   * shared limits object, for owner-reviewed offline shadow qualification. Inactive:
+   * preparing it runs, spends and adopts nothing.
+   */
+  z.strictObject({
+    projectKey,
+    action: z.literal('prepare-loop-candidate'),
+    conditions: loopConditionsSchema,
+    policyDigest: sha256Schema,
+    baselinePolicyDigest: sha256Schema,
+    minimumUnits: z.number().int().positive(),
+    limits: trialLimitsSchema,
+    reviewerDecisionId: tokenSchema,
+    approvalExpiresAt: epochMsSchema
+  }),
   /** The setup the owner records as their choice. Null takes the record back. */
   z.strictObject({
     projectKey,
@@ -116,6 +135,22 @@ export async function readLoops(context: Context, rawInput: unknown, withProject
       const hasRule = new OutcomeLedger(db, input.projectKey).rules().length > 0
       if (input.view === 'list') {
         const isObserving = loops.isObserving()
+        let openFoldersByRun: Record<string, LoopOpenFolder[]> = {}
+        try {
+          const { store } = await recordedStoreFor(context, db, input.projectKey)
+          for (const run of loops.pairedRuns()) {
+            const schedule = scheduleOf(run)
+            openFoldersByRun[run.runId] = openFolders(store, run.runId).map((folder) => ({
+              workspaceId: folder.workspaceId,
+              arm: folder.arm,
+              caseKey:
+                schedule.find((item) => item.operationId === folder.operationId)?.caseKey ?? null,
+              path: folder.path
+            }))
+          }
+        } catch {
+          openFoldersByRun = {}
+        }
         return describeLoops(
           judged,
           {
@@ -123,6 +158,10 @@ export async function readLoops(context: Context, rawInput: unknown, withProject
             isObserving,
             hasRule,
             recommendations: loops.recommendations(),
+            candidates: loops.candidates(),
+            pairedRuns: loops.pairedRuns(),
+            comparisons: loops.comparisons(),
+            openFoldersByRun,
             withdrawnScopes: loops.withdrawnScopes(),
             policyChoices: loops.policyChoices(),
             familyOf: familyMapOf(db, input.projectKey),
@@ -146,6 +185,10 @@ export async function changeLoops(
   rawInput: unknown,
   withProjectDb: WithProjectDb
 ) {
+  const paired = await handleLoopPairedAction(context, rawInput, withProjectDb)
+  if (paired !== null) {
+    return paired
+  }
   const input = actInput.parse(rawInput)
   if (input.action === 'read-now') {
     return withProjectDb(input.projectKey, async (db) => {
@@ -189,6 +232,134 @@ export async function changeLoops(
       loops.setPolicyChoice(input.policyDigest, input.conditions, person.id, Date.now())
       return { ok: true }
     })
+  }
+  if (input.action === 'prepare-loop-candidate') {
+    return withProjectDb(input.projectKey, (db) =>
+      answer(async () => {
+        const loops = new StoredLoops(db, input.projectKey)
+        const scope = loopRecommendationScope(input.conditions, input.policyDigest)
+        const recommendation = loops
+          .recommendations()
+          .find((rec) => loopRecommendationScope(rec.conditions, rec.policyDigest) === scope)
+        if (!recommendation) {
+          return {
+            ok: false,
+            reasons: [{ code: 'loop_candidate_hypothesis_unknown', subject: input.policyDigest }]
+          }
+        }
+        if (
+          !isSourcedPolicy(
+            db,
+            input.projectKey,
+            input.conditions,
+            input.baselinePolicyDigest,
+            loops
+          )
+        ) {
+          return {
+            ok: false,
+            reasons: [
+              { code: 'loop_candidate_baseline_unknown', subject: input.baselinePolicyDigest }
+            ]
+          }
+        }
+        const datasets = await openDatasets(context, db, input.projectKey).catch(() => null)
+        const [latestFreeze] = datasets?.partitions.list() ?? []
+        if (!latestFreeze || !datasets) {
+          return {
+            ok: false,
+            reasons: [{ code: 'loop_dataset_unavailable', subject: input.policyDigest }]
+          }
+        }
+        // Validation partition first, in one loop, before any pin is built: a
+        // case that cannot be read or whose digest no longer matches refuses
+        // the whole pin by name instead of silently shrinking the denominator.
+        // Only a trusted, digest-matching case from another cohort is excluded.
+        // Every pinned case must carry its own recorded answer checks; check
+        // names stay evaluator-private and are never stored or returned.
+        const pinnedMembers: typeof latestFreeze.members = []
+        for (const member of latestFreeze.members) {
+          if (member.partition !== 'validation') {
+            continue
+          }
+          let stored: ReturnType<typeof datasets.cases.get>
+          try {
+            stored = datasets.cases.get(member.caseKey, member.revision)
+          } catch {
+            return {
+              ok: false,
+              reasons: [{ code: 'loop_candidate_no_constraints', subject: member.caseKey }]
+            }
+          }
+          if (stored.digest !== member.digest) {
+            return {
+              ok: false,
+              reasons: [{ code: 'loop_candidate_no_constraints', subject: member.caseKey }]
+            }
+          }
+          if (
+            stored.facts.taskClass !== input.conditions.taskClass ||
+            stored.facts.risk !== input.conditions.risk
+          ) {
+            continue
+          }
+          if (stored.body === null || stored.body.answers.checks.length === 0) {
+            return {
+              ok: false,
+              reasons: [{ code: 'loop_candidate_no_constraints', subject: member.caseKey }]
+            }
+          }
+          pinnedMembers.push(member)
+        }
+        const freeze = { ...latestFreeze, members: pinnedMembers }
+        // Sharing consent is re-asked after the dataset await, before building.
+        const grantedNow = await isGrantedNow(context, input.projectKey)
+        const judged = judgeLoops(db, input.projectKey, loops, Date.now())
+        const [rule] = new OutcomeLedger(db, input.projectKey).rules()
+        const ruleDigest = outcomeRuleDigest(db, input.projectKey)
+        const result = buildLoopPolicyCandidate({
+          projectKey: input.projectKey,
+          recommendation,
+          baselinePolicyDigest: input.baselinePolicyDigest,
+          freeze,
+          partition: 'validation',
+          scoring:
+            rule && ruleDigest
+              ? { id: 'outcome-rule', revision: rule.version, digest: ruleDigest }
+              : null,
+          limits: input.limits,
+          minimumUnits: input.minimumUnits,
+          author: person,
+          reviewer: {
+            actor: person,
+            decisionId: input.reviewerDecisionId,
+            decidedAt: Date.now(),
+            expiresAt: input.approvalExpiresAt
+          },
+          now: Date.now(),
+          loops: judged,
+          isHistoryComplete:
+            grantedNow && isLoopHistoryComplete(judged, loops.sync(), loops.isObserving()),
+          familyOf: familyMapOf(db, input.projectKey),
+          familyDigest: familyGroupingOf(db, input.projectKey)?.digest ?? null,
+          ruleDigest,
+          withdrawnScopes: loops.withdrawnScopes(),
+          selectedPolicyDigest: loops.policyChoiceDigest(input.conditions)
+        })
+        if (!result.ok) {
+          return {
+            ok: false,
+            reasons: result.reasons.map(({ code, subject }) => ({ code, subject }))
+          }
+        }
+        loops.saveCandidate(result.candidate, Date.now())
+        return {
+          ok: true,
+          candidate: result.candidate,
+          candidateDigest: loopPolicyCandidateDigest(result.candidate)
+        }
+      })
+    )
   }
   if (input.action === 'recommend-policy') {
     // The grant is asked now, not remembered from the last successful read: a

@@ -98,6 +98,9 @@ export type LoopRecommendationResult =
 
 const digestOfPolicy = (policy: unknown): string => canonicalDigest('loop-policy', policy)
 
+/** Digest of a loop policy record. Exported so paired arms bind the same identity. */
+export const digestOfLoopPolicy = digestOfPolicy
+
 /** The cohort a loop belongs to, or null when its record is unreadable. */
 export function loopConditionsOf(loop: JudgedLoop): LoopConditions | null {
   if (!loop.summary) {
