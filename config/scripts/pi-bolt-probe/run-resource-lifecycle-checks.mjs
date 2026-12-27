@@ -172,7 +172,6 @@ async function runCombinedResourceChecks(command, only, print = console.log) {
       }
       return found
     }
-    const textsSince = (entries) => entries.flatMap(({ body }) => textsOf(body))
     const manifestItemsOf = (texts) =>
       texts.flatMap((text) =>
         text.split('\n').flatMap((line) => {
@@ -189,7 +188,6 @@ async function runCombinedResourceChecks(command, only, print = console.log) {
           }
         })
       )
-    const requestsSince = (from) => chat.requests.slice(from)
     const assertAbsent = (texts, extra = []) => {
       const joined = texts.join('\n')
       for (const marker of [...FORBIDDEN_MARKERS, ...extra]) {
@@ -271,18 +269,28 @@ async function runCombinedResourceChecks(command, only, print = console.log) {
       const fromEnded = await endedOf(sessionId)
       const before = chat.requests.length
       await chat.post(sessionId, text)
-      await eventually(`turn ${text}`, async () => {
+      const body = await eventually(
+        `request carrying ${text}`,
+        () =>
+          chat.requests.slice(before).find((entry) => textsOf(entry.body).join('\n').includes(text))
+            ?.body
+      )
+      await eventually(`turn ${text} settled`, async () => {
         const turns = await chat.turns(sessionId)
         const ended = turns.filter(({ state }) => state !== 'running').length
         return ended > fromEnded && turns.every(({ state }) => state !== 'running')
       })
-      return textsSince(requestsSince(before))
+      return textsOf(body)
     }
-    const waitBlocked = async (sessionId, beforeRequests, beforeRowsText) => {
-      const beforeEnded = await endedOf(sessionId)
+    const waitBlocked = async (sessionId, beforeRequests, beforeRowsText, beforeEnded) => {
+      const eventCount = (text) =>
+        text.match(
+          /Agent resources: \d+ offered and \d+ required inputs? unresolved|Required agent resources are unresolved/g
+        )?.length ?? 0
+      const beforeEvents = eventCount(beforeRowsText)
       let blocked = false
       await eventually(
-        'blocked turn with a manifest event or rejected turn and no provider request',
+        'blocked turn with a fresh manifest event or its own rejected turn and no provider request',
         async () => {
           if (chat.requests.length !== beforeRequests) {
             return false
@@ -290,10 +298,9 @@ async function runCombinedResourceChecks(command, only, print = console.log) {
           const turns = await chat.turns(sessionId)
           const ended = turns.filter(({ state }) => state !== 'running').length
           const rowsText = JSON.stringify(await chat.rows(sessionId))
-          const sawEvent =
-            /Agent resources: \d+ offered and \d+ required inputs? unresolved/.test(rowsText) ||
-            rowsText.includes('Required agent resources are unresolved')
-          blocked = (sawEvent && rowsText !== beforeRowsText) || ended > beforeEnded
+          const freshEvent = eventCount(rowsText) > beforeEvents
+          const rejectedTurn = ended > beforeEnded
+          blocked = freshEvent || rejectedTurn
           return blocked && turns.every(({ state }) => state !== 'running')
         }
       )
@@ -512,10 +519,11 @@ async function runCombinedResourceChecks(command, only, print = console.log) {
         ),
         'evidence without a frozen copy is unresolved'
       )
+      const beforeEvidenceEnded = await endedOf(forked.sessionId)
       const beforeEvidence = chat.requests.length
       const beforeEvidenceRows = JSON.stringify(await chat.rows(forked.sessionId))
       await chat.post(forked.sessionId, 'combined evidence check')
-      await waitBlocked(forked.sessionId, beforeEvidence, beforeEvidenceRows)
+      await waitBlocked(forked.sessionId, beforeEvidence, beforeEvidenceRows, beforeEvidenceEnded)
       await setPolicy(evidence.id, 'human-only')
       const liftedTexts = await post(forked.sessionId, 'combined evidence lifted')
       assertDelivered(manifestItemsOf(liftedTexts), requiredThree.id, REQUIRED_THREE_MARKER)
@@ -541,10 +549,11 @@ async function runCombinedResourceChecks(command, only, print = console.log) {
         ),
         'required text past the one context budget is unresolved whole'
       )
+      const beforeFatEnded = await endedOf(forked.sessionId)
       const beforeFat = chat.requests.length
       const beforeFatRows = JSON.stringify(await chat.rows(forked.sessionId))
       await chat.post(forked.sessionId, 'combined fat check')
-      await waitBlocked(forked.sessionId, beforeFat, beforeFatRows)
+      await waitBlocked(forked.sessionId, beforeFat, beforeFatRows, beforeFatEnded)
       for (const fat of fatIds) {
         await setPolicy(fat.id, 'human-only')
       }
