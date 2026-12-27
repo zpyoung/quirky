@@ -19,19 +19,24 @@ import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-t
 import type {
   PiCandidateExportView,
   PiCandidateList,
+  PiCandidateObjectiveState,
+  PiCandidateObjectiveSupport,
   PiCandidateView
 } from '../../../../../shared/pi-candidate-checkpoint'
 import {
   cleanupCandidateExport,
   exportCandidateCheckpoint,
+  getCandidateObjectiveState,
   listCandidateCheckpoints,
   listCandidateExports,
   previewCandidateCheckpoint,
   promoteCandidateCheckpoint,
   recordCandidateCheckpoint,
   restoreCandidateCheckpoint,
+  setCandidateObjective,
   type StructuredAgentSessionCandidateRestoreReply
 } from '@/runtime/structured-agent-session-candidate-checkpoint-client'
+import { CandidateObjectiveSection } from './CandidateObjectiveSection'
 import { CandidatePreviewSection } from './CandidatePreviewSection'
 import {
   buildRestoreSelection,
@@ -48,6 +53,7 @@ type DialogProps = {
   target: RuntimeClientTarget
   sessionId: string
   supportsExport: boolean
+  objectiveSupport: PiCandidateObjectiveSupport
   onClose: () => void
   returnFocus: () => void
 }
@@ -57,6 +63,7 @@ export function CandidateCheckpointsDialog({
   target,
   sessionId,
   supportsExport,
+  objectiveSupport,
   onClose,
   returnFocus
 }: DialogProps): React.JSX.Element {
@@ -68,17 +75,26 @@ export function CandidateCheckpointsDialog({
   const [preview, setPreview] = useState<ShownPreview | null>(null)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [includeNotOwned, setIncludeNotOwned] = useState(false)
+  const [objectiveState, setObjectiveState] = useState<PiCandidateObjectiveState | null>(null)
+  const [viewRevision, setViewRevision] = useState<string | null>(null)
+  const [confirmingObjective, setConfirmingObjective] = useState(false)
 
   const reload = useCallback(async () => {
+    const state =
+      objectiveSupport === 'supported' ? await getCandidateObjectiveState(target, sessionId) : null
+    setObjectiveState(state)
+    const viewed = viewRevision ?? state?.current.revision
     const [next, nextExports] = await Promise.all([
-      listCandidateCheckpoints(target, sessionId),
-      supportsExport ? listCandidateExports(target, sessionId) : Promise.resolve(null)
+      listCandidateCheckpoints(target, sessionId, viewed, objectiveSupport),
+      supportsExport
+        ? listCandidateExports(target, sessionId, viewed, objectiveSupport)
+        : Promise.resolve(null)
     ])
     setList(next)
     setExports(nextExports?.exports ?? [])
     setLoading(false)
     return next
-  }, [sessionId, supportsExport, target])
+  }, [sessionId, supportsExport, target, viewRevision, objectiveSupport])
 
   useEffect(() => {
     void reload()
@@ -96,7 +112,12 @@ export function CandidateCheckpointsDialog({
 
   const record = () =>
     void run('record', async () => {
-      const reply = await recordCandidateCheckpoint(target, sessionId)
+      const reply = await recordCandidateCheckpoint(
+        target,
+        sessionId,
+        objectiveState?.current.revision,
+        objectiveSupport
+      )
       setOutcome(
         reply.ok
           ? translate('components.chat.candidates.recorded', 'Recorded as candidate {{seq}}.', {
@@ -109,7 +130,13 @@ export function CandidateCheckpointsDialog({
 
   const showPreview = (candidate: number) =>
     void run(`preview-${candidate}`, async () => {
-      const reply = await previewCandidateCheckpoint(target, sessionId, candidate)
+      const reply = await previewCandidateCheckpoint(
+        target,
+        sessionId,
+        candidate,
+        viewRevision ?? objectiveState?.current.revision,
+        objectiveSupport
+      )
       if (!reply.ok) {
         setOutcome(candidateRefusalWords(reply.reason))
         return
@@ -134,6 +161,8 @@ export function CandidateCheckpointsDialog({
         {
           candidate: preview.reference.candidate,
           previewId: preview.previewId,
+          objectiveRevision: preview.reference.objectiveRevision,
+          objectiveSupport,
           paths: selection.paths,
           includeNotOwned: selection.includeNotOwned
         }
@@ -146,7 +175,13 @@ export function CandidateCheckpointsDialog({
 
   const exportCandidate = (candidate: number) =>
     void run(`export-${candidate}`, async () => {
-      const reply = await exportCandidateCheckpoint(target, sessionId, candidate)
+      const reply = await exportCandidateCheckpoint(
+        target,
+        sessionId,
+        candidate,
+        viewRevision ?? objectiveState?.current.revision,
+        objectiveSupport
+      )
       setOutcome(
         reply.ok
           ? translate('components.chat.candidates.exported', 'Copy made at {{path}}.', {
@@ -179,7 +214,13 @@ export function CandidateCheckpointsDialog({
 
   const promote = (candidate: number) =>
     void run(`promote-${candidate}`, async () => {
-      const reply = await promoteCandidateCheckpoint(target, sessionId, candidate)
+      const reply = await promoteCandidateCheckpoint(
+        target,
+        sessionId,
+        candidate,
+        viewRevision ?? objectiveState?.current.revision,
+        objectiveSupport
+      )
       setOutcome(
         reply.ok
           ? translate(
@@ -194,10 +235,39 @@ export function CandidateCheckpointsDialog({
       await reload()
     })
 
+  const startNewObjective = () =>
+    void run('objective', async () => {
+      if (!objectiveState) {
+        return
+      }
+      const reply = await setCandidateObjective(target, sessionId, objectiveState.current.revision)
+      setConfirmingObjective(false)
+      if (!reply.ok) {
+        setOutcome(candidateRefusalWords(reply.reason))
+        return
+      }
+      setViewRevision(null)
+      setPreview(null)
+      setSelected(new Set())
+      setIncludeNotOwned(false)
+      setOutcome(
+        translate(
+          'components.chat.candidates.objectiveStarted',
+          'New objective started. Earlier candidates stay under the previous objective.'
+        )
+      )
+      await reload()
+    })
+
   const restoreSelection = preview
     ? buildRestoreSelection(preview, selected, includeNotOwned)
     : null
   const newestFirst = [...(list?.candidates ?? [])].toReversed()
+
+  const browsingEarlier =
+    objectiveState !== null &&
+    viewRevision !== null &&
+    viewRevision !== objectiveState.current.revision
 
   const candidateRow = (candidate: PiCandidateView): React.JSX.Element => {
     const seq = candidate.reference.candidate
@@ -239,7 +309,7 @@ export function CandidateCheckpointsDialog({
           </p>
         ) : null}
         <div className="flex flex-wrap gap-2">
-          {!viewOnly ? (
+          {!viewOnly && !browsingEarlier ? (
             <Button
               type="button"
               variant="outline"
@@ -253,7 +323,7 @@ export function CandidateCheckpointsDialog({
               {translate('components.chat.candidates.preview', 'Preview restore')}
             </Button>
           ) : null}
-          {!viewOnly ? (
+          {!viewOnly && !browsingEarlier ? (
             <Button
               type="button"
               variant="ghost"
@@ -319,6 +389,31 @@ export function CandidateCheckpointsDialog({
           ) : null}
           {outcome ? <p className="text-sm">{outcome}</p> : null}
         </div>
+        {objectiveState ? (
+          <CandidateObjectiveSection
+            objectiveState={objectiveState}
+            viewRevision={viewRevision}
+            confirmingObjective={confirmingObjective}
+            busyKey={busy}
+            onBackToCurrent={() => {
+              setViewRevision(null)
+              setPreview(null)
+              setOutcome(null)
+              setSelected(new Set())
+              setIncludeNotOwned(false)
+            }}
+            onBeginConfirm={() => setConfirmingObjective(true)}
+            onCancelConfirm={() => setConfirmingObjective(false)}
+            onConfirm={startNewObjective}
+            onViewEarlier={(revision) => {
+              setViewRevision(revision)
+              setPreview(null)
+              setOutcome(null)
+              setSelected(new Set())
+              setIncludeNotOwned(false)
+            }}
+          />
+        ) : null}
         {!loading && list !== null && newestFirst.length === 0 ? (
           <p className="text-sm text-muted-foreground">
             {translate(
@@ -425,17 +520,19 @@ export function CandidateCheckpointsDialog({
           <Button type="button" variant="ghost" disabled={busy !== null} onClick={onClose}>
             {translate('components.chat.candidates.close', 'Close')}
           </Button>
-          <Button
-            type="button"
-            disabled={loading || busy !== null}
-            aria-busy={busy === 'record'}
-            onClick={record}
-          >
-            {busy === 'record' ? (
-              <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-            ) : null}
-            {translate('components.chat.candidates.record', 'Record candidate now')}
-          </Button>
+          {browsingEarlier ? null : (
+            <Button
+              type="button"
+              disabled={loading || busy !== null}
+              aria-busy={busy === 'record'}
+              onClick={record}
+            >
+              {busy === 'record' ? (
+                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+              ) : null}
+              {translate('components.chat.candidates.record', 'Record candidate now')}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

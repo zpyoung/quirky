@@ -9,6 +9,7 @@ import { useStructuredAgentSessionLaunchDraft } from '@/lib/structured-agent-ses
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/structured-agent-session-host-capability'
 import {
   AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_RUNTIME_CAPABILITY,
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_RUNTIME_CAPABILITY,
   AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY
 } from '../../../../../shared/agent-session-runtime-capabilities'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
@@ -30,6 +31,10 @@ export function ChatCandidateCheckpointsAction({
   const exportSupport = useStructuredAgentSessionHostCapabilityState(
     target,
     AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_RUNTIME_CAPABILITY
+  )
+  const objectiveSupport = useStructuredAgentSessionHostCapabilityState(
+    target,
+    AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_RUNTIME_CAPABILITY
   )
   const draft = useStructuredAgentSessionLaunchDraft(sessionId)
   if (support !== 'supported' || draft) {
@@ -60,6 +65,7 @@ export function ChatCandidateCheckpointsAction({
           target={target}
           sessionId={sessionId}
           supportsExport={exportSupport === 'supported'}
+          objectiveSupport={objectiveSupport}
           onClose={() => setOpen(false)}
           returnFocus={() => button.current?.focus({ preventScroll: true })}
         />

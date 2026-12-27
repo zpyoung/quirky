@@ -240,7 +240,7 @@ test('a paired phone records, previews, restores, exports and cleans up candidat
           { sessionId: chat.sessionId, objectiveRevision: OTHER_REV, candidate: seq },
           60_000
         )
-      ).toMatchObject({ ok: false, reason: 'gone' })
+      ).toMatchObject({ ok: false, reason: 'stale-objective' })
       expect(
         restoreValue(
           await restoreAs({ objectiveRevision: OTHER_REV, candidate: seq ?? 1 }, operationId())
@@ -258,22 +258,56 @@ test('a paired phone records, previews, restores, exports and cleans up candidat
         )
       ).toMatchObject({ ok: false })
       expect(await readFile(join(repo, 'a.txt'), 'utf8')).toBe('a start\n')
-      // The objective then changes: the new objective's preview cannot be restored as the old one.
+      // An invented revision cannot become the objective: recording under it is refused, and
+      // only the owner's explicit choice advances the host objective.
+      expect(
+        PiCandidateRecordResultSchema.parse(
+          await phone.call(
+            'agentSession.candidateCheckpointRecord',
+            { sessionId: chat.sessionId, objectiveRevision: OTHER_REV },
+            60_000
+          )
+        )
+      ).toEqual({ ok: false, reason: 'stale-objective' })
+      const objectiveState = await phone.call<{
+        current: { revision: string }
+      }>('agentSession.candidateCheckpointObjective', { sessionId: chat.sessionId }, 60_000)
+      expect(objectiveState.current.revision).toBe(objective)
+      const advanced = await phone.call<{
+        ok: boolean
+        objective?: { revision: string }
+      }>(
+        'agentSession.candidateCheckpointObjectiveSet',
+        { sessionId: chat.sessionId, expectedCurrent: objective, label: 'Second goal' },
+        60_000
+      )
+      expect(advanced).toMatchObject({ ok: true, objective: { revision: 'host-obj-1' } })
+      const newObjective = advanced.objective?.revision as string
+      expect(
+        PiCandidateRecordResultSchema.parse(
+          await phone.call(
+            'agentSession.candidateCheckpointRecord',
+            { sessionId: chat.sessionId, objectiveRevision: objective },
+            60_000
+          )
+        )
+      ).toEqual({ ok: false, reason: 'stale-objective' })
       const changedRecord = PiCandidateRecordResultSchema.parse(
         await phone.call(
           'agentSession.candidateCheckpointRecord',
-          { sessionId: chat.sessionId, objectiveRevision: OTHER_REV },
+          { sessionId: chat.sessionId, objectiveRevision: newObjective },
           60_000
         )
       )
       if (!changedRecord.ok) {
         throw new Error('changed objective record was refused')
       }
-      expect(changedRecord.candidate.reference.objectiveRevision).toBe(OTHER_REV)
+      expect(changedRecord.candidate.reference.objectiveRevision).toBe(newObjective)
+      expect(changedRecord.candidate.roles).not.toContain('best')
       const changedPreview = PiCandidatePreviewSchema.parse(
         await phone.call(
           'agentSession.candidateCheckpointPreview',
-          { sessionId: chat.sessionId, objectiveRevision: OTHER_REV, candidate: 1 },
+          { sessionId: chat.sessionId, objectiveRevision: newObjective, candidate: 1 },
           60_000
         )
       )
@@ -305,10 +339,66 @@ test('a paired phone records, previews, restores, exports and cleans up candidat
         60_000
       )
       expect(restoreValue(staleReply)).toMatchObject({ ok: false, reason: 'changed' })
+      // The attempt above consumed that preview, so take a second still-valid one under the
+      // same objective before advancing; the stranded assertion below must meet a live preview.
+      const strandedPreview = PiCandidatePreviewSchema.parse(
+        await phone.call(
+          'agentSession.candidateCheckpointPreview',
+          { sessionId: chat.sessionId, objectiveRevision: newObjective, candidate: 1 },
+          60_000
+        )
+      )
+      if (!strandedPreview.ok) {
+        throw new Error('second changed objective preview was refused')
+      }
+      // Advancing again strands the preview made under the previous objective.
+      expect(
+        await phone.call(
+          'agentSession.candidateCheckpointObjectiveSet',
+          { sessionId: chat.sessionId, expectedCurrent: newObjective },
+          60_000
+        )
+      ).toMatchObject({ ok: true, objective: { revision: 'host-obj-2' } })
+      const strandedFields = {
+        ...staleFields,
+        objectiveRevision: newObjective,
+        previewId: strandedPreview.previewId
+      }
+      const strandedReply = await phone.call(
+        'agentSession.candidateCheckpointRestore',
+        {
+          envelope: {
+            sessionId: chat.sessionId,
+            clientOperationId: operationId(),
+            expectedRuntimeFence: (await chat.read()).fence,
+            payloadFingerprint: structuredAgentSessionPayloadFingerprint({
+              method: 'agentSession.candidateCheckpointRestore',
+              sessionId: chat.sessionId,
+              fields: strandedFields
+            })
+          },
+          ...strandedFields
+        },
+        60_000
+      )
+      expect(restoreValue(strandedReply)).toMatchObject({ ok: false, reason: 'stale-objective' })
       expect(await readFile(join(repo, 'a.txt'), 'utf8')).toBe('a start\n')
       // After a host restart, the same request replays on phone and desktop without writing again.
       await writeFile(join(repo, 'a.txt'), 'a newer work\n')
       await host.restartServeProcess()
+      expect(
+        await phone.call<{
+          current: { revision: string }
+          objectives: { revision: string }[]
+        }>('agentSession.candidateCheckpointObjective', { sessionId: chat.sessionId }, 60_000)
+      ).toMatchObject({
+        current: { revision: 'host-obj-2' },
+        objectives: [
+          { revision: objective },
+          { revision: 'host-obj-1' },
+          { revision: 'host-obj-2' }
+        ]
+      })
       expect(
         await phone.call(
           'agentSession.candidateCheckpoints',

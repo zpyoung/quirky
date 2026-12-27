@@ -7,6 +7,7 @@ import { fakeHost } from '@/components/native-chat/use-structured-agent-session-
 import type * as StructuredClient from '@/runtime/structured-agent-session-client'
 import {
   AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_RUNTIME_CAPABILITY,
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_RUNTIME_CAPABILITY,
   AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY
 } from '../../../../../shared/agent-session-runtime-capabilities'
 import type {
@@ -126,11 +127,20 @@ function show(
       return undefined
     }
   })
+  const capabilities = options.capabilities ?? [
+    AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY,
+    AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_RUNTIME_CAPABILITY
+  ]
   return render(
     <CandidateCheckpointsDialog
       target={{ kind: 'local' }}
       sessionId="session-1"
       supportsExport={true}
+      objectiveSupport={
+        capabilities.includes(AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_RUNTIME_CAPABILITY)
+          ? 'supported'
+          : 'unsupported'
+      }
       onClose={() => undefined}
       returnFocus={() => undefined}
     />
@@ -182,6 +192,74 @@ describe('candidate list', () => {
     expect(fakeHost.calls('agentSession.candidateCheckpointRecord')).toEqual([
       expect.objectContaining({ sessionId: 'session-1', objectiveRevision: 'pi-objective-v1' })
     ])
+  })
+
+  it('starts a new objective only after an explicit say-so, naming the current revision', async () => {
+    let advanced = false
+    show({
+      capabilities: [
+        AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY,
+        AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_RUNTIME_CAPABILITY,
+        AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_RUNTIME_CAPABILITY
+      ],
+      answer: (method, params) => {
+        if (method === 'agentSession.candidateCheckpointObjective') {
+          return advanced
+            ? {
+                current: { revision: 'host-obj-1', label: null, seq: 1, at: 1 },
+                objectives: [
+                  { revision: 'pi-objective-v1', label: null, seq: 0, at: null },
+                  { revision: 'host-obj-1', label: null, seq: 1, at: 1 }
+                ]
+              }
+            : {
+                current: { revision: 'pi-objective-v1', label: null, seq: 0, at: null },
+                objectives: [{ revision: 'pi-objective-v1', label: null, seq: 0, at: null }]
+              }
+        }
+        if (method === 'agentSession.candidateCheckpointObjectiveSet') {
+          advanced = true
+          return {
+            ok: true,
+            objective: { revision: 'host-obj-1', label: null, seq: 1, at: 1 }
+          }
+        }
+        if (method === 'agentSession.candidateCheckpoints') {
+          return listOf(
+            params.objectiveRevision === 'host-obj-1'
+              ? []
+              : [candidateView(1, { roles: ['baseline'] })]
+          )
+        }
+        return undefined
+      }
+    })
+    expect(await screen.findByText('Objective: Initial objective (current)')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Start a new objective' }))
+    expect(await screen.findByText(/starts empty/)).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Start new objective' }))
+    await waitFor(() => expect(screen.getByText(/New objective started/)).toBeVisible())
+    expect(fakeHost.calls('agentSession.candidateCheckpointObjectiveSet')).toEqual([
+      expect.objectContaining({ sessionId: 'session-1', expectedCurrent: 'pi-objective-v1' })
+    ])
+    expect(screen.queryByText('Candidate 1')).toBeNull()
+  })
+
+  it('shows unavailable, not the legacy list, when a capable host cannot answer the objective', async () => {
+    show({
+      capabilities: [
+        AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY,
+        AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_RUNTIME_CAPABILITY
+      ],
+      answer: (method) =>
+        method === 'agentSession.candidateCheckpointObjective' ? undefined : undefined
+    })
+    expect(await screen.findByText("Couldn't load candidates.")).toBeVisible()
+    expect(
+      fakeHost
+        .calls('agentSession.candidateCheckpoints')
+        .every((params) => !('objectiveRevision' in params))
+    ).toBe(true)
   })
 })
 

@@ -167,6 +167,9 @@ type HostDeps = Pick<
 /** What the host can say of a chat's checks to another chat that goes on with its request. */
 export type CheckEvidenceNow = {
   items: VerificationItem[]
+  /** Per passed item, when its passing run was first observed (epoch ms). Absent per item
+   *  whose pass time cannot be told; never the time this evidence was merely read. */
+  passedAt: Record<string, number>
   /** By check, as the host saw it. */
   failures: Record<string, { recordId: string; text: string }>
   /** Names the files they were judged on; null when those can't be read. */
@@ -296,6 +299,7 @@ export function createHostCheckPlan(
       const reported = claimed?.claim?.reported ?? []
       return {
         items,
+        passedAt: judged?.passedAt ?? {},
         failures: Object.fromEntries(
           (judged?.failures ?? []).map((failure) => [
             `check:${failure.check.id}`,

@@ -265,6 +265,11 @@ const ADDED_READ_PARAMS: Record<string, Record<string, unknown>> = {
   },
   'agentSession.candidateCheckpointExports': { sessionId: SESSION, objectiveRevision: 'rev-1' },
   'agentSession.candidateCheckpointExportCleanup': { sessionId: SESSION, exportId: 'export-1' },
+  'agentSession.candidateCheckpointObjective': { sessionId: SESSION },
+  'agentSession.candidateCheckpointObjectiveSet': {
+    sessionId: SESSION,
+    expectedCurrent: 'rev-1'
+  },
   'agentSession.view.get': { sessionId: SESSION, viewId: 'view-1' },
   'agentSession.workflow.artifact': {
     sessionId: SESSION,

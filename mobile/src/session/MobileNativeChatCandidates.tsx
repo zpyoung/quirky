@@ -14,6 +14,8 @@ import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import type { MobileCandidateSource } from './candidates/mobile-candidate-source'
 import {
+  mobileCandidateObjectiveName,
+  mobileCandidateText,
   mobileCandidateOutcomeWords,
   mobileCandidateRoleWords
 } from './candidates/mobile-candidate-words'
@@ -62,40 +64,44 @@ function CandidateRow({
   return (
     <View style={styles.row}>
       <Text style={styles.rowTitle} accessibilityRole="header">
-        {translate('components.chat.candidates.number', 'Candidate {{seq}}', { seq })}
+        {mobileCandidateText(translate, 'number', 'Candidate {{seq}}', { seq })}
         {candidate.roles.length > 0
           ? ` · ${candidate.roles.map((role) => mobileCandidateRoleWords(translate, role)).join(' · ')}`
           : ''}
       </Text>
       <Text style={styles.muted}>
         {candidate.verification
-          ? translate('components.chat.candidates.verified', 'Verified: {{ref}} ({{status}})', {
+          ? mobileCandidateText(translate, 'verified', 'Verified: {{ref}} ({{status}})', {
               ref: candidate.verification.ref,
               status: candidate.verification.status
             })
-          : translate('components.chat.candidates.unverified', 'No verification yet.')}
+          : mobileCandidateText(translate, 'unverified', 'No verification yet.')}
       </Text>
       {viewOnly ? (
         <Text style={styles.muted}>
-          {translate('components.chat.candidates.viewOnlyNote', 'View only.')}
+          {mobileCandidateText(translate, 'viewOnlyNote', 'View only.')}
           {candidate.recovery.reasons.length > 0 ? ` ${candidate.recovery.reasons.join(' ')}` : ''}
         </Text>
       ) : null}
       {!viewOnly ? (
         <View style={styles.actions}>
-          <ActionRow
-            label={translate('components.chat.candidates.preview', 'Preview restore')}
-            disabled={working}
-            onPress={() => candidates.showPreview(seq)}
-          />
-          <ActionRow
-            label={translate('components.chat.candidates.promote', 'Mark best verified')}
-            disabled={working}
-            onPress={() => candidates.promote(seq)}
-          />
+          {candidates.browsingEarlier ? null : (
+            <>
+              <ActionRow
+                label={mobileCandidateText(translate, 'preview', 'Preview restore')}
+                disabled={working}
+                onPress={() => candidates.showPreview(seq)}
+              />
+              <ActionRow
+                label={mobileCandidateText(translate, 'promote', 'Mark best verified')}
+                disabled={working}
+                onPress={() => candidates.promote(seq)}
+              />
+            </>
+          )}
           {candidates.candidateExports ? (
             <ActionRow
-              label={translate('components.chat.candidates.export', 'Copy out')}
+              label={mobileCandidateText(translate, 'export', 'Copy out')}
               disabled={working}
               onPress={() => candidates.exportCandidate(seq)}
             />
@@ -139,8 +145,8 @@ function PreviewFileRow({
         <Text style={styles.muted}>
           {translate(`components.chat.candidates.change.${file.change}`, file.change)} ·{' '}
           {file.owner === 'pi'
-            ? translate('components.chat.candidates.ownerPi', "Pi's edit")
-            : translate('components.chat.candidates.ownerUnknown', 'Maker not provable')}
+            ? mobileCandidateText(translate, 'ownerPi', "Pi's edit")
+            : mobileCandidateText(translate, 'ownerUnknown', 'Maker not provable')}
         </Text>
         {file.reason ? <Text style={styles.warning}>{file.reason}</Text> : null}
       </View>
@@ -157,6 +163,16 @@ export function MobileNativeChatCandidates({
   const translate = useMobileTranslation()
   const candidates = useMobileCandidateCheckpoints(source, busy)
   const [open, setOpen] = useState(false)
+  const [confirmingObjective, setConfirmingObjective] = useState(false)
+  const viewingEarlier = candidates.browsingEarlier
+  const viewedObjective =
+    candidates.objectiveState === null
+      ? null
+      : (candidates.objectiveState.objectives.find(
+          (objective) =>
+            objective.revision ===
+            (candidates.viewRevision ?? candidates.objectiveState?.current.revision)
+        ) ?? candidates.objectiveState.current)
   const sheetScroll = useRef<ScrollView>(null)
   const { list, exports: copies, loading, busy: running, outcome, preview } = candidates
   const working = running !== null
@@ -181,13 +197,13 @@ export function MobileNativeChatCandidates({
         style={styles.open}
       >
         <Text style={styles.label}>
-          {translate('components.chat.candidates.action', 'Candidate checkpoints')}
+          {mobileCandidateText(translate, 'action', 'Candidate checkpoints')}
         </Text>
       </Pressable>
       <BottomDrawer visible={open} onClose={() => setOpen(false)} dragContentToDismiss={false}>
         <ScrollView ref={sheetScroll} style={styles.detail} contentContainerStyle={styles.sheet}>
           <Text accessibilityRole="header" style={styles.title}>
-            {translate('components.chat.candidates.title', 'Candidate checkpoints')}
+            {mobileCandidateText(translate, 'title', 'Candidate checkpoints')}
           </Text>
           <Text style={styles.muted}>
             {translate(
@@ -200,14 +216,129 @@ export function MobileNativeChatCandidates({
               {mobileCandidateOutcomeWords(translate, outcome)}
             </Text>
           ) : null}
-          <ActionRow
-            label={translate('components.chat.candidates.record', 'Record candidate now')}
-            disabled={working || loading}
-            onPress={candidates.record}
-          />
+          {candidates.objectiveState && viewedObjective ? (
+            <>
+              {viewingEarlier ? (
+                <>
+                  <Text style={styles.muted}>
+                    {translate(
+                      'components.chat.candidates.viewingObjective',
+                      'Viewing objective: {{name}}',
+                      { name: mobileCandidateObjectiveName(translate, viewedObjective) }
+                    )}
+                  </Text>
+                  <Text style={styles.muted}>
+                    {translate(
+                      'components.chat.candidates.currentObjective',
+                      'Current objective: {{name}}',
+                      {
+                        name: mobileCandidateObjectiveName(
+                          translate,
+                          candidates.objectiveState.current
+                        )
+                      }
+                    )}
+                  </Text>
+                </>
+              ) : (
+                <Text style={styles.muted}>
+                  {translate(
+                    'components.chat.candidates.objectiveCurrent',
+                    'Objective: {{name}} (current)',
+                    {
+                      name: mobileCandidateObjectiveName(
+                        translate,
+                        candidates.objectiveState.current
+                      )
+                    }
+                  )}
+                </Text>
+              )}
+              {viewingEarlier ? (
+                <>
+                  <Text style={styles.muted}>
+                    {translate(
+                      'components.chat.candidates.viewingEarlier',
+                      'Viewing an earlier objective. Its candidates stay browsable and copyable.'
+                    )}
+                  </Text>
+                  <ActionRow
+                    label={translate(
+                      'components.chat.candidates.backToCurrent',
+                      'Back to current objective'
+                    )}
+                    disabled={working}
+                    onPress={() => candidates.viewObjective(null)}
+                  />
+                </>
+              ) : confirmingObjective ? (
+                <>
+                  <Text style={styles.muted}>
+                    {translate(
+                      'components.chat.candidates.confirmObjective',
+                      'Start a new objective? Candidates, verification and restores stay under the current one; the new objective starts empty.'
+                    )}
+                  </Text>
+                  <ActionRow
+                    label={translate(
+                      'components.chat.candidates.startObjective',
+                      'Start new objective'
+                    )}
+                    disabled={working}
+                    onPress={() => {
+                      setConfirmingObjective(false)
+                      candidates.advanceObjective()
+                    }}
+                  />
+                  <ActionRow
+                    label={mobileCandidateText(translate, 'cancelPreview', 'Cancel')}
+                    disabled={working}
+                    onPress={() => setConfirmingObjective(false)}
+                  />
+                </>
+              ) : (
+                <>
+                  <ActionRow
+                    label={translate(
+                      'components.chat.candidates.newObjective',
+                      'Start a new objective'
+                    )}
+                    disabled={working}
+                    onPress={() => setConfirmingObjective(true)}
+                  />
+                  {candidates.objectiveState.objectives
+                    .filter(
+                      (objective) =>
+                        objective.revision !== candidates.objectiveState?.current.revision
+                    )
+                    .map((objective) => (
+                      <ActionRow
+                        key={objective.revision}
+                        label={translate(
+                          'components.chat.candidates.earlierObjective',
+                          'Earlier: {{name}}',
+                          {
+                            name: mobileCandidateObjectiveName(translate, objective)
+                          }
+                        )}
+                        disabled={working}
+                        onPress={() => candidates.viewObjective(objective.revision)}
+                      />
+                    ))}
+                </>
+              )}
+            </>
+          ) : null}
+          {viewingEarlier ? null : (
+            <ActionRow
+              label={mobileCandidateText(translate, 'record', 'Record candidate now')}
+              disabled={working || loading}
+              onPress={candidates.record}
+            />
+          )}
           {loading ? (
             <Text style={styles.muted}>
-              {translate('components.chat.candidates.loading', 'Loading candidates')}
+              {mobileCandidateText(translate, 'loading', 'Loading candidates')}
             </Text>
           ) : null}
           {!loading && newestFirst.length === 0 ? (
@@ -290,7 +421,7 @@ export function MobileNativeChatCandidates({
               ) : null}
               <View style={styles.actions}>
                 <ActionRow
-                  label={translate('components.chat.candidates.cancelPreview', 'Cancel')}
+                  label={mobileCandidateText(translate, 'cancelPreview', 'Cancel')}
                   disabled={working}
                   onPress={candidates.cancelPreview}
                 />
@@ -308,7 +439,7 @@ export function MobileNativeChatCandidates({
           {source.candidateExports && copies.length > 0 ? (
             <View style={styles.preview}>
               <Text accessibilityRole="header" style={styles.rowTitle}>
-                {translate('components.chat.candidates.exportsTitle', 'Disposable copies')}
+                {mobileCandidateText(translate, 'exportsTitle', 'Disposable copies')}
               </Text>
               {copies.map((candidateExport) => (
                 <ExportRow
@@ -344,16 +475,16 @@ function ExportRow({
         {candidateExport.path}
       </Text>
       <Text style={styles.muted}>
-        {translate('components.chat.candidates.exportOf', 'Copy of candidate {{seq}}', {
+        {mobileCandidateText(translate, 'exportOf', 'Copy of candidate {{seq}}', {
           seq: candidateExport.candidate
         })}
         {candidateExport.cleanedAt !== null
-          ? ` · ${translate('components.chat.candidates.exportCleaned', 'cleaned up')}`
+          ? ` · ${mobileCandidateText(translate, 'exportCleaned', 'cleaned up')}`
           : ''}
       </Text>
       {candidateExport.cleanedAt === null ? (
         <ActionRow
-          label={translate('components.chat.candidates.cleanup', 'Clean up copy')}
+          label={mobileCandidateText(translate, 'cleanup', 'Clean up copy')}
           disabled={working}
           onPress={() => onCleanup()}
         />

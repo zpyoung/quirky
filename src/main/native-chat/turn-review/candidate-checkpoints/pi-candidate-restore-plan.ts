@@ -2,17 +2,30 @@
 // writing anything: the change per file, who provably changed it since, and a token identifying
 // the whole plan so a restore can tell whether anything moved since its preview.
 
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
+import { realpath } from 'node:fs/promises'
 import type {
+  PiCandidatePreview,
   PiCandidatePreviewFile,
-  PiCandidateReference
+  PiCandidateReference,
+  PiCandidateRefusal
 } from '../../../../shared/pi-candidate-checkpoint'
 import { protectedPathHits } from '../../../../shared/fork-loops/loop-progress'
 import type { EditVersions } from '../../../pi/harness-bridge/edit-versions'
 import { readRevertFile, type DiskChange, type DiskFile } from '../revert/revert-disk-file'
 import { locateRevertFile } from '../revert/revert-path-guard'
-import type { StoredCandidate } from './pi-candidate-checkpoint-records'
-import { changedPathsBetweenTrees, readCandidateTreeFile } from './pi-candidate-checkpoint-tree'
+import type {
+  CandidateKey,
+  PiCandidateCheckpointRecords,
+  StoredCandidate
+} from './pi-candidate-checkpoint-records'
+import { currentCandidateObjectiveRevision } from './pi-candidate-objective-authority'
+import { candidateRecoveryOf, candidateReferenceOf } from './pi-candidate-views'
+import {
+  changedPathsBetweenTrees,
+  patchBetweenCandidateTrees,
+  readCandidateTreeFile
+} from './pi-candidate-checkpoint-tree'
 
 export type PlannedFile = PiCandidatePreviewFile & { disk: DiskChange | null }
 export type Plan = { files: PlannedFile[]; token: string; nowTree: string }
@@ -139,4 +152,155 @@ export async function planCandidateRestore(args: {
     f.afterDigest
   ])
   return { files, token: sha256(JSON.stringify([args.reference, basis])), nowTree }
+}
+
+/**
+ * Files a restore may write: Pi's own by default; anyone else's only when the person asked
+ * for them by name and said to include files Quirky cannot prove Pi changed. Null when the
+ * request names a file the plan cannot honour.
+ */
+export function selectPlannedRestoreFiles(
+  plan: Plan,
+  paths: readonly string[] | null,
+  includeNotOwned: boolean
+): PlannedFile[] | null {
+  const wanted = paths ? new Set(paths) : null
+  const selected: PlannedFile[] = []
+  for (const file of plan.files) {
+    if (file.state === 'blocked' || !file.disk) {
+      if (wanted?.has(file.path)) {
+        return null
+      }
+      continue
+    }
+    if (wanted) {
+      if (!wanted.has(file.path)) {
+        continue
+      }
+      if (file.state === 'needs-consent' && !includeNotOwned) {
+        return null
+      }
+    } else if (file.state === 'needs-consent') {
+      // unowned files are restored only when named; a blanket include is never enough
+      continue
+    }
+    selected.push(file)
+  }
+  if (wanted) {
+    for (const path of wanted) {
+      if (!plan.files.some((f) => f.path === path)) {
+        return null
+      }
+    }
+  }
+  return selected
+}
+
+/**
+ * The candidate behind a preview or restore request, or why it cannot be acted on: the chat
+ * must be on this host under the host's current objective revision, the candidate must exist
+ * under that revision with its files still held, and the workspace folder must still be the
+ * folder it was pinned from.
+ */
+export async function readyCandidateRestore(args: {
+  records: PiCandidateCheckpointRecords
+  workspace(sessionId: string): Promise<{ id: string; folder: string } | null>
+  sessionId: string
+  objectiveRevision: string
+  candidateSeq: number
+}): Promise<
+  { ok: true; candidate: StoredCandidate; root: string } | { ok: false; reason: PiCandidateRefusal }
+> {
+  const { records, sessionId, objectiveRevision, candidateSeq } = args
+  const refused = (reason: PiCandidateRefusal): { ok: false; reason: PiCandidateRefusal } => ({
+    ok: false,
+    reason
+  })
+  const workspace = await args.workspace(sessionId).catch(() => null)
+  if (!workspace) {
+    return refused('gone')
+  }
+  if (objectiveRevision !== currentCandidateObjectiveRevision(records, sessionId, workspace.id)) {
+    return refused('stale-objective')
+  }
+  const key: CandidateKey = { sessionId, workspaceId: workspace.id, objectiveRevision }
+  const candidate = records.getCandidate(key, candidateSeq)
+  if (!candidate) {
+    return refused('gone')
+  }
+  if (candidate.input === null || candidate.releasedAt !== null) {
+    return refused('view-only')
+  }
+  const root = await realpath(workspace.folder).catch(() => null)
+  if (!root || root !== candidate.folder) {
+    return refused('changed')
+  }
+  const recovery = await candidateRecoveryOf(candidate)
+  if (recovery.state !== 'full') {
+    return refused('view-only')
+  }
+  return { ok: true, candidate, root }
+}
+
+const PREVIEW_DIFF_LIMIT = 64 * 1024
+const PREVIEWS_KEPT = 200
+
+/** A preview as shown, by the token its plan carried; a restore must name it back unchanged. */
+export type ShownCandidatePreview = {
+  sessionId: string
+  workspaceId: string
+  objectiveRevision: string
+  candidate: number
+  token: string
+}
+
+/**
+ * Shows what taking the candidate back would do now: stores the preview under the host's
+ * current objective (refusing when the objective moved while the plan was made), and returns
+ * the diff, expected losses and outstanding edits over the planned paths.
+ */
+export async function previewCandidateRestore(args: {
+  records: PiCandidateCheckpointRecords
+  previews: Map<string, ShownCandidatePreview>
+  sessionId: string
+  candidate: StoredCandidate
+  root: string
+  nowTree: string
+  plan: Plan
+}): Promise<PiCandidatePreview> {
+  const { records, previews, sessionId, candidate, root, nowTree, plan } = args
+  if (
+    candidate.objectiveRevision !==
+    currentCandidateObjectiveRevision(records, sessionId, candidate.workspaceId)
+  ) {
+    return { ok: false, reason: 'stale-objective' }
+  }
+  const previewId = randomUUID()
+  previews.set(previewId, {
+    sessionId,
+    workspaceId: candidate.workspaceId,
+    objectiveRevision: candidate.objectiveRevision,
+    candidate: candidate.seq,
+    token: plan.token
+  })
+  for (const oldest of [...previews.keys()].slice(0, -PREVIEWS_KEPT)) {
+    previews.delete(oldest)
+  }
+  const paths = plan.files.map((f) => f.path)
+  let diff = ''
+  if (candidate.input && nowTree !== candidate.input && paths.length > 0) {
+    diff = await patchBetweenCandidateTrees(root, nowTree, candidate.input, paths).catch(() => '')
+  }
+  const diffTruncated = diff.length > PREVIEW_DIFF_LIMIT
+  return {
+    ok: true,
+    previewId,
+    reference: candidateReferenceOf(records, candidate),
+    files: plan.files.map(({ disk: _disk, ...file }) => file),
+    diff: diffTruncated ? diff.slice(0, PREVIEW_DIFF_LIMIT) : diff,
+    diffTruncated,
+    losses: plan.files.filter((f) => f.change !== 'create').map((f) => f.path),
+    outstanding: plan.files.filter((f) => f.owner === 'unknown').map((f) => f.path),
+    recovery: await candidateRecoveryOf(candidate)
+  }
 }

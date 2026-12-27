@@ -9,6 +9,8 @@ import {
   PiCandidateExportResultSchema,
   PiCandidateExportsSchema,
   PiCandidateListSchema,
+  PiCandidateObjectiveSetResultSchema,
+  PiCandidateObjectiveStateSchema,
   PiCandidatePreviewSchema,
   PiCandidateRecordResultSchema,
   PiCandidateRestoreResultSchema
@@ -37,6 +39,10 @@ export const AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORTS_METHOD =
   'agentSession.candidateCheckpointExports' as const
 export const AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_CLEANUP_METHOD =
   'agentSession.candidateCheckpointExportCleanup' as const
+export const AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_METHOD =
+  'agentSession.candidateCheckpointObjective' as const
+export const AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_SET_METHOD =
+  'agentSession.candidateCheckpointObjectiveSet' as const
 
 /** The exact checkpoint RPC names whose transport may negotiate the checkpoint capability. */
 export const CANDIDATE_CHECKPOINT_REQUEST_METHODS = [
@@ -47,7 +53,9 @@ export const CANDIDATE_CHECKPOINT_REQUEST_METHODS = [
   AGENT_SESSION_CANDIDATE_CHECKPOINT_RESTORE_METHOD,
   AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_METHOD,
   AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORTS_METHOD,
-  AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_CLEANUP_METHOD
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_CLEANUP_METHOD,
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_METHOD,
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_SET_METHOD
 ] as const
 
 /**
@@ -157,11 +165,32 @@ export type AgentSessionCandidateCheckpointExportCleanupParams = z.infer<
   typeof AgentSessionCandidateCheckpointExportCleanupParams
 >
 
+export const AgentSessionCandidateCheckpointObjectiveParams = z
+  .object({ sessionId: Identifier('Invalid session id') })
+  .strict()
+export type AgentSessionCandidateCheckpointObjectiveParams = z.infer<
+  typeof AgentSessionCandidateCheckpointObjectiveParams
+>
+
+export const AgentSessionCandidateCheckpointObjectiveSetParams = z
+  .object({
+    sessionId: Identifier('Invalid session id'),
+    /** The objective revision the owner believes is current; null names the legacy initial one. */
+    expectedCurrent: ObjectiveRevision.nullable(),
+    label: z.string().trim().min(1).max(120).optional()
+  })
+  .strict()
+export type AgentSessionCandidateCheckpointObjectiveSetParams = z.infer<
+  typeof AgentSessionCandidateCheckpointObjectiveSetParams
+>
+
 export {
   PiCandidateExportCleanupResultSchema,
   PiCandidateExportResultSchema,
   PiCandidateExportsSchema,
   PiCandidateListSchema,
+  PiCandidateObjectiveSetResultSchema,
+  PiCandidateObjectiveStateSchema,
   PiCandidatePreviewSchema,
   PiCandidateRecordResultSchema,
   PiCandidateRestoreResultSchema

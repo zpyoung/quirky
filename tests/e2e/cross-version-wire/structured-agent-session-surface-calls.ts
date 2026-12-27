@@ -439,6 +439,24 @@ export const STRUCTURED_CALLS: {
     clientCapability: AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY,
     result: { ok: true }
   },
+  {
+    method: 'agentSession.candidateCheckpointObjective',
+    hostMethod: 'getCandidateCheckpointObjective',
+    clientCapability: AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY,
+    result: {
+      current: { revision: 'rev-1', label: null, seq: 1, at: 1 },
+      objectives: [{ revision: 'rev-1', label: null, seq: 1, at: 1 }]
+    }
+  },
+  {
+    method: 'agentSession.candidateCheckpointObjectiveSet',
+    hostMethod: 'setCandidateCheckpointObjective',
+    clientCapability: AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY,
+    result: {
+      ok: true,
+      objective: { revision: 'host-obj-1', label: null, seq: 1, at: 1 }
+    }
+  },
   { method: 'agentSession.view.open', hostMethod: null, refusal: IN_CHAT_ONLY },
   { method: 'agentSession.view.update', hostMethod: null, refusal: IN_CHAT_ONLY },
   { method: 'agentSession.view.patch', hostMethod: null, refusal: IN_CHAT_ONLY },

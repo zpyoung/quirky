@@ -17,6 +17,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import { piCandidateObjectiveRevision } from '../../../../shared/pi-candidate-checkpoint'
 import { EditVersions } from '../../../pi/harness-bridge/edit-versions'
 import {
   closeTestJournalHostDatabases,
@@ -45,7 +46,7 @@ afterEach(async () => {
   await Promise.all([folder, state].map((dir) => rm(dir, { recursive: true, force: true })))
 })
 
-const REV = 'rev-1'
+const REV = piCandidateObjectiveRevision()
 const write = (name: string, text: string) => writeFile(join(folder, name), text)
 const read = (name: string) => readFile(join(folder, name), 'utf8')
 

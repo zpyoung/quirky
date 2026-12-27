@@ -262,6 +262,8 @@ describe('mobile RPC allowlist', () => {
       'agentSession.candidateCheckpointExport',
       'agentSession.candidateCheckpointExports',
       'agentSession.candidateCheckpointExportCleanup',
+      'agentSession.candidateCheckpointObjective',
+      'agentSession.candidateCheckpointObjectiveSet',
       'agentSession.freshStartPreview',
       'agentSession.freshStart',
       'agentSession.turnBehavior',

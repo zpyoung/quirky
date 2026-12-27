@@ -216,6 +216,14 @@ export function structuredHostStub(
     })),
     listCandidateExports: vi.fn(async () => ({ exports: [] })),
     cleanupCandidateExport: vi.fn(async () => ({ ok: true })),
+    getCandidateCheckpointObjective: vi.fn(async () => ({
+      current: { revision: 'rev-1', label: null, seq: 1, at: 1 },
+      objectives: [{ revision: 'rev-1', label: null, seq: 1, at: 1 }]
+    })),
+    setCandidateCheckpointObjective: vi.fn(async () => ({
+      ok: true,
+      objective: { revision: 'host-obj-1', label: null, seq: 1, at: 1 }
+    })),
     readContext: vi.fn(() => ({ standing: { state: 'unsupported' }, entries: [] })),
     changeContext: vi.fn(() => ({ ok: false, reason: 'changed' })),
     readSharedSkillLaunch: vi.fn(() => ({ view: { entries: [] } })),
@@ -265,7 +273,9 @@ export function installableHost(
       restore: hostCalls.restoreCandidateCheckpoint,
       exportCandidate: hostCalls.exportCandidateCheckpoint,
       exports: hostCalls.listCandidateExports,
-      cleanupExport: hostCalls.cleanupCandidateExport
+      cleanupExport: hostCalls.cleanupCandidateExport,
+      objective: hostCalls.getCandidateCheckpointObjective,
+      setObjective: hostCalls.setCandidateCheckpointObjective
     },
     chatContext: { read: hostCalls.readContext, change: hostCalls.changeContext },
     rewindCheckpoints: {

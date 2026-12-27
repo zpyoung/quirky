@@ -2,6 +2,8 @@ import {
   AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_CLEANUP_METHOD,
   AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_METHOD,
   AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORTS_METHOD,
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_METHOD,
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_SET_METHOD,
   AGENT_SESSION_CANDIDATE_CHECKPOINT_PREVIEW_METHOD,
   AGENT_SESSION_CANDIDATE_CHECKPOINT_RECORD_METHOD,
   AGENT_SESSION_CANDIDATE_CHECKPOINT_RESTORE_METHOD,
@@ -12,18 +14,26 @@ import type { RpcResponse } from '../src/transport/types'
 
 const AT = Date.UTC(2026, 0, 2)
 
-const reference = (candidate: number) => ({
+const LEGACY_OBJECTIVE = { revision: 'pi-objective-v1', label: null, seq: 0, at: null }
+const NEW_OBJECTIVE = { revision: 'host-obj-1', label: null, seq: 1, at: AT + 10 }
+
+const reference = (candidate: number, objectiveRevision = 'pi-objective-v1') => ({
   version: 1 as const,
   sessionId: 'chat-1',
   workspaceId: 'workspace-1',
-  objectiveRevision: 'pi-objective-v1',
+  objectiveRevision,
   candidate,
   input: 'tree-1',
   epoch: 0
 })
 
-const candidate = (seq: number, roles: string[], verified: boolean) => ({
-  reference: reference(seq),
+const candidate = (
+  seq: number,
+  roles: string[],
+  verified: boolean,
+  objectiveRevision?: string
+) => ({
+  reference: reference(seq, objectiveRevision),
   at: AT + seq,
   roles,
   restoredFrom: null,
@@ -42,9 +52,31 @@ const EXPORT_COPY = {
 }
 
 function client(): RpcClient {
-  const answer = (method: string): RpcResponse => {
+  let advanced = false
+  let recordedNew = false
+  let cleaned = false
+  const answer = (method: string, params: Record<string, unknown> = {}): RpcResponse => {
     const ok = (result: unknown): RpcResponse => ({ id: method, ok: true, result })
+    if (method === AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_METHOD) {
+      return ok({
+        current: advanced ? NEW_OBJECTIVE : LEGACY_OBJECTIVE,
+        objectives: advanced ? [LEGACY_OBJECTIVE, NEW_OBJECTIVE] : [LEGACY_OBJECTIVE]
+      })
+    }
+    if (method === AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_SET_METHOD) {
+      advanced = true
+      return ok({ ok: true, objective: NEW_OBJECTIVE })
+    }
     if (method === AGENT_SESSION_CANDIDATE_CHECKPOINTS_METHOD) {
+      if (params.objectiveRevision === 'host-obj-1') {
+        return ok({
+          candidates: recordedNew
+            ? [candidate(1, ['baseline', 'current'], false, 'host-obj-1')]
+            : [],
+          restores: [],
+          epoch: 0
+        })
+      }
       return ok({
         candidates: [candidate(1, ['baseline'], false), candidate(2, ['current', 'best'], true)],
         restores: [],
@@ -52,6 +84,13 @@ function client(): RpcClient {
       })
     }
     if (method === AGENT_SESSION_CANDIDATE_CHECKPOINT_RECORD_METHOD) {
+      if (advanced) {
+        recordedNew = true
+        return ok({
+          ok: true,
+          candidate: candidate(1, ['baseline', 'current'], false, 'host-obj-1')
+        })
+      }
       return ok({ ok: true, candidate: candidate(3, ['current'], false) })
     }
     if (method === AGENT_SESSION_CANDIDATE_CHECKPOINT_PREVIEW_METHOD) {
@@ -84,9 +123,13 @@ function client(): RpcClient {
       return ok({ ok: true, export: EXPORT_COPY })
     }
     if (method === AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORTS_METHOD) {
-      return ok({ exports: [EXPORT_COPY] })
+      if (params.objectiveRevision === 'host-obj-1') {
+        return ok({ exports: [] })
+      }
+      return ok({ exports: [cleaned ? { ...EXPORT_COPY, cleanedAt: AT + 99 } : EXPORT_COPY] })
     }
     if (method === AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_CLEANUP_METHOD) {
+      cleaned = true
       return ok({ ok: true })
     }
     if (method === 'agentSession.history') {
@@ -99,7 +142,9 @@ function client(): RpcClient {
     }
   }
   return {
-    sendRequest: async (method: string) => answer(method),
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every method here takes an object.
+    sendRequest: async (method: string, params?: unknown) =>
+      answer(method, (params ?? {}) as Record<string, unknown>),
     subscribe: () => () => {},
     updateTerminalSubscriptionViewport: () => {},
     getState: () => 'connected',
@@ -113,5 +158,10 @@ function client(): RpcClient {
 
 /** One chat whose host serves candidate checkpoints and disposable copies. */
 export function createCandidateCheckpointsSource() {
-  return { client: client(), sessionId: 'chat-1', candidateExports: true }
+  return {
+    client: client(),
+    sessionId: 'chat-1',
+    candidateExports: true,
+    candidateObjective: true
+  }
 }

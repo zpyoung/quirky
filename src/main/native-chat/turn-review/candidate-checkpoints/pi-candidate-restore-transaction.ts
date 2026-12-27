@@ -22,9 +22,10 @@ import {
 import { sourceRootIdentity } from '../../../plugins/plugin-source-capture'
 import { readRevertFile, type DiskChange } from '../revert/revert-disk-file'
 import { signFileVersion } from '../unsaved-text/file-version-signature'
-import type {
-  PiCandidateCheckpointRecords,
-  StoredCandidate
+import {
+  resultOfRestore,
+  type PiCandidateCheckpointRecords,
+  type StoredCandidate
 } from './pi-candidate-checkpoint-records'
 import type { Plan, PlannedFile } from './pi-candidate-restore-plan'
 
@@ -314,4 +315,43 @@ async function stillOriginalWorkspace(
   }
   const identity = await sourceRootIdentity(folder).catch(() => null)
   return identity !== null && identity === candidate.rootIdentity
+}
+
+/** Puts back every restore still writing when Quirky stopped, newest first. Restores this
+ *  process is writing are skipped: they only look interrupted. */
+export async function settleInterruptedCandidateRestores(
+  deps: CandidateSettleDeps & { writing: ReadonlySet<number> }
+): Promise<void> {
+  for (const restore of deps.records.applying().toReversed()) {
+    if (!deps.writing.has(restore.id)) {
+      await settleCandidateRestore(deps, restore.id).catch((error: unknown) =>
+        deps.logger.warn('putting back an interrupted candidate restore failed', {
+          scope: 'pi-candidates',
+          restoreId: restore.id,
+          error
+        })
+      )
+    }
+  }
+}
+
+/** What a request that already ran was told; null when it changed nothing, or when the stored
+ *  restore belongs to another objective revision or candidate than the replay now names. */
+export function candidateRestoreAnswer(
+  records: PiCandidateCheckpointRecords,
+  sessionId: string,
+  operationId: string,
+  args?: { objectiveRevision: string; candidate: number }
+): PiCandidateRestoreResult | null {
+  const known = records.byOperation(sessionId, operationId)
+  if (!known || known.state === 'applying') {
+    return null
+  }
+  if (
+    args &&
+    (known.objectiveRevision !== args.objectiveRevision || known.candidateSeq !== args.candidate)
+  ) {
+    return null
+  }
+  return resultOfRestore(known)
 }

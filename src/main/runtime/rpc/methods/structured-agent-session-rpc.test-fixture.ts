@@ -217,7 +217,15 @@ export function hostStub(): StructuredAgentSessionHost {
       restore: vi.fn(async () => ({ ok: true, files: [] })),
       exportCandidate: vi.fn(async () => ({ ok: false, reason: 'unavailable' })),
       exports: vi.fn(async () => ({ exports: [] })),
-      cleanupExport: vi.fn(async () => ({ ok: true }))
+      cleanupExport: vi.fn(async () => ({ ok: true })),
+      objective: vi.fn(async () => ({
+        current: { revision: 'pi-objective-v1', label: null, seq: 0, at: null },
+        objectives: [{ revision: 'pi-objective-v1', label: null, seq: 0, at: null }]
+      })),
+      setObjective: vi.fn(async () => ({
+        ok: true,
+        objective: { revision: 'host-obj-1', label: null, seq: 1, at: 1 }
+      }))
     }
   })
   const store = { getOperationRow: vi.fn(() => null), getRecord: vi.fn(() => null) }

@@ -203,6 +203,14 @@ export const AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY =
 export const AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_RUNTIME_CAPABILITY =
   'agent-session.candidate-checkpoint-export.v1' as const
 
+// Why: a host advertising this serves `agentSession.candidateCheckpointObjective` and
+// `candidateCheckpointObjectiveSet`, to desktops and phones; clients resolve the host's current
+// objective revision through it and offer starting a new objective only then. Host-advertised
+// only, like disposable export: negotiation rides the checkpoint capability above, so an older
+// host simply never answers these and clients fall back to the legacy initial revision.
+export const AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_RUNTIME_CAPABILITY =
+  'agent-session.candidate-checkpoint-objective.v1' as const
+
 // Why: a host advertising this serves `agentSession.freshStartPreview` and `freshStart`, to desktops
 // and phones; clients offer to start a chat fresh only then.
 export const AGENT_SESSION_FRESH_START_RUNTIME_CAPABILITY = 'agent-session.fresh-start.v1' as const
@@ -275,6 +283,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = [
   AGENT_SESSION_TURN_UNDO_RUNTIME_CAPABILITY,
   AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY,
   AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_RUNTIME_CAPABILITY,
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_RUNTIME_CAPABILITY,
   AGENT_SESSION_FRESH_START_RUNTIME_CAPABILITY,
   AGENT_SESSION_TURN_BEHAVIOR_RUNTIME_CAPABILITY,
   AGENT_SESSION_CONTEXT_RUNTIME_CAPABILITY,

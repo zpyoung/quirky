@@ -292,6 +292,14 @@ export const WORK_METHODS = [
     method: 'agentSession.candidateCheckpointExportCleanup',
     params: { sessionId: SESSION, exportId: 'export-1' }
   },
+  {
+    method: 'agentSession.candidateCheckpointObjective',
+    params: { sessionId: SESSION }
+  },
+  {
+    method: 'agentSession.candidateCheckpointObjectiveSet',
+    params: { sessionId: SESSION, expectedCurrent: null }
+  },
   { method: 'agentSession.context', params: { sessionId: SESSION } },
   {
     method: 'agentSession.contextChange',

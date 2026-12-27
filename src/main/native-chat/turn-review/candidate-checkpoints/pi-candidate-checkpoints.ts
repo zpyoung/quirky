@@ -4,10 +4,12 @@
 // appends nothing to the chat, rewords no message, and hands no budget back. A candidate becomes
 // the best verified one only from evidence bound to its exact pinned tree, never from a claim.
 
-import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
+import { piCandidateObjectiveRevision } from '../../../../shared/pi-candidate-checkpoint'
 import type {
   PiCandidateList,
+  PiCandidateObjectiveSetResult,
+  PiCandidateObjectiveState,
   PiCandidatePreview,
   PiCandidateRecordResult,
   PiCandidateRefusal,
@@ -19,7 +21,6 @@ import type { EditVersions } from '../../../pi/harness-bridge/edit-versions'
 import type { StructuredAgentSessionLogger } from '../../agent-session-wire/structured-agent-session-logger'
 import { sourceRootIdentity } from '../../../plugins/plugin-source-capture'
 import {
-  RECENT_CANDIDATES_KEPT,
   resultOfRestore,
   type CandidateKey,
   type PiCandidateCheckpointRecords,
@@ -27,15 +28,28 @@ import {
 } from './pi-candidate-checkpoint-records'
 import {
   holdCandidateTree,
-  patchBetweenCandidateTrees,
   releaseCandidateTrees,
   snapshotWorkspaceTree,
   type HeldCandidateTree
 } from './pi-candidate-checkpoint-tree'
-import { planCandidateRestore, type Plan, type PlannedFile } from './pi-candidate-restore-plan'
+import {
+  candidateObjectiveState,
+  currentCandidateInput,
+  currentCandidateObjectiveRevision,
+  retainCandidateTrees,
+  setCandidateObjective
+} from './pi-candidate-objective-authority'
+import {
+  planCandidateRestore,
+  previewCandidateRestore,
+  readyCandidateRestore,
+  selectPlannedRestoreFiles,
+  type ShownCandidatePreview
+} from './pi-candidate-restore-plan'
 import {
   applyCandidateRestore,
-  settleCandidateRestore,
+  candidateRestoreAnswer,
+  settleInterruptedCandidateRestores,
   type CandidateRestoreDeps,
   type CandidateSettleDeps
 } from './pi-candidate-restore-transaction'
@@ -46,9 +60,6 @@ import {
   candidateReferenceOf,
   candidateViewOf
 } from './pi-candidate-views'
-
-const PREVIEW_DIFF_LIMIT = 64 * 1024
-const PREVIEWS_KEPT = 200
 
 export type CandidateWorkspace = {
   id: string
@@ -68,18 +79,15 @@ type CandidateDeps = {
   owe(sessionId: string, operationId: string, paths: readonly string[]): void
   logger: Pick<StructuredAgentSessionLogger, 'warn'>
   now?: () => number
-  /** Resolves host proof that `input` passed, or null. Absent or null never promotes. */
-  proofFor?(sessionId: string, input: string): Promise<PiCandidateVerification | null>
+  /** Resolves host proof that `input` passed under `objectiveRevision`, or null. The proof is
+   *  scoped to that objective: evidence resolved for an earlier objective must not promote a
+   *  candidate of this one. Absent or null never promotes. */
+  proofFor?(
+    sessionId: string,
+    args: { input: string; objectiveRevision: string }
+  ): Promise<PiCandidateVerification | null>
   /** Paths a restore must never touch, whatever the preview said. */
   protectedPaths?: readonly string[]
-}
-
-type ShownPreview = {
-  sessionId: string
-  workspaceId: string
-  objectiveRevision: string
-  candidate: number
-  token: string
 }
 
 const refused = (reason: PiCandidateRefusal): { ok: false; reason: PiCandidateRefusal } => ({
@@ -87,19 +95,27 @@ const refused = (reason: PiCandidateRefusal): { ok: false; reason: PiCandidateRe
   reason
 })
 
-/** Whether host evidence may promote this candidate: passed, and measured on its exact tree. */
-function promotable(candidate: StoredCandidate, verification: PiCandidateVerification): boolean {
+/** Whether host evidence may promote this candidate: passed, measured on its exact tree, and
+ *  first observed no earlier than its objective began, so validation gathered under an earlier
+ *  objective cannot be inherited here however identical the tree still is. Evidence genuinely
+ *  gathered under this same objective needs no relation to when the candidate was pinned. */
+function promotable(
+  candidate: StoredCandidate,
+  verification: PiCandidateVerification,
+  objectiveStartedAt: number
+): boolean {
   return (
     candidate.input !== null &&
     candidate.releasedAt === null &&
     verification.status === 'passed' &&
     verification.ref.trim() !== '' &&
-    verification.input === candidate.input
+    verification.input === candidate.input &&
+    verification.at >= objectiveStartedAt
   )
 }
 
 export class PiCandidateCheckpoints {
-  private readonly previews = new Map<string, ShownPreview>()
+  private readonly previews = new Map<string, ShownCandidatePreview>()
   /** Restores this process is writing, which only look interrupted. */
   private readonly writing = new Set<number>()
   private settling: Promise<void> = Promise.resolve()
@@ -119,6 +135,36 @@ export class PiCandidateCheckpoints {
       workspaceId: workspace.id,
       objectiveRevision
     })
+  }
+
+  /** The host's objective state for one chat, or null when the chat is not on this host. */
+  async objectiveState(sessionId: string): Promise<PiCandidateObjectiveState | null> {
+    const workspace = await this.deps.workspace(sessionId).catch(() => null)
+    if (!workspace) {
+      return null
+    }
+    return candidateObjectiveState(this.deps.records, sessionId, workspace.id)
+  }
+
+  /** Sets or advances the chat's objective on the owner's explicit choice; see
+   *  `setCandidateObjective` in pi-candidate-objective-authority. */
+  async setObjective(
+    sessionId: string,
+    args: { expectedCurrent: string | null; label?: string | null }
+  ): Promise<PiCandidateObjectiveSetResult> {
+    const workspace = await this.deps.workspace(sessionId).catch(() => null)
+    if (!workspace) {
+      return refused('gone')
+    }
+    const folder = await realpath(workspace.folder).catch(() => null)
+    if (!folder) {
+      return refused('gone')
+    }
+    // Advancement takes the same fence every restore writes under, so an advance can never
+    // land between a restore's checks and its writes.
+    return this.deps.fence(sessionId, folder, async () =>
+      setCandidateObjective(this.deps.records, sessionId, workspace.id, args)
+    )
   }
 
   /**
@@ -143,11 +189,23 @@ export class PiCandidateCheckpoints {
       workspaceId: workspace.id,
       objectiveRevision: args.objectiveRevision
     }
+    if (
+      args.objectiveRevision !==
+      currentCandidateObjectiveRevision(this.deps.records, sessionId, workspace.id)
+    ) {
+      return refused('stale-objective')
+    }
     const tree = await snapshotWorkspaceTree(folder)
     if (tree) {
       const rows = this.deps.records.listCandidates(key)
       const latest = rows.at(-1)
       if (latest && latest.input === tree && latest.releasedAt === null) {
+        if (
+          args.objectiveRevision !==
+          currentCandidateObjectiveRevision(this.deps.records, sessionId, workspace.id)
+        ) {
+          return refused('stale-objective')
+        }
         return {
           ok: true,
           candidate: await candidateViewOf(this.deps.records, latest, candidateRolesOf(rows))
@@ -162,7 +220,7 @@ export class PiCandidateCheckpoints {
         return refused('unavailable')
       }
     }
-    const stored = this.deps.records.addCandidate({
+    const fields = {
       sessionId,
       workspaceId: workspace.id,
       objectiveRevision: args.objectiveRevision,
@@ -174,41 +232,41 @@ export class PiCandidateCheckpoints {
       editPosition: this.deps.versions.latestPosition(sessionId),
       restoredFrom: args.restoredFrom ?? null,
       verification: null
+    }
+    // Snapshotting and pinning took time; the objective may have moved meanwhile. A tree
+    // pinned under the old revision is let go again rather than stored as current.
+    if (
+      args.objectiveRevision !==
+      currentCandidateObjectiveRevision(this.deps.records, sessionId, workspace.id)
+    ) {
+      if (held) {
+        const keptRefs = new Set(this.deps.records.heldRefs(sessionId))
+        await releaseCandidateTrees(held.gitCommonDir, sessionId, keptRefs).catch(
+          (error: unknown) => {
+            this.deps.logger.warn('letting go of an unrecorded candidate tree failed', {
+              scope: 'pi-candidates',
+              error
+            })
+          }
+        )
+      }
+      return refused('stale-objective')
+    }
+    const stored = this.deps.records.addCandidate(fields)
+    await retainCandidateTrees({
+      records: this.deps.records,
+      key,
+      gitCommonDir: held?.gitCommonDir ?? null,
+      logger: this.deps.logger
     })
-    await this.retain(key, held?.gitCommonDir ?? null)
     const roles = candidateRolesOf(this.deps.records.listCandidates(key))
     return { ok: true, candidate: await candidateViewOf(this.deps.records, stored, roles) }
-  }
-
-  /** Keeps this objective's baseline, best verified and newest few pinned; lets the rest go.
-   *  Trees pinned for other objectives of the same chat are never let go here. */
-  private async retain(key: CandidateKey, gitCommonDir: string | null): Promise<void> {
-    const rows = this.deps.records.listCandidates(key)
-    const roles = candidateRolesOf(rows)
-    const keep = new Set<number>([
-      ...roles.keys(),
-      ...rows.slice(-RECENT_CANDIDATES_KEPT).map((r) => r.seq)
-    ])
-    const released = this.deps.records.prune(key, keep)
-    if (gitCommonDir && released.length > 0) {
-      const keptRefs = new Set(this.deps.records.heldRefs(key.sessionId))
-      await releaseCandidateTrees(gitCommonDir, key.sessionId, keptRefs).catch((error: unknown) => {
-        this.deps.logger.warn('letting go of candidate trees failed', {
-          scope: 'pi-candidates',
-          error
-        })
-      })
-    }
   }
 
   /** The git tree the workspace holds right now, or null where there is none to snapshot. */
   async currentInput(sessionId: string): Promise<string | null> {
     const workspace = await this.deps.workspace(sessionId).catch(() => null)
-    if (!workspace) {
-      return null
-    }
-    const folder = await realpath(workspace.folder).catch(() => null)
-    return folder ? snapshotWorkspaceTree(folder) : null
+    return currentCandidateInput(workspace)
   }
 
   /**
@@ -223,6 +281,12 @@ export class PiCandidateCheckpoints {
     const workspace = await this.deps.workspace(sessionId).catch(() => null)
     if (!workspace) {
       return refused('gone')
+    }
+    if (
+      args.objectiveRevision !==
+      currentCandidateObjectiveRevision(this.deps.records, sessionId, workspace.id)
+    ) {
+      return refused('stale-objective')
     }
     const key: CandidateKey = {
       sessionId,
@@ -243,18 +307,47 @@ export class PiCandidateCheckpoints {
     if ((await this.currentInput(sessionId)) !== candidate.input) {
       return refused('unavailable')
     }
+    const objectiveRow = this.deps.records.candidateObjectives.currentObjective({
+      sessionId,
+      workspaceId: workspace.id
+    })
+    const objectiveStartedAt =
+      args.objectiveRevision === piCandidateObjectiveRevision()
+        ? 0
+        : (objectiveRow?.at ?? Number.MAX_SAFE_INTEGER)
     const proof = this.deps.proofFor
-      ? await this.deps.proofFor(sessionId, candidate.input).catch(() => null)
+      ? await this.deps
+          .proofFor(sessionId, {
+            input: candidate.input,
+            objectiveRevision: args.objectiveRevision
+          })
+          .catch(() => null)
       : null
-    if (!proof || !promotable(candidate, proof)) {
+    if (!proof || !promotable(candidate, proof, objectiveStartedAt)) {
       return refused('unavailable')
     }
     // proof took time; an edit meanwhile means it was taken on files that are no longer here
     if ((await this.currentInput(sessionId)) !== candidate.input) {
       return refused('unavailable')
     }
+    // ...and the objective may have moved, or retention may have let the candidate go
+    if (
+      args.objectiveRevision !==
+      currentCandidateObjectiveRevision(this.deps.records, sessionId, workspace.id)
+    ) {
+      return refused('stale-objective')
+    }
+    const fresh = this.deps.records.getCandidate(key, candidate.seq)
+    if (!fresh || fresh.releasedAt !== null || fresh.input !== candidate.input) {
+      return refused('view-only')
+    }
     this.deps.records.setVerification(candidate.id, proof)
-    await this.retain(key, candidate.gitCommonDir)
+    await retainCandidateTrees({
+      records: this.deps.records,
+      key,
+      gitCommonDir: candidate.gitCommonDir,
+      logger: this.deps.logger
+    })
     const rows = this.deps.records.listCandidates(key)
     const stored = rows.find((r) => r.seq === candidate.seq) ?? candidate
     return {
@@ -269,7 +362,13 @@ export class PiCandidateCheckpoints {
     args: { objectiveRevision: string; candidate: number }
   ): Promise<PiCandidatePreview> {
     await this.settleInterrupted()
-    const ready = await this.ready(sessionId, args.objectiveRevision, args.candidate)
+    const ready = await readyCandidateRestore({
+      records: this.deps.records,
+      workspace: this.deps.workspace,
+      sessionId,
+      objectiveRevision: args.objectiveRevision,
+      candidateSeq: args.candidate
+    })
     if (!ready.ok) {
       return ready
     }
@@ -286,65 +385,15 @@ export class PiCandidateCheckpoints {
       versions: this.deps.versions,
       protectedPaths: this.deps.protectedPaths ?? []
     })
-    const previewId = randomUUID()
-    this.previews.set(previewId, {
+    return previewCandidateRestore({
+      records: this.deps.records,
+      previews: this.previews,
       sessionId,
-      workspaceId: candidate.workspaceId,
-      objectiveRevision: candidate.objectiveRevision,
-      candidate: candidate.seq,
-      token: plan.token
+      candidate,
+      root,
+      nowTree,
+      plan
     })
-    for (const oldest of [...this.previews.keys()].slice(0, -PREVIEWS_KEPT)) {
-      this.previews.delete(oldest)
-    }
-    const paths = plan.files.map((f) => f.path)
-    let diff = ''
-    if (candidate.input && nowTree !== candidate.input && paths.length > 0) {
-      diff = await patchBetweenCandidateTrees(root, nowTree, candidate.input, paths).catch(() => '')
-    }
-    const diffTruncated = diff.length > PREVIEW_DIFF_LIMIT
-    return {
-      ok: true,
-      previewId: previewId || randomUUID(),
-      reference: candidateReferenceOf(this.deps.records, candidate),
-      files: plan.files.map(({ disk: _disk, ...file }) => file),
-      diff: diffTruncated ? diff.slice(0, PREVIEW_DIFF_LIMIT) : diff,
-      diffTruncated,
-      losses: plan.files.filter((f) => f.change !== 'create').map((f) => f.path),
-      outstanding: plan.files.filter((f) => f.owner === 'unknown').map((f) => f.path),
-      recovery: await candidateRecoveryOf(candidate)
-    }
-  }
-
-  private async ready(
-    sessionId: string,
-    objectiveRevision: string,
-    candidateSeq: number
-  ): Promise<
-    | { ok: true; candidate: StoredCandidate; root: string }
-    | { ok: false; reason: PiCandidateRefusal }
-  > {
-    const workspace = await this.deps.workspace(sessionId).catch(() => null)
-    if (!workspace) {
-      return refused('gone')
-    }
-    const key: CandidateKey = { sessionId, workspaceId: workspace.id, objectiveRevision }
-    const candidate = this.deps.records.getCandidate(key, candidateSeq)
-    if (!candidate) {
-      return refused('gone')
-    }
-    if (candidate.input === null || candidate.releasedAt !== null) {
-      return refused('view-only')
-    }
-    const root = await realpath(workspace.folder).catch(() => null)
-    if (!root || root !== candidate.folder) {
-      return refused('changed')
-    }
-    const recovery = await candidateRecoveryOf(candidate)
-    if (recovery.state !== 'full') {
-      return refused('view-only')
-    }
-    return { ok: true, candidate, root }
   }
 
   /**
@@ -393,7 +442,13 @@ export class PiCandidateCheckpoints {
     if (args.working()) {
       return refused('busy')
     }
-    const ready = await this.ready(sessionId, args.objectiveRevision, args.candidate)
+    const ready = await readyCandidateRestore({
+      records: this.deps.records,
+      workspace: this.deps.workspace,
+      sessionId,
+      objectiveRevision: args.objectiveRevision,
+      candidateSeq: args.candidate
+    })
     if (!ready.ok) {
       return ready
     }
@@ -402,6 +457,14 @@ export class PiCandidateCheckpoints {
     return this.deps.fence(sessionId, root, async () => {
       if (args.working()) {
         return refused('busy')
+      }
+      // The ready check ran before the fence; the objective may have moved since. Inside the
+      // fence an advance cannot land (it takes the same fence), so this recheck is decisive.
+      if (
+        args.objectiveRevision !==
+        currentCandidateObjectiveRevision(this.deps.records, sessionId, workspaceId)
+      ) {
+        return refused('stale-objective')
       }
       const nowTree = await snapshotWorkspaceTree(root)
       if (!nowTree) {
@@ -418,7 +481,17 @@ export class PiCandidateCheckpoints {
       if (plan.token !== shown.token) {
         return refused('changed')
       }
-      const selected = this.select(plan, args.paths ?? null, args.includeNotOwned ?? false)
+      if (
+        args.objectiveRevision !==
+        currentCandidateObjectiveRevision(this.deps.records, sessionId, workspaceId)
+      ) {
+        return refused('stale-objective')
+      }
+      const selected = selectPlannedRestoreFiles(
+        plan,
+        args.paths ?? null,
+        args.includeNotOwned ?? false
+      )
       if (!selected) {
         return refused('changed')
       }
@@ -440,45 +513,6 @@ export class PiCandidateCheckpoints {
     })
   }
 
-  /** Files a restore may write: Pi's own by default; anyone else's only when the person asked
-   *  for them by name and said to include files Quirky cannot prove Pi changed. */
-  private select(
-    plan: Plan,
-    paths: readonly string[] | null,
-    includeNotOwned: boolean
-  ): PlannedFile[] | null {
-    const wanted = paths ? new Set(paths) : null
-    const selected: PlannedFile[] = []
-    for (const file of plan.files) {
-      if (file.state === 'blocked' || !file.disk) {
-        if (wanted?.has(file.path)) {
-          return null
-        }
-        continue
-      }
-      if (wanted) {
-        if (!wanted.has(file.path)) {
-          continue
-        }
-        if (file.state === 'needs-consent' && !includeNotOwned) {
-          return null
-        }
-      } else if (file.state === 'needs-consent') {
-        // unowned files are restored only when named; a blanket include is never enough
-        continue
-      }
-      selected.push(file)
-    }
-    if (wanted) {
-      for (const path of wanted) {
-        if (!plan.files.some((f) => f.path === path)) {
-          return null
-        }
-      }
-    }
-    return selected
-  }
-
   private transactionDeps(candidate: StoredCandidate): CandidateRestoreDeps {
     return {
       records: this.deps.records,
@@ -493,31 +527,28 @@ export class PiCandidateCheckpoints {
     }
   }
 
-  /** What a request that already ran was told; null when it changed nothing. */
-  answerOf(sessionId: string, operationId: string): PiCandidateRestoreResult | null {
-    const known = this.deps.records.byOperation(sessionId, operationId)
-    return known && known.state !== 'applying' ? resultOfRestore(known) : null
+  /** What a request that already ran was told; null when it changed nothing, or when the stored
+   *  restore belongs to another objective revision or candidate than the replay now names. */
+  answerOf(
+    sessionId: string,
+    operationId: string,
+    args?: { objectiveRevision: string; candidate: number }
+  ): PiCandidateRestoreResult | null {
+    return candidateRestoreAnswer(this.deps.records, sessionId, operationId, args)
   }
 
   /** Puts back every restore still writing when Quirky stopped. Safe to call again after a failure. */
   settleInterrupted(): Promise<void> {
-    const warn = (restoreId: number | undefined, error: unknown) =>
-      this.deps.logger.warn('putting back an interrupted candidate restore failed', {
+    const warn = (error: unknown) =>
+      this.deps.logger.warn('putting back interrupted candidate restores failed', {
         scope: 'pi-candidates',
-        ...(restoreId === undefined ? {} : { restoreId }),
         error
       })
     this.settling = this.settling
-      .then(async () => {
-        for (const restore of this.deps.records.applying().toReversed()) {
-          if (!this.writing.has(restore.id)) {
-            await settleCandidateRestore(this.settleDeps(), restore.id).catch((error: unknown) =>
-              warn(restore.id, error)
-            )
-          }
-        }
-      })
-      .catch((error: unknown) => warn(undefined, error))
+      .then(() =>
+        settleInterruptedCandidateRestores({ ...this.settleDeps(), writing: this.writing })
+      )
+      .catch((error: unknown) => warn(error))
     return this.settling
   }
 

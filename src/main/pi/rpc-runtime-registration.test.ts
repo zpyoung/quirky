@@ -1,120 +1,131 @@
-import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { runProcess } from '@quirky/process-host'
-import { observeAgentCliVersion } from '../agent-cli-version-probe'
-import { isAgentSessionPreSpawnError } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
-import type { StructuredAgentCommandSettings } from '../native-chat/structured-agent-command-resolution'
-import { PI_RPC_RUNTIME_REGISTRATION } from './rpc-runtime-registration'
+// The progress surface's candidate preview: which objective revision it reads under, and
+// what a failed objective lookup must do (nothing, never the legacy revision).
 
-vi.mock('@quirky/process-host', () => ({ runProcess: vi.fn() }))
+import { describe, expect, it, vi } from 'vitest'
+import type {
+  PiCandidateList,
+  PiCandidateObjectiveState,
+  PiCandidatePreview,
+  PiCandidateView
+} from '../../shared/pi-candidate-checkpoint'
+import {
+  piCheckpointPreviewText,
+  type CandidateCheckpointPreviewHost
+} from './rpc-runtime-registration'
 
-type LaunchInput = {
-  cwd: string
-  env: Record<string, string>
-  commandSettings: StructuredAgentCommandSettings
-}
-/** The registration's check as create runs it, without the host's shell refresh. */
-async function supportsLaunch({ cwd, env, commandSettings }: LaunchInput): Promise<boolean> {
-  const check = PI_RPC_RUNTIME_REGISTRATION.launchCheck
-  if (!check) {
-    throw new Error('Pi registers a launch check')
+const SESSION = 'session-1'
+
+function view(objectiveRevision: string): PiCandidateView {
+  return {
+    reference: {
+      version: 1 as const,
+      sessionId: SESSION,
+      workspaceId: 'workspace-1',
+      objectiveRevision,
+      candidate: 1,
+      input: 'tree-1',
+      epoch: 0
+    },
+    at: 1,
+    roles: ['current'] as const,
+    restoredFrom: null,
+    verification: null,
+    recovery: { state: 'full' as const, reasons: [] }
   }
-  const { command, env: launchEnv } = check.resolveLaunch(env, commandSettings)
-  const seen = await observeAgentCliVersion(
-    { program: command, cwd, env: launchEnv },
-    check.supportsVersion
-  )
-  return seen === 'supported'
-}
-let root: string
-let stockPi: string
-
-function prints(stdout: string, result: Partial<Awaited<ReturnType<typeof runProcess>>> = {}) {
-  vi.mocked(runProcess).mockResolvedValue({
-    code: 0,
-    signal: null,
-    timedOut: false,
-    stdout,
-    stderr: '',
-    ...result
-  })
 }
 
-beforeEach(async () => {
-  vi.mocked(runProcess).mockReset()
-  vi.spyOn(console, 'warn').mockImplementation(() => {})
-  vi.spyOn(console, 'info').mockImplementation(() => {})
-  root = await mkdtemp(join(tmpdir(), 'quirky-pi-support-'))
-  stockPi = join(root, 'pi')
-  await writeFile(stockPi, '')
-  await chmod(stockPi, 0o755)
-})
-afterEach(async () => {
-  vi.restoreAllMocks()
-  await rm(root, { recursive: true, force: true })
-})
+function previewOf(objectiveRevision: string): PiCandidatePreview {
+  return {
+    ok: true,
+    previewId: 'preview-1',
+    reference: view(objectiveRevision).reference,
+    files: [],
+    diff: '',
+    diffTruncated: false,
+    losses: [],
+    outstanding: [],
+    recovery: { state: 'full', reasons: [] }
+  }
+}
 
-const input = (commandSettings: LaunchInput['commandSettings'] = {}): LaunchInput => ({
-  cwd: '/host/workspace',
-  env: { PATH: root, HOME: '/host/home' },
-  commandSettings
-})
-
-describe('Pi launch support before session creation', () => {
-  it.each(['0.84.0', '0.99.0', '1.0.0', '1.0.4\n', 'pi v1.12.3'])(
-    'accepts stable Pi from 0.84.0: %s',
-    async (out) => {
-      prints(out)
-      await expect(supportsLaunch(input())).resolves.toBe(true)
-      expect(runProcess).toHaveBeenCalledWith({
-        program: stockPi,
-        cwd: '/host/workspace',
-        env: { PATH: root, HOME: '/host/home' },
-        args: ['--version'],
-        timeoutMs: 5_000,
-        maxOutputBytes: 4_096,
-        killOnOutputLimit: true
-      })
+function hostWith(
+  objectiveRevisionOf: (revision: string) => PiCandidateObjectiveState | undefined
+) {
+  const list = vi.fn(async ({ objectiveRevision }: { objectiveRevision: string }) => {
+    const listOf: PiCandidateList = {
+      candidates: [view(objectiveRevision)],
+      restores: [],
+      epoch: 0
     }
+    return listOf
+  })
+  const preview = vi.fn(async ({ objectiveRevision }: { objectiveRevision: string }) =>
+    previewOf(objectiveRevision)
   )
+  const objectiveState = objectiveRevisionOf('x')
+  const host: CandidateCheckpointPreviewHost = {
+    candidateCheckpoints:
+      objectiveState === undefined
+        ? { list, preview }
+        : {
+            objective: async () => objectiveState,
+            list,
+            preview
+          }
+  }
+  return { host, list, preview }
+}
 
-  it.each([
-    '0.73.1',
-    '0.83.9',
-    '0.84.0-rc.1',
-    '1.0.0-rc.1',
-    '1.1.0-preview.1',
-    '2.0.0',
-    'unknown',
-    ''
-  ])('keeps the terminal chat for an older, prerelease or unknown version: %s', async (out) => {
-    prints(out)
-    await expect(supportsLaunch(input())).resolves.toBe(false)
+const legacyState = (): PiCandidateObjectiveState => ({
+  current: { revision: 'pi-objective-v1', label: null, seq: 0, at: null },
+  objectives: [{ revision: 'pi-objective-v1', label: null, seq: 0, at: null }]
+})
+
+describe('piCheckpointPreviewText', () => {
+  it('fails closed with no list or preview when the objective lookup fails', async () => {
+    const list = vi.fn(async () => ({ candidates: [], restores: [], epoch: 0 }))
+    const preview = vi.fn(async () => previewOf('pi-objective-v1'))
+    const host: CandidateCheckpointPreviewHost = {
+      candidateCheckpoints: {
+        objective: async () => {
+          throw new Error('journal unavailable')
+        },
+        list,
+        preview
+      }
+    }
+    await expect(piCheckpointPreviewText(host, SESSION)).resolves.toBeNull()
+    expect(list).not.toHaveBeenCalled()
+    expect(preview).not.toHaveBeenCalled()
   })
 
-  it.each([
-    { code: 1, timedOut: false, outputTruncated: false },
-    { code: 0, timedOut: true, outputTruncated: false },
-    { code: 0, timedOut: false, outputTruncated: true }
-  ])('does not infer support from incomplete or failed output: %j', async (result) => {
-    prints('1.0.4', result)
-    await expect(supportsLaunch(input())).resolves.toBe(false)
+  it('keeps the legacy revision for a host surface without the objective read', async () => {
+    const { host, list } = hostWith(() => undefined)
+    await expect(piCheckpointPreviewText(host, SESSION)).resolves.toContain(
+      'candidate 1 would change 0 file(s)'
+    )
+    expect(list).toHaveBeenCalledWith({ sessionId: SESSION, objectiveRevision: 'pi-objective-v1' })
   })
 
-  it('probes the binary the Command setting names, not the stock one', async () => {
-    prints('1.0.4')
-    await expect(
-      supportsLaunch(input({ agentCmdOverrides: { pi: `"${process.execPath}"` } }))
-    ).resolves.toBe(true)
-    expect(runProcess).toHaveBeenCalledWith(expect.objectContaining({ program: process.execPath }))
+  it('uses a successful legacy answer from the host itself', async () => {
+    const { host, list } = hostWith(() => legacyState())
+    await expect(piCheckpointPreviewText(host, SESSION)).resolves.toContain(
+      'candidate 1 would change 0 file(s)'
+    )
+    expect(list).toHaveBeenCalledWith({ sessionId: SESSION, objectiveRevision: 'pi-objective-v1' })
   })
 
-  it('refuses an unrunnable Command setting the way its launch does', async () => {
-    await expect(
-      supportsLaunch(input({ agentCmdOverrides: { pi: '/missing/pi' } }))
-    ).rejects.toSatisfy(isAgentSessionPreSpawnError)
-    expect(runProcess).not.toHaveBeenCalled()
+  it('reads under the host current objective when one is set', async () => {
+    const { host, list } = hostWith(() => ({
+      current: { revision: 'host-obj-1', label: null, seq: 1, at: 10 },
+      objectives: [
+        { revision: 'pi-objective-v1', label: null, seq: 0, at: null },
+        { revision: 'host-obj-1', label: null, seq: 1, at: 10 }
+      ]
+    }))
+    await expect(piCheckpointPreviewText(host, SESSION)).resolves.toContain(
+      'candidate 1 would change 0 file(s)'
+    )
+    expect(list).toHaveBeenCalledWith({ sessionId: SESSION, objectiveRevision: 'host-obj-1' })
   })
 })
