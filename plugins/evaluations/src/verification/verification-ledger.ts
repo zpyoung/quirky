@@ -90,7 +90,11 @@ export class VerificationLedger {
     private readonly projectKey: string
   ) {}
 
-  /** Records never change, so reading a run again only adds the new ones. */
+  /**
+   * Records never change, so reading a run again only adds the new ones. The correlation
+   * summary is the latest read's, replaced even by absence, so a withdrawn or corrected
+   * summary can never keep presenting an older pass as current.
+   */
   saveRun(
     runId: string,
     run: {
@@ -115,7 +119,7 @@ export class VerificationLedger {
          VALUES (?, ?, ?, ?, ?)
          ON CONFLICT(project_key, run_id) DO UPDATE SET
            coverage = excluded.coverage, members_json = excluded.members_json,
-           correlation_json = COALESCE(excluded.correlation_json, verification_reads.correlation_json)`
+           correlation_json = excluded.correlation_json`
       )
       .run(
         this.projectKey,

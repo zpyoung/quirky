@@ -218,7 +218,8 @@ const MAX_DETAIL_RESTARTS = 3
 const EVIDENCE_PAGE = 50
 const MAX_EVIDENCE_PAGES = 40
 const correlationPageSchema = z.object({
-  records: z.array(z.unknown()),
+  runId: token,
+  records: z.array(z.unknown()).max(200),
   cursor: token.nullable(),
   correlation: correlationSchema.optional()
 })
@@ -437,6 +438,12 @@ export function createPipelineRunClient(
           { runId, correlation: true, limit: 1 },
           correlationPageSchema
         )
+        if (
+          found.runId !== runId ||
+          found.correlation?.attempts.some(({ runId: attemptRunId }) => attemptRunId !== runId)
+        ) {
+          return null
+        }
         return found.correlation ?? null
       } catch (error) {
         if (

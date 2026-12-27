@@ -211,13 +211,13 @@ export const correlatedAttemptSchema = z.object({
   resetReason: token.nullable(),
   testedDigest: z.string().max(128).nullable(),
   coverage: z.enum(['complete', 'partial', 'unknown']),
-  checks: z.array(correlatedVisitSchema),
-  reviews: z.array(correlatedVisitSchema),
-  findingIds: z.array(token)
+  checks: z.array(correlatedVisitSchema).max(512),
+  reviews: z.array(correlatedVisitSchema).max(512),
+  findingIds: z.array(token).max(512)
 })
 export const correlationSchema = z.object({
-  attempts: z.array(correlatedAttemptSchema),
-  unreadableKeys: z.array(token),
+  attempts: z.array(correlatedAttemptSchema).max(2048),
+  unreadableKeys: z.array(token).max(2048),
   truncated: z.boolean()
 })
 
