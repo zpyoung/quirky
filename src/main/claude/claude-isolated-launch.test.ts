@@ -274,7 +274,7 @@ describe('an isolated Claude launch', () => {
 
   it('refuses a restricted launch in a worktree of another repository', async () => {
     const restricted = record({
-      launchBounds: { v: 1, isIsolated: true, restricted: true, costMicros: 1_000_000 }
+      launchBounds: { v: 1, isIsolated: true, access: 'restricted', costMicros: 1_000_000 }
     })
     await expect(launch({}, restricted)).rejects.toMatchObject({
       name: 'AgentSessionPreSpawnError',
@@ -288,7 +288,7 @@ describe('an isolated Claude launch', () => {
     mkdirSync(workspace, { recursive: true })
     git(workspace, 'init', '--quiet')
     const restricted = record({
-      launchBounds: { v: 1, isIsolated: true, restricted: true, costMicros: 1_000_000 }
+      launchBounds: { v: 1, isIsolated: true, access: 'restricted', costMicros: 1_000_000 }
     })
     const { env } = await launch({}, restricted)
     const { sandbox } = settingsOf(await launch({}, restricted))
@@ -300,6 +300,8 @@ describe('an isolated Claude launch', () => {
       expect.arrayContaining([workspace, join(workspace, '.git', 'objects')])
     )
     expect(sandbox?.filesystem?.allowWrite).not.toContain(join(project, '.git', 'objects'))
+    expect(sandbox?.filesystem?.allowRead).not.toContain(join(project, '.git'))
+    expect(sandbox?.filesystem?.allowRead).not.toContain(join(home, 'tools', 'bin'))
     const run = (...args: string[]) =>
       execFileSync('git', args, { cwd: workspace, env, stdio: 'pipe' }).toString()
     run('config', 'user.name', 'Ada')

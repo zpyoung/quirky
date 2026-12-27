@@ -14,20 +14,14 @@ const launchBounds = z
     /** Runs without the person's own settings and keys, at every start. */
     isIsolated: z.literal(true).optional(),
     /**
-     * A plugin's disposable write chat: held to its own folder with no delivery route, and
-     * refused at every start unless the workspace is self-contained and the cost limit meters it.
+     * Gets only tools that read (`read-only`), or a plugin's disposable write chat held to its
+     * own folder with no delivery route (`restricted`), at every start. Never without `isIsolated`.
      */
-    restricted: z.literal(true).optional(),
-    /** Gets only tools that read, for its own folder, at every start. Never without `isIsolated`. */
-    access: z.literal('read-only').optional(),
+    access: z.enum(['read-only', 'restricted']).optional(),
     /** Its agent came with other tools than `access` allows, so it never starts again. */
     toolsProblem: z.string().min(1).max(1000).optional()
   })
-  .refine(
-    ({ access, isIsolated, restricted }) =>
-      (access === undefined || isIsolated === true) &&
-      (restricted === undefined || isIsolated === true)
-  )
+  .refine(({ access, isIsolated }) => access === undefined || isIsolated === true)
 
 /** The limits a chat was started with, kept on its record for as long as the chat exists. */
 export type AgentSessionLaunchBounds = z.infer<typeof launchBounds>
@@ -60,7 +54,7 @@ export function isRestrictedAgentSession(record: {
   launchBounds?: AgentSessionRecord['launchBounds']
 }): boolean {
   const bounds = readAgentSessionLaunchBounds(record)
-  return bounds !== null && bounds !== 'unreadable' && bounds.restricted === true
+  return bounds !== null && bounds !== 'unreadable' && bounds.access === 'restricted'
 }
 /** Whether a copy of the chat could get tools that the chat itself was never given. */
 export function mayBeReadOnlyChat(record: Pick<AgentSessionRecord, 'launchBounds'>): boolean {

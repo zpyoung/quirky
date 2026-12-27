@@ -75,9 +75,9 @@ function isIsolatedChat({ isolation, access }: SessionChatBounds): boolean {
   return isolation !== undefined || access !== undefined
 }
 
-/** A plugin's disposable write chat: isolated, and not held to reading instead. */
-function isRestrictedChat({ isolation, access }: SessionChatBounds): boolean {
-  return isolation !== undefined && access === undefined
+/** A plugin's disposable write chat: only what explicitly asked for `access: 'restricted'`. */
+function isRestrictedChat({ access }: SessionChatBounds): boolean {
+  return access === 'restricted'
 }
 
 function launchBounds(params: ChatLaunch['params'], requestedAt: number): AgentSessionLaunchBounds {
@@ -87,7 +87,6 @@ function launchBounds(params: ChatLaunch['params'], requestedAt: number): AgentS
     ...limits,
     ...(limits?.activeMs ? { deadlineAt: requestedAt + limits.activeMs } : {}),
     ...(isIsolatedChat(params) ? { isIsolated: true as const } : {}),
-    ...(isRestrictedChat(params) ? { restricted: true as const } : {}),
     ...(access ? { access } : {})
   }
 }
@@ -103,7 +102,6 @@ function hasBounds(
     (bounds?.askedCostMicros ?? bounds?.costMicros) === limits?.costMicros &&
     bounds?.activeMs === limits?.activeMs &&
     (bounds?.isIsolated === true) === isIsolatedChat(params) &&
-    (bounds?.restricted === true) === isRestrictedChat(params) &&
     bounds?.access === access
   )
 }
@@ -284,10 +282,10 @@ export function chatSessionLauncher(
     if (exposed) {
       return refuse('access_unsupported', exposed)
     }
-    if (workspacePath && isRestrictedChat(params)) {
+    if (isRestrictedChat(params)) {
       const restricted = await restrictedChatProblem({
         hostId: params.hostId,
-        selector: request.wire.target.worktree,
+        workspaceKind: request.workspaceKind,
         costMicros: params.limits?.costMicros,
         workspacePath
       })

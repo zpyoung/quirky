@@ -14,7 +14,7 @@ import { isolatedAgentEnvironment } from '../native-chat/isolated-agent-environm
 import { prepareIsolatedAgentFolder } from '../native-chat/isolated-agent-folder'
 import type { StructuredAgentLaunchBasis } from '../runtime/structured-agent-launch-composition'
 import type { ClaudeCliFlag } from './claude-cli-flag-support'
-import { claudeIsolatedSandbox, workspaceGitOutside } from './claude-isolated-sandbox'
+import { claudeIsolatedSandbox, workspaceGitUnsafe } from './claude-isolated-sandbox'
 import {
   CLAUDE_TOOLS_BEYOND_READING,
   claudeIsolatedToolHooks,
@@ -108,7 +108,7 @@ export async function claudeIsolatedLaunch(input: {
     isReadOnly,
     isRestricted
   } = input
-  if (isRestricted && (await workspaceGitOutside(workspace))) {
+  if (isRestricted && (await workspaceGitUnsafe(workspace))) {
     throw claudeIsolationRefused(
       'This chat starts only in a folder that holds its own Git data, not in a worktree of another repository.'
     )

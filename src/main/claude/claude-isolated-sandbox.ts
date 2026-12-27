@@ -66,13 +66,28 @@ function quirkyAccess(dataDirectory: string) {
   }
 }
 
-/** Whether the workspace's Git data lives outside it, so a write there would leave the copy. */
-export async function workspaceGitOutside(workspace: string) {
-  const location = await readRepoLocation(workspace, workspace)
+/**
+ * Whether a restricted workspace cannot be trusted to hold its Git writes: its folder cannot
+ * be canonicalized, it has Git data at its root that cannot be read, or the repository it sits
+ * in keeps its top level or Git data outside the folder. No Git at the root is the only pass
+ * besides a repository wholly inside the folder.
+ */
+export async function workspaceGitUnsafe(workspace: string) {
+  let root: string
+  try {
+    root = await realpath(workspace)
+  } catch {
+    return true
+  }
+  const hasGitAtRoot = existsSync(join(root, '.git'))
+  const location = await readRepoLocation(root, root)
+  if (location === undefined) {
+    return hasGitAtRoot
+  }
   return (
-    location !== undefined &&
-    (!isPathInsideOrEqual(workspace, location.commonDir) ||
-      !isPathInsideOrEqual(workspace, location.gitDir))
+    !isPathInsideOrEqual(root, location.topLevel) ||
+    !isPathInsideOrEqual(root, location.commonDir) ||
+    !isPathInsideOrEqual(root, location.gitDir)
   )
 }
 
@@ -92,6 +107,12 @@ export async function claudeIsolatedSandbox(input: {
   const gitWrites = isRestricted
     ? git.write.filter((path) => isPathInsideOrEqual(workspace, path))
     : git.write
+  // A restricted chat reopens nothing beside its copy: no Git data and no tools from the
+  // person's home folder become readable again through the sandbox.
+  const gitReads = isRestricted
+    ? git.read.filter((path) => isPathInsideOrEqual(workspace, path))
+    : git.read
+  const readableTools = isRestricted ? [] : toolFolders(pathVariable, home)
   const workspaceParent = dirname(workspace)
   const isOpen = (path: string) =>
     ![home, dataDirectory].some((folder) => isPathInsideOrEqual(path, folder))
@@ -116,7 +137,7 @@ export async function claudeIsolatedSandbox(input: {
         workspace,
         ownFolder,
         // A folder that holds the home folder would open all of it again.
-        ...[...git.read, ...toolFolders(pathVariable, home), ...quirky.read].filter(isOpen)
+        ...[...gitReads, ...readableTools, ...quirky.read].filter(isOpen)
       ]),
       allowWrite: await resolved([workspace, ownFolder, ...gitWrites]),
       denyWrite: await resolved([
