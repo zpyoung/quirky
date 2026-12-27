@@ -13,6 +13,9 @@ import {
   prepareResourceCommands
 } from './fixtures/command-caller'
 import { prepareStarts, startOf } from './fixtures/planned-start'
+import { storesOf } from './project-stores'
+import { titleFor } from './start-prompt'
+import { openResourcesDb } from './store/resources-db'
 
 const suggestionSchema = z.object({
   ok: z.literal(true),
@@ -301,46 +304,45 @@ describe('agent suggestions', () => {
         expectedRevision: suggestion.revision,
         digest: suggestion.digest
       })
+    const stores = storesOf(openResourcesDb(host.directory), APP)
     const entry = await sharedSnippet()
     const first = suggestionOf(await propose(APP, { ...payloadOf(entry), retain: 'guidance' }))
-    // Nothing to copy before the owner accepts exactly what was shown.
     expect(await copyOf(first)).toMatchObject({ ok: false, code: 'suggestion_closed' })
     const accepted = suggestionSchema.parse(await decide('suggestions.accept', first)).value
       .suggestion
-    expect(accepted.acceptedSources).toEqual([
-      { resourceId: entry.id, revision: 2, bindingRevision: 1 }
-    ])
-    expect(accepted.payload.sources[0]?.revision).toBe(1)
+    const retained = stores.resources.require(entry.id)
+    expect(accepted.payload.sources[0]?.revision).toBe(entry.revision)
     const copied = copyTextSchema.parse(await copyOf(accepted)).value.text
-    expect(copied).toMatch(/DATA BEGIN[\s\S]*instructionAuthority: none/)
-    expect(copied).toContain('Purpose: Release checklist')
+    expect(copied).toMatch(
+      /instructionAuthority: none[\s\S]*DATA BEGIN[\s\S]*Purpose: Release checklist/
+    )
     expect(copied).toContain('- Cache note (revision ')
     expect(copied).toContain(`Suggestion: ${accepted.id}`)
     expect(copied).not.toContain('Use the smaller cache')
-
-    // A title the current policy did not consent to never travels, even to its owner copy.
-    expect(
-      await call('policies.setOverride', {
-        projectKey: APP,
-        operationId: nextOperation(),
-        scopeKind: 'resource',
-        scopeId: entry.id,
-        policy: 'reference',
-        fields: ['guidance']
-      })
-    ).toMatchObject({ ok: true })
-    const untitled = copyTextSchema.parse(await copyOf(accepted)).value.text
-    expect(untitled).toContain(`- ${entry.id} (revision 2, binding 1)`)
-    expect(untitled).not.toContain('Cache note')
-
-    // Any source change since acceptance refuses the whole copy, titles included.
-    await call('resources.rename', {
+    await call('policies.setOverride', {
       projectKey: APP,
       operationId: nextOperation(),
-      id: entry.id,
-      expectedRevision: entry.revision,
-      label: 'Renamed cache note'
+      scopeKind: 'resource',
+      scopeId: entry.id,
+      policy: 'reference',
+      fields: ['guidance']
     })
+    const untitled = copyTextSchema.parse(await copyOf(accepted)).value.text
+    expect(untitled).toContain(
+      `- ${entry.id} (revision ${retained.revision}, binding ${retained.binding.revision})`
+    )
+    expect(untitled).not.toContain('Cache note')
+    expect(
+      await call('resources.rename', {
+        projectKey: APP,
+        operationId: nextOperation(),
+        id: entry.id,
+        expectedRevision: stores.resources.require(entry.id).revision,
+        label: 'Renamed cache note'
+      })
+    ).toMatchObject({ ok: true })
+    expect(titleFor(stores.resources.require(entry.id), false)).toBe('Renamed cache note')
+    expect(stores.resources.require(entry.id).visibility).toBe('agents')
     expect(await copyOf(accepted)).toMatchObject({ ok: false, code: 'suggestion_changed' })
   })
 
@@ -640,16 +642,6 @@ describe('confirming a start after its policies changed', () => {
     )
     expect(await decide('suggestions.accept', first)).toMatchObject({ ok: true })
     expect(await starts.plan([entry])).toMatchObject({ ok: false, code: 'people_only' })
-  })
-
-  it('records the desktop caller subject, never a chosen display name', async () => {
-    const entry = await snippet()
-    const first = suggestionOf(
-      await propose(APP, payloadOf(entry), { author: { kind: 'desktop', name: 'Forged Name' } })
-    )
-    // Identity is always the authenticated subject; the asserted kind cannot name a
-    // different source, it only classifies the review this desktop-only command records.
-    expect(first.author).toEqual({ kind: 'desktop', name: 'owner' })
   })
 
   it('refuses to store a branch override it cannot verify, and allows a verified one', async () => {

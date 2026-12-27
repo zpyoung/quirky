@@ -319,7 +319,7 @@ it('refuses a store or an entry from a newer plugin and changes nothing', async 
     db.prepare('SELECT * FROM resources').all()
   ]
   const newer = inStore((db) => {
-    db.exec('PRAGMA user_version = 13')
+    db.exec('PRAGMA user_version = 14')
     return snapshot(db)
   })
   expect(await call('resources.list', { projectKey: APP })).toMatchObject(refused)
