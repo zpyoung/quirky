@@ -1,7 +1,8 @@
 // Makes ordinary Codex and Claude chats producers of Observe: journal commits under an
 // explicit per-agent/project grant are adapted incrementally and ingested. Only rows whose
-// host-proven stretch belongs to the grant's agent are ever offered; commits coalesce into
-// one bounded re-read per drain, and no live journal is retained for an ungranted chat.
+// host-proven stretch belongs to the grant agent and whose immutable creation falls after
+// the collection boundary are ever offered; commits coalesce into one bounded re-read per
+// drain, and no live journal is retained for an ungranted chat.
 
 import {
   TRAJECTORY_BATCH_LIMIT,
@@ -22,6 +23,7 @@ import type { AgentJournalSwitchItem } from '../../shared/agent-session-switch-i
 import { readJournalTrajectory } from '../../shared/agent-trajectory/journal-trajectory'
 import {
   JOURNAL_TRAJECTORY_AGENTS,
+  type JournalHistory,
   type JournalLineage
 } from '../../shared/agent-trajectory/journal-trajectory-types'
 import { journalLifecycleMutationItemId } from '../native-chat/agent-session-journal/journal-lifecycle-mutation'
@@ -65,11 +67,10 @@ type JournalTraceState = {
   collection: string | null
   epoch: string | null
   cursor: AgentJournalCursor | null
+  /** Creation boundary for this collection: only items created after it (in its epoch)
+   *  are eligible, whatever later revisions or ingest attempts made of older rows. */
+  boundary: AgentJournalCursor | null
   lineage: JournalLineage | null
-  /** Revisions present when the collection opened (or last snapshot pass), by item ID. */
-  seeded: Map<string, number>
-  /** Items created under this collection's sight; only they may be re-offered on revision. */
-  live: Set<string>
   segments: ProvenSegment[]
   /** Rows before this fork boundary were copied from a parent chat: never this grant's. */
   copiedBoundary: AgentJournalPosition | null
@@ -82,9 +83,10 @@ type JournalTraceState = {
 
 /** Bounds tracked chats; an evicted chat simply reads from its start again under a grant. */
 const MAX_TRACKED_CHATS = 256
-/** Bounds seeded/live bookkeeping per chat. Past it, captured state resets and a snapshot
- *  pass re-seeds (Observe still deduplicates by event ID and revision). */
-const MAX_SEEDED = 16_384
+/** Bounds proven-switch bookkeeping; past it, captured state resets and the next snapshot
+ *  pass re-proves stretches and re-bases the boundary (a conservative gap, never a rescan
+ *  widening eligibility). */
+const MAX_SEGMENTS = 512
 const START: AgentJournalPosition = { sequence: 0, index: 0 }
 
 function isRefusal(error: unknown): boolean {
@@ -190,9 +192,8 @@ export function observedJournalTraces(sources: ObservedJournalSources): ObserveJ
     collection: null,
     epoch: null,
     cursor: null,
+    boundary: null,
     lineage: null,
-    seeded: new Map(),
-    live: new Set(),
     segments: [],
     copiedBoundary: null,
     switchIds: new Set(),
@@ -206,9 +207,8 @@ export function observedJournalTraces(sources: ObservedJournalSources): ObserveJ
     state.collection = null
     state.epoch = null
     state.cursor = null
+    state.boundary = null
     state.lineage = null
-    state.seeded = new Map()
-    state.live = new Set()
     state.segments = []
     state.copiedBoundary = null
     state.switchIds = new Set()
@@ -287,20 +287,22 @@ export function observedJournalTraces(sources: ObservedJournalSources): ObserveJ
     const { collection, scope } = opening
     const grantAgent = first.provider
     if (state.collection !== collection) {
+      clearCaptured(state)
       state.collection = collection
-      state.cursor = null
-      state.lineage = null
-      state.seeded = new Map()
-      state.live = new Set()
-      state.segments = []
-      state.copiedBoundary = null
-      state.switchIds = new Set()
-      state.epoch = null
     }
+    // The collection boundary is the journal tail at first sight under this grant, by
+    // immutable creation sequence. It is captured here, before any read in this pass, and
+    // re-based only on a collection change or an epoch change — never widened by storage
+    // size, restart, resubscribe or a later revision of an older row.
+    const head = journal.cursor()
+    if (!state.boundary || state.boundary.epoch !== head.epoch) {
+      state.boundary = head
+    }
+    const boundary = state.boundary
+    const eligible = (item: AgentJournalRenderItem): boolean => item.sequence > boundary.sequence
 
     let candidates: AgentJournalRenderItem[]
     let afterCursor: AgentJournalCursor
-    let snapshotItems: readonly AgentJournalRenderItem[] | null = null
     const tail = state.cursor ? journal.readSince(state.cursor) : null
     if (tail?.ok) {
       afterCursor = tail.cursor
@@ -321,39 +323,27 @@ export function observedJournalTraces(sources: ObservedJournalSources): ObserveJ
         const previous = provenAgentAt(state, at)
         state.segments.push({ at, agent: previous === sw.fromAgent ? sw.toAgent : null })
       }
-      candidates = touched.filter(
-        (item) =>
-          state.seeded.get(item.itemId) !== item.revision &&
-          (!state.seeded.has(item.itemId) || state.live.has(item.itemId))
-      )
+      candidates = touched.filter(eligible)
     } else {
-      // First grant, a changed collection, or a cursor the journal can no longer resume from:
-      // one snapshot pass to (re)prove stretches and seed consent-time revisions. Rows that
-      // existed at seeding are offered now only inside this pass and, after it, only if live;
-      // a later revision of a pre-grant row therefore never resurrects it under this grant.
+      // First grant, a changed collection, or a cursor the journal can no longer resume
+      // from: one snapshot pass to (re)prove stretches. Eligibility still keys on the
+      // creation boundary above, so a snapshot pass after a reset offers only rows
+      // created since the boundary — never the journal's whole history again.
       if (tail) {
         state.lineage = null
       }
       const snapshot = journal.snapshot()
-      snapshotItems = snapshot.items
       afterCursor = snapshot.cursor
       const built = buildSegments(snapshot.items, journal.agent)
       state.segments = built.segments
       state.copiedBoundary = built.copiedBoundary
       state.switchIds = built.switchIds
-      candidates = snapshot.items.filter(
-        (item) =>
-          state.seeded.get(item.itemId) !== item.revision &&
-          (!state.seeded.has(item.itemId) || state.live.has(item.itemId))
-      )
+      candidates = snapshot.items.filter(eligible)
     }
     const items = ownItems(state, candidates, grantAgent)
     if (items.length === 0) {
       state.cursor = afterCursor
       state.epoch = afterCursor.epoch
-      if (snapshotItems && snapshotItems.length <= MAX_SEEDED) {
-        state.seeded = new Map(snapshotItems.map((item) => [item.itemId, item.revision]))
-      }
       return
     }
     // Rows are read; confirm the chat is still the one whose grant opened them.
@@ -361,6 +351,16 @@ export function observedJournalTraces(sources: ObservedJournalSources): ObserveJ
       clearCaptured(state)
       return
     }
+
+    // Seed the adapter from proven evidence: `start` only when the opening stretch is
+    // provably this grant's (or the journal was forked into it, its copied head already
+    // filtered out producer-side); a mid-journal switch-in starts `unknown`, so the
+    // opening stretch can never relabel another provider's rows or drop post-switch work.
+    const openingAgent = state.segments[0]?.agent ?? null
+    const history: JournalHistory =
+      openingAgent === grantAgent || state.copiedBoundary !== null
+        ? { from: 'start', agent: grantAgent }
+        : { from: 'unknown', agent: grantAgent }
 
     let lineage = state.lineage
     let pending = items
@@ -374,7 +374,7 @@ export function observedJournalTraces(sources: ObservedJournalSources): ObserveJ
         },
         epoch: afterCursor.epoch,
         items: pending,
-        history: lineage ? { from: 'lineage', lineage } : { from: 'start', agent: grantAgent }
+        history: lineage ? { from: 'lineage', lineage } : history
       })
       lineage = read.lineage
       for (let at = 0; at < read.events.length; at += TRAJECTORY_BATCH_LIMIT) {
@@ -393,25 +393,9 @@ export function observedJournalTraces(sources: ObservedJournalSources): ObserveJ
     state.lineage = lineage
     state.epoch = afterCursor.epoch
     state.cursor = afterCursor
-    for (const item of items) {
-      state.live.add(item.itemId)
-    }
-    if (snapshotItems) {
-      state.seeded =
-        snapshotItems.length <= MAX_SEEDED
-          ? new Map(snapshotItems.map((item) => [item.itemId, item.revision]))
-          : new Map()
-      if (snapshotItems.length > MAX_SEEDED) {
-        state.live = new Set()
-      }
-    } else {
-      for (const item of candidates) {
-        state.seeded.set(item.itemId, item.revision)
-      }
-      if (state.seeded.size > MAX_SEEDED) {
-        clearCaptured(state)
-        state.collection = collection
-      }
+    if (state.segments.length > MAX_SEGMENTS) {
+      clearCaptured(state)
+      state.collection = collection
     }
   }
 
@@ -426,8 +410,9 @@ export function observedJournalTraces(sources: ObservedJournalSources): ObserveJ
         } catch (error) {
           clearCaptured(state)
           if (!isRefusal(error)) {
-            // Storage failed mid-batch: offer again from a snapshot pass on the next commit
-            // rather than advance past events nobody kept. Only the failure's name is logged.
+            // Storage failed mid-batch: the next commit re-proves stretches and re-bases
+            // the boundary rather than advancing past events nobody kept. Only the
+            // failure's name is logged.
             sources.log?.(`Quirky could not record a chat in Observe (${failureName(error)})`)
           }
         }

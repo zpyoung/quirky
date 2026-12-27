@@ -68,6 +68,7 @@ class FakeJournal implements ObservedJournal {
   items: AgentJournalRenderItem[] = []
   epoch = 'epoch-1'
   agent = 'codex'
+  private readonly created: Record<string, number> = {}
   private rowSeq = 0
   private readonly rows: { seq: number; itemId: string }[] = []
   private readonly seen = new Map<string, number>()
@@ -75,11 +76,19 @@ class FakeJournal implements ObservedJournal {
   setItems(items: readonly AgentJournalRenderItem[]): void {
     this.items = [...items]
     for (const item of items) {
-      if (this.seen.get(item.itemId) !== item.revision) {
+      if (this.created[item.itemId] === undefined) {
+        this.created[item.itemId] = ++this.rowSeq
+        this.seen.set(item.itemId, item.revision)
+        this.rows.push({ seq: this.rowSeq, itemId: item.itemId })
+      } else if (this.seen.get(item.itemId) !== item.revision) {
         this.seen.set(item.itemId, item.revision)
         this.rows.push({ seq: ++this.rowSeq, itemId: item.itemId })
       }
     }
+  }
+
+  private placed(item: AgentJournalRenderItem): AgentJournalRenderItem {
+    return { ...item, sequence: this.created[item.itemId] ?? item.sequence }
   }
 
   cursor(): { epoch: string; sequence: number } {
@@ -88,7 +97,12 @@ class FakeJournal implements ObservedJournal {
 
   snapshot(): AgentJournalSnapshot {
     snapshots += 1
-    return { sessionId: SESSION, cursor: this.cursor(), items: [...this.items], submissions: [] }
+    return {
+      sessionId: SESSION,
+      cursor: this.cursor(),
+      items: this.items.map((item) => this.placed(item)),
+      submissions: []
+    }
   }
 
   readSince(cursor: { epoch: string; sequence: number }): JournalReadSince {
@@ -108,7 +122,8 @@ class FakeJournal implements ObservedJournal {
   }
 
   item(itemId: string): AgentJournalRenderItem | null {
-    return this.items.find((item) => item.itemId === itemId) ?? null
+    const found = this.items.find((item) => item.itemId === itemId)
+    return found ? this.placed(found) : null
   }
 }
 
@@ -120,6 +135,9 @@ const journalAt = (items: readonly AgentJournalRenderItem[]): ObservedJournal =>
 }
 
 const offer = async (reads: readonly (readonly AgentJournalRenderItem[])[]): Promise<void> => {
+  // Establish the collection boundary before any rows exist, when granted.
+  observe(SESSION, journal)
+  await observe.settled(SESSION)
   for (const items of reads) {
     observe(SESSION, journalAt(items))
     await observe.settled(SESSION)
@@ -236,6 +254,8 @@ describe('ordinary chats producing Observe traces', () => {
     for (const event of events) {
       expect(observedMs(event)).toBeGreaterThanOrEqual(BASE + 4500)
     }
+    // The pre-consent turn itself never settles here: it was created before the boundary.
+    expect(turnSettlements(events)).toEqual([])
   })
 
   it('keeps provider collections apart when the chat switches agent', async () => {
@@ -318,16 +338,27 @@ describe('ordinary chats producing Observe traces', () => {
     await offer([reads.at(-1) ?? []])
     expect((await stored(FOLDER_PROJECT, 'codex')).map((event) => event.id)).toEqual([...beforeIds])
 
-    now = BASE + 4500
+    now = BASE - 500
     await service.erase(FOLDER_PROJECT, 'codex')
     expect(await stored(FOLDER_PROJECT, 'codex')).toEqual([])
 
     await enable(FOLDER_PROJECT)
+    // Re-offering the erased journal resurrects nothing: its rows were created at or
+    // before the new collection boundary, whatever their timestamps say.
     await offer([reads.at(-1) ?? []])
+    expect(await stored(FOLDER_PROJECT, 'codex')).toEqual([])
+
+    const fresh = new FixtureJournal('codex')
+    const fTurn = fresh.turn('turn-9', { state: 'running', startedAt: BASE })
+    fresh.prompt('prompt-turn-9', fTurn)
+    fresh.command('call-f9', fTurn, 'success')
+    fresh.turn('turn-9', { state: 'completed', outcome: 'success' })
+    journal.setItems(fresh.items)
+    observe(SESSION, journal)
+    await observe.settled(SESSION)
     const after = await stored(FOLDER_PROJECT, 'codex')
-    expect(after.length).toBeGreaterThan(0)
+    expect(turnSettlements(after).map((event) => event.outcome)).toEqual(['success'])
     for (const event of after) {
-      expect(observedMs(event)).toBeGreaterThan(BASE + 4500)
       expect(beforeIds.has(event.id)).toBe(false)
     }
   })
@@ -423,6 +454,8 @@ describe('bounded coalescing and abort paths', () => {
   it('coalesces a burst of commits into one snapshot pass', async () => {
     await enable(FOLDER_PROJECT)
     const reads = journalConformanceReads('codex', 'success')
+    observe(SESSION, journal)
+    await observe.settled(SESSION)
     for (const items of reads) {
       journal.setItems(items)
       observe(SESSION, journal)
@@ -438,7 +471,15 @@ describe('bounded coalescing and abort paths', () => {
     const reads = journalConformanceReads('codex', 'success')
     await offer(reads.slice(0, 1))
     journal.epoch = 'epoch-2'
-    journal.setItems(reads.at(-1) ?? [])
+    journal.setItems([])
+    observe(SESSION, journal)
+    await observe.settled(SESSION)
+    const fresh = new FixtureJournal('codex')
+    const fTurn = fresh.turn('turn-9', { state: 'running', startedAt: BASE })
+    fresh.prompt('prompt-turn-9', fTurn)
+    fresh.command('call-f9', fTurn, 'success')
+    fresh.turn('turn-9', { state: 'completed', outcome: 'success' })
+    journal.setItems(fresh.items)
     observe(SESSION, journal)
     await observe.settled(SESSION)
     const events = await stored(FOLDER_PROJECT, 'codex')
@@ -556,6 +597,8 @@ describe('one switched journal under both grants', () => {
 
     const throughCodex = merged.slice(0, parent.items.length + codexPart.items.length)
     record = folderRecord('codex')
+    observe(SESSION, journal)
+    await observe.settled(SESSION)
     journal.setItems(throughCodex)
     observe(SESSION, journal)
     await observe.settled(SESSION)
@@ -565,6 +608,8 @@ describe('one switched journal under both grants', () => {
     expect(await stored(FOLDER_PROJECT, 'claude')).toEqual([])
 
     record = folderRecord('claude')
+    observe(SESSION, journal)
+    await observe.settled(SESSION)
     journal.setItems(merged)
     observe(SESSION, journal)
     await observe.settled(SESSION)
@@ -584,5 +629,77 @@ describe('one switched journal under both grants', () => {
     const claudeAfter = await stored(FOLDER_PROJECT, 'claude')
     expect(claudeAfter).toHaveLength(claudeEvents.length)
     expect(turnSettlements(claudeAfter)).toHaveLength(1)
+  })
+})
+
+describe('creation-boundary eligibility', () => {
+  it('withholds a pre-grant row later revised to a newer timestamp, same provider', async () => {
+    const reads = journalConformanceReads('codex', 'success')
+    journal.setItems(reads[0] ?? [])
+    now = BASE + 4500
+    await enable(FOLDER_PROJECT)
+    observe(SESSION, journal)
+    await observe.settled(SESSION)
+
+    const revised = (reads[0] ?? []).map((item) => ({
+      ...item,
+      revision: item.revision + 1,
+      observedAt: BASE + 9000
+    }))
+    journal.setItems(revised)
+    observe(SESSION, journal)
+    await observe.settled(SESSION)
+    expect(await stored(FOLDER_PROJECT, 'codex')).toEqual([])
+  })
+
+  it('restart re-bases the boundary and still progresses genuinely new rows', async () => {
+    await enable(FOLDER_PROJECT)
+    await offer(journalConformanceReads('codex', 'success'))
+
+    const restarted = observedJournalTraces({
+      service: () => service,
+      record: () => record
+    })
+    restarted(SESSION, journal)
+    await restarted.settled(SESSION)
+
+    const fresh = new FixtureJournal('codex')
+    const fTurn = fresh.turn('turn-9', { state: 'running', startedAt: BASE })
+    fresh.prompt('prompt-turn-9', fTurn)
+    fresh.command('call-f9', fTurn, 'success')
+    fresh.turn('turn-9', { state: 'completed', outcome: 'success' })
+    journal.setItems(fresh.items)
+    restarted(SESSION, journal)
+    await restarted.settled(SESSION)
+
+    const events = await stored(FOLDER_PROJECT, 'codex')
+    expect(turnSettlements(events).map((event) => event.outcome)).toEqual(['success', 'success'])
+  })
+
+  it('withholds an oversized pre-existing journal and still progress new rows', async () => {
+    await enable(FOLDER_PROJECT)
+    const oversized = Array.from({ length: 17_000 }, (_, index) => ({
+      itemId: `bulk-${index}`,
+      revision: 1,
+      body: { kind: 'status' as const, text: 'bulk' },
+      sequence: index + 1,
+      observedAt: BASE + 2000,
+      turnScope: { kind: 'thread' as const }
+    }))
+    journal.setItems(oversized)
+    observe(SESSION, journal)
+    await observe.settled(SESSION)
+    expect(await stored(FOLDER_PROJECT, 'codex')).toEqual([])
+
+    const fresh = new FixtureJournal('codex')
+    const fTurn = fresh.turn('turn-9', { state: 'running', startedAt: BASE })
+    fresh.prompt('prompt-turn-9', fTurn)
+    fresh.command('call-f9', fTurn, 'success')
+    fresh.turn('turn-9', { state: 'completed', outcome: 'success' })
+    journal.setItems([...oversized, ...fresh.items])
+    observe(SESSION, journal)
+    await observe.settled(SESSION)
+    const events = await stored(FOLDER_PROJECT, 'codex')
+    expect(turnSettlements(events).map((event) => event.outcome)).toEqual(['success'])
   })
 })
