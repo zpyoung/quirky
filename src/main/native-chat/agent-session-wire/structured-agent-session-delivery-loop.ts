@@ -15,6 +15,7 @@
 // settles it first (`journal-unsent-send-hold.ts`).
 
 import type { StructuredAgentSessionDeliveryOrder } from './structured-agent-session-delivery-order'
+import { limitedAgentSessionDispatchRefusal } from './structured-agent-session-limits'
 import type { AgentJournalCursor } from '../../../shared/agent-session-journal-types'
 import type { AgentSessionRecord } from '../../../shared/agent-session-record'
 import type { AgentChildWorkView } from '../../../shared/agent-status-child-work-view'
@@ -279,6 +280,15 @@ export class StructuredAgentSessionDeliveryLoop {
         start: this.deps.startProviderChild(sessionId, oldest.clientMessageId),
         acceptedBy: session.journal.cursor()
       }
+    }
+    // A live agent is not a way around its cost limit: known spend past the cap forwards nothing.
+    const dispatchRefusal = limitedAgentSessionDispatchRefusal(
+      this.deps.record(sessionId) ?? {},
+      session.journal,
+      oldest.clientMessageId
+    )
+    if (dispatchRefusal) {
+      return this.fail(sessionId, { startKey: null, cause: { error: dispatchRefusal } })
     }
     // The child this run waits on; handover checks it is still the one there.
     return {

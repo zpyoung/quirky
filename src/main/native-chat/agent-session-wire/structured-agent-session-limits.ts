@@ -159,6 +159,34 @@ export async function admitLimitedAgentSessionStart(
   return allowance.budgetUsd
 }
 
+/**
+ * Why a send about to be handed to an already-running agent must not be forwarded, or null when
+ * it may. The same journal allowance a restart is admitted by, checked at dispatch so a chat
+ * whose known spend already passed its cost limit forwards nothing billable to its live agent.
+ * The submission being dispatched is left out of the journal it judges, as a queued start is.
+ * Chats without a cost limit keep their ordinary dispatch.
+ */
+export function limitedAgentSessionDispatchRefusal(
+  record: { launchBounds?: AgentSessionRecord['launchBounds'] },
+  journal: LimitJournal,
+  exceptClientMessageId: string
+): AgentSessionPreSpawnError | null {
+  const bounds = readAgentSessionLaunchBounds(record)
+  if (bounds === null || bounds === 'unreadable' || bounds.costMicros === undefined) {
+    return null
+  }
+  const view: LimitJournal = {
+    snapshot: () => journal.snapshot(),
+    submissions: () =>
+      journal
+        .submissions()
+        .filter((submission) => submission.clientMessageId !== exceptClientMessageId)
+  }
+  const allowance = limitedAgentSessionAllowance(bounds, view)
+  return 'problem' in allowance && allowance.problem.code !== 'access_unsupported'
+    ? limitReached(allowance.problem.message)
+    : null
+}
 /** A change that would let a limited chat escape or lose count of its limits; null for any other chat. */
 export function limitedAgentSessionRefusal(
   record: Pick<AgentSessionRecord, 'launchBounds'> | null | undefined

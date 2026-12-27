@@ -242,7 +242,15 @@ describe('a restricted chat', () => {
     expect(budgets()).toEqual([1, 0.4])
   })
 
-  it('starts nothing after the spend passes the cap between polls', async () => {
+  it('starts nothing after the spend passes the cap, even while its agent is still connected', async () => {
+    const sessionId = await runningRestricted()
+    await turn(sessionId, 'turn-1', costs(1.1))
+    const dispatches = rig.adapter.dispatch.mock.calls.length
+    await expectRefusedStart(sessionId, 'Go on')
+    expect(rig.adapter.dispatch).toHaveBeenCalledTimes(dispatches)
+  })
+
+  it('starts nothing after the spend passes the cap between polls, once its agent has ended', async () => {
     const sessionId = await runningRestricted()
     await turn(sessionId, 'turn-1', costs(1.1))
     await rest(sessionId)
