@@ -246,26 +246,13 @@ function takenFrom(after: readonly TrajectoryEvent[], offset: number): unknown {
   return { unknown: 'not_reported' }
 }
 
-/** A completed compaction in this run is the only fresh-context capability the trace proves. */
-function freshContextCapability(before: readonly TrajectoryEvent[], subject: ShadowSubject) {
-  const proven = before.some(
-    (event) =>
-      event.type === 'compaction' &&
-      !isTrajectoryUnknown(event.outcome) &&
-      event.outcome === 'success' &&
-      event.scope.project === subject.project &&
-      event.scope.host === subject.host &&
-      event.scope.run === subject.run &&
-      event.scope.session === subject.session
-  )
-  return proven ? { supported: true, vetoes: [], estimate: { unknown: 'not_reported' } } : null
-}
-
 /**
  * Offline replay at the compaction cut, from events a granted read already bounded. The shadow
  * proposal sees only the prefix; what happened after is recorded separately and never feeds it.
- * The trace producer records no waits, cooldowns or remaining budget, so those inputs stay
- * unknown and interventions fail closed in the policy; the gaps are named in `missing`.
+ * The trace producer records no waits, cooldowns, budget or host capabilities, so those inputs
+ * stay unknown and interventions fail closed in the policy; the gaps are named in `missing`.
+ * A completed compaction proves compaction happened, never that a fresh-context reset is
+ * supported, budgeted or authorized at this cut.
  * `deniedOutputs` are stored output handles the caller knows are denied: any of them appearing
  * in the snapshot refuses the replay instead of feeding the policy denied evidence.
  */
@@ -285,7 +272,8 @@ export async function shadowReplay({
   const missing: string[] = [
     'waits_evidence_unavailable',
     'cooldowns_evidence_unavailable',
-    'budget_evidence_unavailable'
+    'budget_evidence_unavailable',
+    'capabilities_evidence_unavailable'
   ]
   const cut = before.at(-1)
   const at = cut !== undefined && !isTrajectoryUnknown(cut.observedAt) ? cut.observedAt : null
@@ -321,11 +309,7 @@ export async function shadowReplay({
       ? scope.objectiveRevision
       : null
   const position = before.length - 1
-  const capability = freshContextCapability(before, subject)
-  if (capability === null) {
-    missing.push('capabilities_evidence_unavailable')
-  }
-  const retrieval = retrievalEvidence(before, subject)
+  const retrieval = retrievalEvidence(before, subject, scope, deniedOutputs)
   if (retrieval === null) {
     missing.push('retrieval_evidence_unavailable')
   }
@@ -336,9 +320,6 @@ export async function shadowReplay({
     { name: 'retention', position, value: retentionShadowValue(recommendation) },
     { name: 'losses', position, value: { count: coverageMissing } }
   ]
-  if (capability !== null) {
-    inputs.push({ name: 'capabilities', position, value: { fresh_context: capability } })
-  }
   if (retrieval !== null) {
     inputs.push({ name: 'retrieval', position, value: retrieval.value })
   }

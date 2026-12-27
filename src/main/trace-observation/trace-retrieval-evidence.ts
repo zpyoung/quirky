@@ -1,6 +1,7 @@
 // Verified recoveries from other sessions in the same prefix (FAB-73), as shadow retrieval
 // cards. The current session never supplies its own examples, and only an attempt whose failure
-// tool matches this attempt's failures counts as applicable. Granted collections refuse holdout
+// tool matches this attempt's failures counts as applicable. Candidates must also share the
+// cut's conversation branch and cite no denied output. Granted collections refuse holdout
 // workspaces at admission, so collected attempts are live, never validation partitions.
 
 import { isTrajectoryUnknown, type TrajectoryEvent } from '../../packages/plugin-sdk/trajectory'
@@ -13,6 +14,9 @@ import type {
   ShadowRetrievalCard,
   ShadowSubject
 } from '../../shared/adaptive-shadow/shadow-snapshot'
+import type { TrajectoryScope } from '../../packages/plugin-sdk/trajectory'
+
+type DeniedOutputs = { forEach(callback: (value: string) => void): void } | null | undefined
 
 function recoveryAction(event: TrajectoryEvent | undefined): ShadowAction | { unknown: string } {
   if (event?.type === 'edit') {
@@ -32,11 +36,17 @@ export type RetrievalEvidence = {
 
 export function retrievalEvidence(
   before: readonly TrajectoryEvent[],
-  subject: ShadowSubject
+  subject: ShadowSubject,
+  cutScope: TrajectoryScope,
+  deniedOutputs: DeniedOutputs
 ): RetrievalEvidence | null {
   if (before.length > TRAJECTORY_HISTORY_LIMITS.maxEventsScanned) {
     return null
   }
+  const subjectBranch = typeof cutScope.branch === 'string' ? cutScope.branch : null
+  const deniedList: string[] = []
+  deniedOutputs?.forEach((value) => deniedList.push(value))
+  const denied = new Set(deniedList)
   const { summaries, eventsById } = scopedAttemptSummaries(before, {
     project: subject.project,
     host: subject.host
@@ -58,7 +68,25 @@ export function retrievalEvidence(
       }
     }
   }
-  const eligible = summaries.filter((summary) => !summary.sessions.includes(subject.session))
+  const others = summaries.filter((summary) => !summary.sessions.includes(subject.session))
+  const citesDenied = (summary: (typeof summaries)[number]) =>
+    summary.steps
+      .flatMap((step) => step.events)
+      .some((id) => {
+        const event = eventsById.get(id)
+        const output =
+          event?.context && !isTrajectoryUnknown(event.context)
+            ? event.context.result?.output
+            : undefined
+        return typeof output === 'string' && denied.has(output)
+      })
+  const eligible = others.filter(
+    (summary) =>
+      subjectBranch !== null &&
+      typeof summary.branch === 'string' &&
+      summary.branch === subjectBranch &&
+      !citesDenied(summary)
+  )
   const analyses = eligible.map((summary) => ({
     summary,
     analysis: analyzeAttemptRecovery(summary, eventsById)

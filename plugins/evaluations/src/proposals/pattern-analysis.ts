@@ -27,6 +27,12 @@ const SETTINGS: AnalysisSettings = {
   confounderShareGap: 0.2
 }
 
+/** Trace findings also split by model, so a model-specific recovery cannot pass as a pooled one. */
+export const TRACE_SETTINGS: AnalysisSettings = {
+  ...SETTINGS,
+  groupBy: [...SETTINGS.groupBy, 'model']
+}
+
 /** The rules cost nothing, but an analysis has to name a budget. */
 const FREE = { limitMicros: 1, remainingMicros: 1, remainingIsUpperBound: false }
 
@@ -50,7 +56,7 @@ export function lookForPatterns(
       // The caller has already asked whether the schedule is on.
       schedule: { enabled: request.trigger === 'scheduled' },
       patterns: hasTracePatterns(observed) ? [...PATTERNS, ...TRACE_PATTERNS] : PATTERNS,
-      settings: SETTINGS,
+      settings: hasTracePatterns(observed) ? TRACE_SETTINGS : SETTINGS,
       budget: FREE
     },
     observed,

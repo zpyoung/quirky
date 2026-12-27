@@ -22,9 +22,11 @@ export type RetentionAdviceInput = {
   /** Events the collection is missing, from its coverage. */
   coverageMissing: number
   /**
-   * Per-artifact pin/deny evidence from the approved publisher, when it has any. Null or absent
-   * means unavailable: no retention recommendation is made then, only the gap is named.
+   * The grant was revoked or the collection expired since these events were collected.
+   * No current recommendation may rest on them.
    */
+  revoked?: boolean
+  /** Per-artifact pin/deny sets keyed by stored output handle, from their owner; see below. */
   pinEvidence?: { pinnedOutputs: ReadonlySet<string>; deniedOutputs: ReadonlySet<string> } | null
 }
 
@@ -115,7 +117,8 @@ export async function retentionAdvice({
   events,
   session,
   coverageMissing,
-  pinEvidence
+  pinEvidence,
+  revoked
 }: RetentionAdviceInput): Promise<TraceRetentionAdvice> {
   const scoped =
     session === null ? events : events.filter((event) => event.scope.session === session)
@@ -127,11 +130,19 @@ export async function retentionAdvice({
   if (coverageMissing > 0) {
     missing.push('collection_incomplete')
   }
-  // The trace producer emits no per-artifact pin or denial sets, so neither is silently assumed:
-  // stale metadata (revision, branch, edits since eviction) is derived from the events instead.
+  // No in-repo contract proves a per-output pin/deny owner join (the journal pin and artifact
+  // owners are unreachable from this domain), so neither set is assumed; stale revision, branch
+  // and edit metadata is derived from the granted events instead.
   const pinEvidenceKnown = pinEvidence !== undefined && pinEvidence !== null
   if (!pinEvidenceKnown) {
-    missing.push('pin_evidence_unavailable', 'denial_evidence_unavailable')
+    missing.push(
+      'pin_evidence_unavailable',
+      'denial_evidence_unavailable',
+      'pin_denial_owner_evidence_unavailable'
+    )
+  }
+  if (revoked === true) {
+    missing.push('grant_revoked')
   }
   let lastCompaction = -1
   let compactions = 0
@@ -165,12 +176,17 @@ export async function retentionAdvice({
   })
   // Without pin/deny evidence a recommendation could retain a denied artifact or summarize a
   // pinned one, so the gap is preserved and nothing is recommended.
-  const recommendation = pinEvidenceKnown
+  const usable = pinEvidenceKnown && revoked !== true
+  const recommendation = usable
     ? baseRecommendation
     : {
         ...baseRecommendation,
         suggestion: 'none' as const,
-        reasons: [...baseRecommendation.reasons, 'pin_or_denial_evidence_unavailable'],
+        reasons: [
+          ...baseRecommendation.reasons,
+          ...(revoked === true ? ['grant_revoked'] : []),
+          ...(pinEvidenceKnown ? [] : ['pin_or_denial_evidence_unavailable'])
+        ],
         evidenceIds: []
       }
   const comparison = compareRetentionShadow(recommendation, {
@@ -195,8 +211,8 @@ export async function retentionAdvice({
     reasons: recommendation.reasons,
     missing: [...new Set([...missing, ...recommendation.missing])],
     evidenceIds: recommendation.evidenceIds,
-    projectedTokens: pinEvidenceKnown ? recommendation.projected.tokens : 0,
-    projectedMicros: pinEvidenceKnown && !isTrajectoryUnknown(money) ? money.micros : null,
+    projectedTokens: usable ? recommendation.projected.tokens : 0,
+    projectedMicros: usable && !isTrajectoryUnknown(money) ? money.micros : null,
     comparison,
     shadowReplay: await shadowReplay({
       before,

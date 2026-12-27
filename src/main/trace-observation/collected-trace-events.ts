@@ -11,6 +11,8 @@ export type CollectedTrace = {
   /** What these events call the chat that was asked for. Null for a whole project. */
   session: string | null
   coverage: TraceCoverage
+  /** The grant no longer observes this collection (stopped, rotated or closed): history stays readable by a person, but no current advice may rest on it. */
+  revoked: boolean
 }
 
 /** Whether this is the end of a turn that was under way when its collection began. What it did before

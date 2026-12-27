@@ -427,7 +427,15 @@ export class TraceObservationService {
     if (!this.control?.collections(grant.id).some(({ id }) => id === collection)) {
       throw new TraceObservationError('collection_closed')
     }
-    return { collection, events, session, coverage: traceCoverage(store, collection) }
+    const closedAt =
+      this.control?.collections(grant.id).find(({ id }) => id === collection)?.closedAt ?? null
+    return {
+      collection,
+      events,
+      session,
+      coverage: traceCoverage(store, collection),
+      revoked: !isObserving(grant) || closedAt !== null
+    }
   }
 
   private page(grant: TraceScopeRecord, collection: string, query: TraceReadQuery): TracePage {
