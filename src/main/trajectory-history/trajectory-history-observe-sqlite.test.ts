@@ -615,14 +615,13 @@ describe('managed tools over the real SQLite Observe store', () => {
     expect(compared.isError).toBeFalsy()
     expect(compared.text).toContain('Compared by bounded alignment')
     expect(compared.text).toContain('First divergence at left')
-    const details = compared.details as {
-      commonSteps: number
-      firstDivergence: { leftIndex: number | null; leftKey: string | null }
+    const details = compared.details
     if (
       !isRecord(details) ||
       typeof details.commonSteps !== 'number' ||
       !isRecord(details.firstDivergence)
     ) {
+      throw new Error('compare details missing divergence fields')
     }
     expect(compared.text).toContain(
       `Compared by bounded alignment: ${details.commonSteps} common steps.`
