@@ -256,14 +256,24 @@ function keptEvents(events: readonly TrajectoryEvent[], binding: TrajectoryProgr
       held.set(key, event)
     }
   }
+  // The summarizer's authoritative order: source sequence first, then observed time, then
+  // id. Timestamps alone would let a skewed clock move a steer across the failures it resets.
   const kept = [...held.values()].sort((left, right) => {
-    const byTime = (atOf(left) ?? Infinity) - (atOf(right) ?? Infinity)
-    if (byTime !== 0) {
-      return byTime
+    const leftSeq = isTrajectoryUnknown(left.source.sequence)
+      ? Number.MAX_SAFE_INTEGER
+      : left.source.sequence
+    const rightSeq = isTrajectoryUnknown(right.source.sequence)
+      ? Number.MAX_SAFE_INTEGER
+      : right.source.sequence
+    if (leftSeq !== rightSeq) {
+      return leftSeq - rightSeq
     }
-    const leftSeq = isTrajectoryUnknown(left.source.sequence) ? Infinity : left.source.sequence
-    const rightSeq = isTrajectoryUnknown(right.source.sequence) ? Infinity : right.source.sequence
-    return leftSeq - rightSeq || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0)
+    const leftAt = isTrajectoryUnknown(left.observedAt) ? '' : left.observedAt
+    const rightAt = isTrajectoryUnknown(right.observedAt) ? '' : right.observedAt
+    if (leftAt !== rightAt) {
+      return leftAt < rightAt ? -1 : 1
+    }
+    return left.id < right.id ? -1 : left.id > right.id ? 1 : 0
   })
   return { kept, excluded }
 }

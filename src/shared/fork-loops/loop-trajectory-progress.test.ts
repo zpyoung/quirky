@@ -160,8 +160,13 @@ describe('trajectory progress bridge', () => {
   })
 
   it('does not span a steer or an incomplete stretch', () => {
+    const first = failedTool('f1')
+    const second = failedTool('f2')
     const steer = event('steer-1', { type: 'intervention', action: 'steer' })
-    expect(patternsOf([failedTool('f1'), failedTool('f2'), steer, failedTool('f3')])).toEqual([])
+    const third = failedTool('f3')
+    expect(patternsOf([first, second, steer, third])).toEqual([])
+    expect(patternsOf([third, steer, first, second])).toEqual([])
+    expect(patternsOf([second, third, first, steer])).toEqual([])
     const incomplete = (id: string) =>
       failedTool(id, { coverage: { status: 'partial', missing: ['tool-result'] } })
     expect(

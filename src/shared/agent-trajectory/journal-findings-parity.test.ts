@@ -88,9 +88,17 @@ function findingsOf(events: readonly TrajectoryEvent[]) {
     project: first.scope.project,
     host: first.scope.host
   }).summaries
+  const nested = summaries.filter(
+    ({ origin }) => !isTrajectoryUnknown(origin) && 'parent' in origin
+  )
+  const topLevel = summaries.filter(
+    ({ origin }) => isTrajectoryUnknown(origin) || !('parent' in origin)
+  )
   return {
     graphOutcomes: graph.attempts.map(({ outcome }) => outcomeText(outcome)).sort(),
     summaryOutcomes: summaries.map(({ outcome }) => outcomeText(outcome)).sort(),
+    parentOutcomes: topLevel.map(({ outcome }) => outcomeText(outcome)).sort(),
+    childOutcomes: nested.map(({ outcome }) => outcomeText(outcome)).sort(),
     failedTools: graph.attempts.flatMap(({ nodes }) =>
       nodes.filter((node) => node.type === 'tool' && node.outcome === 'failure')
     ).length,
@@ -121,7 +129,10 @@ describe('summarizer and matcher findings parity across agents', () => {
   it('reads the success story as a success on both agents', async () => {
     for (const agent of JOURNAL_TRAJECTORY_AGENTS) {
       const held = await readBack(storyEvents(agent, 'success'))
-      expect(findingsOf(held).summaryOutcomes).toEqual(['success'])
+      const found = findingsOf(held)
+      expect(found.parentOutcomes).toEqual(['success'])
+      // The child attempt's turns no journal records, so its ending stays honestly unknown.
+      expect(found.childOutcomes).toEqual(['unknown'])
     }
   })
 
@@ -199,7 +210,7 @@ describe('a synthetic Pi-shaped peer on the same repeated-failure story', () => 
       failed('peer-f1', 2),
       failed('peer-f2', 3),
       failed('peer-f3', 4),
-      peerEvent('peer-settled', 5, { type: 'settlement', target: 'turn', outcome: 'failure' })
+      peerEvent('peer-settled', 5, { type: 'settlement', target: 'attempt', outcome: 'failure' })
     ]
 
     const peer = findingsOf(events)
