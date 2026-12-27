@@ -54,6 +54,35 @@ export const TraceObservationCostParams = z.strictObject({
   collection: collection.optional()
 })
 
+const outputName = z.string().min(1).max(1024)
+
+/** The person's pin/deny attestation for one collection, at the revision they saw. */
+export const TraceObservationSetRetentionControlParams = z.strictObject({
+  project: projectScope,
+  agent,
+  collection: collection.optional(),
+  session: z.string().min(1).max(256).optional(),
+  branch: z.string().min(1).max(1024),
+  pinnedOutputs: z.array(outputName).max(256),
+  deniedOutputs: z.array(outputName).max(256),
+  expectedRevision: z.number().int().nonnegative()
+})
+
+export const TraceObservationClearRetentionControlParams = z.strictObject({
+  project: projectScope,
+  agent,
+  collection: collection.optional(),
+  session: z.string().min(1).max(256).optional(),
+  expectedRevision: z.number().int().nonnegative()
+})
+
+export const TraceObservationRetentionControlParams = z.strictObject({
+  project: projectScope,
+  agent,
+  collection: collection.optional(),
+  session: z.string().min(1).max(256).optional()
+})
+
 /** A session names no agent and at most its own project. A person names both. */
 export const TraceObservationReadParams = z.strictObject({
   project: projectScope.optional(),

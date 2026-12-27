@@ -6,6 +6,7 @@ import { TRAJECTORY_CAPABILITIES } from '../../packages/plugin-sdk/trajectory'
 import { TRAJECTORY_SCENARIOS } from '../../packages/plugin-sdk/trajectory-fixtures'
 import { TRACE_LIMITS, type TraceObservationScope } from '../../shared/trace-observation'
 import { costEvent, requestContext, usageBody } from './trace-cost-test-fixture'
+import Database from '../sqlite/sync-database'
 import {
   TraceObservationService,
   type TraceEnableRequest,
@@ -13,6 +14,7 @@ import {
 } from './trace-observation-service'
 import { TraceObservationError } from './trace-observation-error'
 import { retentionAdvice, type RetentionAdviceInput } from './trace-retention-advice'
+import type { CollectedTrace } from './collected-trace-events'
 import {
   ALPHA,
   ALPHA_HOLDOUT,
@@ -21,7 +23,8 @@ import {
   BETA_WORKSPACE,
   FakeExporter,
   toolEvent,
-  TRACE_CATALOG
+  TRACE_CATALOG,
+  retentionTracePrefix
 } from './trace-observation-test-fixture'
 
 const DAY_MS = 24 * 60 * 60_000
@@ -664,12 +667,18 @@ describe('retention advice over a collected trace', () => {
       pinnedOutputs: new Set(),
       deniedOutputs: new Set()
     }
+    const provenance = {
+      pinRevision: 1,
+      pinAsOfMs: now + 5000,
+      pinBranch: service.storedName(collection, 'main')
+    }
     const first = await service.collectedAsPerson(ALPHA, 'pi')
     const advice = await retentionAdvice({
       events: first.events,
       session: first.session,
       coverageMissing: first.coverage.missing,
-      pinEvidence: known
+      pinEvidence: known,
+      ...provenance
     })
     expect(advice.suggestion).toBe('defer_eviction')
     expect(advice.shadowReplay).toMatchObject({
@@ -684,7 +693,8 @@ describe('retention advice over a collected trace', () => {
       events: second.events,
       session: second.session,
       coverageMissing: second.coverage.missing,
-      pinEvidence: known
+      pinEvidence: known,
+      ...provenance
     })
     expect(afterFuture.shadowReplay?.proposed).toBe(advice.shadowReplay?.proposed)
     expect(afterFuture.shadowReplay?.reason).toBe(advice.shadowReplay?.reason)
@@ -697,7 +707,8 @@ describe('retention advice over a collected trace', () => {
       pinEvidence: {
         pinnedOutputs: new Set(),
         deniedOutputs: new Set([service.storedName(collection, 'diag-out')])
-      }
+      },
+      ...provenance
     })
     expect(denied.suggestion).toBe('none')
     expect(denied.shadowReplay).toMatchObject({ proposed: null, reason: 'withheld_reference' })
@@ -803,6 +814,11 @@ describe('retention advice over a collected trace', () => {
       pinnedOutputs: new Set(),
       deniedOutputs: new Set()
     }
+    const provenance = {
+      pinRevision: 1,
+      pinAsOfMs: now + 5000,
+      pinBranch: service.storedName(openA.collection, 'main')
+    }
     const project = await service.collectedAsPerson(ALPHA, 'pi')
     expect(project.revoked).toBe(false)
     const projectAdvice = await retentionAdvice({
@@ -810,6 +826,7 @@ describe('retention advice over a collected trace', () => {
       session: project.session,
       coverageMissing: project.coverage.missing,
       pinEvidence: known,
+      ...provenance,
       revoked: project.revoked
     })
     expect(projectAdvice.shadowReplay?.retrieval).toEqual({
@@ -824,6 +841,7 @@ describe('retention advice over a collected trace', () => {
       session: chat.session,
       coverageMissing: chat.coverage.missing,
       pinEvidence: known,
+      ...provenance,
       revoked: chat.revoked
     })
     expect(chatAdvice.shadowReplay?.retrieval).toBeNull()
@@ -837,12 +855,198 @@ describe('retention advice over a collected trace', () => {
       session: revokedTrace.session,
       coverageMissing: revokedTrace.coverage.missing,
       pinEvidence: known,
+      ...provenance,
       revoked: revokedTrace.revoked
     })
     expect(revokedAdvice.suggestion).toBe('none')
     expect(revokedAdvice.missing).toContain('grant_revoked')
     expect(revokedAdvice.shadowReplay).toBeNull()
     expect(revokedAdvice.comparison).toBeNull()
+  })
+})
+
+describe('retention control', () => {
+  async function ingestPrefix(caller: TraceSessionCaller = session()) {
+    const { collection, scope: handles } = await service.openCollection(
+      caller,
+      TRAJECTORY_CAPABILITIES
+    )
+    const receipts = await service.ingest(caller, collection, retentionTracePrefix(handles, now))
+    expect(receipts.every(({ status }) => status === 'accepted')).toBe(true)
+    return { caller, collection }
+  }
+
+  const setControl = (
+    expectedRevision: number,
+    extra: {
+      branch?: string
+      sessionId?: string
+      pinnedOutputs?: string[]
+      deniedOutputs?: string[]
+    } = {}
+  ) =>
+    service.setRetentionControl({
+      project: ALPHA,
+      agent: 'pi',
+      branch: extra.branch ?? 'main',
+      ...(extra.sessionId === undefined ? {} : { sessionId: extra.sessionId }),
+      pinnedOutputs: extra.pinnedOutputs ?? [],
+      deniedOutputs: extra.deniedOutputs ?? [],
+      expectedRevision
+    })
+
+  const adviceFor = (trace: CollectedTrace) =>
+    retentionAdvice({
+      events: trace.events,
+      session: trace.session,
+      coverageMissing: trace.coverage.missing,
+      pinEvidence: trace.pinEvidence,
+      pinRevision: trace.pinRevision ?? undefined,
+      pinAsOfMs: trace.pinAsOfMs ?? undefined,
+      pinBranch: trace.pinBranch,
+      revoked: trace.revoked
+    })
+
+  it('supplies pinned and denied evidence from the recorded control and refuses stale revisions', async () => {
+    await enable()
+    const base = now
+    const { collection } = await ingestPrefix()
+
+    const unattested = await service.collectedAsPerson(ALPHA, 'pi')
+    expect(unattested.pinEvidence).toBeNull()
+    expect((await adviceFor(unattested)).missing).toContain('pin_evidence_unavailable')
+
+    now = base + 5000
+    const recorded = await setControl(0)
+    expect(recorded).toEqual({
+      status: 'set',
+      control: {
+        revision: 1,
+        asOfMs: base + 5000,
+        active: true,
+        branch: service.storedName(collection, 'main'),
+        session: null,
+        pinnedOutputs: [],
+        deniedOutputs: []
+      }
+    })
+    const attested = await service.collectedAsPerson(ALPHA, 'pi')
+    expect(attested).toMatchObject({
+      pinRevision: 1,
+      pinBranch: service.storedName(collection, 'main')
+    })
+    expect((await adviceFor(attested)).suggestion).toBe('defer_eviction')
+
+    expect(await setControl(0)).toEqual({ status: 'conflict', currentRevision: 1 })
+
+    await setControl(1, { deniedOutputs: ['diag-out'] })
+    const deniedAdvice = await adviceFor(await service.collectedAsPerson(ALPHA, 'pi'))
+    expect(deniedAdvice.suggestion).toBe('none')
+    expect(deniedAdvice.shadowReplay).toMatchObject({
+      proposed: null,
+      reason: 'withheld_reference'
+    })
+
+    await setControl(2, { pinnedOutputs: ['diag-out'] })
+    const pinnedAdvice = await adviceFor(await service.collectedAsPerson(ALPHA, 'pi'))
+    expect(pinnedAdvice.suggestion).toBe('defer_eviction')
+    expect(pinnedAdvice.reasons).toContain('pinned_evicted')
+
+    expect(
+      await service.clearRetentionControl({ project: ALPHA, agent: 'pi', expectedRevision: 2 })
+    ).toEqual({ status: 'conflict', currentRevision: 3 })
+    expect(
+      await service.clearRetentionControl({ project: ALPHA, agent: 'pi', expectedRevision: 3 })
+    ).toMatchObject({
+      status: 'cleared',
+      control: { revision: 4, active: false, pinnedOutputs: [], deniedOutputs: [] }
+    })
+    expect((await service.collectedAsPerson(ALPHA, 'pi')).pinEvidence).toBeNull()
+    expect(await setControl(3)).toEqual({ status: 'conflict', currentRevision: 4 })
+    expect(await setControl(4)).toMatchObject({ status: 'set', control: { revision: 5 } })
+    expect((await service.collectedAsPerson(ALPHA, 'pi')).pinEvidence).not.toBeNull()
+
+    await service.stopCollecting(ALPHA, 'pi')
+    const revokedTrace = await service.collectedAsPerson(ALPHA, 'pi')
+    expect(revokedTrace.revoked).toBe(true)
+    const revokedAdvice = await adviceFor(revokedTrace)
+    expect(revokedAdvice.suggestion).toBe('none')
+    expect(revokedAdvice.missing).toContain('grant_revoked')
+    expect(
+      await service.clearRetentionControl({ project: ALPHA, agent: 'pi', expectedRevision: 5 })
+    ).toMatchObject({ status: 'cleared', control: { revision: 6, active: false } })
+    expect((await service.collectedAsPerson(ALPHA, 'pi')).pinEvidence).toBeNull()
+  })
+
+  it('gains the retention table on reopen without losing grants or events', async () => {
+    await enable()
+    const base = now
+    await ingestPrefix()
+    now = base + 5000
+    await setControl(0)
+
+    service.stop()
+    const dropped = new Database(join(directory(), 'control.sqlite'))
+    try {
+      dropped.exec('DROP TABLE retention_control')
+    } finally {
+      dropped.close()
+    }
+    await startService()
+
+    const reopened = await service.collectedAsPerson(ALPHA, 'pi')
+    expect(reopened.events.length).toBeGreaterThan(0)
+    expect(reopened.pinEvidence).toBeNull()
+    expect((await service.status()).scopes).toMatchObject([{ project: ALPHA, state: 'observing' }])
+    expect(await setControl(0)).toMatchObject({ status: 'set', control: { revision: 1 } })
+  })
+
+  it('refuses advice from a control attested for another branch or after the cut', async () => {
+    await enable()
+    const base = now
+    await ingestPrefix()
+
+    now = base + 5000
+    await setControl(0, { branch: 'dev' })
+    const wrongBranch = await adviceFor(await service.collectedAsPerson(ALPHA, 'pi'))
+    expect(wrongBranch.suggestion).toBe('none')
+    expect(wrongBranch.missing).toContain('pin_denial_branch_mismatch')
+
+    now = base + 9000
+    await setControl(1)
+    const future = await adviceFor(await service.collectedAsPerson(ALPHA, 'pi'))
+    expect(future.suggestion).toBe('none')
+    expect(future.missing).toContain('pin_denial_future_evidence')
+  })
+
+  it('scopes the control to the one chat it names', async () => {
+    await enable()
+    const base = now
+    const callerB = session(ALPHA_WORKSPACE, 'session-b')
+    await ingestPrefix(callerB)
+
+    now = base + 5000
+    await setControl(0, { sessionId: 'session-b', pinnedOutputs: ['diag-out'] })
+    const chat = await service.collectedOfChat(callerB.record)
+    expect((await adviceFor(chat)).reasons).toContain('pinned_evicted')
+    expect((await service.collectedAsPerson(ALPHA, 'pi')).pinEvidence).toBeNull()
+    const other = await service.collectedOfChat(session(ALPHA_WORKSPACE, 'session-a').record)
+    expect(other.pinEvidence).toBeNull()
+  })
+
+  it('erases the control with its collection', async () => {
+    await enable()
+    const base = now
+    await ingestPrefix()
+
+    now = base + 5000
+    await setControl(0)
+    expect((await service.collectedAsPerson(ALPHA, 'pi')).pinEvidence).not.toBeNull()
+
+    await service.erase(ALPHA, 'pi')
+    const after = await service.collectedAsPerson(ALPHA, 'pi')
+    expect(after.pinEvidence).toBeNull()
+    expect(after.events).toHaveLength(0)
   })
 })
 

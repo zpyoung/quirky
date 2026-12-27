@@ -327,7 +327,11 @@ function trajectoryHarness(over: {
     events: over.events,
     session: 'handle-1',
     coverage: { refused: 0, removed: 0, missing: 0 },
-    revoked: false
+    revoked: false,
+    pinEvidence: null,
+    pinRevision: null,
+    pinAsOfMs: null,
+    pinBranch: null
   }
   const service = {
     status: async () => ({
