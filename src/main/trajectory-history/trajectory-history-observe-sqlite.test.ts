@@ -597,4 +597,74 @@ describe('managed tools over the real SQLite Observe store', () => {
     } as never)
     expect(after.text).toContain('unavailable')
   })
+
+  it('does not revive a projection across erase or re-enable rotation', async () => {
+    const { publisher, toolOf, comparisons } = managedTools()
+    service.onGrantChange((change) => publisher.invalidateFor(change.project))
+    await toolOf('compare_runs').execute(
+      {
+        leftRun: 'run-1',
+        leftAttempt: 'attempt-failed-a',
+        rightRun: 'run-1',
+        rightAttempt: 'attempt-verified-a'
+      },
+      { signal: undefined } as never
+    )
+    expect(comparisons().at(-1)).toMatchObject({ kind: 'compare' })
+    await service.erase(ALPHA, 'pi')
+    expect(comparisons().at(-1)).toBeNull()
+    publisher.publish()
+    expect(comparisons().at(-1)).toBeNull()
+    await enableProject(ALPHA)
+    const rotated = await toolOf('compare_runs').execute(
+      {
+        leftRun: 'run-1',
+        leftAttempt: 'attempt-failed-a',
+        rightRun: 'run-1',
+        rightAttempt: 'attempt-verified-a'
+      },
+      { signal: undefined } as never
+    )
+    expect(rotated.text).toContain('unavailable')
+    expect(comparisons().at(-1)).toBeNull()
+  })
+
+  it('invalidates bound projections on service shutdown', async () => {
+    const { publisher, toolOf, comparisons } = managedTools()
+    service.onGrantChange((change) => publisher.invalidateFor(change.project))
+    await toolOf('compare_runs').execute(
+      {
+        leftRun: 'run-1',
+        leftAttempt: 'attempt-failed-a',
+        rightRun: 'run-1',
+        rightAttempt: 'attempt-verified-a'
+      },
+      { signal: undefined } as never
+    )
+    expect(comparisons().at(-1)).toMatchObject({ kind: 'compare' })
+    service.stop()
+    expect(comparisons().at(-1)).toBeNull()
+  })
+
+  it('refuses an in-flight answer that arrives after collection stops', async () => {
+    const { publisher, toolOf, comparisons } = managedTools()
+    service.onGrantChange((change) => publisher.invalidateFor(change.project))
+    await toolOf('compare_runs').execute(
+      {
+        leftRun: 'run-1',
+        leftAttempt: 'attempt-failed-a',
+        rightRun: 'run-1',
+        rightAttempt: 'attempt-verified-a'
+      },
+      { signal: undefined } as never
+    )
+    const served = comparisons().at(-1)
+    const inFlight = publisher.beginQuery()
+    await service.stopCollecting(ALPHA, 'pi')
+    expect(comparisons().at(-1)).toBeNull()
+    const countAfterStop = comparisons().length
+    publisher.project(served as never, inFlight, 'scope-any')
+    expect(comparisons()).toHaveLength(countAfterStop)
+    expect(comparisons().at(-1)).toBeNull()
+  })
 })

@@ -28,7 +28,8 @@ export function traceScopeHandle(
 ): string {
   const grant = control?.scope(project, agent)
   if (!grant?.collection) {
-    return grant?.project ?? project
+    // No live collection key: identity is unavailable, so callers fail closed (all scopes).
+    return ''
   }
   try {
     return storedName(grant.collection, grant.project)

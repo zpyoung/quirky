@@ -564,7 +564,8 @@ export function trajectoryLivePublisher(
       publishAll()
     },
     invalidateFor: (scope: string): void => {
-      if (boundScope !== null && boundScope !== scope) {
+      // An empty scope is the all-grants sentinel (service shutdown, unknown identity): fail closed.
+      if (scope !== '' && boundScope !== null && boundScope !== scope) {
         return
       }
       pending = null

@@ -65,8 +65,6 @@ export type TraceOpening = {
 
 export type TraceEnableRequest = TraceScopeSettings & { project: string; agent: string }
 
-export type TraceGrantChange = { project: string }
-
 export type TraceObservationDeps = {
   directory: string
   /** Names this host in events. */
@@ -94,7 +92,7 @@ export class TraceObservationService {
   private opening: Promise<void> | null = null
   private sweepTimer: NodeJS.Timeout | null = null
   private closed = false
-  private readonly grantListeners = new Set<(change: TraceGrantChange) => void>()
+  private readonly grantListeners = new Set<(change: { project: string }) => void>()
 
   constructor(private readonly deps: TraceObservationDeps) {
     this.now = deps.now ?? Date.now
@@ -121,9 +119,8 @@ export class TraceObservationService {
 
   stop(): void {
     this.closed = true
-    if (this.sweepTimer) {
-      clearInterval(this.sweepTimer)
-    }
+    clearInterval(this.sweepTimer ?? undefined)
+    this.notifyGrantChange('')
     this.dispatch.stop()
     this.control?.close()
     this.events?.close()
@@ -131,18 +128,19 @@ export class TraceObservationService {
     this.events = null
   }
 
-  onGrantChange(listener: (change: TraceGrantChange) => void): () => void {
+  onGrantChange(listener: (change: { project: string }) => void): () => void {
     this.grantListeners.add(listener)
     return () => this.grantListeners.delete(listener)
   }
 
-  private notifyGrantChange(change?: { project: string; agent: string }): void {
-    const project = change
-      ? traceScopeHandle(this.control, this.storedName.bind(this), change.project, change.agent)
-      : ''
+  private notifyGrantChange(project: string): void {
     for (const listener of this.grantListeners) {
       listener({ project })
     }
+  }
+
+  private scopeHandleOf(project: string, agent: string): string {
+    return traceScopeHandle(this.control, this.storedName.bind(this), project, agent)
   }
 
   connectStore(adapter: TraceStoreAdapter): () => void {
@@ -183,8 +181,9 @@ export class TraceObservationService {
     if (!control) {
       throw new TraceObservationError('storage_unavailable')
     }
+    const handle = this.scopeHandleOf(project, agent)
     control.enable(project, agent, named, this.now())
-    this.notifyGrantChange({ project, agent })
+    this.notifyGrantChange(handle)
     // The new grant may leave out a store that a delivery is still on its way to.
     this.dispatch.abortCalls()
     this.applyLimits()
@@ -194,8 +193,9 @@ export class TraceObservationService {
   /** Ends collection, exports and agents' access now. History stays for a person to read or erase. */
   async stopCollecting(project: string, agent: string): Promise<TraceObservationScope> {
     const { control, grant } = await this.requireGrant(project, agent)
+    const handle = this.scopeHandleOf(project, agent)
     control.stop(grant.id, this.now())
-    this.notifyGrantChange({ project, agent })
+    this.notifyGrantChange(handle)
     this.dispatch.abortCalls()
     return this.describe(control, project, agent)
   }
@@ -204,8 +204,9 @@ export class TraceObservationService {
    *  Waits for this host's copy, or with `waitMs` at most that long for every copy. */
   async erase(project: string, agent: string, waitMs = 0): Promise<TraceObservationScope> {
     const { control, grant } = await this.requireGrant(project, agent)
+    const handle = this.scopeHandleOf(project, agent)
     control.erase(grant, this.now())
-    this.notifyGrantChange({ project, agent })
+    this.notifyGrantChange(handle)
     const purged = this.hostPurge.run()
     this.dispatch.wakeForErase()
     await (waitMs > 0
@@ -493,7 +494,7 @@ export class TraceObservationService {
       if (await this.openControl()) {
         await this.hostPurge.run()
         for (const change of this.applyLimits()) {
-          this.notifyGrantChange(change)
+          this.notifyGrantChange(this.scopeHandleOf(change.project, change.agent))
         }
         if (this.control && this.events) {
           forgetEmptyCollections(this.control, this.events)
