@@ -394,9 +394,6 @@ test.describe('pi-bolt trajectory inspector', () => {
       const fixed = await openSeedChat(page)
       await send(page, fixed, 'fail, fix, then pass')
       await expect(fixed.getByText('Fixed and passed.')).toBeVisible({ timeout: 30_000 })
-      const caller = await openSeedChat(page)
-      await send(page, caller, 'run a command here')
-      await expect(caller.getByText('Ran a command here.')).toBeVisible({ timeout: 30_000 })
       const observingScope = () =>
         page.evaluate(async () => {
           const response = await window.api.runtime.call({
@@ -423,17 +420,97 @@ test.describe('pi-bolt trajectory inspector', () => {
               }
             : null
         })
-      // Non-acting readiness: wait for Observe ingestion, never by sending more prompts.
-      await expect
-        .poll(async () => (await observingScope())?.events ?? 0, { timeout: 120_000 })
-        .toBeGreaterThanOrEqual(20)
+      const eventsNow = async () => (await observingScope())?.events ?? 0
+      // Non-acting readiness: wait for ingestion to settle, never by sending more prompts.
+      const waitStable = async (min: number) => {
+        await expect
+          .poll(
+            async () => {
+              const first = await eventsNow()
+              await page.waitForTimeout(1000)
+              const second = await eventsNow()
+              return first === second ? second : 0
+            },
+            { timeout: 120_000 }
+          )
+          .toBeGreaterThanOrEqual(min)
+      }
+      const readAttempts = (target: { project: string; agent: string }) =>
+        page.evaluate(async (scopeTarget) => {
+          const response = await window.api.runtime.call({
+            method: 'traceObservation.read',
+            params: { project: scopeTarget.project, agent: scopeTarget.agent, limit: 256 }
+          })
+          if (!response.ok) {
+            return []
+          }
+          const result = response.result as {
+            status?: string
+            events?: {
+              scope?: { run?: string; attempt?: string }
+              type?: string
+              phase?: string
+              outcome?: string
+            }[]
+          }
+          if (result.status !== 'page' || !result.events) {
+            return []
+          }
+          const byAttempt = new Map<
+            string,
+            { run: string; attempt: string; successes: number; failures: number }
+          >()
+          for (const event of result.events) {
+            const run = event.scope?.run ?? ''
+            const attempt = event.scope?.attempt ?? ''
+            if (run === '' || attempt === '') {
+              continue
+            }
+            const key = `${run}:${attempt}`
+            const entry = byAttempt.get(key) ?? { run, attempt, successes: 0, failures: 0 }
+            if (event.type === 'tool' && event.phase === 'ended' && event.outcome === 'success') {
+              entry.successes += 1
+            }
+            if (event.type === 'tool' && event.phase === 'ended' && event.outcome === 'failure') {
+              entry.failures += 1
+            }
+            byAttempt.set(key, entry)
+          }
+          return [...byAttempt.values()]
+        }, target)
+      await waitStable(15)
+      const initialScope = await observingScope()
+      if (!initialScope || initialScope.project === '' || initialScope.agent === '') {
+        throw new Error('observing scope missing')
+      }
+      const scopeTarget = { project: initialScope.project, agent: initialScope.agent }
+      const before = await readAttempts(scopeTarget)
+      const caller = await openSeedChat(page)
+      await send(page, caller, 'run a command here')
+      await expect(caller.getByText('Ran a command here.')).toBeVisible({ timeout: 30_000 })
+      await waitStable(16)
+      const after = await readAttempts(scopeTarget)
+      const fresh = after.filter(
+        (entry) => !before.some((seen) => seen.run === entry.run && seen.attempt === entry.attempt)
+      )
+      expect(fresh).toHaveLength(1)
+      const unrelated = fresh[0]
+      if (!unrelated) {
+        throw new Error('unrelated control missing')
+      }
+      expect(unrelated.successes).toBeGreaterThan(0)
+      expect(unrelated.failures).toBe(0)
       const composer = chatComposer(caller)
       await composer.click()
       await page.keyboard.type('draft before comparing')
       await page.keyboard.press('ControlOrMeta+A')
       await page.keyboard.press('Backspace')
       const promptsBefore = standIn.prompts().length
-      await send(page, caller, 'compare the failed and passing runs')
+      await send(
+        page,
+        caller,
+        `compare the failed and passing runs ${unrelated.run} ${unrelated.attempt}`
+      )
       await expect(caller.getByText('Compared them.')).toBeVisible({ timeout: 60_000 })
       expect(standIn.prompts()).toHaveLength(promptsBefore + 1)
       const region = caller.getByRole('region', { name: 'Trajectory' })

@@ -626,7 +626,7 @@ function serve() {
    * intervention, a later success whose intervention stays unverified (and so must be
    * absent from recoveries), plus a distinct unrelated successful timeline attempt.
    */
-  async function compareHistory(current) {
+  async function compareHistory(current, text) {
     const timeline = await callTool(current, { name: 'inspect_timeline', args: { limit: 50 } })
     const recoveries = await callTool(current, {
       name: 'find_recoveries',
@@ -667,13 +667,22 @@ function serve() {
       return
     }
     const simKeys = new Set(simMatches.map((match) => keyOf(match.ref)))
-    const unrelated = attempts.find(
-      (attempt) =>
-        attempt.outcome === 'success' &&
-        !controlKeys.has(keyOf(attempt.ref)) &&
-        !simKeys.has(keyOf(attempt.ref))
-    )
-    if (!unrelated) {
+    const parsed =
+      /compare the failed and passing runs ([A-Za-z0-9][A-Za-z0-9:._-]{0,127}) ([A-Za-z0-9][A-Za-z0-9:._-]{0,127})/.exec(
+        text
+      )
+    if (!parsed) {
+      await answer(current, 'Controls missing.')
+      return
+    }
+    const unrelatedRef = { run: parsed[1], attempt: parsed[2] }
+    const unrelatedKey = keyOf(unrelatedRef)
+    const unrelatedKnown =
+      attempts.some((attempt) => keyOf(attempt.ref) === unrelatedKey) &&
+      !controlKeys.has(unrelatedKey) &&
+      !simKeys.has(unrelatedKey) &&
+      !recMatches.some((match) => keyOf(match.ref) === unrelatedKey)
+    if (!unrelatedKnown) {
       await answer(current, 'Controls missing.')
       return
     }
@@ -772,7 +781,7 @@ function serve() {
       await answer(current, 'Started a background edit.')
       current.ownRun = finishedEdit
     } else if (text.includes('compare the failed and passing runs')) {
-      await compareHistory(current)
+      await compareHistory(current, text)
     } else if (work) {
       let proseFallback = false
       for (const call of work.calls) {
