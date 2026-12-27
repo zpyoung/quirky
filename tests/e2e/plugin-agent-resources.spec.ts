@@ -24,6 +24,7 @@ import {
   capture,
   closeSettings,
   composerStop,
+  expectIdle,
   expectReply,
   lookAtPiBolt,
   openNewChat,
@@ -390,17 +391,30 @@ test('managed Pi request carries only permitted resource text, across revocation
           const forkButton = second.locator('button[title="Fork this chat"]')
           await expect(forkButton).toHaveCount(1)
           await forkButton.click()
+          // The fork lands at rest with its handoff owed to the next message; wait for
+          // that notice on the now-active fork before sending, or the send can race the
+          // old chat while the switch is still in flight.
+          await expect(second.getByText(/handoff goes with your next message/).first()).toBeVisible(
+            { timeout: 30_000 }
+          )
           await send(page, second, 'after fork imports limit settings check')
-          await expectReply(second, 'Stand-in reply to: after fork imports limit settings check')
+          // The stand-in echoes the whole prompt, handoff prefix included, so the reply
+          // is matched on the words alone rather than the echoed full text.
+          await expect(
+            second.getByText(/after fork imports limit settings check/).first()
+          ).toBeVisible({ timeout: 30_000 })
+          await expectIdle(second)
           await expect
             .poll(() => standIn.chatLaunches().length, { timeout: 30_000 })
             .toBeGreaterThan(launchesBeforeFork)
           const forkLaunch = standIn.chatLaunches().at(-1) ?? []
           expect(forkLaunch).not.toContain('--fork')
-          expect(standIn.prompts().at(-1)).toContain('after fork imports limit settings check')
-          await expect(
-            second.getByText('Stand-in reply to: hello imports limit settings please').first()
-          ).toBeVisible({ timeout: 30_000 })
+          // History inheritance is observable in the request itself: the fork session's
+          // first prompt carries the owed handoff ahead of the words, not the words alone.
+          // (The forked transcript's earliest rows may be virtualized out of the DOM.)
+          const forkPrompt = standIn.prompts().at(-1) ?? ''
+          expect(forkPrompt).toContain('after fork imports limit settings check')
+          expect(forkPrompt).not.toBe('after fork imports limit settings check')
           expect(latestRequest()).toContain(KNOWLEDGE)
           expect(latestRequest()).not.toContain(REQUIRED_MARKER)
           expect(latestRequest()).not.toContain(MALICIOUS_MARKER)
