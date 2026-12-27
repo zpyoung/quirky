@@ -456,3 +456,140 @@ it('says why a loop or an issue can’t be used', async () => {
   expect(await link('a', 'SHOP-1')).toMatchObject({ problem: 'issue_ambiguous' })
   expect(await outcomeOf('a')).toMatchObject({ reason: 'issue_not_linked' })
 })
+
+const RECOMMEND_CONDITIONS = {
+  objective: 'complete',
+  agent: 'claude',
+  model: 'model-a',
+  judge: null,
+  taskClass: 'bug-fix',
+  risk: 'low'
+}
+
+const sessionPolicyOf = (sessionPolicy: string) => ({
+  preset: 'until-done',
+  sessionPolicy,
+  handoff: null,
+  advice: null,
+  pacing: 'on-idle',
+  asksBeforeNext: false,
+  checkpointRecovery: null,
+  limits: ['iterations'],
+  agents: null,
+  race: null,
+  asksBeforeReset: false,
+  edited: false
+})
+
+const recommendationList = z.object({
+  recommendations: z.array(
+    z.object({
+      policyDigest: z.string(),
+      isActive: z.boolean(),
+      adoption: z.string(),
+      isIntact: z.boolean(),
+      invalidReasons: z.array(z.object({ code: z.string() }))
+    })
+  )
+})
+
+it('recommends an inactive setup from linked loops, spends nothing and honours withdrawal', async () => {
+  const seeded: { name: string; issue: string; failed: boolean }[] = []
+  for (const [name, policy, failed] of [
+    ...Array.from({ length: 20 }, (_, index) => [`fresh-${index}`, 'fresh', false] as const),
+    ...Array.from({ length: 20 }, (_, index) => [`same-${index}`, 'continue', true] as const)
+  ]) {
+    host.add(name, { policy: sessionPolicyOf(policy) })
+    const issue = `SHOP-${name}`
+    addIssue(issue)
+    delivery.say(issue, 'task-class', 'bug-fix')
+    delivery.say(issue, 'risk', 'low')
+    seeded.push({ name, issue, failed })
+  }
+  await act({ action: 'read-now' })
+  for (const { name, issue } of seeded) {
+    expect(await link(name, issue)).toEqual({ ok: true })
+  }
+  for (const { issue, failed } of seeded) {
+    const deliveredAt = Date.now()
+    deliver(issue)
+    if (failed) {
+      delivery.clock = Date.now() + 30 * DAY
+      vi.setSystemTime(delivery.clock)
+      delivery.say(issue, 'regression', 'found', deliveredAt + 2 * DAY)
+    }
+  }
+  expect((await list()).counts.outcomes).toMatchObject({ confirmed: 20, failed: 20 })
+
+  const readsBefore = host.reads.length
+  const result = z
+    .object({
+      ok: z.literal(true),
+      recommendation: z.object({
+        policyDigest: z.string(),
+        isActive: z.literal(false),
+        adoption: z.literal('none'),
+        binding: z.object({ kind: z.literal('unsupported'), executable: z.literal(false) }),
+        evidence: z.object({ confirmed: z.number(), failed: z.number() }),
+        alternatives: z.array(z.object({ failed: z.number() }))
+      })
+    })
+    .parse(
+      await act({
+        action: 'recommend-policy',
+        conditions: RECOMMEND_CONDITIONS,
+        keepPolicyDigest: null
+      })
+    )
+  expect(result.recommendation.evidence).toMatchObject({ confirmed: 20, failed: 0 })
+  expect(result.recommendation.alternatives).toMatchObject([{ failed: 20 }])
+  // Asking spent nothing: the host was not read again and no trial was started.
+  expect(host.reads).toHaveLength(readsBefore)
+
+  const listed = async () =>
+    recommendationList.parse(
+      await invoke('loops.read', desktop(), { projectKey: PROJECT, view: 'list' })
+    )
+  expect(await listed()).toMatchObject({
+    recommendations: [{ isActive: false, adoption: 'none', isIntact: true }]
+  })
+
+  await act({ action: 'withdraw-policy', policyDigest: result.recommendation.policyDigest })
+  expect(await listed()).toMatchObject({
+    recommendations: [{ isIntact: false, invalidReasons: [{ code: 'loop_policy_withdrawn' }] }]
+  })
+  const refused = z
+    .object({ ok: z.literal(false), reasons: z.array(z.object({ code: z.string() })) })
+    .parse(
+      await act({
+        action: 'recommend-policy',
+        conditions: RECOMMEND_CONDITIONS,
+        keepPolicyDigest: null
+      })
+    )
+  expect(refused.reasons.map(({ code }) => code)).toContain('loop_policy_withdrawn')
+  expect(host.reads).toHaveLength(readsBefore)
+})
+
+it('refuses a recommendation until the history was read to its end, and only the owner may ask', async () => {
+  host.add('a')
+  const refused = z
+    .object({ ok: z.literal(false), reasons: z.array(z.object({ code: z.string() })) })
+    .parse(
+      await act({
+        action: 'recommend-policy',
+        conditions: RECOMMEND_CONDITIONS,
+        keepPolicyDigest: null
+      })
+    )
+  expect(refused.reasons.map(({ code }) => code)).toContain('loop_history_incomplete')
+  const ask = (context: ReturnType<typeof desktop>) =>
+    invoke('loops.act', context, {
+      projectKey: PROJECT,
+      action: 'recommend-policy',
+      conditions: RECOMMEND_CONDITIONS,
+      keepPolicyDigest: null
+    })
+  await expect(ask(contextAs({ kind: 'paired' }))).rejects.toThrow('scope_denied')
+  await expect(ask(contextAs({ kind: 'desktop', source: 'agent' }))).rejects.toThrow('scope_denied')
+})

@@ -1,0 +1,360 @@
+import { z } from 'zod'
+import { canonicalDigest } from '../evidence/canonical-digest'
+import {
+  actorSchema,
+  decisionReason,
+  decisionReasonSchema,
+  epochMsSchema,
+  sha256Schema,
+  type Actor,
+  type DecisionReason
+} from '../evidence/evidence-records'
+import { compareLoops, conditionsOf, LOOP_MINIMUM, policyOf } from './loop-cohorts'
+import type { JudgedLoop } from './loop-outcomes'
+
+export const loopConditionsSchema = z.strictObject({
+  objective: z.string().min(1).max(128),
+  agent: z.string().min(1).max(128),
+  model: z.string().min(1).max(256).nullable(),
+  judge: z.string().min(1).max(256).nullable(),
+  taskClass: z.string().min(1).max(128).nullable(),
+  risk: z.string().min(1).max(128).nullable()
+})
+export type LoopConditions = z.infer<typeof loopConditionsSchema>
+
+const count = z.number().int().nonnegative()
+const shareSchema = z.strictObject({ low: z.number(), high: z.number() })
+const measureSchema = z.strictObject({
+  policyDigest: sha256Schema,
+  loops: count,
+  confirmed: count,
+  failed: count,
+  unknown: count,
+  uncounted: count,
+  share: shareSchema
+})
+
+/**
+ * An inactive, owner-requested hypothesis from comparable loop evidence. It applies
+ * nothing and starts nothing: a loop setup is not a pipeline configuration, so no
+ * dataset, paired-comparison or shadow path can execute it (see `binding`).
+ */
+export const loopRecommendationSchema = z.strictObject({
+  version: z.literal(1),
+  kind: z.literal('bounded-hypothesis'),
+  isActive: z.literal(false),
+  isRecommendationOnly: z.literal(true),
+  adoption: z.literal('none'),
+  projectKey: z.string().min(1).max(512),
+  conditions: loopConditionsSchema,
+  policy: z.record(z.string(), z.unknown()),
+  policyDigest: sha256Schema,
+  /** The owner's already-chosen setup, kept as it is. Null when they named none. */
+  keptPolicyDigest: sha256Schema.nullable(),
+  evidence: measureSchema.extend({
+    digest: sha256Schema,
+    minimum: z.strictObject({ loops: count, knownShare: z.number() })
+  }),
+  alternatives: z.array(measureSchema),
+  binding: z.strictObject({
+    kind: z.literal('unsupported'),
+    executable: z.literal(false),
+    reason: z.literal('loop_policy_not_pipeline_candidate')
+  }),
+  requestedBy: actorSchema,
+  decidedAt: epochMsSchema,
+  reasons: z.array(decisionReasonSchema)
+})
+export type LoopRecommendation = z.infer<typeof loopRecommendationSchema>
+
+export type LoopRecommendationInput = {
+  projectKey: string
+  loops: readonly JudgedLoop[]
+  conditions: LoopConditions
+  /** The owner who asked for this, or null when nobody did. */
+  requestedBy: Actor | null
+  /** False when sharing is off, revoked, partial or unreadable: the cohort claims no completeness. */
+  isHistoryComplete: boolean
+  withdrawnDigests: readonly string[]
+  /** Digest of the setup the owner already chose, when they named one. */
+  selectedPolicyDigest: string | null
+  now: number
+}
+
+export type LoopRecommendationResult =
+  | { ok: true; recommendation: LoopRecommendation }
+  | { ok: false; reasons: DecisionReason[] }
+
+const digestOfPolicy = (policy: unknown): string => canonicalDigest('loop-policy', policy)
+
+function conditionsOfLoop(loop: JudgedLoop): LoopConditions | null {
+  if (!loop.summary) {
+    return null
+  }
+  return { ...conditionsOf(loop.summary), taskClass: loop.taskClass, risk: loop.risk }
+}
+
+const sameConditions = (left: LoopConditions, right: LoopConditions): boolean =>
+  left.objective === right.objective &&
+  left.agent === right.agent &&
+  left.model === right.model &&
+  left.judge === right.judge &&
+  left.taskClass === right.taskClass &&
+  left.risk === right.risk
+
+/** Every loop in the cohort, open ones included: a new or changed loop changes this. */
+function evidenceDigestOf(loops: readonly JudgedLoop[], conditions: LoopConditions): string {
+  const matching = loops
+    .filter((loop) => {
+      const own = conditionsOfLoop(loop)
+      return own !== null && sameConditions(own, conditions)
+    })
+    .sort((a, b) => (a.loopId < b.loopId ? -1 : 1))
+  return canonicalDigest(
+    'loop-evidence',
+    matching.map(
+      (loop) =>
+        `${loop.loopId}:${loop.revision}:${loop.outcome.state}:${
+          loop.summary === null ? 'unreadable' : digestOfPolicy(policyOf(loop.summary))
+        }:${loop.laterProblem ? 1 : 0}:${loop.isGone ? 1 : 0}`
+    )
+  )
+}
+
+function withPolicy(loops: readonly JudgedLoop[], digest: string): JudgedLoop[] {
+  return loops.filter(
+    (loop) => loop.summary !== null && digestOfPolicy(policyOf(loop.summary)) === digest
+  )
+}
+
+function duplicatedIssue(loops: readonly JudgedLoop[]): string | null {
+  const seen = new Set<string>()
+  for (const loop of loops) {
+    if (loop.outcome.state !== 'confirmed' && loop.outcome.state !== 'failed') {
+      continue
+    }
+    const identity = loop.issueId ?? loop.link?.issueKey ?? null
+    if (identity === null) {
+      continue
+    }
+    if (seen.has(identity)) {
+      return identity
+    }
+    seen.add(identity)
+  }
+  return null
+}
+
+function duplicateLoopId(loops: readonly JudgedLoop[]): string | null {
+  const seen = new Set<string>()
+  for (const { loopId } of loops) {
+    if (seen.has(loopId)) {
+      return loopId
+    }
+    seen.add(loopId)
+  }
+  return null
+}
+
+const unique = (reasons: readonly DecisionReason[]): DecisionReason[] => {
+  const seen = new Set<string>()
+  return reasons.filter(({ code, subject }) => {
+    const key = `${code}:${subject ?? ''}`
+    if (seen.has(key)) {
+      return false
+    }
+    seen.add(key)
+    return true
+  })
+}
+
+/**
+ * Turns comparable loop evidence into an inactive bounded hypothesis, only when the
+ * owner asked for it. Every gate that fails is named; nothing is adopted, executed
+ * or spent here, and an explicit owner choice is kept rather than overwritten.
+ */
+export function recommendLoopPolicy(input: LoopRecommendationInput): LoopRecommendationResult {
+  const { loops, conditions, requestedBy, isHistoryComplete, withdrawnDigests, now } = input
+  const blockers: DecisionReason[] = []
+  const block = (code: string, subject: string | null = null): void => {
+    blockers.push(decisionReason(code, subject))
+  }
+  if (requestedBy === null || requestedBy.kind !== 'user') {
+    block('loop_recommendation_not_requested')
+  }
+  const duplicated = duplicateLoopId(loops)
+  if (duplicated !== null) {
+    block('loop_duplicate_identity', duplicated)
+  }
+  if (!isHistoryComplete) {
+    block('loop_history_incomplete')
+  }
+  const { model, taskClass, risk } = conditions
+  let aheadDigest: string | null = null
+  let ahead: ReturnType<typeof compareLoops>['groups'][number]['policies'][number] | null = null
+  let group: ReturnType<typeof compareLoops>['groups'][number] | null = null
+  if (model === null || taskClass === null || risk === null) {
+    block('loop_cohort_incomplete')
+  } else {
+    group =
+      compareLoops(loops).groups.find((candidate) =>
+        sameConditions(candidate.conditions, conditions)
+      ) ?? null
+    if (group === null) {
+      block('loop_cohort_not_found', `${taskClass}:${risk}:${model}`)
+    } else if (group.state === 'too-few') {
+      block('loop_evidence_below_minimum', taskClass)
+    } else if (group.state === 'no-clear-difference') {
+      block('loop_no_clear_difference', taskClass)
+    } else if (group.ahead !== null) {
+      aheadDigest = digestOfPolicy(group.ahead)
+      ahead = group.policies.find((policy) => digestOfPolicy(policy.policy) === aheadDigest) ?? null
+      if (ahead === null || !ahead.isEnough) {
+        block('loop_evidence_below_minimum', taskClass)
+        ahead = null
+        aheadDigest = null
+      }
+    }
+  }
+  if (ahead !== null && aheadDigest !== null) {
+    const own = withPolicy(
+      loops.filter((loop) => {
+        const ownConditions = conditionsOfLoop(loop)
+        return ownConditions !== null && sameConditions(ownConditions, conditions)
+      }),
+      aheadDigest
+    )
+    const late = own.filter(({ laterProblem }) => laterProblem)
+    if (late.length > 0) {
+      block('loop_late_regression', String(late.length))
+    }
+    const shared = duplicatedIssue(own)
+    if (shared !== null) {
+      block('loop_evidence_not_independent', shared)
+    }
+    if (withdrawnDigests.includes(aheadDigest)) {
+      block('loop_policy_withdrawn', aheadDigest)
+    }
+    if (input.selectedPolicyDigest !== null && input.selectedPolicyDigest !== aheadDigest) {
+      block('loop_selection_already_chosen', input.selectedPolicyDigest)
+    }
+  }
+  if (
+    blockers.length > 0 ||
+    ahead === null ||
+    aheadDigest === null ||
+    group === null ||
+    requestedBy === null ||
+    requestedBy.kind !== 'user'
+  ) {
+    return {
+      ok: false,
+      reasons: unique(
+        blockers.length > 0
+          ? blockers
+          : [decisionReason('loop_no_clear_difference', conditions.taskClass)]
+      )
+    }
+  }
+  const measure = (policy: (typeof group.policies)[number]) => ({
+    policyDigest: digestOfPolicy(policy.policy),
+    loops: policy.loops,
+    confirmed: policy.confirmed,
+    failed: policy.failed,
+    unknown: policy.unknown,
+    uncounted: policy.uncounted,
+    share: policy.share
+  })
+  return {
+    ok: true,
+    recommendation: {
+      version: 1,
+      kind: 'bounded-hypothesis',
+      isActive: false,
+      isRecommendationOnly: true,
+      adoption: 'none',
+      projectKey: input.projectKey,
+      conditions,
+      policy: ahead.policy,
+      policyDigest: aheadDigest,
+      keptPolicyDigest: input.selectedPolicyDigest,
+      evidence: {
+        ...measure(ahead),
+        digest: evidenceDigestOf(loops, conditions),
+        minimum: LOOP_MINIMUM
+      },
+      alternatives: group.policies
+        .filter((policy) => policy.isEnough && digestOfPolicy(policy.policy) !== aheadDigest)
+        .map(measure),
+      binding: {
+        kind: 'unsupported',
+        executable: false,
+        reason: 'loop_policy_not_pipeline_candidate'
+      },
+      requestedBy,
+      decidedAt: now,
+      reasons: [
+        decisionReason('loop_evidence_qualified', aheadDigest),
+        decisionReason('loop_policy_not_pipeline_candidate', conditions.taskClass)
+      ]
+    }
+  }
+}
+
+export type LoopRevalidation =
+  | { ok: true }
+  | { ok: false; fallbackDigest: string | null; reasons: DecisionReason[] }
+
+/**
+ * Whether a stored hypothesis still describes the loops it was built from. Drift in
+ * the cohort, the setup or the owner's choice, a late regression or a withdrawal
+ * invalidates it; the fallback is the setup the owner had already chosen, if any.
+ */
+export function revalidateLoopRecommendation(
+  recommendation: LoopRecommendation,
+  input: {
+    loops: readonly JudgedLoop[]
+    isHistoryComplete: boolean
+    withdrawnDigests: readonly string[]
+    selectedPolicyDigest: string | null
+  }
+): LoopRevalidation {
+  const { policyDigest, conditions } = recommendation
+  const reasons: DecisionReason[] = []
+  const block = (code: string, subject: string | null = null): void => {
+    reasons.push(decisionReason(code, subject))
+  }
+  if (digestOfPolicy(recommendation.policy) !== policyDigest) {
+    block('loop_policy_changed', policyDigest)
+  }
+  if (input.withdrawnDigests.includes(policyDigest)) {
+    block('loop_policy_withdrawn', policyDigest)
+  }
+  if (input.selectedPolicyDigest !== null && input.selectedPolicyDigest !== policyDigest) {
+    block('loop_selection_already_chosen', input.selectedPolicyDigest)
+  }
+  if (!input.isHistoryComplete) {
+    block('loop_history_incomplete')
+  }
+  const duplicated = duplicateLoopId(input.loops)
+  if (duplicated !== null) {
+    block('loop_duplicate_identity', duplicated)
+  }
+  const own = withPolicy(
+    input.loops.filter((loop) => {
+      const ownConditions = conditionsOfLoop(loop)
+      return ownConditions !== null && sameConditions(ownConditions, conditions)
+    }),
+    policyDigest
+  )
+  const late = own.filter(({ laterProblem }) => laterProblem)
+  if (late.length > 0) {
+    block('loop_late_regression', String(late.length))
+  }
+  if (evidenceDigestOf(input.loops, conditions) !== recommendation.evidence.digest) {
+    block('loop_evidence_changed', policyDigest)
+  }
+  return reasons.length === 0
+    ? { ok: true }
+    : { ok: false, fallbackDigest: recommendation.keptPolicyDigest, reasons: unique(reasons) }
+}

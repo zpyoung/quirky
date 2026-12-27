@@ -347,10 +347,21 @@ Loops that run over SSH are listed like local ones. Those of a repository in sev
 - **Comparing.** Only loops with the same kind of goal, agent, model, judge, task and risk are put
   side by side, by the setup a person chose. Each setup needs 20 loops, 80% of them with a known
   outcome. One is named only if its range lies above every other one's, with every unknown outcome
-  counted against it. That doesn't prove the setup is the reason, and the page recommends none. Some
-  settings aren't in the record, such as the size of a limit, how often progress advice is asked for
-  and whether a loop pauses without progress. Setups that differ only there count as one. Each loop
-  counts on its own, because nothing records which issues belong together.
+  counted against it. That doesn't prove the setup is the reason, and the page recommends none on
+  its own. Some settings aren't in the record, such as the size of a limit, how often progress
+  advice is asked for and whether a loop pauses without progress. Setups that differ only there
+  count as one. Each loop counts on its own, because nothing records which issues belong together.
+- **Asking for a hypothesis.** Next to a setup that is ahead, **Request a recommendation** writes
+  that setup down as an inactive hypothesis, with the loops behind it pinned by a digest and the
+  setup that came second beside it. Nothing is changed, adopted or started, and no loop, dataset,
+  paired comparison or shadow deployment is run for it: a loop setup is not a pipeline
+  configuration, so those paths can't execute it, and the hypothesis says so. It needs the owner
+  to ask, a complete history, and loops that are independent of each other. A loop that later
+  regressed, a setup changed while running, a withdrawn setup, or a setup the owner already chose
+  refuses it or ends it; new loops in the cohort end it too, because the digest no longer matches.
+  **Withdraw this setup** retires one. Until a Quirky version can bind a loop setup to a pipeline
+  configuration, validating it offline stays the owner's own next step, on evidence this page
+  already shows.
 - **Left out and counted.** Loops that aren't finished, whose setup changed while they ran, or whose
   model, task or risk isn't known. If the setup of such a loop is known, it still counts there as an
   unknown outcome, so leaving out failures can't make a setup look better. An unknown or partial
@@ -1308,6 +1319,13 @@ correlation Pipelines derives from version 2 evidence, when Pipelines can show i
 asked about; a later read that cannot show it stores none rather than keeping the older summary,
 and a truncated, unreadable or partial correlation keeps the read partly known. An older version
 opens the same database, ignores the column, and shows no correlation.
+
+Version 1.18.0 adds no tables and asks for no new permission. A loop setup that is ahead in the
+comparison can be written down, at the owner's request, as an inactive hypothesis pinned to the
+loops behind it; withdrawing it or any drift in those loops ends it. Nothing adopts or runs it: a
+loop setup is not a pipeline configuration, so datasets, paired comparisons and shadow
+deployments cannot execute it yet. An older version opens the same database, ignores those
+records, and changes nothing in loops.
 
 Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines or loops, which never call it.
 What a loop did meanwhile is read once Evaluations is back.

@@ -2,11 +2,13 @@ import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { answer, isEvaluator, type WithProjectDb } from '../dataset/dataset-commands'
 import { DatasetProblem } from '../dataset/case-store'
+import { sha256Schema } from '../evidence/evidence-records'
 import { ownerActor } from '../evidence/owner-actor'
 import { issueNamed } from '../outcomes/outcome-commands'
 import { OutcomeLedger } from '../outcomes/outcome-ledger'
 import { judgeLoops } from './loop-outcomes'
-import { countLoops, describeLoop, describeLoops } from './loop-report'
+import { loopConditionsSchema, recommendLoopPolicy } from './loop-recommendation'
+import { countLoops, describeLoop, describeLoops, isLoopHistoryComplete } from './loop-report'
 import { StoredLoops } from './loop-store'
 import { syncLoops } from './loop-sync'
 
@@ -32,7 +34,15 @@ const actInput = z.discriminatedUnion('action', [
     /** The issue's key or ID. Null takes the link back. */
     issue: z.string().trim().min(1).max(256).nullable(),
     note: z.string().trim().min(1).max(500)
-  })
+  }),
+  z.strictObject({
+    projectKey,
+    action: z.literal('recommend-policy'),
+    conditions: loopConditionsSchema,
+    /** The setup the owner already chose, kept as it is. */
+    keepPolicyDigest: sha256Schema.nullable().default(null)
+  }),
+  z.strictObject({ projectKey, action: z.literal('withdraw-policy'), policyDigest: sha256Schema })
 ])
 
 export async function readLoops(context: Context, rawInput: unknown, withProjectDb: WithProjectDb) {
@@ -50,7 +60,17 @@ export async function readLoops(context: Context, rawInput: unknown, withProject
       const hasRule = new OutcomeLedger(db, input.projectKey).rules().length > 0
       if (input.view === 'list') {
         const isObserving = loops.isObserving()
-        return describeLoops(judged, { sync: loops.sync(), isObserving, hasRule }, input.offset)
+        return describeLoops(
+          judged,
+          {
+            sync: loops.sync(),
+            isObserving,
+            hasRule,
+            recommendations: loops.recommendations(),
+            withdrawnDigests: loops.withdrawnPolicyDigests()
+          },
+          input.offset
+        )
       }
       const loop = judged.find((item) => item.loopId === input.loopId)
       if (!loop) {
@@ -81,6 +101,42 @@ export async function changeLoops(
     })
   }
   const person = ownerActor(context)
+  if (input.action === 'withdraw-policy') {
+    return withProjectDb(input.projectKey, (db) => {
+      new StoredLoops(db, input.projectKey).withdrawPolicy(
+        input.policyDigest,
+        person.id,
+        Date.now()
+      )
+      return { ok: true }
+    })
+  }
+  if (input.action === 'recommend-policy') {
+    return withProjectDb(input.projectKey, (db) =>
+      answer(async () => {
+        const loops = new StoredLoops(db, input.projectKey)
+        const judged = judgeLoops(db, input.projectKey, loops, Date.now())
+        const result = recommendLoopPolicy({
+          projectKey: input.projectKey,
+          loops: judged,
+          conditions: input.conditions,
+          requestedBy: person,
+          isHistoryComplete: isLoopHistoryComplete(judged, loops.sync(), loops.isObserving()),
+          withdrawnDigests: loops.withdrawnPolicyDigests(),
+          selectedPolicyDigest: input.keepPolicyDigest,
+          now: Date.now()
+        })
+        if (!result.ok) {
+          return {
+            ok: false,
+            reasons: result.reasons.map(({ code, subject }) => ({ code, subject }))
+          }
+        }
+        loops.saveRecommendation(result.recommendation, Date.now())
+        return { ok: true, recommendation: result.recommendation }
+      })
+    )
+  }
   return withProjectDb(input.projectKey, (db) =>
     answer<object>(async () => {
       const at = Date.now()

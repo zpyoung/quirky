@@ -105,6 +105,13 @@ function comparedGroup(group, minimum, context) {
     { 'aria-label': name },
     el('h3', {}, name),
     verdict ? el('p', {}, verdict) : null,
+    state === 'ahead' && context.recommend
+      ? el(
+          'div',
+          { class: 'actions' },
+          button('recommend', t('loops.recommend'), () => context.recommend(conditions))
+        )
+      : null,
     table(
       name,
       [
@@ -175,6 +182,58 @@ export function loopCounts({ counts, history }, context) {
     countFacts(counts, context),
     el('p', { class: 'muted' }, t('loops.onDesktop'))
   ]
+}
+
+function recommendationsSection(recommendations, context) {
+  const { t, reasonText } = context
+  if (!recommendations || recommendations.length === 0) {
+    return null
+  }
+  return el(
+    'section',
+    { 'aria-label': t('loops.recommendations') },
+    el('h2', {}, t('loops.recommendations')),
+    recommendations.map((rec) => {
+      const { evidence } = rec
+      return el(
+        'section',
+        { 'aria-label': policyText(context, rec.policy) },
+        el('h3', {}, policyText(context, rec.policy)),
+        el('p', {}, t('loops.recInactive')),
+        el(
+          'p',
+          { class: 'muted' },
+          t('loops.recEvidence', {
+            confirmed: evidence.confirmed,
+            failed: evidence.failed,
+            unknown: evidence.unknown,
+            uncounted: evidence.uncounted,
+            loops: evidence.loops
+          })
+        ),
+        el('p', { class: 'muted' }, t('loops.recBinding')),
+        rec.isIntact
+          ? context.withdrawPolicy
+            ? el(
+                'div',
+                { class: 'actions' },
+                button(`withdraw:${rec.policyDigest}`, t('loops.recWithdraw'), () =>
+                  context.withdrawPolicy(rec.policyDigest)
+                )
+              )
+            : null
+          : el(
+              'p',
+              {},
+              t('loops.recInvalid', {
+                reasons: (rec.invalidReasons ?? [])
+                  .map(({ code }) => reasonText({ code }))
+                  .join(', ')
+              })
+            )
+      )
+    })
+  )
 }
 
 export function loopList(data, context) {
@@ -248,7 +307,10 @@ export function loopList(data, context) {
         { t, turnPage }
       )
     ),
-    comparison(data.comparison, context)
+    comparison(data.comparison, context),
+    ...(data.recommendations && data.recommendations.length > 0
+      ? [recommendationsSection(data.recommendations, context)]
+      : [])
   ]
 }
 

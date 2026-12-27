@@ -1,7 +1,25 @@
 import { median } from '../overview/run-overview'
 import { compareLoops } from './loop-cohorts'
 import type { JudgedLoop } from './loop-outcomes'
+import { revalidateLoopRecommendation, type LoopRecommendation } from './loop-recommendation'
 import type { LoopSyncState } from './loop-store'
+
+/** The cohort claims completeness only on a finished, unbroken read with nothing unread. */
+export function isLoopHistoryComplete(
+  judged: readonly JudgedLoop[],
+  sync: LoopSyncState | null,
+  isObserving: boolean
+): boolean {
+  return (
+    isObserving &&
+    sync !== null &&
+    sync.completeAt !== null &&
+    !sync.isPartial &&
+    sync.problem === null &&
+    sync.waiting === 0 &&
+    !judged.some(({ isUnreadable }) => isUnreadable)
+  )
+}
 
 const LOOP_PAGE = 25
 const GROUPS_SHOWN = 6
@@ -54,15 +72,41 @@ export function describeLoops(
   {
     sync,
     isObserving,
-    hasRule
-  }: { sync: LoopSyncState | null; isObserving: boolean; hasRule: boolean },
+    hasRule,
+    recommendations = [],
+    withdrawnDigests = []
+  }: {
+    sync: LoopSyncState | null
+    isObserving: boolean
+    hasRule: boolean
+    recommendations?: readonly LoopRecommendation[]
+    withdrawnDigests?: readonly string[]
+  },
   offset: number
 ) {
   const { groups, ...comparison } = compareLoops(judged)
+  const complete = isLoopHistoryComplete(judged, sync, isObserving)
   return {
     ...countLoops(judged, sync),
     isObserving,
     hasRule,
+    recommendations: recommendations.map((recommendation) => {
+      const standing = revalidateLoopRecommendation(recommendation, {
+        loops: judged,
+        isHistoryComplete: complete,
+        withdrawnDigests,
+        selectedPolicyDigest: recommendation.keptPolicyDigest
+      })
+      return standing.ok
+        ? { ...recommendation, isIntact: true, invalidReasons: [] }
+        : {
+            ...recommendation,
+            isIntact: false,
+            fallbackDigest: standing.fallbackDigest,
+            invalidReasons: standing.reasons
+          }
+    }),
+    withdrawnPolicyDigests: [...withdrawnDigests],
     comparison: {
       ...comparison,
       groupCount: groups.length,

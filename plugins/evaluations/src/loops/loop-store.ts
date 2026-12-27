@@ -2,10 +2,13 @@ import { z } from 'zod'
 import { EvaluationRecords, type StateKey } from '../records/evaluation-records'
 import type { EvaluationsDb } from '../store/evaluations-db'
 import { RunObservations } from '../store/run-observations'
+import { loopRecommendationSchema, type LoopRecommendation } from './loop-recommendation'
 import { loopSummarySchema } from './loop-record'
 
 const LOOP = 'loop'
 const LOOP_SYNC = 'loop-sync'
+const LOOP_RECOMMENDATION = 'loop-recommendation'
+const LOOP_POLICY_WITHDRAWAL = 'loop-policy-withdrawal'
 
 const time = z.number()
 const linkSchema = z.object({
@@ -184,13 +187,50 @@ export class StoredLoops {
       this.put(this.key(LOOP_SYNC, LOOP_SYNC), state, true, state.checkedAt)
     )
   }
+
+  /** An inactive hypothesis somebody asked for. Storing it applies and starts nothing. */
+  saveRecommendation(recommendation: LoopRecommendation, at: number): void {
+    this.whileObserving(() =>
+      this.put(this.key(recommendation.policyDigest, LOOP_RECOMMENDATION), recommendation, true, at)
+    )
+  }
+
+  recommendations(): LoopRecommendation[] {
+    const { projectKey, records } = this
+    return [
+      ...records.openStates(projectKey, LOOP_RECOMMENDATION),
+      ...records.closedStates(projectKey, LOOP_RECOMMENDATION)
+    ].flatMap((key) => {
+      const stored = records.state(key)
+      if (!stored) {
+        return []
+      }
+      const parsed = loopRecommendationSchema.safeParse(stored.state)
+      return parsed.success ? [parsed.data] : []
+    })
+  }
+
+  /** Withdrawing a setup is the owner's local act, so it lands even while observing is paused. */
+  withdrawPolicy(policyDigest: string, by: string, at: number): void {
+    this.put(this.key(policyDigest, LOOP_POLICY_WITHDRAWAL), { policyDigest, by, at }, true, at)
+  }
+
+  withdrawnPolicyDigests(): string[] {
+    const { projectKey, records } = this
+    return [
+      ...records.openStates(projectKey, LOOP_POLICY_WITHDRAWAL),
+      ...records.closedStates(projectKey, LOOP_POLICY_WITHDRAWAL)
+    ].map((key) => key.stateId)
+  }
 }
 
 /** Reads nothing, and joins the transaction that deletes the stored runs. */
 export function deleteLoops({ db }: Pick<EvaluationsDb, 'db'>, projectKey: string): void {
-  db.prepare('DELETE FROM evaluation_states WHERE project_key = ? AND kind IN (?, ?)').run(
+  db.prepare('DELETE FROM evaluation_states WHERE project_key = ? AND kind IN (?, ?, ?, ?)').run(
     projectKey,
     LOOP,
-    LOOP_SYNC
+    LOOP_SYNC,
+    LOOP_RECOMMENDATION,
+    LOOP_POLICY_WITHDRAWAL
   )
 }
