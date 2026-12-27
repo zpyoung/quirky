@@ -416,6 +416,9 @@ function serve() {
   async function askModel() {
     const extension = await extensionLoaded
     const messages = await extension.messagesFor(session.messages)
+    if (extension.aborted()) {
+      return false
+    }
     const payload = { system: 'You are a stand-in.', messages }
     const lines = []
     for (const entry of messages) {
@@ -426,6 +429,7 @@ function serve() {
       `${JSON.stringify({ messages: lines })}\n`
     )
     await extension.emit('before_provider_request', { payload })
+    return true
   }
   const userMessage = (text) =>
     message({ role: 'user', content: [{ type: 'text', text }], timestamp: Date.now() })
@@ -452,7 +456,9 @@ function serve() {
   /** An assistant message streamed word by word; `end` closes it with what was said. */
   async function openReply(current) {
     let text = ''
-    await askModel()
+    if (!(await askModel())) {
+      return null
+    }
     await tell('message_start', assistantShape([], 'pending'))
     const delta = (event) =>
       send({
@@ -481,6 +487,9 @@ function serve() {
 
   async function answer(current, text) {
     const open = await openReply(current)
+    if (!open) {
+      return
+    }
     for (const word of text.split(/(?<= )/)) {
       if (current.aborted) {
         break
@@ -494,6 +503,9 @@ function serve() {
   async function streamUntilStopped(current) {
     status('mcp', LONG_STATUS)
     let open = await openReply(current)
+    if (!open) {
+      return
+    }
     open.say('Working on it. ')
     // About two minutes, so a test that never stops it still ends.
     for (let tick = 0; tick < 600 && !current.aborted; tick++) {
@@ -511,6 +523,9 @@ function serve() {
       status('todo', '2 of 2 done')
       status('mcp', '')
       open = await openReply(current)
+      if (!open) {
+        return
+      }
       open.say(`Also noted: ${added}. `)
     }
     await open.end()
@@ -523,7 +538,9 @@ function serve() {
       [{ type: 'toolCall', id: toolCallId, name, arguments: args }],
       'toolUse'
     )
-    await askModel()
+    if (!(await askModel())) {
+      return
+    }
     await message(request)
     send({ type: 'tool_execution_start', toolCallId, toolName: name, args })
     const extension = await extensionLoaded
@@ -592,6 +609,9 @@ function serve() {
 
   async function crash(current) {
     const open = await openReply(current)
+    if (!open) {
+      return
+    }
     open.say('Starting. ')
     process.stderr.write('stand-in crashed on request\n')
     exitAfterOutput(1)
@@ -707,7 +727,9 @@ function serve() {
       send({ type: 'agent_start' })
       send({ type: 'turn_start' })
       await extension.emit('agent_start')
-      await script(current)
+      if (!extension.aborted()) {
+        await script(current)
+      }
       return extension
     }
     current.done = begin().then(async (extension) => {

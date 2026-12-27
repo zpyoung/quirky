@@ -18,6 +18,7 @@ import { z } from 'zod'
 import {
   allowAgent,
   closeSettings,
+  composerStop,
   expectReply,
   lookAtPiBolt,
   openNewChat,
@@ -118,7 +119,7 @@ test('managed Pi request carries only permitted resource text, across revocation
             )
             return listed.id
           }
-          const requests = function () {
+          const requestEntries = function () {
             const log = join(standIn.agentDir, 'stand-in-requests.jsonl')
             if (!existsSync(log)) {
               throw new Error(
@@ -129,15 +130,42 @@ test('managed Pi request carries only permitted resource text, across revocation
               .trim()
               .split('\n')
               .filter(function (line) {
-                return line.length > 0
+                return line.length !== 0
               })
               .map(function (line) {
-                return JSON.parse(line).messages.join('\n')
+                return JSON.parse(line).messages.map(function (entry: string) {
+                  return JSON.parse(entry)
+                })
               })
           }
+          // Only segments Quirky injected for this request (timestamp 0): transcript echoes
+          // such as the agent's own tool-call arguments never count here.
+          const injectedTextOf = function (entry: {
+            messages: { timestamp?: unknown; content?: unknown }[]
+          }) {
+            const texts = []
+            for (const message of entry.messages) {
+              if (message.timestamp !== 0) {
+                continue
+              }
+              const content = Array.isArray(message.content) ? message.content : []
+              for (const part of content) {
+                if (part) {
+                  if (part.type === 'text') {
+                    texts.push(part.text ?? '')
+                  }
+                }
+              }
+            }
+            return texts.join('\n')
+          }
           const latestRequest = function () {
-            const sent = requests()
-            return sent.at(-1) ?? ''
+            const sent = requestEntries()
+            const last = sent.at(-1)
+            return last ? injectedTextOf(last) : ''
+          }
+          const requestCount = function () {
+            return requestEntries().length
           }
           const openPiChat = async function () {
             const chat = await openNewChat(page)
@@ -223,10 +251,19 @@ test('managed Pi request carries only permitted resource text, across revocation
 
           // Evidence without a verified frozen copy fails closed instead of sending text.
           const evidenceId = await seed('Evidence note', EVIDENCE_MARKER, 'evidence')
+          const beforeEvidence = requestCount()
+          const repliesBefore = await second
+            .getByText('Stand-in reply to: what did you get')
+            .count()
           await send(page, second, 'what did you get')
           await expect(second.getByText(/evidence_missing/).first()).toBeVisible({
             timeout: 30_000
           })
+          await expect(composerStop(second)).toBeHidden({ timeout: 30_000 })
+          expect(requestCount()).toBe(beforeEvidence)
+          expect(await second.getByText('Stand-in reply to: what did you get').count()).toBe(
+            repliesBefore
+          )
           okSchema.parse(
             await runResources(page, 'policies.setOverride', {
               projectKey: project,
@@ -238,6 +275,10 @@ test('managed Pi request carries only permitted resource text, across revocation
           )
           await send(page, second, 'what did you get')
           await expectReply(second, 'Stand-in reply to: what did you get')
+          expect(requestCount()).toBeGreaterThan(beforeEvidence)
+          expect(latestRequest()).not.toContain(EVIDENCE_MARKER)
+          expect(latestRequest()).not.toContain(REQUIRED_MARKER)
+          expect(latestRequest()).toContain(KNOWLEDGE)
 
           // With the provider off the manifest is unavailable and ordinary chat carries on.
           await openPluginSettings(page)
