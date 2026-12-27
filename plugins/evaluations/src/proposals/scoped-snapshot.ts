@@ -49,6 +49,12 @@ export function scopedSnapshot(
             source.id === 'pipelines.runs' ? { ...source, coverage: 'partial' as const } : source
           )
         }
+  const blockedRuns = new Set<string>()
+  for (const entry of observed.observations) {
+    if (hiddenTasks.has(taskKeyOf(entry))) {
+      blockedRuns.add(entry.runId)
+    }
+  }
   const joinsBySession = new Map<string, Map<string, TraceCohortJoin>>()
   const runs = new RunObservations(db)
   const runsOfSession = new Map<string, Set<string>>()
@@ -96,7 +102,12 @@ export function scopedSnapshot(
     }
   }
   const records = new WorkEvidenceStore(db, project).records()
-  const withheldCollections = withheldTraceCollections(records, uniqueRunOfSession, lineage)
+  const withheldCollections = withheldTraceCollections(
+    records,
+    uniqueRunOfSession,
+    lineage,
+    blockedRuns
+  )
   const traced = traceObservationsFromRecords(records, {
     projectKey: project,
     asOf: now,

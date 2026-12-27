@@ -9,7 +9,10 @@ export type LineageIds = { live: ReadonlySet<string>; hidden: ReadonlySet<string
 export const NO_LINEAGE: LineageIds = { live: new Set(), hidden: new Set() }
 
 type Datasets = {
-  cases: { list(): readonly StoredCase[] }
+  cases: {
+    list(): readonly StoredCase[]
+    get(caseKey: string, revision?: number): StoredCase
+  }
   partitions: { list(): readonly Freeze[] }
 }
 
@@ -27,28 +30,35 @@ export function lineageIdsFor({ cases, partitions }: Datasets): LineageIds {
   if (freeze === undefined) {
     return { live, hidden }
   }
-  const stored = cases.list()
-  const byRevision = new Map(
-    stored.map((item) => [`${item.caseKey}@${item.revision}`, item] as const)
-  )
-  const latestByKey = new Map<string, StoredCase>()
-  for (const item of stored) {
-    const held = latestByKey.get(item.caseKey)
-    if (held === undefined || item.revision > held.revision) {
-      latestByKey.set(item.caseKey, item)
+  const latestByKey = new Map(cases.list().map((item) => [item.caseKey, item] as const))
+  const deny = (found: StoredCase): void => {
+    hidden.add(`family:${found.facts.family}`)
+    for (const id of sourceIds(found.facts)) {
+      hidden.add(id)
     }
   }
   for (const member of freeze.members) {
-    const found =
-      byRevision.get(`${member.caseKey}@${member.revision}`) ?? latestByKey.get(member.caseKey)
-    // An unresolvable pinned revision is never approved: it lands hidden-only.
-    const target = found !== undefined && member.partition === 'development' ? live : hidden
+    let exact: StoredCase | undefined
+    try {
+      exact = cases.get(member.caseKey, member.revision)
+    } catch {
+      exact = undefined
+    }
+    // Only the exact pinned revision with a matching digest may approve; anything else denies.
+    const approved = exact !== undefined && exact.digest === member.digest ? exact : undefined
+    const target = approved !== undefined && member.partition === 'development' ? live : hidden
     target.add(`case:${member.caseKey}`)
-    if (found !== undefined) {
-      target.add(`family:${found.facts.family}`)
-      for (const id of sourceIds(found.facts)) {
+    if (approved !== undefined) {
+      target.add(`family:${approved.facts.family}`)
+      for (const id of sourceIds(approved.facts)) {
         target.add(id)
       }
+    } else if (exact !== undefined) {
+      deny(exact)
+    }
+    const latest = latestByKey.get(member.caseKey)
+    if (latest !== undefined && latest.revision !== member.revision) {
+      deny(latest)
     }
   }
   return { live, hidden }
@@ -77,22 +87,27 @@ function recordIds(record: HeldRecord): string[] {
 /**
  * Collections a proposer may not see. A record is live only when a live pipeline run uniquely
  * joins its session or a development case names it; a validation or holdout link, or no link at
- * all, withholds it. Unknown is never live, and hidden wins over live.
+ * all, withholds it, as does a run of a contaminated task. Unknown is never live, and hidden wins.
  */
 export function withheldTraceCollections(
   records: readonly HeldRecord[],
   joinedRunOfSession: ReadonlyMap<string, string>,
-  { live, hidden }: LineageIds
+  { live, hidden }: LineageIds,
+  blockedRuns: ReadonlySet<string> = new Set()
 ): ReadonlySet<string> {
   const withheld = new Set<string>()
   for (const record of records) {
     const ids = recordIds(record)
     const sessionId = record.run.sessionId
     const joinedRun = sessionId === null ? undefined : joinedRunOfSession.get(sessionId)
+    const isBlockedRun =
+      (joinedRun !== undefined && blockedRuns.has(joinedRun)) ||
+      ids.some((id) => id.startsWith('run:') && blockedRuns.has(id.slice('run:'.length)))
     const isHidden =
       ids.some((id) => hidden.has(id)) ||
       (joinedRun !== undefined && hidden.has(`run:${joinedRun}`))
-    const isLive = !isHidden && (ids.some((id) => live.has(id)) || joinedRun !== undefined)
+    const isLive =
+      !isHidden && !isBlockedRun && (ids.some((id) => live.has(id)) || joinedRun !== undefined)
     if (isLive) {
       continue
     }

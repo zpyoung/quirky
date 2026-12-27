@@ -235,4 +235,22 @@ describe('scopedSnapshot holdout filtering', () => {
     ).toBe(true)
     expect(snapshot?.sources.find(({ id }) => id === 'pipelines.runs')?.coverage).toBe('complete')
   })
+
+  it('withholds a sibling session trace on another run of a contaminated task', () => {
+    stageFor('run-hidden', 'session-hidden')
+    stageFor('run-sibling', 'session-sibling')
+    saveTrace('sibling-1', 'session-sibling')
+    hoisted.snapshot = snapshotOf([
+      pipelineRun('hidden', 'task-hidden', 'run-hidden'),
+      pipelineRun('sibling', 'task-hidden', 'run-sibling', 2),
+      pipelineRun('visible', 'task-visible', 'run-visible')
+    ])
+    const snapshot = scopedSnapshot(fixture.db, PROJECT, NOW, HIDDEN)
+    expect(snapshot?.observations.map(({ runId }) => runId)).toEqual(['run-visible'])
+    expect(
+      snapshot?.observations.some(
+        ({ evidence }) => evidence.id === traceEvidenceId('session-sibling')
+      )
+    ).toBe(false)
+  })
 })

@@ -28,11 +28,6 @@ function recordOf(
   } as unknown as HeldRecord
 }
 
-const ids = (...live: string[]) => ({
-  live: new Set(live),
-  hidden: new Set(live.filter(() => false))
-})
-
 describe('withheldTraceCollections', () => {
   const joined = new Map([['session-joined', 'run-live-1']])
 
@@ -60,7 +55,10 @@ describe('withheldTraceCollections', () => {
 
   it('withholds unknown lineage instead of treating it as live', () => {
     const unknown = recordOf('chat:session-unknown', { collection: 'col-unknown' })
-    const withheld = withheldTraceCollections([unknown], new Map(), ids())
+    const withheld = withheldTraceCollections([unknown], new Map(), {
+      live: new Set(),
+      hidden: new Set()
+    })
     expect(withheld).toEqual(new Set(['col-unknown']))
   })
 
@@ -71,6 +69,21 @@ describe('withheldTraceCollections', () => {
       hidden: new Set(['run:run-live-1'])
     })
     expect(withheld).toEqual(new Set(['col-joined']))
+  })
+
+  it('withholds a sibling trace whose run belongs to a contaminated task', () => {
+    const sibling = recordOf('chat:session-sibling', {
+      sessionId: 'session-sibling',
+      run: 'run-sibling',
+      collection: 'col-sibling'
+    })
+    const withheld = withheldTraceCollections(
+      [sibling],
+      new Map([['session-sibling', 'run-sibling']]),
+      { live: new Set(['run:run-sibling']), hidden: new Set() },
+      new Set(['run-hidden', 'run-sibling'])
+    )
+    expect(withheld).toEqual(new Set(['col-sibling']))
   })
 
   it('keeps a benchmark task a development case names', () => {
@@ -87,11 +100,18 @@ describe('withheldTraceCollections', () => {
 })
 
 describe('lineageIdsFor', () => {
-  const storedCase = (caseKey: string, family: string, run: string): StoredCase =>
-    // SAFETY: lineage reads only caseKey, revision, facts.family, facts.repository and sources.
+  const storedCase = (
+    caseKey: string,
+    family: string,
+    run: string,
+    revision = 1,
+    digest = `digest-${caseKey}`
+  ): StoredCase =>
+    // SAFETY: lineage reads only caseKey, revision, digest, facts.family, facts.repository and sources.
     ({
       caseKey,
-      revision: 1,
+      revision,
+      digest,
       facts: {
         family,
         repository: 'shop/service',
@@ -99,25 +119,38 @@ describe('lineageIdsFor', () => {
       }
     }) as unknown as StoredCase
 
+  const datasetsOf = (items: StoredCase[], freeze: Freeze) => ({
+    cases: {
+      list: () => items,
+      get: (caseKey: string, revision?: number) => {
+        const found = items.find((item) => item.caseKey === caseKey && item.revision === revision)
+        if (found === undefined) {
+          throw new Error('case_not_found')
+        }
+        return found
+      }
+    },
+    partitions: { list: () => [freeze] }
+  })
+
   it('puts development sources on the live side and validation and holdout on the hidden side', () => {
     const freeze = {
       members: [
-        { caseKey: 'case-dev', revision: 1, digest: 'd1', partition: 'development' },
-        { caseKey: 'case-val', revision: 1, digest: 'd2', partition: 'validation' },
-        { caseKey: 'case-hold', revision: 1, digest: 'd3', partition: 'holdout' }
+        { caseKey: 'case-dev', revision: 1, digest: 'digest-case-dev', partition: 'development' },
+        { caseKey: 'case-val', revision: 1, digest: 'digest-case-val', partition: 'validation' },
+        { caseKey: 'case-hold', revision: 1, digest: 'digest-case-hold', partition: 'holdout' }
       ]
     } as unknown as Freeze
-    const datasets = {
-      cases: {
-        list: () => [
+    const lineage = lineageIdsFor(
+      datasetsOf(
+        [
           storedCase('case-dev', 'fam-dev', 'run-dev'),
           storedCase('case-val', 'fam-val', 'run-val'),
           storedCase('case-hold', 'fam-hold', 'run-hold')
-        ]
-      },
-      partitions: { list: () => [freeze] }
-    }
-    const lineage = lineageIdsFor(datasets)
+        ],
+        freeze
+      )
+    )
     expect(lineage.live.has('run:run-dev')).toBe(true)
     expect(lineage.live.has('family:fam-dev')).toBe(true)
     expect(lineage.hidden.has('run:run-val')).toBe(true)
@@ -126,20 +159,28 @@ describe('lineageIdsFor', () => {
   })
 
   it('approves nothing without a freeze', () => {
-    const lineage = lineageIdsFor({ cases: { list: () => [] }, partitions: { list: () => [] } })
+    const lineage = lineageIdsFor({
+      cases: {
+        list: () => [],
+        get: () => {
+          throw new Error('case_not_found')
+        }
+      },
+      partitions: { list: () => [] }
+    })
     expect(lineage.live.size).toBe(0)
     expect(lineage.hidden.size).toBe(0)
   })
 
-  it('resolves a missing pinned revision from the latest case revision', () => {
+  it('denies from the latest revision when the pinned revision is missing', () => {
     const freeze = {
-      members: [{ caseKey: 'case-hold', revision: 99, digest: 'd3', partition: 'holdout' }]
+      members: [
+        { caseKey: 'case-hold', revision: 99, digest: 'digest-case-hold', partition: 'holdout' }
+      ]
     } as unknown as Freeze
-    const datasets = {
-      cases: { list: () => [storedCase('case-hold', 'fam-hold', 'run-hold')] },
-      partitions: { list: () => [freeze] }
-    }
-    const lineage = lineageIdsFor(datasets)
+    const lineage = lineageIdsFor(
+      datasetsOf([storedCase('case-hold', 'fam-hold', 'run-hold')], freeze)
+    )
     expect(lineage.hidden.has('run:run-hold')).toBe(true)
     expect(lineage.hidden.has('family:fam-hold')).toBe(true)
     expect(lineage.live.size).toBe(0)
@@ -147,13 +188,42 @@ describe('lineageIdsFor', () => {
 
   it('never approves a development member whose case cannot be resolved', () => {
     const freeze = {
-      members: [{ caseKey: 'case-gone', revision: 3, digest: 'd9', partition: 'development' }]
+      members: [
+        { caseKey: 'case-gone', revision: 3, digest: 'digest-case-gone', partition: 'development' }
+      ]
     } as unknown as Freeze
-    const lineage = lineageIdsFor({
-      cases: { list: () => [] },
-      partitions: { list: () => [freeze] }
-    })
+    const lineage = lineageIdsFor(datasetsOf([], freeze))
     expect(lineage.live.has('case:case-gone')).toBe(false)
     expect(lineage.hidden.has('case:case-gone')).toBe(true)
+  })
+
+  it('never approves a pinned revision whose digest does not match', () => {
+    const freeze = {
+      members: [
+        { caseKey: 'case-dev', revision: 1, digest: 'digest-other', partition: 'development' }
+      ]
+    } as unknown as Freeze
+    const lineage = lineageIdsFor(
+      datasetsOf([storedCase('case-dev', 'fam-dev', 'run-dev')], freeze)
+    )
+    expect(lineage.live.has('run:run-dev')).toBe(false)
+    expect(lineage.hidden.has('run:run-dev')).toBe(true)
+  })
+
+  it('denies a canary a newer revision introduced past the approved freeze', () => {
+    const pinned = storedCase('case-dev', 'fam-dev', 'run-safe', 1, 'digest-pinned')
+    const newer = storedCase('case-dev', 'fam-dev', 'canary-run', 2, 'digest-newer')
+    const freeze = {
+      members: [
+        { caseKey: 'case-dev', revision: 1, digest: 'digest-pinned', partition: 'development' }
+      ]
+    } as unknown as Freeze
+    const lineage = lineageIdsFor(datasetsOf([pinned, newer], freeze))
+    expect(lineage.live.has('run:run-safe')).toBe(true)
+    expect(lineage.hidden.has('run:canary-run')).toBe(true)
+    const canary = recordOf('chat:session-canary', { run: 'canary-run', collection: 'col-canary' })
+    expect(withheldTraceCollections([canary], new Map(), lineage)).toEqual(new Set(['col-canary']))
+    const safe = recordOf('chat:session-safe', { run: 'run-safe', collection: 'col-safe' })
+    expect(withheldTraceCollections([safe], new Map(), lineage)).toEqual(new Set())
   })
 })
