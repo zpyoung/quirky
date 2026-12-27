@@ -175,10 +175,44 @@ describe('trajectory progress bridge', () => {
     expect(patternsOf([third, steer, first, second])).toEqual([])
     expect(patternsOf([second, third, first, steer])).toEqual([])
     const incomplete = (id: string) =>
-      failedTool(id, { coverage: { status: 'partial', missing: ['tool-result'] } })
+      failedTool(id, { coverage: { status: 'partial', missing: ['tool_result'] } })
     expect(
       patternsOf([failedTool('f1'), failedTool('f2'), incomplete('f3'), failedTool('f4')])
     ).not.toContain('identical-failure-retry')
+  })
+
+  it('barriers a malformed middle event instead of joining across it', () => {
+    const first = failedTool('f1')
+    const second = failedTool('f2')
+    const malformed = event('bad-1', {
+      type: 'tool',
+      phase: 'ended',
+      call: 'call-bad',
+      name: 'Bash',
+      outcome: 'bogus',
+      durationMs: 1
+    })
+    const third = failedTool('f3')
+    expect(patternsOf([first, second, malformed, third])).toEqual([])
+    expect(patternsOf([third, malformed, second, first])).toEqual([])
+  })
+
+  it('recommends nothing when an input cannot be placed anywhere', () => {
+    // SAFETY: deliberately unplaceable input; the bridge must refuse to order it.
+    const garbage = { id: 'garbage-1' } as unknown as TrajectoryEvent
+    const events = [failedTool('f1'), failedTool('f2'), garbage, failedTool('f3')]
+    expect(patternsOf(events)).toEqual([])
+    expect(trajectoryProgressEvents(events, binding)).toHaveLength(1)
+    expect(trajectoryProgressEvents(events, binding)[0].kind).toBe('gap')
+  })
+
+  it('never lets incomplete evidence supply a positive run', () => {
+    const incomplete = (id: string) =>
+      failedTool(id, { coverage: { status: 'partial', missing: ['tool_result'] } })
+    expect(patternsOf([incomplete('p1'), failedTool('f1'), failedTool('f2')])).toEqual([])
+    expect(
+      patternsOf([failedTool('f1'), incomplete('p1'), failedTool('f2'), failedTool('f3')])
+    ).toEqual([])
   })
 
   it('never joins identical failures across source or epoch boundaries', () => {

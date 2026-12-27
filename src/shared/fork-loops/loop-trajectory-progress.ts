@@ -240,13 +240,115 @@ function mappedEvent(
   }
 }
 
+type PlacedItem = { kind: 'event'; event: TrajectoryEvent } | { kind: 'barrier'; id: string }
+
+type LoosePlace = {
+  id: string
+  sourceId: string
+  epoch: string
+  sequence: number | null
+  atText: string
+  project: string | null
+  host: string | null
+  run: string | null
+}
+
+function stringField(value: Record<string, unknown>, key: string): string | null {
+  const field = value[key]
+  return typeof field === 'string' ? field : null
+}
+
+/** Identity fields a rejected input still carries, enough to place it or prove it foreign. */
+function loosePlace(value: unknown): LoosePlace | null {
+  if (typeof value !== 'object' || value === null) {
+    return null
+  }
+  // SAFETY: fields are read back through typeof checks below; nothing is trusted as typed.
+  const record = value as Record<string, unknown>
+  const id = stringField(record, 'id')
+  const source = record['source']
+  const scope = record['scope']
+  if (
+    id === null ||
+    typeof source !== 'object' ||
+    source === null ||
+    typeof scope !== 'object' ||
+    scope === null
+  ) {
+    return null
+  }
+  // SAFETY: same checked narrowing as above; every field passes stringField or typeof.
+  const sourceRecord = source as Record<string, unknown>
+  const scopeRecord = scope as Record<string, unknown>
+  const sourceId = stringField(sourceRecord, 'id')
+  const epoch = stringField(sourceRecord, 'epoch')
+  if (sourceId === null || epoch === null) {
+    return null
+  }
+  const sequence = sourceRecord['sequence']
+  const observedAt = record['observedAt']
+  return {
+    id,
+    sourceId,
+    epoch,
+    sequence: typeof sequence === 'number' ? sequence : null,
+    atText: typeof observedAt === 'string' ? observedAt : '',
+    project: stringField(scopeRecord, 'project'),
+    host: stringField(scopeRecord, 'host'),
+    run: stringField(scopeRecord, 'run')
+  }
+}
+
+/** A barrier only where the rejected event could sit between this binding's own events. */
+function relevantToBinding(place: LoosePlace, binding: TrajectoryProgressBinding): boolean {
+  if (
+    binding.project !== undefined &&
+    place.project !== null &&
+    place.project !== binding.project
+  ) {
+    return false
+  }
+  if (binding.host !== undefined && place.host !== null && place.host !== binding.host) {
+    return false
+  }
+  if (binding.run != null && place.run !== null && place.run !== binding.run) {
+    return false
+  }
+  return true
+}
+
+type RankedItem = PlacedItem & { seq: number; atText: string; sortId: string }
+
 function keptEvents(events: readonly TrajectoryEvent[], binding: TrajectoryProgressBinding) {
   const held = new Map<string, TrajectoryEvent>()
+  const barriers: LoosePlace[] = []
   let excluded = 0
+  let unplaceable = false
   for (const value of events) {
     const read = readTrajectoryEvent(value)
-    if (read.status !== 'read' || !inWindow(read.event, binding)) {
+    if (read.status !== 'read') {
       excluded += 1
+      const place = loosePlace(value)
+      if (place === null) {
+        unplaceable = true
+      } else if (relevantToBinding(place, binding)) {
+        barriers.push(place)
+      }
+      continue
+    }
+    if (!inWindow(read.event, binding)) {
+      excluded += 1
+      const { event } = read
+      barriers.push({
+        id: event.id,
+        sourceId: event.source.id,
+        epoch: event.source.epoch,
+        sequence: isTrajectoryUnknown(event.source.sequence) ? null : event.source.sequence,
+        atText: isTrajectoryUnknown(event.observedAt) ? '' : event.observedAt,
+        project: event.scope.project,
+        host: event.scope.host,
+        run: event.scope.run
+      })
       continue
     }
     const { event } = read
@@ -260,83 +362,117 @@ function keptEvents(events: readonly TrajectoryEvent[], binding: TrajectoryProgr
   // raw sequences from different sources or epochs claim no relation. Each partition is
   // ordered by the summarizer's rank (sequence, then observed time, then id); the caller
   // inserts a gap between partitions so no run is ever joined across an unproved boundary.
-  const partitions = new Map<string, TrajectoryEvent[]>()
+  // Rejected or out-of-window inputs that place inside a partition become barriers at
+  // their ranked position instead of vanishing and inventing contiguity around them.
+  const partitions = new Map<string, RankedItem[]>()
+  const ranked = (
+    item: PlacedItem,
+    seq: number | null,
+    atText: string,
+    sortId: string
+  ): RankedItem => ({
+    ...item,
+    seq: seq ?? Number.MAX_SAFE_INTEGER,
+    atText,
+    sortId
+  })
   for (const event of held.values()) {
     const boundary = JSON.stringify([event.source.id, event.source.epoch])
+    const item = ranked(
+      { kind: 'event', event },
+      isTrajectoryUnknown(event.source.sequence) ? null : event.source.sequence,
+      isTrajectoryUnknown(event.observedAt) ? '' : event.observedAt,
+      event.id
+    )
     const partition = partitions.get(boundary)
     if (partition) {
-      partition.push(event)
+      partition.push(item)
     } else {
-      partitions.set(boundary, [event])
+      partitions.set(boundary, [item])
     }
   }
-  const byRank = (left: TrajectoryEvent, right: TrajectoryEvent): number => {
-    const leftSeq = isTrajectoryUnknown(left.source.sequence)
-      ? Number.MAX_SAFE_INTEGER
-      : left.source.sequence
-    const rightSeq = isTrajectoryUnknown(right.source.sequence)
-      ? Number.MAX_SAFE_INTEGER
-      : right.source.sequence
-    if (leftSeq !== rightSeq) {
-      return leftSeq - rightSeq
+  for (const place of barriers) {
+    const boundary = JSON.stringify([place.sourceId, place.epoch])
+    const partition = partitions.get(boundary)
+    if (!partition) {
+      continue
     }
-    const leftAt = isTrajectoryUnknown(left.observedAt) ? '' : left.observedAt
-    const rightAt = isTrajectoryUnknown(right.observedAt) ? '' : right.observedAt
-    if (leftAt !== rightAt) {
-      return leftAt < rightAt ? -1 : 1
-    }
-    return left.id < right.id ? -1 : left.id > right.id ? 1 : 0
+    partition.push(
+      ranked({ kind: 'barrier', id: place.id }, place.sequence, place.atText, place.id)
+    )
   }
+  const byRank = (left: RankedItem, right: RankedItem): number =>
+    left.seq - right.seq ||
+    (left.atText < right.atText ? -1 : left.atText > right.atText ? 1 : 0) ||
+    (left.sortId < right.sortId ? -1 : left.sortId > right.sortId ? 1 : 0)
   const ordered = [...partitions.entries()]
-    .map(([boundary, events]) => ({ boundary, events: events.sort(byRank) }))
+    .map(([boundary, items]) => ({ boundary, items: items.sort(byRank) }))
     .sort((left, right) => {
-      const leftAt = left.events[0] ? atOf(left.events[0]) : null
-      const rightAt = right.events[0] ? atOf(right.events[0]) : null
+      const firstOf = (items: RankedItem[]): number | null => {
+        const event = items.find((item) => item.kind === 'event')?.event
+        return event ? atOf(event) : null
+      }
+      const leftAt = firstOf(left.items)
+      const rightAt = firstOf(right.items)
       if (leftAt !== rightAt) {
         return (leftAt ?? Infinity) - (rightAt ?? Infinity)
       }
       return left.boundary < right.boundary ? -1 : left.boundary > right.boundary ? 1 : 0
     })
-    .map(({ events }) => events)
-  return { partitions: ordered, excluded }
+    .map(({ items }) => items)
+  return { partitions: ordered, excluded, unplaceable }
 }
 
 /**
  * In-window trajectory events as matcher events, in one deterministic order whatever the
- * delivery order was. A repeated delivery counts once, at its newest revision. Excluded or
- * incomplete evidence appears as a leading or course-change gap, so a run is never claimed
- * across it. Empty input, or nothing proven in-window, yields no action events.
+ * delivery order was. A repeated delivery counts once, at its newest revision. Excluded,
+ * incomplete or unplaceable evidence appears as a barrier gap at its ranked position (or a
+ * leading gap when it cannot be placed), so a run is never claimed across it and incomplete
+ * evidence never supplies a positive run. Empty input, or nothing proven in-window, yields
+ * no action events.
  */
 export function trajectoryProgressEvents(
   events: readonly TrajectoryEvent[],
   binding: TrajectoryProgressBinding
 ): ProgressMatchEvent[] {
-  const { partitions, excluded } = keptEvents(events, binding)
+  const { partitions, excluded, unplaceable } = keptEvents(events, binding)
+  if (unplaceable) {
+    // An input that cannot be placed anywhere may belong between any two kept events:
+    // no contiguity is claimed, so no action event is recommended from this slice.
+    return [gapEvent('trajectory-unplaceable')]
+  }
   const mapped: ProgressMatchEvent[] = []
   if (excluded > 0) {
     mapped.push(gapEvent('trajectory-excluded'))
   }
-  let gappedAttempt: string | null = null
   let firstPartition = true
   for (const partition of partitions) {
     if (!firstPartition) {
+      const firstEvent = partition.find((item) => item.kind === 'event')?.event
       mapped.push(
-        gapEvent(digest(`boundary:${partition[0].source.id}:${partition[0].source.epoch}`))
+        gapEvent(
+          digest(
+            `boundary:${firstEvent?.source.id ?? 'barrier'}:${firstEvent?.source.epoch ?? 'unknown'}`
+          )
+        )
       )
-      gappedAttempt = null
     }
     firstPartition = false
-    for (const event of partition) {
-      if (isCourseChange(event)) {
-        mapped.push(gapEvent(digest(`course:${event.id}`)))
-        gappedAttempt = null
+    for (const item of partition) {
+      if (item.kind === 'barrier') {
+        mapped.push(gapEvent(digest(`barrier:${item.id}`)))
         continue
       }
-      const attempt = attemptToken(event, binding)
-      const incomplete = event.coverage.status !== 'complete' || event.coverage.missing.length > 0
-      if (incomplete && gappedAttempt !== attempt) {
+      const event = item.event
+      if (isCourseChange(event)) {
+        mapped.push(gapEvent(digest(`course:${event.id}`)))
+        continue
+      }
+      if (event.coverage.status !== 'complete' || event.coverage.missing.length > 0) {
+        // Incomplete evidence barriers here and contributes no action: a partial
+        // record can neither supply a positive run nor be skipped over silently.
         mapped.push(gapEvent(digest(`incomplete:${event.id}`)))
-        gappedAttempt = attempt
+        continue
       }
       const step = mappedEvent(event, binding)
       if (step) {
