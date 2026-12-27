@@ -114,8 +114,6 @@ export type PiRpcProgressObserverOptions = {
    * back on starts from an empty window instead of stale history. Absent means always on.
    */
   enabled?: () => boolean
-  /** Called when a revoke finds observation off, so pending advice is discarded. */
-  onRevoked?: () => void
   /** Called on every revoke re-read, so guidance-mode changes invalidate reservations. */
   onModeChanged?: () => void
 }
@@ -142,7 +140,6 @@ export class PiRpcProgressObserver {
   private readonly recent: ProgressMatchEvent[] = []
   private readonly announced = new Set<string>()
   private readonly onEvent: (() => void) | undefined
-  private readonly onRevoked: (() => void) | undefined
   private readonly onModeChanged: (() => void) | undefined
   private readonly matcher: ProgressObserver
   private readonly workspacePath: string | null
@@ -157,7 +154,6 @@ export class PiRpcProgressObserver {
     options: PiRpcProgressObserverOptions = {}
   ) {
     this.onEvent = options.onEvent
-    this.onRevoked = options.onRevoked
     this.onModeChanged = options.onModeChanged
     this.matcher = options.matcher ?? createProgressObserver()
     this.workspacePath = options.workspacePath ?? null
@@ -416,13 +412,12 @@ export class PiRpcProgressObserver {
     return this.matcher.result('running')
   }
 
-  /** Re-reads the gate now: when off, retained evidence goes and readers republish empty. */
+  /** Re-reads the gate now: mode changes invalidate advice; when off, evidence goes too. */
   revoke(): void {
     this.onModeChanged?.()
     if (this.syncEnabled()) {
       return
     }
-    this.onRevoked?.()
     this.onEvent?.()
   }
 

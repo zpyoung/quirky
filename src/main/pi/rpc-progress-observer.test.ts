@@ -60,6 +60,7 @@ describe('PiRpcProgressObserver', () => {
     bash(observer, 'c3', 'pnpm test', true, 20)
     expect(observer.findings()).toHaveLength(1)
     enabled = false
+    observer.revoke()
     expect(observer.isEnabled()).toBe(false)
     expect(observer.events()).toEqual([])
     expect(observer.findings()).toEqual([])

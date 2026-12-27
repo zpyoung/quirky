@@ -188,7 +188,6 @@ export class PiRpcSession {
     this.progress = progressOn
       ? new PiRpcProgressObserver(input.identity.sessionId, {
           onEvent: () => this.publishTrajectorySummary(),
-          onRevoked: () => this.recovery?.clearPending(),
           onModeChanged: () => this.recovery?.syncMode(),
           workspacePath: launch.cwd ?? null,
           enabled: () => resolveProgressMode() !== 'off',
