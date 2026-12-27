@@ -5,6 +5,7 @@ import { answer, openDatasets, type WithProjectDb } from '../dataset/dataset-com
 import { canonicalDigest } from '../evidence/canonical-digest'
 import { sha256Schema, tokenSchema } from '../evidence/evidence-records'
 import { loadRecording, recordedStore } from '../experiments/attempt-recording'
+import { closeFolder, folderOf } from '../experiments/attempt-folders'
 import {
   attemptHostFolders,
   openAttemptFolders,
@@ -17,7 +18,13 @@ import { OutcomeLedger } from '../outcomes/outcome-ledger'
 import { familyGroupingOf, familyMapOf } from '../proposals/task-families'
 import type { EvaluationsDb } from '../store/evaluations-db'
 import { judgeLoops } from './loop-outcomes'
-import { loopRecommendationScope, revalidateLoopRecommendation } from './loop-recommendation'
+import { policyOf } from './loop-cohorts'
+import {
+  digestOfLoopPolicy,
+  loopPolicyDigestOf,
+  loopRecommendationScope,
+  revalidateLoopRecommendation
+} from './loop-recommendation'
 import {
   loopCandidateScope,
   loopPolicyCandidateDigest,
@@ -26,6 +33,8 @@ import {
 import {
   createLoopPairedRun,
   deriveLoopComparison,
+  loopArmBindingDrift,
+  loopArmPolicySchema,
   loopArmSubject,
   loopFindWork,
   scheduleOf,
@@ -65,6 +74,12 @@ export const loopPairedActionSchema = z.discriminatedUnion('action', [
     projectKey,
     action: z.literal('derive-loop-comparison'),
     runId: tokenSchema
+  }),
+  z.strictObject({
+    projectKey,
+    action: z.literal('abandon-loop-attempt'),
+    runId: tokenSchema,
+    workspaceId: tokenSchema
   })
 ])
 
@@ -125,13 +140,13 @@ function candidateIntactReasons(
   return reasons
 }
 
-const isGrantedNow = async (context: Context, projectKey: string): Promise<boolean> =>
+export const isGrantedNow = async (context: Context, projectKey: string): Promise<boolean> =>
   context.projects
     .catalog()
     .then(({ approved }) => approved.includes(projectKey))
     .catch(() => false)
 
-async function recordedStoreFor(context: Context, db: EvaluationsDb, projectKey: string) {
+export async function recordedStoreFor(context: Context, db: EvaluationsDb, projectKey: string) {
   const { path } = await context.profile.directory()
   const datasets = await openDatasets(context, db, projectKey, {
     hostFolders: attemptHostFolders(path)
@@ -179,6 +194,44 @@ export async function handleLoopPairedAction(
         if (reasons.length > 0) {
           return { ok: false, reasons }
         }
+        if (
+          loops
+            .pairedRuns()
+            .some(
+              (run) =>
+                run.candidateDigest === input.candidateDigest &&
+                !loops.comparisons().some((item) => item.runId === run.runId)
+            )
+        ) {
+          return {
+            ok: false,
+            reasons: [{ code: 'loop_run_already_open', subject: input.candidateDigest }]
+          }
+        }
+        // The actual approved setups, from public sources only: the candidate's own
+        // policy record and a loop that ran the baseline policy. Either one missing
+        // or drifted from its pinned digest refuses before anything is registered.
+        const candidatePolicy = loopArmPolicySchema.safeParse(candidate.policy)
+        const judged = judgeLoops(db, input.projectKey, loops, Date.now())
+        const baselineLoop = judged.find(
+          (loop) =>
+            loop.summary !== null && loopPolicyDigestOf(loop) === candidate.baselinePolicyDigest
+        )
+        const baselinePolicy =
+          baselineLoop?.summary === null || baselineLoop?.summary === undefined
+            ? null
+            : loopArmPolicySchema.safeParse(policyOf(baselineLoop.summary))
+        if (
+          !candidatePolicy.success ||
+          !baselinePolicy?.success ||
+          digestOfLoopPolicy(candidatePolicy.data) !== candidate.policyDigest ||
+          digestOfLoopPolicy(baselinePolicy.data) !== candidate.baselinePolicyDigest
+        ) {
+          return {
+            ok: false,
+            reasons: [{ code: 'loop_arm_setup_unavailable', subject: input.candidateDigest }]
+          }
+        }
         const datasets = await openDatasets(context, db, input.projectKey).catch(() => null)
         if (!datasets) {
           return {
@@ -186,23 +239,54 @@ export async function handleLoopPairedAction(
             reasons: [{ code: 'loop_dataset_unavailable', subject: input.candidateDigest }]
           }
         }
+        // Consent is re-asked after the await above, before registering anything.
+        const grantedNow = await isGrantedNow(context, input.projectKey)
+        if (!grantedNow) {
+          return {
+            ok: false,
+            reasons: [{ code: 'loop_history_incomplete', subject: input.projectKey }]
+          }
+        }
+        // Every pinned case is verified against the freeze and the case store
+        // before registration, so a mismatch leaves no orphan experiment behind.
+        const freeze = datasets.partitions.get(candidate.dataset.freezeId)
+        for (const pinned of candidate.cases) {
+          let digest: string | null = null
+          let cohortMatches = false
+          try {
+            const stored = datasets.cases.get(pinned.caseKey, pinned.revision)
+            digest = stored.digest
+            cohortMatches =
+              stored.facts.taskClass === candidate.cohort.taskClass &&
+              stored.facts.risk === candidate.cohort.risk
+          } catch {
+            digest = null
+          }
+          const member = freeze.members.find(
+            (item) =>
+              item.caseKey === pinned.caseKey &&
+              item.revision === pinned.revision &&
+              item.digest === pinned.digest &&
+              item.partition === 'validation'
+          )
+          if (!member || digest !== pinned.digest || !cohortMatches) {
+            return {
+              ok: false,
+              reasons: [{ code: 'loop_run_case_mismatch', subject: pinned.caseKey }]
+            }
+          }
+        }
         const registered = datasets.experiments.register(
           candidate.dataset.freezeId,
           'shortlist',
-          [loopArmSubject('candidate', candidate.policyDigest)],
-          loopArmSubject('baseline', candidate.baselinePolicyDigest)
+          [loopArmSubject('candidate', candidatePolicy.data)],
+          loopArmSubject('baseline', baselinePolicy.data)
         )
         const tasks = datasets.experiments.evaluatorTasks(registered.experimentId)
         const cases: LoopPairedRun['cases'] = []
         for (const pinned of candidate.cases) {
-          let digest: string | null = null
-          try {
-            digest = datasets.cases.get(pinned.caseKey, pinned.revision).digest
-          } catch {
-            digest = null
-          }
           const task = tasks.find((item) => item.caseKey === pinned.caseKey)
-          if (!task || digest !== pinned.digest) {
+          if (!task) {
             return {
               ok: false,
               reasons: [{ code: 'loop_run_case_mismatch', subject: pinned.caseKey }]
@@ -221,6 +305,8 @@ export async function handleLoopPairedAction(
           candidateDigest: input.candidateDigest,
           datasetExperimentId: registered.experimentId,
           cases,
+          baselinePolicy: baselinePolicy.data,
+          candidatePolicy: candidatePolicy.data,
           now: Date.now()
         })
         loops.savePairedRun(run, Date.now())
@@ -238,12 +324,37 @@ export async function handleLoopPairedAction(
           reasons: [{ code: 'loop_candidate_not_intact', subject: run.candidateDigest }]
         }
       }
-      const reasons = candidateIntactReasons(db, input.projectKey, loops, candidate, isGranted)
+      if (input.action === 'abandon-loop-attempt') {
+        // Cleanup stays available after revocation or withdrawal: closing a
+        // folder can only delete disposable work, never start or spend anything.
+        const { store } = await recordedStoreFor(context, db, input.projectKey)
+        const folder = folderOf(store, input.workspaceId)
+        if (folder.experimentId !== run.runId) {
+          return { ok: false, reasons: [{ code: 'loop_run_unknown', subject: input.runId }] }
+        }
+        await closeFolder(store, input.workspaceId)
+        return { ok: true }
+      }
+      const drift = loopArmBindingDrift(run).map((code) => ({ code, subject: run.runId }))
+      const reasons = [
+        ...candidateIntactReasons(db, input.projectKey, loops, candidate, isGranted),
+        ...drift
+      ]
       if (reasons.length > 0) {
         return { ok: false, reasons }
       }
       const isClosed = loops.comparisons().some((item) => item.runId === run.runId)
       const { datasets, store } = await recordedStoreFor(context, db, input.projectKey)
+      // Consent and snapshot are re-asked after every await above, before any
+      // folder is opened, taken, scored or derived from, or any path returned.
+      const grantedNow = await isGrantedNow(context, input.projectKey)
+      const reasonsNow = [
+        ...candidateIntactReasons(db, input.projectKey, loops, candidate, grantedNow),
+        ...loopArmBindingDrift(run).map((code) => ({ code, subject: run.runId }))
+      ]
+      if (reasonsNow.length > 0) {
+        return { ok: false, reasons: reasonsNow }
+      }
       if (input.action === 'open-loop-attempt') {
         await openAttemptFolders(
           store,
@@ -264,6 +375,11 @@ export async function handleLoopPairedAction(
         }
       }
       if (input.action === 'take-loop-attempt') {
+        const folder = folderOf(store, input.workspaceId)
+        const planned = scheduleOf(run).find((item) => item.operationId === folder.operationId)
+        if (folder.experimentId !== run.runId || !planned) {
+          return { ok: false, reasons: [{ code: 'loop_run_unknown', subject: input.runId }] }
+        }
         await takeResult(
           store,
           input.workspaceId,

@@ -16,7 +16,7 @@ import {
   loopPolicyCandidateDigest,
   type LoopPolicyCandidate
 } from './loop-policy-candidate'
-import type { LoopPairedComparison, LoopPairedRun } from './loop-paired-run'
+import type { LoopOpenFolder, LoopPairedComparison, LoopPairedRun } from './loop-paired-run'
 
 /** How long a finished read stays current: the job lists loops every five minutes. */
 export const LOOP_HISTORY_FRESH_MS = 10 * 60_000
@@ -101,6 +101,7 @@ export function describeLoops(
     candidates = [],
     pairedRuns = [],
     comparisons = [],
+    openFoldersByRun = {},
     withdrawnScopes = [],
     policyChoices = new Map(),
     familyOf = new Map(),
@@ -116,6 +117,8 @@ export function describeLoops(
     candidates?: readonly LoopPolicyCandidate[]
     /** Frozen paired runs pinned to candidates, annotated with live intactness on read. */
     pairedRuns?: readonly LoopPairedRun[]
+    /** Open attempt folders per run, for exact resume after reload or restart. */
+    openFoldersByRun?: Record<string, LoopOpenFolder[]>
     /** Comparisons already derived from those runs' recorded pairs. */
     comparisons?: readonly LoopPairedComparison[]
     /** Scopes (conditions + policy) the owner withdrew. */
@@ -248,7 +251,12 @@ export function describeLoops(
               ]
             : [])
         ]
-        return { ...run, isIntact: invalidReasons.length === 0, invalidReasons }
+        return {
+          ...run,
+          isIntact: invalidReasons.length === 0,
+          invalidReasons,
+          openFolders: openFoldersByRun[run.runId] ?? []
+        }
       }),
     pairedRunCount: pairedRuns.length,
     comparisons: comparisons

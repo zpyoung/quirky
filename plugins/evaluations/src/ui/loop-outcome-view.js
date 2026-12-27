@@ -196,6 +196,69 @@ export function loopCounts({ counts, history }, context) {
   ]
 }
 
+/**
+ * The owner's reviewed scope for pinning: every value is typed on the card, and
+ * nothing is prefilled, assumed or invented here. An incomplete form refuses.
+ */
+function prepForm(rec, scopeId, context) {
+  const { t } = context
+  const field = (suffix, labelKey) =>
+    el(
+      'div',
+      {},
+      el('label', { for: `prep-${suffix}-${scopeId}` }, t(labelKey)),
+      el('input', { id: `prep-${suffix}-${scopeId}`, type: 'text', inputmode: 'decimal' })
+    )
+  const read = (suffix) => document.getElementById(`prep-${suffix}-${scopeId}`)?.value?.trim() ?? ''
+  return el(
+    'div',
+    {},
+    field('cost', 'loops.prepCost'),
+    field('minutes', 'loops.prepMinutes'),
+    field('repairs', 'loops.prepRepairs'),
+    field('minimum', 'loops.prepMinimum'),
+    field('decision', 'loops.prepDecision'),
+    field('days', 'loops.prepDays'),
+    button(`prepare-candidate:${scopeId}`, t('loops.candPrepare'), () => {
+      const costUsd = Number(read('cost'))
+      const minutes = Number(read('minutes'))
+      const maximumRepairs = Number(read('repairs'))
+      const minimumUnits = Number(read('minimum'))
+      const days = Number(read('days'))
+      const reviewerDecisionId = read('decision')
+      const valid =
+        costUsd > 0 &&
+        minutes > 0 &&
+        Number.isInteger(maximumRepairs) &&
+        maximumRepairs >= 0 &&
+        Number.isInteger(minimumUnits) &&
+        minimumUnits >= 1 &&
+        Number.isInteger(days) &&
+        days >= 1 &&
+        reviewerDecisionId.length > 0
+      if (!valid) {
+        context.invalidInput?.()
+        return
+      }
+      context.prepareCandidate({
+        policyDigest: rec.policyDigest,
+        baselinePolicyDigest:
+          rec.choiceDigest && rec.choiceDigest !== rec.policyDigest
+            ? rec.choiceDigest
+            : rec.alternatives[0].policyDigest,
+        conditions: rec.conditions,
+        costMicros: Math.round(costUsd * 1_000_000),
+        activeMs: Math.round(minutes * 60_000),
+        trialTimeoutMs: Math.round(minutes * 60_000),
+        maximumRepairs,
+        minimumUnits,
+        reviewerDecisionId,
+        approvalExpiresAt: Date.now() + days * 86_400_000
+      })
+    })
+  )
+}
+
 function recommendationsSection(recommendations, context) {
   const { t, reasonText } = context
   if (!recommendations || recommendations.length === 0) {
@@ -255,15 +318,7 @@ function recommendationsSection(recommendations, context) {
                 (rec.choiceDigest && rec.choiceDigest !== rec.policyDigest
                   ? rec.choiceDigest
                   : rec.alternatives?.[0]?.policyDigest)
-                ? button(`prepare-candidate:${scopeId}`, t('loops.candPrepare'), () =>
-                    context.prepareCandidate(
-                      rec.policyDigest,
-                      rec.choiceDigest && rec.choiceDigest !== rec.policyDigest
-                        ? rec.choiceDigest
-                        : rec.alternatives[0].policyDigest,
-                      rec.conditions
-                    )
-                  )
+                ? prepForm(rec, scopeId, context)
                 : null,
               context.withdrawPolicy
                 ? button(`withdraw:${scopeId}`, t('loops.recWithdraw'), () =>
@@ -362,6 +417,83 @@ function candidatesSection(candidates, context) {
   )
 }
 
+/**
+ * One open attempt folder with its exact identity: the arm, case and path it was
+ * opened for, plus the owner's own statement fields for taking it. Empty time or
+ * spend stays unknown; nothing is marked answered or new-session for them.
+ */
+function folderRow(run, folder, context) {
+  const { t } = context
+  const read = (suffix) =>
+    document.getElementById(`${suffix}-${folder.workspaceId}`)?.value?.trim() ?? ''
+  const field = (suffix, labelKey, placeholderKey) =>
+    el(
+      'div',
+      {},
+      el('label', { for: `${suffix}-${folder.workspaceId}` }, t(labelKey)),
+      el('input', {
+        id: `${suffix}-${folder.workspaceId}`,
+        type: 'text',
+        inputmode: 'decimal',
+        placeholder: placeholderKey ? t(placeholderKey) : ''
+      })
+    )
+  return el(
+    'section',
+    { 'aria-label': `${folder.arm} ${folder.caseKey ?? ''}` },
+    el(
+      'p',
+      { class: 'muted' },
+      `${folder.arm} · ${folder.caseKey ?? t('unknown')} · ${folder.path ?? folder.workspaceId}`
+    ),
+    el(
+      'div',
+      {},
+      el('label', { for: `take-ended-${folder.workspaceId}` }, t('loops.pairedEnded')),
+      el(
+        'select',
+        { id: `take-ended-${folder.workspaceId}` },
+        el('option', { value: '' }, t('loops.pairedEnded')),
+        el('option', { value: 'answered' }, t('loops.pairedEndedAnswered')),
+        el('option', { value: 'timed-out' }, t('loops.pairedEndedTimeout'))
+      ),
+      field('take-duration', 'loops.pairedDuration', 'loops.pairedDurationUnknown'),
+      field('take-spend', 'loops.pairedSpend', 'loops.pairedSpendUnknown'),
+      el(
+        'label',
+        {},
+        el('input', { id: `take-session-${folder.workspaceId}`, type: 'checkbox' }),
+        t('loops.pairedNewSession')
+      )
+    ),
+    el(
+      'div',
+      { class: 'actions' },
+      button(`take:${folder.workspaceId}`, t('loops.pairedTake'), () => {
+        const ended = read('take-ended')
+        if (ended !== 'answered' && ended !== 'timed-out') {
+          context.invalidInput?.()
+          return
+        }
+        const minutes = read('take-duration')
+        const spendUsd = read('take-spend')
+        context.takePairedAttempt(run.runId, folder.workspaceId, {
+          ended,
+          durationMs: minutes === '' ? null : Math.round(Number(minutes) * 60_000),
+          spendMicros: spendUsd === '' ? null : Math.round(Number(spendUsd) * 1_000_000),
+          isNewSession:
+            document.getElementById(`take-session-${folder.workspaceId}`)?.checked ?? false
+        })
+      }),
+      context.abandonPairedAttempt
+        ? button(`abandon:${folder.workspaceId}`, t('loops.pairedAbandon'), () =>
+            context.abandonPairedAttempt(run.runId, folder.workspaceId)
+          )
+        : null
+    )
+  )
+}
+
 function pairedSection(runs, comparisons, context) {
   const { t, reasonText } = context
   if ((!runs || runs.length === 0) && (!comparisons || comparisons.length === 0)) {
@@ -391,6 +523,19 @@ function pairedSection(runs, comparisons, context) {
           { class: 'muted' },
           t('loops.pairedMeta', { cases: run.cases.length, freeze: run.freezeId })
         ),
+        el(
+          'p',
+          { class: 'muted' },
+          `${t('loops.pairedBaselineSetup')}: ${policyText(context, run.arms.baseline.policy)}`
+        ),
+        el(
+          'p',
+          { class: 'muted' },
+          `${t('loops.pairedCandidateSetup')}: ${policyText(context, run.arms.candidate.policy)}`
+        ),
+        el('p', { class: 'muted' }, run.arms.baseline.steps.join(' · ')),
+        el('p', { class: 'muted' }, run.arms.candidate.steps.join(' · ')),
+        (run.openFolders ?? []).map((folder) => folderRow(run, folder, context)),
         invalidLine(run),
         run.isIntact
           ? el(
@@ -399,11 +544,6 @@ function pairedSection(runs, comparisons, context) {
               context.openPairedAttempt
                 ? button(`open-pair:${run.runId}`, t('loops.pairedOpen'), () =>
                     context.openPairedAttempt(run.runId)
-                  )
-                : null,
-              context.takePairedAttempt
-                ? button(`take-pair:${run.runId}`, t('loops.pairedTake'), () =>
-                    context.takePairedAttempt(run.runId)
                   )
                 : null,
               context.scorePairedRun

@@ -17,6 +17,7 @@ import {
   loopPolicyCandidateDigest,
   type LoopPolicyCandidate
 } from '../../plugins/evaluations/src/loops/loop-policy-candidate'
+import { loopArmPolicySchema } from '../../plugins/evaluations/src/loops/loop-paired-run'
 import {
   createLoopPairedRun,
   loopPairedComparisonSchema,
@@ -83,6 +84,10 @@ let storedRecommendations: readonly LoopRecommendation[]
 let storedCandidates: LoopPolicyCandidate[]
 let storedRuns: LoopPairedRun[]
 let storedComparisons: LoopPairedComparison[]
+let storedFoldersByRun: Record<
+  string,
+  { workspaceId: string; arm: string; caseKey: string | null; path: string | null }[]
+>
 let storedFamilyOf: ReadonlyMap<string, string>
 let storedPolicyChoices: ReadonlyMap<string, string>
 let isPaired: boolean
@@ -97,6 +102,7 @@ beforeEach(() => {
   storedCandidates = []
   storedRuns = []
   storedComparisons = []
+  storedFoldersByRun = {}
   storedFamilyOf = new Map()
   storedPolicyChoices = new Map()
   sync = complete
@@ -149,6 +155,7 @@ async function open(first = 'loops.notMeasured') {
               candidates: storedCandidates,
               pairedRuns: storedRuns,
               comparisons: storedComparisons,
+              openFoldersByRun: storedFoldersByRun,
               familyOf: storedFamilyOf,
               familyDigest: FAMILY_DIGEST,
               ruleDigest: RULE_DIGEST,
@@ -566,6 +573,10 @@ it('pins a candidate and shows its paired run and derived comparison', async () 
     candidateDigest: loopPolicyCandidateDigest(candidate),
     datasetExperimentId: 'experiment-render-1',
     cases: candidate.cases.map((pinnedCase, index) => ({ ...pinnedCase, taskId: `task-${index}` })),
+    baselinePolicy: loopArmPolicySchema.parse(
+      cohort.find((loop) => loop.summary?.policy.sessionPolicy === 'continue')?.summary?.policy
+    ),
+    candidatePolicy: loopArmPolicySchema.parse(candidate.policy),
     now: LOOP_START
   })
   storedRuns = [run]
@@ -613,8 +624,14 @@ it('pins a candidate and shows its paired run and derived comparison', async () 
       }
     })
   ]
+  storedFoldersByRun = {
+    [run.runId]: [
+      { workspaceId: 'ws-1', arm: 'candidate', caseKey: 'case-a', path: '/tmp/attempts/ws-1' }
+    ]
+  }
   await open()
   await shows(t('loops.candHeading'))
+  await shows(t('loops.pairedAbandon'))
   await shows(t('loops.pairedHeading'))
   await shows(
     t('loops.pairedResult', {
@@ -625,6 +642,18 @@ it('pins a candidate and shows its paired run and derived comparison', async () 
       omitted: 1
     })
   )
+  const fillPrep = (suffix: string, value: string) => {
+    const input = document.querySelector(`input[id^="prep-${suffix}-"]`)
+    if (input) {
+      Object.defineProperty(input, 'value', { value, configurable: true })
+    }
+  }
+  fillPrep('cost', '5')
+  fillPrep('minutes', '60')
+  fillPrep('repairs', '0')
+  fillPrep('minimum', '1')
+  fillPrep('decision', 'owner-review-render')
+  fillPrep('days', '30')
   await click(t('loops.candPrepare'))
   await vi.waitFor(() =>
     expect(acts).toContainEqual(
@@ -640,6 +669,34 @@ it('pins a candidate and shows its paired run and derived comparison', async () 
       expect.objectContaining({
         action: 'start-loop-paired-run',
         candidateDigest: loopPolicyCandidateDigest(candidate)
+      })
+    )
+  )
+  const endedSelect = document.getElementById('take-ended-ws-1')
+  if (endedSelect) {
+    Object.defineProperty(endedSelect, 'value', { value: 'answered', configurable: true })
+  }
+  await click(t('loops.pairedTake'))
+  await vi.waitFor(() =>
+    expect(acts).toContainEqual(
+      expect.objectContaining({
+        action: 'take-loop-attempt',
+        runId: run.runId,
+        workspaceId: 'ws-1',
+        ended: 'answered',
+        durationMs: null,
+        spendMicros: null,
+        isNewSession: false
+      })
+    )
+  )
+  await click(t('loops.pairedAbandon'))
+  await vi.waitFor(() =>
+    expect(acts).toContainEqual(
+      expect.objectContaining({
+        action: 'abandon-loop-attempt',
+        runId: run.runId,
+        workspaceId: 'ws-1'
       })
     )
   )

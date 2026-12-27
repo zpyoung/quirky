@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { DatasetProblem } from '../dataset/case-store'
+import { canonicalJson } from '@quirky/plugin-sdk/canonical-json'
 import { canonicalDigest } from '../evidence/canonical-digest'
 import {
   configurationDigest,
@@ -20,20 +21,84 @@ import { testResults, testedAs } from '../experiments/hidden-test-scorer'
 import { armConfiguration, conditionStatus, type RecordedCase } from '../experiments/recorded-plan'
 import type { FindWork } from '../experiments/attempt-folders'
 import type { LoopPolicyCandidate } from './loop-policy-candidate'
+import { digestOfLoopPolicy } from './loop-recommendation'
 
 const positive = z.number().int().positive()
 
+/** The public setup record of one native arm: the loop policy a person chose. */
+export const loopArmPolicySchema = z.strictObject({
+  preset: z.string(),
+  sessionPolicy: z.string().nullable(),
+  handoff: z.string().nullable(),
+  advice: z.string().nullable(),
+  pacing: z.string(),
+  asksBeforeNext: z.boolean(),
+  agents: z
+    .strictObject({
+      exploration: z.string(),
+      takesTurns: z.boolean(),
+      critic: z.strictObject({ agent: z.string(), model: z.string().nullable() }).nullable()
+    })
+    .nullable(),
+  race: z
+    .strictObject({
+      workers: z.number().int().nonnegative(),
+      waves: z.number().int().nonnegative(),
+      onStall: z.boolean()
+    })
+    .nullable(),
+  checkpointRecovery: z.string().nullable(),
+  limits: z.array(z.string())
+})
+export type LoopArmPolicy = ReturnType<typeof loopArmPolicySchema.parse>
+
+/** The actionable setup text for one arm: the whole policy record, canonically written. */
+export const loopArmSetup = (policy: LoopArmPolicy): string => canonicalJson(policy)
+
+/** The steps an owner follows to run one arm's policy on a task, derived from the record. */
+export function loopArmSteps(policy: LoopArmPolicy): string[] {
+  const steps: string[] = [
+    policy.handoff === null
+      ? `session:${policy.sessionPolicy ?? 'unspecified'}`
+      : `handoff:${policy.handoff}`,
+    `preset:${policy.preset}`,
+    `pacing:${policy.pacing}`
+  ]
+  if (policy.advice !== null) {
+    steps.push(`advice:${policy.advice}`)
+  }
+  if (policy.asksBeforeNext) {
+    steps.push('asks-before-next')
+  }
+  if (policy.agents !== null) {
+    steps.push(
+      policy.agents.critic === null ? 'critic:none' : `critic:${policy.agents.critic.agent}`
+    )
+  }
+  if (policy.race !== null) {
+    steps.push(`race:${policy.race.workers}x${policy.race.waves}`)
+  }
+  if (policy.checkpointRecovery !== null) {
+    steps.push(`checkpoint-recovery:${policy.checkpointRecovery}`)
+  }
+  for (const limit of policy.limits) {
+    steps.push(`limit:${limit}`)
+  }
+  return steps
+}
+
 /**
  * The subject a dataset experiment records for one loop arm. It is the configuration
- * digest of a definition-free recorded arm whose setup text names the policy digest,
- * so the pinned policy and the arm can never drift apart silently.
+ * digest of a definition-free recorded arm whose setup text is the arm's actual
+ * policy record, so the subject, the setup shown to the owner and the pinned policy
+ * digest all identify the same approved setup and drift apart loudly, never silently.
  */
-export function loopArmSubject(which: string, policyDigest: string): string {
+export function loopArmSubject(which: string, policy: LoopArmPolicy): string {
   return configurationDigest(
     armConfiguration({
       id: which,
       name: which,
-      setup: `loop-policy:${policyDigest}`,
+      setup: loopArmSetup(policy),
       definition: null,
       contextPolicy: null,
       strategy: null
@@ -53,6 +118,17 @@ export const loopPairedCaseSchema = z.strictObject({
  * start; editing any of them afterwards makes this record refuse, by name, instead of
  * quietly measuring something else. It activates nothing.
  */
+
+const armSchema = (armId: 'baseline' | 'candidate') =>
+  z.strictObject({
+    armId: z.literal(armId),
+    policyDigest: sha256Schema,
+    subject: sha256Schema,
+    setup: z.string().min(1).max(4000),
+    steps: z.array(z.string().max(200)).max(64),
+    policy: loopArmPolicySchema
+  })
+
 export const loopPairedRunSchema = z.strictObject({
   version: z.literal(1),
   kind: z.literal('loop-paired-run'),
@@ -62,16 +138,8 @@ export const loopPairedRunSchema = z.strictObject({
   candidateDigest: sha256Schema,
   cohort: taskCohortSchema,
   arms: z.strictObject({
-    baseline: z.strictObject({
-      armId: z.literal('baseline'),
-      policyDigest: sha256Schema,
-      subject: sha256Schema
-    }),
-    candidate: z.strictObject({
-      armId: z.literal('candidate'),
-      policyDigest: sha256Schema,
-      subject: sha256Schema
-    })
+    baseline: armSchema('baseline'),
+    candidate: armSchema('candidate')
   }),
   datasetExperimentId: tokenSchema,
   freezeId: tokenSchema,
@@ -107,8 +175,16 @@ export function createLoopPairedRun(input: {
   candidateDigest: string
   datasetExperimentId: string
   cases: LoopPairedRun['cases']
+  baselinePolicy: LoopArmPolicy
+  candidatePolicy: LoopArmPolicy
   now: number
 }): LoopPairedRun {
+  if (
+    digestOfLoopPolicy(input.baselinePolicy) !== input.candidate.baselinePolicyDigest ||
+    digestOfLoopPolicy(input.candidatePolicy) !== input.candidate.policyDigest
+  ) {
+    throw new Error('loop_arm_setup_unavailable')
+  }
   const { candidate } = input
   return loopPairedRunSchema.parse({
     version: 1,
@@ -122,12 +198,18 @@ export function createLoopPairedRun(input: {
       baseline: {
         armId: 'baseline',
         policyDigest: candidate.baselinePolicyDigest,
-        subject: loopArmSubject('baseline', candidate.baselinePolicyDigest)
+        subject: loopArmSubject('baseline', input.baselinePolicy),
+        setup: loopArmSetup(input.baselinePolicy),
+        steps: loopArmSteps(input.baselinePolicy),
+        policy: input.baselinePolicy
       },
       candidate: {
         armId: 'candidate',
         policyDigest: candidate.policyDigest,
-        subject: loopArmSubject('candidate', candidate.policyDigest)
+        subject: loopArmSubject('candidate', input.candidatePolicy),
+        setup: loopArmSetup(input.candidatePolicy),
+        steps: loopArmSteps(input.candidatePolicy),
+        policy: input.candidatePolicy
       }
     },
     datasetExperimentId: input.datasetExperimentId,
@@ -411,6 +493,32 @@ export function deriveLoopComparison(input: LoopDeriveInput): LoopPairedComparis
     pairs,
     summary
   })
+}
+
+/** One open attempt folder of a run, as the loops read reports it for exact resume. */
+export type LoopOpenFolder = {
+  workspaceId: string
+  arm: string
+  caseKey: string | null
+  path: string | null
+}
+
+/**
+ * Why a stored run's arm bindings no longer describe their pinned policies: the
+ * policy record, setup text, steps or subject were edited after the run started.
+ */
+export function loopArmBindingDrift(run: LoopPairedRun): string[] {
+  for (const arm of [run.arms.baseline, run.arms.candidate]) {
+    if (
+      digestOfLoopPolicy(arm.policy) !== arm.policyDigest ||
+      loopArmSetup(arm.policy) !== arm.setup ||
+      loopArmSubject(arm.armId, arm.policy) !== arm.subject ||
+      loopArmSteps(arm.policy).join('|') !== arm.steps.join('|')
+    ) {
+      return ['loop_arm_setup_unavailable']
+    }
+  }
+  return []
 }
 
 export const loopPairedReasons = (codes: readonly string[]): DecisionReason[] =>

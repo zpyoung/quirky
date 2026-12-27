@@ -4,6 +4,7 @@
  *
  * Run (CI): dispatch e2e.yml with this spec in test_files.
  */
+import { writeFileSync } from 'node:fs'
 import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -17,6 +18,8 @@ import {
   openEvaluationsPanel,
   openInstalledEvaluations
 } from './helpers/evaluations-panel'
+import { smallCase } from '../../plugins/evaluations/src/contracts/dataset-fixture'
+import { withStoredEvaluations } from './helpers/evaluations-started-change'
 import { createMeasuredLoopAgent } from './helpers/measured-loop-agent'
 import { listedPlugin } from './helpers/plugin-approval'
 import { expect, test } from './helpers/quirky-app'
@@ -326,6 +329,101 @@ test.describe('with enough loops', () => {
       await expect(recommendation.locator('section')).toHaveCount(1)
       await expect(recommendation).toContainText('Feature')
       await expect(recommendation).not.toContainText('Bug fix')
+    } finally {
+      await panel.close()
+    }
+  })
+
+  test('pins a candidate and runs its paired shadow check by hand', async ({
+    quirkyPage: page,
+    electronApp,
+    registerPostElectronShutdownCleanup
+  }) => {
+    test.setTimeout(600000)
+    const base = await mkdtemp(join(tmpdir(), 'evaluations-loops-paired-'))
+    registerPostElectronShutdownCleanup(() => rm(base, { recursive: true, force: true }))
+    const panel = await openEvaluationsPanel(page, electronApp, base)
+    try {
+      storeComparedLoops(await evaluationsDirectory(electronApp))
+      let defectKey = ''
+      await withStoredEvaluations(await evaluationsDirectory(electronApp), SHOP, (store, admit) => {
+        for (const label of ['defect', 'clean-control'] as const) {
+          const value = smallCase('fixone', label, 7)
+          const admitted = admit({
+            ...value,
+            facts: {
+              ...value.facts,
+              taskClass: 'bug-fix',
+              risk: 'low',
+              answersPublishedAt: 'https://example.com/answers'
+            }
+          })
+          if (label === 'defect') {
+            defectKey = admitted
+          }
+        }
+        store.datasets.partitions.freeze({ fixone: 'validation' }, 'owner')
+      })
+      const rows = await showLoops(panel)
+      await expect(rows).toHaveCount(25)
+      const compared = panel.region('Comparison')
+      await compared
+        .locator('section')
+        .filter({ hasText: 'Bug fix' })
+        .getByRole('button', { name: 'Request a recommendation' })
+        .click()
+      const recommendation = panel.region('Setup recommendation')
+      await expect(recommendation).toContainText('Inactive. Nothing was changed or started')
+      const { frame } = panel
+      await frame.getByLabel('Max cost per attempt, USD').fill('5')
+      await frame.getByLabel('Max minutes per attempt').fill('60')
+      await frame.getByLabel('Max repairs per attempt').fill('0')
+      await frame.getByLabel('Minimum independent units').fill('1')
+      await frame.getByLabel('Approval reference').fill('owner-review-e2e')
+      await frame.getByLabel('Approval valid for, days').fill('30')
+      await recommendation.getByRole('button', { name: 'Pin for shadow check' }).click()
+      const candidate = panel.region('Offline shadow check')
+      await expect(candidate).toContainText('Inactive. This pins the setup')
+      await candidate.getByRole('button', { name: 'Start paired run' }).click()
+      const paired = panel.region('Paired shadow run')
+      await expect(paired).toContainText('Current setup')
+      await expect(paired).toContainText('Candidate setup')
+      await paired.getByRole('button', { name: 'Open next attempt' }).click()
+      const abandonButtons = paired.getByRole('button', { name: 'Abandon folder' })
+      await expect(abandonButtons).toHaveCount(4, { timeout: 60000 })
+      for (let index = 0; index < 4; index += 1) {
+        const row = abandonButtons.nth(0).locator('xpath=ancestor::section[1]')
+        const rowText = await row.innerText()
+        const path = rowText.split('·').at(-1)?.trim()
+        if (!path) {
+          throw new Error(`no folder path in row: ${rowText}`)
+        }
+        const right = rowText.startsWith('candidate') || !rowText.includes(defectKey)
+        writeFileSync(join(path, 'answer.js'), `export const fixone = () => ${right ? 7 : 8}\n`)
+        await row.getByLabel('How did it end?').selectOption('answered')
+        if (rowText.startsWith('candidate')) {
+          await row.getByLabel('It ran in a new session').check()
+        }
+        await row.getByRole('button', { name: 'Take attempt from folder' }).click()
+        await expect(abandonButtons).toHaveCount(3 - index, { timeout: 60000 })
+      }
+      await paired.getByRole('button', { name: 'Run hidden checks' }).click()
+      await paired.getByRole('button', { name: 'Derive comparison' }).click()
+      await expect(paired).toContainText('candidate passed 2, current setup passed 1, omitted 0', {
+        timeout: 120000
+      })
+      await panel.captureThemes('loops-paired', paired, LOOPS)
+      await panel.close()
+      const reopened = await openInstalledEvaluations(page, electronApp)
+      try {
+        await showLoops(reopened)
+        await expect(reopened.region('Paired shadow run')).toContainText(
+          'candidate passed 2, current setup passed 1, omitted 0',
+          { timeout: 60000 }
+        )
+      } finally {
+        await reopened.close()
+      }
     } finally {
       await panel.close()
     }

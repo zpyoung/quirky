@@ -373,14 +373,23 @@ Loops that run over SSH are listed like local ones. Those of a repository in sev
   its evidence digest to one pinned baseline (the owner's kept setup, or the qualified
   runner-up), the newest frozen dataset's same-cohort validation cases, the cohort, the
   success rule in force and one limits object both arms share, so the control is
-  budget-matched by construction. The owner reviews and approves it for a fixed window;
-  an agent cannot prepare it. Pinning changes, starts, spends and adopts nothing, and a
+  budget-matched by construction. Pinning asks the owner to type the reviewed scope on
+  the card itself — max cost and minutes per attempt, max repairs, minimum independent
+  units, an approval reference and its validity in days — and prefills none of it; an
+  agent cannot prepare it. Pinning changes, starts, spends and adopts nothing, and a
   paired device still sees only loop counts. **Start paired run** registers those frozen
-  cases in a dataset experiment under digest subjects derived from the two policy
-  digests, and freezes the run's case, arm and limit bindings. Each attempt then happens
-  in its own disposable folder holding only the participant inputs: the owner (or an
-  agent working for them) does the task there under the arm's setup, and taking the
-  attempt seals the change with owner-stated time and cost, unknown staying unknown.
+  cases in a dataset experiment under digest subjects derived from the two actual
+  policy records, and freezes the run's case, arm and limit bindings together with each
+  arm's setup text and steps, shown on the run card. A missing or drifted arm setup
+  (the baseline record comes from a loop that ran it) refuses before anything is
+  registered, and a second open run for the same candidate is refused by name. Each
+  attempt then happens in its own disposable folder holding only the participant
+  inputs: the owner (or an agent working for them) does the task there under the arm's
+  shown setup, and taking that exact folder seals its change with the owner's own
+  statement — how it ended, and time, cost and new-session only when actually known,
+  unknown staying unknown. Open folders are listed per run on every read, so a reload
+  or restart resumes the same folders; a folder may also be abandoned, which deletes
+  only that disposable work and stays available after revocation or withdrawal.
   Hidden tests, which neither arm's author runs, score every sealed attempt in a sealed
   evaluator directory; the holdout and validation answers are never shown to either arm.
   **Derive comparison** then reads only the recorded pairs and stores a nonacting
@@ -388,9 +397,11 @@ Loops that run over SSH are listed like local ones. Those of a repository in sev
   unscored attempts, erased cases and snapshots that no longer match their pinned case
   digest omitted and counted by reason, and attempts over the shared limits marked.
   Starting, opening, taking, scoring and deriving each re-ask the project grant after
-  the async boundary and re-check the owner's approval expiry, withdrawals and drift in
-  the loops, families, rule or dataset behind the candidate; any of those ends the step
-  by name, and a derived run opens no new folders. The comparison activates and promotes
+  every async boundary (dataset open, folder store, catalog) and re-check consent, the
+  owner's approval expiry, withdrawals, arm-setup drift and drift in the loops,
+  families, rule or dataset behind the candidate before any folder opens, seals, scores
+  or returns a path; any of those ends the step by name, a take under the wrong run or
+  arm is refused, and a derived run opens no new folders. The comparison activates and promotes
   nothing live: live use needs a separate owner decision, and no runner here executes a
   loop setup as a pipeline.
 - **Left out and counted.** Loops that aren't finished, whose setup changed while they ran, or whose

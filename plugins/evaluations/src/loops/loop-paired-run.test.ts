@@ -10,6 +10,7 @@ import {
   type RecordedStore
 } from '../experiments/attempt-recording'
 import { openAttemptFolders, openFolders, takeResult } from '../experiments/attempt-folders'
+import { policyOf } from './loop-cohorts'
 import { evaluatorCases } from '../experiments/experiment-approval'
 import type { JudgedLoop, LoopOutcome } from './loop-outcomes'
 import { judgedLoop } from './loop-scenario.fixture'
@@ -24,6 +25,9 @@ import { recommendLoopPolicy, type LoopConditions } from './loop-recommendation'
 import {
   createLoopPairedRun,
   deriveLoopComparison,
+  loopArmBindingDrift,
+  loopArmPolicySchema,
+  loopArmSteps,
   loopArmSubject,
   loopFindWork,
   loopPairedComparisonSchema,
@@ -150,11 +154,27 @@ it('runs baseline and candidate attempts on frozen cases and derives a redacted 
   expect(candidate.cases).toHaveLength(2)
   expect(candidate.dataset.partition).toBe('validation')
 
+  const candidatePolicy = loopArmPolicySchema.parse(candidate.policy)
+  const baselineLoop = loops.find(
+    (loop) => loop.summary !== null && loop.issueId?.startsWith('SHOP-same')
+  )
+  if (!baselineLoop?.summary) {
+    throw new Error('expected a baseline loop')
+  }
+  const baselinePolicy = loopArmPolicySchema.parse(policyOf(baselineLoop.summary))
+  expect(loopArmSteps(candidatePolicy)[0]).toBe(
+    candidatePolicy.handoff === null
+      ? `session:${candidatePolicy.sessionPolicy}`
+      : `handoff:${candidatePolicy.handoff}`
+  )
+  expect(loopArmSubject('candidate', candidatePolicy)).not.toBe(
+    loopArmSubject('baseline', baselinePolicy)
+  )
   const registered = fixture.experiments.register(
     freeze.freezeId,
     'shortlist',
-    [loopArmSubject('candidate', candidate.policyDigest)],
-    loopArmSubject('baseline', candidate.baselinePolicyDigest)
+    [loopArmSubject('candidate', candidatePolicy)],
+    loopArmSubject('baseline', baselinePolicy)
   )
   const tasks = fixture.experiments.evaluatorTasks(registered.experimentId)
   const cases = candidate.cases.map((pinned) => {
@@ -170,8 +190,19 @@ it('runs baseline and candidate attempts on frozen cases and derives a redacted 
     candidateDigest: loopPolicyCandidateDigest(candidate),
     datasetExperimentId: registered.experimentId,
     cases,
+    baselinePolicy,
+    candidatePolicy,
     now: NOW
   })
+  expect(run.arms.candidate.setup).toContain(candidatePolicy.sessionPolicy)
+  expect(run.arms.baseline.steps.length).toBeGreaterThan(0)
+  expect(loopArmBindingDrift(run)).toEqual([])
+  expect(
+    loopArmBindingDrift({
+      ...run,
+      arms: { ...run.arms, baseline: { ...run.arms.baseline, steps: ['bogus'] } }
+    })
+  ).toEqual(['loop_arm_setup_unavailable'])
   expect(loopPairedRunSchema.parse(run)).toEqual(run)
   expect(run.isActive).toBe(false)
   expect(scheduleOf(run)).toHaveLength(4)

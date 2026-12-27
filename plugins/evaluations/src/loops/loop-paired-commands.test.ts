@@ -13,6 +13,8 @@ import { FamilyPartitions } from '../dataset/family-partitions'
 import { EvaluationsDb } from '../store/evaluations-db'
 import { recordTaskFamily } from '../proposals/task-families'
 import evaluations from '../worker'
+import { StoredLoops } from './loop-store'
+import type { LoopPairedRun } from './loop-paired-run'
 import { FixtureLoopHistory } from './loop-scenario.fixture'
 
 const PROJECT = 'project:shop'
@@ -239,6 +241,11 @@ it('prepares, runs paired attempts, scores them and derives a nonacting comparis
       await act({ action: 'start-loop-paired-run', candidateDigest: prepared.candidateDigest })
     )
   const runId = started.run.runId
+  expect(
+    reasonsOf(
+      await act({ action: 'start-loop-paired-run', candidateDigest: prepared.candidateDigest })
+    )
+  ).toContain('loop_run_already_open')
 
   const opened = z
     .object({
@@ -254,7 +261,31 @@ it('prepares, runs paired attempts, scores them and derives a nonacting comparis
     })
     .parse(await act({ action: 'open-loop-attempt', runId }))
   expect(opened.folders).toHaveLength(4)
-  for (const folder of opened.folders) {
+  const abandoned = opened.folders.find(
+    (folder) => folder.arm === 'baseline' && folder.caseKey === defect
+  )
+  if (!abandoned) {
+    throw new Error('expected a baseline defect folder')
+  }
+  expect(
+    await act({ action: 'abandon-loop-attempt', runId, workspaceId: abandoned.workspaceId })
+  ).toEqual({ ok: true })
+  // A folder taken under a different run is refused, never sealed into this one.
+  const remaining = opened.folders.filter((folder) => folder.workspaceId !== abandoned.workspaceId)
+  expect(
+    reasonsOf(
+      await act({
+        action: 'take-loop-attempt',
+        runId: 'looprun-elsewhere',
+        workspaceId: remaining[0]?.workspaceId ?? 'missing',
+        ended: 'answered',
+        durationMs: null,
+        spendMicros: null,
+        isNewSession: true
+      })
+    )
+  ).toContain('loop_run_unknown')
+  for (const folder of remaining) {
     if (!folder.path) {
       throw new Error('folder without path')
     }
@@ -274,8 +305,39 @@ it('prepares, runs paired attempts, scores them and derives a nonacting comparis
   }
   expect(await act({ action: 'score-loop-paired-run', runId })).toMatchObject({
     ok: true,
-    scored: 4
+    scored: 3
   })
+  // An edited arm setup snapshot refuses derivation until the pinned run is restored.
+  {
+    const db = new EvaluationsDb(profile)
+    let originalRun!: LoopPairedRun
+    try {
+      const loops = new StoredLoops(db, PROJECT)
+      const stored = loops.pairedRuns().find((item) => item.runId === runId)
+      if (!stored) {
+        throw new Error('expected the stored run')
+      }
+      originalRun = stored
+      loops.savePairedRun(
+        {
+          ...stored,
+          arms: { ...stored.arms, baseline: { ...stored.arms.baseline, steps: ['bogus'] } }
+        },
+        Date.now()
+      )
+    } finally {
+      db.close()
+    }
+    expect(reasonsOf(await act({ action: 'derive-loop-comparison', runId }))).toContain(
+      'loop_arm_setup_unavailable'
+    )
+    const db2 = new EvaluationsDb(profile)
+    try {
+      new StoredLoops(db2, PROJECT).savePairedRun(originalRun, Date.now())
+    } finally {
+      db2.close()
+    }
+  }
   const derived = z
     .object({
       ok: z.literal(true),
@@ -292,8 +354,9 @@ it('prepares, runs paired attempts, scores them and derives a nonacting comparis
     .parse(await act({ action: 'derive-loop-comparison', runId }))
   expect(derived.comparison.summary).toMatchObject({
     plannedPairs: 2,
-    completePairs: 2,
-    candidatePassed: 2,
+    completePairs: 1,
+    omittedPairs: 1,
+    candidatePassed: 1,
     baselinePassed: 1
   })
 

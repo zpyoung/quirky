@@ -13,7 +13,6 @@ export function loopsPanel({ back, openIssue, ...parts }) {
   /** @type {{ loopId: string | null, offset: number }} */
   const start = { loopId: null, offset: 0 }
   const view = { ...start }
-  let lastFolder = null
   let version = 0
   let visit = 0
   const { call, complain } = panelRequests(parts)
@@ -21,7 +20,6 @@ export function loopsPanel({ back, openIssue, ...parts }) {
   function reset() {
     version += 1
     visit += 1
-    lastFolder = null
     Object.assign(view, start)
   }
 
@@ -116,54 +114,19 @@ export function loopsPanel({ back, openIssue, ...parts }) {
               { action: 'set-policy-choice', policyDigest: null, conditions },
               'heading'
             ).catch(explain),
-          prepareCandidate: (policyDigest, baselinePolicyDigest, conditions) =>
-            void act(
-              {
-                action: 'prepare-loop-candidate',
-                conditions,
-                policyDigest,
-                baselinePolicyDigest,
-                minimumUnits: 1,
-                criticalConstraints: ['hidden-tests'],
-                limits: {
-                  currency: 'USD',
-                  costMicros: 5_000_000,
-                  activeMs: 3_600_000,
-                  trialTimeoutMs: 1_800_000,
-                  maximumRepairs: 0
-                },
-                reviewerDecisionId: `loop-owner-review-${Date.now()}`,
-                approvalExpiresAt: Date.now() + 30 * 86_400_000
-              },
-              'heading'
-            ).catch(explain),
+          prepareCandidate: (input) =>
+            void act({ action: 'prepare-loop-candidate', ...input }, 'heading').catch(explain),
+          invalidInput: () => say(t('loops.prepRequired'), true),
           startPairedRun: (candidateDigest) =>
             void actPaired({ action: 'start-loop-paired-run', candidateDigest }).catch(explain),
           openPairedAttempt: (runId) =>
-            actPaired({ action: 'open-loop-attempt', runId })
-              .then((result) => {
-                const [folder] = result?.folders ?? []
-                if (folder) {
-                  lastFolder = folder
-                  say(`${t('loops.pairedFolder')} ${folder.path ?? folder.workspaceId}`)
-                }
-              })
-              .catch(explain),
-          takePairedAttempt: (runId) => {
-            if (!lastFolder) {
-              say(t('loops.pairedNoFolder'), true)
-              return
-            }
-            void actPaired({
-              action: 'take-loop-attempt',
-              runId,
-              workspaceId: lastFolder.workspaceId,
-              ended: 'answered',
-              durationMs: null,
-              spendMicros: null,
-              isNewSession: true
-            }).catch(explain)
-          },
+            actPaired({ action: 'open-loop-attempt', runId }).catch(explain),
+          takePairedAttempt: (runId, workspaceId, statement) =>
+            void actPaired({ action: 'take-loop-attempt', runId, workspaceId, ...statement }).catch(
+              explain
+            ),
+          abandonPairedAttempt: (runId, workspaceId) =>
+            void actPaired({ action: 'abandon-loop-attempt', runId, workspaceId }).catch(explain),
           scorePairedRun: (runId) =>
             void actPaired({ action: 'score-loop-paired-run', runId }).catch(explain),
           derivePairedRun: (runId) =>

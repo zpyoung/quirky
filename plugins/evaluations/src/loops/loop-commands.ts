@@ -20,7 +20,14 @@ import {
   type LoopConditions
 } from './loop-recommendation'
 import { buildLoopPolicyCandidate, loopPolicyCandidateDigest } from './loop-policy-candidate'
-import { handleLoopPairedAction, outcomeRuleDigest } from './loop-paired-commands'
+import { openFolders } from '../experiments/attempt-folders'
+import {
+  handleLoopPairedAction,
+  isGrantedNow,
+  outcomeRuleDigest,
+  recordedStoreFor
+} from './loop-paired-commands'
+import { scheduleOf, type LoopOpenFolder } from './loop-paired-run'
 import { countLoops, describeLoop, describeLoops, isLoopHistoryComplete } from './loop-report'
 import { StoredLoops } from './loop-store'
 import { syncLoops } from './loop-sync'
@@ -129,6 +136,22 @@ export async function readLoops(context: Context, rawInput: unknown, withProject
       const hasRule = new OutcomeLedger(db, input.projectKey).rules().length > 0
       if (input.view === 'list') {
         const isObserving = loops.isObserving()
+        let openFoldersByRun: Record<string, LoopOpenFolder[]> = {}
+        try {
+          const { store } = await recordedStoreFor(context, db, input.projectKey)
+          for (const run of loops.pairedRuns()) {
+            const schedule = scheduleOf(run)
+            openFoldersByRun[run.runId] = openFolders(store, run.runId).map((folder) => ({
+              workspaceId: folder.workspaceId,
+              arm: folder.arm,
+              caseKey:
+                schedule.find((item) => item.operationId === folder.operationId)?.caseKey ?? null,
+              path: folder.path
+            }))
+          }
+        } catch {
+          openFoldersByRun = {}
+        }
         return describeLoops(
           judged,
           {
@@ -139,6 +162,7 @@ export async function readLoops(context: Context, rawInput: unknown, withProject
             candidates: loops.candidates(),
             pairedRuns: loops.pairedRuns(),
             comparisons: loops.comparisons(),
+            openFoldersByRun,
             withdrawnScopes: loops.withdrawnScopes(),
             policyChoices: loops.policyChoices(),
             familyOf: familyMapOf(db, input.projectKey),
@@ -211,10 +235,6 @@ export async function changeLoops(
     })
   }
   if (input.action === 'prepare-loop-candidate') {
-    const isGranted = await context.projects
-      .catalog()
-      .then(({ approved }) => approved.includes(input.projectKey))
-      .catch(() => false)
     return withProjectDb(input.projectKey, (db) =>
       answer(async () => {
         const loops = new StoredLoops(db, input.projectKey)
@@ -268,6 +288,8 @@ export async function changeLoops(
             }
           })
         }
+        // Sharing consent is re-asked after the dataset await, before building.
+        const grantedNow = await isGrantedNow(context, input.projectKey)
         const judged = judgeLoops(db, input.projectKey, loops, Date.now())
         const [rule] = new OutcomeLedger(db, input.projectKey).rules()
         const ruleDigest = outcomeRuleDigest(db, input.projectKey)
@@ -294,7 +316,7 @@ export async function changeLoops(
           now: Date.now(),
           loops: judged,
           isHistoryComplete:
-            isGranted && isLoopHistoryComplete(judged, loops.sync(), loops.isObserving()),
+            grantedNow && isLoopHistoryComplete(judged, loops.sync(), loops.isObserving()),
           familyOf: familyMapOf(db, input.projectKey),
           familyDigest: familyGroupingOf(db, input.projectKey)?.digest ?? null,
           ruleDigest,
