@@ -12,6 +12,7 @@ import {
 import { evaluationVerdictDigest, type EvaluationVerdict } from '../evidence/evaluation-verdict'
 import type { EvaluationRecords, StateKey } from '../records/evaluation-records'
 import type { DeploymentPlan } from './deployment-plan'
+import { observationProblems, type CurrentProviderObservation } from './deployment-observation'
 import { qualificationBlockers } from './qualification'
 import { loadDeployment, type DeploymentState } from './deployment-store'
 
@@ -64,8 +65,10 @@ export type AdmissionRequest = {
   unitId: string
   /** The execution owner's clock, read now. Null is unverifiable: no admission. */
   now: number | null
-  /** The execution owner's current provider observation. Null is unknown: no live admission. */
-  providersNow: string | null
+  /** The bound current-provider observation, rechecked against durable records inside
+   * the recording transaction. Null is unknown: no live admission, and production
+   * callers abstain because no granted probe attests current provider identity. */
+  observation: CurrentProviderObservation | null
   /** Observed by the execution owner at decision time. True or unknown both refuse. */
   hasActiveCorrection: boolean | null
   /** The durable host opt-out, read by the owner now. True or unknown both refuse. */
@@ -91,8 +94,7 @@ const refused = (reason: DecisionReason): AdmissionDecision => ({
 
 /** Pure gate over a durable snapshot. Eligibility itself stays in `qualificationBlockers`. */
 export function decideAdmission(request: AdmissionRequest): AdmissionDecision {
-  const { unitId, now, providersNow, hasActiveCorrection, hostOptedOut, verdict, snapshot } =
-    request
+  const { unitId, now, observation, hasActiveCorrection, hostOptedOut, verdict, snapshot } = request
   if (snapshot === null) {
     return refused(decisionReason('deployment_unknown', unitId))
   }
@@ -100,11 +102,8 @@ export function decideAdmission(request: AdmissionRequest): AdmissionDecision {
   if (hostOptedOut !== false) {
     return refused(decisionReason('deployment_disabled', deploymentId))
   }
-  if (now === null) {
+  if (now === null || !Number.isFinite(now) || !Number.isInteger(now) || now < 0) {
     return refused(decisionReason('deployment_active_time_unknown', deploymentId))
-  }
-  if (hasActiveCorrection !== false) {
-    return refused(decisionReason('deployment_active_correction', unitId))
   }
   if (snapshot.phase === 'stopped' || snapshot.phase === 'rolled-back') {
     return refused(decisionReason('deployment_stopped', unitId))
@@ -131,11 +130,33 @@ export function decideAdmission(request: AdmissionRequest): AdmissionDecision {
   if (snapshot.hasPendingAssignment) {
     return refused(decisionReason('deployment_active_time_unknown', unitId))
   }
-  if (providersNow === null) {
+  if (observation === null) {
     return refused(decisionReason('deployment_providers_unknown', deploymentId))
   }
-  if (snapshot.providersDigest !== null && providersNow !== snapshot.providersDigest) {
-    return refused(decisionReason('deployment_provider_drift', providersNow))
+  if (
+    !Number.isFinite(observation.observedAt) ||
+    !Number.isInteger(observation.observedAt) ||
+    observation.observedAt < 0
+  ) {
+    return refused(decisionReason('deployment_providers_unknown', deploymentId))
+  }
+  if (
+    observation.verdictId !== snapshot.qualifiedVerdictId ||
+    observation.verdictDigest !== snapshot.qualifiedVerdictDigest
+  ) {
+    return refused(decisionReason('deployment_provider_drift', observation.bindingDigest))
+  }
+  // The exact approved pin is never replaced by the binding checks: evidence measured
+  // under other providers, or an observation minted for another pin, is drift.
+  if (
+    verdict.basis.providers === null ||
+    verdict.basis.providers !== snapshot.providersDigest ||
+    observation.providersDigest !== snapshot.providersDigest
+  ) {
+    return refused(decisionReason('deployment_provider_drift', observation.providersDigest))
+  }
+  if (hasActiveCorrection !== false) {
+    return refused(decisionReason('deployment_active_correction', unitId))
   }
   if (snapshot.spentKnownMicros >= plan.budget.costMicros) {
     return refused(decisionReason('deployment_budget_exceeded', String(snapshot.spentKnownMicros)))
@@ -209,7 +230,7 @@ export function recordDryRunAdmission(
     const decision = decideAdmission({
       unitId: request.unitId,
       now: request.now,
-      providersNow: request.providersNow,
+      observation: request.observation,
       hasActiveCorrection: request.hasActiveCorrection,
       hostOptedOut: request.hostOptedOut,
       verdict: request.verdict,
@@ -217,6 +238,19 @@ export function recordDryRunAdmission(
     })
     if (!decision.ok || request.now === null) {
       return decision
+    }
+    // Atomic recheck inside this transaction: the binding behind the observation must
+    // still stand in durable records now, so a stale or fabricated claim, a binding
+    // disabled or replaced after minting, and a replay after expiry all refuse here.
+    const problems = observationProblems(
+      records,
+      key.projectKey,
+      request.observation,
+      snapshot.providersDigest,
+      request.now
+    )
+    if (problems.length > 0) {
+      return { ok: false, isNew: true, reasons: problems, remainingCostMicros: null }
     }
     const recordKey = admissionKey(key.projectKey, request.operationId)
     const existing = loadAdmission(records, recordKey)
