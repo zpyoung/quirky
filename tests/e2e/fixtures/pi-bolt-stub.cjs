@@ -179,19 +179,6 @@ const FILE_WORK = {
       running(RECOVER_COMMAND)
     ]
   },
-  'fail, fix, then pass': {
-    reply: 'Fixed and passed.',
-    // Fails, edits, then the same command passes unchanged: an intervention, but no fresh
-    // check evidence, so history must call it unverified rather than a verified recovery.
-    calls: [
-      running('rm -f .recover-count'),
-      running(RECOVER_COMMAND),
-      bump('src/retry.ts', 'retry', 3),
-      running(RECOVER_COMMAND),
-      running(RECOVER_COMMAND),
-      running(RECOVER_COMMAND)
-    ]
-  },
   'inspect the progress': {
     reply: 'Inspected.',
     calls: [{ name: 'inspect_progress', args: {} }]
@@ -629,6 +616,32 @@ function serve() {
   }
 
   /**
+   * Fails, writes a test-specific marker through the builtin write tool, then the same
+   * command passes unchanged. The mutation and the final pass must really succeed, or
+   * this answers Fix failed. instead of claiming success.
+   */
+  async function fixThenPass(current) {
+    await callTool(current, running('rm -f .recover-count'))
+    const first = await callTool(current, running(RECOVER_COMMAND))
+    const mutation = await callTool(current, writing('src/fix-marker.txt', 'fixed\n'))
+    const second = await callTool(current, running(RECOVER_COMMAND))
+    const third = await callTool(current, running(RECOVER_COMMAND))
+    const last = await callTool(current, running(RECOVER_COMMAND))
+    const ok =
+      first &&
+      first.isError === true &&
+      mutation &&
+      !mutation.isError &&
+      second &&
+      second.isError === true &&
+      third &&
+      third.isError === true &&
+      last &&
+      last.isError === false
+    await answer(current, ok ? 'Fixed and passed.' : 'Fix failed.')
+  }
+
+  /**
    * Compares the exact seeded controls, with no fallback: a bash failure with no
    * intervention, a later success whose intervention stays unverified (and so must be
    * absent from recoveries), plus a distinct unrelated successful timeline attempt.
@@ -812,6 +825,8 @@ function serve() {
     } else if (/edit on your own/.test(text)) {
       await answer(current, 'Started a background edit.')
       current.ownRun = finishedEdit
+    } else if (text.includes('fail, fix, then pass')) {
+      await fixThenPass(current)
     } else if (text.includes('compare the failed and passing runs')) {
       await compareHistory(current, text)
     } else if (work) {
