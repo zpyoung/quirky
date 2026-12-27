@@ -28,7 +28,7 @@ function launchable(keepContent = true): TwoRepositoryRun {
 }
 
 const approvalStage = {
-  id: 'First draft',
+  id: 'first-draft',
   name: 'First draft',
   prompt: 'Draft it.',
   gate: { kind: 'approval' as const }
@@ -210,7 +210,8 @@ describe('two-repository pipeline trace at the public handoff and replay boundar
       ['build', 'web', 1],
       ['review', 'service', 1],
       ['review', 'service', 2],
-      ['review', 'web', 1]
+      ['review', 'web', 1],
+      ['review', 'web', 2]
     ])
 
     const build = correlation.attempts.find(
@@ -271,8 +272,10 @@ describe('two-repository pipeline trace at the public handoff and replay boundar
     ).toEqual([{ outcome: 'passed', standing: 'current', testedDigest: fixedHead }])
 
     const webReview = correlation.attempts.find(
-      ({ stageId, memberKey }) => stageId === 'review' && memberKey === 'web'
+      ({ stageId, memberKey, attempt }) =>
+        stageId === 'review' && memberKey === 'web' && attempt === 1
     )
+    expect(webReview?.coverage).toBe('complete')
     expect(
       webReview?.reviews.map(({ outcome, standing, testedDigest }) => ({
         outcome,
@@ -280,6 +283,20 @@ describe('two-repository pipeline trace at the public handoff and replay boundar
         testedDigest
       }))
     ).toEqual([{ outcome: 'passed', standing: 'current', testedDigest: webHead }])
+
+    // Web was carried into the reset round without a relaunch: an output-only trace of the
+    // same head, partial because no session started for it in attempt 2.
+    const webCarried = correlation.attempts.find(
+      ({ stageId, memberKey, attempt }) =>
+        stageId === 'review' && memberKey === 'web' && attempt === 2
+    )
+    expect(webCarried?.coverage).toBe('partial')
+    expect(webCarried?.parentAttemptKey).toBeNull()
+    expect(webCarried?.resetReason).toBeNull()
+    expect(webCarried?.testedDigest).toBe(webHead)
+    expect(webCarried?.checks).toEqual([])
+    expect(webCarried?.reviews).toEqual([])
+    expect(webCarried?.findingIds).toEqual([])
 
     const currentServicePasses = correlation.attempts
       .filter(({ memberKey }) => memberKey === 'service')
