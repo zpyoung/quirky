@@ -56,19 +56,23 @@ const workingSecrets = {
   }
 }
 
-const contextAs = (approved: readonly string[] = [PROJECT]) =>
+const contextAs = (approved: readonly string[] | (() => readonly string[]) = [PROJECT]) => {
+  const approvedNow = typeof approved === 'function' ? approved : () => approved
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these commands need only these host capabilities.
-  ({
+  return {
     invocation: { subject: 'owner', projectKeys: [PROJECT], kind: 'desktop' },
     profile: { directory: async () => ({ path: profile, generation: 'current' }) },
-    projects: { catalog: async () => ({ approved: [...approved], projects: [], folders: [] }) },
+    projects: {
+      catalog: async () => ({ approved: [...approvedNow()], projects: [], folders: [] })
+    },
     jobs: { checkpoint: async () => ({ ok: true }) },
     secrets: workingSecrets,
     requests: {
       send: async () => ({ available: false, reason: 'not_installed' })
     },
     loopHistory: host
-  }) as unknown as Context
+  } as unknown as Context
+}
 const desktop = () => contextAs()
 
 beforeEach(async () => {
@@ -407,13 +411,28 @@ it('prepares, runs paired attempts, scores them and derives a nonacting comparis
   expect(reasonsOf(await act({ action: 'score-loop-paired-run', runId }))).toContain(
     'loop_run_closed'
   )
-  // Even the closed comparison is data: with sharing revoked, deriving again
-  // returns fresh refusals instead of the stored result.
-  const revokedDerive = await act({ action: 'derive-loop-comparison', runId }, contextAs([]))
-  expect(revokedDerive).toMatchObject({ ok: false })
-  expect(reasonsOf(revokedDerive)).toContain('loop_history_incomplete')
+  // Even the closed comparison is data: when sharing is revoked only after
+  // the outer scope check admits (catalog calls 1-2 approved, call 3 revoked
+  // at the derive recheck), deriving again returns fresh refusals with no
+  // comparison data, and the stored result is unmutated afterwards.
+  let catalogCalls = 0
+  const revokedMidDerive = await act(
+    { action: 'derive-loop-comparison', runId },
+    contextAs(() => {
+      catalogCalls += 1
+      return catalogCalls <= 2 ? [PROJECT] : []
+    })
+  )
+  expect(revokedMidDerive).toMatchObject({ ok: false })
+  expect(revokedMidDerive).not.toHaveProperty('comparison')
+  expect(reasonsOf(revokedMidDerive)).toContain('loop_history_incomplete')
+  const derivedAfterRevoke = z
+    .object({ ok: z.literal(true), comparison: z.object({ derivedAt: z.number() }) })
+    .parse(await act({ action: 'derive-loop-comparison', runId }))
+  expect(derivedAfterRevoke.comparison.derivedAt).toBe(derived.comparison.derivedAt)
   // A validation case that disappears after freezing refuses the pin by name
-  // instead of silently shrinking the planned denominator to the survivors.
+  // instead of silently shrinking the planned denominator to the survivors;
+  // the fixture is then reseeded so later segments run on intact material.
   {
     const db3 = new EvaluationsDb(profile)
     try {
@@ -435,20 +454,20 @@ it('prepares, runs paired attempts, scores them and derives a nonacting comparis
         })
       )
     ).toContain('loop_candidate_no_constraints')
+    await seedDataset()
   }
-  // A derived run is closed: no new folders open under it.
-  expect(await act({ action: 'open-loop-attempt', runId })).toMatchObject({
-    problem: 'loop_run_closed'
-  })
-  // Revoking the grant after the async boundary refuses new work by name.
-  expect(
-    reasonsOf(
-      await act(
-        { action: 'start-loop-paired-run', candidateDigest: prepared.candidateDigest },
-        contextAs([])
-      )
+  // A derived run is closed: no new folders open under it, refused by reasons.
+  const closedOpen = await act({ action: 'open-loop-attempt', runId })
+  expect(closedOpen).toMatchObject({ ok: false })
+  expect(reasonsOf(closedOpen)).toContain('loop_run_closed')
+  // A caller who already lacks access is refused at the outer scope check,
+  // before any handler code runs: the invoke itself throws scope_denied.
+  await expect(
+    act(
+      { action: 'start-loop-paired-run', candidateDigest: prepared.candidateDigest },
+      contextAs([])
     )
-  ).toContain('loop_history_incomplete')
+  ).rejects.toThrow('scope_denied')
   // An expired owner approval refuses by name.
   vi.setSystemTime(expiresAt + 1000)
   await act({ action: 'read-now' })
@@ -458,6 +477,30 @@ it('prepares, runs paired attempts, scores them and derives a nonacting comparis
     )
   ).toContain('loop_candidate_approval_expired')
   vi.setSystemTime(expiresAt - 1000)
+  await act({ action: 'read-now' })
+  // A superseded freeze fails the start inside its transaction: the refusal
+  // comes back and no dataset experiment is orphaned without its run. This
+  // runs before withdrawal below, while the candidate is still intact, so the
+  // start actually reaches registration.
+  const countExperiments = () => {
+    const db2 = new EvaluationsDb(profile)
+    try {
+      return z
+        .object({ n: z.number() })
+        .parse(
+          db2.db
+            .prepare('SELECT COUNT(*) AS n FROM dataset_experiments WHERE project_key = ?')
+            .get(PROJECT)
+        ).n
+    } finally {
+      db2.close()
+    }
+  }
+  const beforeFailedStart = countExperiments()
+  expect(
+    await act({ action: 'start-loop-paired-run', candidateDigest: prepared.candidateDigest })
+  ).toMatchObject({ problem: 'freeze_superseded' })
+  expect(countExperiments()).toBe(beforeFailedStart)
   // Withdrawal ends the candidate for every later execution path.
   expect(
     await act({
@@ -478,27 +521,4 @@ it('prepares, runs paired attempts, scores them and derives a nonacting comparis
     await act({ action: 'abandon-loop-attempt', runId, workspaceId: abandoned.workspaceId })
   ).toEqual({ ok: true })
   expect(await act({ action: 'abandon-loop-paired-run', runId })).toMatchObject({ ok: true })
-
-  // A superseded freeze fails the start inside its transaction: the refusal
-  // comes back and no dataset experiment is orphaned without its run.
-  const countExperiments = () => {
-    const db2 = new EvaluationsDb(profile)
-    try {
-      return z
-        .object({ n: z.number() })
-        .parse(
-          db2.db
-            .prepare('SELECT COUNT(*) AS n FROM dataset_experiments WHERE project_key = ?')
-            .get(PROJECT)
-        ).n
-    } finally {
-      db2.close()
-    }
-  }
-  await seedDataset()
-  const beforeFailedStart = countExperiments()
-  expect(
-    await act({ action: 'start-loop-paired-run', candidateDigest: prepared.candidateDigest })
-  ).toMatchObject({ problem: 'freeze_superseded' })
-  expect(countExperiments()).toBe(beforeFailedStart)
 })
