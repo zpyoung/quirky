@@ -91,6 +91,9 @@ export function handoffToDeployment(input: DeploymentHandoffInput): DeploymentHa
     ...(record.rules.basis.partition === 'validation'
       ? []
       : [decisionReason('partition_cannot_choose', record.rules.basis.partition)]),
+    ...(record.rules.basis.scoring.digest === scoring.digest
+      ? []
+      : [decisionReason('deployment_scoring_changed', record.rules.basis.scoring.digest)]),
     ...(row !== undefined && row.standing === 'frontier'
       ? []
       : [
@@ -122,10 +125,18 @@ export function handoffToDeployment(input: DeploymentHandoffInput): DeploymentHa
     return frozen
   }
   const { plan } = frozen.frozen
+  // The frontier's own verdicts, plus — for a search candidate — the untouched-holdout verdict
+  // on the frozen shortlist. Another cohort's evidence never enters the pool, however it is pinned.
   const pool = verdicts.filter(
     (verdict) =>
-      intended.evidenceIds.includes(verdict.id) &&
-      verdict.candidate.configurationDigest === intended.configurationDigest
+      verdict.candidate.configurationDigest === intended.configurationDigest &&
+      verdict.basis.cohort.projectKey === intended.cohort.projectKey &&
+      verdict.basis.cohort.taskClass === intended.cohort.taskClass &&
+      verdict.basis.cohort.risk === intended.cohort.risk &&
+      (intended.evidenceIds.includes(verdict.id) ||
+        (input.shortlistDigest !== null &&
+          verdict.shortlistDigest === input.shortlistDigest &&
+          verdict.basis.partition === 'holdout'))
   )
   if (pool.length === 0) {
     return {

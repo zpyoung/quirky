@@ -136,6 +136,18 @@ describe('a model approved for the practice agent', () => {
     expect(savedText(testState.dir)).not.toContain(KEY)
   }, 90_000)
 
+  it('lists the approved context window with the model', async () => {
+    await openHost(() => ({ text: 'Real words.' }))
+    await expect(approveModel()).resolves.toMatchObject({ result: { kind: 'saved' } })
+    const options = piDurableModelAccess(testState.dir).options(PI_DURABLE_AGENT)
+    expect(options).toContainEqual(
+      expect.objectContaining({ id: MODEL, contextWindowTokens: 100_000 })
+    )
+    expect(options.find(({ id }) => id === PRACTICE_MODEL_ID)).not.toHaveProperty(
+      'contextWindowTokens'
+    )
+  })
+
   it('refuses a model this host never approved, and sends nothing in its place', async () => {
     await openHost(() => ({ text: 'Real words.' }))
     await approveModel()

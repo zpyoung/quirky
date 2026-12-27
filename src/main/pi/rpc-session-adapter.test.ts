@@ -532,3 +532,73 @@ describe('Pi RPC session ownership and delivery', () => {
     expect(await other.adapter.closeSession(sessionId)).toBe(false)
   })
 })
+
+describe('Pi progress guidance paired pilot', () => {
+  it.each(['advise', 'observe'] as const)(
+    'carries guidance only in %s when dispatch establishes continuation',
+    async (mode) => {
+      const h = await setup({}, undefined, {
+        progressMode: () => mode,
+        verificationPending: async () => false
+      })
+      const dispatch = (clientMessageId: string, text: string, continuation?: boolean) =>
+        h.adapter.dispatch({
+          sessionId,
+          fence: 7,
+          clientMessageId,
+          body: {
+            kind: 'message',
+            role: 'user',
+            blocks: [{ type: 'text', text }]
+          },
+          ...(continuation ? { objectiveContinuation: true } : {})
+        })
+      const promptMessages = () =>
+        h.connection.sent
+          .filter((frame) => frame.type === 'prompt')
+          .map((frame) => String(frame.message))
+      await dispatch('send-1', 'hello')
+      h.connection.receive({ type: 'response', command: 'prompt', success: true })
+      h.connection.receive({ type: 'agent_start' })
+      h.connection.receive({ type: 'message_end', message: { role: 'user', content: 'hello' } })
+      for (const id of ['c1', 'c2', 'c3']) {
+        h.connection.receive({
+          type: 'tool_execution_start',
+          toolCallId: id,
+          toolName: 'bash',
+          args: { command: 'pnpm test' }
+        })
+        h.connection.receive({
+          type: 'tool_execution_end',
+          toolCallId: id,
+          toolName: 'bash',
+          isError: true,
+          result: { content: [{ type: 'text', text: '2 failing tests' }] }
+        })
+      }
+      h.connection.receive({ type: 'agent_settled' })
+      await vi.waitFor(() => expect(h.connection.requests).toContain('get_state'))
+      if (mode === 'advise') {
+        await vi.waitFor(() => {
+          const texts: string[] = []
+          h.rig.sink.journalItems?.()?.visitItems((_itemId, _sequence, body) => {
+            if (body.kind === 'status') {
+              texts.push(JSON.stringify(body))
+            }
+          })
+          expect(texts.join('\n')).toContain('Progress guidance:')
+        })
+      }
+      await dispatch('send-2', 'continue', true)
+      h.connection.receive({ type: 'response', command: 'prompt', success: true })
+      if (mode === 'advise') {
+        expect(promptMessages().at(-1)).toContain('Progress guidance:')
+        expect(promptMessages().at(-1)).toMatch(/continue$/)
+      } else {
+        expect(promptMessages().at(-1)).toBe('continue')
+      }
+      await dispatch('send-3', 'again')
+      expect(promptMessages().at(-1)).toBe('again')
+    }
+  )
+})

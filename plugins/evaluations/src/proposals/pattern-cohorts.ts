@@ -232,12 +232,17 @@ export function analyzePattern(input: AnalysisInput): PatternReport {
   const members = Map.groupBy(toTasks(observations), keyOf)
   const ungrouped = members.get(null) ?? []
   const groups = [...members].flatMap(([key, entries]) => (key === null ? [] : [{ key, entries }]))
+  const isTracePattern = pattern.id.startsWith('trace-')
   const basis: PatternBasis = {
     pattern,
     contrast,
     window,
     snapshotDigest: snapshotDigest(snapshot),
-    isComplete: hasCompleteSources(snapshot),
+    // A partial trace feed blocks only trace patterns; pipeline findings keep their own sources.
+    isComplete: hasCompleteSources({
+      ...snapshot,
+      sources: snapshot.sources.filter((source) => isTracePattern || source.id !== 'pi-bolt.traces')
+    }),
     groupBy,
     groupsExamined: groups.length
   }

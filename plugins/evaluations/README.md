@@ -993,9 +993,25 @@ before any of it runs live.
    the candidate for the plan's share and the rest stay on the prior selection, so a comparable
    baseline cohort remains. Assignments are pinned before dispatch and never move afterwards.
 
+The plan's reviewer is the person who adds it (or hands it over from the trade-offs): a file
+naming somebody else is refused, so the reviewer who later qualifies and approves the trial is
+never a forged actor. Providers are pinned twice, separately: the pin a deployment was opened
+under (from the frontier's comparison on a handoff), kept on its opening record so an exact
+replay of that opening stays idempotent forever, and the pin from the qualifying verdict,
+which must itself record providers. Reopening under a different original pin is refused. Only
+one deployment per prior selection and scoring may be active at once, whatever candidate it
+targets. The reviewer or the user at the machine may stop or roll a deployment back, including
+a plan they wrote; agents may not. Assignments never take provider identity from the panel,
+and this command path cannot verify which provider is available today: new live assignments
+are unavailable here, while non-acting shadow assignments and replays of pinned units keep
+working. Only the store-level execution owner, holding a genuine current observation, pins
+live units, one pending live unit at a time under the active-time allowance.
+
 New assignments stop — and the prior selection is restored for future work — on a critical
 regression, when the budget is used up, when the approval expires, when the observation window
-closes, or when the providers change. **Roll back** does the same by hand. Units already assigned
+closes, or when the providers change. The active-time allowance is bounded by elapsed
+assignment-to-outcome time — a conservative bound, never measured active time — and pending
+live work reserves the rest of it. **Roll back** does the same by hand. Units already assigned
 keep their arm, and outcomes that arrive late stay on record, marked as after the rollback.
 Rollback changes future assignments only; nothing delivered is undone, and no live pipeline
 selection changes here. Windows that end without a critical failure keep the prior selection
@@ -1250,9 +1266,22 @@ Version 1.11.0 adds no tables and asks for no new permission. An older version o
 database, but has no optimizer draft port, no recommendation-only task-type selection and no
 frontier-to-deployment handoff. None of the three starts work or changes a live selection.
 
+Version 1.13.0 adds no tables and asks for no new permission. A deployment plan opened through
+the panel must name its reviewer as the person adding it; providers are pinned separately at
+opening and at qualification, and reopening under a different original pin is refused. The
+panel never supplies provider identity, and this command path cannot verify today's providers,
+so new live assignments are unavailable there while shadow work and replays keep working. Only
+one deployment per prior selection and scoring may be active at once, pending live work
+reserves the active-time allowance, and selection reads preference and floor metrics on their
+conservative uncertainty bound. An older version opens the same database and ignores these gates.
+
 Version 1.12.0 adds no tables. It asks for no new permission, and opens the same database.
 An older version ignores the optimizer approval, selection rule and recommendation records,
 keeps drafting by hand, and shows no optimizer settings or Selection page.
+
+Version 1.14.0 adds no tables and asks for no new permission. The host may add recurring
+trace-pattern facts to work records it already imports; an older version opens the same
+database, ignores those facts, and looks only for the pipeline patterns it already knows.
 
 Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines or loops, which never call it.
 What a loop did meanwhile is read once Evaluations is back.

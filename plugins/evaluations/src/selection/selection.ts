@@ -168,7 +168,9 @@ function verdictBlockers(
     )
   }
   for (const { metricId, minimum } of eligibility.floors) {
-    const value = verdict.candidate.measurements[metricId]?.value
+    // A floor is read on the conservative bound: a point value above it with a range below
+    // it does not pass, and a missing range never passes at all.
+    const value = verdict.candidate.measurements[metricId]?.uncertainty?.low
     block(
       value === undefined || value === null || value < minimum,
       'selection_floor_failed',
@@ -213,10 +215,21 @@ function preferenceValueOf(
   rule: SelectionRule,
   verdict: EvaluationVerdict
 ): { value: number | null; blocker: DecisionReason | null } {
-  const measured = (metricId: string): number | null =>
-    verdict.candidate.measurements[metricId]?.value ?? null
+  // Preference reads the conservative bound of the range, never the point value: the high
+  // bound for cost and time, the low bound for quality. No readable range, no preference.
+  const boundOf = (metricId: string, bound: 'low' | 'high'): number | null => {
+    const measurement = verdict.candidate.measurements[metricId]
+    if (
+      measurement === undefined ||
+      measurement.value === null ||
+      measurement.uncertainty === null
+    ) {
+      return null
+    }
+    return measurement.uncertainty[bound]
+  }
   if (rule.preference === 'lowest-cost') {
-    const value = measured('cost')
+    const value = boundOf('cost', 'high')
     return {
       value,
       blocker:
@@ -226,7 +239,7 @@ function preferenceValueOf(
     }
   }
   if (rule.preference === 'fastest') {
-    const value = measured('time')
+    const value = boundOf('time', 'high')
     return {
       value,
       blocker:
@@ -235,7 +248,7 @@ function preferenceValueOf(
           : null
     }
   }
-  const value = rule.qualityMetricId === null ? null : measured(rule.qualityMetricId)
+  const value = rule.qualityMetricId === null ? null : boundOf(rule.qualityMetricId, 'low')
   return {
     value,
     blocker:
@@ -335,6 +348,17 @@ export function recommendSelection(input: RecommendSelectionInput): Recommendati
   const { task, rules, now, approvedDefault, explicitChoiceDigest } = input
   const approvedDefaultDigest = digestOf(approvedDefault)
   if (explicitChoiceDigest !== null) {
+    // A withdrawn candidate is gone even when a person names it: fall back, or pause when
+    // the approved default is withdrawn too.
+    if (input.withdrawnDigests.includes(explicitChoiceDigest)) {
+      return fallbackRecommendation(input, {
+        target: approvedDefault,
+        ruleId: null,
+        ruleDigest: null,
+        reasons: [decisionReason('selection_candidate_withdrawn', explicitChoiceDigest)],
+        alternatives: []
+      })
+    }
     const known = [
       approvedDefault,
       ...rules.flatMap(({ rule }) => [rule.default, ...rule.targets])

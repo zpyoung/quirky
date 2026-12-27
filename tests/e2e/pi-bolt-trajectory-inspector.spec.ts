@@ -194,6 +194,48 @@ test.describe('pi-bolt trajectory inspector', () => {
     await send(page, chat, 'run a command here')
     await expect(chat.getByText('Ran a command here.')).toBeVisible({ timeout: 30_000 })
   })
+
+  test('shows the recovered finding with its evidence when the same command then succeeds', async ({
+    claudeStub,
+    standIn,
+    quirkyPage: page
+  }, testInfo) => {
+    test.setTimeout(300_000)
+    const chat = await openPiBoltView(page, standIn, claudeStub.command, true)
+    await send(page, chat, 'fail then recover')
+    await expect(chat.getByText('Recovered it.')).toBeVisible({ timeout: 30_000 })
+    const region = chat.getByRole('region', { name: 'Trajectory' })
+    await expect(region).toContainText('3 failed', { timeout: 30_000 })
+    await expect(region).toContainText('1 recovered')
+    await region.getByRole('button').first().click()
+    const finding = chat.getByRole('button', { name: /identical-failure-retry \(recovered/ })
+    await expect(finding).toBeVisible()
+    await finding.click()
+    await expect(region.getByText(/Showing 3 of 3 evidence events/)).toBeVisible()
+    await capture(page, testInfo, 'trajectory-inspector-recovered')
+  })
+
+  test('keeps chatting without the inspector after observation is turned off', async ({
+    claudeStub,
+    standIn,
+    quirkyPage: page
+  }) => {
+    test.setTimeout(300_000)
+    const chat = await openPiBoltView(page, standIn, claudeStub.command, true)
+    await send(page, chat, 'repeat the failing command')
+    await expect(chat.getByText('Repeated it.')).toBeVisible({ timeout: 30_000 })
+    const region = chat.getByRole('region', { name: 'Trajectory' })
+    await expect(region).toContainText('3 failed', { timeout: 30_000 })
+    await page.evaluate(async () => {
+      await window.__store?.getState().updateSettings({ piBoltProgressObservation: false })
+      await window.api.plugins.refresh()
+    })
+    await send(page, chat, 'run a command here')
+    await expect(chat.getByText('Ran a command here.')).toBeVisible({ timeout: 30_000 })
+    await expect(chat.getByRole('region', { name: 'Trajectory' })).toHaveCount(0, {
+      timeout: 30_000
+    })
+  })
   test.describe('unsupported older peer', () => {
     test.use({ standInVersion: '1.4.0' })
 

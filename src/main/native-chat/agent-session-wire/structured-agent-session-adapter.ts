@@ -291,6 +291,9 @@ export type StructuredAgentSessionAdapter = StructuredAgentSessionAdapterStop & 
     /** Host clock on the submission row this send came from; the origin the turn
      *  it opens records as `requestedAt`. */
     requestedAt?: number
+    /** Host-established from the submission row: this send is a same-objective
+     *  continuation a progress-guidance owner may ride. Absent everywhere else. */
+    objectiveContinuation?: boolean
     /** Revalidate after preparation, immediately before writing to the provider. */
     beforeDispatch?: () => Promise<void>
     /** Local preparation boundary before choices can mutate the provider. */

@@ -49,6 +49,7 @@
     "./recovery-state": "./recovery-state.js",
     "./recovery-state-fixtures": "./recovery-state-fixtures.js",
     "./progress-matcher": "./progress-matcher.js",
+    "./trace-patterns": "./trace-patterns.js",
     "./progress-matcher-fixtures": "./progress-matcher-fixtures.js",
     "./referee": "./referee.js",
     "./referee-fixtures": "./referee-fixtures.js",

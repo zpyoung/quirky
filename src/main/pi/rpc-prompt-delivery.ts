@@ -7,6 +7,7 @@ import { agentSessionFailureWords } from '../../shared/agent-session-failure-wor
 import type { AgentSessionDispatchOutcome } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 import type { JsonlRpcRecord } from '../jsonl-rpc/peer'
 import { piRpcPromptReplySchema } from './rpc-protocol'
+import type { PiRpcProgressRecovery, PreparedProgressGuidance } from './rpc-progress-recovery'
 
 type Submission = {
   id: string
@@ -30,6 +31,16 @@ type DeliveryDeps = {
   failed: (error: Error) => void
   beforeWrite?: () => void
   refused?: () => void
+  /**
+   * Pending guidance prepared at the definitive write point: after the authorization
+   * callback passes, inside the serialized write chain, never before it, and only for a
+   * caller-established continuation. Typed through the recovery owner's prepare/commit
+   * contract: commit only when the prepared text is actually attached and written,
+   * release otherwise; a refusal there never blocks the send.
+   */
+  guidance?: PiRpcProgressRecovery['prepareGuidance']
+  guidanceCommit?: PiRpcProgressRecovery['commitGuidance']
+  guidanceRelease?: PiRpcProgressRecovery['releaseGuidance']
 }
 
 /** Idless prompt acknowledgements are FIFO and may wait indefinitely on extension dialogs. */
@@ -50,6 +61,7 @@ function piRejection(
   }
 }
 
+const MAX_HELD_BYTES = 32 * 1024 * 1024
 export class PiRpcPromptDelivery {
   private readonly acknowledgements: Submission[] = []
   private readonly waiting: Submission[] = []
@@ -57,6 +69,8 @@ export class PiRpcPromptDelivery {
   private readonly pending = new Set<Submission>()
   private heldBytes = 0
   private ended = false
+  /** Serializes definitive writes so a guidance lookup cannot reorder or enter ahead. */
+  private writeTail = Promise.resolve()
   private readonly agentName: string
   constructor(private readonly deps: DeliveryDeps) {
     this.agentName = deps.agentName ?? 'Pi'
@@ -73,33 +87,85 @@ export class PiRpcPromptDelivery {
     id: string,
     at: number,
     frame: JsonlRpcRecord,
-    before?: () => Promise<void>
+    before?: () => Promise<void>,
+    continuation?: boolean
   ): Promise<AgentSessionDispatchOutcome> {
     if (this.ended) {
       throw new Error(`${this.agentName} prompt queue unavailable`)
     }
     const bytes = Buffer.byteLength(JSON.stringify(frame))
-    if (this.pending.size >= 128 || this.heldBytes + bytes > 32 * 1024 * 1024) {
+    if (this.pending.size >= 128 || this.heldBytes + bytes > MAX_HELD_BYTES) {
       return piRejection(agentSessionFailureFact('queueFull'), this.agentName)
     }
     const submission: Submission = { id, at, frame, bytes, accepted: false, retries: 0 }
     this.pending.add(submission)
     this.heldBytes += bytes
-    try {
-      await before?.()
-      if (this.ended) {
-        throw new Error(`${this.agentName} ended before writing the prompt`)
+    // Definitive dispatch boundary, reserved synchronously in submit-call order: the
+    // authorization callback, the guidance lookup and the write run inside the chain, so
+    // a slow first authorization cannot reorder a second send, a refused send never
+    // consumes a guidance reservation, and close landing during either await cannot write.
+    const attempt = this.writeTail.then(async () => {
+      let prepared: PreparedProgressGuidance | null = null
+      try {
+        if (this.ended) {
+          throw new Error(`${this.agentName} ended before writing the prompt`)
+        }
+        await before?.()
+        if (this.ended) {
+          throw new Error(`${this.agentName} ended before writing the prompt`)
+        }
+        this.deps.beforeWrite?.()
+        if (continuation === true) {
+          const budget = Math.max(0, MAX_HELD_BYTES - this.heldBytes)
+          prepared = (await this.deps.guidance?.(frame, true, budget).catch(() => null)) ?? null
+        }
+        if (this.ended) {
+          throw new Error(`${this.agentName} ended before writing the prompt`)
+        }
+        let written = frame
+        let attached = false
+        if (prepared && typeof frame.message === 'string') {
+          const guided = { ...frame, message: `${prepared.text}\n\n${frame.message}` }
+          const guidedBytes = Buffer.byteLength(JSON.stringify(guided))
+          // Exact cap backstop: oversize guidance is released after the send and the
+          // frame goes out unguided, never over cap and never charged.
+          const overCap = this.heldBytes + (guidedBytes - submission.bytes) > MAX_HELD_BYTES
+          if (!overCap) {
+            written = guided
+            this.heldBytes += guidedBytes - submission.bytes
+            submission.bytes = guidedBytes
+            submission.frame = written
+            attached = true
+          }
+        }
+        this.acknowledgements.push(submission)
+        this.waiting.push(submission)
+        await this.deps.send(written)
+        if (prepared) {
+          if (attached) {
+            this.deps.guidanceCommit?.(prepared)
+          } else {
+            this.deps.guidanceRelease?.(prepared)
+          }
+        }
+        return { state: 'admitted' as const }
+      } catch {
+        if (prepared) {
+          this.deps.guidanceRelease?.(prepared)
+        }
+        this.remove(submission)
+        this.deps.refused?.()
+        return {
+          state: 'unknown' as const,
+          reason: `${this.agentName} prompt write did not settle`
+        }
       }
-      this.deps.beforeWrite?.()
-      this.acknowledgements.push(submission)
-      this.waiting.push(submission)
-      await this.deps.send(frame)
-      return { state: 'admitted' }
-    } catch {
-      this.remove(submission)
-      this.deps.refused?.()
-      return { state: 'unknown', reason: `${this.agentName} prompt write did not settle` }
-    }
+    })
+    this.writeTail = attempt.then(
+      () => undefined,
+      () => undefined
+    )
+    return attempt
   }
 
   consumeNext(): boolean {

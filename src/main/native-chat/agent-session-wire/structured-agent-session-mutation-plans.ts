@@ -167,6 +167,9 @@ export function sendPlan(
         ...(params.recordedInPlace?.() ? { inPlace: true as const } : {}),
         origin: params.userSend ? 'client' : 'host',
         ...(source ? { source } : {}),
+        ...(params.usageLimitContinuationOfTurnItemId !== undefined
+          ? { usageLimitContinuationOfTurnItemId: params.usageLimitContinuationOfTurnItemId }
+          : {}),
         clientMessageId,
         ...(params.options ? { options: params.options } : {}),
         // Body-only, so the reducer's echo aliasing never sees control fields or the sender.

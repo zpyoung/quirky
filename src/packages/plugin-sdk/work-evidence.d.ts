@@ -1,4 +1,5 @@
 import type { VerificationStatus } from './check-results.js'
+import type { TraceAttemptFactsWire } from './trace-patterns.js'
 import type { Known } from './trajectory.js'
 
 export type WorkInput = {
@@ -54,6 +55,8 @@ export type WorkTrace =
       retainUntil: number
       spend: WorkSpend
       interventions: Known<number>
+      /** Recurring-pattern facts derived from this attempt events; absent when none were readable. */
+      facts?: TraceAttemptFactsWire
     }
   /** `off`: Observe isn't on. `not-shared`: the grant doesn't name this plugin. `missing`: it has no
    *  event of this attempt. `unavailable`: it couldn't be read. */
