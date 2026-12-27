@@ -207,6 +207,8 @@ function judgeCheck<Recorded extends RecordedCheck>(
 ): {
   expected: CheckExpectation
   item: VerificationItem
+  /** When the passing run was first observed by the host; null when it cannot be told. */
+  passedAt: number | null
   failure: StandingFailure<Recorded> | null
 } {
   const { check, suggestedBy } = planned
@@ -237,6 +239,8 @@ function judgeCheck<Recorded extends RecordedCheck>(
     (failed ? failure : pass) ??
     newest(own.filter(({ result }) => isSameCheckInput(result.input, expected.input))) ??
     newest(own)
+  const passedAt =
+    outcome.status === 'passed' && pass ? Date.parse(pass.since ?? pass.result.observedAt) : null
   const item: VerificationItem = {
     id: `check:${check.id}`,
     title: check.title,
@@ -256,6 +260,7 @@ function judgeCheck<Recorded extends RecordedCheck>(
   return {
     expected,
     item,
+    passedAt: passedAt !== null && Number.isFinite(passedAt) ? passedAt : null,
     failure:
       outcome.status === 'failed' && about
         ? { check, files: planned.files ?? about.files, recorded: about }
@@ -306,6 +311,9 @@ export type JudgedChecks<Recorded extends RecordedCheck = RecordedCheck> = {
   failures: StandingFailure<Recorded>[]
   /** What each check's result has to match, for readers that judge the results themselves. */
   expectations: CheckExpectation[]
+  /** Per passed item, when its passing run was first observed by the host (epoch ms). Items
+   *  whose pass time cannot be told are absent, never stamped with the reading time. */
+  passedAt: Record<string, number>
 }
 
 function inputId(input: CheckInput): string | null {
@@ -360,6 +368,24 @@ export function judgeChecks<Recorded extends RecordedCheck>({
     omitted: all.length - kept.length,
     openCount: all.filter(isOpenVerificationItem).length
   }
+  const passedAt: Record<string, number> = {}
+  for (const { item, passedAt: at } of judged) {
+    if (item.status === 'passed' && at !== null) {
+      passedAt[item.id] = at
+    }
+  }
+  if (requirements.coverage !== 'none') {
+    for (const requirement of requirements.requirements) {
+      const item = checks.find((each) => each.id === `requirement:${requirement.id}`)
+      if (item?.status !== 'passed') {
+        continue
+      }
+      const tied = requirement.checks.map((checkId) => passedAt[`check:${checkId}`])
+      if (tied.length > 0 && tied.every((at) => at !== undefined)) {
+        passedAt[item.id] = Math.min(...tied)
+      }
+    }
+  }
   return {
     checklist: {
       version: 1,
@@ -368,7 +394,8 @@ export function judgeChecks<Recorded extends RecordedCheck>({
       ...said
     },
     failures: judged.flatMap(({ failure }) => failure ?? []),
-    expectations: judged.map(({ expected }) => expected)
+    expectations: judged.map(({ expected }) => expected),
+    passedAt
   }
 }
 

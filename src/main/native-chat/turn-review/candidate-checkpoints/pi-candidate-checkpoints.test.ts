@@ -831,16 +831,36 @@ it('refuses promotion when the objective advances while proof is resolved', asyn
   expect(list.candidates.find((c) => c.reference.candidate === 2)?.verification).toBeNull()
 })
 
-it('refuses proof resolved before the candidate was pinned', async () => {
+it('accepts same-objective proof from before the pin, and refuses proof from before the objective', async () => {
   const { candidates, versions, proof } = start()
   await candidates.record('chat', { objectiveRevision: REV })
   await piEdit(versions, 'a.txt', 'a start\n', 'a better\n')
   await candidates.record('chat', { objectiveRevision: REV })
+  // gathered under this same (legacy) objective on this exact tree, before the pin: valid
   proof.current = (input) => ({ ref: 'check-1', status: 'passed', input, at: 1 })
-  expect(await candidates.promote('chat', { objectiveRevision: REV, candidate: 2 })).toEqual({
-    ok: false,
-    reason: 'unavailable'
+  expect(await candidates.promote('chat', { objectiveRevision: REV, candidate: 2 })).toMatchObject({
+    ok: true
   })
+  const advanced = await candidates.setObjective('chat', { expectedCurrent: REV })
+  expect(advanced.ok).toBe(true)
+  if (!advanced.ok) {
+    throw new Error('unreachable')
+  }
+  // the same tree pinned under the new objective: the old proof predates the objective
+  await candidates.record('chat', { objectiveRevision: advanced.objective.revision })
+  expect(
+    await candidates.promote('chat', {
+      objectiveRevision: advanced.objective.revision,
+      candidate: 1
+    })
+  ).toEqual({ ok: false, reason: 'unavailable' })
+  proof.current = (input) => ({ ref: 'check-1', status: 'passed', input, at: Date.now() })
+  expect(
+    await candidates.promote('chat', {
+      objectiveRevision: advanced.objective.revision,
+      candidate: 1
+    })
+  ).toMatchObject({ ok: true })
 })
 
 it('advances exactly once when the same ask is repeated after a lost answer', async () => {

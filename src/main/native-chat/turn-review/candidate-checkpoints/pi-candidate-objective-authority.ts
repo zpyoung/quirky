@@ -41,7 +41,10 @@ export function currentCandidateObjectiveRevision(
   records: PiCandidateCheckpointRecords,
   sessionId: string,
   workspaceId: string
-): string {
+): string | null {
+  if (!records.candidateObjectives.canRead()) {
+    return null
+  }
   const current = records.candidateObjectives.currentObjective({ sessionId, workspaceId })
   return current?.objectiveRevision ?? piCandidateObjectiveRevision()
 }

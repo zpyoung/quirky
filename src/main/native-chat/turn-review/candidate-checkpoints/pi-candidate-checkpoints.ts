@@ -5,6 +5,7 @@
 // the best verified one only from evidence bound to its exact pinned tree, never from a claim.
 
 import { realpath } from 'node:fs/promises'
+import { piCandidateObjectiveRevision } from '../../../../shared/pi-candidate-checkpoint'
 import type {
   PiCandidateList,
   PiCandidateObjectiveSetResult,
@@ -95,16 +96,21 @@ const refused = (reason: PiCandidateRefusal): { ok: false; reason: PiCandidateRe
 })
 
 /** Whether host evidence may promote this candidate: passed, measured on its exact tree, and
- *  resolved no earlier than the candidate was pinned, so validation gathered for an earlier
- *  objective or an earlier pin cannot be inherited here. */
-function promotable(candidate: StoredCandidate, verification: PiCandidateVerification): boolean {
+ *  first observed no earlier than its objective began, so validation gathered under an earlier
+ *  objective cannot be inherited here however identical the tree still is. Evidence genuinely
+ *  gathered under this same objective needs no relation to when the candidate was pinned. */
+function promotable(
+  candidate: StoredCandidate,
+  verification: PiCandidateVerification,
+  objectiveStartedAt: number
+): boolean {
   return (
     candidate.input !== null &&
     candidate.releasedAt === null &&
     verification.status === 'passed' &&
     verification.ref.trim() !== '' &&
     verification.input === candidate.input &&
-    verification.at >= candidate.at
+    verification.at >= objectiveStartedAt
   )
 }
 
@@ -301,6 +307,14 @@ export class PiCandidateCheckpoints {
     if ((await this.currentInput(sessionId)) !== candidate.input) {
       return refused('unavailable')
     }
+    const objectiveRow = this.deps.records.candidateObjectives.currentObjective({
+      sessionId,
+      workspaceId: workspace.id
+    })
+    const objectiveStartedAt =
+      args.objectiveRevision === piCandidateObjectiveRevision()
+        ? 0
+        : (objectiveRow?.at ?? Number.MAX_SAFE_INTEGER)
     const proof = this.deps.proofFor
       ? await this.deps
           .proofFor(sessionId, {
@@ -309,7 +323,7 @@ export class PiCandidateCheckpoints {
           })
           .catch(() => null)
       : null
-    if (!proof || !promotable(candidate, proof)) {
+    if (!proof || !promotable(candidate, proof, objectiveStartedAt)) {
       return refused('unavailable')
     }
     // proof took time; an edit meanwhile means it was taken on files that are no longer here

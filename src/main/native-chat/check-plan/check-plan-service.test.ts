@@ -417,6 +417,23 @@ describe('a proposed check', () => {
   })
 })
 
+describe('judged pass times', () => {
+  it('reports when the passing run was observed, from the run itself', async () => {
+    const chat = openCheckPlanChat('git')
+    await chat.begin()
+    chat.write('src/retry.ts', 'fixed\n')
+    const before = Date.now()
+    await chat.run(RUN_UNIT)
+    const after = Date.now()
+    const judged = await chat.service.judge(CHAT)
+    expect(judged?.passedAt['check:unit']).toBeGreaterThanOrEqual(before)
+    expect(judged?.passedAt['check:unit']).toBeLessThanOrEqual(after)
+    expect(judged?.checklist.items).toContainEqual(
+      expect.objectContaining({ id: 'check:unit', status: 'passed' })
+    )
+  })
+})
+
 function said(head: string): AgentJournalToolCallItem['output'] {
   return { head, byteLength: head.length, digest: 'a'.repeat(64), truncated: false }
 }

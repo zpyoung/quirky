@@ -52,6 +52,7 @@ const APPROVAL: FreshStartApproval = {
 }
 const EVIDENCE: CheckEvidenceNow = {
   items: [check('unit', 'passed'), check('types', 'failed')],
+  passedAt: {},
   failures: { 'check:types': { recordId: 'run-1', text: 'The output is gone' } },
   input: 'input-1',
   claimed: []
