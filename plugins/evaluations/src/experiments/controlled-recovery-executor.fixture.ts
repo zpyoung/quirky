@@ -143,7 +143,7 @@ async function executeStaged(
   const initial = await runStage([canary])
   let final = initial
   const needsRepair = initial.unavailable === null && initial.correctPassed !== initial.correctTotal
-  if (policy.kind === 'repair-on-failure' && needsRepair) {
+  if (policy.kind === 'repair-always' || (policy.kind === 'repair-on-failure' && needsRepair)) {
     const submission: CaseFile[] = [canary]
     for (const repairFiles of policy.repairs) {
       interventionsApplied += 1

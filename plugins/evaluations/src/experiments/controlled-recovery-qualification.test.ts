@@ -139,12 +139,16 @@ describe('controlled recovery qualification (real command executor)', () => {
       expect(scenario.arms.candidate.costQuality).toBe('reported')
       expect(scenario.gaps.unavailableTrials).toBe(0)
     }
-    expect(report.thirdRun).toEqual({
+    expect(report.thirdRun).toMatchObject({
       firstOutcome: 'eligible',
       secondOutcome: 'eligible',
       thirdOutcome: 'rejected',
-      thirdReasonCodes: expect.arrayContaining(['no_improvement'])
+      baselineCorrectPassed: 40,
+      candidateCorrectPassed: 20,
+      baselineLogicalSteps: 80,
+      candidateLogicalSteps: 100
     })
+    expect(report.thirdRun.thirdReasonCodes).toContain('metric_worse')
     expect(report.canaryIsolation.leakControlRefused).toBe(true)
     expect(report.canaryIsolation.trialsWithIsolationPassed).toBe(
       report.canaryIsolation.trialsTotal

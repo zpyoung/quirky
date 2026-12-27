@@ -160,6 +160,7 @@ export const CONTROLLED_CONTEXT_POLICY: RevisionRef = {
 export type RepairPolicy =
   | { kind: 'observe' }
   | { kind: 'repair-on-failure'; repairs: CaseFile[][] }
+  | { kind: 'repair-always'; repairs: CaseFile[][] }
 
 export function refOf(
   id: string,

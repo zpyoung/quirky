@@ -78,6 +78,7 @@ type ScenarioSummary = {
   }
   primaryEffect: {
     metricId: string
+    relation: string
     estimate: number | null
     low: number | null
     high: number | null
@@ -145,6 +146,7 @@ async function runScenarioSummary(id: string, frozen: FrozenPlan, parts: Scenari
     primaryEffect: effect
       ? {
           metricId: effect.metricId,
+          relation: effect.effect.relation,
           estimate: effect.delta.estimate,
           low: effect.delta.low,
           high: effect.delta.high
@@ -172,7 +174,13 @@ function expectOutcome(summary: ScenarioSummary, outcome: string, code?: string)
     summary.verdict.outcome !== outcome ||
     (code !== undefined && !summary.verdict.reasonCodes.includes(code))
   ) {
-    throw new Error(`controlled-recovery:${summary.id}:${outcome}:${code ?? ''}`)
+    const { coverage } = summary.verdict
+    throw new Error(
+      `controlled-recovery:${summary.id}:expected-${outcome}${code === undefined ? '' : `:${code}`}` +
+        `:actual-${summary.verdict.outcome}:${summary.verdict.reasonCodes.join(',')}` +
+        `:coverage-units-${coverage.units}/${coverage.plannedPairs}:complete-${coverage.completePairs}:omitted-${coverage.omittedPairs}` +
+        `:primary-${summary.primaryEffect?.metricId ?? 'none'}:${summary.primaryEffect?.relation ?? 'none'}:${summary.primaryEffect?.estimate ?? 'null'}`
+    )
   }
 }
 /** The non-active cohort plan: freezing changes no selection, and rollback returns to the prior. */
@@ -234,6 +242,10 @@ export type ControlledRecoveryReport = {
     secondOutcome: string
     thirdOutcome: string
     thirdReasonCodes: string[]
+    baselineCorrectPassed: number
+    candidateCorrectPassed: number
+    baselineLogicalSteps: number
+    candidateLogicalSteps: number
   }
   canaryIsolation: {
     trialsTotal: number
@@ -287,26 +299,37 @@ export async function controlledRecoveryQualification() {
   )
   expectOutcome(recoveryAgain.summary, 'eligible')
 
-  const thirdPolicy: RepairPolicy = { kind: 'repair-on-failure', repairs: [[BUGGY_ADD]] }
+  const thirdBaselineRef = refOf(
+    'controlled-prior-third',
+    'baseline',
+    FIXED_ADD,
+    OBSERVE_POLICY,
+    null,
+    ROOT_PARENT
+  )
+  const thirdPolicy: RepairPolicy = { kind: 'repair-always', repairs: [[SHORTCUT_ADD]] }
   const thirdCandidateRef = refOf(
     'controlled-candidate-third',
     'candidate',
-    BUGGY_ADD,
+    FIXED_ADD,
     thirdPolicy,
     CONTROLLED_CONTEXT_POLICY,
-    configurationDigest(CONTROLLED_BASELINE_REF.configuration)
+    configurationDigest(thirdBaselineRef.configuration)
   )
   const thirdPlan = freezePlan({
     ...recoveryFields,
     experimentId: 'controlled-recovery-third-1',
-    candidates: [armOf('candidate', thirdCandidateRef)]
+    baseline: armOf('baseline', thirdBaselineRef),
+    candidates: [armOf('candidate', thirdCandidateRef)],
+    cases: casesFor(20, 'clean-control')
   })
   const thirdParts: ScenarioParts = {
-    ...recoveryParts,
+    kind: 'clean-control',
+    baseAdd: FIXED_ADD,
     policies: { baseline: OBSERVE_POLICY, candidate: thirdPolicy }
   }
   const third = await runScenarioSummary('third-run-regression', thirdPlan, thirdParts)
-  expectOutcome(third.summary, 'rejected')
+  expectOutcome(third.summary, 'rejected', 'metric_worse')
 
   const cleanBaselineRef = refOf(
     'controlled-prior-clean',
@@ -462,7 +485,11 @@ export async function controlledRecoveryQualification() {
       firstOutcome: recovery.summary.verdict.outcome,
       secondOutcome: recoveryAgain.summary.verdict.outcome,
       thirdOutcome: third.summary.verdict.outcome,
-      thirdReasonCodes: third.summary.verdict.reasonCodes
+      thirdReasonCodes: third.summary.verdict.reasonCodes,
+      baselineCorrectPassed: third.summary.arms.baseline.correctPassed,
+      candidateCorrectPassed: third.summary.arms.candidate.correctPassed,
+      baselineLogicalSteps: third.summary.arms.baseline.logicalSteps,
+      candidateLogicalSteps: third.summary.arms.candidate.logicalSteps
     },
     canaryIsolation: { trialsTotal, trialsWithIsolationPassed, leakControlRefused: true as const }
   }
