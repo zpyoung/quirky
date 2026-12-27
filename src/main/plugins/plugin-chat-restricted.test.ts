@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, symlinkSync } from 'node:fs'
+import { mkdirSync, realpathSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { sessionStartChatResult } from '../../shared/plugins/session-chats'
@@ -71,6 +71,18 @@ describe('a legacy isolated chat', () => {
     const sessionId = await running(undefined, { isolation })
     expect((await read(sessionId)).limits).toBeNull()
   })
+
+  it('refuses a folder that is not there, and starts nothing', async () => {
+    expect(
+      await dispatch('sessions.startChat', {
+        ...CHAT,
+        workspaceId: FOLDER_ID,
+        isolation
+      })
+    ).toMatchObject({ status: 'refused', code: 'workspace_not_found' })
+    expect(rig.store.listRecords()).toEqual([])
+    expect(rig.adapter.acquire).not.toHaveBeenCalled()
+  })
 })
 
 describe('a restricted chat', () => {
@@ -125,6 +137,19 @@ describe('a restricted chat', () => {
     mkdirSync(outside, { recursive: true })
     mkdirSync(join(rig.root, 'plugin-workspaces', 'lab.evaluations'), { recursive: true })
     symlinkSync(outside, join(rig.root, 'plugin-workspaces', 'lab.evaluations', 'trial'))
+
+    expect(await startRestricted({ workspaceId: FOLDER_ID })).toMatchObject({
+      status: 'refused',
+      code: 'workspace_not_found'
+    })
+    expect(rig.store.listRecords()).toEqual([])
+    expect(rig.adapter.acquire).not.toHaveBeenCalled()
+  })
+
+  it('refuses a folder linked to its sibling under the same plugin root', async () => {
+    const root = join(rig.root, 'plugin-workspaces', 'lab.evaluations')
+    mkdirSync(join(root, 'other'), { recursive: true })
+    symlinkSync(join(root, 'other'), join(root, 'trial'))
 
     expect(await startRestricted({ workspaceId: FOLDER_ID })).toMatchObject({
       status: 'refused',
@@ -189,6 +214,7 @@ describe('a restricted chat', () => {
     expect(rig.store.getRecord(sessionId)?.launchBounds).toMatchObject({
       isIsolated: true,
       access: 'restricted',
+      disposablePath: realpathSync(join(rig.root, 'plugin-workspaces', 'lab.evaluations', 'trial')),
       costMicros: 1_000_000
     })
 

@@ -93,6 +93,7 @@ export async function claudeIsolatedLaunch(input: {
   dataDirectory: string
   isReadOnly: boolean
   isRestricted: boolean
+  disposablePath: string | null
 }): Promise<{
   env: Record<string, string>
   options: Partial<ClaudeStructuredSdkOptions>
@@ -106,8 +107,17 @@ export async function claudeIsolatedLaunch(input: {
     providerSessionId,
     dataDirectory,
     isReadOnly,
-    isRestricted
+    isRestricted,
+    disposablePath
   } = input
+  if (isRestricted) {
+    const canonical = await realpath(workspace).catch(() => null)
+    if (!disposablePath || canonical !== disposablePath) {
+      throw claudeIsolationRefused(
+        'This chat starts only in the disposable folder it was approved for.'
+      )
+    }
+  }
   if (isRestricted && (await workspaceGitUnsafe(workspace))) {
     throw claudeIsolationRefused(
       'This chat starts only in a folder that holds its own Git data, not in a worktree of another repository.'

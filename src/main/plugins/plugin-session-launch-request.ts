@@ -1,7 +1,6 @@
 import { existsSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isPathInsideOrEqual } from '../../shared/cross-platform-path'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../shared/constants'
 import type {
   SessionLaunchParams,
@@ -12,13 +11,15 @@ import { isTuiAgentEnabled } from '../../shared/tui-agent-selection'
 import type { Store } from '../persistence'
 import type { PluginSessionRuntime } from './plugin-session-runtime'
 import { reviewedPermissionOption, startsAsReviewed } from './plugin-session-starts'
-import { pluginFolderPath, sessionWorkspace } from './plugin-session-workspaces'
+import { pluginFolderPath, pluginFolderRoot, sessionWorkspace } from './plugin-session-workspaces'
 
 /** What a checked launch of either kind runs, as `agent.launch` takes it. */
 export type SessionLaunchRequest = {
   status: 'ready'
   /** What the host resolved the workspace to, for the caller's own admission. */
   workspaceKind: 'worktree' | 'folder' | 'plugin-folder'
+  /** The exact canonical folder a plugin-folder launch was approved for, when it has one. */
+  canonicalWorkspacePath?: string
   wire: {
     agent: string
     target: { kind: 'existing'; worktree: string }
@@ -87,24 +88,24 @@ export function sessionLaunchRequests(
     }
     const surface = params.reviewed?.surface ?? (params.interactive ? 'terminal' : undefined)
     let cwd: string | undefined
+    let canonicalWorkspacePath: string | undefined
     let selector: string
     if (workspace.kind === 'plugin-folder') {
       cwd = pluginFolderPath(profileDirectory, pluginKey, workspace.name)
       if (!existsSync(cwd)) {
         return refused('workspace_not_found', 'Plugin folder not found.')
       }
-      // A folder the host created stays under its own root, however it was linked afterwards.
-      const folderRootPath = join(profileDirectory, 'plugin-workspaces', pluginKey)
-      const canonicalRoot = await realpath(folderRootPath).catch(() => null)
+      // The approved identity is exact: this folder, under the canonical profile root,
+      // however the folder or any folder above it was linked afterwards.
+      const canonicalProfile = await realpath(profileDirectory).catch(() => null)
+      const approved = canonicalProfile
+        ? join(pluginFolderRoot(canonicalProfile, pluginKey), workspace.name)
+        : null
       const canonicalCwd = await realpath(cwd).catch(() => null)
-      if (
-        !canonicalRoot ||
-        !canonicalCwd ||
-        canonicalCwd === canonicalRoot ||
-        !isPathInsideOrEqual(canonicalRoot, canonicalCwd)
-      ) {
+      if (!approved || canonicalCwd !== approved) {
         return refused('workspace_not_found', 'Plugin folder not found.')
       }
+      canonicalWorkspacePath = approved
       // Why floating: a plugin folder is no registered workspace, only a directory to start in.
       selector = `id:${FLOATING_TERMINAL_WORKTREE_ID}`
     } else {
@@ -134,6 +135,7 @@ export function sessionLaunchRequests(
     return {
       status: 'ready',
       workspaceKind: workspace.kind,
+      ...(canonicalWorkspacePath ? { canonicalWorkspacePath } : {}),
       wire: {
         agent: params.agent,
         target: { kind: 'existing', worktree: selector },

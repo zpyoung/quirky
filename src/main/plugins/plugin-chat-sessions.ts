@@ -1,3 +1,4 @@
+import { realpath } from 'node:fs/promises'
 import {
   readAgentSessionLaunchBounds,
   type AgentSessionLaunchBounds
@@ -80,14 +81,19 @@ function isRestrictedChat({ access }: SessionChatBounds): boolean {
   return access === 'restricted'
 }
 
-function launchBounds(params: ChatLaunch['params'], requestedAt: number): AgentSessionLaunchBounds {
+function launchBounds(
+  params: ChatLaunch['params'],
+  requestedAt: number,
+  disposablePath?: string
+): AgentSessionLaunchBounds {
   const { limits, access } = params
   return {
     v: 1,
     ...limits,
     ...(limits?.activeMs ? { deadlineAt: requestedAt + limits.activeMs } : {}),
     ...(isIsolatedChat(params) ? { isIsolated: true as const } : {}),
-    ...(access ? { access } : {})
+    ...(access ? { access } : {}),
+    ...(access === 'restricted' && disposablePath ? { disposablePath } : {})
   }
 }
 
@@ -272,10 +278,16 @@ export function chatSessionLauncher(
           request.wire.target.worktree
         )))
       : null
+    if (isIsolatedChat(params) && !workspacePath) {
+      return refuse(
+        'access_unsupported',
+        'This chat starts only in a workspace Quirky could resolve.'
+      )
+    }
     const exposed = workspacePath
       ? await chatAccessProblem(
           runtime,
-          { agent, isReadOnly: params.access !== undefined },
+          { agent, isReadOnly: params.access === 'read-only' },
           workspacePath
         )
       : null
@@ -291,6 +303,15 @@ export function chatSessionLauncher(
       })
       if (restricted) {
         return refuse(restricted.code, restricted.reason)
+      }
+      // The folder approved above must still be the folder about to be dispatched to.
+      const approvedPath = request.canonicalWorkspacePath
+      const currentPath = workspacePath ? await realpath(workspacePath).catch(() => null) : null
+      if (!approvedPath || currentPath !== approvedPath) {
+        return refuse(
+          'access_unsupported',
+          'This chat starts only in the disposable folder it was approved for.'
+        )
       }
     }
     const prompt = launchPrompt(params)
@@ -335,8 +356,8 @@ export function chatSessionLauncher(
       ...(params.limits || isIsolatedChat(params)
         ? {
             foundingSeed: {
-              launchBounds: launchBounds(params, requestedAt),
-              ...(params.access ? { permissionMode: 'ask' } : {})
+              launchBounds: launchBounds(params, requestedAt, request.canonicalWorkspacePath),
+              ...(params.access === 'read-only' ? { permissionMode: 'ask' } : {})
             }
           }
         : {}),

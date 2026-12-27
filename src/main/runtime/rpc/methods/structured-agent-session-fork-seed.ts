@@ -55,10 +55,14 @@ export function heldForkSeed(
     return { accountHome, ...seed, launchBounds }
   }
   // A fork of a restricted chat stays restricted: no delivery route, self-contained folder only.
+  const sourceBounds = readAgentSessionLaunchBounds(source)
   const restrictedBounds: AgentSessionLaunchBounds = {
     v: 1,
     isIsolated: true,
-    access: 'restricted'
+    access: 'restricted',
+    ...(sourceBounds !== null && sourceBounds !== 'unreadable' && sourceBounds.disposablePath
+      ? { disposablePath: sourceBounds.disposablePath }
+      : {})
   }
   return isRestrictedAgentSession(source)
     ? { accountHome, ...seed, launchBounds: restrictedBounds }
