@@ -27,6 +27,7 @@ import { sendProposalWork } from './proposal-work-settlement'
 import { proposedSearch } from './proposed-search'
 import { startComparison } from './shortlist-comparison'
 import { scopedSnapshot } from './scoped-snapshot'
+import { lineageIdsFor } from './trace-lineage'
 import { recordEnteredFamily, withdrawTaskFamily } from './task-families'
 
 /** The host ends a command after 30 seconds. The job goes on with what is left. */
@@ -101,12 +102,13 @@ const refused = (reasons: readonly DecisionReason[]) => ({
 
 function analyze(
   db: EvaluationsDb,
-  { records }: RecordedStore,
+  store: RecordedStore,
   { projectKey: project, from, to }: Extract<ActInput, { action: 'analyze' }>,
   context: DatasetContext
 ) {
   const now = Date.now()
-  const observed = scopedSnapshot(db, project, now)
+  const { records } = store
+  const observed = scopedSnapshot(db, project, now, lineageIdsFor(store.datasets))
   if (observed === null) {
     throw new DatasetProblem('no_outcome_rule')
   }
@@ -138,7 +140,7 @@ async function draft(
   if (!idea) {
     throw new DatasetProblem('finding_unknown')
   }
-  const observed = scopedSnapshot(db, project, Date.now())
+  const observed = scopedSnapshot(db, project, Date.now(), lineageIdsFor(store.datasets))
   const drafted = await draftFromFinding(
     context,
     store,

@@ -3,6 +3,8 @@ import type { TrajectoryBody, TrajectoryEvent } from '@quirky/plugin-sdk/traject
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { fixtureStage } from '../contracts/run-history-fixture'
+import { smallCase } from '../contracts/dataset-fixture'
+import type { EvaluationCase } from '../dataset/evaluation-case'
 import { canonicalDigest } from '../evidence/canonical-digest'
 import { expireTraces, WorkEvidenceStore } from '../work-evidence/work-evidence-store'
 import {
@@ -18,7 +20,9 @@ import { openImprovements, PROJECT, repeatedFailures } from './improvement-scene
 import { scopedSnapshot } from './scoped-snapshot'
 import { loadProposal, proposalKey } from './proposal-store'
 import { catalogEntries } from './record-catalog'
-import { analysisSnapshotSchema } from './run-observation'
+import { ideaFor } from './change-idea'
+import { analysisSnapshotSchema, type AnalysisSnapshot } from './run-observation'
+import { lineageIdsFor } from './trace-lineage'
 import { TRACE_REPEATED_FAILURE } from './trace-observations'
 
 vi.mock('./observation-source', () => ({ observeProject: () => repeatedFailures() }))
@@ -255,6 +259,60 @@ afterEach(() => {
   scene.db.close()
 })
 
+function historicalCase(family: string, run: string): EvaluationCase {
+  const base = smallCase(family, 'defect')
+  return {
+    ...base,
+    facts: {
+      ...base.facts,
+      title: `${family} from ${run}`,
+      provenance: {
+        origin: 'historical',
+        sources: [{ kind: 'run', id: run, digest: null }],
+        confirmation: { method: 'reproduction', detail: 'seeded run' },
+        notes: null
+      }
+    }
+  }
+}
+
+function admitCase(value: EvaluationCase): void {
+  const added = scene.datasets.cases.add(value, { by: 'owner' })
+  scene.datasets.cases.saveChecks(
+    added.caseKey,
+    added.revision,
+    [{ part: 'base', passed: true, detail: 'rebuilt' }],
+    'owner'
+  )
+  scene.datasets.cases.review(added.caseKey, added.revision, 'admitted', 'owner', 'Read it.')
+}
+
+function seedLineage(): void {
+  seedTraces()
+  const store = new WorkEvidenceStore(scene.db, PROJECT)
+  for (const run of ['canary-1', 'approved-1']) {
+    const record = traceRecord(run, `session-${run}`, 'present-failed')
+    store.save(record, canonicalDigest('work-record', record), 0)
+  }
+  admitCase(historicalCase('canarycase', 'canary-1'))
+  admitCase(historicalCase('approvedcase', 'approved-1'))
+  const assignment: Record<string, 'development' | 'holdout'> = {}
+  for (let index = 0; index < 24; index += 1) {
+    assignment[`family-${index}`] = 'development'
+  }
+  assignment['canarycase'] = 'holdout'
+  assignment['approvedcase'] = 'development'
+  scene.datasets.partitions.freeze(assignment, 'owner')
+}
+
+function traceEvidenceId(run: string): string {
+  return `trace_evidence_${canonicalDigest('trace-evidence', [
+    PROJECT,
+    `chat:session-${run}`,
+    'attempt-1'
+  ]).slice(0, 40)}`
+}
+
 describe('analyze then draft through the panel commands', () => {
   it('merges the joined trace into the pipeline attempt and drafts one trial', async () => {
     seedTraces()
@@ -341,5 +399,71 @@ describe('analyze then draft through the panel commands', () => {
       )
     ).toBe(true)
     expect(snapshot.observations.some(({ runId }) => runId.includes('tracejoin-1'))).toBe(false)
+  })
+
+  it('withholds the canary at manual, scheduled and agent paths while approved sources count', async () => {
+    seedLineage()
+    const canaryEvidence = traceEvidenceId('canary-1')
+    const approvedEvidence = traceEvidenceId('approved-1')
+    const expectClean = (snapshot: AnalysisSnapshot) => {
+      expect(snapshot.observations.some(({ evidence }) => evidence.id === canaryEvidence)).toBe(
+        false
+      )
+      expect(snapshot.observations.some(({ evidence }) => evidence.id === approvedEvidence)).toBe(
+        true
+      )
+      expect(snapshot.sources.find(({ id }) => id === 'pi-bolt.traces')?.coverage).toBe('partial')
+    }
+    const weekMs = 7 * 86_400_000
+    const now = 12 * weekMs
+    setSchedule(scene.records, PROJECT, { on: true, by: { kind: 'user', id: 'owner' } }, 0)
+    startWeekly(
+      scene.records,
+      PROJECT,
+      () => scopedSnapshot(scene.db, PROJECT, now, lineageIdsFor(scene.datasets)),
+      now
+    )
+    for (const { stateId } of scene.records.openStates(PROJECT, ANALYSIS_KIND)) {
+      advanceAnalysis(
+        scene.records,
+        { projectKey: PROJECT, kind: ANALYSIS_KIND, stateId },
+        {
+          now: () => now,
+          deadline: now + 60_000
+        }
+      )
+    }
+    expectClean(analyzedSnapshot())
+    const findingId = await analyzeAndFind()
+    expectClean(analyzedSnapshot())
+    const idea = ideaFor('repeated-failure', {
+      spendLimitMicros: 100_000,
+      attemptCostMicros: 1_000,
+      environment: 'ci',
+      providers: 'test',
+      until: '2027-01-01'
+    })
+    if (idea === null) {
+      throw new Error('idea_missing')
+    }
+    const drafted = z
+      .object({
+        ok: z.boolean(),
+        value: z.object({ ok: z.boolean(), proposalId: z.string().optional() }).optional()
+      })
+      .parse(
+        await scene.tool('evaluations_draft', {
+          operationId: 'canary-agent-op',
+          findingId,
+          ...idea
+        })
+      )
+    expect(drafted).toMatchObject({ ok: true, value: { ok: true } })
+    if (drafted.value?.proposalId === undefined) {
+      throw new Error('agent_draft_missing')
+    }
+    const stored = loadProposal(scene.records, proposalKey(PROJECT, drafted.value.proposalId))
+    expect(stored?.proposal.sources[0]?.evidenceIds).not.toContain(canaryEvidence)
+    expect(stored?.proposal.sources[0]?.state).toBe('current')
   })
 })

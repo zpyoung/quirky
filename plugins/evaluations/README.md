@@ -1336,12 +1336,15 @@ loop setup is not a pipeline configuration, so datasets, paired comparisons and 
 deployments cannot execute it yet. An older version opens the same database, ignores those
 records, and changes nothing in loops.
 
-Version 1.19.0 adds no tables and asks for no new permission. The weekly look and agent drafts now
+Version 1.20.0 adds no tables and asks for no new permission. The weekly look and agent drafts now
 read the same joined trace and pipeline snapshot as the manual look, so a withdrawn trace source
 makes its drafts stale there too. Two patterns are added, for review rounds spent on unchanged work
 and for delivery while the last checks still failed, and trace findings also compare retrying against
 resetting the context or gathering more context first, separately per model. An older version opens
-the same database and ignores the new patterns and comparisons.
+the same database and ignores the new patterns and comparisons. Trace collections are read only
+when a live pipeline run joins their session or a development case names them; a validation or
+holdout link, and no link at all, withholds them on the manual, weekly and agent paths alike, so
+a withdrawn source makes its drafts stale there too.
 
 Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines or loops, which never call it.
 What a loop did meanwhile is read once Evaluations is back.

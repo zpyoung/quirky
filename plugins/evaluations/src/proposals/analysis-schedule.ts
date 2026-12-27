@@ -49,6 +49,17 @@ export function setSchedule(
  * Looks once at each week that has ended, and only with every run read: another look at the same
  * weeks until something is confirmed would prove nothing.
  */
+/** Trace completeness is judged per pattern when support is assessed, not here. */
+function hasCompletePipelineSources(snapshot: AnalysisSnapshot | null): boolean {
+  return (
+    snapshot !== null &&
+    hasCompleteSources({
+      ...snapshot,
+      sources: snapshot.sources.filter(({ id }) => id !== 'pi-bolt.traces')
+    })
+  )
+}
+
 export function startWeekly(
   records: EvaluationRecords,
   projectKey: string,
@@ -65,7 +76,7 @@ export function startWeekly(
     (entry) => entry.trigger === 'scheduled' && entry.window.to === to
   )
   const observed = hasLooked ? null : observe()
-  if (observed !== null && hasCompleteSources(observed)) {
+  if (observed !== null && hasCompletePipelineSources(observed)) {
     const requestedBy = scheduleSchema.parse(stored.state).by
     lookForPatterns(
       records,
