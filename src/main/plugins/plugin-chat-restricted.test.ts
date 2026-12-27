@@ -245,6 +245,7 @@ describe('a restricted chat', () => {
   it('starts nothing after the spend passes the cap between polls', async () => {
     const sessionId = await runningRestricted()
     await turn(sessionId, 'turn-1', costs(1.1))
+    await rest(sessionId)
     await expectRefusedStart(sessionId, 'Go on')
     expect(rig.adapter.acquire).toHaveBeenCalledTimes(1)
   })
