@@ -1,7 +1,8 @@
+import type { Context } from '@quirky/plugin-sdk'
 import { CaseStore } from '../dataset/case-store'
 import { DatasetExperiments } from '../dataset/dataset-experiments'
 import type { CaseFacts, EvaluationCase } from '../dataset/evaluation-case'
-import { EvaluationWorkspaces } from '../dataset/evaluation-workspaces'
+import { EvaluationWorkspaces, type HostFolders } from '../dataset/evaluation-workspaces'
 import { EvaluatorVault } from '../dataset/evaluator-vault'
 import { FamilyPartitions } from '../dataset/family-partitions'
 import type { RepositoryBases } from '../dataset/participant-repository'
@@ -16,7 +17,9 @@ const noRepositories: RepositoryBases = {
 /** The dataset modules over a database in memory, unless told otherwise, and a secret store that works. */
 export async function openDatasetFixture(
   db = new EvaluationsDb(null),
-  projectKey = 'project:shop'
+  projectKey = 'project:shop',
+  hostFolders: HostFolders | null = null,
+  externalSecrets?: Context['secrets']
 ) {
   const stored = new Map<string, string>()
   const secrets: Parameters<typeof EvaluatorVault.create>[0] = {
@@ -30,14 +33,15 @@ export async function openDatasetFixture(
       return { ok: true }
     }
   }
-  const vault = await EvaluatorVault.create(secrets, false)
+  const secretStore = externalSecrets ?? secrets
+  const vault = await EvaluatorVault.create(secretStore, false)
   const cases = new CaseStore(db, vault, projectKey)
   const partitions = new FamilyPartitions(cases, vault)
-  const workspaces = new EvaluationWorkspaces(db, projectKey, noRepositories)
+  const workspaces = new EvaluationWorkspaces(db, projectKey, noRepositories, hostFolders)
   const experiments = new DatasetExperiments(cases, partitions, vault, workspaces, noRepositories)
   return {
     db,
-    secrets,
+    secrets: secretStore,
     vault,
     cases,
     partitions,
