@@ -345,7 +345,9 @@ export const agentResourceCommands: Readonly<Record<string, Command>> = {
         // An agent's draft may only be retained while its sources stay agent-visible.
         if (
           suggestion.author.kind === 'agent' &&
-          (entry.visibility !== 'agents' || resolved.policy === 'human-only')
+          (entry.visibility !== 'agents' ||
+            resolved.policy === 'human-only' ||
+            overrides.some((one) => one.scopeKind !== 'resource'))
         ) {
           throw new ReferenceRefusal('suggestion_changed')
         }

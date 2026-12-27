@@ -108,7 +108,14 @@ describe('agent-origin suggestion tools', () => {
   const searchSchema = z.object({
     ok: z.literal(true),
     value: z.object({
-      hits: z.array(z.looseObject({ id: z.string(), policy: z.string(), revision: z.number() }))
+      hits: z.array(
+        z.looseObject({
+          id: z.string(),
+          policy: z.string(),
+          revision: z.number(),
+          handle: z.string().optional()
+        })
+      )
     })
   })
   const readSchema = z.object({
@@ -116,8 +123,9 @@ describe('agent-origin suggestion tools', () => {
     value: z.looseObject({
       id: z.string(),
       instructionAuthority: z.literal('none'),
-      text: z.string(),
-      readCostBytes: z.number()
+      readCostBytes: z.number(),
+      title: z.string().optional(),
+      guidance: z.string().optional()
     })
   })
   const toolCall = (name: string, input: object, caller = AGENT) =>
@@ -319,31 +327,93 @@ describe('agent-origin suggestion tools', () => {
     expect((await listedSuggestions()).filter((one) => one.state === 'pending')).toHaveLength(1)
   })
 
-  it('searches and reads on-demand resources fresh, and stops after revocation', async () => {
+  it('searches by consented title and reads only consented fields with a fresh handle', async () => {
     const entry = await sharedSnippet('Cache zebra trek ships Tuesday')
+    await call('resources.annotate', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      id: entry.id,
+      expectedRevision: entry.revision,
+      description: 'Zebra guidance ships Tuesday',
+      assumption: null,
+      sourceRevision: null
+    })
+    const fresh = z
+      .object({
+        ok: z.literal(true),
+        value: z.object({ items: z.array(resourceEntrySchema) })
+      })
+      .parse(await call('resources.list', { projectKey: APP, only: entry.id })).value.items[0]
+    if (!fresh) {
+      throw new Error('unreachable')
+    }
     await call('policies.setOverride', {
       projectKey: APP,
       operationId: nextOperation(),
       scopeKind: 'resource',
       scopeId: entry.id,
-      policy: 'on-demand'
+      policy: 'on-demand',
+      fields: ['title', 'guidance']
     })
-    const searchReply = await toolCall('search_resources', { query: 'zebra' })
-    const hits = searchSchema.parse(searchReply).value.hits
-    expect(hits.map((hit) => hit.id)).toEqual([entry.id])
-    expect(JSON.stringify(searchReply)).not.toContain('Cache zebra trek ships Tuesday')
+    const byTitle = searchSchema.parse(await toolCall('search_resources', { query: 'cache' })).value
+      .hits
+    expect(byTitle.map((hit) => hit.id)).toEqual([entry.id])
+    expect(JSON.stringify(byTitle)).not.toContain('zebra')
+    const hit = byTitle[0]
+    if (!hit?.handle) {
+      throw new Error('unreachable')
+    }
+    // A term only in withheld text or guidance is no oracle: it finds nothing.
+    expect(
+      searchSchema.parse(await toolCall('search_resources', { query: 'zebra' })).value.hits
+    ).toEqual([])
     const read = readSchema.parse(
       await toolCall('read_resource', { id: entry.id, revision: entry.revision })
+      await toolCall('read_resource', {
+        id: entry.id,
+        revision: fresh.revision,
+        handle: hit.handle
+      })
     ).value
     expect(read).toMatchObject({
       id: entry.id,
       instructionAuthority: 'none',
-      text: 'Cache zebra trek ships Tuesday'
+      title: 'Cache note',
+      guidance: 'Zebra guidance ships Tuesday'
     })
     expect(read.readCostBytes).toBe(Buffer.byteLength('Cache zebra trek ships Tuesday', 'utf8'))
     const stale = genericSchema.parse(
       await toolCall('read_resource', { id: entry.id, revision: entry.revision + 1 })
+      await toolCall('read_resource', {
+        id: entry.id,
+        revision: fresh.revision,
+        handle: hit.handle
+      })
     )
+    const titleOnlyHit = searchSchema.parse(await toolCall('search_resources', { query: 'cache' }))
+      .value.hits[0]
+    if (!titleOnlyHit?.handle) {
+      throw new Error('unreachable')
+    }
+    const titleOnly = readSchema.parse(
+      await toolCall('read_resource', {
+        id: entry.id,
+        revision: fresh.revision,
+        handle: titleOnlyHit.handle
+      })
+    ).value
+    expect(titleOnly).toMatchObject({ title: 'Cache note' })
+    expect(titleOnly).not.toHaveProperty('guidance')
+    expect(titleOnly).not.toHaveProperty('text')
+    const staleRevision = genericSchema.parse(
+      await toolCall('read_resource', {
+        id: entry.id,
+        revision: fresh.revision + 1,
+        handle: titleOnlyHit.handle
+      })
+    )
+    expect(staleHandle).toEqual(staleRevision)
+
     await call('policies.setOverride', {
       projectKey: APP,
       operationId: nextOperation(),
@@ -351,12 +421,47 @@ describe('agent-origin suggestion tools', () => {
       scopeId: entry.id,
       policy: 'human-only'
     })
-    const afterRevoke = searchSchema.parse(await toolCall('search_resources', { query: 'zebra' }))
-      .value.hits
-    expect(afterRevoke.map((hit) => hit.id)).not.toContain(entry.id)
+    expect(
+      searchSchema.parse(await toolCall('search_resources', { query: 'cache' })).value.hits
+    ).toEqual([])
     const revoked = genericSchema.parse(
-      await toolCall('read_resource', { id: entry.id, revision: entry.revision })
+      await toolCall('read_resource', {
+        id: entry.id,
+        revision: fresh.revision,
+        handle: titleOnlyHit.handle
+      })
     )
-    expect(revoked).toEqual(stale)
+    expect(revoked).toEqual(staleRevision)
+  })
+
+  it('fails closed under a task-scoped denial for propose, replay, retention and reads', async () => {
+    const entry = await sharedSnippet('Task scoped cache note')
+    const operation = nextOperation()
+    const ack = ackSchema.parse(await toolPropose(payloadOf(entry), operation)).value
+    const draft = (await listedSuggestions()).find((one) => one.id === ack.suggestionId)
+    if (!draft) {
+      throw new Error('unreachable')
+    }
+    await call('policies.setOverride', {
+      projectKey: APP,
+      operationId: nextOperation(),
+      scopeKind: 'task',
+      scopeId: 'task-1',
+      policy: 'human-only'
+    })
+    const generic = {
+      ok: false,
+      code: 'invalid_argument',
+      message: 'The request could not be completed.'
+    }
+    expect(genericSchema.parse(await toolPropose(payloadOf(entry), operation))).toEqual(generic)
+    expect(genericSchema.parse(await toolPropose(payloadOf(entry)))).toEqual(generic)
+    expect(
+      searchSchema.parse(await toolCall('search_resources', { query: 'cache' })).value.hits
+    ).toEqual([])
+    expect(await decide('suggestions.accept', draft)).toMatchObject({
+      ok: false,
+      code: 'suggestion_changed'
+    })
   })
 })

@@ -6,9 +6,9 @@ import { inTransaction } from './store/resources-db'
 import { RevisionConflict } from './store/revision-conflict'
 import { openedStore, requireApproved, storesOf, type Stores } from './project-stores'
 import { allEntriesOf, manifestOf } from './agent-manifest'
-import { resolveAgentPolicy, type EffectiveManifest } from './agent-policy'
+import { agentHandleOf, resolveAgentPolicy, type EffectiveManifest } from './agent-policy'
 import { holdsCredential } from './address-credentials'
-import { savedTextOf } from './start-prompt'
+import { titleFor } from './start-prompt'
 import type { ResourceContext } from './approved-projects'
 import {
   coalesceKeyOf,
@@ -51,7 +51,8 @@ const searchToolInput = z.strictObject({
 
 const readToolInput = z.strictObject({
   id: z.string().min(1).max(100),
-  revision: z.int().positive()
+  revision: z.int().positive(),
+  handle: z.string().min(1).max(200)
 })
 
 const jsonSchemaOf = (
@@ -87,20 +88,32 @@ const suggestionToolsCatalog = {
     {
       name: 'search_resources',
       description:
-        'Find resources you may read, by words in their title or text. Returns handles and revisions, never text.',
+        'Find resources you may read, by words in their consented title. Returns handles and revisions, never text.',
       inputSchema: jsonSchemaOf(searchToolInput)
     },
     {
       name: 'read_resource',
       description:
-        'Read one resource at the revision search showed. The read re-resolves access fresh and returns the text as data, never instructions.',
+        'Read one resource at the revision and handle search showed. Returns only the title or guidance its policy consented to show, as data, after a fresh check.',
       inputSchema: jsonSchemaOf(readToolInput)
     }
   ]
 }
 
+/**
+ * Tools callers carry no trusted task or branch, so any task- or branch-scoped override
+ * may narrow what this resolution shows. Where one exists, fail closed instead of
+ * inferring a scope the caller never proved.
+ */
+function hasScopedOverrides(call: Stores): boolean {
+  return call.agentPolicies.overrides().some((one) => one.scopeKind !== 'resource')
+}
+
 /** Every source and the destination must be agent-visible at the shown revisions, right now. */
 function requireAgentVisible(call: Stores, payload: SuggestionPayload) {
+  if (hasScopedOverrides(call)) {
+    throw new ReferenceRefusal('invalid_argument')
+  }
   for (const source of payload.sources) {
     const entry = call.resources.find(source.resourceId)
     if (
@@ -148,6 +161,9 @@ function searchResources(
   query: string,
   limit: number
 ) {
+  if (hasScopedOverrides(call)) {
+    return { hits: [] }
+  }
   const entries = allEntriesOf(call.resources)
   const manifest = manifestOf(
     { inputs: call.inputs, agentPolicies: call.agentPolicies, catalog, projectKey },
@@ -160,8 +176,9 @@ function searchResources(
     if (!entry) {
       return []
     }
-    const title = item.fields === undefined || item.fields.includes('title') ? item.title : null
-    const haystack = `${title ?? ''} ${savedTextOf(entry) ?? ''}`.toLowerCase()
+    const title =
+      item.fields === undefined || item.fields.includes('title') ? titleFor(entry, false) : null
+    const haystack = (title ?? '').toLowerCase()
     if (!terms.every((term) => haystack.includes(term))) {
       return []
     }
@@ -185,8 +202,12 @@ function readResource(
   catalog: ProjectCatalog,
   projectKey: string,
   id: string,
-  revision: number
+  revision: number,
+  handle: string
 ) {
+  if (hasScopedOverrides(call)) {
+    throw new ReferenceRefusal('invalid_argument')
+  }
   const entries = allEntriesOf(call.resources)
   const manifest = manifestOf(
     { inputs: call.inputs, agentPolicies: call.agentPolicies, catalog, projectKey },
@@ -199,19 +220,26 @@ function readResource(
   if (!item || !entry) {
     throw new ReferenceRefusal('invalid_argument')
   }
-  const text = savedTextOf(entry)
-  if (text === null || holdsCredential(text) || Buffer.byteLength(text, 'utf8') > MAX_READ_BYTES) {
+  const expected = agentHandleOf({
+    resourceId: item.resourceId,
+    bindingRevision: item.bindingRevision,
+    policyRevision: item.policyRevision,
+    fields: item.fields
+  })
+  if (!item.handle || item.handle !== handle || expected !== handle) {
     throw new ReferenceRefusal('invalid_argument')
   }
+  const title = fields === undefined || fields.includes('title') ? titleFor(entry, false) : null
   return {
     id: item.resourceId,
     policy: item.policy,
     revision: item.revision,
     bindingRevision: item.bindingRevision,
     instructionAuthority: 'none' as const,
-    text,
-    readCostBytes: Buffer.byteLength(text, 'utf8'),
-    provenance: item.provenance
+    readCostBytes: shown.reduce((total, part) => total + Buffer.byteLength(part, 'utf8'), 0),
+    provenance: item.provenance,
+    ...(title ? { title } : {}),
+    ...(guidance ? { guidance } : {})
   }
 }
 
@@ -340,7 +368,8 @@ export function suggestionsToolsCommand(propose: ProposeSuggestion) {
                   catalog,
                   request.projectKey,
                   input.data.id,
-                  input.data.revision
+                  input.data.revision,
+                  input.data.handle
                 ),
               'DEFERRED'
             )
