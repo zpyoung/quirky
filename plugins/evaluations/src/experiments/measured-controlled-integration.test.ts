@@ -19,7 +19,13 @@ import {
 } from './experiment-runner'
 import { fixtureCases, fixtureDigest, fixturePlan, fixtureResult } from './experiment-fixtures'
 import { storedVerdicts } from './experiment-results'
-import { forgetTestPasses, testResults, testedAs, type OpenStore } from './hidden-test-scorer'
+import {
+  forgetTestPasses,
+  runHiddenTestsOf,
+  testResults,
+  testedAs,
+  type OpenStore
+} from './hidden-test-scorer'
 import {
   bindingDigestOf,
   loadMeasuredBinding,
@@ -370,8 +376,9 @@ async function openMeasuredFixture(scriptFor: ScriptFor, options?: { hostFolders
       { agent: 'claude', model: MODEL, effort: 'high' },
       person
     )
-  async function restart() {
+  async function restart(id: string) {
     const durable = sessions.chats
+    await runHiddenTestsOf(openStore, projectKey, id)
     db.close()
     forgetMeasuredPasses()
     forgetTestPasses()
@@ -395,6 +402,7 @@ async function openMeasuredFixture(scriptFor: ScriptFor, options?: { hostFolders
         { now: () => clock.time, deadline: clock.time + 60000 },
         context()
       )
+      await runHiddenTestsOf(openStore, projectKey, id)
     }
   }
   async function advanceUntilClosed(id: string, maxPasses = 60) {
@@ -464,7 +472,7 @@ it('runs defect and clean cases through the measured adapter in disposable works
   await fixture.advance(id, 1)
   const lostReply = fixture.sessions.chats[0]
   const startsBeforeRestart = fixture.sessions.starts.length
-  await fixture.restart()
+  await fixture.restart(id)
   const bindingAfter = loadMeasuredBinding(fixture.store, id)
   expect(bindingAfter).toEqual(bindingBefore)
   if (!bindingAfter) {
