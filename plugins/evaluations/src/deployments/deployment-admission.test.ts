@@ -14,8 +14,8 @@ import { EvaluationsDb } from '../store/evaluations-db'
 import {
   cancelDryRunAdmission,
   decideAdmission,
-  isHostOptedOut,
-  readHostOptOuts,
+  hostOptOutMarkerPath,
+  readHostOptOut,
   recordDryRunAdmission,
   snapshotOf,
   writeHostOptOut,
@@ -241,7 +241,7 @@ function openTrial(records: EvaluationRecords, deploymentId: string): string {
   const key = deploymentKey(projectKey, deploymentId)
   expect(openDeployment(records, projectKey, frozen.frozen, 300).ok).toBe(true)
   expect(qualifyDeployment(records, key, verdictOf(), reviewer, 400).ok).toBe(true)
-  expect(approveLiveTrial(records, key, reviewer, 500).ok).toBe(true)
+  expect(approveLiveTrial(records, key, reviewer, 500, false).ok).toBe(true)
   return deploymentId
 }
 
@@ -285,7 +285,7 @@ describe('recorded dry runs', () => {
     expect(loadDeployment(records, key)?.state.assignments).toEqual([])
     expect(loadDeployment(records, key)?.state.spentKnownMicros).toBe(0)
     // Recording an outcome charges once; replay is free and a conflict is refused.
-    expect(assignUnit(records, key, 'unit-1', reviewer, 600, providers).ok).toBe(true)
+    expect(assignUnit(records, key, 'unit-1', reviewer, 600, providers, false).ok).toBe(true)
     const outcome = { kind: 'passed' as const, costMicros: 100 }
     expect(recordOutcome(records, key, 'unit-1', outcome, reviewer, 700).ok).toBe(true)
     expect(recordOutcome(records, key, 'unit-1', outcome, reviewer, 800)).toMatchObject({
@@ -330,7 +330,7 @@ describe('recorded dry runs', () => {
     onTestFinished(() => db.close())
     const records = readableRecords(db)
     const key = deploymentKey(projectKey, openTrial(records, 'admission-record-3'))
-    expect(assignUnit(records, key, 'unit-live', reviewer, 600, providers).ok).toBe(true)
+    expect(assignUnit(records, key, 'unit-live', reviewer, 600, providers, false).ok).toBe(true)
     expect(recordDryRunAdmission(records, key, dryRunOf('unit-2', 'op-1'))).toMatchObject({
       ok: false,
       reasons: [expect.objectContaining({ code: 'deployment_active_time_unknown' })]
@@ -351,7 +351,7 @@ describe('recorded dry runs', () => {
     const records2 = readableRecords(reopened)
     onTestFinished(() => reopened.close())
     expect(loadDeployment(records2, key)?.state.phase).toBe('stopped')
-    expect(assignUnit(records2, key, 'unit-2', reviewer, 800, providers)).toMatchObject({
+    expect(assignUnit(records2, key, 'unit-2', reviewer, 800, providers, false)).toMatchObject({
       ok: false,
       reasons: [expect.objectContaining({ code: 'deployment_stopped' })]
     })
@@ -377,11 +377,11 @@ describe('recorded dry runs', () => {
     const keyA = deploymentKey(projectKey, openTrial(recordsA, 'admission-iso-1'))
     const keyB = deploymentKey(projectKey, openTrial(recordsB, 'admission-iso-1'))
     expect(stopDeployment(recordsA, keyA, reviewer, 700)).toMatchObject({ ok: true })
-    expect(assignUnit(recordsA, keyA, 'unit-a', reviewer, 800, providers)).toMatchObject({
+    expect(assignUnit(recordsA, keyA, 'unit-a', reviewer, 800, providers, false)).toMatchObject({
       ok: false
     })
     // The other store, same project and deployment name, is untouched.
-    expect(assignUnit(recordsB, keyB, 'unit-b', reviewer, 800, providers)).toMatchObject({
+    expect(assignUnit(recordsB, keyB, 'unit-b', reviewer, 800, providers, false)).toMatchObject({
       ok: true
     })
     expect(recordDryRunAdmission(recordsB, keyB, dryRunOf('unit-c', 'op-b'))).toMatchObject({
@@ -436,7 +436,7 @@ describe('recorded dry runs', () => {
     db.close()
     expect(() => stopDeployment(records, key, reviewer, 700)).toThrow()
     expect(() => recordDryRunAdmission(records, key, dryRunOf('unit-1', 'op-1'))).toThrow()
-    expect(() => assignUnit(records, key, 'unit-1', reviewer, 700, providers)).toThrow()
+    expect(() => assignUnit(records, key, 'unit-1', reviewer, 700, providers, false)).toThrow()
   })
 })
 
@@ -462,10 +462,8 @@ describe('host opt-out gate', () => {
     const records2 = readableRecords(reopened)
     onTestFinished(() => reopened.close())
     expect(loadDeployment(records2, key)?.state.phase).toBe('trial')
-    const optOuts = await readHostOptOuts(profileDirectory)
-    expect(optOuts !== null && isHostOptedOut(optOuts, projectKey, 'admission-gate-1')).toBe(true)
-    const optedOut =
-      optOuts === null ? null : isHostOptedOut(optOuts, projectKey, 'admission-gate-1')
+    const optedOut = await readHostOptOut(profileDirectory, projectKey, 'admission-gate-1')
+    expect(optedOut).toBe(true)
     expect(
       recordDryRunAdmission(records2, key, {
         ...dryRunOf('unit-1', 'op-1'),
@@ -481,9 +479,63 @@ describe('host opt-out gate', () => {
       ok: false,
       reasons: [expect.objectContaining({ code: 'deployment_disabled' })]
     })
-    // A malformed gate file fails closed, never open.
-    writeFileSync(join(profileDirectory, 'deployment-admission-opt-out.json'), 'not json')
-    expect(await readHostOptOuts(profileDirectory)).toBeNull()
+    // A malformed marker fails closed, never open.
+    writeFileSync(
+      hostOptOutMarkerPath(profileDirectory, projectKey, 'admission-gate-1'),
+      'not json'
+    )
+    expect(await readHostOptOut(profileDirectory, projectKey, 'admission-gate-1')).toBeNull()
+  })
+
+  it('keeps concurrent disables for different deployments and isolates other projects', async () => {
+    const profileDirectory = mkdtempSync(join(tmpdir(), 'admission-gate-concurrent-'))
+    onTestFinished(() => rmSync(profileDirectory, { recursive: true, force: true }))
+    const results = await Promise.all([
+      writeHostOptOut(profileDirectory, projectKey, 'admission-a', 'owner-1', 700),
+      writeHostOptOut(profileDirectory, projectKey, 'admission-b', 'owner-1', 701),
+      writeHostOptOut(profileDirectory, 'project:other', 'admission-a', 'owner-1', 702)
+    ])
+    expect(results).toEqual([true, true, true])
+    expect(await readHostOptOut(profileDirectory, projectKey, 'admission-a')).toBe(true)
+    expect(await readHostOptOut(profileDirectory, projectKey, 'admission-b')).toBe(true)
+    expect(await readHostOptOut(profileDirectory, 'project:other', 'admission-a')).toBe(true)
+    expect(await readHostOptOut(profileDirectory, 'project:other', 'admission-b')).toBe(false)
+    expect(await readHostOptOut(profileDirectory, projectKey, 'admission-c')).toBe(false)
+    // Re-killing is idempotent and never erases a neighbouring marker.
+    expect(await writeHostOptOut(profileDirectory, projectKey, 'admission-a', 'owner-1', 800)).toBe(
+      true
+    )
+    expect(await readHostOptOut(profileDirectory, projectKey, 'admission-b')).toBe(true)
+  })
+
+  it('denies live store actions on unknown opt-out observation with the actual store', () => {
+    const db = new EvaluationsDb(null)
+    onTestFinished(() => db.close())
+    const records = readableRecords(db)
+    const frozen = freezeDeploymentPlan(planFileOf('admission-unknown-gate'))
+    if (!frozen.ok) {
+      throw new Error(JSON.stringify(frozen.reasons))
+    }
+    const key = deploymentKey(projectKey, 'admission-unknown-gate')
+    expect(openDeployment(records, projectKey, frozen.frozen, 300).ok).toBe(true)
+    expect(qualifyDeployment(records, key, verdictOf(), reviewer, 400).ok).toBe(true)
+    // Unknown observation refuses approval; the trial replay path stays read-only after.
+    expect(approveLiveTrial(records, key, reviewer, 500, null)).toMatchObject({
+      ok: false,
+      reasons: [expect.objectContaining({ code: 'deployment_disabled' })]
+    })
+    expect(approveLiveTrial(records, key, reviewer, 500, false)).toMatchObject({ ok: true })
+    expect(approveLiveTrial(records, key, reviewer, 600, null)).toMatchObject({
+      ok: true,
+      isNew: false
+    })
+    expect(assignUnit(records, key, 'unit-1', reviewer, 700, providers, null)).toMatchObject({
+      ok: false,
+      reasons: [expect.objectContaining({ code: 'deployment_disabled' })]
+    })
+    expect(assignUnit(records, key, 'unit-1', reviewer, 700, providers, false)).toMatchObject({
+      ok: true
+    })
   })
 })
 
@@ -548,8 +600,7 @@ describe('admission commands', () => {
         dbDown
       )
     ).toEqual({ ok: true, hostOptOutPersisted: true, persistenceUnconfirmed: true })
-    const optOuts = await readHostOptOuts(profileDirectory)
-    expect(optOuts !== null && isHostOptedOut(optOuts, projectKey, 'admission-cmd-1')).toBe(true)
+    expect(await readHostOptOut(profileDirectory, projectKey, 'admission-cmd-1')).toBe(true)
   })
 
   it('never reports a kill as success when the durable gate write itself fails', async () => {
@@ -593,7 +644,7 @@ describe('admission commands', () => {
     })
     const key = deploymentKey(projectKey, 'admission-cmd-1')
     expect(qualifyDeployment(records, key, verdictOf(), owner, 400).ok).toBe(true)
-    expect(approveLiveTrial(records, key, owner, 500).ok).toBe(true)
+    expect(approveLiveTrial(records, key, owner, 500, false).ok).toBe(true)
     // The panel proves neither an active-correction state nor current providers, so its
     // dry run refuses and records nothing; the execution owner seam decides for real.
     expect(

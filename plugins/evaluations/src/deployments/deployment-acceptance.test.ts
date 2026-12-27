@@ -178,10 +178,13 @@ function verdictOf(
 }
 
 type Caller = { kind: 'desktop' }
+const profileDirectory = mkdtempSync(join(tmpdir(), 'deployment-acceptance-profile-'))
+onTestFinished(() => rmSync(profileDirectory, { recursive: true, force: true }))
 const callerOf = (caller: Caller) =>
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these commands use only the caller and the secret store, and public cases need no secrets.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these commands use only the caller, the secret store and the profile directory, and public cases need no secrets.
   ({
-    invocation: { ...caller, subject: 'owner', projectKeys: [projectKey] }
+    invocation: { ...caller, subject: 'owner', projectKeys: [projectKey] },
+    profile: { directory: async () => ({ path: profileDirectory, generation: 'test' }) }
   }) as unknown as DatasetContext
 
 function planFile(
@@ -392,7 +395,7 @@ it('runs one approved candidate from naming to rollback and restart replay, refu
     assignmentCount: 0
   })
   const key1 = deploymentKey(projectKey, 'deployment-1')
-  expect(assignUnit(records, key1, 'unit-1', owner, Date.now(), providers)).toMatchObject({
+  expect(assignUnit(records, key1, 'unit-1', owner, Date.now(), providers, false)).toMatchObject({
     ok: true,
     assignment: { arm: 'candidate', providersDigest: providers }
   })
@@ -427,11 +430,11 @@ it('runs one approved candidate from naming to rollback and restart replay, refu
   })
 
   // Pending live work reserves the active allowance: no second live unit beside unit-2.
-  expect(assignUnit(records, key1, 'unit-2', owner, Date.now(), providers)).toMatchObject({
+  expect(assignUnit(records, key1, 'unit-2', owner, Date.now(), providers, false)).toMatchObject({
     ok: true,
     assignment: { arm: 'candidate' }
   })
-  expect(assignUnit(records, key1, 'unit-3', owner, Date.now(), providers)).toMatchObject({
+  expect(assignUnit(records, key1, 'unit-3', owner, Date.now(), providers, false)).toMatchObject({
     ok: false,
     reasons: [expect.objectContaining({ code: 'deployment_active_time_unknown' })]
   })
@@ -591,7 +594,8 @@ it('refuses qualification under providers other than the pinned ones', async () 
       'unit-p',
       owner,
       Date.now(),
-      sha('9')
+      sha('9'),
+      false
     )
   ).toMatchObject({ ok: true, assignment: { arm: 'shadow' } })
   expect(

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { readFile, rename, writeFile } from 'node:fs/promises'
+import { link, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { canonicalDigest } from '../evidence/canonical-digest'
@@ -325,48 +325,69 @@ export function cancelDryRunAdmission(
 }
 
 /**
- * The durable host-owned opt-out gate. It lives beside the evaluations database in the
- * profile directory, so it survives process restarts and database outages alike: a kill
- * that cannot reach the database still lands here first, atomically, and every later
- * admission reads it back — including in a new process after the store reconnects, where
- * the unprepared database phase may still say `trial`. Keys are the JSON encoding of the
- * typed project and deployment pair, never a concatenated string that could collide.
- * A missing file is an empty gate; an unreadable or malformed one is `null`, which every
- * caller must treat as opted out, never as permission.
+ * The durable host-owned opt-out gate: one immutable marker file per canonical
+ * project+deployment tuple, beside the evaluations database in the profile directory.
+ * The filename is the canonical digest of the tuple, so no caller-supplied string can
+ * escape the directory or collide across projects. Markers are create-only and written
+ * atomically (temp file, then hard link): concurrent kills for different deployments
+ * can never overwrite each other, and an existing marker — well-formed or not — already
+ * means opted out. Reads fail closed: a missing marker is permission-shaped only when
+ * the read itself succeeded; malformed, mismatched or unreadable markers read as `null`,
+ * which every caller must treat as opted out, never as permission. No shared document
+ * is ever read-modify-written, so no disablement can be lost or silently erased.
  */
-export const HOST_OPT_OUT_FILE = 'deployment-admission-opt-out.json'
-
-const hostOptOutSchema = z.strictObject({
+const hostOptOutMarkerSchema = z.strictObject({
   version: z.literal(1),
-  optOuts: z.record(z.string(), z.strictObject({ by: z.string(), at: count }))
+  projectKey: z.string().min(1),
+  deploymentId: tokenSchema,
+  by: z.string().min(1),
+  at: count
 })
 
-export type HostOptOuts = z.infer<typeof hostOptOutSchema>['optOuts']
-
-export const hostOptOutKey = (projectKey: string, deploymentId: string): string =>
-  JSON.stringify([projectKey, deploymentId])
-
-export const isHostOptedOut = (
-  optOuts: HostOptOuts,
+export const hostOptOutMarkerPath = (
+  profileDirectory: string,
   projectKey: string,
   deploymentId: string
-): boolean => optOuts[hostOptOutKey(projectKey, deploymentId)] !== undefined
+): string =>
+  join(
+    profileDirectory,
+    `deployment-opt-out-${canonicalDigest('deployment-opt-out', [projectKey, deploymentId])}.json`
+  )
 
-/** Null when the gate file exists but cannot be read or trusted: fail closed on null. */
-export async function readHostOptOuts(profileDirectory: string): Promise<HostOptOuts | null> {
+const errorCode = (error: unknown, code: string): boolean =>
+  typeof error === 'object' && error !== null && 'code' in error && error.code === code
+
+/** True when this deployment is opted out, false when its marker is verifiably absent, null when the gate cannot be trusted. */
+export async function readHostOptOut(
+  profileDirectory: string,
+  projectKey: string,
+  deploymentId: string
+): Promise<boolean | null> {
   let text: string
   try {
-    text = await readFile(join(profileDirectory, HOST_OPT_OUT_FILE), 'utf8')
+    text = await readFile(hostOptOutMarkerPath(profileDirectory, projectKey, deploymentId), 'utf8')
   } catch (error) {
-    const isMissing =
-      typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
-    return isMissing ? {} : null
+    return errorCode(error, 'ENOENT') ? false : null
   }
-  const parsed = hostOptOutSchema.safeParse(JSON.parse(text) as unknown)
-  return parsed.success ? parsed.data.optOuts : null
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    return null
+  }
+  const marker = hostOptOutMarkerSchema.safeParse(parsed)
+  if (!marker.success) {
+    return null
+  }
+  return marker.data.projectKey === projectKey && marker.data.deploymentId === deploymentId
+    ? true
+    : null
 }
 
-/** Atomically records one opt-out. False when the durable write did not land. */
+/**
+ * Records one opt-out as an immutable marker. True when the marker is durably present
+ * afterwards — including when it already existed, which is the same opted-out state.
+ */
 export async function writeHostOptOut(
   profileDirectory: string,
   projectKey: string,
@@ -374,17 +395,16 @@ export async function writeHostOptOut(
   by: string,
   at: number
 ): Promise<boolean> {
-  const current = (await readHostOptOuts(profileDirectory)) ?? {}
-  const next: HostOptOuts = {
-    ...current,
-    [hostOptOutKey(projectKey, deploymentId)]: { by, at }
-  }
-  const temporary = join(profileDirectory, `.deployment-admission-opt-out-${randomUUID()}.tmp`)
+  const markerPath = hostOptOutMarkerPath(profileDirectory, projectKey, deploymentId)
+  const temporary = join(profileDirectory, `.deployment-opt-out-${randomUUID()}.tmp`)
+  const content = `${JSON.stringify({ version: 1, projectKey, deploymentId, by, at })}\n`
   try {
-    await writeFile(temporary, `${JSON.stringify({ version: 1, optOuts: next })}\n`, 'utf8')
-    await rename(temporary, join(profileDirectory, HOST_OPT_OUT_FILE))
+    await writeFile(temporary, content, 'utf8')
+    await link(temporary, markerPath)
     return true
-  } catch {
-    return false
+  } catch (error) {
+    return errorCode(error, 'EEXIST')
+  } finally {
+    await rm(temporary, { force: true }).catch(() => {})
   }
 }

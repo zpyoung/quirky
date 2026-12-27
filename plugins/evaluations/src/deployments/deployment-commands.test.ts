@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
 import { openDatasetFixture } from '../contracts/dataset-fixture'
 import type { DatasetContext, WithProjectDb } from '../dataset/dataset-commands'
@@ -13,10 +16,13 @@ import type { DeploymentPlanFile } from './deployment-plan'
 
 const projectKey = 'project:shop'
 type Caller = Pick<NonNullable<DatasetContext['invocation']>, 'kind' | 'source'>
+const profileDirectory = mkdtempSync(join(tmpdir(), 'deployment-commands-profile-'))
+onTestFinished(() => rmSync(profileDirectory, { recursive: true, force: true }))
 const callerOf = (caller: Caller) =>
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these commands use only the caller and the secret store, and public cases need no secrets.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these commands use only the caller, the secret store and the profile directory, and public cases need no secrets.
   ({
-    invocation: { ...caller, subject: 'owner', projectKeys: [projectKey] }
+    invocation: { ...caller, subject: 'owner', projectKeys: [projectKey] },
+    profile: { directory: async () => ({ path: profileDirectory, generation: 'test' }) }
   }) as unknown as DatasetContext
 
 const owner: Actor = { kind: 'user', id: 'owner' }
@@ -159,7 +165,8 @@ it('qualifies only measured launched evidence, then trials and rolls back, throu
       'run-1',
       owner,
       Date.now(),
-      fixtureDigest('providers')
+      fixtureDigest('providers'),
+      false
     )
   ).toMatchObject({ ok: true })
   expect(

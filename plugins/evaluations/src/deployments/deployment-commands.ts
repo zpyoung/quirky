@@ -21,13 +21,7 @@ import type { EvaluationRecords } from '../records/evaluation-records'
 import type { EvaluationsDb } from '../store/evaluations-db'
 import { openRecords } from '../records/sealed-records'
 import { freezeDeploymentPlan } from './deployment-plan'
-import {
-  isHostOptedOut,
-  readHostOptOuts,
-  recordDryRunAdmission,
-  writeHostOptOut,
-  type HostOptOuts
-} from './deployment-admission'
+import { readHostOptOut, recordDryRunAdmission, writeHostOptOut } from './deployment-admission'
 import {
   approveLiveTrial,
   assignUnit,
@@ -276,39 +270,39 @@ export async function readDeployments(
   )
 }
 
-type HostGate =
-  | { state: 'known'; directory: string; optOuts: HostOptOuts }
-  | { state: 'legacy' }
-  | { state: 'unavailable' }
-
-/**
- * The durable host opt-out, read for this call. A context without a profile API (test
- * fakes) reads as legacy-empty; a present profile whose gate cannot be read is
- * unavailable and fails closed. Production contexts always carry a profile.
- */
 type GateContext = DatasetContext & {
   profile?: { directory(): Promise<{ path: string }> }
 }
 
-async function hostGate(context: GateContext): Promise<HostGate> {
+/** The profile directory hosting the opt-out markers, or null when it cannot be proved. */
+async function gateDirectory(context: GateContext): Promise<string | null> {
   const profile = context.profile
   if (!profile || typeof profile.directory !== 'function') {
-    return { state: 'legacy' }
+    return null
   }
   try {
-    const { path } = await profile.directory()
-    const optOuts = await readHostOptOuts(path)
-    return optOuts === null
-      ? { state: 'unavailable' }
-      : { state: 'known', directory: path, optOuts }
+    return (await profile.directory()).path
   } catch {
-    return { state: 'unavailable' }
+    return null
   }
 }
 
-const gateOptedOut = (gate: HostGate, project: string, deploymentId: string): boolean =>
-  gate.state === 'unavailable' ||
-  (gate.state === 'known' && isHostOptedOut(gate.optOuts, project, deploymentId))
+/**
+ * The opt-out observation for one deployment, read at decision time: true when its
+ * marker stands, false only when the marker is verifiably absent, null when the gate
+ * cannot be trusted. Callers re-read after awaited work (opening records) and before
+ * deciding, so a kill landing during the call is never missed.
+ */
+async function currentOptOut(
+  directory: string | null,
+  project: string,
+  deploymentId: string
+): Promise<boolean | null> {
+  if (directory === null) {
+    return null
+  }
+  return readHostOptOut(directory, project, deploymentId)
+}
 
 export async function changeDeployments(
   context: DatasetContext,
@@ -319,14 +313,24 @@ export async function changeDeployments(
   const by = ownerActor(context)
   const { projectKey: project } = input
   if (input.action === 'kill-switch') {
+    // Scope first: only an owner of this approved project may land a marker for it.
+    const projectKeys = context.invocation?.projectKeys
+    if (!projectKeys?.includes(project)) {
+      return {
+        ok: false,
+        persistenceUnconfirmed: true,
+        hostOptOutPersisted: false,
+        reasons: [{ code: 'scope_denied', subject: project }]
+      }
+    }
     // The durable host opt-out lands first, atomically, beside the database: it holds
     // across database loss, reconnect and process restarts even before the stopped phase
     // can be persisted. Only then is the store asked to catch up. A failed gate write is
     // never reported as success, and an unconfirmed database phase stays exposed.
-    const gate = await hostGate(context)
+    const directory = await gateDirectory(context)
     const persisted =
-      gate.state === 'known' &&
-      (await writeHostOptOut(gate.directory, project, input.deploymentId, by.id, Date.now()))
+      directory !== null &&
+      (await writeHostOptOut(directory, project, input.deploymentId, by.id, Date.now()))
     if (!persisted) {
       return {
         ok: false,
@@ -363,7 +367,7 @@ export async function changeDeployments(
     input.action === 'approve-live' ||
     input.action === 'assign' ||
     input.action === 'dry-run-admit'
-  const gate: HostGate = needsGate ? await hostGate(context) : { state: 'legacy' }
+  const directory = needsGate ? await gateDirectory(context) : null
   return withProjectDb(project, (db) =>
     answer<object>(async () => {
       const records = await openedRecords(context, db)
@@ -392,7 +396,7 @@ export async function changeDeployments(
             : refused(opened.reasons)
         }
         case 'qualify': {
-          if (gateOptedOut(gate, project, input.deploymentId)) {
+          if ((await currentOptOut(directory, project, input.deploymentId)) !== false) {
             return refused([
               {
                 code: 'deployment_disabled',
@@ -420,7 +424,7 @@ export async function changeDeployments(
             deploymentKey(project, input.deploymentId),
             by,
             now,
-            gateOptedOut(gate, project, input.deploymentId)
+            await currentOptOut(directory, project, input.deploymentId)
           )
           return done.ok ? { ok: true } : refused(done.reasons)
         }
@@ -450,7 +454,7 @@ export async function changeDeployments(
             by,
             now,
             null,
-            gateOptedOut(gate, project, input.deploymentId)
+            await currentOptOut(directory, project, input.deploymentId)
           )
           return done.ok ? { ok: true, arm: done.assignment.arm } : refused(done.reasons)
         }
@@ -495,10 +499,7 @@ export async function changeDeployments(
             now,
             providersNow: null,
             hasActiveCorrection: null,
-            hostOptedOut:
-              gate.state === 'known'
-                ? isHostOptedOut(gate.optOuts, project, input.deploymentId)
-                : null,
+            hostOptedOut: await currentOptOut(directory, project, input.deploymentId),
             verdict
           })
           return decision.ok

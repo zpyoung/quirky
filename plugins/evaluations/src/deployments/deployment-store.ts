@@ -330,7 +330,7 @@ export function approveLiveTrial(
   key: StateKey,
   by: Actor,
   now: number,
-  hostOptedOut = false
+  hostOptedOut: boolean | null
 ): DeploymentResult<{ isNew: boolean }> {
   let isNew = true
   const done = transact(records, key, now, (state) => {
@@ -341,7 +341,7 @@ export function approveLiveTrial(
       isNew = false
       return accepted
     }
-    if (hostOptedOut) {
+    if (hostOptedOut !== false) {
       return rejected(decisionReason('deployment_disabled', state.deploymentId))
     }
     if (state.phase !== 'shadow') {
@@ -377,15 +377,15 @@ export function assignUnit(
   unitId: string,
   by: Actor,
   now: number,
-  providersDigest: string | null = null,
-  hostOptedOut = false
+  providersDigest: string | null,
+  hostOptedOut: boolean | null
 ): DeploymentResult<{ assignment: DeploymentAssignment; isNew: boolean }> {
   let created = false
   const done = transact(records, key, now, (state) => {
     if (state.assignments.some((entry) => entry.unitId === unitId)) {
       return accepted
     }
-    if (state.phase === 'trial' && hostOptedOut) {
+    if (state.phase === 'trial' && hostOptedOut !== false) {
       return rejected(decisionReason('deployment_disabled', unitId))
     }
     if (state.phase === 'stopped' || state.phase === 'rolled-back') {

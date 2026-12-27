@@ -247,7 +247,7 @@ describe('shadow, trial and rollback', () => {
       reasons: [{ code: 'deployment_changed' }]
     })
 
-    const shadowed = assignUnit(records, key, 'run-1', reviewer, 300)
+    const shadowed = assignUnit(records, key, 'run-1', reviewer, 300, null, false)
     expect(shadowed).toMatchObject({ ok: true, assignment: { arm: 'shadow' } })
     expect(
       recordOutcome(records, key, 'run-1', { kind: 'disagree', costMicros: 10 }, reviewer, 310)
@@ -258,7 +258,7 @@ describe('shadow, trial and rollback', () => {
       spentKnownMicros: 10
     })
 
-    expect(approveLiveTrial(records, key, reviewer, 320)).toMatchObject({
+    expect(approveLiveTrial(records, key, reviewer, 320, false)).toMatchObject({
       ok: false,
       reasons: [{ code: 'deployment_not_qualified' }]
     })
@@ -273,7 +273,10 @@ describe('shadow, trial and rollback', () => {
       ok: true,
       isNew: true
     })
-    expect(approveLiveTrial(records, key, reviewer, 360)).toMatchObject({ ok: true, isNew: true })
+    expect(approveLiveTrial(records, key, reviewer, 360, false)).toMatchObject({
+      ok: true,
+      isNew: true
+    })
 
     const arms = new Set<string>()
     for (let index = 0; index < 40; index += 1) {
@@ -283,7 +286,8 @@ describe('shadow, trial and rollback', () => {
         `run-trial-${index}`,
         reviewer,
         400 + index,
-        fixtureDigest('providers')
+        fixtureDigest('providers'),
+        false
       )
       // Every admission is asserted, and each unit completes before the next is admitted:
       // pending live work reserves the allowance, so admissions must not outrun outcomes.
@@ -303,16 +307,16 @@ describe('shadow, trial and rollback', () => {
       }
     }
     expect(arms).toEqual(new Set(['candidate', 'baseline']))
-    const pinned = assignUnit(records, key, 'run-trial-0', reviewer, 999)
+    const pinned = assignUnit(records, key, 'run-trial-0', reviewer, 999, null, false)
     expect(pinned).toMatchObject({ ok: true, isNew: false })
 
     // Critical trajectory: a pending live unit blocks the next admission, its critical
     // outcome stops the deployment and restores the prior selection.
     expect(
-      assignUnit(records, key, 'run-critical', reviewer, 450, fixtureDigest('providers'))
+      assignUnit(records, key, 'run-critical', reviewer, 450, fixtureDigest('providers'), false)
     ).toMatchObject({ ok: true })
     expect(
-      assignUnit(records, key, 'run-blocked', reviewer, 460, fixtureDigest('providers'))
+      assignUnit(records, key, 'run-blocked', reviewer, 460, fixtureDigest('providers'), false)
     ).toMatchObject({
       ok: false,
       reasons: [{ code: 'deployment_active_time_unknown' }]
@@ -332,7 +336,7 @@ describe('shadow, trial and rollback', () => {
       selectionDigest: priorDigest,
       stopReason: { code: 'deployment_critical_regression', subject: 'run-critical' }
     })
-    expect(assignUnit(records, key, 'run-new', reviewer, 510)).toMatchObject({
+    expect(assignUnit(records, key, 'run-new', reviewer, 510, null, false)).toMatchObject({
       ok: false,
       reasons: [{ code: 'deployment_stopped' }]
     })
@@ -344,7 +348,9 @@ describe('shadow, trial and rollback', () => {
     })
     // Rollback restores the approved prior selection and starts no new spending under the candidate.
     expect(loadDeployment(records, key)?.state.selectionDigest).toBe(priorDigest)
-    expect(assignUnit(records, key, 'run-after-rollback', reviewer, 535)).toMatchObject({
+    expect(
+      assignUnit(records, key, 'run-after-rollback', reviewer, 535, null, false)
+    ).toMatchObject({
       ok: false
     })
     // Late trajectory, on its own deployment: a pending admitted unit, explicit rollback,
@@ -356,9 +362,9 @@ describe('shadow, trial and rollback', () => {
     expect(qualifyDeployment(records, lateKey, verdictOf(), reviewer, 610)).toMatchObject({
       ok: true
     })
-    expect(approveLiveTrial(records, lateKey, reviewer, 620)).toMatchObject({ ok: true })
+    expect(approveLiveTrial(records, lateKey, reviewer, 620, false)).toMatchObject({ ok: true })
     expect(
-      assignUnit(records, lateKey, 'run-late', reviewer, 630, fixtureDigest('providers'))
+      assignUnit(records, lateKey, 'run-late', reviewer, 630, fixtureDigest('providers'), false)
     ).toMatchObject({ ok: true })
     expect(rollbackDeployment(records, lateKey, reviewer, 640)).toMatchObject({
       ok: true,
@@ -387,11 +393,11 @@ describe('shadow, trial and rollback', () => {
     openDeployment(records, 'folder:/work', frozenPlan({ deploymentId: 'deployment-drift' }), 200)
     const providersA = fixtureDigest('providers-a')
     const providersB = fixtureDigest('providers-b')
-    expect(assignUnit(records, driftKey, 'run-a', reviewer, 300, providersA)).toMatchObject({
+    expect(assignUnit(records, driftKey, 'run-a', reviewer, 300, providersA, false)).toMatchObject({
       ok: true,
       assignment: { arm: 'shadow' }
     })
-    expect(assignUnit(records, driftKey, 'run-b', reviewer, 310, providersB)).toMatchObject({
+    expect(assignUnit(records, driftKey, 'run-b', reviewer, 310, providersB, false)).toMatchObject({
       ok: false,
       reasons: [{ code: 'deployment_provider_drift' }]
     })
@@ -400,12 +406,12 @@ describe('shadow, trial and rollback', () => {
       selectionDigest: priorDigest,
       stopReason: { code: 'deployment_provider_drift', subject: providersB }
     })
-    expect(assignUnit(records, driftKey, 'run-c', reviewer, 320, providersA)).toMatchObject({
+    expect(assignUnit(records, driftKey, 'run-c', reviewer, 320, providersA, false)).toMatchObject({
       ok: false,
       reasons: [{ code: 'deployment_stopped' }]
     })
     // The unit pinned before the drift keeps its arm.
-    expect(assignUnit(records, driftKey, 'run-a', reviewer, 330, providersA)).toMatchObject({
+    expect(assignUnit(records, driftKey, 'run-a', reviewer, 330, providersA, false)).toMatchObject({
       ok: true,
       assignment: { arm: 'shadow' }
     })
@@ -413,7 +419,9 @@ describe('shadow, trial and rollback', () => {
     // Expiry: no new assignment after the reviewer's approval runs out.
     const expiryKey = deploymentKey('folder:/work', 'deployment-expiry')
     openDeployment(records, 'folder:/work', frozenPlan({ deploymentId: 'deployment-expiry' }), 200)
-    expect(assignUnit(records, expiryKey, 'run-late', reviewer, 100_001)).toMatchObject({
+    expect(
+      assignUnit(records, expiryKey, 'run-late', reviewer, 100_001, null, false)
+    ).toMatchObject({
       ok: false,
       reasons: [{ code: 'deployment_approval_expired' }]
     })
@@ -431,9 +439,17 @@ describe('shadow, trial and rollback', () => {
       200
     )
     qualifyDeployment(records, windowKey, verdictOf(), reviewer, 300)
-    approveLiveTrial(records, windowKey, reviewer, 1_000)
+    approveLiveTrial(records, windowKey, reviewer, 1_000, false)
     expect(
-      assignUnit(records, windowKey, 'run-in-window', reviewer, 2_000, fixtureDigest('providers'))
+      assignUnit(
+        records,
+        windowKey,
+        'run-in-window',
+        reviewer,
+        2_000,
+        fixtureDigest('providers'),
+        false
+      )
     ).toMatchObject({
       ok: true
     })
@@ -444,7 +460,8 @@ describe('shadow, trial and rollback', () => {
         'run-after-window',
         reviewer,
         2_001,
-        fixtureDigest('providers')
+        fixtureDigest('providers'),
+        false
       )
     ).toMatchObject({
       ok: false,
@@ -455,7 +472,9 @@ describe('shadow, trial and rollback', () => {
       selectionDigest: priorDigest,
       stopReason: { code: 'deployment_window_closed' }
     })
-    expect(assignUnit(records, windowKey, 'run-in-window', reviewer, 9_999)).toMatchObject({
+    expect(
+      assignUnit(records, windowKey, 'run-in-window', reviewer, 9_999, null, false)
+    ).toMatchObject({
       ok: true,
       isNew: false
     })
@@ -528,24 +547,24 @@ describe('shadow, trial and rollback', () => {
     expect(qualifyDeployment(records, key, verdictOf(), reviewer, 300)).toMatchObject({ ok: true })
     expect(loadDeployment(records, key)?.state.providersDigest).toBe(fixtureDigest('providers'))
     // Shadow is non-acting: it stays usable with no observation recorded.
-    expect(assignUnit(records, key, 'run-shadow', reviewer, 310)).toMatchObject({
+    expect(assignUnit(records, key, 'run-shadow', reviewer, 310, null, false)).toMatchObject({
       ok: true,
       assignment: { arm: 'shadow', providersDigest: null }
     })
-    expect(approveLiveTrial(records, key, reviewer, 320)).toMatchObject({ ok: true })
+    expect(approveLiveTrial(records, key, reviewer, 320, false)).toMatchObject({ ok: true })
     // A live assignment without an authoritative observation is refused, but the deployment
     // is not stopped; retrying with the observed digest pins it.
-    expect(assignUnit(records, key, 'run-1', reviewer, 330)).toMatchObject({
+    expect(assignUnit(records, key, 'run-1', reviewer, 330, null, false)).toMatchObject({
       ok: false,
       reasons: [{ code: 'deployment_providers_unknown' }]
     })
     expect(loadDeployment(records, key)?.state.phase).toBe('trial')
     expect(
-      assignUnit(records, key, 'run-1', reviewer, 340, fixtureDigest('providers'))
+      assignUnit(records, key, 'run-1', reviewer, 340, fixtureDigest('providers'), false)
     ).toMatchObject({ ok: true })
     // Pending live work reserves the allowance: no second live unit beside it.
     expect(
-      assignUnit(records, key, 'run-2', reviewer, 350, fixtureDigest('providers'))
+      assignUnit(records, key, 'run-2', reviewer, 350, fixtureDigest('providers'), false)
     ).toMatchObject({
       ok: false,
       reasons: [{ code: 'deployment_active_time_unknown' }]
@@ -554,7 +573,7 @@ describe('shadow, trial and rollback', () => {
       recordOutcome(records, key, 'run-1', { kind: 'passed', costMicros: 1 }, reviewer, 360)
     ).toMatchObject({ ok: true })
     expect(
-      assignUnit(records, key, 'run-2', reviewer, 370, fixtureDigest('providers'))
+      assignUnit(records, key, 'run-2', reviewer, 370, fixtureDigest('providers'), false)
     ).toMatchObject({ ok: true })
   })
 
@@ -567,7 +586,7 @@ describe('shadow, trial and rollback', () => {
       200
     )
     expect(
-      assignUnit(records, key, 'run-1', reviewer, 300, fixtureDigest('providers-a'))
+      assignUnit(records, key, 'run-1', reviewer, 300, fixtureDigest('providers-a'), false)
     ).toMatchObject({ ok: true })
     expect(qualifyDeployment(records, key, verdictOf(), reviewer, 310)).toMatchObject({
       ok: false,
@@ -697,7 +716,9 @@ describe('shadow, trial and rollback', () => {
       }),
       200
     )
-    expect(assignUnit(records, key, 'run-1', reviewer, 1_000)).toMatchObject({ ok: true })
+    expect(assignUnit(records, key, 'run-1', reviewer, 1_000, null, false)).toMatchObject({
+      ok: true
+    })
     expect(
       recordOutcome(records, key, 'run-1', { kind: 'passed', costMicros: 1 }, reviewer, 1_150)
     ).toMatchObject({ ok: true })
@@ -707,7 +728,7 @@ describe('shadow, trial and rollback', () => {
       stopReason: { code: 'deployment_budget_exceeded', subject: '150' }
     })
     expect(state?.assignments[0].outcome).toMatchObject({ kind: 'passed', costMicros: 1 })
-    expect(assignUnit(records, key, 'run-2', reviewer, 1_160)).toMatchObject({
+    expect(assignUnit(records, key, 'run-2', reviewer, 1_160, null, false)).toMatchObject({
       ok: false,
       reasons: [{ code: 'deployment_stopped' }]
     })
@@ -716,7 +737,9 @@ describe('shadow, trial and rollback', () => {
   it('retains evidence but stops when active time cannot be verified', () => {
     const key = deploymentKey('folder:/work', 'deployment-skewed')
     openDeployment(records, 'folder:/work', frozenPlan({ deploymentId: 'deployment-skewed' }), 200)
-    expect(assignUnit(records, key, 'run-1', reviewer, 1_000)).toMatchObject({ ok: true })
+    expect(assignUnit(records, key, 'run-1', reviewer, 1_000, null, false)).toMatchObject({
+      ok: true
+    })
     expect(
       recordOutcome(records, key, 'run-1', { kind: 'passed', costMicros: 1 }, reviewer, 900)
     ).toMatchObject({ ok: true })
