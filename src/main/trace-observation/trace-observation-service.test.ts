@@ -12,6 +12,7 @@ import {
   type TraceSessionCaller
 } from './trace-observation-service'
 import { TraceObservationError } from './trace-observation-error'
+import { retentionAdvice, type RetentionAdviceInput } from './trace-retention-advice'
 import {
   ALPHA,
   ALPHA_HOLDOUT,
@@ -589,5 +590,258 @@ describe('what stood in a request', () => {
     expect(await refusal(service.collectedOfChat(mine.record))).toBe('not_enabled')
     // The person can still read the project's history.
     expect((await service.collectedAsPerson(ALPHA, 'pi')).events).toHaveLength(1)
+  })
+})
+
+describe('retention advice over a collected trace', () => {
+  it('recommends from the prefix, keeps the proposal when the future arrives, and refuses denied evidence', async () => {
+    await enable()
+    const caller = session()
+    const { collection, scope: handles } = await service.openCollection(
+      caller,
+      TRAJECTORY_CAPABILITIES
+    )
+    const raw = (id: string, sequence: number, body: object, context?: unknown) => ({
+      version: 1,
+      id,
+      revision: 1,
+      source: { id: 'log-1', epoch: 'epoch-1', sequence },
+      observedAt: new Date(now + sequence * 1000).toISOString(),
+      scope: {
+        project: handles.project,
+        host: handles.host,
+        objectiveRevision: null,
+        session: handles.session,
+        run: 'run-raw',
+        attempt: 'attempt-raw',
+        branch: 'main',
+        turn: null
+      },
+      actor: { kind: 'agent', id: null },
+      span: `span:${id}`,
+      parentSpan: null,
+      provenance: { producer: 'test', producerVersion: '1', basis: 'observed' },
+      snapshot: null,
+      coverage: { status: 'complete', missing: [] },
+      ...(context ? { context } : {}),
+      ...body
+    })
+    const resultContext = (kind: string) => ({
+      version: 1,
+      result: { kind, output: 'diag-out', source: 'diag-1', revision: 'rev-1', characters: 8000 }
+    })
+    const evicting = requestContext({ said: ['hi'] }, undefined, ['diag-out']).context
+    const toolBody = {
+      type: 'tool',
+      call: 'call-1',
+      name: 'bash',
+      phase: 'ended',
+      outcome: 'success',
+      durationMs: 1
+    }
+    const prefix = [
+      raw('e1', 1, toolBody, resultContext('read')),
+      raw('e2', 2, usageBody(2, [10000, 5, 0, 0]), evicting),
+      raw('e3', 3, toolBody, resultContext('recall')),
+      raw('e4', 4, usageBody(4, [10000, 5, 0, 0]), evicting),
+      raw('e5', 5, toolBody, resultContext('recall')),
+      raw('e6', 6, usageBody(6, [10000, 5, 0, 0])),
+      raw('e7', 7, {
+        type: 'compaction',
+        trigger: 'automatic',
+        tokensBefore: 50000,
+        tokensAfter: 10000,
+        outcome: 'success'
+      })
+    ]
+    const future = [
+      raw('e8', 8, toolBody, resultContext('recall')),
+      raw('e9', 9, { type: 'settlement', target: 'turn', outcome: 'success' })
+    ]
+    const receipts = await service.ingest(caller, collection, prefix)
+    expect(receipts.every(({ status }) => status === 'accepted')).toBe(true)
+    const known: RetentionAdviceInput['pinEvidence'] = {
+      pinnedOutputs: new Set(),
+      deniedOutputs: new Set()
+    }
+    const first = await service.collectedAsPerson(ALPHA, 'pi')
+    const advice = await retentionAdvice({
+      events: first.events,
+      session: first.session,
+      coverageMissing: first.coverage.missing,
+      pinEvidence: known
+    })
+    expect(advice.suggestion).toBe('defer_eviction')
+    expect(advice.shadowReplay).toMatchObject({
+      proposed: 'abstain',
+      reason: 'inadequate_evidence',
+      retrieval: null
+    })
+
+    await service.ingest(caller, collection, future)
+    const second = await service.collectedAsPerson(ALPHA, 'pi')
+    const afterFuture = await retentionAdvice({
+      events: second.events,
+      session: second.session,
+      coverageMissing: second.coverage.missing,
+      pinEvidence: known
+    })
+    expect(afterFuture.shadowReplay?.proposed).toBe(advice.shadowReplay?.proposed)
+    expect(afterFuture.shadowReplay?.reason).toBe(advice.shadowReplay?.reason)
+    expect(afterFuture.comparison?.verdict).toBe('supported')
+
+    const denied = await retentionAdvice({
+      events: second.events,
+      session: second.session,
+      coverageMissing: second.coverage.missing,
+      pinEvidence: {
+        pinnedOutputs: new Set(),
+        deniedOutputs: new Set([service.storedName(collection, 'diag-out')])
+      }
+    })
+    expect(denied.suggestion).toBe('none')
+    expect(denied.shadowReplay).toMatchObject({ proposed: null, reason: 'withheld_reference' })
+  })
+
+  it('reads retrieval only from the granted project collection and honours revocation', async () => {
+    await enable()
+    const callerA = session(ALPHA_WORKSPACE, 'session-a')
+    const callerB = session(ALPHA_WORKSPACE, 'session-b')
+    const openA = await service.openCollection(callerA, TRAJECTORY_CAPABILITIES)
+    const openB = await service.openCollection(callerB, TRAJECTORY_CAPABILITIES)
+    expect(openB.collection).toBe(openA.collection)
+    const rawFor =
+      (handles: typeof openA.scope, run: string) =>
+      (id: string, sequence: number, body: object, context?: unknown) => ({
+        version: 1,
+        id,
+        revision: 1,
+        source: { id: 'log-1', epoch: 'epoch-1', sequence },
+        observedAt: new Date(now + sequence * 1000).toISOString(),
+        scope: {
+          project: handles.project,
+          host: handles.host,
+          objectiveRevision: null,
+          session: handles.session,
+          run,
+          attempt: 'attempt-raw',
+          branch: 'main',
+          turn: null
+        },
+        actor: { kind: 'agent', id: null },
+        span: `span:${id}`,
+        parentSpan: null,
+        provenance: { producer: 'test', producerVersion: '1', basis: 'observed' },
+        snapshot: null,
+        coverage: { status: 'complete', missing: [] },
+        ...(context ? { context } : {}),
+        ...body
+      })
+    const rawA = rawFor(openA.scope, 'run-a')
+    const rawB = rawFor(openB.scope, 'run-b')
+    const candidate = [
+      rawA('f1', 1, {
+        type: 'tool',
+        call: 'call:f1',
+        name: 'bash',
+        phase: 'ended',
+        outcome: 'failure',
+        durationMs: 1
+      }),
+      rawA('f2', 2, {
+        type: 'edit',
+        file: 'diag-1',
+        change: 'modified',
+        addedLines: 1,
+        removedLines: 1
+      }),
+      rawA('f3', 3, {
+        type: 'check',
+        check: 'unit',
+        status: 'passed',
+        evidence: [{ id: 'ev-1', digest: null }]
+      })
+    ]
+    const resultContext = (kind: string) => ({
+      version: 1,
+      result: { kind, output: 'diag-out', source: 'diag-1', revision: 'rev-1', characters: 8000 }
+    })
+    const evicting = requestContext({ said: ['hi'] }, undefined, ['diag-out']).context
+    const toolBody = {
+      type: 'tool',
+      call: 'call-1',
+      name: 'bash',
+      phase: 'ended',
+      outcome: 'success',
+      durationMs: 1
+    }
+    const subject = [
+      rawB('e1', 4, toolBody, resultContext('read')),
+      rawB('e2', 5, usageBody(5, [10000, 5, 0, 0]), evicting),
+      rawB('e3', 6, toolBody, resultContext('recall')),
+      rawB('e4', 7, usageBody(7, [10000, 5, 0, 0]), evicting),
+      rawB('e5', 8, toolBody, resultContext('recall')),
+      rawB('e6', 9, {
+        type: 'tool',
+        call: 'call:e6',
+        name: 'bash',
+        phase: 'ended',
+        outcome: 'failure',
+        durationMs: 1
+      }),
+      rawB('e7', 10, {
+        type: 'compaction',
+        trigger: 'automatic',
+        tokensBefore: 50000,
+        tokensAfter: 10000,
+        outcome: 'success'
+      })
+    ]
+    await service.ingest(callerA, openA.collection, candidate)
+    await service.ingest(callerB, openB.collection, subject)
+    const known: RetentionAdviceInput['pinEvidence'] = {
+      pinnedOutputs: new Set(),
+      deniedOutputs: new Set()
+    }
+    const project = await service.collectedAsPerson(ALPHA, 'pi')
+    expect(project.revoked).toBe(false)
+    const projectAdvice = await retentionAdvice({
+      events: project.events,
+      session: project.session,
+      coverageMissing: project.coverage.missing,
+      pinEvidence: known,
+      revoked: project.revoked
+    })
+    expect(projectAdvice.shadowReplay?.retrieval).toEqual({
+      candidates: 1,
+      verified: 1,
+      applicable: 0
+    })
+
+    const chat = await service.collectedOfChat(callerB.record)
+    const chatAdvice = await retentionAdvice({
+      events: chat.events,
+      session: chat.session,
+      coverageMissing: chat.coverage.missing,
+      pinEvidence: known,
+      revoked: chat.revoked
+    })
+    expect(chatAdvice.shadowReplay?.retrieval).toBeNull()
+    expect(chatAdvice.shadowReplay?.missing).toContain('retrieval_evidence_unavailable')
+
+    await service.stopCollecting(ALPHA, 'pi')
+    const revokedTrace = await service.collectedAsPerson(ALPHA, 'pi')
+    expect(revokedTrace.revoked).toBe(true)
+    const revokedAdvice = await retentionAdvice({
+      events: revokedTrace.events,
+      session: revokedTrace.session,
+      coverageMissing: revokedTrace.coverage.missing,
+      pinEvidence: known,
+      revoked: revokedTrace.revoked
+    })
+    expect(revokedAdvice.suggestion).toBe('none')
+    expect(revokedAdvice.missing).toContain('grant_revoked')
+    expect(revokedAdvice.shadowReplay).toBeNull()
+    expect(revokedAdvice.comparison).toBeNull()
   })
 })

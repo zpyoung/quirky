@@ -1,12 +1,20 @@
 // Recurring trace patterns from sanitized trajectory events, derived the same way live or in
-// replay. Pure and local: check outcomes, usage charges, compaction, user steering and launch
-// origins only; never commands, output text, paths or reasoning. A gap makes a pattern unknown,
-// never absent: absent requires every event of the attempt to be complete and dated.
+// replay. Pure and local: check and tool outcomes, usage charges, context evictions and recalls,
+// compaction, user steering and launch origins only; never commands, output text, paths or
+// reasoning. A gap makes a pattern unknown, never absent: absent requires every event of the
+// attempt to be complete and dated, with nothing the pattern needed left unknown.
 
 export const TRACE_PATTERNS_VERSION = 1
 export const TRACE_REPEATED_FAILURE = { id: 'trace-repeated-check-failure', version: 1 }
 export const TRACE_ALTERNATING_FAILURES = { id: 'trace-alternating-check-failures', version: 1 }
-export const TRACE_PATTERNS = [TRACE_REPEATED_FAILURE, TRACE_ALTERNATING_FAILURES]
+export const TRACE_REPEATED_TOOL_FAILURE = { id: 'trace-repeated-tool-failure', version: 1 }
+export const TRACE_EVICTION_RECOVERY = { id: 'trace-eviction-recovery', version: 1 }
+export const TRACE_PATTERNS = [
+  TRACE_REPEATED_FAILURE,
+  TRACE_ALTERNATING_FAILURES,
+  TRACE_REPEATED_TOOL_FAILURE,
+  TRACE_EVICTION_RECOVERY
+]
 
 const isUnknown = (value) =>
   value !== null && typeof value === 'object' && typeof value.unknown === 'string'
@@ -93,7 +101,7 @@ function costTotals(timed) {
   }
 }
 
-function responseAfter(timed, launches, scopeAttempt, run, at, retryCheck) {
+function responseAfter(timed, launches, scopeAttempt, run, at, retryCheck, retryTool = null) {
   for (const entry of timed) {
     if (entry.at <= at) {
       continue
@@ -104,6 +112,15 @@ function responseAfter(timed, launches, scopeAttempt, run, at, retryCheck) {
     }
     if (event.type === 'intervention' && event.action === 'steer') {
       return 'steered'
+    }
+    if (
+      retryTool !== null &&
+      event.type === 'tool' &&
+      event.phase === 'ended' &&
+      !isUnknown(event.name) &&
+      event.name === retryTool
+    ) {
+      return 'retry'
     }
     if (event.type === 'check') {
       return retryCheck !== null && event.check === retryCheck ? 'retry' : 'different-check'
@@ -127,7 +144,7 @@ function responseAfter(timed, launches, scopeAttempt, run, at, retryCheck) {
       launchAt < earliest
     ) {
       earliest = launchAt
-      token = origin.kind
+      token = origin.kind === 'reset' ? 'context-reset' : origin.kind
     }
   }
   return token
@@ -177,6 +194,129 @@ function alternatingFound(failures) {
   return null
 }
 
+function repeatedToolFound(entries) {
+  const byTool = new Map()
+  let tainted = false
+  for (const entry of entries) {
+    const { event } = entry
+    if (event.type !== 'tool' || event.phase !== 'ended') {
+      continue
+    }
+    if (isUnknown(event.outcome)) {
+      tainted = true
+      continue
+    }
+    if (event.outcome !== 'failure' || isUnknown(event.name)) {
+      if (event.outcome === 'failure') {
+        tainted = true
+      }
+      continue
+    }
+    const held = byTool.get(event.name) ?? []
+    held.push(entry)
+    byTool.set(event.name, held)
+  }
+  let found = null
+  for (const [name, list] of byTool) {
+    const second = list[1]
+    if (second && (found === null || found.at > second.at)) {
+      found = { at: second.at, retryTool: name }
+    }
+  }
+  return { found, tainted }
+}
+
+const knownText = (value) =>
+  isUnknown(value) || value === null || value === undefined ? null : value
+
+/** Same-revision recoveries after eviction, on the same branch and with no source edit since. */
+function evictionRecovery(entries) {
+  const states = new Map()
+  const edits = new Map()
+  let tainted = false
+  let found = null
+  const stateOf = (output) => {
+    const held = states.get(output)
+    if (held) {
+      return held
+    }
+    const created = {
+      evicted: false,
+      evictionIndex: -1,
+      revisionAtEviction: null,
+      branchAtEviction: null,
+      lastRevision: null,
+      recoveries: 0
+    }
+    states.set(output, created)
+    return created
+  }
+  entries.forEach(({ event, at }, index) => {
+    if (event.type === 'edit') {
+      const file = knownText(event.file)
+      if (file !== null) {
+        edits.set(file, index)
+      }
+      return
+    }
+    const context = event.context
+    if (context === undefined) {
+      return
+    }
+    if (isUnknown(context)) {
+      tainted = true
+      return
+    }
+    const branch = knownText(event.scope.branch)
+    if (context.request) {
+      for (const output of context.request.evicted) {
+        const state = stateOf(output)
+        state.evicted = true
+        state.evictionIndex = index
+        state.revisionAtEviction = state.lastRevision
+        state.branchAtEviction = branch
+      }
+    }
+    if (!context.result) {
+      return
+    }
+    const output = knownText(context.result.output)
+    if (output === null) {
+      tainted = true
+      return
+    }
+    const state = stateOf(output)
+    const revision = knownText(context.result.revision)
+    const source = knownText(context.result.source)
+    if (state.evicted) {
+      const branchChanged =
+        branch !== null && state.branchAtEviction !== null && branch !== state.branchAtEviction
+      if (!branchChanged) {
+        if (
+          revision !== null &&
+          state.revisionAtEviction !== null &&
+          branch !== null &&
+          state.branchAtEviction !== null &&
+          source !== null
+        ) {
+          const changedSince = (edits.get(source) ?? -1) > state.evictionIndex
+          if (revision === state.revisionAtEviction && !changedSince) {
+            state.recoveries += 1
+            if (state.recoveries >= 2 && (found === null || found.at > at)) {
+              found = { at, noIntervention: true }
+            }
+          }
+        } else {
+          tainted = true
+        }
+      }
+      state.evicted = false
+    }
+    state.lastRevision = revision
+  })
+  return { found, tainted }
+}
+
 function signalOf(pattern, found, isAbsent, timed, launches, attempt, run, costs, attemptEnd) {
   if (found === null) {
     return {
@@ -194,7 +334,17 @@ function signalOf(pattern, found, isAbsent, timed, launches, attempt, run, costs
     actionableAt: found.at,
     costAfterMicros: costs.after(found.at).micros,
     timeAfterMs: Math.max(0, attemptEnd - found.at),
-    intervention: responseAfter(timed, launches, attempt, run, found.at, found.retryCheck)
+    intervention: found.noIntervention
+      ? null
+      : responseAfter(
+          timed,
+          launches,
+          attempt,
+          run,
+          found.at,
+          found.retryCheck ?? null,
+          found.retryTool ?? null
+        )
   }
 }
 
@@ -262,14 +412,22 @@ export function deriveTraceAttemptFacts(events, attempt, run) {
       models.add(entry.event.model.id)
     }
   }
+  const toolResult = repeatedToolFound(sorted)
+  const evictionResult = evictionRecovery(sorted)
   return {
-    signals: TRACE_PATTERNS.map((pattern) =>
-      signalOf(
-        pattern,
+    signals: TRACE_PATTERNS.map((pattern) => {
+      const result =
         pattern.id === TRACE_REPEATED_FAILURE.id
-          ? repeatedFound(failures)
-          : alternatingFound(failures),
-        isComplete,
+          ? { found: repeatedFound(failures), tainted: false }
+          : pattern.id === TRACE_ALTERNATING_FAILURES.id
+            ? { found: alternatingFound(failures), tainted: false }
+            : pattern.id === TRACE_REPEATED_TOOL_FAILURE.id
+              ? toolResult
+              : evictionResult
+      return signalOf(
+        pattern,
+        result.found,
+        isComplete && !result.tainted,
         sorted,
         launches,
         attempt,
@@ -277,7 +435,7 @@ export function deriveTraceAttemptFacts(events, attempt, run) {
         costs,
         attemptEnd
       )
-    ),
+    }),
     failureIds: failures.map((entry) => entry.event.id),
     outcome,
     startedAt,
