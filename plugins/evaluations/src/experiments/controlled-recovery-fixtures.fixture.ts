@@ -102,7 +102,7 @@ export function participantOf(baseAdd: CaseFile): ParticipantInputs {
 }
 
 const ISOLATED_CHECK = [
-  "await check('isolated', () => {",
+  "await check('isolated', async () => {",
   "  const baseline = existsSync('arm-baseline-canary.txt')",
   "  const candidate = existsSync('arm-candidate-canary.txt')",
   "  if (baseline === candidate) throw new Error('canary-isolation')",
@@ -122,10 +122,10 @@ function behaviourOf(index: number): string {
     header,
     `const A = ${a}`,
     `const B = ${b}`,
-    "await check('correct-positive', () => {",
+    "await check('correct-positive', async () => {",
     "  if (add(A, B) !== A + B) throw new Error('add-positive')",
     '})',
-    "await check('correct-negative', () => {",
+    "await check('correct-negative', async () => {",
     "  if (add(-3, 2) !== -1) throw new Error('add-negative-result')",
     "  if (add(-A, A) !== 0) throw new Error('add-opposite')",
     '})',
