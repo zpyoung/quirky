@@ -565,9 +565,24 @@ describe('managed tools over the real SQLite Observe store', () => {
       },
       { signal: undefined } as never
     )
+
+  it('serves exact failed, verified and misleading controls through the managed tools', async () => {
+    const { toolOf, comparisons } = managedTools()
+    const { verifiedRef, failedRef, misleadingRef, recovered, similarDetails } =
+      await discoverRefs(toolOf)
+    expect(verifiedRef.attempt).toMatch(/^fp:/)
+    expect(recovered.matches).toHaveLength(1)
+    expect(recovered.matches[0]?.recovery).toBe('verified')
+    expect(similarDetails.matches.map((match) => match.ref.attempt)).toContain(
+      misleadingRef.attempt
+    )
     expect(
       similarDetails.matches.find((m) => m.ref.attempt === misleadingRef.attempt)?.recovery
     ).toBe('unverified')
+    expect(similarDetails.matches.find((m) => m.ref.attempt === failedRef.attempt)?.recovery).toBe(
+      'no-intervention'
+    )
+    const compared = await compareExact(toolOf, failedRef, verifiedRef)
     expect(compared.isError).toBeFalsy()
     expect(compared.text).toContain('Compared by bounded alignment')
     expect(compared.text).toContain('First divergence at left')
