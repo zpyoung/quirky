@@ -44,10 +44,33 @@ const proposeToolInput = z.strictObject({
   ttlMs: z.int().positive().max(MAX_SUGGESTION_TTL_MS).optional()
 })
 
-/** The catalog `quirky plugin call` lists: one proposal tool, and no way to decide. */
+const searchToolInput = z.strictObject({
+  query: z.string().trim().max(200),
+  limit: z.int().min(1).max(12).default(12)
+})
+
+const readToolInput = z.strictObject({
+  id: z.string().min(1).max(100),
+  revision: z.int().positive()
+})
+
 const jsonSchemaOf = (
   schema: typeof proposeToolInput | typeof searchToolInput | typeof readToolInput
 ) => {
+  const { $schema: _dialect, ...inputSchema } = z.toJSONSchema(schema, { io: 'input' })
+  return inputSchema
+}
+
+/** One refusal shape for every source problem, so answers are no oracle for what exists. */
+const genericRefusal = () => ({
+  ok: false as const,
+  code: 'invalid_argument',
+  message: 'The request could not be completed.'
+})
+
+const MAX_READ_BYTES = 32_768
+
+/** The catalog `quirky plugin call` lists: propose, search and read. Nothing here decides. */
 const suggestionToolsCatalog = {
   skill: {
     name: 'project-resources',
@@ -107,6 +130,17 @@ function requireAgentVisible(call: Stores, payload: SuggestionPayload) {
   }
 }
 
+/** Items an agent may discover or read, resolved against the policies in force now. */
+function readableItems(manifest: EffectiveManifest) {
+  return manifest.items.filter(
+    (item) =>
+      (item.policy === 'on-demand' || item.policy === 'reference') &&
+      item.disposition !== 'unresolved' &&
+      item.disposition !== 'excluded' &&
+      item.disposition !== 'evidence'
+  )
+}
+
 function searchResources(
   call: Stores,
   catalog: ProjectCatalog,
@@ -114,6 +148,193 @@ function searchResources(
   query: string,
   limit: number
 ) {
+  const entries = allEntriesOf(call.resources)
+  const manifest = manifestOf(
+    { inputs: call.inputs, agentPolicies: call.agentPolicies, catalog, projectKey },
+    entries
+  )
+  const byId = new Map(entries.map((entry) => [entry.id, entry]))
+  const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
+  const hits = readableItems(manifest).flatMap((item) => {
+    const entry = byId.get(item.resourceId)
+    if (!entry) {
+      return []
+    }
+    const title = item.fields === undefined || item.fields.includes('title') ? item.title : null
+    const haystack = `${title ?? ''} ${savedTextOf(entry) ?? ''}`.toLowerCase()
+    if (!terms.every((term) => haystack.includes(term))) {
+      return []
+    }
+    return [
+      {
+        id: item.resourceId,
+        ...(item.handle ? { handle: item.handle } : {}),
+        policy: item.policy,
+        revision: item.revision,
+        bindingRevision: item.bindingRevision,
+        readCostBytes: item.readCostBytes,
+        ...(title ? { title } : {})
+      }
+    ]
+  })
+  return { hits: hits.slice(0, limit) }
+}
+
+function readResource(
+  call: Stores,
+  catalog: ProjectCatalog,
+  projectKey: string,
+  id: string,
+  revision: number
+) {
+  const entries = allEntriesOf(call.resources)
+  const manifest = manifestOf(
+    { inputs: call.inputs, agentPolicies: call.agentPolicies, catalog, projectKey },
+    entries
+  )
+  const item = readableItems(manifest).find(
+    (one) => one.resourceId === id && one.revision === revision
+  )
+  const entry = entries.find((one) => one.id === id)
+  if (!item || !entry) {
+    throw new ReferenceRefusal('invalid_argument')
+  }
+  const text = savedTextOf(entry)
+  if (text === null || holdsCredential(text) || Buffer.byteLength(text, 'utf8') > MAX_READ_BYTES) {
+    throw new ReferenceRefusal('invalid_argument')
+  }
+  return {
+    id: item.resourceId,
+    policy: item.policy,
+    revision: item.revision,
+    bindingRevision: item.bindingRevision,
+    instructionAuthority: 'none' as const,
+    text,
+    readCostBytes: Buffer.byteLength(text, 'utf8'),
+    provenance: item.provenance
+  }
+}
+
+/** The agent tools: propose once per operation, search and read with fresh resolution. */
+export function suggestionsToolsCommand(propose: ProposeSuggestion) {
+  return async (context: ResourceContext, raw: unknown, checkGeneration: () => void) => {
+    const parsed = toolRequestSchema.safeParse(raw)
+    if (!parsed.success) {
+      return genericRefusal()
+    }
+    const request = parsed.data
+    const { invocation: caller } = context
+    if (
+      !caller ||
+      (caller.kind !== 'desktop' && caller.kind !== 'local-cli') ||
+      caller.projectKeys.length !== 1 ||
+      caller.projectKeys[0] !== request.projectKey
+    ) {
+      throw new Error('scope_denied')
+    }
+    if (request.method === 'list') {
+      return suggestionToolsCatalog
+    }
+    try {
+      if (request.name === 'propose_resource') {
+        const input = proposeToolInput.safeParse(request.input)
+        if (!input.success) {
+          return genericRefusal()
+        }
+        const value = await openedStore(
+          context,
+          checkGeneration,
+          requireApproved(request.projectKey),
+          (db) => {
+            const stores = storesOf(db, request.projectKey)
+            const call = {
+              ...stores,
+              db,
+              caller,
+              projectKey: request.projectKey,
+              input: input.data
+            }
+            const author = { kind: 'agent' as const, name: caller.subject }
+            const ownDraft = (receipt: Receipt) => {
+              const draft = call.agentSuggestions.require(receipt.subjectId)
+              if (draft.author.kind !== 'agent' || draft.author.name !== caller.subject) {
+                throw new ReferenceRefusal('invalid_argument')
+              }
+            }
+            return performOnce(
+              call,
+              'suggestion-tool-propose',
+              input.data,
+              () => {
+                requireAgentVisible(call, input.data.payload)
+                const existing = call.agentSuggestions.coalesced(
+                  coalesceKeyOf(request.projectKey, input.data.payload)
+                )
+                if (
+                  existing &&
+                  (existing.author.kind !== 'agent' || existing.author.name !== caller.subject)
+                ) {
+                  throw new ReferenceRefusal('invalid_argument')
+                }
+                return propose(
+                  call,
+                  request.projectKey,
+                  input.data.payload,
+                  author,
+                  input.data.ttlMs
+                )
+              },
+              (receipt) => {
+                requireAgentVisible(call, input.data.payload)
+                ownDraft(receipt)
+                return { suggestionId: receipt.subjectId, outcome: receipt.outcome }
+              }
+            )
+          }
+        )
+        return { ok: true as const, value }
+      }
+      if (request.name === 'search_resources') {
+        const input = searchToolInput.safeParse(request.input)
+        if (!input.success) {
+          return genericRefusal()
+        }
+        const value = await openedStore(
+          context,
+          checkGeneration,
+          requireApproved(request.projectKey),
+          (db, catalog) => {
+            const stores = storesOf(db, request.projectKey)
+            return inTransaction(
+              db,
+              () =>
+                searchResources(
+                  stores,
+                  catalog,
+                  request.projectKey,
+                  input.data.query,
+                  input.data.limit
+                ),
+              'DEFERRED'
+            )
+          }
+        )
+        return { ok: true as const, value }
+      }
+      if (request.name === 'read_resource') {
+        const input = readToolInput.safeParse(request.input)
+        if (!input.success) {
+          return genericRefusal()
+        }
+        const value = await openedStore(
+          context,
+          checkGeneration,
+          requireApproved(request.projectKey),
+          (db, catalog) => {
+            const stores = storesOf(db, request.projectKey)
+            return inTransaction(
+              db,
+              () =>
                 readResource(
                   stores,
                   catalog,
@@ -121,3 +342,18 @@ function searchResources(
                   input.data.id,
                   input.data.revision
                 ),
+              'DEFERRED'
+            )
+          }
+        )
+        return { ok: true as const, value }
+      }
+      return genericRefusal()
+    } catch (error) {
+      if (error instanceof ReferenceRefusal || error instanceof RevisionConflict) {
+        return genericRefusal()
+      }
+      throw error
+    }
+  }
+}
