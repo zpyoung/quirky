@@ -25,6 +25,7 @@ function event(
     sourceId?: string
     epoch?: string
     sequence?: number
+    sequenceUnknown?: boolean
   } = {}
 ): TrajectoryEvent {
   sequence += 1
@@ -35,7 +36,7 @@ function event(
     source: {
       id: over.sourceId ?? 'journal',
       epoch: over.epoch ?? 'epoch-1',
-      sequence: over.sequence ?? sequence
+      sequence: over.sequenceUnknown ? { unknown: 'not_reported' } : (over.sequence ?? sequence)
     },
     observedAt: at(sequence),
     scope: {
@@ -195,6 +196,33 @@ describe('trajectory progress bridge', () => {
     const third = failedTool('f3')
     expect(patternsOf([first, second, malformed, third])).toEqual([])
     expect(patternsOf([third, malformed, second, first])).toEqual([])
+  })
+
+  it('fails closed when a rejected middle event has no usable sequence', () => {
+    const first = failedTool('f1')
+    const second = failedTool('f2')
+    const unsequenced = event(
+      'bad-1',
+      {
+        type: 'tool',
+        phase: 'ended',
+        call: 'call-bad',
+        name: 'Bash',
+        outcome: 'bogus',
+        durationMs: 1
+      },
+      { sequenceUnknown: true }
+    )
+    const third = failedTool('f3')
+    expect(patternsOf([first, second, unsequenced, third])).toEqual([])
+    expect(patternsOf([third, unsequenced, second, first])).toEqual([])
+    expect(
+      trajectoryProgressEvents([first, second, unsequenced, third], binding).some(
+        ({ kind }) => kind === 'command'
+      )
+    ).toBe(false)
+    // Positive control: the same three failures with proved sequences still join.
+    expect(patternsOf([first, second, third])).toEqual(['identical-failure-retry'])
   })
 
   it('recommends nothing when an input cannot be placed anywhere', () => {

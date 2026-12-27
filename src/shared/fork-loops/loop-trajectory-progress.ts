@@ -317,7 +317,7 @@ function relevantToBinding(place: LoosePlace, binding: TrajectoryProgressBinding
   return true
 }
 
-type RankedItem = PlacedItem & { seq: number; atText: string; sortId: string }
+type RankedItem = PlacedItem & { seq: number | null; atText: string; sortId: string }
 
 function keptEvents(events: readonly TrajectoryEvent[], binding: TrajectoryProgressBinding) {
   const held = new Map<string, TrajectoryEvent>()
@@ -372,7 +372,7 @@ function keptEvents(events: readonly TrajectoryEvent[], binding: TrajectoryProgr
     sortId: string
   ): RankedItem => ({
     ...item,
-    seq: seq ?? Number.MAX_SAFE_INTEGER,
+    seq,
     atText,
     sortId
   })
@@ -402,11 +402,27 @@ function keptEvents(events: readonly TrajectoryEvent[], binding: TrajectoryProgr
     )
   }
   const byRank = (left: RankedItem, right: RankedItem): number =>
-    left.seq - right.seq ||
+    (left.seq ?? Number.MAX_SAFE_INTEGER) - (right.seq ?? Number.MAX_SAFE_INTEGER) ||
     (left.atText < right.atText ? -1 : left.atText > right.atText ? 1 : 0) ||
     (left.sortId < right.sortId ? -1 : left.sortId > right.sortId ? 1 : 0)
+  // A partition mixing proved positions with unproved ones cannot be ordered without
+  // inferring a suffix (or prefix) for the unproved items, so it fails closed: the
+  // caller emits one gap and no actions from it. Independent proved partitions keep
+  // their own evidence. An all-unproved partition with timestamps still orders by time.
+  const poisoned = (items: RankedItem[]): boolean => {
+    const hasKnown = items.some((item) => item.seq !== null)
+    const hasUnknown = items.some((item) => item.seq === null)
+    if (hasKnown && hasUnknown) {
+      return true
+    }
+    return items.length > 1 && items.some((item) => item.seq === null && item.atText === '')
+  }
   const ordered = [...partitions.entries()]
-    .map(([boundary, items]) => ({ boundary, items: items.sort(byRank) }))
+    .map(([boundary, items]) => ({
+      boundary,
+      items: items.sort(byRank),
+      poisoned: poisoned(items)
+    }))
     .sort((left, right) => {
       const firstOf = (items: RankedItem[]): number | null => {
         const event = items.find((item) => item.kind === 'event')?.event
@@ -419,7 +435,7 @@ function keptEvents(events: readonly TrajectoryEvent[], binding: TrajectoryProgr
       }
       return left.boundary < right.boundary ? -1 : left.boundary > right.boundary ? 1 : 0
     })
-    .map(({ items }) => items)
+    .map(({ boundary, items, poisoned: closed }) => ({ boundary, items, poisoned: closed }))
   return { partitions: ordered, excluded, unplaceable }
 }
 
@@ -448,7 +464,7 @@ export function trajectoryProgressEvents(
   let firstPartition = true
   for (const partition of partitions) {
     if (!firstPartition) {
-      const firstEvent = partition.find((item) => item.kind === 'event')?.event
+      const firstEvent = partition.items.find((item) => item.kind === 'event')?.event
       mapped.push(
         gapEvent(
           digest(
@@ -458,7 +474,11 @@ export function trajectoryProgressEvents(
       )
     }
     firstPartition = false
-    for (const item of partition) {
+    if (partition.poisoned) {
+      mapped.push(gapEvent(digest(`unorderable:${partition.boundary}`)))
+      continue
+    }
+    for (const item of partition.items) {
       if (item.kind === 'barrier') {
         mapped.push(gapEvent(digest(`barrier:${item.id}`)))
         continue
