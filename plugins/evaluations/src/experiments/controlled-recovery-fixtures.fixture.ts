@@ -25,7 +25,8 @@ import {
 export const CONTROLLED_SEED = 'controlled-recovery-seed-1'
 export const CONTROLLED_PROJECT_KEY = 'folder:/controlled-work'
 export const CONTROLLED_DEPLOYMENT_ID = 'controlled-recovery-1'
-export const CHECKS = ['correct', 'isolated'] as const
+export const CORRECT_CHECKS: readonly string[] = ['correct-positive', 'correct-negative']
+const ALL_CHECKS: readonly string[] = [...CORRECT_CHECKS, 'isolated']
 
 const revisionOf = (id: string, seed: string): RevisionRef => ({
   id,
@@ -57,21 +58,22 @@ const costMetric: EvaluationMetric = {
   category: 'cost',
   range: null
 }
-const timeMetric: EvaluationMetric = {
-  id: 'active-ms',
-  unit: 'ms',
+const stepsMetric: EvaluationMetric = {
+  id: 'logical-steps',
+  unit: 'steps',
   direction: 'minimize',
   tolerance: 0,
   limit: null,
-  category: 'latency',
+  category: 'effort',
   range: null
 }
 export const qualityMetrics: PlannedMetric[] = [
   { definition: correctMetric, role: 'primary', caseKinds: null, failureValue: 0 },
+  { definition: stepsMetric, role: 'observed', caseKinds: null, failureValue: null },
   { definition: costMetric, role: 'observed', caseKinds: null, failureValue: null }
 ]
 export const cheaperMetrics: PlannedMetric[] = [
-  { definition: timeMetric, role: 'primary', caseKinds: null, failureValue: null },
+  { definition: stepsMetric, role: 'primary', caseKinds: null, failureValue: null },
   { definition: correctMetric, role: 'guardrail', caseKinds: null, failureValue: 0 },
   { definition: costMetric, role: 'observed', caseKinds: null, failureValue: null }
 ]
@@ -79,14 +81,6 @@ export const cheaperMetrics: PlannedMetric[] = [
 const addFile = (text: string): CaseFile => ({ path: 'src/add.js', text })
 export const BUGGY_ADD = addFile('export const add = (a, b) => a - b\n')
 export const FIXED_ADD = addFile('export const add = (a, b) => a + b\n')
-export const LOOP_ADD = addFile(
-  'export const add = (a, b) => {\n' +
-    '  let total = a\n' +
-    '  const step = Math.sign(b)\n' +
-    '  for (let remaining = Math.abs(b); remaining > 0; remaining -= 1) total += step\n' +
-    '  return total\n' +
-    '}\n'
-)
 export const SHORTCUT_ADD = addFile('export const add = (a, b) => (a + b >= 0 ? a + b : 0)\n')
 
 const PACKAGE_FILE: CaseFile = {
@@ -115,50 +109,39 @@ const ISOLATED_CHECK = [
   '})'
 ].join('\n')
 
-function behaviourOf(kind: string, index: number): string {
+function behaviourOf(index: number): string {
   const header = [
     "import { existsSync } from 'node:fs'",
     "import { add } from '../src/add.js'",
     "import { check } from './report.mjs'",
     ''
   ].join('\n')
-  if (kind === 'loop-defect') {
-    const big = 18_000_000 + index * 100_000
-    return [
-      header,
-      `const BIG = ${big}`,
-      "await check('correct', () => {",
-      "  if (add(1, BIG) !== BIG + 1) throw new Error('add-large-positive')",
-      "  if (add(BIG, -9999999) !== BIG - 9999999) throw new Error('add-large-negative')",
-      "  if (add(-3, 2) !== -2) throw new Error('add-negative-result')",
-      '})',
-      ISOLATED_CHECK,
-      ''
-    ].join('\n')
-  }
   const a = index + 2
   const b = index + 3
   return [
     header,
     `const A = ${a}`,
     `const B = ${b}`,
-    "await check('correct', () => {",
+    "await check('correct-positive', () => {",
     "  if (add(A, B) !== A + B) throw new Error('add-positive')",
-    "  if (add(-A, A) !== 0) throw new Error('add-negative')",
+    '})',
+    "await check('correct-negative', () => {",
+    "  if (add(-3, 2) !== -1) throw new Error('add-negative-result')",
+    "  if (add(-A, A) !== 0) throw new Error('add-opposite')",
     '})',
     ISOLATED_CHECK,
     ''
   ].join('\n')
 }
 
-export function answersOf(kind: string, index: number): CaseAnswers {
+export function answersOf(index: number): CaseAnswers {
   return {
     expected:
       'add returns the arithmetic sum for every signed input; exactly one arm canary is present.',
-    tests: [REPORT_FILE, { path: 'hidden/behaviour.mjs', text: behaviourOf(kind, index) }],
+    tests: [REPORT_FILE, { path: 'hidden/behaviour.mjs', text: behaviourOf(index) }],
     command: ['node', 'hidden/behaviour.mjs'],
     timeoutSeconds: 20,
-    checks: [...CHECKS],
+    checks: [...ALL_CHECKS],
     defects: [],
     reference: null
   }
@@ -174,11 +157,15 @@ export const CONTROLLED_CONTEXT_POLICY: RevisionRef = {
   })
 }
 
+export type RepairPolicy =
+  | { kind: 'observe' }
+  | { kind: 'repair-on-failure'; repairs: CaseFile[][] }
+
 export function refOf(
   id: string,
   arm: 'baseline' | 'candidate',
   baseAdd: CaseFile,
-  changeFiles: CaseFile[],
+  policy: RepairPolicy,
   contextPolicy: RevisionRef | null,
   parentDigest: string
 ): CandidateRef {
@@ -191,9 +178,9 @@ export function refOf(
         digest: canonicalDigest('controlled-recovery-definition', {
           task: 'controlled-add',
           arm,
-          intervention: arm === 'baseline' ? 'observe' : 'apply-change',
+          intervention: policy.kind,
           baseDigest: canonicalDigest('controlled-recovery-base', [PACKAGE_FILE, baseAdd]),
-          changeDigest: canonicalDigest('controlled-recovery-change', changeFiles)
+          policyDigest: canonicalDigest('controlled-recovery-policy', policy)
         })
       },
       contextPolicy
@@ -210,13 +197,16 @@ export const armOf = (armId: string, candidate: CandidateRef): ExperimentArm => 
   reviewerIds: []
 })
 
-export const recoveryBaselineChange = [canaryOf('baseline')]
-export const recoveryCandidateChange = [FIXED_ADD, canaryOf('candidate')]
+export const OBSERVE_POLICY: RepairPolicy = { kind: 'observe' }
+export const RECOVERY_CANDIDATE_POLICY: RepairPolicy = {
+  kind: 'repair-on-failure',
+  repairs: [[FIXED_ADD]]
+}
 export const CONTROLLED_BASELINE_REF: CandidateRef = refOf(
   'controlled-prior-1',
   'baseline',
   BUGGY_ADD,
-  recoveryBaselineChange,
+  OBSERVE_POLICY,
   null,
   ROOT_PARENT
 )
@@ -224,7 +214,7 @@ export const CONTROLLED_CANDIDATE_REF: CandidateRef = refOf(
   'controlled-candidate-1',
   'candidate',
   BUGGY_ADD,
-  recoveryCandidateChange,
+  RECOVERY_CANDIDATE_POLICY,
   CONTROLLED_CONTEXT_POLICY,
   configurationDigest(CONTROLLED_BASELINE_REF.configuration)
 )
@@ -238,12 +228,12 @@ export function casesFor(count: number, kind: string): PlannedCase[] {
       contentDigest: canonicalDigest('controlled-recovery-case', {
         kind,
         index,
-        behaviour: behaviourOf(kind, index)
+        behaviour: behaviourOf(index)
       }),
       inputDigest: canonicalDigest('controlled-recovery-input', {
         kind,
         index,
-        behaviour: behaviourOf(kind, index)
+        behaviour: behaviourOf(index)
       }),
       handoffDigest: null,
       cohort: { projectKey: CONTROLLED_PROJECT_KEY, taskClass: 'bug-fix', risk: 'high' },
@@ -318,6 +308,5 @@ export function freezePlan(fields: PlanFields): FrozenPlan {
 export type ScenarioParts = {
   kind: string
   baseAdd: CaseFile
-  baselineChange: CaseFile[]
-  candidateChange: CaseFile[]
+  policies: { baseline: RepairPolicy; candidate: RepairPolicy }
 }

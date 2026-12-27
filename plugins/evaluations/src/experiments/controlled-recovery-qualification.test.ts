@@ -32,10 +32,25 @@ import {
   CONTROLLED_CONTEXT_POLICY,
   CONTROLLED_DEPLOYMENT_ID,
   CONTROLLED_PROJECT_KEY,
-  CONTROLLED_PROVIDERS_DIGEST,
   controlledRecoveryQualification,
   type ControlledQualification
-} from './controlled-recovery-qualification'
+} from './controlled-recovery-qualification.fixture'
+import { executeTrial, runExecutorScenario } from './controlled-recovery-executor.fixture'
+import {
+  BUGGY_ADD,
+  FIXED_ADD,
+  OBSERVE_POLICY,
+  RECOVERY_CANDIDATE_POLICY,
+  SHORTCUT_ADD,
+  answersOf,
+  armOf,
+  canaryOf,
+  casesFor,
+  freezePlan,
+  participantOf,
+  qualityMetrics,
+  type ScenarioParts
+} from './controlled-recovery-fixtures.fixture'
 
 let qualification: ControlledQualification
 
@@ -77,22 +92,39 @@ describe('controlled recovery qualification (real command executor)', () => {
       verdict: { outcome: 'eligible', coverage: { units: 20, completePairs: 20, omittedPairs: 0 } }
     })
     expect(recovery?.primaryEffect?.low).toBeGreaterThan(0)
-    expect(recovery?.arms.baseline.checksPassed).toBe(20)
-    expect(recovery?.arms.candidate.checksPassed).toBe(40)
+    expect(recovery?.arms.baseline.correctPassed).toBe(0)
+    expect(recovery?.arms.baseline.correctTotal).toBe(40)
+    expect(recovery?.arms.candidate.correctPassed).toBe(40)
+    expect(recovery?.arms.baseline.logicalSteps).toBe(80)
+    expect(recovery?.arms.candidate.logicalSteps).toBe(100)
+    expect(recovery?.arms.candidate.policy).toMatchObject({
+      initialFailures: 20,
+      interventionsApplied: 20,
+      recoveries: 20,
+      missedRecoveries: 0
+    })
+    expect(recovery?.arms.baseline.policy).toMatchObject({
+      interventionsApplied: 0,
+      missedRecoveries: 20
+    })
 
     const noEffect = scenarioOf('no-effect')
     expect(noEffect?.verdict.outcome).toBe('rejected')
     expect(noEffect?.verdict.reasonCodes).toContain('no_improvement')
-    expect(noEffect?.arms.baseline.checksPassed).toBe(40)
-    expect(noEffect?.arms.candidate.checksPassed).toBe(40)
+    expect(noEffect?.arms.baseline.correctPassed).toBe(40)
+    expect(noEffect?.arms.candidate.correctPassed).toBe(40)
+    expect(noEffect?.arms.candidate.policy.interventionsApplied).toBe(0)
+    expect(noEffect?.arms.candidate.logicalSteps).toBe(80)
 
     const cheaper = scenarioOf('cheaper-but-unsafe')
     expect(cheaper?.verdict.outcome).toBe('rejected')
     expect(cheaper?.verdict.reasonCodes).toContain('metric_worse')
-    expect(cheaper?.arms.candidate.checksPassed).toBeLessThan(
-      cheaper?.arms.baseline.checksPassed ?? 0
-    )
-    expect(cheaper?.arms.candidate.activeMs).toBeLessThan(cheaper?.arms.baseline.activeMs ?? 0)
+    expect(cheaper?.arms.baseline.correctPassed).toBe(20)
+    expect(cheaper?.arms.candidate.correctPassed).toBe(10)
+    expect(cheaper?.arms.baseline.logicalSteps).toBe(80)
+    expect(cheaper?.arms.candidate.logicalSteps).toBe(50)
+    expect(cheaper?.arms.baseline.policy.recoveries).toBe(10)
+    expect(cheaper?.arms.candidate.policy.missedRecoveries).toBe(10)
 
     const underpowered = scenarioOf('underpowered-inconclusive')
     expect(underpowered?.verdict.outcome).toBe('inconclusive')
@@ -188,28 +220,18 @@ describe('controlled recovery qualification (real command executor)', () => {
 
     const first = new EvaluationsDb(directory)
     const records = readableRecords(first)
-    expect(
-      openDeployment(
-        records,
-        CONTROLLED_PROJECT_KEY,
-        frozen.frozen,
-        1_000,
-        CONTROLLED_PROVIDERS_DIGEST
-      )
-    ).toEqual({ ok: true, isNew: true })
+    expect(openDeployment(records, CONTROLLED_PROJECT_KEY, frozen.frozen, 1_000, null)).toEqual({
+      ok: true,
+      isNew: true
+    })
     const opened = loadDeployment(records, key)?.state
     expect(opened?.phase).toBe('shadow')
     expect(opened?.selectionDigest).toBe(plan.priorDigest)
     expect(opened?.selectionDigest).not.toBe(plan.candidateDigest)
-    expect(
-      openDeployment(
-        records,
-        CONTROLLED_PROJECT_KEY,
-        frozen.frozen,
-        1_100,
-        CONTROLLED_PROVIDERS_DIGEST
-      )
-    ).toEqual({ ok: true, isNew: false })
+    expect(openDeployment(records, CONTROLLED_PROJECT_KEY, frozen.frozen, 1_100, null)).toEqual({
+      ok: true,
+      isNew: false
+    })
 
     const tamperedFile = {
       ...qualification.deploymentPlanFile,
@@ -233,7 +255,7 @@ describe('controlled recovery qualification (real command executor)', () => {
       CONTROLLED_PROJECT_KEY,
       tamperedFrozen.frozen,
       1_200,
-      CONTROLLED_PROVIDERS_DIGEST
+      null
     )
     expect(changedOpen.ok).toBe(false)
     if (!changedOpen.ok) {
@@ -265,15 +287,11 @@ describe('controlled recovery qualification (real command executor)', () => {
       isNew: false
     })
 
-    expect(
-      assignUnit(records, key, 'unit-1', reviewer, 6_000, CONTROLLED_PROVIDERS_DIGEST, false)
-    ).toMatchObject({
+    expect(assignUnit(records, key, 'unit-1', reviewer, 6_000, null, false)).toMatchObject({
       ok: true,
       assignment: { arm: 'shadow' }
     })
-    expect(
-      assignUnit(records, key, 'unit-2', reviewer, 6_100, CONTROLLED_PROVIDERS_DIGEST, false)
-    ).toMatchObject({
+    expect(assignUnit(records, key, 'unit-2', reviewer, 6_100, null, false)).toMatchObject({
       ok: true,
       assignment: { arm: 'shadow' }
     })
@@ -300,15 +318,7 @@ describe('controlled recovery qualification (real command executor)', () => {
     expect(rolledBack?.events.map(({ type }) => type)).toEqual(
       expect.arrayContaining(['opened', 'assigned', 'outcome', 'rolled-back'])
     )
-    const lateAssign = assignUnit(
-      records,
-      key,
-      'unit-3',
-      reviewer,
-      6_800,
-      CONTROLLED_PROVIDERS_DIGEST,
-      false
-    )
+    const lateAssign = assignUnit(records, key, 'unit-3', reviewer, 6_800, null, false)
     expect(lateAssign.ok).toBe(false)
     if (!lateAssign.ok) {
       expect(lateAssign.reasons.map(({ code }) => code)).toContain('deployment_stopped')
@@ -317,7 +327,7 @@ describe('controlled recovery qualification (real command executor)', () => {
       operationId: 'controlled-op-1',
       unitId: 'unit-1',
       now: 6_900,
-      providersNow: CONTROLLED_PROVIDERS_DIGEST,
+      providersNow: null,
       hasActiveCorrection: false,
       hostOptedOut: false,
       verdict
@@ -342,13 +352,7 @@ describe('controlled recovery qualification (real command executor)', () => {
     const outageDb = new EvaluationsDb(null)
     const outageRecords = readableRecords(outageDb)
     expect(
-      openDeployment(
-        outageRecords,
-        CONTROLLED_PROJECT_KEY,
-        frozen.frozen,
-        1_000,
-        CONTROLLED_PROVIDERS_DIGEST
-      )
+      openDeployment(outageRecords, CONTROLLED_PROJECT_KEY, frozen.frozen, 1_000, null)
     ).toEqual({ ok: true, isNew: true })
     outageDb.close()
     expect(
@@ -366,7 +370,7 @@ describe('controlled recovery qualification (real command executor)', () => {
     const disabled = decideAdmission({
       unitId: 'unit-1',
       now: 7_200,
-      providersNow: CONTROLLED_PROVIDERS_DIGEST,
+      providersNow: null,
       hasActiveCorrection: false,
       hostOptedOut: true,
       verdict,
@@ -378,5 +382,54 @@ describe('controlled recovery qualification (real command executor)', () => {
     if (!disabledApproval.ok) {
       expect(disabledApproval.reasons.map(({ code }) => code)).toContain('deployment_disabled')
     }
+  })
+
+  it('passes the reference baseline against the corrected oracle independently', async () => {
+    const reference = await executeTrial({
+      participant: participantOf(FIXED_ADD),
+      answers: answersOf(0),
+      submission: { kind: 'files', files: [canaryOf('candidate')] }
+    })
+    expect(reference).toMatchObject({
+      correctPassed: 2,
+      correctTotal: 2,
+      isolatedPassed: true,
+      unavailable: null
+    })
+    const partial = await executeTrial({
+      participant: participantOf(SHORTCUT_ADD),
+      answers: answersOf(0),
+      submission: { kind: 'files', files: [canaryOf('candidate')] }
+    })
+    expect(partial.correctPassed).toBe(1)
+    expect(partial.failedCorrectChecks).toEqual(['correct-negative'])
+  })
+
+  it('executes nothing beyond a cancelled allowance', async () => {
+    const frozen = freezePlan({
+      experimentId: 'controlled-cancel-1',
+      baseline: armOf('baseline', CONTROLLED_BASELINE_REF),
+      candidates: [armOf('candidate', CONTROLLED_CANDIDATE_REF)],
+      cases: casesFor(3, 'defect'),
+      metrics: qualityMetrics,
+      minimumUnits: 3
+    })
+    const parts: ScenarioParts = {
+      kind: 'defect',
+      baseAdd: BUGGY_ADD,
+      policies: { baseline: OBSERVE_POLICY, candidate: RECOVERY_CANDIDATE_POLICY }
+    }
+    let stageCalls = 0
+    const { ledger, outcomes } = await runExecutorScenario(frozen, parts, {
+      stopAfterRecorded: 2,
+      executeStage: async (fixture) => {
+        stageCalls += 1
+        return executeTrial(fixture)
+      }
+    })
+    expect(ledger.phase).toBe('cancelled')
+    expect(outcomes).toHaveLength(2)
+    expect(stageCalls).toBe(outcomes.reduce((sum, entry) => sum + entry.outcome.stages, 0))
+    expect(stageCalls).toBeLessThan(12)
   })
 })

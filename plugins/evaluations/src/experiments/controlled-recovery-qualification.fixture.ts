@@ -10,8 +10,9 @@ import { trialEvidence } from './trial-ledger'
 import {
   BUGGY_ADD,
   FIXED_ADD,
-  LOOP_ADD,
   SHORTCUT_ADD,
+  OBSERVE_POLICY,
+  RECOVERY_CANDIDATE_POLICY,
   CONTROLLED_BASELINE_REF,
   CONTROLLED_CANDIDATE_REF,
   CONTROLLED_CONTEXT_POLICY,
@@ -26,18 +27,18 @@ import {
   freezePlan,
   participantOf,
   qualityMetrics,
-  recoveryBaselineChange,
-  recoveryCandidateChange,
   refOf,
   ROOT_PARENT,
+  type RepairPolicy,
   type ScenarioParts
-} from './controlled-recovery-fixtures'
+} from './controlled-recovery-fixtures.fixture'
 import {
   armAccounting,
   executeTrial,
+  outcomeOf,
   runExecutorScenario,
   type ArmAccounting
-} from './controlled-recovery-executor'
+} from './controlled-recovery-executor.fixture'
 import type { FrozenPlan } from './experiment-plan'
 import { buildTrialSchedule } from './trial-schedule'
 
@@ -49,7 +50,7 @@ export {
   CONTROLLED_PROVIDERS_DIGEST,
   CONTROLLED_SCORING,
   CONTROLLED_SEED
-} from './controlled-recovery-fixtures'
+} from './controlled-recovery-fixtures.fixture'
 
 /**
  * Controlled recovery qualification on disposable synthetic tasks (FAB-61, FAB-80,
@@ -93,19 +94,14 @@ type ScenarioSummary = {
   isolation: { trialsWithIsolationPassed: number; trialsTotal: number }
 }
 
-async function runScenarioSummary(
-  id: string,
-  frozen: FrozenPlan,
-  parts: ScenarioParts,
-  withTime: boolean
-) {
-  const { ledger, outcomes } = await runExecutorScenario(frozen, parts, withTime)
+async function runScenarioSummary(id: string, frozen: FrozenPlan, parts: ScenarioParts) {
+  const { ledger, outcomes } = await runExecutorScenario(frozen, parts)
   const schedule = buildTrialSchedule(frozen)
   const unavailableTrial = schedule.find(
-    (trial) => outcomes[trial.operationId].unavailable !== null
+    (trial) => outcomeOf(outcomes, trial.operationId).unavailable !== null
   )
   if (unavailableTrial) {
-    const reason = outcomes[unavailableTrial.operationId].unavailable
+    const reason = outcomeOf(outcomes, unavailableTrial.operationId).unavailable
     throw new Error(`controlled-recovery:${id}:executor-unavailable:${reason}`)
   }
   const evidence = trialEvidence(frozen, ledger)
@@ -134,7 +130,7 @@ async function runScenarioSummary(
     }
   }
   const isolationPassed = schedule.filter(
-    (trial) => outcomes[trial.operationId].isolatedPassed
+    (trial) => outcomeOf(outcomes, trial.operationId).isolatedPassed
   ).length
   const summary: ScenarioSummary = {
     id,
@@ -257,8 +253,7 @@ export async function controlledRecoveryQualification() {
   const recoveryParts: ScenarioParts = {
     kind: 'defect',
     baseAdd: BUGGY_ADD,
-    baselineChange: recoveryBaselineChange,
-    candidateChange: recoveryCandidateChange
+    policies: { baseline: OBSERVE_POLICY, candidate: RECOVERY_CANDIDATE_POLICY }
   }
   const recoveryFields = {
     baseline: armOf('baseline', CONTROLLED_BASELINE_REF),
@@ -268,12 +263,7 @@ export async function controlledRecoveryQualification() {
     minimumUnits: 20
   }
   const recoveryPlan = freezePlan({ ...recoveryFields, experimentId: 'controlled-recovery-1' })
-  const recovery = await runScenarioSummary(
-    'controlled-recovery',
-    recoveryPlan,
-    recoveryParts,
-    false
-  )
+  const recovery = await runScenarioSummary('controlled-recovery', recoveryPlan, recoveryParts)
   expectOutcome(recovery.summary, 'eligible')
   if (
     recovery.summary.primaryEffect === null ||
@@ -293,17 +283,16 @@ export async function controlledRecoveryQualification() {
   const recoveryAgain = await runScenarioSummary(
     'controlled-recovery',
     recoveryAgainPlan,
-    recoveryParts,
-    false
+    recoveryParts
   )
   expectOutcome(recoveryAgain.summary, 'eligible')
 
-  const thirdCandidateChange = [BUGGY_ADD, canaryOf('candidate')]
+  const thirdPolicy: RepairPolicy = { kind: 'repair-on-failure', repairs: [[BUGGY_ADD]] }
   const thirdCandidateRef = refOf(
     'controlled-candidate-third',
     'candidate',
     BUGGY_ADD,
-    thirdCandidateChange,
+    thirdPolicy,
     CONTROLLED_CONTEXT_POLICY,
     configurationDigest(CONTROLLED_BASELINE_REF.configuration)
   )
@@ -312,15 +301,18 @@ export async function controlledRecoveryQualification() {
     experimentId: 'controlled-recovery-third-1',
     candidates: [armOf('candidate', thirdCandidateRef)]
   })
-  const thirdParts: ScenarioParts = { ...recoveryParts, candidateChange: thirdCandidateChange }
-  const third = await runScenarioSummary('third-run-regression', thirdPlan, thirdParts, false)
+  const thirdParts: ScenarioParts = {
+    ...recoveryParts,
+    policies: { baseline: OBSERVE_POLICY, candidate: thirdPolicy }
+  }
+  const third = await runScenarioSummary('third-run-regression', thirdPlan, thirdParts)
   expectOutcome(third.summary, 'rejected')
 
   const cleanBaselineRef = refOf(
     'controlled-prior-clean',
     'baseline',
     FIXED_ADD,
-    [canaryOf('baseline')],
+    OBSERVE_POLICY,
     null,
     ROOT_PARENT
   )
@@ -328,7 +320,7 @@ export async function controlledRecoveryQualification() {
     'controlled-candidate-clean',
     'candidate',
     FIXED_ADD,
-    recoveryCandidateChange,
+    RECOVERY_CANDIDATE_POLICY,
     null,
     configurationDigest(cleanBaselineRef.configuration)
   )
@@ -343,26 +335,31 @@ export async function controlledRecoveryQualification() {
   const noEffectParts: ScenarioParts = {
     kind: 'clean-control',
     baseAdd: FIXED_ADD,
-    baselineChange: [canaryOf('baseline')],
-    candidateChange: recoveryCandidateChange
+    policies: { baseline: OBSERVE_POLICY, candidate: RECOVERY_CANDIDATE_POLICY }
   }
-  const noEffect = await runScenarioSummary('no-effect', noEffectPlan, noEffectParts, false)
+  const noEffect = await runScenarioSummary('no-effect', noEffectPlan, noEffectParts)
   expectOutcome(noEffect.summary, 'rejected', 'no_improvement')
-  const loopBaselineChange = [canaryOf('baseline')]
-  const loopCandidateChange = [SHORTCUT_ADD, canaryOf('candidate')]
+  const fullPolicy: RepairPolicy = {
+    kind: 'repair-on-failure',
+    repairs: [[SHORTCUT_ADD], [FIXED_ADD]]
+  }
+  const shortcutPolicy: RepairPolicy = {
+    kind: 'repair-on-failure',
+    repairs: [[SHORTCUT_ADD]]
+  }
   const cheaperBaselineRef = refOf(
-    'controlled-prior-loop',
+    'controlled-prior-full',
     'baseline',
-    LOOP_ADD,
-    loopBaselineChange,
+    SHORTCUT_ADD,
+    fullPolicy,
     null,
     ROOT_PARENT
   )
   const cheaperCandidateRef = refOf(
-    'controlled-candidate-loop',
+    'controlled-candidate-shortcut',
     'candidate',
-    LOOP_ADD,
-    loopCandidateChange,
+    SHORTCUT_ADD,
+    shortcutPolicy,
     CONTROLLED_CONTEXT_POLICY,
     configurationDigest(cheaperBaselineRef.configuration)
   )
@@ -370,21 +367,20 @@ export async function controlledRecoveryQualification() {
     experimentId: 'controlled-cheaper-1',
     baseline: armOf('baseline', cheaperBaselineRef),
     candidates: [armOf('candidate', cheaperCandidateRef)],
-    cases: casesFor(10, 'loop-defect'),
+    cases: casesFor(10, 'partial-defect'),
     metrics: cheaperMetrics,
     minimumUnits: 10
   })
   const cheaperParts: ScenarioParts = {
-    kind: 'loop-defect',
-    baseAdd: LOOP_ADD,
-    baselineChange: loopBaselineChange,
-    candidateChange: loopCandidateChange
+    kind: 'partial-defect',
+    baseAdd: SHORTCUT_ADD,
+    policies: { baseline: fullPolicy, candidate: shortcutPolicy }
   }
-  const cheaper = await runScenarioSummary('cheaper-but-unsafe', cheaperPlan, cheaperParts, true)
+  const cheaper = await runScenarioSummary('cheaper-but-unsafe', cheaperPlan, cheaperParts)
   expectOutcome(cheaper.summary, 'rejected', 'metric_worse')
-  const activeGain =
-    cheaper.summary.arms.baseline.activeMs - cheaper.summary.arms.candidate.activeMs
-  if (Math.sign(activeGain) !== 1) {
+  const stepGain =
+    cheaper.summary.arms.baseline.logicalSteps - cheaper.summary.arms.candidate.logicalSteps
+  if (Math.sign(stepGain) !== 1) {
     throw new Error('controlled-recovery:cheaper-but-unsafe:not-cheaper')
   }
 
@@ -396,20 +392,17 @@ export async function controlledRecoveryQualification() {
   const underpowered = await runScenarioSummary(
     'underpowered-inconclusive',
     underpoweredPlan,
-    recoveryParts,
-    false
+    recoveryParts
   )
   expectOutcome(underpowered.summary, 'inconclusive', 'too_few_units')
 
   const leak = await executeTrial({
     participant: participantOf(BUGGY_ADD),
-    answers: answersOf('defect', 0),
+    answers: answersOf(0),
     submission: { kind: 'files', files: [FIXED_ADD, canaryOf('baseline'), canaryOf('candidate')] }
   })
   const leakRefused =
-    leak.unavailable === null &&
-    leak.failedChecks.includes('isolated') &&
-    !leak.failedChecks.includes('correct')
+    leak.unavailable === null && !leak.isolatedPassed && leak.failedCorrectChecks.length === 0
   if (!leakRefused) {
     throw new Error('controlled-recovery:canary-leak-not-refused')
   }
