@@ -17,8 +17,7 @@ import {
 
 const { requests, events } = PINNED_CONTEXT_CONTRACT
 
-const counted = (count: number, one: string, many = `${one}s`): string =>
-  `${count} ${count === 1 ? one : many}`
+const counted = (count: number, one: string): string => `${count} ${one}${count === 1 ? '' : 's'}`
 
 /** The chat's own words for the last request. What only people may see isn't counted here: an agent
  *  can read this row. */
@@ -93,7 +92,7 @@ export function pinnedContextModule(
         call.note(
           answer.status === 'available'
             ? answer.unresolved.length > 0
-              ? `Agent resources: ${counted(answer.items.length, 'offered', 'offered')} and ${counted(answer.unresolved.length, 'required input')} unresolved.`
+              ? `Agent resources: ${answer.items.length} offered and ${counted(answer.unresolved.length, 'required input')} unresolved.`
               : null
             : answer.status === 'denied'
               ? 'Agent resources are unavailable: Project Resources did not answer.'

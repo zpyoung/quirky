@@ -70,10 +70,10 @@ describe('pinned-context manifest request', () => {
   it('pluralizes the unresolved note for zero, one and many', () => {
     const mod = pinnedContextModule(chatContext(), async () => available)
     const notes: (string | null)[] = []
-    const noted = {
+    const noted: HostModuleCall = {
       ...call,
-      note: (text: string | null) => notes.push(text)
-    } as unknown as HostModuleCall
+      note: (text) => notes.push(text)
+    }
     const answer = (offered: number, unresolved: number) => ({
       ...available,
       items: Array.from({ length: offered }, () => available.items).flat(),
