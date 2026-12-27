@@ -44,3 +44,27 @@ export function thresholdOf(pattern: ProgressFinding['pattern']): number {
 }
 
 export const CONFIDENCE_RANK = { high: 3, medium: 2, low: 1 } as const
+
+const SCOPE_REASON_TEXT: Record<string, string> = {
+  'outside-allowed-paths': 'some changed files are outside this objective’s allowed paths',
+  'outside-workspace': 'some changed files are outside the workspace',
+  'changed-by-unknown-owner':
+    'some changed files were made by an unknown owner, so the gain cannot be attributed to this objective',
+  'structural-change':
+    'some changed files are structural changes the host cannot attribute cleanly',
+  'possible-rename': 'the changes look like a rename, which cannot be attributed cleanly',
+  'no-changed-files': 'no host-observed changed files support the improvement',
+  'scope-unavailable': 'no host-observed scope evidence is available for this objective',
+  'allowed-paths-invalid': 'the objective’s allowed paths are unusable'
+}
+
+/** Why a verified improvement did not count as progress: counts only, never paths. */
+export function scopeSuppressionText(
+  reason: string,
+  changedCount: number,
+  outsideCount: number
+): string {
+  const detail = SCOPE_REASON_TEXT[reason] ?? reason
+  const outside = outsideCount > 0 ? `, ${outsideCount} outside the allowed scope` : ''
+  return `Observation: a verified improvement was not counted as progress for this objective (${detail}; ${changedCount} changed file(s) observed${outside}). No action taken.`
+}

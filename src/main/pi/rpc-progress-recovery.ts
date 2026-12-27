@@ -1,8 +1,9 @@
 import type { ProgressFinding } from '../../packages/plugin-sdk/progress-matcher'
-import { sha256 } from '../../shared/sha256'
+import { sha256Hex } from '../../shared/sha256'
 import type { JsonlRpcRecord } from '../jsonl-rpc/peer'
 import type { PiRpcProgressObserver } from './rpc-progress-observer'
 import { ingestCheckpointDelta, type PiCheckpointDelta } from './rpc-session-progress'
+import { PiScopeSuppressionNotes } from './rpc-progress-scope-notes'
 import {
   CHECKPOINT_SURFACE_UNAVAILABLE,
   CONFIDENCE_RANK,
@@ -105,12 +106,6 @@ const DECISION_LIMIT = 128
 const LADDER = ['advice', 'alternative', 'consult', 'fresh-context', 'restore'] as const
 const GUIDANCE_STEPS: Record<string, boolean> = { advice: true, alternative: true }
 
-function digestHex(value: string): string {
-  return Array.from(sha256(new TextEncoder().encode(value)), (byte) =>
-    byte.toString(16).padStart(2, '0')
-  ).join('')
-}
-
 /**
  * The one delivery owner for Pi progress guidance and bounded recovery (FAB-56, FAB-77). It
  * revalidates matcher evidence at each idle turn boundary and shows at most one note per
@@ -123,6 +118,7 @@ function digestHex(value: string): string {
  */
 export class PiRpcProgressRecovery {
   private readonly actedDigests = new Set<string>()
+  private readonly scopeNotes: PiScopeSuppressionNotes
   private readonly lastActedByFinding = new Map<string, string>()
   private readonly stepByFinding = new Map<string, number>()
   private readonly decisionsList: PiProgressDecision[] = []
@@ -146,11 +142,15 @@ export class PiRpcProgressRecovery {
   private lastMode: PiProgressMode
 
   constructor(private readonly options: PiRpcProgressRecoveryOptions) {
+    this.scopeNotes = new PiScopeSuppressionNotes(this.options.observer, (reason) =>
+      this.record('suppressed', 'none', reason, null, null)
+    )
     this.lastMode = this.mode()
   }
 
   clearPending(): void {
     this.pending = null
+    this.scopeNotes.clear()
     this.generation += 1
   }
 
@@ -213,7 +213,7 @@ export class PiRpcProgressRecovery {
       finding.lastIndex,
       finding.firstIndex
     ]
-    return digestHex(JSON.stringify(parts))
+    return sha256Hex(JSON.stringify(parts))
   }
 
   private marker(short: string): string {
@@ -381,7 +381,9 @@ export class PiRpcProgressRecovery {
       this.record('suppressed', pending.step, 'session_ended', pending.finding, pending.key)
       return null
     }
-    ingestCheckpointDelta(this.options.observer, guard, pending.scope, mode, this.now())
+    this.scopeNotes.note(
+      ingestCheckpointDelta(this.options.observer, guard, pending.scope, mode, this.now())
+    )
     if (guard.working === true) {
       this.record('suppressed', pending.step, 'pending_work', pending.finding, pending.key)
       return null
@@ -459,7 +461,9 @@ export class PiRpcProgressRecovery {
     // the turn recovers stale findings in this same pass. Ingestion is not guidance: it
     // starts no turn, advances no ladder and reserves nothing.
     const guardStart = await this.readGuard()
-    ingestCheckpointDelta(this.options.observer, guardStart, scope, mode, this.now())
+    this.scopeNotes.note(
+      ingestCheckpointDelta(this.options.observer, guardStart, scope, mode, this.now())
+    )
     const finding = this.strongest(scope)
     if (!finding) {
       return this.record('suppressed', 'none', 'no_verified_finding', null, null)

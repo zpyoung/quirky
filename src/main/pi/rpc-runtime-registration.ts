@@ -27,7 +27,13 @@ import {
 } from '../../shared/pi-candidate-checkpoint'
 import { PI_RPC_RUNTIME_METADATA, piRpcRuntimeMetadata } from './rpc-runtime-metadata'
 import { sharedPiSessionHistory } from './pi-session-history'
-import type { PiCheckpointSnapshot, PiCheckOutcome } from './rpc-session-progress'
+import {
+  judgeCheckpointScope,
+  unknownScopeEvidence,
+  type PiCheckpointSnapshot,
+  type PiCheckOutcome,
+  type PiScopeFile
+} from './rpc-session-progress'
 import type { CheckEvidenceNow } from '../native-chat/check-plan/host-check-plan'
 import { sha256 } from '../../shared/sha256'
 
@@ -46,6 +52,12 @@ export type PiCheckpointSnapshotHost = {
   }
   candidateCheckpoints: {
     objective(params: { sessionId: string }): Promise<PiCandidateObjectiveState>
+    list?: (params: { sessionId: string; objectiveRevision: string }) => Promise<PiCandidateList>
+    preview?: (params: {
+      sessionId: string
+      objectiveRevision: string
+      candidate: number
+    }) => Promise<PiCandidatePreview>
   }
 }
 
@@ -129,13 +141,51 @@ export async function piCheckpointSnapshot(
     return null
   }
   const sorted = [...outcomes].sort((a, b) => a.id.localeCompare(b.id))
+  // Host-observed scope: the candidate preview's changed paths under this exact objective
+  // revision. An older host surface without list/preview, a folder workspace with no pinned
+  // candidate, or a preview that moved between reads stays unknown, never a gain.
+  const scopeFiles: PiScopeFile[] = []
+  let scope = unknownScopeEvidence('scope-unavailable')
+  if (typeof checkpoints.list === 'function' && typeof checkpoints.preview === 'function') {
+    try {
+      const listed = await checkpoints.list({
+        sessionId,
+        objectiveRevision: first.current.revision
+      })
+      const current =
+        listed.candidates.find((candidate) => candidate.roles.includes('current')) ??
+        listed.candidates.at(-1)
+      if (current) {
+        const previewed = await checkpoints.preview({
+          sessionId,
+          objectiveRevision: first.current.revision,
+          candidate: current.reference.candidate
+        })
+        if (
+          previewed.ok &&
+          previewed.reference.objectiveRevision === first.current.revision &&
+          previewed.reference.epoch === listed.epoch
+        ) {
+          scopeFiles.push(...previewed.files)
+          scope = judgeCheckpointScope(first.current.allowedPaths, previewed.files)
+        }
+      }
+    } catch {
+      scope = unknownScopeEvidence('scope-unavailable')
+    }
+  }
+  const scopeBasis = scopeFiles
+    .map((file) => [file.path, file.change, file.owner, file.state].join(':'))
+    .sort()
   const reference = Array.from(
     sha256(
-      new TextEncoder().encode(JSON.stringify([first.current.revision, evidence.input, sorted]))
+      new TextEncoder().encode(
+        JSON.stringify([first.current.revision, evidence.input, sorted, scope, scopeBasis])
+      )
     ),
     (byte) => byte.toString(16).padStart(2, '0')
   ).join('')
-  return { objective: first.current.revision, reference, outcomes: sorted }
+  return { objective: first.current.revision, reference, outcomes: sorted, scope }
 }
 /** The slice of the structured host surface the checkpoint preview reads. `objective` is
  *  optional only so an older host surface without the read keeps the legacy fallback. */

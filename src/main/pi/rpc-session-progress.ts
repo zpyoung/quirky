@@ -5,6 +5,10 @@
  */
 import type { PiProgressGuardState, PiProgressMode } from './rpc-progress-recovery'
 import type { ProviderTimelineEvent } from '../native-chat/agent-session-timeline/provider-timeline-event'
+import {
+  normalizeObjectiveAllowedPath,
+  normalizeObjectiveAllowedPaths
+} from '../../shared/pi-candidate-checkpoint'
 import { sha256 } from '../../shared/sha256'
 
 /** One required check identity in a snapshot: host-judged outcome plus its evidence ref. */
@@ -23,6 +27,95 @@ export type PiCheckpointSnapshot = {
   objective: string
   reference: string
   outcomes: readonly PiCheckOutcome[]
+  /** Host-observed scope of the changed paths behind this snapshot; absent reads as unknown. */
+  scope?: PiScopeEvidence
+}
+
+/** How the host-observed changed paths relate to the objective: counts only, never paths. */
+export type PiScopeEvidence = {
+  verdict: 'in-scope' | 'out-of-scope' | 'unknown'
+  reason: string
+  changedCount: number
+  outsideCount: number
+}
+
+/** One host-observed changed path behind a snapshot, as the candidate preview reports it. */
+export type PiScopeFile = {
+  path: string
+  change: string
+  owner: string
+  state: string
+}
+
+export function unknownScopeEvidence(reason: string): PiScopeEvidence {
+  return { verdict: 'unknown', reason, changedCount: 0, outsideCount: 0 }
+}
+
+/**
+ * Judges host-observed changed paths against the owner's explicit allowed paths for this
+ * exact objective. Only paths the host itself observed changed since the objective's
+ * candidate may be judged here; anything ambiguous (unknown owner, structural change, a
+ * possible rename) stays unknown, and paths outside the allowed set are confirmed
+ * out-of-scope. With no narrower allowed set, the workspace boundary itself is the scope.
+ */
+export function judgeCheckpointScope(
+  allowedPaths: readonly string[] | undefined,
+  files: readonly PiScopeFile[]
+): PiScopeEvidence {
+  const allowed =
+    allowedPaths === undefined ? undefined : normalizeObjectiveAllowedPaths(allowedPaths)
+  if (allowed === null) {
+    return { ...unknownScopeEvidence('allowed-paths-invalid'), changedCount: files.length }
+  }
+  if (files.length === 0) {
+    return unknownScopeEvidence('no-changed-files')
+  }
+  if (files.some((file) => file.state === 'blocked')) {
+    return { ...unknownScopeEvidence('structural-change'), changedCount: files.length }
+  }
+  if (files.some((file) => file.owner !== 'pi')) {
+    return { ...unknownScopeEvidence('changed-by-unknown-owner'), changedCount: files.length }
+  }
+  const invalidCount = files.filter(
+    (file) => normalizeObjectiveAllowedPath(file.path) === null
+  ).length
+  if (invalidCount > 0) {
+    return {
+      verdict: 'out-of-scope',
+      reason: 'outside-workspace',
+      changedCount: files.length,
+      outsideCount: invalidCount
+    }
+  }
+  const outsideCount = files.filter((file) => {
+    const normalized = normalizeObjectiveAllowedPath(file.path)
+    return (
+      normalized !== null &&
+      allowed !== undefined &&
+      allowed.length > 0 &&
+      !allowed.some((entry) => normalized === entry || normalized.startsWith(`${entry}/`))
+    )
+  }).length
+  if (outsideCount > 0) {
+    return {
+      verdict: 'out-of-scope',
+      reason: 'outside-allowed-paths',
+      changedCount: files.length,
+      outsideCount
+    }
+  }
+  const hasCreate = files.some((file) => file.change === 'create')
+  const hasRemove = files.some((file) => file.change === 'remove')
+  if (hasCreate && hasRemove) {
+    return { ...unknownScopeEvidence('possible-rename'), changedCount: files.length }
+  }
+  return {
+    verdict: 'in-scope',
+    reason:
+      allowed !== undefined && allowed.length > 0 ? 'within-allowed-paths' : 'workspace-boundary',
+    changedCount: files.length,
+    outsideCount: 0
+  }
 }
 
 /**
@@ -31,7 +124,11 @@ export type PiCheckpointSnapshot = {
  * validation, and is a no-op once a newer read or a reset has superseded this one.
  */
 export type PiCheckpointDelta = {
+  /** Outcome delta after scope gating: an improvement without in-scope evidence is unknown. */
   delta: 'improved' | 'unchanged' | 'worse' | 'unknown'
+  /** The pre-scope outcome delta, so a scope-suppressed gain can be reported as such. */
+  outcome?: 'improved' | 'unchanged' | 'worse' | 'unknown'
+  scope?: PiScopeEvidence
   reference: string
   snapshot?: PiCheckpointSnapshot
   commit?: () => boolean
@@ -147,15 +244,26 @@ export function createCheckpointDeltaTracker(
         baseline = snap
         return true
       }
+      const scope = snap.scope ?? unknownScopeEvidence('scope-unavailable')
       if (
         baseline === null ||
         baseline.reference === snap.reference ||
         baseline.objective !== snap.objective
       ) {
-        return { delta: 'unknown', reference: snap.reference, snapshot: snap, commit }
+        return {
+          delta: 'unknown',
+          outcome: 'unknown',
+          scope,
+          reference: snap.reference,
+          snapshot: snap,
+          commit
+        }
       }
+      const outcome = compareSnapshots(baseline, snap)
       return {
-        delta: compareSnapshots(baseline, snap),
+        delta: outcome === 'improved' && scope.verdict !== 'in-scope' ? 'unknown' : outcome,
+        outcome,
+        scope,
         reference: snap.reference,
         snapshot: snap,
         commit
@@ -171,14 +279,26 @@ export function createCheckpointDeltaTracker(
  * observer is noted only when that commit installed this read, so an out-of-order
  * completion can neither move the baseline nor emit progress.
  */
+export type PiCheckpointIngestOutcome = {
+  noted: boolean
+  /** The check outcome improved but scope evidence did not confirm it in-scope. */
+  suppressedGainScope: PiScopeEvidence | null
+  reference: string
+}
+
 export function ingestCheckpointDelta(
   observer: PiCheckpointObserver,
   guard: PiProgressGuardState | null,
   scope: string,
   mode: PiProgressMode,
   at: number
-): void {
+): PiCheckpointIngestOutcome {
   const checkpoint = guard?.checkpoint
+  const empty: PiCheckpointIngestOutcome = {
+    noted: false,
+    suppressedGainScope: null,
+    reference: checkpoint?.reference ?? ''
+  }
   if (
     guard === null ||
     checkpoint === undefined ||
@@ -189,12 +309,28 @@ export function ingestCheckpointDelta(
     guard.scope !== scope ||
     observer.objectiveScope() !== scope
   ) {
-    return
+    return empty
   }
   const installed = checkpoint.commit?.() ?? true
-  if (installed && checkpoint.delta !== 'unknown') {
-    observer.noteCheckpointDelta(checkpoint.delta, checkpoint.reference, at)
+  if (!installed) {
+    return empty
   }
+  const evidence = checkpoint.scope ?? unknownScopeEvidence('scope-unavailable')
+  const outcomeDelta = checkpoint.outcome ?? checkpoint.delta
+  if (checkpoint.delta === 'improved' && evidence.verdict !== 'in-scope') {
+    return { noted: false, suppressedGainScope: evidence, reference: checkpoint.reference }
+  }
+  if (outcomeDelta === 'improved' && checkpoint.delta === 'unknown') {
+    return { noted: false, suppressedGainScope: evidence, reference: checkpoint.reference }
+  }
+  if (checkpoint.delta !== 'unknown') {
+    return {
+      noted: observer.noteCheckpointDelta(checkpoint.delta, checkpoint.reference, at),
+      suppressedGainScope: null,
+      reference: checkpoint.reference
+    }
+  }
+  return empty
 }
 
 /** The slice of the timeline lane progress announcements are routed through. */
