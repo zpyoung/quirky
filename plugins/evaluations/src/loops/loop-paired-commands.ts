@@ -252,103 +252,112 @@ export async function handleLoopPairedAction(
             reasons: [{ code: 'loop_history_incomplete', subject: input.projectKey }]
           }
         }
-        // Atomic revalidation immediately before registration: the candidate,
-        // the duplicate guard and intactness are re-queried after every await
-        // above. Register, create and save below run with no further awaits, so
-        // a failure cannot orphan an experiment without its run.
-        const candidateNow = loops
-          .candidates()
-          .find((item) => loopPolicyCandidateDigest(item) === input.candidateDigest)
-        const reasonsNow = candidateNow
-          ? candidateIntactReasons(db, input.projectKey, loops, candidateNow, grantedNow)
-          : [{ code: 'loop_candidate_not_intact', subject: input.candidateDigest }]
-        if (reasonsNow.length > 0) {
-          return { ok: false, reasons: reasonsNow }
+        // Final validation, registration and storing run in one database
+        // transaction (nested store transactions join it): candidate, duplicate
+        // guard, intactness and every pinned case are re-queried inside, and
+        // any refusal or thrown error rolls the registration back with the run,
+        // so a failed start never orphans an experiment without its run.
+        const refused = new Error('loop_start_refused')
+        let refusal: LoopRefusal[] | null = null
+        const bail = (reasons: LoopRefusal[]): never => {
+          refusal = reasons
+          throw refused
         }
-        if (
-          loops
-            .pairedRuns()
-            .some(
-              (run) =>
-                run.candidateDigest === input.candidateDigest &&
-                !loops.comparisons().some((item) => item.runId === run.runId)
+        let run: LoopPairedRun
+        try {
+          run = db.transaction(() => {
+            const pinnedCandidate = loops
+              .candidates()
+              .find((item) => loopPolicyCandidateDigest(item) === input.candidateDigest)
+            if (!pinnedCandidate) {
+              refusal = [{ code: 'loop_candidate_not_intact', subject: input.candidateDigest }]
+              throw refused
+            }
+            const reasonsNow = candidateIntactReasons(
+              db,
+              input.projectKey,
+              loops,
+              pinnedCandidate,
+              grantedNow
             )
-        ) {
-          return {
-            ok: false,
-            reasons: [{ code: 'loop_run_already_open', subject: input.candidateDigest }]
-          }
-        }
-        if (!candidateNow) {
-          return {
-            ok: false,
-            reasons: [{ code: 'loop_candidate_not_intact', subject: input.candidateDigest }]
-          }
-        }
-        const pinnedCandidate = candidateNow
-        // Every pinned case is verified against the freeze and the case store
-        // before registration, so a mismatch leaves no orphan experiment behind.
-        const freeze = datasets.partitions.get(pinnedCandidate.dataset.freezeId)
-        for (const pinned of pinnedCandidate.cases) {
-          let digest: string | null = null
-          let cohortMatches = false
-          try {
-            const stored = datasets.cases.get(pinned.caseKey, pinned.revision)
-            digest = stored.digest
-            cohortMatches =
-              stored.facts.taskClass === pinnedCandidate.cohort.taskClass &&
-              stored.facts.risk === pinnedCandidate.cohort.risk
-          } catch {
-            digest = null
-          }
-          const member = freeze.members.find(
-            (item) =>
-              item.caseKey === pinned.caseKey &&
-              item.revision === pinned.revision &&
-              item.digest === pinned.digest &&
-              item.partition === 'validation'
-          )
-          if (!member || digest !== pinned.digest || !cohortMatches) {
-            return {
-              ok: false,
-              reasons: [{ code: 'loop_run_case_mismatch', subject: pinned.caseKey }]
+            if (reasonsNow.length > 0) {
+              bail(reasonsNow)
             }
-          }
-        }
-        const registered = datasets.experiments.register(
-          pinnedCandidate.dataset.freezeId,
-          'shortlist',
-          [loopArmSubject('candidate', candidatePolicy.data)],
-          loopArmSubject('baseline', baselinePolicy.data)
-        )
-        const tasks = datasets.experiments.evaluatorTasks(registered.experimentId)
-        const cases: LoopPairedRun['cases'] = []
-        for (const pinned of pinnedCandidate.cases) {
-          const task = tasks.find((item) => item.caseKey === pinned.caseKey)
-          if (!task) {
-            return {
-              ok: false,
-              reasons: [{ code: 'loop_run_case_mismatch', subject: pinned.caseKey }]
+            if (
+              loops
+                .pairedRuns()
+                .some(
+                  (item) =>
+                    item.candidateDigest === input.candidateDigest &&
+                    !loops.comparisons().some((comparison) => comparison.runId === item.runId)
+                )
+            ) {
+              bail([{ code: 'loop_run_already_open', subject: input.candidateDigest }])
             }
-          }
-          cases.push({
-            caseKey: pinned.caseKey,
-            revision: pinned.revision,
-            digest: pinned.digest,
-            taskId: task.taskId
+            const freeze = datasets.partitions.get(pinnedCandidate.dataset.freezeId)
+            for (const pinned of pinnedCandidate.cases) {
+              let digest: string | null = null
+              let cohortMatches = false
+              try {
+                const stored = datasets.cases.get(pinned.caseKey, pinned.revision)
+                digest = stored.digest
+                cohortMatches =
+                  stored.facts.taskClass === pinnedCandidate.cohort.taskClass &&
+                  stored.facts.risk === pinnedCandidate.cohort.risk
+              } catch {
+                digest = null
+              }
+              const member = freeze.members.find(
+                (item) =>
+                  item.caseKey === pinned.caseKey &&
+                  item.revision === pinned.revision &&
+                  item.digest === pinned.digest &&
+                  item.partition === 'validation'
+              )
+              if (!member || digest !== pinned.digest || !cohortMatches) {
+                bail([{ code: 'loop_run_case_mismatch', subject: pinned.caseKey }])
+              }
+            }
+            const registered = datasets.experiments.register(
+              pinnedCandidate.dataset.freezeId,
+              'shortlist',
+              [loopArmSubject('candidate', candidatePolicy.data)],
+              loopArmSubject('baseline', baselinePolicy.data)
+            )
+            const tasks = datasets.experiments.evaluatorTasks(registered.experimentId)
+            const cases: LoopPairedRun['cases'] = []
+            for (const pinned of pinnedCandidate.cases) {
+              const task = tasks.find((item) => item.caseKey === pinned.caseKey)
+              if (!task) {
+                refusal = [{ code: 'loop_run_case_mismatch', subject: pinned.caseKey }]
+                throw refused
+              }
+              cases.push({
+                caseKey: pinned.caseKey,
+                revision: pinned.revision,
+                digest: pinned.digest,
+                taskId: task.taskId
+              })
+            }
+            const created = createLoopPairedRun({
+              runId: `looprun-${randomUUID()}`,
+              candidate: pinnedCandidate,
+              candidateDigest: input.candidateDigest,
+              datasetExperimentId: registered.experimentId,
+              cases,
+              baselinePolicy: baselinePolicy.data,
+              candidatePolicy: candidatePolicy.data,
+              now: Date.now()
+            })
+            loops.savePairedRun(created, Date.now())
+            return created
           })
+        } catch (error) {
+          if (error === refused && refusal !== null) {
+            return { ok: false, reasons: refusal }
+          }
+          throw error
         }
-        const run = createLoopPairedRun({
-          runId: `looprun-${randomUUID()}`,
-          candidate: pinnedCandidate,
-          candidateDigest: input.candidateDigest,
-          datasetExperimentId: registered.experimentId,
-          cases,
-          baselinePolicy: baselinePolicy.data,
-          candidatePolicy: candidatePolicy.data,
-          now: Date.now()
-        })
-        loops.savePairedRun(run, Date.now())
         return { ok: true, run }
       }
       const found = runKnown(input.runId)
@@ -376,11 +385,25 @@ export async function handleLoopPairedAction(
         }
         return { ok: true, closed: folders.length }
       }
+      const drift = () => loopArmBindingDrift(run).map((code) => ({ code, subject: run.runId }))
       // A derived comparison is immutable: derive returns it as-is forever, and
       // every other action on a closed run is refused before any new work.
       const existingComparison = loops.comparisons().find((item) => item.runId === run.runId)
       if (existingComparison) {
         if (input.action === 'derive-loop-comparison') {
+          // Even the immutable closed result is data: fresh grant and integrity
+          // are rechecked before any of it is returned.
+          const grantedNow = await isGrantedNow(context, input.projectKey)
+          const candidateNow = candidateOfRun(run)
+          const reasons = [
+            ...(candidateNow
+              ? candidateIntactReasons(db, input.projectKey, loops, candidateNow, grantedNow)
+              : [{ code: 'loop_candidate_not_intact', subject: run.candidateDigest }]),
+            ...drift()
+          ]
+          if (reasons.length > 0) {
+            return { ok: false, reasons }
+          }
           return { ok: true, comparison: existingComparison }
         }
         return { ok: false, reasons: [{ code: 'loop_run_closed', subject: run.runId }] }
@@ -392,7 +415,6 @@ export async function handleLoopPairedAction(
           reasons: [{ code: 'loop_candidate_not_intact', subject: run.candidateDigest }]
         }
       }
-      const drift = () => loopArmBindingDrift(run).map((code) => ({ code, subject: run.runId }))
       const reasons = [
         ...candidateIntactReasons(db, input.projectKey, loops, candidate, isGranted),
         ...drift()
@@ -404,19 +426,19 @@ export async function handleLoopPairedAction(
       // Consent, closed state and snapshot are recomputed after every await
       // above, immediately before any folder opens, seals, scores or derives.
       const grantedNow = await isGrantedNow(context, input.projectKey)
-      const closedNow = loops.comparisons().find((item) => item.runId === run.runId)
-      if (closedNow) {
-        if (input.action === 'derive-loop-comparison') {
-          return { ok: true, comparison: closedNow }
-        }
-        return { ok: false, reasons: [{ code: 'loop_run_closed', subject: run.runId }] }
-      }
       const reasonsNow = [
         ...candidateIntactReasons(db, input.projectKey, loops, candidate, grantedNow),
         ...drift()
       ]
       if (reasonsNow.length > 0) {
         return { ok: false, reasons: reasonsNow }
+      }
+      const closedNow = loops.comparisons().find((item) => item.runId === run.runId)
+      if (closedNow) {
+        if (input.action === 'derive-loop-comparison') {
+          return { ok: true, comparison: closedNow }
+        }
+        return { ok: false, reasons: [{ code: 'loop_run_closed', subject: run.runId }] }
       }
       if (input.action === 'open-loop-attempt') {
         await openAttemptFolders(

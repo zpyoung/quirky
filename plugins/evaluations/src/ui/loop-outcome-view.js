@@ -557,7 +557,15 @@ function pairedSection(runs, comparisons, context) {
                   )
                 : null
             )
-          : null
+          : context.abandonPairedRun
+            ? el(
+                'div',
+                { class: 'actions' },
+                button(`abandon-run:${run.runId}`, t('loops.pairedAbandonRun'), () =>
+                  context.abandonPairedRun(run.runId)
+                )
+              )
+            : null
       )
     ),
     (comparisons ?? []).map((comparison) =>

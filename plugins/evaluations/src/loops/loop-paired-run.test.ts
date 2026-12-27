@@ -313,3 +313,17 @@ it('runs baseline and candidate attempts on frozen cases and derives a redacted 
   expect(missing.summary.omittedPairs).toBe(1)
   expect(missing.pairs[0]?.omittedReason).toBe('attempt_missing')
 })
+
+it('rolls back a registration when the surrounding transaction fails', async () => {
+  const fixture = await openDatasetFixture()
+  fixture.admit(caseWithCohort('defect'))
+  fixture.admit(caseWithCohort('clean-control'))
+  const freeze = fixture.partitions.freeze({ fixone: 'validation' }, 'owner')
+  expect(() =>
+    fixture.db.transaction(() => {
+      fixture.experiments.register(freeze.freezeId, 'shortlist', ['subject-a'], 'subject-b')
+      throw new Error('boom')
+    })
+  ).toThrow('boom')
+  expect(fixture.experiments.list()).toEqual([])
+})

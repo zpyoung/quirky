@@ -127,6 +127,8 @@ export function loopsPanel({ back, openIssue, ...parts }) {
             ),
           abandonPairedAttempt: (runId, workspaceId) =>
             void actPaired({ action: 'abandon-loop-attempt', runId, workspaceId }).catch(explain),
+          abandonPairedRun: (runId) =>
+            void actPaired({ action: 'abandon-loop-paired-run', runId }).catch(explain),
           scorePairedRun: (runId) =>
             void actPaired({ action: 'score-loop-paired-run', runId }).catch(explain),
           derivePairedRun: (runId) =>

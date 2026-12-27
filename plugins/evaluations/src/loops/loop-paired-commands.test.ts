@@ -370,6 +370,11 @@ it('prepares, runs paired attempts, scores them and derives a nonacting comparis
   expect(reasonsOf(await act({ action: 'score-loop-paired-run', runId }))).toContain(
     'loop_run_closed'
   )
+  // Even the closed comparison is data: with sharing revoked, deriving again
+  // returns fresh refusals instead of the stored result.
+  const revokedDerive = await act({ action: 'derive-loop-comparison', runId }, contextAs([]))
+  expect(revokedDerive).toMatchObject({ ok: false })
+  expect(reasonsOf(revokedDerive)).toContain('loop_history_incomplete')
   // A derived run is closed: no new folders open under it.
   expect(await act({ action: 'open-loop-attempt', runId })).toMatchObject({
     problem: 'loop_run_closed'
@@ -412,4 +417,27 @@ it('prepares, runs paired attempts, scores them and derives a nonacting comparis
     await act({ action: 'abandon-loop-attempt', runId, workspaceId: abandoned.workspaceId })
   ).toEqual({ ok: true })
   expect(await act({ action: 'abandon-loop-paired-run', runId })).toMatchObject({ ok: true })
+
+  // A superseded freeze fails the start inside its transaction: the refusal
+  // comes back and no dataset experiment is orphaned without its run.
+  const countExperiments = () => {
+    const db2 = new EvaluationsDb(profile)
+    try {
+      return z
+        .object({ n: z.number() })
+        .parse(
+          db2.db
+            .prepare('SELECT COUNT(*) AS n FROM dataset_experiments WHERE project_key = ?')
+            .get(PROJECT)
+        ).n
+    } finally {
+      db2.close()
+    }
+  }
+  await seedDataset()
+  const beforeFailedStart = countExperiments()
+  expect(
+    await act({ action: 'start-loop-paired-run', candidateDigest: prepared.candidateDigest })
+  ).toMatchObject({ problem: 'freeze_superseded' })
+  expect(countExperiments()).toBe(beforeFailedStart)
 })

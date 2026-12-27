@@ -389,7 +389,10 @@ Loops that run over SSH are listed like local ones. Those of a repository in sev
   statement — how it ended, and time, cost and new-session only when actually known,
   unknown staying unknown. Open folders are listed per run on every read, so a reload
   or restart resumes the same folders; a folder may also be abandoned, which deletes
-  only that disposable work and stays available after revocation or withdrawal.
+  only that disposable work. The run card itself offers abandoning the whole run
+  when it is no longer intact, with no folder paths shown; that cleanup needs no
+  candidate and no grant, but like everything here it needs the panel open — if
+  plugin access itself is forbidden, no cleanup is offered from inside it.
   Hidden tests, which neither arm's author runs, score every sealed attempt in a sealed
   evaluator directory; the holdout and validation answers are never shown to either arm.
   **Derive comparison** then reads only the recorded pairs and stores a nonacting

@@ -216,7 +216,8 @@
     "loops.pairedNewSession": "It ran in a new session",
     "loops.pairedAbandon": "Abandon folder",
     "reason.loop_arm_setup_unavailable": "the approved setup for an arm is unavailable or changed",
-    "reason.loop_run_already_open": "a paired run for this candidate is already open"
+    "reason.loop_run_already_open": "a paired run for this candidate is already open",
+    "loops.pairedAbandonRun": "Abandon this run"
   },
   "es": {
     "loops": "Bucles",
@@ -435,7 +436,8 @@
     "loops.pairedNewSession": "Se ejecutó en una sesión nueva",
     "loops.pairedAbandon": "Abandonar carpeta",
     "reason.loop_arm_setup_unavailable": "la configuración aprobada de un brazo no está disponible o cambió",
-    "reason.loop_run_already_open": "ya hay una ejecución emparejada abierta para este candidato"
+    "reason.loop_run_already_open": "ya hay una ejecución emparejada abierta para este candidato",
+    "loops.pairedAbandonRun": "Abandonar esta ejecución"
   },
   "fr": {
     "loops": "Boucles",
@@ -654,7 +656,8 @@
     "loops.pairedNewSession": "Il a tourné dans une nouvelle session",
     "loops.pairedAbandon": "Abandonner le dossier",
     "reason.loop_arm_setup_unavailable": "le réglage approuvé d’un bras est indisponible ou a changé",
-    "reason.loop_run_already_open": "une comparaison appariée est déjà ouverte pour ce candidat"
+    "reason.loop_run_already_open": "une comparaison appariée est déjà ouverte pour ce candidat",
+    "loops.pairedAbandonRun": "Abandonner cette comparaison"
   },
   "ja": {
     "loops": "ループ",
@@ -873,7 +876,8 @@
     "loops.pairedNewSession": "新しいセッションで実行されました",
     "loops.pairedAbandon": "フォルダーを破棄",
     "reason.loop_arm_setup_unavailable": "アームの承認済み設定を利用できないか、変更されています",
-    "reason.loop_run_already_open": "この候補にはすでに開いているペア実行があります"
+    "reason.loop_run_already_open": "この候補にはすでに開いているペア実行があります",
+    "loops.pairedAbandonRun": "この実行を破棄"
   },
   "ko": {
     "loops": "루프",
@@ -1092,7 +1096,8 @@
     "loops.pairedNewSession": "새 세션에서 실행됨",
     "loops.pairedAbandon": "폴더 버리기",
     "reason.loop_arm_setup_unavailable": "암의 승인된 설정을 사용할 수 없거나 변경되었습니다",
-    "reason.loop_run_already_open": "이 후보에 대한 쌍 실행이 이미 열려 있습니다"
+    "reason.loop_run_already_open": "이 후보에 대한 쌍 실행이 이미 열려 있습니다",
+    "loops.pairedAbandonRun": "이 실행 버리기"
   },
   "zh": {
     "loops": "循环",
@@ -1311,6 +1316,7 @@
     "loops.pairedNewSession": "在新会话中运行",
     "loops.pairedAbandon": "放弃文件夹",
     "reason.loop_arm_setup_unavailable": "某个臂的已批准设置不可用或已更改",
-    "reason.loop_run_already_open": "此候选已有打开的配对运行"
+    "reason.loop_run_already_open": "此候选已有打开的配对运行",
+    "loops.pairedAbandonRun": "放弃此运行"
   }
 }

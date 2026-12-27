@@ -718,4 +718,18 @@ it('pins a candidate and shows its paired run and derived comparison', async () 
       )
     ).toHaveLength(2)
   )
+  // An invalid run (drifted arm setup) shows cleanup instead of folders: the
+  // panel offers abandoning the run itself and exposes no folder path.
+  storedRuns = [
+    { ...run, arms: { ...run.arms, baseline: { ...run.arms.baseline, steps: ['bogus'] } } }
+  ]
+  await open()
+  await shows(t('loops.pairedAbandonRun'))
+  expect(text()).not.toContain('/tmp/attempts/ws-1')
+  await click(t('loops.pairedAbandonRun'))
+  await vi.waitFor(() =>
+    expect(acts).toContainEqual(
+      expect.objectContaining({ action: 'abandon-loop-paired-run', runId: run.runId })
+    )
+  )
 })
