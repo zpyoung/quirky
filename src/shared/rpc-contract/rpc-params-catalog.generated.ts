@@ -960,12 +960,14 @@ import {
   TerminalUpdateViewport
 } from './terminal-viewport-schemas-params'
 import {
+  TraceObservationClearRetentionControlParams,
   TraceObservationCostParams,
   TraceObservationEnableParams,
   TraceObservationIngestParams,
   TraceObservationOpenParams,
   TraceObservationReadParams,
   TraceObservationScopeParams,
+  TraceObservationSetRetentionControlParams,
   TraceObservationStatusParams
 } from './trace-observation-params'
 import { TrajectoryStoreConfigureParams } from './trajectory-store-params'
@@ -2066,12 +2068,14 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminalDaemon.restartSevered': TerminalDaemonRestartSeveredParams,
   'terminalDaemon.setLimit': TerminalLimitUpdateParams,
   'terminalDaemon.severedStatus': null,
+  'traceObservation.clearRetentionControl': TraceObservationClearRetentionControlParams,
   'traceObservation.cost': TraceObservationCostParams,
   'traceObservation.enable': TraceObservationEnableParams,
   'traceObservation.erase': TraceObservationScopeParams,
   'traceObservation.ingest': TraceObservationIngestParams,
   'traceObservation.open': TraceObservationOpenParams,
   'traceObservation.read': TraceObservationReadParams,
+  'traceObservation.setRetentionControl': TraceObservationSetRetentionControlParams,
   'traceObservation.status': TraceObservationStatusParams,
   'traceObservation.stop': TraceObservationScopeParams,
   'trajectoryStore.check': null,

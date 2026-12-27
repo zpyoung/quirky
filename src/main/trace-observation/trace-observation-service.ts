@@ -19,8 +19,9 @@ import {
   type TraceScopeRecord,
   type TraceScopeSettings
 } from './trace-control-store'
-import { collectTrace, namedCollectionOf, type CollectedTrace } from './collected-trace-events'
-import { traceEventPage, type TracePage, type TraceReadQuery } from './trace-event-page'
+import { collectedTraceOf, namedCollectionOf, type CollectedTrace } from './collected-trace-events'
+import { clearRetentionControlRecord, recordRetentionControl } from './trace-retention-control'
+import { tracePageOf, type TracePage, type TraceReadQuery } from './trace-event-page'
 import { staleReason } from './trace-event-time'
 import { failureName } from './trace-failure-name'
 import { TraceEventStore } from './trace-event-store'
@@ -87,6 +88,12 @@ export class TraceObservationService {
   private readonly dispatch: TraceStoreDispatch
   readonly readers: TraceReaders
   private readonly hostPurge: TraceHistoryPurge
+  private readonly retentionHostValue = {
+    scopeOf: (project: string, agent: string) => this.requireGrant(project, agent),
+    keyOf: (collection: string) => this.requireKey(collection),
+    nameOf: (collection: string, given: string) => this.storedName(collection, given),
+    now: () => this.now()
+  }
   private control: TraceControlStore | null = null
   private events: TraceEventStore | null = null
   private opening: Promise<void> | null = null
@@ -382,7 +389,7 @@ export class TraceObservationService {
 
   /** The open collection a chat is in, for the person or this host. */
   async collectedOfChat(record: TraceSessionCaller['record']): Promise<CollectedTrace> {
-    const { grant, place } = await this.admitHost(record)
+    const { grant, place } = await this.admit({ record, holdsProof: true })
     return this.collected(
       grant,
       grant.collection,
@@ -390,12 +397,27 @@ export class TraceObservationService {
     )
   }
 
+  /**
+   * Records the person's pin/deny attestation for one collection (and one chat, when
+   * named), at the revision they saw. Output names are fingerprinted here and only the
+   * fingerprints are kept. A closed collection refuses: its key is gone, so no handle
+   * recorded now could ever match its events.
+   */
+  setRetentionControl(input: Parameters<typeof recordRetentionControl>[1]) {
+    return recordRetentionControl(this.retentionHostValue, input)
+  }
+
+  /** Withdraws an attestation: the sets are unknown again, never silently empty. */
+  clearRetentionControl(input: Parameters<typeof clearRetentionControlRecord>[1]) {
+    return clearRetentionControlRecord(this.retentionHostValue, input)
+  }
+
   /** What a chat itself sent since a time, and whether nothing of that is missing here. */
   async sentByChat(
     record: TraceSessionCaller['record'],
     since: number
   ): Promise<CollectedTrace & { isWhole: boolean }> {
-    const { grant, place } = await this.admitHost(record)
+    const { grant, place } = await this.admit({ record, holdsProof: true })
     const { collection } = grant
     const session = this.storedName(collection, place.sessionId)
     const run = this.storedName(collection, session)
@@ -407,35 +429,20 @@ export class TraceObservationService {
     return { ...read, isWhole }
   }
 
-  /** No agent asks here, so the chat's own proof isn't needed. */
-  private admitHost(record: TraceSessionCaller['record']): Promise<Admission> {
-    return this.admit({ record, holdsProof: true })
-  }
-
   private async collected(
     grant: TraceScopeRecord,
     collection: string,
     session: string | null,
     { run, since = 0 }: { run?: string; since?: number } = {}
   ): Promise<CollectedTrace> {
-    const store = this.openEvents()
-    if (!store) {
-      throw new TraceObservationError('storage_unavailable')
-    }
-    return collectTrace(store, this.control, grant, collection, session, {
+    return collectedTraceOf(this.openEvents(), this.control, grant, collection, session, {
       run,
       receivedSince: Math.max(since, receivedSince(grant, this.now()))
     })
   }
 
   private page(grant: TraceScopeRecord, collection: string, query: TraceReadQuery): TracePage {
-    const store = this.openEvents()
-    if (!store) {
-      throw new TraceObservationError('storage_unavailable')
-    }
-    const { policyVersion } = grant
-    return traceEventPage(store, collection, query, {
-      policyVersion,
+    return tracePageOf(this.openEvents(), grant, collection, query, {
       receivedSince: receivedSince(grant, this.now())
     })
   }

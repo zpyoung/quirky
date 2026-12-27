@@ -3,7 +3,9 @@ import type { TraceControlStore, TraceScopeRecord } from './trace-control-store'
 import { traceCoverage, type TraceCoverage } from './trace-event-page'
 import type { TraceEventStore } from './trace-event-store'
 import { TraceObservationError } from './trace-observation-error'
+import { traceFingerprint } from './trace-event-sanitizer'
 import { isObserving } from './trace-observation-status'
+import type { RetentionAdviceInput } from './trace-retention-advice'
 
 const PAGE = 256
 
@@ -16,6 +18,12 @@ export type CollectedTrace = {
   coverage: TraceCoverage
   /** The grant no longer observes this collection (stopped, rotated or closed): history stays readable by a person, but no current advice may rest on it. */
   revoked: boolean
+  /** The person's recorded pin/deny attestation for this collection and session scope, when one exists. */
+  pinEvidence: RetentionAdviceInput['pinEvidence']
+  pinRevision: number | null
+  pinAsOfMs: number | null
+  /** The attestation branch as events carry it (fingerprinted); null when the collection key is gone. */
+  pinBranch: string | null
 }
 
 /** Whether this is the end of a turn that was under way when its collection began. What it did before
@@ -77,7 +85,11 @@ export async function collectTrace(
     events,
     session,
     coverage: traceCoverage(store, collection),
-    revoked: standing.revoked
+    revoked: standing.revoked,
+    pinEvidence: null,
+    pinRevision: null,
+    pinAsOfMs: null,
+    pinBranch: null
   }
 }
 
@@ -104,4 +116,42 @@ export async function collectedTraceEvents(
   const newest = new Map(events.map((event, at) => [event.id, at]))
   // One that was revised during the read is here twice.
   return events.filter((event, at) => newest.get(event.id) === at)
+}
+
+/** The attestation for one collection and session scope, as collection evidence fields. */
+export function retentionEvidenceOf(
+  control: TraceControlStore | null,
+  collection: string,
+  session: string | null
+) {
+  const row = control?.retentionControl(collection, session ?? '')
+  if (!row) {
+    return { pinEvidence: null, pinRevision: null, pinAsOfMs: null, pinBranch: null }
+  }
+  const key = control?.collectionKey(collection)
+  return {
+    pinEvidence: {
+      pinnedOutputs: new Set(row.pinnedOutputs),
+      deniedOutputs: new Set(row.deniedOutputs)
+    },
+    pinRevision: row.revision,
+    pinAsOfMs: row.asOfMs,
+    pinBranch: key ? traceFingerprint(key, row.branch) : null
+  }
+}
+
+/** One collection for a report, with its owner's retention attestation attached. */
+export async function collectedTraceOf(
+  store: TraceEventStore | null,
+  control: TraceControlStore | null,
+  grant: TraceScopeRecord,
+  collection: string,
+  session: string | null,
+  options: { run?: string; receivedSince: number }
+) {
+  if (!store) {
+    throw new TraceObservationError('storage_unavailable')
+  }
+  const trace = await collectTrace(store, control, grant, collection, session, options)
+  return { ...trace, ...retentionEvidenceOf(control, collection, session) }
 }

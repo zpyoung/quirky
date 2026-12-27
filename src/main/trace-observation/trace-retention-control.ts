@@ -1,0 +1,95 @@
+// The person's pin/deny attestation for one collection, recorded and read at the service
+// boundary. Only fingerprints are kept: plain output names never reach the store, and a
+// collection whose key is gone can fingerprint nothing, so it refuses new attestations.
+
+import type { TraceRetentionControlStanding } from '../../shared/trace-observation'
+import { namedCollectionOf } from './collected-trace-events'
+import type {
+  TraceControlStore,
+  TraceRetentionControlRecord,
+  TraceScopeRecord
+} from './trace-control-store'
+
+export type SetRetentionControlInput = {
+  project: string
+  agent: string
+  collection?: string
+  sessionId?: string
+  branch: string
+  pinnedOutputs: readonly string[]
+  deniedOutputs: readonly string[]
+  expectedRevision: number
+}
+
+export type ClearRetentionControlInput = {
+  project: string
+  agent: string
+  collection?: string
+  sessionId?: string
+}
+
+/** What recording an attestation needs from the service that owns the grant and its keys. */
+export type RetentionControlHost = {
+  scopeOf(
+    project: string,
+    agent: string
+  ): Promise<{ control: TraceControlStore; grant: TraceScopeRecord }>
+  keyOf(collection: string): Buffer
+  nameOf(collection: string, given: string): string
+  now(): number
+}
+
+function retentionStandingOf(row: TraceRetentionControlRecord): TraceRetentionControlStanding {
+  return {
+    revision: row.revision,
+    asOfMs: row.asOfMs,
+    branch: row.branch,
+    session: row.session === '' ? null : row.session,
+    pinnedOutputs: row.pinnedOutputs,
+    deniedOutputs: row.deniedOutputs
+  }
+}
+
+/**
+ * Records the attestation at the revision the caller saw. A closed collection refuses via
+ * `keyOf`: its key is gone, so no handle recorded now could ever match its events.
+ */
+export async function recordRetentionControl(
+  host: RetentionControlHost,
+  input: SetRetentionControlInput
+) {
+  const { control, grant } = await host.scopeOf(input.project, input.agent)
+  const collection = namedCollectionOf(control, grant, input.collection)
+  host.keyOf(collection)
+  const session = input.sessionId === undefined ? '' : host.nameOf(collection, input.sessionId)
+  const fingerprints = (names: readonly string[]): string[] => [
+    ...new Set(names.map((name) => host.nameOf(collection, name)))
+  ]
+  const record = control.setRetentionControl({
+    collection,
+    session,
+    branch: input.branch,
+    asOfMs: host.now(),
+    pinnedOutputs: fingerprints(input.pinnedOutputs),
+    deniedOutputs: fingerprints(input.deniedOutputs),
+    expectedRevision: input.expectedRevision
+  })
+  if (record === null) {
+    return {
+      status: 'conflict' as const,
+      currentRevision: control.retentionControl(collection, session)?.revision ?? 0
+    }
+  }
+  return { status: 'set' as const, control: retentionStandingOf(record) }
+}
+
+/** Withdraws an attestation: the sets are unknown again, never silently empty. */
+export async function clearRetentionControlRecord(
+  host: RetentionControlHost,
+  input: ClearRetentionControlInput
+): Promise<void> {
+  const { control, grant } = await host.scopeOf(input.project, input.agent)
+  const collection = namedCollectionOf(control, grant, input.collection)
+  const session = input.sessionId === undefined ? '' : host.nameOf(collection, input.sessionId)
+  control.clearRetentionControl(collection, session)
+}

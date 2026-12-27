@@ -13,7 +13,11 @@ import {
   toolEvent,
   TRACE_CATALOG
 } from '../../../trace-observation/trace-observation-test-fixture'
-import { costEvent, usageBody } from '../../../trace-observation/trace-cost-test-fixture'
+import {
+  costEvent,
+  requestContext,
+  usageBody
+} from '../../../trace-observation/trace-cost-test-fixture'
 import { TraceObservationService } from '../../../trace-observation/trace-observation-service'
 import { setTraceObservation } from '../../../trace-observation/runtime-trace-observation'
 import { agentSessionCallerProof } from '../../agent-session-caller-proof'
@@ -287,4 +291,157 @@ it('tells what a chat cost to the person on any client, and to a session only of
     error: { data: { reason: 'project_required' } }
   })
   expect(refused(await call('cost', { project: ALPHA, agent: 'pi' }))).toBe(true)
+})
+
+it('lets the person record retention pins and denials that the cost report then honors', async () => {
+  resultOf(await call('enable', { project: ALPHA, agent: 'claude' }))
+  const { collection, scope } = await openScope(alphaSession)
+  const base = Date.now()
+  const raw = (id: string, sequence: number, body: object, context?: unknown) => ({
+    version: 1,
+    id,
+    revision: 1,
+    source: { id: 'log-1', epoch: 'epoch-1', sequence },
+    observedAt: new Date(base + sequence * 1000).toISOString(),
+    scope: {
+      project: scope.project,
+      host: scope.host,
+      objectiveRevision: null,
+      session: scope.session,
+      run: 'run-raw',
+      attempt: 'attempt-raw',
+      branch: 'main',
+      turn: null
+    },
+    actor: { kind: 'agent', id: null },
+    span: `span:${id}`,
+    parentSpan: null,
+    provenance: { producer: 'test', producerVersion: '1', basis: 'observed' },
+    snapshot: null,
+    coverage: { status: 'complete', missing: [] },
+    ...(context ? { context } : {}),
+    ...body
+  })
+  const resultContext = (kind: string) => ({
+    version: 1,
+    result: { kind, output: 'diag-out', source: 'diag-1', revision: 'rev-1', characters: 8000 }
+  })
+  const evicting = requestContext({ said: ['hi'] }, undefined, ['diag-out']).context
+  const toolBody = {
+    type: 'tool',
+    call: 'call-1',
+    name: 'bash',
+    phase: 'ended',
+    outcome: 'success',
+    durationMs: 1
+  }
+  const prefix = [
+    raw('e1', 1, toolBody, resultContext('read')),
+    raw('e2', 2, usageBody(2, [10000, 5, 0, 0]), evicting),
+    raw('e3', 3, toolBody, resultContext('recall')),
+    raw('e4', 4, usageBody(4, [10000, 5, 0, 0]), evicting),
+    raw('e5', 5, toolBody, resultContext('recall')),
+    raw('e6', 6, usageBody(6, [10000, 5, 0, 0])),
+    {
+      ...raw('e7', 7, {
+        type: 'compaction',
+        trigger: 'automatic',
+        tokensBefore: 50000,
+        tokensAfter: 10000,
+        outcome: 'success'
+      }),
+      // A minute out, inside ingest's clock-skew allowance, so attesting after ingest
+      // is never future evidence on a slow runner.
+      observedAt: new Date(base + 60_000).toISOString()
+    }
+  ]
+  const { receipts } = resultOf(await call('ingest', { collection, events: prefix }, alphaSession))
+  expect(receipts).toEqual(prefix.map(() => ({ status: 'accepted', reason: null })))
+
+  // SAFETY: the harness runtime has no settings store; this fake returns only the
+  // delegationRouting settings costAnswer reads.
+  vi.spyOn(harness.runtime, 'requireStore').mockReturnValue({
+    getSettings: () => ({ delegationRouting: { shadowRetention: true } })
+  } as unknown as ReturnType<typeof harness.runtime.requireStore>)
+  const retentionOf = async () => {
+    const { report } = resultOf(await call('cost', { project: ALPHA, agent: 'claude' }))
+    if (!isRecord(report) || !isRecord(report.retention)) {
+      throw new Error('expected a retention report')
+    }
+    return report.retention
+  }
+
+  const unattested = await retentionOf()
+  expect(unattested.suggestion).toBe('none')
+  expect(unattested.missing).toContain('pin_evidence_unavailable')
+
+  const control = { project: ALPHA, agent: 'claude', branch: 'main' }
+  expect(
+    await call(
+      'setRetentionControl',
+      { ...control, pinnedOutputs: [], deniedOutputs: [], expectedRevision: 0 },
+      alphaSession
+    )
+  ).toMatchObject({
+    ok: false,
+    error: { data: { reason: 'person_only' } }
+  })
+  expect(
+    resultOf(
+      await call('setRetentionControl', {
+        ...control,
+        pinnedOutputs: [],
+        deniedOutputs: [],
+        expectedRevision: 0
+      })
+    )
+  ).toMatchObject({
+    revision: 1,
+    branch: 'main',
+    session: null,
+    pinnedOutputs: [],
+    deniedOutputs: []
+  })
+  expect((await retentionOf()).suggestion).toBe('defer_eviction')
+
+  expect(
+    await call('setRetentionControl', {
+      ...control,
+      pinnedOutputs: [],
+      deniedOutputs: [],
+      expectedRevision: 0
+    })
+  ).toMatchObject({
+    ok: false,
+    error: { data: { reason: 'retention_control_revision_conflict' } }
+  })
+
+  resultOf(
+    await call('setRetentionControl', {
+      ...control,
+      pinnedOutputs: [],
+      deniedOutputs: ['diag-out'],
+      expectedRevision: 1
+    })
+  )
+  const denied = await retentionOf()
+  expect(denied.suggestion).toBe('none')
+  expect(denied.shadowReplay).toMatchObject({ proposed: null, reason: 'withheld_reference' })
+
+  resultOf(
+    await call('setRetentionControl', {
+      ...control,
+      pinnedOutputs: ['diag-out'],
+      deniedOutputs: [],
+      expectedRevision: 2
+    })
+  )
+  const pinned = await retentionOf()
+  expect(pinned.suggestion).toBe('defer_eviction')
+  expect(pinned.reasons).toContain('pinned_evicted')
+
+  resultOf(await call('stop', { project: ALPHA, agent: 'claude' }))
+  const revoked = await retentionOf()
+  expect(revoked.suggestion).toBe('none')
+  expect(revoked.missing).toContain('grant_revoked')
 })

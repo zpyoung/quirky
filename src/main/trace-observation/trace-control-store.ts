@@ -54,6 +54,16 @@ CREATE TABLE purge_store (
 );
 CREATE TABLE tombstone (seq INTEGER PRIMARY KEY, tag BLOB NOT NULL UNIQUE, scope INTEGER NOT NULL);
 CREATE INDEX tombstone_scope ON tombstone (scope, seq);
+CREATE TABLE retention_control (
+  collection TEXT NOT NULL,
+  session TEXT NOT NULL,
+  branch TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  as_of INTEGER NOT NULL,
+  pinned TEXT NOT NULL,
+  denied TEXT NOT NULL,
+  PRIMARY KEY (collection, session)
+);
 `
 
 const names = z.array(z.string())
@@ -82,6 +92,18 @@ export type TraceScopeRecord = TraceScopeSettings & {
 }
 
 export type TraceCollectionRecord = { id: string; openedAt: number; closedAt: number | null }
+
+/** One person's pin/deny attestation for a collection. `session` is '' for the whole
+ *  collection, else the chat's fingerprinted handle; outputs are fingerprinted handles. */
+export type TraceRetentionControlRecord = {
+  collection: string
+  session: string
+  branch: string
+  revision: number
+  asOfMs: number
+  pinnedOutputs: string[]
+  deniedOutputs: string[]
+}
 
 export type TracePurgeStoreRecord = {
   store: string
@@ -250,8 +272,82 @@ export class TraceControlStore {
       for (const id of collections) {
         this.db.prepare('DELETE FROM collection WHERE id = ?').run(id)
         this.db.prepare('DELETE FROM exposure WHERE collection = ?').run(id)
+        this.db.prepare('DELETE FROM retention_control WHERE collection = ?').run(id)
       }
     })
+  }
+
+  /** The attestation for one collection and chat handle ('' for the whole collection), or null. */
+  retentionControl(collection: string, session: string): TraceRetentionControlRecord | null {
+    const row = this.db
+      .prepare(
+        `SELECT branch, revision, as_of, pinned, denied FROM retention_control
+         WHERE collection = ? AND session = ?`
+      )
+      .get(collection, session)
+    return row
+      ? {
+          collection,
+          session,
+          branch: text(row, 'branch'),
+          revision: integer(row, 'revision'),
+          asOfMs: integer(row, 'as_of'),
+          pinnedOutputs: names.parse(JSON.parse(text(row, 'pinned'))),
+          deniedOutputs: names.parse(JSON.parse(text(row, 'denied')))
+        }
+      : null
+  }
+
+  /** Records an attestation only at the revision the caller saw; null when it moved since. */
+  setRetentionControl(control: {
+    collection: string
+    session: string
+    branch: string
+    asOfMs: number
+    pinnedOutputs: string[]
+    deniedOutputs: string[]
+    expectedRevision: number
+  }): TraceRetentionControlRecord | null {
+    return this.transact(() => {
+      const current = this.retentionControl(control.collection, control.session)
+      if ((current?.revision ?? 0) !== control.expectedRevision) {
+        return null
+      }
+      const revision = control.expectedRevision + 1
+      this.db
+        .prepare(
+          `INSERT INTO retention_control (collection, session, branch, revision, as_of, pinned, denied)
+           VALUES (?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (collection, session) DO UPDATE SET
+             branch = excluded.branch, revision = excluded.revision, as_of = excluded.as_of,
+             pinned = excluded.pinned, denied = excluded.denied`
+        )
+        .run(
+          control.collection,
+          control.session,
+          control.branch,
+          revision,
+          control.asOfMs,
+          JSON.stringify(control.pinnedOutputs),
+          JSON.stringify(control.deniedOutputs)
+        )
+      return {
+        collection: control.collection,
+        session: control.session,
+        branch: control.branch,
+        asOfMs: control.asOfMs,
+        pinnedOutputs: control.pinnedOutputs,
+        deniedOutputs: control.deniedOutputs,
+        revision
+      }
+    })
+  }
+
+  /** Withdraws an attestation: the sets are unknown again, never silently empty. */
+  clearRetentionControl(collection: string, session: string): void {
+    this.db
+      .prepare('DELETE FROM retention_control WHERE collection = ? AND session = ?')
+      .run(collection, session)
   }
 
   /** Call before a store receives anything, so a crash can't leave a copy that no purge names. */

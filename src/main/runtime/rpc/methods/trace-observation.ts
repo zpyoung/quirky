@@ -4,12 +4,14 @@
 
 import type { StableErrorCode } from '../../../../shared/public-rpc/error-contract'
 import {
+  TraceObservationClearRetentionControlParams,
   TraceObservationCostParams,
   TraceObservationEnableParams,
   TraceObservationIngestParams,
   TraceObservationOpenParams,
   TraceObservationReadParams,
   TraceObservationScopeParams,
+  TraceObservationSetRetentionControlParams,
   TraceObservationStatusParams
 } from '../../../../shared/rpc-contract/trace-observation-params'
 import { TRACE_COST_METHOD, type TraceCostAnswer } from '../../../../shared/trace-cost'
@@ -17,7 +19,8 @@ import type {
   TraceObservationRefusal,
   TraceObservationScope,
   TraceObservationStatus,
-  TraceReceipt
+  TraceReceipt,
+  TraceRetentionControlStanding
 } from '../../../../shared/trace-observation'
 import type { CollectedTrace } from '../../../trace-observation/collected-trace-events'
 import { traceCostReport } from '../../../trace-observation/trace-cost-report'
@@ -105,7 +108,17 @@ function requireSession(context: RpcContext): TraceSessionCaller {
 
 async function costAnswer(
   context: RpcContext,
-  { collection, events, session, coverage, revoked }: CollectedTrace
+  {
+    collection,
+    events,
+    session,
+    coverage,
+    revoked,
+    pinEvidence,
+    pinRevision,
+    pinAsOfMs,
+    pinBranch
+  }: CollectedTrace
 ): Promise<TraceCostAnswer> {
   // Shadow retention advice is opt-in and read-only: computed for the report, never applied.
   // The grant checks that admitted this read already refused a revoked or closed collection.
@@ -130,7 +143,10 @@ async function costAnswer(
             events,
             session,
             coverageMissing: coverage.missing,
-            pinEvidence: null,
+            pinEvidence,
+            pinRevision: pinRevision ?? undefined,
+            pinAsOfMs: pinAsOfMs ?? undefined,
+            pinBranch,
             revoked
           })
         : null
@@ -184,6 +200,35 @@ export const TRACE_OBSERVATION_METHODS = [
     handler: ({ project, agent }, context): Promise<TraceObservationScope> => {
       requirePerson(context)
       return withService(context, (service) => service.erase(project, agent, ERASE_WAIT_MS))
+    }
+  }),
+  defineMethod({
+    name: 'traceObservation.setRetentionControl',
+    permission: 'host-admin',
+    params: TraceObservationSetRetentionControlParams,
+    handler: async (input, context): Promise<TraceRetentionControlStanding> => {
+      requirePerson(context)
+      return withService(context, async (service) => {
+        const result = await service.setRetentionControl(input)
+        if (result.status === 'conflict') {
+          throw refuse(
+            'conflict',
+            'retention_control_revision_conflict',
+            'This retention control changed since it was read; read the current revision and try again.'
+          )
+        }
+        return result.control
+      })
+    }
+  }),
+  defineMethod({
+    name: 'traceObservation.clearRetentionControl',
+    permission: 'host-admin',
+    params: TraceObservationClearRetentionControlParams,
+    handler: async (input, context): Promise<TraceRetentionControlStanding> => {
+      requirePerson(context)
+      await withService(context, (service) => service.clearRetentionControl(input))
+      return null
     }
   }),
   defineMethod({

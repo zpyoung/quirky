@@ -26,6 +26,15 @@ export type RetentionAdviceInput = {
    * No current recommendation may rest on them.
    */
   revoked?: boolean
+  /**
+   * Provenance of `pinEvidence`, all three required whenever it is present: the owner
+   * control revision it was read at, when the owner attested it (ms epoch), and the
+   * branch it was attested for as events carry it (fingerprinted). Evidence without
+   * exact provenance is refused like absent evidence, never assumed current.
+   */
+  pinRevision?: number
+  pinAsOfMs?: number
+  pinBranch?: string | null
   /** Per-artifact pin/deny sets keyed by stored output handle, from their owner; see below. */
   pinEvidence?: { pinnedOutputs: ReadonlySet<string>; deniedOutputs: ReadonlySet<string> } | null
 }
@@ -108,6 +117,53 @@ function verifiedOutcome(events: readonly TrajectoryEvent[]): boolean | null {
   return null
 }
 
+function eventTimeMs(event: TrajectoryEvent | undefined): number | null {
+  const text = knownString(event?.observedAt)
+  if (text === null) {
+    return null
+  }
+  const ms = Date.parse(text)
+  return Number.isNaN(ms) ? null : ms
+}
+
+/**
+ * Why the owner's attestation cannot be trusted at this boundary, in the order checked:
+ * branch first, then the as-of window. Exact revision is proven by the caller reading the
+ * current control row; here a missing or malformed revision refuses like any other gap.
+ */
+function pinEvidenceRefusals(
+  provenance: { pinRevision?: number; pinAsOfMs?: number; pinBranch?: string | null },
+  scoped: readonly TrajectoryEvent[],
+  compactionIndex: number
+): string[] {
+  const reasons: string[] = []
+  const compaction = scoped[compactionIndex]
+  const branch = knownString(compaction?.scope.branch)
+  if (provenance.pinBranch === undefined || provenance.pinBranch === null || branch === null) {
+    reasons.push('pin_denial_branch_unverified')
+  } else if (provenance.pinBranch !== branch) {
+    reasons.push('pin_denial_branch_mismatch')
+  }
+  const at = eventTimeMs(compaction)
+  const first = eventTimeMs(scoped[0])
+  if (
+    provenance.pinRevision === undefined ||
+    !Number.isSafeInteger(provenance.pinRevision) ||
+    1 > provenance.pinRevision ||
+    provenance.pinAsOfMs === undefined ||
+    !Number.isSafeInteger(provenance.pinAsOfMs) ||
+    at === null ||
+    first === null
+  ) {
+    reasons.push('pin_denial_asof_unverified')
+  } else if (provenance.pinAsOfMs > at) {
+    reasons.push('pin_denial_future_evidence')
+  } else if (first > provenance.pinAsOfMs) {
+    reasons.push('pin_denial_stale_evidence')
+  }
+  return reasons
+}
+
 /**
  * The retention advice shown on a collection's cost report. Evidence after the last compaction
  * is the shadow comparison, never input to the recommendation itself. Foreign-scope events are
@@ -118,6 +174,9 @@ export async function retentionAdvice({
   session,
   coverageMissing,
   pinEvidence,
+  pinRevision,
+  pinAsOfMs,
+  pinBranch,
   revoked
 }: RetentionAdviceInput): Promise<TraceRetentionAdvice> {
   const scoped =
@@ -130,9 +189,9 @@ export async function retentionAdvice({
   if (coverageMissing > 0) {
     missing.push('collection_incomplete')
   }
-  // No in-repo contract proves a per-output pin/deny owner join (the journal pin and artifact
-  // owners are unreachable from this domain), so neither set is assumed; stale revision, branch
-  // and edit metadata is derived from the granted events instead.
+  // The owner's pin/deny attestation is the only trusted source for these sets: absent or
+  // unprovenanced evidence is unknown, never an empty set; stale revision, branch and edit
+  // metadata is derived from the granted events instead.
   const pinEvidenceKnown = pinEvidence !== undefined && pinEvidence !== null
   if (!pinEvidenceKnown) {
     missing.push(
@@ -152,6 +211,12 @@ export async function retentionAdvice({
       lastCompaction = index
     }
   })
+  const pinRefusals =
+    pinEvidenceKnown && lastCompaction >= 0
+      ? pinEvidenceRefusals({ pinRevision, pinAsOfMs, pinBranch }, scoped, lastCompaction)
+      : []
+  missing.push(...pinRefusals)
+  const pinEvidenceUsable = pinEvidenceKnown && pinRefusals.length === 0
   if (lastCompaction < 0) {
     return {
       suggestion: 'none',
@@ -170,13 +235,13 @@ export async function retentionAdvice({
   const after = scoped.slice(lastCompaction + 1)
   const baseRecommendation = recommendRetention(before, {
     pricePerMillionInputMicros: pricePerMillionInputMicros(before),
-    ...(pinEvidenceKnown
+    ...(pinEvidenceUsable
       ? { pinnedOutputs: pinEvidence.pinnedOutputs, deniedOutputs: pinEvidence.deniedOutputs }
       : {})
   })
   // Without pin/deny evidence a recommendation could retain a denied artifact or summarize a
   // pinned one, so the gap is preserved and nothing is recommended.
-  const usable = pinEvidenceKnown && revoked !== true
+  const usable = pinEvidenceUsable && revoked !== true
   const recommendation = usable
     ? baseRecommendation
     : {
@@ -185,6 +250,7 @@ export async function retentionAdvice({
         reasons: [
           ...baseRecommendation.reasons,
           ...(revoked === true ? ['grant_revoked'] : []),
+          ...pinRefusals,
           ...(pinEvidenceKnown ? [] : ['pin_or_denial_evidence_unavailable'])
         ],
         evidenceIds: []
@@ -222,7 +288,7 @@ export async function retentionAdvice({
             after,
             recommendation,
             coverageMissing,
-            deniedOutputs: pinEvidenceKnown ? pinEvidence.deniedOutputs : null
+            deniedOutputs: pinEvidenceUsable ? pinEvidence.deniedOutputs : null
           }),
     compactions,
     windowEvents: scoped.length
