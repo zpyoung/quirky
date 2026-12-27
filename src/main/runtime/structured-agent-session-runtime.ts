@@ -96,6 +96,27 @@ import type {
   AgentSessionTurnCompletionEvent
 } from '../../shared/agent-session-wire'
 
+/** Tells `listener` when a progress-mode setting may have changed; returns the unsubscribe. */
+export function onPiProgressModeChanged(
+  store: {
+    onSettingsChanged?: (
+      listener: (updates: Partial<GlobalSettings>) => void
+    ) => (() => void) | undefined
+  },
+  listener: () => void
+): () => void {
+  const stop = store.onSettingsChanged?.((updates) => {
+    if (
+      updates.piBoltProgressObservation !== undefined ||
+      updates.piBoltProgressAdvice !== undefined ||
+      updates.piBoltProgressRecovery !== undefined
+    ) {
+      listener()
+    }
+  })
+  return stop ?? (() => {})
+}
+
 export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportOverrides & {
   /** Host state root. The record store and the journal database both hang off it. */
   stateDirectory: string
@@ -131,6 +152,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   }
   /** Pi-Bolt progress mode, read when a Pi chat starts and again at each turn boundary. Wired by the real host only. */
   piProgressMode?: () => PiProgressMode
+  /** Told when the progress mode setting may have changed, so live Pi chats revoke promptly. */
+  onPiProgressModeChanged?: (listener: () => void) => () => void
   /** Hands every engine start the skills Quirky shares across engines, and sweeps the bundles of
    *  chats that are gone. Wired by the real hosts only, so a test runtime never scans the user's
    *  skill folders. */

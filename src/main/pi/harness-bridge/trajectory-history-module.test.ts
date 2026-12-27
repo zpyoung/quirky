@@ -318,6 +318,7 @@ describe('trajectory history host module', () => {
     const live = {
       version: 1 as const,
       capturedAt: 1,
+      generation: '0:0',
       objective: 0,
       coverage: { complete: true, gaps: [], ending: 'running' },
       totals: { calls: 1, failed: 0, recovered: 0, redundant: 0 },

@@ -602,3 +602,127 @@ describe('Pi progress guidance paired pilot', () => {
     }
   )
 })
+
+describe('Pi progress revocation over the settings subscription', () => {
+  async function guidedChat() {
+    let mode: 'advise' | 'observe' | 'off' = 'advise'
+    const listeners = new Set<() => void>()
+    let unsubscribed = false
+    const h = await setup({}, undefined, {
+      progressMode: () => mode,
+      verificationPending: async () => false,
+      onProgressModeChanged: (listener) => {
+        listeners.add(listener)
+        return () => {
+          unsubscribed = true
+          listeners.delete(listener)
+        }
+      }
+    })
+    const dispatch = (clientMessageId: string, text: string, continuation = false) =>
+      h.adapter.dispatch({
+        sessionId,
+        fence: 7,
+        clientMessageId,
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
+        ...(continuation ? { objectiveContinuation: true } : {})
+      })
+    const promptMessages = () =>
+      h.connection.sent
+        .filter((frame) => frame.type === 'prompt')
+        .map((frame) => String(frame.message))
+    const latestRow = (key: string): Record<string, unknown> | null => {
+      const rows: { removed?: boolean; payload: { head: string } }[] = []
+      h.rig.sink.journalItems?.()?.visitItems((_itemId, _sequence, body) => {
+        if (body.kind === 'agent-data' && body.key === key) {
+          rows.push(body)
+        }
+      })
+      const found = rows.at(-1)
+      return found && !found.removed
+        ? (JSON.parse(found.payload.head) as Record<string, unknown>)
+        : null
+    }
+    const setMode = (next: 'advise' | 'observe' | 'off') => {
+      mode = next
+      for (const listener of listeners) {
+        listener()
+      }
+    }
+    await dispatch('send-1', 'hello')
+    h.connection.receive({ type: 'response', command: 'prompt', success: true })
+    h.connection.receive({ type: 'agent_start' })
+    h.connection.receive({ type: 'message_end', message: { role: 'user', content: 'hello' } })
+    for (const id of ['c1', 'c2', 'c3']) {
+      h.connection.receive({
+        type: 'tool_execution_start',
+        toolCallId: id,
+        toolName: 'bash',
+        args: { command: 'pnpm test' }
+      })
+      h.connection.receive({
+        type: 'tool_execution_end',
+        toolCallId: id,
+        toolName: 'bash',
+        isError: true,
+        result: { content: [{ type: 'text', text: '2 failing tests' }] }
+      })
+    }
+    h.connection.receive({ type: 'agent_settled' })
+    await vi.waitFor(() => {
+      const texts: string[] = []
+      h.rig.sink.journalItems?.()?.visitItems((_itemId, _sequence, body) => {
+        if (body.kind === 'status') {
+          texts.push(JSON.stringify(body))
+        }
+      })
+      expect(texts.join('\n')).toContain('Progress guidance:')
+    })
+    await vi.waitFor(() => {
+      expect(
+        (latestRow('trajectory:summary')?.totals as { failed?: number } | undefined)?.failed
+      ).toBe(3)
+    })
+    return {
+      h,
+      dispatch,
+      promptMessages,
+      latestRow,
+      setMode,
+      listeners,
+      isUnsubscribed: () => unsubscribed
+    }
+  }
+
+  it('keeps reserved guidance when a settings notice does not change the mode', async () => {
+    const { h, dispatch, promptMessages, setMode } = await guidedChat()
+    setMode('advise')
+    await dispatch('send-2', 'continue', true)
+    h.connection.receive({ type: 'response', command: 'prompt', success: true })
+    expect(promptMessages().at(-1)).toContain('Progress guidance:')
+  })
+
+  it('revokes pending guidance and live rows promptly on mode loss, with no revival after closeAll', async () => {
+    const g = await guidedChat()
+    g.setMode('observe')
+    expect(g.latestRow('trajectory:summary')).not.toBeNull()
+    g.setMode('advise')
+    await g.dispatch('send-2', 'continue', true)
+    g.h.connection.receive({ type: 'response', command: 'prompt', success: true })
+    expect(g.promptMessages().at(-1)).toBe('continue')
+    g.setMode('off')
+    await vi.waitFor(() => {
+      expect(g.latestRow('trajectory:summary')).toBeNull()
+      expect(g.latestRow('trajectory:evidence')).toBeNull()
+    })
+    g.setMode('observe')
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(g.latestRow('trajectory:summary')).toBeNull()
+    await g.h.adapter.closeAll()
+    expect(g.isUnsubscribed()).toBe(true)
+    expect(g.listeners.size).toBe(0)
+    g.setMode('off')
+    expect(g.latestRow('trajectory:summary')).toBeNull()
+    expect(g.latestRow('trajectory:evidence')).toBeNull()
+  })
+})
