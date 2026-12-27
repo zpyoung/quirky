@@ -70,6 +70,24 @@ export function experimentList({ experiments, folders, paybackRanking }, reasons
   ]
 }
 
+/** Realized delivery savings, apart from the conservative projection it sits beside. */
+function realizedLine(entry, context) {
+  return entry.isEligible && entry.realizedUnitSavingsMicros !== null && entry.delivery
+    ? el(
+        'p',
+        {},
+        context.t('experiments.payback.realized', {
+          amount: amountText(
+            context,
+            `${String(entry.currency ?? 'USD').toLowerCase()}-micros`,
+            entry.realizedUnitSavingsMicros
+          ),
+          windowDays: String(entry.delivery.windowDays ?? '?'),
+          successes: String(entry.delivery.candidate.successes)
+        })
+      )
+    : null
+}
 /**
  * The payback ranking over settled experiments. Only eligible entries recommend anything:
  * the rest show their blocking reasons, never a positive projection. Opening an entry leads
@@ -85,15 +103,20 @@ function paybackRankingSection(ranking, experiments, context, open, setAssumptio
     const head = entry.isEligible
       ? t('experiments.payback.paysBack', {
           candidate,
-          completions: String(entry.paybackCompletions),
+          completions: String(entry.conservativePaybackCompletions ?? entry.paybackCompletions),
           volume: String(entry.volume),
-          net: amountText(context, 'usd-micros', entry.projectedNetMicros)
+          net: amountText(
+            context,
+            `${String(entry.currency ?? 'USD').toLowerCase()}-micros`,
+            entry.conservativeProjectedNetMicros ?? entry.projectedNetMicros
+          )
         })
       : candidate
     return el(
       'div',
       {},
       el('p', {}, head),
+      realizedLine(entry, context),
       entry.reasons.length > 0
         ? reasonList('experiments.payback.rankingTitle', entry.reasons, context)
         : null,
@@ -328,8 +351,10 @@ export function amountText({ t, language, values }, unit, value) {
   if (value === null) {
     return t('unavailable')
   }
-  if (unit === 'usd-micros') {
-    return values.total({ totals: [{ currency: 'USD', micros: value }] })
+  if (unit.endsWith('-micros')) {
+    return values.total({
+      totals: [{ currency: unit.slice(0, -7).toUpperCase(), micros: value }]
+    })
   }
   if (unit === 'ms') {
     return values.duration(value)
@@ -632,9 +657,13 @@ function paybackSection(data, context) {
     const head = entry.isEligible
       ? t('experiments.payback.paysBack', {
           candidate,
-          completions: String(entry.paybackCompletions),
+          completions: String(entry.conservativePaybackCompletions ?? entry.paybackCompletions),
           volume: String(entry.volume),
-          net: amountText(context, 'usd-micros', entry.projectedNetMicros)
+          net: amountText(
+            context,
+            `${String(entry.currency ?? 'USD').toLowerCase()}-micros`,
+            entry.conservativeProjectedNetMicros ?? entry.projectedNetMicros
+          )
         })
       : candidate
     const range =
@@ -656,6 +685,7 @@ function paybackSection(data, context) {
       {},
       el('p', {}, head),
       range,
+      realizedLine(entry, context),
       entry.reasons.length > 0
         ? reasonList('experiments.payback.title', entry.reasons, context)
         : null

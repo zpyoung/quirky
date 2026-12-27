@@ -154,6 +154,8 @@ test('compares two changes by hand, from a plan file to the trade-offs', async (
     const payback = region('What it would take to earn back')
     await expect(payback).toBeVisible()
     await expect(payback).toContainText('Too few independent issues.')
+    await expect(payback).not.toContainText('pays back after')
+    await expect(payback).not.toContainText('Realized in delivery')
     await captureThemes('experiment-results', region('Results'), [plan.name])
     await press('Trade-offs')
     const candidates = region('Trade-offs').locator('tbody tr')

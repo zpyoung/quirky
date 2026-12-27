@@ -4,8 +4,9 @@ import {
   type DecisionReason
 } from '../evidence/evidence-records'
 import type { EvaluationVerdict } from '../evidence/evaluation-verdict'
-import type { FrozenPlan } from './experiment-plan'
+import type { ExperimentArm, FrozenPlan } from './experiment-plan'
 import type { TrialEvidence } from './trial-result'
+import type { DeliveryJoin } from './payback-delivery'
 
 /** Completions a projection assumes when the reader states none. It grants no authority. */
 export const PAYBACK_VOLUME = 1_000
@@ -40,6 +41,8 @@ export type PaybackInput = {
   currency: string
   volume?: number
   horizonMonths?: number
+  /** Authoritative FAB-17 delivery join. Null or absent: no realized claim may be made. */
+  delivery?: DeliveryJoin | null
 }
 
 export type PaybackEntry = PaybackInput & {
@@ -50,6 +53,16 @@ export type PaybackEntry = PaybackInput & {
   unitSavingsHighMicros: number | null
   paybackCompletions: number | null
   projectedNetMicros: number | null
+  /** Net at the lesser of the offline conservative saving and the realized saving. */
+  conservativeProjectedNetMicros: number | null
+  conservativePaybackCompletions: number | null
+  /** The counts above are the offline trial estimate. Realized delivery savings stay separate. */
+  savingsBasis: 'offline-estimate'
+  delivery: DeliveryJoin | null
+  realizedUnitSavingsMicros: number | null
+  realizedGrossSavingsMicros: number | null
+  realizedPaybackCompletions: number | null
+  realizedProjectedNetMicros: number | null
   isEligible: boolean
   reasons: DecisionReason[]
 }
@@ -66,11 +79,18 @@ export function computePayback(input: PaybackInput): PaybackEntry {
   const horizonMonths = input.horizonMonths ?? PAYBACK_HORIZON_MONTHS
   const reasons: DecisionReason[] = []
   const block = (code: string): void => {
-    reasons.push(decisionReason(code, input.experimentId))
+    if (!reasons.some((reason) => reason.code === code)) {
+      reasons.push(decisionReason(code, input.experimentId))
+    }
   }
-  if (input.currency !== 'USD') {
-    block('currency_mismatch')
+  const product = (left: number, right: number): number | null => {
+    const value = left * right
+    return Number.isSafeInteger(value) ? value : null
   }
+  const oneTimeMicros =
+    input.oneTimeMicros !== null && Number.isSafeInteger(input.oneTimeMicros)
+      ? input.oneTimeMicros
+      : null
   for (const code of input.blockers) {
     block(code)
   }
@@ -85,8 +105,38 @@ export function computePayback(input: PaybackInput): PaybackEntry {
   } else if (input.baseline.successes === 0 || input.candidate.successes === 0) {
     block('no_successes')
   }
-  if (input.oneTimeMicros === null) {
+  if (oneTimeMicros === null) {
     block('one_time_unknown')
+  }
+  // Authoritative delivery is a separate basis: absent, partial, ambiguous or mismatched
+  // delivery never supports a positive claim, however good the offline estimate looks.
+  const delivery = input.delivery ?? null
+  const deliveryBlock = (state: DeliveryJoin['baseline']['state']): void => {
+    if (state === 'complete') {
+      return
+    }
+    block(
+      state === 'ambiguous'
+        ? 'delivery_ambiguous'
+        : state === 'partial'
+          ? 'delivery_partial'
+          : state === 'currency-mismatch'
+            ? 'currency_mismatch'
+            : state === 'no-success'
+              ? 'no_successes'
+              : 'delivery_unknown'
+    )
+  }
+  if (delivery === null) {
+    block('delivery_unknown')
+  } else {
+    deliveryBlock(delivery.baseline.state)
+    deliveryBlock(delivery.candidate.state)
+    for (const arm of [delivery.baseline, delivery.candidate]) {
+      if (arm.currency !== null && arm.currency !== input.currency) {
+        block('currency_mismatch')
+      }
+    }
   }
   const unitSavingsMicros =
     input.baseline.perSuccessMicros !== null && input.candidate.perSuccessMicros !== null
@@ -120,14 +170,59 @@ export function computePayback(input: PaybackInput): PaybackEntry {
     block('effect_uncertain')
   }
   const conservativeSavings = isRangeUnreadable ? null : unitSavingsLowMicros
-  const isEligible = reasons.length === 0
   const paybackCompletions =
-    conservativeSavings !== null && conservativeSavings > 0 && input.oneTimeMicros !== null
-      ? Math.ceil(input.oneTimeMicros / conservativeSavings)
+    conservativeSavings !== null && conservativeSavings > 0 && oneTimeMicros !== null
+      ? Math.ceil(oneTimeMicros / conservativeSavings)
       : null
+  const offlineGross = conservativeSavings !== null ? product(volume, conservativeSavings) : null
+  if (conservativeSavings !== null && conservativeSavings > 0 && offlineGross === null) {
+    block('effect_uncertain')
+  }
   const projectedNetMicros =
-    conservativeSavings !== null && input.oneTimeMicros !== null
-      ? volume * conservativeSavings - input.oneTimeMicros
+    offlineGross !== null && oneTimeMicros !== null ? offlineGross - oneTimeMicros : null
+  // Realized savings subtract delivery from delivery only. The offline one-time cost is
+  // subtracted once here, never mixed into a per-success delivery figure.
+  const realizedUnitSavingsMicros =
+    delivery !== null &&
+    delivery.baseline.state === 'complete' &&
+    delivery.candidate.state === 'complete' &&
+    delivery.baseline.perSuccessMicros !== null &&
+    delivery.candidate.perSuccessMicros !== null
+      ? delivery.baseline.perSuccessMicros - delivery.candidate.perSuccessMicros
+      : null
+  if (realizedUnitSavingsMicros !== null && !(realizedUnitSavingsMicros > 0)) {
+    block('no_positive_savings')
+  }
+  const realizedGrossSavingsMicros =
+    realizedUnitSavingsMicros !== null ? product(volume, realizedUnitSavingsMicros) : null
+  if (
+    realizedUnitSavingsMicros !== null &&
+    realizedUnitSavingsMicros > 0 &&
+    realizedGrossSavingsMicros === null
+  ) {
+    block('effect_uncertain')
+  }
+  const realizedPaybackCompletions =
+    realizedUnitSavingsMicros !== null && realizedUnitSavingsMicros > 0 && oneTimeMicros !== null
+      ? Math.ceil(oneTimeMicros / realizedUnitSavingsMicros)
+      : null
+  const realizedProjectedNetMicros =
+    realizedGrossSavingsMicros !== null && oneTimeMicros !== null
+      ? realizedGrossSavingsMicros - oneTimeMicros
+      : null
+  const combinedSavings =
+    conservativeSavings !== null && realizedUnitSavingsMicros !== null
+      ? Math.min(conservativeSavings, realizedUnitSavingsMicros)
+      : null
+  const combinedGross = combinedSavings !== null ? product(volume, combinedSavings) : null
+  if (combinedSavings !== null && combinedSavings > 0 && combinedGross === null) {
+    block('effect_uncertain')
+  }
+  const conservativeProjectedNetMicros =
+    combinedGross !== null && oneTimeMicros !== null ? combinedGross - oneTimeMicros : null
+  const conservativePaybackCompletions =
+    combinedSavings !== null && combinedSavings > 0 && oneTimeMicros !== null
+      ? Math.ceil(oneTimeMicros / combinedSavings)
       : null
   return {
     ...input,
@@ -138,7 +233,15 @@ export function computePayback(input: PaybackInput): PaybackEntry {
     unitSavingsHighMicros,
     paybackCompletions,
     projectedNetMicros,
-    isEligible,
+    conservativeProjectedNetMicros,
+    conservativePaybackCompletions,
+    savingsBasis: 'offline-estimate',
+    delivery,
+    realizedUnitSavingsMicros,
+    realizedGrossSavingsMicros,
+    realizedPaybackCompletions,
+    realizedProjectedNetMicros,
+    isEligible: reasons.length === 0,
     reasons
   }
 }
@@ -153,13 +256,19 @@ export function rankPayback(entries: readonly PaybackEntry[]): PaybackEntry[] {
       return left.isEligible ? -1 : 1
     }
     if (left.isEligible && right.isEligible) {
-      const byNet = (right.projectedNetMicros ?? -1) - (left.projectedNetMicros ?? -1)
+      const byNet =
+        (right.conservativeProjectedNetMicros ?? right.projectedNetMicros ?? -1) -
+        (left.conservativeProjectedNetMicros ?? left.projectedNetMicros ?? -1)
       if (byNet !== 0) {
         return byNet
       }
       const byPayback =
-        (left.paybackCompletions ?? Number.MAX_SAFE_INTEGER) -
-        (right.paybackCompletions ?? Number.MAX_SAFE_INTEGER)
+        (left.conservativePaybackCompletions ??
+          left.paybackCompletions ??
+          Number.MAX_SAFE_INTEGER) -
+        (right.conservativePaybackCompletions ??
+          right.paybackCompletions ??
+          Number.MAX_SAFE_INTEGER)
       if (byPayback !== 0) {
         return byPayback
       }
@@ -196,11 +305,12 @@ export function armPaybackOf(
         ).length
   // An estimated reading is complete but still an estimate: only a reported cost can name an
   // exact per-success cost, however complete the ledger around it is.
+  const totalMicros = sent.reduce((sum, { usage }) => sum + (usage.costMicros ?? 0), 0)
   const isCostKnown =
     sent.every(({ usage }) => usage.costMicros !== null && usage.costQuality === 'reported') &&
     successes !== null &&
-    successes > 0
-  const totalMicros = sent.reduce((sum, { usage }) => sum + (usage.costMicros ?? 0), 0)
+    successes > 0 &&
+    Number.isSafeInteger(totalMicros)
   return {
     perSuccessMicros: isCostKnown ? Math.ceil(totalMicros / successes) : null,
     successes,
@@ -252,7 +362,8 @@ export function paybackEntriesOf(
   verdicts: readonly EvaluationVerdict[],
   oneTimeMicros: number | null,
   volume: number = PAYBACK_VOLUME,
-  horizonMonths: number = PAYBACK_HORIZON_MONTHS
+  horizonMonths: number = PAYBACK_HORIZON_MONTHS,
+  deliveryOf?: (arm: ExperimentArm) => DeliveryJoin | null
 ): PaybackEntry[] {
   const { plan } = frozen
   const successMetricId = plan.metrics.some(
@@ -309,7 +420,8 @@ export function paybackEntriesOf(
       blockers,
       currency: plan.limits.currency,
       volume,
-      horizonMonths
+      horizonMonths,
+      delivery: isMatched ? (deliveryOf?.(arm) ?? null) : null
     })
   })
 }

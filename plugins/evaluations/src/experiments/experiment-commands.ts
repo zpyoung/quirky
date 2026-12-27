@@ -3,12 +3,13 @@ import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { DatasetProblem } from '../dataset/case-store'
 import { answer, isEvaluator, uploads, type WithProjectDb } from '../dataset/dataset-commands'
-import { decisionReason } from '../evidence/evidence-records'
+import { COST_UNIT, decisionReason } from '../evidence/evidence-records'
 import { ownerActor } from '../evidence/owner-actor'
 import { shortlistFreezeDigest } from '../evidence/search-objective'
 import { frontierIdOf } from '../search/frontier-publishing'
 import { searchStateSchema } from '../search/search-state'
-import { searchSpend } from '../search/search-spend'
+import { finalOneTimeTotal } from '../search/search-spend'
+import type { FrozenPlan } from './experiment-plan'
 import type { StateKey } from '../records/evaluation-records'
 import { addSampleExperiment } from '../seeds/recorded-attempts-sample'
 import {
@@ -47,7 +48,16 @@ import { untestedAttempts } from './hidden-test-scorer'
 import { matchedRecoveryReport, type MatchedRecoveryReport } from './matched-recovery-report'
 import { parseRecordedPlan, recordedArms } from './recorded-plan'
 import { paybackEntriesOf, rankPayback } from './payback'
-import { trialEvidence } from './trial-ledger'
+import { StoredLoops } from '../loops/loop-store'
+import { OutcomeLedger } from '../outcomes/outcome-ledger'
+import { RunObservations } from '../store/run-observations'
+import {
+  deliveryJoinOf,
+  deliverySnapshotOf,
+  revisionKey,
+  type DeliverySnapshot
+} from './payback-delivery'
+import { trialEvidence, type TrialLedger } from './trial-ledger'
 import { buildTrialSchedule } from './trial-schedule'
 
 const LIST_LIMIT = 50
@@ -179,45 +189,96 @@ function resultsOf(store: RecordedStore, wanted: string) {
   )
 }
 
-/** Search spend whose frozen shortlist this plan compares, or null while any part is unknown. */
-function searchOneTimeMicros(store: RecordedStore, shortlistDigest: string | null): number | null {
-  if (shortlistDigest === null) {
+/**
+ * One-time development spend joined by receipt identity: the search spend behind this
+ * plan's frozen shortlist plus this plan's own trial and qualification operations,
+ * shared charges counted once. Null while any attributable part is unknown, still
+ * running, or in another currency; equal totals never fold distinct searches together.
+ */
+function oneTimeMicrosOf(
+  store: RecordedStore,
+  frozen: FrozenPlan,
+  ledger: TrialLedger
+): number | null {
+  const { shortlistDigest, limits } = frozen.plan
+  if (shortlistDigest === null || `${limits.currency.toLowerCase()}-micros` !== COST_UNIT) {
+    return null
+  }
+  if (ledger.phase === 'running' || ledger.awaitedUsage.length > 0) {
     return null
   }
   const keys = [
     ...store.records.openStates(store.projectKey, 'search'),
     ...store.records.closedStates(store.projectKey, 'search')
   ]
-  for (const key of keys) {
+  const matching = keys.flatMap((key) => {
     const parsed = searchStateSchema.safeParse(store.records.state(key)?.state)
-    if (
-      parsed.success &&
+    return parsed.success &&
       parsed.data.shortlist !== null &&
       shortlistFreezeDigest(parsed.data.shortlist) === shortlistDigest
-    ) {
-      return searchSpend(parsed.data).totalMicros
-    }
+      ? [parsed.data]
+      : []
+  })
+  if (
+    matching.length === 0 ||
+    matching.some(({ phase }) => phase === 'searching' || phase === 'stopping')
+  ) {
+    return null
   }
-  return null
+  return finalOneTimeTotal(matching, ledger.budget)
+}
+
+/** One read's delivery outcomes, under the rule in force. Late corrections land in the next read. */
+function deliverySnapshot(store: RecordedStore, now: number): DeliverySnapshot {
+  const db = store.datasets.cases.store
+  const ledger = new OutcomeLedger(db, store.projectKey)
+  const [current] = ledger.rules()
+  return deliverySnapshotOf(
+    ledger.records(),
+    new RunObservations(db).runs(store.projectKey),
+    current?.rule ?? null,
+    now,
+    new StoredLoops(db, store.projectKey).loopsByIssue()
+  )
 }
 
 /** What each settled candidate would take to earn back, at the stated volume and no more. */
-function paybackOf(store: RecordedStore, wanted: string, volume?: number, horizonMonths?: number) {
+function paybackOf(
+  store: RecordedStore,
+  wanted: string,
+  volume?: number,
+  horizonMonths?: number,
+  snapshot?: DeliverySnapshot
+) {
   const plan = attemptPlan(store, wanted)
   if (!plan) {
     return []
   }
   const verdicts = storedVerdicts(store.records, store.projectKey, plan.run.frozen.digest)
-  return verdicts.length === 0
-    ? []
-    : paybackEntriesOf(
-        plan.run.frozen,
-        trialEvidence(plan.run.frozen, plan.ledger),
-        verdicts,
-        searchOneTimeMicros(store, plan.run.frozen.plan.shortlistDigest),
-        volume,
-        horizonMonths
-      )
+  if (verdicts.length === 0) {
+    return []
+  }
+  const { frozen } = plan.run
+  const taken = snapshot ?? deliverySnapshot(store, Date.now())
+  const { cohort } = frozen.plan.basis
+  return paybackEntriesOf(
+    frozen,
+    trialEvidence(frozen, plan.ledger),
+    verdicts,
+    oneTimeMicrosOf(store, frozen, plan.ledger),
+    volume,
+    horizonMonths,
+    (arm) =>
+      deliveryJoinOf(taken, {
+        projectKey: store.projectKey,
+        cohortProjectKey: cohort.projectKey,
+        taskClass: cohort.taskClass,
+        risk: cohort.risk,
+        baselineKey: revisionKey(frozen.plan.baseline.candidate.configuration.definition),
+        candidateKey: revisionKey(arm.candidate.configuration.definition),
+        currency: frozen.plan.limits.currency
+      })
+  )
 }
 
 /** What measured mode has bound for this experiment, or that the recorded lane drives it. */
@@ -338,6 +399,7 @@ export async function readExperiments(
             ...records.closedStates(input.projectKey, RECORDED_EXPERIMENT)
           ].toSorted((left, right) => rank(left) - rank(right))
           const shown = all.slice(0, LIST_LIMIT)
+          const snapshot = deliverySnapshot(store, Date.now())
           return {
             counts: counts(store),
             folders: openFolderCount(store),
@@ -346,7 +408,7 @@ export async function readExperiments(
             // access or routing changes with it.
             paybackRanking: rankPayback(
               shown.flatMap(({ stateId }) =>
-                paybackOf(store, stateId, input.volume, input.horizonMonths)
+                paybackOf(store, stateId, input.volume, input.horizonMonths, snapshot)
               )
             ).slice(0, 12)
           }
