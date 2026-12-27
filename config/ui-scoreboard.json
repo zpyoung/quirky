@@ -1469,8 +1469,8 @@
     },
     {
       "id": "pi-bolt-trajectory-inspector-revocation",
-      "sourceSha": "6cdcbf96475a676eb0bf8951365c2aeff52800b2",
-      "runId": 52035885764,
+      "sourceSha": "f9111178b7c0dd0bbdec701a563ee4d6078d08d1",
+      "runId": 52041695794,
       "specs": ["tests/e2e/pi-bolt-trajectory-inspector.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     },
