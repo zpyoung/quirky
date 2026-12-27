@@ -11,6 +11,8 @@ const ESCAPED_DEFECTS: PatternRef = { id: 'escaped-defects', version: 1 }
 const OVERRIDDEN_GATES: PatternRef = { id: 'overridden-gates', version: 1 }
 const REDUNDANT_STAGES: PatternRef = { id: 'redundant-stages', version: 1 }
 const HUMAN_REWORK: PatternRef = { id: 'human-rework', version: 1 }
+const WASTED_REVIEW_ROUNDS: PatternRef = { id: 'wasted-review-rounds', version: 1 }
+const PR_FAILURE_RISK: PatternRef = { id: 'pr-failure-risk', version: 1 }
 
 /** A rule that changes gets a new version, so old and new findings are never compared as one. */
 export const PATTERNS = [
@@ -23,7 +25,9 @@ export const PATTERNS = [
   ESCAPED_DEFECTS,
   OVERRIDDEN_GATES,
   REDUNDANT_STAGES,
-  HUMAN_REWORK
+  HUMAN_REWORK,
+  WASTED_REVIEW_ROUNDS,
+  PR_FAILURE_RISK
 ] as const
 
 /** Every kind is looked for now; kept so the panel's empty state stays explicit. */
@@ -292,6 +296,98 @@ const humanRework: Rule = (task, attempt, index) => {
   return isSettled ? ABSENT : UNKNOWN
 }
 
+/** A review failing again on the same recorded input in a later round, with no pass on that input between: the round changed nothing. */
+function wastedReviewTimes(looks: readonly Look[]): { runId: string; at: number }[] {
+  const failed = looks.filter(
+    ({ detector: { kind }, outcome, input }) =>
+      kind === 'review' && outcome === 'failed' && input !== null && input !== undefined
+  )
+  const found: { runId: string; at: number }[] = []
+  for (const later of failed) {
+    const repeated = failed.some(
+      (earlier) =>
+        earlier.runId === later.runId &&
+        earlier.detector.id === later.detector.id &&
+        earlier.input === later.input &&
+        earlier.turn !== later.turn &&
+        later.at > earlier.at &&
+        !looks.some(
+          (pass) =>
+            pass.runId === later.runId &&
+            pass.detector.kind === 'review' &&
+            pass.detector.id === later.detector.id &&
+            pass.outcome === 'passed' &&
+            pass.input === later.input &&
+            pass.at > earlier.at &&
+            later.at > pass.at
+        )
+    )
+    if (repeated) {
+      found.push({ runId: later.runId, at: later.at })
+    }
+  }
+  return found
+}
+
+const wastedReviewRounds: Rule = ({ looks }, { runId, isRead }) => {
+  const found = present(
+    wastedReviewTimes(looks)
+      .filter((entry) => entry.runId === runId)
+      .map(({ at }) => at)
+  )
+  if (found) {
+    return found
+  }
+  const unrecorded = looks.some(
+    (look) =>
+      look.runId === runId &&
+      look.detector.kind === 'review' &&
+      look.outcome === 'failed' &&
+      (look.input === null || look.input === undefined)
+  )
+  return isRead && !unrecorded ? ABSENT : UNKNOWN
+}
+
+/** Delivered while a pre-delivery failure had no recorded pass on the same input before delivery. */
+const prFailureRisk: Rule = (task, { isRead }, index) => {
+  const { attempts, looks, deliveredAt, deliveryRunIds, isSettled } = task
+  if (deliveredAt === null) {
+    return isSettled && isRead ? ABSENT : UNKNOWN
+  }
+  const counted = attempts.filter(
+    ({ runId: id, startedAt }) => deliveryRunIds.has(id) && deliveredAt >= startedAt
+  )
+  if (attempts[index] !== counted.at(-1)) {
+    return isRead ? ABSENT : UNKNOWN
+  }
+  if (!counted.every((attempt) => attempt.isRead)) {
+    return UNKNOWN
+  }
+  const failing = looks.filter(
+    (look) =>
+      deliveryRunIds.has(look.runId) &&
+      deliveredAt >= look.at &&
+      look.outcome === 'failed' &&
+      (look.detector.kind === 'check' || look.detector.kind === 'review')
+  )
+  const unsuperseded = failing.some(
+    (look) =>
+      !looks.some(
+        (pass) =>
+          pass.outcome === 'passed' &&
+          pass.detector.kind === look.detector.kind &&
+          pass.detector.id === look.detector.id &&
+          deliveryRunIds.has(pass.runId) &&
+          pass.at > look.at &&
+          deliveredAt >= pass.at &&
+          look.input !== null &&
+          look.input !== undefined &&
+          pass.input === look.input
+      )
+  )
+  return unsuperseded ? { presence: 'present', at: deliveredAt } : ABSENT
+}
+
 const RULES: readonly (readonly [PatternRef, Rule])[] = [
   [REPEATED_FAILURE, repeatedFailure],
   [RESTARTED_WORK, restartedWork],
@@ -302,7 +398,9 @@ const RULES: readonly (readonly [PatternRef, Rule])[] = [
   [ESCAPED_DEFECTS, escapedDefects],
   [OVERRIDDEN_GATES, overriddenGates],
   [REDUNDANT_STAGES, redundantStages],
-  [HUMAN_REWORK, humanRework]
+  [HUMAN_REWORK, humanRework],
+  [WASTED_REVIEW_ROUNDS, wastedReviewRounds],
+  [PR_FAILURE_RISK, prFailureRisk]
 ]
 
 function toSignal(pattern: PatternRef, attempt: PatternAttempt, found: Found): PatternSignal {

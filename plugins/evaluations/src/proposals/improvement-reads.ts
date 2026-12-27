@@ -63,6 +63,7 @@ export function readFindings(
     findings: items.map((finding) => ({
       id: finding.id,
       patternId: finding.pattern.id,
+      contrast: finding.contrast,
       isConfirmed: finding.status === 'supported',
       taskClass: finding.cohort.taskClass,
       risk: finding.cohort.risk,
@@ -147,6 +148,7 @@ export async function readProposal(
     status: proposal.status,
     isByAgent: proposal.proposer.kind === 'agent',
     patternId: proposal.pattern?.id ?? null,
+    contrast: sources[0]?.contrast ?? null,
     hypothesis: proposal.hypothesis,
     pipeline: proposal.parent.configuration.definition,
     cohort: { taskClass: proposal.cohort.taskClass, risk: proposal.cohort.risk },

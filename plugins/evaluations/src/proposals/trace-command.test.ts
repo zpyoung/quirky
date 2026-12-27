@@ -12,7 +12,10 @@ import {
   analysisPlanSchema,
   SNAPSHOT_DOCUMENT
 } from './analysis-record'
+import { advanceAnalysis } from './analysis-run'
+import { setSchedule, startWeekly } from './analysis-schedule'
 import { openImprovements, PROJECT, repeatedFailures } from './improvement-scene.fixture'
+import { scopedSnapshot } from './scoped-snapshot'
 import { loadProposal, proposalKey } from './proposal-store'
 import { catalogEntries } from './record-catalog'
 import { analysisSnapshotSchema } from './run-observation'
@@ -304,6 +307,39 @@ describe('analyze then draft through the panel commands', () => {
     expect(joined?.signals.some(({ pattern }) => pattern.id === TRACE_REPEATED_FAILURE.id)).toBe(
       false
     )
+    expect(snapshot.observations.some(({ runId }) => runId.includes('tracejoin-1'))).toBe(false)
+  })
+
+  it('runs the weekly look over the same scoped snapshot, once', async () => {
+    seedTraces()
+    const weekMs = 7 * 86_400_000
+    const now = 12 * weekMs
+    setSchedule(scene.records, PROJECT, { on: true, by: { kind: 'user', id: 'owner' } }, 0)
+    const observe = () => scopedSnapshot(scene.db, PROJECT, now)
+    startWeekly(scene.records, PROJECT, observe, now)
+    startWeekly(scene.records, PROJECT, observe, now)
+    const scheduled = catalogEntries(scene.records, PROJECT, analysisCatalog).filter(
+      ({ trigger }) => trigger === 'scheduled'
+    )
+    expect(scheduled).toHaveLength(1)
+    for (const { stateId } of scene.records.openStates(PROJECT, ANALYSIS_KIND)) {
+      advanceAnalysis(
+        scene.records,
+        { projectKey: PROJECT, kind: ANALYSIS_KIND, stateId },
+        {
+          now: () => now,
+          deadline: now + 60_000
+        }
+      )
+    }
+    const snapshot = analyzedSnapshot()
+    const joined = snapshot.observations.find(({ runId }) => runId === 'run-missed-0')
+    expect(
+      joined?.signals.some(
+        ({ pattern, presence }) =>
+          pattern.id === TRACE_REPEATED_FAILURE.id && presence === 'present'
+      )
+    ).toBe(true)
     expect(snapshot.observations.some(({ runId }) => runId.includes('tracejoin-1'))).toBe(false)
   })
 })

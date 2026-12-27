@@ -7,7 +7,7 @@ import { ANALYSIS_KIND } from './analysis-record'
 import { advanceAnalysis } from './analysis-run'
 import { ANALYSIS_SCHEDULE, startWeekly } from './analysis-schedule'
 import { currentParentOf } from './draft-host'
-import { observeProject } from './observation-source'
+import { scopedSnapshot } from './scoped-snapshot'
 import { advanceProposal, noteCurrentParent, refreshEvidence } from './proposal-advance'
 import { loadProposal } from './proposal-store'
 import type { ProposalWork } from './proposal-work-ports'
@@ -57,8 +57,8 @@ async function advanceProject(
   clock: StepClock
 ): Promise<void> {
   const { records, projectKey } = store
-  let observed: ReturnType<typeof observeProject> | undefined
-  const observe = () => (observed ??= observeProject(db, projectKey, clock.now()))
+  let observed: ReturnType<typeof scopedSnapshot> | undefined
+  const observe = () => (observed ??= scopedSnapshot(db, projectKey, clock.now()))
   if (claimReview(clock.now(), projectKey)) {
     await goOn('the weekly look for patterns', projectKey, () =>
       startWeekly(records, projectKey, observe, clock.now())

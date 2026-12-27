@@ -12,7 +12,7 @@ import type { EvaluationsDb } from '../store/evaluations-db'
 import { changeIdeaSchema } from './change-idea'
 import { draftFromFinding } from './draft-host'
 import { FINDINGS_SHOWN } from './improvement-reads'
-import { observeProject } from './observation-source'
+import { scopedSnapshot } from './scoped-snapshot'
 import {
   feedbackQuerySchema,
   findingQuerySchema,
@@ -82,7 +82,7 @@ const TOOLS = [
     async (scope, { operationId, findingId, ...idea }) => {
       const { context, db, store } = scope
       const proposer = authorOf(scope)
-      const observed = observeProject(db, store.projectKey, Date.now())
+      const observed = scopedSnapshot(db, store.projectKey, Date.now())
       const request = { operationId, findingId, idea }
       return draftFromFinding(context, store, request, { proposer, observed })
     }

@@ -5,9 +5,10 @@
 // attempt to be complete and dated, with nothing the pattern needed left unknown.
 
 export const TRACE_PATTERNS_VERSION = 1
-export const TRACE_REPEATED_FAILURE = { id: 'trace-repeated-check-failure', version: 1 }
-export const TRACE_ALTERNATING_FAILURES = { id: 'trace-alternating-check-failures', version: 1 }
-export const TRACE_REPEATED_TOOL_FAILURE = { id: 'trace-repeated-tool-failure', version: 1 }
+// Version 2 counts gathering more content after the signal as its own response, `research`.
+export const TRACE_REPEATED_FAILURE = { id: 'trace-repeated-check-failure', version: 2 }
+export const TRACE_ALTERNATING_FAILURES = { id: 'trace-alternating-check-failures', version: 2 }
+export const TRACE_REPEATED_TOOL_FAILURE = { id: 'trace-repeated-tool-failure', version: 2 }
 export const TRACE_EVICTION_RECOVERY = { id: 'trace-eviction-recovery', version: 1 }
 export const TRACE_PATTERNS = [
   TRACE_REPEATED_FAILURE,
@@ -121,6 +122,17 @@ function responseAfter(timed, launches, scopeAttempt, run, at, retryCheck, retry
       event.name === retryTool
     ) {
       return 'retry'
+    }
+    if (
+      event.type === 'tool' &&
+      event.phase === 'ended' &&
+      event.context !== undefined &&
+      !isUnknown(event.context) &&
+      Boolean(event.context.result) &&
+      !isUnknown(event.context.result) &&
+      typeof event.context.result.kind === 'string'
+    ) {
+      return 'research'
     }
     if (event.type === 'check') {
       return retryCheck !== null && event.check === retryCheck ? 'retry' : 'different-check'

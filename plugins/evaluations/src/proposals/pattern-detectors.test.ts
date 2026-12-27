@@ -288,8 +288,92 @@ it('never calls a pattern absent in a run that wasn’t read completely', () => 
     'escaped-defects',
     'overridden-gates',
     'redundant-stages',
-    'human-rework'
+    'human-rework',
+    'wasted-review-rounds',
+    'pr-failure-risk'
   ]) {
     expect(find(pattern, { attempts }), pattern).toMatchObject([{ presence: 'unknown' }])
   }
+})
+
+describe('wasted review rounds', () => {
+  const failedReview = (at: number, changes: Partial<PatternTask['looks'][number]> = {}) =>
+    review(at, { outcome: 'failed', input: 'work-a', turn: `round-${at}`, ...changes })
+
+  it('is known when a review fails again on the same input in a later round', () => {
+    const looks = [failedReview(120), failedReview(150)]
+    expect(find('wasted-review-rounds', { looks })).toMatchObject([
+      { presence: 'present', actionableAt: 150 }
+    ])
+  })
+
+  it('does not count a changed input, a pass between, or another reviewer', () => {
+    const changed = [failedReview(120), failedReview(150, { input: 'work-b' })]
+    expect(find('wasted-review-rounds', { looks: changed })).toMatchObject([{ presence: 'absent' }])
+    const passedBetween = [
+      failedReview(120),
+      review(135, { input: 'work-a', turn: 'round-135' }),
+      failedReview(150)
+    ]
+    expect(find('wasted-review-rounds', { looks: passedBetween })).toMatchObject([
+      { presence: 'absent' }
+    ])
+    const otherReviewer = [
+      failedReview(120),
+      failedReview(150, { detector: { kind: 'review', id: 'second-reviewer' } })
+    ]
+    expect(find('wasted-review-rounds', { looks: otherReviewer })).toMatchObject([
+      { presence: 'absent' }
+    ])
+  })
+
+  it('stays unknown while a failed review has no recorded input', () => {
+    const looks = [failedReview(120, { input: null })]
+    expect(find('wasted-review-rounds', { looks })).toMatchObject([{ presence: 'unknown' }])
+  })
+})
+
+describe('pull request failure risk', () => {
+  const delivered = { deliveredAt: 190 }
+
+  it('is known at delivery when the last look on the delivered work failed', () => {
+    const looks = [look(150, { input: 'work-a' })]
+    expect(find('pr-failure-risk', { ...delivered, looks })).toMatchObject([
+      { presence: 'present', actionableAt: 190 }
+    ])
+  })
+
+  it('is absent once the same work passed the same look before delivery', () => {
+    const looks = [
+      look(150, { input: 'work-a' }),
+      look(170, { outcome: 'passed', input: 'work-a' })
+    ]
+    expect(find('pr-failure-risk', { ...delivered, looks })).toMatchObject([{ presence: 'absent' }])
+    expect(find('pr-failure-risk', { ...delivered, looks: [review(150)] })).toMatchObject([
+      { presence: 'absent' }
+    ])
+  })
+
+  it('is not cleared by a pass on different work', () => {
+    const looks = [
+      look(150, { input: 'work-a' }),
+      look(170, { outcome: 'passed', input: 'work-b' })
+    ]
+    expect(find('pr-failure-risk', { ...delivered, looks })).toMatchObject([
+      { presence: 'present', actionableAt: 190 }
+    ])
+  })
+
+  it('cannot tell while the work may still be delivered or an earlier attempt is unread', () => {
+    expect(find('pr-failure-risk', { isSettled: false })).toMatchObject([{ presence: 'unknown' }])
+    const attempts = [
+      attempt('first', { isRead: false }),
+      attempt('second', { startedAt: 170, endedAt: 200 })
+    ]
+    const looks = [look(180, { runId: 'second', input: 'work-a' })]
+    expect(find('pr-failure-risk', { attempts, ...delivered, looks })).toMatchObject([
+      { presence: 'unknown' },
+      { presence: 'unknown' }
+    ])
+  })
 })

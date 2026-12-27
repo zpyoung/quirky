@@ -212,7 +212,18 @@
     "improvements.familiesNone": "No families recorded yet.",
     "improvements.familyIssues": "Issue IDs or keys, together or one per line. A shared ID needs its full key.",
     "improvements.recordFamily": "Record family",
-    "improvements.withdrawFamily": "Withdraw"
+    "improvements.withdrawFamily": "Withdraw",
+    "improvements.pattern.wasted-review-rounds": "A review round judged the same work again, unchanged",
+    "improvements.pattern.pr-failure-risk": "Delivered while its last checks still failed",
+    "improvements.template.wasted-review-rounds": "Try clearer instructions, so reviewers stop re-judging unchanged work.",
+    "improvements.template.pr-failure-risk": "Try a better reviewer, so work is not delivered while its checks still fail.",
+    "improvements.response.retry": "retrying at once",
+    "improvements.response.context-reset": "resetting the context",
+    "improvements.response.research": "gathering more context first",
+    "improvements.withResponse": "Issues that answered by {response}",
+    "improvements.withoutResponse": "Issues that answered by {response} instead",
+    "improvements.responseTemplate.retry-context-reset": "Reset the context after repeated failures instead of retrying with the same context.",
+    "improvements.responseTemplate.retry-research": "Gather more context after a failure before retrying."
   },
   "es": {
     "improvements.tab": "Mejoras",
@@ -427,7 +438,18 @@
     "improvements.familiesNone": "Aún no hay familias registradas.",
     "improvements.familyIssues": "IDs o claves de issues, juntas o una por línea. Un ID compartido necesita su clave completa.",
     "improvements.recordFamily": "Registrar familia",
-    "improvements.withdrawFamily": "Retirar"
+    "improvements.withdrawFamily": "Retirar",
+    "improvements.pattern.wasted-review-rounds": "Una ronda de revisión juzgó de nuevo el mismo trabajo, sin cambios",
+    "improvements.pattern.pr-failure-risk": "Entregado mientras sus últimas comprobaciones aún fallaban",
+    "improvements.template.wasted-review-rounds": "Prueba instrucciones más claras para dejar de repetir la revisión del mismo trabajo sin cambios.",
+    "improvements.template.pr-failure-risk": "Prueba un mejor revisor para no entregar el trabajo mientras sus comprobaciones aún fallan.",
+    "improvements.response.retry": "reintento inmediato",
+    "improvements.response.context-reset": "reinicio del contexto",
+    "improvements.response.research": "recopilación de contexto adicional",
+    "improvements.withResponse": "Incidencias con respuesta de {response}",
+    "improvements.withoutResponse": "Incidencias con respuesta de {response} en su lugar",
+    "improvements.responseTemplate.retry-context-reset": "Reinicia el contexto tras fallos repetidos en lugar de reintentar con el mismo contexto.",
+    "improvements.responseTemplate.retry-research": "Reúne más contexto tras un fallo antes de reintentar."
   },
   "fr": {
     "improvements.tab": "Améliorations",
@@ -642,7 +664,18 @@
     "improvements.familiesNone": "Aucune famille enregistrée pour le moment.",
     "improvements.familyIssues": "IDs ou clés de billets, ensemble ou une par ligne. Un ID partagé demande sa clé complète.",
     "improvements.recordFamily": "Enregistrer la famille",
-    "improvements.withdrawFamily": "Retirer"
+    "improvements.withdrawFamily": "Retirer",
+    "improvements.pattern.wasted-review-rounds": "Un tour de révision a jugé à nouveau le même travail, inchangé",
+    "improvements.pattern.pr-failure-risk": "Livré alors que ses derniers contrôles échouaient encore",
+    "improvements.template.wasted-review-rounds": "Essayez des consignes plus claires pour ne plus rejuger un travail inchangé.",
+    "improvements.template.pr-failure-risk": "Essayez un meilleur relecteur pour ne pas livrer un travail dont les contrôles échouent encore.",
+    "improvements.response.retry": "relance immédiate",
+    "improvements.response.context-reset": "réinitialisation du contexte",
+    "improvements.response.research": "collecte de contexte supplémentaire",
+    "improvements.withResponse": "Tickets ayant répondu ({response})",
+    "improvements.withoutResponse": "Tickets ayant répondu autrement ({response})",
+    "improvements.responseTemplate.retry-context-reset": "Réinitialisez le contexte après des échecs répétés au lieu de relancer avec le même contexte.",
+    "improvements.responseTemplate.retry-research": "Collectez plus de contexte après un échec avant de relancer."
   },
   "ja": {
     "improvements.tab": "改善",
@@ -857,7 +890,18 @@
     "improvements.familiesNone": "記録済みファミリーはまだありません。",
     "improvements.familyIssues": "課題IDまたはキー（カンマ区切りまたは1行に1つ）。共有されるIDには完全なキーが必要です。",
     "improvements.recordFamily": "ファミリーを記録",
-    "improvements.withdrawFamily": "取り下げ"
+    "improvements.withdrawFamily": "取り下げ",
+    "improvements.pattern.wasted-review-rounds": "同じ作業を変えずにレビューが繰り返された",
+    "improvements.pattern.pr-failure-risk": "最後のチェックが失敗したまま納品された",
+    "improvements.template.wasted-review-rounds": "指示を明確にして、変更のない作業の再レビューをなくすことを試します。",
+    "improvements.template.pr-failure-risk": "レビュー担当者を改善して、チェックが失敗したまま納品しないことを試します。",
+    "improvements.response.retry": "すぐ再試行",
+    "improvements.response.context-reset": "コンテキストのリセット",
+    "improvements.response.research": "追加の情報収集",
+    "improvements.withResponse": "{response}で対応した課題",
+    "improvements.withoutResponse": "代わりに{response}で対応した課題",
+    "improvements.responseTemplate.retry-context-reset": "同じチェックが繰り返し失敗したら、同じコンテキストで再試行せずコンテキストをリセットします。",
+    "improvements.responseTemplate.retry-research": "失敗後に再試行する前に、追加の情報を集めます。"
   },
   "ko": {
     "improvements.tab": "개선",
@@ -1072,7 +1116,18 @@
     "improvements.familiesNone": "아직 기록된 패밀리가 없습니다.",
     "improvements.familyIssues": "이슈 ID 또는 키 (함께 또는 한 줄에 하나씩). 공유되는 ID는 전체 키가 필요합니다.",
     "improvements.recordFamily": "패밀리 기록",
-    "improvements.withdrawFamily": "철회"
+    "improvements.withdrawFamily": "철회",
+    "improvements.pattern.wasted-review-rounds": "변경 없이 같은 작업이 다시 검토됨",
+    "improvements.pattern.pr-failure-risk": "마지막 검사가 실패한 채로 인도됨",
+    "improvements.template.wasted-review-rounds": "지침을 더 명확하게 하여 변경 없는 작업의 재검토를 줄이도록 시도합니다.",
+    "improvements.template.pr-failure-risk": "더 나은 검토자로 검사가 실패한 채 인도하지 않도록 시도합니다.",
+    "improvements.response.retry": "즉시 재시도",
+    "improvements.response.context-reset": "컨텍스트 재설정",
+    "improvements.response.research": "추가 정보 수집",
+    "improvements.withResponse": "{response}로 대응한 이슈",
+    "improvements.withoutResponse": "대신 {response}로 대응한 이슈",
+    "improvements.responseTemplate.retry-context-reset": "같은 검사가 반복 실패하면 같은 컨텍스트로 재시도하지 않고 컨텍스트를 재설정합니다.",
+    "improvements.responseTemplate.retry-research": "실패 후 재시도하기 전에 추가 정보를 수집합니다."
   },
   "zh": {
     "improvements.tab": "改进",
@@ -1287,6 +1342,17 @@
     "improvements.familiesNone": "尚无已记录的家族。",
     "improvements.familyIssues": "议题 ID 或键（一起或每行一个）。共用的 ID 需要完整键。",
     "improvements.recordFamily": "记录家族",
-    "improvements.withdrawFamily": "撤回"
+    "improvements.withdrawFamily": "撤回",
+    "improvements.pattern.wasted-review-rounds": "未作修改又重复审查同一工作",
+    "improvements.pattern.pr-failure-risk": "最后检查仍失败时已交付",
+    "improvements.template.wasted-review-rounds": "尝试更清楚的说明，避免对未修改的工作重复审查。",
+    "improvements.template.pr-failure-risk": "尝试更好的审查者，避免在检查仍失败时交付。",
+    "improvements.response.retry": "立即重试",
+    "improvements.response.context-reset": "重置上下文",
+    "improvements.response.research": "先收集更多上下文",
+    "improvements.withResponse": "以{response}应对的问题",
+    "improvements.withoutResponse": "改以{response}应对的问题",
+    "improvements.responseTemplate.retry-context-reset": "同一检查反复失败后，重置上下文而不是以同一上下文重试。",
+    "improvements.responseTemplate.retry-research": "失败后先收集更多上下文再重试。"
   }
 }

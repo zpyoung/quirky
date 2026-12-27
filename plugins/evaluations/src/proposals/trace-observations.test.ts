@@ -365,6 +365,74 @@ describe('seeded trace patterns', () => {
     expect(group.outcomes.present).toMatchObject({ succeeded: 12, failed: 0 })
     expect(group.outcomes.absent).toMatchObject({ succeeded: 0, failed: 12 })
   })
+
+  it('counts gathering context after a failure as its own response, apart from retrying', () => {
+    const readTool = (id: string, seconds: number, run: string): TrajectoryEvent => ({
+      ...event(
+        id,
+        seconds,
+        {
+          type: 'tool',
+          call: `call:${id}`,
+          name: 'read',
+          phase: 'ended',
+          outcome: 'success',
+          durationMs: 1
+        },
+        { run }
+      ),
+      context: {
+        version: 1,
+        result: {
+          kind: 'read',
+          output: `out-${id}`,
+          source: `src-${id}`,
+          revision: 'rev-1',
+          characters: 10
+        }
+      }
+    })
+    const researchRun = (run: string): HeldRecord =>
+      recordOf(run, [
+        {
+          attempt: 'attempt-1',
+          events: [
+            launch(`${run}-launch`, 0, run, 'attempt-1', 'model-a'),
+            check(`${run}-c1`, 10, run, 'unit', 'failed'),
+            check(`${run}-c2`, 20, run, 'unit', 'failed'),
+            readTool(`${run}-read`, 25, run),
+            check(`${run}-c3`, 30, run, 'unit', 'passed')
+          ]
+        }
+      ])
+    const retryRun = (run: string): HeldRecord =>
+      recordOf(run, [
+        {
+          attempt: 'attempt-1',
+          events: [
+            launch(`${run}-launch`, 0, run, 'attempt-1', 'model-a'),
+            check(`${run}-c1`, 10, run, 'unit', 'failed'),
+            check(`${run}-c2`, 20, run, 'unit', 'failed'),
+            check(`${run}-c3`, 30, run, 'unit', 'failed')
+          ]
+        }
+      ])
+    const [observation] = snapshotOf([researchRun('researched-1')]).observations
+    expect(
+      observation?.signals.find((signal) => signal.pattern.id === TRACE_REPEATED_FAILURE.id)
+    ).toMatchObject({ presence: 'present', intervention: 'research' })
+    const { group } = supportFor(
+      snapshotOf([
+        ...Array.from({ length: 12 }, (_, index) => researchRun(`researched-${index}`)),
+        ...Array.from({ length: 12 }, (_, index) => retryRun(`retried-${index}`))
+      ]),
+      TRACE_REPEATED_FAILURE,
+      { kind: 'intervention', taken: 'retry', instead: 'research' }
+    )
+    expect(group.tasks).toEqual({ present: 12, absent: 12, unknown: 0 })
+    expect(group.outcomes.present).toMatchObject({ succeeded: 0, failed: 12 })
+    expect(group.outcomes.absent).toMatchObject({ succeeded: 12, failed: 0 })
+  })
 })
 
 describe('snapshot discipline', () => {
