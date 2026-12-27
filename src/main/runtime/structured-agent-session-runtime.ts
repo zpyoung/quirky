@@ -478,7 +478,7 @@ async function installOnJournal(
           journalTraceObserver: observedJournalTraces({
             service: deps.traceObservation,
             record: (sessionId) => store.getRecord(sessionId) ?? null,
-            log: (message, error) => deps.logger.warn(message, { scope: 'journal-trace', error })
+            log: (message) => deps.logger.warn(message, { scope: 'journal-trace' })
           })
         }
       : {}),

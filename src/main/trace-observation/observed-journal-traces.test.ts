@@ -12,7 +12,11 @@ import {
   toSshExecutionHostId,
   type ExecutionHostId
 } from '../../shared/execution-host'
-import type { AgentJournalRenderItem } from '../../shared/agent-session-journal-types'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSnapshot
+} from '../../shared/agent-session-journal-types'
+import type { JournalReadSince } from '../native-chat/agent-session-journal/journal-store-contracts'
 import { readAgentJournalTurn } from '../../shared/agent-session-turn-record'
 import {
   FIXTURE_PRIVATE_TEXT,
@@ -58,17 +62,60 @@ let record: ChatRecord
 let observe: ReturnType<typeof observedJournalTraces>
 let snapshots: number
 
-const journalAt = (items: readonly AgentJournalRenderItem[]): ObservedJournal => ({
-  snapshot: () => {
-    snapshots += 1
-    return {
-      sessionId: SESSION,
-      cursor: { epoch: 'epoch-1', sequence: items.length },
-      items: [...items],
-      submissions: []
+/** A journal stand-in with row-level appends: setItems synthesizes one tail row per changed item. */
+class FakeJournal implements ObservedJournal {
+  items: AgentJournalRenderItem[] = []
+  epoch = 'epoch-1'
+  private rowSeq = 0
+  private readonly rows: { seq: number; itemId: string }[] = []
+  private readonly seen = new Map<string, number>()
+
+  setItems(items: readonly AgentJournalRenderItem[]): void {
+    this.items = [...items]
+    for (const item of items) {
+      if (this.seen.get(item.itemId) !== item.revision) {
+        this.seen.set(item.itemId, item.revision)
+        this.rows.push({ seq: ++this.rowSeq, itemId: item.itemId })
+      }
     }
   }
-})
+
+  cursor(): { epoch: string; sequence: number } {
+    return { epoch: this.epoch, sequence: this.rowSeq }
+  }
+
+  snapshot(): AgentJournalSnapshot {
+    snapshots += 1
+    return { sessionId: SESSION, cursor: this.cursor(), items: [...this.items], submissions: [] }
+  }
+
+  readSince(cursor: { epoch: string; sequence: number }): JournalReadSince {
+    if (cursor.epoch !== this.epoch) {
+      return { ok: false, reset: 'epoch_changed' }
+    }
+    if (cursor.sequence > this.rowSeq) {
+      return { ok: false, reset: 'cursor_ahead' }
+    }
+    return {
+      ok: true,
+      rows: this.rows
+        .filter((row) => row.seq > cursor.sequence)
+        .map((row) => ({ kind: 'item', itemId: row.itemId }) as never),
+      cursor: this.cursor()
+    }
+  }
+
+  item(itemId: string): AgentJournalRenderItem | null {
+    return this.items.find((item) => item.itemId === itemId) ?? null
+  }
+}
+
+let journal: FakeJournal
+
+const journalAt = (items: readonly AgentJournalRenderItem[]): ObservedJournal => {
+  journal.setItems(items)
+  return journal
+}
 
 const offer = async (reads: readonly (readonly AgentJournalRenderItem[])[]): Promise<void> => {
   for (const items of reads) {
@@ -116,6 +163,7 @@ beforeEach(async () => {
   await service.start()
   record = folderRecord('codex')
   snapshots = 0
+  journal = new FakeJournal()
   observe = observedJournalTraces({
     service: () => service,
     record: () => record
@@ -365,6 +413,64 @@ describe('ordinary chats producing Observe traces', () => {
     expect(logged).toHaveLength(1)
     expect(snapshots).toBe(0)
     expect(JSON.stringify(reads.at(-1))).toBe(itemsBefore)
+  })
+})
+
+describe('bounded coalescing and abort paths', () => {
+  it('coalesces a burst of commits into one snapshot pass', async () => {
+    await enable(FOLDER_PROJECT)
+    const reads = journalConformanceReads('codex', 'success')
+    for (const items of reads) {
+      journal.setItems(items)
+      observe(SESSION, journal)
+    }
+    await observe.settled(SESSION)
+    expect(snapshots).toBe(1)
+    const events = await stored(FOLDER_PROJECT, 'codex')
+    expect(turnSettlements(events).map((event) => event.outcome)).toContain('success')
+  })
+
+  it('recovers from a journal epoch restart and still records the turn', async () => {
+    await enable(FOLDER_PROJECT)
+    const reads = journalConformanceReads('codex', 'success')
+    await offer(reads.slice(0, 1))
+    journal.epoch = 'epoch-2'
+    journal.setItems(reads.at(-1) ?? [])
+    observe(SESSION, journal)
+    await observe.settled(SESSION)
+    const events = await stored(FOLDER_PROJECT, 'codex')
+    expect(turnSettlements(events).map((event) => event.outcome)).toContain('success')
+  })
+
+  it('never attributes rows when the provider switches during the gate wait', async () => {
+    await enable(FOLDER_PROJECT)
+    const claude = folderRecord('claude')
+    let recordReads = 0
+    const gated = observedJournalTraces({
+      service: () => service,
+      record: () => (++recordReads <= 1 ? record : claude)
+    })
+    journal.setItems(journalConformanceReads('codex', 'success').at(-1) ?? [])
+    gated(SESSION, journal)
+    await gated.settled(SESSION)
+    expect(snapshots).toBe(0)
+    expect(await stored(FOLDER_PROJECT, 'codex')).toEqual([])
+  })
+
+  it('reports off with no evidence once the grant no longer observes', async () => {
+    await enable(FOLDER_PROJECT)
+    now = BASE + 60_000
+    const reads = journalConformanceReads('codex', 'success')
+    await offer(reads)
+    const items = reads.at(-1) ?? []
+    const turnItem = items.find((item) => readAgentJournalTurn(item.body) !== null)
+    await service.stopCollecting(FOLDER_PROJECT, 'codex')
+    const trace = await chatTurnTraces({ service: () => service, record: () => record })(SESSION, {
+      turnId: 'turn-1',
+      journalItemId: turnItem?.itemId ?? '',
+      since: BASE
+    })
+    expect(trace).toEqual({ state: 'off', evidence: [] })
   })
 })
 

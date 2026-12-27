@@ -20,12 +20,33 @@ export type ReadChatTurnTrace = (sessionId: string, turn: TracedTurn) => Promise
 
 const EVIDENCE_LIMIT = 5
 
+/** The chat asked about is still the chat the record was read for, provider and place included. */
+function sameSession(
+  a: TraceSessionCaller['record'],
+  b: TraceSessionCaller['record'] | null
+): boolean {
+  return (
+    b !== null &&
+    a.sessionId === b.sessionId &&
+    a.provider === b.provider &&
+    a.location.executionHostId === b.location.executionHostId &&
+    a.location.workspaceId === b.location.workspaceId &&
+    a.location.workspaceKind === b.location.workspaceKind &&
+    a.location.wslDistro === b.location.wslDistro
+  )
+}
+
 async function read(
   service: TraceObservationService,
   record: TraceSessionCaller['record'],
-  { turnId, since, journalItemId }: TracedTurn
+  { turnId, since, journalItemId }: TracedTurn,
+  revalidate: () => TraceSessionCaller['record'] | null
 ): Promise<ChatTurnTrace> {
-  const { collection, events, isWhole } = await service.sentByChat(record, since)
+  const { collection, events, isWhole, revoked } = await service.sentByChat(record, since)
+  // A stopped or rotated grant's leftovers are history for a person, never evidence for a chat.
+  if (revoked || !sameSession(record, revalidate())) {
+    return { state: 'off', evidence: [] }
+  }
   const names = [service.storedName(collection, traceToken(service.captureKey(collection), turnId))]
   if (journalItemId) {
     // Ordinary chats: the journal adapter named the turn from its row under the session handle.
@@ -53,7 +74,7 @@ export function chatTurnTraces(sources: ObservedChatSources): ReadChatTurnTrace 
       return { state: 'off', evidence: [] }
     }
     try {
-      return await read(service, record, turn)
+      return await read(service, record, turn, () => sources.record(sessionId))
     } catch (error) {
       const isRefused =
         error instanceof TraceObservationError && error.refusal !== 'storage_unavailable'
