@@ -518,16 +518,10 @@ it('recommends per cohort, spends nothing, and withdrawal or choice never cross 
   ]) {
     host.add(name, { policy: sessionPolicyOf(policy) })
     const issue = `SHOP-${name}`
-    addIssue(issue)
+    const issueKey = addIssue(issue)
     // Each issue is its own recorded family, so independence is proved, not assumed.
     expect(
-      recordTaskFamily(
-        delivery.db,
-        PROJECT,
-        [`linear:${issue}`],
-        { kind: 'user', id: 'owner' },
-        Date.now()
-      )
+      recordTaskFamily(delivery.db, PROJECT, [issueKey], { kind: 'user', id: 'owner' }, Date.now())
     ).toMatchObject({ ok: true })
     delivery.say(issue, 'task-class', taskClass)
     delivery.say(issue, 'risk', 'low')
@@ -547,6 +541,10 @@ it('recommends per cohort, spends nothing, and withdrawal or choice never cross 
     }
   }
   expect((await list()).counts.outcomes).toMatchObject({ confirmed: 40, failed: 40 })
+
+  // Deliveries advanced the fake clock by months, so the first read is stale by the
+  // freshness gate. Read again now that every outcome is in, before asking.
+  await act({ action: 'read-now' })
 
   const readsBefore = host.reads.length
   const recommend = (conditions: typeof RECOMMEND_CONDITIONS, context = desktop()) =>
@@ -569,8 +567,17 @@ it('recommends per cohort, spends nothing, and withdrawal or choice never cross 
       evidence: z.object({ confirmed: z.number(), failed: z.number() })
     })
   })
-  const bug = qualified.parse(await recommend(RECOMMEND_CONDITIONS))
-  const feature = qualified.parse(await recommend(FEATURE_CONDITIONS))
+  const bugRaw: unknown = await recommend(RECOMMEND_CONDITIONS)
+  const featureRaw: unknown = await recommend(FEATURE_CONDITIONS)
+  const codesBounded = (raw: unknown): string[] =>
+    z
+      .object({ reasons: z.array(z.object({ code: z.string() })).optional() })
+      .parse(raw)
+      .reasons?.map(({ code }) => code) ?? []
+  expect(codesBounded(bugRaw), 'bug-fix recommendation refused').toEqual([])
+  expect(codesBounded(featureRaw), 'feature recommendation refused').toEqual([])
+  const bug = qualified.parse(bugRaw)
+  const feature = qualified.parse(featureRaw)
   // The same setup in two cohorts: one policy, two independent hypotheses.
   expect(bug.recommendation.policyDigest).toBe(feature.recommendation.policyDigest)
   expect(bug.recommendation.evidence).toMatchObject({ confirmed: 20, failed: 0 })
@@ -600,14 +607,8 @@ it('recommends per cohort, spends nothing, and withdrawal or choice never cross 
   const stale = refusedWith.parse(await recommend(RECOMMEND_CONDITIONS))
   expect(stale.reasons.map(({ code }) => code)).toContain('loop_history_incomplete')
   expect((await listedRecs()).every(({ isIntact }) => !isIntact)).toBe(true)
-  stored.saveSync({
-    checkedAt: Date.now(),
-    completeAt: Date.now(),
-    isPartial: false,
-    waiting: 0,
-    gaps: [],
-    problem: null
-  })
+  // Recover by an actual completed read, not by rewriting the sync stamp.
+  await act({ action: 'read-now' })
   expect((await listedRecs()).every(({ isIntact }) => isIntact)).toBe(true)
 
   // With the project grant withdrawn, sharing is not current however fresh the read.
