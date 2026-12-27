@@ -42,6 +42,7 @@ import {
   writeCommand,
   type Command
 } from './scoped-command'
+import { suggestionsToolsCommand } from './suggestion-tools'
 import type { Stores } from './project-stores'
 import { RevisionConflict } from './store/revision-conflict'
 import type { Receipt } from './store/operation-receipts'
@@ -152,6 +153,7 @@ const decideInput = z.strictObject({
 })
 
 export const agentResourceCommands: Readonly<Record<string, Command>> = {
+  'suggestions.tools': suggestionsToolsCommand(applyProposal),
   'policies.read': readCommand(z.strictObject({ projectKey }), (call) => ({
     default: call.agentPolicies.default(),
     overrides: call.agentPolicies.overrides()

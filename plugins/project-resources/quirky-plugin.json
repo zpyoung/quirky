@@ -10,6 +10,7 @@
   "main": "worker.mjs",
   "requires": {
     "commands": 1,
+    "tools": 1,
     "invocation": 1,
     "projects": 1,
     "profile": 1,
@@ -155,6 +156,7 @@
         "consumers": ["quirky.host", "quirky.pipelines"]
       }
     ],
+    "tools": "suggestions.tools",
     "slots": [
       {
         "id": "resources-workspace",
@@ -331,11 +333,20 @@
       { "id": "manifest.read", "title": "Read the effective agent inputs", "internal": true },
       { "id": "suggestions.list", "title": "List agent suggestions", "internal": true },
       { "id": "suggestions.propose", "title": "Propose retaining a resource", "internal": true },
-      { "id": "suggestions.proposeFromCapture", "title": "Propose from a capture", "internal": true },
+      {
+        "id": "suggestions.proposeFromCapture",
+        "title": "Propose from a capture",
+        "internal": true
+      },
       { "id": "suggestions.edit", "title": "Edit an agent suggestion", "internal": true },
       { "id": "suggestions.accept", "title": "Accept an agent suggestion", "internal": true },
       { "id": "suggestions.decline", "title": "Decline an agent suggestion", "internal": true },
-      { "id": "suggestions.delete", "title": "Delete an agent suggestion", "internal": true }
+      { "id": "suggestions.delete", "title": "Delete an agent suggestion", "internal": true },
+      {
+        "id": "suggestions.tools",
+        "title": "Tools for agents to propose retaining resources",
+        "internal": true
+      }
     ],
     "panelCommands": [
       { "id": "panel.projects", "access": "projects" },
