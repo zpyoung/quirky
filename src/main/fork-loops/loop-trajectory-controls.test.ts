@@ -62,6 +62,7 @@ function trajEvent(
   offsetMs: number,
   sequence: number
 ): TrajectoryEvent {
+  const window = Math.floor(offsetMs / 60_000)
   return {
     version: 1,
     id,
@@ -74,9 +75,9 @@ function trajEvent(
       objectiveRevision: { unknown: 'not_reported' },
       session: 'handle-1',
       run: 'run-1',
-      attempt: 'traj-attempt',
+      attempt: `traj-attempt-${window}`,
       branch: null,
-      turn: 'turn-1'
+      turn: `turn-${window}`
     },
     actor: { kind: 'agent', id: 'main' },
     span: `span-${id}`,
@@ -443,6 +444,16 @@ describe('trajectory evidence at the loop boundary', () => {
     expect(input?.signals ?? []).toEqual([])
     expect(recommendation?.action).toBe('continue')
     expect(recommendation?.reason).toBe('making_gains')
+    const twinAttempts = [12, 6, 2, 1].map((value, index) =>
+      loopAttempt(index + 1, { value, observations: [measureObs('failed')] })
+    )
+    const twin = trajectoryHarness({ events, attempts: twinAttempts, loop: decided.loop })
+    const twinFindings = await twin.provider({
+      loopId: 'loop-1',
+      objectiveRevision: '1',
+      queueItemId: null
+    })
+    expect(twinFindings?.map(({ pattern }) => pattern)).toContain('identical-failure-retry')
   })
 
   it('does not stall a noisy performance objective', async () => {
@@ -472,6 +483,7 @@ describe('trajectory evidence at the loop boundary', () => {
     const { input, recommendation } = await assess(decided, provider)
     expect(recommendation?.action).toBe('continue')
     expect(recommendation?.reason).toBe('insufficient_data')
+    expect((input?.signals ?? []).some((signal) => signal.pattern === 'alternation')).toBe(true)
     expect((input?.signals ?? []).every((signal) => 0.6 > signal.confidence)).toBe(true)
   })
 
@@ -501,6 +513,16 @@ describe('trajectory evidence at the loop boundary', () => {
     expect(input?.signals ?? []).toEqual([])
     expect(recommendation?.action).toBe('continue')
     expect(recommendation?.reason).toBe('insufficient_data')
+    const twinAttempts = [1, 2, 3].map((n) =>
+      loopAttempt(n, { observations: [checkObs('passed')], measurement: null })
+    )
+    const twin = trajectoryHarness({ events, attempts: twinAttempts, loop: decided.loop })
+    const twinFindings = await twin.provider({
+      loopId: 'loop-1',
+      objectiveRevision: '1',
+      queueItemId: null
+    })
+    expect(twinFindings?.map(({ pattern }) => pattern)).toContain('alternation')
   })
 
   it('qualifies only the alternating no-gain approach as a stall', async () => {
@@ -562,6 +584,7 @@ describe('trajectory evidence at the loop boundary', () => {
     const { provider } = trajectoryHarness({ events, attempts, loop: decided.loop })
     const { input, recommendation } = await assess(decided, provider)
     const signal = (input?.signals ?? []).find((entry) => entry.pattern === 'alternation')
+    expect(signal).toBeDefined()
     expect(signal?.confidence).toBeLessThan(0.6)
     expect(recommendation?.action).toBe('continue')
   })
