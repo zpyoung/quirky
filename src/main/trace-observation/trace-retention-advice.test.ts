@@ -5,6 +5,10 @@ import type {
   TrajectoryContext,
   TrajectoryEvent
 } from '../../packages/plugin-sdk/trajectory'
+import {
+  deriveTraceAttemptFacts,
+  TRACE_REPEATED_TOOL_FAILURE
+} from '../../packages/plugin-sdk/trace-patterns.js'
 import { requestContext } from './trace-cost-test-fixture'
 import { retentionAdvice } from './trace-retention-advice'
 
@@ -17,6 +21,9 @@ function event(
     branch?: string
     session?: string
     run?: string
+    sequence?: number
+    atSeconds?: number
+    objectiveRevision?: string
     context?: Known<TrajectoryContext>
   } = {}
 ): TrajectoryEvent {
@@ -24,12 +31,14 @@ function event(
     version: 1,
     id,
     revision: 1,
-    source: { id: 'log-1', epoch: 'epoch-1', sequence: 1 },
-    observedAt: '2026-12-26T00:00:00.000Z',
+    source: { id: 'log-1', epoch: 'epoch-1', sequence: patch.sequence ?? 1 },
+    observedAt: new Date(
+      Date.parse('2026-12-26T00:00:00.000Z') + (patch.atSeconds ?? 0) * 1000
+    ).toISOString(),
     scope: {
       project: 'project-1',
       host: 'host-1',
-      objectiveRevision: null,
+      objectiveRevision: patch.objectiveRevision ?? null,
       session: patch.session ?? 'session-1',
       run: patch.run ?? 'run-1',
       attempt: 'attempt-1',
@@ -315,25 +324,51 @@ describe('retentionAdvice', async () => {
   })
 
   it('abstains on repeated tool failures while cooldown evidence is unknown', async () => {
-    const toolFailure = (id: string) =>
-      event(id, {
-        type: 'tool',
-        call: `call:${id}`,
-        name: 'bash',
-        phase: 'ended',
-        outcome: 'failure',
-        durationMs: 1
-      })
-    // The failed check makes the attempt readable at all (facts need checks); the repeated
-    // tool failure is the recognized finding, and unknown cooldown/capability evidence is
-    // what refuses every intervention, leaving abstention as the proposal.
+    const scoped = { objectiveRevision: 'goal-1' }
+    const toolFailure = (id: string, sequence: number, atSeconds: number) =>
+      event(
+        id,
+        {
+          type: 'tool',
+          call: `call:${id}`,
+          name: 'bash',
+          phase: 'ended',
+          outcome: 'failure',
+          durationMs: 1
+        },
+        { ...scoped, sequence, atSeconds }
+      )
+    // A proven objective revision and distinct ordered positions make the finding groundable;
+    // the failed check makes the attempt readable at all. The repeated tool failure is the
+    // recognized finding, and unknown cooldown/capability evidence is what refuses every
+    // intervention, leaving abstention as the proposal.
+    const before = [
+      toolFailure('t1', 1, 0),
+      toolFailure('t2', 2, 10),
+      event(
+        't3',
+        { type: 'check', check: 'unit', status: 'failed', evidence: [] },
+        { ...scoped, sequence: 3, atSeconds: 20 }
+      ),
+      event(
+        't4',
+        {
+          type: 'compaction',
+          trigger: 'automatic',
+          tokensBefore: 50000,
+          tokensAfter: 10000,
+          outcome: 'success'
+        },
+        { ...scoped, sequence: 4, atSeconds: 30 }
+      )
+    ]
+    const facts = deriveTraceAttemptFacts(before, 'attempt-1', 'run-1')
+    expect(
+      facts?.signals.find((signal) => signal.pattern.id === TRACE_REPEATED_TOOL_FAILURE.id)
+        ?.presence
+    ).toBe('present')
     const advice = await retentionAdvice({
-      events: [
-        toolFailure('t1'),
-        toolFailure('t2'),
-        event('t3', { type: 'check', check: 'unit', status: 'failed', evidence: [] }),
-        compactionEvent('t4')
-      ],
+      events: before,
       session: 'session-1',
       pinEvidence: EMPTY_EVIDENCE,
       coverageMissing: 0
