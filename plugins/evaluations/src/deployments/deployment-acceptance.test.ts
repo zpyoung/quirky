@@ -178,14 +178,16 @@ function verdictOf(
 }
 
 type Caller = { kind: 'desktop' }
-const profileDirectory = mkdtempSync(join(tmpdir(), 'deployment-acceptance-profile-'))
-onTestFinished(() => rmSync(profileDirectory, { recursive: true, force: true }))
-const callerOf = (caller: Caller) =>
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these commands use only the caller, the secret store and the profile directory, and public cases need no secrets.
-  ({
+const callerOf = (caller: Caller) => {
+  // Per-caller profile directory, created and cleaned up inside the running test.
+  const profileDirectory = mkdtempSync(join(tmpdir(), 'deployment-acceptance-profile-'))
+  onTestFinished(() => rmSync(profileDirectory, { recursive: true, force: true }))
+  return {
     invocation: { ...caller, subject: 'owner', projectKeys: [projectKey] },
     profile: { directory: async () => ({ path: profileDirectory, generation: 'test' }) }
-  }) as unknown as DatasetContext
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these commands use only the caller, the secret store and the profile directory, and public cases need no secrets.
+  } as unknown as DatasetContext
+}
 
 function planFile(
   change: { deploymentId?: string; candidate?: CandidateRef; liveTrialPercent?: number } = {}

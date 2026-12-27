@@ -16,14 +16,16 @@ import type { DeploymentPlanFile } from './deployment-plan'
 
 const projectKey = 'project:shop'
 type Caller = Pick<NonNullable<DatasetContext['invocation']>, 'kind' | 'source'>
-const profileDirectory = mkdtempSync(join(tmpdir(), 'deployment-commands-profile-'))
-onTestFinished(() => rmSync(profileDirectory, { recursive: true, force: true }))
-const callerOf = (caller: Caller) =>
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these commands use only the caller, the secret store and the profile directory, and public cases need no secrets.
-  ({
+const callerOf = (caller: Caller) => {
+  // Per-caller profile directory, created and cleaned up inside the running test.
+  const profileDirectory = mkdtempSync(join(tmpdir(), 'deployment-commands-profile-'))
+  onTestFinished(() => rmSync(profileDirectory, { recursive: true, force: true }))
+  return {
     invocation: { ...caller, subject: 'owner', projectKeys: [projectKey] },
     profile: { directory: async () => ({ path: profileDirectory, generation: 'test' }) }
-  }) as unknown as DatasetContext
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these commands use only the caller, the secret store and the profile directory, and public cases need no secrets.
+  } as unknown as DatasetContext
+}
 
 const owner: Actor = { kind: 'user', id: 'owner' }
 const plan = fixturePlan()
