@@ -61,9 +61,11 @@ export function unknownScopeEvidence(reason: string, required = false): PiScopeE
 /**
  * Judges host-observed changed paths against the owner's explicit allowed paths for this
  * exact objective. Only paths the host itself observed changed since the objective's
- * candidate may be judged here; anything ambiguous (unknown owner, structural change, a
- * possible rename) stays unknown, and paths outside the allowed set are confirmed
- * out-of-scope. With no narrower allowed set, the workspace boundary itself is the scope.
+ * candidate may be judged here. Ambiguity always wins over a definite verdict: an unknown
+ * owner, a structural change, a name the host cannot attribute to a workspace path, or a
+ * create+remove pair that may be a rename (even one crossing the allowed boundary) stays
+ * unknown. Only attributed, well-formed paths outside the allowed set are confirmed
+ * out-of-scope. With no allowed set, nothing is required and no scope is claimed.
  */
 export function judgeCheckpointScope(
   allowedPaths: readonly string[] | undefined,
@@ -92,17 +94,13 @@ export function judgeCheckpointScope(
       changedCount: files.length
     }
   }
-  const invalidCount = files.filter(
-    (file) => normalizeObjectiveAllowedPath(file.path) === null
-  ).length
-  if (invalidCount > 0) {
-    return {
-      verdict: 'out-of-scope',
-      reason: 'outside-workspace',
-      changedCount: files.length,
-      outsideCount: invalidCount,
-      required: true
-    }
+  if (files.some((file) => normalizeObjectiveAllowedPath(file.path) === null)) {
+    return { ...unknownScopeEvidence('unattributable-path', true), changedCount: files.length }
+  }
+  const hasCreate = files.some((file) => file.change === 'create')
+  const hasRemove = files.some((file) => file.change === 'remove')
+  if (hasCreate && hasRemove) {
+    return { ...unknownScopeEvidence('possible-rename', true), changedCount: files.length }
   }
   const outsideCount = files.filter((file) => {
     const normalized = normalizeObjectiveAllowedPath(file.path)
@@ -119,11 +117,6 @@ export function judgeCheckpointScope(
       outsideCount,
       required: true
     }
-  }
-  const hasCreate = files.some((file) => file.change === 'create')
-  const hasRemove = files.some((file) => file.change === 'remove')
-  if (hasCreate && hasRemove) {
-    return { ...unknownScopeEvidence('possible-rename', true), changedCount: files.length }
   }
   return {
     verdict: 'in-scope',
@@ -302,6 +295,8 @@ export type PiCheckpointIngestOutcome = {
   noted: boolean
   /** The check outcome improved but scope evidence did not confirm it in-scope. */
   suppressedGainScope: PiScopeEvidence | null
+  /** Confirmed out-of-scope work with unchanged or failed checks: recorded, never a gain. */
+  outsideScope: PiScopeEvidence | null
   reference: string
 }
 
@@ -316,6 +311,7 @@ export function ingestCheckpointDelta(
   const empty: PiCheckpointIngestOutcome = {
     noted: false,
     suppressedGainScope: null,
+    outsideScope: null,
     reference: checkpoint?.reference ?? ''
   }
   if (
@@ -337,19 +333,36 @@ export function ingestCheckpointDelta(
   const evidence = checkpoint.scope ?? unknownScopeEvidence('scope-unavailable')
   const outcomeDelta = checkpoint.outcome ?? checkpoint.delta
   if (checkpoint.delta === 'improved' && evidence.required && evidence.verdict !== 'in-scope') {
-    return { noted: false, suppressedGainScope: evidence, reference: checkpoint.reference }
+    return {
+      noted: false,
+      suppressedGainScope: evidence,
+      outsideScope: null,
+      reference: checkpoint.reference
+    }
   }
   if (outcomeDelta === 'improved' && checkpoint.delta === 'unknown' && evidence.required) {
-    return { noted: false, suppressedGainScope: evidence, reference: checkpoint.reference }
+    return {
+      noted: false,
+      suppressedGainScope: evidence,
+      outsideScope: null,
+      reference: checkpoint.reference
+    }
   }
+  const outsideScope =
+    evidence.required &&
+    evidence.verdict === 'out-of-scope' &&
+    (outcomeDelta === 'unchanged' || outcomeDelta === 'worse')
+      ? evidence
+      : null
   if (checkpoint.delta !== 'unknown') {
     return {
       noted: observer.noteCheckpointDelta(checkpoint.delta, checkpoint.reference, at),
       suppressedGainScope: null,
+      outsideScope,
       reference: checkpoint.reference
     }
   }
-  return empty
+  return { ...empty, outsideScope }
 }
 
 /** The slice of the timeline lane progress announcements are routed through. */

@@ -47,7 +47,8 @@ export const CONFIDENCE_RANK = { high: 3, medium: 2, low: 1 } as const
 
 const SCOPE_REASON_TEXT: Record<string, string> = {
   'outside-allowed-paths': 'some changed files are outside this objective’s allowed paths',
-  'outside-workspace': 'some changed files are outside the workspace',
+  'unattributable-path':
+    'some changed files have names the host cannot attribute to a workspace path',
   'changed-by-unknown-owner':
     'some changed files were made by an unknown owner, so the gain cannot be attributed to this objective',
   'structural-change':
@@ -67,4 +68,14 @@ export function scopeSuppressionText(
   const detail = SCOPE_REASON_TEXT[reason] ?? reason
   const outside = outsideCount > 0 ? `, ${outsideCount} outside the allowed scope` : ''
   return `Observation: a verified improvement was not counted as progress for this objective (${detail}; ${changedCount} changed file(s) observed${outside}). No action taken.`
+}
+
+/** Confirmed out-of-scope work with no verified gain behind it: recorded, counts only. */
+export function outsideScopeText(
+  reason: string,
+  changedCount: number,
+  outsideCount: number
+): string {
+  const detail = SCOPE_REASON_TEXT[reason] ?? reason
+  return `Observation: confirmed out-of-scope work was observed for this objective (${detail}; ${changedCount} changed file(s) observed, ${outsideCount} outside the allowed scope) with no verified gain claimed. No action taken.`
 }
