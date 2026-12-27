@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest'
 import type { BudgetState } from '../../packages/plugin-sdk/budget-reservations'
 import type { TrajectoryEvent } from '../../packages/plugin-sdk/trajectory'
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
-import { createLoopAttempt, type LoopAttempt } from '../../shared/fork-loops/loop-attempt'
+import {
+  createLoopAttempt,
+  type LoopAttempt,
+  type LoopAttemptMeasurement,
+  type LoopAttemptObservation
+} from '../../shared/fork-loops/loop-attempt'
 import type { CollectedTrace } from '../trace-observation/collected-trace-events'
 import type { TraceProjectCatalog } from '../trace-observation/trace-session-scope'
 import type { TraceObservationService } from '../trace-observation/trace-observation-service'
@@ -22,6 +27,10 @@ function loopAttempt(
     endedAt?: number
     operationIds?: string[]
     queueItemId?: string | null
+    disposition?: LoopAttempt['disposition']
+    observations?: LoopAttempt['verified']['observations']
+    measurement?: LoopAttempt['verified']['measurement']
+    delta?: LoopAttempt['verified']['delta']
   } = {}
 ): LoopAttempt {
   return createLoopAttempt({
@@ -36,9 +45,9 @@ function loopAttempt(
     input: { identity: 'suite-1', parentCheckpoint: null, restored: false, steered: false },
     claimed: { hypothesis: null, approach: null },
     verified: {
-      observations: [],
-      measurement: null,
-      delta: null,
+      observations: over.observations ?? [],
+      measurement: over.measurement ?? null,
+      delta: over.delta ?? null,
       failureSignature: null,
       treeAfter: 'tree-2',
       changedPaths: 1,
@@ -52,10 +61,28 @@ function loopAttempt(
       externalWaitMs: 0
     },
     cost: { micros: null, quality: 'unavailable', operationIds: over.operationIds ?? ['op-1'] },
-    disposition: 'unchanged',
+    disposition: over.disposition ?? 'unchanged',
     actionTaken: null,
     evidence: []
   })
+}
+
+function measureObs(
+  outcome: LoopAttemptObservation['outcome'],
+  reliability: LoopAttemptObservation['reliability'] = 'stable'
+): LoopAttemptObservation {
+  return { id: 'metric', source: 'measure', outcome, reliability, summary: null }
+}
+
+function checkObs(outcome: LoopAttemptObservation['outcome']): LoopAttemptObservation {
+  return { id: 'suite', source: 'check', outcome, reliability: 'stable', summary: null }
+}
+
+function stableMeasurement(
+  value: number,
+  reliability: LoopAttemptMeasurement['reliability'] = 'stable'
+): LoopAttemptMeasurement {
+  return { value, unit: 'failures', reliability, better: 'down', minimumChange: 1, target: 0 }
 }
 
 function failedCheck(
@@ -277,6 +304,74 @@ describe('loop trajectoryFindings provider', () => {
       failedBash('b3', 3_000, 3)
     ]
     expect(await harness({ events }).provider(input)).toEqual([])
+  })
+
+  it('does not manufacture a gain from disposition alone', async () => {
+    const events = [
+      failedCheck('f1', 1_000, 1),
+      failedCheck('f2', 2_000, 2),
+      failedCheck('f3', 3_000, 3)
+    ]
+    const attempts = [loopAttempt({ disposition: 'advanced' })]
+    const findings = await harness({ events, attempts }).provider(input)
+    expect(findings?.map(({ pattern }) => pattern)).toEqual(['identical-failure-retry'])
+  })
+
+  it('clears the run only on stable measured improvement', async () => {
+    const events = [
+      failedCheck('f1', 1_000, 1),
+      failedCheck('f2', 2_000, 2),
+      failedCheck('f3', 3_000, 3)
+    ]
+    const attempts = [
+      loopAttempt({
+        disposition: 'advanced',
+        observations: [measureObs('failed')],
+        measurement: stableMeasurement(6),
+        delta: { value: -6, unit: 'failures', reliability: 'stable' }
+      })
+    ]
+    expect(await harness({ events, attempts }).provider(input)).toEqual([])
+  })
+
+  it('does not clear the run on noisy or mismatched measurement claims', async () => {
+    const events = [
+      failedCheck('f1', 1_000, 1),
+      failedCheck('f2', 2_000, 2),
+      failedCheck('f3', 3_000, 3)
+    ]
+    const noisy = [
+      loopAttempt({
+        disposition: 'advanced',
+        observations: [measureObs('failed')],
+        measurement: stableMeasurement(6, 'noisy'),
+        delta: { value: -6, unit: 'failures', reliability: 'noisy' }
+      })
+    ]
+    expect(
+      (await harness({ events, attempts: noisy }).provider(input))?.map(({ pattern }) => pattern)
+    ).toEqual(['identical-failure-retry'])
+    const mismatched = [
+      loopAttempt({
+        disposition: 'advanced',
+        observations: [measureObs('failed')],
+        measurement: stableMeasurement(6),
+        delta: { value: -6, unit: 'ms', reliability: 'stable' }
+      })
+    ]
+    expect(
+      (await harness({ events, attempts: mismatched }).provider(input))?.map(
+        ({ pattern }) => pattern
+      )
+    ).toEqual(['identical-failure-retry'])
+    const failedOnly = [
+      loopAttempt({ disposition: 'advanced', observations: [checkObs('failed')] })
+    ]
+    expect(
+      (await harness({ events, attempts: failedOnly }).provider(input))?.map(
+        ({ pattern }) => pattern
+      )
+    ).toEqual(['identical-failure-retry'])
   })
 
   it('answers unavailable for a mismatched objective without touching the trace service', async () => {

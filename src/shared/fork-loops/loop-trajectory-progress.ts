@@ -43,12 +43,15 @@ export type TrajectoryProgressBinding = {
   run?: string | null
   /** When set, only events proving this objective revision are in-window. */
   objectiveRevision?: string | null
-  /** Names a trajectory attempt in the caller's own attempt terms; unmapped attempts stay opaque. */
-  attemptOf?: (parts: TrajectoryAttemptParts) => string | null
-  /** The host's independent check outcome for one attempt; null leaves it unknown and unwatched. */
-  attemptCheckOf?: (
-    parts: TrajectoryAttemptParts
-  ) => { delta: ProgressMatchEvent['checkDelta']; waiting: boolean } | null
+  /**
+   * Resolves one trajectory attempt once: the caller's name for it plus the host's independent
+   * check outcome. Null leaves the attempt opaque and its check unknown.
+   */
+  attemptBindingOf?: (parts: TrajectoryAttemptParts) => {
+    name: string | null
+    delta: ProgressMatchEvent['checkDelta']
+    waiting: boolean
+  } | null
 }
 
 /** The binding one loop objective/queue window reads trajectory evidence under. */
@@ -102,10 +105,17 @@ function atOf(event: TrajectoryEvent): number | null {
   return Number.isFinite(parsed) ? parsed : null
 }
 
-function attemptToken(event: TrajectoryEvent, binding: TrajectoryProgressBinding): string {
+function resolvedAttempt(
+  event: TrajectoryEvent,
+  binding: TrajectoryProgressBinding
+): { name: string | null; delta: ProgressMatchEvent['checkDelta']; waiting: boolean } {
   const { project, host, session, run, attempt } = event.scope
-  const mapped = binding.attemptOf?.({ project, host, session, run, attempt })
-  return mapped && TOKENISH.test(mapped) ? mapped : digest(`${run}\n${attempt}`)
+  const resolved = binding.attemptBindingOf?.({ project, host, session, run, attempt }) ?? null
+  return {
+    name: resolved?.name ?? null,
+    delta: resolved?.delta ?? 'unknown',
+    waiting: resolved?.waiting ?? false
+  }
 }
 
 function actorOf(event: TrajectoryEvent): ProgressMatchActor {
@@ -157,31 +167,27 @@ function inWindow(event: TrajectoryEvent, binding: TrajectoryProgressBinding): b
   return true
 }
 
-function joinedCheck(
-  event: TrajectoryEvent,
-  binding: TrajectoryProgressBinding
-): { delta: ProgressMatchEvent['checkDelta']; waiting: boolean } | null {
-  const { project, host, session, run, attempt } = event.scope
-  return binding.attemptCheckOf?.({ project, host, session, run, attempt }) ?? null
-}
-
 function baseOf(
   event: TrajectoryEvent,
-  binding: TrajectoryProgressBinding
+  binding: TrajectoryProgressBinding,
+  resolved: ReturnType<typeof resolvedAttempt>
 ): Omit<ProgressMatchEvent, 'kind' | 'phase'> {
   return {
     id: event.id,
     scope: binding.scope,
     actor: actorOf(event),
     at: atOf(event),
-    attempt: attemptToken(event, binding),
+    attempt:
+      resolved.name && TOKENISH.test(resolved.name)
+        ? resolved.name
+        : digest(`${event.scope.run}\n${event.scope.attempt}`),
     input: snapshotDigest(event),
     command: null,
     approach: null,
     outcome: 'unknown',
     errorSignature: null,
     materialChange: null,
-    checkDelta: joinedCheck(event, binding)?.delta ?? 'unknown',
+    checkDelta: resolved.delta,
     costUsd: null,
     intent: null
   }
@@ -202,9 +208,10 @@ function mappedEvent(
   event: TrajectoryEvent,
   binding: TrajectoryProgressBinding
 ): ProgressMatchEvent | null {
-  const base = baseOf(event, binding)
+  const resolved = resolvedAttempt(event, binding)
+  const base = baseOf(event, binding, resolved)
   if (
-    joinedCheck(event, binding)?.waiting &&
+    resolved.waiting &&
     (event.type === 'tool' || event.type === 'check' || event.type === 'edit')
   ) {
     return {

@@ -306,7 +306,7 @@ describe('trajectory progress bridge', () => {
 
   it('feeds referee signals only through the loop own attempt names', () => {
     const named = loopTrajectoryBinding('loop-1', 'obj-1', null, {
-      attemptOf: () => '2.1'
+      attemptBindingOf: () => ({ name: '2.1', delta: 'unknown', waiting: false })
     })
     const events = [failedCheck('f1'), failedCheck('f2'), failedCheck('f3')]
     const findings = trajectoryProgressFindings(events, named).findings
@@ -336,9 +336,9 @@ describe('trajectory progress bridge', () => {
   it('lets an independently improved check clear a failure run', () => {
     const deltas = { 'att-1': 'unchanged', 'att-2': 'improved', 'att-3': 'improved' } as const
     const joined = loopTrajectoryBinding('loop-1', 'obj-1', null, {
-      attemptCheckOf: (parts) => {
+      attemptBindingOf: (parts) => {
         const delta = deltas[parts.attempt as keyof typeof deltas]
-        return delta ? { delta, waiting: false } : null
+        return delta ? { name: null, delta, waiting: false } : null
       }
     })
     const failures = [
@@ -348,7 +348,7 @@ describe('trajectory progress bridge', () => {
     ]
     expect(trajectoryProgressFindings(failures, joined).findings).toEqual([])
     const flat = loopTrajectoryBinding('loop-1', 'obj-1', null, {
-      attemptCheckOf: () => ({ delta: 'unchanged', waiting: false })
+      attemptBindingOf: () => ({ name: null, delta: 'unchanged', waiting: false })
     })
     expect(
       trajectoryProgressFindings(failures, flat).findings.map(({ pattern }) => pattern)
@@ -364,7 +364,7 @@ describe('trajectory progress bridge', () => {
     expect(unjoined.confidence).toBe('low')
     expect(unjoined.missingEvidence).toContain('check-delta')
     const flat = loopTrajectoryBinding('loop-1', 'obj-1', null, {
-      attemptCheckOf: () => ({ delta: 'unchanged', waiting: false })
+      attemptBindingOf: () => ({ name: null, delta: 'unchanged', waiting: false })
     })
     const [joined] = trajectoryProgressFindings(events, flat).findings
     expect(joined.pattern).toBe('alternation')
@@ -374,8 +374,8 @@ describe('trajectory progress bridge', () => {
 
   it('reads events of a waiting attempt as waits, never as retries', () => {
     const waiting = loopTrajectoryBinding('loop-1', 'obj-1', null, {
-      attemptCheckOf: (parts) =>
-        parts.attempt === 'att-wait' ? { delta: 'unknown', waiting: true } : null
+      attemptBindingOf: (parts) =>
+        parts.attempt === 'att-wait' ? { name: null, delta: 'unknown', waiting: true } : null
     })
     const events = [
       failedCheck('f1'),

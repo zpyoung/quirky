@@ -14,7 +14,12 @@ import {
 } from '../../shared/fork-loops/adaptive-loop.test-fixture'
 import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
 import type { LoopObservation } from '../../shared/fork-loops/adaptive-observation'
-import { createLoopAttempt, type LoopAttempt } from '../../shared/fork-loops/loop-attempt'
+import {
+  createLoopAttempt,
+  type LoopAttempt,
+  type LoopAttemptMeasurement,
+  type LoopAttemptObservation
+} from '../../shared/fork-loops/loop-attempt'
 import type { IterationRecord } from '../../shared/fork-loops/loop-types'
 import type { CollectedTrace } from '../trace-observation/collected-trace-events'
 import type { TraceProjectCatalog } from '../trace-observation/trace-session-scope'
@@ -113,6 +118,9 @@ function loopAttempt(
     activity?: LoopAttempt['activity']
     queueItemId?: string | null
     value?: number
+    observations?: LoopAttempt['verified']['observations']
+    measurement?: LoopAttempt['verified']['measurement']
+    delta?: LoopAttempt['verified']['delta']
   } = {}
 ): LoopAttempt {
   return createLoopAttempt({
@@ -127,16 +135,19 @@ function loopAttempt(
     input: { identity: `tree-${n}`, parentCheckpoint: null, restored: false, steered: false },
     claimed: { hypothesis: null, approach: null },
     verified: {
-      observations: [],
-      measurement: {
-        value: over.value ?? 100,
-        unit: 'failures',
-        reliability: 'stable',
-        better: 'down',
-        minimumChange: 1,
-        target: 0
-      },
-      delta: null,
+      observations: over.observations ?? [],
+      measurement:
+        over.measurement === undefined
+          ? {
+              value: over.value ?? 100,
+              unit: 'failures',
+              reliability: 'stable',
+              better: 'down',
+              minimumChange: 1,
+              target: 0
+            }
+          : over.measurement,
+      delta: over.delta ?? null,
       failureSignature: null,
       treeAfter: `tree-${n}`,
       changedPaths: 1,
@@ -154,6 +165,28 @@ function loopAttempt(
     actionTaken: null,
     evidence: []
   })
+}
+
+function measureObs(
+  outcome: LoopAttemptObservation['outcome'],
+  reliability: LoopAttemptObservation['reliability'] = 'stable'
+): LoopAttemptObservation {
+  return { id: 'metric', source: 'measure', outcome, reliability, summary: null }
+}
+
+function checkObs(outcome: LoopAttemptObservation['outcome']): LoopAttemptObservation {
+  return { id: 'suite', source: 'check', outcome, reliability: 'stable', summary: null }
+}
+
+function noisyMeasurement(value: number): LoopAttemptMeasurement {
+  return {
+    value,
+    unit: 'failures',
+    reliability: 'noisy',
+    better: 'down',
+    minimumChange: 1,
+    target: 0
+  }
 }
 
 function readings(n: number, values: number[], scope: string): LoopObservation[] {
@@ -335,10 +368,25 @@ async function assess(
 describe('trajectory evidence at the loop boundary', () => {
   it('does not stall a shrinking failure set', async () => {
     const attempts = [
-      loopAttempt(1, { disposition: 'unchanged', value: 12 }),
-      loopAttempt(2, { disposition: 'advanced', value: 6 }),
-      loopAttempt(3, { disposition: 'advanced', value: 2 }),
-      loopAttempt(4, { disposition: 'advanced', value: 1 })
+      loopAttempt(1, { disposition: 'unchanged', value: 12, observations: [measureObs('failed')] }),
+      loopAttempt(2, {
+        disposition: 'advanced',
+        value: 6,
+        observations: [measureObs('failed')],
+        delta: { value: -6, unit: 'failures', reliability: 'stable' }
+      }),
+      loopAttempt(3, {
+        disposition: 'advanced',
+        value: 2,
+        observations: [measureObs('failed')],
+        delta: { value: -4, unit: 'failures', reliability: 'stable' }
+      }),
+      loopAttempt(4, {
+        disposition: 'advanced',
+        value: 1,
+        observations: [measureObs('failed')],
+        delta: { value: -1, unit: 'failures', reliability: 'stable' }
+      })
     ]
     const decided = decidedFor({
       objective: shrinking,
@@ -364,7 +412,12 @@ describe('trajectory evidence at the loop boundary', () => {
 
   it('does not stall a noisy performance objective', async () => {
     const attempts = [100, 140, 90, 150].map((value, index) =>
-      loopAttempt(index + 1, { disposition: 'unverified', value })
+      loopAttempt(index + 1, {
+        disposition: 'unverified',
+        value,
+        observations: [measureObs('unknown', 'noisy')],
+        measurement: noisyMeasurement(value)
+      })
     )
     const decided = decidedFor({
       objective: improveObjective,
@@ -388,7 +441,9 @@ describe('trajectory evidence at the loop boundary', () => {
   })
 
   it('does not stall a healthy maintenance wait', async () => {
-    const attempts = [1, 2, 3].map((n) => loopAttempt(n, { activity: 'healthy' }))
+    const attempts = [1, 2, 3].map((n) =>
+      loopAttempt(n, { activity: 'healthy', observations: [checkObs('passed')], measurement: null })
+    )
     const decided = decidedFor({
       objective: maintainObjective,
       scope: SCOPE,
@@ -414,7 +469,13 @@ describe('trajectory evidence at the loop boundary', () => {
   })
 
   it('qualifies only the alternating no-gain approach as a stall', async () => {
-    const attempts = [1, 2, 3, 4].map((n) => loopAttempt(n, { value: 100 }))
+    const attempts = [1, 2, 3, 4].map((n) =>
+      loopAttempt(n, {
+        value: 100,
+        observations: [measureObs('passed')],
+        delta: n === 1 ? null : { value: 0, unit: 'failures', reliability: 'stable' }
+      })
+    )
     const decided = decidedFor({
       objective: improveObjective,
       scope: SCOPE,
@@ -441,8 +502,44 @@ describe('trajectory evidence at the loop boundary', () => {
     expect(recommendation?.reason).toBe('alternating_approaches')
   })
 
+  it('does not stall on disposition without host evidence', async () => {
+    const attempts = [1, 2, 3, 4].map((n) =>
+      loopAttempt(n, {
+        value: 100,
+        delta: n === 1 ? null : { value: 0, unit: 'failures', reliability: 'stable' }
+      })
+    )
+    const decided = decidedFor({
+      objective: improveObjective,
+      scope: SCOPE,
+      counts: [
+        [100, 100],
+        [100, 100],
+        [100, 100],
+        [100, 100]
+      ]
+    })
+    const events = [
+      editFile('e2', FILE_A, 65_000, 2),
+      editFile('e3', FILE_B, 125_000, 4),
+      editFile('e4', FILE_A, 185_000, 6)
+    ]
+    const { provider } = trajectoryHarness({ events, attempts, loop: decided.loop })
+    const { input, recommendation } = await assess(decided, attempts, provider)
+    const signal = (input?.signals ?? []).find((entry) => entry.pattern === 'alternation')
+    expect(signal?.confidence).toBeLessThan(0.6)
+    expect(recommendation?.action).toBe('continue')
+  })
+
   it('starts a new comparison window for a changed queue item', async () => {
-    const attempts = [1, 2, 3].map((n) => loopAttempt(n, { queueItemId: 'item:q1#0', value: 100 }))
+    const attempts = [1, 2, 3].map((n) =>
+      loopAttempt(n, {
+        queueItemId: 'item:q1#0',
+        value: 100,
+        observations: [measureObs('passed')],
+        delta: n === 1 ? null : { value: 0, unit: 'failures', reliability: 'stable' }
+      })
+    )
     const decided = decidedFor({
       objective: improveObjective,
       scope: 'item:q2#0',
@@ -466,7 +563,13 @@ describe('trajectory evidence at the loop boundary', () => {
   })
 
   it('leaves decisions unchanged with the trace store disabled', async () => {
-    const attempts = [1, 2, 3, 4].map((n) => loopAttempt(n, { value: 100 }))
+    const attempts = [1, 2, 3, 4].map((n) =>
+      loopAttempt(n, {
+        value: 100,
+        observations: [measureObs('passed')],
+        delta: n === 1 ? null : { value: 0, unit: 'failures', reliability: 'stable' }
+      })
+    )
     const decided = decidedFor({
       objective: improveObjective,
       scope: SCOPE,
@@ -490,10 +593,22 @@ describe('trajectory evidence at the loop boundary', () => {
     expect(off.input).toEqual(plain.input)
     expect(off.recommendation).toEqual(plain.recommendation)
     expect(off.recommendation?.action).toBe('continue')
+    const standard = await loopProgressInput(
+      { ...decided, loop: { ...decided.loop, config: {} } } as never,
+      [],
+      {}
+    )
+    expect(standard).toBeNull()
   })
 
   it('files no duplicate advice after a restart', async () => {
-    const attempts = [1, 2, 3, 4].map((n) => loopAttempt(n, { value: 100 }))
+    const attempts = [1, 2, 3, 4].map((n) =>
+      loopAttempt(n, {
+        value: 100,
+        observations: [measureObs('passed')],
+        delta: n === 1 ? null : { value: 0, unit: 'failures', reliability: 'stable' }
+      })
+    )
     const decided = decidedFor({
       objective: improveObjective,
       scope: SCOPE,
@@ -546,5 +661,8 @@ describe('trajectory evidence at the loop boundary', () => {
     const outcome = await new LoopReferee('loop-1', deps, now, accrue).afterDecision(args)
     expect(outcome).toEqual({ kind: 'proceed' })
     expect(stored).toHaveLength(1)
+    expect(stored.filter((entry) => entry.record.recommendation?.action === 'reset')).toHaveLength(
+      1
+    )
   })
 })

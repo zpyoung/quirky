@@ -152,10 +152,53 @@ function joinedCheckOf(attempt: LoopAttempt): {
   if (attempt.activity === 'waiting' || attempt.activity === 'healthy') {
     return { delta: 'unknown', waiting: true }
   }
+  const unknown = { delta: 'unknown', waiting: false } as const
   if (attempt.activity === 'diagnosis') {
-    return { delta: 'unknown', waiting: false }
+    return unknown
   }
-  return { delta: CHECK_DELTA_BY_DISPOSITION[attempt.disposition] ?? 'unknown', waiting: false }
+  // A disposition alone proves nothing here: claim a delta only on the same host evidence
+  // the attempt history requires — a measure definition plus decisive in-scope observations
+  // from a stable host check or measurement (never agent-claimed, judged or noisy readings).
+  const { measureDefinition } = attempt.scope
+  const { observations, measurement, delta: recorded } = attempt.verified
+  const host = observations.filter(
+    (observation) =>
+      observation.source === 'check' ||
+      observation.source === 'measure' ||
+      observation.source === 'constraint'
+  )
+  if (
+    measureDefinition === null ||
+    host.length === 0 ||
+    host.some(
+      (observation) => observation.outcome === 'unknown' || observation.reliability === 'noisy'
+    )
+  ) {
+    return unknown
+  }
+  if (
+    (measurement && (measurement.reliability === 'noisy' || !Number.isFinite(measurement.value))) ||
+    (recorded &&
+      (recorded.reliability === 'noisy' ||
+        !Number.isFinite(recorded.value) ||
+        (measurement !== null && recorded.unit !== measurement.unit)))
+  ) {
+    return unknown
+  }
+  const delta = CHECK_DELTA_BY_DISPOSITION[attempt.disposition] ?? 'unknown'
+  if (delta === 'improved') {
+    const improving =
+      measurement !== null &&
+      recorded !== null &&
+      (measurement.better === 'down' ? 0 > recorded.value : recorded.value > 0)
+    const failedCheck = host.some(
+      (observation) => observation.source === 'check' && observation.outcome === 'failed'
+    )
+    if (!improving && failedCheck) {
+      return unknown
+    }
+  }
+  return { delta, waiting: false }
 }
 
 function insideWindow(attempt: LoopAttempt, at: number): boolean {
@@ -314,8 +357,7 @@ export function createLoopTrajectoryFindings(
       )
     }
     const kept: TrajectoryEvent[] = []
-    const attemptByTuple = new Map<string, LoopAttempt>()
-    const nameByTrajectoryAttempt = new Map<string, string>()
+    const bindingByTuple = new Map<string, { name: string; attempt: LoopAttempt }>()
     const ambiguous = new Set<string>()
     const scopes = new Set<string>()
     for (const [sessionId, collected] of collectedByRecord) {
@@ -389,17 +431,15 @@ export function createLoopTrajectoryFindings(
           continue
         }
         const name = attemptName(inside[0])
-        const held = nameByTrajectoryAttempt.get(trajectoryKey)
-        if (held !== undefined && held !== name) {
+        const held = bindingByTuple.get(trajectoryKey)
+        if (held !== undefined && held.name !== name) {
           // Ambiguity is sticky for the whole replay: one conflicting join poisons this
           // trajectory attempt, and no later event may relabel its earlier events.
           ambiguous.add(trajectoryKey)
-          nameByTrajectoryAttempt.delete(trajectoryKey)
-          attemptByTuple.delete(trajectoryKey)
+          bindingByTuple.delete(trajectoryKey)
           continue
         }
-        nameByTrajectoryAttempt.set(trajectoryKey, name)
-        attemptByTuple.set(trajectoryKey, inside[0])
+        bindingByTuple.set(trajectoryKey, { name, attempt: inside[0] })
         kept.push(event)
       }
     }
@@ -410,7 +450,7 @@ export function createLoopTrajectoryFindings(
       return null
     }
     const [project, host] = [...scopes][0].split('\n')
-    const usable = kept.filter((event) => nameByTrajectoryAttempt.has(tupleKeyOf(event.scope)))
+    const usable = kept.filter((event) => bindingByTuple.has(tupleKeyOf(event.scope)))
     if (usable.length === 0) {
       return []
     }
@@ -418,10 +458,9 @@ export function createLoopTrajectoryFindings(
       scope: loopMatcherScope(loopId, objectiveRevision, queueItemId),
       project,
       host,
-      attemptOf: (parts) => nameByTrajectoryAttempt.get(tupleKeyOf(parts)) ?? null,
-      attemptCheckOf: (parts) => {
-        const attempt = attemptByTuple.get(tupleKeyOf(parts))
-        return attempt ? joinedCheckOf(attempt) : null
+      attemptBindingOf: (parts) => {
+        const held = bindingByTuple.get(tupleKeyOf(parts))
+        return held ? { name: held.name, ...joinedCheckOf(held.attempt) } : null
       }
     }).findings
   }
