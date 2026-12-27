@@ -618,6 +618,11 @@ describe('managed tools over the real SQLite Observe store', () => {
     const details = compared.details as {
       commonSteps: number
       firstDivergence: { leftIndex: number | null; leftKey: string | null }
+    if (
+      !isRecord(details) ||
+      typeof details.commonSteps !== 'number' ||
+      !isRecord(details.firstDivergence)
+    ) {
     }
     expect(compared.text).toContain(
       `Compared by bounded alignment: ${details.commonSteps} common steps.`
