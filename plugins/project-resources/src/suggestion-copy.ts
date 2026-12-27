@@ -26,8 +26,9 @@ const viaLabelOf = (author: { kind: string; via?: string }): string => {
  * The copy a person sends into the separate knowledge review, rechecked at click time:
  * the accepted payload must still match what was shown, every source must still exist at
  * the reviewed revisions and still be shared with agents, and a title travels only when
- * both the reviewed source fields and the policy in force consented to that field. Any
- * task- or branch-scoped override makes consent unverifiable here, so it refuses whole.
+ * both the reviewed source fields and the policy in force consented to that field, and
+ * guidance travels only while both still grant it. Any task- or branch-scoped override
+ * makes consent unverifiable here, so it refuses whole.
  * Anything less copies nothing. Quoted text is flattened to single lines inside DATA
  * markers, and carrying it grants no access or approval: the person still decides there.
  */
@@ -75,7 +76,13 @@ export function knowledgeCopyText(
       throw new ReferenceRefusal('suggestion_changed')
     }
     const consented = source.fields ?? ALL_AGENT_FIELDS
-    if (!consented.includes('guidance')) {
+    // Guidance is the copied text itself: both the reviewed fields and the policy in
+    // force now must still grant it, or a narrower title-only policy adopted after
+    // acceptance would leak guidance the owner no longer consents to share.
+    if (
+      !consented.includes('guidance') ||
+      (resolved.fields !== undefined && !resolved.fields.includes('guidance'))
+    ) {
       throw new ReferenceRefusal('suggestion_changed')
     }
     const titled =
