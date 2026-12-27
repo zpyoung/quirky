@@ -296,4 +296,52 @@ describe('search spend', () => {
     expect(finalOperationSpends(trial5)?.map(({ spentMicros }) => spentMicros)).toEqual([5])
     expect(finalOperationSpends(spentBudget('search-9', 'attempt-2', 5, false))).toBeNull()
   })
+
+  it('stays exact at the safe integer edge with a shared cost, and unknown past it', () => {
+    const big = Number.MAX_SAFE_INTEGER
+    const spentMany = (entries: readonly { attemptId: string; micros: number }[]) => {
+      const objective = objectiveWith({
+        limits: { costMicros: big, activeMs: 100_000, attempts: 20, deadlineAt: 1_000_000 }
+      })
+      const wide: SearchPolicy = {
+        ...policy,
+        draftBound: { costMicros: big, activeMs: 60_000 }
+      }
+      let budget = unwrap(openSearchBudget('search-1', objective, wide))
+      for (const entry of entries) {
+        const item = attempt(entry.attemptId)
+        const bounded: SearchPolicy = {
+          ...wide,
+          draftBound: { costMicros: entry.micros, activeMs: 60_000 }
+        }
+        budget = unwrap(reserveDraft(budget, bounded, item, 'search-1', 0))
+        budget = unwrap(
+          applyBudget(budget, [{ type: 'dispatch', opId: draftOperationId(item), now: 1 }])
+        )
+        budget = unwrap(
+          finishOperation(budget, draftOperationId(item), {
+            costMicros: entry.micros,
+            quality: 'reported',
+            activeMs: 1_000,
+            isFinal: true
+          })
+        )
+      }
+      return budget
+    }
+    const search = spentMany([
+      { attemptId: 'attempt-1', micros: 5 },
+      { attemptId: 'attempt-2', micros: big - 9 }
+    ])
+    const trial = spentMany([
+      { attemptId: 'attempt-1', micros: 5 },
+      { attemptId: 'attempt-3', micros: 4 }
+    ])
+    expect(finalOneTimeTotal([{ searchId: 'search-1', budget: search }], trial)).toBe(big)
+    const over = spentMany([
+      { attemptId: 'attempt-1', micros: 5 },
+      { attemptId: 'attempt-3', micros: 10 }
+    ])
+    expect(finalOneTimeTotal([{ searchId: 'search-1', budget: search }], over)).toBeNull()
+  })
 })

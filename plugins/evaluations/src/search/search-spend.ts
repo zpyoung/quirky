@@ -187,29 +187,26 @@ export function finalOneTimeTotal(
   if (trial === null) {
     return null
   }
-  let trialTotal = 0
-  for (const { spentMicros } of trial) {
-    trialTotal += spentMicros ?? 0
-    if (!Number.isSafeInteger(trialTotal)) {
-      return null
-    }
+  const byOperation = new Map<string, (number | null)[]>()
+  for (const op of ran) {
+    byOperation.set(op.operationId, [...(byOperation.get(op.operationId) ?? []), op.spentMicros])
   }
-  let overlap = 0
+  let total = combined.totalMicros
   for (const op of trial) {
-    const matches = ran.filter(({ operationId }) => operationId === op.operationId)
+    const matches = byOperation.get(op.operationId) ?? []
     if (matches.length > 1) {
       return null
     }
     if (matches.length === 1) {
-      if (matches[0].spentMicros !== op.spentMicros) {
+      if (matches[0] !== op.spentMicros) {
         return null
       }
-      overlap += op.spentMicros ?? 0
-      if (!Number.isSafeInteger(overlap)) {
-        return null
-      }
+      continue
+    }
+    total += op.spentMicros ?? 0
+    if (!Number.isSafeInteger(total)) {
+      return null
     }
   }
-  const total = combined.totalMicros + trialTotal - overlap
-  return Number.isSafeInteger(total) ? total : null
+  return total
 }
