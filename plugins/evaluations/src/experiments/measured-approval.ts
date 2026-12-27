@@ -217,6 +217,28 @@ export function measuredTrialBySend(
   return rows.find((row) => row.phase === 'opening' || row.phase === 'running') ?? rows[0] ?? null
 }
 
+/**
+ * Session IDs of this experiment's trials sealed problem-free under this binding, read from
+ * durable trial rows. This durable set is the authoritative input for session binding: a
+ * claimed session qualifies only by membership here, never by its own fields alone.
+ */
+export function sealedTrialSessions(
+  store: Pick<RecordedStore, 'records' | 'projectKey'>,
+  binding: MeasuredBinding,
+  experimentId: string
+): string[] {
+  const digest = bindingDigestOf(binding)
+  return allMeasuredTrials(store).flatMap((row) =>
+    row.experimentId === experimentId &&
+    row.bindingDigest === digest &&
+    row.phase === 'sealed' &&
+    row.problem === null &&
+    row.sessionId !== null
+      ? [row.sessionId]
+      : []
+  )
+}
+
 /** The row of the session `sessions.receipt` or a launch reply named. */
 export function measuredTrialBySession(
   store: Pick<RecordedStore, 'records' | 'projectKey'>,

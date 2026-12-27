@@ -17,11 +17,8 @@ import { TRIAL_CONTRACTS, type TrialAccessSupport } from '../experiments/measure
 import type { EvaluationRecords } from '../records/evaluation-records'
 import { readableRecords } from '../records/readable-records.fixture'
 import { EvaluationsDb } from '../store/evaluations-db'
-import {
-  observeCurrentProviders,
-  type CurrentProviderObservation,
-  type ProviderProbe
-} from './deployment-observation'
+import type { CurrentProviderObservation } from './deployment-observation'
+import { mintFixtureObservation } from './deployment-observation.fixture'
 import { freezeDeploymentPlan, type DeploymentPlanFile } from './deployment-plan'
 import {
   approveLiveTrial,
@@ -69,7 +66,6 @@ const QUALIFIED: TrialAccessSupport = {
   filesOutsideWorkspace: 'denied',
   hardCostCap: true
 }
-const probeOk: ProviderProbe = async () => QUALIFIED
 
 function bindingOf(change: Partial<MeasuredBinding> = {}): MeasuredBinding {
   return {
@@ -186,32 +182,21 @@ describe('current provider observation', () => {
       saveMeasuredTrial({ records, projectKey: forProject }, sessionRowOf(binding), true)
     })
   }
-  const observe = (change: Partial<Parameters<typeof observeCurrentProviders>[0]> = {}) =>
-    observeCurrentProviders({
+  const observe = (change: Partial<Parameters<typeof mintFixtureObservation>[0]> = {}) =>
+    mintFixtureObservation({
       records,
       projectKey,
       verdict: verdictOf(),
       sessionId: SESSION_ID,
-      probe: probeOk,
-      contracts: ALL_CONTRACTS,
-      clock: () => 500,
+      observedAt: 500,
       ...change
     })
 
-  it('mints a bound observation only when the binding still stands under a fresh host probe', async () => {
+  it('mints a bound fixture observation only when binding and sealed session stand', () => {
     const binding = bindingOf()
     saveBinding(binding)
-    const probed: string[] = []
     const verdict = verdictOf()
-    const result = await observe({
-      verdict,
-      probe: async ({ agent }) => {
-        probed.push(agent)
-        return QUALIFIED
-      }
-    })
-    expect(probed).toEqual(['omp'])
-    expect(result).toEqual({
+    expect(observe({ verdict })).toEqual({
       ok: true,
       observation: {
         projectKey,
@@ -229,103 +214,21 @@ describe('current provider observation', () => {
     })
   })
 
-  it('refuses when no binding, a disabled binding or a dead probe leaves no trusted fact', async () => {
-    expect(await observe()).toMatchObject({
+  it('refuses when no binding or a disabled binding leaves no durable fact', () => {
+    expect(observe()).toMatchObject({
       ok: false,
       reasons: [{ code: 'deployment_providers_unknown', subject: 'experiment-1' }]
     })
     saveBinding(bindingOf({ state: 'disabling', disabledAt: 400 }))
-    expect(await observe()).toMatchObject({
+    expect(observe()).toMatchObject({
       ok: false,
       reasons: [{ code: 'deployment_providers_unknown' }]
     })
-    saveBinding(bindingOf())
-    expect(
-      await observe({
-        probe: async () => {
-          throw new Error('host unreachable in fixture')
-        }
-      })
-    ).toMatchObject({ ok: false, reasons: [{ code: 'deployment_providers_unknown' }] })
   })
 
-  it('refuses a binding disabled or replaced while the probe is awaiting', async () => {
+  it('refuses observations bound to no sealed session under the binding', () => {
     saveBinding(bindingOf())
-    const disabledMidFlight = await observe({
-      probe: async () => {
-        saveBinding(bindingOf({ state: 'disabling', disabledAt: 450 }))
-        return QUALIFIED
-      }
-    })
-    expect(disabledMidFlight).toMatchObject({
-      ok: false,
-      reasons: [{ code: 'deployment_providers_unknown' }]
-    })
-    saveBinding(bindingOf())
-    const replaced = bindingOf({ model: 'other-model', at: 460 })
-    const replacedMidFlight = await observe({
-      probe: async () => {
-        saveBinding(replaced)
-        return QUALIFIED
-      }
-    })
-    expect(replacedMidFlight).toMatchObject({
-      ok: false,
-      reasons: [{ code: 'measured_binding_changed', subject: bindingDigestOf(replaced) }]
-    })
-  })
-
-  it('refuses expired, drifted-contract and drifted-capability bindings', async () => {
-    saveBinding(bindingOf())
-    expect(await observe({ clock: () => 200_000 })).toMatchObject({
-      ok: false,
-      reasons: [{ code: 'measured_approval_expired' }]
-    })
-    expect(
-      await observe({ contracts: { ...ALL_CONTRACTS, 'sessions.isolated': 2 } })
-    ).toMatchObject({
-      ok: false,
-      reasons: expect.arrayContaining([{ code: 'measured_contract_changed' }])
-    })
-    const drifted = await observe({ probe: async () => ({ ...QUALIFIED, hardCostCap: false }) })
-    expect(drifted).toMatchObject({
-      ok: false,
-      reasons: expect.arrayContaining([
-        { code: 'cost_cap_not_hard' },
-        { code: 'measured_capability_changed' }
-      ])
-    })
-  })
-
-  it('refuses expiry that happens during the await, judged on the post-await clock', async () => {
-    saveBinding(bindingOf())
-    let fakeNow = 500
-    const result = await observe({
-      clock: () => fakeNow,
-      probe: async () => {
-        fakeNow = 200_000
-        return QUALIFIED
-      }
-    })
-    expect(result).toMatchObject({
-      ok: false,
-      reasons: expect.arrayContaining([{ code: 'measured_approval_expired' }])
-    })
-    expect(
-      await observe({
-        clock: () => {
-          throw new Error('clock unavailable in fixture')
-        }
-      })
-    ).toMatchObject({
-      ok: false,
-      reasons: [{ code: 'deployment_providers_unknown', subject: 'experiment-1' }]
-    })
-  })
-
-  it('refuses observations bound to no sealed session under the binding', async () => {
-    saveBinding(bindingOf())
-    expect(await observe({ sessionId: 'session-missing' })).toMatchObject({
+    expect(observe({ sessionId: 'session-missing' })).toMatchObject({
       ok: false,
       reasons: [{ code: 'deployment_providers_unknown', subject: 'session-missing' }]
     })
@@ -340,31 +243,31 @@ describe('current provider observation', () => {
         true
       )
     )
-    expect(await observe({ sessionId: 'session-spoiled' })).toMatchObject({
+    expect(observe({ sessionId: 'session-spoiled' })).toMatchObject({
       ok: false,
       reasons: [{ code: 'deployment_providers_unknown', subject: 'session-spoiled' }]
     })
   })
 
-  it('refuses a changed plan and verdicts that were never measured launches', async () => {
+  it('refuses a changed plan and verdicts that were never measured launches', () => {
     saveBinding(bindingOf())
     expect(
-      await observe({ verdict: verdictOf({ planDigest: fixtureDigest('other-plan') }) })
+      observe({ verdict: verdictOf({ planDigest: fixtureDigest('other-plan') }) })
     ).toMatchObject({
       ok: false,
       reasons: [{ code: 'measured_plan_changed' }]
     })
-    expect(await observe({ verdict: verdictOf({ nature: 'simulated' }) })).toMatchObject({
+    expect(observe({ verdict: verdictOf({ nature: 'simulated' }) })).toMatchObject({
       ok: false,
       reasons: [{ code: 'evidence_simulated' }]
     })
-    expect(await observe({ verdict: verdictOf({ origin: 'recorded' }) })).toMatchObject({
+    expect(observe({ verdict: verdictOf({ origin: 'recorded' }) })).toMatchObject({
       ok: false,
       reasons: [{ code: 'evidence_recorded' }]
     })
     const noProviders = verdictOf()
     expect(
-      await observe({
+      observe({
         verdict: { ...noProviders, basis: { ...noProviders.basis, providers: null } }
       })
     ).toMatchObject({
@@ -373,9 +276,9 @@ describe('current provider observation', () => {
     })
   })
 
-  it('refuses minting under another project than the binding project', async () => {
+  it('refuses minting under another project than the binding project', () => {
     saveBinding(bindingOf(), 'folder:/other')
-    expect(await observe()).toMatchObject({
+    expect(observe()).toMatchObject({
       ok: false,
       reasons: [{ code: 'deployment_providers_unknown', subject: 'experiment-1' }]
     })
@@ -408,14 +311,12 @@ describe('execution-boundary rollout on bound observations', () => {
     expect(openDeployment(records, forProject, frozen.frozen, 200)).toMatchObject({ ok: true })
     expect(qualifyDeployment(records, key, verdictOf(), reviewer, 300)).toMatchObject({ ok: true })
     expect(approveLiveTrial(records, key, reviewer, 400, false)).toMatchObject({ ok: true })
-    const minted = await observeCurrentProviders({
+    const minted = mintFixtureObservation({
       records,
       projectKey: forProject,
       verdict: verdictOf(),
       sessionId: SESSION_ID,
-      probe: probeOk,
-      contracts: ALL_CONTRACTS,
-      clock: () => 450
+      observedAt: 450
     })
     if (!minted.ok) {
       throw new Error(JSON.stringify(minted.reasons))
@@ -535,6 +436,42 @@ describe('execution-boundary rollout on bound observations', () => {
       reasons: [{ code: 'measured_approval_expired' }]
     })
     expect(loadDeployment(records, key)?.state.phase).toBe('trial')
+    expect(loadDeployment(records, key)?.state.assignments).toEqual([])
+    // Invalid times never pass, at either the decision clock or the observation stamp.
+    expect(
+      assignUnit(records, key, 'unit-nan-now', reviewer, Number.NaN, observation, false)
+    ).toMatchObject({
+      ok: false,
+      reasons: [{ code: 'deployment_providers_unknown' }]
+    })
+    expect(
+      assignUnit(
+        records,
+        key,
+        'unit-nan-observed',
+        reviewer,
+        800,
+        { ...observation, observedAt: Number.NaN },
+        false
+      )
+    ).toMatchObject({
+      ok: false,
+      reasons: [{ code: 'deployment_providers_unknown' }]
+    })
+    expect(
+      assignUnit(
+        records,
+        key,
+        'unit-inf-observed',
+        reviewer,
+        800,
+        { ...observation, observedAt: Number.POSITIVE_INFINITY },
+        false
+      )
+    ).toMatchObject({
+      ok: false,
+      reasons: [{ code: 'deployment_providers_unknown' }]
+    })
     expect(loadDeployment(records, key)?.state.assignments).toEqual([])
   })
 

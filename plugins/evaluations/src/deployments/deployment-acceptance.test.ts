@@ -29,7 +29,7 @@ import {
   saveMeasuredTrial
 } from '../experiments/measured-approval'
 import { TRIAL_CONTRACTS, type TrialAccessSupport } from '../experiments/measured-guarantees'
-import { observeCurrentProviders } from './deployment-observation'
+import { mintFixtureObservation } from './deployment-observation.fixture'
 
 const projectKey = 'project:shop'
 const owner: Actor = { kind: 'user', id: 'owner' }
@@ -90,14 +90,12 @@ const mintObservation = async (store: EvaluationRecords) => {
       true
     )
   })
-  const minted = await observeCurrentProviders({
+  const minted = mintFixtureObservation({
     records: store,
     projectKey,
     verdict: verdictCand(),
     sessionId: 'session-fixture-1',
-    probe: async () => QUALIFIED_SUPPORT,
-    contracts: ALL_CONTRACTS,
-    clock: () => Date.now()
+    observedAt: Date.now()
   })
   if (!minted.ok) {
     throw new Error(JSON.stringify(minted.reasons))

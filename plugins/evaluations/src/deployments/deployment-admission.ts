@@ -102,7 +102,7 @@ export function decideAdmission(request: AdmissionRequest): AdmissionDecision {
   if (hostOptedOut !== false) {
     return refused(decisionReason('deployment_disabled', deploymentId))
   }
-  if (now === null) {
+  if (now === null || !Number.isFinite(now) || !Number.isInteger(now) || now < 0) {
     return refused(decisionReason('deployment_active_time_unknown', deploymentId))
   }
   if (snapshot.phase === 'stopped' || snapshot.phase === 'rolled-back') {
@@ -131,6 +131,13 @@ export function decideAdmission(request: AdmissionRequest): AdmissionDecision {
     return refused(decisionReason('deployment_active_time_unknown', unitId))
   }
   if (observation === null) {
+    return refused(decisionReason('deployment_providers_unknown', deploymentId))
+  }
+  if (
+    !Number.isFinite(observation.observedAt) ||
+    !Number.isInteger(observation.observedAt) ||
+    observation.observedAt < 0
+  ) {
     return refused(decisionReason('deployment_providers_unknown', deploymentId))
   }
   if (

@@ -1027,7 +1027,7 @@ host surface attests current provider identity — `sessions.accessSupport` atte
 startability guarantees, and a guarantee success never authorizes live work. Only the
 store-level execution owner may pin live units, one pending live unit at a time under the
 active-time allowance, and only with a bound observation tied to an actual launched session
-(`observeCurrentProviders`, controlled-fixture mechanics today): project, verdict, experiment,
+(the synthetic fixture constructor in `deployment-observation.fixture.ts`, tests only): project, verdict, experiment,
 the exact approved provider pin, the sealed trial row of the named session and the measured
 binding must all still stand when admission recomputes them from durable records inside its
 transaction, with expiry judged on a clock read after the probe await. Claimed fields alone

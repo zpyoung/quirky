@@ -279,6 +279,15 @@ describe('dry-run decision', () => {
         })
       )
     ).toContain('deployment_provider_drift')
+    // Invalid times never pass: a nonfinite decision clock or observation stamp is unknown.
+    expect(codesOf(requestOf({ now: Number.NaN }))).toEqual(['deployment_active_time_unknown'])
+    expect(
+      codesOf(
+        requestOf({
+          observation: { ...syntheticObservation(), observedAt: Number.POSITIVE_INFINITY }
+        })
+      )
+    ).toEqual(['deployment_providers_unknown'])
     expect(
       codesOf(requestOf({ observation: { ...syntheticObservation(), verdictDigest: sha('9') } }))
     ).toEqual(['deployment_provider_drift'])

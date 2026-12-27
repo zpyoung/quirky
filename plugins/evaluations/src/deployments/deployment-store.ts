@@ -370,7 +370,7 @@ function bucketOf(deploymentId: string, unitId: string): number {
 
 /**
  * Pins an assignment before anything is dispatched; repeats always find the arm they started
- * with. Live units need a minted current-provider observation, never a bare digest claim.
+ * with. Live units need a bound observation rechecked at admission, never a bare digest claim.
  */
 export function assignUnit(
   records: EvaluationRecords,
