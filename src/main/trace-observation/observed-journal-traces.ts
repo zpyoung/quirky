@@ -1,17 +1,24 @@
 // Makes ordinary Codex and Claude chats producers of Observe: journal commits under an
-// explicit per-agent/project grant are adapted incrementally and ingested. Commits coalesce
-// into one bounded re-read per drain; without a grant the gate refuses before any snapshot,
-// and no state beyond the session's own shell is kept.
+// explicit per-agent/project grant are adapted incrementally and ingested. Only rows whose
+// host-proven stretch belongs to the grant's agent are ever offered; commits coalesce into
+// one bounded re-read per drain, and no live journal is retained for an ungranted chat.
 
 import {
   TRAJECTORY_BATCH_LIMIT,
   TRAJECTORY_CAPABILITIES
 } from '../../packages/plugin-sdk/trajectory'
+import {
+  agentJournalItemPosition,
+  compareAgentJournalItems,
+  compareAgentJournalPositions
+} from '../../shared/agent-session-journal-position'
 import type {
   AgentJournalCursor,
+  AgentJournalPosition,
   AgentJournalRenderItem,
   AgentJournalSnapshot
 } from '../../shared/agent-session-journal-types'
+import type { AgentJournalSwitchItem } from '../../shared/agent-session-switch-item'
 import { readJournalTrajectory } from '../../shared/agent-trajectory/journal-trajectory'
 import {
   JOURNAL_TRAJECTORY_AGENTS,
@@ -21,14 +28,17 @@ import { journalLifecycleMutationItemId } from '../native-chat/agent-session-jou
 import type { JournalReadSince } from '../native-chat/agent-session-journal/journal-store-contracts'
 import { failureName } from './trace-failure-name'
 import { TraceObservationError } from './trace-observation-error'
+import { sameTraceSession } from './trace-session-identity'
 import type { TraceObservationService, TraceSessionCaller } from './trace-observation-service'
 
-/** The slice of a chat's journal this producer reads. */
+/** The slice of a chat's journal this producer reads. `agent` is the journal's own creating
+ *  agent, proved by the host that opened it — the anchor every stretch is checked against. */
 export type ObservedJournal = {
   snapshot: () => AgentJournalSnapshot
   cursor: () => AgentJournalCursor
   readSince: (cursor: AgentJournalCursor) => JournalReadSince
   item: (itemId: string) => AgentJournalRenderItem | null
+  agent: string
 }
 
 export type ObservedJournalSources = {
@@ -44,14 +54,26 @@ export type ObserveJournalCommit = ((sessionId: string, journal: ObservedJournal
   settled: (sessionId: string) => Promise<void>
 }
 
+/** One proven stretch: from `at`, the journal's rows were the named agent's, or nobody's
+ *  provably (`null` after an ambiguous transition). */
+type ProvenSegment = { at: AgentJournalPosition; agent: string | null }
+
 type JournalTraceState = {
-  journal: ObservedJournal
+  sessionId: string
+  /** Weak: an ungranted or closed chat's journal is never kept alive by this producer. */
+  journalRef: WeakRef<ObservedJournal>
   collection: string | null
   epoch: string | null
   cursor: AgentJournalCursor | null
   lineage: JournalLineage | null
-  /** Item revisions offered by a snapshot pass, by item ID. Bounded; see MAX_REVISIONS. */
-  revisions: Map<string, number>
+  /** Revisions present when the collection opened (or last snapshot pass), by item ID. */
+  seeded: Map<string, number>
+  /** Items created under this collection's sight; only they may be re-offered on revision. */
+  live: Set<string>
+  segments: ProvenSegment[]
+  /** Rows before this fork boundary were copied from a parent chat: never this grant's. */
+  copiedBoundary: AgentJournalPosition | null
+  switchIds: Set<string>
   running: boolean
   dirty: boolean
   runId: number
@@ -60,28 +82,80 @@ type JournalTraceState = {
 
 /** Bounds tracked chats; an evicted chat simply reads from its start again under a grant. */
 const MAX_TRACKED_CHATS = 256
-/** Bounds snapshot-pass dedup state per chat. Past it, incremental reads carry on without the
- *  map (Observe deduplicates by event ID and revision) and a later snapshot pass re-offers. */
-const MAX_REVISIONS = 16_384
+/** Bounds seeded/live bookkeeping per chat. Past it, captured state resets and a snapshot
+ *  pass re-seeds (Observe still deduplicates by event ID and revision). */
+const MAX_SEEDED = 16_384
+const START: AgentJournalPosition = { sequence: 0, index: 0 }
 
 function isRefusal(error: unknown): boolean {
   return error instanceof TraceObservationError && error.refusal !== 'storage_unavailable'
 }
 
-function sameRecord(
-  a: TraceSessionCaller['record'] | null,
-  b: TraceSessionCaller['record'] | null
-): boolean {
-  return (
-    a !== null &&
-    b !== null &&
-    a.sessionId === b.sessionId &&
-    a.provider === b.provider &&
-    a.location.executionHostId === b.location.executionHostId &&
-    a.location.workspaceId === b.location.workspaceId &&
-    a.location.workspaceKind === b.location.workspaceKind &&
-    a.location.wslDistro === b.location.wslDistro
-  )
+function switchOf(item: AgentJournalRenderItem): AgentJournalSwitchItem | null {
+  return item.body.kind === 'switch' ? item.body : null
+}
+
+/** Stretches a whole journal proves: the creating agent, then each switch item's toAgent,
+ *  with a mismatched fromAgent leaving the stretch unproven rather than guessed. */
+function buildSegments(
+  items: readonly AgentJournalRenderItem[],
+  journalAgent: string
+): {
+  segments: ProvenSegment[]
+  copiedBoundary: AgentJournalPosition | null
+  switchIds: Set<string>
+} {
+  const switches = items.filter((item) => switchOf(item) !== null).sort(compareAgentJournalItems)
+  const first = switches[0] ? switchOf(switches[0]) : null
+  const opening =
+    first && first.origin !== 'fork' && first.fromAgent !== journalAgent ? null : journalAgent
+  const segments: ProvenSegment[] = [{ at: START, agent: opening }]
+  const switchIds = new Set<string>()
+  let copiedBoundary: AgentJournalPosition | null = null
+  for (const item of switches) {
+    const body = switchOf(item)
+    if (!body) {
+      continue
+    }
+    switchIds.add(item.itemId)
+    const at = agentJournalItemPosition(item)
+    if (body.origin === 'fork' && copiedBoundary === null) {
+      copiedBoundary = at
+    }
+    const previous = segments.at(-1)?.agent ?? null
+    segments.push({ at, agent: previous === body.fromAgent ? body.toAgent : null })
+  }
+  return { segments, copiedBoundary, switchIds }
+}
+
+function provenAgentAt(state: JournalTraceState, position: AgentJournalPosition): string | null {
+  if (state.copiedBoundary && compareAgentJournalPositions(position, state.copiedBoundary) < 0) {
+    return null
+  }
+  let agent: string | null = null
+  for (const segment of state.segments) {
+    if (compareAgentJournalPositions(position, segment.at) < 0) {
+      break
+    }
+    agent = segment.agent
+  }
+  return agent
+}
+
+/** Exactly the grant's own stretch: proven agent matches, with switch items at its boundary
+ *  kept as transition evidence. Other, ambiguous, copied and unsupported rows never pass. */
+function ownItems(
+  state: JournalTraceState,
+  items: readonly AgentJournalRenderItem[],
+  grantAgent: string
+): AgentJournalRenderItem[] {
+  return items.filter((item) => {
+    const sw = switchOf(item)
+    if (sw) {
+      return sw.fromAgent === grantAgent || sw.toAgent === grantAgent
+    }
+    return provenAgentAt(state, agentJournalItemPosition(item)) === grantAgent
+  })
 }
 
 /** Items a journal tail touched, in first-touch order. */
@@ -107,15 +181,21 @@ function touchedItemIds(read: Extract<JournalReadSince, { ok: true }>): string[]
 }
 
 export function observedJournalTraces(sources: ObservedJournalSources): ObserveJournalCommit {
-  const states = new Map<string, JournalTraceState>()
+  const sessions = new Map<string, JournalTraceState>()
+  const byJournal = new WeakMap<ObservedJournal, JournalTraceState>()
 
-  const freshState = (journal: ObservedJournal): JournalTraceState => ({
-    journal,
+  const freshState = (sessionId: string, journal: ObservedJournal): JournalTraceState => ({
+    sessionId,
+    journalRef: new WeakRef(journal),
     collection: null,
     epoch: null,
     cursor: null,
     lineage: null,
-    revisions: new Map(),
+    seeded: new Map(),
+    live: new Set(),
+    segments: [],
+    copiedBoundary: null,
+    switchIds: new Set(),
     running: false,
     dirty: false,
     runId: 0,
@@ -127,26 +207,39 @@ export function observedJournalTraces(sources: ObservedJournalSources): ObserveJ
     state.epoch = null
     state.cursor = null
     state.lineage = null
-    state.revisions = new Map()
+    state.seeded = new Map()
+    state.live = new Set()
+    state.segments = []
+    state.copiedBoundary = null
+    state.switchIds = new Set()
   }
 
-  const stateFor = (sessionId: string, journal: ObservedJournal): JournalTraceState => {
-    const held = states.get(sessionId)
-    // A replaced journal (reopen, epoch rebuild) invalidates every cursor and lineage held for it.
-    if (held && held.journal === journal) {
-      states.delete(sessionId)
-      states.set(sessionId, held)
-      return held
-    }
-    const state = freshState(journal)
-    states.set(sessionId, state)
-    while (states.size > MAX_TRACKED_CHATS) {
-      const oldest = states.keys().next().value
+  const evictOverflow = (): void => {
+    while (sessions.size > MAX_TRACKED_CHATS) {
+      const oldest = sessions.keys().next().value
       if (oldest === undefined) {
         break
       }
-      states.delete(oldest)
+      const gone = sessions.get(oldest)
+      sessions.delete(oldest)
+      const journal = gone?.journalRef.deref()
+      if (gone && journal) {
+        byJournal.delete(journal)
+      }
     }
+  }
+
+  const stateFor = (sessionId: string, journal: ObservedJournal): JournalTraceState => {
+    const held = byJournal.get(journal)
+    if (held && held.sessionId === sessionId) {
+      sessions.delete(sessionId)
+      sessions.set(sessionId, held)
+      return held
+    }
+    const state = freshState(sessionId, journal)
+    byJournal.set(journal, state)
+    sessions.set(sessionId, state)
+    evictOverflow()
     return state
   }
 
@@ -155,8 +248,15 @@ export function observedJournalTraces(sources: ObservedJournalSources): ObserveJ
     state: JournalTraceState,
     runId: number
   ): Promise<void> => {
-    const current = (): boolean => states.get(sessionId) === state && state.runId === runId
-    const { journal } = state
+    const journal = state.journalRef.deref()
+    if (!journal) {
+      sessions.delete(sessionId)
+      return
+    }
+    const current = (): boolean =>
+      sessions.get(sessionId) === state &&
+      state.runId === runId &&
+      state.journalRef.deref() === journal
     const service = sources.service()
     const first = service ? sources.record(sessionId) : null
     if (
@@ -180,51 +280,84 @@ export function observedJournalTraces(sources: ObservedJournalSources): ObserveJ
       throw error
     }
     // The await above is where a provider switch lands: re-read before attributing any row.
-    if (!current() || !sameRecord(first, sources.record(sessionId))) {
+    if (!current() || !sameTraceSession(first, sources.record(sessionId))) {
       clearCaptured(state)
       return
     }
     const { collection, scope } = opening
+    const grantAgent = first.provider
     if (state.collection !== collection) {
       state.collection = collection
       state.cursor = null
       state.lineage = null
-      state.revisions = new Map()
+      state.seeded = new Map()
+      state.live = new Set()
+      state.segments = []
+      state.copiedBoundary = null
+      state.switchIds = new Set()
       state.epoch = null
     }
 
-    let items: AgentJournalRenderItem[]
+    let candidates: AgentJournalRenderItem[]
     let afterCursor: AgentJournalCursor
     let snapshotItems: readonly AgentJournalRenderItem[] | null = null
     const tail = state.cursor ? journal.readSince(state.cursor) : null
     if (tail?.ok) {
       afterCursor = tail.cursor
-      items = touchedItemIds(tail)
+      const touched = touchedItemIds(tail)
         .map((itemId) => journal.item(itemId))
-        .filter(
-          (item): item is AgentJournalRenderItem =>
-            item !== null && state.revisions.get(item.itemId) !== item.revision
-        )
+        .filter((item): item is AgentJournalRenderItem => item !== null)
+      // A switch landing in this tail extends the proven stretches before filtering.
+      for (const item of touched) {
+        const sw = switchOf(item)
+        if (!sw || state.switchIds.has(item.itemId)) {
+          continue
+        }
+        state.switchIds.add(item.itemId)
+        if (sw.origin === 'fork' && state.copiedBoundary === null) {
+          state.copiedBoundary = agentJournalItemPosition(item)
+        }
+        const at = agentJournalItemPosition(item)
+        const previous = provenAgentAt(state, at)
+        state.segments.push({ at, agent: previous === sw.fromAgent ? sw.toAgent : null })
+      }
+      candidates = touched.filter(
+        (item) =>
+          state.seeded.get(item.itemId) !== item.revision &&
+          (!state.seeded.has(item.itemId) || state.live.has(item.itemId))
+      )
     } else {
       // First grant, a changed collection, or a cursor the journal can no longer resume from:
-      // one snapshot pass. Observe's opened-at gate refuses anything from before consent.
+      // one snapshot pass to (re)prove stretches and seed consent-time revisions. Rows that
+      // existed at seeding are offered now only inside this pass and, after it, only if live;
+      // a later revision of a pre-grant row therefore never resurrects it under this grant.
       if (tail) {
         state.lineage = null
-        state.revisions = new Map()
       }
       const snapshot = journal.snapshot()
       snapshotItems = snapshot.items
       afterCursor = snapshot.cursor
-      items = snapshot.items.filter((item) => state.revisions.get(item.itemId) !== item.revision)
+      const built = buildSegments(snapshot.items, journal.agent)
+      state.segments = built.segments
+      state.copiedBoundary = built.copiedBoundary
+      state.switchIds = built.switchIds
+      candidates = snapshot.items.filter(
+        (item) =>
+          state.seeded.get(item.itemId) !== item.revision &&
+          (!state.seeded.has(item.itemId) || state.live.has(item.itemId))
+      )
     }
+    const items = ownItems(state, candidates, grantAgent)
     if (items.length === 0) {
       state.cursor = afterCursor
       state.epoch = afterCursor.epoch
+      if (snapshotItems && snapshotItems.length <= MAX_SEEDED) {
+        state.seeded = new Map(snapshotItems.map((item) => [item.itemId, item.revision]))
+      }
       return
     }
     // Rows are read; confirm the chat is still the one whose grant opened them.
-    const recordNow = sources.record(sessionId)
-    if (!current() || !sameRecord(first, recordNow)) {
+    if (!current() || !sameTraceSession(first, sources.record(sessionId))) {
       clearCaptured(state)
       return
     }
@@ -241,13 +374,11 @@ export function observedJournalTraces(sources: ObservedJournalSources): ObserveJ
         },
         epoch: afterCursor.epoch,
         items: pending,
-        history: lineage ? { from: 'lineage', lineage } : { from: 'start', agent: first.provider },
-        // A Pi stream reports its own work; never count the same stretches twice.
-        coveredAgents: ['pi']
+        history: lineage ? { from: 'lineage', lineage } : { from: 'start', agent: grantAgent }
       })
       lineage = read.lineage
       for (let at = 0; at < read.events.length; at += TRAJECTORY_BATCH_LIMIT) {
-        if (!current() || !sameRecord(first, sources.record(sessionId))) {
+        if (!current() || !sameTraceSession(first, sources.record(sessionId))) {
           clearCaptured(state)
           return
         }
@@ -262,36 +393,41 @@ export function observedJournalTraces(sources: ObservedJournalSources): ObserveJ
     state.lineage = lineage
     state.epoch = afterCursor.epoch
     state.cursor = afterCursor
+    for (const item of items) {
+      state.live.add(item.itemId)
+    }
     if (snapshotItems) {
-      state.revisions =
-        snapshotItems.length <= MAX_REVISIONS
+      state.seeded =
+        snapshotItems.length <= MAX_SEEDED
           ? new Map(snapshotItems.map((item) => [item.itemId, item.revision]))
           : new Map()
-    } else {
-      for (const item of items) {
-        state.revisions.set(item.itemId, item.revision)
+      if (snapshotItems.length > MAX_SEEDED) {
+        state.live = new Set()
       }
-      if (state.revisions.size > MAX_REVISIONS) {
-        state.revisions = new Map()
+    } else {
+      for (const item of candidates) {
+        state.seeded.set(item.itemId, item.revision)
+      }
+      if (state.seeded.size > MAX_SEEDED) {
+        clearCaptured(state)
+        state.collection = collection
       }
     }
   }
 
   const drain = async (sessionId: string, state: JournalTraceState): Promise<void> => {
     try {
-      while (state.dirty && states.get(sessionId) === state) {
+      while (state.dirty && sessions.get(sessionId) === state) {
         state.dirty = false
         const runId = state.runId + 1
         state.runId = runId
         try {
           await collect(sessionId, state, runId)
         } catch (error) {
-          if (isRefusal(error)) {
-            clearCaptured(state)
-          } else {
+          clearCaptured(state)
+          if (!isRefusal(error)) {
             // Storage failed mid-batch: offer again from a snapshot pass on the next commit
             // rather than advance past events nobody kept. Only the failure's name is logged.
-            clearCaptured(state)
             sources.log?.(`Quirky could not record a chat in Observe (${failureName(error)})`)
           }
         }
@@ -312,7 +448,7 @@ export function observedJournalTraces(sources: ObservedJournalSources): ObserveJ
     state.drain = drain(sessionId, state)
   }
   observe.settled = async (sessionId) => {
-    await states.get(sessionId)?.drain
+    await sessions.get(sessionId)?.drain
   }
   return observe
 }

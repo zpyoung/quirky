@@ -20,6 +20,7 @@ import type { JournalReadSince } from '../native-chat/agent-session-journal/jour
 import { readAgentJournalTurn } from '../../shared/agent-session-turn-record'
 import {
   FIXTURE_PRIVATE_TEXT,
+  FixtureJournal,
   journalConformanceReads
 } from '../../shared/agent-trajectory/journal-conformance-fixtures'
 import { readJournalTrajectory } from '../../shared/agent-trajectory/journal-trajectory'
@@ -66,6 +67,7 @@ let snapshots: number
 class FakeJournal implements ObservedJournal {
   items: AgentJournalRenderItem[] = []
   epoch = 'epoch-1'
+  agent = 'codex'
   private rowSeq = 0
   private readonly rows: { seq: number; itemId: string }[] = []
   private readonly seen = new Map<string, number>()
@@ -250,11 +252,10 @@ describe('ordinary chats producing Observe traces', () => {
     await enable(FOLDER_PROJECT, { agent: 'claude' })
     await offer([reads.at(-1) ?? []])
     const claude = await stored(FOLDER_PROJECT, 'claude')
-    expect(claude.length).toBeGreaterThan(0)
+    // The same Codex rows under a Claude record collect nothing: provenance, not the
+    // current provider, decides which stretch a row belongs to.
+    expect(claude).toEqual([])
     expect(await stored(FOLDER_PROJECT, 'codex')).toHaveLength(codexBefore.length)
-
-    const codexIds = new Set(codexBefore.map((event) => event.id))
-    expect(claude.every((event) => !codexIds.has(event.id))).toBe(true)
   })
 
   it('collects a git-worktree chat under its project grant', async () => {
@@ -269,6 +270,7 @@ describe('ordinary chats producing Observe traces', () => {
       }
     }
     await enable('project:alpha', { agent: 'claude' })
+    journal.agent = 'claude'
     await offer(journalConformanceReads('claude', 'success'))
     expect((await stored('project:alpha', 'claude')).length).toBeGreaterThan(0)
   })
@@ -374,6 +376,7 @@ describe('ordinary chats producing Observe traces', () => {
   it('never infers a successful attempt from an interrupted turn', async () => {
     await enable(FOLDER_PROJECT, { agent: 'claude' })
     record = folderRecord('claude')
+    journal.agent = 'claude'
     await offer(journalConformanceReads('claude', 'interruption'))
 
     const events = await stored(FOLDER_PROJECT, 'claude')
@@ -478,6 +481,7 @@ describe('provider parity from stored ordinary chats', () => {
   it('matches the turn outcome the shared summarizer reads from each provider', async () => {
     for (const agent of ['codex', 'claude'] as const) {
       record = folderRecord(agent)
+      journal.agent = agent
       await enable(FOLDER_PROJECT, { agent })
       await offer(journalConformanceReads(agent, 'success'))
       const events = await stored(FOLDER_PROJECT, agent)
@@ -486,5 +490,99 @@ describe('provider parity from stored ordinary chats', () => {
       expect(outcomes.every((outcome) => outcome === 'success')).toBe(true)
       expect(events.some((event) => event.type === 'child')).toBe(true)
     }
+  })
+})
+
+describe('one switched journal under both grants', () => {
+  it('collects each stretch only for its proven agent, never copied or prior rows', async () => {
+    await enable(FOLDER_PROJECT)
+    await enable(FOLDER_PROJECT, { agent: 'claude' })
+
+    const parent = new FixtureJournal('claude')
+    const pTurn = parent.turn('turn-0', { state: 'running', startedAt: BASE })
+    parent.prompt('prompt-turn-0', pTurn)
+    parent.command('call-p0', pTurn, 'success')
+    parent.turn('turn-0', { state: 'completed', outcome: 'success' })
+    parent.write(
+      { provider: 'quirky', clientMessageId: 'switch-fork' },
+      {
+        kind: 'switch',
+        fromAgent: 'claude',
+        toAgent: 'codex',
+        fromSegmentId: 'seg-0',
+        toSegmentId: 'seg-1',
+        resumed: false,
+        permission: null,
+        handoff: { state: 'pending' },
+        origin: 'fork'
+      }
+    )
+
+    const codexPart = new FixtureJournal('codex')
+    const cTurn = codexPart.turn('turn-1', { state: 'running', startedAt: BASE })
+    codexPart.prompt('prompt-turn-1', cTurn)
+    codexPart.command('call-c1', cTurn, 'success')
+    codexPart.turn('turn-1', { state: 'completed', outcome: 'success' })
+    codexPart.write(
+      { provider: 'quirky', clientMessageId: 'switch-2' },
+      {
+        kind: 'switch',
+        fromAgent: 'codex',
+        toAgent: 'claude',
+        fromSegmentId: 'seg-1',
+        toSegmentId: 'seg-2',
+        resumed: false,
+        permission: null,
+        handoff: { state: 'pending' },
+        origin: 'switch'
+      }
+    )
+    const codexTool = codexPart.items.find(
+      (item) => item.body.kind === 'tool-call' && item.body.callId === 'call-c1'
+    )
+    expect(codexTool).toBeDefined()
+
+    const claudePart = new FixtureJournal('claude')
+    const lTurn = claudePart.turn('turn-2', { state: 'running', startedAt: BASE })
+    claudePart.prompt('prompt-turn-2', lTurn)
+    claudePart.command('call-l2', lTurn, 'success')
+    claudePart.turn('turn-2', { state: 'completed', outcome: 'success' })
+
+    const merged = [...parent.items, ...codexPart.items, ...claudePart.items]
+    merged.forEach((item, index) => {
+      item.sequence = index + 2
+    })
+    journal.agent = 'claude'
+
+    const throughCodex = merged.slice(0, parent.items.length + codexPart.items.length)
+    record = folderRecord('codex')
+    journal.setItems(throughCodex)
+    observe(SESSION, journal)
+    await observe.settled(SESSION)
+
+    const codexEvents = await stored(FOLDER_PROJECT, 'codex')
+    expect(turnSettlements(codexEvents).map((event) => event.outcome)).toEqual(['success'])
+    expect(await stored(FOLDER_PROJECT, 'claude')).toEqual([])
+
+    record = folderRecord('claude')
+    journal.setItems(merged)
+    observe(SESSION, journal)
+    await observe.settled(SESSION)
+
+    const claudeEvents = await stored(FOLDER_PROJECT, 'claude')
+    // Only turn-2: the copied parent turn and the prior Codex stretch stay out of this scope.
+    expect(turnSettlements(claudeEvents).map((event) => event.outcome)).toEqual(['success'])
+    expect(await stored(FOLDER_PROJECT, 'codex')).toHaveLength(codexEvents.length)
+
+    // A later revision of a Codex row offered under the Claude record resurrects nothing.
+    const bumped = merged.map((item) =>
+      item.itemId === codexTool?.itemId ? { ...item, revision: item.revision + 1 } : item
+    )
+    journal.setItems(bumped)
+    observe(SESSION, journal)
+    await observe.settled(SESSION)
+    const claudeAfter = await stored(FOLDER_PROJECT, 'claude')
+    expect(claudeAfter).toHaveLength(claudeEvents.length)
+    expect(turnSettlements(claudeAfter)).toHaveLength(1)
   })
 })
