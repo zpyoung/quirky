@@ -741,7 +741,7 @@ it('drops live-only updates and records the committed gap it cannot reconstruct'
   expect(graph.attempts).toHaveLength(1)
   expect(graph.attempts[0]?.outcome).toEqual({ unknown: 'missing_settlement' })
   expect(graph.attempts[0]?.nodes.filter((node) => node.type === 'tool')).toHaveLength(2)
-  expect(graph.attempts[0]?.gaps.map((gap) => gap.reason)).toContain('missing_parent')
+  expect(graph.attempts[0]?.gaps.map((gap) => gap.reason)).toContain('turn_not_known')
   expect(graph.attempts[0]?.gaps.map((gap) => gap.reason)).toContain('partial_coverage')
   adapter.close()
 })
