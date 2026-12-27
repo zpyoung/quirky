@@ -556,8 +556,10 @@ Quirky delivery through these paths says nothing about what an external process 
 from the filesystem on its own. Ordinary chat and Loops keep working with no policy rows,
 and with this plugin disabled they simply have no manifest.
 
-An agent can opt in to proposing that a resource be kept, with `suggestions.propose`
-or from an approved capture with `suggestions.proposeFromCapture`, which confirms the
+An agent can opt in to proposing that a resource be kept, with the `propose_resource`
+tool (`quirky plugin call quirky.project-resources`, which records the verified calling
+principal as the author), with `suggestions.propose`, or from an approved capture with
+`suggestions.proposeFromCapture`, which confirms the
 capture draft through the host first and records the verified calling principal as the
 author, never a name the agent chose:
 ordered sources with the revisions it saw, a purpose, a suggested collection, a rationale,

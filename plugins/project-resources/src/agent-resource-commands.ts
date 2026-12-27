@@ -74,10 +74,15 @@ const describeSuggestion = (call: Stores, { subjectId }: { subjectId: string }) 
 })
 
 function checkSources(
-  { resources, collections }: Stores,
+  { resources, collections, agentPolicies }: Stores,
+  agentAuthored: boolean,
   payload: z.infer<typeof suggestionPayloadSchema>
 ) {
   refuseCredentials(payload.purpose, payload.rationale)
+  const overrides = agentAuthored ? agentPolicies.overrides() : null
+  if (overrides?.some((one) => one.scopeKind !== 'resource')) {
+    throw new ReferenceRefusal('suggestion_changed')
+  }
   for (const source of payload.sources) {
     const entry = resources.find(source.resourceId)
     if (!entry) {
@@ -85,6 +90,20 @@ function checkSources(
     }
     if (entry.revision !== source.revision || entry.binding.revision !== source.bindingRevision) {
       throw new ReferenceRefusal('suggestion_changed')
+    }
+    if (agentAuthored && entry.visibility !== 'agents') {
+      throw new ReferenceRefusal('people_only')
+    }
+    if (agentAuthored) {
+      const resolved = resolveAgentPolicy({
+        visibility: entry.visibility,
+        defaultPolicy: agentPolicies.default(),
+        overrides: overrides ?? [],
+        resourceId: entry.id
+      })
+      if (resolved.policy === 'human-only') {
+        throw new ReferenceRefusal('suggestion_changed')
+      }
     }
   }
   if (payload.suggestedCollectionId !== null) {
@@ -119,14 +138,14 @@ function principalAuthor(subject: string, author: SuggestionAuthor): SuggestionA
 }
 
 /** Coalesces onto an open or declined draft, or creates the one draft for this proposal. */
-function applyProposal(
+export function applyProposal(
   call: Stores,
   projectKey: string,
   payload: SuggestionPayload,
   author: SuggestionAuthor,
   ttlMs?: number
 ): Receipt {
-  checkSources(call, payload)
+  checkSources(call, author.kind === 'agent', payload)
   const key = coalesceKeyOf(projectKey, payload)
   const existing = call.agentSuggestions.coalesced(key)
   if (existing) {
@@ -306,8 +325,8 @@ export const agentResourceCommands: Readonly<Record<string, Command>> = {
     z.strictObject({ ...decideInput.shape, payload: suggestionPayloadSchema }),
     (call) => {
       const { input, agentSuggestions } = call
-      reviewable(call, input)
-      checkSources(call, input.payload)
+      const draft = reviewable(call, input)
+      checkSources(call, draft.author.kind === 'agent', input.payload)
       const edited = agentSuggestions.revise(input.id, input.expectedRevision, {
         payload: input.payload,
         digest: digestOfSuggestionPayload(input.payload),
@@ -327,7 +346,7 @@ export const agentResourceCommands: Readonly<Record<string, Command>> = {
     (call) => {
       const { input, agentSuggestions, caller } = call
       const suggestion = reviewable(call, input)
-      checkSources(call, suggestion.payload)
+      checkSources(call, suggestion.author.kind === 'agent', suggestion.payload)
       const { payload } = suggestion
       // Field consent binds like the payload: if what an agent may be shown changed since
       // the proposal, or guidance was never consented to, acceptance refuses whole.
@@ -342,6 +361,15 @@ export const agentResourceCommands: Readonly<Record<string, Command>> = {
           overrides,
           resourceId: entry.id
         })
+        // An agent's draft may only be retained while its sources stay agent-visible.
+        if (
+          suggestion.author.kind === 'agent' &&
+          (entry.visibility !== 'agents' ||
+            resolved.policy === 'human-only' ||
+            overrides.some((one) => one.scopeKind !== 'resource'))
+        ) {
+          throw new ReferenceRefusal('suggestion_changed')
+        }
         // Consent declared by a policy must still match exactly. Summary (the collection
         // purpose) and question (the guidance note) are consented separately from the
         // source fields, and only an explicit proposal field list can narrow them.

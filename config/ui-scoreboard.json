@@ -2180,6 +2180,13 @@
         "tests/e2e/evaluations-selection.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "project-resources-agent-policy-finish-23",
+      "sourceSha": "6228c9ed8f8947d03f79c5f3df44efee89e5402f",
+      "runId": 52043965092,
+      "specs": ["tests/e2e/project-resources-agent-policy.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }

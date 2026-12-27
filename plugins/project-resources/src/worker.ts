@@ -1,5 +1,6 @@
 import { definePlugin } from '@quirky/plugin-sdk'
-import { agentManifestProvider } from './agent-resource-commands'
+import { agentManifestProvider, applyProposal } from './agent-resource-commands'
+import { suggestionsToolsCommand } from './suggestion-tools'
 import { associationProvider } from './association-provider'
 import { listApprovedProjects } from './approved-projects'
 import { frozenInputProvider } from './frozen-input-provider'
@@ -33,6 +34,10 @@ export default definePlugin({
     }
     registry.command('provide.loops.verifyDraft', (context, input) =>
       verifyLoopDraft(context, input, checkGeneration)
+    )
+    const suggestionsTools = suggestionsToolsCommand(applyProposal)
+    registry.command('suggestions.tools', (context, input) =>
+      suggestionsTools(context, input, checkGeneration)
     )
   },
   dispose() {

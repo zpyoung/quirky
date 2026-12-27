@@ -10,7 +10,9 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, vi, type Mock } from 'vitest'
 import { z } from 'zod'
 import type { ResourceContext } from '../approved-projects'
+import { applyProposal } from '../agent-resource-commands'
 import { resourceCommands } from '../resource-commands'
+import { suggestionsToolsCommand } from '../suggestion-tools'
 import { resourceEntrySchema } from '../resource-entry'
 
 export const APP = 'project:app'
@@ -229,13 +231,18 @@ export function prepareResourceCommands() {
     }
   }
 
+  const suggestionsTools = suggestionsToolsCommand(applyProposal)
   const call = (command: string, input: object, caller?: Invocation) =>
     resourceCommands[command](context(caller), input, () => {})
+  /** The bare-catalog tools route, kept apart so `call` stays CommandResult for every caller. */
+  const callTools = (input: object, caller?: Invocation) =>
+    suggestionsTools(context(caller), input, () => {})
 
   return {
     host,
     context,
     call,
+    callTools,
     async save(projectKey: string, url: string, label: string | null = null) {
       const target = { kind: 'url', url }
       const input = { projectKey, operationId: nextOperation(), target, label }

@@ -23,10 +23,6 @@ const savedSchema = z.object({
   ok: z.literal(true),
   value: z.looseObject({ entry: z.looseObject({ id: z.string() }) })
 })
-const suggestionSchema = z.object({
-  ok: z.literal(true),
-  value: z.looseObject({ suggestion: z.looseObject({ id: z.string(), state: z.string() }) })
-})
 
 let operations = 0
 const operation = () => `agent-policy-${Date.now()}-${++operations}`
@@ -57,28 +53,70 @@ test('reviews an agent suggestion in the panel and explains a human-only exclusi
           })
         })
         .parse(await runResources(page, 'resources.list', { projectKey: project, only: saved.id }))
-      const entry = listed.value.items[0]
-      const proposed = suggestionSchema.parse(
-        await runResources(page, 'suggestions.propose', {
-          projectKey: project,
-          operationId: operation(),
-          payload: {
-            sources: [
-              {
-                resourceId: entry.id,
-                revision: entry.revision,
-                bindingRevision: entry.binding.revision
-              }
-            ],
-            purpose: 'Release note for Tuesday',
-            suggestedCollectionId: null,
-            rationale: 'This decides the ship day.',
-            retain: 'reference'
-          },
-          author: { kind: 'agent', name: 'Pi' }
+      let entry = listed.value.items[0]
+      // An agent may only propose what agents may see: share explicitly, then re-read
+      // the revision the proposal will bind.
+      const shared = z
+        .object({
+          ok: z.literal(true),
+          value: z.looseObject({
+            entry: z.looseObject({ id: z.string(), visibility: z.literal('agents') })
+          })
         })
-      ).value.suggestion
-      expect(proposed.state).toBe('pending')
+        .parse(
+          await runResources(page, 'resources.share', {
+            projectKey: project,
+            operationId: operation(),
+            id: entry.id,
+            expectedRevision: entry.revision,
+            visibility: 'agents'
+          })
+        ).value.entry
+      expect(shared.id).toBe(entry.id)
+      entry = z
+        .object({
+          ok: z.literal(true),
+          value: z.object({
+            items: z.array(
+              z.looseObject({
+                id: z.string(),
+                revision: z.number(),
+                binding: z.looseObject({ revision: z.number() })
+              })
+            )
+          })
+        })
+        .parse(await runResources(page, 'resources.list', { projectKey: project, only: entry.id }))
+        .value.items[0]
+      const ack = z
+        .object({
+          ok: z.literal(true),
+          value: z.looseObject({ suggestionId: z.string(), outcome: z.string() })
+        })
+        .parse(
+          await runResources(page, 'suggestions.tools', {
+            method: 'call',
+            projectKey: project,
+            name: 'propose_resource',
+            input: {
+              operationId: operation(),
+              payload: {
+                sources: [
+                  {
+                    resourceId: entry.id,
+                    revision: entry.revision,
+                    bindingRevision: entry.binding.revision
+                  }
+                ],
+                purpose: 'Release note for Tuesday',
+                suggestedCollectionId: null,
+                rationale: 'This decides the ship day.',
+                retain: 'reference'
+              }
+            }
+          })
+        ).value
+      expect(ack.suggestionId).toBeTruthy()
 
       const frame = await openResources(page)
       await showScope(frame, project)
@@ -116,6 +154,26 @@ test('reviews an agent suggestion in the panel and explains a human-only exclusi
 
       // A private (people-only) source stays excluded even under a permissive override:
       // no policy widens what visibility denies.
+      const privateSaved = savedSchema.parse(
+        await runResources(page, 'resources.save', {
+          projectKey: project,
+          operationId: operation(),
+          target: { kind: 'snippet', text: 'Private diary note' },
+          label: 'Private note'
+        })
+      ).value.entry
+      await runResources(page, 'policies.setOverride', {
+        projectKey: project,
+        operationId: operation(),
+        scopeKind: 'resource',
+        scopeId: privateSaved.id,
+        policy: 'reference'
+      })
+      await frame.getByRole('button', { name: 'Refresh' }).click()
+      const privateItem = access.locator('.agent-manifest-item', { hasText: 'Private note' })
+      await expect(privateItem).toContainText('human-only', { timeout: 30_000 })
+      await expect(privateItem).toContainText('excluded')
+
       await runResources(page, 'policies.setOverride', {
         projectKey: project,
         operationId: operation(),
@@ -123,30 +181,6 @@ test('reviews an agent suggestion in the panel and explains a human-only exclusi
         scopeId: entry.id,
         policy: 'reference'
       })
-      await frame.getByRole('button', { name: 'Refresh' }).click()
-      await expect(item).toContainText('human-only', { timeout: 30_000 })
-      await expect(item).toContainText('excluded')
-
-      // Sharing to agents is the user's own normal command; assert it landed before
-      // relying on the override, instead of assuming visibility from the save.
-      const shared = z
-        .object({
-          ok: z.literal(true),
-          value: z.looseObject({
-            entry: z.looseObject({ id: z.string(), visibility: z.literal('agents') })
-          })
-        })
-        .parse(
-          await runResources(page, 'resources.share', {
-            projectKey: project,
-            operationId: operation(),
-            id: entry.id,
-            expectedRevision: entry.revision,
-            visibility: 'agents'
-          })
-        ).value.entry
-      expect(shared.id).toBe(entry.id)
-
       await frame.getByRole('button', { name: 'Refresh' }).click()
       await expect(item).toContainText('reference-only', { timeout: 30_000 })
       await capturePanel(page, frame, 'agent-manifest-panel')
