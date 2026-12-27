@@ -1468,6 +1468,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "pi-bolt-trajectory-inspector-revocation",
+      "sourceSha": "6cdcbf96475a676eb0bf8951365c2aeff52800b2",
+      "runId": 52035885764,
+      "specs": ["tests/e2e/pi-bolt-trajectory-inspector.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "one-question-one-next-person",
       "sourceSha": "10c35f36e3d14dc5eb97fbe843db5494554308a7",
       "runId": 51783216381,
@@ -1763,10 +1770,7 @@
       "id": "finish-15-shadow",
       "sourceSha": "a0fc98f202d2d0600dd27b8ff24482de8b63b078",
       "runId": 52023577086,
-      "specs": [
-        "tests/e2e/evaluations-searches.spec.ts",
-        "tests/e2e/pi-progress-settings.spec.ts"
-      ],
+      "specs": ["tests/e2e/evaluations-searches.spec.ts", "tests/e2e/pi-progress-settings.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     },
     {
