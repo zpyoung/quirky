@@ -319,6 +319,41 @@ test.describe('pi-bolt trajectory inspector', () => {
       timeout: 30_000
     })
   })
+  // Controlled stand-in only: these navigations drive the real host observer, recovery
+  // boundary and settings wiring against scripted tool calls. They are synthetic fixtures,
+  // never measured live-session evidence, and the stand-in cannot produce host check-plan
+  // evidence, so checkpoint scope verdicts are covered by the unit suites instead.
+  test('shows boundary-time guidance as a chat status, then stays silent after opt-out', async ({
+    claudeStub,
+    standIn,
+    quirkyPage: page
+  }, testInfo) => {
+    test.setTimeout(300_000)
+    const chat = await openPiBoltView(page, standIn, claudeStub.command, true)
+    await page.evaluate(async () => {
+      await window.__store?.getState().updateSettings({ piBoltProgressAdvice: true })
+      await window.api.plugins.refresh()
+    })
+    await send(page, chat, 'repeat the failing command')
+    await expect(chat.getByText('Repeated it.')).toBeVisible({ timeout: 30_000 })
+    const guidance = chat.getByText(/Progress guidance: the same command keeps failing/)
+    await expect(guidance).toBeVisible({ timeout: 30_000 })
+    await expect(guidance).toContainText('Try a different approach instead of repeating this one.')
+    await capture(page, testInfo, 'pi-progress-boundary-guidance')
+    await page.evaluate(async () => {
+      await window.__store?.getState().updateSettings({ piBoltProgressObservation: false })
+      await window.api.plugins.refresh()
+    })
+    await send(page, chat, 'repeat the failing command')
+    await expect.poll(() => chat.getByText('Repeated it.').count()).toBe(2)
+    await expect(chat.getByText('Repeated it.').last()).toBeVisible({ timeout: 30_000 })
+    await expect(guidance).toHaveCount(1)
+    await expect(chat.getByRole('region', { name: 'Trajectory' })).toHaveCount(0, {
+      timeout: 30_000
+    })
+    await capture(page, testInfo, 'pi-progress-opt-out')
+  })
+
   test.describe('unsupported older peer', () => {
     test.use({ standInVersion: '1.4.0' })
 
