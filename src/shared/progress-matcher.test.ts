@@ -230,6 +230,65 @@ describe('unverified time and spend', () => {
     ).toEqual(['spend-without-gain'])
   })
 
+  it('does not let one old known event qualify later unknown evidence', () => {
+    const events = [
+      ev({
+        command: digest('1'),
+        errorSignature: digest('a'),
+        costUsd: 5,
+        checkDelta: 'unchanged'
+      }),
+      ev({ command: digest('2'), errorSignature: digest('b'), costUsd: 5, checkDelta: 'unknown' }),
+      ev({ command: digest('3'), errorSignature: digest('c'), costUsd: 5, checkDelta: 'unknown' })
+    ]
+    expect(matchProgressEvents(events, { maxUnverifiedUsd: 10 }).findings).toEqual([
+      expect.objectContaining({
+        pattern: 'spend-without-gain',
+        confidence: 'low',
+        missingEvidence: ['check-delta']
+      })
+    ])
+  })
+
+  it('counts a verified gain from another actor for the objective spend window', () => {
+    const agent = (at: number, command: string) =>
+      ev({ at, command: digest(command), errorSignature: digest(command), checkDelta: 'unknown' })
+    const gain = ev({
+      kind: 'check',
+      actor: 'host',
+      at: 40_000,
+      outcome: 'succeeded',
+      errorSignature: null,
+      checkDelta: 'improved'
+    })
+    const withGain = [
+      agent(0, '1'),
+      agent(30_000, '2'),
+      gain,
+      agent(50_000, '3'),
+      agent(79_000, '4')
+    ]
+    expect(
+      matchProgressEvents(withGain, { maxUnverifiedMs: 60_000 }).findings.map(
+        ({ pattern }) => pattern
+      )
+    ).toEqual([])
+    const withoutGain = [agent(0, '1'), agent(30_000, '2'), agent(50_000, '3'), agent(79_000, '4')]
+    expect(
+      matchProgressEvents(withoutGain, { maxUnverifiedMs: 60_000 }).findings.map(
+        ({ pattern }) => pattern
+      )
+    ).toEqual(['spend-without-gain'])
+  })
+
+  it('treats an event with undefined checkDelta as malformed, never as known', () => {
+    const bad = { ...ev(), checkDelta: undefined }
+    const result = matchProgressEvents([bad] as unknown as ProgressMatchEvent[])
+    expect(result.findings).toEqual([])
+    expect(result.coverage.malformed).toBe(1)
+    expect(result.coverage.gaps).toContain('malformed-event')
+  })
+
   it('names unknown check-delta instead of reading it as measured no-gain', () => {
     const unknown = ['1', '2', '3'].map((command) =>
       ev({

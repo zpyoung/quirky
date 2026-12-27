@@ -10,6 +10,8 @@ import type {
 } from '../../shared/pi-candidate-checkpoint'
 import {
   piCheckpointPreviewText,
+  piCheckpointSnapshot,
+  PI_PROGRESS_UNVERIFIED_MS,
   type CandidateCheckpointPreviewHost
 } from './rpc-runtime-registration'
 
@@ -127,5 +129,44 @@ describe('piCheckpointPreviewText', () => {
       'candidate 1 would change 0 file(s)'
     )
     expect(list).toHaveBeenCalledWith({ sessionId: SESSION, objectiveRevision: 'host-obj-1' })
+  })
+})
+
+describe('piCheckpointSnapshot', () => {
+  it('counts verified outcomes under the checklist revision of the same read', async () => {
+    const host = {
+      checkPlan: {
+        of: () => ({
+          current: async () => ({
+            revision: 'rev-7',
+            items: [{ status: 'passed' }, { status: 'failed' }, { status: 'pending' }]
+          })
+        })
+      }
+    }
+    expect(await piCheckpointSnapshot(host, SESSION)).toEqual({
+      reference: 'rev-7',
+      passed: 1,
+      failed: 1
+    })
+  })
+
+  it('is unknown when the host or the read is unavailable', async () => {
+    expect(await piCheckpointSnapshot(null, SESSION)).toBeNull()
+    const broken = {
+      checkPlan: {
+        of: () => ({
+          current: async () => {
+            throw new Error('down')
+          }
+        })
+      }
+    }
+    expect(await piCheckpointSnapshot(broken, SESSION)).toBeNull()
+  })
+
+  it('names a positive observation-only elapsed-time threshold', () => {
+    expect(Number.isFinite(PI_PROGRESS_UNVERIFIED_MS)).toBe(true)
+    expect(PI_PROGRESS_UNVERIFIED_MS).toBeGreaterThan(0)
   })
 })

@@ -27,6 +27,53 @@ import {
 } from '../../shared/pi-candidate-checkpoint'
 import { PI_RPC_RUNTIME_METADATA, piRpcRuntimeMetadata } from './rpc-runtime-metadata'
 import { sharedPiSessionHistory } from './pi-session-history'
+import type { PiCheckpointSnapshot } from './rpc-session-progress'
+
+/**
+ * Conservative observation-only elapsed-time threshold for the progress matcher: while
+ * the existing opt-in progress mode is on, a session running longer than this without a
+ * verified gain is reported as low-confidence time-without-gain (cost stays unknown). It
+ * controls no intervention by itself; guidance still requires repeated evidence.
+ */
+export const PI_PROGRESS_UNVERIFIED_MS = 30 * 60_000
+
+/** The slice of the structured host surface the checkpoint snapshot reads. */
+export type PiCheckpointSnapshotHost = {
+  checkPlan: {
+    of: (sessionId: string) => {
+      current: () => Promise<{
+        revision: string
+        items: readonly { status: string }[]
+      } | null>
+    }
+  }
+}
+
+/**
+ * One verified check-outcome snapshot for this session from the host check plan, or null
+ * when the host, plan or read is unavailable. The reference is the checklist revision of
+ * that same read, so a delta is only ever computed between two current snapshots.
+ */
+export async function piCheckpointSnapshot(
+  host: PiCheckpointSnapshotHost | null,
+  sessionId: string
+): Promise<PiCheckpointSnapshot | null> {
+  if (!host) {
+    return null
+  }
+  let list
+  try {
+    list = await host.checkPlan.of(sessionId).current()
+  } catch {
+    return null
+  }
+  if (!list) {
+    return null
+  }
+  const passed = list.items.filter((item) => item.status === 'passed').length
+  const failed = list.items.filter((item) => item.status === 'failed').length
+  return { reference: list.revision, passed, failed }
+}
 
 /** The slice of the structured host surface the checkpoint preview reads. `objective` is
  *  optional only so an older host surface without the read keeps the legacy fallback. */
@@ -139,6 +186,8 @@ function createPiRpcAdapter(
     },
     ...(profile ? { profile } : {}),
     progressMode: () => deps.piProgressMode?.() ?? 'off',
+    progressUnverifiedMs: PI_PROGRESS_UNVERIFIED_MS,
+    checkpointSnapshot: (sessionId) => piCheckpointSnapshot(context.host(), sessionId),
     onTrajectoryGrantChange: (listener) => {
       const observed = deps.traceObservation?.()
       return observed ? observed.onGrantChange(listener) : null

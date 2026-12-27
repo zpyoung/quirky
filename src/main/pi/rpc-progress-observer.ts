@@ -155,6 +155,7 @@ export class PiRpcProgressObserver {
   private wasEnabled: boolean
   /** Retained evidence was revoked and nothing new has been observed since. */
   private revokedEmpty = false
+  private checkpointReference: string | null = null
   private ordinal = 0
   private objective = 0
 
@@ -174,6 +175,7 @@ export class PiRpcProgressObserver {
 
   /** Drops every digest, finding and announcement kept so far; the objective counter stays. */
   private clearRetained(): void {
+    this.checkpointReference = null
     this.revokedEmpty = true
     this.open.clear()
     this.recent.length = 0
@@ -197,9 +199,47 @@ export class PiRpcProgressObserver {
 
   /** A new user request is a new objective window; earlier findings stay inspectable. */
   newObjective(): void {
+    this.checkpointReference = null
     if (this.syncEnabled()) {
       this.objective += 1
     }
+  }
+
+  /**
+   * Ingests one host-verified checkpoint delta at a boundary, never per frame. Deduped by
+   * verified reference within this objective; an empty reference or a disabled observer
+   * emits nothing, so unknown evidence is preserved rather than fabricated into a gain.
+   * Returns whether a note was emitted.
+   */
+  noteCheckpointDelta(
+    delta: 'improved' | 'unchanged' | 'worse',
+    reference: string,
+    at: number
+  ): boolean {
+    if (!this.syncEnabled() || reference === '' || this.checkpointReference === reference) {
+      return false
+    }
+    this.checkpointReference = reference
+    const verified = digest(`checkpoint:${reference}`)
+    this.emit({
+      id: `pi-checkpoint-${++this.ordinal}`,
+      kind: 'check',
+      scope: this.scope(),
+      actor: 'host',
+      at,
+      attempt: `${this.objective}:checkpoint`,
+      input: verified,
+      command: verified,
+      approach: null,
+      outcome: delta === 'worse' ? 'failed' : 'succeeded',
+      errorSignature: null,
+      materialChange: null,
+      checkDelta: delta,
+      costUsd: null,
+      intent: null,
+      phase: null
+    })
+    return true
   }
 
   /** The current objective window's scope; findings from earlier windows stay listed but stale. */

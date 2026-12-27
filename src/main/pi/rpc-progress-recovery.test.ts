@@ -223,6 +223,53 @@ describe('PiRpcProgressRecovery modes', () => {
     expect(recovery.decisions().map(({ kind }) => kind)).toEqual(['displayed', 'suppressed'])
   })
 
+  it('ingests a verified improved delta at the boundary and recovers unverified spend', async () => {
+    const observer = new PiRpcProgressObserver('session-checkpoint', {
+      workspacePath: '/host/folder',
+      unverifiedMs: 60_000
+    })
+    const said: string[] = []
+    let delta: { delta: 'improved' | 'unchanged' | 'worse' | 'unknown'; reference: string } = {
+      delta: 'unknown',
+      reference: 'rev-1'
+    }
+    let liveScope = observer.objectiveScope()
+    const recovery = new PiRpcProgressRecovery({
+      observer,
+      mode: 'advise',
+      announce: (text) => said.push(text),
+      guard: async () => ({
+        stopped: false,
+        mode: 'advise',
+        scope: liveScope,
+        verificationPending: false,
+        checkpoint: delta
+      }),
+      now: () => 100_000,
+      cooldownMs: 60_000
+    })
+    failBash(observer, 'c1', 0)
+    failBash(observer, 'c2', 61_000)
+    expect(observer.findings()).toEqual([
+      expect.objectContaining({ pattern: 'spend-without-gain', status: 'open' })
+    ])
+    delta = { delta: 'improved', reference: 'rev-2' }
+    liveScope = 'foreign-scope'
+    expect(await recovery.atBoundary(idle)).toMatchObject({ kind: 'suppressed' })
+    expect(observer.findings()).toEqual([
+      expect.objectContaining({ pattern: 'spend-without-gain', status: 'open' })
+    ])
+    liveScope = observer.objectiveScope()
+    expect(await recovery.atBoundary(idle)).toMatchObject({
+      kind: 'suppressed',
+      reason: 'no_verified_finding'
+    })
+    expect(observer.findings()).toEqual([
+      expect.objectContaining({ pattern: 'spend-without-gain', status: 'recovered' })
+    ])
+    expect(said).toEqual([])
+  })
+
   it('discards reserved guidance when observation is revoked', async () => {
     const revoked = setup('advise')
     failBash(revoked.observer, 'c1', 10)

@@ -293,6 +293,30 @@ describe('PiRpcProgressObserver', () => {
     expect(off.findings()).toEqual([])
   })
 
+  it('ingests verified checkpoint deltas once per reference and resets per objective', () => {
+    const observer = new PiRpcProgressObserver('session-1', { workspacePath: '/host/folder' })
+    expect(observer.noteCheckpointDelta('improved', 'rev-1', 10)).toBe(true)
+    expect(observer.noteCheckpointDelta('improved', 'rev-1', 20)).toBe(false)
+    expect(observer.noteCheckpointDelta('unchanged', 'rev-2', 30)).toBe(true)
+    expect(observer.noteCheckpointDelta('worse', '', 40)).toBe(false)
+    const notes = observer.events().filter((event) => event.kind === 'check')
+    expect(notes.map(({ actor, checkDelta }) => ({ actor, checkDelta }))).toEqual([
+      { actor: 'host', checkDelta: 'improved' },
+      { actor: 'host', checkDelta: 'unchanged' }
+    ])
+    observer.newObjective()
+    expect(observer.noteCheckpointDelta('unchanged', 'rev-2', 50)).toBe(true)
+  })
+
+  it('emits no checkpoint note while observation is disabled', () => {
+    const observer = new PiRpcProgressObserver('session-1', {
+      workspacePath: '/host/folder',
+      enabled: () => false
+    })
+    expect(observer.noteCheckpointDelta('improved', 'rev-1', 10)).toBe(false)
+    expect(observer.events()).toEqual([])
+  })
+
   it('ignores malformed frames without throwing', () => {
     const observer = new PiRpcProgressObserver('session-1', { workspacePath: '/host/folder' })
     expect(() => observer.tool(frame({ type: 'tool_execution_start' }), 1)).not.toThrow()

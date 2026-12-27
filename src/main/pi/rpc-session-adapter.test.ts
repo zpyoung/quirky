@@ -143,6 +143,66 @@ describe('Pi RPC session ownership and delivery', () => {
     await vi.waitFor(() => expect(h.connection.requests).toContain('get_commands'))
   })
 
+  it('reports unverified time and ingests verified checkpoint gains through the wired session path', async () => {
+    const snapshots = [
+      { reference: 'rev-1', passed: 0, failed: 1 },
+      { reference: 'rev-2', passed: 1, failed: 0 }
+    ]
+    const checkpointSnapshot = vi.fn(async () => snapshots.shift() ?? null)
+    const h = await setup({}, undefined, {
+      progressMode: 'observe',
+      progressUnverifiedMs: 0,
+      verificationPending: async () => false,
+      checkpointSnapshot
+    })
+    const fail = (id: string, command: string) => {
+      h.connection.receive({
+        type: 'tool_execution_start',
+        toolCallId: id,
+        toolName: 'bash',
+        args: { command }
+      })
+      h.connection.receive({
+        type: 'tool_execution_end',
+        toolCallId: id,
+        toolName: 'bash',
+        isError: true,
+        result: { content: [{ type: 'text', text: '2 failing tests' }] }
+      })
+    }
+    await h.adapter.dispatch({
+      sessionId,
+      fence: 7,
+      clientMessageId: 'send-1',
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'hello' }] }
+    })
+    h.connection.receive({ type: 'agent_start' })
+    h.connection.receive({ type: 'message_end', message: { role: 'user', content: 'hello' } })
+    fail('c1', 'make a')
+    fail('c2', 'make b')
+    h.connection.receive({ type: 'agent_settled' })
+    await vi.waitFor(() => expect(checkpointSnapshot).toHaveBeenCalled())
+    await vi.waitFor(async () => {
+      const rows = await h.rig.rows()
+      expect(
+        rows.some((row) =>
+          JSON.stringify(row.body).includes('time or spend is growing without a verified gain')
+        )
+      ).toBe(true)
+    })
+    h.connection.receive({ type: 'agent_start' })
+    h.connection.receive({ type: 'agent_settled' })
+    await vi.waitFor(async () => {
+      const rows = await h.rig.rows()
+      expect(
+        rows.some((row) =>
+          JSON.stringify(row.body).includes('progress recovered (spend-without-gain)')
+        )
+      ).toBe(true)
+    })
+    expect(checkpointSnapshot.mock.calls.length).toBeGreaterThanOrEqual(2)
+  })
+
   it('admits a send before Pi confirms it and settles only after journal acceptance', async () => {
     const h = await setup()
     const result = await h.adapter.dispatch({

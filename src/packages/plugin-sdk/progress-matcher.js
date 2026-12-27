@@ -421,9 +421,8 @@ export function createProgressObserver(options) {
     }
     pushId(win.ids, event.id)
     pushAttempt(win.attempts, event.attempt)
-    if (event.checkDelta !== 'unknown') {
-      win.checkKnown = true
-    }
+    // Latest evidence wins: one old known event must not qualify later unknown evidence.
+    win.checkKnown = event.checkDelta !== 'unknown'
     if (event.costUsd === null) {
       win.usdMissing = true
       if (opts.maxUnverifiedUsd !== null) {
@@ -623,8 +622,18 @@ export function createProgressObserver(options) {
         'unchanged-read'
       ])
       clearScopeRuns(event.scope, 'gain')
-      approaches.delete(keyOf(event.scope, event.actor))
-      spends.delete(keyOf(event.scope, event.actor))
+      // A verified gain counts for the objective whoever observed it: every actor's
+      // spend window and approach runs in this scope restart, not only the observer's.
+      for (const key of approaches.keys()) {
+        if (JSON.parse(key)[0] === event.scope) {
+          approaches.delete(key)
+        }
+      }
+      for (const [key, win] of spends) {
+        if (win.scope === event.scope) {
+          spends.delete(key)
+        }
+      }
     }
     const countableFailure =
       event.outcome === 'failed' && (event.kind === 'command' || event.kind === 'check')
