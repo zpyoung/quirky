@@ -242,7 +242,7 @@ test.describe('with enough loops', () => {
         'More loops held up with: Until done · As soon as the agent is idle · New session each iteration'
       )
       await expect(compared).toContainText('That doesn’t prove that it is the reason.')
-      await expect(compared.locator('tbody tr')).toHaveCount(2)
+      await expect(compared.locator('tbody tr')).toHaveCount(4)
       await panel.captureThemes('loops-compared', compared, LOOPS)
       // the loop other agents also worked on opens with its critic, race and waits
       const attributedRow = rows.filter({ hasText: 'codex' })
@@ -281,7 +281,7 @@ test.describe('with enough loops', () => {
     }
   })
 
-  test('requests an inactive recommendation from qualified loops, then withdraws it', async ({
+  test('requests an inactive recommendation per cohort, then withdraws only that cohort', async ({
     quirkyPage: page,
     electronApp,
     registerPostElectronShutdownCleanup
@@ -296,7 +296,9 @@ test.describe('with enough loops', () => {
       await expect(rows).toHaveCount(25)
       const compared = panel.region('Comparison')
       await expect(compared).toContainText('More loops held up with:')
-      await compared.locator('[data-focus="recommend"]').click()
+      const recommend = compared.locator('[data-focus="recommend"]')
+      await expect(recommend).toHaveCount(2)
+      await recommend.first().click()
       const recommendation = panel.region('Setup recommendation')
       await expect(recommendation).toContainText(
         'Inactive. Nothing was changed or started, and your current setup stays as it is.'
@@ -305,9 +307,16 @@ test.describe('with enough loops', () => {
         '20 held up, 0 failed, 0 unknown and 0 left out, of 20 loops.'
       )
       await expect(recommendation).toContainText('isn’t a pipeline configuration')
+      await recommend.first().click()
+      await expect(recommendation.locator('section')).toHaveCount(2)
+      await expect(recommendation).toContainText('Bug fix')
+      await expect(recommendation).toContainText('Feature')
       await panel.captureThemes('loops-recommendation', recommendation, LOOPS)
-      await recommendation.getByRole('button', { name: 'Withdraw this setup' }).click()
-      await expect(panel.region('Setup recommendation')).toHaveCount(0)
+      const bugFixCard = recommendation.locator('section').filter({ hasText: 'Bug fix' })
+      await bugFixCard.getByRole('button', { name: 'Withdraw this setup' }).click()
+      await expect(recommendation.locator('section')).toHaveCount(1)
+      await expect(recommendation).toContainText('Feature')
+      await expect(recommendation).not.toContainText('Bug fix')
     } finally {
       await panel.close()
     }

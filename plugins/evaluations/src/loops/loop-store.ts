@@ -2,7 +2,13 @@ import { z } from 'zod'
 import { EvaluationRecords, type StateKey } from '../records/evaluation-records'
 import type { EvaluationsDb } from '../store/evaluations-db'
 import { RunObservations } from '../store/run-observations'
-import { loopRecommendationSchema, type LoopRecommendation } from './loop-recommendation'
+import {
+  loopChoiceScope,
+  loopRecommendationSchema,
+  loopRecommendationScope,
+  type LoopConditions,
+  type LoopRecommendation
+} from './loop-recommendation'
 import { loopSummarySchema } from './loop-record'
 
 const LOOP = 'loop'
@@ -198,7 +204,15 @@ export class StoredLoops {
   /** An inactive hypothesis somebody asked for. Storing it applies and starts nothing. */
   saveRecommendation(recommendation: LoopRecommendation, at: number): void {
     this.whileObserving(() =>
-      this.put(this.key(recommendation.policyDigest, LOOP_RECOMMENDATION), recommendation, true, at)
+      this.put(
+        this.key(
+          loopRecommendationScope(recommendation.conditions, recommendation.policyDigest),
+          LOOP_RECOMMENDATION
+        ),
+        recommendation,
+        true,
+        at
+      )
     )
   }
 
@@ -221,12 +235,22 @@ export class StoredLoops {
    * The setup the owner recorded as their choice. This stored record, never a
    * value a caller supplies with a request, is what a recommendation must keep.
    */
-  setPolicyChoice(policyDigest: string | null, by: string, at: number): void {
-    this.put(this.key('choice', LOOP_POLICY_CHOICE), { policyDigest, by, at }, true, at)
+  setPolicyChoice(
+    policyDigest: string | null,
+    conditions: LoopConditions,
+    by: string,
+    at: number
+  ): void {
+    this.put(
+      this.key(loopChoiceScope(conditions), LOOP_POLICY_CHOICE),
+      { policyDigest, by, at },
+      true,
+      at
+    )
   }
 
-  policyChoiceDigest(): string | null {
-    const stored = this.records.state(this.key('choice', LOOP_POLICY_CHOICE))
+  policyChoiceDigest(conditions: LoopConditions): string | null {
+    const stored = this.records.state(this.key(loopChoiceScope(conditions), LOOP_POLICY_CHOICE))
     if (!stored) {
       return null
     }
@@ -234,18 +258,42 @@ export class StoredLoops {
     return parsed.success ? parsed.data.policyDigest : null
   }
 
+  /** Every cohort's recorded choice, keyed by that cohort's choice scope. */
+  policyChoices(): ReadonlyMap<string, string> {
+    const { projectKey, records } = this
+    const choices = new Map<string, string>()
+    for (const key of [
+      ...records.openStates(projectKey, LOOP_POLICY_CHOICE),
+      ...records.closedStates(projectKey, LOOP_POLICY_CHOICE)
+    ]) {
+      const stored = records.state(key)
+      const parsed = stored === null ? null : choiceSchema.safeParse(stored.state)
+      if (parsed?.success && parsed.data.policyDigest !== null) {
+        choices.set(key.stateId, parsed.data.policyDigest)
+      }
+    }
+    return choices
+  }
+
   /**
    * Withdrawing a setup is the owner's local act, so it lands even while observing is
    * paused. The stored hypothesis goes with it: nothing stale stays to be read back.
    */
-  withdrawPolicy(policyDigest: string, by: string, at: number): void {
+  withdrawPolicy(policyDigest: string, conditions: LoopConditions, by: string, at: number): void {
+    const scope = loopRecommendationScope(conditions, policyDigest)
     this.store.transaction(() => {
-      this.records.removeState(this.key(policyDigest, LOOP_RECOMMENDATION))
-      this.put(this.key(policyDigest, LOOP_POLICY_WITHDRAWAL), { policyDigest, by, at }, true, at)
+      this.records.removeState(this.key(scope, LOOP_RECOMMENDATION))
+      this.put(
+        this.key(scope, LOOP_POLICY_WITHDRAWAL),
+        { policyDigest, conditions, by, at },
+        true,
+        at
+      )
     })
   }
 
-  withdrawnPolicyDigests(): string[] {
+  /** Scopes (conditions + policy) the owner withdrew, newest state of each. */
+  withdrawnScopes(): string[] {
     const { projectKey, records } = this
     return [
       ...records.openStates(projectKey, LOOP_POLICY_WITHDRAWAL),

@@ -80,10 +80,9 @@ function rangeText(context, { loops }, policy) {
       })
 }
 
-function comparedGroup(group, minimum, context) {
-  const { t, values } = context
-  const { conditions, policies, policyCount, state, ahead } = group
-  const name = [
+function conditionsName(conditions, context) {
+  const { t } = context
+  return [
     named(context, `loops.goal.${conditions.objective}`, conditions.objective),
     conditions.agent,
     conditions.model,
@@ -93,6 +92,12 @@ function comparedGroup(group, minimum, context) {
   ]
     .filter(Boolean)
     .join(' · ')
+}
+
+function comparedGroup(group, minimum, context) {
+  const { t, values } = context
+  const { conditions, policies, policyCount, state, ahead } = group
+  const name = conditionsName(conditions, context)
   const typical = (text, { missing }) =>
     missing > 0 ? t('loops.withUnknown', { value: text, count: missing }) : text
   const verdict = {
@@ -199,6 +204,7 @@ function recommendationsSection(recommendations, context) {
         'section',
         { 'aria-label': policyText(context, rec.policy) },
         el('h3', {}, policyText(context, rec.policy)),
+        el('p', { class: 'muted' }, conditionsName(rec.conditions, context)),
         el('p', {}, t('loops.recInactive')),
         el(
           'p',
@@ -218,12 +224,12 @@ function recommendationsSection(recommendations, context) {
               { class: 'actions' },
               context.keepPolicy
                 ? button(`keep:${rec.policyDigest}`, t('loops.recKeep'), () =>
-                    context.keepPolicy(rec.policyDigest)
+                    context.keepPolicy(rec.policyDigest, rec.conditions)
                   )
                 : null,
               context.withdrawPolicy
                 ? button(`withdraw:${rec.policyDigest}`, t('loops.recWithdraw'), () =>
-                    context.withdrawPolicy(rec.policyDigest)
+                    context.withdrawPolicy(rec.policyDigest, rec.conditions)
                   )
                 : null
             )

@@ -81,10 +81,14 @@ export function loopsPanel({ back, openIssue, ...parts }) {
           readNow: () => void act({ action: 'read-now' }, 'read-now').catch(explain),
           recommend: (conditions) =>
             void act({ action: 'recommend-policy', conditions }, 'heading').catch(explain),
-          withdrawPolicy: (policyDigest) =>
-            void act({ action: 'withdraw-policy', policyDigest }, 'heading').catch(explain),
-          keepPolicy: (policyDigest) =>
-            void act({ action: 'set-policy-choice', policyDigest }, 'heading').catch(explain)
+          withdrawPolicy: (policyDigest, conditions) =>
+            void act({ action: 'withdraw-policy', policyDigest, conditions }, 'heading').catch(
+              explain
+            ),
+          keepPolicy: (policyDigest, conditions) =>
+            void act({ action: 'set-policy-choice', policyDigest, conditions }, 'heading').catch(
+              explain
+            )
         })
       : loopCounts(data, leaving)
   }

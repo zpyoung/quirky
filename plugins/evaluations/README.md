@@ -361,10 +361,12 @@ Loops that run over SSH are listed like local ones. Those of a repository in sev
   setup, refuses it. A loop that later regressed, a setup changed while running, a withdrawn
   setup, a changed link, family grouping or success rule, or a setup the owner recorded as their
   choice refuses it or ends it; new loops in the cohort end it too, because the digest no longer
-  matches. **Keep this setup** records the owner's choice where the plugin keeps it, and
-  **Withdraw this setup** retires one and erases its stored hypothesis. Until a Quirky version can
-  bind a loop setup to a pipeline configuration, validating it offline stays the owner's own next
-  step, on evidence this page already shows.
+  matches. Each card names its cohort, and **Keep this setup** and **Withdraw this setup** act
+  only on that card's cohort and setup: the same setup in another cohort keeps its own hypothesis
+  and its own recorded choice, withdrawing one erases only its stored hypothesis, and clearing a
+  choice is recorded per cohort too. Until a Quirky version can bind a loop setup to a pipeline
+  configuration, validating it offline stays the owner's own next step, on evidence this page
+  already shows.
 - **Left out and counted.** Loops that aren't finished, whose setup changed while they ran, or whose
   model, task or risk isn't known. If the setup of such a loop is known, it still counts there as an
   unknown outcome, so leaving out failures can't make a setup look better. An unknown or partial

@@ -7,6 +7,11 @@ import {
   describeLoops
 } from '../../plugins/evaluations/src/loops/loop-report'
 import { judgedLoop, LOOP_START } from '../../plugins/evaluations/src/loops/loop-scenario.fixture'
+import {
+  loopChoiceScope,
+  recommendLoopPolicy,
+  type LoopRecommendation
+} from '../../plugins/evaluations/src/loops/loop-recommendation'
 import type { LoopSyncState } from '../../plugins/evaluations/src/loops/loop-store'
 import { decisionReasons } from '../../plugins/evaluations/src/ui/decision-reasons.js'
 import { outcomesPanel } from '../../plugins/evaluations/src/ui/outcomes-panel.js'
@@ -63,6 +68,9 @@ const unlinked = (loopId: string, summary?: Parameters<typeof judgedLoop>[2]): J
 
 let loops: JudgedLoop[]
 let sync: LoopSyncState | null
+let storedRecommendations: readonly LoopRecommendation[]
+let storedFamilyOf: ReadonlyMap<string, string>
+let storedPolicyChoices: ReadonlyMap<string, string>
 let isPaired: boolean
 let hasRule: boolean
 let acts: Record<string, unknown>[]
@@ -71,6 +79,9 @@ let said: string
 
 beforeEach(() => {
   loops = [unlinked('a')]
+  storedRecommendations = []
+  storedFamilyOf = new Map()
+  storedPolicyChoices = new Map()
   sync = complete
   isPaired = false
   hasRule = true
@@ -111,7 +122,21 @@ async function open(first = 'loops.notMeasured') {
       const wanted = loops.find(({ loopId }) => loopId === input.loopId)
       return wanted
         ? describeLoop(wanted, { hasRule })
-        : describeLoops(loops, { sync, isObserving: true, hasRule }, Number(input.offset))
+        : describeLoops(
+            loops,
+            {
+              sync,
+              isObserving: true,
+              hasRule,
+              recommendations: storedRecommendations,
+              familyOf: storedFamilyOf,
+              familyDigest: FAMILY_DIGEST,
+              ruleDigest: RULE_DIGEST,
+              policyChoices: storedPolicyChoices,
+              now: LOOP_START + 60_000
+            },
+            Number(input.offset)
+          )
     }
     return { rules: [], report: null, tracking: { on: false, sources: [] }, canManage: false }
   }
@@ -135,6 +160,54 @@ async function open(first = 'loops.notMeasured') {
   await click(t('loops.show'))
   await shows(t(first))
   return panel
+}
+
+const FAMILY_DIGEST = 'a'.repeat(64)
+const RULE_DIGEST = 'b'.repeat(64)
+const REC_CONDITIONS = {
+  objective: 'complete',
+  agent: 'claude',
+  model: 'model-a',
+  judge: null,
+  taskClass: 'bug-fix',
+  risk: 'low'
+}
+
+/** Twenty confirmed loops of one setup against twenty failed of another, each its own family. */
+function qualifiedCohort(): { loops: JudgedLoop[]; recommendation: LoopRecommendation } {
+  const failed = { state: 'failed' as const, from: 'issue' as const, reason: 'reverted' }
+  const group = (name: string, sessionPolicy: string, outcome: JudgedLoop['outcome']) =>
+    Array.from({ length: 20 }, (_, index) =>
+      judgedLoop(`${name}-${index}`, { issueId: `SHOP-${name}-${index}`, outcome }, (before) => ({
+        ...before,
+        policy: { ...before.policy, sessionPolicy }
+      }))
+    )
+  const cohort = [
+    ...group('fresh', 'fresh', { state: 'confirmed', from: 'issue', reason: 'stayed-fixed' }),
+    ...group('same', 'continue', failed)
+  ]
+  const familyOf = new Map(
+    cohort.map((loop) => [loop.issueId ?? loop.loopId, `family-${loop.loopId}`])
+  )
+  storedFamilyOf = familyOf
+  const result = recommendLoopPolicy({
+    projectKey: 'folder:/work/notes',
+    loops: cohort,
+    conditions: REC_CONDITIONS,
+    requestedBy: { kind: 'user', id: 'owner' },
+    isHistoryComplete: true,
+    familyOf,
+    familyDigest: FAMILY_DIGEST,
+    ruleDigest: RULE_DIGEST,
+    withdrawnScopes: [],
+    selectedPolicyDigest: null,
+    now: LOOP_START
+  })
+  if (!result.ok) {
+    throw new Error(`expected a qualification, got ${JSON.stringify(result.reasons)}`)
+  }
+  return { loops: cohort, recommendation: result.recommendation }
 }
 
 it('shows a loop’s own word and the outcome apart, so that verified never reads as a success', async () => {
@@ -317,4 +390,53 @@ it('has a text in every language for each reason about loops', () => {
   const codes = codesIn(sourceFiles('loops')).filter((code) => !hidden.has(code))
   expect(new Set(codes).size).toBeGreaterThan(12)
   expect(codesWithoutText(codes)).toEqual([])
+})
+
+it('names the cohort on a recommendation card and withdraws that card only', async () => {
+  const { loops: cohort, recommendation } = qualifiedCohort()
+  loops = cohort
+  storedRecommendations = [recommendation]
+  await open()
+  await shows('Inactive. Nothing was changed or started')
+  expect(text()).toContain('Bug fix')
+  expect(text()).toContain('20 held up, 0 failed, 0 unknown and 0 left out, of 20 loops.')
+  await click('Keep this setup')
+  await vi.waitFor(() =>
+    expect(acts).toContainEqual({
+      projectKey: 'folder:/work/notes',
+      action: 'set-policy-choice',
+      policyDigest: recommendation.policyDigest,
+      conditions: REC_CONDITIONS
+    })
+  )
+  await click('Withdraw this setup')
+  await vi.waitFor(() =>
+    expect(acts).toContainEqual({
+      projectKey: 'folder:/work/notes',
+      action: 'withdraw-policy',
+      policyDigest: recommendation.policyDigest,
+      conditions: REC_CONDITIONS
+    })
+  )
+})
+
+it('shows no controls on a recommendation that a later regression ended', async () => {
+  const { loops: cohort, recommendation } = qualifiedCohort()
+  loops = cohort.map((loop, index) => (index === 0 ? { ...loop, laterProblem: true } : loop))
+  storedRecommendations = [recommendation]
+  await open()
+  await shows('No longer applies:')
+  expect(text()).toContain('a held-up loop later regressed')
+  expect(document.querySelector('[data-focus^="withdraw:"]')).toBeNull()
+  expect(document.querySelector('[data-focus^="keep:"]')).toBeNull()
+})
+
+it('keeps a stored choice for its cohort only', async () => {
+  const { loops: cohort, recommendation } = qualifiedCohort()
+  loops = cohort
+  storedRecommendations = [recommendation]
+  storedPolicyChoices = new Map([[loopChoiceScope(REC_CONDITIONS), recommendation.policyDigest]])
+  await open()
+  await shows('Inactive. Nothing was changed or started')
+  expect(text()).not.toContain('No longer applies')
 })

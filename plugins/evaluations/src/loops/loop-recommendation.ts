@@ -85,8 +85,9 @@ export type LoopRecommendationInput = {
   familyDigest: string | null
   /** Digest of the success rule in force, or null when there is none. */
   ruleDigest: string | null
-  withdrawnDigests: readonly string[]
-  /** The owner's stored choice of setup, when they recorded one. Never client-supplied. */
+  /** Scope digests (conditions + policy) explicitly withdrawn for this project. */
+  withdrawnScopes: readonly string[]
+  /** The owner's stored choice for this cohort, when they recorded one. Never client-supplied. */
   selectedPolicyDigest: string | null
   now: number
 }
@@ -97,7 +98,8 @@ export type LoopRecommendationResult =
 
 const digestOfPolicy = (policy: unknown): string => canonicalDigest('loop-policy', policy)
 
-function conditionsOfLoop(loop: JudgedLoop): LoopConditions | null {
+/** The cohort a loop belongs to, or null when its record is unreadable. */
+export function loopConditionsOf(loop: JudgedLoop): LoopConditions | null {
   if (!loop.summary) {
     return null
   }
@@ -113,8 +115,25 @@ const sameConditions = (left: LoopConditions, right: LoopConditions): boolean =>
   left.risk === right.risk
 
 const matchesConditions = (loop: JudgedLoop, conditions: LoopConditions): boolean => {
-  const own = conditionsOfLoop(loop)
+  const own = loopConditionsOf(loop)
   return own !== null && sameConditions(own, conditions)
+}
+
+/** One cohort: the same setup under other conditions is a different hypothesis. */
+export const loopConditionsKey = (conditions: LoopConditions): string =>
+  canonicalDigest('loop-cohort-key', conditions)
+
+/** Where the owner's stored choice for one cohort lives. */
+export const loopChoiceScope = (conditions: LoopConditions): string =>
+  canonicalDigest('loop-choice-scope', conditions)
+
+/** Where one cohort's hypothesis for one setup lives. */
+export const loopRecommendationScope = (conditions: LoopConditions, policyDigest: string): string =>
+  canonicalDigest('loop-recommendation-scope', [conditions, policyDigest])
+
+/** The setup a loop ran under, by digest. Null when its record is unreadable. */
+export function loopPolicyDigestOf(loop: JudgedLoop): string | null {
+  return loop.summary === null ? null : digestOfPolicy(policyOf(loop.summary))
 }
 
 /** The linked issue a loop is judged by, qualified when the link recorded one. */
@@ -189,7 +208,7 @@ function withPolicy(loops: readonly JudgedLoop[], digest: string): JudgedLoop[] 
   )
 }
 
-function duplicateLoopId(loops: readonly JudgedLoop[]): string | null {
+export function duplicateLoopIdOf(loops: readonly JudgedLoop[]): string | null {
   const seen = new Set<string>()
   for (const { loopId } of loops) {
     if (seen.has(loopId)) {
@@ -218,7 +237,7 @@ const unique = (reasons: readonly DecisionReason[]): DecisionReason[] => {
  * or spent here, and the owner's stored choice is kept rather than overwritten.
  */
 export function recommendLoopPolicy(input: LoopRecommendationInput): LoopRecommendationResult {
-  const { loops, conditions, requestedBy, isHistoryComplete, withdrawnDigests, now } = input
+  const { loops, conditions, requestedBy, isHistoryComplete, withdrawnScopes, now } = input
   const blockers: DecisionReason[] = []
   const block = (code: string, subject: string | null = null): void => {
     blockers.push(decisionReason(code, subject))
@@ -226,7 +245,7 @@ export function recommendLoopPolicy(input: LoopRecommendationInput): LoopRecomme
   if (requestedBy === null || requestedBy.kind !== 'user') {
     block('loop_recommendation_not_requested')
   }
-  const duplicated = duplicateLoopId(loops)
+  const duplicated = duplicateLoopIdOf(loops)
   if (duplicated !== null) {
     block('loop_duplicate_identity', duplicated)
   }
@@ -277,7 +296,7 @@ export function recommendLoopPolicy(input: LoopRecommendationInput): LoopRecomme
         input.familyOf
       )
     )
-    if (withdrawnDigests.includes(aheadDigest)) {
+    if (withdrawnScopes.includes(loopRecommendationScope(conditions, aheadDigest))) {
       block('loop_policy_withdrawn', aheadDigest)
     }
     if (input.selectedPolicyDigest !== null && input.selectedPolicyDigest !== aheadDigest) {
@@ -356,7 +375,8 @@ export type LoopRevalidation =
  * Whether a stored hypothesis still describes the loops it was built from, under the
  * sharing, families, rule and stored choice in force now. Any drift — in the cohort,
  * the links, the model, the setup or the owner's choice — a late regression or a
- * withdrawal invalidates it; the fallback is the stored choice, if any.
+ * withdrawal invalidates it; the fallback is the owner's current stored choice
+ * for this cohort, never the choice snapshot the record was created under.
  */
 export function revalidateLoopRecommendation(
   recommendation: LoopRecommendation,
@@ -366,8 +386,14 @@ export function revalidateLoopRecommendation(
     familyOf: ReadonlyMap<string, string>
     familyDigest: string | null
     ruleDigest: string | null
-    withdrawnDigests: readonly string[]
+    /** Recommendation scopes (conditions + policy) explicitly withdrawn. */
+    withdrawnScopes: readonly string[]
+    /** The owner's current stored choice for this cohort. */
     selectedPolicyDigest: string | null
+    /** This cohort's loops, grouped once by the caller. The full history otherwise. */
+    cohortLoops?: readonly JudgedLoop[]
+    /** The duplicated loop identity in the full history, computed once by the caller. */
+    duplicatedLoopId?: string | null
   }
 ): LoopRevalidation {
   const { policyDigest, conditions } = recommendation
@@ -378,7 +404,7 @@ export function revalidateLoopRecommendation(
   if (digestOfPolicy(recommendation.policy) !== policyDigest) {
     block('loop_policy_changed', policyDigest)
   }
-  if (input.withdrawnDigests.includes(policyDigest)) {
+  if (input.withdrawnScopes.includes(loopRecommendationScope(conditions, policyDigest))) {
     block('loop_policy_withdrawn', policyDigest)
   }
   if (input.selectedPolicyDigest !== null && input.selectedPolicyDigest !== policyDigest) {
@@ -387,11 +413,13 @@ export function revalidateLoopRecommendation(
   if (!input.isHistoryComplete) {
     block('loop_history_incomplete')
   }
-  const duplicated = duplicateLoopId(input.loops)
+  const duplicated =
+    input.duplicatedLoopId !== undefined ? input.duplicatedLoopId : duplicateLoopIdOf(input.loops)
   if (duplicated !== null) {
     block('loop_duplicate_identity', duplicated)
   }
-  const matching = input.loops.filter((loop) => matchesConditions(loop, conditions))
+  const matching =
+    input.cohortLoops ?? input.loops.filter((loop) => matchesConditions(loop, conditions))
   const own = withPolicy(matching, policyDigest)
   const late = own.filter(({ laterProblem }) => laterProblem)
   if (late.length > 0) {
@@ -404,12 +432,10 @@ export function revalidateLoopRecommendation(
   if (input.ruleDigest !== recommendation.evidence.ruleDigest) {
     block('loop_rule_changed', policyDigest)
   }
-  if (
-    evidenceDigestOf(input.loops, conditions, input.ruleDigest) !== recommendation.evidence.digest
-  ) {
+  if (evidenceDigestOf(matching, conditions, input.ruleDigest) !== recommendation.evidence.digest) {
     block('loop_evidence_changed', policyDigest)
   }
   return reasons.length === 0
     ? { ok: true }
-    : { ok: false, fallbackDigest: recommendation.keptPolicyDigest, reasons: unique(reasons) }
+    : { ok: false, fallbackDigest: input.selectedPolicyDigest, reasons: unique(reasons) }
 }

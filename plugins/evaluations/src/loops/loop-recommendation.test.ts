@@ -5,6 +5,7 @@ import { judgedLoop } from './loop-scenario.fixture'
 import type { LoopSummary } from './loop-record'
 import {
   loopRecommendationSchema,
+  loopRecommendationScope,
   recommendLoopPolicy,
   revalidateLoopRecommendation,
   type LoopConditions,
@@ -66,7 +67,7 @@ const inputOf = (overrides: Partial<LoopRecommendationInput> = {}): LoopRecommen
     familyOf: familyMapFor(loops),
     familyDigest: FAMILY_DIGEST,
     ruleDigest: RULE_DIGEST,
-    withdrawnDigests: [],
+    withdrawnScopes: [],
     selectedPolicyDigest: null,
     now: Date.parse('2026-09-01T00:00:00.000Z'),
     ...overrides
@@ -82,7 +83,7 @@ const standingOf = (
   familyOf: familyMapFor(loops),
   familyDigest: FAMILY_DIGEST,
   ruleDigest: RULE_DIGEST,
-  withdrawnDigests: [],
+  withdrawnScopes: [],
   selectedPolicyDigest: null,
   ...overrides
 })
@@ -209,9 +210,13 @@ it('refuses attempts that are not proved independent, across both setups', () =>
 
 it('refuses a withdrawn setup and keeps the stored choice instead of overwriting it', () => {
   const recommendation = qualified()
-  expect(codesOf(inputOf({ withdrawnDigests: [recommendation.policyDigest] }))).toEqual([
-    'loop_policy_withdrawn'
-  ])
+  expect(
+    codesOf(
+      inputOf({
+        withdrawnScopes: [loopRecommendationScope(CONDITIONS, recommendation.policyDigest)]
+      })
+    )
+  ).toEqual(['loop_policy_withdrawn'])
   const other = 'f'.repeat(64)
   expect(codesOf(inputOf({ selectedPolicyDigest: other }))).toEqual([
     'loop_selection_already_chosen'
@@ -234,6 +239,14 @@ it('revalidates unchanged evidence and invalidates changed active loops', () => 
   const recommendation = qualified()
   const loops = qualifiedLoops()
   expect(revalidateLoopRecommendation(recommendation, standingOf(loops))).toEqual({ ok: true })
+  // A caller that grouped the history once passes its cohort instead of rescanning.
+  expect(
+    revalidateLoopRecommendation(recommendation, {
+      ...standingOf(loops),
+      loops: [],
+      cohortLoops: loops
+    })
+  ).toEqual({ ok: true })
 
   const opened: Change = (before) => ({ ...before, state: 'open' })
   const withOpen = [...loops, judgedLoop('fresh-open', { issueId: 'SHOP-open' }, opened)]
@@ -269,7 +282,9 @@ it('invalidates after a policy change, a late regression, withdrawal or a new ch
 
   const withdrawn = revalidateLoopRecommendation(
     recommendation,
-    standingOf(loops, { withdrawnDigests: [recommendation.policyDigest] })
+    standingOf(loops, {
+      withdrawnScopes: [loopRecommendationScope(CONDITIONS, recommendation.policyDigest)]
+    })
   )
   expect(withdrawn.ok ? [] : withdrawn.reasons.map(({ code }) => code)).toContain(
     'loop_policy_withdrawn'
@@ -283,7 +298,8 @@ it('invalidates after a policy change, a late regression, withdrawal or a new ch
     'loop_selection_already_chosen'
   )
   if (!chosen.ok) {
-    expect(chosen.fallbackDigest).toBeNull()
+    // The fallback is the choice in force now, not the snapshot from creation time.
+    expect(chosen.fallbackDigest).toBe('f'.repeat(64))
   }
 })
 
@@ -321,4 +337,54 @@ it('invalidates when the rule, the families or a loop link change underneath it'
   )
   const moved = revalidateLoopRecommendation(recommendation, standingOf(relinked))
   expect(moved.ok ? [] : moved.reasons.map(({ code }) => code)).toContain('loop_evidence_changed')
+})
+
+it('scopes the same setup per cohort: withdrawal and choice do not cross cohorts', () => {
+  const featureConditions: LoopConditions = { ...CONDITIONS, taskClass: 'feature' }
+  const cohortLoopsFor = (taskClass: string, prefix: string): JudgedLoop[] => [
+    ...many(20, `${prefix}fresh`, { taskClass }),
+    ...many(20, `${prefix}same`, { taskClass, outcome: FAILED }, continues)
+  ]
+  const bugLoops = cohortLoopsFor('bug-fix', '')
+  const featureLoops = cohortLoopsFor('feature', 'feat-')
+  const bug = recommendLoopPolicy(inputOf({ loops: bugLoops }))
+  const feature = recommendLoopPolicy(
+    inputOf({ loops: featureLoops, conditions: featureConditions })
+  )
+  expect(bug.ok && feature.ok).toBe(true)
+  if (!bug.ok || !feature.ok) {
+    throw new Error('expected both cohorts to qualify')
+  }
+  // The same setup, a different cohort: same policy, different scope.
+  expect(bug.recommendation.policyDigest).toBe(feature.recommendation.policyDigest)
+  expect(loopRecommendationScope(CONDITIONS, bug.recommendation.policyDigest)).not.toBe(
+    loopRecommendationScope(featureConditions, feature.recommendation.policyDigest)
+  )
+  const bugScope = loopRecommendationScope(CONDITIONS, bug.recommendation.policyDigest)
+  expect(
+    codesOf(
+      inputOf({
+        loops: bugLoops,
+        withdrawnScopes: [bugScope]
+      })
+    )
+  ).toEqual(['loop_policy_withdrawn'])
+  // Withdrawing the bug-fix cohort leaves the feature cohort untouched.
+  const featureAgain = recommendLoopPolicy(
+    inputOf({ loops: featureLoops, conditions: featureConditions, withdrawnScopes: [bugScope] })
+  )
+  expect(featureAgain.ok).toBe(true)
+  // A choice recorded for one cohort is not inherited by the other.
+  const chosenElsewhere = recommendLoopPolicy(
+    inputOf({
+      loops: featureLoops,
+      conditions: featureConditions,
+      selectedPolicyDigest: 'f'.repeat(64)
+    })
+  )
+  expect(chosenElsewhere.ok).toBe(false)
+  const bugWithFeatureChoice = recommendLoopPolicy(
+    inputOf({ loops: bugLoops, selectedPolicyDigest: bug.recommendation.policyDigest })
+  )
+  expect(bugWithFeatureChoice.ok).toBe(true)
 })

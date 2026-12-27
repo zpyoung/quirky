@@ -10,7 +10,15 @@ import { OutcomeLedger } from '../outcomes/outcome-ledger'
 import { familyGroupingOf, familyMapOf } from '../proposals/task-families'
 import type { EvaluationsDb } from '../store/evaluations-db'
 import { judgeLoops } from './loop-outcomes'
-import { loopConditionsSchema, recommendLoopPolicy } from './loop-recommendation'
+import {
+  loopConditionsKey,
+  loopConditionsOf,
+  loopConditionsSchema,
+  loopPolicyDigestOf,
+  loopRecommendationScope,
+  recommendLoopPolicy,
+  type LoopConditions
+} from './loop-recommendation'
 import { countLoops, describeLoop, describeLoops, isLoopHistoryComplete } from './loop-report'
 import { StoredLoops } from './loop-store'
 import { syncLoops } from './loop-sync'
@@ -21,6 +29,35 @@ const projectKey = z.string().min(1)
 const loopId = z.string().min(1).max(128)
 
 /** The success rule in force, by digest. Null when the project has none. */
+/**
+ * A policy ID counts only when it names a setup this cohort actually ran, or a
+ * stored hypothesis for this exact cohort and setup. Foreign IDs are never acted on.
+ */
+function isSourcedPolicy(
+  db: EvaluationsDb,
+  project: string,
+  conditions: LoopConditions,
+  policyDigest: string,
+  loops: StoredLoops
+): boolean {
+  const scope = loopRecommendationScope(conditions, policyDigest)
+  if (
+    loops
+      .recommendations()
+      .some((rec) => loopRecommendationScope(rec.conditions, rec.policyDigest) === scope)
+  ) {
+    return true
+  }
+  const judged = judgeLoops(db, project, loops, Date.now())
+  const key = loopConditionsKey(conditions)
+  return judged.some((loop) => {
+    const own = loopConditionsOf(loop)
+    return (
+      own !== null && loopConditionsKey(own) === key && loopPolicyDigestOf(loop) === policyDigest
+    )
+  })
+}
+
 function outcomeRuleDigest(db: EvaluationsDb, project: string): string | null {
   const [current] = new OutcomeLedger(db, project).rules()
   return current === undefined ? null : canonicalDigest('outcome-rule', current.rule)
@@ -49,12 +86,18 @@ const actInput = z.discriminatedUnion('action', [
     action: z.literal('recommend-policy'),
     conditions: loopConditionsSchema
   }),
-  z.strictObject({ projectKey, action: z.literal('withdraw-policy'), policyDigest: sha256Schema }),
+  z.strictObject({
+    projectKey,
+    action: z.literal('withdraw-policy'),
+    policyDigest: sha256Schema,
+    conditions: loopConditionsSchema
+  }),
   /** The setup the owner records as their choice. Null takes the record back. */
   z.strictObject({
     projectKey,
     action: z.literal('set-policy-choice'),
-    policyDigest: sha256Schema.nullable()
+    policyDigest: sha256Schema.nullable(),
+    conditions: loopConditionsSchema
   })
 ])
 
@@ -80,8 +123,8 @@ export async function readLoops(context: Context, rawInput: unknown, withProject
             isObserving,
             hasRule,
             recommendations: loops.recommendations(),
-            withdrawnDigests: loops.withdrawnPolicyDigests(),
-            policyChoiceDigest: loops.policyChoiceDigest(),
+            withdrawnScopes: loops.withdrawnScopes(),
+            policyChoices: loops.policyChoices(),
             familyOf: familyMapOf(db, input.projectKey),
             familyDigest: familyGroupingOf(db, input.projectKey)?.digest ?? null,
             ruleDigest: outcomeRuleDigest(db, input.projectKey)
@@ -120,21 +163,30 @@ export async function changeLoops(
   const person = ownerActor(context)
   if (input.action === 'withdraw-policy') {
     return withProjectDb(input.projectKey, (db) => {
-      new StoredLoops(db, input.projectKey).withdrawPolicy(
-        input.policyDigest,
-        person.id,
-        Date.now()
-      )
+      const loops = new StoredLoops(db, input.projectKey)
+      if (!isSourcedPolicy(db, input.projectKey, input.conditions, input.policyDigest, loops)) {
+        return {
+          ok: false,
+          reasons: [{ code: 'loop_policy_unknown', subject: input.policyDigest }]
+        }
+      }
+      loops.withdrawPolicy(input.policyDigest, input.conditions, person.id, Date.now())
       return { ok: true }
     })
   }
   if (input.action === 'set-policy-choice') {
     return withProjectDb(input.projectKey, (db) => {
-      new StoredLoops(db, input.projectKey).setPolicyChoice(
-        input.policyDigest,
-        person.id,
-        Date.now()
-      )
+      const loops = new StoredLoops(db, input.projectKey)
+      if (
+        input.policyDigest !== null &&
+        !isSourcedPolicy(db, input.projectKey, input.conditions, input.policyDigest, loops)
+      ) {
+        return {
+          ok: false,
+          reasons: [{ code: 'loop_policy_unknown', subject: input.policyDigest }]
+        }
+      }
+      loops.setPolicyChoice(input.policyDigest, input.conditions, person.id, Date.now())
       return { ok: true }
     })
   }
@@ -159,8 +211,8 @@ export async function changeLoops(
           familyOf: familyMapOf(db, input.projectKey),
           familyDigest: familyGroupingOf(db, input.projectKey)?.digest ?? null,
           ruleDigest: outcomeRuleDigest(db, input.projectKey),
-          withdrawnDigests: loops.withdrawnPolicyDigests(),
-          selectedPolicyDigest: loops.policyChoiceDigest(),
+          withdrawnScopes: loops.withdrawnScopes(),
+          selectedPolicyDigest: loops.policyChoiceDigest(input.conditions),
           now: Date.now()
         })
         if (!result.ok) {
