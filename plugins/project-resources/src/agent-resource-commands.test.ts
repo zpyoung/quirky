@@ -302,8 +302,9 @@ describe('agent suggestions', () => {
         expectedRevision: suggestion.revision,
         digest: suggestion.digest
       })
-    const stores = storesOf(openResourcesDb(host.directory), APP)
     const entry = await sharedSnippet()
+    const rowOf = async () =>
+      entryOf(await call('resources.list', { projectKey: APP, only: entry.id })).entry
     const first = suggestionOf(await propose(APP, { ...payloadOf(entry), retain: 'guidance' }))
     expect(await copyOf(first)).toMatchObject({ ok: false, code: 'suggestion_closed' })
     const accepted = suggestionSchema.parse(await decide('suggestions.accept', first)).value
