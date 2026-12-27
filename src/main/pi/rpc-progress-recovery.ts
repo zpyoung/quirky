@@ -1,19 +1,18 @@
-import {
-  PROGRESS_MATCHER_THRESHOLDS,
-  type ProgressFinding
-} from '../../packages/plugin-sdk/progress-matcher'
+import type { ProgressFinding } from '../../packages/plugin-sdk/progress-matcher'
 import { sha256 } from '../../shared/sha256'
 import type { JsonlRpcRecord } from '../jsonl-rpc/peer'
 import type { PiRpcProgressObserver } from './rpc-progress-observer'
 import { ingestCheckpointDelta, type PiCheckpointDelta } from './rpc-session-progress'
 import {
   CHECKPOINT_SURFACE_UNAVAILABLE,
+  CONFIDENCE_RANK,
   CONSULT_OFFER,
   CONSULT_UNAVAILABLE,
   FRESH_CONTEXT_OFFER,
   NEXT_STEP,
   NO_CHECKPOINT,
-  PATTERN_TEXT
+  PATTERN_TEXT,
+  thresholdOf
 } from './rpc-progress-guidance-text'
 
 /**
@@ -111,18 +110,6 @@ function digestHex(value: string): string {
     byte.toString(16).padStart(2, '0')
   ).join('')
 }
-
-function thresholdOf(pattern: ProgressFinding['pattern']): number {
-  if (pattern === 'identical-failure-retry') {
-    return PROGRESS_MATCHER_THRESHOLDS.identicalFailures
-  }
-  if (pattern === 'unchanged-read') {
-    return PROGRESS_MATCHER_THRESHOLDS.unchangedReads
-  }
-  return 3
-}
-
-const CONFIDENCE_RANK = { high: 3, medium: 2, low: 1 } as const
 
 /**
  * The one delivery owner for Pi progress guidance and bounded recovery (FAB-56, FAB-77). It
@@ -526,14 +513,23 @@ export class PiRpcProgressRecovery {
     // not advance the ladder or burn the evidence revision.
     let consultAvailable = false
     if (step === 'consult' && this.options.consultAvailable !== undefined) {
-      consultAvailable = await Promise.resolve(this.options.consultAvailable()).catch(() => false)
+      try {
+        consultAvailable = await this.options.consultAvailable()
+      } catch {
+        consultAvailable = false
+      }
     }
     let preview: string | null | undefined
     if (step === 'restore') {
-      preview =
-        this.options.checkpointPreview === undefined
-          ? undefined
-          : await this.options.checkpointPreview().catch(() => null)
+      if (this.options.checkpointPreview === undefined) {
+        preview = undefined
+      } else {
+        try {
+          preview = await this.options.checkpointPreview()
+        } catch {
+          preview = null
+        }
+      }
     }
     const guardAfter = await this.readGuard()
     let staleReason: string | null = null

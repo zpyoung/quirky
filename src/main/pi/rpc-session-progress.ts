@@ -125,7 +125,12 @@ export function createCheckpointDeltaTracker(
       }
       const ticket = ++sequence
       const seen = generation
-      const snap = await source(sessionId).catch(() => null)
+      let snap: PiCheckpointSnapshot | null = null
+      try {
+        snap = await source(sessionId)
+      } catch {
+        snap = null
+      }
       if (ticket !== sequence || generation !== seen) {
         return null
       }

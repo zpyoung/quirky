@@ -143,37 +143,30 @@ describe('Pi RPC session ownership and delivery', () => {
     await vi.waitFor(() => expect(h.connection.requests).toContain('get_commands'))
   })
 
-  it('reports unverified time and ingests verified checkpoint gains through the wired session path', async () => {
-    const snapshots = [
+  it('reports unverified time during one active interval and fabricates no gain from reread evidence', async () => {
+    const activities: (string | null)[] = []
+    const snap = {
+      objective: 'obj-1',
+      reference: 'rev-1',
+      outcomes: [{ id: 'check:a', status: 'failed' as const, evidence: 'failed:r1' }]
+    }
+    const checkpointSnapshot = vi.fn(async () => snap)
+    const h = await setup(
+      {},
+      (sink) => ({
+        ...sink,
+        setActivity: (activity) => {
+          activities.push(activity?.text ?? null)
+          sink.setActivity?.(activity)
+        }
+      }),
       {
-        objective: 'obj-1',
-        reference: 'rev-1',
-        outcomes: [{ id: 'check:a', status: 'failed' as const, evidence: 'failed:r1' }]
-      },
-      {
-        objective: 'obj-1',
-        reference: 'rev-2',
-        outcomes: [
-          { id: 'check:a', status: 'passed' as const, evidence: 'passed:100' },
-          { id: 'check:b', status: 'failed' as const, evidence: 'failed:r2' }
-        ]
-      },
-      {
-        objective: 'obj-1',
-        reference: 'rev-3',
-        outcomes: [
-          { id: 'check:a', status: 'passed' as const, evidence: 'passed:100' },
-          { id: 'check:b', status: 'passed' as const, evidence: 'passed:200' }
-        ]
+        progressMode: 'observe',
+        progressUnverifiedMs: 5,
+        verificationPending: async () => false,
+        checkpointSnapshot
       }
-    ]
-    const checkpointSnapshot = vi.fn(async () => snapshots.shift() ?? null)
-    const h = await setup({}, undefined, {
-      progressMode: 'observe',
-      progressUnverifiedMs: 0,
-      verificationPending: async () => false,
-      checkpointSnapshot
-    })
+    )
     const fail = (id: string, command: string) => {
       h.connection.receive({
         type: 'tool_execution_start',
@@ -198,31 +191,18 @@ describe('Pi RPC session ownership and delivery', () => {
     h.connection.receive({ type: 'agent_start' })
     h.connection.receive({ type: 'message_end', message: { role: 'user', content: 'hello' } })
     fail('c1', 'make a')
+    await new Promise((resolve) => setTimeout(resolve, 25))
     fail('c2', 'make b')
     h.connection.receive({ type: 'agent_settled' })
     await vi.waitFor(() => expect(checkpointSnapshot).toHaveBeenCalled())
-    await vi.waitFor(async () => {
-      const rows = await h.rig.rows()
-      expect(
-        rows.some((row) =>
-          JSON.stringify(row.body).includes('time or spend is growing without a verified gain')
-        )
-      ).toBe(true)
-    })
-    h.connection.receive({ type: 'agent_start' })
-    h.connection.receive({ type: 'agent_settled' })
-    await vi.waitFor(() => expect(checkpointSnapshot.mock.calls.length).toBeGreaterThanOrEqual(2))
-    h.connection.receive({ type: 'agent_start' })
-    h.connection.receive({ type: 'agent_settled' })
-    await vi.waitFor(async () => {
-      const rows = await h.rig.rows()
-      expect(
-        rows.some((row) =>
-          JSON.stringify(row.body).includes('progress recovered (spend-without-gain)')
-        )
-      ).toBe(true)
-    })
-    expect(checkpointSnapshot.mock.calls.length).toBeGreaterThanOrEqual(3)
+    await vi.waitFor(() =>
+      expect(activities).toContain(
+        'Observation: time or spend is growing without a verified gain. No action taken.'
+      )
+    )
+    expect(activities).not.toContain(
+      'Observation: progress recovered (spend-without-gain). No action taken.'
+    )
   })
 
   it('admits a send before Pi confirms it and settles only after journal acceptance', async () => {

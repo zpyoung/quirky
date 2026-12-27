@@ -32,7 +32,8 @@ describe('createCheckpointDeltaTracker', () => {
     expect(peeked).toMatchObject({ delta: 'improved', reference: 'rev-2' })
     const again = await tracker.delta()
     expect(again).toMatchObject({ delta: 'improved', reference: 'rev-2' })
-    peeked?.commit?.()
+    expect(peeked?.commit?.()).toBe(false)
+    expect(again?.commit?.()).toBe(true)
     expect(await tracker.delta()).toMatchObject({ delta: 'unknown', reference: 'rev-2' })
   })
 
