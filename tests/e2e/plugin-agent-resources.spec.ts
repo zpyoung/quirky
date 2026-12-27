@@ -8,9 +8,11 @@
  * Re-resolution honesty: in real Pi a compaction, fork or handoff rebuilds context, and the
  * pinned-context module re-asks the manifest on every context build. The stand-in rebuilds
  * context on every request, compacts for real once the session is big enough (a saved
- * compaction entry, extension events, the summary leading the next build), and forks by
- * launching from the same session file, so the steps below cross those boundaries and
- * assert what the next request actually carried. The Pi program itself remains the
+ * compaction entry, extension events, the summary leading the next build), and forks the
+ * way Quirky forks a Pi chat (an at-rest seeded fork: a fresh Pi session started by the
+ * first send, carrying its owed handoff, never a --fork resume of the source file), so
+ * the steps below cross those boundaries and assert what the next request carried.
+ * The Pi program itself remains the
  * stand-in. The evidence shape is asserted fail-closed (unresolved blocks the request).
  */
 
@@ -379,17 +381,15 @@ test('managed Pi request carries only permitted resource text, across revocation
           expect(latestRequest()).toContain(KNOWLEDGE)
           expect(standIn.prompts().join('\n')).not.toContain('/compact')
 
-          // Fork launches a fresh Pi process from the same session file; it re-resolves too.
+          // Forking the whole chat makes an at-rest seeded fork: no process starts at the
+          // click. The first send on the fork starts its own fresh Pi session carrying the
+          // owed handoff, and that fresh session re-resolves resources like any other.
           // Per-message fork buttons share the accessible name, so the whole-chat header
           // button is the one titled for forking this chat.
+          const launchesBeforeFork = standIn.chatLaunches().length
           const forkButton = second.locator('button[title="Fork this chat"]')
           await expect(forkButton).toHaveCount(1)
           await forkButton.click()
-          await expect
-            .poll(() => standIn.chatLaunches().some((args) => args.includes('--fork')), {
-              timeout: 30_000
-            })
-            .toBe(true)
           await send(page, second, 'after fork imports limit settings check')
           await expectReply(second, 'Stand-in reply to: after fork imports limit settings check')
           expect(latestRequest()).toContain(KNOWLEDGE)
