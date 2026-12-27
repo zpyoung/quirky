@@ -11,6 +11,11 @@ import {
   type LoopRecommendation
 } from './loop-recommendation'
 import type { LoopSyncState } from './loop-store'
+import {
+  loopCandidateScope,
+  loopPolicyCandidateDigest,
+  type LoopPolicyCandidate
+} from './loop-policy-candidate'
 
 /** How long a finished read stays current: the job lists loops every five minutes. */
 export const LOOP_HISTORY_FRESH_MS = 10 * 60_000
@@ -92,6 +97,7 @@ export function describeLoops(
     isObserving,
     hasRule,
     recommendations = [],
+    candidates = [],
     withdrawnScopes = [],
     policyChoices = new Map(),
     familyOf = new Map(),
@@ -103,6 +109,8 @@ export function describeLoops(
     isObserving: boolean
     hasRule: boolean
     recommendations?: readonly LoopRecommendation[]
+    /** Pinned native candidates awaiting owner-reviewed offline shadow qualification. */
+    candidates?: readonly LoopPolicyCandidate[]
     /** Scopes (conditions + policy) the owner withdrew. */
     withdrawnScopes?: readonly string[]
     /** The owner's stored choices, keyed by cohort choice scope. */
@@ -166,12 +174,44 @@ export function describeLoops(
             invalidReasons: verdict.reasons
           }
     })
+  const policyCandidates = candidates
+    .filter((candidate) => !withdrawnScopes.includes(loopCandidateScope(candidate)))
+    .toSorted((a, b) => b.preparedAt - a.preparedAt)
+    .map((candidate) => {
+      const hypothesis = standing.find(
+        (rec) =>
+          loopRecommendationScope(rec.conditions, rec.policyDigest) ===
+          loopCandidateScope(candidate)
+      )
+      const isIntact =
+        hypothesis !== undefined &&
+        hypothesis.isIntact &&
+        hypothesis.evidence.digest === candidate.recommendation.evidenceDigest
+      return {
+        ...candidate,
+        candidateDigest: loopPolicyCandidateDigest(candidate),
+        isIntact,
+        invalidReasons: isIntact
+          ? []
+          : hypothesis !== undefined && !hypothesis.isIntact
+            ? hypothesis.invalidReasons
+            : [
+                {
+                  code: 'loop_candidate_not_intact',
+                  subject: candidate.policyDigest,
+                  evidenceIds: []
+                }
+              ]
+      }
+    })
   return {
     ...countLoops(judged, sync),
     isObserving,
     hasRule,
     recommendations: standing.slice(0, RECOMMENDATIONS_SHOWN),
     recommendationCount: standing.length,
+    policyCandidates: policyCandidates.slice(0, RECOMMENDATIONS_SHOWN),
+    policyCandidateCount: policyCandidates.length,
     withdrawnScopes: [...withdrawnScopes],
     comparison: {
       ...comparison,

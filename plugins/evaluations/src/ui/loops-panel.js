@@ -93,6 +93,27 @@ export function loopsPanel({ back, openIssue, ...parts }) {
             void act(
               { action: 'set-policy-choice', policyDigest: null, conditions },
               'heading'
+            ).catch(explain),
+          prepareCandidate: (policyDigest, baselinePolicyDigest, conditions) =>
+            void act(
+              {
+                action: 'prepare-loop-candidate',
+                conditions,
+                policyDigest,
+                baselinePolicyDigest,
+                minimumUnits: 1,
+                criticalConstraints: ['hidden-tests'],
+                limits: {
+                  currency: 'USD',
+                  costMicros: 5_000_000,
+                  activeMs: 3_600_000,
+                  trialTimeoutMs: 1_800_000,
+                  maximumRepairs: 0
+                },
+                reviewerDecisionId: `loop-owner-review-${Date.now()}`,
+                approvalExpiresAt: Date.now() + 30 * 86_400_000
+              },
+              'heading'
             ).catch(explain)
         })
       : loopCounts(data, leaving)

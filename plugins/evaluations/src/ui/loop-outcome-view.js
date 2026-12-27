@@ -251,6 +251,20 @@ function recommendationsSection(recommendations, context) {
                     context.keepPolicy(rec.policyDigest, rec.conditions)
                   )
                 : null,
+              context.prepareCandidate &&
+                (rec.choiceDigest && rec.choiceDigest !== rec.policyDigest
+                  ? rec.choiceDigest
+                  : rec.alternatives?.[0]?.policyDigest)
+                ? button(`prepare-candidate:${scopeId}`, t('loops.candPrepare'), () =>
+                    context.prepareCandidate(
+                      rec.policyDigest,
+                      rec.choiceDigest && rec.choiceDigest !== rec.policyDigest
+                        ? rec.choiceDigest
+                        : rec.alternatives[0].policyDigest,
+                      rec.conditions
+                    )
+                  )
+                : null,
               context.withdrawPolicy
                 ? button(`withdraw:${scopeId}`, t('loops.recWithdraw'), () =>
                     context.withdrawPolicy(rec.policyDigest, rec.conditions)
@@ -272,6 +286,68 @@ function recommendationsSection(recommendations, context) {
               ),
               clearChoice ? el('div', { class: 'actions' }, clearChoice) : null
             )
+      )
+    })
+  )
+}
+
+function candidatesSection(candidates, context) {
+  const { t, reasonText, values } = context
+  if (!candidates || candidates.length === 0) {
+    return null
+  }
+  return el(
+    'section',
+    { 'aria-label': t('loops.candHeading') },
+    el('h2', {}, t('loops.candHeading')),
+    candidates.map((candidate) => {
+      const scopeId = candidate.candidateDigest ?? candidate.policyDigest
+      return el(
+        'section',
+        {
+          'aria-label': `${conditionsName(candidate.conditions, context)} · ${policyText(context, candidate.policy)}`
+        },
+        el('h3', {}, policyText(context, candidate.policy)),
+        el('p', { class: 'muted' }, conditionsName(candidate.conditions, context)),
+        el('p', {}, t('loops.candInactive')),
+        el(
+          'p',
+          { class: 'muted' },
+          t('loops.candBinding', {
+            partition: candidate.dataset.partition,
+            cases: candidate.cases.length,
+            revision: candidate.dataset.revision
+          })
+        ),
+        el(
+          'p',
+          { class: 'muted' },
+          t('loops.candLimits', {
+            cost: amountText(context, 'usd-micros', candidate.limits.costMicros),
+            time: values.duration(candidate.limits.activeMs),
+            minimum: candidate.minimumUnits
+          })
+        ),
+        candidate.isIntact
+          ? el('p', { class: 'muted' }, t('loops.candReady'))
+          : el(
+              'p',
+              {},
+              t('loops.recInvalid', {
+                reasons: (candidate.invalidReasons ?? [])
+                  .map(({ code }) => reasonText({ code }))
+                  .join(', ')
+              })
+            ),
+        context.withdrawPolicy && candidate.isIntact
+          ? el(
+              'div',
+              { class: 'actions' },
+              button(`withdraw:${scopeId}`, t('loops.recWithdraw'), () =>
+                context.withdrawPolicy(candidate.policyDigest, candidate.conditions)
+              )
+            )
+          : null
       )
     })
   )
@@ -351,6 +427,9 @@ export function loopList(data, context) {
     comparison(data.comparison, context),
     ...(data.recommendations && data.recommendations.length > 0
       ? [recommendationsSection(data.recommendations, context)]
+      : []),
+    ...(data.policyCandidates && data.policyCandidates.length > 0
+      ? [candidatesSection(data.policyCandidates, context)]
       : [])
   ]
 }

@@ -366,9 +366,24 @@ Loops that run over SSH are listed like local ones. Those of a repository in sev
   and its own recorded choice, withdrawing one erases only its stored hypothesis, and clearing a
   choice is recorded per cohort too. **Clear kept setup**, on the card or on its
   comparison group, removes a recorded choice again, even when its hypothesis is
-  stale or withdrawn, so it cannot keep blocking a different setup. Until a Quirky version can bind a loop setup to a pipeline
-  configuration, validating it offline stays the owner's own next step, on evidence this page
-  already shows.
+  stale or withdrawn, so it cannot keep blocking a different setup.
+- **Pinning for a shadow check.** A standing hypothesis can be pinned, at the owner's
+  request, as a versioned native loop-policy candidate. It is not a pipeline
+  configuration and never takes a pipeline candidate reference: it binds the setup and
+  its evidence digest to one pinned baseline (the owner's kept setup, or the qualified
+  runner-up), the newest frozen dataset's holdout cases, the cohort, the success rule
+  in force and one limits object both arms share, so the control is budget-matched by
+  construction. The owner reviews and approves it for a fixed window; an agent cannot
+  prepare it. Pinning changes, starts, spends and adopts nothing, and a paired device
+  still sees only loop counts. Measured shadow evidence qualifies it for the owner's
+  review only when it is bound to the exact candidate, baseline, scoring rule and
+  dataset digests, comes from the untouched holdout, was launched and measured rather
+  than simulated or recorded, covers the pinned minimum, names its providers, passed
+  every required check, and was produced by an evaluator who is neither its author nor
+  its reviewer. Drift in the loops behind it, a changed rule, family grouping or
+  dataset, an expired approval or a withdrawal ends it by name. Passing that check
+  still promotes nothing live: live use needs a separate owner decision, and no runner
+  here executes a loop setup as a pipeline.
 - **Left out and counted.** Loops that aren't finished, whose setup changed while they ran, or whose
   model, task or risk isn't known. If the setup of such a loop is known, it still counts there as an
   unknown outcome, so leaving out failures can't make a setup look better. An unknown or partial
@@ -1333,6 +1348,12 @@ loops behind it; withdrawing it or any drift in those loops ends it. Nothing ado
 loop setup is not a pipeline configuration, so datasets, paired comparisons and shadow
 deployments cannot execute it yet. An older version opens the same database, ignores those
 records, and changes nothing in loops.
+
+Version 1.19.0 adds one record kind and asks for no new permission. A standing loop
+hypothesis can be pinned as a native loop-policy candidate against a baseline, a frozen
+dataset holdout and one shared limits object, for owner-reviewed offline shadow
+qualification. It is inactive, is not a pipeline candidate, and promotes nothing live.
+An older version opens the same database, ignores those records, and changes nothing.
 
 Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines or loops, which never call it.
 What a loop did meanwhile is read once Evaluations is back.

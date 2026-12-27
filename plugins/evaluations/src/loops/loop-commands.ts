@@ -1,9 +1,10 @@
 import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
-import { answer, isEvaluator, type WithProjectDb } from '../dataset/dataset-commands'
+import { answer, isEvaluator, openDatasets, type WithProjectDb } from '../dataset/dataset-commands'
 import { DatasetProblem } from '../dataset/case-store'
 import { canonicalDigest } from '../evidence/canonical-digest'
-import { sha256Schema } from '../evidence/evidence-records'
+import { epochMsSchema, sha256Schema, tokenSchema } from '../evidence/evidence-records'
+import { trialLimitsSchema } from '../experiments/experiment-plan'
 import { ownerActor } from '../evidence/owner-actor'
 import { issueNamed } from '../outcomes/outcome-commands'
 import { OutcomeLedger } from '../outcomes/outcome-ledger'
@@ -19,6 +20,7 @@ import {
   recommendLoopPolicy,
   type LoopConditions
 } from './loop-recommendation'
+import { buildLoopPolicyCandidate, loopPolicyCandidateDigest } from './loop-policy-candidate'
 import { countLoops, describeLoop, describeLoops, isLoopHistoryComplete } from './loop-report'
 import { StoredLoops } from './loop-store'
 import { syncLoops } from './loop-sync'
@@ -92,6 +94,23 @@ const actInput = z.discriminatedUnion('action', [
     policyDigest: sha256Schema,
     conditions: loopConditionsSchema
   }),
+  /**
+   * Pins one standing hypothesis to its baseline, the newest dataset freeze and one
+   * shared limits object, for owner-reviewed offline shadow qualification. Inactive:
+   * preparing it runs, spends and adopts nothing.
+   */
+  z.strictObject({
+    projectKey,
+    action: z.literal('prepare-loop-candidate'),
+    conditions: loopConditionsSchema,
+    policyDigest: sha256Schema,
+    baselinePolicyDigest: sha256Schema,
+    minimumUnits: z.number().int().positive(),
+    criticalConstraints: z.array(tokenSchema).min(1).max(32),
+    limits: trialLimitsSchema,
+    reviewerDecisionId: tokenSchema,
+    approvalExpiresAt: epochMsSchema
+  }),
   /** The setup the owner records as their choice. Null takes the record back. */
   z.strictObject({
     projectKey,
@@ -123,6 +142,7 @@ export async function readLoops(context: Context, rawInput: unknown, withProject
             isObserving,
             hasRule,
             recommendations: loops.recommendations(),
+            candidates: loops.candidates(),
             withdrawnScopes: loops.withdrawnScopes(),
             policyChoices: loops.policyChoices(),
             familyOf: familyMapOf(db, input.projectKey),
@@ -189,6 +209,96 @@ export async function changeLoops(
       loops.setPolicyChoice(input.policyDigest, input.conditions, person.id, Date.now())
       return { ok: true }
     })
+  }
+  if (input.action === 'prepare-loop-candidate') {
+    const isGranted = await context.projects
+      .catalog()
+      .then(({ approved }) => approved.includes(input.projectKey))
+      .catch(() => false)
+    return withProjectDb(input.projectKey, (db) =>
+      answer(async () => {
+        const loops = new StoredLoops(db, input.projectKey)
+        const scope = loopRecommendationScope(input.conditions, input.policyDigest)
+        const recommendation = loops
+          .recommendations()
+          .find((rec) => loopRecommendationScope(rec.conditions, rec.policyDigest) === scope)
+        if (!recommendation) {
+          return {
+            ok: false,
+            reasons: [{ code: 'loop_candidate_hypothesis_unknown', subject: input.policyDigest }]
+          }
+        }
+        if (
+          !isSourcedPolicy(
+            db,
+            input.projectKey,
+            input.conditions,
+            input.baselinePolicyDigest,
+            loops
+          )
+        ) {
+          return {
+            ok: false,
+            reasons: [
+              { code: 'loop_candidate_baseline_unknown', subject: input.baselinePolicyDigest }
+            ]
+          }
+        }
+        const datasets = await openDatasets(context, db, input.projectKey).catch(() => null)
+        const [freeze] = datasets?.partitions.list() ?? []
+        if (!freeze) {
+          return {
+            ok: false,
+            reasons: [{ code: 'loop_dataset_unavailable', subject: input.policyDigest }]
+          }
+        }
+        const judged = judgeLoops(db, input.projectKey, loops, Date.now())
+        const [rule] = new OutcomeLedger(db, input.projectKey).rules()
+        const ruleDigest = outcomeRuleDigest(db, input.projectKey)
+        const result = buildLoopPolicyCandidate({
+          projectKey: input.projectKey,
+          recommendation,
+          baselinePolicyDigest: input.baselinePolicyDigest,
+          freeze,
+          partition: 'holdout',
+          scoring:
+            rule && ruleDigest
+              ? { id: 'outcome-rule', revision: rule.version, digest: ruleDigest }
+              : null,
+          limits: input.limits,
+          minimumUnits: input.minimumUnits,
+          criticalConstraints: input.criticalConstraints,
+          author: person,
+          reviewer: {
+            actor: person,
+            decisionId: input.reviewerDecisionId,
+            decidedAt: Date.now(),
+            expiresAt: input.approvalExpiresAt
+          },
+          now: Date.now(),
+          loops: judged,
+          isHistoryComplete:
+            isGranted && isLoopHistoryComplete(judged, loops.sync(), loops.isObserving()),
+          familyOf: familyMapOf(db, input.projectKey),
+          familyDigest: familyGroupingOf(db, input.projectKey)?.digest ?? null,
+          ruleDigest,
+          withdrawnScopes: loops.withdrawnScopes(),
+          selectedPolicyDigest: loops.policyChoiceDigest(input.conditions)
+        })
+        if (!result.ok) {
+          return {
+            ok: false,
+            reasons: result.reasons.map(({ code, subject }) => ({ code, subject }))
+          }
+        }
+        loops.saveCandidate(result.candidate, Date.now())
+        return {
+          ok: true,
+          candidate: result.candidate,
+          candidateDigest: loopPolicyCandidateDigest(result.candidate)
+        }
+      })
+    )
   }
   if (input.action === 'recommend-policy') {
     // The grant is asked now, not remembered from the last successful read: a
