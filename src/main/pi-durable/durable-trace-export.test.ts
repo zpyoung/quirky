@@ -5,8 +5,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { projectTrajectory } from '../../packages/plugin-sdk/trajectory'
-import type { TraceCollectionGate } from '../trajectory-capture/trace-collection-gate'
+import { projectTrajectory, type TrajectoryEvent } from '../../packages/plugin-sdk/trajectory'
+import type {
+  TraceCollectionGate,
+  TraceCollectionGrant
+} from '../trajectory-capture/trace-collection-gate'
 import { observedChatCollection } from '../trace-observation/observed-chat-collection'
 import type { TraceSessionCaller } from '../trace-observation/trace-observation-service'
 import { traceCostReport } from '../trace-observation/trace-cost-report'
@@ -19,7 +22,7 @@ import {
   FakeExporter,
   TRACE_CATALOG
 } from '../trace-observation/trace-observation-test-fixture'
-import { DurableTraceExport } from './durable-trace-export'
+import { DurableTraceExport, type DurableTraceExportDeps } from './durable-trace-export'
 import type { PiDurableModelCallFact } from './durable-model-requests'
 import type { PiDurableChatEvent, PiDurableChatFrame } from './durable-worker-protocol'
 
@@ -78,11 +81,21 @@ function gate(): TraceCollectionGate {
   return observedChatCollection({ service: () => service, record: () => record })
 }
 
+function mappingGate(
+  transform: (grant: TraceCollectionGrant) => TraceCollectionGrant | null
+): TraceCollectionGate {
+  return async (scope) => {
+    const grant = await gate()(scope)
+    return grant === null ? null : transform(grant)
+  }
+}
+
 function exporter(
   gateToUse: TraceCollectionGate,
   retryDelayMs = 250,
   maxAttempts = 6,
-  callTimeoutMs = 5000
+  callTimeoutMs = 5000,
+  overrides: { directory?: string; scope?: DurableTraceExportDeps['scope'] } = {}
 ) {
   generation += 1
   return new DurableTraceExport({
@@ -97,7 +110,8 @@ function exporter(
     log: () => {},
     retryDelayMs,
     maxAttempts,
-    callTimeoutMs
+    callTimeoutMs,
+    ...overrides
   })
 }
 
@@ -145,27 +159,22 @@ async function flush(adapter: DurableTraceExport, cursor: number) {
 }
 
 function betaExporter(betaDir: string) {
-  generation += 1
-  return new DurableTraceExport({
-    gate: observedChatCollection({
+  return exporter(
+    observedChatCollection({
       service: () => service,
       record: () => ({
         ...record,
         location: { ...record.location, workspaceId: BETA_WORKSPACE }
       })
     }),
-    scope: { host: 'local', workspace: BETA_WORKSPACE, session: 'session-raw-id', agent: AGENT },
-    directory: betaDir,
-    generation: `generation-${generation}`,
-    producer: 'pi-durable',
-    producerVersion: '0.1.2',
-    origin: 'new',
-    attempt: 'conversation-1',
-    log: () => {},
-    retryDelayMs: 250,
-    maxAttempts: 6,
-    callTimeoutMs: 5000
-  })
+    250,
+    6,
+    5000,
+    {
+      directory: betaDir,
+      scope: { host: 'local', workspace: BETA_WORKSPACE, session: 'session-raw-id', agent: AGENT }
+    }
+  )
 }
 
 function turnCall(
@@ -194,14 +203,8 @@ function turnCall(
 }
 
 function hangingGate() {
-  let releaseNow: () => void = () => {}
-  let enteredNow: () => void = () => {}
-  const hang = new Promise((resolve) => {
-    releaseNow = () => resolve(undefined)
-  })
-  const entered = new Promise((resolve) => {
-    enteredNow = () => resolve(undefined)
-  })
+  const hang = Promise.withResolvers()
+  const entered = Promise.withResolvers()
   const base = gate()
   const wrapped: TraceCollectionGate = async (scope) => {
     const grant = await base(scope)
@@ -211,13 +214,13 @@ function hangingGate() {
     return {
       ...grant,
       accept: async (events) => {
-        enteredNow()
-        await hang
+        entered.resolve(undefined)
+        await hang.promise
         return grant.accept(events)
       }
     }
   }
-  return { wrapped, entered, release: () => releaseNow() }
+  return { wrapped, entered: entered.promise, release: () => hang.resolve(undefined) }
 }
 
 it('exports committed runs, tools and settlements, and nothing sensitive', async () => {
@@ -470,22 +473,13 @@ it('settles a frame whose gate never answers, and a late completion keeps one co
 it('marks a durable gap when Observe refuses a batch', async () => {
   await enable()
   let refusing = true
-  const base = gate()
-  const gateToUse: TraceCollectionGate = async (scope) => {
-    const grant = await base(scope)
-    if (grant === null) {
-      return null
-    }
-    return {
-      ...grant,
-      accept: async (events) => {
-        if (refusing) {
-          return [{ status: 'rejected', id: 'held', reason: 'malformed_event' }]
-        }
-        return grant.accept(events)
-      }
-    }
-  }
+  const gateToUse = mappingGate((grant) => ({
+    ...grant,
+    accept: async (events) =>
+      refusing
+        ? [{ status: 'rejected', id: 'held', reason: 'malformed_event' }]
+        : grant.accept(events)
+  }))
   const adapter = exporter(gateToUse)
   adapter.observe(frame(1, [...runEvents(5, 'req-1'), toolDone(12, 'read')]))
   await adapter.settledThrough(1)
@@ -807,8 +801,7 @@ it('does not restore an erased project from a late cost receipt, and leaves the 
   const lateAlpha = exporter(gate())
   lateAlpha.observe(frame(3, runEvents(5, 'req-1')))
   lateAlpha.modelCall(turnCall('attempt-1', 700, false))
-  lateAlpha.observe(frame(4, []))
-  await lateAlpha.settledThrough(4)
+  await flush(lateAlpha, 4)
   await tick()
   expect(await stored()).toEqual([])
   const betaAfter = (await betaStored()).flatMap((event) => (event.type === 'usage' ? [event] : []))
@@ -847,22 +840,13 @@ it('offers a receipt made while collection was off again as new once collection 
 it('stores a receipt again after the store refused its first delivery', async () => {
   await enable()
   let refusing = true
-  const base = gate()
-  const gateToUse: TraceCollectionGate = async (scope) => {
-    const grant = await base(scope)
-    if (grant === null) {
-      return null
-    }
-    return {
-      ...grant,
-      accept: async (events) => {
-        if (refusing) {
-          return [{ status: 'rejected', id: 'held', reason: 'malformed_event' }]
-        }
-        return grant.accept(events)
-      }
-    }
-  }
+  const gateToUse = mappingGate((grant) => ({
+    ...grant,
+    accept: async (events) =>
+      refusing
+        ? [{ status: 'rejected', id: 'held', reason: 'malformed_event' }]
+        : grant.accept(events)
+  }))
   const adapter = exporter(gateToUse)
   adapter.observe(frame(1, [...runEvents(5, 'req-1'), toolDone(12, 'read')]))
   adapter.modelCall(turnCall('attempt-1', null, true))
@@ -878,8 +862,7 @@ it('stores a receipt again after the store refused its first delivery', async ()
   expect(usage[0]?.cost).toEqual({ unknown: 'cost_not_reported' })
   expect(events.some((event) => event.coverage.missing.includes('queue_dropped'))).toBe(true)
   adapter.modelCall(turnCall('attempt-1', 700, false))
-  adapter.observe(frame(4, []))
-  await adapter.settledThrough(4)
+  await flush(adapter, 4)
   events = await stored()
   usage = events.flatMap((event) => (event.type === 'usage' ? [event] : []))
   expect(usage).toHaveLength(1)
@@ -920,22 +903,15 @@ it('keeps a late correction out of the call order that follows it', async () => 
 it('does not commit call order for a permanently failed delivery, then offers it again as new', async () => {
   await enable()
   let failing = false
-  const base = gate()
-  const gateToUse: TraceCollectionGate = async (scope) => {
-    const grant = await base(scope)
-    if (grant === null) {
-      return null
-    }
-    return {
-      ...grant,
-      accept: async (events) => {
-        if (failing) {
-          throw new Error('storage down')
-        }
-        return grant.accept(events)
+  const gateToUse = mappingGate((grant) => ({
+    ...grant,
+    accept: async (events) => {
+      if (failing) {
+        throw new Error('storage down')
       }
+      return grant.accept(events)
     }
-  }
+  }))
   const adapter = exporter(gateToUse, 1, 3)
   adapter.observe(frame(1, runEvents(5, 'req-1')))
   adapter.modelCall({ ...turnCall('attempt-p', null, true), end: 'cut' })
@@ -964,17 +940,10 @@ it('does not commit call order for a permanently failed delivery, then offers it
 
 it('does not regress an older revision-1 settled row when an uncertain snapshot repeats', async () => {
   await enable()
-  const base = gate()
-  const olderGate: TraceCollectionGate = async (scope) => {
-    const grant = await base(scope)
-    if (grant === null) {
-      return null
-    }
-    return {
-      ...grant,
-      accept: (events) => grant.accept(events.map((event) => ({ ...event, revision: 1 })))
-    }
-  }
+  const olderGate = mappingGate((grant) => ({
+    ...grant,
+    accept: (events) => grant.accept(events.map((event) => ({ ...event, revision: 1 })))
+  }))
   const older = exporter(olderGate)
   older.observe(frame(1, runEvents(5, 'req-1')))
   older.modelCall(turnCall('attempt-1', 700, false))
@@ -1003,16 +972,11 @@ it('does not regress an older revision-1 settled row when an uncertain snapshot 
 
 it('does not commit call order for a thrown call whose retry meets collection off', async () => {
   await enable()
-  const base = gate()
   let gateCalls = 0
-  const gateToUse: TraceCollectionGate = async (scope) => {
+  const gateToUse = mappingGate((grant) => {
     gateCalls += 1
     const callNo = gateCalls
     if (callNo === 4) {
-      return null
-    }
-    const grant = await base(scope)
-    if (grant === null) {
       return null
     }
     return {
@@ -1024,7 +988,7 @@ it('does not commit call order for a thrown call whose retry meets collection of
         return grant.accept(events)
       }
     }
-  }
+  })
   const adapter = exporter(gateToUse, 1, 6)
   adapter.observe(frame(1, runEvents(5, 'req-1')))
   adapter.modelCall({ ...turnCall('attempt-a', null, true), end: 'cut' })
@@ -1042,5 +1006,28 @@ it('does not commit call order for a thrown call whose retry meets collection of
   const first = nodes.find((node) => typeof node.retryOf !== 'string')
   expect(first).toBeDefined()
   expect(nodes.find((node) => node.retryOf === first?.id)).toBeDefined()
+  adapter.close()
+})
+
+it('seals retryOf with the same token as the predecessor inference, preserving null', async () => {
+  await enable()
+  const captured: TrajectoryEvent[] = []
+  const capturing = mappingGate((grant) => ({
+    ...grant,
+    accept: async (events) => {
+      captured.push(...events)
+      return grant.accept(events)
+    }
+  }))
+  const adapter = exporter(capturing)
+  adapter.observe(frame(1, runEvents(5, 'req-1')))
+  adapter.modelCall({ ...turnCall('attempt-a', null, true), end: 'cut' })
+  await flush(adapter, 2)
+  adapter.modelCall(turnCall('attempt-b', 700, false))
+  await flush(adapter, 3)
+  const sealed = captured.flatMap((event) => (event.type === 'usage' ? [event] : []))
+  expect(sealed).toHaveLength(2)
+  expect(sealed[0]?.retryOf).toBeNull()
+  expect(sealed[1]?.retryOf).toBe(sealed[0]?.inference)
   adapter.close()
 })

@@ -408,13 +408,15 @@ export class DurableTraceExport {
       this.droppedThrough = 0
     }
     const events: TrajectoryEvent[] = []
-    const sealed: TraceFactInput[] = []
+    let usageIndex = -1
     let unreadable = 0
     for (const fact of facts) {
       const event = this.seal(grant, fact)
       if (event !== null) {
+        if (fact === job.usageFact) {
+          usageIndex = events.length
+        }
         events.push(event)
-        sealed.push(fact)
       } else {
         unreadable += 1
       }
@@ -433,10 +435,8 @@ export class DurableTraceExport {
       if (receipts === null) {
         return 'ended'
       }
-      for (let at = 0; receipts.length > at; at += 1) {
-        if (job.usageFact !== undefined && sealed[from + at] === job.usageFact) {
-          usageStatus = receipts[at]?.status ?? null
-        }
+      if (usageIndex >= from && receipts.length > usageIndex - from) {
+        usageStatus = receipts[usageIndex - from]?.status ?? null
       }
       if (from === 0 && job.hasLaunch) {
         const first = receipts[0]
@@ -460,7 +460,8 @@ export class DurableTraceExport {
     if (job.hasLaunch) {
       this.launchKept = launchAccepted
     }
-    if (usageStatus === 'accepted' || usageStatus === 'revised' || usageStatus === 'duplicate') {
+    const admitted = ['accepted', 'revised', 'duplicate'].includes(usageStatus ?? '')
+    if (admitted) {
       this.applyCallOrder(job)
     }
     return 'delivered'
@@ -469,7 +470,7 @@ export class DurableTraceExport {
   private seal(grant: TraceCollectionGrant, fact: TraceFactInput): TrajectoryEvent | null {
     const key = grant.fingerprintKey
     const body: FactBody = { ...fact.body }
-    for (const field of ['call', 'inference', 'task']) {
+    for (const field of ['call', 'inference', 'task', 'retryOf']) {
       const value = body[field]
       if (typeof value === 'string') {
         body[field] = traceToken(key, value)
