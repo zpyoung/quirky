@@ -1,0 +1,41 @@
+name: Controlled recovery report
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - '.github/workflows/controlled-recovery.yml'
+      - 'plugins/evaluations/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: controlled-recovery-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  controlled-recovery:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CONTROLLED_RECOVERY_FULL: '1'
+      CONTROLLED_RECOVERY_REPORT: ${{ runner.temp }}/controlled-recovery/controlled-recovery-report.json
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Run the full controlled recovery qualification
+        run: |
+          mkdir -p "$RUNNER_TEMP/controlled-recovery"
+          cd plugins/evaluations
+          npx vitest run src/experiments/controlled-recovery-full-report.test.ts
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: controlled-recovery-report
+          path: ${{ runner.temp }}/controlled-recovery
+          retention-days: 30

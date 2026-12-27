@@ -1,12 +1,8 @@
 import { canonicalDigest } from '../evidence/canonical-digest'
 import { configurationDigest } from '../evidence/evidence-records'
-import { evaluationVerdictDigest, type EvaluationVerdict } from '../evidence/evaluation-verdict'
+import type { EvaluationVerdict } from '../evidence/evaluation-verdict'
 import { freezeDeploymentPlan, type DeploymentPlanFile } from '../deployments/deployment-plan'
-import { decideExperiment } from './experiment-verdict'
-import { budgetParityOf } from './matched-recovery-report'
 import { EVALUATOR } from './matched-recovery-runtime'
-import { pairedEffects } from './paired-effects'
-import { trialEvidence } from './trial-ledger'
 import {
   BUGGY_ADD,
   FIXED_ADD,
@@ -22,6 +18,7 @@ import {
   answersOf,
   armOf,
   canaryOf,
+  controlledDeploymentPlanFile,
   casesFor,
   cheaperMetrics,
   freezePlan,
@@ -32,17 +29,15 @@ import {
   type RepairPolicy,
   type ScenarioParts
 } from './controlled-recovery-fixtures.fixture'
+import { executeTrial, recordedSliceSummary } from './controlled-recovery-executor.fixture'
 import {
-  armAccounting,
-  executeTrial,
-  outcomeOf,
-  runExecutorScenario,
-  type ArmAccounting
-} from './controlled-recovery-executor.fixture'
-import type { FrozenPlan } from './experiment-plan'
-import { buildTrialSchedule } from './trial-schedule'
+  expectOutcome,
+  runScenarioSummary,
+  type ScenarioSummary
+} from './controlled-recovery-scenarios.fixture'
 
 export {
+  controlledDeploymentPlanFile,
   CONTROLLED_BASELINE_REF,
   CONTROLLED_CANDIDATE_REF,
   CONTROLLED_CONTEXT_POLICY,
@@ -59,155 +54,6 @@ export {
  * `simulated`; nothing here qualifies a live deployment or changes a selection.
  */
 export const CONTROLLED_DEPLOYMENT_ID = 'controlled-recovery-1'
-
-type ArmSummary = ArmAccounting & {
-  costMicros: number | null
-  costQuality: string
-  repairs: number | null
-}
-
-type ScenarioSummary = {
-  id: string
-  seed: string
-  planDigest: string
-  verdict: {
-    outcome: string
-    reasonCodes: string[]
-    coverage: { units: number; plannedPairs: number; completePairs: number; omittedPairs: number }
-    verdictDigest: string
-  }
-  primaryEffect: {
-    metricId: string
-    relation: string
-    estimate: number | null
-    low: number | null
-    high: number | null
-  } | null
-  arms: { baseline: ArmSummary; candidate: ArmSummary }
-  budget: {
-    perTrialCostMicros: number
-    perTrialActiveMs: number
-    experimentCostMicros: number
-    withinExperimentBudget: boolean
-    parityAcrossArms: boolean
-  }
-  gaps: { unavailableTrials: number; omittedPairs: number }
-  isolation: { trialsWithIsolationPassed: number; trialsTotal: number }
-}
-
-async function runScenarioSummary(id: string, frozen: FrozenPlan, parts: ScenarioParts) {
-  const { ledger, outcomes } = await runExecutorScenario(frozen, parts)
-  const schedule = buildTrialSchedule(frozen)
-  const unavailableTrial = schedule.find(
-    (trial) => outcomeOf(outcomes, trial.operationId).unavailable !== null
-  )
-  if (unavailableTrial) {
-    const reason = outcomeOf(outcomes, unavailableTrial.operationId).unavailable
-    throw new Error(`controlled-recovery:${id}:executor-unavailable:${reason}`)
-  }
-  const evidence = trialEvidence(frozen, ledger)
-  const verdict = decideExperiment({
-    frozen,
-    ledger,
-    evaluator: EVALUATOR,
-    decidedAt: Date.now()
-  })[0]
-  const paired = pairedEffects(frozen, ledger, evidence, 'candidate')
-  const primary = frozen.plan.metrics.find(({ role }) => role === 'primary')?.definition.id ?? null
-  const effect = paired.metrics.find(({ metricId }) => metricId === primary)
-  const { limits } = frozen.plan
-  const parity = budgetParityOf(
-    paired.totals.baseline,
-    paired.totals.candidate,
-    limits.experiment.costMicros
-  )
-  const armSummaryOf = (armId: 'baseline' | 'candidate'): ArmSummary => {
-    const total = armId === 'baseline' ? paired.totals.baseline : paired.totals.candidate
-    return {
-      ...armAccounting(schedule, outcomes, armId),
-      costMicros: total.costMicros,
-      costQuality: total.costQuality,
-      repairs: total.repairs
-    }
-  }
-  const isolationPassed = schedule.filter(
-    (trial) => outcomeOf(outcomes, trial.operationId).isolatedPassed
-  ).length
-  const summary: ScenarioSummary = {
-    id,
-    seed: frozen.plan.seed,
-    planDigest: frozen.digest,
-    verdict: {
-      outcome: verdict.outcome,
-      reasonCodes: [...new Set(verdict.reasons.map(({ code }) => code))],
-      coverage: verdict.coverage,
-      verdictDigest: evaluationVerdictDigest(verdict)
-    },
-    primaryEffect: effect
-      ? {
-          metricId: effect.metricId,
-          relation: effect.effect.relation,
-          estimate: effect.delta.estimate,
-          low: effect.delta.low,
-          high: effect.delta.high
-        }
-      : null,
-    arms: { baseline: armSummaryOf('baseline'), candidate: armSummaryOf('candidate') },
-    budget: {
-      perTrialCostMicros: limits.perTrial.costMicros,
-      perTrialActiveMs: limits.perTrial.activeMs,
-      experimentCostMicros: limits.experiment.costMicros,
-      withinExperimentBudget: parity.withinExperimentBudget,
-      parityAcrossArms: parity.parityAcrossArms
-    },
-    gaps: { unavailableTrials: 0, omittedPairs: verdict.coverage.omittedPairs },
-    isolation: { trialsWithIsolationPassed: isolationPassed, trialsTotal: schedule.length }
-  }
-  if (!parity.parityAcrossArms && summary.verdict.outcome === 'eligible') {
-    throw new Error(`controlled-recovery:${id}:unknown-cost-eligible`)
-  }
-  return { summary, verdict }
-}
-
-function expectOutcome(summary: ScenarioSummary, outcome: string, code?: string): void {
-  if (
-    summary.verdict.outcome !== outcome ||
-    (code !== undefined && !summary.verdict.reasonCodes.includes(code))
-  ) {
-    const { coverage } = summary.verdict
-    throw new Error(
-      `controlled-recovery:${summary.id}:expected-${outcome}${code === undefined ? '' : `:${code}`}` +
-        `:actual-${summary.verdict.outcome}:${summary.verdict.reasonCodes.join(',')}` +
-        `:coverage-units-${coverage.units}/${coverage.plannedPairs}:complete-${coverage.completePairs}:omitted-${coverage.omittedPairs}` +
-        `:primary-${summary.primaryEffect?.metricId ?? 'none'}:${summary.primaryEffect?.relation ?? 'none'}:${summary.primaryEffect?.estimate ?? 'null'}`
-    )
-  }
-}
-/** The non-active cohort plan: freezing changes no selection, and rollback returns to the prior. */
-export function controlledDeploymentPlanFile(): DeploymentPlanFile {
-  return {
-    format: 'quirky.deployment-plan',
-    version: 1,
-    deploymentId: CONTROLLED_DEPLOYMENT_ID,
-    name: 'Controlled recovery cohort (non-active)',
-    author: { kind: 'user', id: 'controlled-author' },
-    candidate: CONTROLLED_CANDIDATE_REF,
-    prior: CONTROLLED_BASELINE_REF,
-    scoring: CONTROLLED_SCORING,
-    shortlistDigest: null,
-    reviewer: {
-      actor: { kind: 'user', id: 'controlled-reviewer' },
-      decisionId: 'controlled-review-1',
-      decidedAt: 100,
-      expiresAt: 100_000
-    },
-    budget: { currency: 'USD', costMicros: 600_000, activeMs: 3_600_000 },
-    minimumUnits: 10,
-    observationWindowMs: 86_400_000,
-    liveTrialPercent: 10,
-    criticalConstraints: ['permissions']
-  }
-}
 
 export type ControlledRecoveryReport = {
   version: 1
@@ -246,6 +92,10 @@ export type ControlledRecoveryReport = {
     candidateCorrectPassed: number
     baselineLogicalSteps: number
     candidateLogicalSteps: number
+    slice20Outcome: string
+    slice20ReasonCodes: string[]
+    slice20Relation: string
+    slice20Estimate: number | null
   }
   canaryIsolation: {
     trialsTotal: number
@@ -331,6 +181,35 @@ export async function controlledRecoveryQualification() {
   }
   const third = await runScenarioSummary('third-run-regression', thirdPlan, thirdParts)
   expectOutcome(third.summary, 'rejected', 'metric_worse')
+
+  // The original 20-pair slice of the same executed regression, recomputed from the
+  // recorded outcomes through the same evaluator: underpowered at this effect size.
+  const thirdSlicePlan = freezePlan({
+    experimentId: 'controlled-recovery-third-1',
+    baseline: armOf('baseline', thirdBaselineRef),
+    candidates: [armOf('candidate', thirdCandidateRef)],
+    cases: casesFor(20, 'clean-control'),
+    metrics: qualityMetrics,
+    minimumUnits: 20
+  })
+  const slice = recordedSliceSummary(
+    thirdPlan,
+    thirdSlicePlan,
+    third.outcomes,
+    EVALUATOR,
+    Date.now()
+  )
+  if (
+    slice.outcome !== 'inconclusive' ||
+    !slice.reasonCodes.includes('primary_unproven') ||
+    slice.relation !== 'uncertain'
+  ) {
+    throw new Error(
+      `controlled-recovery:third-run-slice-20:expected-inconclusive:primary_unproven:uncertain` +
+        `:actual-${slice.outcome}:${slice.reasonCodes.join(',')}` +
+        `:relation-${slice.relation}:${slice.estimate ?? 'null'}`
+    )
+  }
 
   const cleanBaselineRef = refOf(
     'controlled-prior-clean',
@@ -490,7 +369,11 @@ export async function controlledRecoveryQualification() {
       baselineCorrectPassed: third.summary.arms.baseline.correctPassed,
       candidateCorrectPassed: third.summary.arms.candidate.correctPassed,
       baselineLogicalSteps: third.summary.arms.baseline.logicalSteps,
-      candidateLogicalSteps: third.summary.arms.candidate.logicalSteps
+      candidateLogicalSteps: third.summary.arms.candidate.logicalSteps,
+      slice20Outcome: slice.outcome,
+      slice20ReasonCodes: slice.reasonCodes,
+      slice20Relation: slice.relation,
+      slice20Estimate: slice.estimate
     },
     canaryIsolation: { trialsTotal, trialsWithIsolationPassed, leakControlRefused: true as const }
   }

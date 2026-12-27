@@ -8,6 +8,7 @@ import {
 } from '../evidence/evidence-records'
 import type { CaseAnswers, CaseFile, ParticipantInputs } from '../dataset/evaluation-case'
 import { REPORT_FILE } from '../seeds/seed-case'
+import type { DeploymentPlanFile } from '../deployments/deployment-plan'
 import {
   freezeExperimentPlan,
   type ExperimentArm,
@@ -312,4 +313,30 @@ export type ScenarioParts = {
   kind: string
   baseAdd: CaseFile
   policies: { baseline: RepairPolicy; candidate: RepairPolicy }
+}
+
+/** The non-active cohort plan: freezing changes no selection, and rollback returns to the prior. */
+export function controlledDeploymentPlanFile(): DeploymentPlanFile {
+  return {
+    format: 'quirky.deployment-plan',
+    version: 1,
+    deploymentId: CONTROLLED_DEPLOYMENT_ID,
+    name: 'Controlled recovery cohort (non-active)',
+    author: { kind: 'user', id: 'controlled-author' },
+    candidate: CONTROLLED_CANDIDATE_REF,
+    prior: CONTROLLED_BASELINE_REF,
+    scoring: CONTROLLED_SCORING,
+    shortlistDigest: null,
+    reviewer: {
+      actor: { kind: 'user', id: 'controlled-reviewer' },
+      decisionId: 'controlled-review-1',
+      decidedAt: 100,
+      expiresAt: 100_000
+    },
+    budget: { currency: 'USD', costMicros: 600_000, activeMs: 3_600_000 },
+    minimumUnits: 10,
+    observationWindowMs: 86_400_000,
+    liveTrialPercent: 10,
+    criticalConstraints: ['permissions']
+  }
 }

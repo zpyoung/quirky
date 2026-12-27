@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { canonicalDigest } from '../evidence/canonical-digest'
-import { decisionReason } from '../evidence/evidence-records'
+import { decisionReason, type Actor } from '../evidence/evidence-records'
 import type {
   CaseAnswers,
   CaseChange,
@@ -12,9 +12,17 @@ import type {
 import { runHiddenTests } from '../dataset/hidden-test-run'
 import type { RepositoryBases } from '../dataset/participant-repository'
 import type { FrozenPlan } from './experiment-plan'
-import { foldTrialLedger, openTrialLedger, type TrialEvent, type TrialLedger } from './trial-ledger'
+import {
+  foldTrialLedger,
+  openTrialLedger,
+  trialEvidence,
+  type TrialEvent,
+  type TrialLedger
+} from './trial-ledger'
+import { decideExperiment } from './experiment-verdict'
+import { pairedEffects } from './paired-effects'
 import { nextTrials } from './pair-admission'
-import type { PlannedTrial } from './trial-schedule'
+import { buildTrialSchedule, type PlannedTrial } from './trial-schedule'
 import type { TrialResult } from './trial-result'
 import {
   CORRECT_CHECKS,
@@ -288,6 +296,90 @@ export async function runExecutorScenario(
         now: Date.now()
       })
     }
+  }
+}
+
+/**
+ * Folds already-recorded staged outcomes into a sub-plan ledger by case and arm.
+ * Recomputes evidence from those outcomes only: nothing re-executes.
+ */
+export function foldRecordedSlice(
+  sourceFrozen: FrozenPlan,
+  subFrozen: FrozenPlan,
+  outcomes: readonly StagedOutcomeRecord[]
+): TrialLedger {
+  const recorded: { sliceKey: string; outcome: StagedOutcome }[] = []
+  for (const trial of buildTrialSchedule(sourceFrozen)) {
+    recorded.push({
+      sliceKey: `${trial.caseId}:${trial.armId}`,
+      outcome: outcomeOf(outcomes, trial.operationId)
+    })
+  }
+  let ledger = openTrialLedger(subFrozen)
+  for (const trial of buildTrialSchedule(subFrozen)) {
+    const outcome = recorded.find(
+      (entry) => entry.sliceKey === `${trial.caseId}:${trial.armId}`
+    )?.outcome
+    if (!outcome) {
+      throw new Error(`controlled-recovery:slice-missing:${trial.caseId}:${trial.armId}`)
+    }
+    ledger = applyOrThrow(subFrozen, ledger, {
+      type: 'reserve',
+      operationId: trial.operationId,
+      now: Date.now()
+    })
+    ledger = applyOrThrow(subFrozen, ledger, {
+      type: 'dispatch',
+      operationId: trial.operationId,
+      now: Date.now()
+    })
+    ledger = applyOrThrow(subFrozen, ledger, {
+      type: 'usage',
+      operationId: trial.operationId,
+      cumulativeMicros: 0,
+      quality: 'reported',
+      final: true,
+      activeMs: outcome.elapsedMs,
+      now: Date.now()
+    })
+    ledger = applyOrThrow(subFrozen, ledger, {
+      type: 'record',
+      result: resultOf(subFrozen, trial, outcome),
+      now: Date.now()
+    })
+  }
+  return ledger
+}
+
+export type SliceSummary = {
+  outcome: string
+  reasonCodes: string[]
+  relation: string
+  estimate: number | null
+}
+
+/** Recomputes a recorded slice through the same evaluator, without re-executing. */
+export function recordedSliceSummary(
+  sourceFrozen: FrozenPlan,
+  subFrozen: FrozenPlan,
+  outcomes: readonly StagedOutcomeRecord[],
+  evaluator: Actor,
+  decidedAt: number
+): SliceSummary {
+  const ledger = foldRecordedSlice(sourceFrozen, subFrozen, outcomes)
+  const verdict = decideExperiment({
+    frozen: subFrozen,
+    ledger,
+    evaluator,
+    decidedAt
+  })[0]
+  const paired = pairedEffects(subFrozen, ledger, trialEvidence(subFrozen, ledger), 'candidate')
+  const primary = paired.metrics.find(({ metricId }) => metricId === 'verified-correct')
+  return {
+    outcome: verdict.outcome,
+    reasonCodes: [...new Set(verdict.reasons.map(({ code }) => code))],
+    relation: primary?.effect.relation ?? 'none',
+    estimate: primary?.delta.estimate ?? null
   }
 }
 
