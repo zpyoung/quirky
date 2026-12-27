@@ -324,14 +324,23 @@ describe('retentionAdvice', async () => {
         outcome: 'failure',
         durationMs: 1
       })
+    // The failed check makes the attempt readable at all (facts need checks); the repeated
+    // tool failure is the recognized finding, and unknown cooldown/capability evidence is
+    // what refuses every intervention, leaving abstention as the proposal.
     const advice = await retentionAdvice({
-      events: [toolFailure('t1'), toolFailure('t2'), compactionEvent('t3')],
+      events: [
+        toolFailure('t1'),
+        toolFailure('t2'),
+        event('t3', { type: 'check', check: 'unit', status: 'failed', evidence: [] }),
+        compactionEvent('t4')
+      ],
       session: 'session-1',
       pinEvidence: EMPTY_EVIDENCE,
       coverageMissing: 0
     })
     expect(advice.shadowReplay).toMatchObject({ proposed: 'abstain', reason: 'fixation' })
     expect(advice.shadowReplay?.missing).toContain('cooldowns_evidence_unavailable')
+    expect(advice.shadowReplay?.missing).toContain('capabilities_evidence_unavailable')
   })
 
   it('makes no recommendation when the grant was revoked since collection', async () => {
