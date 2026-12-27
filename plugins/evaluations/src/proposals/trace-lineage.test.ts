@@ -45,7 +45,10 @@ describe('withheldTraceCollections', () => {
       run: 'approved-run',
       collection: 'col-approved'
     })
-    const landed = recordOf('chat:session-joined', { collection: 'col-joined' })
+    const landed = recordOf('chat:session-joined', {
+      sessionId: 'session-joined',
+      collection: 'col-joined'
+    })
     const withheld = withheldTraceCollections([approved, landed], joined, {
       live: new Set(['run:approved-run']),
       hidden: new Set()
@@ -63,7 +66,10 @@ describe('withheldTraceCollections', () => {
   })
 
   it('does not let a hidden pipeline run carry its trace in through the join', () => {
-    const landed = recordOf('chat:session-joined', { collection: 'col-joined' })
+    const landed = recordOf('chat:session-joined', {
+      sessionId: 'session-joined',
+      collection: 'col-joined'
+    })
     const withheld = withheldTraceCollections([landed], joined, {
       live: new Set(['run:run-live-1']),
       hidden: new Set(['run:run-live-1'])

@@ -5,7 +5,7 @@ import { openDatasetFixture } from '../contracts/dataset-fixture'
 import { fixtureStage } from '../contracts/run-history-fixture'
 import { canonicalDigest } from '../evidence/canonical-digest'
 import { WorkEvidenceStore } from '../work-evidence/work-evidence-store'
-import { observation, snapshotOf } from './proposal-fixtures'
+import { observation, snapshotOf as fixtureSnapshot } from './proposal-fixtures'
 import type { AnalysisSnapshot, RunObservation } from './run-observation'
 import { scopedSnapshot } from './scoped-snapshot'
 import type { LineageIds } from './trace-lineage'
@@ -20,6 +20,13 @@ const hoisted = vi.hoisted(() => ({ snapshot: null as AnalysisSnapshot | null })
 vi.mock('./observation-source', () => ({ observeProject: () => hoisted.snapshot }))
 
 type Fixture = Awaited<ReturnType<typeof openDatasetFixture>>
+/** The real pipeline source id observeProject stamps, so coverage assertions read it back. */
+function seededSnapshot(observations: RunObservation[]) {
+  return fixtureSnapshot(observations, {
+    sources: [{ id: 'pipelines.runs', coverage: 'complete' }]
+  })
+}
+
 let fixture: Fixture
 
 beforeEach(async () => {
@@ -167,7 +174,7 @@ function traceEvidenceId(sessionId: string): string {
 
 describe('scopedSnapshot holdout filtering', () => {
   it('drops a whole task with a hidden run and marks the pipeline source partial', () => {
-    hoisted.snapshot = snapshotOf([
+    hoisted.snapshot = seededSnapshot([
       pipelineRun('visible', 'task-visible', 'run-visible'),
       pipelineRun('hidden-a', 'task-hidden', 'run-hidden'),
       pipelineRun('hidden-b', 'task-hidden', 'run-hidden-2', 2)
@@ -185,7 +192,7 @@ describe('scopedSnapshot holdout filtering', () => {
       saveTrace('shared-1', 'session-shared')
       const visible = pipelineRun('visible', 'task-visible', 'run-visible')
       const hidden = pipelineRun('hidden', 'task-hidden', 'run-hidden')
-      hoisted.snapshot = snapshotOf(visibleFirst ? [visible, hidden] : [hidden, visible])
+      hoisted.snapshot = seededSnapshot(visibleFirst ? [visible, hidden] : [hidden, visible])
       const snapshot = scopedSnapshot(fixture.db, PROJECT, NOW, HIDDEN)
       expect(snapshot?.observations.map(({ runId }) => runId)).toEqual(['run-visible'])
       const landed = snapshot?.observations.find(({ runId }) => runId === 'run-visible')
@@ -204,7 +211,7 @@ describe('scopedSnapshot holdout filtering', () => {
     stageFor('run-a1', 'session-twice')
     stageFor('run-a2', 'session-twice')
     saveTrace('twice-1', 'session-twice')
-    hoisted.snapshot = snapshotOf([
+    hoisted.snapshot = seededSnapshot([
       pipelineRun('a1', 'task-a', 'run-a1'),
       pipelineRun('a2', 'task-a', 'run-a2', 2)
     ])
@@ -224,7 +231,7 @@ describe('scopedSnapshot holdout filtering', () => {
   it('still merges a session joined to exactly one visible run', () => {
     stageFor('run-visible', 'session-landed')
     saveTrace('landed-1', 'session-landed')
-    hoisted.snapshot = snapshotOf([pipelineRun('visible', 'task-visible', 'run-visible')])
+    hoisted.snapshot = seededSnapshot([pipelineRun('visible', 'task-visible', 'run-visible')])
     const snapshot = scopedSnapshot(fixture.db, PROJECT, NOW, HIDDEN)
     const landed = snapshot?.observations.find(({ runId }) => runId === 'run-visible')
     expect(
@@ -240,7 +247,7 @@ describe('scopedSnapshot holdout filtering', () => {
     stageFor('run-hidden', 'session-hidden')
     stageFor('run-sibling', 'session-sibling')
     saveTrace('sibling-1', 'session-sibling')
-    hoisted.snapshot = snapshotOf([
+    hoisted.snapshot = seededSnapshot([
       pipelineRun('hidden', 'task-hidden', 'run-hidden'),
       pipelineRun('sibling', 'task-hidden', 'run-sibling', 2),
       pipelineRun('visible', 'task-visible', 'run-visible')
