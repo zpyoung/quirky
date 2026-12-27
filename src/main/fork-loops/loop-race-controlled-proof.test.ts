@@ -18,14 +18,32 @@ import {
 } from './loop-race.test-support'
 
 /** Every process this file spawned, so teardown can prove none survives a test. */
-type Tracked = { lane: number; child: ChildProcess; done: boolean; code: number | null }
+type Tracked = {
+  lane: number
+  child: ChildProcess
+  done: boolean
+  code: number | null
+  error: Error | null
+}
 const live: Tracked[] = []
 
+/** Reject functions of ready gates created so far; teardown settles gates still pending. */
+const gateRejects: ((reason: unknown) => void)[] = []
+
 function track(child: ChildProcess, lane: number): Tracked {
-  const entry: Tracked = { lane, child, done: false, code: null }
-  child.once('exit', (code) => {
+  const entry: Tracked = { lane, child, done: false, code: null, error: null }
+  const settle = (code: number | null): void => {
+    if (entry.done) {
+      return
+    }
     entry.done = true
     entry.code = code
+  }
+  child.once('exit', settle)
+  child.once('close', settle)
+  child.once('error', (error) => {
+    entry.error = error instanceof Error ? error : new Error(String(error))
+    settle(null)
   })
   live.push(entry)
   return entry
@@ -36,12 +54,18 @@ function awaitExit(entry: Tracked) {
     return Promise.resolve(entry.code)
   }
   const { promise, resolve } = Promise.withResolvers()
-  entry.child.once('exit', (code) => resolve(code))
+  const onSettled = (): void => resolve(entry.code)
+  entry.child.once('exit', onSettled)
+  entry.child.once('close', onSettled)
+  entry.child.once('error', onSettled)
   return promise
 }
 
 /** Ends every tracked process still running; the finally barrier for disposable fixtures. */
 async function stopLiveProcesses() {
+  for (const reject of gateRejects.splice(0)) {
+    reject(new Error('fixture torn down'))
+  }
   const running = live.filter((entry) => !entry.done)
   for (const entry of running) {
     entry.child.stdin?.end()
@@ -112,10 +136,12 @@ process.stdin.on('end', () => {
 `
 
 /**
- * An untracked process a worker's script leaves behind. Blocked on stdin until the test releases
- * it, it tries one late write into the worker's old worktree, without recreating that folder.
+ * A process this harness creates after a worker's turn, standing in for any outside process that
+ * writes late. Blocked on stdin until the test releases it, it tries one late write into the
+ * worker's old worktree, without recreating that folder; it is no evidence about the genealogy
+ * or confinement of a real agent's own child processes.
  */
-const GRANDCHILD_PROCESS = `
+const LATE_WRITER_PROCESS = `
 const fs = require('node:fs')
 const path = require('node:path')
 const root = process.argv[2]
@@ -140,64 +166,100 @@ type ProcessPlan = {
   afterGo?: string
   /** After this lane's process exits, release the waiting lane's process. */
   releaseLane?: number
-  /** Spawn the untracked grandchild; the value is its outcome file. */
-  grandchild?: string
+  /** Create the harness late writer; the value is its outcome file. */
+  lateWriter?: string
 }
 
 /** Workers whose turns run child processes of their own, overlapping the way real agents do. */
 function processHarness() {
   const dir = temporaryDirectory('process')
   writeFileSync(join(dir, 'worker.cjs'), WORKER_PROCESS)
-  const grandchildScript = join(dir, 'grandchild.cjs')
-  writeFileSync(grandchildScript, GRANDCHILD_PROCESS)
-  const grandchildren: Tracked[] = []
+  const lateWriterScript = join(dir, 'late-writer.cjs')
+  writeFileSync(lateWriterScript, LATE_WRITER_PROCESS)
+  const lateWriters: Tracked[] = []
 
-  const spawnGrandchild = (root: string, donePath: string): void => {
-    const child = spawn(process.execPath, [grandchildScript, root, donePath], {
+  const spawnLateWriter = (root: string, donePath: string): void => {
+    const child = spawn(process.execPath, [lateWriterScript, root, donePath], {
       stdio: ['pipe', 'ignore', 'pipe']
     })
     child.stderr?.resume()
-    grandchildren.push(track(child, 0))
+    lateWriters.push(track(child, 0))
   }
 
-  const releaseLane = (lane: number): void => {
+  // one ready gate per lane, created before any worker runs, so a release never depends on
+  // whether the waiting lane's process was registered first
+  const ready = [0, 1, 2, 3].map(() => {
+    const gate = Promise.withResolvers()
+    gate.promise.catch(() => undefined)
+    gateRejects.push(gate.reject)
+    return gate
+  })
+
+  const releaseNow = (lane: number): void => {
     const target = live.find((entry) => (entry.lane === lane ? !entry.done : false))
-    target?.child.stdin?.write('go\n')
-    target?.child.stdin?.end()
+    if (!target) {
+      return
+    }
+    try {
+      target.child.stdin?.write('go\n')
+      target.child.stdin?.end()
+    } catch {
+      target.child.stdin?.end()
+    }
   }
 
   const worker =
     (plan: ProcessPlan | ((lane: number) => ProcessPlan)): WorkerScript =>
-    async ({ lane, root }) => {
+    async ({ lane, root, signal }) => {
       const asked = typeof plan === 'function' ? plan(lane) : plan
-      if (asked.grandchild) {
-        spawnGrandchild(root, asked.grandchild)
+      if (asked.lateWriter) {
+        spawnLateWriter(root, asked.lateWriter)
       }
-      const child = spawn(process.execPath, [join(dir, 'worker.cjs')], {
-        cwd: root,
-        stdio: ['pipe', 'pipe', 'pipe']
-      })
-      const entry = track(child, lane)
+      let entry: Tracked
       let stderr = ''
-      child.stderr?.on('data', (chunk) => {
-        stderr += chunk
-      })
-      child.stdin?.write(`${JSON.stringify(asked)}\n`)
-      if (!asked.wait) {
-        child.stdin?.end()
+      try {
+        const child = spawn(process.execPath, [join(dir, 'worker.cjs')], {
+          cwd: root,
+          stdio: ['pipe', 'pipe', 'pipe']
+        })
+        entry = track(child, lane)
+        child.stderr?.on('data', (chunk) => {
+          stderr += chunk
+        })
+        child.stdin?.write(`${JSON.stringify(asked)}\n`)
+        if (!asked.wait) {
+          child.stdin?.end()
+        }
+      } catch (error) {
+        ready[lane]?.reject(error)
+        throw error
+      }
+      // registered and given its plan line: a releasing lane may now write `go` after it
+      ready[lane]?.resolve(undefined)
+      const killOnAbort = (): void => {
+        entry.child.kill('SIGKILL')
+      }
+      if (signal.aborted) {
+        killOnAbort()
+      } else {
+        signal.addEventListener('abort', killOnAbort, { once: true })
       }
       try {
         const code = await awaitExit(entry)
         if (code !== 0) {
-          throw new Error(`worker process ${lane} failed (${String(code)}): ${stderr}`)
+          throw new Error(
+            `worker process ${lane} failed (${String(code)}): ${entry.error?.message ?? stderr}`
+          )
         }
       } finally {
+        signal.removeEventListener('abort', killOnAbort)
         if (asked.releaseLane !== undefined) {
-          releaseLane(asked.releaseLane)
+          await ready[asked.releaseLane]?.promise.catch(() => undefined)
+          releaseNow(asked.releaseLane)
         }
       }
     }
-  return { dir, grandchildren, worker }
+  return { dir, lateWriters, worker }
 }
 
 /** Every allowance the race held is settled or given back; none stays merely held. */
@@ -365,11 +427,11 @@ describe('a race driven by real worker processes', () => {
     expectNoHeldAllowance(host)
   })
 
-  it('never lets an untracked grandchild process change what was applied or charged, and never recreates its disposed worktree', async () => {
-    const { dir, grandchildren, worker } = processHarness()
-    const outcome = join(dir, 'grandchild-outcome')
+  it('never lets a harness late writer change what was applied or charged, and never recreates its disposed worktree', async () => {
+    const { dir, lateWriters, worker } = processHarness()
+    const outcome = join(dir, 'late-writer-outcome')
     const world = worldOf([
-      worker({ files: [['score.txt', '60\n']], grandchild: outcome }),
+      worker({ files: [['score.txt', '60\n']], lateWriter: outcome }),
       worker({ files: [['score.txt', '80\n']] })
     ])
     const host = connect(world)
@@ -377,16 +439,16 @@ describe('a race driven by real worker processes', () => {
       expect(await host.race()).toMatchObject({ state: 'applied' })
       const operations = Object.keys(host.ledger.read(host.row()).state.operations).length
       const sent = world.prompts.length
-      const grandchild = grandchildren[0]
-      if (!grandchild) {
-        throw new Error('no grandchild was spawned')
+      const lateWriter = lateWriters[0]
+      if (!lateWriter) {
+        throw new Error('no late writer was spawned')
       }
-      // still blocked on stdin after the race: untracked by the session, tracked by this test
-      expect(grandchild.done).toBe(false)
+      // still blocked on stdin after the race: outside the session, tracked by this test
+      expect(lateWriter.done).toBe(false)
 
-      grandchild.child.stdin?.write('late\n')
-      grandchild.child.stdin?.end()
-      expect(await awaitExit(grandchild)).toBe(0)
+      lateWriter.child.stdin?.write('late\n')
+      lateWriter.child.stdin?.end()
+      expect(await awaitExit(lateWriter)).toBe(0)
 
       // its old worktree was disposed by the race; the late write lands nowhere and recreates nothing
       expect(readFileSync(outcome, 'utf8')).toBe('failed\n')
