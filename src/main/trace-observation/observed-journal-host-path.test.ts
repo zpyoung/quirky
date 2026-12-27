@@ -48,9 +48,9 @@ let hostNow: number
 let generation = 0
 let observerCalls = 0
 
-async function send(text: string): Promise<void> {
+async function send(text: string): Promise<string> {
   const body = hostTestMessage(text)
-  const sent = await host.send(CALLER, {
+  const params = {
     envelope: {
       sessionId: SESSION,
       clientOperationId: hostTestOperationId(),
@@ -62,8 +62,19 @@ async function send(text: string): Promise<void> {
       })
     },
     body
-  })
+  }
+  const sent = await host.send(CALLER, params)
   expect(sent, JSON.stringify(sent)).toMatchObject({ ok: true })
+  return params.envelope.clientOperationId
+}
+
+const dispatchWaiters: (() => void)[] = []
+
+/** Resolves when the adapter.dispatch mock is next called: registered before the send. */
+function nextDispatch(): Promise<void> {
+  const { promise, resolve } = Promise.withResolvers<void>()
+  dispatchWaiters.push(resolve)
+  return promise
 }
 
 function providerSink() {
@@ -118,6 +129,7 @@ beforeEach(async () => {
   resetHostTestOperationIds()
   generation = 0
   observerCalls = 0
+  dispatchWaiters.length = 0
   hostNow = HOST_TEST_NOW
   acquire = vi.fn(async ({ fence, spawnToken }) => ({
     process: { hostId: 'local', pid: 4242, processStartTimeMs: 1_700_000_000_000, spawnToken },
@@ -130,7 +142,10 @@ beforeEach(async () => {
     },
     acquisitionGeneration: `generation-${++generation}`
   }))
-  dispatch = vi.fn(async () => ({ state: 'admitted' as const }))
+  dispatch = vi.fn(async () => {
+    dispatchWaiters.shift()?.()
+    return { state: 'admitted' as const }
+  })
   store = await openTestAgentSessionRecordStore(root)
   service = new TraceObservationService({
     directory: join(root, 'observe'),
@@ -156,7 +171,7 @@ beforeEach(async () => {
     logger: createStructuredAgentSessionLogger(),
     store,
     adapter: {
-      open: () => new Promise(() => {}),
+      open: async () => ({ reportedOptions: { model: '' } }),
       acquire,
       releaseAcquisition: vi.fn(async () => true),
       closeSession: vi.fn(async () => true),
@@ -190,7 +205,9 @@ afterEach(async () => {
 
 describe('an ordinary chat under the installed Observe callback', () => {
   it('collects nothing before consent, then only the granted turn, with prompts unchanged', async () => {
-    await send('off prompt')
+    const offDispatch = nextDispatch()
+    const offId = await send('off prompt')
+    await offDispatch
     await driveTurn('turn-1')
     await observer.settled(SESSION)
 
@@ -223,7 +240,9 @@ describe('an ordinary chat under the installed Observe callback', () => {
       limits: { maxAgeDays: 14, maxBytes: 1024 * 1024 }
     })
     hostNow = HOST_TEST_NOW + 2000
-    await send('on prompt')
+    const onDispatch = nextDispatch()
+    const onId = await send('on prompt')
+    await onDispatch
     await driveTurn('turn-2')
     await observer.settled(SESSION)
 
@@ -263,7 +282,14 @@ describe('an ordinary chat under the installed Observe callback', () => {
     expect(JSON.stringify(events)).not.toContain('off prompt')
     expect(JSON.stringify(events)).not.toContain('on prompt')
 
-    // No extra request was caused by observing: one dispatch per send, exactly.
-    expect(dispatch.mock.calls).toHaveLength(2)
+    // No extra request was caused by observing: one dispatch per send, in order, with the
+    // exact payloads, and none further through settle (asserted here, after it).
+    const inputs = dispatch.mock.calls.map(([input]) => input)
+    expect(inputs.map((input) => input.clientMessageId)).toEqual([offId, onId])
+    expect(
+      inputs.map((input) =>
+        input.body.blocks.map((block) => (block.type === 'text' ? block.text : '')).join('')
+      )
+    ).toEqual(['off prompt', 'on prompt'])
   })
 })
