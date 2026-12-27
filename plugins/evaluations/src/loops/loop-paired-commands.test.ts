@@ -137,6 +137,10 @@ const caseWithCohort = (
     answers: {
       ...value.answers,
       checks: [checkName],
+      defects: value.answers.defects.map((defect) => ({
+        ...defect,
+        failsChecks: [checkName]
+      })),
       tests: value.answers.tests.map((test) => ({
         ...test,
         text: test.text.replaceAll('right', checkName)
