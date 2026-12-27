@@ -19,6 +19,7 @@ import { rawWorkspaceId } from '../plugins/plugin-session-workspaces'
 import type { AgentSessionRecordReader } from '../runtime/orchestration/structured-session-lineage'
 import type { CollectedTrace } from '../trace-observation/collected-trace-events'
 import type { TraceObservationService } from '../trace-observation/trace-observation-service'
+import type { TraceObservationScope } from '../../shared/trace-observation'
 import {
   placeTraceSession,
   type TraceProjectCatalog,
@@ -67,7 +68,20 @@ function sourceSessionsOf(attempt: LoopAttempt, state: BudgetState): SessionKey[
 }
 
 function wasRevoked(collected: CollectedTrace): boolean {
-  return (collected as CollectedTrace & { revoked?: unknown }).revoked === true
+  return Object.hasOwn(collected, 'revoked') && Reflect.get(collected, 'revoked') === true
+}
+
+type ScopeParts = {
+  project: string
+  host: string
+  session: string
+  run: string
+  attempt: string
+}
+
+/** Full identity of one trajectory attempt; shared session or attempt ids never join. */
+function tupleKeyOf(parts: ScopeParts): string {
+  return JSON.stringify([parts.project, parts.host, parts.session, parts.run, parts.attempt])
 }
 
 function atOf(event: TrajectoryEvent): number | null {
@@ -82,6 +96,7 @@ type RecordIndex = {
   /** The one record in the loop workspace holding each handle, absent when ambiguous or foreign. */
   byHandle: ReadonlyMap<string, AgentSessionRecord>
   placeOf: ReadonlyMap<string, TraceSessionPlace>
+  catalog: TraceProjectCatalog
 }
 
 /**
@@ -119,7 +134,7 @@ async function indexRecords(
       }
     }
   }
-  return { byHandle, placeOf }
+  return { byHandle, placeOf, catalog }
 }
 
 function recordCallerOf(record: AgentSessionRecord): {
@@ -232,31 +247,100 @@ export function createLoopTrajectoryFindings(
     if (collectedByRecord.size === 0) {
       return null
     }
-    // Revalidate live identity after the async reads: a record replaced, re-placed into
-    // another workspace, or no longer uniquely holding its handle loses its events.
-    const rechecked = await indexRecords(deps, store, loopWorkspace)
-    if (!rechecked) {
+    // Revalidate after the async reads, before any event is used. The loop's latest
+    // objective, workspace and referee opt-in must still be the ones asked for; each used
+    // attempt must still be recorded in this window with its original time span; each
+    // record must still exist, still place into the loop workspace, and still hold its
+    // handles; and each chat's grant must still be observing on an open collection. One
+    // indexed scan and one catalog fetch serve the whole call: revalidation reads single
+    // records by id, never a second full-store scan.
+    const freshLoop = deps.loopOf(loopId)
+    if (
+      !freshLoop ||
+      !freshLoop.objective ||
+      String(freshLoop.objective.revision) !== objectiveRevision ||
+      !freshLoop.config.referee ||
+      rawWorkspaceId(freshLoop.worktreeId) !== loopWorkspace
+    ) {
       return null
+    }
+    const freshByName = new Map(
+      deps
+        .attemptsOf(loopId)
+        .filter(
+          (attempt) =>
+            attempt.scope.objectiveRevision === objectiveRevision &&
+            attempt.scope.queueItemId === queueItemId
+        )
+        .map((attempt) => [attemptName(attempt), attempt])
+    )
+    const grantScopes = new Map<string, TraceObservationScope[] | null>()
+    const grantStillLive = async (
+      place: TraceSessionPlace,
+      collection: string
+    ): Promise<boolean> => {
+      const grantKey = `${place.project}\n${place.agent}`
+      let scopes = grantScopes.get(grantKey)
+      if (scopes === undefined) {
+        try {
+          scopes = (await service.status(place.project)).scopes
+        } catch {
+          scopes = null
+        }
+        grantScopes.set(grantKey, scopes)
+      }
+      const scope = scopes?.find((candidate) => candidate.agent === place.agent)
+      return (
+        scope !== undefined &&
+        scope.state === 'observing' &&
+        (scope.workspaces === null || scope.workspaces.includes(place.workspace)) &&
+        !scope.holdouts.includes(place.workspace) &&
+        (scope.branches === null ||
+          (place.branch !== null && scope.branches.includes(place.branch))) &&
+        scope.collections.some((open) => open.id === collection && open.closedAt === null)
+      )
     }
     const kept: TrajectoryEvent[] = []
     const nameByTrajectoryAttempt = new Map<string, string>()
+    const ambiguous = new Set<string>()
     const scopes = new Set<string>()
     for (const [sessionId, collected] of collectedByRecord) {
-      const record = recordBySessionId.get(sessionId)
-      const still = rechecked.byHandle
       const keys = keysByRecord.get(sessionId) ?? []
-      if (!record || !rechecked.placeOf.has(sessionId) || keys.length === 0) {
+      if (keys.length === 0 || collected.session === null) {
         continue
       }
-      if (!keys.every((key) => still.get(keyOf(key))?.sessionId === sessionId)) {
+      const freshRecord = store.getRecord(sessionId)
+      if (!freshRecord) {
         continue
       }
-      if (collected.session === null) {
+      const freshPlace = placeTraceSession(freshRecord, index.catalog)
+      if (!freshPlace || freshPlace.workspace !== loopWorkspace) {
+        continue
+      }
+      const freshKeys = new Set(
+        freshRecord.providerHandleChain.map((link) =>
+          keyOf({ agent: link.handle.agent, nativeId: link.handle.nativeId })
+        )
+      )
+      if (!keys.every((key) => freshKeys.has(keyOf(key)))) {
+        continue
+      }
+      if (!(await grantStillLive(freshPlace, collected.collection))) {
         continue
       }
       const candidates = [
         ...new Set(keys.flatMap((key) => attemptsBySessionKey.get(keyOf(key)) ?? []))
-      ]
+      ].filter((attempt) => {
+        const fresh = freshByName.get(attemptName(attempt))
+        return (
+          fresh !== undefined &&
+          fresh.time.startedAt === attempt.time.startedAt &&
+          fresh.time.endedAt === attempt.time.endedAt
+        )
+      })
+      if (candidates.length === 0) {
+        continue
+      }
       const pairs = new Set(
         collected.events
           .filter((event) => event.scope.session === collected.session)
@@ -286,10 +370,16 @@ export function createLoopTrajectoryFindings(
         if (inside.length !== 1) {
           continue
         }
-        const trajectoryKey = `${handle}\n${event.scope.attempt}`
+        const trajectoryKey = tupleKeyOf(event.scope)
+        if (ambiguous.has(trajectoryKey)) {
+          continue
+        }
         const name = attemptName(inside[0])
         const held = nameByTrajectoryAttempt.get(trajectoryKey)
         if (held !== undefined && held !== name) {
+          // Ambiguity is sticky for the whole replay: one conflicting join poisons this
+          // trajectory attempt, and no later event may relabel its earlier events.
+          ambiguous.add(trajectoryKey)
           nameByTrajectoryAttempt.delete(trajectoryKey)
           continue
         }
@@ -304,9 +394,7 @@ export function createLoopTrajectoryFindings(
       return null
     }
     const [project, host] = [...scopes][0].split('\n')
-    const usable = kept.filter((event) =>
-      nameByTrajectoryAttempt.has(`${event.scope.session}\n${event.scope.attempt}`)
-    )
+    const usable = kept.filter((event) => nameByTrajectoryAttempt.has(tupleKeyOf(event.scope)))
     if (usable.length === 0) {
       return []
     }
@@ -314,8 +402,7 @@ export function createLoopTrajectoryFindings(
       scope: loopMatcherScope(loopId, objectiveRevision, queueItemId),
       project,
       host,
-      attemptOf: (parts) =>
-        nameByTrajectoryAttempt.get(`${parts.session}\n${parts.attempt}`) ?? null
+      attemptOf: (parts) => nameByTrajectoryAttempt.get(tupleKeyOf(parts)) ?? null
     }).findings
   }
 }
