@@ -31,7 +31,7 @@ import {
 } from '../native-chat/agent-session-wire/structured-agent-session-host-test-data'
 import { createStructuredAgentSessionLogger } from '../native-chat/agent-session-wire/structured-agent-session-logger'
 import { codexProviderHandle } from '../../shared/agent-session-provider-handle-encoding'
-import { observedJournalTraces } from './observed-journal-traces'
+import { observedJournalTraces, type ObservedJournal } from './observed-journal-traces'
 import { TraceObservationService } from './trace-observation-service'
 
 const CALLER = { callerKey: 'client-1' }
@@ -46,6 +46,7 @@ let service: TraceObservationService
 let observer: ReturnType<typeof observedJournalTraces>
 let hostNow: number
 let generation = 0
+let observerCalls = 0
 
 async function send(text: string): Promise<void> {
   const body = hostTestMessage(text)
@@ -116,6 +117,7 @@ beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'quirky-observed-host-path-'))
   resetHostTestOperationIds()
   generation = 0
+  observerCalls = 0
   hostNow = HOST_TEST_NOW
   acquire = vi.fn(async ({ fence, spawnToken }) => ({
     process: { hostId: 'local', pid: 4242, processStartTimeMs: 1_700_000_000_000, spawnToken },
@@ -140,8 +142,9 @@ beforeEach(async () => {
       worktrees: [
         { id: 'workspace-1', repoId: 'repo-1', projectId: null, branch: 'refs/heads/main' }
       ]
-    }),
-    now: () => hostNow
+    })
+    // No injected clock: the host opens journals without one, so rows stamp real time and
+    // Observe must share that clock or its opened-at gate rejects granted rows as stale.
   })
   await service.start()
   observer = observedJournalTraces({
@@ -163,7 +166,13 @@ beforeEach(async () => {
       setOption: vi.fn(async () => undefined)
     },
     journalDatabase: openTestJournalHostDatabase(root),
-    journalTraceObserver: observer,
+    journalTraceObserver: Object.assign(
+      (sessionId: string, journal: ObservedJournal) => {
+        observerCalls += 1
+        observer(sessionId, journal)
+      },
+      { settled: observer.settled }
+    ),
     claimKeyId: 'key-1',
     mintSpawnToken: () => `spawn-${generation + 1}`,
     now: () => hostNow
@@ -231,8 +240,26 @@ describe('an ordinary chat under the installed Observe callback', () => {
       (event): event is Extract<(typeof events)[number], { type: 'settlement' }> =>
         event.type === 'settlement' && event.target === 'turn'
     )
-    // The pre-consent turn is absent; the granted turn settled exactly once.
-    expect(settlements.map((event) => event.outcome)).toEqual(['success'])
+    // The pre-consent turn is absent; the granted turn settled exactly once. Diagnostics
+    // distinguish admission/storage (observer calls, grant state, stored count) from
+    // adapter placement (journal kinds present but no settlement events).
+    const items = journal.snapshot().items
+    const diag = {
+      observerCalls,
+      journalAgent: journal.agent,
+      journalKinds: [...new Set(items.map((item) => item.body.kind))].slice(0, 24),
+      observedAtMin: Math.min(...items.map((item) => item.observedAt)),
+      observedAtMax: Math.max(...items.map((item) => item.observedAt)),
+      eventsStored: events.length,
+      scopes: (await service.status()).scopes.map((scope) => ({
+        agent: scope.agent,
+        observing: scope.state === 'observing'
+      }))
+    }
+    expect(
+      settlements.map((event) => event.outcome),
+      JSON.stringify(diag)
+    ).toEqual(['success'])
     expect(JSON.stringify(events)).not.toContain('off prompt')
     expect(JSON.stringify(events)).not.toContain('on prompt')
 
