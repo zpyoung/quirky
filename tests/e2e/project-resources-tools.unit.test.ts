@@ -1,18 +1,18 @@
 import { readFileSync } from 'node:fs'
 import { expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { toolCatalog, toolResult } from '../../shared/plugins/plugin-tools'
-import { pluginManifestSchema, qualifiedPluginKey } from '../../shared/plugins/plugin-manifest'
-import type { PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
-import { invokePluginCommand } from './plugin-command-invocation'
-import { applyProposal } from '../../../plugins/project-resources/src/agent-resource-commands'
-import { suggestionsToolsCommand } from '../../../plugins/project-resources/src/suggestion-tools'
+import { toolCatalog, toolResult } from '../../src/shared/plugins/plugin-tools'
+import { pluginManifestSchema, qualifiedPluginKey } from '../../src/shared/plugins/plugin-manifest'
+import type { PluginInvocation } from '../../src/shared/plugins/plugin-host-protocol'
+import { invokePluginCommand } from '../../src/main/plugins/plugin-command-invocation'
+import { applyProposal } from '../../plugins/project-resources/src/agent-resource-commands'
+import { suggestionsToolsCommand } from '../../plugins/project-resources/src/suggestion-tools'
 import {
   APP,
   entryOf,
   nextOperation,
   prepareResourceCommands
-} from '../../../plugins/project-resources/src/fixtures/command-caller'
+} from '../../plugins/project-resources/src/fixtures/command-caller'
 
 const { call, context } = prepareResourceCommands()
 const suggestionsTools = suggestionsToolsCommand(applyProposal)
