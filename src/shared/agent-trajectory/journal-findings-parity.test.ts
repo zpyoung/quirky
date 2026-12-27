@@ -212,3 +212,29 @@ describe('a synthetic Pi-shaped peer on the same repeated-failure story', () => 
     expect(journal.failedTools).toBe(peer.failedTools)
   })
 })
+
+describe('parity when metadata is absent or a child is still running', () => {
+  it('reports unknown, never success, for a turn with no outcome row on either agent', () => {
+    for (const agent of JOURNAL_TRAJECTORY_AGENTS) {
+      const journal = new FixtureJournal(agent)
+      const turn = journal.turn('turn-bare', {
+        state: 'running',
+        startedAt: Date.UTC(2026, 11, 24, 10)
+      })
+      journal.prompt('prompt-bare', turn)
+      const findings = findingsOf(eventsOf(agent, journal.items))
+      expect(findings.summaryOutcomes).toEqual(['unknown'])
+      expect(findings.patterns).toEqual([])
+    }
+  })
+
+  it('agrees while a child agent has not reported an outcome yet', () => {
+    const early = JOURNAL_TRAJECTORY_AGENTS.map((agent) => {
+      const reads = journalConformanceReads(agent, 'success')
+      return findingsOf(eventsOf(agent, reads[0] ?? []))
+    })
+    expect(early[1].graphOutcomes).toEqual(early[0].graphOutcomes)
+    expect(early[1].summaryOutcomes).toEqual(early[0].summaryOutcomes)
+    expect(early[1].patterns).toEqual(early[0].patterns)
+  })
+})

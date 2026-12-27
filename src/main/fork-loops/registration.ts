@@ -58,6 +58,9 @@ import type { LoopEvidenceTools, LoopTargets } from './loop-driver'
 import { evaluateIteration } from './loop-evaluator'
 import { createLoopFlowQueries } from './loop-flow-queries'
 import { createLoopFrozenInputs } from './loop-frozen-inputs'
+import { createLoopTrajectoryFindings } from './loop-trajectory-source'
+import { getTraceObservation } from '../trace-observation/runtime-trace-observation'
+import { readAgentSessionRecordStore } from '../runtime/orchestration/structured-session-lineage'
 import { forwardLoopChangesToRenderer } from './loop-ipc-forward'
 import { LoopHistory } from './loop-history'
 import { createLocalLoopFilesystem } from './loop-notes-file'
@@ -351,6 +354,19 @@ export function startLoops(
       },
       ledger,
       attempts,
+      trajectoryFindings: createLoopTrajectoryFindings({
+        traceObservation: () => getTraceObservation(runtime),
+        recordStore: () => readAgentSessionRecordStore(),
+        loopOf: (loopId) => loopStore.getLoop(loopId),
+        attemptsOf: (loopId) => attempts.recent(loopId),
+        budgetStateOf: (loop) => {
+          try {
+            return ledger.read(loop).state
+          } catch {
+            return null
+          }
+        }
+      }),
       agents: agentServices.agents,
       agentServices,
       meterFor,

@@ -8,6 +8,7 @@ import {
 } from './contracts/pipelines-exports-v2'
 import { rechecksReportParams, runsRechecksParams } from './contracts/pipelines-rechecks-v1'
 import type { RunHistoryStore } from './history/run-history'
+import { correlateStageEvidence } from './history/evidence-correlation'
 import { recheckPage } from './replay/recheck-records'
 import { recheckReport } from './replay/recheck-report'
 import { runDetailPageV2, runSnapshotV2, runSummaryV2 } from './replay/run-exports-v2'
@@ -83,7 +84,30 @@ export function registerReplayProviders(
       return null
     }
     runs.replay.recordHistorical(run)
-    return { runId: query.runId, ...runs.replay.ledger.page(projectKey, query) }
+    const page = runs.replay.ledger.page(projectKey, {
+      runId: query.runId,
+      stageId: query.stageId,
+      record: query.record,
+      cursor: query.cursor,
+      limit: query.limit
+    })
+    if (!query.correlation) {
+      return { runId: query.runId, ...page }
+    }
+    const derived = correlateStageEvidence(
+      runs.replay.ledger.records(projectKey, query.runId),
+      query.runId
+    )
+    const truncated = derived.attempts.length > 2048
+    return {
+      runId: query.runId,
+      ...page,
+      correlation: {
+        attempts: derived.attempts.slice(0, 2048),
+        unreadableKeys: derived.unreadableKeys.slice(0, 2048),
+        truncated
+      }
+    }
   })
   read('provide.runs.rechecks', runsRechecksParams, ({ runs }, projectKey, { runId, cursor }) => {
     const run = runs.getRun(projectKey, runId)

@@ -348,6 +348,39 @@ export const evidenceRecordSchema = z.discriminatedUnion('record', [
   unreadableRecordSchema
 ])
 
+/** Whether a check or review still stands against its stage and member's newest output. */
+export const checkStandingSchema = z.enum(['current', 'invalidated', 'unverified-input', 'unknown'])
+
+/** One check or review tied to the digest it tested; standing is derived, never gated on. */
+export const correlatedCheckSchema = z.strictObject({
+  key: pipelineToken,
+  outcome: z.string().max(64),
+  standing: checkStandingSchema,
+  testedDigest: z.string().max(128).nullable()
+})
+export const correlatedReviewSchema = correlatedCheckSchema
+
+/** One stage attempt's correlation across checks, reviews and findings, all digests and keys. */
+export const stageAttemptCorrelationSchema = z.strictObject({
+  runId: pipelineToken,
+  stageId: pipelineStageId,
+  memberKey: pipelineMemberKey,
+  memberHost: z.string().min(1).max(256),
+  attempt: count.nullable(),
+  parentAttemptKey: pipelineToken.nullable(),
+  resetReason: pipelineToken.nullable(),
+  testedDigest: z.string().max(128).nullable(),
+  coverage: z.enum(['complete', 'partial', 'unknown']),
+  checks: z.array(correlatedCheckSchema).max(512),
+  reviews: z.array(correlatedReviewSchema).max(512),
+  findingIds: z.array(pipelineToken).max(512)
+})
+
+export type CheckStanding = z.infer<typeof checkStandingSchema>
+export type CorrelatedCheck = z.infer<typeof correlatedCheckSchema>
+export type CorrelatedReview = z.infer<typeof correlatedReviewSchema>
+export type StageAttemptCorrelation = z.infer<typeof stageAttemptCorrelationSchema>
+
 export type ArtifactRef = z.infer<typeof artifactRefSchema>
 export type WorkerArtifactRef = z.infer<typeof workerArtifactRefSchema>
 export type RunLineage = z.infer<typeof runLineageSchema>

@@ -89,7 +89,7 @@ function scenario(): EvidenceRecord[] {
 
 describe('correlateStageEvidence', () => {
   it('links only the fresh verification to the corrected artifact', () => {
-    const { attempts, unreadableKeys } = correlateStageEvidence(scenario())
+    const { attempts, unreadableKeys } = correlateStageEvidence(scenario(), 'run_replay')
 
     expect(unreadableKeys).toEqual(['bad_1'])
     expect(attempts.map(({ memberKey, attempt }) => [memberKey, attempt])).toEqual([
@@ -98,6 +98,7 @@ describe('correlateStageEvidence', () => {
       ['web', 3]
     ])
     const [first, correction] = attempts
+    expect(first.runId).toBe('run_replay')
     expect(first.coverage).toBe('complete')
     expect(first.testedDigest).toBe(HEAD_C)
     expect(first.checks).toEqual([
@@ -117,7 +118,7 @@ describe('correlateStageEvidence', () => {
   })
 
   it('reports a missing child trace at partial coverage instead of dropping it', () => {
-    const { attempts } = correlateStageEvidence(scenario())
+    const { attempts } = correlateStageEvidence(scenario(), 'run_replay')
     const missing = attempts.find(({ memberKey }) => memberKey === 'web')
 
     expect(missing?.coverage).toBe('partial')
@@ -127,6 +128,64 @@ describe('correlateStageEvidence', () => {
   })
 
   it('answers empty for no records, with nothing unreadable', () => {
-    expect(correlateStageEvidence([])).toEqual({ attempts: [], unreadableKeys: [] })
+    expect(correlateStageEvidence([], 'run_replay')).toEqual({ attempts: [], unreadableKeys: [] })
+  })
+})
+
+describe('correlateStageEvidence across stages and delivery orders', () => {
+  function withExtra(mutate: (records: EvidenceRecord[]) => EvidenceRecord[]): EvidenceRecord[] {
+    const records = scenario()
+    return mutate(records)
+  }
+
+  function clonedOutput(records: EvidenceRecord[], key: string) {
+    const output = records.find((record) => record.record === 'output' && record.key === 'out_2')
+    if (!output || output.record !== 'output') {
+      throw new Error('scenario lost its corrected output')
+    }
+    const copy = clone(output)
+    copy.key = key
+    return copy
+  }
+
+  it('never compares heads across stages', () => {
+    const records = withExtra((all) => {
+      const laterStage = clonedOutput(all, 'out_review')
+      laterStage.stageId = 'review'
+      laterStage.head = 'd'.repeat(40)
+      return [...all, laterStage]
+    })
+    const { attempts } = correlateStageEvidence(records, 'run_replay')
+    const fresh = attempts
+      .find(({ stageId, attempt }) => stageId === 'build' && attempt === 2)
+      ?.checks.find(({ key }) => key === 'chk_fresh')
+    expect(fresh?.standing).toBe('current')
+    const review = attempts.find(({ stageId }) => stageId === 'review')
+    expect(review?.testedDigest).toBe('d'.repeat(40))
+  })
+
+  it('keeps the newest head when records arrive out of order', () => {
+    const records = scenario().toReversed()
+    const { attempts } = correlateStageEvidence(records, 'run_replay')
+    const byKey = new Map(
+      attempts.flatMap(({ checks }) => checks.map((check) => [check.key, check.standing]))
+    )
+    expect(byKey.get('chk_first')).toBe('invalidated')
+    expect(byKey.get('chk_fresh')).toBe('current')
+  })
+
+  it('reports conflicting newest outputs at partial coverage with unknown standing', () => {
+    const records = withExtra((all) => {
+      const conflict = clonedOutput(all, 'out_conflict')
+      conflict.head = 'e'.repeat(40)
+      return [...all, conflict]
+    })
+    const { attempts } = correlateStageEvidence(records, 'run_replay')
+    const hit = attempts.find(
+      ({ stageId, attempt, checks }) =>
+        stageId === 'build' && attempt === 2 && checks.some(({ key }) => key === 'chk_fresh')
+    )
+    expect(hit?.coverage).toBe('partial')
+    expect(hit?.checks.find(({ key }) => key === 'chk_fresh')?.standing).toBe('unknown')
   })
 })

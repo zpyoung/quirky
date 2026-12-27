@@ -185,6 +185,28 @@ describe('trajectory progress bridge', () => {
     expect(finding.resolution?.kind).toBe('relevant-success')
   })
 
+  it('flags overlapping child starts and clears them on completion', () => {
+    const childStarted = (id: string, attempt: string) =>
+      event(id, {
+        type: 'child',
+        phase: 'started',
+        child: { host: 'local', session: 'session-1', run: 'run-1', attempt }
+      })
+    const childEnded = (id: string, attempt: string) =>
+      event(id, {
+        type: 'child',
+        phase: 'ended',
+        child: { host: 'local', session: 'session-1', run: 'run-1', attempt },
+        outcome: 'success'
+      })
+    const overlapping = [childStarted('k1', 'child-a'), childStarted('k2', 'child-b')]
+    expect(patternsOf(overlapping)).toEqual(['overlapping-delegation'])
+    const settled = [...overlapping, childEnded('k3', 'child-a'), childEnded('k4', 'child-b')]
+    const [finding] = trajectoryProgressFindings(settled, binding).findings
+    expect(finding.pattern).toBe('overlapping-delegation')
+    expect(finding.status).toBe('recovered')
+  })
+
   it('feeds referee signals only through the loop own attempt names', () => {
     const named = loopTrajectoryBinding('loop-1', 'obj-1', null, {
       attemptOf: () => '2.1'
