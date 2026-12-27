@@ -213,8 +213,11 @@ test('managed Pi request carries only permitted resource text, across revocation
           // model until the owner approves it in the Context dialog.
           await send(page, chat, 'propose that imports take their limit from the settings')
           await expectReply(chat, 'Proposed.')
-          await send(page, chat, 'what did you get')
-          await expectReply(chat, 'Stand-in reply to: what did you get')
+          await send(page, chat, 'what imports limit settings did you get first')
+          await expectReply(
+            chat,
+            'Stand-in reply to: what imports limit settings did you get first'
+          )
           expect(latestRequest()).not.toContain(KNOWLEDGE)
 
           await chat.getByRole('button', { name: 'Context', exact: true }).click()
@@ -231,8 +234,8 @@ test('managed Pi request carries only permitted resource text, across revocation
           await page.keyboard.press('Escape')
           await expect(page.getByRole('dialog', { name: 'Pinned context' })).toBeHidden()
 
-          await send(page, chat, 'what did you get')
-          await expectReply(chat, 'Stand-in reply to: what did you get')
+          await send(page, chat, 'what imports limit settings came through now')
+          await expectReply(chat, 'Stand-in reply to: what imports limit settings came through now')
           expect(latestRequest()).toContain(KNOWLEDGE)
 
           // Revocation re-resolves on the next request: the required text is gone.
