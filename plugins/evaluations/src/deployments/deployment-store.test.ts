@@ -501,6 +501,9 @@ describe('shadow, trial and rollback', () => {
       isNew: false,
       assignment: { arm: 'shadow' }
     })
+    // Only one deployment per prior selection and scoring may be active: stop this one
+    // so the expiry and window scenarios below open as the single authority in turn.
+    expect(stopDeployment(records, driftKey, reviewer, 340)).toMatchObject({ ok: true })
 
     // Expiry: no new assignment after the reviewer's approval runs out.
     const expiryKey = deploymentKey('folder:/work', 'deployment-expiry')

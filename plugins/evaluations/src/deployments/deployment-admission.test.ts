@@ -22,6 +22,8 @@ import {
   saveMeasuredTrial
 } from '../experiments/measured-approval'
 import { TRIAL_CONTRACTS, type TrialAccessSupport } from '../experiments/measured-guarantees'
+import { fixturePlan } from '../experiments/experiment-fixtures'
+import { openExperiment, saveVerdicts } from '../experiments/experiment-runner'
 import { openRecords } from '../records/sealed-records'
 import { readableRecords } from '../records/readable-records.fixture'
 import type { EvaluationRecords } from '../records/evaluation-records'
@@ -871,6 +873,19 @@ describe('admission commands', () => {
       deploymentId: 'admission-cmd-1'
     })
     const key = deploymentKey(projectKey, 'admission-cmd-1')
+    // Persist the exact qualifying verdict in a stored run, as real qualification leaves
+    // it, so the panel's findVerdict traces the same digest the snapshot pins.
+    const opened = openExperiment(
+      records,
+      { nature: 'simulated', enforcesLimits: true },
+      { projectKey, operationId: 'admission-seed', draft: fixturePlan() },
+      1
+    )
+    if (!opened.ok) {
+      throw new Error('experiment_not_opened')
+    }
+    saveVerdicts(records, projectKey, opened.digest, [verdictOf()], 10)
+    saveBinding(records)
     expect(qualifyDeployment(records, key, verdictOf(), owner, 400).ok).toBe(true)
     expect(approveLiveTrial(records, key, owner, 500, false).ok).toBe(true)
     // The panel proves neither an active-correction state nor current providers, so its
