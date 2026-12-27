@@ -380,7 +380,11 @@ test('managed Pi request carries only permitted resource text, across revocation
           expect(standIn.prompts().join('\n')).not.toContain('/compact')
 
           // Fork launches a fresh Pi process from the same session file; it re-resolves too.
-          await second.getByRole('button', { name: 'Fork' }).click()
+          // Per-message fork buttons share the accessible name, so the whole-chat header
+          // button is the one titled for forking this chat.
+          const forkButton = second.locator('button[title="Fork this chat"]')
+          await expect(forkButton).toHaveCount(1)
+          await forkButton.click()
           await expect
             .poll(() => standIn.chatLaunches().some((args) => args.includes('--fork')), {
               timeout: 30_000
