@@ -6,6 +6,8 @@ import {
   AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_CLEANUP_METHOD,
   AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_METHOD,
   AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORTS_METHOD,
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_METHOD,
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_SET_METHOD,
   AGENT_SESSION_CANDIDATE_CHECKPOINT_PREVIEW_METHOD,
   AGENT_SESSION_CANDIDATE_CHECKPOINT_PROMOTE_METHOD,
   AGENT_SESSION_CANDIDATE_CHECKPOINT_RECORD_METHOD,
@@ -14,6 +16,8 @@ import {
   AgentSessionCandidateCheckpointExportCleanupParams,
   AgentSessionCandidateCheckpointExportParams,
   AgentSessionCandidateCheckpointExportsParams,
+  AgentSessionCandidateCheckpointObjectiveParams,
+  AgentSessionCandidateCheckpointObjectiveSetParams,
   AgentSessionCandidateCheckpointPreviewParams,
   AgentSessionCandidateCheckpointPromoteParams,
   AgentSessionCandidateCheckpointRecordParams,
@@ -122,6 +126,26 @@ export const STRUCTURED_AGENT_SESSION_CANDIDATE_CHECKPOINT_METHODS = [
       requireCandidateCheckpointClient(ctx)
       const host = await requireInstalledStructuredHost(ctx, params.sessionId)
       return host.candidateCheckpoints.cleanupExport(params)
+    }
+  }),
+  defineMethod({
+    name: AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_METHOD,
+    permission: 'workspace',
+    params: AgentSessionCandidateCheckpointObjectiveParams,
+    handler: async (params, ctx) => {
+      requireCandidateCheckpointClient(ctx)
+      const host = await requireInstalledStructuredHost(ctx, params.sessionId)
+      return host.candidateCheckpoints.objective(params)
+    }
+  }),
+  defineMethod({
+    name: AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_SET_METHOD,
+    permission: 'workspace',
+    params: AgentSessionCandidateCheckpointObjectiveSetParams,
+    handler: async (params, ctx) => {
+      requireCandidateCheckpointClient(ctx)
+      const host = await requireInstalledStructuredHost(ctx, params.sessionId)
+      return host.candidateCheckpoints.setObjective(params)
     }
   })
 ]

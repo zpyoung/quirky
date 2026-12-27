@@ -183,6 +183,52 @@ describe('candidate list', () => {
       expect.objectContaining({ sessionId: 'session-1', objectiveRevision: 'pi-objective-v1' })
     ])
   })
+
+  it('starts a new objective only after an explicit say-so, naming the current revision', async () => {
+    let advanced = false
+    show({
+      answer: (method, params) => {
+        if (method === 'agentSession.candidateCheckpointObjective') {
+          return advanced
+            ? {
+                current: { revision: 'host-obj-1', label: null, seq: 1, at: 1 },
+                objectives: [
+                  { revision: 'pi-objective-v1', label: null, seq: 0, at: null },
+                  { revision: 'host-obj-1', label: null, seq: 1, at: 1 }
+                ]
+              }
+            : {
+                current: { revision: 'pi-objective-v1', label: null, seq: 0, at: null },
+                objectives: [{ revision: 'pi-objective-v1', label: null, seq: 0, at: null }]
+              }
+        }
+        if (method === 'agentSession.candidateCheckpointObjectiveSet') {
+          advanced = true
+          return {
+            ok: true,
+            objective: { revision: 'host-obj-1', label: null, seq: 1, at: 1 }
+          }
+        }
+        if (method === 'agentSession.candidateCheckpoints') {
+          return listOf(
+            params.objectiveRevision === 'host-obj-1'
+              ? []
+              : [candidateView(1, { roles: ['baseline'] })]
+          )
+        }
+        return undefined
+      }
+    })
+    expect(await screen.findByText('Objective: Initial objective')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Start a new objective' }))
+    expect(await screen.findByText(/starts empty/)).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Start new objective' }))
+    await waitFor(() => expect(screen.getByText(/New objective started/)).toBeVisible())
+    expect(fakeHost.calls('agentSession.candidateCheckpointObjectiveSet')).toEqual([
+      expect.objectContaining({ sessionId: 'session-1', expectedCurrent: 'pi-objective-v1' })
+    ])
+    expect(screen.queryByText('Candidate 1')).toBeNull()
+  })
 })
 
 describe('preview and restore', () => {

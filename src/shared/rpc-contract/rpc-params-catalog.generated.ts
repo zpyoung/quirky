@@ -842,6 +842,8 @@ import {
   AgentSessionCandidateCheckpointExportCleanupParams,
   AgentSessionCandidateCheckpointExportParams,
   AgentSessionCandidateCheckpointExportsParams,
+  AgentSessionCandidateCheckpointObjectiveParams,
+  AgentSessionCandidateCheckpointObjectiveSetParams,
   AgentSessionCandidateCheckpointPreviewParams,
   AgentSessionCandidateCheckpointPromoteParams,
   AgentSessionCandidateCheckpointRecordParams,
@@ -1086,6 +1088,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.candidateCheckpointExportCleanup':
     AgentSessionCandidateCheckpointExportCleanupParams,
   'agentSession.candidateCheckpointExports': AgentSessionCandidateCheckpointExportsParams,
+  'agentSession.candidateCheckpointObjective': AgentSessionCandidateCheckpointObjectiveParams,
+  'agentSession.candidateCheckpointObjectiveSet': AgentSessionCandidateCheckpointObjectiveSetParams,
   'agentSession.candidateCheckpointPreview': AgentSessionCandidateCheckpointPreviewParams,
   'agentSession.candidateCheckpointPromote': AgentSessionCandidateCheckpointPromoteParams,
   'agentSession.candidateCheckpointRecord': AgentSessionCandidateCheckpointRecordParams,

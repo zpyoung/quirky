@@ -8,6 +8,8 @@ import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import type {
   PiCandidateList,
+  PiCandidateObjectiveSetResult,
+  PiCandidateObjectiveState,
   PiCandidatePreview,
   PiCandidateRecordResult,
   PiCandidateRefusal,
@@ -32,7 +34,12 @@ import {
   snapshotWorkspaceTree,
   type HeldCandidateTree
 } from './pi-candidate-checkpoint-tree'
-import { planCandidateRestore, type Plan, type PlannedFile } from './pi-candidate-restore-plan'
+import {
+  candidateObjectiveState,
+  currentCandidateObjectiveRevision,
+  setCandidateObjective
+} from './pi-candidate-objective-authority'
+import { planCandidateRestore, selectPlannedRestoreFiles } from './pi-candidate-restore-plan'
 import {
   applyCandidateRestore,
   settleCandidateRestore,
@@ -121,6 +128,28 @@ export class PiCandidateCheckpoints {
     })
   }
 
+  /** The host's objective state for one chat, or null when the chat is not on this host. */
+  async objectiveState(sessionId: string): Promise<PiCandidateObjectiveState | null> {
+    const workspace = await this.deps.workspace(sessionId).catch(() => null)
+    if (!workspace) {
+      return null
+    }
+    return candidateObjectiveState(this.deps.records, sessionId, workspace.id)
+  }
+
+  /** Sets or advances the chat's objective on the owner's explicit choice; see
+   *  `setCandidateObjective` in pi-candidate-objective-authority. */
+  async setObjective(
+    sessionId: string,
+    args: { expectedCurrent: string | null; label?: string | null }
+  ): Promise<PiCandidateObjectiveSetResult> {
+    const workspace = await this.deps.workspace(sessionId).catch(() => null)
+    if (!workspace) {
+      return refused('gone')
+    }
+    return setCandidateObjective(this.deps.records, sessionId, workspace.id, args)
+  }
+
   /**
    * Pins the workspace as it stands now, for one objective revision. The same tree pinned twice
    * in a row is one candidate. Recording never promotes: only `promote`, on host-resolved proof,
@@ -142,6 +171,12 @@ export class PiCandidateCheckpoints {
       sessionId,
       workspaceId: workspace.id,
       objectiveRevision: args.objectiveRevision
+    }
+    if (
+      args.objectiveRevision !==
+      currentCandidateObjectiveRevision(this.deps.records, sessionId, workspace.id)
+    ) {
+      return refused('stale-objective')
     }
     const tree = await snapshotWorkspaceTree(folder)
     if (tree) {
@@ -223,6 +258,12 @@ export class PiCandidateCheckpoints {
     const workspace = await this.deps.workspace(sessionId).catch(() => null)
     if (!workspace) {
       return refused('gone')
+    }
+    if (
+      args.objectiveRevision !==
+      currentCandidateObjectiveRevision(this.deps.records, sessionId, workspace.id)
+    ) {
+      return refused('stale-objective')
     }
     const key: CandidateKey = {
       sessionId,
@@ -328,6 +369,12 @@ export class PiCandidateCheckpoints {
     if (!workspace) {
       return refused('gone')
     }
+    if (
+      objectiveRevision !==
+      currentCandidateObjectiveRevision(this.deps.records, sessionId, workspace.id)
+    ) {
+      return refused('stale-objective')
+    }
     const key: CandidateKey = { sessionId, workspaceId: workspace.id, objectiveRevision }
     const candidate = this.deps.records.getCandidate(key, candidateSeq)
     if (!candidate) {
@@ -418,7 +465,11 @@ export class PiCandidateCheckpoints {
       if (plan.token !== shown.token) {
         return refused('changed')
       }
-      const selected = this.select(plan, args.paths ?? null, args.includeNotOwned ?? false)
+      const selected = selectPlannedRestoreFiles(
+        plan,
+        args.paths ?? null,
+        args.includeNotOwned ?? false
+      )
       if (!selected) {
         return refused('changed')
       }
@@ -440,45 +491,6 @@ export class PiCandidateCheckpoints {
     })
   }
 
-  /** Files a restore may write: Pi's own by default; anyone else's only when the person asked
-   *  for them by name and said to include files Quirky cannot prove Pi changed. */
-  private select(
-    plan: Plan,
-    paths: readonly string[] | null,
-    includeNotOwned: boolean
-  ): PlannedFile[] | null {
-    const wanted = paths ? new Set(paths) : null
-    const selected: PlannedFile[] = []
-    for (const file of plan.files) {
-      if (file.state === 'blocked' || !file.disk) {
-        if (wanted?.has(file.path)) {
-          return null
-        }
-        continue
-      }
-      if (wanted) {
-        if (!wanted.has(file.path)) {
-          continue
-        }
-        if (file.state === 'needs-consent' && !includeNotOwned) {
-          return null
-        }
-      } else if (file.state === 'needs-consent') {
-        // unowned files are restored only when named; a blanket include is never enough
-        continue
-      }
-      selected.push(file)
-    }
-    if (wanted) {
-      for (const path of wanted) {
-        if (!plan.files.some((f) => f.path === path)) {
-          return null
-        }
-      }
-    }
-    return selected
-  }
-
   private transactionDeps(candidate: StoredCandidate): CandidateRestoreDeps {
     return {
       records: this.deps.records,
@@ -493,10 +505,24 @@ export class PiCandidateCheckpoints {
     }
   }
 
-  /** What a request that already ran was told; null when it changed nothing. */
-  answerOf(sessionId: string, operationId: string): PiCandidateRestoreResult | null {
+  /** What a request that already ran was told; null when it changed nothing, or when the stored
+   *  restore belongs to another objective revision or candidate than the replay now names. */
+  answerOf(
+    sessionId: string,
+    operationId: string,
+    args?: { objectiveRevision: string; candidate: number }
+  ): PiCandidateRestoreResult | null {
     const known = this.deps.records.byOperation(sessionId, operationId)
-    return known && known.state !== 'applying' ? resultOfRestore(known) : null
+    if (!known || known.state === 'applying') {
+      return null
+    }
+    if (
+      args &&
+      (known.objectiveRevision !== args.objectiveRevision || known.candidateSeq !== args.candidate)
+    ) {
+      return null
+    }
+    return resultOfRestore(known)
   }
 
   /** Puts back every restore still writing when Quirky stopped. Safe to call again after a failure. */

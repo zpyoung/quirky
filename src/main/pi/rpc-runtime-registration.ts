@@ -79,7 +79,13 @@ function createPiRpcAdapter(
       if (!host) {
         return null
       }
-      const objectiveRevision = piCandidateObjectiveRevision()
+      let objectiveRevision = piCandidateObjectiveRevision()
+      try {
+        const objective = await host.candidateCheckpoints.objective({ sessionId })
+        objectiveRevision = objective.current.revision
+      } catch {
+        // an older host surface without the objective read keeps the legacy revision
+      }
       const listed = await host.candidateCheckpoints
         .list({ sessionId, objectiveRevision })
         .catch(() => null)

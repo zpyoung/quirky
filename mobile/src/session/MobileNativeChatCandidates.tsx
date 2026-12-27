@@ -18,6 +18,7 @@ import {
   mobileCandidateRoleWords
 } from './candidates/mobile-candidate-words'
 import {
+  mobileObjectiveName,
   useMobileCandidateCheckpoints,
   type MobileCandidates
 } from './candidates/use-mobile-candidate-checkpoints'
@@ -157,6 +158,11 @@ export function MobileNativeChatCandidates({
   const translate = useMobileTranslation()
   const candidates = useMobileCandidateCheckpoints(source, busy)
   const [open, setOpen] = useState(false)
+  const [confirmingObjective, setConfirmingObjective] = useState(false)
+  const viewingEarlier =
+    candidates.objectiveState !== null &&
+    candidates.viewRevision !== null &&
+    candidates.viewRevision !== candidates.objectiveState.current.revision
   const sheetScroll = useRef<ScrollView>(null)
   const { list, exports: copies, loading, busy: running, outcome, preview } = candidates
   const working = running !== null
@@ -200,9 +206,111 @@ export function MobileNativeChatCandidates({
               {mobileCandidateOutcomeWords(translate, outcome)}
             </Text>
           ) : null}
+          {candidates.objectiveState ? (
+            <>
+              <Text style={styles.muted}>
+                {translate('components.chat.candidates.objective', 'Objective: {{name}}', {
+                  name: mobileObjectiveName(candidates.objectiveState.current, {
+                    initial: translate(
+                      'components.chat.candidates.initialObjective',
+                      'Initial objective'
+                    ),
+                    numbered: (seq) =>
+                      translate('components.chat.candidates.objectiveNumber', 'Objective {{seq}}', {
+                        seq
+                      })
+                  })
+                })}
+              </Text>
+              {viewingEarlier ? (
+                <>
+                  <Text style={styles.muted}>
+                    {translate(
+                      'components.chat.candidates.viewingEarlier',
+                      'Viewing an earlier objective. Its candidates stay browsable and copyable.'
+                    )}
+                  </Text>
+                  <ActionRow
+                    label={translate(
+                      'components.chat.candidates.backToCurrent',
+                      'Back to current objective'
+                    )}
+                    disabled={working}
+                    onPress={() => candidates.viewObjective(null)}
+                  />
+                </>
+              ) : confirmingObjective ? (
+                <>
+                  <Text style={styles.muted}>
+                    {translate(
+                      'components.chat.candidates.confirmObjective',
+                      'Start a new objective? Candidates, verification and restores stay under the current one; the new objective starts empty.'
+                    )}
+                  </Text>
+                  <ActionRow
+                    label={translate(
+                      'components.chat.candidates.startObjective',
+                      'Start new objective'
+                    )}
+                    disabled={working}
+                    onPress={() => {
+                      setConfirmingObjective(false)
+                      candidates.advanceObjective()
+                    }}
+                  />
+                  <ActionRow
+                    label={translate('components.chat.candidates.cancelPreview', 'Cancel')}
+                    disabled={working}
+                    onPress={() => setConfirmingObjective(false)}
+                  />
+                </>
+              ) : (
+                <>
+                  <ActionRow
+                    label={translate(
+                      'components.chat.candidates.newObjective',
+                      'Start a new objective'
+                    )}
+                    disabled={working}
+                    onPress={() => setConfirmingObjective(true)}
+                  />
+                  {candidates.objectiveState.objectives
+                    .filter(
+                      (objective) =>
+                        objective.revision !== candidates.objectiveState?.current.revision
+                    )
+                    .map((objective) => (
+                      <ActionRow
+                        key={objective.revision}
+                        label={translate(
+                          'components.chat.candidates.earlierObjective',
+                          'Earlier: {{name}}',
+                          {
+                            name: mobileObjectiveName(objective, {
+                              initial: translate(
+                                'components.chat.candidates.initialObjective',
+                                'Initial objective'
+                              ),
+                              numbered: (seq) =>
+                                translate(
+                                  'components.chat.candidates.objectiveNumber',
+                                  'Objective {{seq}}',
+                                  { seq }
+                                )
+                            })
+                          }
+                        )}
+                        disabled={working}
+                        onPress={() => candidates.viewObjective(objective.revision)}
+                      />
+                    ))}
+                </>
+              )}
+            </>
+          ) : null}
           <ActionRow
             label={translate('components.chat.candidates.record', 'Record candidate now')}
-            disabled={working || loading}
+            disabled={working || loading || viewingEarlier}
             onPress={candidates.record}
           />
           {loading ? (

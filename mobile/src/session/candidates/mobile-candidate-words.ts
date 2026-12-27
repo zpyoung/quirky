@@ -61,6 +61,11 @@ export function mobileCandidateRefusalWords(
         'components.chat.candidates.interrupted',
         'The restore was interrupted. The host puts the files back before it answers again.'
       )
+    case 'stale-objective':
+      return translate(
+        'components.chat.candidates.staleObjective',
+        'That candidate belongs to an earlier objective. It stays browsable and copyable, but it cannot be restored or marked best verified under this objective.'
+      )
     case 'unrecognized':
       return translate(
         'components.chat.candidates.unrecognized',
@@ -101,6 +106,11 @@ export function mobileCandidateOutcomeWords(
       return translate('components.chat.candidates.exported', 'Copy made at {{path}}.', {
         path: outcome.path
       })
+    case 'objective':
+      return translate(
+        'components.chat.candidates.objectiveStarted',
+        'New objective started. Earlier candidates stay under the previous objective.'
+      )
     case 'cleaned':
       return translate('components.chat.candidates.cleaned', 'That copy is gone.')
     case 'dirty':

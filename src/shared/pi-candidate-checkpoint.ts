@@ -114,10 +114,12 @@ const REFUSALS = [
   'unavailable',
   'write-failed',
   'interrupted',
+  'stale-objective',
   'unrecognized'
 ] as const
 /** `changed`: not what the preview showed, files included. `unsaved`: an editor holds text nobody
- *  saved. `unrecognized`: a reason from a newer host. */
+ *  saved. `stale-objective`: the revision named is not the host's current objective revision for
+ *  this chat. `unrecognized`: a reason from a newer host. */
 export type PiCandidateRefusal = (typeof REFUSALS)[number]
 const Refusal = openEnum(REFUSALS, 'unrecognized')
 
@@ -239,6 +241,39 @@ export const PiCandidateRecordResultSchema: z.ZodType<PiCandidateRecordResult> =
     z.object({ ok: z.literal(false), reason: Refusal }).strict()
   ])
 
+/** One objective revision a chat's candidates are kept under. Host-set objectives count from 1;
+ *  the legacy initial objective candidates recorded before any explicit choice carry is seq 0. */
+export const PiCandidateObjectiveViewSchema = z
+  .object({
+    revision: z.string().min(1),
+    label: z.string().nullable(),
+    seq: z.number().int().nonnegative(),
+    at: z.number().int().nonnegative().nullable()
+  })
+  .strict()
+export type PiCandidateObjectiveView = z.infer<typeof PiCandidateObjectiveViewSchema>
+
+/** The host's current objective revision for one chat, and every revision worth browsing: the
+ *  legacy initial objective while it is current or still holds candidates, then each explicit
+ *  objective the owner set, oldest first. */
+export const PiCandidateObjectiveStateSchema = z
+  .object({
+    current: PiCandidateObjectiveViewSchema,
+    objectives: z.array(PiCandidateObjectiveViewSchema)
+  })
+  .strict()
+export type PiCandidateObjectiveState = z.infer<typeof PiCandidateObjectiveStateSchema>
+
+export type PiCandidateObjectiveSetResult =
+  | { ok: true; objective: PiCandidateObjectiveView }
+  | { ok: false; reason: PiCandidateRefusal }
+
+export const PiCandidateObjectiveSetResultSchema: z.ZodType<PiCandidateObjectiveSetResult> =
+  z.discriminatedUnion('ok', [
+    z.object({ ok: z.literal(true), objective: PiCandidateObjectiveViewSchema }).strict(),
+    z.object({ ok: z.literal(false), reason: Refusal }).strict()
+  ])
+
 /** Why `reference` may no longer be acted on, or null while it still names the live candidate. */
 export function staleCandidateReason(
   reference: PiCandidateReference,
@@ -266,10 +301,12 @@ export function staleCandidateReason(
 }
 
 /**
- * The one objective revision plain Pi chats record candidate checkpoints under (the merged
- * candidate-checkpoint contract desktop and mobile recorders use). Checkpoint lookup for
- * recovery must use exactly this revision and refuse stale ones: it must never fall back to
- * another revision, and it is distinct from any chat observer's own objective identity.
+ * The legacy initial objective revision: the one revision plain Pi chats recorded candidate
+ * checkpoints under before the host kept an explicit objective per chat. The host treats it as
+ * current only until the owner explicitly sets an objective, and candidates recorded under it
+ * stay browsable afterwards. It is never the authority for a chat whose owner has moved on, and
+ * it is distinct from any chat observer's own objective identity, which advances on every user
+ * message and resets with the process.
  */
 export function piCandidateObjectiveRevision(): string {
   return 'pi-objective-v1'

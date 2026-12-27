@@ -56,6 +56,9 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSession.candidateCheckpointExport',
   'agentSession.candidateCheckpointExports',
   'agentSession.candidateCheckpointExportCleanup',
+  // The host's current objective revision for this chat, and starting a new one.
+  'agentSession.candidateCheckpointObjective',
+  'agentSession.candidateCheckpointObjectiveSet',
   // Go on with a stalled chat's request in a new chat: what that would carry over, and doing it.
   'agentSession.freshStartPreview',
   'agentSession.freshStart',

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
   PiCandidateExportView,
   PiCandidateList,
+  PiCandidateObjectiveState,
+  PiCandidateObjectiveView,
   PiCandidateRefusal
 } from '../../../../src/shared/pi-candidate-checkpoint'
 import {
@@ -12,12 +14,14 @@ import {
 import {
   cleanupMobileCandidateExport,
   exportMobileCandidate,
+  getMobileCandidateObjectiveState,
   listMobileCandidateExports,
   listMobileCandidates,
   previewMobileCandidate,
   promoteMobileCandidate,
   recordMobileCandidate,
-  restoreMobileCandidate
+  restoreMobileCandidate,
+  setMobileCandidateObjective
 } from './mobile-candidate-checkpoints-client'
 import type { MobileCandidateSource } from './mobile-candidate-source'
 
@@ -29,6 +33,7 @@ export type MobileCandidateOutcome =
   | { kind: 'restored'; restored: number; leftAlone: number }
   | { kind: 'exported'; path: string }
   | { kind: 'cleaned' }
+  | { kind: 'objective' }
   | { kind: 'dirty' }
 
 export type MobileCandidates = {
@@ -42,6 +47,10 @@ export type MobileCandidates = {
   includeNotOwned: boolean
   restoreSelection: { paths: string[]; includeNotOwned: boolean } | null
   candidateExports: boolean
+  objectiveState: PiCandidateObjectiveState | null
+  viewRevision: string | null
+  viewObjective: (revision: string | null) => void
+  advanceObjective: () => void
   reload: () => Promise<void>
   record: () => void
   promote: (candidate: number) => void
@@ -52,6 +61,14 @@ export type MobileCandidates = {
   confirmRestore: () => void
   exportCandidate: (candidate: number) => void
   cleanup: (candidateExport: PiCandidateExportView) => void
+}
+
+/** The display name of one objective revision; the caller supplies the words. */
+export function mobileObjectiveName(
+  objective: PiCandidateObjectiveView,
+  words: { initial: string; numbered: (seq: number) => string }
+): string {
+  return objective.label ?? (objective.seq === 0 ? words.initial : words.numbered(objective.seq))
 }
 
 /** One chat's candidates on this phone: read when the chat stops working, acted on by press. */
@@ -67,21 +84,28 @@ export function useMobileCandidateCheckpoints(
   const [preview, setPreview] = useState<ShownPreview | null>(null)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [includeNotOwned, setIncludeNotOwned] = useState(false)
+  const [objectiveState, setObjectiveState] = useState<PiCandidateObjectiveState | null>(null)
+  const [viewRevision, setViewRevision] = useState<string | null>(null)
   /** A read that started before an action must not undo it on screen. */
   const newest = useRef(0)
 
   const reload = useCallback(async (): Promise<void> => {
     const order = ++newest.current
+    const state = await getMobileCandidateObjectiveState(source)
+    if (order === newest.current) {
+      setObjectiveState(state)
+    }
+    const viewed = viewRevision ?? state?.current.revision
     const [next, nextExports] = await Promise.all([
-      listMobileCandidates(source),
-      source.candidateExports ? listMobileCandidateExports(source) : Promise.resolve(null)
+      listMobileCandidates(source, viewed),
+      source.candidateExports ? listMobileCandidateExports(source, viewed) : Promise.resolve(null)
     ])
     if (order === newest.current) {
       setList(next)
       setExports(nextExports?.exports ?? [])
       setLoading(false)
     }
-  }, [source])
+  }, [source, viewRevision])
 
   useEffect(() => {
     if (!busy) {
@@ -102,9 +126,33 @@ export function useMobileCandidateCheckpoints(
     }
   }, [])
 
+  const viewedRevision = viewRevision ?? objectiveState?.current.revision
+
+  const viewObjective = useCallback((revision: string | null) => {
+    setViewRevision(revision)
+    setPreview(null)
+  }, [])
+
+  const advanceObjective = useCallback(() => {
+    void run('objective', async () => {
+      if (!objectiveState) {
+        return
+      }
+      const reply = await setMobileCandidateObjective(source, objectiveState.current.revision)
+      if (!reply.ok) {
+        setOutcome({ kind: 'refusal', reason: reply.reason })
+        return
+      }
+      setViewRevision(null)
+      setPreview(null)
+      setOutcome({ kind: 'objective' })
+      await reload()
+    })
+  }, [objectiveState, reload, run, source])
+
   const record = useCallback(() => {
     void run('record', async () => {
-      const reply = await recordMobileCandidate(source)
+      const reply = await recordMobileCandidate(source, objectiveState?.current.revision)
       setOutcome(
         reply.ok
           ? { kind: 'recorded', seq: reply.candidate.reference.candidate }
@@ -112,12 +160,12 @@ export function useMobileCandidateCheckpoints(
       )
       await reload()
     })
-  }, [reload, run, source])
+  }, [objectiveState, reload, run, source])
 
   const promote = useCallback(
     (candidate: number) => {
       void run(`promote-${candidate}`, async () => {
-        const reply = await promoteMobileCandidate(source, candidate)
+        const reply = await promoteMobileCandidate(source, candidate, viewedRevision)
         setOutcome(
           reply.ok
             ? { kind: 'promoted', seq: reply.candidate.reference.candidate }
@@ -126,13 +174,13 @@ export function useMobileCandidateCheckpoints(
         await reload()
       })
     },
-    [reload, run, source]
+    [reload, run, source, viewedRevision]
   )
 
   const showPreview = useCallback(
     (candidate: number) => {
       void run(`preview-${candidate}`, async () => {
-        const reply = await previewMobileCandidate(source, candidate)
+        const reply = await previewMobileCandidate(source, candidate, viewedRevision)
         if (!reply.ok) {
           setOutcome({ kind: 'refusal', reason: reply.reason })
           return
@@ -142,7 +190,7 @@ export function useMobileCandidateCheckpoints(
         setIncludeNotOwned(false)
       })
     },
-    [run, source]
+    [run, source, viewedRevision]
   )
 
   const toggle = useCallback((path: string, checked: boolean) => {
@@ -172,6 +220,7 @@ export function useMobileCandidateCheckpoints(
       const reply = await restoreMobileCandidate(source, {
         candidate: shown.reference.candidate,
         previewId: shown.previewId,
+        objectiveRevision: shown.reference.objectiveRevision,
         paths: restoreSelection.paths,
         includeNotOwned: restoreSelection.includeNotOwned
       })
@@ -192,7 +241,7 @@ export function useMobileCandidateCheckpoints(
   const exportCandidate = useCallback(
     (candidate: number) => {
       void run(`export-${candidate}`, async () => {
-        const reply = await exportMobileCandidate(source, candidate)
+        const reply = await exportMobileCandidate(source, candidate, viewedRevision)
         setOutcome(
           reply.ok
             ? { kind: 'exported', path: reply.export.path }
@@ -201,7 +250,7 @@ export function useMobileCandidateCheckpoints(
         await reload()
       })
     },
-    [reload, run, source]
+    [reload, run, source, viewedRevision]
   )
 
   const cleanup = useCallback(
@@ -230,6 +279,10 @@ export function useMobileCandidateCheckpoints(
     includeNotOwned,
     restoreSelection,
     candidateExports: source.candidateExports,
+    objectiveState,
+    viewRevision,
+    viewObjective,
+    advanceObjective,
     reload,
     record,
     promote,

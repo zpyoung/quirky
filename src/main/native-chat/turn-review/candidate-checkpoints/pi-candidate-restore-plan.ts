@@ -140,3 +140,45 @@ export async function planCandidateRestore(args: {
   ])
   return { files, token: sha256(JSON.stringify([args.reference, basis])), nowTree }
 }
+
+/**
+ * Files a restore may write: Pi's own by default; anyone else's only when the person asked
+ * for them by name and said to include files Quirky cannot prove Pi changed. Null when the
+ * request names a file the plan cannot honour.
+ */
+export function selectPlannedRestoreFiles(
+  plan: Plan,
+  paths: readonly string[] | null,
+  includeNotOwned: boolean
+): PlannedFile[] | null {
+  const wanted = paths ? new Set(paths) : null
+  const selected: PlannedFile[] = []
+  for (const file of plan.files) {
+    if (file.state === 'blocked' || !file.disk) {
+      if (wanted?.has(file.path)) {
+        return null
+      }
+      continue
+    }
+    if (wanted) {
+      if (!wanted.has(file.path)) {
+        continue
+      }
+      if (file.state === 'needs-consent' && !includeNotOwned) {
+        return null
+      }
+    } else if (file.state === 'needs-consent') {
+      // unowned files are restored only when named; a blanket include is never enough
+      continue
+    }
+    selected.push(file)
+  }
+  if (wanted) {
+    for (const path of wanted) {
+      if (!plan.files.some((f) => f.path === path)) {
+        return null
+      }
+    }
+  }
+  return selected
+}

@@ -8,6 +8,8 @@ import {
   PiCandidateExportResultSchema,
   PiCandidateExportsSchema,
   PiCandidateListSchema,
+  PiCandidateObjectiveSetResultSchema,
+  PiCandidateObjectiveStateSchema,
   PiCandidatePreviewSchema,
   PiCandidateRecordResultSchema,
   PiCandidateRestoreResultSchema,
@@ -16,6 +18,8 @@ import {
   type PiCandidateExportResult,
   type PiCandidateExports,
   type PiCandidateList,
+  type PiCandidateObjectiveSetResult,
+  type PiCandidateObjectiveState,
   type PiCandidatePreview,
   type PiCandidateRecordResult,
   type PiCandidateRestoreResult
@@ -24,6 +28,8 @@ import {
   AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_CLEANUP_METHOD,
   AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_METHOD,
   AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORTS_METHOD,
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_METHOD,
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_SET_METHOD,
   AGENT_SESSION_CANDIDATE_CHECKPOINT_PREVIEW_METHOD,
   AGENT_SESSION_CANDIDATE_CHECKPOINT_PROMOTE_METHOD,
   AGENT_SESSION_CANDIDATE_CHECKPOINT_RECORD_METHOD,
@@ -40,14 +46,69 @@ const UNAVAILABLE_EXPORT: PiCandidateExportResult = { ok: false, reason: 'unavai
 const UNAVAILABLE_CLEANUP: PiCandidateExportCleanupResult = { ok: false, reason: 'unavailable' }
 
 /** Every candidate and restore of this chat, or null when the host could not answer. */
-export async function listMobileCandidates(
+const UNAVAILABLE_OBJECTIVE_SET: PiCandidateObjectiveSetResult = {
+  ok: false,
+  reason: 'unavailable'
+}
+
+/** The host's objective state for this chat, or null when the host could not answer. */
+export async function getMobileCandidateObjectiveState(
   source: MobileCandidateSource
-): Promise<PiCandidateList | null> {
+): Promise<PiCandidateObjectiveState | null> {
   try {
     const reply = await callAgentSession<unknown>(
       source.client,
+      AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_METHOD,
+      { sessionId: source.sessionId }
+    )
+    const parsed = PiCandidateObjectiveStateSchema.safeParse(reply)
+    return parsed.success ? parsed.data : null
+  } catch {
+    return null
+  }
+}
+
+/** Starts the owner's next objective on the host, naming the revision believed current. */
+export async function setMobileCandidateObjective(
+  source: MobileCandidateSource,
+  expectedCurrent: string | null
+): Promise<PiCandidateObjectiveSetResult> {
+  try {
+    const reply = await callAgentSession<unknown>(
+      source.client,
+      AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_SET_METHOD,
+      { sessionId: source.sessionId, expectedCurrent }
+    )
+    const parsed = PiCandidateObjectiveSetResultSchema.safeParse(reply)
+    return parsed.success ? parsed.data : UNAVAILABLE_OBJECTIVE_SET
+  } catch {
+    return UNAVAILABLE_OBJECTIVE_SET
+  }
+}
+
+/** The revision a call names: the caller's explicit one, else the host's current objective,
+ *  else the legacy initial revision an older host still uses. */
+async function resolveMobileObjectiveRevision(
+  source: MobileCandidateSource,
+  explicit?: string
+): Promise<string> {
+  if (explicit) {
+    return explicit
+  }
+  const state = await getMobileCandidateObjectiveState(source)
+  return state?.current.revision ?? piCandidateObjectiveRevision()
+}
+
+export async function listMobileCandidates(
+  source: MobileCandidateSource,
+  objectiveRevision?: string
+): Promise<PiCandidateList | null> {
+  try {
+    const revision = await resolveMobileObjectiveRevision(source, objectiveRevision)
+    const reply = await callAgentSession<unknown>(
+      source.client,
       AGENT_SESSION_CANDIDATE_CHECKPOINTS_METHOD,
-      { sessionId: source.sessionId, objectiveRevision: piCandidateObjectiveRevision() }
+      { sessionId: source.sessionId, objectiveRevision: revision }
     )
     const parsed = PiCandidateListSchema.safeParse(reply)
     return parsed.success ? parsed.data : null
@@ -58,13 +119,15 @@ export async function listMobileCandidates(
 
 /** Pins the workspace as it stands now. Recording is explicit, never automatic. */
 export async function recordMobileCandidate(
-  source: MobileCandidateSource
+  source: MobileCandidateSource,
+  objectiveRevision?: string
 ): Promise<PiCandidateRecordResult> {
   try {
+    const revision = await resolveMobileObjectiveRevision(source, objectiveRevision)
     const reply = await callAgentSession<unknown>(
       source.client,
       AGENT_SESSION_CANDIDATE_CHECKPOINT_RECORD_METHOD,
-      { sessionId: source.sessionId, objectiveRevision: piCandidateObjectiveRevision() }
+      { sessionId: source.sessionId, objectiveRevision: revision }
     )
     const parsed = PiCandidateRecordResultSchema.safeParse(reply)
     return parsed.success ? parsed.data : UNAVAILABLE_RECORD
@@ -76,15 +139,17 @@ export async function recordMobileCandidate(
 /** Asks the host to mark one candidate best verified, on proof the host resolved itself. */
 export async function promoteMobileCandidate(
   source: MobileCandidateSource,
-  candidate: number
+  candidate: number,
+  objectiveRevision?: string
 ): Promise<PiCandidateRecordResult> {
   try {
+    const revision = await resolveMobileObjectiveRevision(source, objectiveRevision)
     const reply = await callAgentSession<unknown>(
       source.client,
       AGENT_SESSION_CANDIDATE_CHECKPOINT_PROMOTE_METHOD,
       {
         sessionId: source.sessionId,
-        objectiveRevision: piCandidateObjectiveRevision(),
+        objectiveRevision: revision,
         candidate
       }
     )
@@ -98,15 +163,17 @@ export async function promoteMobileCandidate(
 /** What taking one candidate back would do now, as the host shows it. */
 export async function previewMobileCandidate(
   source: MobileCandidateSource,
-  candidate: number
+  candidate: number,
+  objectiveRevision?: string
 ): Promise<PiCandidatePreview> {
   try {
+    const revision = await resolveMobileObjectiveRevision(source, objectiveRevision)
     const reply = await callAgentSession<unknown>(
       source.client,
       AGENT_SESSION_CANDIDATE_CHECKPOINT_PREVIEW_METHOD,
       {
         sessionId: source.sessionId,
-        objectiveRevision: piCandidateObjectiveRevision(),
+        objectiveRevision: revision,
         candidate
       }
     )
@@ -120,6 +187,7 @@ export async function previewMobileCandidate(
 export type MobileCandidateRestoreSelection = {
   candidate: number
   previewId: string
+  objectiveRevision?: string
   paths?: readonly string[]
   includeNotOwned?: boolean
 }
@@ -151,7 +219,8 @@ export async function restoreMobileCandidate(
       return { ok: false, reason: 'unavailable' }
     }
     const fields = {
-      objectiveRevision: piCandidateObjectiveRevision(),
+      objectiveRevision:
+        selection.objectiveRevision ?? (await resolveMobileObjectiveRevision(source)),
       candidate: selection.candidate,
       previewId: selection.previewId,
       ...(selection.paths ? { paths: [...selection.paths] } : {}),
@@ -188,15 +257,17 @@ export async function restoreMobileCandidate(
 /** Copies one candidate into a disposable folder on the host, outside the workspace. */
 export async function exportMobileCandidate(
   source: MobileCandidateSource,
-  candidate: number
+  candidate: number,
+  objectiveRevision?: string
 ): Promise<PiCandidateExportResult> {
   try {
+    const revision = await resolveMobileObjectiveRevision(source, objectiveRevision)
     const reply = await callAgentSession<unknown>(
       source.client,
       AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_METHOD,
       {
         sessionId: source.sessionId,
-        objectiveRevision: piCandidateObjectiveRevision(),
+        objectiveRevision: revision,
         candidate
       }
     )
@@ -209,13 +280,15 @@ export async function exportMobileCandidate(
 
 /** Every disposable copy made of this chat's candidates, cleaned-up ones included. */
 export async function listMobileCandidateExports(
-  source: MobileCandidateSource
+  source: MobileCandidateSource,
+  objectiveRevision?: string
 ): Promise<PiCandidateExports | null> {
   try {
+    const revision = await resolveMobileObjectiveRevision(source, objectiveRevision)
     const reply = await callAgentSession<unknown>(
       source.client,
       AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORTS_METHOD,
-      { sessionId: source.sessionId, objectiveRevision: piCandidateObjectiveRevision() }
+      { sessionId: source.sessionId, objectiveRevision: revision }
     )
     const parsed = PiCandidateExportsSchema.safeParse(reply)
     return parsed.success ? parsed.data : null

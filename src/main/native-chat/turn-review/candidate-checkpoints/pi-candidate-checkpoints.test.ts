@@ -6,9 +6,10 @@ import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import type {
-  PiCandidatePreviewFile,
-  PiCandidateVerification
+import {
+  piCandidateObjectiveRevision,
+  type PiCandidatePreviewFile,
+  type PiCandidateVerification
 } from '../../../../shared/pi-candidate-checkpoint'
 import { EditVersions } from '../../../pi/harness-bridge/edit-versions'
 import { sourceRootIdentity } from '../../../plugins/plugin-source-capture'
@@ -42,7 +43,7 @@ afterEach(async () => {
 
 const write = (name: string, text: string) => writeFile(join(folder, name), text)
 const read = (name: string) => readFile(join(folder, name), 'utf8')
-const REV = 'rev-1'
+const REV = piCandidateObjectiveRevision()
 
 function start({ unsaved = false }: { unsaved?: boolean } = {}) {
   const database = () => openTestJournalHostDatabase(state)
@@ -138,11 +139,13 @@ it('keeps baseline, current and best verified apart per objective revision, prom
     reason: 'unavailable'
   })
 
-  // another objective revision starts its own list
+  // an invented revision is not an objective: it lists empty and recording under it is refused
   const other = await candidates.list('chat', 'rev-2')
   expect(other.candidates).toEqual([])
-  const otherRecord = await candidates.record('chat', { objectiveRevision: 'rev-2' })
-  expect(otherRecord).toMatchObject({ ok: true, candidate: { roles: ['baseline', 'current'] } })
+  expect(await candidates.record('chat', { objectiveRevision: 'rev-2' })).toEqual({
+    ok: false,
+    reason: 'stale-objective'
+  })
 })
 
 it('previews diff, losses and outstanding edits, then restores Pi work with a rescue copy', async () => {
@@ -423,16 +426,21 @@ it('keeps a plain folder view-only: listed, never restorable', async () => {
 
 it('lets go of old candidates of one objective without letting go of another objective’s trees', async () => {
   const { candidates } = start()
-  await write('a.txt', 'rev2 state\n')
-  const kept = await candidates.record('chat', { objectiveRevision: 'rev-2' })
-  expect(kept.ok).toBe(true)
-
   for (let i = 0; i < 25; i += 1) {
     await write('a.txt', `rev1 state ${i}\n`)
     expect(await candidates.record('chat', { objectiveRevision: REV })).toMatchObject({ ok: true })
   }
 
-  const rev2 = await candidates.list('chat', 'rev-2')
+  const advanced = await candidates.setObjective('chat', { expectedCurrent: null })
+  expect(advanced.ok).toBe(true)
+  if (!advanced.ok) {
+    throw new Error('unreachable')
+  }
+  await write('a.txt', 'rev2 state\n')
+  const kept = await candidates.record('chat', { objectiveRevision: advanced.objective.revision })
+  expect(kept.ok).toBe(true)
+
+  const rev2 = await candidates.list('chat', advanced.objective.revision)
   expect(rev2.candidates).toHaveLength(1)
   expect(rev2.candidates[0]?.recovery.state).toBe('full')
 
@@ -591,4 +599,149 @@ it('refuses promotion when the files change while proof is being resolved', asyn
   const list = await candidates.list('chat', REV)
   expect(list.candidates.find((c) => c.reference.candidate === 2)?.verification).toBeNull()
   expect(list.candidates.find((c) => c.reference.candidate === 2)?.roles).not.toContain('best')
+})
+
+it('scopes candidates, verification and previews to the host objective, through restart', async () => {
+  const { candidates, versions } = start()
+  await candidates.record('chat', { objectiveRevision: REV })
+  await piEdit(versions, 'a.txt', 'a start\n', 'a better\n')
+  await candidates.record('chat', { objectiveRevision: REV })
+  expect(await candidates.promote('chat', { objectiveRevision: REV, candidate: 2 })).toMatchObject({
+    ok: true
+  })
+
+  // before any explicit choice the legacy revision is current, and an ordinary recording
+  // round leaves it exactly where it was
+  const initial = await candidates.objectiveState('chat')
+  expect(initial?.current).toMatchObject({ revision: REV, seq: 0, label: null })
+
+  // an unknown association cannot become an objective, and a wrong expectation cannot advance one
+  expect(await candidates.record('chat', { objectiveRevision: 'invented' })).toEqual({
+    ok: false,
+    reason: 'stale-objective'
+  })
+  expect(await candidates.setObjective('chat', { expectedCurrent: 'invented' })).toEqual({
+    ok: false,
+    reason: 'stale-objective'
+  })
+  expect((await candidates.list('chat', 'invented')).candidates).toEqual([])
+
+  const advanced = await candidates.setObjective('chat', {
+    expectedCurrent: null,
+    label: 'Second goal'
+  })
+  expect(advanced).toMatchObject({
+    ok: true,
+    objective: { revision: 'host-obj-1', seq: 1, label: 'Second goal' }
+  })
+  if (!advanced.ok) {
+    throw new Error('unreachable')
+  }
+
+  // the earlier objective is browsable and keeps its verified best, but nothing under it can
+  // be recorded, promoted or previewed any more
+  const legacy = await candidates.list('chat', REV)
+  expect(legacy.candidates).toHaveLength(2)
+  expect(legacy.candidates.find((c) => c.reference.candidate === 2)?.roles).toContain('best')
+  expect(await candidates.record('chat', { objectiveRevision: REV })).toEqual({
+    ok: false,
+    reason: 'stale-objective'
+  })
+  expect(await candidates.promote('chat', { objectiveRevision: REV, candidate: 2 })).toEqual({
+    ok: false,
+    reason: 'stale-objective'
+  })
+  expect(await candidates.preview('chat', { objectiveRevision: REV, candidate: 1 })).toEqual({
+    ok: false,
+    reason: 'stale-objective'
+  })
+
+  // the new objective starts empty: no inherited baseline and no inherited best
+  const fresh = await candidates.list('chat', advanced.objective.revision)
+  expect(fresh.candidates).toEqual([])
+  await piEdit(versions, 'a.txt', 'a better\n', 'a newest\n')
+  const pinned = await candidates.record('chat', { objectiveRevision: advanced.objective.revision })
+  expect(pinned).toMatchObject({ ok: true, candidate: { roles: ['baseline', 'current'] } })
+
+  // a preview made under this objective cannot restore after the owner advances again
+  const preview = await candidates.preview('chat', {
+    objectiveRevision: advanced.objective.revision,
+    candidate: 1
+  })
+  expect(preview.ok).toBe(true)
+  if (!preview.ok) {
+    throw new Error('unreachable')
+  }
+  const again = await candidates.setObjective('chat', {
+    expectedCurrent: advanced.objective.revision
+  })
+  expect(again).toMatchObject({ ok: true, objective: { revision: 'host-obj-2', seq: 2 } })
+  expect(
+    await candidates.restore('chat', {
+      objectiveRevision: advanced.objective.revision,
+      candidate: 1,
+      previewId: preview.previewId,
+      operationId: 'op-advance',
+      working: () => false
+    })
+  ).toEqual({ ok: false, reason: 'stale-objective' })
+  expect(await read('a.txt')).toBe('a newest\n')
+
+  // a new process on the same database still answers from the durable host objective
+  closeTestJournalHostDatabases()
+  const after = start()
+  const restarted = await after.candidates.objectiveState('chat')
+  expect(restarted?.current.revision).toBe('host-obj-2')
+  expect(restarted?.objectives.map((objective) => objective.revision)).toEqual([
+    REV,
+    'host-obj-1',
+    'host-obj-2'
+  ])
+  expect(await after.candidates.record('chat', { objectiveRevision: 'host-obj-1' })).toEqual({
+    ok: false,
+    reason: 'stale-objective'
+  })
+  expect(await after.candidates.record('chat', { objectiveRevision: 'host-obj-2' })).toMatchObject({
+    ok: true
+  })
+  expect((await after.candidates.list('chat', REV)).candidates).toHaveLength(2)
+})
+
+it('never turns an unknown chat or workspace into an objective', async () => {
+  const { candidates, records } = start()
+  await candidates.record('chat', { objectiveRevision: REV })
+
+  const elsewhere = new PiCandidateCheckpoints({
+    records,
+    versions: new EditVersions(() => openTestJournalHostDatabase(state)),
+    workspace: async () => ({ id: 'other-workspace', folder }),
+    gateway: () => undefined,
+    fence: (_session, _folder, task) => task(),
+    owe: () => undefined,
+    logger: { warn: () => undefined }
+  })
+  // the same words on the wrong replica see none of this chat's candidates or objectives
+  expect(await elsewhere.objectiveState('chat')).toMatchObject({
+    current: { revision: REV, seq: 0 }
+  })
+  expect((await elsewhere.list('chat', REV)).candidates).toEqual([])
+  expect(await elsewhere.preview('chat', { objectiveRevision: REV, candidate: 1 })).toMatchObject({
+    ok: false,
+    reason: 'gone'
+  })
+
+  const nowhere = new PiCandidateCheckpoints({
+    records,
+    versions: new EditVersions(() => openTestJournalHostDatabase(state)),
+    workspace: async () => null,
+    gateway: () => undefined,
+    fence: (_session, _folder, task) => task(),
+    owe: () => undefined,
+    logger: { warn: () => undefined }
+  })
+  expect(await nowhere.objectiveState('chat')).toBeNull()
+  expect(await nowhere.setObjective('chat', { expectedCurrent: null })).toEqual({
+    ok: false,
+    reason: 'gone'
+  })
 })

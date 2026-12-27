@@ -74,6 +74,11 @@ export function candidateRefusalWords(
         'components.chat.candidates.unconfirmed',
         'The request left, but the answer was lost. Reopening this list shows what the host recorded.'
       )
+    case 'stale-objective':
+      return translate(
+        'components.chat.candidates.staleObjective',
+        'That candidate belongs to an earlier objective. It stays browsable and copyable, but it cannot be restored or marked best verified under this objective.'
+      )
     case 'unrecognized':
       return translate(
         'components.chat.candidates.unrecognized',

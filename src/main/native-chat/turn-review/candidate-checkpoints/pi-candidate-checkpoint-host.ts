@@ -9,15 +9,19 @@ import {
   type AgentSessionCandidateCheckpointExportCleanupParams,
   type AgentSessionCandidateCheckpointExportParams,
   type AgentSessionCandidateCheckpointExportsParams,
+  type AgentSessionCandidateCheckpointObjectiveParams,
+  type AgentSessionCandidateCheckpointObjectiveSetParams,
   type AgentSessionCandidateCheckpointPreviewParams,
   type AgentSessionCandidateCheckpointPromoteParams,
   type AgentSessionCandidateCheckpointRecordParams,
   type AgentSessionCandidateCheckpointsParams,
   type AgentSessionCandidateCheckpointRestoreParams
 } from '../../../../shared/rpc-contract/structured-agent-session-candidate-checkpoint-params'
-import type {
-  PiCandidatePreview,
-  PiCandidateRecordResult
+import {
+  piCandidateObjectiveRevision,
+  type PiCandidateObjectiveState,
+  type PiCandidatePreview,
+  type PiCandidateRecordResult
 } from '../../../../shared/pi-candidate-checkpoint'
 import type { EditVersions } from '../../../pi/harness-bridge/edit-versions'
 import { hostStructuredAgentSessionCurrentWork } from '../../agent-session-wire/structured-agent-session-host-current-work'
@@ -107,6 +111,31 @@ export function createHostCandidateCheckpoints(host: HostCandidateDeps) {
 
     async list({ sessionId, objectiveRevision }: AgentSessionCandidateCheckpointsParams) {
       return candidates.list(sessionId, objectiveRevision)
+    },
+
+    async objective({
+      sessionId
+    }: AgentSessionCandidateCheckpointObjectiveParams): Promise<PiCandidateObjectiveState> {
+      const state = await candidates.objectiveState(sessionId)
+      if (state) {
+        return state
+      }
+      const legacy = { revision: piCandidateObjectiveRevision(), label: null, seq: 0, at: null }
+      return { current: legacy, objectives: [legacy] }
+    },
+
+    async setObjective({
+      sessionId,
+      expectedCurrent,
+      label
+    }: AgentSessionCandidateCheckpointObjectiveSetParams) {
+      if (working(sessionId)) {
+        return { ok: false, reason: 'busy' as const }
+      }
+      return candidates.setObjective(sessionId, {
+        expectedCurrent,
+        ...(label !== undefined ? { label } : {})
+      })
     },
 
     async record({
@@ -201,7 +230,8 @@ export function createHostCandidateCheckpoints(host: HostCandidateDeps) {
             }
             return { ok: true, value }
           },
-          replay: () => candidates.answerOf(sessionId, operationId),
+          replay: () =>
+            candidates.answerOf(sessionId, operationId, { objectiveRevision, candidate }),
           rerunWhenReplayMissing: () => true,
           recoverUnknownFromDurableState: true
         },

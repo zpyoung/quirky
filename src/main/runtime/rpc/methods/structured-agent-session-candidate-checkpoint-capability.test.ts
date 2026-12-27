@@ -7,6 +7,7 @@ import { WORKSPACE_UNREAD_HOST_RAISES_CAPABILITY } from '../../../../shared/work
 import { parseRuntimeClientCapabilities } from '../runtime-client-capabilities'
 import {
   AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_RUNTIME_CAPABILITY,
+  AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_RUNTIME_CAPABILITY,
   AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
 } from '../../../../shared/agent-session-runtime-capabilities'
@@ -50,6 +51,9 @@ describe('candidate checkpoint client capability', () => {
     expect(ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES).not.toContain(
       AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_RUNTIME_CAPABILITY
     )
+    expect(ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES).not.toContain(
+      AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_RUNTIME_CAPABILITY
+    )
     const declared = remoteRuntimeClientCapabilities([
       ...ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
       WORKSPACE_UNREAD_HOST_RAISES_CAPABILITY
@@ -67,6 +71,20 @@ describe('candidate checkpoint client capability', () => {
     expect(
       await call('agentSession.candidateCheckpointExports', LIST_PARAMS, DESKTOP_CLIENT)
     ).toMatchObject({ ok: true, result: { exports: [] } })
+    expect(
+      await call(
+        'agentSession.candidateCheckpointObjective',
+        { sessionId: SESSION },
+        DESKTOP_CLIENT
+      )
+    ).toMatchObject({ ok: true, result: { current: { revision: 'pi-objective-v1' } } })
+    expect(
+      await call(
+        'agentSession.candidateCheckpointObjectiveSet',
+        { sessionId: SESSION, expectedCurrent: null },
+        DESKTOP_CLIENT
+      )
+    ).toMatchObject({ ok: true, result: { ok: true, objective: { revision: 'host-obj-1' } } })
   })
 
   it('a checkpoint-only client reaches disposable export without an export client capability', async () => {
@@ -86,6 +104,13 @@ describe('candidate checkpoint client capability', () => {
         CHECKPOINT_ONLY_CLIENT
       )
     ).toMatchObject({ ok: true, result: { ok: true } })
+    expect(
+      await call(
+        'agentSession.candidateCheckpointObjectiveSet',
+        { sessionId: SESSION, expectedCurrent: null },
+        CHECKPOINT_ONLY_CLIENT
+      )
+    ).toMatchObject({ ok: true, result: { ok: true } })
   })
 
   it('a runtime client without the capabilities is refused before the host is asked', async () => {
@@ -97,6 +122,20 @@ describe('candidate checkpoint client capability', () => {
     ).toMatchObject({ ok: false, error: UNSUPPORTED })
     expect(
       await call('agentSession.candidateCheckpointExports', LIST_PARAMS, STRUCTURED_CLIENT)
+    ).toMatchObject({ ok: false, error: UNSUPPORTED })
+    expect(
+      await call(
+        'agentSession.candidateCheckpointObjective',
+        { sessionId: SESSION },
+        STRUCTURED_CLIENT
+      )
+    ).toMatchObject({ ok: false, error: UNSUPPORTED })
+    expect(
+      await call(
+        'agentSession.candidateCheckpointObjectiveSet',
+        { sessionId: SESSION, expectedCurrent: null },
+        STRUCTURED_CLIENT
+      )
     ).toMatchObject({ ok: false, error: UNSUPPORTED })
   })
 })

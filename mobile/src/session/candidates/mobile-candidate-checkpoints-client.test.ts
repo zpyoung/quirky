@@ -3,8 +3,10 @@ import { PiCandidateListSchema } from '../../../../src/shared/pi-candidate-check
 import type { RpcClient } from '../../transport/rpc-client'
 import {
   cleanupMobileCandidateExport,
+  getMobileCandidateObjectiveState,
   listMobileCandidates,
-  restoreMobileCandidate
+  restoreMobileCandidate,
+  setMobileCandidateObjective
 } from './mobile-candidate-checkpoints-client'
 import type { MobileCandidateSource } from './mobile-candidate-source'
 
@@ -52,16 +54,56 @@ const LIST = {
 }
 
 describe('mobile candidate checkpoints', () => {
-  it('reads the list under the chat objective revision and parses it whole', async () => {
-    const { source, calls } = pairedHost(() => LIST)
+  it('reads the list under the host objective revision and parses it whole', async () => {
+    const { source, calls } = pairedHost((method) =>
+      method === 'agentSession.candidateCheckpointObjective'
+        ? {
+            current: { revision: 'host-obj-2', label: null, seq: 2, at: 1 },
+            objectives: [{ revision: 'host-obj-2', label: null, seq: 2, at: 1 }]
+          }
+        : LIST
+    )
     const list = await listMobileCandidates(source)
     expect(list).toEqual(PiCandidateListSchema.parse(LIST))
     expect(calls).toEqual([
       expect.objectContaining({
+        method: 'agentSession.candidateCheckpointObjective',
+        params: { sessionId: 'session-1' }
+      }),
+      expect.objectContaining({
         method: 'agentSession.candidateCheckpoints',
-        params: { sessionId: 'session-1', objectiveRevision: 'pi-objective-v1' }
+        params: { sessionId: 'session-1', objectiveRevision: 'host-obj-2' }
       })
     ])
+  })
+
+  it('falls back to the legacy revision on a host without objective methods', async () => {
+    const { source, calls } = pairedHost((method) =>
+      method === 'agentSession.candidateCheckpointObjective' ? undefined : LIST
+    )
+    await listMobileCandidates(source)
+    expect(calls.at(-1)).toMatchObject({
+      method: 'agentSession.candidateCheckpoints',
+      params: { objectiveRevision: 'pi-objective-v1' }
+    })
+  })
+
+  it('names the revision it believes current when starting a new objective', async () => {
+    const { source, calls } = pairedHost(() => ({
+      ok: true,
+      objective: { revision: 'host-obj-1', label: null, seq: 1, at: 1 }
+    }))
+    expect(await setMobileCandidateObjective(source, null)).toEqual({
+      ok: true,
+      objective: { revision: 'host-obj-1', label: null, seq: 1, at: 1 }
+    })
+    expect(calls).toEqual([
+      expect.objectContaining({
+        method: 'agentSession.candidateCheckpointObjectiveSet',
+        params: { sessionId: 'session-1', expectedCurrent: null }
+      })
+    ])
+    expect(await getMobileCandidateObjectiveState(source)).toBeNull()
   })
 
   it('reads an unreadable list answer as no list, never as empty', async () => {
