@@ -418,6 +418,10 @@ export type AgentSessionModelOption = {
   supportsAutoMode?: boolean
   /** Tokens the model's context window holds, where the provider listing states it. Absent is unknown and fails closed. */
   contextWindowTokens?: number
+  /** This host executes the model itself in-process, with no inference endpoint involved.
+   *  Absent is unknown — older hosts and listings that cannot prove it send nothing, and a
+   *  privacy gate must fail closed on it and revalidate it at use rather than trust the row. */
+  endpointLocality?: 'local'
   /** Service tiers the provider lists for this model besides its standard one, each valued by the
    *  provider's own tier id. Absent means unknown; a client that reads it offers one speed choice
    *  (`default` for standard) in place of the Fast toggle. */
