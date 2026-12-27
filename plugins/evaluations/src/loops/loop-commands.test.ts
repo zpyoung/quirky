@@ -604,18 +604,26 @@ it('recommends per cohort, spends nothing, and withdrawal or choice never cross 
     gaps: [],
     problem: null
   })
+  const readsBeforeStale = host.reads.length
   const stale = refusedWith.parse(await recommend(RECOMMEND_CONDITIONS))
   expect(stale.reasons.map(({ code }) => code)).toContain('loop_history_incomplete')
+  // Even refusing spent nothing.
+  expect(host.reads).toHaveLength(readsBeforeStale)
   expect((await listedRecs()).every(({ isIntact }) => !isIntact)).toBe(true)
-  // Recover by an actual completed read, not by rewriting the sync stamp.
+  // Recover by an actual completed read, not by rewriting the sync stamp. That read
+  // is a real host call, so every later comparison is against this new baseline.
   await act({ action: 'read-now' })
+  expect(host.reads.length).toBeGreaterThan(readsBeforeStale)
+  const readsAfterRecovery = host.reads.length
   expect((await listedRecs()).every(({ isIntact }) => isIntact)).toBe(true)
 
-  // With the project grant withdrawn, sharing is not current however fresh the read.
-  const revoked = refusedWith.parse(
-    await recommend(RECOMMEND_CONDITIONS, contextAs({ kind: 'desktop' }, []))
+  // With the project grant withdrawn, the worker denies the scope before the handler
+  // runs: no reason object, no write, and the stored hypotheses are untouched.
+  await expect(recommend(RECOMMEND_CONDITIONS, contextAs({ kind: 'desktop' }, []))).rejects.toThrow(
+    'scope_denied'
   )
-  expect(revoked.reasons.map(({ code }) => code)).toContain('loop_history_incomplete')
+  expect(host.reads).toHaveLength(readsAfterRecovery)
+  expect(await listedRecs()).toHaveLength(2)
 
   // A choice must name a setup this cohort actually ran.
   const foreign = refusedWith.parse(
@@ -658,7 +666,8 @@ it('recommends per cohort, spends nothing, and withdrawal or choice never cross 
   // The refusal stored nothing: the feature hypothesis is still the only card.
   expect(await listedRecs()).toHaveLength(1)
   expect(qualified.parse(await recommend(FEATURE_CONDITIONS)).ok).toBe(true)
-  expect(host.reads).toHaveLength(readsBefore)
+  // None of the choice, clear, withdraw or re-recommend operations read the host.
+  expect(host.reads).toHaveLength(readsAfterRecovery)
 })
 
 it('refuses a recommendation until the history was read to its end, and only the owner may ask', async () => {
