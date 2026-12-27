@@ -7,7 +7,6 @@ import { openTestJournalHostDatabase } from '../agent-session-journal/journal-ho
 import type { StructuredAgentSessionHost } from '../agent-session-wire/structured-agent-session-host'
 import type { ConsultEngine } from '../consult/consult-runs'
 import { routeDelegationModel } from '../../../shared/delegation/delegation-model-routing'
-import { AGENT_MODEL_CATALOG_FRESH_MS } from '../agent-model-catalog/agent-model-catalog-store'
 import { DelegationLedger } from './delegation-ledger'
 import { delegationHostPorts } from './delegation-host-ports'
 
@@ -30,6 +29,7 @@ function rig(patch: {
   models?: (string | ListedModel)[]
   catalog?: { fetchedAt: number; models: ListedModel[] }
   fallback?: { agent: string; model: string }[]
+  inProcess?: (agent: string, model: string) => boolean
   journalThrows?: boolean
   enabled?: boolean
   capMicros?: number | null
@@ -68,13 +68,18 @@ function rig(patch: {
   } as unknown as StructuredAgentSessionHost
   // SAFETY: only availability is read by the routing port.
   const engine = { ports: { availability } } as unknown as ConsultEngine
-  const ports = delegationHostPorts(host, engine, () => ({
-    delegationRouting: {
-      enabled: patch.enabled ?? true,
-      budgetMicros: patch.capMicros ?? null,
-      ...(patch.fallback ? { fallback: patch.fallback } : {})
-    }
-  }))
+  const ports = delegationHostPorts(
+    host,
+    engine,
+    () => ({
+      delegationRouting: {
+        enabled: patch.enabled ?? true,
+        budgetMicros: patch.capMicros ?? null,
+        ...(patch.fallback ? { fallback: patch.fallback } : {})
+      }
+    }),
+    patch.inProcess ?? (() => false)
+  )
   return { ports, readOptions, read, conversationJournal, availability }
 }
 
@@ -168,95 +173,99 @@ describe('delegationHostPorts modelRouting', () => {
     expect(context?.budgetRemainingMicros).toBe(0)
   })
 
-  it('carries only the host-stated local claim from a listing', async () => {
+  it('derives locality only from revalidated in-process authority, never the row vote', async () => {
     const { ports } = rig({
       models: [
-        { id: 'local-model', endpointLocality: 'local' },
-        { id: 'bogus-model', endpointLocality: 'remote' },
-        { id: 'plain-model' }
-      ]
+        { id: 'quirky/practice' },
+        { id: 'approved-model', endpointLocality: 'local' },
+        { id: 'bogus-model', endpointLocality: 'remote' }
+      ],
+      inProcess: (agent, model) => agent === 'claude' && model === 'quirky/practice'
     })
     const context = await ports.modelRouting?.('lead-1', 'claude', 'lead-model')
     expect(context?.candidates).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          ref: { agent: 'claude', model: 'local-model' },
+          ref: { agent: 'claude', model: 'quirky/practice' },
           privacy: 'local'
         }),
         expect.objectContaining({
-          ref: { agent: 'claude', model: 'bogus-model' },
+          ref: { agent: 'claude', model: 'approved-model' },
           privacy: null
         }),
         expect.objectContaining({
-          ref: { agent: 'claude', model: 'plain-model' },
+          ref: { agent: 'claude', model: 'bogus-model' },
           privacy: null
         })
       ])
     )
   })
 
-  it('reads disagreeing duplicate locality rows as unknown, agreeing ones as local', async () => {
-    const { ports } = rig({
-      models: [
-        { id: 'dup-model', endpointLocality: 'local' },
-        { id: 'dup-model' },
-        { id: 'agree-model', endpointLocality: 'local' },
-        { id: 'agree-model', endpointLocality: 'local' }
-      ]
-    })
-    const context = await ports.modelRouting?.('lead-1', 'claude', 'lead-model')
-    const privacyOf = (model: string) =>
-      context?.candidates
-        .filter((candidate) => candidate.ref.model === model)
-        .map((candidate) => candidate.privacy)
-    expect(privacyOf('dup-model')).toEqual([null, null])
-    expect(privacyOf('agree-model')).toEqual(['local', 'local'])
-  })
-
-  it('trusts catalog locality only while its listing is fresh', async () => {
-    const listed = [{ id: 'local-codex', endpointLocality: 'local' }]
-    const fallback = [{ agent: 'codex', model: 'local-codex' }]
-    const fresh = rig({
-      fallback,
-      catalog: { fetchedAt: Date.now(), models: listed }
+  it('denies listing votes when authority is revoked or the agent switched', async () => {
+    const revoked = rig({
+      models: [{ id: 'quirky/practice', endpointLocality: 'local' }]
     }).ports
-    const freshContext = await fresh.modelRouting?.('lead-1', 'claude', 'lead-model')
-    expect(freshContext?.candidates).toContainEqual(
+    const revokedContext = await revoked.modelRouting?.('lead-1', 'claude', 'lead-model')
+    expect(revokedContext?.candidates).toContainEqual(
       expect.objectContaining({
-        ref: { agent: 'codex', model: 'local-codex' },
-        privacy: 'local'
+        ref: { agent: 'claude', model: 'quirky/practice' },
+        privacy: null
       })
     )
-    const stale = rig({
-      fallback,
-      catalog: { fetchedAt: Date.now() - AGENT_MODEL_CATALOG_FRESH_MS - 1, models: listed }
+    const switched = rig({
+      models: [{ id: 'quirky/practice', endpointLocality: 'local' }],
+      inProcess: (agent, model) => agent === 'pi-agent' && model === 'quirky/practice'
     }).ports
-    const staleContext = await stale.modelRouting?.('lead-1', 'claude', 'lead-model')
-    expect(staleContext?.candidates).toContainEqual(
+    const switchedContext = await switched.modelRouting?.('lead-1', 'codex', 'lead-model')
+    expect(switchedContext?.candidates).toContainEqual(
       expect.objectContaining({
-        ref: { agent: 'codex', model: 'local-codex' },
+        ref: { agent: 'codex', model: 'quirky/practice' },
         privacy: null
       })
     )
   })
 
-  it('permits a local-only task on proven evidence at the routing caller, and defers without it', async () => {
+  it('never trusts catalog locality votes, fresh or stale', async () => {
+    const listed = [{ id: 'quirky/practice', endpointLocality: 'local' }]
+    const fallback = [{ agent: 'codex', model: 'quirky/practice' }]
+    for (const fetchedAt of [Date.now(), Date.now() - 86_400_000]) {
+      const ports = rig({
+        fallback,
+        catalog: { fetchedAt, models: listed },
+        inProcess: () => true
+      }).ports
+      const context = await ports.modelRouting?.('lead-1', 'claude', 'lead-model')
+      expect(context?.candidates).toContainEqual(
+        expect.objectContaining({
+          ref: { agent: 'codex', model: 'quirky/practice' },
+          privacy: null
+        })
+      )
+    }
+  })
+
+  it('permits a local-only task only on the revalidated in-process route at the routing caller', async () => {
     const task = {
       kind: 'edit' as const,
-      leadAgent: 'claude',
+      leadAgent: 'pi-agent',
       localOnly: true,
+      pinModel: 'quirky/practice',
       estimatedInputTokens: 10,
       estimatedOutputTokens: 10,
       taskBudgetMicros: 1_000_000
     }
-    const proven = rig({ models: [{ id: 'lead-model', endpointLocality: 'local' }] }).ports
-    const provenContext = await proven.modelRouting?.('lead-1', 'claude', 'lead-model')
+    const proven = rig({
+      models: [{ id: 'quirky/practice' }],
+      inProcess: (agent, model) => agent === 'pi-agent' && model === 'quirky/practice'
+    }).ports
+    const provenContext = await proven.modelRouting?.('lead-1', 'pi-agent', 'quirky/practice')
     expect(provenContext ? routeDelegationModel(task, provenContext) : null).toMatchObject({
       outcome: 'selected',
-      ref: { agent: 'claude', model: 'lead-model' }
+      ref: { agent: 'pi-agent', model: 'quirky/practice' },
+      source: 'pin'
     })
-    const unproven = rig({ models: ['lead-model'] }).ports
-    const unprovenContext = await unproven.modelRouting?.('lead-1', 'claude', 'lead-model')
+    const unproven = rig({ models: [{ id: 'quirky/practice', endpointLocality: 'local' }] }).ports
+    const unprovenContext = await unproven.modelRouting?.('lead-1', 'pi-agent', 'quirky/practice')
     expect(unprovenContext ? routeDelegationModel(task, unprovenContext) : null).toMatchObject({
       outcome: 'deferred',
       reasons: ['privacy_local_only']

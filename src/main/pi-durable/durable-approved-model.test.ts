@@ -148,7 +148,7 @@ describe('a model approved for the practice agent', () => {
     )
   })
 
-  it('lists local endpoint evidence only for approved loopback endpoints', async () => {
+  it('lists in-process locality only for the practice model, never for approved endpoints', async () => {
     await openHost(() => ({ text: 'Real words.' }))
     await expect(approveModel()).resolves.toMatchObject({ result: { kind: 'saved' } })
     await expect(
@@ -163,17 +163,17 @@ describe('a model approved for the practice agent', () => {
       })
     ).resolves.toMatchObject({ result: { kind: 'saved' } })
     const options = piDurableModelAccess(testState.dir).options(PI_DURABLE_AGENT)
-    expect(options).toContainEqual(
-      expect.objectContaining({ id: MODEL, endpointLocality: 'local' })
-    )
+    // The stand-in approval rides a loopback endpoint, which proves nothing: a local relay
+    // could forward anywhere, so no approved endpoint model claims locality.
+    expect(options.find(({ id }) => id === MODEL)).not.toHaveProperty('endpointLocality')
     expect(options.find(({ id }) => id === 'custom/remote-model')).not.toHaveProperty(
       'endpointLocality'
     )
     expect(options.find(({ id }) => id === 'openai/key-model')).not.toHaveProperty(
       'endpointLocality'
     )
-    expect(options.find(({ id }) => id === PRACTICE_MODEL_ID)).not.toHaveProperty(
-      'endpointLocality'
+    expect(options).toContainEqual(
+      expect.objectContaining({ id: PRACTICE_MODEL_ID, endpointLocality: 'local' })
     )
   })
 

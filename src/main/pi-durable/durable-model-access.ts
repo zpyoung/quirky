@@ -8,7 +8,6 @@ import {
   type PluginAgentModels
 } from '../../shared/plugins/plugin-agent-model'
 import { MercuryMessagesRelay } from '../mercury/mercury-messages-relay'
-import { mercuryEndpointIsLocal } from '../../shared/mercury-connections'
 import { LedgerSpendGate } from '../mercury/mercury-spend-gate'
 import { MERCURY_PRICE_BOOK } from '../mercury/mercury-spend-prices'
 import { holdMercurySpendLedger } from '../mercury/mercury-spend-holder'
@@ -24,6 +23,13 @@ import { piDurableModelProblem } from './durable-model-outcome'
 
 /** What a chat that picked no model runs, and the only one there is until a person approves more. */
 export const PRACTICE_MODEL_ID = 'quirky/practice'
+
+/** Whether this host executes the model itself in-process: the practice model only, answered with
+ *  fixed text and no inference endpoint. A loopback endpoint never qualifies: a local HTTP relay
+ *  can forward or redirect anywhere, so no approved endpoint model is local on that evidence. */
+export function piDurableModelExecutesInProcess(agent: string, id: string): boolean {
+  return id === PRACTICE_MODEL_ID && piDurableModelAccess().approvals.isConfigured(agent)
+}
 
 const RETRY_DELAY_MS = 2_000
 
@@ -91,6 +97,8 @@ export class PiDurableModelAccess {
         label: 'Practice model',
         description: 'Calls no AI model. Its answers are fixed text.',
         isDefault: true,
+        // This host answers it itself in-process; no inference endpoint is involved.
+        endpointLocality: 'local',
         efforts: []
       },
       ...this.approvals.list(agent).map((approved): AgentSessionModelOption => {
@@ -105,10 +113,6 @@ export class PiDurableModelAccess {
           isDefault: false,
           // The approval record's own positive context window, validated when the file loads.
           contextWindowTokens: approved.contextWindow,
-          // Local only where the stored endpoint passed the loopback transport policy on load.
-          ...(approved.connection.endpoint && mercuryEndpointIsLocal(approved.connection.endpoint)
-            ? { endpointLocality: 'local' as const }
-            : {}),
           efforts: PLUGIN_AGENT_EFFORTS.filter((effort) => approved.efforts.includes(effort)).map(
             (value) => ({ value, label: effortLabel(value) })
           )

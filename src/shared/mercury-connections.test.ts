@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  MercuryConnectParams,
-  MercuryModelsParams,
-  mercuryEndpointIsLocal
-} from './mercury-connections'
+import { MercuryConnectParams, MercuryModelsParams } from './mercury-connections'
 
 const custom = {
   provider: 'custom',
@@ -55,22 +51,5 @@ describe('Mercury connection boundaries', () => {
         connection: { ...base, provider: 'openai-codex', accountId: 'host' }
       }).success
     ).toBe(false)
-  })
-})
-
-describe('mercuryEndpointIsLocal', () => {
-  it.each([
-    ['http://127.0.0.1:11434/v1', true],
-    ['http://localhost:8080/v1', true],
-    ['https://localhost:8443/v1', true],
-    ['https://127.0.0.1:8443/v1', true],
-    ['https://api.openai.com/v1', false],
-    ['https://my-server.local:11434/v1', false],
-    ['http://192.168.1.20:11434/v1', false],
-    ['http://127.0.0.1@203.0.113.9/v1', false],
-    ['not-a-url', false],
-    ['', false]
-  ])('reads %s as local=%s', (endpoint, local) => {
-    expect(mercuryEndpointIsLocal(endpoint)).toBe(local)
   })
 })
