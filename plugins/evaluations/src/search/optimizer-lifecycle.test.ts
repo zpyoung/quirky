@@ -826,3 +826,62 @@ it('resumes two in-flight lanes after the durable store is closed and reopened, 
   const scratchIds = [...run.durable.requests.values()].map(({ scratchId }) => scratchId)
   expect(new Set(scratchIds).size).toBe(2)
 })
+
+it('rejects wrong-nature ports after close/reopen without external calls, then resumes with the original nature', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'optimizer-nature-'))
+  closables.push(() => rmSync(directory, { recursive: true, force: true }))
+  const valid = artifact('draft valid')
+  const run = openRun({
+    specs: [{ artifact: valid, mode: 'working' }],
+    artifacts: [valid],
+    objective: objectiveWith({ limits: { ...LIMITS, attempts: 1 } }),
+    directory
+  })
+  await run.until(() => run.durable.created === 1)
+  expect(run.attemptsOf()[0]).toMatchObject({ state: 'drafting' })
+  const heldBefore = run.spend()
+  run.reopen()
+  const rebuiltWorker = () =>
+    syntheticWorker(
+      run.durable,
+      fakeHosts(run.durable, [{ artifact: valid }], () => run.scripted.now, false).hosts,
+      () => run.scripted.now
+    )
+  const wrongWorkerPorts: SearchPorts = {
+    worker: { ...rebuiltWorker(), nature: 'measured' },
+    scorer: run.scripted.scorer,
+    digestArtifact: run.scripted.digestArtifact
+  }
+  const wrongScorer = new ScriptedSearch([GOOD])
+  wrongScorer.scorer.nature = 'measured'
+  const wrongScorerPorts: SearchPorts = {
+    worker: rebuiltWorker(),
+    scorer: wrongScorer.scorer,
+    digestArtifact: run.scripted.digestArtifact
+  }
+  await expect(run.advance(wrongWorkerPorts)).rejects.toThrow('nature_mismatch')
+  await expect(run.advance(wrongScorerPorts)).rejects.toThrow('nature_mismatch')
+  // No external work happened: no new chat, no scorer start, held funds untouched.
+  expect(run.durable.created).toBe(1)
+  expect(run.durable.startCalls).toBe(1)
+  expect(wrongScorer.scorer.starts).toEqual([])
+  expect(run.spend()).toEqual(heldBefore)
+  expect(run.attemptsOf()[0]).toMatchObject({ state: 'drafting' })
+  // The original nature resumes the persisted send and freezes the spend.
+  const fake = fakeHosts(run.durable, [{ artifact: valid }], () => run.scripted.now, false)
+  const ports: SearchPorts = {
+    worker: syntheticWorker(run.durable, fake.hosts, () => run.scripted.now),
+    scorer: run.scripted.scorer,
+    digestArtifact: run.scripted.digestArtifact
+  }
+  const [chat] = [...run.durable.chats.values()]
+  if (!chat) {
+    throw new Error('chat_missing')
+  }
+  chat.state = 'ended'
+  chat.endedAtMs = chat.startedAtMs + 50
+  await run.finish(ports)
+  expect(run.durable.created).toBe(1)
+  expect(run.spend()).toEqual([120, 0])
+  expect(run.shortlistPrompts([valid])).toEqual([0])
+})

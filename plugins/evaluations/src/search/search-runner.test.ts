@@ -798,6 +798,88 @@ describe('what a worker and an evaluator may do', () => {
   })
 })
 
+describe('nature on resume', () => {
+  const wrongPorts = (swap: 'worker' | 'scorer' | 'both'): ScriptedSearch => {
+    const ports = new ScriptedSearch(RESULTS)
+    if (swap !== 'scorer') {
+      ports.worker.nature = 'measured'
+    }
+    if (swap !== 'worker') {
+      ports.scorer.nature = 'measured'
+    }
+    return ports
+  }
+
+  it('refuses a repeat opening through another nature, and replays through its own', () => {
+    const ports = new ScriptedSearch(RESULTS)
+    const first = open(ports, { operationId: 'nature-repeat' })
+    expect(first.ok).toBe(true)
+    const content = {
+      projectKey: PROJECT,
+      operationId: 'nature-repeat',
+      objective: objectiveOf({}),
+      baselineArtifact: BASELINE,
+      policy: RUNNING_POLICY,
+      baselineScore: simulated(BASELINE_SCORE)
+    }
+    const repeat = (using: ScriptedSearch) => createSearch(records, using, content, using.now)
+    expect(repeat(ports)).toEqual(first)
+    const wrong = wrongPorts('both')
+    expect(repeat(wrong)).toMatchObject({ ok: false, reasons: [{ code: 'nature_mismatch' }] })
+    expect(
+      createSearch(
+        records,
+        wrong,
+        { ...content, policy: { ...RUNNING_POLICY, seed: 'seed-2' } },
+        wrong.now
+      )
+    ).toMatchObject({ ok: false, reasons: [{ code: 'operation_conflict' }] })
+  })
+
+  it.each(['worker', 'scorer', 'both'] as const)(
+    'settles and starts nothing through a %s-swapped service, then resumes undisturbed',
+    async (swap) => {
+      const search = start()
+      await search.advance()
+      const before = search.state()
+      const sendsBefore = JSON.parse(JSON.stringify(search.sends()))
+      const wrong = wrongPorts(swap)
+      await expect(
+        advanceSearch(records, wrong, search.key, {
+          now: () => search.ports.now,
+          deadline: Infinity
+        })
+      ).rejects.toThrow('nature_mismatch')
+      expect(wrong.worker.starts).toEqual([])
+      expect(wrong.scorer.starts).toEqual([])
+      expect(wrong.worker.runs.size).toBe(0)
+      expect(wrong.scorer.runs.size).toBe(0)
+      expect(search.state()).toEqual(before)
+      expect(search.sends()).toEqual(sendsBefore)
+      await search.finish()
+      expect(outcomeOf(search)).toEqual(undisturbed)
+    }
+  )
+
+  it('starts nothing through another nature when a prepared send never got its answer', async () => {
+    const search = start()
+    failOnce(search, 'draft:start', 'lose-answer')
+    await search.advance()
+    expect(search.ports.worker.starts).toHaveLength(1)
+    const wrong = wrongPorts('both')
+    await expect(
+      advanceSearch(records, wrong, search.key, {
+        now: () => search.ports.now,
+        deadline: Infinity
+      })
+    ).rejects.toThrow('nature_mismatch')
+    expect(wrong.worker.starts).toEqual([])
+    expect(wrong.worker.runs.size).toBe(0)
+    await search.finish()
+    expect(outcomeOf(search)).toEqual(undisturbed)
+  })
+})
+
 describe('concurrent simulated lanes', () => {
   it('dispatches two lanes at once, finishes out of order, and leaks nothing', async () => {
     const justification = { bottleneck: 'drafting', evidenceIds: ['verdict-1'] }

@@ -32,7 +32,12 @@ import {
   type SearchRun
 } from './search-run'
 import { sendRequest, settleRequest, type PreparedRequest } from './search-settlement'
-import { attemptsInOrder, type CancelReason, type SearchState } from './search-state'
+import {
+  attemptsInOrder,
+  searchStateSchema,
+  type CancelReason,
+  type SearchState
+} from './search-state'
 import { shortlistCandidates, shortlistDigest } from './shortlist'
 import { searchStopReason } from './search-stopping'
 import { workerBrief } from './worker-brief'
@@ -88,9 +93,14 @@ export function createSearch(
     const plan: SearchPlan = { version: 1, objective, baselineArtifact, policy, baselineScore }
     const digest = searchPlanDigest(plan)
     if (stored !== null) {
-      return stored.documentDigest === digest
-        ? { ok: true, key, digest }
-        : refuse('operation_conflict', operationId)
+      if (stored.documentDigest !== digest) {
+        return refuse('operation_conflict', operationId)
+      }
+      // A repeat opening is still an opening: another nature may not take over the plan.
+      if ([worker, scorer].some(({ nature }) => nature !== baselineScore.nature)) {
+        return refuse('nature_mismatch', baselineScore.nature)
+      }
+      return { ok: true, key, digest }
     }
     // what a scripted service reports must never pass for a measured result
     if ([worker, scorer].some(({ nature }) => nature !== baselineScore.nature)) {
@@ -414,6 +424,12 @@ export async function advanceSearch(
   const { run, stored } = openOrThrow(records, ports.digestArtifact, key)
   if (!stored.isOpen) {
     return 'closed'
+  }
+  // Nature is bound into the opened plan: no fold, lookup, stop or start through another
+  // nature's service, whatever sends are already persisted. Held funds stay untouched.
+  const plannedNature = searchStateSchema.parse(stored.state).baselineScore.nature
+  if ([ports.worker, ports.scorer].some(({ nature }) => nature !== plannedNature)) {
+    throw new Error('nature_mismatch')
   }
   const errors: unknown[] = []
   const startedAt = clock.now()
