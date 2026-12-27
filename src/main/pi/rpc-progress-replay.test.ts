@@ -5,7 +5,6 @@ import {
   closeProviderTimelineRigs,
   openProviderTimelineRig
 } from '../native-chat/agent-session-timeline/provider-timeline-assembler-test-support'
-import type { JsonlRpcRecord } from '../jsonl-rpc/peer'
 import { PiRpcProgressObserver } from './rpc-progress-observer'
 import { PiRpcTurns } from './rpc-turns'
 import {
@@ -16,350 +15,14 @@ import {
   type ProgressPattern
 } from '../../packages/plugin-sdk/progress-matcher'
 import { PROGRESS_MATCHER_CASES } from '../../packages/plugin-sdk/progress-matcher-fixtures'
+import {
+  FORBIDDEN,
+  SCENARIOS,
+  type ProgressReplayScenario,
+  type ProgressReplayStep
+} from './rpc-progress-replay.test-fixture'
 
-function frame(partial: Record<string, unknown>): JsonlRpcRecord {
-  return partial as JsonlRpcRecord
-}
-
-type Step = { at: number; frame: JsonlRpcRecord } | { objective: true }
-
-function bash(
-  id: string,
-  command: string,
-  output: string,
-  failed: boolean,
-  at: number,
-  cwd?: string
-): Step[] {
-  return [
-    {
-      at,
-      frame: frame({
-        type: 'tool_execution_start',
-        toolCallId: id,
-        toolName: 'bash',
-        args: cwd === undefined ? { command } : { command, cwd }
-      })
-    },
-    {
-      at: at + 1,
-      frame: frame({
-        type: 'tool_execution_end',
-        toolCallId: id,
-        toolName: 'bash',
-        isError: failed,
-        result: { content: [{ type: 'text', text: output }] }
-      })
-    }
-  ]
-}
-
-function edit(id: string, path: string, newText: string, at: number): Step[] {
-  return [
-    {
-      at,
-      frame: frame({
-        type: 'tool_execution_start',
-        toolCallId: id,
-        toolName: 'edit',
-        args: { path, edits: [{ oldText: 'x', newText }] }
-      })
-    },
-    {
-      at: at + 1,
-      frame: frame({
-        type: 'tool_execution_end',
-        toolCallId: id,
-        toolName: 'edit',
-        isError: false,
-        result: {
-          content: [{ type: 'text', text: `Successfully replaced 1 block(s) in ${path}.` }]
-        }
-      })
-    }
-  ]
-}
-
-function read(id: string, path: string, text: string, at: number): Step[] {
-  return [
-    {
-      at,
-      frame: frame({
-        type: 'tool_execution_start',
-        toolCallId: id,
-        toolName: 'read',
-        args: { path }
-      })
-    },
-    {
-      at: at + 1,
-      frame: frame({
-        type: 'tool_execution_end',
-        toolCallId: id,
-        toolName: 'read',
-        isError: false,
-        result: { content: [{ type: 'text', text }] }
-      })
-    }
-  ]
-}
-
-function grep(id: string, at: number): Step[] {
-  return [
-    {
-      at,
-      frame: frame({
-        type: 'tool_execution_start',
-        toolCallId: id,
-        toolName: 'grep',
-        args: { pattern: 'retry', path: 'src' }
-      })
-    },
-    {
-      at: at + 1,
-      frame: frame({
-        type: 'tool_execution_end',
-        toolCallId: id,
-        toolName: 'grep',
-        isError: false,
-        result: { content: [{ type: 'text', text: 'src/a.ts:1: retry' }] }
-      })
-    }
-  ]
-}
-
-function bashStart(id: string, command: string, at: number): Step {
-  return {
-    at,
-    frame: frame({
-      type: 'tool_execution_start',
-      toolCallId: id,
-      toolName: 'bash',
-      args: { command }
-    })
-  }
-}
-
-function toolEnd(id: string, toolName: string, failed: boolean, text: string, at: number): Step {
-  return {
-    at,
-    frame: frame({
-      type: 'tool_execution_end',
-      toolCallId: id,
-      toolName,
-      isError: failed,
-      result: { content: [{ type: 'text', text }] }
-    })
-  }
-}
-
-function agentStart(
-  id: string,
-  description: string,
-  subagentType: string,
-  prompt: string,
-  at: number
-): Step {
-  return {
-    at,
-    frame: frame({
-      type: 'tool_execution_start',
-      toolCallId: id,
-      toolName: 'Agent',
-      args: { description, subagent_type: subagentType, prompt }
-    })
-  }
-}
-
-function agentEnd(id: string, at: number): Step {
-  return toolEnd(id, 'Agent', false, 'done', at)
-}
-
-const FAILING = '2 failing tests'
-const TASK = 'implement the retry fix'
-
-type Scenario = {
-  name: string
-  label: 'stalled' | 'clean'
-  expect: ProgressPattern[]
-  steps: () => Step[]
-}
-
-const SCENARIOS: Scenario[] = [
-  {
-    name: 'stalled-identical-failures',
-    label: 'stalled',
-    expect: ['identical-failure-retry'],
-    steps: () => [
-      ...bash('c1', 'pnpm test', FAILING, true, 1),
-      ...bash('c2', 'pnpm test', FAILING, true, 10),
-      ...bash('c3', 'pnpm test', FAILING, true, 20)
-    ]
-  },
-  {
-    name: 'stalled-identical-then-relevant-success',
-    label: 'stalled',
-    expect: ['identical-failure-retry'],
-    steps: () => [
-      ...bash('c1', 'pnpm test', FAILING, true, 1),
-      ...bash('c2', 'pnpm test', FAILING, true, 10),
-      ...bash('c3', 'pnpm test', FAILING, true, 20),
-      ...bash('c4', 'pnpm test', 'ok', false, 30)
-    ]
-  },
-  {
-    name: 'clean-improving-failing-counts',
-    label: 'clean',
-    expect: [],
-    steps: () => [
-      ...bash('c1', 'pnpm test', '12 failing tests', true, 1),
-      ...bash('c2', 'pnpm test', '6 failing tests', true, 10),
-      ...bash('c3', 'pnpm test', '2 failing tests', true, 20),
-      ...bash('c4', 'pnpm test', '1 failing test', true, 30)
-    ]
-  },
-  {
-    name: 'clean-changed-arguments',
-    label: 'clean',
-    expect: [],
-    steps: () => [
-      ...bash('c1', 'pnpm test src/a.ts', FAILING, true, 1),
-      ...bash('c2', 'pnpm test src/b.ts', FAILING, true, 10),
-      ...bash('c3', 'pnpm test src/c.ts', FAILING, true, 20)
-    ]
-  },
-  {
-    name: 'clean-changed-working-directory',
-    label: 'clean',
-    expect: [],
-    steps: () => [
-      ...bash('c1', 'pnpm test', FAILING, true, 1, '/host/folder/a'),
-      ...bash('c2', 'pnpm test', FAILING, true, 10, '/host/folder/b'),
-      ...bash('c3', 'pnpm test', FAILING, true, 20, '/host/folder/a')
-    ]
-  },
-  {
-    name: 'stalled-interleaved-calls',
-    label: 'stalled',
-    expect: ['identical-failure-retry'],
-    steps: () => [
-      bashStart('x1', 'pnpm test src/x.ts', 1),
-      bashStart('y1', 'pnpm test src/y.ts', 2),
-      toolEnd('x1', 'bash', true, FAILING, 3),
-      toolEnd('y1', 'bash', true, FAILING, 4),
-      bashStart('x2', 'pnpm test src/x.ts', 10),
-      bashStart('y2', 'pnpm test src/y.ts', 11),
-      toolEnd('y2', 'bash', true, FAILING, 12),
-      toolEnd('x2', 'bash', true, FAILING, 13),
-      bashStart('x3', 'pnpm test src/x.ts', 20),
-      bashStart('y3', 'pnpm test src/y.ts', 21),
-      toolEnd('x3', 'bash', true, FAILING, 22),
-      toolEnd('y3', 'bash', true, FAILING, 23)
-    ]
-  },
-  {
-    name: 'clean-source-change-breaks-run',
-    label: 'clean',
-    expect: [],
-    steps: () => [
-      ...bash('c1', 'pnpm test', FAILING, true, 1),
-      ...bash('c2', 'pnpm test', FAILING, true, 10),
-      ...edit('e1', 'src/a.ts', 'fixed', 20),
-      ...bash('c3', 'pnpm test', FAILING, true, 30)
-    ]
-  },
-  {
-    name: 'clean-objective-change-breaks-run',
-    label: 'clean',
-    expect: [],
-    steps: () => [
-      ...bash('c1', 'pnpm test', FAILING, true, 1),
-      ...bash('c2', 'pnpm test', FAILING, true, 10),
-      { objective: true },
-      ...bash('c3', 'pnpm test', FAILING, true, 20)
-    ]
-  },
-  {
-    name: 'clean-independent-review',
-    label: 'clean',
-    expect: [],
-    steps: () => [
-      agentStart('d1', TASK, 'implementer', 'task one', 1),
-      agentStart('d2', TASK, 'reviewer', 'task two', 10),
-      agentEnd('d2', 11),
-      agentEnd('d1', 12)
-    ]
-  },
-  {
-    name: 'stalled-overlapping-child-delegation',
-    label: 'stalled',
-    expect: ['overlapping-delegation'],
-    steps: () => [
-      agentStart('d1', TASK, 'implementer', 'task one', 1),
-      agentStart('d2', TASK, 'implementer', 'task two', 10),
-      agentEnd('d1', 11),
-      agentEnd('d2', 12)
-    ]
-  },
-  {
-    name: 'stalled-alternation-different-files',
-    label: 'stalled',
-    expect: ['alternation'],
-    steps: () => [
-      ...edit('e1', 'src/a.ts', 'one', 1),
-      ...edit('e2', 'src/b.ts', 'two', 10),
-      ...edit('e3', 'src/c.ts', 'one', 20)
-    ]
-  },
-  {
-    name: 'stalled-unchanged-reads',
-    label: 'stalled',
-    expect: ['unchanged-read'],
-    steps: () => [
-      ...read('r1', 'src/a.ts', 'line one', 1),
-      ...read('r2', 'src/a.ts', 'line one', 10),
-      ...read('r3', 'src/a.ts', 'line one', 20)
-    ]
-  },
-  {
-    name: 'clean-reread-after-change',
-    label: 'clean',
-    expect: [],
-    steps: () => [
-      ...read('r1', 'src/a.ts', 'line one', 1),
-      ...read('r2', 'src/a.ts', 'line one', 10),
-      ...edit('e1', 'src/a.ts', 'changed', 20),
-      ...read('r3', 'src/a.ts', 'line two', 30)
-    ]
-  },
-  {
-    name: 'clean-healthy-varied-work',
-    label: 'clean',
-    expect: [],
-    steps: () => [
-      ...read('r1', 'src/a.ts', 'alpha', 1),
-      ...grep('g1', 10),
-      ...edit('e1', 'src/a.ts', 'beta', 20),
-      ...bash('c1', 'pnpm test', 'ok', false, 30),
-      ...read('r2', 'src/b.ts', 'gamma', 40)
-    ]
-  }
-]
-
-const FORBIDDEN = [
-  'pnpm test',
-  'src/',
-  'failing tests',
-  'line one',
-  'line two',
-  'alpha',
-  'beta',
-  'gamma',
-  TASK,
-  'Successfully replaced'
-]
-
-function feed(observer: PiRpcProgressObserver, steps: Step[]): number {
+function feed(observer: PiRpcProgressObserver, steps: ProgressReplayStep[]): number {
   let frames = 0
   for (const step of steps) {
     if ('objective' in step) {
@@ -427,7 +90,10 @@ function entryOf(
   }
 }
 
-function runObserved(scenario: Scenario): {
+function runObserved(
+  scenario: ProgressReplayScenario,
+  steps: ProgressReplayStep[]
+): {
   entry: ScenarioEntry
   captured: ProgressMatchEvent[]
   framesFed: number
@@ -435,7 +101,7 @@ function runObserved(scenario: Scenario): {
   const observer = new PiRpcProgressObserver('session-replay', {
     workspacePath: '/host/folder'
   })
-  const framesFed = feed(observer, scenario.steps())
+  const framesFed = feed(observer, steps)
   const captured = observer.events()
   const serialized = JSON.stringify(captured)
   for (const raw of FORBIDDEN) {
@@ -469,7 +135,7 @@ function runObserved(scenario: Scenario): {
   return { entry, captured, framesFed }
 }
 
-function runOff(scenario: Scenario): {
+function runOff(steps: ProgressReplayStep[]): {
   events: number
   findings: number
   framesFed: number
@@ -479,7 +145,7 @@ function runOff(scenario: Scenario): {
     workspacePath: '/host/folder',
     enabled: () => false
   })
-  const framesFed = feed(observer, scenario.steps())
+  const framesFed = feed(observer, steps)
   const retained = observer.events()
   return {
     events: retained.length,
@@ -487,6 +153,39 @@ function runOff(scenario: Scenario): {
     framesFed,
     bytes: retained.reduce((sum, event) => sum + Buffer.byteLength(JSON.stringify(event)), 0)
   }
+}
+
+const FEED_TIMING = { warmupReps: 2, measuredReps: 7 } as const
+
+function makeObserver(enabled: boolean): PiRpcProgressObserver {
+  return new PiRpcProgressObserver('session-replay', {
+    workspacePath: '/host/folder',
+    ...(enabled ? {} : { enabled: () => false })
+  })
+}
+
+function timeFeed(steps: ProgressReplayStep[]): { offMs: number; observeMs: number } {
+  for (let warmup = 0; warmup < FEED_TIMING.warmupReps; warmup += 1) {
+    feed(makeObserver(false), steps)
+    feed(makeObserver(true), steps)
+  }
+  let offMs = 0
+  let observeMs = 0
+  for (let rep = 0; rep < FEED_TIMING.measuredReps; rep += 1) {
+    const order = rep % 2 === 0 ? [false, true] : [true, false]
+    for (const enabled of order) {
+      const observer = makeObserver(enabled)
+      const start = performance.now()
+      feed(observer, steps)
+      const elapsed = performance.now() - start
+      if (enabled) {
+        observeMs += elapsed
+      } else {
+        offMs += elapsed
+      }
+    }
+  }
+  return { offMs, observeMs }
 }
 
 function inserted(
@@ -560,6 +259,7 @@ async function runTurns(withProgress: boolean): Promise<{
   const sent: unknown[] = []
   const requests: unknown[] = []
   const announced: string[] = []
+  const idleSeen = vi.fn()
   const lane = new JsonlRpcTimelineLane({
     sink: rig.sink,
     sessionId: 'session-timeline',
@@ -594,7 +294,7 @@ async function runTurns(withProgress: boolean): Promise<{
     },
     settled: vi.fn(),
     failed: vi.fn(),
-    idle: vi.fn(),
+    idle: idleSeen,
     ...(observer === undefined ? {} : { progress: observer })
   })
   try {
@@ -608,7 +308,14 @@ async function runTurns(withProgress: boolean): Promise<{
         turns.receive(step.frame)
       }
     }
-    return { sent, requests, announced, findings: observer?.findings().length ?? 0 }
+    turns.receive({ type: 'agent_settled' })
+    await vi.waitFor(() => expect(idleSeen).toHaveBeenCalled())
+    return {
+      sent: [...sent],
+      requests: [...requests],
+      announced: [...announced],
+      findings: observer?.findings().length ?? 0
+    }
   } finally {
     turns.end()
     lane.dispose()
@@ -644,10 +351,17 @@ type ProgressReplayReport = {
     capturedBytesOff: number
     capturedBytesObserve: number
     marginalCapturedBytes: number
-    measuredMsOff: number
-    measuredMsObserve: number
-    marginalMeasuredMs: number
+    measuredFeedMsOff: number
+    measuredFeedMsObserve: number
+    marginalMeasuredFeedMs: number
     timingAsserted: false
+    timingProtocol: {
+      clock: 'performance.now'
+      warmupReps: number
+      measuredReps: number
+      order: string
+      scope: string
+    }
   }
   sideEffects: SideEffects
 }
@@ -659,15 +373,15 @@ async function buildReport(): Promise<ProgressReplayReport> {
   let eventsOff = 0
   let findingsOff = 0
   let capturedBytesOff = 0
-  let measuredMsOff = 0
-  let measuredMsObserve = 0
+  let measuredFeedMsOff = 0
+  let measuredFeedMsObserve = 0
   for (const scenario of SCENARIOS) {
-    const offStart = Date.now()
-    const off = runOff(scenario)
-    measuredMsOff += Date.now() - offStart
-    const observeStart = Date.now()
-    const observed = runObserved(scenario)
-    measuredMsObserve += Date.now() - observeStart
+    const steps = scenario.steps()
+    const off = runOff(steps)
+    const observed = runObserved(scenario, steps)
+    const timing = timeFeed(steps)
+    measuredFeedMsOff += timing.offMs
+    measuredFeedMsObserve += timing.observeMs
     framesFed += observed.framesFed
     eventsOff += off.events
     findingsOff += off.findings
@@ -817,10 +531,17 @@ async function buildReport(): Promise<ProgressReplayReport> {
       capturedBytesOff,
       capturedBytesObserve,
       marginalCapturedBytes: capturedBytesObserve - capturedBytesOff,
-      measuredMsOff,
-      measuredMsObserve,
-      marginalMeasuredMs: measuredMsObserve - measuredMsOff,
-      timingAsserted: false
+      measuredFeedMsOff,
+      measuredFeedMsObserve,
+      marginalMeasuredFeedMs: measuredFeedMsObserve - measuredFeedMsOff,
+      timingAsserted: false,
+      timingProtocol: {
+        clock: 'performance.now',
+        warmupReps: FEED_TIMING.warmupReps,
+        measuredReps: FEED_TIMING.measuredReps,
+        order: 'counterbalanced-off-observe-alternating-per-rep',
+        scope: 'feed-only-prebuilt-frames-fresh-observer-per-rep-construction-excluded'
+      }
     },
     sideEffects
   }
@@ -905,13 +626,17 @@ describe('frozen Pi progress replay', () => {
     )
     expect(report.overhead.capturedBytesObserve).toBeGreaterThan(0)
     expect(report.overhead.timingAsserted).toBe(false)
-    expect(Number.isFinite(report.overhead.measuredMsObserve)).toBe(true)
-    expect(Number.isFinite(report.overhead.measuredMsOff)).toBe(true)
-    expect(report.overhead.measuredMsObserve).toBeGreaterThanOrEqual(0)
-    expect(report.overhead.measuredMsOff).toBeGreaterThanOrEqual(0)
+    expect(report.overhead.timingProtocol.clock).toBe('performance.now')
+    expect(report.overhead.timingProtocol.warmupReps).toBe(FEED_TIMING.warmupReps)
+    expect(report.overhead.timingProtocol.measuredReps).toBe(FEED_TIMING.measuredReps)
+    expect(report.overhead.timingProtocol.order).toContain('counterbalanced')
+    expect(Number.isFinite(report.overhead.measuredFeedMsObserve)).toBe(true)
+    expect(Number.isFinite(report.overhead.measuredFeedMsOff)).toBe(true)
+    expect(report.overhead.measuredFeedMsObserve).toBeGreaterThanOrEqual(0)
+    expect(report.overhead.measuredFeedMsOff).toBeGreaterThanOrEqual(0)
   })
 
-  it('adds no outbound frames, prompts, requests or resets with observation on', async () => {
+  it('adds no outbound frames, prompts, requests or resets through settlement with observation on', async () => {
     const report = await getReport()
     expect(report.sideEffects.sentFramesOff).toBeGreaterThan(0)
     expect(report.sideEffects.sentSequencesEqual).toBe(true)

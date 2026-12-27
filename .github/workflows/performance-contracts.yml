@@ -30,6 +30,7 @@ on:
       - 'src/main/claude-usage/scanner-incremental-append.test.ts'
       - 'src/main/claude-usage/store-checkpoint-persistence.test.ts'
       - 'src/main/pi/rpc-progress-replay.test.ts'
+      - 'src/main/pi/rpc-progress-replay.test-fixture.ts'
       - 'src/main/pi/rpc-progress-observer.ts'
       - 'src/main/pi/rpc-turns.ts'
       - 'src/packages/plugin-sdk/progress-matcher.js'
@@ -54,9 +55,9 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/install-node-dependencies
       - name: Run operation-count and retention contracts
+        env:
+          PROGRESS_REPLAY_REPORT_PATH: progress-replay-report.json
         run: pnpm test:perf:contracts --reporter=default --reporter=json --outputFile=performance-contracts.json
-      - name: Run frozen Pi progress replay and write its report
-        run: pnpm run report:progress-replay
       - name: Audit production performance patterns
         if: always()
         shell: bash
