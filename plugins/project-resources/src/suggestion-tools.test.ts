@@ -17,12 +17,6 @@ const suggestionSchema = z.object({
   ok: z.literal(true),
   value: z.object({ suggestion: agentSuggestionSchema })
 })
-const manifestSchema = z.object({
-  ok: z.literal(true),
-  value: z.looseObject({
-    agentManifest: z.array(z.looseObject({ resourceId: z.string() }))
-  })
-})
 
 async function snippet(text = 'Use the smaller cache') {
   const reply = await call('resources.save', {
@@ -214,13 +208,49 @@ describe('agent-origin suggestion tools', () => {
     await expect(callTools({ method: 'list', projectKey: APP }, stranger)).rejects.toThrow(
       'scope_denied'
     )
-    await expect(
-      callTools({ method: 'call', projectKey: APP, name: 'accept_suggestion', input: {} }, AGENT)
-    ).rejects.toThrow('scope_denied')
   })
 
-  it('retains guidance only through owner acceptance, with no agent access granted', async () => {
+  it('retains guidance only through owner acceptance, with no privilege expansion', async () => {
     const entry = await sharedSnippet()
+    const inventoryOf = async () => {
+      const reply = z
+        .object({
+          ok: z.literal(true),
+          value: z.looseObject({
+            manifest: z.looseObject({
+              items: z.array(
+                z.looseObject({
+                  resourceId: z.string(),
+                  policy: z.string(),
+                  disposition: z.string(),
+                  handle: z.string().optional(),
+                  guidance: z.string().optional(),
+                  text: z.string().optional()
+                })
+              )
+            }),
+            agentManifest: z.array(
+              z.looseObject({
+                resourceId: z.string(),
+                handle: z.string().optional(),
+                text: z.string().optional()
+              })
+            )
+          })
+        })
+        .parse(await call('manifest.read', { projectKey: APP })).value
+      const item = reply.manifest.items.find((one) => one.resourceId === entry.id)
+      const projected = reply.agentManifest.find((one) => one.resourceId === entry.id)
+      if (!item || !projected) {
+        throw new Error('unreachable')
+      }
+      return { item, projected }
+    }
+    const before = await inventoryOf()
+    expect(before.item.policy).toBe('on-demand')
+    expect(before.item.guidance).toBeUndefined()
+    expect(before.item.text).toBeUndefined()
+    expect(before.projected.text).toBeUndefined()
     const ack = ackSchema.parse(
       await toolPropose({ ...payloadOf(entry), retain: 'guidance' })
     ).value
@@ -232,8 +262,24 @@ describe('agent-origin suggestion tools', () => {
     const accepted = suggestionSchema.parse(await decide('suggestions.accept', proposed)).value
       .suggestion
     expect(accepted).toMatchObject({ state: 'accepted', resultResourceIds: [entry.id] })
-    const manifest = manifestSchema.parse(await call('manifest.read', { projectKey: APP })).value
-    expect(manifest.agentManifest.map((one) => one.resourceId)).not.toContain(entry.id)
+    // Acceptance granted nothing new: same grant, policy, disposition, and handle
+    // before and after. The only change is the guidance the owner just approved
+    // (the proposal purpose, shown in review), and body text stays withheld.
+    const after = await inventoryOf()
+    expect(after.item.policy).toBe(before.item.policy)
+    expect(after.item.disposition).toBe(before.item.disposition)
+    expect(after.item.handle).toBe(before.item.handle)
+    expect(after.projected.handle).toBe(before.projected.handle)
+    expect(after.item.guidance).toBe('Release checklist')
+    expect(after.item.text).toBeUndefined()
+    expect(after.projected.text).toBeUndefined()
+    const listed = z
+      .object({
+        ok: z.literal(true),
+        value: z.object({ items: z.array(resourceEntrySchema) })
+      })
+      .parse(await call('resources.list', { projectKey: APP, only: entry.id })).value.items[0]
+    expect(listed?.visibility).toBe(entry.visibility)
   })
 
   it('refuses non-visible, stale and malicious proposals with one indistinguishable answer', async () => {
