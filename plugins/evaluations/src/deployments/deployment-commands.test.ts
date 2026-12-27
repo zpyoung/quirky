@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
 import { openDatasetFixture } from '../contracts/dataset-fixture'
 import type { DatasetContext, WithProjectDb } from '../dataset/dataset-commands'
@@ -13,11 +16,16 @@ import type { DeploymentPlanFile } from './deployment-plan'
 
 const projectKey = 'project:shop'
 type Caller = Pick<NonNullable<DatasetContext['invocation']>, 'kind' | 'source'>
-const callerOf = (caller: Caller) =>
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these commands use only the caller and the secret store, and public cases need no secrets.
-  ({
-    invocation: { ...caller, subject: 'owner', projectKeys: [projectKey] }
-  }) as unknown as DatasetContext
+const callerOf = (caller: Caller) => {
+  // Per-caller profile directory, created and cleaned up inside the running test.
+  const profileDirectory = mkdtempSync(join(tmpdir(), 'deployment-commands-profile-'))
+  onTestFinished(() => rmSync(profileDirectory, { recursive: true, force: true }))
+  return {
+    invocation: { ...caller, subject: 'owner', projectKeys: [projectKey] },
+    profile: { directory: async () => ({ path: profileDirectory, generation: 'test' }) }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these commands use only the caller, the secret store and the profile directory, and public cases need no secrets.
+  } as unknown as DatasetContext
+}
 
 const owner: Actor = { kind: 'user', id: 'owner' }
 const plan = fixturePlan()
@@ -159,7 +167,8 @@ it('qualifies only measured launched evidence, then trials and rolls back, throu
       'run-1',
       owner,
       Date.now(),
-      fixtureDigest('providers')
+      fixtureDigest('providers'),
+      false
     )
   ).toMatchObject({ ok: true })
   expect(

@@ -123,16 +123,8 @@ function transact(
 }
 
 const accepted = { reasons: [] as DecisionReason[], persist: false }
-const rejected = (reason: DecisionReason): { reasons: DecisionReason[]; persist: boolean } => ({
-  reasons: [reason],
-  persist: false
-})
-const rejectedPersisted = (
-  reason: DecisionReason
-): { reasons: DecisionReason[]; persist: boolean } => ({
-  reasons: [reason],
-  persist: true
-})
+const rejected = (reason: DecisionReason) => ({ reasons: [reason], persist: false })
+const rejectedPersisted = (reason: DecisionReason) => ({ reasons: [reason], persist: true })
 
 function recordEvent(
   state: DeploymentState,
@@ -337,7 +329,8 @@ export function approveLiveTrial(
   records: EvaluationRecords,
   key: StateKey,
   by: Actor,
-  now: number
+  now: number,
+  hostOptedOut: boolean | null
 ): DeploymentResult<{ isNew: boolean }> {
   let isNew = true
   const done = transact(records, key, now, (state) => {
@@ -347,6 +340,9 @@ export function approveLiveTrial(
     if (state.phase === 'trial') {
       isNew = false
       return accepted
+    }
+    if (hostOptedOut !== false) {
+      return rejected(decisionReason('deployment_disabled', state.deploymentId))
     }
     if (state.phase !== 'shadow') {
       return rejected(decisionReason('deployment_stopped', state.deploymentId))
@@ -381,12 +377,16 @@ export function assignUnit(
   unitId: string,
   by: Actor,
   now: number,
-  providersDigest: string | null = null
+  providersDigest: string | null,
+  hostOptedOut: boolean | null
 ): DeploymentResult<{ assignment: DeploymentAssignment; isNew: boolean }> {
   let created = false
   const done = transact(records, key, now, (state) => {
     if (state.assignments.some((entry) => entry.unitId === unitId)) {
       return accepted
+    }
+    if (state.phase === 'trial' && hostOptedOut !== false) {
+      return rejected(decisionReason('deployment_disabled', unitId))
     }
     if (state.phase === 'stopped' || state.phase === 'rolled-back') {
       return rejected(decisionReason('deployment_stopped', unitId))

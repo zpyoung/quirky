@@ -1283,6 +1283,18 @@ Version 1.14.0 adds no tables and asks for no new permission. The host may add r
 trace-pattern facts to work records it already imports; an older version opens the same
 database, ignores those facts, and looks only for the pipeline patterns it already knows.
 
+Version 1.15.0 adds no tables and asks for no new permission. Experiments gain a seeded,
+offline matched-recovery fixture report (digests, codes and amounts only), proved through
+real per-arm repository preparation and a stored-ledger reset and restart. Deployments gain
+a labeled dry-run admission decision recorded transactionally in the deployment's own store,
+and a durable kill switch: `kill-switch` first lands a host-owned opt-out file beside the
+database (atomic, surviving restarts and outages), then persists the stopped phase; while
+the store is unreachable the database phase stays unconfirmed and is reported as such, a
+failed gate write is never success, and the gate keeps admissions closed until the stop
+catches up. An older version opens the same database and ignores the admission
+records and the new actions; a deployment it stops stays stopped, because the stopped phase
+is the record both versions read.
+
 Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines or loops, which never call it.
 What a loop did meanwhile is read once Evaluations is back.
 

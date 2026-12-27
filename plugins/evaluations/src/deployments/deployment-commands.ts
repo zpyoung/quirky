@@ -21,6 +21,7 @@ import type { EvaluationRecords } from '../records/evaluation-records'
 import type { EvaluationsDb } from '../store/evaluations-db'
 import { openRecords } from '../records/sealed-records'
 import { freezeDeploymentPlan } from './deployment-plan'
+import { readHostOptOut, recordDryRunAdmission, writeHostOptOut } from './deployment-admission'
 import {
   approveLiveTrial,
   assignUnit,
@@ -83,7 +84,18 @@ const actInput = z.discriminatedUnion('action', [
     costMicros: z.number().int().nonnegative().nullable()
   }),
   z.strictObject({ projectKey, action: z.literal('rollback'), deploymentId }),
-  z.strictObject({ projectKey, action: z.literal('stop'), deploymentId })
+  z.strictObject({ projectKey, action: z.literal('stop'), deploymentId }),
+  // Durable off (FAB-81): persists the stopped phase through the store. When the store is
+  // unreachable the command blocks at once and reports persistence as unconfirmed; no
+  // admission can proceed meanwhile, because the execution owner reads the same store.
+  z.strictObject({ projectKey, action: z.literal('kill-switch'), deploymentId }),
+  z.strictObject({
+    projectKey,
+    action: z.literal('dry-run-admit'),
+    deploymentId,
+    unitId: tokenSchema,
+    operationId: tokenSchema
+  })
 ])
 
 async function openedRecords({ secrets }: DatasetContext, db: EvaluationsDb) {
@@ -258,6 +270,40 @@ export async function readDeployments(
   )
 }
 
+type GateContext = DatasetContext & {
+  profile?: { directory(): Promise<{ path: string }> }
+}
+
+/** The profile directory hosting the opt-out markers, or null when it cannot be proved. */
+async function gateDirectory(context: GateContext): Promise<string | null> {
+  const profile = context.profile
+  if (!profile || typeof profile.directory !== 'function') {
+    return null
+  }
+  try {
+    return (await profile.directory()).path
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The opt-out observation for one deployment, read at decision time: true when its
+ * marker stands, false only when the marker is verifiably absent, null when the gate
+ * cannot be trusted. Callers re-read after awaited work (opening records) and before
+ * deciding, so a kill landing during the call is never missed.
+ */
+async function currentOptOut(
+  directory: string | null,
+  project: string,
+  deploymentId: string
+): Promise<boolean | null> {
+  if (directory === null) {
+    return null
+  }
+  return readHostOptOut(directory, project, deploymentId)
+}
+
 export async function changeDeployments(
   context: DatasetContext,
   rawInput: unknown,
@@ -266,6 +312,62 @@ export async function changeDeployments(
   const input = actInput.parse(rawInput)
   const by = ownerActor(context)
   const { projectKey: project } = input
+  if (input.action === 'kill-switch') {
+    // Scope first: only an owner of this approved project may land a marker for it.
+    const projectKeys = context.invocation?.projectKeys
+    if (!projectKeys?.includes(project)) {
+      return {
+        ok: false,
+        persistenceUnconfirmed: true,
+        hostOptOutPersisted: false,
+        reasons: [{ code: 'scope_denied', subject: project }]
+      }
+    }
+    // The durable host opt-out lands first, atomically, beside the database: it holds
+    // across database loss, reconnect and process restarts even before the stopped phase
+    // can be persisted. Only then is the store asked to catch up. A failed gate write is
+    // never reported as success, and an unconfirmed database phase stays exposed.
+    const directory = await gateDirectory(context)
+    const persisted =
+      directory !== null &&
+      (await writeHostOptOut(directory, project, input.deploymentId, by.id, Date.now()))
+    if (!persisted) {
+      return {
+        ok: false,
+        persistenceUnconfirmed: true,
+        hostOptOutPersisted: false,
+        reasons: [{ code: 'deployment_disabled', subject: input.deploymentId }]
+      }
+    }
+    try {
+      return await withProjectDb(project, (db) =>
+        answer<object>(async () => {
+          const records = await openedRecords(context, db)
+          const done = stopDeployment(
+            records,
+            deploymentKey(project, input.deploymentId),
+            by,
+            Date.now()
+          )
+          return done.ok
+            ? { ok: true, hostOptOutPersisted: true, persistenceUnconfirmed: false }
+            : {
+                ...refused(done.reasons),
+                hostOptOutPersisted: true,
+                persistenceUnconfirmed: false
+              }
+        })
+      )
+    } catch {
+      return { ok: true, hostOptOutPersisted: true, persistenceUnconfirmed: true }
+    }
+  }
+  const needsGate =
+    input.action === 'qualify' ||
+    input.action === 'approve-live' ||
+    input.action === 'assign' ||
+    input.action === 'dry-run-admit'
+  const directory = needsGate ? await gateDirectory(context) : null
   return withProjectDb(project, (db) =>
     answer<object>(async () => {
       const records = await openedRecords(context, db)
@@ -294,6 +396,15 @@ export async function changeDeployments(
             : refused(opened.reasons)
         }
         case 'qualify': {
+          if ((await currentOptOut(directory, project, input.deploymentId)) !== false) {
+            return refused([
+              {
+                code: 'deployment_disabled',
+                subject: input.deploymentId,
+                evidenceIds: []
+              }
+            ])
+          }
           const verdict = findVerdict(records, project, input.verdictId)
           if (!verdict) {
             throw new DatasetProblem('verdict_unknown')
@@ -312,7 +423,8 @@ export async function changeDeployments(
             records,
             deploymentKey(project, input.deploymentId),
             by,
-            now
+            now,
+            await currentOptOut(directory, project, input.deploymentId)
           )
           return done.ok ? { ok: true } : refused(done.reasons)
         }
@@ -341,7 +453,8 @@ export async function changeDeployments(
             input.unitId,
             by,
             now,
-            null
+            null,
+            await currentOptOut(directory, project, input.deploymentId)
           )
           return done.ok ? { ok: true, arm: done.assignment.arm } : refused(done.reasons)
         }
@@ -368,6 +481,30 @@ export async function changeDeployments(
         case 'stop': {
           const done = stopDeployment(records, deploymentKey(project, input.deploymentId), by, now)
           return done.ok ? { ok: true } : refused(done.reasons)
+        }
+        case 'dry-run-admit': {
+          // Dry run only, labeled as such: enables nothing, assigns nothing, spends nothing.
+          // The panel is not the execution owner and supplies no observations of its own: no
+          // provider identity and no active-correction state can be taken from it, so both
+          // stay unknown here and a live unit fails closed. The execution owner holding
+          // current observations uses the same recorded gate at the store seam.
+          const key = deploymentKey(project, input.deploymentId)
+          const state = loadDeployment(records, key)?.state ?? null
+          const verdict = state?.qualified
+            ? findVerdict(records, project, state.qualified.verdictId)
+            : null
+          const decision = recordDryRunAdmission(records, key, {
+            unitId: input.unitId,
+            operationId: input.operationId,
+            now,
+            providersNow: null,
+            hasActiveCorrection: null,
+            hostOptedOut: await currentOptOut(directory, project, input.deploymentId),
+            verdict
+          })
+          return decision.ok
+            ? { ok: true, dryRun: true, remainingCostMicros: decision.remainingCostMicros }
+            : refused(decision.reasons)
         }
       }
     })

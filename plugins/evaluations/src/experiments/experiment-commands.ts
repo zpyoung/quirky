@@ -44,6 +44,7 @@ import { advanceRecorded, storeOpener } from './experiment-steps'
 import { loadMeasuredBinding } from './measured-approval'
 import { approveMeasuredRun, disableMeasuredRun } from './measured-step'
 import { untestedAttempts } from './hidden-test-scorer'
+import { matchedRecoveryReport, type MatchedRecoveryReport } from './matched-recovery-report'
 import { parseRecordedPlan, recordedArms } from './recorded-plan'
 import { paybackEntriesOf, rankPayback } from './payback'
 import { trialEvidence } from './trial-ledger'
@@ -73,7 +74,10 @@ const readInput = z.discriminatedUnion('view', [
     view: z.literal('task'),
     workspaceId,
     offset: z.number().int().nonnegative().default(0)
-  })
+  }),
+  // Seeded offline fixture report (FAB-80): digests, codes and amounts only, computed without
+  // a store, a launch or any spend. Evaluator-only, like the experiment detail.
+  z.strictObject({ projectKey, view: z.literal('matched-recovery') })
 ])
 const actInput = z.discriminatedUnion('action', [
   z.strictObject({ projectKey, action: z.literal('add'), uploadId: z.string().min(1).max(64) }),
@@ -283,12 +287,36 @@ function readFolders(store: RecordedStore, wanted: string) {
   }
 }
 
+/**
+ * The fixture report is a pure function of its seed, but building it runs seeded trials and
+ * Git preparations: expensive enough that the panel must not recompute it per poll. One
+ * in-flight build is shared, its result cached for the process, and a failure clears the
+ * cache so the next read retries instead of replaying the error.
+ */
+let matchedRecoveryCache: Promise<MatchedRecoveryReport> | null = null
+
+function matchedRecoveryCached(): Promise<MatchedRecoveryReport> {
+  matchedRecoveryCache ??= matchedRecoveryReport().catch((error: unknown) => {
+    matchedRecoveryCache = null
+    throw error
+  })
+  return matchedRecoveryCache
+}
+
 export async function readExperiments(
   context: Context,
   rawInput: unknown,
   withProjectDb: WithProjectDb
 ): Promise<object> {
   const input = readInput.parse(rawInput)
+  if (input.view === 'matched-recovery') {
+    return answer(async () => {
+      if (!isEvaluator(context)) {
+        throw new Error('scope_denied')
+      }
+      return matchedRecoveryCached()
+    })
+  }
   const openStore = storeOpener(context, input.projectKey, withProjectDb)
   return answer(() =>
     openStore(async (store): Promise<object> => {
