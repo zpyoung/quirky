@@ -220,7 +220,8 @@ export function parsePairwiseReply(
       ({ artifactId }) =>
         named &&
         !named.includes(artifactId) &&
-        versions.first.some((artifact) => artifact.id === artifactId)
+        (versions.first.some((artifact) => artifact.id === artifactId) ||
+          versions.second.some((artifact) => artifact.id === artifactId))
     )
     const artifactIds = (preferred === 'tie' ? [] : versions[preferred])
       .filter((artifact) =>

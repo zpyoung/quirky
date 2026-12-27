@@ -9,6 +9,10 @@ import {
 
 const READY: PoolMemberEligibility = { eligible: true, notes: [] }
 const LIMITED: PoolMemberEligibility = { eligible: false, reasons: ['usage-limit'] }
+const MODEL_REFUSED: PoolMemberEligibility = {
+  eligible: false,
+  reasons: ['model-not-accepted']
+}
 
 const step = (step: LoopAgentStep, from: string, to: string, failed = false) => ({
   step,
@@ -213,6 +217,19 @@ describe('chooseLoopStrategy for a fixed rotation', () => {
       { id: 'a', eligibility: LIMITED }
     ]
     expect(summary(scheduled(2, { members }))).toBe('no-eligible-agent')
+  })
+
+  it('pauses and names a missing model when nobody else can take the turn', () => {
+    const members = [
+      { id: 'main', eligibility: READY },
+      { id: 'a', eligibility: MODEL_REFUSED }
+    ]
+
+    expect(scheduled(2, { members })).toEqual({
+      kind: 'pause',
+      detail: 'no-eligible-agent',
+      skipped: [{ step: 'rotate', member: 'a', reason: 'model-not-accepted' }]
+    })
   })
 })
 
