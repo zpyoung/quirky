@@ -706,4 +706,16 @@ it('pins a candidate and shows its paired run and derived comparison', async () 
       expect.objectContaining({ action: 'derive-loop-comparison', runId: run.runId })
     )
   )
+  await click(t('loops.pairedDerive'))
+  await vi.waitFor(() =>
+    expect(
+      acts.filter(
+        (item) =>
+          typeof item === 'object' &&
+          item !== null &&
+          'action' in item &&
+          item.action === 'derive-loop-comparison'
+      )
+    ).toHaveLength(2)
+  )
 })

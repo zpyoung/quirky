@@ -248,15 +248,12 @@ export function scheduleOf(run: LoopPairedRun): LoopPairedAttempt[] {
 
 /** The folder work for one run, in the shape the attempt-folder machinery consumes. */
 export function loopFindWork(run: LoopPairedRun, isClosed: boolean): FindWork {
-  return (store, workId, step) => {
+  return (store, workId) => {
     if (workId !== run.runId) {
       throw new DatasetProblem('loop_run_unknown', workId)
     }
     if (isClosed) {
       throw new DatasetProblem('loop_run_closed', run.runId)
-    }
-    if (step === 'open') {
-      return { datasetExperimentId: run.datasetExperimentId, attempts: scheduleOf(run) }
     }
     return { datasetExperimentId: run.datasetExperimentId, attempts: scheduleOf(run) }
   }
@@ -280,12 +277,22 @@ export function untestedLoopAttempts(
 }
 
 /** Runs the independent hidden tests for every recorded attempt that has no result yet. */
+/**
+ * Runs the independent hidden tests for recorded attempts that have none yet,
+ * stopping between attempts when `shouldStop` says consent was revoked or the
+ * run closed meanwhile. Attempts already scored stay scored; the rest remain
+ * untested and derive omits them by name.
+ */
 export async function scoreLoopPairedRun(
   store: RecordedStore,
-  run: LoopPairedRun
-): Promise<number> {
+  run: LoopPairedRun,
+  shouldStop?: () => Promise<boolean>
+): Promise<{ scored: number; stopped: boolean }> {
   let scored = 0
   for (const attempt of untestedLoopAttempts(store, run)) {
+    if (shouldStop !== undefined && (await shouldStop())) {
+      return { scored, stopped: true }
+    }
     const recording = loadRecording(store, run.runId, attempt.ordinal)
     if (recording) {
       await store.datasets.experiments.score(
@@ -298,7 +305,7 @@ export async function scoreLoopPairedRun(
       scored += 1
     }
   }
-  return scored
+  return { scored, stopped: false }
 }
 
 const armEvidenceSchema = z.strictObject({

@@ -412,6 +412,11 @@ test.describe('with enough loops', () => {
       await expect(paired).toContainText('candidate passed 2, current setup passed 1, omitted 0', {
         timeout: 120000
       })
+      // Deriving again returns the same closed comparison, unchanged.
+      await paired.getByRole('button', { name: 'Derive comparison' }).click()
+      await expect(paired).toContainText('candidate passed 2, current setup passed 1, omitted 0', {
+        timeout: 60000
+      })
       await panel.captureThemes('loops-paired', paired, LOOPS)
       await panel.close()
       const reopened = await openInstalledEvaluations(page, electronApp)

@@ -246,7 +246,15 @@ it('runs baseline and candidate attempts on frozen cases and derives a redacted 
     )
   }
 
-  expect(await scoreLoopPairedRun(store, run)).toBe(4)
+  // Scoring stops between attempts when consent disappears mid-loop; the
+  // already-scored attempt stays scored and a later pass finishes the rest.
+  let stopChecks = 0
+  const partial = await scoreLoopPairedRun(store, run, async () => {
+    stopChecks += 1
+    return stopChecks > 1
+  })
+  expect(partial).toEqual({ scored: 1, stopped: true })
+  expect(await scoreLoopPairedRun(store, run)).toMatchObject({ scored: 3, stopped: false })
   const recordings = schedule.map((attempt) => loadRecording(store, run.runId, attempt.ordinal))
   const derive = (overrides: {
     caseDigests?: { caseKey: string; digest: string | null }[]

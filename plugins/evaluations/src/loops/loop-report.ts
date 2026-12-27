@@ -16,7 +16,12 @@ import {
   loopPolicyCandidateDigest,
   type LoopPolicyCandidate
 } from './loop-policy-candidate'
-import type { LoopOpenFolder, LoopPairedComparison, LoopPairedRun } from './loop-paired-run'
+import {
+  loopArmBindingDrift,
+  type LoopOpenFolder,
+  type LoopPairedComparison,
+  type LoopPairedRun
+} from './loop-paired-run'
 
 /** How long a finished read stays current: the job lists loops every five minutes. */
 export const LOOP_HISTORY_FRESH_MS = 10 * 60_000
@@ -241,6 +246,11 @@ export function describeLoops(
                 ]
               : candidate.invalidReasons
             : []),
+          ...loopArmBindingDrift(run).map((code) => ({
+            code,
+            subject: run.runId,
+            evidenceIds: []
+          })),
           ...(now > run.approvalExpiresAt
             ? [
                 {
@@ -255,7 +265,7 @@ export function describeLoops(
           ...run,
           isIntact: invalidReasons.length === 0,
           invalidReasons,
-          openFolders: openFoldersByRun[run.runId] ?? []
+          openFolders: invalidReasons.length === 0 ? (openFoldersByRun[run.runId] ?? []) : []
         }
       }),
     pairedRunCount: pairedRuns.length,
@@ -268,23 +278,34 @@ export function describeLoops(
           run === undefined
             ? undefined
             : policyCandidates.find((item) => item.candidateDigest === run.candidateDigest)
+        const driftReasons =
+          run === undefined
+            ? []
+            : loopArmBindingDrift(run).map((code) => ({
+                code,
+                subject: run.runId,
+                evidenceIds: []
+              }))
         const isIntact =
           run !== undefined &&
           candidate !== undefined &&
           candidate.isIntact &&
-          !(now > run.approvalExpiresAt)
+          !(now > run.approvalExpiresAt) &&
+          driftReasons.length === 0
         return {
           ...comparison,
           isIntact,
           invalidReasons: isIntact
             ? []
-            : [
-                {
-                  code: 'loop_candidate_not_intact',
-                  subject: comparison.candidateDigest,
-                  evidenceIds: []
-                }
-              ]
+            : driftReasons.length > 0
+              ? driftReasons
+              : [
+                  {
+                    code: 'loop_candidate_not_intact',
+                    subject: comparison.candidateDigest,
+                    evidenceIds: []
+                  }
+                ]
         }
       }),
     comparisonCount: comparisons.length,

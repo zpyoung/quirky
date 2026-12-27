@@ -342,6 +342,7 @@ it('prepares, runs paired attempts, scores them and derives a nonacting comparis
     .object({
       ok: z.literal(true),
       comparison: z.object({
+        derivedAt: z.number(),
         isActive: z.literal(false),
         summary: z.object({
           plannedPairs: z.number(),
@@ -360,6 +361,15 @@ it('prepares, runs paired attempts, scores them and derives a nonacting comparis
     baselinePassed: 1
   })
 
+  // Derivation is idempotent: the closed comparison is returned as-is, never
+  // recomputed or replaced, and scoring it again is refused as new work.
+  const derivedAgain = z
+    .object({ ok: z.literal(true), comparison: z.object({ derivedAt: z.number() }) })
+    .parse(await act({ action: 'derive-loop-comparison', runId }))
+  expect(derivedAgain.comparison.derivedAt).toBe(derived.comparison.derivedAt)
+  expect(reasonsOf(await act({ action: 'score-loop-paired-run', runId }))).toContain(
+    'loop_run_closed'
+  )
   // A derived run is closed: no new folders open under it.
   expect(await act({ action: 'open-loop-attempt', runId })).toMatchObject({
     problem: 'loop_run_closed'
@@ -395,4 +405,11 @@ it('prepares, runs paired attempts, scores them and derives a nonacting comparis
       await act({ action: 'start-loop-paired-run', candidateDigest: prepared.candidateDigest })
     )
   ).toContain('loop_policy_withdrawn')
+  // Cleanup stays reachable after withdrawal, with no candidate guard and no
+  // paths returned: the abandoned folder closes again idempotently, and the
+  // whole run abandons whatever folders remain.
+  expect(
+    await act({ action: 'abandon-loop-attempt', runId, workspaceId: abandoned.workspaceId })
+  ).toEqual({ ok: true })
+  expect(await act({ action: 'abandon-loop-paired-run', runId })).toMatchObject({ ok: true })
 })

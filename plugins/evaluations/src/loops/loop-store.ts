@@ -277,11 +277,17 @@ export class StoredLoops {
     })
   }
 
-  /** The nonacting comparison derived from one run's recorded pairs. */
+  /**
+   * The nonacting comparison derived from one run's recorded pairs. Immutable:
+   * the first derivation for a run is kept, later saves for that run are ignored.
+   */
   saveComparison(comparison: LoopPairedComparison, at: number): void {
-    this.whileObserving(() =>
+    this.whileObserving(() => {
+      if (this.records.state(this.key(comparison.runId, LOOP_PAIRED_COMPARISON)) !== null) {
+        return
+      }
       this.put(this.key(comparison.runId, LOOP_PAIRED_COMPARISON), comparison, true, at)
-    )
+    })
   }
 
   comparisons(): LoopPairedComparison[] {

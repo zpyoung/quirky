@@ -80,6 +80,11 @@ export const loopPairedActionSchema = z.discriminatedUnion('action', [
     action: z.literal('abandon-loop-attempt'),
     runId: tokenSchema,
     workspaceId: tokenSchema
+  }),
+  z.strictObject({
+    projectKey,
+    action: z.literal('abandon-loop-paired-run'),
+    runId: tokenSchema
   })
 ])
 
@@ -247,18 +252,52 @@ export async function handleLoopPairedAction(
             reasons: [{ code: 'loop_history_incomplete', subject: input.projectKey }]
           }
         }
+        // Atomic revalidation immediately before registration: the candidate,
+        // the duplicate guard and intactness are re-queried after every await
+        // above. Register, create and save below run with no further awaits, so
+        // a failure cannot orphan an experiment without its run.
+        const candidateNow = loops
+          .candidates()
+          .find((item) => loopPolicyCandidateDigest(item) === input.candidateDigest)
+        const reasonsNow = candidateNow
+          ? candidateIntactReasons(db, input.projectKey, loops, candidateNow, grantedNow)
+          : [{ code: 'loop_candidate_not_intact', subject: input.candidateDigest }]
+        if (reasonsNow.length > 0) {
+          return { ok: false, reasons: reasonsNow }
+        }
+        if (
+          loops
+            .pairedRuns()
+            .some(
+              (run) =>
+                run.candidateDigest === input.candidateDigest &&
+                !loops.comparisons().some((item) => item.runId === run.runId)
+            )
+        ) {
+          return {
+            ok: false,
+            reasons: [{ code: 'loop_run_already_open', subject: input.candidateDigest }]
+          }
+        }
+        if (!candidateNow) {
+          return {
+            ok: false,
+            reasons: [{ code: 'loop_candidate_not_intact', subject: input.candidateDigest }]
+          }
+        }
+        const pinnedCandidate = candidateNow
         // Every pinned case is verified against the freeze and the case store
         // before registration, so a mismatch leaves no orphan experiment behind.
-        const freeze = datasets.partitions.get(candidate.dataset.freezeId)
-        for (const pinned of candidate.cases) {
+        const freeze = datasets.partitions.get(pinnedCandidate.dataset.freezeId)
+        for (const pinned of pinnedCandidate.cases) {
           let digest: string | null = null
           let cohortMatches = false
           try {
             const stored = datasets.cases.get(pinned.caseKey, pinned.revision)
             digest = stored.digest
             cohortMatches =
-              stored.facts.taskClass === candidate.cohort.taskClass &&
-              stored.facts.risk === candidate.cohort.risk
+              stored.facts.taskClass === pinnedCandidate.cohort.taskClass &&
+              stored.facts.risk === pinnedCandidate.cohort.risk
           } catch {
             digest = null
           }
@@ -277,14 +316,14 @@ export async function handleLoopPairedAction(
           }
         }
         const registered = datasets.experiments.register(
-          candidate.dataset.freezeId,
+          pinnedCandidate.dataset.freezeId,
           'shortlist',
           [loopArmSubject('candidate', candidatePolicy.data)],
           loopArmSubject('baseline', baselinePolicy.data)
         )
         const tasks = datasets.experiments.evaluatorTasks(registered.experimentId)
         const cases: LoopPairedRun['cases'] = []
-        for (const pinned of candidate.cases) {
+        for (const pinned of pinnedCandidate.cases) {
           const task = tasks.find((item) => item.caseKey === pinned.caseKey)
           if (!task) {
             return {
@@ -301,7 +340,7 @@ export async function handleLoopPairedAction(
         }
         const run = createLoopPairedRun({
           runId: `looprun-${randomUUID()}`,
-          candidate,
+          candidate: pinnedCandidate,
           candidateDigest: input.candidateDigest,
           datasetExperimentId: registered.experimentId,
           cases,
@@ -317,6 +356,35 @@ export async function handleLoopPairedAction(
         return { ok: false, reasons: found }
       }
       const run = found
+      // Cleanup first, before any candidate guard: closing folders deletes only
+      // disposable work, so it stays reachable after revocation, withdrawal or
+      // a vanished candidate, scoped to this exact project and run, and never
+      // returns a path.
+      if (input.action === 'abandon-loop-attempt' || input.action === 'abandon-loop-paired-run') {
+        const { store } = await recordedStoreFor(context, db, input.projectKey)
+        if (input.action === 'abandon-loop-attempt') {
+          const folder = folderOf(store, input.workspaceId)
+          if (folder.experimentId !== run.runId) {
+            return { ok: false, reasons: [{ code: 'loop_run_unknown', subject: input.runId }] }
+          }
+          await closeFolder(store, input.workspaceId)
+          return { ok: true }
+        }
+        const folders = openFolders(store, run.runId)
+        for (const folder of folders) {
+          await closeFolder(store, folder.workspaceId)
+        }
+        return { ok: true, closed: folders.length }
+      }
+      // A derived comparison is immutable: derive returns it as-is forever, and
+      // every other action on a closed run is refused before any new work.
+      const existingComparison = loops.comparisons().find((item) => item.runId === run.runId)
+      if (existingComparison) {
+        if (input.action === 'derive-loop-comparison') {
+          return { ok: true, comparison: existingComparison }
+        }
+        return { ok: false, reasons: [{ code: 'loop_run_closed', subject: run.runId }] }
+      }
       const candidate = candidateOfRun(run)
       if (!candidate) {
         return {
@@ -324,33 +392,28 @@ export async function handleLoopPairedAction(
           reasons: [{ code: 'loop_candidate_not_intact', subject: run.candidateDigest }]
         }
       }
-      if (input.action === 'abandon-loop-attempt') {
-        // Cleanup stays available after revocation or withdrawal: closing a
-        // folder can only delete disposable work, never start or spend anything.
-        const { store } = await recordedStoreFor(context, db, input.projectKey)
-        const folder = folderOf(store, input.workspaceId)
-        if (folder.experimentId !== run.runId) {
-          return { ok: false, reasons: [{ code: 'loop_run_unknown', subject: input.runId }] }
-        }
-        await closeFolder(store, input.workspaceId)
-        return { ok: true }
-      }
-      const drift = loopArmBindingDrift(run).map((code) => ({ code, subject: run.runId }))
+      const drift = () => loopArmBindingDrift(run).map((code) => ({ code, subject: run.runId }))
       const reasons = [
         ...candidateIntactReasons(db, input.projectKey, loops, candidate, isGranted),
-        ...drift
+        ...drift()
       ]
       if (reasons.length > 0) {
         return { ok: false, reasons }
       }
-      const isClosed = loops.comparisons().some((item) => item.runId === run.runId)
       const { datasets, store } = await recordedStoreFor(context, db, input.projectKey)
-      // Consent and snapshot are re-asked after every await above, before any
-      // folder is opened, taken, scored or derived from, or any path returned.
+      // Consent, closed state and snapshot are recomputed after every await
+      // above, immediately before any folder opens, seals, scores or derives.
       const grantedNow = await isGrantedNow(context, input.projectKey)
+      const closedNow = loops.comparisons().find((item) => item.runId === run.runId)
+      if (closedNow) {
+        if (input.action === 'derive-loop-comparison') {
+          return { ok: true, comparison: closedNow }
+        }
+        return { ok: false, reasons: [{ code: 'loop_run_closed', subject: run.runId }] }
+      }
       const reasonsNow = [
         ...candidateIntactReasons(db, input.projectKey, loops, candidate, grantedNow),
-        ...loopArmBindingDrift(run).map((code) => ({ code, subject: run.runId }))
+        ...drift()
       ]
       if (reasonsNow.length > 0) {
         return { ok: false, reasons: reasonsNow }
@@ -360,8 +423,20 @@ export async function handleLoopPairedAction(
           store,
           run.runId,
           Date.now() + PANEL_BUDGET_MS,
-          loopFindWork(run, isClosed)
+          loopFindWork(run, false)
         )
+        // Revalidated again after opening, before any path is exposed: on
+        // refusal the folders stay stored for resume or abandon, unleaked.
+        const grantedAfterOpen = await isGrantedNow(context, input.projectKey)
+        const reasonsAfterOpen = loops.comparisons().some((item) => item.runId === run.runId)
+          ? [{ code: 'loop_run_closed', subject: run.runId }]
+          : [
+              ...candidateIntactReasons(db, input.projectKey, loops, candidate, grantedAfterOpen),
+              ...drift()
+            ]
+        if (reasonsAfterOpen.length > 0) {
+          return { ok: false, reasons: reasonsAfterOpen }
+        }
         const schedule = scheduleOf(run)
         return {
           ok: true,
@@ -394,13 +469,20 @@ export async function handleLoopPairedAction(
             repair: null
           },
           person,
-          loopFindWork(run, isClosed)
+          loopFindWork(run, false)
         )
         return { ok: true }
       }
       if (input.action === 'score-loop-paired-run') {
-        const scored = await scoreLoopPairedRun(store, run)
-        return { ok: true, scored }
+        // Between attempts, scoring stops itself if consent was revoked or the
+        // run closed meanwhile; what was already scored stays scored.
+        const { scored, stopped } = await scoreLoopPairedRun(store, run, async () => {
+          if (!(await isGrantedNow(context, input.projectKey))) {
+            return true
+          }
+          return loops.comparisons().some((item) => item.runId === run.runId)
+        })
+        return { ok: true, scored, stopped }
       }
       const recordings = scheduleOf(run).map((attempt) =>
         loadRecording(store, run.runId, attempt.ordinal)
