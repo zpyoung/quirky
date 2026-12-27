@@ -63,6 +63,7 @@ beforeEach(() => {
     status: 'searching',
     isByAgent: false,
     patternId: null,
+    contrast: null,
     hypothesis: {
       statement: 'A clearer prompt solves more.',
       metricId: 'hidden-tests-passed',

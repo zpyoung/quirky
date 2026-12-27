@@ -35,7 +35,14 @@ const moneyText = ({ values }, micros) => values.total({ totals: [{ currency: 'U
 /** Agents write these words, so a template's own are shown in the reader's language instead. */
 function whatText(data, context) {
   const { t, has } = context
+  const responseKey =
+    data.contrast?.kind === 'intervention'
+      ? `improvements.responseTemplate.${data.contrast.taken}-${data.contrast.instead}`
+      : null
   const key = `improvements.template.${data.patternId}`
+  if (!data.isByAgent && responseKey && has(responseKey)) {
+    return t(responseKey)
+  }
   return !data.isByAgent && has(key) ? t(key) : data.hypothesis.statement
 }
 

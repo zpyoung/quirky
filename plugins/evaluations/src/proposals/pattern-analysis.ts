@@ -30,7 +30,13 @@ const SETTINGS: AnalysisSettings = {
 /** Trace findings also split by model, so a model-specific recovery cannot pass as a pooled one. */
 export const TRACE_SETTINGS: AnalysisSettings = {
   ...SETTINGS,
-  groupBy: [...SETTINGS.groupBy, 'model']
+  groupBy: [...SETTINGS.groupBy, 'model'],
+  // The taken side is the response being accused: retrying at once, against resetting or gathering context first.
+  contrasts: [
+    { kind: 'presence' },
+    { kind: 'intervention', taken: 'retry', instead: 'context-reset' },
+    { kind: 'intervention', taken: 'retry', instead: 'research' }
+  ]
 }
 
 /** The rules cost nothing, but an analysis has to name a budget. */

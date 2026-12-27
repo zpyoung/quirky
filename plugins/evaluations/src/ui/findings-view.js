@@ -135,7 +135,17 @@ function draftForm({ id }, { t, draft, stopDrafting }) {
 
 function findingSection(finding, context) {
   const { t, has, reasonText, drafting, startDrafting } = context
-  const { id, patternId, isConfirmed, tasks, outcomes, confounders, reasons } = finding
+  const { id, patternId, contrast, isConfirmed, tasks, outcomes, confounders, reasons } = finding
+  const responseName = (token) =>
+    has(`improvements.response.${token}`) ? t(`improvements.response.${token}`) : token
+  const withLabel =
+    contrast?.kind === 'intervention'
+      ? t('improvements.withResponse', { response: responseName(contrast.taken) })
+      : t('improvements.with')
+  const withoutLabel =
+    contrast?.kind === 'intervention'
+      ? t('improvements.withoutResponse', { response: responseName(contrast.instead) })
+      : t('improvements.without')
   const name = patternName(context, patternId)
   return el(
     'section',
@@ -157,8 +167,8 @@ function findingSection(finding, context) {
     ),
     list([...new Set(reasons.map(reasonText))]),
     facts([
-      [t('improvements.with'), outcomeText(outcomes.present, context)],
-      [t('improvements.without'), outcomeText(outcomes.absent, context)],
+      [withLabel, outcomeText(outcomes.present, context)],
+      [withoutLabel, outcomeText(outcomes.absent, context)],
       [t('taskClass'), taskName(context, finding.taskClass)],
       [t('risk'), riskName(context, finding.risk)],
       confounders.length > 0 && [

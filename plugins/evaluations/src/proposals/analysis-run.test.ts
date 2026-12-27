@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { readableRecords } from '../records/readable-records.fixture'
-import { readSupport } from './analysis-record'
+import { readSupport, type AnalysisSettings } from './analysis-record'
 import { advanceAnalysis, startAnalysis, type AnalysisStart } from './analysis-run'
 import { listFindings } from './proposal-agent-views'
 import {
@@ -114,6 +114,23 @@ it('stores nothing about a sealed run, so a changed holdout changes nothing', ()
   expect(databaseText()).toContain('run-clean-1')
   expect(databaseText()).not.toContain('sealed-marker')
   expect(accepted(start())).toEqual({ ...withSealed, isNew: false })
+})
+
+it('compares two answers only for trace patterns', () => {
+  const tracePattern = { id: 'trace-repeated-check-failure', version: 2 }
+  const settings: AnalysisSettings = {
+    ...SETTINGS,
+    contrasts: [{ kind: 'presence' }, { kind: 'intervention', taken: 'retry', instead: 'research' }]
+  }
+  const started = accepted(start({ patterns: [STALE_COMPLETION, tracePattern], settings }))
+  advanceAnalysis(store.records, started.key, ALL)
+  const items = listFindings(store.records, PROJECT, { analysisId: started.key.stateId }).items
+  const kindsOf = (patternId: string) =>
+    new Set(
+      items.filter(({ pattern }) => pattern.id === patternId).map(({ contrast }) => contrast.kind)
+    )
+  expect(kindsOf(STALE_COMPLETION.id)).toEqual(new Set(['presence']))
+  expect(kindsOf(tracePattern.id)).toEqual(new Set(['presence', 'intervention']))
 })
 
 it('counts everything one job tried against its own findings', () => {

@@ -35,6 +35,7 @@ import {
   type ObservationWindow,
   type PatternRef
 } from './run-observation'
+import { TRACE_PATTERNS } from './trace-observations'
 
 export type AnalysisStart = {
   projectKey: string
@@ -149,9 +150,17 @@ export function startAnalysis(
 
 type Step = { pattern: PatternRef; contrast: AnalysisSettings['contrasts'][number] }
 
-function stepsOf({ patterns, settings }: AnalysisPlanDocument): Step[] {
+const TRACE_IDS = new Set(TRACE_PATTERNS.map(({ id }) => id))
+
+/** Only trace signals record how a failure was answered, so only they can compare two answers. */
+function stepsOf({
+  patterns,
+  settings
+}: Pick<AnalysisPlanDocument, 'patterns' | 'settings'>): Step[] {
   return patterns.flatMap((pattern) =>
-    settings.contrasts.map((contrast) => ({ pattern, contrast }))
+    settings.contrasts
+      .filter((contrast) => contrast.kind === 'presence' || TRACE_IDS.has(pattern.id))
+      .map((contrast) => ({ pattern, contrast }))
   )
 }
 
@@ -161,9 +170,9 @@ function runStep(
   { pattern, contrast }: Step,
   snapshot: AnalysisSnapshot
 ): { report: PatternReportDocument; findings: StoredFinding[] } {
-  const { groupBy, contrasts, metrics, confounderShareGap } = settings
+  const { groupBy, metrics, confounderShareGap } = settings
   const { minimumTasks, minimumCoverage, confidence } = settings
-  const patternsExamined = patterns.length * contrasts.length * metrics.length
+  const patternsExamined = stepsOf({ patterns, settings }).length * metrics.length
   const { basis, groups, ungrouped, excluded } = analyzePattern({
     snapshot,
     pattern,

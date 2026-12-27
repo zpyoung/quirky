@@ -21,6 +21,7 @@ import { proposedSearch } from './proposed-search'
 import { catalogEntries } from './record-catalog'
 import { familyGroupingOf, taskFamiliesOf } from './task-families'
 import { previewComparison, searchOf } from './shortlist-comparison'
+import type { PatternContrast } from './task-units'
 
 /** A panel message may hold 64 KiB, and one finding can take a few of them. */
 export const FINDINGS_SHOWN = 8
@@ -63,6 +64,7 @@ export function readFindings(
     findings: items.map((finding) => ({
       id: finding.id,
       patternId: finding.pattern.id,
+      contrast: finding.contrast,
       isConfirmed: finding.status === 'supported',
       taskClass: finding.cohort.taskClass,
       risk: finding.cohort.risk,
@@ -139,6 +141,7 @@ export async function readProposal(
   const { proposal, revision, digest, spend, work } = detail
   const { change, links, history, sources } = proposal
   const withdrawals = withdrawalsOf(store, proposal)
+  const contrast: PatternContrast | null = sources.at(0)?.contrast ?? null
   return {
     id: proposal.id,
     revision,
@@ -147,6 +150,7 @@ export async function readProposal(
     status: proposal.status,
     isByAgent: proposal.proposer.kind === 'agent',
     patternId: proposal.pattern?.id ?? null,
+    contrast,
     hypothesis: proposal.hypothesis,
     pipeline: proposal.parent.configuration.definition,
     cohort: { taskClass: proposal.cohort.taskClass, risk: proposal.cohort.risk },

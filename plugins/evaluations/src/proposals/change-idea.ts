@@ -15,6 +15,7 @@ import {
   proposedChangeSchema,
   type DraftInput
 } from './proposal-record'
+import type { PatternContrast } from './task-units'
 
 const TARGET = 'hidden-tests-passed'
 const { taskClass: taskClassSchema, risk: riskSchema } = caseFactsSchema.shape
@@ -277,6 +278,33 @@ const TEMPLATES: Record<string, Template> = {
     title: 'Check where people are redoing failed work',
     statement: 'Clearer instructions solve more cases with less time people spend on failed tasks.',
     parts: ['prompt', 'skill']
+  },
+  'wasted-review-rounds': {
+    title: 'Do not spend another review round on unchanged work',
+    statement:
+      'Clearer instructions solve more cases without re-reviewing the same work unchanged.',
+    parts: ['reviewer']
+  },
+  'pr-failure-risk': {
+    title: 'Pass the last checks before delivery',
+    statement:
+      'A better reviewer solves more cases when work is not delivered while its checks still fail.',
+    parts: ['reviewer']
+  }
+}
+
+/** Two answers to one trace signal. The taken side is the one the finding accuses. */
+const RESPONSE_TEMPLATES: Record<string, Template> = {
+  'retry>context-reset': {
+    title: 'Reset the context instead of retrying',
+    statement:
+      'Resetting the context after the same check fails twice solves more cases than retrying with the same context.',
+    parts: ['prompt', 'skill']
+  },
+  'retry>research': {
+    title: 'Gather context before retrying',
+    statement: 'Reading more of the work after a failure solves more cases than retrying at once.',
+    parts: ['prompt', 'skill']
   }
 }
 
@@ -287,9 +315,15 @@ export const TEMPLATE_AUTHOR: Actor = { kind: 'plugin', id: 'quirky.evaluations.
 export function ideaFor(
   patternId: string,
   terms: Pick<ChangeIdea, 'spendLimitMicros'> &
-    Pick<SearchIdea, 'environment' | 'providers' | 'attemptCostMicros' | 'until'>
+    Pick<SearchIdea, 'environment' | 'providers' | 'attemptCostMicros' | 'until'>,
+  contrast?: PatternContrast
 ): ChangeIdea | null {
-  const template = Object.hasOwn(TEMPLATES, patternId) ? TEMPLATES[patternId] : undefined
+  const byKey = (templates: Record<string, Template>, key: string) =>
+    Object.hasOwn(templates, key) ? templates[key] : undefined
+  const template =
+    contrast?.kind === 'intervention'
+      ? byKey(RESPONSE_TEMPLATES, `${contrast.taken}>${contrast.instead}`)
+      : byKey(TEMPLATES, patternId)
   if (!template) {
     return null
   }

@@ -1191,14 +1191,16 @@ A draft is a file too. The brief ends with an empty one:
 **Improvements** looks for problems that keep coming back in finished work, and lets you try a change.
 It needs a success rule under Outcomes.
 
-| Pattern                                     | Counts when                                                            |
-| ------------------------------------------- | ---------------------------------------------------------------------- |
-| The same check fails again                  | One check or reviewer failed in more than one turn                     |
-| The same tool fails again                   | One tool failed twice in one chat attempt                              |
-| Read back after eviction                    | The same unchanged output was recovered twice after being left out     |
-| The work was started again                  | An issue needed another run                                            |
-| Delivered without another agent's review    | Nothing shows a review of the first delivered attempt before delivery  |
-| A person or coordinator agent had to decide | One of them settled a decision in the run. Pipelines doesn't say which |
+| Pattern                                      | Counts when                                                            |
+| -------------------------------------------- | ---------------------------------------------------------------------- |
+| The same check fails again                   | One check or reviewer failed in more than one turn                     |
+| The same tool fails again                    | One tool failed twice in one chat attempt                              |
+| Read back after eviction                     | The same unchanged output was recovered twice after being left out     |
+| The work was started again                   | An issue needed another run                                            |
+| Delivered without another agent's review     | Nothing shows a review of the first delivered attempt before delivery  |
+| A person or coordinator agent had to decide  | One of them settled a decision in the run. Pipelines doesn't say which |
+| A review round judged the same work again    | A review failed twice on the same recorded input, with no pass between |
+| Delivered while its last checks still failed | The last check or review of the delivered work failed before delivery  |
 
 A pattern is **confirmed** only when issues with it failed more often than others by more than chance,
 with at least 10 independent issues on each side and the same kind of task, risk and pipeline version.
@@ -1380,6 +1382,16 @@ loops behind it; withdrawing it or any drift in those loops ends it. Nothing ado
 loop setup is not a pipeline configuration, so datasets, paired comparisons and shadow
 deployments cannot execute it yet. An older version opens the same database, ignores those
 records, and changes nothing in loops.
+
+Version 1.20.0 adds no tables and asks for no new permission. The weekly look and agent drafts now
+read the same joined trace and pipeline snapshot as the manual look, so a withdrawn trace source
+makes its drafts stale there too. Two patterns are added, for review rounds spent on unchanged work
+and for delivery while the last checks still failed, and trace findings also compare retrying against
+resetting the context or gathering more context first, separately per model. An older version opens
+the same database and ignores the new patterns and comparisons. Trace collections are read only
+when a live pipeline run joins their session or a development case names them; a validation or
+holdout link, and no link at all, withholds them on the manual, weekly and agent paths alike, so
+a withdrawn source makes its drafts stale there too.
 
 Version 1.19.0 adds record kinds and asks for no new permission. A standing loop
 hypothesis can be pinned as a native loop-policy candidate against a baseline, frozen
