@@ -82,7 +82,6 @@ beforeAll(async () => {
     )
   }
 }, 300_000)
-
 describe('controlled recovery qualification (real command executor)', () => {
   it('pins exact configuration identity to the cohort and keeps it non-active', () => {
     const frozen = freezeDeploymentPlan(controlledDeploymentPlanFile())
