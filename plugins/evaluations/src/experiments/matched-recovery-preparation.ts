@@ -80,6 +80,7 @@ function refuseCanary(corpus: string, canary: string): void {
 }
 
 export type PreparationIsolation = {
+  provenance: { inputs: 'synthetic'; preparation: 'real-git' }
   sameAllowedBaseline: boolean
   baseTreeDigest: string
   baselineCanaryDigest: string
@@ -131,6 +132,7 @@ export async function preparationIsolation(): Promise<PreparationIsolation> {
     baseline.baseTree === candidate.baseTree &&
     baseline.baseTexts.every((text, index) => text === candidate.baseTexts[index])
   return {
+    provenance: { inputs: 'synthetic', preparation: 'real-git' },
     sameAllowedBaseline,
     baseTreeDigest: baseline.baseTree,
     baselineCanaryDigest: canonicalDigest('matched-recovery-canary', BASELINE_CANARY),

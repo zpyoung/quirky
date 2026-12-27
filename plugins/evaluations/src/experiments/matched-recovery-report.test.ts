@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { canonicalDigest } from '../evidence/canonical-digest'
 import { budgetParityOf, matchedRecoveryReport } from './matched-recovery-report'
@@ -25,6 +26,25 @@ describe('matched recovery fixture report', () => {
     expect(second).toEqual(first)
     const { digest, ...payload } = first
     expect(canonicalDigest('matched-recovery-report', payload)).toBe(digest)
+    // CI publishes this build as the machine-readable fixture artifact (plugin-kit).
+    const artifactPath = process.env.MATCHED_RECOVERY_REPORT
+    if (artifactPath) {
+      writeFileSync(
+        artifactPath,
+        `${JSON.stringify(
+          {
+            seed: first.seed,
+            scope: first.provenance.scope,
+            revision: process.env.GITHUB_SHA ?? 'unknown',
+            digest: first.digest,
+            provenance: first.provenance,
+            report: first
+          },
+          null,
+          2
+        )}\n`
+      )
+    }
   })
 
   it('decides no-effect, recovery, cheaper-but-unsafe and underpowered cases apart', async () => {
@@ -111,6 +131,24 @@ describe('matched recovery fixture report', () => {
       expect(value).not.toContain('canary')
       expect(value).not.toContain('content-defect')
       expect(value).not.toContain('input-defect')
+    }
+  })
+
+  it('labels every section synthetic and never measured', async () => {
+    const report = await matchedRecoveryReport()
+    expect(report.provenance).toEqual({
+      nature: 'simulated',
+      synthetic: true,
+      scope: 'offline-fixture-report'
+    })
+    expect(report.repairAttribution.provenance).toEqual({ nature: 'simulated', synthetic: true })
+    expect(report.ledgerRestart.provenance).toEqual({ nature: 'simulated', synthetic: true })
+    expect(report.preparationIsolation.provenance).toEqual({
+      inputs: 'synthetic',
+      preparation: 'real-git'
+    })
+    for (const scenario of report.scenarios) {
+      expect(scenario.verdict.reasonCodes).toContain('simulated_evidence')
     }
   })
 

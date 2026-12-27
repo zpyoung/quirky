@@ -152,6 +152,11 @@ jobs:
               npm ci --ignore-scripts --no-audit --no-fund
               npm run typecheck --if-present
               npm test
+              # The matched-recovery fixture report is published evidence: regenerate it in
+              # CI (seeded, synthetic, digested) into the plugin-kit artifact directory.
+              if [ "$name" = evaluations ]; then
+                MATCHED_RECOVERY_REPORT="$RUNNER_TEMP/plugin-kit/matched-recovery-report.json" npx vitest run src/experiments/matched-recovery-report.test.ts
+              fi
               # A plugin with no worker still packs when it has a chat view to build.
               if [ -f quirky-plugin.json ] && node -e "const m=require('./quirky-plugin.json');process.exit(m.main||m.contributes.chatViews ? 0 : 1)"; then
                 node "$GITHUB_WORKSPACE/out/cli/index.js" plugin pack --json > "$dir/release.json"

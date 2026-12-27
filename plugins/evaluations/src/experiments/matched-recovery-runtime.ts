@@ -237,6 +237,7 @@ export function runScenario(frozen: FrozenPlan, script: ScenarioScript): TrialLe
 }
 
 export type LedgerRestartReport = {
+  provenance: { nature: 'simulated'; synthetic: true }
   planDigest: string
   verdictDigest: string
   restartVerdictMatches: boolean
@@ -367,6 +368,7 @@ export function ledgerRestartReport(): LedgerRestartReport {
   })
   const experiment = experimentUsage(duplicated)
   return {
+    provenance: { nature: 'simulated', synthetic: true },
     planDigest: frozen.digest,
     verdictDigest: digestOfRun(straight.ledger),
     restartVerdictMatches: digestOfRun(straight.ledger) === digestOfRun(restarted.ledger),

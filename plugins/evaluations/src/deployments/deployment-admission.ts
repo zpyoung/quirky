@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto'
+import { readFile, rename, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { z } from 'zod'
 import { canonicalDigest } from '../evidence/canonical-digest'
 import {
@@ -65,6 +68,8 @@ export type AdmissionRequest = {
   providersNow: string | null
   /** Observed by the execution owner at decision time. True or unknown both refuse. */
   hasActiveCorrection: boolean | null
+  /** The durable host opt-out, read by the owner now. True or unknown both refuse. */
+  hostOptedOut: boolean | null
   /** The verdict the owner loaded for the deployment's current qualified ID and digest. */
   verdict: EvaluationVerdict | null
   snapshot: AdmissionSnapshot | null
@@ -86,11 +91,15 @@ const refused = (reason: DecisionReason): AdmissionDecision => ({
 
 /** Pure gate over a durable snapshot. Eligibility itself stays in `qualificationBlockers`. */
 export function decideAdmission(request: AdmissionRequest): AdmissionDecision {
-  const { unitId, now, providersNow, hasActiveCorrection, verdict, snapshot } = request
+  const { unitId, now, providersNow, hasActiveCorrection, hostOptedOut, verdict, snapshot } =
+    request
   if (snapshot === null) {
     return refused(decisionReason('deployment_unknown', unitId))
   }
   const { deploymentId, plan } = snapshot
+  if (hostOptedOut !== false) {
+    return refused(decisionReason('deployment_disabled', deploymentId))
+  }
   if (now === null) {
     return refused(decisionReason('deployment_active_time_unknown', deploymentId))
   }
@@ -144,16 +153,30 @@ export function decideAdmission(request: AdmissionRequest): AdmissionDecision {
 
 const count = z.number().int().nonnegative()
 
-const admissionRecordSchema = z.strictObject({
-  version: z.literal(1),
-  deploymentId: tokenSchema,
-  planDigest: sha256Schema,
-  unitId: tokenSchema,
-  operationId: tokenSchema,
-  outcome: z.enum(['admitted', 'cancelled']),
-  remainingCostMicros: count.nullable(),
-  at: z.number().int().nonnegative()
-})
+const admissionRecordSchema = z.discriminatedUnion('outcome', [
+  z.strictObject({
+    version: z.literal(1),
+    deploymentId: tokenSchema,
+    planDigest: sha256Schema,
+    unitId: tokenSchema,
+    operationId: tokenSchema,
+    outcome: z.literal('admitted'),
+    remainingCostMicros: count.nullable(),
+    at: z.number().int().nonnegative()
+  }),
+  // A cancel-before-admit tombstone names no unit (`null` below at minting time): there
+  // never was one to bind. Cancelling an admitted run keeps the unit it admitted.
+  z.strictObject({
+    version: z.literal(1),
+    deploymentId: tokenSchema,
+    planDigest: sha256Schema,
+    unitId: tokenSchema.nullable(),
+    operationId: tokenSchema,
+    outcome: z.literal('cancelled'),
+    remainingCostMicros: z.literal(null),
+    at: z.number().int().nonnegative()
+  })
+])
 
 export type AdmissionRecord = z.infer<typeof admissionRecordSchema>
 
@@ -188,6 +211,7 @@ export function recordDryRunAdmission(
       now: request.now,
       providersNow: request.providersNow,
       hasActiveCorrection: request.hasActiveCorrection,
+      hostOptedOut: request.hostOptedOut,
       verdict: request.verdict,
       snapshot
     })
@@ -199,14 +223,17 @@ export function recordDryRunAdmission(
     if (existing !== null) {
       if (
         existing.deploymentId !== key.stateId ||
-        existing.planDigest !== loaded.state.planDigest ||
-        existing.unitId !== request.unitId
+        existing.planDigest !== loaded.state.planDigest
       ) {
         return refused(decisionReason('deployment_outcome_recorded', request.unitId))
       }
-      return existing.outcome === 'cancelled'
-        ? refused(decisionReason('deployment_stopped', request.unitId))
-        : { ...decision, isNew: false, remainingCostMicros: existing.remainingCostMicros }
+      if (existing.outcome === 'cancelled') {
+        return refused(decisionReason('deployment_stopped', request.unitId))
+      }
+      if (existing.unitId !== request.unitId) {
+        return refused(decisionReason('deployment_outcome_recorded', request.unitId))
+      }
+      return { ...decision, isNew: false, remainingCostMicros: existing.remainingCostMicros }
     }
     const record: AdmissionRecord = {
       version: 1,
@@ -262,7 +289,7 @@ export function cancelDryRunAdmission(
           version: 1,
           deploymentId: key.stateId,
           planDigest: loaded.state.planDigest,
-          unitId: operationId,
+          unitId: null,
           operationId,
           outcome: 'cancelled',
           remainingCostMicros: null,
@@ -280,10 +307,84 @@ export function cancelDryRunAdmission(
       return { ok: true, isNew: false, reasons: [], remainingCostMicros: null }
     }
     records.saveState(recordKey, stored.revision, {
-      state: { ...existing, outcome: 'cancelled', remainingCostMicros: null, at: now },
+      state: {
+        version: 1,
+        deploymentId: existing.deploymentId,
+        planDigest: existing.planDigest,
+        unitId: existing.unitId,
+        operationId: existing.operationId,
+        outcome: 'cancelled',
+        remainingCostMicros: null,
+        at: now
+      } satisfies AdmissionRecord,
       isOpen: true,
       at: now
     })
     return { ok: true, isNew: true, reasons: [], remainingCostMicros: null }
   })
+}
+
+/**
+ * The durable host-owned opt-out gate. It lives beside the evaluations database in the
+ * profile directory, so it survives process restarts and database outages alike: a kill
+ * that cannot reach the database still lands here first, atomically, and every later
+ * admission reads it back — including in a new process after the store reconnects, where
+ * the unprepared database phase may still say `trial`. Keys are the JSON encoding of the
+ * typed project and deployment pair, never a concatenated string that could collide.
+ * A missing file is an empty gate; an unreadable or malformed one is `null`, which every
+ * caller must treat as opted out, never as permission.
+ */
+export const HOST_OPT_OUT_FILE = 'deployment-admission-opt-out.json'
+
+const hostOptOutSchema = z.strictObject({
+  version: z.literal(1),
+  optOuts: z.record(z.string(), z.strictObject({ by: z.string(), at: count }))
+})
+
+export type HostOptOuts = z.infer<typeof hostOptOutSchema>['optOuts']
+
+export const hostOptOutKey = (projectKey: string, deploymentId: string): string =>
+  JSON.stringify([projectKey, deploymentId])
+
+export const isHostOptedOut = (
+  optOuts: HostOptOuts,
+  projectKey: string,
+  deploymentId: string
+): boolean => optOuts[hostOptOutKey(projectKey, deploymentId)] !== undefined
+
+/** Null when the gate file exists but cannot be read or trusted: fail closed on null. */
+export async function readHostOptOuts(profileDirectory: string): Promise<HostOptOuts | null> {
+  let text: string
+  try {
+    text = await readFile(join(profileDirectory, HOST_OPT_OUT_FILE), 'utf8')
+  } catch (error) {
+    const isMissing =
+      typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
+    return isMissing ? {} : null
+  }
+  const parsed = hostOptOutSchema.safeParse(JSON.parse(text) as unknown)
+  return parsed.success ? parsed.data.optOuts : null
+}
+
+/** Atomically records one opt-out. False when the durable write did not land. */
+export async function writeHostOptOut(
+  profileDirectory: string,
+  projectKey: string,
+  deploymentId: string,
+  by: string,
+  at: number
+): Promise<boolean> {
+  const current = (await readHostOptOuts(profileDirectory)) ?? {}
+  const next: HostOptOuts = {
+    ...current,
+    [hostOptOutKey(projectKey, deploymentId)]: { by, at }
+  }
+  const temporary = join(profileDirectory, `.deployment-admission-opt-out-${randomUUID()}.tmp`)
+  try {
+    await writeFile(temporary, `${JSON.stringify({ version: 1, optOuts: next })}\n`, 'utf8')
+    await rename(temporary, join(profileDirectory, HOST_OPT_OUT_FILE))
+    return true
+  } catch {
+    return false
+  }
 }

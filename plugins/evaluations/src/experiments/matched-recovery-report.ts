@@ -176,7 +176,7 @@ function repairAttribution() {
     baseline: repairArmOf('persistent'),
     candidates: [repairArmOf('fresh'), repairArmOf('adaptive')],
     cases: casesOf(2, 'stalled'),
-    nature: 'measured',
+    nature: 'simulated',
     minimumEvidence: { units: 10, unitsByKind: {}, maximumOmittedShare: 0 }
   })
   const schedule = buildTrialSchedule(frozen)
@@ -207,7 +207,11 @@ function repairAttribution() {
     { operationId: operationOf(armId, 2), step: 1, stalled: false }
   ])
   const rows = repairStrategyReport(frozen, trials, stalls)
-  return { planDigest: frozen.digest, rows }
+  return {
+    provenance: { nature: 'simulated' as const, synthetic: true as const },
+    planDigest: frozen.digest,
+    rows
+  }
 }
 
 /** The replayable report: rebuild it any number of times under the same seed, get the same digest. */
@@ -287,6 +291,11 @@ export async function matchedRecoveryReport() {
 
   const payload = {
     version: 1 as const,
+    provenance: {
+      nature: 'simulated' as const,
+      synthetic: true as const,
+      scope: 'offline-fixture-report' as const
+    },
     seed: REPORT_SEED,
     scenarios: [noEffect, recovery, cheaperUnsafe, underpowered],
     repairAttribution: repairs,

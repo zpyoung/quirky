@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, onTestFinished } from 'vitest'
@@ -14,8 +14,11 @@ import { EvaluationsDb } from '../store/evaluations-db'
 import {
   cancelDryRunAdmission,
   decideAdmission,
+  isHostOptedOut,
+  readHostOptOuts,
   recordDryRunAdmission,
   snapshotOf,
+  writeHostOptOut,
   type AdmissionRequest,
   type AdmissionSnapshot
 } from './deployment-admission'
@@ -142,6 +145,7 @@ function requestOf(change: Partial<AdmissionRequest> = {}): AdmissionRequest {
     now: NOW,
     providersNow: providers,
     hasActiveCorrection: false,
+    hostOptedOut: false,
     verdict: verdictOf(),
     snapshot: snapshotOfTest(),
     ...change
@@ -168,6 +172,8 @@ describe('dry-run decision', () => {
     expect(codesOf(requestOf({ hasActiveCorrection: null }))).toEqual([
       'deployment_active_correction'
     ])
+    expect(codesOf(requestOf({ hostOptedOut: true }))).toEqual(['deployment_disabled'])
+    expect(codesOf(requestOf({ hostOptedOut: null }))).toEqual(['deployment_disabled'])
     expect(codesOf(requestOf({ now: null }))).toEqual(['deployment_active_time_unknown'])
     expect(codesOf(requestOf({ providersNow: null }))).toEqual(['deployment_providers_unknown'])
     expect(codesOf(requestOf({ providersNow: sha('9') }))).toEqual(['deployment_provider_drift'])
@@ -249,6 +255,7 @@ const dryRunOf = (
   now: NOW,
   providersNow: providers,
   hasActiveCorrection: false,
+  hostOptedOut: false,
   verdict
 })
 
@@ -383,6 +390,45 @@ describe('recorded dry runs', () => {
     })
   })
 
+  it('refuses on the host opt-out without recording, then admits when it clears', () => {
+    const db = new EvaluationsDb(null)
+    onTestFinished(() => db.close())
+    const records = readableRecords(db)
+    const key = deploymentKey(projectKey, openTrial(records, 'admission-record-4'))
+    expect(
+      recordDryRunAdmission(records, key, { ...dryRunOf('unit-1', 'op-1'), hostOptedOut: true })
+    ).toMatchObject({
+      ok: false,
+      reasons: [expect.objectContaining({ code: 'deployment_disabled' })]
+    })
+    expect(recordDryRunAdmission(records, key, dryRunOf('unit-1', 'op-1'))).toMatchObject({
+      ok: true,
+      isNew: true
+    })
+  })
+
+  it('tombstones a cancel-before-admit with no unit and never revives it', () => {
+    const db = new EvaluationsDb(null)
+    onTestFinished(() => db.close())
+    const records = readableRecords(db)
+    const key = deploymentKey(projectKey, openTrial(records, 'admission-record-5'))
+    expect(cancelDryRunAdmission(records, key, 'op-never', 2_100)).toMatchObject({
+      ok: true,
+      isNew: true
+    })
+    expect(recordDryRunAdmission(records, key, dryRunOf('unit-1', 'op-never'))).toMatchObject({
+      ok: false,
+      reasons: [expect.objectContaining({ code: 'deployment_stopped' })]
+    })
+    expect(cancelDryRunAdmission(records, key, 'op-never', 2_200)).toMatchObject({
+      ok: true,
+      isNew: false
+    })
+    expect(recordDryRunAdmission(records, key, dryRunOf('unit-2', 'op-never'))).toMatchObject({
+      ok: false
+    })
+  })
+
   it('blocks at the owner seam while the store is unreachable', () => {
     const db = new EvaluationsDb(null)
     const records = readableRecords(db)
@@ -394,13 +440,63 @@ describe('recorded dry runs', () => {
   })
 })
 
+describe('host opt-out gate', () => {
+  it('holds across database loss and reopening in a new process that never saw the kill', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'admission-gate-db-'))
+    const profileDirectory = mkdtempSync(join(tmpdir(), 'admission-gate-profile-'))
+    onTestFinished(() => {
+      rmSync(directory, { recursive: true, force: true })
+      rmSync(profileDirectory, { recursive: true, force: true })
+    })
+    const first = new EvaluationsDb(directory)
+    const records = readableRecords(first)
+    const key = deploymentKey(projectKey, openTrial(records, 'admission-gate-1'))
+    // Kill lands only in the durable host gate: the database stop never persists.
+    expect(
+      await writeHostOptOut(profileDirectory, projectKey, 'admission-gate-1', 'owner-1', 700)
+    ).toBe(true)
+    first.close()
+
+    // New process: fresh gate read from disk, database reopened still saying trial.
+    const reopened = new EvaluationsDb(directory)
+    const records2 = readableRecords(reopened)
+    onTestFinished(() => reopened.close())
+    expect(loadDeployment(records2, key)?.state.phase).toBe('trial')
+    const optOuts = await readHostOptOuts(profileDirectory)
+    expect(optOuts !== null && isHostOptedOut(optOuts, projectKey, 'admission-gate-1')).toBe(true)
+    const optedOut =
+      optOuts === null ? null : isHostOptedOut(optOuts, projectKey, 'admission-gate-1')
+    expect(
+      recordDryRunAdmission(records2, key, {
+        ...dryRunOf('unit-1', 'op-1'),
+        hostOptedOut: optedOut
+      })
+    ).toMatchObject({
+      ok: false,
+      reasons: [expect.objectContaining({ code: 'deployment_disabled' })]
+    })
+    expect(
+      assignUnit(records2, key, 'unit-1', reviewer, 800, providers, optedOut ?? true)
+    ).toMatchObject({
+      ok: false,
+      reasons: [expect.objectContaining({ code: 'deployment_disabled' })]
+    })
+    // A malformed gate file fails closed, never open.
+    writeFileSync(join(profileDirectory, 'deployment-admission-opt-out.json'), 'not json')
+    expect(await readHostOptOuts(profileDirectory)).toBeNull()
+  })
+})
+
 describe('admission commands', () => {
   const owner: Actor = { kind: 'user', id: 'owner' }
   type Caller = Pick<NonNullable<DatasetContext['invocation']>, 'kind' | 'source'>
-  const callerOf = (caller: Caller) =>
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these commands use only the caller and the secret store, and public cases need no secrets.
+  const profileDirectory = mkdtempSync(join(tmpdir(), 'admission-command-profile-'))
+  onTestFinished(() => rmSync(profileDirectory, { recursive: true, force: true }))
+  const callerOf = (caller: Caller, directory: string = profileDirectory) =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these commands use only the caller, the secret store and the profile directory, and public cases need no secrets.
     ({
-      invocation: { ...caller, subject: 'owner', projectKeys: [projectKey] }
+      invocation: { ...caller, subject: 'owner', projectKeys: [projectKey] },
+      profile: { directory: async () => ({ path: directory, generation: 'test' }) }
     }) as unknown as DatasetContext
 
   const commandFile = (): DeploymentPlanFile => ({
@@ -428,6 +524,7 @@ describe('admission commands', () => {
     })
     expect(await act({ action: 'kill-switch', deploymentId: 'admission-cmd-1' })).toEqual({
       ok: true,
+      hostOptOutPersisted: true,
       persistenceUnconfirmed: false
     })
     const key = deploymentKey(projectKey, 'admission-cmd-1')
@@ -435,11 +532,12 @@ describe('admission commands', () => {
     // Idempotent: a second durable stop confirms the same off state.
     expect(await act({ action: 'kill-switch', deploymentId: 'admission-cmd-1' })).toEqual({
       ok: true,
+      hostOptOutPersisted: true,
       persistenceUnconfirmed: false
     })
   })
 
-  it('blocks the kill switch immediately and exposes unconfirmed persistence while the store is down', async () => {
+  it('lands the durable host opt-out while the store is down and exposes the unconfirmed database phase', async () => {
     const dbDown: WithProjectDb = async () => {
       throw new Error('db_down')
     }
@@ -449,10 +547,26 @@ describe('admission commands', () => {
         { projectKey, action: 'kill-switch', deploymentId: 'admission-cmd-1' },
         dbDown
       )
-    ).toEqual({
+    ).toEqual({ ok: true, hostOptOutPersisted: true, persistenceUnconfirmed: true })
+    const optOuts = await readHostOptOuts(profileDirectory)
+    expect(optOuts !== null && isHostOptedOut(optOuts, projectKey, 'admission-cmd-1')).toBe(true)
+  })
+
+  it('never reports a kill as success when the durable gate write itself fails', async () => {
+    const brokenProfile = mkdtempSync(join(tmpdir(), 'admission-broken-profile-'))
+    onTestFinished(() => rmSync(brokenProfile, { recursive: true, force: true }))
+    const caller = callerOf({ kind: 'desktop' }, join(brokenProfile, 'missing-dir', 'nested'))
+    const withProjectDb: WithProjectDb = async (_projectKey, work) => work(new EvaluationsDb(null))
+    expect(
+      await changeDeployments(
+        caller,
+        { projectKey, action: 'kill-switch', deploymentId: 'admission-cmd-1' },
+        withProjectDb
+      )
+    ).toMatchObject({
       ok: false,
       persistenceUnconfirmed: true,
-      reasons: [{ code: 'deployment_disabled', subject: 'admission-cmd-1' }]
+      hostOptOutPersisted: false
     })
   })
 
@@ -500,6 +614,7 @@ describe('admission commands', () => {
         now: NOW,
         providersNow: providers,
         hasActiveCorrection: false,
+        hostOptedOut: false,
         verdict: verdictOf()
       })
     ).toMatchObject({ ok: true, isNew: true, remainingCostMicros: 1_000 })

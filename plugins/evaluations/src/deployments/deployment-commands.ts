@@ -21,7 +21,13 @@ import type { EvaluationRecords } from '../records/evaluation-records'
 import type { EvaluationsDb } from '../store/evaluations-db'
 import { openRecords } from '../records/sealed-records'
 import { freezeDeploymentPlan } from './deployment-plan'
-import { recordDryRunAdmission } from './deployment-admission'
+import {
+  isHostOptedOut,
+  readHostOptOuts,
+  recordDryRunAdmission,
+  writeHostOptOut,
+  type HostOptOuts
+} from './deployment-admission'
 import {
   approveLiveTrial,
   assignUnit,
@@ -270,6 +276,40 @@ export async function readDeployments(
   )
 }
 
+type HostGate =
+  | { state: 'known'; directory: string; optOuts: HostOptOuts }
+  | { state: 'legacy' }
+  | { state: 'unavailable' }
+
+/**
+ * The durable host opt-out, read for this call. A context without a profile API (test
+ * fakes) reads as legacy-empty; a present profile whose gate cannot be read is
+ * unavailable and fails closed. Production contexts always carry a profile.
+ */
+type GateContext = DatasetContext & {
+  profile?: { directory(): Promise<{ path: string }> }
+}
+
+async function hostGate(context: GateContext): Promise<HostGate> {
+  const profile = context.profile
+  if (!profile || typeof profile.directory !== 'function') {
+    return { state: 'legacy' }
+  }
+  try {
+    const { path } = await profile.directory()
+    const optOuts = await readHostOptOuts(path)
+    return optOuts === null
+      ? { state: 'unavailable' }
+      : { state: 'known', directory: path, optOuts }
+  } catch {
+    return { state: 'unavailable' }
+  }
+}
+
+const gateOptedOut = (gate: HostGate, project: string, deploymentId: string): boolean =>
+  gate.state === 'unavailable' ||
+  (gate.state === 'known' && isHostOptedOut(gate.optOuts, project, deploymentId))
+
 export async function changeDeployments(
   context: DatasetContext,
   rawInput: unknown,
@@ -279,6 +319,22 @@ export async function changeDeployments(
   const by = ownerActor(context)
   const { projectKey: project } = input
   if (input.action === 'kill-switch') {
+    // The durable host opt-out lands first, atomically, beside the database: it holds
+    // across database loss, reconnect and process restarts even before the stopped phase
+    // can be persisted. Only then is the store asked to catch up. A failed gate write is
+    // never reported as success, and an unconfirmed database phase stays exposed.
+    const gate = await hostGate(context)
+    const persisted =
+      gate.state === 'known' &&
+      (await writeHostOptOut(gate.directory, project, input.deploymentId, by.id, Date.now()))
+    if (!persisted) {
+      return {
+        ok: false,
+        persistenceUnconfirmed: true,
+        hostOptOutPersisted: false,
+        reasons: [{ code: 'deployment_disabled', subject: input.deploymentId }]
+      }
+    }
     try {
       return await withProjectDb(project, (db) =>
         answer<object>(async () => {
@@ -290,18 +346,24 @@ export async function changeDeployments(
             Date.now()
           )
           return done.ok
-            ? { ok: true, persistenceUnconfirmed: false }
-            : { ...refused(done.reasons), persistenceUnconfirmed: false }
+            ? { ok: true, hostOptOutPersisted: true, persistenceUnconfirmed: false }
+            : {
+                ...refused(done.reasons),
+                hostOptOutPersisted: true,
+                persistenceUnconfirmed: false
+              }
         })
       )
     } catch {
-      return {
-        ok: false,
-        persistenceUnconfirmed: true,
-        reasons: [{ code: 'deployment_disabled', subject: input.deploymentId }]
-      }
+      return { ok: true, hostOptOutPersisted: true, persistenceUnconfirmed: true }
     }
   }
+  const needsGate =
+    input.action === 'qualify' ||
+    input.action === 'approve-live' ||
+    input.action === 'assign' ||
+    input.action === 'dry-run-admit'
+  const gate: HostGate = needsGate ? await hostGate(context) : { state: 'legacy' }
   return withProjectDb(project, (db) =>
     answer<object>(async () => {
       const records = await openedRecords(context, db)
@@ -330,6 +392,15 @@ export async function changeDeployments(
             : refused(opened.reasons)
         }
         case 'qualify': {
+          if (gateOptedOut(gate, project, input.deploymentId)) {
+            return refused([
+              {
+                code: 'deployment_disabled',
+                subject: input.deploymentId,
+                evidenceIds: []
+              }
+            ])
+          }
           const verdict = findVerdict(records, project, input.verdictId)
           if (!verdict) {
             throw new DatasetProblem('verdict_unknown')
@@ -348,7 +419,8 @@ export async function changeDeployments(
             records,
             deploymentKey(project, input.deploymentId),
             by,
-            now
+            now,
+            gateOptedOut(gate, project, input.deploymentId)
           )
           return done.ok ? { ok: true } : refused(done.reasons)
         }
@@ -377,7 +449,8 @@ export async function changeDeployments(
             input.unitId,
             by,
             now,
-            null
+            null,
+            gateOptedOut(gate, project, input.deploymentId)
           )
           return done.ok ? { ok: true, arm: done.assignment.arm } : refused(done.reasons)
         }
@@ -422,6 +495,10 @@ export async function changeDeployments(
             now,
             providersNow: null,
             hasActiveCorrection: null,
+            hostOptedOut:
+              gate.state === 'known'
+                ? isHostOptedOut(gate.optOuts, project, input.deploymentId)
+                : null,
             verdict
           })
           return decision.ok
