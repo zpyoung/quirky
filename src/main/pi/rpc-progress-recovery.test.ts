@@ -13,6 +13,7 @@ import {
   type PiProgressMode
 } from './rpc-progress-recovery'
 import { PiRpcTurns } from './rpc-turns'
+import type { PiCheckpointDelta } from './rpc-session-progress'
 
 function frame(partial: Record<string, unknown>): JsonlRpcRecord {
   return partial as JsonlRpcRecord
@@ -41,6 +42,28 @@ function failBash(observer: PiRpcProgressObserver, id: string, at: number): void
 }
 
 const idle = { working: false, stopped: false, ended: false, compacting: false }
+
+function recoveryWithCheckpoint(
+  observer: PiRpcProgressObserver,
+  mode: 'advise' | 'observe',
+  checkpoint: () => PiCheckpointDelta,
+  announce: (text: string) => void
+): PiRpcProgressRecovery {
+  return new PiRpcProgressRecovery({
+    observer,
+    mode,
+    announce,
+    guard: async () => ({
+      stopped: false,
+      mode,
+      scope: observer.objectiveScope(),
+      verificationPending: false,
+      checkpoint: checkpoint()
+    }),
+    now: () => 100_000,
+    cooldownMs: 60_000
+  })
+}
 
 type Offers = {
   guard?: () => Promise<PiProgressGuardState>
@@ -296,20 +319,12 @@ describe('PiRpcProgressRecovery modes', () => {
       workspacePath: '/host/folder',
       unverifiedMs: 60_000
     })
-    const recovery = new PiRpcProgressRecovery({
+    const recovery = recoveryWithCheckpoint(
       observer,
-      mode: 'advise',
-      announce: () => undefined,
-      guard: async () => ({
-        stopped: false,
-        mode: 'advise' as const,
-        scope: observer.objectiveScope(),
-        verificationPending: false,
-        checkpoint: { delta: 'improved' as const, reference: 'rev-unscoped' }
-      }),
-      now: () => 100_000,
-      cooldownMs: 60_000
-    })
+      'advise',
+      () => ({ delta: 'improved', reference: 'rev-unscoped' }),
+      () => undefined
+    )
     failBash(observer, 'u1', 0)
     failBash(observer, 'u2', 61_000)
     expect(observer.findings()).toEqual([
@@ -322,63 +337,45 @@ describe('PiRpcProgressRecovery modes', () => {
     expect(recovery.decisions().filter((d) => d.reason.startsWith('scope:'))).toEqual([])
   })
 
-  it('does not recover on an out-of-scope gain, says why once, and clears the note on a new objective', async () => {
+  it('records confirmed out-of-scope work on unchanged checks once, with no gain and no guidance', async () => {
     const observed: string[] = []
-    const observer = new PiRpcProgressObserver('session-scope', {
+    const said: string[] = []
+    const observer = new PiRpcProgressObserver('session-outside', {
       workspacePath: '/host/folder',
       unverifiedMs: 60_000,
       announce: (announced) => observed.push(announced)
     })
-    const outOfScope = {
+    let deltaKind: 'unchanged' | 'worse' = 'unchanged'
+    const scope = {
       verdict: 'out-of-scope' as const,
       reason: 'outside-allowed-paths',
-      changedCount: 3,
+      changedCount: 2,
       outsideCount: 1,
       required: true
     }
-    const recovery = new PiRpcProgressRecovery({
+    const recovery = recoveryWithCheckpoint(
       observer,
-      mode: 'observe',
-      announce: () => undefined,
-      guard: async () => ({
-        stopped: false,
-        mode: 'observe' as const,
-        scope: observer.objectiveScope(),
-        verificationPending: false,
-        checkpoint: {
-          delta: 'unknown' as const,
-          outcome: 'improved' as const,
-          scope: outOfScope,
-          reference: 'rev-9'
-        }
-      }),
-      now: () => 100_000,
-      cooldownMs: 60_000
-    })
-    failBash(observer, 's1', 0)
-    failBash(observer, 's2', 61_000)
-    expect(observer.findings()).toEqual([
-      expect.objectContaining({ pattern: 'spend-without-gain', status: 'open' })
-    ])
-    await recovery.atBoundary(idle)
-    expect(observer.findings()).toEqual([
-      expect.objectContaining({ pattern: 'spend-without-gain', status: 'open' })
-    ])
-    const scopeNotes = () => observed.filter((line) => line.includes('not counted as progress'))
-    expect(scopeNotes()).toHaveLength(1)
-    expect(scopeNotes()[0]).toContain('outside this objective')
-    expect(scopeNotes()[0]).toContain('3 changed file(s) observed, 1 outside the allowed scope')
-    expect(scopeNotes()[0]).not.toContain('docs/')
-    expect(recovery.decisions()).toContainEqual(
-      expect.objectContaining({ kind: 'suppressed', reason: 'scope:outside-allowed-paths' })
+      'observe',
+      () => ({ delta: deltaKind, outcome: deltaKind, scope, reference: 'rev-outside' }),
+      (t) => said.push(t)
     )
-    // the same verified reference again does not re-announce
+    failBash(observer, 'o1', 0)
+    failBash(observer, 'o2', 61_000)
     await recovery.atBoundary(idle)
-    expect(scopeNotes()).toHaveLength(1)
-    // a new objective clears the stale note, so the same evidence is judged afresh
-    recovery.newObjective()
+    const outsideNotes = () => observed.filter((line) => line.includes('confirmed out-of-scope'))
+    expect(outsideNotes()).toHaveLength(1)
+    expect(outsideNotes()[0]).toContain('2 changed file(s) observed, 1 outside the allowed scope')
+    expect(outsideNotes()[0]).toContain('no verified gain claimed')
+    expect(recovery.decisions()).toContainEqual(
+      expect.objectContaining({ kind: 'suppressed', reason: 'scope_outside:outside-allowed-paths' })
+    )
+    expect(observer.findings()).toEqual([
+      expect.objectContaining({ pattern: 'spend-without-gain', status: 'open' })
+    ])
+    expect(said).toEqual([])
+    deltaKind = 'worse'
     await recovery.atBoundary(idle)
-    expect(scopeNotes()).toHaveLength(2)
+    expect(outsideNotes()).toHaveLength(1)
   })
 
   it('discards reserved guidance when observation is revoked', async () => {

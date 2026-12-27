@@ -264,7 +264,7 @@ describe('judgeCheckpointScope', () => {
     })
   })
 
-  it('confirms out-of-scope edits outside the allowed paths or the workspace', () => {
+  it('confirms out-of-scope only for attributed paths outside the allowed paths', () => {
     expect(judgeCheckpointScope(['src'], [piFile('src/a.ts'), piFile('docs/b.md')])).toEqual({
       verdict: 'out-of-scope',
       reason: 'outside-allowed-paths',
@@ -272,15 +272,31 @@ describe('judgeCheckpointScope', () => {
       outsideCount: 1,
       required: true
     })
-    expect(judgeCheckpointScope(['src'], [piFile('/etc/passwd')])).toMatchObject({
-      verdict: 'out-of-scope',
-      reason: 'outside-workspace',
-      required: true
-    })
-    expect(judgeCheckpointScope(['src'], [piFile('../escape.ts')])).toMatchObject({
-      verdict: 'out-of-scope',
-      reason: 'outside-workspace'
-    })
+  })
+
+  it('keeps malformed host filenames unknown instead of claiming outside the workspace', () => {
+    for (const path of ['/etc/passwd', '../escape.ts', 'a\\b.txt', ' leading.ts']) {
+      expect(judgeCheckpointScope(['src'], [piFile(path)])).toMatchObject({
+        verdict: 'unknown',
+        reason: 'unattributable-path',
+        required: true
+      })
+    }
+  })
+
+  it('keeps a create+remove pair crossing the allowed boundary unknown, never definite drift', () => {
+    expect(
+      judgeCheckpointScope(
+        ['src'],
+        [piFile('src/new.ts', 'remove'), piFile('docs/old.md', 'create')]
+      )
+    ).toMatchObject({ verdict: 'unknown', reason: 'possible-rename', required: true })
+    expect(
+      judgeCheckpointScope(
+        ['src'],
+        [piFile('docs/new.md', 'remove'), piFile('src/old.ts', 'create')]
+      )
+    ).toMatchObject({ verdict: 'unknown', reason: 'possible-rename', required: true })
   })
 
   it('keeps ambiguous attribution unknown: unknown owner, structural, possible rename', () => {
@@ -418,5 +434,65 @@ describe('scope-gated checkpoint deltas', () => {
     const outcome = ingestCheckpointDelta(observer, guard, 'scope-1', 'observe', 10)
     expect(outcome).toMatchObject({ noted: true, suppressedGainScope: null })
     expect(noted).toEqual(['improved:rev-2'])
+  })
+
+  it('records confirmed out-of-scope work on unchanged and worse checks without claiming a gain', () => {
+    const noted: string[] = []
+    const observer = {
+      objectiveScope: () => 'scope-1',
+      noteCheckpointDelta: (delta: string, reference: string) => {
+        noted.push(`${delta}:${reference}`)
+        return true
+      }
+    }
+    const guardFor = (delta: 'unchanged' | 'worse', reference: string) => ({
+      stopped: false,
+      mode: 'observe' as const,
+      scope: 'scope-1',
+      verificationPending: false,
+      checkpoint: { delta, outcome: delta, scope: outOfScope, reference }
+    })
+    const unchanged = ingestCheckpointDelta(
+      observer,
+      guardFor('unchanged', 'rev-3'),
+      'scope-1',
+      'observe',
+      10
+    )
+    expect(unchanged.outsideScope).toEqual(outOfScope)
+    expect(unchanged.suppressedGainScope).toBeNull()
+    expect(unchanged.noted).toBe(true)
+    const worse = ingestCheckpointDelta(
+      observer,
+      guardFor('worse', 'rev-4'),
+      'scope-1',
+      'observe',
+      20
+    )
+    expect(worse.outsideScope).toEqual(outOfScope)
+    expect(noted).toEqual(['unchanged:rev-3', 'worse:rev-4'])
+  })
+
+  it('records nothing out-of-scope when no scope was required', () => {
+    const observer = {
+      objectiveScope: () => 'scope-1',
+      noteCheckpointDelta: () => true
+    }
+    const guard = {
+      stopped: false,
+      mode: 'observe' as const,
+      scope: 'scope-1',
+      verificationPending: false,
+      checkpoint: {
+        delta: 'unchanged' as const,
+        outcome: 'unchanged' as const,
+        scope: scopeUnset,
+        reference: 'rev-5'
+      }
+    }
+    const outcome = ingestCheckpointDelta(observer, guard, 'scope-1', 'observe', 10)
+    expect(outcome.outsideScope).toBeNull()
+    expect(outcome.suppressedGainScope).toBeNull()
+    expect(outcome.noted).toBe(true)
   })
 })
