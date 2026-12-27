@@ -42,7 +42,9 @@ type TraceJob = {
   gapOnly: boolean
   modelCall?: PiDurableModelCallFact
   callBuilt?: boolean
-  callUpdate?: { attempt: string; turn: string; previous: LastCall | null }
+  callTurnKey?: string | null
+  callPrevious?: LastCall | null
+  usageFact?: TraceFactInput
 }
 
 type OpenRun = { requests: string[] }
@@ -152,9 +154,12 @@ export class DurableTraceExport {
     if (this.closed) {
       return
     }
-    // Counting only: facts are built when the job is admitted, so a dropped or refused
-    // receipt leaves no tracker state behind and can be offered again as new.
-    const known = this.buildModelCallFacts(fact).facts.length
+    // Counted from the fact's own shape; facts are built only when the job is admitted, so a
+    // dropped or refused receipt leaves no tracker state behind and can be offered again as new.
+    const known =
+      (fact.kind === 'delegate' ? 2 : 0) +
+      (fact.kind === 'compaction' ? 1 : 0) +
+      (fact.spent ? 1 : 0)
     if (known === 0) {
       return
     }
@@ -288,8 +293,8 @@ export class DurableTraceExport {
     return { facts: modelCallFacts(fact, turnKey, previous), turnKey, previous }
   }
 
-  // Builds a model-call job's facts at admission and commits its call order then, in queue
-  // order. A correction for an attempt already admitted reuses its first predecessor.
+  // Builds a model-call job's facts once, at admission, without touching call order. The order
+  // is committed by applyCallOrder only after the usage record's own receipt succeeds.
   private admitModelCall(job: TraceJob): TraceFactInput[] {
     if (job.callBuilt || job.modelCall === undefined) {
       return job.facts
@@ -302,31 +307,24 @@ export class DurableTraceExport {
     }
     job.facts = built.facts
     job.callBuilt = true
-    if (fact.spent && this.callPredecessors[fact.attempt] === undefined) {
-      this.callPredecessors[fact.attempt] = built.previous
-      boundRecord(this.callPredecessors)
-      if (built.turnKey !== null) {
-        job.callUpdate = { attempt: fact.attempt, turn: built.turnKey, previous: built.previous }
-        this.lastCallByTurn[built.turnKey] = { attempt: fact.attempt, end: fact.end }
-        boundRecord(this.lastCallByTurn)
-      }
+    job.callTurnKey = built.turnKey
+    job.callPrevious = built.previous
+    if (fact.spent) {
+      job.usageFact = built.facts.find((held) => held.name === `usage:${fact.attempt}`)
     }
     return job.facts
   }
 
-  private rollbackCall(job: TraceJob): void {
-    const update = job.callUpdate
-    if (update === undefined) {
+  private applyCallOrder(job: TraceJob): void {
+    const fact = job.modelCall
+    if (fact === undefined || !fact.spent || this.callPredecessors[fact.attempt] !== undefined) {
       return
     }
-    job.callUpdate = undefined
-    delete this.callPredecessors[update.attempt]
-    if (this.lastCallByTurn[update.turn]?.attempt === update.attempt) {
-      if (update.previous === null) {
-        delete this.lastCallByTurn[update.turn]
-      } else {
-        this.lastCallByTurn[update.turn] = update.previous
-      }
+    this.callPredecessors[fact.attempt] = job.callPrevious ?? null
+    boundRecord(this.callPredecessors)
+    if (job.callTurnKey !== null && job.callTurnKey !== undefined) {
+      this.lastCallByTurn[job.callTurnKey] = { attempt: fact.attempt, end: fact.end }
+      boundRecord(this.lastCallByTurn)
     }
   }
 
@@ -366,7 +364,6 @@ export class DurableTraceExport {
             }
             const outcome = await this.deliver(grant, job)
             if (outcome === 'ended') {
-              this.rollbackCall(job)
               if (job.hasLaunch) {
                 this.launchKept = false
               }
@@ -381,7 +378,6 @@ export class DurableTraceExport {
           job.attempts += 1
           this.deps.log(`Trace export was not stored: ${failureName(error)}`)
           if (job.attempts >= this.maxAttempts) {
-            this.rollbackCall(job)
             this.queue.shift()
             await this.settleJob(job, true)
             continue
@@ -412,11 +408,13 @@ export class DurableTraceExport {
       this.droppedThrough = 0
     }
     const events: TrajectoryEvent[] = []
+    const sealed: TraceFactInput[] = []
     let unreadable = 0
     for (const fact of facts) {
       const event = this.seal(grant, fact)
       if (event !== null) {
         events.push(event)
+        sealed.push(fact)
       } else {
         unreadable += 1
       }
@@ -425,6 +423,7 @@ export class DurableTraceExport {
       this.deps.log(`Trace export could not seal ${unreadable} fact(s)`)
     }
     let launchAccepted = false
+    let usageStatus: string | null = null
     for (let from = 0; events.length > from; from += TRAJECTORY_BATCH_LIMIT) {
       const receipts = await boundedAccept(
         grant,
@@ -433,6 +432,11 @@ export class DurableTraceExport {
       )
       if (receipts === null) {
         return 'ended'
+      }
+      for (let at = 0; receipts.length > at; at += 1) {
+        if (job.usageFact !== undefined && sealed[from + at] === job.usageFact) {
+          usageStatus = receipts[at]?.status ?? null
+        }
       }
       if (from === 0 && job.hasLaunch) {
         const first = receipts[0]
@@ -455,6 +459,9 @@ export class DurableTraceExport {
     }
     if (job.hasLaunch) {
       this.launchKept = launchAccepted
+    }
+    if (usageStatus === 'accepted' || usageStatus === 'revised' || usageStatus === 'duplicate') {
+      this.applyCallOrder(job)
     }
     return 'delivered'
   }

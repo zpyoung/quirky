@@ -74,8 +74,9 @@ function usageFact(
   if (spent === null) {
     throw new Error('usage fact without a spend record')
   }
-  // The ledger's own order is the revision, so every restart assigns the same one to the same spend.
-  const revision = spent.state === 'settled' ? 3 : spent.state === 'uncertain' ? 2 : 1
+  // Settled outranks unsettled; unsettled stays 1 because an older build's first settled row is
+  // revision 1, and a repeated unsettled snapshot must never outrank and regress it to unknown.
+  const revision = spent.state === 'settled' ? 2 : 1
   const settled =
     spent.state === 'settled' && spent.settledMicros !== null && spent.costKind === 'priced'
   return {
