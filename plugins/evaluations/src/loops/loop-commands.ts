@@ -271,46 +271,47 @@ export async function changeLoops(
             reasons: [{ code: 'loop_dataset_unavailable', subject: input.policyDigest }]
           }
         }
-        // Validation partition first, before any case body is touched: only
-        // same-cohort validation cases can be pinned (facts are the public
-        // scoping metadata). Every pinned case must then carry its own recorded
-        // answer checks with an exact digest match or the whole pin refuses;
-        // check names stay evaluator-private and are never stored or returned.
-        const freeze = {
-          ...latestFreeze,
-          members: latestFreeze.members.filter((member) => {
-            if (member.partition !== 'validation') {
-              return false
-            }
-            try {
-              const facts = datasets.cases.get(member.caseKey, member.revision).facts
-              return (
-                facts.taskClass === input.conditions.taskClass &&
-                facts.risk === input.conditions.risk
-              )
-            } catch {
-              return false
-            }
-          })
-        }
-        for (const member of freeze.members) {
-          let usable = false
-          try {
-            const stored = datasets.cases.get(member.caseKey, member.revision)
-            usable =
-              stored.digest === member.digest &&
-              stored.body !== null &&
-              stored.body.answers.checks.length > 0
-          } catch {
-            usable = false
+        // Validation partition first, in one loop, before any pin is built: a
+        // case that cannot be read or whose digest no longer matches refuses
+        // the whole pin by name instead of silently shrinking the denominator.
+        // Only a trusted, digest-matching case from another cohort is excluded.
+        // Every pinned case must carry its own recorded answer checks; check
+        // names stay evaluator-private and are never stored or returned.
+        const pinnedMembers: typeof latestFreeze.members = []
+        for (const member of latestFreeze.members) {
+          if (member.partition !== 'validation') {
+            continue
           }
-          if (!usable) {
+          let stored: ReturnType<typeof datasets.cases.get>
+          try {
+            stored = datasets.cases.get(member.caseKey, member.revision)
+          } catch {
             return {
               ok: false,
               reasons: [{ code: 'loop_candidate_no_constraints', subject: member.caseKey }]
             }
           }
+          if (stored.digest !== member.digest) {
+            return {
+              ok: false,
+              reasons: [{ code: 'loop_candidate_no_constraints', subject: member.caseKey }]
+            }
+          }
+          if (
+            stored.facts.taskClass !== input.conditions.taskClass ||
+            stored.facts.risk !== input.conditions.risk
+          ) {
+            continue
+          }
+          if (stored.body === null || stored.body.answers.checks.length === 0) {
+            return {
+              ok: false,
+              reasons: [{ code: 'loop_candidate_no_constraints', subject: member.caseKey }]
+            }
+          }
+          pinnedMembers.push(member)
         }
+        const freeze = { ...latestFreeze, members: pinnedMembers }
         // Sharing consent is re-asked after the dataset await, before building.
         const grantedNow = await isGrantedNow(context, input.projectKey)
         const judged = judgeLoops(db, input.projectKey, loops, Date.now())

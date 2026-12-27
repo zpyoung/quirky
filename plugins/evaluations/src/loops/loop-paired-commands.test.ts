@@ -374,6 +374,7 @@ it('prepares, runs paired attempts, scores them and derives a nonacting comparis
         summary: z.object({
           plannedPairs: z.number(),
           completePairs: z.number(),
+          omittedPairs: z.number(),
           candidatePassed: z.number(),
           baselinePassed: z.number()
         })
@@ -407,6 +408,30 @@ it('prepares, runs paired attempts, scores them and derives a nonacting comparis
   const revokedDerive = await act({ action: 'derive-loop-comparison', runId }, contextAs([]))
   expect(revokedDerive).toMatchObject({ ok: false })
   expect(reasonsOf(revokedDerive)).toContain('loop_history_incomplete')
+  // A validation case that disappears after freezing refuses the pin by name
+  // instead of silently shrinking the planned denominator to the survivors.
+  {
+    const db3 = new EvaluationsDb(profile)
+    try {
+      db3.db.prepare('DELETE FROM dataset_cases WHERE case_key = ?').run(control)
+    } finally {
+      db3.close()
+    }
+    expect(
+      reasonsOf(
+        await act({
+          action: 'prepare-loop-candidate',
+          conditions: CONDITIONS,
+          policyDigest: recommendation.policyDigest,
+          baselinePolicyDigest: baseline.policyDigest,
+          minimumUnits: 1,
+          limits: LIMITS,
+          reviewerDecisionId: 'owner-review-shrink',
+          approvalExpiresAt: Date.now() + DAY
+        })
+      )
+    ).toContain('loop_candidate_no_constraints')
+  }
   // A derived run is closed: no new folders open under it.
   expect(await act({ action: 'open-loop-attempt', runId })).toMatchObject({
     problem: 'loop_run_closed'

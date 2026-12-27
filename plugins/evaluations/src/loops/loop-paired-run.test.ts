@@ -280,12 +280,16 @@ it('runs baseline and candidate attempts on frozen cases and derives a redacted 
     omittedPairs: 0,
     candidatePassed: 2,
     baselinePassed: 1,
-    overLimitAttempts: 1
+    overLimitAttempts: 2
   })
   const defectPair = comparison.pairs.find((pair) => pair.caseKey === defectKey)
   expect(defectPair?.baseline?.status).toBe('failed')
   expect(defectPair?.candidate?.status).toBe('passed')
   expect(defectPair?.candidate?.overLimit).toBe(true)
+  // Distinct inputs, distinct verdicts: baseline spend is within the shared
+  // 5_000_000 cap, candidate spend is truly over it on both cases (2 attempts).
+  expect(defectPair?.baseline).toMatchObject({ costMicros: 100, overLimit: false })
+  expect(defectPair?.candidate).toMatchObject({ costMicros: 9_000_000, overLimit: true })
   expect(defectPair?.baseline?.constraints).toEqual([{ status: 'failed' }])
   // Redacted: no expected answers, titles or check details travel with the comparison.
   const serialized = JSON.stringify(comparison)
