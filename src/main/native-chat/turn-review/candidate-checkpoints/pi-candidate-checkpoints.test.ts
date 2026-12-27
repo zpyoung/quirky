@@ -296,6 +296,55 @@ it('reconciles a repeated restore instead of reapplying it, across a restart', a
   expect(await read('a.txt')).toBe('a newer work\n')
 })
 
+it('refuses a repeated restore asked under another objective revision or candidate', async () => {
+  const { candidates, versions } = start()
+  await candidates.record('chat', { objectiveRevision: REV })
+  await piEdit(versions, 'a.txt', 'a start\n', 'a by pi\n')
+  const preview = await candidates.preview('chat', { objectiveRevision: REV, candidate: 1 })
+  if (!preview.ok) {
+    throw new Error('unreachable')
+  }
+  const first = await candidates.restore('chat', {
+    objectiveRevision: REV,
+    candidate: 1,
+    previewId: preview.previewId,
+    operationId: 'op-1',
+    working: () => false
+  })
+  expect(first.ok).toBe(true)
+  await write('a.txt', 'a newer work\n')
+
+  // The same operation or preview under another objective is not that objective's restore.
+  for (const replay of [
+    { objectiveRevision: 'rev-2', candidate: 1, operationId: 'op-1' },
+    { objectiveRevision: 'rev-2', candidate: 1, operationId: 'op-2' },
+    { objectiveRevision: REV, candidate: 2, operationId: 'op-3' }
+  ]) {
+    expect(
+      await candidates.restore('chat', {
+        ...replay,
+        previewId: preview.previewId,
+        working: () => false
+      })
+    ).toEqual({ ok: false, reason: 'changed' })
+    expect(await read('a.txt')).toBe('a newer work\n')
+  }
+
+  // Asked as it was first asked, after a restart, it still reconciles to the first answer.
+  closeTestJournalHostDatabases()
+  const after = start()
+  expect(
+    await after.candidates.restore('chat', {
+      objectiveRevision: REV,
+      candidate: 1,
+      previewId: preview.previewId,
+      operationId: 'op-1',
+      working: () => false
+    })
+  ).toEqual(first)
+  expect(await read('a.txt')).toBe('a newer work\n')
+})
+
 it('puts back a restore an exit cut short, and says so', async () => {
   const { candidates, versions, records } = start()
   await candidates.record('chat', { objectiveRevision: REV })

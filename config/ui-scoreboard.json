@@ -1753,6 +1753,18 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "decision-pilot-pi-bolt-resources",
+      "sourceSha": "ada4de83e281f2d6d6e0f67332b59bd7a0903af7",
+      "runId": 52033157659,
+      "specs": [
+        "tests/e2e/plugin-agent-report.spec.ts",
+        "tests/e2e/plugin-agent-resources.spec.ts",
+        "tests/e2e/plugin-agent-chat.spec.ts",
+        "tests/e2e/plugin-agent-knowledge.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "pi-progress-settings",
       "sourceSha": "55a04a5788880a3c3183a86181f0f12c4d0df3f1",
       "runId": 51978330732,

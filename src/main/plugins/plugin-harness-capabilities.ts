@@ -29,6 +29,17 @@ const capabilityId = z.tuple([z.string(), z.string(), z.string()])
  *  lease too, which are there whether or not a plugin is on, and whether its activity is collected. */
 const MANIFEST_PROVIDER = 'quirky.project-resources'
 const MANIFEST_TIMEOUT_MS = 5_000
+/** The shape a governed provider answers in: a checked {ok, value} envelope, never bare. */
+const manifestAnswerSchema = z.object({
+  ok: z.literal(true),
+  value: z.object({
+    manifest: z.object({
+      unresolved: z.array(z.object({ resourceId: z.string(), reason: z.string() }))
+    }),
+    agentManifest: z.array(z.unknown()),
+    checkedAt: z.number().optional()
+  })
+})
 const unavailable = (): AgentManifestResult => ({ status: 'unavailable' })
 const denied = (): AgentManifestResult => ({ status: 'denied' })
 
@@ -78,15 +89,12 @@ async function agentManifestOf(
       // first read is a refusal to verify, never an absence to fall back from.
       return denied()
     }
-    const result = answer.result as {
-      manifest?: { unresolved?: { resourceId: string; reason: string }[] }
-      agentManifest?: unknown[]
-      checkedAt?: number
-    }
     // A governed provider that answered nonsense has not verified anything.
-    if (!Array.isArray(result.agentManifest) || !Array.isArray(result.manifest?.unresolved)) {
+    const decoded = manifestAnswerSchema.safeParse(answer.result)
+    if (!decoded.success) {
       return denied()
     }
+    const result = decoded.data.value
     return agentManifestResult.parse({
       status: 'available',
       items: result.agentManifest,

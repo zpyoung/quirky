@@ -349,7 +349,8 @@ export class PiCandidateCheckpoints {
 
   /**
    * Takes the workspace back to what one preview showed, inside the restore fence. The same
-   * operation, or the same preview, asked again gets the first answer without writing again.
+   * operation, or the same preview, asked again under the same objective revision and candidate
+   * gets the first answer without writing again; asked under another, it is refused.
    * The chat is not touched: no item is appended, no position moves, no spending is handed back.
    */
   async restore(
@@ -370,7 +371,10 @@ export class PiCandidateCheckpoints {
       records.byOperation(sessionId, args.operationId) ??
       records.doneFromPreview(sessionId, args.previewId)
     if (known) {
-      return resultOfRestore(known)
+      return known.objectiveRevision === args.objectiveRevision &&
+        known.candidateSeq === args.candidate
+        ? resultOfRestore(known)
+        : refused('changed')
     }
     const shown = this.previews.get(args.previewId)
     this.previews.delete(args.previewId)

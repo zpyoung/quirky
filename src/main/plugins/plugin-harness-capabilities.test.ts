@@ -226,7 +226,10 @@ describe('the licensed agent-manifest source', () => {
     const { sources } = manifestHost(
       async () => ({
         available: true,
-        result: { manifest: { unresolved: [] }, agentManifest: [item], checkedAt: 7 }
+        result: {
+          ok: true,
+          value: { manifest: { unresolved: [] }, agentManifest: [item], checkedAt: 7 }
+        }
       }),
       true
     )
@@ -235,6 +238,36 @@ describe('the licensed agent-manifest source', () => {
       items: [item],
       unresolved: [],
       checkedAt: 7
+    })
+  })
+
+  it('denies a refused or nested-malformed provider answer without falling back', async function () {
+    const refused = manifestHost(async function () {
+      return {
+        available: true,
+        result: { ok: false, code: 'unknown_workspace', message: 'no such workspace' }
+      }
+    }, true)
+    await expect(refused.sources.agentManifest?.(WORKTREE_CHAT)).resolves.toEqual({
+      status: 'denied'
+    })
+    const nested = manifestHost(async function () {
+      return {
+        available: true,
+        result: { ok: true, value: { manifest: { unresolved: [] } } }
+      }
+    }, true)
+    await expect(nested.sources.agentManifest?.(WORKTREE_CHAT)).resolves.toEqual({
+      status: 'denied'
+    })
+    const bare = manifestHost(async function () {
+      return {
+        available: true,
+        result: { manifest: { unresolved: [] }, agentManifest: [], checkedAt: 7 }
+      }
+    }, true)
+    await expect(bare.sources.agentManifest?.(WORKTREE_CHAT)).resolves.toEqual({
+      status: 'denied'
     })
   })
 })
