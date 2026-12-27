@@ -1,10 +1,16 @@
 import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
-import type { ProviderEvent, ProviderRun, ProviderStage } from '../pipeline-run-client'
+import type {
+  ProviderEvent,
+  ProviderRun,
+  ProviderStage,
+  RunCorrelation
+} from '../pipeline-run-client'
 
 const query = z.object({
   runId: z.string().optional(),
   record: z.string().optional(),
+  correlation: z.boolean().optional(),
   cursor: z.string().optional(),
   limit: z.number().default(50)
 })
@@ -108,6 +114,7 @@ export type FixtureEvidence = {
     repairs?: string[]
   }[]
   launches?: { attemptKey: string; sessionId: string; chargeId: string; at: string }[]
+  correlation?: RunCorrelation
 }
 
 type ProjectHistory = {
@@ -302,7 +309,12 @@ function launchRecords(runId: string, { launches = [] }: FixtureEvidence) {
   }))
 }
 
-function evidenceAnswer(runId: string, record: string | undefined, evidence: FixtureEvidence) {
+function evidenceAnswer(
+  runId: string,
+  record: string | undefined,
+  evidence: FixtureEvidence,
+  correlation?: boolean
+) {
   const kinds: Record<string, (id: string, from: FixtureEvidence) => { record: string }[]> = {
     review: reviewRecords,
     finding: findingRecords,
@@ -310,7 +322,12 @@ function evidenceAnswer(runId: string, record: string | undefined, evidence: Fix
     resolution: resolutionRecords,
     launch: launchRecords
   }
-  return { runId, records: kinds[record ?? '']?.(runId, evidence) ?? [], cursor: null }
+  return {
+    runId,
+    records: kinds[record ?? '']?.(runId, evidence) ?? [],
+    cursor: null,
+    ...(correlation && evidence.correlation ? { correlation: evidence.correlation } : {})
+  }
 }
 
 /** Answers `runs.*` the way Pipelines does: same order, positions and end-of-feed null. */
@@ -360,7 +377,7 @@ export class RunHistoryFixture {
   }
 
   readonly send: Context['requests']['send'] = async ({ projectKey, name, version, input }) => {
-    const { cursor, limit, runId, record } = query.parse(input)
+    const { cursor, limit, runId, record, correlation } = query.parse(input)
     // The host answers for a version Pipelines doesn't have; Pipelines never sees the request.
     if (!this.unavailable && version > (name === 'runs.changes' ? 1 : this.runsVersion)) {
       return { available: false, reason: 'incompatible' }
@@ -372,7 +389,7 @@ export class RunHistoryFixture {
     }
     return {
       available: true,
-      result: this.answer(projectKey, name, { cursor, limit, runId, record })
+      result: this.answer(projectKey, name, { cursor, limit, runId, record, correlation })
     }
   }
 
@@ -388,7 +405,7 @@ export class RunHistoryFixture {
         ? { ...entry, cursor: null }
         : name === 'runs.snapshot'
           ? snapshotAnswer(entry, evidence)
-          : evidenceAnswer(entry.run.runId, input.record, evidence)
+          : evidenceAnswer(entry.run.runId, input.record, evidence, input.correlation)
     }
     if (name === 'runs.changes') {
       const position = events.findIndex(({ cursor }) => cursor === input.cursor)

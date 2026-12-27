@@ -3,8 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { readableRecords } from '../records/readable-records.fixture'
-import { withoutWorkEvidence } from './earlier-database.fixture'
+import { VerificationLedger } from '../verification/verification-ledger'
+import { withoutFamilyOrCorrelation, withoutWorkEvidence } from './earlier-database.fixture'
 import { EvaluationsDb } from './evaluations-db'
+import { MIGRATIONS } from './evaluations-migrations'
 
 const cleanups: (() => void)[] = []
 afterEach(() => cleanups.splice(0).forEach((cleanup) => cleanup()))
@@ -63,11 +65,36 @@ it('adds verified work to a version 7 database and remembers the folders of its 
 it('refuses a database from a newer release and leaves it as it was', () => {
   const directory = newDirectory()
   const newer = new EvaluationsDb(directory)
-  newer.db.exec('PRAGMA user_version = 10')
+  newer.db.exec(`PRAGMA user_version = ${MIGRATIONS.length + 1}`)
   newer.db.close()
   for (const _attempt of [1, 2]) {
     expect(() => new EvaluationsDb(directory)).toThrow(
-      'Unsupported evaluations database schema v10'
+      `Unsupported evaluations database schema v${MIGRATIONS.length + 1}`
     )
   }
+})
+
+it('adds stage correlation to a version 8 database and keeps its verification read', () => {
+  const directory = newDirectory()
+  const before = new EvaluationsDb(directory)
+  withoutFamilyOrCorrelation(before)
+  before.db.exec(`
+    INSERT INTO verification_reads (project_key, run_id, coverage, members_json)
+    VALUES ('repo:one', 'run-kept', 'complete', '[{"key":"service","host":"local","kind":"git"}]');`)
+  before.db.close()
+
+  const after = new EvaluationsDb(directory)
+  cleanups.unshift(() => after.db.close())
+  expect(
+    after.db.prepare('SELECT coverage, correlation_json FROM verification_reads').all()
+  ).toEqual([{ coverage: 'complete', correlation_json: null }])
+  expect(after.db.prepare('SELECT * FROM task_family_state').all()).toEqual([])
+  expect(new VerificationLedger(after, 'repo:one').records().reads).toEqual([
+    {
+      runId: 'run-kept',
+      coverage: 'complete',
+      members: [{ key: 'service', host: 'local', kind: 'git' }],
+      correlation: null
+    }
+  ])
 })

@@ -1303,6 +1303,12 @@ from the offline trial estimate, and no positive payback is claimed while delive
 partial, ambiguous or in another currency. An older version opens the same database and
 shows the offline estimate alone, without the delivery join.
 
+Version 1.17.0 adds one column and asks for no new permission. Verification reads keep the stage
+correlation Pipelines derives from version 2 evidence, when Pipelines can show it for the run
+asked about; a later read that cannot show it stores none rather than keeping the older summary,
+and a truncated, unreadable or partial correlation keeps the read partly known. An older version
+opens the same database, ignores the column, and shows no correlation.
+
 Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines or loops, which never call it.
 What a loop did meanwhile is read once Evaluations is back.
 

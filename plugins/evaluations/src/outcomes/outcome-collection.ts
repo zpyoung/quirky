@@ -5,6 +5,7 @@ import {
   RunDetailUnavailable,
   type PipelineRunClient,
   type ProviderStage,
+  type RunCorrelation,
   type RunReview,
   type RunSnapshot,
   type VerificationRecord
@@ -55,7 +56,25 @@ async function readVerification(client: PipelineRunClient, projectKey: string, r
   }
 }
 
+/**
+ * Null only when correlation is unavailable without a refusal: an older Pipelines with no
+ * version 2 correlation, an answer that cannot be trusted, or a run detail Pipelines cannot
+ * page. A denied or unreachable Pipelines propagates, so the collector records the refusal
+ * and discards this run's pending reads instead of keeping the rest as if nothing changed.
+ */
+async function readCorrelation(client: PipelineRunClient, projectKey: string, runId: string) {
+  try {
+    return await client.correlation(projectKey, runId)
+  } catch (error) {
+    if (error instanceof RunDetailUnavailable) {
+      return null
+    }
+    throw error
+  }
+}
+
 type RunRecords = {
+  correlation: RunCorrelation | null
   snapshot: RunSnapshot
   reviews: RunReview[] | null
   verification: (VerificationRecord | null)[] | null
@@ -92,7 +111,8 @@ export class OutcomeCollector {
         records = {
           snapshot: await client.snapshot(projectKey, runId),
           reviews: await client.reviews(projectKey, runId),
-          verification: await readVerification(client, projectKey, runId)
+          verification: await readVerification(client, projectKey, runId),
+          correlation: await readCorrelation(client, projectKey, runId)
         }
       } catch (error) {
         if (error instanceof ObservationDeadline) {
@@ -148,14 +168,29 @@ export class OutcomeCollector {
   /** Anything that could be missing makes the run's checks partly unknown, never clean. */
   private saveVerification(
     runId: string,
-    { snapshot, reviews, verification }: RunRecords,
+    { snapshot, reviews, verification, correlation }: RunRecords,
     stages: readonly ProviderStage[],
     hasDetail: boolean
   ): void {
     const read = [...(reviews ?? []), ...(verification ?? [])].filter((record) => record !== null)
     const checks = read.filter(({ record }) => record === 'check').length
+    const hasKnownWork =
+      read.length > 0 ||
+      stages.some(
+        ({ checks: stageChecks, sessions }) => stageChecks.length > 0 || sessions.length > 0
+      )
+    // Absent correlation leaves completeness to the records themselves. A correlation that
+    // Pipelines did show must be whole to count: never truncated, nothing unreadable, every
+    // attempt complete, and not empty while the run plainly did work.
+    const correlationWhole =
+      correlation === null ||
+      (!correlation.truncated &&
+        correlation.unreadableKeys.length === 0 &&
+        correlation.attempts.every(({ coverage }) => coverage === 'complete') &&
+        (correlation.attempts.length > 0 || !hasKnownWork))
     const isWhole =
       hasDetail &&
+      correlationWhole &&
       !stages.some(stageMayBeTruncated) &&
       snapshot.snapshot !== null &&
       reviews !== null &&
@@ -167,7 +202,8 @@ export class OutcomeCollector {
       {
         records: read,
         coverage: isWhole ? 'complete' : 'partial',
-        members: snapshot.snapshot?.members ?? []
+        members: snapshot.snapshot?.members ?? [],
+        correlation
       },
       this.now()
     )

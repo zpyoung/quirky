@@ -3,6 +3,7 @@ import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import {
   artifactPageSchema,
+  correlationSchema,
   outputsSchema,
   reviewsSchema,
   snapshotSchema,
@@ -12,13 +13,24 @@ import {
   verificationSchema,
   type ArtifactPointer,
   type ArtifactText,
+  type CorrelatedAttempt,
+  type RunCorrelation,
   type RunOutput,
   type RunReview,
   type RunSnapshot,
   type VerificationRecord
 } from './run-evidence-records'
 
-export type { ArtifactPointer, ArtifactText, RunOutput, RunReview, RunSnapshot, VerificationRecord }
+export type {
+  ArtifactPointer,
+  ArtifactText,
+  CorrelatedAttempt,
+  RunCorrelation,
+  RunOutput,
+  RunReview,
+  RunSnapshot,
+  VerificationRecord
+}
 
 const costSchema = z.object({
   currency: z.string().min(1).max(16).nullable(),
@@ -191,6 +203,8 @@ export type PipelineRunClient = {
   reviews(projectKey: string, runId: string): Promise<RunReview[] | null>
   /** Checks, findings and what became of them. Null stands for each one that can't be read. */
   verification(projectKey: string, runId: string): Promise<(VerificationRecord | null)[]>
+  /** Derived stage comparisons from version 2 evidence. Null when Pipelines cannot show them. */
+  correlation(projectKey: string, runId: string): Promise<RunCorrelation | null>
   artifactText(projectKey: string, artifact: ArtifactPointer): Promise<ArtifactText>
   /** The revision in use now. Null when there is no such pipeline any more. */
   definition(projectKey: string, id: string): Promise<PipelineDefinition | null>
@@ -203,6 +217,12 @@ const MAX_DETAIL_PAGES = 20
 const MAX_DETAIL_RESTARTS = 3
 const EVIDENCE_PAGE = 50
 const MAX_EVIDENCE_PAGES = 40
+const correlationPageSchema = z.object({
+  runId: token,
+  records: z.array(z.unknown()).max(200),
+  cursor: token.nullable(),
+  correlation: correlationSchema.optional()
+})
 
 function requestFailure(error: unknown): Error {
   if (error instanceof ObservationDeadline) {
@@ -248,7 +268,7 @@ export function createPipelineRunClient(
   async function requestRuns<T>(
     projectKey: string,
     name: 'runs.list' | 'runs.get',
-    input: Record<string, string | number>,
+    input: Record<string, string | number | boolean>,
     schema: z.ZodType<T>
   ): Promise<T> {
     if (runsVersion === 2) {
@@ -275,7 +295,7 @@ export function createPipelineRunClient(
       | 'artifacts.get'
       | 'definitions.get',
     version: 1 | 2,
-    input: Record<string, string | number>,
+    input: Record<string, string | number | boolean>,
     schema: z.ZodType<T>
   ): Promise<T> {
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -408,6 +428,32 @@ export function createPipelineRunClient(
       const records = await readEvidence(projectKey, runId, 'review', reviewsSchema)
       const reviews = records.filter((record) => record !== null)
       return reviews.length === records.length ? reviews : null
+    },
+    correlation: async (projectKey, runId) => {
+      try {
+        const found = await request(
+          projectKey,
+          'runs.evidence',
+          2,
+          { runId, correlation: true, limit: 1 },
+          correlationPageSchema
+        )
+        if (
+          found.runId !== runId ||
+          found.correlation?.attempts.some(({ runId: attemptRunId }) => attemptRunId !== runId)
+        ) {
+          return null
+        }
+        return found.correlation ?? null
+      } catch (error) {
+        if (
+          error instanceof ProviderUnavailable &&
+          (error.problem === 'incompatible' || error.problem === 'unexpected_response')
+        ) {
+          return null
+        }
+        throw error
+      }
     },
     verification: async (projectKey, runId) => {
       const records: (VerificationRecord | null)[] = []
