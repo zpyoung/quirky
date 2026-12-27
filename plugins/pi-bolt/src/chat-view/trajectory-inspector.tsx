@@ -28,6 +28,7 @@ type LiveEvidenceEvent = {
   at: number | null
   attempt: string | null
   revision: string | null
+  inputFingerprint: string | null
 }
 
 type LiveFinding = {
@@ -49,9 +50,11 @@ type LiveEvidencePage = {
   count: number
   evidenceTotal: number
   events: LiveEvidenceEvent[]
+  generation: string | null
 }
 
 type LiveSummary = {
+  generation: string | null
   totals: { calls: number; failed: number; recovered: number; redundant: number }
   coverage: { complete: boolean; gaps: string[]; ending: string }
   attempts: LiveAttempt[]
@@ -154,6 +157,14 @@ function readSummary(value: unknown): LiveSummary | null {
       })
     : []
   return {
+    generation:
+      typeof parsed.generation === 'string' &&
+      parsed.generation !== '' &&
+      parsed.generation.length > 128
+        ? null
+        : typeof parsed.generation === 'string' && parsed.generation !== ''
+          ? parsed.generation
+          : null,
     totals: {
       calls: countOf(totals.calls),
       failed: countOf(totals.failed),
@@ -204,11 +215,21 @@ function evidenceEventsOf(value: unknown, max: number): LiveEvidenceEvent[] {
           entry.attempt.length <= MAX_TEXT
             ? entry.attempt
             : null,
+        // A revision is only trusted from hosts that also publish inputFingerprint
+        // separately; an older host put its input digest in revision, which is a
+        // fingerprint, never a revision, so it reads as unknown here.
         revision:
+          'inputFingerprint' in entry &&
           typeof entry.revision === 'string' &&
           entry.revision !== '' &&
           entry.revision.length <= MAX_TEXT
             ? entry.revision
+            : null,
+        inputFingerprint:
+          typeof entry.inputFingerprint === 'string' &&
+          entry.inputFingerprint !== '' &&
+          entry.inputFingerprint.length <= MAX_TEXT
+            ? entry.inputFingerprint
             : null
       }
     ]
@@ -238,6 +259,14 @@ function readEvidencePages(value: unknown): LiveEvidencePage[] {
         attempts: boundedStrings(item.attempts, MAX_EVIDENCE),
         count: countOf(item.count),
         evidenceTotal: countOf(item.evidenceTotal),
+        generation:
+          typeof parsed.generation === 'string' &&
+          parsed.generation !== '' &&
+          parsed.generation.length > 128
+            ? null
+            : typeof parsed.generation === 'string' && parsed.generation !== ''
+              ? parsed.generation
+              : null,
         events: evidenceEventsOf(item.events, MAX_PAGE_EVENTS)
       }
     ]
@@ -271,14 +300,17 @@ export function TrajectoryInspector() {
     keyOccurrences.set(base, occurrence + 1)
     return occurrence === 0 ? base : `${base}#${occurrence}`
   })
-  // A page binds only when its events start with this finding's published evidence ids, so a
-  // stale page left by a revoked or superseded summary can never show under the wrong finding.
+  // A page binds only to its own generation and only when its events start with this
+  // finding's published evidence ids, so a stale sibling page left by a revoked or
+  // superseded summary can never show under the wrong finding. Older hosts publish
+  // neither generation; then the evidence-prefix check alone binds.
   const eventsFor = (finding: LiveFinding): LiveEvidenceEvent[] => {
     if (finding.evidence.length === 0) {
       return finding.evidenceEvents
     }
     const page = pages.find(
       (candidate) =>
+        (summary.generation === null || candidate.generation === summary.generation) &&
         candidate.pattern === finding.pattern &&
         candidate.status === finding.status &&
         candidate.count === finding.count &&
@@ -414,7 +446,8 @@ export function TrajectoryInspector() {
                                 Selected call {selected.id}: {selected.actor} · {selected.kind} ·{' '}
                                 {selected.outcome} · at {amount(selected.at)} · attempt{' '}
                                 {selected.attempt ?? 'unknown'} · revision{' '}
-                                {selected.revision ?? 'unknown'}
+                                {selected.revision ?? 'unknown'} · input fingerprint{' '}
+                                {selected.inputFingerprint ?? 'unknown'}
                               </span>
                             ) : null}
                             <span className="pi-bolt-view-trajectory-pager">

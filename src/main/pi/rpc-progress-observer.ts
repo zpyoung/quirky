@@ -411,4 +411,9 @@ export class PiRpcProgressObserver {
   objectiveIndex(): number {
     return this.objective
   }
+
+  /** Immutable publication identity for one derived summary and its evidence pages. */
+  generation(): string {
+    return `${this.objective}:${this.ordinal}`
+  }
 }

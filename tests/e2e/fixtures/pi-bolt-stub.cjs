@@ -118,6 +118,10 @@ const FILE_WORK = {
     reply: 'Repeated it.',
     calls: [running('exit 3'), running('exit 3'), running('exit 3')]
   },
+  'repeat the failing command many times': {
+    reply: 'Repeated it many times.',
+    calls: Array.from({ length: 30 }, () => running('exit 3'))
+  },
   'fail then recover': {
     reply: 'Recovered it.',
     // The leading rm makes repeated runs in one workspace start from the same counter.

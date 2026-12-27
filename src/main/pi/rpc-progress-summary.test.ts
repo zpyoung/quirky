@@ -175,7 +175,7 @@ describe('self-inspection exclusion', () => {
 })
 
 describe('summarizeEvidencePages', () => {
-  it('pages the evidence the summary truncates, with attempt and revision', () => {
+  it('pages truncated evidence with attempt and input fingerprint, never a revision', () => {
     const events = Array.from({ length: 9 }, (_, index) =>
       failedCall(`e${index + 1}`, (index + 1) * 10)
     )
@@ -184,7 +184,8 @@ describe('summarizeEvidencePages', () => {
     expect(summary.findings[0]?.evidenceEvents).toHaveLength(6)
     expect(summary.findings[0]?.evidenceEvents[0]).toMatchObject({
       attempt: 'attempt-1',
-      revision: 'input-a'
+      revision: null,
+      inputFingerprint: 'input-a'
     })
     const pages = summarizeEvidencePages({ events, result, capturedAt: 100 })
     expect(pages.pages).toHaveLength(1)
@@ -200,7 +201,12 @@ describe('summarizeEvidencePages', () => {
       'e8',
       'e9'
     ])
-    expect(pages.pages[0]?.events[8]).toMatchObject({ attempt: 'attempt-1', revision: 'input-a' })
+    expect(pages.pages[0]?.events[8]).toMatchObject({
+      attempt: 'attempt-1',
+      revision: null,
+      inputFingerprint: 'input-a'
+    })
+    expect(pages.generation).toBe(summary.generation)
   })
 
   it('bounds pages and events for a deep history', () => {
@@ -217,9 +223,16 @@ describe('summarizeEvidencePages', () => {
     const deep = { ...result, findings }
     const pages = summarizeEvidencePages({ events, result: deep, capturedAt: 100 })
     expect(pages.pages.length).toBeLessThanOrEqual(8)
+    let publishedEvents = 0
     for (const page of pages.pages) {
       expect(page.events.length).toBeLessThanOrEqual(48)
+      publishedEvents += page.events.length
     }
+    // The whole payload must survive the agent-data value cap unsliced (16 KiB), even
+    // though ten findings x 60 events would serialise far beyond it without budgeting.
+    expect(Buffer.byteLength(JSON.stringify(pages), 'utf8')).toBeLessThanOrEqual(16 * 1024)
+    expect(publishedEvents).toBeGreaterThan(48)
+    expect(publishedEvents).toBeLessThan(10 * 48)
   })
 
   it('clears pages with the summary when observation is off', () => {
@@ -243,5 +256,22 @@ describe('summarizeEvidencePages', () => {
     )
     expect(published).toEqual([null])
     expect(cleared).toEqual([true])
+    // No snapshot (grant gone) clears the pages with the summary too, never a stale sibling.
+    publishTrajectoryLiveSummary(
+      {
+        isEnabled: () => true,
+        events: () => events,
+        result: () => result,
+        objectiveIndex: () => 0
+      },
+      null,
+      100,
+      ({ summary, pages }) => {
+        published.push(summary)
+        cleared.push(pages === null)
+      }
+    )
+    expect(published).toEqual([null, null])
+    expect(cleared).toEqual([true, true])
   })
 })

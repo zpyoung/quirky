@@ -83,7 +83,7 @@ function deepEvents(count: number): Record<string, unknown>[] {
     outcome: 'failed',
     at: (index + 1) * 10,
     attempt: `attempt-${index + 1}`,
-    revision: `rev-${index + 1}`
+    inputFingerprint: `input-${index + 1}`
   }))
 }
 
@@ -97,10 +97,11 @@ function deepFinding(): Finding {
   })
 }
 
-function deepPage(attempts: string[]): Record<string, unknown> {
+function deepPage(attempts: string[], generation?: string): Record<string, unknown> {
   return {
     version: 1,
     capturedAt: 100,
+    generation,
     pages: [
       {
         pattern: 'identical-failure-retry',
@@ -311,7 +312,7 @@ describe('TrajectoryInspector', () => {
     const detail = () => container.querySelector('.pi-bolt-view-trajectory-detail')
     expect(detail()?.textContent).toContain('Showing 6 of 9 evidence events.')
     expect(detail()?.textContent).toContain(
-      'Selected call deep-1: agent · command · failed · at 10 · attempt attempt-1 · revision rev-1'
+      'Selected call deep-1: agent · command · failed · at 10 · attempt attempt-1 · revision unknown · input fingerprint input-1'
     )
     fireEvent.click(screen.getByRole('button', { name: 'Show more evidence' }))
     expect(detail()?.textContent).toContain('Showing 9 of 9 evidence events.')
@@ -319,7 +320,7 @@ describe('TrajectoryInspector', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Next call' }))
     }
     expect(detail()?.textContent).toContain(
-      'Selected call deep-9: agent · command · failed · at 90 · attempt attempt-9 · revision rev-9'
+      'Selected call deep-9: agent · command · failed · at 90 · attempt attempt-9 · revision unknown · input fingerprint input-9'
     )
     fireEvent.click(screen.getByRole('button', { name: 'Previous call' }))
     expect(detail()?.textContent).toContain('Selected call deep-8:')
@@ -340,7 +341,7 @@ describe('TrajectoryInspector', () => {
     openPanel(container)
     fireEvent.click(findingButton(0))
     expect(container.querySelector('.pi-bolt-view-trajectory-detail')?.textContent).toContain(
-      'Selected call e1: agent · command · failed · at 10 · attempt unknown · revision unknown'
+      'Selected call e1: agent · command · failed · at 10 · attempt unknown · revision unknown · input fingerprint unknown'
     )
   })
 
@@ -352,7 +353,7 @@ describe('TrajectoryInspector', () => {
     const text = container.querySelector('.pi-bolt-view-trajectory-detail')?.textContent ?? ''
     expect(text).toContain('Showing 2 of 9 evidence events.')
     expect(text).not.toContain('deep-9')
-    expect(text).not.toContain('rev-9')
+    expect(text).not.toContain('input-9')
   })
 
   it('falls back to the summary when the page row is truncated or removed', () => {
@@ -434,6 +435,33 @@ describe('TrajectoryInspector', () => {
     expect(text).toContain('Common evidence: 1')
     expect(text).toContain('first divergence at step 2: a2 vs b2')
     expect(text).toContain('Based on published evidence only.')
+  })
+
+  it('ignores a page from another generation even when its evidence matches', () => {
+    publishWithPages(
+      { ...summaryWith([deepFinding()]), generation: 'gen-2' },
+      deepPage(['attempt-1'], 'gen-1')
+    )
+    const { container } = render(<TrajectoryInspector />)
+    openPanel(container)
+    fireEvent.click(findingButton(0))
+    const text = container.querySelector('.pi-bolt-view-trajectory-detail')?.textContent ?? ''
+    expect(text).toContain('Showing 2 of 9 evidence events.')
+    expect(text).not.toContain('deep-9')
+  })
+
+  it('renders nothing from a page row whose summary is gone', () => {
+    rowsState.rows = [
+      {
+        key: 'trajectory:evidence',
+        format: 'json',
+        value: deepPage(['attempt-1']),
+        truncated: false,
+        updatedAt: 100
+      }
+    ]
+    const { container } = render(<TrajectoryInspector />)
+    expect(container.textContent).toBe('')
   })
 
   it('lists coverage gaps in the panel', () => {
