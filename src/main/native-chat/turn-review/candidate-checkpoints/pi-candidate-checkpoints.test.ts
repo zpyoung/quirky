@@ -876,6 +876,32 @@ it('advances exactly once when the same ask is repeated after a lost answer', as
   expect(state?.objectives.map((objective) => objective.revision)).toEqual(['host-obj-1'])
 })
 
+it('stores explicit allowed paths on the objective the owner sets, normalized and durable', async () => {
+  const { candidates } = start()
+  const set = await candidates.setObjective('chat', {
+    expectedCurrent: null,
+    allowedPaths: ['src/', './docs/guide.md', 'src']
+  })
+  expect(set).toMatchObject({
+    ok: true,
+    objective: { revision: 'host-obj-1', allowedPaths: ['src', 'docs/guide.md'] }
+  })
+  const state = await candidates.objectiveState('chat')
+  expect(state?.current.allowedPaths).toEqual(['src', 'docs/guide.md'])
+  // paths that escape the workspace cannot be set at all
+  expect(
+    await candidates.setObjective('chat', {
+      expectedCurrent: 'host-obj-1',
+      allowedPaths: ['../escape']
+    })
+  ).toEqual({ ok: false, reason: 'unavailable' })
+  // the legacy objective carries no allowed_paths field, and the stored scope survives a restart
+  expect(state?.objectives.find((objective) => objective.seq === 0)?.allowedPaths).toBeUndefined()
+  closeTestJournalHostDatabases()
+  const restarted = await start().candidates.objectiveState('chat')
+  expect(restarted?.current.allowedPaths).toEqual(['src', 'docs/guide.md'])
+})
+
 it('bounds the listed objective history to the newest revisions', async () => {
   const { candidates } = start()
   let expected: string | null = null

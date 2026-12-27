@@ -157,7 +157,13 @@ describe('Pi RPC session ownership and delivery', () => {
         {
           objective: 'obj-1',
           reference: 'rev-2',
-          outcomes: [{ id: 'check:a', status: 'passed' as const, evidence: 'passed:2000' }]
+          outcomes: [{ id: 'check:a', status: 'passed' as const, evidence: 'passed:2000' }],
+          scope: {
+            verdict: 'in-scope' as const,
+            reason: 'within-allowed-paths',
+            changedCount: 1,
+            outsideCount: 0
+          }
         }
       ]
       let snapIndex = 0

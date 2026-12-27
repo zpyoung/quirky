@@ -6,6 +6,7 @@ import type {
   PiCandidateList,
   PiCandidateObjectiveState,
   PiCandidatePreview,
+  PiCandidatePreviewFile,
   PiCandidateView
 } from '../../shared/pi-candidate-checkpoint'
 import {
@@ -286,5 +287,118 @@ describe('piCheckpointSnapshot', () => {
   it('names a positive observation-only elapsed-time threshold', () => {
     expect(Number.isFinite(PI_PROGRESS_UNVERIFIED_MS)).toBe(true)
     expect(PI_PROGRESS_UNVERIFIED_MS).toBeGreaterThan(0)
+  })
+})
+
+describe('piCheckpointSnapshot scope evidence', () => {
+  const item = (id: string, title: string, status: string) =>
+    ({ id, title, status }) as unknown as CheckEvidenceNow['items'][number]
+  const evidence = (): CheckEvidenceNow => ({
+    items: [item('check:a', 'Unit A', 'passed'), item('check:b', 'Unit B', 'failed')],
+    passedAt: { 'check:a': 100 },
+    failures: { 'check:b': { recordId: 'rec-1', text: 'boom' } },
+    input: 'tree-1',
+    claimed: []
+  })
+  const file = (partial: Partial<PiCandidatePreviewFile>): PiCandidatePreviewFile => ({
+    path: 'src/a.ts',
+    change: 'replace',
+    owner: 'pi',
+    state: 'ready',
+    reason: null,
+    beforeDigest: null,
+    afterDigest: null,
+    ...partial
+  })
+  function scopedHost(opts: {
+    allowedPaths?: string[]
+    files?: PiCandidatePreviewFile[]
+    candidates?: number
+    epoch?: number
+    previewEpoch?: number
+  }) {
+    const objective = async () => ({
+      current: {
+        revision: 'obj-1',
+        label: null,
+        seq: 1,
+        at: 0,
+        ...(opts.allowedPaths ? { allowedPaths: opts.allowedPaths } : {})
+      },
+      objectives: []
+    })
+    const epoch = opts.epoch ?? 0
+    const list = async () => ({
+      candidates: (opts.candidates ?? 1) === 0 ? [] : [view('obj-1')],
+      restores: [],
+      epoch
+    })
+    const preview = async () => {
+      const base = previewOf('obj-1')
+      if (!base.ok) {
+        throw new Error('unreachable')
+      }
+      return {
+        ...base,
+        files: opts.files ?? [],
+        reference: { ...base.reference, epoch: opts.previewEpoch ?? epoch }
+      }
+    }
+    return {
+      checkPlan: { evidenceNow: async () => evidence() },
+      candidateCheckpoints: { objective, list, preview }
+    }
+  }
+
+  it('confirms a gain whose host-observed changed paths are within the allowed paths', async () => {
+    const snap = await piCheckpointSnapshot(
+      scopedHost({ allowedPaths: ['src'], files: [file({})] }),
+      SESSION
+    )
+    expect(snap?.scope).toEqual({
+      verdict: 'in-scope',
+      reason: 'within-allowed-paths',
+      changedCount: 1,
+      outsideCount: 0
+    })
+  })
+
+  it('confirms an out-of-scope gain when a changed path leaves the allowed paths', async () => {
+    const snap = await piCheckpointSnapshot(
+      scopedHost({ allowedPaths: ['src'], files: [file({}), file({ path: 'docs/b.md' })] }),
+      SESSION
+    )
+    expect(snap?.scope).toMatchObject({ verdict: 'out-of-scope', outsideCount: 1, changedCount: 2 })
+  })
+
+  it('keeps the gain unknown when another actor changed a file (multi-actor ambiguity)', async () => {
+    const snap = await piCheckpointSnapshot(
+      scopedHost({ files: [file({ owner: 'unknown', state: 'needs-consent' })] }),
+      SESSION
+    )
+    expect(snap?.scope).toMatchObject({ verdict: 'unknown', reason: 'changed-by-unknown-owner' })
+  })
+
+  it('keeps scope unknown without a preview surface, candidate, or a moved epoch', async () => {
+    const noSurface = await piCheckpointSnapshot(
+      {
+        checkPlan: { evidenceNow: async () => evidence() },
+        candidateCheckpoints: {
+          objective: async () => ({
+            current: { revision: 'obj-1', label: null, seq: 0, at: 0 },
+            objectives: []
+          })
+        }
+      },
+      SESSION
+    )
+    expect(noSurface?.scope).toMatchObject({ verdict: 'unknown', reason: 'scope-unavailable' })
+    const noCandidate = await piCheckpointSnapshot(scopedHost({ candidates: 0 }), SESSION)
+    expect(noCandidate?.scope).toMatchObject({ verdict: 'unknown', reason: 'scope-unavailable' })
+    const moved = await piCheckpointSnapshot(
+      scopedHost({ previewEpoch: 1, files: [file({})] }),
+      SESSION
+    )
+    expect(moved?.scope).toMatchObject({ verdict: 'unknown', reason: 'scope-unavailable' })
   })
 })

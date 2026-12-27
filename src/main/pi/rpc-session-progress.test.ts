@@ -1,11 +1,21 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   createCheckpointDeltaTracker,
+  ingestCheckpointDelta,
+  judgeCheckpointScope,
   progressObservationAnnounce,
-  type PiCheckpointSnapshot
+  type PiCheckpointSnapshot,
+  type PiScopeEvidence
 } from './rpc-session-progress'
 
 type Outcome = PiCheckpointSnapshot['outcomes'][number]
+
+const inScope: PiScopeEvidence = {
+  verdict: 'in-scope',
+  reason: 'workspace-boundary',
+  changedCount: 1,
+  outsideCount: 0
+}
 
 const failed: Outcome = { id: 'check:a', status: 'failed', evidence: 'failed:r1' }
 const passed: Outcome = { id: 'check:a', status: 'passed', evidence: 'passed:100' }
@@ -27,7 +37,7 @@ describe('createCheckpointDeltaTracker', () => {
   it('peeks without mutating until a validated commit advances the baseline', async () => {
     const tracker = trackerOf([
       { objective: 'obj-1', reference: 'rev-1', outcomes: [failed] },
-      { objective: 'obj-1', reference: 'rev-2', outcomes: [passed] }
+      { objective: 'obj-1', reference: 'rev-2', outcomes: [passed], scope: inScope }
     ])
     const first = await tracker.delta()
     expect(first).toMatchObject({ delta: 'unknown', reference: 'rev-1' })
@@ -44,7 +54,7 @@ describe('createCheckpointDeltaTracker', () => {
   it('rejects a late commit after a reset instead of resurrecting the baseline', async () => {
     const tracker = trackerOf([
       { objective: 'obj-1', reference: 'rev-1', outcomes: [failed] },
-      { objective: 'obj-1', reference: 'rev-2', outcomes: [passed] }
+      { objective: 'obj-1', reference: 'rev-2', outcomes: [passed], scope: inScope }
     ])
     const first = await tracker.delta()
     first?.commit?.()
@@ -61,7 +71,7 @@ describe('createCheckpointDeltaTracker', () => {
     const tracker = trackerOf([
       { objective: 'obj-1', reference: 'rev-1', outcomes: [failed] },
       { objective: 'obj-1', reference: 'rev-2', outcomes: [passed, other] },
-      { objective: 'obj-1', reference: 'rev-3', outcomes: [passed, otherPassed] }
+      { objective: 'obj-1', reference: 'rev-3', outcomes: [passed, otherPassed], scope: inScope }
     ])
     const first = await tracker.delta()
     first?.commit?.()
@@ -75,7 +85,7 @@ describe('createCheckpointDeltaTracker', () => {
     const tracker = trackerOf([
       { objective: 'obj-1', reference: 'rev-1', outcomes: [failed] },
       null,
-      { objective: 'obj-1', reference: 'rev-2', outcomes: [passed] }
+      { objective: 'obj-1', reference: 'rev-2', outcomes: [passed], scope: inScope }
     ])
     const first = await tracker.delta()
     first?.commit?.()
@@ -100,7 +110,7 @@ describe('createCheckpointDeltaTracker', () => {
     const lateRead = tracker.delta()
     tracker.reset()
     const freshRead = tracker.delta()
-    pending[2]?.({ objective: 'obj-1', reference: 'rev-2', outcomes: [passed] })
+    pending[2]?.({ objective: 'obj-1', reference: 'rev-2', outcomes: [passed], scope: inScope })
     const fresh = await freshRead
     expect(fresh).toMatchObject({ delta: 'unknown', reference: 'rev-2' })
     expect(fresh?.commit?.()).toBe(true)
@@ -126,14 +136,14 @@ describe('createCheckpointDeltaTracker', () => {
     expect(base?.commit?.()).toBe(true)
     const firstRead = tracker.delta()
     const secondRead = tracker.delta()
-    pending[2]?.({ objective: 'obj-1', reference: 'rev-2', outcomes: [passed] })
+    pending[2]?.({ objective: 'obj-1', reference: 'rev-2', outcomes: [passed], scope: inScope })
     const second = await secondRead
     expect(second).toMatchObject({ delta: 'improved', reference: 'rev-2' })
     expect(second?.commit?.()).toBe(true)
     pending[1]?.({ objective: 'obj-1', reference: 'rev-3', outcomes: [failed] })
     expect(await firstRead).toBeNull()
     const probe = tracker.delta()
-    pending[3]?.({ objective: 'obj-1', reference: 'rev-2', outcomes: [passed] })
+    pending[3]?.({ objective: 'obj-1', reference: 'rev-2', outcomes: [passed], scope: inScope })
     expect(await probe).toMatchObject({ delta: 'unknown', reference: 'rev-2' })
   })
 
@@ -205,5 +215,173 @@ describe('progressObservationAnnounce', () => {
     )
     off('Observation: hidden. No action taken.')
     expect(offApplied).toEqual([])
+  })
+})
+
+describe('judgeCheckpointScope', () => {
+  const piFile = (path: string, change = 'replace') => ({
+    path,
+    change,
+    owner: 'pi',
+    state: 'ready'
+  })
+
+  it('confirms accurate scoped edits inside the workspace boundary', () => {
+    expect(judgeCheckpointScope(undefined, [piFile('src/a.ts')])).toEqual({
+      verdict: 'in-scope',
+      reason: 'workspace-boundary',
+      changedCount: 1,
+      outsideCount: 0
+    })
+  })
+
+  it('confirms edits inside explicit allowed paths, by file or directory prefix', () => {
+    expect(
+      judgeCheckpointScope(['src'], [piFile('src/a.ts'), piFile('src/deep/b.ts')])
+    ).toMatchObject({
+      verdict: 'in-scope',
+      reason: 'within-allowed-paths'
+    })
+    expect(judgeCheckpointScope(['src/a.ts'], [piFile('src/a.ts')])).toMatchObject({
+      verdict: 'in-scope'
+    })
+  })
+
+  it('confirms out-of-scope edits outside the allowed paths', () => {
+    expect(judgeCheckpointScope(['src'], [piFile('src/a.ts'), piFile('docs/b.md')])).toEqual({
+      verdict: 'out-of-scope',
+      reason: 'outside-allowed-paths',
+      changedCount: 2,
+      outsideCount: 1
+    })
+    expect(judgeCheckpointScope(undefined, [piFile('/etc/passwd')])).toMatchObject({
+      verdict: 'out-of-scope',
+      reason: 'outside-workspace'
+    })
+    expect(judgeCheckpointScope(undefined, [piFile('../escape.ts')])).toMatchObject({
+      verdict: 'out-of-scope',
+      reason: 'outside-workspace'
+    })
+  })
+
+  it('keeps ambiguous attribution unknown: unknown owner, structural, possible rename', () => {
+    expect(
+      judgeCheckpointScope(undefined, [
+        { path: 'src/a.ts', change: 'replace', owner: 'unknown', state: 'needs-consent' }
+      ])
+    ).toMatchObject({ verdict: 'unknown', reason: 'changed-by-unknown-owner' })
+    expect(
+      judgeCheckpointScope(undefined, [
+        { path: 'src/link', change: 'replace', owner: 'unknown', state: 'blocked' }
+      ])
+    ).toMatchObject({ verdict: 'unknown', reason: 'structural-change' })
+    expect(
+      judgeCheckpointScope(undefined, [
+        piFile('src/new.ts', 'remove'),
+        piFile('src/old.ts', 'create')
+      ])
+    ).toMatchObject({ verdict: 'unknown', reason: 'possible-rename' })
+  })
+
+  it('keeps unsupported evidence unknown: no files, invalid allowed paths', () => {
+    expect(judgeCheckpointScope(undefined, [])).toMatchObject({
+      verdict: 'unknown',
+      reason: 'no-changed-files'
+    })
+    expect(judgeCheckpointScope(['../escape'], [piFile('src/a.ts')])).toMatchObject({
+      verdict: 'unknown',
+      reason: 'allowed-paths-invalid'
+    })
+  })
+})
+
+describe('scope-gated checkpoint deltas', () => {
+  const outOfScope: PiScopeEvidence = {
+    verdict: 'out-of-scope',
+    reason: 'outside-allowed-paths',
+    changedCount: 2,
+    outsideCount: 1
+  }
+
+  it('does not count an out-of-scope improvement as a gain, then recovers on a scoped one', async () => {
+    const failedAgain: Outcome = { id: 'check:a', status: 'failed', evidence: 'failed:r9' }
+    const passedAgain: Outcome = { id: 'check:a', status: 'passed', evidence: 'passed:300' }
+    const tracker = trackerOf([
+      { objective: 'obj-1', reference: 'rev-1', outcomes: [failed] },
+      { objective: 'obj-1', reference: 'rev-2', outcomes: [passed], scope: outOfScope },
+      { objective: 'obj-1', reference: 'rev-3', outcomes: [failedAgain], scope: inScope },
+      { objective: 'obj-1', reference: 'rev-4', outcomes: [passedAgain], scope: inScope }
+    ])
+    const first = await tracker.delta()
+    first?.commit?.()
+    const drifted = await tracker.delta()
+    expect(drifted).toMatchObject({ delta: 'unknown', outcome: 'improved', reference: 'rev-2' })
+    expect(drifted?.scope).toEqual(outOfScope)
+    // the validated drifted snapshot still becomes the baseline, so a later scoped
+    // regression and a fresh scoped gain are both judged against it
+    drifted?.commit?.()
+    const regressed = await tracker.delta()
+    expect(regressed).toMatchObject({ delta: 'worse', reference: 'rev-3' })
+    regressed?.commit?.()
+    expect(await tracker.delta()).toMatchObject({
+      delta: 'improved',
+      outcome: 'improved',
+      reference: 'rev-4'
+    })
+  })
+
+  it('reports a suppressed gain at ingestion without noting progress', () => {
+    const noted: string[] = []
+    let committed = false
+    const observer = {
+      objectiveScope: () => 'scope-1',
+      noteCheckpointDelta: (delta: string, reference: string) => {
+        noted.push(`${delta}:${reference}`)
+        return true
+      }
+    }
+    const scope = outOfScope
+    const guard = {
+      stopped: false,
+      mode: 'observe' as const,
+      scope: 'scope-1',
+      verificationPending: false,
+      checkpoint: {
+        delta: 'unknown' as const,
+        outcome: 'improved' as const,
+        scope,
+        reference: 'rev-2',
+        commit: () => {
+          committed = true
+          return true
+        }
+      }
+    }
+    const outcome = ingestCheckpointDelta(observer, guard, 'scope-1', 'observe', 10)
+    expect(outcome.suppressedGainScope).toEqual(outOfScope)
+    expect(outcome.noted).toBe(false)
+    expect(committed).toBe(true)
+    expect(noted).toEqual([])
+  })
+
+  it('notes an in-scope improvement at ingestion', () => {
+    const noted: string[] = []
+    const observer = {
+      objectiveScope: () => 'scope-1',
+      noteCheckpointDelta: (delta: string, reference: string) => {
+        noted.push(`${delta}:${reference}`)
+        return true
+      }
+    }
+    const guard = {
+      stopped: false,
+      mode: 'observe' as const,
+      scope: 'scope-1',
+      verificationPending: false,
+      checkpoint: { delta: 'improved' as const, scope: inScope, reference: 'rev-2' }
+    }
+    const outcome = ingestCheckpointDelta(observer, guard, 'scope-1', 'observe', 10)
+    expect(outcome).toMatchObject({ noted: true, suppressedGainScope: null })
+    expect(noted).toEqual(['improved:rev-2'])
   })
 })

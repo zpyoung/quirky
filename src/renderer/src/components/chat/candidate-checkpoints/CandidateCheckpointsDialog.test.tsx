@@ -245,6 +245,81 @@ describe('candidate list', () => {
     expect(screen.queryByText('Candidate 1')).toBeNull()
   })
 
+  it('starts a new objective with the owner-entered allowed paths, shown on the objective', async () => {
+    let advanced = false
+    show({
+      capabilities: [
+        AGENT_SESSION_CANDIDATE_CHECKPOINT_RUNTIME_CAPABILITY,
+        AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_RUNTIME_CAPABILITY
+      ],
+      answer: (method, params) => {
+        if (method === 'agentSession.candidateCheckpointObjective') {
+          return advanced
+            ? {
+                current: {
+                  revision: 'host-obj-1',
+                  label: null,
+                  seq: 1,
+                  at: 1,
+                  allowedPaths: params?.allowedPaths ?? ['src', 'docs']
+                },
+                objectives: [
+                  { revision: 'pi-objective-v1', label: null, seq: 0, at: null },
+                  {
+                    revision: 'host-obj-1',
+                    label: null,
+                    seq: 1,
+                    at: 1,
+                    allowedPaths: ['src', 'docs']
+                  }
+                ]
+              }
+            : {
+                current: { revision: 'pi-objective-v1', label: null, seq: 0, at: null },
+                objectives: [{ revision: 'pi-objective-v1', label: null, seq: 0, at: null }]
+              }
+        }
+        if (method === 'agentSession.candidateCheckpointObjectiveSet') {
+          advanced = true
+          return {
+            ok: true,
+            objective: {
+              revision: 'host-obj-1',
+              label: null,
+              seq: 1,
+              at: 1,
+              allowedPaths: params.allowedPaths
+            }
+          }
+        }
+        if (method === 'agentSession.candidateCheckpoints') {
+          return listOf(
+            params.objectiveRevision === 'host-obj-1'
+              ? []
+              : [candidateView(1, { roles: ['baseline'] })]
+          )
+        }
+        return undefined
+      }
+    })
+    expect(await screen.findByText('Objective: Initial objective (current)')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Start a new objective' }))
+    expect(await screen.findByText(/starts empty/)).toBeVisible()
+    fireEvent.change(screen.getByPlaceholderText(/Allowed paths/), {
+      target: { value: 'src, docs/' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Start new objective' }))
+    await waitFor(() => expect(screen.getByText(/New objective started/)).toBeVisible())
+    expect(fakeHost.calls('agentSession.candidateCheckpointObjectiveSet')).toEqual([
+      expect.objectContaining({
+        sessionId: 'session-1',
+        expectedCurrent: 'pi-objective-v1',
+        allowedPaths: ['src', 'docs']
+      })
+    ])
+    expect(await screen.findByText(/Allowed paths: src, docs/)).toBeVisible()
+  })
+
   it('shows unavailable, not the legacy list, when a capable host cannot answer the objective', async () => {
     show({
       capabilities: [

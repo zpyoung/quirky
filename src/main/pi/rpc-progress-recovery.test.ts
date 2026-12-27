@@ -229,7 +229,17 @@ describe('PiRpcProgressRecovery modes', () => {
       unverifiedMs: 60_000
     })
     const said: string[] = []
-    let delta: { delta: 'improved' | 'unchanged' | 'worse' | 'unknown'; reference: string } = {
+    let delta: {
+      delta: 'improved' | 'unchanged' | 'worse' | 'unknown'
+      outcome?: 'improved' | 'unchanged' | 'worse' | 'unknown'
+      scope?: {
+        verdict: 'in-scope' | 'out-of-scope' | 'unknown'
+        reason: string
+        changedCount: number
+        outsideCount: number
+      }
+      reference: string
+    } = {
       delta: 'unknown',
       reference: 'rev-1'
     }
@@ -253,7 +263,16 @@ describe('PiRpcProgressRecovery modes', () => {
     expect(observer.findings()).toEqual([
       expect.objectContaining({ pattern: 'spend-without-gain', status: 'open' })
     ])
-    delta = { delta: 'improved', reference: 'rev-2' }
+    delta = {
+      delta: 'improved',
+      scope: {
+        verdict: 'in-scope',
+        reason: 'workspace-boundary',
+        changedCount: 1,
+        outsideCount: 0
+      },
+      reference: 'rev-2'
+    }
     liveScope = 'foreign-scope'
     expect(await recovery.atBoundary(idle)).toMatchObject({ kind: 'suppressed' })
     expect(observer.findings()).toEqual([
@@ -268,6 +287,64 @@ describe('PiRpcProgressRecovery modes', () => {
       expect.objectContaining({ pattern: 'spend-without-gain', status: 'recovered' })
     ])
     expect(said).toEqual([])
+  })
+
+  it('does not recover on an out-of-scope gain, says why once, and clears the note on a new objective', async () => {
+    const observed: string[] = []
+    const observer = new PiRpcProgressObserver('session-scope', {
+      workspacePath: '/host/folder',
+      unverifiedMs: 60_000,
+      announce: (announced) => observed.push(announced)
+    })
+    const outOfScope = {
+      verdict: 'out-of-scope' as const,
+      reason: 'outside-allowed-paths',
+      changedCount: 3,
+      outsideCount: 1
+    }
+    const recovery = new PiRpcProgressRecovery({
+      observer,
+      mode: 'observe',
+      announce: () => undefined,
+      guard: async () => ({
+        stopped: false,
+        mode: 'observe' as const,
+        scope: observer.objectiveScope(),
+        verificationPending: false,
+        checkpoint: {
+          delta: 'unknown' as const,
+          outcome: 'improved' as const,
+          scope: outOfScope,
+          reference: 'rev-9'
+        }
+      }),
+      now: () => 100_000,
+      cooldownMs: 60_000
+    })
+    failBash(observer, 's1', 0)
+    failBash(observer, 's2', 61_000)
+    expect(observer.findings()).toEqual([
+      expect.objectContaining({ pattern: 'spend-without-gain', status: 'open' })
+    ])
+    await recovery.atBoundary(idle)
+    expect(observer.findings()).toEqual([
+      expect.objectContaining({ pattern: 'spend-without-gain', status: 'open' })
+    ])
+    const scopeNotes = () => observed.filter((line) => line.includes('not counted as progress'))
+    expect(scopeNotes()).toHaveLength(1)
+    expect(scopeNotes()[0]).toContain('outside this objective')
+    expect(scopeNotes()[0]).toContain('3 changed file(s) observed, 1 outside the allowed scope')
+    expect(scopeNotes()[0]).not.toContain('docs/')
+    expect(recovery.decisions()).toContainEqual(
+      expect.objectContaining({ kind: 'suppressed', reason: 'scope:outside-allowed-paths' })
+    )
+    // the same verified reference again does not re-announce
+    await recovery.atBoundary(idle)
+    expect(scopeNotes()).toHaveLength(1)
+    // a new objective clears the stale note, so the same evidence is judged afresh
+    recovery.newObjective()
+    await recovery.atBoundary(idle)
+    expect(scopeNotes()).toHaveLength(2)
   })
 
   it('discards reserved guidance when observation is revoked', async () => {
