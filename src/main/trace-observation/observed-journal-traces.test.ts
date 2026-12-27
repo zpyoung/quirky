@@ -703,3 +703,73 @@ describe('creation-boundary eligibility', () => {
     expect(turnSettlements(events).map((event) => event.outcome)).toEqual(['success'])
   })
 })
+
+describe('first granted commit and switch-in placement', () => {
+  it('collects a complete turn on its final commit with no extra commit', async () => {
+    await enable(FOLDER_PROJECT)
+    const reads = journalConformanceReads('codex', 'success')
+    observe(SESSION, journal)
+    await observe.settled(SESSION)
+    journal.setItems(reads.at(-1) ?? [])
+    observe(SESSION, journal)
+    await observe.settled(SESSION)
+    const events = await stored(FOLDER_PROJECT, 'codex')
+    expect(turnSettlements(events).map((event) => event.outcome)).toEqual(['success'])
+  })
+
+  it('places post-switch work when the switch row predates the Claude boundary', async () => {
+    await enable(FOLDER_PROJECT)
+    await enable(FOLDER_PROJECT, { agent: 'claude' })
+
+    const codexPart = new FixtureJournal('codex')
+    const cTurn = codexPart.turn('turn-1', { state: 'running', startedAt: BASE })
+    codexPart.prompt('prompt-turn-1', cTurn)
+    codexPart.command('call-c1', cTurn, 'success')
+    codexPart.turn('turn-1', { state: 'completed', outcome: 'success' })
+    codexPart.write(
+      { provider: 'quirky', clientMessageId: 'switch-1' },
+      {
+        kind: 'switch',
+        fromAgent: 'codex',
+        toAgent: 'claude',
+        fromSegmentId: 'seg-1',
+        toSegmentId: 'seg-2',
+        resumed: false,
+        permission: null,
+        handoff: { state: 'pending' },
+        origin: 'switch'
+      }
+    )
+    const claudePart = new FixtureJournal('claude')
+    const lTurn = claudePart.turn('turn-2', { state: 'running', startedAt: BASE })
+    claudePart.prompt('prompt-turn-2', lTurn)
+    claudePart.command('call-l2', lTurn, 'success')
+    claudePart.turn('turn-2', { state: 'completed', outcome: 'success' })
+
+    const merged = [...codexPart.items, ...claudePart.items]
+    merged.forEach((item, index) => {
+      item.sequence = index + 2
+    })
+    journal.agent = 'codex'
+
+    record = folderRecord('codex')
+    observe(SESSION, journal)
+    await observe.settled(SESSION)
+    journal.setItems(codexPart.items)
+    observe(SESSION, journal)
+    await observe.settled(SESSION)
+    const codexEvents = await stored(FOLDER_PROJECT, 'codex')
+    expect(turnSettlements(codexEvents).map((event) => event.outcome)).toEqual(['success'])
+
+    record = folderRecord('claude')
+    observe(SESSION, journal)
+    await observe.settled(SESSION)
+    journal.setItems(merged)
+    observe(SESSION, journal)
+    await observe.settled(SESSION)
+
+    const claudeEvents = await stored(FOLDER_PROJECT, 'claude')
+    expect(turnSettlements(claudeEvents).map((event) => event.outcome)).toEqual(['success'])
+    expect(await stored(FOLDER_PROJECT, 'codex')).toHaveLength(codexEvents.length)
+  })
+})

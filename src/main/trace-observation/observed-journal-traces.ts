@@ -28,6 +28,7 @@ import {
 } from '../../shared/agent-trajectory/journal-trajectory-types'
 import { journalLifecycleMutationItemId } from '../native-chat/agent-session-journal/journal-lifecycle-mutation'
 import type { JournalReadSince } from '../native-chat/agent-session-journal/journal-store-contracts'
+import { fingerprintToken } from '../../shared/agent-trajectory/trajectory-token'
 import { failureName } from './trace-failure-name'
 import { TraceObservationError } from './trace-observation-error'
 import { sameTraceSession } from './trace-session-identity'
@@ -58,7 +59,13 @@ export type ObserveJournalCommit = ((sessionId: string, journal: ObservedJournal
 
 /** One proven stretch: from `at`, the journal's rows were the named agent's, or nobody's
  *  provably (`null` after an ambiguous transition). */
-type ProvenSegment = { at: AgentJournalPosition; agent: string | null }
+type ProvenSegment = {
+  key: string
+  at: AgentJournalPosition
+  agent: string | null
+  segment: string | null
+  fork: boolean
+}
 
 type JournalTraceState = {
   sessionId: string
@@ -70,6 +77,9 @@ type JournalTraceState = {
   /** Creation boundary for this collection: only items created after it (in its epoch)
    *  are eligible, whatever later revisions or ingest attempts made of older rows. */
   boundary: AgentJournalCursor | null
+  /** Head at the previous observe, and the boundary candidate frozen from it. */
+  lastCursor: AgentJournalCursor | null
+  boundaryCandidate: AgentJournalCursor | null
   lineage: JournalLineage | null
   segments: ProvenSegment[]
   /** Rows before this fork boundary were copied from a parent chat: never this grant's. */
@@ -111,7 +121,9 @@ function buildSegments(
   const first = switches[0] ? switchOf(switches[0]) : null
   const opening =
     first && first.origin !== 'fork' && first.fromAgent !== journalAgent ? null : journalAgent
-  const segments: ProvenSegment[] = [{ at: START, agent: opening }]
+  const segments: ProvenSegment[] = [
+    { key: 'start', at: START, agent: opening, segment: null, fork: false }
+  ]
   const switchIds = new Set<string>()
   let copiedBoundary: AgentJournalPosition | null = null
   for (const item of switches) {
@@ -125,7 +137,13 @@ function buildSegments(
       copiedBoundary = at
     }
     const previous = segments.at(-1)?.agent ?? null
-    segments.push({ at, agent: previous === body.fromAgent ? body.toAgent : null })
+    segments.push({
+      key: item.itemId,
+      at,
+      agent: previous === body.fromAgent ? body.toAgent : null,
+      segment: body.toSegmentId,
+      fork: body.origin === 'fork'
+    })
   }
   return { segments, copiedBoundary, switchIds }
 }
@@ -193,6 +211,8 @@ export function observedJournalTraces(sources: ObservedJournalSources): ObserveJ
     epoch: null,
     cursor: null,
     boundary: null,
+    lastCursor: null,
+    boundaryCandidate: null,
     lineage: null,
     segments: [],
     copiedBoundary: null,
@@ -208,6 +228,7 @@ export function observedJournalTraces(sources: ObservedJournalSources): ObserveJ
     state.epoch = null
     state.cursor = null
     state.boundary = null
+    state.boundaryCandidate = null
     state.lineage = null
     state.segments = []
     state.copiedBoundary = null
@@ -296,7 +317,10 @@ export function observedJournalTraces(sources: ObservedJournalSources): ObserveJ
     // size, restart, resubscribe or a later revision of an older row.
     const head = journal.cursor()
     if (!state.boundary || state.boundary.epoch !== head.epoch) {
-      state.boundary = head
+      // The candidate froze at observe time (the previous commit's head), so rows the
+      // first granted commit itself created fall after it and collect on that commit.
+      const candidate = state.boundaryCandidate
+      state.boundary = candidate && candidate.epoch === head.epoch ? candidate : head
     }
     const boundary = state.boundary
     const eligible = (item: AgentJournalRenderItem): boolean => item.sequence > boundary.sequence
@@ -321,7 +345,13 @@ export function observedJournalTraces(sources: ObservedJournalSources): ObserveJ
         }
         const at = agentJournalItemPosition(item)
         const previous = provenAgentAt(state, at)
-        state.segments.push({ at, agent: previous === sw.fromAgent ? sw.toAgent : null })
+        state.segments.push({
+          key: item.itemId,
+          at,
+          agent: previous === sw.fromAgent ? sw.toAgent : null,
+          segment: sw.toSegmentId,
+          fork: sw.origin === 'fork'
+        })
       }
       candidates = touched.filter(eligible)
     } else {
@@ -357,10 +387,44 @@ export function observedJournalTraces(sources: ObservedJournalSources): ObserveJ
     // filtered out producer-side); a mid-journal switch-in starts `unknown`, so the
     // opening stretch can never relabel another provider's rows or drop post-switch work.
     const openingAgent = state.segments[0]?.agent ?? null
+    let grantSegment = -1
+    state.segments.forEach((segment, index) => {
+      if (segment.agent === grantAgent) {
+        grantSegment = index
+      }
+    })
+    const grantStretch = grantSegment > 0 ? state.segments[grantSegment] : null
+    const switchOffered = grantStretch
+      ? items.some((item) => item.itemId === grantStretch.key)
+      : false
+    // A switch-in whose switch row itself predates the boundary carries only sanitized
+    // placement metadata into the adapter: segment keys, agents and the attempt the
+    // adapter derives for that transition — no pre-grant payload is re-offered and no
+    // launch is fabricated; the stretch is placed from the first granted row on.
     const history: JournalHistory =
-      openingAgent === grantAgent || state.copiedBoundary !== null
-        ? { from: 'start', agent: grantAgent }
-        : { from: 'unknown', agent: grantAgent }
+      grantStretch && !switchOffered
+        ? {
+            from: 'lineage',
+            lineage: {
+              epoch: afterCursor.epoch,
+              rewinds: 0,
+              through: grantStretch.at,
+              stretches: state.segments.slice(0, grantSegment + 1).map((segment, index) => ({
+                key: segment.key,
+                from: segment.at,
+                agent: segment.agent,
+                attempt:
+                  index === grantSegment
+                    ? fingerprintToken('attempt', scope.session, segment.key, segment.segment ?? '')
+                    : null,
+                segment: segment.segment,
+                copied: false
+              }))
+            }
+          }
+        : openingAgent === grantAgent || (grantStretch?.fork ?? false)
+          ? { from: 'start', agent: grantAgent }
+          : { from: 'unknown', agent: grantAgent }
 
     let lineage = state.lineage
     let pending = items
@@ -425,6 +489,10 @@ export function observedJournalTraces(sources: ObservedJournalSources): ObserveJ
 
   const observe: ObserveJournalCommit = (sessionId, journal) => {
     const state = stateFor(sessionId, journal)
+    if (!state.boundary && !state.boundaryCandidate) {
+      state.boundaryCandidate = state.lastCursor ?? journal.cursor()
+    }
+    state.lastCursor = journal.cursor()
     state.dirty = true
     if (state.running) {
       return

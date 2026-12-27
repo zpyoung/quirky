@@ -196,7 +196,16 @@ describe('an ordinary chat under the installed Observe callback', () => {
     if (!journal) {
       throw new Error('the attached chat has no journal')
     }
-    const itemsBeforeGrant = journal.snapshot().items.length
+    const userPrompts = () =>
+      journal
+        .snapshot()
+        .items.filter((item) => item.body.kind === 'message' && item.body.role === 'user')
+        .map((item) =>
+          item.body.kind === 'message'
+            ? item.body.blocks.map((block) => (block.type === 'text' ? block.text : '')).join('')
+            : ''
+        )
+    expect(userPrompts()).toEqual(['off prompt'])
 
     hostNow = HOST_TEST_NOW + 1000
     await service.enable({
@@ -213,11 +222,11 @@ describe('an ordinary chat under the installed Observe callback', () => {
     await driveTurn('turn-2', 'on prompt')
     await observer.settled(SESSION)
 
-    // The producer only reads: granting and collecting added no journal rows.
-    expect(journal.snapshot().items.length).toBeGreaterThan(itemsBeforeGrant)
-    const afterGrantItems = journal.snapshot().items.length
+    // The producer only reads: exactly the two sends exist as prompt rows, one per send.
+    expect(userPrompts()).toEqual(['off prompt', 'on prompt'])
+    const settledItems = journal.snapshot().items.length
     await observer.settled(SESSION)
-    expect(journal.snapshot().items.length).toBe(afterGrantItems)
+    expect(journal.snapshot().items.length).toBe(settledItems)
 
     const page = await service.readAsPerson(PROJECT, 'codex', { limit: 512 })
     expect(page.status).toBe('page')
@@ -231,9 +240,7 @@ describe('an ordinary chat under the installed Observe callback', () => {
     expect(JSON.stringify(events)).not.toContain('off prompt')
     expect(JSON.stringify(events)).not.toContain('on prompt')
 
-    // Same send shape with the callback installed and granting: the provider saw the same calls.
-    const dispatched = dispatch.mock.calls.map((call) => JSON.stringify(call))
-    expect(dispatched.some((call) => call.includes('off prompt'))).toBe(true)
-    expect(dispatched.some((call) => call.includes('on prompt'))).toBe(true)
+    // No extra request was caused by observing: one dispatch per send, exactly.
+    expect(dispatch.mock.calls).toHaveLength(2)
   })
 })
