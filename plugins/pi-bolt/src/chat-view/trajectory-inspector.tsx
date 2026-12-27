@@ -1,7 +1,12 @@
 // The live trajectory inspector (FAB-69): a compact strip plus collapsible panel over the
-// host-published trajectory summary. It draws only bounded agent-data; evidence paging stays
-// host-side. With no summary (observation off, older host, paired client) it renders nothing
-// and the concise status strip remains the fallback.
+// host-published trajectory summary and its evidence pages. It draws only bounded agent-data.
+// Boundary (FAB-69/71/74): chat-view kit v1 has no host invoke, so this view cannot call the
+// scoped history service (timeline/compare over Observe) the way the Pi tools do through the
+// bridge; sending a chat message to ask would be an unsolicited session request. The host
+// therefore publishes this session's own sanitized evidence overflow on trajectory:evidence,
+// and paging, selected-call navigation and comparison here run over published evidence only.
+// With no summary (observation off, older host, paired client) it renders nothing and the
+// concise status strip and built-in chat remain the fallback.
 
 import { useState } from 'react'
 import { useAgentData } from '@quirky/plugin-sdk/chat-view'
@@ -15,6 +20,16 @@ type LiveAttempt = {
   lastMeaningfulChangeAt: number | null
 }
 
+type LiveEvidenceEvent = {
+  id: string
+  actor: string
+  kind: string
+  outcome: string
+  at: number | null
+  attempt: string | null
+  revision: string | null
+}
+
 type LiveFinding = {
   pattern: string
   status: string
@@ -22,15 +37,18 @@ type LiveFinding = {
   reason: string
   attempts: string[]
   evidence: string[]
-  evidenceEvents: {
-    id: string
-    actor: string
-    kind: string
-    outcome: string
-    at: number | null
-  }[]
+  evidenceEvents: LiveEvidenceEvent[]
   evidenceTotal: number
   count: number
+}
+
+type LiveEvidencePage = {
+  pattern: string
+  status: string
+  attempts: string[]
+  count: number
+  evidenceTotal: number
+  events: LiveEvidenceEvent[]
 }
 
 type LiveSummary = {
@@ -60,6 +78,9 @@ const MAX_EVIDENCE = 8
 const MAX_EVIDENCE_EVENTS = 6
 const MAX_COVERAGE_GAPS = 16
 const MAX_TEXT = 512
+const MAX_PAGES = 8
+const MAX_PAGE_EVENTS = 48
+const PAGE_SIZE = 6
 
 /** Deduped strings from the first `max` entries only: the rest of an oversized payload is never walked. */
 function boundedStrings(value: unknown, max: number): string[] {
@@ -125,7 +146,7 @@ function readSummary(value: unknown): LiveSummary | null {
             reason: typeof item.reason === 'string' ? item.reason : '',
             attempts: boundedStrings(item.attempts, MAX_EVIDENCE),
             evidence: boundedStrings(item.evidence, MAX_EVIDENCE),
-            evidenceEvents: evidenceEventsOf(item.evidenceEvents),
+            evidenceEvents: evidenceEventsOf(item.evidenceEvents, MAX_EVIDENCE_EVENTS),
             evidenceTotal: countOf(item.evidenceTotal),
             count: countOf(item.count)
           }
@@ -159,12 +180,12 @@ function readSummary(value: unknown): LiveSummary | null {
 
 const amount = (value: number | null): string => (value === null ? 'unknown' : String(value))
 
-function evidenceEventsOf(value: unknown): LiveFinding['evidenceEvents'] {
+function evidenceEventsOf(value: unknown, max: number): LiveEvidenceEvent[] {
   if (!Array.isArray(value)) {
     return []
   }
   const seen = new Set<string>()
-  return value.slice(0, MAX_EVIDENCE_EVENTS).flatMap((entry) => {
+  return value.slice(0, max).flatMap((entry) => {
     if (!isRecord(entry) || typeof entry.id !== 'string' || entry.id === '' || seen.has(entry.id)) {
       return []
     }
@@ -175,7 +196,49 @@ function evidenceEventsOf(value: unknown): LiveFinding['evidenceEvents'] {
         actor: typeof entry.actor === 'string' ? entry.actor : 'unknown',
         kind: typeof entry.kind === 'string' ? entry.kind : 'event',
         outcome: typeof entry.outcome === 'string' ? entry.outcome : 'unknown',
-        at: numberOrNull(entry.at)
+        at: numberOrNull(entry.at),
+        // Bounded token or null; an older host that never published one reads as unknown.
+        attempt:
+          typeof entry.attempt === 'string' &&
+          entry.attempt !== '' &&
+          entry.attempt.length <= MAX_TEXT
+            ? entry.attempt
+            : null,
+        revision:
+          typeof entry.revision === 'string' &&
+          entry.revision !== '' &&
+          entry.revision.length <= MAX_TEXT
+            ? entry.revision
+            : null
+      }
+    ]
+  })
+}
+
+function readEvidencePages(value: unknown): LiveEvidencePage[] {
+  let parsed: unknown = value
+  if (typeof value === 'string') {
+    try {
+      parsed = JSON.parse(value)
+    } catch {
+      return []
+    }
+  }
+  if (!isRecord(parsed) || parsed.version !== 1 || !Array.isArray(parsed.pages)) {
+    return []
+  }
+  return parsed.pages.slice(0, MAX_PAGES).flatMap((item) => {
+    if (!isRecord(item)) {
+      return []
+    }
+    return [
+      {
+        pattern: typeof item.pattern === 'string' ? item.pattern : 'finding',
+        status: typeof item.status === 'string' ? item.status : 'open',
+        attempts: boundedStrings(item.attempts, MAX_EVIDENCE),
+        count: countOf(item.count),
+        evidenceTotal: countOf(item.evidenceTotal),
+        events: evidenceEventsOf(item.events, MAX_PAGE_EVENTS)
       }
     ]
   })
@@ -185,15 +248,47 @@ function evidenceEventsOf(value: unknown): LiveFinding['evidenceEvents'] {
 export function TrajectoryInspector() {
   const [open, setOpen] = useState(false)
   const [expanded, setExpanded] = useState<string | null>(null)
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
+  const [selectedIndex, setSelectedIndex] = useState(0)
+  const [compareKey, setCompareKey] = useState<string | null>(null)
   const rows = useAgentData('trajectory:')
   const summaryRow = rows.find((row) => row.key === 'trajectory:summary')
   const summary = summaryRow ? readSummary(summaryRow.value) : null
   if (!summary) {
     return null
   }
+  // A truncated page payload is dropped whole; the summary alone still renders.
+  const pageRow = rows.find((row) => row.key === 'trajectory:evidence')
+  const pages = pageRow && !pageRow.truncated ? readEvidencePages(pageRow.value) : []
   const { totals, coverage } = summary
   const spend = summary.spend.usd === null ? 'spend unknown' : `$${summary.spend.usd.toFixed(4)}`
+  // Stable identity from the finding's own bounded fields: pattern plus first evidence alone
+  // is not unique, status/attempts/evidence are. Identical duplicates take the next suffix.
   const keyOccurrences = new Map<string, number>()
+  const findingKeys = summary.findings.map((finding) => {
+    const base = `${finding.pattern}|${finding.status}|${finding.attempts.join(',')}|${finding.evidence.join(',')}|${finding.count}|${finding.evidenceTotal}`
+    const occurrence = keyOccurrences.get(base) ?? 0
+    keyOccurrences.set(base, occurrence + 1)
+    return occurrence === 0 ? base : `${base}#${occurrence}`
+  })
+  // A page binds only when its events start with this finding's published evidence ids, so a
+  // stale page left by a revoked or superseded summary can never show under the wrong finding.
+  const eventsFor = (finding: LiveFinding): LiveEvidenceEvent[] => {
+    if (finding.evidence.length === 0) {
+      return finding.evidenceEvents
+    }
+    const page = pages.find(
+      (candidate) =>
+        candidate.pattern === finding.pattern &&
+        candidate.status === finding.status &&
+        candidate.count === finding.count &&
+        candidate.evidenceTotal === finding.evidenceTotal &&
+        candidate.attempts.join(',') === finding.attempts.join(',') &&
+        candidate.events.length >= finding.evidence.length &&
+        finding.evidence.every((id, index) => candidate.events[index]?.id === id)
+    )
+    return page ? page.events : finding.evidenceEvents
+  }
   const panelId = 'pi-bolt-trajectory-panel'
   return (
     <section className="pi-bolt-view-trajectory" aria-label="Trajectory">
@@ -222,6 +317,11 @@ export function TrajectoryInspector() {
             Context {amount(summary.context.usedTokens)} of {amount(summary.context.windowTokens)}{' '}
             tokens · {coverage.ending} · {totals.calls} calls observed
           </p>
+          {coverage.gaps.length > 0 ? (
+            <p className="pi-bolt-view-trajectory-meta">
+              Coverage gaps: {coverage.gaps.join(', ')}
+            </p>
+          ) : null}
           {summary.attempts.length > 0 ? (
             <ul className="pi-bolt-view-trajectory-list">
               {summary.attempts.map((attempt) => (
@@ -237,22 +337,50 @@ export function TrajectoryInspector() {
           ) : null}
           {summary.findings.length > 0 ? (
             <ul className="pi-bolt-view-trajectory-list">
-              {summary.findings.map((finding) => {
-                // Stable identity from the finding's own bounded fields: pattern plus
-                // first evidence alone is not unique, status/attempts/evidence are.
-                // Identical duplicates take the next occurrence suffix this render.
-                const base = `${finding.pattern}|${finding.status}|${finding.attempts.join(',')}|${finding.evidence.join(',')}|${finding.count}|${finding.evidenceTotal}`
-                const occurrence = keyOccurrences.get(base) ?? 0
-                keyOccurrences.set(base, occurrence + 1)
-                const key = occurrence === 0 ? base : `${base}#${occurrence}`
+              {summary.findings.map((finding, findingIndex) => {
+                const key = findingKeys[findingIndex] ?? `${finding.pattern}-${findingIndex}`
                 const isExpanded = expanded === key
+                const events = eventsFor(finding)
+                const selectedPos =
+                  events.length === 0 ? 0 : Math.min(selectedIndex, events.length - 1)
+                const selected = events[selectedPos]
+                const visible = events.slice(0, visibleCount)
+                const otherIndex = compareKey ? findingKeys.indexOf(compareKey) : -1
+                const other =
+                  otherIndex >= 0 && otherIndex !== findingIndex
+                    ? summary.findings[otherIndex]
+                    : undefined
+                const otherEvents = other ? eventsFor(other) : []
+                const sharedAttempts = other
+                  ? finding.attempts.filter((attempt) => other.attempts.includes(attempt))
+                  : []
+                const rightIds = new Set(otherEvents.map((entry) => entry.id))
+                const sharedEvidence = events.filter((entry) => rightIds.has(entry.id)).length
+                let divergence = 'no divergence in published evidence'
+                if (other) {
+                  const leftIds = events.map((entry) => entry.id)
+                  const rightSeq = otherEvents.map((entry) => entry.id)
+                  const steps = Math.max(leftIds.length, rightSeq.length)
+                  for (let step = 0; step < steps; step += 1) {
+                    if (leftIds[step] !== rightSeq[step]) {
+                      divergence = `first divergence at step ${step + 1}: ${leftIds[step] ?? 'end'} vs ${rightSeq[step] ?? 'end'}`
+                      break
+                    }
+                  }
+                }
+                const compareId = `pi-bolt-trajectory-compare-${findingIndex}`
                 return (
                   <li key={key}>
                     <button
                       type="button"
                       className="pi-bolt-view-trajectory-finding"
                       aria-expanded={isExpanded}
-                      onClick={() => setExpanded(isExpanded ? null : key)}
+                      onClick={() => {
+                        setExpanded(isExpanded ? null : key)
+                        setVisibleCount(PAGE_SIZE)
+                        setSelectedIndex(0)
+                        setCompareKey(null)
+                      }}
                     >
                       {finding.pattern} ({finding.status}, {finding.confidence}) ×{finding.count}
                     </button>
@@ -264,18 +392,93 @@ export function TrajectoryInspector() {
                         ) : (
                           <span>none recorded</span>
                         )}
-                        {finding.evidenceEvents.length > 0 ? (
+                        {events.length > 0 ? (
                           <span className="pi-bolt-view-trajectory-events">
-                            {finding.evidenceEvents.map((entry) => (
-                              <span key={entry.id}>
+                            {visible.map((entry, index) => (
+                              <button
+                                key={entry.id}
+                                type="button"
+                                className="pi-bolt-view-trajectory-event"
+                                aria-current={index === selectedPos ? 'true' : undefined}
+                                onClick={() => setSelectedIndex(index)}
+                              >
                                 {entry.actor} · {entry.kind} · {entry.outcome}
                                 {entry.at === null ? '' : ` · at ${entry.at}`}
-                              </span>
+                              </button>
                             ))}
                             <span>
-                              Showing {finding.evidenceEvents.length} of {finding.evidenceTotal}{' '}
-                              evidence events.
+                              Showing {visible.length} of {finding.evidenceTotal} evidence events.
                             </span>
+                            {selected ? (
+                              <span className="pi-bolt-view-trajectory-selected">
+                                Selected call {selected.id}: {selected.actor} · {selected.kind} ·{' '}
+                                {selected.outcome} · at {amount(selected.at)} · attempt{' '}
+                                {selected.attempt ?? 'unknown'} · revision{' '}
+                                {selected.revision ?? 'unknown'}
+                              </span>
+                            ) : null}
+                            <span className="pi-bolt-view-trajectory-pager">
+                              <button
+                                type="button"
+                                disabled={selectedPos === 0}
+                                onClick={() => setSelectedIndex(Math.max(0, selectedPos - 1))}
+                              >
+                                Previous call
+                              </button>
+                              <button
+                                type="button"
+                                disabled={selectedPos >= events.length - 1}
+                                onClick={() => {
+                                  const next = selectedPos + 1
+                                  setSelectedIndex(next)
+                                  if (next >= visibleCount) {
+                                    setVisibleCount(next + 1)
+                                  }
+                                }}
+                              >
+                                Next call
+                              </button>
+                              {visible.length < events.length ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
+                                >
+                                  Show more evidence
+                                </button>
+                              ) : null}
+                            </span>
+                          </span>
+                        ) : null}
+                        {summary.findings.length > 1 ? (
+                          <span className="pi-bolt-view-trajectory-compare">
+                            <label htmlFor={compareId}>Compare with</label>{' '}
+                            <select
+                              id={compareId}
+                              value={compareKey ?? ''}
+                              onChange={(event) => setCompareKey(event.target.value || null)}
+                            >
+                              <option value="">Choose a finding</option>
+                              {summary.findings.map((candidate, candidateIndex) =>
+                                candidateIndex === findingIndex ? null : (
+                                  <option
+                                    key={findingKeys[candidateIndex]}
+                                    value={findingKeys[candidateIndex]}
+                                  >
+                                    {candidate.pattern} (
+                                    {candidate.attempts.join(', ') || 'no attempt'})
+                                  </option>
+                                )
+                              )}
+                            </select>
+                            {other ? (
+                              <span>
+                                {' '}
+                                Common attempts:{' '}
+                                {sharedAttempts.length > 0 ? sharedAttempts.join(', ') : 'none'} ·
+                                Common evidence: {sharedEvidence} · {divergence}. Based on published
+                                evidence only.
+                              </span>
+                            ) : null}
                           </span>
                         ) : null}
                       </span>

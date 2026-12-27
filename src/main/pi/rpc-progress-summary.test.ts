@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import {
   matchProgressEvents,
+  type ProgressFinding,
   type ProgressMatchEvent
 } from '../../packages/plugin-sdk/progress-matcher'
 import type { JsonlRpcRecord } from '../jsonl-rpc/peer'
 import { PiRpcProgressObserver } from './rpc-progress-observer'
-import { summarizeProgress } from './rpc-progress-summary'
+import {
+  publishTrajectoryLiveSummary,
+  summarizeEvidencePages,
+  summarizeProgress,
+  type TrajectoryLiveSummary
+} from './rpc-progress-summary'
 
 const COMMAND = 'a'.repeat(64)
 const SIGNATURE = 'b'.repeat(64)
@@ -165,5 +171,77 @@ describe('self-inspection exclusion', () => {
     }
     expect(observer.events()).toEqual([])
     expect(observer.findings()).toEqual([])
+  })
+})
+
+describe('summarizeEvidencePages', () => {
+  it('pages the evidence the summary truncates, with attempt and revision', () => {
+    const events = Array.from({ length: 9 }, (_, index) =>
+      failedCall(`e${index + 1}`, (index + 1) * 10)
+    )
+    const result = matchProgressEvents(events)
+    const summary = summarizeProgress({ events, result, objective: 0, ...idle, capturedAt: 100 })
+    expect(summary.findings[0]?.evidenceEvents).toHaveLength(6)
+    expect(summary.findings[0]?.evidenceEvents[0]).toMatchObject({
+      attempt: 'attempt-1',
+      revision: 'input-a'
+    })
+    const pages = summarizeEvidencePages({ events, result, capturedAt: 100 })
+    expect(pages.pages).toHaveLength(1)
+    expect(pages.pages[0]?.evidenceTotal).toBe(9)
+    expect(pages.pages[0]?.events.map((event) => event.id)).toEqual([
+      'e1',
+      'e2',
+      'e3',
+      'e4',
+      'e5',
+      'e6',
+      'e7',
+      'e8',
+      'e9'
+    ])
+    expect(pages.pages[0]?.events[8]).toMatchObject({ attempt: 'attempt-1', revision: 'input-a' })
+  })
+
+  it('bounds pages and events for a deep history', () => {
+    const events = Array.from({ length: 60 }, (_, index) => failedCall(`e${index + 1}`, index + 1))
+    const result = matchProgressEvents(events)
+    const first = result.findings[0]
+    if (!first) {
+      throw new Error('finding missing')
+    }
+    const findings: ProgressFinding[] = []
+    for (const index of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) {
+      findings.push({ ...first, evidence: events.map((event) => event.id), firstIndex: index })
+    }
+    const deep = { ...result, findings }
+    const pages = summarizeEvidencePages({ events, result: deep, capturedAt: 100 })
+    expect(pages.pages.length).toBeLessThanOrEqual(8)
+    for (const page of pages.pages) {
+      expect(page.events.length).toBeLessThanOrEqual(48)
+    }
+  })
+
+  it('clears pages with the summary when observation is off', () => {
+    const events = [failedCall('e1', 10), failedCall('e2', 20), failedCall('e3', 30)]
+    const result = matchProgressEvents(events)
+    const published: (TrajectoryLiveSummary | null)[] = []
+    const cleared: boolean[] = []
+    publishTrajectoryLiveSummary(
+      {
+        isEnabled: () => false,
+        events: () => events,
+        result: () => result,
+        objectiveIndex: () => 0
+      },
+      idle,
+      100,
+      ({ summary, pages }) => {
+        published.push(summary)
+        cleared.push(pages === null)
+      }
+    )
+    expect(published).toEqual([null])
+    expect(cleared).toEqual([true])
   })
 })

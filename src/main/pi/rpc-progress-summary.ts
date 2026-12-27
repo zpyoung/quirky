@@ -51,6 +51,10 @@ export type TrajectoryLiveEvidenceEvent = {
   kind: string
   outcome: string
   at: number | null
+  /** Attempt the call belongs to, when the matcher carried one. */
+  attempt: string | null
+  /** Digest/token of the snapshot the call ran against (its affected revision), when known. */
+  revision: string | null
 }
 
 export type TrajectoryLiveFinding = {
@@ -77,6 +81,22 @@ export type TrajectoryLiveSummary = {
   spend: TrajectoryLiveSpend
 }
 
+/** One finding's full published evidence overflow, on its own agent-data key. */
+export type TrajectoryLiveEvidencePage = {
+  pattern: string
+  status: string
+  attempts: string[]
+  count: number
+  evidenceTotal: number
+  events: TrajectoryLiveEvidenceEvent[]
+}
+
+export type TrajectoryLiveEvidencePages = {
+  version: 1
+  capturedAt: number
+  pages: TrajectoryLiveEvidencePage[]
+}
+
 export type TrajectoryLiveInput = {
   events: readonly ProgressMatchEvent[]
   result: ProgressMatchResult
@@ -91,6 +111,74 @@ const MAX_EVIDENCE = 8
 const MAX_ATTEMPTS = 16
 const MAX_EVIDENCE_EVENTS = 6
 const MAX_FINDINGS_WITH_EVENTS = 6
+const MAX_EVIDENCE_PAGES = 8
+const MAX_PAGE_EVENTS = 48
+const MAX_TOKEN_LENGTH = 128
+
+const boundedToken = (value: string | null): string | null =>
+  typeof value === 'string' && value !== '' && value.length > MAX_TOKEN_LENGTH ? null : value
+
+function evidenceEventOf(event: {
+  id: string
+  actor: string
+  kind: string
+  outcome: string
+  at: number | null
+  attempt: string | null
+  input: string | null
+}): TrajectoryLiveEvidenceEvent {
+  return {
+    id: event.id,
+    actor: event.actor,
+    kind: event.kind,
+    outcome: event.outcome,
+    at: event.at,
+    attempt: boundedToken(event.attempt),
+    revision: boundedToken(event.input)
+  }
+}
+
+/**
+ * Evidence the summary had to truncate, paged on a separate key so the summary itself stays
+ * small enough to survive on older and paired clients (FAB-69). Only this session's own
+ * sanitized live events, resolved host-side; the view never asks the host for a page.
+ */
+export function summarizeEvidencePages(
+  input: Pick<TrajectoryLiveInput, 'events' | 'result' | 'capturedAt'>
+): TrajectoryLiveEvidencePages {
+  const eventsById = new Map(input.events.map((event) => [event.id, event]))
+  const pages: TrajectoryLiveEvidencePage[] = []
+  input.result.findings.slice(0, MAX_FINDINGS).forEach((finding, index) => {
+    const truncated =
+      index >= MAX_FINDINGS_WITH_EVENTS || finding.evidence.length > MAX_EVIDENCE_EVENTS
+    if (!truncated || pages.length >= MAX_EVIDENCE_PAGES) {
+      return
+    }
+    const seen = new Set<string>()
+    const events: TrajectoryLiveEvidenceEvent[] = []
+    for (const id of finding.evidence.slice(0, MAX_PAGE_EVENTS)) {
+      if (seen.has(id)) {
+        continue
+      }
+      seen.add(id)
+      const event = eventsById.get(id)
+      if (event) {
+        events.push(evidenceEventOf(event))
+      }
+    }
+    if (events.length > 0) {
+      pages.push({
+        pattern: finding.pattern,
+        status: finding.status,
+        attempts: finding.attempts.slice(0, MAX_EVIDENCE),
+        count: finding.count,
+        evidenceTotal: finding.evidence.length,
+        events
+      })
+    }
+  })
+  return { version: 1, capturedAt: input.capturedAt, pages }
+}
 
 /** One derivation for panel and tools: counts by objective window, findings bounded for the wire. */
 export function summarizeProgress(input: TrajectoryLiveInput): TrajectoryLiveSummary {
@@ -148,17 +236,7 @@ export function summarizeProgress(input: TrajectoryLiveInput): TrajectoryLiveSum
       index < MAX_FINDINGS_WITH_EVENTS
         ? finding.evidence.slice(0, MAX_EVIDENCE_EVENTS).flatMap((id) => {
             const event = eventsById.get(id)
-            return event
-              ? [
-                  {
-                    id: event.id,
-                    actor: event.actor,
-                    kind: event.kind,
-                    outcome: event.outcome,
-                    at: event.at
-                  }
-                ]
-              : []
+            return event ? [evidenceEventOf(event)] : []
           })
         : [],
     evidenceTotal: finding.evidence.length,
@@ -223,11 +301,45 @@ export function liveTrajectorySummary(
   })
 }
 
+export function liveTrajectoryEvidencePages(
+  source: TrajectoryLiveSource | null | undefined,
+  capturedAt: number
+): TrajectoryLiveEvidencePages | null {
+  if (!source || !source.isEnabled()) {
+    return null
+  }
+  return summarizeEvidencePages({
+    events: source.events(),
+    result: source.result(),
+    capturedAt
+  })
+}
+
 export function publishTrajectoryLiveSummary(
   source: TrajectoryLiveSource | null | undefined,
   snapshot: TrajectoryLiveSnapshot | null | undefined,
   capturedAt: number,
-  publish: (summary: TrajectoryLiveSummary | null) => void
+  publish: (both: {
+    summary: TrajectoryLiveSummary | null
+    pages: TrajectoryLiveEvidencePages | null
+  }) => void
 ): void {
-  publish(liveTrajectorySummary(source, snapshot, capturedAt))
+  // Revocation/off clears the pages with the summary; never a stale page without its summary.
+  publish({
+    summary: liveTrajectorySummary(source, snapshot, capturedAt),
+    pages: liveTrajectoryEvidencePages(source, capturedAt)
+  })
+}
+
+/** Publishes both agent-data keys for one session; a null clears its key (revocation/off). */
+export function publishTrajectoryLiveData(
+  source: TrajectoryLiveSource | null | undefined,
+  snapshot: TrajectoryLiveSnapshot | null | undefined,
+  capturedAt: number,
+  publish: (key: string, value: TrajectoryLiveSummary | TrajectoryLiveEvidencePages | null) => void
+): void {
+  publishTrajectoryLiveSummary(source, snapshot, capturedAt, ({ summary, pages }) => {
+    publish('trajectory:summary', summary)
+    publish('trajectory:evidence', pages)
+  })
 }

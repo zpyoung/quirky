@@ -24,7 +24,7 @@ import { PiRpcDialogCallbacks } from './rpc-dialog-callbacks'
 import { readPiRpcSessionOptions } from './rpc-options'
 import {
   liveTrajectorySummary,
-  publishTrajectoryLiveSummary,
+  publishTrajectoryLiveData,
   type TrajectoryLiveSummary
 } from './rpc-progress-summary'
 import { withLiveCatalogListing } from '../native-chat/agent-model-catalog/agent-model-catalog-entry'
@@ -340,13 +340,15 @@ export class PiRpcSession {
     )
   }
 
-  progressSummary(): TrajectoryLiveSummary | null {
-    return liveTrajectorySummary(this.progress, this.turns.context.snapshot(), Date.now())
-  }
+  progressSummary = (): TrajectoryLiveSummary | null =>
+    liveTrajectorySummary(this.progress, this.turns.context.snapshot(), Date.now())
 
   private publishTrajectorySummary(): void {
-    publishTrajectoryLiveSummary(this.progress, this.turns.context.snapshot(), Date.now(), (s) =>
-      this.data.hostJson('trajectory:summary', s)
+    publishTrajectoryLiveData(
+      this.progress,
+      this.turns.context.snapshot(),
+      Date.now(),
+      (key, value) => this.data.hostJson(key, value)
     )
   }
 

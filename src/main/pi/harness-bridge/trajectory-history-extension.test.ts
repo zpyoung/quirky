@@ -54,7 +54,17 @@ const summary = {
       confidence: 'high',
       reason: 'same command succeeded',
       evidence: ['e1'],
-      evidenceEvents: [{ id: 'e1', actor: 'agent', kind: 'command', outcome: 'failed', at: 10 }],
+      evidenceEvents: [
+        {
+          id: 'e1',
+          actor: 'agent',
+          kind: 'command',
+          outcome: 'failed',
+          at: 10,
+          attempt: 'attempt-1',
+          revision: 'input-a'
+        }
+      ],
       evidenceTotal: 3,
       attempts: ['attempt-1'],
       count: 3
