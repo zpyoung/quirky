@@ -16,6 +16,7 @@ import {
   loopPolicyCandidateDigest,
   type LoopPolicyCandidate
 } from './loop-policy-candidate'
+import type { LoopPairedComparison, LoopPairedRun } from './loop-paired-run'
 
 /** How long a finished read stays current: the job lists loops every five minutes. */
 export const LOOP_HISTORY_FRESH_MS = 10 * 60_000
@@ -98,6 +99,8 @@ export function describeLoops(
     hasRule,
     recommendations = [],
     candidates = [],
+    pairedRuns = [],
+    comparisons = [],
     withdrawnScopes = [],
     policyChoices = new Map(),
     familyOf = new Map(),
@@ -109,8 +112,12 @@ export function describeLoops(
     isObserving: boolean
     hasRule: boolean
     recommendations?: readonly LoopRecommendation[]
-    /** Pinned native candidates awaiting owner-reviewed offline shadow qualification. */
+    /** Pinned native candidates awaiting owner-requested paired execution. */
     candidates?: readonly LoopPolicyCandidate[]
+    /** Frozen paired runs pinned to candidates, annotated with live intactness on read. */
+    pairedRuns?: readonly LoopPairedRun[]
+    /** Comparisons already derived from those runs' recorded pairs. */
+    comparisons?: readonly LoopPairedComparison[]
     /** Scopes (conditions + policy) the owner withdrew. */
     withdrawnScopes?: readonly string[]
     /** The owner's stored choices, keyed by cohort choice scope. */
@@ -212,6 +219,67 @@ export function describeLoops(
     recommendationCount: standing.length,
     policyCandidates: policyCandidates.slice(0, RECOMMENDATIONS_SHOWN),
     policyCandidateCount: policyCandidates.length,
+    pairedRuns: pairedRuns
+      .toSorted((a, b) => b.createdAt - a.createdAt)
+      .slice(0, RECOMMENDATIONS_SHOWN)
+      .map((run) => {
+        const candidate = policyCandidates.find(
+          (item) => item.candidateDigest === run.candidateDigest
+        )
+        const invalidReasons = [
+          ...(candidate === undefined || !candidate.isIntact
+            ? candidate === undefined
+              ? [
+                  {
+                    code: 'loop_candidate_not_intact',
+                    subject: run.candidateDigest,
+                    evidenceIds: []
+                  }
+                ]
+              : candidate.invalidReasons
+            : []),
+          ...(now > run.approvalExpiresAt
+            ? [
+                {
+                  code: 'loop_candidate_approval_expired',
+                  subject: run.candidateDigest,
+                  evidenceIds: []
+                }
+              ]
+            : [])
+        ]
+        return { ...run, isIntact: invalidReasons.length === 0, invalidReasons }
+      }),
+    pairedRunCount: pairedRuns.length,
+    comparisons: comparisons
+      .toSorted((a, b) => b.derivedAt - a.derivedAt)
+      .slice(0, RECOMMENDATIONS_SHOWN)
+      .map((comparison) => {
+        const run = pairedRuns.find((item) => item.runId === comparison.runId)
+        const candidate =
+          run === undefined
+            ? undefined
+            : policyCandidates.find((item) => item.candidateDigest === run.candidateDigest)
+        const isIntact =
+          run !== undefined &&
+          candidate !== undefined &&
+          candidate.isIntact &&
+          !(now > run.approvalExpiresAt)
+        return {
+          ...comparison,
+          isIntact,
+          invalidReasons: isIntact
+            ? []
+            : [
+                {
+                  code: 'loop_candidate_not_intact',
+                  subject: comparison.candidateDigest,
+                  evidenceIds: []
+                }
+              ]
+        }
+      }),
+    comparisonCount: comparisons.length,
     withdrawnScopes: [...withdrawnScopes],
     comparison: {
       ...comparison,

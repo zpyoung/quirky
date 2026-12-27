@@ -12,11 +12,8 @@ import {
   buildLoopPolicyCandidate,
   loopPolicyCandidateDigest,
   loopPolicyCandidateSchema,
-  loopShadowEvidenceSchema,
-  qualifyLoopShadow,
   type LoopCandidateBuildInput,
-  type LoopDatasetFreeze,
-  type LoopShadowEvidence
+  type LoopDatasetFreeze
 } from './loop-policy-candidate'
 
 const FAILED: LoopOutcome = { state: 'failed', from: 'issue', reason: 'reverted' }
@@ -156,30 +153,6 @@ const codesOf = (overrides: Partial<LoopCandidateBuildInput> = {}): string[] => 
   return result.reasons.map(({ code }) => code)
 }
 
-const evidenceOf = (
-  candidateDigest: string,
-  baselinePolicyDigest: string,
-  overrides: Partial<LoopShadowEvidence> = {}
-): LoopShadowEvidence =>
-  loopShadowEvidenceSchema.parse({
-    version: 1,
-    id: 'shadow-evidence-1',
-    candidateDigest,
-    baselinePolicyDigest,
-    scoringDigest: RULE_DIGEST,
-    datasetDigest: 'f'.repeat(64),
-    partition: 'holdout',
-    nature: 'measured',
-    origin: 'launched',
-    evaluator: EVALUATOR,
-    providersDigest: 'd'.repeat(64),
-    coverageUnits: 3,
-    constraints: [{ id: 'hidden-tests', status: 'passed' }],
-    evidenceIds: ['evidence-1'],
-    decidedAt: NOW,
-    ...overrides
-  })
-
 it('pins an inactive native candidate to baseline, freeze, cohort and shared limits', () => {
   const loops = qualifiedLoops()
   const candidate = builtOf({ loops })
@@ -304,66 +277,4 @@ it('refuses an exploratory or empty holdout and duplicate cases', () => {
   const validation = builtOf({ partition: 'validation' })
   expect(validation.isExploratory).toBe(true)
   expect(validation.cases.map(({ caseKey }) => caseKey)).toEqual(['case-c'])
-})
-
-it('qualifies measured launched holdout evidence for owner review only', () => {
-  const candidate = builtOf()
-  const evidence = evidenceOf(
-    loopPolicyCandidateDigest(candidate),
-    candidate.baselinePolicyDigest,
-    { datasetDigest: candidate.dataset.digest }
-  )
-  const outcome = qualifyLoopShadow(candidate, evidence, NOW, true)
-  expect(outcome).toEqual({ eligibleForOwnerReview: true, isActive: false, reasons: [] })
-})
-
-it('never qualifies scripted, recorded or non-holdout evidence', () => {
-  const candidate = builtOf()
-  const digest = loopPolicyCandidateDigest(candidate)
-  const base = { datasetDigest: candidate.dataset.digest }
-  const codes = (overrides: Partial<LoopShadowEvidence>): string[] =>
-    qualifyLoopShadow(
-      candidate,
-      evidenceOf(digest, candidate.baselinePolicyDigest, { ...base, ...overrides }),
-      NOW,
-      true
-    ).reasons.map(({ code }) => code)
-  expect(codes({ nature: 'simulated' })).toContain('evidence_simulated')
-  expect(codes({ origin: 'recorded' })).toContain('evidence_recorded')
-  expect(codes({ partition: 'validation' })).toContain('deployment_partition_not_qualified')
-  expect(codes({ candidateDigest: '9'.repeat(64) })).toContain('loop_candidate_changed')
-  expect(codes({ baselinePolicyDigest: '9'.repeat(64) })).toContain('loop_baseline_changed')
-  expect(codes({ datasetDigest: '9'.repeat(64) })).toContain('loop_dataset_changed')
-  expect(codes({ providersDigest: null })).toContain('loop_providers_unknown')
-  expect(codes({ coverageUnits: 1 })).toContain('sample_below_minimum')
-  expect(codes({ evaluator: OWNER })).toContain('loop_evaluator_not_independent')
-  expect(codes({ constraints: [] })).toContain('loop_critical_constraint')
-  expect(
-    qualifyLoopShadow(
-      candidate,
-      evidenceOf(digest, candidate.baselinePolicyDigest, base),
-      NOW,
-      false
-    ).reasons.map(({ code }) => code)
-  ).toContain('loop_candidate_not_intact')
-  expect(
-    qualifyLoopShadow(
-      candidate,
-      evidenceOf(digest, candidate.baselinePolicyDigest, base),
-      NOW + 2 * DAY,
-      true
-    ).reasons.map(({ code }) => code)
-  ).toContain('loop_candidate_approval_expired')
-})
-
-it('refuses shadow qualification for an exploratory validation candidate', () => {
-  const candidate = builtOf({ partition: 'validation' })
-  const evidence = evidenceOf(
-    loopPolicyCandidateDigest(candidate),
-    candidate.baselinePolicyDigest,
-    { datasetDigest: candidate.dataset.digest }
-  )
-  const outcome = qualifyLoopShadow(candidate, evidence, NOW, true)
-  expect(outcome.eligibleForOwnerReview).toBe(false)
-  expect(outcome.reasons.map(({ code }) => code)).toContain('loop_candidate_partition_exploratory')
 })

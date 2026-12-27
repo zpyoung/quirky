@@ -37,8 +37,8 @@ export type LoopDatasetFreeze = {
 /**
  * A versioned native loop-policy candidate: not a pipeline definition, so it never
  * takes a `CandidateRef`. It binds one inactive hypothesis to a pinned baseline, one
- * frozen dataset partition and one limits object both arms share, for owner-reviewed
- * offline shadow qualification only. Nothing here executes or promotes anything.
+ * frozen dataset partition and one limits object both arms share, for owner-requested
+ * controlled paired execution. Nothing here executes or promotes anything by itself.
  */
 export const loopPolicyCandidateSchema = z.strictObject({
   version: z.literal(1),
@@ -282,115 +282,4 @@ export function buildLoopPolicyCandidate(input: LoopCandidateBuildInput): LoopCa
     return { ok: false, reasons: [decisionReason('loop_candidate_invalid', null)] }
   }
   return { ok: true, candidate: parsed.data }
-}
-
-/** Evidence offered for one pinned candidate. Scripted or recorded evidence never qualifies it. */
-export const loopShadowEvidenceSchema = z.strictObject({
-  version: z.literal(1),
-  id: tokenSchema,
-  candidateDigest: sha256Schema,
-  baselinePolicyDigest: sha256Schema,
-  scoringDigest: sha256Schema,
-  datasetDigest: sha256Schema,
-  partition: z.enum(['development', 'validation', 'holdout', 'live']),
-  nature: z.enum(['measured', 'simulated']),
-  origin: z.enum(['launched', 'recorded']),
-  evaluator: actorSchema,
-  providersDigest: sha256Schema.nullable(),
-  coverageUnits: z.number().int().nonnegative(),
-  constraints: z.array(
-    z.strictObject({
-      id: tokenSchema,
-      status: z.enum(['passed', 'failed', 'unknown'])
-    })
-  ),
-  evidenceIds: z.array(tokenSchema),
-  decidedAt: epochMsSchema
-})
-export type LoopShadowEvidence = z.infer<typeof loopShadowEvidenceSchema>
-
-export type LoopShadowQualification = {
-  /** Eligible for the owner's explicit review only. It promotes and starts nothing. */
-  eligibleForOwnerReview: boolean
-  isActive: false
-  reasons: DecisionReason[]
-}
-
-/**
- * Whether measured shadow evidence may be put to the owner. Mirrors the deployment
- * qualification gates, bound to the native candidate instead of a pipeline verdict:
- * simulated or recorded evidence, a changed baseline, scoring or dataset, a
- * non-holdout partition, a non-independent evaluator or a missing critical pass
- * each refuse it by name. Passing this still adopts nothing.
- */
-export function qualifyLoopShadow(
-  candidate: LoopPolicyCandidate,
-  evidence: LoopShadowEvidence,
-  now: number,
-  isIntact: boolean
-): LoopShadowQualification {
-  const reasons: DecisionReason[] = []
-  const block = (isBlocked: boolean, code: string, subject: string | null): void => {
-    if (isBlocked) {
-      reasons.push(decisionReason(code, subject, evidence.evidenceIds))
-    }
-  }
-  block(
-    now > candidate.reviewer.expiresAt,
-    'loop_candidate_approval_expired',
-    candidate.reviewer.decisionId
-  )
-  block(!isIntact, 'loop_candidate_not_intact', candidate.policyDigest)
-  block(
-    evidence.candidateDigest !== loopPolicyCandidateDigest(candidate),
-    'loop_candidate_changed',
-    evidence.candidateDigest
-  )
-  block(
-    evidence.baselinePolicyDigest !== candidate.baselinePolicyDigest,
-    'loop_baseline_changed',
-    evidence.baselinePolicyDigest
-  )
-  block(
-    evidence.scoringDigest !== candidate.scoring.digest,
-    'loop_scoring_changed',
-    evidence.scoringDigest
-  )
-  block(
-    evidence.datasetDigest !== candidate.dataset.digest,
-    'loop_dataset_changed',
-    evidence.datasetDigest
-  )
-  block(
-    candidate.dataset.partition !== 'holdout' || candidate.isExploratory,
-    'loop_candidate_partition_exploratory',
-    candidate.dataset.partition
-  )
-  block(evidence.partition !== 'holdout', 'deployment_partition_not_qualified', evidence.partition)
-  block(evidence.nature !== 'measured', 'evidence_simulated', evidence.id)
-  block(evidence.origin !== 'launched', 'evidence_recorded', evidence.id)
-  block(evidence.providersDigest === null, 'loop_providers_unknown', evidence.id)
-  block(
-    candidate.minimumUnits > evidence.coverageUnits,
-    'sample_below_minimum',
-    String(evidence.coverageUnits)
-  )
-  block(
-    isSameActor(evidence.evaluator, candidate.author) ||
-      isSameActor(evidence.evaluator, candidate.reviewer.actor),
-    'loop_evaluator_not_independent',
-    evidence.evaluator.id
-  )
-  for (const id of candidate.criticalConstraints) {
-    block(
-      !evidence.constraints.some((entry) => entry.id === id && entry.status === 'passed'),
-      'loop_critical_constraint',
-      id
-    )
-  }
-  return {
-    eligibleForOwnerReview: reasons.length === 0,
-    isActive: false,
-    reasons: uniqueReasons(reasons)
-  }
 }

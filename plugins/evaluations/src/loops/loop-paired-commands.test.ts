@@ -1,0 +1,335 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import type { Context } from '@quirky/plugin-sdk'
+import { preparePlugin } from '@quirky/plugin-sdk/test'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { z } from 'zod'
+import { DeliveryOutcomeFixture, OUTCOME_RULE } from '../contracts/delivery-outcome-fixture'
+import { smallCase } from '../contracts/dataset-fixture'
+import { CaseStore } from '../dataset/case-store'
+import { EvaluatorVault } from '../dataset/evaluator-vault'
+import { FamilyPartitions } from '../dataset/family-partitions'
+import { EvaluationsDb } from '../store/evaluations-db'
+import { recordTaskFamily } from '../proposals/task-families'
+import evaluations from '../worker'
+import { FixtureLoopHistory } from './loop-scenario.fixture'
+
+const PROJECT = 'project:shop'
+const DAY = 86_400_000
+const { contributes } = z
+  .object({ contributes: z.object({ commands: z.array(z.object({ id: z.string() })) }) })
+  .parse(JSON.parse(readFileSync(resolve(import.meta.dirname, '../../quirky-plugin.json'), 'utf8')))
+
+const CONDITIONS = {
+  objective: 'complete',
+  agent: 'claude',
+  model: 'model-a',
+  judge: null,
+  taskClass: 'bug-fix',
+  risk: 'low'
+}
+const LIMITS = {
+  currency: 'USD',
+  costMicros: 5_000_000,
+  activeMs: 3_600_000,
+  trialTimeoutMs: 1_800_000,
+  maximumRepairs: 0
+}
+
+let profile: string
+let delivery: DeliveryOutcomeFixture
+let host: FixtureLoopHistory
+let invoke: Awaited<ReturnType<typeof preparePlugin>>
+const secretStore = new Map<string, string>()
+const workingSecrets = {
+  get: async (key: string) => ({ value: secretStore.get(key) ?? null }),
+  set: async (key: string, value: string) => {
+    secretStore.set(key, value)
+    return { ok: true as const }
+  },
+  delete: async (key: string) => {
+    secretStore.delete(key)
+    return { ok: true as const }
+  }
+}
+
+const contextAs = (approved: readonly string[] = [PROJECT]) =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these commands need only these host capabilities.
+  ({
+    invocation: { subject: 'owner', projectKeys: [PROJECT], kind: 'desktop' },
+    profile: { directory: async () => ({ path: profile, generation: 'current' }) },
+    projects: { catalog: async () => ({ approved: [...approved], projects: [], folders: [] }) },
+    jobs: { checkpoint: async () => ({ ok: true }) },
+    secrets: workingSecrets,
+    requests: {
+      send: async () => ({ available: false, reason: 'not_installed' })
+    },
+    loopHistory: host
+  }) as unknown as Context
+const desktop = () => contextAs()
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-08-01T12:00:00.000Z') })
+  secretStore.clear()
+  profile = mkdtempSync(join(tmpdir(), 'evaluations-loop-paired-'))
+  delivery = new DeliveryOutcomeFixture(profile, {
+    ...OUTCOME_RULE,
+    requireChecks: false,
+    requireReview: false
+  })
+  host = new FixtureLoopHistory()
+  invoke = await preparePlugin(
+    evaluations,
+    contributes.commands.map(({ id }) => id),
+    ['pullRequest.observed']
+  )
+})
+afterEach(() => {
+  evaluations.dispose?.()
+  delivery.close()
+  vi.useRealTimers()
+  rmSync(profile, { recursive: true, force: true })
+})
+
+const act = (input: object, context = desktop()) =>
+  invoke('loops.act', context, { projectKey: PROJECT, ...input })
+
+const sessionPolicyOf = (sessionPolicy: string) => ({
+  preset: 'until-done',
+  sessionPolicy,
+  handoff: null,
+  advice: null,
+  pacing: 'on-idle',
+  asksBeforeNext: false,
+  checkpointRecovery: null,
+  limits: ['iterations'],
+  agents: null,
+  race: null,
+  asksBeforeReset: false,
+  edited: false
+})
+
+const addIssue = (id: string) =>
+  delivery.ledger.write(() =>
+    delivery.ledger.addIssue({ namespace: 'linear', id, uid: null }, Date.now())
+  )
+
+function deliver(issue: string) {
+  delivery.clock = Date.now()
+  delivery.say(issue, 'delivered')
+  delivery.passDays(8)
+  delivery.say(issue, 'follow-up-clear')
+  vi.setSystemTime(delivery.clock)
+}
+
+const caseWithCohort = (label: 'defect' | 'clean-control') => {
+  const value = smallCase('fixone', label, 7)
+  return {
+    ...value,
+    facts: { ...value.facts, taskClass: 'bug-fix' as const, risk: 'low' as const }
+  }
+}
+
+/** Seeds one admitted defect and clean control and freezes them into validation. */
+async function seedDataset() {
+  const db = new EvaluationsDb(profile)
+  try {
+    const vault = await EvaluatorVault.create(workingSecrets, false)
+    const cases = new CaseStore(db, vault, PROJECT)
+    const admit = (label: 'defect' | 'clean-control') => {
+      const added = cases.add(caseWithCohort(label), { by: 'owner' })
+      cases.saveChecks(
+        added.caseKey,
+        added.revision,
+        [{ part: 'base', passed: true, detail: 'rebuilt' }],
+        'owner'
+      )
+      cases.review(added.caseKey, added.revision, 'admitted', 'owner', 'Read it.')
+      return added.caseKey
+    }
+    const defect = admit('defect')
+    const control = admit('clean-control')
+    new FamilyPartitions(cases, vault).freeze({ fixone: 'validation' }, 'owner')
+    return { defect, control }
+  } finally {
+    db.close()
+  }
+}
+
+const reasonsOf = (raw: unknown): string[] =>
+  z
+    .object({ reasons: z.array(z.object({ code: z.string() })).optional() })
+    .parse(raw)
+    .reasons?.map(({ code }) => code) ?? []
+
+it('prepares, runs paired attempts, scores them and derives a nonacting comparison', async () => {
+  const seeded: { name: string; issue: string; failed: boolean }[] = []
+  for (const [name, policy, failed] of [
+    ...Array.from({ length: 20 }, (_, index) => [`fresh-${index}`, 'fresh', false] as const),
+    ...Array.from({ length: 20 }, (_, index) => [`same-${index}`, 'continue', true] as const)
+  ]) {
+    host.add(name, { policy: sessionPolicyOf(policy) })
+    const issue = `SHOP-${name}`
+    const issueKey = addIssue(issue)
+    expect(
+      recordTaskFamily(delivery.db, PROJECT, [issueKey], { kind: 'user', id: 'owner' }, Date.now())
+    ).toMatchObject({ ok: true })
+    delivery.say(issue, 'task-class', 'bug-fix')
+    delivery.say(issue, 'risk', 'low')
+    seeded.push({ name, issue, failed })
+  }
+  await act({ action: 'read-now' })
+  for (const { name, issue } of seeded) {
+    expect(await act({ action: 'link', loopId: name, issue, note: 'This loop did it.' })).toEqual({
+      ok: true
+    })
+  }
+  for (const { issue, failed } of seeded) {
+    const deliveredAt = Date.now()
+    deliver(issue)
+    if (failed) {
+      delivery.clock = Date.now() + 30 * DAY
+      vi.setSystemTime(delivery.clock)
+      delivery.say(issue, 'regression', 'found', deliveredAt + 2 * DAY)
+    }
+  }
+  await act({ action: 'read-now' })
+  const recommendationRaw: unknown = await act({
+    action: 'recommend-policy',
+    conditions: CONDITIONS
+  })
+  const recommendation = z
+    .object({
+      ok: z.literal(true),
+      recommendation: z.object({
+        policyDigest: z.string(),
+        alternatives: z.array(z.object({ policyDigest: z.string() }))
+      })
+    })
+    .parse(recommendationRaw).recommendation
+  const [baseline] = recommendation.alternatives
+  if (!baseline) {
+    throw new Error('expected a baseline alternative')
+  }
+  const { defect } = await seedDataset()
+  const expiresAt = Date.now() + DAY
+  const prepared = z
+    .object({
+      ok: z.literal(true),
+      candidate: z.object({ isActive: z.literal(false) }),
+      candidateDigest: z.string()
+    })
+    .parse(
+      await act({
+        action: 'prepare-loop-candidate',
+        conditions: CONDITIONS,
+        policyDigest: recommendation.policyDigest,
+        baselinePolicyDigest: baseline.policyDigest,
+        minimumUnits: 1,
+        criticalConstraints: ['check:right'],
+        limits: LIMITS,
+        reviewerDecisionId: 'owner-review-1',
+        approvalExpiresAt: expiresAt
+      })
+    )
+  const started = z
+    .object({ ok: z.literal(true), run: z.object({ runId: z.string() }) })
+    .parse(
+      await act({ action: 'start-loop-paired-run', candidateDigest: prepared.candidateDigest })
+    )
+  const runId = started.run.runId
+
+  const opened = z
+    .object({
+      ok: z.literal(true),
+      folders: z.array(
+        z.object({
+          workspaceId: z.string(),
+          arm: z.string(),
+          caseKey: z.string().nullable(),
+          path: z.string().nullable()
+        })
+      )
+    })
+    .parse(await act({ action: 'open-loop-attempt', runId }))
+  expect(opened.folders).toHaveLength(4)
+  for (const folder of opened.folders) {
+    if (!folder.path) {
+      throw new Error('folder without path')
+    }
+    const right = folder.arm === 'candidate' || folder.caseKey !== defect
+    writeFileSync(join(folder.path, 'answer.js'), `export const fixone = () => ${right ? 7 : 8}\n`)
+    expect(
+      await act({
+        action: 'take-loop-attempt',
+        runId,
+        workspaceId: folder.workspaceId,
+        ended: 'answered',
+        durationMs: 1200,
+        spendMicros: 100,
+        isNewSession: folder.arm === 'candidate'
+      })
+    ).toEqual({ ok: true })
+  }
+  expect(await act({ action: 'score-loop-paired-run', runId })).toMatchObject({
+    ok: true,
+    scored: 4
+  })
+  const derived = z
+    .object({
+      ok: z.literal(true),
+      comparison: z.object({
+        isActive: z.literal(false),
+        summary: z.object({
+          plannedPairs: z.number(),
+          completePairs: z.number(),
+          candidatePassed: z.number(),
+          baselinePassed: z.number()
+        })
+      })
+    })
+    .parse(await act({ action: 'derive-loop-comparison', runId }))
+  expect(derived.comparison.summary).toMatchObject({
+    plannedPairs: 2,
+    completePairs: 2,
+    candidatePassed: 2,
+    baselinePassed: 1
+  })
+
+  // A derived run is closed: no new folders open under it.
+  expect(await act({ action: 'open-loop-attempt', runId })).toMatchObject({
+    problem: 'loop_run_closed'
+  })
+  // Revoking the grant after the async boundary refuses new work by name.
+  expect(
+    reasonsOf(
+      await act(
+        { action: 'start-loop-paired-run', candidateDigest: prepared.candidateDigest },
+        contextAs([])
+      )
+    )
+  ).toContain('loop_history_incomplete')
+  // An expired owner approval refuses by name.
+  vi.setSystemTime(expiresAt + 1000)
+  await act({ action: 'read-now' })
+  expect(
+    reasonsOf(
+      await act({ action: 'start-loop-paired-run', candidateDigest: prepared.candidateDigest })
+    )
+  ).toContain('loop_candidate_approval_expired')
+  vi.setSystemTime(expiresAt - 1000)
+  // Withdrawal ends the candidate for every later execution path.
+  expect(
+    await act({
+      action: 'withdraw-policy',
+      policyDigest: recommendation.policyDigest,
+      conditions: CONDITIONS
+    })
+  ).toEqual({ ok: true })
+  expect(
+    reasonsOf(
+      await act({ action: 'start-loop-paired-run', candidateDigest: prepared.candidateDigest })
+    )
+  ).toContain('loop_policy_withdrawn')
+})

@@ -13,6 +13,7 @@ export function loopsPanel({ back, openIssue, ...parts }) {
   /** @type {{ loopId: string | null, offset: number }} */
   const start = { loopId: null, offset: 0 }
   const view = { ...start }
+  let lastFolder = null
   let version = 0
   let visit = 0
   const { call, complain } = panelRequests(parts)
@@ -20,7 +21,28 @@ export function loopsPanel({ back, openIssue, ...parts }) {
   function reset() {
     version += 1
     visit += 1
+    lastFolder = null
     Object.assign(view, start)
+  }
+
+  async function actPaired(input) {
+    const current = visit
+    say(t('working'))
+    const result = await call('loops.act', input)
+    if (current !== visit) {
+      return null
+    }
+    if (result?.problem) {
+      refuse(result)
+      return null
+    }
+    if (Array.isArray(result?.reasons) && result.reasons.length > 0) {
+      say(result.reasons.map(({ code }) => reasonText({ code })).join(', '), true)
+      return null
+    }
+    await show('heading')
+    say(t('done'))
+    return result
   }
   function navigate(changes, focus) {
     Object.assign(view, changes)
@@ -114,7 +136,38 @@ export function loopsPanel({ back, openIssue, ...parts }) {
                 approvalExpiresAt: Date.now() + 30 * 86_400_000
               },
               'heading'
-            ).catch(explain)
+            ).catch(explain),
+          startPairedRun: (candidateDigest) =>
+            void actPaired({ action: 'start-loop-paired-run', candidateDigest }).catch(explain),
+          openPairedAttempt: (runId) =>
+            actPaired({ action: 'open-loop-attempt', runId })
+              .then((result) => {
+                const [folder] = result?.folders ?? []
+                if (folder) {
+                  lastFolder = folder
+                  say(`${t('loops.pairedFolder')} ${folder.path ?? folder.workspaceId}`)
+                }
+              })
+              .catch(explain),
+          takePairedAttempt: (runId) => {
+            if (!lastFolder) {
+              say(t('loops.pairedNoFolder'), true)
+              return
+            }
+            void actPaired({
+              action: 'take-loop-attempt',
+              runId,
+              workspaceId: lastFolder.workspaceId,
+              ended: 'answered',
+              durationMs: null,
+              spendMicros: null,
+              isNewSession: true
+            }).catch(explain)
+          },
+          scorePairedRun: (runId) =>
+            void actPaired({ action: 'score-loop-paired-run', runId }).catch(explain),
+          derivePairedRun: (runId) =>
+            void actPaired({ action: 'derive-loop-comparison', runId }).catch(explain)
         })
       : loopCounts(data, leaving)
   }

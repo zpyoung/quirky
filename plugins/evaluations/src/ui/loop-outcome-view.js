@@ -328,6 +328,15 @@ function candidatesSection(candidates, context) {
             minimum: candidate.minimumUnits
           })
         ),
+        candidate.isIntact && context.startPairedRun
+          ? el(
+              'div',
+              { class: 'actions' },
+              button(`start-pair:${scopeId}`, t('loops.pairedStart'), () =>
+                context.startPairedRun(candidate.candidateDigest)
+              )
+            )
+          : null,
         candidate.isIntact
           ? el('p', { class: 'muted' }, t('loops.candReady'))
           : el(
@@ -350,6 +359,86 @@ function candidatesSection(candidates, context) {
           : null
       )
     })
+  )
+}
+
+function pairedSection(runs, comparisons, context) {
+  const { t, reasonText } = context
+  if ((!runs || runs.length === 0) && (!comparisons || comparisons.length === 0)) {
+    return null
+  }
+  const invalidLine = (item) =>
+    item.isIntact
+      ? null
+      : el(
+          'p',
+          {},
+          t('loops.recInvalid', {
+            reasons: (item.invalidReasons ?? []).map(({ code }) => reasonText({ code })).join(', ')
+          })
+        )
+  return el(
+    'section',
+    { 'aria-label': t('loops.pairedHeading') },
+    el('h2', {}, t('loops.pairedHeading')),
+    (runs ?? []).map((run) =>
+      el(
+        'section',
+        { 'aria-label': `${t('loops.pairedRun')} ${run.runId}` },
+        el('h3', {}, t('loops.pairedRun')),
+        el(
+          'p',
+          { class: 'muted' },
+          t('loops.pairedMeta', { cases: run.cases.length, freeze: run.freezeId })
+        ),
+        invalidLine(run),
+        run.isIntact
+          ? el(
+              'div',
+              { class: 'actions' },
+              context.openPairedAttempt
+                ? button(`open-pair:${run.runId}`, t('loops.pairedOpen'), () =>
+                    context.openPairedAttempt(run.runId)
+                  )
+                : null,
+              context.takePairedAttempt
+                ? button(`take-pair:${run.runId}`, t('loops.pairedTake'), () =>
+                    context.takePairedAttempt(run.runId)
+                  )
+                : null,
+              context.scorePairedRun
+                ? button(`score-pair:${run.runId}`, t('loops.pairedScore'), () =>
+                    context.scorePairedRun(run.runId)
+                  )
+                : null,
+              context.derivePairedRun
+                ? button(`derive-pair:${run.runId}`, t('loops.pairedDerive'), () =>
+                    context.derivePairedRun(run.runId)
+                  )
+                : null
+            )
+          : null
+      )
+    ),
+    (comparisons ?? []).map((comparison) =>
+      el(
+        'section',
+        { 'aria-label': `${t('loops.pairedComparison')} ${comparison.runId}` },
+        el('h3', {}, t('loops.pairedComparison')),
+        el(
+          'p',
+          { class: 'muted' },
+          t('loops.pairedResult', {
+            complete: comparison.summary.completePairs,
+            planned: comparison.summary.plannedPairs,
+            candidatePassed: comparison.summary.candidatePassed,
+            baselinePassed: comparison.summary.baselinePassed,
+            omitted: comparison.summary.omittedPairs
+          })
+        ),
+        invalidLine(comparison)
+      )
+    )
   )
 }
 
@@ -430,6 +519,9 @@ export function loopList(data, context) {
       : []),
     ...(data.policyCandidates && data.policyCandidates.length > 0
       ? [candidatesSection(data.policyCandidates, context)]
+      : []),
+    ...(data.pairedRuns?.length > 0 || data.comparisons?.length > 0
+      ? [pairedSection(data.pairedRuns, data.comparisons, context)]
       : [])
   ]
 }

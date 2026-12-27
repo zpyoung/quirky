@@ -2,7 +2,6 @@ import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { answer, isEvaluator, openDatasets, type WithProjectDb } from '../dataset/dataset-commands'
 import { DatasetProblem } from '../dataset/case-store'
-import { canonicalDigest } from '../evidence/canonical-digest'
 import { epochMsSchema, sha256Schema, tokenSchema } from '../evidence/evidence-records'
 import { trialLimitsSchema } from '../experiments/experiment-plan'
 import { ownerActor } from '../evidence/owner-actor'
@@ -21,6 +20,7 @@ import {
   type LoopConditions
 } from './loop-recommendation'
 import { buildLoopPolicyCandidate, loopPolicyCandidateDigest } from './loop-policy-candidate'
+import { handleLoopPairedAction, outcomeRuleDigest } from './loop-paired-commands'
 import { countLoops, describeLoop, describeLoops, isLoopHistoryComplete } from './loop-report'
 import { StoredLoops } from './loop-store'
 import { syncLoops } from './loop-sync'
@@ -30,7 +30,6 @@ const PANEL_BUDGET_MS = 10_000
 const projectKey = z.string().min(1)
 const loopId = z.string().min(1).max(128)
 
-/** The success rule in force, by digest. Null when the project has none. */
 /**
  * A policy ID counts only when it names a setup this cohort actually ran, or a
  * stored hypothesis for this exact cohort and setup. Foreign IDs are never acted on.
@@ -58,11 +57,6 @@ function isSourcedPolicy(
       own !== null && loopConditionsKey(own) === key && loopPolicyDigestOf(loop) === policyDigest
     )
   })
-}
-
-function outcomeRuleDigest(db: EvaluationsDb, project: string): string | null {
-  const [current] = new OutcomeLedger(db, project).rules()
-  return current === undefined ? null : canonicalDigest('outcome-rule', current.rule)
 }
 
 const readInput = z.discriminatedUnion('view', [
@@ -143,6 +137,8 @@ export async function readLoops(context: Context, rawInput: unknown, withProject
             hasRule,
             recommendations: loops.recommendations(),
             candidates: loops.candidates(),
+            pairedRuns: loops.pairedRuns(),
+            comparisons: loops.comparisons(),
             withdrawnScopes: loops.withdrawnScopes(),
             policyChoices: loops.policyChoices(),
             familyOf: familyMapOf(db, input.projectKey),
@@ -166,6 +162,10 @@ export async function changeLoops(
   rawInput: unknown,
   withProjectDb: WithProjectDb
 ) {
+  const paired = await handleLoopPairedAction(context, rawInput, withProjectDb)
+  if (paired !== null) {
+    return paired
+  }
   const input = actInput.parse(rawInput)
   if (input.action === 'read-now') {
     return withProjectDb(input.projectKey, async (db) => {
@@ -245,12 +245,28 @@ export async function changeLoops(
           }
         }
         const datasets = await openDatasets(context, db, input.projectKey).catch(() => null)
-        const [freeze] = datasets?.partitions.list() ?? []
-        if (!freeze) {
+        const [latestFreeze] = datasets?.partitions.list() ?? []
+        if (!latestFreeze || !datasets) {
           return {
             ok: false,
             reasons: [{ code: 'loop_dataset_unavailable', subject: input.policyDigest }]
           }
+        }
+        // Only same-cohort approved tasks may be pinned: the candidate's cases are
+        // the newest freeze's validation members for this task class and risk.
+        const freeze = {
+          ...latestFreeze,
+          members: latestFreeze.members.filter((member) => {
+            try {
+              const facts = datasets.cases.get(member.caseKey, member.revision).facts
+              return (
+                facts.taskClass === input.conditions.taskClass &&
+                facts.risk === input.conditions.risk
+              )
+            } catch {
+              return false
+            }
+          })
         }
         const judged = judgeLoops(db, input.projectKey, loops, Date.now())
         const [rule] = new OutcomeLedger(db, input.projectKey).rules()
@@ -260,7 +276,7 @@ export async function changeLoops(
           recommendation,
           baselinePolicyDigest: input.baselinePolicyDigest,
           freeze,
-          partition: 'holdout',
+          partition: 'validation',
           scoring:
             rule && ruleDigest
               ? { id: 'outcome-rule', revision: rule.version, digest: ruleDigest }

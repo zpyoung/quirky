@@ -12,6 +12,17 @@ import {
   recommendLoopPolicy,
   type LoopRecommendation
 } from '../../plugins/evaluations/src/loops/loop-recommendation'
+import {
+  buildLoopPolicyCandidate,
+  loopPolicyCandidateDigest,
+  type LoopPolicyCandidate
+} from '../../plugins/evaluations/src/loops/loop-policy-candidate'
+import {
+  createLoopPairedRun,
+  loopPairedComparisonSchema,
+  type LoopPairedComparison,
+  type LoopPairedRun
+} from '../../plugins/evaluations/src/loops/loop-paired-run'
 import type { LoopSyncState } from '../../plugins/evaluations/src/loops/loop-store'
 import { decisionReasons } from '../../plugins/evaluations/src/ui/decision-reasons.js'
 import { outcomesPanel } from '../../plugins/evaluations/src/ui/outcomes-panel.js'
@@ -69,6 +80,9 @@ const unlinked = (loopId: string, summary?: Parameters<typeof judgedLoop>[2]): J
 let loops: JudgedLoop[]
 let sync: LoopSyncState | null
 let storedRecommendations: readonly LoopRecommendation[]
+let storedCandidates: LoopPolicyCandidate[]
+let storedRuns: LoopPairedRun[]
+let storedComparisons: LoopPairedComparison[]
 let storedFamilyOf: ReadonlyMap<string, string>
 let storedPolicyChoices: ReadonlyMap<string, string>
 let isPaired: boolean
@@ -80,6 +94,9 @@ let said: string
 beforeEach(() => {
   loops = [unlinked('a')]
   storedRecommendations = []
+  storedCandidates = []
+  storedRuns = []
+  storedComparisons = []
   storedFamilyOf = new Map()
   storedPolicyChoices = new Map()
   sync = complete
@@ -129,6 +146,9 @@ async function open(first = 'loops.notMeasured') {
               isObserving: true,
               hasRule,
               recommendations: storedRecommendations,
+              candidates: storedCandidates,
+              pairedRuns: storedRuns,
+              comparisons: storedComparisons,
               familyOf: storedFamilyOf,
               familyDigest: FAMILY_DIGEST,
               ruleDigest: RULE_DIGEST,
@@ -485,4 +505,148 @@ it('says why a withdrawn setup cannot be recommended again', async () => {
   answer = () => ({ ok: false, reasons: [{ code: 'loop_policy_withdrawn', subject: null }] })
   await click('Request a recommendation')
   await vi.waitFor(() => expect(said).toContain('this setup was withdrawn'))
+})
+
+it('pins a candidate and shows its paired run and derived comparison', async () => {
+  const { loops: cohort, recommendation } = qualifiedCohort()
+  loops = cohort
+  storedRecommendations = [recommendation]
+  const [baseline] = recommendation.alternatives
+  if (!baseline) {
+    throw new Error('expected a baseline alternative')
+  }
+  const built = buildLoopPolicyCandidate({
+    projectKey: 'folder:/work/notes',
+    recommendation,
+    baselinePolicyDigest: baseline.policyDigest,
+    freeze: {
+      freezeId: 'freeze-render-1',
+      number: 1,
+      members: [
+        { caseKey: 'case-a', revision: 1, digest: 'c'.repeat(64), partition: 'validation' },
+        { caseKey: 'case-b', revision: 1, digest: 'd'.repeat(64), partition: 'validation' }
+      ],
+      shortfalls: []
+    },
+    partition: 'validation',
+    scoring: { id: 'outcome-rule', revision: 1, digest: RULE_DIGEST },
+    limits: {
+      currency: 'USD',
+      costMicros: 5_000_000,
+      activeMs: 3_600_000,
+      trialTimeoutMs: 1_800_000,
+      maximumRepairs: 0
+    },
+    minimumUnits: 1,
+    criticalConstraints: ['check:right'],
+    author: { kind: 'user', id: 'owner' },
+    reviewer: {
+      actor: { kind: 'user', id: 'owner' },
+      decisionId: 'owner-review-render',
+      decidedAt: LOOP_START,
+      expiresAt: LOOP_START + 86_400_000
+    },
+    now: LOOP_START,
+    loops: cohort,
+    isHistoryComplete: true,
+    familyOf: storedFamilyOf,
+    familyDigest: FAMILY_DIGEST,
+    ruleDigest: RULE_DIGEST,
+    withdrawnScopes: [],
+    selectedPolicyDigest: null
+  })
+  if (!built.ok) {
+    throw new Error(`expected a candidate, got ${JSON.stringify(built.reasons)}`)
+  }
+  const candidate = built.candidate
+  storedCandidates = [candidate]
+  const run = createLoopPairedRun({
+    runId: 'looprun-render-1',
+    candidate,
+    candidateDigest: loopPolicyCandidateDigest(candidate),
+    datasetExperimentId: 'experiment-render-1',
+    cases: candidate.cases.map((pinnedCase, index) => ({ ...pinnedCase, taskId: `task-${index}` })),
+    now: LOOP_START
+  })
+  storedRuns = [run]
+  storedComparisons = [
+    loopPairedComparisonSchema.parse({
+      version: 1,
+      kind: 'loop-paired-comparison',
+      isActive: false,
+      adoption: 'none',
+      runId: run.runId,
+      candidateDigest: run.candidateDigest,
+      projectKey: 'folder:/work/notes',
+      derivedAt: LOOP_START,
+      pairs: [
+        {
+          caseKey: 'case-a',
+          baseline: {
+            status: 'failed',
+            hiddenTestsPassed: false,
+            constraints: [{ id: 'check:right', status: 'failed' }],
+            costMicros: 100,
+            durationMs: 10,
+            overLimit: false
+          },
+          candidate: {
+            status: 'passed',
+            hiddenTestsPassed: true,
+            constraints: [{ id: 'check:right', status: 'passed' }],
+            costMicros: 100,
+            durationMs: 10,
+            overLimit: false
+          },
+          omittedReason: null
+        }
+      ],
+      summary: {
+        plannedPairs: 2,
+        completePairs: 1,
+        omittedPairs: 1,
+        baselinePassed: 0,
+        candidatePassed: 1,
+        baselineTimeouts: 0,
+        candidateTimeouts: 0,
+        overLimitAttempts: 0
+      }
+    })
+  ]
+  await open()
+  await shows(t('loops.candHeading'))
+  await shows(t('loops.pairedHeading'))
+  await shows(
+    t('loops.pairedResult', {
+      complete: 1,
+      planned: 2,
+      candidatePassed: 1,
+      baselinePassed: 0,
+      omitted: 1
+    })
+  )
+  await click(t('loops.candPrepare'))
+  await vi.waitFor(() =>
+    expect(acts).toContainEqual(
+      expect.objectContaining({
+        action: 'prepare-loop-candidate',
+        projectKey: 'folder:/work/notes'
+      })
+    )
+  )
+  await click(t('loops.pairedStart'))
+  await vi.waitFor(() =>
+    expect(acts).toContainEqual(
+      expect.objectContaining({
+        action: 'start-loop-paired-run',
+        candidateDigest: loopPolicyCandidateDigest(candidate)
+      })
+    )
+  )
+  await click(t('loops.pairedDerive'))
+  await vi.waitFor(() =>
+    expect(acts).toContainEqual(
+      expect.objectContaining({ action: 'derive-loop-comparison', runId: run.runId })
+    )
+  )
 })
