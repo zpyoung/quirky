@@ -318,8 +318,9 @@ it('refuses a store or an entry from a newer plugin and changes nothing', async 
     db.prepare('SELECT sql FROM sqlite_schema ORDER BY name').all(),
     db.prepare('SELECT * FROM resources').all()
   ]
+  const current = Number(inStore(versionOf))
   const newer = inStore((db) => {
-    db.exec('PRAGMA user_version = 14')
+    db.exec(`PRAGMA user_version = ${current + 1}`)
     return snapshot(db)
   })
   expect(await call('resources.list', { projectKey: APP })).toMatchObject(refused)
@@ -332,7 +333,7 @@ it('refuses a store or an entry from a newer plugin and changes nothing', async 
   ).toMatchObject(refused)
   expect(inStore(snapshot)).toEqual(newer)
 
-  inStore((db) => db.exec('PRAGMA user_version = 12; UPDATE resources SET version = 6'))
+  inStore((db) => db.exec(`PRAGMA user_version = ${current}; UPDATE resources SET version = 6`))
   expect(await call('resources.list', { projectKey: APP })).toMatchObject(refused)
 })
 
