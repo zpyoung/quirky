@@ -512,6 +512,24 @@ test('managed Pi request carries only permitted resource text, across revocation
           }
           await send(page, second, 'fat lifted imports limit settings now')
           await expectReply(second, 'Stand-in reply to: fat lifted imports limit settings now')
+          // Save the fork chat's tab identity while it is actually active: opening the
+          // resources panel switches the active tab, so capturing any later names the panel.
+          const forkTab = await page.evaluate(() => {
+            const state = window.__store?.getState()
+            const activeTabId = state?.activeTabId
+            for (const [worktreeId, tabs] of Object.entries(state?.unifiedTabsByWorktree ?? {})) {
+              const tab = tabs.find(
+                (one) => one.id === activeTabId && one.contentType === 'agent-session'
+              )
+              if (tab) {
+                return { tabId: tab.id, worktreeId, entityId: tab.entityId }
+              }
+            }
+            return null
+          })
+          if (!forkTab) {
+            throw new Error('active fork chat tab missing before owner review')
+          }
           expect(requestCount()).toBeGreaterThan(beforeFat)
           expect(latestRequest()).not.toContain('FAT-MARKER-7427')
           expect(latestRequest()).toContain(KNOWLEDGE)
@@ -605,6 +623,7 @@ test('managed Pi request carries only permitted resource text, across revocation
             approvedRow.getByText(`From: ${acceptedReview.author.name} (agent tools)`)
           ).toBeVisible({ timeout: 30_000 })
           expect(await reviewFrame.getByText(/Forged Agent/).count()).toBe(0)
+          await approvedRow.scrollIntoViewIfNeeded()
           await capture(page, testInfo, 'resources-owner-copy-row')
           const copyButton = approvedRow.locator('button[data-control="copy-knowledge-review"]')
           await copyButton.click()
@@ -634,35 +653,30 @@ test('managed Pi request carries only permitted resource text, across revocation
           await expect(reviewFrame.locator('#feedback')).not.toContainText('Copied.')
 
           // With the provider off the manifest is unavailable and ordinary chat carries on.
-          // Settings is a separate tab: save the fork chat's tab identity first, then
-          // restore that same existing chat afterwards instead of accepting whichever
-          // chat the close lands on, and prove its composer is ready before sending.
-          const forkTab = await page.evaluate(() => {
-            const state = window.__store?.getState()
-            const activeTabId = state?.activeTabId
-            for (const [worktreeId, tabs] of Object.entries(state?.unifiedTabsByWorktree ?? {})) {
-              const tab = tabs.find(
-                (one) => one.id === activeTabId && one.contentType === 'agent-session'
-              )
-              if (tab) {
-                return { tabId: tab.id, worktreeId, entityId: tab.entityId }
-              }
-            }
-            return null
-          })
-          if (!forkTab) {
-            throw new Error('active fork chat tab missing before settings')
-          }
+          // Settings is a separate tab: restore the same fork chat saved above through
+          // its visible tab, confirm identity, and prove its composer ready.
           await openPluginSettings(page)
           await page.getByRole('switch', { name: 'Disable Project Resources' }).click()
           await expect(page.getByRole('switch', { name: 'Enable Project Resources' })).toBeVisible()
           await closeSettings(page)
-          await page.evaluate(({ tabId, worktreeId }) => {
-            window.__store?.getState().activateTab(tabId, { worktreeId })
-          }, forkTab)
+          await page.locator(`[data-testid="sortable-tab"][data-tab-id="${forkTab.tabId}"]`).click()
           await expect
             .poll(async () => page.evaluate(() => window.__store?.getState().activeTabId))
             .toBe(forkTab.tabId)
+          await expect
+            .poll(async () =>
+              page.evaluate((tabId) => {
+                const state = window.__store?.getState()
+                for (const tabs of Object.values(state?.unifiedTabsByWorktree ?? {})) {
+                  const tab = tabs.find((one) => one.id === tabId)
+                  if (tab) {
+                    return tab.entityId
+                  }
+                }
+                return null
+              }, forkTab.tabId)
+            )
+            .toBe(forkTab.entityId)
           await expect(chatComposer(second)).toBeVisible({ timeout: 30_000 })
           await send(page, second, 'hello from quirky')
           await expectReply(second, 'Stand-in reply to: hello from quirky')
