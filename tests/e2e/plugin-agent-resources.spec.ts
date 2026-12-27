@@ -657,6 +657,13 @@ test('managed Pi request carries only permitted resource text, across revocation
           await page.getByRole('switch', { name: 'Disable Project Resources' }).click()
           await expect(page.getByRole('switch', { name: 'Enable Project Resources' })).toBeVisible()
           await closeSettings(page)
+          await page.evaluate(({ tabId, worktreeId }) => {
+            window.__store?.getState().activateTab(tabId, { worktreeId })
+          }, forkTab)
+          await expect
+            .poll(async () => page.evaluate(() => window.__store?.getState().activeTabId))
+            .toBe(forkTab.tabId)
+          await expect(chatComposer(second)).toBeVisible({ timeout: 30_000 })
           await send(page, second, 'hello from quirky')
           await expectReply(second, 'Stand-in reply to: hello from quirky')
         }
