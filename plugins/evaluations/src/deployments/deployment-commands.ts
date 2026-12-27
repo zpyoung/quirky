@@ -21,7 +21,7 @@ import type { EvaluationRecords } from '../records/evaluation-records'
 import type { EvaluationsDb } from '../store/evaluations-db'
 import { openRecords } from '../records/sealed-records'
 import { freezeDeploymentPlan } from './deployment-plan'
-import { deploymentAdmission, liveAdmissionKey, snapshotOf } from './deployment-admission'
+import { recordDryRunAdmission } from './deployment-admission'
 import {
   approveLiveTrial,
   assignUnit,
@@ -85,16 +85,16 @@ const actInput = z.discriminatedUnion('action', [
   }),
   z.strictObject({ projectKey, action: z.literal('rollback'), deploymentId }),
   z.strictObject({ projectKey, action: z.literal('stop'), deploymentId }),
-  // Immediate off (FAB-81): latches the admission gate before any database is opened, so it
-  // holds while the store is unreachable. The durable stopped phase is saved by `stop`.
+  // Durable off (FAB-81): persists the stopped phase through the store. When the store is
+  // unreachable the command blocks at once and reports persistence as unconfirmed; no
+  // admission can proceed meanwhile, because the execution owner reads the same store.
   z.strictObject({ projectKey, action: z.literal('kill-switch'), deploymentId }),
   z.strictObject({
     projectKey,
     action: z.literal('dry-run-admit'),
     deploymentId,
     unitId: tokenSchema,
-    operationId: tokenSchema,
-    hasActiveCorrection: z.boolean().nullable()
+    operationId: tokenSchema
   })
 ])
 
@@ -279,8 +279,28 @@ export async function changeDeployments(
   const by = ownerActor(context)
   const { projectKey: project } = input
   if (input.action === 'kill-switch') {
-    deploymentAdmission.disable(liveAdmissionKey(project, input.deploymentId))
-    return { ok: true, isDisabled: true }
+    try {
+      return await withProjectDb(project, (db) =>
+        answer<object>(async () => {
+          const records = await openedRecords(context, db)
+          const done = stopDeployment(
+            records,
+            deploymentKey(project, input.deploymentId),
+            by,
+            Date.now()
+          )
+          return done.ok
+            ? { ok: true, persistenceUnconfirmed: false }
+            : { ...refused(done.reasons), persistenceUnconfirmed: false }
+        })
+      )
+    } catch {
+      return {
+        ok: false,
+        persistenceUnconfirmed: true,
+        reasons: [{ code: 'deployment_disabled', subject: input.deploymentId }]
+      }
+    }
   }
   return withProjectDb(project, (db) =>
     answer<object>(async () => {
@@ -386,24 +406,23 @@ export async function changeDeployments(
           return done.ok ? { ok: true } : refused(done.reasons)
         }
         case 'dry-run-admit': {
-          // Decides only: enables nothing, assigns nothing, spends nothing. This path cannot
-          // observe today's providers, so a live snapshot here fails closed on unknown
-          // providers; the execution owner holding a genuine observation uses the same gate.
-          const loaded = loadDeployment(records, deploymentKey(project, input.deploymentId))
-          const state = loaded?.state ?? null
+          // Dry run only, labeled as such: enables nothing, assigns nothing, spends nothing.
+          // The panel is not the execution owner and supplies no observations of its own: no
+          // provider identity and no active-correction state can be taken from it, so both
+          // stay unknown here and a live unit fails closed. The execution owner holding
+          // current observations uses the same recorded gate at the store seam.
+          const key = deploymentKey(project, input.deploymentId)
+          const state = loadDeployment(records, key)?.state ?? null
           const verdict = state?.qualified
             ? findVerdict(records, project, state.qualified.verdictId)
             : null
-          const decision = deploymentAdmission.admit({
-            admissionKey: liveAdmissionKey(project, input.deploymentId),
-            deploymentId: input.deploymentId,
+          const decision = recordDryRunAdmission(records, key, {
             unitId: input.unitId,
             operationId: input.operationId,
             now,
             providersNow: null,
-            hasActiveCorrection: input.hasActiveCorrection,
-            verdict,
-            snapshot: state === null ? null : snapshotOf(state)
+            hasActiveCorrection: null,
+            verdict
           })
           return decision.ok
             ? { ok: true, dryRun: true, remainingCostMicros: decision.remainingCostMicros }

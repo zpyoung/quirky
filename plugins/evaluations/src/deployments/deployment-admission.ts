@@ -1,57 +1,72 @@
-import { decisionReason, type DecisionReason } from '../evidence/evidence-records'
-import type { EvaluationVerdict } from '../evidence/evaluation-verdict'
-import type { StateKey } from '../records/evaluation-records'
+import { z } from 'zod'
+import { canonicalDigest } from '../evidence/canonical-digest'
+import {
+  decisionReason,
+  sha256Schema,
+  tokenSchema,
+  type DecisionReason
+} from '../evidence/evidence-records'
+import { evaluationVerdictDigest, type EvaluationVerdict } from '../evidence/evaluation-verdict'
+import type { EvaluationRecords, StateKey } from '../records/evaluation-records'
 import type { DeploymentPlan } from './deployment-plan'
 import { qualificationBlockers } from './qualification'
-import type { DeploymentState } from './deployment-store'
+import { loadDeployment, type DeploymentState } from './deployment-store'
 
 /**
- * Dry-run admission gate and immediate off switch for live deployments (FAB-81). This owns no
- * eligibility policy of its own: the verdict checks are `qualificationBlockers`, and the durable
- * lifecycle stays in `deployment-store`. What this adds is the part the store cannot do while
- * its database is unreachable: a process-local latch checked before any snapshot is trusted,
- * one pending admission per deployment, and idempotent cancel/reconnect by operation ID.
- * A dry run never enables a deployment, assigns a unit or spends a micro; it only decides.
+ * Dry-run admission for live deployments (FAB-81), decided and recorded at the execution
+ * owner against durable deployment records. No process-local authority lives here: the
+ * stopped/rolled-back phase in the store is the off switch, an admitted dry run is a
+ * transactional record keyed by the full typed project, operation and plan, and a restart
+ * or a neighbouring store can neither revive a refusal nor leak a decision across projects.
+ * A dry run enables nothing, assigns nothing and spends nothing; it only decides, and the
+ * label travels with every decision the commands return.
  */
+const ADMISSION_KIND = 'deployment-admission'
+
+const admissionKey = (projectKey: string, operationId: string): StateKey => ({
+  projectKey,
+  kind: ADMISSION_KIND,
+  stateId: operationId
+})
+
 export type AdmissionSnapshot = {
+  deploymentId: string
   plan: DeploymentPlan
   phase: DeploymentState['phase']
-  qualified: boolean
+  qualifiedVerdictId: string | null
+  qualifiedVerdictDigest: string | null
   liveApprovedAt: number | null
   spentKnownMicros: number
   providersDigest: string | null
+  hasPendingAssignment: boolean
 }
 
 export function snapshotOf(state: DeploymentState): AdmissionSnapshot {
   return {
+    deploymentId: state.deploymentId,
     plan: state.plan,
     phase: state.phase,
-    qualified: state.qualified !== null,
+    qualifiedVerdictId: state.qualified?.verdictId ?? null,
+    qualifiedVerdictDigest: state.qualified?.verdictDigest ?? null,
     liveApprovedAt: state.liveApproved?.at ?? null,
     spentKnownMicros: state.spentKnownMicros,
-    providersDigest: state.providersDigest
+    providersDigest: state.providersDigest,
+    hasPendingAssignment: state.assignments.some(
+      (entry) => entry.outcome === null && entry.arm !== 'shadow'
+    )
   }
 }
 
-export const liveAdmissionKey = (projectKey: string, deploymentId: string): string =>
-  `${projectKey}/${deploymentId}`
-
-export const admissionKeyOf = (key: StateKey): string =>
-  liveAdmissionKey(key.projectKey, key.stateId)
-
 export type AdmissionRequest = {
-  admissionKey: string
-  deploymentId: string
   unitId: string
-  operationId: string
-  /** Null is an unverifiable clock: no admission. */
+  /** The execution owner's clock, read now. Null is unverifiable: no admission. */
   now: number | null
-  /** The caller's current provider observation. Null is unknown: no live admission. */
+  /** The execution owner's current provider observation. Null is unknown: no live admission. */
   providersNow: string | null
-  /** True while an owner correction owns the unit, null while unknown: both refuse. */
+  /** Observed by the execution owner at decision time. True or unknown both refuse. */
   hasActiveCorrection: boolean | null
+  /** The verdict the owner loaded for the deployment's current qualified ID and digest. */
   verdict: EvaluationVerdict | null
-  /** Null when the store could not be read: fail closed, never admit on a stale snapshot. */
   snapshot: AdmissionSnapshot | null
 }
 
@@ -62,8 +77,6 @@ export type AdmissionDecision = {
   remainingCostMicros: number | null
 }
 
-type Admitted = { unitId: string; remainingCostMicros: number }
-
 const refused = (reason: DecisionReason): AdmissionDecision => ({
   ok: false,
   isNew: true,
@@ -71,109 +84,206 @@ const refused = (reason: DecisionReason): AdmissionDecision => ({
   remainingCostMicros: null
 })
 
-export function createDeploymentAdmission() {
-  const disabled = new Set<string>()
-  const pending = new Map<string, { operationId: string } & Admitted>()
-  const settled = new Map<string, { unitId: string; remainingCostMicros: number } | 'cancelled'>()
-
-  const operationKey = (request: AdmissionRequest): string =>
-    `${request.admissionKey}/${request.operationId}`
-
-  function admit(request: AdmissionRequest): AdmissionDecision {
-    const {
-      admissionKey,
-      deploymentId,
-      unitId,
-      now,
-      providersNow,
-      hasActiveCorrection,
-      verdict,
-      snapshot
-    } = request
-    // The latch is consulted first: an immediate off holds even with no readable snapshot.
-    if (disabled.has(admissionKey)) {
-      return refused(decisionReason('deployment_disabled', deploymentId))
-    }
-    const prior = settled.get(operationKey(request))
-    if (prior === 'cancelled') {
-      return refused(decisionReason('deployment_stopped', unitId))
-    }
-    if (prior !== undefined) {
-      return prior.unitId === unitId
-        ? { ok: true, isNew: false, reasons: [], remainingCostMicros: prior.remainingCostMicros }
-        : refused(decisionReason('deployment_active_time_unknown', unitId))
-    }
-    if (pending.has(admissionKey)) {
-      return refused(decisionReason('deployment_active_time_unknown', unitId))
-    }
-    if (snapshot === null) {
-      return refused(decisionReason('deployment_unknown', deploymentId))
-    }
-    if (now === null) {
-      return refused(decisionReason('deployment_active_time_unknown', deploymentId))
-    }
-    if (hasActiveCorrection !== false) {
-      return refused(decisionReason('deployment_active_correction', unitId))
-    }
-    if (snapshot.phase === 'stopped' || snapshot.phase === 'rolled-back') {
-      return refused(decisionReason('deployment_stopped', unitId))
-    }
-    if (!snapshot.qualified) {
-      return refused(decisionReason('deployment_not_qualified', deploymentId))
-    }
-    if (verdict === null) {
-      return refused(decisionReason('deployment_unknown', deploymentId))
-    }
-    const blockers = qualificationBlockers(snapshot.plan, verdict, now)
-    if (blockers.length > 0) {
-      return { ok: false, isNew: true, reasons: blockers, remainingCostMicros: null }
-    }
-    if (snapshot.phase !== 'trial' || snapshot.liveApprovedAt === null) {
-      return refused(decisionReason('deployment_not_approved', unitId))
-    }
-    if (providersNow === null) {
-      return refused(decisionReason('deployment_providers_unknown', deploymentId))
-    }
-    if (snapshot.providersDigest !== null && providersNow !== snapshot.providersDigest) {
-      return refused(decisionReason('deployment_provider_drift', providersNow))
-    }
-    if (snapshot.spentKnownMicros >= snapshot.plan.budget.costMicros) {
-      return refused(
-        decisionReason('deployment_budget_exceeded', String(snapshot.spentKnownMicros))
-      )
-    }
-    if (now > snapshot.liveApprovedAt + snapshot.plan.observationWindowMs) {
-      return refused(decisionReason('deployment_window_closed', deploymentId))
-    }
-    const remainingCostMicros = snapshot.plan.budget.costMicros - snapshot.spentKnownMicros
-    pending.set(admissionKey, { operationId: request.operationId, unitId, remainingCostMicros })
-    settled.set(operationKey(request), { unitId, remainingCostMicros })
-    return { ok: true, isNew: true, reasons: [], remainingCostMicros }
+/** Pure gate over a durable snapshot. Eligibility itself stays in `qualificationBlockers`. */
+export function decideAdmission(request: AdmissionRequest): AdmissionDecision {
+  const { unitId, now, providersNow, hasActiveCorrection, verdict, snapshot } = request
+  if (snapshot === null) {
+    return refused(decisionReason('deployment_unknown', unitId))
   }
-
-  /** Idempotent: the same cancellation, delivered again after a reconnect, changes nothing. */
-  function cancel(admissionKey: string, operationId: string): { ok: true; isNew: boolean } {
-    const key = `${admissionKey}/${operationId}`
-    const isNew = settled.get(key) !== 'cancelled'
-    settled.set(key, 'cancelled')
-    const held = pending.get(admissionKey)
-    if (held?.operationId === operationId) {
-      pending.delete(admissionKey)
-    }
-    return { ok: true, isNew }
+  const { deploymentId, plan } = snapshot
+  if (now === null) {
+    return refused(decisionReason('deployment_active_time_unknown', deploymentId))
   }
-
-  /** Immediate off. Synchronous and database-free; the durable stops remain in the store. */
-  function disable(admissionKey: string): void {
-    disabled.add(admissionKey)
+  if (hasActiveCorrection !== false) {
+    return refused(decisionReason('deployment_active_correction', unitId))
   }
-
-  const isDisabled = (admissionKey: string): boolean => disabled.has(admissionKey)
-
-  return { admit, cancel, disable, isDisabled }
+  if (snapshot.phase === 'stopped' || snapshot.phase === 'rolled-back') {
+    return refused(decisionReason('deployment_stopped', unitId))
+  }
+  if (snapshot.qualifiedVerdictId === null || snapshot.qualifiedVerdictDigest === null) {
+    return refused(decisionReason('deployment_not_qualified', deploymentId))
+  }
+  if (verdict === null) {
+    return refused(decisionReason('deployment_unknown', snapshot.qualifiedVerdictId))
+  }
+  if (
+    verdict.id !== snapshot.qualifiedVerdictId ||
+    evaluationVerdictDigest(verdict) !== snapshot.qualifiedVerdictDigest
+  ) {
+    return refused(decisionReason('deployment_already_qualified', snapshot.qualifiedVerdictId))
+  }
+  const blockers = qualificationBlockers(plan, verdict, now)
+  if (blockers.length > 0) {
+    return { ok: false, isNew: true, reasons: blockers, remainingCostMicros: null }
+  }
+  if (snapshot.phase !== 'trial' || snapshot.liveApprovedAt === null) {
+    return refused(decisionReason('deployment_not_approved', unitId))
+  }
+  if (snapshot.hasPendingAssignment) {
+    return refused(decisionReason('deployment_active_time_unknown', unitId))
+  }
+  if (providersNow === null) {
+    return refused(decisionReason('deployment_providers_unknown', deploymentId))
+  }
+  if (snapshot.providersDigest !== null && providersNow !== snapshot.providersDigest) {
+    return refused(decisionReason('deployment_provider_drift', providersNow))
+  }
+  if (snapshot.spentKnownMicros >= plan.budget.costMicros) {
+    return refused(decisionReason('deployment_budget_exceeded', String(snapshot.spentKnownMicros)))
+  }
+  if (now > snapshot.liveApprovedAt + plan.observationWindowMs) {
+    return refused(decisionReason('deployment_window_closed', deploymentId))
+  }
+  return {
+    ok: true,
+    isNew: true,
+    reasons: [],
+    remainingCostMicros: plan.budget.costMicros - snapshot.spentKnownMicros
+  }
 }
 
-export type DeploymentAdmission = ReturnType<typeof createDeploymentAdmission>
+const count = z.number().int().nonnegative()
 
-/** The process-wide gate the commands and the store share. A restart clears only the latch. */
-export const deploymentAdmission: DeploymentAdmission = createDeploymentAdmission()
+const admissionRecordSchema = z.strictObject({
+  version: z.literal(1),
+  deploymentId: tokenSchema,
+  planDigest: sha256Schema,
+  unitId: tokenSchema,
+  operationId: tokenSchema,
+  outcome: z.enum(['admitted', 'cancelled']),
+  remainingCostMicros: count.nullable(),
+  at: z.number().int().nonnegative()
+})
+
+export type AdmissionRecord = z.infer<typeof admissionRecordSchema>
+
+function loadAdmission(records: EvaluationRecords, key: StateKey): AdmissionRecord | null {
+  const stored = records.state(key)
+  return stored === null ? null : admissionRecordSchema.parse(stored.state)
+}
+
+/**
+ * Decides and, when admitted, records one dry run inside the deployment's own store
+ * transaction. A replay of the same operation for the same unit and plan returns the
+ * recorded decision only after every gate has passed again on current durable state, so a
+ * cached success can never outlive a stop, an expiry or a verdict change. Refusals are not
+ * recorded: fixing the cause and retrying is the recovery, and a refusal spends nothing.
+ * Throws when the store is unreachable: no decision is ever made on unread state.
+ */
+export type RecordRequest = Omit<AdmissionRequest, 'snapshot'> & { operationId: string }
+
+export function recordDryRunAdmission(
+  records: EvaluationRecords,
+  key: StateKey,
+  request: RecordRequest
+): AdmissionDecision {
+  return records.transaction(() => {
+    const loaded = loadDeployment(records, key)
+    if (loaded === null) {
+      return refused(decisionReason('deployment_unknown', key.stateId))
+    }
+    const snapshot = snapshotOf(loaded.state)
+    const decision = decideAdmission({
+      unitId: request.unitId,
+      now: request.now,
+      providersNow: request.providersNow,
+      hasActiveCorrection: request.hasActiveCorrection,
+      verdict: request.verdict,
+      snapshot
+    })
+    if (!decision.ok || request.now === null) {
+      return decision
+    }
+    const recordKey = admissionKey(key.projectKey, request.operationId)
+    const existing = loadAdmission(records, recordKey)
+    if (existing !== null) {
+      if (
+        existing.deploymentId !== key.stateId ||
+        existing.planDigest !== loaded.state.planDigest ||
+        existing.unitId !== request.unitId
+      ) {
+        return refused(decisionReason('deployment_outcome_recorded', request.unitId))
+      }
+      return existing.outcome === 'cancelled'
+        ? refused(decisionReason('deployment_stopped', request.unitId))
+        : { ...decision, isNew: false, remainingCostMicros: existing.remainingCostMicros }
+    }
+    const record: AdmissionRecord = {
+      version: 1,
+      deploymentId: key.stateId,
+      planDigest: loaded.state.planDigest,
+      unitId: request.unitId,
+      operationId: request.operationId,
+      outcome: 'admitted',
+      remainingCostMicros: decision.remainingCostMicros,
+      at: request.now
+    }
+    records.openState(recordKey, {
+      documentDigest: canonicalDigest('deployment-admission', {
+        deploymentId: record.deploymentId,
+        planDigest: record.planDigest,
+        unitId: record.unitId,
+        operationId: record.operationId
+      }),
+      state: record,
+      at: request.now
+    })
+    return decision
+  })
+}
+
+/**
+ * Cancels one dry-run operation durably and idempotently. The tombstone is keyed to the
+ * deployment and its plan, so the same operation ID can never be revived for another unit,
+ * deployment or plan, in this store or after a restart.
+ */
+export function cancelDryRunAdmission(
+  records: EvaluationRecords,
+  key: StateKey,
+  operationId: string,
+  now: number
+): AdmissionDecision {
+  return records.transaction(() => {
+    const loaded = loadDeployment(records, key)
+    if (loaded === null) {
+      return refused(decisionReason('deployment_unknown', key.stateId))
+    }
+    const recordKey = admissionKey(key.projectKey, operationId)
+    const stored = records.state(recordKey)
+    if (stored === null) {
+      records.openState(recordKey, {
+        documentDigest: canonicalDigest('deployment-admission', {
+          deploymentId: key.stateId,
+          planDigest: loaded.state.planDigest,
+          unitId: operationId,
+          operationId
+        }),
+        state: {
+          version: 1,
+          deploymentId: key.stateId,
+          planDigest: loaded.state.planDigest,
+          unitId: operationId,
+          operationId,
+          outcome: 'cancelled',
+          remainingCostMicros: null,
+          at: now
+        } satisfies AdmissionRecord,
+        at: now
+      })
+      return { ok: true, isNew: true, reasons: [], remainingCostMicros: null }
+    }
+    const existing = admissionRecordSchema.parse(stored.state)
+    if (existing.deploymentId !== key.stateId || existing.planDigest !== loaded.state.planDigest) {
+      return refused(decisionReason('deployment_outcome_recorded', operationId))
+    }
+    if (existing.outcome === 'cancelled') {
+      return { ok: true, isNew: false, reasons: [], remainingCostMicros: null }
+    }
+    records.saveState(recordKey, stored.revision, {
+      state: { ...existing, outcome: 'cancelled', remainingCostMicros: null, at: now },
+      isOpen: true,
+      at: now
+    })
+    return { ok: true, isNew: true, reasons: [], remainingCostMicros: null }
+  })
+}

@@ -15,7 +15,6 @@ import { evaluationVerdictDigest, type EvaluationVerdict } from '../evidence/eva
 import type { EvaluationRecords, StateKey } from '../records/evaluation-records'
 import { deploymentPlanFileSchema, type FrozenDeployment } from './deployment-plan'
 import { qualificationBlockers } from './qualification'
-import { admissionKeyOf, deploymentAdmission } from './deployment-admission'
 
 export const DEPLOYMENT = 'deployment'
 
@@ -341,9 +340,6 @@ export function approveLiveTrial(
       isNew = false
       return accepted
     }
-    if (deploymentAdmission.isDisabled(admissionKeyOf(key))) {
-      return rejected(decisionReason('deployment_disabled', state.deploymentId))
-    }
     if (state.phase !== 'shadow') {
       return rejected(decisionReason('deployment_stopped', state.deploymentId))
     }
@@ -383,9 +379,6 @@ export function assignUnit(
   const done = transact(records, key, now, (state) => {
     if (state.assignments.some((entry) => entry.unitId === unitId)) {
       return accepted
-    }
-    if (deploymentAdmission.isDisabled(admissionKeyOf(key))) {
-      return rejected(decisionReason('deployment_disabled', unitId))
     }
     if (state.phase === 'stopped' || state.phase === 'rolled-back') {
       return rejected(decisionReason('deployment_stopped', unitId))
@@ -547,7 +540,6 @@ export function rollbackDeployment(
     state.phase = 'rolled-back'
     state.selectionDigest = state.plan.priorDigest
     recordEvent(state, 'rolled-back', by, now, null)
-    deploymentAdmission.disable(admissionKeyOf(key))
     return accepted
   })
   return done.ok ? { ok: true, isNew } : refuse(done)
@@ -571,7 +563,6 @@ export function stopDeployment(
     }
     isNew = state.phase !== 'stopped'
     stopNow(state, by, now, decisionReason('deployment_disabled', state.deploymentId), 'stopped')
-    deploymentAdmission.disable(admissionKeyOf(key))
     return accepted
   })
   return done.ok ? { ok: true, isNew } : refuse(done)

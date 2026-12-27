@@ -1284,11 +1284,14 @@ trace-pattern facts to work records it already imports; an older version opens t
 database, ignores those facts, and looks only for the pipeline patterns it already knows.
 
 Version 1.15.0 adds no tables and asks for no new permission. Experiments gain a seeded,
-offline matched-recovery fixture report (digests, codes and amounts only), and deployments
-gain a dry-run admission decision plus a process-local kill latch: the `kill-switch` command
-latches before any database is opened and holds while the store is unreachable, stop and
-rollback latch it too, and a restart clears only the latch while the stored stopped phase
-remains. An older version opens the same database and ignores the latch and the new actions.
+offline matched-recovery fixture report (digests, codes and amounts only), proved through
+real per-arm repository preparation and a stored-ledger reset and restart. Deployments gain
+a labeled dry-run admission decision recorded transactionally in the deployment's own store,
+and a durable kill switch: `kill-switch` persists the stopped phase, and while the store is
+unreachable it blocks at once and reports persistence as unconfirmed instead of pretending
+the off switch landed. An older version opens the same database and ignores the admission
+records and the new actions; a deployment it stops stays stopped, because the stopped phase
+is the record both versions read.
 
 Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines or loops, which never call it.
 What a loop did meanwhile is read once Evaluations is back.
