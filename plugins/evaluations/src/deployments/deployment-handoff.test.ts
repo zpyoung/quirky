@@ -5,7 +5,13 @@ import {
   type CandidateRef,
   type RevisionRef
 } from '../evidence/evidence-records'
-import type { EvaluationVerdict } from '../evidence/evaluation-verdict'
+import { evaluationVerdictDigest, type EvaluationVerdict } from '../evidence/evaluation-verdict'
+import {
+  bindingDigestOf,
+  measuredBindingOf,
+  saveMeasuredBinding
+} from '../experiments/measured-approval'
+import { TRIAL_CONTRACTS, type TrialAccessSupport } from '../experiments/measured-guarantees'
 import type { EvaluationRecords } from '../records/evaluation-records'
 import { readableRecords } from '../records/readable-records.fixture'
 import { buildCohortFrontier, intendedCandidate } from '../search/cohort-frontier'
@@ -30,11 +36,39 @@ import type { CurrentProviderObservation } from './deployment-observation'
 
 const sha = (character: string): string => character.repeat(64)
 
-// Synthetic fixture: a fabricated observation for handoff tests, never a host probe result.
-const syntheticObservation = (providersDigest: string): CurrentProviderObservation => ({
-  providersDigest,
-  bindingDigest: sha('f'),
-  agent: 'synthetic-agent',
+// Synthetic fixtures: a fake-probe binding chain for handoff tests, never measured evidence.
+const SYNTHETIC_SUPPORT: TrialAccessSupport = {
+  isolated: true,
+  workspaceWrites: 'confined',
+  filesOutsideWorkspace: 'denied',
+  hardCostCap: true
+}
+const bindingFixture = () =>
+  measuredBindingOf({
+    planDigest: sha('9'),
+    datasetExperimentId: 'dataset-1',
+    agent: 'omp',
+    model: 'synthetic-model',
+    effort: null,
+    costMicros: 1_000,
+    activeMs: 60_000,
+    probe: {
+      contracts: Object.fromEntries(TRIAL_CONTRACTS.map((name) => [name, 1])),
+      support: SYNTHETIC_SUPPORT
+    },
+    by: owner,
+    at: 100,
+    expiresAt: 100_000
+  })
+const syntheticObservation = (verdict: EvaluationVerdict): CurrentProviderObservation => ({
+  projectKey: 'folder:/work',
+  experimentId: verdict.experimentId,
+  verdictId: verdict.id,
+  verdictDigest: evaluationVerdictDigest(verdict),
+  planDigest: verdict.planDigest,
+  bindingDigest: bindingDigestOf(bindingFixture()),
+  agent: 'omp',
+  model: 'synthetic-model',
   observedAt: 0
 })
 const rev = (id: string, character: string): RevisionRef => ({
@@ -306,6 +340,9 @@ it('trial and rollback on the genuine pinned input restore the prior selection o
   }
   const key = deploymentKey('folder:/work', 'deployment-1')
   const dispatcher: Actor = { kind: 'plugin', id: 'dispatcher' }
+  records.transaction(() =>
+    saveMeasuredBinding({ records, projectKey: 'folder:/work' }, 'experiment-1', bindingFixture())
+  )
   expect(openDeployment(records, 'folder:/work', handed.frozen, 200)).toMatchObject({ ok: true })
   expect(loadDeployment(records, key)?.state.selectionDigest).toBe(priorDigest)
   expect(qualifyDeployment(records, key, base.verdicts[0], owner, 201)).toMatchObject({
@@ -319,7 +356,7 @@ it('trial and rollback on the genuine pinned input restore the prior selection o
     'unit-1',
     dispatcher,
     210,
-    syntheticObservation(sha('5')),
+    syntheticObservation(base.verdicts[0]),
     false
   )
   if (!first.ok) {
@@ -336,7 +373,7 @@ it('trial and rollback on the genuine pinned input restore the prior selection o
     'unit-2',
     dispatcher,
     213,
-    syntheticObservation(sha('5')),
+    syntheticObservation(base.verdicts[0]),
     false
   )
   if (!second.ok) {

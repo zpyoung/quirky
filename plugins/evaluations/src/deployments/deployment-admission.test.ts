@@ -15,6 +15,12 @@ import type { DatasetContext, WithProjectDb } from '../dataset/dataset-commands'
 import { uploads } from '../dataset/dataset-commands'
 import { configurationDigest, type Actor } from '../evidence/evidence-records'
 import { evaluationVerdictDigest, type EvaluationVerdict } from '../evidence/evaluation-verdict'
+import {
+  bindingDigestOf,
+  measuredBindingOf,
+  saveMeasuredBinding
+} from '../experiments/measured-approval'
+import { TRIAL_CONTRACTS, type TrialAccessSupport } from '../experiments/measured-guarantees'
 import { openRecords } from '../records/sealed-records'
 import { readableRecords } from '../records/readable-records.fixture'
 import type { EvaluationRecords } from '../records/evaluation-records'
@@ -55,13 +61,49 @@ const author: Actor = { kind: 'user', id: 'author-1' }
 const reviewer: Actor = { kind: 'user', id: 'owner-1' }
 const providers = sha('5')
 
-// Synthetic fixture: a fabricated observation for admission tests, never a host probe result.
-const syntheticObservation = (providersDigest: string): CurrentProviderObservation => ({
-  providersDigest,
-  bindingDigest: sha('f'),
-  agent: 'synthetic-agent',
+// Synthetic fixtures: a fake-probe binding chain for admission tests, never measured
+// evidence. Recorded tests save the matching binding via `openTrial` (`saveBinding`).
+const SYNTHETIC_SUPPORT: TrialAccessSupport = {
+  isolated: true,
+  workspaceWrites: 'confined',
+  filesOutsideWorkspace: 'denied',
+  hardCostCap: true
+}
+const bindingFixture = () =>
+  measuredBindingOf({
+    planDigest: sha('9'),
+    datasetExperimentId: 'dataset-1',
+    agent: 'omp',
+    model: 'synthetic-model',
+    effort: null,
+    costMicros: 1_000,
+    activeMs: 60_000,
+    probe: {
+      contracts: Object.fromEntries(TRIAL_CONTRACTS.map((name) => [name, 1])),
+      support: SYNTHETIC_SUPPORT
+    },
+    by: reviewer,
+    at: 100,
+    expiresAt: 100_000
+  })
+const syntheticObservation = (
+  verdict: EvaluationVerdict = verdictOf()
+): CurrentProviderObservation => ({
+  projectKey,
+  experimentId: verdict.experimentId,
+  verdictId: verdict.id,
+  verdictDigest: evaluationVerdictDigest(verdict),
+  planDigest: verdict.planDigest,
+  bindingDigest: bindingDigestOf(bindingFixture()),
+  agent: 'omp',
+  model: 'synthetic-model',
   observedAt: 0
 })
+const saveBinding = (store: EvaluationRecords, binding = bindingFixture()): void => {
+  store.transaction(() =>
+    saveMeasuredBinding({ records: store, projectKey }, 'experiment-1', binding)
+  )
+}
 const NOW = 2_000
 const projectKey = 'project:shop'
 
@@ -160,7 +202,7 @@ function requestOf(change: Partial<AdmissionRequest> = {}): AdmissionRequest {
   return {
     unitId: 'unit-1',
     now: NOW,
-    providersNow: syntheticObservation(providers),
+    observation: syntheticObservation(),
     hasActiveCorrection: false,
     hostOptedOut: false,
     verdict: verdictOf(),
@@ -192,10 +234,10 @@ describe('dry-run decision', () => {
     expect(codesOf(requestOf({ hostOptedOut: true }))).toEqual(['deployment_disabled'])
     expect(codesOf(requestOf({ hostOptedOut: null }))).toEqual(['deployment_disabled'])
     expect(codesOf(requestOf({ now: null }))).toEqual(['deployment_active_time_unknown'])
-    expect(codesOf(requestOf({ providersNow: null }))).toEqual(['deployment_providers_unknown'])
-    expect(codesOf(requestOf({ providersNow: syntheticObservation(sha('9')) }))).toEqual([
-      'deployment_provider_drift'
-    ])
+    expect(codesOf(requestOf({ observation: null }))).toEqual(['deployment_providers_unknown'])
+    expect(
+      codesOf(requestOf({ observation: { ...syntheticObservation(), verdictDigest: sha('9') } }))
+    ).toEqual(['deployment_provider_drift'])
   })
 
   it('refuses rejected, stale, unapproved, unqualified and expired evidence', () => {
@@ -261,6 +303,7 @@ function openTrial(records: EvaluationRecords, deploymentId: string): string {
   expect(openDeployment(records, projectKey, frozen.frozen, 300).ok).toBe(true)
   expect(qualifyDeployment(records, key, verdictOf(), reviewer, 400).ok).toBe(true)
   expect(approveLiveTrial(records, key, reviewer, 500, false).ok).toBe(true)
+  saveBinding(records)
   return deploymentId
 }
 
@@ -272,7 +315,7 @@ const dryRunOf = (
   unitId,
   operationId,
   now: NOW,
-  providersNow: syntheticObservation(providers),
+  observation: syntheticObservation(verdict ?? verdictOf()),
   hasActiveCorrection: false,
   hostOptedOut: false,
   verdict
@@ -305,7 +348,7 @@ describe('recorded dry runs', () => {
     expect(loadDeployment(records, key)?.state.spentKnownMicros).toBe(0)
     // Recording an outcome charges once; replay is free and a conflict is refused.
     expect(
-      assignUnit(records, key, 'unit-1', reviewer, 600, syntheticObservation(providers), false).ok
+      assignUnit(records, key, 'unit-1', reviewer, 600, syntheticObservation(), false).ok
     ).toBe(true)
     const outcome = { kind: 'passed' as const, costMicros: 100 }
     expect(recordOutcome(records, key, 'unit-1', outcome, reviewer, 700).ok).toBe(true)
@@ -352,8 +395,7 @@ describe('recorded dry runs', () => {
     const records = readableRecords(db)
     const key = deploymentKey(projectKey, openTrial(records, 'admission-record-3'))
     expect(
-      assignUnit(records, key, 'unit-live', reviewer, 600, syntheticObservation(providers), false)
-        .ok
+      assignUnit(records, key, 'unit-live', reviewer, 600, syntheticObservation(), false).ok
     ).toBe(true)
     expect(recordDryRunAdmission(records, key, dryRunOf('unit-2', 'op-1'))).toMatchObject({
       ok: false,
@@ -376,7 +418,7 @@ describe('recorded dry runs', () => {
     onTestFinished(() => reopened.close())
     expect(loadDeployment(records2, key)?.state.phase).toBe('stopped')
     expect(
-      assignUnit(records2, key, 'unit-2', reviewer, 800, syntheticObservation(providers), false)
+      assignUnit(records2, key, 'unit-2', reviewer, 800, syntheticObservation(), false)
     ).toMatchObject({
       ok: false,
       reasons: [expect.objectContaining({ code: 'deployment_stopped' })]
@@ -404,13 +446,13 @@ describe('recorded dry runs', () => {
     const keyB = deploymentKey(projectKey, openTrial(recordsB, 'admission-iso-1'))
     expect(stopDeployment(recordsA, keyA, reviewer, 700)).toMatchObject({ ok: true })
     expect(
-      assignUnit(recordsA, keyA, 'unit-a', reviewer, 800, syntheticObservation(providers), false)
+      assignUnit(recordsA, keyA, 'unit-a', reviewer, 800, syntheticObservation(), false)
     ).toMatchObject({
       ok: false
     })
     // The other store, same project and deployment name, is untouched.
     expect(
-      assignUnit(recordsB, keyB, 'unit-b', reviewer, 800, syntheticObservation(providers), false)
+      assignUnit(recordsB, keyB, 'unit-b', reviewer, 800, syntheticObservation(), false)
     ).toMatchObject({
       ok: true
     })
@@ -459,6 +501,31 @@ describe('recorded dry runs', () => {
     })
   })
 
+  it('refuses a fabricated observation and a replay after the binding is disabled', () => {
+    const db = new EvaluationsDb(null)
+    onTestFinished(() => db.close())
+    const records = readableRecords(db)
+    const key = deploymentKey(projectKey, openTrial(records, 'admission-fake-1'))
+    const good = dryRunOf('unit-1', 'op-fake-1')
+    expect(
+      recordDryRunAdmission(records, key, {
+        ...good,
+        observation: { ...good.observation, bindingDigest: sha('f') }
+      })
+    ).toMatchObject({
+      ok: false,
+      reasons: [expect.objectContaining({ code: 'deployment_provider_drift' })]
+    })
+    // The fabrication recorded nothing: the genuine operation still admits as new.
+    expect(recordDryRunAdmission(records, key, good)).toMatchObject({ ok: true, isNew: true })
+    expect(recordDryRunAdmission(records, key, good)).toMatchObject({ ok: true, isNew: false })
+    saveBinding(records, { ...bindingFixture(), state: 'disabling', disabledAt: 3_000 })
+    expect(recordDryRunAdmission(records, key, good)).toMatchObject({
+      ok: false,
+      reasons: [expect.objectContaining({ code: 'deployment_providers_unknown' })]
+    })
+  })
+
   it('blocks at the owner seam while the store is unreachable', () => {
     const db = new EvaluationsDb(null)
     const records = readableRecords(db)
@@ -467,7 +534,7 @@ describe('recorded dry runs', () => {
     expect(() => stopDeployment(records, key, reviewer, 700)).toThrow()
     expect(() => recordDryRunAdmission(records, key, dryRunOf('unit-1', 'op-1'))).toThrow()
     expect(() =>
-      assignUnit(records, key, 'unit-1', reviewer, 700, syntheticObservation(providers), false)
+      assignUnit(records, key, 'unit-1', reviewer, 700, syntheticObservation(), false)
     ).toThrow()
   })
 })
@@ -506,15 +573,7 @@ describe('host opt-out gate', () => {
       reasons: [expect.objectContaining({ code: 'deployment_disabled' })]
     })
     expect(
-      assignUnit(
-        records2,
-        key,
-        'unit-1',
-        reviewer,
-        800,
-        syntheticObservation(providers),
-        optedOut ?? true
-      )
+      assignUnit(records2, key, 'unit-1', reviewer, 800, syntheticObservation(), optedOut ?? true)
     ).toMatchObject({
       ok: false,
       reasons: [expect.objectContaining({ code: 'deployment_disabled' })]
@@ -621,18 +680,19 @@ describe('host opt-out gate', () => {
       reasons: [expect.objectContaining({ code: 'deployment_disabled' })]
     })
     expect(approveLiveTrial(records, key, reviewer, 500, false)).toMatchObject({ ok: true })
+    saveBinding(records)
     expect(approveLiveTrial(records, key, reviewer, 600, null)).toMatchObject({
       ok: true,
       isNew: false
     })
     expect(
-      assignUnit(records, key, 'unit-1', reviewer, 700, syntheticObservation(providers), null)
+      assignUnit(records, key, 'unit-1', reviewer, 700, syntheticObservation(), null)
     ).toMatchObject({
       ok: false,
       reasons: [expect.objectContaining({ code: 'deployment_disabled' })]
     })
     expect(
-      assignUnit(records, key, 'unit-1', reviewer, 700, syntheticObservation(providers), false)
+      assignUnit(records, key, 'unit-1', reviewer, 700, syntheticObservation(), false)
     ).toMatchObject({
       ok: true
     })
@@ -778,7 +838,7 @@ describe('admission commands', () => {
         unitId: 'unit-1',
         operationId: 'op-owner-1',
         now: NOW,
-        providersNow: syntheticObservation(providers),
+        observation: syntheticObservation(),
         hasActiveCorrection: false,
         hostOptedOut: false,
         verdict: verdictOf()

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest'
 import { configurationDigest, type Actor } from '../evidence/evidence-records'
-import type { EvaluationVerdict } from '../evidence/evaluation-verdict'
+import { evaluationVerdictDigest, type EvaluationVerdict } from '../evidence/evaluation-verdict'
 import { fixtureDigest } from '../experiments/experiment-fixtures'
 import {
   bindingDigestOf,
@@ -15,7 +15,11 @@ import { TRIAL_CONTRACTS, type TrialAccessSupport } from '../experiments/measure
 import type { EvaluationRecords } from '../records/evaluation-records'
 import { readableRecords } from '../records/readable-records.fixture'
 import { EvaluationsDb } from '../store/evaluations-db'
-import { observeCurrentProviders, type ProviderProbe } from './deployment-observation'
+import {
+  observeCurrentProviders,
+  type CurrentProviderObservation,
+  type ProviderProbe
+} from './deployment-observation'
 import { freezeDeploymentPlan, type DeploymentPlanFile } from './deployment-plan'
 import {
   approveLiveTrial,
@@ -147,8 +151,10 @@ describe('current provider observation', () => {
   })
   afterEach(() => db.close())
 
-  const saveBinding = (binding: MeasuredBinding): void => {
-    records.transaction(() => saveMeasuredBinding({ records, projectKey }, 'experiment-1', binding))
+  const saveBinding = (binding: MeasuredBinding, forProject = projectKey): void => {
+    records.transaction(() =>
+      saveMeasuredBinding({ records, projectKey: forProject }, 'experiment-1', binding)
+    )
   }
   const observe = (change: Partial<Parameters<typeof observeCurrentProviders>[0]> = {}) =>
     observeCurrentProviders({
@@ -161,11 +167,13 @@ describe('current provider observation', () => {
       ...change
     })
 
-  it('mints an observation only when the binding still stands under a fresh host probe', async () => {
+  it('mints a bound observation only when the binding still stands under a fresh host probe', async () => {
     const binding = bindingOf()
     saveBinding(binding)
     const probed: string[] = []
+    const verdict = verdictOf()
     const result = await observe({
+      verdict,
       probe: async ({ agent }) => {
         probed.push(agent)
         return QUALIFIED
@@ -175,9 +183,14 @@ describe('current provider observation', () => {
     expect(result).toEqual({
       ok: true,
       observation: {
-        providersDigest: fixtureDigest('providers'),
+        projectKey,
+        experimentId: 'experiment-1',
+        verdictId: 'verdict-1',
+        verdictDigest: evaluationVerdictDigest(verdict),
+        planDigest,
         bindingDigest: bindingDigestOf(binding),
         agent: 'omp',
+        model: 'synthetic-model',
         observedAt: 500
       }
     })
@@ -201,6 +214,32 @@ describe('current provider observation', () => {
         }
       })
     ).toMatchObject({ ok: false, reasons: [{ code: 'deployment_providers_unknown' }] })
+  })
+
+  it('refuses a binding disabled or replaced while the probe is awaiting', async () => {
+    saveBinding(bindingOf())
+    const disabledMidFlight = await observe({
+      probe: async () => {
+        saveBinding(bindingOf({ state: 'disabling', disabledAt: 450 }))
+        return QUALIFIED
+      }
+    })
+    expect(disabledMidFlight).toMatchObject({
+      ok: false,
+      reasons: [{ code: 'deployment_providers_unknown' }]
+    })
+    saveBinding(bindingOf())
+    const replaced = bindingOf({ model: 'other-model', at: 460 })
+    const replacedMidFlight = await observe({
+      probe: async () => {
+        saveBinding(replaced)
+        return QUALIFIED
+      }
+    })
+    expect(replacedMidFlight).toMatchObject({
+      ok: false,
+      reasons: [{ code: 'measured_binding_changed', subject: bindingDigestOf(replaced) }]
+    })
   })
 
   it('refuses expired, drifted-contract and drifted-capability bindings', async () => {
@@ -251,9 +290,17 @@ describe('current provider observation', () => {
       reasons: [{ code: 'deployment_providers_unknown', subject: 'verdict-1' }]
     })
   })
+
+  it('refuses minting under another project than the binding project', async () => {
+    saveBinding(bindingOf(), 'folder:/other')
+    expect(await observe()).toMatchObject({
+      ok: false,
+      reasons: [{ code: 'deployment_providers_unknown', subject: 'experiment-1' }]
+    })
+  })
 })
 
-describe('execution-boundary rollout on minted observations', () => {
+describe('execution-boundary rollout on bound observations', () => {
   let db: EvaluationsDb
   let records: EvaluationRecords
   beforeEach(() => {
@@ -262,21 +309,25 @@ describe('execution-boundary rollout on minted observations', () => {
   })
   afterEach(() => db.close())
 
-  async function trialReady(deploymentId: string) {
+  const saveBinding = (binding: MeasuredBinding, forProject = projectKey): void => {
     records.transaction(() =>
-      saveMeasuredBinding({ records, projectKey }, 'experiment-1', bindingOf())
+      saveMeasuredBinding({ records, projectKey: forProject }, 'experiment-1', binding)
     )
+  }
+
+  async function trialReady(deploymentId: string, forProject = projectKey) {
+    saveBinding(bindingOf(), forProject)
     const frozen = freezeDeploymentPlan(planFileOf(deploymentId))
     if (!frozen.ok) {
       throw new Error(JSON.stringify(frozen.reasons))
     }
-    const key = deploymentKey(projectKey, deploymentId)
-    expect(openDeployment(records, projectKey, frozen.frozen, 200)).toMatchObject({ ok: true })
+    const key = deploymentKey(forProject, deploymentId)
+    expect(openDeployment(records, forProject, frozen.frozen, 200)).toMatchObject({ ok: true })
     expect(qualifyDeployment(records, key, verdictOf(), reviewer, 300)).toMatchObject({ ok: true })
     expect(approveLiveTrial(records, key, reviewer, 400, false)).toMatchObject({ ok: true })
     const minted = await observeCurrentProviders({
       records,
-      projectKey,
+      projectKey: forProject,
       verdict: verdictOf(),
       probe: probeOk,
       contracts: ALL_CONTRACTS,
@@ -305,8 +356,6 @@ describe('execution-boundary rollout on minted observations', () => {
         recordOutcome(records, key, `unit-${index}`, { kind, costMicros: 1 }, reviewer, 510 + index)
       ).toMatchObject({ ok: true })
     }
-    // Third use: a critical outcome stops new assignments and restores the prior selection,
-    // whose digest carries both its definition and its handoff context policy.
     expect(assignUnit(records, key, 'unit-3', reviewer, 520, observation, false)).toMatchObject({
       ok: true,
       assignment: { arm: 'candidate' }
@@ -324,7 +373,6 @@ describe('execution-boundary rollout on minted observations', () => {
       ok: false,
       reasons: [{ code: 'deployment_stopped' }]
     })
-    // The late duplicate receipt is free; a conflicting one is refused.
     expect(
       recordOutcome(records, key, 'unit-3', { kind: 'critical', costMicros: 5 }, reviewer, 550)
     ).toMatchObject({ ok: true })
@@ -332,6 +380,49 @@ describe('execution-boundary rollout on minted observations', () => {
       recordOutcome(records, key, 'unit-3', { kind: 'passed', costMicros: 5 }, reviewer, 560)
     ).toMatchObject({ ok: false, reasons: [{ code: 'deployment_outcome_recorded' }] })
     expect(loadDeployment(records, key)?.state.spentKnownMicros).toBe(7)
+  })
+
+  it('refuses fake, other-project, equal-digest-drifted and expired observations at admission', async () => {
+    const { key, observation } = await trialReady('deployment-guards')
+    const fake: CurrentProviderObservation = { ...observation, bindingDigest: 'f'.repeat(64) }
+    expect(assignUnit(records, key, 'unit-fake', reviewer, 500, fake, false)).toMatchObject({
+      ok: false,
+      reasons: [{ code: 'deployment_provider_drift', subject: 'f'.repeat(64) }]
+    })
+    expect(loadDeployment(records, key)?.state.assignments).toEqual([])
+
+    // Another project deployment with the same verdict: the observation minted for
+    // projectKey does not cross, and its binding lookup finds nothing under the other key.
+    const other = await trialReady('deployment-other-project', 'folder:/other')
+    expect(
+      assignUnit(records, other.key, 'unit-cross', reviewer, 500, observation, false)
+    ).toMatchObject({ ok: false, reasons: [{ code: 'deployment_provider_drift' }] })
+    expect(
+      assignUnit(records, key, 'unit-cross', reviewer, 500, other.observation, false)
+    ).toMatchObject({ ok: false, reasons: [{ code: 'deployment_provider_drift' }] })
+
+    // Equal providers pin, different binding behind it: replace the stored binding with
+    // another model after minting, and the recomputed digest no longer matches.
+    const driftedBinding = bindingOf({ model: 'other-model', at: 460 })
+    saveBinding(driftedBinding)
+    expect(assignUnit(records, key, 'unit-drift', reviewer, 510, observation, false)).toMatchObject(
+      {
+        ok: false,
+        reasons: [{ code: 'deployment_provider_drift', subject: observation.bindingDigest }]
+      }
+    )
+    saveBinding(bindingOf())
+
+    // Expiry at admission: a binding minted while live refuses once its approval lapses.
+    saveBinding(bindingOf({ expiresAt: 600 }))
+    expect(
+      assignUnit(records, key, 'unit-expired', reviewer, 700, observation, false)
+    ).toMatchObject({
+      ok: false,
+      reasons: [{ code: 'measured_approval_expired' }]
+    })
+    expect(loadDeployment(records, key)?.state.phase).toBe('trial')
+    expect(loadDeployment(records, key)?.state.assignments).toEqual([])
   })
 
   it('keeps delayed usage visible after explicit manual rollback, across a restart', async () => {
@@ -362,8 +453,6 @@ describe('execution-boundary rollout on minted observations', () => {
       afterRollback: true
     })
 
-    // Restart: reopening the same directory keeps the rolled-back state, the pinned arm on
-    // replay, and the single charge for the delayed outcome.
     db.close()
     db = new EvaluationsDb(directory)
     records = readableRecords(db)

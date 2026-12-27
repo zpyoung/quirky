@@ -6,8 +6,14 @@ import { openDatasetFixture } from '../contracts/dataset-fixture'
 import type { DatasetContext, WithProjectDb } from '../dataset/dataset-commands'
 import { uploads } from '../dataset/dataset-commands'
 import { configurationDigest, type Actor } from '../evidence/evidence-records'
-import type { EvaluationVerdict } from '../evidence/evaluation-verdict'
+import { evaluationVerdictDigest, type EvaluationVerdict } from '../evidence/evaluation-verdict'
 import { fixtureDigest, fixturePlan } from '../experiments/experiment-fixtures'
+import {
+  bindingDigestOf,
+  measuredBindingOf,
+  saveMeasuredBinding
+} from '../experiments/measured-approval'
+import { TRIAL_CONTRACTS, type TrialAccessSupport } from '../experiments/measured-guarantees'
 import { openExperiment, saveVerdicts } from '../experiments/experiment-runner'
 import { openRecords } from '../records/sealed-records'
 import { changeDeployments, readDeployments } from './deployment-commands'
@@ -30,11 +36,39 @@ const callerOf = (caller: Caller) => {
 
 const owner: Actor = { kind: 'user', id: 'owner' }
 
-// Synthetic fixture: a fabricated observation for command tests, never a host probe result.
-const syntheticObservation = (providersDigest: string): CurrentProviderObservation => ({
-  providersDigest,
-  bindingDigest: 'f'.repeat(64),
-  agent: 'synthetic-agent',
+// Synthetic fixtures: a fake-probe binding chain for command tests, never measured evidence.
+const SYNTHETIC_SUPPORT: TrialAccessSupport = {
+  isolated: true,
+  workspaceWrites: 'confined',
+  filesOutsideWorkspace: 'denied',
+  hardCostCap: true
+}
+const bindingFixture = (verdict: EvaluationVerdict) =>
+  measuredBindingOf({
+    planDigest: verdict.planDigest,
+    datasetExperimentId: 'dataset-1',
+    agent: 'omp',
+    model: 'synthetic-model',
+    effort: null,
+    costMicros: 1_000,
+    activeMs: 60_000,
+    probe: {
+      contracts: Object.fromEntries(TRIAL_CONTRACTS.map((name) => [name, 1])),
+      support: SYNTHETIC_SUPPORT
+    },
+    by: owner,
+    at: 100,
+    expiresAt: 4_102_444_800_000
+  })
+const syntheticObservation = (verdict: EvaluationVerdict): CurrentProviderObservation => ({
+  projectKey,
+  experimentId: verdict.experimentId,
+  verdictId: verdict.id,
+  verdictDigest: evaluationVerdictDigest(verdict),
+  planDigest: verdict.planDigest,
+  bindingDigest: bindingDigestOf(bindingFixture(verdict)),
+  agent: 'omp',
+  model: 'synthetic-model',
   observedAt: 0
 })
 const plan = fixturePlan()
@@ -167,8 +201,11 @@ it('qualifies only measured launched evidence, then trials and rolls back, throu
   expect(await read({ view: 'deployment', deploymentId: 'deployment-1' })).toMatchObject({
     assignmentCount: 0
   })
-  // The store-level execution owner, holding a genuine current observation, pins the unit;
-  // replaying it through the command then finds the same arm idempotently.
+  // The store-level execution owner, holding a bound observation rechecked against the
+  // binding on file, pins the unit; replaying it through the command finds the same arm.
+  records.transaction(() =>
+    saveMeasuredBinding({ records, projectKey }, measured.experimentId, bindingFixture(measured))
+  )
   expect(
     assignUnit(
       records,
@@ -176,7 +213,7 @@ it('qualifies only measured launched evidence, then trials and rolls back, throu
       'run-1',
       owner,
       Date.now(),
-      syntheticObservation(fixtureDigest('providers')),
+      syntheticObservation(measured),
       false
     )
   ).toMatchObject({ ok: true })

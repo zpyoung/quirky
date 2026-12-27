@@ -1020,15 +1020,16 @@ which must itself record providers. Reopening under a different original pin is 
 one deployment per prior selection and scoring may be active at once, whatever candidate it
 targets. The reviewer or the user at the machine may stop or roll a deployment back, including
 a plan they wrote; agents may not. Assignments never take provider identity from the panel,
-and this command path mints no provider observation: new live assignments are unavailable
-here, while non-acting shadow assignments and replays of pinned units keep working. Only the
-store-level execution owner pins live units, one pending live unit at a time under the
-active-time allowance, and only with a current observation minted at that boundary
-(`observeCurrentProviders`): the qualifying verdict's measured binding must still be enabled
-and unexpired under the contracts, guarantees and hard cost cap it approved, re-probed
-against the host at decision time. A bare digest — historical or echoed from a read — is
-never an observation, and a verdict whose experiment has no binding on file stays
-non-acting.
+and this command path pins no live units: new live assignments are unavailable here, while
+non-acting shadow assignments and replays of pinned units keep working. Only the store-level
+execution owner pins live units, one pending live unit at a time under the active-time
+allowance, and only with a bound observation (`observeCurrentProviders`): the qualifying
+verdict's measured binding must still be enabled and unexpired under the contracts,
+guarantees and hard cost cap it approved, re-probed against the host at mint time and
+rechecked against durable records inside the admission transaction. Claimed digest fields
+copy nothing — identity is recomputed from the stored binding, and a verdict whose
+experiment has no binding on file stays non-acting. The host probe attests startability and
+isolation for the binding's agent; it cannot attest model identity.
 
 New assignments stop — and the prior selection is restored for future work — on a critical
 regression, when the budget is used up, when the approval expires, when the observation window

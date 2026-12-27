@@ -22,6 +22,7 @@ import type { EvaluationsDb } from '../store/evaluations-db'
 import { openRecords } from '../records/sealed-records'
 import { freezeDeploymentPlan } from './deployment-plan'
 import { readHostOptOut, recordDryRunAdmission, writeHostOptOut } from './deployment-admission'
+import { observeCurrentProviders } from './deployment-observation'
 import {
   approveLiveTrial,
   assignUnit,
@@ -429,14 +430,13 @@ export async function changeDeployments(
           return done.ok ? { ok: true } : refused(done.reasons)
         }
         case 'assign': {
-          // This command path does not mint provider observations: a historical verdict digest
-          // proves nothing about the present, and pinning a live unit from the panel would
-          // strand the pending allowance on work nobody dispatched. New live assignments are
-          // therefore unavailable here (no mutation, no provider call); only the store-level
-          // execution owner may pin them, with a `CurrentProviderObservation` minted by
-          // `observeCurrentProviders` from the measured binding and a host probe read now.
-          // Replays of an already pinned unit and non-acting shadow assignments keep working.
-          // Any providersDigest in the request is legacy panel input and is ignored.
+          // This command path pins no live units: pinning from the panel would strand the
+          // pending allowance on work nobody dispatched, and no observation minted here could
+          // attest current provider identity anyway. New live assignments are unavailable
+          // here (no mutation, no provider call); only the store-level execution owner may
+          // pin them, with a bound observation rechecked against durable records inside the
+          // admission transaction. Replays of an already pinned unit and non-acting shadow
+          // assignments keep working. Any providersDigest in the request is ignored.
           const state =
             loadDeployment(records, deploymentKey(project, input.deploymentId))?.state ?? null
           const isPinned = state?.assignments.some((entry) => entry.unitId === input.unitId)
@@ -486,20 +486,32 @@ export async function changeDeployments(
         }
         case 'dry-run-admit': {
           // Dry run only, labeled as such: enables nothing, assigns nothing, spends nothing.
-          // The panel is not the execution owner and mints no observations: provider identity
-          // and active-correction state stay unknown here, so a live unit fails closed. The
-          // execution owner, holding an observation from `observeCurrentProviders`, uses the
-          // same recorded gate at the store seam.
+          // This is the one panel caller that mints: the bound observation is derived from
+          // the qualifying verdict's measured binding on file plus a host guarantee probe
+          // read now (`sessions.accessSupport`), and admission rechecks it against durable
+          // records atomically. Minting failure passes no observation, and active-correction
+          // state stays unknown here, so a live unit still fails closed on this path.
           const key = deploymentKey(project, input.deploymentId)
           const state = loadDeployment(records, key)?.state ?? null
           const verdict = state?.qualified
             ? findVerdict(records, project, state.qualified.verdictId)
             : null
+          const minted =
+            verdict === null
+              ? null
+              : await observeCurrentProviders({
+                  records,
+                  projectKey: project,
+                  verdict,
+                  probe: (probeInput) => context.sessions.accessSupport(probeInput),
+                  contracts: context.contracts,
+                  now
+                })
           const decision = recordDryRunAdmission(records, key, {
             unitId: input.unitId,
             operationId: input.operationId,
             now,
-            providersNow: null,
+            observation: minted?.ok ? minted.observation : null,
             hasActiveCorrection: null,
             hostOptedOut: await currentOptOut(directory, project, input.deploymentId),
             verdict

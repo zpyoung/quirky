@@ -14,7 +14,7 @@ import {
 import { evaluationVerdictDigest, type EvaluationVerdict } from '../evidence/evaluation-verdict'
 import type { EvaluationRecords, StateKey } from '../records/evaluation-records'
 import { deploymentPlanFileSchema, type FrozenDeployment } from './deployment-plan'
-import type { CurrentProviderObservation } from './deployment-observation'
+import { trialObservationProblems, type CurrentProviderObservation } from './deployment-observation'
 import { qualificationBlockers } from './qualification'
 
 export const DEPLOYMENT = 'deployment'
@@ -381,7 +381,6 @@ export function assignUnit(
   observation: CurrentProviderObservation | null,
   hostOptedOut: boolean | null
 ): DeploymentResult<{ assignment: DeploymentAssignment; isNew: boolean }> {
-  const providersDigest = observation?.providersDigest ?? null
   let created = false
   const done = transact(records, key, now, (state) => {
     if (state.assignments.some((entry) => entry.unitId === unitId)) {
@@ -420,17 +419,17 @@ export function assignUnit(
       stopNow(state, by, now, reason, 'stopped')
       return rejectedPersisted(reason)
     }
-    if (
-      providersDigest !== null &&
-      state.providersDigest !== null &&
-      providersDigest !== state.providersDigest
-    ) {
-      const reason = decisionReason('deployment_provider_drift', providersDigest)
-      stopNow(state, by, now, reason, 'stopped')
-      return rejectedPersisted(reason)
-    }
-    if (state.phase === 'trial' && providersDigest === null) {
-      return rejected(decisionReason('deployment_providers_unknown', state.deploymentId))
+    if (state.phase === 'trial') {
+      const problems = trialObservationProblems({
+        records,
+        projectKey: key.projectKey,
+        qualified: state.qualified,
+        observation,
+        now
+      })
+      if (problems.length > 0) {
+        return { reasons: problems, persist: false }
+      }
     }
     // Pending live work reserves the rest of the active allowance: its eventual active time
     // is unknown, so no second live unit is admitted beside it under the hard limit.
@@ -440,7 +439,7 @@ export function assignUnit(
     ) {
       return rejected(decisionReason('deployment_active_time_unknown', unitId))
     }
-    state.providersDigest ??= providersDigest
+    const providersDigest = observation === null ? null : state.providersDigest
     const arm =
       state.phase === 'shadow'
         ? 'shadow'
