@@ -121,7 +121,18 @@ export function CandidateObjectiveSection({
               'Start a new objective? Candidates, verification and restores stay under the current one; the new objective starts empty.'
             )}
           </p>
+          <label
+            htmlFor="candidate-objective-allowed-paths"
+            className="text-xs text-muted-foreground"
+          >
+            {translate(
+              'components.chat.candidates.allowedPathsLabel',
+              'Allowed paths for progress observation (optional)'
+            )}
+          </label>
           <Input
+            id="candidate-objective-allowed-paths"
+            aria-describedby="candidate-objective-allowed-paths-note"
             value={allowedPathsText}
             onChange={(event) => onAllowedPathsChange(event.target.value)}
             placeholder={translate(
@@ -129,6 +140,12 @@ export function CandidateObjectiveSection({
               'Allowed paths (optional, comma-separated)'
             )}
           />
+          <p id="candidate-objective-allowed-paths-note" className="text-xs text-muted-foreground">
+            {translate(
+              'components.chat.candidates.allowedPathsNote',
+              'Observation filter only: progress counts as a gain only for changes inside these paths. This does not restrict what the agent can edit.'
+            )}
+          </p>
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"

@@ -22486,6 +22486,11 @@
       },
       "candidates": {
         "action": "Candidates",
+        "allowedPaths": "Allowed paths: {{paths}}",
+        "allowedPathsInvalid": "Allowed paths must be workspace-relative paths, separated by commas, with no leading or trailing spaces and no backslashes.",
+        "allowedPathsLabel": "Allowed paths for progress observation (optional)",
+        "allowedPathsNote": "Observation filter only: progress counts as a gain only for changes inside these paths. This does not restrict what the agent can edit.",
+        "allowedPathsPlaceholder": "Allowed paths (optional, comma-separated)",
         "backToCurrent": "Back to current objective",
         "baseline": "Baseline",
         "best": "Best verified",

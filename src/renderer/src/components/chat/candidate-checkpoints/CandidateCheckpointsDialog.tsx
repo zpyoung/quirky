@@ -242,10 +242,7 @@ export function CandidateCheckpointsDialog({
       if (!objectiveState) {
         return
       }
-      const entered = allowedPathsText
-        .split(',')
-        .map((entry) => entry.trim())
-        .filter((entry) => entry !== '')
+      const entered = allowedPathsText.split(',').filter((entry) => entry !== '')
       const allowedPaths = entered.length === 0 ? [] : normalizeObjectiveAllowedPaths(entered)
       if (allowedPaths === null) {
         setOutcome(
@@ -263,11 +260,11 @@ export function CandidateCheckpointsDialog({
         allowedPaths.length > 0 ? allowedPaths : undefined
       )
       setConfirmingObjective(false)
-      setAllowedPathsText('')
       if (!reply.ok) {
         setOutcome(candidateRefusalWords(reply.reason))
         return
       }
+      setAllowedPathsText('')
       setViewRevision(null)
       setPreview(null)
       setSelected(new Set())
