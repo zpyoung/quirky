@@ -882,7 +882,7 @@ it('stores explicit allowed paths on the objective the owner sets, normalized an
   const { candidates } = start()
   const set = await candidates.setObjective('chat', {
     expectedCurrent: null,
-    allowedPaths: ['src/', './docs/guide.md', 'src']
+    allowedPaths: ['src/', 'docs/guide.md', 'src']
   })
   expect(set).toMatchObject({
     ok: true,
@@ -897,10 +897,19 @@ it('stores explicit allowed paths on the objective the owner sets, normalized an
       allowedPaths: ['../escape']
     })
   ).toEqual({ ok: false, reason: 'unavailable' })
-  // the legacy objective carries no allowed_paths field, and the stored scope survives a restart
+  // a './'-prefixed path is ambiguous under the shared contract (a '.' segment is refused,
+  // never rewritten), so it cannot be set either
+  expect(
+    await candidates.setObjective('chat', {
+      expectedCurrent: 'host-obj-1',
+      allowedPaths: ['./public/file.txt']
+    })
+  ).toEqual({ ok: false, reason: 'unavailable' })
+  // the legacy objective carries no allowed_paths field, and the stored scope survives
+  // closing and reopening the very same host over the same journal file
   expect(state?.objectives.find((objective) => objective.seq === 0)?.allowedPaths).toBeUndefined()
   closeTestJournalHostDatabases()
-  const restarted = await start().candidates.objectiveState('chat')
+  const restarted = await candidates.objectiveState('chat')
   expect(restarted?.current.allowedPaths).toEqual(['src', 'docs/guide.md'])
 })
 

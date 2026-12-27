@@ -376,6 +376,11 @@ describe('candidate list', () => {
     // reopening the confirm after the refusal preserves what was entered
     fireEvent.click(screen.getByRole('button', { name: 'Start a new objective' }))
     expect(await screen.findByText(/starts empty/)).toBeVisible()
+    expect(screen.getByLabelText(/Allowed paths for progress observation/)).toHaveValue('src')
+    // cancelling the confirm is what clears the entered text
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Start a new objective' }))
+    expect(await screen.findByText(/starts empty/)).toBeVisible()
     expect(screen.getByLabelText(/Allowed paths for progress observation/)).toHaveValue('')
   })
 
