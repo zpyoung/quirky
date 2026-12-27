@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import type { RunSnapshot, VerificationRecord } from '../pipeline-run-client'
-import { verificationRecordSchema } from '../run-evidence-records'
+import type { RunCorrelation, RunSnapshot, VerificationRecord } from '../pipeline-run-client'
+import { correlationSchema, verificationRecordSchema } from '../run-evidence-records'
 import type { EvaluationsDb } from '../store/evaluations-db'
 
 export const VERIFICATION_TABLES = [
@@ -61,12 +61,14 @@ const readRow = z
   .object({
     run_id: z.string(),
     coverage: z.enum(['complete', 'partial']),
-    members_json: z.string()
+    members_json: z.string(),
+    correlation_json: z.string().nullable()
   })
-  .transform(({ run_id, coverage, members_json }) => ({
+  .transform(({ run_id, coverage, members_json, correlation_json }) => ({
     runId: run_id,
     coverage,
-    members: membersSchema.parse(JSON.parse(members_json))
+    members: membersSchema.parse(JSON.parse(members_json)),
+    correlation: correlation_json ? correlationSchema.parse(JSON.parse(correlation_json)) : null
   }))
 
 export type StoredRecord = z.infer<typeof recordRow>
@@ -94,6 +96,7 @@ export class VerificationLedger {
     run: {
       records: readonly VerificationRecord[]
       coverage: RunRead['coverage']
+      correlation?: RunCorrelation | null
       members: NonNullable<RunSnapshot['snapshot']>['members']
     },
     at: number
@@ -108,16 +111,18 @@ export class VerificationLedger {
     }
     this.store.db
       .prepare(
-        `INSERT INTO verification_reads(project_key, run_id, coverage, members_json)
-         VALUES (?, ?, ?, ?)
+        `INSERT INTO verification_reads(project_key, run_id, coverage, members_json, correlation_json)
+         VALUES (?, ?, ?, ?, ?)
          ON CONFLICT(project_key, run_id) DO UPDATE SET
-           coverage = excluded.coverage, members_json = excluded.members_json`
+           coverage = excluded.coverage, members_json = excluded.members_json,
+           correlation_json = COALESCE(excluded.correlation_json, verification_reads.correlation_json)`
       )
       .run(
         this.projectKey,
         runId,
         run.coverage,
-        JSON.stringify(run.members.map(({ key, host, kind }) => ({ key, host, kind })))
+        JSON.stringify(run.members.map(({ key, host, kind }) => ({ key, host, kind }))),
+        run.correlation ? JSON.stringify(run.correlation) : null
       )
   }
 

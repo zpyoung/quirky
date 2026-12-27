@@ -5,6 +5,7 @@ import { afterEach, expect, it } from 'vitest'
 import { readableRecords } from '../records/readable-records.fixture'
 import { withoutWorkEvidence } from './earlier-database.fixture'
 import { EvaluationsDb } from './evaluations-db'
+import { MIGRATIONS } from './evaluations-migrations'
 
 const cleanups: (() => void)[] = []
 afterEach(() => cleanups.splice(0).forEach((cleanup) => cleanup()))
@@ -63,11 +64,11 @@ it('adds verified work to a version 7 database and remembers the folders of its 
 it('refuses a database from a newer release and leaves it as it was', () => {
   const directory = newDirectory()
   const newer = new EvaluationsDb(directory)
-  newer.db.exec('PRAGMA user_version = 10')
+  newer.db.exec(`PRAGMA user_version = ${MIGRATIONS.length + 1}`)
   newer.db.close()
   for (const _attempt of [1, 2]) {
     expect(() => new EvaluationsDb(directory)).toThrow(
-      'Unsupported evaluations database schema v10'
+      `Unsupported evaluations database schema v${MIGRATIONS.length + 1}`
     )
   }
 })

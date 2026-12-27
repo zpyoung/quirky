@@ -467,5 +467,9 @@ CREATE TABLE IF NOT EXISTS task_family_members (
   family_id TEXT NOT NULL,
   PRIMARY KEY (project_key, issue_key)
 ) STRICT;
+`,
+  // Version 2 stage correlation summaries read alongside verification records.
+  `
+ALTER TABLE verification_reads ADD COLUMN correlation_json TEXT;
 `
 ]

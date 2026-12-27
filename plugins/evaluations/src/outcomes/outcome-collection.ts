@@ -5,6 +5,7 @@ import {
   RunDetailUnavailable,
   type PipelineRunClient,
   type ProviderStage,
+  type RunCorrelation,
   type RunReview,
   type RunSnapshot,
   type VerificationRecord
@@ -55,7 +56,20 @@ async function readVerification(client: PipelineRunClient, projectKey: string, r
   }
 }
 
+/** Null when Pipelines cannot show stage correlation. The rest of the run is still worth keeping. */
+async function readCorrelation(client: PipelineRunClient, projectKey: string, runId: string) {
+  try {
+    return await client.correlation(projectKey, runId)
+  } catch (error) {
+    if (error instanceof RunDetailUnavailable || error instanceof ProviderUnavailable) {
+      return null
+    }
+    throw error
+  }
+}
+
 type RunRecords = {
+  correlation: RunCorrelation | null
   snapshot: RunSnapshot
   reviews: RunReview[] | null
   verification: (VerificationRecord | null)[] | null
@@ -92,7 +106,8 @@ export class OutcomeCollector {
         records = {
           snapshot: await client.snapshot(projectKey, runId),
           reviews: await client.reviews(projectKey, runId),
-          verification: await readVerification(client, projectKey, runId)
+          verification: await readVerification(client, projectKey, runId),
+          correlation: await readCorrelation(client, projectKey, runId)
         }
       } catch (error) {
         if (error instanceof ObservationDeadline) {
@@ -148,14 +163,19 @@ export class OutcomeCollector {
   /** Anything that could be missing makes the run's checks partly unknown, never clean. */
   private saveVerification(
     runId: string,
-    { snapshot, reviews, verification }: RunRecords,
+    { snapshot, reviews, verification, correlation }: RunRecords,
     stages: readonly ProviderStage[],
     hasDetail: boolean
   ): void {
     const read = [...(reviews ?? []), ...(verification ?? [])].filter((record) => record !== null)
     const checks = read.filter(({ record }) => record === 'check').length
+    const correlationWhole =
+      correlation === null ||
+      (!correlation.truncated &&
+        correlation.attempts.every(({ coverage }) => coverage === 'complete'))
     const isWhole =
       hasDetail &&
+      correlationWhole &&
       !stages.some(stageMayBeTruncated) &&
       snapshot.snapshot !== null &&
       reviews !== null &&
@@ -167,7 +187,8 @@ export class OutcomeCollector {
       {
         records: read,
         coverage: isWhole ? 'complete' : 'partial',
-        members: snapshot.snapshot?.members ?? []
+        members: snapshot.snapshot?.members ?? [],
+        correlation
       },
       this.now()
     )

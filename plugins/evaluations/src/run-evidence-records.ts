@@ -195,4 +195,55 @@ export type RunOutput = z.infer<typeof outputSchema>
 export type RunReview = z.infer<typeof reviewSchema>
 export type VerificationRecord = z.infer<typeof verificationRecordSchema>
 export type ArtifactPointer = z.infer<typeof artifactSchema>
+const correlatedVisitSchema = z.object({
+  key: token,
+  outcome: z.string().max(64),
+  standing: z.enum(['current', 'invalidated', 'unverified-input', 'unknown']),
+  testedDigest: z.string().max(128).nullable()
+})
+export const correlatedAttemptSchema = z.object({
+  runId: token,
+  stageId: z.string().max(64),
+  memberKey: z.string().min(1).max(4200),
+  memberHost: z.string().min(1).max(256),
+  attempt: z.number().int().nonnegative().nullable(),
+  parentAttemptKey: token.nullable(),
+  resetReason: token.nullable(),
+  testedDigest: z.string().max(128).nullable(),
+  coverage: z.enum(['complete', 'partial', 'unknown']),
+  checks: z.array(correlatedVisitSchema),
+  reviews: z.array(correlatedVisitSchema),
+  findingIds: z.array(token)
+})
+export const correlationSchema = z.object({
+  attempts: z.array(correlatedAttemptSchema),
+  unreadableKeys: z.array(token),
+  truncated: z.boolean()
+})
+
+export type CorrelatedVisit = {
+  key: string
+  outcome: string
+  standing: 'current' | 'invalidated' | 'unverified-input' | 'unknown'
+  testedDigest: string | null
+}
+export type CorrelatedAttempt = {
+  runId: string
+  stageId: string
+  memberKey: string
+  memberHost: string
+  attempt: number | null
+  parentAttemptKey: string | null
+  resetReason: string | null
+  testedDigest: string | null
+  coverage: 'complete' | 'partial' | 'unknown'
+  checks: CorrelatedVisit[]
+  reviews: CorrelatedVisit[]
+  findingIds: string[]
+}
+export type RunCorrelation = {
+  attempts: CorrelatedAttempt[]
+  unreadableKeys: string[]
+  truncated: boolean
+}
 export type ArtifactText = { text: string; digest: string } | { unavailable: string }
