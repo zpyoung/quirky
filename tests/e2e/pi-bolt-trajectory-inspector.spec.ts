@@ -428,21 +428,6 @@ test.describe('pi-bolt trajectory inspector', () => {
               }
             : null
         })
-      const eventsNow = async () => (await observingScope())?.events ?? 0
-      // Non-acting readiness: wait for ingestion to settle, never by sending more prompts.
-      const waitStable = async (min: number) => {
-        await expect
-          .poll(
-            async () => {
-              const first = await eventsNow()
-              await page.waitForTimeout(1000)
-              const second = await eventsNow()
-              return first === second ? second : 0
-            },
-            { timeout: 120_000 }
-          )
-          .toBeGreaterThanOrEqual(min)
-      }
       const readAttempts = (target: { project: string; agent: string }) =>
         page.evaluate(async (scopeTarget) => {
           const response = await window.api.runtime.call({
@@ -487,12 +472,19 @@ test.describe('pi-bolt trajectory inspector', () => {
           }
           return { attempts: [...byAttempt.values()], refusal: null }
         }, target)
-      await waitStable(15)
       const initialScope = await observingScope()
       if (!initialScope || initialScope.project === '' || initialScope.agent === '') {
         throw new Error('observing scope missing')
       }
       const scopeTarget = { project: initialScope.project, agent: initialScope.agent }
+      // Non-acting readiness on evidenced entries: both seeded failures ingested.
+      await expect
+        .poll(
+          async () =>
+            (await readAttempts(scopeTarget)).attempts.filter((entry) => entry.failures > 0).length,
+          { timeout: 120_000 }
+        )
+        .toBeGreaterThanOrEqual(2)
       const beforeRead = await readAttempts(scopeTarget)
       expect(
         beforeRead.refusal,
@@ -502,7 +494,19 @@ test.describe('pi-bolt trajectory inspector', () => {
       const caller = await openSeedChat(page)
       await send(page, caller, 'run a command here')
       await expect(caller.getByText('Ran a command here.')).toBeVisible({ timeout: 30_000 })
-      await waitStable(16)
+      await expect
+        .poll(
+          async () => {
+            const entries = (await readAttempts(scopeTarget)).attempts
+            const freshNow = entries.filter(
+              (entry) =>
+                !before.some((seen) => seen.run === entry.run && seen.attempt === entry.attempt)
+            )
+            return freshNow.length === 1 && (freshNow[0]?.successes ?? 0) > 0 ? 1 : 0
+          },
+          { timeout: 120_000 }
+        )
+        .toBe(1)
       const afterRead = await readAttempts(scopeTarget)
       expect(
         afterRead.refusal,

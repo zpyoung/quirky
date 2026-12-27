@@ -582,12 +582,18 @@ function serve() {
     let content
     let details = {}
     let isError = false
+    let ran = false
+    const startedAt = Date.now()
     try {
       if (extension.has(name)) {
+        ran = true
         const answer = await extension.call(name, toolCallId, args)
         content = answer.content
         details = answer.details
         isError = answer.isError === true
+      } else if (typeof TOOLS[name] === 'function') {
+        ran = true
+        content = [{ type: 'text', text: TOOLS[name](args) }]
       } else {
         content = [{ type: 'text', text: TOOLS[name](args) }]
       }
@@ -595,7 +601,13 @@ function serve() {
       content = [{ type: 'text', text: error.message }]
       isError = true
     }
-    const ended = { toolCallId, toolName: name, isError }
+    const ended = {
+      toolCallId,
+      toolName: name,
+      isError,
+      ...(ran ? { durationMs: Date.now() - startedAt } : {}),
+      result: { content, details }
+    }
     await extension.emit('tool_result', { ...ended, input: args, content, details })
     await extension.emit('tool_execution_end', ended)
     send({
@@ -657,7 +669,7 @@ function serve() {
       )
       return
     }
-    const keyOf = (ref) => ref.run + ':' + ref.attempt
+    const keyOf = (ref) => `${ref.run}:${ref.attempt}`
     const failedMatch = simMatches.find(
       (match) =>
         match.failureTools.includes('bash') &&
