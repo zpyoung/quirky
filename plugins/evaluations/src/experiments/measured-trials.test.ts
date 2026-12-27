@@ -98,7 +98,7 @@ type ChatSpec = {
   prompt: string
   costMicros: number | undefined
   activeMs: number | undefined
-  isolation: string | undefined
+  access: string | undefined
 }
 
 type FakeChat = {
@@ -130,7 +130,7 @@ function fakeHosts(initialSupport: TrialAccessSupport) {
     effort?: string | null
     prompt: string
     limits?: { costMicros?: number; activeMs?: number }
-    isolation?: string
+    access?: string
   }): ChatSpec => ({
     workspaceId: input.workspaceId,
     agent: input.agent,
@@ -139,7 +139,7 @@ function fakeHosts(initialSupport: TrialAccessSupport) {
     prompt: input.prompt,
     costMicros: input.limits?.costMicros,
     activeMs: input.limits?.activeMs,
-    isolation: input.isolation
+    access: input.access
   })
   const hosts = {
     accessSupport: async () => ({
@@ -369,7 +369,7 @@ it('starts one isolated chat in the disposable workspace, held to the binding', 
       prompt: 'setup arm_a\n\ntask case_1',
       costMicros: BINDING.costMicros,
       activeMs: BINDING.activeMs,
-      isolation: 'no-personal-settings'
+      access: 'restricted'
     }
   ])
   expect(noted).toEqual([{ operationId: SEND.operationId, sessionId: 'session-1', problem: null }])

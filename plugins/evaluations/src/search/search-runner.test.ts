@@ -798,6 +798,138 @@ describe('what a worker and an evaluator may do', () => {
   })
 })
 
+describe('nature on resume', () => {
+  const wrongPorts = (swap: 'worker' | 'scorer' | 'both'): ScriptedSearch => {
+    const ports = new ScriptedSearch(RESULTS)
+    if (swap !== 'scorer') {
+      ports.worker.nature = 'measured'
+    }
+    if (swap !== 'worker') {
+      ports.scorer.nature = 'measured'
+    }
+    return ports
+  }
+
+  it('refuses a repeat opening through another nature, and replays through its own', () => {
+    const ports = new ScriptedSearch(RESULTS)
+    const first = open(ports, { operationId: 'nature-repeat' })
+    expect(first.ok).toBe(true)
+    const content = {
+      projectKey: PROJECT,
+      operationId: 'nature-repeat',
+      objective: objectiveOf({}),
+      baselineArtifact: BASELINE,
+      policy: RUNNING_POLICY,
+      baselineScore: simulated(BASELINE_SCORE)
+    }
+    const repeat = (using: ScriptedSearch) => createSearch(records, using, content, using.now)
+    expect(repeat(ports)).toEqual(first)
+    const wrong = wrongPorts('both')
+    expect(repeat(wrong)).toMatchObject({ ok: false, reasons: [{ code: 'nature_mismatch' }] })
+    expect(
+      createSearch(
+        records,
+        wrong,
+        { ...content, policy: { ...RUNNING_POLICY, seed: 'seed-2' } },
+        wrong.now
+      )
+    ).toMatchObject({ ok: false, reasons: [{ code: 'operation_conflict' }] })
+  })
+
+  it.each(['worker', 'scorer', 'both'] as const)(
+    'settles and starts nothing through a %s-swapped service, then resumes undisturbed',
+    async (swap) => {
+      const search = start()
+      await search.advance()
+      const before = search.state()
+      const sendsBefore = JSON.parse(JSON.stringify(search.sends()))
+      const wrong = wrongPorts(swap)
+      await expect(
+        advanceSearch(records, wrong, search.key, {
+          now: () => search.ports.now,
+          deadline: Infinity
+        })
+      ).rejects.toThrow('nature_mismatch')
+      expect(wrong.worker.starts).toEqual([])
+      expect(wrong.scorer.starts).toEqual([])
+      expect(wrong.worker.runs.size).toBe(0)
+      expect(wrong.scorer.runs.size).toBe(0)
+      expect(search.state()).toEqual(before)
+      expect(search.sends()).toEqual(sendsBefore)
+      await search.finish()
+      expect(outcomeOf(search)).toEqual(undisturbed)
+    }
+  )
+
+  it('starts nothing through another nature when a prepared send never got its answer', async () => {
+    const search = start()
+    failOnce(search, 'draft:start', 'lose-answer')
+    await search.advance()
+    expect(search.ports.worker.starts).toHaveLength(1)
+    const wrong = wrongPorts('both')
+    await expect(
+      advanceSearch(records, wrong, search.key, {
+        now: () => search.ports.now,
+        deadline: Infinity
+      })
+    ).rejects.toThrow('nature_mismatch')
+    expect(wrong.worker.starts).toEqual([])
+    expect(wrong.worker.runs.size).toBe(0)
+    await search.finish()
+    expect(outcomeOf(search)).toEqual(undisturbed)
+  })
+})
+
+describe('concurrent simulated lanes', () => {
+  it('dispatches two lanes at once, finishes out of order, and leaks nothing', async () => {
+    const justification = { bottleneck: 'drafting', evidenceIds: ['verdict-1'] }
+    const search = start({
+      limits: { attempts: 2 },
+      results: [
+        { recall: 0.9, cost: 1000 },
+        { recall: 0.92, cost: 1000 }
+      ],
+      policy: { workers: 2, justification }
+    })
+    const { worker } = search.ports
+    const usual = worker.scriptOf
+    worker.scriptOf = (request, given, index) => ({
+      ...usual(request, given, index),
+      ...(index === 0 ? { durationMs: 10 * MINUTE } : {})
+    })
+    await search.until(() => worker.runs.size === 2)
+    const [firstRun, secondRun] = [...worker.runs.values()]
+    if (!firstRun || !secondRun) {
+      throw new Error('runs_missing')
+    }
+    // Both lanes launched before either finished, and the second ends first.
+    expect(secondRun.startedAt).toBeLessThan(firstRun.endsAt)
+    expect(secondRun.endsAt).toBeLessThan(firstRun.endsAt)
+    await search.until(() => search.attempts()[1]?.state === 'scored', MINUTE)
+    // The second lane scored while the first was still drafting beside it.
+    expect(search.attempts()[0]).toMatchObject({ state: 'drafting' })
+    expect(search.ports.now).toBeLessThan(firstRun.endsAt)
+    await search.finish(MINUTE)
+    expect(outcomeOf(search)).toMatchObject({
+      drafts: 2,
+      checks: 2,
+      spend: [240, 0],
+      phase: 'frozen'
+    })
+    expect(search.sends().every(({ status }) => status === 'closed')).toBe(true)
+    expect(search.ports.working()).toBe(0)
+    // Siblings stay apart: distinct sessions and scratch, each given only its own parent.
+    const runs = [...worker.runs.values()]
+    expect(new Set(runs.map(({ reference }) => reference)).size).toBe(2)
+    expect(runs.map(({ given }) => given)).toEqual([BASELINE, BASELINE])
+    const scratchIds = search.sends().flatMap((send) => {
+      const request = searchRequestSchema.parse(send.request)
+      return request.kind === 'draft' ? [request.scratchId] : []
+    })
+    expect(new Set(scratchIds).size).toBe(2)
+  })
+})
+
 describe('opening a search', () => {
   const codes = (setup: Setup, change: (ports: ScriptedSearch) => void = () => {}) => {
     const ports = new ScriptedSearch(RESULTS)
@@ -825,8 +957,13 @@ describe('opening a search', () => {
       'bounds_not_enforced'
     ])
     const justification = { bottleneck: 'drafting', evidenceIds: ['verdict-1'] }
-    expect(codes({ policy: { workers: 2, justification } })).toEqual([
-      'parallel_search_unavailable'
-    ])
+    // Simulated services may run concurrent lanes; their scores can never qualify a candidate.
+    expect(codes({ policy: { workers: 2, justification } })).toEqual([])
+    expect(
+      codes({ baselineScore: BASELINE_SCORE, policy: { workers: 2, justification } }, (ports) => {
+        ports.worker.nature = 'measured'
+        ports.scorer.nature = 'measured'
+      })
+    ).toEqual(['parallel_search_unavailable'])
   })
 })

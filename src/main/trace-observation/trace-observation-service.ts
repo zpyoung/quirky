@@ -19,14 +19,16 @@ import {
   type TraceScopeRecord,
   type TraceScopeSettings
 } from './trace-control-store'
-import { collectTrace, namedCollectionOf, type CollectedTrace } from './collected-trace-events'
-import { traceEventPage, type TracePage, type TraceReadQuery } from './trace-event-page'
+import { collectedTraceOf, namedCollectionOf, type CollectedTrace } from './collected-trace-events'
+import * as retention from './trace-retention-control'
+import { tracePageOf, type TracePage, type TraceReadQuery } from './trace-event-page'
 import { staleReason } from './trace-event-time'
 import { failureName } from './trace-failure-name'
 import { TraceEventStore } from './trace-event-store'
 import {
   createTraceSanitizer,
   traceFingerprint,
+  traceHandles,
   traceScopeHandles,
   type TraceScopeHandles
 } from './trace-event-sanitizer'
@@ -87,6 +89,7 @@ export class TraceObservationService {
   private readonly dispatch: TraceStoreDispatch
   readonly readers: TraceReaders
   private readonly hostPurge: TraceHistoryPurge
+  private readonly retentionHostValue = retention.retentionHostOf(this, () => this.now())
   private control: TraceControlStore | null = null
   private events: TraceEventStore | null = null
   private opening: Promise<void> | null = null
@@ -137,10 +140,6 @@ export class TraceObservationService {
     this.grantListeners.forEach((listener) => listener({ project }))
   }
 
-  private scopeHandleOf(project: string, agent: string): string | null {
-    return traceScopeHandle(this.control, this.storedName.bind(this), project, agent)
-  }
-
   connectStore(adapter: TraceStoreAdapter): () => void {
     if (adapter.id === HOST_TRACE_STORE) {
       throw new Error('trace_store_already_connected')
@@ -179,7 +178,7 @@ export class TraceObservationService {
     if (!control) {
       throw new TraceObservationError('storage_unavailable')
     }
-    const handle = this.scopeHandleOf(project, agent)
+    const handle = traceScopeHandle(this.control, this.storedName.bind(this), project, agent)
     control.enable(project, agent, named, this.now())
     if (handle !== null) {
       this.notifyGrantChange(handle)
@@ -193,7 +192,7 @@ export class TraceObservationService {
   /** Ends collection, exports and agents' access now. History stays for a person to read or erase. */
   async stopCollecting(project: string, agent: string): Promise<TraceObservationScope> {
     const { control, grant } = await this.requireGrant(project, agent)
-    const handle = this.scopeHandleOf(project, agent)
+    const handle = traceScopeHandle(this.control, this.storedName.bind(this), project, agent)
     control.stop(grant.id, this.now())
     this.notifyGrantChange(handle ?? '')
     this.dispatch.abortCalls()
@@ -204,7 +203,7 @@ export class TraceObservationService {
    *  Waits for this host's copy, or with `waitMs` at most that long for every copy. */
   async erase(project: string, agent: string, waitMs = 0): Promise<TraceObservationScope> {
     const { control, grant } = await this.requireGrant(project, agent)
-    const handle = this.scopeHandleOf(project, agent)
+    const handle = traceScopeHandle(this.control, this.storedName.bind(this), project, agent)
     control.erase(grant, this.now())
     this.notifyGrantChange(handle ?? '')
     const purged = this.hostPurge.run()
@@ -243,7 +242,7 @@ export class TraceObservationService {
     }
     return {
       collection: grant.collection,
-      scope: await this.handles(this.requireKey(grant.collection), place),
+      scope: await traceHandles(this.requireKey(grant.collection), () => this.deps.hostId(), place),
       agreement
     }
   }
@@ -382,7 +381,7 @@ export class TraceObservationService {
 
   /** The open collection a chat is in, for the person or this host. */
   async collectedOfChat(record: TraceSessionCaller['record']): Promise<CollectedTrace> {
-    const { grant, place } = await this.admitHost(record)
+    const { grant, place } = await this.admit({ record, holdsProof: true })
     return this.collected(
       grant,
       grant.collection,
@@ -390,12 +389,32 @@ export class TraceObservationService {
     )
   }
 
+  /**
+   * Records the person's pin/deny attestation for one collection (and one chat, when
+   * named), at the revision they saw. Output names are fingerprinted here and only the
+   * fingerprints are kept. A closed collection refuses: its key is gone, so no handle
+   * recorded now could ever match its events.
+   */
+  setRetentionControl(input: Parameters<typeof retention.recordRetentionControl>[1]) {
+    return retention.recordRetentionControl(this.retentionHostValue, input)
+  }
+
+  /** Withdraws an attestation: the sets are unknown again, never silently empty. */
+  clearRetentionControl(input: Parameters<typeof retention.clearRetentionControlRecord>[1]) {
+    return retention.clearRetentionControlRecord(this.retentionHostValue, input)
+  }
+
+  /** The current pin/deny standing, tombstone included, or null when never recorded. */
+  retentionControlOf(input: Parameters<typeof retention.retentionControlOfRecord>[1]) {
+    return retention.retentionControlOfRecord(this.retentionHostValue, input)
+  }
+
   /** What a chat itself sent since a time, and whether nothing of that is missing here. */
   async sentByChat(
     record: TraceSessionCaller['record'],
     since: number
   ): Promise<CollectedTrace & { isWhole: boolean }> {
-    const { grant, place } = await this.admitHost(record)
+    const { grant, place } = await this.admit({ record, holdsProof: true })
     const { collection } = grant
     const session = this.storedName(collection, place.sessionId)
     const run = this.storedName(collection, session)
@@ -407,35 +426,20 @@ export class TraceObservationService {
     return { ...read, isWhole }
   }
 
-  /** No agent asks here, so the chat's own proof isn't needed. */
-  private admitHost(record: TraceSessionCaller['record']): Promise<Admission> {
-    return this.admit({ record, holdsProof: true })
-  }
-
   private async collected(
     grant: TraceScopeRecord,
     collection: string,
     session: string | null,
     { run, since = 0 }: { run?: string; since?: number } = {}
   ): Promise<CollectedTrace> {
-    const store = this.openEvents()
-    if (!store) {
-      throw new TraceObservationError('storage_unavailable')
-    }
-    return collectTrace(store, this.control, grant, collection, session, {
+    return collectedTraceOf(this.openEvents(), this.control, grant, collection, session, {
       run,
       receivedSince: Math.max(since, receivedSince(grant, this.now()))
     })
   }
 
   private page(grant: TraceScopeRecord, collection: string, query: TraceReadQuery): TracePage {
-    const store = this.openEvents()
-    if (!store) {
-      throw new TraceObservationError('storage_unavailable')
-    }
-    const { policyVersion } = grant
-    return traceEventPage(store, collection, query, {
-      policyVersion,
+    return tracePageOf(this.openEvents(), grant, collection, query, {
       receivedSince: receivedSince(grant, this.now())
     })
   }
@@ -465,7 +469,7 @@ export class TraceObservationService {
     return { grant, place }
   }
 
-  private async requireGrant(
+  async requireGrant(
     project: string,
     agent: string
   ): Promise<{ control: TraceControlStore; grant: TraceScopeRecord }> {
@@ -477,7 +481,7 @@ export class TraceObservationService {
     return { control, grant }
   }
 
-  private requireKey(collection: string): Buffer {
+  requireKey(collection: string): Buffer {
     const key = this.control?.collectionKey(collection)
     if (!key) {
       throw new TraceObservationError('collection_closed')
@@ -485,16 +489,19 @@ export class TraceObservationService {
     return key
   }
 
-  private async handles(key: Buffer, place: TraceSessionPlace): Promise<TraceScopeHandles> {
-    return traceScopeHandles(key, await this.deps.hostId(), place)
-  }
-
   private async sweep(): Promise<void> {
     try {
       if (await this.openControl()) {
         await this.hostPurge.run()
         this.applyLimits().forEach((change) =>
-          this.notifyGrantChange(this.scopeHandleOf(change.project, change.agent) ?? '')
+          this.notifyGrantChange(
+            traceScopeHandle(
+              this.control,
+              this.storedName.bind(this),
+              change.project,
+              change.agent
+            ) ?? ''
+          )
         )
         if (this.control && this.events) {
           forgetEmptyCollections(this.control, this.events)

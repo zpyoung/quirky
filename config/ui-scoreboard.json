@@ -2215,6 +2215,13 @@
       "runId": 52123243697,
       "specs": ["tests/e2e/evaluations-improvements.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "evaluations-loops-paired-shadow",
+      "sourceSha": "04a92140e85aed3c72ad4c49743bf44a4b06d27e",
+      "runId": 52129259044,
+      "specs": ["tests/e2e/evaluations-loops.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }

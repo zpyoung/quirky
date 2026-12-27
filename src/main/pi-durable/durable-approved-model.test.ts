@@ -148,6 +148,35 @@ describe('a model approved for the practice agent', () => {
     )
   })
 
+  it('lists in-process locality only for the practice model, never for approved endpoints', async () => {
+    await openHost(() => ({ text: 'Real words.' }))
+    await expect(approveModel()).resolves.toMatchObject({ result: { kind: 'saved' } })
+    await expect(
+      approveModel({ model: 'remote-model', endpoint: 'https://203.0.113.10/v1' })
+    ).resolves.toMatchObject({ result: { kind: 'saved' } })
+    await expect(
+      approveModel({
+        provider: 'openai',
+        model: 'key-model',
+        endpoint: undefined,
+        protocol: 'chat'
+      })
+    ).resolves.toMatchObject({ result: { kind: 'saved' } })
+    const options = piDurableModelAccess(testState.dir).options(PI_DURABLE_AGENT)
+    // The stand-in approval rides a loopback endpoint, which proves nothing: a local relay
+    // could forward anywhere, so no approved endpoint model claims locality.
+    expect(options.find(({ id }) => id === MODEL)).not.toHaveProperty('endpointLocality')
+    expect(options.find(({ id }) => id === 'custom/remote-model')).not.toHaveProperty(
+      'endpointLocality'
+    )
+    expect(options.find(({ id }) => id === 'openai/key-model')).not.toHaveProperty(
+      'endpointLocality'
+    )
+    expect(options).toContainEqual(
+      expect.objectContaining({ id: PRACTICE_MODEL_ID, endpointLocality: 'local' })
+    )
+  })
+
   it('refuses a model this host never approved, and sends nothing in its place', async () => {
     await openHost(() => ({ text: 'Real words.' }))
     await approveModel()

@@ -76,7 +76,7 @@ const refused = (reason: DecisionReason, isUnavailable: boolean): LaunchReply =>
  * The production trial launcher: one isolated chat per send, in a disposable copy of the case,
  * held to the binding's spend and time by the host's own limits. It starts nothing while the
  * probed guarantees or the binding do not hold at dispatch, and it never retries an unrestricted session:
- * `isolation` is part of every start, and a host that will not isolate refuses before dispatch.
+ * `access: 'restricted'` is part of every start, and a host that will not restrict refuses before dispatch.
  */
 export function measuredLauncher(deps: MeasuredLauncherDeps): TrialLauncher {
   const { hosts, contracts, projectKey, binding } = deps
@@ -152,7 +152,7 @@ export function measuredLauncher(deps: MeasuredLauncherDeps): TrialLauncher {
           effort: liveNow.effort,
           prompt: made.prompt,
           limits: { costMicros: liveNow.costMicros, activeMs: liveNow.activeMs },
-          isolation: 'no-personal-settings'
+          access: 'restricted'
         })
         .catch((error: unknown) => {
           // The chat may have started: say so unknown, and let the receipt lookup find it.

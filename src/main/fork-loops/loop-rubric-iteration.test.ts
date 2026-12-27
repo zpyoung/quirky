@@ -129,6 +129,15 @@ describe('a loop that a rubric judges', () => {
     expect(h.row().pauseDetail).toContain('quality unavailable (assessor_failed)')
   })
 
+  it('does not complete on a pass claim that quotes nothing real', async () => {
+    const invented = { sources: scored(1, 'The auditors confirmed every figure.', 'checks') }
+    const { h } = start(scriptedAssessor([invented, invented, invented, invented]))
+    await h.run()
+
+    expect(h.row()).toMatchObject({ state: 'paused', pauseReason: 'cap-iterations' })
+    expect(h.row().pauseDetail).toContain('quality unavailable (quote_not_found)')
+  })
+
   it('does not finish a queue on an unknown rubric', async () => {
     const { h } = start(
       { run: async () => ({ ok: false, error: 'offline' }) },

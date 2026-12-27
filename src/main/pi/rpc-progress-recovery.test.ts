@@ -45,8 +45,11 @@ const idle = { working: false, stopped: false, ended: false, compacting: false }
 type Offers = {
   guard?: () => Promise<PiProgressGuardState>
   consultAvailable?: boolean
+  consultThrows?: boolean
   checkpointPreview?: () => Promise<string | null>
+  checkpointThrows?: boolean
   priorEvidence?: string[]
+  priorThrows?: boolean
 }
 
 function setup(mode: PiProgressMode | (() => PiProgressMode), offers: Offers = {}) {
@@ -64,13 +67,32 @@ function setup(mode: PiProgressMode | (() => PiProgressMode), offers: Offers = {
     announce: (text) => said.push(text),
     ...(offers.consultAvailable === undefined
       ? {}
-      : { consultAvailable: () => offers.consultAvailable === true }),
+      : {
+          consultAvailable: () => {
+            if (offers.consultThrows === true) {
+              throw new Error('consult surface down')
+            }
+            return offers.consultAvailable === true
+          }
+        }),
     ...(offers.checkpointPreview === undefined
-      ? {}
+      ? offers.checkpointThrows === true
+        ? {
+            checkpointPreview: async () => {
+              throw new Error('checkpoint store down')
+            }
+          }
+        : {}
       : { checkpointPreview: offers.checkpointPreview }),
-    ...(offers.priorEvidence === undefined
-      ? {}
-      : { priorEvidence: () => offers.priorEvidence ?? [] }),
+    ...(offers.priorThrows === true
+      ? {
+          priorEvidence: () => {
+            throw new Error('journal down')
+          }
+        }
+      : offers.priorEvidence === undefined
+        ? {}
+        : { priorEvidence: () => offers.priorEvidence ?? [] }),
     ...(offers.guard === undefined
       ? {
           guard: async () => ({
@@ -151,6 +173,101 @@ describe('PiRpcProgressRecovery modes', () => {
       reason: 'evidence_unchanged'
     })
     expect(said).toHaveLength(1)
+  })
+
+  it('still advises once when prior journal evidence is unavailable', async () => {
+    const { observer, recovery, said } = setup('advise', { priorThrows: true })
+    failBash(observer, 'c1', 10)
+    failBash(observer, 'c2', 20)
+    failBash(observer, 'c3', 30)
+    expect(await recovery.atBoundary(idle)).toMatchObject({ kind: 'displayed', step: 'advice' })
+    expect(await recovery.atBoundary(idle)).toMatchObject({
+      kind: 'suppressed',
+      reason: 'evidence_unchanged'
+    })
+    expect(said).toHaveLength(1)
+  })
+
+  it('audits the per-objective guidance budget and stops at the limit', async () => {
+    const observer = new PiRpcProgressObserver('session-budget', {
+      workspacePath: '/host/folder'
+    })
+    const said: string[] = []
+    let now = 1_000
+    const recovery = new PiRpcProgressRecovery({
+      observer,
+      mode: 'recover',
+      announce: (text) => said.push(text),
+      guard: async () => ({
+        stopped: false,
+        mode: 'recover',
+        scope: observer.objectiveScope(),
+        verificationPending: false
+      }),
+      now: () => now,
+      cooldownMs: 60_000,
+      maxGuidancePerObjective: 1
+    })
+    failBash(observer, 'c1', 10)
+    failBash(observer, 'c2', 20)
+    failBash(observer, 'c3', 30)
+    expect(await recovery.atBoundary(idle)).toMatchObject({ kind: 'displayed', step: 'advice' })
+    failBash(observer, 'c4', 40)
+    now += 61_000
+    expect(await recovery.atBoundary(idle)).toMatchObject({
+      kind: 'suppressed',
+      step: 'alternative',
+      reason: 'guidance_limit'
+    })
+    expect(said).toHaveLength(1)
+    expect(recovery.decisions().map(({ kind }) => kind)).toEqual(['displayed', 'suppressed'])
+  })
+
+  it('ingests a verified improved delta at the boundary and recovers unverified spend', async () => {
+    const observer = new PiRpcProgressObserver('session-checkpoint', {
+      workspacePath: '/host/folder',
+      unverifiedMs: 60_000
+    })
+    const said: string[] = []
+    let delta: { delta: 'improved' | 'unchanged' | 'worse' | 'unknown'; reference: string } = {
+      delta: 'unknown',
+      reference: 'rev-1'
+    }
+    let liveScope = observer.objectiveScope()
+    const recovery = new PiRpcProgressRecovery({
+      observer,
+      mode: 'advise',
+      announce: (text) => said.push(text),
+      guard: async () => ({
+        stopped: false,
+        mode: 'advise',
+        scope: liveScope,
+        verificationPending: false,
+        checkpoint: delta
+      }),
+      now: () => 100_000,
+      cooldownMs: 60_000
+    })
+    failBash(observer, 'c1', 0)
+    failBash(observer, 'c2', 61_000)
+    expect(observer.findings()).toEqual([
+      expect.objectContaining({ pattern: 'spend-without-gain', status: 'open' })
+    ])
+    delta = { delta: 'improved', reference: 'rev-2' }
+    liveScope = 'foreign-scope'
+    expect(await recovery.atBoundary(idle)).toMatchObject({ kind: 'suppressed' })
+    expect(observer.findings()).toEqual([
+      expect.objectContaining({ pattern: 'spend-without-gain', status: 'open' })
+    ])
+    liveScope = observer.objectiveScope()
+    expect(await recovery.atBoundary(idle)).toMatchObject({
+      kind: 'suppressed',
+      reason: 'no_verified_finding'
+    })
+    expect(observer.findings()).toEqual([
+      expect.objectContaining({ pattern: 'spend-without-gain', status: 'recovered' })
+    ])
+    expect(said).toEqual([])
   })
 
   it('discards reserved guidance when observation is revoked', async () => {
@@ -400,10 +517,42 @@ describe('PiRpcProgressRecovery bounded offers', () => {
     expect(said.join('\n')).toContain('no consult surface is installed')
   })
 
+  it('falls back to advice when the consult lookup throws', async () => {
+    const { observer, recovery, said, advance } = setup('recover', {
+      consultAvailable: true,
+      consultThrows: true
+    })
+    failBash(observer, 'c1', 10)
+    failBash(observer, 'c2', 20)
+    const decisions = await climb(observer, recovery, advance, ['c3', 'c4', 'c5'])
+    expect(decisions.at(-1)).toMatchObject({
+      kind: 'fallback',
+      step: 'consult',
+      reason: 'consult_unavailable'
+    })
+    expect(said.join('\n')).toContain('no consult surface is installed')
+  })
+
   it('falls back honestly when no candidate checkpoint is recorded', async () => {
     const { observer, recovery, said, advance } = setup('recover', {
       consultAvailable: true,
       checkpointPreview: async () => null
+    })
+    failBash(observer, 'c1', 10)
+    failBash(observer, 'c2', 20)
+    const decisions = await climb(observer, recovery, advance, ['c3', 'c4', 'c5', 'c6', 'c7'])
+    expect(decisions.at(-1)).toMatchObject({
+      kind: 'fallback',
+      step: 'restore',
+      reason: 'no_checkpoint'
+    })
+    expect(said.join('\n')).toContain('no candidate checkpoint is recorded')
+  })
+
+  it('falls back honestly when the checkpoint lookup throws', async () => {
+    const { observer, recovery, said, advance } = setup('recover', {
+      consultAvailable: true,
+      checkpointThrows: true
     })
     failBash(observer, 'c1', 10)
     failBash(observer, 'c2', 20)

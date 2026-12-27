@@ -33,6 +33,12 @@ import { builtInPiRpcProfile, type PiRpcAgentProfile } from './rpc-agent-profile
 import { PiRpcAgentData } from './rpc-agent-data'
 import { PiRpcProgressObserver } from './rpc-progress-observer'
 import { PiRpcProgressRecovery, type PiProgressMode } from './rpc-progress-recovery'
+import {
+  createCheckpointDeltaTracker,
+  progressObservationAnnounce,
+  resolvePiProgressMode,
+  type PiCheckpointSnapshot
+} from './rpc-session-progress'
 import { PiRpcSubagents } from './rpc-subagents'
 import { PiRpcSubagentTranscripts } from './rpc-subagent-transcripts'
 import type { AgentChildWorkEvidence } from '../../shared/agent-status-child-work-evidence'
@@ -77,6 +83,12 @@ export type PiRpcSessionDeps = {
   consultAvailable?: () => boolean
   /** Real candidate-checkpoint preview text under the stable objective revision (#1713); null when none. */
   checkpointPreview?: (sessionId: string) => Promise<string | null>
+  /**
+   * Elapsed unverified ms the progress matcher reports as time-without-gain (FAB-53).
+   * Absent hosts keep the pattern off; no turn is started or steered by either value.
+   */
+  progressUnverifiedMs?: number | (() => number | null)
+  checkpointSnapshot?: (sessionId: string) => Promise<PiCheckpointSnapshot | null>
   /** Whether the check plan shows pending verification for this chat; null when unknown. */
   verificationPending?: (sessionId: string) => Promise<boolean | null>
 }
@@ -156,18 +168,8 @@ export class PiRpcSession {
       journal: () => sink.journalItems(),
       diagnostic: diagnose
     })
-    const resolveProgressMode = (): PiProgressMode => {
-      if (typeof deps.progressMode === 'function') {
-        return deps.progressMode()
-      }
-      if (deps.progressMode !== undefined) {
-        return deps.progressMode
-      }
-      if (typeof deps.progressObservation === 'function') {
-        return deps.progressObservation() ? 'observe' : 'off'
-      }
-      return deps.progressObservation === true ? 'observe' : 'off'
-    }
+    const resolveProgressMode = (): PiProgressMode => resolvePiProgressMode(deps)
+    const checkpointTracker = createCheckpointDeltaTracker(deps, input.identity.sessionId)
     const priorGuidanceTexts = (): string[] => {
       const texts: string[] = []
       try {
@@ -187,12 +189,12 @@ export class PiRpcSession {
           onEvent: () => this.trajectoryPublisher.publish(),
           onModeChanged: () => this.recovery?.syncMode(),
           workspacePath: launch.cwd ?? null,
+          unverifiedMs:
+            typeof deps.progressUnverifiedMs === 'function'
+              ? deps.progressUnverifiedMs()
+              : (deps.progressUnverifiedMs ?? null),
           enabled: () => resolveProgressMode() !== 'off',
-          announce: (text) => {
-            if (resolveProgressMode() !== 'off') {
-              this.lane.apply([{ type: 'activity', text }])
-            }
-          }
+          announce: progressObservationAnnounce(this.lane, resolveProgressMode)
         })
       : null
     this.trajectoryPublisher = trajectoryLivePublisher(
@@ -225,7 +227,10 @@ export class PiRpcSession {
           compacting: this.turns.isCompacting()
         })
       },
-      objectiveChanged: () => this.recovery?.newObjective(),
+      objectiveChanged: () => {
+        checkpointTracker.reset()
+        this.recovery?.newObjective()
+      },
       turnGuidance: () => this.recovery,
       dropped: diagnose,
       send: (frame) => this.connection.send(frame),
@@ -273,11 +278,13 @@ export class PiRpcSession {
             const verificationPending = deps.verificationPending
               ? await deps.verificationPending(input.identity.sessionId).catch(() => null)
               : null
+            const checkpoint = await checkpointTracker.delta(resolveProgressMode() !== 'off')
             return {
               stopped: this.turns.stopSignal.aborted,
               mode: resolveProgressMode(),
               scope: this.progress?.objectiveScope() ?? '',
               verificationPending,
+              checkpoint,
               ...this.turns.liveState()
             }
           },

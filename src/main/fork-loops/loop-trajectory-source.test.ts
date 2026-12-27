@@ -204,7 +204,11 @@ function harness(
     events,
     session: 'handle-1',
     coverage: { refused: 0, removed: 0, missing: 0 },
-    revoked: over.revoked ?? false
+    revoked: over.revoked ?? false,
+    pinEvidence: null,
+    pinRevision: null,
+    pinAsOfMs: null,
+    pinBranch: null
   }
   const service = {
     status: async () => ({

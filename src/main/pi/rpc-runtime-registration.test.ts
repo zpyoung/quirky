@@ -10,8 +10,12 @@ import type {
 } from '../../shared/pi-candidate-checkpoint'
 import {
   piCheckpointPreviewText,
-  type CandidateCheckpointPreviewHost
+  piCheckpointSnapshot,
+  PI_PROGRESS_UNVERIFIED_MS,
+  type CandidateCheckpointPreviewHost,
+  type PiCheckpointSnapshotHost
 } from './rpc-runtime-registration'
+import type { CheckEvidenceNow } from '../native-chat/check-plan/host-check-plan'
 
 const SESSION = 'session-1'
 
@@ -127,5 +131,160 @@ describe('piCheckpointPreviewText', () => {
       'candidate 1 would change 0 file(s)'
     )
     expect(list).toHaveBeenCalledWith({ sessionId: SESSION, objectiveRevision: 'host-obj-1' })
+  })
+})
+
+describe('piCheckpointSnapshot', () => {
+  const item = (id: string, title: string, status: string) =>
+    ({ id, title, status }) as unknown as CheckEvidenceNow['items'][number]
+
+  function evidenceOf(partial: Partial<CheckEvidenceNow>): CheckEvidenceNow {
+    return {
+      items: [
+        item('check:a', 'Unit A', 'passed'),
+        item('check:b', 'Unit B', 'failed'),
+        item('check:c', 'Unit C', 'pending')
+      ],
+      passedAt: { 'check:a': 100 },
+      failures: { 'check:b': { recordId: 'rec-1', text: 'boom' } },
+      input: 'tree-1',
+      claimed: [],
+      ...partial
+    }
+  }
+
+  const objectiveOf = async () => ({
+    current: { revision: 'obj-1', label: null, seq: 0, at: 0 },
+    objectives: []
+  })
+
+  const hostOf = (evidenceNow: () => Promise<CheckEvidenceNow>) => ({
+    checkPlan: { evidenceNow },
+    candidateCheckpoints: { objective: objectiveOf }
+  })
+
+  it('judges required identities from fresh execution evidence', async () => {
+    const host = hostOf(async () => evidenceOf({}))
+    const snap = await piCheckpointSnapshot(host, SESSION)
+    expect(snap?.objective).toBe('obj-1')
+    expect(snap?.outcomes).toEqual([
+      { id: 'check:a', status: 'passed', evidence: 'passed:100' },
+      { id: 'check:b', status: 'failed', evidence: 'failed:rec-1' },
+      { id: 'check:c', status: 'unknown', evidence: 'unknown:pending' }
+    ])
+    const reread = await piCheckpointSnapshot(host, SESSION)
+    expect(reread?.reference).toBe(snap?.reference)
+    const rerun = await piCheckpointSnapshot(
+      hostOf(async () => evidenceOf({ passedAt: { 'check:a': 200 } })),
+      SESSION
+    )
+    expect(rerun?.reference).not.toBe(snap?.reference)
+  })
+
+  it('never counts claimed or pre-objective passes', async () => {
+    const claimed = await piCheckpointSnapshot(
+      hostOf(async () => evidenceOf({ claimed: ['Unit A'] })),
+      SESSION
+    )
+    expect(claimed?.outcomes[0]).toMatchObject({ id: 'check:a', status: 'unknown' })
+    const objective = async () => ({
+      current: { revision: 'obj-2', label: null, seq: 1, at: 500 },
+      objectives: []
+    })
+    const stale = await piCheckpointSnapshot(
+      {
+        checkPlan: { evidenceNow: async () => evidenceOf({}) },
+        candidateCheckpoints: { objective }
+      },
+      SESSION
+    )
+    expect(stale?.outcomes[0]).toMatchObject({ id: 'check:a', status: 'unknown' })
+    const fresh = await piCheckpointSnapshot(
+      {
+        checkPlan: { evidenceNow: async () => evidenceOf({ passedAt: { 'check:a': 600 } }) },
+        candidateCheckpoints: { objective }
+      },
+      SESSION
+    )
+    expect(fresh?.outcomes[0]).toMatchObject({ id: 'check:a', status: 'passed' })
+  })
+
+  it('counts a failure only with its actual host record', async () => {
+    const unrecorded = await piCheckpointSnapshot(
+      hostOf(async () => evidenceOf({ failures: {} })),
+      SESSION
+    )
+    expect(unrecorded?.outcomes[1]).toEqual({
+      id: 'check:b',
+      status: 'unknown',
+      evidence: 'unknown:failed-unrecorded'
+    })
+  })
+
+  it('refuses without a real objective read on both sides of the evidence', async () => {
+    const noObjective = { checkPlan: { evidenceNow: async () => evidenceOf({}) } }
+    expect(
+      await piCheckpointSnapshot(noObjective as unknown as PiCheckpointSnapshotHost, SESSION)
+    ).toBeNull()
+    let reads = 0
+    const switching = async () => {
+      reads += 1
+      return {
+        current: { revision: reads === 1 ? 'obj-1' : 'obj-2', label: null, seq: 0, at: 0 },
+        objectives: []
+      }
+    }
+    const switched = await piCheckpointSnapshot(
+      {
+        checkPlan: { evidenceNow: async () => evidenceOf({}) },
+        candidateCheckpoints: { objective: switching }
+      },
+      SESSION
+    )
+    expect(switched).toBeNull()
+    expect(reads).toBe(2)
+  })
+
+  it('keeps the objective method on its receiver', async () => {
+    const state = {
+      current: { revision: 'obj-1', label: null, seq: 0, at: 0 },
+      objectives: [] as never[]
+    }
+    const checkpoints = {
+      calls: 0,
+      async objective(this: { calls: number }) {
+        this.calls += 1
+        return state
+      }
+    }
+    const snap = await piCheckpointSnapshot(
+      { checkPlan: { evidenceNow: async () => evidenceOf({}) }, candidateCheckpoints: checkpoints },
+      SESSION
+    )
+    expect(snap?.objective).toBe('obj-1')
+    expect(checkpoints.calls).toBe(2)
+  })
+
+  it('is unknown when evidence is unavailable', async () => {
+    expect(await piCheckpointSnapshot(null, SESSION)).toBeNull()
+    const broken = hostOf(async () => {
+      throw new Error('down')
+    })
+    expect(await piCheckpointSnapshot(broken, SESSION)).toBeNull()
+    const unjudged = await piCheckpointSnapshot(
+      hostOf(async () => evidenceOf({ input: null })),
+      SESSION
+    )
+    expect(unjudged).toBeNull()
+    const skippedOnly = await piCheckpointSnapshot(
+      hostOf(async () => evidenceOf({ items: [item('check:a', 'Unit A', 'skipped')] })),
+      SESSION
+    )
+    expect(skippedOnly).toBeNull()
+  })
+
+  it('names a positive observation-only elapsed-time threshold', () => {
+    expect(Number.isFinite(PI_PROGRESS_UNVERIFIED_MS)).toBe(true)
+    expect(PI_PROGRESS_UNVERIFIED_MS).toBeGreaterThan(0)
   })
 })

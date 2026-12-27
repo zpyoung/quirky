@@ -407,11 +407,22 @@ export function createProgressObserver(options) {
     const key = keyOf(event.scope, event.actor)
     let win = spends.get(key)
     if (!win) {
-      win = { ids: [], attempts: [], usd: 0, usdMissing: false, firstAt: event.at, finding: null }
+      win = {
+        scope: event.scope,
+        ids: [],
+        attempts: [],
+        usd: 0,
+        usdMissing: false,
+        checkKnown: false,
+        firstAt: event.at,
+        finding: null
+      }
       evict(spends, key, win)
     }
     pushId(win.ids, event.id)
     pushAttempt(win.attempts, event.attempt)
+    // Latest evidence wins: one old known event must not qualify later unknown evidence.
+    win.checkKnown = event.checkDelta !== 'unknown'
     if (event.costUsd === null) {
       win.usdMissing = true
       if (opts.maxUnverifiedUsd !== null) {
@@ -425,8 +436,12 @@ export function createProgressObserver(options) {
     }
 
     if (win.finding) {
-      if (win.usdMissing) {
-        win.finding.missingEvidence = unique([...win.finding.missingEvidence, 'cost'])
+      if (win.usdMissing || !win.checkKnown) {
+        win.finding.missingEvidence = unique([
+          ...win.finding.missingEvidence,
+          ...(win.usdMissing ? ['cost'] : []),
+          ...(win.checkKnown ? [] : ['check-delta'])
+        ])
       }
       changed.push(touch(win.finding, event))
       return
@@ -439,11 +454,14 @@ export function createProgressObserver(options) {
       event.at !== null &&
       event.at - win.firstAt >= opts.maxUnverifiedMs
     if ((usdHit || msHit) && win.ids.length >= 2) {
-      const missing = win.usdMissing ? ['cost'] : []
+      const missing = [
+        ...(win.usdMissing ? ['cost'] : []),
+        ...(win.checkKnown ? [] : ['check-delta'])
+      ]
       win.finding = create(
         'spend-without-gain',
         event,
-        win.usdMissing ? 'low' : 'medium',
+        win.usdMissing || !win.checkKnown ? 'low' : 'medium',
         'spend_without_gain',
         missing
       )
@@ -587,6 +605,12 @@ export function createProgressObserver(options) {
     }
     if (event.kind === 'wait') {
       clearScopeRuns(event.scope, 'external-wait')
+      // A known external delay is not unverified spend: the spend window restarts after it.
+      for (const [key, win] of spends) {
+        if (win.scope === event.scope) {
+          spends.delete(key)
+        }
+      }
       return changed
     }
     const improved = event.checkDelta === 'improved'
@@ -598,8 +622,18 @@ export function createProgressObserver(options) {
         'unchanged-read'
       ])
       clearScopeRuns(event.scope, 'gain')
-      approaches.delete(keyOf(event.scope, event.actor))
-      spends.delete(keyOf(event.scope, event.actor))
+      // A verified gain counts for the objective whoever observed it: every actor's
+      // spend window and approach runs in this scope restart, not only the observer's.
+      for (const key of approaches.keys()) {
+        if (JSON.parse(key)[0] === event.scope) {
+          approaches.delete(key)
+        }
+      }
+      for (const [key, win] of spends) {
+        if (win.scope === event.scope) {
+          spends.delete(key)
+        }
+      }
     }
     const countableFailure =
       event.outcome === 'failed' && (event.kind === 'command' || event.kind === 'check')

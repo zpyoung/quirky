@@ -16,6 +16,7 @@ import {
   createCodexStructuredLaunchResolver
 } from '../runtime/structured-agent-launch-composition.test-support'
 import { CLAUDE_ISOLATION } from './claude-isolated-launch'
+import { heldForkSeed } from '../runtime/rpc/methods/structured-agent-session-fork-seed'
 
 const SESSION_ID = 'quirky-session-1'
 
@@ -270,6 +271,99 @@ describe('an isolated Claude launch', () => {
     await expect(launch({}, record(), false)).rejects.toMatchObject(refusal)
     workspace = root
     await expect(launch()).rejects.toMatchObject(refusal)
+  })
+
+  it('refuses a restricted launch in a worktree of another repository', async () => {
+    const restricted = record({
+      launchBounds: {
+        v: 1,
+        isIsolated: true,
+        access: 'restricted',
+        disposablePath: workspace,
+        costMicros: 1_000_000
+      }
+    })
+    await expect(launch({}, restricted)).rejects.toMatchObject({
+      name: 'AgentSessionPreSpawnError',
+      reason: 'isolationUnavailable'
+    })
+  })
+
+  it('holds a restricted launch to its own folder: no siblings, no delivery socket, no Git writes out', async () => {
+    workspace = join(home, 'copies', 'arm-1')
+    mkdirSync(join(home, 'copies', 'arm-2'), { recursive: true })
+    mkdirSync(workspace, { recursive: true })
+    git(workspace, 'init', '--quiet')
+    const restricted = record({
+      launchBounds: {
+        v: 1,
+        isIsolated: true,
+        access: 'restricted',
+        disposablePath: workspace,
+        costMicros: 1_000_000
+      }
+    })
+    const { env } = await launch({}, restricted)
+    const { sandbox } = settingsOf(await launch({}, restricted))
+    expect(sandbox?.network?.allowUnixSockets).toEqual([])
+    expect(sandbox?.filesystem?.denyRead).toEqual(
+      expect.arrayContaining([home, join(home, 'copies')])
+    )
+    expect(sandbox?.filesystem?.allowWrite).toEqual(
+      expect.arrayContaining([workspace, join(workspace, '.git', 'objects')])
+    )
+    expect(sandbox?.filesystem?.allowWrite).not.toContain(join(project, '.git', 'objects'))
+    expect(sandbox?.filesystem?.allowRead).not.toContain(join(project, '.git'))
+    expect(sandbox?.filesystem?.allowRead).not.toContain(join(home, 'tools', 'bin'))
+    const run = (...args: string[]) =>
+      execFileSync('git', args, { cwd: workspace, env, stdio: 'pipe' }).toString()
+    run('config', 'user.name', 'Ada')
+    run('config', 'user.email', 'ada@example.com')
+    run('commit', '--quiet', '--allow-empty', '-m', 'Work')
+    expect(() => run('push', 'https://token@127.0.0.1:1/a.git', 'HEAD')).toThrow(
+      "transport 'https' not allowed"
+    )
+  })
+
+  it('refuses a restricted launch retargeted to another self-contained folder', async () => {
+    workspace = join(home, 'copies', 'arm-2')
+    mkdirSync(workspace, { recursive: true })
+    git(workspace, 'init', '--quiet')
+    const restricted = record({
+      launchBounds: {
+        v: 1,
+        isIsolated: true,
+        access: 'restricted',
+        disposablePath: join(home, 'copies', 'arm-1'),
+        costMicros: 1_000_000
+      }
+    })
+    await expect(launch({}, restricted)).rejects.toMatchObject({
+      name: 'AgentSessionPreSpawnError',
+      reason: 'isolationUnavailable'
+    })
+  })
+
+  it('keeps the approved folder in a fork of a restricted chat', async () => {
+    const restricted = record({
+      launchBounds: {
+        v: 1,
+        isIsolated: true,
+        access: 'restricted',
+        disposablePath: workspace,
+        costMicros: 1_000_000
+      }
+    })
+    const seed = heldForkSeed(
+      restricted,
+      { variable: 'CLAUDE_CONFIG_DIR', path: configDir },
+      undefined
+    )
+    expect(seed?.launchBounds).toMatchObject({
+      isIsolated: true,
+      access: 'restricted',
+      disposablePath: workspace
+    })
   })
 
   it('leaves another chat as it was', async () => {

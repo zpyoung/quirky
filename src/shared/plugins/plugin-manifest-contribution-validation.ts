@@ -329,6 +329,7 @@ export function validateApi2HostContracts(
     ['sessions.limits', 'sessions.chats'],
     ['sessions.isolated', 'sessions.chats'],
     ['sessions.readOnly', 'sessions.chats'],
+    ['sessions.restricted', 'sessions.chats'],
     ['sessions.continue', 'sessions.chats'],
     ['ownerApprovals.updates', 'ownerApprovals'],
     ['ownerApprovals.acknowledge', 'ownerApprovals'],

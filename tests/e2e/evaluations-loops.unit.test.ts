@@ -12,6 +12,19 @@ import {
   recommendLoopPolicy,
   type LoopRecommendation
 } from '../../plugins/evaluations/src/loops/loop-recommendation'
+import {
+  buildLoopPolicyCandidate,
+  loopPolicyCandidateDigest,
+  type LoopPolicyCandidate
+} from '../../plugins/evaluations/src/loops/loop-policy-candidate'
+import { policyOf } from '../../plugins/evaluations/src/loops/loop-cohorts'
+import { loopArmPolicySchema } from '../../plugins/evaluations/src/loops/loop-paired-run'
+import {
+  createLoopPairedRun,
+  loopPairedComparisonSchema,
+  type LoopPairedComparison,
+  type LoopPairedRun
+} from '../../plugins/evaluations/src/loops/loop-paired-run'
 import type { LoopSyncState } from '../../plugins/evaluations/src/loops/loop-store'
 import { decisionReasons } from '../../plugins/evaluations/src/ui/decision-reasons.js'
 import { outcomesPanel } from '../../plugins/evaluations/src/ui/outcomes-panel.js'
@@ -69,6 +82,13 @@ const unlinked = (loopId: string, summary?: Parameters<typeof judgedLoop>[2]): J
 let loops: JudgedLoop[]
 let sync: LoopSyncState | null
 let storedRecommendations: readonly LoopRecommendation[]
+let storedCandidates: LoopPolicyCandidate[]
+let storedRuns: LoopPairedRun[]
+let storedComparisons: LoopPairedComparison[]
+let storedFoldersByRun: Record<
+  string,
+  { workspaceId: string; arm: string; caseKey: string | null; path: string | null }[]
+>
 let storedFamilyOf: ReadonlyMap<string, string>
 let storedPolicyChoices: ReadonlyMap<string, string>
 let isPaired: boolean
@@ -80,6 +100,10 @@ let said: string
 beforeEach(() => {
   loops = [unlinked('a')]
   storedRecommendations = []
+  storedCandidates = []
+  storedRuns = []
+  storedComparisons = []
+  storedFoldersByRun = {}
   storedFamilyOf = new Map()
   storedPolicyChoices = new Map()
   sync = complete
@@ -129,6 +153,10 @@ async function open(first = 'loops.notMeasured') {
               isObserving: true,
               hasRule,
               recommendations: storedRecommendations,
+              candidates: storedCandidates,
+              pairedRuns: storedRuns,
+              comparisons: storedComparisons,
+              openFoldersByRun: storedFoldersByRun,
               familyOf: storedFamilyOf,
               familyDigest: FAMILY_DIGEST,
               ruleDigest: RULE_DIGEST,
@@ -485,4 +513,277 @@ it('says why a withdrawn setup cannot be recommended again', async () => {
   answer = () => ({ ok: false, reasons: [{ code: 'loop_policy_withdrawn', subject: null }] })
   await click('Request a recommendation')
   await vi.waitFor(() => expect(said).toContain('this setup was withdrawn'))
+})
+
+it('pins a candidate and shows its paired run and derived comparison', async () => {
+  const { loops: cohort, recommendation } = qualifiedCohort()
+  loops = cohort
+  storedRecommendations = [recommendation]
+  const [baseline] = recommendation.alternatives
+  if (!baseline) {
+    throw new Error('expected a baseline alternative')
+  }
+  const built = buildLoopPolicyCandidate({
+    projectKey: 'folder:/work/notes',
+    recommendation,
+    baselinePolicyDigest: baseline.policyDigest,
+    freeze: {
+      freezeId: 'freeze-render-1',
+      number: 1,
+      members: [
+        { caseKey: 'case-a', revision: 1, digest: 'c'.repeat(64), partition: 'validation' },
+        { caseKey: 'case-b', revision: 1, digest: 'd'.repeat(64), partition: 'validation' }
+      ],
+      shortfalls: []
+    },
+    partition: 'validation',
+    scoring: { id: 'outcome-rule', revision: 1, digest: RULE_DIGEST },
+    limits: {
+      currency: 'USD',
+      costMicros: 5_000_000,
+      activeMs: 3_600_000,
+      trialTimeoutMs: 1_800_000,
+      maximumRepairs: 0
+    },
+    minimumUnits: 1,
+    author: { kind: 'user', id: 'owner' },
+    reviewer: {
+      actor: { kind: 'user', id: 'owner' },
+      decisionId: 'owner-review-render',
+      decidedAt: LOOP_START,
+      expiresAt: LOOP_START + 86_400_000
+    },
+    now: LOOP_START,
+    loops: cohort,
+    isHistoryComplete: true,
+    familyOf: storedFamilyOf,
+    familyDigest: FAMILY_DIGEST,
+    ruleDigest: RULE_DIGEST,
+    withdrawnScopes: [],
+    selectedPolicyDigest: null
+  })
+  if (!built.ok) {
+    throw new Error(`expected a candidate, got ${JSON.stringify(built.reasons)}`)
+  }
+  const candidate = built.candidate
+  storedCandidates = [candidate]
+  const baselineSummary = cohort.find(
+    (loop) => loop.summary?.policy.sessionPolicy === 'continue'
+  )?.summary
+  if (!baselineSummary) {
+    throw new Error('expected a continue-policy baseline loop')
+  }
+  const run = createLoopPairedRun({
+    runId: 'looprun-render-1',
+    candidate,
+    candidateDigest: loopPolicyCandidateDigest(candidate),
+    datasetExperimentId: 'experiment-render-1',
+    cases: candidate.cases.map((pinnedCase, index) => ({ ...pinnedCase, taskId: `task-${index}` })),
+    baselinePolicy: loopArmPolicySchema.parse(policyOf(baselineSummary)),
+    candidatePolicy: loopArmPolicySchema.parse(candidate.policy),
+    now: LOOP_START
+  })
+  const comparison = loopPairedComparisonSchema.parse({
+    version: 1,
+    kind: 'loop-paired-comparison',
+    isActive: false,
+    adoption: 'none',
+    runId: run.runId,
+    candidateDigest: run.candidateDigest,
+    projectKey: 'folder:/work/notes',
+    derivedAt: LOOP_START,
+    pairs: [
+      {
+        caseKey: 'case-a',
+        baseline: {
+          status: 'failed',
+          hiddenTestsPassed: false,
+          constraints: [{ status: 'failed' }],
+          costMicros: 100,
+          durationMs: 10,
+          overLimit: false
+        },
+        candidate: {
+          status: 'passed',
+          hiddenTestsPassed: true,
+          constraints: [{ status: 'passed' }],
+          costMicros: 100,
+          durationMs: 10,
+          overLimit: false
+        },
+        omittedReason: null
+      }
+    ],
+    summary: {
+      plannedPairs: 2,
+      completePairs: 1,
+      omittedPairs: 1,
+      baselinePassed: 0,
+      candidatePassed: 1,
+      baselineTimeouts: 0,
+      candidateTimeouts: 0,
+      overLimitAttempts: 0
+    }
+  })
+  await open()
+  await shows(t('loops.candHeading'))
+  // Limits wording is exact and honest: owner-stated, not enforced, validation
+  // only, and the minimum completes pairs rather than qualifying anything.
+  await shows('owner-stated and not enforced')
+  await shows('Validation cases only')
+  expect(text()).not.toContain('measured holdout')
+  expect(text()).not.toContain('measured')
+  const fillPrep = (suffix: string, value: string) => {
+    const input = document.querySelector(`input[id^="prep-${suffix}-"]`)
+    if (input) {
+      Object.defineProperty(input, 'value', { value, configurable: true })
+    }
+  }
+  fillPrep('cost', '5')
+  fillPrep('minutes', '60')
+  fillPrep('repairs', '0')
+  fillPrep('minimum', '1')
+  fillPrep('decision', 'owner-review-render')
+  fillPrep('days', '30')
+  await click(t('loops.candPrepare'))
+  // The UI-produced payload carries no caller-invented constraints: required
+  // checks are derived server-side from the pinned cases (see command tests).
+  await vi.waitFor(() =>
+    expect(
+      acts.some(
+        (item) =>
+          typeof item === 'object' &&
+          item !== null &&
+          'action' in item &&
+          item.action === 'prepare-loop-candidate'
+      )
+    ).toBe(true)
+  )
+  const prepareAct = acts.find(
+    (item) =>
+      typeof item === 'object' &&
+      item !== null &&
+      'action' in item &&
+      item.action === 'prepare-loop-candidate'
+  )
+  expect(prepareAct).not.toHaveProperty('criticalConstraints')
+  await vi.waitFor(() =>
+    expect(acts).toContainEqual(
+      expect.objectContaining({
+        action: 'prepare-loop-candidate',
+        projectKey: 'folder:/work/notes',
+        minimumUnits: 1,
+        reviewerDecisionId: 'owner-review-render',
+        limits: expect.objectContaining({
+          currency: 'USD',
+          costMicros: 5_000_000,
+          activeMs: 3_600_000,
+          trialTimeoutMs: 3_600_000,
+          maximumRepairs: 0
+        })
+      })
+    )
+  )
+  await click(t('loops.pairedStart'))
+  await vi.waitFor(() =>
+    expect(acts).toContainEqual(
+      expect.objectContaining({
+        action: 'start-loop-paired-run',
+        candidateDigest: loopPolicyCandidateDigest(candidate)
+      })
+    )
+  )
+  // With a run open, no second Start is offered for the same candidate.
+  storedRuns = [run]
+  storedFoldersByRun = {
+    [run.runId]: [
+      { workspaceId: 'ws-1', arm: 'candidate', caseKey: 'case-a', path: '/tmp/attempts/ws-1' }
+    ]
+  }
+  await open()
+  await shows(t('loops.pairedHeading'))
+  await shows(t('loops.pairedAbandon'))
+  expect(
+    [...document.querySelectorAll('button')].map((button) => button.textContent)
+  ).not.toContain(t('loops.pairedStart'))
+  const endedSelect = document.getElementById('take-ended-ws-1')
+  if (endedSelect) {
+    Object.defineProperty(endedSelect, 'value', { value: 'answered', configurable: true })
+  }
+  await click(t('loops.pairedTake'))
+  await vi.waitFor(() =>
+    expect(acts).toContainEqual(
+      expect.objectContaining({
+        action: 'take-loop-attempt',
+        runId: run.runId,
+        workspaceId: 'ws-1',
+        ended: 'answered',
+        durationMs: null,
+        spendMicros: null,
+        isNewSession: false
+      })
+    )
+  )
+  await click(t('loops.pairedAbandon'))
+  await vi.waitFor(() =>
+    expect(acts).toContainEqual(
+      expect.objectContaining({
+        action: 'abandon-loop-attempt',
+        runId: run.runId,
+        workspaceId: 'ws-1'
+      })
+    )
+  )
+  await click(t('loops.pairedDerive'))
+  await vi.waitFor(() =>
+    expect(acts).toContainEqual(
+      expect.objectContaining({ action: 'derive-loop-comparison', runId: run.runId })
+    )
+  )
+  await click(t('loops.pairedDerive'))
+  await vi.waitFor(() =>
+    expect(
+      acts.filter(
+        (item) =>
+          typeof item === 'object' &&
+          item !== null &&
+          'action' in item &&
+          item.action === 'derive-loop-comparison'
+      )
+    ).toHaveLength(2)
+  )
+  // Completed runs offer no new work: Open, Score and Derive buttons are gone,
+  // while the immutable comparison itself remains readable.
+  storedComparisons = [comparison]
+  await open()
+  await shows(
+    t('loops.pairedResult', {
+      complete: 1,
+      planned: 2,
+      candidatePassed: 1,
+      baselinePassed: 0,
+      omitted: 1
+    })
+  )
+  const completedLabels = [...document.querySelectorAll('button')].map(
+    (button) => button.textContent
+  )
+  expect(completedLabels).not.toContain(t('loops.pairedOpen'))
+  expect(completedLabels).not.toContain(t('loops.pairedScore'))
+  expect(completedLabels).not.toContain(t('loops.pairedDerive'))
+  expect(completedLabels).not.toContain(t('loops.pairedAbandonRun'))
+  // An invalid run (drifted arm setup) shows cleanup instead of folders: the
+  // panel offers abandoning the run itself and exposes no folder path.
+  storedRuns = [
+    { ...run, arms: { ...run.arms, baseline: { ...run.arms.baseline, steps: ['bogus'] } } }
+  ]
+  await open()
+  await shows(t('loops.pairedAbandonRun'))
+  expect(text()).not.toContain('/tmp/attempts/ws-1')
+  await click(t('loops.pairedAbandonRun'))
+  await vi.waitFor(() =>
+    expect(acts).toContainEqual(
+      expect.objectContaining({ action: 'abandon-loop-paired-run', runId: run.runId })
+    )
+  )
 })

@@ -1,7 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { configurationDigest, type Actor } from '../evidence/evidence-records'
+import { evaluationVerdictDigest } from '../evidence/evaluation-verdict'
 import type { EvaluationVerdict } from '../evidence/evaluation-verdict'
 import { fixtureDigest, fixturePlan, scored } from '../experiments/experiment-fixtures'
+import {
+  bindingDigestOf,
+  measuredBindingOf,
+  saveMeasuredBinding,
+  saveMeasuredTrial
+} from '../experiments/measured-approval'
+import { TRIAL_CONTRACTS, type TrialAccessSupport } from '../experiments/measured-guarantees'
 import { openRun } from '../experiments/experiment-run'
 import { storedVerdicts } from '../experiments/experiment-results'
 import { advanceExperiment, openExperiment } from '../experiments/experiment-runner'
@@ -25,11 +33,84 @@ import {
   rollbackDeployment,
   stopDeployment
 } from './deployment-store'
+import type { CurrentProviderObservation } from './deployment-observation'
 import { qualificationBlockers } from './qualification'
 
 const revision = (id: string) => ({ id, revision: 1, digest: fixtureDigest(id) })
 const author: Actor = { kind: 'user', id: 'author-1' }
 const reviewer: Actor = { kind: 'user', id: 'owner-1' }
+
+// Synthetic fixtures: a fake-probe binding chain for store tests, never measured evidence.
+// Tests that expect a live assignment must save the matching binding first (`saveBinding`).
+const SYNTHETIC_SUPPORT: TrialAccessSupport = {
+  isolated: true,
+  workspaceWrites: 'confined',
+  filesOutsideWorkspace: 'denied',
+  hardCostCap: true
+}
+const bindingFixture = () =>
+  measuredBindingOf({
+    planDigest: fixtureDigest('plan'),
+    datasetExperimentId: 'dataset-1',
+    agent: 'omp',
+    model: 'synthetic-model',
+    effort: null,
+    costMicros: 1_000,
+    activeMs: 60_000,
+    probe: {
+      contracts: Object.fromEntries(TRIAL_CONTRACTS.map((name) => [name, 1])),
+      support: SYNTHETIC_SUPPORT
+    },
+    by: reviewer,
+    at: 100,
+    expiresAt: 100_000
+  })
+const syntheticObservation = (
+  verdict: EvaluationVerdict = verdictOf()
+): CurrentProviderObservation => ({
+  projectKey: 'folder:/work',
+  experimentId: verdict.experimentId,
+  verdictId: verdict.id,
+  verdictDigest: evaluationVerdictDigest(verdict),
+  planDigest: verdict.planDigest,
+  providersDigest: verdict.basis.providers ?? fixtureDigest('providers'),
+  bindingDigest: bindingDigestOf(bindingFixture()),
+  agent: 'omp',
+  model: 'synthetic-model',
+  sessionId: 'session-fixture-1',
+  observedAt: 0
+})
+const saveBinding = (store: EvaluationRecords): void => {
+  store.transaction(() => {
+    const binding = bindingFixture()
+    saveMeasuredBinding({ records: store, projectKey: 'folder:/work' }, 'experiment-1', binding)
+    saveMeasuredTrial(
+      { records: store, projectKey: 'folder:/work' },
+      {
+        version: 1,
+        experimentId: 'experiment-1',
+        sendOperationId: 'send-1',
+        trialOperationId: 'trial-1',
+        ordinal: 0,
+        caseId: 'case-1',
+        armId: 'candidate-1',
+        repeat: 1,
+        workspaceId: 'workspace-1',
+        bindingDigest: bindingDigestOf(binding),
+        hostWorkspaceId: 'host-ws-1',
+        sessionId: 'session-fixture-1',
+        model: 'synthetic-model',
+        phase: 'sealed',
+        problem: null,
+        spendMicros: 1,
+        durationMs: 1,
+        inputDigest: fixtureDigest('input'),
+        at: 100
+      },
+      true
+    )
+  })
+}
 
 const candidateRef = {
   id: 'candidate-1',
@@ -247,6 +328,7 @@ describe('shadow, trial and rollback', () => {
       reasons: [{ code: 'deployment_changed' }]
     })
 
+    saveBinding(records)
     const shadowed = assignUnit(records, key, 'run-1', reviewer, 300, null, false)
     expect(shadowed).toMatchObject({ ok: true, assignment: { arm: 'shadow' } })
     expect(
@@ -286,7 +368,7 @@ describe('shadow, trial and rollback', () => {
         `run-trial-${index}`,
         reviewer,
         400 + index,
-        fixtureDigest('providers'),
+        syntheticObservation(),
         false
       )
       // Every admission is asserted, and each unit completes before the next is admitted:
@@ -313,10 +395,10 @@ describe('shadow, trial and rollback', () => {
     // Critical trajectory: a pending live unit blocks the next admission, its critical
     // outcome stops the deployment and restores the prior selection.
     expect(
-      assignUnit(records, key, 'run-critical', reviewer, 450, fixtureDigest('providers'), false)
+      assignUnit(records, key, 'run-critical', reviewer, 450, syntheticObservation(), false)
     ).toMatchObject({ ok: true })
     expect(
-      assignUnit(records, key, 'run-blocked', reviewer, 460, fixtureDigest('providers'), false)
+      assignUnit(records, key, 'run-blocked', reviewer, 460, syntheticObservation(), false)
     ).toMatchObject({
       ok: false,
       reasons: [{ code: 'deployment_active_time_unknown' }]
@@ -364,7 +446,7 @@ describe('shadow, trial and rollback', () => {
     })
     expect(approveLiveTrial(records, lateKey, reviewer, 620, false)).toMatchObject({ ok: true })
     expect(
-      assignUnit(records, lateKey, 'run-late', reviewer, 630, fixtureDigest('providers'), false)
+      assignUnit(records, lateKey, 'run-late', reviewer, 630, syntheticObservation(), false)
     ).toMatchObject({ ok: true })
     expect(rollbackDeployment(records, lateKey, reviewer, 640)).toMatchObject({
       ok: true,
@@ -387,34 +469,41 @@ describe('shadow, trial and rollback', () => {
     expect(state?.events.map(({ type }) => type)).toContain('rolled-back')
   })
 
-  it('persists its stop when providers drift, approval expires or the window closes', () => {
-    // Drift: the refusal must leave the stopped, prior-selected state behind, not a clone.
+  it('persists its stop when approval expires or the window closes', () => {
+    // Opening pin: evidence measured under other providers than the pinned ones cannot
+    // qualify, and the refusal neither stops the shadow deployment nor moves its units.
     const driftKey = deploymentKey('folder:/work', 'deployment-drift')
-    openDeployment(records, 'folder:/work', frozenPlan({ deploymentId: 'deployment-drift' }), 200)
     const providersA = fixtureDigest('providers-a')
-    const providersB = fixtureDigest('providers-b')
-    expect(assignUnit(records, driftKey, 'run-a', reviewer, 300, providersA, false)).toMatchObject({
+    expect(
+      openDeployment(
+        records,
+        'folder:/work',
+        frozenPlan({ deploymentId: 'deployment-drift' }),
+        200,
+        providersA
+      )
+    ).toMatchObject({ ok: true, isNew: true })
+    expect(assignUnit(records, driftKey, 'run-a', reviewer, 300, null, false)).toMatchObject({
       ok: true,
-      assignment: { arm: 'shadow' }
+      assignment: { arm: 'shadow', providersDigest: null }
     })
-    expect(assignUnit(records, driftKey, 'run-b', reviewer, 310, providersB, false)).toMatchObject({
+    expect(qualifyDeployment(records, driftKey, verdictOf(), reviewer, 310)).toMatchObject({
       ok: false,
       reasons: [{ code: 'deployment_provider_drift' }]
     })
     expect(loadDeployment(records, driftKey)?.state).toMatchObject({
-      phase: 'stopped',
+      phase: 'shadow',
       selectionDigest: priorDigest,
-      stopReason: { code: 'deployment_provider_drift', subject: providersB }
+      qualified: null
     })
-    expect(assignUnit(records, driftKey, 'run-c', reviewer, 320, providersA, false)).toMatchObject({
-      ok: false,
-      reasons: [{ code: 'deployment_stopped' }]
-    })
-    // The unit pinned before the drift keeps its arm.
-    expect(assignUnit(records, driftKey, 'run-a', reviewer, 330, providersA, false)).toMatchObject({
+    expect(assignUnit(records, driftKey, 'run-a', reviewer, 330, null, false)).toMatchObject({
       ok: true,
+      isNew: false,
       assignment: { arm: 'shadow' }
     })
+    // Only one deployment per prior selection and scoring may be active: stop this one
+    // so the expiry and window scenarios below open as the single authority in turn.
+    expect(stopDeployment(records, driftKey, reviewer, 340)).toMatchObject({ ok: true })
 
     // Expiry: no new assignment after the reviewer's approval runs out.
     const expiryKey = deploymentKey('folder:/work', 'deployment-expiry')
@@ -440,6 +529,7 @@ describe('shadow, trial and rollback', () => {
     )
     qualifyDeployment(records, windowKey, verdictOf(), reviewer, 300)
     approveLiveTrial(records, windowKey, reviewer, 1_000, false)
+    saveBinding(records)
     expect(
       assignUnit(
         records,
@@ -447,7 +537,7 @@ describe('shadow, trial and rollback', () => {
         'run-in-window',
         reviewer,
         2_000,
-        fixtureDigest('providers'),
+        syntheticObservation(),
         false
       )
     ).toMatchObject({
@@ -460,7 +550,7 @@ describe('shadow, trial and rollback', () => {
         'run-after-window',
         reviewer,
         2_001,
-        fixtureDigest('providers'),
+        syntheticObservation(),
         false
       )
     ).toMatchObject({
@@ -552,19 +642,28 @@ describe('shadow, trial and rollback', () => {
       assignment: { arm: 'shadow', providersDigest: null }
     })
     expect(approveLiveTrial(records, key, reviewer, 320, false)).toMatchObject({ ok: true })
-    // A live assignment without an authoritative observation is refused, but the deployment
-    // is not stopped; retrying with the observed digest pins it.
+    // A live assignment without a bound observation is refused, but the deployment is not
+    // stopped; retrying once the binding stands on file pins it.
     expect(assignUnit(records, key, 'run-1', reviewer, 330, null, false)).toMatchObject({
       ok: false,
       reasons: [{ code: 'deployment_providers_unknown' }]
     })
     expect(loadDeployment(records, key)?.state.phase).toBe('trial')
+    // A fabricated observation with no binding on file is refused the same way: admission
+    // recomputes identity from durable records, claimed fields alone prove nothing.
     expect(
-      assignUnit(records, key, 'run-1', reviewer, 340, fixtureDigest('providers'), false)
+      assignUnit(records, key, 'run-1', reviewer, 335, syntheticObservation(), false)
+    ).toMatchObject({
+      ok: false,
+      reasons: [{ code: 'deployment_providers_unknown' }]
+    })
+    saveBinding(records)
+    expect(
+      assignUnit(records, key, 'run-1', reviewer, 340, syntheticObservation(), false)
     ).toMatchObject({ ok: true })
     // Pending live work reserves the allowance: no second live unit beside it.
     expect(
-      assignUnit(records, key, 'run-2', reviewer, 350, fixtureDigest('providers'), false)
+      assignUnit(records, key, 'run-2', reviewer, 350, syntheticObservation(), false)
     ).toMatchObject({
       ok: false,
       reasons: [{ code: 'deployment_active_time_unknown' }]
@@ -573,20 +672,20 @@ describe('shadow, trial and rollback', () => {
       recordOutcome(records, key, 'run-1', { kind: 'passed', costMicros: 1 }, reviewer, 360)
     ).toMatchObject({ ok: true })
     expect(
-      assignUnit(records, key, 'run-2', reviewer, 370, fixtureDigest('providers'), false)
+      assignUnit(records, key, 'run-2', reviewer, 370, syntheticObservation(), false)
     ).toMatchObject({ ok: true })
   })
 
   it('refuses evidence measured under other providers than the pinned ones', () => {
     const key = deploymentKey('folder:/work', 'deployment-mismatch')
-    openDeployment(
-      records,
-      'folder:/work',
-      frozenPlan({ deploymentId: 'deployment-mismatch' }),
-      200
-    )
     expect(
-      assignUnit(records, key, 'run-1', reviewer, 300, fixtureDigest('providers-a'), false)
+      openDeployment(
+        records,
+        'folder:/work',
+        frozenPlan({ deploymentId: 'deployment-mismatch' }),
+        200,
+        fixtureDigest('providers-a')
+      )
     ).toMatchObject({ ok: true })
     expect(qualifyDeployment(records, key, verdictOf(), reviewer, 310)).toMatchObject({
       ok: false,

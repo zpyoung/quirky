@@ -196,6 +196,72 @@ export function loopCounts({ counts, history }, context) {
   ]
 }
 
+/**
+ * The owner's reviewed scope for pinning: every value is typed on the card, and
+ * nothing is prefilled, assumed or invented here. An incomplete form refuses.
+ */
+function prepForm(rec, scopeId, context) {
+  const { t } = context
+  const field = (suffix, labelKey) =>
+    el(
+      'div',
+      {},
+      el('label', { for: `prep-${suffix}-${scopeId}` }, t(labelKey)),
+      el('input', { id: `prep-${suffix}-${scopeId}`, type: 'text', inputmode: 'decimal' })
+    )
+  const read = (suffix) => document.getElementById(`prep-${suffix}-${scopeId}`)?.value?.trim() ?? ''
+  return el(
+    'div',
+    {},
+    field('cost', 'loops.prepCost'),
+    field('minutes', 'loops.prepMinutes'),
+    field('repairs', 'loops.prepRepairs'),
+    field('minimum', 'loops.prepMinimum'),
+    field('decision', 'loops.prepDecision'),
+    field('days', 'loops.prepDays'),
+    button(`prepare-candidate:${scopeId}`, t('loops.candPrepare'), () => {
+      const costUsd = Number(read('cost'))
+      const minutes = Number(read('minutes'))
+      const maximumRepairs = Number(read('repairs'))
+      const minimumUnits = Number(read('minimum'))
+      const days = Number(read('days'))
+      const reviewerDecisionId = read('decision')
+      const valid =
+        costUsd > 0 &&
+        minutes > 0 &&
+        Number.isInteger(maximumRepairs) &&
+        maximumRepairs >= 0 &&
+        Number.isInteger(minimumUnits) &&
+        minimumUnits >= 1 &&
+        Number.isInteger(days) &&
+        days >= 1 &&
+        reviewerDecisionId.length > 0
+      if (!valid) {
+        context.invalidInput?.()
+        return
+      }
+      context.prepareCandidate({
+        policyDigest: rec.policyDigest,
+        baselinePolicyDigest:
+          rec.choiceDigest && rec.choiceDigest !== rec.policyDigest
+            ? rec.choiceDigest
+            : rec.alternatives[0].policyDigest,
+        conditions: rec.conditions,
+        limits: {
+          currency: 'USD',
+          costMicros: Math.round(costUsd * 1_000_000),
+          activeMs: Math.round(minutes * 60_000),
+          trialTimeoutMs: Math.round(minutes * 60_000),
+          maximumRepairs
+        },
+        minimumUnits,
+        reviewerDecisionId,
+        approvalExpiresAt: Date.now() + days * 86_400_000
+      })
+    })
+  )
+}
+
 function recommendationsSection(recommendations, context) {
   const { t, reasonText } = context
   if (!recommendations || recommendations.length === 0) {
@@ -251,6 +317,12 @@ function recommendationsSection(recommendations, context) {
                     context.keepPolicy(rec.policyDigest, rec.conditions)
                   )
                 : null,
+              context.prepareCandidate &&
+                (rec.choiceDigest && rec.choiceDigest !== rec.policyDigest
+                  ? rec.choiceDigest
+                  : rec.alternatives?.[0]?.policyDigest)
+                ? prepForm(rec, scopeId, context)
+                : null,
               context.withdrawPolicy
                 ? button(`withdraw:${scopeId}`, t('loops.recWithdraw'), () =>
                     context.withdrawPolicy(rec.policyDigest, rec.conditions)
@@ -274,6 +346,254 @@ function recommendationsSection(recommendations, context) {
             )
       )
     })
+  )
+}
+
+function candidatesSection(candidates, context, openCandidateDigests = new Set()) {
+  const { t, reasonText, values } = context
+  if (!candidates || candidates.length === 0) {
+    return null
+  }
+  return el(
+    'section',
+    { 'aria-label': t('loops.candHeading') },
+    el('h2', {}, t('loops.candHeading')),
+    candidates.map((candidate) => {
+      const scopeId = candidate.candidateDigest ?? candidate.policyDigest
+      return el(
+        'section',
+        {
+          'aria-label': `${conditionsName(candidate.conditions, context)} · ${policyText(context, candidate.policy)}`
+        },
+        el('h3', {}, policyText(context, candidate.policy)),
+        el('p', { class: 'muted' }, conditionsName(candidate.conditions, context)),
+        el('p', {}, t('loops.candInactive')),
+        el(
+          'p',
+          { class: 'muted' },
+          t('loops.candBinding', {
+            partition: candidate.dataset.partition,
+            cases: candidate.cases.length,
+            revision: candidate.dataset.revision
+          })
+        ),
+        el(
+          'p',
+          { class: 'muted' },
+          t('loops.candLimits', {
+            cost: amountText(context, 'usd-micros', candidate.limits.costMicros),
+            time: values.duration(candidate.limits.activeMs),
+            minimum: candidate.minimumUnits
+          })
+        ),
+        candidate.isIntact &&
+          context.startPairedRun &&
+          !openCandidateDigests.has(candidate.candidateDigest)
+          ? el(
+              'div',
+              { class: 'actions' },
+              button(`start-pair:${scopeId}`, t('loops.pairedStart'), () =>
+                context.startPairedRun(candidate.candidateDigest)
+              )
+            )
+          : null,
+        candidate.isIntact
+          ? el('p', { class: 'muted' }, t('loops.candReady'))
+          : el(
+              'p',
+              {},
+              t('loops.recInvalid', {
+                reasons: (candidate.invalidReasons ?? [])
+                  .map(({ code }) => reasonText({ code }))
+                  .join(', ')
+              })
+            ),
+        context.withdrawPolicy && candidate.isIntact
+          ? el(
+              'div',
+              { class: 'actions' },
+              button(`withdraw:${scopeId}`, t('loops.recWithdraw'), () =>
+                context.withdrawPolicy(candidate.policyDigest, candidate.conditions)
+              )
+            )
+          : null
+      )
+    })
+  )
+}
+
+/**
+ * One open attempt folder with its exact identity: the arm, case and path it was
+ * opened for, plus the owner's own statement fields for taking it. Empty time or
+ * spend stays unknown; nothing is marked answered or new-session for them.
+ */
+function folderRow(run, folder, context) {
+  const { t } = context
+  const read = (suffix) =>
+    document.getElementById(`${suffix}-${folder.workspaceId}`)?.value?.trim() ?? ''
+  const field = (suffix, labelKey, placeholderKey) =>
+    el(
+      'div',
+      {},
+      el('label', { for: `${suffix}-${folder.workspaceId}` }, t(labelKey)),
+      el('input', {
+        id: `${suffix}-${folder.workspaceId}`,
+        type: 'text',
+        inputmode: 'decimal',
+        placeholder: placeholderKey ? t(placeholderKey) : ''
+      })
+    )
+  return el(
+    'section',
+    { 'aria-label': `${folder.arm} ${folder.caseKey ?? ''}` },
+    el('p', { class: 'muted' }, `${folder.arm} · ${folder.caseKey ?? t('unknown')}`),
+    el(
+      'p',
+      { class: 'muted', 'data-folder-path': folder.workspaceId },
+      folder.path ?? folder.workspaceId
+    ),
+    el(
+      'div',
+      {},
+      el('label', { for: `take-ended-${folder.workspaceId}` }, t('loops.pairedEnded')),
+      el(
+        'select',
+        { id: `take-ended-${folder.workspaceId}` },
+        el('option', { value: '' }, t('loops.pairedEnded')),
+        el('option', { value: 'answered' }, t('loops.pairedEndedAnswered')),
+        el('option', { value: 'timed-out' }, t('loops.pairedEndedTimeout'))
+      ),
+      field('take-duration', 'loops.pairedDuration', 'loops.pairedDurationUnknown'),
+      field('take-spend', 'loops.pairedSpend', 'loops.pairedSpendUnknown'),
+      el(
+        'label',
+        {},
+        el('input', { id: `take-session-${folder.workspaceId}`, type: 'checkbox' }),
+        t('loops.pairedNewSession')
+      )
+    ),
+    el(
+      'div',
+      { class: 'actions' },
+      button(`take:${folder.workspaceId}`, t('loops.pairedTake'), () => {
+        const ended = read('take-ended')
+        if (ended !== 'answered' && ended !== 'timed-out') {
+          context.invalidInput?.()
+          return
+        }
+        const minutes = read('take-duration')
+        const spendUsd = read('take-spend')
+        context.takePairedAttempt(run.runId, folder.workspaceId, {
+          ended,
+          durationMs: minutes === '' ? null : Math.round(Number(minutes) * 60_000),
+          spendMicros: spendUsd === '' ? null : Math.round(Number(spendUsd) * 1_000_000),
+          isNewSession:
+            document.getElementById(`take-session-${folder.workspaceId}`)?.checked ?? false
+        })
+      }),
+      context.abandonPairedAttempt
+        ? button(`abandon:${folder.workspaceId}`, t('loops.pairedAbandon'), () =>
+            context.abandonPairedAttempt(run.runId, folder.workspaceId)
+          )
+        : null
+    )
+  )
+}
+
+function pairedSection(runs, comparisons, context) {
+  const { t, reasonText } = context
+  const completedRunIds = new Set((comparisons ?? []).map((comparison) => comparison.runId))
+  if ((!runs || runs.length === 0) && (!comparisons || comparisons.length === 0)) {
+    return null
+  }
+  const invalidLine = (item) =>
+    item.isIntact
+      ? null
+      : el(
+          'p',
+          {},
+          t('loops.recInvalid', {
+            reasons: (item.invalidReasons ?? []).map(({ code }) => reasonText({ code })).join(', ')
+          })
+        )
+  return el(
+    'section',
+    { 'aria-label': t('loops.pairedHeading') },
+    el('h2', {}, t('loops.pairedHeading')),
+    (runs ?? []).map((run) =>
+      el(
+        'section',
+        { 'aria-label': `${t('loops.pairedRun')} ${run.runId}` },
+        el('h3', {}, t('loops.pairedRun')),
+        el(
+          'p',
+          { class: 'muted' },
+          t('loops.pairedMeta', { cases: run.cases.length, freeze: run.freezeId })
+        ),
+        el(
+          'p',
+          { class: 'muted' },
+          `${t('loops.pairedBaselineSetup')}: ${policyText(context, run.arms.baseline.policy)}`
+        ),
+        el(
+          'p',
+          { class: 'muted' },
+          `${t('loops.pairedCandidateSetup')}: ${policyText(context, run.arms.candidate.policy)}`
+        ),
+        el('p', { class: 'muted' }, run.arms.baseline.steps.join(' · ')),
+        el('p', { class: 'muted' }, run.arms.candidate.steps.join(' · ')),
+        (run.openFolders ?? []).map((folder) => folderRow(run, folder, context)),
+        invalidLine(run),
+        run.isIntact && !completedRunIds.has(run.runId)
+          ? el(
+              'div',
+              { class: 'actions' },
+              context.openPairedAttempt
+                ? button(`open-pair:${run.runId}`, t('loops.pairedOpen'), () =>
+                    context.openPairedAttempt(run.runId)
+                  )
+                : null,
+              context.scorePairedRun
+                ? button(`score-pair:${run.runId}`, t('loops.pairedScore'), () =>
+                    context.scorePairedRun(run.runId)
+                  )
+                : null,
+              context.derivePairedRun
+                ? button(`derive-pair:${run.runId}`, t('loops.pairedDerive'), () =>
+                    context.derivePairedRun(run.runId)
+                  )
+                : null
+            )
+          : !run.isIntact && context.abandonPairedRun
+            ? el(
+                'div',
+                { class: 'actions' },
+                button(`abandon-run:${run.runId}`, t('loops.pairedAbandonRun'), () =>
+                  context.abandonPairedRun(run.runId)
+                )
+              )
+            : null
+      )
+    ),
+    (comparisons ?? []).map((comparison) =>
+      el(
+        'section',
+        { 'aria-label': `${t('loops.pairedComparison')} ${comparison.runId}` },
+        el('h3', {}, t('loops.pairedComparison')),
+        el(
+          'p',
+          { class: 'muted' },
+          t('loops.pairedResult', {
+            complete: comparison.summary.completePairs,
+            planned: comparison.summary.plannedPairs,
+            candidatePassed: comparison.summary.candidatePassed,
+            baselinePassed: comparison.summary.baselinePassed,
+            omitted: comparison.summary.omittedPairs
+          })
+        ),
+        invalidLine(comparison)
+      )
+    )
   )
 }
 
@@ -351,6 +671,25 @@ export function loopList(data, context) {
     comparison(data.comparison, context),
     ...(data.recommendations && data.recommendations.length > 0
       ? [recommendationsSection(data.recommendations, context)]
+      : []),
+    ...(data.policyCandidates && data.policyCandidates.length > 0
+      ? [
+          candidatesSection(
+            data.policyCandidates,
+            context,
+            new Set(
+              (data.pairedRuns ?? [])
+                .filter(
+                  (run) =>
+                    !(data.comparisons ?? []).some((comparison) => comparison.runId === run.runId)
+                )
+                .map((run) => run.candidateDigest)
+            )
+          )
+        ]
+      : []),
+    ...(data.pairedRuns?.length > 0 || data.comparisons?.length > 0
+      ? [pairedSection(data.pairedRuns, data.comparisons, context)]
       : [])
   ]
 }

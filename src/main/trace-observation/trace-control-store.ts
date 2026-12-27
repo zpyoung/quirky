@@ -83,6 +83,39 @@ export type TraceScopeRecord = TraceScopeSettings & {
 
 export type TraceCollectionRecord = { id: string; openedAt: number; closedAt: number | null }
 
+/**
+ * Runs on every open, so a v1 store made before this table existed gains it without
+ * losing grants or collections; older builds simply never read it. A cleared control
+ * stays as an inactive row: advice ignores it, but its revision still fences writers.
+ */
+const RETENTION_CONTROL_SCHEMA = `
+CREATE TABLE IF NOT EXISTS retention_control (
+  collection TEXT NOT NULL,
+  session TEXT NOT NULL,
+  branch TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  as_of INTEGER NOT NULL,
+  active INTEGER NOT NULL DEFAULT 1,
+  pinned TEXT NOT NULL,
+  denied TEXT NOT NULL,
+  PRIMARY KEY (collection, session)
+);
+`
+
+/** One person's pin/deny attestation for a collection. `session` is '' for the whole
+ *  collection, else the chat's fingerprinted handle; outputs are fingerprinted handles. */
+export type TraceRetentionControlRecord = {
+  collection: string
+  session: string
+  branch: string
+  revision: number
+  asOfMs: number
+  /** False for a cleared tombstone: fenced writers still see its revision, advice does not. */
+  active: boolean
+  pinnedOutputs: string[]
+  deniedOutputs: string[]
+}
+
 export type TracePurgeStoreRecord = {
   store: string
   acknowledgedAt: number | null
@@ -124,7 +157,9 @@ export class TraceControlStore {
 
   /** A profile copied to another host keeps its history but not its consent. */
   static open(path: string, consentHost: string, now: number): TraceControlStore {
-    const store = new TraceControlStore(openTraceDatabase(path, 1, SCHEMA))
+    const store = new TraceControlStore(
+      openTraceDatabase(path, 1, SCHEMA, RETENTION_CONTROL_SCHEMA)
+    )
     const host = createHash('sha256').update(consentHost).digest()
     store.transact(() => {
       if (!store.identity('host')?.equals(host)) {
@@ -250,6 +285,124 @@ export class TraceControlStore {
       for (const id of collections) {
         this.db.prepare('DELETE FROM collection WHERE id = ?').run(id)
         this.db.prepare('DELETE FROM exposure WHERE collection = ?').run(id)
+        this.db.prepare('DELETE FROM retention_control WHERE collection = ?').run(id)
+      }
+    })
+  }
+
+  /** The attestation for one collection and chat handle ('' for the whole collection), or null. */
+  retentionControl(collection: string, session: string): TraceRetentionControlRecord | null {
+    const row = this.db
+      .prepare(
+        `SELECT branch, revision, as_of, active, pinned, denied FROM retention_control
+         WHERE collection = ? AND session = ?`
+      )
+      .get(collection, session)
+    return row
+      ? {
+          collection,
+          session,
+          branch: text(row, 'branch'),
+          revision: integer(row, 'revision'),
+          asOfMs: integer(row, 'as_of'),
+          active: integer(row, 'active') === 1,
+          pinnedOutputs: names.parse(JSON.parse(text(row, 'pinned'))),
+          deniedOutputs: names.parse(JSON.parse(text(row, 'denied')))
+        }
+      : null
+  }
+
+  /** Records an attestation only at the revision the caller saw; null when it moved since. */
+  setRetentionControl(control: {
+    collection: string
+    session: string
+    branch: string
+    asOfMs: number
+    pinnedOutputs: string[]
+    deniedOutputs: string[]
+    expectedRevision: number
+  }): TraceRetentionControlRecord | null {
+    return this.transact(() => {
+      const current = this.retentionControl(control.collection, control.session)
+      if ((current?.revision ?? 0) !== control.expectedRevision) {
+        return null
+      }
+      const revision = control.expectedRevision + 1
+      this.db
+        .prepare(
+          `INSERT INTO retention_control (collection, session, branch, revision, as_of, active, pinned, denied)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (collection, session) DO UPDATE SET
+             branch = excluded.branch, revision = excluded.revision, as_of = excluded.as_of,
+             active = 1, pinned = excluded.pinned, denied = excluded.denied`
+        )
+        .run(
+          control.collection,
+          control.session,
+          control.branch,
+          revision,
+          control.asOfMs,
+          1,
+          JSON.stringify(control.pinnedOutputs),
+          JSON.stringify(control.deniedOutputs)
+        )
+      return {
+        collection: control.collection,
+        session: control.session,
+        branch: control.branch,
+        asOfMs: control.asOfMs,
+        active: true,
+        pinnedOutputs: control.pinnedOutputs,
+        deniedOutputs: control.deniedOutputs,
+        revision
+      }
+    })
+  }
+
+  /**
+   * Withdraws an attestation behind the same revision fence as a write: the row stays
+   * as an inactive tombstone at the next revision, so a stale writer cannot revive the
+   * pre-clear sets and revision 0 never becomes writable again. Null on conflict.
+   */
+  clearRetentionControl(control: {
+    collection: string
+    session: string
+    asOfMs: number
+    expectedRevision: number
+  }): TraceRetentionControlRecord | null {
+    return this.transact(() => {
+      const current = this.retentionControl(control.collection, control.session)
+      if ((current?.revision ?? 0) !== control.expectedRevision) {
+        return null
+      }
+      const revision = control.expectedRevision + 1
+      const branch = current?.branch ?? ''
+      this.db
+        .prepare(
+          `INSERT INTO retention_control (collection, session, branch, revision, as_of, active, pinned, denied)
+           VALUES (?, ?, ?, ?, ?, 0, ?, ?)
+           ON CONFLICT (collection, session) DO UPDATE SET
+             revision = excluded.revision, as_of = excluded.as_of, active = 0,
+             pinned = excluded.pinned, denied = excluded.denied`
+        )
+        .run(
+          control.collection,
+          control.session,
+          branch,
+          revision,
+          control.asOfMs,
+          JSON.stringify([]),
+          JSON.stringify([])
+        )
+      return {
+        collection: control.collection,
+        session: control.session,
+        branch,
+        asOfMs: control.asOfMs,
+        active: false,
+        pinnedOutputs: [],
+        deniedOutputs: [],
+        revision
       }
     })
   }

@@ -204,6 +204,8 @@ export function createRaceWorld(options: {
     readCopy: async (_ref: HandoffResourceRef): Promise<HandoffResourceFound | null> => null,
     /** Lanes whose agent nobody sees end. */
     unseenLanes: new Set<number>(),
+    /** Lanes whose session usage nobody can read, as with a model without a price. */
+    unpricedLanes: [] as number[],
     setupPolicy: 'run-by-default' as SetupRunPolicy | null,
     /** The loop's workspace is a folder, which no repository settings are known for. */
     isFolder: false,
@@ -412,6 +414,7 @@ export function connect(
         }
       }
       world.agents.push(agent)
+      const sourceKey = `${agent.binding.agent}:${agent.binding.sessionId}`
       const root = targetsOf(world, worktreeId).workspace.workspacePath
       let prompt = ''
       return {
@@ -452,11 +455,8 @@ export function connect(
         stop: async () => stopAgent(agent),
         waitedMs: () => 0,
         sessionId: () => agent.binding.sessionId,
-        readUsage: async () => ({
-          sourceKey: `${agent.binding.agent}:${agent.binding.sessionId}`,
-          costUsd: 0.25,
-          isPartial: false
-        })
+        readUsage: async () =>
+          world.unpricedLanes.includes(lane) ? null : { sourceKey, costUsd: 0.25, isPartial: false }
       }
     },
     closeIn: async (worktreeId) =>

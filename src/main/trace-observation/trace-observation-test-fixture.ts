@@ -8,6 +8,7 @@ import {
   type TracePurgeNotice,
   type TraceStoreAdapter
 } from './trace-store-adapter'
+import { requestContext, usageBody } from './trace-cost-test-fixture'
 
 export const ALPHA = 'project:alpha'
 export const BETA = 'project:beta'
@@ -117,4 +118,64 @@ export class FakeExporter implements TraceStoreAdapter {
   private write(file: ExporterFile): void {
     writeFileSync(this.path, JSON.stringify(file))
   }
+}
+
+/** A diagnostic read, evicted and recalled twice, then a successful compaction. */
+export function retentionTracePrefix(
+  scope: { project: string; host: string; session: string },
+  baseMs: number
+): unknown[] {
+  const raw = (id: string, sequence: number, body: object, context?: unknown) => ({
+    version: 1,
+    id,
+    revision: 1,
+    source: { id: 'log-1', epoch: 'epoch-1', sequence },
+    observedAt: new Date(baseMs + sequence * 1000).toISOString(),
+    scope: {
+      project: scope.project,
+      host: scope.host,
+      objectiveRevision: null,
+      session: scope.session,
+      run: 'run-raw',
+      attempt: 'attempt-raw',
+      branch: 'main',
+      turn: null
+    },
+    actor: { kind: 'agent', id: null },
+    span: `span:${id}`,
+    parentSpan: null,
+    provenance: { producer: 'test', producerVersion: '1', basis: 'observed' },
+    snapshot: null,
+    coverage: { status: 'complete', missing: [] },
+    ...(context ? { context } : {}),
+    ...body
+  })
+  const resultContext = (kind: string) => ({
+    version: 1,
+    result: { kind, output: 'diag-out', source: 'diag-1', revision: 'rev-1', characters: 8000 }
+  })
+  const evicting = requestContext({ said: ['hi'] }, undefined, ['diag-out']).context
+  const toolBody = {
+    type: 'tool',
+    call: 'call-1',
+    name: 'bash',
+    phase: 'ended',
+    outcome: 'success',
+    durationMs: 1
+  }
+  return [
+    raw('e1', 1, toolBody, resultContext('read')),
+    raw('e2', 2, usageBody(2, [10000, 5, 0, 0]), evicting),
+    raw('e3', 3, toolBody, resultContext('recall')),
+    raw('e4', 4, usageBody(4, [10000, 5, 0, 0]), evicting),
+    raw('e5', 5, toolBody, resultContext('recall')),
+    raw('e6', 6, usageBody(6, [10000, 5, 0, 0])),
+    raw('e7', 7, {
+      type: 'compaction',
+      trigger: 'automatic',
+      tokensBefore: 50000,
+      tokensAfter: 10000,
+      outcome: 'success'
+    })
+  ]
 }

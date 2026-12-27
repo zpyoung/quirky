@@ -10,6 +10,7 @@ import {
 import { isStructuredAgentId } from '../../../shared/agent-session-provider-handle-encoding'
 import { MERCURY_PRICE_BOOK, mercuryModelPrice } from '../../mercury/mercury-spend-prices'
 import { DelegationLedger } from './delegation-ledger'
+import { piDurableModelExecutesInProcess } from '../../pi-durable/durable-model-access'
 import { observeStructuredSession } from '../../runtime/structured-worker-authority'
 import { resolveStructuredSessionRecovery } from '../agent-session-wire/structured-agent-session-recovery-resolution'
 import type { StructuredAgentSessionHost } from '../agent-session-wire/structured-agent-session-host'
@@ -40,7 +41,8 @@ function safeContextWindow(value: number | null): number | null {
 export function delegationHostPorts(
   host: StructuredAgentSessionHost,
   engine: ConsultEngine,
-  settings?: () => { delegationRouting?: unknown }
+  settings?: () => { delegationRouting?: unknown },
+  executesInProcess: (agent: string, model: string) => boolean = piDurableModelExecutesInProcess
 ): DelegationHostPorts {
   return {
     engine,
@@ -83,13 +85,18 @@ export function delegationHostPorts(
         namedRefs.push(...(preferences.roles[role] ?? []))
       }
       const agents = [leadAgent, ...new Set(namedRefs.map(({ agent }) => agent))]
-      // Locality is not observable from any trusted host-owned listing today: no producer states
-      // endpoint locality, and inferring it from a name or URL would be fabrication. Privacy
-      // therefore stays null, which fails closed for local-only tasks downstream.
+      // Privacy comes only from revalidating in-process execution on this host at use; listing
+      // rows and catalog votes never prove it, and no proof fails closed downstream.
       const candidates: DelegationModelCandidate[] = []
       let catalogKnown = false
       for (const agent of agents) {
-        const modelIds = await modelIdsOf(host, leadSessionId, agent, leadAgent).catch(() => [])
+        const modelIds = await modelIdsOf(
+          host,
+          leadSessionId,
+          agent,
+          leadAgent,
+          executesInProcess
+        ).catch(() => [])
         if (agent === leadAgent && modelIds.length > 0) {
           catalogKnown = true
         }
@@ -102,7 +109,7 @@ export function delegationHostPorts(
             available: proven,
             ...(proven ? {} : { problem: 'availability-not-proven' }),
             contextWindowTokens: safeContextWindow(model.contextWindowTokens),
-            privacy: null,
+            privacy: model.endpointLocality,
             price: priceOf(model.id),
             flat: false
           })
@@ -157,12 +164,15 @@ async function modelIdsOf(
   host: StructuredAgentSessionHost,
   leadSessionId: string,
   agent: string,
-  leadAgent: string
-): Promise<{ id: string; contextWindowTokens: number | null }[]> {
+  leadAgent: string,
+  executesInProcess: (agent: string, model: string) => boolean
+): Promise<{ id: string; contextWindowTokens: number | null; endpointLocality: 'local' | null }[]> {
   if (agent === leadAgent) {
-    return (await host.readOptions(leadSessionId)).models.map(({ id, contextWindowTokens }) => ({
-      id,
-      contextWindowTokens: contextWindowTokens ?? null
+    // Revalidated at use against this host's own authority; the row's locality vote is never trusted.
+    return (await host.readOptions(leadSessionId)).models.map((model) => ({
+      id: model.id,
+      contextWindowTokens: model.contextWindowTokens ?? null,
+      endpointLocality: executesInProcess(agent, model.id) ? 'local' : null
     }))
   }
   const catalog = host.deps.modelCatalog
@@ -172,12 +182,15 @@ async function modelIdsOf(
   const listed = await catalog
     .read({ agent, sessionId: leadSessionId, savedOnly: true })
     .catch(() => null)
-  return listed === null || listed.origin === 'unknown'
-    ? []
-    : listed.models.map(({ id, contextWindowTokens }) => ({
-        id,
-        contextWindowTokens: contextWindowTokens ?? null
-      }))
+  if (listed === null || listed.origin === 'unknown') {
+    return []
+  }
+  // Another agent's catalog listing proves nothing about this host executing the model itself.
+  return listed.models.map((model) => ({
+    id: model.id,
+    contextWindowTokens: model.contextWindowTokens ?? null,
+    endpointLocality: null
+  }))
 }
 
 function priceOf(model: string): DelegationModelCandidate['price'] {

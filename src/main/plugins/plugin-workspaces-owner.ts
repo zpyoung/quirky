@@ -8,6 +8,7 @@ import { isFolderRepo } from '../../shared/repo-kind'
 import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { operationKey } from './plugin-operation-file'
+import { pluginFolderRoot } from './plugin-session-workspaces'
 import type { WorkspacesPort } from './plugin-workspaces'
 import { pluginWorktreeDiscard } from './plugin-worktree-discard'
 import { pluginWorktreeRecords } from './plugin-worktree-records'
@@ -59,7 +60,7 @@ export function workspacesOwner(
   const { worktrees, origins } = records
   const creating = new Map<string, Promise<WorkspaceCreateWorktreeResult>>()
 
-  const folderRoot = (pluginKey: string) => join(profileDirectory, 'plugin-workspaces', pluginKey)
+  const folderRoot = (pluginKey: string) => pluginFolderRoot(profileDirectory, pluginKey)
 
   const resolveWorkspacePath = async (
     pluginKey: string,

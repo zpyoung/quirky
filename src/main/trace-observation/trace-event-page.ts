@@ -1,5 +1,7 @@
 import type { TrajectoryEvent } from '../../packages/plugin-sdk/trajectory'
+import type { TraceScopeRecord } from './trace-control-store'
 import type { TraceEventStore } from './trace-event-store'
+import { TraceObservationError } from './trace-observation-error'
 
 /** Events not kept, removed by a limit, or that never arrived. */
 export type TraceCoverage = { refused: number; removed: number; missing: number }
@@ -65,4 +67,21 @@ export function traceEventPage(
     more: rows.length > shown.length,
     coverage: traceCoverage(events, collection)
   }
+}
+
+/** One page of a collection at the grant's policy version, from `receivedSinceMs` on. */
+export function tracePageOf(
+  store: TraceEventStore | null,
+  grant: TraceScopeRecord,
+  collection: string,
+  query: TraceReadQuery,
+  options: { receivedSince: number }
+): TracePage {
+  if (!store) {
+    throw new TraceObservationError('storage_unavailable')
+  }
+  return traceEventPage(store, collection, query, {
+    policyVersion: grant.policyVersion,
+    receivedSince: options.receivedSince
+  })
 }

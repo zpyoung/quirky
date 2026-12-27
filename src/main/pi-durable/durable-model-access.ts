@@ -24,6 +24,13 @@ import { piDurableModelProblem } from './durable-model-outcome'
 /** What a chat that picked no model runs, and the only one there is until a person approves more. */
 export const PRACTICE_MODEL_ID = 'quirky/practice'
 
+/** Whether this host executes the model itself in-process: the practice model only, answered with
+ *  fixed text and no inference endpoint. A loopback endpoint never qualifies: a local HTTP relay
+ *  can forward or redirect anywhere, so no approved endpoint model is local on that evidence. */
+export function piDurableModelExecutesInProcess(agent: string, id: string): boolean {
+  return id === PRACTICE_MODEL_ID && piDurableModelAccess().approvals.isConfigured(agent)
+}
+
 const RETRY_DELAY_MS = 2_000
 
 /** The spend record's name for an agent: beside the Mercury profiles, under the same shared limit. */
@@ -90,6 +97,8 @@ export class PiDurableModelAccess {
         label: 'Practice model',
         description: 'Calls no AI model. Its answers are fixed text.',
         isDefault: true,
+        // This host answers it itself in-process; no inference endpoint is involved.
+        endpointLocality: 'local',
         efforts: []
       },
       ...this.approvals.list(agent).map((approved): AgentSessionModelOption => {

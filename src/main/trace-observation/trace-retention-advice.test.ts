@@ -12,6 +12,10 @@ import {
 import { requestContext } from './trace-cost-test-fixture'
 import { retentionAdvice } from './trace-retention-advice'
 
+/** Fixture events all stand at this second unless a test moves them. */
+const BASE_MS = Date.parse('2026-12-26T00:00:00.000Z')
+const PROVENANCE = { pinRevision: 1, pinAsOfMs: BASE_MS, pinBranch: 'main' }
+
 const EMPTY_EVIDENCE = { pinnedOutputs: new Set<string>(), deniedOutputs: new Set<string>() }
 
 function event(
@@ -149,6 +153,7 @@ describe('retentionAdvice', async () => {
       events: history(),
       session: 'session-1',
       pinEvidence: EMPTY_EVIDENCE,
+      ...PROVENANCE,
       coverageMissing: 0
     })
     expect(advice.suggestion).toBe('defer_eviction')
@@ -165,6 +170,7 @@ describe('retentionAdvice', async () => {
       events: [resultEvent('e1'), requestEvent('e2')],
       session: 'session-1',
       pinEvidence: EMPTY_EVIDENCE,
+      ...PROVENANCE,
       coverageMissing: 0
     })
     expect(advice).toMatchObject({
@@ -189,6 +195,7 @@ describe('retentionAdvice', async () => {
       events,
       session: 'session-1',
       pinEvidence: EMPTY_EVIDENCE,
+      ...PROVENANCE,
       coverageMissing: 0
     })
     // Scoped history recovered only once, below the retention threshold.
@@ -206,6 +213,7 @@ describe('retentionAdvice', async () => {
       events,
       session: 'session-1',
       pinEvidence: EMPTY_EVIDENCE,
+      ...PROVENANCE,
       coverageMissing: 0
     })
     expect(advice.comparison?.verdict).toBe('unknown')
@@ -217,6 +225,7 @@ describe('retentionAdvice', async () => {
       events: history(),
       session: 'session-1',
       pinEvidence: EMPTY_EVIDENCE,
+      ...PROVENANCE,
       coverageMissing: 3
     })
     expect(advice.missing).toContain('collection_incomplete')
@@ -227,6 +236,7 @@ describe('retentionAdvice', async () => {
       events: history(),
       session: 'session-1',
       pinEvidence: EMPTY_EVIDENCE,
+      ...PROVENANCE,
       coverageMissing: 0
     })
     expect(advice.shadowReplay).toMatchObject({
@@ -255,6 +265,133 @@ describe('retentionAdvice', async () => {
     expect(advice.shadowReplay).not.toBeNull()
   })
 
+  it('refuses owner evidence attested after the compaction cut', async () => {
+    const advice = await retentionAdvice({
+      events: history(),
+      session: 'session-1',
+      pinEvidence: EMPTY_EVIDENCE,
+      pinRevision: 1,
+      pinAsOfMs: BASE_MS + 1000,
+      pinBranch: 'main',
+      coverageMissing: 0
+    })
+    expect(advice.suggestion).toBe('none')
+    expect(advice.missing).toContain('pin_denial_future_evidence')
+    expect(advice.reasons).toContain('pin_denial_future_evidence')
+    expect(advice.shadowReplay?.missing).toContain('denial_evidence_unavailable')
+  })
+
+  it('refuses owner evidence attested before the window opened', async () => {
+    const advice = await retentionAdvice({
+      events: history(),
+      session: 'session-1',
+      pinEvidence: EMPTY_EVIDENCE,
+      pinRevision: 1,
+      pinAsOfMs: BASE_MS - 1000,
+      pinBranch: 'main',
+      coverageMissing: 0
+    })
+    expect(advice.suggestion).toBe('none')
+    expect(advice.missing).toContain('pin_denial_stale_evidence')
+  })
+
+  it('refuses owner evidence attested for another branch', async () => {
+    const advice = await retentionAdvice({
+      events: history(),
+      session: 'session-1',
+      pinEvidence: EMPTY_EVIDENCE,
+      ...PROVENANCE,
+      pinBranch: 'feature',
+      coverageMissing: 0
+    })
+    expect(advice.suggestion).toBe('none')
+    expect(advice.missing).toContain('pin_denial_branch_mismatch')
+  })
+
+  it('refuses owner evidence without a provenanced branch', async () => {
+    const advice = await retentionAdvice({
+      events: history(),
+      session: 'session-1',
+      pinEvidence: EMPTY_EVIDENCE,
+      pinRevision: 1,
+      pinAsOfMs: BASE_MS,
+      pinBranch: null,
+      coverageMissing: 0
+    })
+    expect(advice.suggestion).toBe('none')
+    expect(advice.missing).toContain('pin_denial_branch_unverified')
+  })
+
+  it('protects a pinned diagnostic evicted only once', async () => {
+    const events = [
+      resultEvent('p1'),
+      requestEvent('p2'),
+      resultEvent('p3', { kind: 'recall' }),
+      compactionEvent('p4')
+    ]
+    const advice = await retentionAdvice({
+      events,
+      session: 'session-1',
+      pinEvidence: { pinnedOutputs: new Set(['diag-out']), deniedOutputs: new Set() },
+      ...PROVENANCE,
+      coverageMissing: 0
+    })
+    expect(advice.suggestion).toBe('defer_eviction')
+    expect(advice.reasons).toContain('pinned_evicted')
+  })
+
+  it('does not recommend retention when the source changed before the recall', async () => {
+    const events = [
+      resultEvent('c1'),
+      requestEvent('c2'),
+      event('c3', {
+        type: 'edit',
+        file: 'diag-1',
+        change: 'modified',
+        addedLines: 1,
+        removedLines: 1
+      }),
+      resultEvent('c4', { kind: 'recall' }),
+      compactionEvent('c5')
+    ]
+    const advice = await retentionAdvice({
+      events,
+      session: 'session-1',
+      pinEvidence: EMPTY_EVIDENCE,
+      ...PROVENANCE,
+      coverageMissing: 0
+    })
+    expect(advice.suggestion).toBe('none')
+    expect(advice.evidenceIds).toEqual([])
+  })
+
+  it('refuses attested handles the window never held', async () => {
+    const advice = await retentionAdvice({
+      events: history(),
+      session: 'session-1',
+      pinEvidence: { pinnedOutputs: new Set(['never-seen']), deniedOutputs: new Set() },
+      ...PROVENANCE,
+      coverageMissing: 0
+    })
+    expect(advice.suggestion).toBe('none')
+    expect(advice.missing).toContain('pin_denial_binding_stale')
+    expect(advice.reasons).toContain('pin_denial_binding_stale')
+  })
+
+  it('lets denial win over a pin on the same diagnostic', async () => {
+    const advice = await retentionAdvice({
+      events: history(),
+      session: 'session-1',
+      pinEvidence: { pinnedOutputs: new Set(['diag-out']), deniedOutputs: new Set(['diag-out']) },
+      ...PROVENANCE,
+      coverageMissing: 0
+    })
+    expect(advice.suggestion).toBe('none')
+    expect(advice.reasons).toContain('artifact_denied')
+    expect(advice.reasons).not.toContain('pinned_evicted')
+    expect(advice.shadowReplay).toMatchObject({ proposed: null, reason: 'withheld_reference' })
+  })
+
   it('refuses the replay when the compaction itself is undated', async () => {
     const events = history().map((entry) =>
       entry.id === 'e7' ? { ...entry, observedAt: { unknown: 'not_reported' } as const } : entry
@@ -263,6 +400,7 @@ describe('retentionAdvice', async () => {
       events,
       session: 'session-1',
       pinEvidence: EMPTY_EVIDENCE,
+      ...PROVENANCE,
       coverageMissing: 0
     })
     expect(advice.shadowReplay).toMatchObject({ proposed: null, reason: 'no_dated_compaction' })
@@ -273,6 +411,7 @@ describe('retentionAdvice', async () => {
       events: history(),
       session: null,
       pinEvidence: EMPTY_EVIDENCE,
+      ...PROVENANCE,
       coverageMissing: 0
     })
     expect(advice.suggestion).toBe('defer_eviction')
@@ -283,6 +422,7 @@ describe('retentionAdvice', async () => {
       events: history(),
       session: 'session-1',
       pinEvidence: { pinnedOutputs: new Set(), deniedOutputs: new Set(['diag-out']) },
+      ...PROVENANCE,
       coverageMissing: 0
     })
     expect(advice.suggestion).toBe('none')
@@ -300,6 +440,7 @@ describe('retentionAdvice', async () => {
       events: history(),
       session: 'session-1',
       pinEvidence: EMPTY_EVIDENCE,
+      ...PROVENANCE,
       coverageMissing: 0
     })
     const changed = await retentionAdvice({
@@ -310,6 +451,7 @@ describe('retentionAdvice', async () => {
       ],
       session: 'session-1',
       pinEvidence: EMPTY_EVIDENCE,
+      ...PROVENANCE,
       coverageMissing: 0
     })
     expect(changed.shadowReplay?.proposed).toBe(base.shadowReplay?.proposed)
@@ -371,6 +513,7 @@ describe('retentionAdvice', async () => {
       events: before,
       session: 'session-1',
       pinEvidence: EMPTY_EVIDENCE,
+      ...PROVENANCE,
       coverageMissing: 0
     })
     expect(advice.shadowReplay).toMatchObject({ proposed: 'abstain', reason: 'fixation' })
@@ -383,6 +526,7 @@ describe('retentionAdvice', async () => {
       events: history(),
       session: 'session-1',
       pinEvidence: EMPTY_EVIDENCE,
+      ...PROVENANCE,
       coverageMissing: 0,
       revoked: true
     })
@@ -444,6 +588,7 @@ describe('retentionAdvice', async () => {
       events,
       session: null,
       pinEvidence: EMPTY_EVIDENCE,
+      ...PROVENANCE,
       coverageMissing: 0
     })
     expect(advice.shadowReplay?.retrieval).toEqual({ candidates: 1, verified: 1, applicable: 0 })
@@ -499,6 +644,7 @@ describe('retentionAdvice', async () => {
       events,
       session: null,
       pinEvidence: EMPTY_EVIDENCE,
+      ...PROVENANCE,
       coverageMissing: 0
     })
     expect(advice.shadowReplay?.retrieval).toBeNull()
@@ -580,6 +726,7 @@ describe('retentionAdvice', async () => {
       events,
       session: null,
       pinEvidence: { pinnedOutputs: new Set(), deniedOutputs: new Set(['diag-out']) },
+      ...PROVENANCE,
       coverageMissing: 0
     })
     expect(advice.shadowReplay?.retrieval).toBeNull()
@@ -620,6 +767,7 @@ describe('retentionAdvice', async () => {
       events,
       session: null,
       pinEvidence: EMPTY_EVIDENCE,
+      ...PROVENANCE,
       coverageMissing: 0
     })
     expect(advice.shadowReplay?.retrieval).toEqual({ candidates: 1, verified: 1, applicable: 1 })
@@ -748,6 +896,7 @@ describe('retentionAdvice', async () => {
       events,
       session: null,
       pinEvidence: EMPTY_EVIDENCE,
+      ...PROVENANCE,
       coverageMissing: 0
     })
     expect(advice.shadowReplay?.retrieval).toBeNull()

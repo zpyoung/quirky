@@ -66,17 +66,54 @@ function quirkyAccess(dataDirectory: string) {
   }
 }
 
+/**
+ * Whether a restricted workspace cannot be trusted to hold its Git writes: its folder cannot
+ * be canonicalized, it has Git data at its root that cannot be read, or the repository it sits
+ * in keeps its top level or Git data outside the folder. No Git at the root is the only pass
+ * besides a repository wholly inside the folder.
+ */
+export async function workspaceGitUnsafe(workspace: string) {
+  let root: string
+  try {
+    root = await realpath(workspace)
+  } catch {
+    return true
+  }
+  const hasGitAtRoot = existsSync(join(root, '.git'))
+  const location = await readRepoLocation(root, root)
+  if (location === undefined) {
+    return hasGitAtRoot
+  }
+  return (
+    !isPathInsideOrEqual(root, location.topLevel) ||
+    !isPathInsideOrEqual(root, location.commonDir) ||
+    !isPathInsideOrEqual(root, location.gitDir)
+  )
+}
+
 /** Holds the agent's shell commands to its workspace. */
 export async function claudeIsolatedSandbox(input: {
   workspace: string
   ownFolder: string
   dataDirectory: string
   pathVariable: string
+  isRestricted?: boolean
 }): Promise<Sandbox> {
-  const { workspace, ownFolder, dataDirectory, pathVariable } = input
+  const { workspace, ownFolder, dataDirectory, pathVariable, isRestricted } = input
   const home = homedir()
   const git = await gitAccess(workspace)
-  const quirky = quirkyAccess(dataDirectory)
+  // A restricted chat has no delivery route: no socket, and no reading the app or its CLI folder.
+  const quirky = isRestricted ? { read: [], sockets: [] } : quirkyAccess(dataDirectory)
+  const gitWrites = isRestricted
+    ? git.write.filter((path) => isPathInsideOrEqual(workspace, path))
+    : git.write
+  // A restricted chat reopens nothing beside its copy: no Git data and no tools from the
+  // person's home folder become readable again through the sandbox.
+  const gitReads = isRestricted
+    ? git.read.filter((path) => isPathInsideOrEqual(workspace, path))
+    : git.read
+  const readableTools = isRestricted ? [] : toolFolders(pathVariable, home)
+  const workspaceParent = dirname(workspace)
   const isOpen = (path: string) =>
     ![home, dataDirectory].some((folder) => isPathInsideOrEqual(path, folder))
   const isHidden = (path: string) =>
@@ -92,15 +129,17 @@ export async function claudeIsolatedSandbox(input: {
       denyRead: await resolved([
         home,
         dataDirectory,
+        // A restricted chat's siblings sit beside it; the copy itself is re-allowed below.
+        ...(isRestricted && workspaceParent !== '/' ? [workspaceParent] : []),
         ...git.otherWorktrees.filter((path) => !isHidden(path))
       ]),
       allowRead: await resolved([
         workspace,
         ownFolder,
         // A folder that holds the home folder would open all of it again.
-        ...[...git.read, ...toolFolders(pathVariable, home), ...quirky.read].filter(isOpen)
+        ...[...gitReads, ...readableTools, ...quirky.read].filter(isOpen)
       ]),
-      allowWrite: await resolved([workspace, ownFolder, ...git.write]),
+      allowWrite: await resolved([workspace, ownFolder, ...gitWrites]),
       denyWrite: await resolved([
         ...git.denyWrite,
         // Claude reads these again while it runs, and their hooks run outside the sandbox.

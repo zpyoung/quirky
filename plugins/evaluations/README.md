@@ -366,9 +366,47 @@ Loops that run over SSH are listed like local ones. Those of a repository in sev
   and its own recorded choice, withdrawing one erases only its stored hypothesis, and clearing a
   choice is recorded per cohort too. **Clear kept setup**, on the card or on its
   comparison group, removes a recorded choice again, even when its hypothesis is
-  stale or withdrawn, so it cannot keep blocking a different setup. Until a Quirky version can bind a loop setup to a pipeline
-  configuration, validating it offline stays the owner's own next step, on evidence this page
-  already shows.
+  stale or withdrawn, so it cannot keep blocking a different setup.
+- **Pinning and running a paired shadow check.** A standing hypothesis can be pinned, at the
+  owner's request, as a versioned native loop-policy candidate. It is not a pipeline
+  configuration and never takes a pipeline candidate reference: it binds the setup and
+  its evidence digest to one pinned baseline (the owner's kept setup, or the qualified
+  runner-up), the newest frozen dataset's same-cohort validation cases, the cohort, the
+  success rule in force and one limits object both arms share, so the control is
+  budget-matched by construction. Pinning asks the owner to type the reviewed scope on
+  the card itself — max cost and minutes per attempt, max repairs, minimum independent
+  units, an approval reference and its validity in days — and prefills none of it; an
+  agent cannot prepare it. Pinning changes, starts, spends and adopts nothing, and a
+  paired device still sees only loop counts. **Start paired run** registers those frozen
+  cases in a dataset experiment under digest subjects derived from the two actual
+  policy records, and freezes the run's case, arm and limit bindings together with each
+  arm's setup text and steps, shown on the run card. A missing or drifted arm setup
+  (the baseline record comes from a loop that ran it) refuses before anything is
+  registered, and a second open run for the same candidate is refused by name. Each
+  attempt then happens in its own disposable folder holding only the participant
+  inputs: the owner (or an agent working for them) does the task there under the arm's
+  shown setup, and taking that exact folder seals its change with the owner's own
+  statement — how it ended, and time, cost and new-session only when actually known,
+  unknown staying unknown. Open folders are listed per run on every read, so a reload
+  or restart resumes the same folders; a folder may also be abandoned, which deletes
+  only that disposable work. The run card itself offers abandoning the whole run
+  when it is no longer intact, with no folder paths shown; that cleanup needs no
+  candidate and no grant, but like everything here it needs the panel open — if
+  plugin access itself is forbidden, no cleanup is offered from inside it.
+  Hidden tests, which neither arm's author runs, score every sealed attempt in a sealed
+  evaluator directory; the holdout and validation answers are never shown to either arm.
+  **Derive comparison** then reads only the recorded pairs and stores a nonacting
+  comparison: per-case redacted arm outcomes and counts, with missing attempts,
+  unscored attempts, erased cases and snapshots that no longer match their pinned case
+  digest omitted and counted by reason, and attempts over the shared limits marked.
+  Starting, opening, taking, scoring and deriving each re-ask the project grant after
+  every async boundary (dataset open, folder store, catalog) and re-check consent, the
+  owner's approval expiry, withdrawals, arm-setup drift and drift in the loops,
+  families, rule or dataset behind the candidate before any folder opens, seals, scores
+  or returns a path; any of those ends the step by name, a take under the wrong run or
+  arm is refused, and a derived run opens no new folders. The comparison activates and promotes
+  nothing live: live use needs a separate owner decision, and no runner here executes a
+  loop setup as a pipeline.
 - **Left out and counted.** Loops that aren't finished, whose setup changed while they ran, or whose
   model, task or risk isn't known. If the setup of such a loop is known, it still counts there as an
   unknown outcome, so leaving out failures can't make a setup look better. An unknown or partial
@@ -1020,10 +1058,19 @@ which must itself record providers. Reopening under a different original pin is 
 one deployment per prior selection and scoring may be active at once, whatever candidate it
 targets. The reviewer or the user at the machine may stop or roll a deployment back, including
 a plan they wrote; agents may not. Assignments never take provider identity from the panel,
-and this command path cannot verify which provider is available today: new live assignments
-are unavailable here, while non-acting shadow assignments and replays of pinned units keep
-working. Only the store-level execution owner, holding a genuine current observation, pins
-live units, one pending live unit at a time under the active-time allowance.
+and this command path pins no live units: new live assignments are unavailable here, while
+non-acting shadow assignments and replays of pinned units keep working. The dry-run command
+abstains the same way, refusing with `deployment_providers_unknown`: no probe on the granted
+host surface attests current provider identity — `sessions.accessSupport` attests only
+startability guarantees, and a guarantee success never authorizes live work. Only the
+store-level execution owner may pin live units, one pending live unit at a time under the
+active-time allowance, and only with a bound observation tied to an actual launched session
+(the synthetic fixture constructor in `deployment-observation.fixture.ts`, tests only): project, verdict, experiment,
+the exact approved provider pin, the sealed trial row of the named session and the measured
+binding must all still stand when admission recomputes them from durable records inside its
+transaction, with expiry judged on a clock read after the probe await. Claimed fields alone
+never qualify, and a verdict whose experiment has no binding and sealed session on file
+stays non-acting.
 
 New assignments stop — and the prior selection is restored for future work — on a critical
 regression, when the budget is used up, when the approval expires, when the observation window
@@ -1346,6 +1393,13 @@ when a live pipeline run joins their session or a development case names them; a
 holdout link, and no link at all, withholds them on the manual, weekly and agent paths alike, so
 a withdrawn source makes its drafts stale there too.
 
+Version 1.19.0 adds record kinds and asks for no new permission. A standing loop
+hypothesis can be pinned as a native loop-policy candidate against a baseline, frozen
+same-cohort validation cases and one shared limits object, then run as a controlled
+paired shadow execution in disposable attempt folders scored by the hidden tests. The
+derived comparison is nonacting: it activates and promotes nothing live. An older
+version opens the same database, ignores those records, and changes nothing.
+
 Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines or loops, which never call it.
 What a loop did meanwhile is read once Evaluations is back.
 
@@ -1470,8 +1524,10 @@ recorded lane does not advance the experiment and no attempt folder opens for it
 
 For each trial the production adapter (`measured-launcher.ts`, `measured-step.ts`) materializes
 only the participant inputs in a fresh disposable host folder, registers the trial before dispatch,
-and starts one isolated chat there (`isolation: 'no-personal-settings'`, never read-only: a
-participant must write) with the plan's cost and time limits. The setup of its arm and the
+and starts one isolated chat there (`access: 'restricted'`, which the host always starts isolated
+and refuses before dispatch on a remote host, outside a disposable plugin folder, without a cost
+limit, or with Git data held outside that folder; never read-only: a participant must write) with
+the plan's cost and time limits. The setup of its arm and the
 participant's task are the prompt, as a person in its folder sees them. Every start re-verifies the
 binding against a fresh `accessSupport` probe and the send's digest, spend and timeout at
 dispatch — after materializing, when the send and the approval can both have expired — and
@@ -1502,5 +1558,34 @@ under that binding (matching digest, a session, no problem); recorded or manual 
 the frozen plan's `recorded` origin and can never qualify a deployment — only a launched verdict
 can. `disable-measured` fences new dispatch and drains in-flight trials first;
 the recorded lane resumes only once nothing is opening or running.
+
+#### Repeatable controlled integration (nonbillable)
+
+`measured-controlled-integration.test.ts` runs the production measured path — plan approval,
+binding, materializing participant-only workspaces, dispatch-time re-verification, sealing,
+hidden tests, the trial ledger and the verdict — over a controlled fake sessions host. The fake
+host starts no agent and spends nothing; it applies a scripted edit inside each disposable
+workspace. The suite covers a defective case and a clean control at pipeline scope and a
+stage-scoped plan through the same launcher, with identical per-trial allowances for every arm,
+disjoint workspaces and prompts, and no hidden-test material in anything a participant sees. It
+also covers a lost start reply found by receipt, a true database close and reopen mid-pair
+with a reacquired vault and a receipt-backed rebuilt host,
+cancellation mid-pair, a timeout, a chat the host closed for its tools (scored
+infrastructure-failed, its change never tested, its spend kept), a late usage correction charged
+exactly once, and refusals before any session starts for an old host missing the restricted
+contract, a host that cannot prove containment, a binding whose spend cap changed, and a
+workspace the host did not create. The fake host mirrors the host's restricted refusal codes;
+the host side of that contract is proved in `plugin-chat-restricted.test.ts`. Run it with the
+plugin's normal test command in CI; it needs no provider, no signed-in agent and no spend.
+
+These results are synthetic fixtures. They prove the adapter wiring end to end, never provider
+performance, and no verdict a test stores qualifies anything. Enabling a real provider still
+needs the signed-in qualification above, and its redacted evidence stays with the approval: date,
+Quirky and agent versions, provider and model, the disposable folder worked in, and each check's
+result — file tools and shell confined, sibling folders unexposed, personal settings excluded, no
+delivery route reachable, and spend and time stopping the chat at the cap and the deadline. Until
+a host answers `workspaceWrites: 'confined'`, `filesOutsideWorkspace: 'denied'` and
+`hardCostCap: true` on that evidence, measured mode stays disabled and approval records the
+missing guarantee instead.
 
 A paired device still sees only summary counts of an experiment, as for recorded ones.

@@ -1,3 +1,4 @@
+import { realpath } from 'node:fs/promises'
 import {
   readAgentSessionLaunchBounds,
   type AgentSessionLaunchBounds
@@ -20,7 +21,7 @@ import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import { mintAgentSessionOperationId } from '../runtime/orchestration/structured-pointer-operation-id'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { createStructuredAgentSessionForWorktree } from '../runtime/rpc/methods/structured-agent-session-create'
-import { chatAccessProblem } from './plugin-chat-isolation'
+import { chatAccessProblem, restrictedChatProblem } from './plugin-chat-isolation'
 import type { operationFile } from './plugin-operation-file'
 import { launchPrompt, type SessionLaunchRequest } from './plugin-session-launch-request'
 import {
@@ -75,14 +76,24 @@ function isIsolatedChat({ isolation, access }: SessionChatBounds): boolean {
   return isolation !== undefined || access !== undefined
 }
 
-function launchBounds(params: ChatLaunch['params'], requestedAt: number): AgentSessionLaunchBounds {
+/** A plugin's disposable write chat: only what explicitly asked for `access: 'restricted'`. */
+function isRestrictedChat({ access }: SessionChatBounds): boolean {
+  return access === 'restricted'
+}
+
+function launchBounds(
+  params: ChatLaunch['params'],
+  requestedAt: number,
+  disposablePath?: string
+): AgentSessionLaunchBounds {
   const { limits, access } = params
   return {
     v: 1,
     ...limits,
     ...(limits?.activeMs ? { deadlineAt: requestedAt + limits.activeMs } : {}),
     ...(isIsolatedChat(params) ? { isIsolated: true as const } : {}),
-    ...(access ? { access } : {})
+    ...(access ? { access } : {}),
+    ...(access === 'restricted' && disposablePath ? { disposablePath } : {})
   }
 }
 
@@ -261,18 +272,47 @@ export function chatSessionLauncher(
     if (unlimited) {
       return refuse(unlimited.code, unlimited.reason)
     }
-    const exposed = isIsolatedChat(params)
+    const workspacePath = isIsolatedChat(params)
+      ? (request.wire.cwd ??
+        (await runtime.resolveStructuredAgentSessionLocalWorkspacePath(
+          request.wire.target.worktree
+        )))
+      : null
+    if (isIsolatedChat(params) && !workspacePath) {
+      return refuse(
+        'access_unsupported',
+        'This chat starts only in a workspace Quirky could resolve.'
+      )
+    }
+    const exposed = workspacePath
       ? await chatAccessProblem(
           runtime,
-          { agent, isReadOnly: params.access !== undefined },
-          request.wire.cwd ??
-            (await runtime.resolveStructuredAgentSessionLocalWorkspacePath(
-              request.wire.target.worktree
-            ))
+          { agent, isReadOnly: params.access === 'read-only' },
+          workspacePath
         )
       : null
     if (exposed) {
       return refuse('access_unsupported', exposed)
+    }
+    if (isRestrictedChat(params)) {
+      const restricted = await restrictedChatProblem({
+        hostId: params.hostId,
+        workspaceKind: request.workspaceKind,
+        costMicros: params.limits?.costMicros,
+        workspacePath
+      })
+      if (restricted) {
+        return refuse(restricted.code, restricted.reason)
+      }
+      // The folder approved above must still be the folder about to be dispatched to.
+      const approvedPath = request.canonicalWorkspacePath
+      const currentPath = workspacePath ? await realpath(workspacePath).catch(() => null) : null
+      if (!approvedPath || currentPath !== approvedPath) {
+        return refuse(
+          'access_unsupported',
+          'This chat starts only in the disposable folder it was approved for.'
+        )
+      }
     }
     const prompt = launchPrompt(params)
     const body = SendBody.safeParse(structuredAgentSessionSendBody(prompt, []))
@@ -316,8 +356,8 @@ export function chatSessionLauncher(
       ...(params.limits || isIsolatedChat(params)
         ? {
             foundingSeed: {
-              launchBounds: launchBounds(params, requestedAt),
-              ...(params.access ? { permissionMode: 'ask' } : {})
+              launchBounds: launchBounds(params, requestedAt, request.canonicalWorkspacePath),
+              ...(params.access === 'read-only' ? { permissionMode: 'ask' } : {})
             }
           }
         : {}),
