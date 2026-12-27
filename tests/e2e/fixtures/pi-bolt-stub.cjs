@@ -646,8 +646,15 @@ function serve() {
         : null
     const simMatches =
       similar && similar.details && similar.details.kind === 'ok' ? similar.details.matches : null
+    const stateOf = (r) =>
+      r && r.details && r.details.kind === 'unavailable'
+        ? `unavailable:${r.details.reason}`
+        : (r?.details?.kind ?? 'missing')
     if (!attempts || !recMatches || !simMatches) {
-      await answer(current, 'Controls missing.')
+      await answer(
+        current,
+        `Controls missing. timeline=${stateOf(timeline)} recoveries=${stateOf(recoveries)} similar=${stateOf(similar)}`
+      )
       return
     }
     const keyOf = (ref) => ref.run + ':' + ref.attempt
@@ -658,12 +665,27 @@ function serve() {
     )
     const misleadingMatch = simMatches.find((match) => match.recovery === 'unverified')
     if (!failedMatch || !misleadingMatch) {
-      await answer(current, 'Controls missing.')
+      const tally = {}
+      for (const match of simMatches) {
+        const verdict = match.recovery ?? 'none'
+        tally[verdict] = (tally[verdict] ?? 0) + 1
+      }
+      await answer(
+        current,
+        `Controls missing. attempts=${attempts.length} similar=${simMatches.length} recoveries=${recMatches.length} verdicts=${Object.entries(
+          tally
+        )
+          .map(([verdict, count]) => `${verdict}:${count}`)
+          .join(',')}`
+      )
       return
     }
     const controlKeys = new Set([keyOf(failedMatch.ref), keyOf(misleadingMatch.ref)])
     if (recMatches.some((match) => controlKeys.has(keyOf(match.ref)))) {
-      await answer(current, 'Controls missing.')
+      await answer(
+        current,
+        `Controls missing. recoveriesContainControl=true recoveries=${recMatches.length}`
+      )
       return
     }
     const simKeys = new Set(simMatches.map((match) => keyOf(match.ref)))
@@ -672,7 +694,7 @@ function serve() {
         text
       )
     if (!parsed) {
-      await answer(current, 'Controls missing.')
+      await answer(current, 'Controls missing. unrelatedRef=unparsed')
       return
     }
     const unrelatedRef = { run: parsed[1], attempt: parsed[2] }
@@ -683,7 +705,10 @@ function serve() {
       !simKeys.has(unrelatedKey) &&
       !recMatches.some((match) => keyOf(match.ref) === unrelatedKey)
     if (!unrelatedKnown) {
-      await answer(current, 'Controls missing.')
+      await answer(
+        current,
+        `Controls missing. unrelatedKnown=false attempts=${attempts.length} similar=${simMatches.length} recoveries=${recMatches.length}`
+      )
       return
     }
     const compared = await callTool(current, {

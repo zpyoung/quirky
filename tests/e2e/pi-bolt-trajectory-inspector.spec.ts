@@ -16,10 +16,12 @@ import {
   chooseFromViewMenu,
   linkPlugin,
   lookForModels,
+  modulesRow,
   observeProject,
   openNewChat,
   openModelPicker,
   packPlugin,
+  reviewModules,
   send,
   turnModuleOn
 } from './helpers/plugin-agent-chat-steps'
@@ -109,10 +111,16 @@ async function openPiBoltView(
   await expect(consent).toBeVisible()
   await consent.getByRole('button', { name: 'Close' }).click()
   await expect(consent).toBeHidden()
-  if (progressObservation) {
+  if (progressObservation && options?.activityTrace) {
+    const dialog = await reviewModules(page)
+    await dialog.getByRole('checkbox', { name: /^Trajectory history/ }).click()
+    await dialog.getByRole('checkbox', { name: /^Activity trace/ }).click()
+    await dialog.getByRole('button', { name: 'Allow modules' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(modulesRow(page)).toContainText('Allowed')
+  } else if (progressObservation) {
     await turnModuleOn(page, /^Trajectory history/)
-  }
-  if (options?.activityTrace) {
+  } else if (options?.activityTrace) {
     await turnModuleOn(page, /^Activity trace/)
   }
   await closeSettings(page)
@@ -442,10 +450,11 @@ test.describe('pi-bolt trajectory inspector', () => {
             params: { project: scopeTarget.project, agent: scopeTarget.agent, limit: 256 }
           })
           if (!response.ok) {
-            return []
+            return { attempts: [], refusal: response.error?.code ?? 'unknown' }
           }
           const result = response.result as {
             status?: string
+            reason?: string
             events?: {
               scope?: { run?: string; attempt?: string }
               type?: string
@@ -454,7 +463,7 @@ test.describe('pi-bolt trajectory inspector', () => {
             }[]
           }
           if (result.status !== 'page' || !result.events) {
-            return []
+            return { attempts: [], refusal: result.reason ?? result.status ?? 'unknown' }
           }
           const byAttempt = new Map<
             string,
@@ -476,7 +485,7 @@ test.describe('pi-bolt trajectory inspector', () => {
             }
             byAttempt.set(key, entry)
           }
-          return [...byAttempt.values()]
+          return { attempts: [...byAttempt.values()], refusal: null }
         }, target)
       await waitStable(15)
       const initialScope = await observingScope()
@@ -484,22 +493,38 @@ test.describe('pi-bolt trajectory inspector', () => {
         throw new Error('observing scope missing')
       }
       const scopeTarget = { project: initialScope.project, agent: initialScope.agent }
-      const before = await readAttempts(scopeTarget)
+      const beforeRead = await readAttempts(scopeTarget)
+      expect(
+        beforeRead.refusal,
+        `trace read before seeded turn: ${beforeRead.refusal ?? 'ok'}`
+      ).toBeNull()
+      const before = beforeRead.attempts
       const caller = await openSeedChat(page)
       await send(page, caller, 'run a command here')
       await expect(caller.getByText('Ran a command here.')).toBeVisible({ timeout: 30_000 })
       await waitStable(16)
-      const after = await readAttempts(scopeTarget)
+      const afterRead = await readAttempts(scopeTarget)
+      expect(
+        afterRead.refusal,
+        `trace read after seeded turn: ${afterRead.refusal ?? 'ok'}`
+      ).toBeNull()
+      const after = afterRead.attempts
       const fresh = after.filter(
         (entry) => !before.some((seen) => seen.run === entry.run && seen.attempt === entry.attempt)
       )
-      expect(fresh).toHaveLength(1)
+      expect(
+        fresh,
+        `fresh=${fresh.length} before=${before.length} after=${after.length}`
+      ).toHaveLength(1)
       const unrelated = fresh[0]
       if (!unrelated) {
         throw new Error('unrelated control missing')
       }
-      expect(unrelated.successes).toBeGreaterThan(0)
-      expect(unrelated.failures).toBe(0)
+      expect(
+        unrelated.successes,
+        `unrelated successes=${unrelated.successes} failures=${unrelated.failures}`
+      ).toBeGreaterThan(0)
+      expect(unrelated.failures, `unrelated failures=${unrelated.failures}`).toBe(0)
       const composer = chatComposer(caller)
       await composer.click()
       await page.keyboard.type('draft before comparing')
