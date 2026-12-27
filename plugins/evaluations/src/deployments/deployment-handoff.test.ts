@@ -9,7 +9,8 @@ import { evaluationVerdictDigest, type EvaluationVerdict } from '../evidence/eva
 import {
   bindingDigestOf,
   measuredBindingOf,
-  saveMeasuredBinding
+  saveMeasuredBinding,
+  saveMeasuredTrial
 } from '../experiments/measured-approval'
 import { TRIAL_CONTRACTS, type TrialAccessSupport } from '../experiments/measured-guarantees'
 import type { EvaluationRecords } from '../records/evaluation-records'
@@ -66,9 +67,11 @@ const syntheticObservation = (verdict: EvaluationVerdict): CurrentProviderObserv
   verdictId: verdict.id,
   verdictDigest: evaluationVerdictDigest(verdict),
   planDigest: verdict.planDigest,
+  providersDigest: verdict.basis.providers ?? sha('5'),
   bindingDigest: bindingDigestOf(bindingFixture()),
   agent: 'omp',
   model: 'synthetic-model',
+  sessionId: 'session-fixture-1',
   observedAt: 0
 })
 const rev = (id: string, character: string): RevisionRef => ({
@@ -340,9 +343,34 @@ it('trial and rollback on the genuine pinned input restore the prior selection o
   }
   const key = deploymentKey('folder:/work', 'deployment-1')
   const dispatcher: Actor = { kind: 'plugin', id: 'dispatcher' }
-  records.transaction(() =>
+  records.transaction(() => {
     saveMeasuredBinding({ records, projectKey: 'folder:/work' }, 'experiment-1', bindingFixture())
-  )
+    saveMeasuredTrial(
+      { records, projectKey: 'folder:/work' },
+      {
+        version: 1,
+        experimentId: 'experiment-1',
+        sendOperationId: 'send-1',
+        trialOperationId: 'trial-1',
+        ordinal: 0,
+        caseId: 'case-1',
+        armId: 'candidate-1',
+        repeat: 1,
+        workspaceId: 'workspace-1',
+        bindingDigest: bindingDigestOf(bindingFixture()),
+        hostWorkspaceId: 'host-ws-1',
+        sessionId: 'session-fixture-1',
+        model: 'synthetic-model',
+        phase: 'sealed',
+        problem: null,
+        spendMicros: 1,
+        durationMs: 1,
+        inputDigest: sha('1'),
+        at: 100
+      },
+      true
+    )
+  })
   expect(openDeployment(records, 'folder:/work', handed.frozen, 200)).toMatchObject({ ok: true })
   expect(loadDeployment(records, key)?.state.selectionDigest).toBe(priorDigest)
   expect(qualifyDeployment(records, key, base.verdicts[0], owner, 201)).toMatchObject({

@@ -110,7 +110,10 @@ const bindingKey = (
   stateId: experimentId
 })
 
-export const trialKey = ({ projectKey }: RecordedStore, workspaceId: string): StateKey => ({
+export const trialKey = (
+  { projectKey }: Pick<RecordedStore, 'projectKey'>,
+  workspaceId: string
+): StateKey => ({
   projectKey,
   kind: MEASURED_TRIAL,
   stateId: workspaceId
@@ -179,7 +182,11 @@ export function loadMeasuredTrial(store: RecordedStore, workspaceId: string): Me
 }
 
 /** Saves one trial row, opening it on first save and closing it when `isOpen` is false. */
-export function saveMeasuredTrial(store: RecordedStore, row: MeasuredTrial, isOpen: boolean): void {
+export function saveMeasuredTrial(
+  store: Pick<RecordedStore, 'records' | 'projectKey'>,
+  row: MeasuredTrial,
+  isOpen: boolean
+): void {
   const key = trialKey(store, row.workspaceId)
   const stored = store.records.state(key)
   if (stored) {
@@ -189,7 +196,7 @@ export function saveMeasuredTrial(store: RecordedStore, row: MeasuredTrial, isOp
   }
 }
 
-function allMeasuredTrials(store: RecordedStore): MeasuredTrial[] {
+function allMeasuredTrials(store: Pick<RecordedStore, 'records' | 'projectKey'>): MeasuredTrial[] {
   const { projectKey } = store
   const keys = [
     ...store.records.openStates(projectKey, MEASURED_TRIAL),
@@ -212,7 +219,7 @@ export function measuredTrialBySend(
 
 /** The row of the session `sessions.receipt` or a launch reply named. */
 export function measuredTrialBySession(
-  store: RecordedStore,
+  store: Pick<RecordedStore, 'records' | 'projectKey'>,
   sessionId: string
 ): MeasuredTrial | null {
   return allMeasuredTrials(store).find((row) => row.sessionId === sessionId) ?? null

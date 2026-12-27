@@ -22,7 +22,12 @@ import { publishFrontier } from '../search/frontier-store'
 import { changeDeployments, readDeployments } from './deployment-commands'
 import { assignUnit, deploymentKey, openDeployment } from './deployment-store'
 import { freezeDeploymentPlan, type DeploymentPlanFile } from './deployment-plan'
-import { measuredBindingOf, saveMeasuredBinding } from '../experiments/measured-approval'
+import {
+  bindingDigestOf,
+  measuredBindingOf,
+  saveMeasuredBinding,
+  saveMeasuredTrial
+} from '../experiments/measured-approval'
 import { TRIAL_CONTRACTS, type TrialAccessSupport } from '../experiments/measured-guarantees'
 import { observeCurrentProviders } from './deployment-observation'
 
@@ -56,16 +61,43 @@ const bindingFixture = () =>
     expiresAt: 4_102_444_800_000
   })
 const mintObservation = async (store: EvaluationRecords) => {
-  store.transaction(() =>
-    saveMeasuredBinding({ records: store, projectKey }, 'experiment-1', bindingFixture())
-  )
+  const binding = bindingFixture()
+  store.transaction(() => {
+    saveMeasuredBinding({ records: store, projectKey }, 'experiment-1', binding)
+    saveMeasuredTrial(
+      { records: store, projectKey },
+      {
+        version: 1,
+        experimentId: 'experiment-1',
+        sendOperationId: 'send-1',
+        trialOperationId: 'trial-1',
+        ordinal: 0,
+        caseId: 'case-1',
+        armId: 'candidate-1',
+        repeat: 1,
+        workspaceId: 'workspace-1',
+        bindingDigest: bindingDigestOf(binding),
+        hostWorkspaceId: 'host-ws-1',
+        sessionId: 'session-fixture-1',
+        model: 'synthetic-model',
+        phase: 'sealed',
+        problem: null,
+        spendMicros: 1,
+        durationMs: 1,
+        inputDigest: sha('1'),
+        at: 100
+      },
+      true
+    )
+  })
   const minted = await observeCurrentProviders({
     records: store,
     projectKey,
     verdict: verdictCand(),
+    sessionId: 'session-fixture-1',
     probe: async () => QUALIFIED_SUPPORT,
     contracts: ALL_CONTRACTS,
-    now: Date.now()
+    clock: () => Date.now()
   })
   if (!minted.ok) {
     throw new Error(JSON.stringify(minted.reasons))

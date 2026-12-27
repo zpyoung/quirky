@@ -22,7 +22,6 @@ import type { EvaluationsDb } from '../store/evaluations-db'
 import { openRecords } from '../records/sealed-records'
 import { freezeDeploymentPlan } from './deployment-plan'
 import { readHostOptOut, recordDryRunAdmission, writeHostOptOut } from './deployment-admission'
-import { observeCurrentProviders } from './deployment-observation'
 import {
   approveLiveTrial,
   assignUnit,
@@ -486,32 +485,22 @@ export async function changeDeployments(
         }
         case 'dry-run-admit': {
           // Dry run only, labeled as such: enables nothing, assigns nothing, spends nothing.
-          // This is the one panel caller that mints: the bound observation is derived from
-          // the qualifying verdict's measured binding on file plus a host guarantee probe
-          // read now (`sessions.accessSupport`), and admission rechecks it against durable
-          // records atomically. Minting failure passes no observation, and active-correction
-          // state stays unknown here, so a live unit still fails closed on this path.
+          // Explicit abstention: no probe on the granted host surface attests current
+          // provider identity (`sessions.accessSupport` attests only startability
+          // guarantees, and a guarantee success must never authorize live work), so this
+          // production caller supplies no observation and the recorded gate refuses with
+          // `deployment_providers_unknown` — current identity unavailable. Active-correction
+          // state also stays unknown here, independently failing closed.
           const key = deploymentKey(project, input.deploymentId)
           const state = loadDeployment(records, key)?.state ?? null
           const verdict = state?.qualified
             ? findVerdict(records, project, state.qualified.verdictId)
             : null
-          const minted =
-            verdict === null
-              ? null
-              : await observeCurrentProviders({
-                  records,
-                  projectKey: project,
-                  verdict,
-                  probe: (probeInput) => context.sessions.accessSupport(probeInput),
-                  contracts: context.contracts,
-                  now
-                })
           const decision = recordDryRunAdmission(records, key, {
             unitId: input.unitId,
             operationId: input.operationId,
             now,
-            observation: minted?.ok ? minted.observation : null,
+            observation: null,
             hasActiveCorrection: null,
             hostOptedOut: await currentOptOut(directory, project, input.deploymentId),
             verdict

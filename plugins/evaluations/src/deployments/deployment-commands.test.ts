@@ -11,7 +11,8 @@ import { fixtureDigest, fixturePlan } from '../experiments/experiment-fixtures'
 import {
   bindingDigestOf,
   measuredBindingOf,
-  saveMeasuredBinding
+  saveMeasuredBinding,
+  saveMeasuredTrial
 } from '../experiments/measured-approval'
 import { TRIAL_CONTRACTS, type TrialAccessSupport } from '../experiments/measured-guarantees'
 import { openExperiment, saveVerdicts } from '../experiments/experiment-runner'
@@ -66,9 +67,11 @@ const syntheticObservation = (verdict: EvaluationVerdict): CurrentProviderObserv
   verdictId: verdict.id,
   verdictDigest: evaluationVerdictDigest(verdict),
   planDigest: verdict.planDigest,
+  providersDigest: verdict.basis.providers ?? fixtureDigest('providers'),
   bindingDigest: bindingDigestOf(bindingFixture(verdict)),
   agent: 'omp',
   model: 'synthetic-model',
+  sessionId: 'session-fixture-1',
   observedAt: 0
 })
 const plan = fixturePlan()
@@ -203,9 +206,34 @@ it('qualifies only measured launched evidence, then trials and rolls back, throu
   })
   // The store-level execution owner, holding a bound observation rechecked against the
   // binding on file, pins the unit; replaying it through the command finds the same arm.
-  records.transaction(() =>
+  records.transaction(() => {
     saveMeasuredBinding({ records, projectKey }, measured.experimentId, bindingFixture(measured))
-  )
+    saveMeasuredTrial(
+      { records, projectKey },
+      {
+        version: 1,
+        experimentId: measured.experimentId,
+        sendOperationId: 'send-1',
+        trialOperationId: 'trial-1',
+        ordinal: 0,
+        caseId: 'case-1',
+        armId: 'candidate-1',
+        repeat: 1,
+        workspaceId: 'workspace-1',
+        bindingDigest: bindingDigestOf(bindingFixture(measured)),
+        hostWorkspaceId: 'host-ws-1',
+        sessionId: 'session-fixture-1',
+        model: 'synthetic-model',
+        phase: 'sealed',
+        problem: null,
+        spendMicros: 1,
+        durationMs: 1,
+        inputDigest: fixtureDigest('input'),
+        at: 100
+      },
+      true
+    )
+  })
   expect(
     assignUnit(
       records,

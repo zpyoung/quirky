@@ -18,7 +18,8 @@ import { evaluationVerdictDigest, type EvaluationVerdict } from '../evidence/eva
 import {
   bindingDigestOf,
   measuredBindingOf,
-  saveMeasuredBinding
+  saveMeasuredBinding,
+  saveMeasuredTrial
 } from '../experiments/measured-approval'
 import { TRIAL_CONTRACTS, type TrialAccessSupport } from '../experiments/measured-guarantees'
 import { openRecords } from '../records/sealed-records'
@@ -94,15 +95,42 @@ const syntheticObservation = (
   verdictId: verdict.id,
   verdictDigest: evaluationVerdictDigest(verdict),
   planDigest: verdict.planDigest,
+  providersDigest: verdict.basis.providers ?? providers,
   bindingDigest: bindingDigestOf(bindingFixture()),
   agent: 'omp',
   model: 'synthetic-model',
+  sessionId: 'session-fixture-1',
   observedAt: 0
 })
 const saveBinding = (store: EvaluationRecords, binding = bindingFixture()): void => {
-  store.transaction(() =>
+  store.transaction(() => {
     saveMeasuredBinding({ records: store, projectKey }, 'experiment-1', binding)
-  )
+    saveMeasuredTrial(
+      { records: store, projectKey },
+      {
+        version: 1,
+        experimentId: 'experiment-1',
+        sendOperationId: 'send-1',
+        trialOperationId: 'trial-1',
+        ordinal: 0,
+        caseId: 'case-1',
+        armId: 'candidate-1',
+        repeat: 1,
+        workspaceId: 'workspace-1',
+        bindingDigest: bindingDigestOf(binding),
+        hostWorkspaceId: 'host-ws-1',
+        sessionId: 'session-fixture-1',
+        model: 'synthetic-model',
+        phase: 'sealed',
+        problem: null,
+        spendMicros: 1,
+        durationMs: 1,
+        inputDigest: sha('1'),
+        at: 100
+      },
+      true
+    )
+  })
 }
 const NOW = 2_000
 const projectKey = 'project:shop'
@@ -235,6 +263,22 @@ describe('dry-run decision', () => {
     expect(codesOf(requestOf({ hostOptedOut: null }))).toEqual(['deployment_disabled'])
     expect(codesOf(requestOf({ now: null }))).toEqual(['deployment_active_time_unknown'])
     expect(codesOf(requestOf({ observation: null }))).toEqual(['deployment_providers_unknown'])
+    // The exact approved pin is checked in addition to binding identity, never instead.
+    expect(
+      codesOf(requestOf({ observation: { ...syntheticObservation(), providersDigest: sha('9') } }))
+    ).toEqual(['deployment_provider_drift'])
+    const otherPin = verdictOf({ basis: { ...verdictOf().basis, providers: sha('9') } })
+    expect(
+      codesOf(
+        requestOf({
+          verdict: otherPin,
+          observation: syntheticObservation(otherPin),
+          snapshot: snapshotOfTest({
+            qualifiedVerdictDigest: evaluationVerdictDigest(otherPin)
+          })
+        })
+      )
+    ).toContain('deployment_provider_drift')
     expect(
       codesOf(requestOf({ observation: { ...syntheticObservation(), verdictDigest: sha('9') } }))
     ).toEqual(['deployment_provider_drift'])
@@ -830,7 +874,7 @@ describe('admission commands', () => {
         operationId: 'op-cmd-1'
       })
     ).toMatchObject({
-      reasons: [expect.objectContaining({ code: 'deployment_active_correction' })]
+      reasons: [expect.objectContaining({ code: 'deployment_providers_unknown' })]
     })
     expect(loadDeployment(records, key)?.state.assignments).toEqual([])
     expect(

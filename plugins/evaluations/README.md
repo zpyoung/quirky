@@ -1021,15 +1021,18 @@ one deployment per prior selection and scoring may be active at once, whatever c
 targets. The reviewer or the user at the machine may stop or roll a deployment back, including
 a plan they wrote; agents may not. Assignments never take provider identity from the panel,
 and this command path pins no live units: new live assignments are unavailable here, while
-non-acting shadow assignments and replays of pinned units keep working. Only the store-level
-execution owner pins live units, one pending live unit at a time under the active-time
-allowance, and only with a bound observation (`observeCurrentProviders`): the qualifying
-verdict's measured binding must still be enabled and unexpired under the contracts,
-guarantees and hard cost cap it approved, re-probed against the host at mint time and
-rechecked against durable records inside the admission transaction. Claimed digest fields
-copy nothing — identity is recomputed from the stored binding, and a verdict whose
-experiment has no binding on file stays non-acting. The host probe attests startability and
-isolation for the binding's agent; it cannot attest model identity.
+non-acting shadow assignments and replays of pinned units keep working. The dry-run command
+abstains the same way, refusing with `deployment_providers_unknown`: no probe on the granted
+host surface attests current provider identity — `sessions.accessSupport` attests only
+startability guarantees, and a guarantee success never authorizes live work. Only the
+store-level execution owner may pin live units, one pending live unit at a time under the
+active-time allowance, and only with a bound observation tied to an actual launched session
+(`observeCurrentProviders`, controlled-fixture mechanics today): project, verdict, experiment,
+the exact approved provider pin, the sealed trial row of the named session and the measured
+binding must all still stand when admission recomputes them from durable records inside its
+transaction, with expiry judged on a clock read after the probe await. Claimed fields alone
+never qualify, and a verdict whose experiment has no binding and sealed session on file
+stays non-acting.
 
 New assignments stop — and the prior selection is restored for future work — on a critical
 regression, when the budget is used up, when the approval expires, when the observation window

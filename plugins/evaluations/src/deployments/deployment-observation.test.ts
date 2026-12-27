@@ -9,7 +9,9 @@ import {
   bindingDigestOf,
   measuredBindingOf,
   saveMeasuredBinding,
-  type MeasuredBinding
+  saveMeasuredTrial,
+  type MeasuredBinding,
+  type MeasuredTrial
 } from '../experiments/measured-approval'
 import { TRIAL_CONTRACTS, type TrialAccessSupport } from '../experiments/measured-guarantees'
 import type { EvaluationRecords } from '../records/evaluation-records'
@@ -124,6 +126,33 @@ function verdictOf(change: Partial<EvaluationVerdict> = {}): EvaluationVerdict {
   }
 }
 
+const SESSION_ID = 'session-fixture-1'
+const sessionRowOf = (
+  binding: MeasuredBinding,
+  change: Partial<MeasuredTrial> = {}
+): MeasuredTrial => ({
+  version: 1,
+  experimentId: 'experiment-1',
+  sendOperationId: 'send-1',
+  trialOperationId: 'trial-1',
+  ordinal: 0,
+  caseId: 'case-1',
+  armId: 'candidate-1',
+  repeat: 1,
+  workspaceId: 'workspace-1',
+  bindingDigest: bindingDigestOf(binding),
+  hostWorkspaceId: 'host-ws-1',
+  sessionId: SESSION_ID,
+  model: 'synthetic-model',
+  phase: 'sealed',
+  problem: null,
+  spendMicros: 1,
+  durationMs: 1,
+  inputDigest: fixtureDigest('input'),
+  at: 100,
+  ...change
+})
+
 const planFileOf = (deploymentId: string): DeploymentPlanFile => ({
   format: 'quirky.deployment-plan',
   version: 1,
@@ -152,18 +181,20 @@ describe('current provider observation', () => {
   afterEach(() => db.close())
 
   const saveBinding = (binding: MeasuredBinding, forProject = projectKey): void => {
-    records.transaction(() =>
+    records.transaction(() => {
       saveMeasuredBinding({ records, projectKey: forProject }, 'experiment-1', binding)
-    )
+      saveMeasuredTrial({ records, projectKey: forProject }, sessionRowOf(binding), true)
+    })
   }
   const observe = (change: Partial<Parameters<typeof observeCurrentProviders>[0]> = {}) =>
     observeCurrentProviders({
       records,
       projectKey,
       verdict: verdictOf(),
+      sessionId: SESSION_ID,
       probe: probeOk,
       contracts: ALL_CONTRACTS,
-      now: 500,
+      clock: () => 500,
       ...change
     })
 
@@ -188,9 +219,11 @@ describe('current provider observation', () => {
         verdictId: 'verdict-1',
         verdictDigest: evaluationVerdictDigest(verdict),
         planDigest,
+        providersDigest: fixtureDigest('providers'),
         bindingDigest: bindingDigestOf(binding),
         agent: 'omp',
         model: 'synthetic-model',
+        sessionId: SESSION_ID,
         observedAt: 500
       }
     })
@@ -244,7 +277,7 @@ describe('current provider observation', () => {
 
   it('refuses expired, drifted-contract and drifted-capability bindings', async () => {
     saveBinding(bindingOf())
-    expect(await observe({ now: 200_000 })).toMatchObject({
+    expect(await observe({ clock: () => 200_000 })).toMatchObject({
       ok: false,
       reasons: [{ code: 'measured_approval_expired' }]
     })
@@ -261,6 +294,55 @@ describe('current provider observation', () => {
         { code: 'cost_cap_not_hard' },
         { code: 'measured_capability_changed' }
       ])
+    })
+  })
+
+  it('refuses expiry that happens during the await, judged on the post-await clock', async () => {
+    saveBinding(bindingOf())
+    let fakeNow = 500
+    const result = await observe({
+      clock: () => fakeNow,
+      probe: async () => {
+        fakeNow = 200_000
+        return QUALIFIED
+      }
+    })
+    expect(result).toMatchObject({
+      ok: false,
+      reasons: expect.arrayContaining([{ code: 'measured_approval_expired' }])
+    })
+    expect(
+      await observe({
+        clock: () => {
+          throw new Error('clock unavailable in fixture')
+        }
+      })
+    ).toMatchObject({
+      ok: false,
+      reasons: [{ code: 'deployment_providers_unknown', subject: 'experiment-1' }]
+    })
+  })
+
+  it('refuses observations bound to no sealed session under the binding', async () => {
+    saveBinding(bindingOf())
+    expect(await observe({ sessionId: 'session-missing' })).toMatchObject({
+      ok: false,
+      reasons: [{ code: 'deployment_providers_unknown', subject: 'session-missing' }]
+    })
+    records.transaction(() =>
+      saveMeasuredTrial(
+        { records, projectKey },
+        sessionRowOf(bindingOf(), {
+          sessionId: 'session-spoiled',
+          phase: 'spoiled',
+          problem: 'spoiled'
+        }),
+        true
+      )
+    )
+    expect(await observe({ sessionId: 'session-spoiled' })).toMatchObject({
+      ok: false,
+      reasons: [{ code: 'deployment_providers_unknown', subject: 'session-spoiled' }]
     })
   })
 
@@ -310,9 +392,10 @@ describe('execution-boundary rollout on bound observations', () => {
   afterEach(() => db.close())
 
   const saveBinding = (binding: MeasuredBinding, forProject = projectKey): void => {
-    records.transaction(() =>
+    records.transaction(() => {
       saveMeasuredBinding({ records, projectKey: forProject }, 'experiment-1', binding)
-    )
+      saveMeasuredTrial({ records, projectKey: forProject }, sessionRowOf(binding), true)
+    })
   }
 
   async function trialReady(deploymentId: string, forProject = projectKey) {
@@ -329,9 +412,10 @@ describe('execution-boundary rollout on bound observations', () => {
       records,
       projectKey: forProject,
       verdict: verdictOf(),
+      sessionId: SESSION_ID,
       probe: probeOk,
       contracts: ALL_CONTRACTS,
-      now: 450
+      clock: () => 450
     })
     if (!minted.ok) {
       throw new Error(JSON.stringify(minted.reasons))
@@ -388,6 +472,35 @@ describe('execution-boundary rollout on bound observations', () => {
     expect(assignUnit(records, key, 'unit-fake', reviewer, 500, fake, false)).toMatchObject({
       ok: false,
       reasons: [{ code: 'deployment_provider_drift', subject: 'f'.repeat(64) }]
+    })
+    expect(loadDeployment(records, key)?.state.assignments).toEqual([])
+    expect(
+      assignUnit(
+        records,
+        key,
+        'unit-pin',
+        reviewer,
+        505,
+        { ...observation, providersDigest: '9'.repeat(64) },
+        false
+      )
+    ).toMatchObject({
+      ok: false,
+      reasons: [{ code: 'deployment_provider_drift', subject: '9'.repeat(64) }]
+    })
+    expect(
+      assignUnit(
+        records,
+        key,
+        'unit-session',
+        reviewer,
+        506,
+        { ...observation, sessionId: 'session-unknown' },
+        false
+      )
+    ).toMatchObject({
+      ok: false,
+      reasons: [{ code: 'deployment_provider_drift', subject: 'session-unknown' }]
     })
     expect(loadDeployment(records, key)?.state.assignments).toEqual([])
 

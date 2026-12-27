@@ -6,7 +6,8 @@ import { fixtureDigest, fixturePlan, scored } from '../experiments/experiment-fi
 import {
   bindingDigestOf,
   measuredBindingOf,
-  saveMeasuredBinding
+  saveMeasuredBinding,
+  saveMeasuredTrial
 } from '../experiments/measured-approval'
 import { TRIAL_CONTRACTS, type TrialAccessSupport } from '../experiments/measured-guarantees'
 import { openRun } from '../experiments/experiment-run'
@@ -72,19 +73,43 @@ const syntheticObservation = (
   verdictId: verdict.id,
   verdictDigest: evaluationVerdictDigest(verdict),
   planDigest: verdict.planDigest,
+  providersDigest: verdict.basis.providers ?? fixtureDigest('providers'),
   bindingDigest: bindingDigestOf(bindingFixture()),
   agent: 'omp',
   model: 'synthetic-model',
+  sessionId: 'session-fixture-1',
   observedAt: 0
 })
 const saveBinding = (store: EvaluationRecords): void => {
-  store.transaction(() =>
-    saveMeasuredBinding(
+  store.transaction(() => {
+    const binding = bindingFixture()
+    saveMeasuredBinding({ records: store, projectKey: 'folder:/work' }, 'experiment-1', binding)
+    saveMeasuredTrial(
       { records: store, projectKey: 'folder:/work' },
-      'experiment-1',
-      bindingFixture()
+      {
+        version: 1,
+        experimentId: 'experiment-1',
+        sendOperationId: 'send-1',
+        trialOperationId: 'trial-1',
+        ordinal: 0,
+        caseId: 'case-1',
+        armId: 'candidate-1',
+        repeat: 1,
+        workspaceId: 'workspace-1',
+        bindingDigest: bindingDigestOf(binding),
+        hostWorkspaceId: 'host-ws-1',
+        sessionId: 'session-fixture-1',
+        model: 'synthetic-model',
+        phase: 'sealed',
+        problem: null,
+        spendMicros: 1,
+        durationMs: 1,
+        inputDigest: fixtureDigest('input'),
+        at: 100
+      },
+      true
     )
-  )
+  })
 }
 
 const candidateRef = {

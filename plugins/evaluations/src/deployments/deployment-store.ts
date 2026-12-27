@@ -424,6 +424,7 @@ export function assignUnit(
         records,
         projectKey: key.projectKey,
         qualified: state.qualified,
+        providersPin: state.providersDigest,
         observation,
         now
       })

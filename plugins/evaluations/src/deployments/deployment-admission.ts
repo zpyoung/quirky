@@ -65,9 +65,9 @@ export type AdmissionRequest = {
   unitId: string
   /** The execution owner's clock, read now. Null is unverifiable: no admission. */
   now: number | null
-  /** The bound current-provider observation, minted by `observeCurrentProviders` and
-   * rechecked against durable records inside the recording transaction. Null is unknown:
-   * no live admission. Claimed fields alone are never authority. */
+  /** The bound current-provider observation, rechecked against durable records inside
+   * the recording transaction. Null is unknown: no live admission, and production
+   * callers abstain because no granted probe attests current provider identity. */
   observation: CurrentProviderObservation | null
   /** Observed by the execution owner at decision time. True or unknown both refuse. */
   hasActiveCorrection: boolean | null
@@ -105,9 +105,6 @@ export function decideAdmission(request: AdmissionRequest): AdmissionDecision {
   if (now === null) {
     return refused(decisionReason('deployment_active_time_unknown', deploymentId))
   }
-  if (hasActiveCorrection !== false) {
-    return refused(decisionReason('deployment_active_correction', unitId))
-  }
   if (snapshot.phase === 'stopped' || snapshot.phase === 'rolled-back') {
     return refused(decisionReason('deployment_stopped', unitId))
   }
@@ -141,6 +138,18 @@ export function decideAdmission(request: AdmissionRequest): AdmissionDecision {
     observation.verdictDigest !== snapshot.qualifiedVerdictDigest
   ) {
     return refused(decisionReason('deployment_provider_drift', observation.bindingDigest))
+  }
+  // The exact approved pin is never replaced by the binding checks: evidence measured
+  // under other providers, or an observation minted for another pin, is drift.
+  if (
+    verdict.basis.providers === null ||
+    verdict.basis.providers !== snapshot.providersDigest ||
+    observation.providersDigest !== snapshot.providersDigest
+  ) {
+    return refused(decisionReason('deployment_provider_drift', observation.providersDigest))
+  }
+  if (hasActiveCorrection !== false) {
+    return refused(decisionReason('deployment_active_correction', unitId))
   }
   if (snapshot.spentKnownMicros >= plan.budget.costMicros) {
     return refused(decisionReason('deployment_budget_exceeded', String(snapshot.spentKnownMicros)))
@@ -226,7 +235,13 @@ export function recordDryRunAdmission(
     // Atomic recheck inside this transaction: the binding behind the observation must
     // still stand in durable records now, so a stale or fabricated claim, a binding
     // disabled or replaced after minting, and a replay after expiry all refuse here.
-    const problems = observationProblems(records, key.projectKey, request.observation, request.now)
+    const problems = observationProblems(
+      records,
+      key.projectKey,
+      request.observation,
+      snapshot.providersDigest,
+      request.now
+    )
     if (problems.length > 0) {
       return { ok: false, isNew: true, reasons: problems, remainingCostMicros: null }
     }
