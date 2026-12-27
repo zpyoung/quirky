@@ -154,7 +154,7 @@ test('managed Pi request carries only permitted resource text, across revocation
               content?: { type: string; text?: string }[]
             }[]
           ) {
-            const texts = []
+            const texts: string[] = []
             for (const message of messages) {
               if (message.timestamp !== 0) {
                 continue
