@@ -90,6 +90,10 @@
     "capture": "candidate-checkpoints-phone-objective-cancelled"
   },
   {
+    "expect": ["Candidate 2 \u00b7 Current \u00b7 Best verified"],
+    "expectScrolls": 8
+  },
+  {
     "tap": "Start a new objective",
     "scrollUp": 12,
     "scrolls": 6,
@@ -118,17 +122,31 @@
   {
     "tap": "Earlier: Initial objective",
     "scrollUp": 12,
-    "scrolls": 6,
+    "scrolls": 6
+  },
+  {
+    "scrollUp": 12,
     "expect": [
       "Viewing objective: Initial objective",
       "Current objective: Objective 1",
       "Viewing an earlier objective. Its candidates stay browsable and copyable.",
-      "Candidate 2 \u00b7 Current \u00b7 Best verified",
-      "Verified: check-plan:abc (passed)",
       "Back to current objective"
     ],
-    "expectScrolls": 8,
+    "absent": [
+      "Recorded as candidate 1.",
+      "New objective started. Earlier candidates stay under the previous objective.",
+      "Record candidate now",
+      "Preview restore",
+      "Mark best verified"
+    ],
     "capture": "candidate-checkpoints-phone-objective-prior"
+  },
+  {
+    "expect": [
+      "Candidate 2 \u00b7 Current \u00b7 Best verified",
+      "Verified: check-plan:abc (passed)"
+    ],
+    "expectScrolls": 8
   },
   {
     "tap": "Back to current objective",
@@ -136,6 +154,7 @@
     "expect": ["Objective: Objective 1 (current)", "Candidate 1 \u00b7 Baseline \u00b7 Current"],
     "absent": ["Best verified", "Copy of candidate 2"],
     "expectScrolls": 6,
-    "capture": "candidate-checkpoints-phone-objective-back"
+    "capture": "candidate-checkpoints-phone-objective-back",
+    "scrollUp": 12
   }
 ]

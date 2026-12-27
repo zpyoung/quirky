@@ -53,10 +53,22 @@ type CandidateReplySchema<T> = {
   safeParse(value: unknown): { success: true; data: T } | { success: false }
 }
 
+type CandidateCheckpointMethod =
+  | typeof AGENT_SESSION_CANDIDATE_CHECKPOINTS_METHOD
+  | typeof AGENT_SESSION_CANDIDATE_CHECKPOINT_RECORD_METHOD
+  | typeof AGENT_SESSION_CANDIDATE_CHECKPOINT_PROMOTE_METHOD
+  | typeof AGENT_SESSION_CANDIDATE_CHECKPOINT_PREVIEW_METHOD
+  | typeof AGENT_SESSION_CANDIDATE_CHECKPOINT_RESTORE_METHOD
+  | typeof AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_METHOD
+  | typeof AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORTS_METHOD
+  | typeof AGENT_SESSION_CANDIDATE_CHECKPOINT_EXPORT_CLEANUP_METHOD
+  | typeof AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_METHOD
+  | typeof AGENT_SESSION_CANDIDATE_CHECKPOINT_OBJECTIVE_SET_METHOD
+
 /** One guarded call, parsed whole; any failure reads as the caller's fallback answer. */
 async function requestCandidate<T>(
   source: MobileCandidateSource,
-  method: string,
+  method: CandidateCheckpointMethod,
   params: Record<string, unknown>,
   schema: CandidateReplySchema<T>,
   fallback: T
