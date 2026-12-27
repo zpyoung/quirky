@@ -282,30 +282,58 @@ async function runCombinedResourceChecks(command, only, print = console.log) {
       })
       return textsOf(body)
     }
-    const waitBlocked = async (sessionId, beforeRequests, beforeRowsText, beforeEnded) => {
-      const eventCount = (text) =>
-        text.match(
-          /Agent resources: \d+ offered and \d+ required inputs? unresolved|Required agent resources are unresolved/g
-        )?.length ?? 0
-      const beforeEvents = eventCount(beforeRowsText)
+    const noteTextOf = (rows) =>
+      rows
+        .filter(
+          ({ body }) => body?.kind === 'status' && body?.presentation === 'harness-pinned-context'
+        )
+        .map(({ body }) => body.text ?? '')
+        .join('\n')
+    const unresolvedNote = (text) =>
+      /Agent resources: \d+ offered and \d+ required inputs? unresolved/.test(text) ||
+      text.includes('Required agent resources are unresolved')
+    const waitBlocked = async (
+      sessionId,
+      beforeRequests,
+      beforeNoteText,
+      beforeTurnIds,
+      ids,
+      reason
+    ) => {
       let blocked = false
       await eventually(
-        'blocked turn with a fresh manifest event or its own rejected turn and no provider request',
+        'blocked turn with a fresh unresolved diagnostic or interrupted attempt and no provider request',
         async () => {
           if (chat.requests.length !== beforeRequests) {
             return false
           }
           const turns = await chat.turns(sessionId)
-          const ended = turns.filter(({ state }) => state !== 'running').length
-          const rowsText = JSON.stringify(await chat.rows(sessionId))
-          const freshEvent = eventCount(rowsText) > beforeEvents
-          const rejectedTurn = ended > beforeEnded
-          blocked = freshEvent || rejectedTurn
+          const currentNote = noteTextOf(await chat.rows(sessionId))
+          const freshNote = unresolvedNote(currentNote) && currentNote !== beforeNoteText
+          const interrupted = turns.some(
+            ({ turnId, state, outcome }) =>
+              !beforeTurnIds.has(turnId) &&
+              (state === 'interrupted' ||
+                outcome === 'cancellation' ||
+                outcome === 'failure' ||
+                outcome === 'superseded')
+          )
+          blocked = freshNote || interrupted
           return blocked && turns.every(({ state }) => state !== 'running')
         }
       )
-      assert.ok(blocked, 'blocked evidence is a manifest event or rejected turn, never silence')
+      assert.ok(
+        blocked,
+        'blocked evidence is a fresh diagnostic or interrupted attempt, never silence'
+      )
       assert.equal(chat.requests.length, beforeRequests)
+      const freshManifest = await invoke('manifest.read', { projectKey, onlyIds: ids })
+      assert.ok(
+        freshManifest.manifest.unresolved.some(
+          ({ resourceId, reason: code }) => ids.includes(resourceId) && code === reason
+        ),
+        `plugin still reports ${reason} after the blocked attempt`
+      )
     }
     try {
       await chat.start()
@@ -519,11 +547,20 @@ async function runCombinedResourceChecks(command, only, print = console.log) {
         ),
         'evidence without a frozen copy is unresolved'
       )
-      const beforeEvidenceEnded = await endedOf(forked.sessionId)
+      const beforeEvidenceTurns = new Set(
+        (await chat.turns(forked.sessionId)).map(({ turnId }) => turnId)
+      )
+      const beforeEvidenceNote = noteTextOf(await chat.rows(forked.sessionId))
       const beforeEvidence = chat.requests.length
-      const beforeEvidenceRows = JSON.stringify(await chat.rows(forked.sessionId))
       await chat.post(forked.sessionId, 'combined evidence check')
-      await waitBlocked(forked.sessionId, beforeEvidence, beforeEvidenceRows, beforeEvidenceEnded)
+      await waitBlocked(
+        forked.sessionId,
+        beforeEvidence,
+        beforeEvidenceNote,
+        beforeEvidenceTurns,
+        [evidence.id],
+        'evidence_missing'
+      )
       await setPolicy(evidence.id, 'human-only')
       const liftedTexts = await post(forked.sessionId, 'combined evidence lifted')
       assertDelivered(manifestItemsOf(liftedTexts), requiredThree.id, REQUIRED_THREE_MARKER)
@@ -549,11 +586,20 @@ async function runCombinedResourceChecks(command, only, print = console.log) {
         ),
         'required text past the one context budget is unresolved whole'
       )
-      const beforeFatEnded = await endedOf(forked.sessionId)
+      const beforeFatTurns = new Set(
+        (await chat.turns(forked.sessionId)).map(({ turnId }) => turnId)
+      )
+      const beforeFatNote = noteTextOf(await chat.rows(forked.sessionId))
       const beforeFat = chat.requests.length
-      const beforeFatRows = JSON.stringify(await chat.rows(forked.sessionId))
       await chat.post(forked.sessionId, 'combined fat check')
-      await waitBlocked(forked.sessionId, beforeFat, beforeFatRows, beforeFatEnded)
+      await waitBlocked(
+        forked.sessionId,
+        beforeFat,
+        beforeFatNote,
+        beforeFatTurns,
+        fatIds.map(({ id }) => id),
+        'over_budget'
+      )
       for (const fat of fatIds) {
         await setPolicy(fat.id, 'human-only')
       }
