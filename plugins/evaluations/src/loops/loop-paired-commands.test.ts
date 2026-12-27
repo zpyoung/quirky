@@ -244,6 +244,7 @@ it('prepares, runs paired attempts, scores them and derives a nonacting comparis
       ok: z.literal(true),
       candidate: z.object({
         isActive: z.literal(false),
+        dataset: z.object({ freezeId: z.string() }),
         cases: z.array(z.object({ caseKey: z.string() }))
       }),
       candidateDigest: z.string()
@@ -431,11 +432,17 @@ it('prepares, runs paired attempts, scores them and derives a nonacting comparis
     .parse(await act({ action: 'derive-loop-comparison', runId }))
   expect(derivedAfterRevoke.comparison.derivedAt).toBe(derived.comparison.derivedAt)
   // A validation case that disappears after freezing refuses the pin by name
-  // instead of silently shrinking the planned denominator to the survivors;
-  // the fixture is then reseeded so later segments run on intact material.
+  // instead of silently shrinking the planned denominator to the survivors.
+  // The exact original row is restored afterwards (same caseKey, revision and
+  // digest), so the frozen records the candidate pins stay intact for the
+  // supersession segment below; reseeding would mint new case identities.
   {
     const db3 = new EvaluationsDb(profile)
+    let originalRow: Record<string, string | number | null>
     try {
+      originalRow = z
+        .record(z.string(), z.union([z.string(), z.number(), z.null()]))
+        .parse(db3.db.prepare('SELECT * FROM dataset_cases WHERE case_key = ?').get(control))
       db3.db.prepare('DELETE FROM dataset_cases WHERE case_key = ?').run(control)
     } finally {
       db3.close()
@@ -454,7 +461,19 @@ it('prepares, runs paired attempts, scores them and derives a nonacting comparis
         })
       )
     ).toContain('loop_candidate_no_constraints')
-    await seedDataset()
+    const db4 = new EvaluationsDb(profile)
+    try {
+      const columns = Object.keys(originalRow)
+      db4.db
+        .prepare(
+          `INSERT INTO dataset_cases (${columns.join(', ')}) VALUES (${columns
+            .map((column) => `@${column}`)
+            .join(', ')})`
+        )
+        .run(originalRow)
+    } finally {
+      db4.close()
+    }
   }
   // A derived run is closed: no new folders open under it, refused by reasons.
   const closedOpen = await act({ action: 'open-loop-attempt', runId })
@@ -496,6 +515,23 @@ it('prepares, runs paired attempts, scores them and derives a nonacting comparis
       db2.close()
     }
   }
+  // Supersession is triggered by freezing the same intact dataset again:
+  // the new freeze gets a different id while the candidate pin still points
+  // at the original freeze with its original case identities.
+  const refrozen = await (async () => {
+    const db5 = new EvaluationsDb(profile)
+    try {
+      const vault5 = await EvaluatorVault.create(workingSecrets, false)
+      const cases5 = new CaseStore(db5, vault5, PROJECT)
+      return new FamilyPartitions(cases5, vault5).freeze(
+        { fixone: 'validation', holdone: 'holdout' },
+        'owner'
+      )
+    } finally {
+      db5.close()
+    }
+  })()
+  expect(refrozen.freezeId).not.toBe(prepared.candidate.dataset.freezeId)
   const beforeFailedStart = countExperiments()
   expect(
     await act({ action: 'start-loop-paired-run', candidateDigest: prepared.candidateDigest })
