@@ -1,8 +1,10 @@
 import type { TraceAttemptFacts } from '@quirky/plugin-sdk/trace-patterns'
 import {
   TRACE_ALTERNATING_FAILURES,
+  TRACE_EVICTION_RECOVERY,
   TRACE_PATTERNS,
-  TRACE_REPEATED_FAILURE
+  TRACE_REPEATED_FAILURE,
+  TRACE_REPEATED_TOOL_FAILURE
 } from '@quirky/plugin-sdk/trace-patterns'
 import type { ConfigurationRef, TaskCohort } from '../evidence/evidence-records'
 import { tokenSchema } from '../evidence/evidence-records'
@@ -15,7 +17,13 @@ import {
   type RunObservation
 } from './run-observation'
 
-export { TRACE_ALTERNATING_FAILURES, TRACE_PATTERNS, TRACE_REPEATED_FAILURE }
+export {
+  TRACE_ALTERNATING_FAILURES,
+  TRACE_EVICTION_RECOVERY,
+  TRACE_PATTERNS,
+  TRACE_REPEATED_FAILURE,
+  TRACE_REPEATED_TOOL_FAILURE
+}
 
 /** The cohort and family a pipeline run already recorded for this chat session, when it did. */
 export type TraceCohortJoin = {

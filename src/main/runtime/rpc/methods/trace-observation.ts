@@ -105,7 +105,7 @@ function requireSession(context: RpcContext): TraceSessionCaller {
 
 async function costAnswer(
   context: RpcContext,
-  { collection, events, session, coverage }: CollectedTrace
+  { collection, events, session, coverage, revoked }: CollectedTrace
 ): Promise<TraceCostAnswer> {
   // Shadow retention advice is opt-in and read-only: computed for the report, never applied.
   // The grant checks that admitted this read already refused a revoked or closed collection.
@@ -130,7 +130,8 @@ async function costAnswer(
             events,
             session,
             coverageMissing: coverage.missing,
-            pinEvidence: null
+            pinEvidence: null,
+            revoked
           })
         : null
     }

@@ -33,6 +33,7 @@ function fakeBridge(results: Record<string, unknown>) {
 const summary = {
   version: 1,
   capturedAt: 100,
+  generation: '0:4',
   objective: 0,
   coverage: { complete: false, gaps: ['shell-side edits not observed'], ending: 'running' },
   totals: { calls: 4, failed: 3, recovered: 1, redundant: 0 },
@@ -54,7 +55,18 @@ const summary = {
       confidence: 'high',
       reason: 'same command succeeded',
       evidence: ['e1'],
-      evidenceEvents: [{ id: 'e1', actor: 'agent', kind: 'command', outcome: 'failed', at: 10 }],
+      evidenceEvents: [
+        {
+          id: 'e1',
+          actor: 'agent',
+          kind: 'command',
+          outcome: 'failed',
+          at: 10,
+          attempt: 'attempt-1',
+          revision: null,
+          inputFingerprint: 'input-a'
+        }
+      ],
       evidenceTotal: 3,
       attempts: ['attempt-1'],
       count: 3

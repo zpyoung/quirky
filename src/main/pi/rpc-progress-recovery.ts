@@ -5,6 +5,15 @@ import {
 import { sha256 } from '../../shared/sha256'
 import type { JsonlRpcRecord } from '../jsonl-rpc/peer'
 import type { PiRpcProgressObserver } from './rpc-progress-observer'
+import {
+  CHECKPOINT_SURFACE_UNAVAILABLE,
+  CONSULT_OFFER,
+  CONSULT_UNAVAILABLE,
+  FRESH_CONTEXT_OFFER,
+  NEXT_STEP,
+  NO_CHECKPOINT,
+  PATTERN_TEXT
+} from './rpc-progress-guidance-text'
 
 /**
  * How far a Pi chat lets progress recovery go. `off` retains no observation at all, `observe`
@@ -94,33 +103,6 @@ const DECISION_LIMIT = 128
 const LADDER = ['advice', 'alternative', 'consult', 'fresh-context', 'restore'] as const
 const GUIDANCE_STEPS: Record<string, boolean> = { advice: true, alternative: true }
 
-const PATTERN_TEXT: Record<ProgressFinding['pattern'], string> = {
-  'identical-failure-retry': 'the same command keeps failing the same way',
-  'unchanged-read': 'the same content was read again without changes',
-  alternation: 'work keeps switching back and forth between approaches',
-  'spend-without-gain': 'spend is growing without a verified gain',
-  'overlapping-delegation': 'overlapping delegations are running on the same input',
-  regression: 'the result got worse after a gain'
-}
-
-const NEXT_STEP: Record<string, string> = {
-  advice:
-    'Try a different approach instead of repeating this one. If a check is still running, wait for its result first.',
-  alternative:
-    'Change one thing about the approach — the files involved, the command, or what you compare against — and see whether the failure changes.'
-}
-
-const CONSULT_OFFER =
-  'Progress recovery: an independent consult is available in this chat if you want a second view. Ask for a consult and it starts through the consult surface; recovery sent nothing.'
-const CONSULT_UNAVAILABLE =
-  'Progress recovery: no consult surface is installed on this host, so recovery sticks to the advice shown here.'
-const FRESH_CONTEXT_OFFER =
-  'Progress recovery: a fresh context is available without ending this chat — compact this chat context from the chat menu when you are ready. Recovery will not compact it for you.'
-const NO_CHECKPOINT =
-  'Progress recovery: no candidate checkpoint is recorded for this objective yet, so there is nothing to preview or restore.'
-const CHECKPOINT_SURFACE_UNAVAILABLE =
-  'Progress recovery: checkpoint preview is not available on this host surface.'
-
 function digestHex(value: string): string {
   return Array.from(sha256(new TextEncoder().encode(value)), (byte) =>
     byte.toString(16).padStart(2, '0')
@@ -171,16 +153,31 @@ export class PiRpcProgressRecovery {
   private busy = false
   private seeded = false
   private generation = 0
+  private lastMode: PiProgressMode
 
-  constructor(private readonly options: PiRpcProgressRecoveryOptions) {}
+  constructor(private readonly options: PiRpcProgressRecoveryOptions) {
+    this.lastMode = this.mode()
+  }
+
+  clearPending(): void {
+    this.pending = null
+    this.generation += 1
+  }
 
   /** A new user request ends the old window: its guidance allowance and cooldown start over. */
   newObjective(): void {
-    this.generation += 1
-    this.pending = null
+    this.clearPending()
     this.trackedScope = null
     this.guidanceThisObjective = 0
     this.lastActionAt = null
+  }
+
+  syncMode(): void {
+    const mode = this.mode()
+    if (mode !== this.lastMode) {
+      this.lastMode = mode
+      this.clearPending()
+    }
   }
 
   decisions(): PiProgressDecision[] {
@@ -218,16 +215,15 @@ export class PiRpcProgressRecovery {
   }
 
   private keyOf(finding: ProgressFinding): string {
-    return digestHex(
-      JSON.stringify([
-        finding.scope,
-        finding.pattern,
-        finding.attempts,
-        finding.count,
-        finding.lastIndex,
-        finding.firstIndex
-      ])
-    )
+    const parts = [
+      finding.scope,
+      finding.pattern,
+      finding.attempts,
+      finding.count,
+      finding.lastIndex,
+      finding.firstIndex
+    ]
+    return digestHex(JSON.stringify(parts))
   }
 
   private marker(short: string): string {

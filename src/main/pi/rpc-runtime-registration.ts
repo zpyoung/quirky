@@ -70,6 +70,9 @@ function createPiRpcAdapter(
     },
     ...(profile ? { profile } : {}),
     progressMode: () => deps.piProgressMode?.() ?? 'off',
+    ...(deps.onPiProgressModeChanged
+      ? { onProgressModeChanged: deps.onPiProgressModeChanged }
+      : {}),
     consultAvailable: () => {
       const host = context.host()
       return host !== null && host.consults !== UNAVAILABLE_CONSULT_SERVICE

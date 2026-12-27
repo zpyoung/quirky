@@ -29,6 +29,13 @@ on:
       - 'src/renderer/src/lib/pane-manager/pane-terminal-output-scheduler-queue-retention.test.ts'
       - 'src/main/claude-usage/scanner-incremental-append.test.ts'
       - 'src/main/claude-usage/store-checkpoint-persistence.test.ts'
+      - 'src/main/pi/rpc-progress-replay.test.ts'
+      - 'src/main/pi/rpc-progress-replay.test-fixture.ts'
+      - 'src/main/pi/rpc-progress-observer.ts'
+      - 'src/main/pi/rpc-turns.ts'
+      - 'src/packages/plugin-sdk/progress-matcher.js'
+      - 'src/packages/plugin-sdk/progress-matcher.d.ts'
+      - 'src/packages/plugin-sdk/progress-matcher-fixtures.js'
 
 permissions:
   contents: read
@@ -48,6 +55,8 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/install-node-dependencies
       - name: Run operation-count and retention contracts
+        env:
+          PROGRESS_REPLAY_REPORT_PATH: progress-replay-report.json
         run: pnpm test:perf:contracts --reporter=default --reporter=json --outputFile=performance-contracts.json
       - name: Audit production performance patterns
         if: always()
@@ -64,4 +73,10 @@ jobs:
         with:
           name: performance-audit
           path: performance-audit.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: progress-replay-report
+          path: progress-replay-report.json
           if-no-files-found: error

@@ -24,7 +24,7 @@ import { PiRpcDialogCallbacks } from './rpc-dialog-callbacks'
 import { readPiRpcSessionOptions } from './rpc-options'
 import {
   liveTrajectorySummary,
-  publishTrajectoryLiveSummary,
+  publishTrajectoryLiveData,
   type TrajectoryLiveSummary
 } from './rpc-progress-summary'
 import { withLiveCatalogListing } from '../native-chat/agent-model-catalog/agent-model-catalog-entry'
@@ -76,6 +76,7 @@ export type PiRpcSessionDeps = {
   progressObservation?: boolean | (() => boolean)
   /** Opt-in progress mode (FAB-53, FAB-56, FAB-77); wins over progressObservation and is read again at each turn boundary. */
   progressMode?: PiProgressMode | (() => PiProgressMode)
+  onProgressModeChanged?: (listener: () => void) => () => void
   /** Whether an independent consult surface is installed on this host (FAB-56 offers). */
   consultAvailable?: () => boolean
   /** Real candidate-checkpoint preview text under the stable objective revision (#1713); null when none. */
@@ -187,6 +188,7 @@ export class PiRpcSession {
     this.progress = progressOn
       ? new PiRpcProgressObserver(input.identity.sessionId, {
           onEvent: () => this.publishTrajectorySummary(),
+          onModeChanged: () => this.recovery?.syncMode(),
           workspacePath: launch.cwd ?? null,
           enabled: () => resolveProgressMode() !== 'off',
           announce: (text) => {
@@ -340,15 +342,18 @@ export class PiRpcSession {
     )
   }
 
-  progressSummary(): TrajectoryLiveSummary | null {
-    return liveTrajectorySummary(this.progress, this.turns.context.snapshot(), Date.now())
-  }
+  progressSummary = (): TrajectoryLiveSummary | null =>
+    liveTrajectorySummary(this.progress, this.turns.context.snapshot(), Date.now())
 
-  private publishTrajectorySummary(): void {
-    publishTrajectoryLiveSummary(this.progress, this.turns.context.snapshot(), Date.now(), (s) =>
-      this.data.hostJson('trajectory:summary', s)
+  private publishTrajectorySummary = (): void =>
+    publishTrajectoryLiveData(
+      this.progress,
+      this.turns.context.snapshot(),
+      Date.now(),
+      (key, value) => this.data.hostJson(key, value)
     )
-  }
+
+  revokeTrajectoryObservation = (): void => this.progress?.revoke()
 
   async submit(...args: Parameters<PiRpcTurns['submit']>): ReturnType<PiRpcTurns['submit']> {
     const [clientMessageId] = args
@@ -439,12 +444,10 @@ export class PiRpcSession {
       )
   }
 
-  drainObservedExit(): Promise<void> {
-    return this.exitDelivery
-  }
+  drainObservedExit = (): Promise<void> => this.exitDelivery
 
-  retire(): Promise<void> {
-    return new Promise((resolve) => {
+  retire = (): Promise<void> =>
+    new Promise((resolve) => {
       this.releaseAfterExit = () => {
         this.releaseAfterExit = undefined
         void this.lane.drained().then(() => {
@@ -457,7 +460,6 @@ export class PiRpcSession {
         void this.exitDelivery.then(() => this.releaseAfterExit?.())
       }
     })
-  }
 
   private async exit(error: Error): Promise<void> {
     if (this.publishedExit) {

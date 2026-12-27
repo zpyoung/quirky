@@ -221,6 +221,18 @@ const TEMPLATES: Record<string, Template> = {
     statement: 'Clearer instructions solve more cases without alternating between failing checks.',
     parts: ['prompt', 'skill']
   },
+  'trace-repeated-tool-failure': {
+    title: 'Fix the cause before the same tool fails again',
+    statement:
+      'Clearer instructions for repairs solve more cases when a tool fails twice in one run.',
+    parts: ['prompt', 'skill']
+  },
+  'trace-eviction-recovery': {
+    title: 'Keep context that had to be read back',
+    statement:
+      'Better retention solves more cases when the same unchanged output is recovered twice.',
+    parts: ['prompt', 'skill']
+  },
   'restarted-work': {
     title: 'Finish the work in one run',
     statement: 'Clearer instructions solve more cases without starting the work again.',
