@@ -356,12 +356,15 @@ Loops that run over SSH are listed like local ones. Those of a repository in sev
   setup that came second beside it. Nothing is changed, adopted or started, and no loop, dataset,
   paired comparison or shadow deployment is run for it: a loop setup is not a pipeline
   configuration, so those paths can't execute it, and the hypothesis says so. It needs the owner
-  to ask, a complete history, and loops that are independent of each other. A loop that later
-  regressed, a setup changed while running, a withdrawn setup, or a setup the owner already chose
-  refuses it or ends it; new loops in the cohort end it too, because the digest no longer matches.
-  **Withdraw this setup** retires one. Until a Quirky version can bind a loop setup to a pipeline
-  configuration, validating it offline stays the owner's own next step, on evidence this page
-  already shows.
+  to ask, sharing still granted, a complete and recent history, and loops proved independent
+  through recorded issue families: the same issue or family twice in the cohort, under either
+  setup, refuses it. A loop that later regressed, a setup changed while running, a withdrawn
+  setup, a changed link, family grouping or success rule, or a setup the owner recorded as their
+  choice refuses it or ends it; new loops in the cohort end it too, because the digest no longer
+  matches. **Keep this setup** records the owner's choice where the plugin keeps it, and
+  **Withdraw this setup** retires one and erases its stored hypothesis. Until a Quirky version can
+  bind a loop setup to a pipeline configuration, validating it offline stays the owner's own next
+  step, on evidence this page already shows.
 - **Left out and counted.** Loops that aren't finished, whose setup changed while they ran, or whose
   model, task or risk isn't known. If the setup of such a loop is known, it still counts there as an
   unknown outcome, so leaving out failures can't make a setup look better. An unknown or partial

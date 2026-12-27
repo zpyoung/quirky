@@ -6,6 +6,7 @@ import { LOOP_MINIMUM } from '../../../plugins/evaluations/src/loops/loop-cohort
 import { loopRecordSchema } from '../../../plugins/evaluations/src/loops/loop-record'
 import { hostLoop, LOOP_START } from '../../../plugins/evaluations/src/loops/loop-scenario.fixture'
 import { StoredLoops } from '../../../plugins/evaluations/src/loops/loop-store'
+import { recordTaskFamily } from '../../../plugins/evaluations/src/proposals/task-families'
 
 /** The project that `DeliveryOutcomeFixture` stores. */
 export const SHOP = 'project:shop'
@@ -72,6 +73,17 @@ export function storeComparedLoops(directory: string): void {
           ledger.addIssue({ namespace: 'linear', id, uid: null }, deliveredAt)
         )
         loops.link(id, { issueKey, by: 'owner', at: deliveredAt, note: 'This loop did it.' })
+        // Each issue is its own recorded family, so no two loops share one.
+        const recorded = recordTaskFamily(
+          db,
+          SHOP,
+          [issueKey],
+          { kind: 'user', id: 'owner' },
+          deliveredAt
+        )
+        if (!recorded.ok) {
+          throw new Error(`could not record a family for ${issueKey}`)
+        }
         delivery.clock = deliveredAt
         delivery.say(id, 'task-class', 'bug-fix')
         delivery.say(id, 'risk', 'low')

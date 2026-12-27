@@ -13,6 +13,7 @@ import { EvaluationsDb } from '../store/evaluations-db'
 import evaluations from '../worker'
 import { REVISION, FixtureLoopHistory } from './loop-scenario.fixture'
 import { StoredLoops } from './loop-store'
+import { recordTaskFamily } from '../proposals/task-families'
 
 const PROJECT = 'project:shop'
 const DAY = 86_400_000
@@ -502,6 +503,16 @@ it('recommends an inactive setup from linked loops, spends nothing and honours w
     host.add(name, { policy: sessionPolicyOf(policy) })
     const issue = `SHOP-${name}`
     addIssue(issue)
+    // Each issue is its own recorded family, so independence is proved, not assumed.
+    expect(
+      recordTaskFamily(
+        delivery.db,
+        PROJECT,
+        [`linear:${issue}`],
+        { kind: 'user', id: 'owner' },
+        Date.now()
+      )
+    ).toMatchObject({ ok: true })
     delivery.say(issue, 'task-class', 'bug-fix')
     delivery.say(issue, 'risk', 'low')
     seeded.push({ name, issue, failed })
@@ -522,6 +533,16 @@ it('recommends an inactive setup from linked loops, spends nothing and honours w
   expect((await list()).counts.outcomes).toMatchObject({ confirmed: 20, failed: 20 })
 
   const readsBefore = host.reads.length
+  const recommend = (context = desktop()) =>
+    invoke('loops.act', context, {
+      projectKey: PROJECT,
+      action: 'recommend-policy',
+      conditions: RECOMMEND_CONDITIONS
+    })
+  const refusedWith = z.object({
+    ok: z.literal(false),
+    reasons: z.array(z.object({ code: z.string() }))
+  })
   const result = z
     .object({
       ok: z.literal(true),
@@ -534,13 +555,7 @@ it('recommends an inactive setup from linked loops, spends nothing and honours w
         alternatives: z.array(z.object({ failed: z.number() }))
       })
     })
-    .parse(
-      await act({
-        action: 'recommend-policy',
-        conditions: RECOMMEND_CONDITIONS,
-        keepPolicyDigest: null
-      })
-    )
+    .parse(await recommend())
   expect(result.recommendation.evidence).toMatchObject({ confirmed: 20, failed: 0 })
   expect(result.recommendation.alternatives).toMatchObject([{ failed: 20 }])
   // Asking spent nothing: the host was not read again and no trial was started.
@@ -554,19 +569,40 @@ it('recommends an inactive setup from linked loops, spends nothing and honours w
     recommendations: [{ isActive: false, adoption: 'none', isIntact: true }]
   })
 
-  await act({ action: 'withdraw-policy', policyDigest: result.recommendation.policyDigest })
-  expect(await listed()).toMatchObject({
-    recommendations: [{ isIntact: false, invalidReasons: [{ code: 'loop_policy_withdrawn' }] }]
+  // A finished read older than the freshness bound no longer bounds the cohort,
+  // however successful it was when it ran.
+  const stored = new StoredLoops(delivery.db, PROJECT)
+  const staleCheckedAt = Date.now() - 11 * 60_000
+  stored.saveSync({
+    checkedAt: staleCheckedAt,
+    completeAt: staleCheckedAt,
+    isPartial: false,
+    waiting: 0,
+    gaps: [],
+    problem: null
   })
-  const refused = z
-    .object({ ok: z.literal(false), reasons: z.array(z.object({ code: z.string() })) })
-    .parse(
-      await act({
-        action: 'recommend-policy',
-        conditions: RECOMMEND_CONDITIONS,
-        keepPolicyDigest: null
-      })
-    )
+  const stale = refusedWith.parse(await recommend())
+  expect(stale.reasons.map(({ code }) => code)).toContain('loop_history_incomplete')
+  // The stored read of loops stays listed, but the hypothesis no longer stands.
+  expect(await listed()).toMatchObject({ recommendations: [{ isIntact: false }] })
+  stored.saveSync({
+    checkedAt: Date.now(),
+    completeAt: Date.now(),
+    isPartial: false,
+    waiting: 0,
+    gaps: [],
+    problem: null
+  })
+  expect(await listed()).toMatchObject({ recommendations: [{ isIntact: true }] })
+
+  // With the project grant withdrawn, sharing is not current however fresh the read.
+  const revoked = refusedWith.parse(await recommend(contextAs({ kind: 'desktop' }, [])))
+  expect(revoked.reasons.map(({ code }) => code)).toContain('loop_history_incomplete')
+
+  await act({ action: 'withdraw-policy', policyDigest: result.recommendation.policyDigest })
+  // Withdrawal erases the stored hypothesis; nothing stale is read back.
+  expect(await listed()).toEqual({ recommendations: [] })
+  const refused = refusedWith.parse(await recommend())
   expect(refused.reasons.map(({ code }) => code)).toContain('loop_policy_withdrawn')
   expect(host.reads).toHaveLength(readsBefore)
 })
@@ -578,18 +614,25 @@ it('refuses a recommendation until the history was read to its end, and only the
     .parse(
       await act({
         action: 'recommend-policy',
-        conditions: RECOMMEND_CONDITIONS,
-        keepPolicyDigest: null
+        conditions: RECOMMEND_CONDITIONS
       })
     )
   expect(refused.reasons.map(({ code }) => code)).toContain('loop_history_incomplete')
-  const ask = (context: ReturnType<typeof desktop>) =>
-    invoke('loops.act', context, {
-      projectKey: PROJECT,
-      action: 'recommend-policy',
-      conditions: RECOMMEND_CONDITIONS,
-      keepPolicyDigest: null
-    })
-  await expect(ask(contextAs({ kind: 'paired' }))).rejects.toThrow('scope_denied')
-  await expect(ask(contextAs({ kind: 'desktop', source: 'agent' }))).rejects.toThrow('scope_denied')
+  const ask = (context: ReturnType<typeof desktop>, action: object) =>
+    invoke('loops.act', context, { projectKey: PROJECT, ...action })
+  const recommendAction = { action: 'recommend-policy', conditions: RECOMMEND_CONDITIONS }
+  await expect(ask(contextAs({ kind: 'paired' }), recommendAction)).rejects.toThrow('scope_denied')
+  await expect(
+    ask(contextAs({ kind: 'desktop', source: 'agent' }), recommendAction)
+  ).rejects.toThrow('scope_denied')
+  const withdrawAction = { action: 'withdraw-policy', policyDigest: 'f'.repeat(64) }
+  await expect(ask(contextAs({ kind: 'paired' }), withdrawAction)).rejects.toThrow('scope_denied')
+  await expect(
+    ask(contextAs({ kind: 'desktop', source: 'agent' }), withdrawAction)
+  ).rejects.toThrow('scope_denied')
+  const choiceAction = { action: 'set-policy-choice', policyDigest: 'f'.repeat(64) }
+  await expect(ask(contextAs({ kind: 'paired' }), choiceAction)).rejects.toThrow('scope_denied')
+  await expect(ask(contextAs({ kind: 'desktop', source: 'agent' }), choiceAction)).rejects.toThrow(
+    'scope_denied'
+  )
 })

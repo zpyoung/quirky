@@ -2,10 +2,13 @@ import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { answer, isEvaluator, type WithProjectDb } from '../dataset/dataset-commands'
 import { DatasetProblem } from '../dataset/case-store'
+import { canonicalDigest } from '../evidence/canonical-digest'
 import { sha256Schema } from '../evidence/evidence-records'
 import { ownerActor } from '../evidence/owner-actor'
 import { issueNamed } from '../outcomes/outcome-commands'
 import { OutcomeLedger } from '../outcomes/outcome-ledger'
+import { familyGroupingOf, familyMapOf } from '../proposals/task-families'
+import type { EvaluationsDb } from '../store/evaluations-db'
 import { judgeLoops } from './loop-outcomes'
 import { loopConditionsSchema, recommendLoopPolicy } from './loop-recommendation'
 import { countLoops, describeLoop, describeLoops, isLoopHistoryComplete } from './loop-report'
@@ -16,6 +19,12 @@ const PANEL_BUDGET_MS = 10_000
 
 const projectKey = z.string().min(1)
 const loopId = z.string().min(1).max(128)
+
+/** The success rule in force, by digest. Null when the project has none. */
+function outcomeRuleDigest(db: EvaluationsDb, project: string): string | null {
+  const [current] = new OutcomeLedger(db, project).rules()
+  return current === undefined ? null : canonicalDigest('outcome-rule', current.rule)
+}
 
 const readInput = z.discriminatedUnion('view', [
   z.strictObject({
@@ -38,11 +47,15 @@ const actInput = z.discriminatedUnion('action', [
   z.strictObject({
     projectKey,
     action: z.literal('recommend-policy'),
-    conditions: loopConditionsSchema,
-    /** The setup the owner already chose, kept as it is. */
-    keepPolicyDigest: sha256Schema.nullable().default(null)
+    conditions: loopConditionsSchema
   }),
-  z.strictObject({ projectKey, action: z.literal('withdraw-policy'), policyDigest: sha256Schema })
+  z.strictObject({ projectKey, action: z.literal('withdraw-policy'), policyDigest: sha256Schema }),
+  /** The setup the owner records as their choice. Null takes the record back. */
+  z.strictObject({
+    projectKey,
+    action: z.literal('set-policy-choice'),
+    policyDigest: sha256Schema.nullable()
+  })
 ])
 
 export async function readLoops(context: Context, rawInput: unknown, withProjectDb: WithProjectDb) {
@@ -67,7 +80,11 @@ export async function readLoops(context: Context, rawInput: unknown, withProject
             isObserving,
             hasRule,
             recommendations: loops.recommendations(),
-            withdrawnDigests: loops.withdrawnPolicyDigests()
+            withdrawnDigests: loops.withdrawnPolicyDigests(),
+            policyChoiceDigest: loops.policyChoiceDigest(),
+            familyOf: familyMapOf(db, input.projectKey),
+            familyDigest: familyGroupingOf(db, input.projectKey)?.digest ?? null,
+            ruleDigest: outcomeRuleDigest(db, input.projectKey)
           },
           input.offset
         )
@@ -111,7 +128,23 @@ export async function changeLoops(
       return { ok: true }
     })
   }
+  if (input.action === 'set-policy-choice') {
+    return withProjectDb(input.projectKey, (db) => {
+      new StoredLoops(db, input.projectKey).setPolicyChoice(
+        input.policyDigest,
+        person.id,
+        Date.now()
+      )
+      return { ok: true }
+    })
+  }
   if (input.action === 'recommend-policy') {
+    // The grant is asked now, not remembered from the last successful read: a
+    // project withdrawn just before this request has no current sharing to bound to.
+    const isGranted = await context.projects
+      .catalog()
+      .then(({ approved }) => approved.includes(input.projectKey))
+      .catch(() => false)
     return withProjectDb(input.projectKey, (db) =>
       answer(async () => {
         const loops = new StoredLoops(db, input.projectKey)
@@ -121,9 +154,13 @@ export async function changeLoops(
           loops: judged,
           conditions: input.conditions,
           requestedBy: person,
-          isHistoryComplete: isLoopHistoryComplete(judged, loops.sync(), loops.isObserving()),
+          isHistoryComplete:
+            isGranted && isLoopHistoryComplete(judged, loops.sync(), loops.isObserving()),
+          familyOf: familyMapOf(db, input.projectKey),
+          familyDigest: familyGroupingOf(db, input.projectKey)?.digest ?? null,
+          ruleDigest: outcomeRuleDigest(db, input.projectKey),
           withdrawnDigests: loops.withdrawnPolicyDigests(),
-          selectedPolicyDigest: input.keepPolicyDigest,
+          selectedPolicyDigest: loops.policyChoiceDigest(),
           now: Date.now()
         })
         if (!result.ok) {

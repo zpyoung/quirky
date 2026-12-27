@@ -260,4 +260,56 @@ test.describe('with enough loops', () => {
       await panel.close()
     }
   })
+
+  test('offers no recommendation while the evidence is unqualified', async ({
+    quirkyPage: page,
+    electronApp,
+    registerPostElectronShutdownCleanup
+  }) => {
+    test.setTimeout(300000)
+    const base = await mkdtemp(join(tmpdir(), 'evaluations-loops-unqualified-'))
+    registerPostElectronShutdownCleanup(() => rm(base, { recursive: true, force: true }))
+    const panel = await openEvaluationsPanel(page, electronApp, base)
+    try {
+      const rows = await showLoops(panel)
+      await expect(rows).toHaveCount(0)
+      const compared = panel.region('Comparison')
+      await expect(compared).toContainText('Not enough loops to compare (0 of 20)')
+      await expect(compared.locator('[data-focus="recommend"]')).toHaveCount(0)
+    } finally {
+      await panel.close()
+    }
+  })
+
+  test('requests an inactive recommendation from qualified loops, then withdraws it', async ({
+    quirkyPage: page,
+    electronApp,
+    registerPostElectronShutdownCleanup
+  }) => {
+    test.setTimeout(300000)
+    const base = await mkdtemp(join(tmpdir(), 'evaluations-loops-recommendation-'))
+    registerPostElectronShutdownCleanup(() => rm(base, { recursive: true, force: true }))
+    const panel = await openEvaluationsPanel(page, electronApp, base)
+    try {
+      storeComparedLoops(await evaluationsDirectory(electronApp))
+      const rows = await showLoops(panel)
+      await expect(rows).toHaveCount(25)
+      const compared = panel.region('Comparison')
+      await expect(compared).toContainText('More loops held up with:')
+      await compared.locator('[data-focus="recommend"]').click()
+      const recommendation = panel.region('Setup recommendation')
+      await expect(recommendation).toContainText(
+        'Inactive. Nothing was changed or started, and your current setup stays as it is.'
+      )
+      await expect(recommendation).toContainText(
+        '20 held up, 0 failed, 0 unknown and 0 left out, of 20 loops.'
+      )
+      await expect(recommendation).toContainText('isn’t a pipeline configuration')
+      await panel.captureThemes('loops-recommendation', recommendation, LOOPS)
+      await recommendation.getByRole('button', { name: 'Withdraw this setup' }).click()
+      await expect(panel.region('Setup recommendation')).toHaveCount(0)
+    } finally {
+      await panel.close()
+    }
+  })
 })

@@ -49,10 +49,14 @@ export const loopRecommendationSchema = z.strictObject({
   conditions: loopConditionsSchema,
   policy: z.record(z.string(), z.unknown()),
   policyDigest: sha256Schema,
-  /** The owner's already-chosen setup, kept as it is. Null when they named none. */
+  /** The owner's stored choice, kept as it is. Null when they recorded none. */
   keptPolicyDigest: sha256Schema.nullable(),
   evidence: measureSchema.extend({
     digest: sha256Schema,
+    /** The recorded issue-family grouping the independence check was made under. */
+    familyDigest: sha256Schema.nullable(),
+    /** The success rule under which linked-loop outcomes were judged. */
+    ruleDigest: sha256Schema.nullable(),
     minimum: z.strictObject({ loops: count, knownShare: z.number() })
   }),
   alternatives: z.array(measureSchema),
@@ -73,10 +77,16 @@ export type LoopRecommendationInput = {
   conditions: LoopConditions
   /** The owner who asked for this, or null when nobody did. */
   requestedBy: Actor | null
-  /** False when sharing is off, revoked, partial or unreadable: the cohort claims no completeness. */
+  /** False when sharing is ungranted, off, refused or the read is partial or stale. */
   isHistoryComplete: boolean
+  /** Recorded issue family per qualified issue key, from the family registry. */
+  familyOf: ReadonlyMap<string, string>
+  /** Digest of that registry grouping, or null before anyone recorded a family. */
+  familyDigest: string | null
+  /** Digest of the success rule in force, or null when there is none. */
+  ruleDigest: string | null
   withdrawnDigests: readonly string[]
-  /** Digest of the setup the owner already chose, when they named one. */
+  /** The owner's stored choice of setup, when they recorded one. Never client-supplied. */
   selectedPolicyDigest: string | null
   now: number
 }
@@ -102,47 +112,81 @@ const sameConditions = (left: LoopConditions, right: LoopConditions): boolean =>
   left.taskClass === right.taskClass &&
   left.risk === right.risk
 
+const matchesConditions = (loop: JudgedLoop, conditions: LoopConditions): boolean => {
+  const own = conditionsOfLoop(loop)
+  return own !== null && sameConditions(own, conditions)
+}
+
+/** The linked issue a loop is judged by, qualified when the link recorded one. */
+const issueIdentityOf = (loop: JudgedLoop): string | null => loop.link?.issueKey ?? loop.issueId
+
+const isKnown = (loop: JudgedLoop): boolean =>
+  loop.outcome.state === 'confirmed' || loop.outcome.state === 'failed'
+
+/**
+ * Independence is proved, never assumed: every loop with a known outcome in the cohort,
+ * under any of its setups, needs a recorded issue family of its own. A missing issue,
+ * an unrecorded family, or a family used twice refuses the claim.
+ */
+function independenceReasons(
+  loops: readonly JudgedLoop[],
+  familyOf: ReadonlyMap<string, string>
+): DecisionReason[] {
+  const reasons: DecisionReason[] = []
+  const issues = new Map<string, string>()
+  const families = new Map<string, string>()
+  for (const loop of loops) {
+    if (!isKnown(loop)) {
+      continue
+    }
+    const identity = issueIdentityOf(loop)
+    if (identity === null) {
+      reasons.push(decisionReason('loop_evidence_not_independent', loop.loopId))
+      continue
+    }
+    const family = familyOf.get(identity)
+    if (family === undefined) {
+      reasons.push(decisionReason('loop_evidence_not_independent', identity))
+      continue
+    }
+    if (issues.has(identity)) {
+      reasons.push(decisionReason('loop_evidence_not_independent', identity))
+    }
+    if (families.has(family)) {
+      reasons.push(decisionReason('loop_evidence_not_independent', family))
+    }
+    issues.set(identity, loop.loopId)
+    families.set(family, loop.loopId)
+  }
+  return reasons
+}
+
 /** Every loop in the cohort, open ones included: a new or changed loop changes this. */
-function evidenceDigestOf(loops: readonly JudgedLoop[], conditions: LoopConditions): string {
+function evidenceDigestOf(
+  loops: readonly JudgedLoop[],
+  conditions: LoopConditions,
+  ruleDigest: string | null
+): string {
   const matching = loops
-    .filter((loop) => {
-      const own = conditionsOfLoop(loop)
-      return own !== null && sameConditions(own, conditions)
-    })
+    .filter((loop) => matchesConditions(loop, conditions))
     .sort((a, b) => (a.loopId < b.loopId ? -1 : 1))
-  return canonicalDigest(
-    'loop-evidence',
+  return canonicalDigest('loop-evidence', [
+    ruleDigest,
     matching.map(
       (loop) =>
-        `${loop.loopId}:${loop.revision}:${loop.outcome.state}:${
-          loop.summary === null ? 'unreadable' : digestOfPolicy(policyOf(loop.summary))
-        }:${loop.laterProblem ? 1 : 0}:${loop.isGone ? 1 : 0}`
+        `${loop.loopId}:${loop.revision}:${loop.outcome.state}:${loop.outcome.reason}:${
+          loop.link?.issueKey ?? ''
+        }:${loop.issueId ?? ''}:${loop.summary === null ? 'unreadable' : digestOfPolicy(policyOf(loop.summary))}:${
+          loop.summary?.roles.worker.model ?? ''
+        }:${loop.taskClass ?? ''}:${loop.risk ?? ''}:${loop.laterProblem ? 1 : 0}:${loop.isGone ? 1 : 0}`
     )
-  )
+  ])
 }
 
 function withPolicy(loops: readonly JudgedLoop[], digest: string): JudgedLoop[] {
   return loops.filter(
     (loop) => loop.summary !== null && digestOfPolicy(policyOf(loop.summary)) === digest
   )
-}
-
-function duplicatedIssue(loops: readonly JudgedLoop[]): string | null {
-  const seen = new Set<string>()
-  for (const loop of loops) {
-    if (loop.outcome.state !== 'confirmed' && loop.outcome.state !== 'failed') {
-      continue
-    }
-    const identity = loop.issueId ?? loop.link?.issueKey ?? null
-    if (identity === null) {
-      continue
-    }
-    if (seen.has(identity)) {
-      return identity
-    }
-    seen.add(identity)
-  }
-  return null
 }
 
 function duplicateLoopId(loops: readonly JudgedLoop[]): string | null {
@@ -171,7 +215,7 @@ const unique = (reasons: readonly DecisionReason[]): DecisionReason[] => {
 /**
  * Turns comparable loop evidence into an inactive bounded hypothesis, only when the
  * owner asked for it. Every gate that fails is named; nothing is adopted, executed
- * or spent here, and an explicit owner choice is kept rather than overwritten.
+ * or spent here, and the owner's stored choice is kept rather than overwritten.
  */
 export function recommendLoopPolicy(input: LoopRecommendationInput): LoopRecommendationResult {
   const { loops, conditions, requestedBy, isHistoryComplete, withdrawnDigests, now } = input
@@ -218,20 +262,21 @@ export function recommendLoopPolicy(input: LoopRecommendationInput): LoopRecomme
   }
   if (ahead !== null && aheadDigest !== null) {
     const own = withPolicy(
-      loops.filter((loop) => {
-        const ownConditions = conditionsOfLoop(loop)
-        return ownConditions !== null && sameConditions(ownConditions, conditions)
-      }),
+      loops.filter((loop) => matchesConditions(loop, conditions)),
       aheadDigest
     )
     const late = own.filter(({ laterProblem }) => laterProblem)
     if (late.length > 0) {
       block('loop_late_regression', String(late.length))
     }
-    const shared = duplicatedIssue(own)
-    if (shared !== null) {
-      block('loop_evidence_not_independent', shared)
-    }
+    // Both setups' attempts count: the same issue or family twice anywhere in the
+    // cohort means the comparison was never between independent loops.
+    blockers.push(
+      ...independenceReasons(
+        loops.filter((loop) => matchesConditions(loop, conditions)),
+        input.familyOf
+      )
+    )
     if (withdrawnDigests.includes(aheadDigest)) {
       block('loop_policy_withdrawn', aheadDigest)
     }
@@ -280,7 +325,9 @@ export function recommendLoopPolicy(input: LoopRecommendationInput): LoopRecomme
       keptPolicyDigest: input.selectedPolicyDigest,
       evidence: {
         ...measure(ahead),
-        digest: evidenceDigestOf(loops, conditions),
+        digest: evidenceDigestOf(loops, conditions, input.ruleDigest),
+        familyDigest: input.familyDigest,
+        ruleDigest: input.ruleDigest,
         minimum: LOOP_MINIMUM
       },
       alternatives: group.policies
@@ -306,15 +353,19 @@ export type LoopRevalidation =
   | { ok: false; fallbackDigest: string | null; reasons: DecisionReason[] }
 
 /**
- * Whether a stored hypothesis still describes the loops it was built from. Drift in
- * the cohort, the setup or the owner's choice, a late regression or a withdrawal
- * invalidates it; the fallback is the setup the owner had already chosen, if any.
+ * Whether a stored hypothesis still describes the loops it was built from, under the
+ * sharing, families, rule and stored choice in force now. Any drift — in the cohort,
+ * the links, the model, the setup or the owner's choice — a late regression or a
+ * withdrawal invalidates it; the fallback is the stored choice, if any.
  */
 export function revalidateLoopRecommendation(
   recommendation: LoopRecommendation,
   input: {
     loops: readonly JudgedLoop[]
     isHistoryComplete: boolean
+    familyOf: ReadonlyMap<string, string>
+    familyDigest: string | null
+    ruleDigest: string | null
     withdrawnDigests: readonly string[]
     selectedPolicyDigest: string | null
   }
@@ -340,18 +391,22 @@ export function revalidateLoopRecommendation(
   if (duplicated !== null) {
     block('loop_duplicate_identity', duplicated)
   }
-  const own = withPolicy(
-    input.loops.filter((loop) => {
-      const ownConditions = conditionsOfLoop(loop)
-      return ownConditions !== null && sameConditions(ownConditions, conditions)
-    }),
-    policyDigest
-  )
+  const matching = input.loops.filter((loop) => matchesConditions(loop, conditions))
+  const own = withPolicy(matching, policyDigest)
   const late = own.filter(({ laterProblem }) => laterProblem)
   if (late.length > 0) {
     block('loop_late_regression', String(late.length))
   }
-  if (evidenceDigestOf(input.loops, conditions) !== recommendation.evidence.digest) {
+  reasons.push(...independenceReasons(matching, input.familyOf))
+  if (input.familyDigest !== recommendation.evidence.familyDigest) {
+    block('loop_family_changed', policyDigest)
+  }
+  if (input.ruleDigest !== recommendation.evidence.ruleDigest) {
+    block('loop_rule_changed', policyDigest)
+  }
+  if (
+    evidenceDigestOf(input.loops, conditions, input.ruleDigest) !== recommendation.evidence.digest
+  ) {
     block('loop_evidence_changed', policyDigest)
   }
   return reasons.length === 0

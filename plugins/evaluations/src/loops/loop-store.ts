@@ -9,6 +9,7 @@ const LOOP = 'loop'
 const LOOP_SYNC = 'loop-sync'
 const LOOP_RECOMMENDATION = 'loop-recommendation'
 const LOOP_POLICY_WITHDRAWAL = 'loop-policy-withdrawal'
+const LOOP_POLICY_CHOICE = 'loop-policy-choice'
 
 const time = z.number()
 const linkSchema = z.object({
@@ -47,6 +48,12 @@ type LoopState = z.infer<typeof loopStateSchema>
 export type LoopLink = z.infer<typeof linkSchema>
 export type StoredLoop = LoopState & { loopId: string; link: LoopLink | null }
 export type LoopSyncState = z.infer<typeof syncSchema>
+
+const choiceSchema = z.object({
+  policyDigest: z.string().nullable(),
+  by: z.string(),
+  at: time
+})
 
 const NEW_LOOP: LoopState = {
   summary: null,
@@ -210,9 +217,32 @@ export class StoredLoops {
     })
   }
 
-  /** Withdrawing a setup is the owner's local act, so it lands even while observing is paused. */
+  /**
+   * The setup the owner recorded as their choice. This stored record, never a
+   * value a caller supplies with a request, is what a recommendation must keep.
+   */
+  setPolicyChoice(policyDigest: string | null, by: string, at: number): void {
+    this.put(this.key('choice', LOOP_POLICY_CHOICE), { policyDigest, by, at }, true, at)
+  }
+
+  policyChoiceDigest(): string | null {
+    const stored = this.records.state(this.key('choice', LOOP_POLICY_CHOICE))
+    if (!stored) {
+      return null
+    }
+    const parsed = choiceSchema.safeParse(stored.state)
+    return parsed.success ? parsed.data.policyDigest : null
+  }
+
+  /**
+   * Withdrawing a setup is the owner's local act, so it lands even while observing is
+   * paused. The stored hypothesis goes with it: nothing stale stays to be read back.
+   */
   withdrawPolicy(policyDigest: string, by: string, at: number): void {
-    this.put(this.key(policyDigest, LOOP_POLICY_WITHDRAWAL), { policyDigest, by, at }, true, at)
+    this.store.transaction(() => {
+      this.records.removeState(this.key(policyDigest, LOOP_RECOMMENDATION))
+      this.put(this.key(policyDigest, LOOP_POLICY_WITHDRAWAL), { policyDigest, by, at }, true, at)
+    })
   }
 
   withdrawnPolicyDigests(): string[] {
@@ -226,11 +256,12 @@ export class StoredLoops {
 
 /** Reads nothing, and joins the transaction that deletes the stored runs. */
 export function deleteLoops({ db }: Pick<EvaluationsDb, 'db'>, projectKey: string): void {
-  db.prepare('DELETE FROM evaluation_states WHERE project_key = ? AND kind IN (?, ?, ?, ?)').run(
+  db.prepare('DELETE FROM evaluation_states WHERE project_key = ? AND kind IN (?, ?, ?, ?, ?)').run(
     projectKey,
     LOOP,
     LOOP_SYNC,
     LOOP_RECOMMENDATION,
-    LOOP_POLICY_WITHDRAWAL
+    LOOP_POLICY_WITHDRAWAL,
+    LOOP_POLICY_CHOICE
   )
 }

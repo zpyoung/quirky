@@ -4,11 +4,18 @@ import type { JudgedLoop } from './loop-outcomes'
 import { revalidateLoopRecommendation, type LoopRecommendation } from './loop-recommendation'
 import type { LoopSyncState } from './loop-store'
 
-/** The cohort claims completeness only on a finished, unbroken read with nothing unread. */
+/** How long a finished read stays current: the job lists loops every five minutes. */
+export const LOOP_HISTORY_FRESH_MS = 10 * 60_000
+
+/**
+ * The cohort claims completeness only on a finished, unbroken, recent read with
+ * nothing unread. A refusal or withdrawal after that read ends the claim.
+ */
 export function isLoopHistoryComplete(
   judged: readonly JudgedLoop[],
   sync: LoopSyncState | null,
-  isObserving: boolean
+  isObserving: boolean,
+  now: number = Date.now()
 ): boolean {
   return (
     isObserving &&
@@ -17,6 +24,8 @@ export function isLoopHistoryComplete(
     !sync.isPartial &&
     sync.problem === null &&
     sync.waiting === 0 &&
+    sync.checkedAt <= now &&
+    now - sync.checkedAt <= LOOP_HISTORY_FRESH_MS &&
     !judged.some(({ isUnreadable }) => isUnreadable)
   )
 }
@@ -74,38 +83,56 @@ export function describeLoops(
     isObserving,
     hasRule,
     recommendations = [],
-    withdrawnDigests = []
+    withdrawnDigests = [],
+    policyChoiceDigest = null,
+    familyOf = new Map(),
+    familyDigest = null,
+    ruleDigest = null,
+    now = Date.now()
   }: {
     sync: LoopSyncState | null
     isObserving: boolean
     hasRule: boolean
     recommendations?: readonly LoopRecommendation[]
     withdrawnDigests?: readonly string[]
+    /** The owner's stored choice. A stored hypothesis records the choice it kept. */
+    policyChoiceDigest?: string | null
+    familyOf?: ReadonlyMap<string, string>
+    familyDigest?: string | null
+    ruleDigest?: string | null
+    now?: number
   },
   offset: number
 ) {
   const { groups, ...comparison } = compareLoops(judged)
-  const complete = isLoopHistoryComplete(judged, sync, isObserving)
+  const complete = isLoopHistoryComplete(judged, sync, isObserving, now)
   return {
     ...countLoops(judged, sync),
     isObserving,
     hasRule,
-    recommendations: recommendations.map((recommendation) => {
-      const standing = revalidateLoopRecommendation(recommendation, {
-        loops: judged,
-        isHistoryComplete: complete,
-        withdrawnDigests,
-        selectedPolicyDigest: recommendation.keptPolicyDigest
-      })
-      return standing.ok
-        ? { ...recommendation, isIntact: true, invalidReasons: [] }
-        : {
-            ...recommendation,
-            isIntact: false,
-            fallbackDigest: standing.fallbackDigest,
-            invalidReasons: standing.reasons
-          }
-    }),
+    // A withdrawn setup's record is erased at withdrawal; this filter keeps any
+    // stale copy a reader still holds from being shown or used again.
+    recommendations: recommendations
+      .filter(({ policyDigest }) => !withdrawnDigests.includes(policyDigest))
+      .map((recommendation) => {
+        const standing = revalidateLoopRecommendation(recommendation, {
+          loops: judged,
+          isHistoryComplete: complete,
+          familyOf,
+          familyDigest,
+          ruleDigest,
+          withdrawnDigests,
+          selectedPolicyDigest: policyChoiceDigest
+        })
+        return standing.ok
+          ? { ...recommendation, isIntact: true, invalidReasons: [] }
+          : {
+              ...recommendation,
+              isIntact: false,
+              fallbackDigest: standing.fallbackDigest,
+              invalidReasons: standing.reasons
+            }
+      }),
     withdrawnPolicyDigests: [...withdrawnDigests],
     comparison: {
       ...comparison,

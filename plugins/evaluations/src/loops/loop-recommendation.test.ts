@@ -14,6 +14,8 @@ import {
 const FAILED: LoopOutcome = { state: 'failed', from: 'issue', reason: 'reverted' }
 const UNKNOWN: LoopOutcome = { state: 'unknown', from: 'loop', reason: 'issue_not_linked' }
 const OWNER: Actor = { kind: 'user', id: 'owner' }
+const FAMILY_DIGEST = 'a'.repeat(64)
+const RULE_DIGEST = 'b'.repeat(64)
 const CONDITIONS: LoopConditions = {
   objective: 'complete',
   agent: 'claude',
@@ -44,15 +46,44 @@ const qualifiedLoops = (): JudgedLoop[] => [
   ...many(20, 'same', { outcome: FAILED }, continues)
 ]
 
-const inputOf = (overrides: Partial<LoopRecommendationInput> = {}): LoopRecommendationInput => ({
-  projectKey: 'project:shop',
-  loops: qualifiedLoops(),
-  conditions: CONDITIONS,
-  requestedBy: OWNER,
+/** One recorded family per issue, as the family registry would hold them. */
+const familyMapFor = (loops: readonly JudgedLoop[]): Map<string, string> =>
+  new Map(
+    loops.flatMap((loop) => {
+      const identity = loop.link?.issueKey ?? loop.issueId
+      return identity === null ? [] : [[identity, `family-${identity}`]]
+    })
+  )
+
+const inputOf = (overrides: Partial<LoopRecommendationInput> = {}): LoopRecommendationInput => {
+  const loops = overrides.loops ?? qualifiedLoops()
+  return {
+    projectKey: 'project:shop',
+    loops,
+    conditions: CONDITIONS,
+    requestedBy: OWNER,
+    isHistoryComplete: true,
+    familyOf: familyMapFor(loops),
+    familyDigest: FAMILY_DIGEST,
+    ruleDigest: RULE_DIGEST,
+    withdrawnDigests: [],
+    selectedPolicyDigest: null,
+    now: Date.parse('2026-09-01T00:00:00.000Z'),
+    ...overrides
+  }
+}
+
+const standingOf = (
+  loops: readonly JudgedLoop[],
+  overrides: Partial<Parameters<typeof revalidateLoopRecommendation>[1]> = {}
+) => ({
+  loops,
   isHistoryComplete: true,
+  familyOf: familyMapFor(loops),
+  familyDigest: FAMILY_DIGEST,
+  ruleDigest: RULE_DIGEST,
   withdrawnDigests: [],
   selectedPolicyDigest: null,
-  now: Date.parse('2026-09-01T00:00:00.000Z'),
   ...overrides
 })
 
@@ -88,6 +119,8 @@ it('qualifies an inactive hypothesis only from a clear, complete cohort', () => 
     failed: 0,
     unknown: 0,
     uncounted: 0,
+    familyDigest: FAMILY_DIGEST,
+    ruleDigest: RULE_DIGEST,
     minimum: { loops: 20, knownShare: 0.8 }
   })
   expect(recommendation.alternatives).toMatchObject([
@@ -149,17 +182,32 @@ it('refuses a verified gain that a late regression followed', () => {
   expect(codesOf(inputOf({ loops }))).toEqual(['loop_late_regression'])
 })
 
-it('refuses loops that are not independent, and identities counted twice', () => {
-  const shared = [
-    ...many(20, 'fresh', { issueId: 'SHOP-1' }),
-    ...many(20, 'same', { outcome: FAILED }, continues)
-  ]
-  expect(codesOf(inputOf({ loops: shared }))).toContain('loop_evidence_not_independent')
+it('refuses attempts that are not proved independent, across both setups', () => {
   const loops = qualifiedLoops()
+  // The same issue attempted under the winning and the losing setup.
+  const acrossPolicies = loops.map((loop, index) =>
+    index === 0 ? { ...loop, issueId: loops[20].issueId } : loop
+  )
+  expect(codesOf(inputOf({ loops: acrossPolicies }))).toContain('loop_evidence_not_independent')
+  // Two issues in one recorded family.
+  const sameFamily = familyMapFor(loops)
+  const firstFamily = sameFamily.get(loops[0].issueId ?? '') ?? ''
+  sameFamily.set(loops[1].issueId ?? '', firstFamily)
+  expect(codesOf(inputOf({ loops, familyOf: sameFamily }))).toContain(
+    'loop_evidence_not_independent'
+  )
+  // No recorded family at all proves nothing, whatever the task class.
+  expect(codesOf(inputOf({ loops, familyOf: new Map() }))).toContain(
+    'loop_evidence_not_independent'
+  )
+  // A known outcome with no linked issue proves nothing either.
+  const unlinked = loops.map((loop, index) => (index === 0 ? { ...loop, issueId: null } : loop))
+  expect(codesOf(inputOf({ loops: unlinked }))).toContain('loop_evidence_not_independent')
+  // A loop identity counted twice.
   expect(codesOf(inputOf({ loops: [...loops, loops[0]] }))).toContain('loop_duplicate_identity')
 })
 
-it('refuses a withdrawn setup and keeps an explicit choice instead of overwriting it', () => {
+it('refuses a withdrawn setup and keeps the stored choice instead of overwriting it', () => {
   const recommendation = qualified()
   expect(codesOf(inputOf({ withdrawnDigests: [recommendation.policyDigest] }))).toEqual([
     'loop_policy_withdrawn'
@@ -185,12 +233,11 @@ it('leaves the loops it read exactly as they were', () => {
 it('revalidates unchanged evidence and invalidates changed active loops', () => {
   const recommendation = qualified()
   const loops = qualifiedLoops()
-  const standing = { isHistoryComplete: true, withdrawnDigests: [], selectedPolicyDigest: null }
-  expect(revalidateLoopRecommendation(recommendation, { loops, ...standing })).toEqual({ ok: true })
+  expect(revalidateLoopRecommendation(recommendation, standingOf(loops))).toEqual({ ok: true })
 
   const opened: Change = (before) => ({ ...before, state: 'open' })
   const withOpen = [...loops, judgedLoop('fresh-open', { issueId: 'SHOP-open' }, opened)]
-  const changed = revalidateLoopRecommendation(recommendation, { loops: withOpen, ...standing })
+  const changed = revalidateLoopRecommendation(recommendation, standingOf(withOpen))
   expect(changed.ok).toBe(false)
   if (!changed.ok) {
     expect(changed.reasons.map(({ code }) => code)).toContain('loop_evidence_changed')
@@ -201,7 +248,6 @@ it('revalidates unchanged evidence and invalidates changed active loops', () => 
 it('invalidates after a policy change, a late regression, withdrawal or a new choice', () => {
   const recommendation = qualified()
   const loops = qualifiedLoops()
-  const standing = { isHistoryComplete: true, withdrawnDigests: [], selectedPolicyDigest: null }
 
   const altered = loops.map((loop, index) =>
     index === 0 && loop.summary
@@ -211,38 +257,68 @@ it('invalidates after a policy change, a late regression, withdrawal or a new ch
         }
       : loop
   )
-  const alteredStanding = revalidateLoopRecommendation(recommendation, {
-    loops: altered,
-    ...standing
-  })
-  expect(alteredStanding.ok).toBe(false)
+  expect(revalidateLoopRecommendation(recommendation, standingOf(altered)).ok).toBe(false)
 
   const regressed = loops.map((loop, index) =>
     index === 0 ? { ...loop, laterProblem: true } : loop
   )
-  const regressedStanding = revalidateLoopRecommendation(recommendation, {
-    loops: regressed,
-    ...standing
-  })
+  const regressedStanding = revalidateLoopRecommendation(recommendation, standingOf(regressed))
   expect(regressedStanding.ok ? [] : regressedStanding.reasons.map(({ code }) => code)).toContain(
     'loop_late_regression'
   )
 
-  const withdrawn = revalidateLoopRecommendation(recommendation, {
-    loops,
-    ...standing,
-    withdrawnDigests: [recommendation.policyDigest]
-  })
+  const withdrawn = revalidateLoopRecommendation(
+    recommendation,
+    standingOf(loops, { withdrawnDigests: [recommendation.policyDigest] })
+  )
   expect(withdrawn.ok ? [] : withdrawn.reasons.map(({ code }) => code)).toContain(
     'loop_policy_withdrawn'
   )
 
-  const chosen = revalidateLoopRecommendation(recommendation, {
-    loops,
-    ...standing,
-    selectedPolicyDigest: 'f'.repeat(64)
-  })
+  const chosen = revalidateLoopRecommendation(
+    recommendation,
+    standingOf(loops, { selectedPolicyDigest: 'f'.repeat(64) })
+  )
   expect(chosen.ok ? [] : chosen.reasons.map(({ code }) => code)).toContain(
     'loop_selection_already_chosen'
   )
+  if (!chosen.ok) {
+    expect(chosen.fallbackDigest).toBeNull()
+  }
+})
+
+it('invalidates when the rule, the families or a loop link change underneath it', () => {
+  const recommendation = qualified()
+  const loops = qualifiedLoops()
+
+  const ruled = revalidateLoopRecommendation(
+    recommendation,
+    standingOf(loops, { ruleDigest: 'c'.repeat(64) })
+  )
+  expect(ruled.ok ? [] : ruled.reasons.map(({ code }) => code)).toContain('loop_rule_changed')
+
+  const familied = revalidateLoopRecommendation(
+    recommendation,
+    standingOf(loops, { familyDigest: 'd'.repeat(64) })
+  )
+  expect(familied.ok ? [] : familied.reasons.map(({ code }) => code)).toContain(
+    'loop_family_changed'
+  )
+
+  const relinked = loops.map((loop, index) =>
+    index === 0
+      ? {
+          ...loop,
+          issueId: 'SHOP-elsewhere',
+          link: {
+            issueKey: 'linear:SHOP-elsewhere',
+            by: 'owner',
+            at: 0,
+            note: 'moved'
+          }
+        }
+      : loop
+  )
+  const moved = revalidateLoopRecommendation(recommendation, standingOf(relinked))
+  expect(moved.ok ? [] : moved.reasons.map(({ code }) => code)).toContain('loop_evidence_changed')
 })

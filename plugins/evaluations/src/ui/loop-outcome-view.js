@@ -213,15 +213,20 @@ function recommendationsSection(recommendations, context) {
         ),
         el('p', { class: 'muted' }, t('loops.recBinding')),
         rec.isIntact
-          ? context.withdrawPolicy
-            ? el(
-                'div',
-                { class: 'actions' },
-                button(`withdraw:${rec.policyDigest}`, t('loops.recWithdraw'), () =>
-                  context.withdrawPolicy(rec.policyDigest)
-                )
-              )
-            : null
+          ? el(
+              'div',
+              { class: 'actions' },
+              context.keepPolicy
+                ? button(`keep:${rec.policyDigest}`, t('loops.recKeep'), () =>
+                    context.keepPolicy(rec.policyDigest)
+                  )
+                : null,
+              context.withdrawPolicy
+                ? button(`withdraw:${rec.policyDigest}`, t('loops.recWithdraw'), () =>
+                    context.withdrawPolicy(rec.policyDigest)
+                  )
+                : null
+            )
           : el(
               'p',
               {},
