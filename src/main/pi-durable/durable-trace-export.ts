@@ -3,10 +3,7 @@
 // later drew from it, is never reconstructed here. Export is optional beside execution: a
 // frame that cannot be stored after bounded retries settles as an explicit gap, never a hang.
 
-import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { TRAJECTORY_BATCH_LIMIT, type TrajectoryEvent } from '../../packages/plugin-sdk/trajectory'
-import { durableWriteTempPath, writeFileDurable } from '../durable-file-write'
 import type {
   TraceCollectionGate,
   TraceCollectionGrant,
@@ -27,8 +24,8 @@ import {
   type FactBody,
   type TraceFactInput
 } from './durable-trace-facts'
+import { readCursorState, saveCursorState, type CursorState } from './durable-trace-export-cursor'
 
-const CURSOR_FILE = 'trace-export-cursor.json'
 const MAX_PENDING_JOBS = 4
 const REMEMBERED = 1024
 const DEFAULT_RETRY_DELAY_MS = 250
@@ -45,7 +42,6 @@ type TraceJob = {
 }
 
 type OpenRun = { requests: string[] }
-type CursorState = { cursor: number; gap: number }
 
 export type DurableTraceExportDeps = {
   gate: TraceCollectionGate
@@ -61,21 +57,6 @@ export type DurableTraceExportDeps = {
   retryDelayMs?: number
   maxAttempts?: number
   callTimeoutMs?: number
-}
-
-function readCursorState(directory: string): CursorState {
-  const file = join(directory, CURSOR_FILE)
-  if (!existsSync(file)) {
-    return { cursor: 0, gap: 0 }
-  }
-  try {
-    const parsed: { cursor?: unknown; gap?: unknown } = JSON.parse(readFileSync(file, 'utf8'))
-    const whole = (value: unknown): number =>
-      typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : 0
-    return { cursor: whole(parsed?.cursor), gap: whole(parsed?.gap) }
-  } catch {
-    return { cursor: 0, gap: 0 }
-  }
 }
 
 // oxlint-disable-next-line typescript/consistent-indexed-object-style
@@ -101,8 +82,13 @@ export class DurableTraceExport {
   private settledRuns: { [run: string]: boolean } = Object.create(null)
   // oxlint-disable-next-line typescript/consistent-indexed-object-style
   private uncommittedRuns: { [run: string]: boolean } = Object.create(null)
+  // Last spend reported per attempt. Unsettled entries persist in the cursor file, so a settled
+  // replacement after a restart carries the next revision instead of colliding with the first.
   // oxlint-disable-next-line typescript/consistent-indexed-object-style
-  private usageRevisions: { [attempt: string]: number } = Object.create(null)
+  private usageByAttempt: {
+    // oxlint-disable-next-line typescript/consistent-indexed-object-style
+    [attempt: string]: { revision: number; snapshot: string; settled: boolean; turn: string | null }
+  } = Object.create(null)
   // oxlint-disable-next-line typescript/consistent-indexed-object-style
   private lastCallByTurn: { [turn: string]: { attempt: string; end: string } } = Object.create(null)
   private sequence = 0
@@ -127,6 +113,14 @@ export class DurableTraceExport {
     this.sealedCursor = state.cursor
     this.droppedThrough = state.gap
     this.gapPending = state.gap > 0
+    for (const [attempt, pending] of Object.entries(state.usage)) {
+      this.usageByAttempt[attempt] = {
+        revision: pending.revision,
+        snapshot: pending.snapshot,
+        settled: false,
+        turn: pending.turn
+      }
+    }
   }
 
   observe(frame: PiDurableChatFrame): void {
@@ -268,9 +262,7 @@ export class DurableTraceExport {
     boundRecord(this.settledRuns)
     const held = this.runs[String(run)]
     if (held) {
-      for (const request of held.requests) {
-        delete this.requestRun[request]
-      }
+      // requestRun stays: a cost can settle after its turn, and still belongs to that turn.
       delete this.runs[String(run)]
     }
     if (this.openRun === run) {
@@ -291,17 +283,39 @@ export class DurableTraceExport {
     const run = fact.requests
       .map((request) => this.requestRun[request] ?? null)
       .find((value) => value !== null)
-    const turnKey = run === null || run === undefined ? null : `run:${run}`
-    const previous = turnKey === null ? null : (this.lastCallByTurn[turnKey] ?? null)
-    let revision = 0
-    if (fact.spent) {
-      revision = (this.usageRevisions[fact.attempt] ?? 0) + 1
-      this.usageRevisions[fact.attempt] = revision
-      boundRecord(this.usageRevisions)
-      if (turnKey !== null) {
-        this.lastCallByTurn[turnKey] = { attempt: fact.attempt, end: fact.end }
-        boundRecord(this.lastCallByTurn)
-      }
+    const held = this.usageByAttempt[fact.attempt]
+    const turnKey = run === null || run === undefined ? (held?.turn ?? null) : `run:${run}`
+    const previousCall = turnKey === null ? null : (this.lastCallByTurn[turnKey] ?? null)
+    const previous = previousCall?.attempt === fact.attempt ? null : previousCall
+    if (!fact.spent) {
+      return modelCallFacts(fact, turnKey, previous, 0)
+    }
+    const snapshot = JSON.stringify({
+      spent: fact.spent,
+      kind: fact.kind,
+      end: fact.end,
+      provider: fact.provider,
+      model: fact.model,
+      servedModel: fact.servedModel
+    })
+    // An exact repeat is a retried receipt; an unsettled repeat after settlement is stale news.
+    if (held?.snapshot === snapshot) {
+      return []
+    }
+    if (held?.settled && fact.spent.state !== 'settled') {
+      return []
+    }
+    const revision = (held?.revision ?? 0) + 1
+    this.usageByAttempt[fact.attempt] = {
+      revision,
+      snapshot,
+      settled: fact.spent.state === 'settled',
+      turn: turnKey
+    }
+    boundRecord(this.usageByAttempt)
+    if (turnKey !== null) {
+      this.lastCallByTurn[turnKey] = { attempt: fact.attempt, end: fact.end }
+      boundRecord(this.lastCallByTurn)
     }
     return modelCallFacts(fact, turnKey, previous, revision)
   }
@@ -489,13 +503,21 @@ export class DurableTraceExport {
       }
     }
     try {
-      const file = join(this.deps.directory, CURSOR_FILE)
-      await writeFileDurable(
-        durableWriteTempPath(file),
-        file,
-        JSON.stringify({ cursor: this.settledCursor, gap: this.droppedThrough }),
-        0o600
-      )
+      const pendingUsage: CursorState['usage'] = Object.create(null)
+      for (const [attempt, held] of Object.entries(this.usageByAttempt)) {
+        if (!held.settled) {
+          pendingUsage[attempt] = {
+            revision: held.revision,
+            snapshot: held.snapshot,
+            turn: held.turn
+          }
+        }
+      }
+      await saveCursorState(this.deps.directory, {
+        cursor: this.settledCursor,
+        gap: this.droppedThrough,
+        usage: pendingUsage
+      })
     } catch (error) {
       this.deps.log(`Trace export cursor was not saved: ${failureName(error)}`)
     }
