@@ -13,6 +13,7 @@ import {
   artifactRefSchema,
   checkRecordSchema,
   evidenceRecordSchema,
+  stageAttemptCorrelationSchema,
   launchSnapshotSchema,
   mechanismRefSchema,
   outputRecordSchema,
@@ -101,6 +102,8 @@ export const runsSnapshotResult = z.strictObject({
 
 export const runsEvidenceParams = z.strictObject({
   runId: pipelineToken,
+  /** Opt in to derived per-attempt correlation over the whole run; records are unchanged. */
+  correlation: z.boolean().optional(),
   stageId: pipelineStageId.optional(),
   record: z
     .enum(['attempt', 'launch', 'output', 'check', 'review', 'finding', 'resolution', 'decision'])
@@ -112,7 +115,16 @@ export const runsEvidenceParams = z.strictObject({
 export const runsEvidenceResult = z.strictObject({
   runId: pipelineToken,
   records: z.array(evidenceRecordSchema).max(200),
-  cursor: pipelineToken.nullable()
+  cursor: pipelineToken.nullable(),
+  /** Derived only when asked; absent on every existing answer, v1 and v2 alike. */
+  correlation: z
+    .strictObject({
+      attempts: z.array(stageAttemptCorrelationSchema).max(2048),
+      /** Record keys that could not be read, named so absence is never silent. */
+      unreadableKeys: z.array(pipelineToken).max(2048),
+      truncated: z.boolean()
+    })
+    .optional()
 })
 
 export const artifactsGetParams = z.strictObject({

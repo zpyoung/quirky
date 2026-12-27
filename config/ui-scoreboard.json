@@ -1346,6 +1346,16 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "finish-22-neutral-traces",
+      "sourceSha": "c75c9f15fb2c932ed033caf671e4bfc5858b6c62",
+      "runId": 52039318299,
+      "specs": [
+        "tests/e2e/loop-progress-advice.spec.ts",
+        "tests/e2e/pi-bolt-trajectory-inspector.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "pipeline-history-stage-proof",
       "sourceSha": "46d3e7af60841190485751ae5a23d35d94a5553f",
       "runId": 51759143055,
