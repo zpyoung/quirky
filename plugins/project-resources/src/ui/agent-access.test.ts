@@ -266,3 +266,40 @@ it('copies an accepted guidance suggestion for separate knowledge review, with i
   await show({ ...accepted, payload: { ...accepted.payload, retain: 'reference' } })
   expect(root.querySelector('button[data-control="copy-knowledge-review"]')).toBeNull()
 })
+
+it('discards a delayed copy success after the panel cleared during the wait', async () => {
+  const accepted = {
+    ...suggestion,
+    author: { kind: 'agent', name: 'trusted-local:runtime', via: 'local-runtime' },
+    state: 'accepted',
+    decidedAt: 2,
+    decidedBy: 'owner',
+    resultResourceIds: ['res_1'],
+    payload: { ...suggestion.payload, retain: 'guidance', suggestedCollectionId: null }
+  }
+  const delayed = Promise.withResolvers()
+  const { createAgentAccess } = await import('./agent-access.js')
+  host.invoke.mockImplementation(async (command: string) =>
+    command === 'suggestions.knowledgeCopy'
+      ? delayed
+      : command === 'suggestions.list'
+        ? ok({ items: [accepted] })
+        : command === 'manifest.read'
+          ? ok({ manifest, agentManifest: [], default: null, overrides: [] })
+          : ok({ items: [] })
+  )
+  const access = createAgentAccess(panel, root)
+  await access.load('project:one')
+  const copy = root.querySelector('button[data-control="copy-knowledge-review"]')
+  if (!copy) {
+    throw new Error('unreachable')
+  }
+  copy.dispatchEvent(new MouseEvent('click'))
+  access.clear()
+  delayed.resolve(ok({ text: 'late-copy-text' }))
+  await delayed.promise
+  await Promise.resolve()
+  await Promise.resolve()
+  expect(host.copyText).not.toHaveBeenCalled()
+  expect(document.querySelector('#feedback')?.textContent ?? '').not.toContain('Copied.')
+})

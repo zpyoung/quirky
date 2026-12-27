@@ -2,7 +2,9 @@ import type { Invocation } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { describe, expect, it } from 'vitest'
 import { agentSuggestionSchema } from './agent-suggestion'
+import { storesOf } from './project-stores'
 import { resourceEntrySchema } from './resource-entry'
+import { openResourcesDb } from './store/resources-db'
 import {
   APP,
   PAIRED,
@@ -12,7 +14,7 @@ import {
   prepareResourceCommands
 } from './fixtures/command-caller'
 
-const { call, callTools } = prepareResourceCommands()
+const { host, call, callTools } = prepareResourceCommands()
 
 const suggestionSchema = z.object({
   ok: z.literal(true),
@@ -556,6 +558,43 @@ describe('agent-origin suggestion tools', () => {
       policy: 'reference'
     })
     expect(await copyOf(evil)).toMatchObject({ ok: false, code: 'suggestion_changed' })
+  })
+
+  it('refuses the copy for a legacy accepted draft with no post-acceptance proof', async () => {
+    const entry = await sharedSnippet('Legacy cache note')
+    const payload = { ...payloadOf(entry), retain: 'guidance' }
+    const ack = ackSchema.parse(await toolPropose(payload)).value
+    const stores = storesOf(openResourcesDb(host.directory), APP)
+    const draft = stores.agentSuggestions.require(ack.suggestionId)
+    const current = stores.resources.require(entry.id)
+    stores.resources.edit(
+      { id: entry.id, expectedRevision: current.revision },
+      {
+        guidance: {
+          description: payload.purpose,
+          assumption: null,
+          sourceRevision: current.binding.sourceRevision,
+          author: 'desktop',
+          editedAt: 123
+        }
+      }
+    )
+    stores.agentSuggestions.decide(draft.id, draft.revision, {
+      state: 'accepted',
+      by: 'owner',
+      resultResourceIds: [entry.id]
+    })
+    const accepted = stores.agentSuggestions.require(draft.id)
+    expect(accepted.acceptedSources).toBeUndefined()
+    expect(
+      await call('suggestions.knowledgeCopy', {
+        projectKey: APP,
+        operationId: nextOperation(),
+        id: draft.id,
+        expectedRevision: accepted.revision,
+        digest: accepted.digest
+      })
+    ).toMatchObject({ ok: false, code: 'suggestion_changed' })
   })
 
   it('coalescing onto another author draft refuses without revealing it', async () => {

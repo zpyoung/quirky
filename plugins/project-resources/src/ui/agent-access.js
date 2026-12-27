@@ -307,16 +307,26 @@ export function createAgentAccess(panel, root) {
                 ),
                 button(t('Copy for knowledge review'), 'copy-knowledge-review', async () => {
                   const key = state.key
-                  const answer = await ask('suggestions.knowledgeCopy', {
-                    projectKey: key,
-                    operationId: operationId(),
-                    id: one.id,
-                    expectedRevision: one.revision,
-                    digest: one.digest
-                  })
-                  // A result for a scope the person has since left is never shown or
-                  // copied: the click belongs to the project it was made in.
-                  if (!answer || state.key !== key) {
+                  const at = turn
+                  const answer = await ask(
+                    'suggestions.knowledgeCopy',
+                    {
+                      projectKey: key,
+                      operationId: operationId(),
+                      id: one.id,
+                      expectedRevision: one.revision,
+                      digest: one.digest
+                    },
+                    true
+                  )
+                  // A result from a superseded load (scope left, grant lost, or
+                  // A-to-B-to-A) is stale even under the same key: never show it,
+                  // and never copy from it.
+                  if (state.key !== key || turn !== at) {
+                    return
+                  }
+                  if (!answer) {
+                    say(t(unreachable), true)
                     return
                   }
                   if (!answer.ok) {

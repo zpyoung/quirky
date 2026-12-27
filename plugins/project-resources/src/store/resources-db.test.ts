@@ -12,7 +12,9 @@ import {
 } from '../fixtures/command-caller'
 import { copyOf } from '../fixtures/copied-text'
 import { presetOf, terminal } from '../fixtures/saved-presets'
+import { digestOfSuggestionPayload, type SuggestionPayload } from '../agent-suggestion'
 import { storesOf } from '../project-stores'
+import { AGENT_POLICIES_V12 } from './agent-policy-schema'
 
 const V1 = readFileSync(join(import.meta.dirname, '../fixtures/store-v1.sql'), 'utf8')
 const V2 = readFileSync(join(import.meta.dirname, '../fixtures/store-v2.sql'), 'utf8')
@@ -48,7 +50,7 @@ it('upgrades a version 1 store and keeps its resources, order and receipts', asy
     { version: 5, id: GUIDE, user: { label: 'Team guide' }, revision: 2, createdAt: 1790000000000 }
   ])
   expect((await list(NOTES)).items).toMatchObject([{ source: { url: PAGE } }])
-  expect(inStore(versionOf)).toBe(12)
+  expect(inStore(versionOf)).toBe(13)
 
   const target = { kind: 'url', url: PAGE }
   const earlierSave = { projectKey: APP, operationId: 'operation-save-1', target, label: 'Guide' }
@@ -119,7 +121,7 @@ it('upgrades a version 3 store and finds what it already had', async () => {
   expect(await find('budget')).toMatchObject({ value: { items: [{ title: 'Budget.numbers' }] } })
   expect(await find('handle')).toMatchObject({ value: { total: 0 } })
   expect((await list(APP)).items).toHaveLength(3)
-  expect(inStore(versionOf)).toBe(12)
+  expect(inStore(versionOf)).toBe(13)
 })
 
 it('upgrades a version 4 store and keeps everything in it with people', async () => {
@@ -132,7 +134,7 @@ it('upgrades a version 4 store and keeps everything in it with people', async ()
   expect(await call('resources.search', { query: 'changing ci' })).toMatchObject({
     value: { items: [{ id: GUIDE }] }
   })
-  expect(inStore(versionOf)).toBe(12)
+  expect(inStore(versionOf)).toBe(13)
 })
 
 it('upgrades a version 5 store and links what was already in it', async () => {
@@ -169,7 +171,7 @@ it('upgrades a version 5 store and links what was already in it', async () => {
       ]
     }
   })
-  expect(inStore(versionOf)).toBe(12)
+  expect(inStore(versionOf)).toBe(13)
 })
 
 it('upgrades a version 6 store and binds each resource to the revision it was saved with', async () => {
@@ -188,7 +190,7 @@ it('upgrades a version 6 store and binds each resource to the revision it was sa
   expect(await call('resources.backlinks', { projectKey: APP, id: GUIDE })).toMatchObject({
     value: { total: 2 }
   })
-  expect(inStore(versionOf)).toBe(12)
+  expect(inStore(versionOf)).toBe(13)
 })
 
 it('upgrades a version 7 store and starts its home with the pins in the order they had', async () => {
@@ -207,7 +209,7 @@ it('upgrades a version 7 store and starts its home with the pins in the order th
       }
     }
   })
-  expect(inStore(versionOf)).toBe(12)
+  expect(inStore(versionOf)).toBe(13)
 })
 
 it('upgrades a version 8 store, which started nothing, and can start work from it', async () => {
@@ -228,7 +230,7 @@ it('upgrades a version 8 store, which started nothing, and can start work from i
       resources: [{ id: GUIDE }]
     })
   ).toMatchObject({ ok: true, value: { state: 'draft', summary: 'Follow the plan' } })
-  expect(inStore(versionOf)).toBe(12)
+  expect(inStore(versionOf)).toBe(13)
 })
 
 it('upgrades a version 9 store, keeps what was started and can save a preset', async () => {
@@ -245,7 +247,7 @@ it('upgrades a version 9 store, keeps what was started and can save a preset', a
   expect(inStore((db) => storesOf(db, APP).presets.list())).toMatchObject([
     { id, name: 'Release review', revision: 1, definition: { steps: [{ title: 'Server' }] } }
   ])
-  expect(inStore(versionOf)).toBe(12)
+  expect(inStore(versionOf)).toBe(13)
 })
 
 it('upgrades a version 10 store, keeps its presets and runs, and can keep an exact copy', async () => {
@@ -263,7 +265,7 @@ it('upgrades a version 10 store, keeps its presets and runs, and can keep an exa
     return [inputs.require(subjectId, 0).state, inputs.textOf(subjectId)]
   })
   expect(copied).toEqual(['kept', 'Run the checks first.'])
-  expect(inStore(versionOf)).toBe(12)
+  expect(inStore(versionOf)).toBe(13)
 })
 
 it('erases copies after their last day the next time it opens, and leaves the rest', async () => {
@@ -343,7 +345,7 @@ it('upgrades a version 11 store and starts policies human-only with no drafts', 
   const rows = await list(APP)
   expect(rows.items).toHaveLength(before)
   inStore((db) => {
-    expect(versionOf(db)).toBe(12)
+    expect(versionOf(db)).toBe(13)
     const tables = db
       .prepare(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('agent_policy_defaults', 'agent_policy_overrides', 'agent_suggestions')"
@@ -360,4 +362,56 @@ it('upgrades a version 11 store and starts policies human-only with no drafts', 
     })
     .parse(await call('policies.read', { projectKey: APP })).value
   expect(policies).toMatchObject({ default: null, overrides: [] })
+})
+
+it('upgrades a version 12 store and keeps accepted suggestions without inventing proof', async () => {
+  const payload: SuggestionPayload = {
+    sources: [{ resourceId: 'res_legacy', revision: 1, bindingRevision: 1 }],
+    purpose: 'Legacy purpose',
+    suggestedCollectionId: null,
+    rationale: 'Legacy rationale',
+    retain: 'guidance'
+  }
+  inStore((db) => {
+    db.exec(V11)
+    db.exec(AGENT_POLICIES_V12)
+    db.exec('PRAGMA user_version = 12')
+    db.prepare(
+      `INSERT INTO agent_suggestions(id, host_id, project_key, state, payload_json, digest,
+         coalesce_key, author_json, expires_at, revision, created_at, updated_at,
+         decided_at, decided_by, result_json)
+       VALUES ('sug_legacy', 'local', ?, 'accepted', ?, ?, 'legacy-key',
+         ?, ?, 2, 1000, 1000, 2000, 'owner', '["res_legacy"]')`
+    ).run(
+      APP,
+      JSON.stringify(payload),
+      digestOfSuggestionPayload(payload),
+      JSON.stringify({ kind: 'agent', name: 'trusted-local:runtime' }),
+      9999999999999
+    )
+  })
+  const listed = z
+    .object({
+      ok: z.literal(true),
+      value: z.object({
+        items: z.array(
+          z.looseObject({
+            id: z.string(),
+            state: z.string(),
+            acceptedSources: z.array(z.looseObject({})).optional(),
+            payload: z.object({ purpose: z.string() })
+          })
+        )
+      })
+    })
+    .parse(await call('suggestions.list', { projectKey: APP })).value.items
+  expect(inStore(versionOf)).toBe(13)
+  expect(listed).toEqual([
+    expect.objectContaining({
+      id: 'sug_legacy',
+      state: 'accepted',
+      payload: { purpose: 'Legacy purpose' }
+    })
+  ])
+  expect(listed[0]?.acceptedSources).toBeUndefined()
 })

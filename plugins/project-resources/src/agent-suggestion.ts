@@ -27,7 +27,7 @@ export const acceptedSourceSchema = z.strictObject({
   revision: z.int().positive(),
   bindingRevision: z.int().positive()
 })
-export type AcceptedSource = { resourceId: string; revision: number; bindingRevision: number }
+export type AcceptedSource = z.infer<typeof acceptedSourceSchema>
 
 /** What accepting retains. Guidance goes through the validated-knowledge workflow instead. */
 export const suggestionRetainSchema = z.enum(['reference', 'guidance'])
@@ -90,8 +90,7 @@ export const agentSuggestionSchema = z.strictObject({
    */
   acceptedSources: z.array(acceptedSourceSchema).max(8).optional()
 })
-type SuggestionParse = typeof agentSuggestionSchema.parse
-export type AgentSuggestion = SuggestionParse extends (input: never) => infer T ? T : never
+export type AgentSuggestion = z.infer<typeof agentSuggestionSchema>
 
 export const digestOfSuggestionPayload = (payload: SuggestionPayload): string =>
   createHash('sha256')
