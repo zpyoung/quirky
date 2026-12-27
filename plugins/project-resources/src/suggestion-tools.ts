@@ -63,16 +63,26 @@ const jsonSchemaOf = (
 }
 
 /**
- * The proposing principal, from the host-verified invocation only: a desktop caller is the
- * person. A tool caller is the verified source agent when the host proved one (toolSource),
- * else the authenticated local-runtime subject, which names the runtime, not an agent.
- * Ownership compares the principal name only, so a draft recorded under an earlier kind
- * classification still replays to its owner.
+ * The proposing principal, from the host-verified invocation only. Every draft from this
+ * tool path stays `kind: 'agent'`: that field is the tool-origin classification the strict
+ * review checks key on, never an identity claim. Who the principal actually was travels
+ * separately in `via`: a desktop caller, a host-verified source agent, or the authenticated
+ * local-runtime subject (which names the runtime, not an agent). Ownership needs the same
+ * principal name and attribution, except that a draft recorded before attribution existed
+ * still replays to its owner by name alone.
  */
-const authorOf = (caller: Invocation): SuggestionAuthor =>
-  caller.kind === 'desktop'
-    ? { kind: 'desktop', name: caller.subject }
-    : { kind: 'agent', name: caller.source?.agent ?? caller.subject }
+const authorOf = (caller: Invocation): SuggestionAuthor => {
+  if (caller.kind === 'desktop') {
+    return { kind: 'agent', name: caller.subject, via: 'desktop' }
+  }
+  if (caller.source) {
+    return { kind: 'agent', name: caller.source.agent, via: 'verified-agent' }
+  }
+  return { kind: 'agent', name: caller.subject, via: 'local-runtime' }
+}
+
+const samePrincipal = (stored: SuggestionAuthor, derived: SuggestionAuthor): boolean =>
+  stored.name === derived.name && (stored.via === undefined || stored.via === derived.via)
 
 /** One refusal shape for every source problem, so answers are no oracle for what exists. */
 const genericRefusal = () => ({
@@ -358,7 +368,7 @@ export function suggestionsToolsCommand(propose: ProposeSuggestion) {
             const author = authorOf(caller)
             const ownDraft = (receipt: Receipt) => {
               const draft = call.agentSuggestions.require(receipt.subjectId)
-              if (draft.author.name !== author.name) {
+              if (!samePrincipal(draft.author, author)) {
                 throw new ReferenceRefusal('invalid_argument')
               }
             }
@@ -371,7 +381,7 @@ export function suggestionsToolsCommand(propose: ProposeSuggestion) {
                 const existing = call.agentSuggestions.coalesced(
                   coalesceKeyOf(request.projectKey, input.data.payload)
                 )
-                if (existing && existing.author.name !== author.name) {
+                if (existing && !samePrincipal(existing.author, author)) {
                   throw new ReferenceRefusal('invalid_argument')
                 }
                 return propose(

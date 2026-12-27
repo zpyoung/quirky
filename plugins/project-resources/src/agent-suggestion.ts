@@ -37,7 +37,14 @@ export type SuggestionPayload = z.infer<typeof suggestionPayloadSchema>
 
 export const suggestionAuthorSchema = z.strictObject({
   kind: z.enum(['agent', 'desktop']),
-  name: labelSchema
+  name: labelSchema,
+  /**
+   * Authenticated role/source attribution, kept apart from `kind`: `kind` is the
+   * tool-origin classification the strict review checks key on, while `via` says who
+   * the authenticated principal actually was. Absent on drafts recorded before
+   * attribution existed; readers infer the channel from `kind` for those.
+   */
+  via: z.enum(['desktop', 'local-runtime', 'verified-agent']).optional()
 })
 export type SuggestionAuthor = z.infer<typeof suggestionAuthorSchema>
 

@@ -20,7 +20,9 @@ const SUMMARY = 'resource-lifecycle-summary'
  * Resources plugin is loaded here, so the manifest is unavailable and the module must
  * degrade to pins-only without wedging the chat: every boundary still serves the next
  * request, and the forked chat carries the copied history. Resource delivery itself is
- * proven by the managed stand-in spec, never by this probe.
+ * proven by the managed stand-in spec, never by this probe. In CI this runs for every
+ * matrix version (1.5.0, 1.6.0, 1.7.2) on linux-x64, and on darwin-arm64 by dispatch,
+ * always against the unbilled stand-in model under PI_OFFLINE.
  */
 async function runResourceLifecycleChecks(command, only, print = console.log) {
   const title = 'pinned context survives a real Pi compaction and fork'

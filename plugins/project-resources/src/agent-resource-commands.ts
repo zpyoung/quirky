@@ -320,7 +320,7 @@ export const agentResourceCommands: Readonly<Record<string, Command>> = {
           rationale: input.rationale,
           retain: input.retain
         },
-        { kind: 'agent', name: caller.subject },
+        { kind: 'agent', name: caller.subject, via: 'desktop' },
         input.ttlMs
       )
     },

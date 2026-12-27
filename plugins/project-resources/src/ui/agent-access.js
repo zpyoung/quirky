@@ -71,8 +71,15 @@ export function createAgentAccess(panel, root) {
     return select
   }
 
-  const originOf = (author) =>
-    `${t('From')}: ${author.name}${author.kind === 'agent' ? ` (${t('agent tools')})` : ''}`
+  const originOf = (author) => {
+    const channel =
+      author.via === 'desktop' || (author.via === undefined && author.kind === 'desktop')
+        ? ''
+        : author.via === 'local-runtime'
+          ? ` (${t('local runtime')})`
+          : ` (${t('agent tools')})`
+    return `${t('From')}: ${author.name}${channel}`
+  }
 
   function suggestionRow(suggestion, titles, collections, canEdit) {
     const { payload } = suggestion

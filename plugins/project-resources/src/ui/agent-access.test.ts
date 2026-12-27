@@ -203,6 +203,7 @@ it('clears synchronously when a scope change or error clears it mid-load', async
 it('copies an accepted guidance suggestion for separate knowledge review, with its origin', async () => {
   const accepted = {
     ...suggestion,
+    author: { kind: 'agent', name: 'trusted-local:runtime', via: 'local-runtime' },
     state: 'accepted',
     decidedAt: 2,
     decidedBy: 'owner',
@@ -224,7 +225,7 @@ it('copies an accepted guidance suggestion for separate knowledge review, with i
   }
   await show(accepted)
   expect(root.textContent).toContain('accepted')
-  expect(root.textContent).toContain('From: Pi (agent tools)')
+  expect(root.textContent).toContain('From: trusted-local:runtime (local runtime)')
   const copy = root.querySelector('button[data-control="copy-knowledge-review"]')
   if (!copy) {
     throw new Error('unreachable')
