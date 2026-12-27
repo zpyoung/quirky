@@ -54,3 +54,8 @@ CREATE TRIGGER agent_policy_resource_removed AFTER DELETE ON resources BEGIN
     AND scope_kind = 'resource' AND scope_id = OLD.id;
 END;
 `
+
+/** Post-acceptance source revisions, captured by the acceptance edit itself. */
+export const AGENT_SUGGESTION_ACCEPTED_V13 = `
+ALTER TABLE agent_suggestions ADD COLUMN accepted_sources_json TEXT;
+`

@@ -92,7 +92,7 @@ export function pinnedContextModule(
         call.note(
           answer.status === 'available'
             ? answer.unresolved.length > 0
-              ? `Agent resources: ${counted(answer.items.length, 'offered')} and ${counted(answer.unresolved.length, 'required input')} unresolved.`
+              ? `Agent resources: ${answer.items.length} offered and ${counted(answer.unresolved.length, 'required input')} unresolved.`
               : null
             : answer.status === 'denied'
               ? 'Agent resources are unavailable: Project Resources did not answer.'

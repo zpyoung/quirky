@@ -1,4 +1,5 @@
 import { invoke } from '@quirky/plugin-sdk/panel'
+import { copyText } from '@quirky/plugin-sdk/copy-text'
 import { element, button } from './panel-element.js'
 import { refusalMessage } from './refusal-messages.js'
 
@@ -70,6 +71,16 @@ export function createAgentAccess(panel, root) {
     return select
   }
 
+  const originOf = (author) => {
+    const channel =
+      author.via === 'desktop' || (author.via === undefined && author.kind === 'desktop')
+        ? ''
+        : author.via === 'local-runtime'
+          ? ` (${t('local runtime')})`
+          : ` (${t('agent tools')})`
+    return `${t('From')}: ${author.name}${channel}`
+  }
+
   function suggestionRow(suggestion, titles, collections, canEdit) {
     const { payload } = suggestion
     const collection = payload.suggestedCollectionId
@@ -89,7 +100,7 @@ export function createAgentAccess(panel, root) {
       [
         payload.retain === 'guidance' ? t('Guidance') : t('Reference'),
         collection ? `${t('Collection')}: ${collection.name}` : null,
-        `${t('From')}: ${suggestion.author.name}`,
+        originOf(suggestion.author),
         `${t('Expires')} ${new Date(suggestion.expiresAt).toLocaleDateString()}`
       ]
         .filter(Boolean)
@@ -280,13 +291,61 @@ export function createAgentAccess(panel, root) {
         element(
           'ul',
           { class: 'agent-suggestions decided' },
-          ...decided.map((one) =>
-            element(
+          ...decided.map((one) => {
+            const row = element(
               'li',
               { class: 'agent-suggestion' },
-              element('span', {}, `${one.payload.purpose} — ${t(one.state)}`)
+              element('span', {}, `${one.payload.purpose} — ${t(one.state)}`),
+              element('p', { class: 'hint' }, originOf(one.author))
             )
-          )
+            if (canEdit && one.state === 'accepted' && one.payload.retain === 'guidance') {
+              row.append(
+                element(
+                  'p',
+                  { class: 'hint agent-knowledge-handoff' },
+                  t('Validated knowledge is reviewed in Pi-Bolt chats.')
+                ),
+                button(t('Copy for knowledge review'), 'copy-knowledge-review', async () => {
+                  const key = state.key
+                  const at = turn
+                  const answer = await ask(
+                    'suggestions.knowledgeCopy',
+                    {
+                      projectKey: key,
+                      operationId: operationId(),
+                      id: one.id,
+                      expectedRevision: one.revision,
+                      digest: one.digest
+                    },
+                    true
+                  )
+                  // A result from a superseded load (scope left, grant lost, or
+                  // A-to-B-to-A) is stale even under the same key: never show it,
+                  // and never copy from it.
+                  if (state.key !== key || turn !== at) {
+                    return
+                  }
+                  if (!answer) {
+                    say(t(unreachable), true)
+                    return
+                  }
+                  if (!answer.ok) {
+                    await refresh()
+                    if (state.key === key) {
+                      say(t(refusalMessage(answer.code)), true)
+                    }
+                    return
+                  }
+                  if (copyText(answer.value.text)) {
+                    say(t('Copied.'))
+                  } else {
+                    say(t(unreachable), true)
+                  }
+                })
+              )
+            }
+            return row
+          })
         )
       )
     }

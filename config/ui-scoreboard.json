@@ -1894,6 +1894,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "finish-34-resource-lifecycle",
+      "sourceSha": "001703625114005cad71e153104d3c10aa4b32bc",
+      "runId": 52137534538,
+      "specs": ["tests/e2e/plugin-agent-resources.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "behavior-list-labels",
       "sourceSha": "33cb388927dcb2125f6a05ceea9df38bc4cea307",
       "runId": 51812944757,

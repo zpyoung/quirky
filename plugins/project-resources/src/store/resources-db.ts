@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { INPUTS_V11 } from './frozen-input-schema'
-import { AGENT_POLICIES_V12 } from './agent-policy-schema'
+import { AGENT_POLICIES_V12, AGENT_SUGGESTION_ACCEPTED_V13 } from './agent-policy-schema'
 import { PRESETS_V10 } from './preset-schema'
 
 const SCHEMA_V1 = `
@@ -353,7 +353,8 @@ const UPGRADES = [
   STARTS_V9,
   PRESETS_V10,
   INPUTS_V11,
-  AGENT_POLICIES_V12
+  AGENT_POLICIES_V12,
+  AGENT_SUGGESTION_ACCEPTED_V13
 ]
 
 export type StoreScope = { db: DatabaseSync; projectKey: string; now: () => number }

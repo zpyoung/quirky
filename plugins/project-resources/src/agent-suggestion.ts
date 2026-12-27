@@ -21,6 +21,14 @@ export const suggestionSourceSchema = z.strictObject({
 })
 export type SuggestionSource = z.infer<typeof suggestionSourceSchema>
 
+/** One source's revisions as they stood immediately after acceptance retained it. */
+export const acceptedSourceSchema = z.strictObject({
+  resourceId: id,
+  revision: z.int().positive(),
+  bindingRevision: z.int().positive()
+})
+export type AcceptedSource = z.infer<typeof acceptedSourceSchema>
+
 /** What accepting retains. Guidance goes through the validated-knowledge workflow instead. */
 export const suggestionRetainSchema = z.enum(['reference', 'guidance'])
 export type SuggestionRetain = z.infer<typeof suggestionRetainSchema>
@@ -37,7 +45,14 @@ export type SuggestionPayload = z.infer<typeof suggestionPayloadSchema>
 
 export const suggestionAuthorSchema = z.strictObject({
   kind: z.enum(['agent', 'desktop']),
-  name: labelSchema
+  name: labelSchema,
+  /**
+   * Authenticated role/source attribution, kept apart from `kind`: `kind` is the
+   * tool-origin classification the strict review checks key on, while `via` says who
+   * the authenticated principal actually was. Absent on drafts recorded before
+   * attribution existed; readers infer the channel from `kind` for those.
+   */
+  via: z.enum(['desktop', 'local-runtime', 'verified-agent']).optional()
 })
 export type SuggestionAuthor = z.infer<typeof suggestionAuthorSchema>
 
@@ -66,7 +81,14 @@ export const agentSuggestionSchema = z.strictObject({
   decidedAt: z.int().nonnegative().nullable(),
   decidedBy: z.string().min(1).nullable(),
   /** Resource IDs retained by accepting. Empty until then, and never agent access. */
-  resultResourceIds: z.array(z.string()).max(20)
+  resultResourceIds: z.array(z.string()).max(20),
+  /**
+   * Post-acceptance source revisions, captured in the decision itself: accepting
+   * guidance edits each source, and this record proves exactly that one edit while
+   * the payload keeps the revisions the reviewer was originally shown. Absent until
+   * acceptance, and on drafts accepted before this was recorded.
+   */
+  acceptedSources: z.array(acceptedSourceSchema).max(8).optional()
 })
 export type AgentSuggestion = z.infer<typeof agentSuggestionSchema>
 

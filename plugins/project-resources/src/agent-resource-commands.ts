@@ -45,6 +45,7 @@ import {
 import type { Stores } from './project-stores'
 import { RevisionConflict } from './store/revision-conflict'
 import type { Receipt } from './store/operation-receipts'
+import { acceptedSourcesOf, knowledgeCopyText } from './suggestion-copy'
 import { descriptionSchema, purposeSchema, refuseCredentials } from './user-text'
 const overrideInput = z.strictObject({
   projectKey,
@@ -132,9 +133,12 @@ function reviewable(
   return suggestion
 }
 
-/** The proposing principal is the verified caller, never a free-text name an agent chose. */
+/**
+ * The proposing principal is the verified caller subject, never a chosen name. The kind
+ * stays the caller's classification; identity is always the authenticated subject.
+ */
 function principalAuthor(subject: string, author: SuggestionAuthor): SuggestionAuthor {
-  return author.kind === 'agent' ? { kind: 'agent', name: subject } : author
+  return { kind: author.kind, name: subject }
 }
 
 /** Coalesces onto an open or declined draft, or creates the one draft for this proposal. */
@@ -314,7 +318,7 @@ export const agentResourceCommands: Readonly<Record<string, Command>> = {
           rationale: input.rationale,
           retain: input.retain
         },
-        { kind: 'agent', name: caller.subject },
+        { kind: 'agent', name: caller.subject, via: 'desktop' },
         input.ttlMs
       )
     },
@@ -435,7 +439,8 @@ export const agentResourceCommands: Readonly<Record<string, Command>> = {
       agentSuggestions.decide(suggestion.id, suggestion.revision, {
         state: 'accepted',
         by: caller.subject,
-        resultResourceIds: payload.sources.map((source) => source.resourceId)
+        resultResourceIds: payload.sources.map((source) => source.resourceId),
+        acceptedSources: acceptedSourcesOf(call, payload.sources)
       })
       return { subjectId: suggestion.id, outcome: 'accepted' as const }
     },
@@ -478,6 +483,15 @@ export const agentResourceCommands: Readonly<Record<string, Command>> = {
       return { subjectId: current.id, outcome: 'deleted_suggestion' as const }
     },
     describeSuggestion
+  ),
+  'suggestions.knowledgeCopy': writeCommand(
+    'suggestion-knowledge-copy',
+    z.strictObject({ ...decideInput.shape }),
+    (call) => {
+      knowledgeCopyText(call, call.input)
+      return { subjectId: call.input.id, outcome: 'copied' as const }
+    },
+    (call) => ({ text: knowledgeCopyText(call, call.input) })
   )
 }
 

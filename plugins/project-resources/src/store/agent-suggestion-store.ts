@@ -2,10 +2,12 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import {
   SUGGESTION_VERSION,
+  acceptedSourceSchema,
   agentSuggestionSchema,
   effectiveSuggestionState,
   suggestionAuthorSchema,
   suggestionPayloadSchema,
+  type AcceptedSource,
   type AgentSuggestion,
   type SuggestionPayload
 } from '../agent-suggestion'
@@ -26,7 +28,8 @@ const rowSchema = z.object({
   updated_at: z.number(),
   decided_at: z.number().nullable(),
   decided_by: z.string().nullable(),
-  result_json: z.string()
+  result_json: z.string(),
+  accepted_sources_json: z.string().nullable()
 })
 
 function readRow(row: unknown, projectKey: string, now: number): AgentSuggestion {
@@ -45,13 +48,20 @@ function readRow(row: unknown, projectKey: string, now: number): AgentSuggestion
     updatedAt: parsed.updated_at,
     decidedAt: parsed.decided_at,
     decidedBy: parsed.decided_by,
-    resultResourceIds: z.array(z.string()).parse(JSON.parse(parsed.result_json))
+    resultResourceIds: z.array(z.string()).parse(JSON.parse(parsed.result_json)),
+    ...(parsed.accepted_sources_json === null
+      ? {}
+      : {
+          acceptedSources: z
+            .array(acceptedSourceSchema)
+            .parse(JSON.parse(parsed.accepted_sources_json))
+        })
   })
   return { ...suggestion, state: effectiveSuggestionState(suggestion, now) }
 }
 
 const COLUMNS = `id, state, payload_json, digest, author_json, expires_at, revision,
-  created_at, updated_at, decided_at, decided_by, result_json`
+  created_at, updated_at, decided_at, decided_by, result_json, accepted_sources_json`
 
 /** Drafts stay apart from the catalog. Only an accepted suggestion changes a resource. */
 export class AgentSuggestionStore {
@@ -179,6 +189,7 @@ export class AgentSuggestionStore {
       state: 'accepted' | 'declined' | 'expired' | 'deleted'
       by: string
       resultResourceIds?: readonly string[]
+      acceptedSources?: readonly AcceptedSource[]
     }
   ): AgentSuggestion {
     const current = this.require(id)
@@ -192,7 +203,7 @@ export class AgentSuggestionStore {
     this.scope.db
       .prepare(
         `UPDATE agent_suggestions SET state = ?, decided_at = ?, decided_by = ?,
-           result_json = ?, revision = revision + 1, updated_at = ?
+           result_json = ?, accepted_sources_json = ?, revision = revision + 1, updated_at = ?
          WHERE host_id = ? AND project_key = ? AND id = ?`
       )
       .run(
@@ -200,6 +211,7 @@ export class AgentSuggestionStore {
         at,
         decision.by,
         JSON.stringify(decision.resultResourceIds ?? current.resultResourceIds),
+        decision.acceptedSources === undefined ? null : JSON.stringify(decision.acceptedSources),
         at,
         OWNING_HOST,
         this.scope.projectKey,

@@ -13,6 +13,7 @@ import {
   prepareResourceCommands
 } from './fixtures/command-caller'
 import { prepareStarts, startOf } from './fixtures/planned-start'
+import { titleFor } from './start-prompt'
 
 const suggestionSchema = z.object({
   ok: z.literal(true),
@@ -44,16 +45,17 @@ async function snippet(projectKey = APP, text = 'Use the smaller cache') {
   return entryOf(reply).entry
 }
 
+const listedOf = (reply: unknown) =>
+  z
+    .object({
+      ok: z.literal(true),
+      value: z.object({ items: z.array(resourceEntrySchema) })
+    })
+    .parse(reply).value.items[0]
+
 /** A snippet shared to agents, relisted so its revisions are the ones a proposal would bind. */
 async function sharedSnippet(projectKey = APP, text = 'Use the smaller cache') {
   const saved = await snippet(projectKey, text)
-  const listedOf = (reply: unknown) =>
-    z
-      .object({
-        ok: z.literal(true),
-        value: z.object({ items: z.array(resourceEntrySchema) })
-      })
-      .parse(reply).value.items[0]
   const before = listedOf(await call('resources.list', { projectKey, only: saved.id }))
   if (!before) {
     throw new Error('unreachable')
@@ -287,7 +289,62 @@ describe('agent suggestions', () => {
       .parse(await call('resources.list', { projectKey: APP, only: entry.id })).value.items
     expect(after[0]?.guidance?.description).toBe('Release checklist')
   })
-
+  it('copies accepted guidance for knowledge review only while sources still check out', async () => {
+    const copyTextSchema = z.object({
+      ok: z.literal(true),
+      value: z.object({ text: z.string() })
+    })
+    const copyOf = async (suggestion: { id: string; revision: number; digest: string }) =>
+      call('suggestions.knowledgeCopy', {
+        projectKey: APP,
+        operationId: nextOperation(),
+        id: suggestion.id,
+        expectedRevision: suggestion.revision,
+        digest: suggestion.digest
+      })
+    const entry = await sharedSnippet()
+    const rowOf = async () =>
+      listedOf(await call('resources.list', { projectKey: APP, only: entry.id })) ??
+      (() => {
+        throw new Error('unreachable')
+      })()
+    const first = suggestionOf(await propose(APP, { ...payloadOf(entry), retain: 'guidance' }))
+    expect(await copyOf(first)).toMatchObject({ ok: false, code: 'suggestion_closed' })
+    const accepted = suggestionSchema.parse(await decide('suggestions.accept', first)).value
+      .suggestion
+    const retained = await rowOf()
+    const copied = copyTextSchema.parse(await copyOf(accepted)).value.text
+    expect(copied).toMatch(
+      /instructionAuthority: none[\s\S]*DATA BEGIN[\s\S]*Purpose: Release checklist/
+    )
+    expect(
+      await call('policies.setOverride', {
+        projectKey: APP,
+        operationId: nextOperation(),
+        scopeKind: 'resource',
+        scopeId: entry.id,
+        policy: 'reference',
+        fields: ['guidance']
+      })
+    ).toMatchObject({ ok: true })
+    const untitled = copyTextSchema.parse(await copyOf(accepted)).value.text
+    expect(untitled).toContain(
+      `- ${entry.id} (revision ${retained.revision}, binding ${retained.binding.revision})`
+    )
+    expect(untitled).not.toContain('Cache note')
+    expect(
+      await call('resources.rename', {
+        projectKey: APP,
+        operationId: nextOperation(),
+        id: entry.id,
+        expectedRevision: retained.revision,
+        label: 'Renamed cache note'
+      })
+    ).toMatchObject({ ok: true })
+    const renamed = await rowOf()
+    expect([titleFor(renamed, false), renamed.visibility]).toEqual(['Renamed cache note', 'agents'])
+    expect(await copyOf(accepted)).toMatchObject({ ok: false, code: 'suggestion_changed' })
+  })
   it('accepts an ordered group whole, or not at all when one source moved', async () => {
     const one = await sharedSnippet(APP, 'First note')
     const two = await sharedSnippet(APP, 'Second note')
