@@ -26,8 +26,17 @@ import {
   recordOutcome,
   rollbackDeployment
 } from './deployment-store'
+import type { CurrentProviderObservation } from './deployment-observation'
 
 const sha = (character: string): string => character.repeat(64)
+
+// Synthetic fixture: a fabricated observation for handoff tests, never a host probe result.
+const syntheticObservation = (providersDigest: string): CurrentProviderObservation => ({
+  providersDigest,
+  bindingDigest: sha('f'),
+  agent: 'synthetic-agent',
+  observedAt: 0
+})
 const rev = (id: string, character: string): RevisionRef => ({
   id,
   revision: 1,
@@ -304,7 +313,15 @@ it('trial and rollback on the genuine pinned input restore the prior selection o
   })
   expect(approveLiveTrial(records, key, owner, 202, false)).toMatchObject({ ok: true })
   expect(loadDeployment(records, key)?.state.selectionDigest).toBe(candidateDigest)
-  const first = assignUnit(records, key, 'unit-1', dispatcher, 210, sha('5'), false)
+  const first = assignUnit(
+    records,
+    key,
+    'unit-1',
+    dispatcher,
+    210,
+    syntheticObservation(sha('5')),
+    false
+  )
   if (!first.ok) {
     throw new Error('assignment_refused')
   }
@@ -313,7 +330,15 @@ it('trial and rollback on the genuine pinned input restore the prior selection o
   ).toMatchObject({
     ok: true
   })
-  const second = assignUnit(records, key, 'unit-2', dispatcher, 213, sha('5'), false)
+  const second = assignUnit(
+    records,
+    key,
+    'unit-2',
+    dispatcher,
+    213,
+    syntheticObservation(sha('5')),
+    false
+  )
   if (!second.ok) {
     throw new Error('assignment_refused')
   }

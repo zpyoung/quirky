@@ -101,7 +101,10 @@ export type MeasuredProbe = {
 /** A fresh dataset workspace ID for one measured trial. */
 export const newMeasuredWorkspaceId = (): string => `workspace-${randomUUID()}`
 
-const bindingKey = ({ projectKey }: RecordedStore, experimentId: string): StateKey => ({
+const bindingKey = (
+  { projectKey }: Pick<RecordedStore, 'projectKey'>,
+  experimentId: string
+): StateKey => ({
   projectKey,
   kind: MEASURED_RUN,
   stateId: experimentId
@@ -114,7 +117,7 @@ export const trialKey = ({ projectKey }: RecordedStore, workspaceId: string): St
 })
 
 export function loadMeasuredBinding(
-  store: RecordedStore,
+  store: Pick<RecordedStore, 'records' | 'projectKey'>,
   experimentId: string
 ): MeasuredBinding | null {
   const stored = store.records.state(bindingKey(store, experimentId))
@@ -123,7 +126,7 @@ export function loadMeasuredBinding(
 
 /** Replaces any earlier binding. Call it in a transaction. */
 export function saveMeasuredBinding(
-  store: RecordedStore,
+  store: Pick<RecordedStore, 'records' | 'projectKey'>,
   experimentId: string,
   binding: MeasuredBinding
 ): void {

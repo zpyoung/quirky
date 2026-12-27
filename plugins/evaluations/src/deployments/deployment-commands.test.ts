@@ -12,6 +12,7 @@ import { openExperiment, saveVerdicts } from '../experiments/experiment-runner'
 import { openRecords } from '../records/sealed-records'
 import { changeDeployments, readDeployments } from './deployment-commands'
 import { assignUnit, deploymentKey } from './deployment-store'
+import type { CurrentProviderObservation } from './deployment-observation'
 import type { DeploymentPlanFile } from './deployment-plan'
 
 const projectKey = 'project:shop'
@@ -28,6 +29,14 @@ const callerOf = (caller: Caller) => {
 }
 
 const owner: Actor = { kind: 'user', id: 'owner' }
+
+// Synthetic fixture: a fabricated observation for command tests, never a host probe result.
+const syntheticObservation = (providersDigest: string): CurrentProviderObservation => ({
+  providersDigest,
+  bindingDigest: 'f'.repeat(64),
+  agent: 'synthetic-agent',
+  observedAt: 0
+})
 const plan = fixturePlan()
 const candidateDigest = configurationDigest(plan.candidates[0].candidate.configuration)
 const priorDigest = configurationDigest(plan.baseline.candidate.configuration)
@@ -167,7 +176,7 @@ it('qualifies only measured launched evidence, then trials and rolls back, throu
       'run-1',
       owner,
       Date.now(),
-      fixtureDigest('providers'),
+      syntheticObservation(fixtureDigest('providers')),
       false
     )
   ).toMatchObject({ ok: true })

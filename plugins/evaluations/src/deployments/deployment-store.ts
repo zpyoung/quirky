@@ -14,6 +14,7 @@ import {
 import { evaluationVerdictDigest, type EvaluationVerdict } from '../evidence/evaluation-verdict'
 import type { EvaluationRecords, StateKey } from '../records/evaluation-records'
 import { deploymentPlanFileSchema, type FrozenDeployment } from './deployment-plan'
+import type { CurrentProviderObservation } from './deployment-observation'
 import { qualificationBlockers } from './qualification'
 
 export const DEPLOYMENT = 'deployment'
@@ -368,8 +369,8 @@ function bucketOf(deploymentId: string, unitId: string): number {
 }
 
 /**
- * Pins an assignment before anything is dispatched. A repeat, a retry or a late result for the
- * same unit always finds the arm it started with, even after a rollback.
+ * Pins an assignment before anything is dispatched; repeats always find the arm they started
+ * with. Live units need a minted current-provider observation, never a bare digest claim.
  */
 export function assignUnit(
   records: EvaluationRecords,
@@ -377,9 +378,10 @@ export function assignUnit(
   unitId: string,
   by: Actor,
   now: number,
-  providersDigest: string | null,
+  observation: CurrentProviderObservation | null,
   hostOptedOut: boolean | null
 ): DeploymentResult<{ assignment: DeploymentAssignment; isNew: boolean }> {
+  const providersDigest = observation?.providersDigest ?? null
   let created = false
   const done = transact(records, key, now, (state) => {
     if (state.assignments.some((entry) => entry.unitId === unitId)) {
@@ -427,8 +429,6 @@ export function assignUnit(
       stopNow(state, by, now, reason, 'stopped')
       return rejectedPersisted(reason)
     }
-    // Live (trial) assignments need an authoritative provider observation; refused (not
-    // stopped) until retried with one. Non-acting shadow assignments stay usable without.
     if (state.phase === 'trial' && providersDigest === null) {
       return rejected(decisionReason('deployment_providers_unknown', state.deploymentId))
     }
@@ -440,9 +440,7 @@ export function assignUnit(
     ) {
       return rejected(decisionReason('deployment_active_time_unknown', unitId))
     }
-    if (state.providersDigest === null) {
-      state.providersDigest = providersDigest
-    }
+    state.providersDigest ??= providersDigest
     const arm =
       state.phase === 'shadow'
         ? 'shadow'

@@ -429,12 +429,14 @@ export async function changeDeployments(
           return done.ok ? { ok: true } : refused(done.reasons)
         }
         case 'assign': {
-          // This command path cannot observe which provider is available today: a historical
-          // verdict digest proves nothing about the present. New live assignments are therefore
-          // unavailable here (no mutation, no provider call); only the store-level execution
-          // owner, holding a genuine current observation, may pin them. Replays of an already
-          // pinned unit and non-acting shadow assignments keep working. Any providersDigest in
-          // the request is legacy panel input and is ignored.
+          // This command path does not mint provider observations: a historical verdict digest
+          // proves nothing about the present, and pinning a live unit from the panel would
+          // strand the pending allowance on work nobody dispatched. New live assignments are
+          // therefore unavailable here (no mutation, no provider call); only the store-level
+          // execution owner may pin them, with a `CurrentProviderObservation` minted by
+          // `observeCurrentProviders` from the measured binding and a host probe read now.
+          // Replays of an already pinned unit and non-acting shadow assignments keep working.
+          // Any providersDigest in the request is legacy panel input and is ignored.
           const state =
             loadDeployment(records, deploymentKey(project, input.deploymentId))?.state ?? null
           const isPinned = state?.assignments.some((entry) => entry.unitId === input.unitId)
@@ -484,10 +486,10 @@ export async function changeDeployments(
         }
         case 'dry-run-admit': {
           // Dry run only, labeled as such: enables nothing, assigns nothing, spends nothing.
-          // The panel is not the execution owner and supplies no observations of its own: no
-          // provider identity and no active-correction state can be taken from it, so both
-          // stay unknown here and a live unit fails closed. The execution owner holding
-          // current observations uses the same recorded gate at the store seam.
+          // The panel is not the execution owner and mints no observations: provider identity
+          // and active-correction state stay unknown here, so a live unit fails closed. The
+          // execution owner, holding an observation from `observeCurrentProviders`, uses the
+          // same recorded gate at the store seam.
           const key = deploymentKey(project, input.deploymentId)
           const state = loadDeployment(records, key)?.state ?? null
           const verdict = state?.qualified

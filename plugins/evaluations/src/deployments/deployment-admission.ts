@@ -12,6 +12,7 @@ import {
 import { evaluationVerdictDigest, type EvaluationVerdict } from '../evidence/evaluation-verdict'
 import type { EvaluationRecords, StateKey } from '../records/evaluation-records'
 import type { DeploymentPlan } from './deployment-plan'
+import type { CurrentProviderObservation } from './deployment-observation'
 import { qualificationBlockers } from './qualification'
 import { loadDeployment, type DeploymentState } from './deployment-store'
 
@@ -64,8 +65,9 @@ export type AdmissionRequest = {
   unitId: string
   /** The execution owner's clock, read now. Null is unverifiable: no admission. */
   now: number | null
-  /** The execution owner's current provider observation. Null is unknown: no live admission. */
-  providersNow: string | null
+  /** The execution owner's current provider observation, minted by `observeCurrentProviders`.
+   * Null is unknown: no live admission. A bare digest is never accepted here. */
+  providersNow: CurrentProviderObservation | null
   /** Observed by the execution owner at decision time. True or unknown both refuse. */
   hasActiveCorrection: boolean | null
   /** The durable host opt-out, read by the owner now. True or unknown both refuse. */
@@ -134,8 +136,11 @@ export function decideAdmission(request: AdmissionRequest): AdmissionDecision {
   if (providersNow === null) {
     return refused(decisionReason('deployment_providers_unknown', deploymentId))
   }
-  if (snapshot.providersDigest !== null && providersNow !== snapshot.providersDigest) {
-    return refused(decisionReason('deployment_provider_drift', providersNow))
+  if (
+    snapshot.providersDigest !== null &&
+    providersNow.providersDigest !== snapshot.providersDigest
+  ) {
+    return refused(decisionReason('deployment_provider_drift', providersNow.providersDigest))
   }
   if (snapshot.spentKnownMicros >= plan.budget.costMicros) {
     return refused(decisionReason('deployment_budget_exceeded', String(snapshot.spentKnownMicros)))

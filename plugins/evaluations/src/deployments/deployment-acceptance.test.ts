@@ -21,11 +21,20 @@ import { frontierEntriesFrom, type FrontierRules } from '../search/frontier-reco
 import { publishFrontier } from '../search/frontier-store'
 import { changeDeployments, readDeployments } from './deployment-commands'
 import { assignUnit, deploymentKey } from './deployment-store'
+import type { CurrentProviderObservation } from './deployment-observation'
 import type { DeploymentPlanFile } from './deployment-plan'
 
 const projectKey = 'project:shop'
 const owner: Actor = { kind: 'user', id: 'owner' }
 const sha = (character: string): string => character.repeat(64)
+
+// Synthetic fixture: a fabricated observation for acceptance tests, never a host probe result.
+const syntheticObservation = (providersDigest: string): CurrentProviderObservation => ({
+  providersDigest,
+  bindingDigest: sha('f'),
+  agent: 'synthetic-agent',
+  observedAt: 0
+})
 const rev = (id: string, character: string): RevisionRef => ({
   id,
   revision: 1,
@@ -397,7 +406,9 @@ it('runs one approved candidate from naming to rollback and restart replay, refu
     assignmentCount: 0
   })
   const key1 = deploymentKey(projectKey, 'deployment-1')
-  expect(assignUnit(records, key1, 'unit-1', owner, Date.now(), providers, false)).toMatchObject({
+  expect(
+    assignUnit(records, key1, 'unit-1', owner, Date.now(), syntheticObservation(providers), false)
+  ).toMatchObject({
     ok: true,
     assignment: { arm: 'candidate', providersDigest: providers }
   })
@@ -432,11 +443,15 @@ it('runs one approved candidate from naming to rollback and restart replay, refu
   })
 
   // Pending live work reserves the active allowance: no second live unit beside unit-2.
-  expect(assignUnit(records, key1, 'unit-2', owner, Date.now(), providers, false)).toMatchObject({
+  expect(
+    assignUnit(records, key1, 'unit-2', owner, Date.now(), syntheticObservation(providers), false)
+  ).toMatchObject({
     ok: true,
     assignment: { arm: 'candidate' }
   })
-  expect(assignUnit(records, key1, 'unit-3', owner, Date.now(), providers, false)).toMatchObject({
+  expect(
+    assignUnit(records, key1, 'unit-3', owner, Date.now(), syntheticObservation(providers), false)
+  ).toMatchObject({
     ok: false,
     reasons: [expect.objectContaining({ code: 'deployment_active_time_unknown' })]
   })
@@ -596,7 +611,7 @@ it('refuses qualification under providers other than the pinned ones', async () 
       'unit-p',
       owner,
       Date.now(),
-      sha('9'),
+      syntheticObservation(sha('9')),
       false
     )
   ).toMatchObject({ ok: true, assignment: { arm: 'shadow' } })

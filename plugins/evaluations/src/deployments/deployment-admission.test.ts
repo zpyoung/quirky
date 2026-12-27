@@ -30,6 +30,7 @@ import {
   type AdmissionRequest,
   type AdmissionSnapshot
 } from './deployment-admission'
+import type { CurrentProviderObservation } from './deployment-observation'
 import { changeDeployments } from './deployment-commands'
 import {
   freezeDeploymentPlan,
@@ -53,6 +54,14 @@ const revision = (id: string, character: string) => ({ id, revision: 1, digest: 
 const author: Actor = { kind: 'user', id: 'author-1' }
 const reviewer: Actor = { kind: 'user', id: 'owner-1' }
 const providers = sha('5')
+
+// Synthetic fixture: a fabricated observation for admission tests, never a host probe result.
+const syntheticObservation = (providersDigest: string): CurrentProviderObservation => ({
+  providersDigest,
+  bindingDigest: sha('f'),
+  agent: 'synthetic-agent',
+  observedAt: 0
+})
 const NOW = 2_000
 const projectKey = 'project:shop'
 
@@ -151,7 +160,7 @@ function requestOf(change: Partial<AdmissionRequest> = {}): AdmissionRequest {
   return {
     unitId: 'unit-1',
     now: NOW,
-    providersNow: providers,
+    providersNow: syntheticObservation(providers),
     hasActiveCorrection: false,
     hostOptedOut: false,
     verdict: verdictOf(),
@@ -184,7 +193,9 @@ describe('dry-run decision', () => {
     expect(codesOf(requestOf({ hostOptedOut: null }))).toEqual(['deployment_disabled'])
     expect(codesOf(requestOf({ now: null }))).toEqual(['deployment_active_time_unknown'])
     expect(codesOf(requestOf({ providersNow: null }))).toEqual(['deployment_providers_unknown'])
-    expect(codesOf(requestOf({ providersNow: sha('9') }))).toEqual(['deployment_provider_drift'])
+    expect(codesOf(requestOf({ providersNow: syntheticObservation(sha('9')) }))).toEqual([
+      'deployment_provider_drift'
+    ])
   })
 
   it('refuses rejected, stale, unapproved, unqualified and expired evidence', () => {
@@ -261,7 +272,7 @@ const dryRunOf = (
   unitId,
   operationId,
   now: NOW,
-  providersNow: providers,
+  providersNow: syntheticObservation(providers),
   hasActiveCorrection: false,
   hostOptedOut: false,
   verdict
@@ -293,7 +304,9 @@ describe('recorded dry runs', () => {
     expect(loadDeployment(records, key)?.state.assignments).toEqual([])
     expect(loadDeployment(records, key)?.state.spentKnownMicros).toBe(0)
     // Recording an outcome charges once; replay is free and a conflict is refused.
-    expect(assignUnit(records, key, 'unit-1', reviewer, 600, providers, false).ok).toBe(true)
+    expect(
+      assignUnit(records, key, 'unit-1', reviewer, 600, syntheticObservation(providers), false).ok
+    ).toBe(true)
     const outcome = { kind: 'passed' as const, costMicros: 100 }
     expect(recordOutcome(records, key, 'unit-1', outcome, reviewer, 700).ok).toBe(true)
     expect(recordOutcome(records, key, 'unit-1', outcome, reviewer, 800)).toMatchObject({
@@ -338,7 +351,10 @@ describe('recorded dry runs', () => {
     onTestFinished(() => db.close())
     const records = readableRecords(db)
     const key = deploymentKey(projectKey, openTrial(records, 'admission-record-3'))
-    expect(assignUnit(records, key, 'unit-live', reviewer, 600, providers, false).ok).toBe(true)
+    expect(
+      assignUnit(records, key, 'unit-live', reviewer, 600, syntheticObservation(providers), false)
+        .ok
+    ).toBe(true)
     expect(recordDryRunAdmission(records, key, dryRunOf('unit-2', 'op-1'))).toMatchObject({
       ok: false,
       reasons: [expect.objectContaining({ code: 'deployment_active_time_unknown' })]
@@ -359,7 +375,9 @@ describe('recorded dry runs', () => {
     const records2 = readableRecords(reopened)
     onTestFinished(() => reopened.close())
     expect(loadDeployment(records2, key)?.state.phase).toBe('stopped')
-    expect(assignUnit(records2, key, 'unit-2', reviewer, 800, providers, false)).toMatchObject({
+    expect(
+      assignUnit(records2, key, 'unit-2', reviewer, 800, syntheticObservation(providers), false)
+    ).toMatchObject({
       ok: false,
       reasons: [expect.objectContaining({ code: 'deployment_stopped' })]
     })
@@ -385,11 +403,15 @@ describe('recorded dry runs', () => {
     const keyA = deploymentKey(projectKey, openTrial(recordsA, 'admission-iso-1'))
     const keyB = deploymentKey(projectKey, openTrial(recordsB, 'admission-iso-1'))
     expect(stopDeployment(recordsA, keyA, reviewer, 700)).toMatchObject({ ok: true })
-    expect(assignUnit(recordsA, keyA, 'unit-a', reviewer, 800, providers, false)).toMatchObject({
+    expect(
+      assignUnit(recordsA, keyA, 'unit-a', reviewer, 800, syntheticObservation(providers), false)
+    ).toMatchObject({
       ok: false
     })
     // The other store, same project and deployment name, is untouched.
-    expect(assignUnit(recordsB, keyB, 'unit-b', reviewer, 800, providers, false)).toMatchObject({
+    expect(
+      assignUnit(recordsB, keyB, 'unit-b', reviewer, 800, syntheticObservation(providers), false)
+    ).toMatchObject({
       ok: true
     })
     expect(recordDryRunAdmission(recordsB, keyB, dryRunOf('unit-c', 'op-b'))).toMatchObject({
@@ -444,7 +466,9 @@ describe('recorded dry runs', () => {
     db.close()
     expect(() => stopDeployment(records, key, reviewer, 700)).toThrow()
     expect(() => recordDryRunAdmission(records, key, dryRunOf('unit-1', 'op-1'))).toThrow()
-    expect(() => assignUnit(records, key, 'unit-1', reviewer, 700, providers, false)).toThrow()
+    expect(() =>
+      assignUnit(records, key, 'unit-1', reviewer, 700, syntheticObservation(providers), false)
+    ).toThrow()
   })
 })
 
@@ -482,7 +506,15 @@ describe('host opt-out gate', () => {
       reasons: [expect.objectContaining({ code: 'deployment_disabled' })]
     })
     expect(
-      assignUnit(records2, key, 'unit-1', reviewer, 800, providers, optedOut ?? true)
+      assignUnit(
+        records2,
+        key,
+        'unit-1',
+        reviewer,
+        800,
+        syntheticObservation(providers),
+        optedOut ?? true
+      )
     ).toMatchObject({
       ok: false,
       reasons: [expect.objectContaining({ code: 'deployment_disabled' })]
@@ -593,11 +625,15 @@ describe('host opt-out gate', () => {
       ok: true,
       isNew: false
     })
-    expect(assignUnit(records, key, 'unit-1', reviewer, 700, providers, null)).toMatchObject({
+    expect(
+      assignUnit(records, key, 'unit-1', reviewer, 700, syntheticObservation(providers), null)
+    ).toMatchObject({
       ok: false,
       reasons: [expect.objectContaining({ code: 'deployment_disabled' })]
     })
-    expect(assignUnit(records, key, 'unit-1', reviewer, 700, providers, false)).toMatchObject({
+    expect(
+      assignUnit(records, key, 'unit-1', reviewer, 700, syntheticObservation(providers), false)
+    ).toMatchObject({
       ok: true
     })
   })
@@ -742,7 +778,7 @@ describe('admission commands', () => {
         unitId: 'unit-1',
         operationId: 'op-owner-1',
         now: NOW,
-        providersNow: providers,
+        providersNow: syntheticObservation(providers),
         hasActiveCorrection: false,
         hostOptedOut: false,
         verdict: verdictOf()

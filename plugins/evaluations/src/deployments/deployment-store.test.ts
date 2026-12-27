@@ -25,11 +25,20 @@ import {
   rollbackDeployment,
   stopDeployment
 } from './deployment-store'
+import type { CurrentProviderObservation } from './deployment-observation'
 import { qualificationBlockers } from './qualification'
 
 const revision = (id: string) => ({ id, revision: 1, digest: fixtureDigest(id) })
 const author: Actor = { kind: 'user', id: 'author-1' }
 const reviewer: Actor = { kind: 'user', id: 'owner-1' }
+
+// Synthetic fixture: a fabricated observation for store tests, never a host probe result.
+const syntheticObservation = (providersDigest: string): CurrentProviderObservation => ({
+  providersDigest,
+  bindingDigest: fixtureDigest('binding'),
+  agent: 'synthetic-agent',
+  observedAt: 0
+})
 
 const candidateRef = {
   id: 'candidate-1',
@@ -286,7 +295,7 @@ describe('shadow, trial and rollback', () => {
         `run-trial-${index}`,
         reviewer,
         400 + index,
-        fixtureDigest('providers'),
+        syntheticObservation(fixtureDigest('providers')),
         false
       )
       // Every admission is asserted, and each unit completes before the next is admitted:
@@ -313,10 +322,26 @@ describe('shadow, trial and rollback', () => {
     // Critical trajectory: a pending live unit blocks the next admission, its critical
     // outcome stops the deployment and restores the prior selection.
     expect(
-      assignUnit(records, key, 'run-critical', reviewer, 450, fixtureDigest('providers'), false)
+      assignUnit(
+        records,
+        key,
+        'run-critical',
+        reviewer,
+        450,
+        syntheticObservation(fixtureDigest('providers')),
+        false
+      )
     ).toMatchObject({ ok: true })
     expect(
-      assignUnit(records, key, 'run-blocked', reviewer, 460, fixtureDigest('providers'), false)
+      assignUnit(
+        records,
+        key,
+        'run-blocked',
+        reviewer,
+        460,
+        syntheticObservation(fixtureDigest('providers')),
+        false
+      )
     ).toMatchObject({
       ok: false,
       reasons: [{ code: 'deployment_active_time_unknown' }]
@@ -364,7 +389,15 @@ describe('shadow, trial and rollback', () => {
     })
     expect(approveLiveTrial(records, lateKey, reviewer, 620, false)).toMatchObject({ ok: true })
     expect(
-      assignUnit(records, lateKey, 'run-late', reviewer, 630, fixtureDigest('providers'), false)
+      assignUnit(
+        records,
+        lateKey,
+        'run-late',
+        reviewer,
+        630,
+        syntheticObservation(fixtureDigest('providers')),
+        false
+      )
     ).toMatchObject({ ok: true })
     expect(rollbackDeployment(records, lateKey, reviewer, 640)).toMatchObject({
       ok: true,
@@ -393,11 +426,15 @@ describe('shadow, trial and rollback', () => {
     openDeployment(records, 'folder:/work', frozenPlan({ deploymentId: 'deployment-drift' }), 200)
     const providersA = fixtureDigest('providers-a')
     const providersB = fixtureDigest('providers-b')
-    expect(assignUnit(records, driftKey, 'run-a', reviewer, 300, providersA, false)).toMatchObject({
+    expect(
+      assignUnit(records, driftKey, 'run-a', reviewer, 300, syntheticObservation(providersA), false)
+    ).toMatchObject({
       ok: true,
       assignment: { arm: 'shadow' }
     })
-    expect(assignUnit(records, driftKey, 'run-b', reviewer, 310, providersB, false)).toMatchObject({
+    expect(
+      assignUnit(records, driftKey, 'run-b', reviewer, 310, syntheticObservation(providersB), false)
+    ).toMatchObject({
       ok: false,
       reasons: [{ code: 'deployment_provider_drift' }]
     })
@@ -406,12 +443,16 @@ describe('shadow, trial and rollback', () => {
       selectionDigest: priorDigest,
       stopReason: { code: 'deployment_provider_drift', subject: providersB }
     })
-    expect(assignUnit(records, driftKey, 'run-c', reviewer, 320, providersA, false)).toMatchObject({
+    expect(
+      assignUnit(records, driftKey, 'run-c', reviewer, 320, syntheticObservation(providersA), false)
+    ).toMatchObject({
       ok: false,
       reasons: [{ code: 'deployment_stopped' }]
     })
     // The unit pinned before the drift keeps its arm.
-    expect(assignUnit(records, driftKey, 'run-a', reviewer, 330, providersA, false)).toMatchObject({
+    expect(
+      assignUnit(records, driftKey, 'run-a', reviewer, 330, syntheticObservation(providersA), false)
+    ).toMatchObject({
       ok: true,
       assignment: { arm: 'shadow' }
     })
@@ -447,7 +488,7 @@ describe('shadow, trial and rollback', () => {
         'run-in-window',
         reviewer,
         2_000,
-        fixtureDigest('providers'),
+        syntheticObservation(fixtureDigest('providers')),
         false
       )
     ).toMatchObject({
@@ -460,7 +501,7 @@ describe('shadow, trial and rollback', () => {
         'run-after-window',
         reviewer,
         2_001,
-        fixtureDigest('providers'),
+        syntheticObservation(fixtureDigest('providers')),
         false
       )
     ).toMatchObject({
@@ -560,11 +601,27 @@ describe('shadow, trial and rollback', () => {
     })
     expect(loadDeployment(records, key)?.state.phase).toBe('trial')
     expect(
-      assignUnit(records, key, 'run-1', reviewer, 340, fixtureDigest('providers'), false)
+      assignUnit(
+        records,
+        key,
+        'run-1',
+        reviewer,
+        340,
+        syntheticObservation(fixtureDigest('providers')),
+        false
+      )
     ).toMatchObject({ ok: true })
     // Pending live work reserves the allowance: no second live unit beside it.
     expect(
-      assignUnit(records, key, 'run-2', reviewer, 350, fixtureDigest('providers'), false)
+      assignUnit(
+        records,
+        key,
+        'run-2',
+        reviewer,
+        350,
+        syntheticObservation(fixtureDigest('providers')),
+        false
+      )
     ).toMatchObject({
       ok: false,
       reasons: [{ code: 'deployment_active_time_unknown' }]
@@ -573,7 +630,15 @@ describe('shadow, trial and rollback', () => {
       recordOutcome(records, key, 'run-1', { kind: 'passed', costMicros: 1 }, reviewer, 360)
     ).toMatchObject({ ok: true })
     expect(
-      assignUnit(records, key, 'run-2', reviewer, 370, fixtureDigest('providers'), false)
+      assignUnit(
+        records,
+        key,
+        'run-2',
+        reviewer,
+        370,
+        syntheticObservation(fixtureDigest('providers')),
+        false
+      )
     ).toMatchObject({ ok: true })
   })
 
@@ -586,7 +651,15 @@ describe('shadow, trial and rollback', () => {
       200
     )
     expect(
-      assignUnit(records, key, 'run-1', reviewer, 300, fixtureDigest('providers-a'), false)
+      assignUnit(
+        records,
+        key,
+        'run-1',
+        reviewer,
+        300,
+        syntheticObservation(fixtureDigest('providers-a')),
+        false
+      )
     ).toMatchObject({ ok: true })
     expect(qualifyDeployment(records, key, verdictOf(), reviewer, 310)).toMatchObject({
       ok: false,
