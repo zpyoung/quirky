@@ -605,7 +605,7 @@ test('managed Pi request carries only permitted resource text, across revocation
           ).toBeVisible({ timeout: 30_000 })
           expect(await reviewFrame.getByText(/Forged Agent/).count()).toBe(0)
           const copyButton = approvedRow.locator('button[data-control="copy-knowledge-review"]')
-          await copyButton.dispatchEvent('click')
+          await copyButton.click()
           await expect(reviewFrame.locator('#feedback')).toContainText('Copied.', {
             timeout: 30_000
           })
@@ -624,11 +624,12 @@ test('managed Pi request carries only permitted resource text, across revocation
               visibility: 'people'
             })
           )
-          await copyButton.dispatchEvent('click')
+          await copyButton.click()
           await expect(reviewFrame.locator('#feedback')).toContainText(
-            'changed after it was reviewed',
+            'changed since it was shown',
             { timeout: 30_000 }
           )
+          await expect(reviewFrame.locator('#feedback')).not.toContainText('Copied.')
 
           // With the provider off the manifest is unavailable and ordinary chat carries on.
           await openPluginSettings(page)
