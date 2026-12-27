@@ -1760,6 +1760,16 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "finish-20-as-of-evidence",
+      "sourceSha": "b7bf6328b568fd5f82bea0c4c3bdab9f712b222e",
+      "runId": 52033146117,
+      "specs": [
+        "tests/e2e/evaluations-searches.spec.ts",
+        "tests/e2e/pi-progress-settings.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "explorer-and-capture-refusals",
       "sourceSha": "73dd32356f47311ba5d11f429d5ee81213ce74c5",
       "runId": 51805684514,
