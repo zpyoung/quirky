@@ -19,13 +19,8 @@ import {
   type TraceScopeRecord,
   type TraceScopeSettings
 } from './trace-control-store'
-import { collectedTraceEvents, type CollectedTrace } from './collected-trace-events'
-import {
-  traceCoverage,
-  traceEventPage,
-  type TracePage,
-  type TraceReadQuery
-} from './trace-event-page'
+import { collectTrace, namedCollectionOf, type CollectedTrace } from './collected-trace-events'
+import { traceEventPage, type TracePage, type TraceReadQuery } from './trace-event-page'
 import { staleReason } from './trace-event-time'
 import { failureName } from './trace-failure-name'
 import { TraceEventStore } from './trace-event-store'
@@ -342,7 +337,7 @@ export class TraceObservationService {
   /** A person can also read what a stopped grant left behind. */
   async readAsPerson(project: string, agent: string, query: TraceReadQuery): Promise<TracePage> {
     const { control, grant } = await this.requireGrant(project, agent)
-    return this.page(grant, this.namedCollection(control, grant, query.collection), query)
+    return this.page(grant, namedCollectionOf(control, grant, query.collection), query)
   }
 
   /** A whole collection for a report, the newest unless named. */
@@ -352,7 +347,7 @@ export class TraceObservationService {
     collection?: string
   ): Promise<CollectedTrace> {
     const { control, grant } = await this.requireGrant(project, agent)
-    return this.collected(grant, this.namedCollection(control, grant, collection), null)
+    return this.collected(grant, namedCollectionOf(control, grant, collection), null)
   }
 
   async collectedAsSession(
@@ -396,19 +391,6 @@ export class TraceObservationService {
     return this.admit({ record, holdsProof: true })
   }
 
-  private namedCollection(
-    control: TraceControlStore,
-    grant: TraceScopeRecord,
-    named: string | undefined
-  ): string {
-    const collections = control.collections(grant.id)
-    const collection = named ? collections.find(({ id }) => id === named) : collections[0]
-    if (!collection) {
-      throw new TraceObservationError('collection_closed')
-    }
-    return collection.id
-  }
-
   private async collected(
     grant: TraceScopeRecord,
     collection: string,
@@ -419,23 +401,10 @@ export class TraceObservationService {
     if (!store) {
       throw new TraceObservationError('storage_unavailable')
     }
-    const events = await collectedTraceEvents(store, collection, {
+    return collectTrace(store, this.control, grant, collection, session, {
       run,
       receivedSince: Math.max(since, receivedSince(grant, this.now()))
     })
-    // An erase during the read takes back what was read.
-    if (!this.control?.collections(grant.id).some(({ id }) => id === collection)) {
-      throw new TraceObservationError('collection_closed')
-    }
-    const closedAt =
-      this.control?.collections(grant.id).find(({ id }) => id === collection)?.closedAt ?? null
-    return {
-      collection,
-      events,
-      session,
-      coverage: traceCoverage(store, collection),
-      revoked: !isObserving(grant) || closedAt !== null
-    }
   }
 
   private page(grant: TraceScopeRecord, collection: string, query: TraceReadQuery): TracePage {
