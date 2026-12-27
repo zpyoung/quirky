@@ -343,6 +343,9 @@ test.describe('with enough loops', () => {
     const base = await mkdtemp(join(tmpdir(), 'evaluations-loops-paired-'))
     registerPostElectronShutdownCleanup(() => rm(base, { recursive: true, force: true }))
     const panel = await openEvaluationsPanel(page, electronApp, base)
+    // Exactly one close owns whichever panel is current: the mid-test close
+    // hands ownership to the reopened panel, never a second close of the old.
+    let current: Panel | null = panel
     try {
       storeComparedLoops(await evaluationsDirectory(electronApp))
       let defectKey = ''
@@ -427,18 +430,17 @@ test.describe('with enough loops', () => {
       })
       await panel.captureThemes('loops-paired', paired, LOOPS)
       await panel.close()
-      const reopened = await openInstalledEvaluations(page, electronApp)
-      try {
-        await showLoops(reopened)
-        await expect(reopened.region('Paired shadow run')).toContainText(
-          'candidate passed 2, current setup passed 1, omitted 0',
-          { timeout: 60000 }
-        )
-      } finally {
-        await reopened.close()
-      }
+      current = null
+      current = await openInstalledEvaluations(page, electronApp)
+      await showLoops(current)
+      await expect(current.region('Paired shadow run')).toContainText(
+        'candidate passed 2, current setup passed 1, omitted 0',
+        { timeout: 60000 }
+      )
     } finally {
-      await panel.close()
+      if (current !== null) {
+        await current.close()
+      }
     }
   })
 })
