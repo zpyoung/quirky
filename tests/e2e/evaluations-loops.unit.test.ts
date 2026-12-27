@@ -578,69 +578,56 @@ it('pins a candidate and shows its paired run and derived comparison', async () 
     candidatePolicy: loopArmPolicySchema.parse(candidate.policy),
     now: LOOP_START
   })
-  storedRuns = [run]
-  storedComparisons = [
-    loopPairedComparisonSchema.parse({
-      version: 1,
-      kind: 'loop-paired-comparison',
-      isActive: false,
-      adoption: 'none',
-      runId: run.runId,
-      candidateDigest: run.candidateDigest,
-      projectKey: 'folder:/work/notes',
-      derivedAt: LOOP_START,
-      pairs: [
-        {
-          caseKey: 'case-a',
-          baseline: {
-            status: 'failed',
-            hiddenTestsPassed: false,
-            constraints: [{ status: 'failed' }],
-            costMicros: 100,
-            durationMs: 10,
-            overLimit: false
-          },
-          candidate: {
-            status: 'passed',
-            hiddenTestsPassed: true,
-            constraints: [{ status: 'passed' }],
-            costMicros: 100,
-            durationMs: 10,
-            overLimit: false
-          },
-          omittedReason: null
-        }
-      ],
-      summary: {
-        plannedPairs: 2,
-        completePairs: 1,
-        omittedPairs: 1,
-        baselinePassed: 0,
-        candidatePassed: 1,
-        baselineTimeouts: 0,
-        candidateTimeouts: 0,
-        overLimitAttempts: 0
+  const comparison = loopPairedComparisonSchema.parse({
+    version: 1,
+    kind: 'loop-paired-comparison',
+    isActive: false,
+    adoption: 'none',
+    runId: run.runId,
+    candidateDigest: run.candidateDigest,
+    projectKey: 'folder:/work/notes',
+    derivedAt: LOOP_START,
+    pairs: [
+      {
+        caseKey: 'case-a',
+        baseline: {
+          status: 'failed',
+          hiddenTestsPassed: false,
+          constraints: [{ status: 'failed' }],
+          costMicros: 100,
+          durationMs: 10,
+          overLimit: false
+        },
+        candidate: {
+          status: 'passed',
+          hiddenTestsPassed: true,
+          constraints: [{ status: 'passed' }],
+          costMicros: 100,
+          durationMs: 10,
+          overLimit: false
+        },
+        omittedReason: null
       }
-    })
-  ]
-  storedFoldersByRun = {
-    [run.runId]: [
-      { workspaceId: 'ws-1', arm: 'candidate', caseKey: 'case-a', path: '/tmp/attempts/ws-1' }
-    ]
-  }
+    ],
+    summary: {
+      plannedPairs: 2,
+      completePairs: 1,
+      omittedPairs: 1,
+      baselinePassed: 0,
+      candidatePassed: 1,
+      baselineTimeouts: 0,
+      candidateTimeouts: 0,
+      overLimitAttempts: 0
+    }
+  })
   await open()
   await shows(t('loops.candHeading'))
-  await shows(t('loops.pairedAbandon'))
-  await shows(t('loops.pairedHeading'))
-  await shows(
-    t('loops.pairedResult', {
-      complete: 1,
-      planned: 2,
-      candidatePassed: 1,
-      baselinePassed: 0,
-      omitted: 1
-    })
-  )
+  // Limits wording is exact and honest: owner-stated, not enforced, validation
+  // only, and the minimum completes pairs rather than qualifying anything.
+  await shows('owner-stated and not enforced')
+  await shows('Validation cases only')
+  expect(text()).not.toContain('measured holdout')
+  expect(text()).not.toContain('measured')
   const fillPrep = (suffix: string, value: string) => {
     const input = document.querySelector(`input[id^="prep-${suffix}-"]`)
     if (input) {
@@ -701,6 +688,19 @@ it('pins a candidate and shows its paired run and derived comparison', async () 
       })
     )
   )
+  // With a run open, no second Start is offered for the same candidate.
+  storedRuns = [run]
+  storedFoldersByRun = {
+    [run.runId]: [
+      { workspaceId: 'ws-1', arm: 'candidate', caseKey: 'case-a', path: '/tmp/attempts/ws-1' }
+    ]
+  }
+  await open()
+  await shows(t('loops.pairedHeading'))
+  await shows(t('loops.pairedAbandon'))
+  expect(
+    [...document.querySelectorAll('button')].map((button) => button.textContent)
+  ).not.toContain(t('loops.pairedStart'))
   const endedSelect = document.getElementById('take-ended-ws-1')
   if (endedSelect) {
     Object.defineProperty(endedSelect, 'value', { value: 'answered', configurable: true })
@@ -747,6 +747,25 @@ it('pins a candidate and shows its paired run and derived comparison', async () 
       )
     ).toHaveLength(2)
   )
+  // Completed runs offer no new work: Open, Score and Derive buttons are gone,
+  // while the immutable comparison itself remains readable.
+  storedComparisons = [comparison]
+  await open()
+  await shows(
+    t('loops.pairedResult', {
+      complete: 1,
+      planned: 2,
+      candidatePassed: 1,
+      baselinePassed: 0,
+      omitted: 1
+    })
+  )
+  const completedLabels = [...document.querySelectorAll('button')].map(
+    (button) => button.textContent
+  )
+  expect(completedLabels).not.toContain(t('loops.pairedOpen'))
+  expect(completedLabels).not.toContain(t('loops.pairedScore'))
+  expect(completedLabels).not.toContain(t('loops.pairedDerive'))
   // An invalid run (drifted arm setup) shows cleanup instead of folders: the
   // panel offers abandoning the run itself and exposes no folder path.
   storedRuns = [

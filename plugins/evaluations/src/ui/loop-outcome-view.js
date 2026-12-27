@@ -349,7 +349,7 @@ function recommendationsSection(recommendations, context) {
   )
 }
 
-function candidatesSection(candidates, context) {
+function candidatesSection(candidates, context, openCandidateDigests = new Set()) {
   const { t, reasonText, values } = context
   if (!candidates || candidates.length === 0) {
     return null
@@ -386,7 +386,9 @@ function candidatesSection(candidates, context) {
             minimum: candidate.minimumUnits
           })
         ),
-        candidate.isIntact && context.startPairedRun
+        candidate.isIntact &&
+          context.startPairedRun &&
+          !openCandidateDigests.has(candidate.candidateDigest)
           ? el(
               'div',
               { class: 'actions' },
@@ -500,6 +502,7 @@ function folderRow(run, folder, context) {
 
 function pairedSection(runs, comparisons, context) {
   const { t, reasonText } = context
+  const completedRunIds = new Set((comparisons ?? []).map((comparison) => comparison.runId))
   if ((!runs || runs.length === 0) && (!comparisons || comparisons.length === 0)) {
     return null
   }
@@ -541,7 +544,7 @@ function pairedSection(runs, comparisons, context) {
         el('p', { class: 'muted' }, run.arms.candidate.steps.join(' · ')),
         (run.openFolders ?? []).map((folder) => folderRow(run, folder, context)),
         invalidLine(run),
-        run.isIntact
+        run.isIntact && !completedRunIds.has(run.runId)
           ? el(
               'div',
               { class: 'actions' },
@@ -670,7 +673,20 @@ export function loopList(data, context) {
       ? [recommendationsSection(data.recommendations, context)]
       : []),
     ...(data.policyCandidates && data.policyCandidates.length > 0
-      ? [candidatesSection(data.policyCandidates, context)]
+      ? [
+          candidatesSection(
+            data.policyCandidates,
+            context,
+            new Set(
+              (data.pairedRuns ?? [])
+                .filter(
+                  (run) =>
+                    !(data.comparisons ?? []).some((comparison) => comparison.runId === run.runId)
+                )
+                .map((run) => run.candidateDigest)
+            )
+          )
+        ]
       : []),
     ...(data.pairedRuns?.length > 0 || data.comparisons?.length > 0
       ? [pairedSection(data.pairedRuns, data.comparisons, context)]
