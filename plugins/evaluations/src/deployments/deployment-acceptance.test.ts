@@ -20,12 +20,88 @@ import { changeFrontiers } from '../search/frontier-commands'
 import { frontierEntriesFrom, type FrontierRules } from '../search/frontier-records'
 import { publishFrontier } from '../search/frontier-store'
 import { changeDeployments, readDeployments } from './deployment-commands'
-import { assignUnit, deploymentKey } from './deployment-store'
-import type { DeploymentPlanFile } from './deployment-plan'
+import { assignUnit, deploymentKey, openDeployment } from './deployment-store'
+import { freezeDeploymentPlan, type DeploymentPlanFile } from './deployment-plan'
+import {
+  bindingDigestOf,
+  measuredBindingOf,
+  saveMeasuredBinding,
+  saveMeasuredTrial
+} from '../experiments/measured-approval'
+import { TRIAL_CONTRACTS, type TrialAccessSupport } from '../experiments/measured-guarantees'
+import { mintFixtureObservation } from './deployment-observation.fixture'
 
 const projectKey = 'project:shop'
 const owner: Actor = { kind: 'user', id: 'owner' }
 const sha = (character: string): string => character.repeat(64)
+
+// Synthetic fixtures: a fake-probe binding chain for acceptance tests, never measured
+// evidence. `mintObservation` saves the binding, then mints through the real seam.
+const QUALIFIED_SUPPORT: TrialAccessSupport = {
+  isolated: true,
+  workspaceWrites: 'confined',
+  filesOutsideWorkspace: 'denied',
+  hardCostCap: true
+}
+const ALL_CONTRACTS: Readonly<Record<string, number>> = Object.fromEntries(
+  TRIAL_CONTRACTS.map((name) => [name, 1])
+)
+const bindingFixture = () =>
+  measuredBindingOf({
+    planDigest: sha('9'),
+    datasetExperimentId: 'dataset-1',
+    agent: 'omp',
+    model: 'synthetic-model',
+    effort: null,
+    costMicros: 1_000,
+    activeMs: 60_000,
+    probe: { contracts: ALL_CONTRACTS, support: QUALIFIED_SUPPORT },
+    by: owner,
+    at: 100,
+    expiresAt: 4_102_444_800_000
+  })
+const mintObservation = async (store: EvaluationRecords) => {
+  const binding = bindingFixture()
+  store.transaction(() => {
+    saveMeasuredBinding({ records: store, projectKey }, 'experiment-1', binding)
+    saveMeasuredTrial(
+      { records: store, projectKey },
+      {
+        version: 1,
+        experimentId: 'experiment-1',
+        sendOperationId: 'send-1',
+        trialOperationId: 'trial-1',
+        ordinal: 0,
+        caseId: 'case-1',
+        armId: 'candidate-1',
+        repeat: 1,
+        workspaceId: 'workspace-1',
+        bindingDigest: bindingDigestOf(binding),
+        hostWorkspaceId: 'host-ws-1',
+        sessionId: 'session-fixture-1',
+        model: 'synthetic-model',
+        phase: 'sealed',
+        problem: null,
+        spendMicros: 1,
+        durationMs: 1,
+        inputDigest: sha('1'),
+        at: 100
+      },
+      true
+    )
+  })
+  const minted = mintFixtureObservation({
+    records: store,
+    projectKey,
+    verdict: verdictCand(),
+    sessionId: 'session-fixture-1',
+    observedAt: Date.now()
+  })
+  if (!minted.ok) {
+    throw new Error(JSON.stringify(minted.reasons))
+  }
+  return minted.observation
+}
 const rev = (id: string, character: string): RevisionRef => ({
   id,
   revision: 1,
@@ -397,7 +473,8 @@ it('runs one approved candidate from naming to rollback and restart replay, refu
     assignmentCount: 0
   })
   const key1 = deploymentKey(projectKey, 'deployment-1')
-  expect(assignUnit(records, key1, 'unit-1', owner, Date.now(), providers, false)).toMatchObject({
+  const minted = await mintObservation(records)
+  expect(assignUnit(records, key1, 'unit-1', owner, Date.now(), minted, false)).toMatchObject({
     ok: true,
     assignment: { arm: 'candidate', providersDigest: providers }
   })
@@ -432,11 +509,11 @@ it('runs one approved candidate from naming to rollback and restart replay, refu
   })
 
   // Pending live work reserves the active allowance: no second live unit beside unit-2.
-  expect(assignUnit(records, key1, 'unit-2', owner, Date.now(), providers, false)).toMatchObject({
+  expect(assignUnit(records, key1, 'unit-2', owner, Date.now(), minted, false)).toMatchObject({
     ok: true,
     assignment: { arm: 'candidate' }
   })
-  expect(assignUnit(records, key1, 'unit-3', owner, Date.now(), providers, false)).toMatchObject({
+  expect(assignUnit(records, key1, 'unit-3', owner, Date.now(), minted, false)).toMatchObject({
     ok: false,
     reasons: [expect.objectContaining({ code: 'deployment_active_time_unknown' })]
   })
@@ -579,27 +656,15 @@ it('refuses a competing rollout while one is active; shadow needs no observation
 it('refuses qualification under providers other than the pinned ones', async () => {
   const { records, actDeployment, readDeployment } = await openInMemory()
   await seedVerdicts(records, [verdictCand()])
-  uploads.add(
-    `${projectKey}/acc-direct`,
-    0,
-    JSON.stringify(planFile({ deploymentId: 'deployment-direct' }))
-  )
-  expect(await actDeployment({ action: 'add', uploadId: 'acc-direct' })).toEqual({
+  const frozen = freezeDeploymentPlan(planFile({ deploymentId: 'deployment-direct' }))
+  if (!frozen.ok) {
+    throw new Error(JSON.stringify(frozen.reasons))
+  }
+  // The pin is seeded at opening through the store seam, the only path that records one.
+  expect(openDeployment(records, projectKey, frozen.frozen, Date.now(), sha('9'))).toMatchObject({
     ok: true,
-    deploymentId: 'deployment-direct'
+    isNew: true
   })
-  // The pin is seeded through the store-level execution seam, the only path that records one.
-  expect(
-    assignUnit(
-      records,
-      deploymentKey(projectKey, 'deployment-direct'),
-      'unit-p',
-      owner,
-      Date.now(),
-      sha('9'),
-      false
-    )
-  ).toMatchObject({ ok: true, assignment: { arm: 'shadow' } })
   expect(
     await actDeployment({
       action: 'qualify',

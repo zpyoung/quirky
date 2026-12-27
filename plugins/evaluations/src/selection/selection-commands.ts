@@ -313,9 +313,13 @@ export async function changeSelection(
           }
           const settings = loadSettings(records, project)
           const verdicts = allVerdicts(records, project)
-          // Every input but the task is derived from stored records, never from the request:
-          // providers from the verdicts themselves, withdrawals from frontier events, the
-          // approved default from the one matching rule or the owner's stored default.
+          // Every input but the task is derived from stored records, never from the request.
+          // Provider *currentness* is not derived from the verdicts: that would present a
+          // historical digest as today's observation, matching itself by construction. Mixed
+          // provider evidence is still refused outright below; a single historical pin passes
+          // `null` (unknown today), and this recommendation applies nothing either way.
+          // Withdrawals come from frontier events, the approved default from the one matching
+          // rule or the owner's stored default.
           const providerDigests = [
             ...new Set(
               verdicts.flatMap(({ basis }) => (basis.providers === null ? [] : [basis.providers]))
@@ -330,7 +334,7 @@ export async function changeSelection(
               }
             ])
           }
-          const providersDigest = providerDigests[0] ?? null
+          const providersDigest = null
           const approvedDigests = new Set([
             ...rules.flatMap(({ rule }) => [
               rule.defaultDigest,

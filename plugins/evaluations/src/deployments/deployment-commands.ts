@@ -429,12 +429,13 @@ export async function changeDeployments(
           return done.ok ? { ok: true } : refused(done.reasons)
         }
         case 'assign': {
-          // This command path cannot observe which provider is available today: a historical
-          // verdict digest proves nothing about the present. New live assignments are therefore
-          // unavailable here (no mutation, no provider call); only the store-level execution
-          // owner, holding a genuine current observation, may pin them. Replays of an already
-          // pinned unit and non-acting shadow assignments keep working. Any providersDigest in
-          // the request is legacy panel input and is ignored.
+          // This command path pins no live units: pinning from the panel would strand the
+          // pending allowance on work nobody dispatched, and no observation minted here could
+          // attest current provider identity anyway. New live assignments are unavailable
+          // here (no mutation, no provider call); only the store-level execution owner may
+          // pin them, with a bound observation rechecked against durable records inside the
+          // admission transaction. Replays of an already pinned unit and non-acting shadow
+          // assignments keep working. Any providersDigest in the request is ignored.
           const state =
             loadDeployment(records, deploymentKey(project, input.deploymentId))?.state ?? null
           const isPinned = state?.assignments.some((entry) => entry.unitId === input.unitId)
@@ -484,10 +485,12 @@ export async function changeDeployments(
         }
         case 'dry-run-admit': {
           // Dry run only, labeled as such: enables nothing, assigns nothing, spends nothing.
-          // The panel is not the execution owner and supplies no observations of its own: no
-          // provider identity and no active-correction state can be taken from it, so both
-          // stay unknown here and a live unit fails closed. The execution owner holding
-          // current observations uses the same recorded gate at the store seam.
+          // Explicit abstention: no probe on the granted host surface attests current
+          // provider identity (`sessions.accessSupport` attests only startability
+          // guarantees, and a guarantee success must never authorize live work), so this
+          // production caller supplies no observation and the recorded gate refuses with
+          // `deployment_providers_unknown` — current identity unavailable. Active-correction
+          // state also stays unknown here, independently failing closed.
           const key = deploymentKey(project, input.deploymentId)
           const state = loadDeployment(records, key)?.state ?? null
           const verdict = state?.qualified
@@ -497,7 +500,7 @@ export async function changeDeployments(
             unitId: input.unitId,
             operationId: input.operationId,
             now,
-            providersNow: null,
+            observation: null,
             hasActiveCorrection: null,
             hostOptedOut: await currentOptOut(directory, project, input.deploymentId),
             verdict

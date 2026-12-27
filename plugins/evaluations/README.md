@@ -1020,10 +1020,19 @@ which must itself record providers. Reopening under a different original pin is 
 one deployment per prior selection and scoring may be active at once, whatever candidate it
 targets. The reviewer or the user at the machine may stop or roll a deployment back, including
 a plan they wrote; agents may not. Assignments never take provider identity from the panel,
-and this command path cannot verify which provider is available today: new live assignments
-are unavailable here, while non-acting shadow assignments and replays of pinned units keep
-working. Only the store-level execution owner, holding a genuine current observation, pins
-live units, one pending live unit at a time under the active-time allowance.
+and this command path pins no live units: new live assignments are unavailable here, while
+non-acting shadow assignments and replays of pinned units keep working. The dry-run command
+abstains the same way, refusing with `deployment_providers_unknown`: no probe on the granted
+host surface attests current provider identity — `sessions.accessSupport` attests only
+startability guarantees, and a guarantee success never authorizes live work. Only the
+store-level execution owner may pin live units, one pending live unit at a time under the
+active-time allowance, and only with a bound observation tied to an actual launched session
+(the synthetic fixture constructor in `deployment-observation.fixture.ts`, tests only): project, verdict, experiment,
+the exact approved provider pin, the sealed trial row of the named session and the measured
+binding must all still stand when admission recomputes them from durable records inside its
+transaction, with expiry judged on a clock read after the probe await. Claimed fields alone
+never qualify, and a verdict whose experiment has no binding and sealed session on file
+stays non-acting.
 
 New assignments stop — and the prior selection is restored for future work — on a critical
 regression, when the budget is used up, when the approval expires, when the observation window
