@@ -2,7 +2,9 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, realpathSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { readAgentSessionLaunchBounds } from '../../shared/agent-session-launch-bounds'
 import { sessionStartChatResult } from '../../shared/plugins/session-chats'
+import { limitedAgentSessionDispatchRefusal } from '../native-chat/agent-session-wire/structured-agent-session-limits'
 import { restrictedChatProblem } from './plugin-chat-isolation'
 import {
   budgets,
@@ -256,6 +258,61 @@ describe('a restricted chat', () => {
     await rest(sessionId)
     await expectRefusedStart(sessionId, 'Go on')
     expect(rig.adapter.acquire).toHaveBeenCalledTimes(1)
+  })
+
+  it('forwards nothing to a live agent whose tools were revoked', async () => {
+    const sessionId = await runningRestricted()
+    await rig.store.transitionHandoff(sessionId, (record) => {
+      const bounds = readAgentSessionLaunchBounds(record)
+      return bounds !== null && bounds !== 'unreadable'
+        ? {
+            ...record,
+            launchBounds: {
+              ...bounds,
+              toolsProblem: 'This chat was offered a tool it may not use.'
+            }
+          }
+        : record
+    })
+    const dispatches = rig.adapter.dispatch.mock.calls.length
+
+    await write(sessionId, 'Go on')
+
+    await vi.waitFor(async () => {
+      const { submissions } = await rig.host.journalSnapshot(sessionId)
+      expect(submissions.at(-1)).toMatchObject({
+        dispatchState: 'rejected',
+        rejection: { kind: 'extraToolsOffered' }
+      })
+    })
+    expect(rig.adapter.dispatch).toHaveBeenCalledTimes(dispatches)
+  })
+
+  it('refuses dispatch for unreadable bounds and a missing record, and only those', () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the allowance reads only journal items and submissions.
+    const journal = { snapshot: () => ({ items: [] }), submissions: () => [] } as never
+    expect(limitedAgentSessionDispatchRefusal(null, journal, 'm1')?.reason).toBe('chatLimitReached')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unreadable bounds on purpose.
+    const unreadable = { launchBounds: { v: 99 } } as never
+    expect(limitedAgentSessionDispatchRefusal(unreadable, journal, 'm1')?.reason).toBe(
+      'chatLimitReached'
+    )
+    expect(limitedAgentSessionDispatchRefusal({}, journal, 'm1')).toBeNull()
+    expect(
+      limitedAgentSessionDispatchRefusal(
+        {
+          launchBounds: {
+            v: 1,
+            isIsolated: true,
+            access: 'restricted',
+            disposablePath: '/elsewhere',
+            costMicros: 1_000_000
+          }
+        },
+        journal,
+        'm1'
+      )
+    ).toBeNull()
   })
 
   it('is stopped and not forgotten when the grant is lost while it starts', async () => {

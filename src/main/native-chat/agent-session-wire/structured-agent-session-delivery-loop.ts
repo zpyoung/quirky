@@ -283,7 +283,7 @@ export class StructuredAgentSessionDeliveryLoop {
     }
     // A live agent is not a way around its cost limit: known spend past the cap forwards nothing.
     const dispatchRefusal = limitedAgentSessionDispatchRefusal(
-      this.deps.record(sessionId) ?? {},
+      this.deps.record(sessionId),
       session.journal,
       oldest.clientMessageId
     )
