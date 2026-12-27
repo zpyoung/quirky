@@ -215,6 +215,29 @@ describe('pairwise comparison', () => {
     ).toEqual({})
   })
 
+  it('keeps a preference citing its own file in the second version', () => {
+    const named = { ...rubric, criteria: [{ ...rubric.criteria[0]!, artifacts: ['table'] }] }
+    const table = { ...artifact('The table lists every figure.'), id: 'table' }
+    const winning = {
+      ...artifact('The table lists every figure, with sources.'),
+      id: 'table'
+    }
+    const answer = reply({
+      sources: {
+        preferred: 'second',
+        evidence: [{ artifactId: 'table', quote: 'lists every figure, with sources' }],
+        rationale: 'better'
+      }
+    })
+
+    expect(
+      parsePairwiseReply(answer, NONCE, named, { first: [table], second: [winning] })
+    ).toMatchObject({
+      preferences: { sources: 'second' },
+      citations: { sources: { artifactIds: ['table'] } }
+    })
+  })
+
   it.each([
     ['a screenshot of the version it prefers', 'screen', null, { sources: 'first' }],
     ['a screenshot that could not be read', 'screen', 'too_large', {}],
