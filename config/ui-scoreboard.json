@@ -1941,6 +1941,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "evaluations-loops-recommendation",
+      "sourceSha": "f805a67ae11d7d0e318412d87e0af371a0158866",
+      "runId": 52063061323,
+      "specs": ["tests/e2e/evaluations-loops.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "exact-copies",
       "sourceSha": "385f623955f1d6a16b83ee294d15a217af596b7b",
       "runId": 51843015605,
