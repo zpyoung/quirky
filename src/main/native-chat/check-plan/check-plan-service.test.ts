@@ -422,13 +422,30 @@ describe('judged pass times', () => {
     const chat = openCheckPlanChat('git')
     await chat.begin()
     chat.write('src/retry.ts', 'fixed\n')
-    const before = Date.now()
     await chat.run(RUN_UNIT)
-    const after = Date.now()
+    // the original observed time comes from the fixture's own recorded run, on its
+    // deterministic clock, never from the wall clock reading this test
+    const passed = chat.records.results(CHAT).filter((record) => record.result.status === 'passed')
+    expect(passed).toHaveLength(1)
+    const [record] = passed
+    if (!record) {
+      throw new Error('unreachable')
+    }
+    const original = Date.parse(record.since ?? record.result.observedAt)
+    expect(Number.isFinite(original)).toBe(true)
+
     const judged = await chat.service.judge(CHAT)
-    expect(judged?.passedAt['check:unit']).toBeGreaterThanOrEqual(before)
-    expect(judged?.passedAt['check:unit']).toBeLessThanOrEqual(after)
+    expect(judged?.passedAt['check:unit']).toBe(original)
     expect(judged?.checklist.items).toContainEqual(
+      expect.objectContaining({ id: 'check:unit', status: 'passed' })
+    )
+
+    // reading the evidence again later, after the fixture clock has moved on, leaves the
+    // original observed time unchanged: a re-read is not a rerun
+    chat.world.now += 60_000
+    const reread = await chat.service.judge(CHAT)
+    expect(reread?.passedAt['check:unit']).toBe(original)
+    expect(reread?.checklist.items).toContainEqual(
       expect.objectContaining({ id: 'check:unit', status: 'passed' })
     )
   })
