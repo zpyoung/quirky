@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { link, readFile, rm, writeFile } from 'node:fs/promises'
+import { link, lstat, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { canonicalDigest } from '../evidence/canonical-digest'
@@ -330,10 +330,12 @@ export function cancelDryRunAdmission(
  * The filename is the canonical digest of the tuple, so no caller-supplied string can
  * escape the directory or collide across projects. Markers are create-only and written
  * atomically (temp file, then hard link): concurrent kills for different deployments
- * can never overwrite each other, and an existing marker — well-formed or not — already
- * means opted out. Reads fail closed: a missing marker is permission-shaped only when
- * the read itself succeeded; malformed, mismatched or unreadable markers read as `null`,
- * which every caller must treat as opted out, never as permission. No shared document
+ * can never overwrite each other. Reads fail closed: `false` means the marker is
+ * verifiably absent under a reachable profile directory — a removed directory or a
+ * dangling marker link is `null`, never absence. Malformed, mismatched, linked or
+ * unreadable markers read as `null`, which every caller must treat as opted out,
+ * never as permission, and a write never reports success over an untrusted marker.
+ * No shared document
  * is ever read-modify-written, so no disablement can be lost or silently erased.
  */
 const hostOptOutMarkerSchema = z.strictObject({
@@ -363,11 +365,30 @@ export async function readHostOptOut(
   projectKey: string,
   deploymentId: string
 ): Promise<boolean | null> {
-  let text: string
+  let directory
   try {
-    text = await readFile(hostOptOutMarkerPath(profileDirectory, projectKey, deploymentId), 'utf8')
+    directory = await stat(profileDirectory)
+  } catch {
+    return null
+  }
+  if (!directory.isDirectory()) {
+    return null
+  }
+  const markerPath = hostOptOutMarkerPath(profileDirectory, projectKey, deploymentId)
+  let linkStat
+  try {
+    linkStat = await lstat(markerPath)
   } catch (error) {
     return errorCode(error, 'ENOENT') ? false : null
+  }
+  if (linkStat.isSymbolicLink() || !linkStat.isFile()) {
+    return null
+  }
+  let text: string
+  try {
+    text = await readFile(markerPath, 'utf8')
+  } catch {
+    return null
   }
   let parsed: unknown
   try {
@@ -385,8 +406,11 @@ export async function readHostOptOut(
 }
 
 /**
- * Records one opt-out as an immutable marker. True when the marker is durably present
- * afterwards — including when it already existed, which is the same opted-out state.
+ * Records one opt-out as an immutable marker. True only when a valid marker for exactly
+ * this tuple is durably present afterwards: an existing valid marker from an earlier
+ * kill counts (first writer wins, unchanged); anything else already at the marker path
+ * — a directory, a link, malformed or another tuple's content — is never claimed as
+ * persisted, and the store must be repaired by its owner before a kill can land.
  */
 export async function writeHostOptOut(
   profileDirectory: string,
@@ -395,15 +419,25 @@ export async function writeHostOptOut(
   by: string,
   at: number
 ): Promise<boolean> {
+  const existing = await readHostOptOut(profileDirectory, projectKey, deploymentId)
+  if (existing === true) {
+    return true
+  }
+  if (existing === null) {
+    return false
+  }
   const markerPath = hostOptOutMarkerPath(profileDirectory, projectKey, deploymentId)
   const temporary = join(profileDirectory, `.deployment-opt-out-${randomUUID()}.tmp`)
   const content = `${JSON.stringify({ version: 1, projectKey, deploymentId, by, at })}\n`
   try {
     await writeFile(temporary, content, 'utf8')
     await link(temporary, markerPath)
-    return true
+    return (await readHostOptOut(profileDirectory, projectKey, deploymentId)) === true
   } catch (error) {
-    return errorCode(error, 'EEXIST')
+    if (errorCode(error, 'EEXIST')) {
+      return (await readHostOptOut(profileDirectory, projectKey, deploymentId)) === true
+    }
+    return false
   } finally {
     await rm(temporary, { force: true }).catch(() => {})
   }

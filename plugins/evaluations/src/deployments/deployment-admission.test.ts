@@ -1,4 +1,12 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, onTestFinished } from 'vitest'
@@ -506,6 +514,62 @@ describe('host opt-out gate', () => {
       true
     )
     expect(await readHostOptOut(profileDirectory, projectKey, 'admission-b')).toBe(true)
+  })
+
+  it('keeps the first marker on repeated disable and refuses every untrusted marker shape', async () => {
+    const profileDirectory = mkdtempSync(join(tmpdir(), 'admission-gate-refusals-'))
+    onTestFinished(() => rmSync(profileDirectory, { recursive: true, force: true }))
+    const markerOf = (deploymentId: string) =>
+      hostOptOutMarkerPath(profileDirectory, projectKey, deploymentId)
+
+    // Repeated real disable: both calls confirm, the first writer's marker stands.
+    expect(await writeHostOptOut(profileDirectory, projectKey, 'admission-r', 'owner-1', 700)).toBe(
+      true
+    )
+    expect(await writeHostOptOut(profileDirectory, projectKey, 'admission-r', 'owner-2', 800)).toBe(
+      true
+    )
+    const firstMarker = JSON.parse(readFileSync(markerOf('admission-r'), 'utf8')) as {
+      by: string
+      at: number
+    }
+    expect(firstMarker).toMatchObject({ by: 'owner-1', at: 700 })
+
+    // Missing profile directory is not an absent marker: fail closed on read and write.
+    const missingDirectory = join(profileDirectory, 'gone')
+    expect(await readHostOptOut(missingDirectory, projectKey, 'admission-r')).toBeNull()
+    expect(await writeHostOptOut(missingDirectory, projectKey, 'admission-r', 'owner-1', 700)).toBe(
+      false
+    )
+
+    // Dangling symlink at the marker path: never permission, never a claimed write.
+    symlinkSync(join(profileDirectory, 'absent-target'), markerOf('admission-dangling'))
+    expect(await readHostOptOut(profileDirectory, projectKey, 'admission-dangling')).toBeNull()
+    expect(
+      await writeHostOptOut(profileDirectory, projectKey, 'admission-dangling', 'owner-1', 700)
+    ).toBe(false)
+
+    // A directory where the marker file belongs.
+    mkdirSync(markerOf('admission-dir'))
+    expect(await readHostOptOut(profileDirectory, projectKey, 'admission-dir')).toBeNull()
+    expect(
+      await writeHostOptOut(profileDirectory, projectKey, 'admission-dir', 'owner-1', 700)
+    ).toBe(false)
+
+    // Malformed content: refused on write instead of being waved through on existence.
+    writeFileSync(markerOf('admission-malformed'), 'not json')
+    expect(await readHostOptOut(profileDirectory, projectKey, 'admission-malformed')).toBeNull()
+    expect(
+      await writeHostOptOut(profileDirectory, projectKey, 'admission-malformed', 'owner-1', 700)
+    ).toBe(false)
+
+    // Another tuple's valid marker copied here names the wrong deployment: untrusted.
+    copyFileSync(markerOf('admission-r'), markerOf('admission-cross'))
+    expect(await readHostOptOut(profileDirectory, projectKey, 'admission-cross')).toBeNull()
+    expect(
+      await writeHostOptOut(profileDirectory, projectKey, 'admission-cross', 'owner-1', 700)
+    ).toBe(false)
+    expect(await readHostOptOut(profileDirectory, projectKey, 'admission-r')).toBe(true)
   })
 
   it('denies live store actions on unknown opt-out observation with the actual store', () => {
