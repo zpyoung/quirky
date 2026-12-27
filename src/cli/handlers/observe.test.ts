@@ -327,8 +327,9 @@ it('refuses to clear without naming the revision', async () => {
   expect(call).not.toHaveBeenCalled()
 })
 
-it('follows retention-list pages to the end instead of truncating', async () => {
-  const pages = [
+it('lists one bounded page per call and continues with --cursor', async () => {
+  const first = await run(
+    ['observe', 'retention-list', '--project', 'project:alpha', '--limit', '1'],
     {
       status: 'page',
       events: [{ id: 'e1', scope: { branch: HANDLES.branch, session: HANDLES.session } }],
@@ -345,7 +346,22 @@ it('follows retention-list pages to the end instead of truncating', async () => 
       cursor: 'c1',
       more: true,
       coverage: { refused: 0, removed: 0, missing: 0 }
-    },
+    }
+  )
+  await first.done
+
+  expect(first.call).toHaveBeenCalledTimes(1)
+  expect(first.call).toHaveBeenLastCalledWith('traceObservation.read', {
+    project: 'project:alpha',
+    agent: PI_BOLT_AGENT_ID,
+    limit: 1
+  })
+  const firstPrinted = first.output.mock.calls.join('\n')
+  expect(firstPrinted).toContain(HANDLES.output)
+  expect(firstPrinted).toContain('More: --cursor c1')
+
+  const second = await run(
+    ['observe', 'retention-list', '--project', 'project:alpha', '--cursor', 'c1'],
     {
       status: 'page',
       events: [{ id: 'e2', scope: { branch: HANDLES.branch, session: HANDLES.session } }],
@@ -354,23 +370,18 @@ it('follows retention-list pages to the end instead of truncating', async () => 
       more: false,
       coverage: { refused: 0, removed: 0, missing: 0 }
     }
-  ]
-  let index = 0
-  const { call, output, done } = await run(
-    ['observe', 'retention-list', '--project', 'project:alpha'],
-    () => pages[index++]!
   )
-  await done
+  await second.done
 
-  expect(call).toHaveBeenCalledTimes(2)
-  expect(call).toHaveBeenLastCalledWith('traceObservation.read', {
+  expect(second.call).toHaveBeenCalledTimes(1)
+  expect(second.call).toHaveBeenLastCalledWith('traceObservation.read', {
     project: 'project:alpha',
     agent: PI_BOLT_AGENT_ID,
     cursor: 'c1'
   })
-  const printed = output.mock.calls.join('\n')
-  expect(printed).toContain(HANDLES.output)
-  expect(printed).toContain(HANDLES.evicted)
+  const secondPrinted = second.output.mock.calls.join('\n')
+  expect(secondPrinted).toContain(HANDLES.evicted)
+  expect(secondPrinted).not.toContain('More: --cursor')
 })
 
 it('never returns event text or context in --json retention-list', async () => {
@@ -409,5 +420,7 @@ it('never returns event text or context in --json retention-list', async () => {
   const parsed = JSON.parse(printed)
   expect(parsed.result.outputs).toEqual([expect.objectContaining({ output: HANDLES.output })])
   expect(parsed.result).not.toHaveProperty('events')
+  expect(parsed.result.cursor).toBe('c1')
+  expect(parsed.result.more).toBe(false)
   expect(parsed.result.coverage).toEqual({ refused: 0, removed: 0, missing: 0 })
 })

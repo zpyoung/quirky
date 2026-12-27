@@ -258,9 +258,11 @@ function formatRetentionOutputs(rows: RetentionOutputRow[]): string {
 
 function formatRetentionList(result: RetentionListResult): string {
   const lost = formatLost(result.coverage)
-  return [formatRetentionOutputs(result.outputs), ...(lost ? [`Not shown: ${lost}.`] : [])].join(
-    '\n'
-  )
+  return [
+    formatRetentionOutputs(result.outputs),
+    ...(lost ? [`Not shown: ${lost}.`] : []),
+    ...(result.more ? [`More: --cursor ${result.cursor}`] : [])
+  ].join('\n')
 }
 
 function formatRetentionStanding(standing: TraceRetentionControlStanding): string {
@@ -353,40 +355,28 @@ export const OBSERVE_HANDLERS: Record<string, CommandHandler> = {
     const params = await scopeParams(context)
     const collection = getOptionalStringFlag(context.flags, 'collection')
     const limit = getOptionalPositiveIntegerFlag(context.flags, 'limit')
-    const base = {
+    const cursor = getOptionalStringFlag(context.flags, 'cursor')
+    const result = await callObserve<HistoryPage>(context.client, 'read', {
       ...params,
       ...(collection === undefined ? {} : { collection }),
-      ...(limit === undefined ? {} : { limit })
-    }
-    const rows = new Map<string, RetentionOutputRow>()
-    let page = await callObserve<HistoryPage>(context.client, 'read', base)
-    if (page.result.status === 'reset') {
+      ...(limit === undefined ? {} : { limit }),
+      ...(cursor === undefined ? {} : { cursor })
+    })
+    if (result.result.status === 'reset') {
       throw new RuntimeClientError(
         'invalid_argument',
         'That cursor is no longer valid. Start again without --cursor.'
       )
     }
-    retentionOutputs(page.result, rows)
-    while (page.result.more) {
-      page = await callObserve<HistoryPage>(context.client, 'read', {
-        ...base,
-        cursor: page.result.cursor
-      })
-      if (page.result.status === 'reset') {
-        throw new RuntimeClientError(
-          'invalid_argument',
-          'That cursor is no longer valid. Start again without --cursor.'
-        )
-      }
-      retentionOutputs(page.result, rows)
-    }
+    const rows = new Map<string, RetentionOutputRow>()
+    retentionOutputs(result.result, rows)
     const projected: RetentionListResult = {
       outputs: [...rows.values()],
-      cursor: null,
-      more: false,
-      coverage: page.result.coverage
+      cursor: result.result.cursor,
+      more: result.result.more,
+      coverage: result.result.coverage
     }
-    printResult({ ...page, result: projected }, context.json, formatRetentionList)
+    printResult({ ...result, result: projected }, context.json, formatRetentionList)
   },
   'observe retention-inspect': async (context) => {
     const params = await scopeParams(context)

@@ -101,11 +101,11 @@ export const OBSERVE_COMMAND_SPECS: CommandSpec[] = [
     path: ['observe', 'retention-list'],
     summary: 'List the redacted output handles that pinning or denying can name',
     usage:
-      'quirky observe retention-list --project <project> [--agent <agent>] [--collection <id>] [--limit <count>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, ...SCOPE_FLAGS, 'collection', 'limit'],
+      'quirky observe retention-list --project <project> [--agent <agent>] [--collection <id>] [--cursor <cursor>] [--limit <count>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, ...SCOPE_FLAGS, 'collection', 'cursor', 'limit'],
     notes: [
       PROJECT_NOTE,
-      'Handles only: no output text is shown, in either mode. A handle names one output revision in one collection; copy it into observe retention-set, or give the plain name the producer used and the host fingerprints it once. The session handle shown is the addressable chat handle for --session; run handles are not sessions. Pages are followed to the end, so nothing eligible is truncated.'
+      'Handles only: no output text is shown, in either mode. A handle names one output revision in one collection; copy it into observe retention-set, or give the plain name the producer used and the host fingerprints it once. The session handle shown is the addressable chat handle for --session; run handles are not sessions. One bounded page per call, like observe history; pass the printed --cursor to continue.'
     ],
     examples: ['quirky observe retention-list --project my-app']
   },

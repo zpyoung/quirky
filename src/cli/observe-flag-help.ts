@@ -36,7 +36,8 @@ export const OBSERVE_FLAG_HELP: Record<string, Record<string, string>> = {
     project: PROJECT,
     agent: AGENT,
     collection: '--collection <id>      A collection from observe status (default the newest)',
-    limit: '--limit <n>            Events per page (default and maximum 256)'
+    limit: '--limit <n>            Events per page (default and maximum 256)',
+    cursor: '--cursor <cursor>      Cursor printed by the previous page'
   },
   'observe retention-inspect': {
     project: PROJECT,
