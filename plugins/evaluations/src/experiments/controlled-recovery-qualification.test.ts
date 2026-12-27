@@ -327,7 +327,7 @@ describe('controlled recovery qualification (real command executor)', () => {
       operationId: 'controlled-op-1',
       unitId: 'unit-1',
       now: 6_900,
-      providersNow: null,
+      observation: null,
       hasActiveCorrection: false,
       hostOptedOut: false,
       verdict
@@ -370,7 +370,7 @@ describe('controlled recovery qualification (real command executor)', () => {
     const disabled = decideAdmission({
       unitId: 'unit-1',
       now: 7_200,
-      providersNow: null,
+      observation: null,
       hasActiveCorrection: false,
       hostOptedOut: true,
       verdict,
