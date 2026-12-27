@@ -89,15 +89,22 @@ export const CALLERS = {
     caller: { kind: 'paired-device', deviceId: 'phone-1' }
   },
   /** The command line on the server's own computer. */
-  commandLine: { clientKind: 'runtime', caller: { kind: 'local-cli' } }
+  commandLine: { clientKind: 'runtime', caller: { kind: 'local-cli' } },
+  /**
+   * The local-owner transport, as the CLI sends it: a local-cli caller with no clientKind.
+   * Only this shape passes requireLocalOwner for project grants, and only it reads the
+   * plugin list unfiltered (consent fingerprints included). Disposable checks only.
+   */
+  localOwner: { caller: { kind: 'local-cli' } }
 }
 
 /** A Pi-Bolt chat server with its workspace, a stand-in model and the plugin as it ships.
  *  `git` makes the workspace a repository's own checkout instead of a plain folder. */
 export async function openChatServer(
   host,
-  { bundle, command, plugin, reply, files = {}, git = false, model: modelTraits, modules }
+  { bundle, command, plugin, plugins, reply, files = {}, git = false, model: modelTraits, modules }
 ) {
+  const pluginPaths = plugins ?? [plugin]
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'quirky-chat-server-')))
   const folder = (name) => {
     mkdirSync(path.join(root, name), { recursive: true })
@@ -201,11 +208,13 @@ export async function openChatServer(
     mutate,
     mutation,
     newOperationId,
+    /** The workspace scope key once started, without the leading id marker. */
+    workspaceKey: () => (worktree === null ? null : worktree.replace(/^id:/, '')),
     /** Starts the server over what the last one stored; `killAt` ends it at that step. */
     async start({ killAt } = {}) {
       const child = fork(
         path.join(import.meta.dirname, 'chat-server-process.mjs'),
-        [JSON.stringify({ bundle, state, plugin, killAt })],
+        [JSON.stringify({ bundle, state, plugins: pluginPaths, killAt })],
         {
           cwd: root,
           env: {
