@@ -392,6 +392,15 @@ test('managed Pi request carries only permitted resource text, across revocation
           await forkButton.click()
           await send(page, second, 'after fork imports limit settings check')
           await expectReply(second, 'Stand-in reply to: after fork imports limit settings check')
+          await expect
+            .poll(() => standIn.chatLaunches().length, { timeout: 30_000 })
+            .toBeGreaterThan(launchesBeforeFork)
+          const forkLaunch = standIn.chatLaunches().at(-1) ?? []
+          expect(forkLaunch).not.toContain('--fork')
+          expect(standIn.prompts().at(-1)).toContain('after fork imports limit settings check')
+          await expect(
+            second.getByText('Stand-in reply to: hello imports limit settings please').first()
+          ).toBeVisible({ timeout: 30_000 })
           expect(latestRequest()).toContain(KNOWLEDGE)
           expect(latestRequest()).not.toContain(REQUIRED_MARKER)
           expect(latestRequest()).not.toContain(MALICIOUS_MARKER)
