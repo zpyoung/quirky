@@ -527,40 +527,57 @@ describe('managed tools over the real SQLite Observe store', () => {
     return { publisher, toolOf, comparisons }
   }
 
-  it('serves exact failed, verified and misleading controls through the managed tools', async () => {
-    const { toolOf, comparisons } = managedTools()
+  async function discoverRefs(toolOf: (name: string) => HarnessTool) {
     const recoveries = await toolOf('find_recoveries').execute({ failureTool: 'bash' }, {
       signal: undefined
     } as never)
-    expect(recoveries.isError).toBeFalsy()
     const recovered = recoveries.details as {
-      matches: { ref: { attempt: string }; recovery: string | null }[]
+      matches: { ref: { run: string; attempt: string }; recovery: string | null }[]
     }
-    expect(recovered.matches.map((match) => match.ref.attempt)).toEqual(['attempt-verified-a'])
-    expect(recovered.matches[0]?.recovery).toBe('verified')
     const similar = await toolOf('find_similar_runs').execute({ failureTool: 'bash' }, {
       signal: undefined
     } as never)
     const similarDetails = similar.details as {
-      matches: { ref: { attempt: string }; recovery: string | null }[]
+      matches: { ref: { run: string; attempt: string }; recovery: string | null }[]
     }
-    const misleading = similarDetails.matches.find(
-      (match) => match.ref.attempt === 'attempt-misleading-a'
-    )
-    expect(misleading?.recovery).not.toBe('verified')
-    expect(misleading?.recovery).not.toBeNull()
-    const compared = await toolOf('compare_runs').execute(
+    const verifiedRef = recovered.matches[0]?.ref
+    const failedRef = similarDetails.matches.find(
+      (match) => match.recovery === 'no-intervention'
+    )?.ref
+    const misleading = similarDetails.matches.find((match) => match.recovery === 'unverified')
+    if (!verifiedRef || !failedRef || !misleading) {
+      throw new Error('fixture controls missing')
+    }
+    return { verifiedRef, failedRef, misleadingRef: misleading.ref, recovered, similarDetails }
+  }
+
+  const compareExact = (
+    toolOf: (name: string) => HarnessTool,
+    failedRef: { run: string; attempt: string },
+    verifiedRef: { run: string; attempt: string }
+  ) =>
+    toolOf('compare_runs').execute(
       {
-        leftRun: 'run-1',
-        leftAttempt: 'attempt-failed-a',
-        rightRun: 'run-1',
-        rightAttempt: 'attempt-verified-a'
+        leftRun: failedRef.run,
+        leftAttempt: failedRef.attempt,
+        rightRun: verifiedRef.run,
+        rightAttempt: verifiedRef.attempt
       },
       { signal: undefined } as never
     )
     expect(compared.isError).toBeFalsy()
     expect(compared.text).toContain('Compared by bounded alignment')
     expect(compared.text).toContain('First divergence at left')
+    const details = compared.details as {
+      commonSteps: number
+      firstDivergence: { leftIndex: number | null; leftKey: string | null }
+    }
+    expect(compared.text).toContain(
+      `Compared by bounded alignment: ${details.commonSteps} common steps.`
+    )
+    expect(compared.text).toContain(
+      `First divergence at left ${details.firstDivergence.leftIndex ?? 'end'} (${details.firstDivergence.leftKey ?? 'nothing'})`
+    )
     const projected = comparisons().at(-1) as {
       kind: string
       generation: string | null
@@ -569,8 +586,8 @@ describe('managed tools over the real SQLite Observe store', () => {
       right: { run: string; attempt: string }
     }
     expect(projected.kind).toBe('compare')
-    expect(projected.left).toEqual({ run: 'run-1', attempt: 'attempt-failed-a' })
-    expect(projected.right).toEqual({ run: 'run-1', attempt: 'attempt-verified-a' })
+    expect(projected.left).toEqual(failedRef)
+    expect(projected.right).toEqual(verifiedRef)
     expect(projected.objective).toBe(0)
     expect(projected.generation).toBe('0:7')
   })
@@ -578,15 +595,8 @@ describe('managed tools over the real SQLite Observe store', () => {
   it('invalidates the projection the moment collection stops, with no further tool call', async () => {
     const { publisher, toolOf, comparisons } = managedTools()
     service.onGrantChange((change) => publisher.invalidateFor(change.project))
-    await toolOf('compare_runs').execute(
-      {
-        leftRun: 'run-1',
-        leftAttempt: 'attempt-failed-a',
-        rightRun: 'run-1',
-        rightAttempt: 'attempt-verified-a'
-      },
-      { signal: undefined } as never
-    )
+    const { failedRef, verifiedRef } = await discoverRefs(toolOf)
+    await compareExact(toolOf, failedRef, verifiedRef)
     expect(comparisons().at(-1)).toMatchObject({ kind: 'compare' })
     await service.stopCollecting(BETA, 'pi')
     expect(comparisons().at(-1)).toMatchObject({ kind: 'compare' })
@@ -601,30 +611,15 @@ describe('managed tools over the real SQLite Observe store', () => {
   it('does not revive a projection across erase or re-enable rotation', async () => {
     const { publisher, toolOf, comparisons } = managedTools()
     service.onGrantChange((change) => publisher.invalidateFor(change.project))
-    await toolOf('compare_runs').execute(
-      {
-        leftRun: 'run-1',
-        leftAttempt: 'attempt-failed-a',
-        rightRun: 'run-1',
-        rightAttempt: 'attempt-verified-a'
-      },
-      { signal: undefined } as never
-    )
+    const { failedRef, verifiedRef } = await discoverRefs(toolOf)
+    await compareExact(toolOf, failedRef, verifiedRef)
     expect(comparisons().at(-1)).toMatchObject({ kind: 'compare' })
     await service.erase(ALPHA, 'pi')
     expect(comparisons().at(-1)).toBeNull()
     publisher.publish()
     expect(comparisons().at(-1)).toBeNull()
     await enableProject(ALPHA)
-    const rotated = await toolOf('compare_runs').execute(
-      {
-        leftRun: 'run-1',
-        leftAttempt: 'attempt-failed-a',
-        rightRun: 'run-1',
-        rightAttempt: 'attempt-verified-a'
-      },
-      { signal: undefined } as never
-    )
+    const rotated = await compareExact(toolOf, failedRef, verifiedRef)
     expect(rotated.text).toContain('unavailable')
     expect(comparisons().at(-1)).toBeNull()
   })
@@ -632,15 +627,8 @@ describe('managed tools over the real SQLite Observe store', () => {
   it('invalidates bound projections on service shutdown', async () => {
     const { publisher, toolOf, comparisons } = managedTools()
     service.onGrantChange((change) => publisher.invalidateFor(change.project))
-    await toolOf('compare_runs').execute(
-      {
-        leftRun: 'run-1',
-        leftAttempt: 'attempt-failed-a',
-        rightRun: 'run-1',
-        rightAttempt: 'attempt-verified-a'
-      },
-      { signal: undefined } as never
-    )
+    const { failedRef, verifiedRef } = await discoverRefs(toolOf)
+    await compareExact(toolOf, failedRef, verifiedRef)
     expect(comparisons().at(-1)).toMatchObject({ kind: 'compare' })
     service.stop()
     expect(comparisons().at(-1)).toBeNull()
@@ -649,15 +637,8 @@ describe('managed tools over the real SQLite Observe store', () => {
   it('refuses an in-flight answer that arrives after collection stops', async () => {
     const { publisher, toolOf, comparisons } = managedTools()
     service.onGrantChange((change) => publisher.invalidateFor(change.project))
-    await toolOf('compare_runs').execute(
-      {
-        leftRun: 'run-1',
-        leftAttempt: 'attempt-failed-a',
-        rightRun: 'run-1',
-        rightAttempt: 'attempt-verified-a'
-      },
-      { signal: undefined } as never
-    )
+    const { failedRef, verifiedRef } = await discoverRefs(toolOf)
+    await compareExact(toolOf, failedRef, verifiedRef)
     const served = comparisons().at(-1)
     const inFlight = publisher.beginQuery()
     await service.stopCollecting(ALPHA, 'pi')

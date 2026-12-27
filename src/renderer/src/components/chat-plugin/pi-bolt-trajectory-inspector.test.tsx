@@ -626,6 +626,42 @@ describe('TrajectoryInspector comparison projection', () => {
     openPanel(container)
     fireEvent.click(screen.getByRole('button', { name: /Historical comparison/ }))
     expect(container.textContent).not.toContain('RAWSECRET')
+    const items = container.querySelectorAll('.pi-bolt-view-trajectory-history li')
+    expect(items).toHaveLength(7)
+    const rendered = [...items].map((item) => item.textContent ?? '')
+    expect(rendered[0]).toContain('attempt-0')
+    expect(rendered[6]).toContain('attempt-6')
+    expect(container.textContent).not.toContain('attempt-7')
+    expect(container.textContent).not.toContain('attempt-bad')
+  })
+
+  it('renders all eight matches when none is hostile', () => {
+    const matches = Array.from({ length: 8 }, (_, index) => ({
+      handle: { run: 'run-1', attempt: `attempt-${index}` },
+      score: 1,
+      recovery: null as string | null,
+      explanations: ['ok'],
+      mismatches: [],
+      spend: [],
+      rawOutput: 'RAWSECRET'
+    }))
+    publishWithComparison(summaryWith([finding({})]), {
+      version: 1,
+      kind: 'similar',
+      mode: 'similar',
+      generation: null,
+      objective: 0,
+      capturedAt: 100,
+      searchedAttempts: 8,
+      eligibleAttempts: 8,
+      dedupedAttempts: 0,
+      insufficientEvidence: false,
+      matches
+    })
+    const { container } = render(<TrajectoryInspector />)
+    openPanel(container)
+    fireEvent.click(screen.getByRole('button', { name: /Historical comparison/ }))
+    expect(container.textContent).not.toContain('RAWSECRET')
     expect(container.querySelectorAll('.pi-bolt-view-trajectory-history li')).toHaveLength(8)
   })
 
