@@ -7,6 +7,7 @@ import {
   type RefereeAttempt,
   type RefereeProgress
 } from '../../packages/plugin-sdk/referee'
+import type { ProgressFinding } from '../../packages/plugin-sdk/progress-matcher'
 import {
   countedProgress,
   groupOutcomes,
@@ -219,8 +220,9 @@ export async function loopProgressInput(
   {
     checkpoints: recording,
     attempts: recorder,
-    agentServices
-  }: Pick<LoopDriverDeps, 'checkpoints' | 'attempts' | 'agentServices'>
+    agentServices,
+    trajectoryFindings
+  }: Pick<LoopDriverDeps, 'checkpoints' | 'attempts' | 'agentServices' | 'trajectoryFindings'>
 ): Promise<ProgressInput | null> {
   const { loop, input, action, explanation } = decided
   const { adaptive } = loop.config
@@ -246,11 +248,30 @@ export async function loopProgressInput(
   const subject = `loop:${loop.id}`
   const objective = `objective:${loop.objective.revision}`
   const recorded = recorder?.recentWithOmitted(loop.id)
+  const recordedFindings = (
+    recorded ? loopProgressFindings(recorded.attempts, recorded.omitted) : []
+  ).map((finding) => ({
+    ...finding,
+    attempts: finding.attempts.map((token) => token.replace(':', '.'))
+  }))
+  // Opt-in trajectory evidence joins the same referee validation; a source that fails to
+  // answer leaves recorded signals exactly as they were. A finding whose scope or attempts do
+  // not match this input is dropped there, never repaired.
+  let trajectory: readonly ProgressFinding[] = []
+  if (trajectoryFindings) {
+    try {
+      trajectory =
+        (await trajectoryFindings({
+          loopId: loop.id,
+          objectiveRevision: String(loop.objective.revision),
+          queueItemId: scope === LOOP_EVIDENCE_SCOPE ? null : scope
+        })) ?? []
+    } catch {
+      trajectory = []
+    }
+  }
   const signals = refereeSignals(
-    (recorded ? loopProgressFindings(recorded.attempts, recorded.omitted) : []).map((finding) => ({
-      ...finding,
-      attempts: finding.attempts.map((token) => token.replace(':', '.'))
-    })),
+    [...recordedFindings, ...trajectory],
     attempts.map(({ attempt }) => attempt),
     loopMatcherScope(
       loop.id,

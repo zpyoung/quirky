@@ -1,0 +1,208 @@
+import { describe, expect, it } from 'vitest'
+import { refereeSignals } from '../../packages/plugin-sdk/referee'
+import type { TrajectoryEvent } from '../../packages/plugin-sdk/trajectory'
+import {
+  loopTrajectoryBinding,
+  trajectoryProgressEvents,
+  trajectoryProgressFindings
+} from './loop-trajectory-progress'
+
+const at = (second: number) =>
+  new Date(Date.UTC(2026, 11, 24, 10, 0, 0) + second * 1_000).toISOString()
+const SNAPSHOT = { id: 'tree-a', digest: 'a'.repeat(64) }
+
+let sequence = 0
+
+function event(
+  id: string,
+  body: Record<string, unknown>,
+  over: {
+    attempt?: string
+    objectiveRevision?: string
+    snapshot?: TrajectoryEvent['snapshot']
+    coverage?: TrajectoryEvent['coverage']
+    revision?: number
+  } = {}
+): TrajectoryEvent {
+  sequence += 1
+  return {
+    version: 1,
+    id,
+    revision: over.revision ?? 1,
+    source: { id: 'journal', epoch: 'epoch-1', sequence },
+    observedAt: at(sequence),
+    scope: {
+      project: 'project-1',
+      host: 'local',
+      objectiveRevision: over.objectiveRevision ?? 'obj-1',
+      session: 'session-1',
+      run: 'run-1',
+      attempt: over.attempt ?? 'attempt-1',
+      branch: null,
+      turn: 'turn-1'
+    },
+    actor: { kind: 'agent', id: 'main' },
+    span: `span-${id}`,
+    parentSpan: null,
+    provenance: { producer: 'test-peer', producerVersion: '1.0.0', basis: 'observed' },
+    snapshot: over.snapshot === undefined ? SNAPSHOT : over.snapshot,
+    coverage: over.coverage ?? { status: 'complete', missing: [] },
+    ...body
+    // SAFETY: the builder assembles validator-shaped bodies by type; the bridge re-validates every event.
+  } as TrajectoryEvent
+}
+
+function failedTool(id: string, over: Parameters<typeof event>[2] = {}): TrajectoryEvent {
+  return event(
+    id,
+    {
+      type: 'tool',
+      phase: 'ended',
+      call: `call-${id}`,
+      name: 'Bash',
+      outcome: 'failure',
+      durationMs: 10
+    },
+    over
+  )
+}
+
+function passedTool(id: string, over: Parameters<typeof event>[2] = {}): TrajectoryEvent {
+  return event(
+    id,
+    {
+      type: 'tool',
+      phase: 'ended',
+      call: `call-${id}`,
+      name: 'Bash',
+      outcome: 'success',
+      durationMs: 10
+    },
+    over
+  )
+}
+
+function edit(id: string, file: string, over: Parameters<typeof event>[2] = {}): TrajectoryEvent {
+  return event(id, { type: 'edit', file, change: 'modified', addedLines: 1, removedLines: 0 }, over)
+}
+
+const binding = loopTrajectoryBinding('loop-1', 'obj-1', null)
+const patternsOf = (events: readonly TrajectoryEvent[]) =>
+  trajectoryProgressFindings(events, binding).findings.map(({ pattern }) => pattern)
+
+describe('trajectory progress bridge', () => {
+  it('flags three identical failures on one snapshot, in any delivery order', () => {
+    const failures = [failedTool('f1'), failedTool('f2'), failedTool('f3')]
+    expect(patternsOf(failures)).toEqual(['identical-failure-retry'])
+    const shuffled = [failures[2], failures[0], failures[1], failures[0]]
+    const findings = trajectoryProgressFindings(shuffled, binding).findings
+    expect(findings.map(({ pattern }) => pattern)).toEqual(['identical-failure-retry'])
+    expect(findings[0].evidence).toEqual(['f1', 'f2', 'f3'])
+  })
+
+  it('does not flag the same failures on changed snapshots', () => {
+    const other = { id: 'tree-b', digest: 'b'.repeat(64) }
+    const failures = [
+      failedTool('f1'),
+      failedTool('f2', { snapshot: other }),
+      failedTool('f3', { snapshot: { id: 'tree-c', digest: 'c'.repeat(64) } })
+    ]
+    expect(patternsOf(failures)).toEqual([])
+  })
+
+  it('never reads an unknown outcome or a missing snapshot as a failure run', () => {
+    const unknownTask = (id: string) =>
+      event(id, {
+        type: 'tool',
+        phase: 'ended',
+        call: `call-${id}`,
+        name: 'Bash',
+        outcome: { unknown: 'not_reported' },
+        durationMs: { unknown: 'not_reported' }
+      })
+    expect(patternsOf([unknownTask('u1'), unknownTask('u2'), unknownTask('u3')])).toEqual([])
+    const noTree = (id: string) => failedTool(id, { snapshot: { unknown: 'not_reported' } })
+    expect(patternsOf([noTree('n1'), noTree('n2'), noTree('n3')])).toEqual([])
+  })
+
+  it('keeps agent-reported checks from proving gain or regression', () => {
+    const check = (id: string, status: string) =>
+      event(id, { type: 'check', check: 'suite', status, evidence: [] })
+    const events = [
+      check('c1', 'passed'),
+      check('c2', 'failed'),
+      check('c3', 'failed'),
+      check('c4', 'failed')
+    ]
+    const derived = trajectoryProgressEvents(events, binding)
+    expect(derived.every(({ checkDelta }) => checkDelta === 'unknown')).toBe(true)
+    expect(derived.every(({ costUsd }) => costUsd === null)).toBe(true)
+    const patterns = patternsOf(events)
+    expect(patterns).not.toContain('regression')
+    expect(patterns).toContain('identical-failure-retry')
+  })
+
+  it('excludes another objective behind a gap and starts a fresh window for a new goal', () => {
+    const foreign = [
+      failedTool('x1', { objectiveRevision: 'obj-2' }),
+      failedTool('x2', { objectiveRevision: 'obj-2' }),
+      failedTool('x3', { objectiveRevision: 'obj-2' })
+    ]
+    expect(patternsOf(foreign)).toEqual([])
+    expect(trajectoryProgressEvents(foreign, binding)[0].kind).toBe('gap')
+    const nextGoal = loopTrajectoryBinding('loop-1', 'obj-2', null)
+    expect(nextGoal.scope).not.toBe(binding.scope)
+    expect(
+      trajectoryProgressFindings(foreign, nextGoal).findings.map(({ pattern }) => pattern)
+    ).toEqual(['identical-failure-retry'])
+    const mixed = [...foreign.slice(0, 2), failedTool('y1')]
+    expect(patternsOf(mixed)).toEqual([])
+  })
+
+  it('does not span a steer or an incomplete stretch', () => {
+    const steer = event('steer-1', { type: 'intervention', action: 'steer' })
+    expect(patternsOf([failedTool('f1'), failedTool('f2'), steer, failedTool('f3')])).toEqual([])
+    const incomplete = (id: string) =>
+      failedTool(id, { coverage: { status: 'partial', missing: ['tool-result'] } })
+    expect(
+      patternsOf([failedTool('f1'), failedTool('f2'), incomplete('f3'), failedTool('f4')])
+    ).not.toContain('identical-failure-retry')
+  })
+
+  it('flags alternating edits with no proven gain', () => {
+    const fileA = 'a'.repeat(64)
+    const fileB = 'b'.repeat(64)
+    const events = [edit('e1', fileA), edit('e2', fileB), edit('e3', fileA)]
+    expect(patternsOf(events)).toEqual(['alternation'])
+  })
+
+  it('recovers a success on the same input and stays empty with analytics disabled', () => {
+    expect(trajectoryProgressEvents([], binding)).toEqual([])
+    expect(trajectoryProgressFindings([], binding).findings).toEqual([])
+    const events = [failedTool('f1'), failedTool('f2'), failedTool('f3'), passedTool('p1')]
+    const [finding] = trajectoryProgressFindings(events, binding).findings
+    expect(finding.status).toBe('recovered')
+    expect(finding.resolution?.kind).toBe('relevant-success')
+  })
+
+  it('feeds referee signals only through the loop own attempt names', () => {
+    const named = loopTrajectoryBinding('loop-1', 'obj-1', null, {
+      attemptOf: () => '2.1'
+    })
+    const events = [failedTool('f1'), failedTool('f2'), failedTool('f3')]
+    const findings = trajectoryProgressFindings(events, named).findings
+    expect(findings[0].attempts).toEqual(['2.1'])
+    const identity = { subject: 'loop:loop-1', objective: 'objective:obj-1' }
+    expect(refereeSignals(findings, ['2.1'], named.scope, identity)).toHaveLength(1)
+    const opaque = trajectoryProgressFindings(events, binding).findings
+    expect(refereeSignals(opaque, ['2.1'], binding.scope, identity)).toEqual([])
+    expect(
+      refereeSignals(
+        opaque,
+        ['2.1'],
+        loopTrajectoryBinding('loop-2', 'obj-1', null).scope,
+        identity
+      )
+    ).toEqual([])
+  })
+})

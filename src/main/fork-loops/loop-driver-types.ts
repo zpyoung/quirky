@@ -14,6 +14,7 @@ import type {
   HandoffResourceFound,
   HandoffResourceRef
 } from '../../packages/plugin-sdk/handoff'
+import type { ProgressFinding } from '../../packages/plugin-sdk/progress-matcher'
 import type { RefereeProvider } from '../../packages/plugin-sdk/referee'
 import type { PtyLivenessVerdict } from '../../shared/pty-liveness-verdict'
 import type { AgentLaunchPreferences } from '../../shared/agent-session-host-authority'
@@ -188,6 +189,15 @@ export type LoopDriverDeps = {
   propose?(loopId: string, proposal: LoopDecisionProposal): void
   /** Adaptive loops: pays for all work. Without it a loop only has its caps. */
   ledger?: LoopBudgetLedger
+  /**
+   * Opt-in trajectory-derived matcher findings for this loop window, derived by the host under
+   * the loop's own matcher scope. Without it referee signals come only from recorded attempts.
+   */
+  trajectoryFindings?(input: {
+    loopId: string
+    objectiveRevision: string
+    queueItemId: string | null
+  }): Promise<readonly ProgressFinding[] | null> | readonly ProgressFinding[] | null
   /** Adaptive loops with a ledger: files what each attempt achieved. */
   attempts?: LoopAttemptRecorder
   /** Loops with an agent plan: who works now, and who has worked. */

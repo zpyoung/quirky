@@ -288,6 +288,41 @@ describe('createMemoryTrajectory', () => {
     })
   })
 
+  it('pages every committed event to a slow reader and still names the hole', async () => {
+    const memory = createMemoryTrajectory()
+    await memory.accept([numbered(1), numbered(3), numbered(4)])
+    const seen: string[] = []
+    let cursor: string | null = null
+    for (;;) {
+      const page = pageOf(await memory.history.read({ ...project, cursor, limit: 1 }))
+      seen.push(...page.events.map(({ id }) => id))
+      cursor = page.cursor
+      if (!page.more) {
+        break
+      }
+    }
+    expect(seen).toEqual(['event-1', 'event-3', 'event-4'])
+    expect(await memory.coverage()).toMatchObject({
+      missing: [{ epoch: 'epoch-1', from: 2, to: 2 }]
+    })
+    expect(pageOf(await memory.history.read({ ...project, cursor })).events).toEqual([])
+  })
+
+  it('refuses a foreign purge and answers a foreign project empty, not with data', async () => {
+    const memory = createMemoryTrajectory()
+    await memory.accept([numbered(1)])
+    expect(
+      await memory.purge({ project: 'elsewhere', host: launch.scope.host, run: null })
+    ).toEqual({ purged: 0 })
+    expect(
+      await memory.purge({ project: launch.scope.project, host: 'elsewhere', run: null })
+    ).toEqual({ purged: 0 })
+    expect(await memory.coverage()).toMatchObject({ held: 1 })
+    expect(
+      await memory.history.read({ project: 'elsewhere', host: launch.scope.host })
+    ).toMatchObject({ status: 'page', events: [], more: false })
+  })
+
   it('keeps projects that share event IDs apart', async () => {
     const memory = createMemoryTrajectory()
     const other = { ...launch, scope: { ...launch.scope, project: 'project-other' } }
