@@ -7,7 +7,7 @@ const { pathToFileURL } = require('node:url')
 
 /** The extension in `file`, or one that does nothing when there is none. `ownTools` names the tools
  *  the program itself starts with. */
-async function runPiExtension(file, { sessionFile, entries, setStatus, ownTools }) {
+async function runPiExtension(file, { sessionFile, entries, setStatus, ownTools, sessionReason }) {
   const listeners = new Map()
   const tools = new Map()
   let active = new Set(ownTools)
@@ -59,7 +59,7 @@ async function runPiExtension(file, { sessionFile, entries, setStatus, ownTools 
   if (file) {
     const { default: extension } = await import(pathToFileURL(file).href)
     await extension(pi)
-    await emit('session_start', { reason: 'startup' })
+    await emit('session_start', { reason: sessionReason ?? 'startup' })
   }
   return {
     emit,

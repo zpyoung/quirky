@@ -1,4 +1,5 @@
 import { invoke } from '@quirky/plugin-sdk/panel'
+import { copyText } from '@quirky/plugin-sdk/copy-text'
 import { element, button } from './panel-element.js'
 import { refusalMessage } from './refusal-messages.js'
 
@@ -89,7 +90,7 @@ export function createAgentAccess(panel, root) {
       [
         payload.retain === 'guidance' ? t('Guidance') : t('Reference'),
         collection ? `${t('Collection')}: ${collection.name}` : null,
-        `${t('From')}: ${suggestion.author.name}`,
+        `${t('From')}: ${suggestion.author.name} (${suggestion.author.kind})`,
         `${t('Expires')} ${new Date(suggestion.expiresAt).toLocaleDateString()}`
       ]
         .filter(Boolean)
@@ -280,13 +281,50 @@ export function createAgentAccess(panel, root) {
         element(
           'ul',
           { class: 'agent-suggestions decided' },
-          ...decided.map((one) =>
-            element(
+          ...decided.map((one) => {
+            const row = element(
               'li',
               { class: 'agent-suggestion' },
-              element('span', {}, `${one.payload.purpose} — ${t(one.state)}`)
+              element('span', {}, `${one.payload.purpose} — ${t(one.state)}`),
+              element(
+                'p',
+                { class: 'hint' },
+                `${t('From')}: ${one.author.name} (${one.author.kind})`
+              )
             )
-          )
+            if (canEdit && one.state === 'accepted' && one.payload.retain === 'guidance') {
+              const sources = one.payload.sources
+                .map(
+                  (source) =>
+                    `${titles.get(source.resourceId) ?? source.resourceId} (revision ${source.revision}, binding ${source.bindingRevision})`
+                )
+                .join('; ')
+              const text = [
+                'Knowledge proposal for owner review',
+                `Purpose: ${one.payload.purpose}`,
+                `Why: ${one.payload.rationale}`,
+                `Sources: ${sources}`,
+                `Proposed by: ${one.author.kind} ${one.author.name}`,
+                `Suggestion: ${one.id}`,
+                'Ask the agent in a Pi-Bolt chat to propose this with project_knowledge. It stays waiting for your approval there; nothing was transferred.'
+              ].join('\n')
+              row.append(
+                element(
+                  'p',
+                  { class: 'hint agent-knowledge-handoff' },
+                  t('Validated knowledge is reviewed in Pi-Bolt chats.')
+                ),
+                button(t('Copy for knowledge review'), 'copy-knowledge-review', () => {
+                  if (copyText(text)) {
+                    say(t('Copied.'))
+                  } else {
+                    say(t(unreachable), true)
+                  }
+                })
+              )
+            }
+            return row
+          })
         )
       )
     }

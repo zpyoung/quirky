@@ -132,9 +132,9 @@ function reviewable(
   return suggestion
 }
 
-/** The proposing principal is the verified caller, never a free-text name an agent chose. */
+/** The proposing principal is the verified caller, never a free-text name a caller chose. */
 function principalAuthor(subject: string, author: SuggestionAuthor): SuggestionAuthor {
-  return author.kind === 'agent' ? { kind: 'agent', name: subject } : author
+  return { kind: author.kind, name: subject }
 }
 
 /** Coalesces onto an open or declined draft, or creates the one draft for this proposal. */

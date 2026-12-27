@@ -586,6 +586,14 @@ describe('confirming a start after its policies changed', () => {
     expect(await starts.plan([entry])).toMatchObject({ ok: false, code: 'people_only' })
   })
 
+  it('records the desktop caller subject, never a chosen display name', async () => {
+    const entry = await snippet()
+    const first = suggestionOf(
+      await propose(APP, payloadOf(entry), { author: { kind: 'desktop', name: 'Forged Name' } })
+    )
+    expect(first.author).toEqual({ kind: 'desktop', name: 'owner' })
+  })
+
   it('refuses to store a branch override it cannot verify, and allows a verified one', async () => {
     const reply = await call('policies.setOverride', {
       projectKey: APP,

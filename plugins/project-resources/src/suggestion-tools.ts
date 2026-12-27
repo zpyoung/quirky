@@ -1,4 +1,4 @@
-import type { ProjectCatalog } from '@quirky/plugin-sdk'
+import type { Invocation, ProjectCatalog } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { operationId, performOnce, projectKey } from './scoped-command'
 import { ReferenceRefusal } from './reference-refusal'
@@ -61,6 +61,16 @@ const jsonSchemaOf = (
   const { $schema: _dialect, ...inputSchema } = z.toJSONSchema(schema, { io: 'input' })
   return inputSchema
 }
+
+/**
+ * The proposing principal, from the host-verified invocation only: a verified tool source
+ * names the agent when the host could prove one, else the authenticated subject stands.
+ * A payload can never assert an author.
+ */
+const agentAuthorOf = (caller: Invocation): SuggestionAuthor => ({
+  kind: 'agent',
+  name: caller.source?.agent ?? caller.subject
+})
 
 /** One refusal shape for every source problem, so answers are no oracle for what exists. */
 const genericRefusal = () => ({
@@ -343,10 +353,10 @@ export function suggestionsToolsCommand(propose: ProposeSuggestion) {
               projectKey: request.projectKey,
               input: input.data
             }
-            const author = { kind: 'agent' as const, name: caller.subject }
+            const author = agentAuthorOf(caller)
             const ownDraft = (receipt: Receipt) => {
               const draft = call.agentSuggestions.require(receipt.subjectId)
-              if (draft.author.kind !== 'agent' || draft.author.name !== caller.subject) {
+              if (draft.author.kind !== 'agent' || draft.author.name !== author.name) {
                 throw new ReferenceRefusal('invalid_argument')
               }
             }
@@ -361,7 +371,7 @@ export function suggestionsToolsCommand(propose: ProposeSuggestion) {
                 )
                 if (
                   existing &&
-                  (existing.author.kind !== 'agent' || existing.author.name !== caller.subject)
+                  (existing.author.kind !== 'agent' || existing.author.name !== author.name)
                 ) {
                   throw new ReferenceRefusal('invalid_argument')
                 }

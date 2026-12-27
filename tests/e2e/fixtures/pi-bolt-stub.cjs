@@ -336,11 +336,34 @@ function readEntries(file) {
     .map((line) => JSON.parse(line))
 }
 
+/** What Pi sends once a compaction entry replaced the earlier history with its summary. */
+function messagesOf(entries) {
+  const messages = []
+  for (const entry of entries) {
+    if (entry.type === 'message') {
+      messages.push(entry.message)
+    } else if (entry.type === 'compaction') {
+      const kept = messages.slice(-2)
+      messages.length = 0
+      messages.push(
+        {
+          role: 'compactionSummary',
+          summary: entry.summary,
+          timestamp: Date.parse(entry.timestamp)
+        },
+        ...kept
+      )
+    }
+  }
+  return messages
+}
+
 /** The conversation file, written from the first message on, as Pi does. */
 function openSession() {
   const resumed = flag('--session')
   const forked = flag('--fork')
-  const sourced = resumed && fs.existsSync(resumed) ? resumed : forked
+  const existed = Boolean(resumed && fs.existsSync(resumed))
+  const sourced = existed ? resumed : forked
   const stored = sourced ? readEntries(sourced) : []
   const id = resumed && stored[0]?.id ? stored[0].id : randomUUID()
   const started = new Date().toISOString()
@@ -348,9 +371,9 @@ function openSession() {
   const file =
     resumed ??
     path.join(agentDir, 'sessions', folder, `${started.replace(/[:.]/g, '-')}_${id}.jsonl`)
-  const known = stored.filter((entry) => entry.type === 'message')
-  const entries = forked ? [] : known
-  const messages = known.map((entry) => entry.message)
+  const prior = stored.filter((entry) => entry.type !== 'session')
+  const entries = [...prior]
+  const messages = messagesOf(entries)
 
   const append = (entry) => fs.appendFileSync(file, `${JSON.stringify(entry)}\n`)
   const add = (message) => {
@@ -370,13 +393,14 @@ function openSession() {
   }
   if (forked) {
     create()
-    messages.forEach(add)
+    prior.forEach(append)
   }
   return {
     id,
     file,
     entries,
     messages,
+    sessionReason: forked ? 'fork' : existed ? 'resume' : 'startup',
     persist(message) {
       if (!fs.existsSync(file)) {
         create()
@@ -419,7 +443,8 @@ function serve() {
     sessionFile: session.file,
     entries: () => session.entries,
     setStatus: status,
-    ownTools: argv.includes('--no-builtin-tools') ? [] : Object.keys(TOOLS)
+    ownTools: argv.includes('--no-builtin-tools') ? [] : Object.keys(TOOLS),
+    sessionReason: session.sessionReason
   })
 
   /** Reports a message to Quirky, and to the extension as Pi's hooks do. */
@@ -1004,9 +1029,45 @@ function serve() {
         thinkingLevel = request.level
         succeed(request)
         return
-      case 'compact':
-        refuse(request, 'Nothing to compact (session too small)')
+      case 'compact': {
+        // Pi refuses a session too small to summarize; enough history compacts for real:
+        // a saved compaction entry, the extension told, and the summary leading the next build.
+        if (run || !(session.messages.length >= 4)) {
+          refuse(request, 'Nothing to compact (session too small)')
+          return
+        }
+        const extension = await extensionLoaded
+        await extension.emit('session_before_compact', { reason: 'manual', willRetry: false })
+        const keptEntries = session.entries.filter((entry) => entry.type === 'message').slice(-2)
+        const entry = {
+          type: 'compaction',
+          id: randomUUID(),
+          parentId: session.entries.at(-1)?.id ?? null,
+          timestamp: new Date().toISOString(),
+          summary: 'Earlier work was summarized by the stand-in.',
+          tokensBefore: session.messages.length * usage.totalTokens,
+          firstKeptEntryId: keptEntries[0]?.id ?? null
+        }
+        session.entries.push(entry)
+        fs.appendFileSync(session.file, `${JSON.stringify(entry)}\n`)
+        const kept = session.messages.slice(-2)
+        session.messages.length = 0
+        session.messages.push(
+          {
+            role: 'compactionSummary',
+            summary: entry.summary,
+            timestamp: Date.parse(entry.timestamp)
+          },
+          ...kept
+        )
+        await extension.emit('session_compact', { compactionEntry: entry, reason: 'manual' })
+        succeed(request, {
+          summary: entry.summary,
+          tokensBefore: entry.tokensBefore,
+          tokensAfter: session.messages.length * usage.totalTokens
+        })
         return
+      }
       default:
         refuse(request, `Unknown command: ${request.type}`)
     }

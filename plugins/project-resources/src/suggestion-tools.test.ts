@@ -365,6 +365,36 @@ describe('agent-origin suggestion tools', () => {
     })
   })
 
+  it('records the host-verified source agent and refuses a different verified agent', async () => {
+    const entry = await sharedSnippet('Verified cache note')
+    const verified = {
+      ...AGENT,
+      source: { agent: 'Pi', session: 'session-1', workspace: 'worktree:one' }
+    }
+    const operation = nextOperation()
+    const first = ackSchema.parse(await toolPropose(payloadOf(entry), operation, verified)).value
+    const draft = (await listedSuggestions()).find((one) => one.id === first.suggestionId)
+    if (!draft) {
+      throw new Error('unreachable')
+    }
+    // The verified source names the agent; the generic local subject never stands in for it.
+    expect(draft.author).toEqual({ kind: 'agent', name: 'Pi' })
+    // Repeating the lost answer with the same verified agent returns the same draft once.
+    const retry = ackSchema.parse(await toolPropose(payloadOf(entry), operation, verified)).value
+    expect(retry.suggestionId).toBe(first.suggestionId)
+    expect((await listedSuggestions()).filter((one) => one.state === 'pending')).toHaveLength(1)
+    // A different verified agent cannot coalesce onto, or learn of, the open draft.
+    const other = {
+      ...AGENT,
+      subject: 'second-runtime',
+      source: { agent: 'Other', session: 'session-2', workspace: 'worktree:one' }
+    }
+    const refused = await toolPropose(payloadOf(entry), nextOperation(), other)
+    expect(genericSchema.parse(refused)).toMatchObject({ ok: false })
+    expect(JSON.stringify(refused)).not.toContain(first.suggestionId)
+    expect((await listedSuggestions()).filter((one) => one.state === 'pending')).toHaveLength(1)
+  })
+
   it('coalescing onto another author draft refuses without revealing it', async () => {
     const entry = await sharedSnippet('Coalesce cache note')
     const owners = suggestionOf(

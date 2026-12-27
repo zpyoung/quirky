@@ -2,12 +2,14 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 
 const host = vi.hoisted(() => ({
-  invoke: vi.fn()
+  invoke: vi.fn(),
+  copyText: vi.fn((_text: string) => true)
 }))
 vi.mock('@quirky/plugin-sdk/panel', async (importOriginal) => ({
   ...(await importOriginal()),
   invoke: host.invoke
 }))
+vi.mock('@quirky/plugin-sdk/copy-text', () => ({ copyText: host.copyText }))
 
 const ok = (value: unknown): { ok: true; value: unknown } => ({ ok: true, value })
 const digest = 'a'.repeat(64)
@@ -94,6 +96,7 @@ beforeEach(async () => {
     'suggestions.accept': () => ok({ suggestion: { ...suggestion, state: 'accepted' } }),
     'policies.setOverride': () => ok({ default: null, overrides: [] })
   }
+  host.copyText.mockClear()
   host.invoke
     .mockReset()
     .mockImplementation(async (command: string) => answers[command as keyof typeof answers]())
@@ -194,4 +197,43 @@ it('clears synchronously when a scope change or error clears it mid-load', async
   await pending
   expect(root.hidden).toBe(true)
   expect(root.textContent).not.toContain('Cache note')
+})
+
+it('copies an accepted guidance suggestion for separate knowledge review, with its origin', async () => {
+  const accepted = {
+    ...suggestion,
+    state: 'accepted',
+    decidedAt: 2,
+    decidedBy: 'owner',
+    resultResourceIds: ['res_1'],
+    payload: { ...suggestion.payload, retain: 'guidance', suggestedCollectionId: null }
+  }
+  const { createAgentAccess } = await import('./agent-access.js')
+  const show = async (item: unknown) => {
+    host.invoke.mockImplementation(async (command: string) =>
+      command === 'suggestions.list'
+        ? ok({ items: [item] })
+        : command === 'manifest.read'
+          ? ok({ manifest, agentManifest: [], default: null, overrides: [] })
+          : ok({ items: [] })
+    )
+    await createAgentAccess(panel, root).load('project:one')
+  }
+  await show(accepted)
+  expect(root.textContent).toContain('accepted')
+  expect(root.textContent).toContain('From: Pi (agent)')
+  const copy = root.querySelector('button[data-control="copy-knowledge-review"]')
+  if (!copy) {
+    throw new Error('unreachable')
+  }
+  copy.dispatchEvent(new MouseEvent('click'))
+  expect(host.copyText).toHaveBeenCalledTimes(1)
+  const copied = String(host.copyText.mock.calls[0]?.[0])
+  expect(copied).toContain('Purpose: Release checklist')
+  expect(copied).toContain('Proposed by: agent Pi')
+  expect(copied).toContain('revision 1')
+  expect(document.querySelector('#feedback')?.textContent).toBe('Copied.')
+  // A retained reference is not guidance: no knowledge-review copy is offered for it.
+  await show({ ...accepted, payload: { ...accepted.payload, retain: 'reference' } })
+  expect(root.querySelector('button[data-control="copy-knowledge-review"]')).toBeNull()
 })
