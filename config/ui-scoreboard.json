@@ -80,6 +80,16 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "pi-objective-scope-evidence",
+      "sourceSha": "f3aa94bbb842aa53c2699aabeddf67c61f14040c",
+      "runId": 52135925182,
+      "specs": [
+        "tests/e2e/candidate-checkpoints-dialog.spec.ts",
+        "tests/e2e/pi-bolt-trajectory-inspector.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "chat-early-workflow-command",
       "sourceSha": "301f2ca46a243bb479498dc99151850d13242275",
       "runId": 51878238616,
@@ -2207,16 +2217,6 @@
       "sourceSha": "6228c9ed8f8947d03f79c5f3df44efee89e5402f",
       "runId": 52043965092,
       "specs": ["tests/e2e/project-resources-agent-policy.spec.ts"],
-      "artifacts": ["appearance-screenshots"]
-    },
-    {
-      "id": "pi-objective-scope-evidence",
-      "sourceSha": "f3aa94bbb842aa53c2699aabeddf67c61f14040c",
-      "runId": 52135925182,
-      "specs": [
-        "tests/e2e/candidate-checkpoints-dialog.spec.ts",
-        "tests/e2e/pi-bolt-trajectory-inspector.spec.ts"
-      ],
       "artifacts": ["appearance-screenshots"]
     }
   ]

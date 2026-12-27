@@ -248,7 +248,7 @@ export function CandidateCheckpointsDialog({
         setOutcome(
           translate(
             'components.chat.candidates.allowedPathsInvalid',
-            'Allowed paths must be workspace-relative paths, separated by commas.'
+            'Allowed paths must be workspace-relative paths, separated by commas, with no leading or trailing spaces and no backslashes.'
           )
         )
         return
